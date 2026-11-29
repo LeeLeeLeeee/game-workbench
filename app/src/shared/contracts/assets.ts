@@ -167,6 +167,7 @@ export interface MotionView {
 }
 
 export interface CharacterView {
+  hasRoomWork?: boolean
   kind?: ReadyAssetKind
   presentation?: AssetPresentation
   displayName?: string

@@ -329,6 +329,7 @@ export function getCharacter(gamePath: string, character: string): CharacterView
     name: character,
     displayName: info.displayName,
     kind,
+    ...(kind === 'map' ? { hasRoomWork: existsSync(join(gamePath, 'art/make', character, '05-map/placement.json')) } : {}),
     presentation: readPresentation(dir, kind),
     dir: toPosix(relative(gamePath, dir)),
     summary,

@@ -113,7 +113,7 @@ it('opens a one-step blank room in the maker list and registers the generated fi
   const { passCheck, ...confirmed } = room.placement
   const saved = saveRoom(game, 'new_room', randomUUID(), room.revision, confirmed, true)
   if (!saved.ok) throw new Error(saved.message)
-  expect(publishRoom(game, 'new_room', saved.revision)).toEqual({ ok: true })
+  expect(publishRoom(game, 'new_room', saved.revision)).toEqual({ ok: true, revision: openRoom(game, 'new_room').revision })
   const registered = registeredRoomPath(game, 'new_room')
   const map = JSON.parse(readFileSync(join(registered, 'map.json'), 'utf8'))
   expect(map).toMatchObject({ version: 2, pass: room.placement.pass })
@@ -222,7 +222,7 @@ function registerNewRoom() {
   expect(saveRoom(game, legacyRoom, randomUUID(), source.revision, confirmed, true)).toMatchObject({ ok: true })
   expect(createRoom(game, legacyRoom, 'new_room', [8, 8])).toEqual({ ok: true })
   const room = openRoom(game, 'new_room')
-  expect(publishRoom(game, 'new_room', room.revision)).toEqual({ ok: true })
+  expect(publishRoom(game, 'new_room', room.revision)).toMatchObject({ ok: true })
   return registeredRoomPath(game, 'new_room')
 }
 
@@ -505,7 +505,7 @@ it('registers a one-terrain room after persisting that it will not use the candi
   expect(saved).toMatchObject({ ok: true })
   const reopened = openRoom(game, 'new_room')
   expect(reopened.unlinked).toEqual([])
-  expect(publishRoom(game, 'new_room', reopened.revision)).toEqual({ ok: true })
+  expect(publishRoom(game, 'new_room', reopened.revision)).toMatchObject({ ok: true })
   expect(JSON.parse(readFileSync(join(registeredRoomPath(game, 'new_room'), 'map.json'), 'utf8'))).not.toHaveProperty('unusedTilesets')
 })
 
@@ -529,7 +529,7 @@ it('rediscovers a registered tileset on reopening and uses its files during make
   const { passCheck, ...confirmed } = room.placement
   const saved = saveRoom(game, 'new_room', randomUUID(), room.revision, { ...confirmed, tilesets: [{ name: roomTiles, upper: lava, lower: floor }] }, true)
   if (!saved.ok) throw new Error(saved.message)
-  expect(publishRoom(game, 'new_room', saved.revision)).toEqual({ ok: true })
+  expect(publishRoom(game, 'new_room', saved.revision)).toMatchObject({ ok: true })
 })
 
 
@@ -586,7 +586,7 @@ it('publishes a room with wall pieces, an expanded preview, and an open route th
   const placement = resolveRoomWalls({ ...walls, exits }, room.wallSets, room.placement)
   const saved = saveRoom(game, 'new_room', randomUUID(), room.revision, writeMapOutput(placement, roomFootprints(room.props)), true)
   if (!saved.ok) throw new Error(saved.message)
-  expect(publishRoom(game, 'new_room', saved.revision)).toEqual({ ok: true })
+  expect(publishRoom(game, 'new_room', saved.revision)).toMatchObject({ ok: true })
   const registered = registeredRoomPath(game, 'new_room')
   const map = JSON.parse(readFileSync(join(registered, 'map.json'), 'utf8'))
   expect(map.exits).toEqual(exits)

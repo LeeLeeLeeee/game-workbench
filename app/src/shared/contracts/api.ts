@@ -10,7 +10,7 @@ import type { CriteriaPatch, FixEdits, PartMove, PoseFile, PresetFile, SpecOptio
 import type { CameraView, GameMakeFile } from '../maker/kinds'
 import type { MapAssets } from '../maker/map'
 import type { Point } from '../maker/projection'
-import type { RoomSceneResult, RoomDraftResult, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomSnapshot } from '../maker/room'
+import type { RoomSceneResult, RoomDraftResult, RoomPlacement, RoomPublishResult, RoomRecoveryChoice, RoomSave, RoomSnapshot } from '../maker/room'
 import type { Skeleton } from '../maker/skeleton3d'
 import type { AssetSetup, SpecStart } from '../maker/spec'
 import type { StepId } from '../maker/steps'
@@ -116,11 +116,11 @@ export interface MakerApi {
   /** The 만드는 중 group, sorted by name. */
   makerMapAssets(gameId: string): Promise<MapAssets>
   makerRoomOpen(gameId: string, room: string, draft?: string, choice?: RoomRecoveryChoice): Promise<RoomSnapshot>
-  makerRoomCreate(gameId: string, source: string, room: string, size: Point): Promise<ActionResult>
+  makerRoomCreate(gameId: string, source: string, room: string, size: Point, displayName?: string): Promise<ActionResult>
   makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement, confirm: boolean): Promise<RoomSave>
   makerRoomDraft(gameId: string, room: string, session: string, placement: RoomPlacement | null, base: RoomPlacement): RoomDraftResult
   makerRoomScene(gameId: string, room: string, revision: string): Promise<RoomSceneResult>
-  makerRoomPublish(gameId: string, room: string, revision: string): Promise<ActionResult>
+  makerRoomPublish(gameId: string, room: string, revision: string): Promise<RoomPublishResult>
   makerMaterials(gameId: string): Promise<FinishedMaterial[]>
   /** readProgress included (mergeJob); null when the character folder has no readable spec.json. */
   makerGet(gameId: string, char: string): Promise<MakerView | null>

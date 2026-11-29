@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import type { MapPass } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
 import { roomActorFoot, type RoomItem, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
@@ -18,7 +19,7 @@ export function RoomAssetList({ room, selected, disabled, onSelect, onDragEnd }:
       return <section className="room-assets" key={kind}>
         <h2>{kind === 'actor' ? '등록 캐릭터' : '등록 프롭'}</h2>
         {names.length === 0 && <span>없음</span>}
-        {names.map((name) => <Button key={name} disabled={disabled} draggable={!disabled}
+        {names.sort().map((name) => <Button key={name} disabled={disabled} draggable={!disabled}
           aria-pressed={selected?.kind === kind && selected.name === name}
           onClick={() => onSelect({ kind, name })}
           onDragStart={(event) => {
@@ -67,9 +68,7 @@ export function RoomItemFields({ map, room, item, at, move, change, duplicate, r
         if (prop) setProp({ scale: next })
         else setActor({ scale: next })
       }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} /></label>
-    {actor && <label>꼬리표 <input key={actor.tag} defaultValue={actor.tag} disabled={disabled}
-      onBlur={(event) => { if (event.target.value !== actor.tag) setActor({ tag: event.target.value.trim() }) }}
-      onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} /></label>}
+    {actor && <ActorTag tag={actor.tag} disabled={disabled} onChange={(tag) => setActor({ tag })} />}
     {actor && image && foot && <details>
       <summary>발밑 다시 찍기</summary>
       <div className="room-foot-editor">
@@ -98,8 +97,34 @@ export function RoomItemFields({ map, room, item, at, move, change, duplicate, r
   </div>
 }
 
-export function RoomExitFields({ id, frame, openFrame, names, open, disabled, onId, onFrame, onOpen, remove }: {
-  id: string; frame: string; openFrame: string; names: string[]; open: boolean; disabled: boolean
+function ActorTag({ tag, disabled, onChange }: { tag: string; disabled: boolean; onChange: (tag: string) => void }) {
+  const builtin = tag === '' || tag === 'player' || tag === 'spawn'
+  const [custom, setCustom] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (custom) input.current?.focus() }, [custom])
+  const mode = custom || !builtin ? 'custom' : tag
+  return <>
+    <label>꼬리표 <select value={mode} disabled={disabled} onChange={(event) => {
+      const next = event.target.value
+      setCustom(next === 'custom')
+      if (next !== 'custom') onChange(next)
+    }}>
+      <option value="">없음</option>
+      <option value="player">player</option>
+      <option value="spawn">spawn</option>
+      <option value="custom">직접 적기</option>
+    </select></label>
+    {mode === 'custom' && <label>직접 적는 꼬리표 <input ref={input} key={tag} defaultValue={builtin ? '' : tag} disabled={disabled}
+      onBlur={(event) => {
+        const next = event.currentTarget.value.trim()
+        if (next !== tag && (next || !builtin)) onChange(next)
+      }}
+      onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} /></label>}
+  </>
+}
+
+export function RoomExitFields({ id, frame, openFrame, names, open, hasOpenFrame, disabled, onId, onFrame, onOpen, remove }: {
+  id: string; frame: string; openFrame: string; names: string[]; open: boolean; hasOpenFrame: boolean; disabled: boolean
   onId: (id: string) => void; onFrame: (key: 'frame' | 'openFrame', name: string) => void; onOpen: (open: boolean) => void; remove?: () => void
 }) {
   return <div className="room-fields">
@@ -107,12 +132,14 @@ export function RoomExitFields({ id, frame, openFrame, names, open, disabled, on
       onBlur={(event) => { if (event.target.value !== id) onId(event.target.value.trim()) }}
       onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} /></label>
     {(['frame', 'openFrame'] as const).map((key) => <label key={key}>{key === 'frame' ? '닫힌 문틀' : '열린 문틀'}
-      <select value={(key === 'frame' ? frame : openFrame) || ''} disabled={disabled}
+      <select value={(key === 'frame' ? frame : openFrame) || ''} disabled={disabled || names.length === 0}
         onChange={(event) => onFrame(key, event.target.value)}>
         <option value="">문틀 없음</option>
         {names.map((name) => <option key={name}>{name}</option>)}
       </select></label>)}
-    <label><input type="checkbox" checked={open} onChange={(event) => onOpen(event.target.checked)} />열린 모습</label>
+    {names.length === 0 && <p className="room-tool-hint">문틀을 고르려면 1×1칸 프롭을 먼저 등록하세요.</p>}
+    <label><input type="checkbox" checked={open} disabled={disabled || !hasOpenFrame} onChange={(event) => onOpen(event.target.checked)} />열린 모습</label>
+    {!hasOpenFrame && names.length > 0 && <p className="room-tool-hint">열린 문틀을 고르면 열린 모습을 볼 수 있습니다.</p>}
     {remove && <Button disabled={disabled} onClick={remove}>출구 빼기</Button>}
   </div>
 }

@@ -48,6 +48,7 @@ export type RoomConflict = { id: string } & (
 export type RoomRecoveryChoice = { revision: string; id: string; use: 'saved' | 'mine' }
 export type RoomDraftResult = { ok: true; path: string } | { ok: false; message: string }
 
+export type RoomPublishResult = { ok: true; revision: string } | { ok: false; message: string }
 export type RoomSave = { ok: true; revision: string } | { ok: false; message: string; draft: string }
 
 export const roomFootprints = (props: RoomSnapshot['props']): Record<string, Point> =>

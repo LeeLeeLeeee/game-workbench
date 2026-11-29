@@ -6,15 +6,17 @@ import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomNextOrder, roomPreview, roomRegistrationBlocked, roomSprites, roomWallSprites, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomRecoveryChoice, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomNextOrder, roomPreview, roomRegistrationBlocked, roomSprites, roomWallSprites, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomPublishResult, type RoomRecoveryChoice, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { resolveRoomWalls } from '../../shared/maker/roomWalls'
 import { renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
 import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
+import { readAssetInfo } from '../assets/layout'
 import { withRegistrationLock } from '../assets/registrationTransaction'
 import { hasRoomRegistration, registeredDirectory, registerMake } from '../assets/transfer'
 import { readJsonOptional, sha256, sha256File, writeJsonAtomic } from '../infra/jsonStore'
 import { assertSafeSegment, resolveInside } from '../infra/pathGuard'
+import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { roomResources } from './roomResources'
 import { createMakeStore } from './store'
 
@@ -75,7 +77,7 @@ function statusRecord(dir: string, name: string, now: string, exported: boolean)
 }
 
 /** Create the entire maker folder before exposing it in the asset list. */
-function createRoomWork(game: string, files: RoomFiles, name: string, settings: MapSettings, placement: RoomPlacement) {
+function createRoomWork(game: string, files: RoomFiles, name: string, settings: MapSettings, placement: RoomPlacement, displayName?: string) {
   const now = new Date().toISOString()
   const spec = newSpec(name, { kind: 'map', map: settings }, now, [])
   if (!spec.ok) throw new Error(spec.problems.map((problem) => problem.message).join(' '))
@@ -87,6 +89,7 @@ function createRoomWork(game: string, files: RoomFiles, name: string, settings: 
   mkdirSync(temp)
   try {
     writeJsonAtomic(join(temp, 'spec.json'), spec.value)
+    if (displayName) writeJsonAtomic(join(temp, '_display.json'), { name: displayName })
     const manifest: ManifestFile = {
       version: 1, char: name, createdAt: now, specSha256: sha256File(join(temp, 'spec.json')),
       view: settings.view, tileSize: settings.tileSize,
@@ -182,7 +185,25 @@ export function openRoom(game: string, name: string, draft?: string, readLegacyP
   })
 }
 
-export function createRoom(game: string, source: string, name: string, size: Point): ActionResult {
+function nextRoomDisplayName(game: string, source: string, files: RoomFiles): string {
+  const original = readAssetInfo(registeredDirectory(game, source)).displayName ?? makeDisplayName(game, source)
+  const makerRoot = dirname(resolveInside(game, files.maker))
+  const registeredRoot = dirname(registeredDirectory(game, source))
+  const names = new Set<string>()
+  for (const entry of readdirSync(makerRoot, { withFileTypes: true })) {
+    if (entry.isDirectory()) names.add(makeDisplayName(game, entry.name))
+  }
+  for (const entry of readdirSync(registeredRoot, { withFileTypes: true })) {
+    if (entry.isDirectory()) names.add(readAssetInfo(join(registeredRoot, entry.name)).displayName ?? entry.name)
+  }
+  for (let number = 2; ; number++) {
+    const suffix = ` ${number}`
+    const candidate = original.slice(0, 80 - suffix.length).trimEnd() + suffix
+    if (!names.has(candidate)) return candidate
+  }
+}
+
+export function createRoom(game: string, source: string, name: string, size: Point, displayName = ''): ActionResult {
   try {
     const original = openRoom(game, source)
     const settings = { ...original.settings, size, tilesets: [...new Set([...original.settings.tilesets, ...original.placement.tilesets.map((t) => t.name), ...original.unlinked])] }
@@ -191,7 +212,8 @@ export function createRoom(game: string, source: string, name: string, size: Poi
     const files = roomFiles(game, name)
     return inRoom(game, files, () => {
       if (hasRoomRegistration(game, name)) throw new Error('같은 이름의 방이 이미 게임에 있습니다.')
-      createRoomWork(game, files, name, settings, emptyRoom(original.placement, size))
+      const title = displayName.trim() ? checkedMakeDisplayName(displayName) : nextRoomDisplayName(game, source, files)
+      createRoomWork(game, files, name, settings, emptyRoom(original.placement, size), title)
       return { ok: true }
     })
   } catch (error) { return { ok: false, message: errorMessage(error) } }
@@ -549,7 +571,7 @@ function writePng(file: string, image: RoomImage): void {
   } finally { rmSync(temp, { force: true }) }
 }
 
-export function publishRoom(game: string, name: string, revision: string): ActionResult {
+export function publishRoom(game: string, name: string, revision: string): RoomPublishResult {
   try {
     const files = roomFiles(game, name)
     if (hasRoomRegistration(game, name)) throw new Error(roomRegistrationBlocked)
@@ -572,7 +594,8 @@ export function publishRoom(game: string, name: string, revision: string): Actio
       const now = new Date().toISOString()
       writeJsonAtomic(files.inMaker('status.json'), statusRecord(resolveInside(game, files.maker), name, now, true))
     })
-    return registerMake(game, name)
+    const result = registerMake(game, name)
+    return result.ok ? { ok: true, revision: roomFiles(game, name).revision() } : result
   } catch (error) { return { ok: false, message: errorMessage(error) } }
 }
 
