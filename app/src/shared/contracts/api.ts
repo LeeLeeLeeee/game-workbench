@@ -184,7 +184,7 @@ export interface MakerApi {
   /** 새 에셋's starting 그림체와 색 and the game's view and tile size. */
   makerDefaults(gameId: string): Promise<NewAssetDefaults>
   /** 이 게임의 시점 → art/make/_game.json. */
-  makerSaveGameSettings(gameId: string, view: CameraView, tileSize?: number): Promise<MakerActionResult>
+  makerSaveGameSettings(gameId: string, view: CameraView, tileSize?: number, characterHeightRatio?: number | null): Promise<MakerActionResult>
   /** art/make/_presets/poses/*.json (내 자세), sorted by label. */
   makerPoses(gameId: string): Promise<PoseFile[]>
   /** 내 자세로 저장 → art/make/_presets/poses/pose_<hash of the label>.json (the same label replaces it). */

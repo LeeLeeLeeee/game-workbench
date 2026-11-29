@@ -20,7 +20,7 @@ import {
   type StoredBone,
   type StoredSkeleton
 } from './skeleton3d'
-import { CAMERA_VIEW_IDS, ITEM_SIZES, isReadyAssetKind, kindOf, validTileSize, type CameraView, type GameMakeFile, type ItemSize, type ReadyAssetKind } from './kinds'
+import { CAMERA_VIEW_IDS, DEFAULT_TILE_SIZE, ITEM_SIZES, characterHeightProblem, isReadyAssetKind, kindOf, validCharacterHeightRatio, validHumanHeight, validTileSize, type CameraView, type GameMakeFile, type ItemSize, type ReadyAssetKind } from './kinds'
 import { isPropFix, isPropSettings, type PropFix, type PropSettings } from './prop'
 import { isMaterialFix, isMaterialSettings, type MaterialFix, type MaterialSettings } from './material'
 import { isTilesetFix, isTilesetSettings, type TilesetFix, type TilesetSettings } from './tileset'
@@ -446,7 +446,7 @@ const isQuat = (v: unknown): v is Quat =>
 /** radius and partOf may be missing (files from before them); withFilledSkeleton fills them. */
 const isSkeleton = shape<StoredSkeleton>({
   body: oneOf(BODY_KINDS),
-  from: shape<Skeleton['from']>({ template: oneOf(TEMPLATE_IDS), preset: nullable(isStr) }),
+  from: shape<Skeleton['from']>({ template: oneOf(TEMPLATE_IDS), preset: nullable(isStr), humanHeight: optional(validHumanHeight) }),
   bones: arrayOf(
     shape<StoredBone>({
       name: isStr,
@@ -686,7 +686,14 @@ export const parsePresetShape = (v: unknown): Result<PresetFile> =>
 
 export const parsePreset = (v: unknown): Result<PresetFile> => withSkeleton(parsePresetShape(v))
 
-export const parseGameMake = (v: unknown): Result<GameMakeFile> => parseFile<GameMakeFile>(v, { version: VERSION, view: oneOf(CAMERA_VIEW_IDS), tileSize: optional(validTileSize) })
+export function parseGameMake(v: unknown): Result<GameMakeFile> {
+  const file = parseFile<GameMakeFile>(v, {
+    version: VERSION, view: oneOf(CAMERA_VIEW_IDS), tileSize: optional(validTileSize), characterHeightRatio: optional(validCharacterHeightRatio)
+  })
+  if (!file.ok || file.value.characterHeightRatio === undefined) return file
+  const problem = characterHeightProblem(file.value.tileSize ?? DEFAULT_TILE_SIZE, file.value.characterHeightRatio)
+  return problem === null ? file : fail([{ field: 'characterHeightRatio', message: problem }])
+}
 
 export const parsePose = (v: unknown): Result<PoseFile> =>
   parseFile<PoseFile>(v, { version: VERSION, name: isStr, label: isStr, body: oneOf(BODY_KINDS), pose: recordOf(isQuat) })

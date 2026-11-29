@@ -80,12 +80,24 @@ export interface GameMakeFile {
   version: 1
   view: CameraView
   tileSize?: number
+  characterHeightRatio?: number
 }
 
 export const DEFAULT_TILE_SIZE = 16
 export const validTileSize = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 8 && value <= 64
 export const hasOddQuarterTileSize = (view: unknown, tileSize: number): boolean => view === 'quarter' && tileSize % 2 !== 0
 export const QUARTER_TILE_SIZE_MESSAGE = '쿼터뷰의 한 칸 크기는 짝수로 정하세요.'
+
+export const validCharacterHeightRatio = (value: unknown): value is number =>
+  typeof value === 'number' && value > 0 && Number.isSafeInteger(value * 4)
+export const evenCharacterHeight = (height: number): number => Math.round(height / 2) * 2
+// The smallest biped's joints must fit in separate pixels and the largest must fit in a 256px drawing.
+export const validHumanHeight = (height: unknown): height is number => typeof height === 'number' && height >= 12 && height <= 113.75
+
+export function characterHeightProblem(tileSize: number, ratio: number): string | null {
+  if (!validCharacterHeightRatio(ratio)) return '캐릭터 기준 키는 0.25배 단위의 양수로 정하세요.'
+  return validHumanHeight(tileSize * ratio) ? null : '사람 기준 키가 12–113.75px가 되도록 배수를 정하세요.'
+}
 
 /** A game without _game.json: the side view, which every character so far was drawn in. */
 export const DEFAULT_GAME_MAKE: GameMakeFile = { version: 1, view: 'side' }

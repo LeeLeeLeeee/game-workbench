@@ -2,10 +2,11 @@ import { _electron as electron, expect, test } from '@playwright/test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PNG } from 'pngjs'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
 
-test('게임 설정 saves production settings and supplies a palette for the first asset', async () => {
+test('게임 설정 saves production settings and supplies a palette and a character height for a new draft', async () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-game-settings-'))
   const game = join(root, 'game')
   const userData = join(root, 'userData')
@@ -17,6 +18,23 @@ test('게임 설정 saves production settings and supplies a palette for the fir
   mkdirSync(userData)
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Fresh"\n')
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
+  mkdirSync(join(game, '.workbench'))
+  writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters' }))
+  const registered = join(game, 'assets/characters/keeper')
+  mkdirSync(registered, { recursive: true })
+  const source = new PNG({ width: 40, height: 64 })
+  // The first frame has a 55px figure with transparent margins; the second is a full-height figure.
+  for (let y = 0; y < 64; y++) {
+    for (let x = 20; x < 40; x++) source.data[(y * 40 + x) * 4 + 3] = 255
+    if (y < 4 || y >= 59) continue
+    for (let x = 4; x < 16; x++) source.data[(y * 40 + x) * 4 + 3] = 255
+  }
+  const original = PNG.sync.write(source)
+  const originalPath = join(registered, 'idle.png')
+  writeFileSync(originalPath, original)
+  writeFileSync(join(registered, 'asset.json'), JSON.stringify({
+    version: 1, motions: { idle: { frameWidth: 20, frameHeight: 64, frameCount: 2 } }
+  }))
   const otherPalette = join(root, 'two-colors.gpl')
   writeFileSync(otherPalette, 'GIMP Palette\n0 0 0\n255 255 255\n')
   const env: Record<string, string> = {}
@@ -35,6 +53,7 @@ test('게임 설정 saves production settings and supplies a palette for the fir
     const dialog = page.getByRole('dialog')
     const camera = dialog.getByLabel('제작 시점')
     const tile = dialog.getByLabel('한 칸 크기 (px)')
+    const height = dialog.getByLabel('캐릭터 기준 키')
     const gameMake = (): Record<string, unknown> => {
       const file = join(game, 'art/make/_game.json')
       return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
@@ -48,8 +67,16 @@ test('게임 설정 saves production settings and supplies a palette for the fir
     await expect(tile).toHaveAttribute('aria-invalid', 'true')
     await expect(dialog.getByText(/짝수/)).toBeVisible()
     expect(gameMake()).toMatchObject({ view: 'quarter', tileSize: 16 })
-    await tile.fill('24')
+    await tile.fill('32')
     await expect(tile).toHaveAttribute('aria-invalid', 'false')
+    await expect(height).toHaveValue('')
+    await height.fill('1.5')
+    await expect(height).toHaveAccessibleDescription(/새 사람 뼈대 48px/)
+    await expect.poll(gameMake).toMatchObject({ tileSize: 32, characterHeightRatio: 1.5 })
+    await height.fill('0.3')
+    await expect(height).toHaveAttribute('aria-invalid', 'true')
+    expect(gameMake()).toMatchObject({ characterHeightRatio: 1.5 })
+    await height.fill('1.5')
 
     await dialog.getByRole('button', { name: '게임 팔레트', exact: true }).click()
     await expect(dialog.getByText('게임 팔레트를 정하지 않았습니다.')).toBeVisible()
@@ -67,8 +94,26 @@ test('게임 설정 saves production settings and supplies a palette for the fir
 
     await open.click()
     await expect(camera).toHaveValue('quarter')
-    await expect(tile).toHaveValue('24')
+    await expect(tile).toHaveValue('32')
+    await expect(height).toHaveValue('1.5')
     await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
+
+    const comparison = form.getByRole('figure', { name: '캐릭터 키 비교' })
+    await expect(comparison.getByText('기준선 48px')).toBeVisible()
+    await expect(comparison.getByText('뼈대 48px · keeper 55px')).toBeVisible()
+    await expect(comparison.getByRole('img', { name: 'keeper' })).toBeVisible()
+    await form.getByRole('button', { name: '소인', exact: true }).click()
+    await expect(comparison.getByText('뼈대 36px · keeper 55px')).toBeVisible()
+    await form.getByRole('button', { name: '거인', exact: true }).click()
+    await expect(comparison.getByText('뼈대 72px · keeper 55px')).toBeVisible()
+    await form.getByRole('textbox', { name: '이름', exact: true }).fill('small_scribe')
+    await form.getByRole('textbox', { name: '설명', exact: true }).fill('A small scribe with an ink-stained coat.')
+    await form.getByRole('button', { name: '소인', exact: true }).click()
+    await form.getByRole('button', { name: '만들기 시작', exact: true }).click()
+    const skeleton = join(game, 'art/make/small_scribe/skeleton.json')
+    await expect.poll(() => existsSync(skeleton)).toBe(true)
+    expect(JSON.parse(readFileSync(skeleton, 'utf8')).height).toBe(36)
+    expect(readFileSync(originalPath)).toEqual(original)
   } finally {
     await app.close()
     rmSync(root, { recursive: true, force: true })

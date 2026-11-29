@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validTileSize, type CameraView } from '../../shared/maker/kinds'
+import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, characterHeightProblem, evenCharacterHeight, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validTileSize, type CameraView } from '../../shared/maker/kinds'
 import type { GameSettings, PalettePickResult, SettingsView } from '../../shared/types'
 import { errorText } from '../input'
 import { Button, Icon, Spinner } from '../ui'
@@ -34,11 +34,15 @@ function toSettings(form: Form): GameSettings {
 }
 
 type SettingsTab = 'game' | 'agent' | 'palette'
-type MakeForm = { view: CameraView; tileSize: string }
+type MakeForm = { view: CameraView; tileSize: string; characterHeightRatio: string }
 
 function tileSizeProblem({ view, tileSize }: MakeForm): string | null {
   if (!validTileSize(Number(tileSize))) return '한 칸 크기는 8–64px 정수로 정하세요.'
   return hasOddQuarterTileSize(view, Number(tileSize)) ? QUARTER_TILE_SIZE_MESSAGE : null
+}
+
+function heightProblem({ tileSize, characterHeightRatio }: MakeForm): string | null {
+  return characterHeightRatio === '' || !validTileSize(Number(tileSize)) ? null : characterHeightProblem(Number(tileSize), Number(characterHeightRatio))
 }
 
 const SETTINGS_TABS: readonly { id: SettingsTab; label: string }[] = [{ id: 'game', label: '게임' }, { id: 'agent', label: '에이전트' }, { id: 'palette', label: '게임 팔레트' }]
@@ -79,12 +83,13 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
   const save = useSaveQueue()
   const makeSave = useSaveQueue()
   const makeProblem = make === null ? null : tileSizeProblem(make)
+  const sizeProblem = make === null ? null : heightProblem(make)
 
   const load = useCallback(async () => {
     const [next, settings] = await Promise.all([window.wb.getSettings(gameId), window.wb.makerGameSettings(gameId)])
     setView(next)
     setForm(toForm(next.settings))
-    setMake({ view: settings.view, tileSize: String(settings.tileSize ?? DEFAULT_TILE_SIZE) })
+    setMake({ view: settings.view, tileSize: String(settings.tileSize ?? DEFAULT_TILE_SIZE), characterHeightRatio: settings.characterHeightRatio?.toString() ?? '' })
     setPaletteProblem(null)
     setGodotPath(next.godotPath ?? '')
     savedGodotPath.current = next.godotPath
@@ -111,9 +116,10 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
 
   const updateMake = (next: MakeForm): void => {
     setMake(next)
-    if (tileSizeProblem(next)) return
+    if (tileSizeProblem(next) || heightProblem(next)) return
     makeSave.schedule(async () => {
-      const result = await window.wb.makerSaveGameSettings(gameId, next.view, Number(next.tileSize))
+      const ratio = next.characterHeightRatio === '' ? null : Number(next.characterHeightRatio)
+      const result = await window.wb.makerSaveGameSettings(gameId, next.view, Number(next.tileSize), ratio)
       if (!result.ok) throw new Error(result.problems.map((p) => p.message).join(' '))
     })
   }
@@ -282,6 +288,20 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
                 onChange={(e) => updateMake({ ...make, tileSize: e.target.value })} />
               <p id={`${id}-tile-help`} className="field-help" aria-live="polite">
                 {makeProblem ?? (makeSave.state.kind === 'error' ? makeSave.state.message : '새 프롭, 재질, 타일셋, 맵과 쿼터뷰 캐릭터 참조 그림에 적용합니다.')}
+              </p>
+            </div>
+            <div className="field">
+              <label htmlFor={`${id}-character-height`} className="field-label">캐릭터 기준 키</label>
+              <div className="settings-height-input">
+                <input id={`${id}-character-height`} className="input number" inputMode="decimal"
+                  aria-invalid={sizeProblem !== null} aria-describedby={`${id}-character-height-help`} value={make.characterHeightRatio}
+                  onChange={(e) => updateMake({ ...make, characterHeightRatio: e.target.value.trim() })} />
+                <span aria-hidden="true">배</span>
+              </div>
+              <p id={`${id}-character-height-help`} className="field-help" aria-live="polite">
+                {sizeProblem ?? (make.characterHeightRatio !== '' && makeProblem === null
+                  ? `칸 가로의 ${Number(make.characterHeightRatio)}배 · 새 사람 뼈대 ${evenCharacterHeight(Number(make.tileSize) * Number(make.characterHeightRatio))}px`
+                  : '새 캐릭터에 쓸 사람 키를 칸 가로의 0.25배 단위로 정합니다. 비워 두면 템플릿의 원래 키를 씁니다.')}
               </p>
             </div>
           </>}

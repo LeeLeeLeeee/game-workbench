@@ -60,31 +60,31 @@ const START_PROBLEM: Problem = { field: 'skeleton', message: '모르는 뼈대�
 
 export const sideOf = (spec: CharacterSpec): SideSkeleton => projectSide(spec.skeleton)
 
-function startSkeleton(start: CharacterStart, presets: readonly PresetFile[]): Skeleton | null {
-  if (start.kind === 'template') return templateById(start.template) === null ? null : generateSkeleton(start.template)
+function startSkeleton(start: CharacterStart, presets: readonly PresetFile[], humanHeight?: number): Skeleton | null {
+  if (start.kind === 'template') return templateById(start.template) === null ? null : generateSkeleton(start.template, humanHeight)
   const preset = presets.find((p) => p.name === start.name)
   if (preset === undefined) return null
   return { ...preset.skeleton, from: { template: preset.skeleton.from.template, preset: preset.name } }
 }
 
 /** presets: the readable 내 뼈대, for a preset start. */
-export function newSpec(char: string, start: CharacterStart, createdAt: string, presets: readonly PresetFile[]): Result<CharacterSpec>
+export function newSpec(char: string, start: CharacterStart, createdAt: string, presets: readonly PresetFile[], humanHeight?: number): Result<CharacterSpec>
 export function newSpec(char: string, start: ItemStart, createdAt: string, presets: readonly PresetFile[]): Result<ItemSpec>
 export function newSpec(char: string, start: PropStart, createdAt: string, presets: readonly PresetFile[]): Result<PropSpec>
 export function newSpec(char: string, start: MaterialStart, createdAt: string, presets: readonly PresetFile[]): Result<MaterialSpec>
 export function newSpec(char: string, start: TilesetStart, createdAt: string, presets: readonly PresetFile[]): Result<TilesetSpec>
 export function newSpec(char: string, start: MapStart, createdAt: string, presets: readonly PresetFile[]): Result<MapSpec>
-export function newSpec(char: string, start: SpecStart, createdAt: string, presets: readonly PresetFile[]): Result<SpecFile>
-export function newSpec(char: string, start: SpecStart, createdAt: string, presets: readonly PresetFile[]): Result<SpecFile> {
+export function newSpec(char: string, start: SpecStart, createdAt: string, presets: readonly PresetFile[], humanHeight?: number): Result<SpecFile>
+export function newSpec(char: string, start: SpecStart, createdAt: string, presets: readonly PresetFile[], humanHeight?: number): Result<SpecFile> {
   if (!ASSET_NAME.test(char)) return fail([NAME_PROBLEM])
   const normalized = start.kind === 'template' || start.kind === 'preset' ? { kind: 'character' as const, start } : start
   // The normalized discriminator selects the matching start shape.
-  const create = SPEC_STARTERS[normalized.kind] as (char: string, start: StartByKind[ReadyAssetKind], createdAt: string, presets: readonly PresetFile[]) => Result<SpecFile>
-  return create(char, normalized, createdAt, presets)
+  const create = SPEC_STARTERS[normalized.kind] as (char: string, start: StartByKind[ReadyAssetKind], createdAt: string, presets: readonly PresetFile[], humanHeight?: number) => Result<SpecFile>
+  return create(char, normalized, createdAt, presets, humanHeight)
 }
 
-function characterSpec(char: string, { start }: StartByKind['character'], createdAt: string, presets: readonly PresetFile[]): Result<CharacterSpec> {
-  const skeleton = startSkeleton(start, presets)
+function characterSpec(char: string, { start }: StartByKind['character'], createdAt: string, presets: readonly PresetFile[], humanHeight?: number): Result<CharacterSpec> {
+  const skeleton = startSkeleton(start, presets, humanHeight)
   if (skeleton === null) return fail([START_PROBLEM])
   const { broken } = validateSkeleton(skeleton)
   if (broken.length > 0) return fail(broken)
@@ -99,7 +99,7 @@ function characterSpec(char: string, { start }: StartByKind['character'], create
   })
 }
 
-export const SPEC_STARTERS: { [K in ReadyAssetKind]: (char: string, start: StartByKind[K], createdAt: string, presets: readonly PresetFile[]) => Result<SpecByKind[K]> } = {
+export const SPEC_STARTERS: { [K in ReadyAssetKind]: (char: string, start: StartByKind[K], createdAt: string, presets: readonly PresetFile[], humanHeight?: number) => Result<SpecByKind[K]> } = {
   character: characterSpec,
   item: (char, { item }, createdAt) => {
     if (!ITEM_SIZES.includes(item.size) || typeof item.held !== 'boolean') return fail([{ field: 'item', message: '아이템 크기와 손에 드는지 정하세요.' }])

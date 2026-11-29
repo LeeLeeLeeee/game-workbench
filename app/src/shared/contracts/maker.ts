@@ -163,6 +163,14 @@ export interface NewAssetDefaults {
   from: { kind: 'make'; title: string } | { kind: 'game' } | null
   view: CameraView
   tileSize: number
+  characterHeightRatio?: number
+  registeredCharacter?: CharacterSizeReference
+}
+export interface CharacterSizeReference {
+  title: string
+  image: string
+  width: number
+  height: number
 }
 /** 파일 고르기: the file the spec will name (relative to the game folder), its colours, and whether it was copied in. */
 export type PalettePickResult = { ok: true; file: string; colors: string[]; copied: boolean } | { ok: false; message: string }

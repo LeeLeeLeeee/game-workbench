@@ -17,6 +17,7 @@ import { createDefaultPalette, importPaletteFile, readPaletteFile } from './pale
 import { listMapAssets } from './mapAssetSources'
 import { createMakeStore, makeDir } from './store'
 import { makerAsepriteFile } from '../assets/aseprite'
+import { registeredCharacterScale } from '../assets/scan'
 import { materialRegistrationPreview, registerMake, restoreMaterialRegistration, roomUpdatePending } from '../assets/transfer'
 import { deleteMake, makeDisplayName, renameMake } from './management'
 import {
@@ -201,9 +202,11 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   handle('makerGameSettings', (gameId) => getGameMake(store(gameId)))
   handle('makerDefaults', (gameId) => {
     const game = getGame(gameId).path
-    return newAssetDefaults(store(gameId), readSettings(game).palette, (char) => makeDisplayName(game, char))
+    const defaults = newAssetDefaults(store(gameId), readSettings(game).palette, (char) => makeDisplayName(game, char))
+    const registeredCharacter = defaults.characterHeightRatio === undefined ? undefined : registeredCharacterScale(game)
+    return registeredCharacter === undefined ? defaults : { ...defaults, registeredCharacter }
   })
-  handle('makerSaveGameSettings', (gameId, view, tileSize) => saveGameMake(store(gameId), view, tileSize))
+  handle('makerSaveGameSettings', (gameId, view, tileSize, heightRatio) => saveGameMake(store(gameId), view, tileSize, heightRatio))
   handle('makerPoses', (gameId) => listPoses(store(gameId)))
   handle('makerSavePose', (gameId, pose) => savePose(store(gameId), pose))
   handle('makerImage', (gameId, char, relPath) => readImage(store(gameId), char, relPath))

@@ -67,7 +67,7 @@ export type Pose = Record<string, Quat>
 export interface Skeleton {
   body: BodyKind
   /** Where it started; shown in lists, never computed with. */
-  from: { template: TemplateId; preset: string | null }
+  from: { template: TemplateId; preset: string | null; humanHeight?: number }
   /** Parents first. */
   bones: Bone[]
   pose: Pose

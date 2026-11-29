@@ -5,7 +5,7 @@ import { PaletteSwatches } from '../maker/CriteriaForm'
 import { materialStylePrompt } from '../../../shared/maker/requests'
 import { artStylePrompt, ART_STYLES, type ArtStyleId } from '../../../shared/maker/artStyles'
 import { CHARACTER_VIEWS, type CharacterCameraView, type CriteriaPatch, type Outline, type SpecOptions } from '../../../shared/maker/files'
-import { ASSET_KINDS, DEFAULT_TILE_SIZE, KIND_POLICY, kindOf, usesGameTileSize, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
+import { ASSET_KINDS, DEFAULT_TILE_SIZE, KIND_POLICY, evenCharacterHeight, kindOf, usesGameTileSize, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
 import { fitsMap, isMapSettings, mapSizeProblem, type MapAssets } from '../../../shared/maker/map'
 import { isPropSettings } from '../../../shared/maker/prop'
 import { projectSide } from '../../../shared/maker/projection'
@@ -181,7 +181,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   const [assetsLoaded, setAssetsLoaded] = useState(false)
   const [materials, setMaterials] = useState<FinishedMaterial[]>([])
   const [mapAssets, setMapAssets] = useState<MapAssets>({ tilesets: [], props: [] })
-  const [game, setGame] = useState<{ view: CameraView; tileSize: number }>({ view: 'side', tileSize: 16 })
+  const [game, setGame] = useState<Pick<NewAssetDefaults, 'view' | 'tileSize' | 'characterHeightRatio' | 'registeredCharacter'>>({ view: 'side', tileSize: DEFAULT_TILE_SIZE })
   const [problems, setProblems] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [outcomes, setOutcomes] = useState<Outcome[]>([])
@@ -220,7 +220,8 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
         setMaterials(finished)
         setMapAssets(assets)
         setAssetsLoaded(true)
-        setGame({ view: defaults.view, tileSize: defaults.tileSize })
+        const { view, tileSize, characterHeightRatio, registeredCharacter } = defaults
+        setGame({ view, tileSize, characterHeightRatio, registeredCharacter })
         if (draft !== null) return
         setSettings((s) => withGame(s, defaults.view, defaults.tileSize))
         const useDefaultPalette = paletteRead === paletteUpdate.current && !edited.fields.has('palette')
@@ -255,13 +256,15 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   useEffect(() => {
     if (kind !== 'character') return
     let alive = true
+    let latest = 0
     const off = window.wb.onChanged((event) => {
-      if (event.gameId !== gameId || event.scope !== 'maker') return
-      void window.wb.makerGameSettings(gameId).then(({ view, tileSize = DEFAULT_TILE_SIZE }) => {
-        if (!alive) return
+      if (event.gameId !== gameId || (event.scope !== 'maker' && event.scope !== 'assets' && event.scope !== 'settings')) return
+      const read = ++latest
+      void window.wb.makerDefaults(gameId).then(({ view, tileSize, characterHeightRatio, registeredCharacter }) => {
+        if (!alive || read !== latest) return
         gameNow.current = { view, tileSize }
-        setGame((current) => current.view === view && current.tileSize === tileSize ? current : { view, tileSize })
-      }, (e: unknown) => { if (alive) setProblems([errorText(e)]) })
+        setGame({ view, tileSize, characterHeightRatio, registeredCharacter })
+      }, (e: unknown) => { if (alive && read === latest) setProblems([errorText(e)]) })
     })
     return () => { alive = false; off() }
   }, [gameId, gameNow, kind])
@@ -315,7 +318,8 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
     const preset = presets.find((p) => p.name === madeSkeleton.from.preset)
     return preset !== undefined ? { kind: 'preset', preset } : { kind: 'template', id: madeSkeleton.from.template }
   }, [madeSkeleton, presets, settings.template])
-  const skeleton = useMemo(() => madeSkeleton ?? (settings.template.kind === 'template' ? generateSkeleton(settings.template.id) : settings.template.preset.skeleton), [madeSkeleton, settings.template])
+  const humanHeight = game.characterHeightRatio === undefined ? undefined : game.tileSize * game.characterHeightRatio
+  const skeleton = useMemo(() => madeSkeleton ?? (settings.template.kind === 'template' ? generateSkeleton(settings.template.id, humanHeight) : settings.template.preset.skeleton), [madeSkeleton, settings.template, humanHeight])
   const side = useMemo(() => projectSide(skeleton), [skeleton])
   const quarterCharacter = kind === 'character' && game.view === 'quarter' && made?.job.started !== true
   const reference = useMemo(() => quarterCharacter || isLimblessSkeleton(skeleton)
@@ -324,7 +328,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   /** A draft's skeleton changed in the editor since it was made: not the template's (or the preset's) any more. */
   const reshaped = useMemo(() => {
     if (madeSkeleton === null) return false
-    const start = template.kind === 'template' ? generateSkeleton(template.id) : template.preset.skeleton
+    const start = template.kind === 'template' ? generateSkeleton(template.id, madeSkeleton.from.humanHeight) : template.preset.skeleton
     return JSON.stringify(madeSkeleton.bones) !== JSON.stringify(start.bones)
   }, [madeSkeleton, template])
   // A character without parts ends at its pixel picture (requestSteps): 2 stages to decide instead of 4.
@@ -408,7 +412,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   /** 자세히 정하기 changed the game's view or tile size: new assets start with them (main snapshots them too). */
   const changeGame = (view: CameraView, tileSize: number): void => {
     gameNow.current = { view, tileSize }
-    setGame({ view, tileSize })
+    setGame((current) => ({ ...current, view, tileSize }))
     setSettings((s) => withGame(s, view, tileSize))
   }
 
@@ -808,6 +812,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
       <div className="na-column">
         <fieldset className="mk-fieldset" disabled={frozen || (!assetsLoaded && (kind === 'prop' || kind === 'map' || kind === 'tileset'))}>
           <KindSettings kind={kind} settings={{ ...settings, template }} update={update} presets={presets} materials={materials} mapAssets={mapAssets} camera={game.view} side={side} locked={locked} reference={reference} quarterCharacter={quarterCharacter}
+          baselineHeight={humanHeight === undefined ? undefined : evenCharacterHeight(humanHeight)} registeredCharacter={game.registeredCharacter}
           reshaped={reshaped} mapDescription={kind === 'map' && !batch ? descriptionField : null} onEditSkeleton={batch ? null : () => void editSkeleton()}
           editReason={made !== null ? null : busy ? '초안을 저장하는 중입니다.' : nameReason !== null ? `${nameReason} 뼈대 편집이 열립니다.` : draftReason} />
         </fieldset>

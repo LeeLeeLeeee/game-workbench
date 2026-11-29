@@ -7,10 +7,10 @@ import { partLabel, pixelScale } from './helpers'
 const GROUND = '#d4d4d5'
 
 /** The reference picture from shared/maker (as skeleton-ref.png: white, grey flesh, dark bones, a blue weapon, red joints) at a whole-number scale. */
-export function StickCanvas({ skeleton, box, label, reference }: { skeleton: SideSkeleton; box: number; label: string; reference?: ReferenceFigure }) {
+export function StickCanvas({ skeleton, box, label, reference, displayScale }: { skeleton: SideSkeleton; box: number; label: string; reference?: ReferenceFigure; displayScale?: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const figure = useMemo(() => reference ?? referencePixels(skeleton), [skeleton, reference])
-  const scale = Math.max(1, Math.floor(pixelScale(figure.width, figure.height, box)))
+  const scale = displayScale ?? Math.max(1, Math.floor(pixelScale(figure.width, figure.height, box)))
   const width = figure.width * scale
   const height = figure.height * scale
 

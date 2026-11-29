@@ -122,7 +122,8 @@ export function createAsset(
       : 'kind' in start && start.kind === 'material'
       ? { ...start, material: { ...start.material, tileSize: game.tileSize ?? 16, view: game.view } }
       : 'kind' in start && start.kind === 'prop' ? { ...start, prop: { ...start.prop, view: game.view } } : start
-    const spec = newSpec(char, snapshot, now, store.listPresets())
+    const humanHeight = game.characterHeightRatio === undefined ? undefined : (game.tileSize ?? DEFAULT_TILE_SIZE) * game.characterHeightRatio
+    const spec = newSpec(char, snapshot, now, store.listPresets(), humanHeight)
     if (!spec.ok) return spec
     const creationOptions: SpecOptions = game.view === 'quarter' && 'skeleton' in spec.value && options.parts !== true
       ? { ...options, parts: options.parts === undefined ? false : options.parts, view: options.view === undefined ? 'three-quarter' : options.view }
@@ -826,7 +827,10 @@ export function newAssetDefaults(
   displayName: (char: string) => string
 ): NewAssetDefaults {
   const game = getGameMake(store)
-  const base = { view: game.view, tileSize: game.tileSize ?? DEFAULT_TILE_SIZE }
+  const base = {
+    view: game.view, tileSize: game.tileSize ?? DEFAULT_TILE_SIZE,
+    ...(game.characterHeightRatio === undefined ? {} : { characterHeightRatio: game.characterHeightRatio })
+  }
   const latest = store.listChars().flatMap((char) => {
     const spec = specOrNull(store, char)
     return spec !== null && spec.criteria.palette.colors.length >= 2 ? [spec] : []
@@ -845,9 +849,11 @@ export function getGameMake(store: Pick<MakeLibraryRepo, 'readGame'>): GameMakeF
 }
 
 /** New settings must have an even quarter tile size. The reader also accepts old odd sizes. */
-export function saveGameMake(store: Pick<MakeLibraryRepo, 'readGame' | 'writeGame'>, view: CameraView, tileSize?: number): MakerActionResult {
+export function saveGameMake(store: Pick<MakeLibraryRepo, 'readGame' | 'writeGame'>, view: CameraView, tileSize?: number, heightRatio?: number | null): MakerActionResult {
   return guarded(() => {
-    const file = parseGameMake({ ...getGameMake(store), version: 1, view, ...(tileSize === undefined ? {} : { tileSize }) })
+    const { characterHeightRatio, ...current } = getGameMake(store)
+    const ratio = heightRatio === undefined ? characterHeightRatio : heightRatio
+    const file = parseGameMake({ ...current, version: 1, view, ...(tileSize === undefined ? {} : { tileSize }), ...(ratio == null ? {} : { characterHeightRatio: ratio }) })
     if (!file.ok) return file
     if (hasOddQuarterTileSize(file.value.view, file.value.tileSize ?? DEFAULT_TILE_SIZE)) {
       return refuse([{ field: 'tileSize', message: QUARTER_TILE_SIZE_MESSAGE }])

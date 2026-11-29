@@ -255,7 +255,7 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext, changeAs
         hist={hist}
         ready={presentCheck.notReady.length === 0}
         onRestart={() => {
-          const fresh = generateSkeleton(present.from.template)
+          const fresh = generateSkeleton(present.from.template, present.from.humanHeight)
           hist.keep(
             { ...fresh, from: present.from },
             `기본 뼈대 모양으로 다시 놓았습니다. 되돌리기(⌘Z)를 누르면 방금 뼈대로 돌아옵니다.${hist.change.changing ? ' 저장 전까지는 이 화면에서만 바뀝니다.' : ''}`

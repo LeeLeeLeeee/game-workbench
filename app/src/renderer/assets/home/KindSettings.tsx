@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react'
+import type { CharacterSizeReference } from '../../../shared/contracts/maker'
 import type { ItemSettings } from '../../../shared/maker/files'
 import { ITEM_SIZES, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
 import { fitsMap, type MapAssets, type MapSettings } from '../../../shared/maker/map'
@@ -37,6 +38,8 @@ type FormProps = {
   presets: PresetView[]; materials: FinishedMaterial[]; mapAssets: MapAssets; camera: CameraView; side: SideSkeleton; locked: boolean
   reference?: ReferenceFigure
   quarterCharacter?: boolean
+  baselineHeight?: number
+  registeredCharacter?: CharacterSizeReference
   /** A draft's skeleton was changed in the editor. */
   reshaped: boolean
   /** 뼈대 편집: opens 자세히 정하기 at the skeleton editor; null where it is not shown (여러 개 한꺼번에). */
@@ -55,7 +58,7 @@ export function KindSettings(props: Omit<FormProps, 'id'>) {
   return FORMS[props.kind]({ ...props, id })
 }
 
-function characterForm({ settings, update, presets, side, locked, reference, quarterCharacter, reshaped, onEditSkeleton, editReason }: FormProps) {
+function characterForm({ settings, update, presets, side, locked, reference, quarterCharacter, baselineHeight, registeredCharacter, reshaped, onEditSkeleton, editReason }: FormProps) {
   const chosen = settings.template
   const name = chosen.kind === 'template' ? templateById(chosen.id)?.label ?? chosen.id : chosen.preset.label
   const [width, height] = reference ? [reference.width, reference.height] : side.canvas
@@ -73,9 +76,31 @@ function characterForm({ settings, update, presets, side, locked, reference, qua
         {onEditSkeleton && <Button className="na-skeleton-edit" disabled={editReason !== null} title={editReason ?? undefined} onClick={onEditSkeleton}>뼈대 편집</Button>}
         {locked && <span className="caption">기본 뼈대({name})는 처음 만들 때 정해져 바꿀 수 없습니다. 모양은 ‘뼈대 편집’에서 고칩니다.</span>}
       </div>
-      <StickCanvas skeleton={side} box={176} label={`${quarterCharacter ? '쿼터뷰 참조 그림' : '옆에서 본 뼈대'}: ${origin}`} reference={reference} />
+      {(baselineHeight === undefined || quarterCharacter) &&
+        <StickCanvas skeleton={side} box={176} label={`${quarterCharacter ? '쿼터뷰 참조 그림' : '옆에서 본 뼈대'}: ${origin}`} reference={reference} />}
+      {baselineHeight !== undefined && <CharacterSizeComparison side={side} baseline={baselineHeight} registered={registeredCharacter} />}
     </div>
   </div>
+}
+
+function CharacterSizeComparison({ side, baseline, registered }: { side: SideSkeleton; baseline: number; registered?: CharacterSizeReference }) {
+  const width = side.canvas[0] + (registered?.width ?? 0)
+  const height = Math.max(side.groundY + 1, baseline + 5, registered?.height ?? 0)
+  const scale = Math.min(2, 224 / width, 144 / height)
+  return <figure className="na-height-comparison" aria-label="캐릭터 키 비교">
+    <div className="na-height-figures" style={{ height: height * scale }}>
+      <div style={{ transform: `translateY(${(side.canvas[1] - side.groundY - 1) * scale}px)` }}>
+        <StickCanvas skeleton={side} box={176} displayScale={scale} label="옆에서 본 뼈대" />
+      </div>
+      {registered && <img src={registered.image} style={{ width: registered.width * scale, height: registered.height * scale }} alt={registered.title} />}
+      <span className="na-height-line" style={{ bottom: (baseline + 1) * scale }} />
+    </div>
+    <figcaption className="caption">
+      <span>기준선 {baseline}px</span>
+      <span>뼈대 {side.height}px{registered ? ` · ${registered.title} ${registered.height}px` : ''}</span>
+      {!registered && <span>비교할 등록 캐릭터가 없습니다.</span>}
+    </figcaption>
+  </figure>
 }
 
 function itemForm({ settings, update, id }: FormProps) {
