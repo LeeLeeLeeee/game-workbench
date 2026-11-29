@@ -365,3 +365,91 @@ withGame('item conflicts', () => {
     expect(f.snapshot()).toEqual({ ...before, 'item.json': readFileSync(meta), [`${asset}.png`]: readFileSync(join(f.production, `${asset}.png`)) })
   })
 })
+
+const props = [['ember-miner', 'ore_cart'], ['ink-archive', 'book_pile']] as const
+
+withGame.each(props)('prop registration in %s', (source, asset) => {
+  const roots = [`${asset}.aseprite`, `${asset}.png`, 'prop.json'].sort()
+  it('adopts the older export with approval and republishes only the changed picture', () => {
+    const f = fixture(source, asset)
+    writeFileSync(join(f.dest, 'user-note.txt'), 'do not overwrite')
+    const before = f.snapshot()
+    const oldRecord = readFileSync(join(f.production, 'registered.json'))
+    archiveExports(f, '05-prop', roots)
+    const picture = `${asset}.png`
+    revisePng(join(f.production, picture))
+    const next = readFileSync(join(f.production, picture))
+    expect(f.todo()?.item).toMatchObject({ group: 'review', task: expect.stringContaining('이전') })
+    expect(f.preview()?.files).toContainEqual({ path: picture, detail: expect.stringContaining(`/${picture}`) })
+    expect(f.register()).toMatchObject({ ok: false, message: expect.stringContaining('승인') })
+    f.migrate()
+    const { '.workbench-registration': marker, ...adopted } = f.snapshot()
+    expect(marker).toBeDefined()
+    expect(adopted).toEqual(before)
+    const previous = f.record()!
+    expect(previous.kind).toBe('prop')
+    expect(Object.keys(previous.files).sort()).toEqual(roots)
+    expect(previous.assetJsonFields).toHaveLength(3)
+    expect(f.todo()?.item).toMatchObject({ group: 'review', task: expect.stringContaining('반영') })
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.snapshot()).toEqual({ ...before, '.workbench-registration': marker, [picture]: next })
+    expect(f.record()).toMatchObject({ revision: previous.revision + 1, registrationId: previous.registrationId,
+      files: { [picture]: { sha256: sha256(next) } } })
+    expect(readFileSync(join(f.production, 'registered.json'))).toEqual(oldRecord)
+    expect(registeredCurrent(f.game, asset, '05-prop')).toBe(true)
+    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
+  })
+
+  it('installs only the three contract roots and generated registration metadata', () => {
+    const f = fixture(source, asset)
+    rmSync(f.dest, { recursive: true })
+    rmSync(join(f.production, 'registered.json'))
+    expect(f.preview()?.state).toBe('new')
+    expect(f.register()).toEqual({ ok: true })
+    expect(Object.keys(f.snapshot()).sort()).toEqual(['.workbench-registration', 'asset.json', ...roots].sort())
+    expect(Object.keys(f.record()?.files ?? {}).sort()).toEqual(roots)
+    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
+  })
+})
+
+withGame('prop conflicts', () => {
+  it('rejects an anchor outside the canvas or a collision box outside the footprint', () => {
+    const f = fixture(...props[1])
+    f.migrate()
+    const before = f.snapshot()
+    const previous = f.record()
+    const path = join(f.production, 'prop.json')
+    const metadata = JSON.parse(readFileSync(path, 'utf8'))
+    for (const change of [{ anchor: [16, 49] }, { collision: { x: 5, y: 31, width: 22, height: 3 } }]) {
+      writeFileSync(path, JSON.stringify({ ...metadata, ...change }))
+      expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('prop.json') })
+      expect(f.todo()?.item?.group).toBe('stopped')
+      expect(f.register().ok).toBe(false)
+      expect(f.snapshot()).toEqual(before)
+      expect(f.record()).toEqual(previous)
+    }
+    writeFileSync(path, JSON.stringify({ ...metadata, anchor: [15, 48] }))
+    expect(f.preview()?.state).toBe('update')
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.snapshot()).toEqual({ ...before, 'prop.json': readFileSync(path) })
+  })
+
+  it('preserves a compatible game-side placement and refuses an incompatible footprint', () => {
+    const [source, asset] = props[0]
+    const f = fixture(source, asset)
+    f.migrate()
+    const path = join(f.dest, 'prop.json')
+    const metadata = JSON.parse(readFileSync(path, 'utf8'))
+    writeFileSync(path, JSON.stringify({ ...metadata, footprint: [1, 1] }))
+    revisePng(join(f.production, `${asset}.png`))
+    const before = f.snapshot()
+    const previous = f.record()
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('prop.json') })
+    expect(f.register().ok).toBe(false)
+    expect(f.snapshot()).toEqual(before)
+    expect(f.record()).toEqual(previous)
+    writeFileSync(path, JSON.stringify({ ...metadata, anchor: [31, 64] }))
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.snapshot()).toEqual({ ...before, 'prop.json': readFileSync(path), [`${asset}.png`]: readFileSync(join(f.production, `${asset}.png`)) })
+  })
+})

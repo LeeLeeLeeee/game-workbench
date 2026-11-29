@@ -3,6 +3,7 @@ import { PNG } from 'pngjs'
 import type { ItemSettings } from '../../shared/maker/files'
 import { readMapOutput } from '../../shared/maker/map'
 import { readMaterialOutput } from '../../shared/maker/material'
+import { isCollisionBox, propCanvas, propFixProblem, propPoint, type PropSettings } from '../../shared/maker/prop'
 import { readTilesetOutput } from '../../shared/maker/tileset'
 import type { AssetManifest, MakerView, MaterialRegistrationPreview } from '../../shared/types'
 import { sha256 } from '../infra/jsonStore'
@@ -57,6 +58,13 @@ function validItemOutput(output: unknown, settings: ItemSettings) {
   const { grip } = output
   return Array.isArray(grip) && grip.length === 2 && grip.every(value =>
     Number.isInteger(value) && value >= 0 && value < settings.size)
+}
+
+function validPropOutput(output: unknown, settings: PropSettings) {
+  if (!isRecord(output)) return false
+  const { footprint, tileSize, anchor, collision } = output
+  return tileSize === settings.tileSize && propPoint(footprint) && footprint.every((value, index) => value === settings.footprint[index]) &&
+    propPoint(anchor) && isCollisionBox(collision) && propFixProblem(settings, { anchor, collision }) === null
 }
 
 const materialPngOutputs = new Set(['tiles.png', '05-material/tiles.png', '05-material/review/tiled-3x3-4x.png'])
@@ -169,12 +177,16 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
       images.set('tiles', atlas)
       images.set('lower', lower)
     }
-    if (spec.kind === 'item') {
-      if (!validItemOutput(jsonAt('item.json'), spec.item)) throw new Error('item.json을 아이템 제작 설정에 맞춰 주세요.')
-      const image = imageAt(char + '.png')
-      if (image.width !== spec.item.size || image.height !== spec.item.size) {
-        throw new Error(`${char}.png의 크기가 item.json과 다릅니다.`)
-      }
+    const sprite = spec.kind === 'item' || spec.kind === 'prop' ? spec : undefined
+    const spriteName = char + '.png'
+    const spriteInfo = sprite && sprite.kind + '.json'
+    const validSpriteOutput = (output: unknown) => sprite?.kind === 'item' ? validItemOutput(output, sprite.item)
+      : sprite?.kind === 'prop' && validPropOutput(output, sprite.prop)
+    if (sprite && spriteInfo) {
+      if (!validSpriteOutput(jsonAt(spriteInfo))) throw new Error(`${spriteInfo}을 제작 설정에 맞춰 주세요.`)
+      const image = imageAt(spriteName)
+      const [width, height] = sprite.kind === 'item' ? [sprite.item.size, sprite.item.size] : propCanvas(sprite.prop)
+      if (image.width !== width || image.height !== height) throw new Error(`${spriteName}의 크기가 ${spriteInfo}과 다릅니다.`)
       images.set(char, image)
     }
     let legacyMap = false
@@ -404,16 +416,17 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
           }
         }
       }
-      if (spec.kind === 'item' && publishing) {
+      if (spriteInfo && publishing) {
         for (const file of gameChanges) {
           const path = dir + '/' + file.path
-          if (file.path === 'item.json' && !validItemOutput(registrationJson(game, path), spec.item)) {
-            throw new Error(`새 PNG와 게임에서 수정한 아이템 설정이 맞지 않습니다: ${path}`)
+          if (file.path === spriteInfo && !validSpriteOutput(registrationJson(game, path))) {
+            throw new Error(`새 PNG와 게임에서 수정한 설정이 맞지 않습니다: ${path}`)
           }
-          if (file.path !== char + '.png') continue
+          if (file.path !== spriteName) continue
           const installed = readImage(registrationBytes(game, path), path)
-          if (installed.width !== spec.item.size || installed.height !== spec.item.size) {
-            throw new Error(`게임 PNG와 새 아이템 설정의 크기가 다릅니다: ${path}`)
+          const image = images.get(char)!
+          if (installed.width !== image.width || installed.height !== image.height) {
+            throw new Error(`게임 PNG와 새 설정의 크기가 다릅니다: ${path}`)
           }
         }
       }

@@ -369,7 +369,9 @@ export function previewLegacyRegistration(
     }
     let archivedExport: string | undefined
     const stageChecks = `${dest}/${step}/checks.json`
-    if ((kind === 'tileset' || kind === 'item') && laterAttempt && typeof attempt === 'number' && Number.isSafeInteger(attempt) &&
+    const sprite = kind === 'item' || kind === 'prop'
+    const checkedExport = kind === 'tileset' || sprite
+    if (checkedExport && laterAttempt && typeof attempt === 'number' && Number.isSafeInteger(attempt) &&
         hashes['checks.json'] && registrationHash(game, stageChecks) === hashes['checks.json']) {
       const roots = contract.files.filter(file => file.role !== 'reference')
       const candidates = attemptCandidates(game, maker, step, 'checks.json', hashes['checks.json']).filter(path => {
@@ -390,7 +392,7 @@ export function previewLegacyRegistration(
     const classified = classifyLegacyFiles(game, dest, step, hashes, contract)
     const ownedStage = new Map(classified.filter(file => file.role === 'stage').map(file => [file.path, file.sha256]))
     const motions = kind === 'material' ? ['tiles'] : kind === 'map' ? ['map-preview', 'map-ground']
-      : kind === 'tileset' ? ['tiles', 'lower'] : kind === 'item' ? [asset] : undefined
+      : kind === 'tileset' ? ['tiles', 'lower'] : sprite ? [asset] : undefined
     const motionSheets = motions ? otherMotionSheets(layout, motions) : new Set<string>()
     const layoutMotions = isRecord(layout) && isRecord(layout.motions) ? layout.motions : {}
     for (const file of contract.files) {
@@ -411,7 +413,7 @@ export function previewLegacyRegistration(
       // A reference needs a matching v1 hash at its actual path. Identical bytes at a custom root are insufficient.
       const legacyHash = file.role === 'reference' ? hashes[file.path.slice(step.length + 1)] : stageHash
       const fromArchive = archivedPath && archivedRole && current !== null && current === archivedHash
-      const currentProof = kind === 'map' || kind === 'tileset' || kind === 'item' ? registeredAttempt && outputNames.has(file.source) : true
+      const currentProof = kind === 'map' || checkedExport ? registeredAttempt && outputNames.has(file.source) : true
       const fromCurrent = currentProof && current !== null && current === file.sha256
       const proven = !motionConflict && (isStage ? legacyHash === current : file.role !== 'reference' && (fromCurrent || fromArchive))
       if (proven && current !== null) {
