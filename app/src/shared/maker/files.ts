@@ -1,3 +1,4 @@
+import { isWallSettings, type WallSettings } from './wall'
 // File contract under <game>/art/make/ (architecture §4). Each file has one writer; the agent's tools read the same
 // shapes (fixtures in tests/unit/fixtures/maker). parse* take what JSON.parse returned and give the shape or Problems.
 import { isRecord } from '../validators'
@@ -115,12 +116,18 @@ export interface ItemSpecFile extends SpecBase {
   item: ItemSettings
 }
 
+export interface WallSpecFile extends SpecBase {
+  kind: 'wall'
+  wall: WallSettings
+}
+
 export interface SpecByKind {
   character: CharacterSpecFile
   item: ItemSpecFile
   prop: PropSpecFile
   material: MaterialSpecFile
   tileset: TilesetSpecFile
+  wall: WallSpecFile
   map: MapSpecFile
 }
 export interface PropSpecFile extends SpecBase {
@@ -575,6 +582,9 @@ export const SPEC_PARSERS: { [K in ReadyAssetKind]: (v: unknown) => Result<SpecB
   }),
   tileset: (v: unknown): Result<TilesetSpecFile> => parseFile<TilesetSpecFile>(upgradeMustKeep(v), {
     ...specFields, kind: oneOf(['tileset'] as const), tileset: (settings: unknown) => isTilesetSettings(settings, true)
+  }),
+  wall: (v: unknown): Result<WallSpecFile> => parseFile<WallSpecFile>(upgradeMustKeep(v), {
+    ...specFields, kind: oneOf(['wall'] as const), wall: isWallSettings
   }),
   map: (v: unknown): Result<MapSpecFile> => parseFile<MapSpecFile>(upgradeMustKeep(v), {
     ...specFields, kind: oneOf(['map'] as const), map: isMapSettings

@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import type { ReadyAssetKind } from '../../../shared/maker/kinds'
 import { templateById } from '../../../shared/maker/templates'
 import type { MakerViewOf } from '../../../shared/types'
+import { WallSetup } from './WallSetup'
 import { ItemSetup, type SetupProps } from './ItemSetup'
 import { PropSetup } from './PropSetup'
 import { MaterialSetup } from './MaterialSetup'
@@ -67,6 +68,14 @@ function TilesetFacts({ view }: { view: MakerViewOf<'tileset'> }) {
   </section>
 }
 
+function WallFacts({ view: { spec: { wall } } }: { view: MakerViewOf<'wall'> }) {
+  return <section aria-label="구성에서 정해진 것" className="panel">
+    <div className="panel-head"><span className="eyebrow">구성에서 정해진 것</span></div>
+    <p>쿼터뷰 · 한 칸 {wall.tileSize}px · 조각 {wall.layout}장</p>
+    <p>높은 벽 {wall.height}칸 · 낮은 벽 ½칸</p>
+  </section>
+}
+
 function MapFacts({ view }: { view: MakerViewOf<'map'> }) {
   return <section aria-label="구성에서 정해진 것" className="panel">
     <div className="panel-head"><span className="eyebrow">구성에서 정해진 것</span></div>
@@ -105,6 +114,11 @@ export const KIND_SCREENS: { [K in ReadyAssetKind]: KindScreen<K> } = {
     label: '타일셋', setup: TilesetSetup, facts: TilesetFacts,
     summary: ({ spec }) => `${spec.tileset.layout}장 · ${spec.tileset.tileSize}px`,
     criteria: { description: '타일셋 설명', placeholder: '예: 초록 풀과 갈색 흙이 자연스럽게 이어지는 경계.', mustKeep: '예: 경계의 작은 풀잎', equipment: false, skeletonStyles: false }
+  },
+  wall: {
+    label: '벽 세트', setup: WallSetup, facts: WallFacts,
+    summary: ({ spec }) => `${spec.wall.layout}장 · 높이 ${spec.wall.height}칸`,
+    criteria: { description: '벽 세트 설명', placeholder: '예: 밝은 사암으로 쌓은 벽. 짙은 돌로 밑단을 두릅니다.', mustKeep: '예: 짙은 돌 밑단', equipment: false, skeletonStyles: false }
   },
   map: {
     label: '맵', setup: MapSetup, facts: MapFacts,

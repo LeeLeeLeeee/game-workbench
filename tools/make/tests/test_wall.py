@@ -1,0 +1,128 @@
+"""Wall sheet geometry and the 05-wall review gate."""
+import shutil
+
+import numpy as np
+import pytest
+from PIL import Image
+
+import status
+import wall as finish_wall
+from conftest import PROP_FIXTURE, read
+from kinds import finalize, wall
+from wall_geometry import block, faces, low_piece, slots
+
+COLORS = ["#a0a0a0", "#808080", "#606060"]
+SETTINGS = {"view": "quarter", "tileSize": 32, "height": 2, "layout": 6}
+
+
+def sample(settings):
+    (width, height), boxes = slots(settings)
+    sheet = Image.new("RGBA", (width, height))
+    tile = block(settings["tileSize"], settings["tileSize"] * settings["height"])
+    for xy in boxes:
+        sheet.paste(tile, xy)
+    return sheet
+
+
+@pytest.mark.parametrize("layout,size", [(6, 32), (10, 18)])
+def test_slots_preserve_every_block_in_a_large_opaque_sheet(layout, size):
+    settings = {**SETTINGS, "layout": layout, "tileSize": size}
+    sheet = sample(settings)
+    raw = Image.new("RGBA", sheet.size, "#ff00ff")
+    raw.alpha_composite(sheet)
+    fit = wall.normalize(np.array(raw.resize((raw.width * 2, raw.height * 2), Image.Resampling.NEAREST)), settings, COLORS)
+    assert fit["ok"], fit["message"]
+    assert len(fit["grid"]["pieces"]) == layout
+    assert np.array_equal(fit["placed"], np.array(sheet))
+    assert len(wall.extract(fit["placed"], settings)) == layout
+    assert {piece for piece, _ in wall.room_layout(layout).values()} == set(range(layout))
+
+
+def test_rejects_missing_piece_and_interior_holes():
+    source = np.array(sample(SETTINGS))
+    _, boxes = slots(SETTINGS)
+    x, y = boxes[0]
+    source[y + 20:y + 24, x + 10:x + 14] = 0
+    x, y = boxes[1]
+    source[y:y + 80, x:x + 32] = 0
+    result = wall.normalize(source, SETTINGS, COLORS)
+    assert not result["ok"]
+    assert "윤곽 안팎" in result["message"]
+    assert "2번 straight-y 조각이 비었습니다" in result["message"]
+
+
+def test_low_piece_reuses_cap_and_foot_and_matches_wall_contract():
+    high = np.array(block(32, 64))
+    low = low_piece(high, 32, 16)
+    assert low.shape == (32, 32, 4)
+    assert np.array_equal(low[:16], high[:16])
+    assert np.array_equal(low[-8:], high[-8:])
+    assert np.array_equal(low[..., 3] != 0, faces(32, 16)[1])
+    manifest = wall.manifest(SETTINGS, 16)
+    assert manifest == {
+        "version": 1, "view": "quarter", "tileSize": 32, "tileWidth": 32, "tileHeight": 16, "columns": 6,
+        "high": {"file": "walls.png", "height": 64}, "low": {"file": "walls-low.png", "height": 16},
+        "pieces": [
+            {"index": i, "role": role, "mask": mask, "atlas": [i, 0]}
+            for i, (role, mask) in enumerate(zip(
+                ["straight-x", "straight-y", "back-corner", "front-corner", "end-x", "end-y"],
+                [68, 17, 20, 65, 64, 1],
+            ))
+        ], "fallback": 3,
+    }
+
+
+def test_seams_find_edge_and_corner_cap_defects():
+    high = wall.extract(np.array(sample(SETTINGS)), SETTINGS)
+    low = [low_piece(piece, 32, 16) for piece in high]
+    room = wall.room_layout(6)
+    assert wall.seam_issues(high, low, room, 32) == ([], 19)
+    high[2][5:8, 14:18, :3] = 20
+    high[0][:, :, :3][high[0][..., 3] != 0] = 30
+    problems, pairs = wall.seam_issues(high, low, room, 32)
+    assert pairs == 19
+    assert {problem["type"] for problem in problems} == {"cap", "face", "dark-cap-rectangle"}
+    assert [error["pieces"] for error in problems if error["type"] == "dark-cap-rectangle"] == [[2]]
+
+
+@pytest.mark.parametrize("defect", [False, True])
+def test_final_artifacts_and_review_state(tmp_path, monkeypatch, defect):
+    d = tmp_path / "art/make/stone_wall"
+    shutil.copytree(PROP_FIXTURE, d)
+    spec = read(d / "spec.json")
+    del spec["prop"]
+    spec.update(kind="wall", char=d.name, wall=SETTINGS)
+    (width, height), _ = slots(SETTINGS)
+    spec["criteria"].update(grid={"cols": width, "rows": height}, outline="none", palette={"file": None, "colors": COLORS})
+    status.write_json_atomic(d / "spec.json", spec)
+    manifest = read(d / "requests/manifest.json")
+    manifest.update(char=d.name, view="quarter", specSha256=status.sha256(d / "spec.json"))
+    manifest["steps"][-1] = {"id": "05-wall", "file": "requests/05-wall.md", "outDir": "05-wall", "gate": True}
+    (d / "requests/05-prop.md").rename(d / "requests/05-wall.md")
+    status.write_json_atomic(d / "requests/manifest.json", manifest)
+    status.write_json_atomic(d / "decisions.json", {"version": 1, "char": d.name, "decisions": []})
+    status.prepare(d)
+    base = d / "04-touch/base.png"
+    base.parent.mkdir(exist_ok=True)
+    sheet = sample(SETTINGS)
+    if defect:
+        x, y = slots(SETTINGS)[1][2]
+        sheet.paste("#606060", (x + 14, y + 5, x + 18, y + 8))
+    sheet.save(base)
+    original = base.read_bytes()
+    for step in manifest["steps"][:-1]:
+        status.finish(d, step["id"], "done")
+    def roundtrip(path, image, colors):
+        Image.fromarray(image).save(path, format="PNG")
+        return image
+
+    monkeypatch.setattr(finalize, "roundtrip_aseprite", roundtrip)
+    assert finish_wall.run(d) == int(defect)
+    assert base.read_bytes() == original
+    assert Image.open(d / "walls.png").size == (192, 80)
+    assert Image.open(d / "walls-low.png").size == (192, 32)
+    assert Image.open(d / "05-wall/review/room.png").size == (320, 256)
+    result = status.read_status(d)["steps"]["05-wall"]
+    assert result["state"] == "needs_review"
+    assert result["inputs"]["04-touch/base.png"] == status.sha256(base)
+    assert {c["id"] for c in result["checks"] if not c["ok"]} == ({"seams"} if defect else set())

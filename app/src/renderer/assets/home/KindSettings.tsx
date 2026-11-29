@@ -8,6 +8,8 @@ import type { PropSettings } from '../../../shared/maker/prop'
 import type { ReferenceFigure } from '../../../shared/maker/stickFigure'
 import { TEMPLATE_CARDS, templateById, type TemplateId } from '../../../shared/maker/templates'
 import { TILESET_LAYOUT_NOTES, type FinishedMaterial, type TilesetMaterial, type TilesetSettings } from '../../../shared/maker/tileset'
+import type { WallSettings } from '../../../shared/maker/wall'
+import { WallFields } from '../maker/WallSetup'
 import type { PresetView } from '../../../shared/types'
 import { Button } from '../../ui'
 import { MapGuide } from '../maker/MapSetup'
@@ -25,6 +27,7 @@ export interface Settings {
   prop: PropSettings
   material: MaterialSettings
   tileset: TilesetSettings
+  wall: WallSettings
   map: MapSettings
 }
 
@@ -168,8 +171,9 @@ export function kindHelp(kind: ReadyAssetKind, settings: Settings): string[] {
     return ['같은 크기로 완성한 재질을 고르거나 ‘글로 적기’로 설명하세요.',
       `아래 재질 위에 섬을 그려 모든 경계를 만듭니다.${view === 'quarter' ? ' 쿼터뷰에서는 마름모 타일을 만듭니다.' : view === 'side' ? ' 옆에서 보는 게임에서는 지면과 그 경계를 만듭니다.' : ''}`]
   }
+  if (kind === 'wall') return ['높은 벽 조각에서 낮은 앞벽을 만듭니다. 10장 구성은 왼쪽·오른쪽 모서리와 시작 마감 두 장을 더합니다.']
   if (kind === 'map') return ['쓸 타일셋과 프롭: 같은 크기와 시점으로 완성한 에셋입니다. 안 골라도 됩니다.', '그림과 Godot용 배치 초안을 만듭니다. Godot에서 직접 배치하세요.']
   return []
 }
 
-const FORMS: Record<ReadyAssetKind, (props: FormProps) => ReactNode> = { character: characterForm, item: itemForm, prop: propForm, material: materialForm, tileset: tilesetForm, map: mapForm }
+const FORMS: Record<ReadyAssetKind, (props: FormProps) => ReactNode> = { character: characterForm, item: itemForm, prop: propForm, material: materialForm, tileset: tilesetForm, wall: ({ settings, update }) => <WallFields wall={settings.wall} onChange={(wall) => update('wall', wall)} />, map: mapForm }

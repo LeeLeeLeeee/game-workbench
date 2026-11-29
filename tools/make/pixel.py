@@ -76,7 +76,7 @@ def load_rgba(path):
 
 
 def load_design(path, kind):
-    if kind not in ("tileset", "map"):
+    if kind not in ("tileset", "map", "wall"):
         return load_rgba(path), None
     data = path.read_bytes()
     return load_rgba(BytesIO(data)), hashlib.sha256(data).hexdigest()
@@ -806,6 +806,9 @@ def convert(spec, skeleton, source, offset=None):
     import quality  # quality imports this module
     kind = spec.get("kind", "character")
     colors = spec["criteria"]["palette"]["colors"]
+    if kind == "wall":
+        from kinds.wall import normalize
+        return normalize(source, spec["wall"], colors)
     material, tileset, character = kind == "material", kind == "tileset", kind == "character"
     target = character_height(skeleton) if character else None
     line = darkest(colors) if not (material or tileset) and spec["criteria"]["outline"] == "darkest" else None
@@ -1019,7 +1022,7 @@ def run(d, offset=None, box=None):
     Image.fromarray(placed).save(out / "pixel.png")
     Image.fromarray(placed).resize((w * 4, h * 4), Image.NEAREST).save(out / "pixel-4x.png")
     status.finish(d, STEP, "done" if r["ok"] else "failed", [{"file": f"{STEP}/pixel.png", "label": "픽셀 그림"}], [], r["checks"],
-                  r["message"], cause=r["cause"])
+                  r["message"], cause=r["cause"], input_hashes={str(path): source_hash} if spec.get("kind") == "wall" else None)
     if not r["ok"]:
         return 1
     if "03-clean" not in st["steps"]:

@@ -39,6 +39,7 @@ from pathlib import Path
 from tempfile import mkdtemp
 from prop_geometry import valid_settings as valid_prop_settings, valid_fix as valid_prop_fix
 from material_geometry import valid_settings as valid_material_settings, valid_fix as valid_material_fix
+from wall_geometry import valid_settings as valid_wall_settings
 from tileset_geometry import valid_settings as valid_tileset_settings, valid_fix as valid_tileset_fix
 from map_geometry import valid_settings as valid_map_settings, valid_layout as valid_map_layout, valid_fix as valid_map_fix, apply_fix as apply_map_fix
 
@@ -67,7 +68,7 @@ PICK_LABEL = "고른 디자인"
 STEP_INPUTS = {"05-map": ("02-pixel/pixel.png", "02-pixel/terrain.json"), "03-clean": ("02-pixel/pixel.png",), "04-touch": ("03-clean/clean.png",),
                "05-joints": ("04-touch/base.png", "skeleton.json"),
                "06-parts": ("04-touch/base.png", "skeleton.json", "05-joints/fit.json"),
-               "05-item": ("04-touch/base.png",), "05-prop": ("04-touch/base.png",), "05-material": ("04-touch/base.png",), "05-tileset": ("04-touch/base.png",)}
+               "05-item": ("04-touch/base.png",), "05-prop": ("04-touch/base.png",), "05-material": ("04-touch/base.png",), "05-wall": ("04-touch/base.png",), "05-tileset": ("04-touch/base.png",)}
 
 
 class Stop(Exception):
@@ -125,6 +126,8 @@ def load(d):
         if spec.get("tileset", {}).get("view") == "quarter" and isinstance(spec.get("tileset", {}).get("tileSize"), int) and spec["tileset"]["tileSize"] % 2:
             raise Stop("쿼터뷰 타일셋은 반 칸씩 맞물려 짝수 크기가 필요합니다. 게임 시점 옆의 한 칸 크기를 짝수로 바꿔 새로 만드세요.")
         raise Stop("타일셋 크기를 읽을 수 없습니다. 앱에서 크기를 다시 정하세요.")
+    if kind == "wall" and not valid_wall_settings(spec.get("wall")):
+        raise Stop("벽 높이·조각 구성과 쿼터뷰의 짝수 한 칸 크기를 확인하세요.")
     if kind == "map" and not valid_map_settings(spec.get("map")):
         raise Stop("맵은 가로·세로 8–128칸이며 쿼터뷰 한 칸 크기는 짝수여야 합니다. 앱에서 구성을 다시 정하세요.")
     if tuple(step_ids) not in KIND_STEPS.get(kind, ()):
@@ -133,7 +136,7 @@ def load(d):
         game_file = d.parent / "_game.json"
         game = read_json(game_file) if game_file.exists() else {"view": "side"}
         view = game["view"]
-        if kind in ("prop", "material", "tileset", "map"):
+        if kind in ("prop", "material", "tileset", "wall", "map"):
             view = spec[kind].get("view", view)
         if kind == "character" and view != "quarter":
             view = "side"
@@ -571,6 +574,8 @@ def next_step(status, kind="character"):
                 return None, "편집 파일을 저장하지 못했습니다. 편집 도구를 확인하고 앱에서 마무리를 다시 요청하세요."
             if STEP_RULES[sid].get("reviewMessage") and any(not c["ok"] or c.get("severity") == "warning" for c in rec["checks"]):
                 return None, STEP_RULES[sid]["reviewMessage"]
+            if sid == "05-wall":
+                return None, "벽 세트 저장 단계가 확인을 기다립니다. 앱에서 견본 방과 이음을 확인하세요."
             if sid == list(status["steps"])[-1]:
                 return None, (f"{step_label(sid, kind)} 단계가 확인을 기다립니다. 앱에서 확정하거나 다시 요청하세요. "
                               "마지막 확인 지점이라 확정하면 앱이 게임에 넣습니다.")

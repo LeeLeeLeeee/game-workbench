@@ -24,7 +24,8 @@ export const PROP_USER_STAGES = [...ITEM_USER_STAGES.slice(0, 2), { id: 'finish'
 export const MATERIAL_USER_STAGES = [...ITEM_USER_STAGES.slice(0, 2), { id: 'finish' as const, label: '마무리', objectParticle: '를' as const, steps: ['05-material'] as const }, USER_STAGES[USER_STAGES.length - 1]]
 export const TILESET_USER_STAGES = [...ITEM_USER_STAGES.slice(0, 2), { id: 'finish' as const, label: '마무리', objectParticle: '를' as const, steps: ['05-tileset'] as const }, USER_STAGES[USER_STAGES.length - 1]]
 export const MAP_USER_STAGES = [USER_STAGES[0], { id: 'pixel' as const, label: '칸 색상표', objectParticle: '를' as const, steps: ['02-pixel'] as const }, { id: 'finish' as const, label: '배치 초안', objectParticle: '을' as const, steps: ['05-map'] as const }, USER_STAGES[USER_STAGES.length - 1]]
-export const KIND_USER_STAGES: Readonly<Record<ReadyAssetKind, typeof USER_STAGES>> = { character: USER_STAGES, item: ITEM_USER_STAGES, prop: PROP_USER_STAGES, material: MATERIAL_USER_STAGES, tileset: TILESET_USER_STAGES, map: MAP_USER_STAGES }
+export const WALL_USER_STAGES = [...ITEM_USER_STAGES.slice(0, 2), { id: 'finish' as const, label: '마무리', objectParticle: '를' as const, steps: ['05-wall'] as const }, USER_STAGES[USER_STAGES.length - 1]]
+export const KIND_USER_STAGES: Readonly<Record<ReadyAssetKind, typeof USER_STAGES>> = { character: USER_STAGES, item: ITEM_USER_STAGES, prop: PROP_USER_STAGES, material: MATERIAL_USER_STAGES, tileset: TILESET_USER_STAGES, wall: WALL_USER_STAGES, map: MAP_USER_STAGES }
 
 /** The four words people see (2026-11-14): 내 차례 · 작업 중 · 멈춤 · 완료 (대기 = a later stage). */
 export const STAGE_STATES: Record<MakerStageState, string> = {
@@ -52,10 +53,12 @@ export const STAGE_NOTES: Partial<Record<MakerStageState, string>> = {
  */
 export function stageUserAction(id: StageId, kind?: ReadyAssetKind, last = false): string {
   if (id === 'design') return '디자인 후보를 보고 하나를 고릅니다'
+  if (id === 'pixel' && kind === 'wall') return '벽 조각의 윤곽과 색을 보고 픽셀 그림을 확정합니다'
   if (id === 'pixel' && last && kind !== 'map') return '픽셀 그림의 얼굴, 외곽선, 색을 보고 확정하면 게임에 들어갑니다'
   if (id === 'pixel') return kind === 'map' ? '칸 색상표를 보고 확정합니다' : '픽셀 그림의 얼굴, 외곽선, 색을 보고 확정합니다'
   if (id === 'joints') return '관절 위치를 보고 확정합니다'
   if (id === 'parts') return '나눈 부위를 보고 확정하면 게임에 들어갑니다'
+  if (id === 'finish' && kind === 'wall') return '견본 방에서 벽 이음과 인물 가림을 확인합니다'
   if (id === 'finish') return kind === 'map' ? '배치 초안을 보고 확정하면 게임에 들어갑니다' : '마무리한 그림을 보고 확정하면 게임에 들어갑니다'
   return '게임에 넣습니다'
 }

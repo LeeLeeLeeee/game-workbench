@@ -1,0 +1,10 @@
+{
+  "pieces": [
+    ["straight-x", 68], ["straight-y", 17],
+    ["back-corner", 20], ["front-corner", 65],
+    ["end-x", 64], ["end-y", 1],
+    ["left-corner", 5], ["right-corner", 80],
+    ["start-x", 4], ["start-y", 16]
+  ],
+  "fallback": 3
+}

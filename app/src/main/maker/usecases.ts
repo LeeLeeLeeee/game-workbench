@@ -36,10 +36,12 @@ import { DEFAULT_GAME_MAKE, DEFAULT_TILE_SIZE, hasOddQuarterTileSize, kindOf, QU
 import { buildManifest, buildRequests, magnification, mustKeepText } from '../../shared/maker/requests'
 import type { Problem, Result } from '../../shared/maker/result'
 import { validateSkeleton, type Skeleton } from '../../shared/maker/skeleton3d'
-import { CHAR_NAME, mustKeepProblem, newSpec, replaceItem, replaceMaterial, replaceTileset, replaceMap, replaceProp, replaceSkeleton, sendProblems, setCriteria, setOptions, sideOf, specFacts, type AssetSetup, type SpecStart } from '../../shared/maker/spec'
+import { CHAR_NAME, mustKeepProblem, newSpec, replaceItem, replaceMaterial, replaceTileset, replaceWall, replaceMap, replaceProp, replaceSkeleton, sendProblems, setCriteria, setOptions, sideOf, specFacts, type AssetSetup, type SpecStart } from '../../shared/maker/spec'
 import { isPropFix, propFixProblem, propReference, type PropSettings } from '../../shared/maker/prop'
 import { isMaterialFix, materialEdges, readMaterialOutput, type MaterialSettings } from '../../shared/maker/material'
 import { isTilesetFix, tilesetReference, tilesetScale, type FinishedMaterial, type TilesetSettings } from '../../shared/maker/tileset'
+import { WALL_SETTINGS_MESSAGE, type WallSettings } from '../../shared/maker/wall'
+import { wallReferences } from './wallReference'
 import { isMapFix, mapFixProblem, readMapOutput, type MapSettings, type MapTerrain } from '../../shared/maker/map'
 import { currentStage, makerStages } from '../../shared/maker/stages'
 import { QUARTER_PARTS_MESSAGE, wantsParts, type StepId } from '../../shared/maker/steps'
@@ -110,7 +112,10 @@ export function createAsset(
     const styleProblem = styleRefProblem(store, options.styleRef)
     if (styleProblem !== null) return refuse([styleProblem])
     const game = getGameMake(store)
-    const snapshot = 'kind' in start && start.kind === 'map'
+    if (start.kind === 'wall' && game.view !== 'quarter') return refuse([{ field: 'wall', message: WALL_SETTINGS_MESSAGE }])
+    const snapshot = start.kind === 'wall'
+      ? { ...start, wall: { ...start.wall, view: 'quarter' as const, tileSize: game.tileSize ?? DEFAULT_TILE_SIZE } }
+      : 'kind' in start && start.kind === 'map'
       ? { ...start, map: { ...start.map, tileSize: game.tileSize ?? 16, view: game.view } }
       : 'kind' in start && start.kind === 'tileset'
       ? { ...start, tileset: { ...start.tileset, tileSize: game.tileSize ?? 16, view: game.view } }
@@ -141,7 +146,7 @@ export const createCharacter = createAsset
 function saveSpec(
   store: SpecWriter,
   char: string,
-  input: (spec: SpecFile) => Pick<CharacterSpecFile, 'skeleton'> | Pick<SpecFile, 'criteria'> | { item: ItemSettings } | { prop: PropSettings } | { material: MaterialSettings } | { tileset: TilesetSettings } | { map: MapSettings },
+  input: (spec: SpecFile) => Pick<CharacterSpecFile, 'skeleton'> | Pick<SpecFile, 'criteria'> | { item: ItemSettings } | { prop: PropSettings } | { material: MaterialSettings } | { tileset: TilesetSettings } | { wall: WallSettings } | { map: MapSettings },
   change: (spec: SpecFile, checked: SpecFile) => Result<SpecFile>
 ): MakerActionResult {
   return guarded(() => {
@@ -173,6 +178,7 @@ const SETUP_SAVERS: { [K in ReadyAssetKind]: (spec: SpecByKind[K], checked: Spec
   prop: (spec, checked) => replaceProp(spec, checked.prop),
   material: (spec, checked) => replaceMaterial(spec, checked.material),
   tileset: (spec, checked) => replaceTileset(spec, checked.tileset),
+  wall: (spec, checked) => replaceWall(spec, checked.wall),
   map: (spec, checked) => replaceMap(spec, checked.map)
 }
 
@@ -311,7 +317,7 @@ function tilesetPalette(store: AssetSources, spec: SpecFile): Result<SpecFile> {
  * quietly fall back to hue groups, losing the material names (steel, leather …) 03–05 use.
  */
 function sendBlockers(store: RequestChecks, spec: SpecFile, camera: CameraView): Problem[] {
-  const style = styleRefProblem(store, spec.styleRef)
+  const style = spec.kind === 'wall' ? null : styleRefProblem(store, spec.styleRef)
   const problems = [...sendProblems(spec), ...tilesetProblems(store, spec), ...mapProblems(store, spec), ...(style === null ? [] : [style])]
   if (camera === 'quarter' && 'skeleton' in spec && wantsParts(spec)) problems.push({ field: 'parts', message: QUARTER_PARTS_MESSAGE })
   const file = spec.criteria.palette.file
@@ -355,6 +361,7 @@ export function previewRequests(store: RequestPreviewStore & Pick<MakeAssetRepo,
 
 const requestCamera = (store: Pick<MakeLibraryRepo, 'readGame'>, spec: SpecFile): CameraView => {
   if (spec.kind === 'prop' && spec.prop.view) return spec.prop.view
+  if (spec.kind === 'wall') return spec.wall.view
   if (spec.kind === 'tileset') return spec.tileset.view
   if (spec.kind === 'map') return spec.map.view
   if (spec.kind === 'material' && spec.material.view) return spec.material.view
@@ -383,6 +390,7 @@ const REQUEST_REFERENCES: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => (sto
     for (const tile of tiles.values()) { PNG.bitblt(tile, strip, 0, 0, tile.width, tile.height, x, 0); x += tile.width }
     store.writeTileReferences(spec.char, [{ file: 'terrain-ref.png', image: `data:image/png;base64,${PNG.sync.write(strip).toString('base64')}` }], 4)
   },
+  wall: (spec) => (store) => () => store.writeTileReferences(spec.char, wallReferences(spec.wall), Math.max(1, Math.floor(1024 / Math.max(spec.criteria.grid.cols, spec.criteria.grid.rows)))),
   tileset: (spec) => (store) => () => {
     const scale = tilesetScale(spec.tileset)
     store.writeDirectionRefs(spec.char, [{ file: 'tileset-ref.png', ref: tilesetReference(spec.tileset) }], scale)
@@ -422,8 +430,9 @@ function writeRequestFiles(store: RequestWriter, char: string, spec: SpecFile, n
     ? quarterCharacterReference(spec.skeleton, side, tile)
     : undefined
   const set = buildRequests(spec, side, undefined, camera, spec.kind === 'map' ? listMapAssets(store) : undefined, quarter?.geometry)
-  const styleImage = spec.styleRef ? store.readStyleRef(spec.styleRef) : null
-  if (spec.styleRef && styleImage === null) return refuse([{ field: 'styleRef', message: `그림체 참고로 고른 에셋(${spec.styleRef})의 확정 그림을 읽을 수 없습니다. 다시 고르거나 비우세요.` }])
+  const styleName = spec.kind === 'wall' ? null : spec.styleRef
+  const styleImage = styleName ? store.readStyleRef(styleName) : null
+  if (styleName && styleImage === null) return refuse([{ field: 'styleRef', message: `그림체 참고로 고른 에셋(${styleName})의 확정 그림을 읽을 수 없습니다. 다시 고르거나 비우세요.` }])
   if (side !== null && 'skeleton' in spec) {
     const reference = quarter?.figure ?? characterReference(spec.skeleton, side, camera, tile)
     store.writeSkeleton(char, toSkeletonFile(char, side, quarter?.geometry), reference, magnification(spec.criteria.grid))
@@ -552,7 +561,8 @@ const FIX_PROBLEMS: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => (store: Pi
   prop: (spec) => (_store, edits) => isPropFix(edits) ? propFixProblem(spec.prop, edits) : '프롭의 기준점과 영역을 표시하세요.',
   material: (spec) => (_store, edits) => isMaterialFix(edits) && edits.edges.every((edge) => materialEdges(spec.material.repeat).includes(edge)) ? null : '반복 방향에 맞는 이음새를 표시하세요.',
   map: (spec) => (store, edits) => isMapFix(edits) ? mapFixProblem(spec.map, readMapOutput(store.readJson(spec.char, 'map.json'), spec.map), edits) : '맵의 칸이나 프롭을 표시하세요.',
-  tileset: (spec) => (_store, edits) => isTilesetFix(edits) && edits.tiles.every((i) => i >= (spec.tileset.layout === 47 ? -1 : 0) && i < spec.tileset.layout) ? null : '그림 안의 타일을 표시하세요.'
+  tileset: (spec) => (_store, edits) => isTilesetFix(edits) && edits.tiles.every((i) => i >= (spec.tileset.layout === 47 ? -1 : 0) && i < spec.tileset.layout) ? null : '그림 안의 타일을 표시하세요.',
+  wall: () => () => '픽셀 그림을 다시 요청해 벽 조각을 고치세요.'
 }
 
 export function pickCandidate(store: MakeDecisionWriter, char: string, step: StepId, choice: string, now: string): MakerActionResult {
@@ -641,7 +651,7 @@ function archivedPicture(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, 
   }
   const names = {
     '02-pixel': 'pixel.png', '03-clean': 'clean.png', '04-touch': 'base.png', '06-parts': 'recompose.png',
-    '05-item': `${char}.png`, '05-prop': `${char}.png`, '05-map': 'map-preview.png', '05-material': 'tiles.png', '05-tileset': 'tiles.png'
+    '05-item': `${char}.png`, '05-prop': `${char}.png`, '05-map': 'map-preview.png', '05-material': 'tiles.png', '05-wall': '05-wall/review/room.png', '05-tileset': 'tiles.png'
   }
   return files.find((f) => f === `${dir}/${names[step]}`)
 }

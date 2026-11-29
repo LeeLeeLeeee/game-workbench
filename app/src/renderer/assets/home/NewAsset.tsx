@@ -16,6 +16,7 @@ import { QUARTER_PARTS_MESSAGE, wantsParts } from '../../../shared/maker/steps'
 import { characterReference } from '../../../shared/maker/stickFigure'
 import { generateSkeleton, isLimblessSkeleton } from '../../../shared/maker/templates'
 import { tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type FinishedMaterial } from '../../../shared/maker/tileset'
+import { DEFAULT_WALL, isWallSettings, WALL_SETTINGS_MESSAGE } from '../../../shared/maker/wall'
 import type { MakerActionResult, MakerView, NewAssetDefaults, PresetView, StyleRefOption } from '../../../shared/types'
 import { errorText } from '../../input'
 import { Button, FloatingPanel, Icon, ScreenHeader, SidePanel, SideSlotHost, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
@@ -30,7 +31,7 @@ import { KindSettings, kindHelp, type Settings, type Template } from './KindSett
 import { useSessionSlot } from '../../wb/SessionMemoryContext'
 import './home.css'
 
-/** 새 에셋 makes the six picture kinds; 이펙트 and 스킬 are made in 스킬·이펙트. */
+/** 새 에셋 makes the picture kinds; 이펙트 and 스킬 are made in 스킬·이펙트. */
 const KINDS = ASSET_KINDS.filter((k) => k.ready).map((k) => ({ id: k.id as ReadyAssetKind, label: k.label }))
 const OUTLINES: readonly { id: Outline; label: string; note: string }[] = [
   { id: 'darkest', label: '외곽선 1px', note: '가장 어두운 한 색으로 두릅니다' },
@@ -79,7 +80,7 @@ type FormField = SaveField | 'options'
 const outlined = (kind: ReadyAssetKind): boolean => KIND_POLICY[kind].noOutline === null
 /** The game's view and tile size on the kinds that follow them. */
 const withGame = (s: Settings, view: CameraView, tileSize: number): Settings => ({ ...s, prop: { ...s.prop, tileSize, view }, material: { ...s.material, tileSize, view },
-  tileset: { ...s.tileset, tileSize, view }, map: { ...s.map, tileSize, view } })
+  tileset: { ...s.tileset, tileSize, view }, wall: { ...s.wall, tileSize }, map: { ...s.map, tileSize, view } })
 const DETAIL_UNSAVED = '자세히 정하기에서 바꾼 내용을 저장하지 못해 시작하지 않았습니다. 자세히 정하기를 열어 안내를 확인한 뒤 다시 눌러 주세요.'
 /** How long a start waits for 자세히 정하기's saves before it stops; the edits stay and the next press tries again. */
 const DETAIL_WAIT_MS = 10_000
@@ -95,6 +96,7 @@ const START_OF: Record<ReadyAssetKind, (s: Settings, description: string) => Spe
   prop: (s) => ({ kind: 'prop', prop: s.prop }),
   material: (s) => ({ kind: 'material', material: s.material }),
   tileset: (s) => ({ kind: 'tileset', tileset: s.tileset }),
+  wall: (s) => ({ kind: 'wall', wall: s.wall }),
   map: (s, description) => ({ kind: 'map', map: { ...s.map, description } })
 }
 const startOf = (kind: ReadyAssetKind, s: Settings, description: string): SpecStart => START_OF[kind](s, description)
@@ -163,6 +165,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
     template: { kind: 'template', id: 'human' }, item: { size: 32, held: false },
     prop: { footprint: [1, 1], tileSize: 16, heightAllowance: 2, shadow: false }, material: { tileSize: 16, repeat: 'both', variants: 1 },
     tileset: { tileSize: 16, view: 'side', layout: 16, upper: { source: 'words', description: '' }, lower: { source: 'words', description: '' } },
+    wall: DEFAULT_WALL,
     map: { size: [32, 24], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' }
   })
   const [style, setStyle] = useState<Style>({ artStyle: null, palette: { file: null, colors: [] }, outline: 'darkest' })
@@ -301,7 +304,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
       setStyleRef(spec.styleRef ?? null)
     }
     setSettings((s) => ({ ...s, ...('item' in spec ? { item: spec.item } : {}), ...('prop' in spec ? { prop: spec.prop } : {}),
-      ...('material' in spec ? { material: spec.material } : {}), ...('tileset' in spec ? { tileset: spec.tileset } : {}), ...('map' in spec ? { map: spec.map } : {}) }))
+      ...('material' in spec ? { material: spec.material } : {}), ...('tileset' in spec ? { tileset: spec.tileset } : {}), ...('wall' in spec ? { wall: spec.wall } : {}), ...('map' in spec ? { map: spec.map } : {}) }))
   }
 
   const screen = screenOf(kind)
@@ -328,7 +331,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   const stages = KIND_USER_STAGES[kind].filter((s) => s.id !== 'complete' && (kind !== 'character' || parts || (s.id !== 'joints' && s.id !== 'parts')))
   const direction = (camera: CameraView): CharacterCameraView => parts ? 'side' : charView ?? (camera === 'quarter' ? 'three-quarter' : 'side')
   const shownView = direction(game.view)
-  const options = (camera = game.view): SpecOptions => kind === 'character' ? { parts, view: direction(camera), styleRef } : { styleRef }
+  const options = (camera = game.view): SpecOptions => kind === 'character' ? { parts, view: direction(camera), styleRef } : { styleRef: kind === 'wall' ? null : styleRef }
   /** The batch lines that hold an entry, with their line number; a later line with an earlier line's name is marked. */
   const entries = useMemo(() => {
     const seen = new Set<string>()
@@ -437,7 +440,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
       }
       // Only a choice made here and different from the draft's: an unchanged one is not sent.
       const spec = view.spec
-      const differs = (kind === 'character' && 'skeleton' in spec && (wantsParts(spec) !== parts || characterView(spec) !== shownView)) || (spec.styleRef ?? null) !== styleRef
+      const differs = (kind === 'character' && 'skeleton' in spec && (wantsParts(spec) !== parts || characterView(spec) !== shownView)) || (spec.styleRef ?? null) !== options().styleRef
       if (!view.job.started && changed('options') && differs) {
         const saved = await window.wb.makerSaveOptions(gameId, view.char, options())
         if (!saved.ok) return { problems: problemsOf(saved), view }
@@ -609,7 +612,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   // A tileset or map in a quarter view needs an even tile size: said before anything is made (a draft made since keeps its own).
   const sizeProblem = kind === 'tileset' ? tilesetSizeProblem(settings.tileset) : kind === 'map' ? mapSizeProblem(settings.map) : null
   const shapeProblem = kind === 'prop' && !isPropSettings(settings.prop) ? '차지하는 칸은 1–8칸, 위로 솟는 높이는 0–8칸으로 정하세요.'
-    : kind === 'map' && !isMapSettings(settings.map) ? '가로·세로 8–128칸으로 정하세요.' : null
+    : kind === 'map' && !isMapSettings(settings.map) ? '가로·세로 8–128칸으로 정하세요.' : kind === 'wall' && (!isWallSettings(settings.wall) || (!made && game.view !== 'quarter')) ? WALL_SETTINGS_MESSAGE : null
   const requestSetupProblem = (): string | null => {
     if (kind !== 'map' && kind !== 'tileset') return null
     if (!assetsLoaded) return '완성한 에셋 목록을 불러와야 합니다.'
@@ -719,7 +722,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
     <section className="na-form" aria-label="만들 것">
       <div className="na-column">
         <div className="na-field" role="group" aria-label="에셋 종류"><span className="na-label">종류</span>
-          <div className="na-kinds">{KINDS.map((k) => <button key={k.id} type="button" aria-pressed={kind === k.id} disabled={locked || busy} onClick={() => setKind(k.id)}>{k.label}</button>)}</div>
+          <div className="na-kinds">{KINDS.filter((k) => k.id !== 'wall' || game.view === 'quarter' || kind === 'wall').map((k) => <button key={k.id} type="button" aria-pressed={kind === k.id} disabled={locked || busy} onClick={() => setKind(k.id)}>{k.label}</button>)}</div>
         </div>
         {!batch && <div className="na-row">
           <label className="na-field"><span className="na-label">이름</span>
@@ -777,7 +780,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
           {fieldError('style', '그림체를')}{editing !== 'palette' && fieldError('palette', '팔레트를')}{fieldError('outline', '외곽선을')}
           {styleFrom && <span className="caption">{styleFrom}</span>}
         </div>
-        <div className="na-field"><label className="na-label" htmlFor={`${id}-style-ref`}>그림체 참고 (선택)</label>
+        {kind !== 'wall' && <div className="na-field"><label className="na-label" htmlFor={`${id}-style-ref`}>그림체 참고 (선택)</label>
           <Dropdown id={`${id}-style-ref`} aria-label="그림체 참고" value={styleRef ?? ''} disabled={busy || made?.job.started === true}
             onChange={(value) => { edited.fields.add('options'); setStyleRef(value || null) }}
             options={[
@@ -785,7 +788,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
               ...(styleRef !== null && !styleRefs.some((r) => r.name === styleRef) ? [{ value: styleRef, label: `${styleRef} (찾을 수 없음)` }] : []),
               ...styleRefs.map((r) => ({ value: r.name, label: r.title, detail: ASSET_KINDS.find((k) => k.id === r.kind)?.label ?? r.kind }))
             ]} />
-        </div>
+        </div>}
         <div className="na-links">
           {!batch && <DetailSettings gameId={gameId} view={made} open={detail} openTo={detailOpen.n} openBone={detailOpen.bone} skeletonOnly kind={kind} saves={detailSaves} onGame={changeGame} onTileValid={setTileValid} onSaved={async () => {
             const view = await window.wb.makerGet(gameId, made?.char ?? char)
@@ -826,7 +829,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
       <section className="review-section na-order">
         <h2 className="side-panel-title">진행 순서 <span>내가 할 일 {stages.length}번</span></h2>
         <ol>{stages.map((s, i) => {
-          const [agent, mine] = (s.id === 'design' && (kind === 'character' || kind === 'item') ? ['디자인 세 안을 한 장에 그립니다.', '하나를 고릅니다.'] : s.id === 'design' && kind === 'tileset' ? ['경계 타일 견본 한 장을 그립니다.', '견본을 확인합니다.'] : kind === 'map' ? MAP_LINES[s.id] : undefined) ?? STEP_LINES[s.id] ?? [`${s.label}${s.objectParticle} 만듭니다.`, '확정합니다.']
+          const [agent, mine] = (s.id === 'design' && (kind === 'character' || kind === 'item') ? ['디자인 세 안을 한 장에 그립니다.', '하나를 고릅니다.'] : s.id === 'design' && kind === 'tileset' ? ['경계 타일 견본 한 장을 그립니다.', '견본을 확인합니다.'] : kind === 'wall' && s.id === 'design' ? ['벽 조각 견본 한 장을 그립니다.', '견본을 확인합니다.'] : kind === 'wall' && s.id === 'finish' ? ['높은 벽과 낮은 벽을 만들어 견본 방을 조립합니다.', '이음과 가림을 확인합니다.'] : kind === 'map' ? MAP_LINES[s.id] : undefined) ?? STEP_LINES[s.id] ?? [`${s.label}${s.objectParticle} 만듭니다.`, '확정합니다.']
           return <li key={s.id}><span className="na-who">{agent}<span>에이전트</span></span><b className="na-who">{i === stages.length - 1 ? LAST_LINE : mine}<span>나</span></b></li>
         })}</ol>
       </section>

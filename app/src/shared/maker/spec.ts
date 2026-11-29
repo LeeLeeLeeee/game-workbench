@@ -1,7 +1,8 @@
+import { isWallSettings, wallCanvas, WALL_SETTINGS_MESSAGE, type WallSettings } from './wall'
 // CharacterSpec aggregate = spec.json (architecture §1-4). The 3D skeleton lives inside it and changes only through
 // replaceSkeleton; the side view the agent gets is computed from it (sideOf).
 import { ASSET_NAME, HEX_COLOR } from '../validators'
-import { CHARACTER_VIEWS, forSpec, isStyleRef, type CharacterSpecFile, type CharacterCameraView, type Criteria, type ItemSettings, type MustKeep, type ItemSpecFile, type PropSpecFile, type MaterialSpecFile, type TilesetSpecFile, type MapSpecFile, type PresetFile, type SpecByKind, type SpecFile, type SpecOptions } from './files'
+import { CHARACTER_VIEWS, forSpec, isStyleRef, type CharacterSpecFile, type CharacterCameraView, type Criteria, type ItemSettings, type MustKeep, type ItemSpecFile, type PropSpecFile, type MaterialSpecFile, type TilesetSpecFile, type WallSpecFile, type MapSpecFile, type PresetFile, type SpecByKind, type SpecFile, type SpecOptions } from './files'
 import { isMapSettings, mapSizeProblem, type MapSettings } from './map'
 import { isTilesetSettings, tilesetCanvas, tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type TilesetSettings } from './tileset'
 import { isMaterialSettings, type MaterialSettings } from './material'
@@ -18,6 +19,7 @@ export type ItemSpec = ItemSpecFile
 export type PropSpec = PropSpecFile
 export type MaterialSpec = MaterialSpecFile
 export type TilesetSpec = TilesetSpecFile
+export type WallSpec = WallSpecFile
 export type MapSpec = MapSpecFile
 
 /** Folder name; cannot start with `_`, so it never meets `_presets`. */
@@ -29,6 +31,7 @@ export type ItemStart = { kind: 'item'; item: ItemSettings }
 export type PropStart = { kind: 'prop'; prop: PropSettings }
 export type MaterialStart = { kind: 'material'; material: MaterialSettings }
 export type TilesetStart = { kind: 'tileset'; tileset: TilesetSettings }
+export type WallStart = { kind: 'wall'; wall: WallSettings }
 export type MapStart = { kind: 'map'; map: MapSettings }
 export interface StartByKind {
   character: { kind: 'character'; start: CharacterStart }
@@ -36,6 +39,7 @@ export interface StartByKind {
   prop: PropStart
   material: MaterialStart
   tileset: TilesetStart
+  wall: WallStart
   map: MapStart
 }
 /** Template/preset starts remain readable for older callers. New callers name the asset kind separately. */
@@ -46,6 +50,7 @@ export interface SetupByKind {
   prop: PropStart
   material: MaterialStart
   tileset: TilesetStart
+  wall: WallStart
   map: MapStart
 }
 export type AssetSetup = SetupByKind[ReadyAssetKind]
@@ -116,6 +121,10 @@ export const SPEC_STARTERS: { [K in ReadyAssetKind]: (char: string, start: Start
     const [cols, rows] = tilesetCanvas(tileset)
     return ok({ version: 1, kind: 'tileset', char, createdAt, tileset, criteria: { ...defaultCriteria(cols, rows), outline: 'none' } })
   },
+  wall: (char, { wall }, createdAt) => {
+    if (!isWallSettings(wall)) return fail([{ field: 'wall', message: WALL_SETTINGS_MESSAGE }])
+    return ok({ version: 1, kind: 'wall', char, createdAt, wall, criteria: { ...defaultCriteria(...wallCanvas(wall)), outline: 'none' } })
+  },
   map: (char, { map }, createdAt) => {
     if (!isMapSettings(map)) return fail([{ field: 'map', message: mapSizeProblem(map) ?? '맵 크기는 가로·세로 8–128칸으로 정하세요.' }])
     return ok({ version: 1, kind: 'map', char, createdAt, map, criteria: { ...defaultCriteria(...map.size), outline: 'none', description: map.description.trim() } })
@@ -167,6 +176,13 @@ export function replaceTileset(spec: TilesetSpec, settings: TilesetSettings): Re
   const tileset = { ...settings, tileSize: spec.tileset.tileSize, view: spec.tileset.view }
   const [cols, rows] = tilesetCanvas(tileset)
   return ok({ ...spec, tileset, criteria: { ...spec.criteria, grid: { cols, rows } } })
+}
+
+export function replaceWall(spec: WallSpec, settings: WallSettings): Result<WallSpec> {
+  if (!isWallSettings(settings)) return fail([{ field: 'wall', message: WALL_SETTINGS_MESSAGE }])
+  const wall = { ...settings, tileSize: spec.wall.tileSize }
+  const [cols, rows] = wallCanvas(wall)
+  return ok({ ...spec, wall, criteria: { ...spec.criteria, grid: { cols, rows } } })
 }
 
 export function replaceMap(spec: MapSpec, settings: MapSettings): Result<MapSpec> {
@@ -236,6 +252,7 @@ export function setOptions<T extends SpecFile>(spec: T, options: SpecOptions): R
   if (options.view !== undefined && kindOf(spec) !== 'character') problems.push({ field: 'view', message: '보는 방향은 캐릭터만 고릅니다.' })
   else if (options.view !== undefined && !CHARACTER_VIEWS.includes(options.view)) problems.push({ field: 'view', message: '보는 방향은 옆모습이나 3/4에서 고르세요.' })
   if (options.styleRef !== undefined && options.styleRef !== null && !isStyleRef(options.styleRef)) problems.push({ field: 'styleRef', message: '그림체 참고는 이 게임에 등록한 에셋에서 고르세요.' })
+  if (options.styleRef != null && spec.kind === 'wall') problems.push({ field: 'styleRef', message: '벽 세트는 회색 조각 틀과 조립 그림을 참고합니다.' })
   if (viewLocked(spec, options)) problems.push({ field: 'view', message: '부위로 움직일 캐릭터는 옆모습 뼈대로 움직이므로 옆모습으로 그립니다.' })
   if (problems.length > 0) return fail(problems)
   return ok({
@@ -329,6 +346,12 @@ export const SPEC_FACTS: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => SpecF
     lockedMessage: '에이전트가 시작한 뒤에는 두 재질과 기준을 바꿀 수 없습니다.',
     staleHint: '저장한 뒤 재질이나 기준이 바뀌었습니다. 요청을 다시 저장하세요.',
     side: null, problems: tilesetSizeProblem(spec.tileset) || !tilesetMaterialsReady(spec.tileset) ? [{ field: 'tileset', message: tilesetSizeProblem(spec.tileset) ?? tilesetMaterialProblem(spec.tileset) ?? '위와 아래 재질을 고르거나 설명하세요.' }] : []
+  }),
+  wall: () => ({
+    label: '벽 세트',
+    lockedMessage: '에이전트가 시작한 뒤에는 벽 구성과 기준을 바꿀 수 없습니다.',
+    staleHint: '저장한 뒤 벽 구성이나 기준이 바뀌었습니다. 요청을 다시 저장하세요.',
+    side: null, problems: []
   }),
   map: (spec) => ({
     label: '맵',
