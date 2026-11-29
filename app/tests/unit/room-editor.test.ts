@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { assetOverview } from '../../src/main/assets/overview'
-import { createRoom, keepRoomDraft, openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor'
+import { createRoom, keepRoomDraft, makeRoomScene, openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor'
 import { registerMake } from '../../src/main/assets/transfer'
 import { makeEntries } from '../../src/main/maker/agentTarget'
-import { paintRoomTerrain, type RoomPlacement } from '../../src/shared/maker/room'
+import { paintRoomTerrain, roomPropFoot, roomSprites, type RoomPlacement } from '../../src/shared/maker/room'
 import { createMakeStore } from '../../src/main/maker/store'
 import { getMake } from '../../src/main/maker/usecases'
 import { sha256File, writeJsonAtomic } from '../../src/main/infra/jsonStore'
@@ -25,6 +25,59 @@ beforeEach(() => {
   copyRoomExample(resolve('.'), game)
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+it('recovers placements and exports two numbered scenes without rewriting the registered room', () => {
+  const registered = registeredRoomPath(game, legacyRoom)
+  const files = ['map.json', 'map-preview.png']
+  const before = files.map((file) => readFileSync(join(registered, file)))
+  const scripts = resolve('../godot/addons/workbench_play')
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Room"\n[display]\nwindow/size/viewport_width=224\nwindow/size/viewport_height=112\n')
+  const initial = openRoom(game, legacyRoom)
+  expect(initial.viewport).toEqual([224, 112])
+  expect(initial.settings.props).not.toContain('extra_rock')
+  expect(initial.props.extra_rock.folder).toBeDefined()
+  expect(initial.actors.knight.image.width).toBe(80)
+
+  const at = roomPropFoot(initial.placement, [7, 5], [1, 1])
+  const props = [
+    { name: 'extra_rock', x: 7, y: 5, order: 0 },
+    { name: 'extra_rock', x: 7, y: 5, order: 2 }
+  ]
+  const actors = [
+    { asset: 'knight', at, scale: 0.5, tag: 'player', order: 1 },
+    { asset: 'knight', at, scale: 1, tag: '', order: 3 }
+  ]
+  const feet = { knight: [38, 62] as [number, number] }
+  const exits = [{ id: 'east', cell: [7, 5] as [number, number], openFrame: 'extra_rock' }]
+  const session = randomUUID()
+  const staged = keepRoomDraft(game, legacyRoom, session, { ...initial.placement, props, actors, exits, feet }, initial.placement)
+  const recovered = openRoom(game, legacyRoom, staged)
+  expect(recovered.recovery).toBeUndefined()
+  expect(recovered.placement).toMatchObject({ feet, exits, pass: expect.any(Array) })
+  expect(recovered.placement.pass[5][7]).toBe('.')
+  const order = (map: RoomPlacement) => roomSprites(map, recovered.props, recovered.actors).map(({ kind }) => kind)
+  expect(order(recovered.placement)).toEqual(['prop', 'actor', 'prop', 'actor'])
+  expect(order(openRoom(game, legacyRoom).placement)).toEqual(order(recovered.placement))
+  const first = makeRoomScene(game, legacyRoom, recovered.revision, scripts)
+  if (!first.ok) throw new Error(first.message)
+  const firstScene = join(game, first.scene.path)
+  const edited = readFileSync(firstScene, 'utf8') + '\nwalk_speed = 120.0\n'
+  writeFileSync(firstScene, edited)
+
+  recovered.placement.props[0].x += 2
+  const saved = saveRoom(game, legacyRoom, session, recovered.revision, recovered.placement, false)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(makeRoomScene(game, legacyRoom, recovered.revision, scripts).ok).toBe(false)
+  const second = makeRoomScene(game, legacyRoom, saved.revision, scripts)
+  if (!second.ok) throw new Error(second.message)
+  expect([first.scene.version, second.scene.version]).toEqual([1, 2])
+  expect(openRoom(game, legacyRoom).scene).toEqual(second.scene)
+  expect(readFileSync(firstScene, 'utf8')).toBe(edited)
+  const sceneMap = (path: string) => JSON.parse(readFileSync(join(game, path, '../map.json'), 'utf8'))
+  expect(sceneMap(first.scene.path).props[0].x).toBe(7)
+  expect(sceneMap(second.scene.path).props[0].x).toBe(9)
+  expect(files.map((file) => readFileSync(join(registered, file)))).toEqual(before)
+})
 
 it('opens a one-step blank room in the maker list and registers the generated files', () => {
   const original = openRoom(game, legacyRoom)

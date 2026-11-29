@@ -1,17 +1,18 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type PointerEvent, type ReactNode } from 'react'
 import { mapCanvas, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
-import { paintRoomTerrain, roomFootprints, roomPreview, roomRegistrationBlocked, roomSprites, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomRegistrationBlocked, roomSprites, type RoomItem, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
 import { isRecord } from '../../../shared/validators'
 import { errorText } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, ViewBar } from '../../ui'
+import { RoomAssetList, RoomExitFields, RoomItemFields, roomAssetDrag, type RoomAsset } from './RoomPlacementPanel'
 import './room.css'
 
 const passLabels = { walk: '걸음', block: '막힘', platform: '발판' } as const
 const passMarks = { '.': '걸음', '#': '막힘', '=': '발판' } as const
 const zoomLevels = [0.5, 1, 2, 3, 4]
-type RoomTool = 'terrain' | 'pass' | 'prop'
+type RoomTool = 'terrain' | 'pass' | 'place' | 'exit'
 type EditTask = { placement: RoomPlacement; confirm: boolean }
 type SaveFailure = { message: string; draft: string }
 
@@ -93,9 +94,22 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   const [tool, setTool] = useState<RoomTool>('terrain')
   const [terrain, setTerrain] = useState(initial.placement.terrains[0].id)
   const [pass, setPass] = useState<MapPass | 'default'>('block')
-  const [propIndex, setPropIndex] = useState(0)
+  const [item, setItem] = useState<RoomItem | null>(null)
+  const [asset, setAsset] = useState<RoomAsset | null>(null)
+  const [target, setTarget] = useState<Point | null>(null)
+  const [exitIndex, setExitIndex] = useState<number | null>(null)
+  const [exitDraft, setExitDraft] = useState({ id: '', frame: '', openFrame: '' })
+  const [openExits, setOpenExits] = useState(false)
+  const [showFeet, setShowFeet] = useState(false)
+  const [showCollision, setShowCollision] = useState(false)
+  const [showViewport, setShowViewport] = useState(false)
+  const [scene, setScene] = useState(initial.scene)
+  const [makingScene, setMakingScene] = useState(false)
+  const [sceneFailure, setSceneFailure] = useState(false)
+  const [sceneChanged, setSceneChanged] = useState(initial.scene?.revision !== initial.revision)
+  const draggingItem = useRef<{ pointer: number; item: RoomItem; start: Point; offset: Point } | null>(null)
   const [hover, setHover] = useState<Point | null>(null)
-  const [grid, setGrid] = useState(false)
+  const [snap, setSnap] = useState(true)
   const [showPass, setShowPass] = useState(false)
   const [zoom, setZoom] = useState(1)
   const [saving, setSaving] = useState(false)
@@ -117,14 +131,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
     initial.tiles[name] ? [{ ...initial.tiles[name], upper, lower }] : []), [initial.tiles, map.tilesets])
   const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains }, setData),
     [settings, map.terrain, map.terrains, setData])
-  const sprites = useMemo(() => roomSprites({ ...initial.placement, props: map.props }, initial.props), [initial, map.props])
   const useOriginalGround = map.tilesets.length === 0 && map.terrain === initial.placement.terrain
   const background = (useOriginalGround && initial.originalGround) || ground.image
-  const preview = useMemo(() => roomPreview(background, sprites), [background, sprites])
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
-  const showOriginal = useOriginalGround && initial.originalPreview
+  const editablePlacements = tool === 'place' || tool === 'exit'
+  const showOriginal = !editablePlacements && useOriginalGround && initial.originalPreview &&
+    map.props === initial.placement.props && map.actors.length === 0 && map.exits.length === 0
+  const sprites = useMemo(() => roomSprites({ ...initial.placement, props: map.props, actors: map.actors, feet: map.feet, exits: map.exits },
+    initial.props, initial.actors, openExits), [initial, map.props, map.actors, map.feet, map.exits, openExits])
   const passOptions: MapPass[] = settings.view === 'side' ? ['walk', 'block', 'platform'] : ['walk', 'block']
-  const locked = failure !== null || publishing || recovering || !!initial.recovery
+  const locked = failure !== null || publishing || makingScene || recovering || !!initial.recovery
 
   async function flush() {
     const queue = save.current
@@ -165,6 +181,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
     latest.current = next
     setMap(next)
     setPublished(false)
+    setSceneChanged(true)
+    setSceneFailure(false)
     setNotice('')
     const { pending } = queue
     // The newest snapshot includes the preceding brush updates. Keep confirmation as its own write.
@@ -195,6 +213,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   function undoOrRedo(direction: 'undo' | 'redo') {
     const next = history.current[direction].pop()
     if (!next) return
+    setItem(null)
+    setExitIndex(null)
     history.current[direction === 'undo' ? 'redo' : 'undo'].push(latest.current)
     const { passCheck, ...previous } = next
     edit(latest.current.passCheck ? { ...previous, passCheck: latest.current.passCheck } : previous)
@@ -206,7 +226,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
     if (tool === 'terrain') {
       next = paintRoomTerrain(current, cells, terrain)
       if (next === current) return
-    } else if (tool === 'pass') {
+    } else {
       const edits = new Map(current.passEdits.map((entry) => [`${entry.x},${entry.y}`, entry]))
       let changed = false
       for (const [x, y] of cells) {
@@ -219,12 +239,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
       }
       if (!changed) return
       next = { ...current, passEdits: [...edits.values()] }
-    } else {
-      const prop = current.props[propIndex]
-      if (!prop) return
-      const [x, y] = cells.at(-1)!
-      if (x === prop.x && y === prop.y) return
-      next = { ...current, props: current.props.map((entry, i) => i === propIndex ? { ...entry, x, y } : entry) }
     }
     if (stroke.current && !stroke.current.remembered) {
       remember()
@@ -233,30 +247,208 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
     edit(next)
   }
 
-  function pointAt(event: PointerEvent<HTMLCanvasElement>) {
-    const bounds = event.currentTarget.getBoundingClientRect()
-    return mapCellAt(settings, (event.clientX - bounds.left) / zoom, (event.clientY - bounds.top) / zoom)
+  function updatePlacement(next: RoomPlacement) {
+    if (next === latest.current) return
+    remember()
+    edit(next)
   }
+
+  function mapPoint(event: PointerEvent<HTMLCanvasElement> | DragEvent<HTMLCanvasElement>): Point {
+    const bounds = event.currentTarget.getBoundingClientRect()
+    return [(event.clientX - bounds.left) / zoom, (event.clientY - bounds.top) / zoom]
+  }
+  const cellAt = (at: Point) => mapCellAt(settings, ...at)
+  function moved(current: RoomPlacement, selected: RoomItem, at: Point, cell: Point | null, snap: boolean) {
+    const pixel: Point = [Math.round(at[0]), Math.round(at[1])]
+    if (selected.kind === 'actor') {
+      const actor = current.actors[selected.index]
+      if (!actor || (snap && !cell)) return current
+      const nextAt = snap && cell ? roomCellFoot(current, cell) : pixel
+      if (actor.at[0] === nextAt[0] && actor.at[1] === nextAt[1]) return current
+      return { ...current, actors: current.actors.map((entry, i) => i === selected.index ? { ...entry, at: nextAt } : entry) }
+    }
+    const prop = current.props[selected.index]
+    if (!prop || (snap && !cell)) return current
+    const footprint: Point = Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1]
+    const [fx, fy] = roomPropFoot(current, [0, 0], footprint)
+    const [cx, cy] = roomCellFoot(current, [0, 0])
+    const [x, y] = snap && cell ? cell : cellAt([pixel[0] - fx + cx, pixel[1] - fy + cy]) ?? cell ?? [prop.x, prop.y]
+    const [px, py] = roomPropFoot(current, [x, y], footprint)
+    const offset: Point = snap ? [0, 0] : [pixel[0] - px, pixel[1] - py]
+    if (x === prop.x && y === prop.y && offset.every((n, i) => n === (prop.offset?.[i] ?? 0))) return current
+    return { ...current, props: current.props.map((entry, i) => i === selected.index ? { ...entry, x, y,
+      ...(offset.some((n) => n !== 0) || entry.offset ? { offset } : {}) } : entry) }
+  }
+
+  function added(current: RoomPlacement, asset: RoomAsset, at: Point, cell: Point) {
+    const order = roomNextOrder(current)
+    const selected = { kind: asset.kind, index: asset.kind === 'actor' ? current.actors.length : current.props.length }
+    const next: RoomPlacement = asset.kind === 'actor'
+      ? { ...current, actors: [...current.actors, { asset: asset.name, at: roomCellFoot(current, cell), scale: 1, tag: '', order }] }
+      : { ...current, props: [...current.props, { name: asset.name, x: cell[0], y: cell[1], order }] }
+    return { selected, next: moved(next, selected, at, cell, snap) }
+  }
+
+  function dropAsset(at: Point) {
+    const cell = cellAt(at)
+    if (!asset || !cell || (asset.kind === 'prop' && map.props.length >= 1024)) return
+    const { selected, next } = added(latest.current, asset, at, cell)
+    setItem(selected)
+    setAsset(null)
+    setTarget(null)
+    updatePlacement(next)
+  }
+
+  function placementAt(at: Point): RoomItem | null {
+    for (let i = sprites.length - 1; i >= 0; i--) {
+      const sprite = sprites[i]
+      if (sprite.kind === 'exit' || at[0] < sprite.x || at[1] < sprite.y) continue
+      const { image } = sprite.prop
+      const x = Math.floor((at[0] - sprite.x) * image.width / sprite.width)
+      const y = Math.floor((at[1] - sprite.y) * image.height / sprite.height)
+      if (x < image.width && y < image.height && image.data[(y * image.width + x) * 4 + 3]) {
+        return { kind: sprite.kind, index: sprite.index }
+      }
+    }
+    return null
+  }
+
+  function putExit(cell: Point) {
+    const current = latest.current
+    const existing = current.exits.findIndex(({ cell: [x, y] }) => x === cell[0] && y === cell[1])
+    if (existing >= 0) {
+      setExitIndex(existing)
+      return
+    }
+    if (exitIndex !== null && current.exits[exitIndex]) {
+      updatePlacement({ ...current, exits: current.exits.map((entry, i) => i === exitIndex ? { ...entry, cell } : entry) })
+      setTarget(null)
+      return
+    }
+    let ordinal = 1
+    while (current.exits.some(({ id }) => id === `exit_${ordinal}`)) ordinal++
+    const { id, frame, openFrame } = exitDraft
+    if (id && current.exits.some((exit) => exit.id === id)) {
+      setNotice('같은 이름의 출구가 있습니다.')
+      return
+    }
+    setExitIndex(current.exits.length)
+    updatePlacement({ ...current, exits: [...current.exits, { id: id || `exit_${ordinal}`, cell,
+      ...(frame ? { frame } : {}), ...(openFrame ? { openFrame } : {}) }] })
+  }
+
   function down(event: PointerEvent<HTMLCanvasElement>) {
     if (event.button !== 0 || locked || stroke.current) return
-    const point = pointAt(event)
-    if (!point) return
+    const at = mapPoint(event)
+    const cell = cellAt(at)
+    if (tool === 'exit') {
+      if (cell) putExit(cell)
+      return
+    }
+    if (tool === 'place') {
+      if (asset) {
+        dropAsset(at)
+        return
+      }
+      const hit = placementAt(at)
+      if (hit) {
+        setItem(hit)
+        const sprite = sprites.find((entry) => entry.kind === hit.kind && entry.index === hit.index)!
+        draggingItem.current = { pointer: event.pointerId, item: hit, start: at, offset: [sprite.at[0] - at[0], sprite.at[1] - at[1]] }
+        event.currentTarget.setPointerCapture(event.pointerId)
+      } else if (item && cell) updatePlacement(moved(latest.current, item, at, cell, snap))
+      return
+    }
+    if (!cell) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    stroke.current = { pointer: event.pointerId, point, remembered: false }
-    paint([point])
+    stroke.current = { pointer: event.pointerId, point: cell, remembered: false }
+    paint([cell])
   }
   function move(event: PointerEvent<HTMLCanvasElement>) {
-    const point = pointAt(event)
+    const at = mapPoint(event)
+    const point = cellAt(at)
     setHover((current) => current?.[0] === point?.[0] && current?.[1] === point?.[1] ? current : point)
+    if (tool === 'place' && (asset || draggingItem.current)) setTarget(point ? at : null)
     const active = stroke.current
-    if (!active || active.pointer !== event.pointerId || tool === 'prop' || locked) return
+    if (!active || active.pointer !== event.pointerId || editablePlacements || locked) return
     if (point && (point[0] !== active.point?.[0] || point[1] !== active.point?.[1])) {
       paint(active.point ? mapLine(active.point, point) : [point])
     }
     active.point = point
   }
+  function dragFoot(at: Point, drag: NonNullable<typeof draggingItem.current>) {
+    const [dx, dy] = drag.offset
+    return [at[0] + dx, at[1] + dy] as Point
+  }
+  function dragCell(current: RoomPlacement, drag: NonNullable<typeof draggingItem.current>, foot: Point) {
+    if (drag.item.kind === 'actor') return cellAt([foot[0], foot[1] - (current.view === 'side' ? 0.5 : 0)])
+    const prop = current.props[drag.item.index]
+    const footprint: Point = Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1]
+    const [fx, fy] = roomPropFoot(current, [0, 0], footprint)
+    const [cx, cy] = roomCellFoot(current, [0, 0])
+    return cellAt([foot[0] - fx + cx, foot[1] - fy + cy - (current.view === 'side' ? 0.5 : 0)])
+  }
+
   function end(event: PointerEvent<HTMLCanvasElement>) {
     if (stroke.current?.pointer === event.pointerId) stroke.current = null
+    const drag = draggingItem.current
+    if (!drag || drag.pointer !== event.pointerId) return
+    draggingItem.current = null
+    setTarget(null)
+    if (event.type !== 'pointerup' || locked) return
+    const at = mapPoint(event)
+    if (Math.hypot(at[0] - drag.start[0], at[1] - drag.start[1]) * zoom < 3) return
+    const foot = dragFoot(at, drag)
+    if (cellAt(at)) updatePlacement(moved(latest.current, drag.item, foot, dragCell(latest.current, drag, foot), snap))
+  }
+  function chooseTool(next: RoomTool) {
+    setTool(next)
+    setAsset(null)
+    setTarget(null)
+    if (next === 'pass') setShowPass(true)
+  }
+  function selectItem(next: RoomItem) {
+    chooseTool('place')
+    setItem(next)
+  }
+  function duplicate() {
+    if (!item || (item.kind === 'prop' && map.props.length >= 1024)) return
+    const order = roomNextOrder(map)
+    if (item.kind === 'actor') {
+      updatePlacement({ ...map, actors: [...map.actors, { ...map.actors[item.index], order }] })
+      setItem({ ...item, index: map.actors.length })
+    } else {
+      updatePlacement({ ...map, props: [...map.props, { ...map.props[item.index], order }] })
+      setItem({ ...item, index: map.props.length })
+    }
+  }
+  function remove() {
+    if (!item) return
+    updatePlacement(item.kind === 'actor' ? { ...map, actors: map.actors.filter((_, i) => i !== item.index) }
+      : { ...map, props: map.props.map((prop, i) => prop.order === undefined ? { ...prop, order: i } : prop).filter((_, i) => i !== item.index) })
+    setItem(null)
+  }
+  async function createScene() {
+    if (save.current.running || save.current.blocked) return
+    setMakingScene(true)
+    setSceneFailure(false)
+    setNotice('')
+    try {
+      const result = await window.wb.makerRoomScene(gameId, name, save.current.revision)
+      if (!result.ok) throw new Error(result.message)
+      setScene(result.scene)
+      setSceneChanged(false)
+    } catch (error) {
+      setSceneFailure(true)
+      setNotice(errorText(error))
+    } finally { setMakingScene(false) }
+  }
+  async function openScene() {
+    if (!scene) return
+    try {
+      const result = await window.wb.openGodotEditor(gameId, `res://${scene.path}`)
+      if (!result.ok) setNotice(result.message ?? 'Godot 장면을 열 수 없습니다.')
+    } catch (error) { setNotice(errorText(error)) }
   }
   async function publish() {
     if (save.current.running || save.current.blocked) return
@@ -284,18 +476,69 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   const recovery = initial.recovery
   const [width, height] = ground.image.width > 0 ? [ground.image.width, ground.image.height] : mapCanvas(settings)
 
+  const placedCount = map.props.length + map.actors.length + map.exits.length
+  const sceneState = makingScene ? '장면 만드는 중' : sceneFailure ? '장면 만들기 실패 · 다시 시도'
+    : !placedCount ? '놓은 것 없음 · 캐릭터나 프롭 놓기'
+    : !scene ? '장면 없음 · Godot 장면 만들기'
+    : sceneChanged ? '장면이 지금 배치와 다름 · Godot 장면 만들기' : '장면 만들어짐 · Godot에서 열어 확인'
+  const exit = exitIndex === null ? undefined : map.exits[exitIndex]
+  const frameNames = Object.keys(initial.props).filter((name) => initial.props[name].folder)
+  const selectedSprite = item && sprites.find((entry) => entry.kind === item.kind && entry.index === item.index)
+  const drag = draggingItem.current
+  const targetCell = target && cellAt(target)
+  const dragAt = drag && target ? dragFoot(target, drag) : null
+  const moving = !!drag && !!target && Math.hypot(target[0] - drag.start[0], target[1] - drag.start[1]) * zoom >= 3
+  const ghost = asset && target && targetCell && (asset.kind !== 'prop' || map.props.length < 1024)
+    ? added(map, asset, target, targetCell) : null
+  const transient = ghost?.next ?? (drag && moving && dragAt ? moved(map, drag.item, dragAt, dragCell(map, drag, dragAt), snap) : map)
+  const displayed = transient === map ? sprites : roomSprites(transient, initial.props, initial.actors, openExits)
+  const highlight = ghost?.selected ?? (moving ? drag?.item : item)
+  const liveProp = highlight?.kind === 'prop' && transient.props[highlight.index]
+  const footprint: Point = liveProp && Object.hasOwn(footprints, liveProp.name) ? footprints[liveProp.name] : [1, 1]
+  const highlightCell = liveProp ? [liveProp.x, liveProp.y] as Point : hover
+  const cells: Point[] = highlightCell
+    ? Array.from({ length: footprint[0] * footprint[1] }, (_, i) => [
+      highlightCell[0] + i % footprint[0], highlightCell[1] + Math.floor(i / footprint[0])
+    ]) : []
+  const allItems = useMemo(() => {
+    const placed: RoomItem[] = sprites.flatMap(({ kind, index }) => kind === 'exit' ? [] : [{ kind, index }])
+    const visible = new Set(placed.map(({ kind, index }) => `${kind}:${index}`))
+    return [...placed, ...map.props.flatMap((_, index) => visible.has(`prop:${index}`) ? [] : [{ kind: 'prop' as const, index }]),
+      ...map.actors.flatMap((_, index) => visible.has(`actor:${index}`) ? [] : [{ kind: 'actor' as const, index }])]
+  }, [sprites, map.props, map.actors])
+  const updateExit = (patch: Partial<RoomPlacement['exits'][number]>) => {
+    if (!exit) {
+      setExitDraft({ ...exitDraft, ...patch })
+      return
+    }
+    if (patch.id !== undefined && (!patch.id || map.exits.some((other) => other !== exit && other.id === patch.id))) {
+      setNotice('다른 출구와 겹치지 않는 이름을 입력하세요.')
+      return
+    }
+    const next = { ...exit, ...patch }
+    if (!next.frame) delete next.frame
+    if (!next.openFrame) delete next.openFrame
+    updatePlacement({ ...map, exits: map.exits.map((entry) => entry === exit ? next : entry) })
+  }
+
   return <div className="review-screen room-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: '에셋', onClick: onBack }} title={title ?? name} meta={`맵 · ${settings.size.join('×')}칸`}
-      status={{ word: 'Godot 장면 없음' }} actions={<>{actions}<Button disabled={locked || saving || !!map.passCheck || registered}
-        onClick={() => void publish()}>게임에 넣기</Button></>} primary={<Button variant="primary" disabled>Godot 장면 만들기</Button>} />
+      status={{ word: sceneState }} actions={<>{actions}<Button disabled={locked || saving || !!map.passCheck || registered}
+        onClick={() => void publish()}>게임에 넣기</Button></>} primary={<Button variant="primary" disabled={locked || saving || !placedCount}
+        onClick={() => void createScene()}>Godot 장면 만들기</Button>} />
     {form?.(map.size)}
     <ViewBar>
       {tabs}
       <div role="group" aria-label="방 편집 도구" className="room-controls">
-        <Button aria-pressed={tool === 'terrain'} onClick={() => setTool('terrain')}>지형</Button>
-        <Button aria-pressed={tool === 'pass'} onClick={() => { setTool('pass'); setShowPass(true) }}>통행</Button>
+        <Button aria-pressed={tool === 'place'} onClick={() => chooseTool('place')}>놓기</Button>
+        <Button aria-pressed={tool === 'terrain'} onClick={() => chooseTool('terrain')}>지형</Button>
+        <Button aria-pressed={tool === 'pass'} onClick={() => chooseTool('pass')}>통행</Button>
+        <Button aria-pressed={tool === 'exit'} onClick={() => chooseTool('exit')}>출구</Button>
       </div>
-      <label><input type="checkbox" checked={grid} onChange={(event) => setGrid(event.target.checked)} />칸 맞춤</label>
+      <label><input type="checkbox" checked={snap} onChange={(event) => setSnap(event.target.checked)} />칸 맞춤</label>
+      <label><input type="checkbox" checked={showFeet} onChange={(event) => setShowFeet(event.target.checked)} />발밑 점</label>
+      <label><input type="checkbox" checked={showCollision} onChange={(event) => setShowCollision(event.target.checked)} />충돌</label>
+      <label><input type="checkbox" checked={showViewport} onChange={(event) => setShowViewport(event.target.checked)} />게임 화면</label>
       <label><input type="checkbox" checked={showPass} onChange={(event) => setShowPass(event.target.checked)} />통행 표시</label>
       <label>배율 <select value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
         {zoomLevels.map((level) => <option key={level} value={level}>{level * 100}%</option>)}
@@ -303,10 +546,21 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
     </ViewBar>
     <div className="room-workspace">
       <aside className="room-tools" aria-label="도구 설정">
-        {tool !== 'pass' ? <>
+        {tool === 'place' ? <RoomAssetList room={initial} selected={asset} disabled={locked}
+          onSelect={(next) => { setAsset(next); setItem(null); setTarget(null) }} onDragEnd={() => setTarget(null)} />
+          : tool === 'exit' ? <>
+            <Button disabled={locked} onClick={() => { setExitIndex(null); setExitDraft({ id: '', frame: '', openFrame: '' }) }}>새 출구</Button>
+            <RoomExitFields id={exit?.id ?? exitDraft.id} frame={exit?.frame ?? (exit ? '' : exitDraft.frame)}
+              openFrame={exit?.openFrame ?? (exit ? '' : exitDraft.openFrame)} names={frameNames} open={openExits} disabled={locked}
+              onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })} onOpen={setOpenExits}
+              remove={exit ? () => {
+                updatePlacement({ ...map, exits: map.exits.filter((entry) => entry !== exit) })
+                setExitIndex(null)
+              } : undefined} />
+          </> : tool === 'terrain' ? <>
           <h2>지형</h2>
           {map.terrains.map((entry, i) => <div className="room-terrain" key={entry.id}>
-            <Button aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); setTool('terrain') }}>
+            <Button aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); chooseTool('terrain') }}>
               <span className="room-swatch" style={{ backgroundColor: entry.color }} />{mapTerrainName(entry, i)}
             </Button>
             <select aria-label={`${mapTerrainName(entry, i)} 기본 통행`} value={entry.pass} disabled={locked}
@@ -342,25 +596,65 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
       <div className="room-stage">
         <div className="room-stage-pad">
           <div className="room-board" style={{ width: width * zoom, height: height * zoom }}>
-            {!showOriginal && <RoomBitmap image={preview.image} zoom={zoom} origin={preview.geometry.origin} />}
+            {!showOriginal && <RoomBitmap image={background} zoom={zoom} at={[0, 0]} />}
+            {!showOriginal && displayed.map((sprite) => <RoomBitmap key={`${sprite.kind}:${sprite.index}`} image={sprite.prop.image}
+              zoom={zoom} at={[sprite.x, sprite.y]} size={[sprite.width, sprite.height]} />)}
+            {!showOriginal && displayed.map(({ prop, at, x, y, scale, kind, index }) => {
+              const selected = ghost?.selected.kind === kind && ghost.selected.index === index || moving && drag?.item.kind === kind && drag.item.index === index
+              return <div className="room-guides" key={`${kind}:${index}`}>
+                {(showFeet || selected) && <span className="room-foot" style={{ left: at[0] * zoom, top: at[1] * zoom }} />}
+                {showCollision && prop.collision && <span className="room-collision" style={{
+                  left: (x + prop.collision.x * scale) * zoom, top: (y + prop.collision.y * scale) * zoom,
+                  width: prop.collision.width * scale * zoom, height: prop.collision.height * scale * zoom
+                }} />}
+              </div>
+            })}
+            {showViewport && <span className="room-viewport" style={{
+              left: (width - initial.viewport[0]) * zoom / 2, top: (height - initial.viewport[1]) * zoom / 2,
+              width: initial.viewport[0] * zoom, height: initial.viewport[1] * zoom
+            }} />}
+            {tool === 'exit' && map.exits.map(({ cell, id }, index) => <CellOutline key={id} map={map} cell={cell} zoom={zoom}
+              className={exitIndex === index ? 'room-cell selected' : 'room-cell exit'} />)}
+            {cells.map((cell) => <CellOutline key={cell.join(',')} map={map} cell={cell} zoom={zoom} className="room-cell" />)}
             {showOriginal && <img className="room-original" alt="등록된 방 그림" src={initial.originalPreview ?? undefined}
               style={{ left: -map.preview.origin[0] * zoom, top: -map.preview.origin[1] * zoom,
                 width: map.preview.size[0] * zoom, height: map.preview.size[1] * zoom }} />}
-            <RoomOverlay map={map} initial={initial} zoom={zoom} hover={hover} grid={grid} showPass={showPass}
-              propCell={showOriginal && tool === 'prop' ? map.props[propIndex] : undefined}
+            <RoomOverlay map={map} initial={initial} zoom={zoom} showPass={showPass}
               onPointerDown={down} onPointerMove={move} onPointerUp={end} onLostPointerCapture={end}
-              onPointerLeave={() => setHover(null)} />
+              onPointerLeave={() => { setHover(null); setTarget(null) }}
+              onDragOver={(event) => {
+                if (locked || !event.dataTransfer.types.includes(roomAssetDrag)) return
+                event.preventDefault()
+                event.dataTransfer.dropEffect = 'copy'
+                const at = mapPoint(event)
+                setHover(cellAt(at))
+                setTarget(at)
+              }} onDragLeave={() => { setHover(null); setTarget(null) }} onDrop={(event) => {
+                if (locked || !event.dataTransfer.types.includes(roomAssetDrag)) return
+                event.preventDefault()
+                dropAsset(mapPoint(event))
+              }} />
           </div>
         </div>
       </div>
       <aside className="room-side" aria-label="방 정보">
-        <h2>놓은 프롭</h2>
+        <h2>놓은 것</h2>
         <div className="room-props">
           {map.props.length === 0 && <p>놓은 프롭 없음</p>}
-          {map.props.map((prop, i) => <Button key={i} aria-pressed={tool === 'prop' && propIndex === i} disabled={locked}
-            onClick={() => { setPropIndex(i); setTool('prop') }}>{prop.name} · {prop.x}, {prop.y}</Button>)}
-          {tool === 'prop' && <p>옮길 칸을 누르세요.</p>}
+          {allItems.map((entry) => {
+            const prop = entry.kind === 'prop' && map.props[entry.index]
+            const actor = entry.kind === 'actor' && map.actors[entry.index]
+            return <Button key={`${entry.kind}:${entry.index}`} aria-pressed={tool === 'place' && item?.kind === entry.kind && item.index === entry.index}
+              disabled={locked} onClick={() => selectItem(entry)}>
+              {prop ? `${prop.name} · ${prop.x}, ${prop.y}` : actor ? `${actor.asset} · ${actor.at.join(', ')}` : ''}
+            </Button>
+          })}
+          {map.exits.map((entry, index) => <Button key={entry.id} disabled={locked} aria-pressed={tool === 'exit' && exitIndex === index}
+            onClick={() => { chooseTool('exit'); setExitIndex(index) }}>{entry.id} · {entry.cell.join(', ')}</Button>)}
         </div>
+        {tool === 'place' && item && <RoomItemFields key={`${item.kind}:${item.index}`} map={map} room={initial} item={item}
+          at={selectedSprite?.at} move={(at) => updatePlacement(moved(map, item, at, cellAt(at), false))}
+          change={updatePlacement} disabled={locked} duplicate={duplicate} remove={remove} />}
         {recovery && <section className="room-conflicts" aria-label="작업 초안 충돌">
           <h2>작업 초안 충돌</h2>
           <ul role="list">{recovery.conflicts.map((entry) => {
@@ -377,10 +671,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
           })}</ul>
         </section>}
         <div className="room-game">
+          {scene && <>
+            <h2>Godot 장면 {scene.version}</h2>
+            <Button onClick={() => void openScene()}>Godot에서 열기</Button>
+            <Button onClick={() => void window.wb.revealInFinder(gameId, scene.path)}>폴더 열기</Button>
+          </>}
           <h2>게임</h2>
           <p>{gameState}</p>
           {registered && <p>{roomRegistrationBlocked}</p>}
           <p>{map.exits.length ? `출구 ${map.exits.length}개` : '출구 없음'}</p>
+          {!showOriginal && initial.originalPreview && <img className="room-reference" alt="등록된 방 그림" src={initial.originalPreview} />}
           {notice && <p role="alert">{notice}</p>}
           {initial.warnings.map((warning) => <p key={warning}>{warning}</p>)}
           {initial.tilesetReviews.map((tile) => <p key={tile}>{tile} · 제작 쪽은 재검수 중</p>)}
@@ -407,6 +707,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
 }
 
 function conflictLabels(entry: RoomConflict, map: RoomPlacement) {
+  if (entry.kind === 'placement') return { label: entry.name, saved: entry.saved, mine: entry.mine }
   if (entry.kind === 'prop') return { label: `${entry.name} · ${entry.base.join(', ')}`,
     saved: entry.saved?.join(', ') ?? '같은 프롭을 찾을 수 없음', mine: entry.mine.join(', ') }
   if (entry.kind === 'pass') return { label: `통행 · ${entry.x}, ${entry.y}`,
@@ -458,22 +759,31 @@ function TileLinkFields({ id, name, link, room, disabled, onLink }: {
   </>
 }
 
-function RoomBitmap({ image, origin, zoom }: { image: RoomImage; origin: Point; zoom: number }) {
+function RoomBitmap({ image, at, zoom, size = [image.width, image.height] }: { image: RoomImage; at: Point; zoom: number; size?: Point }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
     canvas.current?.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0)
   }, [image])
   return <canvas ref={canvas} aria-hidden="true" width={image.width} height={image.height} className="room-bitmap"
-    style={{ width: image.width * zoom, height: image.height * zoom, left: -origin[0] * zoom, top: -origin[1] * zoom }} />
+    style={{ width: size[0] * zoom, height: size[1] * zoom, left: at[0] * zoom, top: at[1] * zoom }} />
 }
 
-function RoomOverlay({ map, initial, zoom, hover, grid, showPass, propCell, ...handlers }: {
-  map: RoomPlacement; initial: RoomSnapshot; zoom: number; hover: Point | null; grid: boolean; showPass: boolean; propCell?: { x: number; y: number }
+function CellOutline({ map, cell, zoom, className }: { map: RoomPlacement; cell: Point; zoom: number; className: string }) {
+  const [x, y] = mapCellPosition(map, ...cell)
+  return <span className={`${className}${map.view === 'quarter' ? ' diamond' : ''}`}
+    style={{ left: x * zoom, top: y * zoom, width: map.tileSize * zoom, height: mapTileHeight(map) * zoom }} />
+}
+
+function RoomOverlay({ map, initial, zoom, showPass, ...handlers }: {
+  map: RoomPlacement; initial: RoomSnapshot; zoom: number; showPass: boolean
   onPointerDown: (event: PointerEvent<HTMLCanvasElement>) => void
   onPointerMove: (event: PointerEvent<HTMLCanvasElement>) => void
   onPointerUp: (event: PointerEvent<HTMLCanvasElement>) => void
   onLostPointerCapture: (event: PointerEvent<HTMLCanvasElement>) => void
   onPointerLeave: () => void
+  onDragOver: (event: DragEvent<HTMLCanvasElement>) => void
+  onDragLeave: () => void
+  onDrop: (event: DragEvent<HTMLCanvasElement>) => void
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const { settings } = initial
@@ -481,46 +791,19 @@ function RoomOverlay({ map, initial, zoom, hover, grid, showPass, propCell, ...h
   useLayoutEffect(() => {
     const ctx = canvas.current?.getContext('2d')
     if (!ctx) return
-    const w = settings.tileSize, h = mapTileHeight(settings)
     ctx.clearRect(0, 0, width, height)
-    ctx.lineWidth = 1 / zoom
-    const outline = (x: number, y: number) => {
-      const [left, top] = mapCellPosition(settings, x, y)
-      ctx.beginPath()
-      if (settings.view === 'quarter') {
-        ctx.moveTo(left + w / 2, top)
-        ctx.lineTo(left + w, top + h / 2)
-        ctx.lineTo(left + w / 2, top + h)
-        ctx.lineTo(left, top + h / 2)
-        ctx.closePath()
-      } else ctx.rect(left, top, w, h)
-      ctx.stroke()
-    }
-    ctx.strokeStyle = '#d4dfec55'
+    if (!showPass) return
+    const w = settings.tileSize, h = mapTileHeight(settings)
     ctx.fillStyle = '#fff'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = `${Math.max(7, Math.floor(h * 0.8))}px monospace`
-    if (grid || showPass) {
-      for (let y = 0; y < settings.size[1]; y++) for (let x = 0; x < settings.size[0]; x++) {
-        if (grid) outline(x, y)
-        if (showPass && map.pass[y][x] !== '.') {
-          const [left, top] = mapCellPosition(settings, x, y)
-          ctx.fillText(map.pass[y][x] === '=' ? '=' : '×', left + w / 2, top + h / 2)
-        }
-      }
+    for (let y = 0; y < settings.size[1]; y++) for (let x = 0; x < settings.size[0]; x++) {
+      if (map.pass[y][x] === '.') continue
+      const [left, top] = mapCellPosition(settings, x, y)
+      ctx.fillText(map.pass[y][x] === '=' ? '=' : '×', left + w / 2, top + h / 2)
     }
-    if (propCell) {
-      ctx.strokeStyle = '#93c9ff'
-      ctx.lineWidth = 2 / zoom
-      outline(propCell.x, propCell.y)
-    }
-    if (hover) {
-      ctx.strokeStyle = '#ffe38b'
-      ctx.lineWidth = 2 / zoom
-      outline(...hover)
-    }
-  }, [settings, width, height, zoom, hover, grid, showPass, propCell, map.pass])
+  }, [settings, width, height, showPass, map.pass])
   return <canvas ref={canvas} className="room-overlay" aria-label="방 칸 편집" width={width}
     height={height} style={{ width: width * zoom, height: height * zoom }}
     onPointerCancel={handlers.onLostPointerCapture} {...handlers} />

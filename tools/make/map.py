@@ -114,6 +114,35 @@ def palette_terrains(spec):
             for i, c in enumerate(dict.fromkeys(spec["criteria"]["palette"]["colors"]))]
 
 
+def registered_props(d, s, paths, maker_props):
+    extra = {p["name"] for p in paths} - maker_props.keys()
+    if not extra:
+        return maker_props
+    game = d.resolve().parents[2]
+    settings_path = game / ".workbench/settings.json"
+    settings = status.read_json(settings_path) if settings_path.exists() else {}
+    registered = (game / settings.get("characterDir", "assets/characters")).resolve()
+    registered.relative_to(game)
+    result = maker_props.copy()
+    for name in sorted(extra):
+        folder = (registered / name).resolve()
+        folder.relative_to(registered)
+        meta_file = (folder / "prop.json").resolve()
+        image_file = (folder / f"{name}.png").resolve()
+        for path in (meta_file, image_file):
+            path.relative_to(folder)
+        meta = read_layout(meta_file, name)
+        if not isinstance(meta, dict):
+            raise ValueError(f"{name}: 등록한 프롭 정보를 읽을 수 없습니다.")
+        footprint, anchor = meta.get("footprint"), meta.get("anchor")
+        if (not isinstance(footprint, list) or len(footprint) != 2 or any(type(n) is not int or not 1 <= n <= 8 for n in footprint)
+                or not isinstance(anchor, list) or len(anchor) != 2 or any(type(n) is not int for n in anchor)
+                or meta.get("tileSize") != s["tileSize"]):
+            raise ValueError(f"{name}: 등록한 프롭의 타일 크기·기준점을 다시 확인하세요.")
+        result[name] = {"image": Image.open(image_file).convert("RGBA"), "anchor": anchor, "footprint": footprint}
+    return result
+
+
 def arguments(s, placements, no_props, cells, terrains, has_layout):
     if placements is not None and no_props:
         raise ValueError("--prop과 --no-props 중 하나만 쓰세요.")
@@ -279,7 +308,8 @@ def run(d, placements=None, no_props=False, cells=None):
                 if "draw" in previous:
                     terrain["draw"] = previous["draw"]
             ground, missing, junctions = render_ground(s, layout["terrain"], layers, sets)
-            preview, geometry = render_preview(s, ground, layout["props"], props)
+            placed_props = registered_props(d, s, layout["props"], props)
+            preview, geometry = render_preview(s, ground, layout["props"], placed_props)
             output = {"version": 2, "size": s["size"], "tileSize": s["tileSize"], "view": s["view"],
                       "terrain": layout["terrain"], "props": layout["props"], "terrains": layers,
                       "missingTilesets": missing, "junctions": junctions, "preview": geometry,
@@ -289,7 +319,7 @@ def run(d, placements=None, no_props=False, cells=None):
                       "walls": layout.get("walls", [[None for _ in row] for row in layout["terrain"]]),
                       "wallPieces": layout.get("wallPieces", [[-1 for _ in row] for row in layout["terrain"]]),
                       "ground": {"file": "map-ground.png", "size": list(ground.size)}}
-            output["pass"] = pass_rows(output, {name: prop["footprint"] for name, prop in props.items()})
+            output["pass"] = pass_rows(output, {name: prop["footprint"] for name, prop in placed_props.items()})
             work_output = {**output, "terrainEdits": merged}
             if "terrainMigratedFrom" in layout:
                 work_output["terrainMigratedFrom"] = layout["terrainMigratedFrom"]

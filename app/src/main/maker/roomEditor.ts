@@ -6,7 +6,7 @@ import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
-import { emptyRoom, roomFootprints, roomPreview, roomRegistrationBlocked, roomSprites, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomRecoveryChoice, type RoomSave, type RoomSnapshot } from '../../shared/maker/room'
+import { emptyRoom, roomFootprints, roomNextOrder, roomPreview, roomRegistrationBlocked, roomSprites, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomRecoveryChoice, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
 import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
@@ -158,7 +158,8 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   return {
     revision: files.revision(), settings, placement, registered: hasRoomRegistration(game, name),
     inGame: isRecord(inGame) && sameRoom(inGame, placement),
-    tiles: resources.tiles, props: resources.props, unlinked, tilesetReviews: resources.tilesetReviews,
+    tiles: resources.tiles, props: resources.props, actors: resources.actors,
+    scene: latestRoomScene(game, name), viewport: roomViewport(game), unlinked, tilesetReviews: resources.tilesetReviews,
     warnings: resources.warnings, originalGround, originalPreview,
     drafts: openDrafts(game, name)
   }
@@ -264,8 +265,15 @@ function matchRoomProps(base: MapProp[], current: MapProp[]): Map<number, number
     remaining.delete(match)
   }
   for (const [index, prop] of base.entries()) {
-    if (matches.has(index) || base.some((other, i) => other.name === prop.name && i !== index && !matches.has(i))) continue
-    const candidates = [...remaining].filter((i) => current[i].name === prop.name)
+    if (matches.has(index) || prop.order === undefined) continue
+    const match = [...remaining].find((i) => current[i].order === prop.order && current[i].name === prop.name)
+    if (match === undefined) continue
+    matches.set(index, match)
+    remaining.delete(match)
+  }
+  for (const [index, prop] of base.entries()) {
+    if (matches.has(index) || prop.order !== undefined || base.some((other, i) => other.name === prop.name && i !== index && !matches.has(i))) continue
+    const candidates = [...remaining].filter((i) => current[i].name === prop.name && current[i].order === undefined)
     if (candidates.length !== 1) continue
     matches.set(index, candidates[0])
     remaining.delete(candidates[0])
@@ -333,22 +341,88 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   }
 
   const props = [...current.props]
+  const actors = [...current.actors]
+  let order = roomNextOrder(current)
+  const added: { originalOrder: number; save: (order: number) => void }[] = []
+  function mergeItem<T>(id: string, label: string, before: T | undefined, saved: T | undefined, mine: T | undefined,
+    change: (value: T | undefined) => void) {
+    if (equal(before, mine) || equal(saved, mine)) return
+    if (apply({ kind: 'placement', id, name: label, saved: JSON.stringify(saved) ?? '없음', mine: JSON.stringify(mine) ?? '없음' },
+      !equal(before, saved))) change(mine)
+  }
   const matches = matchRoomProps(base.props, props)
   const position = ({ x, y }: MapProp): Point => [x, y]
-  for (const [index, prop] of placement.props.entries()) {
-    const original = base.props[index]
-    if (!original || equal(position(original), position(prop))) continue
+  const draftMatches = matchRoomProps(base.props, placement.props)
+  const usedDraft = new Set(draftMatches.values())
+  const removed = new Set<number>()
+  for (const [index, original] of base.props.entries()) {
+    const draftIndex = draftMatches.get(index)
+    const prop = draftIndex === undefined ? undefined : placement.props[draftIndex]
     const match = matches.get(index)
-    const saved = match === undefined ? null : position(props[match])
-    if (!apply({ kind: 'prop', id: `prop:${index}`, name: prop.name, base: position(original), saved, mine: position(prop) },
-      !equal(position(original), saved))) continue
-    if (match === undefined) props.push(prop)
-    else props[match] = { ...props[match], x: prop.x, y: prop.y }
+    const saved = match === undefined ? undefined : props[match]
+    const change = (value: MapProp | undefined) => {
+      if (match === undefined && value) added.push({ originalOrder: value.order ?? index, save: (order) => props.push({ ...value, order }) })
+      if (match === undefined) return
+      if (value) props[match] = value
+      else removed.add(match)
+    }
+    if (prop && equal({ ...original, x: prop.x, y: prop.y }, prop) && !equal(position(original), position(prop))) {
+      if (apply({ kind: 'prop', id: `prop:${index}`, name: prop.name, base: position(original),
+        saved: saved ? position(saved) : null, mine: position(prop) }, !saved || !equal(position(original), position(saved)))) {
+        change(saved ? { ...saved, x: prop.x, y: prop.y } : prop)
+      }
+    } else mergeItem(`prop:${index}`, original.name, original, saved, prop, change)
+  }
+  for (const [index, prop] of placement.props.entries()) {
+    const id = `new-prop:${index}`
+    if (usedDraft.has(index) || recovered.has(id)) continue
+    if (!props.some((saved, i) => ![...matches.values()].includes(i) && equal(saved, prop))) {
+      added.push({ originalOrder: prop.order ?? index, save: (order) => props.push({ ...prop, order }) })
+    }
+    recovered.add(id)
+  }
+  const oldActors = new Map(base.actors.map((actor) => [actor.order, actor]))
+  const draftActors = new Map(placement.actors.map((actor) => [actor.order, actor]))
+  const savedActors = new Map(current.actors.map((actor, index) => [actor.order, index]))
+  const removedActors = new Set<number>()
+  for (const [id, before] of oldActors) {
+    const index = savedActors.get(id)
+    const mine = draftActors.get(id)
+    mergeItem(`actor:${id}`, before.asset, before, index === undefined ? undefined : actors[index], mine, (value) => {
+      if (index === undefined && value) added.push({ originalOrder: id, save: (order) => actors.push({ ...value, order }) })
+      if (index === undefined) return
+      if (value) actors[index] = value
+      else removedActors.add(index)
+    })
+  }
+  for (const [id, actor] of draftActors) {
+    const key = `new-actor:${id}`
+    if (oldActors.has(id) || recovered.has(key)) continue
+    if (!actors.some((saved) => equal(saved, actor))) added.push({ originalOrder: id, save: (order) => actors.push({ ...actor, order }) })
+    recovered.add(key)
+  }
+  for (const item of added.sort((a, b) => a.originalOrder - b.originalOrder)) item.save(order++)
+  const feet = { ...current.feet }
+  for (const asset of new Set([...Object.keys(base.feet), ...Object.keys(placement.feet)])) {
+    mergeItem(`feet:${asset}`, asset, base.feet[asset], current.feet[asset], placement.feet[asset], (value) => {
+      if (value) feet[asset] = value
+      else delete feet[asset]
+    })
+  }
+  const oldExits = new Map(base.exits.map((exit) => [exit.id, exit]))
+  const draftExits = new Map(placement.exits.map((exit) => [exit.id, exit]))
+  const exits = new Map(current.exits.map((exit) => [exit.id, exit]))
+  for (const id of new Set([...oldExits.keys(), ...draftExits.keys()])) {
+    mergeItem(`exit:${id}`, id, oldExits.get(id), exits.get(id), draftExits.get(id), (value) => {
+      if (value) exits.set(id, value)
+      else exits.delete(id)
+    })
   }
 
   if (choice && !chosen) throw new Error(conflict)
   const next: RoomPlacement = {
-    ...current, terrain, props, passEdits: [...passEdits.values()],
+    ...current, terrain, props: props.filter((_, i) => !removed.has(i)), passEdits: [...passEdits.values()],
+    actors: actors.filter((_, i) => !removedActors.has(i)), feet, exits: [...exits.values()],
     ...(current.terrainEdits || paint.size > 0 ? { terrainEdits: [...paint.values()] } : {})
   }
   if (!recovered.has('settings')) {
@@ -365,9 +439,8 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     if (base.passCheck && !placement.passCheck) delete next.passCheck
     recovered.add('settings')
   }
-  const resources = props.some(({ name }) => !current.props.some((prop) => prop.name === name))
-    ? roomResources(game, settings, next, next.unusedTilesets ?? []) : null
-  const images = resources?.props ?? room.props
+  const resources = roomResources(game, settings, next, next.unusedTilesets ?? [])
+  const images = resources.props
   const validated = checkPlacement(writeMapOutput(next, roomFootprints(images)), settings)
   if (room.revision !== files.revision()) throw new Error(conflict)
   const changed = !equal(current, validated)
@@ -375,7 +448,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   if (conflicts.length === 0) rmSync(path)
   else if (recovered.size !== recoveredCount) writeJsonAtomic(path, { ...data, recovered: [...recovered] })
   return { ...room, placement: validated, props: images, revision: files.revision(), inGame: room.inGame && !changed,
-    warnings: resources?.warnings ?? room.warnings,
+    actors: resources.actors, warnings: resources.warnings,
     ...(conflicts.length ? { recovery: { draft, conflicts } } : { drafts: room.drafts.filter((file) => file !== draft) }),
     ...(!equal(current.terrain, validated.terrain) ? { originalPreview: null, originalGround: null } : {}) }
 }
@@ -433,7 +506,7 @@ export function publishRoom(game: string, name: string, revision: string): Actio
       const map = writeMapOutput(data, roomFootprints(room.props))
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
       const { image, missingTilesets, junctions } = renderRoomGround(room.settings, map, sets)
-      const preview = roomPreview(image, roomSprites(map, room.props))
+      const preview = roomPreview(image, roomSprites(map, room.props, room.actors))
       if (revision !== files.revision()) throw new Error(conflict)
       writePng(files.inMaker('map-ground.png'), image)
       writePng(files.inMaker('map-preview.png'), preview.image)
@@ -442,5 +515,86 @@ export function publishRoom(game: string, name: string, revision: string): Actio
       writeJsonAtomic(files.inMaker('status.json'), statusRecord(resolveInside(game, files.maker), name, now, true))
     })
     return registerMake(game, name)
+  } catch (error) { return { ok: false, message: errorMessage(error) } }
+}
+
+function roomViewport(game: string): Point {
+  const file = resolveInside(game, 'project.godot')
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  const display = text.match(/^\[display\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m)?.[1] ?? ''
+  const dimension = (axis: 'width' | 'height', fallback: number) => {
+    const value = Number(display.match(new RegExp(`^window/size/viewport_${axis}\\s*=\\s*(\\d+)`, 'm'))?.[1])
+    return value > 0 ? value : fallback
+  }
+  return [dimension('width', 480), dimension('height', 270)]
+}
+
+function sceneVersions(game: string, name: string) {
+  const folder = resolveInside(game, join('generated/rooms', name))
+  const versions = existsSync(folder) ? readdirSync(folder)
+    .filter((entry) => /^[1-9]\d*$/.test(entry)).map(Number).filter(Number.isSafeInteger).sort((a, b) => b - a) : []
+  return { folder, versions }
+}
+
+function latestRoomScene(game: string, name: string): RoomScene | null {
+  const { versions } = sceneVersions(game, name)
+  for (const version of versions) {
+    const path = join('generated/rooms', name, String(version), 'room.tscn')
+    if (!existsSync(resolveInside(game, path))) continue
+    let revision = ''
+    try {
+      const map = readJsonOptional(resolveInside(game, join(dirname(path), 'map.json')))
+      if (isRecord(map) && typeof map.sourceRevision === 'string') revision = map.sourceRevision
+    } catch { /* A hand-edited scene can still be opened. */ }
+    return { path, version, revision }
+  }
+  return null
+}
+
+export function makeRoomScene(game: string, name: string, revision: string, scripts: string): RoomSceneResult {
+  try {
+    const files = roomFiles(game, name)
+    return inRoom(game, files, () => {
+      if (revision !== files.revision()) throw new Error(conflict)
+      const room = openRoomLocked(game, name, files)
+      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, ...map } = room.placement
+      const usedProps = new Set([...map.props.map((prop) => prop.name), ...map.exits.flatMap((exit) => [exit.frame, exit.openFrame])])
+      usedProps.delete(undefined)
+      for (const name of usedProps) {
+        if (name && !room.props[name]?.folder) throw new Error(`${name} 프롭을 먼저 게임에 넣으세요.`)
+      }
+      const actorAssets = Object.fromEntries([...new Set(map.actors.map(({ asset }) => asset))].map((name) => {
+        const actor = room.actors[name]
+        if (!actor) throw new Error(`${name} 캐릭터 그림을 읽을 수 없습니다.`)
+        return [name, { file: `res://${actor.file}`, size: [actor.image.width, actor.image.height], anchor: actor.anchor }]
+      }))
+      const assets = 'res://' + relative(game, dirname(registeredDirectory(game, name)))
+      const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
+      const ground = room.originalGround ?? renderRoomGround(room.settings, map, sets).image
+      const { folder, versions } = sceneVersions(game, name)
+      const version = (versions[0] ?? 0) + 1
+      const path = join('generated/rooms', name, String(version), 'room.tscn')
+      const output = resolveInside(game, dirname(path))
+      mkdirSync(folder, { recursive: true })
+      const temp = join(folder, `.scene-${randomUUID()}`)
+      mkdirSync(temp)
+      try {
+        writePng(join(temp, 'map-ground.png'), ground)
+        writeJsonAtomic(join(temp, 'map.json'), { ...map, actorAssets, assetRoot: assets, sourceRevision: revision })
+        for (const file of ['map.gd', 'room_preview.gd']) {
+          writeFileSync(join(temp, file), readFileSync(join(scripts, file)))
+        }
+        writeFileSync(join(temp, 'room.tscn'), `[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://${dirname(path)}/room_preview.gd" id="1"]
+
+[node name="RoomPreview" type="Node2D"]
+script = ExtResource("1")
+`)
+        if (revision !== files.revision() || existsSync(output)) throw new Error(conflict)
+        renameSync(temp, output)
+      } finally { rmSync(temp, { recursive: true, force: true }) }
+      return { ok: true, scene: { path, version, revision } }
+    })
   } catch (error) { return { ok: false, message: errorMessage(error) } }
 }

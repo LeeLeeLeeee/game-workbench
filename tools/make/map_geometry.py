@@ -27,7 +27,9 @@ def valid_layout(s, layout, ids):
             and isinstance(layout.get("terrain"), list) and len(layout["terrain"]) == s["size"][1]
             and all(isinstance(row, list) and len(row) == s["size"][0] and all(isinstance(t, str) and t in ids for t in row) for row in layout["terrain"])
             and isinstance(layout.get("props"), list) and len(layout["props"]) <= 1024
-            and all(isinstance(p, dict) and p.get("name") in s["props"] and point(p.get("x"), p.get("y")) for p in layout["props"])):
+            and all(isinstance(p, dict) and asset_name(p.get("name"))
+                    and (layout.get("version") == 2 or p["name"] in s["props"])
+                    and point(p.get("x"), p.get("y")) for p in layout["props"])):
         return False
     if layout.get("version") != 2:
         return True
@@ -408,7 +410,7 @@ def render_preview(s, ground, placements, props):
             image = image.resize(tuple(max(1, math.floor(v * scale + .5)) for v in image.size), Image.Resampling.NEAREST)
         sort_y = py + ay + dy
         layer = int(p.get("front", False)) if s["view"] == "side" else 0
-        order = (layer, sort_y, p.get("order", index))
+        order = (layer, 0 if s["view"] == "side" else sort_y, p.get("order", index))
         sprites.append((order, math.floor(px + dx + ax * (1 - scale) + .5),
                         math.floor(py + dy + ay * (1 - scale) + .5), image))
     left = min([0, *(x for _, x, _, _ in sprites)])

@@ -3,7 +3,7 @@ import { dirname, join, relative } from 'node:path'
 import { PNG } from 'pngjs'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { mapTileHeight, type MapSettings, type MapV2 } from '../../shared/maker/map'
-import { propPoint } from '../../shared/maker/prop'
+import { isCollisionBox, propPoint } from '../../shared/maker/prop'
 import type { RoomSnapshot } from '../../shared/maker/room'
 import { readTilesetOutput, type TilesetMaterial } from '../../shared/maker/tileset'
 import { registeredDirectory } from '../assets/transfer'
@@ -15,7 +15,7 @@ const materialId = (m: TilesetMaterial): string => m.source === 'asset' ? `asset
 const unknownMaterial = { source: 'words', description: '' } as const
 
 export function roomResources(game: string, settings: MapSettings,
-  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'>, unusedTilesets: readonly string[]) {
+  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'> & Partial<Pick<MapV2, 'actors' | 'exits'>>, unusedTilesets: readonly string[]) {
   const store = createMakeStore(game)
   const registeredRoot = dirname(registeredDirectory(game, 'room'))
   const candidates = existsSync(registeredRoot)
@@ -29,7 +29,8 @@ export function roomResources(game: string, settings: MapSettings,
   const inferred: MapV2['tilesets'] = []
   const tilesetReviews: string[] = []
   const warnings: string[] = []
-  const props: RoomSnapshot['props'] = {}
+  const props: RoomSnapshot['props'] = Object.create(null)
+  const actors: RoomSnapshot['actors'] = Object.create(null)
   const [w, h] = [settings.tileSize, mapTileHeight(settings)]
 
   const registeredSource = (name: string, metadata: string): string | null => {
@@ -83,9 +84,12 @@ export function roomResources(game: string, settings: MapSettings,
     }
   }
 
-  for (const name of new Set(map.props.map((p) => p.name))) {
+  const usedProps = new Set([...map.props.map((p) => p.name), ...map.exits?.flatMap((exit) => [exit.frame, exit.openFrame]
+    .filter((name): name is string => !!name)) ?? []])
+  for (const name of new Set([...candidates, ...usedProps])) {
     try {
       const registered = registeredSource(name, 'prop.json')
+      if (!registered && !usedProps.has(name)) continue
       const from = registered ?? (store.readSpec(name)?.kind === 'prop' && store.readStatus(name)?.steps['05-prop']?.state === 'done'
         ? join('art', 'make', name) : null)
       if (!from) throw new Error()
@@ -93,10 +97,40 @@ export function roomResources(game: string, settings: MapSettings,
       if (!isRecord(meta) || meta.tileSize !== w || !propPoint(meta.anchor) ||
           !propPoint(meta.footprint) || meta.footprint.some((n) => n < 1 || n > 8)) throw new Error()
       const { width, height, data } = png(from, `${name}.png`)
-      props[name] = { image: { width, height, data: new Uint8Array(data) }, footprint: meta.footprint, anchor: meta.anchor }
+      props[name] = { image: { width, height, data: new Uint8Array(data) }, footprint: meta.footprint, anchor: meta.anchor,
+        ...(isCollisionBox(meta.collision) ? { collision: meta.collision } : {}), ...(registered ? { folder: registered } : {}) }
     } catch {
-      warnings.push(`${name} 프롭 그림을 읽을 수 없습니다.`)
+      if (usedProps.has(name)) warnings.push(`${name} 프롭 그림을 읽을 수 없습니다.`)
     }
   }
-  return { tiles, props, inferred, tilesetReviews, warnings }
+
+  const usedActors = new Set(map.actors?.map(({ asset }) => asset))
+  for (const name of new Set([...candidates, ...usedActors])) {
+    try {
+      const from = registeredSource(name, 'asset.json')
+      if (!from) throw new Error()
+      const meta = readJsonOptional(file(from, 'asset.json'))
+      if (!isRecord(meta) || !isRecord(meta.motions)) throw new Error()
+      const motion = ['idle', 'stand', ...Object.keys(meta.motions)].find((id) =>
+        /^[a-z0-9_-]+$/.test(id) && existsSync(join(game, from, `${id}.png`)))
+      if (!motion) throw new Error()
+      const frame = meta.motions[motion]
+      if (!isRecord(frame)) throw new Error()
+      const { frameWidth: width, frameHeight: height } = frame
+      const sheet = png(from, `${motion}.png`)
+      if (typeof width !== 'number' || typeof height !== 'number' || !Number.isInteger(width) || !Number.isInteger(height) ||
+          width < 1 || height < 1 || width > sheet.width || height > sheet.height) throw new Error()
+      const image = new PNG({ width, height })
+      PNG.bitblt(sheet, image, 0, 0, width, height, 0, 0)
+      const registeredAnchor = isRecord(frame.anchor) ? [frame.anchor.x, frame.anchor.y] : frame.anchor
+      actors[name] = {
+        image: { width, height, data: new Uint8Array(image.data) },
+        anchor: propPoint(registeredAnchor) ? registeredAnchor : [Math.floor(width / 2), height],
+        file: join(from, `${motion}.png`)
+      }
+    } catch {
+      if (usedActors.has(name)) warnings.push(`${name} 캐릭터 그림을 읽을 수 없습니다.`)
+    }
+  }
+  return { tiles, props, actors, inferred, tilesetReviews, warnings }
 }

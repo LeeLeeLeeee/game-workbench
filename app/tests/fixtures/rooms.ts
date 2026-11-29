@@ -14,11 +14,16 @@ export const readPlacement = (game: string, room: string): RoomPlacement =>
   JSON.parse(readFileSync(placementPath(game, room), 'utf8'))
 
 export function copyRoomExample(appDir: string, game: string) {
-  const names = ['draft_cave_stone', roomTiles, legacyRoom, 'draft_cave_rock']
+  const names = ['draft_cave_stone', roomTiles, legacyRoom, 'draft_cave_rock', 'knight']
   mkdirSync(join(game, 'assets/characters'), { recursive: true })
   for (const name of names) {
     cpSync(join(appDir, '../examples/sprite-lab/assets/characters', name), registeredRoomPath(game, name), { recursive: true })
   }
+  const rock = registeredRoomPath(game, 'draft_cave_rock')
+  const extra = registeredRoomPath(game, 'extra_rock')
+  mkdirSync(extra)
+  cpSync(join(rock, 'prop.json'), join(extra, 'prop.json'))
+  cpSync(join(rock, 'draft_cave_rock.png'), join(extra, 'extra_rock.png'))
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Room editor"\n')
   mkdirSync(join(game, '.workbench'))
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 12 }))

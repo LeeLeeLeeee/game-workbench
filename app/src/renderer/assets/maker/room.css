@@ -36,9 +36,39 @@
 .room-bitmap, .room-original { pointer-events: none; }
 .room-overlay { inset: 0; cursor: crosshair; touch-action: none; }
 .room-original { background: var(--obsidian); }
+.room-reference { width: 100%; image-rendering: pixelated; }
 .room-screen button[aria-pressed="true"] { border-color: var(--fog); background: var(--graphite); }
 .room-read-cell { min-width: 150px; }
 @media (max-width: 1020px) {
   .room-workspace { grid-template-columns: 170px minmax(0, 1fr) 150px; }
   .room-tools, .room-side { padding: 8px; }
 }
+.room-assets, .room-fields { display: grid; gap: 6px; }
+.room-assets button { justify-content: flex-start; }
+.room-fields label { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.room-fields input:not([type="checkbox"]), .room-fields select {
+  min-width: 0;
+  max-width: 100px;
+  color: var(--pearl);
+  background: var(--charcoal);
+  border: 1px solid var(--graphite);
+  border-radius: 4px;
+  padding: 4px 6px;
+}
+.room-fields input[type="number"] { width: 68px; }
+.room-foot-editor { display: inline-block; position: relative; }
+.room-foot-editor canvas { display: block; cursor: crosshair; image-rendering: pixelated; background: var(--obsidian); }
+.room-foot, .room-collision, .room-viewport, .room-cell { position: absolute; pointer-events: none; box-sizing: border-box; }
+.room-foot { width: 6px; height: 6px; border-radius: 50%; background: #ff87c2; transform: translate(-50%, -50%); }
+.room-collision { border: 1px solid #84e695; }
+.room-viewport { border: 1px dashed #c5deff; }
+.room-cell { color: #ffe38b; border: 1px solid currentColor; }
+.room-cell.exit { color: #84e695; }
+.room-cell.selected { color: #93c9ff; }
+.room-cell.diamond {
+  border: 0;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%, 50% 0, 50% 12%, 12% 50%, 50% 88%, 88% 50%, 50% 12%);
+}
+.room-side { overflow: auto; }
+.room-props { flex: 1 0 100px; }

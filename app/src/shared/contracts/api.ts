@@ -10,7 +10,7 @@ import type { CriteriaPatch, FixEdits, PartMove, PoseFile, PresetFile, SpecOptio
 import type { CameraView, GameMakeFile } from '../maker/kinds'
 import type { MapAssets } from '../maker/map'
 import type { Point } from '../maker/projection'
-import type { RoomDraftResult, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomSnapshot } from '../maker/room'
+import type { RoomSceneResult, RoomDraftResult, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomSnapshot } from '../maker/room'
 import type { Skeleton } from '../maker/skeleton3d'
 import type { AssetSetup, SpecStart } from '../maker/spec'
 import type { StepId } from '../maker/steps'
@@ -119,6 +119,7 @@ export interface MakerApi {
   makerRoomCreate(gameId: string, source: string, room: string, size: Point): Promise<ActionResult>
   makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement, confirm: boolean): Promise<RoomSave>
   makerRoomDraft(gameId: string, room: string, session: string, placement: RoomPlacement | null, base: RoomPlacement): RoomDraftResult
+  makerRoomScene(gameId: string, room: string, revision: string): Promise<RoomSceneResult>
   makerRoomPublish(gameId: string, room: string, revision: string): Promise<ActionResult>
   makerMaterials(gameId: string): Promise<FinishedMaterial[]>
   /** readProgress included (mergeJob); null when the character folder has no readable spec.json. */

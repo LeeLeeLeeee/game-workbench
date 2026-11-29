@@ -1,8 +1,11 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { PNG } from 'pngjs'
 import { mapCellPosition, mapTerrainName, mapTileHeight, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { IPC } from '../../src/shared/ipc'
 import type { Point } from '../../src/shared/maker/projection'
@@ -273,4 +276,122 @@ test('finishes queued strokes on window close while the first save reply is pend
 
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
   await expect.poll(() => readPlacement(game, legacyRoom).terrain[0].slice(1, 3)).toEqual([lava, lava])
+})
+
+test('keeps foot depth and placement order in the app, reopened room and numbered Godot scenes', async () => {
+  const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  writeFileSync(join(game, 'project.godot'), [
+    '[application]', 'config/name="Room editor"', '[display]', 'window/size/viewport_width=224',
+    'window/size/viewport_height=112', 'window/dpi/allow_hidpi=false', '[rendering]',
+    'renderer/rendering_method="gl_compatibility"'
+  ].join('\n') + '\n')
+  cpSync(join(appDir, 'tests/fixtures/room-capture.gd'), join(game, 'room-capture.gd'))
+  const originalMap = join(registeredRoomPath(game, legacyRoom), 'map.json')
+  const original = readFileSync(originalMap)
+  const go = promisify(execFile)
+  const board = () => room().locator('.room-board')
+  const screenshot = async () => {
+    await page.mouse.move(0, 0)
+    return PNG.sync.read(await board().screenshot({ scale: 'css' }))
+  }
+  const pixel = ({ width, data }: PNG, x = 109, y = 46) => [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)]
+  // This point is opaque in both the example knight and rock, including the two-pixel shifts.
+  const rock = [20, 18, 26, 255]
+  const knight = [107, 115, 133, 255]
+  const sceneFile = (number: number) => `generated/rooms/${legacyRoom}/${number}/room.tscn`
+  const capture = async (number: number) => {
+    const file = join(root, `scene-${number}.png`)
+    const output = await go(godot, ['--path', game, '--resolution', '224x112', '--script', 'res://room-capture.gd',
+      '--', `res://${sceneFile(number)}`, file], { timeout: 30_000 })
+    expect(output.stderr).not.toMatch(/(?:SCRIPT )?ERROR:/)
+    const image = PNG.sync.read(readFileSync(file))
+    expect([image.width, image.height]).toEqual([224, 112])
+    return image
+  }
+  const makeScene = async (number: number) => {
+    await room().getByRole('button', { name: 'Godot 장면 만들기', exact: true }).click()
+    await expect(room().getByRole('heading', { name: `Godot 장면 ${number}`, exact: true })).toBeVisible()
+  }
+  const place = async (name: string) => {
+    await room().getByRole('button', { name, exact: true }).click()
+    await page.mouse.click(...await cell(oldSettings, [7, 5]))
+  }
+  const footY = async (y: number) => {
+    const field = room().getByLabel('발밑 Y', { exact: true })
+    await field.fill(String(y))
+    await field.press('Enter')
+  }
+  const placing = () => room().getByRole('button', { name: '놓기', exact: true }).click()
+
+  await openLegacy()
+  await placing()
+  await place('extra_rock')
+  await place('knight')
+  await room().getByText('저장 중…', { exact: true }).waitFor({ state: 'hidden' })
+  await room().getByLabel('꼬리표', { exact: true }).fill('player')
+  await room().getByLabel('꼬리표', { exact: true }).press('Enter')
+  await footY(54)
+  expect(pixel(await screenshot())).toEqual(rock)
+  await makeScene(1)
+  expect(pixel(await capture(1))).toEqual(rock)
+
+  await footY(58)
+  expect(pixel(await screenshot())).toEqual(knight)
+  await makeScene(2)
+  expect(pixel(await capture(2))).toEqual(knight)
+
+  await footY(56)
+  expect(pixel(await screenshot())).toEqual(knight)
+  await place('draft_cave_rock')
+  expect(pixel(await screenshot())).toEqual(rock)
+  await place('knight')
+  await expect.poll(() => readPlacement(game, legacyRoom).actors[1]?.at).toEqual([112, 52])
+
+  if (!app) throw new Error('The app is missing')
+  await app.evaluate(({ ipcMain }, channel) => {
+    type Handler = (...args: unknown[]) => unknown
+    const handlers = (ipcMain as typeof ipcMain & { _invokeHandlers: Map<string, Handler> })._invokeHandlers
+    const save = handlers.get(channel)
+    if (!save) throw new Error('The room save handler is missing')
+    ipcMain.removeHandler(channel)
+    ipcMain.handleOnce(channel, async (...args) => {
+      ipcMain.handle(channel, save)
+      const gate = globalThis as typeof globalThis & { releaseRoomSave?: () => void }
+      await new Promise<void>((resolve) => { gate.releaseRoomSave = resolve })
+      return save(...args)
+    })
+  }, IPC.makerRoomSave)
+  await footY(56)
+  await expect(room().getByRole('status')).toHaveText('저장 중…')
+  expect(readPlacement(game, legacyRoom).actors[1].at).toEqual([112, 52])
+  expect(pixel(await screenshot())).toEqual(knight)
+  await app.evaluate(() => {
+    const gate = globalThis as typeof globalThis & { releaseRoomSave?: () => void }
+    if (!gate.releaseRoomSave) throw new Error('The room save has not reached the gate')
+    gate.releaseRoomSave()
+    delete gate.releaseRoomSave
+  })
+  await makeScene(3)
+  expect(pixel(await capture(3))).toEqual(knight)
+  const scene = join(game, sceneFile(3))
+  const handEdited = readFileSync(scene, 'utf8') + '\nwalk_speed = 120.0\n'
+  writeFileSync(scene, handEdited)
+
+  await restart()
+  await list()
+  await openLegacy()
+  await placing()
+  expect(pixel(await screenshot())).toEqual(knight)
+  const items = room().getByRole('complementary', { name: '방 정보' })
+  await items.getByRole('button', { name: 'draft_cave_rock · 7, 5', exact: true }).click()
+  await page.mouse.click(...await cell(oldSettings, [9, 5]))
+  await expect.poll(() => readPlacement(game, legacyRoom).props.at(-1)).toMatchObject({ x: 9, y: 5 })
+  const moved = pixel(await screenshot(), 125, 54)
+  expect(moved).toEqual(rock)
+  await makeScene(4)
+  expect(pixel(await capture(4), 125, 54)).toEqual(moved)
+  expect(pixel(await capture(3), 125, 54)).not.toEqual(moved)
+  expect(readFileSync(scene, 'utf8')).toBe(handEdited)
+  expect(readFileSync(originalMap)).toEqual(original)
 })

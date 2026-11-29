@@ -81,6 +81,7 @@ export const IPC = {
   makerRoomCreate: 'wb:maker-room-create',
   makerRoomSave: 'wb:maker-room-save',
   makerRoomDraft: 'wb:maker-room-draft',
+  makerRoomScene: 'wb:maker-room-scene',
   makerRoomPublish: 'wb:maker-room-publish',
   makerDefaults: 'wb:maker-defaults',
   makerGet: 'wb:maker-get',

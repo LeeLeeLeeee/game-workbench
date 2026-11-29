@@ -76,7 +76,7 @@ export function mapCanvas(s: Pick<MapSettings, 'size' | 'view' | 'tileSize'>): P
   return s.view === 'quarter' ? [Math.ceil((cols + rows) * s.tileSize / 2), Math.ceil((cols + rows) * h / 2)] : [cols * s.tileSize, rows * h]
 }
 /** Top-left of the tile's bounding box; quarter view uses the same diamond as tilesets. */
-export const mapCellPosition = (s: MapSettings, x: number, y: number): Point => s.view === 'quarter' ? [Math.round((x - y + s.size[1] - 1) * s.tileSize / 2), Math.round((x + y) * mapTileHeight(s) / 2)] : [x * s.tileSize, y * s.tileSize]
+export const mapCellPosition = (s: Pick<MapSettings, 'size' | 'tileSize' | 'view'>, x: number, y: number): Point => s.view === 'quarter' ? [Math.round((x - y + s.size[1] - 1) * s.tileSize / 2), Math.round((x + y) * mapTileHeight(s) / 2)] : [x * s.tileSize, y * s.tileSize]
 export function mapCellAt(s: MapSettings, px: number, py: number): Point | null {
   const h = mapTileHeight(s)
   const u = s.view === 'quarter' ? px / s.tileSize - s.size[1] / 2 + py / h : px / s.tileSize
@@ -90,7 +90,7 @@ export function readMapOutput(v: unknown, s: MapSettings): MapOutput | null {
   if (!v.terrains.every((t: unknown) => isRecord(t) && typeof t.id === 'string' && t.id.length > 0 && typeof t.name === 'string' && typeof t.color === 'string' && HEX_COLOR.test(t.color))) return null
   const ids = new Set(v.terrains.map((t) => t.id as string))
   if (ids.size !== v.terrains.length || !Array.isArray(v.terrain) || v.terrain.length !== s.size[1] || !v.terrain.every((row: unknown) => Array.isArray(row) && row.length === s.size[0] && row.every((id) => typeof id === 'string' && ids.has(id)))) return null
-  if (!Array.isArray(v.props) || v.props.length > 1024 || !v.props.every((p: unknown) => isRecord(p) && typeof p.name === 'string' && s.props.includes(p.name) && integer(p.x) && integer(p.y) && p.x >= 0 && p.y >= 0 && p.x < s.size[0] && p.y < s.size[1])) return null
+  if (!Array.isArray(v.props) || v.props.length > 1024 || !v.props.every((p: unknown) => isRecord(p) && typeof p.name === 'string' && (v.version === 2 ? name(p.name) : s.props.includes(p.name)) && integer(p.x) && integer(p.y) && p.x >= 0 && p.y >= 0 && p.x < s.size[0] && p.y < s.size[1])) return null
   if (!Array.isArray(v.missingTilesets) || !v.missingTilesets.every((p: unknown) => isRecord(p) && typeof p.a === 'string' && ids.has(p.a) && typeof p.b === 'string' && ids.has(p.b)) || !integer(v.junctions) || v.junctions < 0) return null
   if (!isRecord(v.preview) || !point(v.preview.size) || !v.preview.size.every((n) => n > 0) || !point(v.preview.origin) || !v.preview.origin.every((n) => n >= 0)) return null
   if (v.version === 2 && !validMapV2(v, s, ids)) return null
@@ -141,7 +141,7 @@ export function writeMapOutput(map: MapOutput, footprints: Readonly<Record<strin
   for (const prop of output.props) {
     const pass = prop.pass ?? (map.view === 'side' ? undefined : 'block')
     if (!pass) continue
-    const [cols, rowsHigh] = footprints[prop.name] ?? [1, 1]
+    const [cols, rowsHigh] = (Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1])
     for (let y = prop.y; y < Math.min(h, prop.y + rowsHigh); y++) {
       for (let x = prop.x; x < Math.min(w, prop.x + cols); x++) rows[y][x] = marks[pass]
     }

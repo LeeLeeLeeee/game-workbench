@@ -1,4 +1,5 @@
 import { mapCanvas, mapCellKey, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2 } from './map'
+import type { CollisionBox } from './prop'
 import type { Point } from './projection'
 import { compositeRoomImage, roomImage, type RoomImage, type RoomTiles } from './roomGround'
 
@@ -9,7 +10,11 @@ export type RoomPlacement = MapV2 & {
   unusedTilesets?: string[]
 }
 
-export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point }
+export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string }
+export interface RoomActorImage { image: RoomImage; anchor: Point; file: string }
+export interface RoomScene { path: string; version: number; revision: string }
+export type RoomSceneResult = { ok: true; scene: RoomScene } | { ok: false; message: string }
+export type RoomItem = { kind: 'prop' | 'actor'; index: number }
 export interface RoomSnapshot {
   revision: string
   settings: MapSettings
@@ -20,6 +25,9 @@ export interface RoomSnapshot {
   unlinked: string[]
   tilesetReviews: string[]
   props: Record<string, RoomPropImage>
+  actors: Record<string, RoomActorImage>
+  scene: RoomScene | null
+  viewport: Point
   warnings: string[]
   drafts: string[]
   recovery?: { draft: string; conflicts: RoomConflict[] }
@@ -31,6 +39,7 @@ export interface RoomDraft { base: RoomPlacement; placement: RoomPlacement }
 export type RoomConflict = { id: string } & (
   | { kind: 'terrain'; x: number; y: number; saved: string; mine: string }
   | { kind: 'pass'; x: number; y: number; saved: MapPass | null; mine: MapPass | null }
+  | { kind: 'placement'; name: string; saved: string; mine: string }
   | { kind: 'prop'; name: string; base: Point; saved: Point | null; mine: Point }
 )
 export type RoomRecoveryChoice = { revision: string; id: string; use: 'saved' | 'mine' }
@@ -70,26 +79,57 @@ export function paintRoomTerrain(room: RoomPlacement, cells: Point[], terrain: s
   return { ...room, terrain: rows, terrainEdits: mergeTerrainCells(previous, touched) }
 }
 
-/** Same footprint, anchor, scaling and paint order as Python's map preview. */
-export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props']) {
+export function roomCellFoot(map: RoomPlacement, [x, y]: Point): Point {
+  const w = map.tileSize
+  if (map.view === 'quarter') return [Math.round((x - y + map.size[1]) * w / 2), Math.round((x + y + 1) * w / 4)]
+  return [Math.round((x + 0.5) * w), Math.round((y + (map.view === 'side' ? 1 : 0.5)) * w)]
+}
+
+export function roomPropFoot(map: RoomPlacement, [x, y]: Point, [cols, rows]: Point): Point {
   const w = map.tileSize, h = mapTileHeight(map)
-  return map.props.flatMap((placed, index) => {
-    const prop = props[placed.name]
+  if (map.view !== 'quarter') return [x * w + Math.floor(cols * w / 2), (y + rows) * h]
+  return [
+    Math.round((x - y + map.size[1] - rows) * w / 2 + Math.floor(Math.ceil((cols + rows) * w / 2) / 2)),
+    Math.round((x + y + cols + rows) * h / 2)
+  ]
+}
+
+export function roomActorFoot(map: RoomPlacement, asset: string, fallback: Point): Point {
+  return Object.hasOwn(map.feet, asset) ? map.feet[asset] : fallback
+}
+
+export function roomNextOrder(map: RoomPlacement): number {
+  return 1 + Math.max(-1, ...map.props.map((prop, index) => prop.order ?? index), ...map.actors.map((actor) => actor.order))
+}
+
+/** The loader uses the same foot coordinates, side layers and shared placement order. */
+export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], actors: RoomSnapshot['actors'] = {}, openExits = false) {
+  const sprite = (prop: Pick<RoomPropImage, 'image' | 'collision'>, at: Point, anchor: Point, scale: number,
+    order: number, layer: number, kind: RoomItem['kind'] | 'exit', index: number) => ({
+    x: Math.round(at[0] - anchor[0] * scale), y: Math.round(at[1] - anchor[1] * scale),
+    sortY: at[1], at, order, layer, prop, scale, kind, index,
+    width: Math.max(1, Math.round(prop.image.width * scale)), height: Math.max(1, Math.round(prop.image.height * scale))
+  })
+  const side = map.view === 'side'
+  const placed = map.props.flatMap((entry, index) => {
+    const prop = Object.hasOwn(props, entry.name) ? props[entry.name] : undefined
     if (!prop) return []
-    const { x, y, scale = 1, offset: [dx, dy] = [0, 0], order = index } = placed
-    const [cols, rows] = prop.footprint, [ax, ay] = prop.anchor
-    const targetX = map.view === 'quarter'
-      ? (x - y + map.size[1] - rows) * w / 2 + Math.floor(Math.ceil((cols + rows) * w / 2) / 2)
-      : x * w + Math.floor(cols * w / 2)
-    const targetY = map.view === 'quarter' ? (x + y + cols + rows) * h / 2 : (y + rows) * h
-    return [{
-      x: Math.round(Math.round(targetX - ax) + dx + ax * (1 - scale)),
-      y: Math.round(Math.round(targetY - ay) + dy + ay * (1 - scale)),
-      sortY: Math.round(targetY - ay) + ay + dy,
-      layer: map.view === 'side' && placed.front ? 1 : 0, order, prop,
-      width: Math.max(1, Math.round(prop.image.width * scale)), height: Math.max(1, Math.round(prop.image.height * scale))
-    }]
-  }).sort((a, b) => a.layer - b.layer || a.sortY - b.sortY || a.order - b.order)
+    const [x, y] = roomPropFoot(map, [entry.x, entry.y], prop.footprint)
+    const [dx, dy] = entry.offset ?? [0, 0]
+    return [sprite(prop, [x + dx, y + dy], prop.anchor, entry.scale ?? 1, entry.order ?? index,
+      side ? (entry.front ? 1 : -2) : 0, 'prop', index)]
+  })
+  map.actors.forEach((entry, index) => {
+    const actor = Object.hasOwn(actors, entry.asset) ? actors[entry.asset] : undefined
+    if (actor) placed.push(sprite(actor, entry.at, roomActorFoot(map, entry.asset, actor.anchor), entry.scale, entry.order, 0, 'actor', index))
+  })
+  map.exits.forEach((exit, index) => {
+    const name = (openExits ? exit.openFrame ?? exit.frame : exit.frame) ?? ''
+    if (!Object.hasOwn(props, name)) return
+    const prop = props[name]
+    placed.push(sprite(prop, roomCellFoot(map, exit.cell), prop.anchor, 1, Infinity, side ? -1 : 0, 'exit', index))
+  })
+  return placed.sort((a, b) => a.layer - b.layer || (side ? 0 : a.sortY - b.sortY) || a.order - b.order)
 }
 
 export function roomPreview(ground: RoomImage, sprites: ReturnType<typeof roomSprites>) {

@@ -11,6 +11,7 @@ var _pass: Array = []
 var _spawns: Array = []
 var _exits: Dictionary = {}
 var _ledges: Array[Rect2] = []
+var _asset_root := ASSETS
 var _room_nodes: Array[Node2D] = []
 
 func open(directory: String, options: Dictionary = {}) -> bool:
@@ -42,6 +43,7 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	size = dimensions
 	tile_size = width
 	view = projection
+	_asset_root = options.get("asset_root", ASSETS)
 	_pass = rows if version == 2 else []
 	_spawns = data.get("actors", []).duplicate() if version == 2 else []
 	y_sort_enabled = view != "side"
@@ -81,10 +83,11 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 		_add_room_node(sprite)
 	for exit: Dictionary in data.get("exits", []):
 		var sprite := Sprite2D.new()
-		sprite.name = exit.id
+		sprite.name = "ExitFrame"
+		sprite.set_meta("map_order", 9223372036854775807)
 		sprite.z_index = -1 if view == "side" else 0
 		_exits[exit.id] = {"data": exit, "sprite": sprite}
-		sprite.position = exit_spot(exit.id)
+		sprite.position = exit_spot(exit.id).round()
 		set_exit_open(exit.id, false)
 		_add_room_node(sprite)
 	return true
@@ -181,7 +184,7 @@ func _build_walls(data: Dictionary) -> void:
 	layer.y_sort_enabled = true
 	var sources := {}
 	for wall_set: Dictionary in data.get("wallSets", []):
-		var folder := ASSETS.path_join(wall_set.name)
+		var folder := _asset_root.path_join(wall_set.name)
 		var meta := _read(folder.path_join("wall.json"))
 		if meta.is_empty() or meta.get("tileWidth") != tile_size or meta.get("tileHeight") != tile_size / 2:
 			push_warning("Missing or incompatible wall set: " + wall_set.name)
@@ -309,7 +312,7 @@ func _set_prop(sprite: Sprite2D, asset: String) -> Dictionary:
 	sprite.offset = Vector2.ZERO
 	if asset.is_empty():
 		return {}
-	var folder := ASSETS.path_join(asset)
+	var folder := _asset_root.path_join(asset)
 	var meta := _read(folder.path_join("prop.json"))
 	sprite.texture = _texture(folder.path_join(asset + ".png"))
 	if sprite.texture == null or meta.is_empty():
