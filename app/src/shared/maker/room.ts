@@ -4,14 +4,14 @@ import type { Point } from './projection'
 import { compositeRoomImage, roomImage, type RoomImage, type RoomTiles } from './roomGround'
 import type { RoomWallSets } from './roomWalls'
 
-export const roomRegistrationBlocked = '이미 게임에 넣은 방을 고쳐 다시 넣는 것은 아직 안 됩니다'
+export const roomRegistrationBlocked = '게임에 넣은 방은 고쳐도 다시 넣을 수 없습니다.'
 
 export type RoomPlacement = MapV2 & {
   passCheck?: 'needed'; terrainEdits?: MapFix['terrain']; terrainMigratedFrom?: string; terrainMigrationCount?: number
   unusedTilesets?: string[]; nextOrder?: number
 }
 
-export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string }
+export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; exitFrame?: boolean }
 export interface RoomActorImage { image: RoomImage; anchor: Point; file: string }
 export interface RoomScene { path: string; version: number; revision: string }
 export type RoomSceneResult = { ok: true; scene: RoomScene } | { ok: false; message: string }

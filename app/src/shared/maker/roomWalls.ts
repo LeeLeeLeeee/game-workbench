@@ -49,15 +49,15 @@ function pieceAt(walls: MapV2['walls'], sets: RoomWallSets, frames: Set<string>,
   return roomWallPiece(mask, sets[name])
 }
 
-export function roomWallFallbacks(room: Pick<MapV2, 'walls' | 'wallPieces' | 'exits'>, sets: RoomWallSets): number {
+export function roomWallFallbacks(room: Pick<MapV2, 'walls' | 'wallPieces' | 'exits'>, sets: RoomWallSets): Point[] {
   const frames = new Set(framedCells(room.exits).map(cellKey))
-  let count = 0
+  const cells: Point[] = []
   room.walls.forEach((row, y) => row.forEach((wall, x) => {
     if (wall === null) return
     const piece = pieceAt(room.walls, sets, frames, x, y)
-    if (piece?.fallback && piece.index === room.wallPieces[y][x]) count++
+    if (piece?.fallback && piece.index === room.wallPieces[y][x]) cells.push([x, y])
   }))
-  return count
+  return cells
 }
 
 function updateWalls(room: RoomPlacement, changes: WallCell[], sets: RoomWallSets): RoomPlacement {

@@ -131,13 +131,19 @@ export function RoomExitFields({ id, frame, openFrame, names, open, hasOpenFrame
     <label>출구 이름 <input aria-label="출구 이름" key={id} defaultValue={id} disabled={disabled}
       onBlur={(event) => { if (event.target.value !== id) onId(event.target.value.trim()) }}
       onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} /></label>
-    {(['frame', 'openFrame'] as const).map((key) => <label key={key}>{key === 'frame' ? '닫힌 문틀' : '열린 문틀'}
-      <select value={(key === 'frame' ? frame : openFrame) || ''} disabled={disabled || names.length === 0}
-        onChange={(event) => onFrame(key, event.target.value)}>
-        <option value="">문틀 없음</option>
-        {names.map((name) => <option key={name}>{name}</option>)}
-      </select></label>)}
-    {names.length === 0 && <p className="room-tool-hint">문틀을 고르려면 1×1칸 프롭을 먼저 등록하세요.</p>}
+    {(['frame', 'openFrame'] as const).map((key) => {
+      const selected = key === 'frame' ? frame : openFrame
+      const options = selected && !names.includes(selected) ? [...names, selected].sort() : names
+      return <label key={key}>{key === 'frame' ? '닫힌 문틀' : '열린 문틀'}
+        <select value={selected} disabled={disabled || options.length === 0}
+          onChange={(event) => onFrame(key, event.target.value)}>
+          <option value="">문틀 없음</option>
+          {options.map((name) => <option key={name}>{name}</option>)}
+        </select>
+      </label>
+    })}
+    {names.length === 0 && !frame && !openFrame &&
+      <p className="room-tool-hint">등록한 문틀 프롭이 없습니다. 문틀 없이 벽을 끊습니다.</p>}
     <label><input type="checkbox" checked={open} disabled={disabled || !hasOpenFrame} onChange={(event) => onOpen(event.target.checked)} />열린 모습</label>
     {!hasOpenFrame && names.length > 0 && <p className="room-tool-hint">열린 문틀을 고르면 열린 모습을 볼 수 있습니다.</p>}
     {remove && <Button disabled={disabled} onClick={remove}>출구 빼기</Button>}

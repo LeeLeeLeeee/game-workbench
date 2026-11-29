@@ -124,6 +124,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   const [exitIndex, setExitIndex] = useState<number | null>(null)
   const [exitDraft, setExitDraft] = useState({ id: '', frame: '', openFrame: '' })
   const [openExits, setOpenExits] = useState(false)
+  const [showShortcuts, setShowShortcuts] = useState(false)
+  const [showWallFallbacks, setShowWallFallbacks] = useState(false)
   const [showFeet, setShowFeet] = useState(false)
   const [showCollision, setShowCollision] = useState(false)
   const [showViewport, setShowViewport] = useState(false)
@@ -144,6 +146,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<SaveFailure | null>(null)
   const [publishing, setPublishing] = useState(false)
+  const publishDialog = useRef<HTMLDialogElement>(null)
   const [published, setPublished] = useState(initial.inGame)
   const [justPublished, setJustPublished] = useState(false)
   const [registered, setRegistered] = useState(initial.registered)
@@ -172,6 +175,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
     initial.wallSets), [initial.placement, initial.wallSets, map.walls, map.wallPieces])
   const wallFallbacks = useMemo(() => roomWallFallbacks({ walls: map.walls, wallPieces: map.wallPieces, exits: map.exits },
     initial.wallSets), [initial.wallSets, map.walls, map.wallPieces, map.exits])
+  const wallCount = useMemo(() => map.walls.reduce((count, row) => count + row.filter(Boolean).length, 0), [map.walls])
+  const actorTags = useMemo(() => map.actors.flatMap(({ asset, tag }) => tag ? [`${asset} (${tag})`] : []).join(', '), [map.actors])
   const tallestWall = Math.max(0, ...Object.values(initial.wallSets).map((set) => set.height))
   const sprites = useMemo(() => roomSprites({ ...initial.placement, props: map.props, actors: map.actors, feet: map.feet, exits: map.exits },
     initial.props, initial.actors, openExits, wallSprites), [initial, map.props, map.actors, map.feet, map.exits, openExits, wallSprites])
@@ -617,10 +622,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
     : !scene ? '장면 없음 · Godot 장면 만들기'
     : sceneChanged ? '배치가 바뀌었습니다. Godot 장면을 다시 만드세요.' : 'Godot에서 열어 확인하세요.'
   const exit = exitIndex === null ? undefined : map.exits[exitIndex]
-  const frameNames = Object.keys(initial.props).filter((name) => {
-    const prop = initial.props[name]
-    return prop.folder && (prop.footprint.every((size) => size === 1) || name === exit?.frame || name === exit?.openFrame)
-  }).sort()
+  const frameNames = useMemo(() => Object.entries(initial.props)
+    .filter(([, prop]) => prop.folder && prop.exitFrame).map(([name]) => name).sort(), [initial.props])
   const hasOpenFrame = map.exits.some((entry) => !!entry.openFrame)
   function stageInstruction(): string {
     switch (tool) {
@@ -633,7 +636,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
       case 'exit':
         if (exitMode === 'move') return '출구를 옮길 빈 칸을 누르세요. Esc로 취소합니다.'
         if (exitMode === 'new') return '무대에서 출구를 놓을 칸을 누르세요.'
-        if (exit) return '문틀을 고르거나 ‘출구 옮기기’를 누르세요.'
+        if (exit) return frameNames.length || exit.frame || exit.openFrame
+          ? '문틀을 고르거나 ‘출구 옮기기’를 누르세요.' : '위치를 바꾸려면 ‘출구 옮기기’를 누르세요.'
         return '출구를 선택하거나 ‘새 출구’를 누르세요.'
       case 'terrain': return '지형을 고르고 무대의 칸을 칠하세요.'
       case 'pass': return '통행 붓을 고르고 바꿀 칸을 칠하세요.'
@@ -678,6 +682,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   const needsPassCheck = !registered && !!map.passCheck
   const passHintId = useId()
   const stageHintId = useId()
+  const publishTitleId = useId()
+  const publishCopyId = useId()
+  const fallbackHintId = useId()
+  const shortcutsId = useId()
+  const terrainName = hoverTerrain !== null && hoverTerrain >= 0 ? mapTerrainName(map.terrains[hoverTerrain], hoverTerrain) : ''
   const hasAnyPlacement = allItems.length > 0 || map.exits.length > 0
   return <div className="review-screen room-screen" role="region" aria-label="방 편집" ref={screen}>
     <ScreenHeader back={{ label: '에셋', onClick: onBack }} title={title ?? name} meta={`맵 · ${settings.size.join('×')}칸`}
@@ -687,8 +696,28 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
         {needsPassCheck && <><span id={passHintId}>걸을 수 있는 칸을 확인하세요.</span>
           <Button disabled={locked || saving} onClick={confirmPass}>통행 확인</Button></>}
         <Button disabled={locked || saving || needsPassCheck || registered}
-          aria-describedby={needsPassCheck ? passHintId : undefined} onClick={() => void publish()}>게임에 넣기</Button>
+          aria-describedby={needsPassCheck ? passHintId : undefined} onClick={() => publishDialog.current?.showModal()}>게임에 넣기</Button>
       </div></>} />
+    {!registered && <dialog ref={publishDialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={publishTitleId} aria-describedby={publishCopyId}>
+      <form onSubmit={(event) => {
+        event.preventDefault()
+        publishDialog.current?.close()
+        void publish()
+      }}>
+        <h2 className="h-card" id={publishTitleId}>방을 게임에 넣을까요?</h2>
+        <p className="caption" id={publishCopyId}>{roomRegistrationBlocked}</p>
+        <ul>
+          {map.exits.length ? <li>출구 {map.exits.length}개</li> :
+            <li><strong className="room-publish-warning">출구 없음</strong></li>}
+          <li>캐릭터 꼬리표 {actorTags || '없음'}</li>
+          <li>벽 {wallCount}칸</li>
+        </ul>
+        <div className="mk-manage-footer">
+          <Button autoFocus onClick={() => publishDialog.current?.close()}>취소</Button>
+          <Button type="submit" variant="primary" disabled={locked || saving || needsPassCheck || registered}>확인하고 넣기</Button>
+        </div>
+      </form>
+    </dialog>}
     <div className="room-scene-actions">
       {scene && <h2>Godot 장면 {scene.version}</h2>}
       <span>{sceneState}</span>
@@ -778,6 +807,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
           {passOptions.map((option) => <Button key={option} aria-pressed={pass === option} onClick={() => setPass(option)}>{passLabels[option]}</Button>)}
           <Button aria-pressed={pass === 'default'} onClick={() => setPass('default')}>기본 통행</Button>
         </>}
+        {wallFallbacks.length > 0 && <div className="room-wall-fallbacks">
+          <Button aria-pressed={showWallFallbacks} aria-describedby={showWallFallbacks ? fallbackHintId : undefined}
+            onClick={() => setShowWallFallbacks(!showWallFallbacks)}>블록 조각으로 대신 그린 벽 {wallFallbacks.length}칸</Button>
+          {showWallFallbacks && <p id={fallbackHintId} className="room-tool-hint">
+            벽 세트에 연결 모양이 없는 칸을 표시했습니다. 그대로 두어도 됩니다.
+          </p>}
+        </div>}
       </aside>
       <div className="room-stage-column">
         <div className="room-stage">
@@ -807,6 +843,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
               {showOriginal && <img className="room-original" alt="등록된 방 그림" src={initial.originalPreview ?? undefined}
                 style={{ left: -map.preview.origin[0] * zoom, top: -map.preview.origin[1] * zoom,
                   width: map.preview.size[0] * zoom, height: map.preview.size[1] * zoom }} />}
+              {showWallFallbacks && wallFallbacks.map((cell) => <CellOutline key={cell.join(',')} map={map} cell={cell}
+                zoom={zoom} className="room-cell fallback" />)}
               <RoomOverlay map={map} initial={initial} zoom={zoom} showPass={showPass} tabIndex={0}
                 aria-describedby={stageHintId} onKeyDown={stageKeys}
                 onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) setKeyboardCell(hover ?? [0, 0]) }}
@@ -828,7 +866,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
             </div>
           </div>
         </div>
-        <p id={stageHintId} className="room-stage-hint">{stageInstruction()} <span>무대에 초점을 두고 방향키와 Enter로 작업할 수 있습니다.</span></p>
+        <p id={stageHintId} className="room-stage-hint">{stageInstruction()} <span>무대에 초점을 두고 방향키와 Enter로 작업할 수 있습니다.</span>
+          <Button variant="text" aria-expanded={showShortcuts} aria-controls={shortcutsId}
+            onClick={() => setShowShortcuts(!showShortcuts)}>단축키</Button>
+        </p>
+        <p id={shortcutsId} className="room-shortcuts" hidden={!showShortcuts}>
+          Delete/Backspace 빼기 · ⌘/Ctrl+Z 되돌리기 · Shift 함께 누르면 다시 하기
+        </p>
       </div>
       <aside className="room-side" aria-label="방 정보">
         <h2>놓은 것</h2>
@@ -839,13 +883,22 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
             const actor = entry.kind === 'actor' && map.actors[entry.index]
             const cell = prop ? [prop.x, prop.y] : actor && cellAt([actor.at[0], actor.at[1] - (map.view === 'side' ? 0.5 : 0)])
             const position = cell ? `칸 ${cell.join(', ')}` : '방 밖'
+            const name = prop ? prop.name : actor ? actor.asset : ''
+            const detail = actor && actor.tag ? `${actor.tag} · ${position}` : position
             return <Button key={`${entry.kind}:${entry.index}`} aria-pressed={tool === 'place' && item?.kind === entry.kind && item.index === entry.index}
-              disabled={locked} onClick={() => selectItem(entry)}>
-              {prop ? `${prop.name} · ${position}` : actor ? [actor.asset, actor.tag, position].filter(Boolean).join(' · ') : ''}
+              aria-label={`${name} · ${detail}`} disabled={locked} onClick={() => selectItem(entry)}>
+              <span>{name}</span>
+              <span className="room-position">{detail}</span>
             </Button>
           })}
-          {map.exits.map((entry, index) => <Button key={entry.id} disabled={locked} aria-pressed={tool === 'exit' && exitIndex === index}
-            onClick={() => { chooseTool('exit'); setExitIndex(index); setExitMode('select') }}>{entry.id} · 칸 {entry.cell.join(', ')}</Button>)}
+          {map.exits.map((entry, index) => {
+            const position = `칸 ${entry.cell.join(', ')}`
+            return <Button key={entry.id} disabled={locked} aria-pressed={tool === 'exit' && exitIndex === index}
+              aria-label={`${entry.id} · ${position}`} onClick={() => { chooseTool('exit'); setExitIndex(index); setExitMode('select') }}>
+              <span>{entry.id}</span>
+              <span className="room-position">{position}</span>
+            </Button>
+          })}
         </div>
         {tool === 'place' && item && <RoomItemFields key={`${item.kind}:${item.index}`} map={map} room={initial} item={item}
           at={selectedSprite?.at} move={(at) => updatePlacement(moved(map, item, at, cellAt(at), false))}
@@ -885,12 +938,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
     <ReadBar>
       <Button disabled={locked || history.current.undo.length === 0} onClick={() => undoOrRedo('undo')}>되돌리기</Button>
       <Button disabled={locked || history.current.redo.length === 0} onClick={() => undoOrRedo('redo')}>다시 하기</Button>
-      <span className="room-read-cell">{cursor && hoverTerrain !== null && hoverTerrain >= 0
-        ? `${cursor?.join(', ')} · ${mapTerrainName(map.terrains[hoverTerrain], hoverTerrain)} · ${hoverPass && passMarks[hoverPass]}`
-        : '칸 좌표 · 지형 · 통행'}</span>
+      <span className="read-shrink room-read-cell">
+        {cursor && terrainName ? <>칸 {cursor.join(', ')} · <span title={terrainName}>{terrainName.split(':')[0]}</span> · {hoverPass && passMarks[hoverPass]}</>
+          : '칸 좌표 · 지형 · 통행'}
+      </span>
       <span role="status">{failure ? '저장 실패' : saving ? '저장 중…' : '작업 파일 저장됨'}</span>
-      <span title="선택한 것을 빼고 작업을 되돌리는 키">Delete/Backspace 빼기 · ⌘/Ctrl+Z 되돌리기 · Shift 함께 누르면 다시 하기</span>
-      {wallFallbacks > 0 && <span>대신 그린 벽 조각 {wallFallbacks}칸</span>}
       {ground.missingTilesets.length > 0 && <span>연결 타일셋 없음 {ground.missingTilesets.length}쌍</span>}
       {ground.junctions > 0 && <span>세 지형 이상이 만나는 곳 {ground.junctions}칸</span>}
     </ReadBar>

@@ -25,7 +25,9 @@
 .room-conflicts li { display: grid; gap: 4px; padding: 6px 0; border-top: 1px solid var(--graphite); }
 .room-terrain { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
 .room-terrain button { overflow: hidden; text-overflow: ellipsis; }
-.room-terrain button, .room-props button { justify-content: flex-start; }
+.room-terrain button { justify-content: flex-start; }
+.room-props button { display: grid; align-content: center; justify-content: stretch; gap: 2px; height: auto; min-height: 40px; padding-block: 4px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.room-position { color: var(--fog); font-size: 12px; }
 .room-swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--graphite); flex: none; }
 .room-links label { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
 .room-links select { max-width: 110px; }
@@ -38,7 +40,7 @@
 .room-original { background: var(--obsidian); }
 .room-reference { width: 100%; image-rendering: pixelated; }
 .room-screen button[aria-pressed="true"] { border-color: var(--fog); background: var(--graphite); }
-.room-read-cell { min-width: 150px; }
+
 @media (max-width: 1020px) {
   .room-workspace { grid-template-columns: 170px minmax(0, 1fr) 150px; }
   .room-tools, .room-side { padding: 8px; }
@@ -65,6 +67,7 @@
 .room-cell { color: #ffe38b; border: 1px solid currentColor; }
 .room-cell.exit { color: #84e695; }
 .room-cell.selected { color: #93c9ff; }
+.room-cell.fallback { color: #ffaf62; }
 .room-cell.diamond {
   border: 0;
   background: currentColor;
@@ -89,4 +92,10 @@
 .room-stage-hint span, .room-tool-hint { color: var(--fog); }
 .room-tool-hint { font-size: 12px; margin: 0; }
 .room-overlay:focus-visible { outline: 2px solid var(--fog); outline-offset: 2px; }
-.room-screen .read-bar { overflow-x: auto; }
+.room-screen .read-bar { min-height: 36px; height: auto; flex-wrap: wrap; gap: 6px 12px; padding-block: 3px; }
+.room-shortcuts { margin: 0; padding: 4px 16px; font-size: 12px; }
+.room-read-cell { max-width: 260px; }
+.room-publish-dialog ul { margin: 0; padding-inline-start: 20px; overflow-wrap: anywhere; }
+.room-publish-warning { color: #ffae75; }
+.room-wall-fallbacks { display: grid; gap: 4px; }
+.room-wall-fallbacks button { height: auto; min-height: 28px; padding-block: 4px; white-space: normal; }

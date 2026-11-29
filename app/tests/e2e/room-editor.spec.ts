@@ -18,7 +18,7 @@ import { MANUAL_AGENTS } from './agents-off'
 
 const appDir = join(__dirname, '../..')
 const blank = 'second_cave'
-const blocked = '이미 게임에 넣은 방을 고쳐 다시 넣는 것은 아직 안 됩니다'
+const blocked = '게임에 넣은 방은 고쳐도 다시 넣을 수 없습니다.'
 const settings: MapSettings = { size: [8, 9], tileSize: 16, view: 'quarter', tilesets: [], props: [], description: '' }
 const oldSettings: MapSettings = { ...settings, size: [16, 12] }
 let root: string, game: string, userData: string, app: ElectronApplication | null, page: Page
@@ -57,8 +57,13 @@ async function restart() {
 
 const room = () => page.getByRole('region', { name: '방 편집', exact: true })
 const publish = () => room().getByRole('button', { name: '게임에 넣기', exact: true })
+const publishDialog = () => room().getByRole('dialog', { name: '방을 게임에 넣을까요?' })
+const confirmPublish = () => publishDialog().getByRole('button', { name: '확인하고 넣기' })
+const fallbackLabel = (count: number) => `블록 조각으로 대신 그린 벽 ${count}칸`
 const choose = (name: string) => room().getByRole('combobox', { name, exact: true })
 const placed = () => room().locator('.room-props').getByRole('button')
+const expectPlaced = (names: string[]) =>
+  expect.poll(() => placed().evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')))).toEqual(names)
 const roomCanvas = () => room().getByLabel('방 칸 편집')
 const lavaBrush = () => room().getByRole('button', { name: 'Dark cooled lava crust with sparse warm orange fissures.', exact: true })
 const card = (kind: 'registered' | 'make', name: string) =>
@@ -176,9 +181,23 @@ test('creates a blank room, saves a live stroke, reopens from the maker list, an
   await roomButton('knight').click()
   await page.mouse.click(...await cell(settings, [4, 4]))
   await expect(roomButton('knight · 칸 4, 4')).toBeVisible()
+  await choose('꼬리표').selectOption('player')
+  await expect(publish()).toBeEnabled()
   await publish().click()
+  await expect(publishDialog()).toBeVisible()
+  await expect(publishDialog().getByText('출구 없음')).toHaveClass('room-publish-warning')
+  await expect(publishDialog()).toContainText('player')
+  await expect(publishDialog()).toContainText('벽 0칸')
+  expect(existsSync(registeredRoomPath(game, blank))).toBe(false)
+  await page.screenshot({ path: testInfo.outputPath('before-published.png') })
+  await publishDialog().getByRole('button', { name: '취소' }).press('Escape')
+  await expect(publishDialog()).toHaveCount(0)
+  await expect(publish()).toBeFocused()
+  expect(existsSync(registeredRoomPath(game, blank))).toBe(false)
+  await publish().click()
+  await confirmPublish().click()
   await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
-  await expect(roomButton('knight · 칸 4, 4')).toBeVisible()
+  await expect(roomButton('knight · player · 칸 4, 4')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('after-published.png') })
   await expect.poll(() => existsSync(join(registeredRoomPath(game, blank), 'map-preview.png'))).toBe(true)
   const exported = JSON.parse(readFileSync(join(registeredRoomPath(game, blank), 'map.json'), 'utf8'))
@@ -250,7 +269,14 @@ test('guides placement and keeps the list, keyboard edits, and scene actions in 
   await expect.poll(() => readPlacement(game, legacyRoom).actors[0]?.tag).toBe('player')
   const before = readPlacement(game, legacyRoom).actors[0].at
   await page.mouse.click(...await cell(oldSettings, [12, 8]))
-  await expect(roomButton('knight · player · 칸 7, 5')).toHaveAttribute('aria-pressed', 'false')
+  const namedRow = roomButton('knight · player · 칸 7, 5')
+  await expect(namedRow).toHaveAttribute('aria-pressed', 'false')
+  await expect(namedRow.locator('span').last()).toHaveText('player · 칸 7, 5')
+  await expect.poll(() => placed().first().locator('..').evaluate((list) => list.scrollWidth - list.clientWidth)).toBe(0)
+  await roomButton('단축키').click()
+  await expect(room().getByText(/Delete\/Backspace 빼기/)).toBeVisible()
+  await roomButton('단축키').click()
+  await expect.poll(() => room().locator('.read-bar').evaluate((bar) => bar.scrollWidth - bar.clientWidth)).toBe(0)
   expect(readPlacement(game, legacyRoom).actors[0].at).toEqual(before)
   await page.screenshot({ path: testInfo.outputPath('after-deselected.png') })
 
@@ -262,30 +288,30 @@ test('guides placement and keeps the list, keyboard edits, and scene actions in 
   const knight = 'knight · player · 칸 13, 10'
   const prop = 'extra_rock · 칸 11, 9'
   const order = [...existing, knight, prop]
-  await expect(placed()).toHaveText(order)
+  await expectPlaced(order)
   await expect(room().getByLabel('발밑 X')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('after-tag-order.png') })
 
   const undo = process.platform === 'darwin' ? 'Meta+z' : 'Control+z'
   await roomButton(knight).press('Delete')
-  await expect(placed()).toHaveText([...existing, prop])
+  await expectPlaced([...existing, prop])
   await page.keyboard.press(undo)
-  await expect(placed()).toHaveText(order)
+  await expectPlaced(order)
   await page.keyboard.press(`Shift+${undo}`)
-  await expect(placed()).toHaveText([...existing, prop])
+  await expectPlaced([...existing, prop])
   await page.keyboard.press(undo)
   await roomButton(knight).click()
   await roomButton(knight).press('Backspace')
-  await expect(placed()).toHaveText([...existing, prop])
+  await expectPlaced([...existing, prop])
   await page.keyboard.press(undo)
-  await expect(placed()).toHaveText(order)
+  await expectPlaced(order)
   await page.screenshot({ path: testInfo.outputPath('after-keyboard.png') })
 
   await restart()
   await list()
   await card('registered', legacyRoom).click()
   await expect(page.getByRole('tab', { name: '방 편집' })).toHaveAttribute('aria-selected', 'true')
-  await expect(placed()).toHaveText(order)
+  await expectPlaced(order)
   await page.screenshot({ path: testInfo.outputPath('after-reopened.png') })
 
   await roomButton('Godot 장면 만들기').click()
@@ -384,6 +410,7 @@ test('shows the registered tileset under review and lets a one-terrain room skip
   await expect(room().getByText('쓰지 않음', { exact: true })).toBeVisible()
   await room().getByRole('button', { name: '통행 확인', exact: true }).click()
   await publish().click()
+  await confirmPublish().click()
   await expect.poll(() => existsSync(join(registeredRoomPath(game, blank), 'map.json'))).toBe(true)
 })
 
@@ -567,7 +594,7 @@ test('saves wall strokes immediately, undoes them, and keeps existing walls and 
   await page.mouse.move(...await cell(wallSettings, [3, 3]))
   await page.mouse.down()
   await expect.poll(() => wallDraft().wallPieces[3][3]).toBe(3)
-  await expect(room().getByText('대신 그린 벽 조각 1칸')).toBeVisible()
+  await expect(roomButton(fallbackLabel(1))).toBeVisible()
   await page.mouse.move(...await cell(wallSettings, [5, 3]))
   await expect.poll(() => wallDraft().wallPieces[3].slice(3, 6)).toEqual([0, 0, 4])
   await page.mouse.up()
@@ -598,7 +625,7 @@ test('saves wall strokes immediately, undoes them, and keeps existing walls and 
   await openWallRoom()
   await roomButton('벽').click()
   expect(wallDraft()).toEqual(saved)
-  await expect(room().getByText(/대신 그린 벽 조각 \d+칸/)).toBeVisible()
+  await expect(room().getByRole('button', { name: /블록 조각으로 대신 그린 벽 \d+칸/ })).toBeVisible()
   expect(readFileSync(originalMap)).toEqual(original)
 })
 
@@ -673,7 +700,12 @@ test('recovers a wall and its neighbor after the app is killed before saving', a
   await roomButton('벽').click()
   await wallClick([3, 3])
   await expect.poll(() => wallDraft().wallPieces[3].slice(3, 5)).toEqual([3, -1])
-  await expect(room().getByText('대신 그린 벽 조각 1칸')).toBeVisible()
+  await roomButton(fallbackLabel(1)).click()
+  await expect(roomButton(fallbackLabel(1))).toHaveAttribute('aria-pressed', 'true')
+  await expect(room().locator('.room-cell.fallback')).toHaveCount(1)
+  await expect(room().getByText(/그대로 두어도 됩니다/)).toBeVisible()
+  await roomButton(fallbackLabel(1)).click()
+  await expect(room().locator('.room-cell.fallback')).toHaveCount(0)
   if (!app) throw new Error('Electron is not running')
   await app.evaluate(({ ipcMain }, channel) => {
     ipcMain.removeHandler(channel)
@@ -681,7 +713,7 @@ test('recovers a wall and its neighbor after the app is killed before saving', a
   }, IPC.makerRoomSave)
   await wallClick([4, 3])
   await expect(room().getByText('저장 중…', { exact: true })).toBeVisible()
-  await expect(room().getByText('대신 그린 벽 조각 1칸')).toHaveCount(0)
+  await expect(roomButton(fallbackLabel(1))).toHaveCount(0)
   expect(wallDraft().wallPieces[3].slice(3, 5)).toEqual([3, -1])
   const process = app.process()
   const exited = once(process, 'exit')
@@ -708,7 +740,8 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await page.screenshot({ path: testInfo.outputPath('after-wall-disabled.png') })
   await roomButton('출구').click()
   await expect(room().getByRole('checkbox', { name: '열린 모습' })).toBeDisabled()
-  await expect(room().getByText(/열린 문틀을 고르면 열린 모습을 볼 수 있습니다/)).toBeVisible()
+  await expect(room().getByText('등록한 문틀 프롭이 없습니다. 문틀 없이 벽을 끊습니다.')).toBeVisible()
+  await expect(choose('닫힌 문틀')).toBeDisabled()
 
   copyWallRoom(appDir, game)
   await restart()
@@ -729,13 +762,14 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await expect(roomButton('exit_1 · 칸 0, 0')).toBeVisible()
   await roomCanvas().press('ArrowDown')
   await roomCanvas().press('Enter')
-  await expect(placed()).toHaveText(['exit_1 · 칸 0, 0'])
+  await expectPlaced(['exit_1 · 칸 0, 0'])
   await roomButton('새 출구').press('Enter')
   await roomCanvas().focus()
   await roomCanvas().press('ArrowDown')
   await roomCanvas().press('Enter')
-  await expect(placed()).toHaveText(['exit_1 · 칸 0, 0', 'exit_2 · 칸 0, 1'])
+  await expectPlaced(['exit_1 · 칸 0, 0', 'exit_2 · 칸 0, 1'])
   await roomButton('exit_1 · 칸 0, 0').press('Enter')
+  await expect(choose('닫힌 문틀').locator('option')).toHaveText(['문틀 없음', 'gray_door', 'gray_door_open'])
   await choose('닫힌 문틀').selectOption('gray_door')
   await choose('열린 문틀').selectOption('gray_door_open')
   await expect(room().getByRole('checkbox', { name: '열린 모습' })).toBeEnabled()
@@ -747,7 +781,7 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await roomCanvas().focus()
   await roomCanvas().press('ArrowRight')
   await roomCanvas().press('Enter')
-  await expect(placed()).toHaveText(['exit_1 · 칸 1, 0', 'exit_2 · 칸 0, 1'])
+  await expectPlaced(['exit_1 · 칸 1, 0', 'exit_2 · 칸 0, 1'])
   await expect.poll(() => wallDraft().exits).toEqual([
     { id: 'exit_1', cell: [1, 0], frame: 'gray_door', openFrame: 'gray_door_open' },
     { id: 'exit_2', cell: [0, 1] }

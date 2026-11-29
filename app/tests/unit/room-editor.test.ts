@@ -184,7 +184,7 @@ it('keeps work and rejects a stale save if the game map changes', () => {
   expect(JSON.parse(readFileSync(join(game, result.draft), 'utf8'))).toEqual(room.placement)
 })
 
-const blocked = '이미 게임에 넣은 방을 고쳐 다시 넣는 것은 아직 안 됩니다'
+const blocked = '게임에 넣은 방은 고쳐도 다시 넣을 수 없습니다.'
 
 it('keeps the registered card when opening an old room creates its work folder', () => {
   openRoom(game, legacyRoom)
