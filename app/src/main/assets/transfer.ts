@@ -296,9 +296,9 @@ export function restoreMaterialRegistration(gamePath: string, char: string, choi
     const journal = pendingRegistration(gamePath, maker)
     if (!journal) throw new Error('복원할 재질 등록 일지를 찾을 수 없습니다.')
     const result = runMaterialRecovery(gamePath, maker, char, journal, choice)
-    return result.editorSaves.length
-      ? { ok: true, message: `복원 중 발견한 외부 저장본의 보관 위치: ${result.editorSaves.join(', ')}` }
-      : { ok: true }
+    if (!result.editorSaves.length) return { ok: true }
+    const prefix = result.keptEditedFile ? '게임에서 변경한 파일을 유지했습니다. ' : ''
+    return { ok: true, message: `${prefix}복원 중 발견한 외부 저장본의 보관 위치: ${result.editorSaves.join(', ')}` }
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) }
   }

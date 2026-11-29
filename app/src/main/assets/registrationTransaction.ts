@@ -20,11 +20,19 @@ type ExpectedFile = { path: string; hash: string | null }
 export type RegistrationWrite = { path: string; before: string | null; bytes: Buffer }
 type Capture = FileIdentity & { folder: string }
 type FileVersion = FileIdentity & { hash: string }
-type RecoveryDecision = MaterialRecoveryChoice & { current: FileVersion; original: FileVersion; move?: Capture }
+type RecoveryDecision = MaterialRecoveryChoice & {
+  current: FileVersion
+  original?: FileVersion
+  currentAt?: string
+  move?: Capture
+}
+type RecordAdoption = { id: string; before: string; after: string }
 
 export class RegistrationConflict extends Error {
   constructor(readonly conflict: MaterialRecoveryConflict) {
-    super(`현재 파일과 보관 위치를 확인하세요: ${conflict.current}, ${conflict.original}`)
+    super(conflict.original
+      ? `현재 파일과 보관 위치를 확인하세요: ${conflict.current}, ${conflict.original}`
+      : `게시한 파일이 게임에서 바뀌었습니다: ${conflict.current}`)
   }
 }
 type JournalFile = {
@@ -48,6 +56,7 @@ type Journal = {
   nextHash: string
   files: JournalFile[]
   parents: Record<string, FileIdentity>
+  adoption?: RecordAdoption
 }
 export type RegistrationTransaction = {
   maker: string
@@ -303,6 +312,19 @@ const directoryEntry = (work: string, path: string) => `${work}/staged/directory
 const isIdentity = (value: unknown): value is FileIdentity =>
   isRecord(value) && Number.isSafeInteger(value.dev) && Number.isSafeInteger(value.ino)
 const isHashOrNull = (value: unknown): value is string | null => value === null || validHash(value)
+
+function createdDirectory(game: string, work: string, path: string) {
+  let entry: unknown
+  try {
+    entry = registrationJson(game, directoryEntry(work, path))
+  } catch {
+    // An interrupted write can leave no readable proof that we created this folder.
+    return undefined
+  }
+  if (entry === undefined) return undefined
+  if (!isRecord(entry) || entry.path !== path || !isIdentity(entry)) throw new Error(`등록 일지의 폴더를 확인하세요: ${path}`)
+  return entry
+}
 
 function capturePath(game: string, backup: string, capture: Capture | undefined) {
   if (capture === undefined) return undefined
@@ -582,13 +604,14 @@ function matchesVersion(game: string, path: string, version: FileVersion) {
   return movedFileMatches(game, path, version, version.hash)
 }
 
-const recoveryToken = (journal: string, target: string, current: FileVersion, original: FileVersion) =>
-  sha256(JSON.stringify([journal, target, current, original]))
+const recoveryToken = (journal: string, target: string, current: FileVersion, original?: FileVersion, currentAt?: string) =>
+  sha256(JSON.stringify(currentAt ? [journal, target, current, original, currentAt] : [journal, target, current, original]))
 
 function applyRecoveryDecision(game: string, path: string, journal: Journal, decision: RecoveryDecision,
   target: string, backup: string, archive: string, parents: Journal['parents']) {
   checkParents(game, parents)
-  if (!sameFile(registrationPath(game, backup).stat, decision.original)) {
+  const original = decision.original
+  if (original && !sameFile(registrationPath(game, backup).stat, original)) {
     throw new Error(`복원 중 원본의 위치가 바뀌었습니다: ${backup}`)
   }
   const current = registrationPath(game, target)
@@ -596,16 +619,32 @@ function applyRecoveryDecision(game: string, path: string, journal: Journal, dec
   if (kept.stat && !sameFile(kept.stat, decision.current)) {
     throw new Error(`외부 저장본의 보관 위치를 확인하세요: ${archive}`)
   }
+  const originalMatches = () => !original || matchesVersion(game, backup, original)
+  if (decision.currentAt) {
+    const selected = decision.use === 'current' ? decision.current : original!
+    if (kept.stat && sameFile(current.stat, selected)) return true
+    if (current.stat || !originalMatches() || !matchesVersion(game, decision.currentAt, decision.current)) return false
+    if (!kept.stat) {
+      linkSync(registrationPath(game, decision.currentAt).path, kept.path)
+      syncFile(dirname(kept.path))
+    }
+    const selectedPath = decision.use === 'current' ? archive : backup
+    checkParents(game, parents)
+    if (!matchesVersion(game, selectedPath, selected)) return false
+    linkSync(registrationPath(game, selectedPath).path, current.path)
+    syncFile(dirname(current.path))
+    return true
+  }
   if (decision.use === 'current') {
     if (kept.stat) return sameFile(current.stat, decision.current)
-    if (!matchesVersion(game, target, decision.current) || !matchesVersion(game, backup, decision.original)) return false
+    if (!matchesVersion(game, target, decision.current) || !originalMatches()) return false
     linkSync(current.path, kept.path)
     syncFile(dirname(kept.path))
     return sameFile(registrationPath(game, archive).stat, decision.current) &&
       sameFile(registrationPath(game, target).stat, decision.current)
   }
   // Both links prove that the choice took effect, including when an open editor wrote to an inode afterward.
-  if (kept.stat && sameFile(current.stat, decision.original)) return true
+  if (kept.stat && sameFile(current.stat, original)) return true
   const captured = capturePath(game, archive, decision.move)
   if (captured) {
     if (!matchesVersion(game, captured, decision.current)) {
@@ -624,13 +663,33 @@ function applyRecoveryDecision(game: string, path: string, journal: Journal, dec
     saveCapture(game, moved, archive, decision.current, decision.current.hash)
   } else if (current.stat) return false
   checkParents(game, parents)
-  if (!matchesVersion(game, backup, decision.original)) {
+  if (!originalMatches()) {
     returnEditorSave(game, target, archive)
     return false
   }
   linkSync(registrationPath(game, backup).path, current.path)
   syncFile(dirname(current.path))
   return true
+}
+
+function applyRecordAdoption(game: string, path: string, journal: Journal, adoption: RecordAdoption) {
+  const staged = `${dirname(path)}/staged/adoption-${adoption.id}`
+  const temporary = `${journal.maker}/.registered-v2-recovery-${adoption.id}`
+  const record = registrationRecordPath(journal.maker)
+  checkParents(game, journal.parents)
+  checkHash(game, staged, adoption.after)
+  if (registrationHash(game, record) === adoption.after) return
+  checkHash(game, record, adoption.before)
+  const copy = registrationPath(game, temporary)
+  const source = registrationPath(game, staged)
+  if (!copy.stat) linkSync(source.path, copy.path)
+  if (!sameFile(registrationPath(game, temporary).stat, source.stat)) {
+    throw new Error(`등록 기록의 임시 경로가 이미 사용 중입니다: ${temporary}`)
+  }
+  checkParents(game, journal.parents)
+  checkHash(game, record, adoption.before)
+  renameSync(copy.path, registrationPath(game, record).path)
+  syncFile(dirname(copy.path))
 }
 
 export function recoverRegistration(game: string, maker: string, asset: string, path: string, choice?: MaterialRecoveryChoice) {
@@ -664,13 +723,34 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
   if (next.dir !== dir || next.kind !== 'material' || next.registrationId !== parts[2] ||
       next.transactionId !== parts[3] || next.revision !== journal.previousRevision + 1) throw new Error(`등록 세대를 확인하세요: ${path}`)
   const currentHash = registrationHash(game, recordPath)
-  const committed = currentHash === journal.nextHash
-  if (!committed && currentHash !== journal.previousHash) throw new Error(`등록 기록과 일지의 세대가 다릅니다: ${path}`)
-  if (committed && !matchingMarker(registrationJson(game, dir + '/' + REGISTRATION_MARKER), next)) {
-    throw new Error(`확정한 등록의 표식을 확인하세요: ${dir}/${REGISTRATION_MARKER}`)
+  const adoption = journal.adoption
+  if (adoption && (!isRecord(adoption) || !registrationId(adoption.id) || !validHash(adoption.after) ||
+      (adoption.before !== journal.nextHash && adoption.before !== journal.previousHash))) {
+    throw new Error(`복구한 등록 기록을 확인하세요: ${path}`)
+  }
+  const generationHash = adoption && currentHash === adoption.after ? adoption.before : currentHash
+  const committed = generationHash === journal.nextHash
+  if (!committed && generationHash !== journal.previousHash) throw new Error(`등록 기록과 일지의 세대가 다릅니다: ${path}`)
+  // Reinstallation and v1 migration publish a new marker. An update to a live v2 folder must keep its marker.
+  const publishesMarker = journal.files.some(file => isRecord(file) && file.path === REGISTRATION_MARKER && file.before === null)
+  const marker = dir + '/' + REGISTRATION_MARKER
+  if (committed || journal.previousRevision > 0) {
+    const liveMarker = registrationJson(game, marker)
+    if ((liveMarker !== undefined || committed || !publishesMarker) && !matchingMarker(liveMarker, next)) {
+      throw new Error(`복구할 등록의 표식을 확인하세요: ${marker}`)
+    }
   }
   if (![maker, work, work + '/staged', work + '/originals'].every(parent => Object.hasOwn(journal.parents, parent))) {
     throw new Error(`등록 일지의 폴더를 확인하세요: ${path}`)
+  }
+  const finish = () => writeJournal(game, path, { ...journal, state: committed ? 'complete' : 'restored' })
+  const keptEditedFile = () => journal.files.some(file => file.decision?.use === 'current' && !file.decision.original)
+  if (adoption) {
+    // A saved adoption means file selection and rollback are already done. Only finish publishing the record.
+    applyRecordAdoption(game, path, journal, adoption)
+    finish()
+    return { keptEditedFile: keptEditedFile(), editorSaves: journal.files.flatMap((file, index) => file.decision && validHash(file.decision.token)
+      ? [`${work}/originals/selected-${index}-${file.decision.token}`] : []) }
   }
   const firstRegistration = !committed && journal.previousRevision === 0 && journal.previousHash === null
   const wasDetached = (path: string) => {
@@ -688,6 +768,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     : !inDetachedChild(parent)))
   checkParents(game, parents)
   const seen = new Set<string>()
+  const selectedFiles = new Map<string, string>()
   let appliedChoice = false
   const locations = journal.files.map((file, index) => {
     if (!isRecord(file) || !safeRegistrationPath(file.path) || !isHashOrNull(file.before) || !validHash(file.after) ||
@@ -727,14 +808,26 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     const rollbackStored = committed ? undefined : registrationPath(game, retained).stat
     if (rollbackStored) {
       if (!sameFile(rollbackStored, stagedFile)) throw new Error(`복원 보관 위치를 확인하세요: ${target}, ${retained}`)
-      if (registrationHash(game, retained) !== file.after) editorSave ??= retained
+      if (registrationHash(game, retained) !== file.after &&
+          (!editorSave || sameFile(registrationPath(game, editorSave).stat, rollbackStored))) editorSave = retained
     }
     const current = registrationPath(game, target)
     const previous = registrationPath(game, backup)
-    if (detached || inDetachedChild(target)) {
+    let movedCreatedFolder = false
+    for (let parent = dirname(target); parent !== '.'; parent = dirname(parent)) {
+      if (Object.hasOwn(journal.parents, parent)) continue
+      const created = createdDirectory(game, work, parent)
+      if (!created) continue
+      if (sameFile(registrationPath(game, parent).stat, created)) {
+        parents[parent] = identity(created)
+      } else {
+        movedCreatedFolder = true
+      }
+    }
+    if (detached || inDetachedChild(target) || movedCreatedFolder) {
       const stagedNow = registrationPath(game, staged).stat
       // A published inode can survive an entire destination rename. Count private links only.
-      const privateLinks = [...new Set([retained, editorSave])].filter(location =>
+      const privateLinks = [...new Set([retained, savedRollback, editorSave])].filter(location =>
         location && sameFile(registrationPath(game, location).stat, stagedNow)).length
       if (file.before !== null || !stagedNow?.isFile() || stagedNow.nlink !== 1 + privateLinks || current.stat) {
         throw new Error(`등록 폴더가 바뀌었습니다: ${dir}. 게시 파일을 확인하세요: ${target}, ${staged}`)
@@ -746,16 +839,20 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
       throw new Error(`원본 보관 파일의 위치를 확인하세요: ${backup}`)
     }
     let decision = file.decision
-    if (decision && (!isIdentity(decision.current) || !isIdentity(decision.original) ||
-        !validHash(decision.current.hash) || !validHash(decision.original.hash) ||
+    if (decision && (!isIdentity(decision.current) || !validHash(decision.current.hash) ||
+        (decision.original ? !isIdentity(decision.original) || !validHash(decision.original.hash)
+          : !committed || file.before !== null || decision.use !== 'current') ||
+        (decision.currentAt !== undefined && decision.currentAt !== retained && decision.currentAt !== savedRollback) ||
         !['current', 'original'].includes(decision.use) ||
-        decision.token !== recoveryToken(path, target, decision.current, decision.original))) {
+        decision.token !== recoveryToken(path, target, decision.current, decision.original, decision.currentAt))) {
       throw new Error(`복구 선택 기록을 확인하세요: ${path}`)
     }
     const resolve = (decision: RecoveryDecision) => {
       const archive = `${work}/originals/selected-${index}-${decision.token}`
       if (!applyRecoveryDecision(game, path, journal, decision, target, backup, archive, parents)) return undefined
       if (choice?.token === decision.token && choice.use === decision.use) appliedChoice = true
+      const selected = decision.use === 'current' ? decision.current : decision.original!
+      selectedFiles.set(file.path, selected.hash)
       return { target, backup, staged, retained, previous, original, ours, file, editorSave, originalSave, archive }
     }
     if (decision) {
@@ -765,14 +862,17 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     const unexpected = committed ? !ours : current.stat && !ours && !original
     const changedOutput = ours && registrationHash(game, target) !== file.after
     const changedBackup = previous.stat && registrationHash(game, backup) !== file.before
-    if (previous.stat && current.stat && (decision || unexpected || changedOutput || changedBackup)) {
-      const externalVersion = fileVersion(game, target)
-      const originalVersion = fileVersion(game, backup)
-      if (externalVersion && originalVersion && !sameFile(externalVersion, originalVersion)) {
-        const token = recoveryToken(path, target, externalVersion, originalVersion)
-        const conflict = new RegistrationConflict({ token, current: target, original: backup })
-        if (choice?.token !== token || !['current', 'original'].includes(choice.use)) throw conflict
-        decision = { token, use: choice.use, current: externalVersion, original: originalVersion }
+    const currentAt = current.stat ? target : editorSave
+    const singleFile = committed && !previous.stat && file.before === null && file.path !== REGISTRATION_MARKER
+    if (currentAt && (previous.stat || singleFile) && (decision || unexpected || changedOutput || changedBackup || editorSave)) {
+      const externalVersion = fileVersion(game, currentAt)
+      const originalVersion = previous.stat ? fileVersion(game, backup) : undefined
+      if (externalVersion && (!previous.stat || originalVersion) && !sameFile(externalVersion, originalVersion)) {
+        const archived = currentAt === target ? undefined : currentAt
+        const token = recoveryToken(path, target, externalVersion, originalVersion, archived)
+        const conflict = new RegistrationConflict({ token, current: currentAt, original: originalVersion ? backup : undefined })
+        if (choice?.token !== token || (choice.use !== 'current' && !(choice.use === 'original' && originalVersion))) throw conflict
+        decision = { token, use: choice.use, current: externalVersion, original: originalVersion, currentAt: archived }
         file.decision = decision
         writeJournal(game, path, journal)
         const resolved = resolve(decision)
@@ -839,15 +939,8 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     }
     for (const expected of [...directories].sort((a, b) => b.length - a.length)) {
       if (inDetachedChild(expected)) continue
-      let entry: unknown
-      try {
-        entry = registrationJson(game, directoryEntry(work, expected))
-      } catch {
-        // An interrupted write can leave no readable proof that we created this folder.
-        continue
-      }
-      if (entry === undefined) continue
-      if (!isRecord(entry) || entry.path !== expected || !isIdentity(entry)) throw new Error(`등록 일지의 폴더를 확인하세요: ${expected}`)
+      const entry = createdDirectory(game, work, expected)
+      if (!entry) continue
       if (Object.hasOwn(journal.parents, expected)) throw new Error(`기존 등록 폴더는 복원 중에 지울 수 없습니다: ${expected}`)
       const folder = registrationPath(game, expected)
       if (!sameFile(folder.stat, entry)) continue
@@ -860,13 +953,34 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     }
   }
   const temporary = registrationPath(game, `${maker}/.registered-v2-${next.transactionId}`)
-  if (temporary.stat) {
+  if (sameFile(temporary.stat, registrationPath(game, work + '/staged/record').stat)) {
     checkHash(game, `${maker}/.registered-v2-${next.transactionId}`, journal.nextHash)
     unlinkSync(temporary.path)
     syncFile(dirname(temporary.path))
   }
   if (committed) applyDefaultRegistrationSettings(game, dir)
-  writeJournal(game, path, { ...journal, state: committed ? 'complete' : 'restored' })
-  return { committed, editorSaves: locations.flatMap(({ originalSave, editorSave, archive }) =>
+  if (selectedFiles.size && currentHash !== null) {
+    checkHash(game, recordPath, currentHash)
+    const record = parseV2(registrationJson(game, recordPath), maker, asset)
+    const files = { ...record.files }
+    let changed = false
+    for (const [file, hash] of selectedFiles) {
+      if (!Object.hasOwn(files, file) || files[file].sha256 === hash) continue
+      files[file] = { ...files[file], sha256: hash }
+      changed = true
+    }
+    if (changed) {
+      const bytes = registrationJsonBytes({ ...record, files })
+      const adoption = { id: randomUUID(), before: currentHash, after: sha256(bytes) }
+      const staged = registrationPath(game, `${work}/staged/adoption-${adoption.id}`).path
+      writeNew(staged, bytes)
+      syncFile(dirname(staged))
+      journal.adoption = adoption
+      writeJournal(game, path, journal)
+      applyRecordAdoption(game, path, journal, adoption)
+    }
+  }
+  finish()
+  return { keptEditedFile: keptEditedFile(), editorSaves: locations.flatMap(({ originalSave, editorSave, archive }) =>
     [originalSave, editorSave, archive].filter((save): save is string => save !== undefined)) }
 }

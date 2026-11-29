@@ -125,7 +125,12 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
       const fields = unsaved.current
       unsaved.current = {}
       if (!Object.keys(fields).length) return
-      await window.wb.saveSettings(gameId, toSettings(fields))
+      try {
+        await window.wb.saveSettings(gameId, toSettings(fields))
+      } catch (error) {
+        unsaved.current = { ...fields, ...unsaved.current }
+        throw error
+      }
       setView(await window.wb.getSettings(gameId))
     })
   }
@@ -180,7 +185,10 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
 
   const pickGamePath = async (): Promise<void> => {
     await Promise.allSettled([save.flush(), makeSave.flush()]) // pending edits belong to the current folder
-    if (await window.wb.pickGamePath(gameId)) await load()
+    if (await window.wb.pickGamePath(gameId)) {
+      unsaved.current = {}
+      await load()
+    }
   }
 
   // Every way out (닫기, X, Esc) closes the native dialog; this runs once on its close event.
@@ -370,7 +378,8 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
       )}
 
       <div className="settings-foot">
-        <p className="caption">입력하면 바로 저장</p>
+        {save.state.kind === 'error' ? <p className="caption" role="alert">{save.state.message}</p>
+          : <p className="caption">입력하면 바로 저장</p>}
         <Button disabled={paletteBusy} onClick={close}>닫기</Button>
       </div>
     </dialog>

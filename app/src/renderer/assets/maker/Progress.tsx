@@ -602,11 +602,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {registration.dir && <p className="caption">{registration.dir}</p>}
         {registration.reason && <p className="caption">{registration.reason}</p>}
         {conflict && <div>
-          <p>게임에서 쓸 파일을 고르세요. 두 파일은 모두 보관됩니다.</p>
+          <p>{conflict.original ? '게임에서 쓸 파일을 고르세요. 두 파일은 모두 보관됩니다.' : '게임에서 편집한 파일을 유지하면 복구를 마칩니다.'}</p>
           <p>현재 파일 <code>{conflict.current}</code></p>
-          <p>원본 보관 파일 <code>{conflict.original}</code></p>
+          {conflict.original && <p>원본 보관 파일 <code>{conflict.original}</code></p>}
           <Button disabled={busy} onClick={() => void recoverRegistration({ token: conflict.token, use: 'current' })}>현재 파일 유지</Button>
-          <Button disabled={busy} onClick={() => void recoverRegistration({ token: conflict.token, use: 'original' })}>보관한 원본 복원</Button>
+          {conflict.original && <Button disabled={busy} onClick={() => void recoverRegistration({ token: conflict.token, use: 'original' })}>보관한 원본 복원</Button>}
         </div>}
         {journal && <Button onClick={() => void window.wb.revealInFinder(gameId, journal.replace(/\/journal$/, '/originals'))}>원본 보관 폴더 열기</Button>}
         {registration.files.length > 0 && <ul>{registration.files.map(file =>

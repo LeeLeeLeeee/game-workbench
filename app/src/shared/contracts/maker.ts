@@ -31,7 +31,7 @@ export type MakerViewOf<K extends ReadyAssetKind> = Omit<MakerView, 'spec'> & { 
 export interface MaterialRecoveryConflict {
   token: string
   current: string
-  original: string
+  original?: string
 }
 
 export interface MaterialRecoveryChoice {
