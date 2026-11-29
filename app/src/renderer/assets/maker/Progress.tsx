@@ -23,6 +23,7 @@ import { MapOutput } from './MapOutput'
 import { isMapFix, type MapFix } from '../../../shared/maker/map'
 import type { MakerViewOf } from '../../../shared/types'
 import { PART_CONTROLS_HELP, PartReviewControls, usePartReview } from './PartReview'
+import { WallRoomReview } from './WallOutput'
 import { TouchCompare, type TouchView } from './TouchReview'
 import { CandidateReview, RejectedDesigns } from './progress/CandidateReview'
 import { JointsReview } from './progress/JointsReview'
@@ -110,8 +111,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [outputControls, setOutputControls] = useState<HTMLDivElement | null>(null)
   const [backdrop, setBackdrop] = useState<Backdrop>('dark')
   const [touchView, setTouchView] = useState<TouchView>('original')
-  /** 디자인 고르기 (2026-11-18): candidates show as silhouettes first; a blob that only reads in colour is caught here. */
-  const [candidateView, setCandidateView] = useState<'silhouette' | 'original'>('silhouette')
+  const defaultCandidateView = job.kind === 'wall' || job.kind === 'material' ? 'original' : 'silhouette'
+  const [candidateView, setCandidateView] = useState<'silhouette' | 'original'>(defaultCandidateView)
   const [reason, setReason] = useState('')
   const [confirmReason, setConfirmReason] = useState('')
   const [jointView, setJointView] = useState<'joints' | 'base'>('joints')
@@ -280,10 +281,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     setJointView('joints')
     setPictureView(null)
     parts.reset()
-    setCandidateView('silhouette')
+    setCandidateView(defaultCandidateView)
     setJointCheck(null)
     if (job.kind !== 'map') setFix(null)
-  }, [view.char, held?.id, held?.attempt])
+  }, [view.char, held?.id, held?.attempt, defaultCandidateView])
 
   useEffect(() => {
     if (job.kind !== 'map') setFix(null)
@@ -414,9 +415,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     }
   }
   const finish = (): void => { void act(() => window.wb.makerFinish(gameId, view.char)) }
-  const canQuickRegister = !registered && !registration?.approval && !registrationBlocked
-  const enterAction = recovery ? null : canConfirmNow ? confirm : !view.stale && finishing ? finish
-    : !terrainView && !view.stale && active.id === 'complete' && canQuickRegister ? register : null
+  const enterAction = canConfirmNow && !lastGate && !recovery ? confirm : null
+  const wallPixelFailure = job.kind === 'wall' && active.step?.id === '02-pixel' && active.step.state === 'failed' ? active.step : null
+  const wallOutline = wallPixelFailure?.outputs.find((output) => output.file === '02-pixel/wall-outline.png')
+  const canTouchOutline = wallPixelFailure?.checks.some((check) => check.id === 'wallTouch' && check.ok)
+    && !view.stale && !frozen && !waiting && run?.state !== 'running' && !design?.waiting
 
   // 할 일 keys: 1–9 pick that candidate, Enter confirms, R opens 다시 요청 (or sends it once a reason is written).
   // Registered once per mount; the handler reads this render's state through the ref.
@@ -460,7 +463,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   )
 
   const stageNotes = { jointsReopened: stage.id === 'joints' && jointsReopened, unsent: hasUnsentEdits ? { id: `${reasonId}-unsent`, message: unsentMessage } : null,
-    picking: picking ? candidateView : null, touch: touchReview }
+    picking: picking && job.kind !== 'wall' && job.kind !== 'material' ? candidateView : null, touch: touchReview }
   const showFinal = !working && !picking && (stage.id === 'parts' || stage.id === 'finish' || (stage.id === 'complete' && stage.state === 'done'))
   const partsProps = { view, step, image, data: partReview, picture: { selected: pictureView, onSelect: setPictureView }, backdrop,
     parts: { active: parts.litPart, suspect: parts.editing === null ? parts.hoverSuspect : null, onHover: parts.setHovered, onPin: parts.pin, edit: parts.editing } }
@@ -488,7 +491,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const offered = picking && pickStep.canPick && pickStep.waiting === null
   const choosing = offered && stage.id === active.id && !repick
   const word = terrainView && !view.stale && !job.broken && !view.fileProblem ? (step.state === 'done' ? '확정됨' : '확인 대기') : choosing ? '다음' : view.fileProblem || job.broken || view.stale ? '멈춤' : active.id === 'complete' ? (registered ? '게임에 들어감' : '내 차례')
-    : active.state === 'running' ? '에이전트 작업 중' : STAGE_STATES[active.state]
+    : active.state === 'running' ? '에이전트 작업 중' : waiting ? '대기' : finishing || startFailed(blocking) && needsRun ? '멈춤' : STAGE_STATES[active.state]
   // What comes after the agent's turn (Make-Progress.dc.html: 다음에 내가 할 일), on the same line as the state.
   const next = ['running', 'before_run', 'agent_turn', 'stale'].includes(active.state) && !finishing
     ? `다음에 내가 할 일: ${stageUserAction(upcoming.id, job.kind, stages[stages.indexOf(upcoming) + 1]?.id === 'complete')}` : null
@@ -497,7 +500,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const backdropViews = OUTPUT_BACKDROPS[job.kind] ? { value: backdrop, set: setBackdrop } : null
   const summary = checkSummary(step.checks, job.kind)
   const status = view.roomUpdatePending ? { word: ROOM_UPDATE_NOTICE, live: true, wrap: true }
-    : blocked ?? { word, rest: terrainView ? '고른 디자인과 지형 칸을 비교하세요' : choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }
+    : blocked ?? { word, rest: terrainView ? '고른 디자인과 지형 칸을 비교하세요' : choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick && !canTouchOutline ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : canTouchOutline ? '표시된 조각의 윤곽을 손질할 수 있습니다' : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }
   return <ReviewLayout
     rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={frame?.overlay}
     head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={status}
@@ -508,19 +511,21 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           <Button variant="primary" disabled={frozen} onClick={() => select(active.id)}>결과 확인</Button>
         )}
         {gateStep && (terrainView || stage.id === active.id) && !view.stale && (
-          <Button variant="primary" keycapAfter="Enter" disabled={!canConfirmNow}
+          <Button variant="primary" keycapAfter={lastGate ? undefined : 'Enter'} disabled={!canConfirmNow}
             aria-describedby={hasUnsentEdits ? `${reasonId}-unsent` : requiredReason ? `${reasonId}-confirm` : undefined} onClick={confirm}>{confirmLabel}</Button>
         )}
         {!terrainView && finishing && !view.stale && !frozen && (
-          <Button variant="primary" keycapAfter="Enter" onClick={finish}>게임에 넣기</Button>
+          <Button variant="primary" onClick={finish}>게임에 넣기</Button>
         )}
+        {canTouchOutline && wallPixelFailure && <Button variant="primary" onClick={() => void act(
+          () => window.wb.makerTouchWallOutline(gameId, view.char, wallPixelFailure.attempt), () => setSelected(null))}>이대로 손질로 넘기기</Button>}
         {!terrainView && active.state === 'failed' && !view.stale && !frozen && (
-          <Button variant="primary" onClick={() => { select(stages.find((s) => failedTarget !== null && s.steps.includes(failedTarget))?.id ?? active.id); setRedoTarget(failedTarget); focusReason() }}>{failedTarget === null ? active.label : stageLabel(failedTarget, job.kind)} 다시 요청</Button>
+          <Button variant={canTouchOutline ? undefined : 'primary'} onClick={() => { select(stages.find((s) => failedTarget !== null && s.steps.includes(failedTarget))?.id ?? active.id); setRedoTarget(failedTarget); focusReason() }}>{failedTarget === null ? active.label : stageLabel(failedTarget, job.kind)} 다시 요청</Button>
         )}
         {runInHead && <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>}
         {recovery ? <Button variant="primary" disabled={busy} onClick={() => void recoverRegistration()}>중단된 등록 복원</Button>
           : !terrainView && active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && (
-            <Button variant="primary" keycapAfter={canQuickRegister ? 'Enter' : undefined} onClick={registered ? openRegistered : register}>{registrationLabel}</Button>
+            <Button variant="primary" onClick={registered ? openRegistered : register}>{registrationLabel}</Button>
         )}
       </>} />}
     view={<>
@@ -535,6 +540,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       <h2 id="mk-result-title" className="sr-only">{stage.label}</h2>
       <div className="mk-picture" data-working={working ? true : undefined}>
         {working ? (working.picture && image(working.picture.file, working.picture.caption, 640)) : <>
+        {wallOutline && stage.id === active.id && <details className="mk-wall-outline" open>
+          <summary>윤곽이 다른 칸</summary>
+          <p className="caption">{wallPixelFailure?.checks.find((check) => check.id === 'wallOutline')?.detail}</p>
+          {image(wallOutline.file, '분홍색 칸을 손질하세요', 420, false, 260, false)}
+        </details>}
         {picking && (
           <CandidateReview view={view} pickStep={pickStep} candidateView={candidateView} repick={{ on: repick, lastChoice }} frozen={frozen} image={image} onPick={pick} rejected={rejected} />
         )}
@@ -545,7 +555,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {showFinal && <FinalOutput controls={outputControls} gameId={gameId} view={view} version={reviewVersion} editable={stage.id === 'finish' && step.canFix && !frozen} backdrop={backdrop} edits={fix}
           onEdits={editingPlacement ? editPlacement : setFix}>
           {partsView && <>{partsView.editBar}{partsView.picture}</>}</FinalOutput>}
-        {!picking && touchReview && <TouchCompare review={touchReview} image={image} view={touchView} />}
+        {!picking && touchReview && <TouchCompare review={touchReview} image={image} view={touchView}
+          room={touchReview.room && <WallRoomReview gameId={gameId} char={view.char} file={touchReview.room} version={version} />} />}
         {terrainView && <MapOutput controls={outputControls} gameId={gameId} view={terrainView} version={version}
           editable={canConfirmNow} backdrop={backdrop} edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} />}
         {!terrainView && !picking && !touchReview && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'complete' && (
@@ -606,7 +617,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {waiting ? queueLine : <RunPanel selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} onOpenSettings={onOpenSettings} startInHead={runInHead} />}
       </section>}
       <StageNotes gameId={gameId} view={view} stage={stage} step={step} image={image} partsShown={partsListed} notes={stageNotes}
-        saved={{ finishing, running: run?.state === 'running', queued: waiting, startFailed: startFailed(blocking), autoContinue }} />
+        saved={{ finishing, running: run?.state === 'running', queued: waiting, startFailed: startFailed(blocking) }} />
       {partsListed && <PartReviewControls data={partReview} pinned={parts.pinned} onHover={parts.setHovered} onPin={parts.pin}
         onFixPart={fixable ? parts.fixPart : null} onSuggest={fixable ? parts.suggest : null} onSuspect={parts.setHoverSuspect} edit={parts.editing} />}
       {/* 자세히 folds here (Todo-Parts.dc.html), no longer a floating panel over the picture. */}

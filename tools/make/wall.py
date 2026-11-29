@@ -37,13 +37,12 @@ def run(d):
         return 1
 
     low = size // 2
-    high = wall.extract(source, settings)
-    lows = [wall.low_piece(piece, size, low) for piece in high]
+    high, lows = wall.room_pieces(source, settings)
     walls = wall.room_layout(settings["layout"])
     issues, pairs = wall.seam_issues(high, lows, walls, size)
     bad_pairs = len({tuple(map(tuple, issue["cells"])) for issue in issues if "cells" in issue})
     rectangles = sum(issue["type"] == "dark-cap-rectangle" for issue in issues)
-    checks.append({"id": "seams", "ok": not issues, "detail": f"이음 {pairs}곳 중 {bad_pairs}곳 색 차이 · 모서리 윗면 어두운 네모 {rectangles}곳"})
+    checks.append({"id": "seams", "ok": not issues, "detail": f"이음 {pairs}곳 중 {bad_pairs}곳에 색 또는 줄눈 차이 · 모서리 윗면 어두운 네모 {rectangles}곳"})
     status.write_json_atomic(d / STEP / "seams.json", {"pairs": pairs, "issues": issues})
 
     review = f"{STEP}/review/room.png"

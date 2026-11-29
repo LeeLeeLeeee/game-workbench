@@ -33,8 +33,7 @@ describe('user stages over the make protocol', () => {
       ['부위', ['06-parts']],
       ['완성', []]
     ])
-    // 2026-11-14: four words (내 차례 · 작업 중 · 멈춤 · 완료, 대기 for later stages); which 멈춤 it is goes beside the badge.
-    expect(Object.values(STAGE_STATES)).toEqual(['멈춤', '멈춤', '작업 중', '멈춤', '내 차례', '완료', '멈춤', '대기'])
+    expect(Object.values(STAGE_STATES)).toEqual(['실행 기다림', '실행 기다림', '작업 중', '멈춤', '내 차례', '완료', '멈춤', '대기'])
     expect(Object.values(STAGE_NOTES)).toEqual(['실행 전', '에이전트 차례', '응답 없음', '실패'])
     expect(USER_STAGES.flatMap((s) => s.steps)).toEqual(STEPS.map((s) => s.id))
     // 내 차례 (white fill) and 멈춤 (dashed) never share a shape; nothing running is not shown as working.
@@ -48,7 +47,7 @@ describe('user stages over the make protocol', () => {
     expect(stages(unsaved).map((s) => s.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting'])
     expect(stageTask(active(unsaved))).toBe('아직 시작하지 않았습니다. ‘만들기 시작’을 누르세요')
     expect(stages(job(null)).map((s) => s.state)).toEqual(['before_run', 'waiting', 'waiting', 'waiting', 'waiting'])
-    expect(stageTask(active(job(null)))).toBe('아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 주세요')
+    expect(stageTask(active(job(null)))).toBe('실행을 눌러 다음 단계를 시작하세요')
   })
 
   it('shows the design candidates and keeps later stages waiting', () => {
@@ -63,7 +62,7 @@ describe('user stages over the make protocol', () => {
     const j = mergeJob(manifest, s, picked, NOW)
     expect(stages(j).map((x) => x.state)).toEqual(['done', 'agent_turn', 'waiting', 'waiting', 'waiting'])
     expect(active(j)).toMatchObject({ id: 'pixel', state: 'agent_turn', step: { id: '02-pixel' } })
-    expect(stageTask(active(j))).toBe('후보를 골랐습니다. 아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요')
+    expect(stageTask(active(j))).toBe('후보를 골랐습니다. 실행을 눌러 다음 단계를 시작하세요')
     // The design stage keeps the pick to show (status.json is still the agent's to change).
     expect(stages(j)[0].step).toMatchObject({ id: '01-design', state: 'needs_review', waiting: { kind: 'pick', choice: '01-design/design-v2.png' } })
     expect(stages(j)[0].step?.canPick).toBe(false)
@@ -110,7 +109,7 @@ describe('user stages over the make protocol', () => {
     expect(stages(mergeJob(manifest, s, confirmed, NOW)).map((x) => x.state)).toEqual(['done', 'done', 'agent_turn', 'waiting', 'waiting'])
     const waiting = active(mergeJob(manifest, s, confirmed, NOW))
     expect(waiting).toMatchObject({ id: 'joints', state: 'agent_turn', step: { id: '05-joints' } })
-    expect(stageTask(waiting)).toBe('확정했습니다. 아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요')
+    expect(stageTask(waiting)).toBe('확정했습니다. 실행을 눌러 다음 단계를 시작하세요')
     expect(active(job(status('gate2'), 5))).toMatchObject({ id: 'parts', state: 'review' })
     expect(stageTask(active(job(status('gate2'), 5)))).toBe('부위를 확인하고 확정하거나 다시 요청하세요')
   })
@@ -121,7 +120,7 @@ describe('user stages over the make protocol', () => {
     const j = mergeJob(manifest, s, redone, NOW)
     expect(stages(j).map((x) => x.state)).toEqual(['agent_turn', 'waiting', 'waiting', 'waiting', 'waiting'])
     expect(active(j).step?.id).toBe('01-design')
-    expect(stageTask(active(j))).toBe('다시 요청을 저장했습니다. 아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요')
+    expect(stageTask(active(j))).toBe('다시 요청을 저장했습니다. 실행을 눌러 다음 단계를 시작하세요')
     // Right after the redo is saved, the redone stage is the one being worked on (not the next one).
     expect(makerStages(j, NOW, 'alive').map((x) => x.state)).toEqual(['running', 'waiting', 'waiting', 'waiting', 'waiting'])
   })

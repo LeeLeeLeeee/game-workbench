@@ -102,6 +102,7 @@ const maker: MakerApi = {
   makerFix: invoke('makerFix'),
   makerApplyPartMoves: invoke('makerApplyPartMoves'),
   makerPick: invoke('makerPick'),
+  makerTouchWallOutline: invoke('makerTouchWallOutline'),
   makerPresets: invoke('makerPresets'),
   makerSavePreset: invoke('makerSavePreset'),
   makerGameSettings: invoke('makerGameSettings'),

@@ -417,8 +417,9 @@ export function registeredBasePicture(gamePath: string, name: string): string | 
   }
 }
 
-/** The first usable registered character, cropped to its visible pixels at the original scale. */
-export function registeredCharacterScale(gamePath: string): CharacterSizeReference | undefined {
+/** Usable registered characters, cropped to its visible pixels at the original scale. */
+export function registeredCharacterScales(gamePath: string): CharacterSizeReference[] {
+  const sizes: CharacterSizeReference[] = []
   for (const { kind, name, title } of registeredAssets(gamePath).assets) {
     if (kind !== 'character') continue
     const file = registeredBasePicture(gamePath, name)
@@ -443,11 +444,12 @@ export function registeredCharacterScale(gamePath: string): CharacterSizeReferen
       const height = bottom - top + 1
       const crop = new PNG({ width, height })
       PNG.bitblt(source, crop, left, top, width, height, 0, 0)
-      return { title, width, height, image: `data:image/png;base64,${PNG.sync.write(crop).toString('base64')}` }
+      sizes.push({ name, title, width, height, image: `data:image/png;base64,${PNG.sync.write(crop).toString('base64')}` })
     } catch {
       continue
     }
   }
+  return sizes
 }
 
 /** 그림체 참고 choices: registered assets with a confirmed picture, by name. */

@@ -25,7 +25,7 @@ function CharacterFacts({ view }: { view: MakerViewOf<'character'> }) {
     <div className="panel-head"><span className="eyebrow">뼈대에서 정해진 것</span><span className="caption">{template?.label ?? view.spec.skeleton.from.template} 뼈대 · 오른쪽을 보는 옆모습</span></div>
     {skeleton && <>
       <StickCanvas skeleton={skeleton} box={200} label={`${view.char} 뼈대 그림`} />
-      <p className="caption">이 그림을 그림 AI에게 함께 보냅니다(회색: 몸 굵기, 검은 선: 뼈, {skeleton.bones.some((b) => b.group === 'weapon') ? '파란 선: 무기, ' : ''}빨간 점: 관절). 그림 AI는 이 자세와 굵기를 따라 그립니다.</p>
+      <p className="caption">{view.camera === 'quarter' ? '옆모습으로 높이와 자세를 확인합니다. 그림 AI에는 쿼터뷰 참조를 보냅니다.' : '이 그림을 그림 AI에게 함께 보냅니다.'} 회색은 몸 굵기, 검은 선은 뼈, {skeleton.bones.some((b) => b.group === 'weapon') ? '파란 선은 무기, ' : ''}빨간 점은 관절입니다.</p>
       <SkeletonFacts skeleton={skeleton} />
     </>}
   </section>

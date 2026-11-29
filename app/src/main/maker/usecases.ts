@@ -597,6 +597,7 @@ export function getMake(store: MakeViewStore, char: string, now: string): Omit<M
     char,
     dir: `art/make/${char}`,
     spec,
+    camera,
     skeleton: side === null ? null : currentSide(side, job.decisions),
     locked: job.started || fileProblem !== null,
     stale,
@@ -735,11 +736,14 @@ function touchReview(store: Pick<MakeAssetRepo, 'listFiles' | 'readJson'>, char:
     patchCount += count
   }
   const resample = readJson(store, char, '02-pixel/resample.json')
+  const pixelHeight = isRecord(resample) && typeof resample.actualHeight === 'number' && resample.actualHeight > 0 ? resample.actualHeight : undefined
   const review = isRecord(resample) && Array.isArray(resample.mustReview) ? resample.mustReview.filter((x): x is string => typeof x === 'string' && x.trim() !== '') : []
   return {
     design: main ?? (picked === null ? null : has(picked)),
     pixel: has('02-pixel/pixel.png'),
+    ...(pixelHeight === undefined ? {} : { pixelHeight }),
     base: has('04-touch/base.png'),
+    ...(spec.kind === 'wall' && has('04-touch/review/room.png') !== null ? { room: '04-touch/review/room.png' } : {}),
     comparisons: files('04-touch/review').filter((f) => /^04-touch\/review\/base-[^/]*\.png$/i.test(f)),
     patches: { count: patchCount, reasons: [...reasons].map(([reason, count]) => ({ reason, count })) },
     mustKeep: review.length > 0 ? review : spec.criteria.mustKeep.map(mustKeepText)

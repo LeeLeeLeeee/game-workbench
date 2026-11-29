@@ -68,7 +68,36 @@ def test_rejects_missing_piece_and_interior_holes():
     result = wall.normalize(source, SETTINGS, COLORS)
     assert not result["ok"]
     assert "윤곽 안팎" in result["message"]
-    assert "2번 straight-y 조각이 비었습니다" in result["message"]
+    assert "2번 Y 직선 조각이 비었습니다" in result["message"]
+    assert not result["repairable"]
+
+
+def test_only_outline_defects_can_be_sent_to_touch():
+    source = np.array(sample(SETTINGS))
+    x, y = slots(SETTINGS)[1][2]
+    source[y + 20:y + 24, x + 10:x + 14] = 0
+    result = wall.normalize(source, SETTINGS, COLORS)
+    assert not result["ok"]
+    assert result["repairable"]
+    assert "3번 뒤 모서리" in result["message"]
+    assert tuple(result["outline"][y + 20, x + 10]) == (255, 76, 148, 255)
+
+
+@pytest.mark.parametrize("shift", [0, 2, 4])
+def test_seams_find_misaligned_mortar_only_at_the_shifted_piece(shift):
+    high = wall.extract(np.array(sample(SETTINGS)), SETTINGS)
+    _, solid = faces(32, 64)
+    top, _ = faces(32, 0)
+    last = len(top) - 1 - top[::-1].argmax(axis=0)
+    for index, tile in enumerate(high):
+        for x, cap_end in enumerate(last):
+            for y in range(cap_end + 1, len(tile)):
+                if solid[y, x]:
+                    tile[y, x, :3] = (60, 45, 40) if (y - cap_end - (shift if index == 2 else 0)) % 8 < 2 else (150, 110, 80)
+    low = [low_piece(piece, 32, 16) for piece in high]
+    issues, pairs = wall.seam_issues(high, low, wall.room_layout(6), 32)
+    assert pairs == 19
+    assert {tuple(issue["pieces"]) for issue in issues} == ({(2, 0), (2, 1)} if shift else set())
 
 
 def test_low_piece_reuses_cap_and_foot_and_matches_wall_contract():

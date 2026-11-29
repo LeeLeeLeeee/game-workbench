@@ -231,8 +231,17 @@ def tileset_review(out, saved, spec):
 
 
 def wall_review(out, saved, spec):
-    from kinds.wall import picture_checks
-    return picture_checks(saved, spec["wall"])
+    from kinds import wall
+    settings = spec["wall"]
+    checks = wall.picture_checks(saved, settings)
+    room = out / "review" / "room.png"
+    if not checks[0]["ok"]:
+        room.unlink(missing_ok=True)
+        return checks
+    high, lows = wall.room_pieces(saved, settings)
+    wall.render_room(high, lows, wall.room_layout(settings["layout"]), settings["tileSize"],
+                     wall.registered_actor(out.parents[3])).save(room)
+    return checks
 
 
 KIND_REVIEWS = {"character": lambda out, saved, spec: [], "item": item_review, "prop": prop_review, "material": material_review, "tileset": tileset_review, "wall": wall_review}

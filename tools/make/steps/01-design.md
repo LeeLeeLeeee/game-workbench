@@ -61,7 +61,7 @@
 6. 끝내기:
    - 후보 2장 이상: `finish D 01-design needs_review --candidate 01-design/design-v1.main.png --candidate 01-design/design-v2.main.png --candidate 01-design/design-v3.main.png`(시트에서 자른 후보. 본체 한 장 요청은 `design-v<n>.png`). 사용자가 앱에서 고릅니다.
    - 타일셋 견본이 맞으면: `finish D 01-design needs_review --candidate 01-design/design-v1.png --checks D/01-design/checks.json`으로 견본 한 장의 확인을 기다립니다.
-   - 벽 세트: `--preview 01-design/design-v1.png`로 조각 자리와 윤곽을 검사합니다. 통과하면 `finish D 01-design needs_review --candidate 01-design/design-v1.png`로 후보를 올리고 확인을 기다립니다.
+   - 벽 세트: `--preview 01-design/design-v1.png`로 조각 자리와 윤곽을 검사합니다. 검사를 통과했거나 미리보기 JSON의 `wallOutline.repairable`이 참이면 `finish D 01-design needs_review --candidate 01-design/design-v1.png`로 후보를 올리고 확인을 기다립니다. 손질로 넘길 수 있는 후자는 앱에 윤곽 경고가 표시됩니다.
    - 다른 종류의 후보가 1장만 남으면: `finish D 01-design done --output 01-design/<후보>.png 디자인`.
    - 0장: `finish D 01-design failed --message "<이유>"`. 타일셋 미리보기를 실행했다면 `--checks D/01-design/checks.json`도 붙입니다.
 

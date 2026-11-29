@@ -9,6 +9,12 @@ from pixel_components import components
 from wall_geometry import RULES, block, faces, low_piece, slots
 
 
+PIECE_NAMES = (
+    "X 직선", "Y 직선", "뒤 모서리", "앞 모서리", "X 끝 마감", "Y 끝 마감",
+    "왼쪽 모서리", "오른쪽 모서리", "X 시작 마감", "Y 시작 마감",
+)
+
+
 def picture_checks(image, settings):
     size = settings["tileSize"]
     rise = settings["height"] * size
@@ -95,7 +101,8 @@ def normalize(source, settings, colors):
     ylimit = round((boxes[0][1] + ph + boxes[cols][1]) * sy / 2)
     xlimits = [0, *[round((boxes[i - 1][0] + size + boxes[i][0]) * sx / 2) for i in range(1, cols)],
                source.shape[1]]
-    problems, details = [], []
+    problems, details, outline_pieces = [], [], []
+    marks = np.zeros((h, w), bool)
     if not flat:
         problems.append("투명하거나 한 가지 색인 배경을 찾지 못했습니다.")
     if sx < 1 or sy < 1:
@@ -107,15 +114,16 @@ def normalize(source, settings, colors):
         sample = transparent[top:bottom, left:right]
         yy, xx = np.nonzero(sample[..., 3] >= ALPHA)
         role = RULES["pieces"][i][0]
+        label = f"{i + 1}번 {PIECE_NAMES[i]}"
         if not len(xx):
-            problems.append(f"{i + 1}번 {role} 조각이 비었습니다.")
+            problems.append(f"{label} 조각이 비었습니다.")
             continue
         x0, x1, y0, y1 = int(xx.min()), int(xx.max()) + 1, int(yy.min()), int(yy.max()) + 1
         pw, height = x1 - x0, y1 - y0
         xshift = abs((left + (x0 + x1) / 2) / sx - (x + size / 2))
         yshift = abs((top + (y0 + y1) / 2) / sy - (y + ph / 2))
-        if xshift > size / 3 or yshift > size / 3 or abs(pw / sx / size - 1) > .3 or abs(height / sy / ph - 1) > .3:
-            problems.append(f"{i + 1}번 {role} 조각의 자리 또는 크기가 틀과 다릅니다.")
+        width_ratio = pw / sx / size
+        misplaced = xshift > size / 3 or yshift > size / 3 or abs(height / sy / ph - 1) > .3
         crop = sample[y0:y1, x0:x1]
         if pw >= size and height >= ph:
             piece, fit = block_mode(crop, pw / size, 0, height / ph, 0)
@@ -123,9 +131,15 @@ def normalize(source, settings, colors):
             piece = np.array(Image.fromarray(crop).resize((size, ph), Image.Resampling.NEAREST))
             fit = 0.0
         seen = piece[..., 3] >= ALPHA
-        bad = int(np.count_nonzero((inner & ~seen) | (seen & ~outer)))
+        mismatch = (inner & ~seen) | (seen & ~outer)
+        marks[y:y + ph, x:x + size] = mismatch
+        bad = int(np.count_nonzero(mismatch))
+        # A centered piece at the right height can have wings outside its intended silhouette.
+        # A uniformly stretched piece still matches the silhouette after sampling and stays blocked.
+        if misplaced or width_ratio < .7 or (width_ratio > 1.3 and not bad):
+            problems.append(f"{label} 조각의 자리 또는 크기가 틀과 다릅니다.")
         if bad:
-            problems.append(f"{i + 1}번 {role} 조각의 윤곽 안팎 {bad}칸이 틀과 다릅니다.")
+            outline_pieces.append(f"{label} ({bad}칸)")
         details.append({"role": role, "fit": round(fit, 4), "edgePixels": int(np.count_nonzero(seen ^ solid)),
                         "badPixels": bad})
         # Align small silhouette jitter. Diagnostic crops retain any larger interior gaps.
@@ -140,12 +154,19 @@ def normalize(source, settings, colors):
     checks = picture_checks(placed, settings)
     if problems:
         checks.append({"id": "grid", "ok": False, "detail": " ".join(problems)})
+    if outline_pieces:
+        checks.append({"id": "wallOutline", "ok": False, "detail": "윤곽 손질 · " + ", ".join(outline_pieces)})
+    outline = placed.copy()
+    outline[marks] = (255, 76, 148, 255)
     ok = all(check["ok"] for check in checks)
-    message = None if ok else "조각 틀에 맞춰 다시 그려 주세요. " + " ".join(check["detail"] for check in checks if not check["ok"])
+    repairable = bool(outline_pieces) and not problems
+    guidance = "표시된 조각의 윤곽을 손질하세요." if repairable else "조각 틀에 맞춰 다시 그려 주세요."
+    message = None if ok else guidance + " " + " ".join(check["detail"] for check in checks if not check["ok"])
     return {
         "grid": {"blockSize": [sx, sy], "logicalSize": [w, h], "pieces": details, "ok": ok, "problem": message},
         "logical": logical, "failure": None, "placed": placed, "size": [w, h], "checks": checks,
         "ok": ok, "message": message, "cause": None if ok else "design",
+        "repairable": repairable, "outline": outline if outline_pieces else None,
     }
 
 
@@ -153,6 +174,12 @@ def extract(image, settings):
     size = settings["tileSize"]
     height = settings["height"] * size + size // 2
     return [image[y:y + height, x:x + size].copy() for x, y in slots(settings)[1]]
+
+
+def room_pieces(image, settings):
+    size = settings["tileSize"]
+    high = extract(image, settings)
+    return high, [low_piece(piece, size, size // 2) for piece in high]
 
 
 def manifest(settings, low):
@@ -201,6 +228,37 @@ def surface_variation(tile, top, last):
     return variations
 
 
+def mortar_rows(tile, x, last, rise):
+    columns = np.arange(max(0, x - 1), min(tile.shape[1], x + 2))
+    rows = np.arange(1, rise + 1)
+    strip = tile[last[columns] + rows[:, None], columns]
+    light = strip[..., :3] @ np.array([.2126, .7152, .0722])
+    # A mortar row should be darker than the nearby stone across the narrow edge strip.
+    padded = np.pad(light, ((3, 3), (0, 0)), mode="edge")
+    ceiling = np.maximum.reduce([padded[offset:offset + rise] for offset in range(7)])
+    dark = np.all((ceiling - light >= 32) & (strip[..., 3] >= ALPHA), axis=1)
+    runs = np.flatnonzero(np.diff(np.r_[False, dark, False])).reshape(-1, 2)
+    starts = runs[(runs[:, 0] > 2) & (runs[:, 1] < rise - 2) & (np.diff(runs, axis=1)[:, 0] <= 3), 0]
+    gaps = np.diff(starts)
+    if len(gaps) < 2 or np.median(gaps) < 5 or np.mean(abs(gaps - np.median(gaps)) <= 1) < .75:
+        return np.array([], dtype=int)
+    return starts
+
+
+def mortar_jumps(a, b, fa, fb, last, rise):
+    first, second = mortar_rows(a, fa, last, rise), mortar_rows(b, fb, last, rise)
+    jumps = np.zeros(rise, bool)
+    if not len(first) or not len(second):
+        return jumps
+    distances = abs(first[:, None] - second)
+    unmatched_a = distances.min(axis=1) > 1
+    unmatched_b = distances.min(axis=0) > 1
+    if unmatched_a.mean() >= .5 and unmatched_b.mean() >= .5:
+        jumps[first[unmatched_a]] = True
+        jumps[second[unmatched_b]] = True
+    return jumps
+
+
 def seam_issues(high, lows, walls, size):
     """Compare like-height contacts along the cap and the face exposed in the room."""
     top, _ = faces(size, 0)
@@ -230,7 +288,9 @@ def seam_issues(high, lows, walls, size):
                 opaque = (a_edge[:, 3] >= ALPHA) & (b_edge[:, 3] >= ALPHA)
                 limit = max(16, variations[low][index][region], variations[low][other[0]][region])
                 jumps = opaque & (rgb_difference(a_edge, b_edge) > limit)
-                if jumps.any() and jumps.sum() >= .6 * opaque.sum():
+                if not jumps.any() or jumps.sum() < .6 * opaque.sum():
+                    jumps = mortar_jumps(a, b, fa, fb, last, rise) & opaque if surface == "face" else np.zeros_like(jumps)
+                if jumps.any():
                     issues.append({"type": surface, "height": "low" if low else "high", "direction": direction,
                                    "cells": [[x, y], list(neighbour)], "pieces": [index, other[0]],
                                    "pixels": np.column_stack((ax[jumps], ay[jumps], bx[jumps], by[jumps])).tolist()})

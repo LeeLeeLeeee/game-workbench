@@ -5,7 +5,7 @@ import { PaletteSwatches } from '../maker/CriteriaForm'
 import { materialStylePrompt } from '../../../shared/maker/requests'
 import { artStylePrompt, ART_STYLES, type ArtStyleId } from '../../../shared/maker/artStyles'
 import { CHARACTER_VIEWS, type CharacterCameraView, type CriteriaPatch, type Outline, type SpecOptions } from '../../../shared/maker/files'
-import { ASSET_KINDS, DEFAULT_TILE_SIZE, KIND_POLICY, evenCharacterHeight, kindOf, usesGameTileSize, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
+import { ASSET_KINDS, DEFAULT_TILE_SIZE, KIND_POLICY, kindOf, usesGameTileSize, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
 import { fitsMap, isMapSettings, mapSizeProblem, type MapAssets } from '../../../shared/maker/map'
 import { isPropSettings } from '../../../shared/maker/prop'
 import { projectSide } from '../../../shared/maker/projection'
@@ -181,7 +181,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   const [assetsLoaded, setAssetsLoaded] = useState(false)
   const [materials, setMaterials] = useState<FinishedMaterial[]>([])
   const [mapAssets, setMapAssets] = useState<MapAssets>({ tilesets: [], props: [] })
-  const [game, setGame] = useState<Pick<NewAssetDefaults, 'view' | 'tileSize' | 'characterHeightRatio' | 'registeredCharacter'>>({ view: 'side', tileSize: DEFAULT_TILE_SIZE })
+  const [game, setGame] = useState<Pick<NewAssetDefaults, 'view' | 'tileSize' | 'characterHeightRatio' | 'registeredCharacters'>>({ view: 'side', tileSize: DEFAULT_TILE_SIZE })
   const [problems, setProblems] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [outcomes, setOutcomes] = useState<Outcome[]>([])
@@ -220,8 +220,8 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
         setMaterials(finished)
         setMapAssets(assets)
         setAssetsLoaded(true)
-        const { view, tileSize, characterHeightRatio, registeredCharacter } = defaults
-        setGame({ view, tileSize, characterHeightRatio, registeredCharacter })
+        const { view, tileSize, characterHeightRatio, registeredCharacters } = defaults
+        setGame({ view, tileSize, characterHeightRatio, registeredCharacters })
         if (draft !== null) return
         setSettings((s) => withGame(s, defaults.view, defaults.tileSize))
         const useDefaultPalette = paletteRead === paletteUpdate.current && !edited.fields.has('palette')
@@ -260,10 +260,10 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
     const off = window.wb.onChanged((event) => {
       if (event.gameId !== gameId || (event.scope !== 'maker' && event.scope !== 'assets' && event.scope !== 'settings')) return
       const read = ++latest
-      void window.wb.makerDefaults(gameId).then(({ view, tileSize, characterHeightRatio, registeredCharacter }) => {
+      void window.wb.makerDefaults(gameId).then(({ view, tileSize, characterHeightRatio, registeredCharacters }) => {
         if (!alive || read !== latest) return
         gameNow.current = { view, tileSize }
-        setGame({ view, tileSize, characterHeightRatio, registeredCharacter })
+        setGame({ view, tileSize, characterHeightRatio, registeredCharacters })
       }, (e: unknown) => { if (alive && read === latest) setProblems([errorText(e)]) })
     })
     return () => { alive = false; off() }
@@ -734,11 +734,11 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
         </div>
         {!batch && <div className="na-row">
           <label className="na-field"><span className="na-label">이름</span>
-            <input className="input mono" aria-label="이름" value={char} disabled={locked} placeholder="werewolf" autoComplete="off" spellCheck={false} onChange={(e) => setChar(e.target.value.trim())} />
+            <input className="input mono" aria-label="이름" value={char} disabled={locked} placeholder={kind === 'wall' ? 'archive_wall' : 'werewolf'} autoComplete="off" spellCheck={false} onChange={(e) => setChar(e.target.value.trim())} />
             {badName && <span className="caption" data-bad="true">파일 이름은 영어 소문자로 시작하고 소문자·숫자·밑줄로 2–32자입니다</span>}
           </label>
           <label className="na-field"><span className="na-label">보이는 이름 (선택)</span>
-            <input className="input" aria-label="보이는 이름" value={title} placeholder="늑대인간" onChange={(e) => setTitle(e.target.value)} />
+            <input className="input" aria-label="보이는 이름" value={title} placeholder={kind === 'wall' ? '서고 벽' : '늑대인간'} onChange={(e) => setTitle(e.target.value)} />
           </label>
         </div>}
         {batch ? <div className="na-field">
@@ -812,7 +812,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
       <div className="na-column">
         <fieldset className="mk-fieldset" disabled={frozen || (!assetsLoaded && (kind === 'prop' || kind === 'map' || kind === 'tileset'))}>
           <KindSettings kind={kind} settings={{ ...settings, template }} update={update} presets={presets} materials={materials} mapAssets={mapAssets} camera={game.view} side={side} locked={locked} reference={reference} quarterCharacter={quarterCharacter}
-          baselineHeight={humanHeight === undefined ? undefined : evenCharacterHeight(humanHeight)} registeredCharacter={game.registeredCharacter}
+          tileSize={game.tileSize} humanHeight={madeSkeleton ? madeSkeleton.from.humanHeight : humanHeight} registeredCharacters={game.registeredCharacters}
           reshaped={reshaped} mapDescription={kind === 'map' && !batch ? descriptionField : null} onEditSkeleton={batch ? null : () => void editSkeleton()}
           editReason={made !== null ? null : busy ? '초안을 저장하는 중입니다.' : nameReason !== null ? `${nameReason} 뼈대 편집이 열립니다.` : draftReason} />
         </fieldset>

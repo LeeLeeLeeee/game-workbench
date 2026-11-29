@@ -3,7 +3,7 @@
 import { posedBones } from './projection'
 import { applyPosePreset, scaleHeight, withBoneDefaults, type BodyKind, type BoneGroup, type BoneSide, type Skeleton, type StoredBone } from './skeleton3d'
 import { roundHalfUp, type Vec3 } from './vec3'
-import { evenCharacterHeight } from './kinds'
+import { TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from './kinds'
 
 interface TemplateCardData {
   id: string
@@ -73,7 +73,7 @@ interface BipedShape {
 }
 
 const BIPEDS: Record<'human' | 'small' | 'giant', BipedShape> = {
-  human: { height: 64, head: 0.14, neck: 0.04, torso: 0.35, thighShare: 0.52, shoulder: 0.24, hip: 0.16, upperArm: 0.17, foreArm: 0.15, foot: 0.1 },
+  human: { height: TEMPLATE_HUMAN_HEIGHT, head: 0.14, neck: 0.04, torso: 0.35, thighShare: 0.52, shoulder: 0.24, hip: 0.16, upperArm: 0.17, foreArm: 0.15, foot: 0.1 },
   small: { height: 48, head: 0.3, neck: 0.02, torso: 0.38, thighShare: 0.5, shoulder: 0.26, hip: 0.18, upperArm: 0.2, foreArm: 0.18, foot: 0.12 },
   giant: { height: 96, head: 0.11, neck: 0.03, torso: 0.37, thighShare: 0.52, shoulder: 0.34, hip: 0.2, upperArm: 0.2, foreArm: 0.18, foot: 0.1 }
 }

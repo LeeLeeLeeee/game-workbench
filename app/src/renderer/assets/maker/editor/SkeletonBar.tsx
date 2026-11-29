@@ -1,5 +1,8 @@
 // The editor's top: what this screen does now (or why it is locked), 뼈대 고치기 and its confirm, 기본 뼈대 모양으로
 // 다시 시작, 닫기, and the 고칠 것 line always in sight.
+import { characterView } from '../../../../shared/maker/spec'
+import { wantsParts } from '../../../../shared/maker/steps'
+
 import type { CheckProblem } from '../../../../shared/maker/skeleton3d'
 import type { CharacterMakerView } from '../../../../shared/types'
 import { Button } from '../../../ui'
@@ -29,6 +32,14 @@ export function SkeletonBar({ view, hist, ready, onRestart, onClose, fix }: BarP
   })()
   const first = fix.problems.length === 0 ? null : fix.problems[0]
 
+  const drawingView = view.camera === 'quarter'
+    ? '그림 AI에는 뼈대를 비스듬히 내려다본 쿼터뷰 참조를 보냅니다.'
+    : wantsParts(view.spec)
+      ? '그림 AI에는 옆모습 참조를 보내고, 그 방향에서 부위를 나눕니다.'
+      : characterView(view.spec) === 'three-quarter'
+        ? '그림 AI에는 옆모습 참조를 보내고, 몸을 살짝 돌린 모습으로 그려 달라고 요청합니다.'
+        : '그림 AI에는 옆모습 참조를 보냅니다.'
+
   return (
     <>
       <div className="mk-bar">
@@ -39,7 +50,7 @@ export function SkeletonBar({ view, hist, ready, onRestart, onClose, fix }: BarP
               ? '만들기를 시작한 뒤라 뼈대가 잠겨 있습니다. ‘뼈대 고치기’를 누르면 고칠 수 있고, 저장하면 디자인 단계부터 다시 만듭니다.'
               : view.stale
                 ? view.job.hint
-                : '관절을 옮기거나 뼈를 더해 뼈대를 맞추세요. 그림 AI는 옆에서 본 모습을 따라 그립니다. 바꾸면 바로 저장됩니다.'}
+                : `관절을 끌어 뼈대 모양을 맞추세요. 바꾸면 바로 저장됩니다. ${drawingView}`}
         </p>
         {view.locked && !changing && (
           <Button disabled={changeRefusal !== null} disabledReason={changeRefusal} onClick={change.start}>

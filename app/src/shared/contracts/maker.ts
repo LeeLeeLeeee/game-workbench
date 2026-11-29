@@ -48,6 +48,7 @@ export interface MakerView {
   dir: string
   /** The 3D skeleton is spec.skeleton. */
   spec: SpecFile
+  camera?: CameraView
   /** Side view of the saved skeleton (projectSide) with the joints added or removed on the 관절 stage; null when it cannot be projected (the reason is in sendProblems). */
   skeleton: SideSkeleton | null
   /** status.json exists: the agent started, so skeleton and criteria can no longer change (only the 관절 stage adds or removes joints, in skeleton.json). */
@@ -110,8 +111,10 @@ export interface TouchReview {
   design: string | null
   /** 02's conversion, `02-pixel/pixel.png`. */
   pixel: string | null
+  pixelHeight?: number
   /** The touched picture, `04-touch/base.png`. */
   base: string | null
+  room?: string
   /** `04-touch/review/base-*.png` (1×/4×, light/dark backgrounds), sorted. */
   comparisons: string[]
   /** Cells changed by hand (`04-touch/patches.json`): how many, and each reason with its count, in first-seen order. */
@@ -164,9 +167,10 @@ export interface NewAssetDefaults {
   view: CameraView
   tileSize: number
   characterHeightRatio?: number
-  registeredCharacter?: CharacterSizeReference
+  registeredCharacters?: CharacterSizeReference[]
 }
 export interface CharacterSizeReference {
+  name: string
   title: string
   image: string
   width: number

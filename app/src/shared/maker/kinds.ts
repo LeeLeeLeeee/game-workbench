@@ -90,9 +90,14 @@ export const QUARTER_TILE_SIZE_MESSAGE = '쿼터뷰의 한 칸 크기는 짝수�
 
 export const validCharacterHeightRatio = (value: unknown): value is number =>
   typeof value === 'number' && value > 0 && Number.isSafeInteger(value * 4)
+export const TEMPLATE_HUMAN_HEIGHT = 64
+export const SMALL_CHARACTER_HEIGHT_NOTICE = '키가 작으면 부위를 움직일 때 관절 이음이 벌어질 수 있습니다. 06 회전 점검에서 확인하세요.'
+export const formatHeightRatio = (height: number, tileSize: number): string =>
+  `${new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 }).format(height / tileSize)}배`
 export const evenCharacterHeight = (height: number): number => Math.round(height / 2) * 2
 // The smallest biped's joints must fit in separate pixels and the largest must fit in a 256px drawing.
-export const validHumanHeight = (height: unknown): height is number => typeof height === 'number' && height >= 12 && height <= 113.75
+export const MAX_HUMAN_HEIGHT = 113.75
+export const validHumanHeight = (height: unknown): height is number => typeof height === 'number' && height >= 12 && height <= MAX_HUMAN_HEIGHT
 
 export function characterHeightProblem(tileSize: number, ratio: number): string | null {
   if (!validCharacterHeightRatio(ratio)) return '캐릭터 기준 키는 0.25배 단위의 양수로 정하세요.'

@@ -17,7 +17,7 @@ import { createDefaultPalette, importPaletteFile, readPaletteFile } from './pale
 import { listMapAssets } from './mapAssetSources'
 import { createMakeStore, makeDir } from './store'
 import { makerAsepriteFile } from '../assets/aseprite'
-import { registeredCharacterScale } from '../assets/scan'
+import { registeredCharacterScales } from '../assets/scan'
 import { materialRegistrationPreview, registerMake, restoreMaterialRegistration, roomUpdatePending } from '../assets/transfer'
 import { deleteMake, makeDisplayName, renameMake } from './management'
 import {
@@ -128,12 +128,41 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       child.stdin?.end(draft === undefined ? undefined : JSON.stringify(draft))
     })
   }
-  const terrainSaves = new Set<string>()
-  const terrainBusy = (gameId: string, char: string): MakerActionResult | null =>
-    terrainSaves.has(join(makeDir(getGame(gameId).path), char))
-      ? { ok: false, problems: [{ field: '02-pixel', message: '칸 색상표를 저장하고 있습니다. 저장이 끝난 뒤 다시 시도하세요.' }] }
-      : null
-  handle('makerSend', (gameId, char) => terrainBusy(gameId, char) ?? thenAgent(gameId, char, sendToAgent(store(gameId), char, now())))
+  const pixelSaves = new Map<string, string>()
+  const pixelBusy = (gameId: string, char: string): MakerActionResult | null => {
+    const message = pixelSaves.get(join(makeDir(getGame(gameId).path), char))
+    return message === undefined ? null : { ok: false, problems: [{ field: '02-pixel', message }] }
+  }
+  handle('makerSend', (gameId, char) => pixelBusy(gameId, char) ?? thenAgent(gameId, char, sendToAgent(store(gameId), char, now())))
+  handle('makerTouchWallOutline', async (gameId, char, attempt): Promise<MakerActionResult> => {
+    const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: '02-pixel', message }] })
+    if (!ASSET_NAME.test(char) || !Number.isSafeInteger(attempt)) return refuse('벽 세트를 찾을 수 없습니다.')
+    const saving = pixelBusy(gameId, char)
+    if (saving !== null) return saving
+    const view = getMake(store(gameId), char, now())
+    const step = view?.job.steps.find((entry) => entry.id === '02-pixel')
+    const target = { kind: 'make' as const, gameId, char }
+    if (view?.spec.kind !== 'wall' || view.stale || view.fileProblem || step?.state !== 'failed' || step.attempt !== attempt
+        || !step.checks.some((check) => check.id === 'wallTouch' && check.ok)
+        || agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null) {
+      return refuse('지금 결과는 손질로 넘길 수 없습니다. 픽셀 그림을 다시 열어 확인하세요.')
+    }
+    const path = join(makeDir(getGame(gameId).path), char)
+    const repo = dirname(app.getAppPath())
+    pixelSaves.set(path, '벽 그림을 손질로 넘기고 있습니다. 잠시 뒤 다시 시도하세요.')
+    try {
+      const env = await toolEnv()
+      await new Promise<void>((resolve, reject) =>
+        execFile('python3', [join(repo, 'tools/make/pixel.py'), path, '--touch-outline', String(attempt)], { cwd: repo, env, timeout: 180_000 },
+          (error, stdout, stderr) => error ? reject(new Error(stderr.trim() || stdout.trim() || error.message)) : resolve()))
+      return thenAgent(gameId, char, { ok: true })
+    } catch (error) {
+      return refuse(error instanceof Error ? error.message : String(error))
+    } finally {
+      pixelSaves.delete(path)
+      ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    }
+  })
   handle('makerMapTerrain', async (gameId, char) => {
     const result = await terrainCommand(gameId, char, 'review')
     if (isRecord(result) && result.retired === true) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
@@ -145,7 +174,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     return result
   }
   handle('makerConfirm', async (gameId, char, step, reason, terrainReview) => {
-    const saving = terrainBusy(gameId, char)
+    const saving = pixelBusy(gameId, char)
     if (saving !== null) return saving
     const view = getMake(store(gameId), char, now())
     if (view?.spec.kind === 'map' && step === '02-pixel') {
@@ -155,7 +184,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
           || agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null) {
         return { ok: false, problems: [{ field: step, message: '작업이 끝난 뒤 칸 색상표를 다시 열어 확인하세요.' }] }
       }
-      terrainSaves.add(path)
+      pixelSaves.set(path, '칸 색상표를 저장하고 있습니다. 저장이 끝난 뒤 다시 시도하세요.')
       try {
         const result = await terrainCommand(gameId, char, 'confirm', terrainReview)
         const notice = isRecord(result) && typeof result.notice === 'string' ? result.notice : undefined
@@ -163,7 +192,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       } catch (error) {
         return { ok: false, problems: [{ field: step, message: error instanceof Error ? error.message : String(error) }] }
       } finally {
-        terrainSaves.delete(path)
+        pixelSaves.delete(path)
         ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
       }
     }
@@ -175,9 +204,9 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const waiting = getMake(store(gameId), char, now())?.job.steps.some((s) => s.waiting !== null) ?? false
     return { ...result, register, ...(waiting ? { autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }) } : {}) }
   })
-  handle('makerFinish', async (gameId, char): Promise<MakerActionResult> => terrainBusy(gameId, char) ?? { ok: true, register: await finish(gameId, char) })
-  handle('makerRedo', (gameId, char, step, reason, discardPlacement) => terrainBusy(gameId, char) ?? thenAgent(gameId, char, requestRedo(store(gameId), char, step, reason, now(), discardPlacement)))
-  handle('makerFix', (gameId, char, step, edits, reason) => terrainBusy(gameId, char) ?? thenAgent(gameId, char, requestFix(store(gameId), char, step, edits, reason, now())))
+  handle('makerFinish', async (gameId, char): Promise<MakerActionResult> => pixelBusy(gameId, char) ?? { ok: true, register: await finish(gameId, char) })
+  handle('makerRedo', (gameId, char, step, reason, discardPlacement) => pixelBusy(gameId, char) ?? thenAgent(gameId, char, requestRedo(store(gameId), char, step, reason, now(), discardPlacement)))
+  handle('makerFix', (gameId, char, step, edits, reason) => pixelBusy(gameId, char) ?? thenAgent(gameId, char, requestFix(store(gameId), char, step, edits, reason, now())))
   // 부위 고치기: the moves are saved like any fix, then applied at once with the repository's tools (partEdits.ts).
   // Refused while an agent works on the asset; a failed apply leaves the decision to the agent (자동 이어서 실행).
   handle('makerApplyPartMoves', async (gameId, char, moves): Promise<MakerActionResult> => {
@@ -196,15 +225,14 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if (!applied.ok) await agents.continueAfterDecision(target)
     return applied
   })
-  handle('makerPick', (gameId, char, step, choice) => terrainBusy(gameId, char) ?? thenAgent(gameId, char, pickCandidate(store(gameId), char, step, choice, now())))
+  handle('makerPick', (gameId, char, step, choice) => pixelBusy(gameId, char) ?? thenAgent(gameId, char, pickCandidate(store(gameId), char, step, choice, now())))
   handle('makerPresets', (gameId) => listPresets(store(gameId)))
   handle('makerSavePreset', (gameId, preset) => savePreset(store(gameId), preset))
   handle('makerGameSettings', (gameId) => getGameMake(store(gameId)))
   handle('makerDefaults', (gameId) => {
     const game = getGame(gameId).path
     const defaults = newAssetDefaults(store(gameId), readSettings(game).palette, (char) => makeDisplayName(game, char))
-    const registeredCharacter = defaults.characterHeightRatio === undefined ? undefined : registeredCharacterScale(game)
-    return registeredCharacter === undefined ? defaults : { ...defaults, registeredCharacter }
+    return { ...defaults, registeredCharacters: registeredCharacterScales(game) }
   })
   handle('makerSaveGameSettings', (gameId, view, tileSize, heightRatio) => saveGameMake(store(gameId), view, tileSize, heightRatio))
   handle('makerPoses', (gameId) => listPoses(store(gameId)))

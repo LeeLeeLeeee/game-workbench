@@ -8,7 +8,6 @@ import type { ImageFn } from './MakerImage'
 interface CandidateProps {
   view: MakerView
   pickStep: JobStep
-  /** 실루엣 first (2026-11-18): a blob that only reads in colour is caught here. */
   candidateView: 'silhouette' | 'original'
   /** Offered again after a failed 픽셀 그림; the last pick is marked. */
   repick: { on: boolean; lastChoice: string | null }
@@ -26,19 +25,27 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
     <div className="mk-candidates" data-layout="decision" data-count={count} data-view={candidateView}
       style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}>
       {/* Picked (the agent has not taken it up yet): no pick buttons, only 고름 on the chosen one. */}
-      {pickStep.candidates.map((file, i) => <div key={file} className="mk-candidate">
-        {image(file, `후보 ${i + 1}`, 640, false, undefined, pickStep.state === 'failed')}
-        <CandidateNote preview={view.previews[file] ?? null} oneLine kind={view.job.kind} />
-        {pickStep.state !== 'failed' && (pickStep.waiting?.kind === 'pick'
-          ? pickStep.waiting.choice === file && <Badge text="고름" tier="done" />
-          // A candidate is picked with one click or its number; the white button is the screen's own (Rules.dc.html).
-          : <Button keycapAfter={String(i + 1)} aria-label={`후보 ${i + 1}로 ${repick.on ? '다시 ' : ''}진행 (${i + 1})`} disabled={frozen || !pickStep.canPick} onClick={() => onPick(file)}>
-            후보 {i + 1}로 {repick.on ? '다시 ' : ''}진행</Button>)}
-        {repick.on && pickStep.waiting === null && file === repick.lastChoice && <span className="caption">지난번에 고른 후보</span>}
-      </div>)}
+      {pickStep.candidates.map((file, i) => {
+        const preview = view.previews[file] ?? null
+        return <div key={file} className="mk-candidate">
+          {image(file, `후보 ${i + 1}`, 640, false, undefined, pickStep.state === 'failed')}
+          <CandidateNote preview={preview} oneLine kind={view.job.kind} />
+          <WallOutline file={preview?.wallOutline?.file} image={image} />
+          {view.job.kind === 'wall' && preview?.ok === false && pickStep.canPick && <p className="mk-preview-problem">
+            이 후보는 픽셀 변환(02)에서 실패합니다. {preview.wallOutline?.repairable
+              ? '변환 뒤 표시된 조각을 손질할 수 있습니다.' : '다른 후보를 고르거나 디자인을 다시 요청하세요.'}
+          </p>}
+          {pickStep.state !== 'failed' && (pickStep.waiting?.kind === 'pick'
+            ? pickStep.waiting.choice === file && <Badge text="고름" tier="done" />
+            // A candidate is picked with one click or its number; the white button is the screen's own (Rules.dc.html).
+            : <Button keycapAfter={String(i + 1)} aria-label={`후보 ${i + 1}로 ${repick.on ? '다시 ' : ''}진행 (${i + 1})`} disabled={frozen || !pickStep.canPick} onClick={() => onPick(file)}>
+              후보 {i + 1}로 {repick.on ? '다시 ' : ''}진행</Button>)}
+          {repick.on && pickStep.waiting === null && file === repick.lastChoice && <span className="caption">지난번에 고른 후보</span>}
+        </div>
+      })}
       {rejected.map((file, i) => rejectedTry(view, file, i, image))}
       {pickStep.state === 'failed' && <p className="caption">실패한 후보입니다. 문제 위치와 검사 결과를 확인한 뒤 다시 요청하세요.</p>}
-      {repick.on && pickStep.waiting === null && <p className="caption">이 디자인을 픽셀 그림으로 옮기지 못했습니다. 다른 후보(또는 같은 후보)를 고르면 그 디자인으로 픽셀 그림부터 다시 만듭니다. 지난 시도는 보관됩니다.</p>}
+      {repick.on && pickStep.waiting === null && <p className="caption">이 디자인을 픽셀 그림으로 옮기지 못했습니다. 다른 후보를 고르면 픽셀 변환부터 다시 합니다. 지난 시도는 보관됩니다.</p>}
     </div>
   )
 }
@@ -69,8 +76,16 @@ function rejectedTry(view: MakerView, file: string, i: number, image: ImageFn) {
     {image(file, `떨어진 후보 ${i + 1}`, 640, false, undefined, false)}
     <p className="mk-rejected-word">검사에 떨어짐</p>
     {preview && <CandidateNote preview={preview} oneLine kind={view.job.kind} />}
+    <WallOutline file={preview?.wallOutline?.file} image={image} />
     {more.map((c) => <p key={c.id} className="mk-preview-problem">{c.detail}</p>)}
     {checkIssues(more, view.job.kind)}
     {preview === null && more.length === 0 && <p className="caption">검사 기록을 읽을 수 없습니다.</p>}
   </div>
+}
+
+function WallOutline({ file, image }: { file?: string; image: ImageFn }) {
+  return file ? <details className="mk-wall-outline">
+    <summary>윤곽이 다른 칸 보기</summary>
+    {image(file, '분홍색으로 표시한 윤곽 차이', 360, false, 220, false)}
+  </details> : null
 }

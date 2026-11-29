@@ -175,6 +175,7 @@ export interface MakerApi {
   makerApplyPartMoves(gameId: string, char: string, moves: PartMove[]): Promise<MakerActionResult>
   /** pickCandidate → decisions.json. choice is a candidate path relative to the character folder. */
   makerPick(gameId: string, char: string, step: StepId, choice: string): Promise<MakerActionResult>
+  makerTouchWallOutline(gameId: string, char: string, attempt: number): Promise<MakerActionResult>
   /** art/make/_presets/*.json, sorted by name. */
   makerPresets(gameId: string): Promise<PresetView[]>
   /** 뼈대로 저장 (the whole 3D skeleton) → art/make/_presets/<name>.json. */

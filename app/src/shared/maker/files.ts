@@ -329,6 +329,7 @@ export interface CandidatePreview {
   clusters?: { isolated: number; mean: number; warning: boolean } | null
   /** The dry run's checks with where they failed (U-format); missing in old previews. */
   checks?: StepCheck[]
+  wallOutline?: { file: string; repairable: boolean }
 }
 
 /** 그림체 참고 copied in by 요청 저장 (spec.styleRef), relative to the asset folder; gen.sh attaches it after the kind's reference. */
@@ -668,7 +669,8 @@ const isCandidatePreview = shape<CandidatePreview>({
   problems: arrayOf(isStr),
   density: optional(nullable(shape<NonNullable<CandidatePreview['density']>>({ target: isNum, recovered: isNum, ratio: isNum, warning: isBool }))),
   clusters: optional(nullable(shape<NonNullable<CandidatePreview['clusters']>>({ isolated: isNum, mean: isNum, warning: isBool }))),
-  checks: optional(arrayOf(isStepCheck))
+  checks: optional(arrayOf(isStepCheck)),
+  wallOutline: optional(shape<NonNullable<CandidatePreview['wallOutline']>>({ file: isStr, repairable: isBool }))
 })
 
 /** A candidate's preview.json as JSON.parse returned it; null when it is missing, newer or of another shape. */
