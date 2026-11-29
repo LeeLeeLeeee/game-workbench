@@ -397,6 +397,27 @@ it('preserves earlier representative-room edits when recording the first explici
   ]) })
 })
 
+it('recovers implicit legacy terrain edits when reopening after the first publication', () => {
+  openRoom(game, legacyRoom)
+  cpSync(resolve('../examples/sprite-lab/art/make', roomTiles), join(game, 'art/make', roomTiles), { recursive: true })
+  expect(createRoom(game, legacyRoom, 'new_room', [8, 8]).ok).toBe(true)
+  const name = 'new_room'
+  const { passCheck, ...old } = readPlacement(game, name)
+  old.tilesets = [{ name: roomTiles, upper: lava, lower: floor }]
+  const maker = join(game, 'art/make', name)
+  writeJsonAtomic(join(maker, '02-pixel/terrain.json'), { version: 1, terrain: old.terrain, terrains: old.terrains })
+  old.terrain[0][1] = lava
+  writeJsonAtomic(placementPath(game, name), old)
+  const before = openRoom(game, name, undefined, readLegacyPaint)
+  const result = publishRoom(game, name, before.revision, readLegacyPaint)
+  if (!result.ok || !('room' in result)) throw new Error(JSON.stringify(result))
+  const painted = paintRoomTerrain(result.room.placement, [[2, 0]], lava)
+  expect(saveRoom(game, name, randomUUID(), result.room.revision, painted, false).ok).toBe(true)
+  expect(readPlacement(game, name).terrainEdits).toEqual([
+    { x: 1, y: 0, terrain: lava }, { x: 2, y: 0, terrain: lava }
+  ])
+})
+
 it('keeps conflicting cells until the user chooses and immediately recovers the other cells', () => {
   const room = openRoom(game, legacyRoom)
   const mine = paintRoomTerrain(room.placement, [[1, 0], [2, 0], [3, 0]], floor)

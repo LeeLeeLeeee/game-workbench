@@ -6,7 +6,7 @@ import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomNextOrder, roomPreview, roomRegistrationBlocked, roomSprites, roomWallSprites, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomPublishResult, type RoomRecoveryChoice, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomNextOrder, roomPreview, roomRegistrationBlocked, roomSceneLayout, roomSprites, roomWallSprites, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomPublishResult, type RoomRecoveryChoice, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { copyRoomPerimeter, resolveRoomWalls, usedWallNames } from '../../shared/maker/roomWalls'
 import { renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
 import { newSpec } from '../../shared/maker/spec'
@@ -186,11 +186,12 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     revision: openedRevision, settings, placement, registered: hasRoomRegistration(game, name),
     inGame: isRecord(inGame) && sameRoom(inGame, placement),
     tiles: resources.tiles, props: resources.props, actors: resources.actors, wallSets: resources.wallSets,
-    scene: latestRoomScene(game, name), viewport: roomViewport(game), unlinked, tilesetReviews: resources.tilesetReviews,
+    scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), unlinked, tilesetReviews: resources.tilesetReviews,
     warnings: resources.warnings, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
     originalPreviewMatchesPlacement,
     drafts: openDrafts(game, name)
   }
+  snapshot.sceneCurrent = roomSceneIsCurrent(snapshot)
   if (openedRevision !== files.revision()) throw new Error(conflict)
   return snapshot
 }
@@ -596,12 +597,14 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   if (changed) writeJsonAtomic(files.placement, validated)
   if (conflicts.length === 0) rmSync(path)
   else if (recovered.size !== recoveredCount) writeJsonAtomic(path, { ...data, recovered: [...recovered] })
-  return { ...room, placement: validated, props: images, revision: files.revision(), inGame: room.inGame && !changed,
+  const recoveredRoom = { ...room, placement: validated, props: images, revision: files.revision(), inGame: room.inGame && !changed,
     actors: resources.actors, wallSets: resources.wallSets, warnings: resources.warnings, wallSetProblems: resources.wallSetProblems,
     originalPreviewMatchesPlacement: room.originalPreviewMatchesPlacement && equal(current.walls, validated.walls) &&
       equal(current.wallPieces, validated.wallPieces) && samePreviewProps(current.props, validated.props),
     ...(conflicts.length ? { recovery: { draft, conflicts } } : { drafts: room.drafts.filter((file) => file !== draft) }),
     ...(!equal(current.terrain, validated.terrain) ? { originalPreview: null, originalGround: null } : {}) }
+  recoveredRoom.sceneCurrent = roomSceneIsCurrent(recoveredRoom)
+  return recoveredRoom
 }
 
 export function saveRoom(game: string, name: string, session: string, revision: string, placement: RoomPlacement, confirm: boolean): RoomSave {
@@ -642,14 +645,14 @@ function writePng(file: string, image: RoomImage): void {
   } finally { rmSync(temp, { force: true }) }
 }
 
-export function publishRoom(game: string, name: string, revision: string): RoomPublishResult {
+export function publishRoom(game: string, name: string, revision: string, readLegacyPaint?: ReadLegacyPaint): RoomPublishResult {
   try {
     const files = roomFiles(game, name)
     if (hasRoomRegistration(game, name)) throw new Error(roomRegistrationBlocked)
     inRoom(game, files, () => {
       if (hasRoomRegistration(game, name)) throw new Error(roomRegistrationBlocked)
       if (revision !== files.revision()) throw new Error(conflict)
-      const room = openRoomLocked(game, name, files)
+      const room = openRoomLocked(game, name, files, readLegacyPaint)
       if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
       const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, ...data } = room.placement
       if (passCheck) throw new Error('지형의 통행을 먼저 확인하세요.')
@@ -668,7 +671,7 @@ export function publishRoom(game: string, name: string, revision: string): RoomP
     })
     const result = registerMake(game, name)
     if (!result.ok) return result
-    try { return { ok: true, room: openRoom(game, name) } }
+    try { return { ok: true, room: openRoom(game, name, undefined, readLegacyPaint) } }
     catch (error) { return { ok: true, reopenProblem: `게임에 넣었지만 최신 작업 파일을 열 수 없습니다. ${errorMessage(error)}` } }
   } catch (error) { return { ok: false, message: errorMessage(error) } }
 }
@@ -697,13 +700,51 @@ function latestRoomScene(game: string, name: string): RoomScene | null {
     const path = join('generated/rooms', name, String(version), 'room.tscn')
     if (!existsSync(resolveInside(game, path))) continue
     let revision = ''
+    let content: string | undefined
     try {
       const map = readJsonOptional(resolveInside(game, join(dirname(path), 'map.json')))
-      if (isRecord(map) && typeof map.sourceRevision === 'string') revision = map.sourceRevision
+      if (isRecord(map)) {
+        if (typeof map.sourceRevision === 'string') revision = map.sourceRevision
+        if (typeof map.sourceContent === 'string') content = map.sourceContent
+      }
     } catch { /* A hand-edited scene can still be opened. */ }
-    return { path, version, revision }
+    return { path, version, revision, content }
   }
   return null
+}
+
+function scenePropNames(map: RoomPlacement): Set<string> {
+  return new Set([...map.props.map(({ name }) => name), ...map.exits.flatMap(({ frame, openFrame }) =>
+    [frame, openFrame].filter((name): name is string => name !== undefined))])
+}
+
+function roomSceneContent(room: RoomSnapshot): string {
+  const map = room.placement
+  const imageKey = ({ width, height, data }: RoomImage) => [width, height, sha256(Buffer.from(data.buffer, data.byteOffset, data.byteLength))]
+  const imageKeys = (images: Record<number, RoomImage>) => Object.entries(images).map(([index, image]) => [index, imageKey(image)])
+  const tiles = room.originalGround ? imageKey(room.originalGround) : map.tilesets.map(({ name }) => {
+    const set = room.tiles[name]
+    return set && [set.layout, imageKey(set.lowerImage), imageKeys(set.tiles)]
+  })
+  const walls = [...usedWallNames(map.walls)].map((name) => {
+    const set = room.wallSets[name]
+    return set && [set.height, set.lowHeight, set.masks, set.fallback, imageKeys(set.high), imageKeys(set.low)]
+  })
+  const props = [...scenePropNames(map)].map((name) => {
+    const prop = room.props[name]
+    return prop && [prop.folder, prop.anchor, prop.footprint, imageKey(prop.image)]
+  })
+  const actors = [...new Set(map.actors.map(({ asset }) => asset))].map((name) => {
+    const actor = room.actors[name]
+    return actor && [actor.file, actor.anchor, imageKey(actor.image)]
+  })
+  return sha256(JSON.stringify([roomSceneLayout(map), tiles, walls, props, actors]))
+}
+
+function roomSceneIsCurrent(room: RoomSnapshot): boolean {
+  const { scene } = room
+  if (!scene) return false
+  return scene.content ? scene.content === roomSceneContent(room) : scene.revision === room.revision
 }
 
 export function makeRoomScene(game: string, name: string, revision: string, scripts: string): RoomSceneResult {
@@ -716,10 +757,8 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
       const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, ...map } = room.placement
       const missingWalls = [...usedWallNames(map.walls)].filter((name) => !Object.hasOwn(room.wallSets, name))
       if (missingWalls.length) throw new Error(`벽 세트 ${missingWalls.join(', ')}의 그림을 읽을 수 없습니다.`)
-      const usedProps = new Set([...map.props.map((prop) => prop.name), ...map.exits.flatMap((exit) => [exit.frame, exit.openFrame])])
-      usedProps.delete(undefined)
-      for (const name of usedProps) {
-        if (name && !room.props[name]?.folder) throw new Error(`${name} 프롭을 먼저 게임에 넣으세요.`)
+      for (const name of scenePropNames(map)) {
+        if (!room.props[name]?.folder) throw new Error(`${name} 프롭을 먼저 게임에 넣으세요.`)
       }
       const actorAssets = Object.fromEntries([...new Set(map.actors.map(({ asset }) => asset))].map((name) => {
         const actor = room.actors[name]
@@ -729,6 +768,7 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
       const assets = 'res://' + relative(game, dirname(registeredDirectory(game, name)))
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
       const ground = room.originalGround ?? renderRoomGround(room.settings, map, sets).image
+      const content = roomSceneContent(room)
       const { folder, versions } = sceneVersions(game, name)
       const version = (versions[0] ?? 0) + 1
       const path = join('generated/rooms', name, String(version), 'room.tscn')
@@ -738,7 +778,7 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
       mkdirSync(temp)
       try {
         writePng(join(temp, 'map-ground.png'), ground)
-        writeJsonAtomic(join(temp, 'map.json'), { ...map, actorAssets, assetRoot: assets, sourceRevision: revision })
+        writeJsonAtomic(join(temp, 'map.json'), { ...map, actorAssets, assetRoot: assets, sourceRevision: revision, sourceContent: content })
         for (const file of ['map.gd', 'room_preview.gd']) {
           writeFileSync(join(temp, file), readFileSync(join(scripts, file)))
         }
@@ -752,7 +792,7 @@ script = ExtResource("1")
         if (revision !== files.revision() || existsSync(output)) throw new Error(conflict)
         renameSync(temp, output)
       } finally { rmSync(temp, { recursive: true, force: true }) }
-      return { ok: true, scene: { path, version, revision } }
+      return { ok: true, scene: { path, version, revision, content } }
     })
   } catch (error) { return { ok: false, message: errorMessage(error) } }
 }

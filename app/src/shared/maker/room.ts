@@ -13,7 +13,7 @@ export type RoomPlacement = MapV2 & {
 
 export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; exitFrame?: boolean }
 export interface RoomActorImage { image: RoomImage; anchor: Point; file: string }
-export interface RoomScene { path: string; version: number; revision: string }
+export interface RoomScene { path: string; version: number; revision: string; content?: string }
 export type RoomSceneResult = { ok: true; scene: RoomScene } | { ok: false; message: string }
 export type RoomItem = { kind: 'prop' | 'actor'; index: number }
 export interface RoomSnapshot {
@@ -29,6 +29,7 @@ export interface RoomSnapshot {
   actors: Record<string, RoomActorImage>
   wallSets: RoomWallSets
   scene: RoomScene | null
+  sceneCurrent: boolean
   viewport: Point
   warnings: string[]
   drafts: string[]
@@ -52,6 +53,11 @@ export type RoomDraftResult = { ok: true; path: string } | { ok: false; message:
 
 export type RoomPublishResult = { ok: true; room: RoomSnapshot } | { ok: true; reopenProblem: string } | { ok: false; message: string }
 export type RoomSave = { ok: true; revision: string } | { ok: false; message: string; draft: string }
+
+export function roomSceneLayout(map: RoomPlacement): string {
+  return JSON.stringify([map.size, map.tileSize, map.view, map.terrain, map.terrains, map.tilesets,
+    map.walls, map.wallPieces, map.wallSets, map.props, map.actors, map.feet, map.exits, map.pass])
+}
 
 export const roomFootprints = (props: RoomSnapshot['props']): Record<string, Point> =>
   Object.fromEntries(Object.entries(props).map(([name, prop]) => [name, prop.footprint]))

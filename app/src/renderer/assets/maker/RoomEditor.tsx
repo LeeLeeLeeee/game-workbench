@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomRegistrationBlocked, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomRegistrationBlocked, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
@@ -90,18 +90,14 @@ export function RoomEditor(props: EditorProps) {
     )
     return () => { current = false }
   }, [attempt, gameId, name])
-  const [restored, setRestored] = useState<{ attempt: number; room: RoomSnapshot; generation: number; justPublished?: boolean } | null>(null)
-  function showRoom(room: RoomSnapshot, justPublished = false) {
-    setRestored((previous) => ({ attempt, room, generation: (previous?.generation ?? 0) + 1, justPublished }))
-  }
+  const [restored, setRestored] = useState<{ attempt: number; room: RoomSnapshot; generation: number } | null>(null)
   async function recover(draft: string, choice?: RoomRecoveryChoice) {
     const room = await window.wb.makerRoomOpen(gameId, name, draft, choice)
-    showRoom(room)
+    setRestored((previous) => ({ attempt, room, generation: (previous?.generation ?? 0) + 1 }))
   }
   const recovery = restored?.attempt === attempt ? restored : null
   if (loaded?.attempt === attempt) return <RoomWork key={`${attempt}:${recovery?.generation ?? 0}`} {...props}
-    initial={recovery?.room ?? loaded.room} publishedNow={recovery?.justPublished ?? false}
-    onReload={reload} onRecover={recover} onPublished={(room) => showRoom(room, true)} />
+    loaded={recovery?.room ?? loaded.room} onReload={reload} onRecover={recover} />
   return <div className="review-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: '에셋', onClick: onBack }} title={title ?? name} actions={actions} />
     {tabs && <ViewBar>{tabs}</ViewBar>}
@@ -111,10 +107,11 @@ export function RoomEditor(props: EditorProps) {
   </div>
 }
 
-function RoomWork({ gameId, name, title, tabs, actions, form, initial, publishedNow, onBack, onReload, onRecover, onPublished }: EditorProps & {
-  initial: RoomSnapshot; publishedNow: boolean; onPublished: (room: RoomSnapshot) => void
+function RoomWork({ gameId, name, title, tabs, actions, form, loaded, onBack, onReload, onRecover }: EditorProps & {
+  loaded: RoomSnapshot
   onReload: () => void; onRecover: (draft: string, choice?: RoomRecoveryChoice) => Promise<void>
 }) {
+  const [initial, setSnapshot] = useState(loaded)
   const [map, setMap] = useState(initial.placement)
   const [tool, setTool] = useState<RoomTool>('place')
   const [terrain, setTerrain] = useState(initial.placement.terrains[0].id)
@@ -141,7 +138,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, published
   useEffect(() => () => window.clearTimeout(openSceneTimer.current), [])
   const [makingScene, setMakingScene] = useState(false)
   const [sceneFailure, setSceneFailure] = useState(false)
-  const [sceneChanged, setSceneChanged] = useState(initial.scene?.revision !== initial.revision)
+  const [madeLayout, setMadeLayout] = useState(() => initial.sceneCurrent ? roomSceneLayout(initial.placement) : null)
+  const sceneChanged = useMemo(() => madeLayout === null || madeLayout !== roomSceneLayout(map), [madeLayout, map])
   const draggingItem = useRef<{ pointer: number; item: RoomItem; start: Point; offset: Point } | null>(null)
   const [hover, setHover] = useState<Point | null>(null)
   const [keyboardCell, setKeyboardCell] = useState<Point | null>(null)
@@ -153,7 +151,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, published
   const [publishing, setPublishing] = useState(false)
   const publishDialog = useRef<HTMLDialogElement>(null)
   const [published, setPublished] = useState(initial.inGame)
-  const [justPublished, setJustPublished] = useState(publishedNow)
+  const [justPublished, setJustPublished] = useState(false)
   const [registered, setRegistered] = useState(initial.registered)
   const [notice, setNotice] = useState('')
   const [recovering, setRecovering] = useState(false)
@@ -243,7 +241,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, published
     setMap(next)
     setPublished(false)
     setJustPublished(false)
-    setSceneChanged(true)
     setSceneFailure(false)
     setNotice('')
     const { pending } = queue
@@ -593,6 +590,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, published
 
   async function createScene() {
     if (save.current.running || save.current.blocked) return
+    const layout = roomSceneLayout(latest.current)
     setMakingScene(true)
     setSceneFailure(false)
     setNotice('')
@@ -600,7 +598,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, published
       const result = await window.wb.makerRoomScene(gameId, name, save.current.revision)
       if (!result.ok) throw new Error(result.message)
       setScene(result.scene)
-      setSceneChanged(false)
+      setMadeLayout(layout)
     } catch (error) {
       setSceneFailure(true)
       setNotice(errorText(error))
@@ -630,7 +628,33 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, published
         return
       }
       if ('room' in result) {
-        onPublished(result.room)
+        const room = result.room
+        const next = room.placement
+        if (JSON.stringify(latest.current) !== JSON.stringify(next)) {
+          history.current = { undo: [], redo: [] }
+          chooseTool('place')
+          setItem(null)
+          setExitIndex(null)
+          setExitMode('new')
+          setKeyboardCell(null)
+          setHover(null)
+          setTerrain(next.terrains[0].id)
+        }
+        if (!Object.hasOwn(room.wallSets, wall)) {
+          const available = Object.keys(room.wallSets).sort()[0] ?? ''
+          setWall(available)
+          setWallBrush(available ? 'high' : 'erase')
+        }
+        latest.current = next
+        save.current.base = next
+        save.current.revision = room.revision
+        setMap(next)
+        setSnapshot(room)
+        setScene(room.scene)
+        setMadeLayout(room.sceneCurrent ? roomSceneLayout(next) : null)
+        setPublished(room.inGame)
+        setRegistered(room.registered)
+        setJustPublished(true)
       } else {
         save.current.blocked = true
         setRegistered(true)
@@ -652,10 +676,19 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, published
   const sceneState = makingScene ? '장면 만드는 중' : sceneFailure ? '장면 만들기 실패 · 다시 시도'
     : !placedCount && !scene ? '장면을 만들려면 캐릭터, 프롭, 벽, 출구를 놓으세요.'
     : !scene ? '장면 없음 · Godot 장면 만들기'
-    : sceneChanged ? '배치가 바뀌었습니다. Godot 장면을 다시 만드세요.' : 'Godot에서 열어 확인하세요.'
+    : sceneChanged ? '배치나 재료가 바뀌었습니다. Godot 장면을 다시 만드세요.' : 'Godot에서 열어 확인하세요.'
   const exit = exitIndex === null ? undefined : map.exits[exitIndex]
-  const frameNames = useMemo(() => Object.entries(initial.props)
-    .filter(([, prop]) => prop.folder && prop.exitFrame).map(([name]) => name).sort(), [initial.props])
+  const frameChoices = useMemo(() => {
+    const frames: string[] = []
+    const props: string[] = []
+    for (const name of Object.keys(initial.props).sort()) {
+      const prop = initial.props[name]
+      if (!prop.folder || !prop.footprint.every((size) => size === 1)) continue
+      if (prop.exitFrame) frames.push(name)
+      else props.push(name)
+    }
+    return { frames, props }
+  }, [initial.props])
   const hasOpenFrame = map.exits.some((entry) => !!entry.openFrame)
   function stageInstruction(): string {
     switch (tool) {
@@ -668,7 +701,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, published
       case 'exit':
         if (exitMode === 'move') return '출구를 옮길 빈 칸을 누르세요. Esc로 취소합니다.'
         if (exitMode === 'new') return '무대에서 출구를 놓을 칸을 누르세요.'
-        if (exit) return frameNames.length || exit.frame || exit.openFrame
+        if (exit) return frameChoices.frames.length || frameChoices.props.length || exit.frame || exit.openFrame
           ? '문틀을 고르거나 ‘출구 옮기기’를 누르세요.' : '위치를 바꾸려면 ‘출구 옮기기’를 누르세요.'
         return '출구를 선택하거나 ‘새 출구’를 누르세요.'
       case 'terrain': return '지형을 고르고 무대의 칸을 칠하세요.'
@@ -809,7 +842,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, published
             {exit && <Button disabled={locked} aria-pressed={exitMode === 'move'}
               onClick={() => setExitMode(exitMode === 'move' ? 'select' : 'move')}>출구 옮기기</Button>}
             <RoomExitFields id={exit?.id ?? exitDraft.id} frame={exit?.frame ?? (exit ? '' : exitDraft.frame)}
-              openFrame={exit?.openFrame ?? (exit ? '' : exitDraft.openFrame)} names={frameNames} open={openExits && hasOpenFrame}
+              openFrame={exit?.openFrame ?? (exit ? '' : exitDraft.openFrame)} choices={frameChoices} open={openExits && hasOpenFrame}
               hasOpenFrame={hasOpenFrame} disabled={locked}
               onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })} onOpen={setOpenExits}
               remove={exit ? removeExit : undefined} />

@@ -123,29 +123,35 @@ function ActorTag({ tag, disabled, onChange }: { tag: string; disabled: boolean;
   </>
 }
 
-export function RoomExitFields({ id, frame, openFrame, names, open, hasOpenFrame, disabled, onId, onFrame, onOpen, remove }: {
-  id: string; frame: string; openFrame: string; names: string[]; open: boolean; hasOpenFrame: boolean; disabled: boolean
+export function RoomExitFields({ id, frame, openFrame, choices, open, hasOpenFrame, disabled, onId, onFrame, onOpen, remove }: {
+  id: string; frame: string; openFrame: string; choices: { frames: string[]; props: string[] }; open: boolean; hasOpenFrame: boolean; disabled: boolean
   onId: (id: string) => void; onFrame: (key: 'frame' | 'openFrame', name: string) => void; onOpen: (open: boolean) => void; remove?: () => void
 }) {
+  const hasChoices = choices.frames.length > 0 || choices.props.length > 0
+  const options = (names: string[]) => names.map((name) => <option key={name} value={name}>{name}</option>)
   return <div className="room-fields">
     <label>출구 이름 <input aria-label="출구 이름" key={id} defaultValue={id} disabled={disabled}
       onBlur={(event) => { if (event.target.value !== id) onId(event.target.value.trim()) }}
       onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} /></label>
     {(['frame', 'openFrame'] as const).map((key) => {
       const selected = key === 'frame' ? frame : openFrame
-      const options = selected && !names.includes(selected) ? [...names, selected].sort() : names
+      const missing = selected && !choices.frames.includes(selected) && !choices.props.includes(selected)
       return <label key={key}>{key === 'frame' ? '닫힌 문틀' : '열린 문틀'}
-        <select value={selected} disabled={disabled || options.length === 0}
+        <select value={selected} disabled={disabled || (!hasChoices && !selected)}
           onChange={(event) => onFrame(key, event.target.value)}>
           <option value="">문틀 없음</option>
-          {options.map((name) => <option key={name}>{name}</option>)}
+          {missing && <option value={selected}>{selected}</option>}
+          {choices.frames.length > 0 && <optgroup label="문틀 프롭">{options(choices.frames)}</optgroup>}
+          {choices.props.length > 0 && <optgroup label="등록한 1×1 프롭">{options(choices.props)}</optgroup>}
         </select>
       </label>
     })}
-    {names.length === 0 && !frame && !openFrame &&
-      <p className="room-tool-hint">등록한 문틀 프롭이 없습니다. 문틀 없이 벽을 끊습니다.</p>}
+    {!hasChoices && !frame && !openFrame &&
+      <p className="room-tool-hint">문틀로 쓸 1×1 프롭을 먼저 등록하세요. 문틀 없이도 출구를 놓을 수 있습니다.</p>}
+    {choices.props.length > 0 &&
+      <p className="room-tool-hint">등록한 1×1 프롭을 닫힌 문틀이나 열린 문틀로 쓸 수 있습니다.</p>}
     <label><input type="checkbox" checked={open} disabled={disabled || !hasOpenFrame} onChange={(event) => onOpen(event.target.checked)} />열린 모습</label>
-    {!hasOpenFrame && names.length > 0 && <p className="room-tool-hint">열린 문틀을 고르면 열린 모습을 볼 수 있습니다.</p>}
+    {!hasOpenFrame && hasChoices && <p className="room-tool-hint">열린 문틀을 고르면 열린 모습을 볼 수 있습니다.</p>}
     {remove && <Button disabled={disabled} onClick={remove}>출구 빼기</Button>}
   </div>
 }
