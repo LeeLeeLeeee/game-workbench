@@ -1,0 +1,20 @@
+{
+ "s01": "stair-E2-top",
+ "s02": "stair-N1-top",
+ "s03": "stair-S1-bottom",
+ "s04": "stair-S2-middle",
+ "s05": "stair-E1-middle",
+ "s06": "stair-E1-bottom",
+ "s07": "stair-S1-top",
+ "s08": "stair-W1-bottom",
+ "s09": "stair-E2-middle",
+ "s10": "stair-W1-top",
+ "s11": "stair-S2-bottom",
+ "s12": "stair-E1-top",
+ "s13": "stair-N1-middle",
+ "s14": "stair-N1-bottom",
+ "s15": "stair-S2-top",
+ "s16": "stair-E2-bottom",
+ "s17": "stair-W1-middle",
+ "s18": "stair-S1-middle"
+}

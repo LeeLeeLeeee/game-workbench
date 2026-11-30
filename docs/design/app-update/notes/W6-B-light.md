@@ -105,3 +105,18 @@
 - 배율을 바꾼 소품의 빛 반경은 배율과 관계없이 같음(앱과 Godot 모두).
 
 **손댄 파일.** `app/src/shared/maker/map.ts`, `tools/make/map.py`(A 범위, 따로 커밋), `app/src/shared/maker/prop.ts`, `roomLight.ts`, `roomLightRules.json`, `room.ts`, `app/src/main/maker/roomResources.ts`, `app/src/renderer/assets/home/KindSettings.tsx`, `app/src/renderer/assets/maker/PropOutput.tsx`, `RoomEditor.tsx`, `tools/make/prop.py`, `prop_geometry.py`, `godot/addons/workbench_play/map.gd`, `README.md`, 시험 `app/tests/e2e/room-light.spec.ts`, `room-editor.spec.ts`, `maker.spec.ts`, `app/tests/unit/room-light.test.ts`, `map-v2.test.ts`, `tools/make/tests/test_prop.py`, `test_map.py`, `docs/design/light-height/exp/`.
+
+# W6-B (가) 2판 · 높은 단과 계단 설계 2판
+
+**문제.** astra 리뷰 `docs/design/app-update/reviews/W6-B-height-design-astra.md`(P1 2, P2 15, P3 2).
+
+**실험(형식 확정 전).** `docs/design/light-height/exp/godot/height_lab.gd`(복사본 게임의 `exp/`에서 실행).
+- 계단 6종(북·서·동·남향 한 칸, 동·남향 두 칸) × 인물 아래·중간·위 = 18장(`exp/stairs.png`, 원본 `exp/height/stair-*.png`). Claude Sonnet과 Codex(gpt-6.1-terra)에게 이름 없이(`exp/height/judge-map.json`) "계단이 보이는가, 인물이 어디인가"를 물음(`exp/height/judge-*.txt`). 북·서향은 두 모델 6/6 계단으로 봄. 동·남향 한 칸은 0/6. 동·남향 두 칸은 갈림. → 계단은 북향·서향만.
+- 정렬 7개 검사를 8·16·32px에서(`exp/order.png`, `CHECK` 출력): 6개 통과, 큰 프롭 뒤쪽 칸 옆 인물 1개는 옛 규칙으로도 실패하는 원래 한계.
+- Godot 4.7 확인: 정렬을 켠 노드의 자식은 부모의 형제들과 함께 자기 위치로 정렬됨(루트 y 30, 자식 y 45가 y 40 그림보다 나중). `Node2D`에는 `y_sort_origin`이 없음.
+
+**바꾼 것.** `docs/design/light-height/design.md` 7절을 2판으로 다시 씀(7-1 실험 결과 ~ 7-11 리뷰 반영표). 19개 리뷰 항목마다 바꾼 곳을 7-11절 표에 적음.
+
+**테스트.** 문서와 실험만. 코드 시험 없음.
+
+**손댄 파일.** `docs/design/light-height/design.md`, `docs/design/light-height/exp/`(`stairs.png`, `order.png`, `height/`, `godot/height_lab.gd`), `docs/design/app-update/notes/W6-B-light.md`.
