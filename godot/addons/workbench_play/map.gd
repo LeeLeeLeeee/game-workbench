@@ -80,7 +80,9 @@ var _shadow_stamps: Dictionary[Vector2i, Array] = {}
 var _wall_top := 0.0
 var _silhouettes := false
 var _silhouette_shader: Shader
-var _ghosts: Dictionary[Node2D, GhostMask] = {}
+# Actor (Node2D) → GhostMask. Untyped like _lifted: a game frees its actors (an enemy dies) and a typed dictionary
+# cannot look up or drop a freed key (W7-B0).
+var _ghosts := {}
 var _wall_pieces: Array[Dictionary] = []
 var _brightness := 1.0
 var _outside_below := 0.0
@@ -100,7 +102,8 @@ var _caster_rects: Dictionary[int, Rect2i] = {}
 var _shadow_nodes: Array[Node2D] = []
 var _actors: Array[Node2D] = []
 var _pieces_by_cell: Dictionary[Vector2i, Array] = {}
-var _lifted: Dictionary[Node2D, Dictionary] = {}
+# Actor (Node2D) → its picture, first position and offset.
+var _lifted := {}
 ## Problems the last open() met in a room with heights, one Korean line each, for the preview screen (also printed in
 ## English to the output).
 var problems: Array[String] = []
@@ -417,8 +420,9 @@ func _process(_delta: float) -> void:
 		else:
 			_lifted.erase(actor)
 	if not _levels.is_empty():
+		_drop_gone()
 		for child in _actors:
-			if is_instance_valid(child) and child.get_parent() == self and not _lifted.has(child) and not child.has_meta(&"workbench_warned") and height_at(child.position) > 0.0:
+			if child.get_parent() == self and not _lifted.has(child) and not child.has_meta(&"workbench_warned") and height_at(child.position) > 0.0:
 				child.set_meta(&"workbench_warned", true)
 				push_warning("%s stands on a raised floor but was added without its picture; use add_actor(root, order, picture) to draw it at that height." % child.name)
 	for actor in _ghosts.keys():
@@ -698,10 +702,15 @@ func _game_palette() -> PackedColorArray:
 		colors.append(Color8(rgb.x, rgb.y, rgb.z))
 	return colors
 
+## Forgets props and actors that were freed or left the room. The lambdas take untyped nodes: a freed one cannot be
+## passed as Node2D (W7-B0).
+func _drop_gone() -> void:
+	_shadow_nodes.assign(_shadow_nodes.filter(func(node) -> bool: return is_instance_valid(node) and node.get_parent() == self))
+	_actors.assign(_actors.filter(func(node) -> bool: return is_instance_valid(node) and node.get_parent() == self))
+
 ## The props and actors in the room now that cast a shadow, in child order.
 func _shadow_casters() -> Array[Node2D]:
-	_shadow_nodes = _shadow_nodes.filter(func(node: Node2D) -> bool: return is_instance_valid(node) and node.get_parent() == self)
-	_actors = _actors.filter(func(node: Node2D) -> bool: return is_instance_valid(node) and node.get_parent() == self)
+	_drop_gone()
 	var casters: Array[Node2D] = []
 	for node in _shadow_nodes:
 		if node.is_visible_in_tree():
