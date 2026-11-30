@@ -1069,12 +1069,17 @@ func _height_faces(wall_set: String) -> Dictionary:
 	var low: Dictionary = meta.get("low", {})
 	var texture := _texture(_asset_root.path_join(wall_set).path_join(low.get("file", ""))) if low.has("file") else null
 	if texture == null or int(low.get("height", 0)) != _height_step:
-		push_warning("Missing or incompatible height faces: " + wall_set)
+		push_warning("Missing or incompatible height faces: %s (needs a low picture %dpx high)" % [wall_set, _height_step])
+		problems.append("옆면 벽 세트 %s를 쓸 수 없어 단과 계단의 옆면을 어두운 색으로 그립니다(높이 %dpx인 낮은 조각 필요)" % [wall_set, _height_step])
 		return {}
-	var corner := Vector2i.ZERO
+	var corner := Vector2i(-1, -1)
 	for piece: Dictionary in meta.get("pieces", []):
 		if int(piece.get("mask", -1)) == 65:
 			corner = Vector2i(_point(piece.atlas))
+	if corner.x < 0:
+		push_warning("Height faces %s have no front corner piece (mask 65)" % wall_set)
+		problems.append("옆면 벽 세트 %s에 앞 모서리 조각(이웃값 65)이 없어 단과 계단의 옆면을 어두운 색으로 그립니다" % wall_set)
+		return {}
 	var size_px := Vector2(tile_size, tile_size / 2.0 + _height_step)
 	return {"texture": texture, "origin": Vector2(corner) * size_px}
 
