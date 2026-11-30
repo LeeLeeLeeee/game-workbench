@@ -560,7 +560,7 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
                 if fix == "prop" and carry:
                     # Old carry files used one source for both fields. Retain only app-owned fields.
                     source = carry.get("source", {})
-                    carry = {key: carry[key] for key in ("anchor", "collision") if key in carry
+                    carry = {key: carry[key] for key in ("anchor", "collision", "light", "glow") if key in carry
                              and (source == "app" or isinstance(source, dict) and source.get(key) == "app")}
                     carry = {**carry, "source": {key: "app" for key in carry}} if carry else None
                 if fix == "map":

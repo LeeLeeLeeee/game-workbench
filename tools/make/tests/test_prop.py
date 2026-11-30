@@ -428,3 +428,27 @@ def test_light_prop_stores_its_light_at_the_brightest_pixels_and_keeps_the_app_p
     assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
     assert prop.run(prop_dir) == 0
     assert read(prop_dir / "prop.json")["light"]["at"] == [8, 30]
+
+
+def test_finishing_turns_the_light_on_or_off_and_a_later_fix_keeps_the_moved_point(prop_dir, monkeypatch):
+    fake_cli(monkeypatch, base(prop_dir))
+    assert prop.run(prop_dir) == 0
+    assert "light" not in read(prop_dir / "prop.json")
+    # The request had no light; the finishing screen turns it on.
+    assert valid_fix(SETTINGS, {"glow": {"color": "white", "range": "small"}})
+    assert not valid_fix(SETTINGS, {"light": [8, 30]}) and valid_fix(SETTINGS, {"glow": {"color": "white", "range": "small"}, "light": [8, 30]})
+    decision(prop_dir, "fix", {"glow": {"color": "white", "range": "small"}, "light": [8, 30]})
+    assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
+    assert prop.run(prop_dir) == 0
+    assert read(prop_dir / "prop.json")["light"] == {"color": "#ffffff", "radius": 64, "at": [8, 30]}
+    # A later fix of only the collision box keeps the light and its moved point.
+    decision(prop_dir, "fix", {"collision": {"x": 4, "y": 40, "width": 8, "height": 8}})
+    assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
+    assert read(prop_dir / "05-prop/placement.json")["source"] == {"glow": "app", "light": "app", "collision": "app"}
+    assert prop.run(prop_dir) == 0
+    assert read(prop_dir / "prop.json")["light"]["at"] == [8, 30]
+    # Turning it off removes the light.
+    decision(prop_dir, "fix", {"glow": None})
+    assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
+    assert prop.run(prop_dir) == 0
+    assert "light" not in read(prop_dir / "prop.json")

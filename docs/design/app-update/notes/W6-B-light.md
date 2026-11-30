@@ -150,3 +150,15 @@
 **테스트.** `npx vitest run tests/unit/room-editor.test.ts` → 55 통과(새 시험 2: 밝기만 바꿔도 inGame과 장면 최신이 풀림, 옛 애드온이면 넣기 거절, 애드온을 바꾼 뒤 넣으면 `map.json`에 50, 100으로 되돌리면 필드가 빠짐, 밝기만 바꾼 초안이 지형 저장과 함께 복구되고 충돌 없음, 두 창이 다르게 바꾸면 "방 밝기" 충돌; 놓은 프롭에 빛이 생기면 번호 장면이 최신이 아님). `tests/unit/room-light.test.ts` 4 통과. `npm run typecheck` 통과.
 
 **손댄 파일.** `app/src/main/maker/roomEditor.ts`, `app/src/shared/maker/room.ts`, `roomLight.ts`, `godot/addons/workbench_play/map.gd`, `app/tests/unit/room-editor.test.ts`, `room-light.test.ts`, 이 노트.
+
+# W6-B 리뷰 고침 3 · 소품 빛의 이어받기와 마무리 화면(P2-3, P2-7)
+
+P2-2(등록 검사, `staticRegistration.ts`)는 리드 조정대로 C가 함. 손대지 않음. C가 알아야 할 것: 마무리 화면에서 빛을 켜고 끄거나 바꾸면 수정 항목 `glow`(`{color, range}` 또는 `null`)로 보내고, `05-prop/placement.json`에 앱 소유로 남음. 그래서 등록 때 "설정과 출력의 발광 여부 일치"는 요청 설정(`spec.prop.light`)이 아니라 이 `glow`를 먼저 봐야 함.
+
+**바꾼 것.**
+- P2-3: `tools/make/status.py`가 다시 마무리로 넘기는 앱 소유 항목에 `light`, `glow`를 더함. 충돌 영역만 다시 요청해도 옮긴 빛 자리와 켠 빛이 남음.
+- P2-7: `PropFix.glow`(TS `prop.ts`, Python `prop_geometry.valid_fix`), `prop.py`가 앱 소유 `glow`를 요청 설정보다 먼저 씀(null이면 빛 없음). 소품 마무리 화면(쿼터뷰)에 "빛을 냄", 빛 색, 빛 범위(`LightFields`). 저장된 빛의 색과 반경을 설정으로 되돌리는 `propLightSettings`.
+
+**테스트.** `python3 -m pytest -q tools/make/tests/test_prop.py` → 65 통과(새: 요청에 빛이 없던 소품을 마무리에서 켜고 빛 자리를 옮김, 충돌 영역만 다시 고쳐도 빛과 자리가 남음, 끄면 `light`가 빠짐). `npx playwright test maker.spec.ts -g "프롭" --grep-invert "gym:"` → 4 통과. `npm run typecheck` 통과.
+
+**손댄 파일.** `tools/make/status.py`, `prop.py`, `prop_geometry.py`, `tools/make/tests/test_prop.py`, `app/src/shared/maker/prop.ts`, `app/src/renderer/assets/maker/PropOutput.tsx`, 이 노트.

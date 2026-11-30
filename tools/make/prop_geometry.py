@@ -85,7 +85,12 @@ def valid_collision(prop, box):
 
 
 def valid_fix(prop, edits):
-    return (isinstance(edits, dict) and bool(edits) and set(edits) <= {"anchor", "collision", "light"}
-            and ("light" not in edits or ("light" in prop and valid_anchor(prop, edits["light"])))
+    """`glow` turns the light on with new settings or off (None) in the finishing step; `light` moves its point."""
+    if not isinstance(edits, dict):
+        return False
+    glow = edits.get("glow", prop.get("light"))
+    return (bool(edits) and set(edits) <= {"anchor", "collision", "light", "glow"}
+            and ("glow" not in edits or edits["glow"] is None or valid_light_settings(edits["glow"]))
+            and ("light" not in edits or (glow is not None and valid_anchor(prop, edits["light"])))
             and ("anchor" not in edits or valid_anchor(prop, edits["anchor"]))
             and ("collision" not in edits or valid_collision(prop, edits["collision"])))

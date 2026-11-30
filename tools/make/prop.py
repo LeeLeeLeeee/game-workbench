@@ -35,12 +35,17 @@ def run(d, anchor=None, collision=None):
     if carried.exists():
         fix = json.loads(carried.read_text(encoding="utf-8"))
         source = fix.get("source", {})
-        owned = {key: fix[key] for key in ("anchor", "collision", "light") if key in fix
+        owned = {key: fix[key] for key in ("anchor", "collision", "light", "glow") if key in fix
                  and (source == "app" or isinstance(source, dict) and source.get(key) == "app")}
         light_at = owned.pop("light", None)
+        if "glow" in owned:
+            # The finishing screen turned the light on, off or changed it; the request's setting no longer applies.
+            glow = owned.pop("glow")
+            settings = {**{k: v for k, v in settings.items() if k != "light"}, **({"light": glow} if glow else {})}
         placement.update(owned)
         if owned or light_at is not None:
-            print("앱에서 보낸 항목만 우선 적용합니다: " + ", ".join([*owned, *(["light"] if light_at is not None else [])]), file=sys.stderr)
+            print("앱에서 보낸 항목만 우선 적용합니다: " + ", ".join([*owned, *(["light"] if light_at is not None else []),
+                                                         *(["glow"] if "glow" in fix else [])]), file=sys.stderr)
     point, box = placement["anchor"], placement["collision"]
     anchor_ok, collision_ok = valid_anchor(settings, point), valid_collision(settings, box)
     img, png, ase = final_picture(d, spec)
