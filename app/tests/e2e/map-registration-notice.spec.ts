@@ -8,7 +8,7 @@ import type { AppConfig } from '../../src/shared/types'
 import type { StatusFile } from '../../src/shared/maker/files'
 import type { RoomPlacement } from '../../src/shared/maker/room'
 import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
-import { copyLegacyRoomMake, copyRoomExample, legacyRoom, placementPath, prepareRevisedRoom, registeredRoomPath, roomTiles } from '../fixtures/rooms'
+import { copyFinishedRoomTiles, copyLegacyRoomMake, copyRoomExample, legacyRoom, placementPath, prepareRevisedRoom, registeredRoomPath, roomTiles } from '../fixtures/rooms'
 import { MANUAL_AGENTS } from './agents-off'
 
 const appDir = join(__dirname, '../..')
@@ -90,6 +90,26 @@ roomTest('approves an archived v1 generation and publishes the confirmed revisio
   expect(after).not.toEqual(before)
   expect(after).toEqual(readFileSync(join(game, 'art/make', legacyRoom, 'map.json')))
   expect(existsSync(join(registeredRoomPath(game, legacyRoom), 'map-ground.png'))).toBe(true)
+})
+
+roomTest('shows the unconfirmed material beside map confirmation and opens the material review', async ({ room: { game, start } }, testInfo) => {
+  copyFinishedRoomTiles(appDir, game)
+  const tileStatus = join(game, 'art/make', roomTiles, 'status.json')
+  const status = JSON.parse(readFileSync(tileStatus, 'utf8')) as StatusFile
+  status.steps['05-tileset'].state = 'needs_review'
+  writeFileSync(tileStatus, JSON.stringify(status))
+  prepareRevisedRoom(game, 'needs_review')
+  const page = await start()
+
+  const todo = page.getByRole('complementary', { name: '할 일 목록' })
+  await todo.getByRole('button', { name: /draft_cave_arena/ }).click()
+  const open = page.getByRole('button', { name: `${roomTiles} 확정 화면 열기`, exact: true })
+  await expect(open).toBeVisible()
+  await expect(open.locator('..')).toContainText(`타일셋 ${roomTiles}이 아직 확정 전입니다`)
+  await expect(page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })).toBeDisabled()
+  await page.screenshot({ path: testInfo.outputPath('pending-material-review.png') })
+  await open.click()
+  await expect(page.getByRole('heading', { name: roomTiles, exact: true })).toBeVisible()
 })
 
 roomTest('opens the passage review from Todo before publishing', async ({ room: { game, start } }) => {

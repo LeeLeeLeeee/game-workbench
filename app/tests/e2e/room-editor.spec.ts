@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
@@ -121,6 +121,108 @@ test('offers a wall set awaiting approval in a quarter-view map request', async 
   await expect(choice).toBeChecked()
   await expect(form.getByText(/배치 초안을 확정하려면 먼저 재료를 확정하세요/)).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('pending-map-material.png') })
+})
+
+test('makes three walled rooms in a copy of Ink Archive and lists the rooms that use a changed wall set', async ({}, testInfo) => {
+  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'requires the local Ink Archive game fixture')
+  test.setTimeout(90_000)
+  const source = join(homedir(), 'agent-lab/games/ink-archive')
+  for (const part of ['assets/characters', 'palettes', '.workbench/settings.json', 'project.godot']) {
+    cpSync(join(source, part), join(game, part), { recursive: true })
+  }
+  const v4 = 'archive_wall'
+  const wallDir = registeredRoomPath(game, v4)
+  mkdirSync(wallDir)
+  for (const file of ['wall.json', 'walls.png', 'walls-low.png']) {
+    cpSync(join(appDir, '../docs/design/app-update/notes/W5-B8-exp/v4-wall', file), join(wallDir, file))
+  }
+  writeFileSync(join(wallDir, 'asset.json'), JSON.stringify({ version: 1, kind: 'wall',
+    motions: { walls: { frameWidth: 32, frameHeight: 64, frameCount: 6 } } }))
+  const original = join(registeredRoomPath(game, 'archive_room'), 'map.json')
+  const userFile = join(registeredRoomPath(game, 'archive_room'), 'room-notes.txt')
+  const originalBytes = readFileSync(original)
+  writeFileSync(userFile, 'User notes')
+  const quarter = { ...wallSettings, size: [16, 12] as Point }
+  await restart()
+  const openSource = async () => {
+    await list()
+    await card('registered', 'archive_room').click()
+    await page.getByRole('tab', { name: '방 편집', exact: true }).click()
+    await expect(roomCanvas()).toBeVisible()
+  }
+  await openSource()
+  await roomButton('벽').click()
+  await choose('벽 세트').selectOption(v4)
+  await roomButton('방 둘레에 벽 두르기').click()
+  await expect.poll(() => readPlacement(game, 'archive_room').walls[11][15]).toBe(`${v4}:low`)
+
+  const sourceMap: MapOutput = JSON.parse(originalBytes.toString('utf8'))
+  const [upper, lower] = sourceMap.terrains.map(({ id }) => id)
+  const names = ['archive_north', 'archive_east', 'archive_south']
+  for (const [index, name] of names.entries()) {
+    if (index > 0) await openSource()
+    await roomButton('이 방으로 새 방').click()
+    const form = room().getByRole('form', { name: '이 방으로 새 방' })
+    await form.getByLabel('방 ID').fill(name)
+    await form.getByLabel('화면 이름').fill(name)
+    if (index === 0) {
+      await form.getByRole('checkbox', { name: '둘레 벽도 이어받기' }).check()
+      await page.screenshot({ path: testInfo.outputPath('copy-perimeter.png') })
+    }
+    await form.getByRole('button', { name: '새 방 만들기' }).click()
+    await expect(roomCanvas()).toBeVisible()
+    await expect.poll(() => readPlacement(game, name).walls[11][15]).toBe(index === 0 ? `${v4}:low` : null)
+    await roomButton('벽').click()
+    await expect(choose('벽 세트')).toHaveValue(v4)
+    if (index > 0) await roomButton('방 둘레에 벽 두르기').click()
+    await roomButton('지형').click()
+    await choose('타일셋').selectOption('archive_tiles')
+    await choose('위 지형').selectOption(upper)
+    await choose('아래 지형').selectOption(lower)
+    await roomButton('연결').click()
+    await roomButton('출구').click()
+    await choose('닫힌 문틀').selectOption('book_pile')
+    await page.mouse.click(...await cell(quarter, [3 + index, 0]))
+    await roomButton('놓기').click()
+    await roomButton('book_pile').click()
+    await page.mouse.click(...await cell(quarter, [4, 3]))
+    await roomButton('archive_hero').click()
+    await page.mouse.click(...await cell(quarter, [5, 4]))
+    await choose('꼬리표').selectOption('player')
+    await roomButton('통행 확인').click()
+    await expect(publish()).toBeEnabled()
+    await publish().click()
+    await expect(publishDialog()).toContainText('player')
+    await page.screenshot({ path: testInfo.outputPath(`${name}.png`) })
+    await confirmPublish().click()
+    await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
+    const map: MapOutput = JSON.parse(readFileSync(join(registeredRoomPath(game, name), 'map.json'), 'utf8'))
+    expect(map).toMatchObject({
+      version: 2, wallSets: [{ name: v4 }], exits: [{ cell: [3 + index, 0], frame: 'book_pile' }],
+      props: [{ name: 'book_pile', x: 4, y: 3 }], actors: [{ asset: 'archive_hero', tag: 'player' }]
+    })
+    if (map.version !== 2) throw new Error('expected a published room with walls')
+    expect(map.walls[11][15]).toBe(`${v4}:low`)
+    expect(map.pass[0][3 + index]).toBe('.')
+  }
+
+  expect(readFileSync(original)).toEqual(originalBytes)
+  expect(readFileSync(userFile, 'utf8')).toBe('User notes')
+  const atlas = join(wallDir, 'walls.png')
+  const image = PNG.sync.read(readFileSync(atlas))
+  const painted = image.data.findIndex((value, offset) => offset % 4 === 3 && value > 0)
+  expect(painted).toBeGreaterThan(0)
+  image.data[painted - 3] ^= 1
+  writeFileSync(atlas, PNG.sync.write(image))
+  await restart()
+  await list()
+  for (const name of names) await expect(card('make', name)).toContainText('재료가 바뀜 · 벽 세트 archive_wall')
+  await expect(card('registered', 'archive_room')).not.toContainText('재료가 바뀜')
+  await page.screenshot({ path: testInfo.outputPath('changed-wall-list.png') })
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
+  const todo = page.getByRole('region', { name: '내가 확인할 것', exact: true })
+  for (const name of names) await expect(todo.getByRole('button', { name: new RegExp(name) })).toContainText('재료가 바뀜 · 벽 세트 archive_wall')
+  await page.screenshot({ path: testInfo.outputPath('changed-wall-todo.png') })
 })
 
 test('creates a blank room, saves a live stroke, reopens from the maker list, and registers the room', async ({}, testInfo) => {

@@ -1,3 +1,4 @@
+import type { RoomMaterialRevisions } from '../maker/roomMaterialRevisions'
 import { readdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { PNG } from 'pngjs'
@@ -63,6 +64,7 @@ export interface RegistrationV2 extends Omit<RegistrationMarker, 'version'> {
   files: Record<string, OwnedRegistrationFile>
   assetJsonFields: RegistrationField[]
   preservedLegacyPaths?: string[]
+  roomMaterials?: RoomMaterialRevisions
   preservedBackups?: { path: string; transactionId: string; index: number }[]
 }
 

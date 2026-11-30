@@ -1,16 +1,18 @@
 import { readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import type { MapV2 } from '../../shared/maker/map'
+import type { RoomMaterialChange } from '../../shared/maker/room'
+import { isMapSettings, readMapOutput, type MapSettings, type MapV2 } from '../../shared/maker/map'
+import { matchingMarker, readV2, REGISTRATION_MARKER } from '../assets/registrationState'
 import { usedWallNames } from '../../shared/maker/roomWalls'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
-import { registeredDirectory } from '../assets/transfer'
-import { sha256, sha256File } from '../infra/jsonStore'
+import { registeredDirectory } from '../assets/registeredDirectory'
+import { readJsonOptional, sha256, sha256File } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 
 type RoomMaterials = Pick<MapV2, 'tilesets' | 'walls'>
 type Revisions = Record<string, string | null>
 export interface RoomMaterialRevisions { tilesets: Revisions; wallSets: Revisions }
-type Material = { kind: 'tileset' | 'wall'; name: string }
+type Material = RoomMaterialChange
 
 function revision(game: string, { kind, name }: Material): string | null {
   if (!ASSET_NAME.test(name)) return null
@@ -56,4 +58,23 @@ export function changedRoomMaterials(game: string, room: RoomMaterials & { mater
     ...changed('tileset', room.tilesets.map(({ name }) => name), baseline.tilesets),
     ...changed('wall', usedWallNames(room.walls), baseline.wallSets)
   ]
+}
+
+/** Compare against the installed room, even while its maker output is being replaced. */
+export function installedRoomMaterialChanges(game: string, name: string, settings: MapSettings): RoomMaterialChange[] {
+  try {
+    const folder = relative(game, registeredDirectory(game, name))
+    const record = readV2(game, join('art', 'make', name), name)
+    if (!record?.roomMaterials || record.dir !== folder ||
+        !matchingMarker(readJsonOptional(resolveInside(game, join(folder, REGISTRATION_MARKER))), record)) return []
+    const data = readJsonOptional(resolveInside(game, join(folder, 'map.json')))
+    if (!isRecord(data)) return []
+    const installedSettings = { ...settings, size: data.size, tileSize: data.tileSize, view: data.view, wallSets: [] }
+    if (!isMapSettings(installedSettings)) return []
+    const map = readMapOutput(data, installedSettings, { allowDuplicateExitCells: true })
+    return map?.version === 2 ? changedRoomMaterials(game, { ...map, materialRevisions: record.roomMaterials }) : []
+  } catch {
+    // Registration handles unreadable records or destinations separately.
+    return []
+  }
 }

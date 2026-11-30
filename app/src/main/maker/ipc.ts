@@ -14,7 +14,8 @@ import { readSettings } from '../workbench'
 import { handle, type MainContext } from '../context'
 import { makeRunCommands } from './commands'
 import { createDefaultPalette, importPaletteFile, readPaletteFile } from './palette'
-import { listMapAssets } from './mapAssetSources'
+import { installedRoomMaterialChanges } from './roomMaterialRevisions'
+import { listMapAssets, mapMaterialBlockers } from './mapAssetSources'
 import { createMakeStore, makeDir } from './store'
 import { makerAsepriteFile } from '../assets/aseprite'
 import { registeredCharacterScales } from '../assets/scan'
@@ -72,12 +73,19 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   handle('makerMapAssets', (gameId) => listMapAssets(store(gameId)))
   handle('makerMaterials', (gameId) => listFinishedMaterials(store(gameId)))
   handle('makerGet', (gameId, char) => {
-    const view = getMake(store(gameId), char, now())
+    const make = store(gameId)
+    const view = getMake(make, char, now())
     if (view === null) return null
     const game = getGame(gameId).path
     let canOpenAseprite = false
     try { canOpenAseprite = makerAsepriteFile(game, view) !== null } catch { /* Unreadable work files cannot be opened. */ }
-    return { ...view, canOpenAseprite, registration: registrationPreview(game, char, view),
+    const map = view.spec.kind === 'map' ? view.spec.map : null
+    const materials = map ? {
+      changedRoomMaterials: installedRoomMaterialChanges(game, char, map),
+      mapMaterialBlockers: view.job.steps.at(-1)?.id === '05-map' && view.job.steps.at(-1)?.canConfirm
+        ? mapMaterialBlockers(make, map) : []
+    } : {}
+    return { ...view, ...materials, canOpenAseprite, registration: registrationPreview(game, char, view),
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char) }
   })
   handle('makerCreate', (gameId, char, start, options) => createAsset(store(gameId), char, start, now(), options))

@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { PNG } from 'pngjs'
-import { readMapOutput } from '../../shared/maker/map'
+import { readMapOutput, type MapV2 } from '../../shared/maker/map'
 import { readMaterialOutput } from '../../shared/maker/material'
 import type { AssetManifest, MakerView, MaterialRegistrationPreview } from '../../shared/types'
 import { sha256 } from '../infra/jsonStore'
+import { captureRoomMaterialRevisions } from '../maker/roomMaterialRevisions'
 import { makeDisplayName } from '../maker/management'
 import { isRecord } from '../workbench'
 import { parseMotionLayout, readAssetLayout } from './layout'
@@ -144,6 +145,7 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
       }
       images.set('tiles', image)
     }
+    let roomMap: MapV2 | undefined
     let legacyMap = false
     let exportedPass: string[] | undefined
     let groundSize: { width: number; height: number } | undefined
@@ -161,6 +163,7 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
           throw new Error('map-ground.png가 포함된 새 맵을 확정해 주세요.')
         }
       } else if (map.version === 2) {
+        roomMap = map
         exportedPass = map.pass
         const ground = imageAt('map-ground.png')
         groundSize = ground
@@ -184,6 +187,7 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
       files: state.state === 'removed' ? {} : { ...previous?.files },
       assetJsonFields: state.state === 'removed' ? [] : previous?.assetJsonFields ?? []
     }
+    if (previous?.roomMaterials) record.roomMaterials = previous.roomMaterials
     if (previous?.preservedBackups) record.preservedBackups = [...previous.preservedBackups]
     const writes: RegistrationWrite[] = []
     let adopting = false
@@ -434,6 +438,9 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
         throw new Error('제작 화면에서 05를 다시 실행해 확인한 통행을 제작본에 반영하세요.')
       }
       checked.set(path, bytes === null ? null : sha256(bytes))
+    }
+    if (roomMap && ['new', 'reinstall', 'update'].includes(preview.state)) {
+      record.roomMaterials = captureRoomMaterialRevisions(game, roomMap)
     }
     const checks = [...checked].map(([path, hash]) => ({ path, hash }))
     if (preview.state === 'migrate' || preview.state === 'repair' || adopting || replacingPreserved) {

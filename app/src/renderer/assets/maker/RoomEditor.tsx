@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { roomMaterialNotice } from '../../../shared/contracts/maker'
 import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomRegistrationBlocked, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
@@ -33,6 +34,7 @@ export function NewRoomForm({ gameId, source, sourceTitle, sourceSize, onCreated
   const id = useId()
   const [size, setSize] = useState<[string, string]>(() => [String(sourceSize[0]), String(sourceSize[1])])
   const [busy, setBusy] = useState(false)
+  const [copyPerimeter, setCopyPerimeter] = useState(false)
   const [problem, setProblem] = useState('')
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -44,7 +46,7 @@ export function NewRoomForm({ gameId, source, sourceTitle, sourceSize, onCreated
     setBusy(true)
     setProblem('')
     try {
-      const result = await window.wb.makerRoomCreate(gameId, source, name, [Number(size[0]), Number(size[1])], displayName)
+      const result = await window.wb.makerRoomCreate(gameId, source, name, [Number(size[0]), Number(size[1])], displayName, copyPerimeter)
       if (result.ok) onCreated(name)
       else setProblem(result.message ?? '방을 만들 수 없습니다.')
     } catch (error) { setProblem(errorText(error)) }
@@ -52,7 +54,8 @@ export function NewRoomForm({ gameId, source, sourceTitle, sourceSize, onCreated
   }
   return <form className="room-create" aria-label="이 방으로 새 방" onSubmit={submit}>
     <p>지형 종류와 쓸 수 있는 재료 목록(타일셋, 벽 세트, 프롭)을 이어받습니다. 새 방은 걸을 수 있는 지형으로 채웁니다.</p>
-    <p>놓은 캐릭터, 프롭, 벽, 출구는 비워 둡니다.</p>
+    <p>{copyPerimeter ? '둘레 벽을 이어받습니다. 안쪽 벽, 놓은 캐릭터, 프롭, 출구는 비워 둡니다.' : '놓은 캐릭터, 프롭, 벽, 출구는 비워 둡니다.'}</p>
+    <label><input type="checkbox" checked={copyPerimeter} onChange={(event) => setCopyPerimeter(event.target.checked)} />둘레 벽도 이어받기</label>
     <div className="room-create-id">
       <label>방 ID <input name="room-id" value={name} aria-invalid={invalidId} aria-describedby={`${id}-hint`}
         onChange={(event) => { setName(event.target.value); setInvalidId(false) }} /></label>
@@ -76,6 +79,7 @@ interface EditorProps {
   form?: (sourceSize: RoomPlacement['size']) => ReactNode
   onBack: () => void
   onNewProp?: () => void
+  onOpenMaterial?: (name: string) => void
 }
 
 export function RoomEditor(props: EditorProps) {
@@ -109,7 +113,7 @@ export function RoomEditor(props: EditorProps) {
   </div>
 }
 
-function RoomWork({ gameId, name, title, tabs, actions, form, loaded, onBack, onNewProp, onReload, onRecover }: EditorProps & {
+function RoomWork({ gameId, name, title, tabs, actions, form, loaded, onBack, onNewProp, onOpenMaterial, onReload, onRecover }: EditorProps & {
   loaded: RoomSnapshot
   onReload: () => void; onRecover: (draft: string, choice?: RoomRecoveryChoice) => Promise<void>
 }) {
@@ -751,6 +755,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, onBack, on
   const stageHintId = useId()
   const publishTitleId = useId()
   const publishCopyId = useId()
+  const materialsId = useId()
+  const materialBlockers = initial.materialBlockers ?? []
+  const materialChanges = initial.changedMaterials ?? []
   const fallbackHintId = useId()
   const shortcutsId = useId()
   const terrainName = hoverTerrain !== null && hoverTerrain >= 0 ? mapTerrainName(map.terrains[hoverTerrain], hoverTerrain) : ''
@@ -758,12 +765,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, onBack, on
   return <div className="review-screen room-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: '에셋', onClick: onBack }} title={title ?? name} meta={`맵 · ${settings.size.join('×')}칸`}
       status={justPublished ? { word: published ? '게임에 넣었습니다' : '게임에 넣는 동안 바뀐 최신 작업 파일을 열었습니다.', live: true, wrap: true }
-        : registered ? { word: roomRegistrationBlocked, wrap: true } : { word: gameState }}
+        : materialChanges.length ? { word: roomMaterialNotice(materialChanges), wrap: true }
+          : registered ? { word: roomRegistrationBlocked, wrap: true } : { word: gameState }}
       actions={<>{actions}<div className="room-publish">
         {needsPassCheck && <><span id={passHintId}>걸을 수 있는 칸을 확인하세요.</span>
           <Button disabled={locked || saving} onClick={confirmPass}>통행 확인</Button></>}
-        <Button disabled={locked || saving || needsPassCheck || registered}
-          aria-describedby={needsPassCheck ? passHintId : undefined} onClick={() => publishDialog.current?.showModal()}>게임에 넣기</Button>
+        {!registered && materialBlockers.length > 0 && <div id={materialsId}>{materialBlockers.map(({ name, message, pending }) =>
+          <p className="caption" key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>}
+        <Button disabled={locked || saving || needsPassCheck || registered || materialBlockers.length > 0}
+          aria-describedby={needsPassCheck ? passHintId : !registered && materialBlockers.length ? materialsId : undefined} onClick={() => publishDialog.current?.showModal()}>게임에 넣기</Button>
       </div></>} />
     {!registered && <dialog ref={publishDialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={publishTitleId} aria-describedby={publishCopyId}>
       <form onSubmit={(event) => {

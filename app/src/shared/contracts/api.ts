@@ -116,7 +116,7 @@ export interface MakerApi {
   /** The 만드는 중 group, sorted by name. */
   makerMapAssets(gameId: string): Promise<MapAssets>
   makerRoomOpen(gameId: string, room: string, draft?: string, choice?: RoomRecoveryChoice): Promise<RoomSnapshot>
-  makerRoomCreate(gameId: string, source: string, room: string, size: Point, displayName?: string): Promise<ActionResult>
+  makerRoomCreate(gameId: string, source: string, room: string, size: Point, displayName?: string, copyPerimeter?: boolean): Promise<ActionResult>
   makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement, confirm: boolean): Promise<RoomSave>
   makerRoomDraft(gameId: string, room: string, session: string, placement: RoomPlacement | null, base: RoomPlacement): RoomDraftResult
   makerRoomScene(gameId: string, room: string, revision: string): Promise<RoomSceneResult>

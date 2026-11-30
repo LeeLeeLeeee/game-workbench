@@ -5,6 +5,7 @@ import type { MakeJob } from '../maker/job'
 import type { CameraView, ReadyAssetKind } from '../maker/kinds'
 import type { SideSkeleton } from '../maker/projection'
 import type { RequestSet } from '../maker/requests'
+import type { MapMaterialBlocker, RoomMaterialChange } from '../maker/room'
 import type { Problem } from '../maker/result'
 import type { BodyKind, Skeleton } from '../maker/skeleton3d'
 import type { StepId } from '../maker/steps'
@@ -24,6 +25,10 @@ export type MakerActionResult = { ok: true; autoRun?: AutoRun; register?: MakerR
 export type MakerRegistrationBackup = { path: string; backup: string }
 
 export type MakerRegistrationResult = { ok: true; backups?: MakerRegistrationBackup[] } | { ok: false; message: string }
+export function roomMaterialNotice(changes: RoomMaterialChange[]): string {
+  return `재료가 바뀜 · ${changes.map(({ kind, name }) => `${kind === 'wall' ? '벽 세트' : '타일셋'} ${name}`).join(', ')}`
+}
+
 export const ROOM_UPDATE_NOTICE = '제작본이 게임보다 새로움 · 게임에 다시 넣으세요'
 
 export type MakeListState = 'draft' | 'active' | 'review' | 'attention' | 'ready'
@@ -59,6 +64,8 @@ export interface MaterialRegistrationPreview {
 /** The detail pane for an asset being made: 종류별 설정 → 기준 → 요청 → 제작. Re-read on a `maker` change event. */
 export interface MakerView {
   canOpenAseprite?: boolean
+  mapMaterialBlockers?: MapMaterialBlocker[]
+  changedRoomMaterials?: RoomMaterialChange[]
   registration?: MaterialRegistrationPreview
   char: string
   displayName?: string

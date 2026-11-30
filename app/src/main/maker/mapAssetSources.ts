@@ -1,3 +1,4 @@
+import type { MapMaterialBlocker } from '../../shared/maker/room'
 import { PNG } from 'pngjs'
 import { MAP_ASSET_FIELDS, fitsMap, mapAssetChoices, type MapAssets, type MapSettings, type MapTerrain } from '../../shared/maker/map'
 import { isRecord } from '../../shared/validators'
@@ -9,15 +10,17 @@ export type MapAssetSources = Pick<MakeAssetRepo, 'listChars' | 'readSpec' | 're
 
 export type MapMaterialSources = MapAssetSources & RegisteredMapMaterialReader
 
-type MapMaterialBlocker = { name: string; message: string }
-export function mapMaterialBlockers(store: MapMaterialSources, map: MapSettings, assets = listMapAssets(store)): MapMaterialBlocker[] {
-  const options = mapAssetChoices(assets, map)
+export function mapMaterialBlockers(store: MapMaterialSources, map: MapSettings): MapMaterialBlocker[] {
+  const names = [...new Set([...map.tilesets, ...(map.wallSets ?? [])])]
+  if (!names.length) return []
   const makerNames = new Set(store.listChars())
+  const assets = listMapAssets(store, names.filter((name) => makerNames.has(name)))
+  const options = mapAssetChoices(assets, map)
   return MAP_ASSET_FIELDS.flatMap(({ key, label }) => {
     if (key === 'props') return []
     return (map[key] ?? []).flatMap((name) => {
       const asset = options[key].find((entry) => entry.name === name)
-      if (asset) return asset.pending ? [{ name, message: `${label} ${name}이 아직 확정 전입니다.` }] : []
+      if (asset) return asset.pending ? [{ name, pending: true as const, message: `${label} ${name}이 아직 확정 전입니다.` }] : []
       // An exported map can keep using a registered material after its maker folder is gone.
       if (!makerNames.has(name) && hasRegisteredMaterial(store, name, key, map)) return []
       return [{ name, message: `${label} ${name}을 다시 완성한 뒤 맵을 확정하세요.` }]
@@ -122,7 +125,7 @@ export function mapPureTiles(store: Pick<MakeMediaPort, 'readImage'>, name: stri
 }
 
 /** Same-game resources with readable final output. Props still need approval before selection. */
-export function listMapAssets(store: MapAssetSources): MapAssets {
+export function listMapAssets(store: MapAssetSources, names = store.listChars()): MapAssets {
   const wallSets: NonNullable<MapAssets['wallSets']> = []
   const result: MapAssets = { tilesets: [], props: [] }
   const readImage = (name: string, file: string): PNG | null => {
@@ -133,7 +136,7 @@ export function listMapAssets(store: MapAssetSources): MapAssets {
     const png = readImage(name, file)
     return png?.width === size[0] && png.height === size[1]
   }
-  for (const name of store.listChars()) {
+  for (const name of names) {
     try {
       // Wall specifications are also readable while the maker's wall workflow ships separately.
       const raw = store.readJson(name, 'spec.json')

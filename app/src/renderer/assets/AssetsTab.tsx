@@ -422,9 +422,9 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     setCreatingRoom((open) => !open)
     setViewTab('room')
   }}>이 방으로 새 방</Button>
-  if (isMap && newRoom) return <RoomEditor key={newRoom} gameId={gameId} name={newRoom} onNewProp={onNewProp} onBack={() => { setNewRoom(null); onReload() }} />
+  if (isMap && newRoom) return <RoomEditor key={newRoom} gameId={gameId} name={newRoom} onNewProp={onNewProp} onOpenMaterial={onMake} onBack={() => { setNewRoom(null); onReload() }} />
   if (isMap && viewTab === 'room') return <RoomEditor key={character.name} gameId={gameId} name={character.name} title={title}
-    tabs={tabs} actions={createRoomButton} onNewProp={onNewProp} onBack={onLibrary} form={creatingRoom ? (sourceSize) => <NewRoomForm gameId={gameId}
+    tabs={tabs} actions={createRoomButton} onNewProp={onNewProp} onOpenMaterial={onMake} onBack={onLibrary} form={creatingRoom ? (sourceSize) => <NewRoomForm gameId={gameId}
       source={character.name} sourceTitle={title} sourceSize={sourceSize} onCancel={() => setCreatingRoom(false)} onCreated={(name) => {
         setCreatingRoom(false)
         if (onMake) onMake(name)

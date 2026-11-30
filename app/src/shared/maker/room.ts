@@ -16,11 +16,16 @@ export interface RoomActorImage { image: RoomImage; anchor: Point; file: string 
 export interface RoomScene { path: string; version: number; revision: string; content?: string }
 export type RoomSceneResult = { ok: true; scene: RoomScene } | { ok: false; message: string }
 export type RoomItem = { kind: 'prop' | 'actor'; index: number }
+export interface MapMaterialBlocker { name: string; message: string; pending?: true }
+export interface RoomMaterialChange { kind: 'tileset' | 'wall'; name: string }
+
 export interface RoomSnapshot {
   revision: string
   settings: MapSettings
   placement: RoomPlacement
   registered: boolean
+  changedMaterials?: RoomMaterialChange[]
+  materialBlockers?: MapMaterialBlocker[]
   inGame: boolean
   tiles: Record<string, RoomTiles>
   unlinked: string[]

@@ -16,6 +16,8 @@ import { withRegistrationLock } from '../assets/registrationTransaction'
 import { hasRoomRegistration, registeredDirectory, registerMake } from '../assets/transfer'
 import { readJsonOptional, sha256, sha256File, writeJsonAtomic } from '../infra/jsonStore'
 import { assertSafeSegment, resolveInside } from '../infra/pathGuard'
+import { mapMaterialBlockers } from './mapAssetSources'
+import { captureRoomMaterialRevisions, installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { roomResources } from './roomResources'
 import { createMakeStore } from './store'
@@ -184,6 +186,8 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     : equal(fallback.walls, placement.walls) && equal(fallback.wallPieces, placement.wallPieces))
   const snapshot: RoomSnapshot = {
     revision: openedRevision, settings, placement, registered: hasRoomRegistration(game, name),
+    changedMaterials: installedRoomMaterialChanges(game, name, settings),
+    materialBlockers: mapMaterialBlockers(createMakeStore(game), settings),
     inGame: isRecord(inGame) && sameRoom(inGame, placement),
     tiles: resources.tiles, props: resources.props, actors: resources.actors, wallSets: resources.wallSets,
     scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), unlinked, tilesetReviews: resources.tilesetReviews,
@@ -656,6 +660,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
       const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, ...data } = room.placement
       if (passCheck) throw new Error('지형의 통행을 먼저 확인하세요.')
+      if (room.materialBlockers?.length) throw new Error(room.materialBlockers.map(({ message }) => message).join(' '))
       if (room.warnings.length) throw new Error(room.warnings.join(' '))
       if (room.unlinked.length > 0) throw new Error('사용할 타일셋의 위·아래 지형을 먼저 연결하세요.')
       const map = writeMapOutput(data, roomFootprints(room.props))
@@ -667,7 +672,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       if (!equal(working.pass, map.pass)) writeJsonAtomic(files.placement, { ...working, pass: map.pass })
       writePng(files.inMaker('map-ground.png'), image)
       writePng(files.inMaker('map-preview.png'), preview.image)
-      writeJsonAtomic(files.inMaker('map.json'), { ...map, preview: preview.geometry, missingTilesets, junctions })
+      writeJsonAtomic(files.inMaker('map.json'), { ...map, preview: preview.geometry, missingTilesets, junctions, materialRevisions: captureRoomMaterialRevisions(game, map) })
       const now = new Date().toISOString()
       writeJsonAtomic(files.inMaker('status.json'), statusRecord(resolveInside(game, files.maker), name, now, true))
     })
