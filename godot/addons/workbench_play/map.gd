@@ -91,6 +91,15 @@ var _height_step := 0
 var _closed_edges: Array[PackedVector2Array] = []
 var _closed_edge_cells: Array = []
 var _height_pieces: Array[HeightPiece] = []
+## Shadow casters this frame ({foot, runs}) and last frame's stamp rectangles, so only the height pieces a moving shadow
+## touches are redrawn (W6-B height review P2-9).
+var _casters: Array[Dictionary] = []
+var _caster_rects: Dictionary[int, Rect2i] = {}
+## Nodes that cast a shadow (props and added actors) and the added actors, kept so the room does not scan all its
+## children every frame; and the height pieces by cell (P2-9).
+var _shadow_nodes: Array[Node2D] = []
+var _actors: Array[Node2D] = []
+var _pieces_by_cell: Dictionary[Vector2i, Array] = {}
 var _lifted: Dictionary[Node2D, Dictionary] = {}
 ## Problems the last open() met in a room with heights, one Korean line each, for the preview screen (also printed in
 ## English to the output).
@@ -133,6 +142,8 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	_shadow_stamps.clear()
 	_lights.clear()
 	_wall_pieces.clear()
+	_casters.clear()
+	_caster_rects.clear()
 	# Actors stay registered across rooms; their pictures take the new room's heights right below (review P2-5).
 	for actor in _lifted.keys():
 		if not is_instance_valid(actor) or actor.get_parent() != self or not is_instance_valid(_lifted[actor].picture):
@@ -193,6 +204,7 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 		sprite.z_index = (1 if prop.get("front", false) else -2) if view == "side" else 0
 		if view == "quarter" and sprite.texture != null:
 			sprite.set_meta(SHADOW_FOOTPRINT, Vector2i(footprint))
+			_shadow_nodes.append(sprite)
 			_add_light(sprite, meta.get("light"))
 		sprite.set_meta("map_order", int(prop.order))
 		_add_room_node(sprite)
@@ -352,6 +364,9 @@ func spots(tag: String) -> Array[Vector2]:
 func add_actor(actor: Node2D, order: int = -1, picture: Node2D = null) -> void:
 	actor.set_meta(SHADOW_FOOTPRINT, Vector2i.ONE)
 	actor.set_meta(ACTOR, true)
+	if not _shadow_nodes.has(actor):
+		_shadow_nodes.append(actor)
+		_actors.append(actor)
 	if picture != null and (picture is Sprite2D or picture is AnimatedSprite2D) and actor.is_ancestor_of(picture):
 		actor.y_sort_enabled = true
 		_lifted[actor] = {"picture": picture, "position": picture.position, "offset": picture.get("offset")}
@@ -367,14 +382,16 @@ func add_actor(actor: Node2D, order: int = -1, picture: Node2D = null) -> void:
 			return
 
 func _process(_delta: float) -> void:
+	if not _height_pieces.is_empty() and _shadow_ground != null:
+		_update_casters()
 	for actor in _lifted.keys():
 		if is_instance_valid(actor) and actor.get_parent() == self:
 			_lift(actor)
 		else:
 			_lifted.erase(actor)
 	if not _levels.is_empty():
-		for child in get_children():
-			if child.has_meta(ACTOR) and not _lifted.has(child) and not child.has_meta(&"workbench_warned") and height_at(child.position) > 0.0:
+		for child in _actors:
+			if is_instance_valid(child) and child.get_parent() == self and not _lifted.has(child) and not child.has_meta(&"workbench_warned") and height_at(child.position) > 0.0:
 				child.set_meta(&"workbench_warned", true)
 				push_warning("%s stands on a raised floor but was added without its picture; use add_actor(root, order, picture) to draw it at that height." % child.name)
 	for actor in _ghosts.keys():
@@ -459,7 +476,7 @@ func _sync_ghost(actor: Node2D, mask: GhostMask) -> void:
 	for piece in _wall_pieces:
 		if piece.sort_y > _actor_sort(actor) and piece.rect.intersects(bounds):
 			front.append(piece)
-	for piece in _height_pieces:
+	for piece: HeightPiece in _pieces_near(bounds):
 		if piece.position.y > _actor_sort(actor) and piece.bounds().intersects(bounds):
 			front.append({"sort_y": piece.position.y, "paint": piece.paint})
 	mask.visible = not front.is_empty()
@@ -654,11 +671,20 @@ func _game_palette() -> PackedColorArray:
 		colors.append(Color8(rgb.x, rgb.y, rgb.z))
 	return colors
 
+## The props and actors in the room now that cast a shadow, in child order.
+func _shadow_casters() -> Array[Node2D]:
+	_shadow_nodes = _shadow_nodes.filter(func(node: Node2D) -> bool: return is_instance_valid(node) and node.get_parent() == self)
+	_actors = _actors.filter(func(node: Node2D) -> bool: return is_instance_valid(node) and node.get_parent() == self)
+	var casters: Array[Node2D] = []
+	for node in _shadow_nodes:
+		if node.is_visible_in_tree():
+			casters.append(node)
+	casters.sort_custom(func(a: Node2D, b: Node2D) -> bool: return a.get_index() < b.get_index())
+	return casters
+
 func _draw_shadows() -> void:
 	var bounds := Rect2i(Vector2i.ZERO, _shadow_ground.get_size())
-	for child in get_children():
-		if not child.has_meta(SHADOW_FOOTPRINT) or not child.is_visible_in_tree():
-			continue
+	for child in _shadow_casters():
 		var footprint: Vector2i = child.get_meta(SHADOW_FOOTPRINT)
 		if not _shadow_stamps.has(footprint):
 			_shadow_stamps[footprint] = _make_shadow(footprint)
@@ -669,6 +695,58 @@ func _draw_shadows() -> void:
 			var rect := Rect2(Rect2i(run.position + foot, run.size).intersection(bounds))
 			if rect.has_area():
 				_shadow_layer.draw_texture_rect_region(_shadow_ground, rect, rect)
+
+## Collects this frame's shadow casters and redraws the height pieces whose tops a shadow entered, moved on or left.
+func _update_casters() -> void:
+	_casters.clear()
+	var rects: Dictionary[int, Rect2i] = {}
+	for child in _shadow_casters():
+		var footprint: Vector2i = child.get_meta(SHADOW_FOOTPRINT)
+		if not _shadow_stamps.has(footprint):
+			_shadow_stamps[footprint] = _make_shadow(footprint)
+		var foot := Vector2i((child.get_meta(GROUND_FOOT, child.position) + Vector2(0.5, 0.5)).floor())
+		var runs: Array = _shadow_stamps[footprint]
+		_casters.append({"foot": foot, "runs": runs})
+		var rect := Rect2i(runs[0].position + foot, runs[0].size) if not runs.is_empty() else Rect2i(foot, Vector2i.ZERO)
+		for run: Rect2i in runs:
+			rect = rect.merge(Rect2i(run.position + foot, run.size))
+		rects[child.get_instance_id()] = rect
+	var changed: Array[Rect2i] = []
+	for id in rects:
+		if not _caster_rects.has(id) or _caster_rects[id] != rects[id]:
+			changed.append(rects[id])
+			if _caster_rects.has(id):
+				changed.append(_caster_rects[id])
+	for id in _caster_rects:
+		if not rects.has(id):
+			changed.append(_caster_rects[id])
+	_caster_rects = rects
+	# A top h px high shows the shadow stamped h px lower, so a stamp reaches pieces up to the highest top above it.
+	var reach := (HEIGHT_MAX_LEVEL + 1) * _height_step
+	for rect in changed:
+		var area := Rect2(rect.grow_side(SIDE_TOP, reach))
+		for piece: HeightPiece in _pieces_near(area):
+			if piece.has_tops() and piece.bounds().intersects(area):
+				piece.queue_redraw()
+
+## The height pieces that may draw inside a room rectangle: those of the cells whose ground diamond meets the rectangle
+## stretched down by the highest top.
+func _pieces_near(area: Rect2) -> Array:
+	if _pieces_by_cell.is_empty():
+		return []
+	var reach := (HEIGHT_MAX_LEVEL + 1) * _height_step
+	var grown := area.grow_side(SIDE_BOTTOM, reach)
+	var low := Vector2(INF, INF)
+	var high := -low
+	for corner in [grown.position, Vector2(grown.end.x, grown.position.y), Vector2(grown.position.x, grown.end.y), grown.end]:
+		var point := _cell_point(corner)
+		low = low.min(point)
+		high = high.max(point)
+	var found := []
+	for y in range(maxi(floori(low.y), 0), mini(floori(high.y), size.y - 1) + 1):
+		for x in range(maxi(floori(low.x), 0), mini(floori(high.x), size.x - 1) + 1):
+			found.append_array(_pieces_by_cell.get(Vector2i(x, y), []))
+	return found
 
 func _make_shadow(footprint: Vector2i) -> Array[Rect2i]:
 	var span := (footprint.x + footprint.y) * tile_size / 2.0
@@ -1025,9 +1103,20 @@ func _raise(sprite: Sprite2D, height: float) -> void:
 ## Raised floors and stairs as one y-sorted piece per cell (design.md 7-4, 7-6).
 func _build_heights(data: Dictionary, ground: Texture2D) -> void:
 	_height_pieces.clear()
+	_pieces_by_cell.clear()
 	if _levels.is_empty():
 		return
 	var faces := _height_faces(str(data.get("heightFaces", "")))
+	# One copy of the floor and of the side-face corner for every piece (W6-B height review P2-8).
+	var floor_image := ground.get_image()
+	if floor_image.is_compressed():
+		floor_image.decompress()
+	var corner: Image = null
+	if not faces.is_empty():
+		var atlas: Image = faces.texture.get_image()
+		if atlas.is_compressed():
+			atlas.decompress()
+		corner = atlas.get_region(Rect2i(Vector2i(faces.origin), Vector2i(tile_size, tile_size / 2 + _height_step)))
 	var colors := PackedColorArray()
 	for hex in data.get("shadowPalette", []):
 		if hex is String and Color.html_is_valid(hex):
@@ -1066,13 +1155,16 @@ func _build_heights(data: Dictionary, ground: Texture2D) -> void:
 				piece.name = "Height%d_%d" % [x, y] if band == top else "Height%d_%d_%d" % [x, y, band]
 				piece.room = self
 				piece.cell = cell
-				piece.ground = ground
-				piece.faces = faces
+				piece.floor_image = floor_image
+				piece.corner = corner
 				piece.rims = rims
 				piece.stair = stair
 				piece.band = band
 				piece.position = Vector2(0, cell_center(cell).y + band * HEIGHT_SORT_RATIO)
 				_height_pieces.append(piece)
+				if not _pieces_by_cell.has(cell):
+					_pieces_by_cell[cell] = []
+				_pieces_by_cell[cell].append(piece)
 				_add_room_node(piece)
 			var top_px := (level + (1 if not stair.is_empty() else 0)) * _height_step
 			_wall_top = minf(_wall_top, cell_center(cell).y - tile_size / 4.0 - top_px)
@@ -1132,8 +1224,8 @@ func _texture(path: String) -> Texture2D:
 class HeightPiece extends Node2D:
 	var room: Node2D
 	var cell: Vector2i
-	var ground: Texture2D
-	var faces: Dictionary
+	var floor_image: Image
+	var corner: Image
 	var rims: Array
 	var stair := ""
 	## The step band this piece draws: surfaces from `band` to `band` + step px above the ground (-1: all of them).
@@ -1145,12 +1237,14 @@ class HeightPiece extends Node2D:
 	var _owner := PackedInt32Array()
 	var _tops: Array = []
 
-	func _process(_delta: float) -> void:
-		queue_redraw()
-
 	func _draw() -> void:
 		paint(self, -position)
 		_shadows()
+
+	## Whether the piece shows any top a shadow can fall on.
+	func has_tops() -> bool:
+		_ensure()
+		return not _tops.is_empty()
 
 	func bounds() -> Rect2:
 		_ensure()
@@ -1258,17 +1352,8 @@ class HeightPiece extends Node2D:
 		var image := Image.create_empty(maxi(_size.x, 1), maxi(_size.y, 1), false, Image.FORMAT_RGBA8)
 		_owner.resize(maxi(_size.x, 1) * maxi(_size.y, 1))
 		_owner.fill(-1)
-		var floor_image := ground.get_image()
-		if floor_image.is_compressed():
-			floor_image.decompress()
-		var corner: Image = null
 		var t: int = room.tile_size
 		var step: int = room._height_step
-		if not faces.is_empty():
-			var atlas: Image = faces.texture.get_image()
-			if atlas.is_compressed():
-				atlas.decompress()
-			corner = atlas.get_region(Rect2i(Vector2i(faces.origin), Vector2i(t, t / 2 + step)))
 		for index in surfaces.size():
 			var surface: Dictionary = surfaces[index]
 			if band >= 0 and band_of(surface) != band:
@@ -1320,15 +1405,10 @@ class HeightPiece extends Node2D:
 		var shaded: Texture2D = room._shadow_ground
 		if shaded == null or _tops.is_empty():
 			return
-		for child in room.get_children():
-			if not child.has_meta(SHADOW_FOOTPRINT) or not child.is_visible_in_tree():
-				continue
-			var footprint: Vector2i = child.get_meta(SHADOW_FOOTPRINT)
-			if not room._shadow_stamps.has(footprint):
-				room._shadow_stamps[footprint] = room._make_shadow(footprint)
-			var foot := Vector2i((child.get_meta(GROUND_FOOT, child.position) + Vector2(0.5, 0.5)).floor())
+		for caster: Dictionary in room._casters:
+			var foot: Vector2i = caster.foot
 			for top: Dictionary in _tops:
-				for run: Rect2i in room._shadow_stamps[footprint]:
+				for run: Rect2i in caster.runs:
 					var y: int = foot.y + run.position.y - top.height - _origin.y
 					if y < 0 or y >= _size.y:
 						continue
