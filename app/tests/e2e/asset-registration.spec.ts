@@ -553,6 +553,7 @@ test('restores or copies a changed character basis from the registration screen'
   const entries = readdirSync(join(maker, '04-touch')).filter(name => !name.startsWith('_attempt-'))
   mkdirSync(archive)
   for (const name of entries) cpSync(join(maker, '04-touch', name), join(archive, name), { recursive: true })
+  writeFileSync(join(archive, '_attempt-character-inputs.json'), JSON.stringify({ version: 1, inputs: touch.inputs }))
   const png = PNG.sync.read(original)
   png.data[0] ^= 16
   const changed = PNG.sync.write(png)

@@ -184,6 +184,26 @@ def test_redo_archives_results_and_reopens_later_steps(char_dir):
     assert not (char_dir / "04-touch" / "base.png").exists()
 
 
+@pytest.mark.parametrize("step", ["04-touch", "06-parts"])
+def test_character_archives_recorded_inputs_not_modified_current_inputs(new_char, step):
+    status.prepare(new_char, now=NOW)
+    for name in status.STEP_INPUTS[step]:
+        path = new_char / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("confirmed")
+    out = new_char / step / "result.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(b"result")
+    status.finish(new_char, step, "done", outputs=[{"file": f"{step}/result.png", "label": "result"}], now=NOW)
+    record = status.read_status(new_char)["steps"][step]
+    assert record["inputs"]
+    (new_char / status.STEP_INPUTS[step][0]).write_text("changed")
+    status.archive(new_char, step, record, {"kind": "character"})
+    archive = new_char / step / "_attempt-1"
+    assert read(archive / "_attempt-character-inputs.json") == {"version": 1, "inputs": record["inputs"]}
+    assert (archive / "result.png").read_bytes() == b"result"
+
+
 def test_finish_records_the_picked_design_as_the_02_input(char_dir):
     shutil.copy(FIXTURE / "status.01-pick.json", char_dir / "status.json")
     decide(char_dir, 1)

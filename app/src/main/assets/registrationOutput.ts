@@ -166,7 +166,8 @@ export function outputContract(
   final: { id: string; state: string; outputs: readonly { file: string }[] },
   readManifest: () => unknown = () => registrationJson(game, `${maker}/asset.json`),
   mapGround = final.outputs.some(output => output.file === 'map-ground.png'),
-  readRig: () => unknown = () => registrationJson(game, `${maker}/${CHARACTER_RIG}`)
+  readRig: () => unknown = () => registrationJson(game, `${maker}/${CHARACTER_RIG}`),
+  readHash: (source: string) => string | null = source => registrationHash(game, `${maker}/${source}`)
 ): RegistrationContract {
   const paths = new Map<string, ContractPath>()
   const issues: string[] = []
@@ -224,7 +225,7 @@ export function outputContract(
       return { ...file, sha256: hash }
     }
     try {
-      hash = registrationHash(game, `${maker}/${file.source}`)
+      hash = readHash(file.source)
       if (hash === null) issues.push(`제작 파일이 없습니다: ${file.source}`)
     } catch (error) {
       issues.push(String(error))

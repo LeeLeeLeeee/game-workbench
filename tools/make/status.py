@@ -239,6 +239,9 @@ def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False
     elif paint:
         from map_terrain import archive_paint
         note = archive_paint(d, out / paint, dest / paint, spec, rec.get("inputs", {}), without_colour=without_colour)
+    if moves and spec.get("kind") == "character" and step in ("04-touch", "06-parts") and rec.get("inputs"):
+        dest.mkdir(parents=True, exist_ok=True)
+        write_json_atomic(dest / "_attempt-character-inputs.json", {"version": 1, "inputs": rec["inputs"]})
     for p, target in moves:
         # Preserve the hand-edited atlas and the last exported copy when they share a name.
         if step == "05-tileset" and p.parent != out and target.exists():

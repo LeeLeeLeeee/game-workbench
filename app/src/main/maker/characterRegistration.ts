@@ -1,4 +1,4 @@
-import { cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
 import { parseChecks, parseStatus } from '../../shared/maker/files'
 import type { MakerActionResult, MakerView } from '../../shared/types'
@@ -9,8 +9,12 @@ import {
   outputContract, registrationBytes, registrationHash, registrationJson, registrationPath, rigPartNames
 } from '../assets/registrationOutput'
 import { registeredDirectory } from '../assets/registeredDirectory'
-import { attemptCandidates, readRegistration, REGISTRATION_MARKER } from '../assets/registrationState'
+import { attemptCandidates, pendingRegistration, readRegistration, REGISTRATION_MARKER } from '../assets/registrationState'
 import { withRegistrationLock } from '../assets/registrationTransaction'
+import {
+  changedCharacterInputs, characterArchiveInputs, characterAttempt, parseCharacterInputs, prepareCharacterEdit,
+  publishCharacterRestore, recoverCharacterEdit, type CharacterEditCheckpoint, type CharacterStep
+} from './characterEditTransaction'
 import { createMakeStore, makeDir } from './store'
 import { getMake } from './usecases'
 
@@ -19,8 +23,9 @@ type View = Omit<MakerView, 'runCommands'>
 function inspect(game: string, view: View) {
   const final = view.job.steps.at(-1)
   if (view.job.kind !== 'character' || !final || view.fileProblem || view.stale || view.job.broken) return
-  const source = final.id === '04-touch' ? 'base.png' : final.id === '06-parts' ? 'recompose.png' : null
-  if (!source) return
+  const step = final.id
+  if (step !== '04-touch' && step !== '06-parts') return
+  const source = step === '04-touch' ? 'base.png' : 'recompose.png'
   const dir = relative(game, registeredDirectory(game, view.char))
   const state = readRegistration(game, view.dir, view.char, dir)
   if (state.state !== 'v2' || state.record.kind !== 'character') return
@@ -30,13 +35,58 @@ function inspect(game: string, view: View) {
   const next = final.canConfirm || final.state === 'done' ? registrationHash(game, `${stage}/${source}`) : null
   const current = installed === null && next !== null ? registrationHash(game, dir + '/기준그림.png') : null
   const reason = next !== null && next !== (installed ?? current) ? characterBasisProblem(motions) : undefined
-  return { dir, motions, stage, source, installed, final, reason }
+  return { dir, motions, stage, step, source, installed, final, record: state.record, reason }
 }
 
-function matchingAttempt(game: string, view: View, info: NonNullable<ReturnType<typeof inspect>>) {
-  const { final, source, installed } = info
-  return attemptCandidates(game, view.dir, final.id, source, installed, final.attempt)
-    .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0]
+type RegistrationInfo = NonNullable<ReturnType<typeof inspect>>
+
+function archivedOutputProblem(game: string, view: View, info: RegistrationInfo, archive: string) {
+  const { step, source, record } = info
+  const final = { id: step, state: 'done', outputs: [{ file: step + '/' + source }] }
+  const { files, issues } = outputContract(game, view.dir, view.char, 'character', final, () => undefined, false,
+    () => registrationJson(game, archive + '/rig.json'), path => registrationHash(game, archive + '/' + path.slice(step.length + 1)))
+  const expected = Object.entries(record.files).filter(([, file]) =>
+    file.state === 'active' && file.role !== 'reference' && file.source.startsWith(step + '/'))
+  const unmatched = files.filter(file => {
+    const original = record.files[file.path]
+    return !original || original.state !== 'active' || original.role !== file.role ||
+      original.source !== file.source || original.sha256 !== file.sha256
+  }).map(file => file.source)
+  for (const [path, file] of expected) {
+    if (!files.some(output => output.path === path)) unmatched.push(file.source)
+  }
+  const problems = [...unmatched, ...issues]
+  if (problems.length) return `등록할 때와 다른 제작 파일이 있습니다. ${problems.join(' · ')}`
+}
+
+function archivedInputs(game: string, view: View, step: CharacterStep, archive: string) {
+  const raw = registrationJson(game, archive + '/' + characterArchiveInputs)
+  const inputs = isRecord(raw) && raw.version === 1 ? parseCharacterInputs(raw.inputs) : undefined
+  const required = step === '04-touch' ? ['03-clean/clean.png'] : ['04-touch/base.png', 'skeleton.json', '05-joints/fit.json']
+  if (!inputs || !required.every(path => Object.hasOwn(inputs, path))) {
+    throw new Error('이전 시도의 기준 입력 기록이 없어 되돌릴 수 없습니다. 바뀐 그림을 새 이름으로 복사할 수 있습니다.')
+  }
+  const changed = changedCharacterInputs(game, view.dir, inputs)
+  if (changed.length) throw new Error(`이전 시도와 기준 입력이 다릅니다. ${changed.join(' · ')} 파일을 등록할 때로 되돌리거나 새 이름으로 복사하세요.`)
+  return inputs
+}
+
+function matchingAttempt(game: string, view: View, info: RegistrationInfo) {
+  const { step, final, source, installed } = info
+  const candidates = attemptCandidates(game, view.dir, step, source, installed, final.attempt)
+    .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
+  let problem: string | undefined
+  for (const candidate of candidates) {
+    const archive = view.dir + '/' + dirname(candidate)
+    try {
+      const different = archivedOutputProblem(game, view, info, archive)
+      if (different) throw new Error(different)
+      return { archive, inputs: archivedInputs(game, view, step, archive) }
+    } catch (error) {
+      problem ??= error instanceof Error ? error.message : String(error)
+    }
+  }
+  return { problem: problem ?? '이전 시도에서 등록할 때 그림과 같은 파일을 찾지 못했습니다.' }
 }
 
 export function characterRegistrationReview(game: string, view: View): MakerView['characterRegistration'] {
@@ -44,8 +94,9 @@ export function characterRegistrationReview(game: string, view: View): MakerView
     const info = inspect(game, view)
     if (!info) return
     const { dir, motions, final, reason } = info
-    const basis = reason && { reason, canRestore: matchingAttempt(game, view, info) !== undefined }
-    if (final.id !== '06-parts' || !final.canConfirm) return { motions, basis: basis || undefined }
+    const candidate = reason ? matchingAttempt(game, view, info) : undefined
+    const basis = reason ? { reason, canRestore: !!candidate?.archive, restoreProblem: candidate?.problem } : undefined
+    if (final.id !== '06-parts' || !final.canConfirm) return { motions, basis }
     const rig = registrationJson(game, view.dir + '/' + CHARACTER_RIG)
     const partChanges = Object.fromEntries(rigPartNames(rig).flatMap(part => {
       const path = `06-parts/layers/${part}.png`
@@ -56,7 +107,7 @@ export function characterRegistrationReview(game: string, view: View): MakerView
       const changed = changedPngPixels(current, next)
       return changed === undefined ? [] : [[part, changed === null ? '크기 바뀜' : changed === 0 ? '그대로' : `바뀜(${changed}칸)`]]
     }))
-    return { motions, basis: basis || undefined, partChanges }
+    return { motions, basis, partChanges }
   } catch {
     // Unreadable work files are reported by the step or registration preview.
     return undefined
@@ -81,11 +132,13 @@ function copyFiles(from: string, to: string, skip: (path: string) => boolean = (
   } })
 }
 
-function changeBasis(game: string, char: string, action: (view: View, info: NonNullable<ReturnType<typeof inspect>>) => MakerActionResult): MakerActionResult {
+function changeBasis(game: string, char: string, action: (view: View, info: RegistrationInfo) => MakerActionResult): MakerActionResult {
   try {
-    const view = currentView(game, char)
+    if (typeof char !== 'string' || !ASSET_NAME.test(char)) throw new Error('제작 이름을 확인하세요.')
+    const maker = relative(game, join(makeDir(game), char))
     const dir = relative(game, registeredDirectory(game, char))
-    return withRegistrationLock(game, view.dir, dir, () => {
+    return withRegistrationLock(game, maker, dir, () => {
+      recoverCharacterEdit(game, maker, char)
       const latest = currentView(game, char)
       const info = inspect(game, latest)
       if (!info?.reason) throw new Error('등록을 막는 기준 그림 변경이 있는지 제작 화면에서 다시 확인하세요.')
@@ -96,126 +149,131 @@ function changeBasis(game: string, char: string, action: (view: View, info: NonN
   }
 }
 
-export function restoreCharacterBasis(game: string, char: string): MakerActionResult {
+export function restoreCharacterBasis(game: string, char: string, checkpoint?: CharacterEditCheckpoint): MakerActionResult {
   return changeBasis(game, char, (view, info) => {
     const candidate = matchingAttempt(game, view, info)
-    if (!candidate) throw new Error('이전 시도에서 등록할 때 그림과 같은 파일을 찾지 못했습니다.')
-    const { stage, final, source, installed } = info
+    if (!candidate.archive) throw new Error(candidate.problem)
+    const { stage, final, step, source } = info
+    const statusBytes = registrationBytes(game, view.dir + '/status.json')
+    const status = parseStatus(statusBytes && JSON.parse(statusBytes.toString('utf8')))
+    if (!status.ok || !statusBytes) throw new Error('제작 상태 기록을 읽을 수 없습니다.')
+    const work = prepareCharacterEdit(game, char)
+    const archive = registrationPath(game, candidate.archive).path
+    const restored = work + '/staged/' + step
+    copyFiles(archive, registrationPath(game, restored).path, path =>
+      dirname(path) === archive && basename(path).startsWith('_attempt-'))
+    const different = archivedOutputProblem(game, view, info, restored)
+    if (different) throw new Error(different)
+
     const folder = registrationPath(game, stage).path
-    const archive = dirname(registrationPath(game, view.dir + '/' + candidate).path)
-    const statusPath = registrationPath(game, view.dir + '/status.json').path
-    const status = parseStatus(registrationJson(game, view.dir + '/status.json'))
-    if (!status.ok) throw new Error('제작 상태 기록을 읽을 수 없습니다.')
-    const temporary = mkdtempSync(join(dirname(folder), '.basis-'))
-    const restored = join(temporary, final.id)
-    const previous = join(temporary, 'previous')
-    let movedOriginal = false
-    try {
-      copyFiles(archive, restored)
-      for (const entry of readdirSync(folder).filter(name => name.startsWith('_attempt-'))) {
-        copyFiles(join(folder, entry), join(restored, entry))
-      }
-      const names = new Set(readdirSync(restored))
-      let attempt = final.attempt
-      while (names.has(`_attempt-${attempt}`)) attempt++
-      const archiveCurrent = join(restored, `_attempt-${attempt}`)
-      mkdirSync(archiveCurrent)
-      for (const entry of readdirSync(folder).filter(name => !name.startsWith('_attempt-'))) {
-        copyFiles(join(folder, entry), join(archiveCurrent, entry))
-      }
-      const stagingPath = view.dir + '/' + basename(temporary)
-      const restoredPath = stagingPath + '/' + final.id
-      if (registrationHash(game, restoredPath + '/' + source) !== installed) {
-        throw new Error('이전 시도의 그림이 바뀌었습니다. 제작 화면을 다시 열어 확인하세요.')
-      }
-      const checks = parseChecks(registrationJson(game, restoredPath + '/checks.json'))
-      const record = status.value.steps[final.id]
-      const outputs = record.outputs.filter(output => output.file.startsWith(final.id + '/') &&
-        registrationPath(game, restoredPath + '/' + output.file.slice(final.id.length + 1)).stat?.isFile())
-      if (!outputs.some(output => output.file === final.id + '/' + source)) {
-        outputs.unshift({ file: final.id + '/' + source, label: '기준 그림' })
-      }
-      const { issues } = outputContract(game, stagingPath, view.char, 'character', { id: final.id, state: 'done', outputs })
-      if (issues.length) throw new Error(`이전 시도의 제작 파일을 확인하세요. ${issues.join(' · ')}`)
-      const stamp = new Date().toISOString()
-      status.value.updatedAt = stamp
-      status.value.steps[final.id] = { ...record, attempt: attempt + 1, state: 'done', endedAt: stamp,
-        outputs, checks, message: null, inputs: undefined }
-      renameSync(folder, previous)
-      movedOriginal = true
-      try {
-        renameSync(restored, folder)
-        writeJsonAtomic(statusPath, status.value)
-        movedOriginal = false
-      } catch (error) {
-        if (lstatSync(folder, { throwIfNoEntry: false })) renameSync(folder, restored)
-        renameSync(previous, folder)
-        movedOriginal = false
-        throw error
-      }
-      return { ok: true, notice: '등록할 때 그림을 제작 결과로 되살렸습니다. 방금 그림은 이전 시도에 보관했습니다.' }
-    } finally {
-      // If rollback itself fails, leave the original folder available in the temporary directory.
-      if (!movedOriginal) rmSync(temporary, { recursive: true, force: true })
+    const names = new Set(readdirSync(folder))
+    let attempt = final.attempt
+    while (names.has(`_attempt-${attempt}`)) attempt++
+    const checks = parseChecks(registrationJson(game, restored + '/checks.json'))
+    const record = status.value.steps[step]
+    const outputs = record.outputs.filter(output => output.file.startsWith(step + '/') &&
+      registrationPath(game, restored + '/' + output.file.slice(step.length + 1)).stat?.isFile())
+    if (!outputs.some(output => output.file === step + '/' + source)) {
+      outputs.unshift({ file: step + '/' + source, label: '기준 그림' })
     }
+    const stamp = new Date().toISOString()
+    status.value.updatedAt = stamp
+    status.value.steps[step] = { ...record, attempt: attempt + 1, state: 'done', endedAt: stamp,
+      outputs, checks, message: null, inputs: candidate.inputs }
+    writeJsonAtomic(registrationPath(game, work + '/status.next').path, status.value)
+    if (record.inputs) writeJsonAtomic(registrationPath(game, work + '/archive-inputs.json').path, { version: 1, inputs: record.inputs })
+
+    publishCharacterRestore(game, view.dir, work,
+      { step, archive: `_attempt-${attempt}`, beforeStatus: sha256(statusBytes), inputs: candidate.inputs }, checkpoint)
+    return { ok: true, notice: '등록할 때 그림을 제작 결과로 되살렸습니다. 방금 그림은 이전 시도에 보관했습니다.' }
   })
 }
 
-export function copyCharacterForRegistration(game: string, char: string, name: string): MakerActionResult {
+export function copyCharacterForRegistration(game: string, char: string, name: string, checkpoint?: CharacterEditCheckpoint): MakerActionResult {
   return changeBasis(game, char, view => {
     if (typeof name !== 'string' || !ASSET_NAME.test(name)) throw new Error('새 이름은 영문 소문자로 시작하고 영문 소문자, 숫자, 밑줄을 써서 2~32자로 입력하세요.')
     if (name === char) throw new Error('제작이나 게임에서 이미 쓰는 이름입니다. 다른 이름을 입력하세요.')
     const maker = relative(game, join(makeDir(game), name))
     const dir = relative(game, registeredDirectory(game, name))
     return withRegistrationLock(game, maker, dir, () => {
+      recoverCharacterEdit(game, maker, name)
+      if (pendingRegistration(game, maker, dir)) throw new Error('이 이름의 중단된 등록을 복구한 뒤 시도하세요.')
       const destination = registrationPath(game, maker)
       if (destination.stat || registrationPath(game, dir).stat) throw new Error('제작이나 게임에서 이미 쓰는 이름입니다. 다른 이름을 입력하세요.')
       const source = registrationPath(game, view.dir).path
-      const temporary = mkdtempSync(join(dirname(destination.path), '.character-'))
-      const copied = join(temporary, name)
-      try {
-        const skip = new Set(['_display.json', 'registered.json', 'registered-v2.json', REGISTRATION_MARKER])
-        copyFiles(source, copied, path => dirname(path) === source && skip.has(basename(path)))
-        const editor = `${char}.aseprite`
-        const parts = join(copied, '06-parts')
-        if (lstatSync(parts, { throwIfNoEntry: false })?.isDirectory()) {
-          for (const folder of [parts, ...readdirSync(parts, { withFileTypes: true })
-            .filter(entry => entry.isDirectory() && entry.name.startsWith('_attempt-')).map(entry => join(parts, entry.name))]) {
-            if (lstatSync(join(folder, editor), { throwIfNoEntry: false })?.isFile()) renameSync(join(folder, editor), join(folder, `${name}.aseprite`))
-          }
-        }
-        const replacePath = (path: string) => path.replaceAll(`${source}/`, `${destination.path}/`)
-          .replaceAll(`${view.dir}/`, `${maker}/`).replaceAll(`06-parts/${editor}`, `06-parts/${name}.aseprite`)
-        const rewrite = (path: string, extra: Record<string, unknown> = {}) => {
-          const file = join(copied, path)
-          const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
-          if (!isRecord(raw) || raw.char !== char) throw new Error(`제작 기록의 이름을 확인하세요. ${path}`)
-          writeJsonAtomic(file, { ...raw, char: name, ...extra })
-          return sha256(readFileSync(file))
-        }
-        const specSha256 = rewrite('spec.json')
-        const manifestSha256 = rewrite('requests/manifest.json', { specSha256 })
-        const status = parseStatus(JSON.parse(readFileSync(join(copied, 'status.json'), 'utf8')))
-        if (!status.ok) throw new Error('제작 상태 기록을 읽을 수 없습니다.')
-        for (const step of Object.values(status.value.steps)) {
-          for (const output of step.outputs) output.file = replacePath(output.file)
-          if (step.inputs) step.inputs = Object.fromEntries(Object.entries(step.inputs).map(([path, hash]) => [replacePath(path), hash]))
-        }
-        rewrite('status.json', { manifestSha256, steps: status.value.steps })
-        if (lstatSync(join(copied, 'decisions.json'), { throwIfNoEntry: false })) rewrite('decisions.json')
-        for (const entry of readdirSync(join(copied, 'requests'), { withFileTypes: true })) {
-          if (!entry.isFile() || !entry.name.endsWith('.md')) continue
-          const path = join(copied, 'requests', entry.name)
-          const text = readFileSync(path, 'utf8')
-          const next = replacePath(text).replace(` · ${char}\n`, ` · ${name}\n`)
-          if (next !== text) writeFileSync(path, next)
-        }
-        if (registrationPath(game, maker).stat || registrationPath(game, dir).stat) throw new Error('새 이름의 경로가 이미 사용 중입니다.')
-        renameSync(copied, destination.path)
-        return { ok: true }
-      } finally {
-        rmSync(temporary, { recursive: true, force: true })
-      }
+      const work = prepareCharacterEdit(game, name)
+      writeJsonAtomic(registrationPath(game, work + '/journal').path, { version: 1, kind: 'copy' })
+      const copied = registrationPath(game, work + '/staged').path
+      const skip = new Set(['_display.json', 'registered.json', 'registered-v2.json', REGISTRATION_MARKER])
+      let topLevel = 0
+      copyFiles(source, copied, path => {
+        if (dirname(path) !== source) return false
+        if (skip.has(basename(path))) return true
+        if (checkpoint && ++topLevel === 2) checkpoint('during-copy')
+        return false
+      })
+      renameCharacterCopy(copied, char, name, source, destination.path, view.dir, maker)
+      if (registrationPath(game, maker).stat || registrationPath(game, dir).stat) throw new Error('새 이름의 경로가 이미 사용 중입니다.')
+      renameSync(copied, destination.path)
+      rmSync(registrationPath(game, work).path, { recursive: true })
+      return { ok: true }
     })
   })
+}
+
+function renameCharacterCopy(copied: string, char: string, name: string, source: string, destination: string, originalMaker: string, maker: string) {
+  const editor = `${char}.aseprite`
+  const replacePath = (path: string) => path.replaceAll(`${source}/`, `${destination}/`)
+    .replaceAll(`${originalMaker}/`, `${maker}/`).replaceAll(`06-parts/${editor}`, `06-parts/${name}.aseprite`)
+  const exists = (path: string) => lstatSync(join(copied, path), { throwIfNoEntry: false })
+  const read = (path: string): unknown => JSON.parse(readFileSync(join(copied, path), 'utf8'))
+  const rewrite = (path: string, extra: Record<string, unknown> = {}) => {
+    const raw = read(path)
+    if (!isRecord(raw) || raw.char !== char) throw new Error(`제작 기록의 이름을 확인하세요. ${path}`)
+    writeJsonAtomic(join(copied, path), { ...raw, char: name, ...extra })
+    return sha256(readFileSync(join(copied, path)))
+  }
+  const skeleton = 'skeleton.json'
+  const skeletonBefore = exists(skeleton) ? sha256(readFileSync(join(copied, skeleton))) : undefined
+  const skeletonAfter = skeletonBefore ? rewrite(skeleton) : undefined
+  const remapInputs = (inputs: Record<string, string>) => Object.fromEntries(Object.entries(inputs)
+    .map(([path, hash]) => [replacePath(path), path === skeleton && skeletonAfter && hash === skeletonBefore ? skeletonAfter : hash]))
+
+  for (const step of ['04-touch', '06-parts'] as const) {
+    if (!exists(step)?.isDirectory()) continue
+    const archives = readdirSync(join(copied, step), { withFileTypes: true })
+      .filter(entry => entry.isDirectory() && characterAttempt.test(entry.name)).map(entry => step + '/' + entry.name)
+    for (const folder of [step, ...archives]) {
+      if (step === '06-parts') {
+        if (exists(folder + '/' + editor)?.isFile()) renameSync(join(copied, folder, editor), join(copied, folder, `${name}.aseprite`))
+        if (exists(folder + '/rig.json')?.isFile()) {
+          const rig = read(folder + '/rig.json')
+          if (!isRecord(rig)) throw new Error(`제작 기록을 읽을 수 없습니다. ${folder}/rig.json`)
+          writeJsonAtomic(join(copied, folder, 'rig.json'), { ...rig, char: name })
+        }
+      }
+      const meta = folder + '/' + characterArchiveInputs
+      if (!exists(meta)?.isFile()) continue
+      const raw = read(meta)
+      const inputs = isRecord(raw) && raw.version === 1 ? parseCharacterInputs(raw.inputs) : undefined
+      if (inputs) writeJsonAtomic(join(copied, meta), { version: 1, inputs: remapInputs(inputs) })
+    }
+  }
+  const specSha256 = rewrite('spec.json')
+  const manifestSha256 = rewrite('requests/manifest.json', { specSha256 })
+  const status = parseStatus(read('status.json'))
+  if (!status.ok) throw new Error('제작 상태 기록을 읽을 수 없습니다.')
+  for (const step of Object.values(status.value.steps)) {
+    for (const output of step.outputs) output.file = replacePath(output.file)
+    if (step.inputs) step.inputs = remapInputs(step.inputs)
+  }
+  rewrite('status.json', { manifestSha256, steps: status.value.steps })
+  if (exists('decisions.json')) rewrite('decisions.json')
+  for (const entry of readdirSync(join(copied, 'requests'), { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.md')) continue
+    const path = join(copied, 'requests', entry.name)
+    const text = readFileSync(path, 'utf8')
+    const next = replacePath(text).replace(` · ${char}\n`, ` · ${name}\n`)
+    if (next !== text) writeFileSync(path, next)
+  }
 }

@@ -508,7 +508,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         copyDialog.current?.showModal()
       }}>새 이름으로 복사</Button>}
     </div>
-    {!basis.canRestore && <p className="caption">이전 시도에 등록할 때 그림과 같은 파일이 없습니다.</p>}
+    {!basis.canRestore && <p className="caption">{basis.restoreProblem}</p>}
   </>
   const register = () => registerWithApproval(registration?.approval)
   const openRegistered = (): void => { void act(async () => {

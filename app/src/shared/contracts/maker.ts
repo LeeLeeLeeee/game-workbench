@@ -97,7 +97,7 @@ export interface MaterialRegistrationPreview {
 export interface MakerView {
   characterRegistration?: {
     motions: string[]
-    basis?: { reason: string; canRestore: boolean }
+    basis?: { reason: string; canRestore: boolean; restoreProblem?: string }
     partChanges?: Record<string, string>
   }
   canOpenAseprite?: boolean
