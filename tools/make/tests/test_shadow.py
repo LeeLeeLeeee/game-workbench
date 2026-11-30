@@ -24,10 +24,10 @@ def test_game_palette_reads_hex_color_files(tmp_path):
     config.mkdir()
     (config / "settings.json").write_text(json.dumps({"palette": "colors.txt"}))
     (tmp_path / "colors.txt").write_text("Ink #0d0F1a\nPaper #fff4d6\nInvalid #ab123456\n")
-    assert game_palette(tmp_path) == ["#0d0F1a", "#fff4d6"]
+    assert game_palette(tmp_path) == ["#0d0f1a", "#fff4d6"]
 
 
-def test_quarter_preview_composites_shadows_above_ground_and_below_props():
+def test_quarter_preview_shades_only_opaque_ground_with_palette_colors_below_props():
     settings = {"view": "quarter", "tileSize": 32, "size": [8, 8]}
     ground = Image.new("RGBA", geom.canvas(settings), (100, 100, 100, 255))
     sprite = Image.new("RGBA", (8, 8), (200, 70, 60, 255))
@@ -37,9 +37,19 @@ def test_quarter_preview_composites_shadows_above_ground_and_below_props():
     foot_x += 4
     foot_y += 8
 
-    preview, geometry = geom.render_preview(settings, ground, placements, props, ["#0d0f1a"])
+    ground.putpixel((foot_x + 1, foot_y + 2), (0, 0, 0, 0))
+    ground.putpixel((foot_x + 2, foot_y + 2), (100, 100, 100, 128))
+    palette = ["#0d0f1a", "#323232", "#464646", "#646464", "#c8463c"]
+    preview, geometry = geom.render_preview(settings, ground, placements * 2, props, palette)
     unshaded, baseline = geom.render_preview(settings, ground, placements, props)
-    assert preview.getpixel((foot_x, foot_y + 2)) == (67, 68, 72, 255)
+    assert preview.getpixel((foot_x, foot_y + 2)) == (70, 70, 70, 255)
+    assert preview.getpixel((foot_x + 1, foot_y + 2)) == (0, 0, 0, 0)
+    assert preview.getpixel((foot_x + 2, foot_y + 2)) == (100, 100, 100, 128)
+    data = preview.tobytes()
+    for i in range(0, len(data), 4):
+        pixel = data[i:i + 4]
+        if pixel[3] == 255:
+            assert "#" + pixel[:3].hex() in palette
     assert unshaded.getpixel((foot_x, foot_y + 2)) == (100, 100, 100, 255)
     assert preview.getpixel((foot_x, foot_y - 1)) == sprite.getpixel((4, 7))
     assert preview.getpixel((foot_x + 12, foot_y)) == ground.getpixel((foot_x + 12, foot_y))

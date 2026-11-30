@@ -1,16 +1,29 @@
 # W5 B-look · 쿼터뷰 그림자와 카메라
 
-쿼터뷰에서 인물과 소품이 떠 보이고, 작은 방을 고정 화면에 맞추면 둘레가 넓게 비었다. Godot 로더는 에셋의 발 위치를 배치에 쓰고 있었고(`map.gd`의 `add_actor`와 `_prop_foot`), 확인 장면은 바닥 그림의 중앙에 카메라를 뒀다(`room_preview.gd`의 `_ready`).
+쿼터뷰 그림자는 인물과 프롭의 발밑에 그립니다. 한 칸이 32px인 1×1칸 프롭과 인물의 그림자는 24×8px입니다. 벽, 프롭, 인물보다 아래에 그리므로 벽 뒤 인물의 그림자도 벽에 가려집니다.
 
-## 바꾼 것
+## 팔레트와 내보내기
 
-- `map.gd`는 게임 팔레트에서 밝기 가중합(적 2126, 녹 7152, 청 722)이 가장 낮은 색을 골라 발밑에 타원을 그린다. 32px 한 칸이면 24×8px이며, 불투명도는 96/255다. 바닥 위, 벽과 인물과 소품 아래에 그린다. 쿼터뷰에서는 기본으로 켜고 `shadows: false`로 끈다. 팔레트 파일을 읽을 수 없는 게임은 로더의 `shadow_palette`에 색을 넘길 수 있다.
-- Python의 `map-preview.png`는 기존에 그리던 프롭 아래에 같은 그림자를 합성한다. TypeScript의 `shadowStamp`와 Python은 `shadowRules.json`을 함께 읽는다. 단위 시험에서 두 함수의 RGBA 바이트와 기준점이 일치하는지, Godot 상수가 공용 값과 일치하는지 확인했다.
-- 확인 장면의 `camera_mode`는 고정(0), 1배 따라가기(1), 2배 따라가기(2) 중 고를 수 있다. 쿼터뷰 방에 플레이어가 있으면 기본은 2배 따라가기다. 옆모습 방과 플레이어가 없는 방은 고정 화면으로 연다. 따라가기 모드에서 화면보다 방이 넓은 축은 바닥 이미지 경계로 이동을 제한하고, 방이 작은 축은 중앙에 둔다.
+Python의 `map-preview.png`, TypeScript의 방 합성, Godot 실행 화면에 같은 명암 단계를 적용했습니다. 그림자 안의 불투명 바닥 픽셀을 더 어두운 팔레트 색으로 바꿉니다. 이전 합성의 밝기를 기준으로 두고, 그 밝기를 만들던 RGB에 가장 가까운 어두운 팔레트 색을 고릅니다. 거리가 같으면 팔레트에서 먼저 나오는 색을 씁니다. 그림자가 겹쳐도 원래 바닥색을 한 번만 바꾸고, 투명하거나 반투명한 바닥 픽셀은 그대로 둡니다. 화면과 PNG의 그림자 색을 맞추면서 PNG를 등록할 때 팔레트 검사도 통과하는 방식입니다.
 
-## 먹물 서고 비교
+먹물 서고의 448×224px 바닥에 책 더미를 (6, 6)과 (8, 7)에 배치해 확인했습니다. 팔레트는 제작에 쓰인 24색입니다.
 
-복사본의 16×12칸 바닥(448×224px)에 v4 벽과 책 더미를 배치했다. 여섯 장 모두 화면은 480×270px이고 발 위치는 방 좌표 (240, 112)다. 인물의 보이는 부분이 48px인 기준 그림을 ⅔배와 1배로 그렸다. 발밑 색은 게임 팔레트의 `#0d0f1a`다.
+| 미리보기 | 팔레트 밖 불투명 픽셀 | 반투명 픽셀 | 그림자 때문에 바뀐 픽셀 |
+| --- | ---: | ---: | ---: |
+| 리뷰의 반투명 합성 재현 | 198 | 0 | 미집계 |
+| 명암 단계로 바꾼 뒤 | 0 | 0 | 168 |
+
+쿼터뷰를 제작하면 제작 팔레트를 `map.json`의 `shadowPalette`에 저장합니다. Godot은 내보낸 맵에서도 이 필드를 읽습니다. 옛 맵은 게임 팔레트 파일을 읽고, 팔레트가 없으면 경고를 남깁니다. Godot 옵션 `shadows: false`로 효과를 끌 수 있습니다.
+
+먹물 서고의 복사본에서 macOS 내보내기를 실행했습니다. 게임의 JSON 포함 설정을 쓰고, 내보내기 시작 장면에 시험용 v4 방을 지정했습니다. 실행된 패키지에 `.workbench/settings.json`과 `palettes/game.gpl`이 모두 없음을 검사했습니다. 같은 화면에서 그림자 층을 숨겼을 때 217픽셀이 달랐습니다. [패키지 실행 화면](W5-B-look-exp/export-shadows.png)
+
+앱 쪽 방 합성에 인물 하나와 2×1칸 프롭을 넣고, 그림자를 켠 Godot 화면과 224×112px의 모든 RGBA 바이트를 비교했습니다. 두 발밑 픽셀은 그림자가 없을 때 `#5a646e`, 있을 때 `#2b323a`였고, 전체 화면에서 다른 픽셀은 0개였습니다. 기존 Electron 방 편집 비교의 시험 게임에는 팔레트가 없습니다. 구현 A가 방 편집 화면과 저장 미리보기에 공용 함수 `shadeRoomGround`를 연결하고 Electron 비교에 팔레트를 넣는 작업이 남았습니다.
+
+## 카메라
+
+확인 장면의 `camera_mode`는 고정(0), 1배 따라가기(1), 2배 따라가기(2)입니다. 쿼터뷰 방에 플레이어가 있으면 기본값은 2배 따라가기입니다. 옆모습 방과 플레이어가 없는 방은 고정 화면으로 엽니다. 따라가기 모드는 바닥의 가로·아래 경계를 쓰고, 위쪽은 뒤 벽이나 프롭이 솟은 높이에 1px 여백을 더합니다. 화면보다 방이 작은 축은 가운데에 둡니다.
+
+먹물 서고 복사본의 16×12칸 바닥에 v4 벽과 책 더미를 배치했습니다. 캡처 크기는 480×270px이고, 발 위치는 방 좌표 (240, 112)입니다. 인물의 보이는 부분을 32px와 48px로 그렸습니다.
 
 | 카메라 | 기준 키 32px | 1.5배 키 48px |
 | --- | --- | --- |
@@ -18,9 +31,11 @@
 | 1배 따라가기 | [그림](W5-B-look-exp/follow-1-32.png) | [그림](W5-B-look-exp/follow-1-48.png) |
 | 2배 따라가기 | [그림](W5-B-look-exp/follow-2-32.png) | [그림](W5-B-look-exp/follow-2-48.png) |
 
-이 방에서는 1배 화면이 방보다 두 축 모두 넓어 같은 키의 고정과 1배 캡처가 바이트 단위로 같다. 2배는 인물을 따라가다가 경계에서 멈춘다. 1배도 화면보다 넓은 가상 방에서 가로로 따라가고 세로는 중앙에 두는 것을 확인했다.
+플레이어를 뒤쪽 (160, 45)으로 옮기자 카메라 중심은 (160, 50.5)에서 멈췄습니다. 위 경계는 바닥의 y=0에서 y=-17로 넓어졌습니다. 리뷰에서 화면 맨 윗줄 480px 중 150px이 벽이었고, 수정 후에는 0px입니다. 벽 꼭대기가 화면 안에 들어옵니다. [뒤쪽 캡처](W5-B-look-exp/follow-2-top.png)
 
-재현하려면 먹물 서고 복사본에 `W5-B-look-exp/`의 `capture.gd`, `room.tscn`, `map.json`, `map-ground.png`를 `look/`에 둔다. 애드온의 두 스크립트를 복사본의 `addons/workbench_play/`에 복사한다. `W5-B8-exp/v4-wall/`의 `wall.json`, `walls.png`, `walls-low.png`는 복사본의 `assets/characters/v4_wall/`에 둔다. Godot 실행 인수는 다음과 같다. 캡처 출력 폴더는 미리 만든다.
+## 재현과 시험
+
+먹물 서고 복사본의 `look/`에 `W5-B-look-exp/`의 `capture.gd`, `room.tscn`, `map.json`, `map-ground.png`를 둡니다. 애드온의 `map.gd`와 `room_preview.gd`를 복사본의 `addons/workbench_play/`에 복사합니다. `W5-B8-exp/v4-wall/`의 `wall.json`, `walls.png`, `walls-low.png`는 `assets/characters/v4_wall/`에 둡니다. 캡처 출력 폴더를 만든 뒤 실행합니다.
 
 ```sh
 /Applications/Godot_mono.app/Contents/MacOS/Godot --audio-driver Dummy \
@@ -28,31 +43,16 @@
   --script res://look/capture.gd -- "$capture_dir"
 ```
 
-## 시험
+내보내기 시험은 `room.tscn`, `map.json`, `map-ground.png`, `export-check.gd`와 `export-check.tscn`을 복사본의 `assets/characters/look_review/`에 두고 진행합니다. 복사본의 시작 장면을 `export-check.tscn`으로 지정합니다. Apple Silicon용 텍스처를 가져오도록 `textures/vram_compression/import_etc2_astc`를 켭니다. Godot 4.7 Mono 내보내기 템플릿으로 macOS 패키지를 만든 뒤, 패키지 실행 파일에 `--audio-driver Dummy -- "$capture_dir"`를 넘깁니다.
 
-| 명령 | 통과 | 실패 | 건너뜀 |
+| 시험 | 통과 | 실패 | 건너뜀 |
 | --- | ---: | ---: | ---: |
-| `python3 -m pytest -q tools/make/tests/{test_shadow,test_map,test_wall}.py` | 147 | 0 | 0 |
-| `WB_REGISTRATION_GAMES=1 npx vitest run tests/unit/{maker-shadow,room-editor,room-ground,new-room-form,map-v2,map-registration,map-registration-notice,map-backdrop,map-backdrop-reads,maker-maps,maker-walls}.test.ts` | 114 | 0 | 0 |
-| `npm run typecheck` | 1 | 0 | 0 |
-| `npx electron-vite build` 후 `CHOKIDAR_USEPOLLING=true WB_REGISTRATION_GAMES=1 npx playwright test tests/e2e/{room-editor,maker-wall,map-registration-notice}.spec.ts --grep-invert 'gym:'` | 12 | 0 | 0 |
-| `bash tools/make/tests/map_wall/test_wall.sh`와 `--b8` | 2 실행 | 0 | 0 |
-| `bash tools/make/tests/map_wall/test_rooms.sh` | 2 게임 | 0 | 0 |
-| 먹물 서고 `capture.gd` | 6 모드·키 조합 | 0 | 0 |
-| 잿불 광부 복사본의 옆모습 확인 장면 | 1배 고정, 바닥 중앙 | 0 | 0 |
+| `pytest test_shadow.py test_map.py test_wall.py` | 148 | 0 | 0 |
+| Electron 방 편집, 벽 제작, 맵 등록 알림 E2E (`gym:` 제외) | 12 | 0 | 0 |
+| 방 합성·Godot RGBA 비교 `room-shadow.spec.ts` | 1 | 0 | 0 |
+| `test_wall.sh` 기본과 `--b8` | 2회 | 0 | 0 |
+| `test_rooms.sh` | 2게임 | 0 | 0 |
+| 먹물 서고 `capture.gd` | 카메라 6조합, 뒤 벽 1건 | 0 | 0 |
+| 먹물 서고 macOS 패키지 실행 | 1 | 0 | 0 |
 
-Godot 창 시험에서 인물과 프롭 발밑 픽셀을 그림자를 잠시 숨긴 같은 장면과 비교했다. 두 위치에서 팔레트 색의 합성값과 채널별 1 이내로 맞았고, 타원 밖 픽셀은 같았다. 높고 낮은 벽의 인물 가림과 같은 높이의 배치 순서도 통과했다. 방 편집 E2E는 앱의 전체 방 화면과 같은 좌표를 비교하도록 캡처에서 고정 카메라를 지정한다. 먹물 서고 캡처는 2배 시나리오에서 장면 기본값을 사용한다.
-
-## 남은 연결
-
-앱의 방 편집 그림자에는 구현 A가 `shadowStamp`를 연결한다.
-
-## 손댄 파일
-
-- `godot/addons/workbench_play/map.gd`, `godot/addons/workbench_play/room_preview.gd`
-- `app/src/shared/maker/shadow.ts`, `app/src/shared/maker/shadowRules.json`, `app/tests/unit/maker-shadow.test.ts`
-- `app/tests/fixtures/room-capture.gd`
-- `tools/make/shadow.py`, `tools/make/map_geometry.py`, `tools/make/map.py`(팔레트 인수 전달만 별도 커밋)
-- `tools/make/tests/test_shadow.py`, `tools/make/tests/map_wall/wall_check.gd`, `tools/make/tests/map_wall/wall_fixture.py`
-- `docs/design/app-update/notes/W5-B-look.md`
-- `docs/design/app-update/notes/W5-B-look-exp/`의 `capture.gd`, `room.tscn`, `map.json`, `map-ground.png`, `fixed-32.png`, `fixed-48.png`, `follow-1-32.png`, `follow-1-48.png`, `follow-2-32.png`, `follow-2-48.png`
+Electron 빌드와 `npm run typecheck`도 통과했습니다.

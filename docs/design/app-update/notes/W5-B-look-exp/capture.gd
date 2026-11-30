@@ -40,6 +40,10 @@ func capture() -> void:
 				push_error("Unexpected camera position or zoom for " + MODES[mode])
 				quit(1)
 				return
+			if mode == 2 and height == 48 and not await check_back_wall(scene, output):
+				push_error("The camera cuts the top of the back wall")
+				quit(1)
+				return
 			root.remove_child(scene)
 			scene.queue_free()
 	print("Archive room: 6 captures, 6 camera checks")
@@ -47,19 +51,21 @@ func capture() -> void:
 
 func check_camera(mode: int, scene: Node2D) -> bool:
 	var camera := root.get_camera_2d()
+	var top: float = scene.room.camera_bounds(Vector2(448, 224)).position.y
 	var zoom := maxi(mode, 1)
 	if camera.zoom != Vector2.ONE * zoom:
 		return false
-	var initial := Vector2(240, 112.5) if mode == 2 else Vector2(224, 112)
+	var middle := Vector2(224, 112 + (top / 2.0 if mode == 1 else 0.0))
+	var initial := Vector2(240, 112.5) if mode == 2 else middle
 	if not camera.get_screen_center_position().is_equal_approx(initial):
 		return false
-	var centers_at_2x := [Vector2(192, 104.5), Vector2(120, 67.5), Vector2(328, 156.5)]
+	var centers_at_2x := [Vector2(192, 104.5), Vector2(120, 67.5 + top), Vector2(328, 156.5)]
 	var positions := [Vector2(192, 104), Vector2.ZERO, Vector2(448, 224)]
 	for i in positions.size():
 		scene.player.position = positions[i]
 		await process_frame
 		await process_frame
-		var expected: Vector2 = centers_at_2x[i] if mode == 2 else Vector2(224, 112)
+		var expected: Vector2 = centers_at_2x[i] if mode == 2 else middle
 		if not camera.get_screen_center_position().is_equal_approx(expected):
 			return false
 	if mode == 1:
@@ -72,3 +78,21 @@ func check_camera(mode: int, scene: Node2D) -> bool:
 		await process_frame
 		return camera.get_screen_center_position().is_equal_approx(Vector2(500, 112))
 	return true
+
+func check_back_wall(scene: Node2D, output: String) -> bool:
+	scene.player.position = Vector2(160, 45)
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var camera := root.get_camera_2d()
+	var image := root.get_texture().get_image()
+	var top: float = scene.room.camera_bounds(Vector2(448, 224)).position.y
+	var background := image.get_pixel(0, 0)
+	var top_row := 0
+	for x in image.get_width():
+		if image.get_pixel(x, 0) != background:
+			top_row += 1
+	print("Back wall: bounds y=", top, ", camera=", camera.get_screen_center_position(),
+		", non-background top row pixels=", top_row)
+	return top < 0 and camera.get_screen_center_position().y - 67.5 <= top \
+		and top_row == 0 and image.save_png(output.path_join("follow-2-top.png")) == OK

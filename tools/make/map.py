@@ -310,7 +310,9 @@ def run(d, placements=None, no_props=False, cells=None):
                     terrain["draw"] = previous["draw"]
             ground, missing, junctions = render_ground(s, layout["terrain"], layers, sets)
             placed_props = registered_props(d, s, layout["props"], props)
-            palette = game_palette(d.resolve().parents[2]) if s["view"] == "quarter" else ()
+            palette = ()
+            if s["view"] == "quarter":
+                palette = [color.lower() for color in spec["criteria"]["palette"]["colors"]] or game_palette(d.resolve().parents[2])
             preview, geometry = render_preview(s, ground, layout["props"], placed_props, palette)
             output = {"version": 2, "size": s["size"], "tileSize": s["tileSize"], "view": s["view"],
                       "terrain": layout["terrain"], "props": layout["props"], "terrains": layers,
@@ -321,6 +323,8 @@ def run(d, placements=None, no_props=False, cells=None):
                       "walls": layout.get("walls", [[None for _ in row] for row in layout["terrain"]]),
                       "wallPieces": layout.get("wallPieces", [[-1 for _ in row] for row in layout["terrain"]]),
                       "ground": {"file": "map-ground.png", "size": list(ground.size)}}
+            if palette:
+                output["shadowPalette"] = palette
             output["pass"] = pass_rows(output, {name: prop["footprint"] for name, prop in placed_props.items()})
             work_output = {**output, "terrainEdits": merged}
             if "terrainMigratedFrom" in layout:

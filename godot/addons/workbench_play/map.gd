@@ -5,7 +5,7 @@ const ASSETS := "res://assets/characters/"
 const PASS_VALUES := {46: "walk", 35: "block", 61: "platform"}
 
 # Kept in sync with app/src/shared/maker/shadowRules.json by the shadow rule test.
-const SHADOW_ALPHA := 96
+const SHADOW_STRENGTH := 96
 const SHADOW_WIDTH_RATIO := 0.75
 const SHADOW_HEIGHT_RATIO := 0.5
 const SHADOW_LUMA := Vector3i(2126, 7152, 722)
@@ -21,8 +21,9 @@ var _ledges: Array[Rect2] = []
 var _asset_root := ASSETS
 var _room_nodes: Array[Node2D] = []
 var _shadow_layer: ShadowLayer
-var _shadow_ink := Color.TRANSPARENT
-var _shadow_stamps: Dictionary[Vector2i, Texture2D] = {}
+var _shadow_ground: Texture2D
+var _shadow_stamps: Dictionary[Vector2i, Array] = {}
+var _wall_top := 0.0
 
 func open(directory: String, options: Dictionary = {}) -> bool:
 	var folder := directory.path_join("map.json").get_base_dir()
@@ -49,6 +50,8 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 		node.queue_free()
 	_room_nodes.clear()
 	_shadow_layer = null
+	_shadow_ground = null
+	_wall_top = 0.0
 	_shadow_stamps.clear()
 	_exits.clear()
 	_ledges.clear()
@@ -70,7 +73,7 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	floor_sprite.z_index = -3
 	_add_room_node(floor_sprite)
 	if view == "quarter":
-		_build_shadows(options)
+		_build_shadows(ground, data, options)
 		_build_walls(data)
 	_build_collision(layer_number, platform_thickness)
 	if view == "side":
@@ -171,26 +174,84 @@ func add_actor(actor: Node2D, order: int = -1) -> void:
 			move_child(actor, sibling.get_index())
 			return
 
-func _build_shadows(options: Dictionary) -> void:
+func camera_bounds(ground_size: Vector2) -> Rect2:
+	var top := _wall_top
+	for node in _room_nodes:
+		var sprite := node as Sprite2D
+		if sprite != null and sprite.texture != null:
+			top = minf(top, (sprite.transform * sprite.get_rect()).position.y)
+	# Leave one pixel above artwork at the upper clamp.
+	if top < 0.0:
+		top -= 1.0
+	return Rect2(global_position + Vector2(0, top), ground_size - Vector2(0, top))
+
+func _build_shadows(ground: Texture2D, data: Dictionary, options: Dictionary) -> void:
 	if not options.get("shadows", true):
 		return
-	var colors: PackedColorArray = options.get("shadow_palette", PackedColorArray())
-	if not options.has("shadow_palette"):
+	var colors := PackedColorArray()
+	if options.has("shadow_palette"):
+		colors = options.shadow_palette
+	elif data.get("shadowPalette") is Array:
+		for hex in data.shadowPalette:
+			if hex is String and hex.length() == 7 and hex.begins_with("#") and Color.html_is_valid(hex):
+				colors.append(Color.html(hex))
+	else:
 		colors = _game_palette()
 	if colors.is_empty():
+		if not options.has("shadow_palette") and not data.has("shadowPalette"):
+			push_warning("No shadow palette in this quarter-view map: " + str(ground.resource_path))
 		return
+	var source := ground.get_image()
+	if source == null or source.is_empty() or (source.is_compressed() and source.decompress() != OK):
+		return
+	var levels: Array[int] = []
+	var darkest := Vector3i.ZERO
 	var lowest := 2147483647
+	var rgb_colors: Array[Vector3i] = []
 	for color in colors:
-		var light := color.r8 * SHADOW_LUMA.x + color.g8 * SHADOW_LUMA.y + color.b8 * SHADOW_LUMA.z
-		if light >= lowest:
-			continue
-		lowest = light
-		_shadow_ink = Color8(color.r8, color.g8, color.b8, SHADOW_ALPHA)
+		var rgb := Vector3i(color.r8, color.g8, color.b8)
+		var light := _shadow_light(rgb)
+		rgb_colors.append(rgb)
+		levels.append(light)
+		if light < lowest:
+			lowest = light
+			darkest = rgb
+	var mapped: Dictionary[Vector3i, Color] = {}
+	var shaded := Image.create_empty(source.get_width(), source.get_height(), false, Image.FORMAT_RGBA8)
+	for y in source.get_height():
+		for x in source.get_width():
+			var pixel := source.get_pixel(x, y)
+			if pixel.a8 != 255:
+				continue
+			var rgb := Vector3i(pixel.r8, pixel.g8, pixel.b8)
+			if not mapped.has(rgb):
+				mapped[rgb] = _shadow_color(rgb, darkest, rgb_colors, levels)
+			shaded.set_pixel(x, y, mapped[rgb])
+	_shadow_ground = ImageTexture.create_from_image(shaded)
 	_shadow_layer = ShadowLayer.new()
 	_shadow_layer.name = "Shadows"
 	_shadow_layer.z_index = -2
 	_shadow_layer.draw.connect(_draw_shadows)
 	_add_room_node(_shadow_layer)
+
+func _shadow_light(rgb: Vector3i) -> int:
+	return rgb.x * SHADOW_LUMA.x + rgb.y * SHADOW_LUMA.y + rgb.z * SHADOW_LUMA.z
+
+func _shadow_color(rgb: Vector3i, darkest: Vector3i, colors: Array[Vector3i], levels: Array[int]) -> Color:
+	var light := _shadow_light(rgb)
+	var aim := rgb * (255 - SHADOW_STRENGTH) + darkest * SHADOW_STRENGTH
+	var best := Color.TRANSPARENT
+	var nearest := 9223372036854775807
+	for i in colors.size():
+		if levels[i] >= light:
+			continue
+		var delta := colors[i] * 255 - aim
+		var distance := delta.x * delta.x + delta.y * delta.y + delta.z * delta.z
+		if distance >= nearest:
+			continue
+		nearest = distance
+		best = Color8(colors[i].x, colors[i].y, colors[i].z)
+	return best
 
 func _game_palette() -> PackedColorArray:
 	var settings := _read("res://.workbench/settings.json")
@@ -219,29 +280,34 @@ func _game_palette() -> PackedColorArray:
 	return colors
 
 func _draw_shadows() -> void:
+	var bounds := Rect2i(Vector2i.ZERO, _shadow_ground.get_size())
 	for child in get_children():
 		if not child.has_meta(SHADOW_FOOTPRINT) or not child.is_visible_in_tree():
 			continue
 		var footprint: Vector2i = child.get_meta(SHADOW_FOOTPRINT)
 		if not _shadow_stamps.has(footprint):
 			_shadow_stamps[footprint] = _make_shadow(footprint)
-		var stamp := _shadow_stamps[footprint]
-		var offset := (stamp.get_size() / 2.0).floor()
-		_shadow_layer.draw_texture(stamp, (child.position + Vector2(0.5, 0.5)).floor() - offset)
+		var foot := Vector2i((child.position + Vector2(0.5, 0.5)).floor())
+		for run: Rect2i in _shadow_stamps[footprint]:
+			var rect := Rect2(Rect2i(run.position + foot, run.size).intersection(bounds))
+			if rect.has_area():
+				_shadow_layer.draw_texture_rect_region(_shadow_ground, rect, rect)
 
-func _make_shadow(footprint: Vector2i) -> ImageTexture:
+func _make_shadow(footprint: Vector2i) -> Array[Rect2i]:
 	var span := (footprint.x + footprint.y) * tile_size / 2.0
 	var width := maxi(1, roundi(span * SHADOW_WIDTH_RATIO))
 	var height := maxi(1, roundi(span / 2.0 * SHADOW_HEIGHT_RATIO))
-	var image := Image.create_empty(width, height, false, Image.FORMAT_RGBA8)
 	var radius_squared := width * height * width * height
+	var runs: Array[Rect2i] = []
 	for y in height:
-		for x in width:
+		var dy := (2 * y + 1 - height) * width
+		for x in (width + 1) / 2:
 			var dx := (2 * x + 1 - width) * height
-			var dy := (2 * y + 1 - height) * width
 			if dx * dx + dy * dy <= radius_squared:
-				image.set_pixel(x, y, _shadow_ink)
-	return ImageTexture.create_from_image(image)
+				# The ellipse is symmetric, so one texture region covers this row.
+				runs.append(Rect2i(x - width / 2, y - height / 2, width - 2 * x, 1))
+				break
+	return runs
 
 func ledges() -> Array[Rect2]:
 	return _ledges.duplicate()
@@ -283,7 +349,8 @@ func _build_walls(data: Dictionary) -> void:
 			if texture == null:
 				push_warning("Missing wall texture: %s %s" % [wall_set.name, level])
 				continue
-			var height := int(variant.height)
+			var wall_height := int(variant.height)
+			var height := wall_height
 			var region_height := tile_size / 2 + height
 			# Tile origins have integer offsets. Top padding keeps the bottom fixed.
 			if height % 2 != 0:
@@ -304,7 +371,7 @@ func _build_walls(data: Dictionary) -> void:
 				atlas.get_tile_data(cell, 0).texture_origin = Vector2i(0, floori(height / 2.0))
 				pieces[int(piece.index)] = cell
 			var key: String = wall_set.name + (":low" if level == "low" else "")
-			sources[key] = {"id": layer.tile_set.add_source(atlas), "pieces": pieces}
+			sources[key] = {"id": layer.tile_set.add_source(atlas), "pieces": pieces, "height": wall_height}
 	var pieces_grid: Array = data.get("wallPieces", [])
 	for y in walls.size():
 		for x in walls[y].size():
@@ -314,7 +381,9 @@ func _build_walls(data: Dictionary) -> void:
 			var source: Dictionary = sources[key]
 			var piece := int(pieces_grid[y][x])
 			if source.pieces.has(piece):
-				layer.set_cell(Vector2i(x, y), source.id, source.pieces[piece])
+				var cell := Vector2i(x, y)
+				layer.set_cell(cell, source.id, source.pieces[piece])
+				_wall_top = minf(_wall_top, cell_center(cell).y - tile_size / 4.0 - source.height)
 
 func _pad_wall_atlas(texture: Texture2D, region_height: int) -> Texture2D:
 	var image := texture.get_image()

@@ -259,13 +259,11 @@ func shadow_checks() -> void:
 	shadows.hide()
 	var plain := await image()
 	shadows.show()
-	var ink := Color8(16, 24, 32)
+	var shade := Color8(43, 50, 58)
 	for foot in [hero.position, prop.position]:
 		var sample: Vector2 = foot + Vector2(-5, 2)
 		var actual := pixel(shaded, sample)
-		var expected := pixel(plain, sample).lerp(ink, 96.0 / 255.0)
-		var error := Vector3(actual.r - expected.r, actual.g - expected.g, actual.b - expected.b).abs()
-		check(error[error.max_axis_index()] <= 1.0 / 255.0, "palette shadow at foot %s: %s, expected %s" % [foot, actual, expected])
+		check(actual == shade and actual != pixel(plain, sample), "palette shadow at foot %s: %s, expected %s" % [foot, actual, shade])
 		var outside: Vector2 = foot + Vector2(12, 2)
 		check(pixel(shaded, outside) == pixel(plain, outside), "shadow stops inside the footprint")
 	prop.position = original

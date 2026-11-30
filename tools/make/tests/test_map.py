@@ -107,6 +107,19 @@ def finished_prop(d):
     Image.new("RGBA", (16, 32), "red").save(path / "tree.png")
 
 
+def test_quarter_map_embeds_the_production_palette_for_packaged_shadows(map_dir):
+    settings(map_dir, {**SETTINGS, "view": "quarter"})
+    palette = map_dir.parents[2] / "palettes/game.gpl"
+    palette.parent.mkdir()
+    palette.write_text("GIMP Palette\n0 0 0 Black\n", encoding="utf-8")
+    base(map_dir)
+
+    assert map_tool.run(map_dir, no_props=True) == 0
+    colors = [terrain["color"] for terrain in TERRAINS]
+    assert read(map_dir / "map.json")["shadowPalette"] == colors
+    assert read(map_dir / "05-map/placement.json")["shadowPalette"] == colors
+
+
 def test_classification_uses_nearest_rgb_and_stable_ties():
     source = Image.fromarray(np.array([[(33, 79, 33), (130, 81, 48), (80, 80, 40)]], np.uint8))
     assert classify(source, TERRAINS) == [["grass", "dirt", "grass"]]

@@ -3,7 +3,7 @@ import copy
 import math
 import re
 
-from shadow import shadow_stamp
+from shadow import shade_ground, shadow_stamp
 from tileset_geometry import RULES, normalize_blob, tile_mask, tile_size
 
 
@@ -416,11 +416,9 @@ def render_preview(s, ground, placements, props, palette=()):
         if s["view"] == "quarter" and palette:
             footprint = tuple(prop.get("footprint", (1, 1)))
             if footprint not in stamps:
-                stamp = shadow_stamp(s["tileSize"], footprint, palette)
-                stamps[footprint] = (Image.frombytes("RGBA", stamp[0], bytes(stamp[2])), stamp[1]) if stamp else None
-            if stamps[footprint]:
-                mask, (sx, sy) = stamps[footprint]
-                shadows.append((mask, math.floor(px + ax + dx + .5) + sx, math.floor(sort_y + .5) + sy))
+                stamps[footprint] = shadow_stamp(s["tileSize"], footprint)
+            dimensions, (sx, sy), mask = stamps[footprint]
+            shadows.append((dimensions, mask, math.floor(px + ax + dx + .5) + sx, math.floor(sort_y + .5) + sy))
         sprites.append((order, math.floor(px + dx + ax * (1 - scale) + .5),
                         math.floor(py + dy + ay * (1 - scale) + .5), image))
     left = min([0, *(x for _, x, _, _ in sprites)])
@@ -428,9 +426,7 @@ def render_preview(s, ground, placements, props, palette=()):
     right = max([size[0], *(x + img.width for _, x, _, img in sprites)])
     bottom = max([size[1], *(y + img.height for _, _, y, img in sprites)])
     preview = Image.new("RGBA", (right - left, bottom - top))
-    preview.paste(ground, (-left, -top))
-    for mask, x, y in shadows:
-        preview.alpha_composite(mask, (x - left, y - top))
+    preview.paste(shade_ground(ground, shadows, palette), (-left, -top))
     for _, x, y, image in sorted(sprites, key=lambda v: v[0]):
         preview.alpha_composite(image, (x - left, y - top))
     return preview, {"size": list(preview.size), "origin": [-left, -top]}

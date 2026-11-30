@@ -57,7 +57,7 @@ func _ready() -> void:
 	if room.view == "quarter" and player != null and camera_mode != 0:
 		var following := MapLoader.QuarterCamera.new()
 		add_child(following)
-		following.follow(player, Rect2(room.global_position, ground_size), camera_mode)
+		following.follow(player, room.camera_bounds(ground_size), camera_mode)
 		camera = following
 	else:
 		camera = Camera2D.new()
