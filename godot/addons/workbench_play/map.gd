@@ -133,7 +133,10 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	_shadow_stamps.clear()
 	_lights.clear()
 	_wall_pieces.clear()
-	_lifted.clear()
+	# Actors stay registered across rooms; their pictures take the new room's heights right below (review P2-5).
+	for actor in _lifted.keys():
+		if not is_instance_valid(actor) or actor.get_parent() != self or not is_instance_valid(_lifted[actor].picture):
+			_lifted.erase(actor)
 	_brightness = 1.0
 	_outside_below = 0.0
 	_exits.clear()
@@ -147,6 +150,8 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	_pass = rows if version >= 2 else []
 	_spawns = data.get("actors", []).duplicate() if version >= 2 else []
 	_read_heights(data if version == 3 else {})
+	for actor in _lifted.keys():
+		_lift(actor)
 	y_sort_enabled = view != "side"
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if version == 1:
@@ -409,6 +414,9 @@ func _add_ghost(actor: Node2D) -> void:
 	_sync_ghost(actor, mask)
 
 func _ghost_source(actor: Node2D) -> Node2D:
+	# A three-argument actor shows the picture it was added with (review P2-7).
+	if _lifted.has(actor) and is_instance_valid(_lifted[actor].picture):
+		return _lifted[actor].picture
 	if actor is Sprite2D or actor is AnimatedSprite2D:
 		return actor
 	# owned = false: games often attach the picture in code, without an owner.
@@ -993,8 +1001,12 @@ func _lift(actor: Node2D) -> void:
 		return
 	var height := height_at(actor.position)
 	var sort := height * HEIGHT_SORT_RATIO
-	picture.position = entry.position + Vector2(0, sort)
-	picture.set("offset", entry.offset - Vector2(0, (height + sort) / picture.scale.y))
+	# Both moves are room pixels; the root and the picture may be scaled or turned (review P2-6).
+	var to_parent: Transform2D = global_transform.affine_inverse() * picture.get_parent().global_transform
+	picture.position = entry.position + to_parent.affine_inverse().basis_xform(Vector2(0, sort))
+	var own := picture.transform
+	own.origin = Vector2.ZERO
+	picture.set("offset", entry.offset - (to_parent * own).affine_inverse().basis_xform(Vector2(0, height + sort)))
 
 ## The y the room sorts an actor by: its ground y, plus half the floor height for a lifted actor.
 func _actor_sort(actor: Node2D) -> float:
