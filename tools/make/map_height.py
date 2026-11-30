@@ -74,3 +74,165 @@ def check_height(layout, footprints, wall_sets):
                     raise ValueError(f"({a}, {b})의 {name} 프롭을 계단이 없는 같은 높이의 칸으로 옮기세요.")
     if wall_sets.get(layout["heightFaces"], {}).get("lowHeight") != step:
         raise ValueError(f"낮은 조각 높이가 {step}px인 벽 세트를 단과 계단의 옆면으로 고르세요.")
+
+
+def project(layout, point, height=0):
+    x, y = point
+    t = layout["tileSize"]
+    return (x - y + layout["size"][1]) * t / 2, (x + y) * t / 4 - height
+
+
+def unproject(layout, point):
+    x, y = point
+    t = layout["tileSize"]
+    difference = x * 2 / t - layout["size"][1]
+    total = y * 4 / t
+    return (total + difference) / 2, (total - difference) / 2
+
+
+def height_sort_y(ground_y, height):
+    return ground_y + height * RULES["sortHeightRatio"]
+
+
+def add(a, b):
+    return a[0] + b[0], a[1] + b[1]
+
+
+class HeightGrid:
+    def __init__(self, layout):
+        self.layout = layout
+        self.stairs = {tuple(entry["cell"]): entry["up"] for entry in layout["stairs"]}
+        self.step = layout["heightStep"]
+
+    def inside(self, cell):
+        x, y = cell
+        return 0 <= x < self.layout["size"][0] and 0 <= y < self.layout["size"][1]
+
+    def level(self, cell):
+        x, y = cell
+        return int(self.layout["heights"][y][x]) if self.inside(cell) else 0
+
+    def walk(self, cell):
+        x, y = cell
+        return self.inside(cell) and self.layout["pass"][y][x] == "."
+
+    def at(self, point):
+        from math import floor
+        u, v = unproject(self.layout, point)
+        cell = floor(u), floor(v)
+        up = self.stairs.get(cell)
+        fraction = {"N": 1 - (v - cell[1]), "W": 1 - (u - cell[0])}.get(up, 0)
+        return (self.level(cell) + fraction) * self.step
+
+    def edge(self, a, b):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        if abs(dx) + abs(dy) != 1 or not self.walk(a) or not self.walk(b):
+            return False
+        up_a, up_b = self.stairs.get(a), self.stairs.get(b)
+        ka, kb = self.level(a), self.level(b)
+        if not up_a and not up_b:
+            return ka == kb
+        if up_a and up_b:
+            return up_a == up_b and ka == kb and (dy == 0 if up_a == "N" else dx == 0)
+        axis = -dy if (up_a or up_b) == "N" else -dx
+        return axis != 0 and (kb == ka + (axis > 0) if up_a else ka == kb + (axis < 0))
+
+    def can_move(self, start, end):
+        from math import floor, inf, isfinite
+        ax, ay = unproject(self.layout, start)
+        bx, by = unproject(self.layout, end)
+        if not all(map(isfinite, (ax, ay, bx, by))):
+            return False
+        a, b = (floor(ax), floor(ay)), (floor(bx), floor(by))
+        if not self.walk(a) or not self.walk(b):
+            return False
+        sx, sy = (bx > ax) - (bx < ax), (by > ay) - (by < ay)
+        while a != b:
+            tx = inf if a[0] == b[0] else (a[0] + (sx > 0) - ax) / (bx - ax)
+            ty = inf if a[1] == b[1] else (a[1] + (sy > 0) - ay) / (by - ay)
+            horizontal, vertical = add(a, (sx, 0)), add(a, (0, sy))
+            if abs(tx - ty) < 1e-9:
+                diagonal = add(a, (sx, sy))
+                if not all(self.edge(p, q) for p, q in ((a, horizontal), (a, vertical), (horizontal, diagonal), (vertical, diagonal))):
+                    return False
+                a = diagonal
+                continue
+            following = horizontal if tx < ty else vertical
+            if not self.edge(a, following):
+                return False
+            a = following
+        return True
+
+    def closed_edges(self):
+        cols, rows = self.layout["size"]
+        return [(a, b) for y in range(rows) for x in range(cols) if self.walk(a := (x, y))
+                for delta in ((1, 0), (0, 1)) if self.walk(b := add(a, delta)) and not self.edge(a, b)]
+
+
+def tile_surfaces(layout, grid=None):
+    from math import floor
+    grid = grid or HeightGrid(layout)
+    step = grid.step
+    count = RULES["treads"]
+    cols, rows = layout["size"]
+    directions = ((0, -1), (1, 0), (0, 1), (-1, 0))
+
+    def tile(cell, level, up):
+        x, y = cell
+        surfaces = []
+
+        def p(u, v, h=0):
+            return project(layout, (x + u, y + v), h)
+
+        def neighbor(dx, dy):
+            return grid.level(add(cell, (dx, dy))) * step
+
+        def face(kind, u, v, start, end, low, high):
+            a, b = ((start, v), (end, v)) if kind == "south" else ((u, start), (u, end))
+            for bottom in range(low, high, step):
+                top = min(bottom + step, high)
+                surfaces.append(dict(kind=kind, low=bottom, high=top, span=(start, end), start=p(*a), end=p(*b),
+                                     points=(p(*a, top), p(*b, top), p(*b, bottom), p(*a, bottom))))
+
+        def top(u0, v0, u1, v1, height, rims=()):
+            surfaces.append(dict(kind="top", height=height, rims=rims,
+                                 points=(p(u0, v0, height), p(u1, v0, height), p(u1, v1, height), p(u0, v1, height))))
+
+        if not up:
+            height = level * step
+            face("south", 0, 1, 0, 1, neighbor(0, 1), height)
+            face("east", 1, 0, 0, 1, neighbor(1, 0), height)
+            rims = []
+            for i, (dx, dy) in enumerate(directions):
+                other = grid.stairs.get(add(cell, (dx, dy)))
+                reaches_top = (other == "N" and dy == 1) or (other == "W" and dx == 1)
+                if neighbor(dx, dy) + reaches_top * step < height:
+                    rims.append(i)
+            top(0, 0, 1, 1, height, rims)
+        else:
+            north = up == "N"
+            side = add(cell, (1, 0) if north else (0, 1))
+            joined = grid.stairs.get(side) == up and grid.level(side) == level
+
+            def boundary(i):
+                return level * step + floor(i * step / count + .5)
+
+            for i in range(count, 0, -1):
+                start, end = 1 - i / count, 1 - (i - 1) / count
+                high, low = boundary(i), boundary(i - 1)
+                if not joined:
+                    face("east" if north else "south", 1, 1, start, end, grid.level(side) * step, high)
+                face("south" if north else "east", end, end, 0, 1, low, high)
+                top(0, start, 1, end, high) if north else top(start, 0, end, 1, high)
+        return dict(cell=cell, sortY=height_sort_y(p(.5, .5)[1], (level - (0 if up else 1)) * step), surfaces=surfaces)
+
+    return sorted((tile(cell, level, up) for y in range(rows) for x in range(cols)
+                   if (up := grid.stairs.get(cell := (x, y))) or grid.level(cell)
+                   for level in (grid.level(cell),)), key=lambda item: item["sortY"])
+
+
+def inside_surface(points, at):
+    x, y = at
+    signs = [(bx - ax) * (y - ay) - (by - ay) * (x - ax)
+             for (ax, ay), (bx, by) in zip(points, (*points[1:], points[0]))]
+    return max(signs) <= 1e-9 or min(signs) >= -1e-9

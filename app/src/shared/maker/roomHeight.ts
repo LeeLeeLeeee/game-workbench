@@ -40,7 +40,7 @@ export function withMapHeight<T extends EditableMap>(map: T, height: MapHeight |
 }
 
 const stairKey = (cell: Point) => cell.join()
-export const heightLevel = (height: MapHeight, x: number, y: number) => Number(height.heights[y]?.[x] ?? 0)
+export const heightLevel = (height: Pick<MapHeight, 'heights'>, x: number, y: number) => Number(height.heights[y]?.[x] ?? 0)
 const stairDelta = (up: MapStair['up']): Point => up === 'N' ? [0, -1] : [-1, 0]
 const coordinate = (x: number, y: number) => `(${x}, ${y})`
 
