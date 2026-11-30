@@ -22,7 +22,7 @@ function savePng(file: string, width: number, height: number, color: number[]) {
  * A 16×12 room of 16px cells. At (5, 7) stands a 16×40 occluder in front of a 12×24 hero whose right 2 columns stick
  * out: a high wall piece (drawn by the wall layer) or a box prop of the same size and place.
  */
-async function capture({ preview = [] as string[], occluder = 'wall' as 'wall' | 'box', wallColor = BOX, lateActor = false } = {}): Promise<PNG> {
+async function capture({ preview = [] as string[], occluder = 'wall' as 'wall' | 'box', wallColor = BOX, lateActor = false, boxInFront = false } = {}): Promise<PNG> {
   const game = mkdtempSync(join(tmpdir(), 'wb-room-silhouette-'))
   try {
     writeFileSync(join(game, 'project.godot'), [
@@ -50,7 +50,7 @@ async function capture({ preview = [] as string[], occluder = 'wall' as 'wall' |
     writeFileSync(join(game, 'map.json'), JSON.stringify({
       version: 2, view: 'quarter', tileSize: 16, size: [16, 12],
       ground: { file: 'map-ground.png', size: [224, 112] }, preview: { size: [224, 112], origin: [0, 0] },
-      props: occluder === 'box' ? [{ name: 'box', x: 5, y: 7, order: 1 }] : [],
+      props: occluder === 'box' ? [{ name: 'box', x: 5, y: 7, order: 1 }] : boxInFront ? [{ name: 'box', x: 6, y: 8, order: 1 }] : [],
       actors: [{ asset: 'hero', at: [84, 48], scale: 1, tag: 'npc', order: 0 }],
       actorAssets: { hero: { file: 'res://hero.png', size: [12, 24], anchor: [6, 24] } },
       shadowPalette: [], terrain: [], terrains: [], missingTilesets: [], junctions: 0, tilesets: [],
@@ -134,4 +134,11 @@ test('an actor whose picture is attached in code after add_actor still gets the 
   const image = await capture({ lateActor: true })
   expect(near(pixel(image, 80, 36), silhouetteOver(BOX)), `hidden ${pixel(image, 80, 36)}`).toBe(true)
   expect(pixel(image, 88, 36)).toEqual(HERO)
+})
+
+test('a prop standing in front of the wall covers the silhouette drawn on that wall', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  // Hero → wall piece (5, 7) → box at (6, 8) cover the same pixel; the box is drawn last and stays as drawn.
+  const image = await capture({ wallColor: [60, 60, 140, 255], boxInFront: true })
+  expect(pixel(image, 80, 36)).toEqual(BOX)
 })

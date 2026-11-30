@@ -41,7 +41,8 @@ uniform vec4 tint : source_color;
 uniform vec4 dark_tint : source_color;
 varying vec2 here;
 void vertex() {
-	here = VERTEX;
+	// Canvas coordinates: each piece mask sits at its own sort position, so local vertices differ between masks.
+	here = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
 }
 void fragment() {
 	vec4 wall = texture(TEXTURE, UV);
@@ -276,8 +277,9 @@ func _add_ghost(actor: Node2D) -> void:
 	material.set_shader_parameter("dark_tint", SILHOUETTE_DARK_TINT)
 	var mask := GhostMask.new()
 	mask.name = "Silhouette"
-	# Above every y-sorted room node, so its tint lies over the walls it redraws.
-	mask.z_index = 100
+	# Each wall piece's tint is drawn right after that piece in the y-sort, so a door frame or an actor in front of the
+	# wall still covers it (W6-B light review 2, P2-1).
+	mask.y_sort_enabled = true
 	mask.material = material
 	add_child(mask, true)
 	_ghosts[actor] = mask
@@ -330,7 +332,7 @@ func _sync_ghost(actor: Node2D, mask: GhostMask) -> void:
 	mask.set_pieces(front)
 	if not mask.visible:
 		return
-	var inverse := to_room.affine_inverse()
+	var inverse := source.global_transform.affine_inverse()
 	var material := mask.material as ShaderMaterial
 	for parameter in [["actor_tex", texture], ["tex_size", texture.get_size()], ["region_pos", region.position],
 			["region_size", region.size], ["top_left", top_left], ["flip_h", source.get("flip_h")], ["flip_v", source.get("flip_v")],
@@ -758,6 +760,7 @@ func _texture(path: String) -> Texture2D:
 
 
 ## Redraws the wall pieces in front of one actor with the silhouette shader, which tints only the pixels over the actor.
+## One child per piece, placed just after that piece in the room's y-sort.
 class GhostMask extends Node2D:
 	var _pieces: Array[Dictionary] = []
 
@@ -765,11 +768,22 @@ class GhostMask extends Node2D:
 		if pieces == _pieces:
 			return
 		_pieces = pieces
-		queue_redraw()
+		for child in get_children():
+			child.queue_free()
+		for piece in pieces:
+			var tint := PieceTint.new()
+			tint.use_parent_material = true
+			tint.piece = piece
+			# A hair below the wall piece's sort point: after the piece, before anything standing further forward.
+			tint.position = Vector2(0, piece.sort_y + 0.01)
+			add_child(tint)
+
+
+class PieceTint extends Node2D:
+	var piece: Dictionary
 
 	func _draw() -> void:
-		for piece in _pieces:
-			draw_texture_rect_region(piece.texture, piece.rect, piece.region)
+		draw_texture_rect_region(piece.texture, Rect2(piece.rect.position - position, piece.rect.size), piece.region)
 
 
 class ShadowLayer extends Node2D:
