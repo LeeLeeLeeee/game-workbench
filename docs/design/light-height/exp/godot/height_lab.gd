@@ -53,9 +53,9 @@ func center(cell: Vector2) -> Vector2:
 func local(cell: Vector2i, u: float, v: float) -> Vector2:
 	return center(Vector2(cell) + Vector2(u - 0.5, v - 0.5))
 
-func sort_key(at: Vector2, cell: Vector2i) -> float:
-	var c := center(Vector2(cell)).y
-	return c + tile / 8.0 + (at.y - c) / 4.0
+## 3rd edition: ground foot y plus half the height under the foot. Flat ground (h = 0) keeps the 2nd-edition-free v2 order.
+func sort_key(at: Vector2, _cell: Vector2i, h := 0.0) -> float:
+	return at.y + h / 2.0
 
 var named := {}
 
@@ -173,7 +173,7 @@ func stair(cells: Array, up: String, h0: float, h1: float, treads: int) -> void:
 			parts = ordered
 		for part in parts:
 			node.add_child(part)
-		add(center(Vector2(cell)).y, node)
+		add(center(Vector2(cell)).y + (h0 + (h1 - h0) * index / count) / 2.0, node)
 
 func hero(at: Vector2, h: float, cell: Vector2i) -> void:
 	var sprite := Sprite2D.new()
@@ -183,15 +183,14 @@ func hero(at: Vector2, h: float, cell: Vector2i) -> void:
 	sprite.region_rect = Rect2(0, 0, 72, 64)
 	sprite.offset = -Vector2(36, 64)
 	sprite.position = at - Vector2(0, h)
-	var key := sort_key(at, cell)
-	add(key, sprite)
+	add(sort_key(at, cell, h), sprite)
 
 ## A flat-coloured stand-in actor (for the small-tile order tests).
 func figure(at: Vector2, h: float, cell: Vector2i, color: Color, label := "") -> void:
 	var w := tile * 0.5
 	var tall := tile * 1.25
 	var foot := at - Vector2(0, h)
-	add(sort_key(at, cell), poly([foot + Vector2(-w / 2, -tall), foot + Vector2(w / 2, -tall), foot + Vector2(w / 2, 0), foot + Vector2(-w / 2, 0)], color), label)
+	add(sort_key(at, cell, h), poly([foot + Vector2(-w / 2, -tall), foot + Vector2(w / 2, -tall), foot + Vector2(w / 2, 0), foot + Vector2(-w / 2, 0)], color), label)
 
 # --- scenes -------------------------------------------------------------------------------------------------------
 
@@ -263,7 +262,7 @@ func _order(size: int) -> Vector2:
 	crate.add_child(poly([base[2] - Vector2(0, step + top), base[1] - Vector2(0, step + top), base[1] - Vector2(0, step), base[2] - Vector2(0, step)], Color8(0x5a, 0x3b, 0x24)))
 	crate.add_child(poly(lifted(base, step + top), Color8(0xb9, 0x82, 0x52)))
 	var crate_front := local(Vector2i(3, 5), 1, 1)
-	add(sort_key(crate_front - Vector2(0, 0.01), Vector2i(3, 5)), crate, "crate")
+	add(crate_front.y + step / 2.0, crate, "crate")
 	# Actor C on the raised floor behind the crate (2, 3), back half; actor D in front of the crate on (2, 6)? (6 is the
 	# low wall), so D stands beside it at (4, 4).
 	figure(local(Vector2i(2, 3), 0.5, 0.6), step, Vector2i(2, 3), Color8(0xf0, 0xc7, 0x5e), "C")
@@ -272,7 +271,7 @@ func _order(size: int) -> Vector2:
 		add(center(Vector2(x, 3)).y, Node2D.new(), "raised%d" % x)
 	# Side wall: a high wall at (8, 3); actor E at (7, 4), same centre y, back half.
 	add(center(Vector2(8, 3)).y, block(Vector2i(8, 3), wall, Color8(0xc7, 0xd2, 0xe8)))
-	figure(local(Vector2i(7, 4), 0.7, 0.25), 0, Vector2i(7, 4), Color8(0xa8, 0x32, 0x3a))
+	figure(local(Vector2i(7, 4), 0.7, 0.25), 0, Vector2i(7, 4), Color8(0xa8, 0x32, 0x3a), "E")
 	# Door frame on exit cell (8, 6) (no wall): F in the back half goes behind it, G in the front half stays in front.
 	# H stands in the cell behind (8, 5), front half, and must stay behind both.
 	var frame := Node2D.new()
@@ -282,16 +281,25 @@ func _order(size: int) -> Vector2:
 	frame.add_child(poly([c + Vector2(-w, -tall), c + Vector2(w, -tall), c + Vector2(w, -tall + 3 * tile / 32.0), c + Vector2(-w, -tall + 3 * tile / 32.0)], Color8(0x7d, 0x65, 0x44)))
 	frame.add_child(poly([c + Vector2(-w, -tall), c + Vector2(-w + 3 * tile / 32.0, -tall), c + Vector2(-w + 3 * tile / 32.0, 0), c + Vector2(-w, 0)], Color8(0x7d, 0x65, 0x44)))
 	frame.add_child(poly([c + Vector2(w - 3 * tile / 32.0, -tall), c + Vector2(w, -tall), c + Vector2(w, 0), c + Vector2(w - 3 * tile / 32.0, 0)], Color8(0x7d, 0x65, 0x44)))
-	add(c.y + tile / 8.0, frame, "frame")
+	add(c.y, frame, "frame")
 	figure(local(Vector2i(8, 6), 0.3, 0.3), 0, Vector2i(8, 6), Color8(0x3e, 0x6b, 0x5a), "F")
 	figure(local(Vector2i(8, 6), 0.75, 0.75), 0, Vector2i(8, 6), Color8(0xf2, 0xe8, 0xcf), "G")
 	figure(local(Vector2i(8, 5), 0.6, 0.9), 0, Vector2i(8, 5), Color8(0x1c, 0x22, 0x33), "H")
+	# Reviewer P2-2: A in the back cell's front part, B in the east neighbour's back part; A's foot is lower, so A is drawn last.
+	figure(center(Vector2(6, 7)) + Vector2(4, tile * 3 / 16.0), 0, Vector2i(6, 7), Color8(0xff, 0xff, 0xff), "flatA")
+	figure(center(Vector2(6, 7)) + Vector2(tile / 4.0, tile / 16.0), 0, Vector2i(7, 7), Color8(0x00, 0x00, 0x00), "flatB")
+	figure(center(Vector2(3, 4)) + Vector2(4, tile * 3 / 16.0), step, Vector2i(3, 4), Color8(0xff, 0x00, 0xff), "highA")
+	figure(center(Vector2(3, 4)) + Vector2(tile / 4.0, tile / 16.0), step, Vector2i(4, 4), Color8(0x00, 0xff, 0xff), "highB")
+	add(center(Vector2(8, 3)).y + 0.001, Node2D.new(), "sidewall")
 	var checks := {
 		"back wall → A on raised floor": drawn_before("back3", "A"),
 		"A on raised floor → its own raised cell drawn first": drawn_before("raised3", "A"),
-		"B on raised floor → front low wall": drawn_before("B", "front4"),
+		"front low wall as high as the raised floor → B on it (its feet are level with the wall top)": drawn_before("front4", "B"),
 		"C behind the crate": drawn_before("C", "crate"),
 		"D beside the crate's back cell (old rule too)": drawn_before("crate", "D"),
+		"flat ground: B (east neighbour, foot higher) → A (foot lower), as in v2": drawn_before("flatB", "flatA"),
+		"same raised floor: B → A, as on flat ground": drawn_before("highB", "highA"),
+		"E in the back half beside a side wall: E → wall, as in v2": drawn_before("E", "sidewall"),
 		"H (cell behind, front half) → F (exit cell, back half)": drawn_before("H", "F"),
 		"F (back half) → door frame → G (front half)": drawn_before("F", "frame") and drawn_before("frame", "G"),
 	}

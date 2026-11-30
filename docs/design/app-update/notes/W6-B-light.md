@@ -184,3 +184,15 @@ P2-2(등록 검사, `staticRegistration.ts`)는 리드 조정대로 C가 함. �
 - `python3 -m pytest -q tools/make/tests --deselect tools/make/tests/test_bench_parts.py` → 752 통과, 1 실패였던 `test_shadow.py`의 미리보기 시험은 바닥을 실제 방처럼 마름모로 바꿔 통과(사각형 바닥이면 방 밖 바닥 복사본이 구멍을 메움). `test_bench_parts.py`는 기존 실패.
 
 **손댄 파일.** `godot/addons/workbench_play/map.gd`, `README.md`, `app/src/shared/maker/roomLight.ts`, `app/src/renderer/assets/maker/RoomEditor.tsx`, `app/src/main/maker/roomEditor.ts`, `tools/make/map.py`, `map_geometry.py`, 시험 `app/tests/unit/room-light.test.ts`, `app/tests/e2e/room-light.spec.ts`, `tools/make/tests/test_shadow.py`, 이 노트.
+
+# W6-B (가) 3판 · 높은 단과 계단 설계 3판(마지막 판)
+
+**문제.** 2판 astra 리뷰 `reviews/W6-B-height-design2-astra.md`(P1 2, P2 10, P3 2). 리드 지시: 범위를 "앱 방 편집 + 애드온 + Godot 확인 장면"까지로 줄여 닫음, 3판 방을 게임에 넣는 일은 막음(A의 `0cf96cd` 위에).
+
+**실험.** `exp/godot/height_lab.gd`의 정렬을 "땅 발밑 y + 높이 ÷ 2"(조각은 놓인 높이 ÷ 2)로 바꾸고 검사 셋(평지 두 인물, 같은 단 위 두 인물, 옆 벽)을 더해 8·16·32px에서 10개 중 9개 통과(`exp/order3.png`). 남은 1개는 원래 있던 큰 프롭 한계. 같은 높이의 앞 낮은 벽은 단 위 인물 발을 가리지 않는 것이 맞아 기대값을 바꾸고, 단보다 높은 벽은 검사 5로 막음. 계단 위 인물 다시 그림 `exp/stairs3.png`.
+
+**바꾼 것.** `docs/design/light-height/design.md` 7절을 3판으로: 범위와 등록 차단(7-3), 내려오는 길과 붓 방향, 드러난 면 구간과 `project` 공통식(7-4), 변 통행의 걸음 조건과 꼭짓점 네 변(7-5), 정렬 규칙과 남는 한계, 보이는 면마다 그림자, 실루엣 마스크에 단·계단(7-6), 한·두 인자 `add_actor` 보존과 세 인자 형식(7-7), 높은 칸 고르기의 땅 좌표(7-8), 게임에 넣기를 다음 묶음으로(7-9), 공동 기대값과 책임(7-10, 7-11). 반영표 7-13. 처음 읽기 확인 반영.
+
+**테스트.** 문서와 실험만.
+
+**손댄 파일.** `docs/design/light-height/design.md`, `docs/design/light-height/exp/`(`order3.png`, `stairs3.png`, `height/order3-*.png`, `height/stair3-*.png`, `godot/height_lab.gd`), 이 노트.
