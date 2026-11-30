@@ -1,0 +1,360 @@
+{
+  "version": 3,
+  "size": [
+    8,
+    8
+  ],
+  "tileSize": 32,
+  "view": "quarter",
+  "terrains": [
+    {
+      "id": "gray",
+      "name": "gray",
+      "color": "#343b3f",
+      "pass": "walk"
+    }
+  ],
+  "terrain": [
+    [
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray"
+    ],
+    [
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray"
+    ],
+    [
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray"
+    ],
+    [
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray"
+    ],
+    [
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray"
+    ],
+    [
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray"
+    ],
+    [
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray"
+    ],
+    [
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray",
+      "gray"
+    ]
+  ],
+  "props": [],
+  "missingTilesets": [],
+  "junctions": 0,
+  "preview": {
+    "size": [
+      256,
+      128
+    ],
+    "origin": [
+      0,
+      0
+    ]
+  },
+  "tilesets": [],
+  "wallSets": [],
+  "walls": [
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  ],
+  "wallPieces": [
+    [
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+    ],
+    [
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+    ],
+    [
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+    ],
+    [
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+    ],
+    [
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+    ],
+    [
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+    ],
+    [
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+    ],
+    [
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+    ]
+  ],
+  "exits": [],
+  "actors": [
+    {
+      "asset": "wall_actor",
+      "at": [
+        144,
+        48
+      ],
+      "scale": 1,
+      "tag": "",
+      "order": 0
+    }
+  ],
+  "feet": {},
+  "passEdits": [],
+  "pass": [
+    "........",
+    "........",
+    "........",
+    "........",
+    "........",
+    "........",
+    "........",
+    "........"
+  ],
+  "seed": 1,
+  "ground": {
+    "file": "map-ground.png",
+    "size": [
+      256,
+      128
+    ]
+  },
+  "shadowPalette": [
+    "#101820",
+    "#2b323a",
+    "#5a646e"
+  ],
+  "heightStep": 16,
+  "heights": [
+    "00000000",
+    "00002000",
+    "00011000",
+    "00100000",
+    "00000000",
+    "00000000",
+    "00000000",
+    "00000000"
+  ],
+  "stairs": [
+    {
+      "cell": [
+        3,
+        3
+      ],
+      "up": "N"
+    },
+    {
+      "cell": [
+        5,
+        2
+      ],
+      "up": "W"
+    }
+  ],
+  "heightFaces": "gray_wall",
+  "actorAssets": {
+    "wall_actor": {
+      "file": "res://assets/characters/wall_actor/idle.png",
+      "size": [
+        80,
+        56
+      ],
+      "anchor": [
+        40,
+        48
+      ]
+    }
+  },
+  "assetRoot": "res://assets/characters",
+  "sourceRevision": "4709e179b4a5e01de6d6966e5bd9a962081b56310319c69c42a14afb74cea07d",
+  "sourceContent": "37ac5caadefcb65b6c933a3ece6d999e13a60a8e84ff6d007d34d8723b8c6699"
+}

@@ -16,6 +16,15 @@ const OUTSIDE_FLOOR := 0.42
 const LIGHT_API := 1
 const LIGHT_ENERGY := 1.1
 const LIGHT_FLATTEN := 0.6
+# Raised floors and stairs (map version 3, design.md 7). Kept in sync with app/src/shared/maker/heightRules.json.
+const HEIGHT_API := 1
+const HEIGHT_MAX_LEVEL := 3
+const HEIGHT_STEP_RATIO := 0.5
+const HEIGHT_TREADS := 4
+const HEIGHT_SORT_RATIO := 0.5
+const STAIR_UP := {"N": Vector2i(0, -1), "W": Vector2i(-1, 0)}
+## Where a raised prop or actor stands on the ground; its node sits lower, at its sort position.
+const GROUND_FOOT := &"workbench_ground_foot"
 const OUTSIDE := &"workbench_outside_floor"
 const ACTOR := &"workbench_actor"
 ## Set this meta to false on an actor to keep its hidden parts hidden.
@@ -76,6 +85,31 @@ var _wall_pieces: Array[Dictionary] = []
 var _brightness := 1.0
 var _outside_below := 0.0
 var _lights: Array[PointLight2D] = []
+var _levels: Array[PackedByteArray] = []
+var _stairs: Dictionary[Vector2i, String] = {}
+var _height_step := 0
+var _closed_edges: Array[PackedVector2Array] = []
+var _closed_edge_cells: Array = []
+var _height_pieces: Array[HeightPiece] = []
+## Shadow casters this frame ({foot, runs}) and last frame's stamp rectangles, so only the height pieces a moving shadow
+## touches are redrawn (W6-B height review P2-9).
+var _casters: Array[Dictionary] = []
+var _caster_rects: Dictionary[int, Rect2i] = {}
+## Nodes that cast a shadow (props and added actors) and the added actors, kept so the room does not scan all its
+## children every frame; and the height pieces by cell (P2-9).
+var _shadow_nodes: Array[Node2D] = []
+var _actors: Array[Node2D] = []
+var _pieces_by_cell: Dictionary[Vector2i, Array] = {}
+var _lifted: Dictionary[Node2D, Dictionary] = {}
+## Problems the last open() met in a room with heights, one Korean line each, for the preview screen (also printed in
+## English to the output).
+var problems: Array[String] = []
+
+## The loader's _process runs after nodes at the default priority 0, such as actors that move themselves in their own
+## _process, so their lift and raised shadows use this frame's position (height close review P3-2). A game can still set
+## another priority after creating the loader.
+func _init() -> void:
+	process_priority = 1000
 
 func open(directory: String, options: Dictionary = {}) -> bool:
 	var folder := directory.path_join("map.json").get_base_dir()
@@ -84,18 +118,25 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	var width := int(data.get("tileSize", 0))
 	var projection: String = data.get("view", "")
 	var version := int(data.get("version", 0))
-	if dimensions.x <= 0 or dimensions.y <= 0 or width <= 0 or projection not in ["quarter", "side", "top-down"] or version not in [1, 2]:
+	if dimensions.x <= 0 or dimensions.y <= 0 or width <= 0 or projection not in ["quarter", "side", "top-down"] or version not in [1, 2, 3]:
 		push_error("Invalid map: " + folder)
 		return false
 	var rows: Array = data.get("pass", [])
 	var ground: Texture2D
 	var layer_number := int(options.get("collision_layer", 1))
 	var platform_thickness := clampi(int(options.get("platform_thickness", width)), 1, width)
-	if version == 2:
+	if version >= 2:
 		var file: String = data.get("ground", {}).get("file", "")
 		ground = _texture(folder.path_join(file)) if not file.is_empty() else null
 		if ground == null or not _valid_pass(rows, dimensions, projection) or layer_number not in range(1, 33):
 			push_error("Invalid ground, pass or collision layer: " + folder)
+			return false
+	problems.clear()
+	if version == 3:
+		var problem := ["the view is not quarter", "쿼터뷰 방이 아닙니다"] if projection != "quarter" else _height_problem(data, dimensions, width)
+		if not problem.is_empty():
+			push_error("Invalid heights or stairs: %s (%s)" % [folder, problem[0]])
+			problems.append("높이 정보가 맞지 않아 방을 열지 못했습니다: " + problem[1])
 			return false
 	for node in _room_nodes:
 		remove_child(node)
@@ -107,6 +148,12 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	_shadow_stamps.clear()
 	_lights.clear()
 	_wall_pieces.clear()
+	_casters.clear()
+	_caster_rects.clear()
+	# Actors stay registered across rooms; their pictures take the new room's heights right below (review P2-5).
+	for actor in _lifted.keys():
+		if not is_instance_valid(actor) or actor.get_parent() != self or not is_instance_valid(_lifted[actor].picture):
+			_lifted.erase(actor)
 	_brightness = 1.0
 	_outside_below = 0.0
 	_exits.clear()
@@ -117,8 +164,11 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	_silhouettes = view == "quarter" and bool(options.get("silhouettes", true))
 	_reset_ghosts()
 	_asset_root = options.get("asset_root", ASSETS)
-	_pass = rows if version == 2 else []
-	_spawns = data.get("actors", []).duplicate() if version == 2 else []
+	_pass = rows if version >= 2 else []
+	_spawns = data.get("actors", []).duplicate() if version >= 2 else []
+	_read_heights(data if version == 3 else {})
+	for actor in _lifted.keys():
+		_lift(actor)
 	y_sort_enabled = view != "side"
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if version == 1:
@@ -135,6 +185,7 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	if view == "quarter":
 		_build_shadows(ground, data, options)
 		_build_walls(data)
+		_build_heights(data, ground)
 		_build_brightness(data)
 	_build_collision(layer_number, platform_thickness)
 	if view == "side":
@@ -155,9 +206,11 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 		var footprint := _point(meta.get("footprint", [1, 1]))
 		sprite.position = _prop_foot(Vector2i(int(prop.x), int(prop.y)), footprint) + _point(prop.get("offset", [0, 0]))
 		sprite.scale = Vector2.ONE * float(prop.get("scale", 1))
+		_raise(sprite, _level(Vector2i(int(prop.x), int(prop.y))) * _height_step)
 		sprite.z_index = (1 if prop.get("front", false) else -2) if view == "side" else 0
 		if view == "quarter" and sprite.texture != null:
 			sprite.set_meta(SHADOW_FOOTPRINT, Vector2i(footprint))
+			_shadow_nodes.append(sprite)
 			_add_light(sprite, meta.get("light"))
 		sprite.set_meta("map_order", int(prop.order))
 		_add_room_node(sprite)
@@ -182,6 +235,103 @@ func cell_at(at: Vector2) -> Vector2i:
 	if view == "quarter":
 		return Vector2i(floori(p.x + 2 * p.y - size.y / 2.0), floori(2 * p.y - p.x + size.y / 2.0))
 	return Vector2i(p.floor())
+
+## Height (px) of the ground at a room point: the raised floor under it, or between the two levels on a stair.
+func height_at(at: Vector2) -> float:
+	var point := _cell_point(at)
+	var cell := Vector2i(point.floor())
+	var level := _level(cell)
+	if not _stairs.has(cell):
+		return level * _height_step
+	var inside := point - Vector2(cell)
+	var climb := 1.0 - (inside.y if _stairs[cell] == "N" else inside.x)
+	return (level + clampf(climb, 0.0, 1.0)) * _height_step
+
+## Whether an actor can walk in a straight line from one room point to another (design.md 7-5): every cell edge it
+## crosses must be open, and a crossing exactly through a cell corner needs both L-shaped routes open. A move that starts
+## or ends exactly on a corner is checked as if it went on through it, so a walk split there stops where one move would
+## and the answer is the same both ways.
+func can_move(from: Vector2, to: Vector2) -> bool:
+	return blocked_by(from, to).is_empty()
+
+## Why can_move(from, to) is false: "blocked" (a cell that is not walkable), "cliff" (a height step without a stair),
+## "stair_side" (the side or wrong end of a stair); "" when the move is open.
+func blocked_by(from: Vector2, to: Vector2) -> String:
+	var a := _cell_point(from)
+	var b := _cell_point(to)
+	var cell := Vector2i(a.floor())
+	if pass_at(cell) != "walk" or pass_at(Vector2i(b.floor())) != "walk":
+		return "blocked"
+	var crossings: Array[Vector3] = []
+	for axis in 2:
+		var start := a[axis]
+		var end := b[axis]
+		# Any change counts: a tiny move across a cell line still crosses that edge (W6-B height review P2-3).
+		if start == end:
+			continue
+		var step := 1 if end > start else -1
+		var line := floori(start) + (1 if step > 0 else 0)
+		while (step > 0 and line <= end) or (step < 0 and line > end):
+			crossings.append(Vector3((line - start) / (end - start), axis, step))
+			line += step
+	crossings.sort_custom(func(p: Vector3, q: Vector3) -> bool: return p.x < q.x)
+	var i := 0
+	while i < crossings.size():
+		var here := crossings[i]
+		if i + 1 < crossings.size() and is_equal_approx(crossings[i + 1].x, here.x) and int(crossings[i + 1].y) != int(here.y):
+			var dx := Vector2i(int(here.z) if int(here.y) == 0 else int(crossings[i + 1].z), 0)
+			var dy := Vector2i(0, int(here.z) if int(here.y) == 1 else int(crossings[i + 1].z))
+			var corner := cell + dx + dy
+			var reason := _routes_closed(cell, corner)
+			if not reason.is_empty():
+				return reason
+			cell = corner
+			i += 2
+			continue
+		var next := cell + (Vector2i(int(here.z), 0) if int(here.y) == 0 else Vector2i(0, int(here.z)))
+		if not _edge_open(cell, next):
+			return _edge_reason(cell, next)
+		cell = next
+		i += 1
+	var end := _corner_closed(a, b)
+	return end if not end.is_empty() else _corner_closed(b, a)
+
+## The end b of a move lying exactly on a cell corner: if going on in the same direction would cross the corner diagonally,
+## both L-shaped routes between the cell before it and the cell after it must be open (W6-B height review P2-2). Returns
+## the reason it is closed, or "".
+func _corner_closed(a: Vector2, b: Vector2) -> String:
+	if a == b or not (is_equal_approx(b.x, roundf(b.x)) and is_equal_approx(b.y, roundf(b.y))):
+		return ""
+	var corner := Vector2(roundf(b.x), roundf(b.y))
+	var direction := (b - a).normalized() * 0.001
+	var before := Vector2i((corner - direction).floor())
+	var after := Vector2i((corner + direction).floor())
+	if before.x == after.x or before.y == after.y:
+		return ""
+	return _routes_closed(before, after)
+
+## Diagonal neighbours: both L-shaped routes between them must be open. The first closed edge's reason, or "".
+func _routes_closed(from: Vector2i, to: Vector2i) -> String:
+	var side_x := Vector2i(to.x, from.y)
+	var side_y := Vector2i(from.x, to.y)
+	for edge in [[from, side_x], [side_x, to], [from, side_y], [side_y, to]]:
+		if not _edge_open(edge[0], edge[1]):
+			return _edge_reason(edge[0], edge[1])
+	return ""
+
+## Why the edge between two neighbouring cells is closed (blocked_by's words).
+func _edge_reason(a: Vector2i, b: Vector2i) -> String:
+	if pass_at(a) != "walk" or pass_at(b) != "walk":
+		return "blocked"
+	return "stair_side" if _stairs.has(a) or _stairs.has(b) else "cliff"
+
+## The closed edges as cell pairs [[x, y], [x', y']], in row order (the shared fixture's form).
+func closed_edge_cells() -> Array:
+	return _closed_edge_cells.duplicate(true)
+
+## Segments (room points) of the closed edges between two walkable cells: cliffs and stair sides.
+func closed_edges() -> Array[PackedVector2Array]:
+	return _closed_edges.duplicate()
 
 func pass_at(cell: Vector2i) -> String:
 	if _pass.is_empty() or not Rect2i(Vector2i.ZERO, size).has_point(cell):
@@ -235,11 +385,21 @@ func spots(tag: String) -> Array[Vector2]:
 		points.append(_point(mark.at))
 	return points
 
-func add_actor(actor: Node2D, order: int = -1) -> void:
+## add_actor(actor) and add_actor(actor, order) keep the node where the game puts it. In a room with heights, pass the
+## picture too: add_actor(root, order, picture). root stays on the ground point the game moves; the loader moves only the
+## picture (a Sprite2D or AnimatedSprite2D under root) to the sort position and draws it at the floor's height (design.md 7-7).
+func add_actor(actor: Node2D, order: int = -1, picture: Node2D = null) -> void:
 	actor.set_meta(SHADOW_FOOTPRINT, Vector2i.ONE)
 	actor.set_meta(ACTOR, true)
+	if not _shadow_nodes.has(actor):
+		_shadow_nodes.append(actor)
+		_actors.append(actor)
+	if picture != null and (picture is Sprite2D or picture is AnimatedSprite2D) and actor.is_ancestor_of(picture):
+		actor.y_sort_enabled = true
+		_lifted[actor] = {"picture": picture, "position": picture.position, "offset": picture.get("offset")}
 	add_child(actor)
 	_add_ghost(actor)
+	_lift(actor)
 	if order < 0:
 		return
 	actor.set_meta("map_order", order)
@@ -249,6 +409,18 @@ func add_actor(actor: Node2D, order: int = -1) -> void:
 			return
 
 func _process(_delta: float) -> void:
+	if not _height_pieces.is_empty() and _shadow_ground != null:
+		_update_casters()
+	for actor in _lifted.keys():
+		if is_instance_valid(actor) and actor.get_parent() == self:
+			_lift(actor)
+		else:
+			_lifted.erase(actor)
+	if not _levels.is_empty():
+		for child in _actors:
+			if is_instance_valid(child) and child.get_parent() == self and not _lifted.has(child) and not child.has_meta(&"workbench_warned") and height_at(child.position) > 0.0:
+				child.set_meta(&"workbench_warned", true)
+				push_warning("%s stands on a raised floor but was added without its picture; use add_actor(root, order, picture) to draw it at that height." % child.name)
 	for actor in _ghosts.keys():
 		if is_instance_valid(actor) and actor.get_parent() == self:
 			_sync_ghost(actor, _ghosts[actor])
@@ -286,6 +458,9 @@ func _add_ghost(actor: Node2D) -> void:
 	_sync_ghost(actor, mask)
 
 func _ghost_source(actor: Node2D) -> Node2D:
+	# A three-argument actor shows the picture it was added with (review P2-7).
+	if _lifted.has(actor) and is_instance_valid(_lifted[actor].picture):
+		return _lifted[actor].picture
 	if actor is Sprite2D or actor is AnimatedSprite2D:
 		return actor
 	# owned = false: games often attach the picture in code, without an owner.
@@ -326,8 +501,11 @@ func _sync_ghost(actor: Node2D, mask: GhostMask) -> void:
 	var bounds := to_room * Rect2(top_left, region.size)
 	var front: Array[Dictionary] = []
 	for piece in _wall_pieces:
-		if piece.sort_y > actor.position.y and piece.rect.intersects(bounds):
+		if piece.sort_y > _actor_sort(actor) and piece.rect.intersects(bounds):
 			front.append(piece)
+	for piece: HeightPiece in _pieces_near(bounds):
+		if piece.position.y > _actor_sort(actor) and piece.bounds().intersects(bounds):
+			front.append({"sort_y": piece.position.y, "paint": piece.paint})
 	mask.visible = not front.is_empty()
 	mask.set_pieces(front)
 	if not mask.visible:
@@ -520,19 +698,82 @@ func _game_palette() -> PackedColorArray:
 		colors.append(Color8(rgb.x, rgb.y, rgb.z))
 	return colors
 
+## The props and actors in the room now that cast a shadow, in child order.
+func _shadow_casters() -> Array[Node2D]:
+	_shadow_nodes = _shadow_nodes.filter(func(node: Node2D) -> bool: return is_instance_valid(node) and node.get_parent() == self)
+	_actors = _actors.filter(func(node: Node2D) -> bool: return is_instance_valid(node) and node.get_parent() == self)
+	var casters: Array[Node2D] = []
+	for node in _shadow_nodes:
+		if node.is_visible_in_tree():
+			casters.append(node)
+	casters.sort_custom(func(a: Node2D, b: Node2D) -> bool: return a.get_index() < b.get_index())
+	return casters
+
 func _draw_shadows() -> void:
 	var bounds := Rect2i(Vector2i.ZERO, _shadow_ground.get_size())
-	for child in get_children():
-		if not child.has_meta(SHADOW_FOOTPRINT) or not child.is_visible_in_tree():
-			continue
+	for child in _shadow_casters():
 		var footprint: Vector2i = child.get_meta(SHADOW_FOOTPRINT)
 		if not _shadow_stamps.has(footprint):
 			_shadow_stamps[footprint] = _make_shadow(footprint)
-		var foot := Vector2i((child.position + Vector2(0.5, 0.5)).floor())
+		# Every shadow is stamped at the ground foot; raised tops and treads show the part under them lifted (design.md 7-6).
+		var ground: Vector2 = child.get_meta(GROUND_FOOT, child.position)
+		var foot := Vector2i((ground + Vector2(0.5, 0.5)).floor())
 		for run: Rect2i in _shadow_stamps[footprint]:
 			var rect := Rect2(Rect2i(run.position + foot, run.size).intersection(bounds))
 			if rect.has_area():
 				_shadow_layer.draw_texture_rect_region(_shadow_ground, rect, rect)
+
+## Collects this frame's shadow casters and redraws the height pieces whose tops a shadow entered, moved on or left.
+func _update_casters() -> void:
+	_casters.clear()
+	var rects: Dictionary[int, Rect2i] = {}
+	for child in _shadow_casters():
+		var footprint: Vector2i = child.get_meta(SHADOW_FOOTPRINT)
+		if not _shadow_stamps.has(footprint):
+			_shadow_stamps[footprint] = _make_shadow(footprint)
+		var foot := Vector2i((child.get_meta(GROUND_FOOT, child.position) + Vector2(0.5, 0.5)).floor())
+		var runs: Array = _shadow_stamps[footprint]
+		_casters.append({"foot": foot, "runs": runs})
+		var rect := Rect2i(runs[0].position + foot, runs[0].size) if not runs.is_empty() else Rect2i(foot, Vector2i.ZERO)
+		for run: Rect2i in runs:
+			rect = rect.merge(Rect2i(run.position + foot, run.size))
+		rects[child.get_instance_id()] = rect
+	var changed: Array[Rect2i] = []
+	for id in rects:
+		if not _caster_rects.has(id) or _caster_rects[id] != rects[id]:
+			changed.append(rects[id])
+			if _caster_rects.has(id):
+				changed.append(_caster_rects[id])
+	for id in _caster_rects:
+		if not rects.has(id):
+			changed.append(_caster_rects[id])
+	_caster_rects = rects
+	# A top h px high shows the shadow stamped h px lower, so a stamp reaches pieces up to the highest top above it.
+	var reach := (HEIGHT_MAX_LEVEL + 1) * _height_step
+	for rect in changed:
+		var area := Rect2(rect.grow_side(SIDE_TOP, reach))
+		for piece: HeightPiece in _pieces_near(area):
+			if piece.has_tops() and piece.bounds().intersects(area):
+				piece.queue_redraw()
+
+## The height pieces that may draw inside a room rectangle: those of the cells whose ground diamond meets the rectangle
+## stretched down by the highest top.
+func _pieces_near(area: Rect2) -> Array:
+	if _pieces_by_cell.is_empty():
+		return []
+	var reach := (HEIGHT_MAX_LEVEL + 1) * _height_step
+	var grown := area.grow_side(SIDE_BOTTOM, reach)
+	var low := Vector2(INF, INF)
+	var high := -low
+	for corner in [grown.position, Vector2(grown.end.x, grown.position.y), Vector2(grown.position.x, grown.end.y), grown.end]:
+		var point := _cell_point(corner)
+		low = low.min(point)
+		high = high.max(point)
+	var found := []
+	for y in range(maxi(floori(low.y), 0), mini(floori(high.y), size.y - 1) + 1):
+		for x in range(maxi(floori(low.x), 0), mini(floori(high.x), size.x - 1) + 1):
+			found.append_array(_pieces_by_cell.get(Vector2i(x, y), []))
+	return found
 
 func _make_shadow(footprint: Vector2i) -> Array[Rect2i]:
 	var span := (footprint.x + footprint.y) * tile_size / 2.0
@@ -676,6 +917,21 @@ func _build_collision(layer_number: int, platform_thickness: int) -> void:
 			var value := pass_at(cell)
 			if value != "walk":
 				layer.set_cell(cell, 0, Vector2i(int(value == "platform"), 0))
+	if _closed_edges.is_empty():
+		return
+	# Cliffs and stair sides between two walkable cells block physics bodies too.
+	var body := StaticBody2D.new()
+	body.name = "HeightEdges"
+	body.collision_layer = 1 << (layer_number - 1)
+	body.collision_mask = 0
+	for edge in _closed_edges:
+		var shape := SegmentShape2D.new()
+		shape.a = edge[0]
+		shape.b = edge[1]
+		var collision := CollisionShape2D.new()
+		collision.shape = shape
+		body.add_child(collision)
+	_add_room_node(body)
 
 func _tile_layer(layer_name: String) -> TileMapLayer:
 	var layer := TileMapLayer.new()
@@ -741,6 +997,236 @@ func _valid_pass(rows: Array, dimensions: Vector2, projection: String) -> bool:
 				return false
 	return true
 
+## The first thing wrong with a version 3 map's height fields as [English, Korean], or [] (design.md 7-3; the same rules as
+## map_height.py): each stair is one whole cell, at most once, at level 0–2, with a plain landing one level up on its
+## upward side and one at its own level on the other side.
+func _height_problem(data: Dictionary, dimensions: Vector2, width: int) -> Array:
+	var rows = data.get("heights")
+	if int(data.get("heightStep", 0)) != int(width * HEIGHT_STEP_RATIO):
+		return ["heightStep is not half the tile size", "한 단 높이(heightStep)가 칸 크기의 절반이 아닙니다"]
+	if not rows is Array or rows.size() != int(dimensions.y):
+		return ["heights does not have one row per cell row", "높이 줄 수가 방의 줄 수와 다릅니다"]
+	for y in rows.size():
+		var row = rows[y]
+		if not row is String or row.length() != int(dimensions.x):
+			return ["heights row %d is not %d cells long" % [y, int(dimensions.x)], "높이 %d번째 줄의 칸 수가 방과 다릅니다" % y]
+		for x in row.length():
+			if row.unicode_at(x) < 48 or row.unicode_at(x) > 48 + HEIGHT_MAX_LEVEL:
+				return ["(%d, %d) is not a level 0–%d" % [x, y, HEIGHT_MAX_LEVEL], "(%d, %d)의 높이가 0–%d단이 아닙니다" % [x, y, HEIGHT_MAX_LEVEL]]
+	var stairs = data.get("stairs", [])
+	if not stairs is Array or not data.get("heightFaces") is String:
+		return ["stairs or heightFaces is missing", "계단 목록이나 옆면 벽 세트(heightFaces)가 없습니다"]
+	var level := func(cell: Vector2i) -> int: return rows[cell.y].unicode_at(cell.x) - 48
+	var room := Rect2i(Vector2i.ZERO, Vector2i(dimensions))
+	var cells: Dictionary[Vector2i, String] = {}
+	for stair in stairs:
+		var at = stair.get("cell") if stair is Dictionary else null
+		if not at is Array or at.size() != 2 or not (at[0] is float or at[0] is int) or not (at[1] is float or at[1] is int):
+			return ["a stair has no cell", "칸 좌표가 없는 계단이 있습니다"]
+		var name := "(%s, %s)" % [str(at[0]).trim_suffix(".0"), str(at[1]).trim_suffix(".0")]
+		if float(at[0]) != floorf(float(at[0])) or float(at[1]) != floorf(float(at[1])):
+			return ["stair %s is not on a whole cell" % name, "계단 %s이 칸 하나에 맞지 않습니다" % name]
+		var cell := Vector2i(int(at[0]), int(at[1]))
+		if not room.has_point(cell) or not STAIR_UP.has(stair.get("up")) or cells.has(cell):
+			return ["stair %s is outside the room, faces neither N nor W, or is listed twice" % name,
+				"계단 %s이 방 밖이거나, 방향이 북·서가 아니거나, 두 번 적혀 있습니다" % name]
+		cells[cell] = stair.up
+	for cell in cells:
+		var name := "(%d, %d)" % [cell.x, cell.y]
+		var k: int = level.call(cell)
+		var up: Vector2i = STAIR_UP[cells[cell]]
+		var landing := func(at: Vector2i, want: int) -> bool: return room.has_point(at) and not cells.has(at) and level.call(at) == want
+		if k >= HEIGHT_MAX_LEVEL or not landing.call(cell + up, k + 1) or not landing.call(cell - up, k):
+			return ["stair %s needs a plain cell one level up on its upward side and one at its level behind it" % name,
+				"계단 %s의 위쪽에는 한 단 높은 평지, 아래쪽에는 같은 높이의 평지 한 칸이 있어야 합니다" % name]
+	return []
+
+func _read_heights(data: Dictionary) -> void:
+	_levels.clear()
+	_stairs.clear()
+	_closed_edges.clear()
+	_closed_edge_cells.clear()
+	_height_step = int(tile_size * HEIGHT_STEP_RATIO)
+	for row: String in data.get("heights", []):
+		var levels := PackedByteArray()
+		for x in row.length():
+			levels.append(row.unicode_at(x) - 48)
+		_levels.append(levels)
+	for stair: Dictionary in data.get("stairs", []):
+		_stairs[Vector2i(_point(stair.cell))] = stair.up
+	if _levels.is_empty():
+		return
+	for y in size.y:
+		for x in size.x:
+			for side: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
+				var a := Vector2i(x, y)
+				var b := a + side
+				if pass_at(a) == "walk" and pass_at(b) == "walk" and not _edge_open(a, b):
+					# The shared edge runs between the corners of a at local (1, 0)–(1, 1) or (0, 1)–(1, 1).
+					var start := Vector2(a) + (Vector2(1, 0) if side.x == 1 else Vector2(0, 1))
+					_closed_edges.append(PackedVector2Array([_project(start), _project(Vector2(a) + Vector2.ONE)]))
+					_closed_edge_cells.append([[a.x, a.y], [b.x, b.y]])
+
+func _level(cell: Vector2i) -> int:
+	if _levels.is_empty() or not Rect2i(Vector2i.ZERO, size).has_point(cell):
+		return 0
+	return _levels[cell.y][cell.x]
+
+## Two neighbouring cells connect when both are walkable and their heights meet (design.md 7-5).
+func _edge_open(a: Vector2i, b: Vector2i) -> bool:
+	if pass_at(a) != "walk" or pass_at(b) != "walk":
+		return false
+	if _levels.is_empty():
+		return true
+	var a_stair := _stairs.has(a)
+	var b_stair := _stairs.has(b)
+	if not a_stair and not b_stair:
+		return _level(a) == _level(b)
+	if a_stair and b_stair:
+		# A wide stair: the same direction and level side by side.
+		var up: Vector2i = STAIR_UP[_stairs[a]]
+		return _stairs[a] == _stairs[b] and _level(a) == _level(b) and (b - a) != up and (a - b) != up
+	var stair := a if a_stair else b
+	var other := b if a_stair else a
+	var rise: Vector2i = STAIR_UP[_stairs[stair]]
+	if other - stair == rise:
+		return _level(other) == _level(stair) + 1
+	if stair - other == rise:
+		return _level(other) == _level(stair)
+	return false
+
+## Moves a three-argument actor's picture to its sort position and up to the floor under its root (design.md 7-7).
+func _lift(actor: Node2D) -> void:
+	if not _lifted.has(actor):
+		return
+	var entry: Dictionary = _lifted[actor]
+	var picture: Node2D = entry.picture
+	if not is_instance_valid(picture):
+		_lifted.erase(actor)
+		return
+	var height := height_at(actor.position)
+	var sort := height * HEIGHT_SORT_RATIO
+	# Both moves are room pixels; the root and the picture may be scaled or turned (review P2-6).
+	var to_parent: Transform2D = global_transform.affine_inverse() * picture.get_parent().global_transform
+	picture.position = entry.position + to_parent.affine_inverse().basis_xform(Vector2(0, sort))
+	var own := picture.transform
+	own.origin = Vector2.ZERO
+	picture.set("offset", entry.offset - (to_parent * own).affine_inverse().basis_xform(Vector2(0, height + sort)))
+
+## The y the room sorts an actor by: its ground y, plus half the floor height for a lifted actor.
+func _actor_sort(actor: Node2D) -> float:
+	return actor.position.y + (height_at(actor.position) * HEIGHT_SORT_RATIO if _lifted.has(actor) else 0.0)
+
+## A prop on a raised floor: its node moves to the sort position (ground y + height × HEIGHT_SORT_RATIO) and its
+## picture is drawn the full height above the ground foot (design.md 7-6).
+func _raise(sprite: Sprite2D, height: float) -> void:
+	if height <= 0.0:
+		return
+	var sort := height * HEIGHT_SORT_RATIO
+	sprite.set_meta(GROUND_FOOT, sprite.position)
+	sprite.position.y += sort
+	sprite.offset.y -= (height + sort) / sprite.scale.y
+
+## Raised floors and stairs as one y-sorted piece per cell (design.md 7-4, 7-6).
+func _build_heights(data: Dictionary, ground: Texture2D) -> void:
+	_height_pieces.clear()
+	_pieces_by_cell.clear()
+	if _levels.is_empty():
+		return
+	var faces := _height_faces(str(data.get("heightFaces", "")))
+	# One copy of the floor and of the side-face corner for every piece (W6-B height review P2-8).
+	var floor_image := ground.get_image()
+	if floor_image.is_compressed():
+		floor_image.decompress()
+	var corner: Image = null
+	if not faces.is_empty():
+		var atlas: Image = faces.texture.get_image()
+		if atlas.is_compressed():
+			atlas.decompress()
+		corner = atlas.get_region(Rect2i(Vector2i(faces.origin), Vector2i(tile_size, tile_size / 2 + _height_step)))
+	var colors := PackedColorArray()
+	for hex in data.get("shadowPalette", []):
+		if hex is String and Color.html_is_valid(hex):
+			colors.append(Color.html(hex))
+	if colors.is_empty():
+		colors = _game_palette()
+	# The palette's lightest and darkest colours by the shadow luma, as map.py picks them; grey without a palette.
+	var rims := [Color8(230, 230, 230), Color8(38, 38, 38)]
+	if not colors.is_empty():
+		var by_light := Array(colors)
+		var luma := func(c: Color) -> int: return _shadow_light(Vector3i(c.r8, c.g8, c.b8))
+		by_light.sort_custom(func(a: Color, b: Color) -> bool: return luma.call(a) > luma.call(b))
+		rims = [by_light[0], by_light[-1]]
+	for y in size.y:
+		for x in size.x:
+			var cell := Vector2i(x, y)
+			var level := _level(cell)
+			var stair: String = _stairs.get(cell, "")
+			if level == 0 and stair.is_empty():
+				continue
+			# One piece per step band, each sorted like a one-step block at that height (ground y + band × 0.5), so a tall
+			# cliff's lower bands stay behind an actor standing right in front of it (W6-B height review P2-1).
+			var bands: Array[int] = []
+			var probe := HeightPiece.new()
+			probe.room = self
+			probe.cell = cell
+			probe.stair = stair
+			for surface: Dictionary in probe._surfaces():
+				if not bands.has(probe.band_of(surface)):
+					bands.append(probe.band_of(surface))
+			probe.free()
+			bands.sort()
+			var top := bands.back() as int
+			for band in bands:
+				var piece := HeightPiece.new()
+				piece.name = "Height%d_%d" % [x, y] if band == top else "Height%d_%d_%d" % [x, y, band]
+				piece.room = self
+				piece.cell = cell
+				piece.floor_image = floor_image
+				piece.corner = corner
+				piece.rims = rims
+				piece.stair = stair
+				piece.band = band
+				piece.position = Vector2(0, cell_center(cell).y + band * HEIGHT_SORT_RATIO)
+				_height_pieces.append(piece)
+				if not _pieces_by_cell.has(cell):
+					_pieces_by_cell[cell] = []
+				_pieces_by_cell[cell].append(piece)
+				_add_room_node(piece)
+			var top_px := (level + (1 if not stair.is_empty() else 0)) * _height_step
+			_wall_top = minf(_wall_top, cell_center(cell).y - tile_size / 4.0 - top_px)
+
+## The low wall piece used for raised-floor and stair sides: the front corner of heightFaces' low picture.
+func _height_faces(wall_set: String) -> Dictionary:
+	var meta := _read(_asset_root.path_join(wall_set).path_join("wall.json"))
+	var low: Dictionary = meta.get("low", {})
+	var texture := _texture(_asset_root.path_join(wall_set).path_join(low.get("file", ""))) if low.has("file") else null
+	if texture == null or int(low.get("height", 0)) != _height_step:
+		push_warning("Missing or incompatible height faces: %s (needs a low picture %dpx high)" % [wall_set, _height_step])
+		problems.append("단과 계단의 옆면을 어두운 색으로 그립니다: 옆면 벽 세트 %s에 높이 %dpx인 낮은 조각이 없습니다" % [wall_set, _height_step])
+		return {}
+	var corner := Vector2i(-1, -1)
+	for piece: Dictionary in meta.get("pieces", []):
+		if int(piece.get("mask", -1)) == 65:
+			corner = Vector2i(_point(piece.atlas))
+	if corner.x < 0:
+		push_warning("Height faces %s have no front corner piece (mask 65)" % wall_set)
+		problems.append("단과 계단의 옆면을 어두운 색으로 그립니다: 옆면 벽 세트 %s에 앞 모서리 조각(이웃값 65)이 없습니다" % wall_set)
+		return {}
+	var size_px := Vector2(tile_size, tile_size / 2.0 + _height_step)
+	return {"texture": texture, "origin": Vector2(corner) * size_px}
+
+## Fractional cell coordinates of a room point (cell_at without the floor).
+func _cell_point(at: Vector2) -> Vector2:
+	var p := at / tile_size
+	if view == "quarter":
+		return Vector2(p.x + 2 * p.y - size.y / 2.0, 2 * p.y - p.x + size.y / 2.0)
+	return p
+
+## The room point of fractional cell coordinates at a height (design.md 7-4 project).
+func _project(cell_point: Vector2, height := 0.0) -> Vector2:
+	return Vector2((cell_point.x - cell_point.y + size.y) * tile_size / 2.0, (cell_point.x + cell_point.y) * tile_size / 4.0 - height)
+
 func _point(pair: Array) -> Vector2:
 	return Vector2(float(pair[0]), float(pair[1]))
 
@@ -757,6 +1243,211 @@ func _texture(path: String) -> Texture2D:
 		return null
 	var image := Image.load_from_file(path)
 	return ImageTexture.create_from_image(image) if not image.is_empty() else null
+
+
+## One raised cell or stair, drawn at its sort position. Its picture is made once on the CPU pixel by pixel exactly as
+## map.py's height_images does (design.md 7-4, 7-6); only the shadows on its tops are drawn each frame.
+## paint() is shared with the silhouette tint.
+class HeightPiece extends Node2D:
+	var room: Node2D
+	var cell: Vector2i
+	var floor_image: Image
+	var corner: Image
+	var rims: Array
+	var stair := ""
+	## The step band this piece draws: surfaces from `band` to `band` + step px above the ground (-1: all of them).
+	var band := -1
+	var _texture: Texture2D
+	var _built := false
+	var _origin := Vector2i.ZERO
+	var _size := Vector2i.ZERO
+	var _owner := PackedInt32Array()
+	var _tops: Array = []
+
+	func _draw() -> void:
+		paint(self, -position)
+		_shadows()
+
+	## Whether the piece shows any top a shadow can fall on.
+	func has_tops() -> bool:
+		_ensure()
+		return not _tops.is_empty()
+
+	func bounds() -> Rect2:
+		_ensure()
+		return Rect2(Vector2(_origin), Vector2(_size))
+
+	func paint(canvas: CanvasItem, shift: Vector2) -> void:
+		_ensure()
+		if _texture != null:
+			canvas.draw_texture(_texture, Vector2(_origin) + shift)
+
+	func _p(u: float, v: float, h: float) -> Vector2:
+		return room._project(Vector2(cell) + Vector2(u, v), h)
+
+	## The tread tops of a stair, back (highest) first: [{height, points}] in room points (the shared fixture's treads).
+	func tread_tops() -> Array:
+		return _surfaces().filter(func(s: Dictionary) -> bool: return s.kind == "top").map(func(s: Dictionary) -> Dictionary:
+			return {"height": s.height, "points": s.points.map(func(p: Vector2) -> Array: return [p.x, p.y])})
+
+	## The step band a surface belongs to: a face by its bottom, a top by the band right under it.
+	func band_of(surface: Dictionary) -> int:
+		var step: int = room._height_step
+		if surface.kind == "top":
+			return (ceili(float(surface.height) / step) - 1) * step
+		return floori(float(surface.low) / step) * step
+
+	## map.py tile_surfaces for this cell, in drawing order.
+	func _surfaces() -> Array:
+		var step: int = room._height_step
+		var level: int = room._level(cell)
+		var surfaces := []
+		var face := func(kind: String, u: float, v: float, start: float, end: float, low: int, high: int) -> void:
+			var a := Vector2(start, v) if kind == "south" else Vector2(u, start)
+			var b := Vector2(end, v) if kind == "south" else Vector2(u, end)
+			var bottom := low
+			while bottom < high:
+				var top := mini(bottom + step, high)
+				surfaces.append({"kind": kind, "low": bottom, "span": Vector2(start, end), "start": _p(a.x, a.y, 0), "end": _p(b.x, b.y, 0),
+					"points": [_p(a.x, a.y, top), _p(b.x, b.y, top), _p(b.x, b.y, bottom), _p(a.x, a.y, bottom)]})
+				bottom += step
+		var top_surface := func(u0: float, v0: float, u1: float, v1: float, height: int, edges: Array) -> void:
+			surfaces.append({"kind": "top", "height": height, "rims": edges,
+				"points": [_p(u0, v0, height), _p(u1, v0, height), _p(u1, v1, height), _p(u0, v1, height)]})
+		if stair.is_empty():
+			var height := level * step
+			face.call("south", 0, 1, 0, 1, room._level(cell + Vector2i(0, 1)) * step, height)
+			face.call("east", 1, 0, 0, 1, room._level(cell + Vector2i(1, 0)) * step, height)
+			var edges := []
+			var directions := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
+			for i in 4:
+				var other: Vector2i = cell + directions[i]
+				var up: String = room._stairs.get(other, "")
+				var reaches: bool = (up == "N" and directions[i].y == 1) or (up == "W" and directions[i].x == 1)
+				if room._level(other) * step + (step if reaches else 0) < height:
+					edges.append(i)
+			top_surface.call(0, 0, 1, 1, height, edges)
+			return surfaces
+		var north := stair == "N"
+		var side := cell + (Vector2i(1, 0) if north else Vector2i(0, 1))
+		var joined: bool = room._stairs.get(side, "") == stair and room._level(side) == level
+		var count: int = room.HEIGHT_TREADS
+		for i in range(count, 0, -1):
+			var start := 1.0 - i / float(count)
+			var end := 1.0 - (i - 1) / float(count)
+			var high := level * step + floori(i * step / float(count) + 0.5)
+			var low := level * step + floori((i - 1) * step / float(count) + 0.5)
+			if not joined:
+				face.call("east" if north else "south", 1, 1, start, end, room._level(side) * step, high)
+			face.call("south" if north else "east", end, end, 0, 1, low, high)
+			if north:
+				top_surface.call(0, start, 1, end, high, [])
+			else:
+				top_surface.call(start, 0, end, 1, high, [])
+		return surfaces
+
+	## map.py inside_surface: the point is on the inner side of every edge (or on one).
+	static func _inside(points: Array, at: Vector2) -> bool:
+		var low := INF
+		var high := -INF
+		for i in points.size():
+			var a: Vector2 = points[i]
+			var b: Vector2 = points[(i + 1) % points.size()]
+			var turn := (b.x - a.x) * (at.y - a.y) - (b.y - a.y) * (at.x - a.x)
+			low = minf(low, turn)
+			high = maxf(high, turn)
+		return high <= 1e-9 or low >= -1e-9
+
+	## Renders the piece once, as map.py height_images: tops sample the ground `height` px lower, edge lines over them,
+	## faces cut from the low wall piece; _owner keeps which top each pixel shows, for the shadows.
+	func _ensure() -> void:
+		if _built:
+			return
+		_built = true
+		var surfaces := _surfaces()
+		var all := []
+		for surface in surfaces:
+			if band < 0 or band_of(surface) == band:
+				all.append_array(surface.points)
+		if all.is_empty():
+			return
+		var box := Rect2(all[0], Vector2.ZERO)
+		for point: Vector2 in all:
+			box = box.expand(point)
+		_origin = Vector2i(floori(box.position.x), floori(box.position.y))
+		_size = Vector2i(ceili(box.end.x), ceili(box.end.y)) - _origin
+		var image := Image.create_empty(maxi(_size.x, 1), maxi(_size.y, 1), false, Image.FORMAT_RGBA8)
+		_owner.resize(maxi(_size.x, 1) * maxi(_size.y, 1))
+		_owner.fill(-1)
+		var t: int = room.tile_size
+		var step: int = room._height_step
+		for index in surfaces.size():
+			var surface: Dictionary = surfaces[index]
+			if band >= 0 and band_of(surface) != band:
+				continue
+			var points: Array = surface.points
+			var sb := Rect2(points[0], Vector2.ZERO)
+			for point: Vector2 in points:
+				sb = sb.expand(point)
+			for y in range(floori(sb.position.y), ceili(sb.end.y)):
+				for x in range(floori(sb.position.x), ceili(sb.end.x)):
+					var at := Vector2(x + 0.5, y + 0.5)
+					if not _inside(points, at):
+						continue
+					var out := Vector2i(x, y) - _origin
+					var color: Color
+					if surface.kind == "top":
+						var sy: int = y + surface.height
+						if x < 0 or sy < 0 or x >= floor_image.get_width() or sy >= floor_image.get_height():
+							continue
+						color = floor_image.get_pixel(x, sy)
+						_owner[out.y * _size.x + out.x] = index
+						for edge: int in surface.rims:
+							var a: Vector2 = points[edge]
+							var b: Vector2 = points[(edge + 1) % 4]
+							if absf((b.x - a.x) * (at.y - a.y) - (b.y - a.y) * (at.x - a.x)) <= a.distance_to(b):
+								color = rims[0] if edge in [1, 2] else rims[1]
+								_owner[out.y * _size.x + out.x] = -1
+					else:
+						_owner[out.y * _size.x + out.x] = -1
+						if corner == null:
+							color = rims[1]
+						else:
+							var a: Vector2 = surface.start
+							var b: Vector2 = surface.end
+							var u := (at.x - a.x) / (b.x - a.x)
+							var f: float = surface.span.x + u * (surface.span.y - surface.span.x)
+							var sx := clampi(floori(f * t / 2.0 if surface.kind == "south" else t - f * t / 2.0), 0, t - 1)
+							var sy := floori(t / 4.0 + f * t / 4.0 + at.y - (a.y + u * (b.y - a.y)) + step + surface.low)
+							if sy < 0 or sy >= corner.get_height():
+								continue
+							color = corner.get_pixel(sx, sy)
+					image.set_pixelv(out, color)
+			if surface.kind == "top":
+				_tops.append({"index": index, "height": surface.height})
+		_texture = ImageTexture.create_from_image(image)
+
+	## Shadows on this piece's tops: the shaded floor `height` px lower, only on pixels the top still shows (design.md 7-6).
+	func _shadows() -> void:
+		var shaded: Texture2D = room._shadow_ground
+		if shaded == null or _tops.is_empty():
+			return
+		for caster: Dictionary in room._casters:
+			var foot: Vector2i = caster.foot
+			for top: Dictionary in _tops:
+				for run: Rect2i in caster.runs:
+					var y: int = foot.y + run.position.y - top.height - _origin.y
+					if y < 0 or y >= _size.y:
+						continue
+					var start := -1
+					for x in range(foot.x + run.position.x - _origin.x, foot.x + run.position.x + run.size.x - _origin.x + 1):
+						var owned: bool = x >= 0 and x < _size.x and x < foot.x + run.position.x + run.size.x - _origin.x and _owner[y * _size.x + x] == top.index
+						if owned and start < 0:
+							start = x
+						elif not owned and start >= 0:
+							var source := Rect2(start + _origin.x, y + _origin.y + top.height, x - start, 1)
+							draw_texture_rect_region(shaded, Rect2(Vector2(start + _origin.x, y + _origin.y) - position, source.size), source)
+							start = -1
 
 
 ## Redraws the wall pieces in front of one actor with the silhouette shader, which tints only the pixels over the actor.
@@ -783,6 +1474,9 @@ class PieceTint extends Node2D:
 	var piece: Dictionary
 
 	func _draw() -> void:
+		if piece.has("paint"):
+			piece.paint.call(self, -position)
+			return
 		draw_texture_rect_region(piece.texture, Rect2(piece.rect.position - position, piece.rect.size), piece.region)
 
 

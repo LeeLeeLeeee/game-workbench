@@ -1,0 +1,85 @@
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { projectHeight } from '../../src/shared/maker/heightGeometry'
+import type { MapSettings } from '../../src/shared/maker/map'
+import type { Point } from '../../src/shared/maker/projection'
+import type { AppConfig } from '../../src/shared/types'
+import { copyRoomExample, copyWallRoom, wallRoom } from '../fixtures/rooms'
+import { MANUAL_AGENTS } from './agents-off'
+
+const OUT = '/private/tmp/claude-501/-Users-iyeonghyeon-agent-lab-game-workbench/75cdac74-a222-4de1-b9b5-2dad32c315d2/scratchpad/stagecmp'
+const appDir = join(__dirname, '../..')
+const wallSettings: MapSettings = { size: [8, 8], tileSize: 32, view: 'quarter', tilesets: [], props: [], description: '' }
+let app: ElectronApplication | null = null
+let page: Page
+
+test('stage vs godot capture', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'wb-stage-godot-'))
+  const game = join(root, 'game')
+  const userData = join(root, 'userData')
+  copyRoomExample(appDir, game)
+  mkdirSync(userData)
+  copyWallRoom(appDir, game, true)
+  const config: AppConfig = { games: [{ id: 'room', path: game, name: 'Room editor', godotPath: null }], godotPath: null,
+    agents: MANUAL_AGENTS, last: { gameId: 'room', tab: 'assets', item: null } }
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
+  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
+    entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined))
+  app = await electron.launch({ args: ['--force-color-profile=srgb', '.'], cwd: appDir, env: { ...env, WB_USER_DATA: userData } })
+  page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+  const room = () => page.getByRole('region', { name: '방 편집', exact: true })
+  const roomButton = (name: string) => room().getByRole('button', { name, exact: true })
+  const board = () => room().locator('.room-board')
+  const back = page.getByRole('button', { name: '에셋', exact: true })
+  if (!await page.getByRole('main', { name: '에셋 목록' }).isVisible()) await back.first().click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${wallRoom}"]`).click()
+  await page.getByRole('tab', { name: '방 편집', exact: true }).click()
+  await expect(room().getByLabel('방 칸 편집')).toBeVisible()
+  const click = async ([x, y]: Point) => {
+    const box = await board().boundingBox()
+    if (!box) throw new Error('no board')
+    const [left, top] = projectHeight(wallSettings, [x, y], 0)
+    await page.mouse.click(box.x + left, box.y + top)
+  }
+  await roomButton('높이').click()
+  const flat = room().getByRole('checkbox', { name: '평면으로 보기' })
+  await click([3.5, 2.5])
+  await flat.check()
+  for (const at of [[4.5, 2.5], [2.5, 3.5]] as Point[]) await click(at)
+  await roomButton('2단').click()
+  await click([4.5, 1.5])
+  await roomButton('계단').click()
+  await click([3.5, 3.5])
+  await click([5.5, 2.5])
+  const shoot = async (name: string) => {
+    await page.waitForTimeout(500)
+    const info = await board().evaluate((element) => {
+      for (const el of element.querySelectorAll<HTMLElement>('*')) {
+        if (!el.classList.contains('room-bitmap') && !el.querySelector('.room-bitmap')) el.style.visibility = 'hidden'
+      }
+      return { dpr: window.devicePixelRatio, width: element.clientWidth, height: element.clientHeight }
+    })
+    writeFileSync(join(OUT, name + '.json'), JSON.stringify(info))
+    await board().screenshot({ path: join(OUT, name + '.png') })
+    await board().evaluate((element) => { for (const el of element.querySelectorAll<HTMLElement>('*')) el.style.visibility = '' })
+  }
+  await flat.uncheck()
+  await shoot('stage-bare')
+  await flat.check()
+  await roomButton('놓기').click()
+  await roomButton('wall_actor').click()
+  await click([3.5, 2.5])
+  await flat.uncheck()
+  await shoot('stage-actor')
+  await roomButton('Godot 장면 만들기').click()
+  const sceneMap = join(game, 'generated/rooms', wallRoom, '1/map.json')
+  await expect.poll(() => existsSync(sceneMap)).toBe(true)
+  await page.waitForTimeout(1000)
+  rmSync(join(OUT, 'game'), { recursive: true, force: true })
+  cpSync(game, join(OUT, 'game'), { recursive: true })
+  await app.close()
+  rmSync(root, { recursive: true, force: true })
+})

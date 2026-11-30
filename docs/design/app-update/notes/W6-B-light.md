@@ -229,3 +229,114 @@ P2-2(등록 검사, `staticRegistration.ts`)는 리드 조정대로 C가 함. �
 - P2-5(이 커밋): 마무리에서 처음 켠 빛은 요청 설정에 없어서 다음 마무리의 빛 자리 수정이 거절되던 것. 앱(`usecases.ts`의 프롭 수정 검사)과 Python(`status.py`의 수정 읽기)이 저장된 `prop.json`의 빛을 요청 설정보다 앞세움(`finishedPropSettings`, `prop_geometry.finished_settings`). 마무리 화면에서 빛을 끄면 옮긴 빛 자리도 초안에서 지움. 시험: `test_prop.py` 67 통과(새: 켠 빛의 자리만 옮기기), `room-light.test.ts` 7 통과, `maker.spec.ts -g "프롭"` 4 통과, typecheck 통과.
 
 손댄 파일: `godot/addons/workbench_play/map.gd`, `app/tests/e2e/room-silhouette.spec.ts`(P2-1); `app/src/shared/maker/prop.ts`, `app/src/main/maker/usecases.ts`, `app/src/renderer/assets/maker/PropOutput.tsx`, `tools/make/prop_geometry.py`, `tools/make/status.py`, `tools/make/tests/test_prop.py`, `app/tests/unit/room-light.test.ts`(P2-5).
+# W6-B 높이 1 · 3판 읽기, height_at, can_move, 닫힌 변(design.md 7절 B 몫)
+
+**바꾼 것.** `app/src/shared/maker/heightRules.json`(새, 커밋 `2ea3625`, A와 같은 파일). `map.gd`: `HEIGHT_API := 1`과 높이 상수(vitest로 규칙 파일과 대조), `open()`이 쿼터뷰 3판을 읽고 `heightStep = 칸 × ½`, `heights` 모양, `stairs`(북·서), `heightFaces`를 검사해 어긋나면 열지 않음. `height_at(at)`(계단은 낮은 변에서 높은 변까지 곧게), `can_move(from, to)`(선분이 지나는 칸 변을 순서대로, 두 칸 모두 걸음, 같은 높이·계단 위아래·넓은 계단 옆만 열림, 꼭짓점은 두 직교 경로의 네 변 모두), `closed_edges()`와 그 선분으로 만든 물리 충돌(`HeightEdges`). 그리기와 정렬은 다음 단계.
+
+**테스트.** `npx playwright test room-height.spec.ts` → 2 통과(헤드리스 Godot, `tests/fixtures/height-check.gd`: 높이 0·16·8·12·12, 이동 12쌍을 양방향으로, 닫힌 변 있음, 줄 수가 틀린 3판은 열지 않음). `npx vitest run tests/unit/height-rules.test.ts` → 1 통과.
+
+**손댄 파일.** `godot/addons/workbench_play/map.gd`, `app/src/shared/maker/heightRules.json`, `app/tests/e2e/room-height.spec.ts`, `app/tests/fixtures/height-check.gd`, `app/tests/unit/height-rules.test.ts`, 이 노트.
+
+# W6-B 빛 리뷰 2 · P2-1, P2-5(`reviews/W6-B-light-review2-astra.md`, 나머지는 C의 `app/w6-b-fix`)
+
+- P2-1(`8432db6`): 실루엣이 z 100에서 그려져 벽보다 앞의 문틀이나 인물까지 덮던 것. 앞 벽 조각마다 `PieceTint`를 그 조각의 정렬 y + 0.01에 두고(마스크 노드는 정렬을 켠 묶음), 셰이더는 캔버스 좌표(`MODEL_MATRIX`)로 인물 그림을 찾음. 시험: `room-silhouette.spec.ts`에 "벽 앞 프롭이 그 벽의 실루엣을 덮음" 추가, 7 통과. `room-light.spec.ts` 3 통과.
+- P2-5(이 커밋): 마무리에서 처음 켠 빛은 요청 설정에 없어서 다음 마무리의 빛 자리 수정이 거절되던 것. 앱(`usecases.ts`의 프롭 수정 검사)과 Python(`status.py`의 수정 읽기)이 저장된 `prop.json`의 빛을 요청 설정보다 앞세움(`finishedPropSettings`, `prop_geometry.finished_settings`). 마무리 화면에서 빛을 끄면 옮긴 빛 자리도 초안에서 지움. 시험: `test_prop.py` 67 통과(새: 켠 빛의 자리만 옮기기), `room-light.test.ts` 7 통과, `maker.spec.ts -g "프롭"` 4 통과, typecheck 통과.
+
+손댄 파일: `godot/addons/workbench_play/map.gd`, `app/tests/e2e/room-silhouette.spec.ts`(P2-1); `app/src/shared/maker/prop.ts`, `app/src/main/maker/usecases.ts`, `app/src/renderer/assets/maker/PropOutput.tsx`, `tools/make/prop_geometry.py`, `tools/make/status.py`, `tools/make/tests/test_prop.py`, `app/tests/unit/room-light.test.ts`(P2-5).
+
+# W6-B 높이 2·3 · 단과 계단 그리기, 정렬, 단 위 그림자와 실루엣, 세 인자 add_actor, 확인 장면
+
+**바꾼 것(`map.gd`, `room_preview.gd`).**
+- 높은 칸과 계단 칸마다 `HeightPiece`(정렬 y = 칸 가운데 + 놓인 높이 × ½, 단은 윗면 − 한 단, 계단은 낮은 쪽). 옆면은 `heightFaces` 벽 세트 낮은 그림의 앞 모서리 조각(fallback)에서 한 단씩 잘라 반복하고, 이웃이 더 높거나 같은 구간은 그리지 않음(계단 이웃은 이 칸과 맞닿는 쪽 높이). 윗면은 바닥 그림을 높이만큼 올리고, 이웃이 낮은 변에만 테두리(팔레트의 가장 밝은 색과 가장 어두운 색). 계단은 디딤판 4개, 경계 `floor(i × step ÷ 4 + 0.5)`, 북향은 남쪽 앞면과 동쪽 옆면, 서향은 동쪽 앞면과 남쪽 옆면.
+- 높은 칸의 프롭: 노드를 정렬 자리(땅 y + 높이 ÷ 2)로 내리고 그림을 높이만큼 올림(`_raise`, 땅 발밑은 메타 `workbench_ground_foot`).
+- 그림자: 높이 0인 곳은 지금의 그림자 층, 높은 곳에 선 것은 그 칸의 `HeightPiece`가 그림자 줄을 칸 마름모로 잘라 높이만큼 올려 그림(계단은 줄 가운데 높이).
+- 실루엣: 인물보다 뒤에 정렬되는 단·계단 조각도 마스크에 넣음(`PieceTint`가 `HeightPiece.paint`를 다시 부름). 인물 정렬 y는 들어 올린 인물이면 땅 y + 높이 ÷ 2.
+- `add_actor(actor, order, picture)`: 루트는 게임이 움직이는 땅 좌표 그대로, 매 프레임 그림 자식만 정렬 자리로 내리고 `offset`으로 높이만큼 올림(처음 위치·offset·배율 기억). 한·두 인자 호출은 노드를 건드리지 않고, 높은 칸에 서면 경고 한 번.
+- 카메라 위쪽 끝에 가장 높은 단 윗면을 넣음.
+- 확인 장면: 3판 방이면 인물마다 `Node2D` 루트(땅 좌표)와 `Sprite2D` 자식을 만들어 세 인자로 넣고, 시험용 인물은 `can_move`로 걸음. 2판 방은 지금과 같음(칸 통행 그대로).
+
+**테스트.** `npx playwright test room-height.spec.ts` → 4 통과(새 둘: 높은 칸의 올린 윗면, 남쪽 옆면, 그 위 인물이 16px 위; 단 뒤 인물의 발을 동쪽 옆면이 가리고 실루엣이 생기며, 단 앞 인물은 옆면 위에 그려짐). 방 E2E 묶음(`room-editor`, `room-light`, `room-silhouette`, `room-shadow`, `room-height`) 42 통과, 0 실패, 1 건너뜀(205줄, `WB_REGISTRATION_GAMES=1`). vitest `height-rules`, `room-light` 8 통과. typecheck 통과. 먹물 서고 복사본 방 3을 3판으로 바꿔(단 x 9–11 y 4–6, 북향 계단 (10, 7), 서향 계단 (12, 5), 단 위 책 더미) 로더로 찍어 눈으로 확인.
+
+**남은 것.** 공동 시험 파일(A의 `cf3e7e1`)의 기대값 대조는 다음 커밋. 계단 위 그림자는 줄마다 한 높이라 디딤판 경계에서 1px 어긋날 수 있음. 게임 쪽에서 `add_actor`에 그림이 아닌 노드를 넘기면 들어 올리지 않음.
+
+**손댄 파일.** `godot/addons/workbench_play/map.gd`, `room_preview.gd`, `app/tests/e2e/room-height.spec.ts`, 이 노트.
+
+# W6-B 높이 4 · 공동 시험 파일 대조
+
+A의 `cf3e7e1`(app/w6-a2)은 A 브랜치에만 있는 파일(`roomHeight.ts`, `map_height.py`, A 노트)을 함께 고쳐 이 브랜치에 체리픽하면 충돌함. 그래서 체리픽은 되돌리고 그 커밋에서 `app/tests/fixtures/height-room/{map.json,map-18.json,expected.json}` 세 파일만 꺼냄(`git checkout cf3e7e1 -- …`, 내용은 같음). 병합 때 같은 파일로 합쳐짐.
+
+`map.gd`에 `closed_edge_cells()`(칸 쌍)와 `HeightPiece.tread_tops()`(디딤판 윗면, 높은 것부터)를 더하고, `app/tests/fixtures/height-fixture.gd`가 두 방을 로더로 열어 기대값 항목을 그대로 냄. `room-height.spec.ts`의 새 시험이 `expected.json`과 비교: 닫힌 변 12개(순서까지), 높이 표본 5개, 이동 8쌍 양방향, 인물 4명의 보이는 발·높이·그림자 원점·정렬 y, 그리는 순서 7개, 18px 계단 디딤판 4장(높이 9·7·5·2와 꼭짓점). **모두 일치, 차이 없음.**
+
+**테스트.** `npx playwright test room-height.spec.ts` → 5 통과.
+
+**손댄 파일.** `godot/addons/workbench_play/map.gd`, `app/tests/fixtures/height-fixture.gd`, `app/tests/fixtures/height-room/`(A의 파일 그대로), `app/tests/e2e/room-height.spec.ts`, 이 노트.
+
+# W6-B 높이 · 7-6절 "남는 한계" 기록
+
+먹물 서고 복사본 방 3을 3판으로(단 x 9–11, y 4–6) 바꾸고, 단 앞쪽 칸 (9, 6)의 앞 끝(v 0.85)에 인물 하나, 바로 앞 평지 (9, 7)의 뒤쪽(u 0.35, v 0.2)에 인물 하나를 세워 로더로 찍음: `docs/design/light-height/exp/raw/height-ledge-limit.png`(스크립트 `exp/godot/still_shot.gd`). 정렬 y는 단 위 인물 130.8 + 8 = 138.8, 평지 인물 132.4라 단 위 인물이 나중에 그려져, 앞에 선 평지 인물의 머리를 단 위 인물의 다리와 머그잔이 덮음. 설계대로 한 정렬 값으로는 피할 수 없는 경우이고, 두 인물의 땅 y 차이가 단 높이 ÷ 2(8px) 안일 때만 생김. 남은 일 목록 후보로 리드에게 넘김.
+
+# W6-B 높이 · Python 미리보기와 로더 픽셀 비교
+
+**방법.** A의 `47803a5`(app/w6-a2)를 `git archive`로 임시 폴더에 풀어(내 worktree는 건드리지 않음), 공동 방 `map.json`(32px)과 `map-18.json`(18px)을 A의 시험과 같은 조건으로 `render_preview`로 그림: 바닥은 마름모 안 체크 무늬, 인물은 3×4 빨강(기준점 1, 3), 그림자 팔레트 `#302820 #605040 #dfcbaa`, 옆면 조각은 픽셀마다 색이 다른 무늬(면 잘라 쓰기까지 비교하려고). Python 쪽이 프롭·벽·출구 없이 그리므로 로더 쪽도 그것들을 빼고, 방 밖 바닥과 실루엣을 끈 채 같은 원점·크기(448×224, 252×126)로 찍음(`ae25203` 이후 로더, 세 인자 `add_actor`). 그림: `docs/design/light-height/exp/height-cmp/`(`py-*`, `godot-*`, 다른 픽셀을 빨강으로 표시한 `diff-*`, 확대 나란히 `side-*`, 찍은 스크립트 `capture.gd`).
+
+**결과.** Python이 칠한 픽셀 가운데 32px 방 49,152개 중 344개, 18px 방 15,552개 중 226개가 다름. 단 윗면 바닥, 옆면 조각(반복과 잘라 쓰기), 계단 디딤판과 앞면·옆면, 평지와 단 위 인물과 그림자는 같음. 다른 곳은 두 가지:
+
+1. **계단 위 그림자(32px 약 213개, 18px 약 78개).** 로더는 그림자 줄마다 그 줄 가운데의 `height_at`만큼 올려 가로 줄무늬로 어긋나게 그리고, Python은 디딤판마다 그 디딤판 높이(`b_i`)에 잘라 그림. 설계 7-6절("계단에서는 타원 조각마다 그 조각을 받는 디딤판의 높이(`b_i`)에 찍습니다")과 다른 쪽은 **로더**.
+2. **윗면 테두리(32px 약 131개, 18px 약 148개).** (가) 계단이 닿는 변: 로더는 이웃 칸 높이만 보고 계단 쪽 변에도 밝은 선을 긋고, Python은 계단 꼭대기가 그 변에 닿으면 긋지 않음. 설계 7-4절("변마다 그 쪽 이웃이 더 낮을 때만")과 다른 쪽은 **로더**(계단은 그 변에서 단과 같은 높이). (나) 선 픽셀 자리: 로더는 `draw_line` 너비 1로 변 위에, Python은 윗면 안쪽 1px 띠에 그림. 설계 7-4절은 선 픽셀 규칙을 정하지 않아 어느 쪽도 설계와 다르지 않음. 앱 무대까지 맞추려면 한 규칙으로 정해야 함(Python 쪽이 윗면 밖으로 안 나가 단 앞 그림을 덮지 않음).
+
+**실루엣(따로).** 같은 로더로 실루엣을 켜고 끈 두 캡처는 두 방 모두 0픽셀 다름. 공동 방에는 단·계단에 가려지는 인물이 없어서이고, 단 뒤 인물의 실루엣은 `room-height.spec.ts`의 기존 시험이 확인함.
+
+**고치지 않음**(리드 지시). 고칠 쪽은 로더의 계단 그림자와 계단 쪽 테두리, 그리고 테두리 픽셀 규칙을 정하는 일.
+
+# W6-B 높이 · 로더를 Python 미리보기에 맞춤
+
+리드 지시대로 두 차이를 로더 쪽에서 고침. `HeightPiece`는 이제 A의 `map_height.py`(`tile_surfaces`, `height_images`)와 같은 방식으로 조각 그림을 처음 한 번 CPU에서 픽셀마다 만듦: 윗면은 바닥 그림을 높이만큼 아래에서 가져오고, 선은 윗면 안쪽 픽셀 중심이 변에서 1px 안이면 긋고(계단 맨 윗단이 닿는 변은 긋지 않음), 면은 낮은 벽 그림의 이웃값 65 조각에서 같은 식으로 가져옴. 그림자는 모든 물체를 바닥 발 위치에 찍고, 단 윗면과 디딤판에는 그 윗면이 보이는 픽셀에만 높이만큼 올려 다시 그림(설계 7-6절, Python과 같은 방식). 선 픽셀 규칙은 설계 7-4절에 한 줄로 적음.
+
+**결과.** 같은 비교를 다시 돌려 Python이 칠한 픽셀 가운데 32px 방과 18px 방 모두 0픽셀 다름.
+
+**테스트.** `room-height`, `room-silhouette`, `room-light` Playwright 15 통과, `height-rules`, `room-light` vitest 8 통과.
+
+**손댄 파일.** `godot/addons/workbench_play/map.gd`, `docs/design/light-height/design.md`(7-4절 한 줄), 이 노트.
+
+# W6-B 높이 · A의 앱 무대와 로더 비교
+
+**방법.** A의 `4bcc059`(app/w6-a2)를 `git archive`로 임시 폴더에 풀어 빌드하고(내 worktree의 `node_modules`를 연결, 의존성 목록은 같음), 그 임시 사본에만 화면 시험 하나를 더해 앱을 띄움. 벽 시험 방(8×8, 32px)에 높이 도구로 1단 세 칸, 2단 한 칸, 북향 계단 (3, 3), 서향 계단 (5, 2)를 칠하고, 인물 하나를 1단 칸 (3, 2)에 놓음. 인물을 놓기 전과 뒤에 무대(`.room-board`)에서 그림 캔버스만 남기고 찍은 뒤 "Godot 장면 만들기"로 만든 장면의 `map.gd`, `room_preview.gd`를 이 브랜치 것으로 바꿔 `room-capture.gd`로 찍음(실루엣은 끔). Electron 스크린샷은 화면 색 프로필 때문에 색이 1씩 어긋나서 `--force-color-profile=srgb`로 띄움. 무대는 2배 화면이라 2×2 칸의 한 픽셀을 씀.
+
+**결과.** 무대가 그린 픽셀 가운데 인물 없는 화면 16,768개, 인물 있는 화면 17,440개 모두 Godot과 같음(0개 다름). 무대 밖(방 칸 바깥의 어두운 바닥, 판 위로 나간 인물 머리 16줄)은 무대에 보이지 않아 비교하지 않음. 그림과 시험 스크립트, 장면 `map.json`은 `docs/design/light-height/exp/height-cmp/stage/`.
+
+**손댄 파일.** `docs/design/light-height/exp/height-cmp/stage/`, 이 노트.
+
+# W6-B 높이 · 리뷰 수정(Opus P3 1, astra P2 9·P3 1)
+
+재현 시험을 먼저 커밋(`78cbae2`, 그 커밋에서 실패)하고 하나씩 고침.
+
+| 리뷰 | 고친 것 | 커밋 |
+|---|---|---|
+| astra P2-2, P2-3 | `can_move`가 시작·끝이 꼭짓점이면 그 방향으로 지나가는 것으로 보고 두 L 경로를 검사. 좌표가 조금이라도 바뀌면 지나는 변을 검사 | `11a3eea` |
+| astra P2-4 | 열 때 계단이 정수 칸 하나에 한 번, 기준 높이 0–2, 위쪽 한 단 높은 평지와 아래쪽 같은 높이 평지인지 검사(map_height.py와 같은 규칙), 틀린 칸 좌표를 알림 | `a837a86` |
+| astra P2-5–P2-7 | 다시 열 때 세 인자 인물을 남기고 새 방 높이를 바로 적용, 높이·정렬 이동을 방 좌표에서 구해 부모와 그림 변환으로 바꿈, 실루엣은 등록된 그림을 씀 | `d9a893c` |
+| astra P3-10 | 앞 모서리 조각(이웃값 65)이 없으면 세트 이름과 빠진 조각을 경고, 옆면은 어두운 색 | `53e60b4` |
+| astra P2-1 | 2단 이상 칸의 옆면을 step 구간마다 c + b ÷ 2로 정렬(1단을 쌓은 것과 같음), 설계 7-6절에 적음 | `1f723c7` |
+| astra P2-8, P2-9 | 바닥 Image와 앞 모서리를 한 번 준비, 그림자 드리우는 것과 인물을 목록으로, 조각을 칸별로 찾아 움직인 그림자·실루엣이 닿는 조각만 봄 | `8726fcc` |
+| Opus P3-1 | 확인 장면에 "칸 (x, y) · 높이 N단", 막힌 이유(절벽, 계단 옆면, 막힌 칸), `problems`(형식 오류, 옆면 세트)를 한국어로. 설계 7-7절 | `c547030` |
+
+**P2-1과 남는 한계.** 기록한 한계(`6a648a6`)는 단 위 인물과 바로 앞 평지 인물 둘 사이의 순서이고, P2-1은 인물 하나와 절벽 조각 사이라 다른 경우. 3단 절벽 바로 앞 (3, 4)의 인물이 1단 시험과 같은 픽셀 (116, 50)에서 보이는 것을 시험함. 앞 인물의 키가 두 단(32px)보다 크면 맨 위 구간에는 여전히 가릴 수 있음(1단을 쌓은 것과 같은 결과).
+
+**성능(32×32칸 모두 1단, 인물 넷이 걷는 방, 그림자 켬).** 고치기 전: 방 열기 133ms, 첫 화면 888ms, 프레임 중앙값 81.5ms(90% 85.2ms). 고친 뒤: 열기 129ms, 첫 화면 664ms, 프레임 중앙값 5.3ms(90% 5.7ms). 같은 방을 평지로 두면 첫 화면 11ms, 프레임 0.6ms. 첫 화면은 조각 1,024개를 픽셀마다 한 번 만드는 시간이라 후속으로 둠.
+
+**비교 다시 확인.** 고친 뒤 A의 Python 미리보기(공동 방 32px 49,152픽셀, 18px 15,552픽셀)와 A의 앱 무대(인물 없음 16,768픽셀, 있음 17,440픽셀) 모두 0픽셀 다름. 공동 방은 1단뿐이라 P2-1의 구간 정렬이 영향을 주지 않음. Python과 앱이 2단 이상 칸 앞 인물까지 맞추려면 같은 구간 정렬을 따라야 함(설계 7-6절).
+
+**테스트.** `WB_REGISTRATION_GAMES=1`로 `room-editor`, `room-height`(11), `room-silhouette`, `room-light`, `room-shadow` Playwright 50 통과, vitest `height-rules`, `room-light` 8 통과, `npm run typecheck` 오류 0.
+
+# W6-B 높이 · 닫는 확인의 P3 둘과 A의 절벽 공동 시험
+
+| 항목 | 고친 것 | 커밋 |
+|---|---|---|
+| 재현 시험 | 256px 화면의 긴 안내 줄, 자기 `_process`로 계단을 오르는 인물(먼저, 실패) | `4ff9db2` |
+| P3-2 · 인물이 자기 `_process`로 움직이면 단 위 그림자가 한 프레임 늦음 | 로더의 `process_priority`를 1000으로. 기본 우선순위(0) 노드가 움직인 뒤 로더가 그림자 자리와 들어올림을 계산함. 게임이 로더를 만든 뒤 다른 값으로 바꿀 수 있음 | `387c301` |
+| P3-1 · 확인 장면 안내 줄이 480px 화면에서 잘림 | `info_label`에 단어 단위 줄바꿈(`AUTOWRAP_WORD_SMART`), 폭은 보이는 화면 너비 − 16px, 화면 크기가 바뀌면 다시 맞춤 | `ce59f70` |
+| A의 절벽 구간 정렬(7b74039) | `height-fixture.gd`에 (3, 3) 절벽 구간을 정렬 비교에 넣는 두 줄 | `2c8376f` |
+
+**A의 공동 시험을 Godot으로.** A의 7b74039 `map.json`과 `expected.json`(3단 (3, 3)과 절벽 앞 인물)을 worktree에 잠시 넣어 `room-height`의 공동 시험을 돌림: 통과(`cliff_56 → cliff_64 → cliff_actor → cliff_72` 포함). 같은 방을 A의 Python 미리보기(7b74039 `render_preview`, 방 밖 바닥 포함)와 로더로 찍어 비교: 100,352픽셀 중 0 다름. 두 파일은 되돌림(main에서 A 몫이 먼저 들어감). 이 브랜치의 공동 방은 (3, 3)이 평지라 두 줄은 아무것도 더하지 않음.
+
+**시험.** `WB_REGISTRATION_GAMES=1`로 room-height(13), room-silhouette, room-light, room-shadow, room-editor 52 통과. vitest height-rules, room-light 8 통과. typecheck 0. 앱 무대 비교 그대로 0픽셀(16,768, 17,440).
