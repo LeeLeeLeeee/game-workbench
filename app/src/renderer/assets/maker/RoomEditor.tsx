@@ -2,10 +2,9 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Drag
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapHeightRegistrationMessage, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomFrame, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
-import { shadeRoomGround } from '../../../shared/maker/shadow'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, ViewBar } from '../../ui'
@@ -252,18 +251,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const background = (useOriginalGround && initial.originalGround) || ground.image
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
   const editablePlacements = tool === 'place' || tool === 'exit'
-  const showOriginal = !editablePlacements && tool !== 'wall' && useOriginalGround && initial.originalPreview &&
+  const showOriginal = !editablePlacements && tool !== 'wall' && map.version !== 3 && useOriginalGround && initial.originalPreview &&
     initial.originalPreviewMatchesPlacement && map.walls === initial.placement.walls && map.wallPieces === initial.placement.wallPieces &&
     map.props === initial.placement.props && map.actors.length === 0 && map.exits.length === 0
-  const wallSprites = useMemo(() => roomWallSprites({ ...initial.placement, walls: map.walls, wallPieces: map.wallPieces },
-    initial.wallSets), [initial.placement, initial.wallSets, map.walls, map.wallPieces])
+  const wallSprites = useMemo(() => roomWallSprites({ ...initial.placement, version: map.version, walls: map.walls, wallPieces: map.wallPieces },
+    initial.wallSets), [initial.placement, initial.wallSets, map.version, map.walls, map.wallPieces])
   const wallFallbacks = useMemo(() => roomWallFallbacks({ walls: map.walls, wallPieces: map.wallPieces, exits: map.exits },
     initial.wallSets), [initial.wallSets, map.walls, map.wallPieces, map.exits])
   const wallCount = useMemo(() => map.walls.reduce((count, row) => count + row.filter(Boolean).length, 0), [map.walls])
   const actorTags = useMemo(() => map.actors.flatMap(({ asset, tag }) => tag ? [`${asset} (${tag})`] : []).join(', '), [map.actors])
   const tallestWall = Math.max(0, ...Object.values(initial.wallSets).map((set) => set.height))
-  const sprites = useMemo(() => roomSprites({ ...initial.placement, props: map.props, actors: map.actors, feet: map.feet, exits: map.exits },
-    initial.props, initial.actors, openExits, wallSprites), [initial, map.props, map.actors, map.feet, map.exits, openExits, wallSprites])
+  const sprites = useMemo(() => roomSprites(map, initial.props, initial.actors, openExits, wallSprites),
+    [initial.props, initial.actors, map, openExits, wallSprites])
   const passOptions: MapPass[] = settings.view === 'side' ? ['walk', 'block', 'platform'] : ['walk', 'block']
   const duplicateExits = useMemo(() => duplicateExitCells(map.exits), [map.exits])
   const [exitsToKeep, setExitsToKeep] = useState<Record<string, string>>({})
@@ -475,7 +474,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   function placementAt(at: Point): RoomItem | null {
     for (let i = sprites.length - 1; i >= 0; i--) {
       const sprite = sprites[i]
-      if (sprite.kind === 'exit' || sprite.kind === 'wall' || at[0] < sprite.x || at[1] < sprite.y) continue
+      if (sprite.kind === 'exit' || sprite.kind === 'wall' || sprite.kind === 'height' || at[0] < sprite.x || at[1] < sprite.y) continue
       const { image } = sprite.prop
       const x = Math.floor((at[0] - sprite.x) * image.width / sprite.width)
       const y = Math.floor((at[1] - sprite.y) * image.height / sprite.height)
@@ -842,8 +841,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ? added(map, asset, target, targetCell) : null
   const transient = ghost?.next ?? (drag && moving && dragAt ? moved(map, drag.item, dragAt, dragCell(map, drag, dragAt), snap) : map)
   const displayed = transient === map ? sprites : roomSprites(transient, initial.props, initial.actors, openExits, wallSprites)
-  const shadedGround = useMemo(() => shadeRoomGround(background, transient, initial.props, displayed),
-    [background, transient, initial.props, displayed])
+  const frame = useMemo(() => roomFrame(background, transient, initial.props, displayed, initial.wallSets),
+    [background, transient, initial.props, displayed, initial.wallSets])
   const highlight = ghost?.selected ?? (moving ? drag?.item : item)
   const referenceHeight = tool === 'place' ? initial.characterReferenceHeight : undefined
   const guideActor = referenceHeight !== undefined && highlight?.kind === 'actor' ? transient.actors[highlight.index] : undefined
@@ -854,7 +853,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   if (guideSprite && guideBounds) {
     const right = guideSprite.x + guideBounds.right * guideSprite.scale + 4
     const left = guideSprite.x + guideBounds.left * guideSprite.scale - 12
-    guideAt = [right + 8 <= width ? right : left, guideSprite.at[1]]
+    guideAt = [right + 8 <= width ? right : left, guideSprite.screenAt[1]]
   }
   const placedHeight = guideActor && guideBounds && !ghost ? guideBounds.height * guideActor.scale : 0
   const liveProp = highlight?.kind === 'prop' && transient.props[highlight.index]
@@ -1103,10 +1102,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </aside>
       <div className="room-stage-column">
         <div className="room-stage">
-          <div className="room-stage-pad" style={{ paddingTop: Math.max(40, tallestWall * zoom, (referenceHeight ?? 0) * zoom) }}>
+          <div className="room-stage-pad" style={{ paddingTop: Math.max(40, tallestWall * zoom, (referenceHeight ?? 0) * zoom, -Math.min(0, ...frame.sprites.map((sprite) => sprite.y)) * zoom) }}>
             <div className="room-board" style={{ width: width * zoom, height: height * zoom }}>
-              {!showOriginal && <RoomBitmap image={shadedGround} zoom={zoom} at={[0, 0]} />}
-              {!showOriginal && displayed.map((sprite) => <RoomBitmap key={`${sprite.kind}:${sprite.index}`} image={sprite.prop.image}
+              {!showOriginal && <RoomBitmap image={frame.ground} zoom={zoom} at={[0, 0]} />}
+              {!showOriginal && frame.sprites.map((sprite) => <RoomBitmap key={`${sprite.kind}:${sprite.index}`} image={sprite.prop.image}
                 zoom={zoom} at={[sprite.x, sprite.y]} size={[sprite.width, sprite.height]} />)}
               {!showOriginal && displayed.map(({ prop, at, x, y, scale, kind, index }) => {
                 if (kind === 'wall') return null

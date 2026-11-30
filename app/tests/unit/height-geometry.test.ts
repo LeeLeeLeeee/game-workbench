@@ -1,7 +1,10 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { heightGrid, heightSortY, heightTileSurfaces, hitRoomHeight, projectHeight } from '../../src/shared/maker/heightGeometry'
+import { heightGrid, heightSortY, heightTileSurfaces, hitRoomHeight, projectHeight, unprojectHeight } from '../../src/shared/maker/heightGeometry'
 import { readMapOutput, type MapV3 } from '../../src/shared/maker/map'
 import type { Point } from '../../src/shared/maker/projection'
+import { roomFrame, roomPreview, roomSprites } from '../../src/shared/maker/room'
+import { roomImage } from '../../src/shared/maker/roomGround'
 import { shadowStamp } from '../../src/shared/maker/shadow'
 import map32 from '../fixtures/height-room/map.json'
 import map18 from '../fixtures/height-room/map-18.json'
@@ -36,6 +39,29 @@ describe('shared height fixtures', () => {
       expect(grid.canMove(a, b), from.join()).toBe(open)
       expect(grid.canMove(b, a), to.join()).toBe(open)
     }
+  })
+
+  it.each([['map.json', map32], ['map-18.json', map18]] as const)('matches Python preview pixels for %s', (file, fixture) => {
+    const room = { ...layout(fixture), shadowPalette: ['#302820', '#605040', '#dfcbaa'] }
+    const ground = roomImage(...room.ground.size)
+    for (let y = 0; y < ground.height; y++) for (let x = 0; x < ground.width; x++) {
+      const [a, b] = unprojectHeight(room, [x + 0.5, y + 0.5])
+      if (a >= 0 && a < room.size[0] && b >= 0 && b < room.size[1]) {
+        ground.data.set(x % 2 ? [96, 80, 64, 255] : [80, 64, 48, 255], (y * ground.width + x) * 4)
+      }
+    }
+    const corner = roomImage(room.tileSize, room.tileSize)
+    for (let i = 0; i < corner.data.length; i += 4) corner.data.set([71, 60, 49, 255], i)
+    const actor = roomImage(3, 4)
+    for (let i = 0; i < actor.data.length; i += 4) actor.data.set([255, 0, 0, 255], i)
+    const walls = { [room.heightFaces]: { lowHeight: room.heightStep, height: room.tileSize,
+      masks: { 65: 0 }, fallback: 0, high: {}, low: { 0: corner } } }
+    const actors = Object.fromEntries(room.actors.map(({ asset }) => [asset,
+      { image: actor, anchor: [1, 3] as Point, file: '', visibleBounds: null }]))
+    const frame = roomFrame(ground, room, {}, roomSprites(room, {}, actors), walls)
+    const { image, geometry } = roomPreview(frame.ground, frame.sprites)
+
+    expect([geometry, createHash('sha256').update(image.data).digest('hex')]).toEqual(expected.heightPreview[file])
   })
 
   it('keeps actors at ground coordinates while ordering and casting shadows on their surfaces', () => {

@@ -1,0 +1,77 @@
+import { heightTileSurfaces, insideHeightSurface, projectHeight, unprojectHeight } from './heightGeometry'
+import type { MapV3 } from './map'
+import type { Point } from './projection'
+import { roomImage, type RoomImage } from './roomGround'
+import type { RoomWallSets } from './roomWalls'
+import rules from './shadowRules.json'
+
+function paletteEnds(palette: string[] = []) {
+  const colors = palette.map((color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)))
+  const luma = (rgb: number[]) => rgb.reduce((sum, c, i) => sum + c * rules.luma[i], 0)
+  colors.sort((a, b) => luma(a) - luma(b))
+  return { dark: [...(colors[0] ?? [38, 38, 38]), 255], light: [...(colors.at(-1) ?? [230, 230, 230]), 255] }
+}
+
+function bounds(points: Point[]) {
+  return [
+    Math.floor(Math.min(...points.map(([x]) => x))), Math.floor(Math.min(...points.map(([, y]) => y))),
+    Math.ceil(Math.max(...points.map(([x]) => x))), Math.ceil(Math.max(...points.map(([, y]) => y)))
+  ]
+}
+
+export function roomHeightImages(ground: RoomImage, map: MapV3, wallSets: RoomWallSets) {
+  const tiles = heightTileSurfaces(map)
+  const base = { ...ground, data: ground.data.slice() }
+  const t = map.tileSize
+  for (const { cell: [u, v] } of tiles) {
+    const polygon: Point[] = [[u, v], [u + 1, v], [u + 1, v + 1], [u, v + 1]]
+    const [x0, y0, x1, y1] = bounds(polygon.map((p) => projectHeight(map, p)))
+    for (let y = Math.max(0, y0); y < Math.min(base.height, y1); y++) {
+      for (let x = Math.max(0, x0); x < Math.min(base.width, x1); x++) {
+        const [a, b] = unprojectHeight(map, [x + 0.5, y + 0.5])
+        if (Math.floor(a) !== u || Math.floor(b) !== v) continue
+        const i = (y * base.width + x) * 4
+        base.data.fill(0, i, i + 4)
+      }
+    }
+  }
+  const set = Object.hasOwn(wallSets, map.heightFaces) ? wallSets[map.heightFaces] : undefined
+  const corner = set?.lowHeight === map.heightStep ? set.low[set.masks[65]] : undefined
+  const { dark, light } = paletteEnds(map.shadowPalette)
+  const sprites = tiles.map(({ surfaces, sortY }) => {
+    const [left, top, right, bottom] = bounds(surfaces.flatMap(({ points }) => points))
+    const image = roomImage(right - left, bottom - top)
+    for (const surface of surfaces) {
+      const [x0, y0, x1, y1] = bounds(surface.points)
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        const p: Point = [x + 0.5, y + 0.5]
+        if (!insideHeightSurface(surface.points, p)) continue
+        const i = ((y - top) * image.width + x - left) * 4
+        if (surface.kind === 'top') {
+          const sy = y + surface.height
+          if (sy < 0 || sy >= ground.height || x < 0 || x >= ground.width) continue
+          const j = (sy * ground.width + x) * 4
+          image.data.set(ground.data.subarray(j, j + 4), i)
+          for (const edge of surface.rims) {
+            const [ax, ay] = surface.points[edge], [bx, by] = surface.points[(edge + 1) % 4]
+            const cross = (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax)
+            if (Math.abs(cross) <= Math.hypot(bx - ax, by - ay)) image.data.set(edge === 1 || edge === 2 ? light : dark, i)
+          }
+        } else {
+          const [ax, ay] = surface.from, [bx, by] = surface.to
+          const u = (p[0] - ax) / (bx - ax)
+          const f = surface.span[0] + u * (surface.span[1] - surface.span[0])
+          const sx = Math.min(t - 1, Math.max(0, Math.floor(surface.kind === 'south' ? f * t / 2 : t - f * t / 2)))
+          const sy = Math.floor(t / 4 + f * t / 4 + p[1] - (ay + u * (by - ay)) + map.heightStep + surface.low)
+          if (!corner) image.data.set(dark, i)
+          else if (sy >= 0 && sy < corner.height) {
+            const j = (sy * corner.width + sx) * 4
+            image.data.set(corner.data.subarray(j, j + 4), i)
+          }
+        }
+      }
+    }
+    return { image, x: left, y: top, sortY }
+  })
+  return { ground: base, sprites }
+}

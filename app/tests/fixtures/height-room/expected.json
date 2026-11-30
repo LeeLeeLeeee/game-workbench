@@ -37,5 +37,6 @@
     {"from": [2.5, 7.5], "to": [3.5, 8.5], "open": false},
     {"from": [2.5, 1.5], "to": [9.5, 1.5], "open": true}
   ],
-  "drawingOrder32": ["wall_3_8", "flat_back", "plateau_7_5", "raised_actor", "stairs_7_7", "stair_actor", "flat_front"]
+  "drawingOrder32": ["wall_3_8", "flat_back", "plateau_7_5", "raised_actor", "stairs_7_7", "stair_actor", "flat_front"],
+  "heightPreview": {"map.json": [{"size": [448, 224], "origin": [0, 0]}, "bad0daa242f3fcaaf2e292c1a1696c878879a8f3c3274e1105761b5312748869"], "map-18.json": [{"size": [252, 126], "origin": [0, 0]}, "3c4776a6dccc9f99295461b094ebd961a43301cc191df2d34e1e2f514cd3e9c3"]}
 }

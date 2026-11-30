@@ -236,3 +236,70 @@ def inside_surface(points, at):
     signs = [(bx - ax) * (y - ay) - (by - ay) * (x - ax)
              for (ax, ay), (bx, by) in zip(points, (*points[1:], points[0]))]
     return max(signs) <= 1e-9 or min(signs) >= -1e-9
+
+
+def height_images(ground, grid, corner, palette):
+    """Move the ground texture and its shadow to each visible top, then draw the risers."""
+    from math import ceil, floor, hypot
+    from PIL import Image
+    from shadow import RULES as SHADOW_RULES
+
+    def bounds(points):
+        xs, ys = zip(*points)
+        return floor(min(xs)), floor(min(ys)), ceil(max(xs)), ceil(max(ys))
+
+    layout, step = grid.layout, grid.step
+    width, height = ground.size
+    tiles = tile_surfaces(layout, grid)
+    pixels = ground.load()
+    base = ground.copy()
+    base_pixels = base.load()
+    for tile in tiles:
+        u, v = tile["cell"]
+        polygon = [project(layout, p) for p in ((u, v), (u + 1, v), (u + 1, v + 1), (u, v + 1))]
+        x0, y0, x1, y1 = bounds(polygon)
+        for y in range(max(0, y0), min(height, y1)):
+            for x in range(max(0, x0), min(width, x1)):
+                a, b = unproject(layout, (x + .5, y + .5))
+                if floor(a) == u and floor(b) == v:
+                    base_pixels[x, y] = (0, 0, 0, 0)
+    colors = [tuple(bytes.fromhex(color[1:])) for color in palette]
+    colors.sort(key=lambda rgb: sum(c * weight for c, weight in zip(rgb, SHADOW_RULES["luma"])))
+    dark, light = ((*colors[0], 255), (*colors[-1], 255)) if colors else ((38, 38, 38, 255), (230, 230, 230, 255))
+    corner_pixels = corner.load() if corner is not None else None
+    t = layout["tileSize"]
+    sprites = []
+    for tile in tiles:
+        left, top, right, bottom = bounds([p for s in tile["surfaces"] for p in s["points"]])
+        piece = Image.new("RGBA", (right - left, bottom - top))
+        rendered = piece.load()
+        for s in tile["surfaces"]:
+            x0, y0, x1, y1 = bounds(s["points"])
+            for y in range(y0, y1):
+                for x in range(x0, x1):
+                    px, py = x + .5, y + .5
+                    if not inside_surface(s["points"], (px, py)):
+                        continue
+                    out = x - left, y - top
+                    if s["kind"] == "top":
+                        sy = y + s["height"]
+                        if not (0 <= x < width and 0 <= sy < height):
+                            continue
+                        rendered[out] = pixels[x, sy]
+                        for edge in s["rims"]:
+                            (ax, ay), (bx, by) = s["points"][edge], s["points"][(edge + 1) % 4]
+                            cross = (bx - ax) * (py - ay) - (by - ay) * (px - ax)
+                            if abs(cross) <= hypot(bx - ax, by - ay):
+                                rendered[out] = light if edge in (1, 2) else dark
+                    else:
+                        (ax, ay), (bx, by) = s["start"], s["end"]
+                        u = (px - ax) / (bx - ax)
+                        f = s["span"][0] + u * (s["span"][1] - s["span"][0])
+                        sx = min(t - 1, max(0, floor(f * t / 2 if s["kind"] == "south" else t - f * t / 2)))
+                        sy = floor(t / 4 + f * t / 4 + py - (ay + u * (by - ay)) + step + s["low"])
+                        if corner_pixels is None:
+                            rendered[out] = dark
+                        elif 0 <= sy < corner.height:
+                            rendered[out] = corner_pixels[sx, sy]
+        sprites.append(((0, tile["sortY"], -1), left, top, piece))
+    return base, sprites

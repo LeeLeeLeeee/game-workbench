@@ -41,3 +41,32 @@ def test_actors_feet_shadows_and_order():
         assert {"foot": [x, y - height], "height": height, "shadowOrigin": [x + sx, y - height + sy], "sortY": sort_y} == EXPECTED["actors32"][actor["asset"]]
         order.append((sort_y, actor["order"], actor["asset"]))
     assert [name for _, _, name in sorted(order)] == EXPECTED["drawingOrder32"]
+
+
+def test_rendered_height_pixels():
+    from hashlib import sha256
+    from PIL import Image
+    from map_geometry import actor_sprites, render_preview
+    from map_height import unproject
+
+    for file in ("map.json", "map-18.json"):
+        layout = json.loads((FIXTURES / file).read_text())
+        grid = HeightGrid(layout)
+        ground = Image.new("RGBA", tuple(layout["ground"]["size"]))
+        pixels = ground.load()
+        cols, rows = layout["size"]
+        for y in range(ground.height):
+            for x in range(ground.width):
+                a, b = unproject(layout, (x + .5, y + .5))
+                if 0 <= a < cols and 0 <= b < rows:
+                    pixels[x, y] = (96, 80, 64, 255) if x % 2 else (80, 64, 48, 255)
+        t = layout["tileSize"]
+        corner = Image.new("RGBA", (t, t), (71, 60, 49, 255))
+        actor = {"image": Image.new("RGBA", (3, 4), (255, 0, 0, 255)), "anchor": [1, 3]}
+        actors = {entry["asset"]: actor for entry in layout["actors"]}
+        preview, geometry = render_preview(layout, ground, (), {}, (),
+                                           actor_sprites(layout, layout["actors"], actors, {}, grid),
+                                           ["#302820", "#605040", "#dfcbaa"],
+                                           (entry["at"] for entry in layout["actors"]), grid, corner)
+
+        assert [geometry, sha256(preview.tobytes()).hexdigest()] == EXPECTED["heightPreview"][file]

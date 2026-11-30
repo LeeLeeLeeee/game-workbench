@@ -3,7 +3,7 @@ import copy
 import math
 import re
 
-from map_height import RULES as HEIGHT_RULES, read_height
+from map_height import RULES as HEIGHT_RULES, height_images, height_sort_y, read_height
 from shadow import shade_ground, shadow_stamp
 from tileset_geometry import choose_variant, RULES, normalize_blob, tile_mask, tile_size
 
@@ -427,7 +427,7 @@ def scaled_sprite(image, scale):
     return image.resize(size, Image.Resampling.NEAREST)
 
 
-def actor_sprites(s, placements, actors, feet):
+def actor_sprites(s, placements, actors, feet, heights=None):
     for entry in placements:
         asset = entry["asset"]
         if asset not in actors:
@@ -436,11 +436,12 @@ def actor_sprites(s, placements, actors, feet):
         ax, ay = feet.get(asset, actor["anchor"])
         x, y = entry["at"]
         scale = entry["scale"]
-        order = (0, 0 if s["view"] == "side" else y, entry["order"])
-        yield order, math.floor(x - ax * scale + .5), math.floor(y - ay * scale + .5), scaled_sprite(actor["image"], scale)
+        rise = heights.at((x, y)) if heights else 0
+        order = (0, 0 if s["view"] == "side" else height_sort_y(y, rise), entry["order"])
+        yield order, math.floor(x - ax * scale + .5), math.floor(y - rise - ay * scale + .5), scaled_sprite(actor["image"], scale)
 
 
-def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), palette=(), actor_feet=()):
+def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), palette=(), actor_feet=(), heights=None, corner=None):
     from PIL import Image
     size = ground.size
     sprites = list(extra_sprites)
@@ -454,7 +455,8 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), pa
         image = scaled_sprite(prop["image"], scale)
         sort_y = py + ay + dy
         layer = (1 if p.get("front", False) else -2) if s["view"] == "side" else 0
-        order = (layer, 0 if s["view"] == "side" else sort_y, p.get("order", index))
+        rise = heights.level((p["x"], p["y"])) * heights.step if heights else 0
+        order = (layer, 0 if s["view"] == "side" else height_sort_y(sort_y, rise), p.get("order", index))
         if s["view"] == "quarter" and palette:
             footprint = tuple(prop.get("footprint", (1, 1)))
             if footprint not in stamps:
@@ -462,17 +464,21 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), pa
             dimensions, (sx, sy), mask = stamps[footprint]
             shadows.append((dimensions, mask, math.floor(px + ax + dx + .5) + sx, math.floor(sort_y + .5) + sy))
         sprites.append((order, math.floor(px + dx + ax * (1 - scale) + .5),
-                        math.floor(py + dy + ay * (1 - scale) + .5), image))
+                        math.floor(py + dy + ay * (1 - scale) - rise + .5), image))
     if s["view"] == "quarter" and palette:
         dimensions, (sx, sy), mask = stamps.get((1, 1)) or shadow_stamp(s["tileSize"], (1, 1))
         shadows.extend((dimensions, mask, math.floor(x + .5) + sx, math.floor(y + .5) + sy) for x, y in actor_feet)
     sprites.extend(actors)
+    ground = shade_ground(ground, shadows, palette)
+    if heights:
+        ground, raised = height_images(ground, heights, corner, palette)
+        sprites.extend(raised)
     left = min([0, *(x for _, x, _, _ in sprites)])
     top = min([0, *(y for _, _, y, _ in sprites)])
     right = max([size[0], *(x + img.width for _, x, _, img in sprites)])
     bottom = max([size[1], *(y + img.height for _, _, y, img in sprites)])
     preview = Image.new("RGBA", (right - left, bottom - top))
-    preview.paste(shade_ground(ground, shadows, palette), (-left, -top))
+    preview.paste(ground, (-left, -top))
     for _, x, y, image in sorted(sprites, key=lambda v: v[0]):
         preview.alpha_composite(image, (x - left, y - top))
     return preview, {"size": list(preview.size), "origin": [-left, -top]}

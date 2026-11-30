@@ -1,8 +1,11 @@
+import { heightGrid, heightSortY, projectHeight } from './heightGeometry'
+import { roomHeightImages } from './heightImage'
 import { mapCanvas, mapCellKey, mapCellPosition, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2, type EditableMap } from './map'
 import type { CollisionBox } from './prop'
 import type { Point } from './projection'
 import { compositeRoomImage, roomImage, type RoomImage, type RoomTiles } from './roomGround'
-import { withoutMapHeight } from './roomHeight'
+import { heightLevel, withoutMapHeight } from './roomHeight'
+import { shadeRoomGround } from './shadow'
 import { usedWallNames, type RoomWallSets } from './roomWalls'
 
 
@@ -153,13 +156,13 @@ export function keepRoomOrder(previous: RoomPlacement, next: RoomPlacement): Roo
 }
 
 const sprite = (prop: Pick<RoomPropImage, 'image' | 'collision'>, at: Point, anchor: Point, scale: number,
-  order: number, layer: number, kind: RoomItem['kind'] | 'exit' | 'wall', index: number) => ({
-  x: Math.round(at[0] - anchor[0] * scale), y: Math.round(at[1] - anchor[1] * scale),
-  sortY: at[1], at, order, layer, prop, scale, kind, index,
+  order: number, layer: number, kind: RoomItem['kind'] | 'exit' | 'wall' | 'height', index: number, rise = 0) => ({
+  x: Math.round(at[0] - anchor[0] * scale), y: Math.round(at[1] - rise - anchor[1] * scale),
+  sortY: heightSortY(at[1], rise), at, screenAt: [at[0], at[1] - rise] as Point, order, layer, prop, scale, kind, index,
   width: Math.max(1, Math.round(prop.image.width * scale)), height: Math.max(1, Math.round(prop.image.height * scale))
 })
 
-export function roomWallSprites(map: Pick<MapV2, 'view' | 'size' | 'tileSize' | 'walls' | 'wallPieces'>, sets: RoomWallSets) {
+export function roomWallSprites(map: Pick<EditableMap, 'version' | 'view' | 'size' | 'tileSize' | 'walls' | 'wallPieces'>, sets: RoomWallSets) {
   const result: ReturnType<typeof sprite>[] = []
   if (map.view !== 'quarter') return result
   map.walls.forEach((row, y) => row.forEach((key, x) => {
@@ -169,7 +172,7 @@ export function roomWallSprites(map: Pick<MapV2, 'view' | 'size' | 'tileSize' | 
     const set = sets[name]
     const image = (level === 'low' ? set.low : set.high)[map.wallPieces[y][x]]
     if (!image) return
-    const at = roomCellFoot(map, [x, y])
+    const at = map.version === 3 ? projectHeight(map, [x + 0.5, y + 0.5]) : roomCellFoot(map, [x, y])
     const [left, top] = mapCellPosition(map, x, y)
     const height = level === 'low' ? set.lowHeight : set.height
     result.push(sprite({ image }, at, [at[0] - left, at[1] - top + height], 1, -1, 0, 'wall', y * map.size[0] + x))
@@ -181,25 +184,39 @@ export function roomWallSprites(map: Pick<MapV2, 'view' | 'size' | 'tileSize' | 
 export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], actors: RoomSnapshot['actors'] = {},
   openExits = false, walls: ReturnType<typeof roomWallSprites> = []) {
   const side = map.view === 'side'
+  const height = map.version === 3 ? heightGrid(map) : null
   const placed = [...walls, ...map.props.flatMap((entry, index) => {
     const prop = Object.hasOwn(props, entry.name) ? props[entry.name] : undefined
     if (!prop) return []
     const [x, y] = roomPropFoot(map, [entry.x, entry.y], prop.footprint)
     const [dx, dy] = entry.offset ?? [0, 0]
     return [sprite(prop, [x + dx, y + dy], prop.anchor, entry.scale ?? 1, entry.order ?? index,
-      side ? (entry.front ? 1 : -2) : 0, 'prop', index)]
+      side ? (entry.front ? 1 : -2) : 0, 'prop', index, map.version === 3 ? heightLevel(map, entry.x, entry.y) * map.heightStep : 0)]
   })]
   map.actors.forEach((entry, index) => {
     const actor = Object.hasOwn(actors, entry.asset) ? actors[entry.asset] : undefined
-    if (actor) placed.push(sprite(actor, entry.at, roomActorFoot(map, entry.asset, actor.anchor), entry.scale, entry.order, 0, 'actor', index))
+    if (actor) placed.push(sprite(actor, entry.at, roomActorFoot(map, entry.asset, actor.anchor), entry.scale, entry.order, 0, 'actor', index, height?.at(entry.at)))
   })
   map.exits.forEach((exit, index) => {
     const name = (openExits ? exit.openFrame ?? exit.frame : exit.frame) ?? ''
     if (!Object.hasOwn(props, name)) return
     const prop = props[name]
-    placed.push(sprite(prop, roomCellFoot(map, exit.cell), prop.anchor, 1, Infinity, side ? -1 : 0, 'exit', index))
+    const [x, y] = exit.cell
+    const at = map.version === 3 ? projectHeight(map, [x + 0.5, y + 0.5]) : roomCellFoot(map, exit.cell)
+    placed.push(sprite(prop, at, prop.anchor, 1, Infinity, side ? -1 : 0, 'exit', index))
   })
   return placed.sort((a, b) => a.layer - b.layer || (side ? 0 : a.sortY - b.sortY) || a.order - b.order)
+}
+
+export function roomFrame(ground: RoomImage, map: RoomPlacement, props: RoomSnapshot['props'],
+  sprites: ReturnType<typeof roomSprites>, walls: RoomWallSets) {
+  const shaded = shadeRoomGround(ground, map, props, sprites)
+  if (map.version !== 3) return { ground: shaded, sprites }
+  const frame = roomHeightImages(shaded, map, walls)
+  const raised = frame.sprites.map(({ image, x, y, sortY }, index) => ({
+    ...sprite({ image }, [x, y], [0, 0], 1, -1, 0, 'height', index), sortY
+  }))
+  return { ground: frame.ground, sprites: [...sprites, ...raised].sort((a, b) => a.layer - b.layer || a.sortY - b.sortY || a.order - b.order) }
 }
 
 export function roomPreview(ground: RoomImage, sprites: ReturnType<typeof roomSprites>) {
@@ -220,5 +237,5 @@ export function roomPreview(ground: RoomImage, sprites: ReturnType<typeof roomSp
     }
     compositeRoomImage(image, sprite, x - left, y - top)
   }
-  return { image, geometry: { size: [width, height] as Point, origin: [-left, -top] as Point } }
+  return { image, geometry: { size: [width, height] as Point, origin: [Math.abs(left), Math.abs(top)] as Point } }
 }
