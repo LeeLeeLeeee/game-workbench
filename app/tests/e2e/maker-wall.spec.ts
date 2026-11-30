@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { _electron as electron, expect, test } from '@playwright/test'
+import { PNG } from 'pngjs'
 import type { AppConfig } from '../../src/shared/types'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { MANUAL_AGENTS } from './agents-off'
@@ -176,6 +177,26 @@ for i, (x, y) in enumerate(slots(settings)[1]):
     await capture('a10-finish-review')
     await page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true }).click()
     await expect.poll(() => ['walls.png', 'walls-low.png', 'wall.json'].every((file) => existsSync(join(registered, file)))).toBe(true)
+    const record = join(dir, 'registered-v2.json')
+    await expect.poll(() => existsSync(record)).toBe(true)
+    expect(JSON.parse(readFileSync(record, 'utf8'))).toMatchObject({ kind: 'wall', revision: 1 })
+    expect(existsSync(join(registered, 'walls.aseprite'))).toBe(false)
+
+    const lowPath = join(dir, 'walls-low.png')
+    const low = PNG.sync.read(readFileSync(lowPath))
+    low.data[0] ^= 1
+    const revised = PNG.sync.write(low)
+    writeFileSync(lowPath, revised)
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
+    const todo = page.getByRole('complementary', { name: '할 일 목록' })
+    const review = todo.getByRole('region', { name: '내가 확인할 것', exact: true })
+    const row = review.getByRole('button', { name: /stone_wall/ })
+    await expect(row).toContainText('다시 만든 결과를 게임에 반영하세요')
+    await row.click()
+    await page.getByRole('button', { name: '게임에 다시 넣기', exact: true }).click()
+    await expect(row).toHaveCount(0)
+    expect(readFileSync(join(registered, 'walls-low.png'))).toEqual(revised)
+    expect(JSON.parse(readFileSync(record, 'utf8'))).toMatchObject({ kind: 'wall', revision: 2 })
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
     await list.locator('[data-card="registered:stone_wall"]').click()
     const header = page.getByRole('region', { name: '게임에 넣은 에셋', exact: true }).locator('.screen-head')

@@ -5,6 +5,7 @@ import { readMapOutput } from '../../shared/maker/map'
 import { readMaterialOutput } from '../../shared/maker/material'
 import { isCollisionBox, propCanvas, propFixProblem, propPoint, type PropSettings } from '../../shared/maker/prop'
 import { readTilesetOutput } from '../../shared/maker/tileset'
+import { wallOutputSizes } from '../../shared/maker/wall'
 import type { AssetManifest, MakerView, MaterialRegistrationPreview } from '../../shared/types'
 import { sha256 } from '../infra/jsonStore'
 import { makeDisplayName } from '../maker/management'
@@ -12,7 +13,7 @@ import { isRecord } from '../workbench'
 import { parseMotionLayout, readAssetLayout } from './layout'
 import {
   compareRegistration, contractPathProblem, emptyRegistrationDirectory, hasStaticRegistration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths,
-  registrationBytes, registrationHash, registrationJson, registrationPath, type FileState
+  registrationBytes, registrationHash, registrationJson, registrationPath, WALL_EXPORTS, type FileState
 } from './registrationOutput'
 import {
   AUTO_FRAME_FIELDS, automaticFrameFields, previewLegacyRegistration, readRegistration, REGISTRATION_MARKER, registrationBackups, registrationRecordPath,
@@ -177,14 +178,14 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     const makerLayoutHash = makerLayoutBytes === null ? null : sha256(makerLayoutBytes)
     const makerManifest: unknown = makerLayoutBytes === null ? undefined : JSON.parse(makerLayoutBytes.toString('utf8'))
     const readMakerManifest = () => makerManifest
-    const outputHasEditor = kind === 'tileset' || kind === 'item' || kind === 'prop'
+    const usesOutputChoices = kind === 'tileset' || kind === 'item' || kind === 'prop' || kind === 'wall'
     const makerMotions = isRecord(makerManifest) && isRecord(makerManifest.motions) ? makerManifest.motions : {}
     const destination = state.state === 'removed' && !registrationPath(game, dir).stat ? 'absent'
       : state.state === 'removed' || state.state === 'none' ? 'empty' : 'existing'
-    const generatedMotions = kind === 'tileset' ? ['tiles', 'lower'] : [char]
+    const generatedMotions = kind === 'tileset' ? ['tiles', 'lower'] : kind === 'wall' ? ['walls', 'walls-low'] : [char]
     const publishedManifest = () => ({ motions: destination === 'existing' ? {} :
       Object.fromEntries(generatedMotions.map(motion => [motion, makerMotions[motion]])) })
-    const contract = outputContract(game, maker, char, kind, final, outputHasEditor ? publishedManifest : readMakerManifest)
+    const contract = outputContract(game, maker, char, kind, final, usesOutputChoices ? publishedManifest : readMakerManifest)
     if (registrationHash(game, makerLayout) !== makerLayoutHash) {
       throw new Error(`등록을 준비한 뒤 파일이 바뀌었습니다: ${makerLayout}`)
     }
@@ -202,7 +203,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       const bytes = registrationBytes(game, path)
       if (!bytes || sha256(bytes) !== source.sha256) throw new Error(`확정한 제작 파일을 다시 확인하세요: ${path}`)
       if (source.role === 'reference') PNG.sync.read(bytes)
-      if (outputHasEditor && source.role === 'editor' && !validAseprite(bytes)) {
+      if (source.role === 'editor' && !validAseprite(bytes)) {
         throw new Error(`제작 편집본의 Aseprite 형식을 확인하세요: ${path}`)
       }
       sources.set(source.path, { bytes, file: { sha256: source.sha256, role: source.role, writer: 'make', source: source.source,
@@ -246,6 +247,18 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       }
       images.set('tiles', atlas)
       images.set('lower', lower)
+    }
+    if (spec.kind === 'wall') {
+      const sizes = wallOutputSizes(jsonAt('wall.json'), spec.wall)
+      if (!sizes) throw new Error('wall.json을 벽 세트 제작 설정에 맞춰 주세요.')
+      for (const [motion, size] of Object.entries(sizes)) {
+        const path = motion + '.png'
+        const image = imageAt(path)
+        if (image.width !== size.width || image.height !== size.height) {
+          throw new Error(`${path}의 크기가 wall.json과 다릅니다.`)
+        }
+        images.set(motion, image)
+      }
     }
     const sprite = spec.kind === 'item' || spec.kind === 'prop' ? spec : undefined
     const spriteName = char + '.png'
@@ -381,7 +394,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       checked.set(v1, registrationHash(game, v1))
       for (const { path, hash } of legacy.checks) checked.set(path, hash)
       for (const file of legacy.files) {
-        if (file.state === 'preserve' && (kind === 'map' || outputHasEditor)) {
+        if (file.state === 'preserve' && (kind === 'map' || usesOutputChoices)) {
           const path = dir + '/' + file.path
           record.preservedLegacyPaths ??= []
           record.preservedLegacyPaths.push(file.path)
@@ -407,11 +420,11 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       const installed = Object.fromEntries(Object.entries(previous.files).map(([path, file]) => [path, file.sha256]))
       const comparison = compareRegistration(game, dir, contract, installed)
       const unresolved = new Set(previous.preservedLegacyPaths)
-      if (outputHasEditor && comparison.issues.length) throw new Error(comparison.issues.join('\n'))
+      if (usesOutputChoices && comparison.issues.length) throw new Error(comparison.issues.join('\n'))
       const missing = comparison.files.filter(file => file.state === 'missing')
-      const missingPoses = outputHasEditor ? comparison.files.filter(file => file.state === 'referenced' && file.current === null &&
+      const missingPoses = usesOutputChoices ? comparison.files.filter(file => file.state === 'referenced' && file.current === null &&
         previous.files[file.path]?.role === 'reference') : []
-      if (outputHasEditor && (missing.length || missingPoses.length)) {
+      if (usesOutputChoices && (missing.length || missingPoses.length)) {
         for (const file of missing) {
           checkSharedPath(file.path)
           if (file.next !== file.installed) throw new Error(`마지막 설치본을 찾을 수 없습니다: ${dir}/${file.path}`)
@@ -436,10 +449,14 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       const retainedHashes = { ...previous.retainedMakerHashes }
       const retained = new Set(comparison.files.filter(file => file.current !== null && file.next !== null &&
         file.next === retainedHashes[file.path]).map(file => file.path))
-      const choices = new Set(comparison.files.filter(file => outputHasEditor && safeOutput(file.path) && !retained.has(file.path) &&
-        ((file.state === 'unmanaged' && unresolved.has(file.path)) ||
-         (file.state === 'game-changed' && file.next !== null && file.next !== file.installed && file.next !== file.current &&
-          sources.get(file.path)?.file.role === 'editor'))).map(file => file.path))
+      const choices = new Set(comparison.files.filter(file => {
+        if (!usesOutputChoices || !safeOutput(file.path) || retained.has(file.path)) return false
+        if (file.state === 'unmanaged') return unresolved.has(file.path)
+        const canReplaceEdited = sources.get(file.path)?.file.role === 'editor' ||
+          (kind === 'wall' && WALL_EXPORTS.includes(file.path))
+        return canReplaceEdited && file.state === 'game-changed' && file.next !== null &&
+          file.next !== file.installed && file.next !== file.current
+      }).map(file => file.path))
       if (choices.size) preview.choicePaths = [...choices]
       const replacements = new Set(comparison.files.filter(file => file.state === 'unmanaged' && unresolved.has(file.path) &&
         kind === 'map' && !legacyMap && safeOutput(file.path)).map(file => file.path))
@@ -448,17 +465,19 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         retained.add(path)
         retainedHashes[path] = sources.get(path)!.file.sha256
       }
-      const editedMetadata = spec.kind === 'tileset' ? 'tileset.json' : spriteInfo
+      const editedMetadata = spec.kind === 'tileset' ? 'tileset.json' : spec.kind === 'wall' ? 'wall.json' : spriteInfo
+      const validEditedMetadata = (metadata: unknown) => spec.kind === 'tileset' ? readTilesetOutput(metadata, spec.tileset)
+        : spec.kind === 'wall' ? wallOutputSizes(metadata, spec.wall) : validSpriteOutput(metadata)
       const compatibleMetadata = comparison.files.find(file => file.path === editedMetadata &&
         file.state === 'game-changed' && file.next === file.installed)
       if (compatibleMetadata) {
         const path = dir + '/' + compatibleMetadata.path
         const metadata = registrationJson(game, path)
-        if (spec.kind === 'tileset' ? readTilesetOutput(metadata, spec.tileset) : validSpriteOutput(metadata)) {
+        if (validEditedMetadata(metadata)) {
           retained.add(compatibleMetadata.path)
         }
       }
-      if (outputHasEditor) for (const file of comparison.files) {
+      if (usesOutputChoices) for (const file of comparison.files) {
         if (file.state === 'game-changed' && file.next === file.installed && sources.get(file.path)?.file.role === 'editor') {
           retained.add(file.path)
         }
@@ -475,7 +494,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       const adoptions = new Set(comparison.files.filter(file => {
         const owned = previous.files[file.path]
         const eligible = kind === 'map' ? owned?.role === 'output'
-          : outputHasEditor && safeOutput(file.path) && (owned?.role === 'output' || owned?.role === 'editor')
+          : usesOutputChoices && safeOutput(file.path) && (owned?.role === 'output' || owned?.role === 'editor')
         return eligible && !retained.has(file.path) && file.state === 'game-changed' && file.current !== null &&
           file.current === file.next && owned?.writer === 'make' && owned.state === 'active'
       }).map(file => file.path))
@@ -539,18 +558,19 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       const choosingKeep = choice === 'keep' && choices.size > 0
       const publishing = writes.length > 0 || adopting || choosingKeep
       const keptOutputs = comparison.files.filter(file => retained.has(file.path) || (publishing && gameChanges.includes(file)))
-      if (spec.kind === 'tileset') {
+      if (spec.kind === 'tileset' || spec.kind === 'wall') {
+        const label = spec.kind === 'tileset' ? '타일셋' : '벽 세트'
         for (const file of keptOutputs) {
-          if (file.path === 'tileset.json' && !readTilesetOutput(registrationJson(game, dir + '/tileset.json'), spec.tileset)) {
-            throw new Error(`새 PNG와 게임에서 수정한 타일셋 설정이 맞지 않습니다: ${dir}/tileset.json`)
-          }
-          if (file.path !== 'tiles.png' && file.path !== 'lower.png') continue
-          const motion = file.path.slice(0, -4)
           const path = dir + '/' + file.path
+          if (file.path === editedMetadata && !validEditedMetadata(registrationJson(game, path))) {
+            throw new Error(`새 PNG와 게임에서 수정한 ${label} 설정이 맞지 않습니다: ${path}`)
+          }
+          if (!file.path.endsWith('.png')) continue
+          const image = images.get(file.path.slice(0, -4))
+          if (!image) continue
           const published = readImage(registrationBytes(game, path), path)
-          const image = images.get(motion)!
           if (published.width !== image.width || published.height !== image.height) {
-            throw new Error(`게임 PNG와 새 타일셋 설정의 크기가 다릅니다: ${path}`)
+            throw new Error(`게임 PNG와 새 ${label} 설정의 크기가 다릅니다: ${path}`)
           }
         }
       }
@@ -583,7 +603,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         const path = motion + '.png'
         const installing = adoptions.has(path) || writes.some(file => file.path === path)
         let frameFields = record.assetJsonFields.filter(field => field.motion === motion)
-        const replacedPicture = outputHasEditor && replacements.has(path)
+        const replacedPicture = usesOutputChoices && replacements.has(path)
         if (replacedPicture && !frameFields.length) {
           frameFields = automaticFrameFields(game, maker, dir, [path], readMakerManifest)
           record.assetJsonFields.push(...frameFields)

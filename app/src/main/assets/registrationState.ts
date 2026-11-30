@@ -7,7 +7,7 @@ import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
 import {
   classifyLegacyFiles, emptyRegistrationDirectory, hasStaticRegistration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, registrationBytes, registrationHash,
-  registrationJson, registrationPath, REGISTRATION_MARKER, safeRegistrationPath, type OutputRole
+  registrationJson, registrationPath, REGISTRATION_MARKER, safeRegistrationPath, WALL_EXPORTS, type OutputRole
 } from './registrationOutput'
 
 export { REGISTRATION_MARKER }
@@ -28,7 +28,8 @@ const roles = new Set(['output', 'editor', 'rig', 'part', 'layer', 'reference'])
 const mapRootOutputs = ['map.json', 'map-preview.png', 'map-ground.png']
 const staticKindOutputs = (kind: unknown, asset: string) => kind === 'tileset'
   ? ['tiles.png', 'lower.png', 'tileset.json', 'tiles.aseprite']
-  : kind === 'item' || kind === 'prop' ? [asset + '.png', kind + '.json', asset + '.aseprite'] : []
+  : kind === 'item' || kind === 'prop' ? [asset + '.png', kind + '.json', asset + '.aseprite']
+    : kind === 'wall' ? WALL_EXPORTS : []
 
 export interface RegistrationMarker {
   version: 1
@@ -375,7 +376,7 @@ export function previewLegacyRegistration(
       ? archivedMapOutputs(game, maker, step, attempt, placementPath, placementHash, registrationAt, preview.checks) : undefined
     const mapGround = kind === 'map' && outputNames.has('map-ground.png')
     const sprite = kind === 'item' || kind === 'prop'
-    const checkedExport = kind === 'tileset' || sprite
+    const checkedExport = kind === 'tileset' || kind === 'wall' || sprite
     const contract = outputContract(game, maker, asset, preview.kind, { id: step, state: 'done', outputs: last.outputs },
       checkedExport ? () => undefined : readMakerManifest, mapGround)
     preview.issues.push(...contract.issues.filter(issue => kind !== 'map' || !issue.startsWith('제작 파일이 없습니다: ') ||
@@ -385,25 +386,28 @@ export function previewLegacyRegistration(
     }
     let archivedExport: string | undefined
     let ambiguousExport = false
-    const stageChecks = `${dest}/${step}/checks.json`
+    // The old wall installer copied the seam report listed in the step outputs.
+    const report = kind === 'wall' ? 'seams.json' : 'checks.json'
+    const stageReport = `${dest}/${step}/${report}`
+    const reportHash = hashes[report]
     if (checkedExport && laterAttempt && typeof attempt === 'number' && Number.isSafeInteger(attempt) &&
-        hashes['checks.json'] && registrationHash(game, stageChecks) === hashes['checks.json']) {
+        reportHash && registrationHash(game, stageReport) === reportHash) {
       // The v1 stage hash identifies candidates independently of later edits to game files.
-      const candidates = attemptCandidates(game, maker, step, 'checks.json', hashes['checks.json']).filter(path => {
+      const candidates = attemptCandidates(game, maker, step, report, reportHash).filter(path => {
         const number = path.match(/\/_attempt-([1-9]\d*)\//)?.[1]
         return number !== undefined && Number(number) < attempt
       })
       ambiguousExport = candidates.length > 1
-      if (candidates.length) preview.checks.push({ path: stageChecks, hash: hashes['checks.json'] },
-        ...candidates.map(path => ({ path: `${maker}/${path}`, hash: hashes['checks.json'] })))
+      if (candidates.length) preview.checks.push({ path: stageReport, hash: reportHash },
+        ...candidates.map(path => ({ path: `${maker}/${path}`, hash: reportHash })))
       if (candidates.length === 1) {
-        archivedExport = candidates[0].slice(0, -'checks.json'.length)
+        archivedExport = candidates[0].slice(0, -report.length)
       }
     }
     const classified = classifyLegacyFiles(game, dest, step, hashes, contract)
     const ownedStage = new Map(classified.filter(file => file.role === 'stage').map(file => [file.path, file.sha256]))
     const motions = kind === 'material' ? ['tiles'] : kind === 'map' ? ['map-preview', 'map-ground']
-      : kind === 'tileset' ? ['tiles', 'lower'] : sprite ? [asset] : undefined
+      : kind === 'tileset' ? ['tiles', 'lower'] : kind === 'wall' ? ['walls', 'walls-low'] : sprite ? [asset] : undefined
     const motionSheets = motions ? otherMotionSheets(layout, motions) : new Set<string>()
     const layoutMotions = isRecord(layout) && isRecord(layout.motions) ? layout.motions : {}
     for (const file of contract.files) {
@@ -438,7 +442,8 @@ export function previewLegacyRegistration(
         if (current !== null) preview.files.push({ path: file.path, state: 'preserve', evidence: '같은 검사 기록이 여럿이라 등록 시도 확인 불가' })
         continue
       }
-      if (kind === 'map' && mapRootOutputs.includes(file.path)) {
+      if ((kind === 'map' && mapRootOutputs.includes(file.path)) ||
+          (kind === 'wall' && !motionConflict && WALL_EXPORTS.includes(file.path))) {
         if (current !== null) preview.files.push({ path: file.path, state: 'preserve', evidence: '등록 당시 출력임을 확인할 수 없음' })
         continue
       }
