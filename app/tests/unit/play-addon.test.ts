@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { addonApi, readPlayAddon, updatePlayAddon } from '../../src/main/gym/playAddon'
+import { addonApi, addonProblem, readPlayAddon, restorePlayAddon, updatePlayAddon } from '../../src/main/gym/playAddon'
 
 const repo = resolve(__dirname, '../../..')
 const source = join(repo, 'godot/addons/workbench_play')
@@ -68,9 +68,10 @@ it('replaces an add-on from an earlier app version, keeping the whole old folder
   // The old folder, whole, sits in a hidden folder Godot does not load, so no script is defined twice.
   expect(result.backup).toMatch(/^\.workbench\/addon-backups\/workbench_play-[\w-]+$/)
   expect(tree(join(game, result.backup!, 'workbench_play'))).toEqual(before)
-  // No staging folder or journal is left.
+  // No staging folder, journal or lock is left.
   expect(readdirSync(join(game, 'addons'))).toEqual(['workbench_play'])
   expect(existsSync(join(game, '.workbench/addon-update.json'))).toBe(false)
+  expect(existsSync(join(game, '.workbench/addon-update.lock'))).toBe(false)
 })
 
 it('names add-on files the game edited and still offers the update when one is older', () => {
@@ -195,20 +196,116 @@ it('does not recreate a moved game or write into a folder without project.godot 
   expect(existsSync(game)).toBe(false)
 })
 
-it('puts the old add-on back when the app stopped between moving it out and moving the new one in (astra P1-2)', () => {
+/**
+ * The state an update stopped between moving the old add-on out and moving the new one in leaves: the journal, the old
+ * folder in its backup, a finished staging folder, no add-on.
+ */
+function stopped(journal: Record<string, unknown> | string = {}) {
   writeFileSync(join(addon, 'map.gd'), firstVersion('map.gd'))
   const before = tree(addon)
-  // The state an interrupted update leaves: the journal, the old folder in its backup, a finished staging folder.
   const backup = '.workbench/addon-backups/workbench_play-stopped'
   const staging = 'addons/.workbench_play-update-stopped'
   mkdirSync(join(game, backup), { recursive: true })
   cpSync(source, join(game, staging), { recursive: true })
   cpSync(addon, join(game, backup, 'workbench_play'), { recursive: true })
   rmSync(addon, { recursive: true })
-  writeFileSync(join(game, '.workbench/addon-update.json'), JSON.stringify({ version: 1, staging, backup }))
-  expect(readPlayAddon(game, source)).toMatchObject({ installed: true, old: ['map.gd'] })
+  writeFileSync(join(game, '.workbench/addon-update.json'),
+    typeof journal === 'string' ? journal : JSON.stringify({ version: 1, staging, backup, before, ...journal }))
+  return { before, backup, staging }
+}
+
+it('only reports a stopped update when reading, and puts the old add-on back when asked (lead design 1, 4)', () => {
+  const { before, backup } = stopped()
+  const game0 = tree(game)
+  const state = readPlayAddon(game, source)
+  expect(state.interrupted).toEqual({ backup, restorable: true })
+  expect(tree(game)).toEqual(game0)
+  const result = restorePlayAddon(game, source)
+  expect(result).toMatchObject({ ok: true, state: { installed: true, old: ['map.gd'] } })
+  expect(result.state?.interrupted).toBeUndefined()
   expect(tree(addon)).toEqual(before)
   expect(readdirSync(join(game, 'addons'))).toEqual(['workbench_play'])
   expect(existsSync(join(game, '.workbench/addon-update.json'))).toBe(false)
-  expect(statSync(join(game, '.workbench/addon-backups')).isDirectory()).toBe(true)
+  expect(existsSync(join(game, '.workbench/addon-update.lock'))).toBe(false)
+  expect(existsSync(join(game, backup))).toBe(false)
+})
+
+it.each([
+  ['a cut journal', '{"version": 1, "staging": "addons/.workb'],
+  ['a journal without its backup', { backup: undefined }],
+  ['a journal whose backup is gone', { backup: '.workbench/addon-backups/workbench_play-elsewhere' }]
+])('moves nothing for %s and says how to put it back by hand (astra review 2 P2-1)', (_name, journal) => {
+  stopped(journal)
+  const game0 = tree(game)
+  expect(readPlayAddon(game, source).interrupted).toMatchObject({ restorable: false })
+  expect(restorePlayAddon(game, source)).toMatchObject({ ok: false })
+  expect(tree(game)).toEqual(game0)
+})
+
+it('moves nothing when a path in the journal runs through a link (astra review 2 P1)', () => {
+  const { staging } = stopped()
+  const outside = join(dir, 'outside')
+  cpSync(join(game, staging), outside, { recursive: true })
+  rmSync(join(game, staging), { recursive: true })
+  symlinkSync(outside, join(game, staging))
+  const before = tree(outside)
+  expect(readPlayAddon(game, source).interrupted).toMatchObject({ restorable: false })
+  expect(restorePlayAddon(game, source)).toMatchObject({ ok: false, message: expect.stringContaining('링크') })
+  expect(tree(outside)).toEqual(before)
+  expect(existsSync(join(game, staging))).toBe(true)
+})
+
+it('keeps a folder made in the add-on place meanwhile and still puts the old add-on back (astra review 2 P2-2)', () => {
+  const { before, backup } = stopped()
+  mkdirSync(addon)
+  writeFileSync(join(addon, 'extra.gd'), 'extends Node # made meanwhile\n')
+  expect(readPlayAddon(game, source).interrupted).toMatchObject({ restorable: true })
+  const result = restorePlayAddon(game, source)
+  expect(result).toMatchObject({ ok: true })
+  expect(tree(addon)).toEqual(before)
+  // The folder that stood in the way is kept next to where the old add-on was.
+  expect(readFileSync(join(game, backup, 'workbench_play-new/extra.gd'), 'utf8')).toBe('extends Node # made meanwhile\n')
+})
+
+it('does not put back or update while project.godot is missing (astra review 2 P2-5)', () => {
+  stopped()
+  rmSync(join(game, 'project.godot'))
+  const game0 = tree(game)
+  expect(restorePlayAddon(game, source)).toMatchObject({ ok: false, message: expect.stringContaining('project.godot') })
+  expect(tree(game)).toEqual(game0)
+})
+
+it('stops when another window holds the update lock (astra review 2 P2-4)', () => {
+  writeFileSync(join(addon, 'map.gd'), firstVersion('map.gd'))
+  mkdirSync(join(game, '.workbench'))
+  writeFileSync(join(game, '.workbench/addon-update.lock'), '123\n')
+  const before = tree(addon)
+  expect(update()).toMatchObject({ ok: false, message: expect.stringContaining('다른 창') })
+  expect(tree(addon)).toEqual(before)
+  expect(readFileSync(join(game, '.workbench/addon-update.lock'), 'utf8')).toBe('123\n')
+})
+
+it('refuses an update while a stopped one is not put back', () => {
+  stopped()
+  const game0 = tree(game)
+  expect(updatePlayAddon(game, source, readPlayAddon(game, source).token)).toMatchObject({ ok: false, state: { interrupted: { restorable: true } } })
+  expect(tree(game)).toEqual(game0)
+})
+
+it('counts files only the game has in what the user saw (astra review 2 P2-3)', () => {
+  writeFileSync(join(addon, 'map.gd'), firstVersion('map.gd'))
+  writeFileSync(join(addon, 'extra.gd'), 'extends Node # v1\n')
+  const seen = readPlayAddon(game, source)
+  writeFileSync(join(addon, 'extra.gd'), 'extends Node # v2\n')
+  const before = tree(addon)
+  expect(updatePlayAddon(game, source, seen.token)).toMatchObject({ ok: false })
+  expect(tree(addon)).toEqual(before)
+})
+
+it('checks every add-on file before the room is put in again after an update (astra review 2, item 8)', () => {
+  expect(addonProblem(game, source)).toBeUndefined()
+  rmSync(join(addon, 'room_preview.gd'))
+  expect(addonProblem(game, source)).toContain('room_preview.gd')
+  stopped()
+  expect(addonProblem(game, source)).toContain('중간에 멈췄습니다')
 })

@@ -3,7 +3,7 @@ import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { readPlayAddon, updatePlayAddon } from '../../src/main/gym/playAddon'
+import { readPlayAddon, restorePlayAddon, updatePlayAddon } from '../../src/main/gym/playAddon'
 
 // The add-on update's file calls, so a test can make one of them fail like a full disk or a flaky drive would.
 vi.mock('node:fs', async (importOriginal) => {
@@ -26,6 +26,7 @@ function tree(folder: string, prefix = ''): Record<string, string> {
 const nothingLeft = () => {
   expect(real.readdirSync(join(game, 'addons'))).toEqual(['workbench_play'])
   expect(real.existsSync(join(game, '.workbench/addon-update.json'))).toBe(false)
+  expect(real.existsSync(join(game, '.workbench/addon-update.lock'))).toBe(false)
 }
 
 beforeEach(() => {
@@ -58,15 +59,31 @@ it('leaves the old add-on whole when a copy fails halfway (astra P1-2)', () => {
   nothingLeft()
 })
 
-it('moves the old add-on back when moving the new one in fails (astra P1-2)', () => {
+it('leaves a failed move for the user to put back, and puts it back when asked (astra P1-2, lead design 1)', () => {
   const before = tree(addon)
   // The old folder moves out into its backup, then moving the new one in fails.
   vi.mocked(fs.renameSync).mockImplementation((from, to) => {
     if (String(to) === addon && String(from).includes('.workbench_play-update-')) throw Object.assign(new Error('busy'), { code: 'EBUSY' })
     real.renameSync(from, to)
   })
-  expect(updatePlayAddon(game, source, readPlayAddon(game, source).token)).toMatchObject({ ok: false })
+  const result = updatePlayAddon(game, source, readPlayAddon(game, source).token)
+  expect(result).toMatchObject({ ok: false, state: { interrupted: { restorable: true } } })
+  vi.mocked(fs.renameSync).mockImplementation(real.renameSync)
+  expect(restorePlayAddon(game, source)).toMatchObject({ ok: true })
   expect(tree(addon)).toEqual(before)
+  nothingLeft()
+})
+
+it('puts a file only the game has, saved just before the old folder moved, into the new add-on (lead design 5)', () => {
+  const extra = join(addon, 'extra.gd')
+  real.writeFileSync(extra, 'extends Node # v1\n')
+  vi.mocked(fs.renameSync).mockImplementation((from, to) => {
+    if (String(from) === addon) real.writeFileSync(extra, 'extends Node # v2\n')
+    real.renameSync(from, to)
+  })
+  const result = updatePlayAddon(game, source, readPlayAddon(game, source).token)
+  expect(result).toMatchObject({ ok: true })
+  expect(real.readFileSync(extra, 'utf8')).toBe('extends Node # v2\n')
   nothingLeft()
 })
 
