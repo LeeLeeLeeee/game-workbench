@@ -212,24 +212,12 @@ function settled(body: BodyKind, template: TemplateId, bones: StoredBone[]): Ske
   return r.value
 }
 
-export function generateSkeleton(id: TemplateId, humanHeight?: number): Skeleton {
+export function generateSkeleton(id: TemplateId): Skeleton {
   switch (id) {
     case 'human':
     case 'small':
-    case 'giant': {
-      if (humanHeight === undefined) return settled('biped', id, biped(BIPEDS[id]))
-      const shape = BIPEDS[id]
-      const height = evenCharacterHeight(humanHeight * shape.height / BIPEDS.human.height)
-      let skeleton = settled('biped', id, biped({ ...shape, height }))
-      // Grounding the assembly pose can change its height. Match the pixel height used by the preview and requests.
-      const top = Math.max(...posedBones(skeleton).flatMap((b) => [b.head[1], b.tail[1]]))
-      if (Math.ceil(top) !== height) {
-        const resized = scaleHeight(skeleton, (height - 0.25) / top)
-        if (!resized.ok) throw new Error(`${id}: ${resized.problems.map((p) => p.message).join(' ')}`)
-        skeleton = resized.value
-      }
-      return { ...skeleton, from: { ...skeleton.from, humanHeight } }
-    }
+    case 'giant':
+      return settled('biped', id, biped(BIPEDS[id]))
     case 'quadruped':
       return settled('quadruped', id, quadruped())
     case 'spider':
@@ -239,4 +227,20 @@ export function generateSkeleton(id: TemplateId, humanHeight?: number): Skeleton
     case 'empty':
       return settled('custom', id, [bone('root', null, [0, 0, 0], [0, 16, 0], false, 'torso', 'center')])
   }
+}
+
+export function generateSkeletonAtHeight(id: TemplateId, humanHeight: number | undefined): Skeleton {
+  if (humanHeight === undefined || (id !== 'human' && id !== 'small' && id !== 'giant')) return generateSkeleton(id)
+
+  const shape = BIPEDS[id]
+  const height = evenCharacterHeight(humanHeight * shape.height / BIPEDS.human.height)
+  let skeleton = settled('biped', id, biped({ ...shape, height }))
+  // Grounding the assembly pose can change its height. Match the pixel height used by the preview and requests.
+  const top = Math.max(...posedBones(skeleton).flatMap((b) => [b.head[1], b.tail[1]]))
+  if (Math.ceil(top) !== height) {
+    const resized = scaleHeight(skeleton, (height - 0.25) / top)
+    if (!resized.ok) throw new Error(`${id}: ${resized.problems.map((p) => p.message).join(' ')}`)
+    skeleton = resized.value
+  }
+  return { ...skeleton, from: { ...skeleton.from, humanHeight } }
 }

@@ -93,6 +93,8 @@ test('쿼터뷰 벽 세트를 요청하고 높은 벽과 낮은 벽을 견본 �
     await run('status.py', 'finish', dir, '01-design', 'needs_review', '--candidate', candidate)
     await expect(page.locator('.mk-candidates')).toHaveAttribute('data-view', 'original')
     await expect(page.getByText(/이 후보는 픽셀 변환\(02\)에서 실패합니다/)).toBeVisible()
+    const repaint = /3번 뒤 모서리 · 틀보다 1\.67배 넓게.*조각을 다시 칠하세요/
+    await expect(page.getByText(repaint)).toBeVisible()
     await page.getByText('윤곽이 다른 칸 보기', { exact: true }).click()
     const candidateOutline = page.getByRole('img', { name: '분홍색으로 표시한 윤곽 차이' })
     await candidateOutline.scrollIntoViewIfNeeded()
@@ -102,7 +104,7 @@ test('쿼터뷰 벽 세트를 요청하고 높은 벽과 낮은 벽을 견본 �
     await run('status.py', 'prepare', dir)
     const failed = spawnSync('python3', [join(MAKE, 'pixel.py'), dir], { encoding: 'utf8' })
     expect(failed.status, failed.stderr).toBe(1)
-    await expect(page.getByText(/3번 뒤 모서리/).first()).toBeVisible()
+    await expect(page.getByText(repaint).first()).toBeVisible()
     const failureOutline = page.getByRole('img', { name: '분홍색 칸을 손질하세요' })
     await expect(failureOutline).toBeInViewport({ ratio: 0.8 })
     const recover = page.getByRole('button', { name: '이대로 손질로 넘기기' })
@@ -112,13 +114,31 @@ test('쿼터뷰 벽 세트를 요청하고 높은 벽과 낮은 벽을 견본 �
     await expect.poll(() => existsSync(join(dir, '03-clean/clean.png'))).toBe(true)
     const statusFile = () => JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')) as StatusFile
     expect(statusFile().steps['02-pixel'].state).toBe('done')
-    expect(statusFile().steps['02-pixel'].message).toContain('3번 뒤 모서리')
+    expect(statusFile().steps['02-pixel'].message).toMatch(repaint)
     await run('status.py', 'start', dir, '04-touch')
     await run('touch.py', dir)
     const checksFile = join(dir, '04-touch/checks.json')
     const before = JSON.parse(readFileSync(checksFile, 'utf8')) as { ok: boolean }[]
     expect(before.some((check) => !check.ok)).toBe(true)
-    copyFileSync(join(V4, 'v4-wall/patches.json'), join(dir, '04-touch/patches.json'))
+    // Apply the archived v4 finish to the current conversion. The original
+    // patch's before colors were recorded against the compressed corner.
+    await exec('python3', ['-c', `
+import json
+import sys
+from pathlib import Path
+from touch import edits, load_rgba
+from wall_geometry import slots
+
+folder = Path(sys.argv[1])
+settings = json.loads((folder / "spec.json").read_text())["wall"]
+base = load_rgba(folder / "03-clean/clean.png")
+atlas = load_rgba(Path(sys.argv[2]))
+drawn = base.copy()
+size = settings["tileSize"]
+for i, (x, y) in enumerate(slots(settings)[1]):
+    drawn[y:y + atlas.shape[0], x:x + size] = atlas[:, i * size:(i + 1) * size]
+(folder / "04-touch/patches.json").write_text(json.dumps({"patches": edits(drawn, base)}))
+`, dir, join(V4, 'v4-wall/walls.png')], { cwd: MAKE, timeout: 30_000 })
     await run('touch.py', dir)
     await run('status.py', 'finish', dir, '04-touch', 'needs_review', '--checks', join(dir, '04-touch/checks.json'),
       '--output', '04-touch/base.png', '손질한 픽셀 그림')

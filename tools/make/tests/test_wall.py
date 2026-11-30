@@ -83,6 +83,28 @@ def test_only_outline_defects_can_be_sent_to_touch():
     assert tuple(result["outline"][y + 20, x + 10]) == (255, 76, 148, 255)
 
 
+@pytest.mark.parametrize("scale", [1, 2])
+def test_crops_an_oversized_piece_at_the_reference_width_without_compressing_it(scale):
+    sheet = sample(SETTINGS)
+    source = np.array(sheet)
+    x, y = slots(SETTINGS)[1][2]
+    colors = [[96, 96, 96, 255], [128, 128, 128, 255], [160, 160, 160, 255]]
+    stripes = np.repeat(colors, [9, 11, 12], axis=0)
+    source[y + 20:y + 60, x:x + 32] = stripes
+    source[y + 20:y + 60, x - 8:x] = colors[2]
+    source[y + 20:y + 60, x + 32:x + 40] = colors[0]
+    source = np.repeat(np.repeat(source, scale, axis=0), scale, axis=1)
+
+    result = wall.normalize(source, SETTINGS, COLORS)
+    assert not result["ok"]
+    assert result["repairable"]
+    np.testing.assert_array_equal(result["placed"][y + 40, x:x + 32], stripes)
+    assert "3번 뒤 모서리" in result["message"]
+    assert "1.50배 넓게" in result["message"]
+    assert "다시 칠하세요" in result["message"]
+    assert result["outline"] is None
+
+
 @pytest.mark.parametrize("shift", [0, 2, 4])
 def test_seams_find_misaligned_mortar_only_at_the_shifted_piece(shift):
     high = wall.extract(np.array(sample(SETTINGS)), SETTINGS)

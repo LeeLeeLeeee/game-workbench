@@ -144,7 +144,7 @@ test('게임 설정 saves production settings and supplies a palette and a chara
     await expect(page.locator('.mk-advanced-tools')).not.toHaveAttribute('open', '')
     await expect(page.getByRole('button', { name: '자세 잡기' })).toHaveCount(0)
     await capture('b06-skeleton-editor')
-    await page.getByRole('button', { name: '키 확인 · 35.5px', exact: true }).click()
+    await page.getByRole('button', { name: '키 확인 · 36px', exact: true }).click()
     await expect(page.getByRole('slider', { name: '키', exact: true })).toBeFocused()
     await capture('b07-skeleton-height')
     expect(JSON.parse(readFileSync(draft, 'utf8')).skeleton.from).toMatchObject({ template: 'small', humanHeight: 48 })

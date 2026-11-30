@@ -10,7 +10,7 @@ import { evenCharacterHeight, validHumanHeight } from '../../src/shared/maker/ki
 import { projectSide } from '../../src/shared/maker/projection'
 import { scaleHeight, validateSkeleton } from '../../src/shared/maker/skeleton3d'
 import type { SpecFile } from '../../src/shared/maker/files'
-import { generateSkeleton, type TemplateId } from '../../src/shared/maker/templates'
+import { generateSkeleton, generateSkeletonAtHeight, type TemplateId } from '../../src/shared/maker/templates'
 
 const NOW = '2026-11-27T01:00:00.000Z'
 let game: string
@@ -133,10 +133,16 @@ it('keeps the projected heights exact and the skeletons usable throughout the se
   for (let humanHeight = 12; humanHeight <= 113.75; humanHeight += 0.25) {
     expect(validHumanHeight(humanHeight)).toBe(true)
     for (const [template, factor] of [['human', 1], ['small', 0.75], ['giant', 1.5]] as const) {
-      const skeleton = generateSkeleton(template, humanHeight)
+      const skeleton = generateSkeletonAtHeight(template, humanHeight)
       const label = `${template} at ${humanHeight}px`
       expect(projectSide(skeleton).height, label).toBe(evenCharacterHeight(humanHeight * factor))
       expect(validateSkeleton(skeleton), label).toMatchObject({ broken: [], notReady: [] })
     }
+  }
+})
+
+it('uses the original biped geometry and pose when no custom height is configured', () => {
+  for (const template of ['human', 'small', 'giant'] as const) {
+    expect(generateSkeletonAtHeight(template, undefined)).toEqual(generateSkeleton(template))
   }
 })

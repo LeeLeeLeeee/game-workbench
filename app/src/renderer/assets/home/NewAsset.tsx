@@ -14,7 +14,7 @@ import { ASSET_NAME, CHARACTER_VIEW_LABELS, characterView, viewConflict, type As
 import { KIND_USER_STAGES } from '../../../shared/maker/stages'
 import { QUARTER_PARTS_MESSAGE, wantsParts } from '../../../shared/maker/steps'
 import { characterReference } from '../../../shared/maker/stickFigure'
-import { generateSkeleton, isLimblessSkeleton } from '../../../shared/maker/templates'
+import { generateSkeletonAtHeight, isLimblessSkeleton } from '../../../shared/maker/templates'
 import { tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type FinishedMaterial } from '../../../shared/maker/tileset'
 import { DEFAULT_WALL, isWallSettings, WALL_SETTINGS_MESSAGE } from '../../../shared/maker/wall'
 import type { MakerActionResult, MakerView, NewAssetDefaults, PresetView, StyleRefOption } from '../../../shared/types'
@@ -319,7 +319,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
     return preset !== undefined ? { kind: 'preset', preset } : { kind: 'template', id: madeSkeleton.from.template }
   }, [madeSkeleton, presets, settings.template])
   const humanHeight = game.characterHeightRatio === undefined ? undefined : game.tileSize * game.characterHeightRatio
-  const skeleton = useMemo(() => madeSkeleton ?? (settings.template.kind === 'template' ? generateSkeleton(settings.template.id, humanHeight) : settings.template.preset.skeleton), [madeSkeleton, settings.template, humanHeight])
+  const skeleton = useMemo(() => madeSkeleton ?? (settings.template.kind === 'template' ? generateSkeletonAtHeight(settings.template.id, humanHeight) : settings.template.preset.skeleton), [madeSkeleton, settings.template, humanHeight])
   const side = useMemo(() => projectSide(skeleton), [skeleton])
   const quarterCharacter = kind === 'character' && game.view === 'quarter' && made?.job.started !== true
   const reference = useMemo(() => quarterCharacter || isLimblessSkeleton(skeleton)
@@ -328,7 +328,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   /** A draft's skeleton changed in the editor since it was made: not the template's (or the preset's) any more. */
   const reshaped = useMemo(() => {
     if (madeSkeleton === null) return false
-    const start = template.kind === 'template' ? generateSkeleton(template.id, madeSkeleton.from.humanHeight) : template.preset.skeleton
+    const start = template.kind === 'template' ? generateSkeletonAtHeight(template.id, madeSkeleton.from.humanHeight) : template.preset.skeleton
     return JSON.stringify(madeSkeleton.bones) !== JSON.stringify(start.bones)
   }, [madeSkeleton, template])
   // A character without parts ends at its pixel picture (requestSteps): 2 stages to decide instead of 4.

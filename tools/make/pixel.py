@@ -1010,7 +1010,7 @@ def run(d, offset=None, box=None, touch_outline=None):
         return 0
     r = convert(spec, skeleton, source, offset)
     if touch_outline is not None and not r.get("repairable"):
-        raise status.Stop("윤곽 외에도 문제가 있어 손질로 넘길 수 없습니다. 디자인을 다시 요청하세요.")
+        raise status.Stop("손질로 넘길 수 없는 문제가 있습니다. 디자인을 다시 요청하세요.")
     out = d / STEP
     out.mkdir(exist_ok=True)
     # Keep diagnostics even when placement fails. These never alter the selected design or skeleton.
@@ -1040,14 +1040,14 @@ def run(d, offset=None, box=None, touch_outline=None):
         outputs.append({"file": f"{STEP}/wall-outline.png", "label": "윤곽이 다른 칸"})
     checks = r["checks"]
     if r.get("repairable") and touch_outline is None:
-        checks = [*checks, {"id": "wallTouch", "ok": True, "detail": "윤곽만 손질로 넘길 수 있음"}]
+        checks = [*checks, {"id": "wallTouch", "ok": True, "detail": "표시된 조각을 손질로 넘길 수 있음"}]
     if touch_outline is not None:
-        note = next(check["detail"] for check in checks if check["id"] == "wallOutline")
+        note = " ".join(check["detail"] for check in checks if check["id"] in ("wallWidth", "wallOutline"))
         checks = [check for check in checks if check["ok"]]
         checks.append({"id": "wallTouch", "ok": True, "detail": note})
     completed = r["ok"] or touch_outline is not None
     status.finish(d, STEP, "done" if completed else "failed", outputs, [], checks,
-                  "사용자가 윤곽 손질을 선택했습니다. " + note if touch_outline is not None else r["message"],
+                  "사용자가 조각 손질을 선택했습니다. " + note if touch_outline is not None else r["message"],
                   cause=None if completed else r["cause"], input_hashes={str(path): source_hash} if spec.get("kind") == "wall" else None)
     if not completed:
         return 1
@@ -1100,6 +1100,8 @@ def preview(d, candidate, box=None):
             outline = d / path.with_suffix(".outline.png")
             if r.get("outline") is None:
                 outline.unlink(missing_ok=True)
+                if r.get("repairable"):
+                    report["wallOutline"] = {"repairable": True}
             else:
                 Image.fromarray(r["outline"]).save(outline)
                 report["wallOutline"] = {"file": path.with_suffix(".outline.png").as_posix(), "repairable": r["repairable"]}

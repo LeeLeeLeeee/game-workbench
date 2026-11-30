@@ -549,7 +549,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {working ? (working.picture && image(working.picture.file, working.picture.caption, 640)) : <>
         {wallOutline && stage.id === active.id && <details className="mk-wall-outline" open>
           <summary>윤곽이 다른 칸</summary>
-          <p className="caption">{wallPixelFailure?.checks.find((check) => check.id === 'wallOutline')?.detail}</p>
+          {wallPixelFailure?.checks.filter((check) => check.id === 'wallWidth' || check.id === 'wallOutline').map((check) =>
+            <p className="caption" key={check.id}>{check.detail}</p>)}
           {image(wallOutline.file, '분홍색 칸을 손질하세요', 420, false, 260, false)}
         </details>}
         {picking && (

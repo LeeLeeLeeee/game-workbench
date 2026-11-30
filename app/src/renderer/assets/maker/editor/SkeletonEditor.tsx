@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { wantsParts } from '../../../../shared/maker/steps'
 import { projectSide } from '../../../../shared/maker/projection'
-import { bodySliders, groundJoints, moveJoint, pairsAgree, setParent, validateSkeleton, type CheckProblem } from '../../../../shared/maker/skeleton3d'
-import { generateSkeleton, templateById } from '../../../../shared/maker/templates'
+import { groundJoints, moveJoint, pairsAgree, setParent, validateSkeleton, type CheckProblem } from '../../../../shared/maker/skeleton3d'
+import { generateSkeletonAtHeight, templateById } from '../../../../shared/maker/templates'
 import type { Quat, Vec3 } from '../../../../shared/maker/vec3'
 import type { CharacterMakerView } from '../../../../shared/types'
 import { errorText, isEditableTarget } from '../../../input'
@@ -17,7 +17,7 @@ import { SkeletonOrthoPreview } from '../viewport/SkeletonOrthoPreview'
 import { BodySlidersTab } from './BodySlidersTab'
 import { BoneInspector } from './BoneInspector'
 import { BoneTree } from './BoneTree'
-import { aimed, round1, turned } from './edits'
+import { aimed, turned } from './edits'
 import { usePoseMenu } from './PoseMenu'
 import { SkeletonBar } from './SkeletonBar'
 import { SkeletonToolbar } from './SkeletonToolbar'
@@ -100,7 +100,6 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext, changeAs
   const presentCheck = useMemo(() => validateSkeleton(present), [present])
   const poses = usePoseMenu(gameId, present, apply, setNote, partWarning)
   const hasPose = Object.keys(shown.pose).length > 0
-  const height = round1(bodySliders(shown)[0].value)
   const showHeight = (): void => {
     setTab('body')
     requestAnimationFrame(() => {
@@ -264,7 +263,7 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext, changeAs
         hist={hist}
         ready={presentCheck.notReady.length === 0}
         onRestart={() => {
-          const fresh = generateSkeleton(present.from.template, present.from.humanHeight)
+          const fresh = generateSkeletonAtHeight(present.from.template, present.from.humanHeight)
           hist.keep(
             { ...fresh, from: present.from },
             `기본 뼈대 모양으로 다시 놓았습니다. 되돌리기(⌘Z)를 누르면 방금 뼈대로 돌아옵니다.${hist.change.changing ? ' 저장 전까지는 이 화면에서만 바뀝니다.' : ''}`
@@ -306,7 +305,7 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext, changeAs
           toggleBranch: () => setBranch(!branch)
         }}
         poses={poses}
-        height={{ value: height, show: showHeight }}
+        height={{ value: side.height, show: showHeight }}
       />
       <div ref={editorRef} className="mk-editor">
         <section aria-label="3D 뼈대" className="mk-stage3d">

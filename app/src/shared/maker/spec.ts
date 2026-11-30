@@ -12,7 +12,7 @@ import { projectSide, type SideSkeleton } from './projection'
 import { fail, ok, type Problem, type Result } from './result'
 import { validateSkeleton, type Skeleton } from './skeleton3d'
 import { wantsParts } from './steps'
-import { generateSkeleton, templateById, type TemplateId } from './templates'
+import { generateSkeletonAtHeight, templateById, type TemplateId } from './templates'
 
 export type CharacterSpec = CharacterSpecFile
 export type ItemSpec = ItemSpecFile
@@ -61,7 +61,7 @@ const START_PROBLEM: Problem = { field: 'skeleton', message: '모르는 뼈대�
 export const sideOf = (spec: CharacterSpec): SideSkeleton => projectSide(spec.skeleton)
 
 function startSkeleton(start: CharacterStart, presets: readonly PresetFile[], humanHeight?: number): Skeleton | null {
-  if (start.kind === 'template') return templateById(start.template) === null ? null : generateSkeleton(start.template, humanHeight)
+  if (start.kind === 'template') return templateById(start.template) === null ? null : generateSkeletonAtHeight(start.template, humanHeight)
   const preset = presets.find((p) => p.name === start.name)
   if (preset === undefined) return null
   return { ...preset.skeleton, from: { template: preset.skeleton.from.template, preset: preset.name } }

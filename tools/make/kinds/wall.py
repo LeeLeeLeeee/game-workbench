@@ -101,7 +101,7 @@ def normalize(source, settings, colors):
     ylimit = round((boxes[0][1] + ph + boxes[cols][1]) * sy / 2)
     xlimits = [0, *[round((boxes[i - 1][0] + size + boxes[i][0]) * sx / 2) for i in range(1, cols)],
                source.shape[1]]
-    problems, details, outline_pieces = [], [], []
+    problems, details, outline_pieces, wide_pieces = [], [], [], []
     marks = np.zeros((h, w), bool)
     if not flat:
         problems.append("투명하거나 한 가지 색인 배경을 찾지 못했습니다.")
@@ -124,9 +124,17 @@ def normalize(source, settings, colors):
         yshift = abs((top + (y0 + y1) / 2) / sy - (y + ph / 2))
         width_ratio = pw / sx / size
         misplaced = xshift > size / 3 or yshift > size / 3 or abs(height / sy / ph - 1) > .3
+        oversized = not misplaced and width_ratio > 1.3 and sx >= 1
+        if misplaced or width_ratio < .7:
+            problems.append(f"{label} 조각의 자리 또는 크기가 틀과 다릅니다.")
+        if oversized:
+            # Keep the original scale of the texture inside the reference slot.
+            x0, x1 = round(x * sx) - left, round((x + size) * sx) - left
+            wide_pieces.append(f"{label} · 틀보다 {width_ratio:.2f}배 넓게 그렸습니다. 틀 가운데만 잘라 넘깁니다. 조각을 다시 칠하세요.")
         crop = sample[y0:y1, x0:x1]
-        if pw >= size and height >= ph:
-            piece, fit = block_mode(crop, pw / size, 0, height / ph, 0)
+        crop_width = crop.shape[1]
+        if crop_width >= size and height >= ph:
+            piece, fit = block_mode(crop, crop_width / size, 0, height / ph, 0)
         else:
             piece = np.array(Image.fromarray(crop).resize((size, ph), Image.Resampling.NEAREST))
             fit = 0.0
@@ -134,11 +142,7 @@ def normalize(source, settings, colors):
         mismatch = (inner & ~seen) | (seen & ~outer)
         marks[y:y + ph, x:x + size] = mismatch
         bad = int(np.count_nonzero(mismatch))
-        # A centered piece at the right height can have wings outside its intended silhouette.
-        # A uniformly stretched piece still matches the silhouette after sampling and stays blocked.
-        if misplaced or width_ratio < .7 or (width_ratio > 1.3 and not bad):
-            problems.append(f"{label} 조각의 자리 또는 크기가 틀과 다릅니다.")
-        if bad:
+        if bad and not oversized:
             outline_pieces.append(f"{label} ({bad}칸)")
         details.append({"role": role, "fit": round(fit, 4), "edgePixels": int(np.count_nonzero(seen ^ solid)),
                         "badPixels": bad})
@@ -154,19 +158,21 @@ def normalize(source, settings, colors):
     checks = picture_checks(placed, settings)
     if problems:
         checks.append({"id": "grid", "ok": False, "detail": " ".join(problems)})
+    if wide_pieces:
+        checks.append({"id": "wallWidth", "ok": False, "detail": " ".join(wide_pieces)})
     if outline_pieces:
         checks.append({"id": "wallOutline", "ok": False, "detail": "윤곽 손질 · " + ", ".join(outline_pieces)})
     outline = placed.copy()
     outline[marks] = (255, 76, 148, 255)
     ok = all(check["ok"] for check in checks)
-    repairable = bool(outline_pieces) and not problems
-    guidance = "표시된 조각의 윤곽을 손질하세요." if repairable else "조각 틀에 맞춰 다시 그려 주세요."
+    repairable = bool(outline_pieces or wide_pieces) and not problems
+    guidance = "표시된 조각을 손질하세요." if repairable else "조각 틀에 맞춰 다시 그려 주세요."
     message = None if ok else guidance + " " + " ".join(check["detail"] for check in checks if not check["ok"])
     return {
         "grid": {"blockSize": [sx, sy], "logicalSize": [w, h], "pieces": details, "ok": ok, "problem": message},
         "logical": logical, "failure": None, "placed": placed, "size": [w, h], "checks": checks,
         "ok": ok, "message": message, "cause": None if ok else "design",
-        "repairable": repairable, "outline": outline if outline_pieces else None,
+        "repairable": repairable, "outline": outline if marks.any() else None,
     }
 
 
