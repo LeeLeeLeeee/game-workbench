@@ -12,8 +12,8 @@ import { makeDisplayName } from '../maker/management'
 import { isRecord } from '../workbench'
 import { parseMotionLayout, readAssetLayout } from './layout'
 import {
-  compareRegistration, contractPathProblem, emptyRegistrationDirectory, hasStaticRegistration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths,
-  registrationBytes, registrationHash, registrationJson, registrationPath, WALL_EXPORTS, type FileState
+  compareRegistration, contractPathProblem, emptyRegistrationDirectory, hasStaticRegistration, hasTilesetVariants, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths,
+  registrationBytes, registrationHash, registrationJson, registrationPath, TILESET_VARIANTS, WALL_EXPORTS, type FileState
 } from './registrationOutput'
 import {
   AUTO_FRAME_FIELDS, attemptCandidates, automaticFrameFields, previewLegacyRegistration, readRegistration, REGISTRATION_MARKER, registrationBackups, registrationRecordPath,
@@ -55,6 +55,23 @@ function readImage(bytes: Buffer | null | undefined, path: string) {
   if (!bytes) throw new Error(`PNG를 찾을 수 없습니다: ${path}`)
   try { return PNG.sync.read(bytes) }
   catch { throw new Error(`PNG를 읽을 수 없습니다: ${path}`) }
+}
+
+function validateTilesetVariants(metadata: unknown, read: () => { width: number; height: number }) {
+  if (!hasTilesetVariants(metadata)) return
+  const { variants, tileWidth, tileHeight } = metadata
+  const validCount = (count: unknown): count is number =>
+    typeof count === 'number' && Number.isInteger(count) && count >= 0 && count <= 4
+  if (!isRecord(variants) || variants.file !== TILESET_VARIANTS ||
+      !validCount(variants.upper) || !validCount(variants.lower) || variants.upper + variants.lower === 0 ||
+      typeof tileWidth !== 'number' || typeof tileHeight !== 'number') {
+    throw new Error('tileset.json의 variants에 variants.png와 위·아래 타일 수를 확인하세요.')
+  }
+  const width = tileWidth * (variants.upper + variants.lower)
+  const image = read()
+  if (image.width !== width || image.height !== tileHeight) {
+    throw new Error(`variants.png의 크기가 tileset.json과 다릅니다. 필요: ${width}×${tileHeight}, 실제: ${image.width}×${image.height}`)
+  }
 }
 
 function validItemOutput(output: unknown, settings: { size: number; held: boolean }) {
@@ -238,7 +255,8 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       images.set('tiles', image)
     }
     if (spec.kind === 'tileset') {
-      const output = readTilesetOutput(jsonAt('tileset.json'), spec.tileset)
+      const metadata = jsonAt('tileset.json')
+      const output = readTilesetOutput(metadata, spec.tileset)
       if (!output) throw new Error('tileset.json을 타일셋 제작 설정에 맞춰 주세요.')
       const { tileWidth, tileHeight, columns, tiles } = output
       const atlas = imageAt('tiles.png')
@@ -249,6 +267,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       if (lower.width !== tileWidth || lower.height !== tileHeight) {
         throw new Error('lower.png의 크기가 tileset.json과 다릅니다.')
       }
+      validateTilesetVariants(metadata, () => imageAt(TILESET_VARIANTS))
       images.set('tiles', atlas)
       images.set('lower', lower)
     }
@@ -423,6 +442,10 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           record.files[file.path] = file.record
           checked.set(dir + '/' + file.path, file.record.sha256)
         }
+      }
+      if (kind === 'tileset' && Object.hasOwn(record.files, TILESET_VARIANTS)) {
+        const path = dir + '/' + TILESET_VARIANTS
+        validateTilesetVariants(registrationJson(game, dir + '/tileset.json'), () => readImage(registrationBytes(game, path), path))
       }
       record.assetJsonFields = legacy.assetJsonFields
       if (!targetMotions) throw new Error(`게임의 프레임 설정을 확인하세요: ${layoutPath}`)
@@ -608,6 +631,15 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
             throw new Error(`게임 PNG와 새 ${label} 설정의 크기가 다릅니다: ${path}`)
           }
         }
+      }
+      if (kind === 'tileset' && publishing && (sources.has(TILESET_VARIANTS) || previous.files[TILESET_VARIANTS])) {
+        const metadata = writes.some(file => file.path === 'tileset.json') ? jsonAt('tileset.json')
+          : registrationJson(game, dir + '/tileset.json')
+        const path = dir + '/' + TILESET_VARIANTS
+        validateTilesetVariants(metadata, () => {
+          const next = writes.find(file => file.path === TILESET_VARIANTS)
+          return next ? readImage(next.bytes, path) : readImage(registrationBytes(game, path), path)
+        })
       }
       if (spec.kind === 'item' && retained.has(spriteName)) {
         const path = dir + '/' + spriteName

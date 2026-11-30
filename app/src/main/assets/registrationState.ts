@@ -7,7 +7,7 @@ import { sha256 } from '../infra/jsonStore'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
 import {
-  classifyLegacyFiles, emptyRegistrationDirectory, hasStaticRegistration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, registrationBytes, registrationHash,
+  classifyLegacyFiles, emptyRegistrationDirectory, hasStaticRegistration, hasTilesetVariants, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, registrationBytes, registrationHash, TILESET_VARIANTS,
   registrationJson, registrationPath, REGISTRATION_MARKER, safeRegistrationPath, WALL_EXPORTS, type OutputRole
 } from './registrationOutput'
 
@@ -28,7 +28,7 @@ const kinds = new Set(Object.keys(KIND_POLICY))
 const roles = new Set(['output', 'editor', 'rig', 'part', 'layer', 'reference'])
 const mapRootOutputs = ['map.json', 'map-preview.png', 'map-ground.png']
 const staticKindOutputs = (kind: unknown, asset: string) => kind === 'tileset'
-  ? ['tiles.png', 'lower.png', 'tileset.json', 'tiles.aseprite']
+  ? ['tiles.png', 'lower.png', 'tileset.json', 'tiles.aseprite', TILESET_VARIANTS]
   : kind === 'item' || kind === 'prop' ? [asset + '.png', kind + '.json', asset + '.aseprite']
     : kind === 'wall' ? WALL_EXPORTS : []
 
@@ -429,12 +429,15 @@ export function previewLegacyRegistration(
         if (current !== null) preview.files.push({ path: file.path, state: 'preserve' })
         continue
       }
+      if (kind === 'tileset' && file.path === TILESET_VARIANTS && current === null &&
+          !hasTilesetVariants(registrationJson(game, dest + '/tileset.json'))) continue
       const mapProof = archivedMap?.get(file.path)
       const archivedPath = mapProof ? mapProof.path
         : archivedExport && file.role !== 'reference' ? archivedExport + archiveExport(kind, file.source) : undefined
       const archivedHash = archivedPath ? registrationHash(game, `${maker}/${archivedPath}`) : null
       const archivedRole = mapProof ? archivedHash === mapProof.hash
-        : !file.path.endsWith('.png') || Object.hasOwn(layoutMotions, file.path.slice(0, -4))
+        : !file.path.endsWith('.png') || Object.hasOwn(layoutMotions, file.path.slice(0, -4)) ||
+          (kind === 'tileset' && file.path === TILESET_VARIANTS)
       const stageHash = ownedStage.get(file.path)
       const isStage = file.path.startsWith(step + '/')
       const motionConflict = motionSheets.has(file.path.normalize('NFC').toLowerCase())
