@@ -255,3 +255,7 @@ A의 `cf3e7e1`(app/w6-a2)은 A 브랜치에만 있는 파일(`roomHeight.ts`, `m
 **테스트.** `npx playwright test room-height.spec.ts` → 5 통과.
 
 **손댄 파일.** `godot/addons/workbench_play/map.gd`, `app/tests/fixtures/height-fixture.gd`, `app/tests/fixtures/height-room/`(A의 파일 그대로), `app/tests/e2e/room-height.spec.ts`, 이 노트.
+
+# W6-B 높이 · 7-6절 "남는 한계" 기록
+
+먹물 서고 복사본 방 3을 3판으로(단 x 9–11, y 4–6) 바꾸고, 단 앞쪽 칸 (9, 6)의 앞 끝(v 0.85)에 인물 하나, 바로 앞 평지 (9, 7)의 뒤쪽(u 0.35, v 0.2)에 인물 하나를 세워 로더로 찍음: `docs/design/light-height/exp/raw/height-ledge-limit.png`(스크립트 `exp/godot/still_shot.gd`). 정렬 y는 단 위 인물 130.8 + 8 = 138.8, 평지 인물 132.4라 단 위 인물이 나중에 그려져, 앞에 선 평지 인물의 머리를 단 위 인물의 다리와 머그잔이 덮음. 설계대로 한 정렬 값으로는 피할 수 없는 경우이고, 두 인물의 땅 y 차이가 단 높이 ÷ 2(8px) 안일 때만 생김. 남은 일 목록 후보로 리드에게 넘김.
