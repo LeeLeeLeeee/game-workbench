@@ -15,7 +15,7 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
   const found = registeredAssets(game)
   const inGame = new Set(found.assets.map((asset) => asset.name))
   const entries = makeEntries(gameId, game, runOf, now, auto, queued)
-  // Registered from a make of this game: its make page opens from the asset (제작 화면 열기).
+  // Registered from a make of this game: its make page opens from the asset (고쳐서 다시 만들기).
   const madeHere = new Set(entries.filter((entry) => entry.place === 'registered').map((entry) => entry.char))
   const makes = entries.flatMap((entry): MakeOverviewRow[] => {
     if (entry.place === 'registered' && (entry.kind !== 'map' || inGame.has(entry.char))) return []
