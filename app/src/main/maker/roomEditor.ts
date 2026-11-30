@@ -544,11 +544,30 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     exit.frame !== other?.frame && `닫힌 문틀 ${exit.frame ?? '없음'}`,
     exit.openFrame !== other?.openFrame && `열린 문틀 ${exit.openFrame ?? '없음'}`
   ].filter(Boolean).join(' · ')
-  const occupied = new Map(current.exits.map((exit) => [exit.cell.join(), exit]))
+  const repairedExits = new Set<string>()
+  for (const group of duplicateExitCells(base.exits)) {
+    const cell = group[0].cell
+    const key = cell.join()
+    const savedGroup = group.flatMap(({ id }) => exits.get(id) ?? [])
+    const mineGroup = group.flatMap(({ id }) => draftExits.get(id) ?? [])
+    if (savedGroup.length !== 1 || mineGroup.length !== 1) continue
+    const [saved] = savedGroup
+    const [mine] = mineGroup
+    if (saved.id === mine.id || saved.cell.join() !== key || mine.cell.join() !== key) continue
+    // Resolving the same old overlap is one choice, even though each draft removed different IDs.
+    if (apply({ kind: 'placement', id: `exit-cell:${key}`, name: `겹친 출구 · ${cell.join(', ')}`,
+      saved: saved.id, mine: mine.id }, true)) {
+      exits.delete(saved.id)
+      exits.set(mine.id, mine)
+    }
+    for (const { id } of group) repairedExits.add(id)
+  }
+  const occupied = new Map([...exits.values()].map((exit) => [exit.cell.join(), exit]))
   const exitEdits = new Map<string, RoomPlacement['exits'][number] | undefined>()
   const exitConflicts = new Map<string, RoomConflict>()
   const displaced = new Map<string, string>()
   for (const id of new Set([...oldExits.keys(), ...draftExits.keys()])) {
+    if (repairedExits.has(id)) continue
     const before = oldExits.get(id)
     const mine = draftExits.get(id)
     const saved = exits.get(id)

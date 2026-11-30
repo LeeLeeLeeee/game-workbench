@@ -9,3 +9,9 @@
 `cd app && npx vitest run tests/unit/{room-editor,maker-imports,maker-maps}.test.ts` 79 통과, 실패·건너뜀 각 0. 손수정 기록이 있는 방과 없는 방 모두 작업본·게임 파일에서 왼 모서리와 두 시작 조각이 바뀌고 손수정이 남는지 확인했습니다. `npm run typecheck` 통과.
 
 변경 파일은 `app/src/shared/maker/{map,room,roomWalls}.ts`, `app/src/main/maker/roomEditor.ts`, `app/tests/unit/room-editor.test.ts`입니다.
+
+## 두 창에서 같은 칸의 옛 출구를 정리하기
+
+먼저 저장한 창이 남긴 출구와 나중 창의 초안이 남긴 출구가 다르면, 복구 화면이 두 출구를 한 항목에 표시합니다. 먼저 저장한 출구를 유지하면서 다른 칸의 편집을 복구하고, 사용자가 내 값을 적용하면 그 칸의 출구를 바꿉니다.
+
+두 선택을 단위 시험으로 확인했습니다. `room-editor`와 `maker-maps` 78건, 화면 시험 1건, typecheck가 통과했습니다. 실패·건너뜀은 각 0건입니다.

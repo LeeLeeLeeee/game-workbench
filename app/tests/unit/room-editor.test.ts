@@ -205,6 +205,31 @@ it('allows reading overlapping legacy exits but validates scene creation, saving
   expect(existsSync(join(game, draft))).toBe(false)
 })
 
+it.each(['saved', 'mine'] as const)('asks which exit to keep when two windows repair the same old cell (%s)', (use) => {
+  const initial = openRoom(game, legacyRoom)
+  const exits: RoomPlacement['exits'] = [{ id: 'north', cell: [2, 2] }, { id: 'east', cell: [2, 2] }]
+  writeJsonAtomic(placementPath(game, legacyRoom), { ...initial.placement, exits })
+  const first = openRoom(game, legacyRoom)
+  const second = openRoom(game, legacyRoom)
+  const saved = { ...first.placement, exits: exits.slice(0, 1) }
+  const mine = paintRoomTerrain({ ...second.placement, exits: exits.slice(1) }, [[0, 0]], lava)
+  expect(saveRoom(game, legacyRoom, randomUUID(), first.revision, saved, false).ok).toBe(true)
+  const session = randomUUID()
+  const draft = keepRoomDraft(game, legacyRoom, session, mine, second.placement)
+  expect(saveRoom(game, legacyRoom, session, second.revision, mine, false).ok).toBe(false)
+
+  const restored = openRoom(game, legacyRoom, draft)
+  expect(restored.placement.exits).toEqual(saved.exits)
+  expect(restored.placement.terrain[0][0]).toBe(lava)
+  expect(existsSync(join(game, draft))).toBe(true)
+  expect(restored.recovery?.conflicts).toMatchObject([{ id: 'exit-cell:2,2', saved: 'north', mine: 'east' }])
+
+  const resolved = openRoom(game, legacyRoom, draft, undefined, { revision: restored.revision, id: 'exit-cell:2,2', use })
+  expect(resolved.placement.exits).toEqual(use === 'saved' ? saved.exits : mine.exits)
+  expect(resolved.placement.terrain[0][0]).toBe(lava)
+  expect(existsSync(join(game, draft))).toBe(false)
+})
+
 it('preserves v1 pass confirmation while moving a prop and reading the room again', () => {
   const before = readFileSync(join(registeredRoomPath(game, legacyRoom), 'map.json'))
   const session = randomUUID()

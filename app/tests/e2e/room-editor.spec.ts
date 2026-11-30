@@ -706,6 +706,35 @@ test('opens a working room with legacy exits in the same cell and lets the user 
   expect(readPlacement(game, legacyRoom).props).toEqual(before.props)
 })
 
+test('offers both exits when a stale window picks a different exit from the same cell', async () => {
+  await openLegacy()
+  const path = placementPath(game, legacyRoom)
+  const north = { id: 'north', cell: [2, 2] }
+  const east = { id: 'east', cell: [2, 2] }
+  const base = { ...readPlacement(game, legacyRoom), exits: [north, east] }
+  writeFileSync(path, JSON.stringify(base))
+  await restart()
+  await list()
+  await openLegacy()
+  writeFileSync(path, JSON.stringify({ ...base, exits: [north] }))
+
+  const repairs = room().getByRole('region', { name: '같은 칸에 있는 출구' })
+  await repairs.getByLabel('칸 2, 2에서 남길 출구').selectOption('east')
+  await repairs.getByRole('button', { name: '선택한 출구 남기기' }).click()
+  await expect(room().getByRole('alert')).toContainText('다른 창이나 파일에서 방이 바뀌었습니다')
+  // Reopen the latest saved room to recover the stale window's draft.
+  await room().getByRole('button', { name: '최신 방 다시 읽기' }).click()
+  await roomButton('작업 초안 복구').click()
+  const panel = room().getByRole('region', { name: '작업 초안 충돌' })
+  const choice = panel.getByRole('listitem').filter({ hasText: '겹친 출구 · 2, 2' })
+  await expect(choice).toContainText('저장된 값 · north')
+  await expect(choice).toContainText('내 값 · east')
+  expect(readPlacement(game, legacyRoom).exits).toEqual([north])
+  await choice.getByRole('button', { name: '내 값 적용' }).click()
+  await expect(panel).toHaveCount(0)
+  expect(readPlacement(game, legacyRoom).exits).toEqual([east])
+})
+
 test('cancels a prop drag before deleting or undoing', async () => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
