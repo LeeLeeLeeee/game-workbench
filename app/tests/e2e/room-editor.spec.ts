@@ -957,8 +957,8 @@ test('keeps foot depth and placement order in the app, reopened room and numbere
   await footY(54)
   near(pixel(await screenshot()), rock)
   await makeScene(1)
-  // Godot draws the hidden knight as a silhouette over the rock; the app stage shows the rock alone.
-  near(pixel(await capture(1)), silhouetteOver(rock))
+  // The rock is a prop, so Godot draws no silhouette over it (only walls show one).
+  expect(pixel(await capture(1))).toEqual(rock)
 
   await footY(58)
   near(pixel(await screenshot()), knight)
@@ -1474,8 +1474,8 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
   expect(red).toBeGreaterThan(green)
   expect(green).toBeGreaterThan(blue)
   const scene = await godotCapture('door-closed', 'exit_1')
-  // The closed frame hides the player standing in the doorway, so Godot shows its silhouette over the frame.
-  expectColor(rgba(scene, ...doorPixel), silhouetteOver([114, 84, 43, 255]))
+  // A door frame is a prop, so the player hidden in the doorway gets no silhouette.
+  expect(rgba(scene, ...doorPixel)).toEqual([114, 84, 43, 255])
   await room().getByRole('checkbox', { name: '열린 모습' }).check()
   expect(rgba(await appCapture('door-open'), ...doorPixel)).not.toEqual(rgba(shut, ...doorPixel))
   await choose('닫힌 문틀').selectOption('')

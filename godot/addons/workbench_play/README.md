@@ -61,7 +61,7 @@ func workbench_combat_case(case: Dictionary, skill_path: String,
 
 `add_actor(노드, order)`로 발밑이 원점인 인물을 방에 넣습니다. `spot(tag)`는 첫 자리, `spots(tag)`는 모든 자리를 배치 순서로 읽습니다. `pass_at(cell)`은 방 밖에서 `block`을 돌려줍니다. 옆모습의 `ledges()`와 `ledge_at(발밑)`은 구간의 윗면 왼쪽 끝과 너비가 담긴 `Rect2`를 돌려줍니다.
 
-쿼터뷰 방에서는 `add_actor`로 넣은 인물이 벽이나 프롭에 가려지면 가려진 부분을 옅은 하늘색 실루엣으로 그 위에 겹쳐 그립니다. 인물이 `Sprite2D`나 `AnimatedSprite2D`이거나 그런 자식 노드를 가질 때만 그리고, 그 노드의 그림, 프레임, 뒤집기, `modulate`를 매 프레임 따라갑니다. 로더는 화면 색과 "이 로더가 만든 빛을 받은 인물 색"을 비교해 가려진 곳을 찾습니다. 그래서 게임이 따로 빛을 더하거나 인물에 색을 바꾸는 셰이더를 붙이면 보이는 부분까지 실루엣이 될 수 있습니다. 그런 인물은 `set_meta("workbench_silhouette", false)`로 빼고, 방 전체는 옵션 `silhouettes: false`로 끕니다.
+쿼터뷰 방에서는 `add_actor`로 넣은 인물이 벽에 가려지면 가려진 부분을 옅은 하늘색 실루엣으로 그 벽 위에 겹쳐 그립니다. 인물보다 앞에 그려진 벽 조각의 불투명 픽셀 위에만 그리므로 프롭, 문틀, 다른 인물 뒤에서는 생기지 않고, 빛이나 인물 색과 관계없습니다. 인물이 `Sprite2D`나 `AnimatedSprite2D`이거나 그런 자식 노드(코드로 나중에 붙인 것 포함)를 가질 때 그 그림, 프레임, 뒤집기를 매 프레임 따라갑니다. 인물은 `set_meta("workbench_silhouette", false)`로 빼고, 방 전체는 옵션 `silhouettes: false`로 끕니다.
 
 쿼터뷰 방은 바닥 그림을 42% 밝기로 둘레 여덟 방향에 이어 그려, 방 밖이 빈 어둠 대신 어두운 바닥으로 보입니다. 카메라 범위(`camera_bounds`)는 바뀌지 않습니다. 옵션 `outside_floor: false`로 끕니다.
 

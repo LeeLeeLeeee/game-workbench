@@ -103,7 +103,7 @@ test('the room stage and Godot draw the same darker floor outside the room', asy
   }
 })
 
-test('the room stage and Godot light a dim room around a light prop alike, and the silhouette still leaves visible parts', async () => {
+test('the room stage and Godot light a dim room around a light prop alike', async () => {
   test.skip(!existsSync(godot), 'Godot executable is missing')
   const ground = diamondGround()
   const actor = filled(12, 24, [145, 180, 100, 255])
@@ -128,8 +128,8 @@ test('the room stage and Godot light a dim room around a light prop alike, and t
     const lampSprite = sprites.find((sprite) => sprite.kind === 'prop')!
     const hidden = (x: number, y: number) => x >= hero.x && x < hero.x + 12 && y >= hero.y && y < hero.y + 24 &&
       x >= lampSprite.x && x < lampSprite.x + 16 && y >= lampSprite.y && y < lampSprite.y + 40
+    // The hero behind the lamp gets no silhouette (props never show one), so every pixel compares.
     for (let y = 0; y < stage.height; y++) for (let x = 0; x < stage.width; x++) {
-      if (hidden(x, y)) continue
       const i = (y * stage.width + x) * 4
       const gap = Math.max(...[0, 1, 2, 3].map((c) => Math.abs(actual.data[i + c] - stage.data[i + c])))
       worst = Math.max(worst, gap)
@@ -143,10 +143,7 @@ test('the room stage and Godot light a dim room around a light prop alike, and t
     const [fx, fy] = [Math.round(lights[0].x - 20), Math.round(lights[0].y + 8)]
     expect(hidden(fx, fy) || (fx >= lampSprite.x && fx < lampSprite.x + 16)).toBe(false)
     expect(at(stage, fx, fy)).toBeGreaterThan(at(dim, fx, fy) + 10)
-    // Behind the lamp the hero shows as a silhouette in Godot, so those pixels are not the lit lamp.
-    const hx = hero.x + 2, hy = hero.y + 12
-    expect(hidden(hx, hy)).toBe(true)
-    expect(Math.abs(at(actual, hx, hy) - at(stage, hx, hy))).toBeGreaterThan(8)
+    expect(hidden(hero.x + 2, hero.y + 12)).toBe(true)
   } finally {
     rmSync(game, { recursive: true, force: true })
   }

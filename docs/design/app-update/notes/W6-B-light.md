@@ -120,3 +120,19 @@
 **테스트.** 문서와 실험만. 코드 시험 없음.
 
 **손댄 파일.** `docs/design/light-height/design.md`, `docs/design/light-height/exp/`(`stairs.png`, `order.png`, `height/`, `godot/height_lab.gd`), `docs/design/app-update/notes/W6-B-light.md`.
+
+# W6-B 리뷰 고침 1 · 실루엣(P1-2, P2-12)
+
+**문제.** astra 리뷰 `reviews/W6-B-light-review-astra.md`(a92b9c4 기준). P1-2: 실루엣이 화면 색으로 가림을 판단해, 인물과 같은 색인 벽은 놓치고 상자·다른 인물·문틀 뒤는 비췄고, 빛 17개째부터는 보이는 몸까지 덮을 수 있었음. P2-12: 코드로 나중에 붙인(소유자 없는) 그림의 인물은 실루엣이 없었음.
+
+**원인.** `map.gd`의 실루엣 셰이더가 화면 색과 "빛 받은 인물 색"을 비교(`_set_light_parameters`, 빛 16개). `_ghost_source`의 `find_children` 기본값이 `owner` 없는 자식을 건너뛰고, `_add_ghost`가 그림이 없으면 실루엣을 만들지 않음.
+
+**바꾼 것.** `map.gd`: `_build_walls`가 놓은 벽 조각마다 그림 영역과 정렬 y(칸 가운데)를 기록. 인물마다 `GhostMask`(z 100, `clip_children = CLIP_CHILDREN_ONLY`)가 매 프레임 "정렬 y가 인물 발밑보다 큰(인물보다 나중에 그려지는) 벽 조각 가운데 인물 그림과 겹치는 것"만 그리고, 그 픽셀에만 자식 실루엣(평평한 하늘색 60%)이 보임. 앞에 벽이 없으면 마스크를 숨김(그리는 것이 없는 clip 부모는 자르지 않음). 색 비교와 빛 넘기기는 없앰. `find_children(..., owned = false)`, 그림이 없어도 마스크를 만들고 매 프레임 다시 찾음. README.
+
+**테스트.**
+- `npx playwright test room-silhouette.spec.ts` → 5 통과: 벽 뒤 실루엣과 나머지 그대로, 인물과 같은 색 벽에서도 실루엣, 상자(프롭) 뒤에는 없음, `silhouettes = false`, 코드로 나중에 붙인 그림.
+- `room-light.spec.ts` 2, `room-shadow.spec.ts` 1 통과(램프 뒤 인물은 실루엣이 없어 모든 픽셀을 1/255 안에서 비교).
+- `npx electron-vite build && npx playwright test room-editor.spec.ts --grep-invert "gym:"` → 27 통과, 1 건너뜀(205줄, `WB_REGISTRATION_GAMES=1` 필요). 앞서 실루엣으로 바꾼 기대값 가운데 바위(프롭)와 닫힌 문틀은 원래 색으로 되돌리고 벽 뒤 두 경우만 실루엣.
+- `npm run typecheck` 통과.
+
+**손댄 파일.** `godot/addons/workbench_play/map.gd`, `README.md`, `app/tests/e2e/room-silhouette.spec.ts`, `room-editor.spec.ts`, `room-light.spec.ts`, 이 노트.
