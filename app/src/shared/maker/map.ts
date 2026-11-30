@@ -51,6 +51,8 @@ export interface MapV2 extends MapLayout {
   seed: number
   ground: { file: 'map-ground.png'; size: Point }
   shadowPalette?: string[]
+  /** Room brightness in percent (10–100). Missing means 100: Godot adds no CanvasModulate. */
+  brightness?: number
 }
 export type MapOutput = (MapLayout & { version: 1 }) | MapV2
 
@@ -152,6 +154,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   if (!Array.isArray(v.passEdits) || !v.passEdits.every((e: unknown) => isRecord(e) && onMap(e.x, e.y) && pass(e.pass))) return false
   if (v.shadowPalette !== undefined && (!Array.isArray(v.shadowPalette) ||
     !v.shadowPalette.every((color: unknown) => typeof color === 'string' && HEX_COLOR.test(color)))) return false
+  if (v.brightness !== undefined && !(integer(v.brightness) && v.brightness >= 10 && v.brightness <= 100)) return false
   const passPattern = s.view === 'side' ? /^[.#=]+$/ : /^[.#]+$/
   if (!Array.isArray(v.pass) || v.pass.length !== h || !v.pass.every((r: unknown) => typeof r === 'string' && r.length === w && passPattern.test(r))) return false
   return integer(v.seed) && isRecord(v.ground) && v.ground.file === 'map-ground.png' && point(v.ground.size) && v.ground.size.join() === mapCanvas(s).join()

@@ -67,7 +67,7 @@ export const makeCommand = (char: string): string => `/make ${char}`
  * Why a decision of this kind cannot be added to this step now; null = it can. One waiting decision for the whole job:
  * /make handles a batch in id order without re-checking it, so a redo then a confirm could confirm a reset step.
  */
-function refusal(job: Pick<MakeJob, 'kind' | 'char' | 'broken'> & { steps: readonly BaseStep[] }, s: BaseStep, kind: DecisionKind): string | null {
+function refusal(job: Pick<MakeJob, 'kind' | 'char' | 'broken'> & { steps: readonly BaseStep[] }, s: BaseStep, kind: DecisionKind, edits?: FixEdits): string | null {
   const def = stepById(s.id, job.kind)
   if (job.broken !== null) return job.broken
   const mapReview = job.kind === 'map' && s.id === '02-pixel' && kind === 'confirm'
@@ -80,7 +80,9 @@ function refusal(job: Pick<MakeJob, 'kind' | 'char' | 'broken'> & { steps: reado
   const checks = kind === 'confirm' ? confirmCheckRefusal(job.kind, s) : null
   if (checks !== null) return checks
   if (kind === 'pick' && (!s.pick || !(s.state === 'needs_review' || failedAfter(job.steps, s)) || s.candidates.length === 0)) return '고를 후보가 없습니다.'
-  if (kind === 'fix' && (def.fix === null || !(s.state === 'needs_review' || reopened(job.kind, job.steps, s)) || !s.fixable)) return '내 차례에만 위치를 고칠 수 있습니다.'
+  const finishedPropLight = job.kind === 'prop' && s.id === '05-prop' && s.state === 'done'
+    && edits !== undefined && 'glow' in edits && Object.keys(edits).length === 1
+  if (kind === 'fix' && (def.fix === null || !(s.state === 'needs_review' || finishedPropLight || reopened(job.kind, job.steps, s)) || !s.fixable)) return '내 차례에만 위치를 고칠 수 있습니다.'
   const retryPlacement = s.state === 'pending' && job.steps.some((x) => x.placementRecovery?.step === s.id)
   if (kind === 'redo' && !REDOABLE.includes(s.state) && !retryPlacement) return '내 차례·완료·실패일 때만 다시 할 수 있습니다.'
   return null
@@ -203,7 +205,7 @@ export function appendDecision(file: DecisionsFile, d: Omit<Decision, 'id'>): De
 function decide(job: MakeJob, step: StepId, kind: DecisionKind, d: Omit<Decision, 'id' | 'step' | 'kind'>): Result<DecisionsFile> {
   const s = job.steps.find((x) => x.id === step)
   if (s === undefined) return fail([{ field: 'step', message: '모르는 단계입니다.' }])
-  const why = refusal(job, s, kind)
+  const why = refusal(job, s, kind, d.edits)
   if (why !== null) return fail([{ field: 'step', message: why }])
   return ok(appendDecision({ version: 1, char: job.char, decisions: job.decisions }, { step, kind, ...d }))
 }

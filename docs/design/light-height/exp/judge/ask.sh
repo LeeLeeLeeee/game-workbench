@@ -1,0 +1,3 @@
+#!/bin/zsh
+n=$1
+codex-b exec --skip-git-repo-check -s read-only -C /private/tmp/claude-501/-Users-iyeonghyeon-agent-lab-game-workbench/75cdac74-a222-4de1-b9b5-2dad32c315d2/scratchpad/judge-empty -m gpt-6.1-terra -c model_reasoning_effort="medium" "첨부한 그림에는 같은 픽셀 아트 게임 화면 두 장이 1과 2로 나란히 있습니다. 일반적인 쿼터뷰(아이소메트릭) 게임 화면에 더 가까워 보이는 쪽은 어느 쪽입니까? 파일을 찾거나 열지 말고 첨부한 그림만 보고 답하세요. 눈에 보이는 것으로 이유를 2~3문장 쉬운 한국어로 쓰고, 두 그림이 무엇이 다른지 한 줄로 쓴 뒤, 마지막 줄에 '답: 1' 또는 '답: 2'만 쓰세요." -i /Users/iyeonghyeon/agent-lab/game-workbench-w6-b/docs/design/light-height/exp/judge/$n.png < /dev/null > /Users/iyeonghyeon/agent-lab/game-workbench-w6-b/docs/design/light-height/exp/judge/answers/$n.txt 2> /Users/iyeonghyeon/agent-lab/game-workbench-w6-b/docs/design/light-height/exp/judge/answers/$n.log

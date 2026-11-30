@@ -4,6 +4,7 @@ extends Node2D
 const MapLoader = preload("map.gd")
 @export var walk_speed := 80.0
 @export var shadows := true
+@export var silhouettes := true
 @export_enum("Fixed", "Follow 1×", "Follow 2×") var camera_mode := 2
 
 var room: MapLoader
@@ -19,7 +20,7 @@ func _ready() -> void:
 	room = MapLoader.new()
 	room.name = "Room"
 	add_child(room)
-	if not room.open(folder, {"asset_root": data.get("assetRoot", "res://assets/characters"), "shadows": shadows}):
+	if not room.open(folder, {"asset_root": data.get("assetRoot", "res://assets/characters"), "shadows": shadows, "silhouettes": silhouettes}):
 		return
 	var player_order := 9223372036854775807
 	for mark: Dictionary in data.get("actors", []):

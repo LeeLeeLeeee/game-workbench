@@ -313,10 +313,10 @@ async function expectNoPageScroll(): Promise<void> {
   })).toBeLessThanOrEqual(0)
 }
 
-async function expectPropHandlesFit(output: Locator): Promise<void> {
+async function expectPropHandlesFit(output: Locator, count = 5): Promise<void> {
   const stage = output.locator('.mk-img-stage')
   const handles = output.locator('svg').getByRole('button')
-  await expect(handles).toHaveCount(5)
+  await expect(handles).toHaveCount(count)
   // ResizeObserver changes fit and scroll anchoring together; compare one settled layout.
   await expect.poll(() => handles.evaluateAll((elements) => elements.flatMap((handle) => {
     const bounds = handle.closest('.mk-img-stage')!.getBoundingClientRect()
@@ -2379,6 +2379,12 @@ test('프롭: game tile size → footprint → criteria → five requests and a 
   await setup.getByLabel('차지하는 칸 (세로)', { exact: true }).fill('1')
   await setup.getByLabel('위로 솟는 높이 (칸)', { exact: true }).fill('1')
   await setup.getByRole('checkbox', { name: '그림자 바닥 그림자 그리기', exact: true }).check()
+  // Quarter-view props can give off light; its color and range sit next to the switch.
+  await setup.getByRole('checkbox', { name: '빛 빛을 냄 (촛대, 횃불)', exact: true }).check()
+  await expect(setup.getByLabel('빛 범위', { exact: true }).locator('option')).toHaveText(['좁게 · 약 3칸', '보통 · 약 4칸', '넓게 · 약 5칸'])
+  await setup.getByLabel('빛 범위', { exact: true }).selectOption('large')
+  await expect.poll(() => (JSON.parse(readFileSync(join(game, 'art', 'make', 'oak_tree', 'spec.json'), 'utf8')) as PropSpecFile).prop)
+    .toMatchObject({ light: { color: 'warm', range: 'large' } })
   await expect(setup.getByRole('img', { name: '차지하는 칸과 바닥선', exact: true }).locator('polygon')).toHaveCount(2) // quarter: the filled diamond under the grid and its outline above it
   await expectNoPageScroll()
   const previewRequest = form.getByRole('button', { name: '요청문 보기', exact: true })
@@ -2423,7 +2429,7 @@ test('프롭: game tile size → footprint → criteria → five requests and a 
   await expect(nextTask()).toContainText('실행을 눌러 다음 단계를 시작하세요')
 })
 
-test('프롭 마무리: tile grid, keyboard and drag edits send placement only; confirmation preserves pixels', async () => {
+test('프롭 마무리: review placement, then request light from the finished prop without redrawing', async () => {
   const dir = join(game, 'art', 'make', 'oak_tree')
   const png = new PNG({ width: 36, height: 42 })
   for (let y = 8; y < 42; y++) for (let x = 9; x < 27; x++) png.data.set([128, 128, 128, 255], (y * 36 + x) * 4)
@@ -2432,7 +2438,8 @@ test('프롭 마무리: tile grid, keyboard and drag edits send placement only; 
   writeFileSync(join(dir, '04-touch/base.png'), base)
   writeFileSync(join(dir, 'oak_tree.png'), base)
   writeFileSync(join(dir, 'oak_tree.aseprite'), emptyAseprite())
-  writeFileSync(join(dir, 'prop.json'), JSON.stringify({ footprint: [2, 1], tileSize: 24, anchor: [18, 42], collision: { x: 0, y: 24, width: 36, height: 18 } }))
+  writeFileSync(join(dir, 'prop.json'), JSON.stringify({ footprint: [2, 1], tileSize: 24, anchor: [18, 42], collision: { x: 0, y: 24, width: 36, height: 18 },
+    light: { color: '#ffc773', radius: 128, at: [18, 10] } }))
   const manifest = JSON.parse(readFileSync(join(dir, 'requests/manifest.json'), 'utf8')) as ManifestFile
   const now = new Date().toISOString()
   const status: StatusFile = {
@@ -2453,7 +2460,7 @@ test('프롭 마무리: tile grid, keyboard and drag edits send placement only; 
   await finish.click()
   const output = page.getByRole('region', { name: '프롭 마무리', exact: true })
   const picture = output.getByLabel('타일 격자 위 프롭', { exact: true })
-  await expectPropHandlesFit(output)
+  await expectPropHandlesFit(output, 6)
   await expectViewBarOnTop()
   await expectHelp('빨간 점은 프롭을 놓을 바닥 기준점')
   for (const bg of ['밝은', '어두운']) for (const scale of [1, 2, 4]) {
@@ -2462,8 +2469,16 @@ test('프롭 마무리: tile grid, keyboard and drag edits send placement only; 
     await expect(picture).toHaveAttribute('width', String(36 * scale + 20))
     await expectCompactReview(picture, '확정하고 게임에 넣기')
   }
-  await expect(output.getByRole('button')).toHaveCount(5)
+  await expect(output.getByRole('button')).toHaveCount(6)
   await expect(page.getByRole('group', { name: '프롭 배율' }).getByRole('button')).toHaveCount(4)
+  // The light prop shows where its light comes from, and the point moves like the anchor.
+  const light = output.getByRole('button', { name: '빛이 나오는 자리', exact: true })
+  await expect(output).toContainText('빛 자리 18, 10')
+  await light.focus()
+  await light.press('ArrowLeft')
+  await expect(output).toContainText('빛 자리 17, 10')
+  await output.getByRole('button', { name: '위치, 영역, 빛 자리 되돌리기', exact: true }).click()
+  await expect(output).toContainText('빛 자리 18, 10')
   const anchor = output.getByRole('button', { name: '바닥 기준점', exact: true })
   await anchor.focus()
   await anchor.press('ArrowRight')
@@ -2471,7 +2486,7 @@ test('프롭 마무리: tile grid, keyboard and drag edits send placement only; 
   await expect(output).toContainText('기준점 19, 41')
   await expect(page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })).toBeDisabled()
   await expect(page.getByRole('alert')).toContainText('옮긴 위치와 영역을 아직 보내지 않았습니다')
-  await output.getByRole('button', { name: '위치와 영역 되돌리기', exact: true }).click()
+  await output.getByRole('button', { name: '위치, 영역, 빛 자리 되돌리기', exact: true }).click()
   await expect(output).toContainText('기준점 18, 42')
   await expect(page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })).toBeEnabled()
   await anchor.focus()
@@ -2484,11 +2499,14 @@ test('프롭 마무리: tile grid, keyboard and drag edits send placement only; 
   await page.mouse.move(corner.x + corner.width / 2 - 4 * 4, corner.y + corner.height / 2 - 2 * 4, { steps: 4 })
   await page.mouse.up()
   await expect(output).toContainText('영역 왼쪽 1 · 위 24 · 크기 31×16')
-  await expectCompactReview(picture, '이 위치와 영역으로 다시 요청')
-  await page.getByRole('button', { name: '이 위치와 영역으로 다시 요청', exact: true }).click()
+  const glow = output.getByRole('checkbox', { name: '빛을 냄', exact: true })
+  await glow.uncheck()
+  await expectCompactReview(picture, '이 위치, 영역, 빛으로 다시 요청')
+  await page.getByRole('button', { name: '이 위치, 영역, 빛으로 다시 요청', exact: true }).click()
   await expectDecisionLayout()
+  const placement = { anchor: [19, 41], collision: { x: 1, y: 24, width: 31, height: 16 } }
   await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)).toMatchObject({
-    step: '05-prop', kind: 'fix', edits: { anchor: [19, 41], collision: { x: 1, y: 24, width: 31, height: 16 } }, reason: null
+    step: '05-prop', kind: 'fix', edits: { ...placement, glow: null }, reason: null
   })
   await expect(finish).toContainText('에이전트 차례')
   expect(readFileSync(join(dir, '04-touch/base.png'))).toEqual(before)
@@ -2497,9 +2515,14 @@ test('프롭 마무리: tile grid, keyboard and drag edits send placement only; 
   status.steps['05-prop'].handled.push(fix.id)
   status.steps['05-prop'].attempt = 2
   status.updatedAt = new Date().toISOString()
-  writeFileSync(join(dir, 'prop.json'), JSON.stringify({ footprint: [2, 1], tileSize: 24, ...fix.edits }))
+  writeFileSync(join(dir, 'prop.json'), JSON.stringify({ footprint: [2, 1], tileSize: 24, ...placement }))
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   await expect(finish).toContainText('내 차례')
+  const resetGlow = output.getByRole('button', { name: '위치, 영역, 빛 되돌리기', exact: true })
+  await expect(glow).not.toBeChecked()
+  await glow.check()
+  await resetGlow.click()
+  await expect(glow).not.toBeChecked()
   await confirmIntoGame('oak_tree')
   await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)).toMatchObject({ step: '05-prop', kind: 'confirm' })
   const confirm = (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)!
@@ -2512,6 +2535,17 @@ test('프롭 마무리: tile grid, keyboard and drag edits send placement only; 
   await complete.click()
   await expectCompactReview(picture, '에셋 관리')
   await expect(output.getByRole('button', { name: '바닥 기준점', exact: true })).toHaveCount(0)
+  await expect(glow).toBeEnabled()
+  await expect(glow).not.toBeChecked()
+  await glow.check()
+  await output.getByRole('combobox', { name: '빛 색', exact: true }).selectOption('white')
+  await output.getByRole('combobox', { name: '빛 범위', exact: true }).selectOption('small')
+  await output.getByRole('button', { name: '이 빛 설정으로 마무리 다시 요청', exact: true }).click()
+  await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.slice(-2)).toMatchObject([
+    { id: confirm.id, kind: 'confirm' },
+    { step: '05-prop', kind: 'fix', edits: { glow: { color: 'white', range: 'small' } }, reason: null }
+  ])
+  await expect(finish).toContainText('에이전트 차례')
   expect(readFileSync(join(dir, '04-touch/base.png'))).toEqual(before)
 })
 

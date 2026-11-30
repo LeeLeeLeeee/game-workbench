@@ -1,5 +1,5 @@
 import { mapCanvas, mapCellKey, mapCellPosition, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2 } from './map'
-import type { CollisionBox } from './prop'
+import type { CollisionBox, PropLight } from './prop'
 import type { Point } from './projection'
 import { compositeRoomImage, roomImage, type RoomImage, type RoomTiles } from './roomGround'
 import { usedWallNames, type RoomWallSets } from './roomWalls'
@@ -10,7 +10,7 @@ export type RoomPlacement = MapV2 & {
   unusedTilesets?: string[]; nextOrder?: number; wallPieceOverrides?: Point[]
 }
 
-export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean }
+export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight }
 export interface RoomActorImage {
   image: RoomImage; anchor: Point; file: string; displayName?: string
   visibleBounds: { left: number; right: number; height: number } | null
@@ -19,7 +19,7 @@ export interface RoomScene { path: string; version: number; revision: string; co
 export type RoomSceneResult = { ok: true; scene: RoomScene } | { ok: false; message: string }
 export type RoomItem = { kind: 'prop' | 'actor'; index: number }
 export interface MapMaterialBlocker { name: string; message: string; pending?: true }
-export interface RoomMaterialChange { kind: 'tileset' | 'wall'; name: string; displayName?: string; needsCheck?: true }
+export interface RoomMaterialChange { kind: 'tileset' | 'wall' | 'prop'; name: string; displayName?: string; needsCheck?: true }
 
 export function roomMapMaterials(settings: MapSettings, room: Pick<RoomPlacement, 'tilesets' | 'walls' | 'unusedTilesets'>): MapSettings {
   return {
@@ -84,8 +84,11 @@ export type RoomDraftResult = { ok: true; path: string } | { ok: false; message:
 export type RoomSave = { ok: true; revision: string } | { ok: false; message: string; draft: string }
 
 export function roomSceneLayout(map: RoomPlacement): string {
-  return JSON.stringify([map.size, map.tileSize, map.view, map.terrain, map.terrains, map.tilesets,
-    map.walls, map.wallPieces, map.wallSets, map.props, map.actors, map.feet, map.exits, map.pass])
+  const layout: unknown[] = [map.size, map.tileSize, map.view, map.terrain, map.terrains, map.tilesets,
+    map.walls, map.wallPieces, map.wallSets, map.props, map.actors, map.feet, map.exits, map.pass]
+  // Rooms at the default brightness keep the layout key their scenes were made with.
+  if ((map.brightness ?? 100) !== 100) layout.push({ brightness: map.brightness })
+  return JSON.stringify(layout)
 }
 
 export const roomFootprints = (props: RoomSnapshot['props']): Record<string, Point> =>

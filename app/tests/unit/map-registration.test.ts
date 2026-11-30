@@ -105,6 +105,7 @@ function migrate(game: string) {
 
 room('publishes a room-editor draft after approving the v1 registration evidence', () => {
   const game = fixture()
+  cpSync(resolve('../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
   const tilesetRecord = join(game, 'art/make/archive_tiles/registered.json')
   const tileset = JSON.parse(readFileSync(tilesetRecord, 'utf8'))
   writeFileSync(tilesetRecord, JSON.stringify({ ...tileset, updatedAt: new Date().toISOString() }))
@@ -126,7 +127,7 @@ room('publishes a room-editor draft after approving the v1 registration evidence
   if (!saved.ok) throw new Error(saved.message)
   const before = snapshot(game)
   const approved = publishRoom(game, asset, saved.revision)
-  expect(approved).toMatchObject({ ok: true, room: { inGame: true, changedMaterials: [] } })
+  expect(approved, JSON.stringify(approved)).toMatchObject({ ok: true, room: { inGame: true, changedMaterials: [] } })
   expect(task(game)).toMatchObject({ place: 'registered', item: null })
   expect(JSON.parse(readFileSync(join(game, dest, 'map.json'), 'utf8')).pass[0][0]).toBe('#')
   const after = snapshot(game)

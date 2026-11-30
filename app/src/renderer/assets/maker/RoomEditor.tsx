@@ -3,9 +3,11 @@ import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, 
 import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
-import { renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
+import { renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
 import { shadeRoomGround } from '../../../shared/maker/shadow'
+import { lightRoomImage, lightRoomSprite, roomLights, roomOutsideFloor } from '../../../shared/maker/roomLight'
+import { propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, ViewBar } from '../../ui'
@@ -88,6 +90,9 @@ interface EditorProps {
   onOpenMaterial?: (name: string) => void
   onRoomCreated?: (name: string) => void
 }
+
+/** 100% is the room as drawn. Light props show best around 50%. map.json allows any whole percent from 10. */
+const ROOM_BRIGHTNESS = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10]
 
 function sceneLayout(map: RoomPlacement): string {
   return JSON.stringify([roomSceneLayout(map), map.seed])
@@ -254,7 +259,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const editablePlacements = tool === 'place' || tool === 'exit'
   const showOriginal = !editablePlacements && tool !== 'wall' && useOriginalGround && initial.originalPreview &&
     initial.originalPreviewMatchesPlacement && map.walls === initial.placement.walls && map.wallPieces === initial.placement.wallPieces &&
-    map.props === initial.placement.props && map.actors.length === 0 && map.exits.length === 0
+    map.props === initial.placement.props && map.actors.length === 0 && map.exits.length === 0 &&
+    // The registered picture has no lights: a dimmed or lit room shows the stage instead.
+    (map.brightness ?? 100) === 100 && !map.props.some(({ name }) => initial.props[name]?.light)
   const wallSprites = useMemo(() => roomWallSprites({ ...initial.placement, walls: map.walls, wallPieces: map.wallPieces },
     initial.wallSets), [initial.placement, initial.wallSets, map.walls, map.wallPieces])
   const wallFallbacks = useMemo(() => roomWallFallbacks({ walls: map.walls, wallPieces: map.wallPieces, exits: map.exits },
@@ -844,8 +851,22 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const displayed = transient === map ? sprites : roomSprites(transient, initial.props, initial.actors, openExits, wallSprites)
   const shadedGround = useMemo(() => shadeRoomGround(background, transient, initial.props, displayed),
     [background, transient, initial.props, displayed])
+  const brightness = map.view === 'quarter' ? map.brightness ?? 100 : 100
+  const stageLights = useMemo(() => map.view === 'quarter' ? roomLights(displayed) : [], [map.view, displayed])
+  const outsideGround = useMemo(() => roomOutsideFloor(shadedGround, map, background),
+    [shadedGround, map.view, map.size, map.tileSize, background]) // outside copies do not depend on the lights
+  const stageGround = useMemo(() => lightRoomImage(outsideGround, 0, 0, stageLights, brightness), [outsideGround, stageLights, brightness])
+  const stageImages = useMemo(() => displayed.map(({ prop, x, y, width, height }) =>
+    lightRoomSprite(prop.image, x, y, width, height, stageLights, brightness)), [displayed, stageLights, brightness])
   const highlight = ghost?.selected ?? (moving ? drag?.item : item)
   const referenceHeight = tool === 'place' ? initial.characterReferenceHeight : undefined
+  // The pad around the board shows the outside floor too, as Godot does around the room (40px CSS padding, more above).
+  const padTop = Math.ceil(Math.max(40 / zoom, tallestWall, referenceHeight ?? 0))
+  const padSide = Math.ceil(40 / zoom)
+  const stageMargin = useMemo(() => map.view === 'quarter'
+    ? lightRoomImage(roomOutsideFloor(roomImage(1, 1), map, background, -padSide, -padTop, background.width + 2 * padSide,
+      background.height + padTop + padSide), -padSide, -padTop, stageLights, brightness)
+    : null, [map.view, map.size, map.tileSize, background, padTop, padSide, stageLights, brightness])
   const guideActor = referenceHeight !== undefined && highlight?.kind === 'actor' ? transient.actors[highlight.index] : undefined
   const guideSprite = guideActor && displayed.find((sprite) => sprite.kind === 'actor' && sprite.index === highlight?.index)
   const guideBounds = guideActor && initial.actors[guideActor.asset]?.visibleBounds
@@ -1011,6 +1032,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       <label><input type="checkbox" checked={showCollision} onChange={(event) => setShowCollision(event.target.checked)} />충돌</label>
       <label><input type="checkbox" checked={showViewport} onChange={(event) => setShowViewport(event.target.checked)} />게임 화면</label>
       <label><input type="checkbox" checked={showPass} onChange={(event) => setShowPass(event.target.checked)} />통행 표시</label>
+      {map.view === 'quarter' && <label>방 밝기 <select aria-label="방 밝기" value={brightness} disabled={locked} onChange={(event) => {
+        const { brightness: _, ...rest } = map
+        const value = Number(event.target.value)
+        updatePlacement(value === 100 ? rest : { ...rest, brightness: value })
+      }} aria-describedby={brightness === 100 && stageLights.length > 0 ? `${stageHintId}-light` : undefined}>{[...new Set([...ROOM_BRIGHTNESS, brightness])].sort((a, b) => b - a)
+        .map((level) => <option key={level} value={level}>{level}%</option>)}</select></label>}
+      {map.view === 'quarter' && brightness === 100 && stageLights.length > 0 &&
+        <span id={`${stageHintId}-light`} className="room-tool-hint">빛은 방 밝기를 50% 안팎으로 낮추면 잘 보입니다</span>}
       <label>배율 <select value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
         {zoomLevels.map((level) => <option key={level} value={level}>{level * 100}%</option>)}
       </select></label>
@@ -1103,8 +1132,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         <div className="room-stage">
           <div className="room-stage-pad" style={{ paddingTop: Math.max(40, tallestWall * zoom, (referenceHeight ?? 0) * zoom) }}>
             <div className="room-board" style={{ width: width * zoom, height: height * zoom }}>
-              {!showOriginal && <RoomBitmap image={shadedGround} zoom={zoom} at={[0, 0]} />}
-              {!showOriginal && displayed.map((sprite) => <RoomBitmap key={`${sprite.kind}:${sprite.index}`} image={sprite.prop.image}
+              {!showOriginal && stageMargin && <RoomBitmap image={stageMargin} zoom={zoom} at={[-padSide, -padTop]} />}
+              {!showOriginal && <RoomBitmap image={stageGround} zoom={zoom} at={[0, 0]} />}
+              {!showOriginal && displayed.map((sprite, i) => <RoomBitmap key={`${sprite.kind}:${sprite.index}`} image={stageImages[i]}
                 zoom={zoom} at={[sprite.x, sprite.y]} size={[sprite.width, sprite.height]} />)}
               {!showOriginal && displayed.map(({ prop, at, x, y, scale, kind, index }) => {
                 if (kind === 'wall') return null
@@ -1181,7 +1211,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             const cell = prop ? [prop.x, prop.y] : actor && cellAt([actor.at[0], actor.at[1] - (map.view === 'side' ? 0.5 : 0)])
             const position = cell ? `칸 ${cell.join(', ')}` : '방 밖'
             const name = prop ? prop.name : actor ? actor.asset : ''
-            const detail = actor && actor.tag ? `${actor.tag} · ${position}` : position
+            const light = prop && initial.props[prop.name]?.light
+            const detail = actor && actor.tag ? `${actor.tag} · ${position}` : light ? `${position} · ${propLightSummary(light, map.tileSize)}` : position
             return <Button key={`${entry.kind}:${entry.index}`} aria-pressed={tool === 'place' && item?.kind === entry.kind && item.index === entry.index}
               aria-label={`${name} · ${detail}`} disabled={locked} onClick={() => selectItem(entry)}>
               <span>{name}</span>

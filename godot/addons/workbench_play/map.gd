@@ -10,6 +10,51 @@ const SHADOW_WIDTH_RATIO := 0.75
 const SHADOW_HEIGHT_RATIO := 0.5
 const SHADOW_LUMA := Vector3i(2126, 7152, 722)
 const SHADOW_FOOTPRINT := &"workbench_shadow_footprint"
+# Kept in sync with app/src/shared/maker/roomLightRules.json by the room light rule test.
+const OUTSIDE_FLOOR := 0.42
+# The app refuses to put a dimmed or lit room into a game whose map.gd is older (roomLight.ts ROOM_LIGHT_API).
+const LIGHT_API := 1
+const LIGHT_ENERGY := 1.1
+const LIGHT_FLATTEN := 0.6
+const OUTSIDE := &"workbench_outside_floor"
+const ACTOR := &"workbench_actor"
+## Set this meta to false on an actor to keep its hidden parts hidden.
+const SILHOUETTE := &"workbench_silhouette"
+const SILHOUETTE_TINT := Color(0.78, 0.82, 0.91, 0.6)
+const SILHOUETTE_DARK_TINT := Color(0.11, 0.13, 0.2, 0.6)
+# The silhouette mask redraws the wall pieces drawn in front of an actor; where a wall pixel covers the actor's picture
+# it paints a tint over it, dark on pale walls and pale on dark ones. Room scenes copy only map.gd, so the shader lives here.
+const SILHOUETTE_SHADER := """
+shader_type canvas_item;
+render_mode unshaded;
+uniform sampler2D actor_tex : filter_nearest;
+uniform vec2 tex_size;
+uniform vec2 region_pos;
+uniform vec2 region_size;
+uniform vec2 top_left;
+uniform bool flip_h;
+uniform bool flip_v;
+uniform vec2 inv_x;
+uniform vec2 inv_y;
+uniform vec2 inv_o;
+uniform vec4 tint : source_color;
+uniform vec4 dark_tint : source_color;
+varying vec2 here;
+void vertex() {
+	// Canvas coordinates: each piece mask sits at its own sort position, so local vertices differ between masks.
+	here = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
+}
+void fragment() {
+	vec4 wall = texture(TEXTURE, UV);
+	if (wall.a < 0.5) discard;
+	vec2 uv = (inv_x * here.x + inv_y * here.y + inv_o - top_left) / region_size;
+	if (uv.x < 0.0 || uv.y < 0.0 || uv.x >= 1.0 || uv.y >= 1.0) discard;
+	if (flip_h) uv.x = 1.0 - uv.x;
+	if (flip_v) uv.y = 1.0 - uv.y;
+	if (texture(actor_tex, (region_pos + uv * region_size) / tex_size).a < 0.5) discard;
+	COLOR = dot(wall.rgb, vec3(0.2126, 0.7152, 0.0722)) > 0.55 ? dark_tint : tint;
+}
+"""
 
 var size := Vector2i.ZERO
 var tile_size := 32
@@ -24,6 +69,13 @@ var _shadow_layer: ShadowLayer
 var _shadow_ground: Texture2D
 var _shadow_stamps: Dictionary[Vector2i, Array] = {}
 var _wall_top := 0.0
+var _silhouettes := false
+var _silhouette_shader: Shader
+var _ghosts: Dictionary[Node2D, GhostMask] = {}
+var _wall_pieces: Array[Dictionary] = []
+var _brightness := 1.0
+var _outside_below := 0.0
+var _lights: Array[PointLight2D] = []
 
 func open(directory: String, options: Dictionary = {}) -> bool:
 	var folder := directory.path_join("map.json").get_base_dir()
@@ -53,11 +105,17 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	_shadow_ground = null
 	_wall_top = 0.0
 	_shadow_stamps.clear()
+	_lights.clear()
+	_wall_pieces.clear()
+	_brightness = 1.0
+	_outside_below = 0.0
 	_exits.clear()
 	_ledges.clear()
 	size = dimensions
 	tile_size = width
 	view = projection
+	_silhouettes = view == "quarter" and bool(options.get("silhouettes", true))
+	_reset_ghosts()
 	_asset_root = options.get("asset_root", ASSETS)
 	_pass = rows if version == 2 else []
 	_spawns = data.get("actors", []).duplicate() if version == 2 else []
@@ -72,9 +130,12 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	floor_sprite.texture = ground
 	floor_sprite.z_index = -3
 	_add_room_node(floor_sprite)
+	if view == "quarter" and options.get("outside_floor", true):
+		_build_outside_floor(ground)
 	if view == "quarter":
 		_build_shadows(ground, data, options)
 		_build_walls(data)
+		_build_brightness(data)
 	_build_collision(layer_number, platform_thickness)
 	if view == "side":
 		_build_ledges(platform_thickness)
@@ -97,6 +158,7 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 		sprite.z_index = (1 if prop.get("front", false) else -2) if view == "side" else 0
 		if view == "quarter" and sprite.texture != null:
 			sprite.set_meta(SHADOW_FOOTPRINT, Vector2i(footprint))
+			_add_light(sprite, meta.get("light"))
 		sprite.set_meta("map_order", int(prop.order))
 		_add_room_node(sprite)
 	for exit: Dictionary in data.get("exits", []):
@@ -146,7 +208,17 @@ func set_exit_open(id: String, is_open: bool) -> void:
 	var frame: String = entry.data.get("frame", "")
 	if is_open:
 		frame = entry.data.get("openFrame", frame)
-	_set_prop(entry.sprite, frame)
+	var meta := _set_prop(entry.sprite, frame)
+	# A light-giving door frame shines while it is the frame on show.
+	if entry.has("light"):
+		_lights.erase(entry.light)
+		_room_nodes.erase(entry.light)
+		entry.light.queue_free()
+		entry.erase("light")
+	if view == "quarter":
+		var light := _add_light(entry.sprite, meta.get("light"))
+		if light != null:
+			entry.light = light
 
 func spot(tag: String) -> Vector2:
 	var points := spots(tag)
@@ -165,7 +237,9 @@ func spots(tag: String) -> Array[Vector2]:
 
 func add_actor(actor: Node2D, order: int = -1) -> void:
 	actor.set_meta(SHADOW_FOOTPRINT, Vector2i.ONE)
+	actor.set_meta(ACTOR, true)
 	add_child(actor)
+	_add_ghost(actor)
 	if order < 0:
 		return
 	actor.set_meta("map_order", order)
@@ -174,16 +248,183 @@ func add_actor(actor: Node2D, order: int = -1) -> void:
 			move_child(actor, sibling.get_index())
 			return
 
+func _process(_delta: float) -> void:
+	for actor in _ghosts.keys():
+		if is_instance_valid(actor) and actor.get_parent() == self:
+			_sync_ghost(actor, _ghosts[actor])
+			continue
+		_ghosts[actor].queue_free()
+		_ghosts.erase(actor)
+
+func _reset_ghosts() -> void:
+	for ghost in _ghosts.values():
+		ghost.queue_free()
+	_ghosts.clear()
+	for child in get_children():
+		if child.has_meta(ACTOR):
+			_add_ghost(child)
+
+## Every actor gets a mask now; a picture attached to it later is picked up on the next frame.
+func _add_ghost(actor: Node2D) -> void:
+	if not _silhouettes:
+		return
+	if _silhouette_shader == null:
+		_silhouette_shader = Shader.new()
+		_silhouette_shader.code = SILHOUETTE_SHADER
+	var material := ShaderMaterial.new()
+	material.shader = _silhouette_shader
+	material.set_shader_parameter("tint", SILHOUETTE_TINT)
+	material.set_shader_parameter("dark_tint", SILHOUETTE_DARK_TINT)
+	var mask := GhostMask.new()
+	mask.name = "Silhouette"
+	# Each wall piece's tint is drawn right after that piece in the y-sort, so a door frame or an actor in front of the
+	# wall still covers it (W6-B light review 2, P2-1).
+	mask.y_sort_enabled = true
+	mask.material = material
+	add_child(mask, true)
+	_ghosts[actor] = mask
+	_sync_ghost(actor, mask)
+
+func _ghost_source(actor: Node2D) -> Node2D:
+	if actor is Sprite2D or actor is AnimatedSprite2D:
+		return actor
+	# owned = false: games often attach the picture in code, without an owner.
+	for child in actor.find_children("*", "Node2D", true, false):
+		if child is Sprite2D or child is AnimatedSprite2D:
+			return child
+	return null
+
+func _sync_ghost(actor: Node2D, mask: GhostMask) -> void:
+	var source := _ghost_source(actor)
+	mask.visible = source != null and source.is_visible_in_tree() and actor.get_meta(SILHOUETTE, true)
+	if not mask.visible:
+		return
+	var texture: Texture2D
+	var region := Rect2()
+	if source is Sprite2D:
+		var sprite := source as Sprite2D
+		texture = sprite.texture
+		if texture == null:
+			mask.visible = false
+			return
+		region = sprite.region_rect if sprite.region_enabled else Rect2(Vector2.ZERO, texture.get_size())
+		var cell := region.size / Vector2(sprite.hframes, sprite.vframes)
+		region = Rect2(region.position + Vector2(sprite.frame % sprite.hframes, sprite.frame / sprite.hframes) * cell, cell)
+	else:
+		var animated := source as AnimatedSprite2D
+		texture = animated.sprite_frames.get_frame_texture(animated.animation, animated.frame) if animated.sprite_frames else null
+		if texture == null:
+			mask.visible = false
+			return
+		region = Rect2(Vector2.ZERO, texture.get_size())
+	if texture is AtlasTexture:
+		region.position += (texture as AtlasTexture).region.position
+		texture = (texture as AtlasTexture).atlas
+	var top_left: Vector2 = source.get("offset") - (region.size / 2.0 if source.get("centered") else Vector2.ZERO)
+	var to_room := global_transform.affine_inverse() * source.global_transform
+	# Wall pieces sort at their cell centre; Godot draws the ones below the actor's foot after it.
+	var bounds := to_room * Rect2(top_left, region.size)
+	var front: Array[Dictionary] = []
+	for piece in _wall_pieces:
+		if piece.sort_y > actor.position.y and piece.rect.intersects(bounds):
+			front.append(piece)
+	mask.visible = not front.is_empty()
+	mask.set_pieces(front)
+	if not mask.visible:
+		return
+	var inverse := source.global_transform.affine_inverse()
+	var material := mask.material as ShaderMaterial
+	for parameter in [["actor_tex", texture], ["tex_size", texture.get_size()], ["region_pos", region.position],
+			["region_size", region.size], ["top_left", top_left], ["flip_h", source.get("flip_h")], ["flip_v", source.get("flip_v")],
+			["inv_x", inverse.x], ["inv_y", inverse.y], ["inv_o", inverse.origin]]:
+		material.set_shader_parameter(parameter[0], parameter[1])
+
+## Room brightness from map.json (10–100 percent). 100 or missing adds nothing, so unlit rooms draw as before.
+func _build_brightness(data: Dictionary) -> void:
+	var percent = data.get("brightness", 100)
+	if not (percent is float or percent is int) or percent >= 100 or percent < 10:
+		return
+	_brightness = percent / 100.0
+	var modulate := CanvasModulate.new()
+	modulate.name = "Brightness"
+	modulate.color = Color(_brightness, _brightness, _brightness)
+	_add_room_node(modulate)
+
+## A light prop (prop.json "light": color, radius, at in the prop picture) shines from that point in a flat ellipse.
+func _add_light(sprite: Sprite2D, light: Variant) -> PointLight2D:
+	if not light is Dictionary or not light.get("at") is Array or light.at.size() != 2 or not Color.html_is_valid(str(light.get("color", ""))):
+		return null
+	var radius := int(light.get("radius", 0))
+	if radius < 2:
+		return null
+	var glow := GradientTexture2D.new()
+	glow.fill = GradientTexture2D.FILL_RADIAL
+	glow.fill_from = Vector2(0.5, 0.5)
+	glow.fill_to = Vector2(1.0, 0.5)
+	glow.width = radius * 2
+	glow.height = radius * 2
+	var gradient := Gradient.new()
+	gradient.set_color(0, Color.WHITE)
+	gradient.set_color(1, Color.BLACK)
+	glow.gradient = gradient
+	var point := PointLight2D.new()
+	point.name = "Light"
+	point.texture = glow
+	point.color = Color.html(light.color)
+	point.energy = LIGHT_ENERGY
+	point.position = sprite.position + (sprite.offset + _point(light.at)) * sprite.scale
+	# The radius is the room's, not the picture's: a prop placed larger lights the same area.
+	point.scale = Vector2(1, LIGHT_FLATTEN)
+	_lights.append(point)
+	_add_room_node(point)
+	return point
+
 func camera_bounds(ground_size: Vector2) -> Rect2:
 	var top := _wall_top
 	for node in _room_nodes:
 		var sprite := node as Sprite2D
-		if sprite != null and sprite.texture != null:
+		if sprite != null and sprite.texture != null and not sprite.has_meta(OUTSIDE):
 			top = minf(top, (sprite.transform * sprite.get_rect()).position.y)
 	# Leave one pixel above artwork at the upper clamp.
 	if top < 0.0:
 		top -= 1.0
-	return Rect2(global_position + Vector2(0, top), ground_size - Vector2(0, top))
+	# With the outside floor the camera may show a little of it below the front low wall (design.md 3-3).
+	return Rect2(global_position + Vector2(0, top), ground_size - Vector2(0, top) + Vector2(0, _outside_below))
+
+## The floor continues, darker, in the eight rooms around this one, so front low walls stand on ground instead of a drop.
+func _build_outside_floor(ground: Texture2D) -> void:
+	var source := ground.get_image()
+	if source == null or source.is_empty() or (source.is_compressed() and source.decompress() != OK):
+		return
+	source.convert(Image.FORMAT_RGBA8)
+	# Darken on the CPU: the app stage rounds the same way, while a GPU modulate rounds differently.
+	var dark := Image.create_empty(source.get_width(), source.get_height(), false, Image.FORMAT_RGBA8)
+	var mapped: Dictionary[Color, Color] = {}
+	for y in source.get_height():
+		for x in source.get_width():
+			var pixel := source.get_pixel(x, y)
+			if pixel.a8 == 0:
+				continue
+			if not mapped.has(pixel):
+				mapped[pixel] = Color8(roundi(pixel.r8 * OUTSIDE_FLOOR), roundi(pixel.g8 * OUTSIDE_FLOOR), roundi(pixel.b8 * OUTSIDE_FLOOR), pixel.a8)
+			dark.set_pixel(x, y, mapped[pixel])
+	var texture := ImageTexture.create_from_image(dark)
+	_outside_below = tile_size * 0.75
+	var step_x := Vector2(size.x * tile_size / 2.0, size.x * tile_size / 4.0)
+	var step_y := Vector2(-size.y * tile_size / 2.0, size.y * tile_size / 4.0)
+	for i in range(-1, 2):
+		for j in range(-1, 2):
+			if i == 0 and j == 0:
+				continue
+			var copy := Sprite2D.new()
+			copy.name = "OutsideFloor"
+			copy.centered = false
+			copy.texture = texture
+			copy.position = step_x * i + step_y * j
+			copy.z_index = -4
+			# The camera keeps to the room; the outside floor only fills what it already shows.
+			copy.set_meta(OUTSIDE, true)
+			_add_room_node(copy)
 
 func _build_shadows(ground: Texture2D, data: Dictionary, options: Dictionary) -> void:
 	if not options.get("shadows", true):
@@ -371,7 +612,8 @@ func _build_walls(data: Dictionary) -> void:
 				atlas.get_tile_data(cell, 0).texture_origin = Vector2i(0, floori(height / 2.0))
 				pieces[int(piece.index)] = cell
 			var key: String = wall_set.name + (":low" if level == "low" else "")
-			sources[key] = {"id": layer.tile_set.add_source(atlas), "pieces": pieces, "height": wall_height}
+			sources[key] = {"id": layer.tile_set.add_source(atlas), "pieces": pieces, "height": wall_height, "texture": texture,
+				"region_height": region_height, "origin": floori(height / 2.0)}
 	var pieces_grid: Array = data.get("wallPieces", [])
 	for y in walls.size():
 		for x in walls[y].size():
@@ -384,6 +626,12 @@ func _build_walls(data: Dictionary) -> void:
 				var cell := Vector2i(x, y)
 				layer.set_cell(cell, source.id, source.pieces[piece])
 				_wall_top = minf(_wall_top, cell_center(cell).y - tile_size / 4.0 - source.height)
+				var atlas_cell: Vector2i = source.pieces[piece]
+				var size := Vector2(tile_size, source.region_height)
+				# The tile is centred on the cell centre and raised by its texture origin, as the TileMapLayer draws it.
+				var top_left := cell_center(cell) - size / 2.0 - Vector2(0, source.origin)
+				_wall_pieces.append({"sort_y": cell_center(cell).y, "texture": source.texture, "rect": Rect2(top_left, size),
+					"region": Rect2(Vector2(atlas_cell) * size, size)})
 
 func _pad_wall_atlas(texture: Texture2D, region_height: int) -> Texture2D:
 	var image := texture.get_image()
@@ -509,6 +757,33 @@ func _texture(path: String) -> Texture2D:
 		return null
 	var image := Image.load_from_file(path)
 	return ImageTexture.create_from_image(image) if not image.is_empty() else null
+
+
+## Redraws the wall pieces in front of one actor with the silhouette shader, which tints only the pixels over the actor.
+## One child per piece, placed just after that piece in the room's y-sort.
+class GhostMask extends Node2D:
+	var _pieces: Array[Dictionary] = []
+
+	func set_pieces(pieces: Array[Dictionary]) -> void:
+		if pieces == _pieces:
+			return
+		_pieces = pieces
+		for child in get_children():
+			child.queue_free()
+		for piece in pieces:
+			var tint := PieceTint.new()
+			tint.use_parent_material = true
+			tint.piece = piece
+			# A hair below the wall piece's sort point: after the piece, before anything standing further forward.
+			tint.position = Vector2(0, piece.sort_y + 0.01)
+			add_child(tint)
+
+
+class PieceTint extends Node2D:
+	var piece: Dictionary
+
+	func _draw() -> void:
+		draw_texture_rect_region(piece.texture, Rect2(piece.rect.position - position, piece.rect.size), piece.region)
 
 
 class ShadowLayer extends Node2D:

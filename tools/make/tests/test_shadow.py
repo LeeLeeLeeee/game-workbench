@@ -29,7 +29,13 @@ def test_game_palette_reads_hex_color_files(tmp_path):
 
 def test_quarter_preview_shades_only_opaque_ground_with_palette_colors_below_props():
     settings = {"view": "quarter", "tileSize": 32, "size": [8, 8]}
-    ground = Image.new("RGBA", geom.canvas(settings), (100, 100, 100, 255))
+    # A real room's ground is its diamond; the preview fills the corners outside it with the darker outside floor.
+    width, height = geom.canvas(settings)
+    ground = Image.new("RGBA", (width, height))
+    for y in range(height):
+        for x in range(width):
+            if abs(x + 0.5 - width / 2) / (width / 2) + abs(y + 0.5 - height / 2) / (height / 2) <= 1:
+                ground.putpixel((x, y), (100, 100, 100, 255))
     sprite = Image.new("RGBA", (8, 8), (200, 70, 60, 255))
     props = {"book": {"image": sprite, "anchor": [4, 8], "footprint": [1, 1]}}
     placements = [{"name": "book", "x": 3, "y": 3}]
@@ -46,9 +52,10 @@ def test_quarter_preview_shades_only_opaque_ground_with_palette_colors_below_pro
     assert preview.getpixel((foot_x + 1, foot_y + 2)) == (0, 0, 0, 0)
     assert preview.getpixel((foot_x + 2, foot_y + 2)) == (100, 100, 100, 128)
     data = preview.tobytes()
+    outside = round(100 * 0.42)
     for i in range(0, len(data), 4):
         pixel = data[i:i + 4]
-        if pixel[3] == 255:
+        if pixel[3] == 255 and pixel[:3] != bytes([outside] * 3):
             assert "#" + pixel[:3].hex() in palette
     assert unshaded.getpixel((foot_x, foot_y + 2)) == (100, 100, 100, 255)
     assert preview.getpixel((foot_x, foot_y - 1)) == sprite.getpixel((4, 7))
