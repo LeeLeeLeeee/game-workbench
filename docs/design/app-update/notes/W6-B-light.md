@@ -282,3 +282,11 @@ A의 `cf3e7e1`(app/w6-a2)은 A 브랜치에만 있는 파일(`roomHeight.ts`, `m
 **테스트.** `room-height`, `room-silhouette`, `room-light` Playwright 15 통과, `height-rules`, `room-light` vitest 8 통과.
 
 **손댄 파일.** `godot/addons/workbench_play/map.gd`, `docs/design/light-height/design.md`(7-4절 한 줄), 이 노트.
+
+# W6-B 높이 · A의 앱 무대와 로더 비교
+
+**방법.** A의 `4bcc059`(app/w6-a2)를 `git archive`로 임시 폴더에 풀어 빌드하고(내 worktree의 `node_modules`를 연결, 의존성 목록은 같음), 그 임시 사본에만 화면 시험 하나를 더해 앱을 띄움. 벽 시험 방(8×8, 32px)에 높이 도구로 1단 세 칸, 2단 한 칸, 북향 계단 (3, 3), 서향 계단 (5, 2)를 칠하고, 인물 하나를 1단 칸 (3, 2)에 놓음. 인물을 놓기 전과 뒤에 무대(`.room-board`)에서 그림 캔버스만 남기고 찍은 뒤 "Godot 장면 만들기"로 만든 장면의 `map.gd`, `room_preview.gd`를 이 브랜치 것으로 바꿔 `room-capture.gd`로 찍음(실루엣은 끔). Electron 스크린샷은 화면 색 프로필 때문에 색이 1씩 어긋나서 `--force-color-profile=srgb`로 띄움. 무대는 2배 화면이라 2×2 칸의 한 픽셀을 씀.
+
+**결과.** 무대가 그린 픽셀 가운데 인물 없는 화면 16,768개, 인물 있는 화면 17,440개 모두 Godot과 같음(0개 다름). 무대 밖(방 칸 바깥의 어두운 바닥, 판 위로 나간 인물 머리 16줄)은 무대에 보이지 않아 비교하지 않음. 그림과 시험 스크립트, 장면 `map.json`은 `docs/design/light-height/exp/height-cmp/stage/`.
+
+**손댄 파일.** `docs/design/light-height/exp/height-cmp/stage/`, 이 노트.
