@@ -3,6 +3,7 @@ import json
 import shutil
 import subprocess
 import sys
+import tracemalloc
 from pathlib import Path
 
 import numpy as np
@@ -1390,3 +1391,46 @@ def test_redo_checks_all_archive_destinations_before_moving(map_dir):
     assert "보관" in (status.prepare(map_dir)["stop"] or "")
     assert [path.read_bytes() for path in paths] == before
     assert existing.is_symlink()
+
+
+@pytest.mark.parametrize("view", ["side", "quarter"])
+@pytest.mark.parametrize("no_props", [False, True])
+def test_rejects_invalid_brightness_with_or_without_props(map_dir, view, no_props):
+    settings(map_dir, {**SETTINGS, "view": view})
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    path = map_dir / "05-map/placement.json"
+    status.write_json_atomic(path, {**read(path), "brightness": "50"})
+    decide(map_dir, "redo")
+    status.prepare(map_dir)
+
+    assert map_tool.run(map_dir, no_props=no_props) == 1
+    assert "방 밝기는 10~100%의 정수" in status.read_status(map_dir)["steps"]["05-map"]["message"]
+
+
+@pytest.mark.parametrize("brightness", [10, 55, 70, 100])
+def test_no_light_brightness_matches_unoptimized_channel_values(brightness):
+    import math
+    from map_geometry import light_image
+
+    image = Image.new("RGBA", (256, 1))
+    image.putdata([(value, 255 - value, value, 255) for value in range(256)])
+    channel = lambda value: math.floor(255 * (value / 255 * (brightness / 100)) + 0.5)
+    expected = bytes(c for value in range(256) for c in (channel(value), channel(255 - value), channel(value), 255))
+    assert light_image(image, 0, 0, [], brightness).tobytes() == expected
+
+
+@pytest.mark.parametrize("lights", [[], [((512, 256), (1.1, 1.1, 1.1), 64)]])
+def test_large_preview_has_bounded_lighting_buffers(lights):
+    from map_geometry import light_image
+
+    image = Image.new("RGBA", (1024, 512), (100, 100, 100, 255))
+    tracemalloc.start()
+    try:
+        result = light_image(image, -3, -3, lights, 70)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < (16 if lights else 4) * 1024 * 1024
+    assert result.getpixel((0, 0)) == (70, 70, 70, 255)
+    assert result.getpixel((515, 259)) == ((178, 178, 178, 255) if lights else (70, 70, 70, 255))
