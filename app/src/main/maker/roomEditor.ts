@@ -8,6 +8,7 @@ import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
 import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, mapRegistrationVersionProblem, readMapOutput, unsupportedMapVersion, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
+import { addonApi } from '../gym/playAddon'
 import { ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
 import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomLayoutChoice, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
@@ -1050,6 +1051,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     return result.ok ? done(result.backups) : roomRegistrationReview(registrationPreview(game, name), 'prepared', prepared, result.message)
   } catch (error) {
     const message = errorMessage(error)
+    if (message === roomLoaderOldMessage) return { ok: false, message, addonOutdated: true }
     return message === conflict ? { ok: false, message, conflict: true } : { ok: false, message }
   }
 }
@@ -1118,7 +1120,9 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API): strin
   return sha256(JSON.stringify([loaderApi, roomSceneLayout(map), tiles, walls, props, actors, map.shadowPalette, ...faces]))
 }
 
-const roomLoaderApi = (loader: string): number => Number(loader.match(/^const LIGHT_API := (\d+)\r?$/m)?.[1] ?? 0)
+const roomLoaderApi = (loader: string): number => addonApi(loader, 'LIGHT_API')
+
+const roomLoaderOldMessage = '게임의 Godot 애드온이 방 밝기와 빛 내는 프롭을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
 
 function checkRoomLoader(game: string, room: RoomSnapshot): void {
   const map = room.placement
@@ -1127,7 +1131,7 @@ function checkRoomLoader(game: string, room: RoomSnapshot): void {
   if (!lit) return
   const file = join(game, 'addons/workbench_play/map.gd')
   if (existsSync(file) && roomLoaderApi(readFileSync(file, 'utf8')) >= ROOM_LIGHT_API) return
-  throw new Error('게임의 Godot 애드온이 방 밝기와 빛 내는 프롭을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.')
+  throw new Error(roomLoaderOldMessage)
 }
 
 function roomSceneIsCurrent(room: RoomSnapshot): boolean {

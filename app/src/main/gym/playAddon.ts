@@ -1,0 +1,315 @@
+import { createHash } from 'node:crypto'
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync, type Stats } from 'node:fs'
+import { dirname, join, relative, sep } from 'node:path'
+import type { PlayAddonState, PlayAddonUpdateResult } from '../../shared/gymPlayConnection'
+import { writeJsonAtomic } from '../infra/jsonStore'
+import { isRecord } from '../workbench'
+import versions from './playAddonVersions.json'
+
+const runtime = 'addons/workbench_play'
+export const addonBackups = '.workbench/addon-backups'
+/**
+ * Written before the old add-on moves out; removed only once the new add-on, or the old one put back, passes the full
+ * check. While it is there, reading only reports it and the user puts the old add-on back (lead design, review 2).
+ */
+const journal = '.workbench/addon-update.json'
+/** Created exclusively while an update or a put-back runs, so two windows never move the same folders. */
+const lock = '.workbench/addon-update.lock'
+const stagingPrefix = '.workbench_play-update-'
+/** SHA-256 of every app version of each add-on file (scripts/addon-versions.mjs), so the check does not need git. */
+const knownVersions: Record<string, string[]> = versions
+const changedMessage = '확인한 뒤 애드온 파일이 바뀌었습니다. 바뀐 목록을 다시 보고 누르세요.'
+const stoppedMessage = '애드온 바꾸기가 중간에 멈췄습니다.'
+const lockedMessage = `다른 창이 애드온을 바꾸는 중입니다. 그런 창이 없으면 ${lock}을 지운 뒤 다시 누르세요.`
+const manualNote = (backup?: string) => `손으로 되돌리려면 addons/workbench_play가 있으면 다른 곳으로 옮기고, ${backup ?? addonBackups + ' 안의 가장 최근 폴더'}/workbench_play를 addons/workbench_play로 옮긴 뒤 ${journal}을 지우세요(Finder에서 숨은 폴더 보기: ⌘⇧.).`
+
+const sha256 = (content: Buffer | string) => createHash('sha256').update(content).digest('hex')
+const gamePath = (game: string, path: string) => relative(game, path).split(sep).join('/')
+
+/** A `const NAME := 3` marker, with spaces and an end-of-line comment allowed; 0 when missing. roomEditor uses it too. */
+export function addonApi(text: string, name: string): number {
+  const line = new RegExp(`^[ \\t]*const[ \\t]+${name}[ \\t]*:=[ \\t]*(\\d+)[ \\t]*(?:#[^\\r\\n]*)?\\r?$`, 'm')
+  return Number(line.exec(text)?.[1] ?? 0)
+}
+
+/** An edited file whose `*_API` marker is missing or lower than the app's is still older than the app. */
+function olderMarkers(mine: string, app: string): boolean {
+  return [...app.matchAll(/^[ \t]*const[ \t]+(\w+_API)[ \t]*:=/gm)].some(([, name]) => addonApi(mine, name) < addonApi(app, name))
+}
+
+/** Scripts first, then the rest, each by name (Opus review P3-2). */
+const ordered = (files: string[]) => [...files].sort((a, b) =>
+  Number(!a.endsWith('.gd')) - Number(!b.endsWith('.gd')) || (a < b ? -1 : a > b ? 1 : 0))
+
+function addonFiles(dir: string, prefix = ''): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    if (entry.name.startsWith('.')) return []
+    const file = prefix + entry.name
+    if (entry.isDirectory()) return addonFiles(join(dir, entry.name), `${file}/`)
+    return entry.isFile() ? [file] : []
+  })
+}
+
+/** lstat, or null only when nothing is there; any other error stops the caller before it writes (astra P2-7). */
+function look(path: string): Stats | null {
+  try { return lstatSync(path) } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw error
+  }
+}
+
+/**
+ * A folder below the game root whose every part is a real folder, not a link to somewhere else (astra P1-1). With
+ * `create`, missing parts are made one at a time under a checked parent; without it, null when one is missing.
+ */
+function gameDir(game: string, folder: string, create: boolean): string | null {
+  let path = game
+  for (const part of folder.split('/')) {
+    path = join(path, part)
+    const stat = look(path)
+    if (!stat && !create) return null
+    if (!stat) {
+      mkdirSync(path)
+      continue
+    }
+    if (stat.isSymbolicLink()) throw new Error(`게임 안의 ${folder} 경로에 링크가 있어 애드온을 바꾸지 않습니다.`)
+    if (!stat.isDirectory()) throw new Error(`게임 안의 ${folder}이 폴더가 아니어서 애드온을 바꾸지 않습니다.`)
+  }
+  return path
+}
+
+/** The registered game folder is still there and is a Godot project (astra P3-9). */
+function checkGame(game: string): void {
+  if (!look(game) || !statSync(game).isDirectory()) throw new Error('게임 폴더를 찾을 수 없습니다. 게임을 옮겼다면 설정에서 다시 고르세요.')
+  if (!look(join(game, 'project.godot'))?.isFile()) throw new Error('게임 폴더에 project.godot가 없어 애드온을 바꾸지 않습니다.')
+}
+
+type Tree = Record<string, string>
+
+/** Every file under a game folder (dot files too) with its SHA-256; links and other non-files are refused. */
+function gameTree(folder: string, prefix = ''): Tree {
+  const tree: Tree = {}
+  for (const entry of readdirSync(folder).sort()) {
+    const path = join(folder, entry)
+    const stat = look(path)
+    if (!stat) continue
+    if (stat.isSymbolicLink()) throw new Error(`링크인 애드온 파일이 있어 바꾸지 않습니다: ${path}`)
+    if (stat.isDirectory()) Object.assign(tree, gameTree(path, `${prefix}${entry}/`))
+    else if (stat.isFile()) tree[prefix + entry] = sha256(readFileSync(path))
+    else throw new Error(`일반 파일이 아닌 애드온 파일이 있어 바꾸지 않습니다: ${path}`)
+  }
+  return tree
+}
+const sameTree = (a: Tree, b: Tree) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort())
+const treeToken = (tree: Tree | null) => sha256(JSON.stringify(tree && Object.entries(tree).sort()))
+const appTree = (source: string): Tree => Object.fromEntries(addonFiles(source).map((file) => [file, sha256(readFileSync(join(source, file)))]))
+
+/** Copies one file into a folder this update made, and checks the copy. */
+function copyChecked(from: string, to: string): void {
+  mkdirSync(dirname(to), { recursive: true })
+  copyFileSync(from, to)
+  if (!readFileSync(to).equals(readFileSync(from))) throw new Error(`애드온 파일을 옮겨 담지 못했습니다: ${from}`)
+}
+
+/** The newest backup folder that holds an old add-on, relative to the game. */
+function latestBackup(game: string): string | undefined {
+  const backups = gameDir(game, addonBackups, false)
+  if (!backups) return undefined
+  const names = readdirSync(backups).filter((name) => name.startsWith('workbench_play-') && look(join(backups, name, 'workbench_play'))?.isDirectory()).sort()
+  return names.length ? `${addonBackups}/${names.at(-1)}` : undefined
+}
+
+interface Journal { staging: string; backup: string | null; before: Tree | null }
+/** A stopped update as the journal tells it; `problem` when it cannot be trusted, and then nothing may be moved. */
+interface Stop { journal?: Journal; backup?: string; problem?: string }
+
+/** A folder the journal names: every part from the game root a real folder (review 2 P1); its absence is allowed. */
+function journalFolder(game: string, folder: string, required: boolean): string | undefined {
+  let path = game
+  for (const part of folder.split('/')) {
+    path = join(path, part)
+    const stat = look(path)
+    if (!stat && !required) return undefined
+    if (!stat) return `${folder}이 없습니다.`
+    if (stat.isSymbolicLink()) return `${folder} 경로에 링크가 있습니다.`
+    if (!stat.isDirectory()) return `${folder}이 폴더가 아닙니다.`
+  }
+  return undefined
+}
+
+/** Reads the journal of a stopped update without changing anything; null when there is none. */
+function readStop(game: string): Stop | null {
+  if (!gameDir(game, '.workbench', false) || !look(join(game, journal))) return null
+  let data: unknown
+  try { data = JSON.parse(readFileSync(join(game, journal), 'utf8')) } catch {
+    return { problem: `${journal}을 읽을 수 없습니다.` }
+  }
+  const backup = isRecord(data) && typeof data.backup === 'string' && /^\.workbench\/addon-backups\/workbench_play-[\w-]+$/.test(data.backup) ? data.backup : undefined
+  const staging = isRecord(data) && typeof data.staging === 'string' && /^addons\/\.workbench_play-update-[\w-]+$/.test(data.staging) ? data.staging : undefined
+  const before = isRecord(data) && isRecord(data.before) && Object.values(data.before).every((hash) => typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash))
+    ? data.before as Tree : null
+  const firstInstall = isRecord(data) && data.backup === null && data.before === null
+  if (!isRecord(data) || data.version !== 1 || !staging || (!firstInstall && (!backup || !before))) {
+    return { backup, problem: `${journal}에 필요한 값이 없습니다.` }
+  }
+  const problem = journalFolder(game, 'addons', true) ?? journalFolder(game, staging, false) ??
+    (backup ? journalFolder(game, `${backup}/workbench_play`, true) : undefined) ?? journalFolder(game, runtime, false)
+  return problem ? { backup, problem } : { journal: { staging, backup: backup ?? null, before }, backup }
+}
+
+/** How the game's addons/workbench_play compares with the app's (`source`). Reading never moves or removes a file. */
+export function readPlayAddon(game: string, source: string): PlayAddonState {
+  const stop = readStop(game)
+  const files = addonFiles(source)
+  const target = gameDir(game, runtime, false)
+  const tree = target ? gameTree(target) : null
+  const old: string[] = []
+  const edited: string[] = []
+  for (const file of files) {
+    const hash = tree?.[file]
+    const app = readFileSync(join(source, file))
+    if (!hash) old.push(file)
+    if (!hash || hash === sha256(app)) continue
+    if (knownVersions[file]?.includes(hash)) {
+      old.push(file)
+      continue
+    }
+    edited.push(file)
+    if (olderMarkers(readFileSync(join(target!, file), 'utf8'), app.toString('utf8'))) old.push(file)
+  }
+  // What the user is shown, files only the game has included, so the update can tell when it changed (review 2 P2-3).
+  const state: PlayAddonState = { installed: !!target, old: ordered(old), edited: ordered(edited), token: treeToken(tree), backup: latestBackup(game) }
+  if (!stop) return state
+  let gameProblem: string | undefined
+  try { checkGame(game) } catch (error) { gameProblem = error instanceof Error ? error.message : String(error) }
+  const problem = stop.problem ?? gameProblem
+  return { ...state, interrupted: { ...(stop.backup ? { backup: stop.backup } : {}), restorable: !problem, ...(problem ? { problem: `${problem} ${manualNote(stop.backup)}` } : {}) } }
+}
+
+/** The add-on is whole and the app's: what the room editor checks before it puts a room in after an update. */
+export function addonProblem(game: string, source: string): string | undefined {
+  const state = readPlayAddon(game, source)
+  if (state.interrupted) return `${stoppedMessage} 되돌린 뒤 다시 넣으세요.`
+  const different = [...new Set([...state.old, ...state.edited])]
+  return different.length ? `게임의 애드온 파일이 앱 것과 다릅니다: ${different.join(', ')}` : undefined
+}
+
+/** Runs `work` holding the game's update lock, created exclusively (review 2 P2-4). */
+function withLock(game: string, work: () => PlayAddonUpdateResult): PlayAddonUpdateResult {
+  const path = join(gameDir(game, '.workbench', true)!, 'addon-update.lock')
+  try { writeFileSync(path, `${process.pid}\n`, { flag: 'wx' }) } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return { ok: false, message: lockedMessage }
+    throw error
+  }
+  try { return work() } finally { rmSync(path, { force: true }) }
+}
+
+const failure = (game: string, source: string, error: unknown): PlayAddonUpdateResult => {
+  const message = error instanceof Error ? error.message : String(error)
+  try { return { ok: false, message, state: readPlayAddon(game, source) } } catch { return { ok: false, message } }
+}
+
+/**
+ * Makes the game's add-on the app's, if its files are still the ones the user saw (`token`). The app files are copied
+ * into a hidden staging folder; a journal is written; the old folder moves whole into a new hidden backup folder; the
+ * files only the game has are copied from there (so a save made up to the move is in); and the staging folder takes the
+ * add-on's place. The journal goes only when the result passes the full check; otherwise the stopped update stays for
+ * the user to put back. Godot skips folders starting with a dot, so no copy defines a script twice.
+ */
+export function updatePlayAddon(game: string, source: string, token: string): PlayAddonUpdateResult {
+  try {
+    checkGame(game)
+    return withLock(game, () => {
+      const state = readPlayAddon(game, source)
+      if (state.interrupted) return { ok: false, message: `${stoppedMessage} 먼저 되돌리세요.`, state }
+      if (state.token !== token) return { ok: false, message: changedMessage, state }
+      if (state.installed && !state.old.length && !state.edited.length) return { ok: true, state }
+      const addons = gameDir(game, 'addons', true)!
+      const backups = gameDir(game, addonBackups, true)!
+      const target = join(addons, 'workbench_play')
+      const app = appTree(source)
+      let staging: string | undefined = mkdtempSync(join(addons, stagingPrefix))
+      let backup: string | undefined
+      try {
+        for (const file of Object.keys(app)) copyChecked(join(source, file), join(staging, file))
+        // The game may have saved an add-on file while the app files were copied.
+        const before = state.installed ? gameTree(target) : null
+        if (treeToken(before) !== token) {
+          rmSync(staging, { recursive: true, force: true })
+          return { ok: false, message: changedMessage, state: readPlayAddon(game, source) }
+        }
+        // A new folder for every update, so two updates never share one (astra P2-6).
+        backup = before ? mkdtempSync(join(backups, `workbench_play-${new Date().toISOString().replace(/[:.]/g, '-')}-`)) : undefined
+        writeJsonAtomic(join(game, journal), { version: 1, staging: gamePath(game, staging), backup: backup ? gamePath(game, backup) : null, before })
+      } catch (error) {
+        // Nothing has moved yet: the staging folder and an empty backup folder are this update's own.
+        rmSync(staging, { recursive: true, force: true })
+        if (backup) rmdirSync(backup)
+        throw error
+      }
+      const expected: Tree = { ...app }
+      if (backup) {
+        const old = join(backup, 'workbench_play')
+        renameSync(target, old)
+        // Files only the game has come from the moved folder (lead design 5).
+        for (const [file, hash] of Object.entries(gameTree(old))) {
+          if (Object.hasOwn(app, file)) continue
+          copyChecked(join(old, file), join(staging, file))
+          expected[file] = hash
+        }
+      }
+      renameSync(staging, target)
+      staging = undefined
+      // The journal goes only when the add-on is exactly what this update meant to put there (review 2 P2-2, P2-8).
+      if (!sameTree(gameTree(target), expected)) {
+        return { ok: false, message: `${stoppedMessage} 새 애드온이 기대와 다릅니다. 되돌리기를 누르세요.`, state: readPlayAddon(game, source) }
+      }
+      rmSync(join(game, journal))
+      return { ok: true, backup: backup && gamePath(game, backup), state: readPlayAddon(game, source) }
+    })
+  } catch (error) {
+    return failure(game, source, error)
+  }
+}
+
+/**
+ * Puts the old add-on of a stopped update back, only when asked: a folder standing in the add-on's place moves aside
+ * into the backup folder first. Staging, the moved-aside app copy and the journal are removed only after the old add-on
+ * matches what the journal recorded. A journal that cannot be trusted moves nothing (review 2 P1, P2-1).
+ */
+export function restorePlayAddon(game: string, source: string): PlayAddonUpdateResult {
+  try {
+    checkGame(game)
+    return withLock(game, () => {
+      const stop = readStop(game)
+      if (!stop) return { ok: false, message: '되돌릴 애드온 바꾸기가 없습니다.', state: readPlayAddon(game, source) }
+      if (!stop.journal) return { ok: false, message: `${stop.problem} ${manualNote(stop.backup)}`, state: readPlayAddon(game, source) }
+      const { staging, backup, before } = stop.journal
+      const target = join(game, runtime)
+      const app = appTree(source)
+      const standing = look(target)
+      if (backup && before) {
+        const aside = join(game, backup, 'workbench_play-new')
+        if (standing && look(aside)) return { ok: false, message: `${backup}/workbench_play-new가 이미 있습니다. ${manualNote(backup)}`, state: readPlayAddon(game, source) }
+        if (standing) renameSync(target, aside)
+        renameSync(join(game, backup, 'workbench_play'), target)
+        if (!sameTree(gameTree(target), before)) {
+          return { ok: false, message: `되돌린 애드온이 바꾸기 전과 다릅니다. ${manualNote(backup)}`, state: readPlayAddon(game, source) }
+        }
+        // The moved-aside folder goes only when it holds nothing but the app files and copies of the game's own files.
+        const copies: Tree = { ...Object.fromEntries(Object.entries(before).filter(([file]) => !Object.hasOwn(app, file))), ...app }
+        if (look(aside) && sameTree(gameTree(aside), copies)) rmSync(aside, { recursive: true })
+      } else if (standing) {
+        // A first install: the folder goes only when it is exactly the app's add-on.
+        if (!sameTree(gameTree(target), app)) return { ok: false, message: `addons/workbench_play에 앱 것이 아닌 파일이 있습니다. ${manualNote()}`, state: readPlayAddon(game, source) }
+        rmSync(target, { recursive: true })
+      }
+      if (look(join(game, staging))) rmSync(join(game, staging), { recursive: true })
+      if (backup && !readdirSync(join(game, backup)).length) rmdirSync(join(game, backup))
+      rmSync(join(game, journal))
+      return { ok: true, state: readPlayAddon(game, source) }
+    })
+  } catch (error) {
+    return failure(game, source, error)
+  }
+}

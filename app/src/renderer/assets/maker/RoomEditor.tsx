@@ -15,6 +15,7 @@ import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, ViewBar } from '../../ui'
 import { RoomAssetList, RoomExitFields, RoomItemFields, RoomScale, roomAssetDrag, type RoomAsset } from './RoomPlacementPanel'
 import { RegistrationBackups } from './progress/RegistrationBackups'
+import { PlayAddonUpdate } from '../../gym/PlayAddonUpdate'
 import './room.css'
 
 const passLabels = { walk: '걸음', block: '막힘', platform: '발판' } as const
@@ -305,6 +306,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const publishDialog = useRef<HTMLDialogElement>(null)
   const [published, setPublished] = useState(initial.inGame)
   const [justPublished, setJustPublished] = useState<'new' | 'again' | null>(null)
+  const [addonNote, setAddonNote] = useState('')
   const [registered, setRegistered] = useState(initial.registered)
   const [creatingRoom, setCreatingRoom] = useState(false)
   const [registrationReview, setRegistrationReview] = useState<Extract<RoomPublishResult, { ok: false }> | null>(null)
@@ -409,6 +411,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setMap(next)
     setPublished(false)
     setJustPublished(null)
+    setAddonNote('')
     setRegistrationReview(null)
     setSceneFailure(false)
     setHeightNotice('')
@@ -890,12 +893,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setSceneOpenError(errorText(error))
     }
   }
-  async function publish(approval?: RoomPublishApproval) {
+  async function publish(approval?: RoomPublishApproval, afterAddonUpdate = false) {
     if (save.current.running || save.current.blocked) return
     setPublishing(true)
     setNotice('')
     try {
-      const result = await window.wb.makerRoomPublish(gameId, name, save.current.revision, approval)
+      const result = await window.wb.makerRoomPublish(gameId, name, save.current.revision, approval, afterAddonUpdate)
       if (!result.ok) {
         if (result.revision) save.current.revision = result.revision
         setRegistrationReview(result)
@@ -1091,7 +1094,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const gameDifference = registered && !published ? initial.legacyGameDifference : undefined
   return <div className="review-screen room-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name} meta={`맵 · ${settings.size.join('×')}칸`}
-      status={justPublished ? { word: published ? justPublished === 'again' ? '게임에 다시 넣었습니다' : '게임에 넣었습니다' : '게임에 넣는 동안 바뀐 최신 작업 파일을 열었습니다.', live: true, wrap: true }
+      status={justPublished ? { word: published ? justPublished === 'again' ? '게임에 다시 넣었습니다' : '게임에 넣었습니다' : '게임에 넣는 동안 바뀐 최신 작업 파일을 열었습니다.', rest: addonNote || undefined, live: true, wrap: true }
         : materialChanges.length ? { word: roomMaterialNotice(materialChanges), wrap: true }
           : { word: gameState, rest: gameDifference, wrap: !!gameDifference }}
       actions={<>{actions}{registered && !actions && <Button disabled={locked || saving} onClick={() => setCreatingRoom(!creatingRoom)}>이 방으로 새 방</Button>}<div className="room-publish">
@@ -1130,6 +1133,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     {registrationReview && <section className="room-exit-repair" aria-label="등록 미리보기">
       <h2>등록 미리보기</h2>
       <p role="status">{registrationReview.message}</p>
+      {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} install onUpdated={(note) => { setAddonNote(note); void publish(undefined, true) }} />}
       {registrationReview.conflict && <Button onClick={() => onReload()}>최신 방 다시 읽기</Button>}
       {registration?.dir && <p><code>{registration.dir}</code></p>}
       {!!registration?.files.length && <ul>{registration.files.map(({ path, detail }) => <li key={path}><code>{path}</code> · {detail}</li>)}</ul>}

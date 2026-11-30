@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:godot": "vitest run --config vitest.godot.config.ts",
     "sync-addon": "node scripts/sync-addon.mjs",
+    "addon-versions": "node scripts/addon-versions.mjs",
     "test:e2e": "electron-vite build && playwright test"
   },
   "dependencies": {

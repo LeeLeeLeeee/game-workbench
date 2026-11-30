@@ -6,6 +6,8 @@ import { isRecord } from '../../shared/validators'
 import { toolEnv } from '../agents/executable'
 import { getGame } from '../config'
 import { handle, type MainContext } from '../context'
+import type { RoomPublishResult } from '../../shared/contracts/maker'
+import { addonProblem } from '../gym/playAddon'
 import { createRoom, keepRoomDraft, makeRoomScene, publishRoom, saveRoom, viewRoom } from './roomEditor'
 
 async function legacyPaintReader() {
@@ -46,7 +48,11 @@ export function registerRoomIpc(ctx: MainContext): void {
   })
   handle('makerRoomScene', (gameId, room, revision) =>
     makeRoomScene(getGame(gameId).path, room, revision, join(dirname(app.getAppPath()), 'godot/addons/workbench_play')))
-  handle('makerRoomPublish', async (gameId, room, revision, approval) => {
+  handle('makerRoomPublish', async (gameId, room, revision, approval, afterAddonUpdate): Promise<RoomPublishResult> => {
+    // Right after the add-on was replaced, every add-on file is checked again, not only map.gd (astra review 2, item 8).
+    const addon = join(dirname(app.getAppPath()), 'godot/addons/workbench_play')
+    const problem = afterAddonUpdate ? addonProblem(getGame(gameId).path, addon) : undefined
+    if (problem) return { ok: false, message: problem, addonOutdated: true }
     const result = publishRoom(getGame(gameId).path, room, revision, await legacyPaintReader(), approval)
     if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result

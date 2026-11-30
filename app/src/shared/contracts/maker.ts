@@ -39,7 +39,9 @@ export type RoomPublishResult =
   | { ok: true; room: RoomSnapshot; backups?: MakerRegistrationBackup[] }
   | { ok: true; reopenProblem: string }
   | { ok: false; message: string; revision?: string; registration?: MaterialRegistrationPreview; approval?: RoomPublishApproval
-    conflict?: true; materialBlockers?: MapMaterialBlocker[] }
+    conflict?: true; materialBlockers?: MapMaterialBlocker[]
+    /** The game's add-on cannot draw this room (lights or brightness): the editor offers to replace it with the app's. */
+    addonOutdated?: true }
 
 const roomMaterialKindLabel = (kind: RoomMaterialChange['kind']) => ({ wall: '벽 세트', tileset: '타일셋', prop: '프롭' })[kind]
 

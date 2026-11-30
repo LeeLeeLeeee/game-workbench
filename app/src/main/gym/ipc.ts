@@ -1,6 +1,6 @@
 import { fixedBugScenes, listBugMemos, requestBugFix, saveBugMemo } from './bugMemos'
 import { EVENTS } from '../../shared/ipc'
-import type { GymPlayConnectionResult } from '../../shared/gymPlayConnection'
+import type { GymPlayConnectionResult, PlayAddonUpdateResult } from '../../shared/gymPlayConnection'
 import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
 import { playArena } from './arena'
 import { cancelCombat, prepareCombat, runCombat } from './combat'
@@ -20,6 +20,7 @@ import { validItemName } from './inputs'
 import { loadItem } from './item'
 import { readSettings } from '../workbench'
 import { connectPlay, readPlayConnection, validatePlayConnection } from './playConnection'
+import { readPlayAddon, restorePlayAddon, updatePlayAddon } from './playAddon'
 
 /** Game entry + effective Godot path (per-game override, else global). */
 function resolveGame(gameId: string): GymGame {
@@ -91,6 +92,18 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
     }
     const result = await connectPlay(entry, repo, action, chosen)
     if (result.ok && (action !== 'pick-scene' || chosen)) ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
+    return result
+  })
+  const addon = join(repo, 'godot/addons/workbench_play')
+  handle('playAddon', (gameId) => readPlayAddon(resolveGame(gameId).path, addon))
+  handle('playAddonUpdate', (gameId, token): PlayAddonUpdateResult => {
+    const result = updatePlayAddon(resolveGame(gameId).path, addon, token)
+    ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
+    return result
+  })
+  handle('playAddonRestore', (gameId): PlayAddonUpdateResult => {
+    const result = restorePlayAddon(resolveGame(gameId).path, addon)
+    ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
     return result
   })
   handle('gymSkillBoxParts', (gameId, skill) => skillBoxParts(game(gameId), skill))

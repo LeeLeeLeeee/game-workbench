@@ -1489,7 +1489,8 @@ it('puts a room again when only its brightness changes, needs a light-aware add-
   expect(dimmed.sceneCurrent).toBe(false)
   // A game whose add-on predates room lights cannot take it.
   writeFileSync(join(game, 'addons/workbench_play/map.gd'), 'extends Node2D\n')
-  expect(publishRoom(game, 'lit_room', dim.revision)).toMatchObject({ ok: false, message: expect.stringContaining('방 밝기와 빛') })
+  // The room editor shows the add-on update button beside this message.
+  expect(publishRoom(game, 'lit_room', dim.revision)).toMatchObject({ ok: false, message: expect.stringContaining('방 밝기와 빛'), addonOutdated: true })
   cpSync(scripts, join(game, 'addons/workbench_play'), { recursive: true })
   expect(publishRoom(game, 'lit_room', dim.revision)).toMatchObject({ ok: true, room: { inGame: true } })
   expect(JSON.parse(readFileSync(registered, 'utf8')).brightness).toBe(50)

@@ -1,7 +1,7 @@
 // 로직 검사 with the Gym add-on on and no scene yet (Logic-Setup, V4b review P2): the 주 버튼 is 새 검사 장면, and each
 // 게임과 연결 step keeps its own button on the stage's rows.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
@@ -66,4 +66,68 @@ test('with no scene the connection steps keep their own buttons', async () => {
   await head.getByRole('button', { name: '더 보기' }).click()
   await expect(page.getByRole('menuitem', { name: '전투 장면 고르기', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
+})
+
+test('step 02 says when the game add-on is older than the app and replaces it, naming files the game edited', async () => {
+  const screen = page.getByRole('region', { name: '로직 검사', exact: true })
+  const step = screen.getByRole('list', { name: '게임과 연결' }).getByRole('listitem').nth(1)
+  const addon = join(game, 'addons/workbench_play')
+  const source = join(APP_DIR, '../godot/addons/workbench_play')
+  // An old map.gd (no LIGHT_API) and a combat.gd the game changed.
+  writeFileSync(join(addon, 'map.gd'), readFileSync(join(addon, 'map.gd'), 'utf8').replace(/^const LIGHT_API := \d+$/m, ''))
+  writeFileSync(join(addon, 'combat.gd'), readFileSync(join(addon, 'combat.gd'), 'utf8') + '\n# game change\n')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(step).toContainText('애드온이 옛 판입니다: map.gd')
+  // What the old version cannot do (Opus review P3-2).
+  await expect(step).toContainText('옛 map.gd로는 방 밝기와 빛 내는 프롭을 그리지 못해, 그런 방을 게임에 넣을 수 없습니다.')
+  await expect(step).toContainText('게임에서 고친 파일 combat.gd, map.gd도 앱 것으로 덮습니다.')
+  // The game saves another add-on file after the list was shown: nothing is replaced and the list shows it (astra P1-3).
+  const check = join(addon, 'check.gd')
+  writeFileSync(check, readFileSync(check, 'utf8') + '\n# saved after the warning\n')
+  await step.getByRole('button', { name: '앱 것으로 바꾸기', exact: true }).click()
+  await expect(step).toContainText('확인한 뒤 애드온 파일이 바뀌었습니다.')
+  await expect(step).toContainText('게임에서 고친 파일 check.gd, combat.gd, map.gd도 앱 것으로 덮습니다.')
+  expect(readFileSync(check, 'utf8')).toContain('# saved after the warning')
+  await step.getByRole('button', { name: '앱 것으로 바꾸기', exact: true }).click()
+  const backupNote = /바꾸기 전 애드온은 \.workbench\/addon-backups\/workbench_play-[\w-]+\/workbench_play에 있습니다\. 되돌리려면 게임의 addons\/workbench_play를 이 폴더로 바꾸세요\(Finder에서 숨은 폴더 보기: ⌘⇧\.\)\./
+  await expect(step).toContainText(/애드온을 앱 것으로 바꿨습니다\./)
+  await expect(step).toContainText(backupNote)
+  await expect(step.getByRole('button', { name: '앱 것으로 바꾸기', exact: true })).toHaveCount(0)
+  for (const file of ['map.gd', 'combat.gd', 'check.gd']) expect(readFileSync(join(addon, file), 'utf8')).toBe(readFileSync(join(source, file), 'utf8'))
+  // The row keeps where the old add-on is when the screen is opened again (Opus review P2-1).
+  await page.reload()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '로직 검사', exact: true }).click()
+  await expect(step).toContainText(backupNote)
+  await expect(step).not.toContainText('애드온을 앱 것으로 바꿨습니다.')
+})
+
+test('step 02 reports an update that stopped halfway and puts the old add-on back only when asked', async () => {
+  const screen = page.getByRole('region', { name: '로직 검사', exact: true })
+  const step = screen.getByRole('list', { name: '게임과 연결' }).getByRole('listitem').nth(1)
+  const addon = join(game, 'addons/workbench_play')
+  // An update stopped after moving the old add-on out: journal, old folder in its backup, finished staging, no add-on.
+  writeFileSync(join(addon, 'map.gd'), 'extends Node2D # old\n')
+  const before = readFileSync(join(addon, 'map.gd'), 'utf8')
+  const backup = '.workbench/addon-backups/workbench_play-stopped'
+  const staging = 'addons/.workbench_play-update-stopped'
+  mkdirSync(join(game, backup), { recursive: true })
+  cpSync(join(APP_DIR, '../godot/addons/workbench_play'), join(game, staging), { recursive: true })
+  cpSync(addon, join(game, backup, 'workbench_play'), { recursive: true })
+  rmSync(addon, { recursive: true })
+  const { createHash } = await import('node:crypto')
+  const old = join(game, backup, 'workbench_play')
+  const tree = (folder: string, prefix = ''): Record<string, string> => Object.assign({}, ...readdirSync(folder, { withFileTypes: true }).map((entry) =>
+    entry.isDirectory() ? tree(join(folder, entry.name), `${prefix}${entry.name}/`)
+      : { [prefix + entry.name]: createHash('sha256').update(readFileSync(join(folder, entry.name))).digest('hex') }))
+  writeFileSync(join(game, '.workbench/addon-update.json'), JSON.stringify({ version: 1, staging, backup, before: tree(old) }))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(step).toContainText(`애드온 바꾸기가 중간에 멈췄습니다. 바꾸기 전 애드온은 ${backup}/workbench_play에 있습니다.`)
+  // Reading moved nothing.
+  expect(existsSync(addon)).toBe(false)
+  expect(existsSync(join(game, staging))).toBe(true)
+  await step.getByRole('button', { name: '되돌리기', exact: true }).click()
+  await expect(step).toContainText('바꾸기 전 애드온으로 되돌렸습니다.')
+  expect(readFileSync(join(addon, 'map.gd'), 'utf8')).toBe(before)
+  expect(existsSync(join(game, staging))).toBe(false)
+  expect(existsSync(join(game, '.workbench/addon-update.json'))).toBe(false)
 })
