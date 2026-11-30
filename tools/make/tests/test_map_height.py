@@ -62,7 +62,13 @@ def test_rendered_height_pixels():
                     pixels[x, y] = (96, 80, 64, 255) if x % 2 else (80, 64, 48, 255)
         t = layout["tileSize"]
         corner = Image.new("RGBA", (t, t), (71, 60, 49, 255))
-        actor = {"image": Image.new("RGBA", (3, 4), (255, 0, 0, 255)), "anchor": [1, 3]}
+        sprite = Image.new("RGBA", (16, 4))
+        for y in range(sprite.height):
+            for x in range(sprite.width):
+                sprite.putpixel((x, y), (255, x * 16, 0, 255))
+        actor = {"image": sprite, "anchor": [1, 3]}
+        for entry in layout["actors"]:
+            entry["scale"] = 1.5
         actors = {entry["asset"]: actor for entry in layout["actors"]}
         preview, geometry = render_preview(layout, ground, (), {}, (),
                                            actor_sprites(layout, layout["actors"], actors, {}, grid),

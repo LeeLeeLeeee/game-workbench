@@ -189,6 +189,58 @@ export function hitRoomHeight(tiles: HeightTile[], at: Point): { cell: Point; gr
   return null
 }
 
+export function heightStrokeCells(map: HeightGrid, tiles: HeightTile[], from: Point, to: Point): Point[] {
+  const delta: Point = [to[0] - from[0], to[1] - from[1]]
+  const cuts = new Set([0, 1])
+  const cross = ([x, y]: Point, [u, v]: Point) => x * v - y * u
+  const groundFrom = unprojectHeight(map, from)
+  const groundTo = unprojectHeight(map, to)
+  for (const axis of [0, 1] as const) {
+    const start = groundFrom[axis], end = groundTo[axis]
+    for (let line = Math.max(0, Math.floor(Math.min(start, end)) + 1);
+      line <= map.size[axis] && line < Math.max(start, end); line++) {
+      cuts.add((line - start) / (end - start))
+    }
+  }
+  const [minX, maxX] = [Math.min(from[0], to[0]), Math.max(from[0], to[0])]
+  const [minY, maxY] = [Math.min(from[1], to[1]), Math.max(from[1], to[1])]
+  const candidates: HeightTile[] = []
+  for (const tile of tiles) {
+    const surfaces = tile.surfaces.filter(({ points }) => !(
+      points.every(([x]) => x < minX) || points.every(([x]) => x > maxX) ||
+      points.every(([, y]) => y < minY) || points.every(([, y]) => y > maxY)
+    ))
+    if (!surfaces.length) continue
+    candidates.push({ ...tile, surfaces })
+    for (const { points } of surfaces) for (let i = 0; i < points.length; i++) {
+      const [x, y] = points[i], [u, v] = points[(i + 1) % points.length]
+      const edge: Point = [u - x, v - y]
+      const divisor = cross(delta, edge)
+      if (divisor === 0) continue
+      const offset: Point = [x - from[0], y - from[1]]
+      const t = cross(offset, edge) / divisor
+      const alongEdge = cross(offset, delta) / divisor
+      if (t > 0 && t < 1 && alongEdge >= 0 && alongEdge <= 1) cuts.add(t)
+    }
+  }
+  // The topmost surface can change only at a projected tile or face boundary.
+  const stairs = new Set(map.stairs.map(({ cell }) => cell.join()))
+  const cells = new Map<string, Point>()
+  const sample = (t: number) => {
+    const at: Point = [from[0] + t * delta[0], from[1] + t * delta[1]]
+    const raised = hitRoomHeight(candidates, at)
+    const ground = unprojectHeight(map, at)
+    const cell: Point = raised?.cell ?? [Math.floor(ground[0]), Math.floor(ground[1])]
+    if (inside(map, cell) && (raised || (!heightLevel(map, ...cell) && !stairs.has(cell.join())))) cells.set(cell.join(), cell)
+  }
+  const edges = [...cuts].sort((a, b) => a - b)
+  for (let i = 1; i < edges.length; i++) {
+    if (edges[i] - edges[i - 1] > 1e-9) sample((edges[i - 1] + edges[i]) / 2)
+  }
+  sample(1)
+  return [...cells.values()]
+}
+
 export function stairChoices(map: HeightGrid, [x, y]: Point): MapStair['up'][] {
   const grid = heightGrid(map)
   const level = grid.level([x, y])

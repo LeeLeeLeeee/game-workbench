@@ -1099,6 +1099,23 @@ async function raisedPoint([x, y]: Point, rise = 0): Promise<Point> {
   return [board.x + left, board.y + top]
 }
 
+test('paints only the visible cells crossed by a stroke onto a three-level top', async () => {
+  copyWallRoom(appDir, game, true)
+  await restart()
+  await openWallRoom()
+  await roomButton('높이').click()
+  await roomButton('3단').click()
+  await page.mouse.click(...await raisedPoint([6.5, 6.5]))
+  await expect.poll(() => mapHeight(wallDraft())?.heights[6][6]).toBe('3')
+  await roomButton('통행').click()
+  const [x, y] = await raisedPoint([6, 6], 48)
+  await page.mouse.move(x, y - 1)
+  await page.mouse.down()
+  await page.mouse.move(x, y + 1)
+  await page.mouse.up()
+  await expect.poll(() => wallDraft().passEdits.map(({ x, y }) => [x, y])).toEqual([[2, 2], [6, 6]])
+})
+
 test('paints room height and stairs and validates the whole room in either edit order', async ({}, testInfo) => {
   copyWallRoom(appDir, game, true)
   const installed = join(registeredRoomPath(game, wallRoom), 'map.json')
@@ -1125,6 +1142,26 @@ test('paints room height and stairs and validates the whole room in either edit 
   await click([3.5, 3.5])
   const stair = (up: MapStair['up']) => [{ cell: [3, 3], up }]
   await expect.poll(() => mapHeight(wallDraft())?.stairs).toEqual(stair('N'))
+  await flat.uncheck()
+  const flatLabels = await page.evaluate(async () => {
+    const labels: string[] = []
+    const draw = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (...args) {
+      if (this.canvas.classList.contains('room-overlay')) labels.push(args[0])
+      draw.call(this, ...args)
+    }
+    const flat = [...document.querySelectorAll('label')].find((label) => label.textContent?.includes('평면으로 보기'))
+    flat?.querySelector('input')?.click()
+    await new Promise(requestAnimationFrame)
+    CanvasRenderingContext2D.prototype.fillText = draw
+    return labels
+  })
+  expect(flatLabels).toContain('1')
+  expect(flatLabels).toContain('0↗')
+  const directions = await room().getByRole('group', { name: /계단 방향/ }).boundingBox()
+  const board = await room().getByLabel('방 칸 편집').boundingBox()
+  expect(directions && board && (directions.x + directions.width <= board.x || directions.x >= board.x + board.width ||
+    directions.y + directions.height <= board.y || directions.y >= board.y + board.height)).toBe(true)
   await expect(roomButton('↗ 북향')).toHaveAttribute('aria-pressed', 'true')
   await roomButton('↖ 서향').click()
   await expect.poll(() => mapHeight(wallDraft())?.stairs).toEqual(stair('W'))

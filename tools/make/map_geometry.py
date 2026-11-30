@@ -419,12 +419,21 @@ def render_ground(s, terrain, terrains, sets, seed=1):
     return base, [{"a": a, "b": b} for a, b in sorted(missing)], len(junctions)
 
 
-def scaled_sprite(image, scale):
+def scaled_sprite(image, scale, *, exact_centers=False):
     from PIL import Image
     if scale == 1:
         return image
     size = tuple(max(1, math.floor(value * scale + .5)) for value in image.size)
-    return image.resize(size, Image.Resampling.NEAREST)
+    if not exact_centers:
+        return image.resize(size, Image.Resampling.NEAREST)
+    # Match the TypeScript preview at exact source-pixel boundaries.
+    width, height = size
+    xs = [(2 * x + 1) * image.width // (2 * width) for x in range(width)]
+    ys = [(2 * y + 1) * image.height // (2 * height) for y in range(height)]
+    pixels = image.load()
+    resized = Image.new(image.mode, size)
+    resized.putdata([pixels[x, y] for y in ys for x in xs])
+    return resized
 
 
 def actor_sprites(s, placements, actors, feet, heights=None):
@@ -438,7 +447,7 @@ def actor_sprites(s, placements, actors, feet, heights=None):
         scale = entry["scale"]
         rise = heights.at((x, y)) if heights else 0
         order = (0, 0 if s["view"] == "side" else height_sort_y(y, rise), entry["order"])
-        yield order, math.floor(x - ax * scale + .5), math.floor(y - rise - ay * scale + .5), scaled_sprite(actor["image"], scale)
+        yield order, math.floor(x - ax * scale + .5), math.floor(y - rise - ay * scale + .5), scaled_sprite(actor["image"], scale, exact_centers=heights is not None)
 
 
 def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), palette=(), actor_feet=(), heights=None, corner=None):
@@ -452,7 +461,7 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), pa
         ax, ay = prop["anchor"]
         dx, dy = p.get("offset", (0, 0))
         scale = p.get("scale", 1)
-        image = scaled_sprite(prop["image"], scale)
+        image = scaled_sprite(prop["image"], scale, exact_centers=heights is not None)
         sort_y = py + ay + dy
         layer = (1 if p.get("front", False) else -2) if s["view"] == "side" else 0
         rise = heights.level((p["x"], p["y"])) * heights.step if heights else 0

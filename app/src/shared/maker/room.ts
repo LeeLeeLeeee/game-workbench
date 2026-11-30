@@ -43,7 +43,10 @@ export interface RoomRegistrationMigration {
   approval?: string
 }
 
-export type RoomOpen = RoomSnapshot | { readOnly: string; originalPreview: string | null }
+export interface RoomLayoutChoice { revision: string; source: 'made' | 'installed' }
+
+export type RoomOpen = RoomSnapshot | { readOnly: string; originalPreview: string | null } |
+  { layoutChoice: { revision: string; madeVersion: number; installedVersion: number } }
 
 export interface RoomSnapshot {
   revision: string

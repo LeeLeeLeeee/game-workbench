@@ -118,6 +118,10 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     if (registeredRoom && view.job.steps.length === 1 && !view.job.steps[0].outputs.length) return needsMaterials
     if (registration) {
       if (registration.state === 'current') return needsMaterials
+      if (registration.nextAction === 'preview-height-room' && registration.reason) {
+        const reason = registration.reason
+        return at({ ...item(target, 'stopped', title, reason, run, updatedAt), short: '확인 장면까지만', blockedReason: reason })
+      }
       if (registration.state === 'blocked') return blocked(registration.reason ?? '등록이 막혔습니다',
         registration.nextAction === 'restore-character-basis' ? CHARACTER_BASIS_NEXT_STEP
           : registration.nextAction === 'review-room-passage' ? '방 편집 화면을 여세요' : '등록 미리보기에서 경로를 확인하세요')

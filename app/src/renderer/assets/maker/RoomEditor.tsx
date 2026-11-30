@@ -1,10 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapHeightRegistrationMessage, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
-import { heightGrid, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight } from '../../../shared/maker/heightGeometry'
+import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomFrame, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomFrame, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
@@ -129,7 +129,7 @@ export function RoomEditor(props: EditorProps) {
   const [reloadNotice, setReloadNotice] = useState('')
   const [migrating, setMigrating] = useState(false)
   const room = loaded?.attempt === attempt ? loaded.room : null
-  const editable = room && !('readOnly' in room) ? room : null
+  const editable = room && 'placement' in room ? room : null
   const migration = editable?.registrationMigration
   const migrationMaterials = migration ? editable?.changedMaterials : undefined
   async function migrateRegistration(approval: string) {
@@ -159,7 +159,7 @@ export function RoomEditor(props: EditorProps) {
   const [restored, setRestored] = useState<{ attempt: number; room: RoomSnapshot; generation: number } | null>(null)
   async function recover(draft: string, choice?: RoomRecoveryChoice) {
     const room = await window.wb.makerRoomOpen(gameId, name, draft, choice)
-    if ('readOnly' in room) {
+    if (!('placement' in room)) {
       setLoaded({ attempt, room })
       return
     }
@@ -168,6 +168,30 @@ export function RoomEditor(props: EditorProps) {
   const recovery = restored?.attempt === attempt ? restored : null
   if (created) return <RoomEditor key={created} gameId={gameId} name={created} onNewRoomAsset={props.onNewRoomAsset}
     onOpenMaterial={props.onOpenMaterial} onBack={() => { setCreated(null); reload() }} />
+  if (room && 'layoutChoice' in room) {
+    const { revision, madeVersion, installedVersion } = room.layoutChoice
+    const openLayout = async (source: RoomLayoutChoice['source']) => {
+      setMigrating(true)
+      try {
+        const selected = await window.wb.makerRoomOpen(gameId, name, undefined, undefined, { revision, source })
+        setLoaded({ attempt, room: selected })
+      } catch (error) {
+        setProblem({ attempt, message: errorText(error) })
+      } finally {
+        setMigrating(false)
+      }
+    }
+    return <div className="review-screen" role="region" aria-label="방 편집">
+      <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name} />
+      {tabs && <ViewBar>{tabs}</ViewBar>}
+      <div className="room-message">
+        <p>제작본과 게임에 넣은 배치의 맵 형식이 다릅니다. 작업을 이어갈 배치를 고르세요.</p>
+        <Button disabled={migrating} onClick={() => void openLayout('made')}>제작본 열기 · 맵 {madeVersion}판</Button>
+        <Button disabled={migrating} onClick={() => void openLayout('installed')}>설치본 열기 · 맵 {installedVersion}판</Button>
+        {problem?.attempt === attempt && <p role="alert">{problem.message} <Button onClick={() => reload()}>다시 읽기</Button></p>}
+      </div>
+    </div>
+  }
   if (room && 'readOnly' in room) return <div className="review-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name} />
     {tabs && <ViewBar>{tabs}</ViewBar>}
@@ -285,7 +309,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [unreadableDraft, setUnreadableDraft] = useState('')
   const [session] = useState(() => crypto.randomUUID())
   const history = useRef<{ undo: RoomPlacement[]; redo: RoomPlacement[] }>({ undo: [], redo: [] })
-  const stroke = useRef<{ pointer: number; point: Point | null; remembered: boolean } | null>(null)
+  const stroke = useRef<{ pointer: number; point: Point | null; screen: Point; remembered: boolean } | null>(null)
   const latest = useRef(initial.placement)
   const save = useRef({ revision: initial.revision, base: initial.placement, pending: [] as EditTask[], running: false, blocked: false, draft: '' })
   const footprints = useMemo(() => roomFootprints(initial.props), [initial.props])
@@ -664,7 +688,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (!cell) return
     event.currentTarget.setPointerCapture(event.pointerId)
     if (tool === 'wall') setWallSkipped([])
-    stroke.current = { pointer: event.pointerId, point: cell, remembered: false }
+    stroke.current = { pointer: event.pointerId, point: cell, screen: at, remembered: false }
     paint([cell])
   }
   function move(event: PointerEvent<HTMLCanvasElement>) {
@@ -676,10 +700,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
     const active = stroke.current
     if (!active || active.pointer !== event.pointerId || editablePlacements || locked) return
-    if (point && (point[0] !== active.point?.[0] || point[1] !== active.point?.[1])) {
+    if (stageMap.version === 3) {
+      const cells = heightStrokeCells(stageMap, heightTiles, active.screen, at)
+        .filter(([x, y]) => x !== active.point?.[0] || y !== active.point?.[1])
+      if (cells.length) paint(cells)
+    } else if (point && (point[0] !== active.point?.[0] || point[1] !== active.point?.[1])) {
       paint(active.point ? mapLine(active.point, point) : [point])
     }
     active.point = point
+    active.screen = at
   }
   function dragged(current: RoomPlacement, at: Point, drag: NonNullable<typeof draggingItem.current>) {
     const [dx, dy] = drag.offset
@@ -1229,6 +1258,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             <Button aria-pressed={heightBrush === 'stair'} disabled={locked || !validFaces}
               onClick={() => setHeightBrush('stair')}>계단</Button>
             <p className="room-tool-hint">단의 남쪽이나 동쪽에 계단과 그 앞 평지 한 칸을 두세요. 두 단을 내리려면 계단 사이에 중간 높이 평지 한 칸이 필요합니다.</p>
+            {stair && directionChoices.length > 1 && <div className="room-stair-directions"
+              role="group" aria-label={`${cellLabel(stair.cell)} 계단 방향`}>
+              {directionChoices.map((up) => <Button key={up} aria-pressed={stair.up === up} disabled={locked}
+                onClick={() => {
+                  const current = latest.current
+                  if (current.version !== 3 || stair.up === up) return
+                  updatePlacement({ ...current, stairs: current.stairs.map((entry) => entry.cell.join() === stair.cell.join() ? { ...entry, up } : entry) })
+                }}>{up === 'N' ? '↗ 북향' : '↖ 서향'}</Button>)}
+            </div>}
             {reachability && <HeightReachability {...reachability} />}
           </> : tool === 'terrain' ? <>
           <h2>지형</h2>
@@ -1306,7 +1344,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 style={{ left: guideAt[0] * zoom, top: (guideAt[1] - referenceHeight) * zoom, height: referenceHeight * zoom }}>
                 <span className="room-height-guide-label">기준 키 {referenceHeight}px</span>
               </span>}
-              <RoomOverlay map={stageMap} zoom={zoom} above={above} showPass={showPass} showHeights={tool === 'height'}
+              <RoomOverlay map={stageMap} zoom={zoom} above={above} showPass={showPass} heightLabels={tool === 'height' ? map : null}
                 heightTiles={heightTiles} closedEdges={closedEdges} unreachable={reachability?.available && (tool === 'height' || showPass) ? reachability.cells : null} tabIndex={0}
                 aria-describedby={stageHintId} onKeyDown={stageKeys}
                 onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) setKeyboardCell(hover ?? [0, 0]) }}
@@ -1325,17 +1363,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   event.preventDefault()
                   dropAsset(mapPoint(event))
                 }} />
-              {tool === 'height' && stair && directionChoices.length > 1 && <div className="room-stair-directions"
-                role="group" aria-label={`${cellLabel(stair.cell)} 계단 방향`}
-                style={{ left: roomCellFoot(map, stair.cell)[0] * zoom,
-                  top: (roomCellFoot(map, stair.cell)[1] - heightCellRise(stageMap, stair.cell)) * zoom }}>
-                {directionChoices.map((up) => <Button key={up} aria-pressed={stair.up === up} disabled={locked}
-                  onClick={() => {
-                    const current = latest.current
-                    if (current.version !== 3 || stair.up === up) return
-                    updatePlacement({ ...current, stairs: current.stairs.map((entry) => entry.cell.join() === stair.cell.join() ? { ...entry, up } : entry) })
-                  }}>{up === 'N' ? '↗ 북향' : '↖ 서향'}</Button>)}
-              </div>}
             </div>
           </div>
         </div>
@@ -1513,8 +1540,8 @@ function HeightReachability({ players, available, cells }: { players: boolean; a
     : `${start}에서 모든 걸음 칸에 갈 수 있습니다.`}</p>
 }
 
-function RoomOverlay({ map, zoom, above, showPass, showHeights, heightTiles, closedEdges, unreachable, ...handlers }: {
-  map: RoomPlacement; zoom: number; above: number; showPass: boolean; showHeights: boolean
+function RoomOverlay({ map, zoom, above, showPass, heightLabels, heightTiles, closedEdges, unreachable, ...handlers }: {
+  map: RoomPlacement; zoom: number; above: number; showPass: boolean; heightLabels: RoomPlacement | null
   heightTiles: ReturnType<typeof heightTileSurfaces>; closedEdges: [Point, Point][]; unreachable: Point[] | null
   tabIndex: number
   'aria-describedby': string
@@ -1536,7 +1563,7 @@ function RoomOverlay({ map, zoom, above, showPass, showHeights, heightTiles, clo
     const ctx = canvas.current?.getContext('2d')
     if (!ctx) return
     ctx.clearRect(0, 0, width, height + above)
-    if (!showPass && !showHeights && !unreachable?.length) return
+    if (!showPass && !heightLabels && !unreachable?.length) return
     ctx.save()
     ctx.translate(0, above)
     const h = mapTileHeight(map)
@@ -1544,7 +1571,7 @@ function RoomOverlay({ map, zoom, above, showPass, showHeights, heightTiles, clo
     const raised = new Set(heightTiles.map(({ cell }) => cell.join()))
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.font = `${Math.max(7, Math.floor(h * (showHeights ? 0.7 : 0.8)))}px monospace`
+    ctx.font = `${Math.max(7, Math.floor(h * (heightLabels ? 0.7 : 0.8)))}px monospace`
     const shape = (points: Point[]) => {
       ctx.beginPath()
       ctx.moveTo(...points[0])
@@ -1556,14 +1583,17 @@ function RoomOverlay({ map, zoom, above, showPass, showHeights, heightTiles, clo
       shape(points)
       ctx.fill()
     }
+    const arrows = new Map(heightLabels?.version === 3
+      ? heightLabels.stairs.map(({ cell, up }) => [cell.join(), up === 'N' ? '↗' : '↖'])
+      : [])
     const labelCell = (cell: Point) => {
       const [x, y] = cell
-      const label = showHeights ? String(map.version === 3 ? heightLevel(map, x, y) : 0) :
+      const label = heightLabels ? `${heightLabels.version === 3 ? heightLevel(heightLabels, x, y) : 0}${arrows.get(cell.join()) ?? ''}` :
         showPass && map.pass[y][x] !== '.' ? (map.pass[y][x] === '=' ? '=' : '×') : ''
       if (!label) return
       const [cx, cy] = roomCellFoot(map, cell)
       const at = cy - heightCellRise(map, cell)
-      if (showHeights || map.version === 3) {
+      if (heightLabels || map.version === 3) {
         ctx.strokeStyle = '#1c1516'
         ctx.lineWidth = 2
         ctx.strokeText(label, cx, at)
@@ -1617,7 +1647,7 @@ function RoomOverlay({ map, zoom, above, showPass, showHeights, heightTiles, clo
       ctx.stroke()
     }
     ctx.restore()
-  }, [map, width, height, above, showPass, showHeights, heightTiles, closedEdges, unreachable])
+  }, [map, width, height, above, showPass, heightLabels, heightTiles, closedEdges, unreachable])
   return <canvas ref={canvas} className="room-overlay" aria-label="방 칸 편집" width={width}
     height={height + above} style={{ width: width * zoom, height: (height + above) * zoom, top: -above * zoom }}
     onPointerCancel={handlers.onLostPointerCapture} {...handlers} />

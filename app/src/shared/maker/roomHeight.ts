@@ -44,27 +44,37 @@ export const heightLevel = (height: Pick<MapHeight, 'heights'>, x: number, y: nu
 const stairDelta = (up: MapStair['up']): Point => up === 'N' ? [0, -1] : [-1, 0]
 const coordinate = (x: number, y: number) => `(${x}, ${y})`
 
+type RoomHeightIssue = { message: string } & (
+  { kind: 'height' } | { kind: 'wall'; cell: Point } | { kind: 'prop'; index: number } | { kind: 'exit'; id: string }
+)
+
 export function roomHeightProblem(map: EditableMap, footprints: Readonly<Record<string, Point>>,
   wallSets: Readonly<Record<string, { height: number; lowHeight: number }>>, checkFaces = true): string | undefined {
+  return roomHeightIssue(map, footprints, wallSets, checkFaces)?.message
+}
+
+export function roomHeightIssue(map: EditableMap, footprints: Readonly<Record<string, Point>>,
+  wallSets: Readonly<Record<string, { height: number; lowHeight: number }>>, checkFaces = true): RoomHeightIssue | undefined {
   if (map.version !== 3) return
   const [cols, rows] = map.size
   const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < cols && y < rows
   const stairs = new Map(map.stairs.map((stair) => [stairKey(stair.cell), stair]))
-  const exits = new Set(map.exits.map(({ cell }) => stairKey(cell)))
+  const exits = new Map(map.exits.map(({ cell, id }) => [stairKey(cell), id]))
   const level = (x: number, y: number) => heightLevel(map, x, y)
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const stair = stairs.get(stairKey([x, y]))
       const k = level(x, y)
       if (!k && !stair) continue
-      if (map.walls[y][x]) return `${coordinate(x, y)}에 벽이 있습니다. 벽을 지우거나 이 칸의 높이와 계단을 지우세요.`
-      if (exits.has(stairKey([x, y]))) return `${coordinate(x, y)}에 출구가 있습니다. 출구를 옮기거나 이 칸의 높이와 계단을 지우세요.`
+      if (map.walls[y][x]) return { kind: 'wall', cell: [x, y], message: `${coordinate(x, y)}에 벽이 있습니다. 벽을 지우거나 이 칸의 높이와 계단을 지우세요.` }
+      const exit = exits.get(stairKey([x, y]))
+      if (exit) return { kind: 'exit', id: exit, message: `${coordinate(x, y)}에 출구가 있습니다. 출구를 옮기거나 이 칸의 높이와 계단을 지우세요.` }
       if (stair) {
         const [dx, dy] = stairDelta(stair.up)
         const landing = (a: number, b: number, expected: number) =>
           inside(a, b) && level(a, b) === expected && !stairs.has(stairKey([a, b]))
         if (k >= rules.maxLevel || !landing(x + dx, y + dy, k + 1) || !landing(x - dx, y - dy, k)) {
-          return `${coordinate(x, y)}의 계단 위에는 한 단 높은 평지, 아래에는 같은 높이의 평지 한 칸을 두세요.`
+          return { kind: 'height', message: `${coordinate(x, y)}의 계단 위에는 한 단 높은 평지, 아래에는 같은 높이의 평지 한 칸을 두세요.` }
         }
       }
       for (const [a, b] of [[x + 1, y], [x, y + 1]]) {
@@ -74,24 +84,24 @@ export function roomHeightProblem(map: EditableMap, footprints: Readonly<Record<
         const set = (Object.hasOwn(wallSets, name) ? wallSets[name] : undefined) ?? map.wallSets.find((entry) => entry.name === name)
         const h = (k + (stair ? 1 : 0)) * map.heightStep
         if (!set || (variant === 'low' ? set.lowHeight : set.height) > h) {
-          return `${coordinate(a, b)}의 벽이 ${coordinate(x, y)}의 단·계단보다 높습니다. 앞쪽 벽을 낮추거나 지우세요.`
+          return { kind: 'wall', cell: [a, b], message: `${coordinate(a, b)}의 벽이 ${coordinate(x, y)}의 단·계단보다 높습니다. 앞쪽 벽을 낮추거나 지우세요.` }
         }
       }
     }
   }
-  for (const { name, x, y } of map.props) {
+  for (const [index, { name, x, y }] of map.props.entries()) {
     const [width, length] = Object.hasOwn(footprints, name) ? footprints[name] : [1, 1]
     const k = level(x, y)
     for (let b = y; b < Math.min(rows, y + length); b++) {
       for (let a = x; a < Math.min(cols, x + width); a++) {
         if (stairs.has(stairKey([a, b])) || level(a, b) !== k) {
-          return `${coordinate(a, b)}의 ${name} 프롭을 계단이 없는 같은 높이의 칸으로 옮기세요.`
+          return { kind: 'prop', index, message: `${coordinate(a, b)}의 ${name} 프롭을 계단이 없는 같은 높이의 칸으로 옮기세요.` }
         }
       }
     }
   }
   const faces = Object.hasOwn(wallSets, map.heightFaces) ? wallSets[map.heightFaces] : undefined
-  if (checkFaces && faces?.lowHeight !== map.heightStep) return `낮은 조각 높이가 ${map.heightStep}px인 벽 세트를 단과 계단의 옆면으로 고르세요.`
+  if (checkFaces && faces?.lowHeight !== map.heightStep) return { kind: 'height', message: `낮은 조각 높이가 ${map.heightStep}px인 벽 세트를 단과 계단의 옆면으로 고르세요.` }
 }
 
 export function isLoweringHeight(before: EditableMap, next: EditableMap): boolean {

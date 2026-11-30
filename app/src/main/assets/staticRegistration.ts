@@ -212,7 +212,7 @@ export function readMapRegistrationVersions(game: string, maker: string, dir: st
     let data: unknown
     try { data = JSON.parse(bytes.toString('utf8')) } catch { continue }
     const reason = mapRegistrationVersionProblem(data)
-    if (reason) return { checks, reason, nextAction: unsupportedMapVersion(data) ? 'update-workbench' as const : undefined }
+    if (reason) return { checks, reason, nextAction: unsupportedMapVersion(data) ? 'update-workbench' as const : 'preview-height-room' as const }
   }
   return { checks }
 }

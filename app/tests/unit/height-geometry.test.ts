@@ -42,7 +42,9 @@ describe('shared height fixtures', () => {
   })
 
   it.each([['map.json', map32], ['map-18.json', map18]] as const)('matches Python preview pixels for %s', (file, fixture) => {
-    const room = { ...layout(fixture), shadowPalette: ['#302820', '#605040', '#dfcbaa'] }
+    const map = layout(fixture)
+    const room = { ...map, actors: map.actors.map((actor) => ({ ...actor, scale: 1.5 })),
+      shadowPalette: ['#302820', '#605040', '#dfcbaa'] }
     const ground = roomImage(...room.ground.size)
     for (let y = 0; y < ground.height; y++) for (let x = 0; x < ground.width; x++) {
       const [a, b] = unprojectHeight(room, [x + 0.5, y + 0.5])
@@ -52,8 +54,8 @@ describe('shared height fixtures', () => {
     }
     const corner = roomImage(room.tileSize, room.tileSize)
     for (let i = 0; i < corner.data.length; i += 4) corner.data.set([71, 60, 49, 255], i)
-    const actor = roomImage(3, 4)
-    for (let i = 0; i < actor.data.length; i += 4) actor.data.set([255, 0, 0, 255], i)
+    const actor = roomImage(16, 4)
+    for (let i = 0; i < actor.data.length; i += 4) actor.data.set([255, (i / 4 % actor.width) * 16, 0, 255], i)
     const walls = { [room.heightFaces]: { lowHeight: room.heightStep, height: room.tileSize,
       masks: { 65: 0 }, fallback: 0, high: {}, low: { 0: corner } } }
     const actors = Object.fromEntries(room.actors.map(({ asset }) => [asset,
