@@ -62,6 +62,23 @@ it('handles a preexisting room and detects a material added after publication', 
   expect(changedRoomMaterials(game, { ...map, materialRevisions: baseline })).toEqual([{ kind: 'tileset', name: 'floor_tiles' }])
 })
 
+it('detects changed variant pixels and weights for an installed floor', () => {
+  const metadata = (weights: number[]) => JSON.stringify({
+    layout: 47, variants: { file: 'variants.png', upper: 1, lower: 0, weights: { upper: weights, lower: [1] } }
+  })
+  registered('floor_tiles', 'tileset.json', metadata([1, 1]))
+  registered('floor_tiles', 'variants.png', 'first variant')
+  const before = { ...map, materialRevisions: captureRoomMaterialRevisions(game, map) }
+  expect(before.materialRevisions.tilesets.floor_tiles).toEqual(expect.stringMatching(/^[0-9a-f]{64}$/))
+  registered('floor_tiles', 'variants.png', 'repainted variant')
+  expect(changedRoomMaterials(game, before)).toEqual([{ kind: 'tileset', name: 'floor_tiles' }])
+  const repainted = { ...map, materialRevisions: captureRoomMaterialRevisions(game, map) }
+  registered('floor_tiles', 'tileset.json', metadata([1, 0]))
+  expect(changedRoomMaterials(game, repainted)).toEqual([{ kind: 'tileset', name: 'floor_tiles' }])
+  rmSync(join(game, 'assets/characters/floor_tiles/variants.png'))
+  expect(captureRoomMaterialRevisions(game, map).tilesets.floor_tiles).toBeNull()
+})
+
 it('uses completed registration dates for older rooms without a material baseline', () => {
   const initial = '2026-11-20T00:00:00.000Z'
   const installed = '2026-11-21T00:00:00.000Z'

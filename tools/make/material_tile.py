@@ -14,7 +14,7 @@ from PIL import Image
 
 import status
 from kinds import finalize
-from material_geometry import edges, fits_check, seam_scores
+from material_geometry import edges, fits_check, seam_scores, variant_difference, variant_minimum
 from pixel import load_rgba
 
 STEP = "05-material"
@@ -53,8 +53,8 @@ def identical_edges(tiles, repeat="both"):
 
 
 def variants_check(tiles):
-    minimum = max(4, int(np.ceil((tiles[0].shape[0] - 2) ** 2 * 0.015)))
-    differences = [int((np.abs(a[1:-1, 1:-1, :3].astype(float) - b[1:-1, 1:-1, :3]).max(-1) >= 8).sum())
+    minimum = variant_minimum((tiles[0].shape[0] - 2) ** 2)
+    differences = [variant_difference(a[1:-1, 1:-1, :3], b[1:-1, 1:-1, :3])
                    for i, a in enumerate(tiles) for b in tiles[i + 1:]]
     ok = not differences or min(differences) >= minimum
     return {"id": "variants", "ok": ok, "severity": "pass" if ok else "warning",

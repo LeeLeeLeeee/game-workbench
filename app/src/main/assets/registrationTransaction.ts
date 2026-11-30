@@ -7,7 +7,7 @@ import { basename, dirname, join } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
 import type { GameEntry, GameSettings, MaterialRecoveryChoice, MaterialRecoveryConflict } from '../../shared/types'
 import { isRecord, normalizeSettings, readSettings, writeSettings } from '../workbench'
-import { emptyRegistrationDirectory, hasStaticRegistration, registrationHash, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
+import { characterMotionSheets, emptyRegistrationDirectory, hasStaticRegistration, registrationHash, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
 import {
   matchingMarker, registrationSiblings, parseV2, pendingRegistration, REGISTRATION_JOURNALS, REGISTRATION_MARKER, registrationId, registrationRecordPath, registrationWorkPath, validHash,
   type RegistrationV2
@@ -67,6 +67,7 @@ export type RegistrationTransaction = {
   settingsHash: string | null
   statusHash: string | null
   makerLayoutHash: string | null
+  basisMotionSheets?: string[]
   destination: 'empty' | 'absent' | 'existing'
 }
 export const registrationJsonBytes = (value: unknown) => Buffer.from(JSON.stringify(value, null, 2) + '\n')
@@ -458,7 +459,16 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
       throw new Error(`같은 ID의 등록 에셋이 이미 있습니다: ${dir}`)
     }
   }
+  const checkMotionSheets = () => {
+    const { basisMotionSheets } = tx
+    if (!basisMotionSheets) return
+    const current = characterMotionSheets(game, dir)
+    if (current.length !== basisMotionSheets.length || current.some((motion, index) => motion !== basisMotionSheets[index])) {
+      throw new Error(`등록을 준비한 뒤 동작 PNG가 바뀌었습니다: ${current.join(', ')}`)
+    }
+  }
   checkDestination()
+  checkMotionSheets()
   checkHash(game, registrationRecordPath(maker), tx.previousHash)
   checkHash(game, maker + '/status.json', tx.statusHash)
   checkHash(game, maker + '/asset.json', tx.makerLayoutHash)
@@ -515,6 +525,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   }
   const verify = () => {
     checkParents(game, parents)
+    checkMotionSheets()
     checkHash(game, registrationRecordPath(maker), tx.previousHash)
     for (const file of tx.checks) checkHash(game, file.path, file.hash)
   }
@@ -730,7 +741,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
   const recordPath = registrationRecordPath(maker)
   checkHash(game, work + '/staged/record', journal.nextHash)
   const next = parseV2(registrationJson(game, work + '/staged/record'), maker, asset)
-  if (next.dir !== dir || !hasStaticRegistration(next.kind) || next.registrationId !== parts[2] ||
+  if (next.dir !== dir || !(hasStaticRegistration(next.kind) || next.kind === 'character') || next.registrationId !== parts[2] ||
       next.transactionId !== parts[3] || next.revision !== journal.previousRevision + 1) throw new Error(`등록 세대를 확인하세요: ${path}`)
   const currentHash = registrationHash(game, recordPath)
   const adoption = journal.adoption

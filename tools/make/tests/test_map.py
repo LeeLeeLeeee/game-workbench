@@ -138,6 +138,36 @@ def test_quarter_map_embeds_the_production_palette_for_packaged_shadows(map_dir)
     assert read(map_dir / "05-map/placement.json")["shadowPalette"] == colors
 
 
+@pytest.mark.parametrize("source", ["work", "maker", "game"])
+def test_unknown_map_version_keeps_files_byte_for_byte(map_dir, source, capsys):
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    capsys.readouterr()
+    installed = map_dir.parents[2] / "assets/characters/village/map.json"
+    layout = map_dir / "05-map/placement.json"
+    output = map_dir / "map.json"
+    path = {"work": layout, "maker": output, "game": installed}[source]
+    newer = {**read(layout if source == "work" else output), "version": 3, "heights": [[1]], "exits": [{"id": "east", "cell": [7, 0]}]}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(newer, indent=4) + "\n", encoding="utf-8")
+    decide(map_dir, "redo")
+    paths = [map_dir / name for name in ("status.json", "05-map/placement.json", "map.json", "map-ground.png", "map-preview.png")]
+    if source == "game":
+        paths.append(installed)
+    before = [path.read_bytes() for path in paths]
+    assert map_tool.run(map_dir, no_props=True) == 1
+    guidance = "이 방 형식을 지원하는 최신 Workbench로 업데이트한 뒤 방을 다시 여세요."
+    message = capsys.readouterr().out
+    assert "지원하지 않는 맵 형식(3판)" in message
+    assert guidance in message
+    assert [path.read_bytes() for path in paths] == before
+
+    stop = status.prepare(map_dir)["stop"]
+    assert "지원하지 않는 맵 형식(3판)" in stop
+    assert guidance in stop
+    assert [path.read_bytes() for path in paths] == before
+
+
 def test_classification_uses_nearest_rgb_and_stable_ties():
     source = Image.fromarray(np.array([[(33, 79, 33), (130, 81, 48), (80, 80, 40)]], np.uint8))
     assert classify(source, TERRAINS) == [["grass", "dirt", "grass"]]

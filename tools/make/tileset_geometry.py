@@ -21,6 +21,7 @@ def valid_settings(s):
         import re
         return m.get("source") == "asset" and isinstance(m.get("name"), str) and re.fullmatch(r"[a-z][a-z0-9_]{1,31}", m["name"]) is not None
     return (type(s.get("layout")) is int and s["layout"] in (16, 47) and s.get("view") in ("side", "top-down", "quarter")
+            and ("variantPatch" not in s or s["layout"] == 47 and s["variantPatch"] is True)
             and material(s.get("upper")) and material(s.get("lower")))
 
 
@@ -29,6 +30,38 @@ def valid_fix(s, edits):
     lowest = -1 if s["layout"] == 47 else 0
     return (isinstance(edits, dict) and set(edits) == {"tiles"} and isinstance(tiles, list) and 0 < len(tiles) <= s["layout"] - lowest
             and all(type(i) is int and lowest <= i < s["layout"] for i in tiles) and len(set(tiles)) == len(tiles))
+
+
+def valid_variant_weights(weights, count):
+    return (isinstance(weights, list) and len(weights) == count + 1
+            and all(type(weight) is int and weight >= 0 for weight in weights)
+            and 0 < sum(weights) <= RULES["variants"]["maxWeightSum"])
+
+
+def valid_variants(value):
+    if not isinstance(value, dict) or value.get("file") != "variants.png" or not isinstance(value.get("weights"), dict):
+        return False
+    counts = [value.get(side) for side in ("upper", "lower")]
+    return (all(type(count) is int and 0 <= count <= RULES["variants"]["limit"] for count in counts)
+            and sum(counts) > 0
+            and all(valid_variant_weights(value["weights"].get(side), count) for side, count in zip(("upper", "lower"), counts)))
+
+
+def choose_variant(seed, x, y, weights):
+    rule = RULES["variants"]["hash"]
+    a, b = rule["multipliers"]
+    first, second, third = rule["shifts"]
+    mask = 2**32 - 1
+    value = (seed ^ (x * rule["x"]) ^ (y * rule["y"])) & mask
+    value = ((value ^ (value >> first)) * a) & mask
+    value = ((value ^ (value >> second)) * b) & mask
+    value ^= value >> third
+    roll = math.floor(value / 2**32 * sum(weights))
+    for index, weight in enumerate(weights):
+        roll -= weight
+        if roll < 0:
+            return index
+    return 0
 
 
 def normalize_blob(mask):
@@ -74,6 +107,27 @@ def position(s, x, y):
     return (math.floor((x - y + rows - 1) * w / 2 + .5), math.floor((x + y) * h / 2 + .5)) if s["view"] == "quarter" else (x * w, y * h)
 
 
+def sample_canvas(s):
+    width, height = canvas(s)
+    if not s.get("variantPatch"):
+        return width, height
+    w, h = tile_size(s)
+    size = RULES["variants"]["patchSize"]
+    return width + (size + 1) * w, max(height, size * h)
+
+
+def patch_positions(s):
+    if not s.get("variantPatch"):
+        return
+    width, _ = canvas(s)
+    w, h = tile_size(s)
+    size = RULES["variants"]["patchSize"]
+    for y in range(size):
+        for x in range(size):
+            px, py = ((x - y + size - 1) * w / 2, (x + y) * h / 2) if s["view"] == "quarter" else (x * w, y * h)
+            yield width + w + math.floor(px + .5), math.floor(py + .5)
+
+
 def tile_mask(s):
     import numpy as np
     w, h = tile_size(s)
@@ -85,7 +139,7 @@ def tile_mask(s):
 
 def sample_mask(s):
     import numpy as np
-    w, h = canvas(s)
+    w, h = sample_canvas(s)
     tw, th = tile_size(s)
     cols, rows = island_size(s)
     result = np.zeros((h, w), dtype=bool)
@@ -94,6 +148,8 @@ def sample_mask(s):
         for x in range(cols):
             px, py = position(s, x, y)
             result[py:py + th, px:px + tw] |= tile
+    for px, py in patch_positions(s):
+        result[py:py + th, px:px + tw] |= tile
     return result
 
 
@@ -108,7 +164,7 @@ def entries(s):
 
 
 def fits_check(img, s):
-    w, h = canvas(s)
+    w, h = sample_canvas(s)
     return {"id": "fits", "ok": img.shape[:2] == (h, w), "detail": f"견본 {w}×{h}px"}
 
 
@@ -116,7 +172,7 @@ def alpha_check(img, s):
     import numpy as np
     expected = sample_mask(s)
     ok = img.shape[:2] == expected.shape and np.array_equal(img[..., 3], expected.astype(np.uint8) * 255)
-    return {"id": "alpha", "ok": bool(ok), "detail": "면은 불투명, 마름모 밖은 투명" if s["view"] == "quarter" else "면 전체를 불투명하게 채움"}
+    return {"id": "alpha", "ok": bool(ok), "detail": "면은 불투명, 마름모 밖은 투명" if s["view"] == "quarter" else "면은 불투명, 바깥은 투명"}
 
 
 @lru_cache(maxsize=4)

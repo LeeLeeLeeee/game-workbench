@@ -9,8 +9,10 @@ import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
 import { mapCellPosition, mapTerrainName, mapTileHeight, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { IPC } from '../../src/shared/ipc'
+import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
+import { chooseTilesetVariant, readTilesetVariants } from '../../src/shared/maker/tileset'
 import type { Point } from '../../src/shared/maker/projection'
-import { paintRoomTerrain, roomCellFoot, roomPropFoot } from '../../src/shared/maker/room'
+import { paintRoomTerrain, roomCellFoot, roomPropFoot, type RoomPlacement } from '../../src/shared/maker/room'
 import type { AppConfig } from '../../src/shared/types'
 import { copyRoomExample, copyWallRoom, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles,
   wallActorColor, wallRoom } from '../fixtures/rooms'
@@ -105,6 +107,27 @@ async function setField(name: string, value: string | number) {
   await input.fill(String(value))
   await input.press('Enter')
 }
+
+test('opens a version 3 room in read-only mode without rewriting the game map', async () => {
+  const mapPath = join(registeredRoomPath(game, legacyRoom), 'map.json')
+  const map = { ...JSON.parse(readFileSync(mapPath, 'utf8')), version: 3, heights: [[1]] }
+  const bytes = Buffer.from(JSON.stringify(map, null, 4) + '\n')
+  writeFileSync(mapPath, bytes)
+
+  await card('registered', legacyRoom).click()
+  await page.getByRole('tab', { name: '방 편집', exact: true }).click()
+  await expect(room().getByRole('status')).toContainText('지원하지 않는 맵 형식(3판)')
+  await expect(room().getByRole('status')).toContainText('이 Workbench가 읽을 수 있는 형식보다 새롭습니다.')
+  await expect(room().getByRole('status')).toContainText('이 방 형식을 지원하는 최신 Workbench로 업데이트한 뒤 방을 다시 여세요.')
+  await expect(room().getByRole('img', { name: '저장된 방 미리보기' })).toBeVisible()
+  await expect(roomCanvas()).toHaveCount(0)
+  await expect(republish()).toHaveCount(0)
+  const saved = await page.evaluate(({ name, session, map }) => window.wb.makerRoomSave('room', name, session, '', map, false),
+    { name: legacyRoom, session: randomUUID(), map: map as RoomPlacement })
+  expect(saved).toMatchObject({ ok: false, message: expect.stringContaining('지원하지 않는 맵 형식(3판)'), draft: '' })
+  expect(readFileSync(mapPath)).toEqual(bytes)
+  expect(existsSync(placementPath(game, legacyRoom))).toBe(false)
+})
 
 test('compares a placed character with the game height and saves pixel-friendly scales', async ({}, testInfo) => {
   const make = join(game, 'art/make')
@@ -702,6 +725,35 @@ test('opens a working room with legacy exits in the same cell and lets the user 
   await expect(repairs).toHaveCount(0)
   await expect.poll(() => readPlacement(game, legacyRoom).exits).toEqual(exits.slice(1))
   expect(readPlacement(game, legacyRoom).props).toEqual(before.props)
+})
+
+test('offers both exits when a stale window picks a different exit from the same cell', async () => {
+  await openLegacy()
+  const path = placementPath(game, legacyRoom)
+  const north = { id: 'north', cell: [2, 2] }
+  const east = { id: 'east', cell: [2, 2] }
+  const base = { ...readPlacement(game, legacyRoom), exits: [north, east] }
+  writeFileSync(path, JSON.stringify(base))
+  await restart()
+  await list()
+  await openLegacy()
+  writeFileSync(path, JSON.stringify({ ...base, exits: [north] }))
+
+  const repairs = room().getByRole('region', { name: '같은 칸에 있는 출구' })
+  await repairs.getByLabel('칸 2, 2에서 남길 출구').selectOption('east')
+  await repairs.getByRole('button', { name: '선택한 출구 남기기' }).click()
+  await expect(room().getByRole('alert')).toContainText('다른 창이나 파일에서 방이 바뀌었습니다')
+  // Reopen the latest saved room to recover the stale window's draft.
+  await room().getByRole('button', { name: '최신 방 다시 읽기' }).click()
+  await roomButton('작업 초안 복구').click()
+  const panel = room().getByRole('region', { name: '작업 초안 충돌' })
+  const choice = panel.getByRole('listitem').filter({ hasText: '겹친 출구 · 2, 2' })
+  await expect(choice).toContainText('저장된 값 · north')
+  await expect(choice).toContainText('내 값 · east')
+  expect(readPlacement(game, legacyRoom).exits).toEqual([north])
+  await choice.getByRole('button', { name: '내 값 적용' }).click()
+  await expect(panel).toHaveCount(0)
+  expect(readPlacement(game, legacyRoom).exits).toEqual([east])
 })
 
 test('cancels a prop drag before deleting or undoing', async () => {
@@ -1494,4 +1546,155 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
   for (let c = 0; c < 3; c++) expect(Math.abs(dim[c] - Math.round(bright[c] / 2))).toBeLessThanOrEqual(1)
   await room().getByLabel('방 밝기', { exact: true }).selectOption('100')
   await expect.poll(() => wallDraft().brightness).toBeUndefined()
+})
+
+test('scatters real Ink Archive floor variants and matches the saved room and Godot', async ({}, testInfo) => {
+  test.setTimeout(120_000)
+  const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+  test.skip(process.env.WB_REGISTRATION_GAMES !== '1' || !existsSync(godot), 'requires Ink Archive and Godot')
+  const source = join(homedir(), 'agent-lab/games/ink-archive')
+  for (const part of ['assets/characters', 'palettes', '.workbench/settings.json']) {
+    cpSync(join(source, part), join(game, part), { recursive: true })
+  }
+  writeFileSync(join(game, 'project.godot'), [
+    '[application]', 'config/name="Ink Archive floor test"', '[display]', 'window/size/viewport_width=448',
+    'window/size/viewport_height=224', 'window/dpi/allow_hidpi=false', '[rendering]',
+    'renderer/rendering_method="gl_compatibility"'
+  ].join('\n') + '\n')
+  cpSync(join(appDir, 'tests/fixtures/room-capture.gd'), join(game, 'room-capture.gd'))
+  const name = 'archive_floor_variants'
+  const openTerrain = async (id: string, kind: 'make' | 'registered') => {
+    await list()
+    await card(kind, id).click()
+    if (kind === 'registered') await page.getByRole('tab', { name: '방 편집', exact: true }).click()
+    await roomButton('지형').click()
+  }
+  const floorImage = async (file: string) => {
+    const url = await room().locator('canvas.room-bitmap').first().evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+    const bytes = Buffer.from(url.split(',')[1], 'base64')
+    writeFileSync(testInfo.outputPath(file), bytes)
+    return PNG.sync.read(bytes)
+  }
+
+  await restart()
+  await openTerrain('archive_room', 'registered')
+  await roomButton('이 방으로 새 방').click()
+  const copy = room().getByRole('form', { name: '이 방으로 새 방' })
+  await copy.getByLabel('방 ID').fill(name)
+  await copy.getByLabel('화면 이름').fill(name)
+  await copy.getByRole('button', { name: '새 방 만들기' }).click()
+  await roomButton('지형').click()
+  const [upper, lower] = readPlacement(game, name).terrains.map(({ id }) => id)
+  await choose('타일셋').selectOption('archive_tiles')
+  await choose('위 지형').selectOption(upper)
+  await choose('아래 지형').selectOption(lower)
+  await roomButton('연결').click()
+  await expect.poll(() => readPlacement(game, name).tilesets).toEqual([{ name: 'archive_tiles', upper, lower }])
+  await expect(roomButton('바닥 무늬 다시 섞기')).toHaveCount(0)
+  const before = await floorImage('floor-before.png')
+
+  const tileset = 'archive_tiles'
+  const maker = join(game, 'art/make', tileset)
+  const installed = registeredRoomPath(game, tileset)
+  cpSync(join(source, 'art/make', tileset), maker, { recursive: true })
+  const legacy = registrationPreview(game, tileset)
+  expect(legacy).toMatchObject({ state: 'migrate', approval: expect.any(String) })
+  expect(registerMake(game, tileset, { approval: legacy?.approval })).toEqual({ ok: true })
+  const run = promisify(execFile)
+  await run('python3', [join(appDir, '../tools/make/tileset.py'), maker])
+  const variants = readTilesetVariants(JSON.parse(readFileSync(join(maker, 'tileset.json'), 'utf8')).variants)
+  if (!variants) throw new Error('The Ink Archive sample did not produce variants')
+  expect(variants.weights).toEqual({ upper: [6, 1, 1, 1, 1], lower: [6, 1, 1, 1, 1] })
+  await list()
+  await card('make', tileset).click()
+  const finish = page.getByRole('region', { name: '타일셋 마무리', exact: true })
+  await expect(finish.getByText('바닥 변형 위 4장 · 아래 4장 · 비율은 바닥 변형에서', { exact: true })).toBeVisible()
+  await finish.getByRole('button', { name: '바닥 변형', exact: true }).click()
+  const weightReview = finish.getByRole('region', { name: '바닥 변형 비율과 미리보기' })
+  for (const side of ['아래 재질', '위 재질']) {
+    await weightReview.getByRole('button', { name: side, exact: true }).click()
+    for (const i of [1, 2, 3, 4]) {
+      await expect(weightReview.locator('label').filter({ hasText: `변형 ${i}` }).locator('svg use')).toBeVisible()
+    }
+  }
+  await finish.screenshot({ path: testInfo.outputPath('floor-variant-weights.png') })
+  const firstWeight = weightReview.getByRole('spinbutton', { name: '변형 1', exact: true })
+  const firstVariant = weightReview.getByRole('img', { name: '위 재질 16×12칸 미리보기' }).locator('use[href$="-1"]')
+  await expect(firstVariant.first()).toBeVisible()
+  await firstWeight.fill('0')
+  await expect(firstVariant).toHaveCount(0)
+  await firstWeight.fill(String(variants.weights.upper[1]))
+  await page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true }).click()
+  const installedVariants = join(installed, variants.file)
+  await expect.poll(() => existsSync(installedVariants)).toBe(true)
+  expect(readFileSync(installedVariants)).toEqual(readFileSync(join(maker, variants.file)))
+  expect(readFileSync(join(installed, 'tileset.json'))).toEqual(readFileSync(join(maker, 'tileset.json')))
+  await restart()
+  await openTerrain(name, 'make')
+  const seed = readPlacement(game, name).seed
+  const seeded = await floorImage('floor-seed-start.png')
+  await roomButton('바닥 무늬 다시 섞기').click()
+  await expect.poll(() => readPlacement(game, name).seed).toBe((seed + 1) >>> 0)
+  const shuffled = await floorImage('floor-seed-next.png')
+  await roomButton('바닥 무늬 다시 섞기').click()
+  await expect.poll(() => readPlacement(game, name).seed).toBe((seed + 2) >>> 0)
+  const after = await floorImage('floor-after.png')
+  expect(shuffled.data.equals(seeded.data)).toBe(false)
+  expect(after.data.equals(seeded.data)).toBe(false)
+  expect(after.data.equals(shuffled.data)).toBe(false)
+  expect(after.data.equals(before.data)).toBe(false)
+  await openTerrain(name, 'make')
+  expect((await floorImage('floor-reopened.png')).data.equals(after.data)).toBe(true)
+
+  const placement = readPlacement(game, name)
+  const pure = new Map<string, { side: 'upper' | 'lower'; index: number }>()
+  let pairs = 0, repeated = 0
+  for (let y = 1; y < placement.size[1]; y++) {
+    for (let x = 1; x < placement.size[0]; x++) {
+      const id = placement.terrain[y][x]
+      if (![placement.terrain[y - 1][x - 1], placement.terrain[y - 1][x], placement.terrain[y][x - 1]].every((neighbor) => neighbor === id)) continue
+      const side = id === upper ? 'upper' : 'lower'
+      const index = chooseTilesetVariant(placement.seed, x, y, variants.weights[side])
+      for (const prior of [pure.get(`${x - 1},${y}`), pure.get(`${x},${y - 1}`)]) {
+        if (prior?.side !== side) continue
+        pairs++
+        if (prior.index === index) repeated++
+      }
+      pure.set(`${x},${y}`, { side, index })
+    }
+  }
+  expect(pairs).toBeGreaterThan(0)
+  expect(repeated / pairs).toBeLessThanOrEqual(0.5)
+  console.log(`Ink Archive pure neighbor repeats: ${pairs}/${pairs} → ${repeated}/${pairs}, seed ${placement.seed}`)
+
+  await roomButton('출구').click()
+  const quarter: MapSettings = { ...oldSettings, tileSize: 32 }
+  await page.mouse.click(...await cell(quarter, [0, 0]))
+  await expect.poll(() => readPlacement(game, name).exits.length).toBe(1)
+  await roomButton('Godot 장면 만들기').click()
+  await expect(room().getByRole('heading', { name: 'Godot 장면 1', exact: true })).toBeVisible()
+  const scene = `generated/rooms/${name}/1`
+  const sceneGround = PNG.sync.read(readFileSync(join(game, scene, 'map-ground.png')))
+  expect(sceneGround.data.equals(after.data)).toBe(true)
+  const capture = testInfo.outputPath('floor-godot.png')
+  const output = await run(godot, ['--path', game, '--resolution', '448x224', '--script', 'res://room-capture.gd', '--',
+    `res://${scene}/room.tscn`, capture], { timeout: 30_000 })
+  expect(output.stderr).not.toMatch(/(?:SCRIPT )?ERROR:/)
+  const godotImage = PNG.sync.read(readFileSync(capture))
+  expect([godotImage.width, godotImage.height]).toEqual([after.width, after.height])
+  let compared = 0, mismatched = 0
+  for (let i = 0; i < after.data.length; i += 4) {
+    if (after.data[i + 3] !== 255) continue
+    compared++
+    if (!godotImage.data.subarray(i, i + 4).equals(after.data.subarray(i, i + 4))) mismatched++
+  }
+  console.log(`Ink Archive Godot ground: ${mismatched}/${compared} mismatched pixels`)
+  expect(mismatched).toBe(0)
+
+  await roomButton('통행 확인').click()
+  await publish().click()
+  await confirmPublish().click()
+  const preview = join(registeredRoomPath(game, name), 'map-preview.png')
+  await expect.poll(() => existsSync(preview)).toBe(true)
+  expect(PNG.sync.read(readFileSync(preview)).data.equals(after.data)).toBe(true)
 })

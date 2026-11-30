@@ -4,7 +4,7 @@ import { isWallSettings, wallCanvas, WALL_SETTINGS_MESSAGE, type WallSettings } 
 import { ASSET_NAME, HEX_COLOR } from '../validators'
 import { CHARACTER_VIEWS, forSpec, isStyleRef, type CharacterSpecFile, type CharacterCameraView, type Criteria, type ItemSettings, type MustKeep, type ItemSpecFile, type PropSpecFile, type MaterialSpecFile, type TilesetSpecFile, type WallSpecFile, type MapSpecFile, type PresetFile, type SpecByKind, type SpecFile, type SpecOptions } from './files'
 import { isMapSettings, mapSizeProblem, type MapSettings } from './map'
-import { isTilesetSettings, tilesetCanvas, tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type TilesetSettings } from './tileset'
+import { isTilesetSettings, tilesetSampleCanvas, tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type TilesetSettings } from './tileset'
 import { isMaterialSettings, type MaterialSettings } from './material'
 import { isPropSettings, propCanvas, type PropSettings } from './prop'
 import { ITEM_SIZES, KIND_POLICY, kindOf, type ReadyAssetKind } from './kinds'
@@ -114,11 +114,12 @@ export const SPEC_STARTERS: { [K in ReadyAssetKind]: (char: string, start: Start
     if (!isMaterialSettings(material)) return fail([{ field: 'material', message: '반복 방향과 변형 수를 정하세요.' }])
     return ok({ version: 1, kind: 'material', char, createdAt, material, criteria: { ...defaultCriteria(material.tileSize * 2, material.tileSize * 2), outline: 'none' } })
   },
-  tileset: (char, { tileset }, createdAt) => {
-    if (!isTilesetSettings(tileset)) return fail([{ field: 'tileset', message: tilesetSizeProblem(tileset) ?? '두 재질과 경계 구성을 정하세요.' }])
+  tileset: (char, { tileset: settings }, createdAt) => {
+    if (!isTilesetSettings(settings)) return fail([{ field: 'tileset', message: tilesetSizeProblem(settings) ?? '두 재질과 경계 구성을 정하세요.' }])
+    const tileset: TilesetSettings = settings.layout === 47 ? { ...settings, variantPatch: true } : settings
     const problem = tilesetMaterialProblem(tileset)
     if (problem) return fail([{ field: 'tileset', message: problem }])
-    const [cols, rows] = tilesetCanvas(tileset)
+    const [cols, rows] = tilesetSampleCanvas(tileset)
     return ok({ version: 1, kind: 'tileset', char, createdAt, tileset, criteria: { ...defaultCriteria(cols, rows), outline: 'none' } })
   },
   wall: (char, { wall }, createdAt) => {
@@ -173,8 +174,10 @@ export function replaceTileset(spec: TilesetSpec, settings: TilesetSettings): Re
   if (sizeProblem) return fail([{ field: 'tileset', message: sizeProblem }])
   const problem = tilesetMaterialProblem(settings)
   if (problem) return fail([{ field: 'tileset', message: problem }])
-  const tileset = { ...settings, tileSize: spec.tileset.tileSize, view: spec.tileset.view }
-  const [cols, rows] = tilesetCanvas(tileset)
+  const { layout, upper, lower } = settings
+  const tileset: TilesetSettings = { layout, upper, lower, tileSize: spec.tileset.tileSize, view: spec.tileset.view }
+  if (layout === 47 && (spec.tileset.layout !== layout || spec.tileset.variantPatch)) tileset.variantPatch = true
+  const [cols, rows] = tilesetSampleCanvas(tileset)
   return ok({ ...spec, tileset, criteria: { ...spec.criteria, grid: { cols, rows } } })
 }
 
@@ -274,7 +277,7 @@ export function setCriteria<T extends SpecFile>(spec: T, criteria: Criteria): Re
   const colors = [...new Set(criteria.palette.colors.map((c) => c.trim().toLowerCase()))]
   const problems: Problem[] = []
   const { cols, rows } = criteria.grid
-  const derived = spec.kind === 'map' ? spec.map.size : spec.kind === 'tileset' ? tilesetCanvas(spec.tileset) : spec.kind === 'material' ? [spec.material.tileSize * 2, spec.material.tileSize * 2] : spec.kind === 'prop' ? propCanvas(spec.prop) : null
+  const derived = spec.kind === 'map' ? spec.map.size : spec.kind === 'tileset' ? tilesetSampleCanvas(spec.tileset) : spec.kind === 'material' ? [spec.material.tileSize * 2, spec.material.tileSize * 2] : spec.kind === 'prop' ? propCanvas(spec.prop) : null
   const policy = KIND_POLICY[kindOf(spec)]
   if (derived && (cols !== derived[0] || rows !== derived[1])) return fail([{ field: 'criteria.grid', message: policy.gridRule ?? '' }])
   if (policy.noOutline !== null && criteria.outline !== 'none') return fail([{ field: 'criteria.outline', message: policy.noOutline }])

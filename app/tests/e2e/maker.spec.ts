@@ -243,7 +243,11 @@ function writeNewProgress(step: '05-joints' | '06-parts', severity: 'warning' | 
   const base = PNG.sync.write(png)
   for (const folder of ['04-touch', '05-joints/review', '06-parts/review', '06-parts/layers', '06-parts/parts']) mkdirSync(join(charDir(), folder), { recursive: true })
   writeFileSync(join(charDir(), '04-touch/base.png'), base)
-  writeFileSync(join(charDir(), '04-touch/base.aseprite'), 'confirmed picture')
+  cpSync(join(EXAMPLE, 'art/make/mouse/04-touch/base.aseprite'), join(charDir(), '04-touch/base.aseprite'))
+  // Reuse the layered export from a completed 06-parts step without launching Aseprite in the test.
+  if (step === '06-parts') {
+    cpSync(join(EXAMPLE, 'art/make/mouse/06-parts/mouse.aseprite'), join(charDir(), `06-parts/${CHAR}.aseprite`))
+  }
   writeFileSync(join(charDir(), '05-joints/fit.json'), JSON.stringify({
     pivots: Object.fromEntries(skeleton.bones.map((b) => [b.name, b.pivot])),
     ends: Object.fromEntries(Object.entries(skeleton.ik).map(([name, ik]) => [name, ik.end])), tips: {}
@@ -287,6 +291,7 @@ function writeNewProgress(step: '05-joints' | '06-parts', severity: 'warning' | 
     { file: '06-parts/recompose.png', label: '합친 그림' },
     { file: '06-parts/review/parts-sheet.png', label: '부위 하나씩' },
     { file: '06-parts/review/order.png', label: '겹침 순서' },
+    { file: `06-parts/${CHAR}.aseprite`, label: 'Aseprite 파일' },
     { file: '06-parts/rig.json', label: '부위 정보' }
   ]
   if (step === '06-parts') status.steps[step].checks = [
@@ -2065,6 +2070,7 @@ test('부위 없는 캐릭터: 그림체 참고, two stages, and the pixel-pictu
   for (let y = 2; y < 14; y++) for (let x = 2; x < 14; x++) png.data.set([82, 150, 77, 255], (y * 16 + x) * 4)
   mkdirSync(join(dir, '04-touch'), { recursive: true })
   writeFileSync(join(dir, '04-touch', 'base.png'), PNG.sync.write(png))
+  cpSync(join(EXAMPLE, 'art/make/slime_lava/04-touch/base.aseprite'), join(dir, '04-touch/base.aseprite'))
   mkdirSync(join(dir, '02-pixel'), { recursive: true })
   writeFileSync(join(dir, '02-pixel/pixel.png'), PNG.sync.write(new PNG({ width: 16, height: 16 })))
   const now = new Date().toISOString()
@@ -2986,7 +2992,7 @@ test('타일셋: finished material references, 47 corners and the game camera sn
   await expect(detail().getByText(/^이 초안의 시점 · /)).toHaveText(/한 칸 크기 · 24px$/)
   await expectHelp('마름모')
   await expectNoPageScroll()
-  await expect.poll(() => savedSpec('grass_dirt').criteria.grid).toMatchObject({ cols: 336, rows: 168 })
+  await expect.poll(() => savedSpec('grass_dirt').criteria.grid).toMatchObject({ cols: 456, rows: 168 })
   await page.getByRole('textbox', { name: '설명', exact: true }).fill('회색 돌바닥 섬과 갈색 흙이 이어지는 경계.')
   await showRequests()
   const preview = page.getByRole('region', { name: '요청문', exact: true })
@@ -3000,11 +3006,11 @@ test('타일셋: finished material references, 47 corners and the game camera sn
   await expect.poll(() => existsSync(join(dir, 'requests/manifest.json'))).toBe(true)
   const spec = JSON.parse(readFileSync(join(dir, 'spec.json'), 'utf8')) as TilesetSpecFile
   const materialSpec = JSON.parse(readFileSync(join(materialDir, 'spec.json'), 'utf8')) as MaterialSpecFile
-  expect(spec).toMatchObject({ kind: 'tileset', tileset: { layout: 47, tileSize: 24, view: 'quarter', upper: { source: 'asset', name: 'stone_floor' }, lower: { source: 'words', description: '작은 돌이 섞인 갈색 흙' } }, criteria: { grid: { cols: 336, rows: 168 }, outline: 'none', equipment: [] } })
+  expect(spec).toMatchObject({ kind: 'tileset', tileset: { layout: 47, tileSize: 24, view: 'quarter', upper: { source: 'asset', name: 'stone_floor' }, lower: { source: 'words', description: '작은 돌이 섞인 갈색 흙' } }, criteria: { grid: { cols: 456, rows: 168 }, outline: 'none', equipment: [] } })
   expect(spec.criteria.palette.colors).toEqual(expect.arrayContaining(materialSpec.criteria.palette.colors))
   const scale = tilesetScale(spec.tileset)
   const ref = PNG.sync.read(readFileSync(join(dir, 'tileset-ref.png')))
-  expect([ref.width, ref.height]).toEqual([336 * scale, 168 * scale])
+  expect([ref.width, ref.height]).toEqual([456 * scale, 168 * scale])
   const upperRef = PNG.sync.read(readFileSync(join(dir, 'upper-ref.png')))
   const source = PNG.sync.read(readFileSync(join(materialDir, 'tiles.png')))
   expect([upperRef.width, upperRef.height]).toEqual([24 * scale, 24 * scale])
@@ -3042,7 +3048,7 @@ test('타일셋 마무리: island seams, bitmask hover, pointer and keyboard fix
   const settings = spec.tileset
   const [w, h] = tileDimensions(settings)
   const [iw, ih] = tilesetCanvas(settings)
-  const guide = tilesetReference(settings)
+  const guide = tilesetReference({ ...settings, variantPatch: undefined })
   const island = new PNG({ width: iw, height: ih })
   for (const pixel of guide.pixels) island.data.set([128, 128, 128, 255], (pixel.y * iw + pixel.x) * 4)
   const atlas = new PNG({ width: w * 8, height: h * 6 })
@@ -3058,12 +3064,14 @@ test('타일셋 마무리: island seams, bitmask hover, pointer and keyboard fix
       mismatches.push({ a: masks.indexOf(a), b: masks.indexOf(b), direction: 'right', pixels: 1 })
     }
   }
-  const output: TilesetOutput = { version: 1, layout: 47, tileSize: 24, view: 'quarter', tileWidth: w, tileHeight: h, columns: 8, tiles: entries, pairs: 392, mismatches, harmonized: { changedPixels: 1 } }
+  const output: TilesetOutput = { version: 1, layout: 47, tileSize: 24, view: 'quarter', tileWidth: w, tileHeight: h, columns: 8, tiles: entries, pairs: 392, mismatches, harmonized: { changedPixels: 1 },
+    variants: { file: 'variants.png', upper: 0, lower: 1, weights: { upper: [1], lower: [1, 1] } } }
   mkdirSync(join(dir, '04-touch'), { recursive: true })
   mkdirSync(join(dir, '05-tileset/review'), { recursive: true })
   writeFileSync(join(dir, '04-touch/base.png'), PNG.sync.write(island))
   writeFileSync(join(dir, 'tiles.png'), PNG.sync.write(atlas))
   writeFileSync(join(dir, 'lower.png'), PNG.sync.write(new PNG({ width: w, height: h })))
+  writeFileSync(join(dir, 'variants.png'), PNG.sync.write(new PNG({ width: w, height: h })))
   writeFileSync(join(dir, 'tiles.aseprite'), emptyAseprite())
   writeFileSync(join(dir, '05-tileset/review/island.png'), PNG.sync.write(island))
   const changed = PNG.sync.read(PNG.sync.write(island))
@@ -3102,6 +3110,33 @@ test('타일셋 마무리: island seams, bitmask hover, pointer and keyboard fix
   await expect(page.getByRole('group', { name: '바탕', exact: true })).toHaveCount(0)
   // 다시 요청 is the side panel's foot (2026-11-25); with a fix to send its reason-only button is this one.
   await expectCompactReview(picture, '이유만 적고 다시 요청')
+  await expect(result.getByText('바닥 변형 위 0장 · 아래 1장 · 비율은 바닥 변형에서', { exact: true })).toBeVisible()
+  await result.getByRole('button', { name: '바닥 변형', exact: true }).click()
+  const variants = result.getByRole('region', { name: '바닥 변형 비율과 미리보기' })
+  await variants.getByRole('button', { name: '위 재질', exact: true }).click()
+  const zeroGuide = variants.getByText('위 재질 변형 0장. ‘고칠 점’에 ‘점을 지운 위 재질 바닥 한 장’을 적고 ‘이유만 적고 다시 요청’을 누르세요.', { exact: true })
+  await expect(zeroGuide).toBeVisible()
+  await expect(page.getByLabel('고칠 점 (선택)', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '이유만 적고 다시 요청', exact: true })).toBeVisible()
+  await variants.getByRole('button', { name: '아래 재질', exact: true }).click()
+  await expect(zeroGuide).toHaveCount(0)
+  const preview = variants.getByRole('img', { name: '아래 재질 16×12칸 미리보기' })
+  const mixed = preview.locator('use')
+  await expect(mixed).toHaveCount(192)
+  await expect(preview.locator('use[href$="-1"]').first()).toBeAttached()
+  const basicWeight = variants.getByRole('spinbutton', { name: '기본 타일' })
+  const extraWeight = variants.getByRole('spinbutton', { name: '변형 1' })
+  const saveWeights = variants.getByRole('button', { name: '비율 저장' })
+  await extraWeight.fill('0')
+  await expect(preview.locator('use[href$="-1"]')).toHaveCount(0)
+  await basicWeight.fill('0')
+  await expect(saveWeights).toBeDisabled()
+  await basicWeight.fill('2')
+  await saveWeights.click()
+  await expect.poll(() => JSON.parse(readFileSync(join(dir, 'tileset.json'), 'utf8')).variants.weights).toEqual({ upper: [1], lower: [2, 0] })
+  await expect(variants.getByRole('button', { name: '아래 재질', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(extraWeight).toHaveValue('0')
+  if (output.variants) output.variants.weights.lower = [2, 0]
   await result.getByRole('button', { name: '타일 모음', exact: true }).click()
   const sheet = result.getByLabel('타일 모음과 수정 표시', { exact: true })
   await expect(sheet.getByRole('button')).toHaveCount(48)

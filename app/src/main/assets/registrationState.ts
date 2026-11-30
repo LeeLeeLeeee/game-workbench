@@ -7,8 +7,8 @@ import { sha256 } from '../infra/jsonStore'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
 import {
-  classifyLegacyFiles, emptyRegistrationDirectory, hasStaticRegistration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, registrationBytes, registrationHash,
-  registrationJson, registrationPath, REGISTRATION_MARKER, safeRegistrationPath, WALL_EXPORTS, type OutputRole
+  CHARACTER_RIG, classifyLegacyFiles, emptyRegistrationDirectory, hasStaticRegistration, hasTilesetVariants, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths, registrationBytes, registrationHash, TILESET_VARIANTS,
+  readImage, registrationJson, registrationPath, REGISTRATION_MARKER, safeRegistrationPath, WALL_EXPORTS, type OutputRole
 } from './registrationOutput'
 
 export { REGISTRATION_MARKER }
@@ -28,9 +28,15 @@ const kinds = new Set(Object.keys(KIND_POLICY))
 const roles = new Set(['output', 'editor', 'rig', 'part', 'layer', 'reference'])
 const mapRootOutputs = ['map.json', 'map-preview.png', 'map-ground.png']
 const staticKindOutputs = (kind: unknown, asset: string) => kind === 'tileset'
-  ? ['tiles.png', 'lower.png', 'tileset.json', 'tiles.aseprite']
+  ? ['tiles.png', 'lower.png', 'tileset.json', 'tiles.aseprite', TILESET_VARIANTS]
   : kind === 'item' || kind === 'prop' ? [asset + '.png', kind + '.json', asset + '.aseprite']
     : kind === 'wall' ? WALL_EXPORTS : []
+
+const choiceOutputs = (kind: unknown, asset: string) => kind === 'character'
+  ? ['04-touch/base.aseprite', `06-parts/${asset}.aseprite`] : staticKindOutputs(kind, asset)
+
+const characterPartOutput = (kind: unknown, path: string) => kind === 'character' && safeRegistrationPath(path) &&
+  /^06-parts\/(?:parts\/[^/]+\.json|layers\/[^/]+\.png)$/.test(path)
 
 export interface RegistrationMarker {
   version: 1
@@ -98,8 +104,9 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
       !timestamp(raw.at) || !timestamp(raw.updatedAt) || typeof raw.revision !== 'number' ||
       !Number.isSafeInteger(raw.revision) || raw.revision < 1 || !isRecord(raw.files) ||
       !Array.isArray(raw.assetJsonFields)) throw new Error(`등록 기록의 형식 또는 버전이 올바르지 않습니다: ${registrationRecordPath(maker)}`)
+  const files = raw.files
   const paths = new Set<string>()
-  for (const [path, file] of Object.entries(raw.files)) {
+  for (const [path, file] of Object.entries(files)) {
     const key = path.normalize('NFC').toLowerCase()
     if (!safeRegistrationPath(path) || paths.has(key) || [REGISTRATION_MARKER, 'asset.json'].includes(key) ||
         !isRecord(file) || !validHash(file.sha256) || typeof file.role !== 'string' || !roles.has(file.role) ||
@@ -120,17 +127,18 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
     }
   }
   if (raw.preservedBackups !== undefined) {
-    const outputs = raw.kind === 'map' ? mapRootOutputs : staticKindOutputs(raw.kind, asset)
+    const outputs = raw.kind === 'map' ? mapRootOutputs : choiceOutputs(raw.kind, asset)
     if (!outputs.length || !Array.isArray(raw.preservedBackups) || raw.preservedBackups.some(file =>
-      !isRecord(file) || typeof file.path !== 'string' || !outputs.includes(file.path) ||
+      !isRecord(file) || typeof file.path !== 'string' || (!outputs.includes(file.path) && !characterPartOutput(raw.kind, file.path)) ||
       !registrationId(file.transactionId) || typeof file.index !== 'number' || !Number.isSafeInteger(file.index) || file.index < 0)) {
       throw new Error('게임 원본 보관 위치를 읽을 수 없습니다.')
     }
   }
   if (raw.retainedMakerHashes !== undefined) {
-    const outputs = staticKindOutputs(raw.kind, asset)
+    const outputs = choiceOutputs(raw.kind, asset)
     if (!isRecord(raw.retainedMakerHashes) ||
-        Object.entries(raw.retainedMakerHashes).some(([path, hash]) => !outputs.includes(path) || !paths.has(path) || !validHash(hash))) {
+        Object.entries(raw.retainedMakerHashes).some(([path, hash]) => !validHash(hash) ||
+          (characterPartOutput(raw.kind, path) ? !Object.hasOwn(files, path) : !outputs.includes(path) || !paths.has(path)))) {
       throw new Error('게임 파일 유지 기록을 읽을 수 없습니다.')
     }
   }
@@ -227,7 +235,7 @@ export function readRegistration(game: string, maker: string, asset: string, con
     }
     if (matchingMarker(recordedMarker, record)) return { state: 'v2', record }
     const folder = registrationPath(game, record.dir)
-    if (hasStaticRegistration(record.kind) && emptyRegistrationDirectory(folder)) {
+    if ((record.kind === 'character' || hasStaticRegistration(record.kind)) && emptyRegistrationDirectory(folder)) {
       const siblings = registrationSiblings(game, record)
       if (siblings.length) return link(`같은 등록 표식이 다른 경로에 있습니다: ${siblings.join(', ')}`)
       if (recordedMarker === undefined) return { state: 'removed', record }
@@ -254,11 +262,15 @@ export interface LegacyRegistrationPreview {
   checks: { path: string; hash: string | null }[]
 }
 
-export function attemptCandidates(game: string, maker: string, step: string, source: string, hash: string | null): string[] {
+export function attemptCandidates(game: string, maker: string, step: string, source: string, hash: string | null,
+  beforeAttempt?: number): string[] {
   const folder = registrationPath(game, maker + '/' + step)
   if (!hash || !folder.stat?.isDirectory()) return []
-  return readdirSync(folder.path).filter(entry => /^_attempt-\d+$/.test(entry)).flatMap(attempt => {
-    const path = `${step}/${attempt}/${source}`
+  const name = source.startsWith(step + '/') ? source.slice(step.length + 1) : source
+  return readdirSync(folder.path).flatMap(attempt => {
+    const number = attempt.match(/^_attempt-(\d+)$/)?.[1]
+    if (number === undefined || (beforeAttempt !== undefined && (number.startsWith('0') || Number(number) >= beforeAttempt))) return []
+    const path = `${step}/${attempt}/${name}`
     return registrationHash(game, `${maker}/${path}`) === hash ? [path] : []
   })
 }
@@ -391,10 +403,33 @@ export function previewLegacyRegistration(
     const mapGround = kind === 'map' && outputNames.has('map-ground.png')
     const sprite = kind === 'item' || kind === 'prop'
     const checkedExport = kind === 'tileset' || sprite
+    const registeredRig = `${dest}/${CHARACTER_RIG}`
+    const rigHash = step === '06-parts' ? hashes['rig.json'] : undefined
+    const readRig = rigHash && rigHash === registrationHash(game, registeredRig)
+      ? () => registrationJson(game, registeredRig) : undefined
+    const stagePrefix = step + '/'
+    const characterPoses = kind === 'character' ? posePaths(layout).filter(path => {
+      if (!path.startsWith(stagePrefix)) return false
+      const hash = hashes[path.slice(stagePrefix.length)]
+      if (hash === undefined) return false
+      const gamePath = `${dest}/${path}`
+      const bytes = registrationBytes(game, gamePath)
+      if (!bytes || sha256(bytes) !== hash) return false
+      readImage(bytes, gamePath)
+      return true
+    }) : []
+    const confirmedPoses = () => ({ motions: Object.fromEntries(characterPoses.map(path => [path, { keyPoses: { file: path } }])) })
     const contract = outputContract(game, maker, asset, preview.kind, { id: step, state: 'done', outputs: last.outputs },
-      checkedExport ? () => undefined : readMakerManifest, mapGround)
-    preview.issues.push(...contract.issues.filter(issue => kind !== 'map' || !issue.startsWith('제작 파일이 없습니다: ') ||
-      !(registeredAttempt && !outputNames.has(issue.slice('제작 파일이 없습니다: '.length)))))
+      checkedExport ? () => undefined : kind === 'character' ? confirmedPoses : readMakerManifest, mapGround, readRig)
+    const missingSource = '제작 파일이 없습니다: '
+    preview.issues.push(...contract.issues.filter(issue => {
+      if (!issue.startsWith(missingSource)) return true
+      const source = issue.slice(missingSource.length)
+      if (kind === 'map' && registeredAttempt && !outputNames.has(source)) return false
+      return !contract.files.some(file => file.source === source &&
+        ((kind === 'character' && file.role === 'reference') ||
+          (readRig && (file.role === 'part' || file.role === 'layer'))))
+    }))
     if (kind === 'map' && !mapGround && registrationHash(game, dest + '/map-ground.png') !== null) {
       preview.files.push({ path: 'map-ground.png', state: 'preserve' })
     }
@@ -403,13 +438,10 @@ export function previewLegacyRegistration(
     const report = 'checks.json'
     const stageReport = `${dest}/${step}/${report}`
     const reportHash = hashes[report]
-    if (checkedExport && laterAttempt && typeof attempt === 'number' && Number.isSafeInteger(attempt) &&
-        reportHash && registrationHash(game, stageReport) === reportHash) {
+    const priorAttempt = laterAttempt && typeof attempt === 'number' && Number.isSafeInteger(attempt) ? attempt : undefined
+    if (checkedExport && priorAttempt !== undefined && reportHash && registrationHash(game, stageReport) === reportHash) {
       // The v1 stage hash identifies candidates independently of later edits to game files.
-      const candidates = attemptCandidates(game, maker, step, report, reportHash).filter(path => {
-        const number = path.match(/\/_attempt-([1-9]\d*)\//)?.[1]
-        return number !== undefined && Number(number) < attempt
-      })
+      const candidates = attemptCandidates(game, maker, step, report, reportHash, priorAttempt)
       ambiguousExport = candidates.length > 1
       if (candidates.length) preview.checks.push({ path: stageReport, hash: reportHash },
         ...candidates.map(path => ({ path: `${maker}/${path}`, hash: reportHash })))
@@ -419,8 +451,11 @@ export function previewLegacyRegistration(
     }
     const classified = classifyLegacyFiles(game, dest, step, hashes, contract)
     const ownedStage = new Map(classified.filter(file => file.role === 'stage').map(file => [file.path, file.sha256]))
-    const motions = kind === 'material' ? ['tiles'] : kind === 'map' ? ['map-preview', 'map-ground']
+    const motions = kind === 'character' ? ['기준그림'] : kind === 'material' ? ['tiles'] : kind === 'map' ? ['map-preview', 'map-ground']
       : kind === 'tileset' ? ['tiles', 'lower'] : kind === 'wall' ? ['walls', 'walls-low'] : sprite ? [asset] : undefined
+    if (kind === 'tileset' && automaticFrameFields(game, maker, dest, [TILESET_VARIANTS], readMakerManifest).length === AUTO_FRAME_FIELDS.length) {
+      motions?.push('variants')
+    }
     const motionSheets = motions ? otherMotionSheets(layout, motions) : new Set<string>()
     const layoutMotions = isRecord(layout) && isRecord(layout.motions) ? layout.motions : {}
     for (const file of contract.files) {
@@ -429,12 +464,20 @@ export function previewLegacyRegistration(
         if (current !== null) preview.files.push({ path: file.path, state: 'preserve' })
         continue
       }
+      if (kind === 'tileset' && file.path === TILESET_VARIANTS && current === null &&
+          !hasTilesetVariants(registrationJson(game, dest + '/tileset.json'))) continue
       const mapProof = archivedMap?.get(file.path)
+      const stageSource = `${dest}/${file.source}`
+      const oldBasis = kind === 'character' && file.path === '기준그림.png' && priorAttempt !== undefined &&
+        current !== null && current !== file.sha256 && current === hashes[file.source.slice(stagePrefix.length)] &&
+        registrationHash(game, stageSource) === current
+        ? attemptCandidates(game, maker, step, file.source, current, priorAttempt)[0] : undefined
       const archivedPath = mapProof ? mapProof.path
-        : archivedExport && file.role !== 'reference' ? archivedExport + archiveExport(kind, file.source) : undefined
+        : archivedExport && file.role !== 'reference' ? archivedExport + archiveExport(kind, file.source) : oldBasis
       const archivedHash = archivedPath ? registrationHash(game, `${maker}/${archivedPath}`) : null
-      const archivedRole = mapProof ? archivedHash === mapProof.hash
-        : !file.path.endsWith('.png') || Object.hasOwn(layoutMotions, file.path.slice(0, -4))
+      const archivedRole = oldBasis ? true : mapProof ? archivedHash === mapProof.hash
+        : !file.path.endsWith('.png') || Object.hasOwn(layoutMotions, file.path.slice(0, -4)) ||
+          (kind === 'tileset' && file.path === TILESET_VARIANTS)
       const stageHash = ownedStage.get(file.path)
       const isStage = file.path.startsWith(step + '/')
       const motionConflict = motionSheets.has(file.path.normalize('NFC').toLowerCase())
@@ -445,12 +488,14 @@ export function previewLegacyRegistration(
       const fromCurrent = currentProof && current !== null && current === file.sha256
       // A wall seam report can match after its atlases have been edited.
       const v1WallHash = kind === 'wall' && Object.hasOwn(hashes, file.source) && hashes[file.source] === current
-      const proven = !motionConflict && (kind === 'wall' ? v1WallHash
+      const proven = (!motionConflict || (isStage && (file.role === 'layer' ||
+        (kind === 'character' && file.role === 'reference')))) && (kind === 'wall' ? v1WallHash
         : isStage ? legacyHash === current : file.role !== 'reference' && (fromCurrent || fromArchive))
       if (proven && current !== null) {
         const evidence = fromArchive ? `지난 시도 보관본과 일치 · ${archivedPath}`
           : isStage || v1WallHash ? 'v1 단계 해시 일치' : '게임 파일이 제작 결과와 같음'
         if (fromArchive) preview.checks.push({ path: `${maker}/${archivedPath}`, hash: current })
+        if (oldBasis) preview.checks.push({ path: stageSource, hash: current })
         preview.files.push({ path: file.path, state: 'adopt', evidence,
           record: { sha256: current, role: file.role, writer: 'make', source: file.source, origin: 'adopted', state: 'active' } })
         continue
@@ -469,7 +514,7 @@ export function previewLegacyRegistration(
       }
       const state = current === null ? 'missing' : isStage && stageHash ? 'changed' : 'unproven'
       preview.issues.push(`기존 파일을 인수할 수 없습니다 (${state}): ${dest}/${file.path}`)
-      preview.files.push({ path: file.path, state, candidates: attemptCandidates(game, maker, step, file.source.split('/').at(-1)!, current) })
+      preview.files.push({ path: file.path, state, candidates: attemptCandidates(game, maker, step, file.source, current) })
     }
     const adopted = preview.files.filter(file => file.state === 'adopt').map(file => file.path)
     preview.assetJsonFields = automaticFrameFields(game, maker, dest, adopted, readMakerManifest)

@@ -1,5 +1,6 @@
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
+import { PNG } from 'pngjs'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
@@ -9,7 +10,10 @@ const staticRegistrationKinds = ['material', 'map', 'tileset', 'item', 'prop', '
 export const hasStaticRegistration = (kind: ReadyAssetKind | undefined): kind is typeof staticRegistrationKinds[number] =>
   staticRegistrationKinds.some(registered => registered === kind)
 export const isStaticRegistrationStep = (step: string) => staticRegistrationKinds.some(kind => KIND_POLICY[kind].finishStepId === step)
+export const hasV2Registration = (kind: ReadyAssetKind | undefined, step?: string): kind is ReadyAssetKind =>
+  hasStaticRegistration(kind) || (kind === 'character' && (step === '04-touch' || step === '06-parts'))
 export const WALL_EXPORTS: readonly string[] = ['walls.png', 'walls-low.png', 'wall.json']
+export const TILESET_VARIANTS = 'variants.png'
 export const MAP_EXPORTS = ['map.json', 'map-ground.png', 'map-preview.png'] as const
 export const REGISTRATION_MARKER = '.workbench-registration'
 export const safeRegistrationPath = (value: unknown): value is string =>
@@ -63,6 +67,12 @@ export function registrationBytes(game: string, relative: string): Buffer | null
   return readFileSync(path)
 }
 
+export function readImage(bytes: Buffer | null | undefined, path: string) {
+  if (!bytes) throw new Error(`PNG를 찾을 수 없습니다: ${path}`)
+  try { return PNG.sync.read(bytes) }
+  catch { throw new Error(`PNG를 읽을 수 없습니다: ${path}`) }
+}
+
 export function registrationHash(game: string, relative: string): string | null {
   const bytes = registrationBytes(game, relative)
   return bytes === null ? null : sha256(bytes)
@@ -71,6 +81,10 @@ export function registrationHash(game: string, relative: string): string | null 
 export function registrationJson(game: string, relative: string): unknown {
   const bytes = registrationBytes(game, relative)
   return bytes === null ? undefined : JSON.parse(bytes.toString('utf8'))
+}
+
+export function hasTilesetVariants(metadata: unknown): metadata is Record<string, unknown> {
+  return isRecord(metadata) && Object.hasOwn(metadata, 'variants')
 }
 
 export type OutputRole = 'output' | 'editor' | 'rig' | 'part' | 'layer' | 'reference'
@@ -99,11 +113,36 @@ export function otherMotionSheets(manifest: unknown, makeMotions: readonly strin
     .map(path => path.normalize('NFC').toLowerCase()))
 }
 
+export function characterMotionSheets(game: string, dir: string) {
+  return readdirSync(registrationPath(game, dir).path, { withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.endsWith('.png') && !entry.name.endsWith('_n.png'))
+    .map(entry => entry.name.slice(0, -4).normalize('NFC'))
+    .filter(motion => motion !== '기준그림').sort()
+}
+
+export const CHARACTER_RIG = '06-parts/rig.json'
+
+export function rigPartNames(rig: unknown) {
+  if (!isRecord(rig) || !Array.isArray(rig.slots) || !rig.slots.length) {
+    throw new Error(`${CHARACTER_RIG}에서 슬롯을 읽을 수 없습니다.`)
+  }
+  const parts = new Set<string>()
+  for (const slot of rig.slots) {
+    if (isRecord(slot) && slot.part === null) continue
+    if (!isRecord(slot) || !safeRegistrationPath(slot.part) || slot.part.includes('/') || contractPathProblem(slot.part)) {
+      throw new Error(`${CHARACTER_RIG}의 slots[].part를 확인하세요.`)
+    }
+    parts.add(slot.part)
+  }
+  return [...parts]
+}
+
 export function outputContract(
   game: string, maker: string, asset: string, kind: ReadyAssetKind,
   final: { id: string; state: string; outputs: readonly { file: string }[] },
   readManifest: () => unknown = () => registrationJson(game, `${maker}/asset.json`),
-  mapGround = final.outputs.some(output => output.file === 'map-ground.png')
+  mapGround = final.outputs.some(output => output.file === 'map-ground.png'),
+  readRig: () => unknown = () => registrationJson(game, `${maker}/${CHARACTER_RIG}`)
 ): RegistrationContract {
   const paths = new Map<string, ContractPath>()
   const issues: string[] = []
@@ -118,17 +157,11 @@ export function outputContract(
       add('04-touch/base.aseprite', 'editor')
     } else if (kind === 'character' && id === '06-parts') {
       add('기준그림.png', 'output', '06-parts/recompose.png')
-      add('06-parts/rig.json', 'rig')
+      add(CHARACTER_RIG, 'rig')
       add(`06-parts/${asset}.aseprite`, 'editor')
-      const rig = registrationJson(game, `${maker}/06-parts/rig.json`)
-      if (!isRecord(rig) || !Array.isArray(rig.slots) || !rig.slots.length) throw new Error('06-parts/rig.json에서 슬롯을 읽을 수 없습니다.')
-      for (const slot of rig.slots) {
-        if (isRecord(slot) && slot.part === null) continue
-        if (!isRecord(slot) || !safeRegistrationPath(slot.part) || slot.part.includes('/')) {
-          throw new Error('06-parts/rig.json의 slots[].part를 확인하세요.')
-        }
-        add(`06-parts/parts/${slot.part}.json`, 'part')
-        add(`06-parts/layers/${slot.part}.png`, 'layer')
+      for (const part of rigPartNames(readRig())) {
+        add(`06-parts/parts/${part}.json`, 'part')
+        add(`06-parts/layers/${part}.png`, 'layer')
       }
     } else if (kind === 'character' || id !== KIND_POLICY[kind].finishStepId) {
       throw new Error(`종류와 마지막 제작 단계가 일치하지 않습니다: ${kind}, ${id}`)
@@ -140,7 +173,10 @@ export function outputContract(
       add('tiles.png')
       if (kind === 'tileset') add('lower.png')
       add(`${kind}.json`)
-      if (kind === 'tileset') add('tiles.aseprite', 'editor')
+      if (kind === 'tileset') {
+        add('tiles.aseprite', 'editor')
+        if (hasTilesetVariants(registrationJson(game, maker + '/tileset.json'))) add(TILESET_VARIANTS)
+      }
     } else if (kind === 'wall') {
       const confirmed = new Set(final.outputs.map(output => output.file))
       for (const file of WALL_EXPORTS) {
@@ -165,7 +201,13 @@ export function outputContract(
     }
     try {
       hash = registrationHash(game, `${maker}/${file.source}`)
-      if (hash === null) issues.push(`제작 파일이 없습니다: ${file.source}`)
+      if (hash !== null) return { ...file, sha256: hash }
+      if (kind === 'character' && file.role === 'editor') {
+        const instruction = id === '06-parts' ? '‘부위’ 단계에서 편집본을 다시 내보낸' : '‘픽셀 그림’ 단계에서 편집본을 다시 저장한'
+        issues.push(`Aseprite 편집본이 없습니다 (${file.source}). ${instruction} 뒤 게임에 넣으세요.`)
+      } else {
+        issues.push(`제작 파일이 없습니다: ${file.source}`)
+      }
     } catch (error) {
       issues.push(String(error))
     }

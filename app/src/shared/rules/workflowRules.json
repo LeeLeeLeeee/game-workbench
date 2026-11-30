@@ -82,7 +82,7 @@
       "label": "마무리",
       "local": true,
       "carry": "edits.json",
-      "carryImages": ["tiles.png", "lower.png", "harmonize.json"],
+      "carryImages": ["tiles.png", "lower.png", "harmonize.json", "upper-variants.png", "lower-variants.png", "variant-weights.json"],
       "fix": "tileset",
       "gateChecks": "all",
       "reasonCheck": "neighbours",

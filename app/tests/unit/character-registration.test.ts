@@ -1,0 +1,534 @@
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createAnimation } from '../../src/main/assets/animation'
+import { readV2 } from '../../src/main/assets/registrationState'
+import { registerMake, registrationPreview, restoreAssetRegistration } from '../../src/main/assets/transfer'
+import { makeEntries } from '../../src/main/maker/agentTarget'
+import { copyV1RegistrationGame } from '../fixtures/registration-game'
+import { emptyAseprite } from '../fixtures/aseprite'
+
+const copies: string[] = []
+afterEach(() => {
+  for (const game of copies.splice(0)) rmSync(game, { recursive: true, force: true })
+})
+
+function fixture(source: string, asset: string) {
+  const game = mkdtempSync(join(tmpdir(), 'wb-character-registration-'))
+  copies.push(game)
+  const maker = 'art/make/' + asset
+  const destination = 'assets/characters/' + asset
+  const dest = join(game, destination)
+  const production = join(game, maker)
+  copyV1RegistrationGame(join(homedir(), 'agent-lab/games', source), game, asset,
+    [maker, destination, 'palettes', '.workbench/settings.json'])
+  const preview = () => registrationPreview(game, asset)
+  const register = (approval?: string) => registerMake(game, asset, { approval })
+  const record = () => readV2(game, maker, asset)
+  const todo = () => makeEntries('g', game, () => null, new Date().toISOString(), false, () => null).find(entry => entry.char === asset)
+  const snapshot = () => Object.fromEntries(readdirSync(dest, { recursive: true, withFileTypes: true })
+    .filter(file => file.isFile()).map(file => {
+      const path = join(file.parentPath, file.name)
+      return [path.slice(dest.length + 1).normalize('NFC'), readFileSync(path)]
+    }))
+  const migrate = () => {
+    expect(preview()).toMatchObject({ state: 'migrate', approval: expect.any(String) })
+    expect(register(preview()?.approval)).toEqual({ ok: true })
+  }
+  return { game, dest, production, preview, register, record, todo, snapshot, migrate }
+}
+
+function changePixel(path: string) {
+  const png = PNG.sync.read(readFileSync(path))
+  png.data[0] ^= 16
+  writeFileSync(path, PNG.sync.write(png))
+}
+
+describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('archive_hero character registration', () => {
+  const editor = '04-touch/base.aseprite'
+  const basis = '04-touch/base.png'
+  it('adopts the basis and editor, then republishes only the revised editor', () => {
+    const f = fixture('ink-archive', 'archive_hero')
+    const before = f.snapshot()
+    const v1 = readFileSync(join(f.production, 'registered.json'))
+    expect(f.todo()?.item).toMatchObject({ group: 'review', task: expect.stringContaining('이전') })
+    expect(f.register()).toMatchObject({ ok: false, nextAction: 'migrate-registration' })
+    f.migrate()
+    const { '.workbench-registration': marker, ...legacy } = f.snapshot()
+    expect(marker).toBeDefined()
+    expect(legacy).toEqual(before)
+    expect(readFileSync(join(f.production, 'registered.json'))).toEqual(v1)
+    expect(Object.keys(f.record()!.files).sort()).toEqual([editor, '기준그림.png'])
+    expect(f.record()!.assetJsonFields).toEqual([])
+    expect(f.preview()?.state).toBe('current')
+    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
+    writeFileSync(join(f.production, editor), emptyAseprite())
+    expect(f.preview()?.state).toBe('update')
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.snapshot()).toEqual({ ...before, '.workbench-registration': marker, [editor]: emptyAseprite() })
+    expect(f.record()?.revision).toBe(2)
+    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
+  })
+
+  it('names the impact in both the registration preview and To Do and rejects the write', () => {
+    const f = fixture('ink-archive', 'archive_hero')
+    f.migrate()
+    const snapshot = f.snapshot()
+    const record = f.record()
+    changePixel(join(f.production, basis))
+    const reason = expect.stringMatching(/기준 그림.*attack, idle, walk/)
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason })
+    expect(f.todo()?.item).toMatchObject({ blockedReason: reason })
+    expect(f.register()).toMatchObject({ ok: false, message: reason })
+    expect(f.snapshot()).toEqual(snapshot)
+    expect(f.record()).toEqual(record)
+  })
+
+  it('repairs the installed editor from the archived touch attempt', () => {
+    const f = fixture('ink-archive', 'archive_hero')
+    f.migrate()
+    const installed = readFileSync(join(f.dest, editor))
+    mkdirSync(join(f.production, '04-touch/_attempt-1'), { recursive: true })
+    writeFileSync(join(f.production, '04-touch/_attempt-1/base.aseprite'), installed)
+    writeFileSync(join(f.production, editor), emptyAseprite())
+    rmSync(join(f.dest, editor))
+    const preview = f.preview()
+    expect(preview).toMatchObject({ state: 'repair', approval: expect.any(String),
+      files: [{ path: editor, detail: '마지막 설치본으로 복구' }] })
+    expect(f.register(preview?.approval)).toEqual({ ok: true })
+    expect(readFileSync(join(f.dest, editor))).toEqual(installed)
+  })
+
+  it.each(['maker', 'game', 'game-edited'])('adopts a v1 pose only with a matching installed hash selected by %s', owner => {
+    const f = fixture('ink-archive', 'archive_hero')
+    if (owner === 'maker') {
+      const makerLayout = join(f.production, 'asset.json')
+      writeJson(makerLayout, { version: 1, motions: { 기준그림: { frameWidth: 72, frameHeight: 64, frameCount: 1,
+        keyPoses: { file: basis, columns: 1, frames: [1] } } } })
+    } else {
+      setPose(f.dest, basis, 'idle')
+      if (owner === 'game-edited') changePixel(join(f.dest, basis))
+    }
+    const before = f.snapshot()
+    f.migrate()
+    if (owner === 'game') {
+      expect(f.record()?.files[basis]).toMatchObject({ role: 'reference', origin: 'adopted', state: 'active',
+        sha256: createHash('sha256').update(before[basis]).digest('hex') })
+    } else {
+      expect(f.record()?.files[basis]).toBeUndefined()
+    }
+    const { '.workbench-registration': marker, ...after } = f.snapshot()
+    expect(marker).toBeDefined()
+    expect(after).toEqual(before)
+  })
+
+  it('blocks v1 migration when a game-selected pose matches the v1 hash but cannot be decoded', () => {
+    const f = fixture('ink-archive', 'archive_hero')
+    const pose = '04-touch/idle-pose.png'
+    const header = Buffer.from('89504e470d0a1a0a', 'hex')
+    writeFileSync(join(f.production, pose), header)
+    writeFileSync(join(f.dest, pose), header)
+    const v1Path = join(f.production, 'registered.json')
+    const v1 = JSON.parse(readFileSync(v1Path, 'utf8'))
+    v1.files['idle-pose.png'] = createHash('sha256').update(header).digest('hex')
+    writeJson(v1Path, v1)
+    setPose(f.dest, pose, 'idle')
+    const before = f.snapshot()
+    const preview = f.preview()
+    const result = f.register(preview?.approval)
+    const reason = 'PNG를 읽을 수 없습니다: assets/characters/archive_hero/' + pose
+    expect(preview).toMatchObject({ state: 'blocked', reason })
+    expect(result).toMatchObject({ ok: false, message: reason })
+    expect(f.record()).toBeUndefined()
+    expect(f.snapshot()).toEqual(before)
+  })
+
+  it('adopts an older proven v1 basis without replacing it or its dependent motions', () => {
+    const f = fixture('ink-archive', 'archive_hero')
+    const before = f.snapshot()
+    const statusPath = join(f.production, 'status.json')
+    const status = JSON.parse(readFileSync(statusPath, 'utf8'))
+    const step = status.steps['04-touch']
+    mkdirSync(join(f.production, '04-touch/_attempt-1'), { recursive: true })
+    writeFileSync(join(f.production, '04-touch/_attempt-1/base.png'), before[basis])
+    changePixel(join(f.production, basis))
+    step.attempt = 2
+    step.startedAt = '2026-12-01T00:00:00.000Z'
+    step.endedAt = '2026-12-01T01:00:00.000Z'
+    writeJson(statusPath, status)
+    f.migrate()
+    const { '.workbench-registration': marker, ...after } = f.snapshot()
+    expect(marker).toBeDefined()
+    expect(after).toEqual(before)
+    expect(f.record()?.files['기준그림.png']).toMatchObject({ origin: 'adopted',
+      sha256: createHash('sha256').update(before['기준그림.png']).digest('hex') })
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringMatching(/기준 그림.*attack, idle, walk/) })
+  })
+
+  it.each(['beforeWrite', 'before-publish'])('rechecks newly added motion sheets at %s', point => {
+    const f = fixture('ink-archive', 'archive_hero')
+    f.migrate()
+    const layoutPath = join(f.dest, 'asset.json')
+    const layout = JSON.parse(readFileSync(layoutPath, 'utf8'))
+    layout.motions = { 기준그림: layout.motions['기준그림'] }
+    writeJson(layoutPath, layout)
+    for (const motion of ['attack', 'idle', 'walk']) rmSync(join(f.dest, motion + '.png'))
+    const oldBasis = readFileSync(join(f.dest, '기준그림.png'))
+    const oldRecord = f.record()
+    changePixel(join(f.production, basis))
+    expect(f.preview()?.state).toBe('update')
+    const addMotion = () => writeFileSync(join(f.dest, 'roll.png'), oldBasis)
+    const result = registerMake(f.game, 'archive_hero', point === 'beforeWrite' ? { beforeWrite: addMotion }
+      : { checkpoint: reached => { if (reached === point) addMotion() } })
+    expect(result).toMatchObject({ ok: false, message: expect.stringContaining('roll') })
+    expect(f.record()).toEqual(oldRecord)
+    if (point === 'before-publish') expect(restoreAssetRegistration(f.game, 'archive_hero')).toEqual({ ok: true })
+    expect(readFileSync(join(f.dest, '기준그림.png'))).toEqual(oldBasis)
+    expect(readFileSync(join(f.dest, 'roll.png'))).toEqual(oldBasis)
+  })
+
+  it('keeps a game-edited editor or backs it up according to the approved choice', () => {
+    const f = fixture('ink-archive', 'archive_hero')
+    f.migrate()
+    const gameEditor = emptyAseprite()
+    gameEditor.writeUInt16LE(48, 8)
+    writeFileSync(join(f.dest, editor), gameEditor)
+    writeFileSync(join(f.production, editor), emptyAseprite())
+    expect(f.preview()).toMatchObject({ state: 'update', choicePaths: [editor], keepApproval: expect.any(String) })
+    expect(f.register(f.preview()?.keepApproval)).toEqual({ ok: true })
+    expect(readFileSync(join(f.dest, editor))).toEqual(gameEditor)
+    expect(f.preview()?.state).toBe('current')
+    const nextEditor = emptyAseprite()
+    nextEditor.writeUInt16LE(64, 8)
+    writeFileSync(join(f.production, editor), nextEditor)
+    const result = f.register(f.preview()?.approval)
+    expect(result).toMatchObject({ ok: true, backups: [{ path: editor }] })
+    expect(readFileSync(join(f.dest, editor))).toEqual(nextEditor)
+    const backup = result.ok && result.backups?.[0]?.backup
+    expect(backup && readFileSync(join(f.game, backup))).toEqual(gameEditor)
+  })
+})
+
+const rigFile = '06-parts/rig.json'
+const arm = 'arm_near_lo'
+const armLayer = `06-parts/layers/${arm}.png`
+const armPart = `06-parts/parts/${arm}.json`
+const nestedPose = 'references/run/front.png'
+const writeJson = (file: string, value: unknown) => writeFileSync(file, JSON.stringify(value))
+const wick = () => fixture('ember-miner', 'wick_hero')
+const readRig = (folder: string) => JSON.parse(readFileSync(join(folder, rigFile), 'utf8')) as {
+  slots: { name: string; bone: string; part: string | null }[]
+}
+function setPose(dest: string, file: string, motion = 'run') {
+  const path = join(dest, 'asset.json')
+  const layout = JSON.parse(readFileSync(path, 'utf8'))
+  layout.motions[motion].keyPoses = { file, columns: 1, frames: [1] }
+  writeJson(path, layout)
+}
+function startMotionRequest(game: string, motion: string) {
+  return createAnimation(game, 'wick_hero', { motion, sourceMotion: '기준그림', sourceFrame: 0, frameCount: 4,
+    durationMs: 100, loop: true, route: 'sheet', direction: '오른쪽', brief: '제자리 걷기' })
+}
+function motionRequest(game: string, motion: string) {
+  const result = startMotionRequest(game, motion)
+  expect(result).toMatchObject({ ok: true, id: expect.any(String) })
+  if (!result.ok) throw new Error(result.message)
+  const key = createHash('sha256').update('wick_hero').digest('hex').slice(0, 16)
+  return join(game, 'art/make/.animations', key, result.id, 'rig')
+}
+
+describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('wick_hero character registration', () => {
+  it('migrates in place, republishes changed parts, and preserves nested motion poses and effects', () => {
+    const f = wick()
+    mkdirSync(join(f.dest, 'references/run'), { recursive: true })
+    writeFileSync(join(f.dest, nestedPose), readFileSync(join(f.dest, armLayer)))
+    setPose(f.dest, nestedPose)
+    const before = f.snapshot()
+    f.migrate()
+    const { '.workbench-registration': marker, ...legacy } = f.snapshot()
+    expect(marker).toBeDefined()
+    expect(legacy).toEqual(before)
+    expect(f.record()?.files[nestedPose]).toBeUndefined()
+    expect(f.preview()?.state).toBe('current')
+    const part = JSON.parse(readFileSync(join(f.production, armPart), 'utf8'))
+    part.at[0] += 1
+    writeJson(join(f.production, armPart), part)
+    changePixel(join(f.production, armLayer))
+    expect(f.preview()?.state).toBe('update')
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.snapshot()).toEqual({ ...before, '.workbench-registration': marker,
+      [armPart]: readFileSync(join(f.production, armPart)), [armLayer]: readFileSync(join(f.production, armLayer)) })
+    expect(readFileSync(join(motionRequest(f.game, 'roll'), 'parts', arm + '.json'))).toEqual(readFileSync(join(f.dest, armPart)))
+  }, 20_000)
+
+  it('keeps the arm used by an old pose and reactivates it only at the recorded hash', () => {
+    const f = wick()
+    setPose(f.dest, armLayer)
+    f.migrate()
+    const armPng = readFileSync(join(f.dest, armLayer))
+    const armJson = readFileSync(join(f.dest, armPart))
+    const fullRig = readRig(f.production)
+    const withoutArm = { ...fullRig, slots: fullRig.slots.map(slot => slot.part === arm ? { ...slot, part: null } : slot) }
+    writeJson(join(f.production, rigFile), withoutArm)
+    rmSync(join(f.production, armLayer))
+    rmSync(join(f.production, armPart))
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.record()?.files[armLayer]).toMatchObject({ state: 'referenced' })
+    expect(readFileSync(join(f.dest, armLayer))).toEqual(armPng)
+    expect(readFileSync(join(f.dest, armPart))).toEqual(armJson)
+
+    writeFileSync(join(f.dest, '06-parts/parts/patches.json'), '{"work":true}')
+    const request = motionRequest(f.game, 'roll')
+    expect(existsSync(join(request, 'parts', arm + '.json'))).toBe(false)
+    expect(existsSync(join(request, 'parts/patches.json'))).toBe(false)
+    expect(JSON.parse(readFileSync(join(request, 'rig.json'), 'utf8')).slots).toEqual(withoutArm.slots)
+    writeJson(join(f.production, rigFile), fullRig)
+    writeFileSync(join(f.production, armPart), armJson)
+    writeFileSync(join(f.production, armLayer), armPng)
+    changePixel(join(f.production, armLayer))
+    writeFileSync(join(f.dest, armLayer), readFileSync(join(f.production, armLayer)))
+    const blocked = f.snapshot()
+    expect(f.register()).toMatchObject({ ok: false, message: expect.stringContaining(armLayer) })
+    expect(f.snapshot()).toEqual(blocked)
+    writeFileSync(join(f.dest, armLayer), armPng)
+    writeFileSync(join(f.production, armLayer), armPng)
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.record()?.files[armLayer]).toMatchObject({ state: 'active' })
+    expect(f.record()?.files[armPart]).toMatchObject({ state: 'active' })
+    rmSync(join(f.dest, armLayer))
+    const repair = f.preview()
+    expect(repair).toMatchObject({ state: 'repair', approval: expect.any(String),
+      files: [{ path: armLayer, detail: '마지막 설치본으로 복구' }] })
+    expect(f.register(repair?.approval)).toEqual({ ok: true })
+    expect(readFileSync(join(f.dest, armLayer))).toEqual(armPng)
+  }, 20_000)
+
+  it.each(['unchanged', 'keep', 'replace'])('reactivates a redrawn arm unused by poses when the game file choice is %s', choice => {
+    const f = wick()
+    f.migrate()
+    const layoutPath = join(f.dest, 'asset.json')
+    const layout = JSON.parse(readFileSync(layoutPath, 'utf8'))
+    layout.motions = { 기준그림: layout.motions['기준그림'] }
+    writeJson(layoutPath, layout)
+    for (const motion of ['attack', 'idle', 'run']) rmSync(join(f.dest, motion + '.png'))
+
+    const rig = readRig(f.production)
+    const originalPart = readFileSync(join(f.production, armPart))
+    const originalLayer = readFileSync(join(f.production, armLayer))
+    writeJson(join(f.production, rigFile), { ...rig, slots: rig.slots.map(slot => slot.part === arm ? { ...slot, part: null } : slot) })
+    rmSync(join(f.production, armPart))
+    rmSync(join(f.production, armLayer))
+    expect(f.preview()?.files).toContainEqual({ path: armLayer, detail: '현재 리그에서 빠진 부위 보존' })
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.record()?.files[armLayer]?.state).toBe('referenced')
+
+    writeJson(join(f.production, rigFile), rig)
+    writeFileSync(join(f.production, armPart), originalPart)
+    writeFileSync(join(f.production, armLayer), originalLayer)
+    changePixel(join(f.production, armLayer))
+    changePixel(join(f.production, '06-parts/recompose.png'))
+    const nextLayer = readFileSync(join(f.production, armLayer))
+    if (choice !== 'unchanged') {
+      const part = JSON.parse(originalPart.toString('utf8'))
+      part.at[0] += 1
+      writeJson(join(f.dest, armPart), part)
+      const png = PNG.sync.read(originalLayer)
+      png.data[0] ^= 32
+      writeFileSync(join(f.dest, armLayer), PNG.sync.write(png))
+    }
+    const before = f.snapshot()
+    const preview = f.preview()
+    expect(preview?.state).toBe('update')
+    if (choice === 'unchanged') {
+      expect(preview?.files).toContainEqual({ path: armLayer, detail: '교체' })
+      expect(preview?.approval).toBeUndefined()
+      expect(f.register()).toEqual({ ok: true })
+    } else {
+      expect(preview).toMatchObject({ choicePaths: expect.arrayContaining([armPart, armLayer]),
+        approval: expect.any(String), keepApproval: expect.any(String) })
+      expect(f.todo()?.item).toMatchObject({ group: 'review', task: '게임 파일 처리를 고르세요' })
+      expect(f.register()).toMatchObject({ ok: false })
+      expect(f.snapshot()).toEqual(before)
+      expect(f.record()?.files[armLayer]?.state).toBe('referenced')
+      expect(f.register(choice === 'keep' ? preview?.keepApproval : preview?.approval)).toMatchObject({ ok: true })
+    }
+    expect(readFileSync(join(f.dest, armLayer))).toEqual(choice === 'keep' ? before[armLayer] : nextLayer)
+    expect(readFileSync(join(f.dest, armPart))).toEqual(choice === 'keep' ? before[armPart] : originalPart)
+    expect(f.record()?.files[armLayer]?.state).toBe('active')
+    expect(f.record()?.files[armPart]?.state).toBe('active')
+    expect(f.preview()?.state).toBe('current')
+    if (choice === 'replace') for (const path of [armLayer, armPart]) {
+      const backup = f.preview()?.backups?.find(file => file.path === path)
+      expect(backup && readFileSync(join(f.game, backup.backup))).toEqual(before[path])
+    }
+  }, 20_000)
+
+  it('adopts identical game and maker bytes for a returning part', () => {
+    const f = wick()
+    f.migrate()
+    const rig = readRig(f.production)
+    const makerLayer = join(f.production, armLayer)
+    const gameLayer = join(f.dest, armLayer)
+    writeJson(join(f.production, rigFile), { ...rig, slots: rig.slots.map(slot => slot.part === arm ? { ...slot, part: null } : slot) })
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.record()?.files[armLayer]?.state).toBe('referenced')
+
+    changePixel(makerLayer)
+    const matching = readFileSync(makerLayer)
+    writeFileSync(gameLayer, matching)
+    const inode = statSync(gameLayer).ino
+    writeJson(join(f.production, rigFile), rig)
+    const preview = f.preview()
+    expect(f.register(preview?.keepApproval ?? preview?.approval)).toEqual({ ok: true })
+
+    changePixel(makerLayer)
+    expect(f.preview()?.state).toBe('update')
+    expect(f.record()?.files[armLayer]).toMatchObject({ state: 'active', sha256: createHash('sha256').update(matching).digest('hex') })
+    expect(f.record()?.retainedMakerHashes?.[armLayer]).toBeUndefined()
+    expect(preview?.choicePaths).toBeUndefined()
+    expect(preview?.files).toContainEqual({ path: armLayer, detail: '게임 파일과 새 제작본 일치 · 기록에 인수' })
+    expect(statSync(gameLayer).ino).toBe(inode)
+    expect(readFileSync(gameLayer)).toEqual(matching)
+    expect(f.preview()?.files).toContainEqual({ path: armLayer, detail: '교체' })
+    expect(f.register()).toEqual({ ok: true })
+    expect(readFileSync(gameLayer)).toEqual(readFileSync(makerLayer))
+  }, 20_000)
+
+  it('requires approval to fill an empty basis pose path with a different layer', () => {
+    const f = wick()
+    setPose(f.dest, armLayer, '기준그림')
+    f.migrate()
+    const rig = readRig(f.production)
+    writeJson(join(f.production, rigFile), { ...rig, slots: rig.slots.map(slot => slot.part === arm ? { ...slot, part: null } : slot) })
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.record()?.files[armLayer]?.state).toBe('referenced')
+    rmSync(join(f.dest, armLayer))
+    writeJson(join(f.production, rigFile), rig)
+    changePixel(join(f.production, armLayer))
+
+    const preview = f.preview()
+    expect(preview).toMatchObject({ state: 'update', approval: expect.any(String),
+      files: expect.arrayContaining([{ path: armLayer, detail: expect.stringContaining('교체') }]) })
+    const before = f.snapshot()
+    expect(f.register()).toMatchObject({ ok: false })
+    expect(f.snapshot()).toEqual(before)
+    expect(f.register(preview?.approval)).toEqual({ ok: true })
+    expect(readFileSync(join(f.dest, armLayer))).toEqual(readFileSync(join(f.production, armLayer)))
+  }, 20_000)
+
+  it.each([false, true])('repairs a motion pose layer from the installed hash with slot restored = %s', restoreSlot => {
+    const f = wick()
+    setPose(f.dest, armLayer)
+    f.migrate()
+    const installed = readFileSync(join(f.dest, armLayer))
+    const rig = readRig(f.production)
+    writeJson(join(f.production, rigFile), { ...rig, slots: rig.slots.map(slot => slot.part === arm ? { ...slot, part: null } : slot) })
+    expect(f.register()).toEqual({ ok: true })
+    const record = f.record()
+    rmSync(join(f.dest, armLayer))
+    if (restoreSlot) writeJson(join(f.production, rigFile), rig)
+
+    const preview = f.preview()
+    expect(preview).toMatchObject({ state: 'repair', approval: expect.any(String),
+      files: [{ path: armLayer, detail: '마지막 설치본으로 복구' }] })
+    expect(f.register(preview?.approval)).toEqual({ ok: true })
+    expect(readFileSync(join(f.dest, armLayer))).toEqual(installed)
+    expect(f.record()?.files).toEqual(record?.files)
+    if (restoreSlot) {
+      expect(f.register()).toEqual({ ok: true })
+      expect(f.record()?.files[armLayer]?.state).toBe('active')
+    }
+  }, 20_000)
+
+  it('publishes another part while warning about an unrecoverable pose from a removed slot', () => {
+    const f = wick()
+    setPose(f.dest, armLayer)
+    f.migrate()
+    const rig = readRig(f.production)
+    writeJson(join(f.production, rigFile), { ...rig, slots: rig.slots.map(slot => slot.part === arm ? { ...slot, part: null } : slot) })
+    rmSync(join(f.production, armPart))
+    rmSync(join(f.production, armLayer))
+    expect(f.register()).toEqual({ ok: true })
+    const previous = f.record()
+    expect(previous?.files[armLayer]?.state).toBe('referenced')
+    rmSync(join(f.dest, armLayer))
+
+    const torso = '06-parts/parts/torso.json'
+    const part = JSON.parse(readFileSync(join(f.production, torso), 'utf8'))
+    part.at[0] += 1
+    writeJson(join(f.production, torso), part)
+    const warning = { path: armLayer, detail: '기존 선택 자세 누락' }
+    expect(f.preview()).toMatchObject({ state: 'update', files: expect.arrayContaining([warning, { path: torso, detail: '교체' }]) })
+    expect(f.register()).toEqual({ ok: true })
+    expect(readFileSync(join(f.dest, torso))).toEqual(readFileSync(join(f.production, torso)))
+    expect(existsSync(join(f.dest, armLayer))).toBe(false)
+    expect(f.record()?.files[armLayer]).toEqual(previous?.files[armLayer])
+    expect(f.preview()).toMatchObject({ state: 'current', files: expect.arrayContaining([warning]) })
+  }, 20_000)
+
+  it('offers the archived pose layer before replacing it with a redrawn layer', () => {
+    const f = wick()
+    setPose(f.dest, armLayer)
+    f.migrate()
+    const installed = readFileSync(join(f.dest, armLayer))
+    const previous = f.record()
+    const archive = join(f.production, '06-parts/_attempt-1/layers')
+    mkdirSync(archive, { recursive: true })
+    writeFileSync(join(archive, arm + '.png'), installed)
+    changePixel(join(f.production, armLayer))
+    rmSync(join(f.dest, armLayer))
+
+    const preview = f.preview()
+    expect(preview).toMatchObject({ state: 'repair', approval: expect.any(String),
+      files: [{ path: armLayer, detail: '마지막 설치본으로 복구' }] })
+    expect(preview?.replacesReferencedPose).toBeUndefined()
+    expect(f.register(preview?.approval)).toEqual({ ok: true })
+    expect(readFileSync(join(f.dest, armLayer))).toEqual(installed)
+    expect(f.record()?.files).toEqual(previous?.files)
+  }, 20_000)
+
+  it('waits for registration recovery before copying a new animation rig', () => {
+    const f = wick()
+    f.migrate()
+    const rig = readRig(f.production)
+    writeJson(join(f.production, rigFile), { ...rig, slots: rig.slots.map(slot => slot.part === arm ? { ...slot, part: null } : slot) })
+    expect(registerMake(f.game, 'wick_hero', { checkpoint: point => {
+      if (point === 'after-originals') throw new Error('interrupted')
+    } })).toMatchObject({ ok: false, message: 'interrupted' })
+    expect(existsSync(join(f.dest, rigFile))).toBe(false)
+    expect(startMotionRequest(f.game, 'roll')).toMatchObject({ ok: false, message: expect.stringContaining('복구') })
+    expect(existsSync(join(f.game, 'art/make/.animations'))).toBe(false)
+    expect(restoreAssetRegistration(f.game, 'wick_hero')).toEqual({ ok: true })
+    const request = motionRequest(f.game, 'roll')
+    expect(readFileSync(join(request, 'rig.json'))).toEqual(readFileSync(join(f.dest, rigFile)))
+    expect(readFileSync(join(request, 'parts', arm + '.json'))).toEqual(readFileSync(join(f.dest, armPart)))
+  }, 20_000)
+
+  it('publishes an actual patches part and reports an already missing pose without blocking it', () => {
+    const f = wick()
+    setPose(f.dest, nestedPose)
+    f.migrate()
+    function warnMissingPose() {
+      expect(f.preview()?.files).toContainEqual({ path: nestedPose, detail: '기존 선택 자세 누락' })
+    }
+    warnMissingPose()
+    const patches = '06-parts/parts/patches.json'
+    const otherRig = readRig(f.production)
+    otherRig.slots.push({ name: 'patches', part: 'patches', bone: arm })
+    writeJson(join(f.production, rigFile), otherRig)
+    writeFileSync(join(f.production, patches), '{}')
+    writeFileSync(join(f.production, '06-parts/layers/patches.png'), readFileSync(join(f.production, armLayer)))
+    expect(f.register()).toMatchObject({ ok: false, message: expect.stringContaining(patches) })
+    expect(existsSync(join(f.dest, patches))).toBe(false)
+    const part = readFileSync(join(f.production, armPart))
+    writeFileSync(join(f.production, patches), part)
+    warnMissingPose()
+    expect(f.register()).toEqual({ ok: true })
+    expect(readFileSync(join(motionRequest(f.game, 'roll'), 'parts/patches.json'))).toEqual(part)
+    expect(existsSync(join(f.dest, nestedPose))).toBe(false)
+    warnMissingPose()
+  }, 20_000)
+})

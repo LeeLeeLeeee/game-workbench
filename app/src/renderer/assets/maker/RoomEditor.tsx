@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Drag
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
 import { shadeRoomGround } from '../../../shared/maker/shadow'
@@ -94,16 +94,26 @@ interface EditorProps {
 /** 100% is the room as drawn. Light props show best around 50%. map.json allows any whole percent from 10. */
 const ROOM_BRIGHTNESS = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10]
 
+function sceneLayout(map: RoomPlacement): string {
+  return JSON.stringify([roomSceneLayout(map), map.seed])
+}
+
+function editableLayout({ wallPieceOverrides: _overrides, ...map }: RoomPlacement): string {
+  return JSON.stringify(map)
+}
+
 export function RoomEditor(props: EditorProps) {
   const { gameId, name, title, onBack, backLabel = '에셋', tabs, actions } = props
   const [attempt, setAttempt] = useState(0)
   const [created, setCreated] = useState<string | null>(null)
-  const [loaded, setLoaded] = useState<{ attempt: number; room: RoomSnapshot } | null>(null)
+  const [loaded, setLoaded] = useState<{ attempt: number; room: RoomOpen } | null>(null)
   const [problem, setProblem] = useState<{ attempt: number; message: string } | null>(null)
   const [reloadNotice, setReloadNotice] = useState('')
   const [migrating, setMigrating] = useState(false)
-  const migration = loaded?.attempt === attempt ? loaded.room.registrationMigration : undefined
-  const migrationMaterials = migration ? loaded?.room.changedMaterials : undefined
+  const room = loaded?.attempt === attempt ? loaded.room : null
+  const editable = room && !('readOnly' in room) ? room : null
+  const migration = editable?.registrationMigration
+  const migrationMaterials = migration ? editable?.changedMaterials : undefined
   async function migrateRegistration(approval: string) {
     setMigrating(true)
     try {
@@ -131,11 +141,25 @@ export function RoomEditor(props: EditorProps) {
   const [restored, setRestored] = useState<{ attempt: number; room: RoomSnapshot; generation: number } | null>(null)
   async function recover(draft: string, choice?: RoomRecoveryChoice) {
     const room = await window.wb.makerRoomOpen(gameId, name, draft, choice)
+    if ('readOnly' in room) {
+      setLoaded({ attempt, room })
+      return
+    }
     setRestored((previous) => ({ attempt, room, generation: (previous?.generation ?? 0) + 1 }))
   }
   const recovery = restored?.attempt === attempt ? restored : null
   if (created) return <RoomEditor key={created} gameId={gameId} name={created} onNewRoomAsset={props.onNewRoomAsset}
     onOpenMaterial={props.onOpenMaterial} onBack={() => { setCreated(null); reload() }} />
+  if (room && 'readOnly' in room) return <div className="review-screen" role="region" aria-label="방 편집">
+    <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name} />
+    {tabs && <ViewBar>{tabs}</ViewBar>}
+    <div className="room-message">
+      <p role="status">{room.readOnly} <Button onClick={() => reload()}>다시 읽기</Button></p>
+      {room.originalPreview
+        ? <img className="room-saved-preview" src={room.originalPreview} alt="저장된 방 미리보기" />
+        : <p>저장된 미리보기가 없습니다.</p>}
+    </div>
+  </div>
   if (migration) return <div className="review-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name}
       status={migrationMaterials?.length ? { word: roomMaterialNotice(migrationMaterials), wrap: true } : undefined}
@@ -150,8 +174,8 @@ export function RoomEditor(props: EditorProps) {
       {problem?.attempt === attempt && <p role="alert">{problem.message} <Button onClick={() => reload()}>다시 읽기</Button></p>}
     </div>
   </div>
-  if (loaded?.attempt === attempt) return <RoomWork key={`${attempt}:${recovery?.generation ?? 0}`} {...props}
-    loaded={recovery?.room ?? loaded.room} reloadNotice={reloadNotice} onReload={reload} onRecover={recover} onRoomCreated={props.onRoomCreated ?? setCreated} />
+  if (editable) return <RoomWork key={`${attempt}:${recovery?.generation ?? 0}`} {...props}
+    loaded={recovery?.room ?? editable} reloadNotice={reloadNotice} onReload={reload} onRecover={recover} onRoomCreated={props.onRoomCreated ?? setCreated} />
   return <div className="review-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name} actions={actions} />
     {tabs && <ViewBar>{tabs}</ViewBar>}
@@ -195,8 +219,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   useEffect(() => () => window.clearTimeout(openSceneTimer.current), [])
   const [makingScene, setMakingScene] = useState(false)
   const [sceneFailure, setSceneFailure] = useState(false)
-  const [madeLayout, setMadeLayout] = useState(() => initial.sceneCurrent ? roomSceneLayout(initial.placement) : null)
-  const sceneChanged = useMemo(() => madeLayout === null || madeLayout !== roomSceneLayout(map), [madeLayout, map])
+  const [madeLayout, setMadeLayout] = useState(() => initial.sceneCurrent ? sceneLayout(initial.placement) : null)
+  const sceneChanged = useMemo(() => madeLayout === null || madeLayout !== sceneLayout(map), [madeLayout, map])
   const draggingItem = useRef<{ pointer: number; item: RoomItem; start: Point; offset: Point } | null>(null)
   const [hover, setHover] = useState<Point | null>(null)
   const [keyboardCell, setKeyboardCell] = useState<Point | null>(null)
@@ -225,8 +249,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const settings = initial.settings
   const setData = useMemo(() => map.tilesets.flatMap(({ name, upper, lower }) =>
     initial.tiles[name] ? [{ ...initial.tiles[name], upper, lower }] : []), [initial.tiles, map.tilesets])
-  const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains }, setData),
-    [settings, map.terrain, map.terrains, setData])
+  const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, seed: map.seed }, setData),
+    [settings, map.terrain, map.terrains, map.seed, setData])
+  const canShuffleGround = setData.some(({ variants }) => variants && [variants.upper, variants.lower]
+    .some(({ weights }) => weights.filter((weight) => weight > 0).length > 1))
   const useOriginalGround = map.tilesets.length === 0 && map.terrain === initial.placement.terrain
   const background = (useOriginalGround && initial.originalGround) || ground.image
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
@@ -678,7 +704,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   async function createScene() {
     if (save.current.running || save.current.blocked) return
-    const layout = roomSceneLayout(latest.current)
+    const layout = sceneLayout(latest.current)
     setMakingScene(true)
     setSceneFailure(false)
     setNotice('')
@@ -721,7 +747,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         setRegistrationBackups(result.backups ?? [])
         const room = result.room
         const next = room.placement
-        if (JSON.stringify(latest.current) !== JSON.stringify(next)) {
+        if (editableLayout(latest.current) !== editableLayout(next)) {
           history.current = { undo: [], redo: [] }
           chooseTool('place')
           setItem(null)
@@ -742,7 +768,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         setMap(next)
         setSnapshot(room)
         setScene(room.scene)
-        setMadeLayout(room.sceneCurrent ? roomSceneLayout(next) : null)
+        setMadeLayout(room.sceneCurrent ? sceneLayout(next) : null)
         setPublished(room.inGame)
         setRegistered(room.registered)
         setJustPublished(registered ? 'again' : 'new')
@@ -1064,6 +1090,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {initial.wallSetProblems.map((message) => <p className="room-tool-hint" key={message}>{message}</p>)}
           </> : tool === 'terrain' ? <>
           <h2>지형</h2>
+          {canShuffleGround && <Button onClick={() => edit({ ...map, seed: (map.seed + 1) >>> 0 })}>바닥 무늬 다시 섞기</Button>}
           {map.terrains.map((entry, i) => <div className="room-terrain" key={entry.id}>
             <Button aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); chooseTool('terrain') }}>
               <span className="room-swatch" style={{ backgroundColor: entry.color }} />{mapTerrainName(entry, i)}

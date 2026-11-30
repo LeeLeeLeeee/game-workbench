@@ -1,5 +1,16 @@
 {
   "version": 1,
+  "variants": {
+    "limit": 4,
+    "maxWeightSum": 4294967295,
+    "patchSize": 4,
+    "hash": {
+      "x": 2654435761,
+      "y": 2246822519,
+      "multipliers": [2246822507, 3266489909],
+      "shifts": [16, 13, 16]
+    }
+  },
   "corners": [
     {
       "name": "NW",

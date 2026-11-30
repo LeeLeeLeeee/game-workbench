@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { deniedText, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentTarget } from '../../shared/agents'
-import { registrationChoiceNotice, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
+import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
 import { currentStage, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import type { JobStep } from '../../shared/maker/job'
@@ -79,6 +79,10 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   if (registration?.state === 'recovery-needed') {
     return entry(stopped(target, title, registration.reason ?? '중단된 등록 작업이 있습니다', '등록 일지를 확인하고 복원하세요', run, updatedAt), kind)
   }
+  if (registration?.nextAction === 'update-workbench' && registration.reason) {
+    const reason = registration.reason
+    return entry({ ...item(target, 'stopped', title, reason, run, updatedAt), short: '막힘', blockedReason: reason }, kind)
+  }
   const materials = registeredRoom && view.spec.kind === 'map' ? installedRoomMaterialChanges(game, char, view.spec.map) : []
   const materialNotice = materials.length ? roomMaterialNotice(materials) : null
   const needsMaterials = materialNotice ? entry(item(target, 'review', title,
@@ -115,7 +119,8 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     if (registration) {
       if (registration.state === 'current') return needsMaterials
       if (registration.state === 'blocked') return blocked(registration.reason ?? '등록이 막혔습니다',
-        registration.nextAction === 'review-room-passage' ? '방 편집 화면을 여세요' : '등록 미리보기에서 경로를 확인하세요')
+        registration.nextAction === 'restore-character-basis' ? CHARACTER_BASIS_NEXT_STEP
+          : registration.nextAction === 'review-room-passage' ? '방 편집 화면을 여세요' : '등록 미리보기에서 경로를 확인하세요')
       const task = registration.state === 'migrate' ? '등록 경로와 근거를 확인하고 이전하세요'
         : registration.state === 'repair' ? '등록 파일의 누락 경로를 확인하고 복구하세요'
           : registration.state === 'reinstall' ? '등록본이 게임에서 빠졌습니다. 다시 넣으세요'

@@ -5,11 +5,12 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, r
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import { materialRegistrationPreview, registerMake, restoreMaterialRegistration } from '../../src/main/assets/transfer'
+import { materialRegistrationPreview, registerMake, registrationPreview, restoreMaterialRegistration } from '../../src/main/assets/transfer'
 import { newSpec } from '../../src/shared/maker/spec'
 import type { AppConfig } from '../../src/shared/types'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { copyV1RegistrationGame } from '../fixtures/registration-game'
+import { emptyAseprite } from '../fixtures/aseprite'
 import { newManifest, newStatus } from '../unit/fixtures/maker/v3'
 
 const APP_DIR = join(__dirname, '..', '..')
@@ -33,6 +34,7 @@ test.beforeAll(async () => {
   const maker = join(game, 'art/make', CHAR)
   mkdirSync(join(maker, 'requests'), { recursive: true })
   mkdirSync(join(maker, '06-parts/layers'), { recursive: true })
+  mkdirSync(join(maker, '06-parts/parts'), { recursive: true })
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Asset Registration"\n')
   const result = newSpec(CHAR, { kind: 'template', template: 'human' }, new Date().toISOString(), [])
   if (!result.ok) throw new Error('Invalid registration fixture')
@@ -55,7 +57,11 @@ test.beforeAll(async () => {
   for (let y = 8; y < 88; y++) for (let x = 24; x < 56; x++) png.data.set([82, 150, 77, 255], (y * 80 + x) * 4)
   writeFileSync(join(maker, '06-parts/recompose.png'), PNG.sync.write(png))
   writeFileSync(join(maker, '06-parts/layers/body.png'), PNG.sync.write(png))
-  writeFileSync(join(maker, `06-parts/${CHAR}.aseprite`), 'layered source')
+  writeFileSync(join(maker, '06-parts/rig.json'), JSON.stringify({ canvas: [80, 96],
+    bones: [{ name: 'body', parent: null, pivot: [40, 48] }], slots: [{ name: 'body', bone: 'body', part: 'body' }],
+    symbols: { b: '#52964d' } }))
+  writeFileSync(join(maker, '06-parts/parts/body.json'), JSON.stringify({ at: [40, 48], rows: ['b'] }))
+  writeFileSync(join(maker, `06-parts/${CHAR}.aseprite`), emptyAseprite())
 
   if (process.env.WB_REGISTRATION_GAMES === '1') {
     const source = join(homedir(), 'agent-lab/games/ink-archive')
@@ -496,4 +502,40 @@ test('explains both editor choices and shows the archived game editor after reop
   await page.getByRole('button', { name: '제작 화면 열기', exact: true }).click()
   const reopened = page.getByRole('region', { name: '등록 미리보기' }).getByRole('region', { name: '게임 원본 보관본' })
   await expect(reopened.getByText(saved, { exact: true })).toBeVisible()
+})
+
+test('shows affected character motions in To Do and the asset registration preview', async () => {
+  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the archived hero fixture')
+  const heroGame = join(root, 'hero-game')
+  const source = join(homedir(), 'agent-lab/games/ink-archive')
+  const asset = 'archive_hero'
+  const maker = `art/make/${asset}`
+  copyV1RegistrationGame(source, heroGame, asset, [maker, `assets/characters/${asset}`, 'palettes', 'project.godot'])
+  writeFileSync(join(heroGame, maker, '_display.json'), JSON.stringify({ name: '검증용 탐험가' }))
+  expect(registerMake(heroGame, asset, { approval: registrationPreview(heroGame, asset)?.approval })).toEqual({ ok: true })
+  const basis = join(heroGame, maker, '04-touch/base.png')
+  const png = PNG.sync.read(readFileSync(basis))
+  png.data[0] ^= 16
+  writeFileSync(basis, PNG.sync.write(png))
+
+  await app.close()
+  const configFile = join(root, 'userData', 'config.json')
+  const config: AppConfig = JSON.parse(readFileSync(configFile, 'utf8'))
+  const games = [{ id: 'registration', path: heroGame, name: 'Hero Registration', godotPath: null }]
+  const last = { gameId: 'registration', tab: 'assets', item: null }
+  writeFileSync(configFile, JSON.stringify({ ...config, games, last }))
+  await launchApp()
+  const menu = page.getByRole('navigation', { name: '주 메뉴' })
+  const reason = '기준 그림이 바뀌어 다시 넣을 수 없습니다. 영향받는 동작은 attack, idle, walk입니다.'
+  const next = '제작의 기준 그림을 등록할 때로 되돌리거나, 바뀐 그림은 새 이름으로 만드세요'
+  await menu.getByRole('button', { name: '할 일', exact: true }).click()
+  const task = page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /검증용 탐험가/ })
+  await expect(task).toContainText(reason)
+  await expect(task).toHaveAttribute('title', `검증용 탐험가 · ${reason.slice(0, -1)} · ${next}`)
+  await expect(page.getByRole('region', { name: '등록 미리보기' }).getByText(next, { exact: false })).toBeVisible()
+  await menu.getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${asset}"]`).click()
+  const preview = page.getByRole('region', { name: '등록 미리보기' })
+  await expect(preview.getByText(reason, { exact: true })).toBeVisible()
+  await expect(preview.getByText(next, { exact: false })).toBeVisible()
 })

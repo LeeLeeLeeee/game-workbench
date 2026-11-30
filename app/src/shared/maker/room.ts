@@ -7,7 +7,7 @@ import { usedWallNames, type RoomWallSets } from './roomWalls'
 
 export type RoomPlacement = MapV2 & {
   passCheck?: 'needed'; terrainEdits?: MapFix['terrain']; terrainMigratedFrom?: string; terrainMigrationCount?: number
-  unusedTilesets?: string[]; nextOrder?: number
+  unusedTilesets?: string[]; nextOrder?: number; wallPieceOverrides?: Point[]
 }
 
 export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight }
@@ -38,6 +38,8 @@ export interface RoomRegistrationMigration {
   files: { path: string; detail: string }[]
   approval?: string
 }
+
+export type RoomOpen = RoomSnapshot | { readOnly: string; originalPreview: string | null }
 
 export interface RoomSnapshot {
   revision: string
@@ -101,7 +103,7 @@ export function emptyRoom(source: RoomPlacement, size: Point): RoomPlacement {
   if (!fill) throw new Error('걸을 수 있는 지형이 필요합니다. 원래 방의 지형 통행을 먼저 정하세요.')
   const [cols, rows] = size
   const grid = <T>(value: T): T[][] => Array.from({ length: rows }, () => Array<T>(cols).fill(value))
-  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, ...map } = source
+  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, ...map } = source
   return writeMapOutput({
     ...map, size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
     actors: [], feet: {}, exits: [], passEdits: [], missingTilesets: [], junctions: 0,

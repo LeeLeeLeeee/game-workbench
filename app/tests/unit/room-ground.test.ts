@@ -6,7 +6,7 @@ import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 import { mapTileHeight, type MapSettings, type MapV2 } from '../../src/shared/maker/map'
 import { renderRoomGround, roomImage, type RoomImage, type RoomTiles } from '../../src/shared/maker/roomGround'
-import { diamondPixel, tilesetMasks, type TilesetLayout } from '../../src/shared/maker/tileset'
+import { chooseTilesetVariant, diamondPixel, tilesetMasks, type TilesetLayout } from '../../src/shared/maker/tileset'
 
 import { roomResources } from '../../src/main/maker/roomResources'
 import { copyRoomExample, roomTiles } from '../fixtures/rooms'
@@ -30,7 +30,9 @@ function fixture(settings: MapSettings, layout: TilesetLayout): RoomTiles {
   return { layout, upper: ids[0], lower: ids[1], lowerImage: tile(0), tiles: Object.fromEntries(tilesetMasks(layout).map((mask) => [mask, tile(mask)])) }
 }
 
-function pythonGround(settings: MapSettings, cases: Pick<MapV2, 'terrain' | 'terrains'>[], sets: RoomTiles[]) {
+type Ground = Pick<MapV2, 'terrain' | 'terrains'> & Partial<Pick<MapV2, 'seed'>>
+
+function pythonGround(settings: MapSettings, cases: Ground[], sets: RoomTiles[]) {
   const encode = (image: RoomImage) => ({ ...image, data: Buffer.from(image.data).toString('base64') })
   return JSON.parse(execFileSync('python3', ['-c', [
     'import base64, json, sys',
@@ -41,13 +43,17 @@ function pythonGround(settings: MapSettings, cases: Pick<MapV2, 'terrain' | 'ter
     'for t in sets:',
     '    t["tiles"] = {int(k): image(v) for k, v in t["tiles"].items()}',
     '    t["lowerImage"] = image(t["lowerImage"])',
+    '    for v in t.get("variants", {}).values(): v["images"] = [image(i) for i in v["images"]]',
     'def draw(m):',
-    '    img, missing, junctions = render_ground(s, m["terrain"], m["terrains"], sets)',
+    '    img, missing, junctions = render_ground(s, m["terrain"], m["terrains"], sets, m.get("seed", 1))',
     '    return [list(img.size), missing, junctions, base64.b64encode(img.tobytes()).decode()]',
     'print(json.dumps([draw(m) for m in maps]))'
   ].join('\n')], {
     input: JSON.stringify([settings, cases, sets.map((set) => ({
-      ...set, lowerImage: encode(set.lowerImage), tiles: Object.fromEntries(Object.entries(set.tiles).map(([key, tile]) => [key, encode(tile)]))
+      ...set, variants: set.variants && {
+        upper: { ...set.variants.upper, images: set.variants.upper.images.map(encode) },
+        lower: { ...set.variants.lower, images: set.variants.lower.images.map(encode) }
+      }, lowerImage: encode(set.lowerImage), tiles: Object.fromEntries(Object.entries(set.tiles).map(([key, tile]) => [key, encode(tile)]))
     }))]),
     env: { ...process.env, PYTHONPATH: resolve('../tools/make') }, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024
   })) as [number[], MapV2['missingTilesets'], number, string][]
@@ -80,6 +86,45 @@ it.each([[16, 'quarter'], [47, 'quarter'], [16, 'side'], [47, 'side']] as const)
     }
   }
 )
+
+it.each([16, 47] as const)('shares seeded pure choices and skips hidden terrain with layout %s', (layout) => {
+  const settings: MapSettings = { size: [8, 9], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' }
+  const base = fixture(settings, layout)
+  const tint = (source: RoomImage, blue: number): RoomImage => {
+    const data = source.data.slice()
+    for (let i = 2; i < data.length; i += 4) data[i] = blue
+    return { ...source, data }
+  }
+  const sets = [{ ...base, variants: {
+    upper: { images: [tint(base.tiles[layout === 47 ? 255 : 15], 155), tint(base.lowerImage, 121)], weights: [1, 3, 1] },
+    lower: { images: [tint(base.lowerImage, 92), tint(base.lowerImage, 70)], weights: [1, 0, 1] }
+  } }]
+  const cases: Ground[] = [0, 1, 2].flatMap((mode) => [1, 0xffffffff, 193300].map((seed) => ({
+    seed,
+    terrains: ids.slice(0, 2).map((id) => ({ id, name: id, color: '#223344', pass: 'walk' as const, draw: mode !== 2 })),
+    terrain: Array.from({ length: 9 }, (_, y) => Array.from({ length: 8 }, (_, x) =>
+      mode === 0 ? ids[0] : mode === 1 ? ids[Number(x + y >= 8)] : ids[1]))
+  })))
+  for (const [index, [, , , pixels]] of pythonGround(settings, cases, sets).entries()) {
+    const map = cases[index]
+    const image = renderRoomGround(settings, map, sets).image
+    const plain = renderRoomGround(settings, map, [base]).image
+    expect(Buffer.from(image.data)).toEqual(Buffer.from(pixels, 'base64'))
+    if (index >= 6) expect(image.data.every((byte) => byte === 0)).toBe(true)
+    else expect(image.data).not.toEqual(plain.data)
+    if (index < 6 && index % 3 > 0) expect(image.data).not.toEqual(renderRoomGround(settings, cases[index - 1], sets).image.data)
+  }
+})
+
+it('mixes consecutive seeds into independent 16×12 patterns', () => {
+  const weights = [1, 1, 1, 1, 1]
+  const patterns = [1, 2, 3].map((seed) =>
+    Array.from({ length: 192 }, (_, i) => chooseTilesetVariant(seed, i % 16, Math.floor(i / 16), weights)))
+  for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) {
+    const same = patterns[a].filter((tile, i) => tile === patterns[b][i]).length / 192
+    expect(Math.abs(same - 1 / weights.length)).toBeLessThan(0.08)
+  }
+})
 
 it('renders registered pixels when maker and registered tilesets differ', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-tiles-files-'))
