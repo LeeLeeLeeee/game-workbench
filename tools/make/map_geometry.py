@@ -27,10 +27,15 @@ def valid_settings(s):
             and isinstance(s.get("description"), str) and len(s["description"]) <= 2000)
 
 
+def valid_brightness(value):
+    return type(value) is int and 10 <= value <= 100
+
+
 def valid_layout(s, layout, ids):
     def point(x, y):
         return type(x) is int and type(y) is int and 0 <= x < s["size"][0] and 0 <= y < s["size"][1]
     if not (isinstance(layout, dict) and layout.get("version", 1) in (1, 2)
+            and valid_brightness(layout.get("brightness", 100))
             and isinstance(layout.get("terrain"), list) and len(layout["terrain"]) == s["size"][1]
             and all(isinstance(row, list) and len(row) == s["size"][0] and all(isinstance(t, str) and t in ids for t in row) for row in layout["terrain"])
             and isinstance(layout.get("props"), list) and len(layout["props"]) <= 1024
@@ -98,9 +103,6 @@ def valid_v2(s, layout, ids, in_map):
         return False
     feet = layout.get("feet")
     if not isinstance(feet, dict) or not all(asset_name(name) and pair(at) for name, at in feet.items()) or type(layout.get("seed")) is not int:
-        return False
-    # Room brightness in percent, as map.ts checks it; a missing field is 100.
-    if "brightness" in layout and not (type(layout["brightness"]) is int and 10 <= layout["brightness"] <= 100):
         return False
     marks = ".#=" if s["view"] == "side" else ".#"
     rendered = layout.get("pass")
@@ -440,9 +442,8 @@ def outside_floor(stage, ground, s, left, top, width, height):
     from PIL import Image
     image = Image.new("RGBA", (width, height))
     if s["view"] == "quarter":
-        array = np.asarray(ground.convert("RGBA")).astype(np.float64)
-        array[..., :3] = _round(array[..., :3] * LIGHT_RULES["outsideFloor"])
-        dark = Image.fromarray(array.astype(np.uint8), "RGBA")
+        levels = [math.floor(value * LIGHT_RULES["outsideFloor"] + 0.5) for value in range(256)]
+        dark = ground.convert("RGBA").point(levels * 3 + list(range(256)))
         cols, rows = s["size"]
         half, quarter = s["tileSize"] / 2, s["tileSize"] / 4
         for i in (-1, 0, 1):
@@ -460,20 +461,45 @@ def light_image(image, left, top, lights, brightness):
     from PIL import Image
     if brightness == 100 and not lights:
         return image
-    data = np.asarray(image.convert("RGBA")).astype(np.float64)
-    height, width = data.shape[:2]
-    total = np.full((height, width, 3), brightness / 100, np.float32)
+    source = image if image.mode == "RGBA" else image.convert("RGBA")
+    ambient = brightness / 100
+    if not lights:
+        levels = [math.floor(255 * (value / 255 * ambient) + 0.5) for value in range(256)]
+        out = source.point(levels * 3 + list(range(256)))
+        out.paste((0, 0, 0, 0), mask=source.getchannel("A").point([255] + [0] * 255))
+        return out
+
+    width, height = source.size
     flatten = LIGHT_RULES["lightFlatten"]
-    ys, xs = np.mgrid[0:height, 0:width]
+    boxes = []
     for (lx, ly), color, radius in lights:
         reach = radius - 0.5
-        distance = np.hypot(left + xs + 0.5 - lx, (top + ys + 0.5 - ly) / flatten)
-        att = _round(np.clip(1 - distance / reach, 0, 1) * 255) / 255
-        total += (np.asarray(color)[None, None, :] * att[..., None]).astype(np.float64)
-    lit = data.copy()
-    lit[..., :3] = _round(255 * np.clip(data[..., :3] / 255 * total.astype(np.float64), 0, 1))
-    lit[data[..., 3] == 0] = 0
-    return Image.fromarray(lit.astype(np.uint8), "RGBA")
+        x0 = max(0, math.floor(lx - reach - left))
+        x1 = min(width, math.ceil(lx + reach - left) + 1)
+        y0 = max(0, math.floor(ly - reach * flatten - top))
+        y1 = min(height, math.ceil(ly + reach * flatten - top) + 1)
+        if x0 < x1 and y0 < y1:
+            boxes.append((x0, x1, y0, y1, lx, ly, np.asarray(color), reach))
+
+    out = Image.new("RGBA", source.size)
+    rows = max(1, 65536 // max(1, width))
+    xs = np.arange(width)[None, :] + left + 0.5
+    for start in range(0, height, rows):
+        end = min(start + rows, height)
+        total = np.full((end - start, width, 3), ambient)
+        for x0, x1, y0, y1, lx, ly, color, reach in boxes:
+            lo, hi = max(start, y0), min(end, y1)
+            if lo >= hi:
+                continue
+            ys = np.arange(lo, hi)[:, None] + top + 0.5
+            distance = np.hypot(xs[:, x0:x1] - lx, (ys - ly) / flatten)
+            att = _round(np.clip(1 - distance / reach, 0, 1) * 255) / 255
+            total[lo - start:hi - start, x0:x1] += att[..., None] * color
+        data = np.array(source.crop((0, start, width, end)))
+        data[..., :3] = _round(255 * np.clip((data[..., :3] / 255) * total, 0, 1))
+        data[data[..., 3] == 0] = 0
+        out.paste(Image.fromarray(data), (0, start))
+    return out
 
 
 def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), palette=(), actor_feet=(), brightness=100):

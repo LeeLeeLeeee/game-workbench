@@ -30,6 +30,7 @@ export function copyRoomExample(appDir: string, game: string) {
   mkdirSync(extra)
   cpSync(join(rock, 'prop.json'), join(extra, 'prop.json'))
   cpSync(join(rock, 'draft_cave_rock.png'), join(extra, 'extra_rock.png'))
+  cpSync(join(appDir, '../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Room editor"\n')
   mkdirSync(join(game, '.workbench'))
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 12 }))

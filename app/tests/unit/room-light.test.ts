@@ -101,3 +101,10 @@ it('names a light with its range in cells of the game', () => {
   expect(propLightSummary({ color: '#ffc773', radius: 96, at: [1, 1] }, 32)).toBe('빛 · 따뜻한 색 · 보통 · 약 3칸')
   expect(propLightSummary({ color: '#123456', radius: 50, at: [1, 1] }, 32)).toBe('빛 · #123456 · 50px')
 })
+
+it.each([10, 55, 70, 100])('keeps all channel values byte-for-byte with no lights at %i percent', (brightness) => {
+  const image = roomImage(256, 1)
+  for (let value = 0; value < 256; value++) image.data.set([value, 255 - value, value, 255], value * 4)
+  const expected = image.data.map((value, i) => i % 4 === 3 ? value : Math.round(255 * (value / 255 * (brightness / 100))))
+  expect(lightRoomImage(image, 0, 0, [], brightness).data).toEqual(expected)
+})

@@ -64,8 +64,8 @@ export function lightRoomImage(image: RoomImage, left: number, top: number, ligh
   if (brightness === 100 && lights.length === 0) return image
   const { width, height, data } = image
   const ambient = brightness / 100
-  const sum = new Float32Array(width * height * 3).fill(ambient)
-  for (const light of lights) {
+  const sum = lights.length ? new Float64Array(width * height * 3).fill(ambient) : undefined
+  if (sum) for (const light of lights) {
     const reach = light.radius - 0.5
     const x0 = Math.max(0, Math.floor(light.x - reach - left)), x1 = Math.min(width, Math.ceil(light.x + reach - left) + 1)
     const y0 = Math.max(0, Math.floor(light.y - reach * rules.lightFlatten - top)), y1 = Math.min(height, Math.ceil(light.y + reach * rules.lightFlatten - top) + 1)
@@ -81,7 +81,7 @@ export function lightRoomImage(image: RoomImage, left: number, top: number, ligh
   for (let p = 0; p < width * height; p++) {
     const i = p * 4
     if (data[i + 3] === 0) continue
-    for (let c = 0; c < 3; c++) out.data[i + c] = Math.round(255 * Math.min(1, Math.max(0, data[i + c] / 255 * sum[p * 3 + c])))
+    for (let c = 0; c < 3; c++) out.data[i + c] = Math.round(255 * Math.min(1, Math.max(0, data[i + c] / 255 * (sum?.[p * 3 + c] ?? ambient))))
     out.data[i + 3] = data[i + 3]
   }
   return out

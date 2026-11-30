@@ -11,7 +11,7 @@ import { readAssetInfo } from '../assets/layout'
 import { registeredDirectory } from '../assets/transfer'
 import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
-import { hashRoomMaterial, roomTilesetSource, type RoomMaterialRevisions } from './roomMaterialRevisions'
+import { hashRoomMaterial, roomPropNames, roomPropSource, roomTilesetSource, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { createMakeStore } from './store'
 
 const materialId = (m: TilesetMaterial): string => m.source === 'asset' ? `asset:${m.name}` : `words:${m.description.trim()}`
@@ -105,21 +105,21 @@ export function roomResources(game: string, settings: MapSettings,
     }
   }
 
-  const usedProps = new Set([...map.props.map((p) => p.name), ...map.exits?.flatMap((exit) => [exit.frame, exit.openFrame]
-    .filter((name): name is string => !!name)) ?? []])
+  const usedProps = roomPropNames(map)
   for (const name of new Set([...candidates, ...usedProps])) {
     try {
-      const registered = registeredSource(name, 'prop.json')
-      if (!registered && !usedProps.has(name)) continue
-      const from = registered ?? (store.readSpec(name)?.kind === 'prop' && store.readStatus(name)?.steps['05-prop']?.state === 'done'
-        ? join('art', 'make', name) : null)
-      if (!from) throw new Error()
+      const source = roomPropSource(game, name, store, usedProps.has(name))
+      if (!source) {
+        if (usedProps.has(name)) throw new Error()
+        continue
+      }
+      const { folder: from, installed } = source
       const meta = readJsonOptional(file(from, 'prop.json'))
-      if (!isRecord(meta) || (meta.tileSize !== w && !(registered && meta.version === 1 && meta.tileSize === undefined)) || !propPoint(meta.anchor) ||
+      if (!isRecord(meta) || (meta.tileSize !== w && !(installed && meta.version === 1 && meta.tileSize === undefined)) || !propPoint(meta.anchor) ||
           !propPoint(meta.footprint) || meta.footprint.some((n) => n < 1 || n > 8)) throw new Error()
       const { width, height, data } = png(from, `${name}.png`)
       props[name] = { image: { width, height, data: new Uint8Array(data) }, footprint: meta.footprint, anchor: meta.anchor,
-        ...(isCollisionBox(meta.collision) ? { collision: meta.collision } : {}), ...(registered ? { folder: registered, displayName: readAssetInfo(dirname(file(registered, 'prop.json'))).displayName } : {}),
+        ...(isCollisionBox(meta.collision) ? { collision: meta.collision } : {}), ...(installed ? { folder: from, displayName: readAssetInfo(dirname(file(from, 'prop.json'))).displayName } : {}),
         ...(meta.exitFrame === true && meta.footprint.every((size) => size === 1) ? { exitFrame: true } : {}),
         ...(isPropLight(meta.light) ? { light: meta.light } : {}) }
     } catch {

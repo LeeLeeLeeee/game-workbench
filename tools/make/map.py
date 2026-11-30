@@ -19,7 +19,7 @@ from pathlib import Path
 from PIL import Image
 
 import status
-from map_geometry import actor_sprites, asset_name, pass_rows, representative, render_ground, render_preview, valid_layout
+from map_geometry import actor_sprites, asset_name, pass_rows, representative, render_ground, render_preview, valid_brightness, valid_layout
 from map_terrain import backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, table, update_painted
 from map_walls import exit_sprites, framed_cells, read_wall, registered_file, resolve_pieces, wall_line, wall_sprites
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
@@ -475,6 +475,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             layout = previous if previous is not None else {"terrain": base["terrain"], "props": [], "terrainEdits": []}
             saved = layout["terrainEdits"]
             layout = {**layout, "terrain": painted(base, saved)["terrain"]}
+            if not valid_brightness(layout.get("brightness", 100)):
+                raise ValueError("방 밝기는 10~100%의 정수여야 합니다. 방 편집에서 밝기를 다시 저장하세요.")
             problem = layout_problem(s, layout, terrains)
             if problem and placements is None and not no_props:
                 raise ValueError(problem)
