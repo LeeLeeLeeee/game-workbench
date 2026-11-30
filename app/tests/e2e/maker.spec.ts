@@ -243,7 +243,11 @@ function writeNewProgress(step: '05-joints' | '06-parts', severity: 'warning' | 
   const base = PNG.sync.write(png)
   for (const folder of ['04-touch', '05-joints/review', '06-parts/review', '06-parts/layers', '06-parts/parts']) mkdirSync(join(charDir(), folder), { recursive: true })
   writeFileSync(join(charDir(), '04-touch/base.png'), base)
-  writeFileSync(join(charDir(), '04-touch/base.aseprite'), 'confirmed picture')
+  cpSync(join(EXAMPLE, 'art/make/mouse/04-touch/base.aseprite'), join(charDir(), '04-touch/base.aseprite'))
+  // Reuse the layered export from a completed 06-parts step without launching Aseprite in the test.
+  if (step === '06-parts') {
+    cpSync(join(EXAMPLE, 'art/make/mouse/06-parts/mouse.aseprite'), join(charDir(), `06-parts/${CHAR}.aseprite`))
+  }
   writeFileSync(join(charDir(), '05-joints/fit.json'), JSON.stringify({
     pivots: Object.fromEntries(skeleton.bones.map((b) => [b.name, b.pivot])),
     ends: Object.fromEntries(Object.entries(skeleton.ik).map(([name, ik]) => [name, ik.end])), tips: {}
@@ -287,6 +291,7 @@ function writeNewProgress(step: '05-joints' | '06-parts', severity: 'warning' | 
     { file: '06-parts/recompose.png', label: '합친 그림' },
     { file: '06-parts/review/parts-sheet.png', label: '부위 하나씩' },
     { file: '06-parts/review/order.png', label: '겹침 순서' },
+    { file: `06-parts/${CHAR}.aseprite`, label: 'Aseprite 파일' },
     { file: '06-parts/rig.json', label: '부위 정보' }
   ]
   if (step === '06-parts') status.steps[step].checks = [
@@ -2065,6 +2070,7 @@ test('부위 없는 캐릭터: 그림체 참고, two stages, and the pixel-pictu
   for (let y = 2; y < 14; y++) for (let x = 2; x < 14; x++) png.data.set([82, 150, 77, 255], (y * 16 + x) * 4)
   mkdirSync(join(dir, '04-touch'), { recursive: true })
   writeFileSync(join(dir, '04-touch', 'base.png'), PNG.sync.write(png))
+  cpSync(join(EXAMPLE, 'art/make/slime_lava/04-touch/base.aseprite'), join(dir, '04-touch/base.aseprite'))
   mkdirSync(join(dir, '02-pixel'), { recursive: true })
   writeFileSync(join(dir, '02-pixel/pixel.png'), PNG.sync.write(new PNG({ width: 16, height: 16 })))
   const now = new Date().toISOString()

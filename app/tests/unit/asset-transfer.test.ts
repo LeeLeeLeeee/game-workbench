@@ -82,6 +82,14 @@ describe('finished maker asset registration', () => {
     expect(readSettings(game).characterDir).toBeNull()
   })
 
+  it('tells the user to export the missing layered editor again in the parts step', () => {
+    rmSync(join(make(), editor))
+    const reason = expect.stringContaining('‘부위’ 단계에서 편집본을 다시 내보낸 뒤 게임에 넣으세요.')
+    expect(registrationPreview(game, char)).toMatchObject({ state: 'blocked', reason })
+    expect(registerMake(game, char)).toMatchObject({ ok: false, message: reason })
+    expect(existsSync(destination())).toBe(false)
+  })
+
   it('stores the production palette independently of the original maker folder', () => {
     const file = join(make(), 'spec.json')
     const spec = JSON.parse(readFileSync(file, 'utf8')) as { criteria: { palette: { file: string | null; colors: string[] } } }
@@ -224,6 +232,10 @@ describe('finished maker asset registration', () => {
     const png = new PNG({ width: 48, height: 64 })
     png.data.set([40, 50, 60, 255], 0)
     writeFileSync(join(make(), '04-touch/base.png'), PNG.sync.write(png))
+    const reason = expect.stringContaining('‘픽셀 그림’ 단계에서 편집본을 다시 저장한 뒤 게임에 넣으세요.')
+    expect(registrationPreview(game, char)).toMatchObject({ state: 'blocked', reason })
+    expect(registerMake(game, char)).toMatchObject({ ok: false, message: reason })
+    expect(existsSync(destination())).toBe(false)
     writeFileSync(join(make(), '04-touch/base.aseprite'), emptyAseprite())
     writeFileSync(join(make(), '04-touch/review/base-4x-dark.png'), PNG.sync.write(png))
     writeFileSync(join(make(), '04-touch/_attempt-1/base.aseprite'), 'older attempt')
