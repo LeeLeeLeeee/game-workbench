@@ -79,3 +79,4 @@
 - *`test_bench_parts.py`와 커밋된 `examples/`(Wave 6에서 찾음).* 깨끗한 작업 폴더(커밋된 `examples/sprite-lab`의 `rock_golem`)에서는 3건이 실패하고, 사용자가 고친 채 커밋하지 않은 `rock_golem`이 있는 main 작업 폴더에서는 13건이 모두 통과합니다. `examples/`는 사용자 데이터라 커밋 여부는 사용자가 정합니다.
 - *빛 기능의 남은 것(`reviews/W6-B-light-review2-astra.md`, 셋째 판에서 범위를 줄여 넘김).* 발광 문틀 둘레가 Python 미리보기 PNG에서만 어두움(새 P2-3), 10px 칸에서 앱과 Python의 방 밖 바닥 픽셀 어긋남(새 P2-4), 방 왼쪽으로 튀어나온 소품의 투명 부분에서 저장 PNG에만 바깥 바닥이 보임(새 P3-1).
 - *높은 단과 계단을 실제 게임에 넣기(`docs/design/light-height/design.md` 7-9절).* 게임의 이동·전투 코드 호환, 옛 애드온 갱신 경로, 게임 전체 문 판정. 이번 묶음은 3판 방을 확인 장면까지만 씁니다.
+- *단 앞 끝 인물과 바로 앞 평지 인물의 순서(`docs/design/light-height/design.md` 7-6 '남는 한계', `exp/raw/height-ledge-limit.png`).* 땅 y 차이가 단 높이의 절반 안일 때 단 위 인물이 평지 인물의 머리를 덮습니다.
