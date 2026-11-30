@@ -563,6 +563,21 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
                     carry = {key: carry[key] for key in ("anchor", "collision", "light", "glow") if key in carry
                              and (source == "app" or isinstance(source, dict) and source.get(key) == "app")}
                     carry = {**carry, "source": {key: "app" for key in carry}} if carry else None
+                if fix == "prop" and old["state"] == "done" and dec["kind"] == "fix" and set(dec["edits"]) == {"glow"}:
+                    # Keep the confirmed geometry, including positions chosen by the agent.
+                    meta = Path(d) / "prop.json"
+                    if not meta.is_file():
+                        meta = Path(d) / sid / f"_attempt-{old['attempt']}" / "prop.json"
+                    try:
+                        current = json.loads(meta.read_text(encoding="utf-8"))
+                        kept = {key: current[key] for key in ("anchor", "collision")}
+                        if dec["edits"]["glow"] and "light" in current:
+                            kept["light"] = current["light"]["at"]
+                    except (OSError, KeyError, TypeError, ValueError):
+                        raise Stop("확정한 프롭의 위치를 읽을 수 없습니다. 마무리 결과를 확인하세요.") from None
+                    if not valid_prop_fix(spec["prop"], {**kept, **dec["edits"]}):
+                        raise Stop("확정한 프롭의 위치를 읽을 수 없습니다. 마무리 결과를 확인하세요.")
+                    carry = {**kept, "source": {key: "app" for key in kept}}
                 if fix == "map":
                     maps_note, recovery = redo_map_placement(Path(d), spec, carry_path, old, dec, map_errors.get(dec["id"]))
                     if recovery:

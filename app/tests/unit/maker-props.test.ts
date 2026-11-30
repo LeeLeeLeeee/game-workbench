@@ -276,6 +276,20 @@ describe('prop file use cases', () => {
     expect(requestFix(store, CHAR, '05-prop', { collision: { x: 4, y: 40, width: 8, height: 8 } }, '', NOW)).toEqual({ ok: true })
   })
 
+  it('starts one finishing retry from a completed prop for a light-only change', () => {
+    reviewed()
+    const file = join(dir(), 'status.json')
+    const status = JSON.parse(readFileSync(file, 'utf8')) as StatusFile
+    status.steps['05-prop'].state = 'done'
+    writeFileSync(file, JSON.stringify(status))
+    const glow = { color: 'white', range: 'small' } as const
+    expect(requestFix(store, CHAR, '05-prop', { anchor: [7, 48] }, '', NOW).ok).toBe(false)
+    expect(requestFix(store, CHAR, '05-prop', { glow, anchor: [7, 48] }, '', NOW).ok).toBe(false)
+    expect(requestFix(store, CHAR, '05-prop', { glow }, '', NOW)).toEqual({ ok: true })
+    expect(store.readDecisions(CHAR).decisions).toMatchObject([{ step: '05-prop', kind: 'fix', edits: { glow } }])
+    expect(requestFix(store, CHAR, '05-prop', { glow: null }, '', NOW).ok).toBe(false)
+  })
+
   it('rejects bounds, mixed-kind and empty fixes before saving, and confirms an unchanged prop', () => {
     reviewed()
     const fixes: FixEdits[] = [{ anchor: [17, 48] }, { anchor: [1.5, 2] }, { grip: [1, 2] }, {}, { collision: { x: 0, y: 31, width: 16, height: 16 } }]

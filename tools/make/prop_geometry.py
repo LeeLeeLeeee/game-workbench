@@ -33,7 +33,7 @@ def prop_light(light, at):
 def default_light_at(img):
     """Where a light prop shines from (an RGBA array): the middle of its flame-coloured pixels (bright yellow or orange),
     or of its brightest opaque pixels when it has none (a white lamp glass). Pale wax or a white shade is as bright as a
-    flame but not warm, so the flame wins on a candle."""
+    flame but not warm. Only the brightest warm colours count so a brass stand does not pull the point down."""
     height, width = img.shape[:2]
     ys, xs = (img[:, :, 3] == 255).nonzero()
     if not len(xs):
@@ -41,7 +41,7 @@ def default_light_at(img):
     rgb = img[ys, xs, :3].astype(int)
     level = rgb @ [2126, 7152, 722]
     warm = (rgb[:, 0] >= 180) & (rgb[:, 0] - rgb[:, 2] >= 60) & (level >= level.max() * 0.6)
-    chosen = warm if warm.any() else level >= level.max() * 0.9
+    chosen = warm & (level >= level[warm].max() * 0.95) if warm.any() else level >= level.max() * 0.9
     # Canvas-edge coordinates: the centre of pixel x is x + 0.5, kept as the nearest edge at or above it.
     return [int(xs[chosen].mean() + 0.5), int(ys[chosen].mean() + 0.5)]
 

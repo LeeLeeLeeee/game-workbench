@@ -902,13 +902,11 @@ const roomLoaderApi = (loader: string): number => Number(loader.match(/^const LI
 function checkRoomLoader(game: string, room: RoomSnapshot): void {
   const map = room.placement
   if (map.view !== 'quarter') return
-  const hidden = new Set(map.terrains.filter(({ draw }) => draw === false).map(({ id }) => id))
-  const outside = map.terrain.some((row) => row.some((id) => !hidden.has(id)))
   const lit = (map.brightness ?? 100) !== 100 || [...roomPropNames(map)].some((name) => room.props[name]?.light)
-  if (!outside && !lit) return
+  if (!lit) return
   const file = join(game, 'addons/workbench_play/map.gd')
   if (existsSync(file) && roomLoaderApi(readFileSync(file, 'utf8')) >= ROOM_LIGHT_API) return
-  throw new Error('게임의 Godot 애드온이 방 밝기와 빛 내는 프롭, 방 밖 바닥을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.')
+  throw new Error('게임의 Godot 애드온이 방 밝기와 빛 내는 프롭을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.')
 }
 
 function roomSceneIsCurrent(room: RoomSnapshot): boolean {

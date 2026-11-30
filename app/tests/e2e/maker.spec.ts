@@ -2423,7 +2423,7 @@ test('프롭: game tile size → footprint → criteria → five requests and a 
   await expect(nextTask()).toContainText('실행을 눌러 다음 단계를 시작하세요')
 })
 
-test('프롭 마무리: tile grid, keyboard and drag edits send placement only; confirmation preserves pixels', async () => {
+test('프롭 마무리: review placement, then request light from the finished prop without redrawing', async () => {
   const dir = join(game, 'art', 'make', 'oak_tree')
   const png = new PNG({ width: 36, height: 42 })
   for (let y = 8; y < 42; y++) for (let x = 9; x < 27; x++) png.data.set([128, 128, 128, 255], (y * 36 + x) * 4)
@@ -2493,11 +2493,14 @@ test('프롭 마무리: tile grid, keyboard and drag edits send placement only; 
   await page.mouse.move(corner.x + corner.width / 2 - 4 * 4, corner.y + corner.height / 2 - 2 * 4, { steps: 4 })
   await page.mouse.up()
   await expect(output).toContainText('영역 왼쪽 1 · 위 24 · 크기 31×16')
-  await expectCompactReview(picture, '이 위치와 영역으로 다시 요청')
-  await page.getByRole('button', { name: '이 위치와 영역으로 다시 요청', exact: true }).click()
+  const glow = output.getByRole('checkbox', { name: '빛을 냄', exact: true })
+  await glow.uncheck()
+  await expectCompactReview(picture, '이 위치, 영역, 빛으로 다시 요청')
+  await page.getByRole('button', { name: '이 위치, 영역, 빛으로 다시 요청', exact: true }).click()
   await expectDecisionLayout()
+  const placement = { anchor: [19, 41], collision: { x: 1, y: 24, width: 31, height: 16 } }
   await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)).toMatchObject({
-    step: '05-prop', kind: 'fix', edits: { anchor: [19, 41], collision: { x: 1, y: 24, width: 31, height: 16 } }, reason: null
+    step: '05-prop', kind: 'fix', edits: { ...placement, glow: null }, reason: null
   })
   await expect(finish).toContainText('에이전트 차례')
   expect(readFileSync(join(dir, '04-touch/base.png'))).toEqual(before)
@@ -2506,9 +2509,14 @@ test('프롭 마무리: tile grid, keyboard and drag edits send placement only; 
   status.steps['05-prop'].handled.push(fix.id)
   status.steps['05-prop'].attempt = 2
   status.updatedAt = new Date().toISOString()
-  writeFileSync(join(dir, 'prop.json'), JSON.stringify({ footprint: [2, 1], tileSize: 24, ...fix.edits }))
+  writeFileSync(join(dir, 'prop.json'), JSON.stringify({ footprint: [2, 1], tileSize: 24, ...placement }))
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   await expect(finish).toContainText('내 차례')
+  const resetGlow = output.getByRole('button', { name: '위치, 영역, 빛 되돌리기', exact: true })
+  await expect(glow).not.toBeChecked()
+  await glow.check()
+  await resetGlow.click()
+  await expect(glow).not.toBeChecked()
   await confirmIntoGame('oak_tree')
   await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)).toMatchObject({ step: '05-prop', kind: 'confirm' })
   const confirm = (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)!
@@ -2521,6 +2529,17 @@ test('프롭 마무리: tile grid, keyboard and drag edits send placement only; 
   await complete.click()
   await expectCompactReview(picture, '에셋 관리')
   await expect(output.getByRole('button', { name: '바닥 기준점', exact: true })).toHaveCount(0)
+  await expect(glow).toBeEnabled()
+  await expect(glow).not.toBeChecked()
+  await glow.check()
+  await output.getByRole('combobox', { name: '빛 색', exact: true }).selectOption('white')
+  await output.getByRole('combobox', { name: '빛 범위', exact: true }).selectOption('small')
+  await output.getByRole('button', { name: '이 빛 설정으로 마무리 다시 요청', exact: true }).click()
+  await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.slice(-2)).toMatchObject([
+    { id: confirm.id, kind: 'confirm' },
+    { step: '05-prop', kind: 'fix', edits: { glow: { color: 'white', range: 'small' } }, reason: null }
+  ])
+  await expect(finish).toContainText('에이전트 차례')
   expect(readFileSync(join(dir, '04-touch/base.png'))).toEqual(before)
 })
 
