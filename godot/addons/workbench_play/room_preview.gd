@@ -16,6 +16,10 @@ var info_label: Label
 var heights := false
 const BLOCKED := {"blocked": "막힌 칸", "cliff": "절벽", "stair_side": "계단 옆면"}
 
+## Long info lines wrap inside the screen, with the label's 8px margin on both sides (height close review P3-1).
+func _fit_info() -> void:
+	info_label.size = Vector2(maxf(get_viewport().get_visible_rect().size.x - 16.0, 1.0), 0.0)
+
 func _ready() -> void:
 	var folder := scene_file_path.get_base_dir()
 	var data = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("map.json")))
@@ -29,7 +33,10 @@ func _ready() -> void:
 	add_child(hud)
 	info_label = Label.new()
 	info_label.position = Vector2(8, 24)
+	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hud.add_child(info_label)
+	_fit_info()
+	get_viewport().size_changed.connect(_fit_info)
 	if not room.open(folder, {"asset_root": data.get("assetRoot", "res://assets/characters"), "shadows": shadows, "silhouettes": silhouettes}):
 		info_label.text = "\n".join(room.problems)
 		return
