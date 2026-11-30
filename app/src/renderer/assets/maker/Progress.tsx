@@ -130,7 +130,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const choicePaths = registration?.choicePaths
   const needsChoice = !!choicePaths?.length
   const otherRegistrationPaths = registration && needsChoice
-    ? registration.files.filter(({ path }) => !choicePaths.includes(path)).map(({ path }) => path)
+    ? registration.files.filter(({ path, detail }) => !choicePaths.includes(path) &&
+      detail !== '그대로' && detail !== '제작본과 같은 게임 파일 보존').map(({ path }) => path)
     : []
   const onlyEditorChoices = choicePaths?.every(path => path.endsWith('.aseprite'))
   const onlyPictureChoices = choicePaths?.every(path => path.endsWith('.png'))
@@ -472,12 +473,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       return { ok: false, problems: [{ field: 'register', message: result.message }] }
     }
     const migration = registration?.state === 'migrate'
-    if (migration) {
+    if (migration || registration?.state === 'repair') {
       const updated = await window.wb.makerGet(gameId, view.char)
-      const nextRegistration = updated?.registration
-      const choices = nextRegistration?.choicePaths?.length
-      if (choices ? page : nextRegistration?.state === 'update' || nextRegistration?.state === 'repair') {
-        setMigratedAsset(assetKey)
+      if (updated?.registration?.state !== 'current') {
+        if (migration) setMigratedAsset(assetKey)
         return { ok: true, keepSelection: true }
       }
     }
@@ -519,7 +518,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     </div>
     {!basis.canRestore && <p className="caption">{basis.restoreProblem}</p>}
   </>
-  const register = () => registerWithApproval(registration?.approval)
+  const register = () => registerWithApproval(registration?.approval ?? registration?.revision)
   const openRegistered = (): void => { void act(async () => {
     await onRegistered(view.char)
     return { ok: true }
@@ -531,7 +530,16 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       setProblems(result.ok ? [] : [{ field: 'register', message: result.message }])
       onChanged()
       if (result.ok) {
-        setNotice(result.message ?? '중단된 작업을 확인했습니다. 등록 미리보기에서 다음 작업을 확인하세요.')
+        const updated = await window.wb.makerGet(gameId, view.char)
+        if (updated?.registration?.state === 'current') {
+          if (!showRegistrationReceipt(updated.registration.backups, page ? undefined : result.message)) {
+            await onRegistered(view.char)
+            onDecided?.()
+          }
+        } else {
+          setNotice(result.message ?? '중단된 작업을 확인했습니다. 등록 미리보기에서 다음 작업을 확인하세요.')
+          onRequested?.()
+        }
       }
     } catch (error) {
       setProblems([{ field: 'ipc', message: errorText(error) }])

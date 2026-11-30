@@ -319,7 +319,7 @@ export function registerMake(gamePath: string, char: string, options?: {
     const stalePreview = '등록 미리보기가 바뀌었습니다. 갱신된 경로와 변경 내용을 확인하세요.'
     if (hasV2Registration(view.job.kind, view.job.steps.at(-1)?.id)) {
       const { preview, transaction, roomOutput } = planStaticRegistration(gamePath, view, dir, statusHash, options?.approval)
-      if (options?.approval !== undefined && (!transaction || preview.approval !== options.approval)) {
+      if (options?.approval !== undefined && (!transaction || (preview.approval ?? preview.revision) !== options.approval)) {
         throw new Error(!transaction && preview.reason ? `${stalePreview} ${preview.reason}` : stalePreview)
       }
       if (preview.state !== 'current' && (!transaction || (preview.approval && preview.approval !== options?.approval))) {

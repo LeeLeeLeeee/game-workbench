@@ -81,6 +81,8 @@ export interface MaterialRegistrationPreview {
   files: { path: string; detail: string }[]
   reason?: string
   approval?: string
+  /** File revision for an update that needs no separate approval. */
+  revision?: string
   replacesPreserved?: true
   replacesReferencedPose?: true
   backups?: MakerRegistrationBackup[]
@@ -102,7 +104,7 @@ export interface MakerView {
     recoveryNotice?: string
   }
   canOpenAseprite?: boolean
-  propRooms?: { name: string; count: number }[]
+  propRooms?: { name: string; count: number; version: 1 | 2 }[]
   mapMaterialBlockers?: MapMaterialBlocker[]
   changedRoomMaterials?: RoomMaterialChange[]
   registration?: MaterialRegistrationPreview

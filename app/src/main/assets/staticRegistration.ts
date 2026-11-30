@@ -506,9 +506,13 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         if (!replacement) checked.set(path, hash)
       }
       const checks = [...checked].map(([path, hash]) => ({ path, hash }))
-      if (preview.state === 'migrate' || preview.state === 'repair' || adopting || replacingPreserved || preview.replacesReferencedPose || preview.choicePaths?.length) {
-        preview.approval = sha256(registrationJsonBytes({ dir, previousHash, files: preview.files, checks, choice,
+      const requiresApproval = preview.state === 'migrate' || preview.state === 'repair' || adopting || replacingPreserved ||
+        preview.replacesReferencedPose || preview.choicePaths?.length
+      if (requiresApproval || preview.state === 'update') {
+        const revision = sha256(registrationJsonBytes({ dir, previousHash, files: preview.files, checks, choice,
           writes: writes.filter(file => file.path !== REGISTRATION_MARKER).map(file => [file.path, file.before, sha256(file.bytes)]) }))
+        if (requiresApproval) preview.approval = revision
+        else preview.revision = revision
       }
       return { preview, transaction: { maker, record, previousHash, writes, checks, settingsHash, statusHash, makerLayoutHash, destination,
         basisMotionSheets: preview.state === 'update' && writes.some(file => file.path === '기준그림.png') ? basisMotionSheets : undefined },
@@ -749,8 +753,8 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         !returningParts.has(file.path) &&
         file.next === retainedHashes[file.path] && (!isWallPng(file.path) || file.current === retainedGameHashes[file.path]))
         .map(file => file.path))
-      const unchangedLegacy = new Set(comparison.files.filter(file => kind === 'wall' && unresolved.has(file.path) &&
-        file.state === 'unmanaged' && file.current === file.next).map(file => file.path))
+      const unchangedLegacy = new Set(comparison.files.filter(file => usesOutputChoices && unresolved.has(file.path) &&
+        file.state === 'unmanaged' && file.current !== null && file.current === file.next).map(file => file.path))
       const choices = new Set(comparison.files.filter(file => {
         if (!usesOutputChoices || !safeOutput(file.path) || retained.has(file.path)) return false
         if (file.state === 'unmanaged') return unresolved.has(file.path) && !unchangedLegacy.has(file.path)

@@ -415,8 +415,11 @@ export function registeredPropRooms(gamePath: string, prop: string): NonNullable
       if ((info.kind ?? assetKind(gamePath, name)) !== 'map') return []
       const room = readPresentation(dir, 'map')
       if (room?.kind !== 'map' || room.data.view !== 'quarter') return []
-      const count = room.data.props.filter(placement => placement.name === prop).length
-      return count ? [{ name: info.displayName ?? name, count }] : []
+      const { data } = room
+      const placements = data.props.filter(placement => placement.name === prop).length
+      const doors = data.version === 2 ? data.exits.filter(exit => exit.frame === prop || exit.openFrame === prop).length : 0
+      const count = placements + doors
+      return count ? [{ name: info.displayName ?? name, count, version: data.version }] : []
     })
   } catch {
     return []
