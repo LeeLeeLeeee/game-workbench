@@ -37,6 +37,8 @@ func _check() -> void:
 	out.actors32 = actors
 	order.append({"name": "wall_3_8", "sortY": room.cell_center(Vector2i(3, 8)).y, "rank": 0, "order": 0})
 	for piece in room._height_pieces:
+		if piece.cell == Vector2i(3, 3):
+			order.append({"name": "cliff_%d" % piece.position.y, "sortY": piece.position.y, "rank": 0, "order": 0})
 		if piece.cell in [Vector2i(7, 5), Vector2i(7, 7)]:
 			order.append({"name": ("plateau_%d_%d" if piece.stair.is_empty() else "stairs_%d_%d") % [piece.cell.x, piece.cell.y], "sortY": piece.position.y, "rank": 0, "order": 0})
 	# Godot's y-sort: smaller y first; at equal y, nodes added earlier (pieces, then actors in order) first.
