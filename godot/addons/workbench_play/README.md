@@ -65,4 +65,6 @@ func workbench_combat_case(case: Dictionary, skill_path: String,
 
 쿼터뷰 방은 바닥 그림을 42% 밝기로 둘레 여덟 방향에 이어 그려, 방 밖이 빈 어둠 대신 어두운 바닥으로 보입니다. 카메라 범위(`camera_bounds`)는 바뀌지 않습니다. 옵션 `outside_floor: false`로 끕니다.
 
+쿼터뷰 방의 `map.json`에 `brightness`(10–100, %)가 있으면 로더가 그 밝기의 `CanvasModulate`를 방에 둡니다. 없거나 100이면 두지 않습니다. 소품의 `prop.json`에 `light`(`color`, `radius`, 그림 안의 `at`)가 있으면 그 소품마다 `PointLight2D`를 만들어 바닥, 벽, 인물을 위아래로 납작한 타원(세로 0.6배)으로 밝힙니다. 앱의 방 편집 무대는 같은 식으로 계산합니다. 게임이 따로 `CanvasModulate`를 두면 로더의 것과 겹치므로 둘 중 하나만 씁니다.
+
 `exit_at(발밑)`은 그 칸의 출구 ID를 돌려줍니다. 게임에서 문까지 거리를 재면 `exit_spot(id)`의 위치를 씁니다. 문이 열릴 때 `set_exit_open(id, true)`로 문틀을 바꿉니다. 출구 ID가 없으면 `exit_at`은 빈 문자열, `exit_spot`은 `Vector2.ZERO`입니다. 꼬리표가 없을 때 `spot`도 `Vector2.ZERO`입니다.

@@ -13,7 +13,7 @@ from pathlib import Path
 import status
 from kinds.finalize import aseprite_check, begin, final_picture, picture_checks, review_sheets, save_checks_and_finish
 from pixel import prop_fits_check
-from prop_geometry import default_placement, valid_anchor, valid_collision
+from prop_geometry import default_light_at, default_placement, prop_light, valid_anchor, valid_collision
 from prop_preview import collision_hint, tile_sheet
 
 STEP = "05-prop"
@@ -31,17 +31,23 @@ def run(d, anchor=None, collision=None):
     if collision is not None:
         placement["collision"] = dict(zip(("x", "y", "width", "height"), collision))
     carried = d / STEP / "placement.json"
+    light_at = None
     if carried.exists():
         fix = json.loads(carried.read_text(encoding="utf-8"))
         source = fix.get("source", {})
-        owned = {key: fix[key] for key in ("anchor", "collision") if key in fix
+        owned = {key: fix[key] for key in ("anchor", "collision", "light") if key in fix
                  and (source == "app" or isinstance(source, dict) and source.get(key) == "app")}
+        light_at = owned.pop("light", None)
         placement.update(owned)
-        if owned:
-            print("앱에서 보낸 항목만 우선 적용합니다: " + ", ".join(owned), file=sys.stderr)
+        if owned or light_at is not None:
+            print("앱에서 보낸 항목만 우선 적용합니다: " + ", ".join([*owned, *(["light"] if light_at is not None else [])]), file=sys.stderr)
     point, box = placement["anchor"], placement["collision"]
     anchor_ok, collision_ok = valid_anchor(settings, point), valid_collision(settings, box)
     img, png, ase = final_picture(d, spec)
+    if "light" in settings:
+        if light_at is None or not valid_anchor(settings, light_at):
+            light_at = default_light_at(img)
+        placement["light"] = prop_light(settings["light"], light_at)
     outputs = [{"file": png.name, "label": "프롭"}]
     if anchor_ok and collision_ok:
         status.write_json_atomic(d / "prop.json", placement)

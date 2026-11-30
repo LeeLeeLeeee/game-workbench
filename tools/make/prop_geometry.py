@@ -1,5 +1,9 @@
 """Prop settings and canvas-edge coordinates, shared by status validation and final export."""
+import json
 from math import ceil
+from pathlib import Path
+
+LIGHT_RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/maker/roomLightRules.json").read_text(encoding="utf-8"))
 
 
 def valid_settings(prop):
@@ -12,7 +16,30 @@ def valid_settings(prop):
             and type(prop.get("heightAllowance")) is int and 0 <= prop["heightAllowance"] <= 8
             and type(prop.get("shadow")) is bool
             and ("exitFrame" not in prop or (prop["exitFrame"] is True and footprint == [1, 1]))
-            and ("view" not in prop or prop["view"] in ("side", "top-down", "quarter")))
+            and ("view" not in prop or prop["view"] in ("side", "top-down", "quarter"))
+            and ("light" not in prop or valid_light_settings(prop["light"])))
+
+
+def valid_light_settings(light):
+    return (isinstance(light, dict) and set(light) == {"color", "range"}
+            and light["color"] in LIGHT_RULES["lightColors"] and light["range"] in LIGHT_RULES["lightRanges"])
+
+
+def prop_light(light, at):
+    """What prop.json stores for a prop that gives off light (roomLightRules.json, same as prop.ts propLight)."""
+    return {"color": LIGHT_RULES["lightColors"][light["color"]], "radius": LIGHT_RULES["lightRanges"][light["range"]], "at": list(at)}
+
+
+def default_light_at(img):
+    """The middle of the brightest opaque pixels (an RGBA array): a flame or a lamp glass in most light props."""
+    height, width = img.shape[:2]
+    ys, xs = (img[:, :, 3] == 255).nonzero()
+    if not len(xs):
+        return [width // 2, height // 2]
+    level = img[ys, xs, :3].astype(int) @ [2126, 7152, 722]
+    brightest = level >= level.max() * 0.9
+    # Canvas-edge coordinates: the centre of pixel x is x + 0.5, kept as the nearest edge at or above it.
+    return [int(xs[brightest].mean() + 0.5), int(ys[brightest].mean() + 0.5)]
 
 
 def canvas(prop):
@@ -58,6 +85,7 @@ def valid_collision(prop, box):
 
 
 def valid_fix(prop, edits):
-    return (isinstance(edits, dict) and bool(edits) and set(edits) <= {"anchor", "collision"}
+    return (isinstance(edits, dict) and bool(edits) and set(edits) <= {"anchor", "collision", "light"}
+            and ("light" not in edits or ("light" in prop and valid_anchor(prop, edits["light"])))
             and ("anchor" not in edits or valid_anchor(prop, edits["anchor"]))
             and ("collision" not in edits or valid_collision(prop, edits["collision"])))

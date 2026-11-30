@@ -308,10 +308,10 @@ async function expectNoPageScroll(): Promise<void> {
   })).toBeLessThanOrEqual(0)
 }
 
-async function expectPropHandlesFit(output: Locator): Promise<void> {
+async function expectPropHandlesFit(output: Locator, count = 5): Promise<void> {
   const stage = output.locator('.mk-img-stage')
   const handles = output.locator('svg').getByRole('button')
-  await expect(handles).toHaveCount(5)
+  await expect(handles).toHaveCount(count)
   // ResizeObserver changes fit and scroll anchoring together; compare one settled layout.
   await expect.poll(() => handles.evaluateAll((elements) => elements.flatMap((handle) => {
     const bounds = handle.closest('.mk-img-stage')!.getBoundingClientRect()
@@ -2373,6 +2373,11 @@ test('프롭: game tile size → footprint → criteria → five requests and a 
   await setup.getByLabel('차지하는 칸 (세로)', { exact: true }).fill('1')
   await setup.getByLabel('위로 솟는 높이 (칸)', { exact: true }).fill('1')
   await setup.getByRole('checkbox', { name: '그림자 바닥 그림자 그리기', exact: true }).check()
+  // Quarter-view props can give off light; its color and range sit next to the switch.
+  await setup.getByRole('checkbox', { name: '빛 빛을 냄 (촛대, 횃불)', exact: true }).check()
+  await setup.getByLabel('빛 범위', { exact: true }).selectOption('넓게')
+  await expect.poll(() => (JSON.parse(readFileSync(join(game, 'art', 'make', 'oak_tree', 'spec.json'), 'utf8')) as PropSpecFile).prop)
+    .toMatchObject({ light: { color: 'warm', range: 'large' } })
   await expect(setup.getByRole('img', { name: '차지하는 칸과 바닥선', exact: true }).locator('polygon')).toHaveCount(2) // quarter: the filled diamond under the grid and its outline above it
   await expectNoPageScroll()
   const previewRequest = form.getByRole('button', { name: '요청문 보기', exact: true })
@@ -2426,7 +2431,8 @@ test('프롭 마무리: tile grid, keyboard and drag edits send placement only; 
   writeFileSync(join(dir, '04-touch/base.png'), base)
   writeFileSync(join(dir, 'oak_tree.png'), base)
   writeFileSync(join(dir, 'oak_tree.aseprite'), emptyAseprite())
-  writeFileSync(join(dir, 'prop.json'), JSON.stringify({ footprint: [2, 1], tileSize: 24, anchor: [18, 42], collision: { x: 0, y: 24, width: 36, height: 18 } }))
+  writeFileSync(join(dir, 'prop.json'), JSON.stringify({ footprint: [2, 1], tileSize: 24, anchor: [18, 42], collision: { x: 0, y: 24, width: 36, height: 18 },
+    light: { color: '#ffc773', radius: 128, at: [18, 10] } }))
   const manifest = JSON.parse(readFileSync(join(dir, 'requests/manifest.json'), 'utf8')) as ManifestFile
   const now = new Date().toISOString()
   const status: StatusFile = {
@@ -2447,7 +2453,7 @@ test('프롭 마무리: tile grid, keyboard and drag edits send placement only; 
   await finish.click()
   const output = page.getByRole('region', { name: '프롭 마무리', exact: true })
   const picture = output.getByLabel('타일 격자 위 프롭', { exact: true })
-  await expectPropHandlesFit(output)
+  await expectPropHandlesFit(output, 6)
   await expectViewBarOnTop()
   await expectHelp('빨간 점은 프롭을 놓을 바닥 기준점')
   for (const bg of ['밝은', '어두운']) for (const scale of [1, 2, 4]) {
@@ -2456,8 +2462,16 @@ test('프롭 마무리: tile grid, keyboard and drag edits send placement only; 
     await expect(picture).toHaveAttribute('width', String(36 * scale + 20))
     await expectCompactReview(picture, '확정하고 게임에 넣기')
   }
-  await expect(output.getByRole('button')).toHaveCount(5)
+  await expect(output.getByRole('button')).toHaveCount(6)
   await expect(page.getByRole('group', { name: '프롭 배율' }).getByRole('button')).toHaveCount(4)
+  // The light prop shows where its light comes from, and the point moves like the anchor.
+  const light = output.getByRole('button', { name: '빛이 나오는 자리', exact: true })
+  await expect(output).toContainText('빛 자리 18, 10')
+  await light.focus()
+  await light.press('ArrowLeft')
+  await expect(output).toContainText('빛 자리 17, 10')
+  await output.getByRole('button', { name: '위치, 영역, 빛 자리 되돌리기', exact: true }).click()
+  await expect(output).toContainText('빛 자리 18, 10')
   const anchor = output.getByRole('button', { name: '바닥 기준점', exact: true })
   await anchor.focus()
   await anchor.press('ArrowRight')
@@ -2465,7 +2479,7 @@ test('프롭 마무리: tile grid, keyboard and drag edits send placement only; 
   await expect(output).toContainText('기준점 19, 41')
   await expect(page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })).toBeDisabled()
   await expect(page.getByRole('alert')).toContainText('옮긴 위치와 영역을 아직 보내지 않았습니다')
-  await output.getByRole('button', { name: '위치와 영역 되돌리기', exact: true }).click()
+  await output.getByRole('button', { name: '위치, 영역, 빛 자리 되돌리기', exact: true }).click()
   await expect(output).toContainText('기준점 18, 42')
   await expect(page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })).toBeEnabled()
   await anchor.focus()

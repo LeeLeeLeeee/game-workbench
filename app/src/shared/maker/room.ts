@@ -1,5 +1,5 @@
 import { mapCanvas, mapCellKey, mapCellPosition, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2 } from './map'
-import type { CollisionBox } from './prop'
+import type { CollisionBox, PropLight } from './prop'
 import type { Point } from './projection'
 import { compositeRoomImage, roomImage, type RoomImage, type RoomTiles } from './roomGround'
 import { usedWallNames, type RoomWallSets } from './roomWalls'
@@ -10,7 +10,7 @@ export type RoomPlacement = MapV2 & {
   unusedTilesets?: string[]; nextOrder?: number
 }
 
-export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean }
+export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight }
 export interface RoomActorImage {
   image: RoomImage; anchor: Point; file: string; displayName?: string
   visibleBounds: { left: number; right: number; height: number } | null

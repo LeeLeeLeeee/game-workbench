@@ -1,20 +1,23 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useId, useState, type PointerEvent } from 'react'
-import { defaultPropPlacement, isPropFix, propCanvas, propDiamond, propFixProblem, type PropPlacement } from '../../../shared/maker/prop'
+import { defaultPropPlacement, isPropFix, isPropLight, propCanvas, propDiamond, propFixProblem, type PropPlacement } from '../../../shared/maker/prop'
 import type { Point } from '../../../shared/maker/projection'
 import { Button } from '../../ui'
 import type { FinalOutputProps } from './FinalOutput'
 
-type Handle = 'anchor' | 'tl' | 'tr' | 'bl' | 'br'
+type Handle = 'anchor' | 'light' | 'tl' | 'tr' | 'bl' | 'br'
 const HANDLES: readonly { id: Handle; label: string }[] = [
   { id: 'tl', label: '부딪히는 영역 왼쪽 위' }, { id: 'tr', label: '부딪히는 영역 오른쪽 위' },
-  { id: 'bl', label: '부딪히는 영역 왼쪽 아래' }, { id: 'br', label: '부딪히는 영역 오른쪽 아래' }, { id: 'anchor', label: '바닥 기준점' }
+  { id: 'bl', label: '부딪히는 영역 왼쪽 아래' }, { id: 'br', label: '부딪히는 영역 오른쪽 아래' }, { id: 'anchor', label: '바닥 기준점' },
+  { id: 'light', label: '빛이 나오는 자리' }
 ]
+const HANDLE_COLORS: Partial<Record<Handle, string>> = { anchor: '#ff3b70', light: '#ffc94d' }
+type Shown = PropPlacement & { light?: Point }
 const clamp = (n: number, min: number, max: number): number => Math.max(min, Math.min(max, Math.round(n)))
 
 export function PropOutput({ gameId, view, version, controls, editable, backdrop, edits, onEdits }: FinalOutputProps<'prop'>) {
   const [src, setSrc] = useState<string | null>(null)
-  const [saved, setSaved] = useState<PropPlacement | null>(null)
+  const [saved, setSaved] = useState<Shown | null>(null)
   const [zoom, setZoom] = useState<number | 'fit' | null>(null)
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
   const [area, setArea] = useState<Point>([320, 240])
@@ -42,12 +45,13 @@ export function PropOutput({ gameId, view, version, controls, editable, backdrop
       setSrc(url)
       setSaved(readPlacement(json))
     }, () => { if (alive) { setSrc(null); setSaved(null) } })
-    function readPlacement(json: unknown): PropPlacement | null {
+    function readPlacement(json: unknown): Shown | null {
       if (typeof json !== 'object' || json === null || !('anchor' in json) || !('collision' in json) || !('footprint' in json) || !('tileSize' in json)) return null
       if (JSON.stringify(json.footprint) !== JSON.stringify(prop.footprint) || json.tileSize !== prop.tileSize) return null
       const fix = { anchor: json.anchor, collision: json.collision }
       if (!isPropFix(fix) || !fix.anchor || !fix.collision || propFixProblem(prop, fix) !== null) return null
-      return { ...defaultPropPlacement(prop), anchor: fix.anchor, collision: fix.collision }
+      const light = 'light' in json && isPropLight(json.light) ? { light: json.light.at } : {}
+      return { ...defaultPropPlacement(prop), anchor: fix.anchor, collision: fix.collision, ...light }
     }
     return () => { alive = false }
   }, [gameId, view.char, prop, version])
@@ -55,9 +59,9 @@ export function PropOutput({ gameId, view, version, controls, editable, backdrop
   const placement = saved && { ...saved, ...draft }
   if (src === null) return <div className="mk-empty">아직 결과가 없습니다</div>
   const box = placement?.collision ?? footprint
-  const points: Record<Handle, Point> = { anchor: placement?.anchor ?? [0, 0], tl: [box.x, box.y], tr: [box.x + box.width, box.y], bl: [box.x, box.y + box.height], br: [box.x + box.width, box.y + box.height] }
+  const points: Record<Handle, Point> = { anchor: placement?.anchor ?? [0, 0], light: placement?.light ?? [0, 0], tl: [box.x, box.y], tr: [box.x + box.width, box.y], bl: [box.x, box.y + box.height], br: [box.x + box.width, box.y + box.height] }
   const move = (handle: Handle, [x, y]: Point): void => {
-    if (handle === 'anchor') { onEdits({ ...draft, anchor: [clamp(x, 0, width), clamp(y, 0, height)] }); return }
+    if (handle === 'anchor' || handle === 'light') { onEdits({ ...draft, [handle]: [clamp(x, 0, width), clamp(y, 0, height)] }); return }
     const left = handle === 'tl' || handle === 'bl' ? clamp(x, 0, box.x + box.width - 1) : box.x
     const right = handle === 'tr' || handle === 'br' ? clamp(x, box.x + 1, width) : box.x + box.width
     const top = handle === 'tl' || handle === 'tr' ? clamp(y, footprint.y, box.y + box.height - 1) : box.y
@@ -81,7 +85,7 @@ export function PropOutput({ gameId, view, version, controls, editable, backdrop
           <rect width={width} height={height} fill={`url(#${id})`} opacity={0.35} />
           {prop.view === 'quarter' ? <polygon points={propDiamond(prop).map((p) => p.join(',')).join(' ')} stroke="#4b9bff" strokeDasharray="2 2" strokeWidth={0.5} fill="none" /> : <rect x={footprint.x} y={footprint.y} width={footprint.width} height={footprint.height} stroke="#4b9bff" strokeDasharray="2 2" strokeWidth={0.5} fill="none" />}
           {placement && <rect x={box.x} y={box.y} width={box.width} height={box.height} fill="#27c98e" fillOpacity={0.16} stroke="#27c98e" strokeWidth={0.8} />}
-          {placement && HANDLES.map(({ id: handle, label }) => <circle key={handle} cx={points[handle][0]} cy={points[handle][1]} r={6 / scale} fill={handle === 'anchor' ? '#ff3b70' : '#27c98e'} stroke="#fff" strokeWidth={1 / scale}
+          {placement && HANDLES.filter(({ id: handle }) => handle !== 'light' || placement.light).map(({ id: handle, label }) => <circle key={handle} cx={points[handle][0]} cy={points[handle][1]} r={6 / scale} fill={HANDLE_COLORS[handle] ?? '#27c98e'} stroke="#fff" strokeWidth={1 / scale}
             role={editable ? 'button' : undefined} aria-label={editable ? label : undefined} tabIndex={editable ? 0 : undefined} aria-description={`끌거나 방향키로 옮깁니다. 현재 ${points[handle].join(', ')}`} style={{ touchAction: 'none', cursor: editable ? 'move' : undefined }}
             onPointerDown={(e) => { if (!editable) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={(e) => drag(e, handle)}
             onPointerUp={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId) }}
@@ -96,7 +100,7 @@ export function PropOutput({ gameId, view, version, controls, editable, backdrop
         </svg>
       </div>
     </figure>
-    {placement ? <p className="caption">기준점 {placement.anchor.join(', ')} · 영역 왼쪽 {box.x} · 위 {box.y} · 크기 {box.width}×{box.height}</p> : <p role="alert" className="caption">위치와 영역을 아직 정하지 못했습니다. 에이전트의 검사 결과를 확인하세요.</p>}
-    {draft && <Button onClick={() => onEdits(null)}>위치와 영역 되돌리기</Button>}
+    {placement ? <p className="caption">기준점 {placement.anchor.join(', ')} · 영역 왼쪽 {box.x} · 위 {box.y} · 크기 {box.width}×{box.height}{placement.light && <> · 빛 자리 {placement.light.join(', ')}</>}</p> : <p role="alert" className="caption">위치와 영역을 아직 정하지 못했습니다. 에이전트의 검사 결과를 확인하세요.</p>}
+    {draft && <Button onClick={() => onEdits(null)}>{placement?.light ? '위치, 영역, 빛 자리 되돌리기' : '위치와 영역 되돌리기'}</Button>}
   </section>
 }

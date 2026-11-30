@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test'
 import { execFile } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
 import { roomPreview, roomSprites, type RoomPlacement, type RoomSnapshot } from '../../src/shared/maker/room'
 import { roomImage, type RoomImage } from '../../src/shared/maker/roomGround'
-import { roomOutsideFloor } from '../../src/shared/maker/roomLight'
+import { lightRoomImage, roomLights, roomOutsideFloor } from '../../src/shared/maker/roomLight'
 
 const app = join(__dirname, '../..')
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
@@ -37,7 +37,13 @@ async function capture(game: string): Promise<PNG> {
   return PNG.sync.read(readFileSync(file))
 }
 
-function makeGame(map: RoomPlacement, ground: RoomImage, actor: RoomImage): string {
+function filled(width: number, height: number, color: number[]): RoomImage {
+  const image = roomImage(width, height)
+  for (let i = 0; i < image.data.length; i += 4) image.data.set(color, i)
+  return image
+}
+
+function makeGame(map: RoomPlacement, ground: RoomImage, actor: RoomImage, props: Record<string, { image: RoomImage; meta: object }> = {}): string {
   const game = mkdtempSync(join(tmpdir(), 'wb-room-light-'))
   writeFileSync(join(game, 'project.godot'), [
     '[application]', 'config/name="Room light"', '[display]', 'window/size/viewport_width=224',
@@ -48,6 +54,11 @@ function makeGame(map: RoomPlacement, ground: RoomImage, actor: RoomImage): stri
   cpSync(join(app, 'tests/fixtures/room-capture.gd'), join(game, 'room-capture.gd'))
   saveImage(join(game, 'map-ground.png'), ground)
   saveImage(join(game, 'hero.png'), actor)
+  for (const [name, { image, meta }] of Object.entries(props)) {
+    mkdirSync(join(game, 'assets/characters', name), { recursive: true })
+    saveImage(join(game, 'assets/characters', name, `${name}.png`), image)
+    writeFileSync(join(game, 'assets/characters', name, 'prop.json'), JSON.stringify(meta))
+  }
   writeFileSync(join(game, 'map.json'), JSON.stringify({
     ...map, actorAssets: { hero: { file: 'res://hero.png', size: [actor.width, actor.height], anchor: [6, 24] } }
   }))
@@ -87,6 +98,55 @@ test('the room stage and Godot draw the same darker floor outside the room', asy
       if (a.join() !== b.join()) diffs.push(`${(i / 4) % 224},${Math.floor(i / 4 / 224)} godot ${a} app ${b}`)
     }
     expect(diffs.slice(0, 12), `${diffs.length} pixels differ`).toEqual([])
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})
+
+test('the room stage and Godot light a dim room around a light prop alike, and the silhouette still leaves visible parts', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  const ground = diamondGround()
+  const actor = filled(12, 24, [145, 180, 100, 255])
+  // A 16×40 lamp post at (6, 6) with its light near the top, in front of the hero whose right 2 columns stick out.
+  const lamp = filled(16, 40, [180, 100, 60, 255])
+  const meta = { anchor: [8, 40], footprint: [1, 1], light: { color: '#ffc773', radius: 48, at: [8, 6] } }
+  const map: RoomPlacement = { ...baseMap, brightness: 50, props: [{ name: 'lamp', x: 6, y: 6, order: 1 }],
+    actors: [{ asset: 'hero', at: [92, 48], scale: 1, tag: 'npc', order: 0 }] }
+  const game = makeGame(map, ground, actor, { lamp: { image: lamp, meta } })
+  try {
+    const actors: RoomSnapshot['actors'] = { hero: { anchor: [6, 24], file: 'res://hero.png', image: actor, visibleBounds: { left: 0, right: 12, height: 24 } } }
+    const props: RoomSnapshot['props'] = { lamp: { image: lamp, footprint: [1, 1], anchor: [8, 40], light: meta.light as never } }
+    const sprites = roomSprites(map, props, actors)
+    const lights = roomLights(sprites)
+    expect(lights).toHaveLength(1)
+    const lit = sprites.map((sprite) => ({ ...sprite, prop: { ...sprite.prop, image: lightRoomImage(sprite.prop.image, sprite.x, sprite.y, lights, 50, sprite.width / sprite.prop.image.width) } }))
+    const stage = roomPreview(lightRoomImage(roomOutsideFloor(ground, map), 0, 0, lights, 50), lit).image
+    const actual = await capture(game)
+    expect([actual.width, actual.height]).toEqual([stage.width, stage.height])
+    let worst = 0, differ = 0
+    const hero = sprites.find((sprite) => sprite.kind === 'actor')!
+    const lampSprite = sprites.find((sprite) => sprite.kind === 'prop')!
+    const hidden = (x: number, y: number) => x >= hero.x && x < hero.x + 12 && y >= hero.y && y < hero.y + 24 &&
+      x >= lampSprite.x && x < lampSprite.x + 16 && y >= lampSprite.y && y < lampSprite.y + 40
+    for (let y = 0; y < stage.height; y++) for (let x = 0; x < stage.width; x++) {
+      if (hidden(x, y)) continue
+      const i = (y * stage.width + x) * 4
+      const gap = Math.max(...[0, 1, 2, 3].map((c) => Math.abs(actual.data[i + c] - stage.data[i + c])))
+      worst = Math.max(worst, gap)
+      if (gap > 0) differ++
+    }
+    // Godot's GPU light matches the app's formula within 1/255 (docs/asset-light-preview.md).
+    expect(worst, `${differ} pixels differ`).toBeLessThanOrEqual(1)
+    // The light reaches: the floor near the lamp is brighter than the dim floor far away.
+    const at = (image: { data: ArrayLike<number>; width: number }, x: number, y: number) => image.data[(y * image.width + x) * 4]
+    const dim = lightRoomImage(ground, 0, 0, [], 50)
+    const [fx, fy] = [Math.round(lights[0].x - 20), Math.round(lights[0].y + 8)]
+    expect(hidden(fx, fy) || (fx >= lampSprite.x && fx < lampSprite.x + 16)).toBe(false)
+    expect(at(stage, fx, fy)).toBeGreaterThan(at(dim, fx, fy) + 10)
+    // Behind the lamp the hero shows as a silhouette in Godot, so those pixels are not the lit lamp.
+    const hx = hero.x + 2, hy = hero.y + 12
+    expect(hidden(hx, hy)).toBe(true)
+    expect(Math.abs(at(actual, hx, hy) - at(stage, hx, hy))).toBeGreaterThan(8)
   } finally {
     rmSync(game, { recursive: true, force: true })
   }

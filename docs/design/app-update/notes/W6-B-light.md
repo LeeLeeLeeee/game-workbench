@@ -77,3 +77,31 @@
 **남은 것.** `map.py`의 `map-preview.png`(목록 그림)에는 방 밖 바닥을 넣지 않음(A 범위, 목록 그림이라 일치 대상 아님).
 
 **손댄 파일.** `godot/addons/workbench_play/map.gd`, `README.md`, `app/src/shared/maker/roomLight.ts`, `roomLightRules.json`, `app/src/renderer/assets/maker/RoomEditor.tsx`, `app/tests/e2e/room-light.spec.ts`, `app/tests/unit/room-light.test.ts`, `docs/design/app-update/notes/W6-B-light.md`.
+
+# W6-B (나) 3 · 빛 내는 소품과 방 밝기
+
+**문제.** 바닥이 평평하고 빛이 고르게 깔려 밋밋함(`plan-wave6.md`). 사용자 선택: 소품을 만들 때 "빛을 냄", 방마다 밝기 하나, 빛은 팔레트 밖 색 허용.
+
+**바꾼 것.**
+- 맵 형식(구현 A 범위 파일, 리드 병합 때 맞춤, 커밋 `fa46c45`만 따로): `app/src/shared/maker/map.ts`에 `brightness`(10–100 정수, 없으면 100) 검사, `tools/make/map.py`가 placement의 `brightness`를 게임 `map.json`에 옮김. A 브랜치의 `map.ts`는 벽 검사 뒤에 `wallPieceOverrides`를 더했고, `brightness`는 그림자 팔레트 검사 뒤라 이름과 자리가 겹치지 않음.
+- 소품: `prop.ts`의 `PropSettings.light`(`color` warm/white, `range` small/medium/large), `PropFix.light`(빛 자리), `propLight`. Python `prop_geometry.py`의 같은 검사와 `default_light_at`(가장 밝은 불투명 픽셀들의 가운데), `prop.py`가 `prop.json`에 `light: {color, radius, at}`를 씀(앱에서 옮긴 빛 자리 우선). 색과 범위 값은 `roomLightRules.json` 하나에서 읽음.
+- 화면: 새 에셋의 소품 설정(쿼터뷰만)에 "빛을 냄 (촛대, 횃불)", 빛 색, 빛 범위. 소품 마무리 화면에 노란 "빛이 나오는 자리" 손잡이와 "빛 자리 x, y". 방 편집 보기 줄에 "방 밝기"(100–20%, 쿼터뷰만).
+- 무대 계산: `roomLight.ts`의 `roomLights`(놓은 소품의 빛, 문틀 제외), `lightRoomImage`(색 × (밝기 + Σ 빛 색 × 1.1 × 감쇠), 감쇠는 `round(255 × (1 − d ÷ (반경 − 0.5))) ÷ 255`, d는 세로를 0.6으로 나눈 타원 거리). `RoomEditor.tsx`는 무대 바닥과 각 그림에 이 계산을 씌움. `roomResources.ts`가 `prop.json`의 `light`를 읽고, `room.ts`의 `RoomPropImage`에 `light` 하나를 더함.
+- Godot `map.gd`: `brightness` < 100이면 `CanvasModulate`, 빛 소품마다 `PointLight2D`(반경 × 2 크기 방사형 `GradientTexture2D`, 세기 1.1, 세로 0.6배). 실루엣 셰이더에 밝기와 빛(최대 16개)을 넘겨, 빛을 받은 인물도 보이는 부분은 그대로 둠.
+- 애드온 README.
+
+**테스트.**
+- `npx playwright test room-light.spec.ts` → 2 통과. 방 밝기 50%와 빛 소품 하나: 앱 계산과 Godot 캡처가 가려진 칸을 뺀 모든 픽셀에서 1/255 안, 빛 근처 바닥이 어두운 방보다 밝음, 램프 뒤 인물 자리는 Godot에서 실루엣.
+- `npx vitest run tests/unit/room-light.test.ts tests/unit/room-editor.test.ts tests/unit/map-v2.test.ts` → 69 통과. `python3 -m pytest -q tools/make/tests/test_prop.py tools/make/tests/test_map.py` → 64, 139 통과. `npm run typecheck` 통과.
+- `npx electron-vite build && npx playwright test room-editor.spec.ts room-light.spec.ts room-silhouette.spec.ts room-shadow.spec.ts --grep-invert "gym:"` → 32 통과, 0 실패, 1 건너뜀(`room-editor.spec.ts:205`, 실제 먹물 서고가 필요한 기존 시험: `WB_REGISTRATION_GAMES=1 npx playwright test room-editor.spec.ts -g "Ink Archive"`로 리드가 밖에서). 방 밝기 50%에서 무대 문틀 픽셀이 절반(±1).
+- `python3 -m pytest -q tools/make/tests --deselect tools/make/tests/test_bench_parts.py` → 752 통과, 13 뺌. `test_bench_parts.py`는 이번 변경을 stash로 뺀 상태에서도 3 실패하는 기존 문제(부위 자르기, 범위 밖)라 뺐음.
+- `npx playwright test maker.spec.ts -g "프롭" --grep-invert "gym:"` → 4 통과(빛 설정이 spec에 저장, 마무리 화면의 빛 손잡이 이동과 되돌리기).
+- 먹물 서고 복사본 방 3에 밝기 50%와 빛 촛대 둘을 넣어 로더만으로 찍음: `docs/design/light-height/exp/raw/loader-all-behind2.png`(방 밖 바닥, 촛대 빛, 빛 아래 반쯤 가려진 인물의 실루엣).
+
+**남은 것.**
+- 이미 만든 소품에 빛을 켜려면 소품 요청 설정을 바꿔 마무리를 다시 돌려야 함(등록 소품만 바로 켜는 길은 없음).
+- 실루엣은 게임이 따로 단 빛을 모름(README). 빛 17개째부터는 실루엣 비교에 들어가지 않음.
+- `map-preview.png`(목록 그림)는 빛과 밝기를 그리지 않음.
+- 배율을 바꾼 소품의 빛 반경은 배율과 관계없이 같음(앱과 Godot 모두).
+
+**손댄 파일.** `app/src/shared/maker/map.ts`, `tools/make/map.py`(A 범위, 따로 커밋), `app/src/shared/maker/prop.ts`, `roomLight.ts`, `roomLightRules.json`, `room.ts`, `app/src/main/maker/roomResources.ts`, `app/src/renderer/assets/home/KindSettings.tsx`, `app/src/renderer/assets/maker/PropOutput.tsx`, `RoomEditor.tsx`, `tools/make/prop.py`, `prop_geometry.py`, `godot/addons/workbench_play/map.gd`, `README.md`, 시험 `app/tests/e2e/room-light.spec.ts`, `room-editor.spec.ts`, `maker.spec.ts`, `app/tests/unit/room-light.test.ts`, `map-v2.test.ts`, `tools/make/tests/test_prop.py`, `test_map.py`, `docs/design/light-height/exp/`.

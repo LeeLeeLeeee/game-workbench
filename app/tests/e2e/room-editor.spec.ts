@@ -1483,4 +1483,12 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
   await expect.poll(() => wallDraft().exits[0]).toEqual({ id: 'exit_1', cell: [6, 4] })
   expect(wallDraft().wallPieces[3][6]).toBe(3)
   expect(wallDraft().pass[4][6]).toBe('.')
+  // A dimmer room is saved with the map and darkens the stage the same way Godot's CanvasModulate does.
+  const bright = rgba(await appCapture('bright'), ...doorPixel)
+  await room().getByLabel('방 밝기', { exact: true }).selectOption('50')
+  await expect.poll(() => wallDraft().brightness).toBe(50)
+  const dim = rgba(await appCapture('dim'), ...doorPixel)
+  for (let c = 0; c < 3; c++) expect(Math.abs(dim[c] - Math.round(bright[c] / 2))).toBeLessThanOrEqual(1)
+  await room().getByLabel('방 밝기', { exact: true }).selectOption('100')
+  await expect.poll(() => wallDraft().brightness).toBeUndefined()
 })

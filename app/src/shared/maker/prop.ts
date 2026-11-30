@@ -2,6 +2,16 @@
 import { CAMERA_VIEW_IDS, validTileSize, type CameraView } from './kinds'
 import type { Point } from './projection'
 import type { ReferenceFigure, RefPixel } from './stickFigure'
+import lightRules from './roomLightRules.json'
+
+export type PropLightColor = keyof typeof lightRules.lightColors
+export type PropLightRange = keyof typeof lightRules.lightRanges
+/** A prop that gives off light (a candle, a torch). Quarter-view rooms light the floor, walls and actors around it. */
+export interface PropLightSettings { color: PropLightColor; range: PropLightRange }
+/** What prop.json stores: the light's color and radius, and where it shines from in the prop picture. */
+export interface PropLight { color: string; radius: number; at: Point }
+export const PROP_LIGHT_COLORS = Object.keys(lightRules.lightColors) as PropLightColor[]
+export const PROP_LIGHT_RANGES = Object.keys(lightRules.lightRanges) as PropLightRange[]
 
 export interface PropSettings {
   footprint: Point
@@ -9,19 +19,24 @@ export interface PropSettings {
   heightAllowance: number
   shadow: boolean
   exitFrame?: true
+  light?: PropLightSettings
   /** Missing in old props, whose rectangular canvas must keep its original formula. */
   view?: CameraView
 }
 
 export interface CollisionBox { x: number; y: number; width: number; height: number }
-export interface PropFix { anchor?: Point; collision?: CollisionBox }
+export interface PropFix { anchor?: Point; collision?: CollisionBox; light?: Point }
 export interface PropPlacement { footprint: Point; tileSize: number; anchor: Point; collision: CollisionBox }
 
 const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 export const propPoint = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 && v.every(Number.isInteger)
 export const isCollisionBox = (v: unknown): v is CollisionBox => object(v) && ['x', 'y', 'width', 'height'].every((k) => Number.isInteger(v[k])) && Object.keys(v).length === 4
-export const isPropSettings = (v: unknown): v is PropSettings => object(v) && propPoint(v.footprint) && v.footprint.every((n) => n >= 1 && n <= 8) && validTileSize(v.tileSize) && typeof v.heightAllowance === 'number' && Number.isInteger(v.heightAllowance) && v.heightAllowance >= 0 && v.heightAllowance <= 8 && typeof v.shadow === 'boolean' && (v.exitFrame === undefined || (v.exitFrame === true && v.footprint.every((n) => n === 1))) && (v.view === undefined || CAMERA_VIEW_IDS.some((view) => view === v.view))
-export const isPropFix = (v: unknown): v is PropFix => object(v) && Object.keys(v).length > 0 && Object.keys(v).every((k) => k === 'anchor' || k === 'collision') && (v.anchor === undefined || propPoint(v.anchor)) && (v.collision === undefined || isCollisionBox(v.collision)) && (v.anchor !== undefined || v.collision !== undefined)
+const isPropLightSettings = (v: unknown): v is PropLightSettings => object(v) && Object.keys(v).length === 2 &&
+  PROP_LIGHT_COLORS.some((color) => color === v.color) && PROP_LIGHT_RANGES.some((range) => range === v.range)
+export const isPropLight = (v: unknown): v is PropLight => object(v) && typeof v.color === 'string' && /^#[0-9a-f]{6}$/i.test(v.color) &&
+  typeof v.radius === 'number' && v.radius > 0 && propPoint(v.at)
+export const isPropSettings = (v: unknown): v is PropSettings => object(v) && (v.light === undefined || isPropLightSettings(v.light)) && propPoint(v.footprint) && v.footprint.every((n) => n >= 1 && n <= 8) && validTileSize(v.tileSize) && typeof v.heightAllowance === 'number' && Number.isInteger(v.heightAllowance) && v.heightAllowance >= 0 && v.heightAllowance <= 8 && typeof v.shadow === 'boolean' && (v.exitFrame === undefined || (v.exitFrame === true && v.footprint.every((n) => n === 1))) && (v.view === undefined || CAMERA_VIEW_IDS.some((view) => view === v.view))
+export const isPropFix = (v: unknown): v is PropFix => object(v) && Object.keys(v).length > 0 && Object.keys(v).every((k) => k === 'anchor' || k === 'collision' || k === 'light') && (v.anchor === undefined || propPoint(v.anchor)) && (v.collision === undefined || isCollisionBox(v.collision)) && (v.light === undefined || propPoint(v.light))
 
 export function propCanvas(prop: PropSettings): Point {
   const [cols, rows] = prop.footprint
@@ -37,9 +52,16 @@ export function defaultPropPlacement(prop: PropSettings): PropPlacement {
 export function propFixProblem(prop: PropSettings, fix: PropFix): string | null {
   const [width, height] = propCanvas(prop)
   if (fix.anchor && (fix.anchor[0] < 0 || fix.anchor[0] > width || fix.anchor[1] < 0 || fix.anchor[1] > height)) return '기준점은 그림 안에 놓으세요.'
+  if (fix.light && !prop.light) return '빛을 내는 프롭만 빛 자리를 고칠 수 있습니다.'
+  if (fix.light && (fix.light[0] < 0 || fix.light[0] > width || fix.light[1] < 0 || fix.light[1] > height)) return '빛 자리는 그림 안에 놓으세요.'
   const box = fix.collision
   if (box && (box.width < 1 || box.height < 1 || box.x < 0 || box.y < prop.heightAllowance * prop.tileSize || box.x + box.width > width || box.y + box.height > height)) return '부딪히는 영역은 차지하는 칸 안에 놓으세요.'
   return null
+}
+
+/** The light prop.json stores for these settings, shining from `at` in the prop picture. */
+export function propLight(light: PropLightSettings, at: Point): PropLight {
+  return { color: lightRules.lightColors[light.color], radius: lightRules.lightRanges[light.range], at }
 }
 
 /** True-scale 2:1 footprint for new quarter props; preserve the fitted guide for old rectangular canvases. */

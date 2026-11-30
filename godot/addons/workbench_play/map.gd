@@ -12,6 +12,8 @@ const SHADOW_LUMA := Vector3i(2126, 7152, 722)
 const SHADOW_FOOTPRINT := &"workbench_shadow_footprint"
 # Kept in sync with app/src/shared/maker/roomLightRules.json by the room light rule test.
 const OUTSIDE_FLOOR := 0.42
+const LIGHT_ENERGY := 1.1
+const LIGHT_FLATTEN := 0.6
 const OUTSIDE := &"workbench_outside_floor"
 const ACTOR := &"workbench_actor"
 ## Set this meta to false on an actor to keep its hidden parts hidden.
@@ -64,6 +66,8 @@ var _wall_top := 0.0
 var _silhouettes := false
 var _silhouette_shader: Shader
 var _ghosts: Dictionary[Node2D, Sprite2D] = {}
+var _brightness := 1.0
+var _lights: Array[PointLight2D] = []
 
 func open(directory: String, options: Dictionary = {}) -> bool:
 	var folder := directory.path_join("map.json").get_base_dir()
@@ -93,6 +97,8 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	_shadow_ground = null
 	_wall_top = 0.0
 	_shadow_stamps.clear()
+	_lights.clear()
+	_brightness = 1.0
 	_exits.clear()
 	_ledges.clear()
 	size = dimensions
@@ -119,6 +125,7 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	if view == "quarter":
 		_build_shadows(ground, data, options)
 		_build_walls(data)
+		_build_brightness(data)
 	_build_collision(layer_number, platform_thickness)
 	if view == "side":
 		_build_ledges(platform_thickness)
@@ -141,6 +148,7 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 		sprite.z_index = (1 if prop.get("front", false) else -2) if view == "side" else 0
 		if view == "quarter" and sprite.texture != null:
 			sprite.set_meta(SHADOW_FOOTPRINT, Vector2i(footprint))
+			_add_light(sprite, meta.get("light"))
 		sprite.set_meta("map_order", int(prop.order))
 		_add_room_node(sprite)
 	for exit: Dictionary in data.get("exits", []):
@@ -297,8 +305,58 @@ func _sync_ghost(actor: Node2D, ghost: Sprite2D) -> void:
 
 ## The lights this loader made; the silhouette needs them to tell a lit actor from one covered by something else.
 func _set_light_parameters(material: ShaderMaterial) -> void:
-	material.set_shader_parameter("ambient", Vector3.ONE)
-	material.set_shader_parameter("light_count", 0)
+	var at := PackedVector2Array()
+	var colors := PackedVector3Array()
+	var radii := PackedVector2Array()
+	for light in _lights.slice(0, SILHOUETTE_LIGHTS):
+		var radius: float = light.texture.get_width() / 2.0 - 0.5
+		at.append(light.global_position)
+		colors.append(Vector3(light.color.r, light.color.g, light.color.b) * light.energy)
+		radii.append(Vector2(radius, radius * LIGHT_FLATTEN) * light.global_scale.x)
+	material.set_shader_parameter("ambient", Vector3.ONE * _brightness)
+	material.set_shader_parameter("light_count", at.size())
+	material.set_shader_parameter("light_at", at)
+	material.set_shader_parameter("light_color", colors)
+	material.set_shader_parameter("light_radius", radii)
+
+## Room brightness from map.json (10–100 percent). 100 or missing adds nothing, so unlit rooms draw as before.
+func _build_brightness(data: Dictionary) -> void:
+	var percent = data.get("brightness", 100)
+	if not (percent is float or percent is int) or percent >= 100 or percent < 10:
+		return
+	_brightness = percent / 100.0
+	var modulate := CanvasModulate.new()
+	modulate.name = "Brightness"
+	modulate.color = Color(_brightness, _brightness, _brightness)
+	_add_room_node(modulate)
+
+## A light prop (prop.json "light": color, radius, at in the prop picture) shines from that point in a flat ellipse.
+func _add_light(sprite: Sprite2D, light: Variant) -> void:
+	if not light is Dictionary or not light.get("at") is Array or light.at.size() != 2 or not Color.html_is_valid(str(light.get("color", ""))):
+		return
+	var radius := int(light.get("radius", 0))
+	if radius < 2:
+		return
+	var glow := GradientTexture2D.new()
+	glow.fill = GradientTexture2D.FILL_RADIAL
+	glow.fill_from = Vector2(0.5, 0.5)
+	glow.fill_to = Vector2(1.0, 0.5)
+	glow.width = radius * 2
+	glow.height = radius * 2
+	var gradient := Gradient.new()
+	gradient.set_color(0, Color.WHITE)
+	gradient.set_color(1, Color.BLACK)
+	glow.gradient = gradient
+	var point := PointLight2D.new()
+	point.name = "Light"
+	point.texture = glow
+	point.color = Color.html(light.color)
+	point.energy = LIGHT_ENERGY
+	point.position = sprite.position + (sprite.offset + _point(light.at)) * sprite.scale
+	# The radius is the room's, not the picture's: a prop placed larger lights the same area.
+	point.scale = Vector2(1, LIGHT_FLATTEN)
+	_lights.append(point)
+	_add_room_node(point)
 
 func camera_bounds(ground_size: Vector2) -> Rect2:
 	var top := _wall_top

@@ -407,3 +407,24 @@ def test_real_prop_aseprite_is_one_layer_and_exports_identical_pixels(prop_dir):
     layers = subprocess.run(["aseprite", "-b", "--list-layers", str(ase)], capture_output=True, text=True, check=True)
     assert layers.stdout.strip().splitlines() == ["base"]
     assert (finalize.export(ase) == img).all()
+
+
+def test_light_prop_stores_its_light_at_the_brightest_pixels_and_keeps_the_app_point(prop_dir, monkeypatch):
+    spec_path = prop_dir / "spec.json"
+    spec = read(spec_path)
+    spec["prop"]["light"] = {"color": "warm", "range": "medium"}
+    status.write_json_atomic(spec_path, spec)
+    manifest_path = prop_dir / "requests/manifest.json"
+    manifest = read(manifest_path)
+    manifest["specSha256"] = status.sha256(spec_path)
+    status.write_json_atomic(manifest_path, manifest)
+    fake_cli(monkeypatch, base(prop_dir))
+    assert valid_settings(spec["prop"]) and not valid_settings({**spec["prop"], "light": {"color": "blue", "range": "medium"}})
+    assert prop.run(prop_dir) == 0
+    # The red body (x 5–10, y 25–46) is brighter than its dark outline; its middle is (8, 36).
+    assert read(prop_dir / "prop.json")["light"] == {"color": "#ffc773", "radius": 96, "at": [8, 36]}
+    assert valid_fix(spec["prop"], {"light": [8, 30]}) and not valid_fix(SETTINGS, {"light": [8, 30]})
+    decision(prop_dir, "fix", {"light": [8, 30]})
+    assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
+    assert prop.run(prop_dir) == 0
+    assert read(prop_dir / "prop.json")["light"]["at"] == [8, 30]

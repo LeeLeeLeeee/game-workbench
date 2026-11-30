@@ -5,7 +5,7 @@ import { ITEM_SIZES, SMALL_CHARACTER_HEIGHT_NOTICE, TEMPLATE_HUMAN_HEIGHT, forma
 import { MAP_ASSET_FIELDS, mapAssetChoices, type MapAssets, type MapSettings } from '../../../shared/maker/map'
 import { REPEAT_DIRECTIONS, type MaterialSettings, type RepeatDirection } from '../../../shared/maker/material'
 import type { SideSkeleton } from '../../../shared/maker/projection'
-import type { PropSettings } from '../../../shared/maker/prop'
+import { PROP_LIGHT_COLORS, PROP_LIGHT_RANGES, type PropLightColor, type PropLightRange, type PropSettings } from '../../../shared/maker/prop'
 import type { ReferenceFigure } from '../../../shared/maker/stickFigure'
 import { TEMPLATE_CARDS, templateById, type TemplateId } from '../../../shared/maker/templates'
 import { TILESET_LAYOUT_NOTES, type FinishedMaterial, type TilesetMaterial, type TilesetSettings } from '../../../shared/maker/tileset'
@@ -128,13 +128,27 @@ function itemForm({ settings, update, id }: FormProps) {
   </section>
 }
 
+const LIGHT_COLOR_NAMES: Record<PropLightColor, string> = { warm: '따뜻한 색', white: '흰색' }
+const LIGHT_RANGE_NAMES: Record<PropLightRange, string> = { small: '좁게', medium: '보통', large: '넓게' }
+
 function propForm({ settings, update, camera }: FormProps) {
   const prop = settings.prop
+  const { light, ...unlit } = prop
   return <section aria-label="프롭 크기"><div className="na-row">
     <label className="na-field"><span className="na-label">차지하는 칸 (가로)</span><input className="input" type="number" min={1} max={8} value={prop.footprint[0]} disabled={prop.exitFrame} onChange={(e) => update('prop', { ...prop, footprint: [Number(e.target.value), prop.footprint[1]] })} /></label>
     <label className="na-field"><span className="na-label">차지하는 칸 (세로)</span><input className="input" type="number" min={1} max={8} value={prop.footprint[1]} disabled={prop.exitFrame} onChange={(e) => update('prop', { ...prop, footprint: [prop.footprint[0], Number(e.target.value)] })} /></label>
     <label className="na-field"><span className="na-label">위로 솟는 높이 (칸)</span><input aria-label="위로 솟는 높이 (칸)" className="input" type="number" min={0} max={8} value={prop.heightAllowance} onChange={(e) => update('prop', { ...prop, heightAllowance: Number(e.target.value) })} /></label>
     <label className="na-field"><span className="na-label">그림자</span><span className="na-options"><input type="checkbox" checked={prop.shadow} onChange={(e) => update('prop', { ...prop, shadow: e.target.checked })} />바닥 그림자 그리기</span></label>
+    {camera === 'quarter' && <label className="na-field"><span className="na-label">빛</span><span className="na-options"><input type="checkbox" checked={!!light}
+      onChange={(e) => update('prop', e.target.checked ? { ...unlit, light: { color: 'warm', range: 'medium' } } : unlit)} />빛을 냄 (촛대, 횃불)</span></label>}
+    {camera === 'quarter' && light && <>
+      <label className="na-field"><span className="na-label">빛 색</span><select aria-label="빛 색" className="input" value={light.color}
+        onChange={(e) => update('prop', { ...prop, light: { ...light, color: PROP_LIGHT_COLORS.find((color) => color === e.target.value) ?? light.color } })}>
+        {PROP_LIGHT_COLORS.map((color) => <option key={color} value={color}>{LIGHT_COLOR_NAMES[color]}</option>)}</select></label>
+      <label className="na-field"><span className="na-label">빛 범위</span><select aria-label="빛 범위" className="input" value={light.range}
+        onChange={(e) => update('prop', { ...prop, light: { ...light, range: PROP_LIGHT_RANGES.find((range) => range === e.target.value) ?? light.range } })}>
+        {PROP_LIGHT_RANGES.map((range) => <option key={range} value={range}>{LIGHT_RANGE_NAMES[range]}</option>)}</select></label>
+    </>}
   </div><PropGuide prop={prop} camera={camera} /></section>
 }
 
