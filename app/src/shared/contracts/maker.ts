@@ -108,6 +108,7 @@ export interface MakerView {
   canOpenAseprite?: boolean
   propRooms?: { name: string; count: number; version: 1 | 2 | 3 }[]
   mapMaterialBlockers?: MapMaterialBlocker[]
+  mapCompatibilityWarning?: string
   changedRoomMaterials?: RoomMaterialChange[]
   registration?: MaterialRegistrationPreview
   char: string

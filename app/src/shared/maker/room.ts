@@ -49,6 +49,7 @@ export type RoomOpen = RoomSnapshot | { readOnly: string; originalPreview: strin
   { layoutChoice: { revision: string; madeVersion: number; installedVersion: number; madeSize?: Point; installedSize?: Point; installedProblem?: string } }
 
 export interface RoomSnapshot {
+  mapCompatibility?: import('./mapCompatibility').MapCompatibility
   revision: string
   settings: MapSettings
   placement: RoomPlacement

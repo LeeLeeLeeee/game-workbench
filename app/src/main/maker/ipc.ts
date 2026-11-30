@@ -18,6 +18,8 @@ import { createDefaultPalette, importPaletteFile, readPaletteFile } from './pale
 import { roomReadOnlyReason } from './roomEditor'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { listMapAssets, mapOutputMaterialBlockers } from './mapAssetSources'
+import { readMapCompatibility } from './mapCompatibility'
+import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { createMakeStore, makeDir } from './store'
 import { makerAsepriteFile } from '../assets/aseprite'
 import { registeredCharacterScales, registeredPropRooms } from '../assets/scan'
@@ -88,9 +90,16 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       mapMaterialBlockers: final?.id === '05-map' && (final.canConfirm || final.state === 'done')
         ? mapOutputMaterialBlockers(make, char, map) : []
     } : {}
+    let compatibilityWarning: string | undefined
+    if (map && final?.id === '05-map' && (final.canConfirm || final.state === 'done')) {
+      try {
+        const output = make.readJson(char, 'map.json')
+        if (isRecord(output)) compatibilityWarning = mapCompatibilityWarning(output.version, readMapCompatibility(game))
+      } catch { /* The registration preview reports unreadable output. */ }
+    }
     const propRooms = view.spec.kind === 'prop' && view.spec.prop.view === 'quarter'
       && (final?.state === 'done' || final?.state === 'needs_review') ? registeredPropRooms(game, char) : undefined
-    return { ...view, ...materials, propRooms, canOpenAseprite, registration: registrationPreview(game, char, view),
+    return { ...view, ...materials, mapCompatibilityWarning: compatibilityWarning, propRooms, canOpenAseprite, registration: registrationPreview(game, char, view),
       characterRegistration: characterRegistrationReview(game, view),
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char) }
   })

@@ -25,6 +25,7 @@ import { assertSafeSegment, resolveInside } from '../infra/pathGuard'
 import { readSettings } from '../workbench'
 import { readPaletteFile } from './palette'
 import { mapMaterialBlockers } from './mapAssetSources'
+import { readMapCompatibility } from './mapCompatibility'
 import { installedRoomMaterialChanges, roomMaterialsChangedMessage, roomPropNames, usedRoomMaterialRevisions, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { roomResources } from './roomResources'
@@ -273,6 +274,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const snapshot: RoomSnapshot = {
     revision: openedRevision, settings, placement, registered: hasRoomRegistration(game, name),
     registrationMigration,
+    mapCompatibility: readMapCompatibility(game),
     characterReferenceHeight: roomCharacterReferenceHeight(game),
     changedMaterials: installedRoomMaterialChanges(game, name, settings),
     materialBlockers: mapMaterialBlockers(store, roomMapMaterials({

@@ -321,6 +321,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   /** The last gate also puts the asset in the game (확정하고 게임에 넣기). */
   const lastGate = gateStep !== null && job.steps[job.steps.length - 1]?.id === gateStep.id
   const materialBlockers = lastGate || active.id === 'complete' || finishing ? view.mapMaterialBlockers ?? [] : []
+  const compatibilityId = `${reasonId}-map-compatibility`
+  const compatibilityHint = view.mapCompatibilityWarning && <p className="caption" id={compatibilityId}>{view.mapCompatibilityWarning}</p>
   const materialChanges = view.changedRoomMaterials ?? []
   const openRoomForMaterials = active.id === 'complete' && materialChanges.length > 0 && !recovery ? onOpenAsset : undefined
   const materialHint = materialBlockers.length > 0 && <div id={`${reasonId}-materials`}>{materialBlockers.map(({ name, message, pending }) =>
@@ -683,14 +685,16 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
               {basisActions}
             </div>}
             <Button variant="primary" keycapAfter={lastGate ? undefined : 'Enter'} disabled={!canConfirmNow}
-              aria-describedby={materialBlockers.length ? `${reasonId}-materials` : hasUnsentEdits ? `${reasonId}-unsent` : requiredReason ? `${reasonId}-confirm` : undefined}
+              aria-describedby={[materialBlockers.length > 0 && `${reasonId}-materials`, hasUnsentEdits && `${reasonId}-unsent`,
+                requiredReason && `${reasonId}-confirm`, lastGate && compatibilityHint && compatibilityId].filter(Boolean).join(' ') || undefined}
               onClick={confirm}>{confirmLabel}</Button>
-            {materialHint}
+            {materialHint}{lastGate && compatibilityHint}
           </div>
         )}
         {!terrainView && finishing && !view.stale && !frozen && (
           <><Button variant="primary" disabled={materialBlockers.length > 0}
-            aria-describedby={materialBlockers.length ? `${reasonId}-materials` : undefined} onClick={finish}>게임에 넣기</Button>{materialHint}</>
+            aria-describedby={[materialBlockers.length > 0 && `${reasonId}-materials`, compatibilityHint && compatibilityId].filter(Boolean).join(' ') || undefined}
+            onClick={finish}>게임에 넣기</Button>{materialHint}{compatibilityHint}</>
         )}
         {canTouchOutline && wallPixelFailure && <Button variant="primary" onClick={() => void act(
           () => window.wb.makerTouchWallOutline(gameId, view.char, wallPixelFailure.attempt), () => setSelected(null))}>이대로 손질로 넘기기</Button>}
@@ -702,8 +706,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           : !terrainView && active.id === 'complete' && !view.stale && !frozen && (
             openRoomForMaterials ? <><Button variant="primary" onClick={openRoomForMaterials}>방 편집에서 다시 넣기</Button>{materialHint}</>
               : <>{showRegistration && <Button variant="primary" disabled={!registered && materialBlockers.length > 0}
-                aria-describedby={materialBlockers.length ? `${reasonId}-materials` : undefined}
-                onClick={registered ? openRegistered : register}>{registrationLabel}</Button>}{materialHint}</>
+                aria-describedby={[materialBlockers.length > 0 && `${reasonId}-materials`,
+                  !registered && !showMigrationNotice && compatibilityHint && compatibilityId].filter(Boolean).join(' ') || undefined}
+                onClick={registered ? openRegistered : register}>{registrationLabel}</Button>}{materialHint}
+                {showRegistration && !registered && !showMigrationNotice && compatibilityHint}</>
         )}
       </>} />}
     view={<>
@@ -828,10 +834,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             <p className="caption">그대로 두기를 골라도 {otherRegistrationPaths.join(', ')} 파일은 등록합니다.</p>}
           {registration.keepProblem && <p className="caption">유지할 수 없습니다. {registration.keepProblem}</p>}
           {registration.replaceProblem && <p className="caption">교체할 수 없습니다. {registration.replaceProblem}</p>}
-          {registration.keepApproval && <Button disabled={frozen || view.stale} onClick={() => registerWithApproval(registration.keepApproval)}>
+          {compatibilityHint}
+          {registration.keepApproval && <Button aria-describedby={compatibilityHint ? compatibilityId : undefined} disabled={frozen || view.stale} onClick={() => registerWithApproval(registration.keepApproval)}>
             {keepChoiceLabel}
           </Button>}
-          {registration.approval && <Button disabled={frozen || view.stale} onClick={register}>{replaceChoiceLabel}</Button>}
+          {registration.approval && <Button aria-describedby={compatibilityHint ? compatibilityId : undefined} disabled={frozen || view.stale} onClick={register}>{replaceChoiceLabel}</Button>}
         </div>}
       </section>}
       {working?.redo && <section className="review-section" aria-label="보낸 고칠 점">

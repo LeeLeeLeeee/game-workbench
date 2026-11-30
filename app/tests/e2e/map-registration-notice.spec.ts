@@ -12,6 +12,7 @@ import { copyFinishedRoomTiles, copyLegacyRoomMake, copyRoomExample, legacyRoom,
 import { MANUAL_AGENTS } from './agents-off'
 
 const appDir = join(__dirname, '../..')
+const compatibility = '이 게임은 아직 앱의 방 형식을 읽지 않아 벽·빛·통행이 실제 게임에 나오지 않습니다'
 const notice = '제작본이 게임보다 새로움 · 게임에 다시 넣으세요'
 
 const roomTest = test.extend<{ room: { game: string; start: () => ReturnType<ElectronApplication['firstWindow']> } }>({
@@ -69,6 +70,7 @@ roomTest('explains legacy registration migration and points to room editing', as
   await expect(gameStatus).toContainText('옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.')
   expect(readFileSync(installed)).toEqual(before)
   await expect(editor.getByRole('group', { name: '방 편집 도구' })).toBeVisible()
+  await expect(editor.getByText(compatibility, { exact: true })).toBeVisible()
 })
 
 roomTest('approves an archived v1 generation and publishes the confirmed revision from Todo', async ({ room: { game, start } }) => {
@@ -181,6 +183,7 @@ roomTest('refuses republishing from an open Todo decision when a material return
     .getByRole('button', { name: /draft_cave_arena/ }).click()
   const republish = page.getByRole('button', { name: '게임에 다시 넣기', exact: true })
   await expect(republish).toBeEnabled()
+  await expect(page.getByText(compatibility, { exact: true })).toBeVisible()
 
   const tileStatus = join(game, 'art/make', roomTiles, 'status.json')
   const status = JSON.parse(readFileSync(tileStatus, 'utf8')) as StatusFile

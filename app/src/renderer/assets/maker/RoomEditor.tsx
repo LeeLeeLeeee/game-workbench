@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
+import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
 import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapHeightRegistrationMessage, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
@@ -1075,6 +1076,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const publishTitleId = useId()
   const publishCopyId = useId()
   const heightRegistrationId = useId()
+  const compatibilityId = useId()
+  const compatibilityWarning = mapCompatibilityWarning(map.version, initial.mapCompatibility ?? { maps: [] })
   const materialsId = useId()
   const requiredMaterials = roomMapMaterials(initial.settings, map)
   const requiredNames = new Set([...requiredMaterials.tilesets, ...(requiredMaterials.wallSets ?? [])])
@@ -1103,8 +1106,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {materialIssues.length > 0 && <div id={materialsId}>{materialIssues.map(({ name, message, pending }) =>
           <p className="caption" key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>}
         {map.version === 3 && <p className="caption" id={heightRegistrationId}>{mapHeightRegistrationMessage}</p>}
+        {compatibilityWarning && <p className="caption" id={compatibilityId}>{compatibilityWarning}</p>}
         <Button disabled={locked || saving || needsPassCheck || materialIssues.length > 0 || map.version === 3}
-          aria-describedby={map.version === 3 ? heightRegistrationId : needsPassCheck ? passHintId : materialIssues.length ? materialsId : undefined} onClick={() => publishDialog.current?.showModal()}>{publishLabel}</Button>
+          aria-describedby={[map.version === 3 && heightRegistrationId, needsPassCheck && passHintId,
+            materialIssues.length > 0 && materialsId, compatibilityWarning && compatibilityId].filter(Boolean).join(' ') || undefined} onClick={() => publishDialog.current?.showModal()}>{publishLabel}</Button>
       </div></>} />
     <dialog ref={publishDialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={publishTitleId} aria-describedby={publishCopyId}>
       <form onSubmit={(event) => {
