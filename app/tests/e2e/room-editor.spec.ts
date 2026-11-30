@@ -1105,6 +1105,36 @@ async function raisedPoint([x, y]: Point, rise = 0): Promise<Point> {
   return [board.x + left, board.y + top]
 }
 
+test('chooses a whole room after a height conflict and shows where the other room is kept', async () => {
+  copyWallRoom(appDir, game, true)
+  await restart()
+  await openWallRoom()
+  const base = wallDraft()
+  const exit = { id: 'door', cell: [4, 4] as Point }
+  const saved = { ...base, exits: [exit] }
+  const draft = await page.evaluate(({ base, name, session }) => {
+    const mine = { ...base, version: 3 as const, heightStep: base.tileSize / 2, heightFaces: 'gray_wall', stairs: [],
+      heights: base.terrain.map((row, y) => row.map((_, x) => x === 4 && y === 4 ? '1' : '0').join('')) }
+    return window.wb.makerRoomDraft('room', name, session, mine, base)
+  }, { base, name: wallRoom, session: randomUUID() })
+  if (!draft.ok) throw new Error(draft.message)
+  writeFileSync(placementPath(game, wallRoom), JSON.stringify(saved))
+  await openWallRoom()
+  await roomButton('작업 초안 복구').click()
+  const panel = room().getByRole('region', { name: '작업 초안 충돌' })
+  await expect(panel).toContainText('작업을 이어갈 방 전체를 고르세요')
+  await expect(panel.getByRole('button')).toHaveText(['저장된 판', '내 판'])
+  await panel.getByRole('button', { name: '내 판', exact: true }).click()
+  await expect(panel).toHaveCount(0)
+  const notice = room().getByRole('status').filter({ hasText: '다른 판 보관 위치' })
+  await expect(notice).toBeVisible()
+  const path = (await notice.innerText()).split(' · ')[1]
+  expect(path.replaceAll('\\', '/')).toMatch(/^art\/make\/.+\/05-map\/placement-recovery-.+\.json$/)
+  expect(JSON.parse(readFileSync(join(game, path), 'utf8'))).toEqual(saved)
+  expect(mapHeight(wallDraft())?.heights[4][4]).toBe('1')
+  expect(wallDraft().exits).toEqual(base.exits)
+})
+
 test('paints only the visible cells crossed by a stroke onto a three-level top', async () => {
   copyWallRoom(appDir, game, true)
   await restart()

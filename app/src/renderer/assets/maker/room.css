@@ -24,6 +24,7 @@
 .room-conflicts { flex: 0 1 50%; min-height: 0; overflow: auto; }
 .room-conflicts ul { margin: 6px 0 0; padding: 0; list-style: none; }
 .room-conflicts li { display: grid; gap: 4px; padding: 6px 0; border-top: 1px solid var(--graphite); }
+.room-recovery-archive { overflow-wrap: anywhere; }
 .room-terrain { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
 .room-terrain button { overflow: hidden; text-overflow: ellipsis; }
 .room-terrain button { justify-content: flex-start; }

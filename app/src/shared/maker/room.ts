@@ -71,6 +71,7 @@ export interface RoomSnapshot {
   warnings: string[]
   drafts: string[]
   recovery?: { draft: string; conflicts: RoomConflict[] }
+  recoveryArchive?: string
   originalPreview: string | null
   wallSetProblems: string[]
   originalPreviewMatchesPlacement: boolean
@@ -83,6 +84,7 @@ export type RoomConflict = { id: string } & (
   | { kind: 'pass'; x: number; y: number; saved: MapPass | null; mine: MapPass | null }
   | { kind: 'wall'; x: number; y: number; saved: string | null; mine: string | null }
   | { kind: 'placement'; name: string; saved: string; mine: string }
+  | { kind: 'room'; name: string; saved: string; mine: string }
   | { kind: 'prop'; name: string; base: Point; saved: Point | null; mine: Point }
 )
 export type RoomRecoveryChoice = { revision: string; id: string; use: 'saved' | 'mine' }

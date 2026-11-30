@@ -1457,14 +1457,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <h2>작업 초안 충돌</h2>
           <ul role="list">{recovery.conflicts.map((entry) => {
             const { label, saved, mine } = conflictLabels(entry, map)
+            const wholeRoom = entry.kind === 'room'
+            const savedLabel = wholeRoom ? '저장된 판' : '저장된 값'
+            const mineLabel = wholeRoom ? '내 판' : '내 값'
             return <li key={entry.id}>
               <p>{label}</p>
-              <p>저장된 값 · {saved}</p>
-              <p>내 값 · {mine}</p>
+              {wholeRoom && <p>작업을 이어갈 방 전체를 고르세요. 다른 판은 방 작업 폴더에 보관합니다.</p>}
+              <p>{savedLabel} · {saved}</p>
+              <p>{mineLabel} · {mine}</p>
               <Button disabled={recovering} onClick={() => void recover(recovery.draft,
-                { revision: initial.revision, id: entry.id, use: 'saved' })}>저장된 값 유지</Button>
+                { revision: initial.revision, id: entry.id, use: 'saved' })}>{wholeRoom ? savedLabel : '저장된 값 유지'}</Button>
               <Button disabled={recovering} onClick={() => void recover(recovery.draft,
-                { revision: initial.revision, id: entry.id, use: 'mine' })}>{entry.kind === 'prop' && !entry.saved ? '내 프롭 추가' : '내 값 적용'}</Button>
+                { revision: initial.revision, id: entry.id, use: 'mine' })}>{wholeRoom ? mineLabel : entry.kind === 'prop' && !entry.saved ? '내 프롭 추가' : '내 값 적용'}</Button>
             </li>
           })}</ul>
         </section>}
@@ -1474,6 +1478,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             ? `게임에 넣은 뒤 ${needsMaterialCheck ? '재료 확인 필요' : '재료가 바뀜'} · 다시 넣기 전` : gameState}</p>
           <p>{map.exits.length ? `출구 ${map.exits.length}개` : '출구 없음'}</p>
           {!showOriginal && initial.originalPreview && <img className="room-reference" alt="등록된 방 그림" src={initial.originalPreview} />}
+          {initial.recoveryArchive && <p className="room-recovery-archive" role="status">다른 판 보관 위치 · {initial.recoveryArchive}</p>}
           {notice && <p role="alert">{notice}</p>}
           {initial.warnings.map((warning) => <p key={warning}>{warning}</p>)}
           {initial.tilesetReviews.map((tile) => <p key={tile}>{tile} · 제작 쪽은 재검수 중</p>)}
@@ -1507,7 +1512,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 }
 
 function conflictLabels(entry: RoomConflict, map: RoomPlacement) {
-  if (entry.kind === 'placement') return { label: entry.name, saved: entry.saved, mine: entry.mine }
+  if (entry.kind === 'placement' || entry.kind === 'room') return { label: entry.name, saved: entry.saved, mine: entry.mine }
   if (entry.kind === 'prop') return { label: `${entry.name} · ${entry.base.join(', ')}`,
     saved: entry.saved?.join(', ') ?? '같은 프롭을 찾을 수 없음', mine: entry.mine.join(', ') }
   if (entry.kind === 'pass') return { label: `통행 · ${entry.x}, ${entry.y}`,

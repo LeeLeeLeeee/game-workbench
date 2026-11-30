@@ -1227,89 +1227,6 @@ it('keeps legacy walk confirmation, stable v2 bytes and a v3 layout across a flo
   expect(blank).not.toHaveProperty('heightFaces')
 })
 
-it.each(['mine', 'saved'] as const)('recovers height and an incompatible exit only after a choice (%s)', (use) => {
-  copyWallRoom(resolve('.'), game, true)
-  const { placement: base, revision } = openRoom(game, wallRoom)
-  const raised = raisedRoom(base)
-  const exit = { id: 'door', cell: [2, 2] as [number, number] }
-  expect(saveRoom(game, wallRoom, randomUUID(), revision, { ...base, exits: [exit] }, false)).toMatchObject({ ok: true })
-  const draft = keepRoomDraft(game, wallRoom, randomUUID(), raised, base)
-  const latest = openRoom(game, wallRoom, draft)
-  expect(latest.recovery?.conflicts).toMatchObject([{ id: 'height', name: expect.stringContaining('(2, 2)') }])
-  expect(existsSync(join(game, draft))).toBe(true)
-  const recovered = openRoom(game, wallRoom, draft, undefined, { revision: latest.revision, id: 'height', use })
-  expect(recovered.recovery).toBeUndefined()
-  expect(recovered.placement.version).toBe(use === 'mine' ? 3 : 2)
-  expect(recovered.placement.exits).toEqual(use === 'mine' ? [] : [exit])
-  expect(existsSync(join(game, draft))).toBe(false)
-})
-
-it('keeps both unrelated exits when recovering draft height over a conflicting saved exit', () => {
-  copyWallRoom(resolve('.'), game, true)
-  const { placement: base, revision } = openRoom(game, wallRoom)
-  const blocking = { id: 'blocking', cell: [4, 4] as [number, number] }
-  const saved = { id: 'saved', cell: [7, 7] as [number, number] }
-  const added = { id: 'draft', cell: [6, 6] as [number, number] }
-  expect(saveRoom(game, wallRoom, randomUUID(), revision, { ...base, exits: [blocking, saved] }, false).ok).toBe(true)
-  const draft = keepRoomDraft(game, wallRoom, randomUUID(), { ...raisedRoom(base, 4, 4), exits: [added] }, base)
-  const pending = openRoom(game, wallRoom, draft)
-  const recovered = openRoom(game, wallRoom, draft, undefined, { revision: pending.revision, id: 'height', use: 'mine' })
-  expect(recovered.recovery).toBeUndefined()
-  expect(recovered.placement.exits).toEqual([saved, added])
-})
-
-it('keeps the draft and work bytes when a later prop choice would straddle saved heights', () => {
-  copyWallRoom(resolve('.'), game, true)
-  const file = join(registeredRoomPath(game, 'test_prop'), 'prop.json')
-  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), footprint: [2, 1] }))
-  const initial = openRoom(game, wallRoom)
-  const prop = { name: 'test_prop', x: 1, y: 1, order: 0 }
-  expect(saveRoom(game, wallRoom, randomUUID(), initial.revision, { ...initial.placement, props: [prop] }, false).ok).toBe(true)
-  const { placement: base, revision } = openRoom(game, wallRoom)
-  const saved = { ...raisedRoom(base, 5, 4), props: [{ ...base.props[0], x: 6, y: 6 }] }
-  expect(saveRoom(game, wallRoom, randomUUID(), revision, saved, false).ok).toBe(true)
-  const mine = { ...raisedRoom(base), props: [{ ...base.props[0], x: 4, y: 4 }] }
-  const draft = keepRoomDraft(game, wallRoom, randomUUID(), mine, base)
-  const pending = openRoom(game, wallRoom, draft)
-  const height = openRoom(game, wallRoom, draft, undefined, { revision: pending.revision, id: 'height', use: 'saved' })
-  expect(height.recovery?.conflicts).toMatchObject([{ id: 'prop:0' }])
-  const workPath = placementPath(game, wallRoom)
-  const bytes = [readFileSync(workPath), readFileSync(join(game, draft))]
-  const rejected = openRoom(game, wallRoom, draft, undefined, { revision: height.revision, id: 'prop:0', use: 'mine' })
-  expect(rejected.recovery?.conflicts?.[0]).toMatchObject({ id: 'prop:0', name: expect.stringContaining('같은 높이') })
-  expect([readFileSync(workPath), readFileSync(join(game, draft))]).toEqual(bytes)
-  const resolved = openRoom(game, wallRoom, draft, undefined, { revision: rejected.revision, id: 'prop:0', use: 'saved' })
-  expect(resolved.recovery).toBeUndefined()
-  expect(resolved.placement.props).toEqual(saved.props)
-})
-
-it.each([['wall', 'saved'], ['wall', 'mine'], ['exit', 'saved'], ['exit', 'mine']] as const)(
-  'asks before returning a moved exit to a cell with a saved %s (%s)', (blocker, use) => {
-  copyWallRoom(resolve('.'), game, true)
-  const initial = openRoom(game, wallRoom)
-  const door = { id: 'door', cell: [1, 1] as [number, number] }
-  expect(saveRoom(game, wallRoom, randomUUID(), initial.revision, { ...initial.placement, exits: [door] }, false).ok).toBe(true)
-  const { placement: base, revision, wallSets } = openRoom(game, wallRoom)
-  const moved = { ...base, exits: [{ ...door, cell: [4, 4] as [number, number] }] }
-  const outerDoor = { id: 'outer', cell: door.cell }
-  const saved = blocker === 'exit' ? { ...moved, exits: [...moved.exits, outerDoor] } :
-    resolveRoomWalls(paintRoomWalls(moved, [door.cell], 'gray_wall:low', wallSets), wallSets, base)
-  expect(saveRoom(game, wallRoom, randomUUID(), revision, saved, false).ok).toBe(true)
-  const path = placementPath(game, wallRoom)
-  const bytes = readFileSync(path)
-  const draft = keepRoomDraft(game, wallRoom, randomUUID(), raisedRoom(base, 4, 4), base)
-  const pending = openRoom(game, wallRoom, draft)
-  const height = openRoom(game, wallRoom, draft, undefined, { revision: pending.revision, id: 'height', use: 'mine' })
-  const [choice] = height.recovery?.conflicts ?? []
-  expect(choice).toMatchObject({ saved: expect.stringContaining(blocker === 'exit' ? 'outer' : 'gray_wall'), mine: expect.stringContaining('1, 1') })
-  expect(readFileSync(path)).toEqual(bytes)
-  const result = openRoom(game, wallRoom, draft, undefined,
-    { revision: height.revision, id: choice.id, use })
-  expect(result.recovery).toBeUndefined()
-  expect(result.placement.exits).toEqual(use === 'mine' ? [door] : blocker === 'exit' ? [outerDoor] : [])
-  expect(result.placement.walls[1][1]).toBe(use === 'saved' ? saved.walls[1][1] : null)
-})
-
 function roomWithWideProp() {
   copyWallRoom(resolve('.'), game, true)
   const file = join(registeredRoomPath(game, 'test_prop'), 'prop.json')
@@ -1323,65 +1240,89 @@ function raiseCells(map: RoomPlacement, cells: [number, number][]) {
   return raised
 }
 
-it('keeps work unchanged while a height choice leaves two prop positions to choose from', () => {
-  const initial = roomWithWideProp()
-  expect(saveRoom(game, wallRoom, randomUUID(), initial.revision, { ...initial.placement,
-    props: [{ name: 'test_prop', x: 1, y: 1, order: 0 }] }, false).ok).toBe(true)
-  const { placement: base, revision } = openRoom(game, wallRoom)
-  const prop = base.props[0]
-  expect(saveRoom(game, wallRoom, randomUUID(), revision, { ...base, props: [{ ...prop, x: 4, y: 4 }] }, false).ok).toBe(true)
-  const draft = keepRoomDraft(game, wallRoom, randomUUID(), { ...raisedRoom(base, 5, 4), props: [{ ...prop, x: 6, y: 6 }] }, base)
+const recoverySides = ['saved', 'mine'] as const
+
+function recoverWholeRoom(base: RoomPlacement, mine: RoomPlacement, use: typeof recoverySides[number]) {
   const file = placementPath(game, wallRoom)
-  const bytes = readFileSync(file)
+  const savedBytes = readFileSync(file)
+  const saved = openRoom(game, wallRoom).placement
+  const draft = keepRoomDraft(game, wallRoom, randomUUID(), mine, base)
+  const draftFile = join(game, draft)
+  const draftBytes = readFileSync(draftFile)
   const pending = openRoom(game, wallRoom, draft)
-  const height = openRoom(game, wallRoom, draft, undefined, { revision: pending.revision, id: 'height', use: 'mine' })
-  expect(height.recovery?.conflicts).toMatchObject([{ id: 'prop:0', saved: [4, 4], mine: [6, 6] }])
-  expect(readFileSync(file)).toEqual(bytes)
-  const rejected = openRoom(game, wallRoom, draft, undefined, { revision: height.revision, id: 'prop:0', use: 'saved' })
-  expect(rejected.recovery?.conflicts).toEqual(expect.arrayContaining([
-    expect.objectContaining({ id: 'prop:0', name: expect.stringContaining('같은 높이') }),
-    expect.objectContaining({ id: 'height' })
-  ]))
-  expect(readFileSync(file)).toEqual(bytes)
-  const finished = openRoom(game, wallRoom, draft, undefined, { revision: rejected.revision, id: 'prop:0', use: 'mine' })
-  expect(finished.recovery).toBeUndefined()
-  expect(finished.placement.props).toEqual([{ ...prop, x: 6, y: 6 }])
+  expect(pending.recovery?.conflicts).toMatchObject([{ kind: 'room', id: expect.stringMatching(/^height-room:/) }])
+  expect(pending.recoveryArchive).toBeUndefined()
+  expect([readFileSync(file), readFileSync(draftFile)]).toEqual([savedBytes, draftBytes])
+
+  const result = openRoom(game, wallRoom, draft, undefined, { revision: pending.revision, id: pending.recovery!.conflicts[0].id, use })
+  expect(result.recovery).toBeUndefined()
+  expect(existsSync(draftFile)).toBe(false)
+  const archive = result.recoveryArchive
+  expect(archive).toMatch(/placement-recovery-\d{4}-\d{2}-\d{2}T.*\.json$/)
+  if (!archive) throw new Error('Expected a dated room archive')
+  const archived = join(game, archive)
+  expect(dirname(archived)).toBe(dirname(file))
+  if (use === 'saved') {
+    expect(readFileSync(file)).toEqual(savedBytes)
+    expect(JSON.parse(readFileSync(archived, 'utf8'))).toEqual(JSON.parse(draftBytes.toString()).placement)
+  } else {
+    expect(readFileSync(archived)).toEqual(savedBytes)
+  }
+  const selected = use === 'saved' ? saved : mine
+  const layout = (room: RoomPlacement) => ({
+    height: mapHeight(room), walls: room.walls, props: room.props, exits: room.exits, actors: room.actors, brightness: room.brightness
+  })
+  expect(layout(result.placement)).toEqual(layout(selected))
+  expect(layout(readPlacement(game, wallRoom))).toEqual(layout(selected))
+  return pending
+}
+
+it.each(recoverySides)('keeps the entire flat draft or raised saved room when a prop move conflicts with height (%s)', (use) => {
+  const initial = roomWithWideProp()
+  const prop = { name: 'test_prop', x: 1, y: 1, order: 0 }
+  expect(saveRoom(game, wallRoom, randomUUID(), initial.revision, { ...initial.placement, props: [prop] }, false).ok).toBe(true)
+  const { placement: base, revision } = openRoom(game, wallRoom)
+  const saved = { ...raisedRoom(base, 5, 4), props: [{ ...base.props[0], x: 6, y: 6 }], brightness: 60 }
+  expect(saveRoom(game, wallRoom, randomUUID(), revision, saved, false).ok).toBe(true)
+  const mine = { ...base, props: [{ ...base.props[0], x: 4, y: 4 }], brightness: 70 }
+  recoverWholeRoom(base, mine, use)
 })
 
-it('restores only coordinates when a saved move conflicts with draft heights', () => {
+it.each(recoverySides)('keeps the selected entire exit and prop properties with their compatible heights (%s)', (use) => {
   const initial = roomWithWideProp()
   const exit = { id: 'door', cell: [1, 1] as [number, number] }
   const prop = { name: 'test_prop', x: 1, y: 3, order: 0 }
   expect(saveRoom(game, wallRoom, randomUUID(), initial.revision, { ...initial.placement, exits: [exit], props: [prop] }, false).ok).toBe(true)
   const { placement: base, revision } = openRoom(game, wallRoom)
-  const frame = { frame: 'lamp' }
-  const options = { scale: 2, pass: 'block' as const }
-  expect(saveRoom(game, wallRoom, randomUUID(), revision, { ...base,
-    exits: [{ ...exit, ...frame, cell: [4, 4] }], props: [{ ...prop, ...options, x: 4, y: 6 }] }, false).ok).toBe(true)
-  const draft = keepRoomDraft(game, wallRoom, randomUUID(), raiseCells(base, [[4, 4], [5, 6]]), base)
-  const pending = openRoom(game, wallRoom, draft)
-  const result = openRoom(game, wallRoom, draft, undefined, { revision: pending.revision, id: 'height', use: 'mine' })
-  expect(result.recovery).toBeUndefined()
-  expect(result.placement.exits).toEqual([{ ...exit, ...frame }])
-  expect(result.placement.props).toEqual([{ ...prop, ...options }])
+  const saved = raiseCells(base, [[4, 4], [7, 6]])
+  expect(saveRoom(game, wallRoom, randomUUID(), revision, saved, false).ok).toBe(true)
+  const mine: RoomPlacement = { ...base,
+    exits: [{ ...exit, frame: 'lamp', cell: [4, 4] }],
+    props: [{ ...base.props[0], x: 6, y: 6, scale: 2, pass: 'block' }], brightness: 50 }
+  recoverWholeRoom(base, mine, use)
 })
 
-it('recovers draft height over two separate props added in the saved room', () => {
+it.each(recoverySides)('keeps both saved crates or the empty raised draft in one whole-room choice (%s)', (use) => {
   const { placement: base, revision } = roomWithWideProp()
   const props = [{ name: 'test_prop', x: 4, y: 4 }, { name: 'test_prop', x: 6, y: 6 }]
   expect(saveRoom(game, wallRoom, randomUUID(), revision, { ...base, props }, false).ok).toBe(true)
-  const draft = keepRoomDraft(game, wallRoom, randomUUID(), raiseCells(base, [[5, 4], [7, 6]]), base)
-  const pending = openRoom(game, wallRoom, draft)
-  let result = openRoom(game, wallRoom, draft, undefined, { revision: pending.revision, id: 'height', use: 'mine' })
-  const answered = new Set<string>(['height'])
-  while (result.recovery) {
-    const [entry] = result.recovery.conflicts
-    expect(answered.has(entry.id)).toBe(false)
-    answered.add(entry.id)
-    result = openRoom(game, wallRoom, draft, undefined, { revision: result.revision, id: entry.id, use: 'mine' })
-  }
-  expect(result.placement.version).toBe(3)
-  expect(result.placement.props).toEqual([])
+  recoverWholeRoom(base, raiseCells(base, [[5, 4], [7, 6]]), use)
+})
+
+it.each([['wall', 'saved'], ['wall', 'mine'], ['exit', 'saved'], ['exit', 'mine']] as const)(
+  'preserves the saved %s when a height conflict requires choosing a whole room (%s)', (blocker, use) => {
+  copyWallRoom(resolve('.'), game, true)
+  const initial = openRoom(game, wallRoom)
+  const door = { id: 'door', cell: [1, 1] as [number, number] }
+  expect(saveRoom(game, wallRoom, randomUUID(), initial.revision, { ...initial.placement, exits: [door] }, false).ok).toBe(true)
+  const { placement: base, revision, wallSets } = openRoom(game, wallRoom)
+  const moved = { ...base, exits: [{ ...door, cell: [4, 4] as [number, number] }] }
+  const outerDoor = { id: 'outer', cell: door.cell }
+  const saved = blocker === 'exit' ? { ...moved, exits: [...moved.exits, outerDoor] } :
+    resolveRoomWalls(paintRoomWalls(moved, [door.cell], 'gray_wall:low', wallSets), wallSets, base)
+  expect(saveRoom(game, wallRoom, randomUUID(), revision, saved, false).ok).toBe(true)
+  const pending = recoverWholeRoom(base, raisedRoom(base, 4, 4), use)
+  expect(pending.recovery?.conflicts[0]).toMatchObject({ name: expect.stringContaining('(4, 4)') })
 })
 
 it('keeps explicit full brightness and work bytes when both windows save the same exit', () => {
@@ -1409,24 +1350,6 @@ it('recovers draft exits and brightness alongside a height edit saved by another
   expect(recovered.placement.exits).toEqual([exit])
   expect(recovered.placement.brightness).toBe(70)
   expect(mapHeight(recovered.placement)).toEqual(mapHeight(saved))
-})
-
-it('advances to the incompatible draft exit after choosing saved height', () => {
-  copyWallRoom(resolve('.'), game, true)
-  const { placement: base, revision } = openRoom(game, wallRoom)
-  const saved = raisedRoom(base, 5, 4)
-  const exit = { id: 'door', cell: [5, 4] as [number, number] }
-  expect(saveRoom(game, wallRoom, randomUUID(), revision, saved, false).ok).toBe(true)
-  const draft = keepRoomDraft(game, wallRoom, randomUUID(), { ...raisedRoom(base), exits: [exit] }, base)
-  const pending = openRoom(game, wallRoom, draft)
-  const height = openRoom(game, wallRoom, draft, undefined, { revision: pending.revision, id: 'height', use: 'saved' })
-  expect(height.recovery?.conflicts).toMatchObject([{ id: 'exit:door' }])
-  expect(mapHeight(height.placement)).toEqual(mapHeight(saved))
-  expect(openRoom(game, wallRoom, draft).recovery?.conflicts).toMatchObject([{ id: 'exit:door' }])
-  const resolved = openRoom(game, wallRoom, draft, undefined, { revision: height.revision, id: 'exit:door', use: 'saved' })
-  expect(resolved.recovery).toBeUndefined()
-  expect(resolved.placement.exits).toEqual([])
-  expect(mapHeight(resolved.placement)).toEqual(mapHeight(saved))
 })
 
 it('asks which layout to open before creating work from different map versions', () => {
@@ -1486,18 +1409,11 @@ it('shows only the height registration reason in the task list', () => {
   expect(todo).toMatchObject({ place: 'todo', item: { task: mapHeightRegistrationMessage } })
 })
 
-it('lets editors choose between concurrent height changes as one field group', () => {
+it.each(recoverySides)('keeps a whole room when two windows change height differently (%s)', (use) => {
   copyWallRoom(resolve('.'), game, true)
   const { placement: base, revision } = openRoom(game, wallRoom)
-  const raised = raisedRoom(base)
-  const mine = raisedRoom(base, 4, 4)
-  expect(saveRoom(game, wallRoom, randomUUID(), revision, raised, false)).toMatchObject({ ok: true })
-  const draft = keepRoomDraft(game, wallRoom, randomUUID(), mine, base)
-  const latest = openRoom(game, wallRoom, draft)
-  expect(latest.recovery?.conflicts).toMatchObject([{ id: 'height' }])
-  expect(mapHeight(latest.placement)).toEqual(mapHeight(raised))
-  const recovered = openRoom(game, wallRoom, draft, undefined, { revision: latest.revision, id: 'height', use: 'mine' })
-  expect(mapHeight(recovered.placement)).toEqual(mapHeight(mine))
+  expect(saveRoom(game, wallRoom, randomUUID(), revision, raisedRoom(base), false).ok).toBe(true)
+  recoverWholeRoom(base, raisedRoom(base, 4, 4), use)
 })
 
 it.each(['work', 'maker', 'installed'] as const)('blocks room and generic registration after reading a v3 %s map', (source) => {
