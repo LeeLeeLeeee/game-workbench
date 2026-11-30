@@ -47,6 +47,7 @@ export interface AssetLocation { name: string; motion: string; frame: number }
 
 interface AssetsTabProps {
   initialLocation?: AssetLocation | null
+  registrationMigrated?: boolean
   onGym: (location: AssetLocation) => void
   gameId: string
   /** Character to open first (restored last location); falls back to the first one. */
@@ -69,7 +70,7 @@ function patchMotion(view: CharacterView | null, name: string, patch: (m: Motion
 }
 
 /** A registered asset (에셋 › 게임에 들어간 것): loads it, then shows its sheet (AssetSheet). */
-export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, onOpenSettings, onLibrary, onMake, onNew }: AssetsTabProps) {
+export function AssetsTab({ gameId, initialCharacter, initialLocation, registrationMigrated, onGym, onOpenSettings, onLibrary, onMake, onNew }: AssetsTabProps) {
   const [initial] = useState(initialCharacter)
   const [list, setList] = useState<CharacterListView | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -131,6 +132,7 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
   if (error) return frame(<p role="alert">{error}</p>)
   if (!character || character.name !== selected) return frame(<p className="caption" role="status"><Spinner />에셋을 불러오는 중…</p>, selected ?? '에셋')
   return <AssetSheet key={character.name} gameId={gameId} character={character} normalMaps={list?.normalMaps ?? false} initialLocation={initialLocation ?? null}
+    registrationMigrated={registrationMigrated && character.name === initialCharacter}
     onCharacter={setCharacter} onReload={() => { setRevision((r) => r + 1); void loadList() }}
     onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={onLibrary} onMake={onMake} onNew={onNew} />
 }
@@ -179,7 +181,8 @@ const EFFECT_HELP = [
  * not yet in the game) in the 목록 칸, the stage with its 보기 줄 and 읽는 줄, and checks and colours in the side panel.
  * 애니메이션 만들기 opens its form in the side panel (Asset-AnimNew); a request opens its review (Asset-MotionReview).
  */
-function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLocation, onCharacter, onReload, onGym, onOpenSettings, onLibrary, onMake, onNew }: {
+function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLocation, registrationMigrated, onCharacter, onReload, onGym, onOpenSettings, onLibrary, onMake, onNew }: {
+  registrationMigrated?: boolean
   gameId: string; character: CharacterView; normalMaps: boolean; initialLocation: AssetLocation | null
   onCharacter: (update: (view: CharacterView | null) => CharacterView | null) => void
   onReload: () => void
@@ -491,7 +494,9 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     </ReviewListContext.Provider>
   }
 
-  const status: ScreenStatus = isCharacter && toReview.length > 0 ? { word: '내 차례', rest: `다음: 새 동작 확인 · ${toReview.map((j) => j.spec.motion).join(', ')}` }
+  const status: ScreenStatus = registrationMigrated ? { word: '등록 기록을 옮겼습니다',
+    rest: isMap ? '방 편집을 열어 방을 고치고 다시 넣을 수 있습니다' : '이 화면에서 게임에 들어간 파일을 확인하세요', live: true, wrap: true }
+    : isCharacter && toReview.length > 0 ? { word: '내 차례', rest: `다음: 새 동작 확인 · ${toReview.map((j) => j.spec.motion).join(', ')}` }
     : checkStatus(motions) ?? (isCharacter && motions.every((m) => m.sheet.frameCount === 1) ? { word: '기준 그림만', rest: '다음: 애니메이션 만들기' }
       : { word: '게임에 넣음', rest: motions.every((m) => m.checks.every((c) => c.status === 'pass')) ? '자동 검사 모두 통과' : '자동 검사 통과 · 확인할 줄 있음' })
   const head = (override?: { status: ScreenStatus; primary: ReactNode }): ReactNode => <ScreenHeader back={back} title={title} meta={`${kindLabel} · ${character.summary}`}

@@ -43,7 +43,7 @@ export function useMakerView(gameId: string, char: string): { view: MakerView | 
  * list, with 에셋 관리 in its 화면 머리 and 자세히 정하기 in its side panel.
  */
 export function AssetPage({ gameId, char, notice, onBack, onEdit, onRegistered, onDeleted, onOpenSettings }: {
-  gameId: string; char: string; notice: string | null; onBack: () => void; onEdit: () => void; onRegistered: (name: string) => void; onDeleted: () => void
+  gameId: string; char: string; notice: string | null; onBack: () => void; onEdit: () => void; onRegistered: (name: string, completion?: 'migration') => void; onDeleted: () => void
   /** Opens 설정, beside a failed start's reason. */
   onOpenSettings?: () => void
 }) {
@@ -61,7 +61,7 @@ export function AssetPage({ gameId, char, notice, onBack, onEdit, onRegistered, 
 
 function MadeAsset({ gameId, view, reload, notice, onBack, onEdit, onRegistered, onDeleted, onOpenSettings }: {
   gameId: string; view: MakerView; reload: () => Promise<void>; notice: string | null; onBack: () => void; onEdit: () => void
-  onRegistered: (name: string) => void; onDeleted: () => void; onOpenSettings?: () => void
+  onRegistered: (name: string, completion?: 'migration') => void; onDeleted: () => void; onOpenSettings?: () => void
 }) {
   const char = view.char
   const autoContinue = useAutoContinue()
@@ -95,5 +95,5 @@ function MadeAsset({ gameId, view, reload, notice, onBack, onEdit, onRegistered,
     overlay: manage.dialog
   }
   return <Progress gameId={gameId} view={view} layout="page" frame={frame} onChanged={() => void reload()} onRequests={onEdit} registered={registered}
-    onRegistered={async (name) => onRegistered(name)} run={{ autoContinue, queued: row?.queued ?? null, onOpenSettings }} />
+    onRegistered={async (name, completion) => onRegistered(name, completion)} run={{ autoContinue, queued: row?.queued ?? null, onOpenSettings }} />
 }

@@ -46,6 +46,29 @@ function prepareReviewedRevision(game: string) {
   writeFileSync(placementPath(game, legacyRoom), JSON.stringify({ ...map, terrainEdits: [] }))
 }
 
+function copyRoomMaterials(game: string) {
+  for (const dependency of [roomTiles, 'draft_cave_rock']) {
+    cpSync(join(appDir, '../examples/sprite-lab/art/make', dependency), join(game, 'art/make', dependency), { recursive: true })
+  }
+}
+
+roomTest('explains legacy registration migration and points to room editing', async ({ room: { game, start } }) => {
+  copyRoomMaterials(game)
+  const installed = join(registeredRoomPath(game, legacyRoom), 'map.json')
+  const before = readFileSync(installed)
+  const page = await start()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${legacyRoom}"]`).click()
+  await expect(page.getByText('등록 기록을 새 형식으로 옮깁니다. 게임에서 쓰는 파일은 그대로 둡니다.', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '등록 기록 이전', exact: true }).click()
+
+  const sheet = page.getByRole('region', { name: '게임에 넣은 에셋' })
+  await expect(sheet.getByRole('status').filter({ hasText: '등록 기록을 옮겼습니다' })).toContainText('방 편집을 열어 방을 고치고 다시 넣을 수 있습니다')
+  expect(readFileSync(installed)).toEqual(before)
+  await sheet.getByRole('tab', { name: '방 편집', exact: true }).click()
+  await expect(page.getByRole('region', { name: '방 편집' }).getByRole('group', { name: '방 편집 도구' })).toBeVisible()
+})
+
 roomTest('approves an archived v1 generation and publishes the confirmed revision from Todo', async ({ room: { game, start } }) => {
   const maker = join(game, 'art/make', legacyRoom)
   const statusFile = join(maker, 'status.json')
@@ -79,10 +102,12 @@ roomTest('approves an archived v1 generation and publishes the confirmed revisio
   await reviewRow.click()
   const preview = page.getByRole('region', { name: '등록 미리보기' })
   await expect(preview).toContainText(`지난 시도 보관본과 일치 · 05-map/${archiveName}/_attempt-outputs/map.json`)
+  await expect(page.getByText('등록 기록을 새 형식으로 옮깁니다. 게임에서 쓰는 파일은 그대로 둡니다.', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '등록 기록 이전', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '등록 기록을 옮겼습니다' })).toContainText('제작 화면을 열어 게임에 다시 넣을 변경이 있는지 확인하세요')
   await expect(reviewRow).toContainText(notice)
   expect(readFileSync(registeredMap)).toEqual(before)
-  await reviewRow.click()
+  await page.getByRole('button', { name: '제작 화면 열기', exact: true }).click()
   await page.getByRole('button', { name: '게임에 다시 넣기', exact: true }).click()
 
   await expect(reviewRow).toHaveCount(0)
@@ -96,9 +121,7 @@ roomTest('opens the passage review from Todo before publishing', async ({ room: 
   const migration = registrationPreview(game, legacyRoom)
   expect(migration?.state).toBe('migrate')
   expect(registerMake(game, legacyRoom, { approval: migration?.approval })).toEqual({ ok: true })
-  for (const dependency of [roomTiles, 'draft_cave_rock']) {
-    cpSync(join(appDir, '../examples/sprite-lab/art/make', dependency), join(game, 'art/make', dependency), { recursive: true })
-  }
+  copyRoomMaterials(game)
   prepareRevisedRoom(game)
   const mapFile = join(game, 'art/make', legacyRoom, 'map.json')
   const map: RoomPlacement = JSON.parse(readFileSync(mapFile, 'utf8'))

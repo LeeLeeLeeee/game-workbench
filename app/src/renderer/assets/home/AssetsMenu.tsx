@@ -10,7 +10,7 @@ export type AssetsRoute =
   | { view: 'new'; draft: string | null; seed?: NewAssetSeed }
   /** `notice`: what 새 에셋 has to say on arrival (e.g. why the agent did not start). */
   | { view: 'make'; char: string; notice?: string | null }
-  | { view: 'registered'; name: string; location: AssetLocation | null }
+  | { view: 'registered'; name: string; location: AssetLocation | null; completion?: 'migration' }
   | { view: 'sound'; id: string }
 
 /** 에셋 (2026-11-14): 에셋 목록 → 에셋 한 장 · 새 에셋 · 등록 에셋. */
@@ -25,8 +25,8 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, memo
   if (route.view === 'sound') return <SoundPage key={route.id} gameId={gameId} id={route.id} onBack={home} />
   if (route.view === 'new') return <NewAsset gameId={gameId} draft={route.draft} seed={route.seed} onBack={home} onOpen={(char, notice) => onRoute({ view: 'make', char, notice })} />
   if (route.view === 'make') return <AssetPage gameId={gameId} char={route.char} notice={route.notice ?? null} onBack={home} onDeleted={home} onOpenSettings={onOpenSettings}
-    onEdit={() => onRoute({ view: 'new', draft: route.char })} onRegistered={(name) => onRoute({ view: 'registered', name, location: null })} />
-  if (route.view === 'registered') return <AssetsTab gameId={gameId} initialCharacter={route.name} initialLocation={route.location}
+    onEdit={() => onRoute({ view: 'new', draft: route.char })} onRegistered={(name, completion) => onRoute({ view: 'registered', name, location: null, completion })} />
+  if (route.view === 'registered') return <AssetsTab gameId={gameId} initialCharacter={route.name} initialLocation={route.location} registrationMigrated={route.completion === 'migration'}
     onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={home} onMake={(char) => onRoute({ view: 'make', char })}
     onNew={(seed) => onRoute({ view: 'new', draft: null, seed })} />
   return <AssetsHome gameId={gameId} onNew={() => onRoute({ view: 'new', draft: null })} onMake={(char) => onRoute({ view: 'make', char })}
