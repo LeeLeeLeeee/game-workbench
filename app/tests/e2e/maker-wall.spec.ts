@@ -1,5 +1,5 @@
 import { execFile, spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -198,14 +198,23 @@ for i, (x, y) in enumerate(slots(settings)[1]):
     expect(readFileSync(join(registered, 'walls-low.png'))).toEqual(revised)
     expect(JSON.parse(readFileSync(record, 'utf8'))).toMatchObject({ kind: 'wall', revision: 2 })
 
+    const unchanged = ['walls.png', 'wall.json'].map((file) => {
+      const path = join(registered, file)
+      return { file, path, mtimeMs: statSync(path).mtimeMs }
+    })
     const installedLowPath = join(registered, 'walls-low.png')
     for (let pixel = 0; pixel < 86; pixel++) low.data[pixel * 4] ^= 2
     const gameEdit = PNG.sync.write(low)
     writeFileSync(installedLowPath, gameEdit)
     await expect(row).toBeVisible()
     await row.click()
-    await expect(page.getByText('바뀐 픽셀 86개', { exact: true })).toBeVisible()
-    await expect(page.getByText('그대로 두기를 골라도 walls.png, wall.json 파일은 등록합니다.', { exact: true })).toBeVisible()
+    const preview = page.getByRole('region', { name: '등록 미리보기' })
+    const files = preview.getByRole('listitem')
+    await expect(files.filter({ hasText: 'walls-low.png · 유지 또는 보관 후 교체' })).toBeVisible()
+    await expect(preview.getByText('바뀐 픽셀 86개', { exact: true })).toBeVisible()
+    for (const { file } of unchanged) {
+      await expect(files.filter({ hasText: `${file} · 그대로` })).toBeVisible()
+    }
     await page.getByRole('button', { name: '게임 그림 그대로 두기(새 그림은 넣지 않음)', exact: true }).click()
     await expect(row).toHaveCount(0)
     expect(readFileSync(installedLowPath)).toEqual(gameEdit)
@@ -224,6 +233,7 @@ for i, (x, y) in enumerate(slots(settings)[1]):
     expect(readFileSync(join(game, backup))).toEqual(broken)
     expect(readFileSync(installedLowPath)).toEqual(revised)
     expect(readFileSync(lowPath)).toEqual(revised)
+    for (const { path, mtimeMs } of unchanged) expect(statSync(path).mtimeMs).toBe(mtimeMs)
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
     await list.locator('[data-card="registered:stone_wall"]').click()
     const header = page.getByRole('region', { name: '게임에 넣은 에셋', exact: true }).locator('.screen-head')
