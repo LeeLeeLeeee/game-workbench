@@ -5,6 +5,7 @@ import type { ActionResult, MakerView } from '../../shared/types'
 import { asepriteBinary } from '../maker/asepriteBridge'
 import { createMakeStore } from '../maker/store'
 import { getMake } from '../maker/usecases'
+import { readAssetInfo } from './layout'
 import { assetFile, registeredDirectory } from './transfer'
 
 export function makerAsepriteFile(gamePath: string, view: Pick<MakerView, 'job' | 'dir'>): string | null {
@@ -37,6 +38,13 @@ export function asepriteAssetFile(gamePath: string, name: string, source: 'maker
   if (source !== 'registered') throw new Error('에셋 종류가 올바르지 않습니다.')
   const dir = registeredDirectory(gamePath, name)
   const names = readdirSync(dir)
+  if (names.includes('wall.json') && assetFile(gamePath, join(dir, 'asset.json')) && readAssetInfo(dir).kind === 'wall') {
+    const picture = motion ?? 'walls'
+    if (/[\\/]/.test(picture)) throw new Error('그림 이름이 올바르지 않습니다.')
+    const sheet = assetFile(gamePath, join(dir, `${picture}.png`))
+    if (sheet) return sheet
+    throw new Error(`게임에 등록된 PNG가 없습니다: ${picture}.png`)
+  }
   const candidates = [
     ...(motion && !/[\\/]/.test(motion) ? [join(dir, `${motion}.aseprite`), join(dir, `${motion}.ase`)] : []),
     ...names.filter((file) => /\.(aseprite|ase)$/i.test(file)).map((file) => join(dir, file)),

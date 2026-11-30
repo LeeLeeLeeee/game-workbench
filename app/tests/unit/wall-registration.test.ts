@@ -1,0 +1,341 @@
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { PNG } from 'pngjs'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { asepriteAssetFile } from '../../src/main/assets/aseprite'
+import { readV2 } from '../../src/main/assets/registrationState'
+import { recoverAssetRegistrations, registeredCurrent, registerMake, registrationPreview } from '../../src/main/assets/transfer'
+import { sha256 } from '../../src/main/infra/jsonStore'
+import { makeEntries } from '../../src/main/maker/agentTarget'
+import { writeSettings } from '../../src/main/workbench'
+import type { StatusFile, StepRecord } from '../../src/shared/maker/files'
+import { newSpec } from '../../src/shared/maker/spec'
+import { WALL_STEPS } from '../../src/shared/maker/steps'
+import { newManifest } from './fixtures/maker/v3'
+
+const asset = 'stone_wall'
+const maker = 'art/make/' + asset
+const dir = 'assets/characters/' + asset
+const at = '2026-11-14T08:00:00.000Z'
+const roots = ['wall.json', 'walls-low.png', 'walls.png']
+const fixture = join(__dirname, '../../../docs/design/app-update/notes/W5-B8-exp/v4-wall')
+let game: string
+let status: StatusFile
+
+const production = (file: string) => join(game, maker, file)
+const installed = (file: string) => join(game, dir, file)
+const preview = () => registrationPreview(game, asset)
+const register = (approval?: string) => registerMake(game, asset, { approval })
+const record = () => readV2(game, maker, asset)
+const todo = () => makeEntries('g', game, () => null, new Date().toISOString(), false, () => null).find(entry => entry.char === asset)
+const writeJson = (path: string, value: unknown) => writeFileSync(path, JSON.stringify(value))
+const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'))
+
+function reviseLowWall(path = production('walls-low.png')) {
+  const image = PNG.sync.read(readFileSync(path))
+  image.data[0] ^= 2
+  const bytes = PNG.sync.write(image)
+  writeFileSync(path, bytes)
+  return bytes
+}
+
+function snapshot() {
+  return Object.fromEntries(readdirSync(installed(''), { recursive: true, withFileTypes: true })
+    .filter(file => file.isFile()).map(file => {
+      const path = join(file.parentPath, file.name)
+      return [path.slice(installed('').length + 1), readFileSync(path)]
+    }))
+}
+
+beforeEach(() => {
+  game = mkdtempSync(join(tmpdir(), 'wb-wall-registration-'))
+  mkdirSync(production('requests'), { recursive: true })
+  mkdirSync(production('05-wall'), { recursive: true })
+  mkdirSync(dirname(installed('')), { recursive: true })
+  writeSettings(game, { characterDir: 'assets/characters', palette: null, defaultFps: 10 })
+  const spec = newSpec(asset, { kind: 'wall', wall: { view: 'quarter', tileSize: 32, height: 2, layout: 6 } }, at, [])
+  if (!spec.ok) throw new Error('Invalid wall test spec')
+  const bytes = JSON.stringify(spec.value)
+  writeFileSync(production('spec.json'), bytes)
+  const manifest = JSON.stringify({ ...newManifest(), char: asset, specSha256: sha256(bytes),
+    steps: WALL_STEPS.map(step => ({ id: step.id, file: step.file, gate: step.gate !== null, outDir: step.outDir })) })
+  writeFileSync(production('requests/manifest.json'), manifest)
+  const checks = [{ id: 'seams', ok: true, detail: '정상' }]
+  status = { version: 1, char: asset, updatedAt: at, manifestSha256: sha256(manifest),
+    steps: Object.fromEntries(WALL_STEPS.map((step): [string, StepRecord] => [step.id, {
+      state: 'done', attempt: 1, startedAt: at, endedAt: at, handled: [], candidates: [], checks, message: null,
+      outputs: step.id === '05-wall' ? [...roots, 'walls.aseprite', '05-wall/seams.json'].map(file => ({ file, label: file })) : []
+    }])) }
+  writeJson(production('status.json'), status)
+  writeJson(production('decisions.json'), { version: 1, char: asset, decisions: [] })
+  writeJson(production('05-wall/checks.json'), checks)
+  writeJson(production('05-wall/seams.json'), { pairs: 0, issues: [] })
+  writeFileSync(production('walls.aseprite'), 'wall editor original')
+  for (const file of roots) cpSync(join(fixture, file), production(file))
+})
+
+afterEach(() => rmSync(game, { recursive: true, force: true }))
+
+it('publishes the three wall roots and puts changes in Todo until reapplied', () => {
+  expect(preview()?.state).toBe('new')
+  expect(todo()?.item).toMatchObject({ group: 'review', task: expect.stringContaining('완성') })
+  expect(register()).toEqual({ ok: true })
+  const before = snapshot()
+  expect(Object.keys(before).sort()).toEqual(['.workbench-registration', 'asset.json', ...roots])
+  expect(readJson(installed('asset.json'))).toMatchObject({ kind: 'wall', motions: {
+    walls: { frameWidth: 192, frameHeight: 80, frameCount: 1 },
+    'walls-low': { frameWidth: 192, frameHeight: 32, frameCount: 1 }
+  } })
+  const first = record()
+  expect(first).toMatchObject({ kind: 'wall', revision: 1 })
+  expect(Object.keys(first?.files ?? {}).sort()).toEqual(roots)
+  expect(todo()).toMatchObject({ place: 'registered', item: null })
+
+  const revised = reviseLowWall()
+  expect(preview()?.state).toBe('update')
+  expect(registeredCurrent(game, asset, '05-wall')).toBe(false)
+  expect(todo()?.item).toMatchObject({ group: 'review', task: expect.stringContaining('반영') })
+  expect(register()).toEqual({ ok: true })
+  expect(snapshot()).toEqual({ ...before, 'walls-low.png': revised })
+  expect(record()).toMatchObject({ registrationId: first?.registrationId, revision: 2,
+    files: { 'walls-low.png': { sha256: sha256(revised) } } })
+  expect(registeredCurrent(game, asset, '05-wall')).toBe(true)
+  expect(todo()).toMatchObject({ place: 'registered', item: null })
+})
+
+it.each(['new', 'update'] as const)('recovers an interrupted wall %s and lets the user retry', state => {
+  if (state === 'update') expect(register()).toEqual({ ok: true })
+  const before = state === 'update' ? snapshot() : undefined
+  const first = record()
+  const revised = reviseLowWall()
+  expect(registerMake(game, asset, { checkpoint: point => {
+    if (point === 'after-publish') throw new Error('interrupted')
+  } })).toEqual({ ok: false, message: 'interrupted' })
+  expect(readFileSync(installed('walls-low.png'))).toEqual(revised)
+  expect(preview()?.state).toBe('recovery-needed')
+  expect(todo()?.item).toMatchObject({ group: 'stopped', task: expect.stringContaining('중단') })
+
+  recoverAssetRegistrations([{ path: game }])
+  expect(record()).toEqual(first)
+  if (before) expect(snapshot()).toEqual(before)
+  else expect(existsSync(installed('walls-low.png'))).toBe(false)
+  expect(preview()?.state).toBe(state)
+  expect(register()).toEqual({ ok: true })
+  expect(readFileSync(installed('walls-low.png'))).toEqual(revised)
+})
+
+it('adopts proven v1 wall roots and offers to keep or back up an unproven game atlas', () => {
+  mkdirSync(installed('05-wall'), { recursive: true })
+  for (const file of [...roots, 'walls.aseprite', '05-wall/seams.json']) cpSync(production(file), installed(file))
+  const seams = readFileSync(installed('05-wall/seams.json'))
+  const files = { 'seams.json': sha256(seams) }
+  const recorded = Object.fromEntries(['walls.png', 'wall.json'].map(file => {
+    cpSync(production(file), installed('05-wall/' + file))
+    return [file, sha256(readFileSync(production(file)))]
+  }))
+  writeJson(installed('asset.json'), { kind: 'wall', version: 1, motions: {
+    walls: { frameWidth: 192, frameHeight: 80, frameCount: 1 },
+    'walls-low': { frameWidth: 192, frameHeight: 32, frameCount: 1 }
+  } })
+  writeJson(production('registered.json'), { version: 1, asset, dir, at, files: { ...files, ...recorded } })
+  const old = snapshot()
+  mkdirSync(production('05-wall/_attempt-1'))
+  cpSync(production('05-wall/seams.json'), production('05-wall/_attempt-1/seams.json'))
+  for (const file of roots) cpSync(production(file), production('05-wall/_attempt-1/' + file))
+  const edited = reviseLowWall()
+  writeFileSync(installed('walls-low.png'), edited)
+  cpSync(join(fixture, 'walls-low.png'), production('walls-low.png'))
+  status.steps['05-wall'].attempt = 2
+  status.steps['05-wall'].startedAt = status.steps['05-wall'].endedAt = '2026-11-14T09:00:00.000Z'
+  writeJson(production('status.json'), status)
+
+  const migration = preview()
+  expect(migration).toMatchObject({ state: 'migrate', approval: expect.any(String) })
+  expect(migration?.files).toContainEqual({ path: 'walls.png', detail: expect.stringContaining('v1') })
+  expect(migration?.files).toContainEqual({ path: 'walls-low.png', detail: expect.stringContaining('옛 등록 방식은 이 파일을 확인할 기록을 남기지 않았습니다') })
+  expect(register()).toMatchObject({ ok: false, message: expect.stringContaining('승인') })
+  expect(register(migration?.approval)).toEqual({ ok: true })
+  const { '.workbench-registration': marker, ...adopted } = snapshot()
+  expect(marker).toBeDefined()
+  expect(adopted).toEqual({ ...old, 'walls-low.png': edited })
+  expect(record()?.preservedLegacyPaths).toEqual(['walls-low.png'])
+  const update = preview()
+  expect(update).toMatchObject({ state: 'update', choicePaths: ['walls-low.png'], approval: expect.any(String), keepApproval: expect.any(String) })
+  const result = register(update?.approval)
+  expect(result).toMatchObject({ ok: true, backups: [{ path: 'walls-low.png', backup: expect.any(String) }] })
+  if (!result.ok || !result.backups) throw new Error('Expected a wall backup')
+  expect(readFileSync(join(game, result.backups[0].backup))).toEqual(edited)
+  expect(snapshot()).toEqual({ ...old, '.workbench-registration': marker })
+  expect(asepriteAssetFile(game, asset, 'registered')).toBe(installed('walls.png'))
+  expect(asepriteAssetFile(game, asset, 'registered', 'walls-low')).toBe(installed('walls-low.png'))
+  expect(migration?.files).toContainEqual({ path: 'walls.aseprite', detail: expect.stringContaining('보존') })
+})
+
+it('opens the selected game picture in a wall set with an old editor file', () => {
+  expect(register()).toEqual({ ok: true })
+  cpSync(production('walls.aseprite'), installed('walls.aseprite'))
+  cpSync(production('walls.png'), installed('alternate.png'))
+
+  expect(asepriteAssetFile(game, asset, 'registered', 'alternate')).toBe(installed('alternate.png'))
+  expect(asepriteAssetFile(game, asset, 'registered', 'walls')).toBe(installed('walls.png'))
+  expect(asepriteAssetFile(game, asset, 'registered', 'walls-low')).toBe(installed('walls-low.png'))
+})
+
+it('blocks an atlas whose dimensions disagree with wall.json before writing game files', () => {
+  writeFileSync(production('walls-low.png'), PNG.sync.write(new PNG({ width: 192, height: 16 })))
+  expect(preview()).toMatchObject({ state: 'blocked', reason: expect.stringMatching(/walls-low\.png.*wall\.json/) })
+  expect(register()).toMatchObject({ ok: false })
+  expect(existsSync(installed(''))).toBe(false)
+})
+
+
+it('preserves hand-edited v1 walls even when they match an archived atlas and seam report', () => {
+  mkdirSync(installed('05-wall'), { recursive: true })
+  for (const file of [...roots, '05-wall/seams.json']) cpSync(production(file), installed(file))
+  writeJson(installed('asset.json'), { kind: 'wall', version: 1, motions: {
+    walls: { frameWidth: 192, frameHeight: 80, frameCount: 1 },
+    'walls-low': { frameWidth: 192, frameHeight: 32, frameCount: 1 }
+  } })
+  const seams = readFileSync(installed('05-wall/seams.json'))
+  writeJson(production('registered.json'), { version: 1, asset, dir, at, files: { 'seams.json': sha256(seams) } })
+  const edited = reviseLowWall()
+  writeFileSync(installed('walls-low.png'), edited)
+  mkdirSync(production('05-wall/_attempt-1'))
+  for (const file of roots) cpSync(production(file), production('05-wall/_attempt-1/' + file))
+  writeFileSync(production('05-wall/_attempt-1/seams.json'), seams)
+  cpSync(join(fixture, 'walls-low.png'), production('walls-low.png'))
+  status.steps['05-wall'].attempt = 2
+  status.steps['05-wall'].startedAt = status.steps['05-wall'].endedAt = '2026-11-14T09:00:00.000Z'
+  writeJson(production('status.json'), status)
+
+  const migration = preview()
+  expect(migration?.state).toBe('migrate')
+  expect(register(migration?.approval)).toEqual({ ok: true })
+  expect(record()?.preservedLegacyPaths ?? []).toContain('walls-low.png')
+  expect(preview()).toMatchObject({ state: 'update', choicePaths: ['walls-low.png'],
+    approval: expect.any(String), keepApproval: expect.any(String) })
+  expect(register()).toMatchObject({ ok: false })
+  expect(readFileSync(installed('walls-low.png'))).toEqual(edited)
+})
+
+it('lets a valid game-only wall edit be kept without repeating the task', () => {
+  expect(register()).toEqual({ ok: true })
+  const edited = reviseLowWall(installed('walls-low.png'))
+  const plan = preview()
+  expect(plan).toMatchObject({ state: 'update', choicePaths: ['walls-low.png'],
+    approval: expect.any(String), keepApproval: expect.any(String) })
+  expect(register(plan?.keepApproval)).toEqual({ ok: true })
+  expect(readFileSync(installed('walls-low.png'))).toEqual(edited)
+  expect(preview()?.state).toBe('current')
+  expect(todo()?.item).toBeNull()
+})
+
+it('asks again after a kept wall PNG changes without changing the maker PNG', () => {
+  expect(register()).toEqual({ ok: true })
+  const path = 'walls-low.png'
+  const makerPng = readFileSync(production(path))
+  const firstEdit = reviseLowWall(installed(path))
+  expect(register(preview()?.keepApproval)).toEqual({ ok: true })
+  expect(preview()?.state).toBe('current')
+  const accepted = record()
+
+  const secondEdit = PNG.sync.read(firstEdit)
+  secondEdit.data[1] ^= 1
+  writeFileSync(installed(path), PNG.sync.write(secondEdit))
+  expect(preview()).toMatchObject({ state: 'update', choicePaths: [path], keepApproval: expect.any(String) })
+
+  const broken = Buffer.from('incomplete kept PNG')
+  writeFileSync(installed(path), broken)
+  const plan = preview()
+  expect(plan).toMatchObject({ state: 'update', choicePaths: [path], approval: expect.any(String),
+    keepProblem: expect.stringContaining('PNG') })
+  const result = register(plan?.approval)
+  if (!result.ok || !result.backups) throw new Error('Expected a wall backup')
+  expect(readFileSync(join(game, result.backups[0].backup))).toEqual(broken)
+  expect(readFileSync(installed(path))).toEqual(makerPng)
+  expect(readFileSync(production(path))).toEqual(makerPng)
+  expect(preview()?.state).toBe('current')
+  expect(accepted).toMatchObject({ retainedMakerHashes: { [path]: sha256(makerPng) },
+    retainedGameHashes: { [path]: sha256(firstEdit) } })
+})
+
+it.each([false, true])('backs up unreadable game PNG bytes and validates replacement frames (manual resize: %s)', manual => {
+  if (manual) writeJson(production('asset.json'), { version: 1, motions: {
+    walls: { frameWidth: 96, frameHeight: 80, frameCount: 2 }
+  } })
+  expect(register()).toEqual({ ok: true })
+  const path = manual ? 'walls.png' : 'walls-low.png'
+  const edited = Buffer.from('incomplete png')
+  writeFileSync(installed(path), edited)
+  const revised = manual ? PNG.sync.write(new PNG({ width: 192, height: 112 })) : reviseLowWall()
+  if (manual) {
+    const spec = readJson(production('spec.json')) as { wall: { height: number } }
+    spec.wall.height = 3
+    const bytes = JSON.stringify(spec)
+    writeFileSync(production('spec.json'), bytes)
+    const manifest = readJson(production('requests/manifest.json')) as { specSha256: string }
+    manifest.specSha256 = sha256(bytes)
+    const nextManifest = JSON.stringify(manifest)
+    writeFileSync(production('requests/manifest.json'), nextManifest)
+    writeJson(production('status.json'), { ...status, manifestSha256: sha256(nextManifest) })
+    const metadata = readJson(production('wall.json')) as { high: { height: number } }
+    metadata.high.height = 96
+    writeJson(production('wall.json'), metadata)
+    writeFileSync(production(path), revised)
+  }
+  const plan = preview()
+  expect(plan).toMatchObject({ state: 'update', choicePaths: [path], approval: expect.any(String),
+    keepProblem: expect.stringContaining('PNG') })
+  if (manual) expect(plan?.files).toContainEqual({ path: 'asset.json', detail: expect.stringContaining('프레임 설정 변경') })
+  expect(register()).toMatchObject({ ok: false })
+  const result = register(plan?.approval)
+  expect(result).toMatchObject({ ok: true, backups: [{ path, backup: expect.any(String) }] })
+  if (!result.ok || !result.backups) throw new Error('Expected a wall backup')
+  expect(readFileSync(join(game, result.backups[0].backup))).toEqual(edited)
+  expect(readFileSync(installed(path))).toEqual(revised)
+})
+
+it('repairs a missing PNG using only the archived bytes that match the last installation', () => {
+  expect(register()).toEqual({ ok: true })
+  const before = snapshot()
+  for (const attempt of [1, 2]) mkdirSync(production('05-wall/_attempt-' + attempt))
+  cpSync(production('walls-low.png'), production('05-wall/_attempt-1/walls-low.png'))
+  const revised = reviseLowWall()
+  cpSync(production('walls-low.png'), production('05-wall/_attempt-2/walls-low.png'))
+  rmSync(installed('walls-low.png'))
+
+  const plan = preview()
+  expect(plan).toMatchObject({ state: 'repair', approval: expect.any(String), files: [{ path: 'walls-low.png', detail: expect.any(String) }] })
+  expect(register(plan?.approval)).toEqual({ ok: true })
+  expect(snapshot()).toEqual(before)
+  expect(preview()?.state).toBe('update')
+  expect(register()).toEqual({ ok: true })
+  expect(readFileSync(installed('walls-low.png'))).toEqual(revised)
+})
+
+it('keeps maker wall review images out of both the installation and its motion references', () => {
+  const pose = '05-wall/review/room.png'
+  mkdirSync(dirname(production(pose)), { recursive: true })
+  cpSync(production('walls.png'), production(pose))
+  writeJson(production('asset.json'), { version: 1, motions: {
+    walls: { frameWidth: 192, frameHeight: 80, frameCount: 1, keyPoses: { file: pose, columns: 1, frames: [1] } }
+  } })
+  expect(preview()).toMatchObject({ state: 'new', files: expect.arrayContaining([
+    { path: pose, detail: expect.stringContaining('제작') }
+  ]) })
+  expect(register()).toEqual({ ok: true })
+  expect(Object.keys(snapshot()).sort()).toEqual(['.workbench-registration', 'asset.json', ...roots])
+  expect(Object.keys(record()!.files).sort()).toEqual(roots)
+  const layout = readJson(installed('asset.json'))
+  expect(layout).toMatchObject({ motions: { walls: { frameWidth: 192, frameHeight: 80, frameCount: 1 } } })
+  expect(layout).not.toHaveProperty('motions.walls.keyPoses')
+})
+
+it.each(roots)('blocks a stale %s left outside the current confirmed output list', file => {
+  status.steps['05-wall'].outputs = status.steps['05-wall'].outputs.filter(output => output.file !== file)
+  writeJson(production('status.json'), status)
+  expect(preview()).toMatchObject({ state: 'blocked', reason: expect.stringMatching(new RegExp('05-wall.*' + file)) })
+  expect(register()).toMatchObject({ ok: false })
+  expect(existsSync(installed(''))).toBe(false)
+})

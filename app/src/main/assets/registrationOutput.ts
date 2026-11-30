@@ -5,10 +5,11 @@ import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 
 export const OUTPUT_CONTRACT_VERSION = 1
-const staticRegistrationKinds = ['material', 'map', 'tileset', 'item', 'prop'] as const satisfies readonly ReadyAssetKind[]
+const staticRegistrationKinds = ['material', 'map', 'tileset', 'item', 'prop', 'wall'] as const satisfies readonly ReadyAssetKind[]
 export const hasStaticRegistration = (kind: ReadyAssetKind | undefined): kind is typeof staticRegistrationKinds[number] =>
   staticRegistrationKinds.some(registered => registered === kind)
 export const isStaticRegistrationStep = (step: string) => staticRegistrationKinds.some(kind => KIND_POLICY[kind].finishStepId === step)
+export const WALL_EXPORTS: readonly string[] = ['walls.png', 'walls-low.png', 'wall.json']
 export const MAP_EXPORTS = ['map.json', 'map-ground.png', 'map-preview.png'] as const
 export const REGISTRATION_MARKER = '.workbench-registration'
 export const safeRegistrationPath = (value: unknown): value is string =>
@@ -140,12 +141,18 @@ export function outputContract(
       if (kind === 'tileset') add('lower.png')
       add(`${kind}.json`)
       if (kind === 'tileset') add('tiles.aseprite', 'editor')
-    } else {
+    } else if (kind === 'wall') {
+      const confirmed = new Set(final.outputs.map(output => output.file))
+      for (const file of WALL_EXPORTS) {
+        if (!confirmed.has(file)) issues.push(`${id}에서 다시 확정할 파일: ${file}`)
+        add(file)
+      }
+    } else if (kind === 'map') {
       for (const file of MAP_EXPORTS) {
         if (file !== 'map-ground.png' || mapGround) add(file)
       }
     }
-    if (kind !== 'map') for (const file of posePaths(readManifest())) add(file, 'reference')
+    if (kind !== 'map' && kind !== 'wall') for (const file of posePaths(readManifest())) add(file, 'reference')
   } catch (error) {
     issues.push(String(error))
   }

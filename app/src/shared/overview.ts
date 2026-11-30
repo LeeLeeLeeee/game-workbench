@@ -47,6 +47,8 @@ export interface RegisteredOverviewRow {
   working: number
   /** Put in the game by a make of this game, whose make page (관절·부위 다시 요청) opens from the asset. */
   made: boolean
+  /** The map maker has a design stage that can be opened from the picture tab. */
+  mapDesign?: true
 }
 
 export interface AssetOverview {

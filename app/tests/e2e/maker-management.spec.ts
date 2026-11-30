@@ -93,7 +93,7 @@ test('filters a large asset library after returning from the editor', async ({},
   await expect(items).toHaveCount(25)
   await kinds.getByRole('button', { name: /^아이템/ }).click()
   await expect(items).toHaveCount(4)
-  // The made assets are grouped by state (내 차례 · 작업 중 · 멈춤 · 작성 중), as 할 일 groups them.
+  // The made assets are grouped by state (내 차례 · 작업 중 · 실행 기다림 · 문제 있음 · 작성 중).
   await expect(list.getByRole('region', { name: '내 차례' })).toHaveCount(0)
   await expect(list.getByRole('region', { name: '작성 중' }).locator('.ah-card')).toHaveCount(4)
   await kinds.getByRole('button', { name: /^전체/ }).click()

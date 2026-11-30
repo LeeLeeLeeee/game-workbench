@@ -127,7 +127,7 @@ test('제작: 실행 starts the default agent, follows status.json while it work
     { out: { type: 'result', subtype: 'success', is_error: false, result: '확인 지점에서 멈췄습니다.', permission_denials: [] } }
   ])
   await openCard(`make:${CHAR}`)
-  await expect(nextTask()).toContainText('아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 주세요')
+  await expect(nextTask().locator('.screen-head-status')).toContainText('실행 기다림 · 실행을 눌러 다음 단계를 시작하세요')
   await expect(handoff().getByRole('combobox', { name: '실행할 에이전트' })).toHaveValue('claude')
   await expect(handoff().getByRole('button', { name: 'Codex 명령 복사' })).toBeHidden()
 
@@ -183,7 +183,7 @@ test('제작: 실행 starts the default agent, follows status.json while it work
 test('제작: 멈추기 stops the agent, and a step it left running is shown as cut off', async () => {
   // A picked candidate is the agent's turn again.
   writeFileSync(join(charDir(), 'decisions.json'), JSON.stringify({ version: 1, char: CHAR, decisions: [{ id: 'd1', step: '01-design', kind: 'pick', reason: null, choice: '01-design/design-v1.png', at: new Date().toISOString() }] }, null, 2))
-  await expect(nextTask()).toContainText('후보를 골랐습니다. 아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요')
+  await expect(nextTask().locator('.screen-head-status')).toContainText('실행 기다림 · 후보를 골랐습니다. 실행을 눌러 다음 단계를 시작하세요')
   script([init, { write: [join(charDir(), 'status.json'), status({ state: 'running', attempt: 2, handled: ['d1'] })] }, { wait: join(root, 'never') }])
   await runButton().click()
   const state = handoff().getByRole('status', { name: '에이전트 실행 상태' })

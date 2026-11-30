@@ -51,7 +51,7 @@ interface ProgressProps {
   onChanged: () => void | Promise<void>
   onRequests: () => void
   registered: boolean
-  onRegistered: (name: string) => Promise<void>
+  onRegistered: (name: string, completion?: 'migration') => Promise<void>
   onRegistrationBackups?: (backups: MakerRegistrationBackup[]) => void
   /**
    * The decision screen (2026-11-14): one line of what to decide with the stage pills (할 일, `decision`) or 에셋 한 장's
@@ -427,7 +427,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     if (result.backups?.length) {
       setReceipt({ char: view.char, backups: result.backups })
       onRegistrationBackups?.(result.backups)
-    } else await onRegistered(view.char)
+    } else await onRegistered(view.char, registration?.state === 'migrate' ? 'migration' : undefined)
     return { ok: true }
   }) }
   const register = () => registerWithApproval(registration?.approval)
@@ -535,8 +535,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const confirmLabel = lastGate ? '확정하고 게임에 넣기' : `${terrainView ? step.label : active.label} 확정`
   const backdropViews = OUTPUT_BACKDROPS[job.kind] ? { value: backdrop, set: setBackdrop } : null
   const summary = checkSummary(step.checks, job.kind)
+  const showRegistration = !terrainView && active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && !needsChoice
+  const showMigrationNotice = showRegistration && registration?.state === 'migrate'
   const status = materialChanges.length ? { word: roomMaterialNotice(materialChanges), live: true, wrap: true }
     : choicePaths?.length && !registrationBlocked ? { word: registrationChoiceNotice(choicePaths), live: true, wrap: true }
+    : showMigrationNotice ? { word: '등록 기록을 새 형식으로 옮깁니다. 게임에서 쓰는 파일은 그대로 둡니다.', wrap: true }
     : job.kind === 'map' && registration?.state === 'update' ? { word: ROOM_UPDATE_NOTICE, live: true, wrap: true }
     : blocked ?? { word, rest: terrainView ? '고른 디자인과 지형 칸을 비교하세요' : choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick && !canTouchOutline ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : canTouchOutline ? '표시된 조각의 윤곽을 손질할 수 있습니다' : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }
   return <ReviewLayout
@@ -569,7 +572,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {recovery ? <Button variant={conflict ? undefined : 'primary'} disabled={busy} onClick={() => void recoverRegistration()}>{conflict ? '복구 다시 확인' : '중단된 등록 복원'}</Button>
           : !terrainView && active.id === 'complete' && !view.stale && !frozen && (
             openRoomForMaterials ? <><Button variant="primary" onClick={openRoomForMaterials}>방 편집에서 다시 넣기</Button>{materialHint}</>
-              : <>{!registrationBlocked && !needsChoice && <Button variant="primary" disabled={!registered && materialBlockers.length > 0}
+              : <>{showRegistration && <Button variant="primary" disabled={!registered && materialBlockers.length > 0}
                 aria-describedby={materialBlockers.length ? `${reasonId}-materials` : undefined}
                 onClick={registered ? openRegistered : register}>{registrationLabel}</Button>}{materialHint}</>
         )}
@@ -644,7 +647,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {registration && (active.id === 'complete' || recovery) && <section className="review-section" aria-label="등록 미리보기">
         <h3>등록 미리보기</h3>
         {registration.dir && <p className="caption">{registration.dir}</p>}
-        {registration.reason && !conflict && !openRoomForMaterials && <p className="caption">{registration.reason}</p>}
+        {registration.reason && !showMigrationNotice && !conflict && !openRoomForMaterials && <p className="caption">{registration.reason}</p>}
         {registration.nextAction === 'review-room-passage' && onOpenAsset && <Button onClick={onOpenAsset}>방 편집에서 통행 확인</Button>}
         {conflict && <div>
           <p>{conflict.cancelRegistration

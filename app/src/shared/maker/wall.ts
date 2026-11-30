@@ -1,3 +1,4 @@
+import { isRecord } from '../validators'
 import { validTileSize } from './kinds'
 import rules from './wallRules.json'
 
@@ -34,4 +35,23 @@ export function wallSlots({ tileSize: size, height, layout }: WallSettings) {
 export const wallCanvas = (settings: WallSettings): [number, number] => {
   const { width, height } = wallSlots(settings)
   return [width, height]
+}
+
+export function wallOutputSizes(value: unknown, { view, tileSize, height, layout }: WallSettings) {
+  const tileHeight = tileSize / 2
+  if (!isRecord(value) || value.version !== 1 || value.view !== view || value.tileSize !== tileSize ||
+      value.tileWidth !== tileSize || value.tileHeight !== tileHeight || value.columns !== layout ||
+      !isRecord(value.high) || value.high.file !== 'walls.png' || value.high.height !== height * tileSize ||
+      !isRecord(value.low) || value.low.file !== 'walls-low.png' || value.low.height !== tileHeight ||
+      !Array.isArray(value.pieces) || value.pieces.length !== layout || value.fallback !== rules.fallback) return null
+  if (!Array.from(value.pieces).every((piece, index) => {
+    const [role, mask] = rules.pieces[index]
+    return isRecord(piece) && piece.index === index && piece.role === role && piece.mask === mask &&
+      Array.isArray(piece.atlas) && piece.atlas.length === 2 && piece.atlas[0] === index && piece.atlas[1] === 0
+  })) return null
+  const width = layout * tileSize
+  return {
+    walls: { width, height: tileHeight + value.high.height },
+    'walls-low': { width, height: tileHeight + value.low.height }
+  }
 }

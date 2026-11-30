@@ -1,6 +1,6 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
@@ -67,4 +67,24 @@ test('shows repeated materials, tile indices, map placements and prop collision 
     }
     await screen.getByRole('button', { name: '에셋', exact: true }).first().click()
   }
+})
+
+test('an asset with no maker record opens a prefilled, editable new asset form', async () => {
+  const name = 'draft_cave_rock'
+  const file = join(root, 'game/assets/characters', name, 'asset.json')
+  const title = '동굴 바위'
+  const original = JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), displayName: title })
+  writeFileSync(file, original)
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${name}"]`).click()
+  const header = page.getByRole('region', { name: '게임에 넣은 에셋' }).locator('.screen-head')
+  await expect(header.getByText('제작 기록 없음', { exact: true })).toBeVisible()
+  await expect(header.getByRole('button', { name: '고쳐서 다시 만들기', exact: true })).toHaveCount(0)
+  await header.getByRole('button', { name: '새 에셋에서 만들기', exact: true }).click()
+  const form = page.getByRole('main', { name: '새 에셋', exact: true })
+  await expect(form.getByRole('button', { name: '프롭', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  const id = form.getByRole('textbox', { name: '이름', exact: true })
+  await expect(id).toHaveValue(name)
+  await expect(form.getByRole('textbox', { name: '보이는 이름' })).toHaveValue(title)
+  await expect(id).toBeEditable()
+  expect(readFileSync(file, 'utf8')).toBe(original)
 })

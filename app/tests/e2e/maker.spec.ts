@@ -99,11 +99,20 @@ async function openMade(char: string): Promise<void> {
 }
 
 /** The common action in the header opens the registered asset's maker page. */
-async function openRegisteredForRemake(char: string): Promise<void> {
+async function openRegisteredForRemake(char: string, map = false): Promise<void> {
   await (await library()).locator(`[data-card="registered:${char}"]`).click()
-  const header = page.getByRole('region', { name: /^(게임에 넣은 에셋|방 편집)$/ }).locator('.screen-head')
-  await header.getByRole('button', { name: '고쳐서 다시 만들기', exact: true }).click()
+  if (map) await page.getByRole('tab', { name: '그림', exact: true }).click()
+  const sheet = page.getByRole('region', { name: '게임에 넣은 에셋', exact: true })
+  const remake = sheet.locator('.screen-head').getByRole('button', { name: map ? '디자인부터 다시 만들기' : '고쳐서 다시 만들기', exact: true })
+  if (map) {
+    await expect(sheet.getByText('다시 요청하면 방 편집에서 저장한 배치를 이어 씁니다.', { exact: true })).toBeVisible()
+    await sheet.getByRole('tab', { name: '효과', exact: true }).click()
+    await expect(remake).toHaveCount(0)
+    await sheet.getByRole('tab', { name: '그림', exact: true }).click()
+  }
+  await remake.click()
   await expect(sheetPage()).toBeVisible()
+  if (map) await expect(stage('디자인')).toBeVisible()
 }
 
 /** 새 에셋 with 자세히 정하기 unfolded (the game's view and tile size are there), in its own panel over the screen. */
@@ -191,10 +200,10 @@ async function expectEnterKeepsReview(dir: string): Promise<void> {
   expect(readFileSync(decisions, 'utf8')).toBe(before)
 }
 
-async function takeOutOfGame(char: string): Promise<void> {
+async function takeOutOfGame(char: string, map = false): Promise<void> {
   const registered = join(game, 'assets', 'characters', char)
   await expect.poll(() => existsSync(registered)).toBe(true)
-  await openRegisteredForRemake(char)
+  await openRegisteredForRemake(char, map)
   rmSync(registered, { recursive: true, force: true })
   const cards = (await library()).locator(`[data-card="make:${char}"]`)
   await expect(cards).toHaveCount(1)
@@ -3594,7 +3603,7 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await confirm.click()
   await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)).toMatchObject({ step: '05-map', kind: 'confirm' })
   const decision = (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)!
-  await takeOutOfGame('forest_village')
+  await takeOutOfGame('forest_village', true)
   finishStep.handled.push(decision.id)
   finishStep.state = 'done'
   status.updatedAt = new Date().toISOString()

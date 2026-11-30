@@ -133,15 +133,22 @@ function defaultsHint(from: NewAssetDefaults['from']): string {
   return from?.kind === 'game' ? '게임 설정의 팔레트를 가져왔습니다.' : '팔레트를 고르세요.'
 }
 
+export interface NewAssetSeed {
+  kind: ReadyAssetKind
+  name: string
+  title: string
+}
+
 /**
  * 새 에셋 (NewAsset.dc.html): kind, name, what it is, its body or size, 그림체와 색 on one screen; 만들기 시작 saves the
  * request and starts the agent (확정하면 자동으로 이어서 실행). Also 여러 개 한꺼번에 (name and description per line) and a
  * draft whose request was not saved yet (`draft`).
  */
-export function NewAsset({ gameId, draft, onBack, backLabel = '에셋', onOpen, initialKind = 'character', detail = false, doorFrame }: {
+export function NewAsset({ gameId, draft, seed, onBack, backLabel = '에셋', onOpen, initialKind = 'character', detail = false, doorFrame }: {
   gameId: string; draft: string | null; onBack: () => void
   backLabel?: string
   doorFrame?: { tileSize: number }
+  seed?: NewAssetSeed
   /** 이펙트·스킬 are made in 스킬·이펙트 (자세히 정하기 points there). */
   /** Opens with 자세히 정하기 unfolded (에셋 한 장's 자세히 정하기). */
   detail?: boolean
@@ -158,10 +165,10 @@ export function NewAsset({ gameId, draft, onBack, backLabel = '에셋', onOpen, 
   const autoContinue = useAutoContinue()
   /** The asset already made (a draft, or the form after a start that stopped before the request). */
   const [made, setMade] = useState<MakerView | null>(null)
-  const [kind, setKind] = useState<ReadyAssetKind>(initialKind)
+  const [kind, setKind] = useState<ReadyAssetKind>(seed?.kind ?? initialKind)
   const [batch, setBatch] = useState(false)
-  const [char, setChar] = useState('')
-  const [title, setTitle] = useState('')
+  const [char, setChar] = useState(seed && ASSET_NAME.test(seed.name) ? seed.name : '')
+  const [title, setTitle] = useState(seed?.title ?? '')
   const [description, setDescription] = useState(doorFrame ? '닫힌 나무 문틀' : '')
   const [lines, setLines] = useState('')
   const [settings, setSettings] = useState<Settings>({
