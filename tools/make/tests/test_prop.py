@@ -466,3 +466,19 @@ def test_default_light_point_prefers_the_flame_over_paler_wax():
     img[10:36, 5:11] = (150, 140, 120, 255)
     img[2:9, 7:9] = (255, 255, 255, 255)
     assert default_light_at(img) == [8, 5]
+
+
+def test_a_light_turned_on_while_finishing_can_have_only_its_point_moved_next_time(prop_dir, monkeypatch):
+    fake_cli(monkeypatch, base(prop_dir))
+    assert prop.run(prop_dir) == 0
+    decision(prop_dir, "fix", {"glow": {"color": "warm", "range": "small"}})
+    assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
+    assert prop.run(prop_dir) == 0
+    assert read(prop_dir / "prop.json")["light"]["radius"] == 64
+    # The request never had a light, but the finished prop has one: moving only its point is a valid fix.
+    from prop_geometry import finished_settings
+    assert finished_settings(prop_dir, SETTINGS)["light"] == {"color": "warm", "range": "small"}
+    decision(prop_dir, "fix", {"light": [8, 30]})
+    assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
+    assert prop.run(prop_dir) == 0
+    assert read(prop_dir / "prop.json")["light"] == {"color": "#ffc773", "radius": 64, "at": [8, 30]}

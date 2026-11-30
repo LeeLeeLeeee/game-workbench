@@ -221,3 +221,10 @@ P2-2(등록 검사, `staticRegistration.ts`)는 리드 조정대로 C가 함. �
 **테스트.** `npx playwright test room-height.spec.ts` → 2 통과(헤드리스 Godot, `tests/fixtures/height-check.gd`: 높이 0·16·8·12·12, 이동 12쌍을 양방향으로, 닫힌 변 있음, 줄 수가 틀린 3판은 열지 않음). `npx vitest run tests/unit/height-rules.test.ts` → 1 통과.
 
 **손댄 파일.** `godot/addons/workbench_play/map.gd`, `app/src/shared/maker/heightRules.json`, `app/tests/e2e/room-height.spec.ts`, `app/tests/fixtures/height-check.gd`, `app/tests/unit/height-rules.test.ts`, 이 노트.
+
+# W6-B 빛 리뷰 2 · P2-1, P2-5(`reviews/W6-B-light-review2-astra.md`, 나머지는 C의 `app/w6-b-fix`)
+
+- P2-1(`8432db6`): 실루엣이 z 100에서 그려져 벽보다 앞의 문틀이나 인물까지 덮던 것. 앞 벽 조각마다 `PieceTint`를 그 조각의 정렬 y + 0.01에 두고(마스크 노드는 정렬을 켠 묶음), 셰이더는 캔버스 좌표(`MODEL_MATRIX`)로 인물 그림을 찾음. 시험: `room-silhouette.spec.ts`에 "벽 앞 프롭이 그 벽의 실루엣을 덮음" 추가, 7 통과. `room-light.spec.ts` 3 통과.
+- P2-5(이 커밋): 마무리에서 처음 켠 빛은 요청 설정에 없어서 다음 마무리의 빛 자리 수정이 거절되던 것. 앱(`usecases.ts`의 프롭 수정 검사)과 Python(`status.py`의 수정 읽기)이 저장된 `prop.json`의 빛을 요청 설정보다 앞세움(`finishedPropSettings`, `prop_geometry.finished_settings`). 마무리 화면에서 빛을 끄면 옮긴 빛 자리도 초안에서 지움. 시험: `test_prop.py` 67 통과(새: 켠 빛의 자리만 옮기기), `room-light.test.ts` 7 통과, `maker.spec.ts -g "프롭"` 4 통과, typecheck 통과.
+
+손댄 파일: `godot/addons/workbench_play/map.gd`, `app/tests/e2e/room-silhouette.spec.ts`(P2-1); `app/src/shared/maker/prop.ts`, `app/src/main/maker/usecases.ts`, `app/src/renderer/assets/maker/PropOutput.tsx`, `tools/make/prop_geometry.py`, `tools/make/status.py`, `tools/make/tests/test_prop.py`, `app/tests/unit/room-light.test.ts`(P2-5).

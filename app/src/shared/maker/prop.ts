@@ -84,6 +84,17 @@ export function propLightSettings(light: PropLight): PropLightSettings | null {
   return color && range ? { color, range } : null
 }
 
+/**
+ * The prop settings as the last finishing run made them. The finishing screen may have turned the light on or off
+ * (`glow`), so the light in the saved prop.json counts over the request's setting; with no saved output the request decides.
+ */
+export function finishedPropSettings(prop: PropSettings, output: unknown): PropSettings {
+  if (!object(output)) return prop
+  const { light, ...rest } = prop
+  if (!isPropLight(output.light)) return rest
+  return { ...rest, light: propLightSettings(output.light) ?? light ?? { color: 'warm', range: 'medium' } }
+}
+
 /** True-scale 2:1 footprint for new quarter props; preserve the fitted guide for old rectangular canvases. */
 export function propDiamond(prop: PropSettings): Point[] {
   const [width, height] = propCanvas(prop)

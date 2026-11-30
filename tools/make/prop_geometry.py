@@ -88,6 +88,24 @@ def valid_collision(prop, box):
             and box["x"] + box["width"] <= w and box["y"] + box["height"] <= h)
 
 
+def finished_settings(d, prop):
+    """The prop settings as the last finishing run made it: the finishing screen may have turned the light on or off
+    (`glow`), so the light in the root prop.json counts over the request's setting."""
+    try:
+        output = json.loads((Path(d) / "prop.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return prop
+    if not isinstance(output, dict):
+        return prop
+    rest = {k: v for k, v in prop.items() if k != "light"}
+    light = output.get("light")
+    if not isinstance(light, dict):
+        return rest
+    color = next((key for key, value in LIGHT_RULES["lightColors"].items() if value == str(light.get("color", "")).lower()), "warm")
+    radius = next((key for key, value in LIGHT_RULES["lightRanges"].items() if value == light.get("radius")), "medium")
+    return {**rest, "light": {"color": color, "range": radius}}
+
+
 def valid_fix(prop, edits):
     """`glow` turns the light on with new settings or off (None) in the finishing step; `light` moves its point."""
     if not isinstance(edits, dict):
