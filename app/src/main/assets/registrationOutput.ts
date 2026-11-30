@@ -10,6 +10,7 @@ export const hasStaticRegistration = (kind: ReadyAssetKind | undefined): kind is
   staticRegistrationKinds.some(registered => registered === kind)
 export const isStaticRegistrationStep = (step: string) => staticRegistrationKinds.some(kind => KIND_POLICY[kind].finishStepId === step)
 export const WALL_EXPORTS: readonly string[] = ['walls.png', 'walls-low.png', 'wall.json']
+export const TILESET_VARIANTS = 'variants.png'
 export const MAP_EXPORTS = ['map.json', 'map-ground.png', 'map-preview.png'] as const
 export const REGISTRATION_MARKER = '.workbench-registration'
 export const safeRegistrationPath = (value: unknown): value is string =>
@@ -71,6 +72,10 @@ export function registrationHash(game: string, relative: string): string | null 
 export function registrationJson(game: string, relative: string): unknown {
   const bytes = registrationBytes(game, relative)
   return bytes === null ? undefined : JSON.parse(bytes.toString('utf8'))
+}
+
+export function hasTilesetVariants(metadata: unknown): metadata is Record<string, unknown> {
+  return isRecord(metadata) && Object.hasOwn(metadata, 'variants')
 }
 
 export type OutputRole = 'output' | 'editor' | 'rig' | 'part' | 'layer' | 'reference'
@@ -140,7 +145,10 @@ export function outputContract(
       add('tiles.png')
       if (kind === 'tileset') add('lower.png')
       add(`${kind}.json`)
-      if (kind === 'tileset') add('tiles.aseprite', 'editor')
+      if (kind === 'tileset') {
+        add('tiles.aseprite', 'editor')
+        if (hasTilesetVariants(registrationJson(game, maker + '/tileset.json'))) add(TILESET_VARIANTS)
+      }
     } else if (kind === 'wall') {
       const confirmed = new Set(final.outputs.map(output => output.file))
       for (const file of WALL_EXPORTS) {
