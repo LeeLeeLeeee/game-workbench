@@ -157,8 +157,15 @@ export function heightTileSurfaces(map: HeightGrid): HeightTile[] {
         top(north ? 0 : start, north ? start : 0, north ? 1 : end, north ? end : 1, high, [])
       }
     }
-    const c = p(0.5, 0.5, 0)[1]
-    result.push({ cell, sortY: heightSortY(c, (level - (up ? 0 : 1)) * step), surfaces })
+    const bands = new Map<number, HeightSurface[]>()
+    for (const surface of surfaces) {
+      const band = surface.kind === 'top' ? Math.ceil(surface.height / step) - 1 : Math.floor(surface.low / step)
+      const bandSurfaces = bands.get(band)
+      if (bandSurfaces) bandSurfaces.push(surface)
+      else bands.set(band, [surface])
+    }
+    const centerY = p(0.5, 0.5, 0)[1]
+    for (const [band, surfaces] of bands) result.push({ cell, sortY: heightSortY(centerY, band * step), surfaces })
   }
   return result.sort((a, b) => a.sortY - b.sortY)
 }

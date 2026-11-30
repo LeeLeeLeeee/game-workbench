@@ -170,7 +170,7 @@ class HeightGrid:
 
 
 def tile_surfaces(layout, grid=None):
-    from math import floor
+    from math import ceil, floor
     grid = grid or HeightGrid(layout)
     step = grid.step
     count = RULES["treads"]
@@ -224,11 +224,17 @@ def tile_surfaces(layout, grid=None):
                     face("east" if north else "south", 1, 1, start, end, grid.level(side) * step, high)
                 face("south" if north else "east", end, end, 0, 1, low, high)
                 top(0, start, 1, end, high) if north else top(start, 0, end, 1, high)
-        return dict(cell=cell, sortY=height_sort_y(p(.5, .5)[1], (level - (0 if up else 1)) * step), surfaces=surfaces)
+        bands = {}
+        for surface in surfaces:
+            band = ceil(surface["height"] / step) - 1 if surface["kind"] == "top" else floor(surface["low"] / step)
+            bands.setdefault(band, []).append(surface)
+        center_y = p(.5, .5)[1]
+        return [dict(cell=cell, sortY=height_sort_y(center_y, band * step), surfaces=surfaces)
+                for band, surfaces in bands.items()]
 
-    return sorted((tile(cell, level, up) for y in range(rows) for x in range(cols)
+    return sorted((band for y in range(rows) for x in range(cols)
                    if (up := grid.stairs.get(cell := (x, y))) or grid.level(cell)
-                   for level in (grid.level(cell),)), key=lambda item: item["sortY"])
+                   for band in tile(cell, grid.level(cell), up)), key=lambda item: item["sortY"])
 
 
 def inside_surface(points, at):
@@ -254,8 +260,7 @@ def height_images(ground, grid, corner, palette):
     pixels = ground.load()
     base = ground.copy()
     base_pixels = base.load()
-    for tile in tiles:
-        u, v = tile["cell"]
+    for u, v in dict.fromkeys(tile["cell"] for tile in tiles):
         polygon = [project(layout, p) for p in ((u, v), (u + 1, v), (u + 1, v + 1), (u, v + 1))]
         x0, y0, x1, y1 = bounds(polygon)
         for y in range(max(0, y0), min(height, y1)):

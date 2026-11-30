@@ -79,6 +79,7 @@ describe('shared height fixtures', () => {
     })
     const sorted = [
       ...actors,
+      ...tiles.filter(({ cell }) => cell.join() === '3,3').map(({ sortY }) => ({ name: `cliff_${sortY}`, sortY, order: -1 })),
       { name: 'wall_3_8', sortY: projectHeight(map, [3.5, 8.5])[1], order: -1 },
       { name: 'stairs_7_7', sortY: tiles.find(({ cell }) => cell.join() === '7,7')!.sortY, order: -1 },
       { name: 'plateau_7_5', sortY: tiles.find(({ cell }) => cell.join() === '7,5')!.sortY, order: -1 }

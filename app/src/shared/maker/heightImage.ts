@@ -23,7 +23,11 @@ export function roomHeightImages(ground: RoomImage, map: MapV3, wallSets: RoomWa
   const tiles = heightTileSurfaces(map)
   const base = { ...ground, data: ground.data.slice() }
   const t = map.tileSize
+  const lifted = new Set<string>()
   for (const { cell: [u, v] } of tiles) {
+    const key = `${u},${v}`
+    if (lifted.has(key)) continue
+    lifted.add(key)
     const polygon: Point[] = [[u, v], [u + 1, v], [u + 1, v + 1], [u, v + 1]]
     const [x0, y0, x1, y1] = bounds(polygon.map((p) => projectHeight(map, p)))
     for (let y = Math.max(0, y0); y < Math.min(base.height, y1); y++) {

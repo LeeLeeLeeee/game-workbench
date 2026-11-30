@@ -34,6 +34,7 @@ def test_actors_feet_shadows_and_order():
     order = [(project(MAP, (3.5, 8.5))[1], -1, "wall_3_8")]
     selected = {(7, 5): "plateau_7_5", (7, 7): "stairs_7_7"}
     order.extend((tile["sortY"], -1, selected[tile["cell"]]) for tile in tile_surfaces(MAP) if tile["cell"] in selected)
+    order.extend((tile["sortY"], -1, f'cliff_{tile["sortY"]:g}') for tile in tile_surfaces(MAP) if tile["cell"] == (3, 3))
     for actor in MAP["actors"]:
         x, y = actor["at"]
         height = grid.at((x, y))

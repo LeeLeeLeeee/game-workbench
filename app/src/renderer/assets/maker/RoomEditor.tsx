@@ -1649,7 +1649,7 @@ function RoomOverlay({ map, zoom, above, showPass, heightLabels, heightTiles, cl
         if (surface.kind === 'top' && unavailable.has(cell.join())) shade(surface.points)
         ctx.restore()
       }
-      labelCell(cell)
+      if (surfaces.some(({ kind }) => kind === 'top')) labelCell(cell)
     }
     if (showPass && closedEdges.length) {
       const raisedMap = map.version === 3 ? map : null

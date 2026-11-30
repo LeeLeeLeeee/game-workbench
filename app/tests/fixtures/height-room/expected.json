@@ -5,8 +5,12 @@
     {"height": 5, "points": [[103.5, 60.25], [112.5, 64.75], [110.25, 65.875], [101.25, 61.375]]},
     {"height": 2, "points": [[101.25, 64.375], [110.25, 68.875], [108, 70], [99, 65.5]]}
   ],
-  "actors32": {"flat_back": {"foot": [160, 96], "height": 0, "shadowOrigin": [148, 92], "sortY": 96}, "raised_actor": {"foot": [192, 80], "height": 16, "shadowOrigin": [180, 76], "sortY": 104}, "stair_actor": {"foot": [192, 112], "height": 8, "shadowOrigin": [180, 108], "sortY": 124}, "flat_front": {"foot": [160, 128], "height": 0, "shadowOrigin": [148, 124], "sortY": 128}},
+  "actors32": {"cliff_actor": {"foot": [176, 64], "height": 0, "shadowOrigin": [164, 60], "sortY": 64}, "flat_back": {"foot": [160, 96], "height": 0, "shadowOrigin": [148, 92], "sortY": 96}, "raised_actor": {"foot": [192, 80], "height": 16, "shadowOrigin": [180, 76], "sortY": 104}, "stair_actor": {"foot": [192, 112], "height": 8, "shadowOrigin": [180, 108], "sortY": 124}, "flat_front": {"foot": [160, 128], "height": 0, "shadowOrigin": [148, 124], "sortY": 128}},
   "closedEdges": [
+    [[3, 2], [3, 3]],
+    [[2, 3], [3, 3]],
+    [[3, 3], [4, 3]],
+    [[3, 3], [3, 4]],
     [[6, 3], [6, 4]],
     [[7, 3], [7, 4]],
     [[8, 3], [8, 4]],
@@ -37,6 +41,6 @@
     {"from": [2.5, 7.5], "to": [3.5, 8.5], "open": false},
     {"from": [2.5, 1.5], "to": [9.5, 1.5], "open": true}
   ],
-  "drawingOrder32": ["wall_3_8", "flat_back", "plateau_7_5", "raised_actor", "stairs_7_7", "stair_actor", "flat_front"],
-  "heightPreview": {"map.json": [{"size": [448, 224], "origin": [0, 0]}, "cbe972f3ae9be82b5f1096a5f3adde732ee1f62d3f701b3f67108c7e34d4372f"], "map-18.json": [{"size": [252, 126], "origin": [0, 0]}, "f467b009908c7a0ce1bba86f62b8beefde88660621930c3e2ec85e4764e48f08"]}
+  "drawingOrder32": ["cliff_56", "cliff_64", "cliff_actor", "cliff_72", "wall_3_8", "flat_back", "plateau_7_5", "raised_actor", "stairs_7_7", "stair_actor", "flat_front"],
+  "heightPreview": {"map.json": [{"size": [448, 224], "origin": [0, 0]}, "7177e4e30234d7c86e8fb0e7a3d4e332186fecd772f9ffff376d9f795364b0c0"], "map-18.json": [{"size": [252, 126], "origin": [0, 0]}, "f467b009908c7a0ce1bba86f62b8beefde88660621930c3e2ec85e4764e48f08"]}
 }

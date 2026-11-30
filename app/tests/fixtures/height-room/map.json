@@ -55,7 +55,8 @@
     {"asset": "flat_back", "at": [160, 96], "scale": 1, "order": 1, "tag": ""},
     {"asset": "stair_actor", "at": [192, 120], "scale": 1, "order": 2, "tag": ""},
     {"asset": "raised_actor", "at": [192, 96], "scale": 1, "order": 3, "tag": ""},
-    {"asset": "flat_front", "at": [160, 128], "scale": 1, "order": 4, "tag": ""}
+    {"asset": "flat_front", "at": [160, 128], "scale": 1, "order": 4, "tag": ""},
+    {"asset": "cliff_actor", "at": [176, 64], "scale": 1, "order": 5, "tag": ""}
   ],
   "feet": {},
   "passEdits": [{"x": 8, "y": 6, "pass": "block"}],
@@ -87,7 +88,7 @@
     "0000000000000000",
     "0000000000000000",
     "0000000000000000",
-    "0000000000000000",
+    "0003000000000000",
     "0000001110000000",
     "0000001110000000",
     "0000001110000000",
