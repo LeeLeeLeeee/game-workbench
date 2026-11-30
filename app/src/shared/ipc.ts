@@ -89,6 +89,7 @@ export const IPC = {
   makerRename: 'wb:maker-rename',
   makerDelete: 'wb:maker-delete',
   makerRegister: 'wb:maker-register',
+  makerRegistrationImages: 'wb:maker-registration-images',
   makerRestoreRegistration: 'wb:maker-restore-registration',
   makerFinish: 'wb:maker-finish',
   makerSaveSetup: 'wb:maker-save-setup',

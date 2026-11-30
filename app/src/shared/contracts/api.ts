@@ -134,6 +134,7 @@ export interface MakerApi {
   /** Moves art/make/<char>, including its requests and generated images, to the OS trash. */
   makerDelete(gameId: string, char: string): Promise<MakerActionResult>
   makerRegister(gameId: string, char: string, approval?: string): Promise<MakerRegistrationResult>
+  makerRegistrationImages(gameId: string, char: string, path: string, approval: string): Promise<{ game: string; maker: string } | null>
   makerRestoreRegistration(gameId: string, char: string, choice?: MaterialRecoveryChoice): Promise<ActionResult & { message?: string }>
   /** 게임에 넣기 again after a last confirm that was recorded but not put in the game (status.py prepare, then register). */
   makerFinish(gameId: string, char: string): Promise<MakerActionResult>

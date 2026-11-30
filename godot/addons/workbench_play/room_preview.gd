@@ -3,6 +3,8 @@ extends Node2D
 
 const MapLoader = preload("map.gd")
 @export var walk_speed := 80.0
+@export var shadows := true
+@export_enum("Fixed", "Follow 1×", "Follow 2×") var camera_mode := 2
 
 var room: MapLoader
 var player: Node2D
@@ -17,7 +19,7 @@ func _ready() -> void:
 	room = MapLoader.new()
 	room.name = "Room"
 	add_child(room)
-	if not room.open(folder, {"asset_root": data.get("assetRoot", "res://assets/characters")}):
+	if not room.open(folder, {"asset_root": data.get("assetRoot", "res://assets/characters"), "shadows": shadows}):
 		return
 	var player_order := 9223372036854775807
 	for mark: Dictionary in data.get("actors", []):
@@ -50,9 +52,17 @@ func _ready() -> void:
 		if room.view != "side" and mark.tag == "player" and (player == null or order < player_order):
 			player = sprite
 			player_order = order
-	var camera := Camera2D.new()
-	camera.position = Vector2(data.ground.size[0], data.ground.size[1]) / 2.0
-	add_child(camera)
+	var ground_size := Vector2(data.ground.size[0], data.ground.size[1])
+	var camera: Camera2D
+	if room.view == "quarter" and player != null and camera_mode != 0:
+		var following := MapLoader.QuarterCamera.new()
+		add_child(following)
+		following.follow(player, room.camera_bounds(ground_size), camera_mode)
+		camera = following
+	else:
+		camera = Camera2D.new()
+		camera.position = ground_size / 2.0
+		add_child(camera)
 	camera.make_current()
 	var hud := CanvasLayer.new()
 	add_child(hud)

@@ -133,7 +133,7 @@ describe('final asset page historical-stage decisions', () => {
     // decisions.json has the confirm; status.json still says 손질 needs review (the agent's to change).
     view.job.steps[3] = { ...view.job.steps[3], canConfirm: false, canRedo: false, waiting: { id: 'd1', step: '04-touch', kind: 'confirm', reason: null, choice: null, at: new Date().toISOString() } }
     render()
-    expect(pills()).toEqual(['1 디자인 · 확정함', '2 픽셀 그림 · 확정함', '3 마무리 · 멈춤 · 에이전트 차례'])
+    expect(pills()).toEqual(['1 디자인 · 확정함', '2 픽셀 그림 · 확정함', '3 마무리 · 실행 기다림 · 에이전트 차례'])
     // The picture just confirmed stays on screen with 저장한 결정 until the agent records it.
     expect(textOf(elements(tree).find((e) => e.props['aria-current'] === 'step'))).toBe('2 픽셀 그림 · 확정함')
     expect(textOf(tree)).toContain('저장한 결정: 확정')

@@ -20,6 +20,7 @@ import type { StatusFile, StepRecord } from '../../src/shared/maker/files'
 import { newSpec } from '../../src/shared/maker/spec'
 import { ITEM_STEPS, type StepId } from '../../src/shared/maker/steps'
 import { newManifest } from './fixtures/maker/v3'
+import { emptyAseprite } from '../fixtures/aseprite'
 
 // 할 일 with the app's kinds of targets, as main/index.ts wires it (WP-2.1).
 const { todoList } = createTodo(defaultTargets())
@@ -51,7 +52,7 @@ function maker(name: string, at: StepId = '04-touch', state: StepRecord['state']
   const index = ITEM_STEPS.findIndex((s) => s.id === at)
   const status: StatusFile = { version: 1, char: name, updatedAt, manifestSha256: sha(manifest), steps: Object.fromEntries(ITEM_STEPS.map((s, i): [string, StepRecord] => [s.id, {
     state: i < index ? 'done' : i === index ? state : 'pending', attempt: 1, startedAt: updatedAt, endedAt: updatedAt, handled: [],
-    outputs: s.id === '05-item' ? [{ file: `${name}.png`, label: '아이콘' }, { file: 'item.json', label: '정보' }] : [],
+    outputs: s.id === '05-item' ? [{ file: `${name}.png`, label: '아이콘' }, { file: 'item.json', label: '정보' }, { file: `${name}.aseprite`, label: '편집본' }] : [],
     candidates: s.id === '01-design' && state === 'needs_review' ? ['01-design/design-v1.png'] : [], checks: [{ id: 'fits', ok: true, detail: '정상' }], message: null
   }])) }
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
@@ -60,6 +61,7 @@ function maker(name: string, at: StepId = '04-touch', state: StepRecord['state']
   png.data.set([48, 64, 80, 255], 5 * 4)
   writeFileSync(join(dir, `${name}.png`), PNG.sync.write(png))
   writeFileSync(join(dir, 'item.json'), JSON.stringify({ size: 24, grip: null }))
+  writeFileSync(join(dir, `${name}.aseprite`), emptyAseprite())
   return status
 }
 
@@ -183,17 +185,19 @@ describe('independent todo filesystem integration', () => {
     expect(list()[0]).toMatchObject({ group: 'stopped', target: { attempt: 'a2' } })
   })
   it('keeps a completed maker visible after a name collision', () => {
-    maker('collision', '05-item', 'done'); mkdirSync(join(game, 'assets/characters/collision'))
+    maker('collision', '05-item', 'done')
+    mkdirSync(join(game, 'assets/characters/collision'))
+    writeFileSync(join(game, 'assets/characters/collision/existing.png'), 'user picture')
     expect(registerMake(game, 'collision')).toMatchObject({ ok: false, message: expect.stringContaining('이미') })
     expect(list().some((i) => i.target.kind === 'make' && i.target.char === 'collision')).toBe(true)
   })
-  it('rolls back a registration failing after the first copied output and rejects a second registration', () => {
+  it('blocks an incomplete contract and makes registration of the same generation idempotent', () => {
     maker('broken_copy', '05-item', 'done'); rmSync(join(makerDir('broken_copy'), 'item.json'))
     expect(registerMake(game, 'broken_copy').ok).toBe(false)
     expect(readdirSync(join(game, 'assets/characters')).sort()).toEqual(['hero'])
     maker('double', '05-item', 'done'); expect(registerMake(game, 'double').ok).toBe(true)
     const before = readFileSync(join(game, 'assets/characters/double/double.png'))
-    expect(registerMake(game, 'double').ok).toBe(false)
+    expect(registerMake(game, 'double')).toEqual({ ok: true })
     expect(readFileSync(join(game, 'assets/characters/double/double.png'))).toEqual(before)
     expect(readdirSync(join(game, 'assets/characters')).some((n) => n.startsWith('.register-'))).toBe(false)
   })

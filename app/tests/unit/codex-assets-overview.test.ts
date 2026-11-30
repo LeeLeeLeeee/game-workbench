@@ -17,6 +17,7 @@ import type { StatusFile, StepRecord } from '../../src/shared/maker/files'
 import { READY_ASSET_KINDS, type ReadyAssetKind } from '../../src/shared/maker/kinds'
 import { newSpec, type SpecStart } from '../../src/shared/maker/spec'
 import { KIND_STEPS, STEP_STATES, type StepId } from '../../src/shared/maker/steps'
+import { emptyAseprite } from '../fixtures/aseprite'
 import { newManifest } from './fixtures/maker/v3'
 
 // 할 일 with the app's kinds of targets, as main/index.ts wires it (WP-2.1).
@@ -45,7 +46,7 @@ function fixture(name: string, kind: ReadyAssetKind = 'item', at: StepId = '04-t
   const index = steps.findIndex((s) => s.id === at)
   const status: StatusFile = { version: 1, char: name, updatedAt: OLD, manifestSha256: sha(manifest), steps: Object.fromEntries(steps.map((s, i): [string, StepRecord] => [s.id, {
     state: i < index ? 'done' : i === index ? state : 'pending', attempt: 1, startedAt: OLD, endedAt: OLD, handled: [],
-    outputs: s.id === '05-item' ? [{ file: `${name}.png`, label: '그림' }, { file: 'item.json', label: '정보' }] : [],
+    outputs: s.id === '05-item' ? [{ file: `${name}.png`, label: '그림' }, { file: `${name}.aseprite`, label: '편집본' }, { file: 'item.json', label: '정보' }] : [],
     candidates: s.id === '01-design' && state === 'needs_review' ? ['01-design/design-v1.png'] : [], checks: [{ id: 'fits', ok: true, detail: '정상' }], message: null
   }])) }
   writeFileSync(join(dir(name), 'spec.json'), spec)
@@ -55,6 +56,7 @@ function fixture(name: string, kind: ReadyAssetKind = 'item', at: StepId = '04-t
   const png = new PNG({ width: 24, height: 24 }); png.data.set([48, 64, 80, 255], 20)
   writeFileSync(join(dir(name), `${name}.png`), PNG.sync.write(png))
   writeFileSync(join(dir(name), 'item.json'), JSON.stringify({ size: 24, grip: null }))
+  if (kind === 'item' && at === '05-item' && state === 'done') writeFileSync(join(dir(name), `${name}.aseprite`), emptyAseprite())
 }
 function run(target: AgentTarget, state: AgentRunView['state'], denied = false): AgentRunView {
   return { id: 'r', key: agentTargetKey(target), target, agent: 'codex', state, startedAt: OLD, endedAt: state === 'running' ? null : NOW,
@@ -107,7 +109,7 @@ describe('real-file asset overview classification and identity', () => {
   })
   it('deduplicates a registered asset while preserving its completed maker folder', () => {
     fixture('finished', 'item', '05-item', 'done')
-    expect(registerMake(game, 'finished').ok).toBe(true)
+    expect(registerMake(game, 'finished')).toMatchObject({ ok: true })
     expect(overview().makes).toHaveLength(0)
     expect(overview().registered.map((r) => [r.name, r.made])).toEqual([['finished', true]])   // 제작 화면 열기
   })
@@ -119,7 +121,8 @@ describe('real-file asset overview classification and identity', () => {
     expect(value.makes.length + value.registered.length).toBe(1)
   })
   it('keeps one card after the leftover registered maker status is damaged', () => {
-    fixture('finished', 'item', '05-item', 'done'); expect(registerMake(game, 'finished').ok).toBe(true)
+    fixture('finished', 'item', '05-item', 'done')
+    expect(registerMake(game, 'finished')).toMatchObject({ ok: true })
     writeFileSync(join(dir('finished'), 'status.json'), '{broken')
     const value = overview()
     expect(value.makes.length + value.registered.length).toBe(1)

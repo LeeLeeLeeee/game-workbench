@@ -23,6 +23,7 @@ from map_geometry import actor_sprites, asset_name, pass_rows, representative, r
 from map_terrain import backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, table, update_painted
 from map_walls import exit_sprites, framed_cells, read_wall, registered_file, resolve_pieces, wall_line, wall_sprites
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
+from shadow import game_palette
 from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings
 
 STEP = "05-map"
@@ -505,8 +506,12 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                        *exit_sprites(s, structure["exits"], placed_props)]
             actors, feet = layout.get("actors", []), layout.get("feet", {})
             actor_images = registered_actors(d, actors)
+            palette = ()
+            if s["view"] == "quarter":
+                palette = [color.lower() for color in spec["criteria"]["palette"]["colors"]] or game_palette(d.resolve().parents[2])
             preview, geometry = render_preview(s, ground, layout["props"], placed_props, sprites,
-                                               actor_sprites(s, actors, actor_images, feet))
+                                               actor_sprites(s, actors, actor_images, feet), palette,
+                                               (actor["at"] for actor in actors if actor["asset"] in actor_images))
             if missing_actors := sorted({actor["asset"] for actor in actors} - actor_images.keys()):
                 summary += f" · 캐릭터 그림을 읽을 수 없습니다. {', '.join(missing_actors)}"
             if fallbacks:
@@ -521,6 +526,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                       **structure, "actors": actors,
                       "feet": feet, "passEdits": layout.get("passEdits", []), "seed": layout.get("seed", 1),
                       "ground": {"file": "map-ground.png", "size": list(ground.size)}}
+            if palette:
+                output["shadowPalette"] = palette
             output["pass"] = pass_rows(output, {name: prop["footprint"] for name, prop in placed_props.items()})
             work_output = {**output, "terrainEdits": merged}
             if "terrainMigratedFrom" in layout:

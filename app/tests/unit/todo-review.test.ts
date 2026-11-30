@@ -21,6 +21,7 @@ import { newSpec } from '../../src/shared/maker/spec'
 import { currentStage, makerStages, stageNote, stageTask } from '../../src/shared/maker/stages'
 import { ITEM_STEPS, type StepId } from '../../src/shared/maker/steps'
 import { newManifest } from './fixtures/maker/v3'
+import { emptyAseprite } from '../fixtures/aseprite'
 
 // 할 일 with the app's kinds of targets, as main/index.ts wires it (WP-2.1).
 const { todoList } = createTodo(defaultTargets())
@@ -52,7 +53,7 @@ function maker(name: string, at: StepId, state: StepRecord['state'], updatedAt =
   const index = ITEM_STEPS.findIndex((s) => s.id === at)
   const status: StatusFile = { version: 1, char: name, updatedAt, manifestSha256: sha(manifest), steps: Object.fromEntries(ITEM_STEPS.map((s, i): [string, StepRecord] => [s.id, {
     state: i < index ? 'done' : i === index ? state : 'pending', attempt: 1, startedAt: updatedAt, endedAt: updatedAt, handled: [],
-    outputs: s.id === '05-item' ? [{ file: `${name}.png`, label: '아이콘' }, { file: 'item.json', label: '정보' }] : [],
+    outputs: s.id === '05-item' ? [{ file: `${name}.png`, label: '아이콘' }, { file: 'item.json', label: '정보' }, { file: `${name}.aseprite`, label: '편집본' }] : [],
     candidates: [], checks: [{ id: 'fits', ok: true, detail: '정상' }], message: null
   }])) }
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
@@ -61,6 +62,7 @@ function maker(name: string, at: StepId, state: StepRecord['state'], updatedAt =
   png.data.set([48, 64, 80, 255], 5 * 4)
   writeFileSync(join(dir, `${name}.png`), PNG.sync.write(png))
   writeFileSync(join(dir, 'item.json'), JSON.stringify({ size: 24, grip: null }))
+  writeFileSync(join(dir, `${name}.aseprite`), emptyAseprite())
 }
 
 beforeEach(() => {
@@ -213,21 +215,26 @@ describe('게임에 넣기 by this make', () => {
     writeFileSync(join(game, 'assets/characters/taken/taken.png'), 'another picture')
     const items = list()
     expect(items.some((i) => i.title === 'mine')).toBe(false)
-    expect(items.find((i) => i.title === 'taken')).toMatchObject({ group: 'stopped', task: expect.stringContaining('같은 이름의 에셋이 이미 게임에 들어 있습니다 · ') })
+    expect(items.find((i) => i.title === 'taken')).toMatchObject({ group: 'stopped', task: expect.stringContaining('같은 ID의 에셋이 이미 있습니다') })
   })
 
-  it('recognises a registration from before the record by its unchanged final picture', () => {
+  it('preserves an identical installed image when there is no registration record', () => {
     maker('legacy', '05-item', 'done')
-    expect(registerMake(game, 'legacy').ok).toBe(true)
-    rmSync(join(makerDir('legacy'), 'registered.json'))
-    expect(list().some((i) => i.title === 'legacy')).toBe(false)
+    const dest = join(game, 'assets/characters/legacy')
+    mkdirSync(dest)
+    const icon = join(dest, 'legacy.png')
+    const before = readFileSync(join(makerDir('legacy'), 'legacy.png'))
+    writeFileSync(icon, before)
+    expect(list().find(i => i.title === 'legacy')).toMatchObject({ group: 'stopped' })
+    expect(registerMake(game, 'legacy').ok).toBe(false)
+    expect(readFileSync(icon)).toEqual(before)
   })
 
   it('offers 게임에 넣기 again when the folder was taken out of the game', () => {
     maker('again', '05-item', 'done')
     expect(registerMake(game, 'again').ok).toBe(true)
     rmSync(join(game, 'assets/characters/again'), { recursive: true })
-    expect(list().find((i) => i.title === 'again')).toMatchObject({ group: 'review', task: '완성했습니다. 게임에 넣으세요' })
+    expect(list().find((i) => i.title === 'again')).toMatchObject({ group: 'review', task: '등록본이 게임에서 빠졌습니다. 다시 넣으세요' })
   })
 })
 
@@ -253,12 +260,15 @@ describe('실행 wording when 자동 이어서 실행 is on', () => {
     if (view === null) throw new Error('missing fixture')
     return currentStage(makerStages(view.job, NOW))
   }
-  it('asks for 실행, not a copied command, and a recorded last confirm for 게임에 넣기', () => {
+  it('guides both execution settings to 실행 and reserves 게임에 넣기 for the last confirm', () => {
     const touch = confirmed('touch', '04-touch')
     expect(stageTask(touch, null, true)).toBe('확정했습니다. 실행을 눌러 이어서 하세요')
-    expect(stageTask(touch)).toBe('확정했습니다. 아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요')
+    expect(stageTask(touch)).toBe('확정했습니다. 실행을 눌러 다음 단계를 시작하세요')
+    expect(list(false).find((i) => i.title === 'touch')?.task).toBe('확정했습니다. 실행을 눌러 다음 단계를 시작하세요')
     const last = confirmed('last', '05-item')
-    expect(stageTask(last, null, true)).toBe('확정했지만 게임에 넣지 못했습니다. 게임에 넣기를 다시 누르세요')
+    const retry = '확정했지만 게임에 넣지 못했습니다. 게임에 넣기를 다시 누르세요'
+    expect(stageTask(last, null, true)).toBe(retry)
+    expect(stageTask(last)).toBe(retry)
     // Its badge says what it waits for: 게임에 넣기, not an agent.
     expect([stageNote(last), stageNote(touch)]).toEqual(['게임에 넣기 전', '에이전트 차례'])
     expect(list(true).find((i) => i.title === 'touch')?.task).toBe('확정했습니다. 실행을 눌러 이어서 하세요')

@@ -19,7 +19,7 @@ import { listMapAssets, mapOutputMaterialBlockers, requireMapOutputMaterials } f
 import { createMakeStore, makeDir } from './store'
 import { makerAsepriteFile } from '../assets/aseprite'
 import { registeredCharacterScales } from '../assets/scan'
-import { registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
+import { registrationChoiceImages, registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
 import { deleteMake, makeDisplayName, renameMake } from './management'
 import {
   confirmGate,
@@ -109,6 +109,8 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
+  handle('makerRegistrationImages', (gameId, char, path, approval) =>
+    registrationChoiceImages(getGame(gameId).path, char, path, approval))
   handle('makerRestoreRegistration', (gameId, char, choice) => {
     const result = restoreAssetRegistration(getGame(gameId).path, char, choice)
     ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })

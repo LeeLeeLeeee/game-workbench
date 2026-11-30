@@ -45,7 +45,7 @@ function maker(name: string, at: StepId = '04-touch', state: StepRecord['state']
   const index = ITEM_STEPS.findIndex((s) => s.id === at)
   const status: StatusFile = { version: 1, char: name, updatedAt, manifestSha256: sha(manifest), steps: Object.fromEntries(ITEM_STEPS.map((s, i): [string, StepRecord] => [s.id, {
     state: i < index ? 'done' : i === index ? state : 'pending', attempt: 1, startedAt: updatedAt, endedAt: updatedAt, handled: [],
-    outputs: s.id === '05-item' ? [{ file: `${name}.png`, label: '아이콘' }, { file: 'item.json', label: '정보' }] : [],
+    outputs: s.id === '05-item' ? [{ file: `${name}.png`, label: '아이콘' }, { file: 'item.json', label: '정보' }, { file: `${name}.aseprite`, label: '편집본' }] : [],
     candidates: s.id === '01-design' && state === 'needs_review' ? ['01-design/design-v1.png'] : [], checks: [{ id: 'fits', ok: true, detail: '정상' }], message: null
   }])) }
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
@@ -54,6 +54,7 @@ function maker(name: string, at: StepId = '04-touch', state: StepRecord['state']
   png.data.set([48, 64, 80, 255], 5 * 4)
   writeFileSync(join(dir, `${name}.png`), PNG.sync.write(png))
   writeFileSync(join(dir, 'item.json'), JSON.stringify({ size: 24, grip: null }))
+  writeFileSync(join(dir, `${name}.aseprite`), 'single icon layer')
   return status
 }
 

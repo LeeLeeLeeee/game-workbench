@@ -38,6 +38,8 @@ export function roomMaterialNotice(changes: RoomMaterialChange[]): string {
 }
 
 export const ROOM_UPDATE_NOTICE = '제작본이 게임보다 새로움 · 게임에 다시 넣으세요'
+export const registrationChoiceNotice = (paths: readonly string[]) => paths.every(path => path.endsWith('.aseprite'))
+  ? '게임 편집본 처리를 고르세요' : '게임 파일 처리를 고르세요'
 
 export type MakeListState = 'draft' | 'active' | 'review' | 'attention' | 'ready'
 
@@ -64,6 +66,10 @@ export interface MaterialRegistrationPreview {
   approval?: string
   replacesPreserved?: true
   backups?: MakerRegistrationBackup[]
+  choicePaths?: string[]
+  keepApproval?: string
+  keepProblem?: string
+  replaceProblem?: string
   nextAction?: 'review-room-passage'
   journal?: string
   conflict?: MaterialRecoveryConflict

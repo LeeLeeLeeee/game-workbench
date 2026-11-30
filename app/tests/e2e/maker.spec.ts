@@ -21,6 +21,7 @@ import { magnification } from '../../src/shared/maker/requests'
 import { newSpec } from '../../src/shared/maker/spec'
 import { islandSize, maskAt, tileDimensions, tileEntries, tilesetCanvas, tilesetMasks, tilesetReference, tilesetScale, type TilesetOutput } from '../../src/shared/maker/tileset'
 import type { AppConfig, WorkbenchApi } from '../../src/shared/types'
+import { emptyAseprite } from '../fixtures/aseprite'
 import { newManifest, newStatus } from '../unit/fixtures/maker/v3'
 
 const APP_DIR = join(__dirname, '..', '..')
@@ -2176,7 +2177,7 @@ test('아이템 마무리: one icon with view switches fits the window; grip edi
   writeFileSync(join(dir, '04-touch/base.png'), base)
   writeFileSync(join(dir, 'iron_sword.png'), base)
   writeFileSync(join(dir, 'item.json'), JSON.stringify({ size, grip: [8, 18] }))
-  writeFileSync(join(dir, 'iron_sword.aseprite'), 'single icon layer')
+  writeFileSync(join(dir, 'iron_sword.aseprite'), emptyAseprite())
   const manifest = JSON.parse(readFileSync(join(dir, 'requests/manifest.json'), 'utf8')) as ManifestFile
   const now = new Date().toISOString()
   const status: StatusFile = {
@@ -2413,7 +2414,7 @@ test('프롭 마무리: tile grid, keyboard and drag edits send placement only; 
   mkdirSync(join(dir, '04-touch'), { recursive: true })
   writeFileSync(join(dir, '04-touch/base.png'), base)
   writeFileSync(join(dir, 'oak_tree.png'), base)
-  writeFileSync(join(dir, 'oak_tree.aseprite'), 'single prop layer')
+  writeFileSync(join(dir, 'oak_tree.aseprite'), emptyAseprite())
   writeFileSync(join(dir, 'prop.json'), JSON.stringify({ footprint: [2, 1], tileSize: 24, anchor: [18, 42], collision: { x: 0, y: 24, width: 36, height: 18 } }))
   const manifest = JSON.parse(readFileSync(join(dir, 'requests/manifest.json'), 'utf8')) as ManifestFile
   const now = new Date().toISOString()
@@ -3018,6 +3019,7 @@ test('타일셋 마무리: island seams, bitmask hover, pointer and keyboard fix
   writeFileSync(join(dir, '04-touch/base.png'), PNG.sync.write(island))
   writeFileSync(join(dir, 'tiles.png'), PNG.sync.write(atlas))
   writeFileSync(join(dir, 'lower.png'), PNG.sync.write(new PNG({ width: w, height: h })))
+  writeFileSync(join(dir, 'tiles.aseprite'), emptyAseprite())
   writeFileSync(join(dir, '05-tileset/review/island.png'), PNG.sync.write(island))
   const changed = PNG.sync.read(PNG.sync.write(island))
   changed.data.set([255, 0, 255, 255], (guide.pixels[0].y * iw + guide.pixels[0].x) * 4)

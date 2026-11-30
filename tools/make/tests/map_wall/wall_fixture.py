@@ -56,6 +56,9 @@ def write_b8_wall(folder):
 
 
 def make(project, b8=False):
+    palettes = project / "palettes"
+    palettes.mkdir()
+    (palettes / "game.gpl").write_text("GIMP Palette\n0 0 0 transparent\n16  24\t32 ink\n43 50 58 shade\n90 100 110 stone\n")
     assets = project / "assets/characters"
     folder = assets / "test_room"
     folder.mkdir(parents=True, exist_ok=True)
