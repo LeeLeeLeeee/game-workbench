@@ -164,7 +164,8 @@ test('a lifted picture follows its root\'s scale, the room it is in now, and is 
   }
 })
 
-async function previewText(map: Record<string, unknown>, at: [number, number], key: 'right' | 'none'): Promise<string> {
+/** The preview's info line, with its label's right edge, the screen width and the number of drawn lines. */
+async function previewInfo(map: Record<string, unknown>, at: [number, number], key: 'right' | 'none'): Promise<{ text: string; right: number; screen: number; lines: number }> {
   const game = makeRoom({
     actors: [{ asset: 'hero', at: [(at[0] - at[1] + 8) * 16, (at[0] + at[1]) * 8], scale: 1, tag: 'player', order: 0 }],
     actorAssets: { hero: { file: 'res://hero.png', size: [4, 8], anchor: [2, 8] } }, ...map
@@ -179,7 +180,7 @@ async function previewText(map: Record<string, unknown>, at: [number, number], k
       '[node name="Room" type="Node2D"]', 'script = ExtResource("1")', 'camera_mode = 0'].join('\n') + '\n')
     const { stdout } = await promisify(execFile)(godot, ['--path', game, '--audio-driver', 'Dummy', '--resolution', '256x128',
       '--script', 'res://preview-text.gd', '--', 'res://room/room.tscn', key], { timeout: 30_000 })
-    return JSON.parse(stdout.split('RESULT ')[1]).text
+    return JSON.parse(stdout.split('RESULT ')[1])
   } finally {
     rmSync(game, { recursive: true, force: true })
   }
@@ -189,13 +190,24 @@ test('the preview scene says in Korean where the player stands, why it stopped a
   test.skip(!existsSync(godot), 'Godot executable is missing')
   // Walking right from (1.5, 3.7) reaches the raised floor's west edge (2, 3) first. The room names a side-face wall set
   // that is not in the game.
-  const stopped = await previewText({}, [1.5, 3.7], 'right')
+  const stopped = (await previewInfo({}, [1.5, 3.7], 'right')).text
   expect(stopped.split('\n')[0]).toBe('칸 (1, 3) · 높이 0단 · 막힘: 절벽')
   expect(stopped).toContain('옆면 벽 세트 archive_wall에 높이 16px인 낮은 조각이 없습니다')
-  expect((await previewText({}, [3.5, 3.5], 'none')).split('\n')[0]).toBe('칸 (3, 3) · 높이 1단')
-  expect((await previewText({}, [3.5, 5.5], 'none')).split('\n')[0]).toBe('칸 (3, 5) · 계단 0→1단')
-  const refused = await previewText({ stairs: [...stairs, { cell: [4, 6], up: 'W' }] }, [1.5, 3.7], 'none')
+  expect((await previewInfo({}, [3.5, 3.5], 'none')).text.split('\n')[0]).toBe('칸 (3, 3) · 높이 1단')
+  expect((await previewInfo({}, [3.5, 5.5], 'none')).text.split('\n')[0]).toBe('칸 (3, 5) · 계단 0→1단')
+  const refused = (await previewInfo({ stairs: [...stairs, { cell: [4, 6], up: 'W' }] }, [1.5, 3.7], 'none')).text
   expect(refused).toContain('높이 정보가 맞지 않아 방을 열지 못했습니다: 계단 (4, 6)')
+})
+
+test('the preview scene wraps a long info line inside the screen (height close review P3-1)', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  // A 256px-wide screen: the missing side-face line and the refused stair line are each wider than that.
+  for (const info of [await previewInfo({}, [1.5, 3.7], 'right'),
+    await previewInfo({ stairs: [...stairs, { cell: [4, 6], up: 'W' }] }, [1.5, 3.7], 'none')]) {
+    expect(info.screen).toBe(256)
+    expect(info.right, info.text).toBeLessThanOrEqual(info.screen - 8)
+    expect(info.lines).toBeGreaterThan(info.text.split('\n').length)
+  }
 })
 
 const GROUND = [90, 100, 110, 255]
@@ -325,6 +337,35 @@ test('the loader gives the shared height fixture\'s expected values (app/tests/f
     expect(got.actors32).toEqual(expected.actors32)
     expect(got.drawingOrder32).toEqual(expected.drawingOrder32)
     expect(got.treads18).toEqual(expected.treads18)
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})
+
+test('an actor that moves itself in its own _process gets its raised shadow and lift in the same frame (height close review P3-2)', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  const fixture = join(app, 'tests/fixtures/height-room')
+  const game = mkdtempSync(join(tmpdir(), 'wb-height-late-'))
+  try {
+    writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Height late actor"\n')
+    cpSync(join(app, '../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
+    cpSync(join(app, 'tests/fixtures/height-late-actor.gd'), join(game, 'height-late-actor.gd'))
+    mkdirSync(join(game, 'room'))
+    const map = JSON.parse(readFileSync(join(fixture, 'map.json'), 'utf8'))
+    cpSync(join(fixture, 'map.json'), join(game, 'room/map.json'))
+    writeFileSync(join(game, 'room/map-ground.png'), png(map.ground.size[0], map.ground.size[1], GROUND))
+    const { stdout, stderr } = await promisify(execFile)(godot, ['--headless', '--path', game, '--script', 'res://height-late-actor.gd', '--',
+      'res://room'], { timeout: 30_000 })
+    expect(stderr).not.toMatch(/SCRIPT ERROR/)
+    const got = JSON.parse(stdout.split('RESULT ')[1])
+    expect(got.opened).toBe(true)
+    // The walker climbs the west stair (9, 5) from the ground (10, 5), so its lift changes along the way.
+    const frames: { actor: number[]; casters: number[][]; lift: number; height: number }[] = got.frames.slice(1)
+    expect(new Set(frames.map(({ height }) => height)).size).toBeGreaterThan(1)
+    for (const frame of frames) {
+      expect(frame.casters, JSON.stringify(frame)).toContainEqual(frame.actor)
+      expect(frame.lift, JSON.stringify(frame)).toBe(-frame.height)
+    }
   } finally {
     rmSync(game, { recursive: true, force: true })
   }

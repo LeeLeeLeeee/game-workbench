@@ -19,5 +19,9 @@ func _run() -> void:
 	for i in 30:
 		await process_frame
 	var label := preview.get("info_label") as Label
-	print("RESULT " + JSON.stringify({"text": label.text if label != null else null}))
+	if label == null:
+		print("RESULT " + JSON.stringify({"text": null}))
+	else:
+		print("RESULT " + JSON.stringify({"text": label.text, "right": label.get_global_rect().end.x,
+			"screen": root.get_visible_rect().size.x, "lines": label.get_line_count()}))
 	quit()
