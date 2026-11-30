@@ -1570,7 +1570,9 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
     await roomButton('지형').click()
   }
   const floorImage = async (file: string) => {
-    const url = await room().locator('canvas.room-bitmap').first().evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+    // The room floor is the bitmap at the board origin; the outside-floor margin canvas comes before it.
+    const url = await room().locator('canvas.room-bitmap[style*="left: 0px"][style*="top: 0px"]').first()
+      .evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
     const bytes = Buffer.from(url.split(',')[1], 'base64')
     writeFileSync(testInfo.outputPath(file), bytes)
     return PNG.sync.read(bytes)
@@ -1675,7 +1677,15 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   await expect(room().getByRole('heading', { name: 'Godot 장면 1', exact: true })).toBeVisible()
   const scene = `generated/rooms/${name}/1`
   const sceneGround = PNG.sync.read(readFileSync(join(game, scene, 'map-ground.png')))
-  expect(sceneGround.data.equals(after.data)).toBe(true)
+  // The saved ground leaves the outside of the room transparent; the stage and Godot draw the darker outside floor there
+  // (docs/design/light-height/design.md 3-3), so only the room's own pixels must match.
+  let outside = 0, groundMismatched = 0
+  for (let i = 0; i < after.data.length; i += 4) {
+    if (sceneGround.data[i + 3] === 0) outside++
+    else if (!sceneGround.data.subarray(i, i + 4).equals(after.data.subarray(i, i + 4))) groundMismatched++
+  }
+  expect(outside).toBeGreaterThan(0)
+  expect(groundMismatched).toBe(0)
   const capture = testInfo.outputPath('floor-godot.png')
   const output = await run(godot, ['--path', game, '--resolution', '448x224', '--script', 'res://room-capture.gd', '--',
     `res://${scene}/room.tscn`, capture], { timeout: 30_000 })
