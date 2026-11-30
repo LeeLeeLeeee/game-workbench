@@ -60,4 +60,8 @@ export interface StyleRefPort {
   writeStyleRef(char: string, image: string | null): void
 }
 
-export type MakeStore = MakeAssetRepo & MakeMediaPort & MakeLibraryRepo & StyleRefPort
+export interface RegisteredMapMaterialReader {
+  readRegisteredMapMaterial(name: string, file: string): Buffer | null
+}
+
+export type MakeStore = MakeAssetRepo & MakeMediaPort & MakeLibraryRepo & StyleRefPort & RegisteredMapMaterialReader

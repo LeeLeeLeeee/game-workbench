@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,7 +10,7 @@ import { registerMakerIpc } from '../../src/main/maker/ipc'
 import { createMakeStore } from '../../src/main/maker/store'
 import { confirmGate } from '../../src/main/maker/usecases'
 import { IPC } from '../../src/shared/ipc'
-import { copyRoomExample, legacyRoom, prepareRevisedRoom, registeredRoomPath } from '../fixtures/rooms'
+import { copyRoomExample, legacyRoom, prepareRevisedRoom, registeredRoomPath, roomTiles } from '../fixtures/rooms'
 
 const appDir = fileURLToPath(new URL('../../', import.meta.url))
 const mock = vi.hoisted(() => ({ game: '', handlers: new Map<string, (...args: unknown[]) => unknown>() }))
@@ -66,4 +66,17 @@ it('keeps an unchanged export out of the notices after confirmation', async () =
   expect(result).toMatchObject({ ok: true, register: { ok: false } })
   expect(todos()).toEqual([])
   expect(overview().registered.find((row) => row.name === legacyRoom)?.made).toBe(true)
+})
+
+it.each(['missing', 'unreadable'])('refuses confirmation if the registered-only tileset atlas is %s', async (problem) => {
+  prepareRevisedRoom(appDir, mock.game)
+  const store = createMakeStore(mock.game)
+  const before = store.readDecisions(legacyRoom)
+  const atlas = join(registeredRoomPath(mock.game, roomTiles), 'tiles.png')
+  if (problem === 'missing') rmSync(atlas)
+  else writeFileSync(atlas, 'not a PNG')
+  expect(await call(IPC.makerConfirm, '05-map')).toMatchObject({
+    ok: false, problems: [{ field: '05-map', message: `타일셋 ${roomTiles}을 다시 완성한 뒤 맵을 확정하세요.` }]
+  })
+  expect(store.readDecisions(legacyRoom)).toEqual(before)
 })

@@ -1,23 +1,59 @@
 import { PNG } from 'pngjs'
-import { MAP_ASSET_FIELDS, mapAssetChoices, type MapAssets, type MapSettings, type MapTerrain } from '../../shared/maker/map'
+import { MAP_ASSET_FIELDS, fitsMap, mapAssetChoices, type MapAssets, type MapSettings, type MapTerrain } from '../../shared/maker/map'
 import { isRecord } from '../../shared/validators'
 import { isPropFix, propCanvas, propFixProblem } from '../../shared/maker/prop'
 import { readTilesetOutput, tileDimensions, type TilesetSettings } from '../../shared/maker/tileset'
-import type { MakeAssetRepo, MakeMediaPort } from './ports'
+import type { MakeAssetRepo, MakeMediaPort, RegisteredMapMaterialReader } from './ports'
 
 export type MapAssetSources = Pick<MakeAssetRepo, 'listChars' | 'readSpec' | 'readStatus' | 'readJson'> & Pick<MakeMediaPort, 'readImage'>
 
+export type MapMaterialSources = MapAssetSources & RegisteredMapMaterialReader
+
 type MapMaterialBlocker = { name: string; message: string }
-export function mapMaterialBlockers(store: MapAssetSources, map: MapSettings, assets = listMapAssets(store)): MapMaterialBlocker[] {
+export function mapMaterialBlockers(store: MapMaterialSources, map: MapSettings, assets = listMapAssets(store)): MapMaterialBlocker[] {
   const options = mapAssetChoices(assets, map)
+  const makerNames = new Set(store.listChars())
   return MAP_ASSET_FIELDS.flatMap(({ key, label }) => {
     if (key === 'props') return []
     return (map[key] ?? []).flatMap((name) => {
       const asset = options[key].find((entry) => entry.name === name)
       if (asset) return asset.pending ? [{ name, message: `${label} ${name}이 아직 확정 전입니다.` }] : []
+      // An exported map can keep using a registered material after its maker folder is gone.
+      if (!makerNames.has(name) && hasRegisteredMaterial(store, name, key, map)) return []
       return [{ name, message: `${label} ${name}을 다시 완성한 뒤 맵을 확정하세요.` }]
     })
   })
+}
+
+function hasRegisteredMaterial(store: RegisteredMapMaterialReader, name: string, key: 'wallSets' | 'tilesets', map: MapSettings): boolean {
+  const image = (file: string): PNG | null => {
+    const bytes = store.readRegisteredMapMaterial(name, file)
+    return bytes ? PNG.sync.read(bytes) : null
+  }
+  try {
+    const bytes = store.readRegisteredMapMaterial(name, key === 'wallSets' ? 'wall.json' : 'tileset.json')
+    if (!bytes) return false
+    const raw: unknown = JSON.parse(bytes.toString('utf8'))
+    if (key === 'wallSets') {
+      const wall = mapWallChoice(name, raw, image)
+      return wall !== null && fitsMap(wall, map)
+    }
+    if (!isRecord(raw) || (raw.layout !== 16 && raw.layout !== 47)) return false
+    const material = { source: 'words', description: '' } as const
+    const settings: TilesetSettings = { tileSize: map.tileSize, view: map.view, layout: raw.layout, upper: material, lower: material }
+    return readTilesetOutput(raw, settings) !== null && tilesetImagesMatch(settings, image)
+  } catch {
+    return false
+  }
+}
+
+function tilesetImagesMatch(settings: TilesetSettings, image: (file: string) => PNG | null): boolean {
+  const [w, h] = tileDimensions(settings)
+  const atlas = image('tiles.png')
+  if (atlas?.width !== 8 * w || atlas.height !== Math.ceil(settings.layout / 8) * h) return false
+  if (settings.layout === 16) return true
+  const lower = image('lower.png')
+  return lower?.width === w && lower.height === h
 }
 
 const ready = (state: unknown): boolean => state === 'done' || state === 'needs_review'
@@ -116,8 +152,7 @@ export function listMapAssets(store: MapAssetSources): MapAssets {
       const steps = store.readStatus(name)?.steps
       const tileState = steps?.['05-tileset']?.state
       if (spec.kind === 'tileset' && ready(tileState) && readTilesetOutput(store.readJson(name, 'tileset.json'), spec.tileset)) {
-        const [w, h] = tileDimensions(spec.tileset)
-        if (!imageMatches(name, 'tiles.png', [w * 8, Math.ceil(spec.tileset.layout / 8) * h]) || (spec.tileset.layout === 47 && !imageMatches(name, 'lower.png', [w, h]))) continue
+        if (!tilesetImagesMatch(spec.tileset, (file) => readImage(name, file))) continue
         const describe = (key: 'upper' | 'lower'): string => {
           const choice = spec.tileset[key]
           return choice.source === 'words' ? choice.description : store.readSpec(choice.name)?.criteria.description || choice.name

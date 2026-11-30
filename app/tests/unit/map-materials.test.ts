@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { mapMaterialBlockers } from '../../src/main/maker/mapAssetSources'
 import { createMakeStore } from '../../src/main/maker/store'
 import { confirmGate as confirmMake, listMapAssets, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
 import type { MapSpecFile, StatusFile, StepRecord } from '../../src/shared/maker/files'
@@ -62,6 +63,14 @@ describe('map material choices', () => {
     expect(store.readDecisions(CHAR).decisions).toEqual([])
     status(wall, '05-wall', 'done')
     expect(confirmMake(store, CHAR, '05-map', NOW)).toMatchObject({ ok: true })
+    const registeredWall = join(game, 'assets/characters', wall)
+    mkdirSync(registeredWall, { recursive: true })
+    for (const file of ['wall.json', 'walls.png', 'walls-low.png']) {
+      copyFileSync(join(dir(wall), file), join(registeredWall, file))
+    }
+    rmSync(dir(wall), { recursive: true })
+    expect(listMapAssets(store).wallSets).toEqual([])
+    expect(mapMaterialBlockers(store, quarter)).toEqual([])
 
     const tilesetSpec = newSpec(tile, { kind: 'tileset', tileset: TILESET }, NOW, [])
     if (!tilesetSpec.ok) throw new Error('tileset fixture')
@@ -72,6 +81,9 @@ describe('map material choices', () => {
     const atlas = new PNG({ width: 128, height: 32 })
     atlas.data.fill(255)
     writeFileSync(join(dir(tile), 'tiles.png'), PNG.sync.write(atlas))
+    const registered = join(game, 'assets/characters', tile)
+    mkdirSync(registered, { recursive: true })
+    for (const file of ['tileset.json', 'tiles.png']) copyFileSync(join(dir(tile), file), join(registered, file))
     status(tile, '05-tileset', 'needs_review')
     expect(listMapAssets(store).tilesets).toMatchObject([{ name: tile, pending: true }])
     const second = 'another_map'
@@ -83,5 +95,8 @@ describe('map material choices', () => {
     expect(confirmMake(store, second, '05-map', NOW)).toMatchObject({
       ok: false, problems: [{ message: '타일셋 grass_dirt이 아직 확정 전입니다.' }]
     })
+    expect(store.readDecisions(second).decisions).toEqual([])
+    status(tile, '05-tileset', 'done')
+    expect(confirmMake(store, second, '05-map', NOW)).toMatchObject({ ok: true })
   })
 })
