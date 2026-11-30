@@ -10,6 +10,7 @@ const MapLoader = preload("map.gd")
 var room: MapLoader
 var player: Node2D
 var exit_label: Label
+var heights := false
 
 func _ready() -> void:
 	var folder := scene_file_path.get_base_dir()
@@ -23,6 +24,7 @@ func _ready() -> void:
 	if not room.open(folder, {"asset_root": data.get("assetRoot", "res://assets/characters"), "shadows": shadows, "silhouettes": silhouettes}):
 		return
 	var player_order := 9223372036854775807
+	heights = int(data.get("version", 0)) >= 3
 	for mark: Dictionary in data.get("actors", []):
 		var asset: Dictionary = data.get("actorAssets", {}).get(mark.asset, {})
 		if asset.is_empty():
@@ -45,13 +47,22 @@ func _ready() -> void:
 		sprite.texture = texture
 		sprite.region_enabled = true
 		sprite.region_rect = Rect2(0, 0, asset.size[0], asset.size[1])
-		sprite.position = Vector2(mark.at[0], mark.at[1])
 		sprite.offset = -Vector2(anchor[0], anchor[1])
 		sprite.scale = Vector2.ONE * float(mark.scale)
 		var order := int(mark.order)
-		room.add_actor(sprite, order)
+		var actor: Node2D = sprite
+		if heights:
+			# A room with heights: the root keeps the ground point, the picture is lifted (design.md 7-7).
+			actor = Node2D.new()
+			actor.name = mark.asset
+			actor.add_child(sprite)
+			actor.position = Vector2(mark.at[0], mark.at[1])
+			room.add_actor(actor, order, sprite)
+		else:
+			sprite.position = Vector2(mark.at[0], mark.at[1])
+			room.add_actor(sprite, order)
 		if room.view != "side" and mark.tag == "player" and (player == null or order < player_order):
-			player = sprite
+			player = actor
 			player_order = order
 	var ground_size := Vector2(data.ground.size[0], data.ground.size[1])
 	var camera: Camera2D
@@ -84,7 +95,9 @@ func _process(delta: float) -> void:
 	while remaining.length_squared() > 0.0001:
 		var step := remaining.limit_length(1.0)
 		var next := player.position + step
-		if room.pass_at(room.cell_at(next)) != "walk":
+		# Rooms with heights walk by cell edges (cliffs, stairs); version 2 rooms keep the old cell check.
+		var open: bool = room.can_move(player.position, next) if heights else room.pass_at(room.cell_at(next)) == "walk"
+		if not open:
 			break
 		player.position = next
 		remaining -= step

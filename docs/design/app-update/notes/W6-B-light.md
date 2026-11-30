@@ -228,3 +228,20 @@ P2-2(등록 검사, `staticRegistration.ts`)는 리드 조정대로 C가 함. �
 - P2-5(이 커밋): 마무리에서 처음 켠 빛은 요청 설정에 없어서 다음 마무리의 빛 자리 수정이 거절되던 것. 앱(`usecases.ts`의 프롭 수정 검사)과 Python(`status.py`의 수정 읽기)이 저장된 `prop.json`의 빛을 요청 설정보다 앞세움(`finishedPropSettings`, `prop_geometry.finished_settings`). 마무리 화면에서 빛을 끄면 옮긴 빛 자리도 초안에서 지움. 시험: `test_prop.py` 67 통과(새: 켠 빛의 자리만 옮기기), `room-light.test.ts` 7 통과, `maker.spec.ts -g "프롭"` 4 통과, typecheck 통과.
 
 손댄 파일: `godot/addons/workbench_play/map.gd`, `app/tests/e2e/room-silhouette.spec.ts`(P2-1); `app/src/shared/maker/prop.ts`, `app/src/main/maker/usecases.ts`, `app/src/renderer/assets/maker/PropOutput.tsx`, `tools/make/prop_geometry.py`, `tools/make/status.py`, `tools/make/tests/test_prop.py`, `app/tests/unit/room-light.test.ts`(P2-5).
+
+# W6-B 높이 2·3 · 단과 계단 그리기, 정렬, 단 위 그림자와 실루엣, 세 인자 add_actor, 확인 장면
+
+**바꾼 것(`map.gd`, `room_preview.gd`).**
+- 높은 칸과 계단 칸마다 `HeightPiece`(정렬 y = 칸 가운데 + 놓인 높이 × ½, 단은 윗면 − 한 단, 계단은 낮은 쪽). 옆면은 `heightFaces` 벽 세트 낮은 그림의 앞 모서리 조각(fallback)에서 한 단씩 잘라 반복하고, 이웃이 더 높거나 같은 구간은 그리지 않음(계단 이웃은 이 칸과 맞닿는 쪽 높이). 윗면은 바닥 그림을 높이만큼 올리고, 이웃이 낮은 변에만 테두리(팔레트의 가장 밝은 색과 가장 어두운 색). 계단은 디딤판 4개, 경계 `floor(i × step ÷ 4 + 0.5)`, 북향은 남쪽 앞면과 동쪽 옆면, 서향은 동쪽 앞면과 남쪽 옆면.
+- 높은 칸의 프롭: 노드를 정렬 자리(땅 y + 높이 ÷ 2)로 내리고 그림을 높이만큼 올림(`_raise`, 땅 발밑은 메타 `workbench_ground_foot`).
+- 그림자: 높이 0인 곳은 지금의 그림자 층, 높은 곳에 선 것은 그 칸의 `HeightPiece`가 그림자 줄을 칸 마름모로 잘라 높이만큼 올려 그림(계단은 줄 가운데 높이).
+- 실루엣: 인물보다 뒤에 정렬되는 단·계단 조각도 마스크에 넣음(`PieceTint`가 `HeightPiece.paint`를 다시 부름). 인물 정렬 y는 들어 올린 인물이면 땅 y + 높이 ÷ 2.
+- `add_actor(actor, order, picture)`: 루트는 게임이 움직이는 땅 좌표 그대로, 매 프레임 그림 자식만 정렬 자리로 내리고 `offset`으로 높이만큼 올림(처음 위치·offset·배율 기억). 한·두 인자 호출은 노드를 건드리지 않고, 높은 칸에 서면 경고 한 번.
+- 카메라 위쪽 끝에 가장 높은 단 윗면을 넣음.
+- 확인 장면: 3판 방이면 인물마다 `Node2D` 루트(땅 좌표)와 `Sprite2D` 자식을 만들어 세 인자로 넣고, 시험용 인물은 `can_move`로 걸음. 2판 방은 지금과 같음(칸 통행 그대로).
+
+**테스트.** `npx playwright test room-height.spec.ts` → 4 통과(새 둘: 높은 칸의 올린 윗면, 남쪽 옆면, 그 위 인물이 16px 위; 단 뒤 인물의 발을 동쪽 옆면이 가리고 실루엣이 생기며, 단 앞 인물은 옆면 위에 그려짐). 방 E2E 묶음(`room-editor`, `room-light`, `room-silhouette`, `room-shadow`, `room-height`) 42 통과, 0 실패, 1 건너뜀(205줄, `WB_REGISTRATION_GAMES=1`). vitest `height-rules`, `room-light` 8 통과. typecheck 통과. 먹물 서고 복사본 방 3을 3판으로 바꿔(단 x 9–11 y 4–6, 북향 계단 (10, 7), 서향 계단 (12, 5), 단 위 책 더미) 로더로 찍어 눈으로 확인.
+
+**남은 것.** 공동 시험 파일(A의 `cf3e7e1`)의 기대값 대조는 다음 커밋. 계단 위 그림자는 줄마다 한 높이라 디딤판 경계에서 1px 어긋날 수 있음. 게임 쪽에서 `add_actor`에 그림이 아닌 노드를 넘기면 들어 올리지 않음.
+
+**손댄 파일.** `godot/addons/workbench_play/map.gd`, `room_preview.gd`, `app/tests/e2e/room-height.spec.ts`, 이 노트.
