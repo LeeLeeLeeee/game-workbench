@@ -272,3 +272,13 @@ A의 `cf3e7e1`(app/w6-a2)은 A 브랜치에만 있는 파일(`roomHeight.ts`, `m
 **실루엣(따로).** 같은 로더로 실루엣을 켜고 끈 두 캡처는 두 방 모두 0픽셀 다름. 공동 방에는 단·계단에 가려지는 인물이 없어서이고, 단 뒤 인물의 실루엣은 `room-height.spec.ts`의 기존 시험이 확인함.
 
 **고치지 않음**(리드 지시). 고칠 쪽은 로더의 계단 그림자와 계단 쪽 테두리, 그리고 테두리 픽셀 규칙을 정하는 일.
+
+# W6-B 높이 · 로더를 Python 미리보기에 맞춤
+
+리드 지시대로 두 차이를 로더 쪽에서 고침. `HeightPiece`는 이제 A의 `map_height.py`(`tile_surfaces`, `height_images`)와 같은 방식으로 조각 그림을 처음 한 번 CPU에서 픽셀마다 만듦: 윗면은 바닥 그림을 높이만큼 아래에서 가져오고, 선은 윗면 안쪽 픽셀 중심이 변에서 1px 안이면 긋고(계단 맨 윗단이 닿는 변은 긋지 않음), 면은 낮은 벽 그림의 이웃값 65 조각에서 같은 식으로 가져옴. 그림자는 모든 물체를 바닥 발 위치에 찍고, 단 윗면과 디딤판에는 그 윗면이 보이는 픽셀에만 높이만큼 올려 다시 그림(설계 7-6절, Python과 같은 방식). 선 픽셀 규칙은 설계 7-4절에 한 줄로 적음.
+
+**결과.** 같은 비교를 다시 돌려 Python이 칠한 픽셀 가운데 32px 방과 18px 방 모두 0픽셀 다름.
+
+**테스트.** `room-height`, `room-silhouette`, `room-light` Playwright 15 통과, `height-rules`, `room-light` vitest 8 통과.
+
+**손댄 파일.** `godot/addons/workbench_play/map.gd`, `docs/design/light-height/design.md`(7-4절 한 줄), 이 노트.
