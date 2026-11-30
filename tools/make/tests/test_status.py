@@ -185,7 +185,8 @@ def test_redo_archives_results_and_reopens_later_steps(char_dir):
 
 
 @pytest.mark.parametrize("step", ["04-touch", "06-parts"])
-def test_character_archives_recorded_inputs_not_modified_current_inputs(new_char, step):
+@pytest.mark.parametrize("spec", [{}, {"kind": "character"}])
+def test_character_archives_recorded_inputs_not_modified_current_inputs(new_char, step, spec):
     status.prepare(new_char, now=NOW)
     for name in status.STEP_INPUTS[step]:
         path = new_char / name
@@ -198,10 +199,29 @@ def test_character_archives_recorded_inputs_not_modified_current_inputs(new_char
     record = status.read_status(new_char)["steps"][step]
     assert record["inputs"]
     (new_char / status.STEP_INPUTS[step][0]).write_text("changed")
-    status.archive(new_char, step, record, {"kind": "character"})
+    status.archive(new_char, step, record, spec)
     archive = new_char / step / "_attempt-1"
     assert read(archive / "_attempt-character-inputs.json") == {"version": 1, "inputs": record["inputs"]}
     assert (archive / "result.png").read_bytes() == b"result"
+
+
+@pytest.mark.parametrize("conflict", ["base.aseprite", "_attempt-character-inputs.json"])
+def test_redo_stops_before_overwriting_a_character_attempt(new_char, conflict):
+    status.prepare(new_char, now=NOW)
+    step = "04-touch"
+    out = new_char / step
+    attempt = out / "_attempt-1"
+    attempt.mkdir(parents=True)
+    (attempt / conflict).write_bytes(b"saved")
+    (out / "base.aseprite").write_bytes(b"current")
+    (out / "base.png").write_bytes(b"current PNG")
+    record = status.read_status(new_char)["steps"][step]
+    record["inputs"] = {"03-clean/clean.png": "old"}
+    with pytest.raises(status.Stop, match=conflict):
+        status.archive(new_char, step, record, {})
+    assert (attempt / conflict).read_bytes() == b"saved"
+    assert (out / "base.aseprite").read_bytes() == b"current"
+    assert (out / "base.png").read_bytes() == b"current PNG"
 
 
 def test_finish_records_the_picked_design_as_the_02_input(char_dir):

@@ -725,6 +725,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </div>
     </section>}
     read={<>
+      {view.characterRegistration?.recoveryNotice && <p role="status">{view.characterRegistration.recoveryNotice}</p>}
       {working && <span className="secondary">아직 결과가 없습니다</span>}
       {partsView?.readPart}
       {partsView?.same}

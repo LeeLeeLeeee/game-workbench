@@ -12,7 +12,7 @@ import { createMakeStore, makeDir } from '../maker/store'
 import { getMake } from '../maker/usecases'
 import { isRecord, readSettings, writeJsonAtomic, writeSettings } from '../workbench'
 import { readAssetLayout } from './layout'
-import { registeredDirectory } from './registeredDirectory'
+import { registeredDirectory, registeredDirectoryForWrite, requireSeparateRegistrationRoot } from './registeredDirectory'
 
 export { registeredDirectory } from './registeredDirectory'
 import { realInside, within } from '../infra/pathGuard'
@@ -236,6 +236,7 @@ export function registrationPreview(gamePath: string, char: string, loaded?: Omi
   if (!view || !hasV2Registration(view.job.kind, view.job.steps.at(-1)?.id)) return undefined
   try {
     const maker = view.dir
+    requireSeparateRegistrationRoot(gamePath)
     const waiting = pendingRegistration(gamePath, maker)
     if (waiting) {
       const journal = registrationJson(gamePath, waiting)
@@ -313,7 +314,7 @@ export function registerMake(gamePath: string, char: string, options?: {
     if (!view || view.fileProblem || view.stale || view.job.broken || !view.job.started || view.job.steps.some((s) => s.state !== 'done' || s.waiting !== null)) {
       throw new Error('모든 제작 단계와 확인을 마친 뒤 등록할 수 있습니다.')
     }
-    const destination = registeredDirectory(gamePath, char)
+    const destination = registeredDirectoryForWrite(gamePath, char)
     const dir = relative(gamePath, destination)
     const stalePreview = '등록 미리보기가 바뀌었습니다. 갱신된 경로와 변경 내용을 확인하세요.'
     if (hasV2Registration(view.job.kind, view.job.steps.at(-1)?.id)) {

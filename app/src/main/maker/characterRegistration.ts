@@ -8,12 +8,13 @@ import {
   CHARACTER_RIG, characterBasisProblem, characterMotionNames, characterMotionSheets, changedPngPixels,
   outputContract, registrationBytes, registrationHash, registrationJson, registrationPath, rigPartNames
 } from '../assets/registrationOutput'
-import { registeredDirectory } from '../assets/registeredDirectory'
+import { registeredDirectory, registeredDirectoryForWrite } from '../assets/registeredDirectory'
 import { attemptCandidates, pendingRegistration, readRegistration, REGISTRATION_MARKER } from '../assets/registrationState'
 import { withRegistrationLock } from '../assets/registrationTransaction'
 import {
-  changedCharacterInputs, characterArchiveInputs, characterAttempt, parseCharacterInputs, prepareCharacterEdit,
-  publishCharacterRestore, recoverCharacterEdit, type CharacterEditCheckpoint, type CharacterStep
+  changedCharacterInputs, characterArchiveInputs, characterAttempt, characterEditRecoveryNotice,
+  parseCharacterInputs, prepareCharacterEdit, publishCharacterRestore, recoverCharacterEdit, touchEditorUnexported,
+  type CharacterEditCheckpoint, type CharacterStep
 } from './characterEditTransaction'
 import { createMakeStore, makeDir } from './store'
 import { getMake } from './usecases'
@@ -40,20 +41,28 @@ function inspect(game: string, view: View) {
 
 type RegistrationInfo = NonNullable<ReturnType<typeof inspect>>
 
+function registeredStepFiles({ record, step }: RegistrationInfo) {
+  return Object.entries(record.files).filter(([, file]) => file.state === 'active' && file.source.startsWith(step + '/'))
+}
+
 function archivedOutputProblem(game: string, view: View, info: RegistrationInfo, archive: string) {
   const { step, source, record } = info
   const final = { id: step, state: 'done', outputs: [{ file: step + '/' + source }] }
+  const archiveHash = (path: string) => registrationHash(game, archive + '/' + path.slice(step.length + 1))
   const { files, issues } = outputContract(game, view.dir, view.char, 'character', final, () => undefined, false,
-    () => registrationJson(game, archive + '/rig.json'), path => registrationHash(game, archive + '/' + path.slice(step.length + 1)))
-  const expected = Object.entries(record.files).filter(([, file]) =>
-    file.state === 'active' && file.role !== 'reference' && file.source.startsWith(step + '/'))
+    () => {
+      try { return registrationJson(game, archive + '/rig.json') }
+      catch { throw new Error(`이전 시도의 리그를 읽을 수 없습니다. ${archive}/rig.json`) }
+    }, archiveHash)
   const unmatched = files.filter(file => {
     const original = record.files[file.path]
     return !original || original.state !== 'active' || original.role !== file.role ||
       original.source !== file.source || original.sha256 !== file.sha256
   }).map(file => file.source)
-  for (const [path, file] of expected) {
-    if (!files.some(output => output.path === path)) unmatched.push(file.source)
+  for (const [path, file] of registeredStepFiles(info)) {
+    const matches = file.role === 'reference' ? archiveHash(file.source) === file.sha256
+      : files.some(output => output.path === path)
+    if (!matches) unmatched.push(file.source)
   }
   const problems = [...unmatched, ...issues]
   if (problems.length) return `등록할 때와 다른 제작 파일이 있습니다. ${problems.join(' · ')}`
@@ -67,6 +76,9 @@ function archivedInputs(game: string, view: View, step: CharacterStep, archive: 
     throw new Error('이전 시도의 기준 입력 기록이 없어 되돌릴 수 없습니다. 바뀐 그림을 새 이름으로 복사할 수 있습니다.')
   }
   const changed = changedCharacterInputs(game, view.dir, inputs)
+  if (step === '06-parts' && touchEditorUnexported(game, view.dir)) {
+    throw new Error('04-touch/base.aseprite에 PNG로 내보내지 않은 수정이 있습니다. 부위를 되돌리기 전에 픽셀 손질 단계에서 다시 내보내세요.')
+  }
   if (changed.length) throw new Error(`이전 시도와 기준 입력이 다릅니다. ${changed.join(' · ')} 파일을 등록할 때로 되돌리거나 새 이름으로 복사하세요.`)
   return inputs
 }
@@ -90,13 +102,14 @@ function matchingAttempt(game: string, view: View, info: RegistrationInfo) {
 }
 
 export function characterRegistrationReview(game: string, view: View): MakerView['characterRegistration'] {
+  const recoveryNotice = view.job.kind === 'character' ? characterEditRecoveryNotice(game, view.dir) : undefined
   try {
     const info = inspect(game, view)
-    if (!info) return
+    if (!info) return recoveryNotice ? { motions: [], recoveryNotice } : undefined
     const { dir, motions, final, reason } = info
     const candidate = reason ? matchingAttempt(game, view, info) : undefined
     const basis = reason ? { reason, canRestore: !!candidate?.archive, restoreProblem: candidate?.problem } : undefined
-    if (final.id !== '06-parts' || !final.canConfirm) return { motions, basis }
+    if (final.id !== '06-parts' || !final.canConfirm) return { motions, basis, recoveryNotice }
     const rig = registrationJson(game, view.dir + '/' + CHARACTER_RIG)
     const partChanges = Object.fromEntries(rigPartNames(rig).flatMap(part => {
       const path = `06-parts/layers/${part}.png`
@@ -107,10 +120,10 @@ export function characterRegistrationReview(game: string, view: View): MakerView
       const changed = changedPngPixels(current, next)
       return changed === undefined ? [] : [[part, changed === null ? '크기 바뀜' : changed === 0 ? '그대로' : `바뀜(${changed}칸)`]]
     }))
-    return { motions, basis, partChanges }
+    return { motions, basis, partChanges, recoveryNotice }
   } catch {
     // Unreadable work files are reported by the step or registration preview.
-    return undefined
+    return recoveryNotice ? { motions: [], recoveryNotice } : undefined
   }
 }
 
@@ -136,7 +149,7 @@ function changeBasis(game: string, char: string, action: (view: View, info: Regi
   try {
     if (typeof char !== 'string' || !ASSET_NAME.test(char)) throw new Error('제작 이름을 확인하세요.')
     const maker = relative(game, join(makeDir(game), char))
-    const dir = relative(game, registeredDirectory(game, char))
+    const dir = relative(game, registeredDirectoryForWrite(game, char))
     return withRegistrationLock(game, maker, dir, () => {
       recoverCharacterEdit(game, maker, char)
       const latest = currentView(game, char)
@@ -183,8 +196,10 @@ export function restoreCharacterBasis(game: string, char: string, checkpoint?: C
     writeJsonAtomic(registrationPath(game, work + '/status.next').path, status.value)
     if (record.inputs) writeJsonAtomic(registrationPath(game, work + '/archive-inputs.json').path, { version: 1, inputs: record.inputs })
 
+    const expectedOutputs = Object.fromEntries(registeredStepFiles(info)
+      .map(([, file]) => [file.source.slice(step.length + 1), file.sha256]))
     publishCharacterRestore(game, view.dir, work,
-      { step, archive: `_attempt-${attempt}`, beforeStatus: sha256(statusBytes), inputs: candidate.inputs }, checkpoint)
+      { step, archive: `_attempt-${attempt}`, beforeStatus: sha256(statusBytes), inputs: candidate.inputs, outputs: expectedOutputs }, checkpoint)
     return { ok: true, notice: '등록할 때 그림을 제작 결과로 되살렸습니다. 방금 그림은 이전 시도에 보관했습니다.' }
   })
 }
@@ -194,7 +209,7 @@ export function copyCharacterForRegistration(game: string, char: string, name: s
     if (typeof name !== 'string' || !ASSET_NAME.test(name)) throw new Error('새 이름은 영문 소문자로 시작하고 영문 소문자, 숫자, 밑줄을 써서 2~32자로 입력하세요.')
     if (name === char) throw new Error('제작이나 게임에서 이미 쓰는 이름입니다. 다른 이름을 입력하세요.')
     const maker = relative(game, join(makeDir(game), name))
-    const dir = relative(game, registeredDirectory(game, name))
+    const dir = relative(game, registeredDirectoryForWrite(game, name))
     return withRegistrationLock(game, maker, dir, () => {
       recoverCharacterEdit(game, maker, name)
       if (pendingRegistration(game, maker, dir)) throw new Error('이 이름의 중단된 등록을 복구한 뒤 시도하세요.')
@@ -246,10 +261,13 @@ function renameCharacterCopy(copied: string, char: string, name: string, source:
     for (const folder of [step, ...archives]) {
       if (step === '06-parts') {
         if (exists(folder + '/' + editor)?.isFile()) renameSync(join(copied, folder, editor), join(copied, folder, `${name}.aseprite`))
-        if (exists(folder + '/rig.json')?.isFile()) {
-          const rig = read(folder + '/rig.json')
-          if (!isRecord(rig)) throw new Error(`제작 기록을 읽을 수 없습니다. ${folder}/rig.json`)
-          writeJsonAtomic(join(copied, folder, 'rig.json'), { ...rig, char: name })
+        const path = folder + '/rig.json'
+        if (exists(path)?.isFile()) {
+          let rig: unknown
+          try { rig = read(path) }
+          catch (error) { if (folder === step || !(error instanceof SyntaxError)) throw error }
+          if (isRecord(rig)) writeJsonAtomic(join(copied, path), { ...rig, char: name })
+          else if (folder === step) throw new Error(`제작 기록을 읽을 수 없습니다. ${path}`)
         }
       }
       const meta = folder + '/' + characterArchiveInputs

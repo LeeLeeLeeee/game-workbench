@@ -99,6 +99,7 @@ export interface MakerView {
     motions: string[]
     basis?: { reason: string; canRestore: boolean; restoreProblem?: string }
     partChanges?: Record<string, string>
+    recoveryNotice?: string
   }
   canOpenAseprite?: boolean
   mapMaterialBlockers?: MapMaterialBlocker[]

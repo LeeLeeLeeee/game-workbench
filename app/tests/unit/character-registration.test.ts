@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -546,8 +546,9 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('restoring and copyin
   const basis = stage + '/recompose.png'
   const editor = stage + '/wick_hero.aseprite'
   const inputsFile = '_attempt-character-inputs.json'
-  function revisedWick() {
+  function revisedWick(beforeMigration?: (f: ReturnType<typeof wick>) => void) {
     const f = wick()
+    beforeMigration?.(f)
     f.migrate()
     const folder = join(f.production, stage)
     const statusPath = join(f.production, 'status.json')
@@ -574,6 +575,86 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('restoring and copyin
       copy: (name: string, checkpoint?: Parameters<typeof copyCharacterForRegistration>[3]) =>
         copyCharacterForRegistration(f.game, 'wick_hero', name, checkpoint) }
   }
+
+  it.each(['.workbench/character-edits', '.workbench', 'art/make/installed'])('refuses registration with overlapping folders (%s)', root => {
+    const f = wick()
+    rmSync(f.dest, { recursive: true })
+    rmSync(join(f.production, 'registered.json'))
+    writeJson(join(f.game, '.workbench/settings.json'), { characterDir: root })
+    const message = expect.stringMatching(/등록 폴더.*작업 폴더.*겹칩니다/)
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: message })
+    expect(f.register()).toMatchObject({ ok: false, message })
+    expect(existsSync(join(f.game, root, 'wick_hero'))).toBe(false)
+  })
+
+  it('refuses a registration root aliased to the character work folder', () => {
+    const f = wick()
+    mkdirSync(join(f.game, '.workbench/character-edits'))
+    symlinkSync(join(f.game, '.workbench/character-edits'), join(f.game, 'installed'))
+    writeJson(join(f.game, '.workbench/settings.json'), { characterDir: 'installed' })
+    const message = expect.stringMatching(/등록 폴더.*작업 폴더.*겹칩니다/)
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: message })
+    expect(f.register()).toMatchObject({ ok: false, message })
+  })
+
+  it.each([true, false])('leaves other folders intact when starting recovery (overlap: %s)', overlap => {
+    const f = wick()
+    const root = '.workbench/character-edits'
+    if (overlap) writeJson(join(f.game, '.workbench/settings.json'), { characterDir: root })
+    mkdirSync(join(f.game, root))
+    const unowned = join(f.game, root, 'wick_hero')
+    renameSync(f.dest, unowned)
+    const original = readFileSync(join(unowned, 'asset.json'))
+    recoverCharacterEdits([{ path: f.game }])
+    expect(readFileSync(join(unowned, 'asset.json'))).toEqual(original)
+  })
+
+  it('refuses an otherwise matching attempt without its registered key pose', () => {
+    const pose = `${stage}/poses/run.png`
+    const f = revisedWick(f => {
+      const bytes = readFileSync(join(f.dest, armLayer))
+      for (const folder of [f.dest, f.production]) {
+        mkdirSync(join(folder, stage, 'poses'), { recursive: true })
+        writeFileSync(join(folder, pose), bytes)
+      }
+      setPose(f.dest, pose)
+      const path = join(f.production, 'registered.json')
+      const v1 = JSON.parse(readFileSync(path, 'utf8'))
+      v1.files[pose.slice(stage.length + 1)] = createHash('sha256').update(bytes).digest('hex')
+      writeJson(path, v1)
+    })
+    expect(f.record()?.files[pose]).toMatchObject({ role: 'reference', state: 'active', source: pose })
+    const reference = join(f.original, 'poses/run.png')
+    const bytes = readFileSync(reference)
+    rmSync(reference)
+    changePixel(join(f.production, basis))
+    expect(f.review()).toMatchObject({ canRestore: false, restoreProblem: expect.stringContaining(pose) })
+    expect(f.restore()).toMatchObject({ ok: false })
+    writeFileSync(reference, bytes)
+    expect(f.restore()).toMatchObject({ ok: true })
+    expect(readFileSync(join(f.production, pose))).toEqual(bytes)
+  }, 20_000)
+
+  it.each([false, true])('checks the touch editor export before restoring parts (interrupted: %s)', interrupted => {
+    const f = revisedWick()
+    changePixel(join(f.production, basis))
+    const revised = readFileSync(join(f.production, basis))
+    const touch = join(f.production, '04-touch/base.aseprite')
+    const touchRecord = join(f.production, '04-touch/touch.json')
+    const exported = readFileSync(touch)
+    writeJson(touchRecord, { aseprite: createHash('sha256').update(exported).digest('hex') })
+    if (interrupted) {
+      expect(f.restore(point => { if (point === 'after-publish') throw new Error('interrupted') }))
+        .toMatchObject({ ok: false, problems: [{ message: 'interrupted' }] })
+    }
+    writeFileSync(touch, emptyAseprite())
+    if (interrupted) recoverCharacterEdits([{ path: f.game }])
+    expect(f.review()).toMatchObject({ canRestore: false, restoreProblem: expect.stringContaining('04-touch/base.aseprite') })
+    expect(f.restore()).toMatchObject({ ok: false })
+    expect(readFileSync(join(f.production, basis))).toEqual(revised)
+    writeFileSync(touch, exported)
+    expect(f.restore()).toMatchObject({ ok: true })
+  }, 20_000)
 
   it('skips a newer matching composite with uninstalled parts or editor and explains either mismatch', () => {
     const f = revisedWick()
@@ -662,7 +743,57 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('restoring and copyin
     recoverCharacterEdits([{ path: f.game }])
     expect(readFileSync(join(f.production, basis))).toEqual(changed)
     expect(readFileSync(f.statusPath)).toEqual(status)
-    expect(readFileSync(join(f.folder, '_attempt-2/wick_hero.aseprite'))).toEqual(lateSave)
+    const recovered = readdirSync(f.production, { recursive: true, encoding: 'utf8' }).filter(path => path.startsWith('_recovered-character-edits/'))
+      .find(path => path.endsWith('/wick_hero.aseprite'))!
+    expect(recovered).toBeDefined()
+    expect(readFileSync(join(f.production, recovered))).toEqual(lateSave)
+    expect(existsSync(join(f.folder, '_attempt-2'))).toBe(false)
+    expect(existsSync(join(f.game, '.workbench/character-edits/wick_hero'))).toBe(false)
+    const redo = spawnSync('python3', ['-c', `import status, sys
+d = sys.argv[1]
+status.archive(d, '06-parts', status.read_status(d)['steps']['06-parts'], {})`, f.production],
+    { cwd: join(import.meta.dirname, '../../../tools/make'), encoding: 'utf8' })
+    expect(redo.status, redo.stderr).toBe(0)
+    expect(readFileSync(join(f.production, recovered))).toEqual(lateSave)
+    expect(existsSync(join(f.folder, '_attempt-2/wick_hero.aseprite'))).toBe(true)
+  }, 20_000)
+
+  it('cancels a restore when the published editor alone changes and shows where it was saved', () => {
+    const f = revisedWick()
+    changePixel(join(f.production, basis))
+    const changed = readFileSync(join(f.production, basis))
+    const record = f.record()
+    const status = readFileSync(f.statusPath)
+    expect(f.restore(point => { if (point === 'after-publish') throw new Error('interrupted') }))
+      .toMatchObject({ ok: false, problems: [{ message: 'interrupted' }] })
+    const lateSave = emptyAseprite()
+    writeFileSync(join(f.production, editor), lateSave)
+    recoverCharacterEdits([{ path: f.game }])
+    expect(readFileSync(f.statusPath)).toEqual(status)
+    expect(readFileSync(join(f.production, basis))).toEqual(changed)
+    expect(f.record()).toEqual(record)
+    const view = getMake(createMakeStore(f.game), 'wick_hero', new Date().toISOString())!
+    const notice = characterRegistrationReview(f.game, view)
+    expect(notice).toMatchObject({ recoveryNotice: expect.stringMatching(/wick_hero\.aseprite.*_recovered-character-edits\//) })
+    const recovered = readdirSync(f.production, { recursive: true, encoding: 'utf8' }).filter(path => path.startsWith('_recovered-character-edits/'))
+      .find(path => path.endsWith('/wick_hero.aseprite'))!
+    expect(readFileSync(join(f.production, recovered))).toEqual(lateSave)
+  }, 20_000)
+
+  it('finishes archiving after a heartbeat rewrites the already published status', () => {
+    const f = revisedWick()
+    changePixel(join(f.production, basis))
+    const changed = readFileSync(join(f.production, basis))
+    expect(f.restore(point => { if (point === 'after-status') throw new Error('interrupted') }))
+      .toMatchObject({ ok: false, problems: [{ message: 'interrupted' }] })
+    expect(JSON.parse(readFileSync(f.statusPath, 'utf8')).steps[stage]).toMatchObject({ state: 'done', attempt: 3 })
+    const heartbeat = spawnSync('python3', ['-c', 'import status, sys; status.heartbeat(sys.argv[1], now="2070-01-01T00:00:00Z")', f.production],
+      { cwd: join(import.meta.dirname, '../../../tools/make'), encoding: 'utf8' })
+    expect(heartbeat.status, heartbeat.stderr).toBe(0)
+    const liveStatus = readFileSync(f.statusPath)
+    recoverCharacterEdits([{ path: f.game }])
+    expect(readFileSync(f.statusPath)).toEqual(liveStatus)
+    expect(readFileSync(join(f.folder, '_attempt-2/recompose.png'))).toEqual(changed)
     expect(existsSync(join(f.game, '.workbench/character-edits/wick_hero'))).toBe(false)
   }, 20_000)
 
@@ -703,6 +834,22 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('restoring and copyin
     expect(existsSync(join(dest, stage, name + '.aseprite')), recut.error?.message || recut.stderr || recut.stdout).toBe(true)
     expect(existsSync(join(dest, editor))).toBe(false)
   }, 30_000)
+
+  it('copies a corrupt old rig byte for byte without disabling valid attempts', () => {
+    const f = revisedWick()
+    const broken = f.archive()
+    const bytes = Buffer.from('{"char":"wick_hero","slots":[')
+    writeFileSync(join(broken, 'rig.json'), bytes)
+    changePixel(join(f.production, basis))
+    const name = 'wick_copy'
+    expect(f.copy(name)).toEqual({ ok: true })
+    const copied = join(f.game, 'art/make', name, stage)
+    expect(readFileSync(join(copied, '_attempt-2/rig.json'))).toEqual(bytes)
+    for (const path of ['rig.json', '_attempt-1/rig.json']) {
+      expect(JSON.parse(readFileSync(join(copied, path), 'utf8')).char).toBe(name)
+    }
+    expect(f.restore()).toMatchObject({ ok: true })
+  }, 20_000)
 
   it('reserves the name of an interrupted install even when its maker and game folders are absent', () => {
     const f = revisedWick()

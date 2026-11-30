@@ -183,15 +183,15 @@ MAP_ARCHIVE_RECORD = "_attempt-map-archive.json"
 MAP_ARCHIVE_OUTPUTS = "_attempt-outputs"
 
 
-def check_map_archive_targets(dest, targets):
+def check_archive_targets(dest, targets, label):
     parents = {dest, *(target.parent for target in targets)}
     for parent in parents:
         if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
-            raise Stop(f"맵 보관 폴더 경로가 이미 사용 중입니다: {parent}")
+            raise Stop(f"{label} 보관 폴더 경로가 이미 사용 중입니다: {parent}")
     seen = set()
     for target in targets:
         if target in seen or target.exists() or target.is_symlink():
-            raise Stop(f"맵 보관 파일 경로가 이미 사용 중입니다: {target}")
+            raise Stop(f"{label} 보관 파일 경로가 이미 사용 중입니다: {target}")
         seen.add(target)
 
 
@@ -214,6 +214,10 @@ def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False
                for p, _ in moves if p in confirmed_roots]
     record = dest / MAP_ARCHIVE_RECORD
     marker = dest / "_attempt-placement-discarded"
+    character_attempt = spec.get("kind", "character") == "character" and step in ("04-touch", "06-parts")
+    inputs_record = dest / "_attempt-character-inputs.json" if character_attempt and moves and rec.get("inputs") else None
+    if character_attempt and moves:
+        check_archive_targets(dest, [target for _, target in moves] + ([inputs_record] if inputs_record else []), "캐릭터")
     if step == "05-map" and paint:
         targets = [target for _, target in moves]
         if outputs:
@@ -224,7 +228,7 @@ def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False
         # An archived placement from an interrupted retry stays available for merging.
         if paint_target.is_symlink() or (paint_target.exists() and not paint_target.is_file()):
             raise Stop(f"맵 배치 보관 경로가 이미 사용 중입니다: {paint_target}")
-        check_map_archive_targets(dest, targets)
+        check_archive_targets(dest, targets, "맵")
     if discard_placement:
         from map_terrain import locked
         source = out / paint
@@ -239,9 +243,9 @@ def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False
     elif paint:
         from map_terrain import archive_paint
         note = archive_paint(d, out / paint, dest / paint, spec, rec.get("inputs", {}), without_colour=without_colour)
-    if moves and spec.get("kind") == "character" and step in ("04-touch", "06-parts") and rec.get("inputs"):
+    if inputs_record:
         dest.mkdir(parents=True, exist_ok=True)
-        write_json_atomic(dest / "_attempt-character-inputs.json", {"version": 1, "inputs": rec["inputs"]})
+        write_json_atomic(inputs_record, {"version": 1, "inputs": rec["inputs"]})
     for p, target in moves:
         # Preserve the hand-edited atlas and the last exported copy when they share a name.
         if step == "05-tileset" and p.parent != out and target.exists():
