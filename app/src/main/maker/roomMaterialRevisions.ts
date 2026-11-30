@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import type { RoomMaterialChange } from '../../shared/maker/room'
 import { isMapSettings, readMapOutput, type MapSettings, type MapV2 } from '../../shared/maker/map'
-import { matchingMarker, readV2, REGISTRATION_MARKER } from '../assets/registrationState'
+import { readRegistration } from '../assets/registrationState'
+import { registrationJson } from '../assets/registrationOutput'
 import { usedWallNames } from '../../shared/maker/roomWalls'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { registeredDirectory } from '../assets/registeredDirectory'
@@ -83,19 +84,63 @@ export function changedRoomMaterials(game: string, room: RoomMaterials & { mater
   ]
 }
 
+function legacyRegistration(game: string, maker: string, name: string, folder: string) {
+  const data = registrationJson(game, maker + '/registered.json')
+  return isRecord(data) && data.version === 1 && data.asset === name && data.dir === folder ? data : undefined
+}
+
+const dateValue = (value: unknown) => typeof value === 'string' ? Date.parse(value) : NaN
+
+function materialRegisteredAgainAt(game: string, { kind, name }: Material): number {
+  try {
+    const folder = relative(game, registeredDirectory(game, name))
+    const maker = join('art', 'make', name)
+    const state = readRegistration(game, maker, name, folder)
+    if (state.state !== 'v2' && state.state !== 'v1') return NaN
+    if (state.state === 'v2') {
+      if (state.record.kind !== kind) return NaN
+      if (state.record.revision > 1) return Date.parse(state.record.updatedAt)
+    }
+    const metadata = registrationJson(game, join(folder, kind === 'wall' ? 'wall.json' : 'tileset.json'))
+    if (!isRecord(metadata)) return NaN
+    return dateValue(legacyRegistration(game, maker, name, folder)?.updatedAt)
+  } catch {
+    return NaN
+  }
+}
+
 /** Compare against the installed room, even while its maker output is being replaced. */
 export function installedRoomMaterialChanges(game: string, name: string, settings: MapSettings): RoomMaterialChange[] {
   try {
     const folder = relative(game, registeredDirectory(game, name))
-    const record = readV2(game, join('art', 'make', name), name)
-    if (!record?.roomMaterials || record.dir !== folder ||
-        !matchingMarker(readJsonOptional(resolveInside(game, join(folder, REGISTRATION_MARKER))), record)) return []
+    const maker = join('art', 'make', name)
+    const state = readRegistration(game, maker, name, folder)
+    if (state.state !== 'v2' && state.state !== 'v1') return []
+    const record = state.state === 'v2' ? state.record : undefined
+    if (record && record.kind !== 'map') return []
     const data = readJsonOptional(resolveInside(game, join(folder, 'map.json')))
     if (!isRecord(data)) return []
-    const installedSettings = { ...settings, size: data.size, tileSize: data.tileSize, view: data.view, wallSets: [] }
+    const props = data.version === 1 && Array.isArray(data.props)
+      ? [...new Set(data.props.flatMap((prop: unknown) => isRecord(prop) && typeof prop.name === 'string' ? [prop.name] : []))]
+      : settings.props
+    const installedSettings = { ...settings, size: data.size, tileSize: data.tileSize, view: data.view, props, wallSets: [] }
     if (!isMapSettings(installedSettings)) return []
     const map = readMapOutput(data, installedSettings, { allowDuplicateExitCells: true })
-    return map?.version === 2 ? changedRoomMaterials(game, { ...map, materialRevisions: record.roomMaterials }) : []
+    if (!map) return []
+    if (record?.roomMaterials) return map.version === 2
+      ? changedRoomMaterials(game, { ...map, materialRevisions: record.roomMaterials }) : []
+
+    // A v1 migration writes a new record without publishing the room again.
+    const legacy = !record || record.revision === 1 ? legacyRegistration(game, maker, name, folder) : undefined
+    const installedAt = legacy ? dateValue(legacy.updatedAt ?? legacy.at) : dateValue(record?.updatedAt)
+    if (!Number.isFinite(installedAt)) return []
+    const tilesets = map.version === 2 ? map.tilesets.map(({ name }) => name) : settings.tilesets
+    const materials: Material[] = [
+      ...Array.from(new Set(tilesets), (name) => ({ kind: 'tileset' as const, name })),
+      ...(map.version === 2 ? Array.from(usedWallNames(map.walls), (name) => ({ kind: 'wall' as const, name })) : [])
+    ]
+    return materials.filter((material) => materialRegisteredAgainAt(game, material) > installedAt)
+      .map((material) => ({ ...material, needsCheck: true }))
   } catch {
     // Registration handles unreadable records or destinations separately.
     return []

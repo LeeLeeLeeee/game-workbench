@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, expect, it } from 'vitest'
 import { readV2 } from '../../src/main/assets/registrationState'
+import { assetOverview } from '../../src/main/assets/overview'
 import { recoverAssetRegistrations, registerMake, registrationPreview, restoreAssetRegistration } from '../../src/main/assets/transfer'
 import type { RegistrationCheckpoint } from '../../src/main/assets/registrationTransaction'
 import { sha256File } from '../../src/main/infra/jsonStore'
@@ -104,6 +105,9 @@ function migrate(game: string) {
 
 room('publishes a room-editor draft after approving the v1 registration evidence', () => {
   const game = fixture()
+  const tilesetRecord = join(game, 'art/make/archive_tiles/registered.json')
+  const tileset = JSON.parse(readFileSync(tilesetRecord, 'utf8'))
+  writeFileSync(tilesetRecord, JSON.stringify({ ...tileset, updatedAt: new Date().toISOString() }))
   const readPaint = (dir: string): unknown => JSON.parse(execFileSync('python3', [
     resolve('../tools/make/map_terrain.py'), 'placement-edits', dir
   ], { encoding: 'utf8' }))
@@ -113,6 +117,7 @@ room('publishes a room-editor draft after approving the v1 registration evidence
   migrate(game)
 
   const initial = openRoom(game, asset, undefined, readPaint)
+  expect(initial.changedMaterials).toEqual([{ kind: 'tileset', name: 'archive_tiles', needsCheck: true }])
   const session = randomUUID()
   const { passCheck, ...placement } = initial.placement
   placement.passEdits = placement.passEdits.filter(({ x, y }) => x !== 0 || y !== 0)
@@ -121,7 +126,8 @@ room('publishes a room-editor draft after approving the v1 registration evidence
   if (!saved.ok) throw new Error(saved.message)
   const before = snapshot(game)
   const approved = publishRoom(game, asset, saved.revision)
-  expect(approved).toMatchObject({ ok: true, room: { inGame: true } })
+  expect(approved).toMatchObject({ ok: true, room: { inGame: true, changedMaterials: [] } })
+  expect(task(game)).toMatchObject({ place: 'registered', item: null })
   expect(JSON.parse(readFileSync(join(game, dest, 'map.json'), 'utf8')).pass[0][0]).toBe('#')
   const after = snapshot(game)
   for (const [file, bytes] of Object.entries(before)) {
@@ -353,6 +359,29 @@ room.each([['ink-archive', asset], ['ember-miner', 'mine_room']])('migrates a v1
   expect(registerMake(game, name)).toEqual({ ok: true })
   expect(registrationPreview(game, name)?.state).toBe('current')
 })
+
+room.each([['ink-archive', asset, 'archive_tiles'], ['ember-miner', 'mine_room', 'mine_tiles16']])(
+  'reports a reinstalled tileset for the legacy room in %s, including after migration', (gameName, name, tileset) => {
+    const game = fixture(name, gameName)
+    const tilesetRecord = join(game, 'art/make', tileset, 'registered.json')
+    const initial = JSON.parse(readFileSync(tilesetRecord, 'utf8'))
+    const notice = `재료 확인 필요 · 타일셋 ${tileset}`
+    const changes = [{ kind: 'tileset', name: tileset, needsCheck: true }]
+    const roomTodo = () => makeEntries('g', game, () => null, new Date().toISOString(), false, () => null)
+      .find(entry => entry.char === name)?.item?.task
+    const card = () => assetOverview('g', game, () => null).makes.find(row => row.char === name)?.task
+    expect(roomTodo()).not.toContain(notice)
+    writeFileSync(tilesetRecord, JSON.stringify({ ...initial, updatedAt: new Date().toISOString() }))
+    expect(roomTodo()).toContain(notice)
+    expect(card()).toContain(notice)
+    expect(openRoom(game, name)).toMatchObject({ changedMaterials: changes, registrationMigration: { state: 'migrate' } })
+    const migration = registrationPreview(game, name)
+    expect(registerMake(game, name, { approval: migration?.approval })).toEqual({ ok: true })
+    expect(openRoom(game, name)).toMatchObject({ changedMaterials: changes })
+    expect(roomTodo()).toContain(notice)
+    expect(card()).toContain(notice)
+  }
+)
 
 room('keeps archived files that match in name and bytes without evidence of the v1 attempt unowned', () => {
   const game = fixture()

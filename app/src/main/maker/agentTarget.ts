@@ -77,8 +77,9 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     return entry(stopped(target, title, registration.reason ?? '중단된 등록 작업이 있습니다', '등록 일지를 확인하고 복원하세요', run, updatedAt), kind)
   }
   const materials = registeredRoom && view.spec.kind === 'map' ? installedRoomMaterialChanges(game, char, view.spec.map) : []
-  const needsMaterials = materials.length ? entry(item(target, 'review', title,
-    `${roomMaterialNotice(materials)} · 방 편집에서 게임에 다시 넣으세요`, run, updatedAt), kind) : registeredEntry
+  const materialNotice = materials.length ? roomMaterialNotice(materials) : null
+  const needsMaterials = materialNotice ? entry(item(target, 'review', title,
+    `${materialNotice} · 방 편집에서 게임에 다시 넣으세요`, run, updatedAt), kind) : registeredEntry
   if (!view.job.sent && view.fileProblem === null) {
     return registeredRoom ? needsMaterials : { char, title, kind, stage: null, place: 'draft', item: null, updatedAt: view.spec.createdAt }
   }
@@ -92,6 +93,7 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   const active = run?.state === 'running'
   const at = (made: TodoItem, warning = run?.warning ?? (active ? run.blockedReason : undefined)): MakeEntry => {
     if (warning && !made.blockedReason && !made.task.includes(warning)) made = { ...made, task: `${made.task} · 주의: ${warning}` }
+    if (materialNotice) made = { ...made, task: `${materialNotice} · ${made.task}` }
     return entry(made, kind, stage.id === 'complete' ? null : stage.label)
   }
   const blocker = active || run?.state === 'stopped' || progressed ? undefined : run?.blockedReason
@@ -124,11 +126,11 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     if (registered === true && !registeredCurrent(game, char, view.job.steps.at(-1)?.id ?? '')) {
       return at(item(target, 'review', title, '다시 만든 결과를 게임에 반영하세요(게임에 넣기)', run, updatedAt))
     }
-    if (registered === true) return registeredEntry
+    if (registered === true) return needsMaterials
     if (registered === false) return at(stopped(target, title, '같은 이름의 에셋이 이미 게임에 들어 있습니다', '기존 에셋의 이름을 바꾸거나 옮긴 뒤 게임에 넣기를 다시 누르세요', run, updatedAt))
     return at(item(target, 'review', title, '완성했습니다. 게임에 넣으세요', run, updatedAt))
   }
-  if (stage.state === 'waiting') return null
+  if (stage.state === 'waiting') return materialNotice ? needsMaterials : null
   if (stage.state === 'failed') {
     const action = failureRoute(stage.step, view.job.kind)?.task ?? '이유를 보고 다시 요청하세요'
     const reason = stage.reason ?? '이유가 기록되지 않았습니다'

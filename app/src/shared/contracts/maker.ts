@@ -34,7 +34,8 @@ export type RoomPublishResult =
     conflict?: true; materialBlockers?: MapMaterialBlocker[] }
 
 export function roomMaterialNotice(changes: RoomMaterialChange[]): string {
-  return `재료가 바뀜 · ${changes.map(({ kind, name }) => `${kind === 'wall' ? '벽 세트' : '타일셋'} ${name}`).join(', ')}`
+  const title = changes.some(({ needsCheck }) => needsCheck) ? '재료 확인 필요' : '재료가 바뀜'
+  return `${title} · ${changes.map(({ kind, name }) => `${kind === 'wall' ? '벽 세트' : '타일셋'} ${name}`).join(', ')}`
 }
 
 export const ROOM_UPDATE_NOTICE = '제작본이 게임보다 새로움 · 게임에 다시 넣으세요'

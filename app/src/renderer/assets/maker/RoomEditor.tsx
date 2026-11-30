@@ -98,6 +98,7 @@ export function RoomEditor(props: EditorProps) {
   const [reloadNotice, setReloadNotice] = useState('')
   const [migrating, setMigrating] = useState(false)
   const migration = loaded?.attempt === attempt ? loaded.room.registrationMigration : undefined
+  const migrationMaterials = migration ? loaded?.room.changedMaterials : undefined
   async function migrateRegistration(approval: string) {
     setMigrating(true)
     try {
@@ -132,11 +133,13 @@ export function RoomEditor(props: EditorProps) {
     onOpenMaterial={props.onOpenMaterial} onBack={() => { setCreated(null); reload() }} />
   if (migration) return <div className="review-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name}
+      status={migrationMaterials?.length ? { word: roomMaterialNotice(migrationMaterials), wrap: true } : undefined}
       primary={migration.approval && <Button variant="primary" disabled={migrating}
         onClick={() => { if (migration.approval) void migrateRegistration(migration.approval) }}>등록 기록 옮기고 편집하기</Button>} />
     {tabs && <ViewBar>{tabs}</ViewBar>}
     <div className="room-message">
       <p>이 방을 고치려면 등록 기록을 새 형식으로 옮겨야 합니다. 게임 파일은 그대로입니다.</p>
+      {!!migrationMaterials?.length && <p>기록을 옮긴 뒤 방 편집에서 ‘게임에 다시 넣기’를 눌러 주세요.</p>}
       <p className="caption">{migration.dir}</p>
       <ul>{migration.files.map(({ path, detail }) => <li key={path}><code>{path}</code> · {detail}</li>)}</ul>
       {problem?.attempt === attempt && <p role="alert">{problem.message} <Button onClick={() => reload()}>다시 읽기</Button></p>}

@@ -666,7 +666,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         <RegistrationBackups gameId={gameId} backups={[
           ...recentBackups, ...(registration.backups ?? []).filter(file => !recentBackups.some(recent => recent.backup === file.backup))
         ]} />
-        {openRoomForMaterials && <p>재료가 바뀌어 방을 다시 그려야 합니다.</p>}
+        {openRoomForMaterials && <p>{materialChanges.some(({ needsCheck }) => needsCheck)
+          ? '등록된 재료를 확인하고 방을 다시 넣으세요.' : '재료가 바뀌어 방을 다시 그려야 합니다.'}</p>}
         {!openRoomForMaterials && registration.files.length > 0 && <ul>{registration.files.map(file =>
           <li key={file.path}>
             <code>{file.path}</code> · {choicePaths?.includes(file.path) ? '유지 또는 보관 후 교체' : file.detail}
