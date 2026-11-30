@@ -28,6 +28,19 @@ async function launchApp() {
   await page.waitForLoadState('domcontentloaded')
 }
 
+async function openFixtureGame(path: string) {
+  await app.close()
+  writeFileSync(join(path, 'project.godot'), '[application]\nconfig/name="Registration Fixture"\n')
+  mkdirSync(join(path, '.workbench'), { recursive: true })
+  writeFileSync(join(path, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters' }))
+  const configFile = join(root, 'userData', 'config.json')
+  const config: AppConfig = JSON.parse(readFileSync(configFile, 'utf8'))
+  config.games = [{ id: 'registration', path, name: 'Registration Fixture', godotPath: null }]
+  config.last = { gameId: 'registration', tab: 'assets', item: null }
+  writeFileSync(configFile, JSON.stringify(config))
+  await launchApp()
+}
+
 test.beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'wb-registration-'))
   game = join(root, 'game')
@@ -441,6 +454,84 @@ for (const fromTodo of [true, false]) {
     expect(readFileSync(join(target, picture))).toEqual(makerPng)
   })
 }
+
+for (const [asset, step, metadata, exports] of [
+  ['book_pile', '05-prop', 'prop.json', ['book_pile.png', 'book_pile.aseprite']],
+  ['archive_tiles', '05-tileset', 'tileset.json', ['tiles.png', 'lower.png', 'tiles.aseprite']]
+] as const) {
+  test(`keeps the confirmed ${asset} revision ready to publish after proven v1 migration`, async () => {
+    test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the game fixture')
+    const source = join(homedir(), 'agent-lab/games/ink-archive')
+    const fixture = join(root, `migration-${asset}`)
+    const maker = join(fixture, 'art/make', asset)
+    const target = join(fixture, 'assets/characters', asset)
+    copyV1RegistrationGame(source, fixture, asset, [`art/make/${asset}`, `assets/characters/${asset}`, 'palettes'])
+    const statusPath = join(maker, 'status.json')
+    const status: StatusFile = JSON.parse(readFileSync(statusPath, 'utf8'))
+    const final = status.steps[step]
+    const archived = join(maker, step, '_attempt-' + final.attempt++)
+    mkdirSync(archived, { recursive: true })
+    if (step === '05-tileset') mkdirSync(join(archived, 'outputs'))
+    cpSync(join(target, step, 'checks.json'), join(archived, 'checks.json'))
+    for (const file of [metadata, ...exports]) {
+      cpSync(join(target, file), join(archived, step === '05-tileset' && file.endsWith('.png') ? 'outputs/' + file : file))
+    }
+    final.startedAt = final.endedAt = '2099-01-01T01:00:00.000Z'
+    final.state = 'needs_review'
+    const original = readFileSync(join(target, metadata))
+    const changed = JSON.parse(original.toString('utf8'))
+    if (step === '05-prop') {
+      changed.light = { color: '#ffc773', radius: 96, at: [20, 30] }
+      const specPath = join(maker, 'spec.json')
+      const spec = JSON.parse(readFileSync(specPath, 'utf8'))
+      spec.prop.light = { color: 'warm', range: 'medium' }
+      const specBytes = JSON.stringify(spec)
+      writeFileSync(specPath, specBytes)
+      const manifestPath = join(maker, 'requests/manifest.json')
+      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+      manifest.specSha256 = createHash('sha256').update(specBytes).digest('hex')
+      const manifestBytes = JSON.stringify(manifest)
+      writeFileSync(manifestPath, manifestBytes)
+      status.manifestSha256 = createHash('sha256').update(manifestBytes).digest('hex')
+    } else {
+      changed.variants = { file: 'variants.png', upper: 1, lower: 0, weights: { upper: [6, 1], lower: [6] } }
+      cpSync(join(maker, 'lower.png'), join(maker, 'variants.png'))
+      final.outputs.push({ file: 'variants.png', label: '바닥 변형' })
+    }
+    writeFileSync(statusPath, JSON.stringify(status))
+    writeFileSync(join(maker, metadata), JSON.stringify(changed))
+
+    await openFixtureGame(fixture)
+    await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${asset}"]`).click()
+    const sheet = page.getByRole('region', { name: '에셋 한 장' })
+    await sheet.getByRole('button', { name: '확정하고 게임에 넣기', exact: true }).click()
+    const preview = sheet.getByRole('region', { name: '등록 미리보기' })
+    await expect(preview).toContainText('지난 시도 보관본과 일치')
+    await sheet.getByRole('button', { name: '등록 기록 이전', exact: true }).click()
+    await expect.poll(() => existsSync(join(maker, 'registered-v2.json'))).toBe(true)
+    expect(readFileSync(join(target, metadata))).toEqual(original)
+    if (step === '05-tileset') expect(existsSync(join(target, 'variants.png'))).toBe(false)
+    await expect(sheet.getByRole('status').filter({ hasText: '등록 기록을 옮겼습니다' }))
+      .toContainText('확정한 결과는 아직 게임에 없습니다')
+    await sheet.getByRole('button', { name: '게임에 다시 넣기', exact: true }).click()
+    await expect.poll(() => JSON.parse(readFileSync(join(target, metadata), 'utf8'))).toEqual(changed)
+    if (step === '05-tileset') expect(readFileSync(join(target, 'variants.png'))).toEqual(readFileSync(join(maker, 'variants.png')))
+  })
+}
+
+test('shows which placed props will light up and names a light-only draft', async () => {
+  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the game fixture')
+  const fixture = join(root, 'prop-rooms')
+  copyV1RegistrationGame(join(homedir(), 'agent-lab/games/ink-archive'), fixture, 'book_pile',
+    ['art/make/book_pile', 'assets/characters/book_pile', 'assets/characters/archive_room', 'palettes'])
+  await openFixtureGame(fixture)
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="make:book_pile"]').click()
+  const glow = page.getByRole('checkbox', { name: '빛을 냄', exact: true })
+  await expect(glow).not.toBeChecked()
+  await glow.check()
+  await expect.soft(page.getByText('이 프롭을 놓은 방: 서고 첫 방 6개. 게임에 다시 넣으면 모두 빛을 냅니다.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('바꾼 빛 설정을 아직 보내지 않았습니다.')
+})
 
 test('explains both editor choices and shows the archived game editor after reopening', async () => {
   test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the item fixture')

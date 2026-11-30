@@ -20,7 +20,7 @@ import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { listMapAssets, mapOutputMaterialBlockers } from './mapAssetSources'
 import { createMakeStore, makeDir } from './store'
 import { makerAsepriteFile } from '../assets/aseprite'
-import { registeredCharacterScales } from '../assets/scan'
+import { registeredCharacterScales, registeredPropRooms } from '../assets/scan'
 import { registrationChoiceImages, registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
 import { deleteMake, makeDisplayName, renameMake } from './management'
 import {
@@ -88,7 +88,9 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       mapMaterialBlockers: final?.id === '05-map' && (final.canConfirm || final.state === 'done')
         ? mapOutputMaterialBlockers(make, char, map) : []
     } : {}
-    return { ...view, ...materials, canOpenAseprite, registration: registrationPreview(game, char, view),
+    const propRooms = view.spec.kind === 'prop' && view.spec.prop.view === 'quarter'
+      && (final?.state === 'done' || final?.state === 'needs_review') ? registeredPropRooms(game, char) : undefined
+    return { ...view, ...materials, propRooms, canOpenAseprite, registration: registrationPreview(game, char, view),
       characterRegistration: characterRegistrationReview(game, view),
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char) }
   })

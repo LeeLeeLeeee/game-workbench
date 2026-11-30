@@ -7,7 +7,7 @@ import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
 import { currentStage, failureRedoStep, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { ASSET_KINDS } from '../../../shared/maker/kinds'
-import { PROP_LIGHT_FIX_TEXT, stepById, type StepId } from '../../../shared/maker/steps'
+import { PROP_LIGHT_FIX_LABEL, stepById, type StepId } from '../../../shared/maker/steps'
 import type { MakerActionResult, MakerView, MaterialRecoveryChoice } from '../../../shared/types'
 import { errorText } from '../../input'
 import { AsepriteButton } from '../AsepriteButton'
@@ -310,7 +310,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const unsentJoints = fix !== null && 'joints' in fix
   const hasUnsentEdits = unsentJoints || (fix !== null && !('cells' in fix) && terrainView === null)
   const lightFix = job.kind === 'prop' && fix !== null && ('light' in fix || 'glow' in fix)
-  const unsentMessage = lightFix ? PROP_LIGHT_FIX_TEXT.unsentMessage : stepById(step.id, job.kind).unsentMessage
+  const changedPropFields = lightFix ? [
+    'anchor' in fix && '바닥 기준점', 'collision' in fix && '부딪히는 영역',
+    'light' in fix && '빛 자리', 'glow' in fix && '빛 설정'
+  ].filter(Boolean) : []
+  const unsentMessage = lightFix
+    ? `바꾼 ${changedPropFields.join(', ')}${'glow' in fix ? '을' : '를'} 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.`
+    : stepById(step.id, job.kind).unsentMessage
   /** The last gate also puts the asset in the game (확정하고 게임에 넣기). */
   const lastGate = gateStep !== null && job.steps[job.steps.length - 1]?.id === gateStep.id
   const materialBlockers = lastGate || active.id === 'complete' || finishing ? view.mapMaterialBlockers ?? [] : []
@@ -414,7 +420,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     return true
   }
 
-  const act = async (call: () => Promise<MakerActionResult>, onSaved?: () => void, request = false): Promise<void> => {
+  const act = async (call: () => Promise<MakerActionResult & { keepSelection?: boolean }>, onSaved?: () => void, request = false): Promise<void> => {
     setBusy(true)
     setMigrationPrompt(undefined)
     try {
@@ -438,7 +444,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       onChanged()
       if (result.register?.ok && !receiptShown) await onRegistered(view.char)
       // A failed 게임에 넣기 stays on screen with its reason (and the manual button once the job is complete).
-      if (request) onRequested?.()
+      if (request || result.keepSelection) onRequested?.()
       else if (result.register?.ok !== false && !receiptShown) onDecided?.()
     } catch (e) {
       setProblems([{ field: 'ipc', message: errorText(e) }])
@@ -466,11 +472,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       return { ok: false, problems: [{ field: 'register', message: result.message }] }
     }
     const migration = registration?.state === 'migrate'
-    if (migration && page) {
+    if (migration) {
       const updated = await window.wb.makerGet(gameId, view.char)
-      if (updated?.registration?.choicePaths?.length) {
+      const nextRegistration = updated?.registration
+      const choices = nextRegistration?.choicePaths?.length
+      if (choices ? page : nextRegistration?.state === 'update' || nextRegistration?.state === 'repair') {
         setMigratedAsset(assetKey)
-        return { ok: true }
+        return { ok: true, keepSelection: true }
       }
     }
     setMigratedAsset(undefined)
@@ -628,6 +636,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       rest: (choicePaths.some(path => path.endsWith('.png')) ? '새 그림은' : onlyEditorChoices ? '새 편집본은' : '새 제작 파일은')
         + ' 아직 들어가지 않았습니다. ' + registrationChoiceNotice(choicePaths) }
     : needsChoice && !registrationBlocked ? { word: registrationChoiceNotice(choicePaths), live: true, wrap: true }
+    : showRegistration && migratedAsset === assetKey && !registered
+    ? { word: '등록 기록을 옮겼습니다', rest: '확정한 결과는 아직 게임에 없습니다', live: true, wrap: true }
     : showMigrationNotice ? {
       word: migrationPrompt?.assetKey === assetKey ? migrationPrompt.message : '등록 기록을 새 형식으로 옮깁니다. 게임에서 쓰는 파일은 그대로 둡니다.',
       live: migrationPrompt?.assetKey === assetKey, wrap: true
@@ -843,7 +853,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </details>
       {frame?.sideEnd}
     </div>}
-    foot={canRedo ? <RedoRequest id={reasonId} kind={job.kind} steps={{ redo: redoStep, shown: step }} withFix={!complete && fixInRequest} hasFix={fix !== null} fixLabel={lightFix ? PROP_LIGHT_FIX_TEXT.fixLabel : undefined}
+    foot={canRedo ? <RedoRequest id={reasonId} kind={job.kind} steps={{ redo: redoStep, shown: step }} withFix={!complete && fixInRequest} hasFix={fix !== null} fixLabel={lightFix ? PROP_LIGHT_FIX_LABEL : undefined}
       from={complete ? { stages: redoStages, registered, select: (s) => setRedoTarget(job.steps.find((entry) => s.steps.includes(entry.id))?.id ?? null) } : undefined}
       dropsTouch={dropsTouch} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen} actions={{
         onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, reason),

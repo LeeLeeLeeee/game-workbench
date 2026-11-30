@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
-import type { CharacterSizeReference } from '../../shared/contracts/maker'
+import type { CharacterSizeReference, MakerView } from '../../shared/contracts/maker'
 import { within } from '../infra/pathGuard'
 import { pngThumbnail } from '../infra/pngThumb'
 import {
@@ -400,6 +400,27 @@ export function registeredAssets(gamePath: string): { characterDir: string | nul
     return { name, title: info.displayName ?? name, kind, detail }
   })
   return { characterDir: settings.characterDir, dirExists: charRoot !== null && existsSync(charRoot), assets }
+}
+
+/** Count instances from the rooms installed in the game, including v1 rooms. */
+export function registeredPropRooms(gamePath: string, prop: string): NonNullable<MakerView['propRooms']> {
+  const { characterDir } = readSettings(gamePath)
+  if (characterDir === null) return []
+  const root = resolve(gamePath, characterDir)
+  try {
+    if (!within(realpathSync(root), realpathSync(gamePath))) return []
+    return characterNames(gamePath, root).flatMap(name => {
+      const dir = join(root, name)
+      const info = readAssetInfo(dir)
+      if ((info.kind ?? assetKind(gamePath, name)) !== 'map') return []
+      const room = readPresentation(dir, 'map')
+      if (room?.kind !== 'map' || room.data.view !== 'quarter') return []
+      const count = room.data.props.filter(placement => placement.name === prop).length
+      return count ? [{ name: info.displayName ?? name, count }] : []
+    })
+  } catch {
+    return []
+  }
 }
 
 /**
