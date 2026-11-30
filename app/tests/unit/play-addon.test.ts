@@ -44,7 +44,9 @@ afterEach(() => {
 
 it('sees nothing to update when the game has the app add-on', () => {
   expect(readPlayAddon(game, source)).toMatchObject({ installed: true, old: [], edited: [] })
-  expect(update()).toMatchObject({ ok: true, backup: undefined })
+  const result = update()
+  expect(result).toMatchObject({ ok: true })
+  expect(result.ok && result.backup).toBeUndefined()
 })
 
 it('replaces an add-on from an earlier app version, keeping the whole old folder in the game', () => {
@@ -106,7 +108,8 @@ it('does not write through a linked add-on file', () => {
   writeFileSync(outside, 'extends Node\n')
   rmSync(join(addon, 'map.gd'))
   symlinkSync(outside, join(addon, 'map.gd'))
-  expect(update()).toMatchObject({ ok: false, message: expect.stringContaining('링크') })
+  expect(() => readPlayAddon(game, source)).toThrow('링크')
+  expect(updatePlayAddon(game, source, 'seen before the link')).toMatchObject({ ok: false, message: expect.stringContaining('링크') })
   expect(readFileSync(outside, 'utf8')).toBe('extends Node\n')
 })
 
@@ -118,7 +121,8 @@ it.each(['addons', '.workbench', '.workbench/addon-backups'])('refuses when %s l
   rmSync(join(game, linked), { recursive: true })
   symlinkSync(outside, join(game, linked))
   const before = tree(outside)
-  expect(update()).toMatchObject({ ok: false, message: expect.stringContaining('링크') })
+  expect(() => readPlayAddon(game, source)).toThrow('링크')
+  expect(updatePlayAddon(game, source, 'seen before the link')).toMatchObject({ ok: false, message: expect.stringContaining('링크') })
   expect(tree(outside)).toEqual(before)
 })
 

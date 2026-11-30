@@ -250,7 +250,7 @@ export interface GymApi {
   gymPlayConnect(gameId: string, action: import('../gymPlayConnection').GymPlayConnectionAction): Promise<import('../gymPlayConnection').GymPlayConnectionResult>
   /** The game's addons/workbench_play against the app's, and replacing it with the app's (old files kept in the game). */
   playAddon(gameId: string): Promise<import('../gymPlayConnection').PlayAddonState>
-  playAddonUpdate(gameId: string): Promise<import('../gymPlayConnection').PlayAddonUpdateResult>
+  playAddonUpdate(gameId: string, token: string): Promise<import('../gymPlayConnection').PlayAddonUpdateResult>
   /** A3: the latest agent case report for a skill (에이전트가 찾은 배치). Types in shared/gymAgent.ts. */
   gymSkillAgentReport(gameId: string, skillId: string): Promise<import('../gymAgent').SkillAgentReport | null>
   /** A4: the latest agent play report for a logic-check item (에이전트 보고). */

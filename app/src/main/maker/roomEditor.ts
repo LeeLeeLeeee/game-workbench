@@ -8,6 +8,7 @@ import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
 import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, unsupportedMapVersion, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
+import { addonApi } from '../gym/playAddon'
 import { ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
 import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomPreview, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
@@ -990,7 +991,7 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API): strin
   return sha256(JSON.stringify([loaderApi, roomSceneLayout(map), tiles, walls, props, actors, map.shadowPalette]))
 }
 
-const roomLoaderApi = (loader: string): number => Number(loader.match(/^const LIGHT_API := (\d+)\r?$/m)?.[1] ?? 0)
+const roomLoaderApi = (loader: string): number => addonApi(loader, 'LIGHT_API')
 
 const roomLoaderOldMessage = '게임의 Godot 애드온이 방 밝기와 빛 내는 프롭을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
 

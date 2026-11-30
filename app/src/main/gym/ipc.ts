@@ -96,12 +96,10 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
   })
   const addon = join(repo, 'godot/addons/workbench_play')
   handle('playAddon', (gameId) => readPlayAddon(resolveGame(gameId).path, addon))
-  handle('playAddonUpdate', (gameId): PlayAddonUpdateResult => {
-    try {
-      const backup = updatePlayAddon(resolveGame(gameId).path, addon)
-      ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
-      return { ok: true, backup }
-    } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) } }
+  handle('playAddonUpdate', (gameId, token): PlayAddonUpdateResult => {
+    const result = updatePlayAddon(resolveGame(gameId).path, addon, token)
+    ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
+    return result
   })
   handle('gymSkillBoxParts', (gameId, skill) => skillBoxParts(game(gameId), skill))
   handle('gymProposeSkillBoxes', (gameId, input) => proposeSkillBoxes(game(gameId), input))

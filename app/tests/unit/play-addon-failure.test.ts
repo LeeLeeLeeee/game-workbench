@@ -60,9 +60,9 @@ it('leaves the old add-on whole when a copy fails halfway (astra P1-2)', () => {
 
 it('moves the old add-on back when moving the new one in fails (astra P1-2)', () => {
   const before = tree(addon)
-  let calls = 0
+  // The old folder moves out into its backup, then moving the new one in fails.
   vi.mocked(fs.renameSync).mockImplementation((from, to) => {
-    if (++calls === 2) throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+    if (String(to) === addon && String(from).includes('.workbench_play-update-')) throw Object.assign(new Error('busy'), { code: 'EBUSY' })
     real.renameSync(from, to)
   })
   expect(updatePlayAddon(game, source, readPlayAddon(game, source).token)).toMatchObject({ ok: false })
