@@ -261,10 +261,13 @@ export function listFinishedMaterials(store: MaterialSources): FinishedMaterial[
 
 function mapProblems(store: MapAssetSources, spec: SpecFile): Problem[] {
   if (spec.kind !== 'map') return []
-  const available = mapAssetChoices(listMapAssets(store), spec.map)
+  const requested = new Set(MAP_ASSET_FIELDS.flatMap(({ key }) => spec.map[key] ?? []))
+  if (!requested.size) return []
+  const makerNames = new Set(store.listChars())
+  const available = mapAssetChoices(listMapAssets(store, [...requested].filter((name) => makerNames.has(name))), spec.map)
   const missing = MAP_ASSET_FIELDS.flatMap(({ key }) =>
     (spec.map[key] ?? []).filter((name) => !available[key].some((asset) => asset.name === name)))
-  return missing.map((name) => ({ field: 'map', message: store.listChars().includes(name)
+  return missing.map((name) => ({ field: 'map', message: makerNames.has(name)
     ? `${name}을 다시 완성한 뒤 다시 요청하세요.`
     : `${name}이 없어 이 맵을 이어 만들 수 없습니다. 같은 이름으로 다시 만들어 완성하거나 새 맵을 만드세요.` }))
 }
