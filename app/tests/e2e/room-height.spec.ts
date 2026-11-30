@@ -391,3 +391,32 @@ test('an actor the game frees (an enemy that dies) leaves the loader without scr
     rmSync(game, { recursive: true, force: true })
   }
 })
+
+test('a picture whose offset or position the game changes after add_actor is lifted from the new value (W7-B1)', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  const fixture = join(app, 'tests/fixtures/height-room')
+  const game = mkdtempSync(join(tmpdir(), 'wb-actor-offset-'))
+  try {
+    writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Actor offset"\n')
+    cpSync(join(app, '../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
+    cpSync(join(app, 'tests/fixtures/actor-offset.gd'), join(game, 'actor-offset.gd'))
+    mkdirSync(join(game, 'room'))
+    const map = JSON.parse(readFileSync(join(fixture, 'map.json'), 'utf8'))
+    cpSync(join(fixture, 'map.json'), join(game, 'room/map.json'))
+    writeFileSync(join(game, 'room/map-ground.png'), png(map.ground.size[0], map.ground.size[1], GROUND))
+    const { stdout, stderr } = await promisify(execFile)(godot, ['--headless', '--path', game, '--script', 'res://actor-offset.gd', '--',
+      'res://room'], { timeout: 30_000 })
+    expect(stderr).not.toMatch(/SCRIPT ERROR/)
+    const got = JSON.parse(stdout.split('RESULT ')[1]) as { opened: boolean; lift: number; rows: [number, number][] }
+    expect(got.opened).toBe(true)
+    // Cell (7, 5) is one step (16px) up: the picture goes 8px down to sort and is drawn 24px up from there.
+    expect(got.lift).toBe(24)
+    const [first, motion, bob, ground] = got.rows
+    expect(first).toEqual([8, -10 - 24])
+    expect(motion).toEqual([8, -20 - 24])
+    expect(bob).toEqual([11, -20 - 24])
+    expect(ground).toEqual([3, -20])
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})

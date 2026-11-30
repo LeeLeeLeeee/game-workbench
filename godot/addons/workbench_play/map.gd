@@ -1113,6 +1113,12 @@ func _lift(actor: Node2D) -> void:
 	if not is_instance_valid(picture):
 		_lifted.erase(actor)
 		return
+	# A game may set the picture's position or offset itself after add_actor (a new motion with another frame height):
+	# what differs from what the loader wrote last time is the game's new base (W7-B1).
+	if entry.has("wrote_position") and picture.position != entry.wrote_position:
+		entry.position = picture.position
+	if entry.has("wrote_offset") and picture.get("offset") != entry.wrote_offset:
+		entry.offset = picture.get("offset")
 	var height := height_at(actor.position)
 	var sort := height * HEIGHT_SORT_RATIO
 	# Both moves are room pixels; the root and the picture may be scaled or turned (review P2-6).
@@ -1121,6 +1127,8 @@ func _lift(actor: Node2D) -> void:
 	var own := picture.transform
 	own.origin = Vector2.ZERO
 	picture.set("offset", entry.offset - (to_parent * own).affine_inverse().basis_xform(Vector2(0, height + sort)))
+	entry.wrote_position = picture.position
+	entry.wrote_offset = picture.get("offset")
 
 ## The y the room sorts an actor by: its ground y, plus half the floor height for a lifted actor.
 func _actor_sort(actor: Node2D) -> float:
