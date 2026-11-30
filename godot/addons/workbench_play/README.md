@@ -63,4 +63,6 @@ func workbench_combat_case(case: Dictionary, skill_path: String,
 
 쿼터뷰 방에서는 `add_actor`로 넣은 인물이 벽이나 프롭에 가려지면 가려진 부분을 옅은 하늘색 실루엣으로 그 위에 겹쳐 그립니다. 인물이 `Sprite2D`나 `AnimatedSprite2D`이거나 그런 자식 노드를 가질 때만 그리고, 그 노드의 그림, 프레임, 뒤집기, `modulate`를 매 프레임 따라갑니다. 로더는 화면 색과 "이 로더가 만든 빛을 받은 인물 색"을 비교해 가려진 곳을 찾습니다. 그래서 게임이 따로 빛을 더하거나 인물에 색을 바꾸는 셰이더를 붙이면 보이는 부분까지 실루엣이 될 수 있습니다. 그런 인물은 `set_meta("workbench_silhouette", false)`로 빼고, 방 전체는 옵션 `silhouettes: false`로 끕니다.
 
+쿼터뷰 방은 바닥 그림을 42% 밝기로 둘레 여덟 방향에 이어 그려, 방 밖이 빈 어둠 대신 어두운 바닥으로 보입니다. 카메라 범위(`camera_bounds`)는 바뀌지 않습니다. 옵션 `outside_floor: false`로 끕니다.
+
 `exit_at(발밑)`은 그 칸의 출구 ID를 돌려줍니다. 게임에서 문까지 거리를 재면 `exit_spot(id)`의 위치를 씁니다. 문이 열릴 때 `set_exit_open(id, true)`로 문틀을 바꿉니다. 출구 ID가 없으면 `exit_at`은 빈 문자열, `exit_spot`은 `Vector2.ZERO`입니다. 꼬리표가 없을 때 `spot`도 `Vector2.ZERO`입니다.

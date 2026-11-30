@@ -6,6 +6,7 @@ import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomMapM
 import { renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
 import { shadeRoomGround } from '../../../shared/maker/shadow'
+import { roomOutsideFloor } from '../../../shared/maker/roomLight'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, ViewBar } from '../../ui'
@@ -818,6 +819,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const displayed = transient === map ? sprites : roomSprites(transient, initial.props, initial.actors, openExits, wallSprites)
   const shadedGround = useMemo(() => shadeRoomGround(background, transient, initial.props, displayed),
     [background, transient, initial.props, displayed])
+  const stageGround = useMemo(() => roomOutsideFloor(shadedGround, map, background),
+    [shadedGround, map.view, map.size, map.tileSize, background])
   const highlight = ghost?.selected ?? (moving ? drag?.item : item)
   const referenceHeight = tool === 'place' ? initial.characterReferenceHeight : undefined
   const guideActor = referenceHeight !== undefined && highlight?.kind === 'actor' ? transient.actors[highlight.index] : undefined
@@ -1076,7 +1079,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         <div className="room-stage">
           <div className="room-stage-pad" style={{ paddingTop: Math.max(40, tallestWall * zoom, (referenceHeight ?? 0) * zoom) }}>
             <div className="room-board" style={{ width: width * zoom, height: height * zoom }}>
-              {!showOriginal && <RoomBitmap image={shadedGround} zoom={zoom} at={[0, 0]} />}
+              {!showOriginal && <RoomBitmap image={stageGround} zoom={zoom} at={[0, 0]} />}
               {!showOriginal && displayed.map((sprite) => <RoomBitmap key={`${sprite.kind}:${sprite.index}`} image={sprite.prop.image}
                 zoom={zoom} at={[sprite.x, sprite.y]} size={[sprite.width, sprite.height]} />)}
               {!showOriginal && displayed.map(({ prop, at, x, y, scale, kind, index }) => {

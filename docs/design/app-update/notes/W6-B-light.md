@@ -53,3 +53,27 @@
 **남은 것.** 빛과 함께 쓰는 경우의 시험은 B3에서 더함. 게임이 따로 단 빛이나 색 셰이더는 로더가 모름(README에 적음).
 
 **손댄 파일.** `godot/addons/workbench_play/map.gd`, `room_preview.gd`, `README.md`, `app/tests/e2e/room-silhouette.spec.ts`, `docs/design/app-update/notes/W6-B-light.md`.
+
+**덧붙임(B1).** 실루엣 때문에 `room-editor.spec.ts`의 Godot 캡처 기대값 세 곳(바위 뒤 기사, 벽 뒤 인물 북·서, 닫힌 문틀 뒤 인물)이 바뀜. 가려진 자리는 이제 "하늘색 60% + 가린 것의 색"이라 기대값을 `silhouetteOver(색)`으로 고침(커밋 따로). 앱 무대 쪽 기대값은 그대로.
+
+# W6-B (나) 2 · 방 밖 바닥
+
+**문제.** 둘레 앞 낮은 벽이 빈 어둠 위 낭떠러지처럼 보임(Wave 5 끝 확인 다듬기 4). 사용자 선택: 방 밖 바닥.
+
+**원인.** 방 밖은 Godot 배경색, 앱 무대는 투명이라 낮은 벽 아래가 끊겨 보임.
+
+**바꾼 것.**
+- `map.gd` `_build_outside_floor`: 쿼터뷰 방의 바닥 그림을 CPU에서 42%로 어둡게 만든 텍스처를 둘레 여덟 방향에 z −4로 놓음. 옵션 `outside_floor`(기본 true). 카메라 범위 계산에서 뺌(`workbench_outside_floor` 메타).
+- GPU `modulate`로 어둡게 하면 앱과 1씩 어긋남: 0–255 회색에 `modulate 0.42`를 곱해 찍어 보니 55개 값이 `round(v × 0.42)`와 1 다름(대략 `floor(v × 0.4212 + 0.13)`). 그래서 Godot도 CPU에서 `roundi(v × 0.42)`로 만듦.
+- `app/src/shared/maker/roomLight.ts`(새 파일) `roomOutsideFloor`, `roomLightRules.json`(새 파일, `outsideFloor: 0.42`). `RoomEditor.tsx`는 무대 바닥 한 줄(`stageGround`)만 바꿈.
+- 애드온 README.
+
+**테스트.**
+- `npx playwright test room-light.spec.ts` → 1 통과(앱 계산과 Godot 캡처 224×112 픽셀 전부 같음).
+- `npx vitest run tests/unit/room-light.test.ts` → 2 통과(상수 일치, 빈 모서리만 채움).
+- `npx electron-vite build && npx playwright test room-editor.spec.ts room-shadow.spec.ts room-light.spec.ts room-silhouette.spec.ts --grep-invert "gym:"` → 처음 29 통과, 2 실패(B1 실루엣 기대값, 위 덧붙임에서 고침), 1 건너뜀. 고친 뒤 두 시험 다시 돌려 통과.
+- `npx vitest run tests/unit/room-editor.test.ts tests/unit/room-ground.test.ts` → 58 통과. `npm run typecheck` 통과.
+
+**남은 것.** `map.py`의 `map-preview.png`(목록 그림)에는 방 밖 바닥을 넣지 않음(A 범위, 목록 그림이라 일치 대상 아님).
+
+**손댄 파일.** `godot/addons/workbench_play/map.gd`, `README.md`, `app/src/shared/maker/roomLight.ts`, `roomLightRules.json`, `app/src/renderer/assets/maker/RoomEditor.tsx`, `app/tests/e2e/room-light.spec.ts`, `app/tests/unit/room-light.test.ts`, `docs/design/app-update/notes/W6-B-light.md`.

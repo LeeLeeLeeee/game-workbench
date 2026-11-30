@@ -10,6 +10,9 @@ const SHADOW_WIDTH_RATIO := 0.75
 const SHADOW_HEIGHT_RATIO := 0.5
 const SHADOW_LUMA := Vector3i(2126, 7152, 722)
 const SHADOW_FOOTPRINT := &"workbench_shadow_footprint"
+# Kept in sync with app/src/shared/maker/roomLightRules.json by the room light rule test.
+const OUTSIDE_FLOOR := 0.42
+const OUTSIDE := &"workbench_outside_floor"
 const ACTOR := &"workbench_actor"
 ## Set this meta to false on an actor to keep its hidden parts hidden.
 const SILHOUETTE := &"workbench_silhouette"
@@ -111,6 +114,8 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	floor_sprite.texture = ground
 	floor_sprite.z_index = -3
 	_add_room_node(floor_sprite)
+	if view == "quarter" and options.get("outside_floor", true):
+		_build_outside_floor(ground)
 	if view == "quarter":
 		_build_shadows(ground, data, options)
 		_build_walls(data)
@@ -299,12 +304,46 @@ func camera_bounds(ground_size: Vector2) -> Rect2:
 	var top := _wall_top
 	for node in _room_nodes:
 		var sprite := node as Sprite2D
-		if sprite != null and sprite.texture != null:
+		if sprite != null and sprite.texture != null and not sprite.has_meta(OUTSIDE):
 			top = minf(top, (sprite.transform * sprite.get_rect()).position.y)
 	# Leave one pixel above artwork at the upper clamp.
 	if top < 0.0:
 		top -= 1.0
 	return Rect2(global_position + Vector2(0, top), ground_size - Vector2(0, top))
+
+## The floor continues, darker, in the eight rooms around this one, so front low walls stand on ground instead of a drop.
+func _build_outside_floor(ground: Texture2D) -> void:
+	var source := ground.get_image()
+	if source == null or source.is_empty() or (source.is_compressed() and source.decompress() != OK):
+		return
+	source.convert(Image.FORMAT_RGBA8)
+	# Darken on the CPU: the app stage rounds the same way, while a GPU modulate rounds differently.
+	var dark := Image.create_empty(source.get_width(), source.get_height(), false, Image.FORMAT_RGBA8)
+	var mapped: Dictionary[Color, Color] = {}
+	for y in source.get_height():
+		for x in source.get_width():
+			var pixel := source.get_pixel(x, y)
+			if pixel.a8 == 0:
+				continue
+			if not mapped.has(pixel):
+				mapped[pixel] = Color8(roundi(pixel.r8 * OUTSIDE_FLOOR), roundi(pixel.g8 * OUTSIDE_FLOOR), roundi(pixel.b8 * OUTSIDE_FLOOR), pixel.a8)
+			dark.set_pixel(x, y, mapped[pixel])
+	var texture := ImageTexture.create_from_image(dark)
+	var step_x := Vector2(size.x * tile_size / 2.0, size.x * tile_size / 4.0)
+	var step_y := Vector2(-size.y * tile_size / 2.0, size.y * tile_size / 4.0)
+	for i in range(-1, 2):
+		for j in range(-1, 2):
+			if i == 0 and j == 0:
+				continue
+			var copy := Sprite2D.new()
+			copy.name = "OutsideFloor"
+			copy.centered = false
+			copy.texture = texture
+			copy.position = step_x * i + step_y * j
+			copy.z_index = -4
+			# The camera keeps to the room; the outside floor only fills what it already shows.
+			copy.set_meta(OUTSIDE, true)
+			_add_room_node(copy)
 
 func _build_shadows(ground: Texture2D, data: Dictionary, options: Dictionary) -> void:
 	if not options.get("shadows", true):
