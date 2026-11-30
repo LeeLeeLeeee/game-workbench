@@ -1,8 +1,8 @@
 # 앱 업데이트 공통 지시 (리드 claude-b)
 
-지금 묶음: Wave 5(`plan-wave5.md`). 지난 묶음의 계획은 `plan.md`, `plan-wave2.md`, `plan-wave3.md`, `plan-wave4.md`입니다.
+지금 묶음: Wave 6(`plan-wave6.md`). 지난 묶음의 계획은 `plan.md`, `plan-wave2.md`부터 `plan-wave5.md`까지입니다.
 
-계획: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/plan-wave5.md`
+계획: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/plan-wave6.md`
 맵·벽·배치 설계: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/map-wall/design.md` (7절이 단계표)
 등록 소유권 설계: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/registration/ownership.md` (7절이 단계표)
 남은 일 목록: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/followups.md`
@@ -16,7 +16,8 @@
 - TypeScript에 `any`를 쓰지 않습니다. 불가피하면 `unknown`과 주석을 씁니다. 중첩 if 대신 early return을 씁니다.
 - 받은 일만 합니다. 손대야 할 파일이 다른 작업의 범위(아래 "다른 자리의 범위")와 겹치면 고치지 말고 보고에 적습니다.
 - push, 브랜치 삭제, 파일 대량 삭제를 하지 않습니다. 권한이나 샌드박스에 막히면 돌아가지 말고, 무엇이 막혔는지 보고하고 멈춥니다.
-- **git add와 commit은 하지 않습니다.** 샌드박스가 `.git` 쓰기를 막습니다. 작업(단계)마다 노트 끝에 손댄 파일 목록을 정확히 적으면 리드가 그 파일만 골라 작업마다 커밋합니다. 한 작업을 끝내면 다음 작업으로 넘어가기 전에 노트를 먼저 완성합니다.
+- **커밋은 직접 합니다(Wave 5부터).** 팀 창은 샌드박스 없이 돌아 `.git`에 쓸 수 있습니다. 받은 브랜치에만, 작업(단계)마다 따로 커밋합니다. 한 작업을 끝내면 다음 작업으로 넘어가기 전에 노트를 먼저 완성합니다. 샌드박스가 없으니 받은 범위 밖의 파일과 되돌리기 어려운 명령은 더 조심합니다.
+- 확인용 앱을 띄울 때 앱 설정(user-data)에는 게임 복사본만 넣습니다. 앱은 설정에 있는 모든 게임 폴더에 파일을 씁니다(Wave 5 끝에 원본의 `host.json`이 바뀐 일).
 
 ## 테스트
 
@@ -28,7 +29,7 @@
 
 ## 남길 것
 
-- 단계마다 `docs/design/app-update/notes/W5-<줄><단계>.md`(예: `W5-A6.md`, `W5-C3b.md`)를 worktree에 씁니다. 한국어로, 짧게: 문제(G-번호), 원인(파일:줄), 바꾼 것, 테스트(명령과 결과), 남은 것, 손댄 파일 목록.
+- 단계마다 `docs/design/app-update/notes/W6-<줄><단계>.md`(예: `W6-A7.md`, `W6-C5.md`)를 worktree에 씁니다. 한국어로, 짧게: 문제(G-번호), 원인(파일:줄), 바꾼 것, 테스트(명령과 결과), 남은 것, 손댄 파일 목록.
 - 맡은 작업을 모두 끝내면 마지막 답으로 작업별 커밋 해시, 테스트 결과, 남은 문제를 한국어로 짧게 적습니다.
 
 ## 무엇까지 대비하나 (Wave 3에서 정함)
@@ -42,8 +43,8 @@
 
 ## 다른 자리의 범위 (겹치지 않게)
 
-- 구현 A(worktree `game-workbench-w5-a`, 브랜치 `app/w5-a`): 방 편집의 놓기(6단계), 맵의 벽(9단계), 재료 고르기와 여러 방(10단계). 주로 `app/src/shared/maker/room*.ts`, `map.ts`, `app/src/main/maker/roomEditor.ts`, `roomResources.ts`, `app/src/renderer/assets/maker/RoomEditor.tsx`, `tools/make/map.py`, `godot/addons/workbench_play/map.gd`.
-- 구현 B(worktree `game-workbench-w5-b`, 브랜치 `app/w5-b`): 벽 세트 새 에셋 종류 `wall`(8단계). 새 파일 위주: `tools/make/kinds/` 아래 벽 처리, 종류 등록, 제작 화면의 벽 단계. 벽 조각 파일 형식(`wall.json`)은 설계 2-6절과 3단계 시험 방(`tools/make/tests/map_wall/wall_fixture.py`)을 따릅니다. 맵 파일과 방 편집 코드는 고치지 않습니다.
-- 구현 C(worktree `game-workbench-w5-c`, 브랜치 `app/w5-c`): 등록 자동 복구(3b), 나머지 정적 에셋의 v2 등록(4단계), 맵 다시 넣기 거절 풀기. 주로 `app/src/main/assets/registration*.ts`, `transfer.ts`, `materialRegistration.ts`, 할 일 판정.
-- A와 B는 `wall.json`을 함께 씁니다. 형식을 바꿔야 하면 고치지 말고 리드에게 알립니다. A와 C는 맵 등록에서 만납니다. A는 "게임에 넣기"가 부르는 등록 함수를 고치지 않고, C는 방 편집 화면을 고치지 않습니다.
+- 구현 A(worktree `game-workbench-w6-a`, 브랜치 `app/w6-a`): 바닥 타일 변형(맵 설계 7단계)과 Wave 5에서 넘긴 방 편집 일. 주로 `tools/make/tileset.py`, `tools/make/map_geometry.py`, `app/src/shared/maker/tilesetRules.json`, 타일셋 마무리 화면, `app/src/shared/maker/room*.ts`, `roomEditor.ts`, `RoomEditor.tsx`.
+- 구현 C(worktree `game-workbench-w6-c`, 브랜치 `app/w6-c`): 캐릭터 등록 v2(등록 설계 7절 5–7단계). 주로 `app/src/main/assets/registration*.ts`, `transfer.ts`, `staticRegistration.ts`의 캐릭터 쪽, 할 일 판정.
+- 설계와 실험 B(worktree `game-workbench-w6-b`, 브랜치 `app/w6-b`): 높이와 빛. 처음에는 설계 문서(`docs/design/light-height/`)와 실험(복사본 게임, 실험 스크립트)만. 구현은 사용자가 방식을 고른 뒤 리드가 범위를 정해 줍니다. `godot/addons/workbench_play/map.gd`는 A도 볼 수 있으니 고치기 전에 리드에게 알립니다.
+- A와 C는 등록에서 만납니다. A는 "게임에 넣기"가 부르는 등록 함수를 고치지 않고, C는 방 편집과 타일셋 화면을 고치지 않습니다.
 - 같은 파일을 고쳐야 하면 고치지 말고 리드에게 알립니다.
