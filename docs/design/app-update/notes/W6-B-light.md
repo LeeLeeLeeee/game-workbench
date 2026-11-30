@@ -245,3 +245,13 @@ P2-2(등록 검사, `staticRegistration.ts`)는 리드 조정대로 C가 함. �
 **남은 것.** 공동 시험 파일(A의 `cf3e7e1`)의 기대값 대조는 다음 커밋. 계단 위 그림자는 줄마다 한 높이라 디딤판 경계에서 1px 어긋날 수 있음. 게임 쪽에서 `add_actor`에 그림이 아닌 노드를 넘기면 들어 올리지 않음.
 
 **손댄 파일.** `godot/addons/workbench_play/map.gd`, `room_preview.gd`, `app/tests/e2e/room-height.spec.ts`, 이 노트.
+
+# W6-B 높이 4 · 공동 시험 파일 대조
+
+A의 `cf3e7e1`(app/w6-a2)은 A 브랜치에만 있는 파일(`roomHeight.ts`, `map_height.py`, A 노트)을 함께 고쳐 이 브랜치에 체리픽하면 충돌함. 그래서 체리픽은 되돌리고 그 커밋에서 `app/tests/fixtures/height-room/{map.json,map-18.json,expected.json}` 세 파일만 꺼냄(`git checkout cf3e7e1 -- …`, 내용은 같음). 병합 때 같은 파일로 합쳐짐.
+
+`map.gd`에 `closed_edge_cells()`(칸 쌍)와 `HeightPiece.tread_tops()`(디딤판 윗면, 높은 것부터)를 더하고, `app/tests/fixtures/height-fixture.gd`가 두 방을 로더로 열어 기대값 항목을 그대로 냄. `room-height.spec.ts`의 새 시험이 `expected.json`과 비교: 닫힌 변 12개(순서까지), 높이 표본 5개, 이동 8쌍 양방향, 인물 4명의 보이는 발·높이·그림자 원점·정렬 y, 그리는 순서 7개, 18px 계단 디딤판 4장(높이 9·7·5·2와 꼭짓점). **모두 일치, 차이 없음.**
+
+**테스트.** `npx playwright test room-height.spec.ts` → 5 통과.
+
+**손댄 파일.** `godot/addons/workbench_play/map.gd`, `app/tests/fixtures/height-fixture.gd`, `app/tests/fixtures/height-room/`(A의 파일 그대로), `app/tests/e2e/room-height.spec.ts`, 이 노트.

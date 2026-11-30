@@ -89,6 +89,7 @@ var _levels: Array[PackedByteArray] = []
 var _stairs: Dictionary[Vector2i, String] = {}
 var _height_step := 0
 var _closed_edges: Array[PackedVector2Array] = []
+var _closed_edge_cells: Array = []
 var _height_pieces: Array[HeightPiece] = []
 var _lifted: Dictionary[Node2D, Dictionary] = {}
 
@@ -254,6 +255,10 @@ func can_move(from: Vector2, to: Vector2) -> bool:
 		cell = next
 		i += 1
 	return true
+
+## The closed edges as cell pairs [[x, y], [x', y']], in row order (the shared fixture's form).
+func closed_edge_cells() -> Array:
+	return _closed_edge_cells.duplicate(true)
 
 ## Segments (room points) of the closed edges between two walkable cells: cliffs and stair sides.
 func closed_edges() -> Array[PackedVector2Array]:
@@ -880,6 +885,7 @@ func _read_heights(data: Dictionary) -> void:
 	_levels.clear()
 	_stairs.clear()
 	_closed_edges.clear()
+	_closed_edge_cells.clear()
 	_height_step = int(tile_size * HEIGHT_STEP_RATIO)
 	for row: String in data.get("heights", []):
 		var levels := PackedByteArray()
@@ -899,6 +905,7 @@ func _read_heights(data: Dictionary) -> void:
 					# The shared edge runs between the corners of a at local (1, 0)–(1, 1) or (0, 1)–(1, 1).
 					var start := Vector2(a) + (Vector2(1, 0) if side.x == 1 else Vector2(0, 1))
 					_closed_edges.append(PackedVector2Array([_project(start), _project(Vector2(a) + Vector2.ONE)]))
+					_closed_edge_cells.append([[a.x, a.y], [b.x, b.y]])
 
 func _level(cell: Vector2i) -> int:
 	if _levels.is_empty() or not Rect2i(Vector2i.ZERO, size).has_point(cell):
@@ -1063,6 +1070,20 @@ class HeightPiece extends Node2D:
 
 	func _p(u: float, v: float, h: float) -> Vector2:
 		return room._project(Vector2(cell) + Vector2(u, v), h)
+
+	## The tread tops of a stair, back (highest) first: [{height, points}] in room points (the shared fixture's treads).
+	func tread_tops() -> Array:
+		var tops := []
+		var step: int = room._height_step
+		var treads: int = room.HEIGHT_TREADS
+		var bottom: int = room._level(cell) * step
+		for i in range(treads, 0, -1):
+			var high := bottom + floori(i * step / float(treads) + 0.5)
+			var near := 1.0 - (i - 1) / float(treads)
+			var far := 1.0 - i / float(treads)
+			var corners := [Vector2(0, far), Vector2(1, far), Vector2(1, near), Vector2(0, near)] if stair == "N" else [Vector2(far, 0), Vector2(near, 0), Vector2(near, 1), Vector2(far, 1)]
+			tops.append({"height": high, "points": corners.map(func(c: Vector2) -> Array: var p := _p(c.x, c.y, high); return [p.x, p.y])})
+		return tops
 
 	func paint(canvas: CanvasItem, shift: Vector2) -> void:
 		var step: int = room._height_step

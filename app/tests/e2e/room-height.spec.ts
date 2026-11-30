@@ -165,3 +165,37 @@ test('the raised cell hides the feet of a hero behind it and shows a silhouette 
   const front = await captureRaised([3, 4], ['silhouettes = false'])
   expect(at(front, 116, 50)).toEqual(HERO)
 })
+
+test('the loader gives the shared height fixture\'s expected values (app/tests/fixtures/height-room)', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  const fixture = join(app, 'tests/fixtures/height-room')
+  const expected = JSON.parse(readFileSync(join(fixture, 'expected.json'), 'utf8'))
+  const game = mkdtempSync(join(tmpdir(), 'wb-height-fixture-'))
+  try {
+    writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Height fixture"\n')
+    cpSync(join(app, '../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
+    cpSync(join(app, 'tests/fixtures/height-fixture.gd'), join(game, 'height-fixture.gd'))
+    cpSync(join(fixture, 'expected.json'), join(game, 'expected.json'))
+    for (const [folder, file] of [['room32', 'map.json'], ['room18', 'map-18.json']]) {
+      mkdirSync(join(game, folder))
+      const map = JSON.parse(readFileSync(join(fixture, file), 'utf8'))
+      cpSync(join(fixture, file), join(game, folder, 'map.json'))
+      writeFileSync(join(game, folder, 'map-ground.png'), png(map.ground.size[0], map.ground.size[1], GROUND))
+    }
+    const { stdout, stderr } = await promisify(execFile)(godot, ['--headless', '--path', game, '--script', 'res://height-fixture.gd'], { timeout: 30_000 })
+    expect(stderr).not.toMatch(/SCRIPT ERROR/)
+    const got = JSON.parse(stdout.split('RESULT ')[1])
+    expect([got.opened, got.opened18]).toEqual([true, true])
+    expect(got.closedEdges).toEqual(expected.closedEdges)
+    expect(got.heightSamples).toEqual(expected.heightSamples)
+    for (const move of got.movements) {
+      const want = expected.movements.find((m: { from: number[]; to: number[] }) => m.from.join() === move.from.join() && m.to.join() === move.to.join())
+      expect([move.open, move.back], `${move.from} → ${move.to}`).toEqual([want.open, want.open])
+    }
+    expect(got.actors32).toEqual(expected.actors32)
+    expect(got.drawingOrder32).toEqual(expected.drawingOrder32)
+    expect(got.treads18).toEqual(expected.treads18)
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})
