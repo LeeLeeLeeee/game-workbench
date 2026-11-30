@@ -110,7 +110,7 @@ describe('1. an automatic start that fails', () => {
     expect(m.ipc.runOf(target('potion'))).toMatchObject({ state: 'failed', reason: '에이전트를 시작하지 못했습니다: Claude Code(claude)를 찾지 못했습니다.' })
     expect(todoItem('potion')).toMatchObject({ group: 'stopped', task: expect.stringContaining('에이전트를 시작하지 못했습니다: Claude Code(claude)를 찾지 못했습니다') })
     expect(todoItem('potion')?.task).not.toContain('권한이 없어')
-    // The asset list card says the same (멈춤 with that reason).
+    // The asset list puts this reason under 문제 있음.
     expect(m.overview.assetOverview('g', game, m.ipc.runOf, undefined, true).makes.find((r) => r.char === 'potion'))
       .toMatchObject({ state: 'stopped', task: expect.stringContaining('에이전트를 시작하지 못했습니다') })
   })
