@@ -380,6 +380,7 @@ export function PartEditBar({ edit, rig }: { edit: PartEdit; rig: PartRig }) {
 }
 
 interface ControlsProps {
+  changes?: Record<string, string>
   data: PartReviewData
   pinned: string | null
   onHover: (name: string | null) => void
@@ -418,7 +419,7 @@ export const PART_CONTROLS_HELP = {
 } as const
 
 /** The parts list, 부위 고치기 and the suspect cells; their how-to sentences are in "?" (PART_CONTROLS_HELP). */
-export function PartReviewControls({ data, pinned, onHover, onPin, onFixPart, onSuggest, onSuspect, edit }: ControlsProps) {
+export function PartReviewControls({ changes, data, pinned, onHover, onPin, onFixPart, onSuggest, onSuspect, edit }: ControlsProps) {
   const suspectCells = (name: string): number => data.checks.suspects.filter((s) => s.part === name).reduce((n, s) => n + s.cells.length, 0)
   return <div className="mk-part-controls">
     <section aria-label="부위 목록">
@@ -432,6 +433,7 @@ export function PartReviewControls({ data, pinned, onHover, onPin, onFixPart, on
             onPointerEnter={() => onHover(p.name)} onPointerLeave={() => onHover(null)} onFocus={() => onHover(p.name)} onBlur={() => onHover(null)}
             onClick={() => onPin(p.name)}>
             <span className="mk-part-swatch" style={{ background: partColour(i) }} aria-hidden="true" />{partLabel(p.name)}
+            {changes?.[p.name] && <span className="mk-part-flag">{changes[p.name]}</span>}
             {empty && <span className="mk-part-flag">빈 부위</span>}
             {suspects > 0 && <span className="mk-part-flag">섞인 듯한 칸 {suspects}</span>}
           </Button>

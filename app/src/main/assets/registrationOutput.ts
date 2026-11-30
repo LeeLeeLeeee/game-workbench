@@ -120,6 +120,30 @@ export function characterMotionSheets(game: string, dir: string) {
     .filter(motion => motion !== '기준그림').sort()
 }
 
+export function characterMotionNames(layout: unknown, sheets: readonly string[]) {
+  const motions = isRecord(layout) && layout.version === 1 && isRecord(layout.motions) ? Object.keys(layout.motions) : []
+  return [...new Set([...motions, ...sheets])].filter(name => name !== '기준그림').sort()
+}
+
+export function characterBasisProblem(motions: readonly string[]) {
+  return motions.length ? `기준 그림이 바뀌어 다시 넣을 수 없습니다. 영향받는 동작은 ${motions.join(', ')}입니다.` : undefined
+}
+
+export function changedPngPixels(current: Buffer, next: Buffer): number | null | undefined {
+  try {
+    const before = PNG.sync.read(current)
+    const after = PNG.sync.read(next)
+    if (before.width !== after.width || before.height !== after.height) return null
+    let changed = 0
+    for (let offset = 0; offset < before.data.length; offset += 4) {
+      if (before.data.readUInt32LE(offset) !== after.data.readUInt32LE(offset)) changed++
+    }
+    return changed
+  } catch {
+    return undefined
+  }
+}
+
 export const CHARACTER_RIG = '06-parts/rig.json'
 
 export function rigPartNames(rig: unknown) {

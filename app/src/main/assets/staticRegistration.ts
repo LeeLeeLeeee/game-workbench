@@ -13,7 +13,7 @@ import { makeDisplayName } from '../maker/management'
 import { isRecord } from '../workbench'
 import { parseMotionLayout, readAssetLayout } from './layout'
 import {
-  CHARACTER_RIG, characterMotionSheets, compareRegistration, contractPathProblem, emptyRegistrationDirectory, hasTilesetVariants, hasV2Registration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths,
+  CHARACTER_RIG, characterBasisProblem, characterMotionNames, characterMotionSheets, compareRegistration, contractPathProblem, emptyRegistrationDirectory, hasTilesetVariants, hasV2Registration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths,
   readImage, registrationBytes, registrationHash, registrationJson, registrationPath, rigPartNames, TILESET_VARIANTS, WALL_EXPORTS, type FileState
 } from './registrationOutput'
 import {
@@ -490,14 +490,14 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         (targetMotions?.['map-ground'] !== undefined || (destination !== 'existing' && makerMotions['map-ground'] !== undefined))) {
       images.set('map-ground', imageAt('map-ground.png'))
     }
+    const existingCharacterMotions = (sheets = characterMotionSheets(game, dir)) => characterMotionNames(targetLayout, sheets)
     const protectCharacterBasis = (current: string | null, installed: string | null, next: string | null) => {
       if (kind !== 'character' || next === installed || (installed === null && next === current)) return
       basisMotionSheets = characterMotionSheets(game, dir)
-      const motions = [...new Set([...Object.keys(targetMotions ?? {}), ...basisMotionSheets])]
-        .filter(motion => motion !== '기준그림').sort()
-      if (motions.length) {
+      const problem = characterBasisProblem(existingCharacterMotions(basisMotionSheets))
+      if (problem) {
         preview.nextAction = 'restore-character-basis'
-        throw new Error(`기준 그림이 바뀌어 다시 넣을 수 없습니다. 영향받는 동작은 ${motions.join(', ')}입니다.`)
+        throw new Error(problem)
       }
     }
     const variantsMotion = targetMotions?.variants
@@ -612,6 +612,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       }
       addMarker()
       preview.state = 'migrate'
+      if (kind === 'character') preview.characterMotions = existingCharacterMotions()
       preview.reason = '게임 파일을 그대로 두고 확인한 경로를 등록 기록에 인수합니다.'
       showMissingCharacterPoses()
     } else if (previous) {
@@ -999,6 +1000,10 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         throw new Error('제작 화면에서 05를 다시 실행해 확인한 통행을 제작본에 반영하세요.')
       }
       checked.set(path, bytes === null ? null : sha256(bytes))
+    }
+    if (partsCharacter && previous && writes.some(file => file.path.startsWith('06-parts/layers/'))) {
+      const motions = existingCharacterMotions()
+      if (motions.length) preview.partMotionNotice = `이미 만든 동작 ${motions.join(', ')}에는 바뀐 부위가 반영되지 않습니다. 반영하려면 그 동작을 다시 만드세요.`
     }
     return finish()
   } catch (error) {

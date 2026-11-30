@@ -2174,3 +2174,22 @@
 .mk-registration-pictures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-block: 8px; }
 .mk-registration-pictures figure { display: grid; justify-items: center; gap: 4px; margin: 0; text-align: center; }
 .mk-registration-pictures img { width: 100%; height: 88px; object-fit: contain; image-rendering: pixelated; background: var(--midnight); }
+
+.screen-head:has(.mk-basis-confirm) {
+  height: auto;
+  min-height: 72px;
+  padding-block: 8px;
+}
+
+.mk-basis-confirm {
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+  max-width: min(57vw, 520px);
+}
+
+.mk-basis-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

@@ -24,8 +24,8 @@ export type MakerActionResult = { ok: true; autoRun?: AutoRun; register?: MakerR
 
 export type MakerRegistrationBackup = { path: string; backup: string }
 
-export type MakerRegistrationResult = { ok: true; backups?: MakerRegistrationBackup[] }
-  | { ok: false; message: string; nextAction?: 'migrate-registration' }
+export type MakerRegistrationResult = { ok: true; backups?: MakerRegistrationBackup[]; notice?: string }
+  | { ok: false; message: string; nextAction?: 'migrate-registration' | 'restore-character-basis' }
 
 export interface RegistrationChoiceImages {
   game: string
@@ -74,6 +74,8 @@ export interface MaterialRecoveryChoice {
 }
 
 export interface MaterialRegistrationPreview {
+  characterMotions?: string[]
+  partMotionNotice?: string
   state: 'new' | 'reinstall' | 'migrate' | 'update' | 'repair' | 'current' | 'blocked' | 'recovery-needed'
   dir: string
   files: { path: string; detail: string }[]
@@ -93,6 +95,11 @@ export interface MaterialRegistrationPreview {
 
 /** The detail pane for an asset being made: 종류별 설정 → 기준 → 요청 → 제작. Re-read on a `maker` change event. */
 export interface MakerView {
+  characterRegistration?: {
+    motions: string[]
+    basis?: { reason: string; canRestore: boolean }
+    partChanges?: Record<string, string>
+  }
   canOpenAseprite?: boolean
   mapMaterialBlockers?: MapMaterialBlocker[]
   changedRoomMaterials?: RoomMaterialChange[]

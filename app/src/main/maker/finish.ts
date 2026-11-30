@@ -25,7 +25,7 @@ export async function finishMake(gameId: string, char: string): Promise<MakerReg
     return { ok: false, message: `제작 기록을 정리하지 못해 게임에 넣지 않았습니다: ${detail}` }
   }
   const registered = registerMake(game, char)
-  if (registered.ok || registered.nextAction === 'migrate-registration') return registered
+  if (registered.ok || registered.nextAction) return registered
   let stop = ''
   try { stop = String((JSON.parse(prepared.stdout) as { stop?: unknown }).stop ?? '') } catch { stop = prepared.stderr.trim().split('\n').at(-1) ?? '' }
   return { ...registered, message: stop && !stop.includes('모두') ? `${registered.message} (${stop})` : registered.message }

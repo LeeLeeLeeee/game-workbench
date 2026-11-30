@@ -258,7 +258,8 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('wick_hero character 
     writeJson(join(f.production, armPart), part)
     changePixel(join(f.production, armLayer))
     expect(f.preview()?.state).toBe('update')
-    expect(f.register()).toEqual({ ok: true })
+    expect(f.register()).toEqual({ ok: true,
+      notice: '이미 만든 동작 attack, idle, run에는 바뀐 부위가 반영되지 않습니다. 반영하려면 그 동작을 다시 만드세요.' })
     expect(f.snapshot()).toEqual({ ...before, '.workbench-registration': marker,
       [armPart]: readFileSync(join(f.production, armPart)), [armLayer]: readFileSync(join(f.production, armLayer)) })
     expect(readFileSync(join(motionRequest(f.game, 'roll'), 'parts', arm + '.json'))).toEqual(readFileSync(join(f.dest, armPart)))
@@ -393,7 +394,7 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('wick_hero character 
     expect(statSync(gameLayer).ino).toBe(inode)
     expect(readFileSync(gameLayer)).toEqual(matching)
     expect(f.preview()?.files).toContainEqual({ path: armLayer, detail: '교체' })
-    expect(f.register()).toEqual({ ok: true })
+    expect(f.register()).toMatchObject({ ok: true })
     expect(readFileSync(gameLayer)).toEqual(readFileSync(makerLayer))
   }, 20_000)
 
@@ -415,7 +416,7 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('wick_hero character 
     const before = f.snapshot()
     expect(f.register()).toMatchObject({ ok: false })
     expect(f.snapshot()).toEqual(before)
-    expect(f.register(preview?.approval)).toEqual({ ok: true })
+    expect(f.register(preview?.approval)).toMatchObject({ ok: true })
     expect(readFileSync(join(f.dest, armLayer))).toEqual(readFileSync(join(f.production, armLayer)))
   }, 20_000)
 
@@ -526,7 +527,7 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('wick_hero character 
     const part = readFileSync(join(f.production, armPart))
     writeFileSync(join(f.production, patches), part)
     warnMissingPose()
-    expect(f.register()).toEqual({ ok: true })
+    expect(f.register()).toMatchObject({ ok: true })
     expect(readFileSync(join(motionRequest(f.game, 'roll'), 'parts/patches.json'))).toEqual(part)
     expect(existsSync(join(f.dest, nestedPose))).toBe(false)
     warnMissingPose()
