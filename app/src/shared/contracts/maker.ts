@@ -5,6 +5,7 @@ import type { MakeJob } from '../maker/job'
 import type { CameraView, ReadyAssetKind } from '../maker/kinds'
 import type { SideSkeleton } from '../maker/projection'
 import type { RequestSet } from '../maker/requests'
+import type { MapMaterialBlocker, RoomMaterialChange, RoomSnapshot } from '../maker/room'
 import type { Problem } from '../maker/result'
 import type { BodyKind, Skeleton } from '../maker/skeleton3d'
 import type { StepId } from '../maker/steps'
@@ -24,6 +25,24 @@ export type MakerActionResult = { ok: true; autoRun?: AutoRun; register?: MakerR
 export type MakerRegistrationBackup = { path: string; backup: string }
 
 export type MakerRegistrationResult = { ok: true; backups?: MakerRegistrationBackup[] } | { ok: false; message: string }
+
+export type RoomPublishApproval = { token: string; phase: 'existing' | 'prepared' }
+export type RoomPublishResult =
+  | { ok: true; room: RoomSnapshot; backups?: MakerRegistrationBackup[] }
+  | { ok: true; reopenProblem: string }
+  | { ok: false; message: string; revision?: string; registration?: MaterialRegistrationPreview; approval?: RoomPublishApproval
+    conflict?: true; materialBlockers?: MapMaterialBlocker[] }
+
+const roomMaterialKindLabel = (kind: RoomMaterialChange['kind']) => kind === 'wall' ? '벽 세트' : '타일셋'
+
+export function roomMaterialNotice(changes: RoomMaterialChange[]): string {
+  const title = changes.some(({ needsCheck }) => needsCheck) ? '재료 확인 필요' : '재료가 바뀜'
+  return `${title} · ${changes.map(({ kind, name, displayName }) => displayName ?? `${roomMaterialKindLabel(kind)} ${name}`).join(', ')}`
+}
+
+export const roomMaterialSummary = (changes: RoomMaterialChange[]): string =>
+  changes.map(({ kind, name, displayName }) => `${displayName ?? name}(${roomMaterialKindLabel(kind)})`).join(', ')
+
 export const ROOM_UPDATE_NOTICE = '제작본이 게임보다 새로움 · 게임에 다시 넣으세요'
 export const registrationChoiceNotice = (paths: readonly string[]) => paths.every(path => path.endsWith('.aseprite'))
   ? '게임 편집본 처리를 고르세요' : '게임 파일 처리를 고르세요'
@@ -65,6 +84,8 @@ export interface MaterialRegistrationPreview {
 /** The detail pane for an asset being made: 종류별 설정 → 기준 → 요청 → 제작. Re-read on a `maker` change event. */
 export interface MakerView {
   canOpenAseprite?: boolean
+  mapMaterialBlockers?: MapMaterialBlocker[]
+  changedRoomMaterials?: RoomMaterialChange[]
   registration?: MaterialRegistrationPreview
   char: string
   displayName?: string

@@ -11,7 +11,7 @@ import { createMakeStore } from '../../src/main/maker/store'
 import { confirmGate } from '../../src/main/maker/usecases'
 import type { MakerView } from '../../src/shared/contracts/maker'
 import { IPC } from '../../src/shared/ipc'
-import { copyLegacyRoomMake, copyRoomExample, legacyRoom, prepareRevisedRoom, registeredRoomPath } from '../fixtures/rooms'
+import { copyFinishedRoomTiles, copyLegacyRoomMake, copyRoomExample, legacyRoom, prepareRevisedRoom, registeredRoomPath, roomTiles } from '../fixtures/rooms'
 
 const appDir = fileURLToPath(new URL('../../', import.meta.url))
 const mock = vi.hoisted(() => ({ game: '', handlers: new Map<string, (...args: unknown[]) => unknown>() }))
@@ -65,6 +65,7 @@ function prepareReviewedRevision(state: 'done' | 'needs_review' = 'done') {
 
 it.each([false, true])('publishes an approved revision through the finish flow (finish handler: %s)', async (finish) => {
   migrate()
+  copyFinishedRoomTiles(appDir, mock.game)
   prepareReviewedRevision('needs_review')
   const before = registeredFiles()
   if (finish) expect(confirmGate(createMakeStore(mock.game), legacyRoom, '05-map', new Date().toISOString())).toMatchObject({ ok: true })
@@ -88,4 +89,17 @@ it('puts an unapplied revision in the maker, asset list and Todo until it is reg
   expect(overview()).toMatchObject({ makes: [], registered: expect.arrayContaining([
     expect.objectContaining({ name: legacyRoom, made: true })
   ]) })
+})
+
+it.each(['missing', 'unreadable'])('refuses confirmation if the registered-only tileset atlas is %s', async (problem) => {
+  prepareReviewedRevision('needs_review')
+  const store = createMakeStore(mock.game)
+  const before = store.readDecisions(legacyRoom)
+  const atlas = join(registeredRoomPath(mock.game, roomTiles), 'tiles.png')
+  if (problem === 'missing') rmSync(atlas)
+  else writeFileSync(atlas, 'not a PNG')
+  expect(await call(IPC.makerConfirm, '05-map')).toMatchObject({
+    ok: false, problems: [{ field: '05-map', message: `타일셋 ${roomTiles}을 다시 완성한 뒤 맵을 확정하세요.` }]
+  })
+  expect(store.readDecisions(legacyRoom)).toEqual(before)
 })

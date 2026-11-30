@@ -7,7 +7,7 @@ import { Button, ScreenHeader, Spinner, type MoreItem } from '../../ui'
 import { useAutoContinue } from '../../ui/useAutoContinue'
 import { useMakerActions } from '../maker/MakerActions'
 import { Progress, type AssetFrame } from '../maker/Progress'
-import { RoomEditor } from '../maker/RoomEditor'
+import { RoomEditor, type DoorFrameRequest } from '../maker/RoomEditor'
 import { screenOf } from '../maker/kindScreens'
 import { makerStages } from '../../../shared/maker/stages'
 import { DetailSettings } from './DetailSettings'
@@ -42,26 +42,37 @@ export function useMakerView(gameId: string, char: string): { view: MakerView | 
  * 에셋 한 장 (Make-Progress, Make-Confirm, Make-Done .dc.html): the same review screen as 할 일 (Progress), without the
  * list, with 에셋 관리 in its 화면 머리 and 자세히 정하기 in its side panel.
  */
-export function AssetPage({ gameId, char, notice, onBack, onEdit, onRegistered, onDeleted, onOpenSettings }: {
+export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', initialRoomTool, onEdit, onRegistered, onDeleted, onNewProp, onOpenMaterial, onOpenSettings }: {
   gameId: string; char: string; notice: string | null; onBack: () => void; onEdit: () => void; onRegistered: (name: string, completion?: 'migration') => void; onDeleted: () => void
+  onNewProp: (request: DoorFrameRequest) => void
+  backLabel?: string
+  initialRoomTool?: 'exit'
+  onOpenMaterial: (name: string) => void
   /** Opens 설정, beside a failed start's reason. */
   onOpenSettings?: () => void
 }) {
   const { view, error, reload } = useMakerView(gameId, char)
-  const head = (title: string) => <ScreenHeader back={{ label: '에셋', onClick: onBack }} title={title} />
+  const [room, setRoom] = useState<string | null>(null)
+  const openInRoom = !!view && (!!view.changedRoomMaterials?.length || view.registration?.nextAction === 'review-room-passage' ||
+    (view.job.kind === 'map' && (initialRoomTool || view.registration?.state === 'migrate' ||
+      (view.job.steps.length === 1 && view.job.steps[0].id === '05-map'))))
+  useEffect(() => {
+    if (openInRoom) setRoom(char)
+  }, [char, openInRoom])
+  const head = (title: string) => <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title} />
   if (error) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p role="alert" className="ap-message">{error}</p></div>
   if (view === undefined) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message" role="status"><Spinner />불러오는 중…</p></div>
   if (view === null) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message">이 에셋의 설정 파일(spec.json)을 읽을 수 없습니다. 에셋 폴더에서 이 파일을 고치거나, 에셋을 지우고 다시 만드세요.</p></div>
-  if (view.registration?.nextAction === 'review-room-passage' ||
-      (view.job.kind === 'map' && view.job.steps.length === 1 && view.job.steps[0].id === '05-map')) {
-    return <RoomEditor key={char} gameId={gameId} name={char} title={view.displayName ?? char} onBack={onBack} onRegistered={onRegistered} />
+  if (openInRoom || room === char) {
+    return <RoomEditor key={char} gameId={gameId} name={char} title={view.displayName ?? char} onBack={onBack} backLabel={backLabel} initialTool={initialRoomTool} onNewProp={onNewProp}
+      onOpenMaterial={onOpenMaterial} onRoomCreated={onOpenMaterial} />
   }
-  return <MadeAsset gameId={gameId} view={view} reload={reload} notice={notice} onBack={onBack} onEdit={onEdit} onRegistered={onRegistered} onDeleted={onDeleted} onOpenSettings={onOpenSettings} />
+  return <MadeAsset gameId={gameId} view={view} reload={reload} notice={notice} onBack={onBack} backLabel={backLabel} onEdit={onEdit} onRegistered={onRegistered} onDeleted={onDeleted} onOpenMaterial={onOpenMaterial} onOpenSettings={onOpenSettings} />
 }
 
-function MadeAsset({ gameId, view, reload, notice, onBack, onEdit, onRegistered, onDeleted, onOpenSettings }: {
-  gameId: string; view: MakerView; reload: () => Promise<void>; notice: string | null; onBack: () => void; onEdit: () => void
-  onRegistered: (name: string, completion?: 'migration') => void; onDeleted: () => void; onOpenSettings?: () => void
+function MadeAsset({ gameId, view, reload, notice, onBack, backLabel, onEdit, onRegistered, onDeleted, onOpenMaterial, onOpenSettings }: {
+  gameId: string; view: MakerView; reload: () => Promise<void>; notice: string | null; onBack: () => void; backLabel: string; onEdit: () => void
+  onRegistered: (name: string, completion?: 'migration') => void; onDeleted: () => void; onOpenMaterial: (name: string) => void; onOpenSettings?: () => void
 }) {
   const char = view.char
   const autoContinue = useAutoContinue()
@@ -86,7 +97,7 @@ function MadeAsset({ gameId, view, reload, notice, onBack, onEdit, onRegistered,
     ...manage.items
   ]
   const frame: AssetFrame = {
-    back: { label: '에셋', onClick: onBack },
+    back: { label: backLabel, onClick: onBack },
     meta: `${screen.label} · ${screen.summary(view)}`,
     actions: <>{editable && <Button onClick={onEdit}>제작 기준 편집</Button>}{manage.aseprite}</>,
     more,
@@ -94,6 +105,6 @@ function MadeAsset({ gameId, view, reload, notice, onBack, onEdit, onRegistered,
     sideEnd: beforeDesign && <DetailSettings kind={kindOf(view.spec)} hideLink={kindOf(view.spec) === 'character' && view.job.started} gameId={gameId} view={view} onSaved={reload} onPrepare={null} openTo={skeletonOpen} change skeletonOnly />,
     overlay: manage.dialog
   }
-  return <Progress gameId={gameId} view={view} layout="page" frame={frame} onChanged={() => void reload()} onRequests={onEdit} registered={registered}
+  return <Progress gameId={gameId} view={view} layout="page" frame={frame} onChanged={() => void reload()} onRequests={onEdit} registered={registered} onOpenMaterial={onOpenMaterial}
     onRegistered={async (name, completion) => onRegistered(name, completion)} run={{ autoContinue, queued: row?.queued ?? null, onOpenSettings }} />
 }

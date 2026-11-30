@@ -21,7 +21,7 @@ import type { SoundDetail, SoundFile, SoundImport } from '../sounds'
 import type { TodoView } from '../todo'
 import type { CharacterListView, CharacterView, PlayAssetList, PlaySaveResult, SheetImport, SpriteSheet } from './assets'
 import type { ExperimentRow, ExperimentVerdict, ExperimentView, GymItemView, GymListView, GymPlayEndedEvent, GymProgressEvent, InputPress, NewExperiment, NewItemResult } from './gym'
-import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, PaletteReadResult, PresetView, StyleRefOption } from './maker'
+import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, PaletteReadResult, PresetView, RoomPublishApproval, RoomPublishResult, StyleRefOption } from './maker'
 import type { AppControlReply, AppControlRequest, McpInfo } from './mcp'
 import type { ActionResult, AddGameResult, AppStateView, ChangedEvent, GameSettings, GameView, LastLocation, SettingsView, Verdict } from './shell'
 
@@ -116,11 +116,11 @@ export interface MakerApi {
   /** The 만드는 중 group, sorted by name. */
   makerMapAssets(gameId: string): Promise<MapAssets>
   makerRoomOpen(gameId: string, room: string, draft?: string, choice?: RoomRecoveryChoice): Promise<RoomSnapshot>
-  makerRoomCreate(gameId: string, source: string, room: string, size: Point): Promise<ActionResult>
+  makerRoomCreate(gameId: string, source: string, room: string, size: Point, displayName?: string, copyPerimeter?: boolean): Promise<ActionResult>
   makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement, confirm: boolean): Promise<RoomSave>
   makerRoomDraft(gameId: string, room: string, session: string, placement: RoomPlacement | null, base: RoomPlacement): RoomDraftResult
   makerRoomScene(gameId: string, room: string, revision: string): Promise<RoomSceneResult>
-  makerRoomPublish(gameId: string, room: string, revision: string): Promise<ActionResult>
+  makerRoomPublish(gameId: string, room: string, revision: string, approval?: RoomPublishApproval): Promise<RoomPublishResult>
   makerMaterials(gameId: string): Promise<FinishedMaterial[]>
   /** readProgress included (mergeJob); null when the character folder has no readable spec.json. */
   makerGet(gameId: string, char: string): Promise<MakerView | null>

@@ -8,24 +8,28 @@ import { getGame } from '../config'
 import { handle, type MainContext } from '../context'
 import { createRoom, keepRoomDraft, makeRoomScene, openRoom, publishRoom, saveRoom } from './roomEditor'
 
+async function legacyPaintReader() {
+  const repo = dirname(app.getAppPath())
+  const env = await toolEnv()
+  return (maker: string): unknown => {
+    try {
+      return JSON.parse(execFileSync('python3', [join(repo, 'tools/make/map_terrain.py'), 'placement-edits', maker],
+        { cwd: repo, env, timeout: 5000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })) as unknown
+    } catch (error) {
+      const detail = isRecord(error) && typeof error.stderr === 'string' ? error.stderr.trim() : ''
+      throw new Error(detail || '옛 방에서 칠한 지형 칸을 읽을 수 없습니다.')
+    }
+  }
+}
+
 export function registerRoomIpc(ctx: MainContext): void {
   handle('makerRoomOpen', async (gameId, room, draft, choice) => {
-    const repo = dirname(app.getAppPath())
-    const env = await toolEnv()
-    const result = openRoom(getGame(gameId).path, room, draft, (maker) => {
-      try {
-        return JSON.parse(execFileSync('python3', [join(repo, 'tools/make/map_terrain.py'), 'placement-edits', maker],
-          { cwd: repo, env, timeout: 5000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })) as unknown
-      } catch (error) {
-        const detail = isRecord(error) && typeof error.stderr === 'string' ? error.stderr.trim() : ''
-        throw new Error(detail || '옛 방에서 칠한 지형 칸을 읽을 수 없습니다.')
-      }
-    }, choice)
+    const result = openRoom(getGame(gameId).path, room, draft, await legacyPaintReader(), choice)
     if (draft) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
-  handle('makerRoomCreate', (gameId, source, room, size) => {
-    const result = createRoom(getGame(gameId).path, source, room, size)
+  handle('makerRoomCreate', (gameId, source, room, size, displayName, copyPerimeter) => {
+    const result = createRoom(getGame(gameId).path, source, room, size, displayName, copyPerimeter)
     if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
@@ -42,8 +46,8 @@ export function registerRoomIpc(ctx: MainContext): void {
   })
   handle('makerRoomScene', (gameId, room, revision) =>
     makeRoomScene(getGame(gameId).path, room, revision, join(dirname(app.getAppPath()), 'godot/addons/workbench_play')))
-  handle('makerRoomPublish', (gameId, room, revision) => {
-    const result = publishRoom(getGame(gameId).path, room, revision)
+  handle('makerRoomPublish', async (gameId, room, revision, approval) => {
+    const result = publishRoom(getGame(gameId).path, room, revision, await legacyPaintReader(), approval)
     if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })

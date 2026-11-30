@@ -3,8 +3,23 @@ import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validTileSize, type CameraView 
 import type { Point } from './projection'
 import type { TilesetSettings } from './tileset'
 
-export interface MapSettings { size: Point; tileSize: number; view: CameraView; tilesets: string[]; props: string[]; description: string }
-export interface MapAssets { tilesets: { name: string; settings: TilesetSettings; description: string; upperDescription: string; lowerDescription: string; terrains?: MapTerrain[] }[]; props: { name: string; description: string; tileSize: number; view: CameraView }[] }
+export interface MapSettings { size: Point; tileSize: number; view: CameraView; tilesets: string[]; wallSets?: string[]; props: string[]; description: string }
+interface MapMaterialChoice { name: string; pending?: boolean }
+export interface MapAssets {
+  tilesets: (MapMaterialChoice & { settings: TilesetSettings; description: string; upperDescription: string; lowerDescription: string; terrains?: MapTerrain[] })[]
+  wallSets?: (MapMaterialChoice & { description: string; tileSize: number; view: CameraView })[]
+  props: { name: string; description: string; tileSize: number; view: CameraView }[]
+}
+export const MAP_ASSET_FIELDS = [
+  { key: 'tilesets', label: '타일셋' }, { key: 'wallSets', label: '벽 세트' }, { key: 'props', label: '프롭' }
+] as const
+export function mapAssetChoices(assets: MapAssets, map: MapSettings) {
+  return {
+    tilesets: assets.tilesets.filter((asset) => fitsMap(asset.settings, map)),
+    wallSets: (assets.wallSets ?? []).filter((asset) => fitsMap(asset, map)),
+    props: assets.props.filter((asset) => fitsMap(asset, map))
+  }
+}
 export type MapPass = 'walk' | 'block' | 'platform'
 export interface MapTerrain { id: string; name: string; color: string; pass?: MapPass; draw?: boolean }
 export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean }
@@ -62,7 +77,7 @@ const name = (v: unknown): v is string => typeof v === 'string' && ASSET_NAME.te
 const names = (v: unknown): v is string[] => Array.isArray(v) && v.every(name) && new Set(v).size === v.length
 const point = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 && v.every(integer)
 export const mapSizeProblem = (s: Pick<MapSettings, 'tileSize' | 'view'>): string | null => hasOddQuarterTileSize(s.view, s.tileSize) ? '쿼터뷰는 짝수 크기가 필요합니다. 게임 시점 옆의 한 칸 크기를 짝수로 바꿔 주세요.' : null
-export const isMapSettings = (v: unknown): v is MapSettings => isRecord(v) && point(v.size) && v.size.every((n) => n >= 8 && n <= 128) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && !hasOddQuarterTileSize(v.view, v.tileSize) && names(v.tilesets) && names(v.props) && typeof v.description === 'string' && v.description.length <= 2000
+export const isMapSettings = (v: unknown): v is MapSettings => isRecord(v) && point(v.size) && v.size.every((n) => n >= 8 && n <= 128) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && !hasOddQuarterTileSize(v.view, v.tileSize) && names(v.tilesets) && (v.wallSets === undefined || (names(v.wallSets) && (v.view === 'quarter' || !v.wallSets.length))) && names(v.props) && typeof v.description === 'string' && v.description.length <= 2000
 export function isMapFix(v: unknown): v is MapFix {
   if (!isRecord(v) || Object.keys(v).length !== 2 || !Array.isArray(v.terrain) || !Array.isArray(v.props) || v.terrain.length > 128 * 128 || v.props.length > 1024 || v.terrain.length + v.props.length === 0) return false
   return v.terrain.every((t: unknown) => isRecord(t) && integer(t.x) && integer(t.y) && t.x >= 0 && t.y >= 0 && typeof t.terrain === 'string' && t.terrain.length > 0)
@@ -86,7 +101,18 @@ export function mapCellAt(s: MapSettings, px: number, py: number): Point | null 
   return x >= 0 && y >= 0 && x < s.size[0] && y < s.size[1] ? [x, y] : null
 }
 
-export function readMapOutput(v: unknown, s: MapSettings): MapOutput | null {
+export function duplicateExitCells(exits: MapV2['exits']): MapV2['exits'][] {
+  const byCell = new Map<string, MapV2['exits']>()
+  for (const exit of exits) {
+    const key = exit.cell.join()
+    const group = byCell.get(key)
+    if (group) group.push(exit)
+    else byCell.set(key, [exit])
+  }
+  return [...byCell.values()].filter((group) => group.length > 1)
+}
+
+export function readMapOutput(v: unknown, s: MapSettings, options?: { allowDuplicateExitCells: boolean }): MapOutput | null {
   if (!isRecord(v) || (v.version !== 1 && v.version !== 2) || !point(v.size) || v.size.join() !== s.size.join() || v.tileSize !== s.tileSize || v.view !== s.view || !Array.isArray(v.terrains) || !v.terrains.length) return null
   if (!v.terrains.every((t: unknown) => isRecord(t) && typeof t.id === 'string' && t.id.length > 0 && typeof t.name === 'string' && typeof t.color === 'string' && HEX_COLOR.test(t.color))) return null
   const ids = new Set(v.terrains.map((t) => t.id as string))
@@ -94,11 +120,11 @@ export function readMapOutput(v: unknown, s: MapSettings): MapOutput | null {
   if (!Array.isArray(v.props) || v.props.length > 1024 || !v.props.every((p: unknown) => isRecord(p) && typeof p.name === 'string' && (v.version === 2 ? name(p.name) : s.props.includes(p.name)) && integer(p.x) && integer(p.y) && p.x >= 0 && p.y >= 0 && p.x < s.size[0] && p.y < s.size[1])) return null
   if (!Array.isArray(v.missingTilesets) || !v.missingTilesets.every((p: unknown) => isRecord(p) && typeof p.a === 'string' && ids.has(p.a) && typeof p.b === 'string' && ids.has(p.b)) || !integer(v.junctions) || v.junctions < 0) return null
   if (!isRecord(v.preview) || !point(v.preview.size) || !v.preview.size.every((n) => n > 0) || !point(v.preview.origin) || !v.preview.origin.every((n) => n >= 0)) return null
-  if (v.version === 2 && !validMapV2(v, s, ids)) return null
+  if (v.version === 2 && !validMapV2(v, s, ids, options?.allowDuplicateExitCells ?? false)) return null
   return v as unknown as MapOutput // Every field used by the editor is checked above.
 }
 
-function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>): boolean {
+function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>, allowDuplicateExitCells: boolean): boolean {
   const [w, h] = s.size
   const onMap = (x: unknown, y: unknown) => integer(x) && integer(y) && x >= 0 && y >= 0 && x < w && y < h
   const pass = (value: unknown) => value === 'walk' || value === 'block' || (s.view === 'side' && value === 'platform')
@@ -117,7 +143,8 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     !grid(v.wallPieces, (piece) => integer(piece) && piece >= -1)) return false
   if (!Array.isArray(v.exits) || !v.exits.every((e: unknown) => isRecord(e) && typeof e.id === 'string' && e.id.length > 0 &&
     point(e.cell) && onMap(...e.cell) && (e.frame === undefined || name(e.frame)) && (e.openFrame === undefined || name(e.openFrame))) ||
-    new Set(v.exits.map((e) => e.id)).size !== v.exits.length) return false
+    new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||
+    (!allowDuplicateExitCells && duplicateExitCells(v.exits).length > 0)) return false
   if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) && name(a.asset) && point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order)) ||
     !isRecord(v.feet) || !Object.entries(v.feet).every(([asset, at]) => name(asset) && point(at))) return false
   if (!Array.isArray(v.passEdits) || !v.passEdits.every((e: unknown) => isRecord(e) && onMap(e.x, e.y) && pass(e.pass))) return false

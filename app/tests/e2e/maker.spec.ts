@@ -101,6 +101,7 @@ async function openMade(char: string): Promise<void> {
 /** The common action in the header opens the registered asset's maker page. */
 async function openRegisteredForRemake(char: string, map = false): Promise<void> {
   await (await library()).locator(`[data-card="registered:${char}"]`).click()
+  if (map) await page.getByRole('tab', { name: '그림', exact: true }).click()
   const sheet = page.getByRole('region', { name: '게임에 넣은 에셋', exact: true })
   const remake = sheet.locator('.screen-head').getByRole('button', { name: map ? '디자인부터 다시 만들기' : '고쳐서 다시 만들기', exact: true })
   if (map) {
@@ -3322,7 +3323,7 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   // 새 에셋's map choices: the finished tilesets and props to use (same tile size and view as the game).
   // 자세히 정하기's panel covers the right of the form: folded to choose, opened again for the draft.
   await foldDetail()
-  const uses = form.getByRole('group', { name: '쓸 타일셋과 프롭', exact: true })
+  const uses = form.getByRole('group', { name: '쓸 재료', exact: true })
   await uses.getByRole('checkbox', { name: '타일셋 · map_ground', exact: true }).check()
   await uses.getByRole('checkbox', { name: '프롭 · map_tree', exact: true }).check()
   await detail().getByRole('button', { name: '자세히 정하기', exact: true }).click()

@@ -168,12 +168,23 @@ def test_clean_touch_and_comparisons_keep_prop_canvas_settings(prop_dir, monkeyp
     assert list(touch.comparison_items(prop_dir, read(prop_dir / "spec.json"))) == [same]
 
 
-def test_final_default_outputs_review_and_confirmation_keep_picture_immutable(prop_dir, monkeypatch):
+@pytest.mark.parametrize("exit_frame", [False, True])
+def test_final_default_outputs_review_and_confirmation_keep_picture_immutable(prop_dir, monkeypatch, exit_frame):
+    frame = {"exitFrame": True} if exit_frame else {}
+    if exit_frame:
+        spec_path = prop_dir / "spec.json"
+        spec = read(spec_path)
+        spec["prop"].update(frame)
+        status.write_json_atomic(spec_path, spec)
+        manifest_path = prop_dir / "requests/manifest.json"
+        manifest = read(manifest_path)
+        manifest["specSha256"] = status.sha256(spec_path)
+        status.write_json_atomic(manifest_path, manifest)
     img = base(prop_dir)
     before = (prop_dir / "04-touch/base.png").read_bytes()
     fake_cli(monkeypatch, img)
     assert prop.run(prop_dir) == 0
-    assert read(prop_dir / "prop.json") == default_placement(SETTINGS)
+    assert read(prop_dir / "prop.json") == {**default_placement(SETTINGS), **frame}
     assert (pixel.load_rgba(prop_dir / "oak_tree.png") == img).all()
     assert (prop_dir / "oak_tree.aseprite").read_bytes() == b"single layer"
     assert (prop_dir / "04-touch/base.png").read_bytes() == before

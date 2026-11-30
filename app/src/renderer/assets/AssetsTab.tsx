@@ -10,7 +10,7 @@ import { AnimationJobView, AnimationRequestForm, REQUEST_HELP, RequestRecord, us
 import { STATIC_HELP, StaticProps, StaticReadBar, StaticStage, StaticViewBar, useStaticState, type StaticView } from './StaticAssetPreview'
 import { useAssetOverview } from './home/AssetsHome'
 import type { NewAssetSeed } from './home/NewAsset'
-import { NewRoomForm, RoomEditor } from './maker/RoomEditor'
+import { NewRoomForm, RoomEditor, type DoorFrameRequest } from './maker/RoomEditor'
 import { useSheetBitmap } from './sprite'
 import { AutoChecks } from './player/AutoChecks'
 import { NONE, highlightPixels, type Highlight } from './player/highlight'
@@ -54,6 +54,9 @@ interface AssetsTabProps {
   initialCharacter: string | null
   onOpenSettings: (tab?: 'palette') => void
   onLibrary: () => void
+  onNewProp?: (request: DoorFrameRequest) => void
+  backLabel?: string
+  initialRoomTool?: 'exit'
   /** Opens the make page of an asset made in this game (관절·부위 다시 요청). */
   onMake?: (char: string) => void
   onNew: (seed: NewAssetSeed) => void
@@ -70,7 +73,7 @@ function patchMotion(view: CharacterView | null, name: string, patch: (m: Motion
 }
 
 /** A registered asset (에셋 › 게임에 들어간 것): loads it, then shows its sheet (AssetSheet). */
-export function AssetsTab({ gameId, initialCharacter, initialLocation, registrationMigrated, onGym, onOpenSettings, onLibrary, onMake, onNew }: AssetsTabProps) {
+export function AssetsTab({ gameId, initialCharacter, initialLocation, registrationMigrated, onGym, onOpenSettings, onLibrary, backLabel = '에셋', initialRoomTool, onNewProp, onMake, onNew }: AssetsTabProps) {
   const [initial] = useState(initialCharacter)
   const [list, setList] = useState<CharacterListView | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -125,7 +128,7 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, registrat
   }, [gameId, selected])
 
   const frame = (children: ReactNode, title = '에셋'): ReactNode => <div className="review-screen" role="region" aria-label="게임에 넣은 에셋">
-    <ScreenHeader back={{ label: '에셋', onClick: onLibrary }} title={title} />
+    <ScreenHeader back={{ label: backLabel, onClick: onLibrary }} title={title} />
     <div className="as-message">{children}</div>
   </div>
   if (list && list.characters.length === 0) return frame(<p className="caption">등록 에셋을 찾을 수 없습니다.</p>)
@@ -134,7 +137,7 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, registrat
   return <AssetSheet key={character.name} gameId={gameId} character={character} normalMaps={list?.normalMaps ?? false} initialLocation={initialLocation ?? null}
     registrationMigrated={registrationMigrated && character.name === initialCharacter}
     onCharacter={setCharacter} onReload={() => { setRevision((r) => r + 1); void loadList() }}
-    onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={onLibrary} onMake={onMake} onNew={onNew} />
+    onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={onLibrary} backLabel={backLabel} initialRoomTool={initialRoomTool} onNewProp={onNewProp} onMake={onMake} onNew={onNew} />
 }
 
 /** A failing check's words for the 상태 한 줄: how many fail across the asset, then the first one. */
@@ -181,12 +184,12 @@ const EFFECT_HELP = [
  * not yet in the game) in the 목록 칸, the stage with its 보기 줄 and 읽는 줄, and checks and colours in the side panel.
  * 애니메이션 만들기 opens its form in the side panel (Asset-AnimNew); a request opens its review (Asset-MotionReview).
  */
-function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLocation, registrationMigrated, onCharacter, onReload, onGym, onOpenSettings, onLibrary, onMake, onNew }: {
+function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLocation, registrationMigrated, onCharacter, onReload, onGym, onOpenSettings, onLibrary, backLabel, initialRoomTool, onNewProp, onMake, onNew }: {
   registrationMigrated?: boolean
   gameId: string; character: CharacterView; normalMaps: boolean; initialLocation: AssetLocation | null
   onCharacter: (update: (view: CharacterView | null) => CharacterView | null) => void
   onReload: () => void
-  onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onLibrary: () => void; onMake?: (char: string) => void
+  onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onLibrary: () => void; backLabel: string; initialRoomTool?: 'exit'; onNewProp?: (request: DoorFrameRequest) => void; onMake?: (char: string) => void
   onNew: (seed: NewAssetSeed) => void
 }) {
   const { overview } = useAssetOverview(gameId)
@@ -215,7 +218,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   const [highlight, setHighlight] = useState<Highlight>(null)
   const [fpsDraft, setFpsDraft] = useState('')
   const staticState = useStaticState()
-  const [viewTab, setViewTab] = useState<'picture' | 'effects' | 'room'>('picture')
+  const [viewTab, setViewTab] = useState<'picture' | 'effects' | 'room'>(() => character.hasRoomWork || initialRoomTool ? 'room' : 'picture')
   const [creatingRoom, setCreatingRoom] = useState(false)
   const [newRoom, setNewRoom] = useState<string | null>(null)
   /** 비교 원본 on the effects tab; null = the kind's default (on for characters and props, off for maps). */
@@ -430,17 +433,17 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, character.dir) },
     ...(isCharacter ? [{ label: '동작 요청 다시 읽기', onSelect: () => void animations.reload() }] : [])
   ]
-  const back = { label: '에셋', onClick: onLibrary }
+  const back = { label: backLabel, onClick: onLibrary }
   const tabs = effectKinds.length > 0 || isMap
     ? <ViewTabs tab={viewTab} onTab={setViewTab} effects={effectKinds.length > 0} room={isMap} /> : null
   const createRoomButton = isMap && <Button onClick={() => {
     setCreatingRoom((open) => !open)
     setViewTab('room')
   }}>이 방으로 새 방</Button>
-  if (isMap && newRoom) return <RoomEditor key={newRoom} gameId={gameId} name={newRoom} onBack={() => setNewRoom(null)}
-    onRegistered={() => { setNewRoom(null); onReload() }} />
+  const assetActions = <>{remakeButton}{createRoomButton}</>
+  if (isMap && newRoom) return <RoomEditor key={newRoom} gameId={gameId} name={newRoom} onNewProp={onNewProp} onOpenMaterial={onMake} onBack={() => { setNewRoom(null); onReload() }} />
   if (isMap && viewTab === 'room') return <RoomEditor key={character.name} gameId={gameId} name={character.name} title={title}
-    tabs={tabs} actions={createRoomButton} onBack={onLibrary} form={creatingRoom ? (sourceSize) => <NewRoomForm gameId={gameId}
+    tabs={tabs} actions={assetActions} backLabel={backLabel} initialTool={initialRoomTool} onNewProp={onNewProp} onOpenMaterial={onMake} onBack={onLibrary} form={creatingRoom ? (sourceSize) => <NewRoomForm gameId={gameId}
       source={character.name} sourceSize={sourceSize} onCancel={() => setCreatingRoom(false)} onCreated={(name) => {
         setCreatingRoom(false)
         if (onMake) onMake(name)

@@ -141,6 +141,7 @@ function memoryStore(): Memory {
       poses.set(pose.name, pose)
     },
     readImage: () => null,
+    readRegisteredMapMaterial: () => null,
     readJson: (char, file): unknown => JSON.parse(m.files.get(`${char}/${file}`) ?? 'null'),
     readPalette: (file) => (m.broken.has(file) ? { ok: false, message: '파일을 찾을 수 없습니다.' } : { ok: true, colors: ['#000000', '#ffffff'] }),
     listFiles: (char, dir) => [...m.files.keys()]

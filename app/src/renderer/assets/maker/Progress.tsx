@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import type { FixEdits } from '../../../shared/maker/files'
 import { confirmationReason } from '../../../shared/maker/job'
 import { AUTO_RUN_LIMIT, autoRunNotice, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentId } from '../../../shared/agents'
-import { registrationChoiceNotice, ROOM_UPDATE_NOTICE, type MakerRegistrationBackup } from '../../../shared/contracts/maker'
+import { registrationChoiceNotice, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
 import { currentStage, failureRedoStep, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
@@ -65,6 +65,7 @@ interface ProgressProps {
   onRequested?: () => void
   /** 이 에셋 전체 보기 in the review screen's 화면 머리 (할 일). */
   onOpenAsset?: () => void
+  onOpenMaterial?: (name: string) => void
   onPlacementPaint?: () => void
   /** 에셋 한 장 (Make-*.dc.html): what its 화면 머리 and side panel add around the same review screen. */
   frame?: AssetFrame
@@ -111,7 +112,7 @@ function RegistrationPictures({ gameId, char, path, approval }: { gameId: string
   </div>
 }
 
-export function Progress({ gameId, view, onChanged, onRequests, registered: alreadyRegistered, onRegistered, onRegistrationBackups, layout, onDecided, onRequested, onOpenAsset, onPlacementPaint, frame, run: runOptions = {} }: ProgressProps) {
+export function Progress({ gameId, view, onChanged, onRequests, registered: alreadyRegistered, onRegistered, onRegistrationBackups, layout, onDecided, onRequested, onOpenAsset, onOpenMaterial, onPlacementPaint, frame, run: runOptions = {} }: ProgressProps) {
   const { autoContinue = false, queued = null, onOpenSettings, blocked = null } = runOptions
   const { job, registration } = view
   const registered = registration ? registration.state === 'current' : alreadyRegistered
@@ -286,8 +287,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const unsentMessage = stepById(step.id, job.kind).unsentMessage
   /** The last gate also puts the asset in the game (확정하고 게임에 넣기). */
   const lastGate = gateStep !== null && job.steps[job.steps.length - 1]?.id === gateStep.id
+  const materialBlockers = lastGate || active.id === 'complete' || finishing ? view.mapMaterialBlockers ?? [] : []
+  const materialChanges = view.changedRoomMaterials ?? []
+  const openRoomForMaterials = active.id === 'complete' && materialChanges.length > 0 && !recovery ? onOpenAsset : undefined
+  const materialHint = materialBlockers.length > 0 && <div id={`${reasonId}-materials`}>{materialBlockers.map(({ name, message, pending }) =>
+    <p className="caption" key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>
   const showDecisionDestination = stage.id === active.id && !terrainView && !view.stale && !lastGate && (gateStep !== null || (picking && pickStep.canPick))
-  const canConfirmNow = gateStep !== null && (terrainView ? terrainRevision !== null : stage.id === active.id) && !view.stale && !frozen && !hasUnsentEdits && (requiredReason === null || confirmReason.trim() !== '')
+  const canConfirmNow = gateStep !== null && (terrainView ? terrainRevision !== null : stage.id === active.id) && !view.stale && !frozen && !hasUnsentEdits && materialBlockers.length === 0 && (requiredReason === null || confirmReason.trim() !== '')
   const confirm = (): void => {
     if (!gateStep || !canConfirmNow) return
     if (terrainView && terrainRevision) {
@@ -531,25 +537,31 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const summary = checkSummary(step.checks, job.kind)
   const showRegistration = !terrainView && active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && !needsChoice
   const showMigrationNotice = showRegistration && registration?.state === 'migrate'
-  const status = choicePaths?.length && !registrationBlocked ? { word: registrationChoiceNotice(choicePaths), live: true, wrap: true }
+  const status = materialChanges.length ? { word: roomMaterialNotice(materialChanges), live: true, wrap: true }
+    : choicePaths?.length && !registrationBlocked ? { word: registrationChoiceNotice(choicePaths), live: true, wrap: true }
     : showMigrationNotice ? { word: '등록 기록을 새 형식으로 옮깁니다. 게임에서 쓰는 파일은 그대로 둡니다.', wrap: true }
     : job.kind === 'map' && registration?.state === 'update' ? { word: ROOM_UPDATE_NOTICE, live: true, wrap: true }
     : blocked ?? { word, rest: terrainView ? '고른 디자인과 지형 칸을 비교하세요' : choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick && !canTouchOutline ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : canTouchOutline ? '표시된 조각의 윤곽을 손질할 수 있습니다' : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }
   return <ReviewLayout
     rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={frame?.overlay}
     head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={status}
-      actions={<>{frame?.actions}{onOpenAsset && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
+      actions={<>{frame?.actions}{onOpenAsset && !openRoomForMaterials && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
         {view.stale && <Button variant="primary" onClick={onRequests}>요청 다시 저장</Button>}
         {!terrainView && active.state === 'review' && stage.id !== active.id && !view.stale && (
           <Button variant="primary" disabled={frozen} onClick={() => select(active.id)}>결과 확인</Button>
         )}
         {gateStep && (terrainView || stage.id === active.id) && !view.stale && (
-          <Button variant="primary" keycapAfter={lastGate ? undefined : 'Enter'} disabled={!canConfirmNow}
-            aria-describedby={hasUnsentEdits ? `${reasonId}-unsent` : requiredReason ? `${reasonId}-confirm` : undefined} onClick={confirm}>{confirmLabel}</Button>
+          <>
+            <Button variant="primary" keycapAfter={lastGate ? undefined : 'Enter'} disabled={!canConfirmNow}
+              aria-describedby={materialBlockers.length ? `${reasonId}-materials` : hasUnsentEdits ? `${reasonId}-unsent` : requiredReason ? `${reasonId}-confirm` : undefined}
+              onClick={confirm}>{confirmLabel}</Button>
+            {materialHint}
+          </>
         )}
         {!terrainView && finishing && !view.stale && !frozen && (
-          <Button variant="primary" onClick={finish}>게임에 넣기</Button>
+          <><Button variant="primary" disabled={materialBlockers.length > 0}
+            aria-describedby={materialBlockers.length ? `${reasonId}-materials` : undefined} onClick={finish}>게임에 넣기</Button>{materialHint}</>
         )}
         {canTouchOutline && wallPixelFailure && <Button variant="primary" onClick={() => void act(
           () => window.wb.makerTouchWallOutline(gameId, view.char, wallPixelFailure.attempt), () => setSelected(null))}>이대로 손질로 넘기기</Button>}
@@ -558,8 +570,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         )}
         {runInHead && <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>}
         {recovery ? <Button variant={conflict ? undefined : 'primary'} disabled={busy} onClick={() => void recoverRegistration()}>{conflict ? '복구 다시 확인' : '중단된 등록 복원'}</Button>
-          : showRegistration && (
-            <Button variant="primary" onClick={registered ? openRegistered : register}>{registrationLabel}</Button>
+          : !terrainView && active.id === 'complete' && !view.stale && !frozen && (
+            openRoomForMaterials ? <><Button variant="primary" onClick={openRoomForMaterials}>방 편집에서 다시 넣기</Button>{materialHint}</>
+              : <>{showRegistration && <Button variant="primary" disabled={!registered && materialBlockers.length > 0}
+                aria-describedby={materialBlockers.length ? `${reasonId}-materials` : undefined}
+                onClick={registered ? openRegistered : register}>{registrationLabel}</Button>}{materialHint}</>
         )}
       </>} />}
     view={<>
@@ -632,7 +647,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {registration && (active.id === 'complete' || recovery) && <section className="review-section" aria-label="등록 미리보기">
         <h3>등록 미리보기</h3>
         {registration.dir && <p className="caption">{registration.dir}</p>}
-        {registration.reason && !showMigrationNotice && !conflict && <p className="caption">{registration.reason}</p>}
+        {registration.reason && !showMigrationNotice && !conflict && !openRoomForMaterials && <p className="caption">{registration.reason}</p>}
         {registration.nextAction === 'review-room-passage' && onOpenAsset && <Button onClick={onOpenAsset}>방 편집에서 통행 확인</Button>}
         {conflict && <div>
           <p>{conflict.cancelRegistration
@@ -654,7 +669,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         <RegistrationBackups gameId={gameId} backups={[
           ...recentBackups, ...(registration.backups ?? []).filter(file => !recentBackups.some(recent => recent.backup === file.backup))
         ]} />
-        {registration.files.length > 0 && <ul>{registration.files.map(file =>
+        {openRoomForMaterials && <p>{materialChanges.some(({ needsCheck }) => needsCheck)
+          ? '등록된 재료를 확인하고 방을 다시 넣으세요.' : '재료가 바뀌어 방을 다시 그려야 합니다.'}</p>}
+        {!openRoomForMaterials && registration.files.length > 0 && <ul>{registration.files.map(file =>
           <li key={file.path}>
             <code>{file.path}</code> · {choicePaths?.includes(file.path) ? '유지 또는 보관 후 교체' : file.detail}
             {choicePaths?.includes(file.path) && file.path.endsWith('.aseprite') && <>

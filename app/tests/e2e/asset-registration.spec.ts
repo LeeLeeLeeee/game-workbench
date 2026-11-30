@@ -126,7 +126,7 @@ test('shows migration evidence, rolls back on restart, and lets the user resolve
   const target = join(game, 'assets/characters/archive_floor/tiles.png')
   const png = readFileSync(target)
   await expect(preview.getByText('assets/characters/archive_floor', { exact: true })).toBeVisible()
-  await expect(preview.getByText('표준 루트와 확정 원본 일치', { exact: false })).toHaveCount(2)
+  await expect(preview.getByText('게임 파일이 제작 결과와 같음', { exact: false })).toHaveCount(2)
   await expect(page.getByText('등록 기록을 새 형식으로 옮깁니다. 게임에서 쓰는 파일은 그대로 둡니다.', { exact: true })).toBeVisible()
   expect(existsSync(join(game, 'art/make/archive_floor/registered-v2.json'))).toBe(false)
   await page.getByRole('button', { name: '등록 기록 이전', exact: true }).click()

@@ -32,6 +32,7 @@ export interface MakeOverviewRow {
   queued: number | null
   /** A registered asset of the same name exists: shown on this one card, not as a second one. */
   inGame: boolean
+  registeredRoom?: boolean
 }
 
 export interface RegisteredOverviewRow {

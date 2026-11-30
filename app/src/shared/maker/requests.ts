@@ -693,6 +693,7 @@ export function mapDesignPrompt(spec: MapSpec, camera: CameraView, assets?: MapA
     const a = assets?.tilesets.find((a) => a.name === name)
     return a ? `${a.description}; upper terrain: ${a.upperDescription}; lower terrain: ${a.lowerDescription}` : name
   })
+  const walls = (s.wallSets ?? []).map((name) => assets?.wallSets?.find((a) => a.name === name)?.description || name)
   const props = s.props.map((name) => assets?.props.find((a) => a.name === name)?.description || name)
   const terrains = new Map<string, { name: string; color: string }>()
   for (const name of s.tilesets) for (const terrain of assets?.tilesets.find((a) => a.name === name)?.terrains ?? []) {
@@ -704,6 +705,7 @@ export function mapDesignPrompt(spec: MapSpec, camera: CameraView, assets?: MapA
     subjectLine(spec), ...(style === null ? [] : [style]), ...styleRefLine(spec),
     `TERRAINS: ${tilesets.join('; ') || 'Choose clear terrain regions matching the description; no finished tilesets are selected.'}`,
     ...(!terrains.size ? [] : [`TERRAIN COLOURS: ${[...terrains.values()].map((t) => `${t.name}: ${t.color}`).join('; ')}. Use these representative colours for their terrain regions. The attached terrain strip shows one pure tile per terrain in this order.`]),
+    ...(walls.length ? [`WALLS: ${walls.join('; ')}. Show where these walls enclose the space.`] : []),
     `PROPS: ${props.join('; ') || 'No finished props are selected.'}. Use these by description, in the same camera and scale.`,
     `PALETTE: use ONLY ${spec.criteria.palette.colors.join(', ')}. Give each terrain a distinct representative colour. This overview supplies a one-pixel-per-tile colour map and a draft layout for Godot; it is not an engine-ready map.`,
     keepLine(spec)
@@ -715,6 +717,7 @@ function mapRequests(spec: MapSpec, steps: readonly StepDef[], camera: CameraVie
     '01-design': ['게임 시점과 타일 격자에 맞춘 맵 전체 컨셉 후보 2장을 만듭니다. 고른 타일셋이 있으면 terrain-ref.png의 순수 재질 타일 띠를 붙이고, 재질과 프롭은 아래 설명으로 사용합니다. 뼈대는 없습니다. 내장 image_gen에 프롬프트 전체를 보내고 PNG와 같은 이름의 .prompt.txt·.json을 RUNBOOK 형식으로 남깁니다. candidates에 적고 needs_review로 멈춥니다.', ...styleRefTask(spec), '', '## 프롬프트', '', '```text', mapDesignPrompt(spec, camera, assets), '```'],
     '02-pixel': [`명령: \`python3 tools/make/pixel.py <에셋 폴더>\`. 선택한 컨셉을 ${spec.map.size.join('×')} 색상표로 줄입니다. 타일 한 칸이 픽셀 하나이며 팔레트에 맞춥니다. 쿼터뷰는 투명 여백·단색 배경을 제외한 마름모 테두리로 격자를 찾습니다. 자동 판독이 안 되면 컨셉 픽셀 기준 마름모 경계 상자를 \`--box X Y W H\`로 지정합니다. 스프라이트가 아니므로 03-clean·04-touch와 외곽선·부스러기 정리를 건너뜁니다. 색상표에서 가까운 재질을 골라 지형 칸을 함께 저장합니다. 타일셋이 없으면 팔레트 색을 지형으로 씁니다. needs_review로 멈추고 앱에서 사용자가 지형 칸을 확인하고 확정할 때까지 기다립니다.`],
     '05-map': ['명령: `python3 tools/make/map.py <에셋 폴더>`. 02에서 확정한 지형 칸을 바탕으로 쓰고 배치에서 고친 칸을 그 위에 적용합니다.',
+      ...((spec.map.wallSets?.length ?? 0) ? [`고른 벽 세트는 ${spec.map.wallSets?.join(', ')}입니다. 벽을 배치할 때 이 목록의 벽 세트를 사용합니다.`] : []),
       '첫 실행은 컨셉을 직접 보고 `--prop NAME X Y`를 필요한 수만큼 반복하거나 `--no-props`로 프롭이 없음을 명시합니다. 기존 배치에서 인자가 없으면 칠한 칸과 옮긴 프롭을 보존합니다. `--prop`은 프롭 목록 전체를 지정한 목록으로 교체하며 칸은 보존하고, `--no-props`는 모두 지웁니다. `--terrain X Y TERRAIN`을 반복해 지형 ID 또는 정확한 이름으로 칸을 바꿉니다. 각 실행은 추가·제거·유지한 프롭과 바꾼 칸 수를 알립니다. 이유만 있는 다시 요청도 이 명령으로 프롭이나 칸을 고칩니다. Python이 그림의 의미를 자동 인식하지 않습니다.',
       '모든 위치는 0부터 시작하는 타일 좌표입니다. 프롭 (X,Y)는 발판의 첫 칸이며 w×h 발판은 (X,Y)부터 (X+w-1,Y+h-1)까지 정확히 w×h칸을 덮습니다. 프롭의 기준점을 이 발판 투영 영역의 아래 중앙에 맞춥니다. 같은 규칙을 옆·탑다운·쿼터뷰에 씁니다.',
       '47장은 각 칸의 blob mask를 씁니다. 16장은 네 데이터 칸을 모은 모서리에 반 칸 옮긴 dual-grid로 그립니다. 쿼터뷰는 같은 2:1 마름모입니다. 경계를 잇는 재질 쌍의 타일셋이 없거나 세 재질 이상이 만나는 곳은 색 블록으로 남기고 표시합니다. 가짜 연결을 만들지 않습니다.',

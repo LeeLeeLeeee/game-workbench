@@ -1,6 +1,7 @@
 """05-map: a picture and a draft tile/prop layout for the user to place in Godot.
 
   python3 tools/make/map.py <asset_dir> [--prop NAME X Y]... [--no-props] [--terrain X Y TERRAIN]...
+      [--wall SET[:low] X1 Y1 X2 Y2]... [--exit ID X Y [FRAME [OPEN_FRAME]]]...
 
 The agent reads the concept and supplies prop positions. No semantic image recognition or engine import.
 Without flags the working layout is kept. Prop flags replace its prop list; terrain flags change cells.
@@ -9,6 +10,8 @@ import argparse
 import hashlib
 import io
 import json
+import os
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -16,8 +19,9 @@ from pathlib import Path
 from PIL import Image
 
 import status
-from map_geometry import pass_rows, representative, render_ground, render_preview, valid_layout
+from map_geometry import actor_sprites, asset_name, pass_rows, representative, render_ground, render_preview, valid_layout
 from map_terrain import backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, table, update_painted
+from map_walls import exit_sprites, framed_cells, read_wall, registered_file, resolve_pieces, wall_line, wall_sprites
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
 from shadow import game_palette
 from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings
@@ -48,15 +52,15 @@ def resources(d, s, *, tile_hashes=None):
         tile_hashes[inputs[-1]] = hashlib.sha256(data).hexdigest()
         return Image.open(io.BytesIO(data)).convert("RGBA")
 
-    def approved(name, kind):
+    def available(name, kind, states=("done",)):
         spec = read_layout(read(name, "spec.json"), name)
         state = read_layout(read(name, "status.json"), name)
         step = state.get("steps", {}).get(f"05-{kind}") if isinstance(state, dict) and isinstance(state.get("steps"), dict) else None
-        if not isinstance(spec, dict) or spec.get("kind") != kind or not isinstance(step, dict) or step.get("state") != "done":
+        if not isinstance(spec, dict) or spec.get("kind") != kind or not isinstance(step, dict) or step.get("state") not in states:
             raise ValueError(f"{name}을 다시 완성한 뒤 다시 요청하세요.")
         return spec
     for name in s["tilesets"]:
-        spec = approved(name, "tileset")
+        spec = available(name, "tileset", ("done", "needs_review"))
         ts = spec.get("tileset")
         if not valid_tileset_settings(ts) or ts["tileSize"] != s["tileSize"] or ts["view"] != s["view"]:
             raise ValueError(f"{name}: 맵과 타일 크기·시점이 다릅니다.")
@@ -95,7 +99,7 @@ def resources(d, s, *, tile_hashes=None):
             raise ValueError(f"{name}: 타일셋의 재질 연결을 다시 확인하세요.")
         sets.append({"name": name, **ids, "layout": ts["layout"], "tiles": tiles, "lowerImage": lower})
     for name in s["props"]:
-        spec = approved(name, "prop")
+        spec = available(name, "prop")
         prop = spec.get("prop")
         meta = read_layout(read(name, "prop.json"), name)
         if (not isinstance(meta, dict) or not valid_prop_settings(prop) or prop["tileSize"] != s["tileSize"] or prop.get("view", "side") != s["view"]
@@ -115,33 +119,85 @@ def palette_terrains(spec):
             for i, c in enumerate(dict.fromkeys(spec["criteria"]["palette"]["colors"]))]
 
 
-def registered_props(d, s, paths, maker_props):
-    extra = {p["name"] for p in paths} - maker_props.keys()
-    if not extra:
-        return maker_props
+def registered_root(d):
     game = d.resolve().parents[2]
     settings_path = game / ".workbench/settings.json"
     settings = status.read_json(settings_path) if settings_path.exists() else {}
     registered = (game / settings.get("characterDir", "assets/characters")).resolve()
     registered.relative_to(game)
+    return registered
+
+
+def registered_props(d, s, paths, maker_props, frames=()):
+    extra = ({p["name"] for p in paths} - maker_props.keys()) | set(frames)
+    if not extra:
+        return maker_props
+    registered = registered_root(d)
     result = maker_props.copy()
     for name in sorted(extra):
-        folder = (registered / name).resolve()
-        folder.relative_to(registered)
-        meta_file = (folder / "prop.json").resolve()
-        image_file = (folder / f"{name}.png").resolve()
-        for path in (meta_file, image_file):
-            path.relative_to(folder)
+        meta_file = registered_file(registered, name, "prop.json")
+        image_file = registered_file(registered, name, f"{name}.png")
         meta = read_layout(meta_file, name)
         if not isinstance(meta, dict):
             raise ValueError(f"{name}: 등록한 프롭 정보를 읽을 수 없습니다.")
         footprint, anchor = meta.get("footprint"), meta.get("anchor")
+        legacy_size = meta.get("version") == 1 and "tileSize" not in meta
         if (not isinstance(footprint, list) or len(footprint) != 2 or any(type(n) is not int or not 1 <= n <= 8 for n in footprint)
                 or not isinstance(anchor, list) or len(anchor) != 2 or any(type(n) is not int for n in anchor)
-                or meta.get("tileSize") != s["tileSize"]):
+                or (meta.get("tileSize") != s["tileSize"] and not legacy_size)):
             raise ValueError(f"{name}: 등록한 프롭의 타일 크기·기준점을 다시 확인하세요.")
-        result[name] = {"image": Image.open(image_file).convert("RGBA"), "anchor": anchor, "footprint": footprint}
+        with Image.open(image_file) as file:
+            result[name] = {"image": file.convert("RGBA"), "anchor": anchor, "footprint": footprint}
     return result
+
+
+def registered_actors(d, actors):
+    names = {entry["asset"] for entry in actors}
+    if not names:
+        return {}
+    root = registered_root(d)
+    result = {}
+    for name in sorted(names):
+        try:
+            meta = read_layout(registered_file(root, name, "asset.json"), name)
+            if not isinstance(meta, dict) or not isinstance(motions := meta.get("motions"), dict):
+                continue
+            kind = meta.get("kind")
+            if kind is None:
+                kind = "prop" if registered_file(root, name, "prop.json").is_file() else "character"
+            if kind != "character":
+                continue
+            motion = next((key for key in ("idle", "stand", *motions) if key in motions and re.fullmatch(r"[a-z0-9_-]+", key)
+                           and registered_file(root, name, f"{key}.png").is_file()), None)
+            frame = motions.get(motion)
+            if not isinstance(frame, dict):
+                continue
+            width, height = frame.get("frameWidth"), frame.get("frameHeight")
+            if type(width) is not int or type(height) is not int or width < 1 or height < 1:
+                continue
+            anchor = frame.get("anchor")
+            if isinstance(anchor, dict):
+                anchor = [anchor.get("x"), anchor.get("y")]
+            if not isinstance(anchor, list) or len(anchor) != 2 or any(type(n) is not int for n in anchor):
+                anchor = [width // 2, height]
+            with Image.open(registered_file(root, name, f"{motion}.png")) as sheet:
+                if width <= sheet.width and height <= sheet.height:
+                    result[name] = {"image": sheet.crop((0, 0, width, height)).convert("RGBA"), "anchor": anchor}
+        except (OSError, ValueError):
+            continue
+    return result
+
+
+def point(s, x, y, label):
+    w, h = s["size"]
+    try:
+        x = int(x) if isinstance(x, str) else x
+        y = int(y) if isinstance(y, str) else y
+    except ValueError:
+        pass
+    if type(x) is not int or type(y) is not int or not (0 <= x < w and 0 <= y < h):
+        raise ValueError(f"{label} ({x}, {y}): X는 0–{w - 1}, Y는 0–{h - 1}의 정수 칸이어야 합니다.")
+    return x, y
 
 
 def arguments(s, placements, no_props, cells, terrains, has_layout):
@@ -151,31 +207,121 @@ def arguments(s, placements, no_props, cells, terrains, has_layout):
         raise ValueError("첫 배치에는 --prop 이름 X Y 또는 --no-props가 필요합니다.")
     if placements is not None and len(placements) > 1024:
         raise ValueError("프롭은 0–1024개까지 놓을 수 있습니다.")
-    def point(x, y, label):
-        w, h = s["size"]
-        try:
-            x = int(x) if isinstance(x, str) else x
-            y = int(y) if isinstance(y, str) else y
-        except ValueError:
-            pass
-        if type(x) is not int or type(y) is not int or not (0 <= x < w and 0 <= y < h):
-            raise ValueError(f"{label} ({x}, {y}): X는 0–{w - 1}, Y는 0–{h - 1}의 정수 칸이어야 합니다.")
-        return x, y
     parsed = [] if placements is not None else None
     for p in placements or []:
         if p["name"] not in s["props"]:
             raise ValueError(f"프롭 '{p['name']}': 쓸 수 있는 이름은 {', '.join(s['props']) or '없음'}입니다.")
-        x, y = point(p["x"], p["y"], p["name"])
+        x, y = point(s, p["x"], p["y"], p["name"])
         parsed.append({"name": p["name"], "x": x, "y": y})
     resolved = []
     for x, y, name in cells or []:
-        x, y = point(x, y, f"지형 {name}")
+        x, y = point(s, x, y, f"지형 {name}")
         terrain = next((t for t in terrains if t["id"] == name), None) or next((t for t in terrains if t["name"] == name), None)
         if terrain is None:
             allowed = ', '.join(f"{t['name']} ({t['id']})" for t in terrains)
             raise ValueError(f"칸 ({x}, {y})의 지형 '{name}': 쓸 수 있는 지형은 {allowed}입니다.")
         resolved.append((x, y, terrain["id"]))
     return parsed, resolved
+
+
+def structure_arguments(s, walls, exits):
+    if walls and s["view"] != "quarter":
+        raise ValueError("벽은 쿼터뷰에서만 세울 수 있습니다.")
+    strokes = []
+    for key, x1, y1, x2, y2 in walls or []:
+        if key != "none" and not asset_name(key.removesuffix(":low")):
+            raise ValueError(f"벽 세트 이름을 확인하세요. {key}")
+        start, end = point(s, x1, y1, key), point(s, x2, y2, key)
+        strokes.extend((cell, None if key == "none" else key) for cell in wall_line(*start, *end))
+    doors = {}
+    for args in exits or []:
+        if not 3 <= len(args) <= 5 or not args[0]:
+            raise ValueError("--exit ID X Y [닫힌 문틀] [열린 문틀] 형식으로 입력하세요.")
+        name, x, y, *frames = args
+        entry = {"id": name, "cell": list(point(s, x, y, name))}
+        for key, frame in zip(("frame", "openFrame"), frames):
+            if frame != "none":
+                if not asset_name(frame):
+                    raise ValueError(f"문틀 이름을 확인하세요. {frame}")
+                entry[key] = frame
+        doors[name] = entry
+    return strokes, doors
+
+
+def wall_grid(layout):
+    return layout["walls"] if "walls" in layout else [[None] * len(row) for row in layout["terrain"]]
+
+
+def rebase_structure(original, latest, strokes, doors):
+    before, saved = wall_grid(original), wall_grid(latest)
+    old_exits = {e["id"]: e for e in original.get("exits", [])}
+    saved_exits = {e["id"]: e for e in latest.get("exits", [])}
+    old_cells = {tuple(e["cell"]): e for e in old_exits.values()}
+    saved_cells = {tuple(e["cell"]): e for e in saved_exits.values()}
+    conflicts = set()
+    accepted = {}
+    for name, door in doors.items():
+        x, y = cell = tuple(door["cell"])
+        if ((old_exits.get(name) != saved_exits.get(name) and saved_exits.get(name) != door)
+                or (old_cells.get(cell) != saved_cells.get(cell) and saved_cells.get(cell) != door)
+                or (saved[y][x] is not None and before[y][x] != saved[y][x])):
+            conflicts.add(cell)
+        else:
+            accepted[name] = door
+    # Retaining a saved exit can also block another requested move into its cell.
+    while True:
+        blocked = {name: cell for name, door in accepted.items() if (cell := tuple(door["cell"])) in saved_cells
+                   and (occupant := saved_cells[cell]["id"]) != name and occupant not in accepted}
+        if not blocked:
+            break
+        for name, cell in blocked.items():
+            del accepted[name]
+            conflicts.add(cell)
+    skipped = set(conflicts)
+    for (x, y), wall in dict(strokes).items():
+        cell = (x, y)
+        if ((before[y][x] != saved[y][x] and saved[y][x] != wall)
+                or (cell in saved_cells and old_cells.get(cell) != saved_cells[cell] and wall is not None)):
+            conflicts.add(cell)
+        if before[y][x] != saved[y][x]:
+            skipped.add(cell)
+    skipped.update(conflicts)
+    return [(cell, wall) for cell, wall in strokes if cell not in skipped], accepted, sorted(conflicts)
+
+
+def room_structure(d, s, layout, strokes, doors):
+    previous = wall_grid(layout)
+    walls = [row.copy() for row in previous]
+    pieces = layout.get("wallPieces", [[-1] * len(row) for row in layout["terrain"]])
+    declarations = {entry["name"]: entry for entry in layout.get("wallSets", [])}
+    exits = {entry["id"]: entry for entry in layout.get("exits", [])} | doors
+    occupied = {tuple(e["cell"]) for e in exits.values()}
+    if doors and len(occupied) != len(exits):
+        raise ValueError("한 칸에는 출구 하나를 놓을 수 있습니다.")
+    changed = set()
+    if strokes or doors:
+        for (x, y), wall in strokes:
+            if (x, y) not in occupied and walls[y][x] != wall:
+                walls[y][x] = wall
+                changed.add((x, y))
+        for x, y in occupied:
+            if walls[y][x] is not None:
+                walls[y][x] = None
+                changed.add((x, y))
+    names = {wall.split(":")[0] for row in walls for wall in row if wall is not None}
+    sets = {}
+    if names:
+        root = registered_root(d)
+        sets = {name: read_wall(root, s, name) for name in sorted(names)}
+    fallbacks = 0
+    exits = list(exits.values())
+    if strokes or doors:
+        for name, wall_set in sets.items():
+            declarations[name] = {key: wall_set[key] for key in ("name", "height", "lowHeight")}
+        frames = framed_cells(exits)
+        changed.update(frames ^ framed_cells(layout.get("exits", [])))
+        pieces, fallbacks = resolve_pieces(walls, frames, sets, pieces, changed)
+    return {"walls": walls, "wallPieces": pieces, "wallSets": list(declarations.values()), "exits": exits}, sets, fallbacks
 
 
 def layout_problem(s, layout, terrains):
@@ -200,8 +346,30 @@ def layout_problem(s, layout, terrains):
     return f"프롭 위치는 X 0–{w - 1}, Y 0–{h - 1}의 정수 칸이어야 합니다."
 
 
-def run(d, placements=None, no_props=False, cells=None):
-    d = Path(d)
+class UnsafeMapWork(status.Stop):
+    pass
+
+
+def check_work_paths(d):
+    step = d / STEP
+    paths = [d, step, step / "placement.json",
+             *(d / name for name in ("map.json", ".map-output.json", "map-ground.png", "map-preview.png"))]
+    if d.parent.name == "make" and d.parent.parent.name == "art":
+        paths.extend((d.parent.parent, d.parent))
+    link = next((path for path in paths if path.is_symlink()), None)
+    if link is None:
+        link = next((path for path in step.glob("_attempt-*") if path.is_symlink()), None)
+    if link is not None:
+        raise UnsafeMapWork(f"방 작업 경로에 심볼릭 링크가 있습니다. 링크를 제거하고 다시 실행하세요. {link}")
+
+
+def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
+    d = Path(os.path.abspath(d))
+    try:
+        check_work_paths(d)
+    except UnsafeMapWork as e:
+        print(e)
+        return 1
     _, spec, _, _, _ = status.load(d)
     s = spec["map"]
     working = d / STEP / "placement.json"
@@ -213,8 +381,14 @@ def run(d, placements=None, no_props=False, cells=None):
         terrains, sets, props, inputs = [], [], {}, []
     terrains = terrains or palette_terrains(spec)
     try:
-        placements, changes = arguments(s, placements, no_props, cells, terrains, bool(placement_sources(d)))
+        placements, changes = arguments(s, placements, no_props, cells, terrains, bool(placement_sources(d) or walls or exits))
+        strokes, doors = structure_arguments(s, walls, exits)
     except ValueError as e:
+        print(e)
+        return 1
+    try:
+        check_work_paths(d)
+    except UnsafeMapWork as e:
         print(e)
         return 1
     prep = status.prepare(d)
@@ -226,8 +400,9 @@ def run(d, placements=None, no_props=False, cells=None):
         return 1
     record = status.read_status(d)["steps"][STEP]
     prior_note = record["message"] if (record["message"] or "").startswith("먼저 저장한 지형을 덮어쓴 ") else None
-    status.start(d, STEP)
     try:
+        check_work_paths(d)
+        status.start(d, STEP)
         result_path = d / "map.json"
         result_record = d / ".map-output.json"
 
@@ -246,6 +421,7 @@ def run(d, placements=None, no_props=False, cells=None):
             last_output = hashlib.sha256(initial_result).hexdigest() if initial_result is not None else None
 
         def stop_for_result(current_result, message):
+            check_work_paths(d)
             if not result_record.exists():
                 status.write_json_atomic(result_record, {"version": 1, "sha256": last_output})
             if current_result is not None:
@@ -267,19 +443,24 @@ def run(d, placements=None, no_props=False, cells=None):
                 stop_for_result(current_result, "만드는 동안 map.json이 바뀌어 덮지 않았습니다. 바꾼 칸은 05 화면에서 칠해 주세요.")
 
         def read():
+            check_work_paths(d)
             check_result()
             base = table(d, spec, terrains)
             base = painted(base, base.get("edits", []))
             return base, placement(d, spec, record.get("inputs", {}), base)
 
         def save_work(path, data):
+            check_work_paths(d)
             work_output, output = data
             check_result()
             result = status.write_json_atomic(result_path, output)
             status.write_json_atomic(result_record, {"version": 1, "sha256": hashlib.sha256(result).hexdigest()})
             status.write_json_atomic(path, work_output)
 
+        original_layout = None
+
         def build(snapshot):
+            nonlocal original_layout
             base, (previous, conflicts) = snapshot
             layout = previous if previous is not None else {"terrain": base["terrain"], "props": [], "terrainEdits": []}
             saved = layout["terrainEdits"]
@@ -309,19 +490,41 @@ def run(d, placements=None, no_props=False, cells=None):
                 if "draw" in previous:
                     terrain["draw"] = previous["draw"]
             ground, missing, junctions = render_ground(s, layout["terrain"], layers, sets)
-            placed_props = registered_props(d, s, layout["props"], props)
+            active_strokes, active_doors, structure_conflicts = strokes, doors, []
+            if original_layout is None:
+                original_layout = layout
+            elif strokes or doors:
+                active_strokes, active_doors, structure_conflicts = rebase_structure(original_layout, layout, strokes, doors)
+            structure, wall_sets, fallbacks = room_structure(d, s, layout, active_strokes, active_doors)
+            frames = {entry[key] for entry in structure["exits"] for key in ("frame", "openFrame") if entry.get(key)}
+            placed_props = registered_props(d, s, layout["props"], props, frames)
+            for entry in active_doors.values():
+                for key in ("frame", "openFrame"):
+                    if key in entry and placed_props[entry[key]]["footprint"] != [1, 1]:
+                        raise ValueError(f"{entry[key]}: 문틀은 1×1칸 프롭이어야 합니다.")
+            sprites = [*wall_sprites(s, structure["walls"], structure["wallPieces"], wall_sets),
+                       *exit_sprites(s, structure["exits"], placed_props)]
+            actors, feet = layout.get("actors", []), layout.get("feet", {})
+            actor_images = registered_actors(d, actors)
             palette = ()
             if s["view"] == "quarter":
                 palette = [color.lower() for color in spec["criteria"]["palette"]["colors"]] or game_palette(d.resolve().parents[2])
-            preview, geometry = render_preview(s, ground, layout["props"], placed_props, palette)
+            preview, geometry = render_preview(s, ground, layout["props"], placed_props, sprites,
+                                               actor_sprites(s, actors, actor_images, feet), palette,
+                                               (actor["at"] for actor in actors if actor["asset"] in actor_images))
+            if missing_actors := sorted({actor["asset"] for actor in actors} - actor_images.keys()):
+                summary += f" · 캐릭터 그림을 읽을 수 없습니다. {', '.join(missing_actors)}"
+            if fallbacks:
+                summary += f" · 대신 그린 벽 조각 {fallbacks}칸"
+            if structure_conflicts:
+                coordinates = ", ".join(f"({x}, {y})" for x, y in structure_conflicts)
+                summary += f" · 먼저 저장한 벽·출구를 보존한 칸 {coordinates}"
             output = {"version": 2, "size": s["size"], "tileSize": s["tileSize"], "view": s["view"],
                       "terrain": layout["terrain"], "props": layout["props"], "terrains": layers,
                       "missingTilesets": missing, "junctions": junctions, "preview": geometry,
                       "tilesets": [{k: ts[k] for k in ("name", "upper", "lower")} for ts in sets],
-                      "wallSets": layout.get("wallSets", []), "exits": layout.get("exits", []), "actors": layout.get("actors", []),
-                      "feet": layout.get("feet", {}), "passEdits": layout.get("passEdits", []), "seed": layout.get("seed", 1),
-                      "walls": layout.get("walls", [[None for _ in row] for row in layout["terrain"]]),
-                      "wallPieces": layout.get("wallPieces", [[-1 for _ in row] for row in layout["terrain"]]),
+                      **structure, "actors": actors,
+                      "feet": feet, "passEdits": layout.get("passEdits", []), "seed": layout.get("seed", 1),
                       "ground": {"file": "map-ground.png", "size": list(ground.size)}}
             if palette:
                 output["shadowPalette"] = palette
@@ -333,9 +536,11 @@ def run(d, placements=None, no_props=False, cells=None):
                 work_output["passCheck"] = "needed"
             return (work_output, output), (ground, preview, missing, junctions, summary, layout, len(conflicts | overwritten))
 
+        check_work_paths(d)
         working.parent.mkdir(exist_ok=True)
         ground, preview, missing, junctions, summary, layout, overwritten = update_painted(
             d, working, read, build, save_work)
+        check_work_paths(d)
         ground.save(d / "map-ground.png")
         preview.save(d / "map-preview.png")
         checks = [{"id": id, "ok": True, "detail": detail} for id, detail in (
@@ -347,8 +552,16 @@ def run(d, placements=None, no_props=False, cells=None):
                       checks=checks, message=" · ".join(filter(None, (summary, migration_note(layout), prior_note, overwrite_note(overwritten)))) + ". 컨셉과 배치 초안을 확인하세요. Godot에서 실제 배치는 직접 합니다.", extra_inputs=inputs)
         print(" · ".join(filter(None, (summary, prior_note, overwrite_note(overwritten)))))
         return 0
+    except UnsafeMapWork as e:
+        print(e)
+        return 1
     except (ValueError, OSError, KeyError, TypeError, status.Stop) as e:
         message = str(e) if isinstance(e, (ValueError, status.Stop)) and not isinstance(e, json.JSONDecodeError) else "배치에 필요한 자료를 읽을 수 없습니다. 고른 에셋을 다시 완성한 뒤 다시 요청하세요."
+        try:
+            check_work_paths(d)
+        except UnsafeMapWork as unsafe:
+            print(unsafe)
+            return 1
         status.finish(d, STEP, "failed", checks=[{"id": "layout", "ok": False, "detail": message}], message=message)
         return 1
 
@@ -359,12 +572,15 @@ def main():
     ap.add_argument("--prop", nargs=3, action="append", metavar=("NAME", "X", "Y"))
     ap.add_argument("--no-props", action="store_true")
     ap.add_argument("--terrain", nargs=3, action="append", metavar=("X", "Y", "TERRAIN"))
+    ap.add_argument("--wall", nargs=5, action="append", metavar=("SET[:low]", "X1", "Y1", "X2", "Y2"),
+                    help="등록 벽 세트로 한 줄을 칠합니다. 지우려면 세트 이름 자리에 none을 씁니다.")
+    ap.add_argument("--exit", nargs="+", action="append", metavar="VALUE", help="ID X Y [닫힌 문틀] [열린 문틀]")
     a = ap.parse_args()
     if a.no_props and a.prop:
         ap.error("--prop과 --no-props 중 하나만 쓰세요.")
     placements = [{"name": name, "x": x, "y": y} for name, x, y in a.prop] if a.prop else None
     cells = [(x, y, terrain) for x, y, terrain in a.terrain] if a.terrain else None
-    return run(a.asset_dir, placements, a.no_props, cells)
+    return run(a.asset_dir, placements, a.no_props, cells, a.wall, a.exit)
 
 
 if __name__ == "__main__":

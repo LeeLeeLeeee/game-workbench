@@ -17,4 +17,29 @@ func _capture() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
-	quit(image.save_png(args[1]))
+	var saved := image.save_png(args[1])
+	if saved != OK or args.size() < 3:
+		quit(saved)
+		return
+	var player := preview.get("player") as Node2D
+	var label := preview.get("exit_label") as Label
+	if player == null or label == null:
+		quit(ERR_DOES_NOT_EXIST)
+		return
+	var start := player.position
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_RIGHT
+	key.pressed = true
+	Input.parse_input_event(key)
+	Input.flush_buffered_events()
+	var reached_exit := false
+	var deadline := Time.get_ticks_msec() + 1500
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		if label.text == args[2]:
+			reached_exit = true
+		if reached_exit and label.text.is_empty() and player.position.x > start.x + 32.0:
+			quit()
+			return
+	push_error("The player did not walk through the exit")
+	quit(ERR_CANT_CONNECT)

@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from 'react'
 import type { CharacterSizeReference } from '../../../shared/contracts/maker'
 import type { ItemSettings } from '../../../shared/maker/files'
 import { ITEM_SIZES, SMALL_CHARACTER_HEIGHT_NOTICE, TEMPLATE_HUMAN_HEIGHT, formatHeightRatio, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
-import { fitsMap, type MapAssets, type MapSettings } from '../../../shared/maker/map'
+import { MAP_ASSET_FIELDS, mapAssetChoices, type MapAssets, type MapSettings } from '../../../shared/maker/map'
 import { REPEAT_DIRECTIONS, type MaterialSettings, type RepeatDirection } from '../../../shared/maker/material'
 import type { SideSkeleton } from '../../../shared/maker/projection'
 import type { PropSettings } from '../../../shared/maker/prop'
@@ -131,8 +131,8 @@ function itemForm({ settings, update, id }: FormProps) {
 function propForm({ settings, update, camera }: FormProps) {
   const prop = settings.prop
   return <section aria-label="프롭 크기"><div className="na-row">
-    <label className="na-field"><span className="na-label">차지하는 칸 (가로)</span><input className="input" type="number" min={1} max={8} value={prop.footprint[0]} onChange={(e) => update('prop', { ...prop, footprint: [Number(e.target.value), prop.footprint[1]] })} /></label>
-    <label className="na-field"><span className="na-label">차지하는 칸 (세로)</span><input className="input" type="number" min={1} max={8} value={prop.footprint[1]} onChange={(e) => update('prop', { ...prop, footprint: [prop.footprint[0], Number(e.target.value)] })} /></label>
+    <label className="na-field"><span className="na-label">차지하는 칸 (가로)</span><input className="input" type="number" min={1} max={8} value={prop.footprint[0]} disabled={prop.exitFrame} onChange={(e) => update('prop', { ...prop, footprint: [Number(e.target.value), prop.footprint[1]] })} /></label>
+    <label className="na-field"><span className="na-label">차지하는 칸 (세로)</span><input className="input" type="number" min={1} max={8} value={prop.footprint[1]} disabled={prop.exitFrame} onChange={(e) => update('prop', { ...prop, footprint: [prop.footprint[0], Number(e.target.value)] })} /></label>
     <label className="na-field"><span className="na-label">위로 솟는 높이 (칸)</span><input aria-label="위로 솟는 높이 (칸)" className="input" type="number" min={0} max={8} value={prop.heightAllowance} onChange={(e) => update('prop', { ...prop, heightAllowance: Number(e.target.value) })} /></label>
     <label className="na-field"><span className="na-label">그림자</span><span className="na-options"><input type="checkbox" checked={prop.shadow} onChange={(e) => update('prop', { ...prop, shadow: e.target.checked })} />바닥 그림자 그리기</span></label>
   </div><PropGuide prop={prop} camera={camera} /></section>
@@ -176,24 +176,30 @@ function tilesetForm({ settings, update, materials, id }: FormProps) {
 
 function mapForm({ settings, update, mapAssets, mapDescription }: FormProps) {
   const map = settings.map
-  const tilesets = mapAssets.tilesets.filter((asset) => fitsMap(asset.settings, map)).map((asset) => asset.name)
-  const props = mapAssets.props.filter((asset) => fitsMap(asset, map)).map((asset) => asset.name)
-  const options = (key: 'tilesets' | 'props', available: string[], label: string) => [...new Set([...available, ...map[key]])].map((name) =>
-    <label key={key + name}><input type="checkbox" checked={map[key].includes(name)} onChange={() => update('map', { ...map, [key]: toggle(map[key], name) })} />{label} · {name}{available.includes(name) ? '' : ' · 선택을 해제하세요'}</label>)
-  const toggle = (list: string[], name: string): string[] => list.includes(name) ? list.filter((n) => n !== name) : [...list, name]
+  const choices = mapAssetChoices(mapAssets, map)
   return <section className="na-field" aria-label="맵 구성">
     <div className="na-row">
       <label className="na-field"><span className="na-label">가로 칸</span><input className="input" type="number" min={8} max={128} value={map.size[0]} onChange={(e) => update('map', { ...map, size: [Number(e.target.value), map.size[1]] })} /></label>
       <label className="na-field"><span className="na-label">세로 칸</span><input className="input" type="number" min={8} max={128} value={map.size[1]} onChange={(e) => update('map', { ...map, size: [map.size[0], Number(e.target.value)] })} /></label>
     </div>
-    <div role="group" aria-label="쓸 타일셋과 프롭">{(['tilesets', 'props'] as const).map((key) => {
-      const label = key === 'tilesets' ? '타일셋' : '프롭'
-      const available = key === 'tilesets' ? tilesets : props
+    <div role="group" aria-label="쓸 재료">{MAP_ASSET_FIELDS.map(({ key, label }) => {
+      const selected = map[key] ?? []
+      const available = choices[key]
+      if (key === 'wallSets' && map.view !== 'quarter' && !selected.length) return null
       return <div className="na-field" role="group" aria-label={`쓸 ${label}`} key={key}>
-        <span className="na-label">쓸 {label}</span><div className="na-options">{options(key, available, label)}</div>
+        <span className="na-label">쓸 {label}</span>
+        <div className="na-options">{[...new Set([...available.map((asset) => asset.name), ...selected])].map((name) => {
+          const asset = available.find((entry) => entry.name === name)
+          return <label key={name}><input type="checkbox" checked={selected.includes(name)} onChange={(event) =>
+            update('map', { ...map, [key]: event.target.checked ? [...selected, name] : selected.filter((entry) => entry !== name) })} />
+            {label} · {name}{!asset ? ' · 선택을 해제하세요' : 'pending' in asset && asset.pending ? ' · 확정 전' : ''}
+          </label>
+        })}</div>
         {available.length === 0 && <span className="caption">고를 에셋이 없습니다</span>}
       </div>
     })}</div>
+    {(choices.tilesets.some((asset) => asset.pending) || choices.wallSets.some((asset) => asset.pending)) &&
+      <p className="caption">확정 전 재료로 맵을 시작할 수 있습니다. 배치 초안을 확정하려면 먼저 재료를 확정하세요.</p>}
     {mapDescription}
     <div className="mk-map-guide"><MapGuide settings={map} /></div>
   </section>

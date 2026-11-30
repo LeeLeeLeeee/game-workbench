@@ -1,6 +1,9 @@
 """Synthetic maps: colour classification, P6 tile conventions, prop placement and local fixes."""
 import json
 import shutil
+import subprocess
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,7 +16,8 @@ import pixel
 import status
 import touch
 from conftest import PROP_FIXTURE, read
-from map_geometry import apply_fix, blob_mask, canvas, classify, colour_map, corner_mask, corner_position, position, render, valid_fix, valid_settings
+from map_geometry import apply_fix, blob_mask, canvas, classify, colour_map, corner_mask, corner_position, position, render, valid_fix, valid_layout, valid_settings
+from map_walls import piece_for
 from tileset_geometry import RULES, entries, tile_mask, tile_size
 
 NOW = "2026-11-05T12:00:00.000Z"
@@ -812,6 +816,18 @@ def test_empty_colour_reconfirmation_keeps_finished_layout(map_dir):
     assert status.read_status(map_dir)["steps"]["05-map"]["state"] == "done"
 
 
+def test_review_ready_tileset_can_be_used_for_the_colour_table_and_map_draft(map_dir):
+    finished_tileset(map_dir, "ground")
+    status.write_json_atomic(map_dir.parent / "ground/status.json", {"steps": {"05-tileset": {"state": "needs_review"}}})
+    settings(map_dir, {**SETTINGS, "tilesets": ["ground"]})
+    base(map_dir)
+    draft = map_terrain.review(map_dir)
+    assert {t["id"] for t in draft["terrains"]} == {"asset:grass", "asset:dirt"}
+    map_terrain.confirm(map_dir, draft["revision"], [])
+    assert map_tool.run(map_dir, no_props=True) == 0
+    assert status.read_status(map_dir)["steps"]["05-map"]["state"] == "needs_review"
+
+
 def test_map_finish_cannot_bypass_app_confirmation(map_dir):
     base(map_dir)
     status.finish(map_dir, "02-pixel", "needs_review")
@@ -1118,6 +1134,193 @@ def test_colour_reconfirmation_keeps_map_paint_when_prop_is_unfinished(map_dir):
     status.write_json_atomic(path, ready)
     assert map_tool.run(map_dir) == 0
     assert read(map_dir / "map.json")["terrain"][0][:2] == [dirt, dirt]
+
+
+@pytest.mark.parametrize(("layout", "indices", "fallbacks"), [
+    (6, [3, 5, 0, 3, 1, 1, 2, 3, 4, 3, 0, 3, 3, 3, 3, 3], [0, 5, 21, 69, 80, 81, 84, 85]),
+    (10, [3, 5, 8, 6, 9, 1, 2, 3, 4, 3, 0, 3, 7, 3, 3, 3], [0, 21, 69, 81, 84, 85]),
+])
+def test_wall_piece_table(layout, indices, fallbacks):
+    masks = dict(zip([68, 17, 20, 65, 64, 1, 5, 80, 4, 16][:layout], range(layout)))
+    neighbors = [0, 1, 4, 5, 16, 17, 20, 21, 64, 65, 68, 69, 80, 81, 84, 85]
+    pieces = [piece_for(mask, masks, 3) for mask in neighbors]
+    assert [index for index, _ in pieces] == indices
+    assert [mask for mask, (_, fallback) in zip(neighbors, pieces) if fallback] == fallbacks
+
+
+def test_cli_wall_strokes_and_door_keep_the_layout_and_preview(map_dir, tmp_path):
+    fixture = Path(__file__).with_name("map_wall") / "wall_fixture.py"
+    subprocess.run([sys.executable, str(fixture), str(tmp_path)], check=True)
+    s = {**SETTINGS, "view": "quarter", "tileSize": 32}
+    settings(map_dir, s)
+    base(map_dir)
+
+    def run(*args):
+        return subprocess.run([sys.executable, map_tool.__file__, str(map_dir), *args],
+                              capture_output=True, text=True, check=True).stdout
+
+    summary = run("--wall", "gray_wall", "2", "1", "2", "4",
+                  "--wall", "gray_wall:low", "1", "1", "1", "1",
+                  "--exit", "gate", "2", "2", "gray_door", "gray_door_open")
+    assert "대신 그린 벽 조각 1칸" in summary
+    output = read(map_dir / "map.json")
+    assert output["walls"][1][1:3] == ["gray_wall:low", "gray_wall"]
+    assert [row[2] for row in output["wallPieces"][1:5]] == [1, -1, 1, 5]
+    assert output["exits"] == [{"id": "gate", "cell": [2, 2], "frame": "gray_door", "openFrame": "gray_door_open"}]
+    assert output["pass"][1][1:3] == "##"
+    assert output["pass"][2][2] == "."
+    preview_file = map_dir / "map-preview.png"
+    before = preview_file.read_bytes()
+    x, y = position(s, 2, 2)
+    ox, oy = output["preview"]["origin"]
+    with Image.open(preview_file) as preview:
+        assert preview.getpixel((x + 20 + ox, y - 25 + oy)) == (114, 84, 43, 255)
+    decide(map_dir, "redo")
+    run()
+    assert read(map_dir / "map.json") == output
+    assert preview_file.read_bytes() == before
+
+    draft_file = map_dir / "05-map/placement.json"
+    draft = read(draft_file)
+    draft["wallPieces"][4][2] = 0
+    status.write_json_atomic(draft_file, draft)
+    decide(map_dir, "redo")
+    run("--exit", "gate", "2", "2", "--wall", "none", "1", "1", "1", "1")
+    updated = read(map_dir / "map.json")
+    assert updated["walls"][1][1] is None
+    assert [row[2] for row in updated["wallPieces"][1:5]] == [3, -1, 1, 0]
+    assert updated["exits"] == [{"id": "gate", "cell": [2, 2]}]
+    assert updated["pass"][2][2] == "."
+
+
+@pytest.fixture
+def wall_map(map_dir, tmp_path):
+    fixture = Path(__file__).with_name("map_wall") / "wall_fixture.py"
+    subprocess.run([sys.executable, str(fixture), str(tmp_path)], check=True)
+    settings(map_dir, {**SETTINGS, "view": "quarter", "tileSize": 32})
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    return map_dir, map_dir / "05-map/placement.json"
+
+
+@pytest.mark.parametrize("linked", ["room", "05-map", "05-map/placement.json"])
+def test_cli_refuses_link_to_another_rooms_work_before_preparing(wall_map, linked):
+    d, path = wall_map
+    decide(d, "redo")
+    other = d.with_name("other_room")
+    other.mkdir()
+    status_file = d / "status.json"
+    before_status = status_file.read_bytes()
+    before = path.read_bytes()
+    if linked == "room":
+        d.rename(other / "room")
+        d.symlink_to(other / "room", target_is_directory=True)
+    else:
+        target = d / linked
+        moved = other / target.name
+        target.rename(moved)
+        target.symlink_to(moved, target_is_directory=linked == "05-map")
+
+    result = subprocess.run([sys.executable, str(Path(map_tool.__file__)), str(d),
+                             "--wall", "gray_wall", "2", "2", "2", "2"], capture_output=True, text=True)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "심볼릭 링크" in result.stdout
+    assert path.read_bytes() == before
+    assert status_file.read_bytes() == before_status
+
+
+@pytest.mark.parametrize(("kind", "cli"), [("wall", "wall"), ("exit", "exit"), ("exit-id", "exit"),
+                                            ("wall", "exit"), ("exit", "wall")])
+def test_cli_keeps_wall_or_exit_saved_while_drawing(wall_map, monkeypatch, capsys, kind, cli):
+    d, path = wall_map
+    decide(d, "redo")
+    draw = map_tool.render_preview
+
+    def render_with_late_edit(*args):
+        monkeypatch.setattr(map_tool, "render_preview", draw)
+        latest = read(path)
+        if kind == "exit-id":
+            latest["exits"] = [{"id": "mine", "cell": [5, 5]}]
+        elif kind == "exit":
+            latest["exits"] = [{"id": "saved", "cell": [2, 2]}]
+        else:
+            latest["walls"][2][2] = "gray_wall:low"
+            latest["wallPieces"][2][2] = 3
+            latest["wallSets"] = [{"name": "gray_wall", "height": 65, "lowHeight": 8}]
+        status.write_json_atomic(path, latest)
+        return draw(*args)
+
+    monkeypatch.setattr(map_tool, "render_preview", render_with_late_edit)
+    if cli == "exit":
+        assert map_tool.run(d, exits=[["mine", 2, 2], ["other", 3, 2]]) == 0
+    else:
+        assert map_tool.run(d, walls=[["gray_wall", 2, 2, 3, 2]]) == 0
+    output = read(d / "map.json")
+    if kind == "exit-id":
+        assert output["exits"] == [{"id": "mine", "cell": [5, 5]}, {"id": "other", "cell": [3, 2]}]
+    elif kind == "exit":
+        assert output["exits"][0] == {"id": "saved", "cell": [2, 2]}
+        assert len(output["exits"]) == (2 if cli == "exit" else 1)
+        assert output["walls"][2][2] is None
+    else:
+        assert output["walls"][2][2] == "gray_wall:low"
+    if cli == "exit":
+        assert output["exits"][-1] == {"id": "other", "cell": [3, 2]}
+    else:
+        assert output["walls"][2][3] == "gray_wall"
+    assert "(2, 2)" in capsys.readouterr().out
+
+
+def test_v2_rejects_duplicate_exit_cells(wall_map):
+    d, path = wall_map
+    layout = read(path)
+    layout["exits"] = [{"id": "north", "cell": [2, 2]}, {"id": "east", "cell": [2, 2]}]
+    s = read(d / "spec.json")["map"]
+    assert not valid_layout(s, layout, {t["id"] for t in layout["terrains"]})
+
+
+def test_cli_refreshes_a_neighbor_after_painting_and_erasing_the_same_cell(wall_map):
+    d, path = wall_map
+    decide(d, "redo")
+    assert map_tool.run(d, walls=[["gray_wall", 2, 2, 2, 2], ["gray_wall", 5, 5, 5, 5]]) == 0
+    current = read(path)
+    current["wallPieces"][2][2] = current["wallPieces"][5][5] = 0
+    status.write_json_atomic(path, current)
+    decide(d, "redo")
+    assert map_tool.run(d, walls=[["gray_wall", 3, 2, 3, 2], ["none", 3, 2, 3, 2]]) == 0
+    pieces = read(path)["wallPieces"]
+    assert (pieces[2][2], pieces[2][3], pieces[5][5]) == (3, -1, 0)
+
+
+def test_cli_preview_draws_actor_behind_and_in_front_of_wall(wall_map):
+    d, path = wall_map
+    assets = d.parents[2] / "assets/characters/guard"
+    assets.mkdir()
+    status.write_json_atomic(assets / "asset.json", {"version": 1, "kind": "character",
+                             "motions": {"idle": {"frameWidth": 32, "frameHeight": 32,
+                                                   "frameCount": 2, "anchor": [16, 28]}}})
+    color = (213, 76, 150, 255)
+    idle = Image.new("RGBA", (64, 32), (20, 13, 9, 255))
+    idle.paste(color, (0, 0, 32, 32))
+    idle.save(assets / "idle.png")
+    decide(d, "redo")
+    assert map_tool.run(d, walls=[["gray_wall", 2, 2, 2, 2]]) == 0
+
+    def probe():
+        x, y = read(d / "map.json")["preview"]["origin"]
+        with Image.open(d / "map-preview.png") as preview:
+            return preview.getpixel((123 + x, 33 + y))
+
+    wall = probe()
+    assert wall[3] == 255
+    for y, expected in [(39, wall), (41, color)]:
+        latest = read(path)
+        latest["actors"] = [{"asset": "guard", "at": [128, y], "scale": 0.5, "tag": "", "order": 1}]
+        latest["feet"] = {"guard": [17, 20]}
+        status.write_json_atomic(path, latest)
+        decide(d, "redo")
+        assert map_tool.run(d, walls=[["gray_wall", 2, 2, 2, 2]]) == 0
+        assert probe() == expected
 
 
 def test_first_redo_of_legacy_room_carries_props_without_working_placement(map_dir):

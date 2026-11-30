@@ -1,3 +1,4 @@
+import type { RoomMaterialRevisions } from '../maker/roomMaterialRevisions'
 import { readdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { PNG } from 'pngjs'
@@ -67,6 +68,7 @@ export interface RegistrationV2 extends Omit<RegistrationMarker, 'version'> {
   files: Record<string, OwnedRegistrationFile>
   assetJsonFields: RegistrationField[]
   preservedLegacyPaths?: string[]
+  roomMaterials?: RoomMaterialRevisions
   retainedMakerHashes?: Record<string, string>
   retainedGameHashes?: Record<string, string>
   preservedBackups?: { path: string; transactionId: string; index: number }[]
@@ -447,7 +449,7 @@ export function previewLegacyRegistration(
         : isStage ? legacyHash === current : file.role !== 'reference' && (fromCurrent || fromArchive))
       if (proven && current !== null) {
         const evidence = fromArchive ? `지난 시도 보관본과 일치 · ${archivedPath}`
-          : isStage || v1WallHash ? 'v1 단계 해시 일치' : '표준 루트와 확정 원본 일치'
+          : isStage || v1WallHash ? 'v1 단계 해시 일치' : '게임 파일이 제작 결과와 같음'
         if (fromArchive) preview.checks.push({ path: `${maker}/${archivedPath}`, hash: current })
         preview.files.push({ path: file.path, state: 'adopt', evidence,
           record: { sha256: current, role: file.role, writer: 'make', source: file.source, origin: 'adopted', state: 'active' } })

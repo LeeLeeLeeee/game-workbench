@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { deniedText, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentTarget } from '../../shared/agents'
-import { registrationChoiceNotice, ROOM_UPDATE_NOTICE } from '../../shared/contracts/maker'
+import { registrationChoiceNotice, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
 import { currentStage, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import type { JobStep } from '../../shared/maker/job'
@@ -13,6 +13,7 @@ import { hasRoomRegistration, registrationPreview, registeredCurrent, registered
 import { getGame } from '../config'
 import { activity, item, messageOf, runReason, stopped, type QueuedOf, type RunOf } from '../todoItems'
 import { makeLaunch } from './commands'
+import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { makeDisplayName } from './management'
 import { createMakeStore, makeDir } from './store'
 import { getMake, type MakeStore } from './usecases'
@@ -28,6 +29,7 @@ export interface MakeEntry {
   updatedAt: string
   /** A 멈춤 that only waits for a run (실행 전, or the agent's turn with nothing gone wrong): 실행 기다림, not 문제 있음. */
   waitsForRun?: boolean
+  registeredRoom?: boolean
   /** This registered map has an editable design stage. */
   mapDesign?: true
 }
@@ -44,7 +46,7 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   let title = char
   let registeredRoom = false
   try { title = makeDisplayName(game, char) } catch { /* the folder name */ }
-  const entry = (item: TodoItem, kind: ReadyAssetKind | null = null, stage: string | null = null): MakeEntry => ({ char, title, kind, stage, place: 'todo', item, updatedAt: item.updatedAt })
+  const entry = (item: TodoItem, kind: ReadyAssetKind | null = null, stage: string | null = null): MakeEntry => ({ char, title, kind, stage, place: 'todo', item, updatedAt: item.updatedAt, ...(registeredRoom ? { registeredRoom } : {}) })
   try {
     // getMake reads an unreadable spec.json as "no asset"; here it is an asset that stopped. A folder that lost it but
     // keeps its request or progress is one too.
@@ -77,8 +79,12 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   if (registration?.state === 'recovery-needed') {
     return entry(stopped(target, title, registration.reason ?? '중단된 등록 작업이 있습니다', '등록 일지를 확인하고 복원하세요', run, updatedAt), kind)
   }
+  const materials = registeredRoom && view.spec.kind === 'map' ? installedRoomMaterialChanges(game, char, view.spec.map) : []
+  const materialNotice = materials.length ? roomMaterialNotice(materials) : null
+  const needsMaterials = materialNotice ? entry(item(target, 'review', title,
+    `${materialNotice} · 방 편집에서 게임에 다시 넣으세요`, run, updatedAt), kind) : registeredEntry
   if (!view.job.sent && view.fileProblem === null) {
-    return registeredRoom ? registeredEntry : { char, title, kind, stage: null, place: 'draft', item: null, updatedAt: view.spec.createdAt }
+    return registeredRoom ? needsMaterials : { char, title, kind, stage: null, place: 'draft', item: null, updatedAt: view.spec.createdAt }
   }
   if (view.fileProblem || view.job.broken) return entry(stopped(target, title, '만든 기록 파일을 읽을 수 없습니다', '에셋 화면에서 ‘자세히’를 눌러 이유를 보세요', run, updatedAt), kind)
   if (view.stale) return entry(item(target, 'stopped', title, view.job.hint, run, updatedAt), kind)
@@ -90,6 +96,7 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   const active = run?.state === 'running'
   const at = (made: TodoItem, warning = run?.warning ?? (active ? run.blockedReason : undefined)): MakeEntry => {
     if (warning && !made.blockedReason && !made.task.includes(warning)) made = { ...made, task: `${made.task} · 주의: ${warning}` }
+    if (materialNotice) made = { ...made, task: `${materialNotice} · ${made.task}` }
     return entry(made, kind, stage.id === 'complete' ? null : stage.label)
   }
   const blocker = active || run?.state === 'stopped' || progressed ? undefined : run?.blockedReason
@@ -104,9 +111,9 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   }
   if (stage.state === 'done') {
     // Opening an older room creates a placement draft without a finalized export.
-    if (registeredRoom && view.job.steps.length === 1 && !view.job.steps[0].outputs.length) return registeredEntry
+    if (registeredRoom && view.job.steps.length === 1 && !view.job.steps[0].outputs.length) return needsMaterials
     if (registration) {
-      if (registration.state === 'current') return registeredEntry
+      if (registration.state === 'current') return needsMaterials
       if (registration.state === 'blocked') return blocked(registration.reason ?? '등록이 막혔습니다',
         registration.nextAction === 'review-room-passage' ? '방 편집 화면을 여세요' : '등록 미리보기에서 경로를 확인하세요')
       const task = registration.state === 'migrate' ? '등록 경로와 근거를 확인하고 이전하세요'
@@ -122,11 +129,11 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     if (registered === true && !registeredCurrent(game, char, view.job.steps.at(-1)?.id ?? '')) {
       return at(item(target, 'review', title, '다시 만든 결과를 게임에 반영하세요(게임에 넣기)', run, updatedAt))
     }
-    if (registered === true) return registeredEntry
+    if (registered === true) return needsMaterials
     if (registered === false) return at(stopped(target, title, '같은 이름의 에셋이 이미 게임에 들어 있습니다', '기존 에셋의 이름을 바꾸거나 옮긴 뒤 게임에 넣기를 다시 누르세요', run, updatedAt))
     return at(item(target, 'review', title, '완성했습니다. 게임에 넣으세요', run, updatedAt))
   }
-  if (stage.state === 'waiting') return null
+  if (stage.state === 'waiting') return materialNotice ? needsMaterials : null
   if (stage.state === 'failed') {
     const action = failureRoute(stage.step, view.job.kind)?.task ?? '이유를 보고 다시 요청하세요'
     const reason = stage.reason ?? '이유가 기록되지 않았습니다'

@@ -25,11 +25,14 @@ def block(height, shade):
     return image
 
 
-def prop(assets, name, image, anchor):
+def prop(assets, name, image, anchor, *, exit_frame=False):
     folder = assets / name
     folder.mkdir(parents=True, exist_ok=True)
     image.save(folder / f"{name}.png")
-    write(folder / "prop.json", {"version": 1, "anchor": anchor, "footprint": [1, 1]})
+    meta = {"version": 1, "anchor": anchor, "footprint": [1, 1]}
+    if exit_frame:
+        meta["exitFrame"] = True
+    write(folder / "prop.json", meta)
 
 
 def write_b8_wall(folder):
@@ -90,7 +93,7 @@ def make(project, b8=False):
         if not opened:
             for x in (10, 15, 20):
                 draw.rectangle((x, 13, x + 1, 46), fill=(114, 84, 43))
-        prop(assets, name, door, [16, 48])
+        prop(assets, name, door, [16, 48], exit_frame=True)
     prop(assets, "test_prop", Image.new("RGBA", (24, 40), (212, 77, 150)), [12, 40])
 
     ground = Image.new("RGBA", (256, 128))

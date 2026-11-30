@@ -32,12 +32,17 @@ export function makeDisplayName(gamePath: string, char: string): string {
 
 const failure = (e: unknown): MakerActionResult => ({ ok: false, problems: [{ field: 'name', message: e instanceof Error ? e.message : String(e) }] })
 
-export function renameMake(gamePath: string, char: string, name: string): MakerActionResult {
+export function checkedMakeDisplayName(name: string): string {
   const trimmed = name.trim()
-  if (trimmed.length === 0 || trimmed.length > 80 || /[\u0000-\u001f\u007f]/.test(trimmed)) {
-    return failure(new Error('이름은 줄바꿈 없이 1–80자로 적으세요.'))
+  if (!trimmed || trimmed.length > 80 || /[\u0000-\u001f\u007f]/.test(trimmed)) {
+    throw new Error('이름은 줄바꿈 없이 1–80자로 적으세요.')
   }
+  return trimmed
+}
+
+export function renameMake(gamePath: string, char: string, name: string): MakerActionResult {
   try {
+    const trimmed = checkedMakeDisplayName(name)
     const dir = assetDirectory(gamePath, char)
     const file = join(dir, '_display.json')
     if (existsSync(file) && lstatSync(file).isSymbolicLink()) throw new Error('이름 파일이 바로가기여서 수정할 수 없습니다.')

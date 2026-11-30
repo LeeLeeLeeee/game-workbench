@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { inflateSync } from 'node:zlib'
 import { PNG } from 'pngjs'
-import { readMapOutput } from '../../shared/maker/map'
+import { readMapOutput, type MapV2 } from '../../shared/maker/map'
 import { readMaterialOutput } from '../../shared/maker/material'
 import { isCollisionBox, propCanvas, propFixProblem, propPoint, type PropSettings } from '../../shared/maker/prop'
 import { readTilesetOutput } from '../../shared/maker/tileset'
@@ -21,7 +21,11 @@ import {
 } from './registrationState'
 import { registrationJsonBytes, type RegistrationTransaction, type RegistrationWrite } from './registrationTransaction'
 
-type PlannedRegistration = { preview: MaterialRegistrationPreview; transaction?: RegistrationTransaction }
+type PlannedRegistration = {
+  preview: MaterialRegistrationPreview
+  transaction?: RegistrationTransaction
+  roomOutput?: MapV2 & { materialRevisions?: unknown }
+}
 const detail: Record<FileState, string> = {
   add: '추가', replace: '교체', same: '그대로', missing: '누락', 'game-changed': '게임에서 변경',
   unmanaged: '사용자 파일과 충돌', 'source-missing': '제작 원본 누락', preserve: '보존',
@@ -65,7 +69,7 @@ function validPropOutput(output: unknown, settings: PropSettings) {
   if (!isRecord(output)) return false
   const { footprint, tileSize, anchor, collision } = output
   return tileSize === settings.tileSize && propPoint(footprint) && footprint.every((value, index) => value === settings.footprint[index]) &&
-    propPoint(anchor) && isCollisionBox(collision) && propFixProblem(settings, { anchor, collision }) === null
+    (!settings.exitFrame || output.exitFrame === true) && propPoint(anchor) && isCollisionBox(collision) && propFixProblem(settings, { anchor, collision }) === null
 }
 
 const materialPngOutputs = new Set(['tiles.png', '05-material/tiles.png', '05-material/review/tiled-3x3-4x.png'])
@@ -272,6 +276,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       if (image.width !== width || image.height !== height) throw new Error(`${spriteName}의 크기가 ${spriteInfo}과 다릅니다.`)
       images.set(char, image)
     }
+    let roomMap: MapV2 | undefined
     let legacyMap = false
     let exportedPass: string[] | undefined
     let groundSize: { width: number; height: number } | undefined
@@ -289,6 +294,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           throw new Error('map-ground.png가 포함된 새 맵을 확정해 주세요.')
         }
       } else if (map.version === 2) {
+        roomMap = map
         exportedPass = map.pass
         const ground = imageAt('map-ground.png')
         groundSize = ground
@@ -312,6 +318,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       files: state.state === 'removed' ? {} : { ...previous?.files },
       assetJsonFields: state.state === 'removed' ? [] : previous?.assetJsonFields ?? []
     }
+    if (previous?.roomMaterials) record.roomMaterials = previous.roomMaterials
     if (previous?.preservedBackups) record.preservedBackups = [...previous.preservedBackups]
     const writes: RegistrationWrite[] = []
     let adopting = false
@@ -334,7 +341,8 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         preview.approval = sha256(registrationJsonBytes({ dir, previousHash, files: preview.files, checks, choice,
           writes: writes.filter(file => file.path !== REGISTRATION_MARKER).map(file => [file.path, file.before, sha256(file.bytes)]) }))
       }
-      return { preview, transaction: { maker, record, previousHash, writes, checks, settingsHash, statusHash, makerLayoutHash, destination } }
+      return { preview, transaction: { maker, record, previousHash, writes, checks, settingsHash, statusHash, makerLayoutHash, destination },
+        roomOutput: ['new', 'reinstall', 'update'].includes(preview.state) ? roomMap : undefined }
     }
     const targetLayout = registrationJson(game, layoutPath)
     const targetMotions = isRecord(targetLayout) && targetLayout.version === 1 && isRecord(targetLayout.motions)

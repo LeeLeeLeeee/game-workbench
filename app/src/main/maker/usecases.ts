@@ -42,14 +42,14 @@ import { isMaterialFix, materialEdges, readMaterialOutput, type MaterialSettings
 import { isTilesetFix, tilesetReference, tilesetScale, type FinishedMaterial, type TilesetSettings } from '../../shared/maker/tileset'
 import { WALL_SETTINGS_MESSAGE, type WallSettings } from '../../shared/maker/wall'
 import { wallReferences } from './wallReference'
-import { isMapFix, mapFixProblem, readMapOutput, type MapSettings, type MapTerrain } from '../../shared/maker/map'
+import { isMapFix, MAP_ASSET_FIELDS, mapAssetChoices, mapFixProblem, readMapOutput, type MapSettings, type MapTerrain } from '../../shared/maker/map'
 import { currentStage, makerStages } from '../../shared/maker/stages'
 import { QUARTER_PARTS_MESSAGE, wantsParts, type StepId } from '../../shared/maker/steps'
 import { characterReference, quarterCharacterReference, referencePixels } from '../../shared/maker/stickFigure'
 import { isLimblessSkeleton } from '../../shared/maker/templates'
 import type { SideSkeleton } from '../../shared/maker/projection'
 import type { MakerActionResult, MakerDiagnosis, MakerRequestsView, MakerView, NewAssetDefaults, PresetView, SpriteSheet, StyleRefOption, TouchReview } from '../../shared/types'
-import { listMapAssets, mapPureTiles, type MapAssetSources } from './mapAssetSources'
+import { listMapAssets, mapOutputMaterialBlockers, mapPureTiles, type MapAssetSources, type MapMaterialSources } from './mapAssetSources'
 import type { MakeAssetRepo, MakeLibraryRepo, MakeMediaPort, StyleRefPort } from './ports'
 
 export { listMapAssets } from './mapAssetSources'
@@ -261,11 +261,13 @@ export function listFinishedMaterials(store: MaterialSources): FinishedMaterial[
 
 function mapProblems(store: MapAssetSources, spec: SpecFile): Problem[] {
   if (spec.kind !== 'map') return []
-  const assets = listMapAssets(store)
-  const s = spec.map
-  const missing = [...s.tilesets.filter((name) => !assets.tilesets.some((a) => a.name === name && a.settings.tileSize === s.tileSize && a.settings.view === s.view)),
-    ...s.props.filter((name) => !assets.props.some((a) => a.name === name && a.tileSize === s.tileSize && a.view === s.view))]
-  return missing.map((name) => ({ field: 'map', message: store.listChars().includes(name)
+  const requested = new Set(MAP_ASSET_FIELDS.flatMap(({ key }) => spec.map[key] ?? []))
+  if (!requested.size) return []
+  const makerNames = new Set(store.listChars())
+  const available = mapAssetChoices(listMapAssets(store, [...requested].filter((name) => makerNames.has(name))), spec.map)
+  const missing = MAP_ASSET_FIELDS.flatMap(({ key }) =>
+    (spec.map[key] ?? []).filter((name) => !available[key].some((asset) => asset.name === name)))
+  return missing.map((name) => ({ field: 'map', message: makerNames.has(name)
     ? `${name}을 다시 완성한 뒤 다시 요청하세요.`
     : `${name}이 없어 이 맵을 이어 만들 수 없습니다. 같은 이름으로 다시 만들어 완성하거나 새 맵을 만드세요.` }))
 }
@@ -501,8 +503,17 @@ function decide(store: MakeDecisionWriter, char: string, now: string, make: (job
   })
 }
 
-export function confirmGate(store: MakeDecisionWriter, char: string, step: StepId, now: string, reason = ''): MakerActionResult {
-  return decide(store, char, now, (job) => Job.confirmGate(job, step, now, reason))
+export function confirmGate(store: MakeDecisionWriter & MapMaterialSources, char: string, step: StepId, now: string, reason = ''): MakerActionResult {
+  return decide(store, char, now, (job) => {
+    if (step === '05-map') {
+      const spec = store.readSpec(char)
+      if (spec?.kind === 'map') {
+        const blockers = mapOutputMaterialBlockers(store, char, spec.map)
+        if (blockers.length) return refuse(blockers.map(({ message }) => ({ field: step, message })))
+      }
+    }
+    return Job.confirmGate(job, step, now, reason)
+  })
 }
 
 export function requestRedo(store: MakeDecisionWriter, char: string, step: StepId, reason: string, now: string, discardPlacement?: boolean): MakerActionResult {

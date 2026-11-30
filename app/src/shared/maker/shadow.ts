@@ -79,7 +79,7 @@ export function shadeRoomGround(ground: RoomImage, map: RoomPlacement, props: Ro
   sprites: ReturnType<typeof roomSprites>): RoomImage {
   if (map.view !== 'quarter' || !map.shadowPalette?.length) return ground
   const placements = sprites.flatMap(({ kind, index, at }) => {
-    if (kind === 'exit') return []
+    if (kind === 'exit' || kind === 'wall') return []
     const footprint: Point = kind === 'actor' ? [1, 1] : props[map.props[index].name].footprint
     return [{ at, footprint }]
   })

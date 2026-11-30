@@ -26,6 +26,7 @@ import { parseSpec } from '../../shared/maker/files'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { analyzeNormal, analyzeSheet, decodePng, parseGpl, unreadableNormal, type Rgba } from './checks'
 import { readAssetInfo, readAssetLayout, UNKNOWN_LAYOUT } from './layout'
+import { readRegistration } from './registrationState'
 import { readPresentation, readProductionPalette, type ProductionPalette } from './metadata'
 
 // Asset discovery and view models (spec §3): <characterDir>/<char>/<motion>.png, plus an optional normal map
@@ -330,6 +331,9 @@ export function getCharacter(gamePath: string, character: string): CharacterView
     name: character,
     displayName: info.displayName,
     kind,
+    ...(kind === 'map' ? { hasRoomWork: existsSync(join(gamePath, 'art/make', character, '05-map/placement.json')) ||
+      (existsSync(join(gamePath, 'art/make', character, 'registered.json')) &&
+        readRegistration(gamePath, join('art', 'make', character), character, relative(gamePath, dir)).state === 'v1') } : {}),
     presentation: readPresentation(dir, kind),
     dir: toPosix(relative(gamePath, dir)),
     summary,

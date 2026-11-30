@@ -20,7 +20,9 @@ import {
 import type { Result } from '../../shared/maker/result'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import { writeJsonAtomic } from '../workbench'
+import { registrationBytes } from '../assets/registrationOutput'
 import { registeredBasePicture, styleRefOptions } from '../assets/scan'
+import { registeredDirectory } from '../assets/registeredDirectory'
 import { readPaletteFile } from './palette'
 import { stickFigurePng } from './stickFigurePng'
 import type { MakeStore } from './ports'
@@ -73,6 +75,10 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
 
   const store: MakeStore = {
     listChars: () => subfolders(root),
+    readRegisteredMapMaterial(name, file) {
+      const source = join(registeredDirectory(gamePath, name), file)
+      return registrationBytes(gamePath, relative(gamePath, source).split(sep).join('/'))
+    },
     readSpec: (char) => readFile(join(dir(char), 'spec.json'), 'spec.json', parseSpec),
     writeSpec: (char, spec) => writeJsonAtomic(join(dir(char), 'spec.json'), spec),
     specSha256: (char) => createHash('sha256').update(readFileSync(join(dir(char), 'spec.json'))).digest('hex'),

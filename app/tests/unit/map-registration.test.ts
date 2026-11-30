@@ -1,12 +1,16 @@
+import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, expect, it } from 'vitest'
 import { readV2 } from '../../src/main/assets/registrationState'
+import { assetOverview } from '../../src/main/assets/overview'
 import { recoverAssetRegistrations, registerMake, registrationPreview, restoreAssetRegistration } from '../../src/main/assets/transfer'
 import type { RegistrationCheckpoint } from '../../src/main/assets/registrationTransaction'
 import { sha256File } from '../../src/main/infra/jsonStore'
+import { openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { writeMapOutput, type MapOutput, type MapV2 } from '../../src/shared/maker/map'
@@ -98,6 +102,43 @@ function migrate(game: string) {
   expect(Object.keys(record(game)!.files).sort()).toEqual(['map-preview.png', 'map.json'])
   expect(registration(game)?.state).toBe('current')
 }
+
+room('publishes a room-editor draft after approving the v1 registration evidence', () => {
+  const game = fixture()
+  const tilesetRecord = join(game, 'art/make/archive_tiles/registered.json')
+  const tileset = JSON.parse(readFileSync(tilesetRecord, 'utf8'))
+  writeFileSync(tilesetRecord, JSON.stringify({ ...tileset, updatedAt: new Date().toISOString() }))
+  const readPaint = (dir: string): unknown => JSON.parse(execFileSync('python3', [
+    resolve('../tools/make/map_terrain.py'), 'placement-edits', dir
+  ], { encoding: 'utf8' }))
+  const pending = openRoom(game, asset, undefined, readPaint)
+  expect(pending.registrationMigration).toMatchObject({ state: 'migrate' })
+  expect(readV2(game, maker, asset)).toBeUndefined()
+  migrate(game)
+
+  const initial = openRoom(game, asset, undefined, readPaint)
+  expect(initial.changedMaterials).toMatchObject([{ kind: 'tileset', name: 'archive_tiles', needsCheck: true }])
+  const session = randomUUID()
+  const { passCheck, ...placement } = initial.placement
+  placement.passEdits = placement.passEdits.filter(({ x, y }) => x !== 0 || y !== 0)
+  placement.passEdits.push({ x: 0, y: 0, pass: 'block' })
+  const saved = saveRoom(game, asset, session, initial.revision, placement, !!passCheck)
+  if (!saved.ok) throw new Error(saved.message)
+  const before = snapshot(game)
+  const approved = publishRoom(game, asset, saved.revision)
+  expect(approved).toMatchObject({ ok: true, room: { inGame: true, changedMaterials: [] } })
+  expect(task(game)).toMatchObject({ place: 'registered', item: null })
+  expect(JSON.parse(readFileSync(join(game, dest, 'map.json'), 'utf8')).pass[0][0]).toBe('#')
+  const after = snapshot(game)
+  for (const [file, bytes] of Object.entries(before)) {
+    if (!mapFiles.some(name => file === dest + '/' + name)) expect(after[file]).toEqual(bytes)
+  }
+  const generation = record(game)
+  expect(generation).toBeDefined()
+  expect(publishRoom(game, asset, openRoom(game, asset).revision)).toMatchObject({ ok: true })
+  expect(record(game)).toEqual(generation)
+  expect(snapshot(game)).toEqual(after)
+})
 
 room('updates exactly three game files for the edited room', () => {
   const game = fixture()
@@ -318,6 +359,31 @@ room.each([['ink-archive', asset], ['ember-miner', 'mine_room']])('migrates a v1
   expect(registerMake(game, name)).toEqual({ ok: true })
   expect(registrationPreview(game, name)?.state).toBe('current')
 })
+
+room.each([['ink-archive', asset, 'archive_tiles', '서고 타일'], ['ember-miner', 'mine_room', 'mine_tiles16', '갱도 타일 16']])(
+  'reports a reinstalled tileset for the legacy room in %s, including after migration', (gameName, name, tileset, displayName) => {
+    const game = fixture(name, gameName)
+    const tilesetRecord = join(game, 'art/make', tileset, 'registered.json')
+    const manifest = join(game, 'assets/characters', tileset, 'asset.json')
+    writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), displayName }))
+    const initial = JSON.parse(readFileSync(tilesetRecord, 'utf8'))
+    const notice = `재료 확인 필요 · ${displayName}`
+    const changes = [{ kind: 'tileset', name: tileset, displayName, needsCheck: true }]
+    const roomTodo = () => makeEntries('g', game, () => null, new Date().toISOString(), false, () => null)
+      .find(entry => entry.char === name)?.item?.task
+    const card = () => assetOverview('g', game, () => null).makes.find(row => row.char === name)?.task
+    expect(roomTodo()).not.toContain(notice)
+    writeFileSync(tilesetRecord, JSON.stringify({ ...initial, updatedAt: new Date().toISOString() }))
+    expect(roomTodo()).toContain(notice)
+    expect(card()).toContain(notice)
+    expect(openRoom(game, name)).toMatchObject({ changedMaterials: changes, registrationMigration: { state: 'migrate' } })
+    const migration = registrationPreview(game, name)
+    expect(registerMake(game, name, { approval: migration?.approval })).toEqual({ ok: true })
+    expect(openRoom(game, name)).toMatchObject({ changedMaterials: changes })
+    expect(roomTodo()).toContain(notice)
+    expect(card()).toContain(notice)
+  }
+)
 
 room('keeps archived files that match in name and bytes without evidence of the v1 attempt unowned', () => {
   const game = fixture()
