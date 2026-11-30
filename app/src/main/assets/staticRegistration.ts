@@ -4,6 +4,7 @@ import { PNG } from 'pngjs'
 import { readMapOutput, type MapV2 } from '../../shared/maker/map'
 import { readMaterialOutput } from '../../shared/maker/material'
 import { isCollisionBox, propCanvas, propFixProblem, propPoint, type PropSettings } from '../../shared/maker/prop'
+import lightRules from '../../shared/maker/roomLightRules.json'
 import { readTilesetOutput } from '../../shared/maker/tileset'
 import { wallOutputSizes } from '../../shared/maker/wall'
 import type { AssetManifest, MakerView, MaterialRegistrationPreview } from '../../shared/types'
@@ -120,11 +121,29 @@ function validItemOutput(output: unknown, settings: { size: number; held: boolea
     Number.isInteger(value) && value >= 0 && value < settings.size)
 }
 
-function validPropOutput(output: unknown, settings: PropSettings) {
-  if (!isRecord(output)) return false
+function validPropOutput(output: Record<string, unknown>, settings: PropSettings) {
   const { footprint, tileSize, anchor, collision } = output
   return tileSize === settings.tileSize && propPoint(footprint) && footprint.every((value, index) => value === settings.footprint[index]) &&
     (!settings.exitFrame || output.exitFrame === true) && propPoint(anchor) && isCollisionBox(collision) && propFixProblem(settings, { anchor, collision }) === null
+}
+
+function propLightProblem(light: unknown, settings: PropSettings): string | undefined {
+  const requested = 'light' in settings ? settings.light : undefined
+  if (requested === undefined) {
+    return light === undefined ? undefined : '빛을 내지 않는 소품에서는 light를 빼 주세요.'
+  }
+  if (!isRecord(requested)) return '제작 설정에서 빛의 색과 범위를 확인해 주세요.'
+  const color = Object.entries(lightRules.lightColors).find(([name]) => name === requested.color)?.[1]
+  const radius = Object.entries(lightRules.lightRanges).find(([name]) => name === requested.range)?.[1]
+  if (color === undefined || radius === undefined) return '제작 설정에서 빛의 색과 범위를 확인해 주세요.'
+  if (!isRecord(light)) return '‘빛을 냄’을 켠 소품에는 빛 설정이 필요합니다.'
+  if (typeof light.color !== 'string' || light.color.toLowerCase() !== color) return '빛의 색을 제작 설정에 맞춰 주세요.'
+  if (light.radius !== radius) return '빛의 반경을 제작 설정에 맞춰 주세요.'
+  const [width, height] = propCanvas(settings)
+  const { at } = light
+  if (!propPoint(at) || at[0] < 0 || at[0] > width || at[1] < 0 || at[1] > height) {
+    return '빛 자리는 그림 안에 놓으세요.'
+  }
 }
 
 const materialPngOutputs = new Set(['tiles.png', '05-material/tiles.png', '05-material/review/tiled-3x3-4x.png'])
@@ -327,10 +346,16 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     const sprite = spec.kind === 'item' || spec.kind === 'prop' ? spec : undefined
     const spriteName = char + '.png'
     const spriteInfo = sprite && sprite.kind + '.json'
-    const validSpriteOutput = (output: unknown) => sprite?.kind === 'item' ? validItemOutput(output, sprite.item)
-      : sprite?.kind === 'prop' && validPropOutput(output, sprite.prop)
+    const spriteOutputProblem = (output: unknown): string | undefined => {
+      if (sprite?.kind === 'item' && validItemOutput(output, sprite.item)) return
+      if (sprite?.kind === 'prop' && isRecord(output) && validPropOutput(output, sprite.prop)) {
+        return propLightProblem(output.light, sprite.prop)
+      }
+      return '제작 설정에 맞춰 주세요.'
+    }
     if (sprite && spriteInfo) {
-      if (!validSpriteOutput(jsonAt(spriteInfo))) throw new Error(`${spriteInfo}을 제작 설정에 맞춰 주세요.`)
+      const problem = spriteOutputProblem(jsonAt(spriteInfo))
+      if (problem) throw new Error(`${spriteInfo}: ${problem}`)
       const image = imageAt(spriteName)
       const [width, height] = sprite.kind === 'item' ? [sprite.item.size, sprite.item.size] : propCanvas(sprite.prop)
       if (image.width !== width || image.height !== height) throw new Error(`${spriteName}의 크기가 ${spriteInfo}과 다릅니다.`)
@@ -669,7 +694,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       }
       const editedMetadata = spec.kind === 'tileset' ? 'tileset.json' : spec.kind === 'wall' ? 'wall.json' : spriteInfo
       const validEditedMetadata = (metadata: unknown) => spec.kind === 'tileset' ? readTilesetOutput(metadata, spec.tileset)
-        : spec.kind === 'wall' ? wallOutputSizes(metadata, spec.wall) : validSpriteOutput(metadata)
+        : spec.kind === 'wall' ? wallOutputSizes(metadata, spec.wall) : !spriteOutputProblem(metadata)
       const compatibleMetadata = comparison.files.find(file => file.path === editedMetadata &&
         file.state === 'game-changed' && file.next === file.installed)
       if (compatibleMetadata) {
@@ -805,8 +830,9 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       } else if (spriteInfo) {
         for (const file of keptOutputs) {
           const path = dir + '/' + file.path
-          if (file.path === spriteInfo && !validSpriteOutput(registrationJson(game, path))) {
-            throw new Error(`새 PNG와 게임에서 수정한 설정이 맞지 않습니다: ${path}`)
+          if (file.path === spriteInfo) {
+            const problem = spriteOutputProblem(registrationJson(game, path))
+            if (problem) throw new Error(`${path}: ${problem}`)
           }
           if (file.path !== spriteName) continue
           const installed = readImage(registrationBytes(game, path), path)

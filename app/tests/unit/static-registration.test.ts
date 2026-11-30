@@ -881,6 +881,70 @@ withGame.each(props)('prop registration in %s', (source, asset) => {
   })
 })
 
+withGame('prop light registration', () => {
+  const settings = { color: 'warm', range: 'small' }
+  const light = { color: '#ffc773', radius: 64, at: [16, 8] }
+
+  function writeLight(folder: string, file: 'spec.json' | 'prop.json', value: unknown) {
+    const path = join(folder, file)
+    const data = JSON.parse(readFileSync(path, 'utf8'))
+    if (file === 'spec.json') data.prop.light = value
+    else data.light = value
+    writeFileSync(path, JSON.stringify(data))
+  }
+
+  function newProp() {
+    const f = fixture(...props[1])
+    rmSync(f.dest, { recursive: true })
+    rmSync(join(f.production, 'registered.json'))
+    return f
+  }
+
+  it.each([
+    { issue: '빛을 냄', requested: settings, output: undefined },
+    { issue: '빛을 내지', requested: undefined, output: light },
+    { issue: '반경', requested: settings, output: { ...light, radius: -1 } },
+    { issue: '반경', requested: settings, output: { ...light, radius: 96 } },
+    { issue: '색', requested: settings, output: { ...light, color: '#ffffff' } },
+    { issue: '빛 자리', requested: settings, output: { ...light, at: [33, 8] } },
+    { issue: '빛 자리', requested: settings, output: { ...light, at: [16, -1] } }
+  ])('blocks incompatible light metadata ($issue, $output)', ({ issue, requested, output }) => {
+    const f = newProp()
+    writeLight(f.production, 'spec.json', requested)
+    writeLight(f.production, 'prop.json', output)
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining(issue) })
+    expect(f.register().ok).toBe(false)
+    expect(existsSync(f.dest)).toBe(false)
+  })
+
+  it('publishes the requested light with a position along the canvas edge', () => {
+    const f = newProp()
+    writeLight(f.production, 'spec.json', { color: 'white', range: 'large' })
+    writeLight(f.production, 'prop.json', { color: '#ffffff', radius: 128, at: [32, 48] })
+    expect(f.preview()?.state).toBe('new')
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.snapshot()['prop.json']).toEqual(readFileSync(join(f.production, 'prop.json')))
+  })
+
+  it('rejects an out-of-bounds game-side light when publishing a changed drawing', () => {
+    const f = newProp()
+    writeLight(f.production, 'spec.json', settings)
+    writeLight(f.production, 'prop.json', light)
+    expect(f.register()).toEqual({ ok: true })
+    revisePng(join(f.production, props[1][1] + '.png'))
+    writeLight(f.dest, 'prop.json', { ...light, at: [16, 49] })
+    const before = f.snapshot()
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('빛 자리') })
+    expect(f.register().ok).toBe(false)
+    expect(f.snapshot()).toEqual(before)
+
+    writeLight(f.dest, 'prop.json', { ...light, at: [10, 12] })
+    const edited = f.snapshot()['prop.json']
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.snapshot()['prop.json']).toEqual(edited)
+  })
+})
+
 withGame('prop conflicts', () => {
   it('rejects an anchor outside the canvas or a collision box outside the footprint', () => {
     const f = fixture(...props[1])
