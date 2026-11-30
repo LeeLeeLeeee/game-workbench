@@ -131,8 +131,7 @@ def extra_tiles(sample, tiles, lower, settings, out, colors):
     positions["upper"].extend(px for i, px in enumerate(patch_positions(settings))
                               if 0 < i % size < size - 1 and 0 < i // size < size - 1)
     interior = tile_interior(settings)
-    interior_size = int(interior.sum())
-    minimum = variant_minimum(interior_size)
+    minimum = variant_minimum(int(interior.sum()))
     limit = RULES["variants"]["limit"]
     variants = {}
     for side, base in (("upper", tiles[-1]), ("lower", lower)):
@@ -153,9 +152,7 @@ def extra_tiles(sample, tiles, lower, settings, out, colors):
         accepted = []
         for candidate in candidates:
             candidate_colors = candidate[interior, :3]
-            difference = variant_difference(candidate_colors, base_colors)
-            changed = np.count_nonzero(np.any(candidate_colors != base_colors, axis=-1))
-            if difference < minimum or changed * 2 > interior_size:
+            if variant_difference(candidate_colors, base_colors) < minimum:
                 continue
             if any(variant_difference(candidate_colors, old[interior, :3]) < minimum for old in accepted):
                 continue

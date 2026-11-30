@@ -1589,15 +1589,18 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   await run('python3', [join(appDir, '../tools/make/tileset.py'), maker])
   const variants = readTilesetVariants(JSON.parse(readFileSync(join(maker, 'tileset.json'), 'utf8')).variants)
   if (!variants) throw new Error('The Ink Archive sample did not produce variants')
-  expect(variants.weights).toEqual({ upper: [6, 1, 1, 1, 1], lower: [1] })
+  expect(variants.weights).toEqual({ upper: [6, 1, 1, 1, 1], lower: [6, 1, 1, 1, 1] })
   await list()
   await card('make', tileset).click()
   const finish = page.getByRole('region', { name: '타일셋 마무리', exact: true })
-  await expect(finish.getByText('바닥 변형 위 4장 · 아래 0장 · 비율은 바닥 변형에서', { exact: true })).toBeVisible()
+  await expect(finish.getByText('바닥 변형 위 4장 · 아래 4장 · 비율은 바닥 변형에서', { exact: true })).toBeVisible()
   await finish.getByRole('button', { name: '바닥 변형', exact: true }).click()
   const weightReview = finish.getByRole('region', { name: '바닥 변형 비율과 미리보기' })
-  for (const i of [1, 2, 3, 4]) {
-    await expect(weightReview.locator('label').filter({ hasText: `변형 ${i}` }).locator('svg use')).toBeVisible()
+  for (const side of ['아래 재질', '위 재질']) {
+    await weightReview.getByRole('button', { name: side, exact: true }).click()
+    for (const i of [1, 2, 3, 4]) {
+      await expect(weightReview.locator('label').filter({ hasText: `변형 ${i}` }).locator('svg use')).toBeVisible()
+    }
   }
   await finish.screenshot({ path: testInfo.outputPath('floor-variant-weights.png') })
   const firstWeight = weightReview.getByRole('spinbutton', { name: '변형 1', exact: true })

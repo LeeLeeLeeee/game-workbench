@@ -1118,26 +1118,21 @@ def test_consecutive_seeds_choose_independent_patterns():
         assert abs(same - 1 / len(weights)) < 0.08
 
 
-def test_variants_discard_tiles_that_change_more_than_half_the_interior(tmp_path):
+def test_variants_preserve_seams_when_the_interior_changes_color(tmp_path):
     w, h = tile_size(SETTINGS)
     base_color = (16, 16, 16, 255)
     base_tile = np.empty((h, w, 4), np.uint8)
     base_tile[:] = base_color
     sample = np.empty((*sample_mask(SETTINGS).shape, 4), np.uint8)
     sample[:] = base_color
-    interior = np.argwhere(tileset.tile_interior(SETTINGS))
-    half = len(interior) // 2
-
-    def change(points):
-        tile = base_tile.copy()
-        tile[tuple(points.T)] = (160, 48, 48, 255)
-        return tile
-
-    over_half = change(interior[:half + 1])
-    exactly_half = change(interior[half:])
-    Image.fromarray(np.concatenate((over_half, exactly_half), axis=1)).save(tmp_path / "upper-variants.png")
+    candidate = np.empty_like(base_tile)
+    candidate[:] = (160, 48, 48, 255)
+    Image.fromarray(candidate).save(tmp_path / "lower-variants.png")
     variants, error = tileset.extra_tiles(sample, [base_tile], base_tile, SETTINGS, tmp_path, COLORS)
 
     assert error is None
-    assert len(variants["upper"]) == 1 and not variants["lower"]
-    np.testing.assert_array_equal(variants["upper"][0], exactly_half)
+    assert len(variants["lower"]) == 1 and not variants["upper"]
+    interior = tileset.tile_interior(SETTINGS)
+    variant = variants["lower"][0]
+    np.testing.assert_array_equal(variant[interior], candidate[interior])
+    np.testing.assert_array_equal(variant[~interior], base_tile[~interior])
