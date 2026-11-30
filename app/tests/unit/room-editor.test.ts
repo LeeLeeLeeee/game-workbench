@@ -11,7 +11,7 @@ import * as transfer from '../../src/main/assets/transfer'
 const { registrationPreview } = transfer
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import { TEMPLATE_HUMAN_HEIGHT } from '../../src/shared/maker/kinds'
-import { readMapOutput, writeMapOutput } from '../../src/shared/maker/map'
+import { readMapOutput, writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
 import { paintRoomTerrain, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
 import { paintRoomWalls, resolveRoomWalls } from '../../src/shared/maker/roomWalls'
 import wallRules from '../../src/shared/maker/wallRules.json'
@@ -44,6 +44,44 @@ beforeEach(() => {
   copyRoomExample(resolve('.'), game)
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+it.each(['work', 'maker', 'game'] as const)('preserves a version 3 room in the %s file', (source) => {
+  const original = openRoom(game, legacyRoom)
+  original.placement.tilesets.push({ name: roomTiles, upper: lava, lower: floor })
+  expect(saveRoom(game, legacyRoom, randomUUID(), original.revision, original.placement, false).ok).toBe(true)
+  const name = 'new_room'
+  expect(createRoom(game, legacyRoom, name, [8, 9]).ok).toBe(true)
+  const room = openRoom(game, name)
+  const { passCheck, ...confirmed } = room.placement
+  const saved = saveRoom(game, name, randomUUID(), room.revision, confirmed, true)
+  if (!saved.ok) throw new Error(saved.message)
+  const published = publishRoom(game, name, saved.revision)
+  if (!published.ok || !('room' in published)) throw new Error(published.ok ? published.reopenProblem : published.message)
+
+  const paths = {
+    work: placementPath(game, name),
+    maker: join(game, 'art/make', name, 'map.json'),
+    game: join(registeredRoomPath(game, name), 'map.json')
+  }
+  const newer = { ...confirmed, version: 3, heights: [[1]], exits: [{ id: 'east', cell: [7, 0] }] }
+  writeFileSync(paths[source], JSON.stringify(newer, null, 4) + '\n')
+  const bytes = Object.values(paths).map((path) => readFileSync(path))
+  const reason = '지원하지 않는 맵 형식(3판)'
+  const message = expect.stringContaining(reason)
+  expect(() => openRoom(game, name)).toThrow(reason)
+  expect(saveRoom(game, name, randomUUID(), published.room.revision, confirmed, false)).toMatchObject({ ok: false, message, draft: '' })
+  expect(publishRoom(game, name, published.room.revision)).toMatchObject({ ok: false, message })
+  expect(makeRoomScene(game, name, published.room.revision, resolve('../godot/addons/workbench_play'))).toMatchObject({ ok: false, message })
+  expect(registrationPreview(game, name)).toMatchObject({ state: 'blocked', reason: message })
+  expect(registerMake(game, name)).toMatchObject({ ok: false, message })
+  expect(Object.values(paths).map((path) => readFileSync(path))).toEqual(bytes)
+})
+
+it('does not serialize an unknown map version as a legacy room', () => {
+  const room = openRoom(game, legacyRoom)
+  const newer: unknown = { ...room.placement, version: 3 }
+  expect(() => writeMapOutput(newer as MapOutput, {})).toThrow('지원하지 않는 맵 형식(3판)')
+})
 
 it('uses the game baseline and measures an actor without its transparent frame padding', () => {
   const legacy = openRoom(game, legacyRoom)

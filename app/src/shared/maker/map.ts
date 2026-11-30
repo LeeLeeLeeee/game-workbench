@@ -157,7 +157,15 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   return integer(v.seed) && isRecord(v.ground) && v.ground.file === 'map-ground.png' && point(v.ground.size) && v.ground.size.join() === mapCanvas(s).join()
 }
 
+export function unsupportedMapVersion(value: unknown): string | undefined {
+  if (isRecord(value) && typeof value.version === 'number' && value.version > 2) {
+    return `지원하지 않는 맵 형식(${value.version}판)입니다. 저장된 미리보기만 볼 수 있습니다. 저장, 다시 그리기, 게임에 넣기는 할 수 없습니다.`
+  }
+}
+
 export function writeMapOutput(map: MapOutput, footprints: Readonly<Record<string, Point>>, tilesets: MapV2['tilesets'] = []): MapV2 {
+  const problem = unsupportedMapVersion(map)
+  if (problem) throw new Error(problem)
   const ground = { file: 'map-ground.png' as const, size: mapCanvas(map) }
   const output: MapV2 = map.version === 2 ? { ...map, ground } : {
     ...map, version: 2, ground, tilesets, wallSets: [], exits: [], actors: [], feet: {}, passEdits: [], pass: [], seed: 1,

@@ -14,6 +14,7 @@ import { readSettings } from '../workbench'
 import { handle, type MainContext } from '../context'
 import { makeRunCommands } from './commands'
 import { createDefaultPalette, importPaletteFile, readPaletteFile } from './palette'
+import { roomReadOnlyReason } from './roomEditor'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { listMapAssets, mapOutputMaterialBlockers } from './mapAssetSources'
 import { createMakeStore, makeDir } from './store'
@@ -144,7 +145,15 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const message = pixelSaves.get(join(makeDir(getGame(gameId).path), char))
     return message === undefined ? null : { ok: false, problems: [{ field: '02-pixel', message }] }
   }
-  handle('makerSend', (gameId, char) => pixelBusy(gameId, char) ?? thenAgent(gameId, char, sendToAgent(store(gameId), char, now())))
+  const mapWriteBlocked = (gameId: string, char: string): MakerActionResult | null => {
+    try {
+      if (store(gameId).readSpec(char)?.kind !== 'map') return null
+      const message = roomReadOnlyReason(getGame(gameId).path, char)
+      if (message) return { ok: false, problems: [{ field: '05-map', message }] }
+    } catch { /* The action reports unreadable production files. */ }
+    return null
+  }
+  handle('makerSend', (gameId, char) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, sendToAgent(store(gameId), char, now())))
   handle('makerTouchWallOutline', async (gameId, char, attempt): Promise<MakerActionResult> => {
     const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: '02-pixel', message }] })
     if (!ASSET_NAME.test(char) || !Number.isSafeInteger(attempt)) return refuse('벽 세트를 찾을 수 없습니다.')
@@ -185,7 +194,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     return result
   }
   handle('makerConfirm', async (gameId, char, step, reason, terrainReview) => {
-    const saving = pixelBusy(gameId, char)
+    const saving = pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char)
     if (saving !== null) return saving
     const view = getMake(store(gameId), char, now())
     if (view?.spec.kind === 'map' && step === '02-pixel') {
@@ -216,7 +225,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     return { ...result, register, ...(waiting ? { autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }) } : {}) }
   })
   handle('makerFinish', async (gameId, char): Promise<MakerActionResult> => pixelBusy(gameId, char) ?? { ok: true, register: await finish(gameId, char) })
-  handle('makerRedo', (gameId, char, step, reason, discardPlacement) => pixelBusy(gameId, char) ?? thenAgent(gameId, char, requestRedo(store(gameId), char, step, reason, now(), discardPlacement)))
+  handle('makerRedo', (gameId, char, step, reason, discardPlacement) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, requestRedo(store(gameId), char, step, reason, now(), discardPlacement)))
   handle('makerSaveTilesetWeights', async (gameId, char, edit): Promise<MakerActionResult> => {
     const field = '05-tileset'
     const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field, message }] })
@@ -249,7 +258,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       pixelSaves.delete(path)
     }
   })
-  handle('makerFix', (gameId, char, step, edits, reason) => pixelBusy(gameId, char) ?? thenAgent(gameId, char, requestFix(store(gameId), char, step, edits, reason, now())))
+  handle('makerFix', (gameId, char, step, edits, reason) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, requestFix(store(gameId), char, step, edits, reason, now())))
   // 부위 고치기: the moves are saved like any fix, then applied at once with the repository's tools (partEdits.ts).
   // Refused while an agent works on the asset; a failed apply leaves the decision to the agent (자동 이어서 실행).
   handle('makerApplyPartMoves', async (gameId, char, moves): Promise<MakerActionResult> => {

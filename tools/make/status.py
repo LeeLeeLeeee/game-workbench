@@ -75,6 +75,43 @@ class Stop(Exception):
     """A reason to do nothing this run, in words for the user."""
 
 
+class UnsupportedMapVersion(Stop):
+    """Keep maps produced by a newer tool intact."""
+
+
+def registered_root(d):
+    game = d.resolve().parents[2]
+    settings_path = game / ".workbench/settings.json"
+    settings = read_json(settings_path) if settings_path.exists() else {}
+    registered = (game / settings.get("characterDir", "assets/characters")).resolve()
+    registered.relative_to(game)
+    return registered
+
+
+def require_supported_map(d):
+    d = Path(d)
+    paths = [d / "05-map/placement.json", d / "map.json"]
+    if d.parent.name == "make" and d.parent.parent.name == "art":
+        try:
+            registered = registered_root(d)
+            folder = (registered / d.name).resolve()
+            folder.relative_to(registered)
+            installed = (folder / "map.json").resolve()
+            installed.relative_to(folder)
+        except (OSError, Stop, ValueError, RuntimeError):
+            pass
+        else:
+            paths.append(installed)
+    for path in paths:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        version = data.get("version") if isinstance(data, dict) else None
+        if type(version) in (int, float) and version > 2:
+            raise UnsupportedMapVersion(f"지원하지 않는 맵 형식({version}판)입니다. 저장, 다시 그리기, 게임에 넣기는 할 수 없습니다.")
+
+
 def now_iso():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
@@ -688,6 +725,8 @@ def prepare_loaded(d, now, loaded, live_confirmation=None):
     notes = []
     kind = spec.get("kind", "character")
     try:
+        if kind == "map":
+            require_supported_map(d)
         applied = apply_decisions(d, status, decisions, notes, live_confirmation)
     except Stop as e:
         return {"next": None, "attempt": None, "reasons": [], "stop": str(e), "handled": []}

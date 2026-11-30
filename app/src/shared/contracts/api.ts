@@ -10,7 +10,7 @@ import type { CriteriaPatch, FixEdits, PartMove, PoseFile, PresetFile, SpecOptio
 import type { CameraView, GameMakeFile } from '../maker/kinds'
 import type { MapAssets } from '../maker/map'
 import type { Point } from '../maker/projection'
-import type { RoomSceneResult, RoomDraftResult, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomSnapshot } from '../maker/room'
+import type { RoomSceneResult, RoomDraftResult, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomOpen } from '../maker/room'
 import type { Skeleton } from '../maker/skeleton3d'
 import type { AssetSetup, SpecStart } from '../maker/spec'
 import type { StepId } from '../maker/steps'
@@ -115,7 +115,7 @@ export interface AssetsApi {
 export interface MakerApi {
   /** The 만드는 중 group, sorted by name. */
   makerMapAssets(gameId: string): Promise<MapAssets>
-  makerRoomOpen(gameId: string, room: string, draft?: string, choice?: RoomRecoveryChoice): Promise<RoomSnapshot>
+  makerRoomOpen(gameId: string, room: string, draft?: string, choice?: RoomRecoveryChoice): Promise<RoomOpen>
   makerRoomCreate(gameId: string, source: string, room: string, size: Point, displayName?: string, copyPerimeter?: boolean): Promise<ActionResult>
   makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement, confirm: boolean): Promise<RoomSave>
   makerRoomDraft(gameId: string, room: string, session: string, placement: RoomPlacement | null, base: RoomPlacement): RoomDraftResult

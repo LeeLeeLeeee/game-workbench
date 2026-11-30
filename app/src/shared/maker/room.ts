@@ -39,6 +39,8 @@ export interface RoomRegistrationMigration {
   approval?: string
 }
 
+export type RoomOpen = RoomSnapshot | { readOnly: string; originalPreview: string | null }
+
 export interface RoomSnapshot {
   revision: string
   settings: MapSettings

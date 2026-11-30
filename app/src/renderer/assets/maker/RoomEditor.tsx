@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Drag
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
 import { shadeRoomGround } from '../../../shared/maker/shadow'
@@ -101,12 +101,14 @@ export function RoomEditor(props: EditorProps) {
   const { gameId, name, title, onBack, backLabel = '에셋', tabs, actions } = props
   const [attempt, setAttempt] = useState(0)
   const [created, setCreated] = useState<string | null>(null)
-  const [loaded, setLoaded] = useState<{ attempt: number; room: RoomSnapshot } | null>(null)
+  const [loaded, setLoaded] = useState<{ attempt: number; room: RoomOpen } | null>(null)
   const [problem, setProblem] = useState<{ attempt: number; message: string } | null>(null)
   const [reloadNotice, setReloadNotice] = useState('')
   const [migrating, setMigrating] = useState(false)
-  const migration = loaded?.attempt === attempt ? loaded.room.registrationMigration : undefined
-  const migrationMaterials = migration ? loaded?.room.changedMaterials : undefined
+  const room = loaded?.attempt === attempt ? loaded.room : null
+  const editable = room && !('readOnly' in room) ? room : null
+  const migration = editable?.registrationMigration
+  const migrationMaterials = migration ? editable?.changedMaterials : undefined
   async function migrateRegistration(approval: string) {
     setMigrating(true)
     try {
@@ -134,11 +136,25 @@ export function RoomEditor(props: EditorProps) {
   const [restored, setRestored] = useState<{ attempt: number; room: RoomSnapshot; generation: number } | null>(null)
   async function recover(draft: string, choice?: RoomRecoveryChoice) {
     const room = await window.wb.makerRoomOpen(gameId, name, draft, choice)
+    if ('readOnly' in room) {
+      setLoaded({ attempt, room })
+      return
+    }
     setRestored((previous) => ({ attempt, room, generation: (previous?.generation ?? 0) + 1 }))
   }
   const recovery = restored?.attempt === attempt ? restored : null
   if (created) return <RoomEditor key={created} gameId={gameId} name={created} onNewRoomAsset={props.onNewRoomAsset}
     onOpenMaterial={props.onOpenMaterial} onBack={() => { setCreated(null); reload() }} />
+  if (room && 'readOnly' in room) return <div className="review-screen" role="region" aria-label="방 편집">
+    <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name} />
+    {tabs && <ViewBar>{tabs}</ViewBar>}
+    <div className="room-message">
+      <p role="status">{room.readOnly} <Button onClick={() => reload()}>다시 읽기</Button></p>
+      {room.originalPreview
+        ? <img className="room-saved-preview" src={room.originalPreview} alt="저장된 방 미리보기" />
+        : <p>저장된 미리보기가 없습니다.</p>}
+    </div>
+  </div>
   if (migration) return <div className="review-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name}
       status={migrationMaterials?.length ? { word: roomMaterialNotice(migrationMaterials), wrap: true } : undefined}
@@ -153,8 +169,8 @@ export function RoomEditor(props: EditorProps) {
       {problem?.attempt === attempt && <p role="alert">{problem.message} <Button onClick={() => reload()}>다시 읽기</Button></p>}
     </div>
   </div>
-  if (loaded?.attempt === attempt) return <RoomWork key={`${attempt}:${recovery?.generation ?? 0}`} {...props}
-    loaded={recovery?.room ?? loaded.room} reloadNotice={reloadNotice} onReload={reload} onRecover={recover} onRoomCreated={props.onRoomCreated ?? setCreated} />
+  if (editable) return <RoomWork key={`${attempt}:${recovery?.generation ?? 0}`} {...props}
+    loaded={recovery?.room ?? editable} reloadNotice={reloadNotice} onReload={reload} onRecover={recover} onRoomCreated={props.onRoomCreated ?? setCreated} />
   return <div className="review-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name} actions={actions} />
     {tabs && <ViewBar>{tabs}</ViewBar>}

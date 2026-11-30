@@ -12,7 +12,7 @@ import { IPC } from '../../src/shared/ipc'
 import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
 import { chooseTilesetVariant, readTilesetVariants } from '../../src/shared/maker/tileset'
 import type { Point } from '../../src/shared/maker/projection'
-import { paintRoomTerrain, roomCellFoot, roomPropFoot } from '../../src/shared/maker/room'
+import { paintRoomTerrain, roomCellFoot, roomPropFoot, type RoomPlacement } from '../../src/shared/maker/room'
 import type { AppConfig } from '../../src/shared/types'
 import { copyRoomExample, copyWallRoom, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles,
   wallActorColor, wallRoom } from '../fixtures/rooms'
@@ -107,6 +107,25 @@ async function setField(name: string, value: string | number) {
   await input.fill(String(value))
   await input.press('Enter')
 }
+
+test('opens a version 3 room in read-only mode without rewriting the game map', async () => {
+  const mapPath = join(registeredRoomPath(game, legacyRoom), 'map.json')
+  const map = { ...JSON.parse(readFileSync(mapPath, 'utf8')), version: 3, heights: [[1]] }
+  const bytes = Buffer.from(JSON.stringify(map, null, 4) + '\n')
+  writeFileSync(mapPath, bytes)
+
+  await card('registered', legacyRoom).click()
+  await page.getByRole('tab', { name: '방 편집', exact: true }).click()
+  await expect(room().getByRole('status')).toContainText('지원하지 않는 맵 형식(3판)')
+  await expect(room().getByRole('img', { name: '저장된 방 미리보기' })).toBeVisible()
+  await expect(roomCanvas()).toHaveCount(0)
+  await expect(republish()).toHaveCount(0)
+  const saved = await page.evaluate(({ name, session, map }) => window.wb.makerRoomSave('room', name, session, '', map, false),
+    { name: legacyRoom, session: randomUUID(), map: map as RoomPlacement })
+  expect(saved).toMatchObject({ ok: false, message: expect.stringContaining('지원하지 않는 맵 형식(3판)'), draft: '' })
+  expect(readFileSync(mapPath)).toEqual(bytes)
+  expect(existsSync(placementPath(game, legacyRoom))).toBe(false)
+})
 
 test('compares a placed character with the game height and saves pixel-friendly scales', async ({}, testInfo) => {
   const make = join(game, 'art/make')

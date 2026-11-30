@@ -136,20 +136,11 @@ def palette_terrains(spec):
             for i, c in enumerate(dict.fromkeys(spec["criteria"]["palette"]["colors"]))]
 
 
-def registered_root(d):
-    game = d.resolve().parents[2]
-    settings_path = game / ".workbench/settings.json"
-    settings = status.read_json(settings_path) if settings_path.exists() else {}
-    registered = (game / settings.get("characterDir", "assets/characters")).resolve()
-    registered.relative_to(game)
-    return registered
-
-
 def registered_props(d, s, paths, maker_props, frames=()):
     extra = ({p["name"] for p in paths} - maker_props.keys()) | set(frames)
     if not extra:
         return maker_props
-    registered = registered_root(d)
+    registered = status.registered_root(d)
     result = maker_props.copy()
     for name in sorted(extra):
         meta_file = registered_file(registered, name, "prop.json")
@@ -172,7 +163,7 @@ def registered_actors(d, actors):
     names = {entry["asset"] for entry in actors}
     if not names:
         return {}
-    root = registered_root(d)
+    root = status.registered_root(d)
     result = {}
     for name in sorted(names):
         try:
@@ -328,7 +319,7 @@ def room_structure(d, s, layout, strokes, doors):
     names = {wall.split(":")[0] for row in walls for wall in row if wall is not None}
     sets = {}
     if names:
-        root = registered_root(d)
+        root = status.registered_root(d)
         sets = {name: read_wall(root, s, name) for name in sorted(names)}
     fallbacks = 0
     exits = list(exits.values())
@@ -378,13 +369,14 @@ def check_work_paths(d):
         link = next((path for path in step.glob("_attempt-*") if path.is_symlink()), None)
     if link is not None:
         raise UnsafeMapWork(f"방 작업 경로에 심볼릭 링크가 있습니다. 링크를 제거하고 다시 실행하세요. {link}")
+    status.require_supported_map(d)
 
 
 def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
     d = Path(os.path.abspath(d))
     try:
         check_work_paths(d)
-    except UnsafeMapWork as e:
+    except (UnsafeMapWork, status.UnsupportedMapVersion) as e:
         print(e)
         return 1
     _, spec, _, _, _ = status.load(d)
@@ -405,7 +397,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
         return 1
     try:
         check_work_paths(d)
-    except UnsafeMapWork as e:
+    except (UnsafeMapWork, status.UnsupportedMapVersion) as e:
         print(e)
         return 1
     prep = status.prepare(d)
@@ -569,14 +561,14 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                       checks=checks, message=" · ".join(filter(None, (summary, migration_note(layout), prior_note, overwrite_note(overwritten)))) + ". 컨셉과 배치 초안을 확인하세요. Godot에서 실제 배치는 직접 합니다.", extra_inputs=inputs)
         print(" · ".join(filter(None, (summary, prior_note, overwrite_note(overwritten)))))
         return 0
-    except UnsafeMapWork as e:
+    except (UnsafeMapWork, status.UnsupportedMapVersion) as e:
         print(e)
         return 1
     except (ValueError, OSError, KeyError, TypeError, status.Stop) as e:
         message = str(e) if isinstance(e, (ValueError, status.Stop)) and not isinstance(e, json.JSONDecodeError) else "배치에 필요한 자료를 읽을 수 없습니다. 고른 에셋을 다시 완성한 뒤 다시 요청하세요."
         try:
             check_work_paths(d)
-        except UnsafeMapWork as unsafe:
+        except (UnsafeMapWork, status.UnsupportedMapVersion) as unsafe:
             print(unsafe)
             return 1
         status.finish(d, STEP, "failed", checks=[{"id": "layout", "ok": False, "detail": message}], message=message)
