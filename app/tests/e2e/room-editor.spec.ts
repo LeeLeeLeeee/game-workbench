@@ -8,6 +8,8 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
 import { mapCellPosition, mapTerrainName, mapTileHeight, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
+import { projectHeight } from '../../src/shared/maker/heightGeometry'
+import { mapHeight, type MapStair } from '../../src/shared/maker/roomHeight'
 import { IPC } from '../../src/shared/ipc'
 import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
 import { chooseTilesetVariant, readTilesetVariants } from '../../src/shared/maker/tileset'
@@ -108,15 +110,15 @@ async function setField(name: string, value: string | number) {
   await input.press('Enter')
 }
 
-test('opens a version 3 room in read-only mode without rewriting the game map', async () => {
+test('opens a version 4 room in read-only mode without rewriting the game map', async () => {
   const mapPath = join(registeredRoomPath(game, legacyRoom), 'map.json')
-  const map = { ...JSON.parse(readFileSync(mapPath, 'utf8')), version: 3, heights: [[1]] }
+  const map = { ...JSON.parse(readFileSync(mapPath, 'utf8')), version: 4, heights: [[1]] }
   const bytes = Buffer.from(JSON.stringify(map, null, 4) + '\n')
   writeFileSync(mapPath, bytes)
 
   await card('registered', legacyRoom).click()
   await page.getByRole('tab', { name: '방 편집', exact: true }).click()
-  await expect(room().getByRole('status')).toContainText('지원하지 않는 맵 형식(3판)')
+  await expect(room().getByRole('status')).toContainText('지원하지 않는 맵 형식(4판)')
   await expect(room().getByRole('status')).toContainText('이 Workbench가 읽을 수 있는 형식보다 새롭습니다.')
   await expect(room().getByRole('status')).toContainText('이 방 형식을 지원하는 최신 Workbench로 업데이트한 뒤 방을 다시 여세요.')
   await expect(room().getByRole('img', { name: '저장된 방 미리보기' })).toBeVisible()
@@ -124,7 +126,7 @@ test('opens a version 3 room in read-only mode without rewriting the game map', 
   await expect(republish()).toHaveCount(0)
   const saved = await page.evaluate(({ name, session, map }) => window.wb.makerRoomSave('room', name, session, '', map, false),
     { name: legacyRoom, session: randomUUID(), map: map as RoomPlacement })
-  expect(saved).toMatchObject({ ok: false, message: expect.stringContaining('지원하지 않는 맵 형식(3판)'), draft: '' })
+  expect(saved).toMatchObject({ ok: false, message: expect.stringContaining('지원하지 않는 맵 형식(4판)'), draft: '' })
   expect(readFileSync(mapPath)).toEqual(bytes)
   expect(existsSync(placementPath(game, legacyRoom))).toBe(false)
 })
@@ -1096,6 +1098,207 @@ async function openWallRoom() {
   await expect(room().getByLabel('방 칸 편집')).toBeVisible()
 }
 
+async function raisedPoint([x, y]: Point, rise = 0): Promise<Point> {
+  const board = await appBoard().boundingBox()
+  if (!board) throw new Error('The room board is missing')
+  const [left, top] = projectHeight(wallSettings, [x, y], rise)
+  return [board.x + left, board.y + top]
+}
+
+test('chooses a whole room after a height conflict and shows where the other room is kept', async () => {
+  copyWallRoom(appDir, game, true)
+  await restart()
+  await openWallRoom()
+  const base = wallDraft()
+  const exit = { id: 'door', cell: [4, 4] as Point }
+  const saved = { ...base, exits: [exit] }
+  const draft = await page.evaluate(({ base, name, session }) => {
+    const mine = { ...base, version: 3 as const, heightStep: base.tileSize / 2, heightFaces: 'gray_wall', stairs: [],
+      heights: base.terrain.map((row, y) => row.map((_, x) => x === 4 && y === 4 ? '1' : '0').join('')) }
+    return window.wb.makerRoomDraft('room', name, session, mine, base)
+  }, { base, name: wallRoom, session: randomUUID() })
+  if (!draft.ok) throw new Error(draft.message)
+  writeFileSync(placementPath(game, wallRoom), JSON.stringify(saved))
+  await openWallRoom()
+  await roomButton('작업 초안 복구').click()
+  const panel = room().getByRole('region', { name: '작업 초안 충돌' })
+  await expect(panel).toContainText('작업을 이어갈 방 전체를 고르세요')
+  await expect(panel.getByRole('button')).toHaveText(['저장된 판', '내 판'])
+  await panel.getByRole('button', { name: '내 판', exact: true }).click()
+  await expect(panel).toHaveCount(0)
+  const notice = room().getByRole('status').filter({ hasText: '다른 판 보관 위치' })
+  await expect(notice).toBeVisible()
+  const path = (await notice.innerText()).split(' · ')[1]
+  expect(path.replaceAll('\\', '/')).toMatch(/^art\/make\/.+\/05-map\/placement-recovery-.+\.json$/)
+  expect(JSON.parse(readFileSync(join(game, path), 'utf8'))).toEqual(saved)
+  expect(mapHeight(wallDraft())?.heights[4][4]).toBe('1')
+  expect(wallDraft().exits).toEqual(base.exits)
+})
+
+test('paints only the visible cells crossed by a stroke onto a three-level top', async () => {
+  copyWallRoom(appDir, game, true)
+  await restart()
+  await openWallRoom()
+  await roomButton('높이').click()
+  await roomButton('3단').click()
+  await page.mouse.click(...await raisedPoint([6.5, 6.5]))
+  await expect.poll(() => mapHeight(wallDraft())?.heights[6][6]).toBe('3')
+  await roomButton('통행').click()
+  const [x, y] = await raisedPoint([6, 6], 48)
+  await page.mouse.move(x, y - 1)
+  await page.mouse.down()
+  await page.mouse.move(x, y + 1)
+  await page.mouse.up()
+  await expect.poll(() => wallDraft().passEdits.map(({ x, y }) => [x, y])).toEqual([[2, 2], [6, 6]])
+})
+
+test('paints room height and stairs and validates the whole room in either edit order', async ({}, testInfo) => {
+  copyWallRoom(appDir, game, true)
+  const installed = join(registeredRoomPath(game, wallRoom), 'map.json')
+  const original = readFileSync(installed)
+  await restart()
+  await openWallRoom()
+  await roomButton('높이').click()
+  await expect(choose('옆면 벽 세트')).toHaveValue('gray_wall')
+  await expect(choose('옆면 벽 세트').locator(':checked')).toHaveText(/낮은 조각 16px \(필요 16px\)/)
+  const flat = room().getByRole('checkbox', { name: '평면으로 보기' })
+  const click = async (point: Point, rise = 0) => page.mouse.click(...await raisedPoint(point, rise))
+  await click([3.5, 2.5])
+  await expect.poll(() => mapHeight(wallDraft())?.heights[2][3]).toBe('1')
+  await expect(republish()).toBeDisabled()
+  await expect(room().getByText(/높이가 있는 방\(맵 3판\)/)).toBeVisible()
+  await flat.check()
+  await click([2.5, 3.5])
+  await expect.poll(() => mapHeight(wallDraft())?.heights[3][2]).toBe('1')
+  await roomButton('계단').click()
+  const notice = room().locator('.read-bar')
+  await click([2.5, 2.5])
+  await expect(notice.getByText(/\(2, 2\).*화면 뒤쪽/)).toBeVisible()
+  expect(mapHeight(wallDraft())?.stairs).toEqual([])
+  await click([3.5, 3.5])
+  const stair = (up: MapStair['up']) => [{ cell: [3, 3], up }]
+  await expect.poll(() => mapHeight(wallDraft())?.stairs).toEqual(stair('N'))
+  await flat.uncheck()
+  const flatLabels = await page.evaluate(async () => {
+    const labels: string[] = []
+    const draw = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (...args) {
+      if (this.canvas.classList.contains('room-overlay')) labels.push(args[0])
+      draw.call(this, ...args)
+    }
+    const flat = [...document.querySelectorAll('label')].find((label) => label.textContent?.includes('평면으로 보기'))
+    flat?.querySelector('input')?.click()
+    await new Promise(requestAnimationFrame)
+    CanvasRenderingContext2D.prototype.fillText = draw
+    return labels
+  })
+  expect(flatLabels).toContain('1')
+  expect(flatLabels).toContain('0↗')
+  const directions = await room().getByRole('group', { name: /계단 방향/ }).boundingBox()
+  const board = await room().getByLabel('방 칸 편집').boundingBox()
+  expect(directions && board && (directions.x + directions.width <= board.x || directions.x >= board.x + board.width ||
+    directions.y + directions.height <= board.y || directions.y >= board.y + board.height)).toBe(true)
+  await expect(roomButton('↗ 북향')).toHaveAttribute('aria-pressed', 'true')
+  await roomButton('↖ 서향').click()
+  await expect.poll(() => mapHeight(wallDraft())?.stairs).toEqual(stair('W'))
+  await flat.uncheck()
+  await roomButton('Godot 장면 만들기').click()
+  const sceneMap = join(game, 'generated/rooms', wallRoom, '1/map.json')
+  await expect.poll(() => existsSync(sceneMap)).toBe(true)
+  expect(mapHeight(JSON.parse(readFileSync(sceneMap, 'utf8')))?.stairs).toEqual(stair('W'))
+
+  await roomButton('벽').click()
+  // Use the front half of the raised face to keep this point clear of the adjacent stair.
+  await click([3.75, 2.5], 16)
+  await expect(notice.getByText(/\(3, 2\).*벽/)).toBeVisible()
+  expect(wallDraft().walls[2][3]).toBeNull()
+  await roomButton('출구').click()
+  await click([3.75, 2.5], 16)
+  await expect(notice.getByText(/\(3, 2\).*출구/)).toBeVisible()
+  expect(wallDraft().exits).toEqual([])
+  await click([1.5, 1.5])
+  await expect.poll(() => wallDraft().exits[0]?.cell).toEqual([1, 1])
+  await roomButton('높이').click()
+  await expect(room().getByText(/출구에서 갈 수 없는 걸음 칸 1개 · \(3, 2\)/)).toBeVisible()
+
+  await roomButton('벽').click()
+  await flat.check()
+  await click([6.5, 5.5])
+  await expect.poll(() => wallDraft().walls[5][6]).toBe('gray_wall')
+  await roomButton('높이').click()
+  await roomButton('1단').click()
+  await click([6.5, 5.5])
+  await expect(notice.getByText(/\(6, 5\).*벽/)).toBeVisible()
+  expect(mapHeight(wallDraft())?.heights[5][6]).toBe('0')
+  await flat.uncheck()
+  await room().getByRole('checkbox', { name: '통행 표시' }).check()
+  await page.screenshot({ path: testInfo.outputPath('room-height-and-stairs.png') })
+  await restart()
+  await openWallRoom()
+  expect(mapHeight(wallDraft())?.stairs).toEqual(stair('W'))
+  expect(readFileSync(installed)).toEqual(original)
+})
+
+test('drags a character and a prop onto a raised tile and saves their unsnapped ground coordinates', async () => {
+  copyWallRoom(appDir, game, true)
+  await restart()
+  await openWallRoom()
+  await roomButton('놓기').click()
+  await roomButton('test_prop').click()
+  await page.mouse.click(...await raisedPoint([2.5, 5.5]))
+  await expect.poll(() => wallDraft().props[0]?.x).toBe(2)
+  await roomButton('wall_actor').click()
+  const [fromX, fromY] = await raisedPoint([5.5, 4.5])
+  await page.mouse.click(fromX, fromY)
+  await expect.poll(() => wallDraft().actors[0]?.at).toEqual(roomCellFoot(wallSettings, [5, 4]))
+  await roomButton('높이').click()
+  await page.mouse.click(...await raisedPoint([5.5, 5.5]))
+  await expect.poll(() => mapHeight(wallDraft())?.heights[5][5]).toBe('1')
+  await page.mouse.click(...await raisedPoint([2.5, 6.5]))
+  await expect.poll(() => mapHeight(wallDraft())?.heights[6][2]).toBe('1')
+  await roomButton('놓기').click()
+  await room().getByRole('checkbox', { name: '칸 맞춤' }).uncheck()
+  const [x, y] = await raisedPoint([5.5, 4.5])
+  const [endX, endY] = await raisedPoint([5.5, 5.5], 16)
+  await page.mouse.move(x, y - 5)
+  await page.mouse.down()
+  await page.mouse.move(endX + 3, endY - 5, { steps: 8 })
+  const [groundX, groundY] = roomCellFoot(wallSettings, [5, 5])
+  const ground = [groundX + 3, groundY]
+  const dot = appBoard().locator('.room-foot')
+  await expect(dot).toHaveCSS('left', `${ground[0]}px`)
+  await expect(dot).toHaveCSS('top', `${ground[1] - 16}px`)
+  expect(wallDraft().actors[0]?.at).toEqual(roomCellFoot(wallSettings, [5, 4]))
+  await page.mouse.up()
+  await expect.poll(() => wallDraft().actors[0]?.at).toEqual(ground)
+
+  const [propX, propY] = await raisedPoint([2.5, 5.5])
+  const [propEndX, propEndY] = await raisedPoint([2.5, 6.5], 16)
+  await page.mouse.move(propX, propY - 3)
+  await page.mouse.down()
+  await page.mouse.move(propEndX + 3, propEndY - 3, { steps: 8 })
+  const [propGroundX, propGroundY] = roomPropFoot(wallDraft(), [2, 6], [1, 1])
+  await expect(dot).toHaveCSS('left', `${propGroundX + 3}px`)
+  await expect(dot).toHaveCSS('top', `${propGroundY - 16}px`)
+  expect(wallDraft().props[0]).toMatchObject({ x: 2, y: 5 })
+  await page.mouse.up()
+  const propPlacement = { x: 2, y: 6, offset: [3, 0] }
+  await expect.poll(() => wallDraft().props[0]).toMatchObject(propPlacement)
+
+  await restart()
+  await openWallRoom()
+  expect(wallDraft().actors[0]?.at).toEqual(ground)
+  expect(wallDraft().props[0]).toMatchObject(propPlacement)
+  await roomButton('높이').click()
+  await roomButton('0단 · 높이 지우기').click()
+  await page.mouse.click(...await raisedPoint([5.5, 5.5], 16))
+  await expect.poll(() => mapHeight(wallDraft())?.heights[5][5]).toBe('0')
+  await page.mouse.click(...await raisedPoint([2.5, 6.5], 16))
+  await expect.poll(() => wallDraft().version).toBe(2)
+  expect(wallDraft().actors[0]?.at).toEqual(ground)
+  expect(mapHeight(wallDraft())).toBeNull()
+})
+
 test('skips props and characters while painting or surrounding with walls', async () => {
   copyWallRoom(appDir, game)
   for (const [name, displayName] of [['test_prop', '책 더미'], ['wall_actor', '기사']]) {
@@ -1548,6 +1751,29 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
   await expect.poll(() => wallDraft().brightness).toBeUndefined()
 })
 
+test('keeps the light prop details within its button in a crowded placed list', async () => {
+  copyWallRoom(appDir, game)
+  const propFile = join(registeredRoomPath(game, 'test_prop'), 'prop.json')
+  const mapFile = join(registeredRoomPath(game, wallRoom), 'map.json')
+  writeFileSync(propFile, JSON.stringify({ ...JSON.parse(readFileSync(propFile, 'utf8')),
+    light: { color: '#ffc773', radius: 96, at: [12, 8] } }))
+  const map = JSON.parse(readFileSync(mapFile, 'utf8')) as MapOutput
+  map.props = Array.from({ length: 20 }, (_, order) => ({ name: 'test_prop', x: order % 6 + 1, y: 1 + Math.floor(order / 6), order }))
+  writeFileSync(mapFile, JSON.stringify(map))
+
+  await restart()
+  await card('registered', wallRoom).click()
+  await page.getByRole('tab', { name: '방 편집', exact: true }).click()
+  await page.addStyleTag({ content: '.room-props { width: 120px; flex: 0 0 120px }' })
+  const item = placed().filter({ hasText: '빛' }).first()
+  await expect(item).toBeVisible()
+  expect(await item.evaluate((button) => {
+    const detail = button.querySelector('.room-position')!.getBoundingClientRect()
+    const border = button.getBoundingClientRect()
+    return detail.top >= border.top && detail.bottom <= border.bottom
+  })).toBe(true)
+})
+
 test('scatters real Ink Archive floor variants and matches the saved room and Godot', async ({}, testInfo) => {
   test.setTimeout(120_000)
   const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
@@ -1598,10 +1824,24 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   const tileset = 'archive_tiles'
   const maker = join(game, 'art/make', tileset)
   const installed = registeredRoomPath(game, tileset)
+  const variantHint = () => room().getByText('바닥 변형은 타일셋 서고 타일에서 만듭니다.', { exact: true })
+  await expect(variantHint()).toBeVisible()
+  await roomButton('서고 타일 열기').click()
+  await expect(page.getByRole('heading', { name: '서고 타일', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '새 에셋에서 만들기', exact: true })).toBeVisible()
+
   cpSync(join(source, 'art/make', tileset), maker, { recursive: true })
   const legacy = registrationPreview(game, tileset)
   expect(legacy).toMatchObject({ state: 'migrate', approval: expect.any(String) })
   expect(registerMake(game, tileset, { approval: legacy?.approval })).toEqual({ ok: true })
+  await openTerrain(name, 'make')
+  await expect(variantHint()).toBeVisible()
+  await roomButton('서고 타일 열기').click()
+  const emptyFinish = page.getByRole('region', { name: '타일셋 마무리', exact: true })
+  await emptyFinish.getByRole('button', { name: '바닥 변형', exact: true }).click()
+  await expect(emptyFinish.getByText('위 재질 변형 0장. 기본 타일을 씁니다. 마무리를 다시 요청하면 바닥 변형을 만듭니다.',
+    { exact: true })).toBeVisible()
+
   const run = promisify(execFile)
   await run('python3', [join(appDir, '../tools/make/tileset.py'), maker])
   const variants = readTilesetVariants(JSON.parse(readFileSync(join(maker, 'tileset.json'), 'utf8')).variants)

@@ -134,7 +134,7 @@ def wall_sprites(s, walls, pieces, sets):
             yield (0, (x + y + 1) * w / 4, -1), left, top - height, image
 
 
-def exit_sprites(s, exits, props):
+def exit_sprites(s, exits, props, raised=False):
     w = s["tileSize"]
     for exit in exits:
         frame = exit.get("frame")
@@ -145,6 +145,8 @@ def exit_sprites(s, exits, props):
         left, top = position(s, x, y)
         sx = left + w / 2
         sy = top + (w if s["view"] == "side" else w / 4 if s["view"] == "quarter" else w / 2)
+        if raised:
+            sx, sy = (x - y + s["size"][1]) * w / 2, (x + y + 1) * w / 4
         ax, ay = prop["anchor"]
         order = (-1, 0, math.inf) if s["view"] == "side" else (0, sy, math.inf)
         yield order, math.floor(sx - ax + .5), math.floor(sy - ay + .5), prop["image"]

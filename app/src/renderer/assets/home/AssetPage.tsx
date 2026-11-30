@@ -47,7 +47,7 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
   onNewRoomAsset: (request: RoomAssetRequest) => void
   backLabel?: string
   initialRoomTool?: RoomAssetRequest['tool']
-  onOpenMaterial: (name: string) => void
+  onOpenMaterial: (name: string, registered?: boolean) => void
   /** Opens 설정, beside a failed start's reason. */
   onOpenSettings?: () => void
 }) {
@@ -72,7 +72,7 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
 
 function MadeAsset({ gameId, view, reload, notice, onBack, backLabel, onEdit, onRegistered, onDeleted, onOpenMaterial, onOpenSettings }: {
   gameId: string; view: MakerView; reload: () => Promise<void>; notice: string | null; onBack: () => void; backLabel: string; onEdit: () => void
-  onRegistered: (name: string, completion?: 'migration') => void; onDeleted: () => void; onOpenMaterial: (name: string) => void; onOpenSettings?: () => void
+  onRegistered: (name: string, completion?: 'migration') => void; onDeleted: () => void; onOpenMaterial: (name: string, registered?: boolean) => void; onOpenSettings?: () => void
 }) {
   const char = view.char
   const autoContinue = useAutoContinue()

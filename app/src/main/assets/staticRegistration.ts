@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { inflateSync } from 'node:zlib'
 import { PNG } from 'pngjs'
-import { readMapOutput, unsupportedMapVersion, type MapV2 } from '../../shared/maker/map'
+import { readMapOutput, mapRegistrationVersionProblem, unsupportedMapVersion, type MapV2 } from '../../shared/maker/map'
 import { readMaterialOutput } from '../../shared/maker/material'
 import { isCollisionBox, isPropFix, propCanvas, propFixProblem, propPoint, type PropSettings } from '../../shared/maker/prop'
 import lightRules from '../../shared/maker/roomLightRules.json'
@@ -236,6 +236,20 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
   return plan
 }
 
+export function readMapRegistrationVersions(game: string, maker: string, dir: string) {
+  const checks = new Map<string, string | null>()
+  for (const path of [maker + '/05-map/placement.json', maker + '/map.json', dir + '/map.json']) {
+    const bytes = registrationBytes(game, path)
+    checks.set(path, bytes === null ? null : sha256(bytes))
+    if (bytes === null) continue
+    let data: unknown
+    try { data = JSON.parse(bytes.toString('utf8')) } catch { continue }
+    const reason = mapRegistrationVersionProblem(data)
+    if (reason) return { checks, reason, nextAction: unsupportedMapVersion(data) ? 'update-workbench' as const : 'preview-height-room' as const }
+  }
+  return { checks }
+}
+
 function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommands'>, dir: string,
   readStatusHash: string | undefined, choice: 'keep' | 'replace'): PlannedRegistration {
   const { char, dir: maker, spec, job } = view
@@ -250,18 +264,9 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       if (state.journal) return { preview: { ...preview, state: 'recovery-needed', reason: state.reason, journal: state.journal } }
       throw new Error(state.reason)
     }
-    const mapVersionChecks = new Map<string, string | null>()
-    if (spec.kind === 'map') {
-      for (const path of [maker + '/05-map/placement.json', maker + '/map.json', dir + '/map.json']) {
-        const bytes = registrationBytes(game, path)
-        mapVersionChecks.set(path, bytes === null ? null : sha256(bytes))
-        if (bytes === null) continue
-        let data: unknown
-        try { data = JSON.parse(bytes.toString('utf8')) } catch { continue }
-        const reason = unsupportedMapVersion(data)
-        if (reason) return { preview: { ...preview, reason, nextAction: 'update-workbench' } }
-      }
-    }
+    const mapVersions = spec.kind === 'map' ? readMapRegistrationVersions(game, maker, dir) : undefined
+    if (mapVersions?.reason) return { preview: { ...preview, reason: mapVersions.reason, nextAction: mapVersions.nextAction } }
+    const mapVersionChecks = mapVersions?.checks ?? []
     const previous = 'record' in state ? state.record : undefined
     if (previous?.preservedBackups?.length) preview.backups = registrationBackups(previous)
     if (!hasV2Registration(spec.kind, job.steps.at(-1)?.id) || view.fileProblem || view.stale || job.broken || !job.started ||
