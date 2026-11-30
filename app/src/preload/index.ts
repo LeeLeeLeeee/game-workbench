@@ -147,6 +147,7 @@ const gym: GymApi = {
   gymPlayConnect: invoke('gymPlayConnect'),
   playAddon: invoke('playAddon'),
   playAddonUpdate: invoke('playAddonUpdate'),
+  playAddonRestore: invoke('playAddonRestore'),
   gymSkillAgentReport: invoke('gymSkillAgentReport'),
   gymLogicAgentReport: invoke('gymLogicAgentReport'),
   gymSaveConditionRequest: invoke('gymSaveConditionRequest'),

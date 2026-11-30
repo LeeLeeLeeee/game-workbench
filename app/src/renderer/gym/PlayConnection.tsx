@@ -105,7 +105,7 @@ export function ConnectionSteps({ conn }: { conn: Connection }) {
         {/* Each step keeps its own button here too (V4b review P2: with no scene the 주 버튼 is 새 검사 장면). */}
         <span className="gym-play-actions">{conn.stepActions(step)}</span>
         {reason && <p role={pickProblem ? 'alert' : undefined} className="caption gym-play-reason logic-connect-reason">{reason}</p>}
-        {step === 2 && entry.done && <PlayAddonUpdate gameId={conn.gameId} />}
+        {step === 2 && <PlayAddonUpdate gameId={conn.gameId} />}
       </li>
     })}</ol>}
   </div>
@@ -116,10 +116,10 @@ export function PlayConnection({ gameId }: { gameId: string }) {
   const conn = useConnection(gameId)
   const { connection, notice, current } = conn
   const [addon] = usePlayAddon(gameId)
-  const addonOld = Boolean(connection?.runtimeInstalled && addon?.old.length)
+  const addonOld = Boolean(addon?.interrupted || (connection?.runtimeInstalled && addon?.old.length))
   return <details className="gym-play-connection" open={!connection?.ready || addonOld}>
     <summary>게임과 연결<span className="caption"> · {connection?.ready ? '연결됨' : `${conn.done} / 4${conn.next ? ` · 다음: ${conn.next.label}` : ''}`}
-      {addonOld && ' · 실행 애드온이 옛 판'}</span></summary>
+      {addonOld && (addon?.interrupted ? ' · 애드온 바꾸기가 멈춤' : ' · 실행 애드온이 옛 판')}</span></summary>
     {!conn.data && <p className="caption">연결 상태를 읽는 중</p>}
     {conn.data?.error && <p role="alert" className="caption">{conn.data.error}</p>}
     {connection && <ol>
@@ -131,7 +131,7 @@ export function PlayConnection({ gameId }: { gameId: string }) {
           <div><strong>{String(step).padStart(2, '0')} · {entry.title}</strong>
             {entry.detail && <div className="caption">{entry.detail}</div>}
             {reason && <p role={pickProblem ? 'alert' : undefined} className="caption gym-play-reason">{reason}</p>}
-            {step === 2 && entry.done && <PlayAddonUpdate gameId={gameId} />}
+            {step === 2 && <PlayAddonUpdate gameId={gameId} />}
           </div>
           <div className="gym-play-actions">
             <span className="caption">{entry.done ? entry.complete : reason ? '막힘' : '아직'}</span>

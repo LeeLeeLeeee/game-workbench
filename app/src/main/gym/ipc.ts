@@ -20,7 +20,7 @@ import { validItemName } from './inputs'
 import { loadItem } from './item'
 import { readSettings } from '../workbench'
 import { connectPlay, readPlayConnection, validatePlayConnection } from './playConnection'
-import { readPlayAddon, updatePlayAddon } from './playAddon'
+import { readPlayAddon, restorePlayAddon, updatePlayAddon } from './playAddon'
 
 /** Game entry + effective Godot path (per-game override, else global). */
 function resolveGame(gameId: string): GymGame {
@@ -98,6 +98,11 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
   handle('playAddon', (gameId) => readPlayAddon(resolveGame(gameId).path, addon))
   handle('playAddonUpdate', (gameId, token): PlayAddonUpdateResult => {
     const result = updatePlayAddon(resolveGame(gameId).path, addon, token)
+    ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
+    return result
+  })
+  handle('playAddonRestore', (gameId): PlayAddonUpdateResult => {
+    const result = restorePlayAddon(resolveGame(gameId).path, addon)
     ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
     return result
   })

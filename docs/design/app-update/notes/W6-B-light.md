@@ -229,3 +229,24 @@ P2-2(등록 검사, `staticRegistration.ts`)는 리드 조정대로 C가 함. �
 - P2-5(이 커밋): 마무리에서 처음 켠 빛은 요청 설정에 없어서 다음 마무리의 빛 자리 수정이 거절되던 것. 앱(`usecases.ts`의 프롭 수정 검사)과 Python(`status.py`의 수정 읽기)이 저장된 `prop.json`의 빛을 요청 설정보다 앞세움(`finishedPropSettings`, `prop_geometry.finished_settings`). 마무리 화면에서 빛을 끄면 옮긴 빛 자리도 초안에서 지움. 시험: `test_prop.py` 67 통과(새: 켠 빛의 자리만 옮기기), `room-light.test.ts` 7 통과, `maker.spec.ts -g "프롭"` 4 통과, typecheck 통과.
 
 손댄 파일: `godot/addons/workbench_play/map.gd`, `app/tests/e2e/room-silhouette.spec.ts`(P2-1); `app/src/shared/maker/prop.ts`, `app/src/main/maker/usecases.ts`, `app/src/renderer/assets/maker/PropOutput.tsx`, `tools/make/prop_geometry.py`, `tools/make/status.py`, `tools/make/tests/test_prop.py`, `app/tests/unit/room-light.test.ts`(P2-5).
+
+# W6-B 실행 애드온 바꾸기(흐름 확인 4 막힘 2)
+
+연결 화면 02 줄과 방 편집의 애드온 막힘 안내 옆에 "앱 것으로 바꾸기"를 둔다. 판정, 바꾸기, 되돌리기는 `app/src/main/gym/playAddon.ts`.
+
+**판정.** 게임의 `addons/workbench_play`를 앱 것과 파일마다 비교한다.
+- 옛 판: 파일이 없거나, 앱의 지난 판과 같거나, 고쳤는데 `*_API` 판 표시가 앱보다 낮은 파일.
+- 게임이 고친 파일: 어느 앱 판과도 다른 파일.
+- 지난 판은 빌드에 넣은 해시 목록(`playAddonVersions.json`, `npm run addon-versions`)으로 가린다. 그래서 git 없이 풀린 앱도 같게 판정한다. 애드온 파일을 바꾸면 목록을 다시 만들어야 `play-addon` 시험이 통과한다.
+
+**바꾸기**(사용자가 누를 때만, `.workbench/addon-update.lock`을 배타적으로 만들어 잡은 동안):
+1. 게임 루트와 `project.godot`을 확인한다. `addons`, `.workbench`, 보관 폴더의 모든 단계가 링크 아닌 실제 폴더인지 확인한다.
+2. 화면에 보인 파일 해시(게임 전용 파일 포함)와 지금이 같은지 본다.
+3. 앱 파일을 숨은 임시 폴더(`addons/.workbench_play-update-*`)에 복사한다. 해시를 다시 확인한다.
+4. 일지(`.workbench/addon-update.json`: 임시 폴더, 보관 폴더, 바꾸기 전 파일 해시)를 쓴다.
+5. 옛 폴더를 통째로 새 보관 폴더(`mkdtemp`)로 옮긴다. 게임 전용 파일은 그 보관본에서 임시 폴더로 복사하고, 임시 폴더를 제자리로 옮긴다.
+6. 결과가 기대한 파일 목록과 해시에 정확히 맞을 때만 일지를 지운다.
+
+**멈춘 바꾸기.** 상태 읽기는 아무것도 옮기거나 지우지 않고, 일지가 있으면 "애드온 바꾸기가 중간에 멈췄습니다"와 보관 폴더를 보인다. 일지와 그 경로를 믿을 수 있으면 "되돌리기"를 보이고, 누르면 잠금을 잡은 뒤 옛 판을 되돌린다. 일지가 깨졌거나 값이 빠졌거나 경로에 링크가 있거나 `project.godot`이 없으면 아무것도 옮기지 않고 손으로 되돌리는 법만 보인다. 임시본, 옆으로 비킨 새 판, 일지는 되돌린 애드온이 일지의 해시와 맞은 뒤에만 지운다. 방 편집이 바꾼 뒤 저절로 다시 넣을 때는 main이 애드온 파일 전체를 다시 확인한다.
+
+**남는 한계.** 마지막 해시 확인 뒤 옛 폴더를 옮기기 직전에 게임이 앱 배포 파일을 저장하면, 그 저장분은 실행본에 들어가지 않는다. 경고 없이 앱 것으로 바뀌고, 저장분은 보관본에만 남는다. 게임 전용 파일은 옮긴 보관본에서 복사하므로 그때까지의 저장분이 실행본에 들어간다.

@@ -16,7 +16,15 @@ export type GymPlayConnectionResult = { ok: true; connection: GymPlayConnection 
  * update overwrites. `token`: the files as read, passed back with the update so it stops if they changed since.
  * `backup`: the newest folder in the game holding an add-on an update replaced.
  */
-export interface PlayAddonState { installed: boolean; old: string[]; edited: string[]; token: string; backup?: string }
+export interface PlayAddonState {
+  installed: boolean; old: string[]; edited: string[]; token: string; backup?: string
+  /**
+   * An update that stopped between moving the old add-on out and the full check of the new one. `restorable`: the
+   * journal and its folders can be trusted and the user can press 되돌리기; otherwise `problem` says why and how to put
+   * the old add-on back by hand. Nothing is moved until the user asks.
+   */
+  interrupted?: { backup?: string; restorable: boolean; problem?: string }
+}
 /**
  * `backup`: the folder in the game that now holds the replaced add-on (its `workbench_play` folder), when there was one.
  * A failure carries `state` when the files changed since they were shown or still differ afterwards.

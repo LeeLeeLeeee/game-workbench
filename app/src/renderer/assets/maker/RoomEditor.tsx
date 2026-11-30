@@ -734,12 +734,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setSceneOpenError(errorText(error))
     }
   }
-  async function publish(approval?: RoomPublishApproval) {
+  async function publish(approval?: RoomPublishApproval, afterAddonUpdate = false) {
     if (save.current.running || save.current.blocked) return
     setPublishing(true)
     setNotice('')
     try {
-      const result = await window.wb.makerRoomPublish(gameId, name, save.current.revision, approval)
+      const result = await window.wb.makerRoomPublish(gameId, name, save.current.revision, approval, afterAddonUpdate)
       if (!result.ok) {
         if (result.revision) save.current.revision = result.revision
         setRegistrationReview(result)
@@ -969,7 +969,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     {registrationReview && <section className="room-exit-repair" aria-label="등록 미리보기">
       <h2>등록 미리보기</h2>
       <p role="status">{registrationReview.message}</p>
-      {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} onUpdated={(note) => { setAddonNote(note); void publish() }} />}
+      {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} install onUpdated={(note) => { setAddonNote(note); void publish(undefined, true) }} />}
       {registrationReview.conflict && <Button onClick={() => onReload()}>최신 방 다시 읽기</Button>}
       {registration?.dir && <p><code>{registration.dir}</code></p>}
       {!!registration?.files.length && <ul>{registration.files.map(({ path, detail }) => <li key={path}><code>{path}</code> · {detail}</li>)}</ul>}

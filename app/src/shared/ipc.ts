@@ -66,6 +66,7 @@ export const IPC = {
   gymPlayConnect: 'wb:gym-play-connect',
   playAddon: 'wb:play-addon',
   playAddonUpdate: 'wb:play-addon-update',
+  playAddonRestore: 'wb:play-addon-restore',
   gymSkillAgentReport: 'wb:gym-skill-agent-report',
   gymLogicAgentReport: 'wb:gym-logic-agent-report',
   gymSaveConditionRequest: 'wb:gym-save-condition-request',

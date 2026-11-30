@@ -32,10 +32,12 @@ function oldNote(old: string[]): string {
 
 /**
  * '애드온이 옛 판입니다' and '앱 것으로 바꾸기' for the game's addons/workbench_play (W6 flow check 4, block 2): on the
- * connection screen's 실행 애드온 step and beside the room editor's add-on message. While the add-on is current it shows only where the last
- * replaced add-on is kept.
+ * connection screen's 실행 애드온 step and beside the room editor's add-on message. While the add-on is current it shows
+ * only where the last replaced add-on is kept. An update that stopped halfway shows only that, with 되돌리기 when the
+ * app can put the old add-on back. `install`: also offer the app's add-on to a game that has none (the room editor; the
+ * connection screen has its own step for that).
  */
-export function PlayAddonUpdate({ gameId, onUpdated }: { gameId: string; onUpdated?: (note: string) => void }) {
+export function PlayAddonUpdate({ gameId, install = false, onUpdated }: { gameId: string; install?: boolean; onUpdated?: (note: string) => void }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [state, setState] = usePlayAddon(gameId, setMessage)
@@ -60,7 +62,30 @@ export function PlayAddonUpdate({ gameId, onUpdated }: { gameId: string; onUpdat
     finally { setBusy(false) }
   }
 
-  if (!state?.old.length) {
+  async function restore(): Promise<void> {
+    setBusy(true)
+    setMessage('')
+    try {
+      const result = await window.wb.playAddonRestore(gameId)
+      if (result.state) setState(result.state)
+      setMessage(result.ok ? '바꾸기 전 애드온으로 되돌렸습니다.' : result.message)
+    } catch (error) { setMessage(errorText(error)) }
+    finally { setBusy(false) }
+  }
+
+  const stopped = state?.interrupted
+  if (stopped) {
+    return <div className="play-addon-update">
+      <p role="alert" className="caption gym-play-reason">
+        {'애드온 바꾸기가 중간에 멈췄습니다.'}
+        {stopped.backup && ` 바꾸기 전 애드온은 ${stopped.backup}/workbench_play에 있습니다.`}
+        {stopped.problem && `\n${stopped.problem}`}
+      </p>
+      {stopped.restorable && <Button disabled={busy} onClick={() => void restore()}>되돌리기</Button>}
+      {message && <p role="alert" className="caption gym-play-reason">{message}</p>}
+    </div>
+  }
+  if (!state?.old.length || (!state.installed && !install)) {
     return <>
       {message && <p role="status" className="caption gym-play-reason">{message}</p>}
       {!message && state?.backup && <p className="caption gym-play-reason">{addonBackupNote(state.backup)}</p>}
