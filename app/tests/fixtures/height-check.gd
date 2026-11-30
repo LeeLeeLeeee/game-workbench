@@ -12,7 +12,7 @@ func _check() -> void:
 	root.add_child(room)
 	var opened: bool = room.open(args[0])
 	var queries: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(args[1]))
-	var result := {"opened": opened, "heights": [], "moves": [], "edges": room.closed_edges().size() if opened else -1}
+	var result := {"opened": opened, "heights": [], "moves": [], "segments": [], "edges": room.closed_edges().size() if opened else -1}
 	if opened:
 		for point in queries.get("heights", []):
 			result.heights.append(room.height_at(room.cell_center(Vector2i(int(point[0]), int(point[1]))) + Vector2(point[2], point[3])))
@@ -20,5 +20,10 @@ func _check() -> void:
 			var from: Vector2 = room.cell_center(Vector2i(int(move[0]), int(move[1])))
 			var to: Vector2 = room.cell_center(Vector2i(int(move[2]), int(move[3])))
 			result.moves.append([room.can_move(from, to), room.can_move(to, from)])
+		# [cell x, cell y, cell x', cell y'] in fractional cell coordinates: one straight move each way.
+		for segment in queries.get("segments", []):
+			var a: Vector2 = room._project(Vector2(segment[0], segment[1]))
+			var b: Vector2 = room._project(Vector2(segment[2], segment[3]))
+			result.segments.append([room.can_move(a, b), room.can_move(b, a)])
 	print("RESULT " + JSON.stringify(result))
 	quit()

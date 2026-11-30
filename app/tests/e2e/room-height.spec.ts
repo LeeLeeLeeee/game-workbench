@@ -41,7 +41,10 @@ async function check(game: string, queries: unknown) {
   const { stdout, stderr } = await promisify(execFile)(godot, ['--headless', '--path', game, '--script', 'res://height-check.gd', '--',
     'res://room', 'res://queries.json'], { timeout: 30_000 })
   expect(stderr).not.toMatch(/SCRIPT ERROR/)
-  return JSON.parse(stdout.split('RESULT ')[1]) as { opened: boolean; heights: number[]; moves: [boolean, boolean][]; edges: number }
+  const result = JSON.parse(stdout.split('RESULT ')[1]) as {
+    opened: boolean; heights: number[]; moves: [boolean, boolean][]; segments: [boolean, boolean][]; edges: number
+  }
+  return { ...result, stderr }
 }
 
 test('the loader reads raised floors and stairs: heights, walking across cell edges and cliff collision', async () => {
@@ -88,6 +91,79 @@ test('the loader refuses a version 3 map whose heights do not match the room', a
   }
 })
 
+test('a move split at a cell corner or a very short move still stops at a cliff (W6-B height review P2-2, P2-3)', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  const game = makeRoom({})
+  try {
+    // (4, 5) → (5, 4) diagonally through the corner (5, 5) needs both (4, 5)–(4, 4)–(5, 4) and (4, 5)–(5, 5)–(5, 4) open;
+    // (4, 4) is the raised floor, so the first is a cliff.
+    const result = await check(game, {
+      segments: [
+        [4.5, 5.5, 5.5, 4.5], // in one move
+        [4.5, 5.5, 5, 5], // the same line, stopping at the corner …
+        [5.5, 4.5, 5, 5], // … or coming from the other side
+        [4.99999, 2.5, 5.00001, 2.5], // a hair's breadth off the raised floor (4, 2) onto the flat (5, 2)
+        [4.5, 5, 5.5, 5] // along the cell edge right below the raised floor, through the same corner
+      ]
+    })
+    expect(result.segments).toEqual([[false, false], [false, false], [false, false], [false, false], [true, true]])
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})
+
+test('the loader refuses stairs that are not one whole cell between levels k and k + 1, naming the cell (review P2-4)', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  const cases: [Record<string, unknown>, string][] = [
+    [{ stairs: [...stairs, { cell: [2.5, 5], up: 'N' }] }, '(2.5, 5)'],
+    [{ stairs: [...stairs, { cell: [3, 5], up: 'N' }] }, '(3, 5)'],
+    // (5, 5) faces west onto the flat (4, 5): no higher landing.
+    [{ stairs: [...stairs, { cell: [5, 5], up: 'N' }, { cell: [4, 6], up: 'W' }] }, '(4, 6)'],
+    // The north stair (3, 5) with its lower landing (3, 6) raised as well.
+    [{ heights: heights.map((row, y) => (y === 6 ? '00010010' : row)) }, '(3, 5)'],
+    // A stair on a 3-step cell cannot go higher.
+    [{ heights: heights.map((row, y) => (y === 6 ? '00000030' : y === 5 ? '00000030' : row)), stairs: [...stairs, { cell: [6, 6], up: 'N' }] }, '(6, 6)']
+  ]
+  for (const [map, cell] of cases) {
+    const game = makeRoom(map)
+    try {
+      const result = await check(game, {})
+      expect(result.opened, JSON.stringify(map.stairs ?? map.heights)).toBe(false)
+      expect(result.stderr).toContain(cell)
+    } finally {
+      rmSync(game, { recursive: true, force: true })
+    }
+  }
+})
+
+test('a lifted picture follows its root\'s scale, the room it is in now, and is the one the silhouette uses (review P2-5–P2-7)', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  const game = makeRoom({})
+  try {
+    cpSync(join(app, 'tests/fixtures/height-actors.gd'), join(game, 'height-actors.gd'))
+    const flat = join(game, 'flat')
+    mkdirSync(flat)
+    cpSync(join(game, 'room/map-ground.png'), join(flat, 'map-ground.png'))
+    const map = JSON.parse(readFileSync(join(game, 'room/map.json'), 'utf8'))
+    for (const key of ['heightStep', 'heights', 'stairs', 'heightFaces']) delete map[key]
+    writeFileSync(join(flat, 'map.json'), JSON.stringify({ ...map, version: 2 }))
+    const { stdout, stderr } = await promisify(execFile)(godot, ['--headless', '--path', game, '--script', 'res://height-actors.gd', '--',
+      'res://room', 'res://flat'], { timeout: 30_000 })
+    expect(stderr).not.toMatch(/SCRIPT ERROR/)
+    const got = JSON.parse(stdout.split('RESULT ')[1])
+    const [x, y] = got.ground
+    expect([got.opened, got.openedFlat, got.reopened]).toEqual([true, true, true])
+    // On the 16px raised cell (3, 3): the foot is drawn 16px up and the picture sorts 8px down, whatever the root's scale.
+    expect(got.scaled).toEqual({ foot: [x, y - 16], sortY: y + 8 })
+    expect(got.flat).toEqual({ foot: [x, y], sortY: y })
+    expect(got.flatAfterFrame).toEqual({ foot: [x, y], sortY: y })
+    expect(got.raisedAgain).toEqual({ foot: [x, y - 16], sortY: y + 8 })
+    expect(got.silhouetteSource).toBe(true)
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})
+
 const GROUND = [90, 100, 110, 255]
 const FACE = [40, 50, 120, 255]
 const HERO = [200, 160, 60, 255]
@@ -98,8 +174,11 @@ function png(width: number, height: number, color: number[]): Buffer {
   return PNG.sync.write(image)
 }
 
-/** An 8×8 room of 32px cells with one raised cell (3, 3) and a 12×24 hero standing at `cell` (its centre). */
-async function captureRaised(cell: [number, number], preview: string[] = []): Promise<PNG> {
+/**
+ * An 8×8 room of 32px cells with one raised cell (3, 3) of `level` steps and a 12×24 hero standing at `cell` (its centre).
+ * `masks` are the side-face wall set's pieces.
+ */
+async function captureRaised(cell: [number, number], preview: string[] = [], { level = 1, masks = [68, 17, 20, 65, 64, 1], log = [] as string[] } = {}): Promise<PNG> {
   const game = mkdtempSync(join(tmpdir(), 'wb-room-raised-'))
   try {
     writeFileSync(join(game, 'project.godot'), ['[application]', 'config/name="Raised"', '[display]', 'window/size/viewport_width=256',
@@ -111,7 +190,7 @@ async function captureRaised(cell: [number, number], preview: string[] = []): Pr
     writeFileSync(join(faces, 'wall.json'), JSON.stringify({
       version: 1, tileSize: 32, view: 'quarter', tileWidth: 32, tileHeight: 16, columns: 6,
       high: { file: 'walls.png', height: 64 }, low: { file: 'walls-low.png', height: 16 },
-      pieces: [68, 17, 20, 65, 64, 1].map((mask, index) => ({ index, role: 'piece', mask, atlas: [index, 0] })), fallback: 3
+      pieces: masks.map((mask, index) => ({ index, role: 'piece', mask, atlas: [index, 0] })), fallback: 3
     }))
     writeFileSync(join(faces, 'walls.png'), png(192, 80, FACE))
     writeFileSync(join(faces, 'walls-low.png'), png(192, 32, FACE))
@@ -124,7 +203,7 @@ async function captureRaised(cell: [number, number], preview: string[] = []): Pr
       tilesets: [], wallSets: [], walls: [], wallPieces: [], exits: [], feet: {}, passEdits: [], pass: Array(8).fill('........'), seed: 1,
       actors: [{ asset: 'hero', at: center, scale: 1, tag: 'npc', order: 0 }],
       actorAssets: { hero: { file: 'res://hero.png', size: [12, 24], anchor: [6, 24] } }, shadowPalette: [],
-      heightStep: 16, heights: ['00000000', '00000000', '00000000', '00010000', '00000000', '00000000', '00000000', '00000000'],
+      heightStep: 16, heights: ['00000000', '00000000', '00000000', `000${level}0000`, '00000000', '00000000', '00000000', '00000000'],
       stairs: [], heightFaces: 'faces'
     }))
     writeFileSync(join(game, 'room.tscn'), ['[gd_scene load_steps=2 format=3]',
@@ -134,6 +213,7 @@ async function captureRaised(cell: [number, number], preview: string[] = []): Pr
     const output = await promisify(execFile)(godot, ['--path', game, '--audio-driver', 'Dummy', '--resolution', '256x128',
       '--script', 'res://room-capture.gd', '--', 'res://room.tscn', file], { timeout: 30_000 })
     expect(output.stderr).not.toMatch(/(?:SCRIPT )?ERROR:/)
+    log.push(output.stderr)
     return PNG.sync.read(readFileSync(file))
   } finally {
     rmSync(game, { recursive: true, force: true })
@@ -164,6 +244,22 @@ test('the raised cell hides the feet of a hero behind it and shows a silhouette 
   // In front: (3, 4), centre (112, 64), its body over the south face at (116, 50).
   const front = await captureRaised([3, 4], ['silhouettes = false'])
   expect(at(front, 116, 50)).toEqual(HERO)
+})
+
+test('a 3-step cliff still leaves a hero right in front of it in front, as the 1-step cell does (review P2-1)', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  // The same pixels as the 1-step test: the hero at (3, 4) over the south face, and the face over a hero behind at (3, 2).
+  const front = await captureRaised([3, 4], ['silhouettes = false'], { level: 3 })
+  expect(at(front, 116, 50)).toEqual(HERO)
+  const behind = await captureRaised([3, 2], ['silhouettes = false'], { level: 3 })
+  expect(at(behind, 140, 46)).toEqual(FACE)
+})
+
+test('a side-face wall set without its front corner piece is named in a warning (review P3-10)', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  const log: string[] = []
+  await captureRaised([3, 3], ['silhouettes = false'], { masks: [68, 17, 20, 64, 1], log })
+  expect(log.join('\n')).toMatch(/faces.*65/)
 })
 
 test('the loader gives the shared height fixture\'s expected values (app/tests/fixtures/height-room)', async () => {
