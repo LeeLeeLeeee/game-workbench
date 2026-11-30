@@ -1048,20 +1048,34 @@ func _build_heights(data: Dictionary, ground: Texture2D) -> void:
 			var stair: String = _stairs.get(cell, "")
 			if level == 0 and stair.is_empty():
 				continue
-			var piece := HeightPiece.new()
-			piece.name = "Height%d_%d" % [x, y]
-			piece.room = self
-			piece.cell = cell
-			piece.ground = ground
-			piece.faces = faces
-			piece.rims = rims
-			piece.stair = stair
-			var placed := (level - (0 if not stair.is_empty() else 1)) * _height_step
-			piece.position = Vector2(0, cell_center(cell).y + placed * HEIGHT_SORT_RATIO)
-			_height_pieces.append(piece)
-			_add_room_node(piece)
-			var top := (level + (1 if not stair.is_empty() else 0)) * _height_step
-			_wall_top = minf(_wall_top, cell_center(cell).y - tile_size / 4.0 - top)
+			# One piece per step band, each sorted like a one-step block at that height (ground y + band × 0.5), so a tall
+			# cliff's lower bands stay behind an actor standing right in front of it (W6-B height review P2-1).
+			var bands: Array[int] = []
+			var probe := HeightPiece.new()
+			probe.room = self
+			probe.cell = cell
+			probe.stair = stair
+			for surface: Dictionary in probe._surfaces():
+				if not bands.has(probe.band_of(surface)):
+					bands.append(probe.band_of(surface))
+			probe.free()
+			bands.sort()
+			var top := bands.back() as int
+			for band in bands:
+				var piece := HeightPiece.new()
+				piece.name = "Height%d_%d" % [x, y] if band == top else "Height%d_%d_%d" % [x, y, band]
+				piece.room = self
+				piece.cell = cell
+				piece.ground = ground
+				piece.faces = faces
+				piece.rims = rims
+				piece.stair = stair
+				piece.band = band
+				piece.position = Vector2(0, cell_center(cell).y + band * HEIGHT_SORT_RATIO)
+				_height_pieces.append(piece)
+				_add_room_node(piece)
+			var top_px := (level + (1 if not stair.is_empty() else 0)) * _height_step
+			_wall_top = minf(_wall_top, cell_center(cell).y - tile_size / 4.0 - top_px)
 
 ## The low wall piece used for raised-floor and stair sides: the front corner of heightFaces' low picture.
 func _height_faces(wall_set: String) -> Dictionary:
@@ -1122,6 +1136,8 @@ class HeightPiece extends Node2D:
 	var faces: Dictionary
 	var rims: Array
 	var stair := ""
+	## The step band this piece draws: surfaces from `band` to `band` + step px above the ground (-1: all of them).
+	var band := -1
 	var _texture: Texture2D
 	var _built := false
 	var _origin := Vector2i.ZERO
@@ -1152,6 +1168,13 @@ class HeightPiece extends Node2D:
 	func tread_tops() -> Array:
 		return _surfaces().filter(func(s: Dictionary) -> bool: return s.kind == "top").map(func(s: Dictionary) -> Dictionary:
 			return {"height": s.height, "points": s.points.map(func(p: Vector2) -> Array: return [p.x, p.y])})
+
+	## The step band a surface belongs to: a face by its bottom, a top by the band right under it.
+	func band_of(surface: Dictionary) -> int:
+		var step: int = room._height_step
+		if surface.kind == "top":
+			return (ceili(float(surface.height) / step) - 1) * step
+		return floori(float(surface.low) / step) * step
 
 	## map.py tile_surfaces for this cell, in drawing order.
 	func _surfaces() -> Array:
@@ -1223,7 +1246,8 @@ class HeightPiece extends Node2D:
 		var surfaces := _surfaces()
 		var all := []
 		for surface in surfaces:
-			all.append_array(surface.points)
+			if band < 0 or band_of(surface) == band:
+				all.append_array(surface.points)
 		if all.is_empty():
 			return
 		var box := Rect2(all[0], Vector2.ZERO)
@@ -1247,6 +1271,8 @@ class HeightPiece extends Node2D:
 			corner = atlas.get_region(Rect2i(Vector2i(faces.origin), Vector2i(t, t / 2 + step)))
 		for index in surfaces.size():
 			var surface: Dictionary = surfaces[index]
+			if band >= 0 and band_of(surface) != band:
+				continue
 			var points: Array = surface.points
 			var sb := Rect2(points[0], Vector2.ZERO)
 			for point: Vector2 in points:
