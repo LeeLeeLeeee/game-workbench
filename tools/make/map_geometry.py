@@ -3,6 +3,7 @@ import copy
 import math
 import re
 
+from shadow import shadow_stamp
 from tileset_geometry import RULES, normalize_blob, tile_mask, tile_size
 
 
@@ -395,10 +396,11 @@ def render_ground(s, terrain, terrains, sets):
     return base, [{"a": a, "b": b} for a, b in sorted(missing)], len(junctions)
 
 
-def render_preview(s, ground, placements, props):
+def render_preview(s, ground, placements, props, palette=()):
     from PIL import Image
     size = ground.size
     sprites = []
+    shadows, stamps = [], {}
     for index, p in enumerate(placements):
         prop = props[p["name"]]
         px, py = prop_position(s, p, prop)
@@ -411,6 +413,14 @@ def render_preview(s, ground, placements, props):
         sort_y = py + ay + dy
         layer = int(p.get("front", False)) if s["view"] == "side" else 0
         order = (layer, 0 if s["view"] == "side" else sort_y, p.get("order", index))
+        if s["view"] == "quarter" and palette:
+            footprint = tuple(prop.get("footprint", (1, 1)))
+            if footprint not in stamps:
+                stamp = shadow_stamp(s["tileSize"], footprint, palette)
+                stamps[footprint] = (Image.frombytes("RGBA", stamp[0], bytes(stamp[2])), stamp[1]) if stamp else None
+            if stamps[footprint]:
+                mask, (sx, sy) = stamps[footprint]
+                shadows.append((mask, math.floor(px + ax + dx + .5) + sx, math.floor(sort_y + .5) + sy))
         sprites.append((order, math.floor(px + dx + ax * (1 - scale) + .5),
                         math.floor(py + dy + ay * (1 - scale) + .5), image))
     left = min([0, *(x for _, x, _, _ in sprites)])
@@ -419,6 +429,8 @@ def render_preview(s, ground, placements, props):
     bottom = max([size[1], *(y + img.height for _, _, y, img in sprites)])
     preview = Image.new("RGBA", (right - left, bottom - top))
     preview.paste(ground, (-left, -top))
+    for mask, x, y in shadows:
+        preview.alpha_composite(mask, (x - left, y - top))
     for _, x, y, image in sorted(sprites, key=lambda v: v[0]):
         preview.alpha_composite(image, (x - left, y - top))
     return preview, {"size": list(preview.size), "origin": [-left, -top]}

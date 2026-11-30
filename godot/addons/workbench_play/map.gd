@@ -4,6 +4,13 @@ extends Node2D
 const ASSETS := "res://assets/characters/"
 const PASS_VALUES := {46: "walk", 35: "block", 61: "platform"}
 
+# Kept in sync with app/src/shared/maker/shadowRules.json by the shadow rule test.
+const SHADOW_ALPHA := 96
+const SHADOW_WIDTH_RATIO := 0.75
+const SHADOW_HEIGHT_RATIO := 0.5
+const SHADOW_LUMA := Vector3i(2126, 7152, 722)
+const SHADOW_FOOTPRINT := &"workbench_shadow_footprint"
+
 var size := Vector2i.ZERO
 var tile_size := 32
 var view := ""
@@ -13,6 +20,9 @@ var _exits: Dictionary = {}
 var _ledges: Array[Rect2] = []
 var _asset_root := ASSETS
 var _room_nodes: Array[Node2D] = []
+var _shadow_layer: ShadowLayer
+var _shadow_ink := Color.TRANSPARENT
+var _shadow_stamps: Dictionary[Vector2i, Texture2D] = {}
 
 func open(directory: String, options: Dictionary = {}) -> bool:
 	var folder := directory.path_join("map.json").get_base_dir()
@@ -38,6 +48,8 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 		remove_child(node)
 		node.queue_free()
 	_room_nodes.clear()
+	_shadow_layer = null
+	_shadow_stamps.clear()
 	_exits.clear()
 	_ledges.clear()
 	size = dimensions
@@ -58,6 +70,7 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	floor_sprite.z_index = -3
 	_add_room_node(floor_sprite)
 	if view == "quarter":
+		_build_shadows(options)
 		_build_walls(data)
 	_build_collision(layer_number, platform_thickness)
 	if view == "side":
@@ -79,6 +92,8 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 		sprite.position = _prop_foot(Vector2i(int(prop.x), int(prop.y)), footprint) + _point(prop.get("offset", [0, 0]))
 		sprite.scale = Vector2.ONE * float(prop.get("scale", 1))
 		sprite.z_index = (1 if prop.get("front", false) else -2) if view == "side" else 0
+		if view == "quarter" and sprite.texture != null:
+			sprite.set_meta(SHADOW_FOOTPRINT, Vector2i(footprint))
 		sprite.set_meta("map_order", int(prop.order))
 		_add_room_node(sprite)
 	for exit: Dictionary in data.get("exits", []):
@@ -146,6 +161,7 @@ func spots(tag: String) -> Array[Vector2]:
 	return points
 
 func add_actor(actor: Node2D, order: int = -1) -> void:
+	actor.set_meta(SHADOW_FOOTPRINT, Vector2i.ONE)
 	add_child(actor)
 	if order < 0:
 		return
@@ -154,6 +170,78 @@ func add_actor(actor: Node2D, order: int = -1) -> void:
 		if int(sibling.get_meta("map_order", -1)) > order:
 			move_child(actor, sibling.get_index())
 			return
+
+func _build_shadows(options: Dictionary) -> void:
+	if not options.get("shadows", true):
+		return
+	var colors: PackedColorArray = options.get("shadow_palette", PackedColorArray())
+	if not options.has("shadow_palette"):
+		colors = _game_palette()
+	if colors.is_empty():
+		return
+	var lowest := 2147483647
+	for color in colors:
+		var light := color.r8 * SHADOW_LUMA.x + color.g8 * SHADOW_LUMA.y + color.b8 * SHADOW_LUMA.z
+		if light >= lowest:
+			continue
+		lowest = light
+		_shadow_ink = Color8(color.r8, color.g8, color.b8, SHADOW_ALPHA)
+	_shadow_layer = ShadowLayer.new()
+	_shadow_layer.name = "Shadows"
+	_shadow_layer.z_index = -2
+	_shadow_layer.draw.connect(_draw_shadows)
+	_add_room_node(_shadow_layer)
+
+func _game_palette() -> PackedColorArray:
+	var settings := _read("res://.workbench/settings.json")
+	var file = settings.get("palette")
+	if not file is String or file.is_empty():
+		file = "palettes/game.gpl"
+	var path := ("res://" + str(file)).simplify_path()
+	var colors := PackedColorArray()
+	if not path.begins_with("res://") or ".." in path.trim_prefix("res://").split("/") or not FileAccess.file_exists(path):
+		return colors
+	var content := FileAccess.get_file_as_string(path)
+	if path.get_extension().to_lower() != "gpl":
+		var hex_color := RegEx.create_from_string("#[0-9a-fA-F]{6}\\b")
+		for entry in hex_color.search_all(content):
+			colors.append(Color.html(entry.get_string()))
+		return colors
+	var gpl_row := RegEx.create_from_string("^\\s*([0-9]{1,3})\\s+([0-9]{1,3})\\s+([0-9]{1,3})(?:\\s|$)")
+	for line in content.split("\n"):
+		var entry := gpl_row.search(line)
+		if entry == null or line.substr(entry.get_end()).strip_edges() == "transparent":
+			continue
+		var rgb := Vector3i(int(entry.get_string(1)), int(entry.get_string(2)), int(entry.get_string(3)))
+		if rgb != rgb.clamp(Vector3i.ZERO, Vector3i(255, 255, 255)):
+			continue
+		colors.append(Color8(rgb.x, rgb.y, rgb.z))
+	return colors
+
+func _draw_shadows() -> void:
+	for child in get_children():
+		if not child.has_meta(SHADOW_FOOTPRINT) or not child.is_visible_in_tree():
+			continue
+		var footprint: Vector2i = child.get_meta(SHADOW_FOOTPRINT)
+		if not _shadow_stamps.has(footprint):
+			_shadow_stamps[footprint] = _make_shadow(footprint)
+		var stamp := _shadow_stamps[footprint]
+		var offset := (stamp.get_size() / 2.0).floor()
+		_shadow_layer.draw_texture(stamp, (child.position + Vector2(0.5, 0.5)).floor() - offset)
+
+func _make_shadow(footprint: Vector2i) -> ImageTexture:
+	var span := (footprint.x + footprint.y) * tile_size / 2.0
+	var width := maxi(1, roundi(span * SHADOW_WIDTH_RATIO))
+	var height := maxi(1, roundi(span / 2.0 * SHADOW_HEIGHT_RATIO))
+	var image := Image.create_empty(width, height, false, Image.FORMAT_RGBA8)
+	var radius_squared := width * height * width * height
+	for y in height:
+		for x in width:
+			var dx := (2 * x + 1 - width) * height
+			var dy := (2 * y + 1 - height) * width
+			if dx * dx + dy * dy <= radius_squared:
+				image.set_pixel(x, y, _shadow_ink)
+	return ImageTexture.create_from_image(image)
 
 func ledges() -> Array[Rect2]:
 	return _ledges.duplicate()
@@ -352,3 +440,34 @@ func _texture(path: String) -> Texture2D:
 		return null
 	var image := Image.load_from_file(path)
 	return ImageTexture.create_from_image(image) if not image.is_empty() else null
+
+
+class ShadowLayer extends Node2D:
+	func _process(_delta: float) -> void:
+		queue_redraw()
+
+
+class QuarterCamera extends Camera2D:
+	var _player: Node2D
+	var _bounds: Rect2
+
+	func follow(player: Node2D, room_bounds: Rect2, magnification: int) -> void:
+		_player = player
+		_bounds = room_bounds
+		zoom = Vector2.ONE * clampi(magnification, 1, 2)
+		update_position()
+
+	func _process(_delta: float) -> void:
+		update_position()
+
+	func update_position() -> void:
+		if not is_inside_tree() or not is_instance_valid(_player):
+			return
+		var window := get_viewport_rect().size / zoom
+		var max_origin := _bounds.end - window
+		var origin := (_player.global_position - window / 2.0).round()
+		# Center each axis where the viewport is larger than the room.
+		origin.x = clampf(origin.x, _bounds.position.x, max_origin.x) if max_origin.x >= _bounds.position.x else _bounds.get_center().x - window.x / 2.0
+		origin.y = clampf(origin.y, _bounds.position.y, max_origin.y) if max_origin.y >= _bounds.position.y else _bounds.get_center().y - window.y / 2.0
+		global_position = origin + window / 2.0
+		force_update_scroll()

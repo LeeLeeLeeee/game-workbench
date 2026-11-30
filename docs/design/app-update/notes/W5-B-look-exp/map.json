@@ -1,0 +1,98 @@
+{
+  "version": 2,
+  "size": [
+    16,
+    12
+  ],
+  "tileSize": 32,
+  "view": "quarter",
+  "ground": {
+    "file": "map-ground.png",
+    "size": [
+      448,
+      224
+    ]
+  },
+  "props": [
+    {
+      "name": "book_pile",
+      "x": 6,
+      "y": 6,
+      "order": 1
+    }
+  ],
+  "wallSets": [
+    {
+      "name": "v4_wall",
+      "height": 64,
+      "lowHeight": 16
+    }
+  ],
+  "walls": [
+    [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+    [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+    [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+    [null, null, null, "v4_wall", "v4_wall", "v4_wall", "v4_wall", "v4_wall", "v4_wall", "v4_wall", null, null, null, null, null, null],
+    [null, null, null, "v4_wall", null, null, null, null, null, null, null, null, null, null, null, null],
+    [null, null, null, "v4_wall", null, null, null, null, null, null, null, null, null, null, null, null],
+    [null, null, null, "v4_wall", null, null, null, null, null, null, null, null, null, null, null, null],
+    [null, null, null, "v4_wall", null, null, null, null, null, null, null, null, null, null, null, null],
+    [null, null, null, "v4_wall", null, null, null, null, null, "v4_wall:low", "v4_wall:low", "v4_wall:low", null, null, null, null],
+    [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+    [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+    [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+  ],
+  "wallPieces": [
+    [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+    [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+    [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+    [-1, -1, -1, 2, 0, 0, 0, 0, 0, 4, -1, -1, -1, -1, -1, -1],
+    [-1, -1, -1, 1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+    [-1, -1, -1, 1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+    [-1, -1, -1, 1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+    [-1, -1, -1, 1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+    [-1, -1, -1, 5, -1, -1, -1, -1, -1, 0, 0, 4, -1, -1, -1, -1],
+    [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+    [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+    [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
+  ],
+  "pass": [
+    "................",
+    "................",
+    "................",
+    "...#######......",
+    "...#............",
+    "...#............",
+    "...#............",
+    "...#............",
+    "...#.....###....",
+    "................",
+    "................",
+    "................"
+  ],
+  "actors": [
+    {
+      "asset": "archive_hero",
+      "at": [
+        240,
+        112
+      ],
+      "scale": 1,
+      "tag": "player",
+      "order": 0
+    }
+  ],
+  "actorAssets": {
+    "archive_hero": {
+      "file": "res://assets/characters/archive_hero/기준그림.png",
+      "anchor": [
+        36,
+        63
+      ],
+      "size": [
+        72,
+        64
+      ]
+    }
+  }
+}
