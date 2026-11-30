@@ -14,6 +14,7 @@ import { TEMPLATE_HUMAN_HEIGHT } from '../../src/shared/maker/kinds'
 import { readMapOutput, writeMapOutput } from '../../src/shared/maker/map'
 import { paintRoomTerrain, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
 import { paintRoomWalls, resolveRoomWalls } from '../../src/shared/maker/roomWalls'
+import wallRules from '../../src/shared/maker/wallRules.json'
 import { createMakeStore } from '../../src/main/maker/store'
 import { getMake } from '../../src/main/maker/usecases'
 import { sha256File, writeJsonAtomic } from '../../src/main/infra/jsonStore'
@@ -531,6 +532,44 @@ it('draws every wall and updates its height when the installed wall set loses a 
   expect(published.placement.wallPieces[3][3]).toBe(metadata.fallback)
   expect(roomWallSprites(published.placement, published.wallSets)).toHaveLength(5)
   expect(published.placement.pass[3][3]).toBe('#')
+})
+
+it.each([true, false])('updates automatic six-piece walls and keeps hand-picked pieces (old room: %s)', (legacyRoom) => {
+  copyWallRoom(resolve('.'), game)
+  const name = 'new_room'
+  const path = join(registeredRoomPath(game, 'gray_wall'), 'wall.json')
+  const metadata = JSON.parse(readFileSync(path, 'utf8'))
+  expect(metadata.pieces).toHaveLength(6)
+  expect(createRoom(game, wallRoom, name, [8, 8])).toEqual({ ok: true })
+  const room = openRoom(game, name)
+  const { passCheck, ...confirmed } = room.placement
+  const cells: [number, number][] = [[2, 2], [3, 2], [2, 1], [4, 4], [5, 4], [6, 6], [0, 5], [0, 6]]
+  const placement = resolveRoomWalls(paintRoomWalls(confirmed, cells, 'gray_wall', room.wallSets), room.wallSets, confirmed)
+  expect(placement.wallPieces[2][2]).toBe(3)
+  expect(placement.wallPieces[4][4]).toBe(0)
+  expect(placement.wallPieces[5][0]).toBe(1)
+  placement.wallPieces[6][6] = 0
+  const saved = saveRoom(game, name, randomUUID(), room.revision, placement, true)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(publishRoom(game, name, saved.revision)).toMatchObject({ ok: true })
+  // An earlier editor had no hand-pick record.
+  if (legacyRoom) {
+    const legacy = readPlacement(game, name)
+    Reflect.deleteProperty(legacy, 'wallPieceOverrides')
+    writeJsonAtomic(placementPath(game, name), legacy)
+  }
+  for (const [index, [role, mask]] of wallRules.pieces.entries()) {
+    if (index >= 6) metadata.pieces.push({ index, role, mask, atlas: [0, 0] })
+  }
+  writeJsonAtomic(path, metadata)
+  const upgraded = openRoom(game, name)
+  expect(publishRoom(game, name, upgraded.revision)).toMatchObject({ ok: true })
+  const working = readPlacement(game, name)
+  expect(working.wallPieceOverrides).toEqual([[6, 6]])
+  const installed = JSON.parse(readFileSync(join(registeredRoomPath(game, name), 'map.json'), 'utf8'))
+  for (const pieces of [working.wallPieces, installed.wallPieces]) {
+    expect([pieces[2][2], pieces[4][4], pieces[5][0], pieces[2][3], pieces[6][6]]).toEqual([6, 8, 9, 4, 0])
+  }
 })
 
 it('keeps a draft out of registration and Todo until the room exports change', () => {

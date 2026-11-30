@@ -9,7 +9,7 @@ import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '.
 import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
 import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomPreview, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
-import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, usedWallNames } from '../../shared/maker/roomWalls'
+import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
 import { renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
 import { shadeRoomGround } from '../../shared/maker/shadow'
 import { newSpec } from '../../shared/maker/spec'
@@ -641,6 +641,9 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   const resources = roomResources(game, settings, next, next.unusedTilesets ?? [])
   const images = resources.props
   const resolved = resolveRoomWalls(next, resources.wallSets, current)
+  if (!equal(current.wallPieces, resolved.wallPieces) || !equal(current.walls, resolved.walls)) {
+    resolved.wallPieceOverrides = roomWallOverrides(resolved, resources.wallSets, current)
+  }
   const validated = checkPlacement(keepRoomOrder(current, writeMapOutput(resolved, roomFootprints(images))), settings)
   if (room.revision !== files.revision()) throw new Error(conflict)
   const changed = !equal(current, validated)
@@ -670,6 +673,12 @@ export function saveRoom(game: string, name: string, session: string, revision: 
       const settings = roomSettings(game, name, placement)
       const previous = checkPlacement(readJsonOptional(files.placement), settings, legacyExitCells)
       const next = keepRoomOrder(previous, checkPlacement(placement, settings))
+      if (!equal(previous.wallPieces, next.wallPieces) || !equal(previous.walls, next.walls)) {
+        const { wallSets } = roomResources(game, settings, next, next.unusedTilesets ?? [])
+        next.wallPieceOverrides = roomWallOverrides(next, wallSets, previous)
+      } else {
+        next.wallPieceOverrides = previous.wallPieceOverrides
+      }
       if ((previous.passCheck === 'needed' && !confirm) !== (next.passCheck === 'needed')) {
         throw new Error('지형 도구의 통행 확인으로 확인 여부를 바꾸세요.')
       }
@@ -780,7 +789,8 @@ export function publishRoom(game: string, name: string, revision: string, readLe
           view.job.steps.some((entry) => entry.state !== 'done' || entry.waiting !== null)) {
         throw new Error('모든 제작 단계와 확인을 마친 뒤 게임에 넣을 수 있습니다.')
       }
-      const map = writeMapOutput(refreshRoomWalls({ ...data, shadowPalette: room.placement.shadowPalette }, room.wallSets), roomFootprints(room.props))
+      const { wallPieceOverrides, ...refreshed } = refreshRoomWalls(data, room.wallSets)
+      const map = writeMapOutput(refreshed, roomFootprints(room.props))
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
       const { image, missingTilesets, junctions } = renderRoomGround(room.settings, map, sets)
       const sprites = roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets))
@@ -797,8 +807,9 @@ export function publishRoom(game: string, name: string, revision: string, readLe
           steps: { ...status.steps, [step]: { ...stage, outputs } } })
         // Registration only accepts a published output list. Invalidate it before replacing any files.
         writeStatus([])
-        if (!equal(working.pass, map.pass) || !equal(working.wallSets, map.wallSets) || !equal(working.wallPieces, map.wallPieces)) {
-          writeJsonAtomic(files.placement, { ...working, pass: map.pass, wallSets: map.wallSets, wallPieces: map.wallPieces })
+        if (!equal(working.pass, map.pass) || !equal(working.wallSets, map.wallSets) || !equal(working.wallPieces, map.wallPieces) ||
+          !equal(working.wallPieceOverrides, wallPieceOverrides)) {
+          writeJsonAtomic(files.placement, { ...working, pass: map.pass, wallSets: map.wallSets, wallPieces: map.wallPieces, wallPieceOverrides })
         }
         for (const file of outputFiles) renameSync(join(staging, file), files.inMaker(file))
         writeStatus(outputFiles.map((file, i) => ({ file, label: ['맵 데이터', '바닥 그림', '배치 미리보기'][i] })))

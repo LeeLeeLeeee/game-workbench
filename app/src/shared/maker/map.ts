@@ -141,6 +141,8 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   const wallNames = new Set(v.wallSets.flatMap((t) => [t.name, `${t.name}:low`]))
   if (!grid(v.walls, (wall) => wall === null || (s.view === 'quarter' && typeof wall === 'string' && wallNames.has(wall))) ||
     !grid(v.wallPieces, (piece) => integer(piece) && piece >= -1)) return false
+  if (v.wallPieceOverrides !== undefined && (!Array.isArray(v.wallPieceOverrides) ||
+    !v.wallPieceOverrides.every((cell: unknown) => point(cell) && onMap(...cell)))) return false
   if (!Array.isArray(v.exits) || !v.exits.every((e: unknown) => isRecord(e) && typeof e.id === 'string' && e.id.length > 0 &&
     point(e.cell) && onMap(...e.cell) && (e.frame === undefined || name(e.frame)) && (e.openFrame === undefined || name(e.openFrame))) ||
     new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||
