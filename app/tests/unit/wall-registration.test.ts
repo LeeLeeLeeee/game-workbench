@@ -4,14 +4,18 @@ import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { asepriteAssetFile } from '../../src/main/assets/aseprite'
+import { assetOverview } from '../../src/main/assets/overview'
 import { readV2 } from '../../src/main/assets/registrationState'
 import { recoverAssetRegistrations, registeredCurrent, registerMake, registrationPreview } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { makeEntries } from '../../src/main/maker/agentTarget'
+import { openRoom, publishRoom } from '../../src/main/maker/roomEditor'
+import { captureRoomMaterialRevisions } from '../../src/main/maker/roomMaterialRevisions'
 import { writeSettings } from '../../src/main/workbench'
 import type { StatusFile, StepRecord } from '../../src/shared/maker/files'
+import { writeMapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { newSpec } from '../../src/shared/maker/spec'
-import { WALL_STEPS } from '../../src/shared/maker/steps'
+import { MAP_STEPS, WALL_STEPS } from '../../src/shared/maker/steps'
 import { newManifest } from './fixtures/maker/v3'
 
 const asset = 'stone_wall'
@@ -28,7 +32,7 @@ const installed = (file: string) => join(game, dir, file)
 const preview = () => registrationPreview(game, asset)
 const register = (approval?: string) => registerMake(game, asset, { approval })
 const record = () => readV2(game, maker, asset)
-const todo = () => makeEntries('g', game, () => null, new Date().toISOString(), false, () => null).find(entry => entry.char === asset)
+const todo = (name = asset) => makeEntries('g', game, () => null, new Date().toISOString(), false, () => null).find(entry => entry.char === name)
 const writeJson = (path: string, value: unknown) => writeFileSync(path, JSON.stringify(value))
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'))
 
@@ -338,4 +342,97 @@ it.each(roots)('blocks a stale %s left outside the current confirmed output list
   expect(preview()).toMatchObject({ state: 'blocked', reason: expect.stringMatching(new RegExp('05-wall.*' + file)) })
   expect(register()).toMatchObject({ ok: false })
   expect(existsSync(installed(''))).toBe(false)
+})
+
+function registerRoom(name: string, wall: string | null, recordMaterials = true) {
+  const folder = join(game, 'art/make', name)
+  mkdirSync(join(folder, 'requests'), { recursive: true })
+  mkdirSync(join(folder, '05-map'))
+  const settings: MapSettings = { size: [8, 8], tileSize: 32, view: 'quarter', tilesets: [], wallSets: wall ? [asset] : [], props: [], description: '' }
+  const spec = newSpec(name, { kind: 'map', map: settings }, at, [])
+  if (!spec.ok) throw new Error('Invalid room test spec')
+  const bytes = JSON.stringify(spec.value)
+  writeFileSync(join(folder, 'spec.json'), bytes)
+  const manifest = JSON.stringify({ ...newManifest(), char: name, specSha256: sha256(bytes),
+    steps: MAP_STEPS.map(step => ({ id: step.id, file: step.file, gate: step.gate !== null, outDir: step.outDir })) })
+  writeFileSync(join(folder, 'requests/manifest.json'), manifest)
+  const outputs = ['map.json', 'map-ground.png', 'map-preview.png']
+  writeJson(join(folder, 'status.json'), { ...status, char: name, manifestSha256: sha256(manifest),
+    steps: Object.fromEntries(MAP_STEPS.map(step => [step.id, { ...status.steps['05-wall'],
+      outputs: step.id === '05-map' ? outputs.map(file => ({ file, label: file })) : [] }])) })
+  writeJson(join(folder, 'decisions.json'), { version: 1, char: name, decisions: [] })
+  const map = writeMapOutput({ version: 1, size: settings.size, tileSize: settings.tileSize, view: settings.view,
+    terrain: Array.from({ length: 8 }, () => Array<string>(8).fill('floor')), props: [],
+    terrains: [{ id: 'floor', name: 'Floor', color: '#444444' }], missingTilesets: [], junctions: 0,
+    preview: { size: [256, 128], origin: [0, 0] } }, {})
+  if (wall) {
+    map.wallSets = [{ name: asset, height: 64, lowHeight: 16 }]
+    map.walls[0][0] = wall
+    map.wallPieces[0][0] = 0
+  }
+  const output = writeMapOutput(map, {})
+  writeJson(join(folder, 'map.json'), recordMaterials ? { ...output, materialRevisions: captureRoomMaterialRevisions(game, output) } : output)
+  writeJson(join(folder, '05-map/placement.json'), output)
+  for (const file of outputs.filter(file => file.endsWith('.png'))) {
+    writeFileSync(join(folder, file), PNG.sync.write(new PNG({ width: 256, height: 128 })))
+  }
+  expect(registerMake(game, name)).toEqual({ ok: true })
+  if (!recordMaterials) {
+    const registered = readV2(game, 'art/make/' + name, name)
+    if (!registered) throw new Error('Expected a room registration')
+    expect(registered.roomMaterials).toBeUndefined()
+    writeJson(join(folder, 'registered-v2.json'), { ...registered, updatedAt: at })
+  }
+}
+
+it('flags both heights of an updated wall and clears only the room put back into the game', () => {
+  expect(register()).toEqual({ ok: true })
+  registerRoom('high_wall_room', asset)
+  registerRoom('low_wall_room', asset + ':low')
+  registerRoom('wall_free_room', null)
+  for (const name of ['high_wall_room', 'low_wall_room', 'wall_free_room']) expect(todo(name)?.item).toBeNull()
+
+  reviseLowWall()
+  expect(register()).toEqual({ ok: true })
+  for (const name of ['high_wall_room', 'low_wall_room']) {
+    expect(todo(name)?.item).toMatchObject({ task: expect.stringContaining('재료가 바뀜') })
+  }
+  expect(todo('wall_free_room')?.item).toBeNull()
+  const high = openRoom(game, 'high_wall_room')
+  expect(high?.changedMaterials).toEqual([{ kind: 'wall', name: asset }])
+  if (!high) throw new Error('Expected an open room')
+  expect(publishRoom(game, 'high_wall_room', high.revision)).toMatchObject({ ok: true })
+  expect(todo('high_wall_room')?.item).toBeNull()
+  expect(todo('low_wall_room')?.item).toMatchObject({ task: expect.stringContaining('재료가 바뀜') })
+})
+
+it('flags an updated wall before rooms without a material record are put back into the game', () => {
+  expect(register()).toEqual({ ok: true })
+  const high = 'older_high_room'
+  const low = 'older_low_room'
+  const wallFree = 'older_wall_free_room'
+  registerRoom(high, asset, false)
+  registerRoom(low, asset + ':low', false)
+  registerRoom(wallFree, null, false)
+  for (const name of [high, low, wallFree]) expect(todo(name)?.item).toBeNull()
+
+  const updated = reviseLowWall()
+  expect(register()).toEqual({ ok: true })
+  expect(readFileSync(installed('walls-low.png'))).toEqual(updated)
+  const notice = expect.stringContaining('재료 확인 필요')
+  for (const name of [high, low]) expect(todo(name)?.item).toMatchObject({ task: notice })
+  expect(todo(wallFree)?.item).toBeNull()
+  const list = () => assetOverview('g', game, () => null).makes
+  expect(list()).toEqual(expect.arrayContaining([high, low].map(char => expect.objectContaining({ char, inGame: true, task: notice }))))
+  expect(list().some(row => row.char === wallFree)).toBe(false)
+
+  const older = openRoom(game, high)
+  expect(older).toMatchObject({ inGame: true, changedMaterials: [{ kind: 'wall', name: asset, needsCheck: true }] })
+  expect(publishRoom(game, high, older.revision)).toMatchObject({ ok: true })
+  expect(readV2(game, 'art/make/' + high, high)?.roomMaterials?.wallSets[asset]).toMatch(/^[a-f0-9]{64}$/)
+  expect(openRoom(game, high).changedMaterials).toEqual([])
+  expect(todo(high)?.item).toBeNull()
+  expect(todo(low)?.item).toMatchObject({ task: notice })
+  expect(list().map(row => row.char)).toContain(low)
+  expect(list().map(row => row.char)).not.toContain(high)
 })
