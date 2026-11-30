@@ -10,7 +10,11 @@ const MapLoader = preload("map.gd")
 var room: MapLoader
 var player: Node2D
 var exit_label: Label
+## In a room with heights: the cell the player stands on, why the last move stopped, and what the loader could not use,
+## in Korean (the output window has the same in English).
+var info_label: Label
 var heights := false
+const BLOCKED := {"blocked": "막힌 칸", "cliff": "절벽", "stair_side": "계단 옆면"}
 
 func _ready() -> void:
 	var folder := scene_file_path.get_base_dir()
@@ -21,7 +25,13 @@ func _ready() -> void:
 	room = MapLoader.new()
 	room.name = "Room"
 	add_child(room)
+	var hud := CanvasLayer.new()
+	add_child(hud)
+	info_label = Label.new()
+	info_label.position = Vector2(8, 24)
+	hud.add_child(info_label)
 	if not room.open(folder, {"asset_root": data.get("assetRoot", "res://assets/characters"), "shadows": shadows, "silhouettes": silhouettes}):
+		info_label.text = "\n".join(room.problems)
 		return
 	var player_order := 9223372036854775807
 	heights = int(data.get("version", 0)) >= 3
@@ -64,6 +74,7 @@ func _ready() -> void:
 		if room.view != "side" and mark.tag == "player" and (player == null or order < player_order):
 			player = actor
 			player_order = order
+	info_label.text = "\n".join(room.problems)
 	var ground_size := Vector2(data.ground.size[0], data.ground.size[1])
 	var camera: Camera2D
 	if room.view == "quarter" and player != null and camera_mode != 0:
@@ -76,8 +87,6 @@ func _ready() -> void:
 		camera.position = ground_size / 2.0
 		add_child(camera)
 	camera.make_current()
-	var hud := CanvasLayer.new()
-	add_child(hud)
 	exit_label = Label.new()
 	exit_label.position = Vector2(8, 6)
 	hud.add_child(exit_label)
@@ -91,14 +100,29 @@ func _process(delta: float) -> void:
 		int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP))
 	)
 	var remaining := direction.normalized() * walk_speed * delta
+	var stopped := ""
 	# A long frame must still stop at the first blocked cell.
 	while remaining.length_squared() > 0.0001:
 		var step := remaining.limit_length(1.0)
 		var next := player.position + step
 		# Rooms with heights walk by cell edges (cliffs, stairs); version 2 rooms keep the old cell check.
-		var open: bool = room.can_move(player.position, next) if heights else room.pass_at(room.cell_at(next)) == "walk"
-		if not open:
+		stopped = room.blocked_by(player.position, next) if heights else ("" if room.pass_at(room.cell_at(next)) == "walk" else "blocked")
+		if not stopped.is_empty():
 			break
 		player.position = next
 		remaining -= step
 	exit_label.text = room.exit_at(player.position)
+	if heights:
+		var lines: Array[String] = [_standing()]
+		if not stopped.is_empty():
+			lines[0] += " · 막힘: " + BLOCKED[stopped]
+		lines.append_array(room.problems)
+		info_label.text = "\n".join(lines)
+
+## "칸 (x, y) · 높이 N단", or the stair's two levels.
+func _standing() -> String:
+	var cell := room.cell_at(player.position)
+	var level := room._level(cell)
+	if room._stairs.has(cell):
+		return "칸 (%d, %d) · 계단 %d→%d단" % [cell.x, cell.y, level, level + 1]
+	return "칸 (%d, %d) · 높이 %d단" % [cell.x, cell.y, level]

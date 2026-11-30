@@ -246,11 +246,16 @@ func height_at(at: Vector2) -> float:
 ## or ends exactly on a corner is checked as if it went on through it, so a walk split there stops where one move would
 ## and the answer is the same both ways.
 func can_move(from: Vector2, to: Vector2) -> bool:
+	return blocked_by(from, to).is_empty()
+
+## Why can_move(from, to) is false: "blocked" (a cell that is not walkable), "cliff" (a height step without a stair),
+## "stair_side" (the side or wrong end of a stair); "" when the move is open.
+func blocked_by(from: Vector2, to: Vector2) -> String:
 	var a := _cell_point(from)
 	var b := _cell_point(to)
 	var cell := Vector2i(a.floor())
 	if pass_at(cell) != "walk" or pass_at(Vector2i(b.floor())) != "walk":
-		return false
+		return "blocked"
 	var crossings: Array[Vector3] = []
 	for axis in 2:
 		var start := a[axis]
@@ -271,32 +276,48 @@ func can_move(from: Vector2, to: Vector2) -> bool:
 			var dx := Vector2i(int(here.z) if int(here.y) == 0 else int(crossings[i + 1].z), 0)
 			var dy := Vector2i(0, int(here.z) if int(here.y) == 1 else int(crossings[i + 1].z))
 			var corner := cell + dx + dy
-			if not (_edge_open(cell, cell + dx) and _edge_open(cell + dx, corner) and _edge_open(cell, cell + dy) and _edge_open(cell + dy, corner)):
-				return false
+			var reason := _routes_closed(cell, corner)
+			if not reason.is_empty():
+				return reason
 			cell = corner
 			i += 2
 			continue
 		var next := cell + (Vector2i(int(here.z), 0) if int(here.y) == 0 else Vector2i(0, int(here.z)))
 		if not _edge_open(cell, next):
-			return false
+			return _edge_reason(cell, next)
 		cell = next
 		i += 1
-	return _corner_open(a, b) and _corner_open(b, a)
+	var end := _corner_closed(a, b)
+	return end if not end.is_empty() else _corner_closed(b, a)
 
 ## The end b of a move lying exactly on a cell corner: if going on in the same direction would cross the corner diagonally,
-## both L-shaped routes between the cell before it and the cell after it must be open (W6-B height review P2-2).
-func _corner_open(a: Vector2, b: Vector2) -> bool:
+## both L-shaped routes between the cell before it and the cell after it must be open (W6-B height review P2-2). Returns
+## the reason it is closed, or "".
+func _corner_closed(a: Vector2, b: Vector2) -> String:
 	if a == b or not (is_equal_approx(b.x, roundf(b.x)) and is_equal_approx(b.y, roundf(b.y))):
-		return true
+		return ""
 	var corner := Vector2(roundf(b.x), roundf(b.y))
 	var direction := (b - a).normalized() * 0.001
 	var before := Vector2i((corner - direction).floor())
 	var after := Vector2i((corner + direction).floor())
 	if before.x == after.x or before.y == after.y:
-		return true
-	var side_x := Vector2i(after.x, before.y)
-	var side_y := Vector2i(before.x, after.y)
-	return _edge_open(before, side_x) and _edge_open(side_x, after) and _edge_open(before, side_y) and _edge_open(side_y, after)
+		return ""
+	return _routes_closed(before, after)
+
+## Diagonal neighbours: both L-shaped routes between them must be open. The first closed edge's reason, or "".
+func _routes_closed(from: Vector2i, to: Vector2i) -> String:
+	var side_x := Vector2i(to.x, from.y)
+	var side_y := Vector2i(from.x, to.y)
+	for edge in [[from, side_x], [side_x, to], [from, side_y], [side_y, to]]:
+		if not _edge_open(edge[0], edge[1]):
+			return _edge_reason(edge[0], edge[1])
+	return ""
+
+## Why the edge between two neighbouring cells is closed (blocked_by's words).
+func _edge_reason(a: Vector2i, b: Vector2i) -> String:
+	if pass_at(a) != "walk" or pass_at(b) != "walk":
+		return "blocked"
+	return "stair_side" if _stairs.has(a) or _stairs.has(b) else "cliff"
 
 ## The closed edges as cell pairs [[x, y], [x', y']], in row order (the shared fixture's form).
 func closed_edge_cells() -> Array:
@@ -1176,7 +1197,7 @@ func _height_faces(wall_set: String) -> Dictionary:
 	var texture := _texture(_asset_root.path_join(wall_set).path_join(low.get("file", ""))) if low.has("file") else null
 	if texture == null or int(low.get("height", 0)) != _height_step:
 		push_warning("Missing or incompatible height faces: %s (needs a low picture %dpx high)" % [wall_set, _height_step])
-		problems.append("옆면 벽 세트 %s를 쓸 수 없어 단과 계단의 옆면을 어두운 색으로 그립니다(높이 %dpx인 낮은 조각 필요)" % [wall_set, _height_step])
+		problems.append("단과 계단의 옆면을 어두운 색으로 그립니다: 옆면 벽 세트 %s에 높이 %dpx인 낮은 조각이 없습니다" % [wall_set, _height_step])
 		return {}
 	var corner := Vector2i(-1, -1)
 	for piece: Dictionary in meta.get("pieces", []):
@@ -1184,7 +1205,7 @@ func _height_faces(wall_set: String) -> Dictionary:
 			corner = Vector2i(_point(piece.atlas))
 	if corner.x < 0:
 		push_warning("Height faces %s have no front corner piece (mask 65)" % wall_set)
-		problems.append("옆면 벽 세트 %s에 앞 모서리 조각(이웃값 65)이 없어 단과 계단의 옆면을 어두운 색으로 그립니다" % wall_set)
+		problems.append("단과 계단의 옆면을 어두운 색으로 그립니다: 옆면 벽 세트 %s에 앞 모서리 조각(이웃값 65)이 없습니다" % wall_set)
 		return {}
 	var size_px := Vector2(tile_size, tile_size / 2.0 + _height_step)
 	return {"texture": texture, "origin": Vector2(corner) * size_px}

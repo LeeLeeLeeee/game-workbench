@@ -164,6 +164,40 @@ test('a lifted picture follows its root\'s scale, the room it is in now, and is 
   }
 })
 
+async function previewText(map: Record<string, unknown>, at: [number, number], key: 'right' | 'none'): Promise<string> {
+  const game = makeRoom({
+    actors: [{ asset: 'hero', at: [(at[0] - at[1] + 8) * 16, (at[0] + at[1]) * 8], scale: 1, tag: 'player', order: 0 }],
+    actorAssets: { hero: { file: 'res://hero.png', size: [4, 8], anchor: [2, 8] } }, ...map
+  })
+  try {
+    const hero = new PNG({ width: 4, height: 8 })
+    hero.data.fill(255)
+    writeFileSync(join(game, 'hero.png'), PNG.sync.write(hero))
+    cpSync(join(app, 'tests/fixtures/preview-text.gd'), join(game, 'preview-text.gd'))
+    writeFileSync(join(game, 'room/room.tscn'), ['[gd_scene load_steps=2 format=3]',
+      '[ext_resource type="Script" path="res://addons/workbench_play/room_preview.gd" id="1"]',
+      '[node name="Room" type="Node2D"]', 'script = ExtResource("1")', 'camera_mode = 0'].join('\n') + '\n')
+    const { stdout } = await promisify(execFile)(godot, ['--path', game, '--audio-driver', 'Dummy', '--resolution', '256x128',
+      '--script', 'res://preview-text.gd', '--', 'res://room/room.tscn', key], { timeout: 30_000 })
+    return JSON.parse(stdout.split('RESULT ')[1]).text
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+}
+
+test('the preview scene says in Korean where the player stands, why it stopped and what the loader could not use (Opus review P3-1)', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  // Walking right from (1.5, 3.7) reaches the raised floor's west edge (2, 3) first. The room names a side-face wall set
+  // that is not in the game.
+  const stopped = await previewText({}, [1.5, 3.7], 'right')
+  expect(stopped.split('\n')[0]).toBe('칸 (1, 3) · 높이 0단 · 막힘: 절벽')
+  expect(stopped).toContain('옆면 벽 세트 archive_wall에 높이 16px인 낮은 조각이 없습니다')
+  expect((await previewText({}, [3.5, 3.5], 'none')).split('\n')[0]).toBe('칸 (3, 3) · 높이 1단')
+  expect((await previewText({}, [3.5, 5.5], 'none')).split('\n')[0]).toBe('칸 (3, 5) · 계단 0→1단')
+  const refused = await previewText({ stairs: [...stairs, { cell: [4, 6], up: 'W' }] }, [1.5, 3.7], 'none')
+  expect(refused).toContain('높이 정보가 맞지 않아 방을 열지 못했습니다: 계단 (4, 6)')
+})
+
 const GROUND = [90, 100, 110, 255]
 const FACE = [40, 50, 120, 255]
 const HERO = [200, 160, 60, 255]
