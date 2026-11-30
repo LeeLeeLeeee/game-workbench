@@ -16,7 +16,7 @@ type Shown = PropPlacement & { light?: Point; glow?: PropLightSettings | null }
 
 const clamp = (n: number, min: number, max: number): number => Math.max(min, Math.min(max, Math.round(n)))
 
-export function PropOutput({ gameId, view, version, controls, editable, backdrop, edits, onEdits }: FinalOutputProps<'prop'>) {
+export function PropOutput({ gameId, view, version, controls, editable, backdrop, edits, onEdits, onFinishedPropLight }: FinalOutputProps<'prop'>) {
   const [src, setSrc] = useState<string | null>(null)
   const [saved, setSaved] = useState<Shown | null>(null)
   const [zoom, setZoom] = useState<number | 'fit' | null>(null)
@@ -58,6 +58,7 @@ export function PropOutput({ gameId, view, version, controls, editable, backdrop
   }, [gameId, view.char, prop, version])
   const draft = isPropFix(edits) ? edits : null
   const placement = saved && { ...saved, ...draft }
+  const glowEdit = draft?.glow
   const lit = draft?.glow !== undefined ? !!draft.glow : !!saved?.light
   if (src === null) return <div className="mk-empty">아직 결과가 없습니다</div>
   const box = placement?.collision ?? footprint
@@ -102,11 +103,14 @@ export function PropOutput({ gameId, view, version, controls, editable, backdrop
         </svg>
       </div>
     </figure>
-    {placement && placement.light && lit && <p className="caption">빨간 점은 바닥 기준점, 노란 점은 빛이 나오는 자리입니다. 불꽃이나 등잔 쪽으로 끌어 옮기세요.</p>}
+    {placement && placement.light && lit && <p className="caption">빨간 점은 바닥 기준점, 노란 점은 빛이 나오는 자리입니다.{editable && ' 불꽃이나 등잔 쪽으로 끌어 옮기세요.'}</p>}
     {placement ? <p className="caption">기준점 {placement.anchor.join(', ')} · 영역 왼쪽 {box.x} · 위 {box.y} · 크기 {box.width}×{box.height}{placement.light && <> · 빛 자리 {placement.light.join(', ')}</>}</p> : <p role="alert" className="caption">위치와 영역을 아직 정하지 못했습니다. 에이전트의 검사 결과를 확인하세요.</p>}
-    {placement && prop.view === 'quarter' && <LightFields glow={placement.glow ?? null} lit={lit} editable={editable} tileSize={prop.tileSize}
+    {placement && prop.view === 'quarter' && <LightFields glow={placement.glow ?? null} lit={lit} editable={editable || !!onFinishedPropLight} tileSize={prop.tileSize}
       onChange={(glow) => onEdits({ ...draft, glow })} />}
-    {draft && <Button onClick={() => onEdits(null)}>{placement?.light ? '위치, 영역, 빛 자리 되돌리기' : '위치와 영역 되돌리기'}</Button>}
+    {onFinishedPropLight && glowEdit !== undefined && <Button onClick={() => onFinishedPropLight(glowEdit)}>
+      이 빛 설정으로 마무리 다시 요청
+    </Button>}
+    {draft && <Button onClick={() => onEdits(null)}>{draft.glow !== undefined ? '위치, 영역, 빛 되돌리기' : placement?.light ? '위치, 영역, 빛 자리 되돌리기' : '위치와 영역 되돌리기'}</Button>}
   </section>
 }
 

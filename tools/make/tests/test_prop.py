@@ -466,3 +466,35 @@ def test_default_light_point_prefers_the_flame_over_paler_wax():
     img[10:36, 5:11] = (150, 140, 120, 255)
     img[2:9, 7:9] = (255, 255, 255, 255)
     assert default_light_at(img) == [8, 5]
+
+
+def test_default_light_point_prefers_the_flame_over_a_brass_stand():
+    from prop_geometry import default_light_at
+    img = np.zeros((80, 32, 4), np.uint8)
+    img[17, 15] = (240, 199, 94, 255)
+    img[46:70, 13:15] = (224, 178, 122, 255)
+    assert default_light_at(img) == [15, 17]
+
+
+def test_completed_prop_gets_light_in_one_finishing_run_without_changing_placement(prop_dir, monkeypatch):
+    fake_cli(monkeypatch, base(prop_dir))
+    anchor, box = [7, 47], [4, 40, 8, 8]
+    assert prop.run(prop_dir, anchor=anchor, collision=box) == 0
+    old_meta = read(prop_dir / "prop.json")
+    decision(prop_dir, "confirm")
+    assert status.prepare(prop_dir, now=NOW)["next"] is None
+    base_png = (prop_dir / "04-touch/base.png").read_bytes()
+
+    decision(prop_dir, "fix", {"glow": {"color": "white", "range": "small"}})
+    assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
+    assert prop.run(prop_dir) == 0
+    assert read(prop_dir / "prop.json") == {**old_meta, "light": {"color": "#ffffff", "radius": 64, "at": [8, 36]}}
+    assert read(prop_dir / "05-prop/_attempt-1/prop.json") == old_meta
+    assert (prop_dir / "04-touch/base.png").read_bytes() == base_png
+
+    decision(prop_dir, "confirm")
+    assert status.prepare(prop_dir, now=NOW)["next"] is None
+    decision(prop_dir, "fix", {"glow": None})
+    assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
+    assert prop.run(prop_dir) == 0
+    assert read(prop_dir / "prop.json") == old_meta
