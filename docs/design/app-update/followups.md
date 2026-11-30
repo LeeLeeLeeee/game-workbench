@@ -85,3 +85,4 @@
 - *애드온 바꾸기의 남는 한계(`notes/W6-B-light.md` 끝).* 마지막 확인 뒤 옛 폴더를 옮기기 직전에 게임이 저장한 내용은 보관본에만 남습니다.
 - *`asset-intents.spec.ts:114`가 scratchpad worktree에서만 실패.* main 작업 폴더에서는 통과하고, 같은 소스로 긴 임시 경로의 worktree에서 돌리면 '배율 1배' 단추가 안정되지 않아 시간 초과합니다(원인 확인 안 함).
 - *부하 시간 초과 단위 시험.* `codex-agent-output`, `codex-assets-overview`, `material-registration` 둘, `registration-output`, `registration-state`의 원본 16개 시험은 전체 동시 실행에서만 시간을 넘기고 따로 돌리면 통과합니다.
+- *애드온 바꾸기가 도중에 멈춘 뒤(`reviews/W6-B-addon-close.md`, 사용자 지시로 끝 확인을 먼저 하고 넘김).* 멈춘 동안 연결 화면이 "실행 애드온 넣기"를 다음 일로 권하고 그 단추는 잠금과 일지를 건너뜀(P2-1). 되돌리기가 옆으로 옮겨 남긴 `workbench_play-new` 폴더를 알리지 않음(P3-1). 앱이 꺼져 남은 잠금 파일이 "다른 창이 바꾸는 중"으로 되돌리기를 막고, 프로세스가 살아 있는지 보지 않음(P3-2).
