@@ -364,7 +364,7 @@ test('an actor that moves itself in its own _process gets its raised shadow and 
     expect(new Set(frames.map(({ height }) => height)).size).toBeGreaterThan(1)
     for (const frame of frames) {
       expect(frame.casters, JSON.stringify(frame)).toContainEqual(frame.actor)
-      expect(frame.lift, JSON.stringify(frame)).toBe(-frame.height)
+      expect(frame.lift + frame.height, JSON.stringify(frame)).toBe(0)
     }
   } finally {
     rmSync(game, { recursive: true, force: true })

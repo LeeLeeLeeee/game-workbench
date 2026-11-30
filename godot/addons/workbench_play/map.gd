@@ -105,6 +105,12 @@ var _lifted: Dictionary[Node2D, Dictionary] = {}
 ## English to the output).
 var problems: Array[String] = []
 
+## The loader's _process runs after nodes at the default priority 0, such as actors that move themselves in their own
+## _process, so their lift and raised shadows use this frame's position (height close review P3-2). A game can still set
+## another priority after creating the loader.
+func _init() -> void:
+	process_priority = 1000
+
 func open(directory: String, options: Dictionary = {}) -> bool:
 	var folder := directory.path_join("map.json").get_base_dir()
 	var data := _read(folder.path_join("map.json"))
