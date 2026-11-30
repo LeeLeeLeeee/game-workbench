@@ -1,5 +1,6 @@
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
+import { PNG } from 'pngjs'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
@@ -64,6 +65,12 @@ export function registrationBytes(game: string, relative: string): Buffer | null
   if (!stat) return null
   if (!stat.isFile()) throw new Error(`일반 파일이 아닙니다: ${path}`)
   return readFileSync(path)
+}
+
+export function readImage(bytes: Buffer | null | undefined, path: string) {
+  if (!bytes) throw new Error(`PNG를 찾을 수 없습니다: ${path}`)
+  try { return PNG.sync.read(bytes) }
+  catch { throw new Error(`PNG를 읽을 수 없습니다: ${path}`) }
 }
 
 export function registrationHash(game: string, relative: string): string | null {

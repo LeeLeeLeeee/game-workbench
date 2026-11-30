@@ -8,7 +8,7 @@ import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
 import {
   CHARACTER_RIG, classifyLegacyFiles, emptyRegistrationDirectory, hasStaticRegistration, hasTilesetVariants, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths, registrationBytes, registrationHash, TILESET_VARIANTS,
-  registrationJson, registrationPath, REGISTRATION_MARKER, safeRegistrationPath, WALL_EXPORTS, type OutputRole
+  readImage, registrationJson, registrationPath, REGISTRATION_MARKER, safeRegistrationPath, WALL_EXPORTS, type OutputRole
 } from './registrationOutput'
 
 export { REGISTRATION_MARKER }
@@ -411,7 +411,12 @@ export function previewLegacyRegistration(
     const characterPoses = kind === 'character' ? posePaths(layout).filter(path => {
       if (!path.startsWith(stagePrefix)) return false
       const hash = hashes[path.slice(stagePrefix.length)]
-      return hash !== undefined && registrationHash(game, `${dest}/${path}`) === hash
+      if (hash === undefined) return false
+      const gamePath = `${dest}/${path}`
+      const bytes = registrationBytes(game, gamePath)
+      if (!bytes || sha256(bytes) !== hash) return false
+      readImage(bytes, gamePath)
+      return true
     }) : []
     const confirmedPoses = () => ({ motions: Object.fromEntries(characterPoses.map(path => [path, { keyPoses: { file: path } }])) })
     const contract = outputContract(game, maker, asset, preview.kind, { id: step, state: 'done', outputs: last.outputs },
