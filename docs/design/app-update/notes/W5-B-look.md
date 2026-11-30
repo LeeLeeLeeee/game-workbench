@@ -6,7 +6,7 @@
 
 - `map.gd`는 게임 팔레트에서 밝기 가중합(적 2126, 녹 7152, 청 722)이 가장 낮은 색을 골라 발밑에 타원을 그린다. 32px 한 칸이면 24×8px이며, 불투명도는 96/255다. 바닥 위, 벽과 인물과 소품 아래에 그린다. 쿼터뷰에서는 기본으로 켜고 `shadows: false`로 끈다. 팔레트 파일을 읽을 수 없는 게임은 로더의 `shadow_palette`에 색을 넘길 수 있다.
 - Python의 `map-preview.png`는 기존에 그리던 프롭 아래에 같은 그림자를 합성한다. TypeScript의 `shadowStamp`와 Python은 `shadowRules.json`을 함께 읽는다. 단위 시험에서 두 함수의 RGBA 바이트와 기준점이 일치하는지, Godot 상수가 공용 값과 일치하는지 확인했다.
-- 확인 장면의 `camera_mode`는 고정(0), 1배 따라가기(1), 2배 따라가기(2) 중 고를 수 있다. 기본은 고정이다. 따라가기 모드에서 화면보다 방이 넓은 축은 바닥 이미지 경계로 이동을 제한하고, 방이 작은 축은 중앙에 둔다.
+- 확인 장면의 `camera_mode`는 고정(0), 1배 따라가기(1), 2배 따라가기(2) 중 고를 수 있다. 쿼터뷰 방에 플레이어가 있으면 기본은 2배 따라가기다. 옆모습 방과 플레이어가 없는 방은 고정 화면으로 연다. 따라가기 모드에서 화면보다 방이 넓은 축은 바닥 이미지 경계로 이동을 제한하고, 방이 작은 축은 중앙에 둔다.
 
 ## 먹물 서고 비교
 
@@ -39,17 +39,19 @@
 | `bash tools/make/tests/map_wall/test_wall.sh`와 `--b8` | 2 실행 | 0 | 0 |
 | `bash tools/make/tests/map_wall/test_rooms.sh` | 2 게임 | 0 | 0 |
 | 먹물 서고 `capture.gd` | 6 모드·키 조합 | 0 | 0 |
+| 잿불 광부 복사본의 옆모습 확인 장면 | 1배 고정, 바닥 중앙 | 0 | 0 |
 
-Godot 창 시험에서 인물과 프롭 발밑 픽셀을 그림자를 잠시 숨긴 같은 장면과 비교했다. 두 위치에서 팔레트 색의 합성값과 채널별 1 이내로 맞았고, 타원 밖 픽셀은 같았다. 높고 낮은 벽의 인물 가림과 같은 높이의 배치 순서도 통과했다. 기존 방 편집의 앱·Godot 비교는 기본 옵션 그대로 통과했다.
+Godot 창 시험에서 인물과 프롭 발밑 픽셀을 그림자를 잠시 숨긴 같은 장면과 비교했다. 두 위치에서 팔레트 색의 합성값과 채널별 1 이내로 맞았고, 타원 밖 픽셀은 같았다. 높고 낮은 벽의 인물 가림과 같은 높이의 배치 순서도 통과했다. 방 편집 E2E는 앱의 전체 방 화면과 같은 좌표를 비교하도록 캡처에서 고정 카메라를 지정한다. 먹물 서고 캡처는 2배 시나리오에서 장면 기본값을 사용한다.
 
-## 남은 결정
+## 남은 연결
 
-리드가 확인 장면의 기본 카메라를 고른다. 앱의 방 편집 그림자에는 구현 A가 `shadowStamp`를 연결한다.
+앱의 방 편집 그림자에는 구현 A가 `shadowStamp`를 연결한다.
 
 ## 손댄 파일
 
 - `godot/addons/workbench_play/map.gd`, `godot/addons/workbench_play/room_preview.gd`
 - `app/src/shared/maker/shadow.ts`, `app/src/shared/maker/shadowRules.json`, `app/tests/unit/maker-shadow.test.ts`
+- `app/tests/fixtures/room-capture.gd`
 - `tools/make/shadow.py`, `tools/make/map_geometry.py`, `tools/make/map.py`(팔레트 인수 전달만 별도 커밋)
 - `tools/make/tests/test_shadow.py`, `tools/make/tests/map_wall/wall_check.gd`, `tools/make/tests/map_wall/wall_fixture.py`
 - `docs/design/app-update/notes/W5-B-look.md`

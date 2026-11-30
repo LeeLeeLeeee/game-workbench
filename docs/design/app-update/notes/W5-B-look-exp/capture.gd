@@ -17,7 +17,8 @@ func capture() -> void:
 	for height in [32, 48]:
 		for mode in MODES.size():
 			var scene := SCENE.instantiate()
-			scene.camera_mode = mode
+			if mode != 2:
+				scene.camera_mode = mode
 			root.add_child(scene)
 			if not is_instance_valid(scene.player) or not scene.room.has_node("Shadows"):
 				push_error("Expected a visible player and the game palette shadows")

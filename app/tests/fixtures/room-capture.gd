@@ -5,10 +5,14 @@ func _initialize() -> void:
 
 func _capture() -> void:
 	var args := OS.get_cmdline_user_args()
-	var error := change_scene_to_file(args[0])
-	if error != OK:
-		quit(error)
+	var scene := load(args[0]) as PackedScene
+	if scene == null:
+		quit(ERR_CANT_OPEN)
 		return
+	var preview := scene.instantiate()
+	# Compare the same room coordinates as the app's full-room board.
+	preview.camera_mode = 0
+	root.add_child(preview)
 	await process_frame
 	await process_frame
 	await RenderingServer.frame_post_draw

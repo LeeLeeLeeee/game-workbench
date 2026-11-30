@@ -4,7 +4,7 @@ extends Node2D
 const MapLoader = preload("map.gd")
 @export var walk_speed := 80.0
 @export var shadows := true
-@export_enum("Fixed", "Follow 1×", "Follow 2×") var camera_mode := 0
+@export_enum("Fixed", "Follow 1×", "Follow 2×") var camera_mode := 2
 
 var room: MapLoader
 var player: Node2D
