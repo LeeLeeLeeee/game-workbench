@@ -1,0 +1,310 @@
+"""Map height fields, shared by the drawing and validation paths."""
+import json
+import re
+from pathlib import Path
+
+RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/maker/heightRules.json").read_text(encoding="utf-8"))
+FIELDS = ("heightStep", "heights", "stairs", "heightFaces")
+UP = {"N": (0, -1), "W": (-1, 0)}
+
+
+def read_height(settings, layout):
+    step, rows, stairs, faces = (layout.get(name) for name in FIELDS)
+    w, h = settings["size"]
+    if (settings["view"] != "quarter" or type(step) is not int or step != settings["tileSize"] * RULES["stepRatio"]
+            or not isinstance(faces, str) or not re.fullmatch(r"[a-z][a-z0-9_]{1,31}", faces)
+            or not isinstance(rows, list) or len(rows) != h
+            or not all(isinstance(row, str) and len(row) == w
+                       and all("0" <= level <= str(RULES["maxLevel"]) for level in row) for row in rows)
+            or not isinstance(stairs, list) or len(stairs) > w * h):
+        raise ValueError("방의 높이 배치 형식을 읽을 수 없습니다.")
+    seen = set()
+    for stair in stairs:
+        cell = stair.get("cell") if isinstance(stair, dict) else None
+        if (not isinstance(cell, list) or len(cell) != 2 or not all(type(n) is int for n in cell)
+                or not (0 <= cell[0] < w and 0 <= cell[1] < h) or tuple(cell) in seen
+                or stair.get("up") not in RULES["stairDirections"]):
+            raise ValueError("방의 계단 배치 형식을 읽을 수 없습니다.")
+        seen.add(tuple(cell))
+    if stairs or any(any(level != "0" for level in row) for row in rows):
+        return dict(zip(FIELDS, (step, rows, stairs, faces)))
+    return {}
+
+
+def check_height(layout, footprints, wall_sets):
+    w, h = layout["size"]
+    step = layout["heightStep"]
+    stairs = {tuple(stair["cell"]): stair["up"] for stair in layout["stairs"]}
+    exits = {tuple(entry["cell"]) for entry in layout["exits"]}
+    walls = layout["walls"]
+    levels = layout["heights"]
+
+    def inside(x, y):
+        return 0 <= x < w and 0 <= y < h
+
+    def landing(x, y, k):
+        return inside(x, y) and int(levels[y][x]) == k and (x, y) not in stairs
+
+    for y, row in enumerate(levels):
+        for x, level in enumerate(row):
+            k, stair = int(level), stairs.get((x, y))
+            if not k and not stair:
+                continue
+            if walls[y][x]:
+                raise ValueError(f"({x}, {y})에 벽이 있습니다. 벽을 지우거나 이 칸의 높이와 계단을 지우세요.")
+            if (x, y) in exits:
+                raise ValueError(f"({x}, {y})에 출구가 있습니다. 출구를 옮기거나 이 칸의 높이와 계단을 지우세요.")
+            if stair:
+                dx, dy = UP[stair]
+                if k >= RULES["maxLevel"] or not landing(x + dx, y + dy, k + 1) or not landing(x - dx, y - dy, k):
+                    raise ValueError(f"({x}, {y})의 계단 위에는 한 단 높은 평지, 아래에는 같은 높이의 평지 한 칸을 두세요.")
+            for a, b in ((x + 1, y), (x, y + 1)):
+                if not inside(a, b) or not (wall := walls[b][a]):
+                    continue
+                name, _, variant = wall.partition(":")
+                height = wall_sets[name]["lowHeight" if variant == "low" else "height"]
+                if height > (k + bool(stair)) * step:
+                    raise ValueError(f"({a}, {b})의 벽이 ({x}, {y})의 단·계단보다 높습니다. 앞쪽 벽을 낮추거나 지우세요.")
+    for prop in layout["props"]:
+        x, y, name = prop["x"], prop["y"], prop["name"]
+        width, length = footprints.get(name, (1, 1))
+        for b in range(y, min(h, y + length)):
+            for a in range(x, min(w, x + width)):
+                if (a, b) in stairs or levels[b][a] != levels[y][x]:
+                    raise ValueError(f"({a}, {b})의 {name} 프롭을 계단이 없는 같은 높이의 칸으로 옮기세요.")
+    if wall_sets.get(layout["heightFaces"], {}).get("lowHeight") != step:
+        raise ValueError(f"낮은 조각 높이가 {step}px인 벽 세트를 단과 계단의 옆면으로 고르세요.")
+
+
+def project(layout, point, height=0):
+    x, y = point
+    t = layout["tileSize"]
+    return (x - y + layout["size"][1]) * t / 2, (x + y) * t / 4 - height
+
+
+def unproject(layout, point):
+    x, y = point
+    t = layout["tileSize"]
+    difference = x * 2 / t - layout["size"][1]
+    total = y * 4 / t
+    return (total + difference) / 2, (total - difference) / 2
+
+
+def height_sort_y(ground_y, height):
+    return ground_y + height * RULES["sortHeightRatio"]
+
+
+def add(a, b):
+    return a[0] + b[0], a[1] + b[1]
+
+
+class HeightGrid:
+    def __init__(self, layout):
+        self.layout = layout
+        self.stairs = {tuple(entry["cell"]): entry["up"] for entry in layout["stairs"]}
+        self.step = layout["heightStep"]
+
+    def inside(self, cell):
+        x, y = cell
+        return 0 <= x < self.layout["size"][0] and 0 <= y < self.layout["size"][1]
+
+    def level(self, cell):
+        x, y = cell
+        return int(self.layout["heights"][y][x]) if self.inside(cell) else 0
+
+    def walk(self, cell):
+        x, y = cell
+        return self.inside(cell) and self.layout["pass"][y][x] == "."
+
+    def at(self, point):
+        from math import floor
+        u, v = unproject(self.layout, point)
+        cell = floor(u), floor(v)
+        up = self.stairs.get(cell)
+        fraction = {"N": 1 - (v - cell[1]), "W": 1 - (u - cell[0])}.get(up, 0)
+        return (self.level(cell) + fraction) * self.step
+
+    def edge(self, a, b):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        if abs(dx) + abs(dy) != 1 or not self.walk(a) or not self.walk(b):
+            return False
+        up_a, up_b = self.stairs.get(a), self.stairs.get(b)
+        ka, kb = self.level(a), self.level(b)
+        if not up_a and not up_b:
+            return ka == kb
+        if up_a and up_b:
+            return up_a == up_b and ka == kb and (dy == 0 if up_a == "N" else dx == 0)
+        axis = -dy if (up_a or up_b) == "N" else -dx
+        return axis != 0 and (kb == ka + (axis > 0) if up_a else ka == kb + (axis < 0))
+
+    def can_move(self, start, end):
+        from math import floor, inf, isfinite
+        ax, ay = unproject(self.layout, start)
+        bx, by = unproject(self.layout, end)
+        if not all(map(isfinite, (ax, ay, bx, by))):
+            return False
+        a, b = (floor(ax), floor(ay)), (floor(bx), floor(by))
+        if not self.walk(a) or not self.walk(b):
+            return False
+        sx, sy = (bx > ax) - (bx < ax), (by > ay) - (by < ay)
+        while a != b:
+            tx = inf if a[0] == b[0] else (a[0] + (sx > 0) - ax) / (bx - ax)
+            ty = inf if a[1] == b[1] else (a[1] + (sy > 0) - ay) / (by - ay)
+            horizontal, vertical = add(a, (sx, 0)), add(a, (0, sy))
+            if abs(tx - ty) < 1e-9:
+                diagonal = add(a, (sx, sy))
+                if not all(self.edge(p, q) for p, q in ((a, horizontal), (a, vertical), (horizontal, diagonal), (vertical, diagonal))):
+                    return False
+                a = diagonal
+                continue
+            following = horizontal if tx < ty else vertical
+            if not self.edge(a, following):
+                return False
+            a = following
+        return True
+
+    def closed_edges(self):
+        cols, rows = self.layout["size"]
+        return [(a, b) for y in range(rows) for x in range(cols) if self.walk(a := (x, y))
+                for delta in ((1, 0), (0, 1)) if self.walk(b := add(a, delta)) and not self.edge(a, b)]
+
+
+def tile_surfaces(layout, grid=None):
+    from math import ceil, floor
+    grid = grid or HeightGrid(layout)
+    step = grid.step
+    count = RULES["treads"]
+    cols, rows = layout["size"]
+    directions = ((0, -1), (1, 0), (0, 1), (-1, 0))
+
+    def tile(cell, level, up):
+        x, y = cell
+        surfaces = []
+
+        def p(u, v, h=0):
+            return project(layout, (x + u, y + v), h)
+
+        def neighbor(dx, dy):
+            return grid.level(add(cell, (dx, dy))) * step
+
+        def face(kind, u, v, start, end, low, high):
+            a, b = ((start, v), (end, v)) if kind == "south" else ((u, start), (u, end))
+            for bottom in range(low, high, step):
+                top = min(bottom + step, high)
+                surfaces.append(dict(kind=kind, low=bottom, high=top, span=(start, end), start=p(*a), end=p(*b),
+                                     points=(p(*a, top), p(*b, top), p(*b, bottom), p(*a, bottom))))
+
+        def top(u0, v0, u1, v1, height, rims=()):
+            surfaces.append(dict(kind="top", height=height, rims=rims,
+                                 points=(p(u0, v0, height), p(u1, v0, height), p(u1, v1, height), p(u0, v1, height))))
+
+        if not up:
+            height = level * step
+            face("south", 0, 1, 0, 1, neighbor(0, 1), height)
+            face("east", 1, 0, 0, 1, neighbor(1, 0), height)
+            rims = []
+            for i, (dx, dy) in enumerate(directions):
+                other = grid.stairs.get(add(cell, (dx, dy)))
+                reaches_top = (other == "N" and dy == 1) or (other == "W" and dx == 1)
+                if neighbor(dx, dy) + reaches_top * step < height:
+                    rims.append(i)
+            top(0, 0, 1, 1, height, rims)
+        else:
+            north = up == "N"
+            side = add(cell, (1, 0) if north else (0, 1))
+            joined = grid.stairs.get(side) == up and grid.level(side) == level
+
+            def boundary(i):
+                return level * step + floor(i * step / count + .5)
+
+            for i in range(count, 0, -1):
+                start, end = 1 - i / count, 1 - (i - 1) / count
+                high, low = boundary(i), boundary(i - 1)
+                if not joined:
+                    face("east" if north else "south", 1, 1, start, end, grid.level(side) * step, high)
+                face("south" if north else "east", end, end, 0, 1, low, high)
+                top(0, start, 1, end, high) if north else top(start, 0, end, 1, high)
+        bands = {}
+        for surface in surfaces:
+            band = ceil(surface["height"] / step) - 1 if surface["kind"] == "top" else floor(surface["low"] / step)
+            bands.setdefault(band, []).append(surface)
+        center_y = p(.5, .5)[1]
+        return [dict(cell=cell, sortY=height_sort_y(center_y, band * step), surfaces=surfaces)
+                for band, surfaces in bands.items()]
+
+    return sorted((band for y in range(rows) for x in range(cols)
+                   if (up := grid.stairs.get(cell := (x, y))) or grid.level(cell)
+                   for band in tile(cell, grid.level(cell), up)), key=lambda item: item["sortY"])
+
+
+def inside_surface(points, at):
+    x, y = at
+    signs = [(bx - ax) * (y - ay) - (by - ay) * (x - ax)
+             for (ax, ay), (bx, by) in zip(points, (*points[1:], points[0]))]
+    return max(signs) <= 1e-9 or min(signs) >= -1e-9
+
+
+def height_images(ground, grid, corner, palette):
+    """Move the ground texture and its shadow to each visible top, then draw the risers."""
+    from math import ceil, floor, hypot
+    from PIL import Image
+    from shadow import RULES as SHADOW_RULES
+
+    def bounds(points):
+        xs, ys = zip(*points)
+        return floor(min(xs)), floor(min(ys)), ceil(max(xs)), ceil(max(ys))
+
+    layout, step = grid.layout, grid.step
+    width, height = ground.size
+    tiles = tile_surfaces(layout, grid)
+    pixels = ground.load()
+    base = ground.copy()
+    base_pixels = base.load()
+    for u, v in dict.fromkeys(tile["cell"] for tile in tiles):
+        polygon = [project(layout, p) for p in ((u, v), (u + 1, v), (u + 1, v + 1), (u, v + 1))]
+        x0, y0, x1, y1 = bounds(polygon)
+        for y in range(max(0, y0), min(height, y1)):
+            for x in range(max(0, x0), min(width, x1)):
+                a, b = unproject(layout, (x + .5, y + .5))
+                if floor(a) == u and floor(b) == v:
+                    base_pixels[x, y] = (0, 0, 0, 0)
+    colors = [tuple(bytes.fromhex(color[1:])) for color in palette]
+    colors.sort(key=lambda rgb: sum(c * weight for c, weight in zip(rgb, SHADOW_RULES["luma"])))
+    dark, light = ((*colors[0], 255), (*colors[-1], 255)) if colors else ((38, 38, 38, 255), (230, 230, 230, 255))
+    corner_pixels = corner.load() if corner is not None else None
+    t = layout["tileSize"]
+    sprites = []
+    for tile in tiles:
+        left, top, right, bottom = bounds([p for s in tile["surfaces"] for p in s["points"]])
+        piece = Image.new("RGBA", (right - left, bottom - top))
+        rendered = piece.load()
+        for s in tile["surfaces"]:
+            x0, y0, x1, y1 = bounds(s["points"])
+            for y in range(y0, y1):
+                for x in range(x0, x1):
+                    px, py = x + .5, y + .5
+                    if not inside_surface(s["points"], (px, py)):
+                        continue
+                    out = x - left, y - top
+                    if s["kind"] == "top":
+                        sy = y + s["height"]
+                        if not (0 <= x < width and 0 <= sy < height):
+                            continue
+                        rendered[out] = pixels[x, sy]
+                        for edge in s["rims"]:
+                            (ax, ay), (bx, by) = s["points"][edge], s["points"][(edge + 1) % 4]
+                            cross = (bx - ax) * (py - ay) - (by - ay) * (px - ax)
+                            if abs(cross) <= hypot(bx - ax, by - ay):
+                                rendered[out] = light if edge in (1, 2) else dark
+                    else:
+                        (ax, ay), (bx, by) = s["start"], s["end"]
+                        u = (px - ax) / (bx - ax)
+                        f = s["span"][0] + u * (s["span"][1] - s["span"][0])
+                        sx = min(t - 1, max(0, floor(f * t / 2 if s["kind"] == "south" else t - f * t / 2)))
+                        sy = floor(t / 4 + f * t / 4 + py - (ay + u * (by - ay)) + step + s["low"])
+                        if corner_pixels is None:
+                            rendered[out] = dark
+                        elif 0 <= sy < corner.height:
+                            rendered[out] = corner_pixels[sx, sy]
+        sprites.append(((0, tile["sortY"], -1), left, top, piece))
+    return base, sprites

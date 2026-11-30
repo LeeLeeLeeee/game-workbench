@@ -24,10 +24,11 @@
 .room-conflicts { flex: 0 1 50%; min-height: 0; overflow: auto; }
 .room-conflicts ul { margin: 6px 0 0; padding: 0; list-style: none; }
 .room-conflicts li { display: grid; gap: 4px; padding: 6px 0; border-top: 1px solid var(--graphite); }
+.room-recovery-archive { overflow-wrap: anywhere; }
 .room-terrain { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
 .room-terrain button { overflow: hidden; text-overflow: ellipsis; }
 .room-terrain button { justify-content: flex-start; }
-.room-props button { display: grid; align-content: center; justify-content: stretch; gap: 2px; height: auto; min-height: 40px; padding-block: 4px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.room-props button { flex: none; display: grid; align-content: center; justify-content: stretch; gap: 2px; height: auto; min-height: 40px; padding-block: 4px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .room-position { color: var(--fog); font-size: 12px; }
 .room-swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--graphite); flex: none; }
 .room-links label { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
@@ -122,6 +123,7 @@
 }
 .room-tool-hint { font-size: 12px; margin: 0; }
 .room-overlay:focus-visible { outline: 2px solid var(--fog); outline-offset: 2px; }
+.room-height-notice { white-space: normal; max-width: 100%; }
 .room-screen .read-bar { min-height: 36px; height: auto; flex-wrap: wrap; gap: 6px 12px; padding-block: 3px; }
 .room-shortcuts { margin: 0; padding: 4px 16px; font-size: 12px; }
 .room-read-cell { max-width: 260px; }
@@ -129,3 +131,6 @@
 .room-publish-warning { color: #ffae75; }
 .room-wall-fallbacks { display: grid; gap: 4px; }
 .room-wall-fallbacks button { height: auto; min-height: 28px; padding-block: 4px; white-space: normal; }
+
+.room-stair-directions { display: flex; flex-wrap: wrap; gap: 4px; }
+.room-stair-directions button { white-space: nowrap; }
