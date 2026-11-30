@@ -15,6 +15,7 @@ import { assetFile, registeredDirectory } from './transfer'
 import { within } from '../infra/pathGuard'
 import { CHARACTER_RIG, registrationBytes, rigPartNames } from './registrationOutput'
 import { pendingRegistration } from './registrationState'
+import { withRegistrationLock } from './registrationTransaction'
 
 const hash = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
 const quote = (value: string): string => `'${value.replaceAll("'", "'\"'\"'")}'`
@@ -152,42 +153,48 @@ export function createAnimation(game: string, asset: string, request: AnimationR
         typeof request.direction !== 'string' || !request.direction.trim() || request.direction.length > 120 ||
         typeof request.brief !== 'string' || request.brief.length > 6000 || !validPurpose(request.purpose) || !validStyle(request.style) || !validPurpose(request.styleHint) ||
         !(request.brief.trim() || request.purpose?.trim())) throw new Error('동작 이름·설명·프레임 수·시간을 확인해 주세요.')
-    const layout = readAssetLayout(safe(game, registeredDirectory(game, asset)))
-    if (layout.issue) throw new Error(layout.issue)
-    targetFree(game, asset, request.motion)
-    if (request.sourceJob !== undefined && !uuid.test(request.sourceJob)) throw new Error('기준으로 고른 요청을 찾을 수 없습니다.')
-    const info = request.sourceJob ? jobSourceInfo(game, asset, request.sourceJob) : sourceInfo(game, asset, request.sourceMotion)
-    const sheet = info.motion.sheet
-    if (request.sourceFrame >= sheet.frameCount || sheet.frameWidth > 1024 || sheet.frameHeight > 1024) throw new Error('기준 프레임 범위 또는 크기를 확인해 주세요. 최대 1024×1024입니다.')
-    const id = randomUUID()
-    dir = directory(game, asset, id)
-    const spec: AnimationSpec = { ...request, route: 'sheet', version: 1, id, asset, parent, createdAt: new Date().toISOString(),
-      frameWidth: sheet.frameWidth, frameHeight: sheet.frameHeight,
-      source: { file: info.motion.file, sha256: hash(info.bytes), layout: info.layout, palette: info.palette, paletteSha256: hash(JSON.stringify(info.palette)) } }
-    mkdirSync(dir, { recursive: true })
-    const registered = relative(game, registeredDirectory(game, asset))
-    const rigBytes = registrationBytes(game, `${registered}/${CHARACTER_RIG}`)
-    spec.rig = rigBytes !== null
-    spec.body = null
-    if (rigBytes) {
-      const rig: unknown = JSON.parse(rigBytes.toString('utf8'))
-      const parts = rigPartNames(rig)
-      mkdirSync(join(dir, 'rig', 'parts'), { recursive: true })
-      for (const part of parts) {
-        const path = `${registered}/06-parts/parts/${part}.json`
-        const bytes = registrationBytes(game, path)
-        if (!bytes) throw new Error(`등록된 리그의 부위 파일이 없습니다: ${path}`)
-        writeFileSync(join(dir, 'rig', 'parts', part + '.json'), bytes)
+    const destination = safe(game, registeredDirectory(game, asset))
+    const registered = relative(game, destination)
+    const maker = relative(game, join(makeDir(game), asset))
+    return withRegistrationLock(game, maker, registered, () => {
+      if (safe(game, registeredDirectory(game, asset)) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다.')
+      if (pendingRegistration(game, maker, registered)) throw new Error('중단된 에셋 등록을 먼저 복구하세요.')
+      const layout = readAssetLayout(destination)
+      if (layout.issue) throw new Error(layout.issue)
+      targetFree(game, asset, request.motion)
+      if (request.sourceJob !== undefined && !uuid.test(request.sourceJob)) throw new Error('기준으로 고른 요청을 찾을 수 없습니다.')
+      const info = request.sourceJob ? jobSourceInfo(game, asset, request.sourceJob) : sourceInfo(game, asset, request.sourceMotion)
+      const sheet = info.motion.sheet
+      if (request.sourceFrame >= sheet.frameCount || sheet.frameWidth > 1024 || sheet.frameHeight > 1024) throw new Error('기준 프레임 범위 또는 크기를 확인해 주세요. 최대 1024×1024입니다.')
+      const id = randomUUID()
+      dir = directory(game, asset, id)
+      const spec: AnimationSpec = { ...request, route: 'sheet', version: 1, id, asset, parent, createdAt: new Date().toISOString(),
+        frameWidth: sheet.frameWidth, frameHeight: sheet.frameHeight,
+        source: { file: info.motion.file, sha256: hash(info.bytes), layout: info.layout, palette: info.palette, paletteSha256: hash(JSON.stringify(info.palette)) } }
+      mkdirSync(dir, { recursive: true })
+      const rigBytes = registrationBytes(game, `${registered}/${CHARACTER_RIG}`)
+      spec.rig = rigBytes !== null
+      spec.body = null
+      if (rigBytes) {
+        const rig: unknown = JSON.parse(rigBytes.toString('utf8'))
+        const parts = rigPartNames(rig)
+        mkdirSync(join(dir, 'rig', 'parts'), { recursive: true })
+        for (const part of parts) {
+          const path = `${registered}/06-parts/parts/${part}.json`
+          const bytes = registrationBytes(game, path)
+          if (!bytes) throw new Error(`등록된 리그의 부위 파일이 없습니다: ${path}`)
+          writeFileSync(join(dir, 'rig', 'parts', part + '.json'), bytes)
+        }
+        writeFileSync(join(dir, 'rig', 'rig.json'), rigBytes)
+        if (isRecord(rig) && (rig.body === 'biped' || rig.body === 'quadruped' || rig.body === 'custom')) spec.body = rig.body
       }
-      writeFileSync(join(dir, 'rig', 'rig.json'), rigBytes)
-      if (isRecord(rig) && (rig.body === 'biped' || rig.body === 'quadruped' || rig.body === 'custom')) spec.body = rig.body
-    }
-    const reference = new PNG({ width: sheet.frameWidth, height: sheet.frameHeight })
-    PNG.bitblt(PNG.sync.read(info.bytes), reference, request.sourceFrame * sheet.frameWidth, 0, sheet.frameWidth, sheet.frameHeight, 0, 0)
-    writeFileSync(join(dir, 'reference.png'), PNG.sync.write(reference))
-    writeJsonAtomic(join(dir, 'request.json'), spec)
-    writeFileSync(join(dir, 'request.md'), prompt(spec, dir))
-    return { ok: true, id }
+      const reference = new PNG({ width: sheet.frameWidth, height: sheet.frameHeight })
+      PNG.bitblt(PNG.sync.read(info.bytes), reference, request.sourceFrame * sheet.frameWidth, 0, sheet.frameWidth, sheet.frameHeight, 0, 0)
+      writeFileSync(join(dir, 'reference.png'), PNG.sync.write(reference))
+      writeJsonAtomic(join(dir, 'request.json'), spec)
+      writeFileSync(join(dir, 'request.md'), prompt(spec, dir))
+      return { ok: true, id }
+    })
   } catch (error) {
     if (dir) rmSync(dir, { recursive: true, force: true })
     return failure(error)

@@ -79,6 +79,7 @@ export interface MaterialRegistrationPreview {
   reason?: string
   approval?: string
   replacesPreserved?: true
+  replacesReferencedPose?: true
   backups?: MakerRegistrationBackup[]
   choicePaths?: string[]
   keepApproval?: string

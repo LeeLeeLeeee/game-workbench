@@ -338,7 +338,7 @@ export function registerMake(gamePath: string, char: string, options?: {
           return { ok: false, message: '등록 미리보기에서 경로를 확인한 뒤 ‘등록 기록 이전’을 눌러 승인하세요.', nextAction: 'migrate-registration' }
         }
         if (preview.approval) {
-          const reason = preview.replacesPreserved ? ` ${preview.reason ?? ''}` : ''
+          const reason = (preview.replacesPreserved || preview.replacesReferencedPose) ? ` ${preview.reason ?? ''}` : ''
           throw new Error(`등록 미리보기에서 경로와 근거를 확인한 뒤 승인하세요.${reason}`)
         }
         throw new Error(preview.reason ?? '등록 미리보기를 확인하세요.')

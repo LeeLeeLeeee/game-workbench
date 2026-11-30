@@ -140,8 +140,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const registrationLabel = registered ? '게임에 넣은 에셋 보기' : registration?.state === 'migrate' ? '등록 기록 이전'
     : registration?.state === 'repair' ? '누락 파일 복구'
       : registration?.state === 'update'
-        ? registration.replacesPreserved ? '게임 파일 보관하고 새 파일로 바꾸기'
-          : registration.approval ? '인수하고 게임에 다시 넣기' : '게임에 다시 넣기'
+        ? registration.replacesReferencedPose ? '선택 자세를 새 그림으로 교체하고 다시 넣기'
+          : registration.replacesPreserved ? '게임 파일 보관하고 새 파일로 바꾸기'
+            : registration.approval ? '인수하고 게임에 다시 넣기' : '게임에 다시 넣기'
         : '게임에 넣기'
   /** 에셋 한 장 (AssetRunning.dc.html): the same decision screen under numbered stages and one 지금 상태 box with the run. */
   const page = layout === 'page'

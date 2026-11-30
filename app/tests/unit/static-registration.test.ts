@@ -156,6 +156,55 @@ withGame('tileset variants registration', () => {
     expect(f.record()?.files['variants.png']).toMatchObject({ sha256: sha256(png), origin: 'adopted' })
   })
 
+  it.each([false, true])('checks the v1 variants motion before adopting its PNG with manual fields = %s', manual => {
+    const f = fixture(...fixtures[0])
+    const png = makeVariants(f)
+    const path = join(f.production, 'status.json')
+    const status = JSON.parse(readFileSync(path, 'utf8'))
+    status.steps['05-tileset'].outputs.push({ file: 'variants.png', label: '바닥 변형' })
+    writeFileSync(path, JSON.stringify(status))
+    writeFileSync(join(f.dest, 'tileset.json'), readFileSync(join(f.production, 'tileset.json')))
+    writeFileSync(join(f.dest, 'variants.png'), png)
+    const layoutPath = join(f.dest, 'asset.json')
+    const layout = JSON.parse(readFileSync(layoutPath, 'utf8'))
+    const { width, height } = PNG.sync.read(png)
+    layout.motions.variants = { frameWidth: width, frameHeight: height, frameCount: 1, ...(manual ? { fps: 5 } : {}) }
+    writeFileSync(layoutPath, JSON.stringify(layout))
+    const before = f.snapshot()
+    if (manual) {
+      expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('variants.png') })
+      expect(f.register().ok).toBe(false)
+      expect(f.snapshot()).toEqual(before)
+      return
+    }
+    expect(f.preview()).toMatchObject({ state: 'migrate', files: expect.arrayContaining([
+      { path: 'variants.png', detail: expect.stringContaining('제작 결과') }
+    ]) })
+    f.migrate()
+    const { '.workbench-registration': marker, ...after } = f.snapshot()
+    expect(marker).toBeDefined()
+    expect(after).toEqual(before)
+    expect(f.record()?.files['variants.png']).toMatchObject({ sha256: sha256(png), origin: 'adopted' })
+    expect(f.preview()?.state).toBe('current')
+
+    const metadataPath = join(f.production, 'tileset.json')
+    const metadata = JSON.parse(readFileSync(metadataPath, 'utf8'))
+    metadata.variants.upper++
+    metadata.variants.weights.upper.push(1)
+    writeFileSync(metadataPath, JSON.stringify(metadata))
+    const newWidth = metadata.tileWidth * (metadata.variants.upper + metadata.variants.lower)
+    const sheetPath = join(f.production, 'variants.png')
+    writeFileSync(sheetPath, PNG.sync.write(new PNG({ width: newWidth, height })))
+    expect(f.register()).toEqual({ ok: true })
+    const published = JSON.parse(readFileSync(layoutPath, 'utf8'))
+    expect(published.motions.variants).toEqual({ frameWidth: newWidth, frameHeight: height, frameCount: 1 })
+
+    published.motions.variants.fps = 5
+    writeFileSync(layoutPath, JSON.stringify(published))
+    revisePng(sheetPath)
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('variants.png') })
+  })
+
   it('migrates a v1 tileset without variants before publishing the new variant sheet', () => {
     const f = fixture(...fixtures[0])
     const png = makeVariants(f)

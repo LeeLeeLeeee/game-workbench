@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { readdirSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
 import { PNG } from 'pngjs'
 import { readMapOutput, type MapV2 } from '../../shared/maker/map'
@@ -13,7 +12,7 @@ import { makeDisplayName } from '../maker/management'
 import { isRecord } from '../workbench'
 import { parseMotionLayout, readAssetLayout } from './layout'
 import {
-  CHARACTER_RIG, compareRegistration, contractPathProblem, emptyRegistrationDirectory, hasTilesetVariants, hasV2Registration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths,
+  CHARACTER_RIG, characterMotionSheets, compareRegistration, contractPathProblem, emptyRegistrationDirectory, hasTilesetVariants, hasV2Registration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths,
   registrationBytes, registrationHash, registrationJson, registrationPath, rigPartNames, TILESET_VARIANTS, WALL_EXPORTS, type FileState
 } from './registrationOutput'
 import {
@@ -390,6 +389,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     const writes: RegistrationWrite[] = []
     let adopting = false
     let replacingPreserved = false
+    let basisMotionSheets: string[] | undefined
     const write = (path: string, before: string | null, bytes: Buffer) => {
       writes.push({ path, before, bytes })
       checked.delete(dir + '/' + path)
@@ -416,11 +416,12 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     }))
     const finish = (): PlannedRegistration => {
       const checks = [...checked].map(([path, hash]) => ({ path, hash }))
-      if (preview.state === 'migrate' || preview.state === 'repair' || adopting || replacingPreserved || preview.choicePaths?.length) {
+      if (preview.state === 'migrate' || preview.state === 'repair' || adopting || replacingPreserved || preview.replacesReferencedPose || preview.choicePaths?.length) {
         preview.approval = sha256(registrationJsonBytes({ dir, previousHash, files: preview.files, checks, choice,
           writes: writes.filter(file => file.path !== REGISTRATION_MARKER).map(file => [file.path, file.before, sha256(file.bytes)]) }))
       }
-      return { preview, transaction: { maker, record, previousHash, writes, checks, settingsHash, statusHash, makerLayoutHash, destination },
+      return { preview, transaction: { maker, record, previousHash, writes, checks, settingsHash, statusHash, makerLayoutHash, destination,
+        basisMotionSheets: preview.state === 'update' && writes.some(file => file.path === '기준그림.png') ? basisMotionSheets : undefined },
         roomOutput: ['new', 'reinstall', 'update'].includes(preview.state) ? roomMap : undefined }
     }
     const targetLayout = registrationJson(game, layoutPath)
@@ -432,18 +433,24 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     }
     const protectCharacterBasis = (current: string | null, installed: string | null, next: string | null) => {
       if (kind !== 'character' || next === installed || (installed === null && next === current)) return
-      const pngs = readdirSync(registrationPath(game, dir).path, { withFileTypes: true })
-        .filter(entry => entry.isFile() && entry.name.endsWith('.png') && !entry.name.endsWith('_n.png'))
-        .map(entry => entry.name.slice(0, -4).normalize('NFC'))
-      const motions = [...new Set([...Object.keys(targetMotions ?? {}), ...pngs])]
+      basisMotionSheets = characterMotionSheets(game, dir)
+      const motions = [...new Set([...Object.keys(targetMotions ?? {}), ...basisMotionSheets])]
         .filter(motion => motion !== '기준그림').sort()
       if (motions.length) {
         throw new Error(`기준 그림이 바뀌어 다시 넣을 수 없습니다. 영향받는 동작은 ${motions.join(', ')}입니다.`)
       }
     }
+    const variantsMotion = targetMotions?.variants
+    if (kind === 'tileset' && previous?.files[TILESET_VARIANTS] && sources.has(TILESET_VARIANTS) &&
+        isRecord(variantsMotion) && Object.keys(variantsMotion).length === AUTO_FRAME_FIELDS.length) {
+      const fields = previous.assetJsonFields.filter(field => field.motion === 'variants')
+      if (fields.length === AUTO_FRAME_FIELDS.length && fields.every(field => variantsMotion[field.field] === field.value)) {
+        images.set('variants', imageAt(TILESET_VARIANTS))
+      }
+    }
     const protectedSheets = otherMotionSheets(targetLayout, [...images.keys()])
-    const missingCharacterPoses = kind === 'character' ? [...new Set(posePaths(targetLayout))].filter(path =>
-      registrationHash(game, dir + '/' + path) === null) : []
+    const characterPoses = new Set(kind === 'character' ? posePaths(targetLayout) : [])
+    const missingCharacterPoses = [...characterPoses].filter(path => registrationHash(game, dir + '/' + path) === null)
     for (const path of missingCharacterPoses) checked.set(dir + '/' + path, null)
     const showMissingCharacterPoses = () => {
       const remaining = missingCharacterPoses.filter(path => !writes.some(write => write.path === path))
@@ -494,16 +501,14 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         ...[...excludedPoses].map(path => ({ path, detail: '제작용 선택 자세 · 게임에 복사하지 않음' }))]
     } else if (state.state === 'v1') {
       const v1 = maker + '/registered.json'
-      if (kind !== 'character') for (const path of sources.keys()) checkSharedPath(path)
+      if (kind !== 'character') for (const path of sources.keys()) {
+        if (kind !== 'tileset' || path !== TILESET_VARIANTS) checkSharedPath(path)
+      }
       const legacy = previewLegacyRegistration(game, maker, char, dir, readMakerManifest)
       preview.files = legacy.files.map(file => ({ path: file.path, detail: file.state === 'adopt' ? file.evidence
         : file.state === 'preserve' ? ['사용자 파일 보존', file.evidence].filter(Boolean).join(' · ')
           : `인수 근거 없음${file.candidates.length ? ' · 후보 ' + file.candidates.join(', ') : ''}` }))
       if (legacy.issues.length || legacy.kind !== kind) {
-        if (kind === 'character' && legacy.files.some(file => file.path === '기준그림.png' && file.state === 'unproven')) {
-          const current = registrationHash(game, dir + '/기준그림.png')
-          protectCharacterBasis(current, null, sources.get('기준그림.png')!.file.sha256)
-        }
         throw new Error(legacy.issues.join('\n') || '등록 기록을 확인하세요.')
       }
       if (kind === 'wall' && registrationHash(game, dir + '/walls.aseprite') !== null) {
@@ -555,38 +560,45 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       if (basis) protectCharacterBasis(basis.current, basis.installed, basis.next)
       const unresolved = new Set(previous.preservedLegacyPaths)
       if (usesOutputChoices && comparison.issues.length) throw new Error(comparison.issues.join('\n'))
-      const safeOutput = (path: string) => !protectedSheets.has(path.normalize('NFC').toLowerCase())
+      const safeOutput = (path: string) => !characterPoses.has(path) && !protectedSheets.has(path.normalize('NFC').toLowerCase())
+      const poseReplacements = new Set(comparison.files.filter(file => characterPoses.has(file.path) &&
+        file.current === null && file.next !== null && file.next !== file.installed).map(file => file.path))
       const heldParts = new Map<string, string>()
       let changedPartState = false
       for (const file of comparison.files) {
         const owned = previous.files[file.path]
         if (!partsCharacter || (owned?.role !== 'part' && owned?.role !== 'layer')) continue
         const layer = owned.role === 'layer' ? file.path : file.path.replace('/parts/', '/layers/').replace(/\.json$/, '.png')
+        const safeLayer = safeOutput(layer)
         if (file.next === null) {
           file.state = 'referenced'
           record.files[file.path] = { ...owned, state: 'referenced' }
           changedPartState ||= owned.state !== 'referenced'
-          heldParts.set(file.path, safeOutput(layer) ? '현재 리그에서 빠진 부위 보존' : '기존 자세에서 쓰는 부위 보존')
+          heldParts.set(file.path, safeLayer ? '현재 리그에서 빠진 부위 보존' : '기존 자세에서 쓰는 부위 보존')
           continue
         }
         if (owned.state !== 'referenced') continue
-        if (file.current === null && safeOutput(layer)) {
+        if (file.current === null && safeLayer) {
           file.state = 'add'
           continue
         }
+        if (file.current === null && (characterPoses.has(file.path) || file.next === file.installed)) continue
         if (file.current !== file.installed || file.next !== file.installed) {
           throw new Error(`기존 부위의 마지막 설치본과 일치하지 않습니다: ${dir}/${file.path}`)
         }
         record.files[file.path] = { ...owned, state: 'active' }
         changedPartState = true
       }
-      const missing = comparison.files.filter(file => file.state === 'missing')
-      const missingPoses = usesOutputChoices ? comparison.files.filter(file => file.state === 'referenced' && file.current === null &&
-        previous.files[file.path]?.role === 'reference') : []
+      const missing = comparison.files.filter(file => file.state === 'missing' && !poseReplacements.has(file.path))
+      const missingPoses = usesOutputChoices ? comparison.files.filter(file => {
+        if (file.state !== 'referenced' || file.current !== null) return false
+        const role = previous.files[file.path]?.role
+        return role === 'reference' || (role === 'layer' && characterPoses.has(file.path))
+      }) : []
       if (usesOutputChoices && (missing.length || missingPoses.length)) {
         for (const file of [...missing, ...missingPoses]) {
           const { role, source } = previous.files[file.path]
-          if (!partsCharacter || role !== 'layer') checkSharedPath(file.path)
+          if (!characterPoses.has(file.path) && (!partsCharacter || role !== 'layer')) checkSharedPath(file.path)
           const currentPath = maker + '/' + source
           const archivedSource = kind === 'tileset' && source.endsWith('.png') ? 'outputs/' + source : source
           const archived = registrationHash(game, currentPath) === file.installed ? null
@@ -596,7 +608,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           if (!bytes || sha256(bytes) !== file.installed) {
             throw new Error(`마지막 설치본을 찾을 수 없습니다: ${dir}/${file.path}`)
           }
-          if (role === 'reference') readImage(bytes, restored)
+          if (role === 'reference' || role === 'layer') readImage(bytes, restored)
           checked.set(restored, file.installed)
           write(file.path, null, bytes)
         }
@@ -679,7 +691,8 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           : file === lastGround ? '게임에서 수정한 바닥 PNG 보존'
             : retained.has(file.path) ? file.path === editedMetadata ? '게임에서 수정한 설정 보존' : '게임 파일 보존'
               : unchangedLegacy.has(file.path) ? '제작본과 같은 게임 파일 보존'
-                : heldParts.get(file.path) ?? (file.state === 'referenced' && file.current === null ? '기존 선택 자세 누락' : detail[file.state]) }))
+                : poseReplacements.has(file.path) ? '누락된 선택 자세를 새 그림으로 교체'
+                  : heldParts.get(file.path) ?? (file.state === 'referenced' && file.current === null ? '기존 선택 자세 누락' : detail[file.state]) }))
       if (comparison.issues.length) throw new Error(comparison.issues.join('\n'))
       for (const file of comparison.files) {
         if (file.state === 'reference-conflict') checkSharedPath(file.path)
@@ -689,7 +702,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       const conflicts = comparison.files.filter(file =>
         (['unmanaged', 'source-missing', 'reference-conflict'].includes(file.state) && !replacements.has(file.path) &&
           !retained.has(file.path) && !unchangedLegacy.has(file.path) && !(legacyMap && file.state === 'unmanaged' && unresolved.has(file.path))) ||
-        (file.state === 'missing' && file.next !== file.installed) || (gameChanges.includes(file) && file.next !== file.installed))
+        (file.state === 'missing' && file.next !== file.installed && !poseReplacements.has(file.path)) || (gameChanges.includes(file) && file.next !== file.installed))
       if (kind === 'map' && gameChanges.some(file => file.next !== null)) {
         throw new Error(gameChanges.map(file => `${detail[file.state]}: ${dir}/${file.path}`).join('\n'))
       }
@@ -711,9 +724,11 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         preview.reason = '마지막으로 설치한 제작 원본으로 비어 있는 경로를 복원합니다.'
       } else {
         for (const file of comparison.files) {
-          if (retained.has(file.path) || (file.state !== 'add' && file.state !== 'replace' && !replacements.has(file.path))) continue
+          const replacePose = poseReplacements.has(file.path)
+          if (retained.has(file.path) || (file.state !== 'add' && file.state !== 'replace' && !replacements.has(file.path) && !replacePose)) continue
           if (legacyMap && file.state === 'add' && unresolved.has(file.path)) continue
-          checkSharedPath(file.path)
+          if (replacePose) preview.replacesReferencedPose = true
+          else checkSharedPath(file.path)
           add(file.path, file.current)
           if (replacements.has(file.path) && file.current !== null) {
             replacingPreserved = true
@@ -862,6 +877,12 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     }
     if (adopting) {
       const reason = '새 제작본과 일치하는 게임 파일은 그대로 두고 등록 기록에 인수합니다.'
+      preview.reason = preview.reason ? `${preview.reason} ${reason}` : reason
+    }
+    if (preview.replacesReferencedPose) {
+      const reason = preview.choicePaths
+        ? '아래 두 선택 모두 누락된 기존 자세에 새 PNG를 연결합니다.'
+        : '새 PNG를 넣으면 이 경로를 쓰는 기존 자세의 그림이 바뀝니다.'
       preview.reason = preview.reason ? `${preview.reason} ${reason}` : reason
     }
     if (replacingPreserved) {
