@@ -5,6 +5,7 @@ import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'elect
 import { execFile } from 'node:child_process'
 import type { AgentOrchestrator } from '../agents/orchestrator'
 import { finishMake } from './finish'
+import { characterRegistrationReview, copyCharacterForRegistration, restoreCharacterBasis } from './characterRegistration'
 import { toolEnv } from '../agents/executable'
 import { applyPartMoves } from './partEdits'
 import type { MakerActionResult } from '../../shared/types'
@@ -19,7 +20,7 @@ import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { listMapAssets, mapOutputMaterialBlockers } from './mapAssetSources'
 import { createMakeStore, makeDir } from './store'
 import { makerAsepriteFile } from '../assets/aseprite'
-import { registeredCharacterScales } from '../assets/scan'
+import { registeredCharacterScales, registeredPropRooms } from '../assets/scan'
 import { registrationChoiceImages, registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
 import { deleteMake, makeDisplayName, renameMake } from './management'
 import {
@@ -87,7 +88,10 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       mapMaterialBlockers: final?.id === '05-map' && (final.canConfirm || final.state === 'done')
         ? mapOutputMaterialBlockers(make, char, map) : []
     } : {}
-    return { ...view, ...materials, canOpenAseprite, registration: registrationPreview(game, char, view),
+    const propRooms = view.spec.kind === 'prop' && view.spec.prop.view === 'quarter'
+      && (final?.state === 'done' || final?.state === 'needs_review') ? registeredPropRooms(game, char) : undefined
+    return { ...view, ...materials, propRooms, canOpenAseprite, registration: registrationPreview(game, char, view),
+      characterRegistration: characterRegistrationReview(game, view),
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char) }
   })
   handle('makerCreate', (gameId, char, start, options) => createAsset(store(gameId), char, start, now(), options))
@@ -153,6 +157,17 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     } catch { /* The action reports unreadable production files. */ }
     return null
   }
+  const changeCharacter = (gameId: string, char: string, action: (game: string) => MakerActionResult): MakerActionResult => {
+    const target = { kind: 'make' as const, gameId, char }
+    if (agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null) {
+      return { ok: false, problems: [{ field: 'agent', message: '에이전트 작업이 끝나거나 대기를 취소한 뒤 시도하세요.' }] }
+    }
+    const result = action(getGame(gameId).path)
+    if (result.ok) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return result
+  }
+  handle('makerRestoreCharacterBasis', (gameId, char) => changeCharacter(gameId, char, game => restoreCharacterBasis(game, char)))
+  handle('makerCopyCharacter', (gameId, char, name) => changeCharacter(gameId, char, game => copyCharacterForRegistration(game, char, name)))
   handle('makerSend', (gameId, char) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, sendToAgent(store(gameId), char, now())))
   handle('makerTouchWallOutline', async (gameId, char, attempt): Promise<MakerActionResult> => {
     const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: '02-pixel', message }] })

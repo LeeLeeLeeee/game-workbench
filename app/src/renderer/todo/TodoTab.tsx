@@ -122,7 +122,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
     return TODO_GROUPS.flatMap((group) => bundles(all.filter((item) => item.group === group.id)).flatMap((bundle) => bundle.items))
   }, [todo])
   const [receipt, setReceipt] = useState<{ gameId: string; char: string; title: string } & (
-    { kind: 'migration' } | { kind: 'update'; backups: MakerRegistrationBackup[] }
+    { kind: 'migration' } | { kind: 'update'; backups: MakerRegistrationBackup[]; notice?: string }
   )>()
   const [selected, setSelected] = useState<string | null>(null)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
@@ -210,7 +210,10 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
         ? { word: '등록 기록을 옮겼습니다', rest: '제작 화면을 열어 게임에 다시 넣을 변경이 있는지 확인하세요', live: true, wrap: true }
         : { word: '게임에 다시 넣었습니다' }}
         actions={<><Button onClick={() => onOpenMake(completed.char)}>제작 화면 열기</Button><Button onClick={() => setReceipt(undefined)}>닫기</Button></>} />}>
-        {completed.kind === 'update' && <RegistrationBackups gameId={gameId} backups={completed.backups} replacements={completed.backups} />}
+        {completed.kind === 'update' && <>
+          {completed.notice && <p role="status">{completed.notice}</p>}
+          <RegistrationBackups gameId={gameId} backups={completed.backups} replacements={completed.backups} />
+        </>}
       </TodoFrame> : current === null ? <TodoFrame head={<ScreenHeader title="할 일" status={{ word: '확인할 것 없음', rest: '에이전트가 결과를 올리면 여기에 나타남' }}
         actions={<><Button onClick={go.assets}>에셋 보기</Button><Button onClick={go.skills}>스킬·이펙트 보기</Button></>}
         primary={<Button variant="primary" onClick={go.newAsset}>새 에셋</Button>} />}>
@@ -219,7 +222,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
         ? <TodoFrame head={<ScreenHeader title={current.title} status={{ ...itemStatus(current), wrap: true }}
           actions={<Button onClick={() => current.target.kind === 'make' && onOpenMake(current.target.char)}>제작 화면 열기</Button>} />} />
         : <MakeDecision key={current.key} item={current} gameId={gameId} char={current.target.char} onDecided={decided} onRequested={setSelected}
-          onRegistrationBackups={(char, backups) => setReceipt({ gameId, char, title: current.title, kind: 'update', backups })}
+          onRegistrationReceipt={(char, backups, notice) => setReceipt({ gameId, char, title: current.title, kind: 'update', backups, notice })}
           onRegistrationMigrated={(char) => setReceipt({ gameId, char, title: current.title, kind: 'migration' })}
           onOpen={() => current.target.kind === 'make' && onOpenMake(current.target.char)} onOpenMaterial={onOpenMake} onOpenSettings={onOpenSettings} />
       : current.target.kind === 'animation' ? <AnimationDecision key={current.key} item={current} gameId={gameId} asset={current.target.asset} id={current.target.id} onDecided={decided} />
@@ -245,10 +248,10 @@ function Head({ item }: { item: TodoItem }) {
 }
 
 /** A made asset's stage review: the 제작 screen's own Progress in its decision layout. */
-function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOpenMaterial, onOpenSettings, onRegistrationBackups, onRegistrationMigrated }: { item: TodoItem; gameId: string; char: string; onDecided: () => void
+function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOpenMaterial, onOpenSettings, onRegistrationReceipt, onRegistrationMigrated }: { item: TodoItem; gameId: string; char: string; onDecided: () => void
   /** 다시 요청 keeps this item on screen (G-103): it leaves 내 차례, so the list's first review item would take its place.
    *  Its own key, not the one picked before, which may have left the list (T7 review P2-6). */
-  onRegistrationBackups: (char: string, backups: MakerRegistrationBackup[]) => void
+  onRegistrationReceipt: (char: string, backups: MakerRegistrationBackup[], notice?: string) => void
   onRegistrationMigrated: (char: string) => void
   onRequested: (key: string) => void; onOpen: () => void; onOpenMaterial: (name: string) => void; onOpenSettings: () => void }) {
   const [view, setView] = useState<MakerView | null | undefined>(undefined)
@@ -260,14 +263,14 @@ function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOp
   }, [gameId, char])
   useEffect(() => {
     void load()
-    return window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'maker') void load() })
+    return window.wb.onChanged((event) => { if (event.gameId === gameId && (event.scope === 'maker' || event.scope === 'assets')) void load() })
   }, [gameId, load])
   if (error) return <TodoFrame head={<Head item={item} />}><p role="alert">{error}</p></TodoFrame>
   if (view === undefined) return <TodoFrame head={<Head item={item} />}><p className="caption" role="status"><Spinner />불러오는 중…</p></TodoFrame>
   // An unreadable spec.json: the asset screen cannot open it either, so the reason and the file are all there is.
   if (view === null) return <TodoFrame head={<Head item={item} />}><p className="caption">파일이 깨져 이 에셋을 열 수 없습니다. 위 제목에 적힌 파일을 고치면 다시 열립니다.</p></TodoFrame>
   return <Progress gameId={gameId} view={view} layout="decision" onChanged={() => void load()} onRequests={onOpen} onOpenAsset={onOpen} onOpenMaterial={onOpenMaterial} registered={false}
-    onRegistrationBackups={(backups) => onRegistrationBackups(char, backups)}
+    onRegistrationReceipt={(backups, notice) => onRegistrationReceipt(char, backups, notice)}
     onRegistered={async (name, completion) => { if (completion === 'migration') onRegistrationMigrated(name) }}
     onDecided={onDecided} onRequested={pinItem} onPlacementPaint={pinItem} run={{ autoContinue, queued: item.queued ?? null, onOpenSettings, blocked: item.blockedReason ? itemStatus(item) : null }} />
 }

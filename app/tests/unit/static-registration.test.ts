@@ -734,7 +734,7 @@ withGame('item conflicts', () => {
     expect(f.record()?.preservedLegacyPaths).toEqual(expect.arrayContaining(roots))
     expect(f.snapshot()[picture]).toEqual(before[picture])
     const choice = f.preview()
-    expect(choice).toMatchObject({ state: 'update', approval: expect.any(String), keepApproval: expect.any(String) })
+    expect(choice).toMatchObject({ state: 'update', approval: expect.any(String), keepApproval: expect.any(String), choicePaths: [picture] })
     const published = f.register(decision === 'keep' ? choice?.keepApproval : choice?.approval)
     if (!published.ok) throw new Error(published.message)
     const after = f.record()!
@@ -743,7 +743,7 @@ withGame('item conflicts', () => {
       expect(after.files).toEqual({})
       expect(published.backups).toBeUndefined()
     } else {
-      expect(published.backups?.map(file => file.path).sort()).toEqual([...roots].sort())
+      expect(published.backups?.map(file => file.path)).toEqual([picture])
       for (const file of published.backups ?? []) {
         expect(readFileSync(join(f.game, file.backup))).toEqual(before[file.path])
       }
@@ -878,6 +878,181 @@ withGame.each(props)('prop registration in %s', (source, asset) => {
     expect(Object.keys(f.snapshot()).sort()).toEqual(['.workbench-registration', 'asset.json', ...roots].sort())
     expect(Object.keys(f.record()?.files ?? {}).sort()).toEqual(roots)
     expect(f.todo()).toMatchObject({ place: 'registered', item: null })
+  })
+})
+
+withGame('prop light registration', () => {
+  const settings = { color: 'warm', range: 'small' }
+  const light = { color: '#ffc773', radius: 64, at: [16, 8] }
+
+  function writeLight(folder: string, file: 'spec.json' | 'prop.json', value: unknown) {
+    const path = join(folder, file)
+    const data = JSON.parse(readFileSync(path, 'utf8'))
+    if (file === 'spec.json') data.prop.light = value
+    else data.light = value
+    writeFileSync(path, JSON.stringify(data))
+  }
+
+  function newProp() {
+    const f = fixture(...props[1])
+    rmSync(f.dest, { recursive: true })
+    rmSync(join(f.production, 'registered.json'))
+    return f
+  }
+
+  it.each([true, false])('validates the light requested in the finishing step (glow: %s)', enabled => {
+    const f = newProp()
+    const finishing = join(f.production, '05-prop')
+    mkdirSync(finishing, { recursive: true })
+    writeLight(f.production, 'spec.json', enabled ? undefined : settings)
+    writeFileSync(join(finishing, 'placement.json'), JSON.stringify({
+      glow: enabled ? settings : null, source: { glow: 'app' }
+    }))
+    writeLight(f.production, 'prop.json', enabled ? light : undefined)
+    expect(f.register()).toEqual({ ok: true })
+    writeLight(f.production, 'prop.json', enabled ? undefined : light)
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('빛을') })
+  })
+
+  it.each([
+    { issue: '빛을 냄', requested: settings, output: undefined },
+    { issue: '빛을 내지', requested: undefined, output: light },
+    { issue: '반경', requested: settings, output: { ...light, radius: -1 } },
+    { issue: '반경', requested: settings, output: { ...light, radius: 96 } },
+    { issue: '색', requested: settings, output: { ...light, color: '#ffffff' } },
+    { issue: '빛 자리', requested: settings, output: { ...light, at: [33, 8] } },
+    { issue: '빛 자리', requested: settings, output: { ...light, at: [16, -1] } }
+  ])('blocks incompatible light metadata ($issue, $output)', ({ issue, requested, output }) => {
+    const f = newProp()
+    writeLight(f.production, 'spec.json', requested)
+    writeLight(f.production, 'prop.json', output)
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining(issue) })
+    expect(f.register().ok).toBe(false)
+    expect(existsSync(f.dest)).toBe(false)
+  })
+
+  it('publishes the requested light with a position along the canvas edge', () => {
+    const f = newProp()
+    writeLight(f.production, 'spec.json', { color: 'white', range: 'large' })
+    writeLight(f.production, 'prop.json', { color: '#ffffff', radius: 128, at: [32, 48] })
+    expect(f.preview()?.state).toBe('new')
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.snapshot()['prop.json']).toEqual(readFileSync(join(f.production, 'prop.json')))
+  })
+
+  it.each(['prop.json', 'book_pile.aseprite'])('asks for a new preview when %s changes after a regular update preview', path => {
+    const f = newProp()
+    writeLight(f.production, 'spec.json', settings)
+    writeLight(f.production, 'prop.json', light)
+    expect(f.register()).toEqual({ ok: true })
+    writeLight(f.production, 'prop.json', { ...light, at: [20, 30] })
+    const preview = f.preview()
+    expect(preview?.state).toBe('update')
+    const before = f.snapshot()
+    if (path === 'prop.json') {
+      writeLight(f.production, 'prop.json', { ...light, at: [22, 32] })
+    } else {
+      const editor = join(f.production, path)
+      const bytes = readFileSync(editor)
+      bytes.writeUInt32LE(bytes.readUInt32LE(14) + 1, 14)
+      writeFileSync(editor, bytes)
+    }
+    expect(f.register(preview?.revision)).toMatchObject({ ok: false, message: expect.stringContaining('미리보기가 바뀌었습니다') })
+    expect(f.snapshot()).toEqual(before)
+    const updated = f.preview()
+    expect(updated).toMatchObject({ state: 'update', revision: expect.any(String) })
+    expect(updated?.revision).not.toEqual(preview?.revision)
+    expect(f.register(updated?.revision)).toEqual({ ok: true })
+    expect(f.snapshot()[path]).toEqual(readFileSync(join(f.production, path)))
+  })
+
+  it('checks the light that will remain in the game when repairing either file', () => {
+    const f = newProp()
+    writeLight(f.production, 'spec.json', settings)
+    writeLight(f.production, 'prop.json', light)
+    expect(f.register()).toEqual({ ok: true })
+    const previous = f.record()
+    const picture = join(f.dest, props[1][1] + '.png')
+    writeLight(f.dest, 'prop.json', undefined)
+    rmSync(picture)
+    const before = f.snapshot()
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringMatching(/assets.*prop.json.*빛을 냄/) })
+    expect(f.register().ok).toBe(false)
+    expect(f.snapshot()).toEqual(before)
+    expect(f.record()).toEqual(previous)
+
+    rmSync(join(f.dest, 'prop.json'))
+    expect(f.preview()).toMatchObject({ state: 'repair', approval: expect.any(String) })
+    expect(f.register(f.preview()?.approval)).toEqual({ ok: true })
+    expect(f.snapshot()['prop.json']).toEqual(readFileSync(join(f.production, 'prop.json')))
+    expect(existsSync(picture)).toBe(true)
+  })
+
+  it('shows the game path and light problem even with no production changes', () => {
+    const f = newProp()
+    writeLight(f.production, 'spec.json', settings)
+    writeLight(f.production, 'prop.json', light)
+    expect(f.register()).toEqual({ ok: true })
+    writeLight(f.dest, 'prop.json', { ...light, radius: 96 })
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringMatching(/assets.*prop.json.*반경.*96.*64/) })
+  })
+
+  it('reports the actual and expected values and the step to rerun', () => {
+    const f = newProp()
+    writeLight(f.production, 'spec.json', settings)
+    writeLight(f.production, 'prop.json', { ...light, radius: 96 })
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringMatching(/반경.*96.*64.*소품 마무리.*05-prop/) })
+  })
+
+  it.each([
+    { issue: '반경', output: { ...light, radius: -1 } },
+    { issue: '빛 자리', output: { ...light, at: [16, 49] } }
+  ])('refuses to adopt a proven v1 output with invalid light ($issue)', ({ issue, output }) => {
+    const f = fixture(...props[1])
+    const asset = props[1][1]
+    writeLight(f.production, 'spec.json', settings)
+    writeLight(f.production, 'prop.json', output)
+    writeLight(f.dest, 'prop.json', output)
+    archiveExports(f, '05-prop', [asset + '.png', asset + '.aseprite', 'prop.json'])
+    writeLight(f.production, 'prop.json', light)
+    const before = f.snapshot()
+    expect(f.preview()?.files).toContainEqual({ path: 'prop.json', detail: expect.stringContaining('보관본과 일치') })
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining(issue) })
+    expect(f.register().ok).toBe(false)
+    expect(f.snapshot()).toEqual(before)
+    expect(f.record()).toBeUndefined()
+  })
+
+  it('migrates an unlit v1 export before publishing its first light', () => {
+    const f = fixture(...props[1])
+    const asset = props[1][1]
+    archiveExports(f, '05-prop', [asset + '.png', asset + '.aseprite', 'prop.json'])
+    writeLight(f.production, 'spec.json', settings)
+    writeLight(f.production, 'prop.json', light)
+    const before = f.snapshot()['prop.json']
+    f.migrate()
+    expect(f.snapshot()['prop.json']).toEqual(before)
+    expect(f.record()?.files['prop.json'].sha256).toBe(sha256(before))
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.snapshot()['prop.json']).toEqual(readFileSync(join(f.production, 'prop.json')))
+  })
+
+  it('rejects an out-of-bounds game-side light when publishing a changed drawing', () => {
+    const f = newProp()
+    writeLight(f.production, 'spec.json', settings)
+    writeLight(f.production, 'prop.json', light)
+    expect(f.register()).toEqual({ ok: true })
+    revisePng(join(f.production, props[1][1] + '.png'))
+    writeLight(f.dest, 'prop.json', { ...light, at: [16, 49] })
+    const before = f.snapshot()
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('빛 자리') })
+    expect(f.register().ok).toBe(false)
+    expect(f.snapshot()).toEqual(before)
+
+    writeLight(f.dest, 'prop.json', { ...light, at: [10, 12] })
+    const edited = f.snapshot()['prop.json']
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.snapshot()['prop.json']).toEqual(edited)
   })
 })
 

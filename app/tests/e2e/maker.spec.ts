@@ -2515,6 +2515,10 @@ test('프롭 마무리: review placement, then request light from the finished p
   status.steps['05-prop'].handled.push(fix.id)
   status.steps['05-prop'].attempt = 2
   status.updatedAt = new Date().toISOString()
+  mkdirSync(join(dir, '05-prop'), { recursive: true })
+  writeFileSync(join(dir, '05-prop/placement.json'), JSON.stringify({
+    ...placement, glow: null, source: { anchor: 'app', collision: 'app', glow: 'app' }
+  }))
   writeFileSync(join(dir, 'prop.json'), JSON.stringify({ footprint: [2, 1], tileSize: 24, ...placement }))
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   await expect(finish).toContainText('내 차례')

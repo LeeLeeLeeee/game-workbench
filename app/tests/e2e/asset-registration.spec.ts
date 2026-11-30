@@ -1,12 +1,13 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { materialRegistrationPreview, registerMake, registrationPreview, restoreMaterialRegistration } from '../../src/main/assets/transfer'
 import { newSpec } from '../../src/shared/maker/spec'
+import { writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
 import type { AppConfig } from '../../src/shared/types'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { copyV1RegistrationGame } from '../fixtures/registration-game'
@@ -26,6 +27,19 @@ async function launchApp() {
   app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: join(root, 'userData'), PATH: `${join(root, 'bin')}:${env.PATH ?? ''}`, WB_ASEPRITE_LOG: join(root, 'opened.txt') } })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
+}
+
+async function openFixtureGame(path: string) {
+  await app.close()
+  writeFileSync(join(path, 'project.godot'), '[application]\nconfig/name="Registration Fixture"\n')
+  mkdirSync(join(path, '.workbench'), { recursive: true })
+  writeFileSync(join(path, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters' }))
+  const configFile = join(root, 'userData', 'config.json')
+  const config: AppConfig = JSON.parse(readFileSync(configFile, 'utf8'))
+  config.games = [{ id: 'registration', path, name: 'Registration Fixture', godotPath: null }]
+  config.last = { gameId: 'registration', tab: 'assets', item: null }
+  writeFileSync(configFile, JSON.stringify(config))
+  await launchApp()
 }
 
 test.beforeAll(async () => {
@@ -403,7 +417,6 @@ for (const fromTodo of [true, false]) {
     await migration.click()
     if (fromTodo) {
       await expect(row).toContainText('게임 파일 처리를 고르세요')
-      await row.click()
     } else {
       await expect(sheet.getByRole('status').filter({ hasText: '등록 기록을 옮겼습니다' }))
         .toContainText('새 그림은 아직 들어가지 않았습니다. 게임 파일 처리를 고르세요')
@@ -417,8 +430,8 @@ for (const fromTodo of [true, false]) {
     await expect(gameImage).toHaveJSProperty('naturalWidth', 32)
     await expect(makerImage).toHaveJSProperty('naturalWidth', 32)
     await expect(preview.getByText('바뀐 픽셀 1개', { exact: true })).toBeVisible()
-    const keep = preview.getByRole('button', { name: '선택한 게임 파일 그대로 두기(새 버전은 넣지 않음)', exact: true })
-    const replace = preview.getByRole('button', { name: '게임 파일 보관하고 새 파일로 바꾸기', exact: true })
+    const keep = preview.getByRole('button', { name: '게임 그림 그대로 두기(새 그림은 넣지 않음)', exact: true })
+    const replace = preview.getByRole('button', { name: '옛 그림 보관하고 새 그림으로 바꾸기', exact: true })
     await expect(keep).toBeVisible()
     await expect(replace).toBeVisible()
     if (fromTodo) {
@@ -430,17 +443,113 @@ for (const fromTodo of [true, false]) {
 
     await replace.click()
     const receipt = preview.getByRole('region', { name: '게임 원본 보관본' })
-    for (const path of [picture, 'item.json', asset + '.aseprite']) {
-      const replaced = receipt.getByRole('listitem').filter({ has: page.getByRole('button', { name: path + ' 보관본 열기', exact: true }) })
-      await expect(replaced).toContainText(path + ' · 교체 · 옛 파일은 보관본으로')
-      await expect(preview).not.toContainText(path + ' · 그대로')
-    }
+    await expect(receipt.getByRole('listitem')).toHaveCount(1)
     const pictureBackup = receipt.getByRole('listitem').filter({ has: page.getByRole('button', { name: picture + ' 보관본 열기', exact: true }) })
+    await expect(pictureBackup).toContainText(picture + ' · 교체 · 옛 파일은 보관본으로')
     const archived = await pictureBackup.locator('code').filter({ hasText: /^\.workbench\// }).innerText()
     expect(readFileSync(join(itemGame, archived))).toEqual(gamePng)
     expect(readFileSync(join(target, picture))).toEqual(makerPng)
   })
 }
+
+for (const [asset, step, metadata, exports] of [
+  ['book_pile', '05-prop', 'prop.json', ['book_pile.png', 'book_pile.aseprite']],
+  ['archive_tiles', '05-tileset', 'tileset.json', ['tiles.png', 'lower.png', 'tiles.aseprite']]
+] as const) {
+  test(`keeps the confirmed ${asset} revision ready to publish after proven v1 migration`, async () => {
+    test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the game fixture')
+    const source = join(homedir(), 'agent-lab/games/ink-archive')
+    const fixture = join(root, `migration-${asset}`)
+    const maker = join(fixture, 'art/make', asset)
+    const target = join(fixture, 'assets/characters', asset)
+    copyV1RegistrationGame(source, fixture, asset, [`art/make/${asset}`, `assets/characters/${asset}`, 'palettes'])
+    const statusPath = join(maker, 'status.json')
+    const status: StatusFile = JSON.parse(readFileSync(statusPath, 'utf8'))
+    const final = status.steps[step]
+    const archived = join(maker, step, '_attempt-' + final.attempt++)
+    mkdirSync(archived, { recursive: true })
+    if (step === '05-tileset') mkdirSync(join(archived, 'outputs'))
+    cpSync(join(target, step, 'checks.json'), join(archived, 'checks.json'))
+    for (const file of [metadata, ...exports]) {
+      cpSync(join(target, file), join(archived, step === '05-tileset' && file.endsWith('.png') ? 'outputs/' + file : file))
+    }
+    final.startedAt = final.endedAt = '2099-01-01T01:00:00.000Z'
+    final.state = 'needs_review'
+    const original = readFileSync(join(target, metadata))
+    const changed = JSON.parse(original.toString('utf8'))
+    if (step === '05-prop') {
+      changed.light = { color: '#ffc773', radius: 96, at: [20, 30] }
+      const specPath = join(maker, 'spec.json')
+      const spec = JSON.parse(readFileSync(specPath, 'utf8'))
+      spec.prop.light = { color: 'warm', range: 'medium' }
+      const specBytes = JSON.stringify(spec)
+      writeFileSync(specPath, specBytes)
+      const manifestPath = join(maker, 'requests/manifest.json')
+      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+      manifest.specSha256 = createHash('sha256').update(specBytes).digest('hex')
+      const manifestBytes = JSON.stringify(manifest)
+      writeFileSync(manifestPath, manifestBytes)
+      status.manifestSha256 = createHash('sha256').update(manifestBytes).digest('hex')
+    } else {
+      changed.variants = { file: 'variants.png', upper: 1, lower: 0, weights: { upper: [6, 1], lower: [6] } }
+      cpSync(join(maker, 'lower.png'), join(maker, 'variants.png'))
+      final.outputs.push({ file: 'variants.png', label: '바닥 변형' })
+    }
+    writeFileSync(statusPath, JSON.stringify(status))
+    writeFileSync(join(maker, metadata), JSON.stringify(changed))
+
+    await openFixtureGame(fixture)
+    await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${asset}"]`).click()
+    const sheet = page.getByRole('region', { name: '에셋 한 장' })
+    await sheet.getByRole('button', { name: '확정하고 게임에 넣기', exact: true }).click()
+    const preview = sheet.getByRole('region', { name: '등록 미리보기' })
+    await expect(preview).toContainText('지난 시도 보관본과 일치')
+    await sheet.getByRole('button', { name: '등록 기록 이전', exact: true }).click()
+    await expect.poll(() => existsSync(join(maker, 'registered-v2.json'))).toBe(true)
+    expect(readFileSync(join(target, metadata))).toEqual(original)
+    if (step === '05-tileset') expect(existsSync(join(target, 'variants.png'))).toBe(false)
+    await expect(sheet.getByRole('status').filter({ hasText: '등록 기록을 옮겼습니다' }))
+      .toContainText('확정한 결과는 아직 게임에 없습니다')
+    if (step === '05-prop') {
+      rmSync(join(target, metadata))
+      const repair = sheet.getByRole('button', { name: '누락 파일 복구', exact: true })
+      await expect(repair).toBeVisible()
+      await repair.click()
+      await expect.poll(() => existsSync(join(target, metadata)) ? readFileSync(join(target, metadata)) : null).toEqual(original)
+    }
+    await sheet.getByRole('button', { name: '게임에 다시 넣기', exact: true }).click()
+    await expect.poll(() => JSON.parse(readFileSync(join(target, metadata), 'utf8'))).toEqual(changed)
+    if (step === '05-tileset') expect(readFileSync(join(target, 'variants.png'))).toEqual(readFileSync(join(maker, 'variants.png')))
+  })
+}
+
+test('counts door props, updates the open view from game files and marks rooms that need migration', async () => {
+  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the game fixture')
+  const fixture = join(root, 'prop-rooms')
+  copyV1RegistrationGame(join(homedir(), 'agent-lab/games/ink-archive'), fixture, 'book_pile',
+    ['art/make/book_pile', 'assets/characters/book_pile', 'assets/characters/archive_room', 'palettes'])
+  const rooms = join(fixture, 'assets/characters')
+  const doorRoom = join(rooms, 'door_room')
+  mkdirSync(doorRoom)
+  const legacyRoom: MapOutput = JSON.parse(readFileSync(join(rooms, 'archive_room/map.json'), 'utf8'))
+  const info = JSON.parse(readFileSync(join(rooms, 'archive_room/asset.json'), 'utf8'))
+  writeFileSync(join(doorRoom, 'asset.json'), JSON.stringify({ ...info, kind: 'map', displayName: '문이 있는 방' }))
+  const door = { id: 'door', cell: [0, 0] as [number, number], frame: 'book_pile', openFrame: 'book_pile' }
+  const room = { ...writeMapOutput(legacyRoom, {}), props: [], exits: [door] }
+  const roomPath = join(doorRoom, 'map.json')
+  writeFileSync(roomPath, JSON.stringify(writeMapOutput(room, {})))
+  await openFixtureGame(fixture)
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="make:book_pile"]').click()
+  const glow = page.getByRole('checkbox', { name: '빛을 냄', exact: true })
+  await expect(glow).not.toBeChecked()
+  await glow.check()
+  await expect(page.getByText(/서고 첫 방 6개.*게임에서 빛을 보려면 방도 새 형식으로 넣어야 합니다/)).toBeVisible()
+  await expect(page.getByText(/문이 있는 방 1개/)).toBeVisible()
+  const exit = { id: 'other-door', cell: [1, 0] as [number, number], openFrame: 'book_pile' }
+  writeFileSync(roomPath, JSON.stringify(writeMapOutput({ ...room, exits: [door, exit] }, {})))
+  await expect(page.getByText(/문이 있는 방 2개/)).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('바꾼 빛 설정을 아직 보내지 않았습니다.')
+})
 
 test('explains both editor choices and shows the archived game editor after reopening', async () => {
   test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the item fixture')
@@ -504,19 +613,23 @@ test('explains both editor choices and shows the archived game editor after reop
   await expect(reopened.getByText(saved, { exact: true })).toBeVisible()
 })
 
-test('shows affected character motions in To Do and the asset registration preview', async () => {
+test('restores or copies a changed character basis from the registration screen', async () => {
   test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the archived hero fixture')
   const heroGame = join(root, 'hero-game')
-  const source = join(homedir(), 'agent-lab/games/ink-archive')
   const asset = 'archive_hero'
-  const maker = `art/make/${asset}`
-  copyV1RegistrationGame(source, heroGame, asset, [maker, `assets/characters/${asset}`, 'palettes', 'project.godot'])
-  writeFileSync(join(heroGame, maker, '_display.json'), JSON.stringify({ name: '검증용 탐험가' }))
-  expect(registerMake(heroGame, asset, { approval: registrationPreview(heroGame, asset)?.approval })).toEqual({ ok: true })
-  const basis = join(heroGame, maker, '04-touch/base.png')
-  const png = PNG.sync.read(readFileSync(basis))
-  png.data[0] ^= 16
-  writeFileSync(basis, PNG.sync.write(png))
+  const copy = 'archive_hero_variant'
+  const maker = join(heroGame, 'art/make', asset)
+  const target = join(heroGame, 'assets/characters', asset)
+  const basis = join(maker, '04-touch/base.png')
+  const record = join(maker, 'registered-v2.json')
+  const digest = (buffer: Buffer) => createHash('sha256').update(buffer).digest('hex')
+  const files = (path: string) => Object.fromEntries(
+    readdirSync(path, { recursive: true, withFileTypes: true }).filter(file => file.isFile())
+      .map(file => [join(file.parentPath, file.name).slice(path.length + 1), digest(readFileSync(join(file.parentPath, file.name)))])
+  )
+  copyV1RegistrationGame(join(homedir(), 'agent-lab/games/ink-archive'), heroGame, asset,
+    [`art/make/${asset}`, `assets/characters/${asset}`, 'palettes', 'project.godot'])
+  writeFileSync(join(maker, '_display.json'), JSON.stringify({ name: '검증용 탐험가' }))
 
   await app.close()
   const configFile = join(root, 'userData', 'config.json')
@@ -526,16 +639,139 @@ test('shows affected character motions in To Do and the asset registration previ
   writeFileSync(configFile, JSON.stringify({ ...config, games, last }))
   await launchApp()
   const menu = page.getByRole('navigation', { name: '주 메뉴' })
+  const openOriginal = async () => {
+    await menu.getByRole('button', { name: '에셋', exact: true }).click()
+    await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${asset}"]`).click()
+  }
+  const preview = page.getByRole('region', { name: '등록 미리보기' })
   const reason = '기준 그림이 바뀌어 다시 넣을 수 없습니다. 영향받는 동작은 attack, idle, walk입니다.'
   const next = '제작의 기준 그림을 등록할 때로 되돌리거나, 바뀐 그림은 새 이름으로 만드세요'
+  await openOriginal()
+  await expect(preview).toContainText('게임에 있는 동작 attack, idle, walk와 효과는 그대로 둡니다.')
+  await page.getByRole('button', { name: '등록 기록 이전', exact: true }).click()
+  await page.getByRole('button', { name: '고쳐서 다시 만들기', exact: true }).click()
+  const installed = readFileSync(join(target, '기준그림.png'))
+  const originalFiles = files(target)
+  const originalRecord = readFileSync(record)
+  const original = readFileSync(basis)
+  expect(original).toEqual(installed)
+  const statusPath = join(maker, 'status.json')
+  const status: StatusFile = JSON.parse(readFileSync(statusPath, 'utf8'))
+  const touch = status.steps['04-touch']
+  const archive = join(maker, '04-touch', `_attempt-${touch.attempt}`)
+  const entries = readdirSync(join(maker, '04-touch')).filter(name => !name.startsWith('_attempt-'))
+  mkdirSync(archive)
+  for (const name of entries) cpSync(join(maker, '04-touch', name), join(archive, name), { recursive: true })
+  writeFileSync(join(archive, '_attempt-character-inputs.json'), JSON.stringify({ version: 1, inputs: touch.inputs }))
+  const png = PNG.sync.read(original)
+  png.data[0] ^= 16
+  const changed = PNG.sync.write(png)
+  writeFileSync(basis, changed)
+  touch.state = 'needs_review'
+  touch.attempt++
+  writeFileSync(statusPath, JSON.stringify(status))
+
+  const restoreName = '등록할 때 그림으로 되돌리기'
+  const copyName = '새 이름으로 복사'
+  const pending = page.getByRole('button', { name: '확정(게임에는 넣지 못함)', exact: true })
+  await expect(page.getByText(reason, { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: restoreName, exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: copyName, exact: true })).toBeEnabled()
+  await pending.click()
+  await expect(page.getByText('확정했지만 게임에 넣지 못했습니다', { exact: true })).toBeVisible()
+  expect(files(target)).toEqual(originalFiles)
+  expect(readFileSync(record)).toEqual(originalRecord)
   await menu.getByRole('button', { name: '할 일', exact: true }).click()
   const task = page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /검증용 탐험가/ })
   await expect(task).toContainText(reason)
   await expect(task).toHaveAttribute('title', `검증용 탐험가 · ${reason.slice(0, -1)} · ${next}`)
-  await expect(page.getByRole('region', { name: '등록 미리보기' }).getByText(next, { exact: false })).toBeVisible()
-  await menu.getByRole('button', { name: '에셋', exact: true }).click()
-  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${asset}"]`).click()
-  const preview = page.getByRole('region', { name: '등록 미리보기' })
-  await expect(preview.getByText(reason, { exact: true })).toBeVisible()
   await expect(preview.getByText(next, { exact: false })).toBeVisible()
+
+  await preview.getByRole('button', { name: copyName, exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: copyName })
+  const name = dialog.getByRole('textbox', { name: '새 영문 이름' })
+  const submit = dialog.getByRole('button', { name: '복사하고 제작 화면 열기' })
+  await name.fill(asset)
+  await submit.click()
+  await expect(dialog.getByRole('alert')).toContainText('이미 쓰는 이름')
+  await name.fill(copy)
+  await submit.click()
+  await expect(page.getByRole('heading', { name: copy, exact: true })).toBeVisible()
+  const copiedMaker = join(heroGame, 'art/make', copy)
+  const copiedTarget = join(heroGame, 'assets/characters', copy)
+  const copiedRecord = join(copiedMaker, 'registered-v2.json')
+  expect(readFileSync(join(copiedMaker, '04-touch/base.png'))).toEqual(changed)
+  const request = readFileSync(join(copiedMaker, 'requests/04-touch.md'), 'utf8')
+  expect(request.startsWith(`# 04 손질 · ${copy}\n`)).toBe(true)
+  expect(request).toContain(`\`art/make/${copy}/\``)
+  expect(existsSync(copiedRecord)).toBe(false)
+  expect(existsSync(copiedTarget)).toBe(false)
+  await page.getByRole('button', { name: '게임에 넣기', exact: true }).click()
+  await expect.poll(() => existsSync(copiedRecord)).toBe(true)
+  expect(readFileSync(join(copiedTarget, '기준그림.png'))).toEqual(changed)
+  const saved = JSON.parse(readFileSync(copiedRecord, 'utf8'))
+  expect(saved.files['기준그림.png'].sha256).toBe(digest(changed))
+  expect(saved.registrationId).not.toBe(JSON.parse(originalRecord.toString()).registrationId)
+  expect(readFileSync(basis)).toEqual(changed)
+  expect(files(target)).toEqual(originalFiles)
+  expect(readFileSync(record)).toEqual(originalRecord)
+
+  await openOriginal()
+  await preview.getByRole('button', { name: restoreName, exact: true }).click()
+  await expect(page.getByText('게임에 들어감', { exact: true })).toBeVisible()
+  expect(readFileSync(basis)).toEqual(installed)
+  expect(readFileSync(join(maker, '04-touch', `_attempt-${touch.attempt}`, 'base.png'))).toEqual(changed)
+  expect(readFileSync(join(archive, 'base.png'))).toEqual(original)
+  expect(files(target)).toEqual(originalFiles)
+  expect(readFileSync(record)).toEqual(originalRecord)
+})
+
+test('compares revised character parts and reports which motions keep their old art', async () => {
+  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the archived rigged character fixture')
+  const asset = 'wick_hero'
+  const partsGame = join(root, 'parts-game')
+  const maker = join(partsGame, 'art/make', asset)
+  const target = join(partsGame, 'assets/characters', asset)
+  const layer = '06-parts/layers/arm_far_lo.png'
+  const basis = '기준그림.png'
+  const preserved = [basis, 'attack.png', 'idle.png', 'run.png']
+  copyV1RegistrationGame(join(homedir(), 'agent-lab/games/ember-miner'), partsGame, asset,
+    [`art/make/${asset}`, `assets/characters/${asset}`, 'palettes', 'project.godot'])
+  expect(registerMake(partsGame, asset, { approval: registrationPreview(partsGame, asset)?.approval }).ok).toBe(true)
+  const before = preserved.map(file => readFileSync(join(target, file)))
+  const png = PNG.sync.read(readFileSync(join(target, layer)))
+  const pixel = png.data.findIndex((alpha, index) => index % 4 === 3 && alpha !== 0) - 3
+  expect(pixel).toBeGreaterThanOrEqual(0)
+
+  await app.close()
+  const configFile = join(root, 'userData', 'config.json')
+  const config: AppConfig = JSON.parse(readFileSync(configFile, 'utf8'))
+  const games = [{ id: 'registration', path: partsGame, name: 'Parts Registration', godotPath: null }]
+  const last = { gameId: 'registration', tab: 'assets', item: null }
+  writeFileSync(configFile, JSON.stringify({ ...config, games, last }))
+  await launchApp()
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${asset}"]`).click()
+  await page.getByRole('button', { name: '고쳐서 다시 만들기', exact: true }).click()
+  const redo = page.getByRole('region', { name: '다시 요청' })
+  await redo.getByRole('button', { name: '4 부위', exact: true }).click()
+  await expect(redo).toContainText('다른 부위도 다시 자르므로 지난 손질이 새 결과에서 빠질 수 있습니다.')
+  png.data[pixel] ^= 16
+  const changed = PNG.sync.write(png)
+  writeFileSync(join(maker, layer), changed)
+  const statusPath = join(maker, 'status.json')
+  const status: StatusFile = JSON.parse(readFileSync(statusPath, 'utf8'))
+  status.steps['06-parts'].state = 'needs_review'
+  status.steps['06-parts'].attempt++
+  writeFileSync(statusPath, JSON.stringify(status))
+
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '할 일', exact: true }).click()
+  await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /심지/ }).click()
+  await expect(page.getByText('바뀜(1칸)', { exact: true })).toHaveCount(1)
+  await expect(page.getByText('그대로', { exact: true })).toHaveCount(11)
+  await page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '이미 만든 동작 attack, idle, run에는 바뀐 부위가 반영되지 않습니다.' })).toBeVisible()
+  expect(readFileSync(join(target, layer))).toEqual(changed)
+  expect(preserved.map(file => readFileSync(join(target, file)))).toEqual(before)
+  const record = JSON.parse(readFileSync(join(maker, 'registered-v2.json'), 'utf8'))
+  expect(record.files[layer].sha256).toBe(createHash('sha256').update(changed).digest('hex'))
 })

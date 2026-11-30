@@ -46,8 +46,7 @@ export interface StepDef {
   reviewTaskChecks?: readonly string[]
 }
 
-/** A prop fix that moves or changes the light says so in its button and notice. */
-export const PROP_LIGHT_FIX_TEXT = { fixLabel: '이 위치, 영역, 빛으로 다시 요청', unsentMessage: '옮긴 위치, 영역, 빛을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.' }
+export const PROP_LIGHT_FIX_LABEL = '이 위치, 영역, 빛으로 다시 요청'
 
 const FIX_TEXT: Record<FixType, { fixLabel: string | null; unsentMessage: string | null }> = {
   joints: { fixLabel: '이 위치로 다시 요청', unsentMessage: '바꾼 관절을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.' },

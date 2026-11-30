@@ -3,7 +3,8 @@ import { inflateSync } from 'node:zlib'
 import { PNG } from 'pngjs'
 import { readMapOutput, unsupportedMapVersion, type MapV2 } from '../../shared/maker/map'
 import { readMaterialOutput } from '../../shared/maker/material'
-import { isCollisionBox, propCanvas, propFixProblem, propPoint, type PropSettings } from '../../shared/maker/prop'
+import { isCollisionBox, isPropFix, propCanvas, propFixProblem, propPoint, type PropSettings } from '../../shared/maker/prop'
+import lightRules from '../../shared/maker/roomLightRules.json'
 import { readTilesetOutput } from '../../shared/maker/tileset'
 import { wallOutputSizes } from '../../shared/maker/wall'
 import type { AssetManifest, MakerView, MaterialRegistrationPreview } from '../../shared/types'
@@ -12,7 +13,7 @@ import { makeDisplayName } from '../maker/management'
 import { isRecord } from '../workbench'
 import { parseMotionLayout, readAssetLayout } from './layout'
 import {
-  CHARACTER_RIG, characterMotionSheets, compareRegistration, contractPathProblem, emptyRegistrationDirectory, hasTilesetVariants, hasV2Registration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths,
+  CHARACTER_RIG, characterBasisProblem, characterMotionNames, characterMotionSheets, compareRegistration, contractPathProblem, emptyRegistrationDirectory, hasTilesetVariants, hasV2Registration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths,
   readImage, registrationBytes, registrationHash, registrationJson, registrationPath, rigPartNames, TILESET_VARIANTS, WALL_EXPORTS, type FileState
 } from './registrationOutput'
 import {
@@ -120,11 +121,43 @@ function validItemOutput(output: unknown, settings: { size: number; held: boolea
     Number.isInteger(value) && value >= 0 && value < settings.size)
 }
 
-function validPropOutput(output: unknown, settings: PropSettings) {
-  if (!isRecord(output)) return false
+function validPropOutput(output: Record<string, unknown>, settings: PropSettings) {
   const { footprint, tileSize, anchor, collision } = output
   return tileSize === settings.tileSize && propPoint(footprint) && footprint.every((value, index) => value === settings.footprint[index]) &&
     (!settings.exitFrame || output.exitFrame === true) && propPoint(anchor) && isCollisionBox(collision) && propFixProblem(settings, { anchor, collision }) === null
+}
+
+const redoProp = '제작 화면에서 소품 마무리(05-prop)를 다시 실행해 prop.json을 만드세요.'
+
+function lightValue(value: unknown): string {
+  return typeof value === 'string' || typeof value === 'number' ? String(value)
+    : value === undefined ? '없음' : '형식 오류'
+}
+
+function lightPositionProblem(at: unknown, width: number, height: number): string | undefined {
+  if (!propPoint(at)) return `빛 자리는 두 정수 좌표로 적어 주세요. 범위는 X 0~${width}, Y 0~${height}입니다.`
+  if (at[0] < 0 || at[0] > width || at[1] < 0 || at[1] > height) {
+    return `빛 자리 (${at.join(', ')})가 그림 밖에 있습니다. 범위는 X 0~${width}, Y 0~${height}입니다.`
+  }
+}
+
+function propLightProblem(light: unknown, settings: PropSettings): string | undefined {
+  const requested = 'light' in settings ? settings.light : undefined
+  if (requested === undefined) {
+    return light === undefined ? undefined : '빛을 내지 않는 소품에서는 light를 빼 주세요.'
+  }
+  if (!isRecord(requested)) return '제작 설정에서 빛의 색과 범위를 확인해 주세요.'
+  const color = Object.entries(lightRules.lightColors).find(([name]) => name === requested.color)?.[1]
+  const radius = Object.entries(lightRules.lightRanges).find(([name]) => name === requested.range)?.[1]
+  if (color === undefined || radius === undefined) return '제작 설정에서 빛의 색과 범위를 확인해 주세요.'
+  if (!isRecord(light)) return '‘빛을 냄’을 켠 소품에는 빛 설정이 필요합니다.'
+  if (typeof light.color !== 'string' || light.color.toLowerCase() !== color) {
+    return `빛의 색은 ${lightValue(light.color)}입니다. 제작에서 정한 색은 ${color}입니다.`
+  }
+  if (light.radius !== radius) {
+    return `빛의 반경은 ${lightValue(light.radius)}입니다. 제작에서 정한 반경은 ${radius}입니다.`
+  }
+  return lightPositionProblem(light.at, ...propCanvas(settings))
 }
 
 const materialPngOutputs = new Set(['tiles.png', '05-material/tiles.png', '05-material/review/tiled-3x3-4x.png'])
@@ -337,12 +370,31 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       }
     }
     const sprite = spec.kind === 'item' || spec.kind === 'prop' ? spec : undefined
+    let propSettings = sprite?.kind === 'prop' ? sprite.prop : undefined
+    if (propSettings) {
+      const path = maker + '/05-prop/placement.json'
+      const bytes = registrationBytes(game, path)
+      checked.set(path, bytes === null ? null : sha256(bytes))
+      const placement: unknown = bytes && JSON.parse(bytes.toString('utf8'))
+      if (isRecord(placement) && Object.hasOwn(placement, 'glow') &&
+          (placement.source === 'app' || (isRecord(placement.source) && placement.source.glow === 'app'))) {
+        const fix = { glow: placement.glow }
+        if (!isPropFix(fix)) throw new Error(`${path}: 빛 설정을 확인하세요. ${redoProp}`)
+        propSettings = { ...propSettings, light: fix.glow ?? undefined }
+      }
+    }
     const spriteName = char + '.png'
     const spriteInfo = sprite && sprite.kind + '.json'
-    const validSpriteOutput = (output: unknown) => sprite?.kind === 'item' ? validItemOutput(output, sprite.item)
-      : sprite?.kind === 'prop' && validPropOutput(output, sprite.prop)
+    const spriteOutputProblem = (output: unknown): string | undefined => {
+      if (sprite?.kind === 'item' && validItemOutput(output, sprite.item)) return
+      if (propSettings && isRecord(output) && validPropOutput(output, propSettings)) {
+        return propLightProblem(output.light, propSettings)
+      }
+      return '제작 설정에 맞춰 주세요.'
+    }
     if (sprite && spriteInfo) {
-      if (!validSpriteOutput(jsonAt(spriteInfo))) throw new Error(`${spriteInfo}을 제작 설정에 맞춰 주세요.`)
+      const problem = spriteOutputProblem(jsonAt(spriteInfo))
+      if (problem) throw new Error(`${spriteInfo}: ${problem}${sprite.kind === 'prop' ? ` ${redoProp}` : ''}`)
       const image = imageAt(spriteName)
       const [width, height] = sprite.kind === 'item' ? [sprite.item.size, sprite.item.size] : propCanvas(sprite.prop)
       if (image.width !== width || image.height !== height) throw new Error(`${spriteName}의 크기가 ${spriteInfo}과 다릅니다.`)
@@ -405,7 +457,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       record.files[path] = source.file
       write(path, before, source.bytes)
     }
-    const validatePublishedRig = () => validateCharacterRig(dir, path => {
+    const publishedBytes = (path: string) => {
       const pending = writes.find(file => file.path === path)
       if (pending) return pending.bytes
       const fullPath = dir + '/' + path
@@ -416,7 +468,33 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       }
       checked.set(fullPath, hash)
       return bytes
-    })
+    }
+    const validatePublishedRig = () => validateCharacterRig(dir, publishedBytes)
+    const validatePublishedProp = (settings?: PropSettings) => {
+      const path = dir + '/prop.json'
+      const bytes = publishedBytes('prop.json')
+      const output: unknown = bytes && JSON.parse(bytes.toString('utf8'))
+      if (!isRecord(output)) throw new Error(`${path}: 게임의 소품 설정을 확인하세요.`)
+      const { light } = output
+      const fail = (reason: string) => {
+        throw new Error(`${path}: ${reason} 게임의 prop.json을 확인한 뒤 등록을 다시 시도하세요.`)
+      }
+      if (settings) {
+        const problem = propLightProblem(light, settings)
+        if (problem) fail(problem)
+      }
+      if (light === undefined) return
+      if (!isRecord(light)) return fail('빛 설정의 형식이 잘못됐습니다.')
+      if (typeof light.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(light.color)) {
+        return fail(`빛의 색은 ${lightValue(light.color)}입니다. #RRGGBB 형식으로 적어 주세요.`)
+      }
+      if (typeof light.radius !== 'number' || !Number.isFinite(light.radius) || light.radius <= 0) {
+        return fail(`빛의 반경은 ${lightValue(light.radius)}입니다. 0보다 커야 합니다.`)
+      }
+      const { width, height } = readImage(publishedBytes(spriteName), dir + '/' + spriteName)
+      const problem = lightPositionProblem(light.at, width, height)
+      if (problem) fail(problem)
+    }
     const addMarker = () => write(REGISTRATION_MARKER, null, registrationJsonBytes({
       version: 1, sourceId: record.sourceId, registrationId: record.registrationId
     }))
@@ -428,9 +506,13 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         if (!replacement) checked.set(path, hash)
       }
       const checks = [...checked].map(([path, hash]) => ({ path, hash }))
-      if (preview.state === 'migrate' || preview.state === 'repair' || adopting || replacingPreserved || preview.replacesReferencedPose || preview.choicePaths?.length) {
-        preview.approval = sha256(registrationJsonBytes({ dir, previousHash, files: preview.files, checks, choice,
+      const requiresApproval = preview.state === 'migrate' || preview.state === 'repair' || adopting || replacingPreserved ||
+        preview.replacesReferencedPose || preview.choicePaths?.length
+      if (requiresApproval || preview.state === 'update') {
+        const revision = sha256(registrationJsonBytes({ dir, previousHash, files: preview.files, checks, choice,
           writes: writes.filter(file => file.path !== REGISTRATION_MARKER).map(file => [file.path, file.before, sha256(file.bytes)]) }))
+        if (requiresApproval) preview.approval = revision
+        else preview.revision = revision
       }
       return { preview, transaction: { maker, record, previousHash, writes, checks, settingsHash, statusHash, makerLayoutHash, destination,
         basisMotionSheets: preview.state === 'update' && writes.some(file => file.path === '기준그림.png') ? basisMotionSheets : undefined },
@@ -443,14 +525,14 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         (targetMotions?.['map-ground'] !== undefined || (destination !== 'existing' && makerMotions['map-ground'] !== undefined))) {
       images.set('map-ground', imageAt('map-ground.png'))
     }
+    const existingCharacterMotions = (sheets = characterMotionSheets(game, dir)) => characterMotionNames(targetLayout, sheets)
     const protectCharacterBasis = (current: string | null, installed: string | null, next: string | null) => {
       if (kind !== 'character' || next === installed || (installed === null && next === current)) return
       basisMotionSheets = characterMotionSheets(game, dir)
-      const motions = [...new Set([...Object.keys(targetMotions ?? {}), ...basisMotionSheets])]
-        .filter(motion => motion !== '기준그림').sort()
-      if (motions.length) {
+      const problem = characterBasisProblem(existingCharacterMotions(basisMotionSheets))
+      if (problem) {
         preview.nextAction = 'restore-character-basis'
-        throw new Error(`기준 그림이 바뀌어 다시 넣을 수 없습니다. 영향받는 동작은 ${motions.join(', ')}입니다.`)
+        throw new Error(problem)
       }
     }
     const variantsMotion = targetMotions?.variants
@@ -553,6 +635,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         const path = dir + '/' + TILESET_VARIANTS
         validateTilesetVariants(registrationJson(game, dir + '/tileset.json'), () => readImage(registrationBytes(game, path), path))
       }
+      if (kind === 'prop' && Object.hasOwn(record.files, 'prop.json')) validatePublishedProp()
       if (partsCharacter) validatePublishedRig()
       record.assetJsonFields = legacy.assetJsonFields
       if (!targetMotions) throw new Error(`게임의 프레임 설정을 확인하세요: ${layoutPath}`)
@@ -564,6 +647,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       }
       addMarker()
       preview.state = 'migrate'
+      if (kind === 'character') preview.characterMotions = existingCharacterMotions()
       preview.reason = '게임 파일을 그대로 두고 확인한 경로를 등록 기록에 인수합니다.'
       showMissingCharacterPoses()
     } else if (previous) {
@@ -646,6 +730,12 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         if (previous.preservedLegacyPaths) record.preservedLegacyPaths = previous.preservedLegacyPaths
         if (previous.retainedMakerHashes) record.retainedMakerHashes = previous.retainedMakerHashes
         if (previous.retainedGameHashes) record.retainedGameHashes = previous.retainedGameHashes
+        if (sprite?.kind === 'prop') {
+          const bytes = publishedBytes('prop.json')
+          const restoresOlderOutput = bytes !== null && sha256(bytes) === previous.files['prop.json']?.sha256 &&
+            sha256(bytes) !== sources.get('prop.json')?.file.sha256
+          validatePublishedProp(restoresOlderOutput ? undefined : propSettings)
+        }
         preview.state = 'repair'
         preview.reason = '마지막으로 설치한 제작 원본으로 비어 있는 경로를 복원합니다.'
         preview.files = writes.map(file => ({ path: file.path, detail: '마지막 설치본으로 복구' }))
@@ -663,8 +753,8 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         !returningParts.has(file.path) &&
         file.next === retainedHashes[file.path] && (!isWallPng(file.path) || file.current === retainedGameHashes[file.path]))
         .map(file => file.path))
-      const unchangedLegacy = new Set(comparison.files.filter(file => kind === 'wall' && unresolved.has(file.path) &&
-        file.state === 'unmanaged' && file.current === file.next).map(file => file.path))
+      const unchangedLegacy = new Set(comparison.files.filter(file => usesOutputChoices && unresolved.has(file.path) &&
+        file.state === 'unmanaged' && file.current !== null && file.current === file.next).map(file => file.path))
       const choices = new Set(comparison.files.filter(file => {
         if (!usesOutputChoices || !safeOutput(file.path) || retained.has(file.path)) return false
         if (file.state === 'unmanaged') return unresolved.has(file.path) && !unchangedLegacy.has(file.path)
@@ -687,12 +777,13 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       }
       const editedMetadata = spec.kind === 'tileset' ? 'tileset.json' : spec.kind === 'wall' ? 'wall.json' : spriteInfo
       const validEditedMetadata = (metadata: unknown) => spec.kind === 'tileset' ? readTilesetOutput(metadata, spec.tileset)
-        : spec.kind === 'wall' ? wallOutputSizes(metadata, spec.wall) : validSpriteOutput(metadata)
+        : spec.kind === 'wall' ? wallOutputSizes(metadata, spec.wall) : !spriteOutputProblem(metadata)
       const compatibleMetadata = comparison.files.find(file => file.path === editedMetadata &&
         file.state === 'game-changed' && file.next === file.installed)
       if (compatibleMetadata) {
         const path = dir + '/' + compatibleMetadata.path
         const metadata = registrationJson(game, path)
+        if (propSettings) validatePublishedProp(propSettings)
         if (validEditedMetadata(metadata)) {
           retained.add(compatibleMetadata.path)
         }
@@ -823,8 +914,9 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       } else if (spriteInfo) {
         for (const file of keptOutputs) {
           const path = dir + '/' + file.path
-          if (file.path === spriteInfo && !validSpriteOutput(registrationJson(game, path))) {
-            throw new Error(`새 PNG와 게임에서 수정한 설정이 맞지 않습니다: ${path}`)
+          if (file.path === spriteInfo) {
+            const problem = spriteOutputProblem(registrationJson(game, path))
+            if (problem) throw new Error(`${path}: ${problem}`)
           }
           if (file.path !== spriteName) continue
           const installed = readImage(registrationBytes(game, path), path)
@@ -943,6 +1035,10 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         throw new Error('제작 화면에서 05를 다시 실행해 확인한 통행을 제작본에 반영하세요.')
       }
       checked.set(path, bytes === null ? null : sha256(bytes))
+    }
+    if (partsCharacter && previous && writes.some(file => file.path.startsWith('06-parts/layers/'))) {
+      const motions = existingCharacterMotions()
+      if (motions.length) preview.partMotionNotice = `이미 만든 동작 ${motions.join(', ')}에는 바뀐 부위가 반영되지 않습니다. 반영하려면 그 동작을 다시 만드세요.`
     }
     return finish()
   } catch (error) {

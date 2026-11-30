@@ -111,6 +111,11 @@ export function PropOutput({ gameId, view, version, controls, editable, backdrop
         const { light, ...rest } = draft ?? {}
         onEdits(glow ? { ...rest, ...(light ? { light } : {}), glow } : { ...rest, glow })
       }} />}
+    {placement && lit && !!view.propRooms?.length && <p className="caption">
+      이 프롭을 놓은 방: {view.propRooms.map(({ name, count, version }) =>
+        `${name} ${count}개${version === 1 ? ' (게임에서 빛을 보려면 방도 새 형식으로 넣어야 합니다)' : ''}`).join(', ')}.
+      {view.propRooms.some(room => room.version === 2) && ' 프롭을 게임에 다시 넣으면 새 형식의 방에서 빛을 냅니다.'}
+    </p>}
     {onFinishedPropLight && glowEdit !== undefined && <Button onClick={() => onFinishedPropLight(glowEdit)}>
       이 빛 설정으로 마무리 다시 요청
     </Button>}

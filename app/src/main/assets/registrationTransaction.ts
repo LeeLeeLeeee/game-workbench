@@ -3,10 +3,11 @@ import { randomUUID } from 'node:crypto'
 import {
   closeSync, constants, fsyncSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync
 } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
 import type { GameEntry, GameSettings, MaterialRecoveryChoice, MaterialRecoveryConflict } from '../../shared/types'
 import { isRecord, normalizeSettings, readSettings, writeSettings } from '../workbench'
+import { requireSeparateRegistrationRoot } from './registeredDirectory'
 import { characterMotionSheets, emptyRegistrationDirectory, hasStaticRegistration, registrationHash, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
 import {
   matchingMarker, registrationSiblings, parseV2, pendingRegistration, REGISTRATION_JOURNALS, REGISTRATION_MARKER, registrationId, registrationRecordPath, registrationWorkPath, validHash,
@@ -714,6 +715,7 @@ function applyRecordAdoption(game: string, path: string, journal: Journal, adopt
 }
 
 export function recoverRegistration(game: string, maker: string, asset: string, path: string, choice?: MaterialRecoveryChoice) {
+  requireSeparateRegistrationRoot(game)
   const parts = path.split('/')
   if (parts.length !== 5 || !path.startsWith(REGISTRATION_JOURNALS + '/') || parts[4] !== 'journal' ||
       !registrationId(parts[2]) || !registrationId(parts[3])) throw new Error(`올바르지 않은 등록 일지 경로입니다: ${path}`)
@@ -725,6 +727,7 @@ export function recoverRegistration(game: string, maker: string, asset: string, 
     throw new Error(`등록 일지를 확인하세요: ${path}`)
   }
   const journal = raw as unknown as Journal
+  requireSeparateRegistrationRoot(game, dirname(resolve(game, journal.dir)))
   return withRegistrationLock(game, maker, journal.dir, () => {
     const current = registrationJson(game, path)
     if (JSON.stringify(current) !== JSON.stringify(raw)) throw new Error(`복원할 등록 일지가 바뀌었습니다: ${path}`)
