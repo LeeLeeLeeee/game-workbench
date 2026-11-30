@@ -96,7 +96,8 @@
 .room-stage-column { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .room-stage { flex: 1; }
 .room-stage-hint { margin: 0; padding: 6px 10px; border-top: 1px solid var(--graphite); font-size: 12px; }
-.room-stage-hint span, .room-height-guide-label {
+.room-stage-hint span { color: var(--fog); }
+.room-height-guide-label {
   position: absolute;
   top: -8px;
   left: 9px;
