@@ -602,11 +602,18 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     if (savedGroup.length !== 1 || mineGroup.length !== 1) continue
     const [saved] = savedGroup
     const [mine] = mineGroup
-    if (saved.id === mine.id || saved.cell.join() !== key || mine.cell.join() !== key) continue
+    if (saved.id === mine.id || saved.cell.join() !== key) continue
+    const moved = mine.cell.join() !== key
+    const [x, y] = mine.cell
+    const blocker = moved ? [...exits.values()].find(({ cell }) => cell[0] === x && cell[1] === y) : undefined
+    const wall = current.walls[y][x]
+    const changedWall = moved && wall && wall !== base.walls[y][x] ? `벽 ${wall} · 칸 ${x}, ${y}` : null
     // Resolving the same old overlap is one choice, even though each draft removed different IDs.
     if (apply({ kind: 'placement', id: `exit-cell:${key}`, name: `겹친 출구 · ${cell.join(', ')}`,
-      saved: saved.id, mine: mine.id }, true)) {
+      saved: [saved.id, blocker && describeExit(blocker, undefined), changedWall].filter(Boolean).join(' · '),
+      mine: moved ? describeExit(mine, saved) : mine.id }, true)) {
       exits.delete(saved.id)
+      if (blocker) exits.delete(blocker.id)
       exits.set(mine.id, mine)
     }
     for (const { id } of group) repairedExits.add(id)
