@@ -9,16 +9,25 @@ import { assetOverview } from '../../src/main/assets/overview'
 import { createRoom, keepRoomDraft, makeRoomScene, openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor'
 import * as transfer from '../../src/main/assets/transfer'
 const { registrationPreview } = transfer
+import { finishMake } from '../../src/main/maker/finish'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import { TEMPLATE_HUMAN_HEIGHT } from '../../src/shared/maker/kinds'
-import { readMapOutput, writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
-import { paintRoomTerrain, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
+import { mapHeightRegistrationMessage, readMapOutput, writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
+import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
+import { mapHeight } from '../../src/shared/maker/roomHeight'
 import { paintRoomWalls, resolveRoomWalls } from '../../src/shared/maker/roomWalls'
 import wallRules from '../../src/shared/maker/wallRules.json'
 import { createMakeStore } from '../../src/main/maker/store'
 import { getMake } from '../../src/main/maker/usecases'
 import { sha256File, writeJsonAtomic } from '../../src/main/infra/jsonStore'
 import { copyFinishedRoomTiles, copyRoomExample, copyWallRoom, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles, wallRoom } from '../fixtures/rooms'
+
+vi.mock('electron', () => ({ app: { getAppPath: () => resolve('.') } }))
+vi.mock('../../src/main/config', async (original) => ({
+  ...await original<typeof import('../../src/main/config')>(),
+  getGame: () => ({ path: game })
+}))
+vi.mock('../../src/main/agents/executable', () => ({ toolEnv: () => process.env }))
 
 const beforeRename = vi.hoisted(() => ({ fault: undefined as ((destination: string) => void) | undefined }))
 vi.mock('node:fs', async (original) => {
@@ -45,7 +54,7 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-it.each(['work', 'maker', 'game'] as const)('preserves a version 3 room in the %s file', (source) => {
+it.each(['work', 'maker', 'game'] as const)('preserves a version 4 room in the %s file', (source) => {
   const original = openRoom(game, legacyRoom)
   original.placement.tilesets.push({ name: roomTiles, upper: lava, lower: floor })
   expect(saveRoom(game, legacyRoom, randomUUID(), original.revision, original.placement, false).ok).toBe(true)
@@ -63,10 +72,10 @@ it.each(['work', 'maker', 'game'] as const)('preserves a version 3 room in the %
     maker: join(game, 'art/make', name, 'map.json'),
     game: join(registeredRoomPath(game, name), 'map.json')
   }
-  const newer = { ...confirmed, version: 3, heights: [[1]], exits: [{ id: 'east', cell: [7, 0] }] }
+  const newer = { ...confirmed, version: 4, heights: [[1]], exits: [{ id: 'east', cell: [7, 0] }] }
   writeFileSync(paths[source], JSON.stringify(newer, null, 4) + '\n')
   const bytes = Object.values(paths).map((path) => readFileSync(path))
-  const reason = '지원하지 않는 맵 형식(3판)'
+  const reason = '지원하지 않는 맵 형식(4판)'
   const guidance = '이 방 형식을 지원하는 최신 Workbench로 업데이트한 뒤 방을 다시 여세요.'
   const message = expect.stringContaining(guidance)
   expect(() => openRoom(game, name)).toThrow(reason)
@@ -83,8 +92,8 @@ it.each(['work', 'maker', 'game'] as const)('preserves a version 3 room in the %
 
 it('does not serialize an unknown map version as a legacy room', () => {
   const room = openRoom(game, legacyRoom)
-  const newer: unknown = { ...room.placement, version: 3 }
-  expect(() => writeMapOutput(newer as MapOutput, {})).toThrow('지원하지 않는 맵 형식(3판)')
+  const newer: unknown = { ...room.placement, version: 4 }
+  expect(() => writeMapOutput(newer as MapOutput, {})).toThrow('지원하지 않는 맵 형식(4판)')
 })
 
 it('uses the game baseline and measures an actor without its transparent frame padding', () => {
@@ -1169,4 +1178,127 @@ it('refuses to generate a Godot scene without a wall set that the room uses', ()
   const scripts = resolve('../godot/addons/workbench_play')
   expect(makeRoomScene(game, wallRoom, result.revision, scripts)).toMatchObject({ ok: false, message: /gray_wall/ })
   expect(existsSync(join(game, 'generated/rooms', wallRoom))).toBe(false)
+})
+
+function raisedRoom(map: RoomPlacement, x = 2, y = 2) {
+  const [cols, rows] = map.size
+  return {
+    ...map, version: 3 as const, heightStep: map.tileSize / 2, heightFaces: 'gray_wall',
+    heights: Array.from({ length: rows }, (_, row) => row === y ? '0'.repeat(x) + '1' + '0'.repeat(cols - x - 1) : '0'.repeat(cols)),
+    stairs: [] as { cell: [number, number]; up: 'N' | 'W' }[]
+  }
+}
+
+it('keeps legacy walk confirmation, stable v2 bytes and a v3 layout across a floor paint', () => {
+  expect(openRoom(game, legacyRoom).placement.passCheck).toBe('needed')
+  copyWallRoom(resolve('.'), game, true)
+  const initial = openRoom(game, wallRoom)
+  const flat = initial.placement
+  expect(JSON.stringify(writeMapOutput(flat, {}))).toBe(JSON.stringify(flat))
+  const raised = raisedRoom(flat)
+  raised.stairs = [{ cell: [2, 3], up: 'N' }]
+  raised.exits = [{ id: 'door', cell: [0, 0], frame: 'gray_door' }]
+  raised.actors = [{ asset: 'wall_actor', at: roomPropFoot(flat, [2, 2], [1, 1]), order: 0, scale: 1, tag: 'player' }]
+  raised.feet = { wall_actor: [40, 48] }
+  raised.passEdits = [{ x: 5, y: 5, pass: 'block' }]
+  const walls = resolveRoomWalls(paintRoomWalls(raised, [[6, 1]], 'gray_wall', initial.wallSets), initial.wallSets, flat)
+  const placement = writeMapOutput(walls, {})
+  const stable = (map: RoomPlacement) => ({
+    height: mapHeight(map), walls: map.walls, pieces: map.wallPieces, exits: map.exits, actors: map.actors, feet: map.feet, passEdits: map.passEdits
+  })
+  expect(saveRoom(game, wallRoom, randomUUID(), initial.revision, placement, false)).toMatchObject({ ok: true })
+  const opened = openRoom(game, wallRoom)
+  expect(stable(opened.placement)).toEqual(stable(placement))
+  const color = { id: 'stone', color: '#808080', name: '돌', pass: 'walk' as const }
+  const next = paintRoomTerrain({ ...opened.placement, terrains: [...opened.placement.terrains, color] }, [[0, 1]], color.id)
+  expect(saveRoom(game, wallRoom, randomUUID(), opened.revision, next, false)).toMatchObject({ ok: true })
+  const painted = openRoom(game, wallRoom).placement
+  expect(painted.terrain[1][0]).toBe(color.id)
+  expect(stable(painted)).toEqual(stable(placement))
+  expect(roomSceneLayout(placement)).not.toBe(roomSceneLayout(flat))
+  const west = { ...raised, stairs: [{ cell: [2, 3] as [number, number], up: 'W' as const }] }
+  expect(roomSceneLayout(west)).not.toBe(roomSceneLayout(raised))
+  const blank = emptyRoom(painted, [8, 8])
+  expect(blank.version).toBe(2)
+  expect(blank).not.toHaveProperty('heightStep')
+  expect(blank).not.toHaveProperty('heights')
+  expect(blank).not.toHaveProperty('stairs')
+  expect(blank).not.toHaveProperty('heightFaces')
+})
+
+it.each(['mine', 'saved'] as const)('recovers height and an incompatible exit only after a choice (%s)', (use) => {
+  copyWallRoom(resolve('.'), game, true)
+  const { placement: base, revision } = openRoom(game, wallRoom)
+  const raised = raisedRoom(base)
+  const exit = { id: 'door', cell: [2, 2] as [number, number] }
+  expect(saveRoom(game, wallRoom, randomUUID(), revision, { ...base, exits: [exit] }, false)).toMatchObject({ ok: true })
+  const draft = keepRoomDraft(game, wallRoom, randomUUID(), raised, base)
+  const latest = openRoom(game, wallRoom, draft)
+  expect(latest.recovery?.conflicts).toMatchObject([{ id: 'height', name: expect.stringContaining('(2, 2)') }])
+  expect(existsSync(join(game, draft))).toBe(true)
+  const recovered = openRoom(game, wallRoom, draft, undefined, { revision: latest.revision, id: 'height', use })
+  expect(recovered.recovery).toBeUndefined()
+  expect(recovered.placement.version).toBe(use === 'mine' ? 3 : 2)
+  expect(recovered.placement.exits).toEqual(use === 'mine' ? [] : [exit])
+  expect(existsSync(join(game, draft))).toBe(false)
+})
+
+it('lets editors choose between concurrent height changes as one field group', () => {
+  copyWallRoom(resolve('.'), game, true)
+  const { placement: base, revision } = openRoom(game, wallRoom)
+  const raised = raisedRoom(base)
+  const mine = raisedRoom(base, 4, 4)
+  expect(saveRoom(game, wallRoom, randomUUID(), revision, raised, false)).toMatchObject({ ok: true })
+  const draft = keepRoomDraft(game, wallRoom, randomUUID(), mine, base)
+  const latest = openRoom(game, wallRoom, draft)
+  expect(latest.recovery?.conflicts).toMatchObject([{ id: 'height' }])
+  expect(mapHeight(latest.placement)).toEqual(mapHeight(raised))
+  const recovered = openRoom(game, wallRoom, draft, undefined, { revision: latest.revision, id: 'height', use: 'mine' })
+  expect(mapHeight(recovered.placement)).toEqual(mapHeight(mine))
+})
+
+it.each(['work', 'maker', 'installed'] as const)('blocks room and generic registration after reading a v3 %s map', (source) => {
+  registerNewRoom()
+  const name = 'new_room'
+  const room = openRoom(game, name)
+  const paths = {
+    work: placementPath(game, name),
+    maker: join(game, 'art/make', name, 'map.json'),
+    installed: join(registeredRoomPath(game, name), 'map.json')
+  }
+  writeFileSync(paths[source], JSON.stringify(raisedRoom(room.placement)))
+  const before = filesUnder(join(game, 'assets'))
+  const current = openRoom(game, name)
+  expect(publishRoom(game, name, current.revision)).toMatchObject({ ok: false, message: mapHeightRegistrationMessage })
+  expect(registrationPreview(game, name)).toMatchObject({ state: 'blocked', reason: mapHeightRegistrationMessage })
+  expect(registerMake(game, name)).toMatchObject({ ok: false, message: mapHeightRegistrationMessage })
+  expect(filesUnder(join(game, 'assets'))).toEqual(before)
+})
+
+it('rechecks the map version after a registration approval, including inside the generic registration lock', () => {
+  const dir = registerNewRoom()
+  const name = 'new_room'
+  rmSync(join(dir, 'map.json'))
+  const room = openRoom(game, name)
+  const prompted = publishRoom(game, name, room.revision)
+  if (prompted.ok || !prompted.approval) throw new Error('Expected repair approval')
+  const approval = registrationPreview(game, name)?.approval
+  if (!approval) throw new Error('Expected registration approval')
+  const before = filesUnder(join(game, 'assets'))
+  const makeHeightWork = () => writeFileSync(placementPath(game, name), JSON.stringify(raisedRoom(room.placement)))
+  const lateChange = vi.fn(makeHeightWork)
+  expect(registerMake(game, name, { approval, beforeWrite: lateChange })).toMatchObject({ ok: false, message: mapHeightRegistrationMessage })
+  expect(lateChange).toHaveBeenCalledOnce()
+  expect(publishRoom(game, name, openRoom(game, name).revision, undefined, prompted.approval)).toMatchObject({ ok: false, message: mapHeightRegistrationMessage })
+  expect(filesUnder(join(game, 'assets'))).toEqual(before)
+})
+
+it('does not register a v3 room through 05-map confirmation', async () => {
+  registerNewRoom()
+  const name = 'new_room'
+  const room = openRoom(game, name)
+  writeFileSync(placementPath(game, name), JSON.stringify(raisedRoom(room.placement)))
+  const before = filesUnder(join(game, 'assets'))
+  expect(await finishMake('g', name)).toMatchObject({ ok: false, message: expect.stringContaining(mapHeightRegistrationMessage) })
+  expect(filesUnder(join(game, 'assets'))).toEqual(before)
 })

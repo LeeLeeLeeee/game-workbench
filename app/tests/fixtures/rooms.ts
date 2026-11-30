@@ -35,8 +35,8 @@ export function copyRoomExample(appDir: string, game: string) {
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 12 }))
 }
 
-export function copyWallRoom(appDir: string, game: string) {
-  execFileSync('python3', [join(appDir, '../tools/make/tests/map_wall/wall_fixture.py'), game])
+export function copyWallRoom(appDir: string, game: string, b8 = false) {
+  execFileSync('python3', [join(appDir, '../tools/make/tests/map_wall/wall_fixture.py'), game, ...(b8 ? ['--b8'] : [])])
   const folder = registeredRoomPath(game, wallRoom)
   const file = join(folder, 'map.json')
   const map = JSON.parse(readFileSync(file, 'utf8')) as MapV2

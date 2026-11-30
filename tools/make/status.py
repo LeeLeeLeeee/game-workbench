@@ -27,6 +27,8 @@ job's while it is not handled (skeleton_changed()); like any first-step redo it 
 04-touch/base.aseprite counts as an input of 05 and 06 too: if its hash differs from 04-touch/touch.json after
 confirmation, new characters must request the pixel stage again instead of changing the locked base in 05/06.
 """
+from map_height import RULES as HEIGHT_RULES
+
 import argparse
 import hashlib
 import json
@@ -108,7 +110,7 @@ def require_supported_map(d):
         except (OSError, ValueError):
             continue
         version = data.get("version") if isinstance(data, dict) else None
-        if type(version) in (int, float) and version > 2:
+        if type(version) in (int, float) and version > HEIGHT_RULES["mapVersion"]:
             raise UnsupportedMapVersion(
                 f"지원하지 않는 맵 형식({version}판)입니다. 이 Workbench가 읽을 수 있는 형식보다 새롭습니다. "
                 "이 방 형식을 지원하는 최신 Workbench로 업데이트한 뒤 방을 다시 여세요."

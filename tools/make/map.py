@@ -19,6 +19,7 @@ from pathlib import Path
 from PIL import Image
 
 import status
+from map_height import RULES as HEIGHT_RULES, check_height, read_height
 from map_geometry import actor_sprites, asset_name, pass_rows, representative, render_ground, render_preview, valid_layout
 from map_terrain import backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, table, update_painted
 from map_walls import exit_sprites, framed_cells, read_wall, registered_file, resolve_pieces, wall_line, wall_sprites
@@ -297,7 +298,7 @@ def rebase_structure(original, latest, strokes, doors):
     return [(cell, wall) for cell, wall in strokes if cell not in skipped], accepted, sorted(conflicts)
 
 
-def room_structure(d, s, layout, strokes, doors):
+def room_structure(d, s, layout, strokes, doors, height):
     previous = wall_grid(layout)
     walls = [row.copy() for row in previous]
     pieces = layout.get("wallPieces", [[-1] * len(row) for row in layout["terrain"]])
@@ -318,13 +319,20 @@ def room_structure(d, s, layout, strokes, doors):
                 changed.add((x, y))
     names = {wall.split(":")[0] for row in walls for wall in row if wall is not None}
     sets = {}
-    if names:
+    if names or height:
         root = status.registered_root(d)
         sets = {name: read_wall(root, s, name) for name in sorted(names)}
+        if height and height["heightFaces"] not in sets:
+            name = height["heightFaces"]
+            try:
+                sets[name] = read_wall(root, s, name)
+            except (OSError, ValueError) as exc:
+                raise ValueError(f"{name}: 낮은 조각 높이가 {height['heightStep']}px인 벽 세트를 단의 옆면으로 고르세요.") from exc
     fallbacks = 0
     exits = list(exits.values())
     if strokes or doors:
-        for name, wall_set in sets.items():
+        for name in sorted(names):
+            wall_set = sets[name]
             declarations[name] = {key: wall_set[key] for key in ("name", "height", "lowHeight")}
         frames = framed_cells(exits)
         changed.update(frames ^ framed_cells(layout.get("exits", [])))
@@ -491,7 +499,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             layout = painted(layout, edits)
             new = Counter((p["name"], p["x"], p["y"]) for p in layout["props"])
             summary = f"프롭 추가 {sum((new - old).values())}개 · 제거 {sum((old - new).values())}개 · 유지 {sum((new & old).values())}개 · 바꾼 칸 {count}개"
-            old_terrains = {t["id"]: t for t in layout.get("terrains", [])} if layout.get("version") == 2 else {}
+            old_terrains = {t["id"]: t for t in layout.get("terrains", [])} if not legacy else {}
             layers = [t.copy() for t in terrains]
             for terrain in layers:
                 previous = old_terrains.get(terrain["id"], {})
@@ -504,7 +512,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 original_layout = layout
             elif strokes or doors:
                 active_strokes, active_doors, structure_conflicts = rebase_structure(original_layout, layout, strokes, doors)
-            structure, wall_sets, fallbacks = room_structure(d, s, layout, active_strokes, active_doors)
+            height = read_height(s, layout) if layout.get("version") == HEIGHT_RULES["mapVersion"] else {}
+            structure, wall_sets, fallbacks = room_structure(d, s, layout, active_strokes, active_doors, height)
             frames = {entry[key] for entry in structure["exits"] for key in ("frame", "openFrame") if entry.get(key)}
             placed_props = registered_props(d, s, layout["props"], props, frames)
             for entry in active_doors.values():
@@ -537,7 +546,11 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                       "ground": {"file": "map-ground.png", "size": list(ground.size)}}
             if palette:
                 output["shadowPalette"] = palette
-            output["pass"] = pass_rows(output, {name: prop["footprint"] for name, prop in placed_props.items()})
+            footprints = {name: prop["footprint"] for name, prop in placed_props.items()}
+            if height:
+                output.update(height, version=HEIGHT_RULES["mapVersion"])
+                check_height(output, footprints, wall_sets)
+            output["pass"] = pass_rows(output, footprints)
             work_output = {**output, "terrainEdits": merged}
             if "terrainMigratedFrom" in layout:
                 work_output["terrainMigratedFrom"] = layout["terrainMigratedFrom"]

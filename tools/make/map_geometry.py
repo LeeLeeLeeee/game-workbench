@@ -3,6 +3,7 @@ import copy
 import math
 import re
 
+from map_height import RULES as HEIGHT_RULES, read_height
 from shadow import shade_ground, shadow_stamp
 from tileset_geometry import choose_variant, RULES, normalize_blob, tile_mask, tile_size
 
@@ -26,16 +27,21 @@ def valid_settings(s):
 def valid_layout(s, layout, ids):
     def point(x, y):
         return type(x) is int and type(y) is int and 0 <= x < s["size"][0] and 0 <= y < s["size"][1]
-    if not (isinstance(layout, dict) and layout.get("version", 1) in (1, 2)
+    if not (isinstance(layout, dict) and layout.get("version", 1) in (1, 2, HEIGHT_RULES["mapVersion"])
             and isinstance(layout.get("terrain"), list) and len(layout["terrain"]) == s["size"][1]
             and all(isinstance(row, list) and len(row) == s["size"][0] and all(isinstance(t, str) and t in ids for t in row) for row in layout["terrain"])
             and isinstance(layout.get("props"), list) and len(layout["props"]) <= 1024
             and all(isinstance(p, dict) and asset_name(p.get("name"))
-                    and (layout.get("version") == 2 or p["name"] in s["props"])
+                    and (layout.get("version", 1) >= 2 or p["name"] in s["props"])
                     and point(p.get("x"), p.get("y")) for p in layout["props"])):
         return False
-    if layout.get("version") != 2:
+    if layout.get("version", 1) == 1:
         return True
+    if layout.get("version") == HEIGHT_RULES["mapVersion"]:
+        try:
+            read_height(s, layout)
+        except ValueError:
+            return False
     return valid_v2(s, layout, ids, point)
 
 

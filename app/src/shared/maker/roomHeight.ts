@@ -1,0 +1,102 @@
+import { ASSET_NAME, isRecord } from '../validators'
+import rules from './heightRules.json'
+import type { EditableMap, MapSettings, MapV3 } from './map'
+import type { Point } from './projection'
+
+export interface MapStair { cell: Point; up: 'N' | 'W' }
+export interface MapHeight { heightStep: number; heights: string[]; stairs: MapStair[]; heightFaces: string }
+
+export function readMapHeight(value: { heightStep?: unknown; heights?: unknown; stairs?: unknown; heightFaces?: unknown }, map: Pick<MapSettings, 'size' | 'view' | 'tileSize'>): MapHeight | null {
+  const { heightStep, heights, stairs, heightFaces } = value
+  const [cols, rows] = map.size
+  if (map.view !== 'quarter' || !Number.isInteger(heightStep) || heightStep !== map.tileSize * rules.stepRatio ||
+      typeof heightFaces !== 'string' || !ASSET_NAME.test(heightFaces) || !Array.isArray(heights) || heights.length !== rows ||
+      !heights.every((row: unknown) => typeof row === 'string' && row.length === cols && [...row].every((level) => level >= '0' && level <= String(rules.maxLevel))) ||
+      !Array.isArray(stairs) || stairs.length > cols * rows) return null
+  const seen = new Set<string>()
+  for (const stair of stairs) {
+    if (!isRecord(stair) || !(typeof stair.up === 'string' && rules.stairDirections.includes(stair.up)) || !Array.isArray(stair.cell) || stair.cell.length !== 2) return null
+    const [x, y] = stair.cell
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= cols || y >= rows || seen.has(stair.cell.join())) return null
+    seen.add(stair.cell.join())
+  }
+  return { heightStep, heights, stairs, heightFaces }
+}
+
+export function mapHeight(map: EditableMap): MapHeight | null {
+  if (map.version !== 3) return null
+  const { heightStep, heights, stairs, heightFaces } = map
+  return { heightStep, heights, stairs, heightFaces }
+}
+
+export function withoutMapHeight<T extends EditableMap>(map: T) {
+  const { heightStep, heights, stairs, heightFaces, ...flat } = map as T & Partial<MapHeight>
+  return { ...flat, version: 2 as const }
+}
+
+export function withMapHeight<T extends EditableMap>(map: T, height: MapHeight | null) {
+  const flat = withoutMapHeight(map)
+  return height ? { ...flat, version: 3 as const, ...height } satisfies MapV3 : flat
+}
+
+const stairKey = (cell: Point) => cell.join()
+export const heightLevel = (height: MapHeight, x: number, y: number) => Number(height.heights[y]?.[x] ?? 0)
+const stairDelta = (up: MapStair['up']): Point => up === 'N' ? [0, -1] : [-1, 0]
+const coordinate = (x: number, y: number) => `(${x}, ${y})`
+
+export function roomHeightProblem(map: EditableMap, footprints: Readonly<Record<string, Point>>,
+  wallSets: Readonly<Record<string, { height: number; lowHeight: number }>>, checkFaces = true): string | undefined {
+  if (map.version !== 3) return
+  const [cols, rows] = map.size
+  const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < cols && y < rows
+  const stairs = new Map(map.stairs.map((stair) => [stairKey(stair.cell), stair]))
+  const exits = new Set(map.exits.map(({ cell }) => stairKey(cell)))
+  const level = (x: number, y: number) => heightLevel(map, x, y)
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const stair = stairs.get(stairKey([x, y]))
+      const k = level(x, y)
+      if (!k && !stair) continue
+      if (map.walls[y][x]) return `${coordinate(x, y)}에 벽이 있습니다. 벽을 지우거나 이 칸의 높이와 계단을 지우세요.`
+      if (exits.has(stairKey([x, y]))) return `${coordinate(x, y)}에 출구가 있습니다. 출구를 옮기거나 이 칸의 높이와 계단을 지우세요.`
+      if (stair) {
+        const [dx, dy] = stairDelta(stair.up)
+        const landing = (a: number, b: number, expected: number) =>
+          inside(a, b) && level(a, b) === expected && !stairs.has(stairKey([a, b]))
+        if (k >= rules.maxLevel || !landing(x + dx, y + dy, k + 1) || !landing(x - dx, y - dy, k)) {
+          return `${coordinate(x, y)}의 계단 위에는 한 단 높은 평지, 아래에는 같은 높이의 평지 한 칸을 두세요.`
+        }
+      }
+      for (const [a, b] of [[x + 1, y], [x, y + 1]]) {
+        const wall = map.walls[b]?.[a]
+        if (!wall) continue
+        const [name, variant] = wall.split(':')
+        const set = (Object.hasOwn(wallSets, name) ? wallSets[name] : undefined) ?? map.wallSets.find((entry) => entry.name === name)
+        const h = (k + (stair ? 1 : 0)) * map.heightStep
+        if (!set || (variant === 'low' ? set.lowHeight : set.height) > h) {
+          return `${coordinate(a, b)}의 벽이 ${coordinate(x, y)}의 단·계단보다 높습니다. 앞쪽 벽을 낮추거나 지우세요.`
+        }
+      }
+    }
+  }
+  for (const { name, x, y } of map.props) {
+    const [width, length] = Object.hasOwn(footprints, name) ? footprints[name] : [1, 1]
+    const k = level(x, y)
+    for (let b = y; b < Math.min(rows, y + length); b++) {
+      for (let a = x; a < Math.min(cols, x + width); a++) {
+        if (stairs.has(stairKey([a, b])) || level(a, b) !== k) {
+          return `${coordinate(a, b)}의 ${name} 프롭을 계단이 없는 같은 높이의 칸으로 옮기세요.`
+        }
+      }
+    }
+  }
+  const faces = Object.hasOwn(wallSets, map.heightFaces) ? wallSets[map.heightFaces] : undefined
+  if (checkFaces && faces?.lowHeight !== map.heightStep) return `낮은 조각 높이가 ${map.heightStep}px인 벽 세트를 단과 계단의 옆면으로 고르세요.`
+}
+
+export function isLoweringHeight(before: EditableMap, next: EditableMap): boolean {
+  return next.version === 3 && before.version === 3 && before.heightFaces === next.heightFaces &&
+    next.heights.every((row, y) => [...row].every((level, x) => Number(level) <= heightLevel(before, x, y))) &&
+    next.stairs.every(({ cell, up }) => before.stairs.some((stair) => stair.up === up && stairKey(stair.cell) === stairKey(cell))) &&
+    (next.stairs.length < before.stairs.length || next.heights.some((row, y) => row !== before.heights[y]))
+}

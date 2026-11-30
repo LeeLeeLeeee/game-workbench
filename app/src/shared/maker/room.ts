@@ -1,11 +1,12 @@
-import { mapCanvas, mapCellKey, mapCellPosition, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2 } from './map'
+import { mapCanvas, mapCellKey, mapCellPosition, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2, type EditableMap } from './map'
 import type { CollisionBox } from './prop'
 import type { Point } from './projection'
 import { compositeRoomImage, roomImage, type RoomImage, type RoomTiles } from './roomGround'
+import { withoutMapHeight } from './roomHeight'
 import { usedWallNames, type RoomWallSets } from './roomWalls'
 
 
-export type RoomPlacement = MapV2 & {
+export type RoomPlacement = EditableMap & {
   passCheck?: 'needed'; terrainEdits?: MapFix['terrain']; terrainMigratedFrom?: string; terrainMigrationCount?: number
   unusedTilesets?: string[]; nextOrder?: number; wallPieceOverrides?: Point[]
 }
@@ -85,7 +86,8 @@ export type RoomSave = { ok: true; revision: string } | { ok: false; message: st
 
 export function roomSceneLayout(map: RoomPlacement): string {
   return JSON.stringify([map.size, map.tileSize, map.view, map.terrain, map.terrains, map.tilesets,
-    map.walls, map.wallPieces, map.wallSets, map.props, map.actors, map.feet, map.exits, map.pass])
+    map.walls, map.wallPieces, map.wallSets, map.props, map.actors, map.feet, map.exits, map.pass,
+    ...(map.version === 3 ? [map.version, map.heightStep, map.heights, map.stairs, map.heightFaces] : [])])
 }
 
 export const roomFootprints = (props: RoomSnapshot['props']): Record<string, Point> =>
@@ -102,7 +104,7 @@ export function emptyRoom(source: RoomPlacement, size: Point): RoomPlacement {
   const grid = <T>(value: T): T[][] => Array.from({ length: rows }, () => Array<T>(cols).fill(value))
   const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, ...map } = source
   return writeMapOutput({
-    ...map, size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
+    ...withoutMapHeight(map), size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
     actors: [], feet: {}, exits: [], passEdits: [], missingTilesets: [], junctions: 0,
     preview: { size: mapCanvas({ ...source, size }), origin: [0, 0] }
   }, {})

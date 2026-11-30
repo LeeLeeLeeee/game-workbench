@@ -133,7 +133,7 @@ def test_unknown_map_version_keeps_files_byte_for_byte(map_dir, source, capsys):
     layout = map_dir / "05-map/placement.json"
     output = map_dir / "map.json"
     path = {"work": layout, "maker": output, "game": installed}[source]
-    newer = {**read(layout if source == "work" else output), "version": 3, "heights": [[1]], "exits": [{"id": "east", "cell": [7, 0]}]}
+    newer = {**read(layout if source == "work" else output), "version": 4, "heights": [[1]], "exits": [{"id": "east", "cell": [7, 0]}]}
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(newer, indent=4) + "\n", encoding="utf-8")
     decide(map_dir, "redo")
@@ -144,12 +144,12 @@ def test_unknown_map_version_keeps_files_byte_for_byte(map_dir, source, capsys):
     assert map_tool.run(map_dir, no_props=True) == 1
     guidance = "이 방 형식을 지원하는 최신 Workbench로 업데이트한 뒤 방을 다시 여세요."
     message = capsys.readouterr().out
-    assert "지원하지 않는 맵 형식(3판)" in message
+    assert "지원하지 않는 맵 형식(4판)" in message
     assert guidance in message
     assert [path.read_bytes() for path in paths] == before
 
     stop = status.prepare(map_dir)["stop"]
-    assert "지원하지 않는 맵 형식(3판)" in stop
+    assert "지원하지 않는 맵 형식(4판)" in stop
     assert guidance in stop
     assert [path.read_bytes() for path in paths] == before
 
@@ -1407,3 +1407,47 @@ def test_redo_checks_all_archive_destinations_before_moving(map_dir):
     assert "보관" in (status.prepare(map_dir)["stop"] or "")
     assert [path.read_bytes() for path in paths] == before
     assert existing.is_symlink()
+
+
+def test_height_room_keeps_layout_across_terrain_changes(map_dir, tmp_path):
+    fixture = Path(__file__).with_name("map_wall") / "wall_fixture.py"
+    subprocess.run([sys.executable, str(fixture), str(tmp_path), "--b8"], check=True)
+    s = {**SETTINGS, "view": "quarter", "tileSize": 32}
+    settings(map_dir, s)
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True, walls=[["gray_wall", 6, 1, 6, 1]],
+                        exits=[["gate", 0, 0, "gray_door", "gray_door_open"]]) == 0
+    result = map_dir / "map.json"
+    layout = map_dir / "05-map/placement.json"
+    images = [result, map_dir / "map-ground.png", map_dir / "map-preview.png"]
+    original = [file.read_bytes() for file in images]
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir) == 0
+    assert [file.read_bytes() for file in images] == original
+
+    raised = read(layout)
+    raised.update(version=3, heightStep=16, heightFaces="gray_wall",
+                  heights=["00000000", "00000000", "00100000", *["00000000"] * 5],
+                  stairs=[{"cell": [2, 3], "up": "N"}],
+                  passEdits=[{"x": 4, "y": 4, "pass": "block"}],
+                  actors=[{"asset": "sample_actor", "at": [128, 40], "scale": 1, "tag": "player", "order": 0}],
+                  feet={"sample_actor": [16, 32]}, passCheck="needed")
+    status.write_json_atomic(layout, raised)
+    decide(map_dir, "redo")
+    dirt = "color:#805030"
+    assert map_tool.run(map_dir, cells=[(1, 0, dirt)]) == 0
+    for file in (layout, result):
+        after = read(file)
+        assert after["terrain"][0][1] == dirt
+        for key in ("version", "heightStep", "heights", "stairs", "heightFaces", "walls",
+                    "wallPieces", "exits", "passEdits", "actors", "feet"):
+            assert after[key] == raised[key]
+    assert read(layout)["passCheck"] == "needed"
+
+    cleared = read(layout)
+    cleared.update(heights=["00000000"] * 8, stairs=[])
+    status.write_json_atomic(layout, cleared)
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir) == 0
+    assert read(result)["version"] == 2
+    assert read(result).keys().isdisjoint({"heights", "stairs", "heightStep", "heightFaces"})

@@ -1,7 +1,9 @@
+import heightRules from './heightRules.json'
 import { ASSET_NAME, HEX_COLOR, isRecord } from '../validators'
 import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validTileSize, type CameraView } from './kinds'
 import type { Point } from './projection'
 import type { TilesetSettings } from './tileset'
+import { readMapHeight, withoutMapHeight, type MapHeight } from './roomHeight'
 
 export interface MapSettings { size: Point; tileSize: number; view: CameraView; tilesets: string[]; wallSets?: string[]; props: string[]; description: string }
 interface MapMaterialChoice { name: string; pending?: boolean }
@@ -52,7 +54,9 @@ export interface MapV2 extends MapLayout {
   ground: { file: 'map-ground.png'; size: Point }
   shadowPalette?: string[]
 }
-export type MapOutput = (MapLayout & { version: 1 }) | MapV2
+export type MapV3 = Omit<MapV2, 'version'> & { version: 3 } & MapHeight
+export type EditableMap = MapV2 | MapV3
+export type MapOutput = (MapLayout & { version: 1 }) | EditableMap
 
 /** Bresenham in map coordinates, including both ends of a pointer stroke. */
 export function mapLine(from: Point, to: Point): Point[] {
@@ -113,14 +117,15 @@ export function duplicateExitCells(exits: MapV2['exits']): MapV2['exits'][] {
 }
 
 export function readMapOutput(v: unknown, s: MapSettings, options?: { allowDuplicateExitCells: boolean }): MapOutput | null {
-  if (!isRecord(v) || (v.version !== 1 && v.version !== 2) || !point(v.size) || v.size.join() !== s.size.join() || v.tileSize !== s.tileSize || v.view !== s.view || !Array.isArray(v.terrains) || !v.terrains.length) return null
+  if (!isRecord(v) || (v.version !== 1 && v.version !== 2 && v.version !== 3) || !point(v.size) || v.size.join() !== s.size.join() || v.tileSize !== s.tileSize || v.view !== s.view || !Array.isArray(v.terrains) || !v.terrains.length) return null
   if (!v.terrains.every((t: unknown) => isRecord(t) && typeof t.id === 'string' && t.id.length > 0 && typeof t.name === 'string' && typeof t.color === 'string' && HEX_COLOR.test(t.color))) return null
   const ids = new Set(v.terrains.map((t) => t.id as string))
   if (ids.size !== v.terrains.length || !Array.isArray(v.terrain) || v.terrain.length !== s.size[1] || !v.terrain.every((row: unknown) => Array.isArray(row) && row.length === s.size[0] && row.every((id) => typeof id === 'string' && ids.has(id)))) return null
-  if (!Array.isArray(v.props) || v.props.length > 1024 || !v.props.every((p: unknown) => isRecord(p) && typeof p.name === 'string' && (v.version === 2 ? name(p.name) : s.props.includes(p.name)) && integer(p.x) && integer(p.y) && p.x >= 0 && p.y >= 0 && p.x < s.size[0] && p.y < s.size[1])) return null
+  if (!Array.isArray(v.props) || v.props.length > 1024 || !v.props.every((p: unknown) => isRecord(p) && typeof p.name === 'string' && (v.version === 1 ? s.props.includes(p.name) : name(p.name)) && integer(p.x) && integer(p.y) && p.x >= 0 && p.y >= 0 && p.x < s.size[0] && p.y < s.size[1])) return null
   if (!Array.isArray(v.missingTilesets) || !v.missingTilesets.every((p: unknown) => isRecord(p) && typeof p.a === 'string' && ids.has(p.a) && typeof p.b === 'string' && ids.has(p.b)) || !integer(v.junctions) || v.junctions < 0) return null
   if (!isRecord(v.preview) || !point(v.preview.size) || !v.preview.size.every((n) => n > 0) || !point(v.preview.origin) || !v.preview.origin.every((n) => n >= 0)) return null
-  if (v.version === 2 && !validMapV2(v, s, ids, options?.allowDuplicateExitCells ?? false)) return null
+  if (v.version !== 1 && !validMapV2(v, s, ids, options?.allowDuplicateExitCells ?? false)) return null
+  if (v.version === 3 && !readMapHeight(v, s)) return null
   return v as unknown as MapOutput // Every field used by the editor is checked above.
 }
 
@@ -158,16 +163,23 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
 }
 
 export function unsupportedMapVersion(value: unknown): string | undefined {
-  if (isRecord(value) && typeof value.version === 'number' && value.version > 2) {
+  if (isRecord(value) && typeof value.version === 'number' && value.version > heightRules.mapVersion) {
     return `지원하지 않는 맵 형식(${value.version}판)입니다. 이 Workbench가 읽을 수 있는 형식보다 새롭습니다. 이 방 형식을 지원하는 최신 Workbench로 업데이트한 뒤 방을 다시 여세요. 지금은 저장된 미리보기만 볼 수 있습니다.`
   }
 }
 
-export function writeMapOutput(map: MapOutput, footprints: Readonly<Record<string, Point>>, tilesets: MapV2['tilesets'] = []): MapV2 {
+export const mapHeightRegistrationMessage = '높이가 있는 방(맵 3판)은 이번 판에서 확인 장면까지만 됩니다. 게임에 넣으려면 높이를 모두 지우세요.'
+
+export function mapRegistrationVersionProblem(value: unknown): string | undefined {
+  return isRecord(value) && value.version === heightRules.mapVersion ? mapHeightRegistrationMessage : unsupportedMapVersion(value)
+}
+
+export function writeMapOutput(map: MapOutput, footprints: Readonly<Record<string, Point>>, tilesets: MapV2['tilesets'] = []): EditableMap {
   const problem = unsupportedMapVersion(map)
   if (problem) throw new Error(problem)
   const ground = { file: 'map-ground.png' as const, size: mapCanvas(map) }
-  const output: MapV2 = map.version === 2 ? { ...map, ground } : {
+  if (map.version === 3 && !readMapHeight(map, map)) throw new Error('방의 높이 배치 형식을 읽을 수 없습니다.')
+  const output: EditableMap = map.version !== 1 ? { ...map, ground } : {
     ...map, version: 2, ground, tilesets, wallSets: [], exits: [], actors: [], feet: {}, passEdits: [], pass: [], seed: 1,
     walls: map.terrain.map((row) => row.map(() => null)),
     wallPieces: map.terrain.map((row) => row.map(() => -1)),
@@ -189,7 +201,9 @@ export function writeMapOutput(map: MapOutput, footprints: Readonly<Record<strin
   for (const edit of output.passEdits) rows[edit.y][edit.x] = marks[edit.pass]
   output.walls.forEach((row, y) => row.forEach((wall, x) => { if (wall !== null) rows[y][x] = '#' }))
   for (const { cell: [x, y] } of output.exits) rows[y][x] = '.'
-  return { ...output, pass: rows.map((row) => row.join('')) }
+  const result = { ...output, pass: rows.map((row) => row.join('')) }
+  return result.version === 3 && !result.stairs.length && result.heights.every((row) => /^0+$/u.test(row))
+    ? withoutMapHeight(result) : result
 }
 
 export function mapFixProblem(s: MapSettings, output: MapOutput | null, fix: MapFix): string | null {

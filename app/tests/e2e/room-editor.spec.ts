@@ -108,15 +108,15 @@ async function setField(name: string, value: string | number) {
   await input.press('Enter')
 }
 
-test('opens a version 3 room in read-only mode without rewriting the game map', async () => {
+test('opens a version 4 room in read-only mode without rewriting the game map', async () => {
   const mapPath = join(registeredRoomPath(game, legacyRoom), 'map.json')
-  const map = { ...JSON.parse(readFileSync(mapPath, 'utf8')), version: 3, heights: [[1]] }
+  const map = { ...JSON.parse(readFileSync(mapPath, 'utf8')), version: 4, heights: [[1]] }
   const bytes = Buffer.from(JSON.stringify(map, null, 4) + '\n')
   writeFileSync(mapPath, bytes)
 
   await card('registered', legacyRoom).click()
   await page.getByRole('tab', { name: '방 편집', exact: true }).click()
-  await expect(room().getByRole('status')).toContainText('지원하지 않는 맵 형식(3판)')
+  await expect(room().getByRole('status')).toContainText('지원하지 않는 맵 형식(4판)')
   await expect(room().getByRole('status')).toContainText('이 Workbench가 읽을 수 있는 형식보다 새롭습니다.')
   await expect(room().getByRole('status')).toContainText('이 방 형식을 지원하는 최신 Workbench로 업데이트한 뒤 방을 다시 여세요.')
   await expect(room().getByRole('img', { name: '저장된 방 미리보기' })).toBeVisible()
@@ -124,7 +124,7 @@ test('opens a version 3 room in read-only mode without rewriting the game map', 
   await expect(republish()).toHaveCount(0)
   const saved = await page.evaluate(({ name, session, map }) => window.wb.makerRoomSave('room', name, session, '', map, false),
     { name: legacyRoom, session: randomUUID(), map: map as RoomPlacement })
-  expect(saved).toMatchObject({ ok: false, message: expect.stringContaining('지원하지 않는 맵 형식(3판)'), draft: '' })
+  expect(saved).toMatchObject({ ok: false, message: expect.stringContaining('지원하지 않는 맵 형식(4판)'), draft: '' })
   expect(readFileSync(mapPath)).toEqual(bytes)
   expect(existsSync(placementPath(game, legacyRoom))).toBe(false)
 })
