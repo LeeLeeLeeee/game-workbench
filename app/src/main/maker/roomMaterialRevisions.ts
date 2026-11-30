@@ -164,16 +164,19 @@ function materialRegisteredAgainAt(game: string, { kind, name }: Material): numb
   }
 }
 
-function materialWithDisplayName(game: string, material: Material): Material {
-  const { name } = material
+export function roomMaterialDisplayName(game: string, name: string): string {
   let registeredName: string | undefined
   try {
     const manifest = relative(game, join(registeredDirectory(game, name), 'asset.json'))
     const path = resolveInside(game, manifest, { mustBeFile: true })
     registeredName = readAssetInfo(dirname(path)).displayName
   } catch { /* use the maker name when the registered manifest is unavailable */ }
-  const displayName = registeredName ?? makeDisplayName(game, name)
-  return displayName === name ? material : { ...material, displayName }
+  return registeredName ?? makeDisplayName(game, name)
+}
+
+function materialWithDisplayName(game: string, material: Material): Material {
+  const displayName = roomMaterialDisplayName(game, material.name)
+  return displayName === material.name ? material : { ...material, displayName }
 }
 
 /** Compare against the installed room, even while its maker output is being replaced. */

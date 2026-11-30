@@ -734,7 +734,7 @@ withGame('item conflicts', () => {
     expect(f.record()?.preservedLegacyPaths).toEqual(expect.arrayContaining(roots))
     expect(f.snapshot()[picture]).toEqual(before[picture])
     const choice = f.preview()
-    expect(choice).toMatchObject({ state: 'update', approval: expect.any(String), keepApproval: expect.any(String) })
+    expect(choice).toMatchObject({ state: 'update', approval: expect.any(String), keepApproval: expect.any(String), choicePaths: [picture] })
     const published = f.register(decision === 'keep' ? choice?.keepApproval : choice?.approval)
     if (!published.ok) throw new Error(published.message)
     const after = f.record()!
@@ -743,7 +743,7 @@ withGame('item conflicts', () => {
       expect(after.files).toEqual({})
       expect(published.backups).toBeUndefined()
     } else {
-      expect(published.backups?.map(file => file.path).sort()).toEqual([...roots].sort())
+      expect(published.backups?.map(file => file.path)).toEqual([picture])
       for (const file of published.backups ?? []) {
         expect(readFileSync(join(f.game, file.backup))).toEqual(before[file.path])
       }
@@ -900,6 +900,20 @@ withGame('prop light registration', () => {
     return f
   }
 
+  it.each([true, false])('validates the light requested in the finishing step (glow: %s)', enabled => {
+    const f = newProp()
+    const finishing = join(f.production, '05-prop')
+    mkdirSync(finishing, { recursive: true })
+    writeLight(f.production, 'spec.json', enabled ? undefined : settings)
+    writeFileSync(join(finishing, 'placement.json'), JSON.stringify({
+      glow: enabled ? settings : null, source: { glow: 'app' }
+    }))
+    writeLight(f.production, 'prop.json', enabled ? light : undefined)
+    expect(f.register()).toEqual({ ok: true })
+    writeLight(f.production, 'prop.json', enabled ? undefined : light)
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('빛을') })
+  })
+
   it.each([
     { issue: '빛을 냄', requested: settings, output: undefined },
     { issue: '빛을 내지', requested: undefined, output: light },
@@ -924,6 +938,32 @@ withGame('prop light registration', () => {
     expect(f.preview()?.state).toBe('new')
     expect(f.register()).toEqual({ ok: true })
     expect(f.snapshot()['prop.json']).toEqual(readFileSync(join(f.production, 'prop.json')))
+  })
+
+  it.each(['prop.json', 'book_pile.aseprite'])('asks for a new preview when %s changes after a regular update preview', path => {
+    const f = newProp()
+    writeLight(f.production, 'spec.json', settings)
+    writeLight(f.production, 'prop.json', light)
+    expect(f.register()).toEqual({ ok: true })
+    writeLight(f.production, 'prop.json', { ...light, at: [20, 30] })
+    const preview = f.preview()
+    expect(preview?.state).toBe('update')
+    const before = f.snapshot()
+    if (path === 'prop.json') {
+      writeLight(f.production, 'prop.json', { ...light, at: [22, 32] })
+    } else {
+      const editor = join(f.production, path)
+      const bytes = readFileSync(editor)
+      bytes.writeUInt32LE(bytes.readUInt32LE(14) + 1, 14)
+      writeFileSync(editor, bytes)
+    }
+    expect(f.register(preview?.revision)).toMatchObject({ ok: false, message: expect.stringContaining('미리보기가 바뀌었습니다') })
+    expect(f.snapshot()).toEqual(before)
+    const updated = f.preview()
+    expect(updated).toMatchObject({ state: 'update', revision: expect.any(String) })
+    expect(updated?.revision).not.toEqual(preview?.revision)
+    expect(f.register(updated?.revision)).toEqual({ ok: true })
+    expect(f.snapshot()[path]).toEqual(readFileSync(join(f.production, path)))
   })
 
   it('checks the light that will remain in the game when repairing either file', () => {

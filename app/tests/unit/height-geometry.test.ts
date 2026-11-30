@@ -1,0 +1,89 @@
+import { createHash } from 'node:crypto'
+import { describe, expect, it } from 'vitest'
+import { heightGrid, heightSortY, heightTileSurfaces, hitRoomHeight, projectHeight, unprojectHeight } from '../../src/shared/maker/heightGeometry'
+import { readMapOutput, type MapV3 } from '../../src/shared/maker/map'
+import type { Point } from '../../src/shared/maker/projection'
+import { roomFrame, roomSprites } from '../../src/shared/maker/room'
+import { roomImage } from '../../src/shared/maker/roomGround'
+import { roomLitPreview } from '../../src/shared/maker/roomLight'
+import { shadowStamp } from '../../src/shared/maker/shadow'
+import map32 from '../fixtures/height-room/map.json'
+import map18 from '../fixtures/height-room/map-18.json'
+import expected from '../fixtures/height-room/expected.json'
+
+function layout(source: typeof map32): MapV3 {
+  const map = readMapOutput(source, {
+    size: source.size as Point, view: 'quarter', tileSize: source.tileSize, props: [], tilesets: [], description: ''
+  })
+  if (map?.version !== 3) throw new Error('Shared height fixture must open as map version 3')
+  return map
+}
+
+const map = layout(map32)
+const grid = heightGrid(map)
+const tiles = heightTileSurfaces(map)
+
+describe('shared height fixtures', () => {
+  it('projects fractional 18px treads and hits them with the original ground coordinate', () => {
+    const stair = heightTileSurfaces(layout(map18)).find(({ cell }) => cell.join() === '7,7')!
+    const tops = stair.surfaces.flatMap((surface) => surface.kind === 'top' ? [{ height: surface.height, points: surface.points }] : [])
+    expect(tops).toEqual(expected.treads18)
+    expect(projectHeight(map, [6.5, 4.5], 16)).toEqual([224, 72])
+    expect(hitRoomHeight(tiles, [224, 72])).toEqual({ cell: [6, 4], ground: [224, 88] })
+  })
+
+  it('tests exact vertex crossings in both directions, stairs, and the blocked landing', () => {
+    expect(grid.closedEdges()).toEqual(expected.closedEdges)
+    for (const { at, height } of expected.heightSamples) expect(grid.at(projectHeight(map, at as Point))).toBe(height)
+    for (const { from, to, open } of expected.movements) {
+      const a = projectHeight(map, from as Point), b = projectHeight(map, to as Point)
+      expect(grid.canMove(a, b), from.join()).toBe(open)
+      expect(grid.canMove(b, a), to.join()).toBe(open)
+    }
+  })
+
+  it.each([['map.json', map32], ['map-18.json', map18]] as const)('matches Python preview pixels for %s', (file, fixture) => {
+    const map = layout(fixture)
+    const room = { ...map, actors: map.actors.map((actor) => ({ ...actor, scale: 1.5 })),
+      shadowPalette: ['#302820', '#605040', '#dfcbaa'], brightness: 70 }
+    const ground = roomImage(...room.ground.size)
+    for (let y = 0; y < ground.height; y++) for (let x = 0; x < ground.width; x++) {
+      const [a, b] = unprojectHeight(room, [x + 0.5, y + 0.5])
+      if (a >= 0 && a < room.size[0] && b >= 0 && b < room.size[1]) {
+        ground.data.set(x % 2 ? [96, 80, 64, 255] : [80, 64, 48, 255], (y * ground.width + x) * 4)
+      }
+    }
+    const corner = roomImage(room.tileSize, room.tileSize)
+    for (let i = 0; i < corner.data.length; i += 4) corner.data.set([71, 60, 49, 255], i)
+    const actor = roomImage(16, 4)
+    for (let i = 0; i < actor.data.length; i += 4) actor.data.set([255, (i / 4 % actor.width) * 16, 0, 255], i)
+    const walls = { [room.heightFaces]: { lowHeight: room.heightStep, height: room.tileSize,
+      masks: { 65: 0 }, fallback: 0, high: {}, low: { 0: corner } } }
+    const actors = Object.fromEntries(room.actors.map(({ asset }) => [asset,
+      { image: actor, anchor: [1, 3] as Point, file: '', visibleBounds: null }]))
+    const frame = roomFrame(ground, room, {}, roomSprites(room, {}, actors), walls)
+    const { image, geometry } = roomLitPreview(frame.ground, ground, room, frame.sprites)
+
+    expect([geometry, createHash('sha256').update(image.data).digest('hex')]).toEqual(expected.heightPreview[file])
+  })
+
+  it('keeps actors at ground coordinates while ordering and casting shadows on their surfaces', () => {
+    const { offset } = shadowStamp(map.tileSize, [1, 1])
+    const actors = map.actors.map(({ asset, at, order }) => {
+      const height = grid.at(at)
+      const foot = [at[0], at[1] - height]
+      const sortY = heightSortY(at[1], height)
+      expect({ height, foot, sortY, shadowOrigin: [foot[0] + offset[0], foot[1] + offset[1]] })
+        .toEqual(expected.actors32[asset as keyof typeof expected.actors32])
+      return { name: asset, sortY, order }
+    })
+    const sorted = [
+      ...actors,
+      ...tiles.filter(({ cell }) => cell.join() === '3,3').map(({ sortY }) => ({ name: `cliff_${sortY}`, sortY, order: -1 })),
+      { name: 'wall_3_8', sortY: projectHeight(map, [3.5, 8.5])[1], order: -1 },
+      { name: 'stairs_7_7', sortY: tiles.find(({ cell }) => cell.join() === '7,7')!.sortY, order: -1 },
+      { name: 'plateau_7_5', sortY: tiles.find(({ cell }) => cell.join() === '7,5')!.sortY, order: -1 }
+    ].sort((a, b) => a.sortY - b.sortY || a.order - b.order)
+    expect(sorted.map(({ name }) => name)).toEqual(expected.drawingOrder32)
+  })
+})

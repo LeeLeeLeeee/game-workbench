@@ -25,9 +25,9 @@ async function legacyPaintReader() {
 }
 
 export function registerRoomIpc(ctx: MainContext): void {
-  handle('makerRoomOpen', async (gameId, room, draft, choice) => {
-    const result = viewRoom(getGame(gameId).path, room, draft, await legacyPaintReader(), choice)
-    if (draft && !('readOnly' in result)) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+  handle('makerRoomOpen', async (gameId, room, draft, choice, layout) => {
+    const result = viewRoom(getGame(gameId).path, room, draft, await legacyPaintReader(), choice, layout)
+    if ((draft || layout) && 'placement' in result) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
   handle('makerRoomCreate', (gameId, source, room, size, displayName, copyPerimeter) => {

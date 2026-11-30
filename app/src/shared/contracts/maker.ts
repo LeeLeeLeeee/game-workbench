@@ -83,6 +83,8 @@ export interface MaterialRegistrationPreview {
   files: { path: string; detail: string }[]
   reason?: string
   approval?: string
+  /** File revision for an update that needs no separate approval. */
+  revision?: string
   replacesPreserved?: true
   replacesReferencedPose?: true
   backups?: MakerRegistrationBackup[]
@@ -90,7 +92,7 @@ export interface MaterialRegistrationPreview {
   keepApproval?: string
   keepProblem?: string
   replaceProblem?: string
-  nextAction?: 'review-room-passage' | 'restore-character-basis' | 'update-workbench'
+  nextAction?: 'review-room-passage' | 'restore-character-basis' | 'update-workbench' | 'preview-height-room'
   journal?: string
   conflict?: MaterialRecoveryConflict
 }
@@ -104,6 +106,7 @@ export interface MakerView {
     recoveryNotice?: string
   }
   canOpenAseprite?: boolean
+  propRooms?: { name: string; count: number; version: 1 | 2 | 3 }[]
   mapMaterialBlockers?: MapMaterialBlocker[]
   changedRoomMaterials?: RoomMaterialChange[]
   registration?: MaterialRegistrationPreview

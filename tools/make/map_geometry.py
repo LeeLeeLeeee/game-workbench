@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from map_height import RULES as HEIGHT_RULES, height_images, height_sort_y, read_height
 from shadow import shade_ground, shadow_stamp
 from tileset_geometry import choose_variant, RULES, normalize_blob, tile_mask, tile_size
 
@@ -34,17 +35,22 @@ def valid_brightness(value):
 def valid_layout(s, layout, ids):
     def point(x, y):
         return type(x) is int and type(y) is int and 0 <= x < s["size"][0] and 0 <= y < s["size"][1]
-    if not (isinstance(layout, dict) and layout.get("version", 1) in (1, 2)
+    if not (isinstance(layout, dict) and layout.get("version", 1) in (1, 2, HEIGHT_RULES["mapVersion"])
             and valid_brightness(layout.get("brightness", 100))
             and isinstance(layout.get("terrain"), list) and len(layout["terrain"]) == s["size"][1]
             and all(isinstance(row, list) and len(row) == s["size"][0] and all(isinstance(t, str) and t in ids for t in row) for row in layout["terrain"])
             and isinstance(layout.get("props"), list) and len(layout["props"]) <= 1024
             and all(isinstance(p, dict) and asset_name(p.get("name"))
-                    and (layout.get("version") == 2 or p["name"] in s["props"])
+                    and (layout.get("version", 1) >= 2 or p["name"] in s["props"])
                     and point(p.get("x"), p.get("y")) for p in layout["props"])):
         return False
-    if layout.get("version") != 2:
+    if layout.get("version", 1) == 1:
         return True
+    if layout.get("version") == HEIGHT_RULES["mapVersion"]:
+        try:
+            read_height(s, layout)
+        except ValueError:
+            return False
     return valid_v2(s, layout, ids, point)
 
 
@@ -422,15 +428,24 @@ def render_ground(s, terrain, terrains, sets, seed=1):
     return base, [{"a": a, "b": b} for a, b in sorted(missing)], len(junctions)
 
 
-def scaled_sprite(image, scale):
+def scaled_sprite(image, scale, *, exact_centers=False):
     from PIL import Image
     if scale == 1:
         return image
     size = tuple(max(1, math.floor(value * scale + .5)) for value in image.size)
-    return image.resize(size, Image.Resampling.NEAREST)
+    if not exact_centers:
+        return image.resize(size, Image.Resampling.NEAREST)
+    # Match the TypeScript preview at exact source-pixel boundaries.
+    width, height = size
+    xs = [(2 * x + 1) * image.width // (2 * width) for x in range(width)]
+    ys = [(2 * y + 1) * image.height // (2 * height) for y in range(height)]
+    pixels = image.load()
+    resized = Image.new(image.mode, size)
+    resized.putdata([pixels[x, y] for y in ys for x in xs])
+    return resized
 
 
-def actor_sprites(s, placements, actors, feet):
+def actor_sprites(s, placements, actors, feet, heights=None):
     for entry in placements:
         asset = entry["asset"]
         if asset not in actors:
@@ -439,8 +454,9 @@ def actor_sprites(s, placements, actors, feet):
         ax, ay = feet.get(asset, actor["anchor"])
         x, y = entry["at"]
         scale = entry["scale"]
-        order = (0, 0 if s["view"] == "side" else y, entry["order"])
-        yield order, math.floor(x - ax * scale + .5), math.floor(y - ay * scale + .5), scaled_sprite(actor["image"], scale)
+        rise = heights.at((x, y)) if heights else 0
+        order = (0, 0 if s["view"] == "side" else height_sort_y(y, rise), entry["order"])
+        yield order, math.floor(x - ax * scale + .5), math.floor(y - rise - ay * scale + .5), scaled_sprite(actor["image"], scale, exact_centers=heights is not None)
 
 
 LIGHT_RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/maker/roomLightRules.json").read_text(encoding="utf-8"))
@@ -516,7 +532,7 @@ def light_image(image, left, top, lights, brightness):
     return out
 
 
-def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), palette=(), actor_feet=(), brightness=100):
+def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), palette=(), actor_feet=(), heights=None, corner=None, brightness=100):
     from PIL import Image
     size = ground.size
     sprites = list(extra_sprites)
@@ -527,17 +543,19 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), pa
         ax, ay = prop["anchor"]
         dx, dy = p.get("offset", (0, 0))
         scale = p.get("scale", 1)
-        image = scaled_sprite(prop["image"], scale)
+        image = scaled_sprite(prop["image"], scale, exact_centers=heights is not None)
         sort_y = py + ay + dy
         layer = (1 if p.get("front", False) else -2) if s["view"] == "side" else 0
-        order = (layer, 0 if s["view"] == "side" else sort_y, p.get("order", index))
+        rise = heights.level((p["x"], p["y"])) * heights.step if heights else 0
+        order = (layer, 0 if s["view"] == "side" else height_sort_y(sort_y, rise), p.get("order", index))
         if s["view"] == "quarter" and palette:
             footprint = tuple(prop.get("footprint", (1, 1)))
             if footprint not in stamps:
                 stamps[footprint] = shadow_stamp(s["tileSize"], footprint)
             dimensions, (sx, sy), mask = stamps[footprint]
             shadows.append((dimensions, mask, math.floor(px + ax + dx + .5) + sx, math.floor(sort_y + .5) + sy))
-        sprite_x, sprite_y = math.floor(px + dx + ax * (1 - scale) + .5), math.floor(py + dy + ay * (1 - scale) + .5)
+        sprite_x = math.floor(px + dx + ax * (1 - scale) + .5)
+        sprite_y = math.floor(py + dy + ay * (1 - scale) - rise + .5)
         sprites.append((order, sprite_x, sprite_y, image))
         light = prop.get("light")
         if s["view"] == "quarter" and light:
@@ -549,13 +567,16 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), pa
         dimensions, (sx, sy), mask = stamps.get((1, 1)) or shadow_stamp(s["tileSize"], (1, 1))
         shadows.extend((dimensions, mask, math.floor(x + .5) + sx, math.floor(y + .5) + sy) for x, y in actor_feet)
     sprites.extend(actors)
+    shaded = shade_ground(ground, shadows, palette)
+    if heights:
+        shaded, raised = height_images(shaded, heights, corner, palette)
+        sprites.extend(raised)
     left = min([0, *(x for _, x, _, _ in sprites)])
     top = min([0, *(y for _, _, y, _ in sprites)])
     right = max([size[0], *(x + img.width for _, x, _, img in sprites)])
     bottom = max([size[1], *(y + img.height for _, _, y, img in sprites)])
     if s["view"] != "quarter":
         brightness, lights = 100, []
-    shaded = shade_ground(ground, shadows, palette)
     if s["view"] == "quarter":
         preview = light_image(outside_floor(shaded, ground, s, left, top, right - left, bottom - top), left, top, lights, brightness)
     else:

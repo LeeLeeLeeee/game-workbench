@@ -11,7 +11,7 @@ import { readAssetInfo } from '../assets/layout'
 import { registeredDirectory } from '../assets/transfer'
 import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
-import { hashRoomMaterial, roomPropNames, roomPropSource, roomTilesetSource, type RoomMaterialRevisions } from './roomMaterialRevisions'
+import { hashRoomMaterial, roomMaterialDisplayName, roomPropNames, roomPropSource, roomTilesetSource, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { createMakeStore } from './store'
 
 const materialId = (m: TilesetMaterial): string => m.source === 'asset' ? `asset:${m.name}` : `words:${m.description.trim()}`
@@ -89,6 +89,7 @@ export function roomResources(game: string, settings: MapSettings,
       const bytes = [metadata, atlasBytes]
       if (lowerBytes) bytes.push(lowerBytes)
       const decoded: (typeof tiles)[string] = {
+        displayName: roomMaterialDisplayName(game, name), hasProduction: spec?.kind === 'tileset',
         layout: meta.layout, upper: '', lower: '', lowerImage: pixels(lowerImage),
         tiles: Object.fromEntries(Object.entries(images).map(([mask, image]) => [mask, pixels(image)]))
       }

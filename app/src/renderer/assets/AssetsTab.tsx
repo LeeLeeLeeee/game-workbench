@@ -58,7 +58,7 @@ interface AssetsTabProps {
   backLabel?: string
   initialRoomTool?: RoomAssetRequest['tool']
   /** Opens the make page of an asset made in this game (관절·부위 다시 요청). */
-  onMake?: (char: string) => void
+  onMake?: (char: string, registered?: boolean) => void
   onNew: (seed: NewAssetSeed) => void
 }
 
@@ -189,7 +189,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   gameId: string; character: CharacterView; normalMaps: boolean; initialLocation: AssetLocation | null
   onCharacter: (update: (view: CharacterView | null) => CharacterView | null) => void
   onReload: () => void
-  onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onLibrary: () => void; backLabel: string; initialRoomTool?: RoomAssetRequest['tool']; onNewRoomAsset?: (request: RoomAssetRequest) => void; onMake?: (char: string) => void
+  onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onLibrary: () => void; backLabel: string; initialRoomTool?: RoomAssetRequest['tool']; onNewRoomAsset?: (request: RoomAssetRequest) => void; onMake?: (char: string, registered?: boolean) => void
   onNew: (seed: NewAssetSeed) => void
 }) {
   const { overview } = useAssetOverview(gameId)

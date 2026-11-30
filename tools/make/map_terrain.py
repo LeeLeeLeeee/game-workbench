@@ -11,6 +11,7 @@ from tempfile import mkdtemp
 from PIL import Image
 
 import status
+from map_height import RULES as HEIGHT_RULES, read_height
 from map_geometry import apply_fix, classify, valid_layout
 
 PIXEL = "02-pixel/pixel.png"
@@ -182,8 +183,11 @@ def placement(d, spec, inputs, base=None, *, without_colour=False):
     layouts = []
     for source in sources:
         try:
-            layouts.append((source, read_paint(d, source, "배치 초안", (1, 2), default_version=1)))
-        except status.Stop as e:
+            layout = read_paint(d, source, "배치 초안", (1, 2, HEIGHT_RULES["mapVersion"]), default_version=1)
+            if layout["version"] == HEIGHT_RULES["mapVersion"]:
+                read_height(spec["map"], layout)
+            layouts.append((source, layout))
+        except (status.Stop, ValueError) as e:
             raise PlacementReadError(source, str(e)) from e
     inherited = layouts[-1][1].get("terrainMigratedFrom")
     for source, layout in layouts:

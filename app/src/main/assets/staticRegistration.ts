@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { inflateSync } from 'node:zlib'
 import { PNG } from 'pngjs'
-import { readMapOutput, unsupportedMapVersion, type MapV2 } from '../../shared/maker/map'
+import { readMapOutput, mapRegistrationVersionProblem, unsupportedMapVersion, type MapV2 } from '../../shared/maker/map'
 import { readMaterialOutput } from '../../shared/maker/material'
-import { isCollisionBox, propCanvas, propFixProblem, propPoint, type PropSettings } from '../../shared/maker/prop'
+import { isCollisionBox, isPropFix, propCanvas, propFixProblem, propPoint, type PropSettings } from '../../shared/maker/prop'
 import lightRules from '../../shared/maker/roomLightRules.json'
 import { readTilesetOutput } from '../../shared/maker/tileset'
 import { wallOutputSizes } from '../../shared/maker/wall'
@@ -236,6 +236,20 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
   return plan
 }
 
+export function readMapRegistrationVersions(game: string, maker: string, dir: string) {
+  const checks = new Map<string, string | null>()
+  for (const path of [maker + '/05-map/placement.json', maker + '/map.json', dir + '/map.json']) {
+    const bytes = registrationBytes(game, path)
+    checks.set(path, bytes === null ? null : sha256(bytes))
+    if (bytes === null) continue
+    let data: unknown
+    try { data = JSON.parse(bytes.toString('utf8')) } catch { continue }
+    const reason = mapRegistrationVersionProblem(data)
+    if (reason) return { checks, reason, nextAction: unsupportedMapVersion(data) ? 'update-workbench' as const : 'preview-height-room' as const }
+  }
+  return { checks }
+}
+
 function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommands'>, dir: string,
   readStatusHash: string | undefined, choice: 'keep' | 'replace'): PlannedRegistration {
   const { char, dir: maker, spec, job } = view
@@ -250,18 +264,9 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       if (state.journal) return { preview: { ...preview, state: 'recovery-needed', reason: state.reason, journal: state.journal } }
       throw new Error(state.reason)
     }
-    const mapVersionChecks = new Map<string, string | null>()
-    if (spec.kind === 'map') {
-      for (const path of [maker + '/05-map/placement.json', maker + '/map.json', dir + '/map.json']) {
-        const bytes = registrationBytes(game, path)
-        mapVersionChecks.set(path, bytes === null ? null : sha256(bytes))
-        if (bytes === null) continue
-        let data: unknown
-        try { data = JSON.parse(bytes.toString('utf8')) } catch { continue }
-        const reason = unsupportedMapVersion(data)
-        if (reason) return { preview: { ...preview, reason, nextAction: 'update-workbench' } }
-      }
-    }
+    const mapVersions = spec.kind === 'map' ? readMapRegistrationVersions(game, maker, dir) : undefined
+    if (mapVersions?.reason) return { preview: { ...preview, reason: mapVersions.reason, nextAction: mapVersions.nextAction } }
+    const mapVersionChecks = mapVersions?.checks ?? []
     const previous = 'record' in state ? state.record : undefined
     if (previous?.preservedBackups?.length) preview.backups = registrationBackups(previous)
     if (!hasV2Registration(spec.kind, job.steps.at(-1)?.id) || view.fileProblem || view.stale || job.broken || !job.started ||
@@ -370,12 +375,25 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       }
     }
     const sprite = spec.kind === 'item' || spec.kind === 'prop' ? spec : undefined
+    let propSettings = sprite?.kind === 'prop' ? sprite.prop : undefined
+    if (propSettings) {
+      const path = maker + '/05-prop/placement.json'
+      const bytes = registrationBytes(game, path)
+      checked.set(path, bytes === null ? null : sha256(bytes))
+      const placement: unknown = bytes && JSON.parse(bytes.toString('utf8'))
+      if (isRecord(placement) && Object.hasOwn(placement, 'glow') &&
+          (placement.source === 'app' || (isRecord(placement.source) && placement.source.glow === 'app'))) {
+        const fix = { glow: placement.glow }
+        if (!isPropFix(fix)) throw new Error(`${path}: 빛 설정을 확인하세요. ${redoProp}`)
+        propSettings = { ...propSettings, light: fix.glow ?? undefined }
+      }
+    }
     const spriteName = char + '.png'
     const spriteInfo = sprite && sprite.kind + '.json'
     const spriteOutputProblem = (output: unknown): string | undefined => {
       if (sprite?.kind === 'item' && validItemOutput(output, sprite.item)) return
-      if (sprite?.kind === 'prop' && isRecord(output) && validPropOutput(output, sprite.prop)) {
-        return propLightProblem(output.light, sprite.prop)
+      if (propSettings && isRecord(output) && validPropOutput(output, propSettings)) {
+        return propLightProblem(output.light, propSettings)
       }
       return '제작 설정에 맞춰 주세요.'
     }
@@ -493,9 +511,13 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         if (!replacement) checked.set(path, hash)
       }
       const checks = [...checked].map(([path, hash]) => ({ path, hash }))
-      if (preview.state === 'migrate' || preview.state === 'repair' || adopting || replacingPreserved || preview.replacesReferencedPose || preview.choicePaths?.length) {
-        preview.approval = sha256(registrationJsonBytes({ dir, previousHash, files: preview.files, checks, choice,
+      const requiresApproval = preview.state === 'migrate' || preview.state === 'repair' || adopting || replacingPreserved ||
+        preview.replacesReferencedPose || preview.choicePaths?.length
+      if (requiresApproval || preview.state === 'update') {
+        const revision = sha256(registrationJsonBytes({ dir, previousHash, files: preview.files, checks, choice,
           writes: writes.filter(file => file.path !== REGISTRATION_MARKER).map(file => [file.path, file.before, sha256(file.bytes)]) }))
+        if (requiresApproval) preview.approval = revision
+        else preview.revision = revision
       }
       return { preview, transaction: { maker, record, previousHash, writes, checks, settingsHash, statusHash, makerLayoutHash, destination,
         basisMotionSheets: preview.state === 'update' && writes.some(file => file.path === '기준그림.png') ? basisMotionSheets : undefined },
@@ -717,7 +739,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           const bytes = publishedBytes('prop.json')
           const restoresOlderOutput = bytes !== null && sha256(bytes) === previous.files['prop.json']?.sha256 &&
             sha256(bytes) !== sources.get('prop.json')?.file.sha256
-          validatePublishedProp(restoresOlderOutput ? undefined : sprite.prop)
+          validatePublishedProp(restoresOlderOutput ? undefined : propSettings)
         }
         preview.state = 'repair'
         preview.reason = '마지막으로 설치한 제작 원본으로 비어 있는 경로를 복원합니다.'
@@ -736,8 +758,8 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         !returningParts.has(file.path) &&
         file.next === retainedHashes[file.path] && (!isWallPng(file.path) || file.current === retainedGameHashes[file.path]))
         .map(file => file.path))
-      const unchangedLegacy = new Set(comparison.files.filter(file => kind === 'wall' && unresolved.has(file.path) &&
-        file.state === 'unmanaged' && file.current === file.next).map(file => file.path))
+      const unchangedLegacy = new Set(comparison.files.filter(file => usesOutputChoices && unresolved.has(file.path) &&
+        file.state === 'unmanaged' && file.current !== null && file.current === file.next).map(file => file.path))
       const choices = new Set(comparison.files.filter(file => {
         if (!usesOutputChoices || !safeOutput(file.path) || retained.has(file.path)) return false
         if (file.state === 'unmanaged') return unresolved.has(file.path) && !unchangedLegacy.has(file.path)
@@ -766,7 +788,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       if (compatibleMetadata) {
         const path = dir + '/' + compatibleMetadata.path
         const metadata = registrationJson(game, path)
-        if (sprite?.kind === 'prop') validatePublishedProp(sprite.prop)
+        if (propSettings) validatePublishedProp(propSettings)
         if (validEditedMetadata(metadata)) {
           retained.add(compatibleMetadata.path)
         }

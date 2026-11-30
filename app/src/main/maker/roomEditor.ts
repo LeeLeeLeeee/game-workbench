@@ -6,14 +6,14 @@ import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishA
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
-import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, unsupportedMapVersion, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
+import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, mapRegistrationVersionProblem, readMapOutput, unsupportedMapVersion, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
 import { addonApi } from '../gym/playAddon'
 import { ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomPreview, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomLayoutChoice, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
+import { isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight } from '../../shared/maker/roomHeight'
 import { renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
-import { shadeRoomGround } from '../../shared/maker/shadow'
 import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { readAssetInfo } from '../assets/layout'
@@ -82,6 +82,11 @@ function readRoomData(files: RoomFiles) {
 
 function roomVersionProblem({ work, made, inGame }: ReturnType<typeof readRoomData>): string | undefined {
   return unsupportedMapVersion(work) ?? unsupportedMapVersion(made) ?? unsupportedMapVersion(inGame)
+}
+
+function requireRegistrableRoom({ work, made, inGame }: ReturnType<typeof readRoomData>): void {
+  const problem = mapRegistrationVersionProblem(work) ?? mapRegistrationVersionProblem(made) ?? mapRegistrationVersionProblem(inGame)
+  if (problem) throw new Error(problem)
 }
 
 function requireSupportedRoom(data: ReturnType<typeof readRoomData>): void {
@@ -179,15 +184,40 @@ function roomCharacterReferenceHeight(game: string): number {
   }
 }
 
+function roomLayoutVersions({ work, made, inGame }: ReturnType<typeof readRoomData>) {
+  if (work !== undefined || !isRecord(made) || !isRecord(inGame)) return
+  const madeVersion = made.version
+  const installedVersion = inGame.version
+  if (typeof madeVersion === 'number' && typeof installedVersion === 'number' &&
+      madeVersion !== installedVersion && (madeVersion === 3 || installedVersion === 3)) {
+    const size = (value: unknown): Point | undefined =>
+      Array.isArray(value) && value.length === 2 && value.every(Number.isInteger) ? [value[0], value[1]] : undefined
+    const madeSize = size(made.size)
+    const installedSize = size(inGame.size)
+    const installedProblem = madeSize && installedSize && !equal(madeSize, installedSize)
+      ? '설치본 크기가 현재 제작 설정과 달라 방 편집에서 열 수 없습니다. 제작본을 여세요.'
+      : undefined
+    return { madeVersion, installedVersion, madeSize, installedSize, installedProblem }
+  }
+}
+
+const chooseLayoutMessage = '제작본과 설치본의 맵 형식이 다릅니다. 방 편집에서 이어서 작업할 배치를 고르세요.'
+
 function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacyPaint?: ReadLegacyPaint,
-  registrationMigration?: RoomRegistrationMigration, expectedRevision?: string): { room: RoomSnapshot; materialRevisions: RoomMaterialRevisions; installedShadowPalette: unknown } {
+  registrationMigration?: RoomRegistrationMigration, expectedRevision?: string, layout?: RoomLayoutChoice): { room: RoomSnapshot; materialRevisions: RoomMaterialRevisions; installedShadowPalette: unknown } {
   const revision = files.revision()
   const data = readRoomData(files)
   requireSupportedRoom(data)
   if (expectedRevision !== undefined && expectedRevision !== revision) throw new Error(conflict)
   if (data.errors.length) throw data.errors[0]
   const { inGame, made, work } = data
-  const source = work === undefined ? inGame ?? made : work
+  const versions = roomLayoutVersions(data)
+  if (versions && !layout) throw new Error(chooseLayoutMessage)
+  if (layout && (!versions || layout.revision !== revision || (layout.source !== 'made' && layout.source !== 'installed'))) {
+    throw new Error(conflict)
+  }
+  if (layout?.source === 'installed' && versions?.installedProblem) throw new Error(versions.installedProblem)
+  const source = work === undefined ? (layout?.source === 'made' ? made : inGame ?? made) : work
   const hasSpec = existsSync(files.inMaker('spec.json'))
   const settings = roomSettings(game, name, source)
   // A maker folder can exist even when an imported v1 room has no material associations yet.
@@ -198,8 +228,8 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     : source
   const map = readMapOutput(oldWork, settings, legacyExitCells)
   if (!map) throw new Error('방의 배치 파일을 읽을 수 없습니다.')
-  const unusedTilesets = readUnusedTilesets(oldWork, map.version === 2 ? map.tilesets : [])
-  const resources = roomResources(game, settings, { ...map, tilesets: map.version === 2 ? map.tilesets : [] }, unusedTilesets)
+  const unusedTilesets = readUnusedTilesets(oldWork, map.version === 1 ? [] : map.tilesets)
+  const resources = roomResources(game, settings, { ...map, tilesets: map.version === 1 ? [] : map.tilesets }, unusedTilesets)
   let placement: RoomPlacement = writeMapOutput(map, roomFootprints(resources.props), resources.inferred)
   if (placement.view === 'quarter') {
     const requested = createMakeStore(game).readSpec(name)?.criteria.palette.colors
@@ -269,16 +299,16 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
 function sameRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
   const editable = ['terrain', 'terrains', 'props', 'tilesets', 'pass', 'passEdits', 'wallSets',
     'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed'] as const
-  return a.version === 2 && !b.passCheck && editable.every((key) => JSON.stringify(a[key]) === JSON.stringify(b[key])) &&
+  return a.version === 2 && b.version === 2 && !b.passCheck && editable.every((key) => JSON.stringify(a[key]) === JSON.stringify(b[key])) &&
     (a.brightness ?? 100) === (b.brightness ?? 100)
 }
 
 export function viewRoom(game: string, name: string, draft?: string, readLegacyPaint?: ReadLegacyPaint,
-  choice?: RoomRecoveryChoice): RoomOpen {
+  choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice): RoomOpen {
   const files = roomFiles(game, name)
   const data = readRoomData(files)
   const readOnly = roomVersionProblem(data)
-  if (readOnly === undefined) return openSupportedRoom(game, name, files, draft, readLegacyPaint, choice)
+  if (readOnly === undefined) return openSupportedRoom(game, name, files, draft, readLegacyPaint, choice, layout)
   const makerPreview = files.inMaker('map-preview.png')
   const gamePreview = files.inGame('map-preview.png')
   const paths = unsupportedMapVersion(data.inGame) ? [gamePreview, makerPreview] : [makerPreview, gamePreview]
@@ -290,20 +320,25 @@ export function openRoom(game: string, name: string, draft?: string, readLegacyP
   choice?: RoomRecoveryChoice): RoomSnapshot {
   const files = roomFiles(game, name)
   requireSupportedRoom(readRoomData(files))
-  return openSupportedRoom(game, name, files, draft, readLegacyPaint, choice)
+  const opened = openSupportedRoom(game, name, files, draft, readLegacyPaint, choice)
+  if (!('placement' in opened)) throw new Error(chooseLayoutMessage)
+  return opened
 }
 
 function openSupportedRoom(game: string, name: string, files: RoomFiles, draft?: string, readLegacyPaint?: ReadLegacyPaint,
-  choice?: RoomRecoveryChoice): RoomSnapshot {
+  choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice): RoomOpen {
   // The registration preview checks for an active lock, so read it before taking the room lock.
   const preview = readRegistration(game, files.maker, name, files.registered).state === 'v1'
     ? registrationPreview(game, name) : undefined
   return inRoom(game, files, () => {
-    const migration = preview && readRegistration(game, files.maker, name, files.registered).state === 'v1' ? preview : undefined
+    const revision = files.revision()
+    const versions = roomLayoutVersions(readRoomData(files))
+    if (versions && !layout) return { layoutChoice: { ...versions, revision } }
+    const migration = preview && preview.nextAction !== 'preview-height-room' && readRegistration(game, files.maker, name, files.registered).state === 'v1' ? preview : undefined
     if (migration && migration.state !== 'migrate') throw new Error(migration.reason ?? '등록 기록을 먼저 확인하세요.')
     const { room } = openRoomLocked(game, name, files, readLegacyPaint, migration && {
       state: 'migrate', dir: migration.dir, files: migration.files, approval: migration.approval
-    })
+    }, revision, layout)
     return draft ? recoverRoomDraft(game, files, room, draft, choice) : room
   })
 }
@@ -365,7 +400,7 @@ function checkPlacement(value: unknown, settings: MapSettings, options?: { allow
   const problem = unsupportedMapVersion(value)
   if (problem) throw new Error(problem)
   const output: MapOutput | null = readMapOutput(value, settings, options)
-  if (output?.version !== 2 || !isRecord(value) || (value.passCheck !== undefined && value.passCheck !== 'needed')) {
+  if (!output || output.version === 1 || !isRecord(value) || (value.passCheck !== undefined && value.passCheck !== 'needed')) {
     throw new Error('고친 방의 배치 파일을 읽을 수 없습니다.')
   }
   if (value.nextOrder !== undefined && (typeof value.nextOrder !== 'number' || !Number.isSafeInteger(value.nextOrder) || value.nextOrder < 0)) {
@@ -376,7 +411,7 @@ function checkPlacement(value: unknown, settings: MapSettings, options?: { allow
     if (!isMapFix(fix) || mapFixProblem(settings, output, fix)) throw new Error('칠한 지형 칸을 읽을 수 없습니다.')
   }
   readUnusedTilesets(value, output.tilesets)
-  return output
+  return output.version === 3 && !output.stairs.length && output.heights.every((row) => /^0+$/u.test(row)) ? withoutMapHeight(output) : output
 }
 
 function roomDraftPath(name: string, session: string): string {
@@ -387,7 +422,7 @@ function roomDraftPath(name: string, session: string): string {
 
 const equal = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
-function stagedDraft(value: unknown): value is { base: unknown; placement: unknown; recovered?: unknown } {
+function stagedDraft(value: unknown): value is { base: unknown; placement: unknown; recovered?: unknown; decisions?: unknown } {
   return isRecord(value) && 'base' in value && 'placement' in value
 }
 
@@ -443,26 +478,19 @@ function matchRoomProps(base: MapProp[], current: MapProp[]): Map<number, number
   return matches
 }
 
-function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, draft: string,
-  choice?: RoomRecoveryChoice): RoomSnapshot {
-  if (choice && (choice.revision !== room.revision || (choice.use !== 'mine' && choice.use !== 'saved'))) throw new Error(conflict)
-  if (!room.drafts.includes(draft)) throw new Error('이 방의 작업 초안을 찾을 수 없습니다.')
-  const path = resolveInside(game, draft, { mustBeFile: true })
-  const data = readJsonOptional(path)
-  if (!stagedDraft(data)) throw new Error('이전 버전에서 저장한 초안입니다. 초안 파일을 열어 확인하세요.')
-  const { settings, placement: current } = room
-  const base = checkPlacement(data.base, settings, legacyExitCells)
-  const placement = checkPlacement(data.placement, settings)
-  const recovered = new Set(Array.isArray(data.recovered) ? data.recovered.filter((id): id is string => typeof id === 'string') : [])
-  const recoveredCount = recovered.size
+/** Compose the edits from both windows without writing the work or draft. */
+function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: RoomPlacement, recoveredIDs: string[],
+  decision: (id: string) => RoomRecoveryChoice['use'] | undefined, chosenID?: string) {
+  const recovered = new Set(recoveredIDs)
   const conflicts: RoomConflict[] = []
   let chosen = false
   function apply(entry: RoomConflict, changedOnDisk: boolean): boolean {
     if (recovered.has(entry.id)) return false
-    if (choice?.id === entry.id && changedOnDisk) {
-      chosen = true
+    const use = decision(entry.id)
+    if (use && changedOnDisk) {
+      if (chosenID === entry.id) chosen = true
       recovered.add(entry.id)
-      return choice.use === 'mine'
+      return use === 'mine'
     }
     if (changedOnDisk) {
       conflicts.push(entry)
@@ -640,7 +668,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     }
     exitEdits.set(id, mine)
   }
-  const acceptsMine = (id: string) => choice?.id === `exit:${id}` && choice.use === 'mine'
+  const acceptsMine = (id: string) => decision(`exit:${id}`) === 'mine'
   const applicable = new Set([...exitEdits.keys()].filter((id) => !exitConflicts.has(id) || acceptsMine(id)))
   // A move can use a cell freed by another accepted move, including swaps.
   let removedExitEdit: boolean
@@ -696,7 +724,6 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
       level(base) !== brightness)) brightness = level(placement)
   }
 
-  if (choice && !chosen) throw new Error(conflict)
   const wallSets = new Map(reapply(base.wallSets, placement.wallSets, current.wallSets, ({ name }) => name)
     .map((set) => [set.name, set]))
   const declarations = new Map([...base.wallSets, ...placement.wallSets, ...current.wallSets].map((set) => [set.name, set]))
@@ -710,8 +737,10 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     walls, wallPieces, wallSets: [...wallSets.values()],
     ...(current.terrainEdits || paint.size > 0 ? { terrainEdits: [...paint.values()] } : {})
   }
-  if (brightness === 100) delete next.brightness
-  else next.brightness = brightness
+  if (brightness !== level(current)) {
+    if (brightness === 100) delete next.brightness
+    else next.brightness = brightness
+  }
   if (!recovered.has('settings')) {
     const pass = new Map(base.terrains.map(({ id, pass }) => [id, pass]))
     const changed = new Map(placement.terrains.filter((entry) => pass.get(entry.id) !== entry.pass).map(({ id, pass }) => [id, pass]))
@@ -727,18 +756,108 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     if (base.seed !== placement.seed) next.seed = placement.seed
     recovered.add('settings')
   }
-  const resources = roomResources(game, settings, next, next.unusedTilesets ?? [])
-  const images = resources.props
-  const resolved = resolveRoomWalls(next, resources.wallSets, current)
+  return { next, recovered, conflicts, chosen }
+}
+
+function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, draft: string,
+  choice?: RoomRecoveryChoice): RoomSnapshot {
+  if (choice && (choice.revision !== room.revision || (choice.use !== 'mine' && choice.use !== 'saved'))) throw new Error(conflict)
+  if (!room.drafts.includes(draft)) throw new Error('이 방의 작업 초안을 찾을 수 없습니다.')
+  const path = resolveInside(game, draft, { mustBeFile: true })
+  const data = readJsonOptional(path)
+  if (!stagedDraft(data)) throw new Error('이전 버전에서 저장한 초안입니다. 초안 파일을 열어 확인하세요.')
+  const { settings, placement: current } = room
+  const base = checkPlacement(data.base, settings, legacyExitCells)
+  const placement = checkPlacement(data.placement, settings)
+  const recoveredIDs = Array.isArray(data.recovered) ? data.recovered.filter((id): id is string => typeof id === 'string') : []
+  const previous = isRecord(data.decisions) && data.decisions.revision === room.revision && isRecord(data.decisions.values)
+    ? data.decisions.values : {}
+  const decisions = new Map(Object.entries(previous).flatMap(([id, use]) =>
+    use === 'mine' || use === 'saved' ? [[id, use] as const] : []))
+  const decision = (id: string) => choice?.id === id ? choice.use : decisions.get(id)
+  const { next, recovered, conflicts, chosen } = mergeRoomDraft(base, current, placement, recoveredIDs, decision, choice?.id)
+  // Keep the work file intact until all choices for a raised room are valid.
+  const atomic = [base, current, placement].some(({ version }) => version === 3)
+  const pending = (entries: RoomConflict[]): RoomSnapshot => {
+    if (atomic && choice && chosen) {
+      decisions.set(choice.id, choice.use)
+      writeJsonAtomic(path, { ...data, decisions: { revision: room.revision, values: Object.fromEntries(decisions) } })
+    }
+    return { ...room, recovery: { draft, conflicts: entries } }
+  }
+  const oldHeight = mapHeight(base)
+  const savedHeight = mapHeight(current)
+  const draftHeight = mapHeight(placement)
+  const draftChangedHeight = !equal(oldHeight, draftHeight)
+  const mergedHeight = draftChangedHeight ? draftHeight : savedHeight
+  const merged = draftChangedHeight ? withMapHeight(next, draftHeight) : next
+  const resources = roomResources(game, settings, merged, merged.unusedTilesets ?? [])
+  const resolved = resolveRoomWalls(merged, resources.wallSets, current)
   if (!equal(current.wallPieces, resolved.wallPieces) || !equal(current.walls, resolved.walls)) {
     resolved.wallPieceOverrides = roomWallOverrides(resolved, resources.wallSets, current)
   }
-  const validated = checkPlacement(keepRoomOrder(current, writeMapOutput(resolved, roomFootprints(images))), settings)
+  const footprints = roomFootprints(resources.props)
+  const validated = checkPlacement(keepRoomOrder(current, writeMapOutput(resolved, footprints)), settings)
+  const differentHeights = !equal(savedHeight, draftHeight)
+  const competingHeights = differentHeights && draftChangedHeight && !equal(oldHeight, savedHeight)
+  let heightProblem = roomHeightProblem(validated, footprints, resources.wallSets, !isLoweringHeight(current, validated))
+  const hasPlacementQuestions = conflicts.some(({ id }) => /^(prop|exit|exit-cell|wall):/.test(id))
+  if (!heightProblem && !competingHeights && mergedHeight && hasPlacementQuestions) {
+    // Conflicts default to the saved values. Also test the unresolved draft choices before displaying them.
+    const alternative = withMapHeight(mergeRoomDraft(base, current, placement, recoveredIDs, (id) => decision(id) ?? 'mine').next, mergedHeight)
+    const alternativeResources = roomResources(game, settings, alternative, alternative.unusedTilesets ?? [])
+    const alternativeResolved = resolveRoomWalls(alternative, alternativeResources.wallSets, current)
+    heightProblem = roomHeightProblem(alternativeResolved, roomFootprints(alternativeResources.props), alternativeResources.wallSets,
+      !isLoweringHeight(current, alternativeResolved))
+  }
+  if (competingHeights || heightProblem) {
+    const id = `height-room:${sha256(JSON.stringify(data.placement))}`
+    const describe = (candidate: RoomPlacement) => {
+      const height = mapHeight(candidate)
+      const raised = height?.heights.join('').replaceAll('0', '').length ?? 0
+      return `높인 칸 ${raised} · 계단 ${height?.stairs.length ?? 0}개 · 출구 ${candidate.exits.length}개 · 프롭 ${candidate.props.length}개`
+    }
+    if (choice?.id !== id) {
+      if (choice?.id.startsWith('height-room:')) throw new Error(conflict)
+      return pending([{ kind: 'room', id, name: heightProblem ?? '두 창에서 방 높이를 다르게 바꿨습니다.',
+        saved: describe(current), mine: describe(placement) }])
+    }
+
+    const selectedResources = choice.use === 'mine' ? roomResources(game, settings, placement, placement.unusedTilesets ?? []) : null
+    const selected = selectedResources
+      ? checkPlacement(writeMapOutput(placement, roomFootprints(selectedResources.props)), settings) : current
+    if (selectedResources) {
+      const problem = roomHeightProblem(selected, roomFootprints(selectedResources.props), selectedResources.wallSets,
+        !isLoweringHeight(base, selected))
+      if (problem) throw new Error(problem)
+    }
+    if (room.revision !== files.revision()) throw new Error(conflict)
+    const date = new Date().toISOString().replaceAll(':', '-')
+    const archive = files.inMaker(join(step, `placement-recovery-${date}-${randomUUID()}.json`))
+    if (choice.use === 'mine' && existsSync(files.placement)) {
+      writeFileSync(archive, readFileSync(files.placement), { flag: 'wx' })
+    } else writeJsonAtomic(archive, choice.use === 'saved' ? data.placement : current)
+    if (room.revision !== files.revision()) throw new Error(conflict)
+    if (selectedResources) writeJsonAtomic(files.placement, selected)
+    rmSync(path)
+    const recoveredRoom: RoomSnapshot = {
+      ...room, placement: selected, revision: files.revision(), inGame: room.inGame && !selectedResources,
+      drafts: room.drafts.filter((file) => file !== draft), recoveryArchive: relative(game, archive),
+      ...(selectedResources && { props: selectedResources.props, actors: selectedResources.actors, wallSets: selectedResources.wallSets,
+        warnings: selectedResources.warnings, wallSetProblems: selectedResources.wallSetProblems,
+        originalGround: null, originalPreview: null, originalPreviewMatchesPlacement: false })
+    }
+    recoveredRoom.sceneCurrent = roomSceneIsCurrent(recoveredRoom)
+    return recoveredRoom
+  }
+  if (choice && !chosen) throw new Error(conflict)
+  if (atomic && conflicts.length) return pending(conflicts)
+  const images = resources.props
   if (room.revision !== files.revision()) throw new Error(conflict)
   const changed = !equal(current, validated)
   if (changed) writeJsonAtomic(files.placement, validated)
   if (conflicts.length === 0) rmSync(path)
-  else if (recovered.size !== recoveredCount) writeJsonAtomic(path, { ...data, recovered: [...recovered] })
+  else if (recovered.size !== new Set(recoveredIDs).size) writeJsonAtomic(path, { ...data, recovered: [...recovered] })
   const recoveredRoom = { ...room, placement: validated, props: images, revision: files.revision(), inGame: room.inGame && !changed,
     actors: resources.actors, wallSets: resources.wallSets, warnings: resources.warnings, wallSetProblems: resources.wallSetProblems,
     originalPreviewMatchesPlacement: room.originalPreviewMatchesPlacement && equal(current.walls, validated.walls) &&
@@ -770,6 +889,11 @@ export function saveRoom(game: string, name: string, session: string, revision: 
         next.wallPieceOverrides = roomWallOverrides(next, wallSets, previous)
       } else {
         next.wallPieceOverrides = previous.wallPieceOverrides
+      }
+      if (next.version === 3) {
+        const { props, wallSets } = roomResources(game, settings, next, next.unusedTilesets ?? [])
+        const problem = roomHeightProblem(next, roomFootprints(props), wallSets, !isLoweringHeight(previous, next))
+        if (problem) throw new Error(problem)
       }
       if ((previous.passCheck === 'needed' && !confirm) !== (next.passCheck === 'needed')) {
         throw new Error('지형 도구의 통행 확인으로 확인 여부를 바꾸세요.')
@@ -807,8 +931,10 @@ function roomRegistrationReview(registration: MaterialRegistrationPreview | unde
 export function publishRoom(game: string, name: string, revision: string, readLegacyPaint?: ReadLegacyPaint, approval?: RoomPublishApproval): RoomPublishResult {
   try {
     const files = roomFiles(game, name)
-    const { room, materialRevisions, installedShadowPalette } = inRoom(game, files, () =>
-      openRoomLocked(game, name, files, readLegacyPaint, undefined, revision))
+    const { room, materialRevisions, installedShadowPalette } = inRoom(game, files, () => {
+      requireRegistrableRoom(readRoomData(files))
+      return openRoomLocked(game, name, files, readLegacyPaint, undefined, revision)
+    })
     if (room.revision !== revision) throw new Error(conflict)
     const state = readRegistration(game, files.maker, name, files.registered)
     const existing = registrationPreview(game, name)
@@ -875,6 +1001,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     }
 
     const prepared = inRoom(game, files, () => {
+      requireRegistrableRoom(readRoomData(files))
       if (revision !== files.revision()) throw new Error(conflict)
       const now = new Date().toISOString()
       const view = getMake(store, name, now)
@@ -889,8 +1016,8 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
       const { image, missingTilesets, junctions } = renderRoomGround(room.settings, map, sets)
       const sprites = roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets))
-      // The saved picture shows the outside floor and the lights like the stage (W6-B review P2-6).
-      const preview = roomLitPreview(shadeRoomGround(image, map, room.props, sprites), image, map, sprites)
+      const frame = roomFrame(image, map, room.props, sprites, room.wallSets)
+      const preview = roomLitPreview(frame.ground, image, map, frame.sprites)
       const staging = mkdtempSync(files.inMaker('.room-output-'))
       try {
         writePng(join(staging, 'map-ground.png'), image)
@@ -980,6 +1107,8 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API): strin
     const set = room.wallSets[name]
     return set && [set.height, set.lowHeight, set.masks, set.fallback, imageKeys(set.high), imageKeys(set.low)]
   })
+  const faceSet = map.version === 3 ? room.wallSets[map.heightFaces] : undefined
+  const faces = map.version === 3 ? [faceSet && [faceSet.lowHeight, faceSet.masks, imageKeys(faceSet.low)]] : []
   const props = [...roomPropNames(map)].map((name) => {
     const prop = room.props[name]
     return prop && [prop.folder, prop.anchor, prop.footprint, imageKey(prop.image), prop.light]
@@ -988,7 +1117,7 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API): strin
     const actor = room.actors[name]
     return actor && [actor.file, actor.anchor, imageKey(actor.image)]
   })
-  return sha256(JSON.stringify([loaderApi, roomSceneLayout(map), tiles, walls, props, actors, map.shadowPalette]))
+  return sha256(JSON.stringify([loaderApi, roomSceneLayout(map), tiles, walls, props, actors, map.shadowPalette, ...faces]))
 }
 
 const roomLoaderApi = (loader: string): number => addonApi(loader, 'LIGHT_API')
@@ -1016,7 +1145,11 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
       const { room } = openRoomLocked(game, name, files, undefined, undefined, revision)
       if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
       const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, ...map } = room.placement
-      const missingWalls = [...usedWallNames(map.walls)].filter((name) => !Object.hasOwn(room.wallSets, name))
+      const usedWalls = usedWallNames(map.walls)
+      if (map.version === 3) usedWalls.add(map.heightFaces)
+      const heightProblem = roomHeightProblem(map, roomFootprints(room.props), room.wallSets)
+      if (heightProblem) throw new Error(heightProblem)
+      const missingWalls = [...usedWalls].filter((name) => !Object.hasOwn(room.wallSets, name))
       if (missingWalls.length) throw new Error(`벽 세트 ${missingWalls.join(', ')}의 그림을 읽을 수 없습니다.`)
       for (const name of roomPropNames(map)) {
         if (!room.props[name]?.folder) throw new Error(`${name} 프롭을 먼저 게임에 넣으세요.`)

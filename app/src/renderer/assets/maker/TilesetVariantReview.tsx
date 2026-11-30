@@ -10,7 +10,7 @@ const PREVIEW_SEED = 1
 export function NoTilesetVariants({ side, editable }: { side: TilesetSide; editable: boolean }) {
   return <p className="caption">{SIDES[side]} 변형 0장. {editable
     ? <>‘고칠 점’에 ‘점을 지운 {SIDES[side]} 바닥 한 장’을 적고 ‘이유만 적고 다시 요청’을 누르세요.</>
-    : '기본 타일을 씁니다.'}</p>
+    : '기본 타일을 씁니다. 마무리를 다시 요청하면 바닥 변형을 만듭니다.'}</p>
 }
 
 interface Props {

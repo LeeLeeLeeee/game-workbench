@@ -20,7 +20,7 @@ import { sha256 } from '../infra/jsonStore'
 
 import { changedPngPixels, compareRegistration, hasV2Registration, isStaticRegistrationStep, outputContract, registrationBytes, registrationJson, safeRegistrationPath } from './registrationOutput'
 import { pendingRegistration, readRegistration, registrationBackups, registrationJournalPaths } from './registrationState'
-import { planStaticRegistration, unexpectedMaterialPng } from './staticRegistration'
+import { planStaticRegistration, readMapRegistrationVersions, unexpectedMaterialPng } from './staticRegistration'
 import { applyDefaultRegistrationSettings, executeRegistration, recoverRegistration, RegistrationConflict, registrationWorkInProgress, withRegistrationLock, type RegistrationCheckpoint } from './registrationTransaction'
 
 /** Resolve only existing, ordinary files inside this game's folder. */
@@ -310,16 +310,23 @@ export function registerMake(gamePath: string, char: string, options?: {
     const store = createMakeStore(gamePath, (name, bytes) => {
       if (name === char && statusHash === undefined) statusHash = sha256(bytes)
     })
+    const destination = registeredDirectoryForWrite(gamePath, char)
+    const dir = relative(gamePath, destination)
+    const isMap = store.readSpec(char)?.kind === 'map'
+    const requireRegistrableMap = () => {
+      if (!isMap) return
+      const { reason } = readMapRegistrationVersions(gamePath, relative(gamePath, join(makeDir(gamePath), char)), dir)
+      if (reason) throw new Error(reason)
+    }
+    requireRegistrableMap()
     const view = getMake(store, char, new Date().toISOString())
     if (!view || view.fileProblem || view.stale || view.job.broken || !view.job.started || view.job.steps.some((s) => s.state !== 'done' || s.waiting !== null)) {
       throw new Error('모든 제작 단계와 확인을 마친 뒤 등록할 수 있습니다.')
     }
-    const destination = registeredDirectoryForWrite(gamePath, char)
-    const dir = relative(gamePath, destination)
     const stalePreview = '등록 미리보기가 바뀌었습니다. 갱신된 경로와 변경 내용을 확인하세요.'
     if (hasV2Registration(view.job.kind, view.job.steps.at(-1)?.id)) {
       const { preview, transaction, roomOutput } = planStaticRegistration(gamePath, view, dir, statusHash, options?.approval)
-      if (options?.approval !== undefined && (!transaction || preview.approval !== options.approval)) {
+      if (options?.approval !== undefined && (!transaction || (preview.approval ?? preview.revision) !== options.approval)) {
         throw new Error(!transaction && preview.reason ? `${stalePreview} ${preview.reason}` : stalePreview)
       }
       if (preview.state !== 'current' && (!transaction || (preview.approval && preview.approval !== options?.approval))) {
@@ -338,6 +345,7 @@ export function registerMake(gamePath: string, char: string, options?: {
         if (registeredDirectory(gamePath, char) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다.')
         options?.beforeWrite?.()
         if (!transaction) {
+          requireRegistrableMap()
           applyDefaultRegistrationSettings(gamePath, dir)
           return { ok: true }
         }
@@ -347,6 +355,7 @@ export function registerMake(gamePath: string, char: string, options?: {
           if (rendered) transaction.record.roomMaterials = rendered
           else delete transaction.record.roomMaterials
         }
+        requireRegistrableMap()
         executeRegistration(gamePath, transaction, options?.checkpoint)
         const backups = registrationBackups(transaction.record, transaction.record.transactionId)
         return { ok: true, ...(backups.length ? { backups } : {}), ...(preview.partMotionNotice ? { notice: preview.partMotionNotice } : {}) }
@@ -355,6 +364,7 @@ export function registerMake(gamePath: string, char: string, options?: {
     if (options?.approval !== undefined) throw new Error(stalePreview)
     return withRegistrationLock(gamePath, view.dir, dir, () => {
       if (registeredDirectory(gamePath, char) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다.')
+      requireRegistrableMap()
       return registerLegacy(gamePath, char, view, destination)
     })
   } catch (error) {
