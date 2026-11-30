@@ -10,6 +10,40 @@ const SHADOW_WIDTH_RATIO := 0.75
 const SHADOW_HEIGHT_RATIO := 0.5
 const SHADOW_LUMA := Vector3i(2126, 7152, 722)
 const SHADOW_FOOTPRINT := &"workbench_shadow_footprint"
+const ACTOR := &"workbench_actor"
+## Set this meta to false on an actor to keep its hidden parts hidden.
+const SILHOUETTE := &"workbench_silhouette"
+const SILHOUETTE_TINT := Color(0.78, 0.82, 0.91, 0.6)
+const SILHOUETTE_LIGHTS := 16
+# The silhouette marks actor pixels whose on-screen color is not the actor's own lit color, so something in front covers them.
+# Room scenes copy only map.gd, so the shader lives here.
+const SILHOUETTE_SHADER := """
+shader_type canvas_item;
+render_mode unshaded;
+uniform sampler2D screen_tex : hint_screen_texture, filter_nearest;
+uniform vec4 tint : source_color;
+uniform vec4 own_modulate;
+uniform vec3 ambient;
+uniform int light_count;
+uniform vec2 light_at[%d];
+uniform vec3 light_color[%d];
+uniform vec2 light_radius[%d];
+varying vec2 world;
+void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
+}
+void fragment() {
+	vec4 own = texture(TEXTURE, UV);
+	if (own.a < 0.5) discard;
+	vec3 light = ambient;
+	for (int i = 0; i < light_count; i++) {
+		light += light_color[i] * clamp(1.0 - length((world - light_at[i]) / light_radius[i]), 0.0, 1.0);
+	}
+	vec3 expected = clamp(own.rgb * own_modulate.rgb * light, 0.0, 1.0);
+	if (distance(texture(screen_tex, SCREEN_UV).rgb, expected) < 0.04) discard;
+	COLOR = tint;
+}
+""" % [SILHOUETTE_LIGHTS, SILHOUETTE_LIGHTS, SILHOUETTE_LIGHTS]
 
 var size := Vector2i.ZERO
 var tile_size := 32
@@ -24,6 +58,9 @@ var _shadow_layer: ShadowLayer
 var _shadow_ground: Texture2D
 var _shadow_stamps: Dictionary[Vector2i, Array] = {}
 var _wall_top := 0.0
+var _silhouettes := false
+var _silhouette_shader: Shader
+var _ghosts: Dictionary[Node2D, Sprite2D] = {}
 
 func open(directory: String, options: Dictionary = {}) -> bool:
 	var folder := directory.path_join("map.json").get_base_dir()
@@ -58,6 +95,8 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	size = dimensions
 	tile_size = width
 	view = projection
+	_silhouettes = view == "quarter" and bool(options.get("silhouettes", true))
+	_reset_ghosts()
 	_asset_root = options.get("asset_root", ASSETS)
 	_pass = rows if version == 2 else []
 	_spawns = data.get("actors", []).duplicate() if version == 2 else []
@@ -165,7 +204,9 @@ func spots(tag: String) -> Array[Vector2]:
 
 func add_actor(actor: Node2D, order: int = -1) -> void:
 	actor.set_meta(SHADOW_FOOTPRINT, Vector2i.ONE)
+	actor.set_meta(ACTOR, true)
 	add_child(actor)
+	_add_ghost(actor)
 	if order < 0:
 		return
 	actor.set_meta("map_order", order)
@@ -173,6 +214,86 @@ func add_actor(actor: Node2D, order: int = -1) -> void:
 		if int(sibling.get_meta("map_order", -1)) > order:
 			move_child(actor, sibling.get_index())
 			return
+
+func _process(_delta: float) -> void:
+	for actor in _ghosts.keys():
+		if is_instance_valid(actor) and actor.get_parent() == self:
+			_sync_ghost(actor, _ghosts[actor])
+			continue
+		_ghosts[actor].queue_free()
+		_ghosts.erase(actor)
+
+func _reset_ghosts() -> void:
+	for ghost in _ghosts.values():
+		ghost.queue_free()
+	_ghosts.clear()
+	for child in get_children():
+		if child.has_meta(ACTOR):
+			_add_ghost(child)
+
+func _add_ghost(actor: Node2D) -> void:
+	if not _silhouettes or not actor.get_meta(SILHOUETTE, true) or _ghost_source(actor) == null:
+		return
+	if _silhouette_shader == null:
+		_silhouette_shader = Shader.new()
+		_silhouette_shader.code = SILHOUETTE_SHADER
+	var material := ShaderMaterial.new()
+	material.shader = _silhouette_shader
+	material.set_shader_parameter("tint", SILHOUETTE_TINT)
+	var ghost := Sprite2D.new()
+	ghost.name = "Silhouette"
+	ghost.material = material
+	# Above every y-sorted room node, so the screen it reads already has the walls and props in front.
+	ghost.z_index = 100
+	add_child(ghost, true)
+	_ghosts[actor] = ghost
+	_sync_ghost(actor, ghost)
+
+func _ghost_source(actor: Node2D) -> Node2D:
+	if actor is Sprite2D or actor is AnimatedSprite2D:
+		return actor
+	for child in actor.find_children("*", "Node2D"):
+		if child is Sprite2D or child is AnimatedSprite2D:
+			return child
+	return null
+
+func _sync_ghost(actor: Node2D, ghost: Sprite2D) -> void:
+	var source := _ghost_source(actor)
+	ghost.visible = source != null and source.is_visible_in_tree() and actor.get_meta(SILHOUETTE, true)
+	if not ghost.visible:
+		return
+	ghost.global_transform = source.global_transform
+	if source is Sprite2D:
+		var sprite := source as Sprite2D
+		ghost.texture = sprite.texture
+		ghost.hframes = sprite.hframes
+		ghost.vframes = sprite.vframes
+		ghost.frame = sprite.frame
+		ghost.region_enabled = sprite.region_enabled
+		ghost.region_rect = sprite.region_rect
+	else:
+		var animated := source as AnimatedSprite2D
+		ghost.texture = animated.sprite_frames.get_frame_texture(animated.animation, animated.frame) if animated.sprite_frames else null
+		ghost.hframes = 1
+		ghost.vframes = 1
+		ghost.frame = 0
+		ghost.region_enabled = false
+	for property in ["centered", "offset", "flip_h", "flip_v"]:
+		ghost.set(property, source.get(property))
+	var tint := Color.WHITE
+	var node: Node = source
+	while node != null and node != self:
+		if node is CanvasItem:
+			tint *= node.modulate * node.self_modulate
+		node = node.get_parent()
+	var material := ghost.material as ShaderMaterial
+	material.set_shader_parameter("own_modulate", tint)
+	_set_light_parameters(material)
+
+## The lights this loader made; the silhouette needs them to tell a lit actor from one covered by something else.
+func _set_light_parameters(material: ShaderMaterial) -> void:
+	material.set_shader_parameter("ambient", Vector3.ONE)
+	material.set_shader_parameter("light_count", 0)
 
 func camera_bounds(ground_size: Vector2) -> Rect2:
 	var top := _wall_top

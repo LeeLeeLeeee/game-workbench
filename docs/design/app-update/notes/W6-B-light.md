@@ -33,3 +33,23 @@
 **테스트.** 문서만. 시험 없음.
 
 **손댄 파일.** `docs/design/light-height/design.md`, `docs/design/app-update/notes/W6-B-light.md`
+
+# W6-B (나) 1 · 벽 뒤 인물 실루엣
+
+**문제.** Wave 5 끝 확인 6절: 벽 뒤 인물이 거의 다 가려져 위치를 놓치기 쉬움. 사용자 선택(2026-11-30): 실루엣, 반쯤 가려져도 보임, 빛과 함께 써도 몸 전체를 덮지 않게.
+
+**원인.** `godot/addons/workbench_play/map.gd`가 가림 표시를 하지 않음(맵·벽 설계 4-2절이 게임의 일로 둠).
+
+**바꾼 것.**
+- `map.gd`: `add_actor`로 넣은 인물마다 실루엣 노드(`Sprite2D`, z 100)를 붙이고 `_process`에서 그림, 프레임, 뒤집기, `modulate`를 따라감. 셰이더는 화면 색이 "로더가 만든 빛을 받은 인물 색"과 다르면 가려진 것으로 보고 하늘색 60%를 칠함. 빛 값은 `_set_light_parameters`가 넘기며, 지금은 빛이 없어 주변광 1, 빛 0개(B3에서 채움). 셰이더 코드는 `map.gd` 안의 문자열(확인 장면이 `map.gd`와 `room_preview.gd`만 복사하므로). 옵션 `silhouettes`(기본 true), 인물별 메타 `workbench_silhouette`.
+- `room_preview.gd`: `@export var silhouettes`를 `open` 옵션으로 넘김.
+- `README.md`: 맵 로더 절에 실루엣과 끄는 법.
+
+**테스트.**
+- `cd app && npx playwright test room-silhouette.spec.ts` → 2 통과, 0 실패, 0 건너뜀. 상자 뒤 인물의 가려진 칸이 상자 색과 하늘색의 60% 섞임, 상자 옆으로 나온 두 열과 상자 위와 바닥은 그대로, `silhouettes = false`면 상자 색 그대로.
+- `npx playwright test room-shadow.spec.ts` → 1 통과. `npx vitest run tests/unit/maker-shadow.test.ts` → 3 통과. `npm run typecheck` 통과.
+- 먹물 서고 복사본 Wave 5 방 (8, 7)에서 반쯤 가려진 인물의 실루엣을 눈으로 확인.
+
+**남은 것.** 빛과 함께 쓰는 경우의 시험은 B3에서 더함. 게임이 따로 단 빛이나 색 셰이더는 로더가 모름(README에 적음).
+
+**손댄 파일.** `godot/addons/workbench_play/map.gd`, `room_preview.gd`, `README.md`, `app/tests/e2e/room-silhouette.spec.ts`, `docs/design/app-update/notes/W6-B-light.md`.
