@@ -11,7 +11,7 @@ import { characterView, type CharacterSpec, type ItemSpec, type MaterialSpec, ty
 import { propCanvas } from './prop'
 import type { MapAssets } from './map'
 import { WALL_ROLES, wallSlots } from './wall'
-import { tilesetCanvas } from './tileset'
+import { tilesetSampleCanvas } from './tileset'
 import { requestSteps, STEPS, type StepDef, type StepId } from './steps'
 import { QUARTER_CHARACTER_ELEVATION, quarterCharacterReference, type QuarterCharacterGeometry } from './stickFigure'
 import { isLimblessSkeleton } from './templates'
@@ -608,15 +608,16 @@ function materialRequests(spec: MaterialSpec, steps: readonly StepDef[], camera:
 
 export function tilesetDesignPrompt(spec: TilesetSpec, _camera: CameraView): string {
   const s = spec.tileset
-  const [w, h] = tilesetCanvas(s)
+  const [w, h] = tilesetSampleCanvas(s)
   const describe = (key: 'upper' | 'lower'): string => s[key].source === 'words' ? s[key].description : `finished material ${s[key].name}; use the attached ${key}-ref.png first tile`
   const style = materialStylePrompt(spec)
   return [
     `Create ONE sample sheet of an upper-material island on a lower-material field. Follow tileset-ref.png: same island mask, cells, orientation and placement, including every edge type. BLUE in the guide is the UPPER material, GREY is the LOWER material, BLACK marks the guide grid. Replace guide colours with the requested materials; do not paint the grid. No extra cells, labels or border.`,
     `Use a square or standard portrait/landscape canvas. Center the complete reference frame as one clearly bounded sample area, preserving its ${w}:${h} aspect ratio and all cells. Leave padding outside that area transparent or one flat background colour distinct from both materials. Do not stretch the sample to fill the canvas. The sample will be cropped and resampled to ${w}x${h} logical pixels; one tile is ${s.tileSize}px wide. Hard solid logical pixels only; no anti-aliasing, blur or gradients.`,
     `UPPER: ${describe('upper')}. LOWER: ${describe('lower')}.`,
+    ...(s.variantPatch ? ['The detached 4×4 patch to the right is entirely UPPER material. Keep the transparent gap shown in the guide. Vary the placement of the small marks between patch tiles and keep their edges consistent.'] : []),
     `LAYOUT: ${s.layout === 16 ? '16 four-corner masks; NW=1 NE=2 SE=4 SW=8' : '47 normalized eight-neighbour blob masks, with inner corners; N=1 NE=2 E=4 SE=8 S=16 SW=32 W=64 NW=128. A diagonal is connected only if both adjacent sides are connected'}. Show every mask in this ONE sheet. Matching edges of every reusable tile must have exactly the same pixels.`,
-    `VIEW: ${s.view === 'quarter' ? '2:1 isometric diamonds, height tile width/2; keep everything outside the diamond field transparent, including the sample corners' : s.view === 'side' ? 'side view: ground surface and its edge only, no underground cross-section, walls extending upward or floating objects; fill the sample rectangle opaquely' : 'top-down terrain surface; fill the sample rectangle opaquely'}. Flat even light. No outline.`,
+    `VIEW: ${s.view === 'quarter' ? '2:1 isometric diamonds, height tile width/2; keep everything outside the diamond field transparent, including the sample corners' : s.view === 'side' ? 'side view: ground surface and its edge only, no underground cross-section, walls extending upward or floating objects; fill the guide cells opaquely' : 'top-down terrain surface; fill the guide cells opaquely'}. Flat even light. No outline.`,
     subjectLine(spec), keepLine(spec), ...(style === null ? [] : [style]), ...styleRefLine(spec),
     `PALETTE: ONLY ${spec.criteria.palette.colors.join(', ')}. Use the supplied material palettes and preserve their texture character.`
   ].join('\n')

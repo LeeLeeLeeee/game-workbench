@@ -6,6 +6,7 @@ import { isMapSettings, readMapOutput, type MapSettings, type MapV2 } from '../.
 import { readAssetInfo } from '../assets/layout'
 import { readRegistration } from '../assets/registrationState'
 import { registrationJson } from '../assets/registrationOutput'
+import { readTilesetVariants } from '../../shared/maker/tileset'
 import { usedWallNames } from '../../shared/maker/roomWalls'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { registeredDirectory } from '../assets/registeredDirectory'
@@ -53,6 +54,11 @@ function revision(game: string, { kind, name }: Material): string | null {
     if (!isRecord(meta)) return null
     const images = kind === 'wall' ? ['walls.png', 'walls-low.png'] :
       meta.layout === 47 ? ['tiles.png', 'lower.png'] : ['tiles.png']
+    if (kind === 'tileset' && 'variants' in meta) {
+      const variants = readTilesetVariants(meta.variants)
+      if (!variants) return null
+      images.push(variants.file)
+    }
     return hashRoomMaterial(data, ...images.map((image) => readFileSync(file(image))))
   } catch {
     return null

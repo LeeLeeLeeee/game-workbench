@@ -86,12 +86,30 @@ export function roomResources(game: string, settings: MapSettings,
       const lowerBytes = meta.layout === 47 ? readFileSync(file(from, 'lower.png')) : null
       const lowerImage = lowerBytes ? PNG.sync.read(lowerBytes) : images[0]
       if (lowerImage.width !== w || lowerImage.height !== h) throw new Error()
-      tiles[name] = {
+      const bytes = [metadata, atlasBytes]
+      if (lowerBytes) bytes.push(lowerBytes)
+      const decoded: (typeof tiles)[string] = {
         layout: meta.layout, upper: '', lower: '', lowerImage: pixels(lowerImage),
         tiles: Object.fromEntries(Object.entries(images).map(([mask, image]) => [mask, pixels(image)]))
       }
-      materialRevisions.tilesets[name] = lowerBytes
-        ? hashRoomMaterial(metadata, atlasBytes, lowerBytes) : hashRoomMaterial(metadata, atlasBytes)
+      if (meta.variants) {
+        const { file: stripFile, upper, lower, weights } = meta.variants
+        const stripBytes = readFileSync(file(from, stripFile))
+        const strip = PNG.sync.read(stripBytes)
+        if (strip.width !== (upper + lower) * w || strip.height !== h) throw new Error()
+        const slice = (start: number, count: number) => Array.from({ length: count }, (_, index) => {
+          const image = new PNG({ width: w, height: h })
+          PNG.bitblt(strip, image, (start + index) * w, 0, w, h, 0, 0)
+          return pixels(image)
+        })
+        decoded.variants = {
+          upper: { images: slice(0, upper), weights: weights.upper },
+          lower: { images: slice(upper, lower), weights: weights.lower }
+        }
+        bytes.push(stripBytes)
+      }
+      tiles[name] = decoded
+      materialRevisions.tilesets[name] = hashRoomMaterial(...bytes)
       if (state === 'needs_review') tilesetReviews.push(name)
       if (!declared.has(name) || unusedTilesets.includes(name)) continue
       const materials = raw.materials ?? (spec?.kind === 'tileset' && state === 'done'

@@ -86,7 +86,7 @@ export interface MaterialRegistrationPreview {
   keepApproval?: string
   keepProblem?: string
   replaceProblem?: string
-  nextAction?: 'review-room-passage' | 'restore-character-basis'
+  nextAction?: 'review-room-passage' | 'restore-character-basis' | 'update-workbench'
   journal?: string
   conflict?: MaterialRecoveryConflict
 }

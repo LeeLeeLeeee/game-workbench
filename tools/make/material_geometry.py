@@ -27,6 +27,16 @@ def fits_check(img, settings):
     return {"id": "fits", "ok": ok, "detail": f"그림 {img.shape[1]}×{img.shape[0]}px, 기준 {expected}"}
 
 
+def variant_minimum(interior_pixels):
+    import math
+    return max(4, math.ceil(interior_pixels * .015))
+
+
+def variant_difference(first, second):
+    import numpy as np
+    return int((np.abs(first.astype(np.int16) - second).max(-1) >= 8).sum())
+
+
 def seam_scores(tile, repeat="both"):
     """Wrap bond vs the 75th percentile of interior bond means, in RGB units (0–255).
 
