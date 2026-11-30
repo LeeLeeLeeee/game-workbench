@@ -1,9 +1,9 @@
 import { mapCanvas, mapCellPosition, mapTileHeight, type MapSettings, type MapV2 } from './map'
-import { diamondPixel, normalizeBlob, type TilesetLayout } from './tileset'
+import { chooseTilesetVariant, diamondPixel, normalizeBlob, type TilesetLayout, type TilesetSide } from './tileset'
 import rules from './tilesetRules.json'
 
 export interface RoomImage { width: number; height: number; data: Uint8Array }
-export interface RoomTiles { upper: string; lower: string; layout: TilesetLayout; tiles: Record<number, RoomImage>; lowerImage: RoomImage }
+export interface RoomTiles { upper: string; lower: string; layout: TilesetLayout; tiles: Record<number, RoomImage>; lowerImage: RoomImage; variants?: Record<TilesetSide, { images: RoomImage[]; weights: number[] }> }
 
 export function roomImage(width: number, height: number): RoomImage {
   return { width, height, data: new Uint8Array(width * height * 4) }
@@ -35,6 +35,12 @@ const corners = [{ dx: -1, dy: -1, bit: 1 }, { dx: 0, dy: -1, bit: 2 }, { dx: 0,
 const pairKey = (ids: Iterable<string>): string => JSON.stringify([...new Set(ids)].sort())
 const upperTile = (set: RoomTiles): RoomImage => set.tiles[set.layout === 47 ? 255 : 15]
 
+function pureTile(set: RoomTiles, side: TilesetSide, seed: number, x: number, y: number): RoomImage {
+  const variants = set.variants?.[side]
+  const index = variants ? chooseTilesetVariant(seed, x, y, variants.weights) : 0
+  return variants?.images[index - 1] ?? (side === 'upper' ? upperTile(set) : set.lowerImage)
+}
+
 /** Python sorts strings by code point, including characters outside the BMP. */
 function terrainOrder(a: string, b: string): number {
   let offset = 0
@@ -49,7 +55,7 @@ function terrainOrder(a: string, b: string): number {
 }
 
 /** Mirrors tools/make/map_geometry.py::render_ground. The parity test covers both implementations. */
-export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrain' | 'terrains'>, sets: readonly RoomTiles[]): {
+export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrain' | 'terrains'> & Partial<Pick<MapV2, 'seed'>>, sets: readonly RoomTiles[]): {
   image: RoomImage; missingTilesets: MapV2['missingTilesets']; junctions: number
 } {
   const [width, height] = mapCanvas(settings)
@@ -57,7 +63,8 @@ export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrai
   const w = settings.tileSize, h = mapTileHeight(settings)
   const image = roomImage(width, height)
   const hidden = new Set(map.terrains.filter((t) => t.draw === false).map((t) => t.id))
-  const pairs = new Map<string, RoomTiles>(), pure = new Map<string, RoomImage>()
+  const pairs = new Map<string, RoomTiles>(), pure = new Map<string, { set: RoomTiles; side: TilesetSide }>()
+  const seed = map.seed ?? 1
   const blocks = new Map<string, RoomImage>()
   const mask = Array.from({ length: w * h }, (_, i) => settings.view !== 'quarter' || diamondPixel(i % w, Math.floor(i / w), w, h))
   for (const t of map.terrains) {
@@ -69,8 +76,8 @@ export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrai
   for (const set of sets) {
     const key = pairKey([set.upper, set.lower])
     if (!pairs.has(key)) pairs.set(key, set)
-    if (!pure.has(set.upper)) pure.set(set.upper, upperTile(set))
-    if (!pure.has(set.lower)) pure.set(set.lower, set.lowerImage)
+    if (!pure.has(set.upper)) pure.set(set.upper, { set, side: 'upper' })
+    if (!pure.has(set.lower)) pure.set(set.lower, { set, side: 'lower' })
   }
 
   const coords = (x: number, y: number): number => Math.min(rows - 1, Math.max(0, y)) * cols + Math.min(cols - 1, Math.max(0, x))
@@ -122,7 +129,16 @@ export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrai
       const id = map.terrain[y][x], block = blocks.get(id)!
       const [left, top] = mapCellPosition(settings, x, y)
       if (hidden.size) footprint(left, top, (i) => { field[i] = 255 })
-      if (!hidden.has(id)) compositeRoomImage(image, blocked.has(y * cols + x) ? block : pure.get(id) ?? block, left, top)
+      if (hidden.has(id)) continue
+      const material = pure.get(id)
+      let tile = block
+      if (material && !blocked.has(y * cols + x)) {
+        const { set, side } = material
+        const useVariant = set.layout === 47 && set.variants &&
+          (side === 'lower' || adjacent(x, y).every((neighbor) => neighbor === id))
+        tile = useVariant ? pureTile(set, side, seed, x, y) : side === 'upper' ? upperTile(set) : set.lowerImage
+      }
+      compositeRoomImage(image, tile, left, top)
     }
   }
   if (!hidden.size) for (let i = 0; i < field.length; i++) field[i] = image.data[i * 4 + 3]
@@ -174,7 +190,9 @@ export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrai
           clear(left, top)
           if (ids.every((id) => hidden.has(id))) continue
         }
-        compositeRoomImage(layer, hasHidden && unique.size > 1 ? stripHidden(set, bitmask) : set.tiles[bitmask], left, top)
+        const tile = unique.size === 1 && set.variants ? pureTile(set, bitmask === 15 ? 'upper' : 'lower', seed, x, y)
+          : hasHidden && unique.size > 1 ? stripHidden(set, bitmask) : set.tiles[bitmask]
+        compositeRoomImage(layer, tile, left, top)
       }
     }
     for (let i = 0; i < field.length; i++) layer.data[i * 4 + 3] = Math.min(layer.data[i * 4 + 3], field[i])

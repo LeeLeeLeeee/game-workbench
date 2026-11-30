@@ -2,6 +2,7 @@ import type { MapV2 } from './map'
 import type { Point } from './projection'
 import type { RoomPlacement } from './room'
 import type { RoomImage } from './roomGround'
+import wallRules from './wallRules.json'
 
 export interface RoomWallSet {
   displayName?: string
@@ -37,17 +38,21 @@ export function roomWallPiece(mask: number, set: Pick<RoomWallSet, 'masks' | 'fa
 
 const framedCells = (exits: WallExit[]) => exits.filter((exit) => exit.frame || exit.openFrame).map(({ cell }) => cell)
 
+function wallMask(walls: MapV2['walls'], frames: Set<string>, x: number, y: number) {
+  let mask = 0
+  for (const [dx, dy, bit] of neighbors) {
+    const nx = x + dx, ny = y + dy
+    if (walls[ny]?.[nx] === walls[y][x] || frames.has(cellKey([nx, ny]))) mask |= bit
+  }
+  return mask
+}
+
 function pieceAt(walls: MapV2['walls'], sets: RoomWallSets, frames: Set<string>, x: number, y: number) {
   const key = walls[y][x]
   if (key === null) return { index: -1, fallback: false }
   const name = wallName(key)
   if (!Object.hasOwn(sets, name)) return
-  let mask = 0
-  for (const [dx, dy, bit] of neighbors) {
-    const nx = x + dx, ny = y + dy
-    if (walls[ny]?.[nx] === key || frames.has(cellKey([nx, ny]))) mask |= bit
-  }
-  return roomWallPiece(mask, sets[name])
+  return roomWallPiece(wallMask(walls, frames, x, y), sets[name])
 }
 
 export function roomWallFallbacks(room: Pick<MapV2, 'walls' | 'wallPieces' | 'exits'>, sets: RoomWallSets): Point[] {
@@ -61,7 +66,40 @@ export function roomWallFallbacks(room: Pick<MapV2, 'walls' | 'wallPieces' | 'ex
   return cells
 }
 
-/** Refresh set heights and replace pieces that no longer exist in the installed set. */
+const sixPieceRules = {
+  masks: Object.fromEntries(wallRules.pieces.slice(0, 6).map(([, mask], index) => [mask, index])),
+  fallback: wallRules.fallback
+}
+
+export function roomWallOverrides(room: RoomPlacement, sets: RoomWallSets, before = room): Point[] {
+  const saved = new Set(before.wallPieceOverrides?.map(cellKey))
+  const frames = new Set(framedCells(room.exits).map(cellKey))
+  const expanded = new Set(Object.entries(sets).filter(([, set]) =>
+    set.fallback === wallRules.fallback && wallRules.pieces.every(([, mask], index) => set.masks[Number(mask)] === index)
+  ).map(([name]) => name))
+  const cells: Point[] = []
+  room.walls.forEach((row, y) => row.forEach((wall, x) => {
+    if (wall === null) return
+    const cell: Point = [x, y]
+    const index = room.wallPieces[y][x]
+    const unchanged = wall === before.walls[y][x] && index === before.wallPieces[y][x]
+    const chosen = saved.has(cellKey(cell)) && unchanged
+    const name = wallName(wall)
+    const set = Object.hasOwn(sets, name) ? sets[name] : undefined
+    if (!set || (unchanged && before.wallPieceOverrides !== undefined)) {
+      if (chosen) cells.push(cell)
+      return
+    }
+    const mask = wallMask(room.walls, frames, x, y)
+    if (index === roomWallPiece(mask, set).index) return
+    // Old work has no choice record. Recognize the original six-piece defaults in their expanded set.
+    if (unchanged && expanded.has(name) && index === roomWallPiece(mask, sixPieceRules).index) return
+    cells.push(cell)
+  }))
+  return cells
+}
+
+/** Refresh set heights and automatic pieces, preserving valid manual choices. */
 export function refreshRoomWalls(room: RoomPlacement, sets: RoomWallSets): RoomPlacement {
   if (room.view !== 'quarter' || !room.wallSets.length) return room
   const frames = new Set(framedCells(room.exits).map(cellKey))
@@ -69,15 +107,21 @@ export function refreshRoomWalls(room: RoomPlacement, sets: RoomWallSets): RoomP
     const set = sets[wall.name]
     return set ? { name: wall.name, height: set.height, lowHeight: set.lowHeight } : wall
   })
+  const chosen = new Set(roomWallOverrides(room, sets).map(cellKey))
+  const wallPieceOverrides: Point[] = []
   const wallPieces = room.walls.map((row, y) => row.map((wall, x) => {
     if (wall === null) return -1
     const index = room.wallPieces[y][x]
     const name = wallName(wall)
-    if (!Object.hasOwn(sets, name)) return index
-    const sprites = wall.endsWith(':low') ? sets[name].low : sets[name].high
-    return Object.hasOwn(sprites, index) ? index : pieceAt(room.walls, sets, frames, x, y)?.index ?? index
+    const set = Object.hasOwn(sets, name) ? sets[name] : undefined
+    const sprites = wall.endsWith(':low') ? set?.low : set?.high
+    if (chosen.has(cellKey([x, y])) && (!sprites || Object.hasOwn(sprites, index))) {
+      wallPieceOverrides.push([x, y])
+      return index
+    }
+    return pieceAt(room.walls, sets, frames, x, y)?.index ?? index
   }))
-  return { ...room, wallSets, wallPieces }
+  return { ...room, wallSets, wallPieces, wallPieceOverrides }
 }
 
 function updateWalls(room: RoomPlacement, changes: WallCell[], sets: RoomWallSets): RoomPlacement {

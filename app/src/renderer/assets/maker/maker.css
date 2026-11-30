@@ -2174,3 +2174,8 @@
 .mk-registration-pictures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-block: 8px; }
 .mk-registration-pictures figure { display: grid; justify-items: center; gap: 4px; margin: 0; text-align: center; }
 .mk-registration-pictures img { width: 100%; height: 88px; object-fit: contain; image-rendering: pixelated; background: var(--midnight); }
+
+.mk-tileset-weights { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.mk-tileset-weights label { display: grid; grid-template-columns: 36px auto; align-items: center; gap: 4px; }
+.mk-tileset-weights label svg { grid-row: span 2; width: 36px; height: 36px; image-rendering: pixelated; }
+.mk-tileset-weights input { width: 88px; }

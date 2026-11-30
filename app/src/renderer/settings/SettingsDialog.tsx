@@ -46,6 +46,12 @@ function heightProblem({ tileSize, characterHeightRatio }: MakeForm): string | n
   return characterHeightRatio === '' || !validTileSize(Number(tileSize)) ? null : characterHeightProblem(Number(tileSize), Number(characterHeightRatio))
 }
 
+function heightDifference(height: number, reference: number, label: string): string {
+  const difference = Math.round((height - reference) * 10) / 10
+  if (difference === 0) return `${label}과 같음`
+  return `${label}보다 ${Math.abs(difference)}px ${difference > 0 ? '큼' : '작음'}`
+}
+
 const SETTINGS_TABS: readonly { id: SettingsTab; label: string }[] = [{ id: 'game', label: '게임' }, { id: 'agent', label: '에이전트' }, { id: 'palette', label: '게임 팔레트' }]
 /** The sentences the fields used to carry, behind the window's "?" (Settings.dc.html). */
 const SETTINGS_HELP: readonly string[] = [
@@ -92,6 +98,10 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
     .filter((ratio) => validHumanHeight(ratio * tile))
   const ratio = make?.characterHeightRatio ? Number(make.characterHeightRatio) : null
   const rawHeight = ratio === null ? TEMPLATE_HUMAN_HEIGHT : tile * ratio
+  const referenceHeight = evenCharacterHeight(rawHeight)
+  const averageHeight = characters.length === 0 ? null
+    : Math.round(characters.reduce((sum, character) => sum + character.height, 0) / characters.length * 10) / 10
+  const showComparison = !makeProblem && !sizeProblem
   const ratioRange = `${ratios[0]}~${ratios.at(-1)}배`
   const tileHeightProblem = sizeProblem !== null && makeProblem === null
     ? `한 칸 ${tile}px에 기준 키 ${ratio}배를 쓰면 사람 키가 ${rawHeight}px입니다. 기준 키를 ${ratioRange}로 바꾸거나 기본값을 고르세요.`
@@ -325,11 +335,16 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
               </select>
               <div id={`${id}-character-height-help`} className="field-help" aria-live="polite">
                 <p>{sizeProblem ?? `기본 사람 ${TEMPLATE_HUMAN_HEIGHT}px은 한 칸 너비의 ${formatHeightRatio(TEMPLATE_HUMAN_HEIGHT, tile)}입니다. 배수는 새 두 발 템플릿에 적용합니다.`}</p>
-                {!makeProblem && !sizeProblem && evenCharacterHeight(rawHeight) < TEMPLATE_HUMAN_HEIGHT &&
+                {showComparison && referenceHeight < TEMPLATE_HUMAN_HEIGHT &&
                   <p>{SMALL_CHARACTER_HEIGHT_NOTICE}</p>}
+                {showComparison && averageHeight !== null &&
+                  <p>등록 캐릭터 평균 {averageHeight}px · 사람 기준 키 {referenceHeight}px ({heightDifference(referenceHeight, averageHeight, '평균')})</p>}
                 {characters.length > 0 && <details>
                   <summary>등록 캐릭터의 키 보기 ({characters.length})</summary>
-                  <ul>{characters.map((character) => <li key={character.name}>{character.title} · {character.height}px · {formatHeightRatio(character.height, tile)}</li>)}</ul>
+                  <ul>{characters.map((character) => <li key={character.name}>
+                    {character.title} · {character.height}px · {formatHeightRatio(character.height, tile)}
+                    {showComparison && ` · ${heightDifference(character.height, referenceHeight, '기준')}`}
+                  </li>)}</ul>
                 </details>}
               </div>
             </div>

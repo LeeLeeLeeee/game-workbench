@@ -110,6 +110,7 @@ export const IPC = {
   makerPresets: 'wb:maker-presets',
   makerSavePreset: 'wb:maker-save-preset',
   makerGameSettings: 'wb:maker-game-settings',
+  makerSaveTilesetWeights: 'wb:maker-save-tileset-weights',
   makerSaveGameSettings: 'wb:maker-save-game-settings',
   makerPoses: 'wb:maker-poses',
   makerSavePose: 'wb:maker-save-pose',

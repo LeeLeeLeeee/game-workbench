@@ -6,7 +6,7 @@ import { isRecord } from '../../shared/validators'
 import { toolEnv } from '../agents/executable'
 import { getGame } from '../config'
 import { handle, type MainContext } from '../context'
-import { createRoom, keepRoomDraft, makeRoomScene, openRoom, publishRoom, saveRoom } from './roomEditor'
+import { createRoom, keepRoomDraft, makeRoomScene, publishRoom, saveRoom, viewRoom } from './roomEditor'
 
 async function legacyPaintReader() {
   const repo = dirname(app.getAppPath())
@@ -24,8 +24,8 @@ async function legacyPaintReader() {
 
 export function registerRoomIpc(ctx: MainContext): void {
   handle('makerRoomOpen', async (gameId, room, draft, choice) => {
-    const result = openRoom(getGame(gameId).path, room, draft, await legacyPaintReader(), choice)
-    if (draft) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    const result = viewRoom(getGame(gameId).path, room, draft, await legacyPaintReader(), choice)
+    if (draft && !('readOnly' in result)) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
   handle('makerRoomCreate', (gameId, source, room, size, displayName, copyPerimeter) => {

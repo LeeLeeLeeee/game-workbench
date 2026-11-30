@@ -7,6 +7,7 @@ The confirmed 04 picture is never changed. The shared rules table defines both l
 """
 import argparse
 import fcntl
+import hashlib
 from collections import Counter, defaultdict
 from io import BytesIO
 import json
@@ -21,8 +22,9 @@ from PIL import Image
 
 import status
 from kinds import finalize
+from material_geometry import variant_difference, variant_minimum
 from pixel import load_rgba
-from tileset_geometry import RULES, alpha_check, canvas, entries, fits_check, island_size, mask_at, material_id, neighbour_pairs, position, tile_mask, tile_size
+from tileset_geometry import RULES, alpha_check, canvas, entries, fits_check, island_size, mask_at, material_id, neighbour_pairs, patch_positions, position, tile_mask, tile_size, valid_variants, valid_variant_weights
 
 STEP = "05-tileset"
 
@@ -102,6 +104,108 @@ def edge_pairs(settings, direction):
     return np.full(w, h - 1), np.arange(w), np.zeros(w, int), np.arange(w)
 
 
+def tile_interior(settings):
+    interior = tile_mask(settings)
+    for direction in ("right", "bottom"):
+        ay, ax, by, bx = edge_pairs(settings, direction)
+        interior[ay, ax] = False
+        interior[by, bx] = False
+    return interior
+
+
+def extra_tiles(sample, tiles, lower, settings, out, colors):
+    if settings["layout"] == 47 and not settings.get("variantPatch"):
+        return {}, None
+    w, h = tile_size(settings)
+    cols, rows = island_size(settings)
+    layout = settings["layout"]
+    positions = {side: [] for side in ("upper", "lower")}
+    for y in range(rows):
+        for x in range(cols):
+            mask = mask_at(layout, x, y)
+            if layout == 16 and mask == 15:
+                positions["upper"].append(position(settings, x, y))
+            elif mask == (0 if layout == 16 else None):
+                positions["lower"].append(position(settings, x, y))
+    size = RULES["variants"]["patchSize"]
+    positions["upper"].extend(px for i, px in enumerate(patch_positions(settings))
+                              if 0 < i % size < size - 1 and 0 < i // size < size - 1)
+    interior = tile_interior(settings)
+    minimum = variant_minimum(int(interior.sum()))
+    limit = RULES["variants"]["limit"]
+    variants = {}
+    for side, base in (("upper", tiles[-1]), ("lower", lower)):
+        candidates = [sample[y:y + h, x:x + w] for x, y in positions[side]]
+        manual = out / f"{side}-variants.png"
+        if manual.is_file():
+            try:
+                strip = load_rgba(manual)
+            except (OSError, ValueError):
+                return {}, f"{manual.name} 그림을 읽을 수 없습니다."
+            count = strip.shape[1] // w
+            if (not 1 <= count <= limit or strip.shape != (h, count * w, 4)
+                    or not np.array_equal(strip[..., 3], np.tile(tile_mask(settings), (1, count)) * 255)
+                    or not finalize.palette_check(colors, strip)["ok"]):
+                return {}, f"{manual.name}의 칸 크기·투명 영역·팔레트를 확인하세요."
+            candidates = [strip[:, i * w:(i + 1) * w] for i in range(count)] + candidates
+        base_colors = base[interior, :3]
+        accepted = []
+        for candidate in candidates:
+            candidate_colors = candidate[interior, :3]
+            if variant_difference(candidate_colors, base_colors) < minimum:
+                continue
+            if any(variant_difference(candidate_colors, old[interior, :3]) < minimum for old in accepted):
+                continue
+            tile = base.copy()
+            tile[interior] = candidate[interior]
+            accepted.append(tile)
+            if len(accepted) == limit:
+                break
+        variants[side] = accepted
+    return variants, None
+
+
+def default_variant_weights(count):
+    # The base receives three fifths of the weight. Double the units for odd counts.
+    variant_weight = 1 if count % 2 == 0 else 2
+    return [max(1, 3 * count * variant_weight // 2)] + [variant_weight] * count
+
+
+def variant_metadata(out, variants, strip):
+    counts = {side: len(tiles) for side, tiles in variants.items()}
+    saved = out / "variant-weights.json"
+    current = status.read_json(saved) if saved.exists() else {}
+    digest = hashlib.sha256(strip.tobytes()).hexdigest()
+    weights = {side: current.get("weights", {}).get(side) if current.get("strip") == digest else None for side in counts}
+    return {"file": "variants.png", **counts,
+            "weights": {side: weights[side] if valid_variant_weights(weights[side], count) else default_variant_weights(count)
+                        for side, count in counts.items()}}
+
+
+def save_weights(d, edit):
+    _, spec, _, state, _ = status.load(d)
+    step = state["steps"].get(STEP)
+    if spec.get("kind") != "tileset" or not step or step["state"] != "needs_review" or step["attempt"] != edit.get("attempt"):
+        raise status.Stop("마무리 결과가 바뀌었습니다. 다시 열어 비율을 확인하세요.")
+    meta_path = d / "tileset.json"
+    meta = status.read_json(meta_path)
+    variants = meta.get("variants")
+    strip = load_rgba(d / "variants.png")
+    expected = edit.get("expected")
+    weights = edit.get("weights")
+    if not valid_variants(variants) or variants["weights"] != expected:
+        raise status.Stop("저장된 비율이 바뀌었습니다. 마무리 결과를 다시 열어 확인하세요.")
+    w, h = tile_size(spec["tileset"])
+    if strip.shape != (h, (variants["upper"] + variants["lower"]) * w, 4):
+        raise status.Stop("바닥 변형 그림의 크기가 맞지 않습니다. 마무리를 다시 요청하세요.")
+    if not isinstance(weights, dict) or set(weights) != {"upper", "lower"} or not valid_variants({**variants, "weights": weights}):
+        raise status.Stop("재질마다 하나 이상의 타일에 1 이상을 입력하세요. 비율의 합은 4,294,967,295 이하여야 합니다.")
+    status.write_json_atomic(d / STEP / "variant-weights.json", {
+        "version": 1, "strip": hashlib.sha256(strip.tobytes()).hexdigest(), "weights": weights,
+    })
+    status.write_json_atomic(meta_path, {**meta, "variants": {**variants, "weights": weights}})
+
+
 def harmonize(tiles, lower, settings):
     """Union touching edge pixels; keep the most frequent existing palette colour in each class."""
     arrays = {**dict(enumerate(tiles)), -1: lower}
@@ -179,11 +283,7 @@ def masks_check(tiles, lower, settings, d):
     yy, xx = np.mgrid[:h, :w]
     u = (xx + .5) / w + (yy + .5) / h - .5 if settings["view"] == "quarter" else (xx + .5) / w
     v = (yy + .5) / h - (xx + .5) / w + .5 if settings["view"] == "quarter" else (yy + .5) / h
-    interior = tile_mask(settings).copy()
-    for direction in ("right", "bottom"):
-        ay, ax, by, bx = edge_pairs(settings, direction)
-        interior[ay, ax] = False
-        interior[by, bx] = False
+    interior = tile_interior(settings)
     upper, bottom = material_colours(tiles, lower, settings, d, interior)
     if not upper or not bottom:
         return {"id": "masks", "ok": False, "detail": "두 재질의 색을 구별할 수 없습니다. 위·아래 재질을 다른 색으로 그리세요."}
@@ -314,9 +414,19 @@ def run(d):
                       "shape": "ISOMETRIC" if settings["view"] == "quarter" else "SQUARE", "layout": "DIAMOND_DOWN" if settings["view"] == "quarter" else "STACKED",
                       "terrain": 0, "emptyTerrain": -1, "peeringBits": [{"bit": b["bit"], "name": b["godotQuarter" if settings["view"] == "quarter" else "godot"]} for b in bits]},
             "lower": "lower.png" if settings["layout"] == 47 else None}
-    exports = ((d / "tiles.png", atlas), (d / "lower.png", lower),
+    variants, variant_problem = extra_tiles(sample, tiles, lower, settings, out, colors)
+    if variant_problem:
+        checks = [input_check, *picture, {"id": "variants", "ok": False, "detail": variant_problem}]
+        finalize.record_checks(d, STEP, "failed", checks, message=variant_problem)
+        return 1
+    extra = [tile for side in ("upper", "lower") for tile in variants.get(side, [])]
+    exports = [(d / "tiles.png", atlas), (d / "lower.png", lower),
                (out / "review/island.png", assemble(tiles, lower, settings)),
-               (out / "review/harmonized.png", harmonized_picture(tiles, lower, settings, audit)))
+               (out / "review/harmonized.png", harmonized_picture(tiles, lower, settings, audit))]
+    if extra:
+        strip = np.concatenate(extra, axis=1)
+        meta["variants"] = variant_metadata(out, variants, strip)
+        exports.append((d / "variants.png", strip))
     derived_lower = None
     if settings["layout"] == 16 and saved_lower is not None:
         with BytesIO() as png:
@@ -344,6 +454,8 @@ def run(d):
     status.write_json_atomic(audit_file, audit)
     for path, img in exports:
         Image.fromarray(img).save(path)
+    if not extra:
+        (d / "variants.png").unlink(missing_ok=True)
     status.write_json_atomic(d / "tileset.json", meta)
     aseprite = d / "tiles.aseprite"
     try:
@@ -358,6 +470,8 @@ def run(d):
                {"file": f"{STEP}/review/harmonized.png", "label": "맞춘 경계 표시"}]
     if aseprite.exists():
         outputs.append({"file": "tiles.aseprite", "label": "타일 편집 파일"})
+    if extra:
+        outputs.append({"file": "variants.png", "label": "바닥 타일 변형"})
     ase_only = not ase_ok and all(c["ok"] for c in checks if c["id"] != "aseprite")
     finalize.record_checks(d, STEP, "needs_review", checks, outputs,
                            message="편집 파일을 저장하지 못했습니다. 편집 도구를 확인하고 마무리를 다시 요청하세요." if ase_only else None)
@@ -368,12 +482,24 @@ def run(d):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("asset_dir", type=Path)
-    asset_dir = ap.parse_args().asset_dir
+    ap.add_argument("--save-weights", action="store_true", help="Read the weight edit from stdin.")
+    args = ap.parse_args()
+    asset_dir = args.asset_dir
     # The patch tool takes the same directory lock before calling run().
     directory = os.open(asset_dir, os.O_RDONLY)
     try:
         fcntl.flock(directory, fcntl.LOCK_EX)
-        result = run(asset_dir)
+        if args.save_weights:
+            edit = json.load(sys.stdin)
+            if not isinstance(edit, dict):
+                raise status.Stop("바닥 변형 비율을 읽을 수 없습니다.")
+            save_weights(asset_dir, edit)
+            result = 0
+        else:
+            result = run(asset_dir)
+    except (status.Stop, OSError, ValueError) as error:
+        print(str(error), file=sys.stderr)
+        result = 1
     finally:
         os.close(directory)
     sys.exit(result)

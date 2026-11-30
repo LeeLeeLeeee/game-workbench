@@ -3,7 +3,7 @@ import { PNG } from 'pngjs'
 import { MAP_ASSET_FIELDS, fitsMap, mapAssetChoices, readMapOutput, type MapAssets, type MapSettings, type MapTerrain } from '../../shared/maker/map'
 import { isRecord } from '../../shared/validators'
 import { isPropFix, propCanvas, propFixProblem } from '../../shared/maker/prop'
-import { readTilesetOutput, tileDimensions, type TilesetSettings } from '../../shared/maker/tileset'
+import { readTilesetOutput, tileDimensions, type TilesetOutput, type TilesetSettings } from '../../shared/maker/tileset'
 import type { MakeAssetRepo, MakeMediaPort, RegisteredMapMaterialReader } from './ports'
 
 export type MapAssetSources = Pick<MakeAssetRepo, 'listChars' | 'readSpec' | 'readStatus' | 'readJson'> & Pick<MakeMediaPort, 'readImage'>
@@ -63,17 +63,21 @@ function hasRegisteredMaterial(store: RegisteredMapMaterialReader, name: string,
     if (!isRecord(raw) || (raw.layout !== 16 && raw.layout !== 47)) return false
     const material = { source: 'words', description: '' } as const
     const settings: TilesetSettings = { tileSize: map.tileSize, view: map.view, layout: raw.layout, upper: material, lower: material }
-    return readTilesetOutput(raw, settings) !== null && tilesetImagesMatch(settings, image)
+    const output = readTilesetOutput(raw, settings)
+    return output !== null && tilesetImagesMatch(output, image)
   } catch {
     return false
   }
 }
 
-function tilesetImagesMatch(settings: TilesetSettings, image: (file: string) => PNG | null): boolean {
-  const [w, h] = tileDimensions(settings)
+function tilesetImagesMatch({ tileWidth: w, tileHeight: h, layout, variants }: TilesetOutput, image: (file: string) => PNG | null): boolean {
   const atlas = image('tiles.png')
-  if (atlas?.width !== 8 * w || atlas.height !== Math.ceil(settings.layout / 8) * h) return false
-  if (settings.layout === 16) return true
+  if (atlas?.width !== 8 * w || atlas.height !== Math.ceil(layout / 8) * h) return false
+  if (variants) {
+    const strip = image(variants.file)
+    if (strip?.width !== w * (variants.upper + variants.lower) || strip.height !== h) return false
+  }
+  if (layout === 16) return true
   const lower = image('lower.png')
   return lower?.width === w && lower.height === h
 }
@@ -173,8 +177,9 @@ export function listMapAssets(store: MapAssetSources, names = store.listChars())
       if (!spec) continue
       const steps = store.readStatus(name)?.steps
       const tileState = steps?.['05-tileset']?.state
-      if (spec.kind === 'tileset' && ready(tileState) && readTilesetOutput(store.readJson(name, 'tileset.json'), spec.tileset)) {
-        if (!tilesetImagesMatch(spec.tileset, (file) => readImage(name, file))) continue
+      if (spec.kind === 'tileset' && ready(tileState)) {
+        const output = readTilesetOutput(store.readJson(name, 'tileset.json'), spec.tileset)
+        if (!output || !tilesetImagesMatch(output, (file) => readImage(name, file))) continue
         const describe = (key: 'upper' | 'lower'): string => {
           const choice = spec.tileset[key]
           return choice.source === 'words' ? choice.description : store.readSpec(choice.name)?.criteria.description || choice.name

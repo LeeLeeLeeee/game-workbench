@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { inflateSync } from 'node:zlib'
 import { PNG } from 'pngjs'
-import { readMapOutput, type MapV2 } from '../../shared/maker/map'
+import { readMapOutput, unsupportedMapVersion, type MapV2 } from '../../shared/maker/map'
 import { readMaterialOutput } from '../../shared/maker/material'
 import { isCollisionBox, propCanvas, propFixProblem, propPoint, type PropSettings } from '../../shared/maker/prop'
 import { readTilesetOutput } from '../../shared/maker/tileset'
@@ -217,6 +217,18 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       if (state.journal) return { preview: { ...preview, state: 'recovery-needed', reason: state.reason, journal: state.journal } }
       throw new Error(state.reason)
     }
+    const mapVersionChecks = new Map<string, string | null>()
+    if (spec.kind === 'map') {
+      for (const path of [maker + '/05-map/placement.json', maker + '/map.json', dir + '/map.json']) {
+        const bytes = registrationBytes(game, path)
+        mapVersionChecks.set(path, bytes === null ? null : sha256(bytes))
+        if (bytes === null) continue
+        let data: unknown
+        try { data = JSON.parse(bytes.toString('utf8')) } catch { continue }
+        const reason = unsupportedMapVersion(data)
+        if (reason) return { preview: { ...preview, reason, nextAction: 'update-workbench' } }
+      }
+    }
     const previous = 'record' in state ? state.record : undefined
     if (previous?.preservedBackups?.length) preview.backups = registrationBackups(previous)
     if (!hasV2Registration(spec.kind, job.steps.at(-1)?.id) || view.fileProblem || view.stale || job.broken || !job.started ||
@@ -409,6 +421,12 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       version: 1, sourceId: record.sourceId, registrationId: record.registrationId
     }))
     const finish = (): PlannedRegistration => {
+      for (const [path, hash] of mapVersionChecks) {
+        const replacement = writes.find((write) => dir + '/' + write.path === path)
+        const expected = replacement ? replacement.before : checked.has(path) ? checked.get(path) : hash
+        if (expected !== hash) throw new Error(`등록을 준비한 뒤 파일이 바뀌었습니다: ${path}`)
+        if (!replacement) checked.set(path, hash)
+      }
       const checks = [...checked].map(([path, hash]) => ({ path, hash }))
       if (preview.state === 'migrate' || preview.state === 'repair' || adopting || replacingPreserved || preview.replacesReferencedPose || preview.choicePaths?.length) {
         preview.approval = sha256(registrationJsonBytes({ dir, previousHash, files: preview.files, checks, choice,

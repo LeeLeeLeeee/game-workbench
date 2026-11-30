@@ -11,9 +11,10 @@ import * as transfer from '../../src/main/assets/transfer'
 const { registrationPreview } = transfer
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import { TEMPLATE_HUMAN_HEIGHT } from '../../src/shared/maker/kinds'
-import { readMapOutput, writeMapOutput } from '../../src/shared/maker/map'
+import { readMapOutput, writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
 import { paintRoomTerrain, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
 import { paintRoomWalls, resolveRoomWalls } from '../../src/shared/maker/roomWalls'
+import wallRules from '../../src/shared/maker/wallRules.json'
 import { createMakeStore } from '../../src/main/maker/store'
 import { getMake } from '../../src/main/maker/usecases'
 import { sha256File, writeJsonAtomic } from '../../src/main/infra/jsonStore'
@@ -43,6 +44,48 @@ beforeEach(() => {
   copyRoomExample(resolve('.'), game)
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+it.each(['work', 'maker', 'game'] as const)('preserves a version 3 room in the %s file', (source) => {
+  const original = openRoom(game, legacyRoom)
+  original.placement.tilesets.push({ name: roomTiles, upper: lava, lower: floor })
+  expect(saveRoom(game, legacyRoom, randomUUID(), original.revision, original.placement, false).ok).toBe(true)
+  const name = 'new_room'
+  expect(createRoom(game, legacyRoom, name, [8, 9]).ok).toBe(true)
+  const room = openRoom(game, name)
+  const { passCheck, ...confirmed } = room.placement
+  const saved = saveRoom(game, name, randomUUID(), room.revision, confirmed, true)
+  if (!saved.ok) throw new Error(saved.message)
+  const published = publishRoom(game, name, saved.revision)
+  if (!published.ok || !('room' in published)) throw new Error(published.ok ? published.reopenProblem : published.message)
+
+  const paths = {
+    work: placementPath(game, name),
+    maker: join(game, 'art/make', name, 'map.json'),
+    game: join(registeredRoomPath(game, name), 'map.json')
+  }
+  const newer = { ...confirmed, version: 3, heights: [[1]], exits: [{ id: 'east', cell: [7, 0] }] }
+  writeFileSync(paths[source], JSON.stringify(newer, null, 4) + '\n')
+  const bytes = Object.values(paths).map((path) => readFileSync(path))
+  const reason = '지원하지 않는 맵 형식(3판)'
+  const guidance = '이 방 형식을 지원하는 최신 Workbench로 업데이트한 뒤 방을 다시 여세요.'
+  const message = expect.stringContaining(guidance)
+  expect(() => openRoom(game, name)).toThrow(reason)
+  expect(saveRoom(game, name, randomUUID(), published.room.revision, confirmed, false)).toMatchObject({ ok: false, message, draft: '' })
+  expect(publishRoom(game, name, published.room.revision)).toMatchObject({ ok: false, message })
+  expect(makeRoomScene(game, name, published.room.revision, resolve('../godot/addons/workbench_play'))).toMatchObject({ ok: false, message })
+  expect(registrationPreview(game, name)).toMatchObject({ state: 'blocked', reason: message, nextAction: 'update-workbench' })
+  expect(registerMake(game, name)).toMatchObject({ ok: false, message })
+  const todo = makeEntries('g', game, () => null, new Date().toISOString(), false, () => null).find((entry) => entry.char === name)
+  expect(todo).toMatchObject({ place: 'todo', item: { group: 'stopped', short: '막힘', task: message } })
+  expect(todo?.item?.task).not.toContain('등록 미리보기에서 경로를 확인하세요')
+  expect(Object.values(paths).map((path) => readFileSync(path))).toEqual(bytes)
+})
+
+it('does not serialize an unknown map version as a legacy room', () => {
+  const room = openRoom(game, legacyRoom)
+  const newer: unknown = { ...room.placement, version: 3 }
+  expect(() => writeMapOutput(newer as MapOutput, {})).toThrow('지원하지 않는 맵 형식(3판)')
+})
 
 it('uses the game baseline and measures an actor without its transparent frame padding', () => {
   const legacy = openRoom(game, legacyRoom)
@@ -201,6 +244,46 @@ it('allows reading overlapping legacy exits but validates scene creation, saving
   const reopened = openRoom(game, legacyRoom, draft)
   expect(reopened.placement.exits).toEqual(exits.slice(1))
   expect(readPlacement(game, legacyRoom).exits).toEqual(exits.slice(1))
+  expect(existsSync(join(game, draft))).toBe(false)
+})
+
+it.each([
+  { use: 'saved', moved: false, occupied: false },
+  { use: 'mine', moved: false, occupied: false },
+  { use: 'saved', moved: true, occupied: false },
+  { use: 'mine', moved: true, occupied: false },
+  { use: 'saved', moved: true, occupied: true },
+  { use: 'mine', moved: true, occupied: true }
+] as const)('asks which exit to keep when two windows repair the same old cell ($use, moved: $moved, occupied: $occupied)', ({ use, moved, occupied }) => {
+  const initial = openRoom(game, legacyRoom)
+  const exits: RoomPlacement['exits'] = [{ id: 'north', cell: [2, 2] }, { id: 'east', cell: [2, 2] }]
+  writeJsonAtomic(placementPath(game, legacyRoom), { ...initial.placement, exits })
+  const first = openRoom(game, legacyRoom)
+  const second = openRoom(game, legacyRoom)
+  const savedExits = exits.slice(0, 1)
+  if (occupied) savedExits.push({ id: 'south', cell: [3, 2] })
+  const saved = { ...first.placement, exits: savedExits }
+  const mine = paintRoomTerrain({
+    ...second.placement, exits: [{ ...exits[1], cell: moved ? [3, 2] : exits[1].cell }]
+  }, [[0, 0]], lava)
+  expect(saveRoom(game, legacyRoom, randomUUID(), first.revision, saved, false).ok).toBe(true)
+  const session = randomUUID()
+  const draft = keepRoomDraft(game, legacyRoom, session, mine, second.placement)
+  expect(saveRoom(game, legacyRoom, session, second.revision, mine, false).ok).toBe(false)
+
+  const restored = openRoom(game, legacyRoom, draft)
+  expect(restored.placement.exits).toEqual(saved.exits)
+  expect(readPlacement(game, legacyRoom).exits).toEqual(saved.exits)
+  expect(restored.placement.terrain[0][0]).toBe(lava)
+  expect(existsSync(join(game, draft))).toBe(true)
+  expect(restored.recovery?.conflicts).toEqual([expect.objectContaining({
+    id: 'exit-cell:2,2', saved: occupied ? 'north · south · 칸 3, 2' : 'north', mine: moved ? 'east · 칸 3, 2' : 'east'
+  })])
+
+  const resolved = openRoom(game, legacyRoom, draft, undefined, { revision: restored.revision, id: 'exit-cell:2,2', use })
+  expect(resolved.placement.exits).toEqual(use === 'saved' ? saved.exits : mine.exits)
+  expect(readPlacement(game, legacyRoom).exits).toEqual(resolved.placement.exits)
+  expect(resolved.placement.terrain[0][0]).toBe(lava)
   expect(existsSync(join(game, draft))).toBe(false)
 })
 
@@ -531,6 +614,44 @@ it('draws every wall and updates its height when the installed wall set loses a 
   expect(published.placement.wallPieces[3][3]).toBe(metadata.fallback)
   expect(roomWallSprites(published.placement, published.wallSets)).toHaveLength(5)
   expect(published.placement.pass[3][3]).toBe('#')
+})
+
+it.each([true, false])('updates automatic six-piece walls and keeps hand-picked pieces (old room: %s)', (legacyRoom) => {
+  copyWallRoom(resolve('.'), game)
+  const name = 'new_room'
+  const path = join(registeredRoomPath(game, 'gray_wall'), 'wall.json')
+  const metadata = JSON.parse(readFileSync(path, 'utf8'))
+  expect(metadata.pieces).toHaveLength(6)
+  expect(createRoom(game, wallRoom, name, [8, 8])).toEqual({ ok: true })
+  const room = openRoom(game, name)
+  const { passCheck, ...confirmed } = room.placement
+  const cells: [number, number][] = [[2, 2], [3, 2], [2, 1], [4, 4], [5, 4], [6, 6], [0, 5], [0, 6]]
+  const placement = resolveRoomWalls(paintRoomWalls(confirmed, cells, 'gray_wall', room.wallSets), room.wallSets, confirmed)
+  expect(placement.wallPieces[2][2]).toBe(3)
+  expect(placement.wallPieces[4][4]).toBe(0)
+  expect(placement.wallPieces[5][0]).toBe(1)
+  placement.wallPieces[6][6] = 0
+  const saved = saveRoom(game, name, randomUUID(), room.revision, placement, true)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(publishRoom(game, name, saved.revision)).toMatchObject({ ok: true })
+  // An earlier editor had no hand-pick record.
+  if (legacyRoom) {
+    const legacy = readPlacement(game, name)
+    Reflect.deleteProperty(legacy, 'wallPieceOverrides')
+    writeJsonAtomic(placementPath(game, name), legacy)
+  }
+  for (const [index, [role, mask]] of wallRules.pieces.entries()) {
+    if (index >= 6) metadata.pieces.push({ index, role, mask, atlas: [0, 0] })
+  }
+  writeJsonAtomic(path, metadata)
+  const upgraded = openRoom(game, name)
+  expect(publishRoom(game, name, upgraded.revision)).toMatchObject({ ok: true })
+  const working = readPlacement(game, name)
+  expect(working.wallPieceOverrides).toEqual([[6, 6]])
+  const installed = JSON.parse(readFileSync(join(registeredRoomPath(game, name), 'map.json'), 'utf8'))
+  for (const pieces of [working.wallPieces, installed.wallPieces]) {
+    expect([pieces[2][2], pieces[4][4], pieces[5][0], pieces[2][3], pieces[6][6]]).toEqual([6, 8, 9, 4, 0])
+  }
 })
 
 it('keeps a draft out of registration and Todo until the room exports change', () => {

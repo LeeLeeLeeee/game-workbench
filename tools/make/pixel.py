@@ -585,9 +585,9 @@ def material_pixels(ctx: PlacementContext):
 
 
 def tileset_pixels(ctx: PlacementContext):
-    from tileset_geometry import canvas, fits_check
+    from tileset_geometry import sample_canvas, fits_check
     settings = ctx.spec["tileset"]
-    return ctx.figure, canvas(settings), fits_check(ctx.figure, settings), None
+    return ctx.figure, sample_canvas(settings), fits_check(ctx.figure, settings), None
 
 
 KIND_PIXELS = {"character": character_pixels, "item": item_pixels, "prop": prop_pixels, "material": material_pixels, "tileset": tileset_pixels}
@@ -623,8 +623,8 @@ def sample_foreground(source):
 
 
 def tileset_grid(source, settings):
-    from tileset_geometry import canvas, sample_mask
-    w, h = canvas(settings)
+    from tileset_geometry import sample_canvas, sample_mask
+    w, h = sample_canvas(settings)
     source_h, source_w = source.shape[:2]
     bounds = [0, 0, source_w, source_h]
     problem = None
@@ -713,9 +713,9 @@ def fill_tileset_edge(pixels, frame, mask, painted):
 
 def inspect_tileset_diamond(source, settings, recovered_bounds, needs_alignment):
     """Check the quarter-view face, and normalize nonstandard frames with edge-only differences."""
-    from tileset_geometry import canvas, sample_mask
+    from tileset_geometry import sample_canvas, sample_mask
 
-    w, h = canvas(settings)
+    w, h = sample_canvas(settings)
     height, width = source.shape[:2]
     if needs_alignment and width % w == height % h == 0 and width // w == height // h:
         return None, None
