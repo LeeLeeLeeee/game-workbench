@@ -68,6 +68,7 @@ export interface RegistrationV2 extends Omit<RegistrationMarker, 'version'> {
   assetJsonFields: RegistrationField[]
   preservedLegacyPaths?: string[]
   retainedMakerHashes?: Record<string, string>
+  retainedGameHashes?: Record<string, string>
   preservedBackups?: { path: string; transactionId: string; index: number }[]
 }
 
@@ -129,6 +130,14 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
     if (!isRecord(raw.retainedMakerHashes) ||
         Object.entries(raw.retainedMakerHashes).some(([path, hash]) => !outputs.includes(path) || !paths.has(path) || !validHash(hash))) {
       throw new Error('게임 파일 유지 기록을 읽을 수 없습니다.')
+    }
+  }
+  if (raw.retainedGameHashes !== undefined) {
+    const makerHashes = raw.retainedMakerHashes
+    if (raw.kind !== 'wall' || !isRecord(makerHashes) || !isRecord(raw.retainedGameHashes) ||
+        Object.entries(raw.retainedGameHashes).some(([path, hash]) =>
+          !WALL_EXPORTS.includes(path) || !path.endsWith('.png') || !Object.hasOwn(makerHashes, path) || !validHash(hash))) {
+      throw new Error('유지한 게임 PNG의 확인 기록을 읽을 수 없습니다.')
     }
   }
   const fields = new Set<string>()
@@ -450,7 +459,10 @@ export function previewLegacyRegistration(
       }
       if ((kind === 'map' && mapRootOutputs.includes(file.path)) ||
           (kind === 'wall' && !motionConflict && WALL_EXPORTS.includes(file.path))) {
-        if (current !== null) preview.files.push({ path: file.path, state: 'preserve', evidence: '등록 당시 출력임을 확인할 수 없음' })
+        const evidence = kind === 'wall' && !Object.hasOwn(hashes, file.source)
+          ? '등록 당시 출력임을 확인할 수 없음 · 옛 등록 방식은 이 파일을 확인할 기록을 남기지 않았습니다'
+          : '등록 당시 출력임을 확인할 수 없음'
+        if (current !== null) preview.files.push({ path: file.path, state: 'preserve', evidence })
         continue
       }
       const state = current === null ? 'missing' : isStage && stageHash ? 'changed' : 'unproven'

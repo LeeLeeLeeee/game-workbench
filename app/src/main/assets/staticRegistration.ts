@@ -454,32 +454,39 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         }
         if (previous.preservedLegacyPaths) record.preservedLegacyPaths = previous.preservedLegacyPaths
         if (previous.retainedMakerHashes) record.retainedMakerHashes = previous.retainedMakerHashes
+        if (previous.retainedGameHashes) record.retainedGameHashes = previous.retainedGameHashes
         preview.state = 'repair'
         preview.reason = '마지막으로 설치한 제작 원본으로 비어 있는 경로를 복원합니다.'
         preview.files = [...missing, ...missingPoses].map(file => ({ path: file.path, detail: '마지막 설치본으로 복구' }))
         return finish()
       }
       const safeOutput = (path: string) => !protectedSheets.has(path.normalize('NFC').toLowerCase())
+      const isWallPng = (path: string) => kind === 'wall' && WALL_EXPORTS.includes(path) && path.endsWith('.png')
       const retainedHashes = { ...previous.retainedMakerHashes }
+      const retainedGameHashes = { ...previous.retainedGameHashes }
       const retained = new Set(comparison.files.filter(file => file.current !== null && file.next !== null &&
-        file.next === retainedHashes[file.path]).map(file => file.path))
+        file.next === retainedHashes[file.path] && (!isWallPng(file.path) || file.current === retainedGameHashes[file.path]))
+        .map(file => file.path))
       const unchangedLegacy = new Set(comparison.files.filter(file => kind === 'wall' && unresolved.has(file.path) &&
         file.state === 'unmanaged' && file.current === file.next).map(file => file.path))
       const choices = new Set(comparison.files.filter(file => {
         if (!usesOutputChoices || !safeOutput(file.path) || retained.has(file.path)) return false
         if (file.state === 'unmanaged') return unresolved.has(file.path) && !unchangedLegacy.has(file.path)
+        if (isWallPng(file.path) && file.state === 'replace' && Object.hasOwn(retainedHashes, file.path)) return true
         if (file.state !== 'game-changed' || file.next === null || file.next === file.current) return false
         const role = sources.get(file.path)?.file.role
-        if (kind === 'wall' && WALL_EXPORTS.includes(file.path) && file.path.endsWith('.png')) return true
+        if (isWallPng(file.path)) return true
         return file.next !== file.installed && (role === 'editor' || (kind === 'wall' && file.path === 'wall.json'))
       }).map(file => file.path))
       if (choices.size) preview.choicePaths = [...choices]
       const replacements = new Set(comparison.files.filter(file => file.state === 'unmanaged' && unresolved.has(file.path) &&
         kind === 'map' && !legacyMap && safeOutput(file.path)).map(file => file.path))
       if (choice === 'replace') for (const path of choices) replacements.add(path)
-      if (choice === 'keep') for (const path of choices) {
-        retained.add(path)
-        retainedHashes[path] = sources.get(path)!.file.sha256
+      if (choice === 'keep') for (const file of comparison.files) {
+        if (!choices.has(file.path) || file.current === null || file.next === null) continue
+        retained.add(file.path)
+        retainedHashes[file.path] = file.next
+        if (isWallPng(file.path)) retainedGameHashes[file.path] = file.current
       }
       const editedMetadata = spec.kind === 'tileset' ? 'tileset.json' : spec.kind === 'wall' ? 'wall.json' : spriteInfo
       const validEditedMetadata = (metadata: unknown) => spec.kind === 'tileset' ? readTilesetOutput(metadata, spec.tileset)
@@ -540,6 +547,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         if (adoptions.has(file.path) && file.current !== null) {
           record.files[file.path] = { ...record.files[file.path], sha256: file.current }
           delete retainedHashes[file.path]
+          delete retainedGameHashes[file.path]
         }
       }
       if (missing.length) {
@@ -562,10 +570,12 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           }
           unresolved.delete(file.path)
           delete retainedHashes[file.path]
+          delete retainedGameHashes[file.path]
         }
       }
       if (unresolved.size) record.preservedLegacyPaths = [...unresolved]
       if (Object.keys(retainedHashes).length) record.retainedMakerHashes = retainedHashes
+      if (Object.keys(retainedGameHashes).length) record.retainedGameHashes = retainedGameHashes
       if (legacyMap && preview.state !== 'repair' && (writes.length || adopting)) {
         throw new Error('map-ground.png가 포함된 새 맵을 확정해 주세요.')
       }

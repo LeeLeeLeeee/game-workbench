@@ -153,6 +153,7 @@ it('adopts proven v1 wall roots and offers to keep or back up an unproven game a
   const migration = preview()
   expect(migration).toMatchObject({ state: 'migrate', approval: expect.any(String) })
   expect(migration?.files).toContainEqual({ path: 'walls.png', detail: expect.stringContaining('v1') })
+  expect(migration?.files).toContainEqual({ path: 'walls-low.png', detail: expect.stringContaining('옛 등록 방식은 이 파일을 확인할 기록을 남기지 않았습니다') })
   expect(register()).toMatchObject({ ok: false, message: expect.stringContaining('승인') })
   expect(register(migration?.approval)).toEqual({ ok: true })
   const { '.workbench-registration': marker, ...adopted } = snapshot()
@@ -169,6 +170,16 @@ it('adopts proven v1 wall roots and offers to keep or back up an unproven game a
   expect(asepriteAssetFile(game, asset, 'registered')).toBe(installed('walls.png'))
   expect(asepriteAssetFile(game, asset, 'registered', 'walls-low')).toBe(installed('walls-low.png'))
   expect(migration?.files).toContainEqual({ path: 'walls.aseprite', detail: expect.stringContaining('보존') })
+})
+
+it('opens the selected game picture in a wall set with an old editor file', () => {
+  expect(register()).toEqual({ ok: true })
+  cpSync(production('walls.aseprite'), installed('walls.aseprite'))
+  cpSync(production('walls.png'), installed('alternate.png'))
+
+  expect(asepriteAssetFile(game, asset, 'registered', 'alternate')).toBe(installed('alternate.png'))
+  expect(asepriteAssetFile(game, asset, 'registered', 'walls')).toBe(installed('walls.png'))
+  expect(asepriteAssetFile(game, asset, 'registered', 'walls-low')).toBe(installed('walls-low.png'))
 })
 
 it('blocks an atlas whose dimensions disagree with wall.json before writing game files', () => {
@@ -218,6 +229,35 @@ it('lets a valid game-only wall edit be kept without repeating the task', () => 
   expect(readFileSync(installed('walls-low.png'))).toEqual(edited)
   expect(preview()?.state).toBe('current')
   expect(todo()?.item).toBeNull()
+})
+
+it('asks again after a kept wall PNG changes without changing the maker PNG', () => {
+  expect(register()).toEqual({ ok: true })
+  const path = 'walls-low.png'
+  const makerPng = readFileSync(production(path))
+  const firstEdit = reviseLowWall(installed(path))
+  expect(register(preview()?.keepApproval)).toEqual({ ok: true })
+  expect(preview()?.state).toBe('current')
+  const accepted = record()
+
+  const secondEdit = PNG.sync.read(firstEdit)
+  secondEdit.data[1] ^= 1
+  writeFileSync(installed(path), PNG.sync.write(secondEdit))
+  expect(preview()).toMatchObject({ state: 'update', choicePaths: [path], keepApproval: expect.any(String) })
+
+  const broken = Buffer.from('incomplete kept PNG')
+  writeFileSync(installed(path), broken)
+  const plan = preview()
+  expect(plan).toMatchObject({ state: 'update', choicePaths: [path], approval: expect.any(String),
+    keepProblem: expect.stringContaining('PNG') })
+  const result = register(plan?.approval)
+  if (!result.ok || !result.backups) throw new Error('Expected a wall backup')
+  expect(readFileSync(join(game, result.backups[0].backup))).toEqual(broken)
+  expect(readFileSync(installed(path))).toEqual(makerPng)
+  expect(readFileSync(production(path))).toEqual(makerPng)
+  expect(preview()?.state).toBe('current')
+  expect(accepted).toMatchObject({ retainedMakerHashes: { [path]: sha256(makerPng) },
+    retainedGameHashes: { [path]: sha256(firstEdit) } })
 })
 
 it.each([false, true])('backs up unreadable game PNG bytes and validates replacement frames (manual resize: %s)', manual => {

@@ -210,9 +210,6 @@ for i, (x, y) in enumerate(slots(settings)[1]):
 
     const broken = Buffer.from('partially saved PNG')
     writeFileSync(installedLowPath, broken)
-    low.data[0] ^= 4
-    const repair = PNG.sync.write(low)
-    writeFileSync(lowPath, repair)
     await expect(row).toBeVisible()
     await row.click()
     await page.getByRole('button', { name: '게임 파일을 보관하고 다시 넣기', exact: true }).click()
@@ -221,7 +218,8 @@ for i, (x, y) in enumerate(slots(settings)[1]):
     await expect(receipt.getByText('walls-low.png', { exact: true })).toBeVisible()
     const backup = await receipt.locator('code').filter({ hasText: /^\.workbench\// }).innerText()
     expect(readFileSync(join(game, backup))).toEqual(broken)
-    expect(readFileSync(installedLowPath)).toEqual(repair)
+    expect(readFileSync(installedLowPath)).toEqual(revised)
+    expect(readFileSync(lowPath)).toEqual(revised)
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
     await list.locator('[data-card="registered:stone_wall"]').click()
     const header = page.getByRole('region', { name: '게임에 넣은 에셋', exact: true }).locator('.screen-head')

@@ -110,6 +110,8 @@ roomTest('approves an archived v1 generation and publishes the confirmed revisio
   await page.getByRole('button', { name: '제작 화면 열기', exact: true }).click()
   await page.getByRole('button', { name: '게임에 다시 넣기', exact: true }).click()
 
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
+  await expect(todo).toBeVisible()
   await expect(reviewRow).toHaveCount(0)
   const after = readFileSync(registeredMap)
   expect(after).not.toEqual(before)
