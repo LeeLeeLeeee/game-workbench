@@ -104,7 +104,7 @@ export interface MakerView {
     recoveryNotice?: string
   }
   canOpenAseprite?: boolean
-  propRooms?: { name: string; count: number; version: 1 | 2 }[]
+  propRooms?: { name: string; count: number; version: 1 | 2 | 3 }[]
   mapMaterialBlockers?: MapMaterialBlocker[]
   changedRoomMaterials?: RoomMaterialChange[]
   registration?: MaterialRegistrationPreview
