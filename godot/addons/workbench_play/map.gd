@@ -218,7 +218,9 @@ func height_at(at: Vector2) -> float:
 	return (level + clampf(climb, 0.0, 1.0)) * _height_step
 
 ## Whether an actor can walk in a straight line from one room point to another (design.md 7-5): every cell edge it
-## crosses must be open, and a crossing exactly through a cell corner needs both L-shaped routes open.
+## crosses must be open, and a crossing exactly through a cell corner needs both L-shaped routes open. A move that starts
+## or ends exactly on a corner is checked as if it went on through it, so a walk split there stops where one move would
+## and the answer is the same both ways.
 func can_move(from: Vector2, to: Vector2) -> bool:
 	var a := _cell_point(from)
 	var b := _cell_point(to)
@@ -229,7 +231,8 @@ func can_move(from: Vector2, to: Vector2) -> bool:
 	for axis in 2:
 		var start := a[axis]
 		var end := b[axis]
-		if is_equal_approx(start, end):
+		# Any change counts: a tiny move across a cell line still crosses that edge (W6-B height review P2-3).
+		if start == end:
 			continue
 		var step := 1 if end > start else -1
 		var line := floori(start) + (1 if step > 0 else 0)
@@ -254,7 +257,22 @@ func can_move(from: Vector2, to: Vector2) -> bool:
 			return false
 		cell = next
 		i += 1
-	return true
+	return _corner_open(a, b) and _corner_open(b, a)
+
+## The end b of a move lying exactly on a cell corner: if going on in the same direction would cross the corner diagonally,
+## both L-shaped routes between the cell before it and the cell after it must be open (W6-B height review P2-2).
+func _corner_open(a: Vector2, b: Vector2) -> bool:
+	if a == b or not (is_equal_approx(b.x, roundf(b.x)) and is_equal_approx(b.y, roundf(b.y))):
+		return true
+	var corner := Vector2(roundf(b.x), roundf(b.y))
+	var direction := (b - a).normalized() * 0.001
+	var before := Vector2i((corner - direction).floor())
+	var after := Vector2i((corner + direction).floor())
+	if before.x == after.x or before.y == after.y:
+		return true
+	var side_x := Vector2i(after.x, before.y)
+	var side_y := Vector2i(before.x, after.y)
+	return _edge_open(before, side_x) and _edge_open(side_x, after) and _edge_open(before, side_y) and _edge_open(side_y, after)
 
 ## The closed edges as cell pairs [[x, y], [x', y']], in row order (the shared fixture's form).
 func closed_edge_cells() -> Array:
