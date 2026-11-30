@@ -112,14 +112,16 @@ beforeEach(() => {
 afterEach(async () => { unmount(); for (let n = 0; n < 30; n++) await Promise.resolve(); vi.unstubAllGlobals(); rmSync(game, { recursive: true, force: true }) })
 
 describe('final draft adversarial saves with actual persistence', () => {
-  it('shows the dimensions of the spider reference in the new asset form', async () => {
+  it('shows the spider skeleton height and keeps the quarter-view reference at its own size', async () => {
     await mount('character', false)
     click('거미')
-    expect(textOf(harness.tree)).toContain('그림 180×80px')
+    expect(textOf(harness.tree)).toContain('뼈대 키 60px')
     expect(saveGameMake(store(), 'quarter', 24)).toEqual({ ok: true })
     onChanged?.({ gameId: 'g', scope: 'maker' })
     await drain()
-    expect(textOf(harness.tree)).toContain('그림 297×153px')
+    expect(textOf(harness.tree)).toContain('뼈대 키 60px')
+    const reference = elements(harness.tree).find((element) => element.props.label === '쿼터뷰 참조 그림: 거미')
+    expect(reference?.props.reference).toMatchObject({ width: 297, height: 153 })
   })
 
   it('uses newly saved game camera settings in an open character form', async () => {

@@ -39,7 +39,7 @@ export const STAGE_STATES: Record<MakerStageState, string> = {
   waiting: '대기'
 }
 
-/** Which kind of 멈춤 it is: shown beside the badge. */
+/** Detail shown beside the status badge. */
 export const STAGE_NOTES: Partial<Record<MakerStageState, string>> = {
   before_run: '실행 전',
   agent_turn: '에이전트 차례',
@@ -67,7 +67,7 @@ export function stageUserAction(id: StageId, kind?: ReadyAssetKind, last = false
 export const finishing = (stage: Pick<MakerStage, 'state' | 'final' | 'step'>): boolean =>
   stage.state === 'agent_turn' && stage.final === true && stage.step?.waiting?.kind === 'confirm'
 
-/** The note beside a stage's badge: which 멈춤 it is; a recorded last confirm waits for 게임에 넣기, not for an agent. */
+/** The note beside a stage's badge. A recorded last confirm waits for 게임에 넣기. */
 export const stageNote = (stage: Pick<MakerStage, 'state' | 'final' | 'step'>): string | undefined =>
   finishing(stage) ? '게임에 넣기 전' : STAGE_NOTES[stage.state]
 
@@ -185,10 +185,9 @@ export function failureRoute(step: JobStep | null, kind?: ReadyAssetKind): Failu
 export const failureRedoStep = (step: JobStep | null, kind?: ReadyAssetKind): StepId | null => failureRoute(step, kind)?.step ?? null
 
 /**
- * One next action, independent of which past stage the user is looking at. `agent` as in makerStages; `auto`: 확정하면
- * 자동으로 이어서 실행 is on, so the app's 실행 (not a copied command) is the way to continue; `queued`: that automatic
- * run waits in the 대기 line (실행 is not offered then); `startFailed`: the last start failed (shared/agents.ts
- * startFailed), so 설정 is checked before 실행 again.
+ * One next action, independent of which past stage the user is looking at. Both automatic execution settings
+ * point to 실행 when the user needs to start the agent. A queued run waits for its turn. After a start failure the
+ * user checks 설정 before trying 실행 again.
  */
 export function stageTask(stage: MakerStage, agent: AgentLiveness = null, auto = false, queued = false, startFailed = false): string {
   const kind = (stage.step?.waiting ?? stage.decided)?.kind

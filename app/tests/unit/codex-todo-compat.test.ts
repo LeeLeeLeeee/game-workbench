@@ -38,7 +38,7 @@ describe('independent saved configuration compatibility', () => {
 
 describe('independent complete state-word and badge matrix', () => {
   const rows: [MakerStageState, string, string, string | undefined][] = [
-    ['before_run', '멈춤', 'stopped', '실행 전'], ['agent_turn', '멈춤', 'stopped', '에이전트 차례'],
+    ['before_run', '실행 기다림', 'stopped', '실행 전'], ['agent_turn', '실행 기다림', 'stopped', '에이전트 차례'],
     ['running', '작업 중', 'review', undefined], ['stale', '멈춤', 'stopped', '응답 없음'],
     ['review', '내 차례', 'attention', undefined], ['done', '완료', 'done', undefined],
     ['failed', '멈춤', 'stopped', '실패'], ['waiting', '대기', 'notyet', undefined]

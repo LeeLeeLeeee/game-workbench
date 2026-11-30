@@ -88,6 +88,6 @@ describe('에셋 목록 (assetOverview) with real files', () => {
     writeStatus('potion', '04-touch', 'pending')
     expect(row('potion', at(1))?.state).toBe('running')
     // Past the 3-minute grace (PENDING_GRACE_MS) nobody is on it: the agent's turn, to be continued.
-    expect(row('potion', at(4))).toMatchObject({ state: 'idle', task: '아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요' })
+    expect(row('potion', at(4))).toMatchObject({ state: 'idle', task: '실행을 눌러 다음 단계를 시작하세요' })
   })
 })

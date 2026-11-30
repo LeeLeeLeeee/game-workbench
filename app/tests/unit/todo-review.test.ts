@@ -260,12 +260,15 @@ describe('실행 wording when 자동 이어서 실행 is on', () => {
     if (view === null) throw new Error('missing fixture')
     return currentStage(makerStages(view.job, NOW))
   }
-  it('asks for 실행, not a copied command, and a recorded last confirm for 게임에 넣기', () => {
+  it('guides both execution settings to 실행 and reserves 게임에 넣기 for the last confirm', () => {
     const touch = confirmed('touch', '04-touch')
     expect(stageTask(touch, null, true)).toBe('확정했습니다. 실행을 눌러 이어서 하세요')
-    expect(stageTask(touch)).toBe('확정했습니다. 아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요')
+    expect(stageTask(touch)).toBe('확정했습니다. 실행을 눌러 다음 단계를 시작하세요')
+    expect(list(false).find((i) => i.title === 'touch')?.task).toBe('확정했습니다. 실행을 눌러 다음 단계를 시작하세요')
     const last = confirmed('last', '05-item')
-    expect(stageTask(last, null, true)).toBe('확정했지만 게임에 넣지 못했습니다. 게임에 넣기를 다시 누르세요')
+    const retry = '확정했지만 게임에 넣지 못했습니다. 게임에 넣기를 다시 누르세요'
+    expect(stageTask(last, null, true)).toBe(retry)
+    expect(stageTask(last)).toBe(retry)
     // Its badge says what it waits for: 게임에 넣기, not an agent.
     expect([stageNote(last), stageNote(touch)]).toEqual(['게임에 넣기 전', '에이전트 차례'])
     expect(list(true).find((i) => i.title === 'touch')?.task).toBe('확정했습니다. 실행을 눌러 이어서 하세요')
