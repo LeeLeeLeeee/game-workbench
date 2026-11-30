@@ -59,14 +59,14 @@ roomTest('explains legacy registration migration and points to room editing', as
   const page = await start()
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
   await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${legacyRoom}"]`).click()
-  await expect(page.getByText('등록 기록을 새 형식으로 옮깁니다. 게임에서 쓰는 파일은 그대로 둡니다.', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '등록 기록 이전', exact: true }).click()
+  const editor = page.getByRole('region', { name: '방 편집', exact: true })
+  await expect(editor).toContainText('게임 파일은 그대로입니다')
+  await expect(editor.getByRole('listitem').filter({ hasText: 'map.json' })).toContainText('게임 파일이 제작 결과와 같음')
+  await editor.getByRole('button', { name: '등록 기록 옮기고 편집하기' }).click()
 
-  const sheet = page.getByRole('region', { name: '게임에 넣은 에셋' })
-  await expect(sheet.getByRole('status').filter({ hasText: '등록 기록을 옮겼습니다' })).toContainText('방 편집을 열어 방을 고치고 다시 넣을 수 있습니다')
+  await expect(editor.getByText('등록 기록을 옮겼습니다. 방을 고쳐 다시 넣을 수 있습니다.')).toBeVisible()
   expect(readFileSync(installed)).toEqual(before)
-  await sheet.getByRole('tab', { name: '방 편집', exact: true }).click()
-  await expect(page.getByRole('region', { name: '방 편집' }).getByRole('group', { name: '방 편집 도구' })).toBeVisible()
+  await expect(editor.getByRole('group', { name: '방 편집 도구' })).toBeVisible()
 })
 
 roomTest('approves an archived v1 generation and publishes the confirmed revision from Todo', async ({ room: { game, start } }) => {
