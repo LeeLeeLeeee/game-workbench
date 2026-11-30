@@ -312,3 +312,16 @@ A의 `cf3e7e1`(app/w6-a2)은 A 브랜치에만 있는 파일(`roomHeight.ts`, `m
 **비교 다시 확인.** 고친 뒤 A의 Python 미리보기(공동 방 32px 49,152픽셀, 18px 15,552픽셀)와 A의 앱 무대(인물 없음 16,768픽셀, 있음 17,440픽셀) 모두 0픽셀 다름. 공동 방은 1단뿐이라 P2-1의 구간 정렬이 영향을 주지 않음. Python과 앱이 2단 이상 칸 앞 인물까지 맞추려면 같은 구간 정렬을 따라야 함(설계 7-6절).
 
 **테스트.** `WB_REGISTRATION_GAMES=1`로 `room-editor`, `room-height`(11), `room-silhouette`, `room-light`, `room-shadow` Playwright 50 통과, vitest `height-rules`, `room-light` 8 통과, `npm run typecheck` 오류 0.
+
+# W6-B 높이 · 닫는 확인의 P3 둘과 A의 절벽 공동 시험
+
+| 항목 | 고친 것 | 커밋 |
+|---|---|---|
+| 재현 시험 | 256px 화면의 긴 안내 줄, 자기 `_process`로 계단을 오르는 인물(먼저, 실패) | `4ff9db2` |
+| P3-2 · 인물이 자기 `_process`로 움직이면 단 위 그림자가 한 프레임 늦음 | 로더의 `process_priority`를 1000으로. 기본 우선순위(0) 노드가 움직인 뒤 로더가 그림자 자리와 들어올림을 계산함. 게임이 로더를 만든 뒤 다른 값으로 바꿀 수 있음 | `387c301` |
+| P3-1 · 확인 장면 안내 줄이 480px 화면에서 잘림 | `info_label`에 단어 단위 줄바꿈(`AUTOWRAP_WORD_SMART`), 폭은 보이는 화면 너비 − 16px, 화면 크기가 바뀌면 다시 맞춤 | `ce59f70` |
+| A의 절벽 구간 정렬(7b74039) | `height-fixture.gd`에 (3, 3) 절벽 구간을 정렬 비교에 넣는 두 줄 | `2c8376f` |
+
+**A의 공동 시험을 Godot으로.** A의 7b74039 `map.json`과 `expected.json`(3단 (3, 3)과 절벽 앞 인물)을 worktree에 잠시 넣어 `room-height`의 공동 시험을 돌림: 통과(`cliff_56 → cliff_64 → cliff_actor → cliff_72` 포함). 같은 방을 A의 Python 미리보기(7b74039 `render_preview`, 방 밖 바닥 포함)와 로더로 찍어 비교: 100,352픽셀 중 0 다름. 두 파일은 되돌림(main에서 A 몫이 먼저 들어감). 이 브랜치의 공동 방은 (3, 3)이 평지라 두 줄은 아무것도 더하지 않음.
+
+**시험.** `WB_REGISTRATION_GAMES=1`로 room-height(13), room-silhouette, room-light, room-shadow, room-editor 52 통과. vitest height-rules, room-light 8 통과. typecheck 0. 앱 무대 비교 그대로 0픽셀(16,768, 17,440).
