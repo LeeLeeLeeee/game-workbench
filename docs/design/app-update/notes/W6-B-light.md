@@ -21,3 +21,15 @@
 - `docs/design/light-height/design.md`
 - `docs/design/light-height/exp/` (`godot/` 실험 스크립트와 촛대 그림, `raw/` 화면, `judge/` 판정 쌍과 답, 비교 그림 4장, `sheets.py`)
 - `docs/design/app-update/notes/W6-B-light.md`
+
+# W6-B (가) · 높은 단과 계단 자세한 설계
+
+**문제.** 사용자가 높이와 빛 네 방식을 모두 고름(2026-11-30). 높은 단과 계단은 설계가 3-4절 모형뿐이었음.
+
+**한 것.** `docs/design/light-height/design.md` 7절. 칸 높이 0–3단(`heights`, `heightStep`, `stairs`, `heightFaces`, 높이 있는 방만 3판), 계단은 칸에 칠하는 표시(계단 표시 프롭과 비교), 통행은 칸 사이 경계에서 판정, 단 조각은 칸 가운데 기준 정렬, 인물과 프롭은 `c + 4 + (y − c) ÷ 4`, 단 위 그림자, 방 편집 높이 도구, `heightRules.json`으로 앱·Python·Godot 일치 시험, 게임 API(`height_at`, `can_move`, `place`, `ground_of`), 나누기(A: 형식·방 편집·미리보기, B: Godot 그리기·이동).
+
+**확인.** Godot 4.7에서 `y_sort_origin`은 `TileData`에만 있고 `Node2D`, `CanvasItem`, `Sprite2D`에는 없음(`ClassDB.class_get_property_list`로 확인). 그래서 인물은 정렬 자리에 두고 그림만 올리는 `place`로 정함. 정렬 식과 계단 그림은 Godot 화면으로 아직 확인하지 않음.
+
+**테스트.** 문서만. 시험 없음.
+
+**손댄 파일.** `docs/design/light-height/design.md`, `docs/design/app-update/notes/W6-B-light.md`
