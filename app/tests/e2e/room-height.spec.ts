@@ -117,8 +117,8 @@ test('the loader refuses stairs that are not one whole cell between levels k and
   const cases: [Record<string, unknown>, string][] = [
     [{ stairs: [...stairs, { cell: [2.5, 5], up: 'N' }] }, '(2.5, 5)'],
     [{ stairs: [...stairs, { cell: [3, 5], up: 'N' }] }, '(3, 5)'],
-    // (5, 5) faces west onto the flat (4, 5): no higher landing.
-    [{ stairs: [...stairs, { cell: [5, 5], up: 'N' }, { cell: [4, 6], up: 'W' }] }, '(4, 6)'],
+    // (4, 6) faces west onto the flat (3, 6): no higher landing.
+    [{ stairs: [...stairs, { cell: [4, 6], up: 'W' }] }, '(4, 6)'],
     // The north stair (3, 5) with its lower landing (3, 6) raised as well.
     [{ heights: heights.map((row, y) => (y === 6 ? '00010010' : row)) }, '(3, 5)'],
     // A stair on a 3-step cell cannot go higher.

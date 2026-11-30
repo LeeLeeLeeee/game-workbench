@@ -92,6 +92,9 @@ var _closed_edges: Array[PackedVector2Array] = []
 var _closed_edge_cells: Array = []
 var _height_pieces: Array[HeightPiece] = []
 var _lifted: Dictionary[Node2D, Dictionary] = {}
+## Problems the last open() met in a room with heights, one Korean line each, for the preview screen (also printed in
+## English to the output).
+var problems: Array[String] = []
 
 func open(directory: String, options: Dictionary = {}) -> bool:
 	var folder := directory.path_join("map.json").get_base_dir()
@@ -113,9 +116,13 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 		if ground == null or not _valid_pass(rows, dimensions, projection) or layer_number not in range(1, 33):
 			push_error("Invalid ground, pass or collision layer: " + folder)
 			return false
-	if version == 3 and (projection != "quarter" or not _valid_heights(data, dimensions, width)):
-		push_error("Invalid heights or stairs: " + folder)
-		return false
+	problems.clear()
+	if version == 3:
+		var problem := ["the view is not quarter", "쿼터뷰 방이 아닙니다"] if projection != "quarter" else _height_problem(data, dimensions, width)
+		if not problem.is_empty():
+			push_error("Invalid heights or stairs: %s (%s)" % [folder, problem[0]])
+			problems.append("높이 정보가 맞지 않아 방을 열지 못했습니다: " + problem[1])
+			return false
 	for node in _room_nodes:
 		remove_child(node)
 		node.queue_free()
@@ -877,25 +884,49 @@ func _valid_pass(rows: Array, dimensions: Vector2, projection: String) -> bool:
 				return false
 	return true
 
-func _valid_heights(data: Dictionary, dimensions: Vector2, width: int) -> bool:
+## The first thing wrong with a version 3 map's height fields as [English, Korean], or [] (design.md 7-3; the same rules as
+## map_height.py): each stair is one whole cell, at most once, at level 0–2, with a plain landing one level up on its
+## upward side and one at its own level on the other side.
+func _height_problem(data: Dictionary, dimensions: Vector2, width: int) -> Array:
 	var rows = data.get("heights")
-	if int(data.get("heightStep", 0)) != int(width * HEIGHT_STEP_RATIO) or not rows is Array or rows.size() != int(dimensions.y):
-		return false
-	for row in rows:
+	if int(data.get("heightStep", 0)) != int(width * HEIGHT_STEP_RATIO):
+		return ["heightStep is not half the tile size", "한 단 높이(heightStep)가 칸 크기의 절반이 아닙니다"]
+	if not rows is Array or rows.size() != int(dimensions.y):
+		return ["heights does not have one row per cell row", "높이 줄 수가 방의 줄 수와 다릅니다"]
+	for y in rows.size():
+		var row = rows[y]
 		if not row is String or row.length() != int(dimensions.x):
-			return false
+			return ["heights row %d is not %d cells long" % [y, int(dimensions.x)], "높이 %d번째 줄의 칸 수가 방과 다릅니다" % y]
 		for x in row.length():
 			if row.unicode_at(x) < 48 or row.unicode_at(x) > 48 + HEIGHT_MAX_LEVEL:
-				return false
+				return ["(%d, %d) is not a level 0–%d" % [x, y, HEIGHT_MAX_LEVEL], "(%d, %d)의 높이가 0–%d단이 아닙니다" % [x, y, HEIGHT_MAX_LEVEL]]
 	var stairs = data.get("stairs", [])
 	if not stairs is Array or not data.get("heightFaces") is String:
-		return false
+		return ["stairs or heightFaces is missing", "계단 목록이나 옆면 벽 세트(heightFaces)가 없습니다"]
+	var level := func(cell: Vector2i) -> int: return rows[cell.y].unicode_at(cell.x) - 48
+	var room := Rect2i(Vector2i.ZERO, Vector2i(dimensions))
+	var cells: Dictionary[Vector2i, String] = {}
 	for stair in stairs:
-		if not stair is Dictionary or not stair.get("cell") is Array or stair.cell.size() != 2 or not STAIR_UP.has(stair.get("up")):
-			return false
-		if not Rect2i(Vector2i.ZERO, Vector2i(dimensions)).has_point(Vector2i(_point(stair.cell))):
-			return false
-	return true
+		var at = stair.get("cell") if stair is Dictionary else null
+		if not at is Array or at.size() != 2 or not (at[0] is float or at[0] is int) or not (at[1] is float or at[1] is int):
+			return ["a stair has no cell", "칸 좌표가 없는 계단이 있습니다"]
+		var name := "(%s, %s)" % [str(at[0]).trim_suffix(".0"), str(at[1]).trim_suffix(".0")]
+		if float(at[0]) != floorf(float(at[0])) or float(at[1]) != floorf(float(at[1])):
+			return ["stair %s is not on a whole cell" % name, "계단 %s이 칸 하나에 맞지 않습니다" % name]
+		var cell := Vector2i(int(at[0]), int(at[1]))
+		if not room.has_point(cell) or not STAIR_UP.has(stair.get("up")) or cells.has(cell):
+			return ["stair %s is outside the room, faces neither N nor W, or is listed twice" % name,
+				"계단 %s이 방 밖이거나, 방향이 북·서가 아니거나, 두 번 적혀 있습니다" % name]
+		cells[cell] = stair.up
+	for cell in cells:
+		var name := "(%d, %d)" % [cell.x, cell.y]
+		var k: int = level.call(cell)
+		var up: Vector2i = STAIR_UP[cells[cell]]
+		var landing := func(at: Vector2i, want: int) -> bool: return room.has_point(at) and not cells.has(at) and level.call(at) == want
+		if k >= HEIGHT_MAX_LEVEL or not landing.call(cell + up, k + 1) or not landing.call(cell - up, k):
+			return ["stair %s needs a plain cell one level up on its upward side and one at its level behind it" % name,
+				"계단 %s의 위쪽에는 한 단 높은 평지, 아래쪽에는 같은 높이의 평지 한 칸이 있어야 합니다" % name]
+	return []
 
 func _read_heights(data: Dictionary) -> void:
 	_levels.clear()
