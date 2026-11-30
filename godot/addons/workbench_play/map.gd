@@ -16,6 +16,13 @@ const OUTSIDE_FLOOR := 0.42
 const LIGHT_API := 1
 const LIGHT_ENERGY := 1.1
 const LIGHT_FLATTEN := 0.6
+# Raised floors and stairs (map version 3, design.md 7). Kept in sync with app/src/shared/maker/heightRules.json.
+const HEIGHT_API := 1
+const HEIGHT_MAX_LEVEL := 3
+const HEIGHT_STEP_RATIO := 0.5
+const HEIGHT_TREADS := 4
+const HEIGHT_SORT_RATIO := 0.5
+const STAIR_UP := {"N": Vector2i(0, -1), "W": Vector2i(-1, 0)}
 const OUTSIDE := &"workbench_outside_floor"
 const ACTOR := &"workbench_actor"
 ## Set this meta to false on an actor to keep its hidden parts hidden.
@@ -75,6 +82,10 @@ var _wall_pieces: Array[Dictionary] = []
 var _brightness := 1.0
 var _outside_below := 0.0
 var _lights: Array[PointLight2D] = []
+var _levels: Array[PackedByteArray] = []
+var _stairs: Dictionary[Vector2i, String] = {}
+var _height_step := 0
+var _closed_edges: Array[PackedVector2Array] = []
 
 func open(directory: String, options: Dictionary = {}) -> bool:
 	var folder := directory.path_join("map.json").get_base_dir()
@@ -83,19 +94,22 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	var width := int(data.get("tileSize", 0))
 	var projection: String = data.get("view", "")
 	var version := int(data.get("version", 0))
-	if dimensions.x <= 0 or dimensions.y <= 0 or width <= 0 or projection not in ["quarter", "side", "top-down"] or version not in [1, 2]:
+	if dimensions.x <= 0 or dimensions.y <= 0 or width <= 0 or projection not in ["quarter", "side", "top-down"] or version not in [1, 2, 3]:
 		push_error("Invalid map: " + folder)
 		return false
 	var rows: Array = data.get("pass", [])
 	var ground: Texture2D
 	var layer_number := int(options.get("collision_layer", 1))
 	var platform_thickness := clampi(int(options.get("platform_thickness", width)), 1, width)
-	if version == 2:
+	if version >= 2:
 		var file: String = data.get("ground", {}).get("file", "")
 		ground = _texture(folder.path_join(file)) if not file.is_empty() else null
 		if ground == null or not _valid_pass(rows, dimensions, projection) or layer_number not in range(1, 33):
 			push_error("Invalid ground, pass or collision layer: " + folder)
 			return false
+	if version == 3 and (projection != "quarter" or not _valid_heights(data, dimensions, width)):
+		push_error("Invalid heights or stairs: " + folder)
+		return false
 	for node in _room_nodes:
 		remove_child(node)
 		node.queue_free()
@@ -116,8 +130,9 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	_silhouettes = view == "quarter" and bool(options.get("silhouettes", true))
 	_reset_ghosts()
 	_asset_root = options.get("asset_root", ASSETS)
-	_pass = rows if version == 2 else []
-	_spawns = data.get("actors", []).duplicate() if version == 2 else []
+	_pass = rows if version >= 2 else []
+	_spawns = data.get("actors", []).duplicate() if version >= 2 else []
+	_read_heights(data if version == 3 else {})
 	y_sort_enabled = view != "side"
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if version == 1:
@@ -181,6 +196,60 @@ func cell_at(at: Vector2) -> Vector2i:
 	if view == "quarter":
 		return Vector2i(floori(p.x + 2 * p.y - size.y / 2.0), floori(2 * p.y - p.x + size.y / 2.0))
 	return Vector2i(p.floor())
+
+## Height (px) of the ground at a room point: the raised floor under it, or between the two levels on a stair.
+func height_at(at: Vector2) -> float:
+	var point := _cell_point(at)
+	var cell := Vector2i(point.floor())
+	var level := _level(cell)
+	if not _stairs.has(cell):
+		return level * _height_step
+	var inside := point - Vector2(cell)
+	var climb := 1.0 - (inside.y if _stairs[cell] == "N" else inside.x)
+	return (level + clampf(climb, 0.0, 1.0)) * _height_step
+
+## Whether an actor can walk in a straight line from one room point to another (design.md 7-5): every cell edge it
+## crosses must be open, and a crossing exactly through a cell corner needs both L-shaped routes open.
+func can_move(from: Vector2, to: Vector2) -> bool:
+	var a := _cell_point(from)
+	var b := _cell_point(to)
+	var cell := Vector2i(a.floor())
+	if pass_at(cell) != "walk" or pass_at(Vector2i(b.floor())) != "walk":
+		return false
+	var crossings: Array[Vector3] = []
+	for axis in 2:
+		var start := a[axis]
+		var end := b[axis]
+		if is_equal_approx(start, end):
+			continue
+		var step := 1 if end > start else -1
+		var line := floori(start) + (1 if step > 0 else 0)
+		while (step > 0 and line <= end) or (step < 0 and line > end):
+			crossings.append(Vector3((line - start) / (end - start), axis, step))
+			line += step
+	crossings.sort_custom(func(p: Vector3, q: Vector3) -> bool: return p.x < q.x)
+	var i := 0
+	while i < crossings.size():
+		var here := crossings[i]
+		if i + 1 < crossings.size() and is_equal_approx(crossings[i + 1].x, here.x) and int(crossings[i + 1].y) != int(here.y):
+			var dx := Vector2i(int(here.z) if int(here.y) == 0 else int(crossings[i + 1].z), 0)
+			var dy := Vector2i(0, int(here.z) if int(here.y) == 1 else int(crossings[i + 1].z))
+			var corner := cell + dx + dy
+			if not (_edge_open(cell, cell + dx) and _edge_open(cell + dx, corner) and _edge_open(cell, cell + dy) and _edge_open(cell + dy, corner)):
+				return false
+			cell = corner
+			i += 2
+			continue
+		var next := cell + (Vector2i(int(here.z), 0) if int(here.y) == 0 else Vector2i(0, int(here.z)))
+		if not _edge_open(cell, next):
+			return false
+		cell = next
+		i += 1
+	return true
+
+## Segments (room points) of the closed edges between two walkable cells: cliffs and stair sides.
+func closed_edges() -> Array[PackedVector2Array]:
+	return _closed_edges.duplicate()
 
 func pass_at(cell: Vector2i) -> String:
 	if _pass.is_empty() or not Rect2i(Vector2i.ZERO, size).has_point(cell):
@@ -674,6 +743,21 @@ func _build_collision(layer_number: int, platform_thickness: int) -> void:
 			var value := pass_at(cell)
 			if value != "walk":
 				layer.set_cell(cell, 0, Vector2i(int(value == "platform"), 0))
+	if _closed_edges.is_empty():
+		return
+	# Cliffs and stair sides between two walkable cells block physics bodies too.
+	var body := StaticBody2D.new()
+	body.name = "HeightEdges"
+	body.collision_layer = 1 << (layer_number - 1)
+	body.collision_mask = 0
+	for edge in _closed_edges:
+		var shape := SegmentShape2D.new()
+		shape.a = edge[0]
+		shape.b = edge[1]
+		var collision := CollisionShape2D.new()
+		collision.shape = shape
+		body.add_child(collision)
+	_add_room_node(body)
 
 func _tile_layer(layer_name: String) -> TileMapLayer:
 	var layer := TileMapLayer.new()
@@ -738,6 +822,89 @@ func _valid_pass(rows: Array, dimensions: Vector2, projection: String) -> bool:
 			if not PASS_VALUES.has(row.unicode_at(x)) or (projection != "side" and row[x] == "="):
 				return false
 	return true
+
+func _valid_heights(data: Dictionary, dimensions: Vector2, width: int) -> bool:
+	var rows = data.get("heights")
+	if int(data.get("heightStep", 0)) != int(width * HEIGHT_STEP_RATIO) or not rows is Array or rows.size() != int(dimensions.y):
+		return false
+	for row in rows:
+		if not row is String or row.length() != int(dimensions.x):
+			return false
+		for x in row.length():
+			if row.unicode_at(x) < 48 or row.unicode_at(x) > 48 + HEIGHT_MAX_LEVEL:
+				return false
+	var stairs = data.get("stairs", [])
+	if not stairs is Array or not data.get("heightFaces") is String:
+		return false
+	for stair in stairs:
+		if not stair is Dictionary or not stair.get("cell") is Array or stair.cell.size() != 2 or not STAIR_UP.has(stair.get("up")):
+			return false
+		if not Rect2i(Vector2i.ZERO, Vector2i(dimensions)).has_point(Vector2i(_point(stair.cell))):
+			return false
+	return true
+
+func _read_heights(data: Dictionary) -> void:
+	_levels.clear()
+	_stairs.clear()
+	_closed_edges.clear()
+	_height_step = int(tile_size * HEIGHT_STEP_RATIO)
+	for row: String in data.get("heights", []):
+		var levels := PackedByteArray()
+		for x in row.length():
+			levels.append(row.unicode_at(x) - 48)
+		_levels.append(levels)
+	for stair: Dictionary in data.get("stairs", []):
+		_stairs[Vector2i(_point(stair.cell))] = stair.up
+	if _levels.is_empty():
+		return
+	for y in size.y:
+		for x in size.x:
+			for side: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
+				var a := Vector2i(x, y)
+				var b := a + side
+				if pass_at(a) == "walk" and pass_at(b) == "walk" and not _edge_open(a, b):
+					# The shared edge runs between the corners of a at local (1, 0)–(1, 1) or (0, 1)–(1, 1).
+					var start := Vector2(a) + (Vector2(1, 0) if side.x == 1 else Vector2(0, 1))
+					_closed_edges.append(PackedVector2Array([_project(start), _project(Vector2(a) + Vector2.ONE)]))
+
+func _level(cell: Vector2i) -> int:
+	if _levels.is_empty() or not Rect2i(Vector2i.ZERO, size).has_point(cell):
+		return 0
+	return _levels[cell.y][cell.x]
+
+## Two neighbouring cells connect when both are walkable and their heights meet (design.md 7-5).
+func _edge_open(a: Vector2i, b: Vector2i) -> bool:
+	if pass_at(a) != "walk" or pass_at(b) != "walk":
+		return false
+	if _levels.is_empty():
+		return true
+	var a_stair := _stairs.has(a)
+	var b_stair := _stairs.has(b)
+	if not a_stair and not b_stair:
+		return _level(a) == _level(b)
+	if a_stair and b_stair:
+		# A wide stair: the same direction and level side by side.
+		var up: Vector2i = STAIR_UP[_stairs[a]]
+		return _stairs[a] == _stairs[b] and _level(a) == _level(b) and (b - a) != up and (a - b) != up
+	var stair := a if a_stair else b
+	var other := b if a_stair else a
+	var rise: Vector2i = STAIR_UP[_stairs[stair]]
+	if other - stair == rise:
+		return _level(other) == _level(stair) + 1
+	if stair - other == rise:
+		return _level(other) == _level(stair)
+	return false
+
+## Fractional cell coordinates of a room point (cell_at without the floor).
+func _cell_point(at: Vector2) -> Vector2:
+	var p := at / tile_size
+	if view == "quarter":
+		return Vector2(p.x + 2 * p.y - size.y / 2.0, 2 * p.y - p.x + size.y / 2.0)
+	return p
+
+## The room point of fractional cell coordinates at a height (design.md 7-4 project).
+func _project(cell_point: Vector2, height := 0.0) -> Vector2:
+	return Vector2((cell_point.x - cell_point.y + size.y) * tile_size / 2.0, (cell_point.x + cell_point.y) * tile_size / 4.0 - height)
 
 func _point(pair: Array) -> Vector2:
 	return Vector2(float(pair[0]), float(pair[1]))
