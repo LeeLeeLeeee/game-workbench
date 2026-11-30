@@ -9,6 +9,7 @@ import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
 import { mapCellPosition, mapTerrainName, mapTileHeight, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { IPC } from '../../src/shared/ipc'
+import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
 import { chooseTilesetVariant, readTilesetVariants } from '../../src/shared/maker/tileset'
 import type { Point } from '../../src/shared/maker/projection'
 import { paintRoomTerrain, roomCellFoot, roomPropFoot } from '../../src/shared/maker/room'
@@ -1527,18 +1528,25 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   await expect(roomButton('다시 섞기')).toHaveCount(0)
   const before = await floorImage('floor-before.png')
 
-  // Only the temporary game receives the two registration outputs.
-  const maker = join(game, 'art/make/archive_tiles')
-  const installed = registeredRoomPath(game, 'archive_tiles')
-  cpSync(join(source, 'art/make/archive_tiles'), maker, { recursive: true })
+  const tileset = 'archive_tiles'
+  const maker = join(game, 'art/make', tileset)
+  const installed = registeredRoomPath(game, tileset)
+  cpSync(join(source, 'art/make', tileset), maker, { recursive: true })
+  const legacy = registrationPreview(game, tileset)
+  expect(legacy).toMatchObject({ state: 'migrate', approval: expect.any(String) })
+  expect(registerMake(game, tileset, { approval: legacy?.approval })).toEqual({ ok: true })
   const run = promisify(execFile)
   await run('python3', [join(appDir, '../tools/make/tileset.py'), maker])
   const variants = readTilesetVariants(JSON.parse(readFileSync(join(maker, 'tileset.json'), 'utf8')).variants)
   if (!variants) throw new Error('The Ink Archive sample did not produce variants')
   expect(variants.upper + variants.lower).toBeGreaterThanOrEqual(2)
-  cpSync(join(maker, 'tileset.json'), join(installed, 'tileset.json'))
-  cpSync(join(maker, variants.file), join(installed, variants.file))
-  rmSync(maker, { recursive: true })
+  await list()
+  await card('make', tileset).click()
+  await page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true }).click()
+  const installedVariants = join(installed, variants.file)
+  await expect.poll(() => existsSync(installedVariants)).toBe(true)
+  expect(readFileSync(installedVariants)).toEqual(readFileSync(join(maker, variants.file)))
+  expect(readFileSync(join(installed, 'tileset.json'))).toEqual(readFileSync(join(maker, 'tileset.json')))
   await restart()
   await openTerrain(name, 'make')
   const seed = readPlacement(game, name).seed
