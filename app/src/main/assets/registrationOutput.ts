@@ -142,13 +142,17 @@ export function outputContract(
       add(`${kind}.json`)
       if (kind === 'tileset') add('tiles.aseprite', 'editor')
     } else if (kind === 'wall') {
-      for (const file of WALL_EXPORTS) add(file)
+      const confirmed = new Set(final.outputs.map(output => output.file))
+      for (const file of WALL_EXPORTS) {
+        if (!confirmed.has(file)) issues.push(`${id}에서 다시 확정할 파일: ${file}`)
+        add(file)
+      }
     } else if (kind === 'map') {
       for (const file of MAP_EXPORTS) {
         if (file !== 'map-ground.png' || mapGround) add(file)
       }
     }
-    if (kind !== 'map') for (const file of posePaths(readManifest())) add(file, 'reference')
+    if (kind !== 'map' && kind !== 'wall') for (const file of posePaths(readManifest())) add(file, 'reference')
   } catch (error) {
     issues.push(String(error))
   }
