@@ -210,7 +210,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
         ? { word: '등록 기록을 옮겼습니다', rest: '제작 화면을 열어 게임에 다시 넣을 변경이 있는지 확인하세요', live: true, wrap: true }
         : { word: '게임에 다시 넣었습니다' }}
         actions={<><Button onClick={() => onOpenMake(completed.char)}>제작 화면 열기</Button><Button onClick={() => setReceipt(undefined)}>닫기</Button></>} />}>
-        {completed.kind === 'update' && <RegistrationBackups gameId={gameId} backups={completed.backups} />}
+        {completed.kind === 'update' && <RegistrationBackups gameId={gameId} backups={completed.backups} replacements={completed.backups} />}
       </TodoFrame> : current === null ? <TodoFrame head={<ScreenHeader title="할 일" status={{ word: '확인할 것 없음', rest: '에이전트가 결과를 올리면 여기에 나타남' }}
         actions={<><Button onClick={go.assets}>에셋 보기</Button><Button onClick={go.skills}>스킬·이펙트 보기</Button></>}
         primary={<Button variant="primary" onClick={go.newAsset}>새 에셋</Button>} />}>

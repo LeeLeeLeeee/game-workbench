@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import type { FixEdits } from '../../../shared/maker/files'
 import { confirmationReason } from '../../../shared/maker/job'
 import { AUTO_RUN_LIMIT, autoRunNotice, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentId } from '../../../shared/agents'
-import { registrationChoiceNotice, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup } from '../../../shared/contracts/maker'
+import { registrationChoiceNotice, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
 import { currentStage, failureRedoStep, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
@@ -96,7 +96,7 @@ export interface AssetFrame {
 const COPY_NOTE = '완성 파일을 게임의 에셋 폴더로 복사합니다. 여기 있는 제작 원본과 기록은 그대로 남습니다.'
 
 function RegistrationPictures({ gameId, char, path, approval }: { gameId: string; char: string; path: string; approval: string }) {
-  const [images, setImages] = useState<{ game: string; maker: string } | null>()
+  const [images, setImages] = useState<RegistrationChoiceImages | null>()
   useEffect(() => {
     let active = true
     void window.wb.makerRegistrationImages(gameId, char, path, approval).then(
@@ -106,10 +106,15 @@ function RegistrationPictures({ gameId, char, path, approval }: { gameId: string
     return () => { active = false }
   }, [gameId, char, path, approval])
   if (!images) return <p className="caption">{images === null ? '비교 그림을 읽을 수 없습니다.' : '비교 그림을 읽고 있습니다.'}</p>
-  return <div className="mk-registration-pictures">
-    <figure><img src={images.game} alt="현재 게임 그림" /><figcaption>현재 게임 그림</figcaption></figure>
-    <figure><img src={images.maker} alt="새 제작 그림" /><figcaption>새 제작 그림</figcaption></figure>
-  </div>
+  return <>
+    <div className="mk-registration-pictures">
+      <figure><img src={images.game} alt="현재 게임 그림" /><figcaption>현재 게임 그림</figcaption></figure>
+      <figure><img src={images.maker} alt="새 제작 그림" /><figcaption>새 제작 그림</figcaption></figure>
+    </div>
+    <p className="caption">{images.changedPixels === undefined ? '비교 그림을 읽을 수 없습니다.'
+      : images.changedPixels === null ? '두 그림의 크기가 달라 바뀐 픽셀 수를 셀 수 없습니다.'
+        : `바뀐 픽셀 ${images.changedPixels.toLocaleString('ko-KR')}개`}</p>
+  </>
 }
 
 export function Progress({ gameId, view, onChanged, onRequests, registered: alreadyRegistered, onRegistered, onRegistrationBackups, layout, onDecided, onRequested, onOpenAsset, onOpenMaterial, onPlacementPaint, frame, run: runOptions = {} }: ProgressProps) {
@@ -123,19 +128,28 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const choicePaths = registration?.choicePaths
   const needsChoice = !!choicePaths?.length
   const onlyEditorChoices = choicePaths?.every(path => path.endsWith('.aseprite'))
+  const onlyPictureChoices = choicePaths?.every(path => path.endsWith('.png'))
+  const replaceChoiceLabel = onlyPictureChoices ? '옛 그림 보관하고 새 그림으로 바꾸기'
+    : onlyEditorChoices ? '옛 편집본 보관하고 새 편집본으로 바꾸기' : '게임 파일 보관하고 새 파일로 바꾸기'
+  const keepChoiceLabel = onlyPictureChoices ? '게임 그림 그대로 두기(새 그림은 넣지 않음)'
+    : onlyEditorChoices ? '게임 편집본 그대로 두기' : '선택한 게임 파일 그대로 두기(새 버전은 넣지 않음)'
   const pictureApproval = registration?.approval ?? registration?.keepApproval
   const registrationLabel = registered ? '게임에 넣은 에셋 보기' : registration?.state === 'migrate' ? '등록 기록 이전'
     : registration?.state === 'repair' ? '누락 파일 복구'
       : registration?.state === 'update'
-        ? registration.replacesPreserved ? onlyEditorChoices ? '게임 편집본을 보관하고 새 편집본 넣기' : '게임 파일을 보관하고 다시 넣기'
+        ? registration.replacesPreserved ? '게임 파일 보관하고 새 파일로 바꾸기'
           : registration.approval ? '인수하고 게임에 다시 넣기' : '게임에 다시 넣기'
         : '게임에 넣기'
   /** 에셋 한 장 (AssetRunning.dc.html): the same decision screen under numbered stages and one 지금 상태 box with the run. */
   const page = layout === 'page'
   const manualAgent = useState<AgentId | null>(null)
   const [notice, setNotice] = useState('')
-  const [receipt, setReceipt] = useState<{ char: string; backups: MakerRegistrationBackup[] }>()
-  const recentBackups = receipt?.char === view.char ? receipt.backups : []
+  const assetKey = JSON.stringify([gameId, view.char])
+  const [migrationPrompt, setMigrationPrompt] = useState<{ assetKey: string; message: string }>()
+  const [migratedAsset, setMigratedAsset] = useState<string>()
+  const [receipt, setReceipt] = useState<{ assetKey: string; backups: MakerRegistrationBackup[] }>()
+  const recentBackups = receipt?.assetKey === assetKey ? receipt.backups : []
+  const showReplacementReceipt = recentBackups.length > 0 && registered
   const [selected, setSelected] = useState<StageId | null>(null)
   const [redoTarget, setRedoTarget] = useState<StepId | null>(null)
   const [detailsStage, setDetailsStage] = useState<StageId | null>(null)
@@ -382,6 +396,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
 
   const act = async (call: () => Promise<MakerActionResult>, onSaved?: () => void, request = false): Promise<void> => {
     setBusy(true)
+    setMigrationPrompt(undefined)
     try {
       const result = await call()
       setProblems(result.ok ? [] : result.problems)
@@ -393,7 +408,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       if (result.notice) setPaintNotice(result.notice)
       setNotice(autoRunNotice(result.autoRun) ?? '')
       if (result.register && !result.register.ok) {
-        setProblems([{ field: 'register', message: `확정했지만 게임에 넣지 못했습니다: ${result.register.message} 이유를 해결한 뒤 다시 넣을 수 있습니다.` }])
+        if (result.register.nextAction === 'migrate-registration') {
+          setMigrationPrompt({ assetKey, message: `확정했습니다. ${result.register.message}` })
+        } else {
+          setProblems([{ field: 'register', message: `확정했지만 게임에 넣지 못했습니다: ${result.register.message} 이유를 해결한 뒤 다시 넣을 수 있습니다.` }])
+        }
       }
       onChanged()
       if (result.register?.ok) await onRegistered(view.char)
@@ -419,15 +438,25 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       () => { setPlacementDraft(null); setSelected(recoveryStage?.id ?? null) }, true)
   }
   const registerWithApproval = (approval?: string): void => { void act(async () => {
+    setReceipt(undefined)
     const result = await window.wb.makerRegister(gameId, view.char, approval)
     if (!result.ok) {
       onChanged()
       return { ok: false, problems: [{ field: 'register', message: result.message }] }
     }
+    const migration = registration?.state === 'migrate'
+    if (migration && page) {
+      const updated = await window.wb.makerGet(gameId, view.char)
+      if (updated?.registration?.choicePaths?.length) {
+        setMigratedAsset(assetKey)
+        return { ok: true }
+      }
+    }
+    setMigratedAsset(undefined)
     if (result.backups?.length) {
-      setReceipt({ char: view.char, backups: result.backups })
+      setReceipt({ assetKey, backups: result.backups })
       onRegistrationBackups?.(result.backups)
-    } else await onRegistered(view.char, registration?.state === 'migrate' ? 'migration' : undefined)
+    } else await onRegistered(view.char, migration ? 'migration' : undefined)
     return { ok: true }
   }) }
   const register = () => registerWithApproval(registration?.approval)
@@ -538,8 +567,15 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const showRegistration = !terrainView && active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && !needsChoice
   const showMigrationNotice = showRegistration && registration?.state === 'migrate'
   const status = materialChanges.length ? { word: roomMaterialNotice(materialChanges), live: true, wrap: true }
-    : choicePaths?.length && !registrationBlocked ? { word: registrationChoiceNotice(choicePaths), live: true, wrap: true }
-    : showMigrationNotice ? { word: '등록 기록을 새 형식으로 옮깁니다. 게임에서 쓰는 파일은 그대로 둡니다.', wrap: true }
+    : needsChoice && !registrationBlocked && migratedAsset === assetKey
+    ? { word: '등록 기록을 옮겼습니다', live: true, wrap: true,
+      rest: (choicePaths.some(path => path.endsWith('.png')) ? '새 그림은' : onlyEditorChoices ? '새 편집본은' : '새 제작 파일은')
+        + ' 아직 들어가지 않았습니다. ' + registrationChoiceNotice(choicePaths) }
+    : needsChoice && !registrationBlocked ? { word: registrationChoiceNotice(choicePaths), live: true, wrap: true }
+    : showMigrationNotice ? {
+      word: migrationPrompt?.assetKey === assetKey ? migrationPrompt.message : '등록 기록을 새 형식으로 옮깁니다. 게임에서 쓰는 파일은 그대로 둡니다.',
+      live: migrationPrompt?.assetKey === assetKey, wrap: true
+    }
     : job.kind === 'map' && registration?.state === 'update' ? { word: ROOM_UPDATE_NOTICE, live: true, wrap: true }
     : blocked ?? { word, rest: terrainView ? '고른 디자인과 지형 칸을 비교하세요' : choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick && !canTouchOutline ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : canTouchOutline ? '표시된 조각의 윤곽을 손질할 수 있습니다' : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }
   return <ReviewLayout
@@ -665,13 +701,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           {conflict.original && <Button disabled={busy} onClick={() => void recoverRegistration({ token: conflict.token, use: 'original' })}>보관한 원본 복원</Button>}
         </div>}
         {journal && <Button onClick={() => void window.wb.revealInFinder(gameId, journal.replace(/\/journal$/, '/originals'))}>원본 보관 폴더 열기</Button>}
-        {recentBackups.length > 0 && <p role="status">게임에 다시 넣었습니다.</p>}
+        {showReplacementReceipt && <p role="status">게임에 다시 넣었습니다.</p>}
         <RegistrationBackups gameId={gameId} backups={[
           ...recentBackups, ...(registration.backups ?? []).filter(file => !recentBackups.some(recent => recent.backup === file.backup))
-        ]} />
+        ]} replacements={recentBackups} />
         {openRoomForMaterials && <p>{materialChanges.some(({ needsCheck }) => needsCheck)
           ? '등록된 재료를 확인하고 방을 다시 넣으세요.' : '재료가 바뀌어 방을 다시 그려야 합니다.'}</p>}
-        {!openRoomForMaterials && registration.files.length > 0 && <ul>{registration.files.map(file =>
+        {!openRoomForMaterials && !showReplacementReceipt && registration.files.length > 0 && <ul>{registration.files.map(file =>
           <li key={file.path}>
             <code>{file.path}</code> · {choicePaths?.includes(file.path) ? '유지 또는 보관 후 교체' : file.detail}
             {choicePaths?.includes(file.path) && file.path.endsWith('.aseprite') && <>
@@ -688,12 +724,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             <p className="caption">유지하면 새 PNG가 게임에 들어가도 기존 편집본은 남습니다. 그 편집본에서 다시 내보내면 새 PNG를 덮어쓸 수 있습니다.</p>
             <p className="caption">교체하면 게임 편집본을 등록 보관 폴더에 저장하고 새 제작 편집본을 넣습니다. 보관 위치는 등록 뒤에 열 수 있습니다.</p>
           </>}
+          {!onlyEditorChoices && registration.keepApproval && choicePaths.length < registration.files.length &&
+            <p className="caption">그대로 두기를 골라도 목록에서 ‘유지 또는 보관 후 교체’로 표시하지 않은 파일은 등록합니다.</p>}
           {registration.keepProblem && <p className="caption">유지할 수 없습니다. {registration.keepProblem}</p>}
           {registration.replaceProblem && <p className="caption">교체할 수 없습니다. {registration.replaceProblem}</p>}
           {registration.keepApproval && <Button disabled={frozen || view.stale} onClick={() => registerWithApproval(registration.keepApproval)}>
-            {onlyEditorChoices ? '게임 편집본 유지하고 다시 넣기' : '게임 파일 유지하고 다시 넣기'}
+            {keepChoiceLabel}
           </Button>}
-          {registration.approval && <Button disabled={frozen || view.stale} onClick={register}>{registrationLabel}</Button>}
+          {registration.approval && <Button disabled={frozen || view.stale} onClick={register}>{replaceChoiceLabel}</Button>}
         </div>}
       </section>}
       {working?.redo && <section className="review-section" aria-label="보낸 고칠 점">

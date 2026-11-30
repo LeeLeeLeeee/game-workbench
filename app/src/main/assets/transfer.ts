@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSy
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
 import type { ActionResult, AssetManifest, MakerRegistrationResult, MakerView, MaterialRegistrationPreview, MaterialRecoveryChoice, GameEntry } from '../../shared/types'
+import type { RegistrationChoiceImages } from '../../shared/contracts/maker'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import { makeDisplayName } from '../maker/management'
 import { requireMapOutputMaterials } from '../maker/mapAssetSources'
@@ -259,7 +260,7 @@ export function registrationPreview(gamePath: string, char: string, loaded?: Omi
   }
 }
 
-export function registrationChoiceImages(game: string, char: string, path: string, approval: string) {
+export function registrationChoiceImages(game: string, char: string, path: string, approval: string): RegistrationChoiceImages | null {
   if (!CHAR_NAME.test(char) || !path.endsWith('.png')) return null
   const view = getMake(createMakeStore(game), char, new Date().toISOString())
   if (!view) return null
@@ -269,7 +270,24 @@ export function registrationChoiceImages(game: string, char: string, path: strin
   const current = registrationBytes(game, preview.dir + '/' + path)
   const next = registrationBytes(game, view.dir + '/' + path)
   if (!current || !next) return null
-  return { game: 'data:image/png;base64,' + current.toString('base64'), maker: 'data:image/png;base64,' + next.toString('base64') }
+  const images: RegistrationChoiceImages = {
+    game: 'data:image/png;base64,' + current.toString('base64'),
+    maker: 'data:image/png;base64,' + next.toString('base64')
+  }
+  try {
+    const gameImage = PNG.sync.read(current)
+    const makerImage = PNG.sync.read(next)
+    if (gameImage.width !== makerImage.width || gameImage.height !== makerImage.height) {
+      return { ...images, changedPixels: null }
+    }
+    let changedPixels = 0
+    for (let offset = 0; offset < gameImage.data.length; offset += 4) {
+      if (gameImage.data.readUInt32LE(offset) !== makerImage.data.readUInt32LE(offset)) changedPixels++
+    }
+    return { ...images, changedPixels }
+  } catch {
+    return images
+  }
 }
 
 export function restoreAssetRegistration(gamePath: string, char: string, choice?: MaterialRecoveryChoice): ActionResult & { message?: string } {
@@ -316,6 +334,9 @@ export function registerMake(gamePath: string, char: string, options?: {
         throw new Error(!transaction && preview.reason ? `${stalePreview} ${preview.reason}` : stalePreview)
       }
       if (preview.state !== 'current' && (!transaction || (preview.approval && preview.approval !== options?.approval))) {
+        if (preview.state === 'migrate' && preview.approval) {
+          return { ok: false, message: '등록 미리보기에서 경로를 확인한 뒤 ‘등록 기록 이전’을 눌러 승인하세요.', nextAction: 'migrate-registration' }
+        }
         if (preview.approval) {
           const reason = preview.replacesPreserved ? ` ${preview.reason ?? ''}` : ''
           throw new Error(`등록 미리보기에서 경로와 근거를 확인한 뒤 승인하세요.${reason}`)

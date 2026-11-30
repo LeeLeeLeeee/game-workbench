@@ -199,12 +199,13 @@ for i, (x, y) in enumerate(slots(settings)[1]):
     expect(JSON.parse(readFileSync(record, 'utf8'))).toMatchObject({ kind: 'wall', revision: 2 })
 
     const installedLowPath = join(registered, 'walls-low.png')
-    low.data[0] ^= 2
+    for (let pixel = 0; pixel < 86; pixel++) low.data[pixel * 4] ^= 2
     const gameEdit = PNG.sync.write(low)
     writeFileSync(installedLowPath, gameEdit)
     await expect(row).toBeVisible()
     await row.click()
-    await page.getByRole('button', { name: '게임 파일 유지하고 다시 넣기', exact: true }).click()
+    await expect(page.getByText('바뀐 픽셀 86개', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: '게임 그림 그대로 두기(새 그림은 넣지 않음)', exact: true }).click()
     await expect(row).toHaveCount(0)
     expect(readFileSync(installedLowPath)).toEqual(gameEdit)
 
@@ -212,10 +213,12 @@ for i, (x, y) in enumerate(slots(settings)[1]):
     writeFileSync(installedLowPath, broken)
     await expect(row).toBeVisible()
     await row.click()
-    await page.getByRole('button', { name: '게임 파일을 보관하고 다시 넣기', exact: true }).click()
+    await expect(page.getByText('비교 그림을 읽을 수 없습니다.', { exact: true })).toBeVisible()
+    await expect(page.getByRole('img', { name: '새 제작 그림', exact: true })).toHaveJSProperty('naturalWidth', low.width)
+    await page.getByRole('button', { name: '옛 그림 보관하고 새 그림으로 바꾸기', exact: true }).click()
     await expect(row).toHaveCount(0)
     const receipt = page.getByRole('region', { name: '게임 원본 보관본' })
-    await expect(receipt.getByText('walls-low.png', { exact: true })).toBeVisible()
+    await expect(receipt.getByRole('listitem')).toContainText('walls-low.png · 교체 · 옛 파일은 보관본으로')
     const backup = await receipt.locator('code').filter({ hasText: /^\.workbench\// }).innerText()
     expect(readFileSync(join(game, backup))).toEqual(broken)
     expect(readFileSync(installedLowPath)).toEqual(revised)

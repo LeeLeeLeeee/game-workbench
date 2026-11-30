@@ -24,7 +24,15 @@ export type MakerActionResult = { ok: true; autoRun?: AutoRun; register?: MakerR
 
 export type MakerRegistrationBackup = { path: string; backup: string }
 
-export type MakerRegistrationResult = { ok: true; backups?: MakerRegistrationBackup[] } | { ok: false; message: string }
+export type MakerRegistrationResult = { ok: true; backups?: MakerRegistrationBackup[] }
+  | { ok: false; message: string; nextAction?: 'migrate-registration' }
+
+export interface RegistrationChoiceImages {
+  game: string
+  maker: string
+  /** Absent when a PNG cannot be decoded, null when the dimensions differ. */
+  changedPixels?: number | null
+}
 
 export type RoomPublishApproval = { token: string; phase: 'existing' | 'prepared' }
 export type RoomPublishResult =

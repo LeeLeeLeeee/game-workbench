@@ -270,7 +270,7 @@ roomTest('finishes migration and publication from a v1 registration of a v2 room
   await expect(room).toContainText(notice)
   await room.click()
   await expect(preview).toContainText('map-ground.png · 게임 파일 보관 후 교체')
-  await page.getByRole('button', { name: '게임 파일을 보관하고 다시 넣기', exact: true }).click()
+  await page.getByRole('button', { name: '게임 파일 보관하고 새 파일로 바꾸기', exact: true }).click()
   await expect(room).toHaveCount(0)
   expect(readFileSync(gameMap)).toEqual(readFileSync(exported))
   const record = JSON.parse(readFileSync(join(maker, 'registered-v2.json'), 'utf8'))
@@ -279,7 +279,10 @@ roomTest('finishes migration and publication from a v1 registration of a v2 room
     .find(path => existsSync(path) && readFileSync(path).equals(edited))
   expect(archivedGround).toBeDefined()
   const saved = page.getByRole('region', { name: '게임 원본 보관본' })
-  await expect(saved.getByText('map-ground.png', { exact: true })).toBeVisible()
+  for (const file of ['map.json', 'map-ground.png', 'map-preview.png']) {
+    const row = saved.getByRole('listitem').filter({ has: page.getByRole('button', { name: file + ' 보관본 열기', exact: true }) })
+    await expect(row).toContainText(file + ' · 교체 · 옛 파일은 보관본으로')
+  }
   await expect(saved.getByText(archivedGround!.slice(game.length + 1), { exact: true })).toBeVisible()
   await expect(saved.getByRole('button', { name: 'map-ground.png 보관본 열기', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '제작 화면 열기', exact: true }).click()
