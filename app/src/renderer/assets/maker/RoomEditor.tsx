@@ -110,7 +110,7 @@ interface EditorProps {
   onNewRoomAsset?: (request: RoomAssetRequest) => void
   backLabel?: string
   initialTool?: RoomAssetRequest['tool']
-  onOpenMaterial?: (name: string) => void
+  onOpenMaterial?: (name: string, registered?: boolean) => void
   onRoomCreated?: (name: string) => void
 }
 
@@ -1301,6 +1301,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </> : tool === 'terrain' ? <>
           <h2>지형</h2>
           {canShuffleGround && <Button onClick={() => edit({ ...map, seed: (map.seed + 1) >>> 0 })}>바닥 무늬 다시 섞기</Button>}
+          {map.tilesets.map(({ name }) => {
+            const tiles = initial.tiles[name]
+            if (!tiles || tiles.variants) return null
+            const title = tiles.displayName ?? name
+            return <div key={name}>
+              <p className="room-tool-hint">바닥 변형은 타일셋 {title}에서 만듭니다.</p>
+              {onOpenMaterial && <Button variant="text" onClick={() => void flushRoomSaves().then(() => onOpenMaterial(name, !tiles.hasProduction))}>
+                {title} 열기
+              </Button>}
+            </div>
+          })}
           {map.terrains.map((entry, i) => <div className="room-terrain" key={entry.id}>
             <Button aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); chooseTool('terrain') }}>
               <span className="room-swatch" style={{ backgroundColor: entry.color }} />{mapTerrainName(entry, i)}

@@ -1721,6 +1721,29 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
   await expect.poll(() => wallDraft().brightness).toBeUndefined()
 })
 
+test('keeps the light prop details within its button in a crowded placed list', async () => {
+  copyWallRoom(appDir, game)
+  const propFile = join(registeredRoomPath(game, 'test_prop'), 'prop.json')
+  const mapFile = join(registeredRoomPath(game, wallRoom), 'map.json')
+  writeFileSync(propFile, JSON.stringify({ ...JSON.parse(readFileSync(propFile, 'utf8')),
+    light: { color: '#ffc773', radius: 96, at: [12, 8] } }))
+  const map = JSON.parse(readFileSync(mapFile, 'utf8')) as MapOutput
+  map.props = Array.from({ length: 20 }, (_, order) => ({ name: 'test_prop', x: order % 6 + 1, y: 1 + Math.floor(order / 6), order }))
+  writeFileSync(mapFile, JSON.stringify(map))
+
+  await restart()
+  await card('registered', wallRoom).click()
+  await page.getByRole('tab', { name: '방 편집', exact: true }).click()
+  await page.addStyleTag({ content: '.room-props { width: 120px; flex: 0 0 120px }' })
+  const item = placed().filter({ hasText: '빛' }).first()
+  await expect(item).toBeVisible()
+  expect(await item.evaluate((button) => {
+    const detail = button.querySelector('.room-position')!.getBoundingClientRect()
+    const border = button.getBoundingClientRect()
+    return detail.top >= border.top && detail.bottom <= border.bottom
+  })).toBe(true)
+})
+
 test('scatters real Ink Archive floor variants and matches the saved room and Godot', async ({}, testInfo) => {
   test.setTimeout(120_000)
   const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
@@ -1771,10 +1794,24 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   const tileset = 'archive_tiles'
   const maker = join(game, 'art/make', tileset)
   const installed = registeredRoomPath(game, tileset)
+  const variantHint = () => room().getByText('바닥 변형은 타일셋 서고 타일에서 만듭니다.', { exact: true })
+  await expect(variantHint()).toBeVisible()
+  await roomButton('서고 타일 열기').click()
+  await expect(page.getByRole('heading', { name: '서고 타일', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '새 에셋에서 만들기', exact: true })).toBeVisible()
+
   cpSync(join(source, 'art/make', tileset), maker, { recursive: true })
   const legacy = registrationPreview(game, tileset)
   expect(legacy).toMatchObject({ state: 'migrate', approval: expect.any(String) })
   expect(registerMake(game, tileset, { approval: legacy?.approval })).toEqual({ ok: true })
+  await openTerrain(name, 'make')
+  await expect(variantHint()).toBeVisible()
+  await roomButton('서고 타일 열기').click()
+  const emptyFinish = page.getByRole('region', { name: '타일셋 마무리', exact: true })
+  await emptyFinish.getByRole('button', { name: '바닥 변형', exact: true }).click()
+  await expect(emptyFinish.getByText('위 재질 변형 0장. 기본 타일을 씁니다. 마무리를 다시 요청하면 바닥 변형을 만듭니다.',
+    { exact: true })).toBeVisible()
+
   const run = promisify(execFile)
   await run('python3', [join(appDir, '../tools/make/tileset.py'), maker])
   const variants = readTilesetVariants(JSON.parse(readFileSync(join(maker, 'tileset.json'), 'utf8')).variants)

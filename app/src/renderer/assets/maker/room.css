@@ -27,7 +27,7 @@
 .room-terrain { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
 .room-terrain button { overflow: hidden; text-overflow: ellipsis; }
 .room-terrain button { justify-content: flex-start; }
-.room-props button { display: grid; align-content: center; justify-content: stretch; gap: 2px; height: auto; min-height: 40px; padding-block: 4px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.room-props button { flex: none; display: grid; align-content: center; justify-content: stretch; gap: 2px; height: auto; min-height: 40px; padding-block: 4px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .room-position { color: var(--fog); font-size: 12px; }
 .room-swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--graphite); flex: none; }
 .room-links label { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
