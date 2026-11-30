@@ -9,6 +9,8 @@ const staticRegistrationKinds = ['material', 'map', 'tileset', 'item', 'prop', '
 export const hasStaticRegistration = (kind: ReadyAssetKind | undefined): kind is typeof staticRegistrationKinds[number] =>
   staticRegistrationKinds.some(registered => registered === kind)
 export const isStaticRegistrationStep = (step: string) => staticRegistrationKinds.some(kind => KIND_POLICY[kind].finishStepId === step)
+export const hasV2Registration = (kind: ReadyAssetKind | undefined, step?: string): kind is ReadyAssetKind =>
+  hasStaticRegistration(kind) || (kind === 'character' && step === '04-touch')
 export const WALL_EXPORTS: readonly string[] = ['walls.png', 'walls-low.png', 'wall.json']
 export const TILESET_VARIANTS = 'variants.png'
 export const MAP_EXPORTS = ['map.json', 'map-ground.png', 'map-preview.png'] as const

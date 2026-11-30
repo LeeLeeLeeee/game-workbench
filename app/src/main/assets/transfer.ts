@@ -18,7 +18,7 @@ export { registeredDirectory } from './registeredDirectory'
 import { realInside, within } from '../infra/pathGuard'
 import { sha256 } from '../infra/jsonStore'
 
-import { compareRegistration, hasStaticRegistration, isStaticRegistrationStep, outputContract, registrationBytes, registrationJson, safeRegistrationPath } from './registrationOutput'
+import { compareRegistration, hasV2Registration, isStaticRegistrationStep, outputContract, registrationBytes, registrationJson, safeRegistrationPath } from './registrationOutput'
 import { pendingRegistration, readRegistration, registrationBackups, registrationJournalPaths } from './registrationState'
 import { planStaticRegistration, unexpectedMaterialPng } from './staticRegistration'
 import { applyDefaultRegistrationSettings, executeRegistration, recoverRegistration, RegistrationConflict, registrationWorkInProgress, withRegistrationLock, type RegistrationCheckpoint } from './registrationTransaction'
@@ -100,7 +100,7 @@ export function registeredCurrent(gamePath: string, char: string, finalStep: str
     const maker = join(makeDir(gamePath), char)
     const makerRel = relative(gamePath, maker)
     const configured = relative(gamePath, registeredDirectory(gamePath, char))
-    if (isStaticRegistrationStep(finalStep)) return registrationPreview(gamePath, char)?.state === 'current'
+    if (isStaticRegistrationStep(finalStep) || finalStep === '04-touch') return registrationPreview(gamePath, char)?.state === 'current'
     const state = readRegistration(gamePath, makerRel, char, configured)
     if (state.state === 'v2') {
       const view = getMake(createMakeStore(gamePath), char, new Date().toISOString())
@@ -233,7 +233,7 @@ export function recoverAssetRegistrations(games: readonly Pick<GameEntry, 'path'
 
 export function registrationPreview(gamePath: string, char: string, loaded?: Omit<MakerView, 'runCommands'>): MaterialRegistrationPreview | undefined {
   const view = loaded ?? getMake(createMakeStore(gamePath), char, new Date().toISOString())
-  if (!view || !hasStaticRegistration(view.job.kind)) return undefined
+  if (!view || !hasV2Registration(view.job.kind, view.job.steps.at(-1)?.id)) return undefined
   try {
     const maker = view.dir
     const waiting = pendingRegistration(gamePath, maker)
@@ -328,7 +328,7 @@ export function registerMake(gamePath: string, char: string, options?: {
     const destination = registeredDirectory(gamePath, char)
     const dir = relative(gamePath, destination)
     const stalePreview = '등록 미리보기가 바뀌었습니다. 갱신된 경로와 변경 내용을 확인하세요.'
-    if (hasStaticRegistration(view.job.kind)) {
+    if (hasV2Registration(view.job.kind, view.job.steps.at(-1)?.id)) {
       const { preview, transaction, roomOutput } = planStaticRegistration(gamePath, view, dir, statusHash, options?.approval)
       if (options?.approval !== undefined && (!transaction || preview.approval !== options.approval)) {
         throw new Error(!transaction && preview.reason ? `${stalePreview} ${preview.reason}` : stalePreview)

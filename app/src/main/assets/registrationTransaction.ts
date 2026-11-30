@@ -730,7 +730,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
   const recordPath = registrationRecordPath(maker)
   checkHash(game, work + '/staged/record', journal.nextHash)
   const next = parseV2(registrationJson(game, work + '/staged/record'), maker, asset)
-  if (next.dir !== dir || !hasStaticRegistration(next.kind) || next.registrationId !== parts[2] ||
+  if (next.dir !== dir || !(hasStaticRegistration(next.kind) || next.kind === 'character') || next.registrationId !== parts[2] ||
       next.transactionId !== parts[3] || next.revision !== journal.previousRevision + 1) throw new Error(`등록 세대를 확인하세요: ${path}`)
   const currentHash = registrationHash(game, recordPath)
   const adoption = journal.adoption

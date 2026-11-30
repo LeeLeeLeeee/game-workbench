@@ -32,6 +32,9 @@ const staticKindOutputs = (kind: unknown, asset: string) => kind === 'tileset'
   : kind === 'item' || kind === 'prop' ? [asset + '.png', kind + '.json', asset + '.aseprite']
     : kind === 'wall' ? WALL_EXPORTS : []
 
+const choiceOutputs = (kind: unknown, asset: string) => kind === 'character'
+  ? ['04-touch/base.aseprite'] : staticKindOutputs(kind, asset)
+
 export interface RegistrationMarker {
   version: 1
   sourceId: string
@@ -120,7 +123,7 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
     }
   }
   if (raw.preservedBackups !== undefined) {
-    const outputs = raw.kind === 'map' ? mapRootOutputs : staticKindOutputs(raw.kind, asset)
+    const outputs = raw.kind === 'map' ? mapRootOutputs : choiceOutputs(raw.kind, asset)
     if (!outputs.length || !Array.isArray(raw.preservedBackups) || raw.preservedBackups.some(file =>
       !isRecord(file) || typeof file.path !== 'string' || !outputs.includes(file.path) ||
       !registrationId(file.transactionId) || typeof file.index !== 'number' || !Number.isSafeInteger(file.index) || file.index < 0)) {
@@ -128,7 +131,7 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
     }
   }
   if (raw.retainedMakerHashes !== undefined) {
-    const outputs = staticKindOutputs(raw.kind, asset)
+    const outputs = choiceOutputs(raw.kind, asset)
     if (!isRecord(raw.retainedMakerHashes) ||
         Object.entries(raw.retainedMakerHashes).some(([path, hash]) => !outputs.includes(path) || !paths.has(path) || !validHash(hash))) {
       throw new Error('게임 파일 유지 기록을 읽을 수 없습니다.')
@@ -227,7 +230,7 @@ export function readRegistration(game: string, maker: string, asset: string, con
     }
     if (matchingMarker(recordedMarker, record)) return { state: 'v2', record }
     const folder = registrationPath(game, record.dir)
-    if (hasStaticRegistration(record.kind) && emptyRegistrationDirectory(folder)) {
+    if ((record.kind === 'character' || hasStaticRegistration(record.kind)) && emptyRegistrationDirectory(folder)) {
       const siblings = registrationSiblings(game, record)
       if (siblings.length) return link(`같은 등록 표식이 다른 경로에 있습니다: ${siblings.join(', ')}`)
       if (recordedMarker === undefined) return { state: 'removed', record }
@@ -392,7 +395,11 @@ export function previewLegacyRegistration(
     const sprite = kind === 'item' || kind === 'prop'
     const checkedExport = kind === 'tileset' || sprite
     const contract = outputContract(game, maker, asset, preview.kind, { id: step, state: 'done', outputs: last.outputs },
-      checkedExport ? () => undefined : readMakerManifest, mapGround)
+      checkedExport ? () => undefined : kind === 'character' ? () => {
+        const manifest = readMakerManifest()
+        const motions = isRecord(manifest) && isRecord(manifest.motions) ? manifest.motions : {}
+        return { motions: { 기준그림: motions['기준그림'] } }
+      } : readMakerManifest, mapGround)
     preview.issues.push(...contract.issues.filter(issue => kind !== 'map' || !issue.startsWith('제작 파일이 없습니다: ') ||
       !(registeredAttempt && !outputNames.has(issue.slice('제작 파일이 없습니다: '.length)))))
     if (kind === 'map' && !mapGround && registrationHash(game, dest + '/map-ground.png') !== null) {
@@ -419,7 +426,7 @@ export function previewLegacyRegistration(
     }
     const classified = classifyLegacyFiles(game, dest, step, hashes, contract)
     const ownedStage = new Map(classified.filter(file => file.role === 'stage').map(file => [file.path, file.sha256]))
-    const motions = kind === 'material' ? ['tiles'] : kind === 'map' ? ['map-preview', 'map-ground']
+    const motions = kind === 'character' ? ['기준그림'] : kind === 'material' ? ['tiles'] : kind === 'map' ? ['map-preview', 'map-ground']
       : kind === 'tileset' ? ['tiles', 'lower'] : kind === 'wall' ? ['walls', 'walls-low'] : sprite ? [asset] : undefined
     const motionSheets = motions ? otherMotionSheets(layout, motions) : new Set<string>()
     const layoutMotions = isRecord(layout) && isRecord(layout.motions) ? layout.motions : {}

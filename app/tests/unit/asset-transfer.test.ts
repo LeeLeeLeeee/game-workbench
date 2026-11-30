@@ -216,7 +216,7 @@ describe('finished maker asset registration', () => {
     const png = new PNG({ width: 48, height: 64 })
     png.data.set([40, 50, 60, 255], 0)
     writeFileSync(join(make(), '04-touch/base.png'), PNG.sync.write(png))
-    writeFileSync(join(make(), '04-touch/base.aseprite'), 'touched source')
+    writeFileSync(join(make(), '04-touch/base.aseprite'), emptyAseprite())
     writeFileSync(join(make(), '04-touch/review/base-4x-dark.png'), PNG.sync.write(png))
     writeFileSync(join(make(), '04-touch/_attempt-1/base.aseprite'), 'older attempt')
     expect(registerMake(game, char)).toEqual({ ok: true })

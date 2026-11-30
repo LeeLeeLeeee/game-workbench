@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, r
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import { materialRegistrationPreview, registerMake, restoreMaterialRegistration } from '../../src/main/assets/transfer'
+import { materialRegistrationPreview, registerMake, registrationPreview, restoreMaterialRegistration } from '../../src/main/assets/transfer'
 import { newSpec } from '../../src/shared/maker/spec'
 import type { AppConfig } from '../../src/shared/types'
 import type { StatusFile } from '../../src/shared/maker/files'
@@ -496,4 +496,35 @@ test('explains both editor choices and shows the archived game editor after reop
   await page.getByRole('button', { name: '제작 화면 열기', exact: true }).click()
   const reopened = page.getByRole('region', { name: '등록 미리보기' }).getByRole('region', { name: '게임 원본 보관본' })
   await expect(reopened.getByText(saved, { exact: true })).toBeVisible()
+})
+
+test('shows affected character motions in To Do and the asset registration preview', async () => {
+  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the archived hero fixture')
+  const heroGame = join(root, 'hero-game')
+  const source = join(homedir(), 'agent-lab/games/ink-archive')
+  const asset = 'archive_hero'
+  const maker = `art/make/${asset}`
+  copyV1RegistrationGame(source, heroGame, asset, [maker, `assets/characters/${asset}`, 'palettes', 'project.godot'])
+  writeFileSync(join(heroGame, maker, '_display.json'), JSON.stringify({ name: '검증용 탐험가' }))
+  expect(registerMake(heroGame, asset, { approval: registrationPreview(heroGame, asset)?.approval })).toEqual({ ok: true })
+  const basis = join(heroGame, maker, '04-touch/base.png')
+  const png = PNG.sync.read(readFileSync(basis))
+  png.data[0] ^= 16
+  writeFileSync(basis, PNG.sync.write(png))
+
+  await app.close()
+  const configFile = join(root, 'userData', 'config.json')
+  const config: AppConfig = JSON.parse(readFileSync(configFile, 'utf8'))
+  const games = [{ id: 'registration', path: heroGame, name: 'Hero Registration', godotPath: null }]
+  const last = { gameId: 'registration', tab: 'assets', item: null }
+  writeFileSync(configFile, JSON.stringify({ ...config, games, last }))
+  await launchApp()
+  const menu = page.getByRole('navigation', { name: '주 메뉴' })
+  const reason = '기준 그림이 바뀌어 다시 넣을 수 없습니다. 영향받는 동작은 attack, idle, walk입니다.'
+  await menu.getByRole('button', { name: '할 일', exact: true }).click()
+  await expect(page.getByRole('complementary', { name: '할 일 목록' })
+    .getByRole('button', { name: /검증용 탐험가/ })).toContainText(reason)
+  await menu.getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${asset}"]`).click()
+  await expect(page.getByRole('region', { name: '등록 미리보기' }).getByText(reason, { exact: true })).toBeVisible()
 })
