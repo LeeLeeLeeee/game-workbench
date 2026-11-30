@@ -138,8 +138,10 @@ function defaultsHint(from: NewAssetDefaults['from']): string {
  * request and starts the agent (확정하면 자동으로 이어서 실행). Also 여러 개 한꺼번에 (name and description per line) and a
  * draft whose request was not saved yet (`draft`).
  */
-export function NewAsset({ gameId, draft, onBack, onOpen, initialKind = 'character', detail = false }: {
+export function NewAsset({ gameId, draft, onBack, backLabel = '에셋', onOpen, initialKind = 'character', detail = false, doorFrame }: {
   gameId: string; draft: string | null; onBack: () => void
+  backLabel?: string
+  doorFrame?: { tileSize: number }
   /** 이펙트·스킬 are made in 스킬·이펙트 (자세히 정하기 points there). */
   /** Opens with 자세히 정하기 unfolded (에셋 한 장's 자세히 정하기). */
   detail?: boolean
@@ -160,11 +162,11 @@ export function NewAsset({ gameId, draft, onBack, onOpen, initialKind = 'charact
   const [batch, setBatch] = useState(false)
   const [char, setChar] = useState('')
   const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
+  const [description, setDescription] = useState(doorFrame ? '닫힌 나무 문틀' : '')
   const [lines, setLines] = useState('')
   const [settings, setSettings] = useState<Settings>({
     template: { kind: 'template', id: 'human' }, item: { size: 32, held: false },
-    prop: { footprint: [1, 1], tileSize: 16, heightAllowance: 2, shadow: false }, material: { tileSize: 16, repeat: 'both', variants: 1 },
+    prop: { footprint: [1, 1], tileSize: doorFrame?.tileSize ?? 16, heightAllowance: 2, shadow: false }, material: { tileSize: 16, repeat: 'both', variants: 1 },
     tileset: { tileSize: 16, view: 'side', layout: 16, upper: { source: 'words', description: '' }, lower: { source: 'words', description: '' } },
     wall: DEFAULT_WALL,
     map: { size: [32, 24], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' }
@@ -224,7 +226,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, initialKind = 'charact
         const { view, tileSize, characterHeightRatio, registeredCharacters } = defaults
         setGame({ view, tileSize, characterHeightRatio, registeredCharacters })
         if (draft !== null) return
-        setSettings((s) => withGame(s, defaults.view, defaults.tileSize))
+        setSettings((s) => withGame(s, defaults.view, doorFrame?.tileSize ?? defaults.tileSize))
         const useDefaultPalette = paletteRead === paletteUpdate.current && !edited.fields.has('palette')
         setStyle((current) => ({
           artStyle: defaults.artStyle,
@@ -237,7 +239,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, initialKind = 'charact
       }
     })()
     return () => { alive = false }
-  }, [gameId, draft, edited, paletteUpdate])
+  }, [gameId, draft, edited, paletteUpdate, doorFrame])
 
   useEffect(() => {
     if (draft !== null || made !== null) return
@@ -414,7 +416,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, initialKind = 'charact
   const changeGame = (view: CameraView, tileSize: number): void => {
     gameNow.current = { view, tileSize }
     setGame((current) => ({ ...current, view, tileSize }))
-    setSettings((s) => withGame(s, view, tileSize))
+    setSettings((s) => withGame(s, view, doorFrame?.tileSize ?? tileSize))
   }
 
   /**
@@ -434,7 +436,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, initialKind = 'charact
     }
     if (view === null) {
       const setup = gameNow.current
-      const created = await window.wb.makerCreate(gameId, entry.char, startOf(kind, setup ? withGame(settings, setup.view, setup.tileSize) : settings, entry.description), options(setup?.view))
+      const created = await window.wb.makerCreate(gameId, entry.char, startOf(kind, setup ? withGame(settings, setup.view, doorFrame?.tileSize ?? setup.tileSize) : settings, entry.description), options(setup?.view))
       if (!created.ok) return { problems: problemsOf(created), view: null }
       memory.created.add(entry.char)
     } else {
@@ -720,7 +722,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, initialKind = 'charact
 
   // 자세히 정하기 opens in the side panel (SideSlotHost), over 진행 순서 while it is open (2026-11-25).
   return <SideSlotHost><main className="new-asset review-screen" aria-label="새 에셋">
-    <ScreenHeader back={{ label: '에셋', onClick: onBack }} title={locked ? `${made.displayName ?? made.char} · 이어서 만들기` : '새 에셋'} meta={screen.label}
+    <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={locked ? `${made.displayName ?? made.char} · 이어서 만들기` : doorFrame ? '문틀용 프롭 만들기' : '새 에셋'} meta={screen.label}
       status={busy ? { word: '시작하는 중' } : blocker !== null ? { word: '다음', rest: blocker } : null}
       actions={<>{!batch && <Button variant="text" disabled={busy || !valid} onClick={() => void showRequests()}>요청문 보기</Button>}{manage.aseprite}</>}
       more={manage.items} moreLabel="에셋 관리"
@@ -730,17 +732,18 @@ export function NewAsset({ gameId, draft, onBack, onOpen, initialKind = 'charact
     <div className="workspace">
     <section className="na-form" aria-label="만들 것">
       <div className="na-column">
+        {doorFrame && <p className="caption">닫힌 모습과 열린 모습을 따로 만듭니다.</p>}
         <div className="na-field" role="group" aria-label="에셋 종류"><span className="na-label">종류</span>
-          <div className="na-kinds">{KINDS.filter((k) => k.id !== 'wall' || game.view === 'quarter' || kind === 'wall').map((k) => <button key={k.id} type="button" aria-pressed={kind === k.id} disabled={locked || busy} onClick={() => setKind(k.id)}>{k.label}</button>)}</div>
-          {!made && game.view !== 'quarter' && <span className="caption">게임 설정에서 시점을 쿼터뷰로 바꾸면 벽 세트를 만들 수 있습니다.</span>}
+          <div className="na-kinds">{KINDS.filter((k) => doorFrame ? k.id === 'prop' : k.id !== 'wall' || game.view === 'quarter' || kind === 'wall').map((k) => <button key={k.id} type="button" aria-pressed={kind === k.id} disabled={locked || busy} onClick={() => setKind(k.id)}>{k.label}</button>)}</div>
+          {!doorFrame && !made && game.view !== 'quarter' && <span className="caption">게임 설정에서 시점을 쿼터뷰로 바꾸면 벽 세트를 만들 수 있습니다.</span>}
         </div>
         {!batch && <div className="na-row">
           <label className="na-field"><span className="na-label">이름</span>
-            <input className="input mono" aria-label="이름" value={char} disabled={locked} placeholder={kind === 'wall' ? 'archive_wall' : 'werewolf'} autoComplete="off" spellCheck={false} onChange={(e) => setChar(e.target.value.trim())} />
+            <input className="input mono" aria-label="이름" value={char} disabled={locked} placeholder={doorFrame ? 'archive_door' : kind === 'wall' ? 'archive_wall' : 'werewolf'} autoComplete="off" spellCheck={false} onChange={(e) => setChar(e.target.value.trim())} />
             {badName && <span className="caption" data-bad="true">파일 이름은 영어 소문자로 시작하고 소문자·숫자·밑줄로 2–32자입니다</span>}
           </label>
           <label className="na-field"><span className="na-label">보이는 이름 (선택)</span>
-            <input className="input" aria-label="보이는 이름" value={title} placeholder={kind === 'wall' ? '서고 벽' : '늑대인간'} onChange={(e) => setTitle(e.target.value)} />
+            <input className="input" aria-label="보이는 이름" value={title} placeholder={doorFrame ? '서고 문 닫힘' : kind === 'wall' ? '서고 벽' : '늑대인간'} onChange={(e) => setTitle(e.target.value)} />
           </label>
         </div>}
         {batch ? <div className="na-field">
@@ -805,7 +808,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, initialKind = 'charact
             if (view !== null) setMade(view)
           }} onPrepare={draftable && !busy ? () => void prepareDraft() : null}
             prepareReason={busy ? null : draftReason} />}
-          {!locked && <button type="button" className="na-link" aria-pressed={batch} onClick={() => setBatch((b) => !b)}>
+          {!doorFrame && !locked && <button type="button" className="na-link" aria-pressed={batch} onClick={() => setBatch((b) => !b)}>
             {batch ? '하나만 만들기' : '여러 개 한꺼번에 만들기'}
           </button>}
         </div>
@@ -814,7 +817,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, initialKind = 'charact
       <div className="na-column">
         <fieldset className="mk-fieldset" disabled={frozen || (!assetsLoaded && (kind === 'prop' || kind === 'map' || kind === 'tileset'))}>
           <KindSettings kind={kind} settings={{ ...settings, template }} update={update} presets={presets} materials={materials} mapAssets={mapAssets} camera={game.view} side={side} locked={locked} reference={reference} quarterCharacter={quarterCharacter}
-          tileSize={game.tileSize} humanHeight={madeSkeleton ? madeSkeleton.from.humanHeight : humanHeight} registeredCharacters={game.registeredCharacters}
+          tileSize={doorFrame?.tileSize ?? game.tileSize} humanHeight={madeSkeleton ? madeSkeleton.from.humanHeight : humanHeight} registeredCharacters={game.registeredCharacters}
           reshaped={reshaped} mapDescription={kind === 'map' && !batch ? descriptionField : null} onEditSkeleton={batch ? null : () => void editSkeleton()}
           editReason={made !== null ? null : busy ? '초안을 저장하는 중입니다.' : nameReason !== null ? `${nameReason} 뼈대 편집이 열립니다.` : draftReason} />
         </fieldset>

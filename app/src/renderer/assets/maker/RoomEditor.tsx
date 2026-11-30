@@ -5,6 +5,7 @@ import type { Point } from '../../../shared/maker/projection'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
+import { shadeRoomGround } from '../../../shared/maker/shadow'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, ViewBar } from '../../ui'
@@ -26,8 +27,8 @@ async function flushRoomSaves(): Promise<void> {
   await Promise.allSettled(roomSaves)
 }
 
-export function NewRoomForm({ gameId, source, sourceTitle, sourceSize, onCreated, onCancel }: {
-  gameId: string; source: string; sourceTitle: string; sourceSize: RoomPlacement['size']; onCreated: (name: string) => void; onCancel: () => void
+export function NewRoomForm({ gameId, source, sourceSize, onCreated, onCancel }: {
+  gameId: string; source: string; sourceSize: RoomPlacement['size']; onCreated: (name: string) => void; onCancel: () => void
 }) {
   const [name, setName] = useState('')
   const [displayName, setDisplayName] = useState('')
@@ -55,7 +56,7 @@ export function NewRoomForm({ gameId, source, sourceTitle, sourceSize, onCreated
   }
   return <form className="room-create" aria-label="이 방으로 새 방" onSubmit={submit}>
     <p>지형 종류와 쓸 수 있는 재료 목록(타일셋, 벽 세트, 프롭)을 이어받습니다. 새 방은 걸을 수 있는 지형으로 채웁니다.</p>
-    <p>{copyPerimeter ? '둘레 벽을 이어받습니다. 안쪽 벽, 놓은 캐릭터, 프롭, 출구는 비워 둡니다.' : '놓은 캐릭터, 프롭, 벽, 출구는 비워 둡니다.'}</p>
+    <p>놓은 캐릭터, 프롭, 출구는 비워 둡니다. 아래 상자를 켜면 둘레 벽만 이어받습니다.</p>
     <label><input type="checkbox" checked={copyPerimeter} onChange={(event) => setCopyPerimeter(event.target.checked)} />둘레 벽도 이어받기</label>
     <div className="room-create-id">
       <label>방 ID <input name="room-id" value={name} aria-invalid={invalidId} aria-describedby={`${id}-hint`}
@@ -65,7 +66,7 @@ export function NewRoomForm({ gameId, source, sourceTitle, sourceSize, onCreated
     <div className="room-create-title">
       <label>화면 이름 <input value={displayName} maxLength={80} aria-describedby={`${id}-title`}
         onChange={(event) => setDisplayName(event.target.value)} /></label>
-      <small id={`${id}-title`}>비워 두면 ‘{sourceTitle} 2’처럼 원래 방 이름 뒤에 번호를 붙입니다.</small>
+      <small id={`${id}-title`}>비워 두면 원래 방 이름에 비어 있는 번호를 붙입니다.</small>
     </div>
     <label>가로 칸 수 <input required type="number" min={8} max={128} value={size[0]} onChange={(event) => setSize([event.target.value, size[1]])} /></label>
     <label>세로 칸 수 <input required type="number" min={8} max={128} value={size[1]} onChange={(event) => setSize([size[0], event.target.value])} /></label>
@@ -75,22 +76,40 @@ export function NewRoomForm({ gameId, source, sourceTitle, sourceSize, onCreated
   </form>
 }
 
+export type DoorFrameRequest = { room: string; tileSize: number }
+
 interface EditorProps {
   gameId: string; name: string; title?: string; tabs?: ReactNode; actions?: ReactNode
   form?: (sourceSize: RoomPlacement['size']) => ReactNode
   onBack: () => void
-  onNewProp?: () => void
+  onNewProp?: (request: DoorFrameRequest) => void
+  backLabel?: string
+  initialTool?: 'exit'
   onOpenMaterial?: (name: string) => void
   onRoomCreated?: (name: string) => void
 }
 
 export function RoomEditor(props: EditorProps) {
-  const { gameId, name, title, onBack, tabs, actions } = props
+  const { gameId, name, title, onBack, backLabel = '에셋', tabs, actions } = props
   const [attempt, setAttempt] = useState(0)
   const [created, setCreated] = useState<string | null>(null)
   const [loaded, setLoaded] = useState<{ attempt: number; room: RoomSnapshot } | null>(null)
   const [problem, setProblem] = useState<{ attempt: number; message: string } | null>(null)
   const [reloadNotice, setReloadNotice] = useState('')
+  const [migrating, setMigrating] = useState(false)
+  const migration = loaded?.attempt === attempt ? loaded.room.registrationMigration : undefined
+  async function migrateRegistration(approval: string) {
+    setMigrating(true)
+    try {
+      const result = await window.wb.makerRegister(gameId, name, approval)
+      if (!result.ok) throw new Error(result.message)
+      reload('등록 기록을 옮겼습니다. 방을 고쳐 다시 넣을 수 있습니다.')
+    } catch (error) {
+      setProblem({ attempt, message: errorText(error) })
+    } finally {
+      setMigrating(false)
+    }
+  }
   const reload = (notice = '') => {
     setReloadNotice(notice)
     setAttempt((n) => n + 1)
@@ -111,10 +130,22 @@ export function RoomEditor(props: EditorProps) {
   const recovery = restored?.attempt === attempt ? restored : null
   if (created) return <RoomEditor key={created} gameId={gameId} name={created} onNewProp={props.onNewProp}
     onOpenMaterial={props.onOpenMaterial} onBack={() => { setCreated(null); reload() }} />
+  if (migration) return <div className="review-screen" role="region" aria-label="방 편집">
+    <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name}
+      primary={migration.approval && <Button variant="primary" disabled={migrating}
+        onClick={() => { if (migration.approval) void migrateRegistration(migration.approval) }}>등록 기록 옮기고 편집하기</Button>} />
+    {tabs && <ViewBar>{tabs}</ViewBar>}
+    <div className="room-message">
+      <p>이 방을 고치려면 등록 기록을 새 형식으로 옮겨야 합니다. 게임 파일은 그대로입니다.</p>
+      <p className="caption">{migration.dir}</p>
+      <ul>{migration.files.map(({ path, detail }) => <li key={path}><code>{path}</code> · {detail}</li>)}</ul>
+      {problem?.attempt === attempt && <p role="alert">{problem.message} <Button onClick={() => reload()}>다시 읽기</Button></p>}
+    </div>
+  </div>
   if (loaded?.attempt === attempt) return <RoomWork key={`${attempt}:${recovery?.generation ?? 0}`} {...props}
     loaded={recovery?.room ?? loaded.room} reloadNotice={reloadNotice} onReload={reload} onRecover={recover} onRoomCreated={props.onRoomCreated ?? setCreated} />
   return <div className="review-screen" role="region" aria-label="방 편집">
-    <ScreenHeader back={{ label: '에셋', onClick: onBack }} title={title ?? name} actions={actions} />
+    <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name} actions={actions} />
     {tabs && <ViewBar>{tabs}</ViewBar>}
     {problem?.attempt === attempt
       ? <p className="room-message" role="alert">{problem.message} <Button onClick={() => reload()}>다시 읽기</Button></p>
@@ -122,14 +153,14 @@ export function RoomEditor(props: EditorProps) {
   </div>
 }
 
-function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNotice, onBack, onNewProp, onOpenMaterial, onRoomCreated, onReload, onRecover }: EditorProps & {
+function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNotice, onBack, backLabel = '에셋', initialTool, onNewProp, onOpenMaterial, onRoomCreated, onReload, onRecover }: EditorProps & {
   loaded: RoomSnapshot
   reloadNotice: string
   onReload: (notice?: string) => void; onRecover: (draft: string, choice?: RoomRecoveryChoice) => Promise<void>
 }) {
   const [initial, setSnapshot] = useState(loaded)
   const [map, setMap] = useState(initial.placement)
-  const [tool, setTool] = useState<RoomTool>('place')
+  const [tool, setTool] = useState<RoomTool>(initialTool ?? 'place')
   const [terrain, setTerrain] = useState(initial.placement.terrains[0].id)
   const [pass, setPass] = useState<MapPass | 'default'>('block')
   const wallNames = useMemo(() => Object.keys(initial.wallSets).sort(), [initial.wallSets])
@@ -757,6 +788,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ? added(map, asset, target, targetCell) : null
   const transient = ghost?.next ?? (drag && moving && dragAt ? moved(map, drag.item, dragAt, dragCell(map, drag, dragAt), snap) : map)
   const displayed = transient === map ? sprites : roomSprites(transient, initial.props, initial.actors, openExits, wallSprites)
+  const shadedGround = useMemo(() => shadeRoomGround(background, transient, initial.props, displayed),
+    [background, transient, initial.props, displayed])
   const highlight = ghost?.selected ?? (moving ? drag?.item : item)
   const referenceHeight = tool === 'place' ? initial.characterReferenceHeight : undefined
   const guideActor = referenceHeight !== undefined && highlight?.kind === 'actor' ? transient.actors[highlight.index] : undefined
@@ -817,7 +850,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const terrainName = hoverTerrain !== null && hoverTerrain >= 0 ? mapTerrainName(map.terrains[hoverTerrain], hoverTerrain) : ''
   const hasAnyPlacement = allItems.length > 0 || map.exits.length > 0
   return <div className="review-screen room-screen" role="region" aria-label="방 편집">
-    <ScreenHeader back={{ label: '에셋', onClick: onBack }} title={title ?? name} meta={`맵 · ${settings.size.join('×')}칸`}
+    <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name} meta={`맵 · ${settings.size.join('×')}칸`}
       status={justPublished ? { word: published ? justPublished === 'again' ? '게임에 다시 넣었습니다' : '게임에 넣었습니다' : '게임에 넣는 동안 바뀐 최신 작업 파일을 열었습니다.', live: true, wrap: true }
         : materialChanges.length ? { word: roomMaterialNotice(materialChanges), wrap: true }
           : { word: gameState }}
@@ -886,7 +919,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </>}
     </div>
     {form?.(map.size)}
-    {creatingRoom && onRoomCreated && <NewRoomForm gameId={gameId} source={name} sourceTitle={title ?? name}
+    {creatingRoom && onRoomCreated && <NewRoomForm gameId={gameId} source={name}
       sourceSize={map.size} onCancel={() => setCreatingRoom(false)} onCreated={onRoomCreated} />}
     {hasDuplicateExits && <section className="room-exit-repair" aria-label="같은 칸에 있는 출구">
       <p>같은 칸에 있는 출구 중 남길 출구를 먼저 고르세요.</p>
@@ -945,12 +978,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               openFrame={exit?.openFrame ?? (exit ? '' : exitDraft.openFrame)} choices={frameChoices} open={openExits && hasOpenFrame}
               hasOpenFrame={hasOpenFrame} disabled={locked}
               onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })} onOpen={setOpenExits}
-              onNewProp={onNewProp} remove={exit ? removeExit : undefined} />
+              displayName={(name) => initial.props[name]?.displayName}
+              onNewProp={onNewProp ? () => void flushRoomSaves().then(() => onNewProp({ room: name, tileSize: map.tileSize })) : undefined}
+              remove={exit ? removeExit : undefined} />
           </> : tool === 'wall' ? <>
-            <label>벽 세트 <select value={wall} disabled={locked || !wall} onChange={(event) => setWall(event.target.value)}>
+            <label className="room-material-select">벽 세트 <select aria-label="벽 세트" value={wall} disabled={locked || !wall} onChange={(event) => setWall(event.target.value)}>
               {!wall && <option value="">등록 벽 세트 없음</option>}
-              {wallNames.map((name) => <option key={name} value={name}>{name}</option>)}
-            </select></label>
+              {wallNames.map((name) => <option key={name} value={name}>{initial.wallSets[name].displayName || name}{initial.wallSets[name].displayName &&
+                initial.wallSets[name].displayName !== name ? ' · ' + name : ''}</option>)}
+            </select>{wall && <small>{initial.wallSets[wall].displayName || wall}</small>}</label>
             <Button aria-pressed={wallBrush === 'high'} disabled={locked || !wall} onClick={() => setWallBrush('high')}>높은 벽</Button>
             <Button aria-pressed={wallBrush === 'low'} disabled={locked || !wall} onClick={() => setWallBrush('low')}>낮은 벽</Button>
             <Button aria-pressed={wallBrush === 'erase'} disabled={locked} onClick={() => setWallBrush('erase')}>벽 지우기</Button>
@@ -1001,7 +1037,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         <div className="room-stage">
           <div className="room-stage-pad" style={{ paddingTop: Math.max(40, tallestWall * zoom, (referenceHeight ?? 0) * zoom) }}>
             <div className="room-board" style={{ width: width * zoom, height: height * zoom }}>
-              {!showOriginal && <RoomBitmap image={background} zoom={zoom} at={[0, 0]} />}
+              {!showOriginal && <RoomBitmap image={shadedGround} zoom={zoom} at={[0, 0]} />}
               {!showOriginal && displayed.map((sprite) => <RoomBitmap key={`${sprite.kind}:${sprite.index}`} image={sprite.prop.image}
                 zoom={zoom} at={[sprite.x, sprite.y]} size={[sprite.width, sprite.height]} />)}
               {!showOriginal && displayed.map(({ prop, at, x, y, scale, kind, index }) => {

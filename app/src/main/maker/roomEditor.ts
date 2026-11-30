@@ -11,6 +11,7 @@ import type { Point } from '../../shared/maker/projection'
 import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomPreview, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomRecoveryChoice, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, usedWallNames } from '../../shared/maker/roomWalls'
 import { renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
+import { shadeRoomGround } from '../../shared/maker/shadow'
 import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { readAssetInfo } from '../assets/layout'
@@ -19,6 +20,8 @@ import { withRegistrationLock } from '../assets/registrationTransaction'
 import { hasRoomRegistration, registeredDirectory, registerMake, registrationPreview } from '../assets/transfer'
 import { readJsonOptional, sha256, sha256File, writeJsonAtomic } from '../infra/jsonStore'
 import { assertSafeSegment, resolveInside } from '../infra/pathGuard'
+import { readSettings } from '../workbench'
+import { readPaletteFile } from './palette'
 import { mapMaterialBlockers } from './mapAssetSources'
 import { changedRoomMaterials, installedRoomMaterialChanges, usedRoomMaterialRevisions, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { checkedMakeDisplayName, makeDisplayName } from './management'
@@ -151,7 +154,8 @@ function roomCharacterReferenceHeight(game: string): number | undefined {
   }
 }
 
-function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacyPaint?: ReadLegacyPaint): { room: RoomSnapshot; materialRevisions: RoomMaterialRevisions } {
+function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacyPaint?: ReadLegacyPaint,
+  registrationMigration?: MaterialRegistrationPreview): { room: RoomSnapshot; materialRevisions: RoomMaterialRevisions } {
   const revision = files.revision()
   const inGame = readJsonOptional(files.inGame('map.json'))
   const made = readJsonOptional(files.inMaker('map.json'))
@@ -170,6 +174,14 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const unusedTilesets = readUnusedTilesets(oldWork, map.version === 2 ? map.tilesets : [])
   const resources = roomResources(game, settings, { ...map, tilesets: map.version === 2 ? map.tilesets : [] }, unusedTilesets)
   let placement: RoomPlacement = writeMapOutput(map, roomFootprints(resources.props), resources.inferred)
+  if (placement.view === 'quarter') {
+    const requested = createMakeStore(game).readSpec(name)?.criteria.palette.colors
+    if (requested?.length) placement.shadowPalette = requested
+    else if (placement.shadowPalette === undefined) {
+      const palette = readPaletteFile(game, readSettings(game).palette || 'palettes/game.gpl')
+      if (palette.ok) placement.shadowPalette = palette.colors
+    }
+  }
   if (readLegacyPaint && hasSpec && placement.terrainEdits === undefined &&
       (existsSync(files.inMaker('02-pixel/terrain.json')) || existsSync(files.inMaker('02-pixel/pixel.png')) ||
        createMakeStore(game).readManifest(name)?.steps.some(({ id }) => id === '02-pixel'))) {
@@ -180,9 +192,10 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   if (map.version === 1 || (isRecord(source) && source.passCheck === 'needed')) placement.passCheck = 'needed'
   const unlinked = (unlinkedLegacy ? Object.keys(resources.tiles) : settings.tilesets)
     .filter((tile) => resources.tiles[tile] && !unusedTilesets.includes(tile) && !placement.tilesets.some((pair) => pair.name === tile))
-  const writesWork = !hasSpec || work === undefined || map.version === 1
+  // Preserve the files covered by the registration approval until that approval is used.
+  const writesWork = !registrationMigration && (!hasSpec || work === undefined || map.version === 1)
   if (writesWork && revision !== files.revision()) throw new Error(conflict)
-  if (!hasSpec) createRoomWork(game, files, name, settings, placement)
+  if (writesWork && !hasSpec) createRoomWork(game, files, name, settings, placement)
   else if (writesWork) writeJsonAtomic(files.placement, placement)
   const openedRevision = writesWork ? files.revision() : revision
   if (writesWork && !equal(readJsonOptional(files.placement), placement)) throw new Error(conflict)
@@ -202,6 +215,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const makerNames = new Set(store.listChars())
   const snapshot: RoomSnapshot = {
     revision: openedRevision, settings, placement, registered: hasRoomRegistration(game, name),
+    registrationMigration,
     characterReferenceHeight: roomCharacterReferenceHeight(game),
     changedMaterials: installedRoomMaterialChanges(game, name, settings),
     materialBlockers: mapMaterialBlockers(store, roomMapMaterials({
@@ -231,14 +245,20 @@ function sameRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
 export function openRoom(game: string, name: string, draft?: string, readLegacyPaint?: ReadLegacyPaint,
   choice?: RoomRecoveryChoice): RoomSnapshot {
   const files = roomFiles(game, name)
+  // The registration preview checks for an active lock, so read it before taking the room lock.
+  const preview = readRegistration(game, files.maker, name, files.registered).state === 'v1'
+    ? registrationPreview(game, name) : undefined
   return inRoom(game, files, () => {
-    const { room } = openRoomLocked(game, name, files, readLegacyPaint)
+    const migration = preview && readRegistration(game, files.maker, name, files.registered).state === 'v1' ? preview : undefined
+    if (migration && migration.state !== 'migrate') throw new Error(migration.reason ?? '등록 기록을 먼저 확인하세요.')
+    const { room } = openRoomLocked(game, name, files, readLegacyPaint, migration)
     return draft ? recoverRoomDraft(game, files, room, draft, choice) : room
   })
 }
 
 function nextRoomDisplayName(game: string, source: string, files: RoomFiles): string {
   const original = readAssetInfo(registeredDirectory(game, source)).displayName ?? makeDisplayName(game, source)
+  const base = original.replace(/(?: \d+)+$/, '') || original
   const makerRoot = dirname(resolveInside(game, files.maker))
   const registeredRoot = dirname(registeredDirectory(game, source))
   const names = new Set<string>()
@@ -250,7 +270,7 @@ function nextRoomDisplayName(game: string, source: string, files: RoomFiles): st
   }
   for (let number = 2; ; number++) {
     const suffix = ` ${number}`
-    const candidate = original.slice(0, 80 - suffix.length).trimEnd() + suffix
+    const candidate = base.slice(0, 80 - suffix.length).trimEnd() + suffix
     if (!names.has(candidate)) return candidate
   }
 }
@@ -762,10 +782,11 @@ export function publishRoom(game: string, name: string, revision: string, readLe
           view.job.steps.some((entry) => entry.state !== 'done' || entry.waiting !== null)) {
         throw new Error('모든 제작 단계와 확인을 마친 뒤 게임에 넣을 수 있습니다.')
       }
-      const map = writeMapOutput(refreshRoomWalls(data, room.wallSets), roomFootprints(room.props))
+      const map = writeMapOutput(refreshRoomWalls({ ...data, shadowPalette: room.placement.shadowPalette }, room.wallSets), roomFootprints(room.props))
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
       const { image, missingTilesets, junctions } = renderRoomGround(room.settings, map, sets)
-      const preview = roomPreview(image, roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets)))
+      const sprites = roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets))
+      const preview = roomPreview(shadeRoomGround(image, map, room.props, sprites), sprites)
       const staging = mkdtempSync(files.inMaker('.room-output-'))
       try {
         writePng(join(staging, 'map-ground.png'), image)
@@ -864,7 +885,7 @@ function roomSceneContent(room: RoomSnapshot): string {
     const actor = room.actors[name]
     return actor && [actor.file, actor.anchor, imageKey(actor.image)]
   })
-  return sha256(JSON.stringify([roomSceneLayout(map), tiles, walls, props, actors]))
+  return sha256(JSON.stringify([roomSceneLayout(map), tiles, walls, props, actors, ...(map.shadowPalette ? [map.shadowPalette] : [])]))
 }
 
 function roomSceneIsCurrent(room: RoomSnapshot): boolean {

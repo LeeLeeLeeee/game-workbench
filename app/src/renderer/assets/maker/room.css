@@ -58,6 +58,9 @@
   padding: 4px 6px;
 }
 .room-fields input[type="number"] { width: 68px; }
+.room-tools label.room-material-select { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
+.room-tools .room-material-select select { width: 100%; max-width: none; }
+.room-material-select small { overflow-wrap: anywhere; }
 .room-foot-editor { display: inline-block; position: relative; }
 .room-foot-editor canvas { display: block; cursor: crosshair; image-rendering: pixelated; background: var(--obsidian); }
 .room-foot, .room-collision, .room-viewport, .room-cell { position: absolute; pointer-events: none; box-sizing: border-box; }

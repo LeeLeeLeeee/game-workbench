@@ -107,23 +107,20 @@ room('publishes a room-editor draft after approving the v1 registration evidence
   const readPaint = (dir: string): unknown => JSON.parse(execFileSync('python3', [
     resolve('../tools/make/map_terrain.py'), 'placement-edits', dir
   ], { encoding: 'utf8' }))
+  const pending = openRoom(game, asset, undefined, readPaint)
+  expect(pending.registrationMigration).toMatchObject({ state: 'migrate' })
+  expect(readV2(game, maker, asset)).toBeUndefined()
+  migrate(game)
+
   const initial = openRoom(game, asset, undefined, readPaint)
   const session = randomUUID()
   const { passCheck, ...placement } = initial.placement
   placement.passEdits = placement.passEdits.filter(({ x, y }) => x !== 0 || y !== 0)
   placement.passEdits.push({ x: 0, y: 0, pass: 'block' })
-  expect(saveRoom(game, asset, session, initial.revision, placement, !!passCheck)).toMatchObject({ ok: true })
+  const saved = saveRoom(game, asset, session, initial.revision, placement, !!passCheck)
+  if (!saved.ok) throw new Error(saved.message)
   const before = snapshot(game)
-  const makerMap = readFileSync(join(game, maker, 'map.json'))
-  const revision = openRoom(game, asset).revision
-  const pending = publishRoom(game, asset, revision)
-  expect(pending).toMatchObject({ ok: false, approval: { phase: 'existing' }, registration: { state: 'migrate' } })
-  expect(snapshot(game)).toEqual(before)
-  expect(readFileSync(join(game, maker, 'map.json'))).toEqual(makerMap)
-  expect(readV2(game, maker, asset)).toBeUndefined()
-  if (pending.ok || !pending.approval) throw new Error('Expected migration approval')
-
-  const approved = publishRoom(game, asset, revision, undefined, pending.approval)
+  const approved = publishRoom(game, asset, saved.revision)
   expect(approved).toMatchObject({ ok: true, room: { inGame: true } })
   expect(JSON.parse(readFileSync(join(game, dest, 'map.json'), 'utf8')).pass[0][0]).toBe('#')
   const after = snapshot(game)

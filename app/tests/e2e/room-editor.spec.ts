@@ -306,10 +306,10 @@ test('creates a blank room, saves a live stroke, reopens from the maker list, an
   await room().getByRole('button', { name: '이 방으로 새 방', exact: true }).click()
   const form = room().getByRole('form', { name: '이 방으로 새 방' })
   await expect(form.getByText(/쓸 수 있는 재료 목록/)).toBeVisible()
-  await expect(form.getByText(/놓은 캐릭터, 프롭, 벽, 출구는 비워 둡니다/)).toBeVisible()
+  await expect(form.getByText(/놓은 캐릭터, 프롭, 출구는 비워 둡니다/)).toBeVisible()
   await expect(form.getByLabel('가로 칸 수')).toHaveValue(String(oldSettings.size[0]))
   await expect(form.getByLabel('세로 칸 수')).toHaveValue(String(oldSettings.size[1]))
-  await expect(form.getByText(/서고 첫 방 2/)).toBeVisible()
+  await expect(form.getByText('비워 두면 원래 방 이름에 비어 있는 번호를 붙입니다.')).toBeVisible()
   const id = form.getByLabel('방 ID')
   await id.fill('서고 둘째 방')
   await form.getByRole('button', { name: '새 방 만들기' }).click()
@@ -393,7 +393,7 @@ test('creates a blank room, saves a live stroke, reopens from the maker list, an
   await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
   await expect(roomButton('knight · player · 칸 4, 4')).toBeVisible()
   await roomButton('이 방으로 새 방').click()
-  await expect(room().getByText(/이어받습니다/)).toBeVisible()
+  await expect(room().getByRole('form', { name: '이 방으로 새 방' }).getByLabel('둘레 벽도 이어받기')).toBeVisible()
   await roomButton('취소').click()
   await page.screenshot({ path: testInfo.outputPath('after-published.png') })
   await expect.poll(() => existsSync(join(registeredRoomPath(game, blank), 'map-preview.png'))).toBe(true)
@@ -821,6 +821,11 @@ test('shows the registered tileset under review and lets a one-terrain room skip
   await expect(room().getByText(`${roomTiles} · 제작 쪽은 재검수 중`)).toBeVisible()
   await room().getByRole('button', { name: '이 방으로 새 방', exact: true }).click()
   const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  const copyHint = '놓은 캐릭터, 프롭, 출구는 비워 둡니다. 아래 상자를 켜면 둘레 벽만 이어받습니다.'
+  await expect(form.getByText(copyHint)).toBeVisible()
+  await form.getByRole('checkbox', { name: '둘레 벽도 이어받기' }).check()
+  await expect(form.getByText(copyHint)).toBeVisible()
+  await form.getByRole('checkbox', { name: '둘레 벽도 이어받기' }).uncheck()
   await form.getByLabel('방 ID').fill(blank)
   await form.getByRole('button', { name: '새 방 만들기' }).click()
   await expect(room().getByText(`${legacyRoom} 2`, { exact: true })).toBeVisible()
@@ -1048,6 +1053,17 @@ test('saves wall strokes immediately, undoes them, and keeps existing walls and 
   expect(wallDraft()).toEqual(saved)
   await expect(room().getByRole('button', { name: /블록 조각으로 대신 그린 벽 \d+칸/ })).toBeVisible()
   expect(readFileSync(originalMap)).toEqual(original)
+
+  await roomButton('이 방으로 새 방').click()
+  const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  await form.getByLabel('둘레 벽도 이어받기').check()
+  await form.getByLabel('방 ID').fill('wall_room_copy')
+  await form.getByRole('button', { name: '새 방 만들기' }).click()
+  await expect(room().getByText(`${wallRoom} 2`, { exact: true })).toBeVisible()
+  const copy = readPlacement(game, 'wall_room_copy')
+  expect(copy.walls[0][2]).toBe('gray_wall:low')
+  expect(copy.exits).toEqual([])
+  expect(wallDraft().exits[0]?.cell).toEqual([2, 0])
 })
 
 test('shows saved walls in terrain and pass tools when a v1 room has only a registered preview', async () => {
@@ -1151,6 +1167,57 @@ test('recovers a wall and its neighbor after the app is killed before saving', a
   expect(readFileSync(registered)).toEqual(original)
 })
 
+test('shows the full display names of wall sets and both exit frames', async ({}, testInfo) => {
+  copyWallRoom(appDir, game)
+  const names = { gray_wall: '서고의 오래된 회색 벽 세트', gray_door: '서고의 오래된 회색 나무 문 닫힘',
+    gray_door_open: '서고의 오래된 회색 나무 문 열림' }
+  for (const [id, displayName] of Object.entries(names)) {
+    const file = join(registeredRoomPath(game, id), 'asset.json')
+    const manifest = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { version: 1 }
+    writeFileSync(file, JSON.stringify({ ...manifest, displayName }))
+  }
+  await restart()
+  await openWallRoom()
+  await roomButton('벽').click()
+  await expect(choose('벽 세트').locator(':checked')).toHaveText(`${names.gray_wall} · gray_wall`)
+  await roomButton('출구').click()
+  await choose('닫힌 문틀').selectOption('gray_door')
+  await choose('열린 문틀').selectOption('gray_door_open')
+  for (const [field, id] of [['닫힌 문틀', 'gray_door'], ['열린 문틀', 'gray_door_open']] as const) {
+    await expect(choose(field).locator(':checked')).toHaveText(`${names[id]} · ${id}`)
+    await expect(choose(field)).toHaveAccessibleDescription(names[id])
+  }
+  await page.screenshot({ path: testInfo.outputPath('door-frame-names.png') })
+})
+
+test('starts a 1×1 frame request and returns to the original exit tool', async () => {
+  mkdirSync(join(game, 'palettes'))
+  cpSync(join(appDir, '../examples/sprite-lab/palettes/sprite-lab.gpl'), join(game, 'palettes/game.gpl'))
+  const settingsFile = join(game, '.workbench/settings.json')
+  const savedSettings = JSON.parse(readFileSync(settingsFile, 'utf8'))
+  writeFileSync(settingsFile, JSON.stringify({ ...savedSettings, palette: 'palettes/game.gpl' }))
+  await restart()
+  await openLegacy()
+  await roomButton('출구').click()
+  await roomButton('문틀 프롭 만들기').click()
+  const back = page.getByRole('button', { name: '방 편집으로 돌아가기' })
+  const form = page.getByRole('main', { name: '새 에셋' })
+  await expect(form.getByRole('heading', { name: '문틀용 프롭 만들기' })).toBeVisible()
+  await expect(form.getByText('닫힌 모습과 열린 모습을 따로 만듭니다.')).toBeVisible()
+  await expect(form.getByRole('textbox', { name: '설명' })).toHaveValue('닫힌 나무 문틀')
+  await back.click()
+  await expect(roomButton('출구')).toHaveAttribute('aria-pressed', 'true')
+  await roomButton('문틀 프롭 만들기').click()
+  await form.getByRole('textbox', { name: '이름', exact: true }).fill('archive_door')
+  await form.getByRole('button', { name: '만들기 시작' }).click()
+  await expect(page.getByRole('region', { name: '에셋 한 장' }).getByRole('heading', { name: 'archive_door', exact: true })).toBeVisible()
+  const spec = JSON.parse(readFileSync(join(game, 'art/make/archive_door/spec.json'), 'utf8'))
+  expect(spec).toMatchObject({ kind: 'prop', prop: { footprint: [1, 1], tileSize: 16 }, criteria: { description: '닫힌 나무 문틀' } })
+  await back.click()
+  await expect(roomButton('출구')).toHaveAttribute('aria-pressed', 'true')
+  await expect(room().getByRole('heading', { name: legacyRoom, exact: true })).toBeVisible()
+})
+
 test('explains disabled wall and exit tools and edits cells with the keyboard', async ({}, testInfo) => {
   for (const name of ['extra_rock', 'draft_cave_rock']) {
     const file = join(registeredRoomPath(game, name), 'prop.json')
@@ -1169,7 +1236,7 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await expect(room().getByText('문틀 없이도 출구를 놓을 수 있습니다.')).toBeVisible()
   await expect(choose('닫힌 문틀')).toBeDisabled()
   await expect(room().getByText(/문틀은 한 칸\(1×1\) 프롭으로 만듭니다/)).toBeVisible()
-  await roomButton('새 프롭 만들기').click()
+  await roomButton('문틀 프롭 만들기').click()
   await expect(page.getByRole('main', { name: '새 에셋' }).getByRole('button', { name: '프롭', exact: true })).toHaveAttribute('aria-pressed', 'true')
 
   copyWallRoom(appDir, game)
@@ -1247,10 +1314,21 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
     return PNG.sync.read(readFileSync(image))
   }
   const point: Point = [128, 44]
-  const wallColor = rgba(await appCapture('wall'), ...point)
+  const before = await appCapture('wall')
+  const wallColor = rgba(before, ...point)
   expect(wallColor[0]).toBeGreaterThan(100)
   expect(wallColor[0]).toBeLessThan(190)
   await roomButton('놓기').click()
+  await roomButton('test_prop').click()
+  await wallClick([2, 5])
+  await expect.poll(() => wallDraft().props[0]?.name).toBe('test_prop')
+  const foot = roomPropFoot(wallDraft(), [2, 5], [1, 1])
+  const shadowPixel: Point = [foot[0], foot[1] + 2]
+  expectColor(rgba(await appCapture('prop-shadow'), ...shadowPixel), [43, 50, 58, 255])
+  expectColor(rgba(await godotCapture('prop-shadow'), ...shadowPixel), [43, 50, 58, 255])
+  expect(rgba(before, ...shadowPixel)).not.toEqual([43, 50, 58, 255])
+  const previewMap = JSON.parse(readFileSync(join(game, 'generated/rooms', wallRoom, String(version), 'map.json'), 'utf8'))
+  expect(previewMap.shadowPalette).toEqual(['#101820', '#2b323a', '#5a646e'])
   await roomButton('wall_actor').click()
   await wallClick([4, 3])
   await expect.poll(() => wallDraft().actors[0]?.at).toEqual(roomCellFoot(wallSettings, [4, 3]))

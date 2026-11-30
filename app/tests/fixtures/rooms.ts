@@ -1,8 +1,9 @@
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import type { StatusFile } from '../../src/shared/maker/files'
+import { registerMake } from '../../src/main/assets/transfer'
 import { sha256File } from '../../src/main/infra/jsonStore'
 import { writeMapOutput, type MapOutput, type MapV2 } from '../../src/shared/maker/map'
 import type { RoomPlacement } from '../../src/shared/maker/room'
@@ -64,6 +65,9 @@ export function copyWallRoom(appDir: string, game: string) {
 
 export function copyFinishedRoomTiles(appDir: string, game: string) {
   cpSync(join(appDir, '../examples/sprite-lab/art/make', roomTiles), join(game, 'art/make', roomTiles), { recursive: true })
+  rmSync(registeredRoomPath(game, roomTiles), { recursive: true, force: true })
+  const registration = registerMake(game, roomTiles)
+  if (!registration.ok) throw new Error(registration.message)
 }
 
 const makerFolder = (game: string) => join(game, 'art/make', legacyRoom)

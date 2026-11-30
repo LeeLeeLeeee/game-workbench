@@ -4,6 +4,7 @@ import type { RoomPlacement } from './room'
 import type { RoomImage } from './roomGround'
 
 export interface RoomWallSet {
+  displayName?: string
   height: number
   lowHeight: number
   masks: Record<number, number>
@@ -118,11 +119,37 @@ export function copyRoomPerimeter(source: RoomPlacement, room: RoomPlacement, se
   if (source.view !== 'quarter') return room
   const [width, height] = room.size
   const [sourceWidth, sourceHeight] = source.size
+  const perimeter: Point[] = []
+  for (let x = 0; x < sourceWidth; x++) perimeter.push([x, 0])
+  for (let y = 1; y < sourceHeight; y++) perimeter.push([sourceWidth - 1, y])
+  for (let x = sourceWidth - 2; x >= 0; x--) perimeter.push([x, sourceHeight - 1])
+  for (let y = sourceHeight - 2; y > 0; y--) perimeter.push([0, y])
+
+  const exits = new Set(source.exits.map(({ cell }) => cellKey(cell)))
+  const inherited = new Map<string, string>()
+  const walls = perimeter.map(([x, y]) => source.walls[y][x])
+  for (const [index, cell] of perimeter.entries()) {
+    const key = cellKey(cell)
+    if (walls[index] !== null || !exits.has(key)) continue
+    // Look across consecutive doors only, preserving deliberate gaps.
+    for (let distance = 1, before = true, after = true; distance < perimeter.length && (before || after); distance++) {
+      const left = (index - distance + perimeter.length) % perimeter.length
+      const right = (index + distance) % perimeter.length
+      const wall = (before ? walls[left] : null) ?? (after ? walls[right] : null)
+      if (wall !== null) {
+        inherited.set(key, wall)
+        break
+      }
+      before = before && exits.has(cellKey(perimeter[left]))
+      after = after && exits.has(cellKey(perimeter[right]))
+    }
+  }
+
   const changes: WallCell[] = []
   function copy(x: number, y: number) {
     const sx = Math.round(x * (sourceWidth - 1) / (width - 1))
     const sy = Math.round(y * (sourceHeight - 1) / (height - 1))
-    const wall = source.walls[sy][sx]
+    const wall = source.walls[sy][sx] ?? inherited.get(cellKey([sx, sy])) ?? null
     if (wall === null) return
     const name = wallName(wall)
     if (!Object.hasOwn(sets, name)) throw new Error(`벽 세트 ${name}을 읽을 수 없습니다. 이 벽을 게임에 등록하거나 둘레 벽 없이 새 방을 만드세요.`)

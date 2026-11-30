@@ -55,7 +55,7 @@ test('the room preview compositor and Godot render identical palette shadows', a
     }
     const props: RoomSnapshot['props'] = { book: { image: prop, footprint: [2, 1], anchor: [8, 20] } }
     const hero = { anchor: [6, 24] as [number, number], file: 'res://hero.png' }
-    const actors: RoomSnapshot['actors'] = { hero: { ...hero, image: actor, visibleBounds: { left: 0, top: 0, right: 12, bottom: 24 } } }
+    const actors: RoomSnapshot['actors'] = { hero: { ...hero, image: actor, visibleBounds: { left: 0, right: 12, height: 24 } } }
     writeFileSync(join(game, 'map.json'), JSON.stringify({ ...map, actorAssets: { hero: { ...hero, size: [12, 24] } } }))
     writeFileSync(join(game, 'room.tscn'), [
       '[gd_scene load_steps=2 format=3]',

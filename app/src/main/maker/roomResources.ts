@@ -7,6 +7,7 @@ import { isCollisionBox, propPoint } from '../../shared/maker/prop'
 import type { RoomSnapshot } from '../../shared/maker/room'
 import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
 import { readTilesetOutput, type TilesetMaterial } from '../../shared/maker/tileset'
+import { readAssetInfo } from '../assets/layout'
 import { registeredDirectory } from '../assets/transfer'
 import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
@@ -118,7 +119,7 @@ export function roomResources(game: string, settings: MapSettings,
           !propPoint(meta.footprint) || meta.footprint.some((n) => n < 1 || n > 8)) throw new Error()
       const { width, height, data } = png(from, `${name}.png`)
       props[name] = { image: { width, height, data: new Uint8Array(data) }, footprint: meta.footprint, anchor: meta.anchor,
-        ...(isCollisionBox(meta.collision) ? { collision: meta.collision } : {}), ...(registered ? { folder: registered } : {}),
+        ...(isCollisionBox(meta.collision) ? { collision: meta.collision } : {}), ...(registered ? { folder: registered, displayName: readAssetInfo(dirname(file(registered, 'prop.json'))).displayName } : {}),
         ...(meta.exitFrame === true && meta.footprint.every((size) => size === 1) ? { exitFrame: true } : {}) }
     } catch {
       if (usedProps.has(name)) warnings.push(`${name} 프롭 그림을 읽을 수 없습니다.`)
@@ -183,7 +184,7 @@ export function roomResources(game: string, settings: MapSettings,
         const low = PNG.sync.read(lowBytes)
         if (high.width !== columns * w || low.width !== columns * w || high.height % (h + height) ||
             low.height % (h + lowHeight)) throw new Error()
-        const set: RoomWallSet = { height, lowHeight, fallback, masks: {}, high: {}, low: {} }
+        const set: RoomWallSet = { height, lowHeight, fallback, masks: {}, high: {}, low: {}, displayName: readAssetInfo(dirname(file(from, 'wall.json'))).displayName }
         const crop = (atlas: PNG, x: number, y: number, pieceHeight: number) => {
           const image = new PNG({ width: w, height: pieceHeight })
           PNG.bitblt(atlas, image, x * w, y * pieceHeight, w, pieceHeight, 0, 0)

@@ -1,3 +1,4 @@
+import type { MaterialRegistrationPreview } from '../contracts/maker'
 import { mapCanvas, mapCellKey, mapCellPosition, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2 } from './map'
 import type { CollisionBox } from './prop'
 import type { Point } from './projection'
@@ -10,7 +11,7 @@ export type RoomPlacement = MapV2 & {
   unusedTilesets?: string[]; nextOrder?: number
 }
 
-export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; exitFrame?: boolean }
+export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean }
 export interface RoomActorImage {
   image: RoomImage; anchor: Point; file: string
   visibleBounds: { left: number; right: number; height: number } | null
@@ -38,6 +39,7 @@ export interface RoomSnapshot {
   placement: RoomPlacement
   characterReferenceHeight?: number
   registered: boolean
+  registrationMigration?: MaterialRegistrationPreview
   changedMaterials?: RoomMaterialChange[]
   materialBlockers?: MapMaterialBlocker[]
   inGame: boolean

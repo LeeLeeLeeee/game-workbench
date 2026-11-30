@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { MapPass } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
 import { roomActorFoot, type RoomItem, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
@@ -128,12 +128,17 @@ function ActorTag({ tag, disabled, onChange }: { tag: string; disabled: boolean;
   </>
 }
 
-export function RoomExitFields({ id, frame, openFrame, choices, open, hasOpenFrame, disabled, onId, onFrame, onOpen, onNewProp, remove }: {
+export function RoomExitFields({ id, frame, openFrame, choices, open, hasOpenFrame, disabled, onId, onFrame, onOpen, onNewProp, displayName, remove }: {
   id: string; frame: string; openFrame: string; choices: { frames: string[]; props: string[] }; open: boolean; hasOpenFrame: boolean; disabled: boolean
   onId: (id: string) => void; onFrame: (key: 'frame' | 'openFrame', name: string) => void; onOpen: (open: boolean) => void; onNewProp?: () => void; remove?: () => void
+  displayName: (name: string) => string | undefined
 }) {
+  const hintId = useId()
   const hasChoices = choices.frames.length > 0 || choices.props.length > 0
-  const options = (names: string[]) => names.map((name) => <option key={name} value={name}>{name}</option>)
+  const options = (names: string[]) => names.map((name) => {
+    const title = displayName(name)
+    return <option key={name} value={name}>{title && title !== name ? title + ' · ' + name : name}</option>
+  })
   return <div className="room-fields">
     <label>출구 이름 <input aria-label="출구 이름" key={id} defaultValue={id} disabled={disabled}
       onBlur={(event) => { if (event.target.value !== id) onId(event.target.value.trim()) }}
@@ -141,18 +146,21 @@ export function RoomExitFields({ id, frame, openFrame, choices, open, hasOpenFra
     {(['frame', 'openFrame'] as const).map((key) => {
       const selected = key === 'frame' ? frame : openFrame
       const missing = selected && !choices.frames.includes(selected) && !choices.props.includes(selected)
-      return <label key={key}>{key === 'frame' ? '닫힌 문틀' : '열린 문틀'}
-        <select value={selected} disabled={disabled || (!hasChoices && !selected)}
+      const label = key === 'frame' ? '닫힌 문틀' : '열린 문틀'
+      const descriptionId = hintId + '-' + key
+      return <label key={key} className="room-material-select">{label}
+        <select aria-label={label} aria-describedby={selected ? descriptionId : undefined} value={selected} disabled={disabled || (!hasChoices && !selected)}
           onChange={(event) => onFrame(key, event.target.value)}>
           <option value="">문틀 없음</option>
           {missing && <option value={selected}>{selected}</option>}
           {choices.frames.length > 0 && <optgroup label="문틀 프롭">{options(choices.frames)}</optgroup>}
           {choices.props.length > 0 && <optgroup label="일반 1×1 프롭 · 문틀용인지 확인하세요">{options(choices.props)}</optgroup>}
         </select>
+        {selected && <small id={descriptionId}>{displayName(selected) || selected}</small>}
       </label>
     })}
     <p className="room-tool-hint">문틀은 한 칸(1×1) 프롭으로 만듭니다. 닫힌 모습과 열린 모습을 따로 만들어 등록한 뒤 각각 고르세요.</p>
-    {onNewProp && <Button variant="text" onClick={onNewProp}>새 프롭 만들기</Button>}
+    {onNewProp && <Button variant="text" disabled={disabled} onClick={onNewProp}>문틀 프롭 만들기</Button>}
     {!hasChoices && <p className="room-tool-hint">문틀 없이도 출구를 놓을 수 있습니다.</p>}
     <label><input type="checkbox" checked={open} disabled={disabled || !hasOpenFrame} onChange={(event) => onOpen(event.target.checked)} />열린 모습</label>
     {!hasOpenFrame && hasChoices && <p className="room-tool-hint">열린 문틀을 고르면 열린 모습을 볼 수 있습니다.</p>}

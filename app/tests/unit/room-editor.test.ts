@@ -853,7 +853,8 @@ it('publishes a room with wall pieces, an expanded preview, and an open route th
   const { passCheck, ...confirmed } = room.placement
   const walls = paintRoomWalls(confirmed, [[2, 2], [3, 2]], 'gray_wall', room.wallSets)
   const exits = [{ id: 'gate', cell: [3, 2] as [number, number], frame: 'gray_door', openFrame: 'gray_door_open' }]
-  const placement = resolveRoomWalls({ ...walls, exits }, room.wallSets, room.placement)
+  const prop = { name: 'test_prop', x: 2, y: 5 }
+  const placement = resolveRoomWalls({ ...walls, exits, props: [prop] }, room.wallSets, room.placement)
   const saved = saveRoom(game, 'new_room', randomUUID(), room.revision, writeMapOutput(placement, roomFootprints(room.props)), true)
   if (!saved.ok) throw new Error(saved.message)
   expect(publishRoom(game, 'new_room', saved.revision)).toMatchObject({ ok: true })
@@ -869,6 +870,12 @@ it('publishes a room with wall pieces, an expanded preview, and an open route th
   const [ox, oy] = map.preview.origin
   const doorPixel = ((15 + oy) * preview.width + (148 + ox)) * 4
   expect([...preview.data.subarray(doorPixel, doorPixel + 4)]).toEqual([114, 84, 43, 255])
+  const [fx, fy] = roomPropFoot(map, [prop.x, prop.y], [1, 1])
+  const ground = PNG.sync.read(readFileSync(join(registered, 'map-ground.png')))
+  const groundPixel = ((fy + 2) * ground.width + fx) * 4
+  const shadowPixel = ((fy + 2 + oy) * preview.width + fx + ox) * 4
+  expect([...ground.data.subarray(groundPixel, groundPixel + 4)]).toEqual([52, 59, 63, 255])
+  expect([...preview.data.subarray(shadowPixel, shadowPixel + 4)]).toEqual([43, 50, 58, 255])
 })
 
 it.each([true, false])('keeps the neighboring wall after undoing the first wall (undo saved first: %s)', (undoFirst) => {
