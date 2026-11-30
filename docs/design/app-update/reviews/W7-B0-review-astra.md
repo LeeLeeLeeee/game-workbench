@@ -1,0 +1,31 @@
+P1 0건, P2 5건, P3 5건
+
+## P2
+
+1. **첫 방에 닫힌 문틀과 열린 문틀이 모두 보이지 않습니다.** 접수실 출구에는 `id`와 `cell`만 있습니다. 로더는 `frame`이 비어 있으면 문 그림을 지우고, 보상을 골라도 `openFrame`이 없어 그대로 둡니다. 현재 `mechanics`는 보상 선택을 건너뛰고 주인공을 `door_point()`로 바로 옮기므로 통과합니다. 시험 방의 출구를 게임 기본값 `(15, 6)`과 다른 칸에 두고 두 문틀을 지정한 뒤, 입장 시 닫힌 그림 → 보상 선택 후 열린 그림 → 그 칸에 걸어 들어가 다음 방 진입을 검사해야 합니다. [게임 map.json:324](/Users/iyeonghyeon/agent-lab/games/.wb-overnight/w7/ink-archive/assets/characters/archive_room/map.json:324) · [애드온 map.gd:361](/Users/iyeonghyeon/agent-lab/game-workbench-w6-b/godot/addons/workbench_play/map.gd:361) · [mechanics.gd:83](/Users/iyeonghyeon/agent-lab/games/.wb-overnight/w7/ink-archive/tests/mechanics.gd:83)
+
+2. **`spawn` 꼬리표가 적 수보다 적으면 전투 시작 중 오류가 납니다.** 접수실에 걸을 수 있는 `spawn` 한 개만 지정하고 시작하면 재현됩니다. `spawn_points()`가 방의 기본 출현점을 전부 버리고 한 자리만 반환합니다. 전투는 적 두 마리를 만들면서 자리를 하나씩 꺼내므로 두 번째 `spawn()`에 `Vector2` 대신 `null`이 들어갑니다. 꼬리표 자리를 우선 사용하고 부족한 수만큼 통행 가능한 기본 자리를 보충해야 합니다. 회귀 시험에서는 실제 생성된 적 수도 확인해야 합니다. [room.gd:208](/Users/iyeonghyeon/agent-lab/games/.wb-overnight/w7/ink-archive/scripts/room.gd:208) · [combat.gd:59](/Users/iyeonghyeon/agent-lab/games/.wb-overnight/w7/ink-archive/scripts/combat.gd:59)
+
+3. **`player`와 `spawn` 꼬리표는 막힌 칸 보정을 건너뜁니다.** 접수실의 높은 벽 칸 `(6, 6)` 중앙에 `player`를 두고 시작하면 주인공이 벽 안에 생깁니다. 첫걸음의 도착점도 막힌 칸이라 걸어서 빠져나올 수 없습니다. 같은 위치의 `spawn`도 그대로 적에게 전달됩니다. 방 데이터에서 읽은 좌표처럼 꼬리표 좌표에도 `free_point()`를 적용하고, 실제 주인공과 적이 선 칸의 통행 여부를 검사해야 합니다. [room.gd:200](/Users/iyeonghyeon/agent-lab/games/.wb-overnight/w7/ink-archive/scripts/room.gd:200) · [room.gd:209](/Users/iyeonghyeon/agent-lab/games/.wb-overnight/w7/ink-archive/scripts/room.gd:209)
+
+4. **출구 없는 등록 방에서는 걸어서 다음 방에 갈 수 없는 문이 생깁니다.** 접수실에 출구 없는 8×8 등록 맵을 연결하면 `door_point()`는 예전 방의 `(15, 6)`을 반환합니다. 맵 밖이어서 보상을 받은 뒤 문에 걸어 닿을 수 없습니다. Enter로는 넘어가므로 한 판을 끝까지 진행해도 놓칠 수 있습니다. 기본 문 좌표를 쓸 때는 맵 범위와 시작점에서의 도달 가능성을 확인하고, 범위를 벗어나거나 길이 끊겼으면 도달 가능한 칸을 써야 합니다. [room.gd:238](/Users/iyeonghyeon/agent-lab/games/.wb-overnight/w7/ink-archive/scripts/room.gd:238) · [archive.gd:91](/Users/iyeonghyeon/agent-lab/games/.wb-overnight/w7/ink-archive/scripts/archive.gd:91)
+
+5. **로더 선택이 통째로 꺼져도 게임 검사가 통과할 수 있습니다.** `mechanics`는 `room.loaded`가 참일 때만 로더를 검사하고, 거짓이면 예전 바닥과 책더미를 정답으로 받아들입니다. 노트에도 표시 파일을 뺀 상태에서 `loop`, `move`, `mechanics`가 모두 통과했다고 기록돼 있습니다. 표시 파일이 있는 시험에서는 첫 방은 로더, 뒤 네 방은 예전 그리기라고 먼저 단언해야 합니다. 첫 전환 전후에 주인공·살아 있는 적·`FloorMarks`의 부모와 카메라 활성 상태까지 확인하면 방 사이에 노드가 남는 회귀도 잡을 수 있습니다. [mechanics.gd:41](/Users/iyeonghyeon/agent-lab/games/.wb-overnight/w7/ink-archive/tests/mechanics.gd:41) · [W7-B0.md](/Users/iyeonghyeon/agent-lab/game-workbench-w6-b/docs/design/app-update/notes/W7-B0.md)
+
+## P3
+
+1. **마지막 적을 때린 순간의 카메라 흔들림이 보상 화면에 남습니다.** 마지막 타격이 들어온 틱에서 `combat.tick()`은 0이 아닌 오프셋을 적용한 뒤 보상 단계로 넘어갑니다. 이후에는 `combat.tick()`이 호출되지 않아 흔들림 시간이 지나도 카메라가 최대 2픽셀 밀린 채로 남습니다. 전투를 끝낼 때 타이머와 오프셋을 함께 지우거나, 흔들림 갱신을 전투 단계 밖에서도 계속해야 합니다. [combat.gd:133](/Users/iyeonghyeon/agent-lab/games/.wb-overnight/w7/ink-archive/scripts/combat.gd:133) · [archive.gd:87](/Users/iyeonghyeon/agent-lab/games/.wb-overnight/w7/ink-archive/scripts/archive.gd:87) · [room.gd:191](/Users/iyeonghyeon/agent-lab/games/.wb-overnight/w7/ink-archive/scripts/room.gd:191)
+
+2. **표시 파일의 `maps` 형식이 잘못되면 예전 그리기로 안전하게 돌아가지 못합니다.** `{"version":1,"maps":"2"}`는 문자열을 순회한 뒤 `2`로 변환해 로더를 켭니다. `maps`가 `null`이면 순회에서 스크립트 오류가 납니다. 순회 전에 `maps`가 판 번호 배열인지 검사하고, 형식이 틀리면 경고와 빈 목록을 반환해야 합니다. [room.gd:73](/Users/iyeonghyeon/agent-lab/games/.wb-overnight/w7/ink-archive/scripts/room.gd:73)
+
+3. **예전 방식의 방에서 게임 장면을 닫으면 로더가 해제되지 않습니다.** 첫 방에서 두 번째 방으로 넘어간 뒤 게임 장면을 반복해서 다시 열면 재현할 수 있습니다. `_close_loader()`가 로더를 부모에서 떼므로, 그 상태에서 방이 해제돼도 로더와 그 자식은 함께 해제되지 않습니다. 방이 폐기될 때 부모 없는 로더도 해제하고, 장면을 반복해서 연 뒤 고아 노드 수가 늘지 않는지 검사해야 합니다. [room.gd:22](/Users/iyeonghyeon/agent-lab/games/.wb-overnight/w7/ink-archive/scripts/room.gd:22) · [room.gd:92](/Users/iyeonghyeon/agent-lab/games/.wb-overnight/w7/ink-archive/scripts/room.gd:92)
+
+4. **높이와 그림자가 모두 없는 방에서는 죽은 적 참조가 쌓입니다.** 높이 데이터가 없는 방을 그림자 없이 열고 적 생성과 해제를 반복하면 `_actors`와 `_shadow_nodes`에 해제된 항목이 남습니다. 정리가 높이 처리나 그림자 조회 때만 일어나기 때문입니다. 새 시험은 결과를 읽으려고 `_shadow_casters()`를 직접 호출하면서 목록까지 정리합니다. 인물이 방을 떠날 때 목록에서 지우고, 시험은 그림자를 조회하기 전에 두 목록의 크기를 확인해야 합니다. [애드온 map.gd:422](/Users/iyeonghyeon/agent-lab/game-workbench-w6-b/godot/addons/workbench_play/map.gd:422) · [map.gd:713](/Users/iyeonghyeon/agent-lab/game-workbench-w6-b/godot/addons/workbench_play/map.gd:713) · [actor-freed.gd:32](/Users/iyeonghyeon/agent-lab/game-workbench-w6-b/app/tests/fixtures/actor-freed.gd:32)
+
+5. **인물의 루트를 남기고 그림만 떼면 `_lift()`에서 오류가 납니다.** `add_actor(root, 0, picture)`로 등록한 뒤 `root.remove_child(picture)`를 호출하면 다음 프레임에 부모가 없는 그림의 `global_transform`을 읽습니다. 그림만 해제한 경우에도 유효성 검사보다 `Node2D` 형 대입이 먼저입니다. 원래 참조가 유효하고 그림이 여전히 인물 아래에 있는지 확인한 뒤 변환을 읽어야 합니다. 현재 시험은 그림과 루트를 함께 해제합니다. [애드온 map.gd:1112](/Users/iyeonghyeon/agent-lab/game-workbench-w6-b/godot/addons/workbench_play/map.gd:1112) · [actor-freed.gd:28](/Users/iyeonghyeon/agent-lab/game-workbench-w6-b/app/tests/fixtures/actor-freed.gd:28)
+
+## 확인한 동작
+
+- 지정한 커밋의 접수실 데이터에서 벽 53칸과 프롭 8개를 확인했습니다. `pass`를 따라 상하좌우로 계산하면 시작 `(2, 6)`에서 출구 `(15, 6)`까지 최단 15걸음입니다. 저장된 게임 화면에서도 벽·촛대 빛·바닥 변형과 예전 방의 고정 화면을 확인했습니다. [첫 방 화면](/Users/iyeonghyeon/agent-lab/game-workbench-w6-b/docs/game-cycles/caps/w7-B0-first-room.png) · [예전 방 화면](/Users/iyeonghyeon/agent-lab/game-workbench-w6-b/docs/game-cycles/caps/w7-B0-drawn-room.png)
+- 코드상 표시 파일이 없거나 JSON 구문이 깨지면 예전 그리기를 선택합니다. 임시 1판 방 넷의 기본 시작점과 적 출현점은 모두 통행 가능한 칸입니다. 방 전환 코드는 삭제 대기 중인 적을 제외하고 살아 있는 인물과 같은 `FloorMarks` 노드를 새 부모로 옮기며, 예전 방에서는 따라가는 카메라를 끕니다. [room.gd:57](/Users/iyeonghyeon/agent-lab/games/.wb-overnight/w7/ink-archive/scripts/room.gd:57) · [room.gd:136](/Users/iyeonghyeon/agent-lab/games/.wb-overnight/w7/ink-archive/scripts/room.gd:136)
+- 앱 확인 장면과 게임 복사본의 `map.gd`는 두 커밋에서 내용이 같습니다. 확인 장면, `app_case.gd`, `gym/`의 호출부를 대조한 범위에서 바뀐 방 API 때문에 끊긴 호출은 찾지 못했습니다. 이 환경에서는 `loop`, `move`, `mechanics` 모두 Godot 시작 중 `SIGSEGV`로 종료되어 실행 결과를 독립적으로 확인하지 못했습니다. 세 게임 검사와 앱 관련 Playwright 25건의 통과는 기존 실행 기록입니다. [app_case.gd:4](/Users/iyeonghyeon/agent-lab/games/.wb-overnight/w7/ink-archive/scripts/app_case.gd:4) · [W7-B0 실행 기록](/Users/iyeonghyeon/agent-lab/game-workbench-w6-b/docs/design/app-update/notes/W7-B0.md)
