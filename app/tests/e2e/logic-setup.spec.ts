@@ -67,3 +67,20 @@ test('with no scene the connection steps keep their own buttons', async () => {
   await expect(page.getByRole('menuitem', { name: '전투 장면 고르기', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
 })
+
+test('step 02 says when the game add-on is older than the app and replaces it, naming files the game edited', async () => {
+  const screen = page.getByRole('region', { name: '로직 검사', exact: true })
+  const step = screen.getByRole('list', { name: '게임과 연결' }).getByRole('listitem').nth(1)
+  const addon = join(game, 'addons/workbench_play')
+  const source = join(APP_DIR, '../godot/addons/workbench_play')
+  // An old map.gd (no LIGHT_API) and a combat.gd the game changed.
+  writeFileSync(join(addon, 'map.gd'), readFileSync(join(addon, 'map.gd'), 'utf8').replace(/^const LIGHT_API := \d+$/m, ''))
+  writeFileSync(join(addon, 'combat.gd'), readFileSync(join(addon, 'combat.gd'), 'utf8') + '\n# game change\n')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(step).toContainText('애드온이 옛 판입니다: map.gd')
+  await expect(step).toContainText('게임에서 고친 파일 combat.gd, map.gd도 앱 것으로 덮습니다.')
+  await step.getByRole('button', { name: '앱 것으로 바꾸기', exact: true }).click()
+  await expect(step).toContainText(/애드온을 앱 것으로 바꿨습니다\. 바꾸기 전 파일은 \.workbench\/addon-backups\/workbench_play-[\w-]+에 있습니다\./)
+  await expect(step.getByRole('button', { name: '앱 것으로 바꾸기', exact: true })).toHaveCount(0)
+  for (const file of ['map.gd', 'combat.gd']) expect(readFileSync(join(addon, file), 'utf8')).toBe(readFileSync(join(source, file), 'utf8'))
+})

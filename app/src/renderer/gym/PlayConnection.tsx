@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { GymPlayConnection, GymPlayConnectionAction } from '../../shared/gymPlayConnection'
 import { errorText } from '../input'
 import { Button } from '../ui'
+import { PlayAddonUpdate, usePlayAddon } from './PlayAddonUpdate'
 import './playConnection.css'
 
 export function usePlayConnection(gameId: string, revision = 0) {
@@ -81,7 +82,7 @@ export function useConnection(gameId: string) {
       onClick={() => run('pick-scene')}>{connection.scene ? '전투 장면 다시 고르기' : '전투 장면 고르기'}</Button>
     return null
   }
-  return { data, connection, busy, notice, current, steps, next, done: steps.filter((step) => step.done).length, act: run, recheck, stepActions }
+  return { gameId, data, connection, busy, notice, current, steps, next, done: steps.filter((step) => step.done).length, act: run, recheck, stepActions }
 }
 export type Connection = ReturnType<typeof useConnection>
 
@@ -104,6 +105,7 @@ export function ConnectionSteps({ conn }: { conn: Connection }) {
         {/* Each step keeps its own button here too (V4b review P2: with no scene the 주 버튼 is 새 검사 장면). */}
         <span className="gym-play-actions">{conn.stepActions(step)}</span>
         {reason && <p role={pickProblem ? 'alert' : undefined} className="caption gym-play-reason logic-connect-reason">{reason}</p>}
+        {step === 2 && entry.done && <PlayAddonUpdate gameId={conn.gameId} />}
       </li>
     })}</ol>}
   </div>
@@ -113,8 +115,11 @@ export function ConnectionSteps({ conn }: { conn: Connection }) {
 export function PlayConnection({ gameId }: { gameId: string }) {
   const conn = useConnection(gameId)
   const { connection, notice, current } = conn
-  return <details className="gym-play-connection" open={!connection?.ready}>
-    <summary>게임과 연결<span className="caption"> · {connection?.ready ? '연결됨' : `${conn.done} / 4${conn.next ? ` · 다음: ${conn.next.label}` : ''}`}</span></summary>
+  const [addon] = usePlayAddon(gameId)
+  const addonOld = Boolean(connection?.runtimeInstalled && addon?.old.length)
+  return <details className="gym-play-connection" open={!connection?.ready || addonOld}>
+    <summary>게임과 연결<span className="caption"> · {connection?.ready ? '연결됨' : `${conn.done} / 4${conn.next ? ` · 다음: ${conn.next.label}` : ''}`}
+      {addonOld && ' · 실행 애드온이 옛 판'}</span></summary>
     {!conn.data && <p className="caption">연결 상태를 읽는 중</p>}
     {conn.data?.error && <p role="alert" className="caption">{conn.data.error}</p>}
     {connection && <ol>
@@ -126,6 +131,7 @@ export function PlayConnection({ gameId }: { gameId: string }) {
           <div><strong>{String(step).padStart(2, '0')} · {entry.title}</strong>
             {entry.detail && <div className="caption">{entry.detail}</div>}
             {reason && <p role={pickProblem ? 'alert' : undefined} className="caption gym-play-reason">{reason}</p>}
+            {step === 2 && entry.done && <PlayAddonUpdate gameId={gameId} />}
           </div>
           <div className="gym-play-actions">
             <span className="caption">{entry.done ? entry.complete : reason ? '막힘' : '아직'}</span>

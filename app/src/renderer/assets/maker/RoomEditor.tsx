@@ -13,6 +13,7 @@ import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, ViewBar } from '../../ui'
 import { RoomAssetList, RoomExitFields, RoomItemFields, RoomScale, roomAssetDrag, type RoomAsset } from './RoomPlacementPanel'
 import { RegistrationBackups } from './progress/RegistrationBackups'
+import { PlayAddonUpdate } from '../../gym/PlayAddonUpdate'
 import './room.css'
 
 const passLabels = { walk: '걸음', block: '막힘', platform: '발판' } as const
@@ -966,6 +967,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     {registrationReview && <section className="room-exit-repair" aria-label="등록 미리보기">
       <h2>등록 미리보기</h2>
       <p role="status">{registrationReview.message}</p>
+      {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} onUpdated={() => void publish()} />}
       {registrationReview.conflict && <Button onClick={() => onReload()}>최신 방 다시 읽기</Button>}
       {registration?.dir && <p><code>{registration.dir}</code></p>}
       {!!registration?.files.length && <ul>{registration.files.map(({ path, detail }) => <li key={path}><code>{path}</code> · {detail}</li>)}</ul>}

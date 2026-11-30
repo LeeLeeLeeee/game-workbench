@@ -2,7 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -1707,4 +1707,34 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   const preview = join(registeredRoomPath(game, name), 'map-preview.png')
   await expect.poll(() => existsSync(preview)).toBe(true)
   expect(PNG.sync.read(readFileSync(preview)).data.equals(after.data)).toBe(true)
+})
+
+test('replaces an old game add-on beside the refusal and puts the dimmed room in', async () => {
+  copyWallRoom(appDir, game)
+  // The game's map.gd is the first app version: no LIGHT_API, so a dimmed room is refused (W6 flow check 4, block 2).
+  const source = join(appDir, '../godot/addons/workbench_play')
+  const loader = join(game, 'addons/workbench_play/map.gd')
+  const first = (await promisify(execFile)('git', ['-C', source, 'log', '--format=%H', '--', 'map.gd'])).stdout.trim().split('\n').at(-1)
+  const old = (await promisify(execFile)('git', ['-C', source, 'show', `${first}:./map.gd`])).stdout
+  writeFileSync(loader, old)
+  await restart()
+  await openWallRoom()
+  await roomButton('이 방으로 새 방').click()
+  const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  await form.getByLabel('방 ID').fill(blank)
+  await form.getByRole('button', { name: '새 방 만들기' }).click()
+  await room().getByLabel('방 밝기', { exact: true }).selectOption('50')
+  await expect.poll(() => readPlacement(game, blank).brightness).toBe(50)
+  await publish().click()
+  await confirmPublish().click()
+  const review = room().getByRole('region', { name: '등록 미리보기' })
+  await expect(review).toContainText('방 밝기와 빛 내는 프롭을 그릴 수 없습니다')
+  await expect(review).toContainText('애드온이 옛 판입니다: map.gd')
+  await review.getByRole('button', { name: '앱 것으로 바꾸기', exact: true }).click()
+  await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
+  expect(readFileSync(loader, 'utf8')).toBe(readFileSync(join(source, 'map.gd'), 'utf8'))
+  const backups = join(game, '.workbench/addon-backups')
+  expect(readdirSync(backups)).toHaveLength(1)
+  expect(readFileSync(join(backups, readdirSync(backups)[0], 'map.gd'), 'utf8')).toBe(old)
+  expect(JSON.parse(readFileSync(join(registeredRoomPath(game, blank), 'map.json'), 'utf8')).brightness).toBe(50)
 })
