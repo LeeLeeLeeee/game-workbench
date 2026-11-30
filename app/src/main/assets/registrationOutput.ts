@@ -10,7 +10,7 @@ export const hasStaticRegistration = (kind: ReadyAssetKind | undefined): kind is
   staticRegistrationKinds.some(registered => registered === kind)
 export const isStaticRegistrationStep = (step: string) => staticRegistrationKinds.some(kind => KIND_POLICY[kind].finishStepId === step)
 export const hasV2Registration = (kind: ReadyAssetKind | undefined, step?: string): kind is ReadyAssetKind =>
-  hasStaticRegistration(kind) || (kind === 'character' && step === '04-touch')
+  hasStaticRegistration(kind) || (kind === 'character' && (step === '04-touch' || step === '06-parts'))
 export const WALL_EXPORTS: readonly string[] = ['walls.png', 'walls-low.png', 'wall.json']
 export const TILESET_VARIANTS = 'variants.png'
 export const MAP_EXPORTS = ['map.json', 'map-ground.png', 'map-preview.png'] as const
@@ -106,11 +106,29 @@ export function otherMotionSheets(manifest: unknown, makeMotions: readonly strin
     .map(path => path.normalize('NFC').toLowerCase()))
 }
 
+export const CHARACTER_RIG = '06-parts/rig.json'
+
+export function rigPartNames(rig: unknown) {
+  if (!isRecord(rig) || !Array.isArray(rig.slots) || !rig.slots.length) {
+    throw new Error(`${CHARACTER_RIG}에서 슬롯을 읽을 수 없습니다.`)
+  }
+  const parts = new Set<string>()
+  for (const slot of rig.slots) {
+    if (isRecord(slot) && slot.part === null) continue
+    if (!isRecord(slot) || !safeRegistrationPath(slot.part) || slot.part.includes('/') || contractPathProblem(slot.part)) {
+      throw new Error(`${CHARACTER_RIG}의 slots[].part를 확인하세요.`)
+    }
+    parts.add(slot.part)
+  }
+  return [...parts]
+}
+
 export function outputContract(
   game: string, maker: string, asset: string, kind: ReadyAssetKind,
   final: { id: string; state: string; outputs: readonly { file: string }[] },
   readManifest: () => unknown = () => registrationJson(game, `${maker}/asset.json`),
-  mapGround = final.outputs.some(output => output.file === 'map-ground.png')
+  mapGround = final.outputs.some(output => output.file === 'map-ground.png'),
+  readRig: () => unknown = () => registrationJson(game, `${maker}/${CHARACTER_RIG}`)
 ): RegistrationContract {
   const paths = new Map<string, ContractPath>()
   const issues: string[] = []
@@ -125,17 +143,11 @@ export function outputContract(
       add('04-touch/base.aseprite', 'editor')
     } else if (kind === 'character' && id === '06-parts') {
       add('기준그림.png', 'output', '06-parts/recompose.png')
-      add('06-parts/rig.json', 'rig')
+      add(CHARACTER_RIG, 'rig')
       add(`06-parts/${asset}.aseprite`, 'editor')
-      const rig = registrationJson(game, `${maker}/06-parts/rig.json`)
-      if (!isRecord(rig) || !Array.isArray(rig.slots) || !rig.slots.length) throw new Error('06-parts/rig.json에서 슬롯을 읽을 수 없습니다.')
-      for (const slot of rig.slots) {
-        if (isRecord(slot) && slot.part === null) continue
-        if (!isRecord(slot) || !safeRegistrationPath(slot.part) || slot.part.includes('/')) {
-          throw new Error('06-parts/rig.json의 slots[].part를 확인하세요.')
-        }
-        add(`06-parts/parts/${slot.part}.json`, 'part')
-        add(`06-parts/layers/${slot.part}.png`, 'layer')
+      for (const part of rigPartNames(readRig())) {
+        add(`06-parts/parts/${part}.json`, 'part')
+        add(`06-parts/layers/${part}.png`, 'layer')
       }
     } else if (kind === 'character' || id !== KIND_POLICY[kind].finishStepId) {
       throw new Error(`종류와 마지막 제작 단계가 일치하지 않습니다: ${kind}, ${id}`)

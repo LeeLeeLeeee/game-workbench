@@ -10,6 +10,7 @@ import { newSpec } from '../../src/shared/maker/spec'
 import type { AppConfig } from '../../src/shared/types'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { copyV1RegistrationGame } from '../fixtures/registration-game'
+import { emptyAseprite } from '../fixtures/aseprite'
 import { newManifest, newStatus } from '../unit/fixtures/maker/v3'
 
 const APP_DIR = join(__dirname, '..', '..')
@@ -33,6 +34,7 @@ test.beforeAll(async () => {
   const maker = join(game, 'art/make', CHAR)
   mkdirSync(join(maker, 'requests'), { recursive: true })
   mkdirSync(join(maker, '06-parts/layers'), { recursive: true })
+  mkdirSync(join(maker, '06-parts/parts'), { recursive: true })
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Asset Registration"\n')
   const result = newSpec(CHAR, { kind: 'template', template: 'human' }, new Date().toISOString(), [])
   if (!result.ok) throw new Error('Invalid registration fixture')
@@ -55,7 +57,11 @@ test.beforeAll(async () => {
   for (let y = 8; y < 88; y++) for (let x = 24; x < 56; x++) png.data.set([82, 150, 77, 255], (y * 80 + x) * 4)
   writeFileSync(join(maker, '06-parts/recompose.png'), PNG.sync.write(png))
   writeFileSync(join(maker, '06-parts/layers/body.png'), PNG.sync.write(png))
-  writeFileSync(join(maker, `06-parts/${CHAR}.aseprite`), 'layered source')
+  writeFileSync(join(maker, '06-parts/rig.json'), JSON.stringify({ canvas: [80, 96],
+    bones: [{ name: 'body', parent: null, pivot: [40, 48] }], slots: [{ name: 'body', bone: 'body', part: 'body' }],
+    symbols: { b: '#52964d' } }))
+  writeFileSync(join(maker, '06-parts/parts/body.json'), JSON.stringify({ at: [40, 48], rows: ['b'] }))
+  writeFileSync(join(maker, `06-parts/${CHAR}.aseprite`), emptyAseprite())
 
   if (process.env.WB_REGISTRATION_GAMES === '1') {
     const source = join(homedir(), 'agent-lab/games/ink-archive')

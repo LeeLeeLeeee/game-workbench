@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAnimation } from '../../src/main/assets/animation'
 import { asepriteAssetFile, openAssetInAseprite } from '../../src/main/assets/aseprite'
 import { getCharacter, listCharacters } from '../../src/main/assets/scan'
-import { registerMake, registeredCurrent } from '../../src/main/assets/transfer'
+import { registerMake, registeredCurrent, registrationPreview } from '../../src/main/assets/transfer'
 import { createTodo } from '../../src/main/todo'
 import { defaultTargets } from '../../src/main/targets'
 import { newSpec } from '../../src/shared/maker/spec'
@@ -23,6 +23,9 @@ let game = ''
 const char = 'test_hero'
 const make = () => join(game, 'art/make', char)
 const destination = () => join(game, 'assets/characters', char)
+const rig = { canvas: [80, 96], bones: [{ name: 'head', parent: null, pivot: [40, 30] }],
+  slots: [{ name: 'head', bone: 'head', part: 'head' }], symbols: { h: '#ffffff' } }
+const editor = `06-parts/${char}.aseprite`
 
 beforeEach(() => {
   game = mkdtempSync(join(tmpdir(), 'wb-transfer-'))
@@ -30,6 +33,7 @@ beforeEach(() => {
   if (!spec.ok) throw new Error('Invalid fixture')
   mkdirSync(join(make(), 'requests'), { recursive: true })
   mkdirSync(join(make(), '06-parts/layers'), { recursive: true })
+  mkdirSync(join(make(), '06-parts/parts'), { recursive: true })
   const bytes = JSON.stringify(spec.value)
   writeFileSync(join(make(), 'spec.json'), bytes)
   const manifest = JSON.stringify({ ...newManifest(), char, specSha256: createHash('sha256').update(bytes).digest('hex') })
@@ -46,8 +50,9 @@ beforeEach(() => {
   png.data.fill(255)
   writeFileSync(join(make(), '06-parts/recompose.png'), PNG.sync.write(png))
   writeFileSync(join(make(), '06-parts/layers/head.png'), PNG.sync.write(png))
-  writeFileSync(join(make(), '06-parts/rig.json'), '{"layers":"layers/head.png"}')
-  writeFileSync(join(make(), `06-parts/${char}.aseprite`), 'layered source')
+  writeFileSync(join(make(), '06-parts/rig.json'), JSON.stringify(rig))
+  writeFileSync(join(make(), '06-parts/parts/head.json'), JSON.stringify({ at: [40, 30], rows: ['h'] }))
+  writeFileSync(join(make(), editor), emptyAseprite())
 })
 afterEach(() => rmSync(game, { recursive: true, force: true }))
 
@@ -56,7 +61,7 @@ describe('finished maker asset registration', () => {
     const before = readFileSync(join(make(), 'status.json'))
     expect(registerMake(game, char)).toEqual({ ok: true })
     expect(readFileSync(join(make(), 'status.json'))).toEqual(before)
-    expect(readFileSync(join(destination(), '06-parts/rig.json'), 'utf8')).toContain('layers/head.png')
+    expect(JSON.parse(readFileSync(join(destination(), '06-parts/rig.json'), 'utf8'))).toEqual(rig)
     expect(existsSync(join(destination(), '06-parts/layers/head.png'))).toBe(true)
     expect(readSettings(game).characterDir).toBe('assets/characters')
     expect(listCharacters(game).characters[0]).toMatchObject({ name: char, displayName: '숲의 기사', kind: 'character' })
@@ -96,13 +101,13 @@ describe('finished maker asset registration', () => {
   it('never overwrites an existing registration', () => {
     expect(registerMake(game, char).ok).toBe(true)
     writeFileSync(join(destination(), '기준그림.png'), 'user edited file')
-    expect(registerMake(game, char)).toMatchObject({ ok: false, message: expect.stringContaining('이미') })
+    expect(registerMake(game, char)).toMatchObject({ ok: false, message: expect.stringContaining('게임에서 변경') })
     expect(readFileSync(join(destination(), '기준그림.png'), 'utf8')).toBe('user edited file')
   })
 
   describe('the task to put rebuilt parts into the game', () => {
     const tasks = () => todoList('game', game, '/repo', () => null, new Date().toISOString()).items
-    const rebuildTask = { title: '숲의 기사', group: 'review', task: '다시 만든 결과를 게임에 반영하세요(게임에 넣기)' }
+    const rebuildTask = { title: '숲의 기사', group: 'review', task: '다시 만든 결과를 게임에 반영하세요' }
 
     it('does not appear when only the registered copy was edited', () => {
       expect(registerMake(game, char).ok).toBe(true)
@@ -112,21 +117,19 @@ describe('finished maker asset registration', () => {
 
     it('appears after a rebuild and clears when registration records the new parts', () => {
       expect(registerMake(game, char).ok).toBe(true)
-      const rebuilt = '{"arms":"swapped"}'
+      const rebuilt = JSON.stringify({ ...rig, ground_y: 80 })
       writeFileSync(join(make(), '06-parts/rig.json'), rebuilt)
       expect(tasks()).toMatchObject([rebuildTask])
-      // A retry may find that the files were already copied but the record was not yet saved.
-      writeFileSync(join(destination(), '06-parts/rig.json'), rebuilt)
       expect(registerMake(game, char)).toEqual({ ok: true })
       expect(tasks()).toEqual([])
     })
 
-    it('compares the registered folder for a legacy record without hashes', () => {
+    it('keeps the v2 registration when an obsolete record has no hashes', () => {
       expect(registerMake(game, char).ok).toBe(true)
       writeFileSync(join(make(), 'registered.json'), JSON.stringify({ version: 1, asset: char, dir: `assets/characters/${char}`, at: 'x' }))
       expect(tasks()).toEqual([])
       writeFileSync(join(destination(), `06-parts/${char}.aseprite`), 'touched in Aseprite')
-      expect(tasks()).toMatchObject([rebuildTask])
+      expect(tasks()).toEqual([])
     })
   })
 
@@ -135,43 +138,48 @@ describe('finished maker asset registration', () => {
     writeFileSync(join(destination(), 'attack.png'), 'made motion')
     const manifest = readFileSync(join(destination(), 'asset.json'))
     expect(registeredCurrent(game, char, '06-parts')).toBe(true)
-    writeFileSync(join(make(), '06-parts/rig.json'), '{"layers":"layers/head.png","arms":"swapped"}')
+    writeFileSync(join(make(), '06-parts/rig.json'), JSON.stringify({ ...rig, ground_y: 81 }))
     expect(registeredCurrent(game, char, '06-parts')).toBe(false)
     expect(registerMake(game, char)).toEqual({ ok: true })
-    expect(readFileSync(join(destination(), '06-parts/rig.json'), 'utf8')).toContain('swapped')
+    expect(JSON.parse(readFileSync(join(destination(), '06-parts/rig.json'), 'utf8'))).toMatchObject({ ground_y: 81 })
     expect([readFileSync(join(destination(), 'attack.png'), 'utf8'), readFileSync(join(destination(), 'asset.json'))]).toEqual(['made motion', manifest])
     expect(registeredCurrent(game, char, '06-parts')).toBe(true)
-    expect(readdirSync(destination()).filter((f) => f.startsWith('.'))).toEqual([])
-    // the game's copy hand-edited after that: the next made parts do not go over it
-    writeFileSync(join(destination(), `06-parts/${char}.aseprite`), 'touched in Aseprite')
-    writeFileSync(join(make(), '06-parts/rig.json'), '{"again":true}')
-    expect(registerMake(game, char)).toMatchObject({ ok: false, message: expect.stringContaining('손질') })
-    expect(readFileSync(join(destination(), `06-parts/${char}.aseprite`), 'utf8')).toBe('touched in Aseprite')
+    expect(readdirSync(destination()).filter((f) => f.startsWith('.'))).toEqual(['.workbench-registration'])
+    const touched = JSON.stringify({ ...rig, ground_y: 82 })
+    writeFileSync(join(destination(), '06-parts/rig.json'), touched)
+    writeFileSync(join(make(), '06-parts/rig.json'), JSON.stringify({ ...rig, ground_y: 83 }))
+    expect(registerMake(game, char)).toMatchObject({ ok: false, message: expect.stringContaining('06-parts/rig.json') })
+    expect(readFileSync(join(destination(), '06-parts/rig.json'), 'utf8')).toBe(touched)
   })
 
-  it('puts new parts into an older registration only while it equals one of the made results', () => {
+  it('uses the verified v1 rig to adopt the old parts when the maker already removed a slot attachment', () => {
     expect(registerMake(game, char).ok).toBe(true)
-    writeFileSync(join(make(), 'registered.json'), JSON.stringify({ version: 1, asset: char, dir: 'assets/characters/' + char, at: 'x' }))
-    mkdirSync(join(make(), '06-parts/_attempt-1/layers'), { recursive: true })
-    for (const f of ['recompose.png', 'rig.json', `${char}.aseprite`, 'layers/head.png']) writeFileSync(join(make(), '06-parts/_attempt-1', f), readFileSync(join(make(), '06-parts', f)))
-    writeFileSync(join(make(), '06-parts/rig.json'), '{"arms":"swapped"}')
+    const paths = ['rig.json', `${char}.aseprite`, 'layers/head.png', 'parts/head.json']
+    const files = Object.fromEntries(paths.map(path => [path, createHash('sha256')
+      .update(readFileSync(join(destination(), '06-parts', path))).digest('hex')]))
+    writeFileSync(join(make(), 'registered.json'), JSON.stringify({
+      version: 1, asset: char, dir: 'assets/characters/' + char, at: new Date().toISOString(), files
+    }))
+    rmSync(join(make(), 'registered-v2.json'))
+    rmSync(join(destination(), '.workbench-registration'))
+    const reduced = { ...rig, slots: [{ name: 'head', bone: 'head', part: null }] }
+    writeFileSync(join(make(), '06-parts/rig.json'), JSON.stringify(reduced))
+    rmSync(join(make(), '06-parts/layers/head.png'))
+    rmSync(join(make(), '06-parts/parts/head.json'))
+    const migration = registrationPreview(game, char)
+    expect(migration).toMatchObject({ state: 'migrate' })
+    expect(registerMake(game, char, { approval: migration?.approval })).toEqual({ ok: true })
+    expect(JSON.parse(readFileSync(join(destination(), '06-parts/rig.json'), 'utf8'))).toEqual(rig)
     expect(registerMake(game, char)).toEqual({ ok: true })
-    expect(readFileSync(join(destination(), '06-parts/rig.json'), 'utf8')).toContain('swapped')
-    const png = new PNG({ width: 80, height: 96 })
-    writeFileSync(join(make(), '06-parts/recompose.png'), PNG.sync.write(png))   // a different 기준 그림
-    expect(registerMake(game, char)).toMatchObject({ ok: false, message: expect.stringContaining('기준 그림') })
+    expect(JSON.parse(readFileSync(join(destination(), '06-parts/rig.json'), 'utf8'))).toEqual(reduced)
+    expect(existsSync(join(destination(), '06-parts/layers/head.png'))).toBe(true)
   })
 
   it('preserves explicit animation dimensions and frame counts when supplied', () => {
-    const status = newStatus()
-    const file = join(make(), 'status.json')
-    const completed = JSON.parse(readFileSync(file, 'utf8')) as typeof status
-    completed.steps['06-parts'].outputs.push({ file: 'walk.png', label: '걷기' })
-    writeFileSync(file, JSON.stringify(completed))
-    writeFileSync(join(make(), 'walk.png'), PNG.sync.write(new PNG({ width: 240, height: 96 })))
-    writeFileSync(join(make(), 'asset.json'), JSON.stringify({ version: 1, motions: { walk: { frameWidth: 80, frameHeight: 96, frameCount: 3 } } }))
+    writeFileSync(join(make(), 'asset.json'), JSON.stringify({ version: 1,
+      motions: { 기준그림: { frameWidth: 40, frameHeight: 96, frameCount: 2 } } }))
     expect(registerMake(game, char).ok).toBe(true)
-    expect(getCharacter(game, char)?.motions.find((motion) => motion.name === 'walk')?.sheet).toMatchObject({ frameWidth: 80, frameHeight: 96, frameCount: 3 })
+    expect(getCharacter(game, char)?.motions[0]?.sheet).toMatchObject({ frameWidth: 40, frameHeight: 96, frameCount: 2 })
   })
 
   it('registers an item with its metadata and keeps its kind after production is removed', () => {
@@ -232,13 +240,13 @@ describe('finished maker asset registration', () => {
     expect(request).toMatchObject({ ok: true })
   })
 
-  it('rolls back staging when a production layer is a symlink', () => {
+  it('refuses a selected production layer that is a symlink before staging', () => {
     const external = join(game, 'external.png')
     writeFileSync(external, 'untouched')
-    symlinkSync(external, join(make(), '06-parts/layers/linked.png'))
+    rmSync(join(make(), '06-parts/layers/head.png'))
+    symlinkSync(external, join(make(), '06-parts/layers/head.png'))
     expect(registerMake(game, char).ok).toBe(false)
     expect(existsSync(destination())).toBe(false)
-    expect(readdirSync(join(game, 'assets/characters'))).toEqual([])
     expect(readFileSync(external, 'utf8')).toBe('untouched')
   })
 

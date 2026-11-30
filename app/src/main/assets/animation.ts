@@ -13,6 +13,7 @@ import { readAssetLayout } from './layout'
 import { getCharacter } from './scan'
 import { assetFile, registeredDirectory } from './transfer'
 import { within } from '../infra/pathGuard'
+import { CHARACTER_RIG, registrationBytes, rigPartNames } from './registrationOutput'
 import { pendingRegistration } from './registrationState'
 
 const hash = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
@@ -164,18 +165,23 @@ export function createAnimation(game: string, asset: string, request: AnimationR
       frameWidth: sheet.frameWidth, frameHeight: sheet.frameHeight,
       source: { file: info.motion.file, sha256: hash(info.bytes), layout: info.layout, palette: info.palette, paletteSha256: hash(JSON.stringify(info.palette)) } }
     mkdirSync(dir, { recursive: true })
-    // The registered asset's part rig (06-parts), copied so clip.py pose can pose it inside this folder (2026-11-18).
-    const parts = join(safe(game, registeredDirectory(game, asset)), '06-parts')
-    const rig = existsSync(join(parts, 'rig.json')) && existsSync(join(parts, 'parts'))
-    let body: AnimationSpec['body'] = null
-    if (rig) {
-      cpSync(join(parts, 'rig.json'), join(dir, 'rig', 'rig.json'))
-      cpSync(join(parts, 'parts'), join(dir, 'rig', 'parts'), { recursive: true })
-      const read = json(join(parts, 'rig.json'))
-      if (isRecord(read) && (read.body === 'biped' || read.body === 'quadruped' || read.body === 'custom')) body = read.body
+    const registered = relative(game, registeredDirectory(game, asset))
+    const rigBytes = registrationBytes(game, `${registered}/${CHARACTER_RIG}`)
+    spec.rig = rigBytes !== null
+    spec.body = null
+    if (rigBytes) {
+      const rig: unknown = JSON.parse(rigBytes.toString('utf8'))
+      const parts = rigPartNames(rig)
+      mkdirSync(join(dir, 'rig', 'parts'), { recursive: true })
+      for (const part of parts) {
+        const path = `${registered}/06-parts/parts/${part}.json`
+        const bytes = registrationBytes(game, path)
+        if (!bytes) throw new Error(`등록된 리그의 부위 파일이 없습니다: ${path}`)
+        writeFileSync(join(dir, 'rig', 'parts', part + '.json'), bytes)
+      }
+      writeFileSync(join(dir, 'rig', 'rig.json'), rigBytes)
+      if (isRecord(rig) && (rig.body === 'biped' || rig.body === 'quadruped' || rig.body === 'custom')) spec.body = rig.body
     }
-    spec.rig = rig
-    spec.body = body
     const reference = new PNG({ width: sheet.frameWidth, height: sheet.frameHeight })
     PNG.bitblt(PNG.sync.read(info.bytes), reference, request.sourceFrame * sheet.frameWidth, 0, sheet.frameWidth, sheet.frameHeight, 0, 0)
     writeFileSync(join(dir, 'reference.png'), PNG.sync.write(reference))

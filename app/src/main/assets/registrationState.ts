@@ -7,7 +7,7 @@ import { sha256 } from '../infra/jsonStore'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
 import {
-  classifyLegacyFiles, emptyRegistrationDirectory, hasStaticRegistration, hasTilesetVariants, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, registrationBytes, registrationHash, TILESET_VARIANTS,
+  CHARACTER_RIG, classifyLegacyFiles, emptyRegistrationDirectory, hasStaticRegistration, hasTilesetVariants, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, registrationBytes, registrationHash, TILESET_VARIANTS,
   registrationJson, registrationPath, REGISTRATION_MARKER, safeRegistrationPath, WALL_EXPORTS, type OutputRole
 } from './registrationOutput'
 
@@ -33,7 +33,7 @@ const staticKindOutputs = (kind: unknown, asset: string) => kind === 'tileset'
     : kind === 'wall' ? WALL_EXPORTS : []
 
 const choiceOutputs = (kind: unknown, asset: string) => kind === 'character'
-  ? ['04-touch/base.aseprite'] : staticKindOutputs(kind, asset)
+  ? ['04-touch/base.aseprite', `06-parts/${asset}.aseprite`] : staticKindOutputs(kind, asset)
 
 export interface RegistrationMarker {
   version: 1
@@ -394,14 +394,23 @@ export function previewLegacyRegistration(
     const mapGround = kind === 'map' && outputNames.has('map-ground.png')
     const sprite = kind === 'item' || kind === 'prop'
     const checkedExport = kind === 'tileset' || sprite
+    const registeredRig = `${dest}/${CHARACTER_RIG}`
+    const rigHash = step === '06-parts' ? hashes['rig.json'] : undefined
+    const readRig = rigHash && rigHash === registrationHash(game, registeredRig)
+      ? () => registrationJson(game, registeredRig) : undefined
     const contract = outputContract(game, maker, asset, preview.kind, { id: step, state: 'done', outputs: last.outputs },
       checkedExport ? () => undefined : kind === 'character' ? () => {
         const manifest = readMakerManifest()
         const motions = isRecord(manifest) && isRecord(manifest.motions) ? manifest.motions : {}
         return { motions: { 기준그림: motions['기준그림'] } }
-      } : readMakerManifest, mapGround)
-    preview.issues.push(...contract.issues.filter(issue => kind !== 'map' || !issue.startsWith('제작 파일이 없습니다: ') ||
-      !(registeredAttempt && !outputNames.has(issue.slice('제작 파일이 없습니다: '.length)))))
+      } : readMakerManifest, mapGround, readRig)
+    const missingSource = '제작 파일이 없습니다: '
+    preview.issues.push(...contract.issues.filter(issue => {
+      if (!issue.startsWith(missingSource)) return true
+      const source = issue.slice(missingSource.length)
+      if (kind === 'map' && registeredAttempt && !outputNames.has(source)) return false
+      return !readRig || !contract.files.some(file => file.source === source && (file.role === 'part' || file.role === 'layer'))
+    }))
     if (kind === 'map' && !mapGround && registrationHash(game, dest + '/map-ground.png') !== null) {
       preview.files.push({ path: 'map-ground.png', state: 'preserve' })
     }
@@ -455,7 +464,7 @@ export function previewLegacyRegistration(
       const fromCurrent = currentProof && current !== null && current === file.sha256
       // A wall seam report can match after its atlases have been edited.
       const v1WallHash = kind === 'wall' && Object.hasOwn(hashes, file.source) && hashes[file.source] === current
-      const proven = !motionConflict && (kind === 'wall' ? v1WallHash
+      const proven = (!motionConflict || (isStage && file.role === 'layer')) && (kind === 'wall' ? v1WallHash
         : isStage ? legacyHash === current : file.role !== 'reference' && (fromCurrent || fromArchive))
       if (proven && current !== null) {
         const evidence = fromArchive ? `지난 시도 보관본과 일치 · ${archivedPath}`

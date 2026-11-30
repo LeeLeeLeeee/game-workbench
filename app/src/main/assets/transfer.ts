@@ -100,7 +100,7 @@ export function registeredCurrent(gamePath: string, char: string, finalStep: str
     const maker = join(makeDir(gamePath), char)
     const makerRel = relative(gamePath, maker)
     const configured = relative(gamePath, registeredDirectory(gamePath, char))
-    if (isStaticRegistrationStep(finalStep) || finalStep === '04-touch') return registrationPreview(gamePath, char)?.state === 'current'
+    if (isStaticRegistrationStep(finalStep) || finalStep === '04-touch' || finalStep === '06-parts') return registrationPreview(gamePath, char)?.state === 'current'
     const state = readRegistration(gamePath, makerRel, char, configured)
     if (state.state === 'v2') {
       const view = getMake(createMakeStore(gamePath), char, new Date().toISOString())
