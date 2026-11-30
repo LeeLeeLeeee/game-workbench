@@ -205,6 +205,7 @@ for i, (x, y) in enumerate(slots(settings)[1]):
     await expect(row).toBeVisible()
     await row.click()
     await expect(page.getByText('바뀐 픽셀 86개', { exact: true })).toBeVisible()
+    await expect(page.getByText('그대로 두기를 골라도 walls.png, wall.json 파일은 등록합니다.', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: '게임 그림 그대로 두기(새 그림은 넣지 않음)', exact: true }).click()
     await expect(row).toHaveCount(0)
     expect(readFileSync(installedLowPath)).toEqual(gameEdit)

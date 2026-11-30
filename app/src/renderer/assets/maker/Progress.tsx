@@ -127,6 +127,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const registrationBlocked = registration?.state === 'blocked'
   const choicePaths = registration?.choicePaths
   const needsChoice = !!choicePaths?.length
+  const otherRegistrationPaths = registration && needsChoice
+    ? registration.files.filter(({ path }) => !choicePaths.includes(path)).map(({ path }) => path)
+    : []
   const onlyEditorChoices = choicePaths?.every(path => path.endsWith('.aseprite'))
   const onlyPictureChoices = choicePaths?.every(path => path.endsWith('.png'))
   const replaceChoiceLabel = onlyPictureChoices ? '옛 그림 보관하고 새 그림으로 바꾸기'
@@ -724,8 +727,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             <p className="caption">유지하면 새 PNG가 게임에 들어가도 기존 편집본은 남습니다. 그 편집본에서 다시 내보내면 새 PNG를 덮어쓸 수 있습니다.</p>
             <p className="caption">교체하면 게임 편집본을 등록 보관 폴더에 저장하고 새 제작 편집본을 넣습니다. 보관 위치는 등록 뒤에 열 수 있습니다.</p>
           </>}
-          {!onlyEditorChoices && registration.keepApproval && choicePaths.length < registration.files.length &&
-            <p className="caption">그대로 두기를 골라도 목록에서 ‘유지 또는 보관 후 교체’로 표시하지 않은 파일은 등록합니다.</p>}
+          {!onlyEditorChoices && registration.keepApproval && otherRegistrationPaths.length > 0 &&
+            <p className="caption">그대로 두기를 골라도 {otherRegistrationPaths.join(', ')} 파일은 등록합니다.</p>}
           {registration.keepProblem && <p className="caption">유지할 수 없습니다. {registration.keepProblem}</p>}
           {registration.replaceProblem && <p className="caption">교체할 수 없습니다. {registration.replaceProblem}</p>}
           {registration.keepApproval && <Button disabled={frozen || view.stale} onClick={() => registerWithApproval(registration.keepApproval)}>
