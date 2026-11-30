@@ -1735,6 +1735,9 @@ test('replaces an old game add-on beside the refusal and puts the dimmed room in
   expect(readFileSync(loader, 'utf8')).toBe(readFileSync(join(source, 'map.gd'), 'utf8'))
   const backups = join(game, '.workbench/addon-backups')
   expect(readdirSync(backups)).toHaveLength(1)
-  expect(readFileSync(join(backups, readdirSync(backups)[0], 'map.gd'), 'utf8')).toBe(old)
+  const backup = readdirSync(backups)[0]
+  expect(readFileSync(join(backups, backup, 'workbench_play/map.gd'), 'utf8')).toBe(old)
+  // The header says the add-on changed, where the old one is and how to put it back (Opus review P2-1).
+  await expect(room().locator('.screen-head')).toContainText(`애드온을 앱 것으로 바꿨습니다. 바꾸기 전 애드온은 .workbench/addon-backups/${backup}/workbench_play에 있습니다. 되돌리려면`)
   expect(JSON.parse(readFileSync(join(registeredRoomPath(game, blank), 'map.json'), 'utf8')).brightness).toBe(50)
 })

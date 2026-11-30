@@ -78,9 +78,25 @@ test('step 02 says when the game add-on is older than the app and replaces it, n
   writeFileSync(join(addon, 'combat.gd'), readFileSync(join(addon, 'combat.gd'), 'utf8') + '\n# game change\n')
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(step).toContainText('애드온이 옛 판입니다: map.gd')
+  // What the old version cannot do (Opus review P3-2).
+  await expect(step).toContainText('옛 map.gd로는 방 밝기와 빛 내는 프롭을 그리지 못해, 그런 방을 게임에 넣을 수 없습니다.')
   await expect(step).toContainText('게임에서 고친 파일 combat.gd, map.gd도 앱 것으로 덮습니다.')
+  // The game saves another add-on file after the list was shown: nothing is replaced and the list shows it (astra P1-3).
+  const check = join(addon, 'check.gd')
+  writeFileSync(check, readFileSync(check, 'utf8') + '\n# saved after the warning\n')
   await step.getByRole('button', { name: '앱 것으로 바꾸기', exact: true }).click()
-  await expect(step).toContainText(/애드온을 앱 것으로 바꿨습니다\. 바꾸기 전 파일은 \.workbench\/addon-backups\/workbench_play-[\w-]+에 있습니다\./)
+  await expect(step).toContainText('확인한 뒤 애드온 파일이 바뀌었습니다.')
+  await expect(step).toContainText('게임에서 고친 파일 check.gd, combat.gd, map.gd도 앱 것으로 덮습니다.')
+  expect(readFileSync(check, 'utf8')).toContain('# saved after the warning')
+  await step.getByRole('button', { name: '앱 것으로 바꾸기', exact: true }).click()
+  const backupNote = /바꾸기 전 애드온은 \.workbench\/addon-backups\/workbench_play-[\w-]+\/workbench_play에 있습니다\. 되돌리려면 게임의 addons\/workbench_play를 이 폴더로 바꾸세요\(Finder에서 숨은 폴더 보기: ⌘⇧\.\)\./
+  await expect(step).toContainText(/애드온을 앱 것으로 바꿨습니다\./)
+  await expect(step).toContainText(backupNote)
   await expect(step.getByRole('button', { name: '앱 것으로 바꾸기', exact: true })).toHaveCount(0)
-  for (const file of ['map.gd', 'combat.gd']) expect(readFileSync(join(addon, file), 'utf8')).toBe(readFileSync(join(source, file), 'utf8'))
+  for (const file of ['map.gd', 'combat.gd', 'check.gd']) expect(readFileSync(join(addon, file), 'utf8')).toBe(readFileSync(join(source, file), 'utf8'))
+  // The row keeps where the old add-on is when the screen is opened again (Opus review P2-1).
+  await page.reload()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '로직 검사', exact: true }).click()
+  await expect(step).toContainText(backupNote)
+  await expect(step).not.toContainText('애드온을 앱 것으로 바꿨습니다.')
 })
