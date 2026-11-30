@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import type { FixEdits } from '../../../shared/maker/files'
 import { confirmationReason } from '../../../shared/maker/job'
 import { AUTO_RUN_LIMIT, autoRunNotice, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentId } from '../../../shared/agents'
-import { registrationChoiceNotice, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
+import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
 import { currentStage, failureRedoStep, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
@@ -688,6 +688,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         <h3>등록 미리보기</h3>
         {registration.dir && <p className="caption">{registration.dir}</p>}
         {registration.reason && !showMigrationNotice && !conflict && !openRoomForMaterials && <p className="caption">{registration.reason}</p>}
+        {registration.nextAction === 'restore-character-basis' && <p className="caption">{CHARACTER_BASIS_NEXT_STEP}.</p>}
         {registration.nextAction === 'review-room-passage' && onOpenAsset && <Button onClick={onOpenAsset}>방 편집에서 통행 확인</Button>}
         {conflict && <div>
           <p>{conflict.cancelRegistration

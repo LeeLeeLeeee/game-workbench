@@ -527,10 +527,15 @@ test('shows affected character motions in To Do and the asset registration previ
   await launchApp()
   const menu = page.getByRole('navigation', { name: '주 메뉴' })
   const reason = '기준 그림이 바뀌어 다시 넣을 수 없습니다. 영향받는 동작은 attack, idle, walk입니다.'
+  const next = '제작의 기준 그림을 등록할 때로 되돌리거나, 바뀐 그림은 새 이름으로 만드세요'
   await menu.getByRole('button', { name: '할 일', exact: true }).click()
-  await expect(page.getByRole('complementary', { name: '할 일 목록' })
-    .getByRole('button', { name: /검증용 탐험가/ })).toContainText(reason)
+  const task = page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /검증용 탐험가/ })
+  await expect(task).toContainText(reason)
+  await expect(task).toHaveAttribute('title', `검증용 탐험가 · ${reason.slice(0, -1)} · ${next}`)
+  await expect(page.getByRole('region', { name: '등록 미리보기' }).getByText(next, { exact: false })).toBeVisible()
   await menu.getByRole('button', { name: '에셋', exact: true }).click()
   await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${asset}"]`).click()
-  await expect(page.getByRole('region', { name: '등록 미리보기' }).getByText(reason, { exact: true })).toBeVisible()
+  const preview = page.getByRole('region', { name: '등록 미리보기' })
+  await expect(preview.getByText(reason, { exact: true })).toBeVisible()
+  await expect(preview.getByText(next, { exact: false })).toBeVisible()
 })

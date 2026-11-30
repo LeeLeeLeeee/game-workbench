@@ -285,6 +285,66 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('wick_hero character 
     expect(readFileSync(join(f.dest, armLayer))).toEqual(armPng)
   }, 20_000)
 
+  it.each(['unchanged', 'keep', 'replace'])('reactivates a redrawn arm unused by poses when the game file choice is %s', choice => {
+    const f = wick()
+    f.migrate()
+    const layoutPath = join(f.dest, 'asset.json')
+    const layout = JSON.parse(readFileSync(layoutPath, 'utf8'))
+    layout.motions = { 기준그림: layout.motions['기준그림'] }
+    writeJson(layoutPath, layout)
+    for (const motion of ['attack', 'idle', 'run']) rmSync(join(f.dest, motion + '.png'))
+
+    const rig = readRig(f.production)
+    const originalPart = readFileSync(join(f.production, armPart))
+    const originalLayer = readFileSync(join(f.production, armLayer))
+    writeJson(join(f.production, rigFile), { ...rig, slots: rig.slots.map(slot => slot.part === arm ? { ...slot, part: null } : slot) })
+    rmSync(join(f.production, armPart))
+    rmSync(join(f.production, armLayer))
+    expect(f.preview()?.files).toContainEqual({ path: armLayer, detail: '현재 리그에서 빠진 부위 보존' })
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.record()?.files[armLayer]?.state).toBe('referenced')
+
+    writeJson(join(f.production, rigFile), rig)
+    writeFileSync(join(f.production, armPart), originalPart)
+    writeFileSync(join(f.production, armLayer), originalLayer)
+    changePixel(join(f.production, armLayer))
+    changePixel(join(f.production, '06-parts/recompose.png'))
+    const nextLayer = readFileSync(join(f.production, armLayer))
+    if (choice !== 'unchanged') {
+      const part = JSON.parse(originalPart.toString('utf8'))
+      part.at[0] += 1
+      writeJson(join(f.dest, armPart), part)
+      const png = PNG.sync.read(originalLayer)
+      png.data[0] ^= 32
+      writeFileSync(join(f.dest, armLayer), PNG.sync.write(png))
+    }
+    const before = f.snapshot()
+    const preview = f.preview()
+    expect(preview?.state).toBe('update')
+    if (choice === 'unchanged') {
+      expect(preview?.files).toContainEqual({ path: armLayer, detail: '교체' })
+      expect(preview?.approval).toBeUndefined()
+      expect(f.register()).toEqual({ ok: true })
+    } else {
+      expect(preview).toMatchObject({ choicePaths: expect.arrayContaining([armPart, armLayer]),
+        approval: expect.any(String), keepApproval: expect.any(String) })
+      expect(f.todo()?.item).toMatchObject({ group: 'review', task: '게임 파일 처리를 고르세요' })
+      expect(f.register()).toMatchObject({ ok: false })
+      expect(f.snapshot()).toEqual(before)
+      expect(f.record()?.files[armLayer]?.state).toBe('referenced')
+      expect(f.register(choice === 'keep' ? preview?.keepApproval : preview?.approval)).toMatchObject({ ok: true })
+    }
+    expect(readFileSync(join(f.dest, armLayer))).toEqual(choice === 'keep' ? before[armLayer] : nextLayer)
+    expect(readFileSync(join(f.dest, armPart))).toEqual(choice === 'keep' ? before[armPart] : originalPart)
+    expect(f.record()?.files[armLayer]?.state).toBe('active')
+    expect(f.record()?.files[armPart]?.state).toBe('active')
+    expect(f.preview()?.state).toBe('current')
+    if (choice === 'replace') for (const path of [armLayer, armPart]) {
+      const backup = f.preview()?.backups?.find(file => file.path === path)
+      expect(backup && readFileSync(join(f.game, backup.backup))).toEqual(before[path])
+    }
+  }, 20_000)
+
   it('requires approval to fill an empty basis pose path with a different layer', () => {
     const f = wick()
     setPose(f.dest, armLayer, '기준그림')

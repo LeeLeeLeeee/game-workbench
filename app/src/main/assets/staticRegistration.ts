@@ -437,6 +437,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       const motions = [...new Set([...Object.keys(targetMotions ?? {}), ...basisMotionSheets])]
         .filter(motion => motion !== '기준그림').sort()
       if (motions.length) {
+        preview.nextAction = 'restore-character-basis'
         throw new Error(`기준 그림이 바뀌어 다시 넣을 수 없습니다. 영향받는 동작은 ${motions.join(', ')}입니다.`)
       }
     }
@@ -560,32 +561,38 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       if (basis) protectCharacterBasis(basis.current, basis.installed, basis.next)
       const unresolved = new Set(previous.preservedLegacyPaths)
       if (usesOutputChoices && comparison.issues.length) throw new Error(comparison.issues.join('\n'))
-      const safeOutput = (path: string) => !characterPoses.has(path) && !protectedSheets.has(path.normalize('NFC').toLowerCase())
+      const poseKeys = new Set([...characterPoses].map(path => path.normalize('NFC').toLowerCase()))
+      const safeOutput = (path: string) => {
+        const key = path.normalize('NFC').toLowerCase()
+        return !poseKeys.has(key) && !protectedSheets.has(key)
+      }
       const poseReplacements = new Set(comparison.files.filter(file => characterPoses.has(file.path) &&
         file.current === null && file.next !== null && file.next !== file.installed).map(file => file.path))
       const heldParts = new Map<string, string>()
+      const returningParts = new Set<string>()
       let changedPartState = false
       for (const file of comparison.files) {
         const owned = previous.files[file.path]
         if (!partsCharacter || (owned?.role !== 'part' && owned?.role !== 'layer')) continue
         const layer = owned.role === 'layer' ? file.path : file.path.replace('/parts/', '/layers/').replace(/\.json$/, '.png')
-        const safeLayer = safeOutput(layer)
+        const safePart = safeOutput(layer)
         if (file.next === null) {
           file.state = 'referenced'
           record.files[file.path] = { ...owned, state: 'referenced' }
           changedPartState ||= owned.state !== 'referenced'
-          heldParts.set(file.path, safeLayer ? '현재 리그에서 빠진 부위 보존' : '기존 자세에서 쓰는 부위 보존')
+          heldParts.set(file.path, safePart ? '현재 리그에서 빠진 부위 보존' : '기존 자세에서 쓰는 부위 보존')
           continue
         }
         if (owned.state !== 'referenced') continue
-        if (file.current === null && safeLayer) {
+        if (file.current === null && safePart) {
           file.state = 'add'
           continue
         }
-        if (file.current === null && (characterPoses.has(file.path) || file.next === file.installed)) continue
-        if (file.current !== file.installed || file.next !== file.installed) {
+        if (!safePart && file.current === null && (characterPoses.has(file.path) || file.next === file.installed)) continue
+        if (!safePart && (file.current !== file.installed || file.next !== file.installed)) {
           throw new Error(`기존 부위의 마지막 설치본과 일치하지 않습니다: ${dir}/${file.path}`)
         }
+        if (safePart) returningParts.add(file.path)
         record.files[file.path] = { ...owned, state: 'active' }
         changedPartState = true
       }
@@ -629,6 +636,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       const retainedHashes = { ...previous.retainedMakerHashes }
       const retainedGameHashes = { ...previous.retainedGameHashes }
       const retained = new Set(comparison.files.filter(file => file.current !== null && file.next !== null &&
+        !returningParts.has(file.path) &&
         file.next === retainedHashes[file.path] && (!isWallPng(file.path) || file.current === retainedGameHashes[file.path]))
         .map(file => file.path))
       const unchangedLegacy = new Set(comparison.files.filter(file => kind === 'wall' && unresolved.has(file.path) &&
@@ -637,6 +645,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         if (!usesOutputChoices || !safeOutput(file.path) || retained.has(file.path)) return false
         if (file.state === 'unmanaged') return unresolved.has(file.path) && !unchangedLegacy.has(file.path)
         if (isWallPng(file.path) && file.state === 'replace' && Object.hasOwn(retainedHashes, file.path)) return true
+        if (file.state === 'game-changed' && returningParts.has(file.path)) return true
         if (file.state !== 'game-changed' || file.next === null || file.next === file.current) return false
         const role = sources.get(file.path)?.file.role
         if (isWallPng(file.path)) return true

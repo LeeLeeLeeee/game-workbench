@@ -35,6 +35,9 @@ const staticKindOutputs = (kind: unknown, asset: string) => kind === 'tileset'
 const choiceOutputs = (kind: unknown, asset: string) => kind === 'character'
   ? ['04-touch/base.aseprite', `06-parts/${asset}.aseprite`] : staticKindOutputs(kind, asset)
 
+const characterPartOutput = (kind: unknown, path: string) => kind === 'character' && safeRegistrationPath(path) &&
+  /^06-parts\/(?:parts\/[^/]+\.json|layers\/[^/]+\.png)$/.test(path)
+
 export interface RegistrationMarker {
   version: 1
   sourceId: string
@@ -101,8 +104,9 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
       !timestamp(raw.at) || !timestamp(raw.updatedAt) || typeof raw.revision !== 'number' ||
       !Number.isSafeInteger(raw.revision) || raw.revision < 1 || !isRecord(raw.files) ||
       !Array.isArray(raw.assetJsonFields)) throw new Error(`등록 기록의 형식 또는 버전이 올바르지 않습니다: ${registrationRecordPath(maker)}`)
+  const files = raw.files
   const paths = new Set<string>()
-  for (const [path, file] of Object.entries(raw.files)) {
+  for (const [path, file] of Object.entries(files)) {
     const key = path.normalize('NFC').toLowerCase()
     if (!safeRegistrationPath(path) || paths.has(key) || [REGISTRATION_MARKER, 'asset.json'].includes(key) ||
         !isRecord(file) || !validHash(file.sha256) || typeof file.role !== 'string' || !roles.has(file.role) ||
@@ -125,7 +129,7 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
   if (raw.preservedBackups !== undefined) {
     const outputs = raw.kind === 'map' ? mapRootOutputs : choiceOutputs(raw.kind, asset)
     if (!outputs.length || !Array.isArray(raw.preservedBackups) || raw.preservedBackups.some(file =>
-      !isRecord(file) || typeof file.path !== 'string' || !outputs.includes(file.path) ||
+      !isRecord(file) || typeof file.path !== 'string' || (!outputs.includes(file.path) && !characterPartOutput(raw.kind, file.path)) ||
       !registrationId(file.transactionId) || typeof file.index !== 'number' || !Number.isSafeInteger(file.index) || file.index < 0)) {
       throw new Error('게임 원본 보관 위치를 읽을 수 없습니다.')
     }
@@ -133,7 +137,8 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
   if (raw.retainedMakerHashes !== undefined) {
     const outputs = choiceOutputs(raw.kind, asset)
     if (!isRecord(raw.retainedMakerHashes) ||
-        Object.entries(raw.retainedMakerHashes).some(([path, hash]) => !outputs.includes(path) || !paths.has(path) || !validHash(hash))) {
+        Object.entries(raw.retainedMakerHashes).some(([path, hash]) => !validHash(hash) ||
+          (characterPartOutput(raw.kind, path) ? !Object.hasOwn(files, path) : !outputs.includes(path) || !paths.has(path)))) {
       throw new Error('게임 파일 유지 기록을 읽을 수 없습니다.')
     }
   }
