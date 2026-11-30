@@ -98,6 +98,14 @@ async function openMade(char: string): Promise<void> {
   await (await library()).locator(`[data-card="make:${char}"]`).click()
 }
 
+/** The common action in the header opens the registered asset's maker page. */
+async function openRegisteredForRemake(char: string): Promise<void> {
+  await (await library()).locator(`[data-card="registered:${char}"]`).click()
+  const header = page.getByRole('region', { name: '게임에 넣은 에셋', exact: true }).locator('.screen-head')
+  await header.getByRole('button', { name: '고쳐서 다시 만들기', exact: true }).click()
+  await expect(sheetPage()).toBeVisible()
+}
+
 /** 새 에셋 with 자세히 정하기 unfolded (the game's view and tile size are there), in its own panel over the screen. */
 async function newAsset(kind?: string): Promise<Locator> {
   await (await library()).getByRole('button', { name: '새 에셋', exact: true }).click()
@@ -186,6 +194,7 @@ async function expectEnterKeepsReview(dir: string): Promise<void> {
 async function takeOutOfGame(char: string): Promise<void> {
   const registered = join(game, 'assets', 'characters', char)
   await expect.poll(() => existsSync(registered)).toBe(true)
+  await openRegisteredForRemake(char)
   rmSync(registered, { recursive: true, force: true })
   const cards = (await library()).locator(`[data-card="make:${char}"]`)
   await expect(cards).toHaveCount(1)
@@ -2069,9 +2078,7 @@ test('부위 없는 캐릭터: 그림체 참고, two stages, and the pixel-pictu
   await expect.poll(() => existsSync(join(registered, '기준그림.png'))).toBe(true)
   expect((JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')) as StatusFile).steps['04-touch'].state).toBe('done')
   expect(readFileSync(join(registered, '기준그림.png'))).toEqual(readFileSync(join(dir, '04-touch', 'base.png')))
-  await (await library()).locator(`[data-card="registered:${name}"]`).click()
-  await page.getByRole('button', { name: '더 보기', exact: true }).click()
-  await page.getByRole('menuitem', { name: '제작 화면 열기', exact: true }).click()
+  await openRegisteredForRemake(name)
   const from = page.getByRole('group', { name: '어디부터 다시' })
   await expect(from.getByRole('button')).toHaveText(['1 디자인', '2 픽셀 그림'])
   await expect(from.getByRole('button', { name: '2 픽셀 그림' })).toHaveAttribute('aria-pressed', 'true')
@@ -2247,12 +2254,7 @@ test('아이템 마무리: one icon with view switches fits the window; grip edi
   await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)).toMatchObject({ step: '05-item', kind: 'confirm' })
   const confirm = (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)!
   // 2026-11-14: the last confirm puts the item in the game (status.py prepare records it, then it is registered).
-  const registered = join(game, 'assets', 'characters', 'iron_sword')
-  await expect.poll(() => existsSync(registered)).toBe(true)
-  rmSync(registered, { recursive: true, force: true })
-  const cards = (await library()).locator('[data-card="make:iron_sword"]')
-  await expect(cards).toHaveCount(1)
-  await cards.click()
+  await takeOutOfGame('iron_sword')
   status.steps['05-item'].handled.push(confirm.id)
   status.steps['05-item'].state = 'done'
   status.updatedAt = new Date().toISOString()

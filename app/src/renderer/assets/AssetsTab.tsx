@@ -410,10 +410,10 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
 
   const kindLabel = ASSET_KINDS.find((k) => k.id === kind)?.label ?? '에셋'
   const title = character.displayName ?? character.name
-  const made = onMake !== undefined && (overview?.registered.some((r) => r.name === character.name && r.made) ?? false)
+  const remakeButton = onMake && overview?.registered.some((r) => r.name === character.name && r.made)
+    ? <Button onClick={() => onMake(character.name)}>고쳐서 다시 만들기</Button> : null
   const more: MoreItem[] = [
     { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, character.dir) },
-    ...(made && onMake ? [{ label: '제작 화면 열기', onSelect: () => onMake(character.name) }] : []),
     ...(isCharacter ? [{ label: '동작 요청 다시 읽기', onSelect: () => void animations.reload() }] : [])
   ]
   const back = { label: backLabel, onClick: onLibrary }
@@ -424,9 +424,10 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     setCreatingRoom((open) => !open)
     setViewTab('room')
   }}>이 방으로 새 방</Button>
+  const assetActions = <>{remakeButton}{createRoomButton}</>
   if (isMap && newRoom) return <RoomEditor key={newRoom} gameId={gameId} name={newRoom} onNewProp={onNewProp} onOpenMaterial={onMake} onBack={() => { setNewRoom(null); onReload() }} />
   if (isMap && viewTab === 'room') return <RoomEditor key={character.name} gameId={gameId} name={character.name} title={title}
-    tabs={tabs} actions={createRoomButton} backLabel={backLabel} initialTool={initialRoomTool} onNewProp={onNewProp} onOpenMaterial={onMake} onBack={onLibrary} form={creatingRoom ? (sourceSize) => <NewRoomForm gameId={gameId}
+    tabs={tabs} actions={assetActions} backLabel={backLabel} initialTool={initialRoomTool} onNewProp={onNewProp} onOpenMaterial={onMake} onBack={onLibrary} form={creatingRoom ? (sourceSize) => <NewRoomForm gameId={gameId}
       source={character.name} sourceSize={sourceSize} onCancel={() => setCreatingRoom(false)} onCreated={(name) => {
         setCreatingRoom(false)
         if (onMake) onMake(name)
@@ -486,7 +487,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   const head = (override?: { status: ScreenStatus; primary: ReactNode }): ReactNode => <ScreenHeader back={back} title={title} meta={`${kindLabel} · ${character.summary}`}
     status={override?.status ?? status} more={more}
     actions={<>
-      {createRoomButton}
+      {assetActions}
       {isCharacter && motion && <Button onClick={() => onGym({ name: character.name, motion: motion.name, frame: shown })}>검사 장면에서 시험</Button>}
       <AsepriteButton key={character.name} gameId={gameId} name={character.name} source="registered" motion={motion?.name} />
       {isCharacter && toReview.length > 0 && !requesting && <Button ref={makeButton} disabled={!motion} onClick={openRequest}>애니메이션 만들기</Button>}

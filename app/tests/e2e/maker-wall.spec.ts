@@ -176,6 +176,11 @@ for i, (x, y) in enumerate(slots(settings)[1]):
     await capture('a10-finish-review')
     await page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true }).click()
     await expect.poll(() => ['walls.png', 'walls-low.png', 'wall.json'].every((file) => existsSync(join(registered, file)))).toBe(true)
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
+    await list.locator('[data-card="registered:stone_wall"]').click()
+    const header = page.getByRole('region', { name: '게임에 넣은 에셋', exact: true }).locator('.screen-head')
+    await header.getByRole('button', { name: '고쳐서 다시 만들기', exact: true }).click()
+    await expect(page.getByRole('group', { name: '어디부터 다시', exact: true })).toBeVisible()
   } finally {
     await app.close()
     rmSync(root, { recursive: true, force: true })
