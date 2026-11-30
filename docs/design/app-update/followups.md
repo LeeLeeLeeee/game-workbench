@@ -80,3 +80,8 @@
 - *빛 기능의 남은 것(`reviews/W6-B-light-review2-astra.md`, 셋째 판에서 범위를 줄여 넘김).* 발광 문틀 둘레가 Python 미리보기 PNG에서만 어두움(새 P2-3), 10px 칸에서 앱과 Python의 방 밖 바닥 픽셀 어긋남(새 P2-4), 방 왼쪽으로 튀어나온 소품의 투명 부분에서 저장 PNG에만 바깥 바닥이 보임(새 P3-1).
 - *높은 단과 계단을 실제 게임에 넣기(`docs/design/light-height/design.md` 7-9절).* 게임의 이동·전투 코드 호환, 옛 애드온 갱신 경로, 게임 전체 문 판정. 이번 묶음은 3판 방을 확인 장면까지만 씁니다.
 - *단 앞 끝 인물과 바로 앞 평지 인물의 순서(`docs/design/light-height/design.md` 7-6 '남는 한계', `exp/raw/height-ledge-limit.png`).* 땅 y 차이가 단 높이의 절반 안일 때 단 위 인물이 평지 인물의 머리를 덮습니다.
+- *두 창 높이 복구의 보관 위치(`reviews/W6-A-height-close2.md` P3-1).* 높이 충돌로 방 전체를 고른 뒤 다른 판의 보관 파일 위치가 선택 직후에만 보이고, 방을 다시 열면 사라집니다. 되돌리는 법도 적혀 있지 않습니다.
+- *두 창 높이 복구의 범위(`reviews/W6-A-height-review3-astra.md`).* 셋째 판에서 범위를 줄여, 높이 충돌이 하나라도 있으면 항목별로 합치지 않고 방 전체를 고릅니다. 항목별 합치기로 되돌리려면 astra 셋째 판의 세 경우(고른 높이 미적용, '저장된 값 유지'가 좌표만 되돌림, 높이를 바꾸면 뺀 상자가 되살아남)를 함께 풀어야 합니다.
+- *애드온 바꾸기의 남는 한계(`notes/W6-B-light.md` 끝).* 마지막 확인 뒤 옛 폴더를 옮기기 직전에 게임이 저장한 내용은 보관본에만 남습니다.
+- *`asset-intents.spec.ts:114`가 scratchpad worktree에서만 실패.* main 작업 폴더에서는 통과하고, 같은 소스로 긴 임시 경로의 worktree에서 돌리면 '배율 1배' 단추가 안정되지 않아 시간 초과합니다(원인 확인 안 함).
+- *부하 시간 초과 단위 시험.* `codex-agent-output`, `codex-assets-overview`, `material-registration` 둘, `registration-output`, `registration-state`의 원본 16개 시험은 전체 동시 실행에서만 시간을 넘기고 따로 돌리면 통과합니다.
