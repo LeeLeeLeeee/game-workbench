@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { roomMaterialNotice, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
+import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
@@ -845,6 +845,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   ].filter(({ name }) => requiredNames.has(name)).map((entry) => [entry.name, entry]))
   const materialIssues = [...materialBlockers.values()]
   const materialChanges = initial.changedMaterials ?? []
+  const needsMaterialCheck = materialChanges.some(({ needsCheck }) => needsCheck)
   const registration = registrationReview?.registration
   const registrationConflict = registration?.conflict
   const publishLabel = registered ? '게임에 다시 넣기' : '게임에 넣기'
@@ -873,6 +874,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       }}>
         <h2 className="h-card" id={publishTitleId}>{registered ? '방을 게임에 다시 넣을까요?' : '방을 게임에 넣을까요?'}</h2>
         <p className="caption" id={publishCopyId}>{registered ? '게임에 들어간 방을 지금 배치로 바꿉니다.' : '지금 배치를 게임에 넣습니다. 방 편집에서 고친 뒤 다시 넣을 수 있습니다.'}</p>
+        {registered && materialChanges.length > 0 &&
+          <p className="caption">{needsMaterialCheck ? '확인할 재료' : '바뀐 재료'}: {roomMaterialSummary(materialChanges)}</p>}
         <ul>
           {map.exits.length ? <li>출구 {map.exits.length}개</li> :
             <li><strong className="room-publish-warning">출구 없음</strong></li>}
@@ -1154,7 +1157,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </section>}
         <div className="room-game">
           <h2>게임</h2>
-          <p>{gameState}</p>
+          <p>{materialChanges.length > 0
+            ? `게임에 넣은 뒤 ${needsMaterialCheck ? '재료 확인 필요' : '재료가 바뀜'} · 다시 넣기 전` : gameState}</p>
           <p>{map.exits.length ? `출구 ${map.exits.length}개` : '출구 없음'}</p>
           {!showOriginal && initial.originalPreview && <img className="room-reference" alt="등록된 방 그림" src={initial.originalPreview} />}
           {notice && <p role="alert">{notice}</p>}

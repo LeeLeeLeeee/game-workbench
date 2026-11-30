@@ -117,7 +117,7 @@ room('publishes a room-editor draft after approving the v1 registration evidence
   migrate(game)
 
   const initial = openRoom(game, asset, undefined, readPaint)
-  expect(initial.changedMaterials).toEqual([{ kind: 'tileset', name: 'archive_tiles', needsCheck: true }])
+  expect(initial.changedMaterials).toMatchObject([{ kind: 'tileset', name: 'archive_tiles', needsCheck: true }])
   const session = randomUUID()
   const { passCheck, ...placement } = initial.placement
   placement.passEdits = placement.passEdits.filter(({ x, y }) => x !== 0 || y !== 0)
@@ -360,13 +360,15 @@ room.each([['ink-archive', asset], ['ember-miner', 'mine_room']])('migrates a v1
   expect(registrationPreview(game, name)?.state).toBe('current')
 })
 
-room.each([['ink-archive', asset, 'archive_tiles'], ['ember-miner', 'mine_room', 'mine_tiles16']])(
-  'reports a reinstalled tileset for the legacy room in %s, including after migration', (gameName, name, tileset) => {
+room.each([['ink-archive', asset, 'archive_tiles', '서고 타일'], ['ember-miner', 'mine_room', 'mine_tiles16', '갱도 타일 16']])(
+  'reports a reinstalled tileset for the legacy room in %s, including after migration', (gameName, name, tileset, displayName) => {
     const game = fixture(name, gameName)
     const tilesetRecord = join(game, 'art/make', tileset, 'registered.json')
+    const manifest = join(game, 'assets/characters', tileset, 'asset.json')
+    writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), displayName }))
     const initial = JSON.parse(readFileSync(tilesetRecord, 'utf8'))
-    const notice = `재료 확인 필요 · 타일셋 ${tileset}`
-    const changes = [{ kind: 'tileset', name: tileset, needsCheck: true }]
+    const notice = `재료 확인 필요 · ${displayName}`
+    const changes = [{ kind: 'tileset', name: tileset, displayName, needsCheck: true }]
     const roomTodo = () => makeEntries('g', game, () => null, new Date().toISOString(), false, () => null)
       .find(entry => entry.char === name)?.item?.task
     const card = () => assetOverview('g', game, () => null).makes.find(row => row.char === name)?.task

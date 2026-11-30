@@ -33,10 +33,15 @@ export type RoomPublishResult =
   | { ok: false; message: string; revision?: string; registration?: MaterialRegistrationPreview; approval?: RoomPublishApproval
     conflict?: true; materialBlockers?: MapMaterialBlocker[] }
 
+const roomMaterialKindLabel = (kind: RoomMaterialChange['kind']) => kind === 'wall' ? '벽 세트' : '타일셋'
+
 export function roomMaterialNotice(changes: RoomMaterialChange[]): string {
   const title = changes.some(({ needsCheck }) => needsCheck) ? '재료 확인 필요' : '재료가 바뀜'
-  return `${title} · ${changes.map(({ kind, name }) => `${kind === 'wall' ? '벽 세트' : '타일셋'} ${name}`).join(', ')}`
+  return `${title} · ${changes.map(({ kind, name, displayName }) => displayName ?? `${roomMaterialKindLabel(kind)} ${name}`).join(', ')}`
 }
+
+export const roomMaterialSummary = (changes: RoomMaterialChange[]): string =>
+  changes.map(({ kind, name, displayName }) => `${displayName ?? name}(${roomMaterialKindLabel(kind)})`).join(', ')
 
 export const ROOM_UPDATE_NOTICE = '제작본이 게임보다 새로움 · 게임에 다시 넣으세요'
 export const registrationChoiceNotice = (paths: readonly string[]) => paths.every(path => path.endsWith('.aseprite'))

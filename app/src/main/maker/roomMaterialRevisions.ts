@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { RoomMaterialChange } from '../../shared/maker/room'
 import { isMapSettings, readMapOutput, type MapSettings, type MapV2 } from '../../shared/maker/map'
+import { readAssetInfo } from '../assets/layout'
 import { readRegistration } from '../assets/registrationState'
 import { registrationJson } from '../assets/registrationOutput'
 import { usedWallNames } from '../../shared/maker/roomWalls'
@@ -10,6 +11,7 @@ import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { registeredDirectory } from '../assets/registeredDirectory'
 import { readJsonOptional, sha256 } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
+import { makeDisplayName } from './management'
 import { createMakeStore } from './store'
 
 type RoomMaterials = Pick<MapV2, 'tilesets' | 'walls'>
@@ -121,6 +123,18 @@ function materialRegisteredAgainAt(game: string, { kind, name }: Material): numb
   }
 }
 
+function materialWithDisplayName(game: string, material: Material): Material {
+  const { name } = material
+  let registeredName: string | undefined
+  try {
+    const manifest = relative(game, join(registeredDirectory(game, name), 'asset.json'))
+    const path = resolveInside(game, manifest, { mustBeFile: true })
+    registeredName = readAssetInfo(dirname(path)).displayName
+  } catch { /* use the maker name when the registered manifest is unavailable */ }
+  const displayName = registeredName ?? makeDisplayName(game, name)
+  return displayName === name ? material : { ...material, displayName }
+}
+
 /** Compare against the installed room, even while its maker output is being replaced. */
 export function installedRoomMaterialChanges(game: string, name: string, settings: MapSettings): RoomMaterialChange[] {
   try {
@@ -140,7 +154,8 @@ export function installedRoomMaterialChanges(game: string, name: string, setting
     const map = readMapOutput(data, installedSettings, { allowDuplicateExitCells: true })
     if (!map) return []
     if (record?.roomMaterials) return map.version === 2
-      ? changedRoomMaterials(game, { ...map, materialRevisions: record.roomMaterials }) : []
+      ? changedRoomMaterials(game, { ...map, materialRevisions: record.roomMaterials })
+        .map((material) => materialWithDisplayName(game, material)) : []
 
     // A v1 migration writes a new record without publishing the room again.
     const legacy = !record || record.revision === 1 ? legacyRegistration(game, maker, name, folder) : undefined
@@ -152,7 +167,7 @@ export function installedRoomMaterialChanges(game: string, name: string, setting
       ...(map.version === 2 ? Array.from(usedWallNames(map.walls), (name) => ({ kind: 'wall' as const, name })) : [])
     ]
     return materials.filter((material) => materialRegisteredAgainAt(game, material) > installedAt)
-      .map((material) => ({ ...material, needsCheck: true }))
+      .map((material) => materialWithDisplayName(game, { ...material, needsCheck: true }))
   } catch {
     // Registration handles unreadable records or destinations separately.
     return []
