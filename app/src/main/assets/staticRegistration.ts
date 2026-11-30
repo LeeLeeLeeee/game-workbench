@@ -7,7 +7,6 @@ import { isCollisionBox, propCanvas, propFixProblem, propPoint, type PropSetting
 import { readTilesetOutput } from '../../shared/maker/tileset'
 import type { AssetManifest, MakerView, MaterialRegistrationPreview } from '../../shared/types'
 import { sha256 } from '../infra/jsonStore'
-import { captureRoomMaterialRevisions } from '../maker/roomMaterialRevisions'
 import { makeDisplayName } from '../maker/management'
 import { isRecord } from '../workbench'
 import { parseMotionLayout, readAssetLayout } from './layout'
@@ -21,7 +20,11 @@ import {
 } from './registrationState'
 import { registrationJsonBytes, type RegistrationTransaction, type RegistrationWrite } from './registrationTransaction'
 
-type PlannedRegistration = { preview: MaterialRegistrationPreview; transaction?: RegistrationTransaction }
+type PlannedRegistration = {
+  preview: MaterialRegistrationPreview
+  transaction?: RegistrationTransaction
+  roomOutput?: MapV2 & { materialRevisions?: unknown }
+}
 const detail: Record<FileState, string> = {
   add: '추가', replace: '교체', same: '그대로', missing: '누락', 'game-changed': '게임에서 변경',
   unmanaged: '사용자 파일과 충돌', 'source-missing': '제작 원본 누락', preserve: '보존',
@@ -65,7 +68,7 @@ function validPropOutput(output: unknown, settings: PropSettings) {
   if (!isRecord(output)) return false
   const { footprint, tileSize, anchor, collision } = output
   return tileSize === settings.tileSize && propPoint(footprint) && footprint.every((value, index) => value === settings.footprint[index]) &&
-    propPoint(anchor) && isCollisionBox(collision) && propFixProblem(settings, { anchor, collision }) === null
+    (!settings.exitFrame || output.exitFrame === true) && propPoint(anchor) && isCollisionBox(collision) && propFixProblem(settings, { anchor, collision }) === null
 }
 
 const materialPngOutputs = new Set(['tiles.png', '05-material/tiles.png', '05-material/review/tiled-3x3-4x.png'])
@@ -320,15 +323,13 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       version: 1, sourceId: record.sourceId, registrationId: record.registrationId
     }))
     const finish = (): PlannedRegistration => {
-      if (roomMap && ['new', 'reinstall', 'update'].includes(preview.state)) {
-        record.roomMaterials = captureRoomMaterialRevisions(game, roomMap)
-      }
       const checks = [...checked].map(([path, hash]) => ({ path, hash }))
       if (preview.state === 'migrate' || preview.state === 'repair' || adopting || replacingPreserved || preview.choicePaths?.length) {
         preview.approval = sha256(registrationJsonBytes({ dir, previousHash, files: preview.files, checks, choice,
           writes: writes.filter(file => file.path !== REGISTRATION_MARKER).map(file => [file.path, file.before, sha256(file.bytes)]) }))
       }
-      return { preview, transaction: { maker, record, previousHash, writes, checks, settingsHash, statusHash, makerLayoutHash, destination } }
+      return { preview, transaction: { maker, record, previousHash, writes, checks, settingsHash, statusHash, makerLayoutHash, destination },
+        roomOutput: ['new', 'reinstall', 'update'].includes(preview.state) ? roomMap : undefined }
     }
     const targetLayout = registrationJson(game, layoutPath)
     const targetMotions = isRecord(targetLayout) && targetLayout.version === 1 && isRecord(targetLayout.motions)

@@ -131,8 +131,8 @@ function itemForm({ settings, update, id }: FormProps) {
 function propForm({ settings, update, camera }: FormProps) {
   const prop = settings.prop
   return <section aria-label="프롭 크기"><div className="na-row">
-    <label className="na-field"><span className="na-label">차지하는 칸 (가로)</span><input className="input" type="number" min={1} max={8} value={prop.footprint[0]} onChange={(e) => update('prop', { ...prop, footprint: [Number(e.target.value), prop.footprint[1]] })} /></label>
-    <label className="na-field"><span className="na-label">차지하는 칸 (세로)</span><input className="input" type="number" min={1} max={8} value={prop.footprint[1]} onChange={(e) => update('prop', { ...prop, footprint: [prop.footprint[0], Number(e.target.value)] })} /></label>
+    <label className="na-field"><span className="na-label">차지하는 칸 (가로)</span><input className="input" type="number" min={1} max={8} value={prop.footprint[0]} disabled={prop.exitFrame} onChange={(e) => update('prop', { ...prop, footprint: [Number(e.target.value), prop.footprint[1]] })} /></label>
+    <label className="na-field"><span className="na-label">차지하는 칸 (세로)</span><input className="input" type="number" min={1} max={8} value={prop.footprint[1]} disabled={prop.exitFrame} onChange={(e) => update('prop', { ...prop, footprint: [prop.footprint[0], Number(e.target.value)] })} /></label>
     <label className="na-field"><span className="na-label">위로 솟는 높이 (칸)</span><input aria-label="위로 솟는 높이 (칸)" className="input" type="number" min={0} max={8} value={prop.heightAllowance} onChange={(e) => update('prop', { ...prop, heightAllowance: Number(e.target.value) })} /></label>
     <label className="na-field"><span className="na-label">그림자</span><span className="na-options"><input type="checkbox" checked={prop.shadow} onChange={(e) => update('prop', { ...prop, shadow: e.target.checked })} />바닥 그림자 그리기</span></label>
   </div><PropGuide prop={prop} camera={camera} /></section>

@@ -92,12 +92,15 @@ roomTest('approves an archived v1 generation and publishes the confirmed revisio
   expect(existsSync(join(registeredRoomPath(game, legacyRoom), 'map-ground.png'))).toBe(true)
 })
 
-roomTest('opens and migrates a legacy map in the room editor without changing the game files', async ({ room: { game, start } }) => {
-  copyFinishedRoomTiles(appDir, game)
+roomTest('migrates a legacy map after its tiles PNG disappears without changing the game files', async ({ room: { game, start } }) => {
   const destination = registeredRoomPath(game, legacyRoom)
   const outputs = ['map.json', 'map-preview.png']
   const original = outputs.map((file) => readFileSync(join(destination, file)))
   const record = join(game, 'art/make', legacyRoom, 'registered-v2.json')
+  // The editor has already recovered this room's terrain edits from the old paint files.
+  const work = placementPath(game, legacyRoom)
+  const placement = JSON.parse(readFileSync(work, 'utf8'))
+  writeFileSync(work, JSON.stringify({ ...placement, terrainEdits: [] }))
   const page = await start()
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
   const library = page.getByRole('main', { name: '에셋 목록' })
@@ -106,6 +109,8 @@ roomTest('opens and migrates a legacy map in the room editor without changing th
   await expect(editor.getByRole('button', { name: '등록 기록 옮기고 편집하기' })).toBeVisible()
   await expect(editor).toContainText('게임 파일은 그대로입니다')
   expect(existsSync(record)).toBe(false)
+  expect(existsSync(join(game, 'art/make', roomTiles))).toBe(false)
+  rmSync(join(registeredRoomPath(game, roomTiles), 'tiles.png'))
   await editor.getByRole('button', { name: '등록 기록 옮기고 편집하기' }).click()
   await expect(editor.getByText('등록 기록을 옮겼습니다. 방을 고쳐 다시 넣을 수 있습니다.')).toBeVisible()
   await expect(editor.getByLabel('방 칸 편집')).toBeVisible()

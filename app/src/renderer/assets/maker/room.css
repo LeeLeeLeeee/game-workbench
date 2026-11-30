@@ -96,7 +96,17 @@
 .room-stage-column { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .room-stage { flex: 1; }
 .room-stage-hint { margin: 0; padding: 6px 10px; border-top: 1px solid var(--graphite); font-size: 12px; }
-.room-stage-hint span, .room-tool-hint { color: var(--fog); }
+.room-stage-hint span, .room-height-guide-label {
+  position: absolute;
+  top: -8px;
+  left: 9px;
+  padding: 0 3px;
+  background: var(--obsidian);
+  color: #9fe3ff;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.room-tool-hint { color: var(--fog); }
 .room-height-hint, .room-height-warning { display: block; }
 .room-stage-hint .room-height-warning { color: #ffae75; }
 .room-height-guide {

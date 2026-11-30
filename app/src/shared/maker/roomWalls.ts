@@ -61,7 +61,7 @@ export function roomWallFallbacks(room: Pick<MapV2, 'walls' | 'wallPieces' | 'ex
   return cells
 }
 
-/** Recompute the whole room when an installed wall set changes outside the editor. */
+/** Refresh set heights and replace pieces that no longer exist in the installed set. */
 export function refreshRoomWalls(room: RoomPlacement, sets: RoomWallSets): RoomPlacement {
   if (room.view !== 'quarter' || !room.wallSets.length) return room
   const frames = new Set(framedCells(room.exits).map(cellKey))
@@ -69,8 +69,14 @@ export function refreshRoomWalls(room: RoomPlacement, sets: RoomWallSets): RoomP
     const set = sets[wall.name]
     return set ? { name: wall.name, height: set.height, lowHeight: set.lowHeight } : wall
   })
-  const wallPieces = room.walls.map((row, y) => row.map((wall, x) =>
-    wall === null ? -1 : pieceAt(room.walls, sets, frames, x, y)?.index ?? room.wallPieces[y][x]))
+  const wallPieces = room.walls.map((row, y) => row.map((wall, x) => {
+    if (wall === null) return -1
+    const index = room.wallPieces[y][x]
+    const name = wallName(wall)
+    if (!Object.hasOwn(sets, name)) return index
+    const sprites = wall.endsWith(':low') ? sets[name].low : sets[name].high
+    return Object.hasOwn(sprites, index) ? index : pieceAt(room.walls, sets, frames, x, y)?.index ?? index
+  }))
   return { ...room, wallSets, wallPieces }
 }
 

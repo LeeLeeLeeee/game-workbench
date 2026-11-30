@@ -24,6 +24,8 @@ def run(d, anchor=None, collision=None):
     spec = begin(d, "prop", STEP, "프롭 요청에서만 마무리할 수 있습니다.")
     settings, colors = spec["prop"], spec["criteria"]["palette"]["colors"]
     placement = default_placement(settings)
+    if settings.get("exitFrame"):
+        placement["exitFrame"] = True
     if anchor is not None:
         placement["anchor"] = list(anchor)
     if collision is not None:

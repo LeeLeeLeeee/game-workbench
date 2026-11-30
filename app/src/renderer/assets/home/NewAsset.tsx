@@ -166,7 +166,7 @@ export function NewAsset({ gameId, draft, onBack, backLabel = '에셋', onOpen, 
   const [lines, setLines] = useState('')
   const [settings, setSettings] = useState<Settings>({
     template: { kind: 'template', id: 'human' }, item: { size: 32, held: false },
-    prop: { footprint: [1, 1], tileSize: doorFrame?.tileSize ?? 16, heightAllowance: 2, shadow: false }, material: { tileSize: 16, repeat: 'both', variants: 1 },
+    prop: { footprint: [1, 1], tileSize: doorFrame?.tileSize ?? 16, heightAllowance: 2, shadow: false, ...(doorFrame ? { exitFrame: true } : {}) }, material: { tileSize: 16, repeat: 'both', variants: 1 },
     tileset: { tileSize: 16, view: 'side', layout: 16, upper: { source: 'words', description: '' }, lower: { source: 'words', description: '' } },
     wall: DEFAULT_WALL,
     map: { size: [32, 24], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' }

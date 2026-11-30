@@ -1069,7 +1069,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               {showWallFallbacks && wallFallbacks.map((cell) => <CellOutline key={cell.join(',')} map={map} cell={cell}
                 zoom={zoom} className="room-cell fallback" />)}
               {referenceHeight !== undefined && guideAt && <span className="room-height-guide" aria-hidden="true"
-                style={{ left: guideAt[0] * zoom, top: (guideAt[1] - referenceHeight) * zoom, height: referenceHeight * zoom }} />}
+                style={{ left: guideAt[0] * zoom, top: (guideAt[1] - referenceHeight) * zoom, height: referenceHeight * zoom }}>
+                <span className="room-height-guide-label">기준 키 {referenceHeight}px</span>
+              </span>}
               <RoomOverlay map={map} initial={initial} zoom={zoom} showPass={showPass} tabIndex={0}
                 aria-describedby={stageHintId} onKeyDown={stageKeys}
                 onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) setKeyboardCell(hover ?? [0, 0]) }}
@@ -1095,7 +1097,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <Button variant="text" aria-expanded={showShortcuts} aria-controls={shortcutsId}
             onClick={() => setShowShortcuts(!showShortcuts)}>단축키</Button>
           {referenceHeight !== undefined && <>
-            <span className="room-height-hint">캐릭터 옆이나 고른 칸의 세로선은 게임 설정의 캐릭터 기준 키({referenceHeight}px)입니다.</span>
+            <span className="room-height-hint">캐릭터 옆이나 고른 칸의 세로선은 게임 설정의 캐릭터 기준 키({referenceHeight}px)입니다. 캐릭터 키를 이 선과 비교하세요.</span>
             <span role="status" className="room-height-warning">
               {guideActor && placedHeight > referenceHeight * 1.5 &&
                 <>{guideActor.asset} · {placedHeight}px로 기준 키의 1.5배를 넘습니다. 배치 배율을 낮출 수 있습니다.</>}

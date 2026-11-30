@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import type { RoomMaterialChange } from '../../shared/maker/room'
 import { isMapSettings, readMapOutput, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import { readRegistration } from '../assets/registrationState'
@@ -61,6 +62,17 @@ export function captureRoomMaterialRevisions(game: string, room: RoomMaterials):
     tilesets: Object.fromEntries(room.tilesets.map(({ name }) => [name, revision(game, { kind: 'tileset', name })])),
     wallSets: Object.fromEntries([...usedWallNames(room.walls)].map((name) => [name, revision(game, { kind: 'wall', name })]))
   }
+}
+
+export const roomMaterialsChangedMessage = '재료가 다시 바뀌었습니다. 방 편집에서 게임에 다시 넣기를 눌러 방을 다시 그리세요.'
+
+export function verifyRoomOutputMaterials(game: string, map: RoomMaterials & { materialRevisions?: unknown }): RoomMaterialRevisions | undefined {
+  const rendered = map.materialRevisions
+  // Outputs made before the editor recorded render hashes have no baseline to carry forward.
+  if (rendered === undefined) return undefined
+  const current = captureRoomMaterialRevisions(game, map)
+  if (!isDeepStrictEqual(rendered, current)) throw new Error(roomMaterialsChangedMessage)
+  return current
 }
 
 export function changedRoomMaterials(game: string, room: RoomMaterials & { materialRevisions?: unknown }): Material[] {

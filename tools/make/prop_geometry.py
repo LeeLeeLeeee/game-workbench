@@ -11,6 +11,7 @@ def valid_settings(prop):
             and type(prop.get("tileSize")) is int and 8 <= prop["tileSize"] <= 64
             and type(prop.get("heightAllowance")) is int and 0 <= prop["heightAllowance"] <= 8
             and type(prop.get("shadow")) is bool
+            and ("exitFrame" not in prop or (prop["exitFrame"] is True and footprint == [1, 1]))
             and ("view" not in prop or prop["view"] in ("side", "top-down", "quarter")))
 
 

@@ -1,4 +1,3 @@
-import type { MaterialRegistrationPreview } from '../contracts/maker'
 import { mapCanvas, mapCellKey, mapCellPosition, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2 } from './map'
 import type { CollisionBox } from './prop'
 import type { Point } from './projection'
@@ -33,13 +32,20 @@ export function roomMapMaterials(settings: MapSettings, room: Pick<RoomPlacement
   }
 }
 
+export interface RoomRegistrationMigration {
+  state: 'migrate'
+  dir: string
+  files: { path: string; detail: string }[]
+  approval?: string
+}
+
 export interface RoomSnapshot {
   revision: string
   settings: MapSettings
   placement: RoomPlacement
   characterReferenceHeight?: number
   registered: boolean
-  registrationMigration?: MaterialRegistrationPreview
+  registrationMigration?: RoomRegistrationMigration
   changedMaterials?: RoomMaterialChange[]
   materialBlockers?: MapMaterialBlocker[]
   inGame: boolean

@@ -8,7 +8,7 @@ import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, evenCharacterHeight } from '../../shared/maker/kinds'
 import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomPreview, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomRecoveryChoice, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomPreview, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, usedWallNames } from '../../shared/maker/roomWalls'
 import { renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
 import { shadeRoomGround } from '../../shared/maker/shadow'
@@ -23,7 +23,7 @@ import { assertSafeSegment, resolveInside } from '../infra/pathGuard'
 import { readSettings } from '../workbench'
 import { readPaletteFile } from './palette'
 import { mapMaterialBlockers } from './mapAssetSources'
-import { changedRoomMaterials, installedRoomMaterialChanges, usedRoomMaterialRevisions, type RoomMaterialRevisions } from './roomMaterialRevisions'
+import { installedRoomMaterialChanges, roomMaterialsChangedMessage, usedRoomMaterialRevisions, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { roomResources } from './roomResources'
 import { createMakeStore } from './store'
@@ -33,7 +33,6 @@ const step = '05-map'
 const outputFiles = ['map.json', 'map-ground.png', 'map-preview.png']
 const draftsFolder = '.workbench/room-drafts'
 const conflict = '다른 창이나 파일에서 방이 바뀌었습니다. 최신 방을 다시 읽으세요.'
-const materialsChanged = '재료가 다시 바뀌었습니다. 게임에 다시 넣기를 눌러 방을 다시 그리세요.'
 const errorMessage = (error: unknown): string => error instanceof Error ? error.message : String(error)
 
 function roomFiles(game: string, name: string) {
@@ -155,7 +154,7 @@ function roomCharacterReferenceHeight(game: string): number | undefined {
 }
 
 function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacyPaint?: ReadLegacyPaint,
-  registrationMigration?: MaterialRegistrationPreview): { room: RoomSnapshot; materialRevisions: RoomMaterialRevisions } {
+  registrationMigration?: RoomRegistrationMigration): { room: RoomSnapshot; materialRevisions: RoomMaterialRevisions; installedShadowPalette: unknown } {
   const revision = files.revision()
   const inGame = readJsonOptional(files.inGame('map.json'))
   const made = readJsonOptional(files.inMaker('map.json'))
@@ -232,7 +231,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   }
   snapshot.sceneCurrent = roomSceneIsCurrent(snapshot)
   if (openedRevision !== files.revision()) throw new Error(conflict)
-  return { room: snapshot, materialRevisions: resources.materialRevisions }
+  return { room: snapshot, materialRevisions: resources.materialRevisions, installedShadowPalette: isRecord(inGame) ? inGame.shadowPalette : undefined }
 }
 
 /** Compare editable fields. Derived preview metadata can differ until export. */
@@ -251,7 +250,9 @@ export function openRoom(game: string, name: string, draft?: string, readLegacyP
   return inRoom(game, files, () => {
     const migration = preview && readRegistration(game, files.maker, name, files.registered).state === 'v1' ? preview : undefined
     if (migration && migration.state !== 'migrate') throw new Error(migration.reason ?? '등록 기록을 먼저 확인하세요.')
-    const { room } = openRoomLocked(game, name, files, readLegacyPaint, migration)
+    const { room } = openRoomLocked(game, name, files, readLegacyPaint, migration && {
+      state: 'migrate', dir: migration.dir, files: migration.files, approval: migration.approval
+    })
     return draft ? recoverRoomDraft(game, files, room, draft, choice) : room
   })
 }
@@ -692,7 +693,7 @@ function writePng(file: string, image: RoomImage): void {
 
 function roomRegistrationReview(registration: MaterialRegistrationPreview | undefined, phase: RoomPublishApproval['phase'], revision: string, message?: string): RoomPublishResult {
   if (message === conflict) return { ok: false, message, conflict: true }
-  if (message === materialsChanged) return { ok: false, message, revision }
+  if (message === roomMaterialsChangedMessage) return { ok: false, message, revision }
   const token = registration?.approval
   return { ok: false, message: message ?? registration?.reason ?? '등록 경로와 파일을 확인하세요.', revision, registration,
     approval: token ? { token, phase } : undefined }
@@ -702,7 +703,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
   try {
     const files = roomFiles(game, name)
     if (revision !== files.revision()) throw new Error(conflict)
-    const { room, materialRevisions } = inRoom(game, files, () => openRoomLocked(game, name, files, readLegacyPaint))
+    const { room, materialRevisions, installedShadowPalette } = inRoom(game, files, () => openRoomLocked(game, name, files, readLegacyPaint))
     if (room.revision !== revision) throw new Error(conflict)
     const state = readRegistration(game, files.maker, name, files.registered)
     const existing = registrationPreview(game, name)
@@ -729,23 +730,15 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       try { return { ok: true, room: openRoom(game, name, undefined, readLegacyPaint), backups } }
       catch (error) { return { ok: true, reopenProblem: `게임에 넣었지만 최신 작업 파일을 열 수 없습니다. ${errorMessage(error)}` } }
     }
-    const verifyPreparedMaterials = () => {
-      const raw = readJsonOptional(files.inMaker('map.json'))
-      const map = readMapOutput(raw, room.settings)
-      if (map?.version === 2 && isRecord(raw) &&
-          changedRoomMaterials(game, { ...map, materialRevisions: raw.materialRevisions }).length) {
-        throw new Error(materialsChanged)
-      }
-    }
-    const register = (expected: string, token?: string, prepare = true) => {
+    const register = (expected: string, token?: string, installing = true) => {
       let blockers: MapMaterialBlocker[] = []
       const result = registerMake(game, name, {
         approval: token,
         beforeWrite: () => {
           if (expected !== files.revision()) throw new Error(conflict)
+          if (!installing) return
           blockers = mapMaterialBlockers(store, requiredMaterials)
           if (blockers.length) throw new Error(blockers.map(({ message }) => message).join(' '))
-          if (prepare) verifyPreparedMaterials()
         }
       })
       return { result, blockers }
@@ -768,7 +761,8 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       if (files.revision() !== revision) {
         return roomRegistrationReview(registrationPreview(game, name), 'existing', files.revision(), '등록 파일을 복구했습니다. 다시 넣기를 눌러 지금 배치를 반영하세요.')
       }
-    } else if (existing?.state === 'current' && state.state === 'v2' && state.record.roomMaterials && room.inGame && !room.changedMaterials?.length) {
+    } else if (existing?.state === 'current' && state.state === 'v2' && state.record.roomMaterials &&
+      room.inGame && !room.changedMaterials?.length && equal(installedShadowPalette, room.placement.shadowPalette)) {
       return done()
     }
 

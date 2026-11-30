@@ -336,6 +336,38 @@ it.each(['map-ground.png', 'map-preview.png', 'map.json'])('blocks registration 
   expect(JSON.parse(readFileSync(join(registered, 'map.json'), 'utf8')).terrain[0][1]).toBe(lava)
 })
 
+it('rejects a prepared registration after its rendered tileset changes and records the redrawn hash on retry', () => {
+  const registered = registerNewRoom()
+  const before = filesUnder(registered)
+  const room = openRoom(game, 'new_room')
+  room.placement.terrain[0][1] = lava
+  const saved = saveRoom(game, 'new_room', randomUUID(), room.revision, room.placement, false)
+  if (!saved.ok) throw new Error(saved.message)
+  const interrupted = vi.spyOn(transfer, 'registerMake').mockReturnValueOnce({ ok: false, message: 'interrupted before registration' })
+  try {
+    expect(publishRoom(game, 'new_room', saved.revision)).toMatchObject({ ok: false })
+  } finally {
+    interrupted.mockRestore()
+  }
+  expect(filesUnder(registered)).toEqual(before)
+  const maker = join(game, 'art/make/new_room')
+  const prepared = JSON.parse(readFileSync(join(maker, 'map.json'), 'utf8'))
+  expect(prepared.materialRevisions.tilesets[roomTiles]).toMatch(/^[a-f0-9]{64}$/)
+  expect(registrationPreview(game, 'new_room')?.state).toBe('update')
+  const path = join(registeredRoomPath(game, roomTiles), 'tiles.png')
+  const atlas = PNG.sync.read(readFileSync(path))
+  for (let i = 0; i < atlas.data.length; i += 4) atlas.data[i] ^= 255
+  writeFileSync(path, PNG.sync.write(atlas))
+
+  expect(registerMake(game, 'new_room')).toMatchObject({ ok: false, message: expect.stringContaining('방을 다시 그리세요') })
+  expect(filesUnder(registered)).toEqual(before)
+  expect(publishRoom(game, 'new_room', openRoom(game, 'new_room').revision)).toMatchObject({ ok: true })
+  const published = JSON.parse(readFileSync(join(registered, 'map.json'), 'utf8'))
+  const record = JSON.parse(readFileSync(join(maker, 'registered-v2.json'), 'utf8'))
+  expect(published.materialRevisions).not.toEqual(prepared.materialRevisions)
+  expect(record.roomMaterials).toEqual(published.materialRevisions)
+})
+
 it('redraws the ground from the changed installed tileset even when an older finished maker copy exists', () => {
   copyFinishedRoomTiles(resolve('.'), game)
   const registered = registerNewRoom()
@@ -423,6 +455,45 @@ it('blocks a pending wall set added to the room with the wall tool', () => {
   const room = openRoom(game, 'new_room')
   expect(room.materialBlockers).toContainEqual({ name: 'gray_wall', pending: true, message: '벽 세트 gray_wall이 아직 확정 전입니다.' })
   expect(publishRoom(game, 'new_room', room.revision)).toMatchObject({ ok: false, message: expect.stringContaining('gray_wall이 아직 확정 전') })
+})
+
+it('publishes the shadow palette to an older installed room with unchanged placement', () => {
+  const revision = saveRoomWithWalls([[7, 7]])
+  expect(publishRoom(game, 'new_room', revision)).toMatchObject({ ok: true })
+  const name = 'new_room'
+  const registered = registeredRoomPath(game, name)
+  const maker = join(game, 'art/make', name)
+  const path = join(registered, 'map.json')
+  const { shadowPalette, ...oldMap } = JSON.parse(readFileSync(path, 'utf8'))
+  expect(shadowPalette).toEqual(['#101820', '#2b323a', '#5a646e'])
+  for (const folder of [registered, maker]) writeJsonAtomic(join(folder, 'map.json'), oldMap)
+  const recordFile = join(maker, 'registered-v2.json')
+  const record = JSON.parse(readFileSync(recordFile, 'utf8'))
+  record.files['map.json'].sha256 = sha256File(path)
+  writeJsonAtomic(recordFile, record)
+
+  const room = openRoom(game, name)
+  expect(room).toMatchObject({ inGame: true, changedMaterials: [], placement: { shadowPalette } })
+  expect(registrationPreview(game, name)?.state).toBe('current')
+  expect(publishRoom(game, name, room.revision)).toMatchObject({ ok: true })
+  expect(JSON.parse(readFileSync(path, 'utf8')).shadowPalette).toEqual(shadowPalette)
+})
+
+it('keeps a valid hand-picked wall piece in the working and published room', () => {
+  copyWallRoom(resolve('.'), game)
+  expect(createRoom(game, wallRoom, 'new_room', [8, 8])).toEqual({ ok: true })
+  const room = openRoom(game, 'new_room')
+  const { passCheck, ...confirmed } = room.placement
+  const painted = resolveRoomWalls(paintRoomWalls(confirmed, [[7, 7]], 'gray_wall', room.wallSets), room.wallSets, room.placement)
+  expect(painted.wallPieces[7][7]).toBe(3)
+  painted.wallPieces[7][7] = 0
+  const saved = saveRoom(game, 'new_room', randomUUID(), room.revision, painted, true)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(readPlacement(game, 'new_room').wallPieces[7][7]).toBe(0)
+  expect(publishRoom(game, 'new_room', saved.revision)).toMatchObject({ ok: true })
+  expect(readPlacement(game, 'new_room').wallPieces[7][7]).toBe(0)
+  const installed = JSON.parse(readFileSync(join(registeredRoomPath(game, 'new_room'), 'map.json'), 'utf8'))
+  expect(installed.wallPieces[7][7]).toBe(0)
 })
 
 it('draws every wall and updates its height when the installed wall set loses a piece', () => {

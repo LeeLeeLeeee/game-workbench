@@ -5,6 +5,8 @@ import { PNG } from 'pngjs'
 import type { ActionResult, AssetManifest, MakerRegistrationResult, MakerView, MaterialRegistrationPreview, MaterialRecoveryChoice, GameEntry } from '../../shared/types'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import { makeDisplayName } from '../maker/management'
+import { requireMapOutputMaterials } from '../maker/mapAssetSources'
+import { verifyRoomOutputMaterials } from '../maker/roomMaterialRevisions'
 import { createMakeStore, makeDir } from '../maker/store'
 import { getMake } from '../maker/usecases'
 import { isRecord, readSettings, writeJsonAtomic, writeSettings } from '../workbench'
@@ -309,7 +311,7 @@ export function registerMake(gamePath: string, char: string, options?: {
     const dir = relative(gamePath, destination)
     const stalePreview = '등록 미리보기가 바뀌었습니다. 갱신된 경로와 변경 내용을 확인하세요.'
     if (hasStaticRegistration(view.job.kind)) {
-      const { preview, transaction } = planStaticRegistration(gamePath, view, dir, statusHash, options?.approval)
+      const { preview, transaction, roomOutput } = planStaticRegistration(gamePath, view, dir, statusHash, options?.approval)
       if (options?.approval !== undefined && (!transaction || preview.approval !== options.approval)) {
         throw new Error(!transaction && preview.reason ? `${stalePreview} ${preview.reason}` : stalePreview)
       }
@@ -327,6 +329,12 @@ export function registerMake(gamePath: string, char: string, options?: {
         if (!transaction) {
           applyDefaultRegistrationSettings(gamePath, dir)
           return { ok: true }
+        }
+        if (roomOutput) {
+          requireMapOutputMaterials(store, char)
+          const rendered = verifyRoomOutputMaterials(gamePath, roomOutput)
+          if (rendered) transaction.record.roomMaterials = rendered
+          else delete transaction.record.roomMaterials
         }
         executeRegistration(gamePath, transaction, options?.checkpoint)
         const backups = registrationBackups(transaction.record, transaction.record.transactionId)

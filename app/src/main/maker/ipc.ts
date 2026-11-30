@@ -15,7 +15,7 @@ import { handle, type MainContext } from '../context'
 import { makeRunCommands } from './commands'
 import { createDefaultPalette, importPaletteFile, readPaletteFile } from './palette'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
-import { listMapAssets, mapOutputMaterialBlockers, requireMapOutputMaterials } from './mapAssetSources'
+import { listMapAssets, mapOutputMaterialBlockers } from './mapAssetSources'
 import { createMakeStore, makeDir } from './store'
 import { makerAsepriteFile } from '../assets/aseprite'
 import { registeredCharacterScales } from '../assets/scan'
@@ -97,15 +97,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     return deleteMake(getGame(gameId).path, char, (path) => shell.trashItem(path))
   })
   handle('makerRegister', (gameId, char, approval) => {
-    const make = store(gameId)
-    const checkMaterials = () => requireMapOutputMaterials(make, char)
-    let result
-    try {
-      checkMaterials()
-      result = registerMake(getGame(gameId).path, char, { approval, beforeWrite: checkMaterials })
-    } catch (error) {
-      result = { ok: false as const, message: error instanceof Error ? error.message : String(error) }
-    }
+    const result = registerMake(getGame(gameId).path, char, { approval })
     ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })

@@ -8,6 +8,7 @@ export interface PropSettings {
   tileSize: number
   heightAllowance: number
   shadow: boolean
+  exitFrame?: true
   /** Missing in old props, whose rectangular canvas must keep its original formula. */
   view?: CameraView
 }
@@ -19,7 +20,7 @@ export interface PropPlacement { footprint: Point; tileSize: number; anchor: Poi
 const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 export const propPoint = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 && v.every(Number.isInteger)
 export const isCollisionBox = (v: unknown): v is CollisionBox => object(v) && ['x', 'y', 'width', 'height'].every((k) => Number.isInteger(v[k])) && Object.keys(v).length === 4
-export const isPropSettings = (v: unknown): v is PropSettings => object(v) && propPoint(v.footprint) && v.footprint.every((n) => n >= 1 && n <= 8) && validTileSize(v.tileSize) && typeof v.heightAllowance === 'number' && Number.isInteger(v.heightAllowance) && v.heightAllowance >= 0 && v.heightAllowance <= 8 && typeof v.shadow === 'boolean' && (v.view === undefined || CAMERA_VIEW_IDS.some((view) => view === v.view))
+export const isPropSettings = (v: unknown): v is PropSettings => object(v) && propPoint(v.footprint) && v.footprint.every((n) => n >= 1 && n <= 8) && validTileSize(v.tileSize) && typeof v.heightAllowance === 'number' && Number.isInteger(v.heightAllowance) && v.heightAllowance >= 0 && v.heightAllowance <= 8 && typeof v.shadow === 'boolean' && (v.exitFrame === undefined || (v.exitFrame === true && v.footprint.every((n) => n === 1))) && (v.view === undefined || CAMERA_VIEW_IDS.some((view) => view === v.view))
 export const isPropFix = (v: unknown): v is PropFix => object(v) && Object.keys(v).length > 0 && Object.keys(v).every((k) => k === 'anchor' || k === 'collision') && (v.anchor === undefined || propPoint(v.anchor)) && (v.collision === undefined || isCollisionBox(v.collision)) && (v.anchor !== undefined || v.collision !== undefined)
 
 export function propCanvas(prop: PropSettings): Point {
