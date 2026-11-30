@@ -923,6 +923,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     return result.ok ? done(result.backups) : roomRegistrationReview(registrationPreview(game, name), 'prepared', prepared, result.message)
   } catch (error) {
     const message = errorMessage(error)
+    if (message === roomLoaderOldMessage) return { ok: false, message, addonOutdated: true }
     return message === conflict ? { ok: false, message, conflict: true } : { ok: false, message }
   }
 }
@@ -991,6 +992,8 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API): strin
 
 const roomLoaderApi = (loader: string): number => Number(loader.match(/^const LIGHT_API := (\d+)\r?$/m)?.[1] ?? 0)
 
+const roomLoaderOldMessage = '게임의 Godot 애드온이 방 밝기와 빛 내는 프롭을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
+
 function checkRoomLoader(game: string, room: RoomSnapshot): void {
   const map = room.placement
   if (map.view !== 'quarter') return
@@ -998,7 +1001,7 @@ function checkRoomLoader(game: string, room: RoomSnapshot): void {
   if (!lit) return
   const file = join(game, 'addons/workbench_play/map.gd')
   if (existsSync(file) && roomLoaderApi(readFileSync(file, 'utf8')) >= ROOM_LIGHT_API) return
-  throw new Error('게임의 Godot 애드온이 방 밝기와 빛 내는 프롭을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.')
+  throw new Error(roomLoaderOldMessage)
 }
 
 function roomSceneIsCurrent(room: RoomSnapshot): boolean {
