@@ -5,6 +5,8 @@ import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 
 export const OUTPUT_CONTRACT_VERSION = 1
+export const hasStaticRegistration = (kind: ReadyAssetKind | undefined) => kind === 'material' || kind === 'map'
+export const MAP_EXPORTS = ['map.json', 'map-ground.png', 'map-preview.png'] as const
 export const REGISTRATION_MARKER = '.workbench-registration'
 export const safeRegistrationPath = (value: unknown): value is string =>
   typeof value === 'string' && value.split('/').every(part => part !== '' && part !== '.' && part !== '..' && !/[\\:\u0000-\u001f]/.test(part))
@@ -86,9 +88,9 @@ export function posePaths(manifest: unknown): string[] {
   return Object.values(manifest.motions).flatMap(motionPosePaths)
 }
 
-export function otherMotionSheets(manifest: unknown, makeMotion: string) {
+export function otherMotionSheets(manifest: unknown, makeMotions: readonly string[]) {
   if (!isRecord(manifest) || !isRecord(manifest.motions)) return new Set<string>()
-  return new Set(Object.entries(manifest.motions).filter(([name]) => name !== makeMotion)
+  return new Set(Object.entries(manifest.motions).filter(([name]) => !makeMotions.includes(name))
     .flatMap(([name, motion]) => [`${name}.png`, ...motionPosePaths(motion)])
     .map(path => path.normalize('NFC').toLowerCase()))
 }
@@ -96,7 +98,8 @@ export function otherMotionSheets(manifest: unknown, makeMotion: string) {
 export function outputContract(
   game: string, maker: string, asset: string, kind: ReadyAssetKind,
   final: { id: string; state: string; outputs: readonly { file: string }[] },
-  readManifest: () => unknown = () => registrationJson(game, `${maker}/asset.json`)
+  readManifest: () => unknown = () => registrationJson(game, `${maker}/asset.json`),
+  mapGround = final.outputs.some(output => output.file === 'map-ground.png')
 ): RegistrationContract {
   const paths = new Map<string, ContractPath>()
   const issues: string[] = []
@@ -135,10 +138,11 @@ export function outputContract(
       add(`${kind}.json`)
       if (kind === 'tileset') add('tiles.aseprite', 'editor')
     } else {
-      add('map-preview.png')
-      add('map.json')
+      for (const file of MAP_EXPORTS) {
+        if (file !== 'map-ground.png' || mapGround) add(file)
+      }
     }
-    for (const file of posePaths(readManifest())) add(file, 'reference')
+    if (kind !== 'map') for (const file of posePaths(readManifest())) add(file, 'reference')
   } catch (error) {
     issues.push(String(error))
   }

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import type { ReadyAssetKind } from '../../../shared/maker/kinds'
 import type { TouchReview } from '../../../shared/types'
 import { Button, FloatingPanel } from '../../ui'
 import { comparisonLabel } from './helpers'
@@ -13,26 +14,27 @@ export const TOUCH_VIEWS: readonly { id: TouchView; label: string }[] = [{ id: '
  * 픽셀 그림 확정: the chosen design, 02's conversion and 04's touched picture side by side, each fitted and pixelated. `view`
  * turns the two pixel pictures into their silhouette or grey values (maker.css); the design stays as drawn.
  */
-export function TouchCompare({ review, image, view }: { review: TouchReview; image: ImageFn; view: TouchView }) {
+export function TouchCompare({ review, image, view, room }: { review: TouchReview; image: ImageFn; view: TouchView; room?: ReactNode }) {
   const shown: [string | null, string][] = [[review.design, '고른 디자인'], [review.pixel, '변환 결과'], [review.base, '손질한 픽셀 그림']]
-  return <div role="group" aria-label="픽셀 그림 비교" className="mk-touch-compare" data-view={view}>
+  const compare = <div role="group" aria-label="픽셀 그림 비교" className="mk-touch-compare" data-view={view}>
     {shown.map(([file, caption]) => file !== null ? image(file, caption, 640) : <figure key={caption} className="mk-figure">
       <figcaption className="caption">{caption}</figcaption>
       <div className="mk-img-stage mk-image-fit"><span className="caption">그림이 아직 없습니다</span></div>
     </figure>)}
   </div>
+  return room ? <>{room}<details className="mk-wall-pieces"><summary>디자인과 변환 결과 비교</summary>{compare}</details></> : compare
 }
 
 /**
  * Beside the comparison: how many cells were changed by hand and why, the details that must survive as a checklist (for
  * my own look, not saved), and 04's review sheets in a floating panel so the page stays one screen.
  */
-export function TouchNotes({ review, image }: { review: TouchReview; image: ImageFn }) {
+export function TouchNotes({ review, image, kind }: { review: TouchReview; image: ImageFn; kind: ReadyAssetKind }) {
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set())
   const [sheets, setSheets] = useState(false)
   const { count, reasons } = review.patches
   return <section aria-label="손질 확인" className="mk-touch-notes">
-    <p className="caption">실루엣만으로 무엇인지 읽히나요? · 흑백에서 얼굴이 몸과 갈리나요? · 빛이 한쪽에서 오나요?</p>
+    <p className="caption">{kind === 'wall' ? '조각 사이 돌 줄눈이 이어지나요? 윗면 색이 고른가요?' : '실루엣만으로 무엇인지 읽히나요? · 흑백에서 얼굴이 몸과 갈리나요? · 빛이 한쪽에서 오나요?'}</p>
     {count === 0 ? <p className="caption">손질 단계에서 고친 칸 없음</p> : <details className="mk-touch-patches">
       <summary>고친 칸 {count}개</summary>
       <ul>{reasons.map((r) => <li key={r.reason}>{r.reason} <span className="caption">· {r.count}칸</span></li>)}</ul>

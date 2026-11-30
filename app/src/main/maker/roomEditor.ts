@@ -663,6 +663,8 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       const { image, missingTilesets, junctions } = renderRoomGround(room.settings, map, sets)
       const preview = roomPreview(image, roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets)))
       if (revision !== files.revision()) throw new Error(conflict)
+      const working = checkPlacement(readJsonOptional(files.placement), room.settings)
+      if (!equal(working.pass, map.pass)) writeJsonAtomic(files.placement, { ...working, pass: map.pass })
       writePng(files.inMaker('map-ground.png'), image)
       writePng(files.inMaker('map-preview.png'), preview.image)
       writeJsonAtomic(files.inMaker('map.json'), { ...map, preview: preview.geometry, missingTilesets, junctions })

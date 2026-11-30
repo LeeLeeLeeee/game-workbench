@@ -4,6 +4,7 @@ import { registerAgentIpc } from './agents/ipc'
 import { createAgentOrchestrator } from './agents/orchestrator'
 import { assetOverview } from './assets/overview'
 import { syncRegistrationGitignores } from './assets/registrationTransaction'
+import { recoverAssetRegistrations } from './assets/transfer'
 import { defaultTargets } from './targets'
 import { registerAssetsIpc } from './assets/ipc'
 import { loadConfig, registerConfigIpc } from './config'
@@ -81,7 +82,9 @@ function createWindow(): void {
 
 app.whenReady().then(() => {
   configureAsepriteBridge(join(app.getAppPath(), '..'), runReview)
-  syncRegistrationGitignores(loadConfig().games)
+  const games = loadConfig().games
+  syncRegistrationGitignores(games)
+  recoverAssetRegistrations(games)
   // One orchestrator for every agent run; the IPC modules get it here and never import each other.
   const agents = createAgentOrchestrator({ ctx, repoDir: dirname(app.getAppPath()), userDataDir: app.getPath('userData'), targets: defaultTargets(), assetOverview })
   // The game list at start and after each change: the Aseprite bridge hosts, then the file watchers.

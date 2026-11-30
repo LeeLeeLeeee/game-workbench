@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
+import type { CharacterSizeReference } from '../../shared/contracts/maker'
 import { within } from '../infra/pathGuard'
 import { pngThumbnail } from '../infra/pngThumb'
 import {
@@ -415,6 +416,41 @@ export function registeredBasePicture(gamePath: string, name: string): string | 
   } catch {
     return null
   }
+}
+
+/** Usable registered characters, cropped to its visible pixels at the original scale. */
+export function registeredCharacterScales(gamePath: string): CharacterSizeReference[] {
+  const sizes: CharacterSizeReference[] = []
+  for (const { kind, name, title } of registeredAssets(gamePath).assets) {
+    if (kind !== 'character') continue
+    const file = registeredBasePicture(gamePath, name)
+    if (file === null) continue
+    try {
+      const source = PNG.sync.read(readFileSync(file))
+      const layout = readAssetLayout(dirname(file)).motions[basename(file, '.png')]
+      const frameWidth = Math.min(layout?.frameWidth ?? source.width, source.width)
+      const frameHeight = Math.min(layout?.frameHeight ?? source.height, source.height)
+      let left = frameWidth, right = -1, top = frameHeight, bottom = -1
+      for (let y = 0; y < frameHeight; y++) {
+        for (let x = 0; x < frameWidth; x++) {
+          if (source.data[(y * source.width + x) * 4 + 3] === 0) continue
+          left = Math.min(left, x)
+          right = Math.max(right, x)
+          top = Math.min(top, y)
+          bottom = y
+        }
+      }
+      if (right < left) continue
+      const width = right - left + 1
+      const height = bottom - top + 1
+      const crop = new PNG({ width, height })
+      PNG.bitblt(source, crop, left, top, width, height, 0, 0)
+      sizes.push({ name, title, width, height, image: `data:image/png;base64,${PNG.sync.write(crop).toString('base64')}` })
+    } catch {
+      continue
+    }
+  }
+  return sizes
 }
 
 /** 그림체 참고 choices: registered assets with a confirmed picture, by name. */

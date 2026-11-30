@@ -35,27 +35,51 @@ def prop(assets, name, image, anchor, *, exit_frame=False):
     write(folder / "prop.json", meta)
 
 
-def make(project):
+def write_b8_wall(folder):
+    import numpy as np
+
+    from kinds import wall
+    from wall_geometry import block, slots
+
+    settings = {"view": "quarter", "tileSize": 32, "height": 2, "layout": 6}
+    dimensions, boxes = slots(settings)
+    sheet = Image.new("RGBA", dimensions)
+    for box in boxes:
+        sheet.paste(block(32, 64), box)
+    high = wall.extract(np.array(sheet), settings)
+    metadata = wall.manifest(settings, 16)
+    low = [wall.low_piece(piece, 32, metadata["low"]["height"]) for piece in high]
+    for key, pieces in [("high", high), ("low", low)]:
+        Image.fromarray(np.concatenate(pieces, axis=1)).save(folder / metadata[key]["file"])
+    write(folder / "wall.json", metadata)
+    return metadata["high"]["height"], metadata["low"]["height"]
+
+
+def make(project, b8=False):
     assets = project / "assets/characters"
     folder = assets / "test_room"
     folder.mkdir(parents=True, exist_ok=True)
     wall = assets / "gray_wall"
     wall.mkdir(exist_ok=True)
-    roles = ["straight-x", "straight-y", "back-corner", "front-corner", "end-x", "end-y"]
-    pieces = [
-        {"index": i, "role": role, "mask": mask, "atlas": [i, 0]}
-        for i, (role, mask) in enumerate(zip(roles, [68, 17, 20, 65, 64, 1]))
-    ]
-    for height, file in [(65, "walls.png"), (8, "walls-low.png")]:
-        atlas = Image.new("RGBA", (32 * len(pieces), height + 16))
-        for i in range(len(pieces)):
-            atlas.paste(block(height, 160 + i * 8), (32 * i, 0))
-        atlas.save(wall / file)
-    write(wall / "wall.json", {
-        "version": 1, "tileSize": 32, "view": "quarter", "tileWidth": 32, "tileHeight": 16, "columns": 6,
-        "high": {"file": "walls.png", "height": 65}, "low": {"file": "walls-low.png", "height": 8},
-        "pieces": pieces, "fallback": 3,
-    })
+    if b8:
+        high, low = write_b8_wall(wall)
+    else:
+        high, low = 65, 8
+        roles = ["straight-x", "straight-y", "back-corner", "front-corner", "end-x", "end-y"]
+        pieces = [
+            {"index": i, "role": role, "mask": mask, "atlas": [i, 0]}
+            for i, (role, mask) in enumerate(zip(roles, [68, 17, 20, 65, 64, 1]))
+        ]
+        for height, file in [(high, "walls.png"), (low, "walls-low.png")]:
+            atlas = Image.new("RGBA", (32 * len(pieces), height + 16))
+            for i in range(len(pieces)):
+                atlas.paste(block(height, 160 + i * 8), (32 * i, 0))
+            atlas.save(wall / file)
+        write(wall / "wall.json", {
+            "version": 1, "tileSize": 32, "view": "quarter", "tileWidth": 32, "tileHeight": 16, "columns": 6,
+            "high": {"file": "walls.png", "height": high}, "low": {"file": "walls-low.png", "height": low},
+            "pieces": pieces, "fallback": 3,
+        })
     for name, opened in [("gray_door", False), ("gray_door_open", True)]:
         door = Image.new("RGBA", (32, 56))
         draw = ImageDraw.Draw(door)
@@ -103,7 +127,7 @@ def make(project):
         "terrain": [["gray"] * 8 for _ in range(8)],
         "props": [{"name": "test_prop", "x": 5, "y": 3, "order": 2}],
         "missingTilesets": [], "junctions": 0, "preview": {"size": [256, 128], "origin": [0, 0]},
-        "tilesets": [], "wallSets": [{"name": "gray_wall", "height": 65, "lowHeight": 8}],
+        "tilesets": [], "wallSets": [{"name": "gray_wall", "height": high, "lowHeight": low}],
         "walls": walls, "wallPieces": wall_pieces, "exits": [
             {"id": "door", "cell": [4, 6], "frame": "gray_door", "openFrame": "gray_door_open"},
         ],
@@ -120,4 +144,4 @@ def make(project):
 
 
 if __name__ == "__main__":
-    make(Path(sys.argv[1]))
+    make(Path(sys.argv[1]), "--b8" in sys.argv[2:])

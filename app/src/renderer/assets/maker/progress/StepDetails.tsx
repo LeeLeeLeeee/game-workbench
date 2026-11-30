@@ -79,7 +79,7 @@ export function StepDetails({ gameId, view, label, steps, image, parts, canRedo,
               ))}
             </section>
             {s.id === '06-parts' && parts.data && <PartRotationNotes data={parts.data} stand={splitOutputs(s.outputs).review.find((r) => /stand/i.test(r.file))?.file ?? null}
-              joint={parts.joint} onJoint={parts.onJoint} image={image} folder={parts.folder} />}
+              joint={parts.joint} onJoint={parts.onJoint} image={image} folder={parts.folder} pixelHeight={view.touchReview?.pixelHeight} skeletonHeight={view.skeleton?.height} />}
             {/* The request opens in the column under the panel: the panel steps aside for it. */}
             {s.canRedo && canRedo && (
               <div><Button disabled={frozen} onClick={() => onRedoFrom(s.id)}>이 단계부터 다시 요청</Button></div>

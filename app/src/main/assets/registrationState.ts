@@ -1,14 +1,18 @@
 import { readdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { PNG } from 'pngjs'
+import type { MakerRegistrationBackup } from '../../shared/types'
+import { sha256 } from '../infra/jsonStore'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
 import {
-  classifyLegacyFiles, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, registrationBytes, registrationHash,
+  classifyLegacyFiles, emptyRegistrationDirectory, hasStaticRegistration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, registrationBytes, registrationHash,
   registrationJson, registrationPath, REGISTRATION_MARKER, safeRegistrationPath, type OutputRole
 } from './registrationOutput'
 
 export { REGISTRATION_MARKER }
 export const REGISTRATION_JOURNALS = '.workbench/registration'
+export const registrationWorkPath = (id: string, transaction: string) => `${REGISTRATION_JOURNALS}/${id}/${transaction}`
 export const registrationRecordPath = (maker: string) => maker + '/registered-v2.json'
 export const registrationId = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9-]{1,100}$/.test(value)
 export const validHash = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
@@ -21,6 +25,7 @@ function timestamp(value: unknown) {
 }
 const kinds = new Set(Object.keys(KIND_POLICY))
 const roles = new Set(['output', 'editor', 'rig', 'part', 'layer', 'reference'])
+const mapRootOutputs = ['map.json', 'map-preview.png', 'map-ground.png']
 
 export interface RegistrationMarker {
   version: 1
@@ -57,6 +62,14 @@ export interface RegistrationV2 extends Omit<RegistrationMarker, 'version'> {
   transactionId: string
   files: Record<string, OwnedRegistrationFile>
   assetJsonFields: RegistrationField[]
+  preservedLegacyPaths?: string[]
+  preservedBackups?: { path: string; transactionId: string; index: number }[]
+}
+
+export function registrationBackups(record: RegistrationV2, transactionId?: string): MakerRegistrationBackup[] {
+  return (record.preservedBackups ?? []).filter(file => !transactionId || file.transactionId === transactionId)
+    .map(file => ({ path: file.path,
+      backup: `${registrationWorkPath(record.registrationId, file.transactionId)}/originals/${file.index}` }))
 }
 
 export type RegistrationState =
@@ -88,6 +101,22 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
     }
     paths.add(key)
   }
+  if (raw.preservedLegacyPaths !== undefined) {
+    if (raw.kind !== 'map' || !Array.isArray(raw.preservedLegacyPaths)) throw new Error('보존한 등록 경로를 읽을 수 없습니다.')
+    for (const path of raw.preservedLegacyPaths) {
+      if (typeof path !== 'string' || !mapRootOutputs.includes(path) || paths.has(path)) {
+        throw new Error(`보존한 등록 경로를 읽을 수 없습니다: ${path}`)
+      }
+      paths.add(path)
+    }
+  }
+  if (raw.preservedBackups !== undefined) {
+    if (raw.kind !== 'map' || !Array.isArray(raw.preservedBackups) || raw.preservedBackups.some(file =>
+      !isRecord(file) || typeof file.path !== 'string' || !mapRootOutputs.includes(file.path) ||
+      !registrationId(file.transactionId) || typeof file.index !== 'number' || !Number.isSafeInteger(file.index) || file.index < 0)) {
+      throw new Error('게임 원본 보관 위치를 읽을 수 없습니다.')
+    }
+  }
   const fields = new Set<string>()
   for (const field of raw.assetJsonFields) {
     if (!isRecord(field) || !safeRegistrationPath(field.motion) || typeof field.field !== 'string' ||
@@ -107,24 +136,47 @@ export function matchingMarker(raw: unknown, ids: Pick<RegistrationV2, 'sourceId
   return isRecord(raw) && raw.version === 1 && raw.sourceId === ids.sourceId && raw.registrationId === ids.registrationId
 }
 
-export function pendingRegistration(game: string, maker?: string, configured?: string, recorded?: string, except?: string): string | undefined {
+export function* registrationJournalPaths(game: string) {
   const root = registrationPath(game, REGISTRATION_JOURNALS)
-  if (!root.stat) return undefined
-  for (const id of readdirSync(root.path)) {
-    if (!registrationId(id)) continue
-    const parent = registrationPath(game, REGISTRATION_JOURNALS + '/' + id)
-    for (const tx of readdirSync(parent.path)) {
-      if (!registrationId(tx)) continue
-      const path = `${REGISTRATION_JOURNALS}/${id}/${tx}/journal`
-      if (path === except) continue
-      const raw = registrationJson(game, path)
-      if (raw === undefined) continue // Preparation cannot touch game files before its journal is durable.
-      if (!isRecord(raw) || !safeRegistrationPath(raw.maker) || !safeRegistrationPath(raw.dir)) return path
-      if (raw.state === 'complete' || raw.state === 'restored') continue
-      if ((!maker && !configured) || raw.maker === maker || raw.dir === configured || raw.dir === recorded) return path
+  if (!root.stat) return
+  if (!root.stat.isDirectory()) throw new Error(`등록 일지 폴더를 확인하세요: ${REGISTRATION_JOURNALS}`)
+  for (const id of readdirSync(root.path, { withFileTypes: true })) {
+    if (!id.isDirectory() || !registrationId(id.name)) continue
+    const parent = registrationPath(game, REGISTRATION_JOURNALS + '/' + id.name)
+    for (const tx of readdirSync(parent.path, { withFileTypes: true })) {
+      if (!tx.isDirectory() || !registrationId(tx.name)) continue
+      yield `${REGISTRATION_JOURNALS}/${id.name}/${tx.name}/journal`
     }
   }
+}
+
+export function pendingRegistration(game: string, maker?: string, configured?: string, recorded?: string, except?: string): string | undefined {
+  for (const path of registrationJournalPaths(game)) {
+    if (path === except) continue
+    const raw = registrationJson(game, path)
+    if (raw === undefined) continue // Preparation cannot touch game files before its journal is durable.
+    if (!isRecord(raw) || !safeRegistrationPath(raw.maker) || !safeRegistrationPath(raw.dir)) return path
+    if (raw.state === 'complete' || raw.state === 'restored') continue
+    if ((!maker && !configured) || raw.maker === maker || raw.dir === configured || raw.dir === recorded) return path
+  }
   return undefined
+}
+
+export function registrationSiblings(game: string, record: RegistrationV2) {
+  const root = dirname(record.dir)
+  if (root === '.') return []
+  const folder = registrationPath(game, root)
+  if (!folder.stat?.isDirectory()) return []
+  return readdirSync(folder.path, { withFileTypes: true }).flatMap(entry => {
+    if (!entry.isDirectory()) return []
+    const dir = root + '/' + entry.name
+    if (!safeRegistrationPath(dir) || dir.normalize('NFC').toLowerCase() === record.dir.normalize('NFC').toLowerCase()) return []
+    try {
+      return matchingMarker(registrationJson(game, dir + '/' + REGISTRATION_MARKER), record) ? [dir] : []
+    } catch {
+      return [] // Other assets can have unreadable or unrelated markers.
+    }
+  })
 }
 
 export function readRegistration(game: string, maker: string, asset: string, configured: string): RegistrationState {
@@ -149,7 +201,13 @@ export function readRegistration(game: string, maker: string, asset: string, con
       return link(`기존 경로의 표식과 옮긴 등록본을 확인하세요: ${record.dir}, ${configured}`)
     }
     if (matchingMarker(recordedMarker, record)) return { state: 'v2', record }
-    if (!registrationPath(game, record.dir).stat) return { state: 'removed', record }
+    const folder = registrationPath(game, record.dir)
+    if (hasStaticRegistration(record.kind) && emptyRegistrationDirectory(folder)) {
+      const siblings = registrationSiblings(game, record)
+      if (siblings.length) return link(`같은 등록 표식이 다른 경로에 있습니다: ${siblings.join(', ')}`)
+      if (recordedMarker === undefined) return { state: 'removed', record }
+    }
+    if (!folder.stat) return { state: 'removed', record }
     return link(`등록 표식이 없거나 제작 기록과 다릅니다: ${record.dir}`)
   } catch (error) {
     return recovery(error instanceof Error ? error.message : String(error))
@@ -157,7 +215,8 @@ export function readRegistration(game: string, maker: string, asset: string, con
 }
 
 type LegacyPreviewFile = { path: string } & (
-  { state: 'adopt'; record: OwnedRegistrationFile; evidence: 'v1 단계 해시 일치' | '표준 루트와 확정 원본 일치' } |
+  { state: 'adopt'; record: OwnedRegistrationFile; evidence: string } |
+  { state: 'preserve'; evidence?: string } |
   { state: 'missing' | 'changed' | 'unproven'; candidates: string[] }
 )
 
@@ -167,6 +226,7 @@ export interface LegacyRegistrationPreview {
   files: LegacyPreviewFile[]
   issues: string[]
   assetJsonFields: RegistrationField[]
+  checks: { path: string; hash: string | null }[]
 }
 
 function attemptCandidates(game: string, maker: string, step: string, source: string, hash: string | null): string[] {
@@ -177,6 +237,47 @@ function attemptCandidates(game: string, maker: string, step: string, source: st
     const path = `${step}/${attempt}/${name}`
     return registrationHash(game, `${maker}/${path}`) === hash ? [path] : []
   })
+}
+
+function archivedMapOutputs(game: string, maker: string, step: string, attempt: unknown, placed: string, hash: string,
+  registeredAt: number, checks: LegacyRegistrationPreview['checks']) {
+  const folder = registrationPath(game, `${maker}/${step}`)
+  if (typeof attempt !== 'number' || !Number.isSafeInteger(attempt) || !folder.stat?.isDirectory() ||
+      registrationHash(game, placed) !== hash) return new Map<string, { path: string; hash: string }>()
+  const matching = readdirSync(folder.path).flatMap(entry => {
+    const number = /^_attempt-([1-9]\d*)$/.exec(entry)?.[1]
+    if (!number || Number(number) >= attempt) return []
+    const folder = `${step}/${entry}`
+    let document = `${maker}/${folder}/_attempt-map-archive.json`
+    let archiveFolder = '_attempt-outputs'
+    let bytes: Buffer | null
+    let raw: unknown
+    try {
+      bytes = registrationBytes(game, document)
+      if (bytes === null) {
+        document = `${maker}/${folder}/map-archive.json`
+        archiveFolder = 'outputs'
+        bytes = registrationBytes(game, document)
+      }
+      if (!bytes) return []
+      raw = JSON.parse(bytes.toString('utf8'))
+    } catch { return [] }
+    if (!isRecord(raw) || raw.version !== 1 || raw.attempt !== Number(number) || raw.placementSha256 !== hash ||
+        typeof raw.startedAt !== 'string' || typeof raw.endedAt !== 'string' ||
+        !(Date.parse(raw.startedAt) <= Date.parse(raw.endedAt) && Date.parse(raw.endedAt) <= registeredAt) ||
+        !Array.isArray(raw.outputs)) return []
+    const outputs = new Map<string, { path: string; hash: string }>()
+    for (const file of raw.outputs) {
+      if (!isRecord(file) || typeof file.source !== 'string' || !mapRootOutputs.includes(file.source) ||
+          file.archive !== `${archiveFolder}/${file.source}` || !validHash(file.sha256) || outputs.has(file.source)) return []
+      outputs.set(file.source, { path: `${folder}/${file.archive}`, hash: file.sha256 })
+    }
+    return [{ document, bytes, outputs }]
+  })
+  if (matching.length !== 1) return new Map<string, { path: string; hash: string }>()
+  const [{ document, bytes, outputs }] = matching
+  checks.push({ path: placed, hash }, { path: document, hash: sha256(bytes) })
+  return outputs
 }
 
 export function automaticFrameFields(
@@ -203,7 +304,7 @@ export function previewLegacyRegistration(
   game: string, maker: string, asset: string, dest: string,
   readMakerManifest: () => unknown = () => registrationJson(game, maker + '/asset.json')
 ): LegacyRegistrationPreview {
-  const preview: LegacyRegistrationPreview = { kind: null, step: null, files: [], issues: [], assetJsonFields: [] }
+  const preview: LegacyRegistrationPreview = { kind: null, step: null, files: [], issues: [], assetJsonFields: [], checks: [] }
   try {
     const raw = registrationJson(game, maker + '/registered.json')
     if (!isRecord(raw) || raw.version !== 1 || raw.asset !== asset || raw.dir !== dest ||
@@ -242,32 +343,73 @@ export function previewLegacyRegistration(
       throw new Error('확정된 제작 출력 목록을 읽을 수 없습니다.')
     }
     if (step !== completed.at(-1)) throw new Error(`v1 등록 단계와 마지막 제작 단계가 다릅니다: ${step}, ${completed.at(-1)}`)
-    const contract = outputContract(game, maker, asset, preview.kind, { id: step, state: 'done', outputs: last.outputs }, readMakerManifest)
-    preview.issues.push(...contract.issues)
+    const outputNames = new Set(last.outputs.map(output => output.file))
+    const finishedAt = typeof last.endedAt === 'string' ? Date.parse(last.endedAt) : NaN
+    const startedAt = typeof last.startedAt === 'string' ? Date.parse(last.startedAt) : NaN
+    const registrationAt = Date.parse(raw.at)
+    const registeredMapAttempt = finishedAt <= registrationAt && !(startedAt > registrationAt)
+    const laterMapAttempt = kind === 'map' && startedAt > registrationAt
+    const layoutPath = dest + '/asset.json'
+    const layout = registrationJson(game, layoutPath)
+    const placementPath = `${dest}/${step}/placement.json`
+    const placementHash = hashes['placement.json']
+    const attempt = last.attempt
+    const archivedMap = laterMapAttempt && placementHash
+      ? archivedMapOutputs(game, maker, step, attempt, placementPath, placementHash, registrationAt, preview.checks) : undefined
+    const mapGround = kind === 'map' && outputNames.has('map-ground.png')
+    const contract = outputContract(game, maker, asset, preview.kind, { id: step, state: 'done', outputs: last.outputs }, readMakerManifest, mapGround)
+    preview.issues.push(...contract.issues.filter(issue => kind !== 'map' || !issue.startsWith('제작 파일이 없습니다: ') ||
+      !(registeredMapAttempt && !outputNames.has(issue.slice('제작 파일이 없습니다: '.length)))))
+    if (kind === 'map' && !mapGround && registrationHash(game, dest + '/map-ground.png') !== null) {
+      preview.files.push({ path: 'map-ground.png', state: 'preserve' })
+    }
     const classified = classifyLegacyFiles(game, dest, step, hashes, contract)
     const ownedStage = new Map(classified.filter(file => file.role === 'stage').map(file => [file.path, file.sha256]))
-    const motionSheets = preview.kind === 'material'
-      ? otherMotionSheets(registrationJson(game, dest + '/asset.json'), 'tiles') : new Set<string>()
+    const motions = kind === 'material' ? ['tiles'] : kind === 'map' ? ['map-preview', 'map-ground'] : undefined
+    const motionSheets = motions ? otherMotionSheets(layout, motions) : new Set<string>()
     for (const file of contract.files) {
       const current = registrationHash(game, `${dest}/${file.path}`)
+      if (kind === 'map' && registeredMapAttempt && !outputNames.has(file.source)) {
+        if (current !== null) preview.files.push({ path: file.path, state: 'preserve' })
+        continue
+      }
+      const mapProof = archivedMap?.get(file.path)
+      const archivedPath = mapProof?.path
+      const archivedHash = archivedPath ? registrationHash(game, `${maker}/${archivedPath}`) : null
+      const archivedRole = mapProof && archivedHash === mapProof.hash
       const stageHash = ownedStage.get(file.path)
       const isStage = file.path.startsWith(step + '/')
       const motionConflict = motionSheets.has(file.path.normalize('NFC').toLowerCase())
       // A reference needs a matching v1 hash at its actual path. Identical bytes at a custom root are insufficient.
       const legacyHash = file.role === 'reference' ? hashes[file.path.slice(step.length + 1)] : stageHash
-      const proven = !motionConflict && (isStage ? legacyHash === current
-        : file.role !== 'reference' && current !== null && current === file.sha256)
+      const fromArchive = archivedPath && archivedRole && current !== null && current === archivedHash
+      const fromCurrent = (kind !== 'map' || registeredMapAttempt) && current !== null && current === file.sha256
+      const proven = !motionConflict && (isStage ? legacyHash === current : file.role !== 'reference' && (fromCurrent || fromArchive))
       if (proven && current !== null) {
-        preview.files.push({ path: file.path, state: 'adopt', evidence: isStage ? 'v1 단계 해시 일치' : '표준 루트와 확정 원본 일치',
+        const evidence = fromArchive ? `지난 시도 보관본과 일치 · ${archivedPath}` : isStage ? 'v1 단계 해시 일치' : '표준 루트와 확정 원본 일치'
+        if (fromArchive) preview.checks.push({ path: `${maker}/${archivedPath}`, hash: current })
+        preview.files.push({ path: file.path, state: 'adopt', evidence,
           record: { sha256: current, role: file.role, writer: 'make', source: file.source, origin: 'adopted', state: 'active' } })
+        continue
+      }
+      if (kind === 'map' && mapRootOutputs.includes(file.path)) {
+        if (current !== null) preview.files.push({ path: file.path, state: 'preserve', evidence: '등록 당시 출력임을 확인할 수 없음' })
         continue
       }
       const state = current === null ? 'missing' : isStage && stageHash ? 'changed' : 'unproven'
       preview.issues.push(`기존 파일을 인수할 수 없습니다 (${state}): ${dest}/${file.path}`)
       preview.files.push({ path: file.path, state, candidates: attemptCandidates(game, maker, step, file.source, current) })
     }
-    preview.assetJsonFields = automaticFrameFields(game, maker, dest,
-      preview.files.filter(file => file.state === 'adopt').map(file => file.path), readMakerManifest)
+    const adopted = preview.files.filter(file => file.state === 'adopt').map(file => file.path)
+    preview.assetJsonFields = automaticFrameFields(game, maker, dest, adopted, readMakerManifest)
+    if (kind === 'map' && preview.files.some(file => file.path === 'map-preview.png' && file.state === 'preserve')) {
+      try {
+        // Default frame geometry is independent of who owns the existing PNG.
+        preview.assetJsonFields.push(...automaticFrameFields(game, maker, dest, ['map-preview.png'], readMakerManifest))
+      } catch {
+        // An unreadable PNG can still be preserved, but cannot establish the default geometry.
+      }
+    }
   } catch (error) {
     preview.issues.push(error instanceof Error ? error.message : String(error))
   }

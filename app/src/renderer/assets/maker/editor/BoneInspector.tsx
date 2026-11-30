@@ -35,7 +35,7 @@ const GROUP_LABELS: Record<BoneGroup, string> = {
   other: '기타'
 }
 const SIDE_LABELS: Record<BoneSide, string> = { near: '가까운 쪽', center: '가운데', far: '먼 쪽' }
-const AXES = ['앞 x', '위 y', '가까이 z']
+const AXES = ['앞 x', '위 y', '몸의 좌우 z']
 /** architecture §3-5: plain axes, because which one twists depends on where the bone points. */
 const TURNS = ['x 축', 'y 축', 'z 축']
 
@@ -144,11 +144,13 @@ export function BoneInspector({ sk, flags, act }: InspectorProps) {
               onCommit={(n) => apply(metaBoth(() => ({ radius: Math.max(0, n) / 2 })))}
             />
           </div>
-          <div className="mk-match">
-            <Button disabled={segment.length === 0} onClick={() => matchAll({ radius: true })}>
-              굵기를 같은 자리 뼈 {segment.length}개에도
-            </Button>
-          </div>
+          {segment.length > 0 && (
+            <div className="mk-match">
+              <Button onClick={() => matchAll({ radius: true })}>
+                같은 자리 뼈 {segment.length}개의 굵기도 맞추기
+              </Button>
+            </div>
+          )}
           <p className="caption">굵기: 그림 AI에 보내는 그림에서 이 뼈 둘레의 몸 굵기입니다.</p>
           {/* Fixed height (mk-lines-1): picking another bone changes the words, never where the rows below sit. */}
           <p className="caption mk-lines-1" title={twinNote}>
@@ -179,18 +181,22 @@ export function BoneInspector({ sk, flags, act }: InspectorProps) {
                 />
               ))}
             </div>
-            <div className="mk-match">
-              <Button disabled={segment.length === 0} onClick={() => matchAll({ y: selected.end })}>
-                {selected.end === 'head' ? '시작' : '끝'} 높이를 같은 자리 뼈 {segment.length}개에도
-              </Button>
-              <Button disabled={segment.length === 0} onClick={() => matchAll({ z: selected.end })}>
-                {selected.end === 'head' ? '시작' : '끝'}의 옆 거리를 같은 자리 뼈 {segment.length}개에도
-              </Button>
-            </div>
-            <p className="caption">같은 자리 뼈: 다른 팔다리에서 같은 순서에 있는 뼈입니다(예: 다리 8개의 위 뼈).</p>
+            {segment.length > 0 && (
+              <>
+                <div className="mk-match">
+                  <Button onClick={() => matchAll({ y: selected.end })}>
+                    같은 자리 뼈 {segment.length}개의 {selected.end === 'head' ? '시작' : '끝'} 높이도 맞추기
+                  </Button>
+                  <Button onClick={() => matchAll({ z: selected.end })}>
+                    같은 자리 뼈 {segment.length}개의 {selected.end === 'head' ? '시작' : '끝'} 좌우 위치도 맞추기
+                  </Button>
+                </div>
+                <p className="caption">다른 팔다리에서 같은 순서에 있는 뼈를 맞춥니다.</p>
+              </>
+            )}
             <p className="caption mk-lines-2">
               {branch
-                ? '이 관절과 그 아래 뼈를 함께 옮깁니다(아래 뼈도 같이).'
+                ? '이 관절과 아래로 이어진 뼈를 함께 옮깁니다.'
                 : '이 관절만 옮깁니다. 여기에 붙은 뼈 끝은 같이 움직이고 나머지 뼈는 그대로입니다.'}
             </p>
           </fieldset>

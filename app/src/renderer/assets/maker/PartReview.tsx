@@ -510,14 +510,14 @@ export function PartLayerView({ data, backdrop, active, onHover, onPin }: Pick<P
 }
 
 /** 자세히: the tool's rotation checks, for reference only (they never block a confirm since 2026-11-18). */
-export function PartRotationNotes({ data, stand, joint, onJoint, image, folder }: {
+export function PartRotationNotes({ data, stand, joint, onJoint, image, folder, pixelHeight, skeletonHeight }: {
   data: PartReviewData; stand: string | null; joint: JointCheck | null; onJoint: (joint: JointCheck) => void
-  image: (file: string, caption: string, box: number) => ReactNode; folder: string
+  image: (file: string, caption: string, box: number) => ReactNode; folder: string; pixelHeight?: number; skeletonHeight?: number
 }) {
   const marked = data.checks.joints.filter((j) => j.severity !== 'pass')
   return <section aria-label="회전 점검" className="mk-part-rotation">
     <h3 className="h-card">회전 점검 (참고)</h3>
-    <p className="caption">부위를 관절 중심으로 돌려 본 자동 점검입니다. 확정을 막지 않습니다.</p>
+    <p className="caption">부위를 관절 중심으로 돌려 본 자동 점검입니다. 확정을 막지 않습니다.{pixelHeight !== undefined ? ` 변환한 그림의 키는 ${pixelHeight}px입니다.` : skeletonHeight !== undefined && ` 이 캐릭터의 뼈대 키는 ${skeletonHeight}px입니다.`}</p>
     {stand && image(stand, '기본 자세로 돌려 보기', 420)}
     {!data.checks.hasJointCheck ? <p className="caption">연결 검사 기록이 없습니다.</p> : marked.length === 0 ? <p className="caption">{data.checks.angle}°씩 돌려 봤을 때 벌어지거나 떨어지는 연결이 없습니다.</p> : <>
       <div role="group" aria-label="돌려 본 연결" className="mk-view-tabs">

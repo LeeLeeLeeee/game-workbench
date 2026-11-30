@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import type { ReadyAssetKind } from '../../../shared/maker/kinds'
 import { templateById } from '../../../shared/maker/templates'
 import type { MakerViewOf } from '../../../shared/types'
+import { WallSetup } from './WallSetup'
 import { ItemSetup, type SetupProps } from './ItemSetup'
 import { PropSetup } from './PropSetup'
 import { MaterialSetup } from './MaterialSetup'
@@ -24,7 +25,7 @@ function CharacterFacts({ view }: { view: MakerViewOf<'character'> }) {
     <div className="panel-head"><span className="eyebrow">뼈대에서 정해진 것</span><span className="caption">{template?.label ?? view.spec.skeleton.from.template} 뼈대 · 오른쪽을 보는 옆모습</span></div>
     {skeleton && <>
       <StickCanvas skeleton={skeleton} box={200} label={`${view.char} 뼈대 그림`} />
-      <p className="caption">이 그림을 그림 AI에게 함께 보냅니다(회색: 몸 굵기, 검은 선: 뼈, {skeleton.bones.some((b) => b.group === 'weapon') ? '파란 선: 무기, ' : ''}빨간 점: 관절). 그림 AI는 이 자세와 굵기를 따라 그립니다.</p>
+      <p className="caption">{view.camera === 'quarter' ? '옆모습으로 높이와 자세를 확인합니다. 그림 AI에는 쿼터뷰 참조를 보냅니다.' : '이 그림을 그림 AI에게 함께 보냅니다.'} 회색은 몸 굵기, 검은 선은 뼈, {skeleton.bones.some((b) => b.group === 'weapon') ? '파란 선은 무기, ' : ''}빨간 점은 관절입니다.</p>
       <SkeletonFacts skeleton={skeleton} />
     </>}
   </section>
@@ -67,6 +68,14 @@ function TilesetFacts({ view }: { view: MakerViewOf<'tileset'> }) {
   </section>
 }
 
+function WallFacts({ view: { spec: { wall } } }: { view: MakerViewOf<'wall'> }) {
+  return <section aria-label="구성에서 정해진 것" className="panel">
+    <div className="panel-head"><span className="eyebrow">구성에서 정해진 것</span></div>
+    <p>쿼터뷰 · 한 칸 {wall.tileSize}px · 조각 {wall.layout}장</p>
+    <p>높은 벽 {wall.height}칸 · 낮은 벽 ½칸</p>
+  </section>
+}
+
 function MapFacts({ view }: { view: MakerViewOf<'map'> }) {
   return <section aria-label="구성에서 정해진 것" className="panel">
     <div className="panel-head"><span className="eyebrow">구성에서 정해진 것</span></div>
@@ -105,6 +114,11 @@ export const KIND_SCREENS: { [K in ReadyAssetKind]: KindScreen<K> } = {
     label: '타일셋', setup: TilesetSetup, facts: TilesetFacts,
     summary: ({ spec }) => `${spec.tileset.layout}장 · ${spec.tileset.tileSize}px`,
     criteria: { description: '타일셋 설명', placeholder: '예: 초록 풀과 갈색 흙이 자연스럽게 이어지는 경계.', mustKeep: '예: 경계의 작은 풀잎', equipment: false, skeletonStyles: false }
+  },
+  wall: {
+    label: '벽 세트', setup: WallSetup, facts: WallFacts,
+    summary: ({ spec }) => `${spec.wall.layout}장 · 높이 ${spec.wall.height}칸`,
+    criteria: { description: '벽 세트 설명', placeholder: '예: 따뜻한 숯빛 돌로 쌓은 벽. 윗면은 얕고 장식은 적게.', mustKeep: '예: 모서리에서도 이어지는 돌 줄눈', equipment: false, skeletonStyles: false }
   },
   map: {
     label: '맵', setup: MapSetup, facts: MapFacts,

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'rea
 import { wantsParts } from '../../../../shared/maker/steps'
 import { projectSide } from '../../../../shared/maker/projection'
 import { groundJoints, moveJoint, pairsAgree, setParent, validateSkeleton, type CheckProblem } from '../../../../shared/maker/skeleton3d'
-import { generateSkeleton, templateById } from '../../../../shared/maker/templates'
+import { generateSkeletonAtHeight, templateById } from '../../../../shared/maker/templates'
 import type { Quat, Vec3 } from '../../../../shared/maker/vec3'
 import type { CharacterMakerView } from '../../../../shared/types'
 import { errorText, isEditableTarget } from '../../../input'
@@ -78,7 +78,7 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext, changeAs
   /** The 3D screen's view, for the arrow keys' axes in the note (it starts at 3/4). */
   const [view3d, setView3d] = useState<ViewId>('tq')
   const [pickingParent, setPickingParent] = useState(false)
-  const [tab, setTab] = useState<PanelTab>('bone')
+  const [tab, setTab] = useState<PanelTab>('body')
   const [flesh, setFlesh] = useState(true)
   const [axes, setAxes] = useState(false)
   /** 살 색: 가지별 (a hue per branch) or 뼈마다 (a hue per bone). */
@@ -100,6 +100,14 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext, changeAs
   const presentCheck = useMemo(() => validateSkeleton(present), [present])
   const poses = usePoseMenu(gameId, present, apply, setNote, partWarning)
   const hasPose = Object.keys(shown.pose).length > 0
+  const showHeight = (): void => {
+    setTab('body')
+    requestAnimationFrame(() => {
+      const control = editorRef.current?.querySelector<HTMLInputElement>('#mk-body-height')
+      control?.scrollIntoView({ block: 'nearest' })
+      control?.focus({ preventScroll: true })
+    })
+  }
 
   // A bone named elsewhere (새 에셋's 시작할 수 없습니다 list): picked to be fixed, once per press.
   const askedPick = useRef(0)
@@ -201,7 +209,7 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext, changeAs
   /** Under the side preview: what the picture AI gets (structure shows it standing when there is a pose). */
   const previewCaption = (v: PreviewView): string | undefined => {
     if (v !== 'side') return undefined
-    return mode === 'build' && hasPose ? '서 있는 자세' : '그림 AI에 보내는 그림'
+    return mode === 'build' && hasPose ? '서 있는 자세' : view.camera === 'quarter' ? '옆모습 확인' : '그림 AI에 보내는 그림'
   }
   /** What must be fixed before 만들기 시작 (the 고칠 것 line and tab); 알림 only shows in the tab. */
   const fixes: CheckProblem[] = [...check.broken, ...check.notReady]
@@ -255,7 +263,7 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext, changeAs
         hist={hist}
         ready={presentCheck.notReady.length === 0}
         onRestart={() => {
-          const fresh = generateSkeleton(present.from.template)
+          const fresh = generateSkeletonAtHeight(present.from.template, present.from.humanHeight)
           hist.keep(
             { ...fresh, from: present.from },
             `기본 뼈대 모양으로 다시 놓았습니다. 되돌리기(⌘Z)를 누르면 방금 뼈대로 돌아옵니다.${hist.change.changing ? ' 저장 전까지는 이 화면에서만 바뀝니다.' : ''}`
@@ -297,6 +305,7 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext, changeAs
           toggleBranch: () => setBranch(!branch)
         }}
         poses={poses}
+        height={{ value: side.height, show: showHeight }}
       />
       <div ref={editorRef} className="mk-editor">
         <section aria-label="3D 뼈대" className="mk-stage3d">
@@ -390,6 +399,7 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext, changeAs
             problems={problems}
             side={side}
             parts={parts}
+            quarter={view.camera === 'quarter'}
             locked={locked}
             hidden={tab !== 'check'}
             goTo={goTo}

@@ -30,12 +30,13 @@ interface ToolbarProps {
   mode: EditMode
   setMode: (mode: EditMode) => void
   placing: { on: boolean; toggle: () => void }
-  /** 짝도 같이 (off at the start when the pairs differ, said until pressed) and 아래 뼈도 같이. */
+  /** 짝도 같이 (off at the start when the pairs differ, said until pressed) and 아래로 이어진 뼈도 이동. */
   moving: { mirror: boolean; mirrorOffSaid: boolean; toggleMirror: () => void; branch: boolean; toggleBranch: () => void }
   poses: PoseMenuModel
+  height: { value: number; show: () => void }
 }
 
-export function SkeletonToolbar({ hist, pick, mode, setMode, placing, moving, poses }: ToolbarProps) {
+export function SkeletonToolbar({ hist, pick, mode, setMode, placing, moving, poses, height }: ToolbarProps) {
   const { present, locked, apply } = hist
   const { bone, selected } = pick
   /** 반대쪽으로 복사's 뒤로 돌리기 px (the foot's): where the bone's pair says (mirrorBack), until a number is typed for this bone. */
@@ -108,105 +109,106 @@ export function SkeletonToolbar({ hist, pick, mode, setMode, placing, moving, po
     if (mode === 'build' && full) off.push(`뼈 추가: 뼈는 ${MAX_BONES}개까지입니다`)
     if (mode === 'build' && bone.parent !== null && below === 0) off.push('이 뼈만 빼기: 아래 뼈가 있을 때 씁니다')
     if (mode === 'build' && copyRefusal !== null) off.push(`반대쪽으로 복사: ${copyRefusal}`)
-    else if (mode === 'build' && back === null) off.push('복사본 발끝을 뒤로: 다리 중간 뼈를 복사하면 복사본은 윗뼈의 짝에 붙습니다. 뒤로 보내려면 다리 뿌리 뼈를 골라 복사하세요')
+    else if (mode === 'build' && back === null) off.push('복사한 발끝이 뒤로 가는 거리: 다리 중간 뼈를 복사하면 복사본은 윗뼈의 짝에 붙습니다. 뒤로 보내려면 다리 뿌리 뼈를 골라 복사하세요')
     if (mode === 'build' && moving.mirrorOffSaid && !moving.mirror) off.push('짝도 같이: 좌우 짝의 모양이 서로 달라 꺼 두었습니다. 켜면 한쪽을 옮긴 만큼 반대쪽도 움직입니다')
     if (hasArms && !weaponEdit.ok) off.push(`${armed === undefined ? '무기 붙이기' : '무기 떼기'}: ${weaponEdit.problems[0].message}`)
     return off.join(' · ')
   })()
 
   return (
-    <>
-      <div role="toolbar" aria-label="뼈대 도구" className="mk-toolbar">
-        <div role="group" aria-label="편집 방식" className="mk-segments">
-          <Button variant="segment" pressed={mode === 'build'} onClick={() => setMode('build')}>
-            뼈 놓기
-          </Button>
-          <Button variant="segment" pressed={mode === 'pose'} onClick={() => setMode('pose')}>
-            자세 잡기
-          </Button>
-        </div>
-        <span aria-hidden="true" className="mk-toolbar-sep" />
-        {mode === 'build' ? (
-          <>
-            {/* Three named groups (2026-11-22): what each set of buttons is about shows before reading them. */}
-            <div role="group" aria-label="뼈" className="mk-tool-group">
-              <span className="caption" aria-hidden="true">
-                뼈
-              </span>
-              <Button icon={<Icon name="plus" />} pressed={placing.on} disabled={locked || full} onClick={placing.toggle}>
-                뼈 추가
-              </Button>
-              <Button icon={<Icon name="trash" />} className="mk-delete" disabled={locked || bone.parent === null} onClick={() => remove(true)}>
-                {below === 0 ? '삭제' : `삭제 (아래 뼈 ${below}개 포함)`}
-              </Button>
-              <Button disabled={locked || bone.parent === null || below === 0} onClick={() => remove(false)}>
-                이 뼈만 빼기
-              </Button>
-            </div>
-            <div role="group" aria-label="반대쪽" className="mk-tool-group">
-              <span className="caption" aria-hidden="true">
-                반대쪽
-              </span>
-              <Button icon={<Icon name="flip" />} disabled={locked || mirrored === null || !mirrored.ok} onClick={copyAcross}>
-                반대쪽으로 복사
-              </Button>
-              {/* How far the copy's foot goes back, the leg turned about its root; seen before the press (2026-11-22). */}
-              <div className="mk-back">
-                <span className="caption" aria-hidden="true">
-                  복사본 발끝을 뒤로
-                </span>
-                <NumField
-                  key={`${bone.name}-${backFrom}`}
-                  label="복사본 발끝을 뒤로 px"
-                  quiet
-                  value={back ?? 0}
-                  step={1}
-                  disabled={locked || back === null}
-                  onCommit={(n) => setBackTyped({ bone: bone.name, px: Math.max(0, n) })}
-                />
-                <span className="caption" aria-hidden="true">
-                  px
-                </span>
-              </div>
-            </div>
-            <div role="group" aria-label="옮길 때" className="mk-tool-group">
-              <span className="caption" aria-hidden="true">
-                옮길 때
-              </span>
-              <Button pressed={moving.mirror} onClick={moving.toggleMirror}>
-                짝도 같이
-              </Button>
-              <Button pressed={moving.branch} onClick={moving.toggleBranch}>
-                아래 뼈도 같이
-              </Button>
-            </div>
-          </>
-        ) : (
-          <PoseMenu menu={poses} locked={locked} />
-        )}
-        {hasArms && (
-          <>
-            <span aria-hidden="true" className="mk-toolbar-sep" />
-            <Button disabled={locked || !weaponEdit.ok} onClick={toggleWeapon}>
-              {armed === undefined ? '무기 붙이기' : '무기 떼기'}
+    <div role="toolbar" aria-label="뼈대 도구" className="mk-tools">
+      <details className="mk-more mk-advanced-tools">
+        <summary>더 보기 · 뼈 추가와 자세 편집</summary>
+        <div className="mk-toolbar">
+          <div role="group" aria-label="편집 방식" className="mk-segments">
+            <Button variant="segment" pressed={mode === 'build'} onClick={() => setMode('build')}>
+              뼈 놓기
             </Button>
-          </>
-        )}
-        <div className="mk-toolbar-end">
-          <Button variant="icon" aria-label="되돌리기" title="되돌리기 (⌘Z)" disabled={!hist.canUndo} onClick={hist.undo}>
-            <Icon name="undo" size={18} />
-          </Button>
-          <Button variant="icon" aria-label="다시 하기" title="다시 하기 (⇧⌘Z)" disabled={!hist.canRedo} onClick={hist.redo}>
-            <Icon name="redo" size={18} />
-          </Button>
+            <Button variant="segment" pressed={mode === 'pose'} onClick={() => setMode('pose')}>
+              자세 잡기
+            </Button>
+          </div>
+          <span aria-hidden="true" className="mk-toolbar-sep" />
+          {mode === 'build' ? (
+            <>
+              {/* Three named groups (2026-11-22): what each set of buttons is about shows before reading them. */}
+              <div role="group" aria-label="뼈" className="mk-tool-group">
+                <span className="caption" aria-hidden="true">
+                  뼈
+                </span>
+                <Button icon={<Icon name="plus" />} pressed={placing.on} disabled={locked || full} onClick={placing.toggle}>
+                  뼈 추가
+                </Button>
+                <Button icon={<Icon name="trash" />} className="mk-delete" disabled={locked || bone.parent === null} onClick={() => remove(true)}>
+                  {below === 0 ? '삭제' : `삭제 (아래 뼈 ${below}개 포함)`}
+                </Button>
+                <Button disabled={locked || bone.parent === null || below === 0} onClick={() => remove(false)}>
+                  이 뼈만 빼기
+                </Button>
+              </div>
+              <div role="group" aria-label="반대쪽" className="mk-tool-group">
+                <span className="caption" aria-hidden="true">
+                  반대쪽
+                </span>
+                <Button icon={<Icon name="flip" />} disabled={locked || mirrored === null || !mirrored.ok} onClick={copyAcross}>
+                  반대쪽으로 복사
+                </Button>
+                {/* How far the copy's foot goes back, the leg turned about its root; seen before the press (2026-11-22). */}
+                <div className="mk-back">
+                  <span className="caption" aria-hidden="true">
+                    복사한 발끝이 뒤로 가는 거리
+                  </span>
+                  <NumField
+                    key={`${bone.name}-${backFrom}`}
+                    label="복사한 발끝이 뒤로 가는 거리 px"
+                    quiet
+                    value={back ?? 0}
+                    step={1}
+                    disabled={locked || back === null}
+                    onCommit={(n) => setBackTyped({ bone: bone.name, px: Math.max(0, n) })}
+                  />
+                  <span className="caption" aria-hidden="true">
+                    px
+                  </span>
+                </div>
+              </div>
+              <div role="group" aria-label="옮길 때" className="mk-tool-group">
+                <span className="caption" aria-hidden="true">
+                  옮길 때
+                </span>
+                <Button pressed={moving.mirror} onClick={moving.toggleMirror}>
+                  짝도 같이
+                </Button>
+                <Button pressed={moving.branch} onClick={moving.toggleBranch}>
+                  아래로 이어진 뼈도 이동
+                </Button>
+              </div>
+            </>
+          ) : (
+            <PoseMenu menu={poses} locked={locked} />
+          )}
+          {hasArms && (
+            <>
+              <span aria-hidden="true" className="mk-toolbar-sep" />
+              <Button disabled={locked || !weaponEdit.ok} onClick={toggleWeapon}>
+                {armed === undefined ? '무기 붙이기' : '무기 떼기'}
+              </Button>
+            </>
+          )}
         </div>
+        <p className="caption mk-lines-1 mk-tool-said" title={toolSaid}>
+          {toolSaid}
+        </p>
+      </details>
+      <div className="mk-toolbar-end">
+        <Button onClick={height.show}>키 확인 · {height.value}px</Button>
+        <Button variant="icon" aria-label="되돌리기" title="되돌리기 (⌘Z)" disabled={!hist.canUndo} onClick={hist.undo}>
+          <Icon name="undo" size={18} />
+        </Button>
+        <Button variant="icon" aria-label="다시 하기" title="다시 하기 (⇧⌘Z)" disabled={!hist.canRedo} onClick={hist.redo}>
+          <Icon name="redo" size={18} />
+        </Button>
       </div>
-
-      {/* One line under the tools, whatever it says: why a tool is off, or how 뼈 추가 goes on. The buttons keep their
-          widths, so the toolbar wraps the same way for every bone and the 3D screen below never moves. */}
-      <p className="caption mk-lines-1 mk-tool-said" title={toolSaid}>
-        {toolSaid}
-      </p>
-    </>
+    </div>
   )
 }

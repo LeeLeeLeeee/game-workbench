@@ -39,6 +39,7 @@ from pathlib import Path
 from tempfile import mkdtemp
 from prop_geometry import valid_settings as valid_prop_settings, valid_fix as valid_prop_fix
 from material_geometry import valid_settings as valid_material_settings, valid_fix as valid_material_fix
+from wall_geometry import valid_settings as valid_wall_settings
 from tileset_geometry import valid_settings as valid_tileset_settings, valid_fix as valid_tileset_fix
 from map_geometry import valid_settings as valid_map_settings, valid_layout as valid_map_layout, valid_fix as valid_map_fix, apply_fix as apply_map_fix
 
@@ -67,7 +68,7 @@ PICK_LABEL = "고른 디자인"
 STEP_INPUTS = {"05-map": ("02-pixel/pixel.png", "02-pixel/terrain.json"), "03-clean": ("02-pixel/pixel.png",), "04-touch": ("03-clean/clean.png",),
                "05-joints": ("04-touch/base.png", "skeleton.json"),
                "06-parts": ("04-touch/base.png", "skeleton.json", "05-joints/fit.json"),
-               "05-item": ("04-touch/base.png",), "05-prop": ("04-touch/base.png",), "05-material": ("04-touch/base.png",), "05-tileset": ("04-touch/base.png",)}
+               "05-item": ("04-touch/base.png",), "05-prop": ("04-touch/base.png",), "05-material": ("04-touch/base.png",), "05-wall": ("04-touch/base.png",), "05-tileset": ("04-touch/base.png",)}
 
 
 class Stop(Exception):
@@ -125,6 +126,8 @@ def load(d):
         if spec.get("tileset", {}).get("view") == "quarter" and isinstance(spec.get("tileset", {}).get("tileSize"), int) and spec["tileset"]["tileSize"] % 2:
             raise Stop("쿼터뷰 타일셋은 반 칸씩 맞물려 짝수 크기가 필요합니다. 게임 시점 옆의 한 칸 크기를 짝수로 바꿔 새로 만드세요.")
         raise Stop("타일셋 크기를 읽을 수 없습니다. 앱에서 크기를 다시 정하세요.")
+    if kind == "wall" and not valid_wall_settings(spec.get("wall")):
+        raise Stop("벽 높이·조각 구성과 쿼터뷰의 짝수 한 칸 크기를 확인하세요.")
     if kind == "map" and not valid_map_settings(spec.get("map")):
         raise Stop("맵은 가로·세로 8–128칸이며 쿼터뷰 한 칸 크기는 짝수여야 합니다. 앱에서 구성을 다시 정하세요.")
     if tuple(step_ids) not in KIND_STEPS.get(kind, ()):
@@ -133,7 +136,7 @@ def load(d):
         game_file = d.parent / "_game.json"
         game = read_json(game_file) if game_file.exists() else {"view": "side"}
         view = game["view"]
-        if kind in ("prop", "material", "tileset", "map"):
+        if kind in ("prop", "material", "tileset", "wall", "map"):
             view = spec[kind].get("view", view)
         if kind == "character" and view != "quarter":
             view = "side"
@@ -175,18 +178,59 @@ def save(d, status, now=None):
     write_json_atomic(Path(d) / "status.json", status)
 
 
+# The step folder never moves entries starting with "_attempt-".
+MAP_ARCHIVE_RECORD = "_attempt-map-archive.json"
+MAP_ARCHIVE_OUTPUTS = "_attempt-outputs"
+
+
+def check_map_archive_targets(dest, targets):
+    parents = {dest, *(target.parent for target in targets)}
+    for parent in parents:
+        if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
+            raise Stop(f"맵 보관 폴더 경로가 이미 사용 중입니다: {parent}")
+    seen = set()
+    for target in targets:
+        if target in seen or target.exists() or target.is_symlink():
+            raise Stop(f"맵 보관 파일 경로가 이미 사용 중입니다: {target}")
+        seen.add(target)
+
+
 def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False):
     """Move the step folder's files (and outputs kept elsewhere, e.g. <char>.aseprite) into <step>/_attempt-<n>/."""
     d, out = Path(d), Path(d) / step
     dest = out / f"_attempt-{rec['attempt']}"
     paint = {"02-pixel": "terrain.json", "05-map": "placement.json"}.get(step) if spec.get("kind") == "map" else None
     note = None
+    placement = out / "placement.json"
+    map_attempt = step == "05-map" and spec.get("kind") == "map" and rec.get("state") == "done"
+    placement_hash = sha256(placement) if map_attempt and placement.is_file() else None
+    confirmed_roots = {d / output["file"] for output in rec["outputs"]
+                       if output["file"] in ("map.json", "map-preview.png", "map-ground.png")} if map_attempt else set()
+    moving = [p for p in out.iterdir() if p.name != paint and not p.name.startswith("_attempt-")] if out.exists() else []
+    if STEP_RULES[step].get("fix") not in ("joints", "cells"):
+        moving += [d / o["file"] for o in rec["outputs"] if (d / o["file"]).exists() and out not in (d / o["file"]).parents]
+    moves = [(p, dest / MAP_ARCHIVE_OUTPUTS / p.name if p in confirmed_roots else dest / p.name) for p in moving]
+    outputs = [{"source": p.name, "archive": f"{MAP_ARCHIVE_OUTPUTS}/{p.name}", "sha256": sha256(p)}
+               for p, _ in moves if p in confirmed_roots]
+    record = dest / MAP_ARCHIVE_RECORD
+    marker = dest / "_attempt-placement-discarded"
+    if step == "05-map" and paint:
+        targets = [target for _, target in moves]
+        if outputs:
+            targets.append(record)
+        if discard_placement:
+            targets.append(marker)
+        paint_target = dest / paint
+        # An archived placement from an interrupted retry stays available for merging.
+        if paint_target.is_symlink() or (paint_target.exists() and not paint_target.is_file()):
+            raise Stop(f"맵 배치 보관 경로가 이미 사용 중입니다: {paint_target}")
+        check_map_archive_targets(dest, targets)
     if discard_placement:
         from map_terrain import locked
         source = out / paint
         with locked(d, paint):
             dest.mkdir(parents=True, exist_ok=True)
-            (dest / "placement-discarded").touch()
+            marker.touch(exist_ok=False)
             if source.exists():
                 target = dest / paint
                 if target.exists():
@@ -195,16 +239,17 @@ def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False
     elif paint:
         from map_terrain import archive_paint
         note = archive_paint(d, out / paint, dest / paint, spec, rec.get("inputs", {}), without_colour=without_colour)
-    moving = [p for p in out.iterdir() if p.name != paint and not p.name.startswith("_attempt-")] if out.exists() else []
-    if STEP_RULES[step].get("fix") not in ("joints", "cells"):
-        moving += [d / o["file"] for o in rec["outputs"] if (d / o["file"]).exists() and out not in (d / o["file"]).parents]
-    for p in moving:
-        target = dest / p.name
+    for p, target in moves:
         # Preserve the hand-edited atlas and the last exported copy when they share a name.
         if step == "05-tileset" and p.parent != out and target.exists():
             target = dest / "outputs" / p.name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(p), str(target))
+    if outputs:
+        write_json_atomic(record, {
+            "version": 1, "attempt": rec["attempt"], "startedAt": rec.get("startedAt"), "endedAt": rec.get("endedAt"),
+            "placementSha256": placement_hash, "outputs": outputs,
+        })
     return note
 
 
@@ -232,9 +277,9 @@ def fix_edits(d, dec, rec):
         root = Path(d)
         draft = root / "map.json"
         if not draft.exists():
-            archived = root / "05-map" / f"_attempt-{rec['attempt']}" / "map.json"
-            if archived.exists():
-                draft = archived
+            archive = root / "05-map" / f"_attempt-{rec['attempt']}"
+            candidates = [archive / MAP_ARCHIVE_OUTPUTS / "map.json"] if (archive / MAP_ARCHIVE_RECORD).exists() else [archive / "outputs/map.json", archive / "map.json"]
+            draft = next((p for p in candidates if p.exists()), draft)
         try:
             layout = json.loads(draft.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -571,6 +616,8 @@ def next_step(status, kind="character"):
                 return None, "편집 파일을 저장하지 못했습니다. 편집 도구를 확인하고 앱에서 마무리를 다시 요청하세요."
             if STEP_RULES[sid].get("reviewMessage") and any(not c["ok"] or c.get("severity") == "warning" for c in rec["checks"]):
                 return None, STEP_RULES[sid]["reviewMessage"]
+            if sid == "05-wall":
+                return None, "벽 세트 저장 단계가 확인을 기다립니다. 앱에서 견본 방과 이음을 확인하세요. 마지막 확인 지점이라 확정하면 앱이 게임에 넣습니다."
             if sid == list(status["steps"])[-1]:
                 return None, (f"{step_label(sid, kind)} 단계가 확인을 기다립니다. 앱에서 확정하거나 다시 요청하세요. "
                               "마지막 확인 지점이라 확정하면 앱이 게임에 넣습니다.")

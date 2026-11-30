@@ -6,12 +6,13 @@ import type { MapSettings } from '../../../shared/maker/map'
 import type { MaterialSettings } from '../../../shared/maker/material'
 import type { PropSettings } from '../../../shared/maker/prop'
 import type { TilesetSettings } from '../../../shared/maker/tileset'
+import type { WallSettings } from '../../../shared/maker/wall'
 import type { MakerViewOf } from '../../../shared/types'
 import { errorText } from '../../input'
 import { Button } from '../../ui'
 
 /** Each kind's setup values; a refused skeleton save starts over from spec.json at once (SkeletonEditor), so none kept. */
-interface SetupValues { item: ItemSettings; prop: PropSettings; material: MaterialSettings; tileset: TilesetSettings; map: MapSettings }
+interface SetupValues { item: ItemSettings; prop: PropSettings; material: MaterialSettings; tileset: TilesetSettings; wall: WallSettings; map: MapSettings }
 
 /**
  * A setup change not saved yet or refused, with why: kept by 자세히 정하기 (2026-11-15), so folding it away and opening it

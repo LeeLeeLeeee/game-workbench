@@ -278,9 +278,10 @@ def run(d):
         return 1
     status.start(d, STEP)
     colors = spec["criteria"]["palette"]["colors"]
-    outline = "none" if spec.get("kind") in ("material", "tileset") else spec["criteria"]["outline"]
+    texture = spec.get("kind") in ("material", "tileset", "wall")
+    outline = "none" if texture else spec["criteria"]["outline"]
     keep = [tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for _, c in quality.keep_colours(spec["criteria"].get("mustKeep", []))]
-    img, n = clean(load_rgba(d / "02-pixel" / "pixel.png"), colors, outline, material.load(d, spec), texture=spec.get("kind") in ("material", "tileset"), keep=keep)
+    img, n = clean(load_rgba(d / "02-pixel" / "pixel.png"), colors, outline, material.load(d, spec), texture=texture, keep=keep)
     out = d / STEP
     out.mkdir(exist_ok=True)
     Image.fromarray(img).save(out / "clean.png")
@@ -295,7 +296,7 @@ def run(d):
          "detail": f"2px 외곽선 {len(doubles)}곳 남음{left(doubles)} (고친 칸 {n['outline']}, 계단 {n['stairs']})" if line
          else "외곽선이 가장 어두운 색 규칙이 아니라 검사하지 않음"},
         {"id": "orphans", "ok": True, "detail": f"외톨이 점 {len(dots)}개 남음{left(dots)} (지운 점 {n['dots']})"},
-        {"id": "specks", "ok": True, "detail": "재질의 작은 무늬를 그대로 유지" if spec.get("kind") in ("material", "tileset")
+        {"id": "specks", "ok": True, "detail": "재질의 작은 무늬를 그대로 유지" if texture
          else f"잡티 {n['specks']}칸 정리, 작은 조각 {n['fragments']}칸 흡수, 강조색 {n['accents']}칸 되살림"},
         {"id": "outlineGaps", "ok": True,
          "detail": f"외곽선 빈 곳 {len(gaps)}칸 남음{left(gaps)} (바깥에 칠한 칸 {n['closed']}, 안쪽을 칠한 칸 {n['closedInside']})" if line

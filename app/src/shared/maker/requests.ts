@@ -7,9 +7,10 @@ import type { ManifestFile, MustKeep, SpecByKind, SpecFile } from './files'
 import { DEFAULT_TILE_SIZE, kindOf, type CameraView, type ReadyAssetKind } from './kinds'
 import { partNames, type SideSkeleton } from './projection'
 import { exactPosePreset, matchingPosePreset, POSE_PRESETS, type BodyKind, type PosePreset } from './skeleton3d'
-import { characterView, type CharacterSpec, type ItemSpec, type MaterialSpec, type PropSpec, type TilesetSpec, type MapSpec } from './spec'
+import { characterView, type CharacterSpec, type ItemSpec, type MaterialSpec, type PropSpec, type TilesetSpec, type MapSpec, type WallSpec } from './spec'
 import { propCanvas } from './prop'
 import type { MapAssets } from './map'
+import { WALL_ROLES, wallSlots } from './wall'
 import { tilesetCanvas } from './tileset'
 import { requestSteps, STEPS, type StepDef, type StepId } from './steps'
 import { QUARTER_CHARACTER_ELEVATION, quarterCharacterReference, type QuarterCharacterGeometry } from './stickFigure'
@@ -420,6 +421,7 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
     case '05-prop':
     case '05-material':
     case '05-tileset':
+    case '05-wall':
     case '05-map':
       return []
   }
@@ -475,7 +477,7 @@ export function itemDesignPrompt(spec: ItemSpec, camera: CameraView): string {
 }
 
 /** Each kind owns its 01 prompt and task texts; later kinds register here alongside their manifest steps. */
-export const DESIGN_PROMPTS = { character: designPrompt, item: itemDesignPrompt, prop: propDesignPrompt, material: materialDesignPrompt, tileset: tilesetDesignPrompt, map: mapDesignPrompt } satisfies Record<ReadyAssetKind, (...args: never[]) => string>
+export const DESIGN_PROMPTS = { character: designPrompt, item: itemDesignPrompt, prop: propDesignPrompt, material: materialDesignPrompt, tileset: tilesetDesignPrompt, wall: wallDesignPrompt, map: mapDesignPrompt } satisfies Record<ReadyAssetKind, (...args: never[]) => string>
 
 const ITEM_TASKS: Partial<Record<StepId, (spec: ItemSpec, camera: CameraView) => string[]>> = {
   '01-design': (spec, camera) => [
@@ -639,6 +641,51 @@ function tilesetRequests(spec: TilesetSpec, steps: readonly StepDef[], camera: C
     markdown: [`# ${s.label} · ${spec.char}`, '', `에셋 폴더: \`art/make/${spec.char}/\`. 결과 폴더: \`${s.outDir}/\`.`, `확인: ${s.gate ?? (s.pick ? '디자인 후보 선택' : '검사를 통과하면 다음 단계')}`, PRODUCTION_RULES, '', ...(tasks[s.id] ?? []), ''].join('\n') })) }
 }
 
+export function wallDesignPrompt(spec: WallSpec): string {
+  const { tileSize, height, layout } = spec.wall
+  const style = artStylePrompt(spec.criteria.artStyle)
+  const { width, height: rows, boxes } = wallSlots(spec.wall)
+  const rise = tileSize * height
+  const pieceHeight = rise + tileSize / 2
+  const cols = layout / 2
+  const percent = (center: number, span: number) => `${(100 * center / span).toFixed(2)}%`
+  const centersX = boxes.slice(0, cols).map(([x]) => percent(x + tileSize / 2, width))
+  const centersY = [boxes[0], boxes[cols]].map(([, y]) => percent(y + pieceHeight / 2, rows))
+  const roles = {
+    'straight-x': 'straight X (continuous southwest face)',
+    'straight-y': 'straight Y (continuous southeast face)',
+    'back-corner': 'inside back corner',
+    'front-corner': 'outside front corner',
+    'end-x': 'X end cap',
+    'end-y': 'Y end cap',
+    'left-corner': 'left corner',
+    'right-corner': 'right corner',
+    'start-x': 'X start cap',
+    'start-y': 'Y start cap'
+  }
+  return [
+    `Draw one pixel-art wall sheet with crisp stepped edges and deliberate clusters. Use the same orthographic 2:1 isometric camera for every piece: the projected tile steps are (±${tileSize / 2}, +${tileSize / 4}) logical pixels, and vertical edges are exactly vertical. Every full solid block has a ${tileSize}×${tileSize / 2}px base diamond and rises ${rise}px to a shallow, complete top diamond. Each fits ${tileSize}×${pieceHeight}px. Keep the same scale and material across pieces; avoid broad trim, projections, and dark insets on the cap.`,
+    `Place exactly ${layout} isolated pieces in ${cols} columns and 2 rows. Slot centers are x=${centersX.join(', ')} and y=${centersY.join(', ')} of the canvas, with generous gaps. Order, left to right then top to bottom: ${WALL_ROLES.slice(0, layout).map((role) => roles[role as keyof typeof roles]).join(', ')}. Keep masonry courses and colors continuous along straight runs and around corners, and wrap the texture around exposed ends. The top and base should stay readable when the middle is removed.`,
+    'Reference 1, wall-ref.png, gives the exact silhouettes and grid. Paint only inside its blocks, keeping the cap and the base tip in place. Reference 2, wall-ref-room.png, shows how pieces join. Output only the isolated sheet on one opaque flat #FA00FA background. No transparent or checkerboard background, ground, room, characters, props, labels, guides or shadows on the background.',
+    subjectLine(spec), ...(style === null ? [] : [style]), keepLine(spec),
+    `PALETTE: use only ${spec.criteria.palette.colors.join(', ')} on the walls. Reserve #FA00FA for the background. ${LIGHT_TEXT[spec.criteria.light]}.`
+  ].join('\n')
+}
+
+function wallRequests(spec: WallSpec, steps: readonly StepDef[]): RequestSet {
+  const tasks: Partial<Record<StepId, string[]>> = {
+    '01-design': ['내장 image_gen에 아래 프롬프트 전체와 wall-ref.png, wall-ref-room.png 순서로 붙여 조각 시트 후보 한 장을 만듭니다. PNG와 같은 이름의 .prompt.txt·.json을 RUNBOOK 형식으로 남깁니다. 후보를 올리고 needs_review로 멈춥니다.', '', '```text', wallDesignPrompt(spec), '```'],
+    '02-pixel': ['`python3 tools/make/pixel.py <에셋 폴더>`로 선택한 시트를 조각 자리와 게임 팔레트에 맞춥니다.'],
+    '03-clean': ['조각의 윤곽과 무늬를 보존합니다.', CLEAN_COMMAND],
+    '04-touch': ['`python3 tools/make/touch.py <에셋 폴더>`로 확인 그림과 Aseprite 작업본을 만듭니다. 윤곽과 이음에 필요한 픽셀만 손질합니다. needs_review로 멈춥니다.'],
+    '05-wall': ['`python3 tools/make/wall.py <에셋 폴더>`로 확정한 04-touch/base.png의 높은 조각을 자르고 낮은 조각을 만듭니다. walls.png, walls-low.png, wall.json, walls.aseprite, 견본 방과 검사 기록을 확인합니다. 검사를 통과하면 needs_review로 멈춥니다.']
+  }
+  return { char: spec.char, steps: steps.map((step) => ({
+    step: step.id, title: step.label, file: step.file, outDir: step.outDir, gate: step.gate !== null,
+    markdown: [`# ${step.label} · ${spec.char}`, '', PRODUCTION_RULES, '', ...(tasks[step.id] ?? []), ''].join('\n')
+  })) }
+}
+
 export function mapDesignPrompt(spec: MapSpec, camera: CameraView, assets?: MapAssets): string {
   const s = spec.map
   const style = artStylePrompt(spec.criteria.artStyle)
@@ -689,6 +736,7 @@ export const REQUEST_BUILDERS: { [K in ReadyAssetKind]: (spec: SpecByKind[K], sk
   prop: (spec, _skeleton, steps, camera) => propRequests(spec, steps, camera),
   material: (spec, _skeleton, steps, camera) => materialRequests(spec, steps, camera),
   tileset: (spec, _skeleton, steps, camera) => tilesetRequests(spec, steps, camera),
+  wall: (spec, _skeleton, steps) => wallRequests(spec, steps),
   map: (spec, _skeleton, steps, camera, assets) => mapRequests(spec, steps, camera, assets)
 }
 

@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Usage: tools/make/gen.sh <char_dir> [<step>/]<name> [reference.png ...]      e.g. gen.sh art/make/goblin_sword design-v1
 # Calls Codex built-in image_gen once in <char_dir>/<step>/ (default 01-design) with <name>.prompt.txt and
-# tileset references, prop-ref.png, skeleton-ref.png or (maps) terrain-ref.png if present, then any other references,
+# tileset or wall references, prop-ref.png, skeleton-ref.png or (maps) terrain-ref.png if present, then any other references,
 # then style-ref.png last if present (spec styleRef: a same-game style reference), and records the request next to the
 # PNG as <name>.json (items and materials have no kind reference, so their references may be empty).
 # The background follows spec.json's kind: materials are opaque edge to edge, maps and tilesets follow the prompt,
@@ -36,13 +36,16 @@ elif [[ -f "$char_dir/tileset-ref.png" ]]; then
     if [[ -f "$char_dir/$r" ]]; then refs+=("$char_dir/$r"); fi
   done
   background="follow the prompt's tile footprint and opacity rules"
+elif [[ $kind == wall ]]; then
+  refs+=("$char_dir/wall-ref.png" "$char_dir/wall-ref-room.png")
+  background="follow the prompt's wall silhouettes and background rules"
 elif [[ -f "$char_dir/prop-ref.png" ]]; then
   refs+=("$char_dir/prop-ref.png")
 elif [[ -f "$char_dir/skeleton-ref.png" ]]; then
   refs+=("$char_dir/skeleton-ref.png")
 fi
 for r in "$@"; do refs+=("${r:A}"); done
-if [[ $step == 01-design && -f "$char_dir/style-ref.png" && ${refs[(Ie)$char_dir/style-ref.png]} -eq 0 ]]; then refs+=("$char_dir/style-ref.png"); fi
+if [[ $step == 01-design && $kind != wall && -f "$char_dir/style-ref.png" && ${refs[(Ie)$char_dir/style-ref.png]} -eq 0 ]]; then refs+=("$char_dir/style-ref.png"); fi
 mkdir -p "$out"
 cd "$out" || exit 1
 if [[ ! -f $name.prompt.txt ]]; then

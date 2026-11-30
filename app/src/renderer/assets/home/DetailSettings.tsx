@@ -93,7 +93,7 @@ export function DetailSettings({ gameId, view, onSaved, onPrepare, kind, hideLin
    */
   const [revision, setRevision] = useState(0)
   const spec = view?.spec
-  const fixed = spec?.kind === 'prop' ? spec.prop : spec?.kind === 'material' ? spec.material : spec?.kind === 'tileset' ? spec.tileset : spec?.kind === 'map' ? spec.map : null
+  const fixed = spec?.kind === 'prop' ? spec.prop : spec?.kind === 'material' ? spec.material : spec?.kind === 'tileset' ? spec.tileset : spec?.kind === 'wall' ? spec.wall : spec?.kind === 'map' ? spec.map : null
   const screen = screenOf(kind)
   const Setup = kind === 'character' ? screen.setup : null
   const setupSaved = async (): Promise<void> => {

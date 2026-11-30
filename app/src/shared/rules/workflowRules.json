@@ -6,11 +6,12 @@
     "prop": ["01-design", "02-pixel", "03-clean", "04-touch", "05-prop"],
     "material": ["01-design", "02-pixel", "03-clean", "04-touch", "05-material"],
     "tileset": ["01-design", "02-pixel", "03-clean", "04-touch", "05-tileset"],
+    "wall": ["01-design", "02-pixel", "03-clean", "04-touch", "05-wall"],
     "map": ["01-design", "02-pixel", "05-map"]
   },
   "pictureSteps": ["01-design", "02-pixel", "03-clean", "04-touch"],
   "roomSteps": ["05-map"],
-  "cameraKinds": ["character", "item", "prop", "material", "tileset", "map"],
+  "cameraKinds": ["character", "item", "prop", "material", "tileset", "wall", "map"],
   "retiredSteps": ["05-split"],
   "pictureChecks": ["fits", "palette", "alpha", "outlineGaps"],
   "causes": ["design", "size", "tool"],
@@ -30,7 +31,8 @@
       "label": "픽셀 그림",
       "kindGates": {
         "material": ["fits", "palette", "alpha"],
-        "tileset": ["fits", "palette", "alpha"]
+        "tileset": ["fits", "palette", "alpha"],
+        "wall": ["fits", "palette", "alpha"]
       }
     },
     "05-joints": {
@@ -89,6 +91,14 @@
       "pictureChecks": ["confirmedPicture"],
       "gateMessage": "타일 크기·색·빈 칸·연결·편집 파일 검사를 통과한 뒤 확정하세요.",
       "reviewMessage": "검사 결과를 확인하세요. 이웃 경계만 실패했다면 앱에서 그대로 확정할 이유를 적거나 고칠 타일을 보내세요."
+    },
+    "05-wall": {
+      "label": "마무리",
+      "local": true,
+      "gateChecks": "all",
+      "pictureChecks": ["fits", "palette", "alpha", "seams"],
+      "gateMessage": "크기·색·투명 칸·이음·편집 파일 검사를 통과한 뒤 확정하세요.",
+      "reviewMessage": "견본 방과 검사 결과를 확인하세요. 이음이 맞지 않으면 픽셀 그림을 다시 요청하세요."
     },
     "05-map": {
       "label": "배치 초안",

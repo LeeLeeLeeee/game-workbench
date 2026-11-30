@@ -24,12 +24,13 @@ export const PROP_USER_STAGES = [...ITEM_USER_STAGES.slice(0, 2), { id: 'finish'
 export const MATERIAL_USER_STAGES = [...ITEM_USER_STAGES.slice(0, 2), { id: 'finish' as const, label: '마무리', objectParticle: '를' as const, steps: ['05-material'] as const }, USER_STAGES[USER_STAGES.length - 1]]
 export const TILESET_USER_STAGES = [...ITEM_USER_STAGES.slice(0, 2), { id: 'finish' as const, label: '마무리', objectParticle: '를' as const, steps: ['05-tileset'] as const }, USER_STAGES[USER_STAGES.length - 1]]
 export const MAP_USER_STAGES = [USER_STAGES[0], { id: 'pixel' as const, label: '칸 색상표', objectParticle: '를' as const, steps: ['02-pixel'] as const }, { id: 'finish' as const, label: '배치 초안', objectParticle: '을' as const, steps: ['05-map'] as const }, USER_STAGES[USER_STAGES.length - 1]]
-export const KIND_USER_STAGES: Readonly<Record<ReadyAssetKind, typeof USER_STAGES>> = { character: USER_STAGES, item: ITEM_USER_STAGES, prop: PROP_USER_STAGES, material: MATERIAL_USER_STAGES, tileset: TILESET_USER_STAGES, map: MAP_USER_STAGES }
+export const WALL_USER_STAGES = [...ITEM_USER_STAGES.slice(0, 2), { id: 'finish' as const, label: '마무리', objectParticle: '를' as const, steps: ['05-wall'] as const }, USER_STAGES[USER_STAGES.length - 1]]
+export const KIND_USER_STAGES: Readonly<Record<ReadyAssetKind, typeof USER_STAGES>> = { character: USER_STAGES, item: ITEM_USER_STAGES, prop: PROP_USER_STAGES, material: MATERIAL_USER_STAGES, tileset: TILESET_USER_STAGES, wall: WALL_USER_STAGES, map: MAP_USER_STAGES }
 
-/** The four words people see (2026-11-14): 내 차례 · 작업 중 · 멈춤 · 완료 (대기 = a later stage). */
+/** Status labels shown before execution and during work or review. */
 export const STAGE_STATES: Record<MakerStageState, string> = {
-  before_run: '멈춤',
-  agent_turn: '멈춤',
+  before_run: '실행 기다림',
+  agent_turn: '실행 기다림',
   running: '작업 중',
   stale: '멈춤',
   review: '내 차례',
@@ -52,10 +53,12 @@ export const STAGE_NOTES: Partial<Record<MakerStageState, string>> = {
  */
 export function stageUserAction(id: StageId, kind?: ReadyAssetKind, last = false): string {
   if (id === 'design') return '디자인 후보를 보고 하나를 고릅니다'
+  if (id === 'pixel' && kind === 'wall') return '벽 조각의 윤곽과 색을 보고 픽셀 그림을 확정합니다'
   if (id === 'pixel' && last && kind !== 'map') return '픽셀 그림의 얼굴, 외곽선, 색을 보고 확정하면 게임에 들어갑니다'
   if (id === 'pixel') return kind === 'map' ? '칸 색상표를 보고 확정합니다' : '픽셀 그림의 얼굴, 외곽선, 색을 보고 확정합니다'
   if (id === 'joints') return '관절 위치를 보고 확정합니다'
   if (id === 'parts') return '나눈 부위를 보고 확정하면 게임에 들어갑니다'
+  if (id === 'finish' && kind === 'wall') return '견본 방에서 벽 이음과 인물 가림을 확인합니다. 확정하면 게임에 들어갑니다'
   if (id === 'finish') return kind === 'map' ? '배치 초안을 보고 확정하면 게임에 들어갑니다' : '마무리한 그림을 보고 확정하면 게임에 들어갑니다'
   return '게임에 넣습니다'
 }
@@ -194,10 +197,10 @@ export function stageTask(stage: MakerStage, agent: AgentLiveness = null, auto =
   if (stage.state === 'stale' && agent === 'gone') return '에이전트는 끝났는데 이 단계를 마쳤다는 기록이 없습니다. ‘실행’을 다시 누르세요'
   if (queued && (stage.state === 'before_run' || stage.state === 'agent_turn')) return `${saved}차례를 기다리는 중입니다. 앞 작업이 끝나면 시작합니다`
   if (startFailed && (stage.state === 'before_run' || (stage.state === 'agent_turn' && !finishing(stage)))) return `${saved}에이전트를 실행하지 못했습니다. 설정(⚙)에서 에이전트 실행 방법을 확인한 뒤 ‘실행’을 누르세요`
-  if (stage.state === 'before_run') return auto ? '실행을 눌러 제작을 시작하세요' : '아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 주세요'
+  if (stage.state === 'before_run') return auto ? '실행을 눌러 제작을 시작하세요' : '실행을 눌러 다음 단계를 시작하세요'
   if (stage.state === 'agent_turn') {
     if (finishing(stage)) return '확정했지만 게임에 넣지 못했습니다. 게임에 넣기를 다시 누르세요'
-    return `${saved}${auto ? '실행을 눌러 이어서 하세요' : '아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요'}`
+    return `${saved}${auto ? '실행을 눌러 이어서 하세요' : '실행을 눌러 다음 단계를 시작하세요'}`
   }
   if (stage.state === 'stale') return '한동안 소식이 없습니다. 오래 걸리는 작업일 수 있습니다. 에이전트 창에서 멈췄는지 보고, 멈췄으면 ‘실행’을 다시 누르세요'
   // A decision the agent is taking up: the stage's own picture is done, so not "making" it again.
@@ -211,5 +214,6 @@ export function stageTask(stage: MakerStage, agent: AgentLiveness = null, auto =
   if (stage.step?.id === '05-tileset' && stage.step.checks.some((check) => !check.ok) && stage.step.checks.filter((check) => !check.ok).every((check) => check.id === 'aseprite')) return 'Aseprite 파일을 만들지 못했습니다. Aseprite가 설치돼 있는지 확인하고 마무리를 다시 요청하세요'
   const definition = stage.step && stepById(stage.step.id, stage.kind)
   if (definition?.reviewTask && stage.step?.checks.some((check) => (!definition.reviewTaskChecks || definition.reviewTaskChecks.includes(check.id)) && (!check.ok || check.severity === 'warning'))) return definition.reviewTask
+  if (stage.step?.id === '05-wall') return stageUserAction('finish', 'wall')
   return `${stage.label}${stage.objectParticle} 확인하고 확정하거나 다시 요청하세요`
 }

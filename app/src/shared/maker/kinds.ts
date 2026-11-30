@@ -2,7 +2,7 @@ import type { StepId } from './steps'
 // Asset kinds and the game's view (docs/asset-kinds-plan.md): 새 에셋 picks a kind first, and every kind follows the
 // same request → 01–04 steps with its own setup and last step.
 
-export type AssetKind = 'character' | 'item' | 'prop' | 'material' | 'tileset' | 'map'
+export type AssetKind = 'character' | 'item' | 'prop' | 'material' | 'tileset' | 'wall' | 'map'
 export const ITEM_SIZES = [16, 24, 32, 48] as const
 export type ItemSize = (typeof ITEM_SIZES)[number]
 
@@ -21,6 +21,7 @@ export const ASSET_KINDS = [
   { id: 'prop', label: '프롭', examples: '나무, 돌, 상자, 집', ready: true },
   { id: 'material', label: '재질', examples: '철판, 천, 풀, 돌바닥', ready: true },
   { id: 'tileset', label: '타일셋', examples: '풀↔흙 경계, 벽', ready: true },
+  { id: 'wall', label: '벽 세트', examples: '석벽, 목재 벽, 서가 벽', ready: true },
   { id: 'map', label: '맵', examples: '마을, 숲', ready: true }
 ] as const satisfies readonly KindCard[]
 
@@ -54,6 +55,7 @@ export const KIND_POLICY: Readonly<Record<ReadyAssetKind, KindPolicy>> = {
   prop: { usesGameTileSize: true, noOutline: null, usesEquipment: true, descriptionLimit: null, gridRule: '격자는 차지하는 칸과 위쪽 여유로 정합니다.', finishStepId: '05-prop' },
   material: { usesGameTileSize: true, noOutline: PATTERN_OUTLINE, usesEquipment: false, descriptionLimit: null, gridRule: '격자는 한 칸 크기의 두 배로 정합니다.', finishStepId: '05-material' },
   tileset: { usesGameTileSize: true, noOutline: PATTERN_OUTLINE, usesEquipment: false, descriptionLimit: null, gridRule: '격자는 경계 구성과 한 칸 크기로 정합니다.', finishStepId: '05-tileset' },
+  wall: { usesGameTileSize: true, noOutline: '벽 조각은 외곽선 없이 그립니다.', usesEquipment: false, descriptionLimit: null, gridRule: '격자는 벽 높이와 조각 구성으로 정합니다.', finishStepId: '05-wall' },
   map: { usesGameTileSize: true, noOutline: '맵은 외곽선 없이 그립니다.', usesEquipment: false, descriptionLimit: { max: 2000, message: '맵 설명은 2000자 안으로 적으세요.' }, gridRule: '격자는 맵의 가로·세로 칸 수로 정합니다.', finishStepId: '05-map' }
 }
 
@@ -78,12 +80,29 @@ export interface GameMakeFile {
   version: 1
   view: CameraView
   tileSize?: number
+  characterHeightRatio?: number
 }
 
 export const DEFAULT_TILE_SIZE = 16
 export const validTileSize = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 8 && value <= 64
 export const hasOddQuarterTileSize = (view: unknown, tileSize: number): boolean => view === 'quarter' && tileSize % 2 !== 0
 export const QUARTER_TILE_SIZE_MESSAGE = '쿼터뷰의 한 칸 크기는 짝수로 정하세요.'
+
+export const validCharacterHeightRatio = (value: unknown): value is number =>
+  typeof value === 'number' && value > 0 && Number.isSafeInteger(value * 4)
+export const TEMPLATE_HUMAN_HEIGHT = 64
+export const SMALL_CHARACTER_HEIGHT_NOTICE = '키가 작으면 부위를 움직일 때 관절 이음이 벌어질 수 있습니다. 06 회전 점검에서 확인하세요.'
+export const formatHeightRatio = (height: number, tileSize: number): string =>
+  `${new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 }).format(height / tileSize)}배`
+export const evenCharacterHeight = (height: number): number => Math.round(height / 2) * 2
+// The smallest biped's joints must fit in separate pixels and the largest must fit in a 256px drawing.
+export const MAX_HUMAN_HEIGHT = 113.75
+export const validHumanHeight = (height: unknown): height is number => typeof height === 'number' && height >= 12 && height <= MAX_HUMAN_HEIGHT
+
+export function characterHeightProblem(tileSize: number, ratio: number): string | null {
+  if (!validCharacterHeightRatio(ratio)) return '캐릭터 기준 키는 0.25배 단위의 양수로 정하세요.'
+  return validHumanHeight(tileSize * ratio) ? null : '사람 기준 키가 12–113.75px가 되도록 배수를 정하세요.'
+}
 
 /** A game without _game.json: the side view, which every character so far was drawn in. */
 export const DEFAULT_GAME_MAKE: GameMakeFile = { version: 1, view: 'side' }

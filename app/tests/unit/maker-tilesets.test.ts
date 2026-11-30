@@ -271,7 +271,7 @@ describe('finished material references and tileset use cases', () => {
     expect(parseDecisions(decisions).ok).toBe(true)
     expect(decisions.decisions.at(-1)).toMatchObject({ step: '05-tileset', kind: 'fix', edits: { tiles: [0, 15] } })
     const merged = mergeJob(store.readManifest(CHAR), store.readStatus(CHAR), decisions, NOW, 'tileset')
-    expect(stageTask(currentStage(makerStages(merged, NOW)))).toBe('수정 요청을 저장했습니다. 아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요')
+    expect(stageTask(currentStage(makerStages(merged, NOW)))).toBe('수정 요청을 저장했습니다. 실행을 눌러 다음 단계를 시작하세요')
   })
 
   it('saves the separate lower tile as a 47-layout fix', () => {

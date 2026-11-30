@@ -3,7 +3,7 @@ import type { CharacterSpecFile, SpecFile } from './files'
 import rules from '../rules/workflowRules.json'
 import { kindOf, type ReadyAssetKind } from './kinds'
 
-export type StepId = '01-design' | '02-pixel' | '03-clean' | '04-touch' | '05-joints' | '06-parts' | '05-item' | '05-prop' | '05-material' | '05-tileset' | '05-map'
+export type StepId = '01-design' | '02-pixel' | '03-clean' | '04-touch' | '05-joints' | '06-parts' | '05-item' | '05-prop' | '05-material' | '05-tileset' | '05-wall' | '05-map'
 export type StepState = 'pending' | 'running' | 'needs_review' | 'done' | 'failed'
 export type FixType = 'joints' | 'cells' | 'grip' | 'prop' | 'material' | 'tileset' | 'map'
 /**
@@ -124,6 +124,12 @@ const STEP_DEFS: Readonly<Record<StepId, StepDef>> = {
     failureRedo: pictureRedo('05-tileset'),
     reviewTask: '검사 결과를 확인하세요. 이웃 경계만 실패했다면 이유를 적고 확정하거나 고칠 타일을 보내세요'
   },
+  '05-wall': {
+    ...step('05-wall', '벽 세트 저장', '마무리', false, '확정한 픽셀 그림으로 벽 조각을 다시 자릅니다.'),
+    confirmMessage: '크기·색·윤곽·이음·Aseprite 검사를 통과한 뒤 확정하세요.',
+    failureRedo: pictureRedo('05-wall'),
+    reviewTask: '견본 방에서 벽의 이음과 인물 가림을 확인하세요'
+  },
   '05-map': {
     ...step('05-map', '배치 초안', '배치 초안', false, '칠한 칸과 옮긴 프롭을 보존합니다. 에이전트가 적은 이유에 맞춰 프롭이나 칸을 바꿉니다.'),
     confirmMessage: '크기·지형·프롭 검사를 통과한 뒤 확정하세요.',
@@ -154,10 +160,11 @@ export const ITEM_STEPS = stepsFor('item')
 export const PROP_STEPS = stepsFor('prop')
 export const MATERIAL_STEPS = stepsFor('material')
 export const TILESET_STEPS = stepsFor('tileset')
+export const WALL_STEPS = stepsFor('wall')
 export const MAP_STEPS = stepsFor('map')
 /** Rooms created in the editor begin directly at placement. */
 export const ROOM_STEPS: readonly StepDef[] = (rules.roomSteps as readonly StepId[]).map((id) => STEP_DEFS[id])
-export const KIND_STEPS: Readonly<Record<ReadyAssetKind, readonly StepDef[]>> = { character: STEPS, item: ITEM_STEPS, prop: PROP_STEPS, material: MATERIAL_STEPS, tileset: TILESET_STEPS, map: MAP_STEPS }
+export const KIND_STEPS: Readonly<Record<ReadyAssetKind, readonly StepDef[]>> = { character: STEPS, item: ITEM_STEPS, prop: PROP_STEPS, material: MATERIAL_STEPS, tileset: TILESET_STEPS, wall: WALL_STEPS, map: MAP_STEPS }
 export const SUPPORTED_STEP_ORDERS = [...Object.values(KIND_STEPS), PICTURE_STEPS, ROOM_STEPS]
 
 /** The old one-step joints-and-parts request (05-split): its files are refused with OLD_REQUEST, never read as steps. */

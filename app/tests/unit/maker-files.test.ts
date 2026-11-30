@@ -224,6 +224,8 @@ describe('parse*', () => {
     expect(parseCandidatePreview({ ...preview, height: null, targetHeight: null, block: null })).toEqual({ ...preview, height: null, targetHeight: null, block: null })
     const checks = [{ id: 'alpha', ok: false, detail: '면은 불투명, 마름모 밖은 투명이 아님', candidate: '01-design/design-v2.png', issues: [{ tile: 0 }, { tile: 3 }] }]
     expect(parseCandidatePreview({ ...preview, checks })).toEqual({ ...preview, checks })
+    const wallOutline = { repairable: true }
+    expect(parseCandidatePreview({ ...preview, wallOutline })).toEqual({ ...preview, wallOutline })
     // A malformed colour drops only itself: the preview and its reasons stay readable (U2 review P2-2).
     expect(parseCandidatePreview({ ...preview, checks: [{ ...checks[0], issues: [{ tile: 0, color: 'brown' }], candidate: null }] }))
       .toEqual({ ...preview, checks: [{ id: 'alpha', ok: false, detail: '면은 불투명, 마름모 밖은 투명이 아님', issues: [{ tile: 0 }] }] })

@@ -1308,3 +1308,59 @@ def test_cli_preview_draws_actor_behind_and_in_front_of_wall(wall_map):
         decide(d, "redo")
         assert map_tool.run(d, walls=[["gray_wall", 2, 2, 2, 2]]) == 0
         assert probe() == expected
+
+
+def test_first_redo_of_legacy_room_carries_props_without_working_placement(map_dir):
+    finished_prop(map_dir)
+    settings(map_dir, {**SETTINGS, "props": ["tree"]})
+    base(map_dir)
+    assert map_tool.run(map_dir, [{"name": "tree", "x": 2, "y": 2}]) == 0
+    decide(map_dir, "confirm")
+    status.prepare(map_dir)
+    before = read(map_dir / "map.json")["props"]
+    assert before
+    (map_dir / "05-map/placement.json").unlink()
+
+    decide(map_dir, "redo")
+    assert status.prepare(map_dir)["next"] == "05-map"
+    assert map_tool.run(map_dir) == 0
+    assert read(map_dir / "map.json")["props"] == before
+
+
+def test_redo_preserves_user_files_named_like_legacy_archive_internals(map_dir):
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    decide(map_dir, "confirm")
+    status.prepare(map_dir)
+    stage = map_dir / "05-map"
+    (stage / "map-archive.json").write_text("my notes")
+    (stage / "outputs").mkdir()
+    (stage / "outputs/map.json").write_text("my draft")
+    before = (map_dir / "map.json").read_bytes()
+
+    decide(map_dir, "redo")
+    assert status.prepare(map_dir)["next"] == "05-map"
+    archive = stage / "_attempt-1"
+    assert (archive / "map-archive.json").read_text() == "my notes"
+    assert (archive / "outputs/map.json").read_text() == "my draft"
+    assert (archive / "_attempt-outputs/map.json").read_bytes() == before
+    assert read(archive / "_attempt-map-archive.json")["outputs"]
+
+
+def test_redo_checks_all_archive_destinations_before_moving(map_dir):
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    decide(map_dir, "confirm")
+    status.prepare(map_dir)
+    stage = map_dir / "05-map"
+    existing = stage / "_attempt-1/_attempt-outputs/map.json"
+    existing.parent.mkdir(parents=True)
+    existing.symlink_to("missing")
+    (stage / "my-notes.txt").write_text("my draft")
+    paths = [stage / "placement.json", stage / "my-notes.txt", map_dir / "map.json", map_dir / "map-preview.png"]
+    before = [path.read_bytes() for path in paths]
+
+    decide(map_dir, "redo")
+    assert "보관" in (status.prepare(map_dir)["stop"] or "")
+    assert [path.read_bytes() for path in paths] == before
+    assert existing.is_symlink()

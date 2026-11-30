@@ -20,7 +20,7 @@
 | 소품 `05-prop` | 루트 `<이름>.png`, `prop.json`, `<이름>.aseprite` → 게임 루트의 같은 파일명 | 완성 그림, 기준점·충돌 정보, 편집본 | 단계 검사 기록 |
 | 재질 `05-material` | 루트 `tiles.png`, `material.json` → 게임 루트의 같은 파일명 | 완성 타일, 재질 정보 | `05-material/tiles.png`, 검사 기록, 지난 시도 |
 | 타일셋 `05-tileset` | 루트 `tiles.png`, `lower.png`, `tileset.json`, `tiles.aseprite` → 게임 루트의 같은 파일명 | 완성 타일과 하단 그림, 타일셋 정보, 편집본 | `05-tileset/tiles.png`, `05-tileset/lower.png`, `harmonize.json`, `_stale-0054/` |
-| 맵 `05-map` | 루트 `map-preview.png`, `map.json` → 게임 루트의 같은 파일명 | 맵 미리보기, 배치 결과 | `05-map/placement.json`, 검사 기록. 맵이 사용하는 타일셋은 원래 에셋이 관리한다. |
+| 맵 `05-map` | 루트 `map.json`, `map-ground.png`, `map-preview.png` → 게임 루트의 같은 파일명 | 배치 결과, 바닥 그림, 맵 미리보기 | `05-map/placement.json`, 검사 기록. 타일셋은 원래 에셋이 관리하고 `generated/rooms/`의 확인 장면은 Godot 애드온이 관리한다. |
 
 표의 파일과 확정 상태를 함께 검사한다. 필요한 파일이 빠졌거나 마지막 단계의 `outputs`가 비었으면 불완전한 결과로 멈춘다. 반대로 `outputs`에 이름이 실렸다는 이유만으로 검토 그림을 설치하지 않는다. `04-touch/base.aseprite`처럼 앱이 경로를 정해 여는 필수 편집본은 출력 목록에 따로 적히지 않아도 검사한다. `06-parts`의 `<부위>`는 `rig.json`의 `slots[].part`에서 구한다. `null` 슬롯에는 부위 파일이 필요하지 않다. [기준 그림 복사](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/transfer.ts:209) · [등록 편집본을 여는 경로](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/aseprite.ts:44) · [슬롯 검증](/Users/iyeonghyeon/agent-lab/game-workbench/tools/make/rig2d.py:63) · [정적 에셋의 사용처](/Users/iyeonghyeon/agent-lab/game-workbench/docs/asset-layout.md:49)
 
@@ -67,6 +67,8 @@
 3. **옛 기록에 없는 표준 루트 파일은 역할로 대조한다.** 유효한 v1이 바로 그 등록 폴더를 가리키고, 2.1절에서 제작 원본과 게임 목적지가 하나로 정해지며, 현재 확정 제작본과 게임의 일반 파일이 바이트까지 같으면 자동 인수한다. 결과 화면에 경로와 근거를 보여 준다. 최초 등록 코드가 쓰던 자리까지 확인하는 규칙이다. 아무 폴더에서 같은 해시를 찾거나, 같은 내용의 `parts/extra.json`에 권한을 주는 규칙으로 확장하지 않는다. [기존 최초 등록의 폴더·출력 처리](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/transfer.ts:188)
 4. **이미 다시 만든 에셋은 과거 원본을 확인한다.** 현재 제작본이 게임 파일과 다르면 해당 등록 시점의 `_attempt-N` 보관본을 후보로 제시한다. 역할, 원래 경로, 시도와 등록의 대응, 게임 해시가 확인된 후보만 사용자가 인수할 수 있다. 보관 과정에서 basename만 남을 수 있어 `tiles.png`라는 이름이나 수정 시각만으로 고르지 않는다. 근거가 부족하면 기존 파일을 보존하고 자동 교체를 막는다. v1 자체가 없는 폴더도 제작본과 게임 경로를 사람이 먼저 연결해야 한다. [지난 시도의 파일 보관 방식](/Users/iyeonghyeon/agent-lab/game-workbench/tools/make/status.py:174) · [루트 해시 없는 재제작 사례](/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/reviews/T2-rereview-astra.md:25)
 5. **쓰기 직전에 다시 대조한다.** 이전 작업이 영구히 추가하는 파일은 제작 쪽 `registered-v2.json`과 게임 쪽 `.workbench-registration`이다. 기존 그림, 편집본, `asset.json`, v1 원본에는 쓰지 않는다. 도중 종료는 4절 일지로 복구한다. 이전과 실제 변경 등록은 별개 작업이며, 해당 종류의 재등록까지 가능한 빌드에서만 이전을 연다.
+
+먹물 서고의 기존 v1 맵은 `map.json`과 `map-preview.png`를 대조해 인수한다. 바닥 그림은 새로 확정한 v2 맵을 다시 넣을 때 설치한다.
 
 ### 3.3. 기존 `asset.json`에서 자동 칸을 정하는 방법
 

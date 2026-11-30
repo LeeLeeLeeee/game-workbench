@@ -1,3 +1,4 @@
+import { isWallSettings, type WallSettings } from './wall'
 // File contract under <game>/art/make/ (architecture §4). Each file has one writer; the agent's tools read the same
 // shapes (fixtures in tests/unit/fixtures/maker). parse* take what JSON.parse returned and give the shape or Problems.
 import { isRecord } from '../validators'
@@ -19,7 +20,7 @@ import {
   type StoredBone,
   type StoredSkeleton
 } from './skeleton3d'
-import { CAMERA_VIEW_IDS, ITEM_SIZES, isReadyAssetKind, kindOf, validTileSize, type CameraView, type GameMakeFile, type ItemSize, type ReadyAssetKind } from './kinds'
+import { CAMERA_VIEW_IDS, DEFAULT_TILE_SIZE, ITEM_SIZES, characterHeightProblem, isReadyAssetKind, kindOf, validCharacterHeightRatio, validHumanHeight, validTileSize, type CameraView, type GameMakeFile, type ItemSize, type ReadyAssetKind } from './kinds'
 import { isPropFix, isPropSettings, type PropFix, type PropSettings } from './prop'
 import { isMaterialFix, isMaterialSettings, type MaterialFix, type MaterialSettings } from './material'
 import { isTilesetFix, isTilesetSettings, type TilesetFix, type TilesetSettings } from './tileset'
@@ -115,12 +116,18 @@ export interface ItemSpecFile extends SpecBase {
   item: ItemSettings
 }
 
+export interface WallSpecFile extends SpecBase {
+  kind: 'wall'
+  wall: WallSettings
+}
+
 export interface SpecByKind {
   character: CharacterSpecFile
   item: ItemSpecFile
   prop: PropSpecFile
   material: MaterialSpecFile
   tileset: TilesetSpecFile
+  wall: WallSpecFile
   map: MapSpecFile
 }
 export interface PropSpecFile extends SpecBase {
@@ -322,6 +329,7 @@ export interface CandidatePreview {
   clusters?: { isolated: number; mean: number; warning: boolean } | null
   /** The dry run's checks with where they failed (U-format); missing in old previews. */
   checks?: StepCheck[]
+  wallOutline?: { file?: string; repairable: boolean }
 }
 
 /** 그림체 참고 copied in by 요청 저장 (spec.styleRef), relative to the asset folder; gen.sh attaches it after the kind's reference. */
@@ -439,7 +447,7 @@ const isQuat = (v: unknown): v is Quat =>
 /** radius and partOf may be missing (files from before them); withFilledSkeleton fills them. */
 const isSkeleton = shape<StoredSkeleton>({
   body: oneOf(BODY_KINDS),
-  from: shape<Skeleton['from']>({ template: oneOf(TEMPLATE_IDS), preset: nullable(isStr) }),
+  from: shape<Skeleton['from']>({ template: oneOf(TEMPLATE_IDS), preset: nullable(isStr), humanHeight: optional(validHumanHeight) }),
   bones: arrayOf(
     shape<StoredBone>({
       name: isStr,
@@ -576,6 +584,9 @@ export const SPEC_PARSERS: { [K in ReadyAssetKind]: (v: unknown) => Result<SpecB
   tileset: (v: unknown): Result<TilesetSpecFile> => parseFile<TilesetSpecFile>(upgradeMustKeep(v), {
     ...specFields, kind: oneOf(['tileset'] as const), tileset: (settings: unknown) => isTilesetSettings(settings, true)
   }),
+  wall: (v: unknown): Result<WallSpecFile> => parseFile<WallSpecFile>(upgradeMustKeep(v), {
+    ...specFields, kind: oneOf(['wall'] as const), wall: isWallSettings
+  }),
   map: (v: unknown): Result<MapSpecFile> => parseFile<MapSpecFile>(upgradeMustKeep(v), {
     ...specFields, kind: oneOf(['map'] as const), map: isMapSettings
   })
@@ -658,7 +669,8 @@ const isCandidatePreview = shape<CandidatePreview>({
   problems: arrayOf(isStr),
   density: optional(nullable(shape<NonNullable<CandidatePreview['density']>>({ target: isNum, recovered: isNum, ratio: isNum, warning: isBool }))),
   clusters: optional(nullable(shape<NonNullable<CandidatePreview['clusters']>>({ isolated: isNum, mean: isNum, warning: isBool }))),
-  checks: optional(arrayOf(isStepCheck))
+  checks: optional(arrayOf(isStepCheck)),
+  wallOutline: optional(shape<NonNullable<CandidatePreview['wallOutline']>>({ file: optional(isStr), repairable: isBool }))
 })
 
 /** A candidate's preview.json as JSON.parse returned it; null when it is missing, newer or of another shape. */
@@ -676,7 +688,14 @@ export const parsePresetShape = (v: unknown): Result<PresetFile> =>
 
 export const parsePreset = (v: unknown): Result<PresetFile> => withSkeleton(parsePresetShape(v))
 
-export const parseGameMake = (v: unknown): Result<GameMakeFile> => parseFile<GameMakeFile>(v, { version: VERSION, view: oneOf(CAMERA_VIEW_IDS), tileSize: optional(validTileSize) })
+export function parseGameMake(v: unknown): Result<GameMakeFile> {
+  const file = parseFile<GameMakeFile>(v, {
+    version: VERSION, view: oneOf(CAMERA_VIEW_IDS), tileSize: optional(validTileSize), characterHeightRatio: optional(validCharacterHeightRatio)
+  })
+  if (!file.ok || file.value.characterHeightRatio === undefined) return file
+  const problem = characterHeightProblem(file.value.tileSize ?? DEFAULT_TILE_SIZE, file.value.characterHeightRatio)
+  return problem === null ? file : fail([{ field: 'characterHeightRatio', message: problem }])
+}
 
 export const parsePose = (v: unknown): Result<PoseFile> =>
   parseFile<PoseFile>(v, { version: VERSION, name: isStr, label: isStr, body: oneOf(BODY_KINDS), pose: recordOf(isQuat) })

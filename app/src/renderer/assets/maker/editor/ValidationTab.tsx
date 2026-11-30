@@ -10,6 +10,7 @@ interface ValidationProps {
   problems: { mark: string; problem: CheckProblem }[]
   side: SideSkeleton
   parts: boolean
+  quarter: boolean
   locked: boolean
   hidden: boolean
   /** A bone named in a problem: picked, with 선택한 뼈 open. */
@@ -19,7 +20,7 @@ interface ValidationProps {
   preset: { save: () => void; message: string | null }
 }
 
-export function ValidationTab({ problems, side, parts, locked, hidden, goTo, groundAll, preset }: ValidationProps) {
+export function ValidationTab({ problems, side, parts, quarter, locked, hidden, goTo, groundAll, preset }: ValidationProps) {
   return (
     <section aria-labelledby="mk-check-h" className="mk-group-box mk-tab-panel" hidden={hidden}>
       <h2 id="mk-check-h" className="eyebrow">
@@ -63,7 +64,7 @@ export function ValidationTab({ problems, side, parts, locked, hidden, goTo, gro
         ))}
       </ul>
       <div className="mk-side">
-        <span className="eyebrow">그림 AI에 보내는 그림</span>
+        <span className="eyebrow">{quarter ? '옆모습으로 뼈대 확인' : '그림 AI에 보내는 그림'}</span>
         <StickCanvas skeleton={side} box={272} label={`옆에서 본 뼈대 그림. 캔버스 ${side.canvas[0]}×${side.canvas[1]}, 바닥 ${side.groundY}.`} />
         <p className="caption">
           옆에서 본 모습을 실제 크기로 그린 것 · {side.canvas[0]}×{side.canvas[1]}px

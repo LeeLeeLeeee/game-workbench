@@ -8,6 +8,7 @@ import { Button } from '../../ui'
 import { PropOutput } from './PropOutput'
 import { MaterialOutput } from './MaterialOutput'
 import { TilesetOutput } from './TilesetOutput'
+import { WallOutput } from './WallOutput'
 import { MapOutput } from './MapOutput'
 
 export interface FinalOutputProps<K extends ReadyAssetKind = ReadyAssetKind> {
@@ -95,10 +96,11 @@ export const FINAL_OUTPUTS: { [K in ReadyAssetKind]: ComponentType<FinalOutputPr
   prop: PropOutput,
   material: MaterialOutput,
   tileset: TilesetOutput,
+  wall: WallOutput,
   map: MapOutput
 }
 
-export const OUTPUT_BACKDROPS: Record<ReadyAssetKind, boolean> = { character: true, item: true, prop: true, material: false, tileset: false, map: false }
+export const OUTPUT_BACKDROPS: Record<ReadyAssetKind, boolean> = { character: true, item: true, prop: true, material: false, tileset: false, wall: false, map: false }
 
 export function FinalOutput(props: FinalOutputProps) {
   // The spec discriminator selects the component and its matching view type.

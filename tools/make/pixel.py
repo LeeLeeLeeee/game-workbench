@@ -37,6 +37,7 @@ import fcntl
 import hashlib
 import json
 import math
+import os
 import shlex
 import sys
 from collections.abc import Sequence
@@ -76,7 +77,7 @@ def load_rgba(path):
 
 
 def load_design(path, kind):
-    if kind not in ("tileset", "map"):
+    if kind not in ("tileset", "map", "wall"):
         return load_rgba(path), None
     data = path.read_bytes()
     return load_rgba(BytesIO(data)), hashlib.sha256(data).hexdigest()
@@ -806,6 +807,9 @@ def convert(spec, skeleton, source, offset=None):
     import quality  # quality imports this module
     kind = spec.get("kind", "character")
     colors = spec["criteria"]["palette"]["colors"]
+    if kind == "wall":
+        from kinds.wall import normalize
+        return normalize(source, spec["wall"], colors)
     material, tileset, character = kind == "material", kind == "tileset", kind == "character"
     target = character_height(skeleton) if character else None
     line = darkest(colors) if not (material or tileset) and spec["criteria"]["outline"] == "darkest" else None
@@ -947,15 +951,25 @@ def save_tileset_postprocess(d, path, source_size, source_hash, postprocess, com
     return record, metadata
 
 
-def run(d, offset=None, box=None):
+def run(d, offset=None, box=None, touch_outline=None):
     d = Path(d)
-    _, spec, skeleton, st, _ = status.load(d)
+    _, spec, skeleton, st, decisions = status.load(d)
+    if touch_outline is not None:
+        rec = st["steps"]["02-pixel"]
+        pending = {decision["id"] for decision in decisions} - {i for step in st["steps"].values() for i in step["handled"]}
+        if (spec.get("kind") != "wall" or rec["state"] != "failed" or rec["attempt"] != touch_outline
+                or st["steps"]["01-design"]["state"] != "done" or st["steps"]["03-clean"]["state"] != "pending"
+                or not rec.get("inputs") or status.changed_inputs(d, rec) or pending):
+            raise status.Stop("지금 결과는 손질로 넘길 수 없습니다. 픽셀 그림을 다시 열어 확인하세요.")
     if box is not None and spec.get("kind") != "map":
         print("--box는 맵의 마름모 영역에만 씁니다.")
         return 1
-    status.start(d, STEP)
+    if touch_outline is None:
+        status.start(d, STEP)
     design = st["steps"]["01-design"]["outputs"]
     if not design:
+        if touch_outline is not None:
+            raise status.Stop("고른 디자인이 없습니다.")
         status.finish(d, STEP, "failed", message="고른 디자인이 없습니다. 디자인을 다시 요청하세요.", cause="design")
         return 1
     colors = spec["criteria"]["palette"]["colors"]
@@ -995,6 +1009,8 @@ def run(d, offset=None, box=None):
                               {"id": "palette", "ok": True, "detail": "팔레트 색으로 변환 · 빈 칸 없음"}])
         return 0
     r = convert(spec, skeleton, source, offset)
+    if touch_outline is not None and not r.get("repairable"):
+        raise status.Stop("손질로 넘길 수 없는 문제가 있습니다. 디자인을 다시 요청하세요.")
     out = d / STEP
     out.mkdir(exist_ok=True)
     # Keep diagnostics even when placement fails. These never alter the selected design or skeleton.
@@ -1018,9 +1034,22 @@ def run(d, offset=None, box=None):
     placed, (w, h) = r["placed"], r["size"]
     Image.fromarray(placed).save(out / "pixel.png")
     Image.fromarray(placed).resize((w * 4, h * 4), Image.NEAREST).save(out / "pixel-4x.png")
-    status.finish(d, STEP, "done" if r["ok"] else "failed", [{"file": f"{STEP}/pixel.png", "label": "픽셀 그림"}], [], r["checks"],
-                  r["message"], cause=r["cause"])
-    if not r["ok"]:
+    outputs = [{"file": f"{STEP}/pixel.png", "label": "픽셀 그림"}]
+    if r.get("outline") is not None:
+        Image.fromarray(r["outline"]).save(out / "wall-outline.png")
+        outputs.append({"file": f"{STEP}/wall-outline.png", "label": "윤곽이 다른 칸"})
+    checks = r["checks"]
+    if r.get("repairable") and touch_outline is None:
+        checks = [*checks, {"id": "wallTouch", "ok": True, "detail": "표시된 조각을 손질로 넘길 수 있음"}]
+    if touch_outline is not None:
+        note = " ".join(check["detail"] for check in checks if check["id"] in ("wallWidth", "wallOutline"))
+        checks = [check for check in checks if check["ok"]]
+        checks.append({"id": "wallTouch", "ok": True, "detail": note})
+    completed = r["ok"] or touch_outline is not None
+    status.finish(d, STEP, "done" if completed else "failed", outputs, [], checks,
+                  "사용자가 조각 손질을 선택했습니다. " + note if touch_outline is not None else r["message"],
+                  cause=None if completed else r["cause"], input_hashes={str(path): source_hash} if spec.get("kind") == "wall" else None)
+    if not completed:
         return 1
     if "03-clean" not in st["steps"]:
         return 0
@@ -1067,6 +1096,15 @@ def preview(d, candidate, box=None):
                           problems=[c["detail"] for c in r["checks"] if not c["ok"] or c.get("severity") == "warning" and c["id"] == "feet"])
             if feet:
                 report["feet"] = {"expected": feet["expected"], "seen": feet["seen"], "warning": feet["severity"] == "warning"}
+        if spec.get("kind") == "wall":
+            outline = d / path.with_suffix(".outline.png")
+            if r.get("outline") is None:
+                outline.unlink(missing_ok=True)
+                if r.get("repairable"):
+                    report["wallOutline"] = {"repairable": True}
+            else:
+                Image.fromarray(r["outline"]).save(outline)
+                report["wallOutline"] = {"file": path.with_suffix(".outline.png").as_posix(), "repairable": r["repairable"]}
         if spec.get("kind") == "tileset":
             checks = r["failure"]["checks"] if r["failure"] else r["checks"]
             report["checks"] = [{**check, "candidate": path.as_posix()} for check in checks]
@@ -1100,7 +1138,18 @@ if __name__ == "__main__":
     ap.add_argument("--offset", nargs=2, type=int, metavar=("X", "Y"), help="재질의 논리 격자에서 잘라낼 타일의 왼쪽 위 위치")
     ap.add_argument("--box", nargs=4, type=int, metavar=("X", "Y", "W", "H"), help="맵 컨셉에서 마름모를 감싸는 상자 (원본 픽셀)")
     ap.add_argument("--preview", metavar="CANDIDATE", help="디자인 후보 하나로 02를 미리 해 보고 <후보>.preview.json을 씁니다 (상태·02-pixel 그대로)")
+    ap.add_argument("--touch-outline", type=int, metavar="ATTEMPT", help="앱에서 고른 벽 윤곽 손질을 진행합니다.")
     args = ap.parse_args()
+    if args.touch_outline is not None:
+        try:
+            directory = os.open(args.char_dir, os.O_RDONLY)
+            try:
+                fcntl.flock(directory, fcntl.LOCK_EX)
+                sys.exit(run(args.char_dir, touch_outline=args.touch_outline))
+            finally:
+                os.close(directory)
+        except (OSError, status.Stop) as error:
+            sys.exit(str(error))
     if args.preview:
         sys.exit(preview(args.char_dir, args.preview, args.box))
     sys.exit(run(args.char_dir, args.offset, args.box))

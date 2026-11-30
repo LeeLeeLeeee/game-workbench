@@ -203,7 +203,7 @@ describe('notes', () => {
   })
   it('counts the patched cells by reason, lists what must stay and opens the review sheets in a panel', () => {
     const image = vi.fn((file: string, caption: string) => `${caption}:${file}`)
-    const notes = (): Element => { h.cursor = 0; return TouchNotes({ review: REVIEW, image }) as Element }
+    const notes = (): Element => { h.cursor = 0; return TouchNotes({ kind: 'character', review: REVIEW, image }) as Element }
     expect(textOf(notes())).toContain('고친 칸 3개')
     expect(textOf(notes())).toContain('눈을 2px로 · 2칸')
     expect(textOf(notes())).toContain('꼭 남길 디테일 (0/1)')
@@ -213,7 +213,7 @@ describe('notes', () => {
     ;(elements(notes()).find((e) => e.type === 'button')!.props.onClick as () => void)()
     expect(elements(notes()).some((e) => e.type === 'floating-panel')).toBe(true)
     expect(image.mock.calls.map(([, caption]) => caption)).toEqual(['1배 · 어두운 바탕', '4배 · 밝은 바탕'])
-    expect(textOf(TouchNotes({ review: { ...REVIEW, patches: { count: 0, reasons: [] }, comparisons: [], mustKeep: [] }, image }))).toBe('실루엣만으로 무엇인지 읽히나요? · 흑백에서 얼굴이 몸과 갈리나요? · 빛이 한쪽에서 오나요?손질 단계에서 고친 칸 없음')
+    expect(textOf(TouchNotes({ kind: 'character', review: { ...REVIEW, patches: { count: 0, reasons: [] }, comparisons: [], mustKeep: [] }, image }))).toBe('실루엣만으로 무엇인지 읽히나요? · 흑백에서 얼굴이 몸과 갈리나요? · 빛이 한쪽에서 오나요?손질 단계에서 고친 칸 없음')
   })
 })
 
@@ -349,7 +349,7 @@ describe('map review handoff', () => {
   it('shows the agent turn and Run on the 02 tab immediately after saving a redo', () => {
     view = mapView(true)
     render('decision')
-    expect(head()).toMatchObject({ word: '멈춤', rest: expect.stringContaining('다시 요청을 저장했습니다') })
+    expect(head()).toMatchObject({ word: '실행 기다림', rest: expect.stringContaining('다시 요청을 저장했습니다') })
     expect(buttons()).toContain('실행')
   })
 
@@ -359,7 +359,7 @@ describe('map review handoff', () => {
       state: 'succeeded', stopping: false, startedAt: new Date(Date.parse(NOW) - 2000).toISOString(),
       endedAt: new Date(Date.parse(NOW) - 1000).toISOString(), exitCode: 0, activity: '', reason: null, denied: [] }
     render('decision')
-    expect(head()).toMatchObject({ word: '멈춤', rest: expect.stringContaining('다음에 내가 할 일: 배치 초안') })
+    expect(head()).toMatchObject({ word: '실행 기다림', rest: expect.stringContaining('다음에 내가 할 일: 배치 초안') })
     expect(buttons()).toContain('실행')
   })
 })

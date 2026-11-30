@@ -7,7 +7,7 @@ import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { registerMake } from '../../src/main/assets/transfer'
 import { createMakeStore } from '../../src/main/maker/store'
-import { createAsset } from '../../src/main/maker/usecases'
+import { createAsset, saveGameMake } from '../../src/main/maker/usecases'
 import { assetOverview } from '../../src/main/assets/overview'
 import { createTodo } from '../../src/main/todo'
 import { defaultTargets } from '../../src/main/targets'
@@ -30,6 +30,7 @@ const starts: Record<ReadyAssetKind, SpecStart> = {
   prop: { kind: 'prop', prop: { footprint: [1, 1], tileSize: 16, heightAllowance: 2, shadow: false } },
   material: { kind: 'material', material: { tileSize: 16, repeat: 'both', variants: 1 } },
   tileset: { kind: 'tileset', tileset: { tileSize: 16, view: 'side', layout: 16, upper: { source: 'words', description: '풀' }, lower: { source: 'words', description: '흙' } } },
+  wall: { kind: 'wall', wall: { tileSize: 32, view: 'quarter', height: 2, layout: 6 } },
   map: { kind: 'map', map: { size: [8, 8], tileSize: 16, view: 'side', tilesets: [], props: [], description: '마을' } }
 }
 let game = ''
@@ -90,11 +91,13 @@ describe('real-file asset overview classification and identity', () => {
         expect(byName.get(row.char)?.task).toBe(row.task); checked++
       }
     }
-    expect(checked).toBe(5_800)
+    expect(checked).toBe(6_800)
   }, 60_000)
-  it('includes unsent assets of all six kinds only as drafts, not todo', () => {
-    for (const kind of READY_ASSET_KINDS) expect(createAsset(createMakeStore(game), `draft_${kind}`, starts[kind], OLD).ok).toBe(true)
-    expect(overview().makes.map((r) => r.state)).toEqual(Array(6).fill('draft'))
+  it('includes unsent assets of all ready kinds only as drafts, not todo', () => {
+    const store = createMakeStore(game)
+    expect(saveGameMake(store, 'quarter', 32).ok).toBe(true)
+    for (const kind of READY_ASSET_KINDS) expect(createAsset(store, `draft_${kind}`, starts[kind], OLD).ok).toBe(true)
+    expect(overview().makes.map((r) => r.state)).toEqual(Array(READY_ASSET_KINDS.length).fill('draft'))
     expect(todoList('g', game, '/repo', () => null, NOW).items).toHaveLength(0)
   })
   it.each(['spec.json', 'status.json', 'requests/manifest.json', 'decisions.json'])('isolates broken %s and retains healthy siblings', (file) => {

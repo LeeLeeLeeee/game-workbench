@@ -7,5 +7,6 @@
   "prop": [["01-design", "02-pixel", "03-clean", "04-touch", "05-prop"]],
   "material": [["01-design", "02-pixel", "03-clean", "04-touch", "05-material"]],
   "tileset": [["01-design", "02-pixel", "03-clean", "04-touch", "05-tileset"]],
+  "wall": [["01-design", "02-pixel", "03-clean", "04-touch", "05-wall"]],
   "map": [["01-design", "02-pixel", "05-map"], ["05-map"]]
 }

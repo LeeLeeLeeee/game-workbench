@@ -202,7 +202,7 @@ COMPARISON_KEYS = {"character": lambda spec: ("character",),
                                          spec.get("prop", {}).get("heightAllowance"), spec.get("prop", {}).get("view")),
                    "material": lambda spec: ("material", spec["material"]["tileSize"], spec["material"]["repeat"],
                                              spec["material"]["variants"], spec["material"].get("view")),
-                   "tileset": lambda spec: ("tileset", spec["tileset"])}
+                   "tileset": lambda spec: ("tileset", spec["tileset"]), "wall": lambda spec: ("wall", spec["wall"])}
 
 
 def item_review(out, saved, spec):
@@ -230,7 +230,21 @@ def tileset_review(out, saved, spec):
     return [fits_check(saved, spec["tileset"]), alpha_check(saved, spec["tileset"])]
 
 
-KIND_REVIEWS = {"character": lambda out, saved, spec: [], "item": item_review, "prop": prop_review, "material": material_review, "tileset": tileset_review}
+def wall_review(out, saved, spec):
+    from kinds import wall
+    settings = spec["wall"]
+    checks = wall.picture_checks(saved, settings)
+    room = out / "review" / "room.png"
+    if not checks[0]["ok"]:
+        room.unlink(missing_ok=True)
+        return checks
+    high, lows = wall.room_pieces(saved, settings)
+    wall.render_room(high, lows, wall.room_layout(settings["layout"]), settings["tileSize"],
+                     wall.registered_actor(out.parents[3])).save(room)
+    return checks
+
+
+KIND_REVIEWS = {"character": lambda out, saved, spec: [], "item": item_review, "prop": prop_review, "material": material_review, "tileset": tileset_review, "wall": wall_review}
 
 
 def comparison_items(d, spec):
@@ -525,7 +539,7 @@ def run(d, others=()):
         (out / "aseprite-error.json").unlink(missing_ok=True)
     Image.fromarray(base).save(out / "base.png")
     saved = load_rgba(out / "base.png")
-    line = darkest(colors) if spec.get("kind") not in ("material", "tileset") and spec["criteria"]["outline"] == "darkest" else None
+    line = darkest(colors) if spec.get("kind") not in ("material", "tileset", "wall") and spec["criteria"]["outline"] == "darkest" else None
     found = hints(saved, line, material.load(d, spec), spec)
     status.write_json_atomic(out / "hints.json", {"hints": found})
     squad = [load_rgba(p) for p in comparison_items(d, spec)]

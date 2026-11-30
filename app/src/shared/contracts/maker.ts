@@ -21,12 +21,27 @@ import type { ReferenceFigure } from '../maker/stickFigure'
  */
 export type MakerActionResult = { ok: true; autoRun?: AutoRun; register?: MakerRegistrationResult; notice?: string } | { ok: false; problems: Problem[] }
 
-export type MakerRegistrationResult = { ok: true } | { ok: false; message: string; code?: 'room-already-registered' }
-export const ROOM_UPDATE_NOTICE = '제작본이 게임보다 새로움 · 다시 넣기는 아직 지원하지 않음'
+export type MakerRegistrationBackup = { path: string; backup: string }
+
+export type MakerRegistrationResult = { ok: true; backups?: MakerRegistrationBackup[] } | { ok: false; message: string }
+export const ROOM_UPDATE_NOTICE = '제작본이 게임보다 새로움 · 게임에 다시 넣으세요'
 
 export type MakeListState = 'draft' | 'active' | 'review' | 'attention' | 'ready'
 
 export type MakerViewOf<K extends ReadyAssetKind> = Omit<MakerView, 'spec'> & { spec: SpecByKind[K] }
+
+export interface MaterialRecoveryConflict {
+  token: string
+  target: string
+  current: string
+  original?: string
+  cancelRegistration?: true
+}
+
+export interface MaterialRecoveryChoice {
+  token: string
+  use: 'current' | 'original' | 'archive'
+}
 
 export interface MaterialRegistrationPreview {
   state: 'new' | 'reinstall' | 'migrate' | 'update' | 'repair' | 'current' | 'blocked' | 'recovery-needed'
@@ -34,20 +49,24 @@ export interface MaterialRegistrationPreview {
   files: { path: string; detail: string }[]
   reason?: string
   approval?: string
+  replacesPreserved?: true
+  backups?: MakerRegistrationBackup[]
+  nextAction?: 'review-room-passage'
   journal?: string
+  conflict?: MaterialRecoveryConflict
 }
 
 /** The detail pane for an asset being made: 종류별 설정 → 기준 → 요청 → 제작. Re-read on a `maker` change event. */
 export interface MakerView {
   canOpenAseprite?: boolean
   registration?: MaterialRegistrationPreview
-  roomUpdatePending?: boolean
   char: string
   displayName?: string
   /** Relative to the game folder, e.g. `art/make/goblin_sword` (for 파일 위치 열기). */
   dir: string
   /** The 3D skeleton is spec.skeleton. */
   spec: SpecFile
+  camera?: CameraView
   /** Side view of the saved skeleton (projectSide) with the joints added or removed on the 관절 stage; null when it cannot be projected (the reason is in sendProblems). */
   skeleton: SideSkeleton | null
   /** status.json exists: the agent started, so skeleton and criteria can no longer change (only the 관절 stage adds or removes joints, in skeleton.json). */
@@ -110,8 +129,10 @@ export interface TouchReview {
   design: string | null
   /** 02's conversion, `02-pixel/pixel.png`. */
   pixel: string | null
+  pixelHeight?: number
   /** The touched picture, `04-touch/base.png`. */
   base: string | null
+  room?: string
   /** `04-touch/review/base-*.png` (1×/4×, light/dark backgrounds), sorted. */
   comparisons: string[]
   /** Cells changed by hand (`04-touch/patches.json`): how many, and each reason with its count, in first-seen order. */
@@ -163,6 +184,15 @@ export interface NewAssetDefaults {
   from: { kind: 'make'; title: string } | { kind: 'game' } | null
   view: CameraView
   tileSize: number
+  characterHeightRatio?: number
+  registeredCharacters?: CharacterSizeReference[]
+}
+export interface CharacterSizeReference {
+  name: string
+  title: string
+  image: string
+  width: number
+  height: number
 }
 /** 파일 고르기: the file the spec will name (relative to the game folder), its colours, and whether it was copied in. */
 export type PalettePickResult = { ok: true; file: string; colors: string[]; copied: boolean } | { ok: false; message: string }
