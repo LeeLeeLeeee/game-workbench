@@ -1,6 +1,6 @@
-import type { MapMaterialBlocker } from '../../shared/maker/room'
+import { roomMapMaterials, type MapMaterialBlocker } from '../../shared/maker/room'
 import { PNG } from 'pngjs'
-import { MAP_ASSET_FIELDS, fitsMap, mapAssetChoices, type MapAssets, type MapSettings, type MapTerrain } from '../../shared/maker/map'
+import { MAP_ASSET_FIELDS, fitsMap, mapAssetChoices, readMapOutput, type MapAssets, type MapSettings, type MapTerrain } from '../../shared/maker/map'
 import { isRecord } from '../../shared/validators'
 import { isPropFix, propCanvas, propFixProblem } from '../../shared/maker/prop'
 import { readTilesetOutput, tileDimensions, type TilesetSettings } from '../../shared/maker/tileset'
@@ -26,6 +26,25 @@ export function mapMaterialBlockers(store: MapMaterialSources, map: MapSettings)
       return [{ name, message: `${label} ${name}을 다시 완성한 뒤 맵을 확정하세요.` }]
     })
   })
+}
+
+export function mapOutputMaterialBlockers(store: MapMaterialSources, name: string, settings: MapSettings): MapMaterialBlocker[] {
+  let raw: unknown
+  try { raw = store.readJson(name, 'map.json') } catch { /* The registration preview reports unreadable output. */ }
+  const output = readMapOutput(raw, settings, { allowDuplicateExitCells: true })
+  if (output?.version !== 2) return mapMaterialBlockers(store, settings)
+  let placement: unknown
+  try { placement = store.readJson(name, '05-map/placement.json') } catch { /* Registration validates the placement separately. */ }
+  const unused = isRecord(placement) && Array.isArray(placement.unusedTilesets)
+    ? placement.unusedTilesets.filter((value): value is string => typeof value === 'string') : []
+  return mapMaterialBlockers(store, roomMapMaterials(settings, { ...output, unusedTilesets: unused }))
+}
+
+export function requireMapOutputMaterials(store: MapMaterialSources, name: string): void {
+  const spec = store.readSpec(name)
+  if (spec?.kind !== 'map') return
+  const blockers = mapOutputMaterialBlockers(store, name, spec.map)
+  if (blockers.length) throw new Error(blockers.map(({ message }) => message).join(' '))
 }
 
 function hasRegisteredMaterial(store: RegisteredMapMaterialReader, name: string, key: 'wallSets' | 'tilesets', map: MapSettings): boolean {

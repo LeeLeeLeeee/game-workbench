@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Drag
 import { roomMaterialNotice, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
@@ -802,7 +802,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const publishTitleId = useId()
   const publishCopyId = useId()
   const materialsId = useId()
-  const materialBlockers = initial.materialBlockers?.filter(({ name }) => !map.unusedTilesets?.includes(name)) ?? []
+  const requiredMaterials = roomMapMaterials(initial.settings, map)
+  const requiredNames = new Set([...requiredMaterials.tilesets, ...(requiredMaterials.wallSets ?? [])])
+  const materialBlockers = new Map([
+    ...(initial.materialBlockers ?? []), ...(registrationReview?.materialBlockers ?? [])
+  ].filter(({ name }) => requiredNames.has(name)).map((entry) => [entry.name, entry]))
+  const materialIssues = [...materialBlockers.values()]
   const materialChanges = initial.changedMaterials ?? []
   const registration = registrationReview?.registration
   const registrationConflict = registration?.conflict
@@ -819,10 +824,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       actions={<>{actions}{registered && !actions && <Button disabled={locked || saving} onClick={() => setCreatingRoom(!creatingRoom)}>이 방으로 새 방</Button>}<div className="room-publish">
         {needsPassCheck && <><span id={passHintId}>걸을 수 있는 칸을 확인하세요.</span>
           <Button disabled={locked || saving} onClick={confirmPass}>통행 확인</Button></>}
-        {materialBlockers.length > 0 && <div id={materialsId}>{materialBlockers.map(({ name, message, pending }) =>
+        {materialIssues.length > 0 && <div id={materialsId}>{materialIssues.map(({ name, message, pending }) =>
           <p className="caption" key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>}
-        <Button disabled={locked || saving || needsPassCheck || materialBlockers.length > 0}
-          aria-describedby={needsPassCheck ? passHintId : materialBlockers.length ? materialsId : undefined} onClick={() => publishDialog.current?.showModal()}>{publishLabel}</Button>
+        <Button disabled={locked || saving || needsPassCheck || materialIssues.length > 0}
+          aria-describedby={needsPassCheck ? passHintId : materialIssues.length ? materialsId : undefined} onClick={() => publishDialog.current?.showModal()}>{publishLabel}</Button>
       </div></>} />
     <dialog ref={publishDialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={publishTitleId} aria-describedby={publishCopyId}>
       <form onSubmit={(event) => {
@@ -840,7 +845,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </ul>
         <div className="mk-manage-footer">
           <Button autoFocus onClick={() => publishDialog.current?.close()}>취소</Button>
-          <Button type="submit" variant="primary" disabled={locked || saving || needsPassCheck || materialBlockers.length > 0}>
+          <Button type="submit" variant="primary" disabled={locked || saving || needsPassCheck || materialIssues.length > 0}>
             {registered ? '확인하고 다시 넣기' : '확인하고 넣기'}
           </Button>
         </div>
@@ -849,6 +854,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     {registrationReview && <section className="room-exit-repair" aria-label="등록 미리보기">
       <h2>등록 미리보기</h2>
       <p role="status">{registrationReview.message}</p>
+      {registrationReview.conflict && <Button onClick={() => onReload()}>최신 방 다시 읽기</Button>}
       {registration?.dir && <p><code>{registration.dir}</code></p>}
       {!!registration?.files.length && <ul>{registration.files.map(({ path, detail }) => <li key={path}><code>{path}</code> · {detail}</li>)}</ul>}
       {registrationReview.approval && <Button variant="primary" disabled={locked || saving} onClick={() => void publish(registrationReview.approval)}>

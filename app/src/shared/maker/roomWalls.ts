@@ -60,6 +60,19 @@ export function roomWallFallbacks(room: Pick<MapV2, 'walls' | 'wallPieces' | 'ex
   return cells
 }
 
+/** Recompute the whole room when an installed wall set changes outside the editor. */
+export function refreshRoomWalls(room: RoomPlacement, sets: RoomWallSets): RoomPlacement {
+  if (room.view !== 'quarter' || !room.wallSets.length) return room
+  const frames = new Set(framedCells(room.exits).map(cellKey))
+  const wallSets = room.wallSets.map((wall) => {
+    const set = sets[wall.name]
+    return set ? { name: wall.name, height: set.height, lowHeight: set.lowHeight } : wall
+  })
+  const wallPieces = room.walls.map((row, y) => row.map((wall, x) =>
+    wall === null ? -1 : pieceAt(room.walls, sets, frames, x, y)?.index ?? room.wallPieces[y][x]))
+  return { ...room, wallSets, wallPieces }
+}
+
 function updateWalls(room: RoomPlacement, changes: WallCell[], sets: RoomWallSets): RoomPlacement {
   const walls = room.walls.slice()
   const rows = new Set<number>()

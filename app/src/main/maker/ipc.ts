@@ -15,7 +15,7 @@ import { handle, type MainContext } from '../context'
 import { makeRunCommands } from './commands'
 import { createDefaultPalette, importPaletteFile, readPaletteFile } from './palette'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
-import { listMapAssets, mapMaterialBlockers } from './mapAssetSources'
+import { listMapAssets, mapOutputMaterialBlockers, requireMapOutputMaterials } from './mapAssetSources'
 import { createMakeStore, makeDir } from './store'
 import { makerAsepriteFile } from '../assets/aseprite'
 import { registeredCharacterScales } from '../assets/scan'
@@ -80,10 +80,11 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     let canOpenAseprite = false
     try { canOpenAseprite = makerAsepriteFile(game, view) !== null } catch { /* Unreadable work files cannot be opened. */ }
     const map = view.spec.kind === 'map' ? view.spec.map : null
+    const final = view.job.steps.at(-1)
     const materials = map ? {
       changedRoomMaterials: installedRoomMaterialChanges(game, char, map),
-      mapMaterialBlockers: view.job.steps.at(-1)?.id === '05-map' && view.job.steps.at(-1)?.canConfirm
-        ? mapMaterialBlockers(make, map) : []
+      mapMaterialBlockers: final?.id === '05-map' && (final.canConfirm || final.state === 'done')
+        ? mapOutputMaterialBlockers(make, char, map) : []
     } : {}
     return { ...view, ...materials, canOpenAseprite, registration: registrationPreview(game, char, view),
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char) }
@@ -96,7 +97,15 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     return deleteMake(getGame(gameId).path, char, (path) => shell.trashItem(path))
   })
   handle('makerRegister', (gameId, char, approval) => {
-    const result = registerMake(getGame(gameId).path, char, { approval })
+    const make = store(gameId)
+    const checkMaterials = () => requireMapOutputMaterials(make, char)
+    let result
+    try {
+      checkMaterials()
+      result = registerMake(getGame(gameId).path, char, { approval, beforeWrite: checkMaterials })
+    } catch (error) {
+      result = { ok: false as const, message: error instanceof Error ? error.message : String(error) }
+    }
     ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })

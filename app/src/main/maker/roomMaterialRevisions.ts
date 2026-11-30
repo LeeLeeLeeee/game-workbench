@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import type { RoomMaterialChange } from '../../shared/maker/room'
 import { isMapSettings, readMapOutput, type MapSettings, type MapV2 } from '../../shared/maker/map'
@@ -6,18 +6,41 @@ import { matchingMarker, readV2, REGISTRATION_MARKER } from '../assets/registrat
 import { usedWallNames } from '../../shared/maker/roomWalls'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { registeredDirectory } from '../assets/registeredDirectory'
-import { readJsonOptional, sha256, sha256File } from '../infra/jsonStore'
+import { readJsonOptional, sha256 } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
+import { createMakeStore } from './store'
 
 type RoomMaterials = Pick<MapV2, 'tilesets' | 'walls'>
 type Revisions = Record<string, string | null>
 export interface RoomMaterialRevisions { tilesets: Revisions; wallSets: Revisions }
 type Material = RoomMaterialChange
 
+export const hashRoomMaterial = (...files: Buffer[]): string => sha256(JSON.stringify(files.map(sha256)))
+
+export function roomTilesetSource(game: string, name: string, finished: boolean): string | null {
+  const registered = registeredDirectory(game, name)
+  if (existsSync(join(registered, 'tileset.json'))) return relative(game, registered)
+  return finished ? join('art', 'make', name) : null
+}
+
+export function usedRoomMaterialRevisions(room: RoomMaterials, revisions: RoomMaterialRevisions): RoomMaterialRevisions {
+  return {
+    tilesets: Object.fromEntries(room.tilesets.map(({ name }) => [name, revisions.tilesets[name] ?? null])),
+    wallSets: Object.fromEntries([...usedWallNames(room.walls)].map((name) => [name, revisions.wallSets[name] ?? null]))
+  }
+}
+
 function revision(game: string, { kind, name }: Material): string | null {
   if (!ASSET_NAME.test(name)) return null
   try {
-    const folder = relative(game, registeredDirectory(game, name))
+    const registered = registeredDirectory(game, name)
+    let folder = kind === 'wall' ? relative(game, registered) : roomTilesetSource(game, name, false)
+    if (!folder) {
+      const store = createMakeStore(game)
+      folder = roomTilesetSource(game, name, store.readSpec(name)?.kind === 'tileset' &&
+        store.readStatus(name)?.steps['05-tileset']?.state === 'done')
+    }
+    if (!folder) return null
     resolveInside(game, folder, { mustExist: true })
     const file = (name: string) => resolveInside(game, join(folder, name), { mustBeFile: true })
     const config = file(kind === 'tileset' ? 'tileset.json' : 'wall.json')
@@ -26,7 +49,7 @@ function revision(game: string, { kind, name }: Material): string | null {
     if (!isRecord(meta)) return null
     const images = kind === 'wall' ? ['walls.png', 'walls-low.png'] :
       meta.layout === 47 ? ['tiles.png', 'lower.png'] : ['tiles.png']
-    return sha256(JSON.stringify([sha256(data), ...images.map((image) => sha256File(file(image)))]))
+    return hashRoomMaterial(data, ...images.map((image) => readFileSync(file(image))))
   } catch {
     return null
   }

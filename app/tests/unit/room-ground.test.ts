@@ -81,7 +81,7 @@ it.each([[16, 'quarter'], [47, 'quarter'], [16, 'side'], [47, 'side']] as const)
   }
 )
 
-it('loads the same pixel files as Python when maker and registered tilesets differ', () => {
+it('renders registered pixels when maker and registered tilesets differ', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-tiles-files-'))
   try {
     copyRoomExample(resolve('.'), game)
@@ -95,7 +95,8 @@ it('loads the same pixel files as Python when maker and registered tilesets diff
     expect(alpha).toBeGreaterThanOrEqual(0)
     const pixel = (alpha - 3) / 4
     const x = pixel % atlas.width, y = Math.floor(pixel / atlas.width)
-    atlas.data[pixel * 4] ^= 0xff
+    const registered = PNG.sync.read(readFileSync(join(game, 'assets/characters', roomTiles, 'tiles.png')))
+    atlas.data[pixel * 4] = registered.data[pixel * 4] ^ 0xff
     writeFileSync(file, PNG.sync.write(atlas))
     const ts = roomResources(game, settings, { terrains: [], tilesets: [], props: [] }, []).tiles[roomTiles]
     const python = execFileSync('python3', ['-c', [
@@ -116,8 +117,8 @@ it('loads the same pixel files as Python when maker and registered tilesets diff
       upper: string; lower: string; ground: string
     }
     const drawn = renderRoomGround(settings, { terrains, terrain }, [{ ...ts, upper, lower }])
-    expect(Buffer.from(drawn.image.data).toString('base64')).toBe(ground)
-    expect(ts.lowerImage.data[(y * settings.tileSize + x) * 4]).toBe(atlas.data[pixel * 4])
+    expect(ts.lowerImage.data[(y * settings.tileSize + x) * 4]).toBe(registered.data[pixel * 4])
+    expect(Buffer.from(drawn.image.data)).not.toEqual(Buffer.from(ground, 'base64'))
   } finally {
     rmSync(game, { recursive: true, force: true })
   }

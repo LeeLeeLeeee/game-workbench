@@ -2,7 +2,7 @@ import { mapCanvas, mapCellKey, mapCellPosition, mapTileHeight, mergeTerrainCell
 import type { CollisionBox } from './prop'
 import type { Point } from './projection'
 import { compositeRoomImage, roomImage, type RoomImage, type RoomTiles } from './roomGround'
-import type { RoomWallSets } from './roomWalls'
+import { usedWallNames, type RoomWallSets } from './roomWalls'
 
 
 export type RoomPlacement = MapV2 & {
@@ -20,6 +20,17 @@ export type RoomSceneResult = { ok: true; scene: RoomScene } | { ok: false; mess
 export type RoomItem = { kind: 'prop' | 'actor'; index: number }
 export interface MapMaterialBlocker { name: string; message: string; pending?: true }
 export interface RoomMaterialChange { kind: 'tileset' | 'wall'; name: string }
+
+export function roomMapMaterials(settings: MapSettings, room: Pick<RoomPlacement, 'tilesets' | 'walls' | 'unusedTilesets'>): MapSettings {
+  return {
+    ...settings,
+    tilesets: [...new Set([
+      ...settings.tilesets.filter((name) => !room.unusedTilesets?.includes(name)),
+      ...room.tilesets.map(({ name }) => name)
+    ])],
+    wallSets: [...new Set([...(settings.wallSets ?? []), ...usedWallNames(room.walls)])]
+  }
+}
 
 export interface RoomSnapshot {
   revision: string

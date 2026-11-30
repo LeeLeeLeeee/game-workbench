@@ -112,6 +112,34 @@ roomTest('shows the unconfirmed material beside map confirmation and opens the m
   await expect(page.getByRole('heading', { name: roomTiles, exact: true })).toBeVisible()
 })
 
+roomTest('refuses republishing from an open Todo decision when a material returns to review', async ({ room: { game, start } }) => {
+  copyFinishedRoomTiles(appDir, game)
+  const migration = registrationPreview(game, legacyRoom)
+  expect(migration?.state).toBe('migrate')
+  expect(registerMake(game, legacyRoom, { approval: migration?.approval })).toEqual({ ok: true })
+  prepareReviewedRevision(game)
+  const registered = join(registeredRoomPath(game, legacyRoom), 'map.json')
+  const before = readFileSync(registered)
+  const page = await start()
+  const todo = page.getByRole('complementary', { name: '할 일 목록' })
+  await todo.getByRole('region', { name: '내가 확인할 것' })
+    .getByRole('button', { name: /draft_cave_arena/ }).click()
+  const republish = page.getByRole('button', { name: '게임에 다시 넣기', exact: true })
+  await expect(republish).toBeEnabled()
+
+  const tileStatus = join(game, 'art/make', roomTiles, 'status.json')
+  const status = JSON.parse(readFileSync(tileStatus, 'utf8')) as StatusFile
+  status.steps['05-tileset'].state = 'needs_review'
+  writeFileSync(tileStatus, JSON.stringify(status))
+  await republish.click()
+  const open = page.getByRole('button', { name: `${roomTiles} 확정 화면 열기`, exact: true })
+  await expect(open).toBeVisible()
+  await expect(republish).toBeDisabled()
+  expect(readFileSync(registered)).toEqual(before)
+  await open.click()
+  await expect(page.getByRole('heading', { name: roomTiles, exact: true })).toBeVisible()
+})
+
 roomTest('opens the passage review from Todo before publishing', async ({ room: { game, start } }) => {
   const migration = registrationPreview(game, legacyRoom)
   expect(migration?.state).toBe('migrate')

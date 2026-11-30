@@ -30,7 +30,8 @@ export type RoomPublishApproval = { token: string; phase: 'existing' | 'prepared
 export type RoomPublishResult =
   | { ok: true; room: RoomSnapshot; backups?: MakerRegistrationBackup[] }
   | { ok: true; reopenProblem: string }
-  | { ok: false; message: string; revision?: string; registration?: MaterialRegistrationPreview; approval?: RoomPublishApproval }
+  | { ok: false; message: string; revision?: string; registration?: MaterialRegistrationPreview; approval?: RoomPublishApproval
+    conflict?: true; materialBlockers?: MapMaterialBlocker[] }
 
 export function roomMaterialNotice(changes: RoomMaterialChange[]): string {
   return `재료가 바뀜 · ${changes.map(({ kind, name }) => `${kind === 'wall' ? '벽 세트' : '타일셋'} ${name}`).join(', ')}`

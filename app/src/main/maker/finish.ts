@@ -5,7 +5,8 @@ import type { MakerRegistrationResult } from '../../shared/types'
 import { toolEnv } from '../agents/executable'
 import { registerMake } from '../assets/transfer'
 import { getGame } from '../config'
-import { makeDir } from './store'
+import { requireMapOutputMaterials } from './mapAssetSources'
+import { createMakeStore, makeDir } from './store'
 
 /**
  * 확정하고 게임에 넣기: the last confirm needs no agent session. The repository's own `status.py prepare` records it
@@ -24,7 +25,8 @@ export async function finishMake(gameId: string, char: string): Promise<MakerReg
     const detail = prepared.stderr.trim().split('\n').at(-1) || prepared.failed.message
     return { ok: false, message: `제작 기록을 정리하지 못해 게임에 넣지 않았습니다: ${detail}` }
   }
-  const registered = registerMake(game, char)
+  const store = createMakeStore(game)
+  const registered = registerMake(game, char, { beforeWrite: () => requireMapOutputMaterials(store, char) })
   if (registered.ok) return registered
   let stop = ''
   try { stop = String((JSON.parse(prepared.stdout) as { stop?: unknown }).stop ?? '') } catch { stop = prepared.stderr.trim().split('\n').at(-1) ?? '' }

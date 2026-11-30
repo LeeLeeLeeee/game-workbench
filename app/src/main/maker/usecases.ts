@@ -49,7 +49,7 @@ import { characterReference, quarterCharacterReference, referencePixels } from '
 import { isLimblessSkeleton } from '../../shared/maker/templates'
 import type { SideSkeleton } from '../../shared/maker/projection'
 import type { MakerActionResult, MakerDiagnosis, MakerRequestsView, MakerView, NewAssetDefaults, PresetView, SpriteSheet, StyleRefOption, TouchReview } from '../../shared/types'
-import { listMapAssets, mapMaterialBlockers, mapPureTiles, type MapAssetSources, type MapMaterialSources } from './mapAssetSources'
+import { listMapAssets, mapOutputMaterialBlockers, mapPureTiles, type MapAssetSources, type MapMaterialSources } from './mapAssetSources'
 import type { MakeAssetRepo, MakeLibraryRepo, MakeMediaPort, StyleRefPort } from './ports'
 
 export { listMapAssets } from './mapAssetSources'
@@ -505,7 +505,7 @@ export function confirmGate(store: MakeDecisionWriter & MapMaterialSources, char
     if (step === '05-map') {
       const spec = store.readSpec(char)
       if (spec?.kind === 'map') {
-        const blockers = mapMaterialBlockers(store, spec.map)
+        const blockers = mapOutputMaterialBlockers(store, char, spec.map)
         if (blockers.length) return refuse(blockers.map(({ message }) => ({ field: step, message })))
       }
     }
