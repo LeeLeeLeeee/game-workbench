@@ -37,7 +37,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import mkdtemp
-from prop_geometry import valid_settings as valid_prop_settings, valid_fix as valid_prop_fix
+from prop_geometry import finished_settings as finished_prop_settings, valid_settings as valid_prop_settings, valid_fix as valid_prop_fix
 from material_geometry import valid_settings as valid_material_settings, valid_fix as valid_material_fix
 from wall_geometry import valid_settings as valid_wall_settings
 from tileset_geometry import valid_settings as valid_tileset_settings, valid_fix as valid_tileset_fix
@@ -303,7 +303,7 @@ def fix_edits(d, dec, rec):
         raise Stop("고칠 이음새를 읽을 수 없습니다. 앱에서 다시 요청하세요.")
     if fix == "prop":
         spec = read_json(Path(d) / "spec.json")
-        if spec.get("kind") == "prop" and valid_prop_settings(spec.get("prop")) and valid_prop_fix(spec["prop"], edits):
+        if spec.get("kind") == "prop" and valid_prop_settings(spec.get("prop")) and valid_prop_fix(finished_prop_settings(Path(d), spec["prop"]), edits):
             return edits
         raise Stop("기준점이나 부딪히는 영역을 읽을 수 없습니다. 앱에서 다시 요청하세요.")
     if fix == "grip":

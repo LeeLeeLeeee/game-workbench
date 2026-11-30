@@ -213,3 +213,19 @@ P2-2(등록 검사, `staticRegistration.ts`)는 리드 조정대로 C가 함. �
 **테스트.** `npx playwright test room-silhouette.spec.ts` 6 통과(새: 실루엣 색과 같은 밝은 벽에는 어두운 실루엣). `room-editor.spec.ts room-light.spec.ts room-silhouette.spec.ts room-shadow.spec.ts` 묶음 37 통과, 0 실패, 1 건너뜀(205줄, `WB_REGISTRATION_GAMES=1`). `maker.spec.ts -g "프롭"` 4 통과(범위 선택지 글자 확인). `test_prop.py` 66 통과(새: 밀랍보다 불꽃). `room-light.test.ts` 6 통과. typecheck 통과.
 
 **손댄 파일.** `godot/addons/workbench_play/map.gd`, `tools/make/prop_geometry.py`, `tools/make/steps/05-prop.md`, `app/src/shared/maker/prop.ts`, `steps.ts`, `app/src/main/assets/scan.ts`, `app/src/renderer/assets/home/KindSettings.tsx`, `app/src/renderer/assets/maker/PropOutput.tsx`, `RoomEditor.tsx`, `Progress.tsx`, `progress/RedoRequest.tsx`, 시험 `app/tests/e2e/room-silhouette.spec.ts`, `room-editor.spec.ts`, `maker.spec.ts`, `app/tests/unit/room-light.test.ts`, `tools/make/tests/test_prop.py`, 이 노트.
+
+
+# W6-B 높이 1 · 3판 읽기, height_at, can_move, 닫힌 변(design.md 7절 B 몫)
+
+**바꾼 것.** `app/src/shared/maker/heightRules.json`(새, 커밋 `2ea3625`, A와 같은 파일). `map.gd`: `HEIGHT_API := 1`과 높이 상수(vitest로 규칙 파일과 대조), `open()`이 쿼터뷰 3판을 읽고 `heightStep = 칸 × ½`, `heights` 모양, `stairs`(북·서), `heightFaces`를 검사해 어긋나면 열지 않음. `height_at(at)`(계단은 낮은 변에서 높은 변까지 곧게), `can_move(from, to)`(선분이 지나는 칸 변을 순서대로, 두 칸 모두 걸음, 같은 높이·계단 위아래·넓은 계단 옆만 열림, 꼭짓점은 두 직교 경로의 네 변 모두), `closed_edges()`와 그 선분으로 만든 물리 충돌(`HeightEdges`). 그리기와 정렬은 다음 단계.
+
+**테스트.** `npx playwright test room-height.spec.ts` → 2 통과(헤드리스 Godot, `tests/fixtures/height-check.gd`: 높이 0·16·8·12·12, 이동 12쌍을 양방향으로, 닫힌 변 있음, 줄 수가 틀린 3판은 열지 않음). `npx vitest run tests/unit/height-rules.test.ts` → 1 통과.
+
+**손댄 파일.** `godot/addons/workbench_play/map.gd`, `app/src/shared/maker/heightRules.json`, `app/tests/e2e/room-height.spec.ts`, `app/tests/fixtures/height-check.gd`, `app/tests/unit/height-rules.test.ts`, 이 노트.
+
+# W6-B 빛 리뷰 2 · P2-1, P2-5(`reviews/W6-B-light-review2-astra.md`, 나머지는 C의 `app/w6-b-fix`)
+
+- P2-1(`8432db6`): 실루엣이 z 100에서 그려져 벽보다 앞의 문틀이나 인물까지 덮던 것. 앞 벽 조각마다 `PieceTint`를 그 조각의 정렬 y + 0.01에 두고(마스크 노드는 정렬을 켠 묶음), 셰이더는 캔버스 좌표(`MODEL_MATRIX`)로 인물 그림을 찾음. 시험: `room-silhouette.spec.ts`에 "벽 앞 프롭이 그 벽의 실루엣을 덮음" 추가, 7 통과. `room-light.spec.ts` 3 통과.
+- P2-5(이 커밋): 마무리에서 처음 켠 빛은 요청 설정에 없어서 다음 마무리의 빛 자리 수정이 거절되던 것. 앱(`usecases.ts`의 프롭 수정 검사)과 Python(`status.py`의 수정 읽기)이 저장된 `prop.json`의 빛을 요청 설정보다 앞세움(`finishedPropSettings`, `prop_geometry.finished_settings`). 마무리 화면에서 빛을 끄면 옮긴 빛 자리도 초안에서 지움. 시험: `test_prop.py` 67 통과(새: 켠 빛의 자리만 옮기기), `room-light.test.ts` 7 통과, `maker.spec.ts -g "프롭"` 4 통과, typecheck 통과.
+
+손댄 파일: `godot/addons/workbench_play/map.gd`, `app/tests/e2e/room-silhouette.spec.ts`(P2-1); `app/src/shared/maker/prop.ts`, `app/src/main/maker/usecases.ts`, `app/src/renderer/assets/maker/PropOutput.tsx`, `tools/make/prop_geometry.py`, `tools/make/status.py`, `tools/make/tests/test_prop.py`, `app/tests/unit/room-light.test.ts`(P2-5).

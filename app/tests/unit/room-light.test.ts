@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import rules from '../../src/shared/maker/roomLightRules.json'
 import { roomImage } from '../../src/shared/maker/roomGround'
-import { isPropFix, isPropSettings, propFixProblem, propLight, propLightRangeLabel, propLightSummary } from '../../src/shared/maker/prop'
+import { finishedPropSettings, isPropFix, isPropSettings, propFixProblem, propLight, propLightRangeLabel, propLightSummary } from '../../src/shared/maker/prop'
 import { ROOM_LIGHT_API, lightRoomImage, roomLights, roomLitPreview, roomOutsideFloor } from '../../src/shared/maker/roomLight'
 
 const addon = readFileSync(join(__dirname, '../../../godot/addons/workbench_play/map.gd'), 'utf8')
@@ -107,4 +107,14 @@ it.each([10, 55, 70, 100])('keeps all channel values byte-for-byte with no light
   for (let value = 0; value < 256; value++) image.data.set([value, 255 - value, value, 255], value * 4)
   const expected = image.data.map((value, i) => i % 4 === 3 ? value : Math.round(255 * (value / 255 * (brightness / 100))))
   expect(lightRoomImage(image, 0, 0, [], brightness).data).toEqual(expected)
+})
+
+it('checks a finishing fix against the light the last finishing run made, not only the request', () => {
+  const settings = { footprint: [1, 1] as [number, number], tileSize: 16, heightAllowance: 2, shadow: false, view: 'quarter' as const }
+  const lit = finishedPropSettings(settings, { anchor: [8, 48], light: { color: '#ffffff', radius: 64, at: [8, 4] } })
+  expect(lit.light).toEqual({ color: 'white', range: 'small' })
+  expect(propFixProblem(lit, { light: [8, 6] })).toBeNull()
+  // Turned off on the finishing screen: the saved prop.json has no light even though the request had one.
+  expect(finishedPropSettings({ ...settings, light: { color: 'warm', range: 'large' } }, { anchor: [8, 48] }).light).toBeUndefined()
+  expect(finishedPropSettings(settings, null)).toBe(settings)
 })
