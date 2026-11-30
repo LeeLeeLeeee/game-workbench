@@ -9,6 +9,17 @@ export const roomAssetDrag = 'application/x-workbench-room-asset'
 
 const passes: Record<MapPass, string> = { walk: '걸음', block: '막힘', platform: '발판' }
 
+const roomScales = [[0.5, '½배'], [1, '1배'], [2, '2배']] as const
+
+export function RoomScale({ label, value, disabled, onChange }: {
+  label: string; value: number; disabled: boolean; onChange: (scale: number) => void
+}) {
+  return <label>{label} <select value={value} disabled={disabled} onChange={(event) => onChange(Number(event.target.value))}>
+    {!roomScales.some(([scale]) => scale === value) && <option value={value} disabled>{value}배 (저장된 값)</option>}
+    {roomScales.map(([scale, name]) => <option key={scale} value={scale}>{name}</option>)}
+  </select></label>
+}
+
 export function RoomAssetList({ room, selected, disabled, onSelect, onDragEnd }: {
   room: RoomSnapshot; selected: RoomAsset | null; disabled: boolean
   onSelect: (asset: RoomAsset) => void; onDragEnd: () => void
@@ -58,16 +69,10 @@ export function RoomItemFields({ map, room, item, at, move, change, duplicate, r
           move(index === 0 ? [value, at[1]] : [at[0], value])
         }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />
     </label>)}
-    <label>배치 배율 <input type="number" min={0.1} max={8} step={0.1} key={scale} defaultValue={scale} disabled={disabled}
-      onBlur={(event) => {
-        const next = event.currentTarget.valueAsNumber
-        if (!Number.isFinite(next) || next < 0.1 || next > 8 || next === scale) {
-          event.currentTarget.value = String(scale)
-          return
-        }
-        if (prop) setProp({ scale: next })
-        else setActor({ scale: next })
-      }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} /></label>
+    <RoomScale label="배치 배율" value={scale} disabled={disabled} onChange={(next) => {
+      if (prop) setProp({ scale: next })
+      else setActor({ scale: next })
+    }} />
     {actor && <ActorTag tag={actor.tag} disabled={disabled} onChange={(tag) => setActor({ tag })} />}
     {actor && image && foot && <details>
       <summary>발밑 다시 찍기</summary>

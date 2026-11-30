@@ -11,7 +11,10 @@ export type RoomPlacement = MapV2 & {
 }
 
 export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; exitFrame?: boolean }
-export interface RoomActorImage { image: RoomImage; anchor: Point; file: string }
+export interface RoomActorImage {
+  image: RoomImage; anchor: Point; file: string
+  visibleBounds: { left: number; right: number; height: number } | null
+}
 export interface RoomScene { path: string; version: number; revision: string; content?: string }
 export type RoomSceneResult = { ok: true; scene: RoomScene } | { ok: false; message: string }
 export type RoomItem = { kind: 'prop' | 'actor'; index: number }
@@ -22,6 +25,7 @@ export interface RoomSnapshot {
   revision: string
   settings: MapSettings
   placement: RoomPlacement
+  characterReferenceHeight?: number
   registered: boolean
   changedMaterials?: RoomMaterialChange[]
   materialBlockers?: MapMaterialBlocker[]

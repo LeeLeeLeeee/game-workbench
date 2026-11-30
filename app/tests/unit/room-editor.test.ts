@@ -31,6 +31,18 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
+it('uses the game baseline and measures an actor without its transparent frame padding', () => {
+  const legacy = openRoom(game, legacyRoom)
+  expect(legacy.characterReferenceHeight).toBeUndefined()
+  expect(legacy.actors.knight.image.height).toBe(64)
+  expect(legacy.actors.knight.visibleBounds?.height).toBe(52)
+  const settings = join(game, 'art/make/_game.json')
+  writeFileSync(settings, JSON.stringify({ version: 1, view: 'quarter', tileSize: 22, characterHeightRatio: 1.5 }))
+  expect(openRoom(game, legacyRoom)).toMatchObject({ settings: { tileSize: 16 }, characterReferenceHeight: 34 })
+  writeFileSync(settings, '{}')
+  expect(openRoom(game, legacyRoom).characterReferenceHeight).toBeUndefined()
+})
+
 it('recovers placements and exports two numbered scenes without rewriting the registered room', () => {
   const registered = registeredRoomPath(game, legacyRoom)
   const files = ['map.json', 'map-preview.png']

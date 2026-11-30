@@ -5,6 +5,7 @@ import { PNG } from 'pngjs'
 import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishApproval, RoomPublishResult } from '../../shared/contracts/maker'
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
+import { DEFAULT_TILE_SIZE, evenCharacterHeight } from '../../shared/maker/kinds'
 import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
 import { emptyRoom, keepRoomOrder, roomFootprints, roomNextOrder, roomPreview, roomSceneLayout, roomSprites, roomWallSprites, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomRecoveryChoice, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
@@ -23,7 +24,7 @@ import { captureRoomMaterialRevisions, installedRoomMaterialChanges } from './ro
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { roomResources } from './roomResources'
 import { createMakeStore } from './store'
-import { getMake } from './usecases'
+import { getGameMake, getMake } from './usecases'
 
 const step = '05-map'
 const outputFiles = ['map.json', 'map-ground.png', 'map-preview.png']
@@ -140,6 +141,15 @@ function samePreviewProps(a: MapProp[], b: MapProp[]): boolean {
   return equal(drawn(a), drawn(b))
 }
 
+function roomCharacterReferenceHeight(game: string): number | undefined {
+  try {
+    const { characterHeightRatio, tileSize = DEFAULT_TILE_SIZE } = getGameMake(createMakeStore(game))
+    return characterHeightRatio === undefined ? undefined : evenCharacterHeight(tileSize * characterHeightRatio)
+  } catch {
+    return undefined
+  }
+}
+
 function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacyPaint?: ReadLegacyPaint): RoomSnapshot {
   const revision = files.revision()
   const inGame = readJsonOptional(files.inGame('map.json'))
@@ -189,6 +199,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     : equal(fallback.walls, placement.walls) && equal(fallback.wallPieces, placement.wallPieces))
   const snapshot: RoomSnapshot = {
     revision: openedRevision, settings, placement, registered: hasRoomRegistration(game, name),
+    characterReferenceHeight: roomCharacterReferenceHeight(game),
     changedMaterials: installedRoomMaterialChanges(game, name, settings),
     materialBlockers: mapMaterialBlockers(createMakeStore(game), settings),
     inGame: isRecord(inGame) && sameRoom(inGame, placement),

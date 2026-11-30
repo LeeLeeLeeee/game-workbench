@@ -8,7 +8,7 @@ import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } fro
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, ViewBar } from '../../ui'
-import { RoomAssetList, RoomExitFields, RoomItemFields, roomAssetDrag, type RoomAsset } from './RoomPlacementPanel'
+import { RoomAssetList, RoomExitFields, RoomItemFields, RoomScale, roomAssetDrag, type RoomAsset } from './RoomPlacementPanel'
 import { RegistrationBackups } from './progress/RegistrationBackups'
 import './room.css'
 
@@ -137,6 +137,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [wallBrush, setWallBrush] = useState<'high' | 'low' | 'erase'>(wall ? 'high' : 'erase')
   const [item, setItem] = useState<RoomItem | null>(null)
   const [asset, setAsset] = useState<RoomAsset | null>(null)
+  const [placeScale, setPlaceScale] = useState(1)
   const [target, setTarget] = useState<Point | null>(null)
   const [exitMode, setExitMode] = useState<'select' | 'move' | 'new'>('new')
   const [exitIndex, setExitIndex] = useState<number | null>(null)
@@ -372,8 +373,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const order = roomNextOrder(current)
     const selected = { kind: asset.kind, index: asset.kind === 'actor' ? current.actors.length : current.props.length }
     const next: RoomPlacement = asset.kind === 'actor'
-      ? { ...current, actors: [...current.actors, { asset: asset.name, at: roomCellFoot(current, cell), scale: 1, tag: '', order }] }
-      : { ...current, props: [...current.props, { name: asset.name, x: cell[0], y: cell[1], order }] }
+      ? { ...current, actors: [...current.actors, { asset: asset.name, at: roomCellFoot(current, cell), scale: placeScale, tag: '', order }] }
+      : { ...current, props: [...current.props, { name: asset.name, x: cell[0], y: cell[1], order,
+        ...(placeScale === 1 ? {} : { scale: placeScale }) }] }
     return { selected, next: moved(next, selected, at, cell, snap) }
   }
 
@@ -756,6 +758,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const transient = ghost?.next ?? (drag && moving && dragAt ? moved(map, drag.item, dragAt, dragCell(map, drag, dragAt), snap) : map)
   const displayed = transient === map ? sprites : roomSprites(transient, initial.props, initial.actors, openExits, wallSprites)
   const highlight = ghost?.selected ?? (moving ? drag?.item : item)
+  const referenceHeight = tool === 'place' ? initial.characterReferenceHeight : undefined
+  const guideActor = referenceHeight !== undefined && highlight?.kind === 'actor' ? transient.actors[highlight.index] : undefined
+  const guideSprite = guideActor && displayed.find((sprite) => sprite.kind === 'actor' && sprite.index === highlight?.index)
+  const guideBounds = guideActor && initial.actors[guideActor.asset]?.visibleBounds
+  const guideCell = keyboardCell ?? hover
+  let guideAt = referenceHeight !== undefined && guideCell ? roomCellFoot(map, guideCell) : null
+  if (guideSprite && guideBounds) {
+    const right = guideSprite.x + guideBounds.right * guideSprite.scale + 4
+    const left = guideSprite.x + guideBounds.left * guideSprite.scale - 12
+    guideAt = [right + 8 <= width ? right : left, guideSprite.at[1]]
+  }
+  const placedHeight = guideActor && guideBounds && !ghost ? guideBounds.height * guideActor.scale : 0
   const liveProp = highlight?.kind === 'prop' && transient.props[highlight.index]
   const footprint: Point = liveProp && Object.hasOwn(footprints, liveProp.name) ? footprints[liveProp.name] : [1, 1]
   const highlightCell = keyboardCell ?? (liveProp ? [liveProp.x, liveProp.y] as Point : hover)
@@ -906,8 +920,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     </ViewBar>
     <div className="room-workspace">
       <aside className="room-tools" aria-label="도구 설정">
-        {tool === 'place' ? <RoomAssetList room={initial} selected={asset} disabled={locked}
-          onSelect={(next) => { setAsset(next); setItem(null); setTarget(null) }} onDragEnd={() => setTarget(null)} />
+        {tool === 'place' ? <>
+          <RoomAssetList room={initial} selected={asset} disabled={locked} onSelect={(next) => {
+            if (asset?.kind !== next.kind || asset.name !== next.name) setPlaceScale(1)
+            setAsset(next)
+            setItem(null)
+            setTarget(null)
+          }} onDragEnd={() => setTarget(null)} />
+          {asset && <RoomScale label="놓을 배율" value={placeScale} disabled={locked} onChange={setPlaceScale} />}
+        </>
           : tool === 'exit' ? <>
             <Button disabled={locked} aria-pressed={exitMode === 'new'} onClick={() => {
               setExitIndex(null); setExitMode('new'); setExitDraft({ id: '', frame: '', openFrame: '' })
@@ -972,7 +993,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </aside>
       <div className="room-stage-column">
         <div className="room-stage">
-          <div className="room-stage-pad" style={{ paddingTop: Math.max(40, tallestWall * zoom) }}>
+          <div className="room-stage-pad" style={{ paddingTop: Math.max(40, tallestWall * zoom, (referenceHeight ?? 0) * zoom) }}>
             <div className="room-board" style={{ width: width * zoom, height: height * zoom }}>
               {!showOriginal && <RoomBitmap image={background} zoom={zoom} at={[0, 0]} />}
               {!showOriginal && displayed.map((sprite) => <RoomBitmap key={`${sprite.kind}:${sprite.index}`} image={sprite.prop.image}
@@ -1002,6 +1023,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   width: map.preview.size[0] * zoom, height: map.preview.size[1] * zoom }} />}
               {showWallFallbacks && wallFallbacks.map((cell) => <CellOutline key={cell.join(',')} map={map} cell={cell}
                 zoom={zoom} className="room-cell fallback" />)}
+              {referenceHeight !== undefined && guideAt && <span className="room-height-guide" aria-hidden="true"
+                style={{ left: guideAt[0] * zoom, top: (guideAt[1] - referenceHeight) * zoom, height: referenceHeight * zoom }} />}
               <RoomOverlay map={map} initial={initial} zoom={zoom} showPass={showPass} tabIndex={0}
                 aria-describedby={stageHintId} onKeyDown={stageKeys}
                 onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) setKeyboardCell(hover ?? [0, 0]) }}
@@ -1026,6 +1049,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         <p id={stageHintId} className="room-stage-hint">{stageInstruction()} <span>무대에 초점을 두고 방향키와 Enter로 작업할 수 있습니다.</span>
           <Button variant="text" aria-expanded={showShortcuts} aria-controls={shortcutsId}
             onClick={() => setShowShortcuts(!showShortcuts)}>단축키</Button>
+          {referenceHeight !== undefined && <>
+            <span className="room-height-hint">캐릭터 옆이나 고른 칸의 세로선은 게임 설정의 캐릭터 기준 키({referenceHeight}px)입니다.</span>
+            <span role="status" className="room-height-warning">
+              {guideActor && placedHeight > referenceHeight * 1.5 &&
+                <>{guideActor.asset} · {placedHeight}px로 기준 키의 1.5배를 넘습니다. 배치 배율을 낮출 수 있습니다.</>}
+            </span>
+          </>}
         </p>
         <p id={shortcutsId} className="room-shortcuts" hidden={!showShortcuts}>
           무대나 놓은 목록에서 Delete/Backspace 빼기 · ⌘/Ctrl+Z 되돌리기 · Shift 함께 누르면 다시 하기

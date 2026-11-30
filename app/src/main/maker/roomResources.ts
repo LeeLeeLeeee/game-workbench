@@ -15,6 +15,19 @@ import { createMakeStore } from './store'
 const materialId = (m: TilesetMaterial): string => m.source === 'asset' ? `asset:${m.name}` : `words:${m.description.trim()}`
 const unknownMaterial = { source: 'words', description: '' } as const
 
+function visibleBounds({ width, data }: PNG) {
+  let top = -1, bottom = -1, left = width, right = 0
+  for (let pixel = 0; pixel * 4 < data.length; pixel++) {
+    if (data[pixel * 4 + 3] === 0) continue
+    const x = pixel % width, y = Math.floor(pixel / width)
+    if (top === -1) top = y
+    bottom = y
+    left = Math.min(left, x)
+    right = Math.max(right, x + 1)
+  }
+  return top === -1 ? null : { left, right, height: bottom - top + 1 }
+}
+
 export function roomResources(game: string, settings: MapSettings,
   map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'> & Partial<Pick<MapV2, 'actors' | 'exits' | 'walls'>>, unusedTilesets: readonly string[]) {
   const store = createMakeStore(game)
@@ -131,6 +144,7 @@ export function roomResources(game: string, settings: MapSettings,
       const registeredAnchor = isRecord(frame.anchor) ? [frame.anchor.x, frame.anchor.y] : frame.anchor
       actors[name] = {
         image: { width, height, data: new Uint8Array(image.data) },
+        visibleBounds: visibleBounds(image),
         anchor: propPoint(registeredAnchor) ? registeredAnchor : [Math.floor(width / 2), height],
         file: join(from, `${motion}.png`)
       }

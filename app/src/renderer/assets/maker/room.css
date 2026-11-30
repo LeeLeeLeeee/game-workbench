@@ -94,6 +94,17 @@
 .room-stage { flex: 1; }
 .room-stage-hint { margin: 0; padding: 6px 10px; border-top: 1px solid var(--graphite); font-size: 12px; }
 .room-stage-hint span, .room-tool-hint { color: var(--fog); }
+.room-height-hint, .room-height-warning { display: block; }
+.room-stage-hint .room-height-warning { color: #ffae75; }
+.room-height-guide {
+  position: absolute;
+  width: 8px;
+  box-sizing: border-box;
+  border: 2px solid #9fe3ff;
+  border-right: 0;
+  filter: drop-shadow(0 0 1px var(--obsidian));
+  pointer-events: none;
+}
 .room-tool-hint { font-size: 12px; margin: 0; }
 .room-overlay:focus-visible { outline: 2px solid var(--fog); outline-offset: 2px; }
 .room-screen .read-bar { min-height: 36px; height: auto; flex-wrap: wrap; gap: 6px 12px; padding-block: 3px; }
