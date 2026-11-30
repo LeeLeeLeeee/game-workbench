@@ -1043,6 +1043,16 @@ def test_generation_wrapper_attaches_the_island_and_both_material_tiles(tileset_
     assert "request a transparent background" not in invocation
 
 
+@pytest.mark.parametrize(("count", "expected"), [
+    (0, [1]), (1, [3, 2]), (2, [3, 1, 1]), (3, [9, 2, 2, 2]), (4, [6, 1, 1, 1, 1]),
+])
+def test_new_variants_default_to_sixty_percent_base(tmp_path, count, expected):
+    tile = np.zeros((2, 4, 4), np.uint8)
+    variants = {"upper": [tile] * count, "lower": []}
+    strip = np.zeros((2, 4 * count, 4), np.uint8)
+    assert tileset.variant_metadata(tmp_path, variants, strip)["weights"] == {"upper": expected, "lower": [1]}
+
+
 @pytest.mark.parametrize("layout", [16, 47])
 def test_finish_exports_distinct_pure_tiles_with_base_edges_and_saves_weights(tileset_dir, layout):
     d = tileset_dir
@@ -1077,7 +1087,7 @@ def test_finish_exports_distinct_pure_tiles_with_base_edges_and_saves_weights(ti
     assert tileset.run(d) == 0
     data = read(d / "tileset.json")["variants"]
     assert data == {"file": "variants.png", "upper": 2, "lower": 2,
-                    "weights": {"upper": [1, 1, 1], "lower": [1, 1, 1]}}
+                    "weights": {"upper": [3, 1, 1], "lower": [3, 1, 1]}}
     strip = pixel.load_rgba(d / "variants.png")
     atlas = pixel.load_rgba(d / "tiles.png")
     index = layout - 1
@@ -1092,5 +1102,8 @@ def test_finish_exports_distinct_pure_tiles_with_base_edges_and_saves_weights(ti
     edit = {"attempt": attempt, "expected": data["weights"], "weights": {"upper": [0, 2, 1], "lower": [1, 0, 1]}}
     tileset.save_weights(d, edit)
     assert read(d / "tileset.json")["variants"]["weights"] == edit["weights"]
+    upper_tiles, lower_tiles = np.split(strip, 2, axis=1)
+    variants = {"upper": np.split(upper_tiles, 2, axis=1), "lower": np.split(lower_tiles, 2, axis=1)}
+    assert tileset.variant_metadata(d / "05-tileset", variants, strip)["weights"] == edit["weights"]
     with pytest.raises(status.Stop, match="저장된 비율이 바뀌었습니다"):
         tileset.save_weights(d, edit)

@@ -160,6 +160,12 @@ def extra_tiles(sample, tiles, lower, settings, out, colors):
     return variants, None
 
 
+def default_variant_weights(count):
+    # The base receives three fifths of the weight. Double the units for odd counts.
+    variant_weight = 1 if count % 2 == 0 else 2
+    return [max(1, 3 * count * variant_weight // 2)] + [variant_weight] * count
+
+
 def variant_metadata(out, variants, strip):
     counts = {side: len(tiles) for side, tiles in variants.items()}
     saved = out / "variant-weights.json"
@@ -167,7 +173,7 @@ def variant_metadata(out, variants, strip):
     digest = hashlib.sha256(strip.tobytes()).hexdigest()
     weights = {side: current.get("weights", {}).get(side) if current.get("strip") == digest else None for side in counts}
     return {"file": "variants.png", **counts,
-            "weights": {side: weights[side] if valid_variant_weights(weights[side], count) else [1] * (count + 1)
+            "weights": {side: weights[side] if valid_variant_weights(weights[side], count) else default_variant_weights(count)
                         for side, count in counts.items()}}
 
 
