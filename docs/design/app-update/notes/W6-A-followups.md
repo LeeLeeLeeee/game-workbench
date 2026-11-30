@@ -6,9 +6,11 @@
 
 손수정 기록이 없는 옛 방은 현재 조각이 기존 6장 세트의 자동 선택과 일치하면 자동으로 처리합니다. 그 번호를 사용자가 직접 골랐는지는 옛 파일에서 알 수 없습니다.
 
+등록할 때 벽 조각 기록만 추가돼도 되돌리기 이력이 지워졌습니다. 등록 앞뒤에 실제 편집 내용이 같으면 이력을 유지하도록 고쳤습니다. 등록 뒤 벽과 통행 칸을 되돌리는 화면 시험으로 확인했습니다.
+
 `cd app && npx vitest run tests/unit/{room-editor,maker-imports,maker-maps}.test.ts` 79 통과, 실패·건너뜀 각 0. 손수정 기록이 있는 방과 없는 방 모두 작업본·게임 파일에서 왼 모서리와 두 시작 조각이 바뀌고 손수정이 남는지 확인했습니다. `npm run typecheck` 통과.
 
-변경 파일은 `app/src/shared/maker/{map,room,roomWalls}.ts`, `app/src/main/maker/roomEditor.ts`, `app/tests/unit/room-editor.test.ts`입니다.
+변경 파일은 `app/src/shared/maker/{map,room,roomWalls}.ts`, `app/src/main/maker/roomEditor.ts`, `app/src/renderer/assets/maker/RoomEditor.tsx`, `app/tests/unit/room-editor.test.ts`입니다.
 
 ## 두 창에서 같은 칸의 옛 출구를 정리하기
 

@@ -93,6 +93,10 @@ function sceneLayout(map: RoomPlacement): string {
   return JSON.stringify([roomSceneLayout(map), map.seed])
 }
 
+function editableLayout({ wallPieceOverrides: _overrides, ...map }: RoomPlacement): string {
+  return JSON.stringify(map)
+}
+
 export function RoomEditor(props: EditorProps) {
   const { gameId, name, title, onBack, backLabel = '에셋', tabs, actions } = props
   const [attempt, setAttempt] = useState(0)
@@ -720,7 +724,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         setRegistrationBackups(result.backups ?? [])
         const room = result.room
         const next = room.placement
-        if (JSON.stringify(latest.current) !== JSON.stringify(next)) {
+        if (editableLayout(latest.current) !== editableLayout(next)) {
           history.current = { undo: [], redo: [] }
           chooseTool('place')
           setItem(null)
