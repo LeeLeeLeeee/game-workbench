@@ -114,7 +114,9 @@ export function otherMotionSheets(manifest: unknown, makeMotions: readonly strin
 }
 
 export function characterMotionSheets(game: string, dir: string) {
-  return readdirSync(registrationPath(game, dir).path, { withFileTypes: true })
+  const { path, stat } = registrationPath(game, dir)
+  if (!stat) return []
+  return readdirSync(path, { withFileTypes: true })
     .filter(entry => entry.isFile() && entry.name.endsWith('.png') && !entry.name.endsWith('_n.png'))
     .map(entry => entry.name.slice(0, -4).normalize('NFC'))
     .filter(motion => motion !== '기준그림').sort()

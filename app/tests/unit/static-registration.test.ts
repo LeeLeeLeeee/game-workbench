@@ -900,6 +900,20 @@ withGame('prop light registration', () => {
     return f
   }
 
+  it.each([true, false])('validates the light requested in the finishing step (glow: %s)', enabled => {
+    const f = newProp()
+    const finishing = join(f.production, '05-prop')
+    mkdirSync(finishing, { recursive: true })
+    writeLight(f.production, 'spec.json', enabled ? undefined : settings)
+    writeFileSync(join(finishing, 'placement.json'), JSON.stringify({
+      glow: enabled ? settings : null, source: { glow: 'app' }
+    }))
+    writeLight(f.production, 'prop.json', enabled ? light : undefined)
+    expect(f.register()).toEqual({ ok: true })
+    writeLight(f.production, 'prop.json', enabled ? undefined : light)
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('빛을') })
+  })
+
   it.each([
     { issue: '빛을 냄', requested: settings, output: undefined },
     { issue: '빛을 내지', requested: undefined, output: light },

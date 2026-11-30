@@ -656,7 +656,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           {copyProblem && <p role="alert">{copyProblem}</p>}
           <div className="mk-basis-actions">
             <Button type="button" disabled={copyBusy} onClick={() => copyDialog.current?.close()}>취소</Button>
-            <Button type="submit" variant="primary" disabled={copyBusy}>복사하고 제작 화면 열기</Button>
+            <Button type="submit" disabled={copyBusy}>복사하고 제작 화면 열기</Button>
           </div>
         </form>
       </dialog>

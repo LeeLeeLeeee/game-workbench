@@ -3,7 +3,7 @@ import { inflateSync } from 'node:zlib'
 import { PNG } from 'pngjs'
 import { readMapOutput, unsupportedMapVersion, type MapV2 } from '../../shared/maker/map'
 import { readMaterialOutput } from '../../shared/maker/material'
-import { isCollisionBox, propCanvas, propFixProblem, propPoint, type PropSettings } from '../../shared/maker/prop'
+import { isCollisionBox, isPropFix, propCanvas, propFixProblem, propPoint, type PropSettings } from '../../shared/maker/prop'
 import lightRules from '../../shared/maker/roomLightRules.json'
 import { readTilesetOutput } from '../../shared/maker/tileset'
 import { wallOutputSizes } from '../../shared/maker/wall'
@@ -370,12 +370,25 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       }
     }
     const sprite = spec.kind === 'item' || spec.kind === 'prop' ? spec : undefined
+    let propSettings = sprite?.kind === 'prop' ? sprite.prop : undefined
+    if (propSettings) {
+      const path = maker + '/05-prop/placement.json'
+      const bytes = registrationBytes(game, path)
+      checked.set(path, bytes === null ? null : sha256(bytes))
+      const placement: unknown = bytes && JSON.parse(bytes.toString('utf8'))
+      if (isRecord(placement) && Object.hasOwn(placement, 'glow') &&
+          (placement.source === 'app' || (isRecord(placement.source) && placement.source.glow === 'app'))) {
+        const fix = { glow: placement.glow }
+        if (!isPropFix(fix)) throw new Error(`${path}: 빛 설정을 확인하세요. ${redoProp}`)
+        propSettings = { ...propSettings, light: fix.glow ?? undefined }
+      }
+    }
     const spriteName = char + '.png'
     const spriteInfo = sprite && sprite.kind + '.json'
     const spriteOutputProblem = (output: unknown): string | undefined => {
       if (sprite?.kind === 'item' && validItemOutput(output, sprite.item)) return
-      if (sprite?.kind === 'prop' && isRecord(output) && validPropOutput(output, sprite.prop)) {
-        return propLightProblem(output.light, sprite.prop)
+      if (propSettings && isRecord(output) && validPropOutput(output, propSettings)) {
+        return propLightProblem(output.light, propSettings)
       }
       return '제작 설정에 맞춰 주세요.'
     }
@@ -717,7 +730,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           const bytes = publishedBytes('prop.json')
           const restoresOlderOutput = bytes !== null && sha256(bytes) === previous.files['prop.json']?.sha256 &&
             sha256(bytes) !== sources.get('prop.json')?.file.sha256
-          validatePublishedProp(restoresOlderOutput ? undefined : sprite.prop)
+          validatePublishedProp(restoresOlderOutput ? undefined : propSettings)
         }
         preview.state = 'repair'
         preview.reason = '마지막으로 설치한 제작 원본으로 비어 있는 경로를 복원합니다.'
@@ -766,7 +779,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       if (compatibleMetadata) {
         const path = dir + '/' + compatibleMetadata.path
         const metadata = registrationJson(game, path)
-        if (sprite?.kind === 'prop') validatePublishedProp(sprite.prop)
+        if (propSettings) validatePublishedProp(propSettings)
         if (validEditedMetadata(metadata)) {
           retained.add(compatibleMetadata.path)
         }
