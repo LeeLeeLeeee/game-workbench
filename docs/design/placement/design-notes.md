@@ -1,5 +1,7 @@
 # 맵 배치 디자인 결정 요약
 
+> 2026-12-01 덧붙임: 아래 "배치" 탭과 `res://generated/placements/…` 출력은 2026-11-26의 디자인입니다. 실제 구현은 Wave 5–6의 방 편집입니다. 등록 맵 화면의 "방 편집" 탭에서 고치고, 작업 배치는 제작 폴더의 `05-map/placement.json`, 확인 장면은 게임의 `generated/rooms/<방>/<번호>/room.tscn`에 저장됩니다. 설계는 `../map-wall/design.md` 3-3절입니다.
+
 2026-11-26 · claude-a(Fable). 아트보드 7장은 `docs/design/ux-redesign/canvas/project/Place-*.dc.html`에 있고, 색인은 `canvas.json`의 "맵 배치 · …" 줄(y=18000)입니다. 뼈대, 색의 뜻, 상태 줄 규칙은 1·2차 메모와 에셋 효과 메모(`docs/design/asset-effects/design-notes.md`)를 그대로 씁니다. 제안은 `proposal.md`, 정해진 것은 `design-brief.md`입니다.
 
 6장은 1440×928, 1장(`Place-1100`)은 1100×800이고 모두 그 크기 안에 들어갑니다. 스크롤이 생기는 곳은 `Place-1100`의 배치 목록 하나입니다(항목 6개를 4줄 높이 칸에 넣은, 길이가 정해지지 않은 목록의 예외). 흰 채움은 머리 오른쪽 끝의 "Godot 장면 만들기" 하나입니다. 파일을 로컬 브라우저로 열어 넘침과 잘림을 검사했습니다. 캔버스에 올라간 뒤의 모습은 확인하지 않았습니다.

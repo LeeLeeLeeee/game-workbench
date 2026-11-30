@@ -10,6 +10,15 @@
 | eval | [gaps-eval.md](gaps-eval.md) (평가자) | 6 (밤 3, 아침 추가 3) | G-092–G-094, G-111–G-113 |
 | 합계 | | 113 (밤 94, 아침 추가 19) | |
 
+**2026-12-01 기준 고쳐진 줄.** 아래 표의 칸은 원문 그대로 두고, 그 뒤 코드에서 고쳐진 줄만 여기에 적습니다(main `18b02850`을 읽어 확인, 앱 실행으로 확인하지는 않음). 남은 줄의 정리는 `docs/design/app-update/notes/next-other.md`에 있습니다.
+- G-037: 소리 도움말이 "게임과 연결한 스킬은 게임에서 쓸 때 붙인 소리가 함께 납니다"로 바뀜(`app/src/renderer/assets/sound/SoundPage.tsx:14`).
+- G-098: Godot용 셰이더가 `TEXTURE`를 `fragment()` 안에서만 읽음(`app/src/shared/effectShader.ts:172-176`).
+- G-029, G-056, G-059 앞부분: 검사에 떨어진 디자인 후보도 이유와 함께 그림으로 보임(`app/src/renderer/assets/maker/progress/CandidateReview.tsx:57-84`). G-059의 격자 오독은 확인하지 못함.
+- G-052: 설정의 게임 탭에 제작 시점, 한 칸 크기, 캐릭터 기준 키가 있음(`app/src/renderer/settings/SettingsDialog.tsx:309-328`).
+- G-064: 새 동작 항목이 표시 이름을 쓰고, 무대 배율이 칸에 맞춰 커짐(`app/src/main/assets/animationTarget.ts:40-45`, `app/src/renderer/assets/AnimationPanel.tsx:497-507`).
+- G-071: 마무리 중에는 "에이전트 마무리 중 · N분째 · … · 끝나면 게임에 넣을 수 있음"이 보임(`AnimationPanel.tsx:337-342`).
+- G-051(일부): 설정의 게임 팔레트 탭에 "기본 팔레트 만들기 (24색)"가 있음(`SettingsDialog.tsx:374`). 새 에셋 화면에서는 그 탭으로 가는 단추가 없음.
+
 읽을 때 주의할 점:
 
 - gaps-art.md 중간의 "에셋별 걸린 시간" 표 6줄은 빈 곳이 아니라 에셋마다 걸린 시간 기록이라 넣지 않았습니다. 그 표 뒤에 머리줄 없이 이어진 빈 곳 27줄(G-065–G-091)은 넣었습니다.

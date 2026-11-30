@@ -1,5 +1,7 @@
 # Workbench 전체 시안: 설계 노트
 
+> 2026-12-01 덧붙임: 이 폴더는 2026-11-19의 HTML 시안(Gym 시안을 iframe으로 띄운 정적 프로토타입)과 그 적용 기록입니다. 지금 앱 화면은 그 뒤 화면 다시 디자인 1·2차(`../ux-redesign/`)를 거쳐 이 시안과 다릅니다. 지금 화면의 기준은 `../ux-redesign/design-notes-r2.md`입니다.
+
 파일: `index.html`, `app.css`, `app.js`(외부 의존성 없음), `screen-map.md`, 이 문서. 여는 방법은 `screen-map.md` 맨 위.
 
 ## 1. 무엇을 그대로 두고 무엇을 바꿨나

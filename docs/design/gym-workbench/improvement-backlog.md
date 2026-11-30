@@ -1,5 +1,7 @@
 # 에셋 제작과 Gym 개선 항목
 
+> 2026-12-01 덧붙임: 아래에 여러 번 나오는 "게임 본편 연결은 남는다"는 2026-11-24 전투 도구 물결 4 G5(`../combat-tools/wave4-g5.md`)로 연결됐습니다. 게임 실행 애드온 `godot/addons/workbench_play`가 저장한 스킬을 읽고, 두 원본 게임이 `workbench_combat_case`로 씁니다(`~/agent-lab/games/ink-archive/scripts/archive.gd`, `ember-miner/scripts/attacks.gd`). 남은 일은 `../app-update/notes/next-other.md`에 있습니다.
+
 2026-11-11 정리. 스킬·피격 테스트에 필요한 기능과 이전 화면 기반 제작에서 겪은 어려움을 하나의 개선 목록으로 합쳤다. 아래는 개선 계획이며, 구현한 범위는 별도로 기록한다.
 
 목표는 **만든 에셋을 실제 장면에 놓고, 스킬을 실행하고, 맞은 대상의 반응을 조정한 뒤 비교·반영하는 흐름**을 만드는 것이다. 요청부터 실패·수정·최종 사용까지의 과정도 해당 작업 이력에서 볼 수 있어야 한다.

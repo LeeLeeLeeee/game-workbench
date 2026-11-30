@@ -1,5 +1,7 @@
 # Workbench 전체 시안: 화면 지도
 
+> 2026-12-01 덧붙임: 이 폴더는 2026-11-19의 HTML 시안(Gym 시안을 iframe으로 띄운 정적 프로토타입)과 그 적용 기록입니다. 지금 앱 화면은 그 뒤 화면 다시 디자인 1·2차(`../ux-redesign/`)를 거쳐 이 시안과 다릅니다. 지금 화면의 기준은 `../ux-redesign/design-notes-r2.md`입니다.
+
 진입점 `index.html`. 저장소 루트를 로컬 HTTP 서버로 열어야 Gym 시안(`../gym-workbench/`)과 그림체 견본(`../../../app/src/renderer/assets/maker/art-styles/`)을 함께 읽는다.
 
 ```sh

@@ -94,6 +94,6 @@
 
 ## 2차와 함께 진행한 새 기능 기획·디자인 (2026-11-26)
 
-- 에셋 효과(떨기, 안개, 빛 번짐): 기획 `docs/design/asset-effects/plan.md`(codex-a), 디자인 `design-notes.md`와 아트보드 `AssetFx-*` 6장(Claude 디자이너). 결정 모두 리드 권고대로(사용자 위임). 구현은 아직.
-- 맵 배치(평면 앞뒤 가림, 독립 Godot 장면): 제안 `docs/design/placement/proposal.md`(codex-a), 디자인 `design-notes.md`와 아트보드 `Place-*` 7장. 사용자가 여섯 가지 모두 그린 대로. 구현은 아직.
+- 에셋 효과(떨기, 안개, 빛 번짐): 기획 `docs/design/asset-effects/plan.md`(codex-a), 디자인 `design-notes.md`와 아트보드 `AssetFx-*` 6장(Claude 디자이너). 결정 모두 리드 권고대로(사용자 위임). 구현은 아직(2026-11-26 당시). 2026-12-01 덧붙임: 뒤에 main `583a14dd`(fx/asset-effects)로 들어감.
+- 맵 배치(평면 앞뒤 가림, 독립 Godot 장면): 제안 `docs/design/placement/proposal.md`(codex-a), 디자인 `design-notes.md`와 아트보드 `Place-*` 7장. 사용자가 여섯 가지 모두 그린 대로. 구현은 아직(2026-11-26 당시). 2026-12-01 덧붙임: 뒤에 Wave 5–6의 방 편집과 확인 장면으로 들어감(`app/src/main/maker/roomEditor.ts`, 장면은 게임의 `generated/rooms/<방>/<번호>/room.tscn`).
 - 둘 다 캔버스 https://claude.ai/artifact/EAYWBLVuYYDvNDBoYRStZc 에 올림. 구현은 2차를 main에 합친 뒤 따로 하는 것을 권함.
