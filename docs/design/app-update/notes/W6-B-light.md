@@ -136,3 +136,17 @@
 - `npm run typecheck` 통과.
 
 **손댄 파일.** `godot/addons/workbench_play/map.gd`, `README.md`, `app/tests/e2e/room-silhouette.spec.ts`, `room-editor.spec.ts`, `room-light.spec.ts`, 이 노트.
+
+# W6-B 리뷰 고침 2 · 밝기 다시 넣기, 초안 복구, 장면 최신, 애드온 버전(P1-1, P2-1, P2-4, P2-5)
+
+**다른 줄 범위, 리드 병합 때 맞춤:** `app/src/main/maker/roomEditor.ts`(`sameRoom`, 초안 복구의 밝기 병합, `roomSceneContent`, 게임에 넣기의 애드온 확인), `app/src/shared/maker/room.ts`(`roomSceneLayout`). A가 같은 초안 복구 함수(600–650줄 근처)를 출구 문제로 고치고 있음. 내 변경은 `if (choice && !chosen)` 바로 앞에 밝기 병합 6줄, `next`를 만든 바로 뒤 2줄.
+
+**바꾼 것.**
+- P1-1: `sameRoom`이 `brightness ?? 100`을 비교. `roomSceneLayout`은 밝기가 100이 아닐 때만 `{ brightness }`를 덧붙여 기존 방의 장면 키는 그대로.
+- P2-1: 초안 복구가 밝기를 원래·초안·현재 세 값으로 병합. 한쪽만 바꿨으면 그 값을 쓰고, 둘 다 다르게 바꿨으면 "방 밝기" 충돌(저장된 값과 내 값을 %로)로 고르게 함. 100이면 필드를 뺌.
+- P2-4: 장면 내용 해시의 프롭 줄에 그 프롭의 `light`(있을 때만)를 넣음. 방 재료 해시(`roomMaterialRevisions.ts`)는 고치지 않음: 방 `map.json`은 프롭을 이름으로만 가리키고 게임과 번호 장면이 등록 프롭의 `prop.json`을 실행할 때 읽으므로, 프롭 빛만 바꿔 다시 등록하면 게임은 방을 다시 넣지 않아도 새 빛을 씀. 달라 보이던 것은 번호 장면의 "최신" 표시뿐이라 장면 해시만 고침.
+- P2-5: `map.gd`에 `const LIGHT_API := 1`, `roomLight.ts`에 `ROOM_LIGHT_API = 1`(vitest로 같은지 확인). 밝기가 100이 아니거나 빛 내는 프롭을 쓰는 방은 "게임에 넣기"가 게임의 `addons/workbench_play/map.gd`에서 이 값을 읽어, 없으면 "게임의 Godot 애드온 … 방 밝기와 빛 내는 프롭을 모릅니다"로 막음. 밝기나 빛 프롭이 있는 방의 장면 해시에 `ROOM_LIGHT_API`를 넣어, 옛 로더로 만든 번호 장면은 최신이 아님.
+
+**테스트.** `npx vitest run tests/unit/room-editor.test.ts` → 55 통과(새 시험 2: 밝기만 바꿔도 inGame과 장면 최신이 풀림, 옛 애드온이면 넣기 거절, 애드온을 바꾼 뒤 넣으면 `map.json`에 50, 100으로 되돌리면 필드가 빠짐, 밝기만 바꾼 초안이 지형 저장과 함께 복구되고 충돌 없음, 두 창이 다르게 바꾸면 "방 밝기" 충돌; 놓은 프롭에 빛이 생기면 번호 장면이 최신이 아님). `tests/unit/room-light.test.ts` 4 통과. `npm run typecheck` 통과.
+
+**손댄 파일.** `app/src/main/maker/roomEditor.ts`, `app/src/shared/maker/room.ts`, `roomLight.ts`, `godot/addons/workbench_play/map.gd`, `app/tests/unit/room-editor.test.ts`, `room-light.test.ts`, 이 노트.

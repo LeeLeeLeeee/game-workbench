@@ -8,6 +8,7 @@ import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
 import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
+import { ROOM_LIGHT_API } from '../../shared/maker/roomLight'
 import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomPreview, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, usedWallNames } from '../../shared/maker/roomWalls'
 import { renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
@@ -241,7 +242,8 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
 function sameRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
   const editable = ['terrain', 'terrains', 'props', 'tilesets', 'pass', 'passEdits', 'wallSets',
     'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed'] as const
-  return a.version === 2 && !b.passCheck && editable.every((key) => JSON.stringify(a[key]) === JSON.stringify(b[key]))
+  return a.version === 2 && !b.passCheck && editable.every((key) => JSON.stringify(a[key]) === JSON.stringify(b[key])) &&
+    (a.brightness ?? 100) === (b.brightness ?? 100)
 }
 
 export function openRoom(game: string, name: string, draft?: string, readLegacyPaint?: ReadLegacyPaint,
@@ -609,6 +611,13 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     return mine
   }))
 
+  // Room brightness merges like the other single values; a missing field is 100%.
+  const level = (room: RoomPlacement): number => room.brightness ?? 100
+  let brightness = level(current)
+  if (level(placement) !== level(base) && level(placement) !== level(current) &&
+    apply({ kind: 'placement', id: 'brightness', name: '방 밝기', saved: `${level(current)}%`, mine: `${level(placement)}%` },
+      level(base) !== level(current))) brightness = level(placement)
+
   if (choice && !chosen) throw new Error(conflict)
   const wallSets = new Map(reapply(base.wallSets, placement.wallSets, current.wallSets, ({ name }) => name)
     .map((set) => [set.name, set]))
@@ -623,6 +632,8 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     walls, wallPieces, wallSets: [...wallSets.values()],
     ...(current.terrainEdits || paint.size > 0 ? { terrainEdits: [...paint.values()] } : {})
   }
+  if (brightness === 100) delete next.brightness
+  else next.brightness = brightness
   if (!recovered.has('settings')) {
     const pass = new Map(base.terrains.map(({ id, pass }) => [id, pass]))
     const changed = new Map(placement.terrains.filter((entry) => pass.get(entry.id) !== entry.pass).map(({ id, pass }) => [id, pass]))
@@ -779,6 +790,8 @@ export function publishRoom(game: string, name: string, revision: string, readLe
           view.job.steps.some((entry) => entry.state !== 'done' || entry.waiting !== null)) {
         throw new Error('모든 제작 단계와 확인을 마친 뒤 게임에 넣을 수 있습니다.')
       }
+      const lightProblem = roomLightProblem(game, room)
+      if (lightProblem) throw new Error(lightProblem)
       const map = writeMapOutput(refreshRoomWalls({ ...data, shadowPalette: room.placement.shadowPalette }, room.wallSets), roomFootprints(room.props))
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
       const { image, missingTilesets, junctions } = renderRoomGround(room.settings, map, sets)
@@ -876,13 +889,26 @@ function roomSceneContent(room: RoomSnapshot): string {
   })
   const props = [...scenePropNames(map)].map((name) => {
     const prop = room.props[name]
-    return prop && [prop.folder, prop.anchor, prop.footprint, imageKey(prop.image)]
+    // A prop's light changes how a numbered scene looks; props without one keep their old key.
+    return prop && [prop.folder, prop.anchor, prop.footprint, imageKey(prop.image), ...(prop.light ? [prop.light, ROOM_LIGHT_API] : [])]
   })
   const actors = [...new Set(map.actors.map(({ asset }) => asset))].map((name) => {
     const actor = room.actors[name]
     return actor && [actor.file, actor.anchor, imageKey(actor.image)]
   })
-  return sha256(JSON.stringify([roomSceneLayout(map), tiles, walls, props, actors, ...(map.shadowPalette ? [map.shadowPalette] : [])]))
+  return sha256(JSON.stringify([roomSceneLayout(map), tiles, walls, props, actors, ...(map.shadowPalette ? [map.shadowPalette] : []),
+    ...((map.brightness ?? 100) !== 100 ? [ROOM_LIGHT_API] : [])]))
+}
+
+/** A room that is dimmed or uses a light prop needs a game add-on that draws them; an older map.gd would drop them. */
+function roomLightProblem(game: string, room: RoomSnapshot): string | null {
+  const map = room.placement
+  if ((map.brightness ?? 100) === 100 && ![...scenePropNames(map)].some((name) => room.props[name]?.light)) return null
+  const file = join(game, 'addons/workbench_play/map.gd')
+  const loader = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  const api = Number(loader.match(/^const LIGHT_API := (\d+)$/m)?.[1] ?? 0)
+  return api >= ROOM_LIGHT_API ? null
+    : '게임의 Godot 애드온(addons/workbench_play/map.gd)이 방 밝기와 빛 내는 프롭을 모릅니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
 }
 
 function roomSceneIsCurrent(room: RoomSnapshot): boolean {

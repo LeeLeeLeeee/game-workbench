@@ -12,6 +12,8 @@ const SHADOW_LUMA := Vector3i(2126, 7152, 722)
 const SHADOW_FOOTPRINT := &"workbench_shadow_footprint"
 # Kept in sync with app/src/shared/maker/roomLightRules.json by the room light rule test.
 const OUTSIDE_FLOOR := 0.42
+# The app refuses to put a dimmed or lit room into a game whose map.gd is older (roomLight.ts ROOM_LIGHT_API).
+const LIGHT_API := 1
 const LIGHT_ENERGY := 1.1
 const LIGHT_FLATTEN := 0.6
 const OUTSIDE := &"workbench_outside_floor"

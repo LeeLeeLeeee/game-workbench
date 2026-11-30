@@ -82,8 +82,11 @@ export type RoomDraftResult = { ok: true; path: string } | { ok: false; message:
 export type RoomSave = { ok: true; revision: string } | { ok: false; message: string; draft: string }
 
 export function roomSceneLayout(map: RoomPlacement): string {
-  return JSON.stringify([map.size, map.tileSize, map.view, map.terrain, map.terrains, map.tilesets,
-    map.walls, map.wallPieces, map.wallSets, map.props, map.actors, map.feet, map.exits, map.pass])
+  const layout: unknown[] = [map.size, map.tileSize, map.view, map.terrain, map.terrains, map.tilesets,
+    map.walls, map.wallPieces, map.wallSets, map.props, map.actors, map.feet, map.exits, map.pass]
+  // Rooms at the default brightness keep the layout key their scenes were made with.
+  if ((map.brightness ?? 100) !== 100) layout.push({ brightness: map.brightness })
+  return JSON.stringify(layout)
 }
 
 export const roomFootprints = (props: RoomSnapshot['props']): Record<string, Point> =>

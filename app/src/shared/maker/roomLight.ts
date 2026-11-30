@@ -5,6 +5,12 @@ import { compositeRoomImage, roomImage, type RoomImage } from './roomGround'
 
 type RoomShape = { view: string; size: readonly [number, number] | number[]; tileSize: number }
 
+/**
+ * The room look this app draws and godot/addons/workbench_play/map.gd's LIGHT_API (room brightness, light props, outside
+ * floor, wall silhouettes). A game whose map.gd lacks it would load the map but drop the lights.
+ */
+export const ROOM_LIGHT_API = 1
+
 /** map.gd darkens on the CPU with GDScript's 64-bit floats and roundi, like Math.round here. */
 const OUTSIDE = rules.outsideFloor
 

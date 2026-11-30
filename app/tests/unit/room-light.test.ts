@@ -4,7 +4,7 @@ import { expect, it } from 'vitest'
 import rules from '../../src/shared/maker/roomLightRules.json'
 import { roomImage } from '../../src/shared/maker/roomGround'
 import { isPropFix, isPropSettings, propFixProblem, propLight } from '../../src/shared/maker/prop'
-import { lightRoomImage, roomLights, roomOutsideFloor } from '../../src/shared/maker/roomLight'
+import { ROOM_LIGHT_API, lightRoomImage, roomLights, roomOutsideFloor } from '../../src/shared/maker/roomLight'
 
 const addon = readFileSync(join(__dirname, '../../../godot/addons/workbench_play/map.gd'), 'utf8')
 const constant = (name: string) => Number(addon.match(new RegExp(`^const ${name} := ([0-9.]+)$`, 'm'))?.[1])
@@ -13,6 +13,7 @@ it('keeps the copied Godot addon on the shared room light constants', () => {
   expect(constant('OUTSIDE_FLOOR')).toBe(rules.outsideFloor)
   expect(constant('LIGHT_ENERGY')).toBe(rules.lightEnergy)
   expect(constant('LIGHT_FLATTEN')).toBe(rules.lightFlatten)
+  expect(constant('LIGHT_API')).toBe(ROOM_LIGHT_API)
 })
 
 it('dims a room and lights a flat ellipse around a light prop', () => {
