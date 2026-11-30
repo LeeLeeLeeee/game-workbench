@@ -11,7 +11,7 @@ import { createMakeStore } from '../../src/main/maker/store'
 import { confirmGate } from '../../src/main/maker/usecases'
 import type { MakerView } from '../../src/shared/contracts/maker'
 import { IPC } from '../../src/shared/ipc'
-import { copyLegacyRoomMake, copyRoomExample, legacyRoom, prepareRevisedRoom, registeredRoomPath, roomTiles } from '../fixtures/rooms'
+import { copyFinishedRoomTiles, copyLegacyRoomMake, copyRoomExample, legacyRoom, prepareRevisedRoom, registeredRoomPath, roomTiles } from '../fixtures/rooms'
 
 const appDir = fileURLToPath(new URL('../../', import.meta.url))
 const mock = vi.hoisted(() => ({ game: '', handlers: new Map<string, (...args: unknown[]) => unknown>() }))
@@ -65,6 +65,7 @@ function prepareReviewedRevision(state: 'done' | 'needs_review' = 'done') {
 
 it.each([false, true])('publishes an approved revision through the finish flow (finish handler: %s)', async (finish) => {
   migrate()
+  copyFinishedRoomTiles(appDir, mock.game)
   prepareReviewedRevision('needs_review')
   const before = registeredFiles()
   if (finish) expect(confirmGate(createMakeStore(mock.game), legacyRoom, '05-map', new Date().toISOString())).toMatchObject({ ok: true })

@@ -123,9 +123,9 @@ function ActorTag({ tag, disabled, onChange }: { tag: string; disabled: boolean;
   </>
 }
 
-export function RoomExitFields({ id, frame, openFrame, choices, open, hasOpenFrame, disabled, onId, onFrame, onOpen, remove }: {
+export function RoomExitFields({ id, frame, openFrame, choices, open, hasOpenFrame, disabled, onId, onFrame, onOpen, onNewProp, remove }: {
   id: string; frame: string; openFrame: string; choices: { frames: string[]; props: string[] }; open: boolean; hasOpenFrame: boolean; disabled: boolean
-  onId: (id: string) => void; onFrame: (key: 'frame' | 'openFrame', name: string) => void; onOpen: (open: boolean) => void; remove?: () => void
+  onId: (id: string) => void; onFrame: (key: 'frame' | 'openFrame', name: string) => void; onOpen: (open: boolean) => void; onNewProp?: () => void; remove?: () => void
 }) {
   const hasChoices = choices.frames.length > 0 || choices.props.length > 0
   const options = (names: string[]) => names.map((name) => <option key={name} value={name}>{name}</option>)
@@ -142,14 +142,13 @@ export function RoomExitFields({ id, frame, openFrame, choices, open, hasOpenFra
           <option value="">문틀 없음</option>
           {missing && <option value={selected}>{selected}</option>}
           {choices.frames.length > 0 && <optgroup label="문틀 프롭">{options(choices.frames)}</optgroup>}
-          {choices.props.length > 0 && <optgroup label="등록한 1×1 프롭">{options(choices.props)}</optgroup>}
+          {choices.props.length > 0 && <optgroup label="일반 1×1 프롭 · 문틀용인지 확인하세요">{options(choices.props)}</optgroup>}
         </select>
       </label>
     })}
-    {!hasChoices && !frame && !openFrame &&
-      <p className="room-tool-hint">문틀로 쓸 1×1 프롭을 먼저 등록하세요. 문틀 없이도 출구를 놓을 수 있습니다.</p>}
-    {choices.props.length > 0 &&
-      <p className="room-tool-hint">등록한 1×1 프롭을 닫힌 문틀이나 열린 문틀로 쓸 수 있습니다.</p>}
+    <p className="room-tool-hint">문틀은 한 칸(1×1) 프롭으로 만듭니다. 닫힌 모습과 열린 모습을 따로 만들어 등록한 뒤 각각 고르세요.</p>
+    {onNewProp && <Button variant="text" onClick={onNewProp}>새 프롭 만들기</Button>}
+    {!hasChoices && <p className="room-tool-hint">문틀 없이도 출구를 놓을 수 있습니다.</p>}
     <label><input type="checkbox" checked={open} disabled={disabled || !hasOpenFrame} onChange={(event) => onOpen(event.target.checked)} />열린 모습</label>
     {!hasOpenFrame && hasChoices && <p className="room-tool-hint">열린 문틀을 고르면 열린 모습을 볼 수 있습니다.</p>}
     {remove && <Button disabled={disabled} onClick={remove}>출구 빼기</Button>}

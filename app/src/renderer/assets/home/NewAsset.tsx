@@ -138,11 +138,12 @@ function defaultsHint(from: NewAssetDefaults['from']): string {
  * request and starts the agent (확정하면 자동으로 이어서 실행). Also 여러 개 한꺼번에 (name and description per line) and a
  * draft whose request was not saved yet (`draft`).
  */
-export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
+export function NewAsset({ gameId, draft, onBack, onOpen, initialKind = 'character', detail = false }: {
   gameId: string; draft: string | null; onBack: () => void
   /** 이펙트·스킬 are made in 스킬·이펙트 (자세히 정하기 points there). */
   /** Opens with 자세히 정하기 unfolded (에셋 한 장's 자세히 정하기). */
   detail?: boolean
+  initialKind?: ReadyAssetKind
   /** `notice`: what the asset's page should say on arrival (the agent could not start). */
   onOpen: (char: string, notice?: string | null) => void
 }) {
@@ -155,7 +156,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   const autoContinue = useAutoContinue()
   /** The asset already made (a draft, or the form after a start that stopped before the request). */
   const [made, setMade] = useState<MakerView | null>(null)
-  const [kind, setKind] = useState<ReadyAssetKind>('character')
+  const [kind, setKind] = useState<ReadyAssetKind>(initialKind)
   const [batch, setBatch] = useState(false)
   const [char, setChar] = useState('')
   const [title, setTitle] = useState('')

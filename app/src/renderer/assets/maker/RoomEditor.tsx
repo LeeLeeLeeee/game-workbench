@@ -51,7 +51,8 @@ export function NewRoomForm({ gameId, source, sourceTitle, sourceSize, onCreated
     finally { setBusy(false) }
   }
   return <form className="room-create" aria-label="이 방으로 새 방" onSubmit={submit}>
-    <p>지형 종류와 골라 둔 타일셋, 벽 세트, 프롭을 이어받습니다. 새 방은 걸을 수 있는 지형으로 채우고 캐릭터, 프롭, 벽, 출구 배치는 비워 둡니다.</p>
+    <p>지형 종류와 쓸 수 있는 재료 목록(타일셋, 벽 세트, 프롭)을 이어받습니다. 새 방은 걸을 수 있는 지형으로 채웁니다.</p>
+    <p>놓은 캐릭터, 프롭, 벽, 출구는 비워 둡니다.</p>
     <div className="room-create-id">
       <label>방 ID <input name="room-id" value={name} aria-invalid={invalidId} aria-describedby={`${id}-hint`}
         onChange={(event) => { setName(event.target.value); setInvalidId(false) }} /></label>
@@ -74,6 +75,7 @@ interface EditorProps {
   gameId: string; name: string; title?: string; tabs?: ReactNode; actions?: ReactNode
   form?: (sourceSize: RoomPlacement['size']) => ReactNode
   onBack: () => void
+  onNewProp?: () => void
 }
 
 export function RoomEditor(props: EditorProps) {
@@ -107,7 +109,7 @@ export function RoomEditor(props: EditorProps) {
   </div>
 }
 
-function RoomWork({ gameId, name, title, tabs, actions, form, loaded, onBack, onReload, onRecover }: EditorProps & {
+function RoomWork({ gameId, name, title, tabs, actions, form, loaded, onBack, onNewProp, onReload, onRecover }: EditorProps & {
   loaded: RoomSnapshot
   onReload: () => void; onRecover: (draft: string, choice?: RoomRecoveryChoice) => Promise<void>
 }) {
@@ -845,7 +847,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, onBack, on
               openFrame={exit?.openFrame ?? (exit ? '' : exitDraft.openFrame)} choices={frameChoices} open={openExits && hasOpenFrame}
               hasOpenFrame={hasOpenFrame} disabled={locked}
               onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })} onOpen={setOpenExits}
-              remove={exit ? removeExit : undefined} />
+              onNewProp={onNewProp} remove={exit ? removeExit : undefined} />
           </> : tool === 'wall' ? <>
             <label>벽 세트 <select value={wall} disabled={locked || !wall} onChange={(event) => setWall(event.target.value)}>
               {!wall && <option value="">등록 벽 세트 없음</option>}

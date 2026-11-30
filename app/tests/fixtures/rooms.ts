@@ -62,6 +62,10 @@ export function copyWallRoom(appDir: string, game: string) {
     .replace('viewport_height=270', 'viewport_height=128\nwindow/dpi/allow_hidpi=false'))
 }
 
+export function copyFinishedRoomTiles(appDir: string, game: string) {
+  cpSync(join(appDir, '../examples/sprite-lab/art/make', roomTiles), join(game, 'art/make', roomTiles), { recursive: true })
+}
+
 const makerFolder = (game: string) => join(game, 'art/make', legacyRoom)
 
 export function copyLegacyRoomMake(appDir: string, game: string) {
