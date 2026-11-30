@@ -28,6 +28,8 @@ export interface MakeEntry {
   updatedAt: string
   /** A 멈춤 that only waits for a run (실행 전, or the agent's turn with nothing gone wrong): 실행 기다림, not 문제 있음. */
   waitsForRun?: boolean
+  /** This registered map has an editable design stage. */
+  mapDesign?: true
 }
 
 function latestStepCompletion(steps: readonly JobStep[]): string | null {
@@ -70,6 +72,7 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   const kind = kindOf(view.spec)
   const updatedAt = view.job.updatedAt ?? ''
   const registeredEntry: MakeEntry = { char, title, kind, stage: null, place: 'registered', item: null, updatedAt }
+  if (kind === 'map' && view.job.steps.some((step) => step.id === '01-design')) registeredEntry.mapDesign = true
   const registration = registrationPreview(game, char, view)
   if (registration?.state === 'recovery-needed') {
     return entry(stopped(target, title, registration.reason ?? '중단된 등록 작업이 있습니다', '등록 일지를 확인하고 복원하세요', run, updatedAt), kind)

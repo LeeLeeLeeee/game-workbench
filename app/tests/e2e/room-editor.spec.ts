@@ -138,6 +138,13 @@ test('creates a blank room, saves a live stroke, reopens from the maker list, an
   const exported = JSON.parse(readFileSync(join(registeredRoomPath(game, blank), 'map.json'), 'utf8'))
   expect(exported).toMatchObject({ version: 2, pass: readPlacement(game, blank).pass, terrain: readPlacement(game, blank).terrain })
   expect(existsSync(join(registeredRoomPath(game, blank), 'map-ground.png'))).toBe(true)
+  const sheet = page.getByRole('region', { name: '게임에 넣은 에셋', exact: true })
+  await expect(sheet.getByText('인물·벽·출구 배치는 방 편집 탭에서 고칩니다.', { exact: true })).toBeVisible()
+  await expect(sheet.getByRole('button', { name: /다시 만들기/ })).toHaveCount(0)
+  await sheet.getByRole('tab', { name: '방 편집', exact: true }).click()
+  await expect(room().getByLabel('방 칸 편집')).toBeVisible()
+  await expect(room().getByRole('button', { name: /다시 만들기/ })).toHaveCount(0)
+  await expect(room().getByRole('button', { name: '이 방으로 새 방', exact: true })).toBeVisible()
 })
 
 test('keeps the registered v1 card, preview and registration block after moving a prop and restarting', async () => {
