@@ -185,7 +185,7 @@ it('preserves v1 pass confirmation while moving a prop and reading the room agai
   const { placement, revision } = openRoom(game, legacyRoom)
   expect(placement.pass.every((row) => /^\.+$/.test(row))).toBe(true)
   expect(placement.passCheck).toBe('needed')
-  expect(publishRoom(game, legacyRoom, revision)).toMatchObject({ ok: false, message: blocked })
+  expect(publishRoom(game, legacyRoom, revision)).toMatchObject({ ok: false, message: '지형의 통행을 먼저 확인하세요.' })
   placement.props[0].x = 2
   expect(saveRoom(game, legacyRoom, session, revision, placement, false)).toMatchObject({ ok: true })
   const again = openRoom(game, legacyRoom)
@@ -240,7 +240,7 @@ it('keeps work and rejects a stale save if the game map changes', () => {
   expect(JSON.parse(readFileSync(join(game, result.draft), 'utf8'))).toEqual(room.placement)
 })
 
-const blocked = '게임에 넣은 방은 고쳐도 다시 넣을 수 없습니다.'
+const blocked = '이 방의 등록 기록이 없습니다. 이 방으로 새 방을 만들면 새 이름으로 게임에 넣을 수 있습니다.'
 
 it('keeps the registered card when opening an old room creates its work folder', () => {
   openRoom(game, legacyRoom)
@@ -305,18 +305,36 @@ it('keeps a draft out of registration and Todo until the room exports change', (
   expect(entries.find((entry) => entry.char === 'new_room')).toMatchObject({ place: 'registered', item: null })
 })
 
-it.each(['map moved within its folder', 'only registered-v2.json remains'])('guards room editor publication when %s', (scenario) => {
+it('shows missing room file repair before restoring the registered file', () => {
   const registered = registerNewRoom()
-  renameSync(join(registered, 'map.json'), join(registered, 'saved-map.json'))
-  if (scenario === 'only registered-v2.json remains') renameSync(registered, join(game, 'moved-room'))
-  const before = filesUnder(game)
+  const saved = join(registered, 'saved-map.json')
+  const destination = join(registered, 'map.json')
+  renameSync(destination, saved)
   const room = openRoom(game, 'new_room')
+  const before = filesUnder(game)
   const result = publishRoom(game, 'new_room', room.revision)
-  const registration = registrationPreview(game, 'new_room')
+  expect(result).toMatchObject({ ok: false, registration: { state: 'repair' }, approval: { phase: 'existing' } })
   expect(filesUnder(game)).toEqual(before)
   expect(room.registered).toBe(true)
-  expect(result).toEqual({ ok: false, message: blocked })
-  expect(registration?.state).toBe(scenario === 'only registered-v2.json remains' ? 'reinstall' : 'repair')
+  if (result.ok || !result.approval) throw new Error('Expected repair approval')
+  expect(publishRoom(game, 'new_room', room.revision, undefined, result.approval)).toMatchObject({
+    ok: false, registration: { state: 'current' }, revision: expect.any(String)
+  })
+  expect(readFileSync(destination)).toEqual(readFileSync(saved))
+  expect(publishRoom(game, 'new_room', openRoom(game, 'new_room').revision)).toMatchObject({ ok: true })
+})
+
+it('reinstalls a missing registered room while preserving a copy outside the registration root', () => {
+  const registered = registerNewRoom()
+  const moved = join(game, 'moved-room')
+  renameSync(registered, moved)
+  const before = filesUnder(moved)
+  const room = openRoom(game, 'new_room')
+  expect(room.registered).toBe(true)
+  expect(registrationPreview(game, 'new_room')?.state).toBe('reinstall')
+  expect(publishRoom(game, 'new_room', room.revision)).toMatchObject({ ok: true, room: { inGame: true } })
+  expect(filesUnder(moved)).toEqual(before)
+  expect(readFileSync(join(registered, 'map.json'))).toEqual(readFileSync(join(moved, 'map.json')))
 })
 
 it('stages the visible stroke before another save replies and recovers it over the latest placement', () => {

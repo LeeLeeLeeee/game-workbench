@@ -4,7 +4,6 @@ import type { Point } from './projection'
 import { compositeRoomImage, roomImage, type RoomImage, type RoomTiles } from './roomGround'
 import type { RoomWallSets } from './roomWalls'
 
-export const roomRegistrationBlocked = '게임에 넣은 방은 고쳐도 다시 넣을 수 없습니다.'
 
 export type RoomPlacement = MapV2 & {
   passCheck?: 'needed'; terrainEdits?: MapFix['terrain']; terrainMigratedFrom?: string; terrainMigrationCount?: number
@@ -56,7 +55,6 @@ export type RoomConflict = { id: string } & (
 export type RoomRecoveryChoice = { revision: string; id: string; use: 'saved' | 'mine' }
 export type RoomDraftResult = { ok: true; path: string } | { ok: false; message: string }
 
-export type RoomPublishResult = { ok: true; room: RoomSnapshot } | { ok: true; reopenProblem: string } | { ok: false; message: string }
 export type RoomSave = { ok: true; revision: string } | { ok: false; message: string; draft: string }
 
 export function roomSceneLayout(map: RoomPlacement): string {

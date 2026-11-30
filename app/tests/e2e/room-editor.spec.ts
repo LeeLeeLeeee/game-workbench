@@ -18,7 +18,7 @@ import { MANUAL_AGENTS } from './agents-off'
 
 const appDir = join(__dirname, '../..')
 const blank = 'second_cave'
-const blocked = '게임에 넣은 방은 고쳐도 다시 넣을 수 없습니다.'
+const noRecord = '이 방의 등록 기록이 없습니다. 이 방으로 새 방을 만들면 새 이름으로 게임에 넣을 수 있습니다.'
 const settings: MapSettings = { size: [8, 9], tileSize: 16, view: 'quarter', tilesets: [], props: [], description: '' }
 const oldSettings: MapSettings = { ...settings, size: [16, 12] }
 let root: string, game: string, userData: string, app: ElectronApplication | null, page: Page
@@ -57,6 +57,8 @@ async function restart() {
 
 const room = () => page.getByRole('region', { name: '방 편집', exact: true })
 const publish = () => room().getByRole('button', { name: '게임에 넣기', exact: true })
+const republish = () => room().getByRole('button', { name: '게임에 다시 넣기', exact: true })
+const republishDialog = () => room().getByRole('dialog', { name: '방을 게임에 다시 넣을까요?' })
 const publishDialog = () => room().getByRole('dialog', { name: '방을 게임에 넣을까요?' })
 const confirmPublish = () => publishDialog().getByRole('button', { name: '확인하고 넣기' })
 const fallbackLabel = (count: number) => `블록 조각으로 대신 그린 벽 ${count}칸`
@@ -223,6 +225,15 @@ test('makes three walled rooms in a copy of Ink Archive and lists the rooms that
   const todo = page.getByRole('region', { name: '내가 확인할 것', exact: true })
   for (const name of names) await expect(todo.getByRole('button', { name: new RegExp(name) })).toContainText('재료가 바뀜 · 벽 세트 archive_wall')
   await page.screenshot({ path: testInfo.outputPath('changed-wall-todo.png') })
+  await list()
+  await card('make', names[0]).click()
+  await expect(room().getByText('재료가 바뀜 · 벽 세트 archive_wall', { exact: true })).toBeVisible()
+  await republish().click()
+  await republishDialog().getByRole('button', { name: '확인하고 다시 넣기' }).click()
+  await expect(room().getByText('게임에 다시 넣었습니다', { exact: true })).toBeVisible()
+  await list()
+  await expect(card('registered', names[0])).not.toContainText('재료가 바뀜')
+  for (const name of names.slice(1)) await expect(card('make', name)).toContainText('재료가 바뀜 · 벽 세트 archive_wall')
 })
 
 test('creates a blank room, saves a live stroke, reopens from the maker list, and registers the room', async ({}, testInfo) => {
@@ -319,6 +330,9 @@ test('creates a blank room, saves a live stroke, reopens from the maker list, an
   await confirmPublish().click()
   await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
   await expect(roomButton('knight · player · 칸 4, 4')).toBeVisible()
+  await roomButton('이 방으로 새 방').click()
+  await expect(room().getByText(/이어받습니다/)).toBeVisible()
+  await roomButton('취소').click()
   await page.screenshot({ path: testInfo.outputPath('after-published.png') })
   await expect.poll(() => existsSync(join(registeredRoomPath(game, blank), 'map-preview.png'))).toBe(true)
   const exported = JSON.parse(readFileSync(join(registeredRoomPath(game, blank), 'map.json'), 'utf8'))
@@ -326,18 +340,34 @@ test('creates a blank room, saves a live stroke, reopens from the maker list, an
   expect(existsSync(join(registeredRoomPath(game, blank), 'map-ground.png'))).toBe(true)
   expect(JSON.parse(readFileSync(join(registeredRoomPath(game, blank), 'asset.json'), 'utf8')).displayName).toBe('서고 둘째 방')
 
-  await roomButton('extra_rock').click()
-  await page.mouse.click(...await cell(settings, [5, 4]))
-  await expect.poll(() => readPlacement(game, blank).props[0]?.name).toBe('extra_rock')
-  await expect(room().getByText(blocked, { exact: true })).toBeVisible()
   await list()
   await expect(card('registered', blank)).toContainText('서고 둘째 방')
   await page.screenshot({ path: testInfo.outputPath('after-card.png') })
+  await card('registered', blank).click()
+  await page.getByRole('tab', { name: '방 편집', exact: true }).click()
+  await expect(roomCanvas()).toBeVisible()
+  const gameDir = registeredRoomPath(game, blank)
+  const notes = join(gameDir, 'player-notes.txt')
+  writeFileSync(notes, 'Player notes')
+  const before = readFileSync(join(gameDir, 'map.json'))
+  await roomButton('통행').click()
+  await page.mouse.click(...await cell(settings, [5, 4]))
+  await expect.poll(() => readPlacement(game, blank).pass[4][5]).toBe('#')
+  expect(readFileSync(join(gameDir, 'map.json'))).toEqual(before)
+  await republish().click()
+  const again = republishDialog()
+  await expect(again).toContainText('player')
+  await page.screenshot({ path: testInfo.outputPath('before-republished.png') })
+  await again.getByRole('button', { name: '확인하고 다시 넣기' }).click()
+  await expect(room().getByText('게임에 다시 넣었습니다', { exact: true })).toBeVisible()
+  expect(JSON.parse(readFileSync(join(gameDir, 'map.json'), 'utf8')).pass[4][5]).toBe('#')
+  expect(readFileSync(notes, 'utf8')).toBe('Player notes')
+  await page.screenshot({ path: testInfo.outputPath('after-republished.png') })
 })
 
-test('keeps the registered v1 card, preview and registration block after moving a prop and restarting', async () => {
+test('keeps the legacy room preview and protects rooms without a registration record', async () => {
   await openLegacy()
-  await expect(publish()).toBeDisabled()
+  await expect(republish()).toBeDisabled()
   await room().getByRole('button', { name: 'draft_cave_rock · 칸 1, 1', exact: true }).click()
   await expect(room().getByRole('img', { name: '등록된 방 그림' })).toBeVisible()
   await dragPlacement(oldSettings, [1, 1], [2, 2])
@@ -348,13 +378,12 @@ test('keeps the registered v1 card, preview and registration block after moving 
   await restart()
   await list()
   await expect(card('registered', legacyRoom)).toContainText('작업 파일 있음')
-  await expect(card('registered', legacyRoom)).not.toContainText(blocked)
+  await expect(card('registered', legacyRoom)).not.toContainText(noRecord)
   await expect(card('make', legacyRoom)).toHaveCount(0)
   await openLegacy()
-  await expect(room().getByText(blocked, { exact: true })).toBeVisible()
   await expect(room().getByRole('button', { name: 'draft_cave_rock · 칸 2, 2', exact: true })).toBeVisible()
   await expect(room().getByRole('img', { name: '등록된 방 그림' })).toBeVisible()
-  await expect(publish()).toBeDisabled()
+  await expect(republish()).toBeDisabled()
   await roomButton('지형').click()
   await room().getByRole('button', { name: '통행 확인', exact: true }).click()
   await expect.poll(() => readPlacement(game, legacyRoom).passCheck).toBeUndefined()
@@ -362,9 +391,10 @@ test('keeps the registered v1 card, preview and registration block after moving 
   await restart()
   await list()
   await openLegacy()
-  await expect(publish()).toBeDisabled()
-  await expect(room().getByText('출구 없음')).toBeVisible()
-  await expect(room().getByText(blocked, { exact: true })).toBeVisible()
+  await republish().click()
+  await expect(republishDialog()).toContainText('출구 없음')
+  await republishDialog().getByRole('button', { name: '확인하고 다시 넣기' }).click()
+  await expect(room().getByText(noRecord, { exact: true })).toBeVisible()
 })
 
 test('keeps edit history and the Godot scene current when publishing the same room layout', async () => {
@@ -406,8 +436,10 @@ test('keeps edit history and the Godot scene current when publishing the same ro
   writeFileSync(wall, PNG.sync.write(image))
   await restart()
   await list()
-  await card('registered', blank).click()
-  await page.getByRole('tab', { name: '방 편집', exact: true }).click()
+  const changedRoom = card('make', blank)
+  await expect(changedRoom).toContainText('재료가 바뀜')
+  await expect(changedRoom).not.toContainText('게임에 같은 이름의 에셋이 있습니다')
+  await changedRoom.click()
   await expect(room().getByText(/Godot 장면을 다시 만드세요/)).toBeVisible()
 })
 
@@ -447,7 +479,7 @@ test('uses an existing one-cell registered prop as an exit frame and publishes i
 
 test('guides placement and keeps the list, keyboard edits, and scene actions in view', async ({}, testInfo) => {
   await openLegacy()
-  await expect(room().locator('.screen-head').getByText(blocked)).toBeVisible()
+  await expect(room().locator('.screen-head').getByText('게임에 넣은 것과 다름')).toBeVisible()
   await expect(roomButton('놓기')).toHaveAttribute('aria-pressed', 'true')
   await page.screenshot({ path: testInfo.outputPath('after-registered.png') })
   await roomButton('knight').click()

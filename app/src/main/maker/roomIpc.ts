@@ -46,8 +46,8 @@ export function registerRoomIpc(ctx: MainContext): void {
   })
   handle('makerRoomScene', (gameId, room, revision) =>
     makeRoomScene(getGame(gameId).path, room, revision, join(dirname(app.getAppPath()), 'godot/addons/workbench_play')))
-  handle('makerRoomPublish', async (gameId, room, revision) => {
-    const result = publishRoom(getGame(gameId).path, room, revision, await legacyPaintReader())
+  handle('makerRoomPublish', async (gameId, room, revision, approval) => {
+    const result = publishRoom(getGame(gameId).path, room, revision, await legacyPaintReader(), approval)
     if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })

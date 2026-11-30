@@ -29,6 +29,7 @@ export interface MakeEntry {
   updatedAt: string
   /** A 멈춤 that only waits for a run (실행 전, or the agent's turn with nothing gone wrong): 실행 기다림, not 문제 있음. */
   waitsForRun?: boolean
+  registeredRoom?: boolean
 }
 
 function latestStepCompletion(steps: readonly JobStep[]): string | null {
@@ -43,7 +44,7 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   let title = char
   let registeredRoom = false
   try { title = makeDisplayName(game, char) } catch { /* the folder name */ }
-  const entry = (item: TodoItem, kind: ReadyAssetKind | null = null, stage: string | null = null): MakeEntry => ({ char, title, kind, stage, place: 'todo', item, updatedAt: item.updatedAt })
+  const entry = (item: TodoItem, kind: ReadyAssetKind | null = null, stage: string | null = null): MakeEntry => ({ char, title, kind, stage, place: 'todo', item, updatedAt: item.updatedAt, ...(registeredRoom ? { registeredRoom } : {}) })
   try {
     // getMake reads an unreadable spec.json as "no asset"; here it is an asset that stopped. A folder that lost it but
     // keeps its request or progress is one too.

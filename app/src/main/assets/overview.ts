@@ -19,7 +19,8 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
   const madeHere = new Set(entries.filter((entry) => entry.place === 'registered').map((entry) => entry.char))
   const makes = entries.flatMap((entry): MakeOverviewRow[] => {
     if (entry.place === 'registered' && (entry.kind !== 'map' || inGame.has(entry.char))) return []
-    const base = { char: entry.char, title: entry.title, kind: entry.kind, stage: entry.stage, updatedAt: entry.updatedAt, inGame: inGame.has(entry.char) }
+    const base = { char: entry.char, title: entry.title, kind: entry.kind, stage: entry.stage, updatedAt: entry.updatedAt, inGame: inGame.has(entry.char),
+      ...(entry.registeredRoom ? { registeredRoom: true } : {}) }
     if (entry.place === 'registered') return [{ ...base, state: 'review', task: '등록본이 게임에서 빠졌습니다', queued: null }]
     if (entry.item === null) return [{ ...base, state: 'draft', task: '요청을 아직 저장하지 않았습니다', queued: null }]
     if (entry.item.group === 'notice') return []

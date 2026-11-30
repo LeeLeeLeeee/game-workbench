@@ -2,18 +2,20 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { PNG } from 'pngjs'
+import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishApproval, RoomPublishResult } from '../../shared/contracts/maker'
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomNextOrder, roomPreview, roomRegistrationBlocked, roomSceneLayout, roomSprites, roomWallSprites, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomPublishResult, type RoomRecoveryChoice, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomNextOrder, roomPreview, roomSceneLayout, roomSprites, roomWallSprites, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomRecoveryChoice, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { copyRoomPerimeter, resolveRoomWalls, usedWallNames } from '../../shared/maker/roomWalls'
 import { renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
 import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { readAssetInfo } from '../assets/layout'
+import { readRegistration } from '../assets/registrationState'
 import { withRegistrationLock } from '../assets/registrationTransaction'
-import { hasRoomRegistration, registeredDirectory, registerMake } from '../assets/transfer'
+import { hasRoomRegistration, registeredDirectory, registerMake, registrationPreview } from '../assets/transfer'
 import { readJsonOptional, sha256, sha256File, writeJsonAtomic } from '../infra/jsonStore'
 import { assertSafeSegment, resolveInside } from '../infra/pathGuard'
 import { mapMaterialBlockers } from './mapAssetSources'
@@ -21,6 +23,7 @@ import { captureRoomMaterialRevisions, installedRoomMaterialChanges } from './ro
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { roomResources } from './roomResources'
 import { createMakeStore } from './store'
+import { getMake } from './usecases'
 
 const step = '05-map'
 const outputFiles = ['map.json', 'map-ground.png', 'map-preview.png']
@@ -80,11 +83,11 @@ function openDrafts(game: string, name: string): string[] {
     .map((entry) => join(draftsFolder, entry.name))
 }
 
-function statusRecord(dir: string, name: string, now: string, exported: boolean): StatusFile {
+function statusRecord(dir: string, name: string, now: string): StatusFile {
   return {
     version: 1, char: name, updatedAt: now, manifestSha256: sha256File(join(dir, 'requests', 'manifest.json')),
     steps: { [step]: { state: 'done', attempt: 1, startedAt: now, endedAt: now, handled: [], candidates: [], checks: [], message: null,
-      outputs: exported ? outputFiles.map((file, i) => ({ file, label: ['맵 데이터', '바닥 그림', '배치 미리보기'][i] })) : [] } }
+      outputs: [] } }
   }
 }
 
@@ -110,7 +113,7 @@ function createRoomWork(game: string, files: RoomFiles, name: string, settings: 
     writeJsonAtomic(join(temp, 'requests', 'manifest.json'), manifest)
     writeFileSync(join(temp, manifest.steps[0].file), '앱의 방 편집 화면에서 작업합니다.\n')
     writeJsonAtomic(join(temp, step, 'placement.json'), placement)
-    writeJsonAtomic(join(temp, 'status.json'), statusRecord(temp, name, now, false))
+    writeJsonAtomic(join(temp, 'status.json'), statusRecord(temp, name, now))
     renameSync(temp, target)
   } finally {
     rmSync(temp, { recursive: true, force: true })
@@ -649,20 +652,75 @@ function writePng(file: string, image: RoomImage): void {
   } finally { rmSync(temp, { force: true }) }
 }
 
-export function publishRoom(game: string, name: string, revision: string, readLegacyPaint?: ReadLegacyPaint): RoomPublishResult {
+function roomRegistrationReview(registration: MaterialRegistrationPreview | undefined, phase: RoomPublishApproval['phase'], revision: string, message?: string): RoomPublishResult {
+  const token = registration?.approval
+  return { ok: false, message: message ?? registration?.reason ?? '등록 경로와 파일을 확인하세요.', revision, registration,
+    approval: token ? { token, phase } : undefined }
+}
+
+export function publishRoom(game: string, name: string, revision: string, readLegacyPaint?: ReadLegacyPaint, approval?: RoomPublishApproval): RoomPublishResult {
   try {
     const files = roomFiles(game, name)
-    if (hasRoomRegistration(game, name)) throw new Error(roomRegistrationBlocked)
-    inRoom(game, files, () => {
-      if (hasRoomRegistration(game, name)) throw new Error(roomRegistrationBlocked)
+    if (revision !== files.revision()) throw new Error(conflict)
+    const room = openRoom(game, name, undefined, readLegacyPaint)
+    if (room.revision !== revision) throw new Error(conflict)
+    const state = readRegistration(game, files.maker, name, files.registered)
+    const existing = registrationPreview(game, name)
+    if ('reason' in state || existing?.state === 'recovery-needed') {
+      return roomRegistrationReview(existing, 'existing', revision)
+    }
+    if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
+    const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, ...data } = room.placement
+    if (passCheck) throw new Error('지형의 통행을 먼저 확인하세요.')
+    if (room.registered && state.state === 'none') {
+      return roomRegistrationReview({ state: 'blocked', dir: files.registered, files: [] }, 'existing', revision,
+        '이 방의 등록 기록이 없습니다. 이 방으로 새 방을 만들면 새 이름으로 게임에 넣을 수 있습니다.')
+    }
+    const materials = room.materialBlockers?.filter(({ name }) => !unusedTilesets?.includes(name))
+    if (materials?.length) throw new Error(materials.map(({ message }) => message).join(' '))
+    if (room.warnings.length) throw new Error(room.warnings.join(' '))
+    if (room.unlinked.length > 0) throw new Error('사용할 타일셋의 위·아래 지형을 먼저 연결하세요.')
+    const done = (backups?: MakerRegistrationBackup[]): RoomPublishResult => {
+      try { return { ok: true, room: openRoom(game, name, undefined, readLegacyPaint), backups } }
+      catch (error) { return { ok: true, reopenProblem: `게임에 넣었지만 최신 작업 파일을 열 수 없습니다. ${errorMessage(error)}` } }
+    }
+    const register = (expected: string, token?: string) => registerMake(game, name, {
+      approval: token,
+      beforeWrite: () => {
+        if (expected !== files.revision()) throw new Error(conflict)
+      },
+    })
+    if (approval?.phase === 'prepared') {
+      if (!existing?.approval || existing.approval !== approval.token || existing.state !== 'update') {
+        return { ok: false, message: '승인하기 전에 등록 파일이 바뀌었습니다. 다시 넣기를 눌러 확인하세요.' }
+      }
+      const result = register(revision, approval.token)
+      return result.ok ? done(result.backups) : roomRegistrationReview(registrationPreview(game, name), 'prepared', revision, result.message)
+    }
+    if (state.state === 'v1' || existing?.state === 'repair') {
+      if (!existing?.approval || approval?.phase !== 'existing' || approval.token !== existing.approval) {
+        return roomRegistrationReview(existing, 'existing', revision)
+      }
+      const repaired = register(revision, approval.token)
+      if (!repaired.ok) return roomRegistrationReview(registrationPreview(game, name), 'existing', revision, repaired.message)
+      if (files.revision() !== revision) {
+        return roomRegistrationReview(registrationPreview(game, name), 'existing', files.revision(), '등록 파일을 복구했습니다. 다시 넣기를 눌러 지금 배치를 반영하세요.')
+      }
+    } else if (existing?.state === 'current' && room.inGame && !room.changedMaterials?.length) {
+      return done()
+    }
+
+    const prepared = inRoom(game, files, () => {
       if (revision !== files.revision()) throw new Error(conflict)
-      const room = openRoomLocked(game, name, files, readLegacyPaint)
-      if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
-      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, ...data } = room.placement
-      if (passCheck) throw new Error('지형의 통행을 먼저 확인하세요.')
-      if (room.materialBlockers?.length) throw new Error(room.materialBlockers.map(({ message }) => message).join(' '))
-      if (room.warnings.length) throw new Error(room.warnings.join(' '))
-      if (room.unlinked.length > 0) throw new Error('사용할 타일셋의 위·아래 지형을 먼저 연결하세요.')
+      const store = createMakeStore(game)
+      const now = new Date().toISOString()
+      const view = getMake(store, name, now)
+      const status = store.readStatus(name)
+      const stage = status?.steps[step]
+      if (!view || view.fileProblem || view.stale || view.job.broken || !status || !stage ||
+          view.job.steps.some((entry) => entry.state !== 'done' || entry.waiting !== null)) {
+        throw new Error('모든 제작 단계와 확인을 마친 뒤 게임에 넣을 수 있습니다.')
+      }
       const map = writeMapOutput(data, roomFootprints(room.props))
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
       const { image, missingTilesets, junctions } = renderRoomGround(room.settings, map, sets)
@@ -673,13 +731,18 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       writePng(files.inMaker('map-ground.png'), image)
       writePng(files.inMaker('map-preview.png'), preview.image)
       writeJsonAtomic(files.inMaker('map.json'), { ...map, preview: preview.geometry, missingTilesets, junctions, materialRevisions: captureRoomMaterialRevisions(game, map) })
-      const now = new Date().toISOString()
-      writeJsonAtomic(files.inMaker('status.json'), statusRecord(resolveInside(game, files.maker), name, now, true))
+      const outputs = outputFiles.map((file, i) => ({ file, label: ['맵 데이터', '바닥 그림', '배치 미리보기'][i] }))
+      writeJsonAtomic(files.inMaker('status.json'), { ...status, updatedAt: now,
+        steps: { ...status.steps, [step]: { ...stage, outputs } } })
+      return files.revision()
     })
-    const result = registerMake(game, name)
-    if (!result.ok) return result
-    try { return { ok: true, room: openRoom(game, name, undefined, readLegacyPaint) } }
-    catch (error) { return { ok: true, reopenProblem: `게임에 넣었지만 최신 작업 파일을 열 수 없습니다. ${errorMessage(error)}` } }
+    const preview = registrationPreview(game, name)
+    if (prepared !== files.revision()) throw new Error(conflict)
+    if (preview?.approval || preview?.state === 'blocked' || preview?.state === 'recovery-needed') {
+      return roomRegistrationReview(preview, 'prepared', prepared)
+    }
+    const result = register(prepared)
+    return result.ok ? done(result.backups) : roomRegistrationReview(registrationPreview(game, name), 'prepared', prepared, result.message)
   } catch (error) { return { ok: false, message: errorMessage(error) } }
 }
 

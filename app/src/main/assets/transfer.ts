@@ -277,7 +277,11 @@ export const recoverMaterialRegistrations = recoverAssetRegistrations
 export const restoreMaterialRegistration = restoreAssetRegistration
 
 /** Copy a finished result, leaving the maker's request, layers and history intact. */
-export function registerMake(gamePath: string, char: string, options?: { approval?: string; checkpoint?: (point: RegistrationCheckpoint) => void }): MakerRegistrationResult {
+export function registerMake(gamePath: string, char: string, options?: {
+  approval?: string
+  beforeWrite?: () => void
+  checkpoint?: (point: RegistrationCheckpoint) => void
+}): MakerRegistrationResult {
   try {
     if (!CHAR_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
     let statusHash: string | undefined
@@ -302,6 +306,7 @@ export function registerMake(gamePath: string, char: string, options?: { approva
       if (preview.state === 'current' && readSettings(gamePath).characterDir !== null) return { ok: true }
       return withRegistrationLock(gamePath, view.dir, dir, () => {
         if (registeredDirectory(gamePath, char) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다.')
+        options?.beforeWrite?.()
         if (!transaction) {
           applyDefaultRegistrationSettings(gamePath, dir)
           return { ok: true }

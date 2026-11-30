@@ -181,7 +181,7 @@ function MakeCard({ gameId, row, onOpen }: { gameId: string; row: MakeOverviewRo
     <span className="ah-meta"><span className="caption">{row.stage ? `${kind} · ${row.stage}` : kind}</span>
       <b className="ah-state">{row.state === 'running' && <Spinner />}{state.label}</b></span>
     <span className="ah-task caption">{row.task}</span>
-    {row.inGame && <span className="ah-task caption">게임에 같은 이름의 에셋이 있습니다</span>}
+    {row.inGame && !row.registeredRoom && <span className="ah-task caption">게임에 같은 이름의 에셋이 있습니다</span>}
   </button>
 }
 

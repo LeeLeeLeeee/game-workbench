@@ -1,14 +1,15 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { roomMaterialNotice } from '../../../shared/contracts/maker'
+import { roomMaterialNotice, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomRegistrationBlocked, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, ViewBar } from '../../ui'
 import { RoomAssetList, RoomExitFields, RoomItemFields, roomAssetDrag, type RoomAsset } from './RoomPlacementPanel'
+import { RegistrationBackups } from './progress/RegistrationBackups'
 import './room.css'
 
 const passLabels = { walk: '걸음', block: '막힘', platform: '발판' } as const
@@ -80,14 +81,20 @@ interface EditorProps {
   onBack: () => void
   onNewProp?: () => void
   onOpenMaterial?: (name: string) => void
+  onRoomCreated?: (name: string) => void
 }
 
 export function RoomEditor(props: EditorProps) {
   const { gameId, name, title, onBack, tabs, actions } = props
   const [attempt, setAttempt] = useState(0)
+  const [created, setCreated] = useState<string | null>(null)
   const [loaded, setLoaded] = useState<{ attempt: number; room: RoomSnapshot } | null>(null)
   const [problem, setProblem] = useState<{ attempt: number; message: string } | null>(null)
-  const reload = () => setAttempt((n) => n + 1)
+  const [reloadNotice, setReloadNotice] = useState('')
+  const reload = (notice = '') => {
+    setReloadNotice(notice)
+    setAttempt((n) => n + 1)
+  }
   useEffect(() => {
     let current = true
     void window.wb.makerRoomOpen(gameId, name).then(
@@ -102,20 +109,23 @@ export function RoomEditor(props: EditorProps) {
     setRestored((previous) => ({ attempt, room, generation: (previous?.generation ?? 0) + 1 }))
   }
   const recovery = restored?.attempt === attempt ? restored : null
+  if (created) return <RoomEditor key={created} gameId={gameId} name={created} onNewProp={props.onNewProp}
+    onOpenMaterial={props.onOpenMaterial} onBack={() => { setCreated(null); reload() }} />
   if (loaded?.attempt === attempt) return <RoomWork key={`${attempt}:${recovery?.generation ?? 0}`} {...props}
-    loaded={recovery?.room ?? loaded.room} onReload={reload} onRecover={recover} />
+    loaded={recovery?.room ?? loaded.room} reloadNotice={reloadNotice} onReload={reload} onRecover={recover} onRoomCreated={props.onRoomCreated ?? setCreated} />
   return <div className="review-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: '에셋', onClick: onBack }} title={title ?? name} actions={actions} />
     {tabs && <ViewBar>{tabs}</ViewBar>}
     {problem?.attempt === attempt
-      ? <p className="room-message" role="alert">{problem.message} <Button onClick={reload}>다시 읽기</Button></p>
+      ? <p className="room-message" role="alert">{problem.message} <Button onClick={() => reload()}>다시 읽기</Button></p>
       : <p className="room-message" role="status"><Spinner /> 방을 불러오는 중…</p>}
   </div>
 }
 
-function RoomWork({ gameId, name, title, tabs, actions, form, loaded, onBack, onNewProp, onOpenMaterial, onReload, onRecover }: EditorProps & {
+function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNotice, onBack, onNewProp, onOpenMaterial, onRoomCreated, onReload, onRecover }: EditorProps & {
   loaded: RoomSnapshot
-  onReload: () => void; onRecover: (draft: string, choice?: RoomRecoveryChoice) => Promise<void>
+  reloadNotice: string
+  onReload: (notice?: string) => void; onRecover: (draft: string, choice?: RoomRecoveryChoice) => Promise<void>
 }) {
   const [initial, setSnapshot] = useState(loaded)
   const [map, setMap] = useState(initial.placement)
@@ -157,9 +167,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, onBack, on
   const [publishing, setPublishing] = useState(false)
   const publishDialog = useRef<HTMLDialogElement>(null)
   const [published, setPublished] = useState(initial.inGame)
-  const [justPublished, setJustPublished] = useState(false)
+  const [justPublished, setJustPublished] = useState<'new' | 'again' | null>(null)
   const [registered, setRegistered] = useState(initial.registered)
-  const [notice, setNotice] = useState('')
+  const [creatingRoom, setCreatingRoom] = useState(false)
+  const [registrationReview, setRegistrationReview] = useState<Extract<RoomPublishResult, { ok: false }> | null>(null)
+  const [registrationBackups, setRegistrationBackups] = useState<MakerRegistrationBackup[]>([])
+  const [notice, setNotice] = useState(reloadNotice)
   const [recovering, setRecovering] = useState(false)
   const [unreadableDraft, setUnreadableDraft] = useState('')
   const [session] = useState(() => crypto.randomUUID())
@@ -246,7 +259,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, onBack, on
     latest.current = next
     setMap(next)
     setPublished(false)
-    setJustPublished(false)
+    setJustPublished(null)
+    setRegistrationReview(null)
     setSceneFailure(false)
     setNotice('')
     const { pending } = queue
@@ -623,17 +637,20 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, onBack, on
       setSceneOpenError(errorText(error))
     }
   }
-  async function publish() {
+  async function publish(approval?: RoomPublishApproval) {
     if (save.current.running || save.current.blocked) return
     setPublishing(true)
     setNotice('')
     try {
-      const result = await window.wb.makerRoomPublish(gameId, name, save.current.revision)
+      const result = await window.wb.makerRoomPublish(gameId, name, save.current.revision, approval)
       if (!result.ok) {
-        setNotice(result.message ?? '방을 게임에 넣을 수 없습니다.')
+        if (result.revision) save.current.revision = result.revision
+        setRegistrationReview(result)
         return
       }
+      setRegistrationReview(null)
       if ('room' in result) {
+        setRegistrationBackups(result.backups ?? [])
         const room = result.room
         const next = room.placement
         if (JSON.stringify(latest.current) !== JSON.stringify(next)) {
@@ -660,11 +677,26 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, onBack, on
         setMadeLayout(room.sceneCurrent ? roomSceneLayout(next) : null)
         setPublished(room.inGame)
         setRegistered(room.registered)
-        setJustPublished(true)
+        setJustPublished(registered ? 'again' : 'new')
       } else {
         save.current.blocked = true
         setRegistered(true)
         setFailure({ message: result.reopenProblem, draft: '' })
+      }
+    } catch (error) { setNotice(errorText(error)) }
+    finally { setPublishing(false) }
+  }
+
+  async function recoverRegistration(choice?: MaterialRecoveryChoice) {
+    setPublishing(true)
+    try {
+      const result = await window.wb.makerRestoreRegistration(gameId, name, choice)
+      const registration = (await window.wb.makerGet(gameId, name))?.registration
+      if (result.ok && registration?.state !== 'recovery-needed') {
+        onReload(result.message ?? '중단된 등록을 복구했습니다.')
+      } else {
+        setRegistrationReview({ ok: false, registration,
+          message: result.message ?? registration?.reason ?? '등록 작업을 복구할 수 없습니다.' })
       }
     } catch (error) { setNotice(errorText(error)) }
     finally { setPublishing(false) }
@@ -750,39 +782,42 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, onBack, on
     updatePlacement({ ...map, exits: map.exits.map((entry) => entry === exit ? next : entry) })
   }
 
-  const needsPassCheck = !registered && !!map.passCheck
+  const needsPassCheck = !!map.passCheck
   const passHintId = useId()
   const stageHintId = useId()
   const publishTitleId = useId()
   const publishCopyId = useId()
   const materialsId = useId()
-  const materialBlockers = initial.materialBlockers ?? []
+  const materialBlockers = initial.materialBlockers?.filter(({ name }) => !map.unusedTilesets?.includes(name)) ?? []
   const materialChanges = initial.changedMaterials ?? []
+  const registration = registrationReview?.registration
+  const registrationConflict = registration?.conflict
+  const publishLabel = registered ? '게임에 다시 넣기' : '게임에 넣기'
   const fallbackHintId = useId()
   const shortcutsId = useId()
   const terrainName = hoverTerrain !== null && hoverTerrain >= 0 ? mapTerrainName(map.terrains[hoverTerrain], hoverTerrain) : ''
   const hasAnyPlacement = allItems.length > 0 || map.exits.length > 0
   return <div className="review-screen room-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: '에셋', onClick: onBack }} title={title ?? name} meta={`맵 · ${settings.size.join('×')}칸`}
-      status={justPublished ? { word: published ? '게임에 넣었습니다' : '게임에 넣는 동안 바뀐 최신 작업 파일을 열었습니다.', live: true, wrap: true }
+      status={justPublished ? { word: published ? justPublished === 'again' ? '게임에 다시 넣었습니다' : '게임에 넣었습니다' : '게임에 넣는 동안 바뀐 최신 작업 파일을 열었습니다.', live: true, wrap: true }
         : materialChanges.length ? { word: roomMaterialNotice(materialChanges), wrap: true }
-          : registered ? { word: roomRegistrationBlocked, wrap: true } : { word: gameState }}
-      actions={<>{actions}<div className="room-publish">
+          : { word: gameState }}
+      actions={<>{actions}{registered && !actions && <Button disabled={locked || saving} onClick={() => setCreatingRoom(!creatingRoom)}>이 방으로 새 방</Button>}<div className="room-publish">
         {needsPassCheck && <><span id={passHintId}>걸을 수 있는 칸을 확인하세요.</span>
           <Button disabled={locked || saving} onClick={confirmPass}>통행 확인</Button></>}
-        {!registered && materialBlockers.length > 0 && <div id={materialsId}>{materialBlockers.map(({ name, message, pending }) =>
+        {materialBlockers.length > 0 && <div id={materialsId}>{materialBlockers.map(({ name, message, pending }) =>
           <p className="caption" key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>}
-        <Button disabled={locked || saving || needsPassCheck || registered || materialBlockers.length > 0}
-          aria-describedby={needsPassCheck ? passHintId : !registered && materialBlockers.length ? materialsId : undefined} onClick={() => publishDialog.current?.showModal()}>게임에 넣기</Button>
+        <Button disabled={locked || saving || needsPassCheck || materialBlockers.length > 0}
+          aria-describedby={needsPassCheck ? passHintId : materialBlockers.length ? materialsId : undefined} onClick={() => publishDialog.current?.showModal()}>{publishLabel}</Button>
       </div></>} />
-    {!registered && <dialog ref={publishDialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={publishTitleId} aria-describedby={publishCopyId}>
+    <dialog ref={publishDialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={publishTitleId} aria-describedby={publishCopyId}>
       <form onSubmit={(event) => {
         event.preventDefault()
         publishDialog.current?.close()
         void publish()
       }}>
-        <h2 className="h-card" id={publishTitleId}>방을 게임에 넣을까요?</h2>
-        <p className="caption" id={publishCopyId}>{roomRegistrationBlocked}</p>
+        <h2 className="h-card" id={publishTitleId}>{registered ? '방을 게임에 다시 넣을까요?' : '방을 게임에 넣을까요?'}</h2>
+        <p className="caption" id={publishCopyId}>{registered ? '게임에 들어간 방을 지금 배치로 바꿉니다.' : '지금 배치를 게임에 넣습니다. 방 편집에서 고친 뒤 다시 넣을 수 있습니다.'}</p>
         <ul>
           {map.exits.length ? <li>출구 {map.exits.length}개</li> :
             <li><strong className="room-publish-warning">출구 없음</strong></li>}
@@ -791,10 +826,34 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, onBack, on
         </ul>
         <div className="mk-manage-footer">
           <Button autoFocus onClick={() => publishDialog.current?.close()}>취소</Button>
-          <Button type="submit" variant="primary" disabled={locked || saving || needsPassCheck || registered}>확인하고 넣기</Button>
+          <Button type="submit" variant="primary" disabled={locked || saving || needsPassCheck || materialBlockers.length > 0}>
+            {registered ? '확인하고 다시 넣기' : '확인하고 넣기'}
+          </Button>
         </div>
       </form>
-    </dialog>}
+    </dialog>
+    {registrationReview && <section className="room-exit-repair" aria-label="등록 미리보기">
+      <h2>등록 미리보기</h2>
+      <p role="status">{registrationReview.message}</p>
+      {registration?.dir && <p><code>{registration.dir}</code></p>}
+      {!!registration?.files.length && <ul>{registration.files.map(({ path, detail }) => <li key={path}><code>{path}</code> · {detail}</li>)}</ul>}
+      {registrationReview.approval && <Button variant="primary" disabled={locked || saving} onClick={() => void publish(registrationReview.approval)}>
+        {registration?.state === 'migrate' ? '등록 기록 이전하고 다시 넣기' : registration?.state === 'repair' ? '누락 파일 복구'
+          : registration?.replacesPreserved ? '게임 파일을 보관하고 다시 넣기' : '파일 인수하고 다시 넣기'}
+      </Button>}
+      {registration?.state === 'recovery-needed' && (registrationConflict ? <>
+        <p>게임 경로 <code>{registrationConflict.target}</code></p>
+        <p>편집한 파일 <code>{registrationConflict.current}</code></p>
+        {registrationConflict.original && <p>보관한 원본 <code>{registrationConflict.original}</code></p>}
+        {registrationConflict.cancelRegistration
+          ? <Button disabled={publishing} onClick={() => void recoverRegistration({ token: registrationConflict.token, use: 'archive' })}>편집본 보관하고 등록 취소</Button>
+          : <Button disabled={publishing} onClick={() => void recoverRegistration({ token: registrationConflict.token, use: 'current' })}>편집한 파일 유지</Button>}
+        {registrationConflict.original && <Button disabled={publishing} onClick={() => void recoverRegistration({ token: registrationConflict.token, use: 'original' })}>보관한 원본 복원</Button>}
+      </> : <Button disabled={publishing} onClick={() => void recoverRegistration()}>중단된 등록 복구</Button>)}
+      {registration?.journal && <p>등록 일지 <code>{registration.journal}</code></p>}
+      <RegistrationBackups gameId={gameId} backups={registration?.backups ?? []} />
+    </section>}
+    <RegistrationBackups gameId={gameId} backups={registrationBackups} />
     <div className="room-scene-actions">
       {scene && <h2>Godot 장면 {scene.version}</h2>}
       <span>{sceneState}</span>
@@ -807,6 +866,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, onBack, on
       </>}
     </div>
     {form?.(map.size)}
+    {creatingRoom && onRoomCreated && <NewRoomForm gameId={gameId} source={name} sourceTitle={title ?? name}
+      sourceSize={map.size} onCancel={() => setCreatingRoom(false)} onCreated={onRoomCreated} />}
     {hasDuplicateExits && <section className="room-exit-repair" aria-label="같은 칸에 있는 출구">
       <p>같은 칸에 있는 출구 중 남길 출구를 먼저 고르세요.</p>
       {duplicateExits.map((group) => {
@@ -884,7 +945,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, onBack, on
               {passOptions.map((option) => <option key={option} value={option}>{passLabels[option]}</option>)}
             </select>
           </div>)}
-          {registered && map.passCheck && <Button disabled={locked || saving} onClick={confirmPass}>통행 확인</Button>}
           {tileNames.length > 0 && <TileLinks names={tileNames} room={map} disabled={locked} onLink={(name, link) => {
             remember()
             const current = latest.current
@@ -1024,7 +1084,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, onBack, on
           {initial.warnings.map((warning) => <p key={warning}>{warning}</p>)}
           {initial.tilesetReviews.map((tile) => <p key={tile}>{tile} · 제작 쪽은 재검수 중</p>)}
           {failure && <p role="alert">{failure.message}</p>}
-          {(failure || notice) && <Button onClick={onReload}>최신 방 다시 읽기</Button>}
+          {(failure || notice) && <Button onClick={() => onReload()}>최신 방 다시 읽기</Button>}
           {!recovery && drafts.map((draft, i) => <Button key={draft} disabled={recovering || publishing || saving || hasDuplicateExits} onClick={() => void recover(draft)}>
             작업 초안 복구{drafts.length > 1 ? ` ${i + 1}` : ''}
           </Button>)}

@@ -1,12 +1,15 @@
+import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, expect, it } from 'vitest'
 import { readV2 } from '../../src/main/assets/registrationState'
 import { recoverAssetRegistrations, registerMake, registrationPreview, restoreAssetRegistration } from '../../src/main/assets/transfer'
 import type { RegistrationCheckpoint } from '../../src/main/assets/registrationTransaction'
 import { sha256File } from '../../src/main/infra/jsonStore'
+import { openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { writeMapOutput, type MapOutput, type MapV2 } from '../../src/shared/maker/map'
@@ -98,6 +101,41 @@ function migrate(game: string) {
   expect(Object.keys(record(game)!.files).sort()).toEqual(['map-preview.png', 'map.json'])
   expect(registration(game)?.state).toBe('current')
 }
+
+room('publishes a room-editor draft after approving the v1 registration evidence', () => {
+  const game = fixture()
+  const readPaint = (dir: string): unknown => JSON.parse(execFileSync('python3', [
+    resolve('../tools/make/map_terrain.py'), 'placement-edits', dir
+  ], { encoding: 'utf8' }))
+  const initial = openRoom(game, asset, undefined, readPaint)
+  const session = randomUUID()
+  const { passCheck, ...placement } = initial.placement
+  placement.passEdits = placement.passEdits.filter(({ x, y }) => x !== 0 || y !== 0)
+  placement.passEdits.push({ x: 0, y: 0, pass: 'block' })
+  expect(saveRoom(game, asset, session, initial.revision, placement, !!passCheck)).toMatchObject({ ok: true })
+  const before = snapshot(game)
+  const makerMap = readFileSync(join(game, maker, 'map.json'))
+  const revision = openRoom(game, asset).revision
+  const pending = publishRoom(game, asset, revision)
+  expect(pending).toMatchObject({ ok: false, approval: { phase: 'existing' }, registration: { state: 'migrate' } })
+  expect(snapshot(game)).toEqual(before)
+  expect(readFileSync(join(game, maker, 'map.json'))).toEqual(makerMap)
+  expect(readV2(game, maker, asset)).toBeUndefined()
+  if (pending.ok || !pending.approval) throw new Error('Expected migration approval')
+
+  const approved = publishRoom(game, asset, revision, undefined, pending.approval)
+  expect(approved).toMatchObject({ ok: true, room: { inGame: true } })
+  expect(JSON.parse(readFileSync(join(game, dest, 'map.json'), 'utf8')).pass[0][0]).toBe('#')
+  const after = snapshot(game)
+  for (const [file, bytes] of Object.entries(before)) {
+    if (!mapFiles.some(name => file === dest + '/' + name)) expect(after[file]).toEqual(bytes)
+  }
+  const generation = record(game)
+  expect(generation).toBeDefined()
+  expect(publishRoom(game, asset, openRoom(game, asset).revision)).toMatchObject({ ok: true })
+  expect(record(game)).toEqual(generation)
+  expect(snapshot(game)).toEqual(after)
+})
 
 room('updates exactly three game files for the edited room', () => {
   const game = fixture()

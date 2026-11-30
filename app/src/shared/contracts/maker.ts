@@ -5,7 +5,7 @@ import type { MakeJob } from '../maker/job'
 import type { CameraView, ReadyAssetKind } from '../maker/kinds'
 import type { SideSkeleton } from '../maker/projection'
 import type { RequestSet } from '../maker/requests'
-import type { MapMaterialBlocker, RoomMaterialChange } from '../maker/room'
+import type { MapMaterialBlocker, RoomMaterialChange, RoomSnapshot } from '../maker/room'
 import type { Problem } from '../maker/result'
 import type { BodyKind, Skeleton } from '../maker/skeleton3d'
 import type { StepId } from '../maker/steps'
@@ -25,6 +25,13 @@ export type MakerActionResult = { ok: true; autoRun?: AutoRun; register?: MakerR
 export type MakerRegistrationBackup = { path: string; backup: string }
 
 export type MakerRegistrationResult = { ok: true; backups?: MakerRegistrationBackup[] } | { ok: false; message: string }
+
+export type RoomPublishApproval = { token: string; phase: 'existing' | 'prepared' }
+export type RoomPublishResult =
+  | { ok: true; room: RoomSnapshot; backups?: MakerRegistrationBackup[] }
+  | { ok: true; reopenProblem: string }
+  | { ok: false; message: string; revision?: string; registration?: MaterialRegistrationPreview; approval?: RoomPublishApproval }
+
 export function roomMaterialNotice(changes: RoomMaterialChange[]): string {
   return `재료가 바뀜 · ${changes.map(({ kind, name }) => `${kind === 'wall' ? '벽 세트' : '타일셋'} ${name}`).join(', ')}`
 }
