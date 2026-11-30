@@ -397,7 +397,7 @@ test('확정하고 게임에 넣기 registers the asset; when it cannot, the rea
   await group('내가 확인할 것').getByRole('button', { name: /delta_item/ }).click()
   await expect(title()).toContainText('delta_item')
   await opened()
-  await page.keyboard.press('Enter')
+  await head().getByRole('button', { name: '확정하고 게임에 넣기', exact: true }).click()
   await expect.poll(() => existsSync(join(game, 'assets/characters/delta_item/delta_item.png'))).toBe(true)
   await expect(list()).not.toContainText('delta_item')
 })

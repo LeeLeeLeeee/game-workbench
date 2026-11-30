@@ -116,8 +116,9 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
     }
   }
   if (raw.preservedBackups !== undefined) {
-    if (raw.kind !== 'map' || !Array.isArray(raw.preservedBackups) || raw.preservedBackups.some(file =>
-      !isRecord(file) || typeof file.path !== 'string' || !mapRootOutputs.includes(file.path) ||
+    const outputs = raw.kind === 'map' ? mapRootOutputs : staticKindOutputs(raw.kind, asset)
+    if (!outputs.length || !Array.isArray(raw.preservedBackups) || raw.preservedBackups.some(file =>
+      !isRecord(file) || typeof file.path !== 'string' || !outputs.includes(file.path) ||
       !registrationId(file.transactionId) || typeof file.index !== 'number' || !Number.isSafeInteger(file.index) || file.index < 0)) {
       throw new Error('게임 원본 보관 위치를 읽을 수 없습니다.')
     }

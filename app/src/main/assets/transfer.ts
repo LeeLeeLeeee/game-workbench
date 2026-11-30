@@ -311,8 +311,12 @@ export function registerMake(gamePath: string, char: string, options?: { approva
     }
     const destination = registeredDirectory(gamePath, char)
     const dir = relative(gamePath, destination)
+    const stalePreview = '등록 미리보기가 바뀌었습니다. 갱신된 경로와 변경 내용을 확인하세요.'
     if (hasStaticRegistration(view.job.kind)) {
       const { preview, transaction } = planStaticRegistration(gamePath, view, dir, statusHash, options?.approval)
+      if (options?.approval !== undefined && (!transaction || preview.approval !== options.approval)) {
+        throw new Error(!transaction && preview.reason ? `${stalePreview} ${preview.reason}` : stalePreview)
+      }
       if (preview.state !== 'current' && (!transaction || (preview.approval && preview.approval !== options?.approval))) {
         if (preview.approval) {
           const reason = preview.replacesPreserved ? ` ${preview.reason ?? ''}` : ''
@@ -332,6 +336,7 @@ export function registerMake(gamePath: string, char: string, options?: { approva
         return backups.length ? { ok: true, backups } : { ok: true }
       })
     }
+    if (options?.approval !== undefined) throw new Error(stalePreview)
     return withRegistrationLock(gamePath, view.dir, dir, () => {
       if (registeredDirectory(gamePath, char) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다.')
       return registerLegacy(gamePath, char, view, destination)

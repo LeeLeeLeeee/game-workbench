@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import type { FixEdits } from '../../../shared/maker/files'
 import { confirmationReason } from '../../../shared/maker/job'
 import { AUTO_RUN_LIMIT, autoRunNotice, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentId } from '../../../shared/agents'
-import { ROOM_UPDATE_NOTICE, type MakerRegistrationBackup } from '../../../shared/contracts/maker'
+import { registrationChoiceNotice, ROOM_UPDATE_NOTICE, type MakerRegistrationBackup } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
 import { currentStage, failureRedoStep, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
@@ -10,6 +10,7 @@ import { ASSET_KINDS } from '../../../shared/maker/kinds'
 import { stepById, type StepId } from '../../../shared/maker/steps'
 import type { MakerActionResult, MakerView, MaterialRecoveryChoice } from '../../../shared/types'
 import { errorText } from '../../input'
+import { AsepriteButton } from '../AsepriteButton'
 import { Button, ReviewLayout, ScreenHeader, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../../ui'
 import { checkSummary, isImage, reviewEditKey } from './helpers'
 import { DecisionDestination } from '../../ui/AgentDestination'
@@ -119,6 +120,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const journal = recovery?.journal
   const registrationBlocked = registration?.state === 'blocked'
   const choicePaths = registration?.choicePaths
+  const needsChoice = !!choicePaths?.length
   const onlyEditorChoices = choicePaths?.every(path => path.endsWith('.aseprite'))
   const pictureApproval = registration?.approval ?? registration?.keepApproval
   const registrationLabel = registered ? '게임에 넣은 에셋 보기' : registration?.state === 'migrate' ? '등록 기록 이전'
@@ -527,7 +529,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const confirmLabel = lastGate ? '확정하고 게임에 넣기' : `${terrainView ? step.label : active.label} 확정`
   const backdropViews = OUTPUT_BACKDROPS[job.kind] ? { value: backdrop, set: setBackdrop } : null
   const summary = checkSummary(step.checks, job.kind)
-  const status = job.kind === 'map' && registration?.state === 'update' ? { word: ROOM_UPDATE_NOTICE, live: true, wrap: true }
+  const status = choicePaths?.length && !registrationBlocked ? { word: registrationChoiceNotice(choicePaths), live: true, wrap: true }
+    : job.kind === 'map' && registration?.state === 'update' ? { word: ROOM_UPDATE_NOTICE, live: true, wrap: true }
     : blocked ?? { word, rest: terrainView ? '고른 디자인과 지형 칸을 비교하세요' : choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick && !canTouchOutline ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : canTouchOutline ? '표시된 조각의 윤곽을 손질할 수 있습니다' : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }
   return <ReviewLayout
     rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={frame?.overlay}
@@ -552,7 +555,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         )}
         {runInHead && <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>}
         {recovery ? <Button variant={conflict ? undefined : 'primary'} disabled={busy} onClick={() => void recoverRegistration()}>{conflict ? '복구 다시 확인' : '중단된 등록 복원'}</Button>
-          : !terrainView && active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && (
+          : !terrainView && active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && !needsChoice && (
             <Button variant="primary" onClick={registered ? openRegistered : register}>{registrationLabel}</Button>
         )}
       </>} />}
@@ -651,14 +654,27 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {registration.files.length > 0 && <ul>{registration.files.map(file =>
           <li key={file.path}>
             <code>{file.path}</code> · {choicePaths?.includes(file.path) ? '유지 또는 보관 후 교체' : file.detail}
+            {choicePaths?.includes(file.path) && file.path.endsWith('.aseprite') && <>
+              <p className="caption">게임 폴더의 편집본이 새 제작 편집본과 다릅니다. 게임 편집본을 고쳤거나, 이전 등록의 편집본을 확인할 수 없는 경우입니다.</p>
+              <AsepriteButton gameId={gameId} name={view.char} source="registered" motion={file.path.slice(0, -9)} label="게임 편집본을 Aseprite로 열기" />
+              <AsepriteButton gameId={gameId} name={view.char} source="maker" label="제작 편집본을 Aseprite로 열기" />
+            </>}
             {pictureApproval && choicePaths?.includes(file.path) && file.path.endsWith('.png') &&
               <RegistrationPictures key={JSON.stringify([gameId, view.char, file.path, pictureApproval])}
                 gameId={gameId} char={view.char} path={file.path} approval={pictureApproval} />}
           </li>)}</ul>}
-        {registration.keepProblem && <p className="caption">{registration.keepProblem}</p>}
-        {registration.keepApproval && <Button disabled={frozen || view.stale} onClick={() => registerWithApproval(registration.keepApproval)}>
-          {onlyEditorChoices ? '게임 편집본 유지하고 다시 넣기' : '게임 파일 유지하고 다시 넣기'}
-        </Button>}
+        {needsChoice && <div role="group" aria-label="게임 파일 처리 선택">
+          {onlyEditorChoices && <>
+            <p className="caption">유지하면 새 PNG가 게임에 들어가도 기존 편집본은 남습니다. 그 편집본에서 다시 내보내면 새 PNG를 덮어쓸 수 있습니다.</p>
+            <p className="caption">교체하면 게임 편집본을 등록 보관 폴더에 저장하고 새 제작 편집본을 넣습니다. 보관 위치는 등록 뒤에 열 수 있습니다.</p>
+          </>}
+          {registration.keepProblem && <p className="caption">유지할 수 없습니다. {registration.keepProblem}</p>}
+          {registration.replaceProblem && <p className="caption">교체할 수 없습니다. {registration.replaceProblem}</p>}
+          {registration.keepApproval && <Button disabled={frozen || view.stale} onClick={() => registerWithApproval(registration.keepApproval)}>
+            {onlyEditorChoices ? '게임 편집본 유지하고 다시 넣기' : '게임 파일 유지하고 다시 넣기'}
+          </Button>}
+          {registration.approval && <Button disabled={frozen || view.stale} onClick={register}>{registrationLabel}</Button>}
+        </div>}
       </section>}
       {working?.redo && <section className="review-section" aria-label="보낸 고칠 점">
         <h3>보낸 고칠 점</h3><span className="secondary">{working.redo.label}부터</span>
