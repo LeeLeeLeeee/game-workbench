@@ -189,7 +189,14 @@ function roomLayoutVersions({ work, made, inGame }: ReturnType<typeof readRoomDa
   const installedVersion = inGame.version
   if (typeof madeVersion === 'number' && typeof installedVersion === 'number' &&
       madeVersion !== installedVersion && (madeVersion === 3 || installedVersion === 3)) {
-    return { madeVersion, installedVersion }
+    const size = (value: unknown): Point | undefined =>
+      Array.isArray(value) && value.length === 2 && value.every(Number.isInteger) ? [value[0], value[1]] : undefined
+    const madeSize = size(made.size)
+    const installedSize = size(inGame.size)
+    const installedProblem = madeSize && installedSize && !equal(madeSize, installedSize)
+      ? '설치본 크기가 현재 제작 설정과 달라 방 편집에서 열 수 없습니다. 제작본을 여세요.'
+      : undefined
+    return { madeVersion, installedVersion, madeSize, installedSize, installedProblem }
   }
 }
 
@@ -208,6 +215,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   if (layout && (!versions || layout.revision !== revision || (layout.source !== 'made' && layout.source !== 'installed'))) {
     throw new Error(conflict)
   }
+  if (layout?.source === 'installed' && versions?.installedProblem) throw new Error(versions.installedProblem)
   const source = work === undefined ? (layout?.source === 'made' ? made : inGame ?? made) : work
   const hasSpec = existsSync(files.inMaker('spec.json'))
   const settings = roomSettings(game, name, source)
@@ -413,7 +421,7 @@ function roomDraftPath(name: string, session: string): string {
 
 const equal = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
-function stagedDraft(value: unknown): value is { base: unknown; placement: unknown; recovered?: unknown } {
+function stagedDraft(value: unknown): value is { base: unknown; placement: unknown; recovered?: unknown; decisions?: unknown } {
   return isRecord(value) && 'base' in value && 'placement' in value
 }
 
@@ -481,14 +489,23 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   const placement = checkPlacement(data.placement, settings)
   const recovered = new Set(Array.isArray(data.recovered) ? data.recovered.filter((id): id is string => typeof id === 'string') : [])
   const recoveredCount = recovered.size
+  // Height and placement choices are interdependent. Replay them against one saved revision
+  // and commit the resulting layout only after every choice is valid.
+  const atomic = [base, current, placement].some(({ version }) => version === 3)
+  const previous = isRecord(data.decisions) && data.decisions.revision === room.revision && isRecord(data.decisions.values)
+    ? data.decisions.values : {}
+  const decisions = new Map(Object.entries(previous).flatMap(([id, use]) =>
+    use === 'mine' || use === 'saved' ? [[id, use] as const] : []))
+  const decision = (id: string) => choice?.id === id ? choice.use : decisions.get(id)
   const conflicts: RoomConflict[] = []
   let chosen = false
   function apply(entry: RoomConflict, changedOnDisk: boolean): boolean {
     if (recovered.has(entry.id)) return false
-    if (choice?.id === entry.id && changedOnDisk) {
-      chosen = true
+    const use = decision(entry.id)
+    if (use && changedOnDisk) {
+      if (choice?.id === entry.id) chosen = true
       recovered.add(entry.id)
-      return choice.use === 'mine'
+      return use === 'mine'
     }
     if (changedOnDisk) {
       conflicts.push(entry)
@@ -552,6 +569,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   ].filter(Boolean).join(' · ')
   const draftMatches = matchRoomProps(base.props, placement.props)
   const usedDraft = new Set(draftMatches.values())
+  const addedDraftProps = new Map<MapProp, number>()
   const removed = new Set<number>()
   for (const [index, original] of base.props.entries()) {
     const draftIndex = draftMatches.get(index)
@@ -575,7 +593,11 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     const id = `new-prop:${index}`
     if (usedDraft.has(index) || recovered.has(id)) continue
     if (!props.some((saved, i) => ![...matches.values()].includes(i) && equal(saved, prop))) {
-      added.push({ originalOrder: prop.order ?? index, save: (order) => props.push({ ...prop, order }) })
+      added.push({ originalOrder: prop.order ?? index, save: (order) => {
+        const appended = { ...prop, order }
+        props.push(appended)
+        addedDraftProps.set(appended, index)
+      } })
     }
     recovered.add(id)
   }
@@ -666,7 +688,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     }
     exitEdits.set(id, mine)
   }
-  const acceptsMine = (id: string) => choice?.id === `exit:${id}` && choice.use === 'mine'
+  const acceptsMine = (id: string) => decision(`exit:${id}`) === 'mine'
   const applicable = new Set([...exitEdits.keys()].filter((id) => !exitConflicts.has(id) || acceptsMine(id)))
   // A move can use a cell freed by another accepted move, including swaps.
   let removedExitEdit: boolean
@@ -735,8 +757,10 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     walls, wallPieces, wallSets: [...wallSets.values()],
     ...(current.terrainEdits || paint.size > 0 ? { terrainEdits: [...paint.values()] } : {})
   }
-  if (brightness === 100) delete next.brightness
-  else next.brightness = brightness
+  if (brightness !== level(current)) {
+    if (brightness === 100) delete next.brightness
+    else next.brightness = brightness
+  }
   if (!recovered.has('settings')) {
     const pass = new Map(base.terrains.map(({ id, pass }) => [id, pass]))
     const changed = new Map(placement.terrains.filter((entry) => pass.get(entry.id) !== entry.pass).map(({ id, pass }) => [id, pass]))
@@ -762,7 +786,13 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     kind: 'placement', id: 'height', name: message ? `높이와 배치 · ${message}` : '높이',
     saved: describeHeight(savedHeight), mine: describeHeight(draftHeight)
   })
-  const pending = (entries: RoomConflict[]): RoomSnapshot => ({ ...room, recovery: { draft, conflicts: entries } })
+  const pending = (entries: RoomConflict[], remember = true): RoomSnapshot => {
+    if (atomic && remember && choice && chosen) {
+      decisions.set(choice.id, choice.use)
+      writeJsonAtomic(path, { ...data, decisions: { revision: room.revision, values: Object.fromEntries(decisions) } })
+    }
+    return { ...room, recovery: { draft, conflicts: entries } }
+  }
   const heightAssets = () => {
     const resources = roomResources(game, settings, { ...next, props: [...current.props, ...placement.props] }, next.unusedTilesets ?? [])
     return { footprints: roomFootprints(resources.props), wallSets: resources.wallSets }
@@ -773,7 +803,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     const { footprints, wallSets } = assets ??= heightAssets()
     return roomHeightIssue(candidate, footprints, wallSets, !isLoweringHeight(current, candidate))
   }
-  const chooseHeight = choice?.id === 'height' && !recovered.has('height')
+  const heightDecision = recovered.has('height') ? undefined : decision('height')
   if (!recovered.has('height') && (savedHeight || draftHeight)) {
     const changedOnDisk = !equal(oldHeight, savedHeight)
     const changedInDraft = !equal(oldHeight, draftHeight)
@@ -781,21 +811,22 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     const heightConflict = changedOnDisk && changedInDraft && !equal(savedHeight, draftHeight)
     const issue = checkHeight(merged)
     const entry = heightEntry(issue?.message)
-    if ((heightConflict || issue) && !chooseHeight) return pending([entry])
-    if (apply(entry, heightConflict || !!issue) && (changedInDraft || chooseHeight)) next = withMapHeight(next, draftHeight)
+    if ((heightConflict || issue) && !heightDecision) return pending([entry])
+    if (choice?.id === 'height') chosen = true
+    if (heightDecision !== 'saved' && changedInDraft) next = merged
   }
 
-  // Restore a single incompatible item from the side whose heights were kept.
-  // After choosing saved heights, leave each rejected draft edit available as its own conflict.
-  const keepDraftHeight = chooseHeight && choice.use === 'mine'
+  const keepDraftHeight = heightDecision === 'mine'
   const kept = keepDraftHeight ? placement : current
   const restored = new Set<string>()
+  const nextPropBases = new Map([...matchRoomProps(base.props, next.props)].map(([from, to]) => [next.props[to], from]))
+  const savedProps = new Map(current.props.map((prop, index) => [prop, index]))
   const layoutConflict = (issue: NonNullable<ReturnType<typeof roomHeightIssue>>) => {
     if (issue.kind === 'height') return { entry: heightEntry(issue.message), restore: () => {} }
     if (issue.kind === 'wall') {
       const [x, y] = issue.cell
       const entry: RoomConflict = { kind: 'placement', id: `wall:${x},${y}`, name: issue.message,
-        saved: current.walls[y][x] ?? '벽 없음', mine: next.walls[y][x] ?? '벽 없음' }
+        saved: current.walls[y][x] ?? '벽 없음', mine: placement.walls[y][x] ?? '벽 없음' }
       return { entry, restore: () => {
         next.walls[y][x] = kept.walls[y][x]
         next.wallPieces[y][x] = kept.wallPieces[y][x]
@@ -804,43 +835,79 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     if (issue.kind === 'exit') {
       const id = issue.id
       const saved = current.exits.find((exit) => exit.id === id)
-      const mine = next.exits.find((exit) => exit.id === id)
+      const mine = placement.exits.find((exit) => exit.id === id)
       const entry: RoomConflict = { kind: 'placement', id: `exit:${id}`, name: issue.message,
         saved: saved ? describeExit(saved, mine) : '빠짐', mine: mine ? describeExit(mine, saved) : '빠짐' }
       return { entry, restore: () => {
-        const replacement = kept.exits.find((exit) => exit.id === id)
-        next.exits = next.exits.flatMap((exit) => exit.id === id ? replacement ?? [] : exit)
+        const target = keepDraftHeight ? mine : saved
+        const exit = next.exits.find((item) => item.id === id)
+        const remove = (removeID: string) => { next.exits = next.exits.filter((item) => item.id !== removeID) }
+        if (!target || !exit) { remove(id); return }
+        const [x, y] = target.cell
+        const wall = next.walls[y][x]
+        const blockers = next.exits.filter((item) => item.id !== id && equal(item.cell, target.cell))
+        if (wall || blockers.length) {
+          const cell = target.cell.join(', ')
+          const occupiedBy = [wall && `벽 ${wall}`, ...blockers.map((item) => `출구 ${item.id}`)].filter(Boolean).join(' · ')
+          const returning = `출구 ${id} · 칸 ${cell}`
+          const blocked: RoomConflict = {
+            kind: 'placement', id: `return-exit:${id}:${target.cell.join()}`, name: `출구를 되돌릴 칸 ${cell}에 이미 놓인 것이 있습니다.`,
+            saved: keepDraftHeight ? `${occupiedBy} 유지` : returning,
+            mine: keepDraftHeight ? returning : `${occupiedBy} 유지`
+          }
+          const returnExit = apply(blocked, true) === keepDraftHeight
+          if (!decision(blocked.id)) return
+          if (!returnExit) { remove(id); return }
+          for (const item of blockers) remove(item.id)
+          next.walls[y][x] = null
+          next.wallPieces[y][x] = -1
+        }
+        next.exits = next.exits.map((item) => item.id === id ? { ...item, cell: target.cell } : item)
       } }
     }
     const prop = next.props[issue.index]
-    const baseIndex = [...matchRoomProps(base.props, next.props)].find(([, index]) => index === issue.index)?.[0]
-    const draftIndex = baseIndex === undefined
-      ? placement.props.findIndex((item, index) => !usedDraft.has(index) && equal({ ...item, order: prop.order }, prop))
-      : draftMatches.get(baseIndex)
-    const savedIndex = baseIndex === undefined
-      ? matchRoomProps([prop], current.props).get(0)
-      : matches.get(baseIndex)
+    const baseIndex = nextPropBases.get(prop)
+    const savedIndex = baseIndex === undefined ? savedProps.get(prop) : matches.get(baseIndex)
+    const draftIndex = baseIndex === undefined ? addedDraftProps.get(prop) : draftMatches.get(baseIndex)
     const saved = savedIndex === undefined ? undefined : current.props[savedIndex]
     const mine = draftIndex === undefined ? undefined : placement.props[draftIndex]
-    const entry: RoomConflict = { kind: 'placement', id: baseIndex === undefined ? `new-prop:${draftIndex}` : `prop:${baseIndex}`,
-      name: issue.message, saved: saved ? describeProp(saved, prop) : '빠짐', mine: describeProp(prop, saved) }
-    return { entry, restore: () => {
-      const replacement = keepDraftHeight ? mine : saved
-      next.props.splice(issue.index, 1, ...(replacement ? [replacement] : []))
+    const id = baseIndex !== undefined ? `prop:${baseIndex}`
+      : savedIndex !== undefined ? `saved-prop:${savedIndex}` : `new-prop:${draftIndex ?? prop.order}`
+    const entry: RoomConflict = { kind: 'placement', id, name: issue.message,
+      saved: saved ? describeProp(saved, prop) : '빠짐', mine: mine ? describeProp(mine, saved) : '빠짐' }
+    return { entry, restore: (target = keepDraftHeight ? mine : saved) => {
+      if (!target) { next.props.splice(issue.index, 1); return }
+      const returned = { ...prop, x: target.x, y: target.y }
+      if (baseIndex !== undefined) nextPropBases.set(returned, baseIndex)
+      if (savedIndex !== undefined) savedProps.set(returned, savedIndex)
+      if (draftIndex !== undefined) addedDraftProps.set(returned, draftIndex)
+      next.props[issue.index] = returned
     } }
   }
   for (let issue = checkHeight(next); issue; issue = checkHeight(next)) {
     const { entry, restore } = layoutConflict(issue)
-    if (issue.kind === 'height' || restored.has(entry.id) || (choice?.id === entry.id && choice.use === 'mine')) {
-      return pending([entry])
+    if (issue.kind === 'height') return pending([entry], false)
+    const use = decision(entry.id)
+    const incompatibleChoice = restored.has(entry.id) || (use && use === (keepDraftHeight ? 'saved' : 'mine'))
+    if (incompatibleChoice) {
+      const entries = !equal(savedHeight, draftHeight) ? [entry, heightEntry()] : [entry]
+      return pending(entries, false)
     }
+    if (conflicts.some(({ id }) => id === entry.id)) return pending(conflicts)
     restored.add(entry.id)
-    restore()
-    if (keepDraftHeight) continue
+    if (keepDraftHeight && !entry.id.startsWith('saved-prop:')) {
+      restore()
+      if (conflicts.length) return pending(conflicts)
+      continue
+    }
+    // A saved-only prop may be removed to keep draft heights, or kept with a different height choice.
     recovered.delete(entry.id)
-    apply(entry, true)
+    const acceptMine = apply(entry, true)
+    if (!use) return pending(conflicts)
+    if (acceptMine === keepDraftHeight) restore()
   }
   if (choice && !chosen) throw new Error(conflict)
+  if (atomic && conflicts.length) return pending(conflicts)
   const resources = roomResources(game, settings, next, next.unusedTilesets ?? [])
   const images = resources.props
   const resolved = resolveRoomWalls(next, resources.wallSets, current)
@@ -854,7 +921,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   if (finalProblem) {
     next = validated
     const issue = roomHeightIssue(validated, footprints, resources.wallSets, checkFaces)
-    return pending([issue ? layoutConflict(issue).entry : heightEntry(finalProblem)])
+    return pending([issue ? layoutConflict(issue).entry : heightEntry(finalProblem)], false)
   }
   if (room.revision !== files.revision()) throw new Error(conflict)
   const changed = !equal(current, validated)

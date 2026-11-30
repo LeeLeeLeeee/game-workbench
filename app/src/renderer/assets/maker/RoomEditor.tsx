@@ -174,7 +174,7 @@ export function RoomEditor(props: EditorProps) {
   if (created) return <RoomEditor key={created} gameId={gameId} name={created} onNewRoomAsset={props.onNewRoomAsset}
     onOpenMaterial={props.onOpenMaterial} onBack={() => { setCreated(null); reload() }} />
   if (room && 'layoutChoice' in room) {
-    const { revision, madeVersion, installedVersion } = room.layoutChoice
+    const { revision, madeVersion, installedVersion, madeSize, installedSize, installedProblem } = room.layoutChoice
     const openLayout = async (source: RoomLayoutChoice['source']) => {
       setMigrating(true)
       try {
@@ -191,8 +191,9 @@ export function RoomEditor(props: EditorProps) {
       {tabs && <ViewBar>{tabs}</ViewBar>}
       <div className="room-message">
         <p>제작본과 게임에 넣은 배치의 맵 형식이 다릅니다. 작업을 이어갈 배치를 고르세요.</p>
-        <Button disabled={migrating} onClick={() => void openLayout('made')}>제작본 열기 · 맵 {madeVersion}판</Button>
-        <Button disabled={migrating} onClick={() => void openLayout('installed')}>설치본 열기 · 맵 {installedVersion}판</Button>
+        <Button disabled={migrating} onClick={() => void openLayout('made')}>제작본 열기 · 맵 {madeVersion}판{madeSize && ` · ${madeSize.join('×')}`}</Button>
+        <Button disabled={migrating || !!installedProblem} onClick={() => void openLayout('installed')}>설치본 열기 · 맵 {installedVersion}판{installedSize && ` · ${installedSize.join('×')}`}</Button>
+        {installedProblem && <p>{installedProblem}</p>}
         {problem?.attempt === attempt && <p role="alert">{problem.message} <Button onClick={() => reload()}>다시 읽기</Button></p>}
       </div>
     </div>
