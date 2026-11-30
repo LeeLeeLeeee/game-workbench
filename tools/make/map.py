@@ -19,6 +19,7 @@ import status
 from map_geometry import pass_rows, representative, render_ground, render_preview, valid_layout
 from map_terrain import backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, table, update_painted
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
+from shadow import game_palette
 from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings
 
 STEP = "05-map"
@@ -309,7 +310,8 @@ def run(d, placements=None, no_props=False, cells=None):
                     terrain["draw"] = previous["draw"]
             ground, missing, junctions = render_ground(s, layout["terrain"], layers, sets)
             placed_props = registered_props(d, s, layout["props"], props)
-            preview, geometry = render_preview(s, ground, layout["props"], placed_props)
+            palette = game_palette(d.resolve().parents[2]) if s["view"] == "quarter" else ()
+            preview, geometry = render_preview(s, ground, layout["props"], placed_props, palette)
             output = {"version": 2, "size": s["size"], "tileSize": s["tileSize"], "view": s["view"],
                       "terrain": layout["terrain"], "props": layout["props"], "terrains": layers,
                       "missingTilesets": missing, "junctions": junctions, "preview": geometry,
