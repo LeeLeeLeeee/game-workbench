@@ -1011,6 +1011,7 @@ test('keeps foot depth and placement order in the app, reopened room and numbere
   await footY(54)
   near(pixel(await screenshot()), rock)
   await makeScene(1)
+  // The rock is a prop, so Godot draws no silhouette over it (only walls show one).
   expect(pixel(await capture(1))).toEqual(rock)
 
   await footY(58)
@@ -1081,6 +1082,11 @@ const wallDraft = () => readPlacement(game, wallRoom)
 const wallClick = async (point: Point) => page.mouse.click(...await cell(wallSettings, point))
 const rgba = ({ width, data }: PNG, x: number, y: number) =>
   [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)]
+/** map.gd's silhouette: 60% of a tint over the wall hiding the actor, dark on pale walls (luma > 0.55) and pale on dark ones. */
+const silhouetteOver = (color: number[]) => {
+  const pale = (0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]) / 255 > 0.55
+  return (pale ? [0.11, 0.13, 0.2] : [0.78, 0.82, 0.91]).map((tint, i) => Math.round(tint * 255 * 0.6 + color[i] * 0.4)).concat(255)
+}
 const expectColor = (got: number[], want: number[]) => {
   expect(got.map((value, i) => Math.abs(value - want[i]) <= 3)).toEqual(want.map(() => true))
 }
@@ -1674,7 +1680,7 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
     const appPixel = rgba(await appCapture(name), ...point)
     const godotPixel = rgba(await godotCapture(name), ...point)
     expectColor(appPixel, ahead ? wallActorColor : wallColor)
-    expectColor(godotPixel, ahead ? wallActorColor : wallColor)
+    expectColor(godotPixel, ahead ? wallActorColor : silhouetteOver(wallColor))
   }
 
   await moveActor([5, 5])
@@ -1696,6 +1702,7 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
   expect(red).toBeGreaterThan(green)
   expect(green).toBeGreaterThan(blue)
   const scene = await godotCapture('door-closed', 'exit_1')
+  // A door frame is a prop, so the player hidden in the doorway gets no silhouette.
   expect(rgba(scene, ...doorPixel)).toEqual([114, 84, 43, 255])
   await room().getByRole('checkbox', { name: '열린 모습' }).check()
   expect(rgba(await appCapture('door-open'), ...doorPixel)).not.toEqual(rgba(shut, ...doorPixel))
@@ -1704,6 +1711,14 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
   await expect.poll(() => wallDraft().exits[0]).toEqual({ id: 'exit_1', cell: [6, 4] })
   expect(wallDraft().wallPieces[3][6]).toBe(3)
   expect(wallDraft().pass[4][6]).toBe('.')
+  // A dimmer room is saved with the map and darkens the stage the same way Godot's CanvasModulate does.
+  const bright = rgba(await appCapture('bright'), ...doorPixel)
+  await room().getByLabel('방 밝기', { exact: true }).selectOption('50')
+  await expect.poll(() => wallDraft().brightness).toBe(50)
+  const dim = rgba(await appCapture('dim'), ...doorPixel)
+  for (let c = 0; c < 3; c++) expect(Math.abs(dim[c] - Math.round(bright[c] / 2))).toBeLessThanOrEqual(1)
+  await room().getByLabel('방 밝기', { exact: true }).selectOption('100')
+  await expect.poll(() => wallDraft().brightness).toBeUndefined()
 })
 
 test('scatters real Ink Archive floor variants and matches the saved room and Godot', async ({}, testInfo) => {
@@ -1728,7 +1743,9 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
     await roomButton('지형').click()
   }
   const floorImage = async (file: string) => {
-    const url = await room().locator('canvas.room-bitmap').first().evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+    // The room floor is the bitmap at the board origin; the outside-floor margin canvas comes before it.
+    const url = await room().locator('canvas.room-bitmap[style*="left: 0px"][style*="top: 0px"]').first()
+      .evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
     const bytes = Buffer.from(url.split(',')[1], 'base64')
     writeFileSync(testInfo.outputPath(file), bytes)
     return PNG.sync.read(bytes)
@@ -1833,7 +1850,15 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   await expect(room().getByRole('heading', { name: 'Godot 장면 1', exact: true })).toBeVisible()
   const scene = `generated/rooms/${name}/1`
   const sceneGround = PNG.sync.read(readFileSync(join(game, scene, 'map-ground.png')))
-  expect(sceneGround.data.equals(after.data)).toBe(true)
+  // The saved ground leaves the outside of the room transparent; the stage and Godot draw the darker outside floor there
+  // (docs/design/light-height/design.md 3-3), so only the room's own pixels must match.
+  let outside = 0, groundMismatched = 0
+  for (let i = 0; i < after.data.length; i += 4) {
+    if (sceneGround.data[i + 3] === 0) outside++
+    else if (!sceneGround.data.subarray(i, i + 4).equals(after.data.subarray(i, i + 4))) groundMismatched++
+  }
+  expect(outside).toBeGreaterThan(0)
+  expect(groundMismatched).toBe(0)
   const capture = testInfo.outputPath('floor-godot.png')
   const output = await run(godot, ['--path', game, '--resolution', '448x224', '--script', 'res://room-capture.gd', '--',
     `res://${scene}/room.tscn`, capture], { timeout: 30_000 })

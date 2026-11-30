@@ -43,6 +43,7 @@ vi.mock('node:fs', async (original) => {
 
 const { registerMake } = transfer
 let root: string, game: string
+const addonScripts = resolve('../godot/addons/workbench_play')
 const readLegacyPaint = (dir: string): unknown => JSON.parse(execFileSync('python3', [
   resolve('../tools/make/map_terrain.py'), 'placement-edits', dir
 ], { encoding: 'utf8' }))
@@ -1282,16 +1283,17 @@ it('keeps the draft and work bytes when a later prop choice would straddle saved
   expect(resolved.placement.props).toEqual(saved.props)
 })
 
-it('keeps an unrelated height edit saved by another window', () => {
+it('recovers draft exits and brightness alongside a height edit saved by another window', () => {
   copyWallRoom(resolve('.'), game, true)
   const { placement: base, revision } = openRoom(game, wallRoom)
   const saved = raisedRoom(base, 5, 4)
   const exit = { id: 'door', cell: [6, 4] as [number, number] }
   expect(saveRoom(game, wallRoom, randomUUID(), revision, saved, false).ok).toBe(true)
-  const draft = keepRoomDraft(game, wallRoom, randomUUID(), { ...base, exits: [exit] }, base)
+  const draft = keepRoomDraft(game, wallRoom, randomUUID(), { ...base, exits: [exit], brightness: 70 }, base)
   const recovered = openRoom(game, wallRoom, draft)
   expect(recovered.recovery).toBeUndefined()
   expect(recovered.placement.exits).toEqual([exit])
+  expect(recovered.placement.brightness).toBe(70)
   expect(mapHeight(recovered.placement)).toEqual(mapHeight(saved))
 })
 
@@ -1406,4 +1408,200 @@ it('does not register a v3 room through 05-map confirmation', async () => {
   const before = filesUnder(join(game, 'assets'))
   expect(await finishMake('g', name)).toMatchObject({ ok: false, message: expect.stringContaining(mapHeightRegistrationMessage) })
   expect(filesUnder(join(game, 'assets'))).toEqual(before)
+})
+
+it('puts a room again when only its brightness changes, needs a light-aware add-on and merges a brightness-only draft', () => {
+  const original = openRoom(game, legacyRoom)
+  original.placement.tilesets.push({ name: roomTiles, upper: lava, lower: floor })
+  expect(saveRoom(game, legacyRoom, randomUUID(), original.revision, original.placement, false)).toMatchObject({ ok: true })
+  expect(createRoom(game, legacyRoom, 'lit_room', [8, 8])).toEqual({ ok: true })
+  const blank = openRoom(game, 'lit_room')
+  const { passCheck, ...confirmed } = blank.placement
+  const saved = saveRoom(game, 'lit_room', randomUUID(), blank.revision, confirmed, true)
+  if (!saved.ok) throw new Error(saved.message)
+  const first0 = publishRoom(game, 'lit_room', saved.revision)
+  expect(first0, JSON.stringify(first0)).toMatchObject({ ok: true })
+  const registered = join(registeredRoomPath(game, 'lit_room'), 'map.json')
+  const installed = openRoom(game, 'lit_room')
+  expect(installed.inGame).toBe(true)
+  const scripts = resolve('../godot/addons/workbench_play')
+  const scene = makeRoomScene(game, 'lit_room', installed.revision, scripts)
+  expect(scene.ok).toBe(true)
+  expect(openRoom(game, 'lit_room').sceneCurrent).toBe(true)
+
+  // Only the brightness changes: the installed room and the numbered scene are no longer current.
+  const dim = saveRoom(game, 'lit_room', randomUUID(), installed.revision, { ...installed.placement, brightness: 50 }, true)
+  if (!dim.ok) throw new Error(dim.message)
+  const dimmed = openRoom(game, 'lit_room')
+  expect(dimmed.inGame).toBe(false)
+  expect(dimmed.sceneCurrent).toBe(false)
+  // A game whose add-on predates room lights cannot take it.
+  writeFileSync(join(game, 'addons/workbench_play/map.gd'), 'extends Node2D\n')
+  expect(publishRoom(game, 'lit_room', dim.revision)).toMatchObject({ ok: false, message: expect.stringContaining('방 밝기와 빛') })
+  cpSync(scripts, join(game, 'addons/workbench_play'), { recursive: true })
+  expect(publishRoom(game, 'lit_room', dim.revision)).toMatchObject({ ok: true, room: { inGame: true } })
+  expect(JSON.parse(readFileSync(registered, 'utf8')).brightness).toBe(50)
+
+  // Back to the default: the field goes away and the room must be put in again.
+  const reset = openRoom(game, 'lit_room')
+  const { brightness, ...plain } = reset.placement
+  expect(brightness).toBe(50)
+  const bright = saveRoom(game, 'lit_room', randomUUID(), reset.revision, plain, true)
+  if (!bright.ok) throw new Error(bright.message)
+  expect(openRoom(game, 'lit_room').inGame).toBe(false)
+  expect(publishRoom(game, 'lit_room', bright.revision)).toMatchObject({ ok: true })
+  expect(JSON.parse(readFileSync(registered, 'utf8'))).not.toHaveProperty('brightness')
+
+  // Two windows: one saves a terrain stroke, the other only dims the room. Recovery keeps both and drops the draft.
+  const first = openRoom(game, 'lit_room')
+  const second = openRoom(game, 'lit_room')
+  first.placement.terrain[0][0] = lava
+  const stroke = saveRoom(game, 'lit_room', randomUUID(), first.revision, writeMapOutput(first.placement, {}), false)
+  if (!stroke.ok) throw new Error(stroke.message)
+  const draft = keepRoomDraft(game, 'lit_room', randomUUID(), { ...second.placement, brightness: 40 }, second.placement)
+  const recovered = openRoom(game, 'lit_room', draft)
+  expect(recovered.recovery).toBeUndefined()
+  expect(recovered.placement.terrain[0][0]).toBe(lava)
+  expect(recovered.placement.brightness).toBe(40)
+  // Both windows changed the brightness differently: the user chooses.
+  const third = openRoom(game, 'lit_room')
+  const fourth = openRoom(game, 'lit_room')
+  const other = saveRoom(game, 'lit_room', randomUUID(), third.revision, { ...third.placement, brightness: 70 }, false)
+  if (!other.ok) throw new Error(other.message)
+  const clash = keepRoomDraft(game, 'lit_room', randomUUID(), { ...fourth.placement, brightness: 30 }, fourth.placement)
+  expect(openRoom(game, 'lit_room', clash).recovery?.conflicts).toMatchObject([{ kind: 'placement', id: 'brightness', saved: '70%', mine: '30%' }])
+})
+
+it('marks a numbered scene stale when a placed prop starts giving off light', () => {
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Room"\n')
+  const initial = openRoom(game, legacyRoom)
+  const placed = { ...initial.placement, props: [{ name: 'extra_rock', x: 7, y: 5, order: 0 }] }
+  const saved = saveRoom(game, legacyRoom, randomUUID(), initial.revision, placed, false)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(makeRoomScene(game, legacyRoom, saved.revision, resolve('../godot/addons/workbench_play')).ok).toBe(true)
+  expect(openRoom(game, legacyRoom).sceneCurrent).toBe(true)
+  const meta = join(game, initial.props.extra_rock.folder!, 'prop.json')
+  writeFileSync(meta, JSON.stringify({ ...JSON.parse(readFileSync(meta, 'utf8')), light: { color: '#ffc773', radius: 96, at: [8, 4] } }))
+  const relit = openRoom(game, legacyRoom)
+  expect(relit.props.extra_rock.light).toMatchObject({ radius: 96 })
+  expect(relit.sceneCurrent).toBe(false)
+})
+
+it('does not replay a brightness edit already saved by another window', () => {
+  saveRoomWithWalls([[3, 3]])
+  const initial = openRoom(game, 'new_room')
+  const base = initial.placement
+  const paint = (material: 'gray_wall:low' | null) => writeMapOutput(
+    resolveRoomWalls(paintRoomWalls(base, [[3, 3]], material, initial.wallSets), initial.wallSets, base), {})
+  expect(saveRoom(game, 'new_room', randomUUID(), initial.revision, { ...paint(null), brightness: 55 }, false)).toMatchObject({ ok: true })
+  const draft = keepRoomDraft(game, 'new_room', randomUUID(), { ...paint('gray_wall:low'), brightness: 55 }, base)
+  const first = openRoom(game, 'new_room', draft)
+  expect(first.recovery?.conflicts.map(({ id }) => id)).toEqual(['wall:3,3'])
+
+  const other = openRoom(game, 'new_room')
+  expect(saveRoom(game, 'new_room', randomUUID(), other.revision, { ...other.placement, brightness: 70 }, false)).toMatchObject({ ok: true })
+  const second = openRoom(game, 'new_room', draft)
+  expect(second.recovery?.conflicts.map(({ id }) => id)).toEqual(['wall:3,3'])
+  expect(second.placement.brightness).toBe(70)
+})
+
+it('puts a side-view room with ignored brightness into a game with the old loader', () => {
+  const source = join(registeredRoomPath(game, legacyRoom), 'map.json')
+  const map = JSON.parse(readFileSync(source, 'utf8'))
+  writeJsonAtomic(source, { ...map, view: 'side', props: [] })
+  expect(createRoom(game, legacyRoom, 'side_room', [8, 8])).toEqual({ ok: true })
+  const room = openRoom(game, 'side_room')
+  expect(room.settings.view).toBe('side')
+  const { passCheck, ...placement } = room.placement
+  const saved = saveRoom(game, 'side_room', randomUUID(), room.revision, { ...placement, brightness: 55 }, true)
+  if (!saved.ok) throw new Error(saved.message)
+  writeFileSync(join(game, 'addons/workbench_play/map.gd'), 'extends Node2D\n')
+  const result = publishRoom(game, 'side_room', saved.revision)
+  expect(result, JSON.stringify(result)).toMatchObject({ ok: true })
+})
+
+it('requires no new loader for an unlit quarter room with drawable ground', () => {
+  registerNewRoom()
+  const room = openRoom(game, 'new_room')
+  expect(room.placement.terrains.some(({ draw }) => draw !== false)).toBe(true)
+  writeFileSync(join(game, 'addons/workbench_play/map.gd'), 'extends Node2D\n')
+  expect(publishRoom(game, 'new_room', room.revision)).toMatchObject({ ok: true })
+  const relaid = openRoom(game, 'new_room')
+  relaid.placement.terrain[0][1] = lava
+  const saved = saveRoom(game, 'new_room', randomUUID(), relaid.revision, relaid.placement, true)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(publishRoom(game, 'new_room', saved.revision)).toMatchObject({ ok: true })
+  expect(JSON.parse(readFileSync(join(registeredRoomPath(game, 'new_room'), 'map.json'), 'utf8')).terrain[0][1]).toBe(lava)
+
+  const installed = openRoom(game, 'new_room')
+  const dark = saveRoom(game, 'new_room', randomUUID(), installed.revision, { ...installed.placement, brightness: 55 }, true)
+  if (!dark.ok) throw new Error(dark.message)
+  expect(publishRoom(game, 'new_room', dark.revision)).toMatchObject({ ok: false, message: expect.stringContaining('방 밝기') })
+})
+
+it('requires the current loader for a lit quarter room at approval and when already installed', () => {
+  const registered = registerNewRoom()
+  const room = openRoom(game, 'new_room')
+  const dark = saveRoom(game, 'new_room', randomUUID(), room.revision, { ...room.placement, brightness: 55 }, true)
+  if (!dark.ok) throw new Error(dark.message)
+  expect(publishRoom(game, 'new_room', dark.revision)).toMatchObject({ ok: true })
+  const before = filesUnder(registered)
+  const loader = join(game, 'addons/workbench_play/map.gd')
+  const currentLoader = readFileSync(loader)
+  const oldLoader = 'extends Node2D\n'
+  const lightProblem = { ok: false, message: expect.stringContaining('방 밝기') }
+  writeFileSync(loader, oldLoader)
+  expect(publishRoom(game, 'new_room', openRoom(game, 'new_room').revision)).toMatchObject(lightProblem)
+  expect(filesUnder(registered)).toEqual(before)
+
+  writeFileSync(loader, currentLoader)
+  const recordFile = join(game, 'art/make/new_room/registered-v2.json')
+  const record = JSON.parse(readFileSync(recordFile, 'utf8'))
+  delete record.files['map-ground.png']
+  record.preservedLegacyPaths = ['map-ground.png']
+  writeJsonAtomic(recordFile, record)
+  const prepared = publishRoom(game, 'new_room', openRoom(game, 'new_room').revision)
+  if (prepared.ok || !prepared.revision || !prepared.approval) throw new Error(JSON.stringify(prepared))
+  expect(prepared.approval.phase).toBe('prepared')
+  writeFileSync(loader, oldLoader)
+  expect(publishRoom(game, 'new_room', prepared.revision, undefined, prepared.approval)).toMatchObject(lightProblem)
+  expect(filesUnder(registered)).toEqual(before)
+  expect(JSON.parse(readFileSync(recordFile, 'utf8'))).toEqual(record)
+  writeFileSync(loader, currentLoader)
+  expect(publishRoom(game, 'new_room', prepared.revision, undefined, prepared.approval)).toMatchObject({ ok: true })
+})
+
+it('marks a numbered scene with walls stale if it was exported using an older loader', () => {
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Room"\n')
+  const revision = saveRoomWithWalls([[3, 3]])
+  const oldScripts = join(root, 'old-addon')
+  cpSync(addonScripts, oldScripts, { recursive: true })
+  const loader = join(oldScripts, 'map.gd')
+  writeFileSync(loader, readFileSync(loader, 'utf8').replace(/^const LIGHT_API := \d+$/m, ''))
+  expect(makeRoomScene(game, 'new_room', revision, oldScripts)).toMatchObject({ ok: true })
+  expect(openRoom(game, 'new_room').sceneCurrent).toBe(false)
+  expect(makeRoomScene(game, 'new_room', revision, addonScripts)).toMatchObject({ ok: true })
+  expect(openRoom(game, 'new_room').sceneCurrent).toBe(true)
+})
+
+it('compares a placed prop light with the light used when the room was installed', () => {
+  registerNewRoom()
+  const room = openRoom(game, 'new_room')
+  const props = [{ name: 'extra_rock', x: 3, y: 3, order: 0 }]
+  const saved = saveRoom(game, 'new_room', randomUUID(), room.revision, { ...room.placement, props }, true)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(publishRoom(game, 'new_room', saved.revision)).toMatchObject({ ok: true })
+  const meta = join(game, room.props.extra_rock.folder!, 'prop.json')
+  const unlit = JSON.parse(readFileSync(meta, 'utf8'))
+  writeJsonAtomic(meta, { ...unlit, light: { color: '#ffc773', radius: 96, at: [8, 4] } })
+  const relit = openRoom(game, 'new_room')
+  expect(relit.changedMaterials).toMatchObject([{ kind: 'prop', name: 'extra_rock' }])
+  const loader = join(game, 'addons/workbench_play/map.gd')
+  const currentLoader = readFileSync(loader)
+  writeFileSync(loader, 'extends Node2D\n')
+  expect(publishRoom(game, 'new_room', relit.revision)).toMatchObject({ ok: false, message: expect.stringContaining('빛 내는 프롭') })
+  writeFileSync(loader, currentLoader)
+  expect(publishRoom(game, 'new_room', relit.revision)).toMatchObject({ ok: true, room: { changedMaterials: [] } })
+  writeJsonAtomic(meta, unlit)
+  expect(openRoom(game, 'new_room').changedMaterials).toMatchObject([{ kind: 'prop', name: 'extra_rock' }])
 })

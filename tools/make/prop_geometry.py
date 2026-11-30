@@ -1,5 +1,9 @@
 """Prop settings and canvas-edge coordinates, shared by status validation and final export."""
+import json
 from math import ceil
+from pathlib import Path
+
+LIGHT_RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/maker/roomLightRules.json").read_text(encoding="utf-8"))
 
 
 def valid_settings(prop):
@@ -12,7 +16,34 @@ def valid_settings(prop):
             and type(prop.get("heightAllowance")) is int and 0 <= prop["heightAllowance"] <= 8
             and type(prop.get("shadow")) is bool
             and ("exitFrame" not in prop or (prop["exitFrame"] is True and footprint == [1, 1]))
-            and ("view" not in prop or prop["view"] in ("side", "top-down", "quarter")))
+            and ("view" not in prop or prop["view"] in ("side", "top-down", "quarter"))
+            and ("light" not in prop or valid_light_settings(prop["light"])))
+
+
+def valid_light_settings(light):
+    return (isinstance(light, dict) and set(light) == {"color", "range"}
+            and light["color"] in LIGHT_RULES["lightColors"] and light["range"] in LIGHT_RULES["lightRanges"])
+
+
+def prop_light(light, at):
+    """What prop.json stores for a prop that gives off light (roomLightRules.json, same as prop.ts propLight)."""
+    return {"color": LIGHT_RULES["lightColors"][light["color"]], "radius": LIGHT_RULES["lightRanges"][light["range"]], "at": list(at)}
+
+
+def default_light_at(img):
+    """Where a light prop shines from (an RGBA array): the middle of its flame-coloured pixels (bright yellow or orange),
+    or of its brightest opaque pixels when it has none (a white lamp glass). Pale wax or a white shade is as bright as a
+    flame but not warm. Only the brightest warm colours count so a brass stand does not pull the point down."""
+    height, width = img.shape[:2]
+    ys, xs = (img[:, :, 3] == 255).nonzero()
+    if not len(xs):
+        return [width // 2, height // 2]
+    rgb = img[ys, xs, :3].astype(int)
+    level = rgb @ [2126, 7152, 722]
+    warm = (rgb[:, 0] >= 180) & (rgb[:, 0] - rgb[:, 2] >= 60) & (level >= level.max() * 0.6)
+    chosen = warm & (level >= level[warm].max() * 0.95) if warm.any() else level >= level.max() * 0.9
+    # Canvas-edge coordinates: the centre of pixel x is x + 0.5, kept as the nearest edge at or above it.
+    return [int(xs[chosen].mean() + 0.5), int(ys[chosen].mean() + 0.5)]
 
 
 def canvas(prop):
@@ -57,7 +88,31 @@ def valid_collision(prop, box):
             and box["x"] + box["width"] <= w and box["y"] + box["height"] <= h)
 
 
+def finished_settings(d, prop):
+    """The prop settings as the last finishing run made it: the finishing screen may have turned the light on or off
+    (`glow`), so the light in the root prop.json counts over the request's setting."""
+    try:
+        output = json.loads((Path(d) / "prop.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return prop
+    if not isinstance(output, dict):
+        return prop
+    rest = {k: v for k, v in prop.items() if k != "light"}
+    light = output.get("light")
+    if not isinstance(light, dict):
+        return rest
+    color = next((key for key, value in LIGHT_RULES["lightColors"].items() if value == str(light.get("color", "")).lower()), "warm")
+    radius = next((key for key, value in LIGHT_RULES["lightRanges"].items() if value == light.get("radius")), "medium")
+    return {**rest, "light": {"color": color, "range": radius}}
+
+
 def valid_fix(prop, edits):
-    return (isinstance(edits, dict) and bool(edits) and set(edits) <= {"anchor", "collision"}
+    """`glow` turns the light on with new settings or off (None) in the finishing step; `light` moves its point."""
+    if not isinstance(edits, dict):
+        return False
+    glow = edits.get("glow", prop.get("light"))
+    return (bool(edits) and set(edits) <= {"anchor", "collision", "light", "glow"}
+            and ("glow" not in edits or edits["glow"] is None or valid_light_settings(edits["glow"]))
+            and ("light" not in edits or (glow is not None and valid_anchor(prop, edits["light"])))
             and ("anchor" not in edits or valid_anchor(prop, edits["anchor"]))
             and ("collision" not in edits or valid_collision(prop, edits["collision"])))

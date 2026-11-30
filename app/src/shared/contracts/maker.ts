@@ -41,7 +41,7 @@ export type RoomPublishResult =
   | { ok: false; message: string; revision?: string; registration?: MaterialRegistrationPreview; approval?: RoomPublishApproval
     conflict?: true; materialBlockers?: MapMaterialBlocker[] }
 
-const roomMaterialKindLabel = (kind: RoomMaterialChange['kind']) => kind === 'wall' ? '벽 세트' : '타일셋'
+const roomMaterialKindLabel = (kind: RoomMaterialChange['kind']) => ({ wall: '벽 세트', tileset: '타일셋', prop: '프롭' })[kind]
 
 export function roomMaterialNotice(changes: RoomMaterialChange[]): string {
   const title = changes.some(({ needsCheck }) => needsCheck) ? '재료 확인 필요' : '재료가 바뀜'

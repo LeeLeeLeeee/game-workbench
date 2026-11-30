@@ -407,3 +407,110 @@ def test_real_prop_aseprite_is_one_layer_and_exports_identical_pixels(prop_dir):
     layers = subprocess.run(["aseprite", "-b", "--list-layers", str(ase)], capture_output=True, text=True, check=True)
     assert layers.stdout.strip().splitlines() == ["base"]
     assert (finalize.export(ase) == img).all()
+
+
+def test_light_prop_stores_its_light_at_the_brightest_pixels_and_keeps_the_app_point(prop_dir, monkeypatch):
+    spec_path = prop_dir / "spec.json"
+    spec = read(spec_path)
+    spec["prop"]["light"] = {"color": "warm", "range": "medium"}
+    status.write_json_atomic(spec_path, spec)
+    manifest_path = prop_dir / "requests/manifest.json"
+    manifest = read(manifest_path)
+    manifest["specSha256"] = status.sha256(spec_path)
+    status.write_json_atomic(manifest_path, manifest)
+    fake_cli(monkeypatch, base(prop_dir))
+    assert valid_settings(spec["prop"]) and not valid_settings({**spec["prop"], "light": {"color": "blue", "range": "medium"}})
+    assert prop.run(prop_dir) == 0
+    # The red body (x 5–10, y 25–46) is brighter than its dark outline; its middle is (8, 36).
+    assert read(prop_dir / "prop.json")["light"] == {"color": "#ffc773", "radius": 96, "at": [8, 36]}
+    assert valid_fix(spec["prop"], {"light": [8, 30]}) and not valid_fix(SETTINGS, {"light": [8, 30]})
+    decision(prop_dir, "fix", {"light": [8, 30]})
+    assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
+    assert prop.run(prop_dir) == 0
+    assert read(prop_dir / "prop.json")["light"]["at"] == [8, 30]
+
+
+def test_finishing_turns_the_light_on_or_off_and_a_later_fix_keeps_the_moved_point(prop_dir, monkeypatch):
+    fake_cli(monkeypatch, base(prop_dir))
+    assert prop.run(prop_dir) == 0
+    assert "light" not in read(prop_dir / "prop.json")
+    # The request had no light; the finishing screen turns it on.
+    assert valid_fix(SETTINGS, {"glow": {"color": "white", "range": "small"}})
+    assert not valid_fix(SETTINGS, {"light": [8, 30]}) and valid_fix(SETTINGS, {"glow": {"color": "white", "range": "small"}, "light": [8, 30]})
+    decision(prop_dir, "fix", {"glow": {"color": "white", "range": "small"}, "light": [8, 30]})
+    assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
+    assert prop.run(prop_dir) == 0
+    assert read(prop_dir / "prop.json")["light"] == {"color": "#ffffff", "radius": 64, "at": [8, 30]}
+    # A later fix of only the collision box keeps the light and its moved point.
+    decision(prop_dir, "fix", {"collision": {"x": 4, "y": 40, "width": 8, "height": 8}})
+    assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
+    assert read(prop_dir / "05-prop/placement.json")["source"] == {"glow": "app", "light": "app", "collision": "app"}
+    assert prop.run(prop_dir) == 0
+    assert read(prop_dir / "prop.json")["light"]["at"] == [8, 30]
+    # Turning it off removes the light.
+    decision(prop_dir, "fix", {"glow": None})
+    assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
+    assert prop.run(prop_dir) == 0
+    assert "light" not in read(prop_dir / "prop.json")
+
+
+def test_default_light_point_prefers_the_flame_over_paler_wax():
+    from prop_geometry import default_light_at
+    img = np.zeros((40, 16, 4), np.uint8)
+    img[10:36, 5:11] = (242, 232, 207, 255)   # wax, as bright as the flame tip but not warm
+    img[4:9, 7:9] = (240, 199, 94, 255)       # flame
+    img[2:4, 7:9] = (255, 244, 214, 255)      # flame core, pale
+    # The flame rows 4–8 (not the pale core or the wax) decide: middle row 6.
+    assert default_light_at(img) == [8, 6]
+    # Without any warm colour the brightest pixels decide (a white lamp glass over a dimmer body), rows 2–8.
+    img[10:36, 5:11] = (150, 140, 120, 255)
+    img[2:9, 7:9] = (255, 255, 255, 255)
+    assert default_light_at(img) == [8, 5]
+
+
+def test_a_light_turned_on_while_finishing_can_have_only_its_point_moved_next_time(prop_dir, monkeypatch):
+    fake_cli(monkeypatch, base(prop_dir))
+    assert prop.run(prop_dir) == 0
+    decision(prop_dir, "fix", {"glow": {"color": "warm", "range": "small"}})
+    assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
+    assert prop.run(prop_dir) == 0
+    assert read(prop_dir / "prop.json")["light"]["radius"] == 64
+    # The request never had a light, but the finished prop has one: moving only its point is a valid fix.
+    from prop_geometry import finished_settings
+    assert finished_settings(prop_dir, SETTINGS)["light"] == {"color": "warm", "range": "small"}
+    decision(prop_dir, "fix", {"light": [8, 30]})
+    assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
+    assert prop.run(prop_dir) == 0
+    assert read(prop_dir / "prop.json")["light"] == {"color": "#ffc773", "radius": 64, "at": [8, 30]}
+
+
+def test_default_light_point_prefers_the_flame_over_a_brass_stand():
+    from prop_geometry import default_light_at
+    img = np.zeros((80, 32, 4), np.uint8)
+    img[17, 15] = (240, 199, 94, 255)
+    img[46:70, 13:15] = (224, 178, 122, 255)
+    assert default_light_at(img) == [15, 17]
+
+
+def test_completed_prop_gets_light_in_one_finishing_run_without_changing_placement(prop_dir, monkeypatch):
+    fake_cli(monkeypatch, base(prop_dir))
+    anchor, box = [7, 47], [4, 40, 8, 8]
+    assert prop.run(prop_dir, anchor=anchor, collision=box) == 0
+    old_meta = read(prop_dir / "prop.json")
+    decision(prop_dir, "confirm")
+    assert status.prepare(prop_dir, now=NOW)["next"] is None
+    base_png = (prop_dir / "04-touch/base.png").read_bytes()
+
+    decision(prop_dir, "fix", {"glow": {"color": "white", "range": "small"}})
+    assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
+    assert prop.run(prop_dir) == 0
+    assert read(prop_dir / "prop.json") == {**old_meta, "light": {"color": "#ffffff", "radius": 64, "at": [8, 36]}}
+    assert read(prop_dir / "05-prop/_attempt-1/prop.json") == old_meta
+    assert (prop_dir / "04-touch/base.png").read_bytes() == base_png
+
+    decision(prop_dir, "confirm")
+    assert status.prepare(prop_dir, now=NOW)["next"] is None
+    decision(prop_dir, "fix", {"glow": None})
+    assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
+    assert prop.run(prop_dir) == 0
+    assert read(prop_dir / "prop.json") == old_meta

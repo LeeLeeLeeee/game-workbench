@@ -38,5 +38,5 @@
     {"from": [2.5, 1.5], "to": [9.5, 1.5], "open": true}
   ],
   "drawingOrder32": ["wall_3_8", "flat_back", "plateau_7_5", "raised_actor", "stairs_7_7", "stair_actor", "flat_front"],
-  "heightPreview": {"map.json": [{"size": [448, 224], "origin": [0, 0]}, "a2550b99582670b6fc35e8477eeab330c7918fa7487e4fb361f11c6c77e03ccf"], "map-18.json": [{"size": [252, 126], "origin": [0, 0]}, "4ee2d1fcd3424bf60ecee59f00ace94dedc0e69ea95d996b85f56777edf45699"]}
+  "heightPreview": {"map.json": [{"size": [448, 224], "origin": [0, 0]}, "cbe972f3ae9be82b5f1096a5f3adde732ee1f62d3f701b3f67108c7e34d4372f"], "map-18.json": [{"size": [252, 126], "origin": [0, 0]}, "f467b009908c7a0ce1bba86f62b8beefde88660621930c3e2ec85e4764e48f08"]}
 }

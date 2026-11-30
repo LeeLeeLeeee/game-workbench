@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { heightGrid, heightSortY, heightTileSurfaces, hitRoomHeight, projectHeight, unprojectHeight } from '../../src/shared/maker/heightGeometry'
 import { readMapOutput, type MapV3 } from '../../src/shared/maker/map'
 import type { Point } from '../../src/shared/maker/projection'
-import { roomFrame, roomPreview, roomSprites } from '../../src/shared/maker/room'
+import { roomFrame, roomSprites } from '../../src/shared/maker/room'
 import { roomImage } from '../../src/shared/maker/roomGround'
+import { roomLitPreview } from '../../src/shared/maker/roomLight'
 import { shadowStamp } from '../../src/shared/maker/shadow'
 import map32 from '../fixtures/height-room/map.json'
 import map18 from '../fixtures/height-room/map-18.json'
@@ -44,7 +45,7 @@ describe('shared height fixtures', () => {
   it.each([['map.json', map32], ['map-18.json', map18]] as const)('matches Python preview pixels for %s', (file, fixture) => {
     const map = layout(fixture)
     const room = { ...map, actors: map.actors.map((actor) => ({ ...actor, scale: 1.5 })),
-      shadowPalette: ['#302820', '#605040', '#dfcbaa'] }
+      shadowPalette: ['#302820', '#605040', '#dfcbaa'], brightness: 70 }
     const ground = roomImage(...room.ground.size)
     for (let y = 0; y < ground.height; y++) for (let x = 0; x < ground.width; x++) {
       const [a, b] = unprojectHeight(room, [x + 0.5, y + 0.5])
@@ -61,7 +62,7 @@ describe('shared height fixtures', () => {
     const actors = Object.fromEntries(room.actors.map(({ asset }) => [asset,
       { image: actor, anchor: [1, 3] as Point, file: '', visibleBounds: null }]))
     const frame = roomFrame(ground, room, {}, roomSprites(room, {}, actors), walls)
-    const { image, geometry } = roomPreview(frame.ground, frame.sprites)
+    const { image, geometry } = roomLitPreview(frame.ground, ground, room, frame.sprites)
 
     expect([geometry, createHash('sha256').update(image.data).digest('hex')]).toEqual(expected.heightPreview[file])
   })

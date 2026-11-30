@@ -345,6 +345,7 @@ it.each(roots)('blocks a stale %s left outside the current confirmed output list
 })
 
 function registerRoom(name: string, wall: string | null, recordMaterials = true) {
+  cpSync(join(__dirname, '../../../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
   const folder = join(game, 'art/make', name)
   mkdirSync(join(folder, 'requests'), { recursive: true })
   mkdirSync(join(folder, '05-map'))

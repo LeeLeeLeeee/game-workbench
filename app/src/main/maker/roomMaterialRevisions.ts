@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import type { RoomMaterialChange } from '../../shared/maker/room'
+import { isPropLight } from '../../shared/maker/prop'
+import type { RoomMaterialChange, RoomPropImage } from '../../shared/maker/room'
 import { isMapSettings, readMapOutput, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import { readAssetInfo } from '../assets/layout'
 import { readRegistration } from '../assets/registrationState'
@@ -15,9 +16,10 @@ import { resolveInside } from '../infra/pathGuard'
 import { makeDisplayName } from './management'
 import { createMakeStore } from './store'
 
-type RoomMaterials = Pick<MapV2, 'tilesets' | 'walls'>
+type RoomProps = Partial<Pick<MapV2, 'props' | 'exits'>>
+type RoomMaterials = Pick<MapV2, 'tilesets' | 'walls'> & RoomProps & Partial<Pick<MapV2, 'view'>>
 type Revisions = Record<string, string | null>
-export interface RoomMaterialRevisions { tilesets: Revisions; wallSets: Revisions }
+export interface RoomMaterialRevisions { tilesets: Revisions; wallSets: Revisions; propLights?: Revisions }
 type Material = RoomMaterialChange
 
 export const hashRoomMaterial = (...files: Buffer[]): string => sha256(JSON.stringify(files.map(sha256)))
@@ -28,16 +30,45 @@ export function roomTilesetSource(game: string, name: string, finished: boolean)
   return finished ? join('art', 'make', name) : null
 }
 
-export function usedRoomMaterialRevisions(room: RoomMaterials, revisions: RoomMaterialRevisions): RoomMaterialRevisions {
+export function roomPropSource(game: string, name: string, store: ReturnType<typeof createMakeStore>, allowDraft: boolean) {
+  const registered = registeredDirectory(game, name)
+  if (existsSync(join(registered, 'prop.json'))) return { folder: relative(game, registered), installed: true }
+  if (allowDraft && store.readSpec(name)?.kind === 'prop' && store.readStatus(name)?.steps['05-prop']?.state === 'done') {
+    return { folder: join('art', 'make', name), installed: false }
+  }
+  return null
+}
+
+export function roomPropNames(map: RoomProps): Set<string> {
+  return new Set([...(map.props ?? []).map(({ name }) => name), ...(map.exits ?? []).flatMap(({ frame, openFrame }) =>
+    [frame, openFrame].filter((name): name is string => name !== undefined))])
+}
+
+const propLightHash = (light: unknown): string | null => isPropLight(light)
+  ? sha256(JSON.stringify([light.color.toLowerCase(), light.radius, light.at])) : null
+
+function propLightRevisions(room: RoomMaterials, read: (name: string) => string | null): Pick<RoomMaterialRevisions, 'propLights'> {
+  const names = room.view === 'quarter' ? roomPropNames(room) : new Set<string>()
+  return names.size ? { propLights: Object.fromEntries([...names].map((name) => [name, read(name)])) } : {}
+}
+
+export function usedRoomMaterialRevisions(room: RoomMaterials, revisions: RoomMaterialRevisions, props: Record<string, RoomPropImage>): RoomMaterialRevisions {
   return {
     tilesets: Object.fromEntries(room.tilesets.map(({ name }) => [name, revisions.tilesets[name] ?? null])),
-    wallSets: Object.fromEntries([...usedWallNames(room.walls)].map((name) => [name, revisions.wallSets[name] ?? null]))
+    wallSets: Object.fromEntries([...usedWallNames(room.walls)].map((name) => [name, revisions.wallSets[name] ?? null])),
+    ...propLightRevisions(room, (name) => propLightHash(props[name]?.light))
   }
 }
 
 function revision(game: string, { kind, name }: Material): string | null {
   if (!ASSET_NAME.test(name)) return null
   try {
+    if (kind === 'prop') {
+      const source = roomPropSource(game, name, createMakeStore(game), true)
+      if (!source) return null
+      const meta = readJsonOptional(resolveInside(game, join(source.folder, 'prop.json'), { mustBeFile: true }))
+      return propLightHash(isRecord(meta) ? meta.light : undefined)
+    }
     const registered = registeredDirectory(game, name)
     let folder = kind === 'wall' ? relative(game, registered) : roomTilesetSource(game, name, false)
     if (!folder) {
@@ -68,7 +99,8 @@ function revision(game: string, { kind, name }: Material): string | null {
 export function captureRoomMaterialRevisions(game: string, room: RoomMaterials): RoomMaterialRevisions {
   return {
     tilesets: Object.fromEntries(room.tilesets.map(({ name }) => [name, revision(game, { kind: 'tileset', name })])),
-    wallSets: Object.fromEntries([...usedWallNames(room.walls)].map((name) => [name, revision(game, { kind: 'wall', name })]))
+    wallSets: Object.fromEntries([...usedWallNames(room.walls)].map((name) => [name, revision(game, { kind: 'wall', name })])),
+    ...propLightRevisions(room, (name) => revision(game, { kind: 'prop', name }))
   }
 }
 
@@ -79,6 +111,8 @@ export function verifyRoomOutputMaterials(game: string, map: RoomMaterials & { m
   // Outputs made before the editor recorded render hashes have no baseline to carry forward.
   if (rendered === undefined) return undefined
   const current = captureRoomMaterialRevisions(game, map)
+  // An older render did not record the lights it drew.
+  if (isRecord(rendered) && !Object.hasOwn(rendered, 'propLights')) delete current.propLights
   if (!isDeepStrictEqual(rendered, current)) throw new Error(roomMaterialsChangedMessage)
   return current
 }
@@ -100,7 +134,8 @@ export function changedRoomMaterials(game: string, room: RoomMaterials & { mater
   }
   return [
     ...changed('tileset', room.tilesets.map(({ name }) => name), baseline.tilesets),
-    ...changed('wall', usedWallNames(room.walls), baseline.wallSets)
+    ...changed('wall', usedWallNames(room.walls), baseline.wallSets),
+    ...changed('prop', room.view === 'quarter' ? roomPropNames(room) : [], baseline.propLights)
   ]
 }
 

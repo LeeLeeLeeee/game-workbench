@@ -1,0 +1,7 @@
+{
+  "outsideFloor": 0.42,
+  "lightColors": { "warm": "#ffc773", "white": "#ffffff" },
+  "lightRanges": { "small": 64, "medium": 96, "large": 128 },
+  "lightEnergy": 1.1,
+  "lightFlatten": 0.6
+}

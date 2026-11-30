@@ -201,7 +201,13 @@ export function outputContract(
     }
     try {
       hash = registrationHash(game, `${maker}/${file.source}`)
-      if (hash === null) issues.push(`제작 파일이 없습니다: ${file.source}`)
+      if (hash !== null) return { ...file, sha256: hash }
+      if (kind === 'character' && file.role === 'editor') {
+        const instruction = id === '06-parts' ? '‘부위’ 단계에서 편집본을 다시 내보낸' : '‘픽셀 그림’ 단계에서 편집본을 다시 저장한'
+        issues.push(`Aseprite 편집본이 없습니다 (${file.source}). ${instruction} 뒤 게임에 넣으세요.`)
+      } else {
+        issues.push(`제작 파일이 없습니다: ${file.source}`)
+      }
     } catch (error) {
       issues.push(String(error))
     }

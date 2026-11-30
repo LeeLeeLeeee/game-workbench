@@ -3,6 +3,7 @@ import json
 import shutil
 import subprocess
 import sys
+import tracemalloc
 from pathlib import Path
 
 import numpy as np
@@ -109,6 +110,19 @@ def finished_prop(d):
     status.write_json_atomic(path / "status.json", {"steps": {"05-prop": {"state": "done"}}})
     status.write_json_atomic(path / "prop.json", {"tileSize": 16, "footprint": [1, 1], "anchor": [8, 32], "collision": {"x": 0, "y": 16, "width": 16, "height": 16}})
     Image.new("RGBA", (16, 32), "red").save(path / "tree.png")
+
+
+def test_room_brightness_reaches_the_game_map(map_dir):
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    placement = read(map_dir / "05-map/placement.json")
+    status.write_json_atomic(map_dir / "05-map/placement.json", {**placement, "brightness": 55})
+    decide(map_dir, "redo")
+    status.prepare(map_dir)
+
+    assert map_tool.run(map_dir, no_props=True) == 0
+    assert read(map_dir / "map.json")["brightness"] == 55
+    assert read(map_dir / "05-map/placement.json")["brightness"] == 55
 
 
 def test_quarter_map_embeds_the_production_palette_for_packaged_shadows(map_dir):
@@ -1426,7 +1440,7 @@ def test_height_room_keeps_layout_across_terrain_changes(map_dir, tmp_path):
     assert [file.read_bytes() for file in images] == original
 
     raised = read(layout)
-    raised.update(version=3, heightStep=16, heightFaces="gray_wall",
+    raised.update(version=3, heightStep=16, heightFaces="gray_wall", brightness=70,
                   heights=["00000000", "00000000", "00100000", *["00000000"] * 5],
                   stairs=[{"cell": [2, 3], "up": "N"}],
                   passEdits=[{"x": 4, "y": 4, "pass": "block"}],
@@ -1440,7 +1454,7 @@ def test_height_room_keeps_layout_across_terrain_changes(map_dir, tmp_path):
         after = read(file)
         assert after["terrain"][0][1] == dirt
         for key in ("version", "heightStep", "heights", "stairs", "heightFaces", "walls",
-                    "wallPieces", "exits", "passEdits", "actors", "feet"):
+                    "wallPieces", "exits", "passEdits", "actors", "feet", "brightness"):
             assert after[key] == raised[key]
     assert read(layout)["passCheck"] == "needed"
 
@@ -1450,4 +1464,47 @@ def test_height_room_keeps_layout_across_terrain_changes(map_dir, tmp_path):
     decide(map_dir, "redo")
     assert map_tool.run(map_dir) == 0
     assert read(result)["version"] == 2
+    assert read(result)["brightness"] == 70
     assert read(result).keys().isdisjoint({"heights", "stairs", "heightStep", "heightFaces"})
+
+@pytest.mark.parametrize("view", ["side", "quarter"])
+@pytest.mark.parametrize("no_props", [False, True])
+def test_rejects_invalid_brightness_with_or_without_props(map_dir, view, no_props):
+    settings(map_dir, {**SETTINGS, "view": view})
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    path = map_dir / "05-map/placement.json"
+    status.write_json_atomic(path, {**read(path), "brightness": "50"})
+    decide(map_dir, "redo")
+    status.prepare(map_dir)
+
+    assert map_tool.run(map_dir, no_props=no_props) == 1
+    assert "방 밝기는 10~100%의 정수" in status.read_status(map_dir)["steps"]["05-map"]["message"]
+
+
+@pytest.mark.parametrize("brightness", [10, 55, 70, 100])
+def test_no_light_brightness_matches_unoptimized_channel_values(brightness):
+    import math
+    from map_geometry import light_image
+
+    image = Image.new("RGBA", (256, 1))
+    image.putdata([(value, 255 - value, value, 255) for value in range(256)])
+    channel = lambda value: math.floor(255 * (value / 255 * (brightness / 100)) + 0.5)
+    expected = bytes(c for value in range(256) for c in (channel(value), channel(255 - value), channel(value), 255))
+    assert light_image(image, 0, 0, [], brightness).tobytes() == expected
+
+
+@pytest.mark.parametrize("lights", [[], [((512, 256), (1.1, 1.1, 1.1), 64)]])
+def test_large_preview_has_bounded_lighting_buffers(lights):
+    from map_geometry import light_image
+
+    image = Image.new("RGBA", (1024, 512), (100, 100, 100, 255))
+    tracemalloc.start()
+    try:
+        result = light_image(image, -3, -3, lights, 70)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < (16 if lights else 4) * 1024 * 1024
+    assert result.getpixel((0, 0)) == (70, 70, 70, 255)
+    assert result.getpixel((515, 259)) == ((178, 178, 178, 255) if lights else (70, 70, 70, 255))

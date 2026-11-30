@@ -24,6 +24,7 @@ import type {
 import { readJudgments, readSettings, updateJudgments } from '../workbench'
 import { parseSpec } from '../../shared/maker/files'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
+import { isPropLight, propLightSummary } from '../../shared/maker/prop'
 import { analyzeNormal, analyzeSheet, decodePng, parseGpl, unreadableNormal, type Rgba } from './checks'
 import { readAssetInfo, readAssetLayout, UNKNOWN_LAYOUT } from './layout'
 import { readRegistration } from './registrationState'
@@ -323,7 +324,8 @@ export function getCharacter(gamePath: string, character: string): CharacterView
   const summary = [
     sizes.length === 1 ? sizes[0] : sizes.length > 1 ? `${kind === 'character' ? '동작' : '파일'}별 크기 ${sizes.join(' / ')}` : null,
     `${kind === 'character' ? '동작' : '이미지'} ${motions.length}개`,
-    production ? `제작 팔레트 ${paletteName ?? `${production.palette.colors.length}색`}` : paletteLabel(ctx)
+    production ? `제작 팔레트 ${paletteName ?? `${production.palette.colors.length}색`}` : paletteLabel(ctx),
+    kind === 'prop' ? propLightLabel(dir) : null
   ]
     .filter((part) => part !== null)
     .join(' · ')
@@ -479,6 +481,18 @@ export function registeredThumb(gamePath: string, name: string): SpriteSheet | n
     const frameWidth = layout?.frameWidth ?? source.width
     const frameHeight = layout?.frameHeight ?? source.height
     return pngThumbnail(source, Math.min(frameWidth, source.width), Math.min(frameHeight, source.height))
+  } catch {
+    return null
+  }
+}
+
+/** "빛 · 따뜻한 색 · 보통 · 약 3칸" for a registered prop that gives off light; null for other props. */
+function propLightLabel(dir: string): string | null {
+  try {
+    const meta: unknown = JSON.parse(readFileSync(join(dir, 'prop.json'), 'utf8'))
+    if (!meta || typeof meta !== 'object' || !('light' in meta) || !isPropLight(meta.light)) return null
+    const tileSize = 'tileSize' in meta && typeof meta.tileSize === 'number' ? meta.tileSize : 32
+    return propLightSummary(meta.light, tileSize)
   } catch {
     return null
   }

@@ -73,6 +73,6 @@ def test_rendered_height_pixels():
         preview, geometry = render_preview(layout, ground, (), {}, (),
                                            actor_sprites(layout, layout["actors"], actors, {}, grid),
                                            ["#302820", "#605040", "#dfcbaa"],
-                                           (entry["at"] for entry in layout["actors"]), grid, corner)
+                                           (entry["at"] for entry in layout["actors"]), grid, corner, brightness=70)
 
         assert [geometry, sha256(preview.tobytes()).hexdigest()] == EXPECTED["heightPreview"][file]

@@ -8,7 +8,8 @@ import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
 import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, mapRegistrationVersionProblem, readMapOutput, unsupportedMapVersion, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomPreview, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomLayoutChoice, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
+import { ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomLayoutChoice, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
 import { isLoweringHeight, mapHeight, roomHeightProblem, roomHeightIssue, withMapHeight, withoutMapHeight } from '../../shared/maker/roomHeight'
 import { renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
@@ -23,7 +24,7 @@ import { assertSafeSegment, resolveInside } from '../infra/pathGuard'
 import { readSettings } from '../workbench'
 import { readPaletteFile } from './palette'
 import { mapMaterialBlockers } from './mapAssetSources'
-import { installedRoomMaterialChanges, roomMaterialsChangedMessage, usedRoomMaterialRevisions, type RoomMaterialRevisions } from './roomMaterialRevisions'
+import { installedRoomMaterialChanges, roomMaterialsChangedMessage, roomPropNames, usedRoomMaterialRevisions, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { roomResources } from './roomResources'
 import { createMakeStore } from './store'
@@ -289,7 +290,8 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
 function sameRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
   const editable = ['terrain', 'terrains', 'props', 'tilesets', 'pass', 'passEdits', 'wallSets',
     'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed'] as const
-  return a.version === 2 && b.version === 2 && !b.passCheck && editable.every((key) => JSON.stringify(a[key]) === JSON.stringify(b[key]))
+  return a.version === 2 && b.version === 2 && !b.passCheck && editable.every((key) => JSON.stringify(a[key]) === JSON.stringify(b[key])) &&
+    (a.brightness ?? 100) === (b.brightness ?? 100)
 }
 
 export function viewRoom(game: string, name: string, draft?: string, readLegacyPaint?: ReadLegacyPaint,
@@ -711,6 +713,15 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     return mine
   }))
 
+  // Room brightness merges like the other single values; a missing field is 100%.
+  const level = (room: RoomPlacement): number => room.brightness ?? 100
+  let brightness = level(current)
+  if (level(placement) !== level(base)) {
+    if (level(placement) === brightness) recovered.add('brightness')
+    else if (apply({ kind: 'placement', id: 'brightness', name: '방 밝기', saved: `${brightness}%`, mine: `${level(placement)}%` },
+      level(base) !== brightness)) brightness = level(placement)
+  }
+
   const wallSets = new Map(reapply(base.wallSets, placement.wallSets, current.wallSets, ({ name }) => name)
     .map((set) => [set.name, set]))
   const declarations = new Map([...base.wallSets, ...placement.wallSets, ...current.wallSets].map((set) => [set.name, set]))
@@ -724,6 +735,8 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     walls, wallPieces, wallSets: [...wallSets.values()],
     ...(current.terrainEdits || paint.size > 0 ? { terrainEdits: [...paint.values()] } : {})
   }
+  if (brightness === 100) delete next.brightness
+  else next.brightness = brightness
   if (!recovered.has('settings')) {
     const pass = new Map(base.terrains.map(({ id, pass }) => [id, pass]))
     const changed = new Map(placement.terrains.filter((entry) => pass.get(entry.id) !== entry.pass).map(({ id, pass }) => [id, pass]))
@@ -947,6 +960,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     if (materials.length) return blocked(materials, revision)
     if (room.warnings.length) throw new Error(room.warnings.join(' '))
     if (room.unlinked.length > 0) throw new Error('사용할 타일셋의 위·아래 지형을 먼저 연결하세요.')
+    checkRoomLoader(game, room)
     const done = (backups?: MakerRegistrationBackup[]): RoomPublishResult => {
       try { return { ok: true, room: openRoom(game, name, undefined, readLegacyPaint), backups } }
       catch (error) { return { ok: true, reopenProblem: `게임에 넣었지만 최신 작업 파일을 열 수 없습니다. ${errorMessage(error)}` } }
@@ -958,6 +972,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
         beforeWrite: () => {
           if (expected !== files.revision()) throw new Error(conflict)
           if (!installing) return
+          checkRoomLoader(game, room)
           blockers = mapMaterialBlockers(store, requiredMaterials)
           if (blockers.length) throw new Error(blockers.map(({ message }) => message).join(' '))
         }
@@ -983,6 +998,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
         return roomRegistrationReview(registrationPreview(game, name), 'existing', files.revision(), '등록 파일을 복구했습니다. 다시 넣기를 눌러 지금 배치를 반영하세요.')
       }
     } else if (existing?.state === 'current' && state.state === 'v2' && state.record.roomMaterials &&
+      (state.record.roomMaterials.propLights || data.view !== 'quarter' || !roomPropNames(data).size) &&
       room.inGame && !room.changedMaterials?.length && equal(installedShadowPalette, room.placement.shadowPalette)) {
       return done()
     }
@@ -1004,13 +1020,13 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       const { image, missingTilesets, junctions } = renderRoomGround(room.settings, map, sets)
       const sprites = roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets))
       const frame = roomFrame(image, map, room.props, sprites, room.wallSets)
-      const preview = roomPreview(frame.ground, frame.sprites)
+      const preview = roomLitPreview(frame.ground, image, map, frame.sprites)
       const staging = mkdtempSync(files.inMaker('.room-output-'))
       try {
         writePng(join(staging, 'map-ground.png'), image)
         writePng(join(staging, 'map-preview.png'), preview.image)
         writeJsonAtomic(join(staging, 'map.json'), { ...map, preview: preview.geometry, missingTilesets, junctions,
-          materialRevisions: usedRoomMaterialRevisions(map, materialRevisions) })
+          materialRevisions: usedRoomMaterialRevisions(map, materialRevisions, room.props) })
         if (revision !== files.revision()) throw new Error(conflict)
         const working = checkPlacement(readJsonOptional(files.placement), room.settings)
         const writeStatus = (outputs: typeof stage.outputs) => writeJsonAtomic(files.inMaker('status.json'), { ...status, updatedAt: now,
@@ -1079,12 +1095,7 @@ function latestRoomScene(game: string, name: string): RoomScene | null {
   return null
 }
 
-function scenePropNames(map: RoomPlacement): Set<string> {
-  return new Set([...map.props.map(({ name }) => name), ...map.exits.flatMap(({ frame, openFrame }) =>
-    [frame, openFrame].filter((name): name is string => name !== undefined))])
-}
-
-function roomSceneContent(room: RoomSnapshot): string {
+function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API): string {
   const map = room.placement
   const imageKey = ({ width, height, data }: RoomImage) => [width, height, sha256(Buffer.from(data.buffer, data.byteOffset, data.byteLength))]
   const imageKeys = (images: Record<number, RoomImage>) => Object.entries(images).map(([index, image]) => [index, imageKey(image)])
@@ -1100,21 +1111,31 @@ function roomSceneContent(room: RoomSnapshot): string {
   })
   const faceSet = map.version === 3 ? room.wallSets[map.heightFaces] : undefined
   const faces = map.version === 3 ? [faceSet && [faceSet.lowHeight, faceSet.masks, imageKeys(faceSet.low)]] : []
-  const props = [...scenePropNames(map)].map((name) => {
+  const props = [...roomPropNames(map)].map((name) => {
     const prop = room.props[name]
-    return prop && [prop.folder, prop.anchor, prop.footprint, imageKey(prop.image)]
+    return prop && [prop.folder, prop.anchor, prop.footprint, imageKey(prop.image), prop.light]
   })
   const actors = [...new Set(map.actors.map(({ asset }) => asset))].map((name) => {
     const actor = room.actors[name]
     return actor && [actor.file, actor.anchor, imageKey(actor.image)]
   })
-  return sha256(JSON.stringify([roomSceneLayout(map), tiles, walls, props, actors, ...(map.shadowPalette ? [map.shadowPalette] : []), ...faces]))
+  return sha256(JSON.stringify([loaderApi, roomSceneLayout(map), tiles, walls, props, actors, map.shadowPalette, ...faces]))
+}
+
+const roomLoaderApi = (loader: string): number => Number(loader.match(/^const LIGHT_API := (\d+)\r?$/m)?.[1] ?? 0)
+
+function checkRoomLoader(game: string, room: RoomSnapshot): void {
+  const map = room.placement
+  if (map.view !== 'quarter') return
+  const lit = (map.brightness ?? 100) !== 100 || [...roomPropNames(map)].some((name) => room.props[name]?.light)
+  if (!lit) return
+  const file = join(game, 'addons/workbench_play/map.gd')
+  if (existsSync(file) && roomLoaderApi(readFileSync(file, 'utf8')) >= ROOM_LIGHT_API) return
+  throw new Error('게임의 Godot 애드온이 방 밝기와 빛 내는 프롭을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.')
 }
 
 function roomSceneIsCurrent(room: RoomSnapshot): boolean {
-  const { scene } = room
-  if (!scene) return false
-  return scene.content ? scene.content === roomSceneContent(room) : scene.revision === room.revision
+  return Boolean(room.scene?.content && room.scene.content === roomSceneContent(room))
 }
 
 export function makeRoomScene(game: string, name: string, revision: string, scripts: string): RoomSceneResult {
@@ -1130,7 +1151,7 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
       if (heightProblem) throw new Error(heightProblem)
       const missingWalls = [...usedWalls].filter((name) => !Object.hasOwn(room.wallSets, name))
       if (missingWalls.length) throw new Error(`벽 세트 ${missingWalls.join(', ')}의 그림을 읽을 수 없습니다.`)
-      for (const name of scenePropNames(map)) {
+      for (const name of roomPropNames(map)) {
         if (!room.props[name]?.folder) throw new Error(`${name} 프롭을 먼저 게임에 넣으세요.`)
       }
       const actorAssets = Object.fromEntries([...new Set(map.actors.map(({ asset }) => asset))].map((name) => {
@@ -1141,7 +1162,8 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
       const assets = 'res://' + relative(game, dirname(registeredDirectory(game, name)))
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
       const ground = room.originalGround ?? renderRoomGround(room.settings, map, sets).image
-      const content = roomSceneContent(room)
+      const loader = readFileSync(join(scripts, 'map.gd'))
+      const content = roomSceneContent(room, roomLoaderApi(loader.toString('utf8')))
       const { folder, versions } = sceneVersions(game, name)
       const version = (versions[0] ?? 0) + 1
       const path = join('generated/rooms', name, String(version), 'room.tscn')
@@ -1152,9 +1174,8 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
       try {
         writePng(join(temp, 'map-ground.png'), ground)
         writeJsonAtomic(join(temp, 'map.json'), { ...map, actorAssets, assetRoot: assets, sourceRevision: revision, sourceContent: content })
-        for (const file of ['map.gd', 'room_preview.gd']) {
-          writeFileSync(join(temp, file), readFileSync(join(scripts, file)))
-        }
+        writeFileSync(join(temp, 'map.gd'), loader)
+        writeFileSync(join(temp, 'room_preview.gd'), readFileSync(join(scripts, 'room_preview.gd')))
         writeFileSync(join(temp, 'room.tscn'), `[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://${dirname(path)}/room_preview.gd" id="1"]

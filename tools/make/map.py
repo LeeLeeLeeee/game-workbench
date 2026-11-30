@@ -20,7 +20,7 @@ from PIL import Image
 
 import status
 from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, read_height
-from map_geometry import actor_sprites, asset_name, pass_rows, representative, render_ground, render_preview, valid_layout
+from map_geometry import actor_sprites, asset_name, pass_rows, representative, render_ground, render_preview, valid_brightness, valid_layout
 from map_terrain import backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, table, update_painted
 from map_walls import exit_sprites, framed_cells, read_wall, registered_file, resolve_pieces, wall_line, wall_sprites
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
@@ -28,6 +28,16 @@ from shadow import game_palette
 from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings, valid_variants
 
 STEP = "05-map"
+
+
+def prop_light_entry(meta):
+    """The light of a light-giving prop (prop.json "light"), for the room preview; nothing for other props."""
+    light = meta.get("light") if isinstance(meta, dict) else None
+    if (isinstance(light, dict) and isinstance(light.get("color"), str) and re.fullmatch(r"#[0-9a-fA-F]{6}", light["color"])
+            and type(light.get("radius")) in (int, float) and light["radius"] > 0
+            and isinstance(light.get("at"), list) and len(light["at"]) == 2 and all(type(n) is int for n in light["at"])):
+        return {"light": light}
+    return {}
 
 
 def read_layout(path, label="배치 파일"):
@@ -128,7 +138,7 @@ def resources(d, s, *, tile_hashes=None):
         from prop_geometry import canvas
         if image.size != tuple(canvas(prop)):
             raise ValueError(f"{name}: 프롭 그림 크기가 다릅니다.")
-        props[name] = {"image": image, "anchor": meta["anchor"], "footprint": meta["footprint"]}
+        props[name] = {"image": image, "anchor": meta["anchor"], "footprint": meta["footprint"], **prop_light_entry(meta)}
     return list(terrains.values()), sets, props, inputs
 
 
@@ -156,7 +166,7 @@ def registered_props(d, s, paths, maker_props, frames=()):
                 or (meta.get("tileSize") != s["tileSize"] and not legacy_size)):
             raise ValueError(f"{name}: 등록한 프롭의 타일 크기·기준점을 다시 확인하세요.")
         with Image.open(image_file) as file:
-            result[name] = {"image": file.convert("RGBA"), "anchor": anchor, "footprint": footprint}
+            result[name] = {"image": file.convert("RGBA"), "anchor": anchor, "footprint": footprint, **prop_light_entry(meta)}
     return result
 
 
@@ -482,6 +492,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             layout = previous if previous is not None else {"terrain": base["terrain"], "props": [], "terrainEdits": []}
             saved = layout["terrainEdits"]
             layout = {**layout, "terrain": painted(base, saved)["terrain"]}
+            if not valid_brightness(layout.get("brightness", 100)):
+                raise ValueError("방 밝기는 10~100%의 정수여야 합니다. 방 편집에서 밝기를 다시 저장하세요.")
             problem = layout_problem(s, layout, terrains)
             if problem and placements is None and not no_props:
                 raise ValueError(problem)
@@ -543,6 +555,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                       "ground": {"file": "map-ground.png", "size": list(ground.size)}}
             if palette:
                 output["shadowPalette"] = palette
+            if "brightness" in layout:
+                output["brightness"] = layout["brightness"]
             footprints = {name: prop["footprint"] for name, prop in placed_props.items()}
             if height:
                 output.update(height, version=HEIGHT_RULES["mapVersion"])
@@ -557,7 +571,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 corner = wall_set["atlases"][1].crop((x * w, y * h, (x + 1) * w, (y + 1) * h))
             preview, output["preview"] = render_preview(
                 s, ground, layout["props"], placed_props, sprites, actor_sprites(s, actors, actor_images, feet, grid),
-                palette, (actor["at"] for actor in actors if actor["asset"] in actor_images), grid, corner)
+                palette, (actor["at"] for actor in actors if actor["asset"] in actor_images), grid, corner, output.get("brightness", 100))
             work_output = {**output, "terrainEdits": merged}
             if "terrainMigratedFrom" in layout:
                 work_output["terrainMigratedFrom"] = layout["terrainMigratedFrom"]
