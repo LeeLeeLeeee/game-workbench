@@ -40,7 +40,7 @@ def test_quarter_preview_shades_only_opaque_ground_with_palette_colors_below_pro
     ground.putpixel((foot_x + 1, foot_y + 2), (0, 0, 0, 0))
     ground.putpixel((foot_x + 2, foot_y + 2), (100, 100, 100, 128))
     palette = ["#0d0f1a", "#323232", "#464646", "#646464", "#c8463c"]
-    preview, geometry = geom.render_preview(settings, ground, placements * 2, props, palette)
+    preview, geometry = geom.render_preview(settings, ground, placements * 2, props, palette=palette)
     unshaded, baseline = geom.render_preview(settings, ground, placements, props)
     assert preview.getpixel((foot_x, foot_y + 2)) == (70, 70, 70, 255)
     assert preview.getpixel((foot_x + 1, foot_y + 2)) == (0, 0, 0, 0)
@@ -61,6 +61,6 @@ def test_side_preview_is_identical_with_or_without_palette():
     ground = Image.new("RGBA", geom.canvas(settings), (100, 100, 100, 255))
     props = {"book": {"image": Image.new("RGBA", (8, 8), "#ffaaaa"), "anchor": [4, 8]}}
     placements = [{"name": "book", "x": 3, "y": 3}]
-    shaded, _ = geom.render_preview(settings, ground, placements, props, ["#0d0f1a"])
+    shaded, _ = geom.render_preview(settings, ground, placements, props, palette=["#0d0f1a"])
     original, _ = geom.render_preview(settings, ground, placements, props)
     assert shaded.tobytes() == original.tobytes()
