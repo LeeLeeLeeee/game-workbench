@@ -122,6 +122,7 @@
 }
 .room-tool-hint { font-size: 12px; margin: 0; }
 .room-overlay:focus-visible { outline: 2px solid var(--fog); outline-offset: 2px; }
+.room-height-notice { white-space: normal; max-width: 100%; }
 .room-screen .read-bar { min-height: 36px; height: auto; flex-wrap: wrap; gap: 6px 12px; padding-block: 3px; }
 .room-shortcuts { margin: 0; padding: 4px 16px; font-size: 12px; }
 .room-read-cell { max-width: 260px; }
@@ -129,3 +130,6 @@
 .room-publish-warning { color: #ffae75; }
 .room-wall-fallbacks { display: grid; gap: 4px; }
 .room-wall-fallbacks button { height: auto; min-height: 28px; padding-block: 4px; white-space: normal; }
+
+.room-stair-directions { position: absolute; display: flex; gap: 4px; z-index: 2; transform: translate(-50%, -100%); }
+.room-stair-directions button { white-space: nowrap; }

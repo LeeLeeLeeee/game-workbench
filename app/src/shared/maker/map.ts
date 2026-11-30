@@ -97,7 +97,7 @@ export function mapCanvas(s: Pick<MapSettings, 'size' | 'view' | 'tileSize'>): P
 }
 /** Top-left of the tile's bounding box; quarter view uses the same diamond as tilesets. */
 export const mapCellPosition = (s: Pick<MapSettings, 'size' | 'tileSize' | 'view'>, x: number, y: number): Point => s.view === 'quarter' ? [Math.round((x - y + s.size[1] - 1) * s.tileSize / 2), Math.round((x + y) * mapTileHeight(s) / 2)] : [x * s.tileSize, y * s.tileSize]
-export function mapCellAt(s: MapSettings, px: number, py: number): Point | null {
+export function mapCellAt(s: Pick<MapSettings, 'size' | 'tileSize' | 'view'>, px: number, py: number): Point | null {
   const h = mapTileHeight(s)
   const u = s.view === 'quarter' ? px / s.tileSize - s.size[1] / 2 + py / h : px / s.tileSize
   const v = s.view === 'quarter' ? py / h - px / s.tileSize + s.size[1] / 2 : py / h
