@@ -1,0 +1,98 @@
+{
+ "mood-1": [
+  "mood-front",
+  "base-front"
+ ],
+ "mood-2": [
+  "base-front",
+  "mood-front"
+ ],
+ "candles-1": [
+  "base-front",
+  "candles-front"
+ ],
+ "candles-2": [
+  "candles-front",
+  "base-front"
+ ],
+ "outside-1": [
+  "base-front",
+  "outside-front"
+ ],
+ "outside-2": [
+  "outside-front",
+  "base-front"
+ ],
+ "edge-1": [
+  "base-front",
+  "edge-front"
+ ],
+ "edge-2": [
+  "edge-front",
+  "base-front"
+ ],
+ "dais-1": [
+  "base-dais",
+  "dais-dais"
+ ],
+ "dais-2": [
+  "dais-dais",
+  "base-dais"
+ ],
+ "sil-1": [
+  "base-behind",
+  "sil-behind"
+ ],
+ "sil-2": [
+  "sil-behind",
+  "base-behind"
+ ],
+ "outline-1": [
+  "outline-behind",
+  "base-behind"
+ ],
+ "outline-2": [
+  "base-behind",
+  "outline-behind"
+ ],
+ "fade-1": [
+  "fade-behind",
+  "base-behind"
+ ],
+ "fade-2": [
+  "base-behind",
+  "fade-behind"
+ ],
+ "sil2-1": [
+  "base-behind2",
+  "sil-behind2"
+ ],
+ "sil2-2": [
+  "sil-behind2",
+  "base-behind2"
+ ],
+ "fade2-1": [
+  "fade-behind2",
+  "base-behind2"
+ ],
+ "fade2-2": [
+  "base-behind2",
+  "fade-behind2"
+ ],
+ "combo-front-1": [
+  "combo-front",
+  "base-front"
+ ],
+ "combo-front-2": [
+  "base-front",
+  "combo-front"
+ ],
+ "combo-behind2-1": [
+  "combo-behind2",
+  "base-behind2"
+ ],
+ "combo-behind2-2": [
+  "base-behind2",
+  "combo-behind2"
+ ]
+}
