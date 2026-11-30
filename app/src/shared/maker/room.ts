@@ -12,7 +12,7 @@ export type RoomPlacement = MapV2 & {
 
 export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean }
 export interface RoomActorImage {
-  image: RoomImage; anchor: Point; file: string
+  image: RoomImage; anchor: Point; file: string; displayName?: string
   visibleBounds: { left: number; right: number; height: number } | null
 }
 export interface RoomScene { path: string; version: number; revision: string; content?: string }
@@ -49,6 +49,7 @@ export interface RoomSnapshot {
   changedMaterials?: RoomMaterialChange[]
   materialBlockers?: MapMaterialBlocker[]
   inGame: boolean
+  legacyGameDifference?: string
   tiles: Record<string, RoomTiles>
   unlinked: string[]
   tilesetReviews: string[]

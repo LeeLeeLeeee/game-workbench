@@ -99,20 +99,24 @@ function updateWalls(room: RoomPlacement, changes: WallCell[], sets: RoomWallSet
   return { ...room, walls, wallSets: [...wallSets.values()] }
 }
 
-export function paintRoomWalls(room: RoomPlacement, cells: Point[], wall: string | null, sets: RoomWallSets): RoomPlacement {
+export function paintRoomWalls(room: RoomPlacement, cells: Point[], wall: string | null, sets: RoomWallSets,
+  isOccupied?: (cell: Point) => boolean): RoomPlacement {
   if (room.view !== 'quarter' || (wall !== null && !Object.hasOwn(sets, wallName(wall)))) return room
   const exits = new Set(room.exits.map(({ cell }) => cellKey(cell)))
-  return updateWalls(room, cells.filter(([x, y]) => room.walls[y][x] !== wall && !exits.has(cellKey([x, y])))
+  return updateWalls(room, cells.filter((cell) => room.walls[cell[1]][cell[0]] !== wall && !exits.has(cellKey(cell)) &&
+    (wall === null || !isOccupied?.(cell)))
     .map((cell) => ({ cell, wall })), sets)
 }
 
-export function surroundRoom(room: RoomPlacement, name: string, sets: RoomWallSets): RoomPlacement {
+export function surroundRoom(room: RoomPlacement, name: string, sets: RoomWallSets,
+  isOccupied?: (cell: Point) => boolean): RoomPlacement {
   if (room.view !== 'quarter' || !Object.hasOwn(sets, name)) return room
   const [cols, rows] = room.size
   const exits = new Set(room.exits.map(({ cell }) => cellKey(cell)))
   const cells: WallCell[] = []
   function add(x: number, y: number, wall: string) {
-    if (room.walls[y][x] === null && !exits.has(cellKey([x, y]))) cells.push({ cell: [x, y], wall })
+    const cell: Point = [x, y]
+    if (room.walls[y][x] === null && !exits.has(cellKey(cell)) && !isOccupied?.(cell)) cells.push({ cell, wall })
   }
   for (let x = 0; x < cols; x++) add(x, 0, name)
   for (let y = 1; y < rows; y++) add(0, y, name)

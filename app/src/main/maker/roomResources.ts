@@ -149,6 +149,7 @@ export function roomResources(game: string, settings: MapSettings,
       const registeredAnchor = isRecord(frame.anchor) ? [frame.anchor.x, frame.anchor.y] : frame.anchor
       actors[name] = {
         image: { width, height, data: new Uint8Array(image.data) },
+        displayName: typeof meta.displayName === 'string' ? meta.displayName.trim() : undefined,
         visibleBounds: visibleBounds(image),
         anchor: propPoint(registeredAnchor) ? registeredAnchor : [Math.floor(width / 2), height],
         file: join(from, `${motion}.png`)

@@ -5,7 +5,7 @@ import { PNG } from 'pngjs'
 import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishApproval, RoomPublishResult } from '../../shared/contracts/maker'
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
-import { DEFAULT_TILE_SIZE, evenCharacterHeight } from '../../shared/maker/kinds'
+import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
 import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
 import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomPreview, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
@@ -144,12 +144,12 @@ function samePreviewProps(a: MapProp[], b: MapProp[]): boolean {
   return equal(drawn(a), drawn(b))
 }
 
-function roomCharacterReferenceHeight(game: string): number | undefined {
+function roomCharacterReferenceHeight(game: string): number {
   try {
     const { characterHeightRatio, tileSize = DEFAULT_TILE_SIZE } = getGameMake(createMakeStore(game))
-    return characterHeightRatio === undefined ? undefined : evenCharacterHeight(tileSize * characterHeightRatio)
+    return characterHeightRatio === undefined ? TEMPLATE_HUMAN_HEIGHT : evenCharacterHeight(tileSize * characterHeightRatio)
   } catch {
-    return undefined
+    return TEMPLATE_HUMAN_HEIGHT
   }
 }
 
@@ -223,6 +223,9 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
       wallSets: [...(settings.wallSets ?? []), ...Object.keys(resources.wallSets).filter((name) => makerNames.has(name))]
     }, { ...placement, unusedTilesets: undefined })),
     inGame: isRecord(inGame) && sameRoom(inGame, placement),
+    legacyGameDifference: isRecord(inGame) && inGame.version === 1
+      ? Array.isArray(inGame.pass) ? '작업 파일을 새 방 형식으로 열었습니다.' : '옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.'
+      : undefined,
     tiles: resources.tiles, props: resources.props, actors: resources.actors, wallSets: resources.wallSets,
     scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), unlinked, tilesetReviews: resources.tilesetReviews,
     warnings: resources.warnings, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,

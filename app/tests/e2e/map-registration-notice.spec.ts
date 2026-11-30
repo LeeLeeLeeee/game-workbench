@@ -65,6 +65,8 @@ roomTest('explains legacy registration migration and points to room editing', as
   await editor.getByRole('button', { name: '등록 기록 옮기고 편집하기' }).click()
 
   await expect(editor.getByText('등록 기록을 옮겼습니다. 방을 고쳐 다시 넣을 수 있습니다.')).toBeVisible()
+  const gameStatus = editor.locator('.screen-head-status').filter({ hasText: '게임에 넣은 것과 다름' })
+  await expect(gameStatus).toContainText('옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.')
   expect(readFileSync(installed)).toEqual(before)
   await expect(editor.getByRole('group', { name: '방 편집 도구' })).toBeVisible()
 })
