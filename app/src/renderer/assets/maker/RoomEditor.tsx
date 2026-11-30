@@ -89,6 +89,10 @@ interface EditorProps {
   onRoomCreated?: (name: string) => void
 }
 
+function sceneLayout(map: RoomPlacement): string {
+  return JSON.stringify([roomSceneLayout(map), map.seed])
+}
+
 export function RoomEditor(props: EditorProps) {
   const { gameId, name, title, onBack, backLabel = '에셋', tabs, actions } = props
   const [attempt, setAttempt] = useState(0)
@@ -190,8 +194,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   useEffect(() => () => window.clearTimeout(openSceneTimer.current), [])
   const [makingScene, setMakingScene] = useState(false)
   const [sceneFailure, setSceneFailure] = useState(false)
-  const [madeLayout, setMadeLayout] = useState(() => initial.sceneCurrent ? roomSceneLayout(initial.placement) : null)
-  const sceneChanged = useMemo(() => madeLayout === null || madeLayout !== roomSceneLayout(map), [madeLayout, map])
+  const [madeLayout, setMadeLayout] = useState(() => initial.sceneCurrent ? sceneLayout(initial.placement) : null)
+  const sceneChanged = useMemo(() => madeLayout === null || madeLayout !== sceneLayout(map), [madeLayout, map])
   const draggingItem = useRef<{ pointer: number; item: RoomItem; start: Point; offset: Point } | null>(null)
   const [hover, setHover] = useState<Point | null>(null)
   const [keyboardCell, setKeyboardCell] = useState<Point | null>(null)
@@ -220,8 +224,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const settings = initial.settings
   const setData = useMemo(() => map.tilesets.flatMap(({ name, upper, lower }) =>
     initial.tiles[name] ? [{ ...initial.tiles[name], upper, lower }] : []), [initial.tiles, map.tilesets])
-  const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains }, setData),
-    [settings, map.terrain, map.terrains, setData])
+  const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, seed: map.seed }, setData),
+    [settings, map.terrain, map.terrains, map.seed, setData])
+  const canShuffleGround = setData.some(({ variants }) => variants && [variants.upper, variants.lower]
+    .some(({ weights }) => weights.filter((weight) => weight > 0).length > 1))
   const useOriginalGround = map.tilesets.length === 0 && map.terrain === initial.placement.terrain
   const background = (useOriginalGround && initial.originalGround) || ground.image
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
@@ -671,7 +677,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   async function createScene() {
     if (save.current.running || save.current.blocked) return
-    const layout = roomSceneLayout(latest.current)
+    const layout = sceneLayout(latest.current)
     setMakingScene(true)
     setSceneFailure(false)
     setNotice('')
@@ -735,7 +741,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         setMap(next)
         setSnapshot(room)
         setScene(room.scene)
-        setMadeLayout(room.sceneCurrent ? roomSceneLayout(next) : null)
+        setMadeLayout(room.sceneCurrent ? sceneLayout(next) : null)
         setPublished(room.inGame)
         setRegistered(room.registered)
         setJustPublished(registered ? 'again' : 'new')
@@ -1035,6 +1041,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {initial.wallSetProblems.map((message) => <p className="room-tool-hint" key={message}>{message}</p>)}
           </> : tool === 'terrain' ? <>
           <h2>지형</h2>
+          {canShuffleGround && <Button onClick={() => edit({ ...map, seed: (map.seed + 1) >>> 0 })}>다시 섞기</Button>}
           {map.terrains.map((entry, i) => <div className="room-terrain" key={entry.id}>
             <Button aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); chooseTool('terrain') }}>
               <span className="room-swatch" style={{ backgroundColor: entry.color }} />{mapTerrainName(entry, i)}

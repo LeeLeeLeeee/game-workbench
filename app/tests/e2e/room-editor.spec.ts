@@ -9,6 +9,7 @@ import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
 import { mapCellPosition, mapTerrainName, mapTileHeight, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { IPC } from '../../src/shared/ipc'
+import { chooseTilesetVariant, readTilesetVariants } from '../../src/shared/maker/tileset'
 import type { Point } from '../../src/shared/maker/projection'
 import { paintRoomTerrain, roomCellFoot, roomPropFoot } from '../../src/shared/maker/room'
 import type { AppConfig } from '../../src/shared/types'
@@ -1479,4 +1480,124 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
   await expect.poll(() => wallDraft().exits[0]).toEqual({ id: 'exit_1', cell: [6, 4] })
   expect(wallDraft().wallPieces[3][6]).toBe(3)
   expect(wallDraft().pass[4][6]).toBe('.')
+})
+
+test('scatters real Ink Archive floor variants and matches the saved room and Godot', async ({}, testInfo) => {
+  test.setTimeout(120_000)
+  const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+  test.skip(process.env.WB_REGISTRATION_GAMES !== '1' || !existsSync(godot), 'requires Ink Archive and Godot')
+  const source = join(homedir(), 'agent-lab/games/ink-archive')
+  for (const part of ['assets/characters', 'palettes', '.workbench/settings.json']) {
+    cpSync(join(source, part), join(game, part), { recursive: true })
+  }
+  writeFileSync(join(game, 'project.godot'), [
+    '[application]', 'config/name="Ink Archive floor test"', '[display]', 'window/size/viewport_width=448',
+    'window/size/viewport_height=224', 'window/dpi/allow_hidpi=false', '[rendering]',
+    'renderer/rendering_method="gl_compatibility"'
+  ].join('\n') + '\n')
+  cpSync(join(appDir, 'tests/fixtures/room-capture.gd'), join(game, 'room-capture.gd'))
+  const name = 'archive_floor_variants'
+  const openTerrain = async (id: string, kind: 'make' | 'registered') => {
+    await list()
+    await card(kind, id).click()
+    if (kind === 'registered') await page.getByRole('tab', { name: '방 편집', exact: true }).click()
+    await roomButton('지형').click()
+  }
+  const floorImage = async (file: string) => {
+    const url = await room().locator('canvas.room-bitmap').first().evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+    const bytes = Buffer.from(url.split(',')[1], 'base64')
+    writeFileSync(testInfo.outputPath(file), bytes)
+    return PNG.sync.read(bytes)
+  }
+
+  await restart()
+  await openTerrain('archive_room', 'registered')
+  await roomButton('이 방으로 새 방').click()
+  const copy = room().getByRole('form', { name: '이 방으로 새 방' })
+  await copy.getByLabel('방 ID').fill(name)
+  await copy.getByLabel('화면 이름').fill(name)
+  await copy.getByRole('button', { name: '새 방 만들기' }).click()
+  await roomButton('지형').click()
+  const [upper, lower] = readPlacement(game, name).terrains.map(({ id }) => id)
+  await choose('타일셋').selectOption('archive_tiles')
+  await choose('위 지형').selectOption(upper)
+  await choose('아래 지형').selectOption(lower)
+  await roomButton('연결').click()
+  await expect.poll(() => readPlacement(game, name).tilesets).toEqual([{ name: 'archive_tiles', upper, lower }])
+  await expect(roomButton('다시 섞기')).toHaveCount(0)
+  const before = await floorImage('floor-before.png')
+
+  // Only the temporary game receives the two registration outputs.
+  const maker = join(game, 'art/make/archive_tiles')
+  const installed = registeredRoomPath(game, 'archive_tiles')
+  cpSync(join(source, 'art/make/archive_tiles'), maker, { recursive: true })
+  const run = promisify(execFile)
+  await run('python3', [join(appDir, '../tools/make/tileset.py'), maker])
+  const variants = readTilesetVariants(JSON.parse(readFileSync(join(maker, 'tileset.json'), 'utf8')).variants)
+  if (!variants) throw new Error('The Ink Archive sample did not produce variants')
+  expect(variants.upper + variants.lower).toBeGreaterThanOrEqual(2)
+  cpSync(join(maker, 'tileset.json'), join(installed, 'tileset.json'))
+  cpSync(join(maker, variants.file), join(installed, variants.file))
+  rmSync(maker, { recursive: true })
+  await restart()
+  await openTerrain(name, 'make')
+  const seed = readPlacement(game, name).seed
+  await roomButton('다시 섞기').click()
+  await expect.poll(() => readPlacement(game, name).seed).toBe((seed + 1) >>> 0)
+  const after = await floorImage('floor-after.png')
+  expect(after.data.equals(before.data)).toBe(false)
+  await openTerrain(name, 'make')
+  expect((await floorImage('floor-reopened.png')).data.equals(after.data)).toBe(true)
+
+  const placement = readPlacement(game, name)
+  const pure = new Map<string, { side: 'upper' | 'lower'; index: number }>()
+  let pairs = 0, repeated = 0
+  for (let y = 1; y < placement.size[1]; y++) {
+    for (let x = 1; x < placement.size[0]; x++) {
+      const id = placement.terrain[y][x]
+      if (![placement.terrain[y - 1][x - 1], placement.terrain[y - 1][x], placement.terrain[y][x - 1]].every((neighbor) => neighbor === id)) continue
+      const side = id === upper ? 'upper' : 'lower'
+      const index = chooseTilesetVariant(placement.seed, x, y, variants.weights[side])
+      for (const prior of [pure.get(`${x - 1},${y}`), pure.get(`${x},${y - 1}`)]) {
+        if (prior?.side !== side) continue
+        pairs++
+        if (prior.index === index) repeated++
+      }
+      pure.set(`${x},${y}`, { side, index })
+    }
+  }
+  expect(pairs).toBeGreaterThan(0)
+  expect(repeated / pairs).toBeLessThanOrEqual(0.5)
+  console.log(`Ink Archive pure neighbor repeats: ${pairs}/${pairs} → ${repeated}/${pairs}, seed ${placement.seed}`)
+
+  await roomButton('출구').click()
+  const quarter: MapSettings = { ...oldSettings, tileSize: 32 }
+  await page.mouse.click(...await cell(quarter, [0, 0]))
+  await expect.poll(() => readPlacement(game, name).exits.length).toBe(1)
+  await roomButton('Godot 장면 만들기').click()
+  await expect(room().getByRole('heading', { name: 'Godot 장면 1', exact: true })).toBeVisible()
+  const scene = `generated/rooms/${name}/1`
+  const sceneGround = PNG.sync.read(readFileSync(join(game, scene, 'map-ground.png')))
+  expect(sceneGround.data.equals(after.data)).toBe(true)
+  const capture = testInfo.outputPath('floor-godot.png')
+  const output = await run(godot, ['--path', game, '--resolution', '448x224', '--script', 'res://room-capture.gd', '--',
+    `res://${scene}/room.tscn`, capture], { timeout: 30_000 })
+  expect(output.stderr).not.toMatch(/(?:SCRIPT )?ERROR:/)
+  const godotImage = PNG.sync.read(readFileSync(capture))
+  expect([godotImage.width, godotImage.height]).toEqual([after.width, after.height])
+  let compared = 0, mismatched = 0
+  for (let i = 0; i < after.data.length; i += 4) {
+    if (after.data[i + 3] !== 255) continue
+    compared++
+    if (!godotImage.data.subarray(i, i + 4).equals(after.data.subarray(i, i + 4))) mismatched++
+  }
+  console.log(`Ink Archive Godot ground: ${mismatched}/${compared} mismatched pixels`)
+  expect(mismatched).toBe(0)
+
+  await roomButton('통행 확인').click()
+  await publish().click()
+  await confirmPublish().click()
+  const preview = join(registeredRoomPath(game, name), 'map-preview.png')
+  await expect.poll(() => existsSync(preview)).toBe(true)
+  expect(PNG.sync.read(readFileSync(preview)).data.equals(after.data)).toBe(true)
 })

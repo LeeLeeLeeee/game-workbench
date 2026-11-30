@@ -15,16 +15,23 @@ export const TILESET_LAYOUT_NOTES: Readonly<Record<TilesetLayout, string>> = {
   47: '이웃 8칸으로 맞추고 Godot에서 칸마다 칠함'
 }
 export type TilesetMaterial = { source: 'words'; description: string } | { source: 'asset'; name: string }
-export interface TilesetSettings { tileSize: number; view: CameraView; layout: TilesetLayout; upper: TilesetMaterial; lower: TilesetMaterial }
+export interface TilesetSettings { tileSize: number; view: CameraView; layout: TilesetLayout; upper: TilesetMaterial; lower: TilesetMaterial; variantPatch?: true }
 export interface FinishedMaterial { name: string; tileSize: number; colors: string[]; image: string }
 export interface TilesetFix { tiles: number[] }
 export interface TileEntry { index: number; bitmask: number; atlas: Point; source: Point }
 export interface NeighbourMismatch { a: number; b: number; direction: 'right' | 'bottom'; pixels: number }
-export interface TilesetOutput { version: 1; layout: TilesetLayout; tileSize: number; view: CameraView; tileWidth: number; tileHeight: number; columns: number; tiles: TileEntry[]; mismatches: NeighbourMismatch[]; pairs: number; harmonized?: { changedPixels: number } }
+export type TilesetSide = 'upper' | 'lower'
+export interface TilesetVariants {
+  file: 'variants.png'
+  upper: number
+  lower: number
+  weights: Record<TilesetSide, number[]>
+}
+export interface TilesetOutput { version: 1; layout: TilesetLayout; tileSize: number; view: CameraView; tileWidth: number; tileHeight: number; columns: number; tiles: TileEntry[]; mismatches: NeighbourMismatch[]; pairs: number; variants?: TilesetVariants; harmonized?: { changedPixels: number } }
 
 const material = (v: unknown): v is TilesetMaterial => isRecord(v) && (v.source === 'words' ? typeof v.description === 'string' && v.description.length <= 200 : v.source === 'asset' && typeof v.name === 'string' && ASSET_NAME.test(v.name))
 export const tilesetSizeProblem = (settings: Pick<TilesetSettings, 'tileSize' | 'view'>): string | null => hasOddQuarterTileSize(settings.view, settings.tileSize) ? '쿼터뷰는 반 칸씩 맞물려 짝수 크기가 필요합니다. 게임 시점 옆의 한 칸 크기를 짝수로 바꿔 주세요.' : null
-export const isTilesetSettings = (v: unknown, allowLegacySize = false): v is TilesetSettings => isRecord(v) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && (allowLegacySize || !hasOddQuarterTileSize(v.view, v.tileSize)) && (v.layout === 16 || v.layout === 47) && material(v.upper) && material(v.lower)
+export const isTilesetSettings = (v: unknown, allowLegacySize = false): v is TilesetSettings => isRecord(v) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && (allowLegacySize || !hasOddQuarterTileSize(v.view, v.tileSize)) && (v.layout === 16 || v.layout === 47) && (v.variantPatch === undefined || v.layout === 47 && v.variantPatch === true) && material(v.upper) && material(v.lower)
 export const isTilesetFix = (v: unknown): v is TilesetFix => isRecord(v) && Object.keys(v).length === 1 && Array.isArray(v.tiles) && v.tiles.length > 0 && v.tiles.length <= 48 && v.tiles.every((n) => Number.isInteger(n) && n >= -1 && n < 47) && new Set(v.tiles).size === v.tiles.length
 export const tilesetMaterialProblem = ({ upper, lower }: TilesetSettings): string | null => (upper.source === 'asset' && lower.source === 'asset' && upper.name === lower.name) || (upper.source === 'words' && lower.source === 'words' && upper.description.trim() !== '' && upper.description.trim() === lower.description.trim()) ? '위와 아래에 서로 다른 재질을 고르거나 설명하세요.' : null
 export const tilesetMaterialsReady = (settings: TilesetSettings): boolean => [settings.upper, settings.lower].every((m) => m.source === 'asset' || m.description.trim() !== '') && tilesetMaterialProblem(settings) === null
@@ -54,7 +61,21 @@ export function tilesetCanvas(settings: TilesetSettings): Point {
   const [w, h] = tileDimensions(settings)
   return settings.view === 'quarter' ? [Math.ceil((cols + rows) * w / 2), Math.ceil((cols + rows) * h / 2)] : [cols * w, rows * h]
 }
-export const tilesetScale = (settings: TilesetSettings): number => Math.max(1, Math.min(16, Math.floor(Math.sqrt(1_572_864 / tilesetCanvas(settings).reduce((a, b) => a * b, 1)))))
+export function tilesetPatchPosition(settings: TilesetSettings, x: number, y: number): Point {
+  const [width] = tilesetCanvas(settings)
+  const [w, h] = tileDimensions(settings)
+  const size = rules.variants.patchSize
+  return settings.view === 'quarter'
+    ? [width + w + Math.round((x - y + size - 1) * w / 2), Math.round((x + y) * h / 2)]
+    : [width + w + x * w, y * h]
+}
+export function tilesetSampleCanvas(settings: TilesetSettings): Point {
+  const [width, height] = tilesetCanvas(settings)
+  if (!settings.variantPatch) return [width, height]
+  const [w, h] = tileDimensions(settings)
+  return [width + (rules.variants.patchSize + 1) * w, Math.max(height, rules.variants.patchSize * h)]
+}
+export const tilesetScale = (settings: TilesetSettings): number => Math.max(1, Math.min(16, Math.floor(Math.sqrt(1_572_864 / tilesetSampleCanvas(settings).reduce((a, b) => a * b, 1)))))
 export function tilePosition(settings: TilesetSettings, x: number, y: number): Point {
   const [, rows] = islandSize(settings.layout)
   const [w, h] = tileDimensions(settings)
@@ -76,7 +97,7 @@ export function tileEntries(settings: TilesetSettings): TileEntry[] {
 
 /** A neutral upper/lower island guide. Grid lines are guides only, never part of generated art. */
 export function tilesetReference(settings: TilesetSettings): ReferenceFigure {
-  const [width, height] = tilesetCanvas(settings)
+  const [width, height] = tilesetSampleCanvas(settings)
   const [w, h] = tileDimensions(settings)
   const [cols, rows] = islandSize(settings.layout)
   const pixels = new Map<number, ReferenceFigure['pixels'][number]>()
@@ -101,7 +122,50 @@ export function tilesetReference(settings: TilesetSettings): ReferenceFigure {
       }
     }
   }
+  if (settings.variantPatch) {
+    for (let gy = 0; gy < rules.variants.patchSize; gy++) {
+      for (let gx = 0; gx < rules.variants.patchSize; gx++) {
+        const [px, py] = tilesetPatchPosition(settings, gx, gy)
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            if (settings.view === 'quarter' && !diamondPixel(x, y, w, h)) continue
+            pixels.set((py + y) * width + px + x, { x: px + x, y: py + y, tone: 'weapon' })
+          }
+        }
+      }
+    }
+  }
   return { width, height, pixels: [...pixels.values()].sort((a, b) => a.y - b.y || a.x - b.x) }
+}
+
+export function validTilesetWeights(weights: unknown, count: number): weights is number[] {
+  if (!Array.isArray(weights) || weights.length !== count + 1 ||
+      !weights.every((weight) => Number.isSafeInteger(weight) && weight >= 0)) return false
+  const total = weights.reduce((sum, weight) => sum + weight, 0)
+  return total > 0 && total <= rules.variants.maxWeightSum
+}
+
+export function readTilesetVariants(value: unknown): TilesetVariants | null {
+  if (!isRecord(value) || value.file !== 'variants.png' || !isRecord(value.weights)) return null
+  const { upper, lower, weights } = value
+  const count = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= rules.variants.limit
+  if (!count(upper) || !count(lower) || upper + lower === 0 ||
+      !validTilesetWeights(weights.upper, upper) || !validTilesetWeights(weights.lower, lower)) return null
+  return { file: 'variants.png', upper, lower, weights: { upper: weights.upper, lower: weights.lower } }
+}
+
+export function chooseTilesetVariant(seed: number, x: number, y: number, weights: readonly number[]): number {
+  const { x: xFactor, y: yFactor, mix, shifts: [first, second] } = rules.variants.hash
+  let hash = seed ^ Math.imul(x, xFactor) ^ Math.imul(y, yFactor)
+  hash = Math.imul(hash ^ (hash >>> first), mix)
+  hash = (hash ^ (hash >>> second)) >>> 0
+  const total = weights.reduce((sum, weight) => sum + weight, 0)
+  let roll = Math.floor(hash / 2 ** 32 * total)
+  for (let index = 0; index < weights.length; index++) {
+    roll -= weights[index]
+    if (roll < 0) return index
+  }
+  return 0
 }
 
 export function readTilesetOutput(v: unknown, settings: TilesetSettings): TilesetOutput | null {
@@ -113,5 +177,6 @@ export function readTilesetOutput(v: unknown, settings: TilesetSettings): Tilese
   if (v.tiles.length !== expected.length || !v.tiles.every((t: unknown, i) => isRecord(t) && t.index === i && t.bitmask === expected[i].bitmask && point(t.atlas) && point(t.source) && t.atlas.join() === expected[i].atlas.join() && t.source.join() === expected[i].source.join())) return null
   if (!v.mismatches.every((m: unknown) => isRecord(m) && Number.isInteger(m.a) && Number(m.a) >= -1 && Number(m.a) < settings.layout && Number.isInteger(m.b) && Number(m.b) >= -1 && Number(m.b) < settings.layout && (m.direction === 'right' || m.direction === 'bottom') && Number.isInteger(m.pixels) && Number(m.pixels) > 0)) return null
   if (v.harmonized !== undefined && (!isRecord(v.harmonized) || !Number.isInteger(v.harmonized.changedPixels) || Number(v.harmonized.changedPixels) < 0)) return null
+  if ('variants' in v && !readTilesetVariants(v.variants)) return null
   return v as unknown as TilesetOutput // All output fields consumed by the renderer are checked above.
 }

@@ -24,7 +24,7 @@ from map_terrain import backup_placement_file, merge_cells, merge_paint, migrati
 from map_walls import exit_sprites, framed_cells, read_wall, registered_file, resolve_pieces, wall_line, wall_sprites
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
 from shadow import game_palette
-from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings
+from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings, valid_variants
 
 STEP = "05-map"
 
@@ -97,7 +97,24 @@ def resources(d, s, *, tile_hashes=None):
             raise ValueError(f"{name}: 서로 다른 두 재질이 필요합니다.")
         if "materials" in meta and meta["materials"] != ids:
             raise ValueError(f"{name}: 타일셋의 재질 연결을 다시 확인하세요.")
-        sets.append({"name": name, **ids, "layout": ts["layout"], "tiles": tiles, "lowerImage": lower})
+        loaded = {"name": name, **ids, "layout": ts["layout"], "tiles": tiles, "lowerImage": lower}
+        if "variants" in meta:
+            variants = meta["variants"]
+            if not valid_variants(variants):
+                raise ValueError(f"{name}: 타일 변형 구성을 읽을 수 없습니다.")
+            strip = tile_image(name, variants["file"])
+            if strip.size != (w * (variants["upper"] + variants["lower"]), h):
+                raise ValueError(f"{name}: 타일 변형 그림 크기가 다릅니다.")
+            loaded["variants"] = {}
+            start = 0
+            for side in ("upper", "lower"):
+                end = start + variants[side]
+                loaded["variants"][side] = {
+                    "weights": variants["weights"][side],
+                    "images": [strip.crop((i * w, 0, (i + 1) * w, h)) for i in range(start, end)]
+                }
+                start = end
+        sets.append(loaded)
     for name in s["props"]:
         spec = available(name, "prop")
         prop = spec.get("prop")
@@ -489,7 +506,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 terrain["pass"] = previous.get("pass", "walk")
                 if "draw" in previous:
                     terrain["draw"] = previous["draw"]
-            ground, missing, junctions = render_ground(s, layout["terrain"], layers, sets)
+            ground, missing, junctions = render_ground(s, layout["terrain"], layers, sets, layout.get("seed", 1))
             active_strokes, active_doors, structure_conflicts = strokes, doors, []
             if original_layout is None:
                 original_layout = layout

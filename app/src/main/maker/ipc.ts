@@ -217,6 +217,38 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   })
   handle('makerFinish', async (gameId, char): Promise<MakerActionResult> => pixelBusy(gameId, char) ?? { ok: true, register: await finish(gameId, char) })
   handle('makerRedo', (gameId, char, step, reason, discardPlacement) => pixelBusy(gameId, char) ?? thenAgent(gameId, char, requestRedo(store(gameId), char, step, reason, now(), discardPlacement)))
+  handle('makerSaveTilesetWeights', async (gameId, char, edit): Promise<MakerActionResult> => {
+    const field = '05-tileset'
+    const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field, message }] })
+    if (!ASSET_NAME.test(char) || !isRecord(edit) || !Number.isSafeInteger(edit.attempt)) return refuse('타일셋을 다시 열어 비율을 확인하세요.')
+    const saving = pixelBusy(gameId, char)
+    if (saving !== null) return saving
+    const view = getMake(store(gameId), char, now())
+    const step = view?.job.steps.find((entry) => entry.id === field)
+    const target = { kind: 'make' as const, gameId, char }
+    if (view?.spec.kind !== 'tileset' || view.stale || view.fileProblem || !step?.canFix || step.attempt !== edit.attempt
+        || agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null) {
+      return refuse('작업이 끝난 뒤 타일셋을 다시 열어 비율을 확인하세요.')
+    }
+    const path = join(makeDir(getGame(gameId).path), char)
+    const repo = dirname(app.getAppPath())
+    pixelSaves.set(path, '타일 비율을 저장하고 있습니다. 저장이 끝난 뒤 다시 시도하세요.')
+    try {
+      const env = await toolEnv()
+      await new Promise<void>((resolve, reject) => {
+        const child = execFile('python3', [join(repo, 'tools/make/tileset.py'), path, '--save-weights'], { cwd: repo, env, timeout: 60_000 },
+          (error, _stdout, stderr) => error ? reject(new Error(stderr.trim() || error.message)) : resolve())
+        child.stdin?.on('error', () => { /* The command reports failure on stderr. */ })
+        child.stdin?.end(JSON.stringify(edit))
+      })
+      ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+      return { ok: true }
+    } catch (error) {
+      return refuse(error instanceof Error ? error.message : String(error))
+    } finally {
+      pixelSaves.delete(path)
+    }
+  })
   handle('makerFix', (gameId, char, step, edits, reason) => pixelBusy(gameId, char) ?? thenAgent(gameId, char, requestFix(store(gameId), char, step, edits, reason, now())))
   // 부위 고치기: the moves are saved like any fix, then applied at once with the repository's tools (partEdits.ts).
   // Refused while an agent works on the asset; a failed apply leaves the decision to the agent (자동 이어서 실행).

@@ -80,7 +80,7 @@ describe('tileset masks, atlas order and reference island', () => {
     expect(islandSize(16)).toEqual([13, 13])
     expect(parseSpec(s)).toEqual({ ok: true, value: s })
     expect(s).not.toHaveProperty('skeleton')
-    expect(replaceTileset(s, { ...SETTINGS, tileSize: 32, layout: 47 })).toMatchObject({ ok: true, value: { tileset: { tileSize: 16, view: 'quarter', layout: 47 }, criteria: { grid: { cols: 224, rows: 112 } } } })
+    expect(replaceTileset(s, { ...SETTINGS, tileSize: 32, layout: 47 })).toMatchObject({ ok: true, value: { tileset: { tileSize: 16, view: 'quarter', layout: 47, variantPatch: true }, criteria: { grid: { cols: 304, rows: 112 } } } })
     expect(setCriteria(s, { ...s.criteria, grid: { cols: 16, rows: 16 } }).ok).toBe(false)
     expect(setCriteria(s, { ...s.criteria, outline: 'darkest' }).ok).toBe(false)
   })
@@ -242,7 +242,7 @@ describe('finished material references and tileset use cases', () => {
     expect(createAsset(store, CHAR, { kind: 'tileset', tileset: { ...SETTINGS, upper: { source: 'asset', name: 'large' } } }, NOW).ok).toBe(false)
     expect(createAsset(store, CHAR, { kind: 'tileset', tileset: SETTINGS }, NOW).ok).toBe(true)
     expect(saveSetup(store, CHAR, { kind: 'tileset', tileset: { ...SETTINGS, tileSize: 32, view: 'quarter', layout: 47 } }).ok).toBe(true)
-    expect(store.readSpec(CHAR)).toMatchObject({ tileset: { tileSize: 16, view: 'side', layout: 47 }, criteria: { grid: { cols: 224, rows: 224 } } })
+    expect(store.readSpec(CHAR)).toMatchObject({ tileset: { tileSize: 16, view: 'side', layout: 47, variantPatch: true }, criteria: { grid: { cols: 304, rows: 224 } } })
   })
 
   it('removes old material references when requests are resaved with descriptions', () => {

@@ -18,7 +18,7 @@ import tileset
 from kinds import finalize
 from conftest import MAKE, PROP_FIXTURE, read
 from tileset_samples import paint, reference_harmonize
-from tileset_geometry import ISLAND, RULES, alpha_check, canvas, entries, island_size, mask_at, neighbour_pairs, normalize_blob, position, sample_mask, tile_mask, tile_size, valid_fix, valid_settings
+from tileset_geometry import ISLAND, RULES, alpha_check, canvas, entries, island_size, mask_at, neighbour_pairs, normalize_blob, patch_positions, position, sample_mask, tile_mask, tile_size, valid_fix, valid_settings
 
 NOW = "2026-11-05T12:00:00.000Z"
 SETTINGS = {"tileSize": 16, "layout": 16, "view": "side", "upper": {"source": "words", "description": "grass"}, "lower": {"source": "words", "description": "dirt"}}
@@ -29,7 +29,7 @@ STEPS = status.KIND_STEPS["tileset"][0]
 def save_spec(d, settings):
     spec = read(d / "spec.json")
     spec["tileset"] = settings
-    w, h = canvas(settings)
+    h, w = sample_mask(settings).shape
     spec["criteria"].update(grid={"cols": w, "rows": h}, outline="none", palette={"file": None, "colors": COLORS})
     status.write_json_atomic(d / "spec.json", spec)
     manifest = read(d / "requests/manifest.json")
@@ -1041,3 +1041,56 @@ def test_generation_wrapper_attaches_the_island_and_both_material_tiles(tileset_
     assert invocation.splitlines().count("-i") == 3
     assert "follow the prompt's tile footprint and opacity rules" in invocation
     assert "request a transparent background" not in invocation
+
+
+@pytest.mark.parametrize("layout", [16, 47])
+def test_finish_exports_distinct_pure_tiles_with_base_edges_and_saves_weights(tileset_dir, layout):
+    d = tileset_dir
+    settings = {**SETTINGS, "layout": layout, "view": "quarter"}
+    if layout == 47:
+        settings["variantPatch"] = True
+    base(d, settings)
+    w, h = tile_size(settings)
+    img = np.zeros((*sample_mask(settings).shape, 4), np.uint8)
+    island = sample(settings)
+    img[:island.shape[0], :island.shape[1]] = island
+    pure = {side: [] for side in ("upper", "lower")}
+    for y in range(island_size(settings)[1]):
+        for x in range(island_size(settings)[0]):
+            mask = mask_at(layout, x, y)
+            if mask == 15 and layout == 16:
+                pure["upper"].append(position(settings, x, y))
+            if mask == (0 if layout == 16 else None):
+                pure["lower"].append(position(settings, x, y))
+    if layout == 47:
+        patch = list(patch_positions(settings))
+        pure["upper"] = [patch[i] for i in (5, 6, 9, 10)]
+        for x, y in patch:
+            img[y:y + h, x:x + w][tile_mask(settings)] = (16, 16, 16, 255)
+    for side, color in (("upper", (160, 48, 48, 255)), ("lower", (16, 16, 16, 255))):
+        for i, (x, y) in enumerate(pure[side][-3:]):
+            part = img[y:y + h, x:x + w]
+            # Two different interior marks. The third repeats the second.
+            for cy, cx in np.argwhere(tileset.tile_interior(settings))[min(i, 1) * 4:][:4]:
+                part[cy, cx] = color
+    Image.fromarray(img).save(d / "04-touch/base.png")
+    assert tileset.run(d) == 0
+    data = read(d / "tileset.json")["variants"]
+    assert data == {"file": "variants.png", "upper": 2, "lower": 2,
+                    "weights": {"upper": [1, 1, 1], "lower": [1, 1, 1]}}
+    strip = pixel.load_rgba(d / "variants.png")
+    atlas = pixel.load_rgba(d / "tiles.png")
+    index = layout - 1
+    upper = atlas[index // 8 * h:index // 8 * h + h, index % 8 * w:index % 8 * w + w]
+    lower = pixel.load_rgba(d / "lower.png")
+    interior = tileset.tile_interior(settings)
+    for i, plain in enumerate((upper, upper, lower, lower)):
+        tile = strip[:, i * w:(i + 1) * w]
+        np.testing.assert_array_equal(tile[~interior], plain[~interior])
+        assert np.any(tile[interior] != plain[interior])
+    attempt = status.read_status(d)["steps"]["05-tileset"]["attempt"]
+    edit = {"attempt": attempt, "expected": data["weights"], "weights": {"upper": [0, 2, 1], "lower": [1, 0, 1]}}
+    tileset.save_weights(d, edit)
+    assert read(d / "tileset.json")["variants"]["weights"] == edit["weights"]
+    with pytest.raises(status.Stop, match="저장된 비율이 바뀌었습니다"):
+        tileset.save_weights(d, edit)

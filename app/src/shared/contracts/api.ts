@@ -171,6 +171,11 @@ export interface MakerApi {
   /** requestRedo → decisions.json. */
   makerRedo(gameId: string, char: string, step: StepId, reason: string, discardPlacement?: boolean): Promise<MakerActionResult>
   /** Joint moves or painted cells → append-only decisions.json. */
+  makerSaveTilesetWeights(gameId: string, char: string, edit: {
+    attempt: number
+    expected: import('../maker/tileset').TilesetVariants['weights']
+    weights: import('../maker/tileset').TilesetVariants['weights']
+  }): Promise<MakerActionResult>
   makerFix(gameId: string, char: string, step: StepId, edits: FixEdits, reason: string): Promise<MakerActionResult>
   /** 부위 고치기: saves the cells handed to other parts as a 06 fix and applies it at once with the repository's tools. */
   makerApplyPartMoves(gameId: string, char: string, moves: PartMove[]): Promise<MakerActionResult>

@@ -635,6 +635,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     next.tilesets = tileChoices.flatMap(({ link }) => link ? [link] : [])
     if (current.unusedTilesets || placement.unusedTilesets) next.unusedTilesets = tileChoices.filter(({ link }) => !link).map(({ name }) => name)
     if (base.passCheck && !placement.passCheck) delete next.passCheck
+    if (base.seed !== placement.seed) next.seed = placement.seed
     recovered.add('settings')
   }
   const resources = roomResources(game, settings, next, next.unusedTilesets ?? [])
@@ -868,7 +869,9 @@ function roomSceneContent(room: RoomSnapshot): string {
   const imageKeys = (images: Record<number, RoomImage>) => Object.entries(images).map(([index, image]) => [index, imageKey(image)])
   const tiles = room.originalGround ? imageKey(room.originalGround) : map.tilesets.map(({ name }) => {
     const set = room.tiles[name]
-    return set && [set.layout, imageKey(set.lowerImage), imageKeys(set.tiles)]
+    return set && [set.layout, imageKey(set.lowerImage), imageKeys(set.tiles), ...(set.variants
+      ? [map.seed, ...[set.variants.upper, set.variants.lower].map(({ images, weights }) => [images.map(imageKey), weights])]
+      : [])]
   })
   const walls = [...usedWallNames(map.walls)].map((name) => {
     const set = room.wallSets[name]
