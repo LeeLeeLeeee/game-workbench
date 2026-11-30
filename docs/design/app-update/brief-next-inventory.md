@@ -13,7 +13,9 @@
 
 ## 맡을 범위
 
-### claude-b-2 · 높이를 원본 게임 코드에 넣기 (가장 깊게)
+네 절 모두 codex-b가 합니다(사용자 지시 2026-12-01: 리셋이 가장 빠른 계정에 몰아줌). 순서는 방 편집 → 높이 → 등록 → 나머지입니다. 절마다 결과 파일을 쓰고, 한 절이 끝날 때마다 경로와 첫 줄을 보냅니다.
+
+### 높이를 원본 게임 코드에 넣기 (가장 깊게)
 
 결과: `notes/next-height.md`. 위 형식 대신 아래를 씁니다.
 
@@ -23,14 +25,14 @@
 - 단계 나누기(작게 확인할 수 있는 순서), 각 단계의 끝 기준 후보, 크기, 위험(원본 게임의 기존 방·저장·전투가 깨질 수 있는 곳).
 - 사용자가 정해야 할 것(예: 게임 코드를 우리가 고칠지, 불씨 광부도 같이 할지, 높이에서 떨어지기·점프 같은 규칙을 둘지)을 선택지와 추천으로.
 
-### codex-a · 등록, 캐릭터, 애니메이션
+### 등록, 캐릭터, 애니메이션
 
 결과: `notes/next-registration.md`. 읽을 곳: `docs/design/registration/ownership.md`(등록 설계 단계 중 남은 것, 3c 등), `followups.md`의 "등록 소유권 설계", "쿼터뷰 캐릭터", "정리 화면" 절, `plan-wave6.md` "하지 않는 것", `reviews/W6-C*`, `notes/W6-C*`, 맵 재등록(D1 4단계)처럼 등록 쪽에 묶인 일. 애니메이션 만들기(`tools/animate/`, 앱 `AnimationPanel.tsx`)에서 사용자가 막히는 곳이 문서에 남아 있으면 함께.
 
-### codex-b · 방 편집, 맵, 벽, 타일셋, 배치
+### 방 편집, 맵, 벽, 타일셋, 배치
 
 결과: `notes/next-room.md`. 읽을 곳: `docs/design/map-wall/design.md`, `docs/design/placement/`, `followups.md`의 "타일셋", "맵 칸 색상표와 방 편집", "방 편집, 벽 세트, 등록" 절, `plan-wave6.md` "하지 않는 것"(벽 조각 변형, 벽 장식, 탑다운 벽, 옆모습 게임, 방 사이 연결), `reviews/W6-A*`, `reviews/W6-flow*.md`. 바닥 변형 넷 중 셋이 조각 그림이라 끝 기준이 그 변형에 기댄 점(`reviews/W6-final-check.md` 1절)도 이 범위입니다.
 
-### claude-a-2 · 나머지 (스킬·이펙트, 로직 검사, 새 에셋 만들기 단계, 앱 화면 전반)
+### 나머지 (스킬·이펙트, 로직 검사, 새 에셋 만들기 단계, 앱 화면 전반)
 
-결과: `notes/next-other.md`. 읽을 곳: `followups.md`의 "그 밖에" 절, `docs/design/ux-redesign/`(특히 `audit-r2.md`, `remeasure-r2.md`, `lead-handoff.md`), `docs/design/gym-workbench/improvement-backlog.md`, `docs/design/combat-tools/plan.md`, `docs/design/asset-effects/plan.md`, `docs/design/workbench-app/`, 새 에셋 만들기 단계 지침(`tools/make/RUNBOOK.md`, `tools/make/steps/`)에 적힌 알려진 한계. 같은 일이 다른 사람 범위와 겹치면 그 사람 파일 이름만 적고 넘깁니다.
+결과: `notes/next-other.md`. 읽을 곳: `followups.md`의 "그 밖에" 절, `docs/design/ux-redesign/`(특히 `audit-r2.md`, `remeasure-r2.md`, `lead-handoff.md`), `docs/design/gym-workbench/improvement-backlog.md`, `docs/design/combat-tools/plan.md`, `docs/design/asset-effects/plan.md`, `docs/design/workbench-app/`, 새 에셋 만들기 단계 지침(`tools/make/RUNBOOK.md`, `tools/make/steps/`)에 적힌 알려진 한계. 같은 일이 다른 절과 겹치면 그 절의 파일 이름만 적고 넘깁니다.
