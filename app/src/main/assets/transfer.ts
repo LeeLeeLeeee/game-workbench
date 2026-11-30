@@ -12,13 +12,13 @@ import { createMakeStore, makeDir } from '../maker/store'
 import { getMake } from '../maker/usecases'
 import { isRecord, readSettings, writeJsonAtomic, writeSettings } from '../workbench'
 import { readAssetLayout } from './layout'
-import { registeredDirectory } from './registeredDirectory'
+import { registeredDirectory, registeredDirectoryForWrite, requireSeparateRegistrationRoot } from './registeredDirectory'
 
 export { registeredDirectory } from './registeredDirectory'
 import { realInside, within } from '../infra/pathGuard'
 import { sha256 } from '../infra/jsonStore'
 
-import { compareRegistration, hasV2Registration, isStaticRegistrationStep, outputContract, registrationBytes, registrationJson, safeRegistrationPath } from './registrationOutput'
+import { changedPngPixels, compareRegistration, hasV2Registration, isStaticRegistrationStep, outputContract, registrationBytes, registrationJson, safeRegistrationPath } from './registrationOutput'
 import { pendingRegistration, readRegistration, registrationBackups, registrationJournalPaths } from './registrationState'
 import { planStaticRegistration, unexpectedMaterialPng } from './staticRegistration'
 import { applyDefaultRegistrationSettings, executeRegistration, recoverRegistration, RegistrationConflict, registrationWorkInProgress, withRegistrationLock, type RegistrationCheckpoint } from './registrationTransaction'
@@ -236,6 +236,7 @@ export function registrationPreview(gamePath: string, char: string, loaded?: Omi
   if (!view || !hasV2Registration(view.job.kind, view.job.steps.at(-1)?.id)) return undefined
   try {
     const maker = view.dir
+    requireSeparateRegistrationRoot(gamePath)
     const waiting = pendingRegistration(gamePath, maker)
     if (waiting) {
       const journal = registrationJson(gamePath, waiting)
@@ -274,20 +275,8 @@ export function registrationChoiceImages(game: string, char: string, path: strin
     game: 'data:image/png;base64,' + current.toString('base64'),
     maker: 'data:image/png;base64,' + next.toString('base64')
   }
-  try {
-    const gameImage = PNG.sync.read(current)
-    const makerImage = PNG.sync.read(next)
-    if (gameImage.width !== makerImage.width || gameImage.height !== makerImage.height) {
-      return { ...images, changedPixels: null }
-    }
-    let changedPixels = 0
-    for (let offset = 0; offset < gameImage.data.length; offset += 4) {
-      if (gameImage.data.readUInt32LE(offset) !== makerImage.data.readUInt32LE(offset)) changedPixels++
-    }
-    return { ...images, changedPixels }
-  } catch {
-    return images
-  }
+  const changedPixels = changedPngPixels(current, next)
+  return changedPixels === undefined ? images : { ...images, changedPixels }
 }
 
 export function restoreAssetRegistration(gamePath: string, char: string, choice?: MaterialRecoveryChoice): ActionResult & { message?: string } {
@@ -325,7 +314,7 @@ export function registerMake(gamePath: string, char: string, options?: {
     if (!view || view.fileProblem || view.stale || view.job.broken || !view.job.started || view.job.steps.some((s) => s.state !== 'done' || s.waiting !== null)) {
       throw new Error('모든 제작 단계와 확인을 마친 뒤 등록할 수 있습니다.')
     }
-    const destination = registeredDirectory(gamePath, char)
+    const destination = registeredDirectoryForWrite(gamePath, char)
     const dir = relative(gamePath, destination)
     const stalePreview = '등록 미리보기가 바뀌었습니다. 갱신된 경로와 변경 내용을 확인하세요.'
     if (hasV2Registration(view.job.kind, view.job.steps.at(-1)?.id)) {
@@ -341,7 +330,8 @@ export function registerMake(gamePath: string, char: string, options?: {
           const reason = (preview.replacesPreserved || preview.replacesReferencedPose) ? ` ${preview.reason ?? ''}` : ''
           throw new Error(`등록 미리보기에서 경로와 근거를 확인한 뒤 승인하세요.${reason}`)
         }
-        throw new Error(preview.reason ?? '등록 미리보기를 확인하세요.')
+        return { ok: false, message: preview.reason ?? '등록 미리보기를 확인하세요.',
+          ...(preview.nextAction === 'restore-character-basis' ? { nextAction: preview.nextAction } : {}) }
       }
       if (preview.state === 'current' && readSettings(gamePath).characterDir !== null) return { ok: true }
       return withRegistrationLock(gamePath, view.dir, dir, () => {
@@ -359,7 +349,7 @@ export function registerMake(gamePath: string, char: string, options?: {
         }
         executeRegistration(gamePath, transaction, options?.checkpoint)
         const backups = registrationBackups(transaction.record, transaction.record.transactionId)
-        return backups.length ? { ok: true, backups } : { ok: true }
+        return { ok: true, ...(backups.length ? { backups } : {}), ...(preview.partMotionNotice ? { notice: preview.partMotionNotice } : {}) }
       })
     }
     if (options?.approval !== undefined) throw new Error(stalePreview)

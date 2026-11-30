@@ -135,6 +135,8 @@ export interface MakerApi {
   makerDelete(gameId: string, char: string): Promise<MakerActionResult>
   makerRegister(gameId: string, char: string, approval?: string): Promise<MakerRegistrationResult>
   makerRegistrationImages(gameId: string, char: string, path: string, approval: string): Promise<RegistrationChoiceImages | null>
+  makerRestoreCharacterBasis(gameId: string, char: string): Promise<MakerActionResult>
+  makerCopyCharacter(gameId: string, char: string, name: string): Promise<MakerActionResult>
   makerRestoreRegistration(gameId: string, char: string, choice?: MaterialRecoveryChoice): Promise<ActionResult & { message?: string }>
   /** 게임에 넣기 again after a last confirm that was recorded but not put in the game (status.py prepare, then register). */
   makerFinish(gameId: string, char: string): Promise<MakerActionResult>

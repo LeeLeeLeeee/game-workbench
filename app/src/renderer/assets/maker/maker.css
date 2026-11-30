@@ -2179,3 +2179,22 @@
 .mk-tileset-weights label { display: grid; grid-template-columns: 36px auto; align-items: center; gap: 4px; }
 .mk-tileset-weights label svg { grid-row: span 2; width: 36px; height: 36px; image-rendering: pixelated; }
 .mk-tileset-weights input { width: 88px; }
+
+.screen-head:has(.mk-basis-confirm) {
+  height: auto;
+  min-height: 72px;
+  padding-block: 8px;
+}
+
+.mk-basis-confirm {
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+  max-width: min(57vw, 520px);
+}
+
+.mk-basis-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

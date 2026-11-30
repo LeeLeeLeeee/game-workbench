@@ -49,7 +49,8 @@ export function RedoRequest({ id, kind, steps, withFix, hasFix, fixLabel, dropsT
       </>}
       <label htmlFor={id} className="side-panel-title">{withFix ? '고칠 점 (선택)' : '고칠 점'}</label>
       <textarea id={id} ref={reason.input} className="input" rows={3} placeholder={kind === 'wall' ? '예. 뒤 모서리 윗면을 옆 조각과 같은 밝기로' : '예. 칼날을 조금 더 길게'} value={reason.value} onChange={(e) => reason.set(e.target.value)} />
-      <span id={`${id}-note`} className="caption">{note}{dropsTouch && ' 손질한 내용은 새 그림에 들어가지 않습니다. 이전 시도에 보관됩니다.'}</span>
+      <span id={`${id}-note`} className="caption">{note}{dropsTouch && ' 손질한 내용은 새 그림에 들어가지 않습니다. 이전 시도에 보관됩니다.'}
+        {steps.redo.id === '06-parts' && ' 다른 부위도 다시 자르므로 지난 손질이 새 결과에서 빠질 수 있습니다. 지난 손질은 이전 시도에 보관됩니다.'}</span>
       <div className="review-redo-actions">
         {withFix && <Button disabled={frozen || !hasFix} onClick={onFix}>{fixLabel ?? stepById(steps.shown.id, kind).fixLabel ?? '이대로 다시 요청'}</Button>}
         <Button keycapAfter="R" aria-describedby={`${id}-note`} disabled={frozen || reason.value.trim() === ''} onClick={onRedo}>{withFix ? '이유만 적고 다시 요청' : '다시 요청'}</Button>

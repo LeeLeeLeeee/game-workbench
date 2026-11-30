@@ -52,7 +52,7 @@ interface ProgressProps {
   onRequests: () => void
   registered: boolean
   onRegistered: (name: string, completion?: 'migration') => Promise<void>
-  onRegistrationBackups?: (backups: MakerRegistrationBackup[]) => void
+  onRegistrationReceipt?: (backups: MakerRegistrationBackup[], notice?: string) => void
   /**
    * The decision screen (2026-11-14): one line of what to decide with the stage pills (할 일, `decision`) or 에셋 한 장's
    * numbered stages and 지금 상태 (`page`); the picture takes the room, and the keys 1–9 (후보), Enter (확정) and R
@@ -117,9 +117,11 @@ function RegistrationPictures({ gameId, char, path, approval }: { gameId: string
   </>
 }
 
-export function Progress({ gameId, view, onChanged, onRequests, registered: alreadyRegistered, onRegistered, onRegistrationBackups, layout, onDecided, onRequested, onOpenAsset, onOpenMaterial, onPlacementPaint, frame, run: runOptions = {} }: ProgressProps) {
+export function Progress({ gameId, view, onChanged, onRequests, registered: alreadyRegistered, onRegistered, onRegistrationReceipt, layout, onDecided, onRequested, onOpenAsset, onOpenMaterial, onPlacementPaint, frame, run: runOptions = {} }: ProgressProps) {
   const { autoContinue = false, queued = null, onOpenSettings, blocked = null } = runOptions
   const { job, registration } = view
+  const basis = view.characterRegistration?.basis
+  const basisBlocked = registration?.nextAction === 'restore-character-basis'
   const registered = registration ? registration.state === 'current' : alreadyRegistered
   const recovery = registration?.state === 'recovery-needed' ? registration : null
   const conflict = recovery?.conflict
@@ -149,6 +151,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const manualAgent = useState<AgentId | null>(null)
   const [notice, setNotice] = useState('')
   const assetKey = JSON.stringify([gameId, view.char])
+  const [motionNotice, setMotionNotice] = useState<{ assetKey: string; message: string }>()
+  const copyDialog = useRef<HTMLDialogElement>(null)
+  const [copyName, setCopyName] = useState('')
+  const [copyProblem, setCopyProblem] = useState('')
+  const [copyBusy, setCopyBusy] = useState(false)
   const [migrationPrompt, setMigrationPrompt] = useState<{ assetKey: string; message: string }>()
   const [migratedAsset, setMigratedAsset] = useState<string>()
   const [receipt, setReceipt] = useState<{ assetKey: string; backups: MakerRegistrationBackup[] }>()
@@ -399,6 +406,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     if (focusTarget.field === 'reason') reasonInput.current?.focus({ preventScroll: true })
   }, [focusTarget])
 
+  const showRegistrationReceipt = (backups: MakerRegistrationBackup[] = [], message?: string): boolean => {
+    if (!backups.length && !message) return false
+    if (backups.length) setReceipt({ assetKey, backups })
+    if (message) setMotionNotice({ assetKey, message })
+    onRegistrationReceipt?.(backups, message)
+    return true
+  }
+
   const act = async (call: () => Promise<MakerActionResult>, onSaved?: () => void, request = false): Promise<void> => {
     setBusy(true)
     setMigrationPrompt(undefined)
@@ -412,18 +427,19 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       onSaved?.()
       if (result.notice) setPaintNotice(result.notice)
       setNotice(autoRunNotice(result.autoRun) ?? '')
+      const receiptShown = result.register?.ok && showRegistrationReceipt(result.register.backups, result.register.notice)
       if (result.register && !result.register.ok) {
         if (result.register.nextAction === 'migrate-registration') {
           setMigrationPrompt({ assetKey, message: `확정했습니다. ${result.register.message}` })
-        } else {
+        } else if (result.register.nextAction !== 'restore-character-basis') {
           setProblems([{ field: 'register', message: `확정했지만 게임에 넣지 못했습니다: ${result.register.message} 이유를 해결한 뒤 다시 넣을 수 있습니다.` }])
         }
       }
       onChanged()
-      if (result.register?.ok) await onRegistered(view.char)
+      if (result.register?.ok && !receiptShown) await onRegistered(view.char)
       // A failed 게임에 넣기 stays on screen with its reason (and the manual button once the job is complete).
       if (request) onRequested?.()
-      else if (result.register?.ok !== false) onDecided?.()
+      else if (result.register?.ok !== false && !receiptShown) onDecided?.()
     } catch (e) {
       setProblems([{ field: 'ipc', message: errorText(e) }])
     } finally {
@@ -458,12 +474,43 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       }
     }
     setMigratedAsset(undefined)
-    if (result.backups?.length) {
-      setReceipt({ assetKey, backups: result.backups })
-      onRegistrationBackups?.(result.backups)
-    } else await onRegistered(view.char, migration ? 'migration' : undefined)
+    if (!showRegistrationReceipt(result.backups, result.notice)) await onRegistered(view.char, migration ? 'migration' : undefined)
     return { ok: true }
   }) }
+  const copyCharacter = async (): Promise<void> => {
+    setCopyBusy(true)
+    setCopyProblem('')
+    try {
+      const result = await window.wb.makerCopyCharacter(gameId, view.char, copyName.trim())
+      if (!result.ok) {
+        setCopyProblem(result.problems.map(problem => problem.message).join(' '))
+        return
+      }
+      copyDialog.current?.close()
+      onChanged()
+      onOpenMaterial?.(copyName.trim())
+    } catch (error) {
+      setCopyProblem(errorText(error))
+    } finally {
+      setCopyBusy(false)
+    }
+  }
+  const basisActions = basis && <>
+    <div className="mk-basis-actions">
+      <Button disabled={frozen || !basis.canRestore} onClick={() => void act(
+        () => window.wb.makerRestoreCharacterBasis(gameId, view.char), () => {
+          setSelected(null)
+          if (!page) onOpenMaterial?.(view.char)
+        }
+      )}>등록할 때 그림으로 되돌리기</Button>
+      {onOpenMaterial && <Button disabled={frozen} onClick={() => {
+        setCopyName('')
+        setCopyProblem('')
+        copyDialog.current?.showModal()
+      }}>새 이름으로 복사</Button>}
+    </div>
+    {!basis.canRestore && <p className="caption">{basis.restoreProblem}</p>}
+  </>
   const register = () => registerWithApproval(registration?.approval)
   const openRegistered = (): void => { void act(async () => {
     await onRegistered(view.char)
@@ -566,14 +613,16 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     : active.state === 'running' ? '에이전트 작업 중' : waiting ? '대기' : finishing || startFailed(blocking) && needsRun ? '멈춤' : STAGE_STATES[active.state]
   // What comes after the agent's turn (Make-Progress.dc.html: 다음에 내가 할 일), on the same line as the state.
   const next = ['running', 'before_run', 'agent_turn', 'stale'].includes(active.state) && !finishing
-    ? `다음에 내가 할 일: ${stageUserAction(upcoming.id, job.kind, stages[stages.indexOf(upcoming) + 1]?.id === 'complete')}` : null
+    ? `다음에 내가 할 일: ${stageUserAction(upcoming.id, job.kind, stages[stages.indexOf(upcoming) + 1]?.id === 'complete' && !view.characterRegistration?.motions.length)}` : null
   const currentTask = active.state === 'running' && !view.stale && working?.redo ? `${working.redo.label} 다시 요청함` : task
-  const confirmLabel = lastGate ? '확정하고 게임에 넣기' : `${terrainView ? step.label : active.label} 확정`
+  const confirmLabel = lastGate ? (basis ? '확정(게임에는 넣지 못함)' : '확정하고 게임에 넣기') : `${terrainView ? step.label : active.label} 확정`
   const backdropViews = OUTPUT_BACKDROPS[job.kind] ? { value: backdrop, set: setBackdrop } : null
   const summary = checkSummary(step.checks, job.kind)
   const showRegistration = !terrainView && active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && !needsChoice
   const showMigrationNotice = showRegistration && registration?.state === 'migrate'
-  const status = materialChanges.length ? { word: roomMaterialNotice(materialChanges), live: true, wrap: true }
+  const status = basisBlocked && active.id === 'complete'
+    ? { word: '확정했지만 게임에 넣지 못했습니다', live: true, wrap: true }
+    : materialChanges.length ? { word: roomMaterialNotice(materialChanges), live: true, wrap: true }
     : needsChoice && !registrationBlocked && migratedAsset === assetKey
     ? { word: '등록 기록을 옮겼습니다', live: true, wrap: true,
       rest: (choicePaths.some(path => path.endsWith('.png')) ? '새 그림은' : onlyEditorChoices ? '새 편집본은' : '새 제작 파일은')
@@ -586,7 +635,22 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     : job.kind === 'map' && registration?.state === 'update' ? { word: ROOM_UPDATE_NOTICE, live: true, wrap: true }
     : blocked ?? { word, rest: terrainView ? '고른 디자인과 지형 칸을 비교하세요' : choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick && !canTouchOutline ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : canTouchOutline ? '표시된 조각의 윤곽을 손질할 수 있습니다' : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }
   return <ReviewLayout
-    rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={frame?.overlay}
+    rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={<>{frame?.overlay}
+      <dialog ref={copyDialog} className="mk-manage-dialog" aria-labelledby={reasonId + '-copy-title'}
+        onCancel={event => { if (copyBusy) event.preventDefault() }} onKeyDown={event => event.stopPropagation()}>
+        <form onSubmit={event => { event.preventDefault(); void copyCharacter() }}>
+          <h2 id={reasonId + '-copy-title'}>새 이름으로 복사</h2>
+          <label className="mk-field">새 영문 이름
+            <input className="input" autoFocus required value={copyName} disabled={copyBusy} onChange={event => setCopyName(event.target.value)} />
+          </label>
+          {copyProblem && <p role="alert">{copyProblem}</p>}
+          <div className="mk-basis-actions">
+            <Button type="button" disabled={copyBusy} onClick={() => copyDialog.current?.close()}>취소</Button>
+            <Button type="submit" variant="primary" disabled={copyBusy}>복사하고 제작 화면 열기</Button>
+          </div>
+        </form>
+      </dialog>
+    </>}
     head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={status}
       actions={<>{frame?.actions}{onOpenAsset && !openRoomForMaterials && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
@@ -595,12 +659,16 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           <Button variant="primary" disabled={frozen} onClick={() => select(active.id)}>결과 확인</Button>
         )}
         {gateStep && (terrainView || stage.id === active.id) && !view.stale && (
-          <>
+          <div className={lastGate && basis ? 'mk-basis-confirm' : undefined}>
+            {lastGate && basis && <div>
+              <p className="caption">{basis.reason}</p>
+              {basisActions}
+            </div>}
             <Button variant="primary" keycapAfter={lastGate ? undefined : 'Enter'} disabled={!canConfirmNow}
               aria-describedby={materialBlockers.length ? `${reasonId}-materials` : hasUnsentEdits ? `${reasonId}-unsent` : requiredReason ? `${reasonId}-confirm` : undefined}
               onClick={confirm}>{confirmLabel}</Button>
             {materialHint}
-          </>
+          </div>
         )}
         {!terrainView && finishing && !view.stale && !frozen && (
           <><Button variant="primary" disabled={materialBlockers.length > 0}
@@ -663,6 +731,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </div>
     </section>}
     read={<>
+      {view.characterRegistration?.recoveryNotice && <p role="status">{view.characterRegistration.recoveryNotice}</p>}
       {working && <span className="secondary">아직 결과가 없습니다</span>}
       {partsView?.readPart}
       {partsView?.same}
@@ -694,7 +763,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         <h3>등록 미리보기</h3>
         {registration.dir && <p className="caption">{registration.dir}</p>}
         {registration.reason && !showMigrationNotice && !conflict && !openRoomForMaterials && <p className="caption">{registration.reason}</p>}
-        {registration.nextAction === 'restore-character-basis' && <p className="caption">{CHARACTER_BASIS_NEXT_STEP}.</p>}
+        {basisBlocked && <><p className="caption">{CHARACTER_BASIS_NEXT_STEP}.</p>{basisActions}</>}
+        {registration.state === 'migrate' && !!registration.characterMotions?.length &&
+          <p className="caption">게임에 있는 동작 {registration.characterMotions.join(', ')}와 효과는 그대로 둡니다.</p>}
         {registration.nextAction === 'review-room-passage' && onOpenAsset && <Button onClick={onOpenAsset}>방 편집에서 통행 확인</Button>}
         {conflict && <div>
           <p>{conflict.cancelRegistration
@@ -749,6 +820,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         <h3>보낸 고칠 점</h3><span className="secondary">{working.redo.label}부터</span>
         {working.redo.reason && <p>{working.redo.reason}</p>}
       </section>}
+      {motionNotice?.assetKey === assetKey && <p role="status">{motionNotice.message}</p>}
       {notice && <p role="status" className="caption mk-notice">{notice}</p>}
       {showDecisionDestination && <DecisionDestination manual={manualAgent[0]} />}
       {showRun && <section aria-label="이어 가기" className="review-section mk-handoff">
@@ -760,7 +832,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </section>}
       <StageNotes gameId={gameId} view={view} stage={stage} step={step} image={image} partsShown={partsListed} notes={stageNotes}
         saved={{ finishing, running: run?.state === 'running', queued: waiting, startFailed: startFailed(blocking) }} />
-      {partsListed && <PartReviewControls data={partReview} pinned={parts.pinned} onHover={parts.setHovered} onPin={parts.pin}
+      {partsListed && <PartReviewControls changes={view.characterRegistration?.partChanges} data={partReview} pinned={parts.pinned} onHover={parts.setHovered} onPin={parts.pin}
         onFixPart={fixable ? parts.fixPart : null} onSuggest={fixable ? parts.suggest : null} onSuspect={parts.setHoverSuspect} edit={parts.editing} />}
       {/* 자세히 folds here (Todo-Parts.dc.html), no longer a floating panel over the picture. */}
       <details className="review-fold" open={detailsStage === stage.id} onToggle={(e) => setDetailsStage(e.currentTarget.open ? stage.id : null)}>
