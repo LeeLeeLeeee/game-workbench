@@ -196,3 +196,20 @@ P2-2(등록 검사, `staticRegistration.ts`)는 리드 조정대로 C가 함. �
 **테스트.** 문서와 실험만.
 
 **손댄 파일.** `docs/design/light-height/design.md`, `docs/design/light-height/exp/`(`order3.png`, `stairs3.png`, `height/order3-*.png`, `height/stair3-*.png`, `godot/height_lab.gd`), 이 노트.
+
+# W6-B 흐름 확인 1 손질(`reviews/W6-flow1.md`)
+
+**리뷰 고침으로 이미 풀린 것.** 막힘 1(이미 만든 소품에 빛 켜기): 마무리 화면의 "빛을 냄", 색, 범위(`2c3f413`). 마무리를 다시 요청하면 그 화면에서 켤 수 있음. 에이전트 지침(`tools/make/steps/05-prop.md`)에 빛 절을 더해, 이유만 적은 요청이 오면 화면의 "빛을 냄"을 안내하게 함. 다듬기 5의 위쪽 여백(`52cb2a0`).
+
+**이번에 고친 것.**
+- 헷갈림 2(밝기 100%에서 낮은 벽 뒤 실루엣이 안 보임): 실루엣 색을 벽 픽셀의 밝기로 고름(밝은 벽은 어두운 남색 `(0.11, 0.13, 0.2)` 60%, 어두운 벽은 하늘색 60%). 마스크(`GhostMask`)가 앞 벽 조각을 실루엣 셰이더로 다시 그리고, 셰이더가 인물 그림(텍스처, 영역, 뒤집기, 변환)을 받아 그 벽 픽셀 밑에 인물이 있는지 봄. `clip_children`과 화면 텍스처는 쓰지 않음(묶음 안에서는 화면 대신 묶음 버퍼를 읽어 밝기가 틀림을 시험으로 확인).
+- 헷갈림 1: 마무리 화면에 "빨간 점은 바닥 기준점, 노란 점은 빛이 나오는 자리입니다…" 한 줄. 기본 빛 자리는 불꽃 색(빨강 180 이상, 빨강 − 파랑 60 이상, 최고 밝기의 60% 이상) 픽셀의 가운데, 없으면 가장 밝은 픽셀의 가운데(`prop_geometry.default_light_at`).
+- 다듬기 1: 빛 범위 선택지에 칸 수("보통 · 약 3칸", 게임 한 칸 크기로 계산), 설정 화면과 마무리 화면 모두.
+- 다듬기 2: 빛을 옮기거나 바꾼 수정이면 버튼 "이 위치, 영역, 빛으로 다시 요청", 안내 "옮긴 위치, 영역, 빛을 아직 보내지 않았습니다…"(`steps.ts` `PROP_LIGHT_FIX_TEXT`, `Progress.tsx`, `RedoRequest.tsx`).
+- 다듬기 3: 등록 프롭 머리 줄에 "빛 · 따뜻한 색 · 보통 · 약 3칸"(`scan.ts`), 방 편집 "놓은 것" 목록의 빛 프롭에도 같은 글.
+- 다듬기 4: 빛 프롭이 있는데 밝기가 100%면 방 밝기 옆에 "빛은 방 밝기를 50% 안팎으로 낮추면 잘 보입니다".
+- 다듬기 5: 무대의 방 밖 바닥을 판 둘레 여백 전체(위, 양옆, 아래)에 그림.
+
+**테스트.** `npx playwright test room-silhouette.spec.ts` 6 통과(새: 실루엣 색과 같은 밝은 벽에는 어두운 실루엣). `room-editor.spec.ts room-light.spec.ts room-silhouette.spec.ts room-shadow.spec.ts` 묶음 37 통과, 0 실패, 1 건너뜀(205줄, `WB_REGISTRATION_GAMES=1`). `maker.spec.ts -g "프롭"` 4 통과(범위 선택지 글자 확인). `test_prop.py` 66 통과(새: 밀랍보다 불꽃). `room-light.test.ts` 6 통과. typecheck 통과.
+
+**손댄 파일.** `godot/addons/workbench_play/map.gd`, `tools/make/prop_geometry.py`, `tools/make/steps/05-prop.md`, `app/src/shared/maker/prop.ts`, `steps.ts`, `app/src/main/assets/scan.ts`, `app/src/renderer/assets/home/KindSettings.tsx`, `app/src/renderer/assets/maker/PropOutput.tsx`, `RoomEditor.tsx`, `Progress.tsx`, `progress/RedoRequest.tsx`, 시험 `app/tests/e2e/room-silhouette.spec.ts`, `room-editor.spec.ts`, `maker.spec.ts`, `app/tests/unit/room-light.test.ts`, `tools/make/tests/test_prop.py`, 이 노트.

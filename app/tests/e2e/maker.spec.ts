@@ -2375,7 +2375,8 @@ test('프롭: game tile size → footprint → criteria → five requests and a 
   await setup.getByRole('checkbox', { name: '그림자 바닥 그림자 그리기', exact: true }).check()
   // Quarter-view props can give off light; its color and range sit next to the switch.
   await setup.getByRole('checkbox', { name: '빛 빛을 냄 (촛대, 횃불)', exact: true }).check()
-  await setup.getByLabel('빛 범위', { exact: true }).selectOption('넓게')
+  await expect(setup.getByLabel('빛 범위', { exact: true }).locator('option')).toHaveText(['좁게 · 약 3칸', '보통 · 약 4칸', '넓게 · 약 5칸'])
+  await setup.getByLabel('빛 범위', { exact: true }).selectOption('large')
   await expect.poll(() => (JSON.parse(readFileSync(join(game, 'art', 'make', 'oak_tree', 'spec.json'), 'utf8')) as PropSpecFile).prop)
     .toMatchObject({ light: { color: 'warm', range: 'large' } })
   await expect(setup.getByRole('img', { name: '차지하는 칸과 바닥선', exact: true }).locator('polygon')).toHaveCount(2) // quarter: the filled diamond under the grid and its outline above it

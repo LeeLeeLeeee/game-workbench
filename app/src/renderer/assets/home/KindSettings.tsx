@@ -5,7 +5,7 @@ import { ITEM_SIZES, SMALL_CHARACTER_HEIGHT_NOTICE, TEMPLATE_HUMAN_HEIGHT, forma
 import { MAP_ASSET_FIELDS, mapAssetChoices, type MapAssets, type MapSettings } from '../../../shared/maker/map'
 import { REPEAT_DIRECTIONS, type MaterialSettings, type RepeatDirection } from '../../../shared/maker/material'
 import type { SideSkeleton } from '../../../shared/maker/projection'
-import { PROP_LIGHT_COLORS, PROP_LIGHT_RANGES, type PropLightColor, type PropLightRange, type PropSettings } from '../../../shared/maker/prop'
+import { PROP_LIGHT_COLORS, PROP_LIGHT_COLOR_NAMES, PROP_LIGHT_RANGES, propLightRangeLabel, type PropSettings } from '../../../shared/maker/prop'
 import type { ReferenceFigure } from '../../../shared/maker/stickFigure'
 import { TEMPLATE_CARDS, templateById, type TemplateId } from '../../../shared/maker/templates'
 import { TILESET_LAYOUT_NOTES, type FinishedMaterial, type TilesetMaterial, type TilesetSettings } from '../../../shared/maker/tileset'
@@ -128,9 +128,6 @@ function itemForm({ settings, update, id }: FormProps) {
   </section>
 }
 
-const LIGHT_COLOR_NAMES: Record<PropLightColor, string> = { warm: '따뜻한 색', white: '흰색' }
-const LIGHT_RANGE_NAMES: Record<PropLightRange, string> = { small: '좁게', medium: '보통', large: '넓게' }
-
 function propForm({ settings, update, camera }: FormProps) {
   const prop = settings.prop
   const { light, ...unlit } = prop
@@ -144,10 +141,10 @@ function propForm({ settings, update, camera }: FormProps) {
     {camera === 'quarter' && light && <>
       <label className="na-field"><span className="na-label">빛 색</span><select aria-label="빛 색" className="input" value={light.color}
         onChange={(e) => update('prop', { ...prop, light: { ...light, color: PROP_LIGHT_COLORS.find((color) => color === e.target.value) ?? light.color } })}>
-        {PROP_LIGHT_COLORS.map((color) => <option key={color} value={color}>{LIGHT_COLOR_NAMES[color]}</option>)}</select></label>
+        {PROP_LIGHT_COLORS.map((color) => <option key={color} value={color}>{PROP_LIGHT_COLOR_NAMES[color]}</option>)}</select></label>
       <label className="na-field"><span className="na-label">빛 범위</span><select aria-label="빛 범위" className="input" value={light.range}
         onChange={(e) => update('prop', { ...prop, light: { ...light, range: PROP_LIGHT_RANGES.find((range) => range === e.target.value) ?? light.range } })}>
-        {PROP_LIGHT_RANGES.map((range) => <option key={range} value={range}>{LIGHT_RANGE_NAMES[range]}</option>)}</select></label>
+        {PROP_LIGHT_RANGES.map((range) => <option key={range} value={range}>{propLightRangeLabel(range, prop.tileSize)}</option>)}</select></label>
     </>}
   </div><PropGuide prop={prop} camera={camera} /></section>
 }

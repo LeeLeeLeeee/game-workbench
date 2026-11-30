@@ -452,3 +452,17 @@ def test_finishing_turns_the_light_on_or_off_and_a_later_fix_keeps_the_moved_poi
     assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
     assert prop.run(prop_dir) == 0
     assert "light" not in read(prop_dir / "prop.json")
+
+
+def test_default_light_point_prefers_the_flame_over_paler_wax():
+    from prop_geometry import default_light_at
+    img = np.zeros((40, 16, 4), np.uint8)
+    img[10:36, 5:11] = (242, 232, 207, 255)   # wax, as bright as the flame tip but not warm
+    img[4:9, 7:9] = (240, 199, 94, 255)       # flame
+    img[2:4, 7:9] = (255, 244, 214, 255)      # flame core, pale
+    # The flame rows 4–8 (not the pale core or the wax) decide: middle row 6.
+    assert default_light_at(img) == [8, 6]
+    # Without any warm colour the brightest pixels decide (a white lamp glass over a dimmer body), rows 2–8.
+    img[10:36, 5:11] = (150, 140, 120, 255)
+    img[2:9, 7:9] = (255, 255, 255, 255)
+    assert default_light_at(img) == [8, 5]

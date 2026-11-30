@@ -104,7 +104,17 @@ test('the loader shows the part of an actor hidden by a wall as a silhouette and
 test('a wall in the actor\'s own colors still shows the silhouette', async () => {
   test.skip(!existsSync(godot), 'Godot executable is missing')
   const image = await capture({ wallColor: HERO })
-  expect(near(pixel(image, 80, 36), silhouetteOver(HERO)), `hidden ${pixel(image, 80, 36)}`).toBe(true)
+  // The actor's green is pale (luma 0.65), so the silhouette over it is the dark tint.
+  const dark = [0.11, 0.13, 0.2].map((tint, i) => Math.round(tint * 255 * 0.6 + HERO[i] * 0.4)).concat(255)
+  expect(near(pixel(image, 80, 36), dark), `hidden ${pixel(image, 80, 36)}`).toBe(true)
+})
+
+test('a pale wall in the silhouette\'s own pale color gets a dark silhouette instead', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  const pale = [199, 210, 232, 255]
+  const image = await capture({ wallColor: pale })
+  const dark = [0.11, 0.13, 0.2].map((tint, i) => Math.round(tint * 255 * 0.6 + pale[i] * 0.4)).concat(255)
+  expect(near(pixel(image, 80, 36), dark), `hidden ${pixel(image, 80, 36)} ≈ ${dark}`).toBe(true)
 })
 
 test('props, door frames and other actors in front do not reveal the actor behind them', async () => {

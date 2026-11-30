@@ -21,14 +21,37 @@ const ACTOR := &"workbench_actor"
 ## Set this meta to false on an actor to keep its hidden parts hidden.
 const SILHOUETTE := &"workbench_silhouette"
 const SILHOUETTE_TINT := Color(0.78, 0.82, 0.91, 0.6)
-# The silhouette is the actor's shape in a flat tint, clipped to the opaque pixels of the wall pieces drawn in front of it.
-# Room scenes copy only map.gd, so the shader lives here.
+const SILHOUETTE_DARK_TINT := Color(0.11, 0.13, 0.2, 0.6)
+# The silhouette mask redraws the wall pieces drawn in front of an actor; where a wall pixel covers the actor's picture
+# it paints a tint over it, dark on pale walls and pale on dark ones. Room scenes copy only map.gd, so the shader lives here.
 const SILHOUETTE_SHADER := """
 shader_type canvas_item;
 render_mode unshaded;
+uniform sampler2D actor_tex : filter_nearest;
+uniform vec2 tex_size;
+uniform vec2 region_pos;
+uniform vec2 region_size;
+uniform vec2 top_left;
+uniform bool flip_h;
+uniform bool flip_v;
+uniform vec2 inv_x;
+uniform vec2 inv_y;
+uniform vec2 inv_o;
 uniform vec4 tint : source_color;
+uniform vec4 dark_tint : source_color;
+varying vec2 here;
+void vertex() {
+	here = VERTEX;
+}
 void fragment() {
-	COLOR = vec4(tint.rgb, tint.a * step(0.5, texture(TEXTURE, UV).a));
+	vec4 wall = texture(TEXTURE, UV);
+	if (wall.a < 0.5) discard;
+	vec2 uv = (inv_x * here.x + inv_y * here.y + inv_o - top_left) / region_size;
+	if (uv.x < 0.0 || uv.y < 0.0 || uv.x >= 1.0 || uv.y >= 1.0) discard;
+	if (flip_h) uv.x = 1.0 - uv.x;
+	if (flip_v) uv.y = 1.0 - uv.y;
+	if (texture(actor_tex, (region_pos + uv * region_size) / tex_size).a < 0.5) discard;
+	COLOR = dot(wall.rgb, vec3(0.2126, 0.7152, 0.0722)) > 0.55 ? dark_tint : tint;
 }
 """
 
@@ -250,14 +273,12 @@ func _add_ghost(actor: Node2D) -> void:
 	var material := ShaderMaterial.new()
 	material.shader = _silhouette_shader
 	material.set_shader_parameter("tint", SILHOUETTE_TINT)
+	material.set_shader_parameter("dark_tint", SILHOUETTE_DARK_TINT)
 	var mask := GhostMask.new()
 	mask.name = "Silhouette"
-	# Above every y-sorted room node; it draws only where a wall in front of the actor covers it.
+	# Above every y-sorted room node, so its tint lies over the walls it redraws.
 	mask.z_index = 100
-	mask.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
-	mask.ghost = Sprite2D.new()
-	mask.ghost.material = material
-	mask.add_child(mask.ghost)
+	mask.material = material
 	add_child(mask, true)
 	_ghosts[actor] = mask
 	_sync_ghost(actor, mask)
@@ -273,37 +294,48 @@ func _ghost_source(actor: Node2D) -> Node2D:
 
 func _sync_ghost(actor: Node2D, mask: GhostMask) -> void:
 	var source := _ghost_source(actor)
-	var ghost := mask.ghost
 	mask.visible = source != null and source.is_visible_in_tree() and actor.get_meta(SILHOUETTE, true)
 	if not mask.visible:
 		return
-	ghost.global_transform = source.global_transform
+	var texture: Texture2D
+	var region := Rect2()
 	if source is Sprite2D:
 		var sprite := source as Sprite2D
-		ghost.texture = sprite.texture
-		ghost.hframes = sprite.hframes
-		ghost.vframes = sprite.vframes
-		ghost.frame = sprite.frame
-		ghost.region_enabled = sprite.region_enabled
-		ghost.region_rect = sprite.region_rect
+		texture = sprite.texture
+		if texture == null:
+			mask.visible = false
+			return
+		region = sprite.region_rect if sprite.region_enabled else Rect2(Vector2.ZERO, texture.get_size())
+		var cell := region.size / Vector2(sprite.hframes, sprite.vframes)
+		region = Rect2(region.position + Vector2(sprite.frame % sprite.hframes, sprite.frame / sprite.hframes) * cell, cell)
 	else:
 		var animated := source as AnimatedSprite2D
-		ghost.texture = animated.sprite_frames.get_frame_texture(animated.animation, animated.frame) if animated.sprite_frames else null
-		ghost.hframes = 1
-		ghost.vframes = 1
-		ghost.frame = 0
-		ghost.region_enabled = false
-	for property in ["centered", "offset", "flip_h", "flip_v"]:
-		ghost.set(property, source.get(property))
+		texture = animated.sprite_frames.get_frame_texture(animated.animation, animated.frame) if animated.sprite_frames else null
+		if texture == null:
+			mask.visible = false
+			return
+		region = Rect2(Vector2.ZERO, texture.get_size())
+	if texture is AtlasTexture:
+		region.position += (texture as AtlasTexture).region.position
+		texture = (texture as AtlasTexture).atlas
+	var top_left: Vector2 = source.get("offset") - (region.size / 2.0 if source.get("centered") else Vector2.ZERO)
+	var to_room := global_transform.affine_inverse() * source.global_transform
 	# Wall pieces sort at their cell centre; Godot draws the ones below the actor's foot after it.
-	var bounds := (global_transform.affine_inverse() * ghost.global_transform) * ghost.get_rect()
+	var bounds := to_room * Rect2(top_left, region.size)
 	var front: Array[Dictionary] = []
 	for piece in _wall_pieces:
 		if piece.sort_y > actor.position.y and piece.rect.intersects(bounds):
 			front.append(piece)
-	# A clip parent that draws nothing does not clip, so hide the mask when no wall is in front.
 	mask.visible = not front.is_empty()
 	mask.set_pieces(front)
+	if not mask.visible:
+		return
+	var inverse := to_room.affine_inverse()
+	var material := mask.material as ShaderMaterial
+	for parameter in [["actor_tex", texture], ["tex_size", texture.get_size()], ["region_pos", region.position],
+			["region_size", region.size], ["top_left", top_left], ["flip_h", source.get("flip_h")], ["flip_v", source.get("flip_v")],
+			["inv_x", inverse.x], ["inv_y", inverse.y], ["inv_o", inverse.origin]]:
+		material.set_shader_parameter(parameter[0], parameter[1])
 
 ## Room brightness from map.json (10–100 percent). 100 or missing adds nothing, so unlit rooms draw as before.
 func _build_brightness(data: Dictionary) -> void:
@@ -725,9 +757,8 @@ func _texture(path: String) -> Texture2D:
 	return ImageTexture.create_from_image(image) if not image.is_empty() else null
 
 
-## Draws the wall pieces in front of one actor; with clip_children it shows its silhouette child only on their pixels.
+## Redraws the wall pieces in front of one actor with the silhouette shader, which tints only the pixels over the actor.
 class GhostMask extends Node2D:
-	var ghost: Sprite2D
 	var _pieces: Array[Dictionary] = []
 
 	func set_pieces(pieces: Array[Dictionary]) -> void:

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import rules from '../../src/shared/maker/roomLightRules.json'
 import { roomImage } from '../../src/shared/maker/roomGround'
-import { isPropFix, isPropSettings, propFixProblem, propLight } from '../../src/shared/maker/prop'
+import { isPropFix, isPropSettings, propFixProblem, propLight, propLightRangeLabel, propLightSummary } from '../../src/shared/maker/prop'
 import { ROOM_LIGHT_API, lightRoomImage, roomLights, roomLitPreview, roomOutsideFloor } from '../../src/shared/maker/roomLight'
 
 const addon = readFileSync(join(__dirname, '../../../godot/addons/workbench_play/map.gd'), 'utf8')
@@ -94,4 +94,10 @@ print(json.dumps(list(image.tobytes())))
   expect(Math.max(...gaps), `${gaps.filter((gap) => gap > 0).length} channels differ`).toBe(0)
   // The corner outside the diamond is the darker floor, not transparent.
   expect(app.image.data[3]).toBe(255)
+})
+
+it('names a light with its range in cells of the game', () => {
+  expect(propLightRangeLabel('medium', 32)).toBe('보통 · 약 3칸')
+  expect(propLightSummary({ color: '#ffc773', radius: 96, at: [1, 1] }, 32)).toBe('빛 · 따뜻한 색 · 보통 · 약 3칸')
+  expect(propLightSummary({ color: '#123456', radius: 50, at: [1, 1] }, 32)).toBe('빛 · #123456 · 50px')
 })

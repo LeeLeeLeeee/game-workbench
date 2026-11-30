@@ -1028,8 +1028,11 @@ const wallDraft = () => readPlacement(game, wallRoom)
 const wallClick = async (point: Point) => page.mouse.click(...await cell(wallSettings, point))
 const rgba = ({ width, data }: PNG, x: number, y: number) =>
   [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)]
-/** map.gd's silhouette: 60% of its tint over whatever hides the actor. */
-const silhouetteOver = (color: number[]) => [0.78, 0.82, 0.91].map((tint, i) => Math.round(tint * 255 * 0.6 + color[i] * 0.4)).concat(255)
+/** map.gd's silhouette: 60% of a tint over the wall hiding the actor, dark on pale walls (luma > 0.55) and pale on dark ones. */
+const silhouetteOver = (color: number[]) => {
+  const pale = (0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]) / 255 > 0.55
+  return (pale ? [0.11, 0.13, 0.2] : [0.78, 0.82, 0.91]).map((tint, i) => Math.round(tint * 255 * 0.6 + color[i] * 0.4)).concat(255)
+}
 const expectColor = (got: number[], want: number[]) => {
   expect(got.map((value, i) => Math.abs(value - want[i]) <= 3)).toEqual(want.map(() => true))
 }

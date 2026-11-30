@@ -12,6 +12,17 @@ export interface PropLightSettings { color: PropLightColor; range: PropLightRang
 export interface PropLight { color: string; radius: number; at: Point }
 export const PROP_LIGHT_COLORS = Object.keys(lightRules.lightColors) as PropLightColor[]
 export const PROP_LIGHT_RANGES = Object.keys(lightRules.lightRanges) as PropLightRange[]
+export const PROP_LIGHT_COLOR_NAMES: Record<PropLightColor, string> = { warm: '따뜻한 색', white: '흰색' }
+const RANGE_NAMES: Record<PropLightRange, string> = { small: '좁게', medium: '보통', large: '넓게' }
+/** "보통 · 약 3칸": how far the light reaches in cells of this game, so the choice has a scale. */
+export function propLightRangeLabel(range: PropLightRange, tileSize: number): string {
+  return `${RANGE_NAMES[range]} · 약 ${Math.round(lightRules.lightRanges[range] / tileSize)}칸`
+}
+/** "빛 · 따뜻한 색 · 보통 · 약 3칸" for a stored light, or its raw values when they are not presets. */
+export function propLightSummary(light: PropLight, tileSize: number): string {
+  const settings = propLightSettings(light)
+  return settings ? `빛 · ${PROP_LIGHT_COLOR_NAMES[settings.color]} · ${propLightRangeLabel(settings.range, tileSize)}` : `빛 · ${light.color} · ${light.radius}px`
+}
 
 export interface PropSettings {
   footprint: Point
