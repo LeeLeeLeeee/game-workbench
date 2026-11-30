@@ -6,7 +6,7 @@ import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 import { mapTileHeight, type MapSettings, type MapV2 } from '../../src/shared/maker/map'
 import { renderRoomGround, roomImage, type RoomImage, type RoomTiles } from '../../src/shared/maker/roomGround'
-import { diamondPixel, tilesetMasks, type TilesetLayout } from '../../src/shared/maker/tileset'
+import { chooseTilesetVariant, diamondPixel, tilesetMasks, type TilesetLayout } from '../../src/shared/maker/tileset'
 
 import { roomResources } from '../../src/main/maker/roomResources'
 import { copyRoomExample, roomTiles } from '../fixtures/rooms'
@@ -113,6 +113,16 @@ it.each([16, 47] as const)('shares seeded pure choices and skips hidden terrain 
     if (index >= 6) expect(image.data.every((byte) => byte === 0)).toBe(true)
     else expect(image.data).not.toEqual(plain.data)
     if (index < 6 && index % 3 > 0) expect(image.data).not.toEqual(renderRoomGround(settings, cases[index - 1], sets).image.data)
+  }
+})
+
+it('mixes consecutive seeds into independent 16×12 patterns', () => {
+  const weights = [1, 1, 1, 1, 1]
+  const patterns = [1, 2, 3].map((seed) =>
+    Array.from({ length: 192 }, (_, i) => chooseTilesetVariant(seed, i % 16, Math.floor(i / 16), weights)))
+  for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) {
+    const same = patterns[a].filter((tile, i) => tile === patterns[b][i]).length / 192
+    expect(Math.abs(same - 1 / weights.length)).toBeLessThan(0.08)
   }
 })
 

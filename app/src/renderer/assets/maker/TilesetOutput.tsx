@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { islandSize, maskAt, readTilesetOutput, tileDimensions, tilePosition, tilesetCanvas, tilesetMasks, type TilesetOutput as Output, type TilesetSide } from '../../../shared/maker/tileset'
 import { Button } from '../../ui'
 import type { FinalOutputProps } from './FinalOutput'
-import { TilesetVariantReview } from './TilesetVariantReview'
+import { NoTilesetVariants, TilesetVariantReview } from './TilesetVariantReview'
 import { checkIssues } from './ReviewNotes'
 
 export function TilesetOutput({ gameId, view, version, editable, edits, onEdits }: FinalOutputProps<'tileset'>) {
@@ -28,6 +28,7 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
   const step = view.job.steps.find((step) => step.id === '05-tileset')
   const failed = step?.checks.filter((check) => !check.ok) ?? []
   const marking = editable && !(failed.length === 1 && failed[0].id === 'aseprite')
+  const canRequestVariants = editable && (settings.layout === 16 || settings.variantPatch === true)
   /** Where the failed checks point (U-format issues, G-073): per tile, for the tile under the pointer. */
   const tileIssues = (index: number): string => {
     const words = failed.flatMap((check) => (check.issues ?? []).filter((issue) => issue.tile === index)
@@ -79,14 +80,16 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
     }
   }
   return <section aria-label="타일셋 마무리" className="mk-tileset-output">
+    {output && <p role="status" className="caption">바닥 변형 위 {output.variants?.upper ?? 0}장 · 아래 {output.variants?.lower ?? 0}장 · 비율은 바닥 변형에서</p>}
     <div className="light-views mk-view-switch" role="group" aria-label="타일셋 보기"><Button pressed={mode === 'island'} onClick={() => setMode('island')}>이어 붙인 섬</Button><Button pressed={mode === 'sheet'} onClick={() => setMode('sheet')}>타일 모음</Button>{output && <Button pressed={mode === 'variants'} onClick={() => setMode('variants')}>바닥 변형</Button>}{mode === 'island' && harmonized && <Button pressed={showChanges} onClick={() => setShowChanges(!showChanges)}>고친 경계 보기</Button>}</div>
     {mode === 'variants' && output && (output.variants && step && lower && variants
       ? <TilesetVariantReview key={`${view.char}-${step.attempt}-${JSON.stringify(output.variants.weights)}`} gameId={gameId} char={view.char}
           attempt={step.attempt} settings={settings} variants={output.variants} atlas={src} lower={lower} strip={variants} editable={editable}
           side={variantSide ?? (output.variants.upper ? 'upper' : 'lower')} onSide={setVariantSide} />
-      : <p className="caption">{output.variants ? '바닥 변형 그림을 읽을 수 없습니다.' : settings.layout === 16 || settings.variantPatch
-          ? '쓸 수 있는 변형이 없습니다. 기본 타일의 점을 지운 한 장을 손질로 요청하세요.'
-          : '이 견본은 기본 타일을 씁니다.'}</p>)}
+      : output.variants ? <p className="caption">바닥 변형 그림을 읽을 수 없습니다.</p> : <>
+          <NoTilesetVariants side="upper" editable={canRequestVariants} />
+          <NoTilesetVariants side="lower" editable={canRequestVariants} />
+        </>)}
     {mode !== 'variants' && <div className="mk-tileset-canvas">
       {mode === 'island' ? <svg viewBox={`-1 -1 ${iw + 2} ${ih + 2}`} role="img" aria-label="이어 붙인 섬">
         {picture && <image href={picture} width={iw} height={ih} />}

@@ -155,10 +155,11 @@ export function readTilesetVariants(value: unknown): TilesetVariants | null {
 }
 
 export function chooseTilesetVariant(seed: number, x: number, y: number, weights: readonly number[]): number {
-  const { x: xFactor, y: yFactor, mix, shifts: [first, second] } = rules.variants.hash
+  const { x: xFactor, y: yFactor, multipliers: [a, b], shifts: [first, second, third] } = rules.variants.hash
   let hash = seed ^ Math.imul(x, xFactor) ^ Math.imul(y, yFactor)
-  hash = Math.imul(hash ^ (hash >>> first), mix)
-  hash = (hash ^ (hash >>> second)) >>> 0
+  hash = Math.imul(hash ^ (hash >>> first), a)
+  hash = Math.imul(hash ^ (hash >>> second), b)
+  hash = (hash ^ (hash >>> third)) >>> 0
   const total = weights.reduce((sum, weight) => sum + weight, 0)
   let roll = Math.floor(hash / 2 ** 32 * total)
   for (let index = 0; index < weights.length; index++) {

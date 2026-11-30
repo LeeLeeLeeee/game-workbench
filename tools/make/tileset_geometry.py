@@ -49,11 +49,13 @@ def valid_variants(value):
 
 def choose_variant(seed, x, y, weights):
     rule = RULES["variants"]["hash"]
-    first, second = rule["shifts"]
+    a, b = rule["multipliers"]
+    first, second, third = rule["shifts"]
     mask = 2**32 - 1
     value = (seed ^ (x * rule["x"]) ^ (y * rule["y"])) & mask
-    value = ((value ^ (value >> first)) * rule["mix"]) & mask
-    value ^= value >> second
+    value = ((value ^ (value >> first)) * a) & mask
+    value = ((value ^ (value >> second)) * b) & mask
+    value ^= value >> third
     roll = math.floor(value / 2**32 * sum(weights))
     for index, weight in enumerate(weights):
         roll -= weight

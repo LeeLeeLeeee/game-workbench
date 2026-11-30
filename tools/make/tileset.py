@@ -131,7 +131,8 @@ def extra_tiles(sample, tiles, lower, settings, out, colors):
     positions["upper"].extend(px for i, px in enumerate(patch_positions(settings))
                               if 0 < i % size < size - 1 and 0 < i // size < size - 1)
     interior = tile_interior(settings)
-    minimum = variant_minimum(int(interior.sum()))
+    interior_size = int(interior.sum())
+    minimum = variant_minimum(interior_size)
     limit = RULES["variants"]["limit"]
     variants = {}
     for side, base in (("upper", tiles[-1]), ("lower", lower)):
@@ -148,15 +149,22 @@ def extra_tiles(sample, tiles, lower, settings, out, colors):
                     or not finalize.palette_check(colors, strip)["ok"]):
                 return {}, f"{manual.name}의 칸 크기·투명 영역·팔레트를 확인하세요."
             candidates = [strip[:, i * w:(i + 1) * w] for i in range(count)] + candidates
-        accepted = [base]
+        base_colors = base[interior, :3]
+        accepted = []
         for candidate in candidates:
+            candidate_colors = candidate[interior, :3]
+            difference = variant_difference(candidate_colors, base_colors)
+            changed = np.count_nonzero(np.any(candidate_colors != base_colors, axis=-1))
+            if difference < minimum or changed * 2 > interior_size:
+                continue
+            if any(variant_difference(candidate_colors, old[interior, :3]) < minimum for old in accepted):
+                continue
             tile = base.copy()
             tile[interior] = candidate[interior]
-            if all(variant_difference(tile[interior, :3], old[interior, :3]) >= minimum for old in accepted):
-                accepted.append(tile)
-                if len(accepted) == limit + 1:
-                    break
-        variants[side] = accepted[1:]
+            accepted.append(tile)
+            if len(accepted) == limit:
+                break
+        variants[side] = accepted
     return variants, None
 
 

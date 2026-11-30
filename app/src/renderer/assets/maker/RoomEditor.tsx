@@ -1061,7 +1061,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {initial.wallSetProblems.map((message) => <p className="room-tool-hint" key={message}>{message}</p>)}
           </> : tool === 'terrain' ? <>
           <h2>지형</h2>
-          {canShuffleGround && <Button onClick={() => edit({ ...map, seed: (map.seed + 1) >>> 0 })}>다시 섞기</Button>}
+          {canShuffleGround && <Button onClick={() => edit({ ...map, seed: (map.seed + 1) >>> 0 })}>바닥 무늬 다시 섞기</Button>}
           {map.terrains.map((entry, i) => <div className="room-terrain" key={entry.id}>
             <Button aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); chooseTool('terrain') }}>
               <span className="room-swatch" style={{ backgroundColor: entry.color }} />{mapTerrainName(entry, i)}

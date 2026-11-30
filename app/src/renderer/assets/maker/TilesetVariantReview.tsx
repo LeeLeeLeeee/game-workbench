@@ -7,6 +7,12 @@ const SIDES = { upper: '위 재질', lower: '아래 재질' } as const
 const SIZE: MapSettings['size'] = [16, 12]
 const PREVIEW_SEED = 1
 
+export function NoTilesetVariants({ side, editable }: { side: TilesetSide; editable: boolean }) {
+  return <p className="caption">{SIDES[side]} 변형 0장. {editable
+    ? <>‘고칠 점’에 ‘점을 지운 {SIDES[side]} 바닥 한 장’을 적고 ‘이유만 적고 다시 요청’을 누르세요.</>
+    : '기본 타일을 씁니다.'}</p>
+}
+
 interface Props {
   gameId: string
   char: string
@@ -57,6 +63,7 @@ export function TilesetVariantReview({ gameId, char, attempt, settings, variants
     <div className="light-views mk-view-switch" role="group" aria-label="재질 고르기">
       {(['upper', 'lower'] as const).map((value) => <Button key={value} pressed={side === value} onClick={() => onSide(value)}>{SIDES[value]}</Button>)}
     </div>
+    {variants[side] === 0 && <NoTilesetVariants side={side} editable={editable} />}
     <div className="mk-tileset-canvas">
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${SIDES[side]} 16×12칸 미리보기`}>
         <defs>

@@ -18,7 +18,7 @@ import tileset
 from kinds import finalize
 from conftest import MAKE, PROP_FIXTURE, read
 from tileset_samples import paint, reference_harmonize
-from tileset_geometry import ISLAND, RULES, alpha_check, canvas, entries, island_size, mask_at, neighbour_pairs, normalize_blob, patch_positions, position, sample_mask, tile_mask, tile_size, valid_fix, valid_settings
+from tileset_geometry import ISLAND, RULES, alpha_check, canvas, choose_variant, entries, island_size, mask_at, neighbour_pairs, normalize_blob, patch_positions, position, sample_mask, tile_mask, tile_size, valid_fix, valid_settings
 
 NOW = "2026-11-05T12:00:00.000Z"
 SETTINGS = {"tileSize": 16, "layout": 16, "view": "side", "upper": {"source": "words", "description": "grass"}, "lower": {"source": "words", "description": "dirt"}}
@@ -1107,3 +1107,37 @@ def test_finish_exports_distinct_pure_tiles_with_base_edges_and_saves_weights(ti
     assert tileset.variant_metadata(d / "05-tileset", variants, strip)["weights"] == edit["weights"]
     with pytest.raises(status.Stop, match="저장된 비율이 바뀌었습니다"):
         tileset.save_weights(d, edit)
+
+
+def test_consecutive_seeds_choose_independent_patterns():
+    weights = [1] * 5
+    patterns = [[choose_variant(seed, x, y, weights) for y in range(12) for x in range(16)]
+                for seed in (1, 2, 3)]
+    for a, b in ((0, 1), (0, 2), (1, 2)):
+        same = sum(left == right for left, right in zip(patterns[a], patterns[b])) / 192
+        assert abs(same - 1 / len(weights)) < 0.08
+
+
+def test_variants_discard_tiles_that_change_more_than_half_the_interior(tmp_path):
+    w, h = tile_size(SETTINGS)
+    base_color = (16, 16, 16, 255)
+    base_tile = np.empty((h, w, 4), np.uint8)
+    base_tile[:] = base_color
+    sample = np.empty((*sample_mask(SETTINGS).shape, 4), np.uint8)
+    sample[:] = base_color
+    interior = np.argwhere(tileset.tile_interior(SETTINGS))
+    half = len(interior) // 2
+
+    def change(points):
+        tile = base_tile.copy()
+        tile[tuple(points.T)] = (160, 48, 48, 255)
+        return tile
+
+    over_half = change(interior[:half + 1])
+    exactly_half = change(interior[half:])
+    Image.fromarray(np.concatenate((over_half, exactly_half), axis=1)).save(tmp_path / "upper-variants.png")
+    variants, error = tileset.extra_tiles(sample, [base_tile], base_tile, SETTINGS, tmp_path, COLORS)
+
+    assert error is None
+    assert len(variants["upper"]) == 1 and not variants["lower"]
+    np.testing.assert_array_equal(variants["upper"][0], exactly_half)

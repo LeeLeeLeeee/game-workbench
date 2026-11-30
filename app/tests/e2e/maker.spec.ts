@@ -3025,13 +3025,13 @@ test('타일셋 마무리: island seams, bitmask hover, pointer and keyboard fix
     }
   }
   const output: TilesetOutput = { version: 1, layout: 47, tileSize: 24, view: 'quarter', tileWidth: w, tileHeight: h, columns: 8, tiles: entries, pairs: 392, mismatches, harmonized: { changedPixels: 1 },
-    variants: { file: 'variants.png', upper: 1, lower: 1, weights: { upper: [1, 1], lower: [1, 1] } } }
+    variants: { file: 'variants.png', upper: 0, lower: 1, weights: { upper: [1], lower: [1, 1] } } }
   mkdirSync(join(dir, '04-touch'), { recursive: true })
   mkdirSync(join(dir, '05-tileset/review'), { recursive: true })
   writeFileSync(join(dir, '04-touch/base.png'), PNG.sync.write(island))
   writeFileSync(join(dir, 'tiles.png'), PNG.sync.write(atlas))
   writeFileSync(join(dir, 'lower.png'), PNG.sync.write(new PNG({ width: w, height: h })))
-  writeFileSync(join(dir, 'variants.png'), PNG.sync.write(new PNG({ width: 2 * w, height: h })))
+  writeFileSync(join(dir, 'variants.png'), PNG.sync.write(new PNG({ width: w, height: h })))
   writeFileSync(join(dir, 'tiles.aseprite'), emptyAseprite())
   writeFileSync(join(dir, '05-tileset/review/island.png'), PNG.sync.write(island))
   const changed = PNG.sync.read(PNG.sync.write(island))
@@ -3070,9 +3070,16 @@ test('타일셋 마무리: island seams, bitmask hover, pointer and keyboard fix
   await expect(page.getByRole('group', { name: '바탕', exact: true })).toHaveCount(0)
   // 다시 요청 is the side panel's foot (2026-11-25); with a fix to send its reason-only button is this one.
   await expectCompactReview(picture, '이유만 적고 다시 요청')
+  await expect(result.getByText('바닥 변형 위 0장 · 아래 1장 · 비율은 바닥 변형에서', { exact: true })).toBeVisible()
   await result.getByRole('button', { name: '바닥 변형', exact: true }).click()
   const variants = result.getByRole('region', { name: '바닥 변형 비율과 미리보기' })
+  await variants.getByRole('button', { name: '위 재질', exact: true }).click()
+  const zeroGuide = variants.getByText('위 재질 변형 0장. ‘고칠 점’에 ‘점을 지운 위 재질 바닥 한 장’을 적고 ‘이유만 적고 다시 요청’을 누르세요.', { exact: true })
+  await expect(zeroGuide).toBeVisible()
+  await expect(page.getByLabel('고칠 점 (선택)', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '이유만 적고 다시 요청', exact: true })).toBeVisible()
   await variants.getByRole('button', { name: '아래 재질', exact: true }).click()
+  await expect(zeroGuide).toHaveCount(0)
   const preview = variants.getByRole('img', { name: '아래 재질 16×12칸 미리보기' })
   const mixed = preview.locator('use')
   await expect(mixed).toHaveCount(192)
@@ -3086,7 +3093,7 @@ test('타일셋 마무리: island seams, bitmask hover, pointer and keyboard fix
   await expect(saveWeights).toBeDisabled()
   await basicWeight.fill('2')
   await saveWeights.click()
-  await expect.poll(() => JSON.parse(readFileSync(join(dir, 'tileset.json'), 'utf8')).variants.weights).toEqual({ upper: [1, 1], lower: [2, 0] })
+  await expect.poll(() => JSON.parse(readFileSync(join(dir, 'tileset.json'), 'utf8')).variants.weights).toEqual({ upper: [1], lower: [2, 0] })
   await expect(variants.getByRole('button', { name: '아래 재질', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(extraWeight).toHaveValue('0')
   if (output.variants) output.variants.weights.lower = [2, 0]
