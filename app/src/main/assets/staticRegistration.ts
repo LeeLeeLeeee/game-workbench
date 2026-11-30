@@ -188,7 +188,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         let data: unknown
         try { data = JSON.parse(bytes.toString('utf8')) } catch { continue }
         const reason = unsupportedMapVersion(data)
-        if (reason) throw new Error(reason)
+        if (reason) return { preview: { ...preview, reason, nextAction: 'update-workbench' } }
       }
     }
     const previous = 'record' in state ? state.record : undefined

@@ -117,6 +117,8 @@ test('opens a version 3 room in read-only mode without rewriting the game map', 
   await card('registered', legacyRoom).click()
   await page.getByRole('tab', { name: '방 편집', exact: true }).click()
   await expect(room().getByRole('status')).toContainText('지원하지 않는 맵 형식(3판)')
+  await expect(room().getByRole('status')).toContainText('이 Workbench가 읽을 수 있는 형식보다 새롭습니다.')
+  await expect(room().getByRole('status')).toContainText('이 방 형식을 지원하는 최신 Workbench로 업데이트한 뒤 방을 다시 여세요.')
   await expect(room().getByRole('img', { name: '저장된 방 미리보기' })).toBeVisible()
   await expect(roomCanvas()).toHaveCount(0)
   await expect(republish()).toHaveCount(0)

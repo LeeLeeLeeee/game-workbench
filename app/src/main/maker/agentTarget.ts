@@ -79,6 +79,10 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   if (registration?.state === 'recovery-needed') {
     return entry(stopped(target, title, registration.reason ?? '중단된 등록 작업이 있습니다', '등록 일지를 확인하고 복원하세요', run, updatedAt), kind)
   }
+  if (registration?.nextAction === 'update-workbench' && registration.reason) {
+    const reason = registration.reason
+    return entry({ ...item(target, 'stopped', title, reason, run, updatedAt), short: '막힘', blockedReason: reason }, kind)
+  }
   const materials = registeredRoom && view.spec.kind === 'map' ? installedRoomMaterialChanges(game, char, view.spec.map) : []
   const materialNotice = materials.length ? roomMaterialNotice(materials) : null
   const needsMaterials = materialNotice ? entry(item(target, 'review', title,

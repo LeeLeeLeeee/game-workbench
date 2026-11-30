@@ -142,10 +142,15 @@ def test_unknown_map_version_keeps_files_byte_for_byte(map_dir, source, capsys):
         paths.append(installed)
     before = [path.read_bytes() for path in paths]
     assert map_tool.run(map_dir, no_props=True) == 1
-    assert "지원하지 않는 맵 형식(3판)" in capsys.readouterr().out
+    guidance = "이 방 형식을 지원하는 최신 Workbench로 업데이트한 뒤 방을 다시 여세요."
+    message = capsys.readouterr().out
+    assert "지원하지 않는 맵 형식(3판)" in message
+    assert guidance in message
     assert [path.read_bytes() for path in paths] == before
 
-    assert "지원하지 않는 맵 형식(3판)" in status.prepare(map_dir)["stop"]
+    stop = status.prepare(map_dir)["stop"]
+    assert "지원하지 않는 맵 형식(3판)" in stop
+    assert guidance in stop
     assert [path.read_bytes() for path in paths] == before
 
 

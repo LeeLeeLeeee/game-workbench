@@ -67,13 +67,17 @@ it.each(['work', 'maker', 'game'] as const)('preserves a version 3 room in the %
   writeFileSync(paths[source], JSON.stringify(newer, null, 4) + '\n')
   const bytes = Object.values(paths).map((path) => readFileSync(path))
   const reason = '지원하지 않는 맵 형식(3판)'
-  const message = expect.stringContaining(reason)
+  const guidance = '이 방 형식을 지원하는 최신 Workbench로 업데이트한 뒤 방을 다시 여세요.'
+  const message = expect.stringContaining(guidance)
   expect(() => openRoom(game, name)).toThrow(reason)
   expect(saveRoom(game, name, randomUUID(), published.room.revision, confirmed, false)).toMatchObject({ ok: false, message, draft: '' })
   expect(publishRoom(game, name, published.room.revision)).toMatchObject({ ok: false, message })
   expect(makeRoomScene(game, name, published.room.revision, resolve('../godot/addons/workbench_play'))).toMatchObject({ ok: false, message })
-  expect(registrationPreview(game, name)).toMatchObject({ state: 'blocked', reason: message })
+  expect(registrationPreview(game, name)).toMatchObject({ state: 'blocked', reason: message, nextAction: 'update-workbench' })
   expect(registerMake(game, name)).toMatchObject({ ok: false, message })
+  const todo = makeEntries('g', game, () => null, new Date().toISOString(), false, () => null).find((entry) => entry.char === name)
+  expect(todo).toMatchObject({ place: 'todo', item: { group: 'stopped', short: '막힘', task: message } })
+  expect(todo?.item?.task).not.toContain('등록 미리보기에서 경로를 확인하세요')
   expect(Object.values(paths).map((path) => readFileSync(path))).toEqual(bytes)
 })
 
