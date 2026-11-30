@@ -8,7 +8,7 @@ import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
 import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
-import { ROOM_LIGHT_API } from '../../shared/maker/roomLight'
+import { ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
 import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomPreview, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, usedWallNames } from '../../shared/maker/roomWalls'
 import { renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
@@ -796,7 +796,8 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
       const { image, missingTilesets, junctions } = renderRoomGround(room.settings, map, sets)
       const sprites = roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets))
-      const preview = roomPreview(shadeRoomGround(image, map, room.props, sprites), sprites)
+      // The saved picture shows the outside floor and the lights like the stage (W6-B review P2-6).
+      const preview = roomLitPreview(shadeRoomGround(image, map, room.props, sprites), image, map, sprites)
       const staging = mkdtempSync(files.inMaker('.room-output-'))
       try {
         writePng(join(staging, 'map-ground.png'), image)

@@ -7,7 +7,7 @@ import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
 import { roomPreview, roomSprites, type RoomPlacement, type RoomSnapshot } from '../../src/shared/maker/room'
 import { roomImage, type RoomImage } from '../../src/shared/maker/roomGround'
-import { lightRoomImage, roomLights, roomOutsideFloor } from '../../src/shared/maker/roomLight'
+import { lightRoomImage, lightRoomSprite, roomLights, roomOutsideFloor } from '../../src/shared/maker/roomLight'
 
 const app = join(__dirname, '../..')
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
@@ -119,7 +119,7 @@ test('the room stage and Godot light a dim room around a light prop alike', asyn
     const sprites = roomSprites(map, props, actors)
     const lights = roomLights(sprites)
     expect(lights).toHaveLength(1)
-    const lit = sprites.map((sprite) => ({ ...sprite, prop: { ...sprite.prop, image: lightRoomImage(sprite.prop.image, sprite.x, sprite.y, lights, 50, sprite.width / sprite.prop.image.width) } }))
+    const lit = sprites.map((sprite) => ({ ...sprite, prop: { ...sprite.prop, image: lightRoomSprite(sprite.prop.image, sprite.x, sprite.y, sprite.width, sprite.height, lights, 50) } }))
     const stage = roomPreview(lightRoomImage(roomOutsideFloor(ground, map), 0, 0, lights, 50), lit).image
     const actual = await capture(game)
     expect([actual.width, actual.height]).toEqual([stage.width, stage.height])
@@ -144,6 +144,37 @@ test('the room stage and Godot light a dim room around a light prop alike', asyn
     expect(hidden(fx, fy) || (fx >= lampSprite.x && fx < lampSprite.x + 16)).toBe(false)
     expect(at(stage, fx, fy)).toBeGreaterThan(at(dim, fx, fy) + 10)
     expect(hidden(hero.x + 2, hero.y + 12)).toBe(true)
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})
+
+test('a lamp placed at twice its size and a lit door frame light the room the same in the stage and Godot', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  const ground = diamondGround()
+  const actor = filled(12, 24, [145, 180, 100, 255])
+  const lamp = filled(16, 40, [180, 100, 60, 255])
+  const meta = { anchor: [8, 40], footprint: [1, 1], light: { color: '#ffc773', radius: 32, at: [8, 6] } }
+  const map: RoomPlacement = { ...baseMap, brightness: 40, props: [{ name: 'lamp', x: 9, y: 10, order: 1, scale: 2 }],
+    exits: [{ id: 'door', cell: [12, 2], frame: 'lamp' }] }
+  const game = makeGame(map, ground, actor, { lamp: { image: lamp, meta } })
+  try {
+    const actors: RoomSnapshot['actors'] = { hero: { anchor: [6, 24], file: 'res://hero.png', image: actor, visibleBounds: { left: 0, right: 12, height: 24 } } }
+    const props: RoomSnapshot['props'] = { lamp: { image: lamp, footprint: [1, 1], anchor: [8, 40], light: meta.light as never } }
+    const sprites = roomSprites(map, props, actors)
+    const lights = roomLights(sprites)
+    expect(lights).toHaveLength(2)
+    const lit = sprites.map((sprite) => ({ ...sprite, prop: { ...sprite.prop, image: lightRoomSprite(sprite.prop.image, sprite.x, sprite.y, sprite.width, sprite.height, lights, 40) } }))
+    const stage = roomPreview(lightRoomImage(roomOutsideFloor(ground, map), 0, 0, lights, 40), lit).image
+    const actual = await capture(game)
+    expect([actual.width, actual.height]).toEqual([stage.width, stage.height])
+    let worst = 0, differ = 0
+    for (let i = 0; i < stage.data.length; i++) {
+      const gap = Math.abs(actual.data[i] - stage.data[i])
+      worst = Math.max(worst, gap)
+      if (gap > 0) differ++
+    }
+    expect(worst, `${differ} channels differ`).toBeLessThanOrEqual(1)
   } finally {
     rmSync(game, { recursive: true, force: true })
   }

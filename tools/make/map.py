@@ -29,6 +29,16 @@ from tileset_geometry import RULES, entries as tile_entries, material_id, tile_s
 STEP = "05-map"
 
 
+def prop_light_entry(meta):
+    """The light of a light-giving prop (prop.json "light"), for the room preview; nothing for other props."""
+    light = meta.get("light") if isinstance(meta, dict) else None
+    if (isinstance(light, dict) and isinstance(light.get("color"), str) and re.fullmatch(r"#[0-9a-fA-F]{6}", light["color"])
+            and type(light.get("radius")) in (int, float) and light["radius"] > 0
+            and isinstance(light.get("at"), list) and len(light["at"]) == 2 and all(type(n) is int for n in light["at"])):
+        return {"light": light}
+    return {}
+
+
 def read_layout(path, label="배치 파일"):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -110,7 +120,7 @@ def resources(d, s, *, tile_hashes=None):
         from prop_geometry import canvas
         if image.size != tuple(canvas(prop)):
             raise ValueError(f"{name}: 프롭 그림 크기가 다릅니다.")
-        props[name] = {"image": image, "anchor": meta["anchor"], "footprint": meta["footprint"]}
+        props[name] = {"image": image, "anchor": meta["anchor"], "footprint": meta["footprint"], **prop_light_entry(meta)}
     return list(terrains.values()), sets, props, inputs
 
 
@@ -147,7 +157,7 @@ def registered_props(d, s, paths, maker_props, frames=()):
                 or (meta.get("tileSize") != s["tileSize"] and not legacy_size)):
             raise ValueError(f"{name}: 등록한 프롭의 타일 크기·기준점을 다시 확인하세요.")
         with Image.open(image_file) as file:
-            result[name] = {"image": file.convert("RGBA"), "anchor": anchor, "footprint": footprint}
+            result[name] = {"image": file.convert("RGBA"), "anchor": anchor, "footprint": footprint, **prop_light_entry(meta)}
     return result
 
 
@@ -511,7 +521,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 palette = [color.lower() for color in spec["criteria"]["palette"]["colors"]] or game_palette(d.resolve().parents[2])
             preview, geometry = render_preview(s, ground, layout["props"], placed_props, sprites,
                                                actor_sprites(s, actors, actor_images, feet), palette,
-                                               (actor["at"] for actor in actors if actor["asset"] in actor_images))
+                                               (actor["at"] for actor in actors if actor["asset"] in actor_images),
+                                               layout.get("brightness", 100))
             if missing_actors := sorted({actor["asset"] for actor in actors} - actor_images.keys()):
                 summary += f" · 캐릭터 그림을 읽을 수 없습니다. {', '.join(missing_actors)}"
             if fallbacks:

@@ -1,7 +1,11 @@
 """Map colour sampling, terrain classification and tile-grid geometry. No sprite cleanup."""
 import copy
+import json
 import math
 import re
+from pathlib import Path
+
+import numpy as np
 
 from shadow import shade_ground, shadow_stamp
 from tileset_geometry import RULES, normalize_blob, tile_mask, tile_size
@@ -94,6 +98,9 @@ def valid_v2(s, layout, ids, in_map):
         return False
     feet = layout.get("feet")
     if not isinstance(feet, dict) or not all(asset_name(name) and pair(at) for name, at in feet.items()) or type(layout.get("seed")) is not int:
+        return False
+    # Room brightness in percent, as map.ts checks it; a missing field is 100.
+    if "brightness" in layout and not (type(layout["brightness"]) is int and 10 <= layout["brightness"] <= 100):
         return False
     marks = ".#=" if s["view"] == "side" else ".#"
     rendered = layout.get("pass")
@@ -420,11 +427,60 @@ def actor_sprites(s, placements, actors, feet):
         yield order, math.floor(x - ax * scale + .5), math.floor(y - ay * scale + .5), scaled_sprite(actor["image"], scale)
 
 
-def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), palette=(), actor_feet=()):
+LIGHT_RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/maker/roomLightRules.json").read_text(encoding="utf-8"))
+
+
+def _round(value):
+    """JavaScript's Math.round, so the preview matches the app stage (roomLight.ts)."""
+    return np.floor(value + 0.5)
+
+
+def outside_floor(stage, ground, s, left, top, width, height):
+    """roomOutsideFloor over a preview rectangle: the floor, 42% darker, in the eight rooms around a quarter room."""
+    from PIL import Image
+    image = Image.new("RGBA", (width, height))
+    if s["view"] == "quarter":
+        array = np.asarray(ground.convert("RGBA")).astype(np.float64)
+        array[..., :3] = _round(array[..., :3] * LIGHT_RULES["outsideFloor"])
+        dark = Image.fromarray(array.astype(np.uint8), "RGBA")
+        cols, rows = s["size"]
+        half, quarter = s["tileSize"] / 2, s["tileSize"] / 4
+        for i in (-1, 0, 1):
+            for j in (-1, 0, 1):
+                if i or j:
+                    x, y = int(i * cols * half - j * rows * half), int(i * cols * quarter + j * rows * quarter)
+                    image.alpha_composite(dark, dest=(max(0, x - left), max(0, y - top)),
+                                          source=(max(0, left - x), max(0, top - y)))
+    image.alpha_composite(stage, dest=(-left, -top))
+    return image
+
+
+def light_image(image, left, top, lights, brightness):
+    """lightRoomImage: brightness + Σ light colour × energy × attenuation on a flat quarter-view ellipse."""
+    from PIL import Image
+    if brightness == 100 and not lights:
+        return image
+    data = np.asarray(image.convert("RGBA")).astype(np.float64)
+    height, width = data.shape[:2]
+    total = np.full((height, width, 3), brightness / 100, np.float32)
+    flatten = LIGHT_RULES["lightFlatten"]
+    ys, xs = np.mgrid[0:height, 0:width]
+    for (lx, ly), color, radius in lights:
+        reach = radius - 0.5
+        distance = np.hypot(left + xs + 0.5 - lx, (top + ys + 0.5 - ly) / flatten)
+        att = _round(np.clip(1 - distance / reach, 0, 1) * 255) / 255
+        total += (np.asarray(color)[None, None, :] * att[..., None]).astype(np.float64)
+    lit = data.copy()
+    lit[..., :3] = _round(255 * np.clip(data[..., :3] / 255 * total.astype(np.float64), 0, 1))
+    lit[data[..., 3] == 0] = 0
+    return Image.fromarray(lit.astype(np.uint8), "RGBA")
+
+
+def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), palette=(), actor_feet=(), brightness=100):
     from PIL import Image
     size = ground.size
     sprites = list(extra_sprites)
-    shadows, stamps = [], {}
+    shadows, stamps, lights = [], {}, []
     for index, p in enumerate(placements):
         prop = props[p["name"]]
         px, py = prop_position(s, p, prop)
@@ -441,8 +497,14 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), pa
                 stamps[footprint] = shadow_stamp(s["tileSize"], footprint)
             dimensions, (sx, sy), mask = stamps[footprint]
             shadows.append((dimensions, mask, math.floor(px + ax + dx + .5) + sx, math.floor(sort_y + .5) + sy))
-        sprites.append((order, math.floor(px + dx + ax * (1 - scale) + .5),
-                        math.floor(py + dy + ay * (1 - scale) + .5), image))
+        sprite_x, sprite_y = math.floor(px + dx + ax * (1 - scale) + .5), math.floor(py + dy + ay * (1 - scale) + .5)
+        sprites.append((order, sprite_x, sprite_y, image))
+        light = prop.get("light")
+        if s["view"] == "quarter" and light:
+            rgb = [int(light["color"][k:k + 2], 16) / 255 * LIGHT_RULES["lightEnergy"] for k in (1, 3, 5)]
+            # The stage puts the light at the scaled picture's point (roomLights), not the 1× one.
+            factor = image.width / prop["image"].width
+            lights.append(((sprite_x + light["at"][0] * factor, sprite_y + light["at"][1] * factor), rgb, light["radius"]))
     if s["view"] == "quarter" and palette:
         dimensions, (sx, sy), mask = stamps.get((1, 1)) or shadow_stamp(s["tileSize"], (1, 1))
         shadows.extend((dimensions, mask, math.floor(x + .5) + sx, math.floor(y + .5) + sy) for x, y in actor_feet)
@@ -451,10 +513,16 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), pa
     top = min([0, *(y for _, _, y, _ in sprites)])
     right = max([size[0], *(x + img.width for _, x, _, img in sprites)])
     bottom = max([size[1], *(y + img.height for _, _, y, img in sprites)])
-    preview = Image.new("RGBA", (right - left, bottom - top))
-    preview.paste(shade_ground(ground, shadows, palette), (-left, -top))
+    if s["view"] != "quarter":
+        brightness, lights = 100, []
+    shaded = shade_ground(ground, shadows, palette)
+    if s["view"] == "quarter":
+        preview = light_image(outside_floor(shaded, ground, s, left, top, right - left, bottom - top), left, top, lights, brightness)
+    else:
+        preview = Image.new("RGBA", (right - left, bottom - top))
+        preview.paste(shaded, (-left, -top))
     for _, x, y, image in sorted(sprites, key=lambda v: v[0]):
-        preview.alpha_composite(image, (x - left, y - top))
+        preview.alpha_composite(light_image(image, x, y, lights, brightness), (x - left, y - top))
     return preview, {"size": list(preview.size), "origin": [-left, -top]}
 
 

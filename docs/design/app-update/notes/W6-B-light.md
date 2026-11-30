@@ -162,3 +162,25 @@ P2-2(등록 검사, `staticRegistration.ts`)는 리드 조정대로 C가 함. �
 **테스트.** `python3 -m pytest -q tools/make/tests/test_prop.py` → 65 통과(새: 요청에 빛이 없던 소품을 마무리에서 켜고 빛 자리를 옮김, 충돌 영역만 다시 고쳐도 빛과 자리가 남음, 끄면 `light`가 빠짐). `npx playwright test maker.spec.ts -g "프롭" --grep-invert "gym:"` → 4 통과. `npm run typecheck` 통과.
 
 **손댄 파일.** `tools/make/status.py`, `prop.py`, `prop_geometry.py`, `tools/make/tests/test_prop.py`, `app/src/shared/maker/prop.ts`, `app/src/renderer/assets/maker/PropOutput.tsx`, 이 노트.
+
+# W6-B 리뷰 고침 4 · 미리보기, 문틀 빛, 배율, 속도, 밝기 값, 방 밖 범위(P2-6, P2-8, P2-9, P2-10, P2-11, P3-1, P3-2)
+
+**다른 줄 범위, 리드 병합 때 맞춤:** `tools/make/map.py`(프롭 정보에 `light`, `render_preview`에 밝기), `tools/make/map_geometry.py`(밝기 검사, 미리보기의 방 밖 바닥과 빛), `app/src/main/maker/roomEditor.ts`(게임에 넣기의 미리보기 PNG 한 줄).
+
+**바꾼 것.**
+- P2-6: 저장 미리보기(`map-preview.png`)가 무대와 같은 순서로 그림: 그림자 진 바닥 밑에 방 밖 바닥, 층마다 빛, 그 위에 그림. 앱 등록 경로는 `roomLitPreview`(새, `roomLight.ts`), Python은 `map_geometry.outside_floor`, `light_image`. 둘이 픽셀까지 같은지 vitest가 Python을 불러 확인. 옛 방의 "등록된 방 그림" 보기는 밝기가 100이 아니거나 빛 프롭이 있으면 쓰지 않고 무대를 보임. Python 미리보기는 출구 문틀의 빛은 그리지 않음(남은 것).
+- P2-8: 앱 `roomLights`가 지금 보이는 문틀(`exit`)의 빛도 셈. `map.gd`의 `set_exit_open`이 문틀을 바꿀 때 그 문틀의 빛을 지우고 새로 만듦(`_add_light`가 만든 노드를 돌려줌).
+- P2-9: 배율을 바꾼 프롭은 무대가 화면 크기로 늘린 그림의 픽셀마다 빛을 계산(`lightRoomSprite`).
+- P2-10: `lightRoomImage`가 빛마다 그 타원을 감싼 상자 안만 돌고, 방 밖 바닥은 빛과 따로 기억(`outsideGround`). 1024×512 바닥, 빛 16개: 5번 가운데값 17.7ms(리뷰 측정 170ms).
+- P2-11: Python `valid_v2`가 `brightness`를 10–100 정수로 검사.
+- P3-1: 방 밝기 목록이 10%까지, 그리고 지금 값(예: 55%)을 함께 보임.
+- P3-2: 무대 위 여백에도 방 밖 바닥(빛 포함)을 그림. Godot은 방 밖 바닥을 켜면 카메라 범위를 아래로 한 칸 × 0.75(32px 칸이면 24px) 늘림. README.
+
+**테스트.**
+- `npx playwright test room-light.spec.ts` → 3 통과(새: 2배 램프와 빛 내는 문틀이 앱과 Godot에서 1/255 안).
+- `npx vitest run tests/unit/room-light.test.ts tests/unit/room-editor.test.ts tests/unit/map-v2.test.ts` → 72 통과(새: 문틀 빛, 앱·Python 미리보기 픽셀 일치).
+- `npx electron-vite build && npx playwright test room-editor.spec.ts room-light.spec.ts room-silhouette.spec.ts room-shadow.spec.ts --grep-invert "gym:"` → 36 통과, 0 실패, 1 건너뜀(`room-editor.spec.ts:205`, `WB_REGISTRATION_GAMES=1`).
+- `npx vitest run --exclude "**/gym-*"` → 1939 통과, 2 실패, 182 건너뜀. 실패 둘은 범위 밖: `agent-launch.test.ts`(이번 변경을 stash로 빼도 실패), `codex-agent-output.test.ts`의 3만 줄 스트레스(따로 돌리면 통과, 시간에 흔들림).
+- `python3 -m pytest -q tools/make/tests --deselect tools/make/tests/test_bench_parts.py` → 752 통과, 1 실패였던 `test_shadow.py`의 미리보기 시험은 바닥을 실제 방처럼 마름모로 바꿔 통과(사각형 바닥이면 방 밖 바닥 복사본이 구멍을 메움). `test_bench_parts.py`는 기존 실패.
+
+**손댄 파일.** `godot/addons/workbench_play/map.gd`, `README.md`, `app/src/shared/maker/roomLight.ts`, `app/src/renderer/assets/maker/RoomEditor.tsx`, `app/src/main/maker/roomEditor.ts`, `tools/make/map.py`, `map_geometry.py`, 시험 `app/tests/unit/room-light.test.ts`, `app/tests/e2e/room-light.spec.ts`, `tools/make/tests/test_shadow.py`, 이 노트.

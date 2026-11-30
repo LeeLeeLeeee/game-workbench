@@ -3,10 +3,10 @@ import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, 
 import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
-import { renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
+import { renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
 import { shadeRoomGround } from '../../../shared/maker/shadow'
-import { lightRoomImage, roomLights, roomOutsideFloor } from '../../../shared/maker/roomLight'
+import { lightRoomImage, lightRoomSprite, roomLights, roomOutsideFloor } from '../../../shared/maker/roomLight'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, ViewBar } from '../../ui'
@@ -90,8 +90,8 @@ interface EditorProps {
   onRoomCreated?: (name: string) => void
 }
 
-/** 100% is the room as drawn. Light props show best around 50%. */
-const ROOM_BRIGHTNESS = [100, 90, 80, 70, 60, 50, 40, 30, 20]
+/** 100% is the room as drawn. Light props show best around 50%. map.json allows any whole percent from 10. */
+const ROOM_BRIGHTNESS = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10]
 
 export function RoomEditor(props: EditorProps) {
   const { gameId, name, title, onBack, backLabel = '에셋', tabs, actions } = props
@@ -232,7 +232,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const editablePlacements = tool === 'place' || tool === 'exit'
   const showOriginal = !editablePlacements && tool !== 'wall' && useOriginalGround && initial.originalPreview &&
     initial.originalPreviewMatchesPlacement && map.walls === initial.placement.walls && map.wallPieces === initial.placement.wallPieces &&
-    map.props === initial.placement.props && map.actors.length === 0 && map.exits.length === 0
+    map.props === initial.placement.props && map.actors.length === 0 && map.exits.length === 0 &&
+    // The registered picture has no lights: a dimmed or lit room shows the stage instead.
+    (map.brightness ?? 100) === 100 && !map.props.some(({ name }) => initial.props[name]?.light)
   const wallSprites = useMemo(() => roomWallSprites({ ...initial.placement, walls: map.walls, wallPieces: map.wallPieces },
     initial.wallSets), [initial.placement, initial.wallSets, map.walls, map.wallPieces])
   const wallFallbacks = useMemo(() => roomWallFallbacks({ walls: map.walls, wallPieces: map.wallPieces, exits: map.exits },
@@ -824,12 +826,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     [background, transient, initial.props, displayed])
   const brightness = map.view === 'quarter' ? map.brightness ?? 100 : 100
   const stageLights = useMemo(() => map.view === 'quarter' ? roomLights(displayed) : [], [map.view, displayed])
-  const stageGround = useMemo(() => lightRoomImage(roomOutsideFloor(shadedGround, map, background), 0, 0, stageLights, brightness),
-    [shadedGround, map.view, map.size, map.tileSize, background, stageLights, brightness])
-  const stageImages = useMemo(() => displayed.map(({ prop, x, y, width }) =>
-    lightRoomImage(prop.image, x, y, stageLights, brightness, width / prop.image.width)), [displayed, stageLights, brightness])
+  const outsideGround = useMemo(() => roomOutsideFloor(shadedGround, map, background),
+    [shadedGround, map.view, map.size, map.tileSize, background]) // outside copies do not depend on the lights
+  const stageGround = useMemo(() => lightRoomImage(outsideGround, 0, 0, stageLights, brightness), [outsideGround, stageLights, brightness])
+  const stageImages = useMemo(() => displayed.map(({ prop, x, y, width, height }) =>
+    lightRoomSprite(prop.image, x, y, width, height, stageLights, brightness)), [displayed, stageLights, brightness])
   const highlight = ghost?.selected ?? (moving ? drag?.item : item)
   const referenceHeight = tool === 'place' ? initial.characterReferenceHeight : undefined
+  // The pad above the board shows the outside floor too, as Godot does above the room.
+  const padTop = Math.ceil(Math.max(40 / zoom, tallestWall, referenceHeight ?? 0))
+  const stageMargin = useMemo(() => map.view === 'quarter'
+    ? lightRoomImage(roomOutsideFloor(roomImage(1, 1), map, background, 0, -padTop, background.width, padTop), 0, -padTop, stageLights, brightness)
+    : null, [map.view, map.size, map.tileSize, background, padTop, stageLights, brightness])
   const guideActor = referenceHeight !== undefined && highlight?.kind === 'actor' ? transient.actors[highlight.index] : undefined
   const guideSprite = guideActor && displayed.find((sprite) => sprite.kind === 'actor' && sprite.index === highlight?.index)
   const guideBounds = guideActor && initial.actors[guideActor.asset]?.visibleBounds
@@ -999,7 +1007,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         const { brightness: _, ...rest } = map
         const value = Number(event.target.value)
         updatePlacement(value === 100 ? rest : { ...rest, brightness: value })
-      }}>{ROOM_BRIGHTNESS.map((level) => <option key={level} value={level}>{level}%</option>)}</select></label>}
+      }}>{[...new Set([...ROOM_BRIGHTNESS, brightness])].sort((a, b) => b - a)
+        .map((level) => <option key={level} value={level}>{level}%</option>)}</select></label>}
       <label>배율 <select value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
         {zoomLevels.map((level) => <option key={level} value={level}>{level * 100}%</option>)}
       </select></label>
@@ -1091,6 +1100,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         <div className="room-stage">
           <div className="room-stage-pad" style={{ paddingTop: Math.max(40, tallestWall * zoom, (referenceHeight ?? 0) * zoom) }}>
             <div className="room-board" style={{ width: width * zoom, height: height * zoom }}>
+              {!showOriginal && stageMargin && <RoomBitmap image={stageMargin} zoom={zoom} at={[0, -padTop]} />}
               {!showOriginal && <RoomBitmap image={stageGround} zoom={zoom} at={[0, 0]} />}
               {!showOriginal && displayed.map((sprite, i) => <RoomBitmap key={`${sprite.kind}:${sprite.index}`} image={stageImages[i]}
                 zoom={zoom} at={[sprite.x, sprite.y]} size={[sprite.width, sprite.height]} />)}

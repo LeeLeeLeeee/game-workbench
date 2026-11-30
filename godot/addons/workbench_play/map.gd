@@ -50,6 +50,7 @@ var _silhouette_shader: Shader
 var _ghosts: Dictionary[Node2D, GhostMask] = {}
 var _wall_pieces: Array[Dictionary] = []
 var _brightness := 1.0
+var _outside_below := 0.0
 var _lights: Array[PointLight2D] = []
 
 func open(directory: String, options: Dictionary = {}) -> bool:
@@ -83,6 +84,7 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	_lights.clear()
 	_wall_pieces.clear()
 	_brightness = 1.0
+	_outside_below = 0.0
 	_exits.clear()
 	_ledges.clear()
 	size = dimensions
@@ -182,7 +184,17 @@ func set_exit_open(id: String, is_open: bool) -> void:
 	var frame: String = entry.data.get("frame", "")
 	if is_open:
 		frame = entry.data.get("openFrame", frame)
-	_set_prop(entry.sprite, frame)
+	var meta := _set_prop(entry.sprite, frame)
+	# A light-giving door frame shines while it is the frame on show.
+	if entry.has("light"):
+		_lights.erase(entry.light)
+		_room_nodes.erase(entry.light)
+		entry.light.queue_free()
+		entry.erase("light")
+	if view == "quarter":
+		var light := _add_light(entry.sprite, meta.get("light"))
+		if light != null:
+			entry.light = light
 
 func spot(tag: String) -> Vector2:
 	var points := spots(tag)
@@ -305,12 +317,12 @@ func _build_brightness(data: Dictionary) -> void:
 	_add_room_node(modulate)
 
 ## A light prop (prop.json "light": color, radius, at in the prop picture) shines from that point in a flat ellipse.
-func _add_light(sprite: Sprite2D, light: Variant) -> void:
+func _add_light(sprite: Sprite2D, light: Variant) -> PointLight2D:
 	if not light is Dictionary or not light.get("at") is Array or light.at.size() != 2 or not Color.html_is_valid(str(light.get("color", ""))):
-		return
+		return null
 	var radius := int(light.get("radius", 0))
 	if radius < 2:
-		return
+		return null
 	var glow := GradientTexture2D.new()
 	glow.fill = GradientTexture2D.FILL_RADIAL
 	glow.fill_from = Vector2(0.5, 0.5)
@@ -331,6 +343,7 @@ func _add_light(sprite: Sprite2D, light: Variant) -> void:
 	point.scale = Vector2(1, LIGHT_FLATTEN)
 	_lights.append(point)
 	_add_room_node(point)
+	return point
 
 func camera_bounds(ground_size: Vector2) -> Rect2:
 	var top := _wall_top
@@ -341,7 +354,8 @@ func camera_bounds(ground_size: Vector2) -> Rect2:
 	# Leave one pixel above artwork at the upper clamp.
 	if top < 0.0:
 		top -= 1.0
-	return Rect2(global_position + Vector2(0, top), ground_size - Vector2(0, top))
+	# With the outside floor the camera may show a little of it below the front low wall (design.md 3-3).
+	return Rect2(global_position + Vector2(0, top), ground_size - Vector2(0, top) + Vector2(0, _outside_below))
 
 ## The floor continues, darker, in the eight rooms around this one, so front low walls stand on ground instead of a drop.
 func _build_outside_floor(ground: Texture2D) -> void:
@@ -361,6 +375,7 @@ func _build_outside_floor(ground: Texture2D) -> void:
 				mapped[pixel] = Color8(roundi(pixel.r8 * OUTSIDE_FLOOR), roundi(pixel.g8 * OUTSIDE_FLOOR), roundi(pixel.b8 * OUTSIDE_FLOOR), pixel.a8)
 			dark.set_pixel(x, y, mapped[pixel])
 	var texture := ImageTexture.create_from_image(dark)
+	_outside_below = tile_size * 0.75
 	var step_x := Vector2(size.x * tile_size / 2.0, size.x * tile_size / 4.0)
 	var step_y := Vector2(-size.y * tile_size / 2.0, size.y * tile_size / 4.0)
 	for i in range(-1, 2):

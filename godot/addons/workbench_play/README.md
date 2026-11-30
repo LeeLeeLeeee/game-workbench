@@ -63,8 +63,8 @@ func workbench_combat_case(case: Dictionary, skill_path: String,
 
 쿼터뷰 방에서는 `add_actor`로 넣은 인물이 벽에 가려지면 가려진 부분을 옅은 하늘색 실루엣으로 그 벽 위에 겹쳐 그립니다. 인물보다 앞에 그려진 벽 조각의 불투명 픽셀 위에만 그리므로 프롭, 문틀, 다른 인물 뒤에서는 생기지 않고, 빛이나 인물 색과 관계없습니다. 인물이 `Sprite2D`나 `AnimatedSprite2D`이거나 그런 자식 노드(코드로 나중에 붙인 것 포함)를 가질 때 그 그림, 프레임, 뒤집기를 매 프레임 따라갑니다. 인물은 `set_meta("workbench_silhouette", false)`로 빼고, 방 전체는 옵션 `silhouettes: false`로 끕니다.
 
-쿼터뷰 방은 바닥 그림을 42% 밝기로 둘레 여덟 방향에 이어 그려, 방 밖이 빈 어둠 대신 어두운 바닥으로 보입니다. 카메라 범위(`camera_bounds`)는 바뀌지 않습니다. 옵션 `outside_floor: false`로 끕니다.
+쿼터뷰 방은 바닥 그림을 42% 밝기로 둘레 여덟 방향에 이어 그려, 방 밖이 빈 어둠 대신 어두운 바닥으로 보입니다. 카메라 범위(`camera_bounds`)는 아래로 한 칸 크기의 0.75배(32px 칸이면 24px) 늘어 앞쪽 낮은 벽 밖 바닥이 조금 보입니다. 옵션 `outside_floor: false`로 끕니다.
 
-쿼터뷰 방의 `map.json`에 `brightness`(10–100, %)가 있으면 로더가 그 밝기의 `CanvasModulate`를 방에 둡니다. 없거나 100이면 두지 않습니다. 소품의 `prop.json`에 `light`(`color`, `radius`, 그림 안의 `at`)가 있으면 그 소품마다 `PointLight2D`를 만들어 바닥, 벽, 인물을 위아래로 납작한 타원(세로 0.6배)으로 밝힙니다. 앱의 방 편집 무대는 같은 식으로 계산합니다. 게임이 따로 `CanvasModulate`를 두면 로더의 것과 겹치므로 둘 중 하나만 씁니다.
+쿼터뷰 방의 `map.json`에 `brightness`(10–100, %)가 있으면 로더가 그 밝기의 `CanvasModulate`를 방에 둡니다. 없거나 100이면 두지 않습니다. 소품의 `prop.json`에 `light`(`color`, `radius`, 그림 안의 `at`)가 있으면 그 소품마다(출구 문틀이면 지금 보이는 문틀만, 문을 여닫을 때 바꿈) `PointLight2D`를 만들어 바닥, 벽, 인물을 위아래로 납작한 타원(세로 0.6배)으로 밝힙니다. 앱의 방 편집 무대는 같은 식으로 계산합니다. 게임이 따로 `CanvasModulate`를 두면 로더의 것과 겹치므로 둘 중 하나만 씁니다.
 
 `exit_at(발밑)`은 그 칸의 출구 ID를 돌려줍니다. 게임에서 문까지 거리를 재면 `exit_spot(id)`의 위치를 씁니다. 문이 열릴 때 `set_exit_open(id, true)`로 문틀을 바꿉니다. 출구 ID가 없으면 `exit_at`은 빈 문자열, `exit_spot`은 `Vector2.ZERO`입니다. 꼬리표가 없을 때 `spot`도 `Vector2.ZERO`입니다.

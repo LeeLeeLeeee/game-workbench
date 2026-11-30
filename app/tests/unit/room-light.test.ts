@@ -1,10 +1,11 @@
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import rules from '../../src/shared/maker/roomLightRules.json'
 import { roomImage } from '../../src/shared/maker/roomGround'
 import { isPropFix, isPropSettings, propFixProblem, propLight } from '../../src/shared/maker/prop'
-import { ROOM_LIGHT_API, lightRoomImage, roomLights, roomOutsideFloor } from '../../src/shared/maker/roomLight'
+import { ROOM_LIGHT_API, lightRoomImage, roomLights, roomLitPreview, roomOutsideFloor } from '../../src/shared/maker/roomLight'
 
 const addon = readFileSync(join(__dirname, '../../../godot/addons/workbench_play/map.gd'), 'utf8')
 const constant = (name: string) => Number(addon.match(new RegExp(`^const ${name} := ([0-9.]+)$`, 'm'))?.[1])
@@ -23,7 +24,9 @@ it('dims a room and lights a flat ellipse around a light prop', () => {
   const dim = lightRoomImage(floor, 0, 0, [], 50)
   expect([...dim.data.subarray(0, 4)]).toEqual([100, 50, 20, 255])
   const sprite = { kind: 'prop', x: 0, y: 0, width: 4, prop: { image: roomImage(4, 4), light: propLight({ color: 'white', range: 'small' }, [2, 2]) } }
-  expect(roomLights([{ ...sprite, kind: 'exit' }])).toEqual([])
+  // Door frames on show give their light too (W6-B review P2-8); walls and actors never do.
+  expect(roomLights([{ ...sprite, kind: 'exit' }])).toHaveLength(1)
+  expect(roomLights([{ ...sprite, kind: 'wall' }])).toEqual([])
   const [light] = roomLights([sprite])
   expect(light).toMatchObject({ x: 2, y: 2, radius: 64 })
   const lit = lightRoomImage(floor, 0, 0, [light], 50)
@@ -55,4 +58,40 @@ it('fills only the empty corners of a quarter room with its darker floor', () =>
   // The copy one room to the lower right starts at (2, 1).
   expect([...stage.data.subarray((1 * 4 + 2) * 4, (1 * 4 + 2) * 4 + 4)]).toEqual([84, 42, 21, 255])
   expect(roomOutsideFloor(ground, { ...map, view: 'side' })).toBe(ground)
+})
+
+it('saves the same lit room picture with its outside floor from the app and from map.py', () => {
+  // A 4×3 room of 16px cells: a striped diamond floor, a 2× lamp that gives light, at 50% brightness.
+  const ground = roomImage(56, 28)
+  for (let y = 0; y < 28; y++) for (let x = 0; x < 56; x++) {
+    const inside = 2 * y >= 24 - x && 2 * y >= x - 24 && 2 * y <= x + 32 && 2 * y <= 88 - x
+    if (inside) ground.data.set([60 + (x % 5) * 30, 90 + (y % 3) * 40, 200 - (x + y) % 7 * 20, 255], (y * 56 + x) * 4)
+  }
+  const lamp = roomImage(8, 12)
+  for (let i = 0; i < lamp.data.length; i += 4) lamp.data.set([180, 100, 60, 255], i)
+  const light = { color: '#ffc773', radius: 24, at: [4, 2] as [number, number] }
+  const map = { view: 'quarter', size: [4, 3] as [number, number], tileSize: 16, brightness: 50 }
+  const sprite = { kind: 'prop', x: 30, y: -4, width: 16, height: 24, prop: { image: lamp, light } }
+  const app = roomLitPreview(ground, ground, map, [sprite])
+  const python = execFileSync('python3', ['-B', '-c', `
+import json, sys
+from PIL import Image
+from map_geometry import outside_floor, light_image, LIGHT_RULES
+data = json.load(sys.stdin)
+ground = Image.frombytes("RGBA", (56, 28), bytes(data["ground"]))
+lamp = Image.frombytes("RGBA", (8, 12), bytes(data["lamp"])).resize((16, 24), Image.NEAREST)
+s = {"view": "quarter", "size": [4, 3], "tileSize": 16}
+left, top, width, height = 0, -4, 56, 32
+rgb = [int("ffc773"[k:k + 2], 16) / 255 * LIGHT_RULES["lightEnergy"] for k in (0, 2, 4)]
+lights = [((30 + 4 * 2, -4 + 2 * 2), rgb, 24)]
+image = light_image(outside_floor(ground, ground, s, left, top, width, height), left, top, lights, 50)
+image.alpha_composite(light_image(lamp, 30, -4, lights, 50), (30 - left, -4 - top))
+print(json.dumps(list(image.tobytes())))
+`], { cwd: join(__dirname, '../../../tools/make'), input: JSON.stringify({ ground: [...ground.data], lamp: [...lamp.data] }), encoding: 'utf8' })
+  expect(app.geometry).toEqual({ size: [56, 32], origin: [0, 4] })
+  const expected = JSON.parse(python) as number[]
+  const gaps = [...app.image.data].map((value, i) => Math.abs(value - expected[i]))
+  expect(Math.max(...gaps), `${gaps.filter((gap) => gap > 0).length} channels differ`).toBe(0)
+  // The corner outside the diamond is the darker floor, not transparent.
+  expect(app.image.data[3]).toBe(255)
 })
