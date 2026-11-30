@@ -957,7 +957,8 @@ test('keeps foot depth and placement order in the app, reopened room and numbere
   await footY(54)
   near(pixel(await screenshot()), rock)
   await makeScene(1)
-  expect(pixel(await capture(1))).toEqual(rock)
+  // Godot draws the hidden knight as a silhouette over the rock; the app stage shows the rock alone.
+  near(pixel(await capture(1)), silhouetteOver(rock))
 
   await footY(58)
   near(pixel(await screenshot()), knight)
@@ -1027,6 +1028,8 @@ const wallDraft = () => readPlacement(game, wallRoom)
 const wallClick = async (point: Point) => page.mouse.click(...await cell(wallSettings, point))
 const rgba = ({ width, data }: PNG, x: number, y: number) =>
   [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)]
+/** map.gd's silhouette: 60% of its tint over whatever hides the actor. */
+const silhouetteOver = (color: number[]) => [0.78, 0.82, 0.91].map((tint, i) => Math.round(tint * 255 * 0.6 + color[i] * 0.4)).concat(255)
 const expectColor = (got: number[], want: number[]) => {
   expect(got.map((value, i) => Math.abs(value - want[i]) <= 3)).toEqual(want.map(() => true))
 }
@@ -1449,7 +1452,7 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
     const appPixel = rgba(await appCapture(name), ...point)
     const godotPixel = rgba(await godotCapture(name), ...point)
     expectColor(appPixel, ahead ? wallActorColor : wallColor)
-    expectColor(godotPixel, ahead ? wallActorColor : wallColor)
+    expectColor(godotPixel, ahead ? wallActorColor : silhouetteOver(wallColor))
   }
 
   await moveActor([5, 5])
@@ -1471,7 +1474,8 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
   expect(red).toBeGreaterThan(green)
   expect(green).toBeGreaterThan(blue)
   const scene = await godotCapture('door-closed', 'exit_1')
-  expect(rgba(scene, ...doorPixel)).toEqual([114, 84, 43, 255])
+  // The closed frame hides the player standing in the doorway, so Godot shows its silhouette over the frame.
+  expectColor(rgba(scene, ...doorPixel), silhouetteOver([114, 84, 43, 255]))
   await room().getByRole('checkbox', { name: '열린 모습' }).check()
   expect(rgba(await appCapture('door-open'), ...doorPixel)).not.toEqual(rgba(shut, ...doorPixel))
   await choose('닫힌 문틀').selectOption('')
