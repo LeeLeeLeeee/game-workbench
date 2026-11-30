@@ -49,6 +49,11 @@ describe('map.json v2', () => {
     expect(JSON.parse(python)).toEqual(written.pass)
   })
 
+  it('keeps a room brightness from 10 to 100 percent', () => {
+    expect(readMapOutput({ ...v2, brightness: 40 }, s)).toEqual({ ...v2, brightness: 40 })
+    for (const brightness of [5, 120, 2.5, '50']) expect(readMapOutput({ ...v2, brightness }, s)).toBeNull()
+  })
+
   it('rejects platform in quarter-view and malformed grid rows', () => {
     expect(readMapOutput({ ...v2, terrains: [{ ...v2.terrains[0], pass: 'platform' }] }, s)).toBeNull()
     expect(readMapOutput({ ...v2, pass: ['.'] }, s)).toBeNull()

@@ -528,6 +528,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                       "ground": {"file": "map-ground.png", "size": list(ground.size)}}
             if palette:
                 output["shadowPalette"] = palette
+            if "brightness" in layout:
+                output["brightness"] = layout["brightness"]
             output["pass"] = pass_rows(output, {name: prop["footprint"] for name, prop in placed_props.items()})
             work_output = {**output, "terrainEdits": merged}
             if "terrainMigratedFrom" in layout:

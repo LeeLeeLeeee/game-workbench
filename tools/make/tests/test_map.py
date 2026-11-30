@@ -111,6 +111,19 @@ def finished_prop(d):
     Image.new("RGBA", (16, 32), "red").save(path / "tree.png")
 
 
+def test_room_brightness_reaches_the_game_map(map_dir):
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    placement = read(map_dir / "05-map/placement.json")
+    status.write_json_atomic(map_dir / "05-map/placement.json", {**placement, "brightness": 55})
+    decide(map_dir, "redo")
+    status.prepare(map_dir)
+
+    assert map_tool.run(map_dir, no_props=True) == 0
+    assert read(map_dir / "map.json")["brightness"] == 55
+    assert read(map_dir / "05-map/placement.json")["brightness"] == 55
+
+
 def test_quarter_map_embeds_the_production_palette_for_packaged_shadows(map_dir):
     settings(map_dir, {**SETTINGS, "view": "quarter"})
     palette = map_dir.parents[2] / "palettes/game.gpl"
