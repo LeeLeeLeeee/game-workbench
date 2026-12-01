@@ -10,6 +10,7 @@ import { CHAR_NAME } from '../../shared/maker/spec'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter } from '../agents/targetRegistry'
 import { hasRoomRegistration, registrationPreview, registeredCurrent, registeredFromMake } from '../assets/transfer'
+import { withRegistrationDirectoryListing } from '../assets/registrationOutput'
 import { getGame } from '../config'
 import { activity, item, messageOf, runReason, stopped, type QueuedOf, type RunOf } from '../todoItems'
 import { makeLaunch } from './commands'
@@ -183,8 +184,10 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
 }
 
 export function makeEntries(gameId: string, game: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf): MakeEntry[] {
-  const store = createMakeStore(game)
-  return store.listChars().flatMap((char) => makeEntry(gameId, game, store, char, runOf, now, auto, queued) ?? [])
+  return withRegistrationDirectoryListing(game, entries => {
+    const store = createMakeStore(game, undefined, entries)
+    return store.listChars().flatMap((char) => makeEntry(gameId, game, store, char, runOf, now, auto, queued) ?? [])
+  })
 }
 
 /** The make job's view now, or null when it cannot be read (a removed game, a broken file). */

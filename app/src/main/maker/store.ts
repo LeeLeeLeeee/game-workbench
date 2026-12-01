@@ -3,7 +3,7 @@
 // step folders are the agent's and are only read here.
 import { PNG } from 'pngjs'
 import { createHash } from 'node:crypto'
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import {
   STYLE_REF_FILE,
@@ -49,15 +49,16 @@ function readFile<T>(file: string, name: string, parse: (v: unknown) => Result<T
   return r.value
 }
 
-function subfolders(dir: string): string[] {
+function subfolders(dir: string, entries: (dir: string) => Dirent[]): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir, { withFileTypes: true })
+  return entries(dir)
     .filter((entry) => entry.isDirectory() && CHAR_NAME.test(entry.name))
     .map((entry) => entry.name)
     .sort()
 }
 
-export function createMakeStore(gamePath: string, onStatusRead?: (char: string, bytes: Buffer) => void): MakeStore {
+export function createMakeStore(gamePath: string, onStatusRead?: (char: string, bytes: Buffer) => void,
+  entries = (dir: string) => readdirSync(dir, { withFileTypes: true })): MakeStore {
   const root = makeDir(gamePath)
   const presets = join(root, '_presets')
   /** Only a valid name becomes a path, so nothing can leave art/make. */
@@ -74,7 +75,7 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
   }
 
   const store: MakeStore = {
-    listChars: () => subfolders(root),
+    listChars: () => subfolders(root, entries),
     readRegisteredMapMaterial(name, file) {
       const source = join(registeredDirectory(gamePath, name), file)
       return registrationBytes(gamePath, relative(gamePath, source).split(sep).join('/'))
