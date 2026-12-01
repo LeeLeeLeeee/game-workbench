@@ -13,10 +13,12 @@ import { finishMake } from '../../src/main/maker/finish'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { TEMPLATE_HUMAN_HEIGHT } from '../../src/shared/maker/kinds'
-import { mapHeightRegistrationMessage, readMapOutput, writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
+import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage, readMapOutput, writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
 import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
+import { registeredRoomGround, renderRoomGround } from '../../src/shared/maker/roomGround'
 import { mapHeight, withoutMapHeight } from '../../src/shared/maker/roomHeight'
 import { paintRoomWalls, resolveRoomWalls } from '../../src/shared/maker/roomWalls'
+import { tileEntries } from '../../src/shared/maker/tileset'
 import wallRules from '../../src/shared/maker/wallRules.json'
 import { createMakeStore } from '../../src/main/maker/store'
 import { getMake } from '../../src/main/maker/usecases'
@@ -47,7 +49,7 @@ let root: string, game: string
 const addonScripts = resolve('../godot/addons/workbench_play')
 const readLegacyPaint = (dir: string): unknown => JSON.parse(execFileSync('python3', [
   resolve('../tools/make/map_terrain.py'), 'placement-edits', dir
-], { encoding: 'utf8' }))
+], { timeout: 30_000, killSignal: 'SIGKILL', encoding: 'utf8' }))
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'wb-room-'))
@@ -982,6 +984,86 @@ it('registers a one-terrain room after persisting that it will not use the candi
   expect(JSON.parse(readFileSync(join(registeredRoomPath(game, 'new_room'), 'map.json'), 'utf8'))).not.toHaveProperty('unusedTilesets')
 })
 
+const sideTilePixel = [11, 22, 33, 255]
+
+function prepareSideRoomExample() {
+  const folder = registeredRoomPath(game, legacyRoom)
+  const map = JSON.parse(readFileSync(join(folder, 'map.json'), 'utf8')) as MapOutput
+  writeJsonAtomic(join(folder, 'map.json'), { ...map, view: 'side', props: [] })
+  const { tileSize } = map
+  const tiles = registeredRoomPath(game, roomTiles)
+  const material = { source: 'words', description: '' } as const
+  writeJsonAtomic(join(tiles, 'tileset.json'), {
+    version: 1, view: 'side', tileSize, tileWidth: tileSize, tileHeight: tileSize, layout: 16, columns: 8,
+    tiles: tileEntries({ tileSize, view: 'side', layout: 16, upper: material, lower: material }),
+    mismatches: [], pairs: 0
+  })
+  const atlas = new PNG({ width: 8 * tileSize, height: 2 * tileSize })
+  for (let i = 0; i < atlas.data.length; i += 4) atlas.data.set(sideTilePixel, i)
+  writeFileSync(join(tiles, 'tiles.png'), PNG.sync.write(atlas))
+  return map
+}
+
+it('redraws a registered side room after saving its last tileset as unused', () => {
+  prepareSideRoomExample()
+  const name = 'side_room'
+  expect(createRoom(game, legacyRoom, name, [8, 8])).toEqual({ ok: true })
+  const room = openRoom(game, name)
+  const { passCheck, ...confirmed } = room.placement
+  const linked = saveRoom(game, name, randomUUID(), room.revision, {
+    ...confirmed, tilesets: [{ name: roomTiles, upper: lava, lower: floor }]
+  }, true)
+  if (!linked.ok) throw new Error(linked.message)
+  expect(publishRoom(game, name, linked.revision)).toMatchObject({ ok: true })
+  const firstPixel = (folder: string) => [...PNG.sync.read(readFileSync(join(folder, 'map-ground.png'))).data.subarray(0, 4)]
+  const installed = registeredRoomPath(game, name)
+  expect(firstPixel(installed)).toEqual(sideTilePixel)
+
+  const registered = openRoom(game, name)
+  const saved = saveRoom(game, name, randomUUID(), registered.revision, {
+    ...registered.placement, tilesets: [], unusedTilesets: [roomTiles]
+  }, false)
+  if (!saved.ok) throw new Error(saved.message)
+  const { settings, placement, originalGround, revision } = openRoom(game, name)
+  expect(placement).toMatchObject({ terrain: registered.placement.terrain, tilesets: [], unusedTilesets: [roomTiles] })
+  const terrainPixel = [47, 54, 68, 255]
+  const editorGround = registeredRoomGround(settings, placement, originalGround) ?? renderRoomGround(settings, placement, []).image
+  expect.soft([...editorGround.data.subarray(0, 4)]).toEqual(terrainPixel)
+  const scene = makeRoomScene(game, name, revision, addonScripts)
+  if (!scene.ok) throw new Error(scene.message)
+  expect.soft(firstPixel(join(game, dirname(scene.scene.path)))).toEqual(terrainPixel)
+  expect(publishRoom(game, name, revision)).toMatchObject({ ok: true })
+  expect(firstPixel(installed)).toEqual(terrainPixel)
+})
+
+it('recovers hidden side terrain and masks only its cells in the registered ground', () => {
+  const { tileSize, size: [cols, rows] } = prepareSideRoomExample()
+  const folder = registeredRoomPath(game, legacyRoom)
+  const oldGround = new PNG({ width: cols * tileSize, height: rows * tileSize })
+  for (let i = 0; i < oldGround.data.length; i += 4) oldGround.data.set(sideTilePixel, i)
+  writeFileSync(join(folder, 'map-ground.png'), PNG.sync.write(oldGround))
+
+  const opened = openRoom(game, legacyRoom)
+  expect(opened.unlinked).toContain(roomTiles)
+  expect(opened.originalGround?.data[3]).toBe(255)
+  const base = opened.placement
+  const saved = { ...base, terrains: base.terrains.map((entry) => entry.id === lava ? { ...entry, pass: 'platform' as const } : entry) }
+  expect(saveRoom(game, legacyRoom, randomUUID(), opened.revision, saved, false)).toMatchObject({ ok: true })
+  const edited = { ...base, terrains: base.terrains.map((entry) => entry.id === lava ? { ...entry, draw: false } : entry) }
+  const draft = keepRoomDraft(game, legacyRoom, randomUUID(), edited, base)
+  const recovered = openRoom(game, legacyRoom, draft)
+  expect(recovered.placement.terrains.find(({ id }) => id === lava)).toMatchObject({ draw: false, pass: 'platform' })
+  expect(recovered.originalGround?.data).toEqual(new Uint8Array(oldGround.data))
+  const reopened = openRoom(game, legacyRoom)
+  expect(reopened.originalGround?.data).toEqual(new Uint8Array(oldGround.data))
+  const scene = makeRoomScene(game, legacyRoom, reopened.revision, addonScripts)
+  if (!scene.ok) throw new Error(scene.message)
+  const image = PNG.sync.read(readFileSync(join(game, dirname(scene.scene.path), 'map-ground.png')))
+  expect(image.data.subarray(0, 4)).toEqual(Buffer.alloc(4))
+  expect(image.data.subarray(tileSize * 4, tileSize * 4 + 4)).toEqual(Buffer.from(sideTilePixel))
+  expect(PNG.sync.read(readFileSync(join(folder, 'map-ground.png'))).data).toEqual(oldGround.data)
+})
+
 it('rediscovers a registered tileset on reopening and uses its files during maker review', () => {
   const tileDir = join(game, 'art/make', roomTiles)
   cpSync(resolve('../examples/sprite-lab/art/make', roomTiles), tileDir, { recursive: true })
@@ -1466,7 +1548,7 @@ it('publishes a height-only edit with permission and records the height-face mat
   const approval = registrationPreview(game, name)?.approval
   if (!approval) throw new Error('Expected repair approval for the 3판 output')
   expect(registerMake(game, name, { approval, beforeWrite: () => rmSync(marker) }))
-    .toMatchObject({ ok: false, message: mapHeightRegistrationMessage })
+    .toMatchObject({ ok: false, message: missingMapHeightRegistrationMessage })
   expect(existsSync(backup)).toBe(false)
   writeJsonAtomic(marker, { version: 1, maps: [3] })
   const metadata = join(registeredRoomPath(game, 'gray_wall'), 'wall.json')
@@ -1486,7 +1568,7 @@ it('shows only the height registration reason in the task list', () => {
   const name = 'new_room'
   writeFileSync(placementPath(game, name), JSON.stringify(raisedRoom(openRoom(game, name).placement)))
   const todo = makeEntries('g', game, () => null, new Date().toISOString(), false, () => null).find((entry) => entry.char === name)
-  expect(todo).toMatchObject({ place: 'todo', item: { task: mapHeightRegistrationMessage } })
+  expect(todo).toMatchObject({ place: 'todo', item: { task: missingMapHeightRegistrationMessage } })
 })
 
 it.each(recoverySides)('keeps a whole room when two windows change height differently (%s)', (use) => {
@@ -1502,9 +1584,9 @@ it('blocks room and generic registration when the working room needs map version
   writeJsonAtomic(placementPath(game, name), raisedRoom(openRoom(game, name).placement))
   const before = filesUnder(join(game, 'assets'))
   const current = openRoom(game, name)
-  expect(publishRoom(game, name, current.revision)).toMatchObject({ ok: false, message: mapHeightRegistrationMessage })
-  expect(registrationPreview(game, name)).toMatchObject({ state: 'blocked', reason: mapHeightRegistrationMessage })
-  expect(registerMake(game, name)).toMatchObject({ ok: false, message: mapHeightRegistrationMessage })
+  expect(publishRoom(game, name, current.revision)).toMatchObject({ ok: false, message: missingMapHeightRegistrationMessage })
+  expect(registrationPreview(game, name)).toMatchObject({ state: 'blocked', reason: missingMapHeightRegistrationMessage })
+  expect(registerMake(game, name)).toMatchObject({ ok: false, message: missingMapHeightRegistrationMessage })
   expect(filesUnder(join(game, 'assets'))).toEqual(before)
 })
 
@@ -1567,7 +1649,7 @@ it('rejects a Python-rendered raised room after a placed light changes', () => {
   const settingsPath = join(game, '.workbench/settings.json')
   writeJsonAtomic(settingsPath, { ...JSON.parse(readFileSync(settingsPath, 'utf8')), version: 1 })
   rmSync(join(maker, 'status.json'))
-  const render = spawnSync('python3', [resolve('../tools/make/map.py'), maker], { encoding: 'utf8' })
+  const render = spawnSync('python3', [resolve('../tools/make/map.py'), maker], { timeout: 30_000, killSignal: 'SIGKILL', encoding: 'utf8' })
   const statusFile = join(maker, 'status.json')
   const status = existsSync(statusFile) ? JSON.parse(readFileSync(statusFile, 'utf8')) as StatusFile : null
   expect(render.status, [status?.steps['05-map']?.message, render.stdout, render.stderr].filter(Boolean).join('\n')).toBe(0)
@@ -1638,9 +1720,9 @@ it('rechecks the map version after a registration approval, including inside the
   const before = filesUnder(join(game, 'assets'))
   const makeHeightWork = () => writeFileSync(placementPath(game, name), JSON.stringify(raisedRoom(room.placement)))
   const lateChange = vi.fn(makeHeightWork)
-  expect(registerMake(game, name, { approval, beforeWrite: lateChange })).toMatchObject({ ok: false, message: mapHeightRegistrationMessage })
+  expect(registerMake(game, name, { approval, beforeWrite: lateChange })).toMatchObject({ ok: false, message: missingMapHeightRegistrationMessage })
   expect(lateChange).toHaveBeenCalledOnce()
-  expect(publishRoom(game, name, openRoom(game, name).revision, undefined, prompted.approval)).toMatchObject({ ok: false, message: mapHeightRegistrationMessage })
+  expect(publishRoom(game, name, openRoom(game, name).revision, undefined, prompted.approval)).toMatchObject({ ok: false, message: missingMapHeightRegistrationMessage })
   expect(filesUnder(join(game, 'assets'))).toEqual(before)
 })
 
@@ -1650,7 +1732,7 @@ it('does not register a v3 room through 05-map confirmation', async () => {
   const room = openRoom(game, name)
   writeFileSync(placementPath(game, name), JSON.stringify(raisedRoom(room.placement)))
   const before = filesUnder(join(game, 'assets'))
-  expect(await finishMake('g', name)).toMatchObject({ ok: false, message: expect.stringContaining(mapHeightRegistrationMessage) })
+  expect(await finishMake('g', name)).toMatchObject({ ok: false, message: expect.stringContaining(missingMapHeightRegistrationMessage) })
   expect(filesUnder(join(game, 'assets'))).toEqual(before)
 })
 

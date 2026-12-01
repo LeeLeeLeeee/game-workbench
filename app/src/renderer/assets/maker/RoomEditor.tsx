@@ -1,12 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
-import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapRegistrationVersionProblem, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
+import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapRegistrationVersionProblem, mapLine, mapTerrainName, mapTileHeight, sameHiddenTerrains, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomFrame, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
-import { renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
+import { registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
 import { lightRoomImage, lightRoomSprite, roomLights, roomOutsideFloor } from '../../../shared/maker/roomLight'
@@ -365,10 +365,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const canShuffleGround = setData.some(({ variants }) => variants && [variants.upper, variants.lower]
     .some(({ weights }) => weights.filter((weight) => weight > 0).length > 1))
   const useOriginalGround = map.tilesets.length === 0 && map.terrain === initial.placement.terrain
-  const background = (useOriginalGround && initial.originalGround) || ground.image
+  const originalGround = useMemo(() => useOriginalGround
+    ? registeredRoomGround(settings, { terrain: map.terrain, terrains: map.terrains }, initial.originalGround) : null,
+    [settings, useOriginalGround, map.terrain, map.terrains, initial.originalGround])
+  const background = originalGround ?? ground.image
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
   const editablePlacements = tool === 'place' || tool === 'exit'
   const showOriginal = !editablePlacements && tool !== 'wall' && map.version !== 3 && useOriginalGround && initial.originalPreview &&
+    sameHiddenTerrains(initial.placement.terrains, map.terrains) &&
     initial.originalPreviewMatchesPlacement && map.walls === initial.placement.walls && map.wallPieces === initial.placement.wallPieces &&
     map.props === initial.placement.props && map.actors.length === 0 && map.exits.length === 0 &&
     // The registered picture has no lights: a dimmed or lit room shows the stage instead.
@@ -1104,12 +1108,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
 
   const needsPassCheck = !!map.passCheck
-  const passNotice = reachability?.warning || (needsPassCheck ? '걸을 수 있는 칸을 확인하세요.' : '')
+  const footingWarning = map.view === 'side' && !map.pass.some((row) => /[#=]/u.test(row))
+    ? '발 디딜 곳이 없습니다: 바닥 지형의 통행을 막힘이나 발판으로 바꾸세요' : ''
+  const passNotice = footingWarning || reachability?.warning || (needsPassCheck ? '걸을 수 있는 칸을 확인하세요.' : '')
   const passHintId = useId()
   const stageHintId = useId()
   const publishTitleId = useId()
   const publishCopyId = useId()
   const publishCompatibilityId = useId()
+  const publishPassId = useId()
   const compatibilityId = useId()
   const heightRegistrationProblem = mapRegistrationVersionProblem(map, compatibility)
   const compatibilityNotice = heightRegistrationProblem
@@ -1167,11 +1174,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <li>캐릭터 꼬리표 {actorTags || '없음'}</li>
           <li>벽 {wallCount}칸</li>
         </ul>
+        {footingWarning && <p className="caption room-publish-warning" id={publishPassId}>{footingWarning}</p>}
         <div className="mk-manage-footer">
           {compatibilityNotice && <p className="caption room-publish-compatibility" id={publishCompatibilityId}>{compatibilityNotice}</p>}
           <Button autoFocus onClick={() => publishDialog.current?.close()}>취소</Button>
           <Button type="submit" variant="primary" disabled={locked || saving || needsPassCheck || materialIssues.length > 0 || !!heightRegistrationProblem}
-            aria-describedby={compatibilityNotice ? publishCompatibilityId : undefined}>
+            aria-describedby={[footingWarning && publishPassId, compatibilityNotice && publishCompatibilityId].filter(Boolean).join(' ') || undefined}>
             {registered ? '확인하고 다시 넣기' : '확인하고 넣기'}
           </Button>
         </div>
@@ -1378,6 +1386,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               }}>
               {passOptions.map((option) => <option key={option} value={option}>{passLabels[option]}</option>)}
             </select>
+            {map.view === 'side' && <label className="room-terrain-draw">
+              <input type="checkbox" aria-label={`${mapTerrainName(entry, i)} 그리지 않음(게임 배경이 보임)`}
+                checked={entry.draw === false} disabled={locked} onChange={(event) => {
+                  const draw = !event.target.checked
+                  remember()
+                  const current = latest.current
+                  edit({ ...current, terrains: current.terrains.map((item) => item.id === entry.id ? { ...item, draw } : item) })
+                }} />
+              그리지 않음(게임 배경이 보임)
+            </label>}
           </div>)}
           {tileNames.length > 0 && <TileLinks names={tileNames} room={map} disabled={locked} onLink={(name, link) => {
             remember()
@@ -1443,7 +1461,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 <span className="room-height-guide-label">기준 키 {referenceHeight}px</span>
               </span>}
               <RoomOverlay map={stageMap} zoom={zoom} above={above} showPass={showPass} heightLabels={tool === 'height' ? map : null}
-                heightTiles={heightTiles} closedEdges={closedEdges} unreachable={reachability && (tool === 'height' || showPass) ? reachability.cells : null} tabIndex={0}
+                heightTiles={heightTiles} closedEdges={closedEdges} unreachable={reachability?.cells ?? null} tabIndex={0}
                 aria-describedby={stageHintId} onKeyDown={stageKeys}
                 onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) setKeyboardCell(hover ?? [0, 0]) }}
                 onBlur={() => setKeyboardCell(null)}

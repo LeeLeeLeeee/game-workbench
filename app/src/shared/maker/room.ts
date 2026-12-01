@@ -3,7 +3,7 @@ import { roomHeightImages } from './heightImage'
 import { mapCanvas, mapCellKey, mapCellPosition, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2, type EditableMap } from './map'
 import type { CollisionBox, PropLight } from './prop'
 import type { Point } from './projection'
-import { compositeRoomImage, roomImage, type RoomImage, type RoomTiles } from './roomGround'
+import { compositeRoomImage, roomImage, type RegisteredRoomGround, type RoomImage, type RoomTiles } from './roomGround'
 import { heightLevel, withoutMapHeight } from './roomHeight'
 import { shadeRoomGround } from './shadow'
 import { usedWallNames, type RoomWallSets } from './roomWalls'
@@ -78,7 +78,7 @@ export interface RoomSnapshot {
   originalPreview: string | null
   wallSetProblems: string[]
   originalPreviewMatchesPlacement: boolean
-  originalGround: RoomImage | null
+  originalGround: RegisteredRoomGround | null
 }
 
 export interface RoomDraft { base: RoomPlacement; placement: RoomPlacement }

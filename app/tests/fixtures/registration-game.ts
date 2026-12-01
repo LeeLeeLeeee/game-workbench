@@ -24,7 +24,8 @@ const availability = new Map<RegistrationGame, boolean>()
 export function missingRegistrationGame(...games: RegistrationGame[]) {
   for (const name of games) {
     if (!availability.has(name)) {
-      const result = spawnSync('git', ['-C', repository(name), 'cat-file', '-e', commits[name] + '^{commit}'])
+      const result = spawnSync('git', ['-C', repository(name), 'cat-file', '-e', commits[name] + '^{commit}'], { timeout: 60_000, killSignal: 'SIGKILL' })
+      if (result.error && 'code' in result.error && result.error.code === 'ETIMEDOUT') throw result.error
       availability.set(name, result.status === 0)
     }
     if (!availability.get(name)) return `Requires ${repository(name)} with Git commit ${commits[name]}`
@@ -44,9 +45,9 @@ export function copyRegistrationSnapshot(
   const git = ['-C', repository(name)]
   const full = paths.includes('.')
   const archive = execFileSync('git', [...git, 'archive', commits[name], '--', ...(full ? [] : paths)],
-    { maxBuffer: 64 * 1024 * 1024 })
+    { timeout: 60_000, killSignal: 'SIGKILL', maxBuffer: 64 * 1024 * 1024 })
   mkdirSync(copy, { recursive: true })
-  execFileSync('tar', ['-xf', '-', '-C', copy], { input: archive })
+  execFileSync('tar', ['-xf', '-', '-C', copy], { timeout: 60_000, killSignal: 'SIGKILL', input: archive })
 
   // Ink Archive committed the installed tileset, but omitted these matching maker exports.
   const maker = 'art/make/archive_tiles'
@@ -55,7 +56,7 @@ export function copyRegistrationSnapshot(
     'lower.png', 'tiles.aseprite', 'tiles.png', 'tileset.json',
     '05-tileset/checks.json', '05-tileset/harmonize.json', '05-tileset/lower.png', '05-tileset/tiles.png'
   ]) {
-    const bytes = execFileSync('git', [...git, 'show', `${commits[name]}:assets/characters/archive_tiles/${file}`])
+    const bytes = execFileSync('git', [...git, 'show', `${commits[name]}:assets/characters/archive_tiles/${file}`], { timeout: 60_000, killSignal: 'SIGKILL' })
     writeFileSync(join(copy, maker, file), bytes)
   }
   cpSync(join(__dirname, 'registration-game/archive-tiles-registered.json'), join(copy, maker, 'registered.json'))

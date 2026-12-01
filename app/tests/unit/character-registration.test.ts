@@ -752,7 +752,7 @@ describe.skipIf(skipUnlessRegistrationGames('ember-miner'))('restoring and copyi
     const redo = spawnSync('python3', ['-c', `import status, sys
 d = sys.argv[1]
 status.archive(d, '06-parts', status.read_status(d)['steps']['06-parts'], {})`, f.production],
-    { cwd: join(import.meta.dirname, '../../../tools/make'), encoding: 'utf8' })
+    { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(import.meta.dirname, '../../../tools/make'), encoding: 'utf8' })
     expect(redo.status, redo.stderr).toBe(0)
     expect(readFileSync(join(f.production, recovered))).toEqual(lateSave)
     expect(existsSync(join(f.folder, '_attempt-2/wick_hero.aseprite'))).toBe(true)
@@ -788,7 +788,7 @@ status.archive(d, '06-parts', status.read_status(d)['steps']['06-parts'], {})`, 
       .toMatchObject({ ok: false, problems: [{ message: 'interrupted' }] })
     expect(JSON.parse(readFileSync(f.statusPath, 'utf8')).steps[stage]).toMatchObject({ state: 'done', attempt: 3 })
     const heartbeat = spawnSync('python3', ['-c', 'import status, sys; status.heartbeat(sys.argv[1], now="2070-01-01T00:00:00Z")', f.production],
-      { cwd: join(import.meta.dirname, '../../../tools/make'), encoding: 'utf8' })
+      { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(import.meta.dirname, '../../../tools/make'), encoding: 'utf8' })
     expect(heartbeat.status, heartbeat.stderr).toBe(0)
     const liveStatus = readFileSync(f.statusPath)
     recoverCharacterEdits([{ path: f.game }])

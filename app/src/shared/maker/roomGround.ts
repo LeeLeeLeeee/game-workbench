@@ -3,10 +3,33 @@ import { chooseTilesetVariant, diamondPixel, normalizeBlob, type TilesetLayout, 
 import rules from './tilesetRules.json'
 
 export interface RoomImage { width: number; height: number; data: Uint8Array }
+export type RegisteredRoomGround = RoomImage & { hiddenTerrains: string[] }
 export interface RoomTiles { upper: string; lower: string; layout: TilesetLayout; tiles: Record<number, RoomImage>; lowerImage: RoomImage; variants?: Record<TilesetSide, { images: RoomImage[]; weights: number[] }> }
 
 export function roomImage(width: number, height: number): RoomImage {
   return { width, height, data: new Uint8Array(width * height * 4) }
+}
+
+/** Reuses registered pixels when the terrain grid is unchanged and no tiles are linked. */
+export function registeredRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrain' | 'terrains'>, source: RegisteredRoomGround | null): RoomImage | null {
+  if (!source) return null
+  const hidden = map.terrains.filter(({ draw }) => draw === false).map(({ id }) => id)
+  if (source.hiddenTerrains.some((id) => !hidden.includes(id))) return null
+  const newlyHidden = new Set(hidden.filter((id) => !source.hiddenTerrains.includes(id)))
+  if (newlyHidden.size === 0) return source
+  if (settings.view !== 'side') return null
+  const { tileSize } = settings
+  const [width, height] = mapCanvas(settings)
+  if (source.width !== width || source.height !== height) return null
+  const data = source.data.slice()
+  map.terrain.forEach((row, y) => row.forEach((id, x) => {
+    if (!newlyHidden.has(id)) return
+    for (let dy = 0; dy < tileSize; dy++) {
+      const start = ((y * tileSize + dy) * width + x * tileSize) * 4
+      data.fill(0, start, start + tileSize * 4)
+    }
+  }))
+  return { width, height, data }
 }
 
 /** Pillow's integer RGBA alpha composite, including its rounding for translucent pixels. */

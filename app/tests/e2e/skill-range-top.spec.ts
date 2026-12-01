@@ -105,7 +105,7 @@ test('a quarter-view projectile shows its judged radius on the floor in both vie
 
     await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
     const range = sheet().getByRole('img', { name: /공격 범위 편집 무대/ })
-    await expect(sheet().locator('.sk-range-line')).toHaveText('반경 6px 안의 피격자가 맞음')
+    await expect(sheet().locator('.sk-range-line')).toHaveText('반경 6px 안의 피격자가 맞음 · 피격자 거리 16px')
     await expect(range).toHaveAttribute('data-drawn-radius', '6.00')
     await expect.poll(() => range.evaluate(background)).toEqual([26, 32, 42, 255])
   } finally {
@@ -203,4 +203,14 @@ test('a quarter-view skill screen puts body-height boxes on the floor at the fee
   expect(changed[0].hurtboxes?.[0].box).toEqual({ x: -8, y: -12, width: 16, height: 16 })
   await expect(line).toContainText('처음 닿는 그림')
   await capture('w8-H1-range-after.png')
+  await expect(line).toContainText('동굴 박쥐(26px)에 처음 닿는 그림')
+
+  const views = sheet().getByRole('group', { name: '보기' })
+  await views.getByRole('button', { name: '앱에서 미리 보기' }).click()
+  await sheet().getByRole('group', { name: '무대 아래 탭' }).getByRole('button', { name: '조건 바꿔 돌리기' }).click()
+  const sweep = sheet().getByRole('region', { name: '조건 바꿔 돌리기' })
+  await sweep.getByRole('button', { name: '돌리기' }).click()
+  await sweep.getByRole('button', { name: /^거리 96px · HP 30 · 빗나감/ }).click()
+  await views.getByRole('button', { name: '공격 범위', exact: true }).click()
+  await expect(line).toContainText('동굴 박쥐(96px)에 닿지 않습니다')
 })

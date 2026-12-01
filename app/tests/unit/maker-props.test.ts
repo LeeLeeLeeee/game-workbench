@@ -71,7 +71,7 @@ describe('prop geometry and specs', () => {
   it('uses integer canvas edges, a bottom-centre anchor and the footprint collision box in both languages', () => {
     const expected = { footprint: [1, 1], tileSize: 16, anchor: [8, 48], collision: { x: 0, y: 32, width: 16, height: 16 } }
     expect(defaultPropPlacement(SETTINGS)).toEqual(expected)
-    const python = spawnSync('python3', ['-c', `import json,prop_geometry; print(json.dumps(prop_geometry.default_placement(json.loads(${JSON.stringify(JSON.stringify(SETTINGS))}))))`], { cwd: join(__dirname, '../../../tools/make'), encoding: 'utf8' })
+    const python = spawnSync('python3', ['-c', `import json,prop_geometry; print(json.dumps(prop_geometry.default_placement(json.loads(${JSON.stringify(JSON.stringify(SETTINGS))}))))`], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(__dirname, '../../../tools/make'), encoding: 'utf8' })
     expect(python.status, python.stderr).toBe(0)
     expect(JSON.parse(python.stdout)).toEqual(expected)
     for (const anchor of [[0, 0], [16, 48], [8, 48]]) expect(propFixProblem(SETTINGS, { anchor: anchor as [number, number] })).toBeNull()
@@ -114,6 +114,7 @@ describe('prop geometry and specs', () => {
     expect(Math.max(...diamond.map(([, y]) => y)) - Math.min(...diamond.map(([, y]) => y))).toBe(groundHeight)
     expect(defaultPropPlacement(settings).collision).toEqual({ x: 0, y: 2 * tile, width: Math.ceil(width), height: Math.ceil(groundHeight) })
     const python = spawnSync('python3', ['-c', 'import json,sys,prop_geometry as p; s=json.load(sys.stdin); print(json.dumps([p.canvas(s),p.diamond(s),p.default_placement(s)]))'], {
+      timeout: 30_000, killSignal: 'SIGKILL',
       cwd: join(__dirname, '../../../tools/make'), input: JSON.stringify(settings), encoding: 'utf8'
     })
     expect(python.status, python.stderr).toBe(0)

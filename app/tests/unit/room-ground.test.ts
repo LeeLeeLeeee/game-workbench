@@ -5,13 +5,33 @@ import { join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 import { mapTileHeight, type MapSettings, type MapV2 } from '../../src/shared/maker/map'
-import { renderRoomGround, roomImage, type RoomImage, type RoomTiles } from '../../src/shared/maker/roomGround'
+import { compositeRoomImage, renderRoomGround, roomImage, type RoomImage, type RoomTiles } from '../../src/shared/maker/roomGround'
 import { chooseTilesetVariant, diamondPixel, tilesetMasks, type TilesetLayout } from '../../src/shared/maker/tileset'
 
 import { roomResources } from '../../src/main/maker/roomResources'
 import { copyRoomExample, roomTiles } from '../fixtures/rooms'
 
 const ids = ['🌋', 'stone', '\uE000']
+
+it('composites a side-view rock edge like the legacy room over its backdrop', () => {
+  const settings: MapSettings = { size: [2, 2], tileSize: 4, view: 'side', tilesets: [], props: [], description: '' }
+  const rock = [95, 82, 66, 255], edge = [66, 44, 26, 255], air = [5, 9, 20, 255], backdrop = [55, 85, 105, 255]
+  const imageWithRows = (width: number, rows: number[][]): RoomImage => ({
+    width, height: rows.length, data: Uint8Array.from(rows.flatMap((pixel) => Array.from({ length: width }, () => pixel).flat()))
+  })
+  const lowerImage = imageWithRows(4, [air, air, air, air])
+  const { image } = renderRoomGround(settings, {
+    terrain: [['rock', 'rock'], ['air', 'air']],
+    terrains: [{ id: 'rock', name: 'rock', color: '#5f5242' }, { id: 'air', name: 'air', color: '#050914', draw: false }]
+  }, [{
+    layout: 16, upper: 'rock', lower: 'air', lowerImage,
+    tiles: { 0: lowerImage, 3: imageWithRows(4, [rock, rock, edge, air]), 15: imageWithRows(4, [rock, rock, rock, rock]) }
+  }])
+  const composite = imageWithRows(8, Array<number[]>(8).fill(backdrop))
+  compositeRoomImage(composite, image, 0, 0)
+  // The corner tile is centered on the boundary, so its edge extends into the air row.
+  expect(composite).toEqual(imageWithRows(8, [rock, rock, rock, rock, edge, backdrop, backdrop, backdrop]))
+})
 
 function fixture(settings: MapSettings, layout: TilesetLayout): RoomTiles {
   const w = settings.tileSize, h = mapTileHeight(settings)
@@ -49,6 +69,7 @@ function pythonGround(settings: MapSettings, cases: Ground[], sets: RoomTiles[])
     '    return [list(img.size), missing, junctions, base64.b64encode(img.tobytes()).decode()]',
     'print(json.dumps([draw(m) for m in maps]))'
   ].join('\n')], {
+    timeout: 30_000, killSignal: 'SIGKILL',
     input: JSON.stringify([settings, cases, sets.map((set) => ({
       ...set, variants: set.variants && {
         upper: { ...set.variants.upper, images: set.variants.upper.images.map(encode) },
@@ -156,6 +177,7 @@ it('renders registered pixels when maker and registered tilesets differ', () => 
       'print(json.dumps({"upper": tileset["upper"], "lower": tileset["lower"], "terrains": terrains, "terrain": terrain,',
       '    "ground": base64.b64encode(ground.tobytes()).decode()}))'
     ].join('\n'), join(game, 'art/make/room')], {
+      timeout: 30_000, killSignal: 'SIGKILL',
       input: JSON.stringify(settings), env: { ...process.env, PYTHONPATH: resolve('../tools/make') }, encoding: 'utf8'
     })
     const { upper, lower, terrains, terrain, ground } = JSON.parse(python) as Pick<MapV2, 'terrains' | 'terrain'> & {

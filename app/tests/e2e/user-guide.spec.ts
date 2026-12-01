@@ -102,7 +102,7 @@ test('screen guide works without a game and preserves real MCP connection comman
   const copied = await app?.evaluate(({ clipboard }) => clipboard.readText()) ?? ''
   expect(copied.startsWith('claude mcp add --scope user workbench -- ')).toBe(true)
   // The copied command must preserve spaces and apostrophes in the actual user-data path.
-  const args = execFileSync('/bin/sh', ['-c', `printf '%s\\n' ${copied.slice(copied.indexOf(' -- ') + 4)}`], { encoding: 'utf8' }).trimEnd().split('\n')
+  const args = execFileSync('/bin/sh', ['-c', `printf '%s\\n' ${copied.slice(copied.indexOf(' -- ') + 4)}`], { timeout: 60_000, killSignal: 'SIGKILL', encoding: 'utf8' }).trimEnd().split('\n')
   expect(args).toEqual(['node', join(APP_DIR, 'out/main/mcp.js'), '--user-data', userData])
   await guide.getByRole('group', { name: '연결할 AI' }).getByRole('button', { name: 'Codex', exact: true }).click()
   await guide.getByRole('button', { name: 'Codex 연결 명령 복사' }).click()

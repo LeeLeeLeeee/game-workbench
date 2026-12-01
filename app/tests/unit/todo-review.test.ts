@@ -82,6 +82,7 @@ describe('refused commands', () => {
     const repo = join(__dirname, '../../..')
     const command = 'tools/agent/run python3 tools/make/unavailable.py'
     const refused = spawnSync(join(repo, 'tools/agent/run'), ['python3', 'tools/make/unavailable.py', makerDir(char)], {
+      timeout: 10_000, killSignal: 'SIGKILL',
       cwd: repo, encoding: 'utf8', env: { ...process.env, WB_AGENT_SCOPE: JSON.stringify({ dirs: [makerDir(char)] }) }
     })
     expect(refused.status).toBe(126)

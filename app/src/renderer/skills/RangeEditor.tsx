@@ -90,8 +90,8 @@ type Drag = { kind: 'box'; id: string; mode: 'move' | 'resize' | 'new'; x: numbe
   { kind: 'hurt'; id: string; mode: 'move' | 'resize'; x: number; y: number; start: CombatBox }
 
 /** 공격 범위 보기 (무대 열). */
-export function RangeView({ skill, set, attacker, target, state, setState, view = 'side' }: {
-  skill: SkillFile; set: Patch; attacker: MotionView | null; target: RangeTarget; state: RangeState; setState: (next: RangeState) => void; view?: CombatView
+export function RangeView({ skill, set, attacker, target, state, setState, gap, view = 'side' }: {
+  skill: SkillFile; set: Patch; attacker: MotionView | null; target: RangeTarget; state: RangeState; setState: (next: RangeState) => void; gap: number | null; view?: CombatView
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -110,10 +110,10 @@ export function RangeView({ skill, set, attacker, target, state, setState, view 
   const hurt = hurtList(target, state, view)
   const hurtboxes = hurt.fallback ? undefined : hurt.boxes
   const durations = useMemo(() => attacker ? motionDurations({ durations: attacker.durations, fps: attacker.fps, frameCount: attacker.sheet.frameCount }) : null, [attacker])
-  const radius = useMemo(() => durations ? radiusPreview(skill, durations, null, view, target.motion, hurtboxes) : null,
-    [skill, durations, view, target.motion, hurtboxes])
+  const radius = useMemo(() => durations ? radiusPreview(skill, durations, gap, view, target.motion, hurtboxes) : null,
+    [skill, durations, gap, view, target.motion, hurtboxes])
   const circle = radius?.circle
-  const distance = radius?.distance ?? insideDistance(skill)
+  const distance = radius?.distance ?? gap ?? insideDistance(skill)
   const hurtNow = hurt.boxes.filter((b) => b.from <= 0 && 0 <= b.to)
   // Screen extents from the feet line: attack boxes as drawn, hurt boxes turned round (up and down swap from above).
   const ups = [...boxes.map((b) => -b.box.y), ...hurtNow.map((b) => top ? b.box.y + b.box.height : -b.box.y)]
@@ -286,11 +286,12 @@ export function RangeView({ skill, set, attacker, target, state, setState, view 
   const contact = radius ? null : durations && deliveryOf(skill)
     ? firstHitFrame(skill, durations, distance, view, target.motion, hurtboxes)
     : firstContact(skill, distance, hurtNow.map((b) => b.box), boxes, view)
-  const diff = radius ? radiusJudgement(radius.radius, radius.hit)
-    : contact === null ? `${target.title}(${distance}px)에 닿지 않습니다 · 공격 범위나 맞는 범위를 확인하세요`
-      : contact < skill.hitFrame ? `${contact + 1}번에도 ${target.title}에 닿습니다 · 맞는 프레임은 ${skill.hitFrame + 1}번`
-        : contact > skill.hitFrame ? `${target.title}에 처음 닿는 그림 ${contact + 1}번 · 맞는 프레임 ${skill.hitFrame + 1}번보다 늦음`
-          : `${target.title}에 처음 닿는 그림 ${contact + 1}번 · 맞는 프레임과 같음`
+  const targetAtDistance = `${target.title}(${distance}px)`
+  const diff = radius ? `${radiusJudgement(radius.radius, radius.hit)} · 피격자 거리 ${distance}px`
+    : contact === null ? `${targetAtDistance}에 닿지 않습니다 · 공격 범위나 맞는 범위를 확인하세요`
+      : contact < skill.hitFrame ? `${contact + 1}번에도 ${targetAtDistance}에 닿습니다 · 맞는 프레임은 ${skill.hitFrame + 1}번`
+        : contact > skill.hitFrame ? `${targetAtDistance}에 처음 닿는 그림 ${contact + 1}번 · 맞는 프레임 ${skill.hitFrame + 1}번보다 늦음`
+          : `${targetAtDistance}에 처음 닿는 그림 ${contact + 1}번 · 맞는 프레임과 같음`
   const phase = (f: number): string => f < skill.activeStart ? '준비' : f <= skill.activeEnd ? '판정' : '회복'
 
   return <div className="sk-view sk-range">

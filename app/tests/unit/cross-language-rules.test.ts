@@ -10,7 +10,7 @@ import { PLAY_ID } from '../../src/shared/validators'
 
 function python(tool: 'gym' | 'make', script: string, input?: string): unknown {
   const cwd = join(__dirname, '../../../tools', tool)
-  return JSON.parse(execFileSync('python3', ['-B', '-c', script], { cwd, encoding: 'utf8', input }))
+  return JSON.parse(execFileSync('python3', ['-B', '-c', script], { timeout: 10_000, killSignal: 'SIGKILL', cwd, encoding: 'utf8', input }))
 }
 
 describe('shared TypeScript and Python rules', () => {

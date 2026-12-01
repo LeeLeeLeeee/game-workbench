@@ -6,14 +6,14 @@ import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishA
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
-import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, mapRegistrationVersionProblem, readMapOutput, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
+import { duplicateExitCells, isMapFix, isMapSettings, mapCanvas, mapCellKey, mapFixProblem, mapRegistrationVersionProblem, readMapOutput, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
 import { addonApi } from '../gym/playAddon'
 import { ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
 import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
 import { isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight } from '../../shared/maker/roomHeight'
-import { renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
+import { registeredRoomGround, renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
 import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { readAssetInfo } from '../assets/layout'
@@ -274,10 +274,21 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const previewFile = files.inGame('map-preview.png')
   const groundFile = files.inGame('map-ground.png')
   const waitingForLinks = placement.tilesets.length === 0 && unlinked.length > 0
-  const originalTerrain = waitingForLinks && fallback && equal(fallback.terrain, placement.terrain)
-  const ground = originalTerrain && existsSync(groundFile) ? PNG.sync.read(readFileSync(groundFile)) : null
-  const originalGround = ground && { width: ground.width, height: ground.height, data: new Uint8Array(ground.data) }
-  const originalPreview = originalTerrain && !originalGround && existsSync(previewFile)
+  const sameTerrain = fallback && equal(fallback.terrain, placement.terrain)
+  const sameTerrainDrawing = sameTerrain && sameHiddenTerrains(fallback.terrains, placement.terrains)
+  const terrainColors = (map: MapOutput) => map.terrains.map(({ id, color }) => [id, color])
+  const canReuseGround = placement.view === 'side'
+    ? sameTerrain && inGame !== undefined && equal(terrainColors(fallback), terrainColors(placement)) &&
+      placement.tilesets.length === 0 && (fallback.version === 1 || fallback.tilesets.length === 0)
+    : waitingForLinks && sameTerrainDrawing
+  const ground = canReuseGround && existsSync(groundFile) ? PNG.sync.read(readFileSync(groundFile)) : null
+  const [width, height] = mapCanvas(settings)
+  const originalGround = ground && fallback && (placement.view !== 'side' || (ground.width === width && ground.height === height))
+    ? { width: ground.width, height: ground.height, data: new Uint8Array(ground.data),
+      hiddenTerrains: fallback.terrains.filter(({ draw }) => draw === false).map(({ id }) => id) }
+    : null
+  const originalPreview = waitingForLinks && sameTerrainDrawing && (placement.view !== 'side' || canReuseGround) &&
+    !originalGround && existsSync(previewFile)
     ? `data:image/png;base64,${readFileSync(previewFile).toString('base64')}` : null
   const originalPreviewMatchesPlacement = !!originalPreview && !!fallback && samePreviewProps(fallback.props, placement.props) &&
     (fallback.version === 1
@@ -761,9 +772,18 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     else next.brightness = brightness
   }
   if (!recovered.has('settings')) {
-    const pass = new Map(base.terrains.map(({ id, pass }) => [id, pass]))
-    const changed = new Map(placement.terrains.filter((entry) => pass.get(entry.id) !== entry.pass).map(({ id, pass }) => [id, pass]))
-    next.terrains = current.terrains.map((entry) => changed.has(entry.id) ? { ...entry, pass: changed.get(entry.id) } : entry)
+    const before = new Map(base.terrains.map((entry) => [entry.id, entry]))
+    const edited = new Map(placement.terrains.map((entry) => [entry.id, entry]))
+    next.terrains = current.terrains.map((entry) => {
+      const draft = edited.get(entry.id)
+      if (!draft) return entry
+      const original = before.get(entry.id)
+      return {
+        ...entry,
+        ...(draft.pass !== original?.pass && { pass: draft.pass }),
+        ...((draft.draw === false) !== (original?.draw === false) && { draw: draft.draw })
+      }
+    })
     const tileUses = (room: RoomPlacement) => [
       ...room.tilesets.map((link) => ({ name: link.name, link })),
       ...(room.unusedTilesets ?? []).map((name) => ({ name, link: null }))
@@ -864,7 +884,8 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
       drafts: room.drafts.filter((file) => file !== draft), recoveryArchive: relative(game, archive),
       ...(selectedResources && { props: selectedResources.props, actors: selectedResources.actors, wallSets: selectedResources.wallSets,
         warnings: selectedResources.warnings, wallSetProblems: selectedResources.wallSetProblems,
-        originalGround: null, originalPreview: null, originalPreviewMatchesPlacement: false })
+        originalGround: equal(current.terrain, selected.terrain) && selected.tilesets.length === 0 ? room.originalGround : null,
+        originalPreview: null, originalPreviewMatchesPlacement: false })
     }
     recoveredRoom.sceneCurrent = roomSceneIsCurrent(recoveredRoom)
     return recoveredRoom
@@ -877,12 +898,15 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   if (changed) writeJsonAtomic(files.placement, validated)
   if (conflicts.length === 0) rmSync(path)
   else if (recovered.size !== new Set(recoveredIDs).size) writeJsonAtomic(path, { ...data, recovered: [...recovered] })
+  const sameTerrain = equal(current.terrain, validated.terrain)
+  const sameTerrainDrawing = sameTerrain && sameHiddenTerrains(current.terrains, validated.terrains)
   const recoveredRoom = { ...room, placement: validated, props: images, revision: files.revision(), inGame: room.inGame && !changed,
     actors: resources.actors, wallSets: resources.wallSets, warnings: resources.warnings, wallSetProblems: resources.wallSetProblems,
     originalPreviewMatchesPlacement: room.originalPreviewMatchesPlacement && equal(current.walls, validated.walls) &&
       equal(current.wallPieces, validated.wallPieces) && samePreviewProps(current.props, validated.props),
     ...(conflicts.length ? { recovery: { draft, conflicts } } : { drafts: room.drafts.filter((file) => file !== draft) }),
-    ...(!equal(current.terrain, validated.terrain) ? { originalPreview: null, originalGround: null } : {}) }
+    originalPreview: sameTerrainDrawing ? room.originalPreview : null,
+    originalGround: sameTerrain && validated.tilesets.length === 0 ? room.originalGround : null }
   recoveredRoom.sceneCurrent = roomSceneIsCurrent(recoveredRoom)
   return recoveredRoom
 }
@@ -1034,7 +1058,9 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       const { wallPieceOverrides, ...refreshed } = refreshRoomWalls(data, room.wallSets)
       const map = writeMapOutput(refreshed, roomFootprints(room.props))
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
-      const { image, missingTilesets, junctions } = renderRoomGround(room.settings, map, sets)
+      const ground = renderRoomGround(room.settings, map, sets)
+      const original = map.view === 'side' ? registeredRoomGround(room.settings, map, room.originalGround) : null
+      const image = original ?? ground.image
       const sprites = roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets))
       const frame = roomFrame(image, map, room.props, sprites, room.wallSets)
       const preview = roomLitPreview(frame.ground, image, map, frame.sprites)
@@ -1042,7 +1068,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       try {
         writePng(join(staging, 'map-ground.png'), image)
         writePng(join(staging, 'map-preview.png'), preview.image)
-        writeJsonAtomic(join(staging, 'map.json'), { ...map, preview: preview.geometry, missingTilesets, junctions,
+        writeJsonAtomic(join(staging, 'map.json'), { ...map, preview: preview.geometry, missingTilesets: ground.missingTilesets, junctions: ground.junctions,
           materialRevisions: usedRoomMaterialRevisions(map, materialRevisions, room.props) })
         if (revision !== files.revision()) throw new Error(conflict)
         const working = checkPlacement(readJsonOptional(files.placement), room.settings)
@@ -1113,11 +1139,12 @@ function latestRoomScene(game: string, name: string): RoomScene | null {
   return null
 }
 
-function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API): string {
+function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
+  original = registeredRoomGround(room.settings, room.placement, room.originalGround)): string {
   const map = room.placement
   const imageKey = ({ width, height, data }: RoomImage) => [width, height, sha256(Buffer.from(data.buffer, data.byteOffset, data.byteLength))]
   const imageKeys = (images: Record<number, RoomImage>) => Object.entries(images).map(([index, image]) => [index, imageKey(image)])
-  const tiles = room.originalGround ? imageKey(room.originalGround) : map.tilesets.map(({ name }) => {
+  const tiles = original ? imageKey(original) : map.tilesets.map(({ name }) => {
     const set = room.tiles[name]
     return set && [set.layout, imageKey(set.lowerImage), imageKeys(set.tiles), ...(set.variants
       ? [map.seed, ...[set.variants.upper, set.variants.lower].map(({ images, weights }) => [images.map(imageKey), weights])]
@@ -1181,9 +1208,10 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
       }))
       const assets = 'res://' + relative(game, dirname(registeredDirectory(game, name)))
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
-      const ground = room.originalGround ?? renderRoomGround(room.settings, map, sets).image
+      const original = registeredRoomGround(room.settings, map, room.originalGround)
+      const ground = original ?? renderRoomGround(room.settings, map, sets).image
       const loader = readFileSync(join(scripts, 'map.gd'))
-      const content = roomSceneContent(room, roomLoaderApi(loader.toString('utf8')))
+      const content = roomSceneContent(room, roomLoaderApi(loader.toString('utf8')), original)
       const { folder, versions } = sceneVersions(game, name)
       const version = (versions[0] ?? 0) + 1
       const path = join('generated/rooms', name, String(version), 'room.tscn')

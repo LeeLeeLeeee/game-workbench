@@ -114,7 +114,7 @@ room('publishes a room-editor draft after approving the v1 registration evidence
   writeFileSync(tilesetRecord, JSON.stringify({ ...tileset, updatedAt: new Date().toISOString() }))
   const readPaint = (dir: string): unknown => JSON.parse(execFileSync('python3', [
     resolve('../tools/make/map_terrain.py'), 'placement-edits', dir
-  ], { encoding: 'utf8' }))
+  ], { timeout: 30_000, killSignal: 'SIGKILL', encoding: 'utf8' }))
   const pending = openRoom(game, asset, undefined, readPaint)
   expect(pending.registrationMigration).toMatchObject({ state: 'migrate' })
   expect(readV2(game, maker, asset)).toBeUndefined()

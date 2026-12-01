@@ -1,5 +1,6 @@
 export interface MapCompatibility {
   maps: number[]
+  missing?: true
   problem?: string
 }
 
