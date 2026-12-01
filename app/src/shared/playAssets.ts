@@ -397,7 +397,8 @@ function v2Delivery(kind: Delivery['kind'], { speed, radius, lifetimeMs, pierce,
 
 /**
  * In a top view a v1 box keeps its meaning (it was read centred on the aim line). A v2 skill with no box takes back the
- * box it had before (a melee turned into a projectile and back), or the floor default when that one was at body height.
+ * box it had before (a melee turned into a projectile and back) as it was. Only the side default that reading a boxless
+ * file puts there (parseSkill) becomes the floor default (W8-H1 review P1-2).
  */
 export function withDelivery(skill: SkillFile, kind: Delivery['kind'], view: CombatView = 'side'): SkillFile {
   const previous = deliveryOf(skill)
@@ -408,7 +409,8 @@ export function withDelivery(skill: SkillFile, kind: Delivery['kind'], view: Com
     skill.version === 1 && ref.at === 'hit' && ref.when === 'always' ? { ...ref, at: 'frame', frame: skill.hitFrame } : ref
   const top = view === 'top'
   const boxes = attackBoxes(skill).map((entry) => skill.version === 1 && top ? { ...entry, box: attackBoxToFeet(entry.box) } : entry)
-  const previousBox = top && drawnAtBodyHeight(skill.hitbox) ? defaultAttackBox(view) : skill.hitbox
+  const placeholder = Object.entries(DEFAULT_BOX).every(([key, value]) => skill.hitbox[key as keyof CombatBox] === value)
+  const previousBox = top && placeholder ? defaultAttackBox(view) : { ...skill.hitbox }
   return { ...skill, version: 2, combat, effects: skill.effects.map(retime), sounds: skill.sounds?.map(retime),
     hitboxes: kind === 'projectile' || kind === 'area' ? [] : boxes.length ? boxes : [{ id: 'attack', from: skill.activeStart, to: skill.activeEnd, group: 1, box: previousBox }] }
 }

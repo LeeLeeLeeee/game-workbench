@@ -1,7 +1,7 @@
 import { isCharacter } from '../../shared/maker/kinds'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { deliveryOf } from '../../shared/arena'
-import { DEFAULT_COMBAT, DEFAULT_SCENE } from '../../shared/combat'
+import { DEFAULT_COMBAT, DEFAULT_SCENE, type FrameBox } from '../../shared/combat'
 import { proposalBase, type StagingConditions } from '../../shared/experiments'
 import { bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillDeliveryConflict, skillIssues, STAGING_SPECS, withDelivery, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
 import type { CharacterRow, CharacterView, ExperimentView, PlayAssetList, SkillEntry } from '../../shared/types'
@@ -228,7 +228,12 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   // 장면이 다른 곳(조건 반복표·실험 조건)에서 바뀌면 그 장면에 맞는 결과로 읽는다.
   const shownResult: PreviewResult = (result === 'miss') === (shownStage.scene === 'miss') ? result : shownStage.scene === 'miss' ? 'miss' : 'hit'
   const mapName = conditions?.combat?.map ?? characters.find((row) => row.kind === 'map')?.name ?? ''
-  const views = useCharacters(gameId, [draft?.character ?? '', offered?.skill.character ?? '', shownStage.target, mapName])
+  const loadedViews = useCharacters(gameId, [draft?.character ?? '', offered?.skill.character ?? '', shownStage.target, mapName])
+  // Hurt boxes saved from the range card ("character/motion"): laid over the loaded characters so the condition table,
+  // the replays and the card all judge with the saved box before the sheet reopens (W8-H1 review P2-3).
+  const [savedHurt, setSavedHurt] = useState<Record<string, FrameBox[]>>({})
+  const views = useMemo(() => Object.fromEntries(Object.entries(loadedViews).map(([name, view]) => [name, view && {
+    ...view, motions: view.motions.map((m) => savedHurt[`${name}/${m.name}`] ? { ...m, hurtboxes: savedHurt[`${name}/${m.name}`] } : m) }])), [loadedViews, savedHurt])
 
   const frameCount = draft ? views[draft.character]?.motions.find((m) => m.name === draft.motion)?.sheet.frameCount ?? null : null
   const issues = draft ? [...(draft.version === 1 ? ['공격 방식을 골라 새 형식으로 저장하세요.'] : []), ...(() => { const parsed = parseSkill(draft); return parsed.ok ? [] : parsed.problems })(), ...skillIssues(draft, frameCount, effects)] : []
@@ -544,9 +549,10 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       </section>
     </div>
     <div className="sk-tab" hidden={sideTab !== 'range'}>
-      <RangeCard gameId={gameId} skill={draft} set={set} target={rangeTarget} state={range} setState={setRange} onTool={() => pickView('range')} view={combatView} />
+      <RangeCard gameId={gameId} skill={draft} set={set} target={rangeTarget} state={range} setState={setRange} onTool={() => pickView('range')} view={combatView}
+        onHurtSaved={(character, motion, boxes) => setSavedHurt((saved) => ({ ...saved, [`${character}/${motion}`]: boxes }))} />
       <AgentBoxCard gameId={gameId} skill={draft} frame={Math.min(range.frame, (draftMotion?.sheet.frameCount ?? 1) - 1)}
-        characterTitle={views[draft.character]?.displayName ?? draft.character} set={(patch) => setDraft((prior) => prior && { ...prior, ...patch })} />
+        characterTitle={views[draft.character]?.displayName ?? draft.character} set={(patch) => setDraft((prior) => prior && { ...prior, ...patch })} view={combatView} />
     </div>
     <div className="sk-tab" hidden={sideTab !== 'agent'}>
       {diffCard}

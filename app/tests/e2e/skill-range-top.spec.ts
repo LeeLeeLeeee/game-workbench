@@ -35,6 +35,10 @@ test.beforeAll(async () => {
   expect(stomp.hitboxes?.[0].box).toEqual({ x: 8, y: -40, width: 24, height: 28 })
   mkdirSync(join(game, 'assets/skills/stomp'), { recursive: true })
   writeFileSync(join(game, 'assets/skills/stomp/skill.json'), JSON.stringify(skillDefinition(stomp)))
+  // A projectile at the same bat: no attack boxes, but the bat's hurt box is edited and saved from its card too.
+  const bolt = newSkill('bolt', '용암 탄', 'lava_shaman', 'attack', 8, 4, 'projectile', 'top')
+  mkdirSync(join(game, 'assets/skills/bolt'), { recursive: true })
+  writeFileSync(join(game, 'assets/skills/bolt/skill.json'), JSON.stringify(skillDefinition(bolt)))
   mkdirSync(join(game, '.workbench'))
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', view: 'top', defaultFps: 10 }))
   const userData = join(root, 'userData')
@@ -62,6 +66,19 @@ const capture = async (name: string): Promise<void> => {
   if (process.env.WB_CAPS) await sheet().locator('.sk-view.sk-range').screenshot({ path: join(process.env.WB_CAPS, name) })
 }
 
+test('a projectile’s card still offers to move and save the target’s hurt box (W8-H1 review P2-4)', async () => {
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
+  await page.getByRole('button', { name: /용암 탄/ }).first().click()
+  await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
+  const card = sheet().getByRole('region', { name: '공격 물체' })
+  await expect(card).toContainText('공격 물체의 원으로 맞힙니다')
+  await expect(card).toContainText('동굴 박쥐의 맞는 범위가 통째로 발밑 줄 위쪽에 있습니다')
+  await card.getByRole('button', { name: '발밑으로 옮기기' }).click()
+  await expect(card).toContainText('16×16 · 저장 전')
+  await card.getByRole('button', { name: '되돌리기' }).click()
+  await expect(card).toContainText('맞는 범위가 통째로 발밑 줄 위쪽에')
+})
+
 test('a quarter-view skill screen puts body-height boxes on the floor at the feet', async () => {
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
   await page.getByRole('button', { name: /발 구르기/ }).first().click()
@@ -74,25 +91,37 @@ test('a quarter-view skill screen puts body-height boxes on the floor at the fee
   await capture('w8-H1-range-before.png')
 
   const card = sheet().getByRole('region', { name: '공격 범위' })
-  await expect(card).toContainText('몸 높이로 그린 상자입니다(상자 1)')
-  await expect(card).toContainText('동굴 박쥐의 맞는 범위가 몸 높이로 그려져 있습니다')
+  await expect(card).toContainText('상자 1이 통째로 발밑 줄 위쪽에 있습니다')
+  await expect(card).toContainText('동굴 박쥐의 맞는 범위가 통째로 발밑 줄 위쪽에 있습니다')
   await card.getByRole('button', { name: '발밑으로 옮기기' }).first().click()
   await expect(card).toContainText('x 8 y -14 폭 24 높이 28')
-  await expect(card).not.toContainText('몸 높이로 그린 상자입니다')
+  await expect(card).not.toContainText('상자 1이 통째로')
   // The skill saves by itself, with the box at the feet.
   await expect.poll(() => skillFile().hitboxes?.[0].box).toEqual({ x: 8, y: -14, width: 24, height: 28 })
   await expect(line).toContainText('처음 닿는 그림')
 
   // The hurt box waits for 저장 (it is the character's file, used by every skill that hits the bat).
   await card.getByRole('button', { name: '발밑으로 옮기기' }).click()
-  await expect(card).not.toContainText('맞는 범위가 몸 높이로')
+  await expect(card).not.toContainText('맞는 범위가 통째로')
   await expect(card).toContainText('16×16 · 저장 전')
+  // Drag the bat's box 4px down the screen. The bat faces back, so from above its box is turned round: down on screen is
+  // a smaller y in its own terms (W8-H1 review P3-1). Its feet are at stage (74, 78): the attacker's feet at 12 + 72 ÷ 2,
+  // 26px apart; the bat's 72px picture over the feet line.
+  await sheet().getByRole('group', { name: '도구' }).getByRole('button', { name: '맞는 범위', exact: true }).click()
+  const stage = sheet().getByRole('img', { name: /공격 범위 편집 무대/ })
+  const scale = Number((await sheet().locator('.fx-stage-bar').textContent())?.match(/(\d+)배/)?.[1])
+  const at = await stage.boundingBox()
+  if (!at || !scale) throw new Error('stage not laid out')
+  await page.mouse.move(at.x + 74 * scale, at.y + 78 * scale)
+  await page.mouse.down()
+  await page.mouse.move(at.x + 74 * scale, at.y + 82 * scale, { steps: 4 })
+  await page.mouse.up()
   await card.getByRole('button', { name: '저장', exact: true }).click()
   await expect(card).toContainText('맞는 범위 저장함')
   const saved = batMotions()
   const changed = Object.values(saved).filter((motion) => motion.hurtboxes?.[0].box.width === 16)
   expect(changed).toHaveLength(1)
-  expect(changed[0].hurtboxes?.[0].box).toEqual({ x: -8, y: -8, width: 16, height: 16 })
+  expect(changed[0].hurtboxes?.[0].box).toEqual({ x: -8, y: -12, width: 16, height: 16 })
   await expect(line).toContainText('처음 닿는 그림')
   await capture('w8-H1-range-after.png')
 })

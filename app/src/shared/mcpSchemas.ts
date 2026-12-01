@@ -189,7 +189,8 @@ const skillChecks = z.strictObject({
 const effectExample = JSON.stringify({ version: 2, name: STYLE_LABEL.ring, layers: [newEffectLayer('layer-1', TEMPLATES.ring)] })
 const skillExample = JSON.stringify({
   version: 2, name: '내려찍기', character: 'slime_lava', motion: 'attack', activeStart: 3, hitFrame: 4, activeEnd: 5,
-  hitboxes: [{ id: 'attack', from: 3, to: 5, group: 1, box: { x: 8, y: -40, width: 24, height: 28 } }],
+  // Touches a target straight ahead in a side view (from 14px above the feet) and a top view (centred on the aim line).
+  hitboxes: [{ id: 'attack', from: 3, to: 5, group: 1, box: { x: 0, y: -14, width: 40, height: 28 } }],
   combat: { ...DEFAULT_COMBAT, delivery: { kind: 'melee' } }, damage: 1, cooldownMs: 600,
   staging: { hitstop: 90, flash: 90, knockback: 10, shake: 3, shakeMs: 160, screenFlash: 0, soundOffset: 0, volume: 60 }, effects: []
 })

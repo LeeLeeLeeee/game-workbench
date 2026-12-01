@@ -2,6 +2,7 @@ import { DEFAULT_SCENE, simulateCombat, type CombatScene, type CombatView } from
 import { deliveryOf, type ArenaRules } from '../../shared/arena'
 import { arenaRules } from '../../shared/arenaCombat'
 import type { SkillFile } from '../../shared/playAssets'
+import type { FrameBox } from '../../shared/combat'
 
 // S5 조건 반복표: 공격자와 피격자 사이 거리 × 피격자 HP를 바꿔 가며 앱 판정 계산(simulateCombat)을 한 번씩 돌린다.
 // 판정 규칙은 shared/combat·arena를 그대로 쓰고, 여기서는 장면을 만들고 결과를 글자로 줄일 뿐이다.
@@ -34,6 +35,20 @@ export interface SweepCell {
 /** 반복표 한 칸의 장면: 기본 장면에서 피격자 자리와 HP만 바꾼다. */
 export function sweepScene(distance: number, hp: number, base: CombatScene = DEFAULT_SCENE): CombatScene {
   return { ...base, arena: undefined, map: null, prop: null, attackerX: SWEEP_ATTACKER_X, targetX: SWEEP_ATTACKER_X + distance, targetHp: hp }
+}
+
+/**
+ * The attacker frame of the first hit on a target standing `distance` px ahead, by the app's combat judgement (the same
+ * run as the table above): the target's hurt boxes follow its animation and a dash moves the attacker, as in the game.
+ * `hurtboxes` overrides the motion's own (an unsaved edit); null = no hit (W8-H1 review P2-2).
+ */
+/** The parts of a target motion the combat run reads (a registered MotionView fits). */
+export interface HitTarget { name: string; durations?: number[]; fps: number; sheet: { frameCount: number }; loop?: boolean }
+
+export function firstHitFrame(skill: SkillFile, durations: number[], distance: number, view: CombatView, target: HitTarget | null, hurtboxes: FrameBox[] | undefined): number | null {
+  const motions = target ? [{ ...target, hurtboxes }] : []
+  const replay = simulateCombat(skill, sweepScene(distance, 9999), durations, null, 1, arenaRules(view, DEFAULT_SCENE, { motions }))
+  return (replay.contacts ?? []).find((event) => event.kind === 'hit')?.animFrame ?? null
 }
 
 /** 공격 방식이 정해진 스킬만 돌릴 수 있다(방식이 없으면 앱 판정이 옛 계산으로 빠진다). */

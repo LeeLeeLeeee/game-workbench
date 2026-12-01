@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { trialLayout } from '../../src/renderer/assets/play/newSkillLayout'
-import { hurtList, initialRange } from '../../src/renderer/skills/RangeEditor'
+import { hurtList, hurtKey, initialRange } from '../../src/renderer/skills/RangeEditor'
+import { firstHitFrame, type HitTarget } from '../../src/renderer/skills/skillSweep'
+import type { MotionView } from '../../src/shared/types'
 import { DEFAULT_HURTBOX, defaultHurtbox, facingBack, firstContact, hurtAt } from '../../src/renderer/skills/skillRange'
 import { deliveryOf } from '../../src/shared/arena'
 import { contactPoint, rectangle } from '../../src/shared/arenaGeometry'
@@ -18,7 +20,7 @@ function gameTouches(box: CombatBox, hurt: CombatBox, distance: number): boolean
 }
 const melee = (box: CombatBox): SkillFile => {
   const skill = newSkill('s', '시험', 'actor', 'attack', 6, 3, 'melee', 'top')
-  return { ...skill, hitboxes: [{ id: 'attack', from: 3, to: 3, group: 1, box }] }
+  return { ...skill, hitbox: box, hitboxes: [{ id: 'attack', from: 3, to: 3, group: 1, box }] }
 }
 
 describe('top-view attack and hurt boxes', () => {
@@ -45,6 +47,39 @@ describe('top-view attack and hurt boxes', () => {
     // Read from disk a boxless v2 skill carries the side default as its single-box preview.
     expect(withDelivery({ ...projectile, hitbox: defaultAttackBox() }, 'melee', 'top').hitboxes?.[0].box).toEqual(defaultAttackBox('top'))
     expect(withDelivery({ ...projectile, hitbox: { x: 0, y: -14, width: 40, height: 28 } }, 'melee', 'top').hitboxes?.[0].box).toEqual({ x: 0, y: -14, width: 40, height: 28 })
+    // A box the user drew stays as drawn through melee → projectile → melee, even wholly above the feet line (review P1-2).
+    const drawn = melee({ x: 40, y: -36, width: 60, height: 12 })
+    const back = withDelivery(withDelivery(drawn, 'projectile', 'top'), 'melee', 'top')
+    expect(back.hitboxes?.[0].box).toEqual({ x: 40, y: -36, width: 60, height: 12 })
+  })
+
+  it('keeps an unsaved hurt edit to the target it was made on (review P1-1)', () => {
+    // hurtList reads only the motion's hurt boxes and frame count; the rest of a registered motion is not needed here.
+    const motion = (name: string): MotionView => ({ name, sheet: { frameCount: 1 }, hurtboxes: [{ id: 'body', from: 0, to: 0, box: { x: -6, y: -6, width: 12, height: 12 } }] }) as unknown as MotionView
+    const a = { character: 'a', title: 'A', motion: motion('idle') }, b = { character: 'b', title: 'B', motion: motion('idle') }
+    const edit = [{ id: 'body', from: 0, to: 0, box: TOP_HURTBOX }]
+    const state = { ...initialRange(melee(defaultAttackBox('top'))), hurt: edit, hurtFor: hurtKey(a) }
+    expect(hurtList(a, state, 'top').boxes).toEqual(edit)
+    expect(hurtList(b, state, 'top').boxes[0].box).toEqual({ x: -6, y: -6, width: 12, height: 12 })
+  })
+
+  it('finds the first hit as the combat run does: a v1 box, a hurt box on a later frame and a dash (review P2-1, P2-2)', () => {
+    const durations = [100, 100, 100, 100, 100, 100]
+    const target = (hurtboxes: MotionView['hurtboxes'], frames = 1): HitTarget & { hurtboxes: MotionView['hurtboxes'] } => ({ name: 'idle', fps: 10, sheet: { frameCount: frames }, hurtboxes, loop: true })
+    // v1: the file says y −40, the top-view judgement centres it on the aim line; 26px ahead it hits.
+    const v1 = { ...newSkill('s', '시험', 'actor', 'attack', 6, 1), activeStart: 1, activeEnd: 1, hitFrame: 1,
+      combat: { ...withDelivery(newSkill('s', '시험', 'actor', 'attack', 6, 1), 'melee').combat!, delivery: { kind: 'melee' as const } } }
+    expect(firstHitFrame(v1, durations, 26, 'top', null, undefined)).toBe(1)
+    expect(firstContact(v1, 26, [TOP_HURTBOX], undefined, 'top')).toBeNull()
+    // The target's body box only on its second picture: the still count misses, the run hits once it shows.
+    const late = target([{ id: 'body', from: 1, to: 1, box: TOP_HURTBOX }], 2)
+    const wide = { ...melee({ x: 8, y: -14, width: 24, height: 28 }), activeStart: 1, activeEnd: 4, hitFrame: 1, hitboxes: [{ id: 'attack', from: 1, to: 4, group: 1, box: { x: 8, y: -14, width: 24, height: 28 } }] }
+    expect(firstContact(wide, 26, [], undefined, 'top')).toBeNull()
+    expect(firstHitFrame(wide, durations, 26, 'top', late, late.hurtboxes)).not.toBeNull()
+    // A dash carries the box forward: 50px ahead is out of the still reach (39.5) and in the dash's.
+    const dash = withDelivery(newSkill('s', '시험', 'actor', 'attack', 6, 1, 'melee', 'top'), 'dash', 'top')
+    expect(firstContact(dash, 50, [TOP_HURTBOX], undefined, 'top')).toBeNull()
+    expect(firstHitFrame(dash, durations, 50, 'top', null, undefined)).not.toBeNull()
   })
 
   it('finds boxes drawn at body height and puts them on the floor', () => {
