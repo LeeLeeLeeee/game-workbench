@@ -1,6 +1,6 @@
 # E 줄 게임 코드를 원본 불씨 광부에 넣을지 (Wave 9, 여쭐 자료)
 
-2026-12-01 · claude-b-2 · 게임 복사본 `~/agent-lab/games/.wb-overnight/w9/ember-miner`(브랜치 `w9`). 원본 `~/agent-lab/games/ember-miner`(`3db87fe`)를 그대로 복사한 기준 `2caea10`부터 마지막 `303f685`까지입니다.
+2026-12-01 · claude-b-2 · 게임 복사본 `~/agent-lab/games/.wb-overnight/w9/ember-miner`(브랜치 `w9`). 원본 `~/agent-lab/games/ember-miner`(`3db87fe`)를 그대로 복사한 기준 `2caea10`부터 마지막 `8f80524`까지입니다(Wave 9 끝 확인 뒤 문틀 없는 출구의 문 고침까지).
 
 ## 이 글의 말
 
@@ -18,7 +18,7 @@
 | 파일 | 무엇 |
 |---|---|
 | `workbench-map.json`(새 파일) | `{"version": 1, "maps": [2]}`. 이 게임이 앱의 맵 2판 방을 애드온 로더로 연다는 표시. 앱은 이것을 보고 "실제 게임에 나오지 않습니다" 알림을 그만 보임 |
-| `scripts/mine_room.gd` | 2판 등록 맵은 로더로 엶(발판 9px, 방 좌우 끝 벽). 그 뒤에 게임의 갱도 배경을 그림. 문, 시작 자리, 적 자리(꼬리표 먼저), 카메라 방을 맵에서 받음. 1판 방은 지금처럼 게임이 그림. 방 폴더 변수 셋(기본값은 게임 폴더, 시험만 바꿈) |
+| `scripts/mine_room.gd` | 2판 등록 맵은 로더로 엶(발판 9px, 방 좌우 끝 벽). 그 뒤에 게임의 갱도 배경을 그림. 문, 시작 자리, 적 자리(꼬리표 먼저), 카메라 방을 맵에서 받음. 앱에서 문틀 그림 없이 놓은 출구(불씨 광부에는 등록된 문틀이 없어 처음 쓰는 사람은 이렇게 넣음)에는 게임의 창살 문을 그 자리에 그림(열림, 닫힘도 옛 문처럼). 문틀이 있는 출구는 그 그림. 1판 방은 지금처럼 게임이 그림. 방 폴더 변수 셋(기본값은 게임 폴더, 시험만 바꿈) |
 | `scripts/main.gd` | 시작 자리, 적 자리, 문 판정(2판 출구는 발이 출구 칸에 든 때), 카메라 방, 추락선을 방에서 받음. 입력 재생 검사는 시험 사본 방에서 |
 | `scripts/miner.gd` | 화면보다 높은 2판 방에서만 카메라가 위아래로 따라감 |
 | `tests/side_room_check.gd`(새), `tests/test_rooms.gd`(새), 각 `.uid` | 시험이 가진 2판 옆모습 방 검사, 시험 사본 방을 쓰게 하는 도우미 |
@@ -43,7 +43,7 @@
 ## 넣는 방법
 
 1. 앱을 끈 채 원본을 백업합니다(`~/agent-lab/games/.wb-overnight/backup-originals-<날짜>-w9/`).
-2. 복사본에서 `git diff --binary 2caea10 303f685`를 원본에 `git apply --binary`로 얹고, 그 45개 파일만 `git add`해 한 커밋으로 남깁니다. 다른 변경은 커밋에 넣지 않습니다.
+2. 복사본에서 `git diff --binary 2caea10 8f80524`를 원본에 `git apply --binary`로 얹고, 그 45개 파일만 `git add`해 한 커밋으로 남깁니다. 다른 변경은 커밋에 넣지 않습니다.
 3. Godot 가져오기를 한 번 돌립니다(`--headless --editor --import`). 새 그림의 가져오기 기록(`.import`)은 커밋에 들어 있습니다.
 
 ## 넣은 뒤 원본에서 돌릴 검사
@@ -57,6 +57,8 @@
 | `--headless --script tests/side_room_check.gd`, `mine_map_check`, `crab_slam_check`, `ember_delivery_check`, `pick_impact_check`, `playthrough_check` | 여섯 모두 종료 0 |
 | `--script tests/hero_motion_check.gd`, `boss_phase_check`(창을 띄움, 헤드리스로는 이 둘이 돌지 않음) | 둘 다 종료 0 |
 | 넣기 전후 창 모드 `--check=smoke`, `--check=loop --shots`(시드 1234) | 21장, 23장 모두 픽셀까지 같음 |
+
+위 결과는 `8f80524`까지 얹어 원본 새 복사본에서 다시 돌린 것입니다.
 
 ## 되돌리는 법
 
