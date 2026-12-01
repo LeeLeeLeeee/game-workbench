@@ -33,7 +33,7 @@ func bind_combat(attacker: Node2D, target: Node2D, hp: int,
 
 `sounds`에 적은 소리는 `res://assets/sounds/<id>/sound.json`의 `file`에서 읽습니다. 이펙트 화면의 **Godot용 시트 굽기**로 만든 층은 해당 이펙트의 `baked/latest.json`에 지정된 SpriteFrames를 재생합니다. 효과가 시작하는 사건, 지연, 기준점과 따라가기, 그리기 순서는 저장한 층 정의를 따릅니다. 원본을 바꾸면 다시 구우세요. 쓸 굽기가 없으면 `구운 이펙트 없음`을 기록합니다. 기존 `effect_requested` 신호는 호출 위치와 사건을 계속 보냅니다.
 
-이펙트 시트 층의 `sheet.display`가 `"smooth"`이면 그 층은 선형 필터와 밉맵으로 그리고, 크기는 그림 px ÷ `sheet.resolution`입니다. 필드가 없으면 지금처럼 최근접 필터로 그림 1px을 게임 1px에 그립니다. 게임 화면이 `viewport` 늘이기라면 매끄러운 층도 게임 해상도로 그려지므로 세부는 게임 1px까지 보이고, 반투명 가장자리는 그대로 남습니다.
+이펙트 시트 층의 `sheet.display`가 `"smooth"`이면 그 층은 선형 필터와 밉맵으로 그리고, 크기는 그림 px ÷ `sheet.resolution`입니다. 필드가 없으면 지금처럼 최근접 필터로 그림 1px을 게임 1px에 그립니다. 게임 화면이 `viewport` 늘이기라면 매끄러운 층도 게임 해상도로 그려지므로 세부는 게임 1px까지 보이고, 반투명 가장자리는 그대로 남습니다. 매끄러운 층이 있는 굽기는 `rendererVersion` 2로 기록되며, 이 기능이 없는 애드온은 그 굽기를 쓰지 않고 `구운 이펙트 없음`을 남깁니다.
 
 이름을 붙인 동작 사건은 `combat_event`에 `kind: "motion"`과 `motionId`로 들어옵니다. 연출 조각은 실행할 때 `kind: "feedback"`으로 오며 `feedback`에 조각의 설정, `causeSeq`에 원인 사건 번호가 들어갑니다. 애드온은 타격 정지·소리·구운 이펙트를 적용합니다. 게임은 이 신호에 카메라 흔들림과 캐릭터 번쩍임을 연결하고, `hit`이나 `block`의 `replaces`에 해당 종류가 있으면 게임의 기본 연출을 건너뜁니다.
 
