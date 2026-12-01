@@ -565,3 +565,26 @@ test('a failed tileset finish shows the colours its material check misread, per 
   await expect(where).toHaveCount(0)
   await expect(finish.getByLabel('타일 연결 값', { exact: true })).not.toContainText('검사에 걸린')
 })
+
+test('retries an Aseprite tool failure with the current touch files from Todo', async () => {
+  await page.evaluate(async (fake) => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    await wb.saveAgentSettings({ defaultAgent: 'claude', claudePath: fake, codexPath: fake, autoContinue: false, notify: false })
+  }, FAKE)
+  const char = 'touch_retry_item'
+  await makeItem(char)
+  const touch = join(dir(char), '04-touch')
+  mkdirSync(touch, { recursive: true })
+  const edited = emptyAseprite()
+  writeFileSync(join(touch, 'base.aseprite'), edited)
+  writeFileSync(join(dir(char), 'status.json'), status(char, '04-touch', 'failed', '2026-12-01T00:00:00Z', {
+    cause: 'tool', message: 'Aseprite에서 내보내기에 실패했습니다.'
+  }))
+
+  await expect(group('멈춘 것')).toContainText('막힘 · Aseprite에서 내보내기에 실패했습니다.')
+  await group('멈춘 것').getByRole('button', { name: /touch_retry_item/ }).click()
+  await opened()
+  await head().getByRole('button', { name: '현재 손질 파일로 재시도', exact: true }).click()
+  await expect.poll(() => decisions(char)).toMatchObject([{ step: '04-touch', kind: 'redo', resumeTouch: true }])
+  expect(readFileSync(join(touch, 'base.aseprite'))).toEqual(edited)
+})

@@ -60,3 +60,16 @@ def decide(d, upto):
     dec = read(FIXTURE / "decisions.json")
     dec["decisions"] = dec["decisions"][:upto]
     write(Path(d) / "decisions.json", dec)
+
+@pytest.fixture
+def touch_roundtrip(monkeypatch):
+    """An editable-file round trip for tests that exercise pixel checks without Aseprite."""
+    import touch
+    from PIL import Image
+
+    def build(file, img, _colors):
+        Image.fromarray(img).save(file, format="PNG")
+
+    monkeypatch.setattr(touch.aseprite_io, "available", lambda _: True)
+    monkeypatch.setattr(touch, "build", build)
+    monkeypatch.setattr(touch, "export", touch.load_rgba)

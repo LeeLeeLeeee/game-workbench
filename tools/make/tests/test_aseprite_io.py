@@ -2,6 +2,7 @@ import json
 import subprocess
 import time
 
+import numpy as np
 import pytest
 from PIL import Image
 
@@ -26,6 +27,37 @@ def test_failed_build_preserves_existing_aseprite(tmp_path, monkeypatch):
     with pytest.raises(OSError, match="launch failed"):
         io.build_layers(file, [2, 2], ["#ff0000"], [("base", png)])
     assert file.read_bytes() == b"human edits"
+
+
+def test_preflight_retries_each_interrupted_operation(tmp_path, monkeypatch):
+    calls = []
+    images = {}
+
+    def build(file, image, _colors):
+        calls.append("build")
+        if calls.count("build") == 1:
+            raise OSError("save interrupted")
+        images[file] = image
+
+    def export(file):
+        calls.append("export")
+        if calls.count("export") == 1:
+            raise subprocess.TimeoutExpired("aseprite", 1)
+        return images[file]
+
+    monkeypatch.setattr(io, "build", build)
+    monkeypatch.setattr(io, "export", export)
+    assert io.check(tmp_path)["ok"]
+    assert calls == ["build", "build", "export", "export"]
+    calls.clear()
+    def changed_export(_):
+        calls.append("export")
+        return np.zeros((1, 2, 4), np.uint8)
+
+    monkeypatch.setattr(io, "export", changed_export)
+    with pytest.raises(OSError, match="픽셀이 바뀌었습니다"):
+        io.check(tmp_path)
+    assert calls == ["build", "build", "export"]
 
 
 def test_stale_host_does_not_hang_waiting_for_a_closed_workbench(tmp_path):

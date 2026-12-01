@@ -224,13 +224,20 @@ export function confirmGate(job: MakeJob, step: StepId, at: string, reason = '')
   return decide(job, step, 'confirm', { reason: required ? trimmed : null, choice: null, at })
 }
 
+export const TOUCH_RETRY_LABEL = '현재 손질 파일로 재시도'
+
+export function canRetryTouch(step?: Pick<JobStep, 'id' | 'state' | 'cause'> | null): boolean {
+  return step?.id === '04-touch' && step.state === 'failed' && step.cause === 'tool'
+}
+
 export function requestRedo(job: MakeJob, step: StepId, reason: string, at: string, discardPlacement = false): Result<DecisionsFile> {
-  const trimmed = reason.trim()
+  const resumeTouch = canRetryTouch(job.steps.find((s) => s.id === step))
+  const trimmed = reason.trim() || (resumeTouch ? TOUCH_RETRY_LABEL : '')
   if (trimmed.length === 0) return fail([{ field: 'reason', message: '다시 할 이유를 적습니다.' }])
   if (discardPlacement && (job.kind !== 'map' || !job.steps.some((s) => s.id === '05-map' && s.placementRecovery?.step === step))) {
     return fail([{ field: 'step', message: '복구할 배치 다시 요청이 없습니다.' }])
   }
-  return decide(job, step, 'redo', { reason: trimmed, choice: null, at, ...(discardPlacement && { discardPlacement }) })
+  return decide(job, step, 'redo', { reason: trimmed, choice: null, at, ...(discardPlacement && { discardPlacement }), ...(resumeTouch && { resumeTouch }) })
 }
 
 /**

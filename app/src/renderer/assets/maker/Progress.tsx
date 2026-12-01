@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { FixEdits } from '../../../shared/maker/files'
-import { confirmationReason } from '../../../shared/maker/job'
+import { canRetryTouch, confirmationReason, TOUCH_RETRY_LABEL } from '../../../shared/maker/job'
 import { AUTO_RUN_LIMIT, autoRunNotice, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentId } from '../../../shared/agents'
 import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
@@ -245,6 +245,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const defaultRedo = complete && lastStage ? job.steps.find((s) => lastStage.steps.includes(s.id)) : undefined
   // A past stage picked from the pills is the one asked again (R and 다시 요청); the failed stage's target is only its own.
   const redoStep = job.steps.find((s) => s.id === redoTarget) ?? defaultRedo ?? (stage.id === active.id ? job.steps.find((s) => s.id === failedTarget) : undefined) ?? step
+  const retryTouch = canRetryTouch(redoStep)
+  const failedTouch = canRetryTouch(active.step)
   const canRedo = redoStep.canRedo && (stage.id !== 'complete' || complete)
   const frozen = view.fileProblem !== null || job.broken !== null || busy || recovery !== null
   /**
@@ -297,7 +299,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const touchReview = stage.id === 'pixel' && step.id === '04-touch' && step.state !== 'failed' ? view.touchReview : null
   // 다시 on 04 or a step before it moves the whole 04-touch folder (base.aseprite with the user's own edits) to _attempt-<n>.
   const touch = job.steps.find((s) => s.id === '04-touch')
-  const dropsTouch = touch !== undefined && touch.state !== 'pending' && job.steps.indexOf(redoStep) <= job.steps.indexOf(touch)
+  const dropsTouch = !retryTouch && touch !== undefined && touch.state !== 'pending' && job.steps.indexOf(redoStep) <= job.steps.indexOf(touch)
   const version = job.updatedAt
   const partsStep = job.steps.find((s) => s.id === '06-parts')
   /** 관절로 돌아가기 (2026-11-18): the 관절 pill opens the confirmed joints for a fix while the parts wait for review. */
@@ -465,10 +467,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   }
 
   // A redo that went through keeps the stage it asked for selected (1차 behavior; from 완성 the stage chosen in 어디부터 다시).
-  const redoStage = stages.find((s) => s.steps.includes(redoStep.id))?.id ?? null
-  const redo = (): void => { void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason), () => {
-    if (redoStep.id === '05-map') setPlacementDraft(null)
-    setSelected(redoStage)
+  const redo = (target = redoStep.id, why = reason): void => { void act(() => window.wb.makerRedo(gameId, view.char, target, why), () => {
+    if (target === '05-map') setPlacementDraft(null)
+    setSelected(stages.find((s) => s.steps.includes(target))?.id ?? null)
   }, true) }
   const startPlacementRecovery = (): void => {
     void act(() => window.wb.makerRedo(gameId, view.char, '05-map', '손상된 배치 파일 복구'),
@@ -582,7 +583,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     if (e.key === 'Enter' && enterAction) { e.preventDefault(); enterAction(); return }
     if (e.code !== 'KeyR' || !canRedo) return
     e.preventDefault()
-    if (reason.trim() !== '') redo()
+    if (retryTouch || reason.trim() !== '') redo()
     else focusReason()
   }
   useEffect(() => {
@@ -712,8 +713,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         )}
         {canTouchOutline && wallPixelFailure && <Button variant="primary" onClick={() => void act(
           () => window.wb.makerTouchWallOutline(gameId, view.char, wallPixelFailure.attempt), () => setSelected(null))}>이대로 손질로 넘기기</Button>}
-        {!terrainView && active.state === 'failed' && !view.stale && !frozen && (
-          <Button variant={canTouchOutline ? undefined : 'primary'} onClick={() => { select(stages.find((s) => failedTarget !== null && s.steps.includes(failedTarget))?.id ?? active.id); setRedoTarget(failedTarget); focusReason() }}>{failedTarget === null ? active.label : stageLabel(failedTarget, job.kind)} 다시 요청</Button>
+        {!terrainView && active.state === 'failed' && !view.stale && !frozen && (failedTouch
+          ? <Button variant="primary" onClick={() => redo('04-touch', '')}>{TOUCH_RETRY_LABEL}</Button>
+          : <Button variant={canTouchOutline ? undefined : 'primary'} onClick={() => { select(stages.find((s) => failedTarget !== null && s.steps.includes(failedTarget))?.id ?? active.id); setRedoTarget(failedTarget); focusReason() }}>{failedTarget === null ? active.label : stageLabel(failedTarget, job.kind)} 다시 요청</Button>
         )}
         {runInHead && <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>}
         {firstRoomPublish && onOpenAsset && <Button variant="primary" onClick={onOpenAsset}>방 편집 열기</Button>}
@@ -891,7 +893,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </details>
       {frame?.sideEnd}
     </div>}
-    foot={canRedo ? <RedoRequest id={reasonId} kind={job.kind} steps={{ redo: redoStep, shown: step }} withFix={!complete && fixInRequest} hasFix={fix !== null} fixLabel={lightFix ? PROP_LIGHT_FIX_LABEL : undefined}
+    foot={canRedo ? <RedoRequest id={reasonId} kind={job.kind} steps={{ redo: redoStep, shown: step }} withFix={!complete && fixInRequest && !retryTouch} hasFix={fix !== null} fixLabel={lightFix ? PROP_LIGHT_FIX_LABEL : undefined}
       from={complete ? { stages: redoStages, registered, select: (s) => setRedoTarget(job.steps.find((entry) => s.steps.includes(entry.id))?.id ?? null) } : undefined}
       dropsTouch={dropsTouch} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen} actions={{
         onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, reason),

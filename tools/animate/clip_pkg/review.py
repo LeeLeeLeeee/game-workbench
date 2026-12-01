@@ -176,7 +176,7 @@ def look(folder, spec, stage, poses, by):
         if not draft.is_file():
             raise ValueError("draft.aseprite가 없습니다. 작업본을 만든 뒤 봅니다.")
         draft_sha = digest(draft)
-        sheet, data = aseprite_io.export_animation(draft)
+        sheet, data = aseprite_io.retry_aseprite(aseprite_io.export_animation, draft)
         w, h = spec["frameWidth"], spec["frameHeight"]
         images = [sheet.crop((i * w, 0, (i + 1) * w, h)) for i in range(len(data["frames"]))]
         durations = [f["duration"] for f in data["frames"]]
@@ -308,7 +308,7 @@ def review(folder, spec, notes, verdict, open_items):
         raise ValueError("초안(--verdict draft)이면 남은 문제를 --open \"3번: …\"으로 하나 이상 적으세요.")
     draft = folder / "draft.aseprite"
     before = digest(draft)
-    sheet, data = aseprite_io.export_animation(draft)
+    sheet, data = aseprite_io.retry_aseprite(aseprite_io.export_animation, draft)
     if digest(draft) != before:
         raise ValueError("내보내는 동안 Aseprite가 바뀌었습니다. 저장 후 다시 review 하세요.")
     frames = data.get("frames", [])

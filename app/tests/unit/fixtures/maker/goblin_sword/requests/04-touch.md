@@ -13,8 +13,8 @@
 
 1. `python3 tools/make/touch.py <캐릭터 폴더>`가 03 결과와 `04-touch/patches.json`으로 `base.aseprite`를 만들고, 살펴볼 칸 목록 `04-touch/hints.json`(외곽선 빈 곳, 다른 재질 잡티, 팔레트에 없는 꼭 남길 색)을 씁니다. 그림을 보기 전에 이 목록부터 봅니다.
 2. 목표 크기로 다시 칠합니다(디자인은 초안). 실루엣·비율·키·색 배치는 03을 따르고, 부서진 덩어리와 얼굴·꼭 남길 디테일을 큰 덩어리와 의도한 강조로 다시 칠합니다. 실루엣과 키는 바꾸지 않습니다. 바꾼 칸은 모두 `04-touch/patches.json`에 `{x, y, before, after, reason}`으로 남기고 `touch.py`를 다시 돌립니다.
-3. 사용자가 Aseprite에서 `base.aseprite`를 고쳤으면(`04-touch/touch.json`의 해시와 다름) 그 픽셀이 이깁니다. 차이는 `patches.json`에 이유 "Aseprite에서 손질"로 덧붙습니다. 04나 그 앞 단계를 "다시" 하면 `04-touch` 폴더가 통째로 `04-touch/_attempt-<n>/`으로 옮겨지므로 거기서 고친 것은 새 그림에 들어가지 않습니다.
-4. `base.png`는 `base.aseprite`에서 내보냅니다. Aseprite CLI가 없으면 PNG로 만들고 검사에 그렇게 적습니다.
+3. 사용자가 Aseprite에서 `base.aseprite`를 고쳤으면(`04-touch/touch.json`의 해시와 다름) 그 픽셀이 이깁니다. 차이는 `patches.json`에 이유 "Aseprite에서 손질"로 덧붙습니다. 도구 실패 뒤 "현재 손질 파일로 재시도"를 누르면 손질 파일과 패치를 그대로 씁니다. 일반 다시 요청으로 04나 그 앞 단계부터 다시 하면 `04-touch` 폴더가 통째로 `04-touch/_attempt-<n>/`으로 옮겨지므로 거기서 고친 것은 새 그림에 들어가지 않습니다.
+4. `base.png`는 `base.aseprite`에서 내보냅니다. Workbench 연결과 Aseprite CLI를 모두 쓸 수 없거나 왕복한 그림이 다르면, 손질 파일을 보존하고 도구 실패로 기록합니다.
 
 ## 검사
 

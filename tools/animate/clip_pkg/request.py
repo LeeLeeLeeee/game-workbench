@@ -23,9 +23,12 @@ def write_json(file, data):
     temp.replace(file)
 
 
-def status(folder, state, message):
-    write_json(folder / "status.json", {"version": 1, "state": state, "message": message,
-               "updatedAt": datetime.now(timezone.utc).isoformat()})
+def status(folder, state, message, *, cause=None):
+    record = {"version": 1, "state": state, "message": message,
+              "updatedAt": datetime.now(timezone.utc).isoformat()}
+    if cause:
+        record["cause"] = cause
+    write_json(folder / "status.json", record)
 
 
 def load(folder):

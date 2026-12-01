@@ -1,6 +1,6 @@
 // User stages follow the steps saved in the manifest (a character without parts has no 관절·부위 stages).
 import type { Decision } from './files'
-import { confirmCheckRefusal, STALL_MS, type JobStep, type MakeJob } from './job'
+import { canRetryTouch, confirmCheckRefusal, STALL_MS, type JobStep, type MakeJob } from './job'
 import { stepById, type FailureRoute, type StepId } from './steps'
 import type { ReadyAssetKind } from './kinds'
 
@@ -176,6 +176,7 @@ export const currentStage = (stages: readonly MakerStage[]): MakerStage => stage
  */
 export function failureRoute(step: JobStep | null, kind?: ReadyAssetKind): FailureRoute | null {
   if (step?.state !== 'failed') return null
+  if (canRetryTouch(step)) return { step: '04-touch', task: 'Aseprite를 확인한 뒤 현재 손질 파일로 재시도하세요' }
   const route = stepById(step.id, kind).failureRedo
   if (!route || (route.checks && !step.checks.some((c) => route.checks?.includes(c.id) && !c.ok))) return null
   const byCause = step.cause === null ? undefined : route.causes?.[step.cause]

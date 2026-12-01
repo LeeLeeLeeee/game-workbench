@@ -1,9 +1,10 @@
 """Parse and run clip commands."""
 import argparse
-import aseprite_io
 import json
 import subprocess
 import sys
+
+import aseprite_io
 from _common.vlm_review import LOOK_MODELS
 from .dependencies import IMPORT_ERROR, np
 from pathlib import Path
@@ -112,7 +113,9 @@ def main(description):
         print(json.dumps({"ok": True, "command": args.command, **extra}, ensure_ascii=False))
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
         # A guide, a pose, a hold plan or a replacement frame that fails leaves the job as it was: the agent tries again.
-        if folder and args.command not in ("guide", "pose", "hold", "gait", "rigplan", "rigbuild", "rigwhere", "rigoutline", "look") and not getattr(args, "only", None):
+        if folder and isinstance(error, aseprite_io.AsepriteError):
+            status(folder, "failed", str(error), cause="tool")
+        elif folder and args.command not in ("guide", "pose", "hold", "gait", "rigplan", "rigbuild", "rigwhere", "rigoutline", "look") and not getattr(args, "only", None):
             status(folder, "failed", str(error))
         print(json.dumps({"ok": False, "error": str(error)}, ensure_ascii=False))
         raise SystemExit(1)
