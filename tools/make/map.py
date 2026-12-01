@@ -14,6 +14,7 @@ import os
 import re
 import sys
 from collections import Counter
+from decimal import Decimal
 from pathlib import Path
 
 from PIL import Image
@@ -38,6 +39,25 @@ def prop_light_entry(meta):
             and isinstance(light.get("at"), list) and len(light["at"]) == 2 and all(type(n) is int for n in light["at"])):
         return {"light": light}
     return {}
+
+
+def prop_light_hash(prop):
+    light = prop.get("light")
+    if not light:
+        return None
+    radius = float(light["radius"])
+    digits = repr(radius)
+    # Match JSON.stringify's decimal range and exponent spelling for the shared hash.
+    if 1e-6 <= radius < 1e21:
+        digits = format(Decimal(digits), "f")
+        if "." in digits:
+            digits = digits.rstrip("0").rstrip(".")
+    elif "e" in digits:
+        coefficient, exponent = digits.split("e")
+        digits = f"{coefficient}e{int(exponent):+d}"
+    point = json.dumps(light["at"], separators=(",", ":"))
+    data = f'["{light["color"].lower()}",{digits},{point}]'
+    return hashlib.sha256(data.encode()).hexdigest()
 
 
 def read_layout(path, label="배치 파일"):
@@ -581,6 +601,11 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                     "tilesets": {ts["name"]: ts["revision"] for ts in sets},
                     "wallSets": {name: wall["revision"] for name, wall in wall_sets.items()},
                 }
+                light_names = {prop["name"] for prop in layout["props"]} | frames
+                if light_names:
+                    output["materialRevisions"]["propLights"] = {
+                        name: prop_light_hash(placed_props[name]) for name in sorted(light_names)
+                    }
             output["pass"] = pass_rows(output, footprints)
             grid = HeightGrid(output) if height else None
             corner = None

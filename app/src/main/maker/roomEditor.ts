@@ -85,9 +85,8 @@ function roomVersionProblem({ work, made, inGame }: ReturnType<typeof readRoomDa
   return unsupportedMapVersion(work) ?? unsupportedMapVersion(made) ?? unsupportedMapVersion(inGame)
 }
 
-function requireRegistrableRoom(game: string, { work, made, inGame }: ReturnType<typeof readRoomData>): void {
-  const compatibility = readMapCompatibility(game)
-  const problem = [work, made, inGame].map((data) => mapRegistrationVersionProblem(data, compatibility)).find(Boolean)
+function requireRegistrableRoom(game: string, placement: RoomPlacement): void {
+  const problem = mapRegistrationVersionProblem(placement, readMapCompatibility(game))
   if (problem) throw new Error(problem)
 }
 
@@ -942,10 +941,11 @@ export function publishRoom(game: string, name: string, revision: string, readLe
   try {
     const files = roomFiles(game, name)
     const { room, materialRevisions, installedShadowPalette } = inRoom(game, files, () => {
-      requireRegistrableRoom(game, readRoomData(files))
+      requireSupportedRoom(readRoomData(files))
       return openRoomLocked(game, name, files, readLegacyPaint, undefined, revision)
     })
     if (room.revision !== revision) throw new Error(conflict)
+    requireRegistrableRoom(game, room.placement)
     const state = readRegistration(game, files.maker, name, files.registered)
     const existing = registrationPreview(game, name)
     if ('reason' in state || existing?.state === 'recovery-needed') {
@@ -1011,8 +1011,8 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     }
 
     const prepared = inRoom(game, files, () => {
-      requireRegistrableRoom(game, readRoomData(files))
       if (revision !== files.revision()) throw new Error(conflict)
+      requireRegistrableRoom(game, room.placement)
       const now = new Date().toISOString()
       const view = getMake(store, name, now)
       const status = store.readStatus(name)

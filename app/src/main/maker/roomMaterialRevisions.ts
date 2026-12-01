@@ -114,8 +114,8 @@ export function verifyRoomOutputMaterials(game: string, map: RoomMaterials & { m
     return undefined
   }
   const current = captureRoomMaterialRevisions(game, map)
-  // An older render did not record the lights it drew.
-  if (isRecord(rendered) && !Object.hasOwn(rendered, 'propLights')) delete current.propLights
+  // Older v2 renders can be registered without a light baseline.
+  if (!map.heightFaces && isRecord(rendered) && !Object.hasOwn(rendered, 'propLights')) delete current.propLights
   if (!isDeepStrictEqual(rendered, current)) throw new Error(roomMaterialsChangedMessage)
   return current
 }

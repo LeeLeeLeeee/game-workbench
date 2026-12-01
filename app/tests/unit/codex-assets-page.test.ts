@@ -35,7 +35,7 @@ function render() {
 const view = (displayName: string) => ({ displayName } as MakerView)
 beforeEach(() => {
   hooks.cursor = 0; hooks.slots = []; hooks.effects = []; hooks.deps.clear(); requests.length = 0
-  vi.stubGlobal('window', { wb: {
+  vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn(), wb: {
     makerGet: () => new Promise<MakerView | null>((resolve) => requests.push(resolve)),
     onChanged: (cb: (event: { gameId: string; scope: string }) => void) => { changed = () => cb({ gameId: 'g', scope: 'maker' }); return () => undefined }
   } })

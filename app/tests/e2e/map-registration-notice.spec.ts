@@ -235,7 +235,7 @@ roomTest('refuses republishing from an open Todo decision when a material return
     .getByRole('button', { name: /draft_cave_arena/ }).click()
   const republish = page.getByRole('button', { name: '게임에 다시 넣기', exact: true })
   await expect(republish).toBeEnabled()
-  await expect(page.getByText(compatibility, { exact: true })).toBeVisible()
+  await expectPublishNotice(republish, compatibility)
 
   const tileStatus = join(game, 'art/make', roomTiles, 'status.json')
   const status = JSON.parse(readFileSync(tileStatus, 'utf8')) as StatusFile
