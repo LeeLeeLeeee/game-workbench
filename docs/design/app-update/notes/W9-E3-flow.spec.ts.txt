@@ -1,0 +1,124 @@
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { mapCellPosition, mapTileHeight, type MapSettings } from '../../src/shared/maker/map'
+import type { AppConfig } from '../../src/shared/types'
+import { MANUAL_AGENTS } from './agents-off'
+
+// W9-E3, a one-off flow (not part of the suite): a person opens mine_room of an ember-miner copy (w9 59a105e) in the
+// room editor, paints its passage, hides the background terrain, makes the Godot review scene and puts the room in the
+// game. A second copy in the original's state (no workbench-map.json) still shows the "not in the real game" notice.
+const GAME = process.env.E3_GAME!
+const ORIG = process.env.E3_ORIG!
+const OUT = process.env.E3_OUT!
+const appDir = join(__dirname, '../..')
+const settings: MapSettings = { size: [30, 8], tileSize: 32, view: 'side', tilesets: [], props: [], description: '' }
+let app: ElectronApplication
+let page: Page
+
+async function launch(gameId: string) {
+  const userData = join(OUT, `userData-${gameId}`)
+  mkdirSync(userData, { recursive: true })
+  const config: AppConfig = { games: [{ id: 'ember', path: GAME, name: 'Ember copy (w9)', godotPath: null },
+    { id: 'orig', path: ORIG, name: 'Ember original-state copy', godotPath: null }], godotPath: null,
+  agents: MANUAL_AGENTS, last: { gameId, tab: 'assets', item: null } }
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
+  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
+    entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined))
+  app = await electron.launch({ args: ['.'], cwd: appDir, env: { ...env, WB_USER_DATA: userData } })
+  page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1600, 1000))
+}
+
+const room = () => page.getByRole('region', { name: '방 편집', exact: true })
+const roomButton = (name: string) => room().getByRole('button', { name, exact: true })
+const card = (kind: 'registered' | 'make', name: string) => page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="${kind}:${name}"]`)
+const shot = (name: string) => page.screenshot({ path: join(OUT, name) })
+
+async function openRoom() {
+  if (await card('make', 'mine_room').count()) await card('make', 'mine_room').click()
+  else {
+    await card('registered', 'mine_room').click()
+    await page.getByRole('tab', { name: '방 편집', exact: true }).click()
+  }
+  // A registered version 1 room first moves its registration record; 방 편집 열기 turns the work placement new.
+  const open = room().getByRole('button', { name: '방 편집 열기', exact: true })
+  await expect(room().getByLabel('방 칸 편집').or(open)).toBeVisible()
+  if (await open.isVisible()) {
+    await shot('00-before-open.png')
+    await open.click()
+  }
+  await expect(room().getByLabel('방 칸 편집')).toBeVisible()
+}
+
+async function cellPoint(x: number, y: number): Promise<[number, number]> {
+  const box = await room().getByLabel('방 칸 편집').boundingBox()
+  if (!box) throw new Error('no room canvas')
+  const [left, top] = mapCellPosition(settings, x, y)
+  return [box.x + left + settings.tileSize / 2, box.y + top + mapTileHeight(settings) / 2]
+}
+
+test.afterEach(async () => { await app?.close() })
+
+test('a person paints mine_room and puts it in the w9 copy', async () => {
+  test.setTimeout(180_000)
+  await launch('ember')
+  await openRoom()
+  await shot('01-open.png')
+  const footing = '발 딛을 곳이 없습니다: 바닥 지형의 통행을 막힘이나 발판으로 바꾸세요'
+  const check = roomButton('통행 확인')
+  if (await check.count()) await expect(check).toHaveAccessibleDescription(footing)
+
+  await roomButton('지형').click()
+  const passages = room().getByRole('combobox', { name: /기본 통행$/ })
+  const hides = room().getByRole('checkbox', { name: /그리지 않음\(게임 배경이 보임\)$/ })
+  const names = await passages.evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')))
+  writeFileSync(join(OUT, 'terrain-names.json'), JSON.stringify(names))
+  const rock = names.findIndex((name) => name?.includes('mine_rock'))
+  const back = names.findIndex((name, i) => i !== rock)
+  await passages.nth(rock).selectOption('block')
+  await hides.nth(back).check()
+  await shot('02-terrain.png')
+
+  await roomButton('통행').click()
+  await roomButton('발판').click()
+  for (let x = 10; x <= 17; x++) await page.mouse.click(...await cellPoint(x, 5))
+  await shot('03-platform.png')
+  if (await check.count()) {
+    await expect(check).not.toHaveAccessibleDescription(footing)
+    await check.click()
+  }
+
+  await roomButton('Godot 장면 만들기').click()
+  await expect(room().getByRole('heading', { name: /^Godot 장면 \d+$/ })).toBeVisible({ timeout: 30_000 })
+  await shot('04-scene.png')
+
+  const put = room().getByRole('button', { name: /^게임에 (다시 )?넣기$/ })
+  await put.click()
+  const confirm = room().getByRole('button', { name: /^확인하고 (다시 )?넣기$/ })
+  const description = await confirm.evaluate((element) => {
+    const ids = (element.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
+    return ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' | ')
+  })
+  writeFileSync(join(OUT, 'confirm-description-copy.txt'), description)
+  expect(description).not.toContain('실제 게임에 나오지 않습니다')
+  await shot('05-confirm.png')
+  await confirm.click()
+  await expect(room().getByText(/^게임에 (다시 )?넣었습니다$/)).toBeVisible({ timeout: 30_000 })
+  await shot('06-put.png')
+})
+
+test('the original-state copy still says the room is not in the real game', async () => {
+  test.setTimeout(120_000)
+  await launch('orig')
+  await openRoom()
+  const put = room().getByRole('button', { name: /^게임에 (다시 )?넣기$/ })
+  const description = await put.evaluate((element) => {
+    const ids = (element.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
+    return ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' | ')
+  })
+  writeFileSync(join(OUT, 'put-description-orig.txt'), description)
+  await shot('07-orig.png')
+  expect(description).toContain('실제 게임에 나오지 않습니다')
+})
