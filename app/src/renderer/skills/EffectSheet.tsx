@@ -68,6 +68,8 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   const mapName = characters.find((row) => row.kind === 'map')?.name ?? ''
   const views = useCharacters(gameId, [attackerName, targetName, mapName])
   const attacker = views[attackerName]
+  const attackerMotion = attacker?.motions.find((motion) => motion.name === skill?.motion)
+    ?? attacker?.motions.find((motion) => motion.name === 'idle') ?? attacker?.motions[0]
   const target = views[targetName]
   const map = views[mapName]
   const palettes: EffectPalettes = { game: gameColors, attacker: attacker?.paletteSwatches, target: target?.paletteSwatches }
@@ -231,7 +233,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
       <label className="xp-field"><span className="fx-lbl">이름</span><input className="input" aria-label="이펙트 이름" maxLength={40} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
       <label className="xp-field"><span className="fx-lbl">설명</span><textarea className="input" rows={2} aria-label="이펙트 설명" maxLength={300} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></label>
     </div>
-    <div className="sk-all-col"><ParamsEditor key={layer.id} gameId={gameId} effectId={draft.id} draft={layer} onChange={changeLayer} imported={imported} onImported={pick} existing={entry.sheetImage} /></div>
+    <div className="sk-all-col"><ParamsEditor key={layer.id} gameId={gameId} effectId={draft.id} draft={layer} onChange={changeLayer} imported={imported} onImported={pick} existing={entry.sheetImage} attackerHeight={attackerMotion?.sheet.frameHeight} /></div>
   </div>
 
   if (embedded) return <section className="sk-sheet sk-embedded" aria-label="이펙트 화면">

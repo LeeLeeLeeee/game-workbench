@@ -2,15 +2,14 @@ import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
+import { DISPLAY_EDGE } from '../../shared/display'
 import { layerPaint, paintMaterial, pixelOpacity, type PaintPixel } from '../../shared/effectPixels'
 import type { BakedEffectLayer, EffectBakeInput, EffectBakeRecord, EffectBakeResult, EffectBakeStatus } from '../../shared/effectBake'
-import { canonical, effectDefinition, effectLayers, HEX, materialLife, PLAY_ID, resolveEffectColor, sheetFrameAt, type EffectLayer, type EffectPalettes } from '../../shared/playAssets'
+import { canonical, effectDefinition, effectLayers, HEX, materialLife, PLAY_ID, resolveEffectColor, sheetFrameAt, type EffectLayer, type EffectPalettes, type SheetSpec } from '../../shared/playAssets'
 import { readSettings, writeJsonAtomic } from '../workbench'
 import { readEffect } from './playAssets'
 import { readPalette } from './scan'
 
-const RENDERER_VERSION = 1
-const TEXTURE_EDGE = 4096
 const MAX_FRAMES = 2048
 const FPS = 60
 const ORIGIN = { x: 0, y: 0 }
@@ -40,16 +39,17 @@ function bakeSource(game: string, input: EffectBakeInput) {
   const entry = readEffect(game, effectId)
   if (!entry.effect) throw new Error(entry.problem ?? '이펙트를 읽을 수 없습니다.')
   const layers = effectLayers(entry.effect)
+  const rendererVersion = layers.some((layer) => layer.style === 'sheet' && layer.sheet.display === 'smooth') ? 2 : 1
   const used = new Set(layers.flatMap((layer) => (layer.colorRamp ?? []).flatMap(({ color }) => typeof color === 'string' ? [] : [color.palette])))
   const gamePalette = used.has('game') ? readPalette(game, readSettings(game).palette).palette : null
   const palettes = { ...(gamePalette ? { game: gamePalette } : {}), ...(used.has('attacker') && attacker ? { attacker } : {}) }
   const dir = join(game, entry.dir)
   const sheet = entry.sheetImage ? Buffer.from(entry.sheetImage.slice('data:image/png;base64,'.length), 'base64') : null
   const sourceHash = sha256(canonical({
-    effect: effectDefinition(entry.effect), sheet: sheet && sha256(sheet), palettes, seed, sampleMs, rendererVersion: RENDERER_VERSION
+    effect: effectDefinition(entry.effect), sheet: sheet && sha256(sheet), palettes, seed, sampleMs, rendererVersion
   }))
   return {
-    layers, palettes, sourceHash, sheet, sheetProblem: entry.problem, resourceDir: entry.dir, baked: join(dir, 'baked'),
+    layers, palettes, rendererVersion, sourceHash, sheet, sheetProblem: entry.problem, resourceDir: entry.dir, baked: join(dir, 'baked'),
     effectFileHash: sha256(readFileSync(join(dir, 'effect.json')))
   }
 }
@@ -119,6 +119,52 @@ function composite(data: Buffer, i: number, r: number, g: number, b: number, alp
   data[i + 3] = Math.round(out * 255)
 }
 
+function rasterSmoothFrame(
+  source: PNG, sourceX: number, spec: SheetSpec, target: PNG, targetRow: (y: number) => number,
+  size: { w: number; h: number }, scale: number, opacity: number, copy: boolean
+): void {
+  if (!copy && opacity <= 0) return
+  const { frameWidth: width, frameHeight: height } = spec
+  const data = source.data
+  for (let y = 0; y < size.h; y++) {
+    const start = targetRow(y)
+    if (copy) {
+      const row = (y * source.width + sourceX) * 4
+      source.data.copy(target.data, start, row, row + width * 4)
+      if (opacity !== 1) {
+        for (let i = start + 3; i < start + width * 4; i += 4) target.data[i] = Math.round(target.data[i] * opacity)
+      }
+      continue
+    }
+    const sy = Math.max(0, Math.min(height - 1, (y + 0.5) / scale - 0.5))
+    const y0 = Math.floor(sy)
+    const y1 = Math.min(y0 + 1, height - 1)
+    const ty = sy - y0
+    for (let x = 0; x < size.w; x++) {
+      const sx = Math.max(0, Math.min(width - 1, (x + 0.5) / scale - 0.5))
+      const x0 = Math.floor(sx)
+      const x1 = Math.min(x0 + 1, width - 1)
+      const tx = sx - x0
+      const a = (y0 * source.width + sourceX + x0) * 4
+      const b = (y0 * source.width + sourceX + x1) * 4
+      const c = (y1 * source.width + sourceX + x0) * 4
+      const d = (y1 * source.width + sourceX + x1) * 4
+      // Weight the colors by their alpha so a transparent source pixel cannot tint its neighbors.
+      const wa = (1 - tx) * (1 - ty) * data[a + 3]
+      const wb = tx * (1 - ty) * data[b + 3]
+      const wc = (1 - tx) * ty * data[c + 3]
+      const wd = tx * ty * data[d + 3]
+      const alpha = wa + wb + wc + wd
+      if (alpha === 0) continue
+      const pixel = start + x * 4
+      for (let channel = 0; channel < 3; channel++) {
+        target.data[pixel + channel] = Math.round((wa * data[a + channel] + wb * data[b + channel] + wc * data[c + channel] + wd * data[d + channel]) / alpha)
+      }
+      target.data[pixel + 3] = Math.round(alpha * opacity)
+    }
+  }
+}
+
 function rasterLayer(layer: EffectLayer, input: EffectBakeInput, palettes: EffectPalettes, sheet: PNG | null) {
   const life = materialLife(layer)
   const times = frameTimes(layer, life, input.sampleMs)
@@ -126,7 +172,7 @@ function rasterLayer(layer: EffectLayer, input: EffectBakeInput, palettes: Effec
   const frameCount = durations.length
   if (frameCount > MAX_FRAMES) throw new Error('샘플 간격을 늘려 프레임 수를 2048장 이하로 줄이세요.')
   const styles = times.slice(0, -1).map((age) => layerPaint(layer, age, life, palettes))
-  if (styles.some(({ scale }) => !Number.isFinite(scale) || scale > TEXTURE_EDGE)) throw new Error('층의 크기를 줄이세요.')
+  if (styles.some(({ scale }) => !Number.isFinite(scale) || scale > DISPLAY_EDGE)) throw new Error('층의 크기를 줄이세요.')
   const procedural = (frame: number, paint: PaintPixel) => {
     const { scale, color, alpha } = styles[frame]
     if (scale <= 0 || alpha === 0) return
@@ -150,10 +196,10 @@ function rasterLayer(layer: EffectLayer, input: EffectBakeInput, palettes: Effec
     } else procedural(frame, bounds)
   }
   const cellWidth = right - left, cellHeight = bottom - top
-  if (cellWidth > TEXTURE_EDGE || cellHeight > TEXTURE_EDGE) throw new Error('이펙트 한 칸이 4096×4096px을 넘습니다.')
-  const columns = Math.min(frameCount, Math.floor(TEXTURE_EDGE / cellWidth))
+  if (cellWidth > DISPLAY_EDGE || cellHeight > DISPLAY_EDGE) throw new Error('이펙트 한 칸이 4096×4096px을 넘습니다.')
+  const columns = Math.min(frameCount, Math.floor(DISPLAY_EDGE / cellWidth))
   const rows = Math.ceil(frameCount / columns)
-  if (cellHeight * rows > TEXTURE_EDGE) throw new Error('시트가 4096×4096px을 넘습니다. 샘플 간격을 늘리거나 크기를 줄이세요.')
+  if (cellHeight * rows > DISPLAY_EDGE) throw new Error('시트가 4096×4096px을 넘습니다. 샘플 간격을 늘리거나 크기를 줄이세요.')
   const png = new PNG({ width: columns * cellWidth, height: rows * cellHeight })
   for (let frame = 0; frame < frameCount; frame++) {
     const tx = frame % columns * cellWidth - left
@@ -162,9 +208,15 @@ function rasterLayer(layer: EffectLayer, input: EffectBakeInput, palettes: Effec
     if (layer.style === 'sheet' && sheet) {
       const spec = layer.sheet
       const { scale, alpha = 1 } = styles[frame]
-      if (scale <= 0 || alpha <= 0) continue
-      const { x, y, w, h } = sheetRect(spec, scale)
+      if (scale <= 0) continue
+      const rect = sheetRect(spec, scale)
+      const { x, y, w, h } = rect
       const sx = sheetFrameAt(spec, times[frame]) * spec.frameWidth
+      if (spec.display === 'smooth') {
+        rasterSmoothFrame(sheet, sx, spec, png, (py) => index(x, y + py), rect, scale, alpha, scale === 1 && !layer.curves?.size)
+        continue
+      }
+      if (alpha <= 0) continue
       for (let py = 0; py < h; py++) {
         for (let px = 0; px < w; px++) {
           const ix = Math.min(spec.frameWidth - 1, Math.floor((px + 0.5) / scale))
@@ -199,11 +251,11 @@ export function bakeEffect(game: string, input: EffectBakeInput): EffectBakeResu
   try {
     const { effectId, seed, sampleMs } = input
     const source = bakeSource(game, input)
-    const { baked, sourceHash, effectFileHash, palettes } = source
+    const { baked, sourceHash, effectFileHash, palettes, rendererVersion } = source
     if (!directory(baked)) mkdirSync(baked)
     let record = readRecord(baked, sourceHash)
     if (!record) {
-      record = { effectId, sourceHash, effectFileHash, rendererVersion: RENDERER_VERSION, seed, sampleMs, resolution: 1,
+      record = { effectId, sourceHash, effectFileHash, rendererVersion, seed, sampleMs, resolution: 1,
         palettes, bakedAt: new Date().toISOString(), layers: [], warnings: [] }
       const staging = mkdtempSync(join(baked, '.tmp-'))
       try {
@@ -217,6 +269,10 @@ export function bakeEffect(game: string, input: EffectBakeInput): EffectBakeResu
           const { png, ...cells } = rasterLayer(layer, input, palettes, sheet)
           const entry: BakedEffectLayer = { id: layer.id, png: `baked/${sourceHash}/${layer.id}.png`,
             spriteFrames: `baked/${sourceHash}/${layer.id}.tres`, ...cells }
+          if (layer.style === 'sheet' && layer.sheet.display === 'smooth') {
+            entry.display = 'smooth'
+            entry.resolution = layer.sheet.resolution ?? 1
+          }
           writeFileSync(join(staging, `${layer.id}.png`), PNG.sync.write(png))
           writeFileSync(join(staging, `${layer.id}.tres`), spriteFrames(entry, `res://${source.resourceDir}/${entry.png}`))
           record.layers.push(entry)
