@@ -38,6 +38,8 @@ export const DEFAULT_SCENE: CombatScene = {
   hurtbox: { x: -12, y: -30, width: 24, height: 30 }, wallX: 280,
   map: null, prop: null, propX: 230, reactions: { light: null, heavy: null, down: null, death: null }
 }
+/** Top view (a quarter-view game too): the hurt box when a motion has none, a footprint around the feet (W8-H0). */
+export const TOP_HURTBOX: CombatBox = { x: -8, y: -8, width: 16, height: 16 }
 export const COMBAT_WIDTH = 320
 export const COMBAT_FLOOR = 146
 

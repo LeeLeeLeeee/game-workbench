@@ -494,7 +494,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const staged = (key: keyof SkillFile['staging']): string => `${STAGING_SPECS.find((spec) => spec.key === key)?.label.split(' ')[0] ?? key} ${draft.staging[key]}`
   const groupRows: readonly { id: Group; title: string; summary: string; body: () => ReactNode }[] = [
     { id: 'basic', title: '기본', summary: [views[draft.character]?.displayName ?? draft.character, draft.motion, way ? DELIVERY_WORDS[way].name : '공격 방식 미정'].join(' · '),
-      body: () => <SkillBasicFields draft={draft} set={set} characters={actors} aView={views[draft.character]} aMotion={draftMotion} pickMotion={pickMotion} /> },
+      body: () => <SkillBasicFields draft={draft} set={set} characters={actors} aView={views[draft.character]} aMotion={draftMotion} pickMotion={pickMotion} view={combatView} /> },
     { id: 'timing', title: '발동', summary: `시작 ${draft.activeStart + 1}번 · 맞는 프레임 ${draft.hitFrame + 1}번 · 끝 ${draft.activeEnd + 1}번`,
       body: () => <SkillTimingFields draft={draft} set={set} aMotion={draftMotion} frameCount={frameCount} effects={plays.effects.flatMap((item) => item.effect ? [{ id: item.id, name: item.effect.name }] : [])} /> },
     { id: 'damage', title: '피해와 재사용', summary: `피해 ${draft.damage} · ${draft.cooldownMs}ms`, body: () => <SkillDamageFields draft={draft} set={set} /> },
@@ -510,7 +510,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     <h2 className="sk-card-title">공격 방식 미정</h2>
     <p className="sk-meta">고쳐도 저장되지 않음 · 고르면 새 형식으로 저장 · 맵 시험은 전에 쓰던 투사체로 돎</p>
     <div className="sk-way-grid" role="group" aria-label="공격 방식 고르기">
-      {DELIVERY_KINDS.map((kind) => <button key={kind} type="button" className="sk-way-option" onClick={() => { set(withDelivery(draft, kind)); setNotice(`공격 방식을 ${DELIVERY_WORDS[kind].name}으로 정했습니다 · 처음 시험 배치: ${DELIVERY_WORDS[kind].layout}`) }}>
+      {DELIVERY_KINDS.map((kind) => <button key={kind} type="button" className="sk-way-option" onClick={() => { set(withDelivery(draft, kind, combatView)); setNotice(`공격 방식을 ${DELIVERY_WORDS[kind].name}으로 정했습니다 · 처음 시험 배치: ${DELIVERY_WORDS[kind].layout}`) }}>
         <b>{DELIVERY_WORDS[kind].name}</b><span>{DELIVERY_WORDS[kind].hint}</span></button>)}
     </div>
     {(draft.combat?.dashDistance ?? 0) > 0 && <p className="sk-meta">전진 {draft.combat?.dashDistance}px · 돌진해서 때림이면 이 값을 씀</p>}
@@ -519,7 +519,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     {legacyRepeat(draft)
       ? <p className="sk-meta">고쳐도 저장되지 않음 · 반복 타격(최대 {deliveryOf(draft)?.maxHits}번, {deliveryOf(draft)?.intervalMs}ms 간격)이 있어 새 형식으로 옮길 수 없습니다</p>
       : <><p className="sk-meta">고쳐도 저장되지 않음</p>
-        <Button onClick={() => { set(withDelivery(draft, way)); setNotice(`공격 방식을 ${DELIVERY_WORDS[way].name}으로 정했습니다 · 새 형식으로 옮겨 저장합니다`) }}>새 형식으로 옮기기</Button></>}
+        <Button onClick={() => { set(withDelivery(draft, way, combatView)); setNotice(`공격 방식을 ${DELIVERY_WORDS[way].name}으로 정했습니다 · 새 형식으로 옮겨 저장합니다`) }}>새 형식으로 옮기기</Button></>}
   </section> : null
   // Anything done in the side panel before the request list is first read keeps its tab, a scroll included (re-review P2).
   const touched = (): void => { tabChosen.current = true }
@@ -544,7 +544,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       </section>
     </div>
     <div className="sk-tab" hidden={sideTab !== 'range'}>
-      <RangeCard gameId={gameId} skill={draft} set={set} target={rangeTarget} state={range} setState={setRange} onTool={() => pickView('range')} />
+      <RangeCard gameId={gameId} skill={draft} set={set} target={rangeTarget} state={range} setState={setRange} onTool={() => pickView('range')} view={combatView} />
       <AgentBoxCard gameId={gameId} skill={draft} frame={Math.min(range.frame, (draftMotion?.sheet.frameCount ?? 1) - 1)}
         characterTitle={views[draft.character]?.displayName ?? draft.character} set={(patch) => setDraft((prior) => prior && { ...prior, ...patch })} />
     </div>
@@ -621,7 +621,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
         {experiment.problem && <p role="alert" className="sk-problem">실험 기록을 읽지 못했습니다: {experiment.problem}</p>}
         {mcpReplay}
         {!mcpAttempt && view === 'app' && stageView(underTabs)}
-        {!mcpAttempt && view === 'range' && <RangeView skill={draft} set={set} attacker={draftMotion} target={rangeTarget} state={range} setState={setRange} />}
+        {!mcpAttempt && view === 'range' && <RangeView skill={draft} set={set} attacker={draftMotion} target={rangeTarget} state={range} setState={setRange} view={combatView} />}
         {!mcpAttempt && view === 'godot' && godotView}
         {!mcpAttempt && view === 'map' && mapView}
       </div>} />

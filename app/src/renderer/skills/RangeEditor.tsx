@@ -1,16 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react'
-import type { CombatBox, FrameBox } from '../../shared/combat'
-import type { AttackBox, SkillFile } from '../../shared/playAssets'
+import type { CombatBox, CombatView, FrameBox } from '../../shared/combat'
+import { attackBoxToFeet, drawnAtBodyHeight, hurtBoxToFeet, type AttackBox, type SkillFile } from '../../shared/playAssets'
 import type { MotionView } from '../../shared/types'
 import { Button, Spinner } from '../ui'
 import { AgentBoxButton, AgentBoxOverlay } from './AgentBoxProposal'
 import {
-  boxesAt, DEFAULT_HURTBOX, editableBoxes, firstContact, groundAt, insideDistance, isActive, nextBoxId, outsideBoxes,
+  boxesAt, defaultHurtbox, editableBoxes, firstContact, groundAt, insideDistance, isActive, nextBoxId, outsideBoxes,
   setGround, splitBox, toggleActive, wayOf
 } from './skillRange'
 
 // S2 공격 범위: 그림 위에서 프레임별 공격 상자, 피격자의 맞는 범위, 바닥점을 고친다. 공격 = 흰 실선, 맞는 범위 = pearl 실선,
-// 바닥점 = 흰 십자, 늘 글자를 붙인다 (design.md 2-5 결정 1).
+// 바닥점 = 흰 십자, 늘 글자를 붙인다 (design.md 2-5 결정 1). 위보기(쿼터뷰) 게임에서는 상자가 몸 높이가 아니라 발밑 바닥 자리다:
+// y는 겨눈 쪽의 오른편(오른쪽을 겨누면 화면 아래), 피격자는 공격자를 보고 서서 상자가 앞뒤와 위아래 모두 뒤집힌다 (W8-H0).
 
 export type RangeTool = 'attack' | 'hurt' | 'ground'
 export interface RangeState {
@@ -49,28 +50,29 @@ function useImage(src: string | null): HTMLImageElement | null {
 }
 
 /** The editable hurt boxes: the edit in progress, else the motion's own, else one default box over every frame. */
-export function hurtList(target: RangeTarget, state: RangeState): { boxes: FrameBox[]; fallback: boolean } {
+export function hurtList(target: RangeTarget, state: RangeState, view: CombatView = 'side'): { boxes: FrameBox[]; fallback: boolean } {
   if (state.hurt) return { boxes: state.hurt, fallback: false }
   const own = state.savedHurt ?? target.motion?.hurtboxes
   if (own) return { boxes: own, fallback: false }
-  return { boxes: [{ id: 'body', from: 0, to: Math.max(0, (target.motion?.sheet.frameCount ?? 1) - 1), box: { ...DEFAULT_HURTBOX } }], fallback: true }
+  return { boxes: [{ id: 'body', from: 0, to: Math.max(0, (target.motion?.sheet.frameCount ?? 1) - 1), box: defaultHurtbox(view) }], fallback: true }
 }
 
 interface Layout { width: number; height: number; floor: number; ax: number; tx: number }
-function layoutOf(a: MotionView, t: MotionView | null, distance: number): Layout {
+/** `below`: how far boxes reach under the feet line (a top view's floor boxes do), so the stage keeps room for them. */
+function layoutOf(a: MotionView, t: MotionView | null, distance: number, below = 0): Layout {
   const h = Math.max(a.sheet.frameHeight, t?.sheet.frameHeight ?? 0)
   const ax = MARGIN + Math.ceil(a.sheet.frameWidth / 2)
   const tx = ax + distance
   const width = Math.max(ax + Math.ceil(a.sheet.frameWidth / 2), tx + Math.ceil((t?.sheet.frameWidth ?? 0) / 2)) + MARGIN
-  return { width, height: h + BAND + 6, floor: h + 6, ax, tx }
+  return { width, height: h + Math.max(BAND, Math.ceil(below) + 6) + 6, floor: h + 6, ax, tx }
 }
 
 type Drag = { kind: 'box'; id: string; mode: 'move' | 'resize' | 'new'; x: number; y: number; start: CombatBox } |
   { kind: 'hurt'; id: string; mode: 'move' | 'resize'; x: number; y: number; start: CombatBox }
 
 /** 공격 범위 보기 (무대 열). */
-export function RangeView({ skill, set, attacker, target, state, setState }: {
-  skill: SkillFile; set: Patch; attacker: MotionView | null; target: RangeTarget; state: RangeState; setState: (next: RangeState) => void
+export function RangeView({ skill, set, attacker, target, state, setState, view = 'side' }: {
+  skill: SkillFile; set: Patch; attacker: MotionView | null; target: RangeTarget; state: RangeState; setState: (next: RangeState) => void; view?: CombatView
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -85,10 +87,12 @@ export function RangeView({ skill, set, attacker, target, state, setState }: {
   const boxes = editableBoxes(skill)
   const frame = Math.min(state.frame, (attacker?.sheet.frameCount ?? 1) - 1)
   const distance = insideDistance(skill)
-  const lay = attacker ? layoutOf(attacker, target.motion, distance) : null
-  const scale = lay ? Math.max(1, Math.min(6, Math.floor(Math.min((width - 2) / lay.width, Math.max(180, viewport * 0.4) / lay.height)))) : 1
-  const hurt = hurtList(target, state)
+  const top = view === 'top'
+  const hurt = hurtList(target, state, view)
   const hurtNow = hurt.boxes.filter((b) => b.from <= 0 && 0 <= b.to)
+  const below = top ? Math.max(0, ...boxes.map((b) => b.box.y + b.box.height), ...hurtNow.map((b) => -b.box.y)) : 0
+  const lay = attacker ? layoutOf(attacker, target.motion, distance, below) : null
+  const scale = lay ? Math.max(1, Math.min(6, Math.floor(Math.min((width - 2) / lay.width, Math.max(180, viewport * 0.4) / lay.height)))) : 1
 
   useLayoutEffect(() => {
     const element = wrapRef.current
@@ -99,9 +103,10 @@ export function RangeView({ skill, set, attacker, target, state, setState }: {
     return () => observer.disconnect()
   }, [])
 
-  // World → screen: attack boxes from the attacker's foot (+x forward), hurt boxes from the target's foot, mirrored (it faces back).
+  // World → screen: attack boxes from the attacker's foot (+x forward), hurt boxes from the target's foot, mirrored (it faces back;
+  // from above it turns half a circle, so up and down swap too).
   const attackRect = (b: CombatBox, l: Layout): CombatBox => ({ x: l.ax + b.x, y: l.floor + b.y, width: b.width, height: b.height })
-  const hurtRect = (b: CombatBox, l: Layout): CombatBox => ({ x: l.tx - b.x - b.width, y: l.floor + b.y, width: b.width, height: b.height })
+  const hurtRect = (b: CombatBox, l: Layout): CombatBox => ({ x: l.tx - b.x - b.width, y: top ? l.floor - b.y - b.height : l.floor + b.y, width: b.width, height: b.height })
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -114,7 +119,8 @@ export function RangeView({ skill, set, attacker, target, state, setState }: {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.imageSmoothingEnabled = false
     ctx.fillStyle = '#0b0f15'; ctx.fillRect(0, 0, lay.width * s, lay.height * s)
-    ctx.fillStyle = '#1a202a'; ctx.fillRect(0, lay.floor * s, lay.width * s, (lay.height - lay.floor) * s)
+    // From the side the floor is below the feet; from above all of it is floor and the line through both feet is the aim.
+    ctx.fillStyle = '#1a202a'; ctx.fillRect(0, top ? 0 : lay.floor * s, lay.width * s, (top ? lay.height : lay.height - lay.floor) * s)
     ctx.fillStyle = '#2b323d'; ctx.fillRect(0, lay.floor * s, lay.width * s, 1)
     const fw = attacker.sheet.frameWidth, fh = attacker.sheet.frameHeight
     const drawAttacker = (f: number, alpha: number): void => {
@@ -205,8 +211,10 @@ export function RangeView({ skill, set, attacker, target, state, setState }: {
     const p = toWorld(event), dx = Math.round(p.x - d.x), dy = Math.round(p.y - d.y)
     if (d.kind === 'hurt') {
       // The target faces back: dragging right moves its box toward its back (smaller local x).
-      const w = Math.max(1, d.start.width + dx)
-      const box = d.mode === 'move' ? { ...d.start, x: d.start.x - dx, y: d.start.y + dy } : { ...d.start, x: d.start.x + d.start.width - w, width: w, height: Math.max(1, d.start.height + dy) }
+      // From above it faces back up and down too: dragging down moves its box to smaller local y, and the screen's bottom edge is its y.
+      const w = Math.max(1, d.start.width + dx), h = Math.max(1, d.start.height + dy)
+      const box = d.mode === 'move' ? { ...d.start, x: d.start.x - dx, y: top ? d.start.y - dy : d.start.y + dy }
+        : { ...d.start, x: d.start.x + d.start.width - w, width: w, height: h, y: top ? d.start.y + d.start.height - h : d.start.y }
       setHurt((state.hurt ?? hurt.boxes).map((b) => b.id === d.id ? { ...b, box } : b))
       return
     }
@@ -229,7 +237,7 @@ export function RangeView({ skill, set, attacker, target, state, setState }: {
     const n = event.shiftKey ? 4 : 1
     if (state.tool === 'hurt') {
       const id = hurtNow[0]?.id
-      if (id) setHurt((state.hurt ?? hurt.boxes).map((b) => b.id === id ? { ...b, box: { ...b.box, x: b.box.x - step[0] * n, y: b.box.y + step[1] * n } } : b))
+      if (id) setHurt((state.hurt ?? hurt.boxes).map((b) => b.id === id ? { ...b, box: { ...b.box, x: b.box.x - step[0] * n, y: b.box.y + (top ? -1 : 1) * step[1] * n } } : b))
       return
     }
     if (locked || !state.selected) return
@@ -240,7 +248,7 @@ export function RangeView({ skill, set, attacker, target, state, setState }: {
     if (!next) { setState({ ...state, note: '판정 구간은 이어져야 합니다 · 구간 양 끝에서만 늘리고 줄입니다' }); return }
     set(next)
   }
-  const contact = firstContact(skill, distance, hurtNow.map((b) => b.box), boxes)
+  const contact = firstContact(skill, distance, hurtNow.map((b) => b.box), boxes, view)
   const diff = boxless ? '이 공격 방식은 상자 없이 공격 물체의 원으로 맞힙니다.'
     : contact === null ? `${target.title}(${distance}px)에 닿지 않습니다 · 공격 범위나 맞는 범위를 확인하세요`
       : contact < skill.hitFrame ? `${contact + 1}번에도 ${target.title}에 닿습니다 · 맞는 프레임은 ${skill.hitFrame + 1}번`
@@ -253,6 +261,7 @@ export function RangeView({ skill, set, attacker, target, state, setState }: {
         {state.tool === 'hurt' ? <span><b>{target.title} {target.motion?.name ?? ''}의 맞는 범위</b> · {target.title}을 맞히는 모든 스킬에 쓰입니다</span>
           : <span><b>{attacker.name} {frame + 1}번</b> · {attacker.durations?.[frame] ?? Math.round(1000 / attacker.fps)}ms · 판정 {isActive(skill, frame) ? '켜짐' : '꺼짐'}</span>}
         <span className="fx-grow" />
+        {top && <span>위보기 · 발밑 바닥 자리, 화면 아래가 겨눈 쪽 오른편</span>}
         <span>{scale}배</span>
         <label className="fx-check"><input type="checkbox" checked={state.onion} onChange={(event) => setState({ ...state, onion: event.target.checked })} />앞 프레임 겹쳐 보기</label>
       </div>
@@ -286,8 +295,9 @@ export function RangeView({ skill, set, attacker, target, state, setState }: {
 }
 
 /** 공격 범위 카드 (오른쪽 열): 공격 번호별 상자, 맞는 범위와 그 저장 확인, 바닥점. */
-export function RangeCard({ gameId, skill, set, target, state, setState, onTool }: {
+export function RangeCard({ gameId, skill, set, target, state, setState, onTool, view = 'side' }: {
   gameId: string; skill: SkillFile; set: Patch; target: RangeTarget; state: RangeState; setState: (next: RangeState) => void; onTool: (tool: RangeTool) => void
+  view?: CombatView
 }) {
   const [saving, setSaving] = useState(false)
   const [note, setNote] = useState('')
@@ -303,13 +313,16 @@ export function RangeCard({ gameId, skill, set, target, state, setState, onTool 
   const locked = skill.version === 1
   const patchBoxes = (next: AttackBox[]): void => set({ hitboxes: next, hitbox: next[0]?.box ?? skill.hitbox })
   const add = (group: number): void => {
-    const box: AttackBox = { id: nextBoxId(boxes), group, from: frame, to: frame, box: { x: 8, y: -24, width: 16, height: 16 } }
+    const box: AttackBox = { id: nextBoxId(boxes), group, from: frame, to: frame, box: { x: 8, y: view === 'top' ? -8 : -24, width: 16, height: 16 } }
     patchBoxes([...boxes, box])
     setState({ ...state, selected: box.id, tool: 'attack' })
     onTool('attack')
   }
-  const hurt = hurtList(target, state)
+  const hurt = hurtList(target, state, view)
   const own = state.savedHurt ?? target.motion?.hurtboxes
+  // A top view judges on the floor at the feet; a box wholly above the feet was drawn on the body (W8-H0, G-012, G-014).
+  const bodyBoxes = view === 'top' && !locked ? boxes.filter((b) => drawnAtBodyHeight(b.box)) : []
+  const bodyHurt = view === 'top' && !hurt.fallback && hurt.boxes.some((b) => drawnAtBodyHeight(b.box))
   const changed = state.hurt !== null && JSON.stringify(state.hurt) !== JSON.stringify(own ?? null)
   const first = hurt.boxes[0]?.box
   const keys = skill.anchors?.ground ?? []
@@ -341,12 +354,20 @@ export function RangeCard({ gameId, skill, set, target, state, setState, onTool 
         </div>
       })}
     </div>)}
+    {bodyBoxes.length > 0 && <div className="sk-range-feet">
+      <p className="sk-problem">몸 높이로 그린 상자입니다(상자 {bodyBoxes.map((b) => boxes.indexOf(b) + 1).join(', ')}). 이 게임은 발밑 바닥으로 판정해 게임에서 빗나갑니다.</p>
+      <button type="button" className="sk-mini" onClick={() => patchBoxes(boxes.map((b) => drawnAtBodyHeight(b.box) ? { ...b, box: attackBoxToFeet(b.box) } : b))}>발밑으로 옮기기</button>
+    </div>}
     <div className="sk-row">
       <button type="button" className="sk-mini" disabled={locked || !isActive(skill, frame)} onClick={() => add(boxes.find((b) => b.id === state.selected)?.group ?? 1)}>+ 이 공격에 상자 더하기 ({frame + 1}번)</button>
       <button type="button" className="sk-mini" disabled={locked || !isActive(skill, frame)} onClick={() => add(Math.max(0, ...boxes.map((b) => b.group)) + 1)}>+ 새 공격 (따로 피해)</button>
     </div>
     <div className="sk-value"><span>맞는 범위 · {target.title} {target.motion?.name ?? ''}</span>
       <span className="sk-meta">{first ? `${first.width}×${first.height}` : '없음'}{changed ? ' · 저장 전' : hurt.fallback ? ' (기본값 · 캐릭터 동작에 아직 없음)' : ''}</span></div>
+    {bodyHurt && <div className="sk-range-feet">
+      <p className="sk-problem">{target.title}의 맞는 범위가 몸 높이로 그려져 있습니다. 이 게임은 발밑 바닥으로 판정합니다.</p>
+      <button type="button" className="sk-mini" onClick={() => setState({ ...state, hurt: hurt.boxes.map((b) => drawnAtBodyHeight(b.box) ? { ...b, box: hurtBoxToFeet(b.box) } : b), note: '' })}>발밑으로 옮기기</button>
+    </div>}
     <button type="button" className="sk-link" disabled={!target.motion} onClick={() => { setState({ ...state, tool: 'hurt' }); onTool('hurt') }}>{target.title} 동작에서 고치기 ›</button>
     <div className="sk-value"><span>바닥점</span><span className="sk-meta">{keys.length ? keys.map((k) => `${k.frame + 1}번부터 x ${k.x} y ${k.y}`).join(' · ') + (keys[0].frame > 0 ? ` (${keys[0].frame}번까지는 발밑)` : '') : '없음 · 발밑 가운데 사용'}</span></div>
     {keys.length > 0 && <button type="button" className="sk-link" disabled={locked} onClick={() => set({ anchors: { ...skill.anchors, ground: keys.filter((k) => k.frame !== frame) } })}>{frame + 1}번 바닥점 지우기</button>}

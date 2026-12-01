@@ -1,9 +1,9 @@
 import type { Delivery } from '../../../shared/arena'
 import { contactPoint, rectangle } from '../../../shared/arenaGeometry'
-import { DEFAULT_COMBAT, overlaps, type CombatBox } from '../../../shared/combat'
+import { DEFAULT_COMBAT, overlaps, type CombatBox, type CombatView } from '../../../shared/combat'
 import type { SkillFile } from '../../../shared/playAssets'
 import type { MotionView, SpriteSheet } from '../../../shared/types'
-import { boxesAt, hurtAt } from '../../skills/skillRange'
+import { boxesAt, facingBack, hurtAt } from '../../skills/skillRange'
 
 type FrameSize = Pick<SpriteSheet, 'frameWidth' | 'frameHeight'>
 type TargetFrame = { sheet: FrameSize; hurtboxes?: MotionView['hurtboxes'] }
@@ -17,14 +17,17 @@ function bounds(boxes: CombatBox[]): CombatBox {
   return { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y }
 }
 
-/** The same world-pixel coordinates drive sprites, collision outlines and the entire path at every window size. */
-export function trialLayout(skill: SkillFile, delivery: Delivery, attacker: FrameSize, target: TargetFrame | null, hitFrameMs: number) {
+/**
+ * The same world-pixel coordinates drive sprites, collision outlines and the entire path at every window size.
+ * In a top view the boxes are floor footprints at the feet and a target facing back turns its box up and down too (W8-H0).
+ */
+export function trialLayout(skill: SkillFile, delivery: Delivery, attacker: FrameSize, target: TargetFrame | null, hitFrameMs: number, view: CombatView = 'side') {
   const combat = skill.combat ?? DEFAULT_COMBAT
   const dash = delivery.kind === 'dash' ? combat.dashDistance : 0
   // The engine advances in milliseconds and stops testing contact at the next frame's first tick.
   const hitOffset = dash * Math.min(1, Math.max(0, Math.ceil(hitFrameMs) - 1) / combat.dashMs)
   const attacks = boxesAt(skill, skill.hitFrame).map(({ box }) => ({ ...box, x: box.x + hitOffset }))
-  const bodies = hurtAt(target?.hurtboxes, 0).map(({ box }) => ({ ...box, x: -box.x - box.width }))
+  const bodies = hurtAt(target?.hurtboxes, 0, view).map(({ box }) => facingBack(box, 0, view))
   const area = delivery.kind === 'area' ? { x: 45, radius: delivery.radius } : null
   const flight = delivery.kind === 'projectile' ? delivery.speed * delivery.lifetimeMs / 1000 : 0
   const wall = delivery.kind === 'projectile' ? flight / 2 : null

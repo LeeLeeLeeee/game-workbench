@@ -8,7 +8,7 @@ import { Button } from '../../ui'
 import { NumberInput } from '../../gym/NumberInput'
 import { useFocusTarget, type FocusTarget } from '../../skills/focusTarget'
 import { deliveryOf, type Delivery } from '../../../shared/arena'
-import { DEFAULT_COMBAT, type CombatSettings } from '../../../shared/combat'
+import { DEFAULT_COMBAT, type CombatSettings, type CombatView } from '../../../shared/combat'
 import { withDelivery } from '../../../shared/playAssets'
 
 // A skill's fields in 스킬 한 장's 모든 값 (Skill-Values.dc.html): one group each, opened in place in the side panel.
@@ -75,9 +75,11 @@ function frameOptions(count: number | null, motion: MotionView | null) {
 }
 
 /** 기본: 이름 · 설명 · 캐릭터 · 동작 · 공격 방식. */
-export function SkillBasicFields({ draft, set, characters, aView, aMotion, pickMotion }: {
+export function SkillBasicFields({ draft, set, characters, aView, aMotion, pickMotion, view = 'side' }: {
   draft: SkillFile; set: Patch; characters: CharacterRow[]; aView: CharacterView | null | undefined; aMotion: MotionView | null
   pickMotion: (character: string, view: CharacterView | null | undefined, motion: string) => void
+  /** The game's combat view: a top view's first attack box sits at the feet (W8-H0). */
+  view?: CombatView
 }) {
   const delivery = deliveryOf(draft)
   const legacyMulti = draft.version === 1 && (delivery?.kind === 'area' || delivery?.kind === 'projectile') && delivery.maxHits > 1
@@ -91,7 +93,7 @@ export function SkillBasicFields({ draft, set, characters, aView, aMotion, pickM
       {aView && !aMotion && <option value={draft.motion}>{draft.motion} (없음)</option>}
       {aView?.motions.map((m) => <option key={m.name} value={m.name}>{m.name} · {m.sheet.frameCount}프레임</option>)}</select></label>
     {legacyMulti ? <p className="caption">기존 반복 타격은 v2 편집에서 옮길 수 없습니다.</p> :
-      <DeliverySelect value={draft.version === 2 ? delivery?.kind ?? '' : ''} onChange={(kind) => set(withDelivery(draft, kind))} />}
+      <DeliverySelect value={draft.version === 2 ? delivery?.kind ?? '' : ''} onChange={(kind) => set(withDelivery(draft, kind, view))} />}
     {draft.version === 2 && draft.combat && <SkillDeliveryFields key={delivery?.kind} combat={draft.combat} onChange={(combat) => set({ combat })} />}
   </>
 }

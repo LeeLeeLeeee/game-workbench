@@ -11,7 +11,7 @@ import type {
   CombatBox, CombatSettings, Delivery, DustParams, EffectAt, EffectAttach, EffectBody, EffectColor, EffectFile,
   EffectHeader, EffectLayer, EffectPalettes, EffectStyle, EffectTrigger,
   EffectWhen, LayerEffectDefinition, PlayBundle, ProceduralStyle, RingParams, SheetSpec, SkillDelivery, SkillEffect,
-  SkillFile, SkillSound, SkillStaging, SparksParams
+  CombatView, SkillFile, SkillSound, SkillStaging, SparksParams
 } from './play/types'
 import { ATTACH_MODES, EFFECT_STYLES, PLAY_LIMITS } from './rules/playRules'
 import { feedbackEffectIds, feedbackIssues, readFeedbackFields } from './skillFeedback'
@@ -355,6 +355,26 @@ function readSkillEffect(value: unknown, index: number, out: string[]): SkillEff
 }
 
 const DEFAULT_BOX: CombatBox = { x: 8, y: -40, width: 24, height: 28 }
+/** Top view: the same reach on the floor, centred on the line the attack aims along (W8-H0). */
+const TOP_BOX: CombatBox = { x: 8, y: -14, width: 24, height: 28 }
+
+/**
+ * A new attack box. In a side view y is the height on the body (up is −); in a top or quarter view it is the floor
+ * distance to the right of the aim (screen down when aiming right), so the box sits at the feet (W8-H0).
+ */
+export const defaultAttackBox = (view: CombatView = 'side'): CombatBox => ({ ...(view === 'top' ? TOP_BOX : DEFAULT_BOX) })
+
+/** In a top view a box wholly above the feet was drawn at body height (the side picture), not on the floor. */
+export const drawnAtBodyHeight = (box: CombatBox): boolean => box.y + box.height <= 0
+
+/** An attack box drawn at body height, put on the floor: same reach and size, centred on the aim line (as v1 is read). */
+export const attackBoxToFeet = (box: CombatBox): CombatBox => ({ ...box, y: -Math.round(box.height / 2) })
+
+/** A body-height hurt box, put on the floor: a square two thirds of the body width, centred on the feet. */
+export function hurtBoxToFeet(box: CombatBox): CombatBox {
+  const side = Math.max(1, Math.round(box.width * 2 / 3))
+  return { x: -Math.round(side / 2), y: -Math.round(side / 2), width: side, height: side }
+}
 
 function readBox(value: Record<string, unknown>, path: string, problems: string[]): CombatBox {
   const r = new Reader(value, path)
@@ -375,16 +395,22 @@ function v2Delivery(kind: Delivery['kind'], { speed, radius, lifetimeMs, pierce,
   return { kind }
 }
 
-export function withDelivery(skill: SkillFile, kind: Delivery['kind']): SkillFile {
+/**
+ * In a top view a v1 box keeps its meaning (it was read centred on the aim line). A v2 skill with no box takes back the
+ * box it had before (a melee turned into a projectile and back), or the floor default when that one was at body height.
+ */
+export function withDelivery(skill: SkillFile, kind: Delivery['kind'], view: CombatView = 'side'): SkillFile {
   const previous = deliveryOf(skill)
   const delivery = v2Delivery(kind, previous && (skill.version === 1 || previous.kind === kind) ? previous : DEFAULT_DELIVERY)
   const combat = { ...DEFAULT_COMBAT, ...skill.combat, delivery }
   if (kind === 'dash' && !combat.dashDistance) combat.dashDistance = DEFAULT_COMBAT.dashDistance
   const retime = <T extends Pick<SkillEffect, 'at' | 'frame' | 'when'>>(ref: T): T =>
     skill.version === 1 && ref.at === 'hit' && ref.when === 'always' ? { ...ref, at: 'frame', frame: skill.hitFrame } : ref
-  const boxes = attackBoxes(skill)
+  const top = view === 'top'
+  const boxes = attackBoxes(skill).map((entry) => skill.version === 1 && top ? { ...entry, box: attackBoxToFeet(entry.box) } : entry)
+  const previousBox = top && drawnAtBodyHeight(skill.hitbox) ? defaultAttackBox(view) : skill.hitbox
   return { ...skill, version: 2, combat, effects: skill.effects.map(retime), sounds: skill.sounds?.map(retime),
-    hitboxes: kind === 'projectile' || kind === 'area' ? [] : boxes.length ? boxes : [{ id: 'attack', from: skill.activeStart, to: skill.activeEnd, group: 1, box: skill.hitbox }] }
+    hitboxes: kind === 'projectile' || kind === 'area' ? [] : boxes.length ? boxes : [{ id: 'attack', from: skill.activeStart, to: skill.activeEnd, group: 1, box: previousBox }] }
 }
 
 /** The single-box preview is derived when v2 is read and is not part of the v2 disk format. */
@@ -735,9 +761,9 @@ export function bundleOf(skill: SkillFile, effects: ReadonlyMap<string, EffectFi
   return { skill, effects: used }
 }
 
-export function newSkill(id: string, name: string, character: string, motion: string, frameCount: number, hitFrame: number, kind?: Delivery['kind']): SkillFile {
+export function newSkill(id: string, name: string, character: string, motion: string, frameCount: number, hitFrame: number, kind?: Delivery['kind'], view: CombatView = 'side'): SkillFile {
   const hit = Math.max(0, Math.min(frameCount - 1, hitFrame))
   const skill: SkillFile = { version: 1, id, name, description: '', character, motion, activeStart: hit, activeEnd: hit, hitFrame: hit,
-    hitbox: { ...DEFAULT_BOX }, damage: 1, cooldownMs: 600, staging: { ...DEFAULT_STAGING }, effects: [] }
-  return kind ? withDelivery(skill, kind) : skill
+    hitbox: defaultAttackBox(view), damage: 1, cooldownMs: 600, staging: { ...DEFAULT_STAGING }, effects: [] }
+  return kind ? withDelivery(skill, kind, view) : skill
 }

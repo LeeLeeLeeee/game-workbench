@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Delivery } from '../../../shared/arena'
+import type { CombatView } from '../../../shared/combat'
 import type { SkillFile } from '../../../shared/playAssets'
 import type { MotionView } from '../../../shared/types'
 import { motionDurations } from '../../gym/effects'
@@ -15,8 +16,8 @@ function Sprite({ motion, frame, foot, faceBack = false }: { motion: MotionView;
   </g>
 }
 
-export function SkillNewStage({ skill, delivery, attacker, target, targetName }: {
-  skill: SkillFile; delivery: Delivery; attacker: MotionView; target: MotionView | null; targetName: string
+export function SkillNewStage({ skill, delivery, attacker, target, targetName, view = 'side' }: {
+  skill: SkillFile; delivery: Delivery; attacker: MotionView; target: MotionView | null; targetName: string; view?: CombatView
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -31,7 +32,7 @@ export function SkillNewStage({ skill, delivery, attacker, target, targetName }:
   }, [])
 
   const durations = motionDurations({ durations: attacker.durations, fps: attacker.fps, frameCount: attacker.sheet.frameCount })
-  const { dash, attacks, area, flight, wall, targets, bounds } = trialLayout(skill, delivery, attacker.sheet, target, durations[skill.hitFrame])
+  const { dash, attacks, area, flight, wall, targets, bounds } = trialLayout(skill, delivery, attacker.sheet, target, durations[skill.hitFrame], view)
   const scale = trialScale(bounds, Math.max(1, size.width - 24), Math.max(1, size.height - 20), wall !== null)
   const width = size.width / scale, height = size.height / scale
   const left = Math.round(bounds.x * scale - (size.width - bounds.width * scale) / 2) / scale

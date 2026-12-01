@@ -1,5 +1,6 @@
 import type { CombatBox, FrameBox } from '../../shared/combat'
-import { DEFAULT_COMBAT } from '../../shared/combat'
+import { DEFAULT_COMBAT, type CombatView } from '../../shared/combat'
+import { TOP_HURTBOX } from '../../shared/play/types'
 import { deliveryOf, type Delivery } from '../../shared/arena'
 import { attackBoxes, type AnchorKey, type AttackBox, type SkillFile } from '../../shared/playAssets'
 
@@ -15,6 +16,16 @@ export const DELIVERY_KINDS = Object.keys(DELIVERY_WORDS) as Delivery['kind'][]
 
 /** Default side-view hurt box (the contract's compatibility value) when the target motion has none. */
 export const DEFAULT_HURTBOX: CombatBox = { x: -12, y: -30, width: 24, height: 30 }
+/** The hurt box the game uses when a motion has none: body height from the side, a footprint at the feet from above (W8-H0). */
+export const defaultHurtbox = (view: CombatView = 'side'): CombatBox => ({ ...(view === 'top' ? TOP_HURTBOX : DEFAULT_HURTBOX) })
+
+/**
+ * A target's hurt box in the attacker's frame, the target standing `distance` px straight ahead and facing back.
+ * From the side only x turns round; from above the box turns half a circle, so y turns round too (as the game places it).
+ */
+export function facingBack(box: CombatBox, distance: number, view: CombatView = 'side'): CombatBox {
+  return { x: distance - box.x - box.width, y: view === 'top' ? -box.y - box.height : box.y, width: box.width, height: box.height }
+}
 
 /** The skill's way of attacking (v1 too, as the checks read it: deliveryOf), or null only when the file never named one. */
 export function wayOf(skill: SkillFile): Delivery['kind'] | null {
@@ -136,18 +147,18 @@ export function setGround(skill: SkillFile, key: AnchorKey): Record<string, Anch
 }
 
 /** Hurt boxes of a target motion at a frame, or the default when the motion has none. */
-export function hurtAt(hurtboxes: readonly FrameBox[] | undefined, frame: number): { box: CombatBox; fallback: boolean }[] {
-  if (!hurtboxes) return [{ box: DEFAULT_HURTBOX, fallback: true }]
+export function hurtAt(hurtboxes: readonly FrameBox[] | undefined, frame: number, view: CombatView = 'side'): { box: CombatBox; fallback: boolean }[] {
+  if (!hurtboxes) return [{ box: defaultHurtbox(view), fallback: true }]
   return hurtboxes.filter((b) => frame >= b.from && frame <= b.to).map((b) => ({ box: b.box, fallback: false }))
 }
 
 const overlap = (a: CombatBox, b: CombatBox): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
 /** First attacker frame whose boxes touch a target standing `distance` px ahead (foot to foot), facing back. */
-export function firstContact(skill: SkillFile, distance: number, hurt: readonly CombatBox[], boxes = editableBoxes(skill)): number | null {
+export function firstContact(skill: SkillFile, distance: number, hurt: readonly CombatBox[], boxes = editableBoxes(skill), view: CombatView = 'side'): number | null {
   for (let f = skill.activeStart; f <= skill.activeEnd; f++) {
     for (const b of boxesAt(skill, f, boxes)) {
-      if (hurt.some((h) => overlap(b.box, { x: distance - h.x - h.width, y: h.y, width: h.width, height: h.height }))) return f
+      if (hurt.some((h) => overlap(b.box, facingBack(h, distance, view)))) return f
     }
   }
   return null
