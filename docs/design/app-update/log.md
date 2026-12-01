@@ -218,3 +218,4 @@
 - 10:56 끝 확인(claude-a-4, 통합 dba39f08 + 게임 98a7b7e): 끝 기준 4/4, 막힘 0, 헷갈림 0, 다듬기 1(바닥 스킬 미리 보기의 '상자가 겹치지 않음' → followups). 흐름 확인 1의 셋 모두 풀림. 리드가 캡처로 확인: 실제 게임에 단·계단·문틀·촛대, 단 위 주인공 머리 화면 안. 전체 E2E 도는 중 → 통과하면 main 병합.
 - 10:59 통합 전체 E2E: 201 통과·3 실패·40 안 돎·밖 오류 1. agent-runner 앱 종료(C3 (5) 확인 창)와 maker.spec 팔레트 파일 고르기 문구(C3 (12)가 직접 고르기 문구까지 바꿈)는 C 회귀 → codex-a, maker.spec 전체 다시. asset-intents:114는 알려진 긴 경로 실패.
 - 11:03 Wave 7 결과 페이지 ~/Sync/game-workbench-wave7/index.html(원본은 docs/design/app-update/w7-result.md). clear-writing 처음 읽기(하위 에이전트, 15곳) 반영. codex-a E2E 회귀 둘 고치는 중 → 끝나면 main 병합.
+- 11:09 C 회귀 고침 23b1123e(종료 확인 창을 누르는 시험, 직접 고른 팔레트 문구 되살림): 통합에서 maker.spec·agent-runner.spec 49/49. main에 병합 21857e91(애드온 판 목록 그대로, typecheck 통과). Wave 7 끝. 여쭐 것: 원본 먹물 서고에 게임 코드 넣기(notes/W7-B-original.md), main push. 결과 페이지 ~/Sync/game-workbench-wave7/index.html.
