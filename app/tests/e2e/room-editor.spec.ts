@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
-import { mapCanvas, mapCellPosition, mapTerrainName, mapTileHeight, type EditableMap, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
+import { mapCanvas, mapCellPosition, mapTerrainName, mapTileHeight, writeMapOutput, type EditableMap, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { projectHeight } from '../../src/shared/maker/heightGeometry'
 import { mapHeight, type MapStair } from '../../src/shared/maker/roomHeight'
 import { IPC } from '../../src/shared/ipc'
@@ -1173,6 +1173,24 @@ test('keeps foot depth and placement order in the app, reopened room and numbere
   expect(readFileSync(originalMap)).toEqual(original)
 })
 
+function createSideRoom(name: string) {
+  const folder = registeredRoomPath(game, 'side_source')
+  mkdirSync(folder)
+  const size: Point = [8, 8]
+  const source = writeMapOutput({
+    version: 1, size, tileSize: 16, view: 'side',
+    terrain: Array.from({ length: 8 }, () => Array<string>(8).fill('air')),
+    terrains: [{ id: 'air', name: '빈 땅', color: '#284668' }, { id: 'floor', name: '바닥', color: '#7c5236' }],
+    props: [], missingTilesets: [], junctions: 0, preview: { size: [128, 128], origin: [0, 0] }
+  }, {})
+  writeFileSync(join(folder, 'map.json'), JSON.stringify(source))
+  writeFileSync(join(folder, 'asset.json'), JSON.stringify({
+    version: 1, kind: 'map', motions: { 'map-preview': { frameWidth: 128, frameHeight: 128, frameCount: 1 } }
+  }))
+  writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [2] }))
+  expect(createRoom(game, 'side_source', name, size)).toEqual({ ok: true })
+}
+
 const wallSettings: MapSettings = { ...settings, size: [8, 8], tileSize: 32 }
 const roomButton = (name: string) => room().getByRole('button', { name, exact: true })
 const appBoard = () => room().locator('.room-board')
@@ -1188,6 +1206,34 @@ const silhouetteOver = (color: number[]) => {
 const expectColor = (got: number[], want: number[]) => {
   expect(got.map((value, i) => Math.abs(value - want[i]) <= 3)).toEqual(want.map(() => true))
 }
+
+test('warns about missing footing when checking and publishing a side room without blocking it', async () => {
+  const name = 'side_no_footing'
+  createSideRoom(name)
+  const work = placementPath(game, name)
+  writeFileSync(work, JSON.stringify({ ...readPlacement(game, name), passCheck: 'needed' }))
+  await restart()
+  await card('make', name).click()
+  const warning = '발 딛을 곳이 없습니다: 바닥 지형의 통행을 막힘이나 발판으로 바꾸세요'
+  await expect(roomButton('통행 확인')).toHaveAccessibleDescription(warning)
+  await expect(publish()).toHaveAccessibleDescription(warning)
+  await roomButton('통행 확인').click()
+  await publish().click()
+  await expect(confirmPublish()).toHaveAccessibleDescription(warning)
+  await confirmPublish().click()
+  await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
+  const installed = JSON.parse(readFileSync(join(registeredRoomPath(game, name), 'map.json'), 'utf8'))
+  expect(installed.pass).toEqual(Array<string>(8).fill('........'))
+
+  await roomButton('지형').click()
+  const passage = choose('빈 땅 기본 통행')
+  await passage.selectOption('platform')
+  await expect(republish()).not.toHaveAccessibleDescription(warning)
+  await passage.selectOption('walk')
+  await expect(republish()).toHaveAccessibleDescription(warning)
+  await passage.selectOption('block')
+  await expect(republish()).not.toHaveAccessibleDescription(warning)
+})
 
 async function openWallRoom() {
   await list()

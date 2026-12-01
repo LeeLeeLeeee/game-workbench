@@ -1104,12 +1104,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
 
   const needsPassCheck = !!map.passCheck
-  const passNotice = reachability?.warning || (needsPassCheck ? '걸을 수 있는 칸을 확인하세요.' : '')
+  const footingWarning = map.view === 'side' && !map.pass.some((row) => /[#=]/u.test(row))
+    ? '발 딛을 곳이 없습니다: 바닥 지형의 통행을 막힘이나 발판으로 바꾸세요' : ''
+  const passNotice = footingWarning || reachability?.warning || (needsPassCheck ? '걸을 수 있는 칸을 확인하세요.' : '')
   const passHintId = useId()
   const stageHintId = useId()
   const publishTitleId = useId()
   const publishCopyId = useId()
   const publishCompatibilityId = useId()
+  const publishPassId = useId()
   const compatibilityId = useId()
   const heightRegistrationProblem = mapRegistrationVersionProblem(map, compatibility)
   const missingHeightSupport = map.version === 3 && compatibility.missing
@@ -1171,11 +1174,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <li>캐릭터 꼬리표 {actorTags || '없음'}</li>
           <li>벽 {wallCount}칸</li>
         </ul>
+        {footingWarning && <p className="caption room-publish-warning" id={publishPassId}>{footingWarning}</p>}
         <div className="mk-manage-footer">
           {compatibilityNotice && <p className="caption room-publish-compatibility" id={publishCompatibilityId}>{compatibilityNotice}</p>}
           <Button autoFocus onClick={() => publishDialog.current?.close()}>취소</Button>
           <Button type="submit" variant="primary" disabled={locked || saving || needsPassCheck || materialIssues.length > 0 || !!heightRegistrationProblem}
-            aria-describedby={compatibilityNotice ? publishCompatibilityId : undefined}>
+            aria-describedby={[footingWarning && publishPassId, compatibilityNotice && publishCompatibilityId].filter(Boolean).join(' ') || undefined}>
             {registered ? '확인하고 다시 넣기' : '확인하고 넣기'}
           </Button>
         </div>
