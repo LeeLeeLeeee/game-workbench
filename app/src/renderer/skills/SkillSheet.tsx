@@ -317,10 +317,21 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     const objectWay = kind === 'projectile' || kind === 'area'
     if (objectWay && boxes.length) keptBoxes.current = boxes
     let next = withDelivery(draft, kind, combatView)
-    const kept = (keptBoxes.current ?? []).filter((b) => b.from >= next.activeStart && b.to <= next.activeEnd)
-    if (!objectWay && !boxes.length && kept.length) next = { ...next, hitboxes: kept, hitbox: kept[0].box }
+    const kept = !objectWay && !boxes.length ? keptBoxes.current ?? [] : []
+    // A kept box comes back only whole inside the judgement frames as they are now (W8-H1 close check 2: say which did not).
+    const back = kept.filter((b) => b.from >= next.activeStart && b.to <= next.activeEnd)
+    const lost = kept.filter((b) => !back.includes(b))
+    if (back.length) next = { ...next, hitboxes: back, hitbox: back[0].box }
     set(next)
-    if (objectWay && boxes.length) setNotice(`공격 상자 ${boxes.length}개는 ${DELIVERY_WORDS[kind].name}에 쓰이지 않아 파일에서 빠집니다 · 이 화면을 닫기 전에 직접 때림이나 돌진으로 돌아오면 되살립니다`)
+    if (objectWay && boxes.length) { setNotice(`공격 상자 ${boxes.length}개는 ${DELIVERY_WORDS[kind].name}에 쓰이지 않아 파일에서 빠집니다 · 이 화면을 닫기 전에 직접 때림이나 돌진으로 돌아오면 되살립니다`); return }
+    if (objectWay && draft.version === 1) { setNotice(`옛 형식의 공격 상자는 ${DELIVERY_WORDS[kind].name}에 쓰이지 않아 파일에서 빠지고, 돌아와도 되살리지 못합니다`); return }
+    if (!kept.length) return
+    keptBoxes.current = null
+    const frames = (b: AttackBox): string => b.from === b.to ? `${b.from + 1}번` : `${b.from + 1}~${b.to + 1}번`
+    const names = lost.map((b) => `상자 ${kept.indexOf(b) + 1}(${frames(b)})`).join(', ')
+    setNotice(lost.length
+      ? `${back.length ? `공격 상자 ${back.length}개를 되살렸습니다 · ` : ''}${names}은 지금 판정 구간(${next.activeStart + 1}~${next.activeEnd + 1}번)을 벗어나 되살리지 못했습니다`
+      : `공격 상자 ${back.length}개를 되살렸습니다`)
   }
   const effectEntry = openEffect === null ? null : plays.effects.find((item) => item.id === openEffect) ?? null
   const pickMotion = (character: string, motionView: CharacterView | null | undefined, motion: string): void => {

@@ -295,7 +295,7 @@ export function RangeView({ skill, set, attacker, target, state, setState, view 
       <div className="fx-stage" ref={wrapRef}>
         <canvas ref={canvasRef} tabIndex={0} role="img" aria-label={`공격 범위 편집 무대 · ${frame + 1}번 그림. 끌어서 상자를 그리고, 화살표로 1px, Shift와 함께 4px 옮깁니다`}
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onKeyDown={onKey} />
-        {lay && <AgentBoxOverlay skill={skill} frame={frame} layout={lay} scale={scale} />}
+        {lay && <AgentBoxOverlay skill={skill} frame={frame} layout={lay} scale={scale} view={view} />}
       </div>
     </div>
     <div className="sk-range-tools">

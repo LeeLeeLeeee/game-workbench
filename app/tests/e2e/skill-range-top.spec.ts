@@ -41,6 +41,12 @@ test.beforeAll(async () => {
   const swing = { ...swingBase, hitbox: drawn, hitboxes: swingBase.hitboxes?.map((b) => ({ ...b, box: drawn })) }
   mkdirSync(join(game, 'assets/skills/swing'), { recursive: true })
   writeFileSync(join(game, 'assets/skills/swing/skill.json'), JSON.stringify(skillDefinition(swing)))
+  // Two boxes, A over frames 4-6 and B on frame 4 only, for a round trip that narrows the active frames (close check 2).
+  const pairBase = newSkill('pair', '두 상자 휘두르기', 'lava_shaman', 'attack', 8, 4, 'melee', 'top')
+  const pair = { ...pairBase, activeStart: 3, activeEnd: 5, hitFrame: 4, hitbox: { x: 0, y: -14, width: 40, height: 28 },
+    hitboxes: [{ id: 'a', from: 3, to: 5, group: 1, box: { x: 0, y: -14, width: 40, height: 28 } }, { id: 'b', from: 3, to: 3, group: 1, box: { x: 8, y: -8, width: 16, height: 16 } }] }
+  mkdirSync(join(game, 'assets/skills/pair'), { recursive: true })
+  writeFileSync(join(game, 'assets/skills/pair/skill.json'), JSON.stringify(skillDefinition(pair)))
   // A projectile at the same bat: no attack boxes, but the bat's hurt box is edited and saved from its card too.
   const bolt = newSkill('bolt', '용암 탄', 'lava_shaman', 'attack', 8, 4, 'projectile', 'top')
   mkdirSync(join(game, 'assets/skills/bolt'), { recursive: true })
@@ -96,6 +102,25 @@ test('a box drawn by hand comes back after the skill was saved as a projectile a
   await expect.poll(() => file().hitboxes).toEqual([])
   await values.getByLabel('스킬 공격 방식').selectOption('melee')
   await expect.poll(() => file().hitboxes?.[0]?.box).toEqual({ x: 40, y: -36, width: 60, height: 12 })
+  // The notice says what happened now, not that the box will go (close check 2 P2-2).
+  await expect(sheet()).toContainText('공격 상자 1개를 되살렸습니다')
+  await expect(sheet()).not.toContainText('파일에서 빠집니다')
+})
+
+test('a kept box the narrowed active frames no longer hold is named, and why (close check 2)', async () => {
+  const file = (): SkillFile => read<SkillFile>(join(game, 'assets/skills/pair/skill.json'))
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
+  await page.getByRole('button', { name: /두 상자 휘두르기/ }).first().click()
+  const values = sheet().getByRole('region', { name: '값 직접 고치기' })
+  await values.getByRole('button', { name: /^기본/ }).click()
+  await values.getByLabel('스킬 공격 방식').selectOption('projectile')
+  await expect.poll(() => file().hitboxes).toEqual([])
+  await values.getByRole('button', { name: /^발동/ }).click()
+  await values.getByLabel('발동 끝').selectOption('4')
+  await expect.poll(() => file().activeEnd).toBe(4)
+  await values.getByLabel('스킬 공격 방식').selectOption('melee')
+  await expect(sheet()).toContainText('공격 상자 1개를 되살렸습니다 · 상자 1(4~6번)은 지금 판정 구간(4~5번)을 벗어나 되살리지 못했습니다')
+  await expect.poll(() => file().hitboxes?.map((b) => b.id)).toEqual(['b'])
 })
 
 test('a quarter-view skill screen puts body-height boxes on the floor at the feet', async () => {
