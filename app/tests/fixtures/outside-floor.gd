@@ -1,7 +1,7 @@
 extends SceneTree
 ## The add-on's outside floor for one quarter room (W11-M0, M1): opens the room with map.gd and joins the outside floor
 ## pieces it made into one PNG, so the app can compare roomOutsideFloor() over the same rectangle pixel by pixel.
-## The rectangle is the ground plus one game screen (display/window/size/viewport_*) on every side, in room pixels.
+## The rectangle is what the loader drew: camera_bounds() widened where the game screen is larger, plus one cell, in room pixels.
 ## Pixels hidden under the room's own opaque ground may be left empty (alpha 0); compare only where the ground is not opaque.
 ## Usage: Godot --headless --path <game> --script res://outside-floor.gd -- <room folder (res://…)> <out.png>
 ## Prints {"origin": [x, y], "size": [w, h], "pieces": n, "rule": "ground"|"copies", "cells": n}: the rectangle's top-left in

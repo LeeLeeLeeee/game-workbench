@@ -220,8 +220,6 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	floor_sprite.texture = ground
 	floor_sprite.z_index = -3
 	_add_room_node(floor_sprite)
-	if view == "quarter" and options.get("outside_floor", true):
-		_build_outside_floor(ground, data)
 	if view == "quarter":
 		_build_shadows(ground, data, options)
 		_build_walls(data)
@@ -264,6 +262,9 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 		set_exit_open(exit.id, false)
 		_add_room_node(sprite)
 	_build_pictures(folder, data.get("pictures", []))
+	# Last, so the walls and props that widen the camera's room are known (W11-M1).
+	if view == "quarter" and options.get("outside_floor", true):
+		_build_outside_floor(ground, data)
 	return true
 
 func cell_center(cell: Vector2i) -> Vector2:
@@ -727,14 +728,17 @@ static func outside_pixel(source: Image, cells: Array[Vector2i], columns: int, r
 	out[3] = color.a8
 	return out
 
-## The outside floor over the ground plus one game screen on every side (the most a camera kept to the room can show),
-## as pieces of at most 2048 px so a large room stays within texture limits. The same bytes as outside_pixel() at every
+## The outside floor over what a camera kept to the room can show: camera_bounds(), widened on an axis where the game
+## screen is larger (the camera centres there) and by one cell for camera shake; as pieces of at most 2048 px. The same bytes as outside_pixel() at every
 ## pixel: cells ten or more cells from the room all have the last fade, so they are copied from darkened cells through the
 ## shape every cell has on the grid; only the band nearer the room is worked out pixel by pixel.
 func _build_outside_ground(source: Image, cells: Array[Vector2i]) -> void:
-	var view := Vector2i(int(ProjectSettings.get_setting("display/window/size/viewport_width", 480)),
-		int(ProjectSettings.get_setting("display/window/size/viewport_height", 270)))
-	var area := Rect2i(-view, source.get_size() + view * 2)
+	var view := Vector2(float(ProjectSettings.get_setting("display/window/size/viewport_width", 480)),
+		float(ProjectSettings.get_setting("display/window/size/viewport_height", 270)))
+	var bounds := camera_bounds(Vector2(source.get_size()))
+	bounds.position -= global_position
+	var grow := Vector2(maxf(0.0, view.x - bounds.size.x), maxf(0.0, view.y - bounds.size.y)) / 2.0 + Vector2.ONE * tile_size
+	var area := Rect2i(Vector2i((bounds.position - grow).floor()), Vector2i((bounds.size + grow * 2.0).ceil()) + Vector2i.ONE)
 	var half := tile_size / 2
 	var quarter := tile_size / 4
 	var twice := 2 * tile_size
@@ -755,36 +759,51 @@ func _build_outside_ground(source: Image, cells: Array[Vector2i]) -> void:
 		mask.set_pixel(at.x - box.position.x, at.y - box.position.y, Color.WHITE)
 	var far := {}
 	var band: Array = []
+	# The fade at every distance inside the band, worked out once with the same steps as outside_pixel().
+	var fades := PackedFloat64Array()
+	for d in steps * twice:
+		var step := d / twice
+		fades.append(OUTSIDE_FADE[step] + (OUTSIDE_FADE[step + 1] - OUTSIDE_FADE[step]) * (float(d - step * twice) / twice))
+	var near: float = fades[0]
 	var data := source.get_data()
 	var sw := source.get_width()
 	var sh := source.get_height()
 	var image := Image.create_empty(area.size.x, area.size.y, false, Image.FORMAT_RGBA8)
-	var corner := func(cx: int, cy: int) -> Vector2i: return Vector2i((cx - cy + size.y - 1) * half, (cx + cy) * quarter)
-	var cell_area := Rect2i(-size.x - steps - view.x / half, -size.y - steps - view.y / quarter,
-		3 * size.x + 2 * steps + 2 * view.x / half, 3 * size.y + 2 * steps + 2 * view.y / quarter)
-	for cy in range(cell_area.position.y, cell_area.end.y):
-		for cx in range(cell_area.position.x, cell_area.end.x):
-			var top_left: Vector2i = corner.call(cx, cy)
+	# The cells that reach the area: u and v are straight lines, so the area's corners give their range.
+	var low := Vector2i(1 << 30, 1 << 30)
+	var high := -low
+	for corner in [area.position, Vector2i(area.end.x, area.position.y), Vector2i(area.position.x, area.end.y), area.end]:
+		var cu := floori((2 * corner.x + 4 * corner.y + 3 - size.y * tile_size) / float(twice))
+		var cv := floori((4 * corner.y - 2 * corner.x + 1 + size.y * tile_size) / float(twice))
+		low = Vector2i(mini(low.x, cu), mini(low.y, cv))
+		high = Vector2i(maxi(high.x, cu), maxi(high.y, cv))
+	for cy in range(low.y - 1, high.y + 2):
+		for cx in range(low.x - 1, high.x + 2):
+			var top_left := Vector2i((cx - cy + size.y - 1) * half, (cx + cy) * quarter)
 			if not Rect2i(top_left + box.position, box.size).intersects(area):
 				continue
 			var pick: Vector2i = cells[(((cx * OUTSIDE_HASH.x) ^ (cy * OUTSIDE_HASH.y)) & 0xffff) % cells.size()]
-			var from: Vector2i = corner.call(pick.x, pick.y)
+			var from := Vector2i((pick.x - pick.y + size.y - 1) * half, (pick.x + pick.y) * quarter)
+			# Inner room cells lie wholly under the room's opaque ground.
+			if cx > 0 and cy > 0 and cx < size.x - 1 and cy < size.y - 1:
+				continue
+			# One fade over the whole cell: the last one ten cells away, the first one on the room's own cells.
 			var away := maxi(maxi(-cx - 1, cx - size.x), maxi(-cy - 1, cy - size.y))
-			if away >= steps:
-				if not far.has(pick):
+			var inside := cx >= 0 and cy >= 0 and cx < size.x and cy < size.y
+			if away >= steps or inside:
+				var fade := near if inside else last
+				var key := Vector3i(pick.x, pick.y, 1 if inside else 0)
+				if not far.has(key):
 					var tile := Image.create_empty(box.size.x, box.size.y, false, Image.FORMAT_RGBA8)
 					for at in shape:
 						var c := source.get_pixelv(from + at)
 						if c.a8 > 0:
 							tile.set_pixel(at.x - box.position.x, at.y - box.position.y,
-								Color8(roundi(c.r8 * last), roundi(c.g8 * last), roundi(c.b8 * last), c.a8))
-					far[pick] = tile
-				image.blit_rect_mask(far[pick], mask, Rect2i(Vector2i.ZERO, box.size), top_left + box.position - area.position)
+								Color8(roundi(c.r8 * fade), roundi(c.g8 * fade), roundi(c.b8 * fade), c.a8))
+					far[key] = tile
+				image.blit_rect_mask(far[key], mask, Rect2i(Vector2i.ZERO, box.size), top_left + box.position - area.position)
 				continue
-			# Inner room cells lie wholly under the room's opaque ground.
-			if cx > 0 and cy > 0 and cx < size.x - 1 and cy < size.y - 1:
-				continue
-			band.append([top_left, from])
+			band.append([top_left, from, Vector2i(cx, cy)])
 	# The band near the room, pixel by pixel into the bytes of the copied far cells. Each cell walks the same shape, so the
 	# steps of u, v and of the byte offsets within it are worked out once.
 	var out := image.get_data()
@@ -809,24 +828,23 @@ func _build_outside_ground(source: Image, cells: Array[Vector2i]) -> void:
 		var s0 := (from.y * sw + from.x) * 4
 		var o0 := ((top_left.y - area.position.y) * width + top_left.x - area.position.x) * 4
 		var whole := inner.has_point(top_left)
+		# Beside one side of the room only one term of the distance counts (left of the room d = −u, and so on), so the
+		# distance is one line there; past a corner it is the larger of two, worked out in full.
+		var cell: Vector2i = item[2]
+		var su := -1 if cell.x < 0 else (1 if cell.x >= size.x else 0)
+		var sv := -1 if cell.y < 0 else (1 if cell.y >= size.y else 0)
+		var side := (su == 0) != (sv == 0)
+		var shift := (limit_u if su > 0 else 0) + (limit_v if sv > 0 else 0)
 		for k in shape.size():
 			if not whole and not area.has_point(top_left + shape[k]):
-				continue
-			var px := top_left.x + shape[k].x
-			var py := top_left.y + shape[k].y
-			# Hidden under the room's own opaque ground: left empty.
-			if px >= 0 and py >= 0 and px < sw and py < sh and data[(py * sw + px) * 4 + 3] == 255:
 				continue
 			var s := s0 + ds[k]
 			if data[s + 3] == 0:
 				continue
 			var u := u0 + du[k]
 			var v := v0 + dv[k]
-			var d := maxi(0, maxi(maxi(-u, u - limit_u), maxi(-v, v - limit_v)))
-			var step := d / twice
-			var fade := last
-			if step < steps:
-				fade = OUTSIDE_FADE[step] + (OUTSIDE_FADE[step + 1] - OUTSIDE_FADE[step]) * (float(d - step * twice) / twice)
+			var d := su * u + sv * v - shift if side else maxi(0, maxi(maxi(-u, u - limit_u), maxi(-v, v - limit_v)))
+			var fade := fades[d] if d < fades.size() else last
 			var o := o0 + dout[k]
 			out[o] = roundi(data[s] * fade)
 			out[o + 1] = roundi(data[s + 1] * fade)
