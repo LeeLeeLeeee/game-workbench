@@ -1235,6 +1235,57 @@ test('warns about missing footing when checking and publishing a side room witho
   await expect(republish()).not.toHaveAccessibleDescription(warning)
 })
 
+test('hides a side terrain in the editor, Godot review scene, and published ground', async () => {
+  const name = 'side_hidden_terrain'
+  createSideRoom(name)
+  const map = readPlacement(game, name)
+  map.terrain[7].fill('floor')
+  writeFileSync(placementPath(game, name), JSON.stringify(map))
+  await restart()
+  await card('make', name).click()
+  await roomButton('지형').click()
+  const hide = room().getByRole('checkbox', { name: '빈 땅 그리지 않음(게임 배경이 보임)', exact: true })
+  const pixels = () => room().locator('canvas.room-bitmap[style*="left: 0px"][style*="top: 0px"]').first()
+    .evaluate((element: HTMLCanvasElement) => {
+      const ctx = element.getContext('2d')!
+      return [ctx.getImageData(8, 8, 1, 1).data[3], ctx.getImageData(8, 120, 1, 1).data[3]]
+    })
+  const groundAlpha = (dir: string) => {
+    const png = PNG.sync.read(readFileSync(join(dir, 'map-ground.png')))
+    return [rgba(png, 8, 8)[3], rgba(png, 8, 120)[3]]
+  }
+  await expect.poll(pixels).toEqual([255, 255])
+  await hide.check()
+  await expect.poll(pixels).toEqual([0, 255])
+  await expect.poll(() => readPlacement(game, name).terrains.find(({ id }) => id === 'air')?.draw).toBe(false)
+  await roomButton('Godot 장면 만들기').click()
+  await expect(room().getByRole('heading', { name: 'Godot 장면 1', exact: true })).toBeVisible()
+  expect(groundAlpha(join(game, 'generated/rooms', name, '1'))).toEqual([0, 255])
+
+  await publish().click()
+  await confirmPublish().click()
+  await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
+  const installed = registeredRoomPath(game, name)
+  expect(groundAlpha(installed)).toEqual([0, 255])
+  const published = JSON.parse(readFileSync(join(installed, 'map.json'), 'utf8')) as RoomPlacement
+  expect(published.terrains.find(({ id }) => id === 'air')?.draw).toBe(false)
+  expect(published.pass).toEqual(map.pass)
+
+  await list()
+  await card('registered', name).click()
+  await page.getByRole('tab', { name: '방 편집', exact: true }).click()
+  await roomButton('지형').click()
+  await expect(hide).toBeChecked()
+  await hide.uncheck()
+  await expect.poll(pixels).toEqual([255, 255])
+  await expect.poll(() => readPlacement(game, name).terrains.find(({ id }) => id === 'air')?.draw).toBe(true)
+
+  await list()
+  await openLegacy()
+  await roomButton('지형').click()
+  await expect(room().getByRole('checkbox', { name: /그리지 않음/ })).toHaveCount(0)
+})
+
 async function openWallRoom() {
   await list()
   await card('registered', wallRoom).click()

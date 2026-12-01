@@ -79,6 +79,13 @@ export function mapLine(from: Point, to: Point): Point[] {
 
 export const mapTerrainName = (terrain: MapTerrain, index: number): string => terrain.id.startsWith('color:') ? `색 ${index + 1}` : terrain.name
 
+export function sameHiddenTerrains(before: readonly MapTerrain[], after: readonly MapTerrain[]): boolean {
+  const hidden = (terrains: readonly MapTerrain[]) => new Set(terrains.filter(({ draw }) => draw === false).map(({ id }) => id))
+  const previous = hidden(before)
+  const current = hidden(after)
+  return previous.size === current.size && [...previous].every((id) => current.has(id))
+}
+
 const integer = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v)
 const name = (v: unknown): v is string => typeof v === 'string' && ASSET_NAME.test(v)
 const names = (v: unknown): v is string[] => Array.isArray(v) && v.every(name) && new Set(v).size === v.length

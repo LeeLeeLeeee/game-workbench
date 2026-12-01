@@ -17,6 +17,7 @@ import { mapHeightRegistrationMessage, readMapOutput, writeMapOutput, type MapOu
 import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
 import { mapHeight, withoutMapHeight } from '../../src/shared/maker/roomHeight'
 import { paintRoomWalls, resolveRoomWalls } from '../../src/shared/maker/roomWalls'
+import { tileEntries } from '../../src/shared/maker/tileset'
 import wallRules from '../../src/shared/maker/wallRules.json'
 import { createMakeStore } from '../../src/main/maker/store'
 import { getMake } from '../../src/main/maker/usecases'
@@ -980,6 +981,42 @@ it('registers a one-terrain room after persisting that it will not use the candi
   expect(reopened.unlinked).toEqual([])
   expect(publishRoom(game, 'new_room', reopened.revision)).toMatchObject({ ok: true })
   expect(JSON.parse(readFileSync(join(registeredRoomPath(game, 'new_room'), 'map.json'), 'utf8'))).not.toHaveProperty('unusedTilesets')
+})
+
+it('recovers hidden side terrain without losing saved passage or reusing the old ground', () => {
+  const folder = registeredRoomPath(game, legacyRoom)
+  const map = JSON.parse(readFileSync(join(folder, 'map.json'), 'utf8')) as MapOutput
+  writeJsonAtomic(join(folder, 'map.json'), { ...map, view: 'side', props: [] })
+  const { tileSize, size: [cols, rows] } = map
+  const tiles = registeredRoomPath(game, roomTiles)
+  const material = { source: 'words', description: '' } as const
+  writeJsonAtomic(join(tiles, 'tileset.json'), {
+    version: 1, view: 'side', tileSize, tileWidth: tileSize, tileHeight: tileSize, layout: 16, columns: 8,
+    tiles: tileEntries({ tileSize, view: 'side', layout: 16, upper: material, lower: material }),
+    mismatches: [], pairs: 0
+  })
+  writeFileSync(join(tiles, 'tiles.png'), PNG.sync.write(new PNG({ width: 8 * tileSize, height: 2 * tileSize })))
+  const oldGround = new PNG({ width: cols * tileSize, height: rows * tileSize })
+  oldGround.data.fill(255)
+  writeFileSync(join(folder, 'map-ground.png'), PNG.sync.write(oldGround))
+
+  const opened = openRoom(game, legacyRoom)
+  expect(opened.unlinked).toContain(roomTiles)
+  expect(opened.originalGround?.data[3]).toBe(255)
+  const base = opened.placement
+  const saved = { ...base, terrains: base.terrains.map((entry) => entry.id === lava ? { ...entry, pass: 'platform' as const } : entry) }
+  expect(saveRoom(game, legacyRoom, randomUUID(), opened.revision, saved, false)).toMatchObject({ ok: true })
+  const edited = { ...base, terrains: base.terrains.map((entry) => entry.id === lava ? { ...entry, draw: false } : entry) }
+  const draft = keepRoomDraft(game, legacyRoom, randomUUID(), edited, base)
+  const recovered = openRoom(game, legacyRoom, draft)
+  expect(recovered.placement.terrains.find(({ id }) => id === lava)).toMatchObject({ draw: false, pass: 'platform' })
+  expect(recovered.originalGround).toBeNull()
+  const reopened = openRoom(game, legacyRoom)
+  expect(reopened.originalGround).toBeNull()
+  const scene = makeRoomScene(game, legacyRoom, reopened.revision, addonScripts)
+  if (!scene.ok) throw new Error(scene.message)
+  const image = PNG.sync.read(readFileSync(join(game, dirname(scene.scene.path), 'map-ground.png')))
+  expect([image.data[3], image.data[tileSize * 4 + 3]]).toEqual([0, 255])
 })
 
 it('rediscovers a registered tileset on reopening and uses its files during maker review', () => {

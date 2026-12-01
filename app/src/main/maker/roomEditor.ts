@@ -6,7 +6,7 @@ import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishA
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
-import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, mapRegistrationVersionProblem, readMapOutput, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
+import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, mapRegistrationVersionProblem, readMapOutput, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
 import { addonApi } from '../gym/playAddon'
 import { ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
@@ -274,7 +274,8 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const previewFile = files.inGame('map-preview.png')
   const groundFile = files.inGame('map-ground.png')
   const waitingForLinks = placement.tilesets.length === 0 && unlinked.length > 0
-  const originalTerrain = waitingForLinks && fallback && equal(fallback.terrain, placement.terrain)
+  const originalTerrain = waitingForLinks && fallback && equal(fallback.terrain, placement.terrain) &&
+    sameHiddenTerrains(fallback.terrains, placement.terrains)
   const ground = originalTerrain && existsSync(groundFile) ? PNG.sync.read(readFileSync(groundFile)) : null
   const originalGround = ground && { width: ground.width, height: ground.height, data: new Uint8Array(ground.data) }
   const originalPreview = originalTerrain && !originalGround && existsSync(previewFile)
@@ -761,9 +762,18 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     else next.brightness = brightness
   }
   if (!recovered.has('settings')) {
-    const pass = new Map(base.terrains.map(({ id, pass }) => [id, pass]))
-    const changed = new Map(placement.terrains.filter((entry) => pass.get(entry.id) !== entry.pass).map(({ id, pass }) => [id, pass]))
-    next.terrains = current.terrains.map((entry) => changed.has(entry.id) ? { ...entry, pass: changed.get(entry.id) } : entry)
+    const before = new Map(base.terrains.map((entry) => [entry.id, entry]))
+    const edited = new Map(placement.terrains.map((entry) => [entry.id, entry]))
+    next.terrains = current.terrains.map((entry) => {
+      const draft = edited.get(entry.id)
+      if (!draft) return entry
+      const original = before.get(entry.id)
+      return {
+        ...entry,
+        ...(draft.pass !== original?.pass && { pass: draft.pass }),
+        ...((draft.draw === false) !== (original?.draw === false) && { draw: draft.draw })
+      }
+    })
     const tileUses = (room: RoomPlacement) => [
       ...room.tilesets.map((link) => ({ name: link.name, link })),
       ...(room.unusedTilesets ?? []).map((name) => ({ name, link: null }))
@@ -882,7 +892,8 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     originalPreviewMatchesPlacement: room.originalPreviewMatchesPlacement && equal(current.walls, validated.walls) &&
       equal(current.wallPieces, validated.wallPieces) && samePreviewProps(current.props, validated.props),
     ...(conflicts.length ? { recovery: { draft, conflicts } } : { drafts: room.drafts.filter((file) => file !== draft) }),
-    ...(!equal(current.terrain, validated.terrain) ? { originalPreview: null, originalGround: null } : {}) }
+    ...(!equal(current.terrain, validated.terrain) || !sameHiddenTerrains(current.terrains, validated.terrains)
+      ? { originalPreview: null, originalGround: null } : {}) }
   recoveredRoom.sceneCurrent = roomSceneIsCurrent(recoveredRoom)
   return recoveredRoom
 }

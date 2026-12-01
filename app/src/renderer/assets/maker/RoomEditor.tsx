@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
-import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapRegistrationVersionProblem, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
+import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapRegistrationVersionProblem, mapLine, mapTerrainName, mapTileHeight, sameHiddenTerrains, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
@@ -364,7 +364,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     [settings, map.terrain, map.terrains, map.seed, setData])
   const canShuffleGround = setData.some(({ variants }) => variants && [variants.upper, variants.lower]
     .some(({ weights }) => weights.filter((weight) => weight > 0).length > 1))
-  const useOriginalGround = map.tilesets.length === 0 && map.terrain === initial.placement.terrain
+  const useOriginalGround = map.tilesets.length === 0 && map.terrain === initial.placement.terrain &&
+    sameHiddenTerrains(initial.placement.terrains, map.terrains)
   const background = (useOriginalGround && initial.originalGround) || ground.image
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
   const editablePlacements = tool === 'place' || tool === 'exit'
@@ -1386,6 +1387,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               }}>
               {passOptions.map((option) => <option key={option} value={option}>{passLabels[option]}</option>)}
             </select>
+            {map.view === 'side' && <label className="room-terrain-draw">
+              <input type="checkbox" aria-label={`${mapTerrainName(entry, i)} 그리지 않음(게임 배경이 보임)`}
+                checked={entry.draw === false} disabled={locked} onChange={(event) => {
+                  const draw = !event.target.checked
+                  remember()
+                  const current = latest.current
+                  edit({ ...current, terrains: current.terrains.map((item) => item.id === entry.id ? { ...item, draw } : item) })
+                }} />
+              그리지 않음(게임 배경이 보임)
+            </label>}
           </div>)}
           {tileNames.length > 0 && <TileLinks names={tileNames} room={map} disabled={locked} onLink={(name, link) => {
             remember()
