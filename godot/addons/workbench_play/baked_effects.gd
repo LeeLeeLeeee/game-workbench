@@ -42,6 +42,7 @@ func _read_bake(id: String) -> Dictionary:
 		if layer_id.get_file() != layer_id or layer_id in ["", ".", ".."] or layer_id.contains("\\"): continue
 		for cells in manifest.get("layers", []):
 			if cells.id != layer_id: continue
+			if display_of(cells).is_empty(): break
 			var textures := _textures(baked, layer_id, cells)
 			if not textures.is_empty(): result[layer_id] = {"layer":layer,"cells":cells,"textures":textures}
 			break
@@ -134,10 +135,7 @@ func step(owner: Node2D, core, now: int, events: Array) -> void:
 				if not entry.has("sprite"):
 					var sprite := Sprite2D.new()
 					sprite.top_level = true
-					sprite.centered = false
-					sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-					sprite.offset = -Vector2(cells.anchor.x, cells.anchor.y)
-					sprite.scale = Vector2(-entry.scale if entry.flip and facing.x < 0 else entry.scale, entry.scale)
+					place_display(sprite, display_of(cells), Vector2(cells.anchor.x, cells.anchor.y), entry.scale, entry.flip and facing.x < 0)
 					sprite.z_index = clampi(owner.get_attacker_z_index() + int(layer.get("order", 0)), -4096, 4096)
 					owner.add_child(sprite)
 					entry.sprite = sprite
@@ -146,3 +144,36 @@ func step(owner: Node2D, core, now: int, events: Array) -> void:
 		entry.sprite.texture = entry.data.textures[entry.frame]
 		live.append(entry)
 	_layers = live
+
+## Display rule shared with app/src/shared/display.ts (W10-N0 2): "pixel" draws 1 picture px = 1 game px with the nearest
+## filter; "smooth" draws picture px ÷ resolution with the linear filter and mipmaps. Missing fields mean pixel, 1.
+## Returns {} for a value the app would refuse, so the caller skips the picture instead of drawing it at the wrong size.
+static func display_of(entry: Dictionary) -> Dictionary:
+	var display = entry.get("display", "pixel")
+	var resolution = entry.get("resolution", 1)
+	if not (resolution is int or resolution is float) or not is_finite(float(resolution)):
+		return {}
+	if display == "pixel":
+		return {"smooth": false, "resolution": 1.0} if float(resolution) == 1.0 else {}
+	if display == "smooth" and float(resolution) >= 1.0 and float(resolution) <= 16.0:
+		return {"smooth": true, "resolution": float(resolution)}
+	return {}
+
+## Places a picture whose anchor (picture px) sits on the node's position: scale is the game's scale (skill or prop),
+## flip mirrors x around the anchor. Same rectangle as displayRect() in the app.
+static func place_display(sprite: Sprite2D, display: Dictionary, anchor: Vector2, scale: float, flip: bool) -> void:
+	var k := scale / float(display.resolution)
+	sprite.centered = false
+	sprite.offset = -anchor
+	sprite.scale = Vector2(-k if flip else k, k)
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if display.smooth else CanvasItem.TEXTURE_FILTER_NEAREST
+
+## A smooth picture shrinks by averaging, so it needs mipmaps; imported PNGs have none (W10-N0 2). Pixel pictures stay as they are.
+static func display_texture(texture: Texture2D, smooth: bool) -> Texture2D:
+	if not smooth or texture == null or texture.has_mipmaps():
+		return texture
+	var image := texture.get_image()
+	if image == null or image.is_empty() or (image.is_compressed() and image.decompress() != OK):
+		return texture
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
