@@ -1,9 +1,9 @@
 # 앱 업데이트 공통 지시 (리드 claude-b)
 
-지금 묶음: Wave 8(`plan-wave8.md`). 지난 묶음의 계획은 `plan.md`, `plan-wave2.md`부터 `plan-wave7.md`까지입니다.
+지금 묶음: Wave 9(`plan-wave9.md`). 지난 묶음의 계획은 `plan.md`, `plan-wave2.md`부터 `plan-wave8.md`까지입니다.
 
-계획: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/plan-wave8.md`
-공격 판정 조사: `notes/next-other.md` 가2
+계획: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/plan-wave9.md`
+먹물 서고를 로더로 옮긴 기록(Wave 7): `notes/W7-B0.md`…`W7-B5.md`, `notes/W7-B-original.md`
 높이와 빛 설계: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/light-height/design.md`, 높이를 게임에 넣기 조사: `notes/next-height.md`
 맵·벽·배치 설계: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/map-wall/design.md` (7절이 단계표)
 등록 소유권 설계: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/registration/ownership.md` (7절이 단계표)
@@ -23,7 +23,7 @@
 
 ## 테스트
 
-- 작업마다 관련 단위 테스트(`cd app && npx vitest run <파일>`)와 `npm run typecheck`를 돌립니다.
+- 작업마다 관련 단위 테스트(`cd app && npx vitest run <파일>`)와 `npm run typecheck`를 돌립니다. 전체 시험은 `cd app && npm run test:all`(Wave 8)입니다.
 - 화면 흐름을 바꿨으면 관련 E2E만 돌립니다(`cd app && npx electron-vite build && npx playwright test <spec> --grep-invert "gym:"`).
 - 전체 테스트는 모두 병합한 뒤 리드가 `cd app && npm run test:all`로 돌립니다. 단위·Godot·E2E·Python 시험을 차례로 실행하고, 마지막 표에 통과·실패·건너뜀 수와 제외한 gym 시험을 표시합니다.
 - 버그를 고칠 때는 먼저 실패하는 테스트를 만들고, 고친 뒤 통과를 확인합니다.
@@ -31,7 +31,7 @@
 
 ## 남길 것
 
-- 단계마다 `docs/design/app-update/notes/W8-<줄><단계>.md`(예: `W8-T1.md`, `W8-H0.md`)를 worktree에 씁니다. 한국어로, 짧게: 문제(G-번호), 원인(파일:줄), 바꾼 것, 테스트(명령과 결과), 남은 것, 손댄 파일 목록.
+- 단계마다 `docs/design/app-update/notes/W9-<줄><단계>.md`(예: `W9-E0.md`, `W9-C1.md`)를 worktree에 씁니다. 한국어로, 짧게: 문제(G-번호), 원인(파일:줄), 바꾼 것, 테스트(명령과 결과), 남은 것, 손댄 파일 목록.
 - 맡은 작업을 모두 끝내면 마지막 답으로 작업별 커밋 해시, 테스트 결과, 남은 문제를 한국어로 짧게 적습니다.
 
 ## 무엇까지 대비하나 (Wave 3에서 정함)
@@ -45,7 +45,6 @@
 
 ## 다른 자리의 범위 (겹치지 않게)
 
-- T 줄과 S 줄(codex-a, worktree `game-workbench-w6-c`, 브랜치 `app/w8-t` → `app/w8-s`): 시험(`app/tests/**`, `tools/**/tests`, 시험 설정과 `package.json`의 시험 명령), S 줄의 앱 화면(`app/src/**`).
-- H 줄(claude-b-2, worktree `game-workbench-w6-b`, 브랜치 `app/w8-h`, 게임 복사본 `~/agent-lab/games/.wb-overnight/w8/ink-archive`): 공격·피격 영역의 데이터와 판정(`app/src/shared/playAssets.ts`, `arenaCombat.ts`, 스킬 미리 보기), 애드온 `godot/addons/workbench_play/*.gd`, 먹물 서고 복사본.
-- S 줄 2번(스킬 미리 보기 안내)은 H 줄과 같은 화면을 고칩니다. 같은 파일을 고쳐야 하면 고치지 말고 리드에게 알립니다.
-- T 줄이 H 줄의 시험 파일을 바꿔야 하면 리드에게 알립니다.
+- E 줄(claude-b-2, worktree `game-workbench-w6-b`, 브랜치 `app/w9-e`, 게임 복사본 `~/agent-lab/games/.wb-overnight/w9/ember-miner`): 불씨 광부 게임 코드(복사본만), 애드온 `godot/addons/workbench_play/*.gd`, 앱이 만드는 확인 장면 쪽.
+- C 줄(codex-a, worktree `game-workbench-w6-c`, 브랜치 `app/w9-c`): 앱(`app/src/**`), 시험(`app/tests/**`, `run-all.mjs`).
+- E 줄이 `app/src/**`를 고쳐야 하면 고치지 말고 리드에게 알립니다. C 줄은 `godot/addons/**`와 게임 복사본을 고치지 않습니다.
