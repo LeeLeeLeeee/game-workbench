@@ -16,6 +16,8 @@ export interface BakedEffectLayer {
   durations: number[]
   anchor: { x: number; y: number }
   loop: boolean
+  display?: 'smooth'
+  resolution?: number
 }
 
 export interface EffectBakeRecord {

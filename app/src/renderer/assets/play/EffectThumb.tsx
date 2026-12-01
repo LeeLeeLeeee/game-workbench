@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { effectLife, type EffectFile } from '../../../shared/playAssets'
+import { effectLife, type EffectFile, type SheetSpec } from '../../../shared/playAssets'
 import { decodeImage, drawEffect } from '../../gym/playDraw'
+
+export function thumbSheetScale({ frameWidth, frameHeight, resolution = 1 }: SheetSpec): number {
+  return Math.min(1, 50 / (Math.max(frameWidth, frameHeight) / resolution))
+}
 
 /** A still of the effect at about a third of its life, drawn by the same code the Gym uses. */
 export function EffectThumb({ effect, sheet, size = 116 }: { effect: EffectFile; sheet: string | null; size?: number }) {
@@ -36,7 +40,7 @@ export function EffectThumb({ effect, sheet, size = 116 }: { effect: EffectFile;
       ctx.fillRect(36, 22, 10, 24)
       return
     }
-    const fit = effect.style === 'sheet' ? Math.min(1, 50 / Math.max(effect.sheet.frameWidth, effect.sheet.frameHeight)) : 1
+    const fit = effect.style === 'sheet' ? thumbSheetScale(effect.sheet) : 1
     drawEffect(ctx, effect, age, { x: 29, y: effect.style === 'dust' ? 46 : 28 }, { seed: 7, scale: fit, flip: false, targetColors: [], sheet: bitmap })
   }, [effect, bitmap, size])
   return <canvas ref={ref} style={{ width: Math.floor(size / 58) * 58, height: Math.floor(size / 58) * 58, imageRendering: 'pixelated' }} aria-hidden="true" />

@@ -33,6 +33,8 @@ func bind_combat(attacker: Node2D, target: Node2D, hp: int,
 
 `sounds`에 적은 소리는 `res://assets/sounds/<id>/sound.json`의 `file`에서 읽습니다. 이펙트 화면의 **Godot용 시트 굽기**로 만든 층은 해당 이펙트의 `baked/latest.json`에 지정된 SpriteFrames를 재생합니다. 효과가 시작하는 사건, 지연, 기준점과 따라가기, 그리기 순서는 저장한 층 정의를 따릅니다. 원본을 바꾸면 다시 구우세요. 쓸 굽기가 없으면 `구운 이펙트 없음`을 기록합니다. 기존 `effect_requested` 신호는 호출 위치와 사건을 계속 보냅니다.
 
+이펙트 화면에서 시트 층의 표시 방식을 **매끄러움**(`sheet.display`가 `"smooth"`)으로 정하고 **Godot용 시트 굽기**를 다시 하면, 게임은 그 층을 선형 필터와 밉맵으로 그리고, 크기는 그림 px ÷ `sheet.resolution`입니다. 필드가 없으면 지금처럼 최근접 필터로 그림 1px을 게임 1px에 그립니다. 게임 화면이 `viewport` 늘이기라면 매끄러운 층도 게임 해상도로 그려지므로 세부는 게임 1px까지 보이고, 반투명 가장자리는 그대로 남습니다. 표시 방식을 바꾸기 전에 구운 기록에는 이 정보가 없으므로 다시 구워야 게임에 반영됩니다. 매끄러운 층이 있는 굽기는 `rendererVersion` 2로 기록되며, 이 기능이 없는 애드온은 그 굽기를 쓰지 않고 `구운 이펙트 없음`을 남깁니다.
+
 이름을 붙인 동작 사건은 `combat_event`에 `kind: "motion"`과 `motionId`로 들어옵니다. 연출 조각은 실행할 때 `kind: "feedback"`으로 오며 `feedback`에 조각의 설정, `causeSeq`에 원인 사건 번호가 들어갑니다. 애드온은 타격 정지·소리·구운 이펙트를 적용합니다. 게임은 이 신호에 카메라 흔들림과 캐릭터 번쩍임을 연결하고, `hit`이나 `block`의 `replaces`에 해당 종류가 있으면 게임의 기본 연출을 건너뜁니다.
 
 게임을 내보낼 때 동적으로 읽는 `assets/effects`의 PNG와 SpriteFrames도 내보낼 리소스에 포함합니다. 이 기능이 추가되기 전에 설치한 애드온을 갱신할 때는 게임에서 손본 코드를 보존할 수 있도록 두 버전을 비교해 합칩니다.
@@ -58,6 +60,8 @@ func workbench_combat_case(case: Dictionary, skill_path: String,
 `map.gd`의 `open(방 폴더, 옵션)`에 `map.json`이 있는 폴더를 넘깁니다. 모든 위치는 바닥 PNG의 왼쪽 위가 원점인 방 좌표입니다. 옵션 `collision_layer`는 Godot 레이어 번호(기본 1), `side_boundaries`는 옆모습 방의 좌우 벽을 켜는 값(기본 false)입니다. 1판에는 바닥과 통행 정보가 없으므로 경고를 남기고 `cell_at`과 `cell_center`를 제공합니다.
 
 옆모습 방의 한쪽 통과 발판은 칸 전체가 기본 두께입니다. `platform_thickness`를 넘기면 칸 윗면부터 지정한 픽셀만큼 충돌을 만듭니다. `ledges()`는 발판으로 시작하는 구간에 같은 두께를 씁니다. 값은 1px부터 한 칸 높이까지의 범위로 맞춥니다. 불씨 광부의 기존 발판을 옮길 때는 `platform_thickness: 9`를 사용합니다.
+
+방 편집에서 놓은 배경과 전경 그림(`map.json`의 `pictures`, 2판과 3판)은 로더가 그립니다. 뒤 그림(`back`)은 바닥과 벽 바로 뒤, 밖 바닥과 게임이 직접 그린 배경보다 앞에 놓입니다. 앞 그림(`front`)은 방의 모든 것보다 앞에 놓입니다. 같은 층 안에서는 `order`가 작은 그림이 뒤입니다. 그림에는 충돌, 그림자, 프롭 광원이 없고 카메라 범위(`camera_bounds`)도 넓히지 않습니다. 방 밝기는 받습니다. 뒤 그림의 `parallax`가 1보다 작으면 카메라를 따라 덜 움직입니다. 카메라 화면 왼쪽 위가 방 원점일 때 그림이 `at`에 있고, 화면에서는 카메라가 움직인 거리의 `parallax`배만큼 움직입니다. 쓸 수 없는 그림은 건너뛰고 `problems`에 이유를 남기며, 방은 그대로 엽니다. 앱은 게임에 깔린 `map.gd`의 `PICTURE_API`로 그림을 지원하는지 확인합니다.
 
 `add_actor(노드, order)`로 발밑이 원점인 인물을 방에 넣습니다. `spot(tag)`는 첫 자리, `spots(tag)`는 모든 자리를 배치 순서로 읽습니다. `pass_at(cell)`은 방 밖에서 `block`을 돌려줍니다. 옆모습의 `ledges()`와 `ledge_at(발밑)`은 구간의 윗면 왼쪽 끝과 너비가 담긴 `Rect2`를 돌려줍니다.
 

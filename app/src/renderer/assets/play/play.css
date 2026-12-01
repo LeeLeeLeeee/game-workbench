@@ -5,6 +5,10 @@
 .pa-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .pa-row .input { min-width: 0; }
 .pa-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.pa-sheet-fields { display: flex; flex-wrap: wrap; gap: 6px; }
+.pa-sheet-fields > .xp-field { flex: 1 0 78px; }
+.pa-sheet-fields > .xp-field:has(select) { flex-basis: 108px; }
+.pa-sheet-fields > .xp-field:has([aria-label="게임 1px당 그림 px"]) { flex-basis: 125px; }
 .pa-phases { display: flex; flex-direction: column; gap: 6px; }
 .pa-phases .xp-field { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; }
 .pa-ref-body select.input, .pa-phases select.input { font-size: 12px; padding: 0 24px 0 8px; background-position: right 6px center; }

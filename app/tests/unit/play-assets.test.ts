@@ -28,6 +28,14 @@ describe('effect and skill files', () => {
     expect(parseSkill({ ...skill, activeStart: 6 }).ok).toBe(false) // activeStart ≤ hitFrame ≤ activeEnd
   })
 
+  it('uses the game default for an omitted effect flip', () => {
+    const skill = newSkill('skill-1', 's', 'bat', 'attack', 8, 4)
+    const effect = { effect: 'ring-1', at: 'start', frame: 0, when: 'always', attach: 'attacker', offsetX: 0, offsetY: 0, scale: 1 }
+    expect(parseSkill({ ...skill, effects: [effect, { ...effect, flip: false }] })).toMatchObject({
+      ok: true, value: { effects: [{ flip: true }, { flip: false }] }
+    })
+  })
+
   it('resets delivery on a v2 way change and keeps values for the same way or a v1 conversion', () => {
     const legacy = newSkill('skill-1', 's', 'bat', 'attack', 8, 4)
     const settings = { ...DEFAULT_DELIVERY, kind: 'area' as const, radius: 42, lifetimeMs: 40 }
@@ -189,5 +197,47 @@ describe('effect/skill file store', () => {
     expect(readFileSync(join(dir, 'sheet.png'))).toEqual(before)
     expect(readFileSync(source)).toEqual(before)
     expect(listPlayAssets(game).effects[0].problem).toBeNull()
+  })
+
+  it('preserves old sheet JSON bytes and writes display fields only for smooth sheets', () => {
+    const header = { id: 'sheet-1', name: '불꽃', description: '' }
+    const sheet: SheetSpec = {
+      file: 'sheet.png', frameWidth: 72, frameHeight: 64, frameCount: 8, durations: Array(8).fill(100),
+      loop: false, anchor: { x: 36, y: 60 }
+    }
+    const withSheet = (next: SheetSpec) => withEffectLayers(header, [newEffectLayer('layer-1', { style: 'sheet', sheet: next })])
+    const dir = join(game, 'assets/effects', header.id)
+    const file = join(dir, 'effect.json')
+    mkdirSync(dir, { recursive: true })
+    copyFileSync(join(__dirname, '../../../examples/sprite-lab/assets/characters/slime_lava/attack.png'), join(dir, 'sheet.png'))
+    const original = JSON.stringify(effectDefinition(withSheet(sheet)))
+    writeFileSync(file, original)
+
+    expect(saveEffect(game, withSheet({ ...sheet, display: 'pixel', resolution: 1 }), false).ok).toBe(true)
+    expect(readFileSync(file, 'utf8')).toBe(original)
+    const smooth = withSheet({ ...sheet, display: 'smooth', resolution: 2.5 })
+    expect(saveEffect(game, smooth, false).ok).toBe(true)
+    expect(JSON.parse(readFileSync(file, 'utf8')).layers[0].sheet).toMatchObject({ display: 'smooth', resolution: 2.5 })
+    expect(listPlayAssets(game).effects[0].effect).toMatchObject({ layers: [{ sheet: { display: 'smooth', resolution: 2.5 } }] })
+    expect(saveEffect(game, withSheet({ ...sheet, display: 'smooth', resolution: 1 }), false).ok).toBe(true)
+    expect(JSON.parse(readFileSync(file, 'utf8')).layers[0].sheet).toEqual({ ...sheet, display: 'smooth' })
+    expect(saveEffect(game, withSheet({ ...sheet, display: 'pixel', resolution: 1 }), false).ok).toBe(true)
+    expect(JSON.parse(readFileSync(file, 'utf8')).layers[0].sheet).toEqual(sheet)
+  })
+
+  it('refuses invalid sheet display metadata and smooth frames above the edge limit', () => {
+    const sheet: SheetSpec = {
+      file: 'sheet.png', frameWidth: 72, frameHeight: 64, frameCount: 8, durations: Array(8).fill(100),
+      loop: false, anchor: { x: 36, y: 60 }
+    }
+    const parseSheet = (overrides: Record<string, unknown>) =>
+      parseEffect({ ...ring, style: 'sheet', sheet: { ...sheet, ...overrides } })
+    for (const overrides of [
+      { display: 'other' }, { display: null }, { resolution: 2 },
+      { display: 'pixel', resolution: 1.5 }, { display: 'smooth', resolution: null },
+      { display: 'smooth', resolution: Infinity }, { display: 'smooth', resolution: 16.1 },
+      { display: 'smooth', frameWidth: 4097 }
+    ]) expect(parseSheet(overrides)).toMatchObject({ ok: false })
+    expect(parseSheet({ display: 'smooth', resolution: 16, frameWidth: 4096 })).toMatchObject({ ok: true })
   })
 })

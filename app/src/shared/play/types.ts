@@ -1,3 +1,5 @@
+import type { DisplaySpec } from '../display'
+
 export interface CombatSettings {
   delivery?: SkillDelivery | null
   dashDistance: number
@@ -87,7 +89,7 @@ export interface LinesParams { color: string; lifeMs: number; count: number; inn
 export interface OrbParams { color: string; core: string; lifeMs: number; radius: number; pulse: number; pulseMs: number }
 /** 투사체 꼬리: 나아가는 방향 뒤로 끌리는 줄. 끝으로 갈수록 옅어진다. */
 export interface StreakParams { color: string; lifeMs: number; length: number; thickness: number; fade: number }
-export interface SheetSpec {
+export interface SheetSpec extends DisplaySpec {
   file: 'sheet.png'
   frameWidth: number; frameHeight: number; frameCount: number
   durations: number[]

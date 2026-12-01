@@ -11,7 +11,7 @@ import type { CameraView, GameMakeFile } from '../maker/kinds'
 import type { MapAssets } from '../maker/map'
 import type { MapCompatibility } from '../maker/mapCompatibility'
 import type { Point } from '../maker/projection'
-import type { RoomSceneResult, RoomDraftResult, RoomLayoutChoice, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomOpen } from '../maker/room'
+import type { RoomSceneResult, RoomDraftResult, RoomLayoutChoice, RoomPictureImport, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomOpen } from '../maker/room'
 import type { Skeleton } from '../maker/skeleton3d'
 import type { AssetSetup, SpecStart } from '../maker/spec'
 import type { StepId } from '../maker/steps'
@@ -121,6 +121,7 @@ export interface MakerApi {
   makerRoomOpen(gameId: string, room: string, draft?: string, choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice, edit?: boolean): Promise<RoomOpen>
   makerRoomCreate(gameId: string, source: string, room: string, size: Point, displayName?: string, copyPerimeter?: boolean): Promise<ActionResult>
   makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement, confirm: boolean): Promise<RoomSave>
+  makerRoomImportPicture(gameId: string, room: string): Promise<RoomPictureImport | null>
   makerRoomDraft(gameId: string, room: string, session: string, placement: RoomPlacement | null, base: RoomPlacement): RoomDraftResult
   makerRoomScene(gameId: string, room: string, revision: string): Promise<RoomSceneResult>
   /** `afterAddonUpdate`: the editor puts the room in right after replacing the add-on; the whole add-on is checked first. */

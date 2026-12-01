@@ -1,6 +1,8 @@
 import { effectLayers, materialLife, sheetFrameAt, type EffectBody, type EffectEventKind, type EffectFile, type EffectLayer, type EffectPalettes } from '../../shared/playAssets'
 import { sprite, type ActorSprite } from './effectsDraw'
 import { dataUrlToBlob } from '../assets/sprite'
+import { displayRect } from '../../shared/display'
+import { drawSmooth } from './drawSmooth'
 
 import { layerPaint, paintMaterial, pixelOpacity, type EffectPoint } from '../../shared/effectPixels'
 export interface EffectDrawEvent {
@@ -15,6 +17,8 @@ export interface EffectDrawOptions {
   seed: number
   scale: number
   flip: boolean
+  facingX?: number
+  layerFlip?: (event: EffectDrawEvent | null) => boolean
   /** The hit character's vivid colours, for sparks with colorSource `target`. */
   targetColors: readonly string[]
   sheet: ImageBitmap | null
@@ -26,7 +30,7 @@ export interface EffectDrawOptions {
   untilEnd?: number
   /** Resolve the layer's attach point at the requested time, using the last known point if it disappeared. */
   layerOrigin?: (layer: EffectLayer, event: EffectDrawEvent | null, time: number) => EffectPoint | null
-  /** Transform the raw layer offset into a world displacement. Default: mirror x by flip. */
+  /** Transform the raw layer offset into a world displacement. Defaults to facingX, or the sign implied by flip. */
   layerOffset?: (layer: EffectLayer, event: EffectDrawEvent | null, time: number) => EffectPoint
   /** Attacker pose at time relative to invocation, in world pixels from the scaled frame's top left. */
   trailAt?: (time: number) => { actor: ActorSprite; frame: number; x: number; y: number; flip: boolean; scale?: number } | null
@@ -60,12 +64,13 @@ export function drawEffect(ctx: CanvasRenderingContext2D, effect: EffectFile, ag
       const sample = layer.follow === 'anchor' ? age : start
       const point = o.layerOrigin ? o.layerOrigin(layer, event, sample) : origin
       if (!point) continue
-      const offset = o.layerOffset?.(layer, event, sample) ?? { x: layer.offsetX * (o.flip ? -1 : 1), y: layer.offsetY }
+      const offset = o.layerOffset?.(layer, event, sample) ?? { x: layer.offsetX * (o.facingX ?? (o.flip ? -1 : 1)), y: layer.offsetY }
       const at = { x: point.x + offset.x, y: point.y + offset.y }
       const style = layerPaint(layer, since, life, { target: o.targetColors, ...o.palettes })
       const scale = o.scale * style.scale
       const { alpha, color } = style
-      if (Number.isFinite(scale) && scale > 0 && alpha !== 0) drawMaterial(ctx, layer, since, at, { ...o, scale }, start, color, alpha, offset)
+      const flip = o.layerFlip?.(event) ?? o.flip
+      if (Number.isFinite(scale) && scale > 0 && alpha !== 0) drawMaterial(ctx, layer, since, at, { ...o, scale, flip }, start, color, alpha, offset)
     }
   }
 }
@@ -95,17 +100,21 @@ function drawMaterial(ctx: CanvasRenderingContext2D, effect: EffectBody, age: nu
     const total = sheet.durations.reduce((sum, ms) => sum + ms, 0)
     if (!sheet.loop && age >= total) return
     const frame = sheetFrameAt(sheet, age)
-    const w = sheet.frameWidth * o.scale
-    const h = sheet.frameHeight * o.scale
-    const x = origin.x - (o.flip ? sheet.frameWidth - sheet.anchor.x : sheet.anchor.x) * o.scale
-    const y = origin.y - sheet.anchor.y * o.scale
+    const { frameWidth: width, frameHeight: height, anchor, resolution } = sheet
+    const dst = displayRect({ width, height, anchor, resolution }, origin, o.scale, o.flip)
     ctx.save()
     if (alpha !== undefined) ctx.globalAlpha *= alpha
+    if (sheet.display === 'smooth') {
+      drawSmooth(ctx, o.sheet, { x: frame * width, y: 0, width, height }, dst, o.flip)
+      ctx.restore()
+      return
+    }
+    const { x, y, width: w, height: h } = dst
     if (o.flip) {
       ctx.translate(Math.round(x + w), Math.round(y))
       ctx.scale(-1, 1)
     } else ctx.translate(Math.round(x), Math.round(y))
-    ctx.drawImage(o.sheet, frame * sheet.frameWidth, 0, sheet.frameWidth, sheet.frameHeight, 0, 0, w, h)
+    ctx.drawImage(o.sheet, frame * width, 0, width, height, 0, 0, w, h)
     ctx.restore()
   } else {
     paintMaterial(effect, age, origin, o.scale, o.seed, o.flip, o.targetColors, color, alpha, (x, y, width, height, ink, opacity) => {

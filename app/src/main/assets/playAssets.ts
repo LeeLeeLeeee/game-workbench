@@ -8,6 +8,7 @@ import { listSounds } from './sounds'
 import { getCharacter, readPalette } from './scan'
 import { skillSoundIds } from '../../shared/skillFeedback'
 import { within } from '../infra/pathGuard'
+import { DISPLAY_EDGE } from '../../shared/display'
 
 // <game>/assets/effects/<id>/effect.json (+ sheet.png) and <game>/assets/skills/<id>/skill.json.
 // Every path is checked to stay a real folder inside the game (no symlink escapes); writes are atomic.
@@ -75,6 +76,9 @@ function sheetProblem(file: string, effect: EffectFile): string | null {
   if (!plainFile(file)) return 'sheet.png가 없습니다. 프레임 시트를 가져오세요.'
   try {
     const png = decodePng(readFileSync(file))
+    if (Math.max(png.width, png.height) > DISPLAY_EDGE && layers.some((layer) => layer.sheet.display === 'smooth')) {
+      return `매끄러운 시트는 가로·세로 ${DISPLAY_EDGE}px 이하여야 합니다. 현재 ${png.width}×${png.height}px입니다.`
+    }
     for (const layer of layers) {
       const { frameWidth: w, frameHeight: h, frameCount: n } = layer.sheet
       if (png.width !== w * n || png.height !== h) return `${layer.id}: sheet.png는 ${png.width}×${png.height}인데 프레임 정보는 ${w * n}×${h}(${w}×${h} × ${n})입니다.`
@@ -205,9 +209,35 @@ export function saveEffect(game: string, effect: EffectFile, useImported: boolea
     const problem = sheetProblem(sheet, parsed.value)
     if (problem) return { ok: false, message: problem }
     if (useImported) renameSync(pending, join(dir, 'sheet.png'))
-    writeJsonAtomic(file, effectDefinition(parsed.value))
+    if (!sameEffect(saved.value, parsed.value)) writeJsonAtomic(file, effectDefinition(parsed.value))
     return { ok: true, id: effect.id }
   } catch (error) { return fail(error) }
+}
+
+/** Suggest evenly spaced frames when each has its own run of nontransparent columns. */
+function sheetFrameCount(png: ReturnType<typeof decodePng>): number | undefined {
+  const runs: { first: number; last: number }[] = []
+  let start = -1
+  for (let x = 0; x <= png.width; x++) {
+    let visible = false
+    if (x < png.width) {
+      for (let y = 0; y < png.height; y++) {
+        if (png.data[(y * png.width + x) * 4 + 3] === 0) continue
+        visible = true
+        break
+      }
+    }
+    if (visible && start === -1) start = x
+    if (!visible && start !== -1) {
+      runs.push({ first: start, last: x - 1 })
+      if (runs.length > 64) return undefined
+      start = -1
+    }
+  }
+  const width = png.width / runs.length
+  if (runs.length < 2 || !Number.isInteger(width)) return undefined
+  return runs.every(({ first, last }, index) => first >= index * width && last < (index + 1) * width)
+    ? runs.length : undefined
 }
 
 /** Copies a PNG picked by the user into the effect folder as a pending sheet; the source file is never changed. */
@@ -220,7 +250,7 @@ export function importEffectSheet(game: string, id: string, source: string): She
     const tmp = join(dir, `${PENDING}.${process.pid}.tmp`)
     copyFileSync(source, tmp)
     renameSync(tmp, join(dir, PENDING))
-    return { ok: true, width: png.width, height: png.height, image: `data:image/png;base64,${bytes.toString('base64')}` }
+    return { ok: true, width: png.width, height: png.height, frameCount: sheetFrameCount(png), image: `data:image/png;base64,${bytes.toString('base64')}` }
   } catch (error) {
     return { ok: false, message: `PNG를 가져올 수 없습니다: ${error instanceof Error ? error.message : String(error)}` }
   }

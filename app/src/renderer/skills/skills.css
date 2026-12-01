@@ -59,6 +59,7 @@
 .sk-side .xp-field:not(.pa-ref) { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; column-gap: var(--space-2); }
 .sk-side .xp-field:has(> textarea) { align-items: start; }
 .sk-side :is(.pa-quad, .pa-trio) .xp-field:not(.pa-ref) { grid-template-columns: auto minmax(0, 1fr); }
+.sk-side .pa-sheet-fields > .xp-field:not(.pa-ref) { display: flex; align-items: stretch; }
 /* 모든 값 (2026-11-17): the full list opens in a floating panel; its groups sit side by side when the panel is wide enough. */
 .sk-all-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-3) var(--space-4); align-items: start; }
 .sk-all-col { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }

@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { PNG } from 'pngjs'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerMake } from '../../src/main/assets/transfer'
 import { createMakeStore } from '../../src/main/maker/store'
 import { createAsset, saveGameMake } from '../../src/main/maker/usecases'
@@ -19,6 +19,15 @@ import { newSpec, type SpecStart } from '../../src/shared/maker/spec'
 import { KIND_STEPS, STEP_STATES, type StepId } from '../../src/shared/maker/steps'
 import { emptyAseprite } from '../fixtures/aseprite'
 import { newManifest } from './fixtures/maker/v3'
+
+const directoryReads = vi.hoisted(() => ({ path: '', count: 0 }))
+vi.mock('node:fs', async (load) => {
+  const fs = await load<typeof import('node:fs')>()
+  return { ...fs, readdirSync: (path: string, options?: { withFileTypes: true }) => {
+    if (path === directoryReads.path) directoryReads.count++
+    return options ? fs.readdirSync(path, options) : fs.readdirSync(path)
+  } }
+})
 
 // 할 일 with the app's kinds of targets, as main/index.ts wires it (WP-2.1).
 const { todoList } = createTodo(defaultTargets())
@@ -71,10 +80,12 @@ beforeEach(() => {
 afterEach(() => rmSync(game, { recursive: true, force: true }))
 
 describe('real-file asset overview classification and identity', () => {
-  it('exhausts kind × step × step-state × run-state × denied × queue × auto and agrees with todo', () => {
-    const names: string[] = []
-    for (const kind of READY_ASSET_KINDS) for (const step of KIND_STEPS[kind]) for (const state of STEP_STATES) {
-      const name = `asset_${names.length}`; fixture(name, kind, step.id, state); names.push(name)
+  // Keep each kind's real-file matrix in its own game so path checks scan only its siblings.
+  it.each(READY_ASSET_KINDS)('agrees with todo for every step, run, queue and auto state of %s', (kind) => {
+    const assetCount = KIND_STEPS[kind].length * STEP_STATES.length
+    let index = 0
+    for (const step of KIND_STEPS[kind]) for (const state of STEP_STATES) {
+      fixture(`asset_${index++}`, kind, step.id, state)
     }
     const runCases: (AgentRunView['state'] | null)[] = [null, 'running', 'succeeded', 'failed', 'stopped']
     let checked = 0
@@ -83,8 +94,8 @@ describe('real-file asset overview classification and identity', () => {
       const queuedOf = () => queued ? 0 : null
       const assets = assetOverview('g', game, runOf, NOW, auto, queuedOf)
       const todos = todoList('g', game, '/repo', runOf, NOW, auto, queuedOf).items
-      expect(assets.makes).toHaveLength(names.length)
-      expect(new Set(assets.makes.map((r) => r.char)).size).toBe(names.length)
+      expect(assets.makes).toHaveLength(assetCount)
+      expect(new Set(assets.makes.map((r) => r.char)).size).toBe(assetCount)
       const byName = new Map(todos.flatMap((r) => r.target.kind === 'make' ? [[r.target.char, r] as const] : []))
       for (const row of assets.makes) {
         // 할 일's 멈춘 것 shows in the asset list as 실행 기다림 (idle) or 문제 있음 (stopped), see shared/overview.ts.
@@ -93,7 +104,7 @@ describe('real-file asset overview classification and identity', () => {
         expect(byName.get(row.char)?.task).toBe(row.task); checked++
       }
     }
-    expect(checked).toBe(6_800)
+    expect(checked).toBe(assetCount * runCases.length * 8)
   }, 60_000)
   it('includes unsent assets of all ready kinds only as drafts, not todo', () => {
     const store = createMakeStore(game)
@@ -106,6 +117,24 @@ describe('real-file asset overview classification and identity', () => {
     fixture('broken'); fixture('healthy'); writeFileSync(join(dir('broken'), file), '{broken')
     expect(overview().makes).toHaveLength(2)
     expect(overview().makes.find((r) => r.char === 'broken')?.state).toBe('stopped')
+  })
+  it('reads the maker folder once per overview or todo query and sees newly added folders', () => {
+    fixture('finished', 'item', '05-item', 'done')
+    fixture('ready', 'item', '05-item', 'done')
+    expect(registerMake(game, 'finished')).toMatchObject({ ok: true })
+    directoryReads.path = realpathSync(join(game, 'art/make'))
+    directoryReads.count = 0
+    try {
+      expect(overview().makes.map(({ char }) => char)).toEqual(['ready'])
+      expect(directoryReads.count).toBe(1)
+      expect(todoList('g', game, '/repo', () => null, NOW).items).toHaveLength(1)
+      expect(directoryReads.count).toBe(2)
+      fixture('new_item', 'item', '05-item', 'done')
+      expect(overview().makes.map(({ char }) => char).sort()).toEqual(['new_item', 'ready'])
+      expect(directoryReads.count).toBe(3)
+    } finally {
+      directoryReads.path = ''
+    }
   })
   it('deduplicates a registered asset while preserving its completed maker folder', () => {
     fixture('finished', 'item', '05-item', 'done')

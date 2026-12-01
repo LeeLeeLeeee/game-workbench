@@ -1,7 +1,8 @@
-import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
+import { lstatSync, readFileSync, readdirSync, realpathSync, type Dirent } from 'node:fs'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
+import { readMapPictures } from '../../shared/maker/map'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 
@@ -27,22 +28,57 @@ export function contractPathProblem(path: string): string | undefined {
   }
 }
 
+function pathSpelling(name: string) {
+  return name.normalize('NFC').toLowerCase()
+}
+
+type DirectoryListing = { entries: Dirent[]; names: Map<string, string[]> }
+let directoryListing: { game: string; read: (path: string) => DirectoryListing } | undefined
+
+/** Share directory listings during one synchronous overview. Path stats and file contents are still read live. */
+export function withRegistrationDirectoryListing<T>(game: string, inspect: (entries: (path: string) => Dirent[]) => T): T {
+  const previous = directoryListing
+  const listings = new Map<string, DirectoryListing>()
+  function read(path: string) {
+    const cached = listings.get(path)
+    if (cached) return cached
+    const entries = readdirSync(path, { withFileTypes: true })
+    const names = new Map<string, string[]>()
+    for (const { name } of entries) {
+      const key = pathSpelling(name)
+      const siblings = names.get(key)
+      if (siblings) siblings.push(name)
+      else names.set(key, [name])
+    }
+    const listing = { entries, names }
+    listings.set(path, listing)
+    return listing
+  }
+  try {
+    directoryListing = { game, read }
+    return inspect(path => read(realpathSync(path)).entries)
+  } finally {
+    directoryListing = previous
+  }
+}
+
 /** Inspect from the game root, rejecting symlinks and alternate spellings on case-insensitive filesystems. */
 export function registrationPath(game: string, relative: string) {
   if (!safeRegistrationPath(relative)) throw new Error(`등록 경로가 올바르지 않습니다: ${relative}`)
   let path = realpathSync(game)
+  const listing = directoryListing?.game === game ? directoryListing : undefined
   let stat: ReturnType<typeof lstatSync> | undefined = lstatSync(path)
   for (const part of relative.split('/')) {
     const parent = path
     path = join(path, part)
     if (!stat) continue
     if (!stat.isDirectory()) throw new Error(`등록 경로의 부모가 폴더가 아닙니다: ${parent}`)
-    const names = readdirSync(parent)
-    const spelling = part.normalize('NFC').toLowerCase()
-    if (names.some(name => name !== part && name.normalize('NFC').toLowerCase() === spelling)) {
+    const spelling = pathSpelling(part)
+    const matches = listing ? listing.read(parent).names.get(spelling) ?? []
+      : readdirSync(parent).filter(name => pathSpelling(name) === spelling)
+    if (matches.some(name => name !== part)) {
       // macOS may decompose a name while storing it. NFC-equivalent names on that volume
       // are usable when there is exactly one and the requested path resolves to it.
-      const matches = names.filter(name => name.normalize('NFC').toLowerCase() === spelling)
       if (matches.length !== 1 || matches[0].normalize('NFC') !== part.normalize('NFC') ||
           !lstatSync(path, { throwIfNoEntry: false })) {
         throw new Error(`등록 경로와 이름이 겹칩니다: ${path}`)
@@ -213,6 +249,12 @@ export function outputContract(
     } else if (kind === 'map') {
       for (const file of MAP_EXPORTS) {
         if (file !== 'map-ground.png' || mapGround) add(file)
+      }
+      const map = registrationJson(game, maker + '/map.json')
+      if (isRecord(map) && (map.version === 2 || map.version === 3)) {
+        const pictures = readMapPictures(map.pictures)
+        if (!pictures) throw new Error('map.json의 방 그림 배치를 읽을 수 없습니다.')
+        for (const { file } of pictures) add(file, 'output', '05-map/' + file)
       }
     }
     if (kind !== 'map' && kind !== 'wall') for (const file of posePaths(readManifest())) add(file, 'reference')

@@ -2297,3 +2297,114 @@ test('replaces an old game add-on beside the refusal and puts the dimmed room in
   await expect(room().locator('.screen-head')).toContainText(`애드온을 앱 것으로 바꿨습니다. 바꾸기 전 애드온은 .workbench/addon-backups/${backup}/workbench_play에 있습니다. 되돌리려면`)
   expect(JSON.parse(readFileSync(join(registeredRoomPath(game, blank), 'map.json'), 'utf8')).brightness).toBe(50)
 })
+
+test('imports, drags and previews a smooth room picture as the camera moves', async () => {
+  await openLegacy()
+  const path = join(root, 'Far Shelves.png')
+  const pictureImage = new PNG({ width: 80, height: 40 })
+  pictureImage.data.fill(180)
+  const bytes = PNG.sync.write(pictureImage)
+  writeFileSync(path, bytes)
+  await app?.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
+  }, path)
+
+  await room().getByRole('button', { name: '방 그림', exact: true }).click()
+  await room().getByRole('button', { name: '그림 가져오기' }).click()
+  await expect(room().getByText('게임에서 80×40 px')).toBeVisible()
+  await choose('표시 방식').selectOption('smooth')
+  await setField('게임 1px당 그림 px', 2.5)
+  await setField('패럴랙스', 0.5)
+  await setField('왼쪽 X', 16)
+  await setField('위쪽 Y', 8)
+  await expect(room().getByText('게임에서 32×16 px')).toBeVisible()
+
+  const handle = room().locator('.room-picture-handle')
+  const box = await handle.boundingBox()
+  if (!box) throw new Error('The room picture handle is missing')
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 + 6, box.y + box.height / 2 - 3, { steps: 4 })
+  await page.mouse.up()
+  await expect(room().getByLabel('왼쪽 X')).toHaveValue('22')
+  await expect(room().getByLabel('위쪽 Y')).toHaveValue('5')
+  const bitmap = room().locator('canvas[data-picture="far-shelves"]')
+  await expect(bitmap).toHaveCSS('left', '22px')
+  await expect(bitmap).toHaveCSS('width', '32px')
+
+  await room().getByLabel('카메라 미리보기').check()
+  await setField('카메라 X', 6)
+  await setField('카메라 Y', -4)
+  await expect(bitmap).toHaveCSS('left', '19px')
+  await expect(bitmap).toHaveCSS('top', '7px')
+  expect(await bitmap.evaluate((canvas: HTMLCanvasElement) => canvas.getContext('2d')!.getImageData(16, 8, 1, 1).data[3])).toBe(180)
+  await choose('그림 층').selectOption('front')
+  await expect(room().getByLabel('패럴랙스')).toHaveCount(0)
+  await expect(bitmap).toHaveCSS('left', '16px')
+  await expect.poll(() => readPlacement(game, legacyRoom).pictures).toEqual([{
+    id: 'far-shelves', file: 'pictures/far-shelves.png', at: [22, 5], display: 'smooth', resolution: 2.5, layer: 'front', order: 0
+  }])
+  expect(readFileSync(join(placementPath(game, legacyRoom), '../pictures/far-shelves.png'))).toEqual(bytes)
+})
+
+test('a large room picture gets a resolution suggestion and is counted before registration', async () => {
+  rmSync(join(game, 'addons/workbench_play'), { recursive: true })
+  await openLegacy()
+  const [width, height] = mapCanvas(readPlacement(game, legacyRoom))
+  const path = join(root, 'Wide Background.png')
+  const image = new PNG({ width: width * 2, height: height * 2 })
+  image.data.fill(180)
+  writeFileSync(path, PNG.sync.write(image))
+  await app?.evaluate(({ dialog }, file) => {
+    const show = dialog.showOpenDialog
+    dialog.showOpenDialog = (() => {
+      dialog.showOpenDialog = show
+      return Promise.resolve({ canceled: false, filePaths: [file] })
+    }) as typeof dialog.showOpenDialog
+  }, path)
+  await room().getByRole('button', { name: '방 그림', exact: true }).click()
+  await expect(room().getByText(/방 그림을 게임에서 쓰려면 실행 애드온이 필요합니다/)).toBeVisible()
+  await expect(room().getByRole('button', { name: '앱의 애드온 넣기' })).toBeVisible()
+  await room().getByRole('button', { name: '그림 가져오기' }).click()
+  await expect(choose('표시 방식')).toHaveValue('smooth')
+  await expect(room().getByLabel('게임 1px당 그림 px')).toHaveValue('2')
+  await expect(room().getByText(`게임에서 ${width}×${height} px`)).toBeVisible()
+  await expect.poll(() => readPlacement(game, legacyRoom).pictures?.[0]).toMatchObject({ display: 'smooth', resolution: 2 })
+  await roomButton('통행 확인').click()
+  await republish().click()
+  await expect(republishDialog()).toContainText('그림 1장')
+})
+
+test('drags the selected background through an overlapping foreground', async () => {
+  await openLegacy()
+  const tools = room().getByRole('group', { name: '방 편집 도구' })
+  await tools.getByRole('button', { name: '통행', exact: true }).click()
+  const brush = room().getByRole('heading', { name: '통행 붓' })
+  await expect(brush).toBeVisible()
+  await tools.getByRole('button', { name: '방 그림' }).click()
+  await expect(brush).toHaveCount(0)
+
+  const picture = new PNG({ width: 40, height: 24 })
+  picture.data.fill(255)
+  for (const name of ['background', 'foreground']) {
+    const path = join(root, name + '.png')
+    writeFileSync(path, PNG.sync.write(picture))
+    await app?.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
+    }, path)
+    await room().getByRole('button', { name: '그림 가져오기' }).click()
+    await expect(room().getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true')
+  }
+  await choose('그림 층').selectOption('front')
+
+  await room().getByRole('button', { name: 'background', exact: true }).click()
+  const box = await room().locator('.room-picture-handle[title="foreground"]').boundingBox()
+  if (!box) throw new Error('The foreground handle is missing')
+  const x = box.x + box.width / 2, y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 8, y, { steps: 4 })
+  await page.mouse.up()
+  await expect.poll(() => readPlacement(game, legacyRoom).pictures?.map(({ id, at }) => ({ id, at })))
+    .toEqual([{ id: 'background', at: [8, 0] }, { id: 'foreground', at: [0, 0] }])
+})

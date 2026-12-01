@@ -2,6 +2,7 @@ import { DEFAULT_COMBAT } from '../../src/shared/combat'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { startBridge, type Bridge, type ToolOutcome } from '../../src/main/mcp/bridge'
 import { createToolHandler, type OpsDeps } from '../../src/main/mcp/ops'
@@ -151,6 +152,25 @@ describe('tool handler', () => {
     const trail = { id: 'ring-1', name: '잔상', style: 'trail', params: TEMPLATES.trail.params }
     expect(await run('save_effect', { gameId: 'g1', effect: trail })).toMatchObject({ ok: false, code: 'breaks-skills' })
     expect(result(await run('save_effect', { gameId: 'g1', effect: { ...ring, id: 'ring-1', name: '바뀐 고리' } })).created).toBe(false)
+  })
+
+  it('round-trips a smooth sheet from list_effects_skills through save_effect', async () => {
+    const dir = join(game, 'assets/effects/swipe')
+    mkdirSync(dir, { recursive: true })
+    const sheet = { file: 'sheet.png', frameWidth: 2048, frameHeight: 16, frameCount: 1, durations: [40],
+      loop: false, anchor: { x: 0, y: 8 }, display: 'smooth', resolution: 2.5 }
+    const layer = { id: 'layer-1', style: 'sheet', trigger: 'inherit', delayMs: 0, follow: 'world', order: 0, offsetX: 0, offsetY: 0, scale: 1, sheet }
+    const effect = { id: 'swipe', version: 2, name: 'Swipe', description: '', layers: [layer] }
+    const file = join(dir, 'effect.json')
+    writeFileSync(file, JSON.stringify(effect))
+    writeFileSync(join(dir, sheet.file), PNG.sync.write(new PNG({ width: sheet.frameWidth, height: sheet.frameHeight })))
+    const list = result(await run('list_effects_skills', { gameId: 'g1' }))
+    const definition = (list.effects as { definition: typeof effect }[])[0].definition
+    expect(definition.layers[0].sheet).toEqual(sheet)
+    expect(result(await run('save_effect', { gameId: 'g1', effect: definition }))).toMatchObject({ id: 'swipe', created: false })
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ layers: [{ sheet }] })
+    expect(await run('save_effect', { gameId: 'g1', effect: { ...definition, layers: [{ ...layer, sheet: { ...sheet, display: 'pixel', resolution: 1 } }] } }))
+      .toMatchObject({ ok: false, code: 'invalid' })
   })
 
   it('attempt results go through gym.py once, after the app’s own checks; nothing adopts', async () => {

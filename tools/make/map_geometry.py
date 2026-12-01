@@ -532,7 +532,36 @@ def light_image(image, left, top, lights, brightness):
     return out
 
 
-def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), palette=(), actor_feet=(), heights=None, corner=None, brightness=100):
+def preview_picture(source, resolution, x, y, width, height):
+    """Average the covered source area in premultiplied RGBA (roomLight.ts)."""
+    from PIL import Image
+    left = np.minimum(source.width, np.arange(x, x + width) * resolution)
+    right = np.minimum(source.width, left + resolution)
+    first, last = left.astype(int), right.astype(int)
+    start, end = first[0], last[-1]
+    first, last = first - start, last - start
+    out = np.zeros((height, width, 4), dtype=np.uint8)
+    for row in range(height):
+        top = (y + row) * resolution
+        bottom = min(source.height, top + resolution)
+        if bottom <= top:
+            continue
+        rows = np.arange(math.floor(top), math.ceil(bottom))
+        weights = np.minimum(bottom, rows + 1) - np.maximum(top, rows)
+        pixels = np.asarray(source.crop((start, rows[0], end + 1, rows[-1] + 1)), dtype=np.float64)
+        pixels[:, :, :3] *= pixels[:, :, 3:]
+        vertical = np.sum(pixels * weights[:, None, None], axis=0)
+        sums = np.concatenate((np.zeros((1, 4)), np.cumsum(vertical, axis=0)))
+        rgba = (sums[last] + vertical[last] * (right % 1)[:, None]
+                - sums[first] - vertical[first] * (left % 1)[:, None])
+        alpha = rgba[:, 3:]
+        out[row, :, :3] = np.clip(_round(rgba[:, :3] / np.where(alpha > 0, alpha, 1)), 0, 255)
+        out[row, :, 3:] = np.clip(_round(alpha / (resolution * resolution)), 0, 255)
+    return Image.fromarray(out)
+
+
+def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), palette=(), actor_feet=(), heights=None, corner=None,
+                   brightness=100, pictures=()):
     from PIL import Image
     size = ground.size
     sprites = list(extra_sprites)
@@ -575,15 +604,42 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), pa
     top = min([0, *(y for _, _, y, _ in sprites)])
     right = max([size[0], *(x + img.width for _, x, _, img in sprites)])
     bottom = max([size[1], *(y + img.height for _, _, y, img in sprites)])
-    if s["view"] != "quarter":
+    quarter = s["view"] == "quarter"
+    if not quarter:
         brightness, lights = 100, []
-    if s["view"] == "quarter":
-        preview = light_image(outside_floor(shaded, ground, s, left, top, right - left, bottom - top), left, top, lights, brightness)
+    pictures = sorted(pictures, key=lambda item: item[0]["order"])
+    back = any(p["layer"] == "back" for p, _ in pictures)
+    if quarter:
+        floor = Image.new("RGBA", (1, 1)) if back else shaded
+        preview = light_image(outside_floor(floor, ground, s, left, top, right - left, bottom - top), left, top, lights, brightness)
     else:
         preview = Image.new("RGBA", (right - left, bottom - top))
+
+    def draw_pictures(layer):
+        for picture, source in pictures:
+            if picture["layer"] != layer:
+                continue
+            x, y = picture["at"]
+            resolution = picture.get("resolution", 1)
+            dx, dy = max(left, x), max(top, y)
+            w = min(right, x + math.ceil(source.width / resolution)) - dx
+            h = min(bottom, y + math.ceil(source.height / resolution)) - dy
+            if w <= 0 or h <= 0:
+                continue
+            if resolution == 1:
+                scaled = source.crop((dx - x, dy - y, dx - x + w, dy - y + h))
+            else:
+                scaled = preview_picture(source, resolution, dx - x, dy - y, w, h)
+            preview.alpha_composite(light_image(scaled, 0, 0, (), brightness), (dx - left, dy - top))
+
+    draw_pictures("back")
+    if back:
+        preview.alpha_composite(light_image(shaded, 0, 0, lights, brightness), (-left, -top))
+    elif not quarter:
         preview.paste(shaded, (-left, -top))
     for _, x, y, image in sorted(sprites, key=lambda v: v[0]):
         preview.alpha_composite(light_image(image, x, y, lights, brightness), (x - left, y - top))
+    draw_pictures("front")
     return preview, {"size": list(preview.size), "origin": [-left, -top]}
 
 

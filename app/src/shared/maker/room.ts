@@ -21,6 +21,9 @@ export interface RoomActorImage {
   visibleBounds: { left: number; right: number; height: number } | null
 }
 export interface RoomScene { path: string; version: number; revision: string; content?: string }
+export interface RoomPictureImage { image: RoomImage; hash: string }
+export type RoomPictureImport = { ok: true; picture: import('./map').MapPicture; image: RoomPictureImage; addonOutdated: boolean } |
+  { ok: false; message: string }
 export type RoomSceneResult = { ok: true; scene: RoomScene } | { ok: false; message: string }
 export type RoomItem = { kind: 'prop' | 'actor'; index: number }
 export interface MapMaterialBlocker { name: string; message: string; pending?: true }
@@ -69,6 +72,8 @@ export interface RoomSnapshot {
   props: Record<string, RoomPropImage>
   actors: Record<string, RoomActorImage>
   wallSets: RoomWallSets
+  pictures?: Record<string, RoomPictureImage>
+  pictureAddonOutdated?: boolean
   scene: RoomScene | null
   sceneCurrent: boolean
   viewport: Point
@@ -101,6 +106,7 @@ export function roomSceneLayout(map: RoomPlacement): string {
     map.walls, map.wallPieces, map.wallSets, map.props, map.actors, map.feet, map.exits, map.pass]
   // Rooms at the default brightness keep the layout key their scenes were made with.
   if ((map.brightness ?? 100) !== 100) layout.push({ brightness: map.brightness })
+  if (map.pictures?.length) layout.push({ pictures: map.pictures })
   if (map.version === 3) layout.push(map.version, map.heightStep, map.heights, map.stairs, map.heightFaces)
   return JSON.stringify(layout)
 }
@@ -117,7 +123,7 @@ export function emptyRoom(source: RoomPlacement, size: Point): RoomPlacement {
   if (!fill) throw new Error('걸을 수 있는 지형이 필요합니다. 원래 방의 지형 통행을 먼저 정하세요.')
   const [cols, rows] = size
   const grid = <T>(value: T): T[][] => Array.from({ length: rows }, () => Array<T>(cols).fill(value))
-  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, ...map } = source
+  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, pictures, ...map } = source
   return writeMapOutput({
     ...withoutMapHeight(map), size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
     actors: [], feet: {}, exits: [], passEdits: [], missingTilesets: [], junctions: 0,

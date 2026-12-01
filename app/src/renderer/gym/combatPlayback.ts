@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ArenaPoint, ArenaShape, CombatEvent } from '../../shared/arena'
 import { effectPosition, groundAt } from '../../shared/arenaCombat'
 import { place } from '../../shared/arenaGeometry'
+import { effectMirrored } from '../../shared/effectPixels'
 import type { CombatView } from '../../shared/combat'
 import { EFFECT_EVENTS, type SkillEffect, type SkillFile } from '../../shared/playAssets'
 import { motionWord, pieceAsEffectRef, pieceText } from '../../shared/skillFeedback'
@@ -155,7 +156,7 @@ export function flashRgb(hex: string): string {
 
 /** Resolve layer triggers and sampled anchors within the invocation's cast. */
 export function combatLayerOptions(skill: SkillFile, ref: SkillEffect | null, invocation: CombatEvent, log: CombatEvent[],
-  sampleAt: (time: number, targetId: string | null) => { attacker: ArenaPoint; target: ArenaPoint | null; frame: number; projectile?: ArenaPoint | null }): Pick<EffectDrawOptions, 'events' | 'layerOrigin' | 'layerOffset'> {
+  sampleAt: (time: number, targetId: string | null) => { attacker: ArenaPoint; target: ArenaPoint | null; frame: number; projectile?: ArenaPoint | null }): Required<Pick<EffectDrawOptions, 'events' | 'layerOrigin' | 'layerOffset' | 'layerFlip'>> {
   const byId = new Map<number | string, CombatEvent>()
   const events: EffectDrawEvent[] = []
   for (const event of log) {
@@ -170,6 +171,7 @@ export function combatLayerOptions(skill: SkillFile, ref: SkillEffect | null, in
   const eventFor = (trigger: EffectDrawEvent | null): CombatEvent => (trigger && byId.get(trigger.id)) || invocation
   return {
     events,
+    layerFlip: (trigger) => effectMirrored(eventFor(trigger).direction.x, ref?.flip),
     layerOrigin: (layer, trigger, time) => {
       const event = eventFor(trigger)
       const attach = layer.attach ?? ref?.attach ?? 'projectile'

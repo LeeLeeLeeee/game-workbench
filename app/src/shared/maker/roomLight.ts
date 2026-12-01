@@ -1,7 +1,9 @@
 // The room stage must match godot/addons/workbench_play/map.gd pixel for pixel (tests/e2e/room-light.spec.ts).
 import rules from './roomLightRules.json'
+import { roomPictureOrder, type MapPicture } from './map'
 import type { PropLight } from './prop'
 import { compositeRoomImage, roomImage, type RoomImage } from './roomGround'
+import type { RoomPictureImage } from './room'
 
 type RoomShape = { view: string; size: readonly [number, number] | number[]; tileSize: number }
 
@@ -100,23 +102,75 @@ export function lightRoomSprite(image: RoomImage, x: number, y: number, width: n
 
 type PreviewSprite = LitSprite & { height: number; prop: { image: RoomImage; light?: PropLight } }
 
+/** Average the covered source pixels in premultiplied RGBA, including the fractional outer edge. */
+function previewPicture(source: RoomImage, resolution: number, box: { x: number; y: number; width: number; height: number }): RoomImage {
+  const image = roomImage(box.width, box.height)
+  for (let y = 0; y < box.height; y++) {
+    const top = (box.y + y) * resolution, bottom = Math.min(source.height, top + resolution)
+    for (let x = 0; x < box.width; x++) {
+      const left = (box.x + x) * resolution, right = Math.min(source.width, left + resolution)
+      let alpha = 0, red = 0, green = 0, blue = 0
+      for (let sy = Math.floor(top); sy < bottom; sy++) {
+        const coverY = Math.min(bottom, sy + 1) - Math.max(top, sy)
+        for (let sx = Math.floor(left); sx < right; sx++) {
+          const index = (sy * source.width + sx) * 4
+          const weight = source.data[index + 3] * coverY * (Math.min(right, sx + 1) - Math.max(left, sx))
+          alpha += weight
+          red += source.data[index] * weight
+          green += source.data[index + 1] * weight
+          blue += source.data[index + 2] * weight
+        }
+      }
+      if (!alpha) continue
+      const index = (y * box.width + x) * 4
+      image.data[index] = Math.round(red / alpha)
+      image.data[index + 1] = Math.round(green / alpha)
+      image.data[index + 2] = Math.round(blue / alpha)
+      image.data[index + 3] = Math.round(alpha / (resolution * resolution))
+    }
+  }
+  return image
+}
+
 /**
- * The saved room picture with the outside floor and the lights, in the stage's order (and map.py render_preview's):
- * outside floor under the shaded ground, every layer lit on its own, sprites over it in their order.
+ * The saved room picture at camera (0, 0), with the same layer order as the stage and map.py.
+ * Room pictures are clipped to the floor and sprite preview bounds.
  */
-export function roomLitPreview(shaded: RoomImage, ground: RoomImage, map: RoomShape & { brightness?: number },
-  sprites: readonly PreviewSprite[]): { image: RoomImage; geometry: { size: [number, number]; origin: [number, number] } } {
+export function roomLitPreview(shaded: RoomImage, ground: RoomImage, map: RoomShape & { brightness?: number; pictures?: MapPicture[] },
+  sprites: readonly PreviewSprite[], sources?: Readonly<Record<string, RoomPictureImage>>): {
+    image: RoomImage; geometry: { size: [number, number]; origin: [number, number] }
+  } {
   const left = Math.min(0, ...sprites.map((p) => p.x)), top = Math.min(0, ...sprites.map((p) => p.y))
   const width = Math.max(shaded.width, ...sprites.map((p) => p.x + p.width)) - left
   const height = Math.max(shaded.height, ...sprites.map((p) => p.y + p.height)) - top
   const quarter = map.view === 'quarter'
   const lights = quarter ? roomLights(sprites) : []
   const brightness = quarter ? map.brightness ?? 100 : 100
+  const pictures = roomPictureOrder(map.pictures ?? [])
+  const back = pictures.some(({ layer, id }) => layer === 'back' && sources && Object.hasOwn(sources, id))
   let image = roomImage(width, height)
-  if (quarter) image = lightRoomImage(roomOutsideFloor(shaded, map, ground, left, top, width, height), left, top, lights, brightness)
-  else compositeRoomImage(image, shaded, -left, -top)
+  function drawPictures(layer: MapPicture['layer']) {
+    for (const { id, layer: pictureLayer, at: [x, y], resolution = 1 } of pictures) {
+      if (layer !== pictureLayer || !sources || !Object.hasOwn(sources, id)) continue
+      const { image: source } = sources[id]
+      if (resolution === 1) {
+        compositeRoomImage(image, lightRoomImage(source, 0, 0, [], brightness), x - left, y - top)
+        continue
+      }
+      const dx = Math.max(left, x), dy = Math.max(top, y)
+      const w = Math.min(left + width, x + Math.ceil(source.width / resolution)) - dx
+      const h = Math.min(top + height, y + Math.ceil(source.height / resolution)) - dy
+      if (w <= 0 || h <= 0) continue
+      const scaled = previewPicture(source, resolution, { x: dx - x, y: dy - y, width: w, height: h })
+      compositeRoomImage(image, lightRoomImage(scaled, 0, 0, [], brightness), dx - left, dy - top)
+    }
+  }
+  if (quarter) image = lightRoomImage(roomOutsideFloor(back ? roomImage(1, 1) : shaded, map, ground, left, top, width, height), left, top, lights, brightness)
+  drawPictures('back')
+  if (back || !quarter) compositeRoomImage(image, lightRoomImage(shaded, 0, 0, lights, brightness), -left, -top)
   for (const sprite of sprites) {
     compositeRoomImage(image, lightRoomSprite(sprite.prop.image, sprite.x, sprite.y, sprite.width, sprite.height, lights, brightness), sprite.x - left, sprite.y - top)
   }
+  drawPictures('front')
   return { image, geometry: { size: [width, height], origin: [-left || 0, -top || 0] } }
 }

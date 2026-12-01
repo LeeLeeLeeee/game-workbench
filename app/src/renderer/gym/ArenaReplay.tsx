@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import type { CharacterView, MotionView, StageTarget } from '../../shared/types'
 import { ARENA_H, ARENA_STEP, ARENA_W, createArena, deliveryOf, legacyArenaDelivery, simulateArena, stepArena, type ArenaInput, type ArenaScene, type ArenaState, type CombatEvent } from '../../shared/arena'
 import { activeHurtboxes, arenaRules } from '../../shared/arenaCombat'
+import { effectMirrored } from '../../shared/effectPixels'
 import { rectangle } from '../../shared/arenaGeometry'
 import { COMBAT_FLOOR, DEFAULT_COMBAT, frameAt, type CombatCheck, type CombatScene, type CombatView } from '../../shared/combat'
 import type { PlayBundle } from '../../shared/playAssets'
@@ -241,7 +242,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, map = nul
       for (const [i, { ref, entries }] of cues.entries()) {
         const effect = bundle.effects.find((entry) => entry.id === ref.effect)
         if (!effect) continue
-        const options = { seed: 42 + i, scale: ref.scale, flip: ref.flip, targetColors: palettes.target ?? [],
+        const options = { seed: 42 + i, scale: ref.scale, targetColors: palettes.target ?? [],
           sheet: effectImages.get(effect.id) ?? null, pass, palettes }
         if (log) {
           for (const { event, origin } of entries) {
@@ -249,7 +250,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, map = nul
             if (!base) { missingAnchor = true; continue }
             const layers = effect.version === 2 ? { ...combatLayerOptions(skill, ref, event, log, layerSample),
               trailAt: (age: number) => trail(event.time + age) } : {}
-            drawEffect(ctx, effect, state.time - event.time, base, { ...options, untilEnd: arena.durationMs - event.time, ...layers })
+            drawEffect(ctx, effect, state.time - event.time, base, { ...options, facingX: event.direction.x, flip: effectMirrored(event.direction.x, ref.flip), untilEnd: arena.durationMs - event.time, ...layers })
           }
         } else for (const event of state.events) {
           if (!(event.kind === 'cast' && ref.at === 'start' || (event.kind === 'hit' || event.kind === 'block') && ref.at === 'hit')) continue
@@ -257,8 +258,10 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, map = nul
             missingAnchor = true
             continue
           }
-          drawEffect(ctx, effect, state.time - event.time, { x: event.x + ref.offsetX, y: (ref.attach === 'ground' && view === 'side' ? COMBAT_FLOOR : event.y) + ref.offsetY },
-            { ...options, untilEnd: arena.durationMs - event.time, ...(effect.version === 2 && { trailAt: (age: number) => trail(event.time + age) }) })
+          const pose = poseAt(event.time)
+          const facingX = (pose.facing?.x ?? pose.aimX - pose.x) < 0 ? -1 : 1
+          drawEffect(ctx, effect, state.time - event.time, { x: event.x + ref.offsetX * facingX, y: (ref.attach === 'ground' && view === 'side' ? COMBAT_FLOOR : event.y) + ref.offsetY },
+            { ...options, facingX, flip: effectMirrored(facingX, ref.flip), untilEnd: arena.durationMs - event.time, ...(effect.version === 2 && { trailAt: (age: number) => trail(event.time + age) }) })
         }
       }
     }
