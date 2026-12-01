@@ -34,8 +34,8 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   return <label className="pa-color"><span className="fx-lbl">{label}</span><input type="color" aria-label={label} value={HEX.test(value) ? value : '#ffffff'} onChange={(event) => onChange(event.target.value)} /><span className="mono caption">{value}</span></label>
 }
 
-export function ParamsEditor({ gameId, effectId, draft, onChange, imported, onImported, existing }: {
-  gameId: string; effectId: string; draft: EffectLayer; onChange: (next: EffectLayer) => void
+export function ParamsEditor({ gameId, effectId, draft, onChange, imported, onImported, existing, attackerHeight }: {
+  gameId: string; effectId: string; draft: EffectLayer; onChange: (next: EffectLayer) => void; attackerHeight?: number
   imported: { width: number; height: number; image: string } | null; onImported: (next: { width: number; height: number; image: string } | null) => void; existing: string | null
 }) {
   const [message, setMessage] = useState('')
@@ -44,7 +44,10 @@ export function ParamsEditor({ gameId, effectId, draft, onChange, imported, onIm
   useEffect(() => {
     if (!source) { setSize(null); return }
     let alive = true
-    void decodeImage(source).then((bitmap) => { if (alive) setSize(bitmap ? { width: bitmap.width, height: bitmap.height } : null) })
+    void decodeImage(source).then((bitmap) => {
+      if (alive) setSize(bitmap ? { width: bitmap.width, height: bitmap.height } : null)
+      bitmap?.close()
+    })
     return () => { alive = false }
   }, [source])
   if (draft.style === 'sheet') {
@@ -52,6 +55,11 @@ export function ParamsEditor({ gameId, effectId, draft, onChange, imported, onIm
     const smooth = sheet.display === 'smooth'
     const resolution = sheet.resolution ?? 1
     const edge = smooth ? DISPLAY_EDGE : 1024
+    const fit = (height: number): number | undefined => {
+      if (!attackerHeight) return undefined
+      const value = Math.min(MAX_RESOLUTION, height / attackerHeight)
+      return value > 1 ? value : undefined
+    }
     const setSheet = (next: Partial<SheetSpec>): void => {
       const merged = { ...sheet, ...next }
       const durations = Array.from({ length: merged.frameCount }, (_, index) => merged.durations[index] ?? merged.durations[merged.durations.length - 1] ?? 100)
@@ -59,10 +67,24 @@ export function ParamsEditor({ gameId, effectId, draft, onChange, imported, onIm
     }
     const mismatch = size && (size.width !== sheet.frameWidth * sheet.frameCount || size.height !== sheet.frameHeight)
     return <div className="pa-params">
+      <div className="pa-trio">
+        <label className="xp-field"><span className="fx-lbl">표시 방식</span>
+          <select className="input" aria-label="표시 방식" value={smooth ? 'smooth' : 'pixel'} onChange={(event) => {
+            const display = event.target.value === 'smooth' ? 'smooth' : undefined
+            setSheet({ display, resolution: display && source ? fit(sheet.frameHeight) : undefined })
+          }}><option value="pixel">픽셀</option><option value="smooth">매끄러움</option></select>
+        </label>
+        {smooth && <label className="xp-field"><span className="fx-lbl">게임 1px당 그림 px</span>
+          <NumberInput value={resolution} min={1} max={MAX_RESOLUTION} fractional label="게임 1px당 그림 px"
+            onCommit={(value) => setSheet({ resolution: value === 1 ? undefined : value })} />
+        </label>}
+      </div>
+      {smooth && attackerHeight && <Button variant="text" onClick={() => setSheet({ resolution: fit(sheet.frameHeight) })}>공격자 키에 맞추기</Button>}
       <div className="pa-row"><Button onClick={() => void window.wb.importEffectSheet(gameId, effectId).then((result) => {
         if (result === null) return
         if (!result.ok) { setMessage(result.message); return }
         setMessage(`가져옴 ${result.width}×${result.height}. 프레임 정보를 맞춘 뒤 저장하면 이펙트 폴더에 sheet.png로 복사됩니다. 원본 파일은 그대로입니다.`)
+        if (smooth && sheet.resolution === undefined) setSheet({ resolution: fit(result.height) })
         onImported(result)
       })}>PNG 시트 가져오기</Button>{imported && <Button variant="text" onClick={() => { onImported(null); setMessage('가져온 시트를 취소했습니다.') }}>가져오기 취소</Button>}</div>
       {message && <p className="caption" role="status">{message}</p>}
@@ -74,17 +96,6 @@ export function ParamsEditor({ gameId, effectId, draft, onChange, imported, onIm
         <label className="xp-field"><span className="fx-lbl">프레임 수</span><NumberInput value={sheet.frameCount} min={1} max={64} label="프레임 수" onCommit={(value) => setSheet({ frameCount: value })} /></label>
       </div>
       {size && <Button variant="text" onClick={() => setSheet({ frameHeight: size.height, frameCount: Math.max(1, Math.round(size.width / Math.max(1, size.height))), frameWidth: size.height })}>정사각 프레임으로 맞추기 (폭 = 높이 {size.height})</Button>}
-      <div className="pa-trio">
-        <label className="xp-field"><span className="fx-lbl">표시 방식</span>
-          <select className="input" value={smooth ? 'smooth' : 'pixel'} onChange={(event) => {
-            setSheet({ display: event.target.value === 'smooth' ? 'smooth' : undefined, resolution: undefined })
-          }}><option value="pixel">픽셀</option><option value="smooth">매끄러움</option></select>
-        </label>
-        {smooth && <label className="xp-field"><span className="fx-lbl">게임 1px당 그림 px</span>
-          <NumberInput value={resolution} min={1} max={MAX_RESOLUTION} fractional label="게임 1px당 그림 px"
-            onCommit={(value) => setSheet({ resolution: value === 1 ? undefined : value })} />
-        </label>}
-      </div>
       <p className="caption">프레임 {sheet.frameWidth}×{sheet.frameHeight}px → 게임 {gamePixels.format(sheet.frameWidth / resolution)}×{gamePixels.format(sheet.frameHeight / resolution)}px</p>
       <div className="pa-durations"><span className="fx-lbl">프레임 시간 (ms)</span>
         {sheet.durations.map((ms, index) => <NumberInput key={index} value={ms} min={20} max={60000} label={`프레임 ${index + 1} 시간 (ms)`} onCommit={(value) => setSheet({ durations: sheet.durations.map((old, i) => i === index ? value : old) })} />)}
