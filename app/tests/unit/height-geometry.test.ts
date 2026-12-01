@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { heightGrid, heightSortY, heightTileSurfaces, hitRoomHeight, projectHeight, unprojectHeight, unreachableWalkCells } from '../../src/shared/maker/heightGeometry'
 import { readMapOutput, type MapV3 } from '../../src/shared/maker/map'
 import type { Point } from '../../src/shared/maker/projection'
-import { roomFrame, roomSprites } from '../../src/shared/maker/room'
+import { roomFrame, roomPreview, roomSprites, type RoomPlacement } from '../../src/shared/maker/room'
 import { roomImage } from '../../src/shared/maker/roomGround'
 import { roomLitPreview } from '../../src/shared/maker/roomLight'
 import { shadowStamp } from '../../src/shared/maker/shadow'
@@ -34,6 +34,35 @@ describe('shared height fixtures', () => {
     const flat = { size: [2, 2] as Point, pass: ['.#', '#.'] }
     expect(unreachableWalkCells(flat, [[0, 0]])).toEqual([])
     expect(heightGrid({ ...map, ...flat, heights: ['00', '00'], stairs: [] }).unreachable([[0, 0]])).toEqual([[1, 1]])
+  })
+
+  it('hatches unreachable floor and raised tops under opaque props and actors', () => {
+    const room: RoomPlacement = { ...map, shadowPalette: [],
+      props: [{ name: 'table', x: 8, y: 5, pass: 'block', order: 0 }],
+      actors: [{ asset: 'actor', at: projectHeight(map, [10.5, 5.5]), scale: 1, order: 1, tag: '' }] }
+    const ground = roomImage(...room.ground.size)
+    for (let i = 0; i < ground.data.length; i += 4) ground.data.set([115, 90, 70, 255], i)
+    const object = roomImage(1, 1)
+    object.data.set([51, 68, 85, 255])
+    const props = { table: { image: object, anchor: [0, 6] as Point, footprint: [1, 1] as Point } }
+    const sprites = roomSprites(room, props, { actor: { image: object, anchor: [0, 0], file: '', visibleBounds: null } })
+    const render = (cells?: Point[]) => {
+      const frame = roomFrame(ground, room, props, sprites, {}, cells)
+      const { image, geometry } = roomPreview(frame.ground, frame.sprites)
+      return ([x, y]: Point) => {
+        const i = ((y + geometry.origin[1]) * image.width + x + geometry.origin[0]) * 4
+        return [...image.data.subarray(i, i + 4)]
+      }
+    }
+    const plain = render()
+    const hatched = render([[8, 5], [10, 5]])
+    for (const sprite of sprites) {
+      const red = Array.from({ length: 8 }, (_, i) => hatched([sprite.x + i + 1, sprite.y])[0])
+      expect(Math.max(...red) - Math.min(...red)).toBeGreaterThan(100)
+      expect(hatched([sprite.x, sprite.y])).toEqual([...object.data])
+    }
+    const reachable = projectHeight(map, [11.5, 5.5])
+    expect(hatched(reachable)).toEqual(plain(reachable))
   })
 
   it('projects fractional 18px treads and hits them with the original ground coordinate', () => {

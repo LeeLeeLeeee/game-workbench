@@ -1051,8 +1051,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const visual = useMemo(() => transient === map ? stageMap : flatView && transient.version === 3 ? withoutMapHeight(transient) : transient,
     [transient, map, stageMap, flatView])
   const displayed = visual === stageMap ? sprites : roomSprites(visual, initial.props, initial.actors, openExits, wallSprites)
-  const frame = useMemo(() => roomFrame(background, visual, initial.props, displayed, initial.wallSets),
-    [background, visual, initial.props, displayed, initial.wallSets])
+  const unreachable = reachability?.cells
+  const frame = useMemo(() => roomFrame(background, visual, initial.props, displayed, initial.wallSets, unreachable),
+    [background, visual, initial.props, displayed, initial.wallSets, unreachable])
   const brightness = map.view === 'quarter' ? map.brightness ?? 100 : 100
   const stageLights = useMemo(() => map.view === 'quarter' ? roomLights(frame.sprites) : [], [map.view, frame.sprites])
   const outsideGround = useMemo(() => roomOutsideFloor(frame.ground, map, background),
@@ -1147,6 +1148,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       actions={<>{actions}{registered && !actions && <Button disabled={locked || saving} onClick={() => setCreatingRoom(!creatingRoom)}>이 방으로 새 방</Button>}<div className="room-publish">
         {(passNotice || compatibilityNotice || materialIssues.length > 0) && <div className="room-publish-notes" tabIndex={0}>
           {passNotice && <p className="caption" id={passHintId}>{passNotice}</p>}
+          {reachability?.warning && <p className="caption">사선 무늬는 갈 수 없는 칸을 표시합니다.</p>}
           {compatibilityNotice && <p className="caption" id={compatibilityId}>{compatibilityNotice}</p>}
           {materialIssues.length > 0 && <div id={materialsId}>{materialIssues.map(({ name, message, pending }) =>
             <p className="caption" key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>}
@@ -1461,7 +1463,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 <span className="room-height-guide-label">기준 키 {referenceHeight}px</span>
               </span>}
               <RoomOverlay map={stageMap} zoom={zoom} above={above} showPass={showPass} heightLabels={tool === 'height' ? map : null}
-                heightTiles={heightTiles} closedEdges={closedEdges} unreachable={reachability?.cells ?? null} tabIndex={0}
+                heightTiles={heightTiles} closedEdges={closedEdges} tabIndex={0}
                 aria-describedby={stageHintId} onKeyDown={stageKeys}
                 onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) setKeyboardCell(hover ?? [0, 0]) }}
                 onBlur={() => setKeyboardCell(null)}
@@ -1654,9 +1656,9 @@ function CellOutline({ map, cell, zoom, className }: { map: RoomPlacement; cell:
     style={{ left: x * zoom, top: (y - heightCellRise(map, cell)) * zoom, width: map.tileSize * zoom, height: mapTileHeight(map) * zoom }} />
 }
 
-function RoomOverlay({ map, zoom, above, showPass, heightLabels, heightTiles, closedEdges, unreachable, ...handlers }: {
+function RoomOverlay({ map, zoom, above, showPass, heightLabels, heightTiles, closedEdges, ...handlers }: {
   map: RoomPlacement; zoom: number; above: number; showPass: boolean; heightLabels: RoomPlacement | null
-  heightTiles: ReturnType<typeof heightTileSurfaces>; closedEdges: [Point, Point][]; unreachable: Point[] | null
+  heightTiles: ReturnType<typeof heightTileSurfaces>; closedEdges: [Point, Point][]
   tabIndex: number
   'aria-describedby': string
   onKeyDown: (event: ReactKeyboardEvent<HTMLCanvasElement>) => void
@@ -1677,11 +1679,10 @@ function RoomOverlay({ map, zoom, above, showPass, heightLabels, heightTiles, cl
     const ctx = canvas.current?.getContext('2d')
     if (!ctx) return
     ctx.clearRect(0, 0, width, height + above)
-    if (!showPass && !heightLabels && !unreachable?.length) return
+    if (!showPass && !heightLabels) return
     ctx.save()
     ctx.translate(0, above)
     const h = mapTileHeight(map)
-    const unavailable = new Set(unreachable?.map((cell) => cell.join()))
     const raised = new Set(heightTiles.map(({ cell }) => cell.join()))
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
@@ -1691,11 +1692,6 @@ function RoomOverlay({ map, zoom, above, showPass, heightLabels, heightTiles, cl
       ctx.moveTo(...points[0])
       for (const point of points.slice(1)) ctx.lineTo(...point)
       ctx.closePath()
-    }
-    const shade = (points: Point[]) => {
-      ctx.fillStyle = '#d87e5288'
-      shape(points)
-      ctx.fill()
     }
     const arrows = new Map(heightLabels?.version === 3
       ? heightLabels.stairs.map(({ cell, up }) => [cell.join(), up === 'N' ? '↗' : '↖'])
@@ -1718,8 +1714,6 @@ function RoomOverlay({ map, zoom, above, showPass, heightLabels, heightTiles, cl
     for (let y = 0; y < map.size[1]; y++) for (let x = 0; x < map.size[0]; x++) {
       const cell: Point = [x, y]
       if (raised.has(cell.join())) continue
-      if (unavailable.has(cell.join())) shade([projectHeight(map, [x, y]), projectHeight(map, [x + 1, y]),
-        projectHeight(map, [x + 1, y + 1]), projectHeight(map, [x, y + 1])])
       labelCell(cell)
     }
     for (const { cell, surfaces } of heightTiles) {
@@ -1728,7 +1722,6 @@ function RoomOverlay({ map, zoom, above, showPass, heightLabels, heightTiles, cl
         ctx.save()
         ctx.clip()
         ctx.clearRect(0, -above, width, height + above)
-        if (surface.kind === 'top' && unavailable.has(cell.join())) shade(surface.points)
         ctx.restore()
       }
       if (surfaces.some(({ kind }) => kind === 'top')) labelCell(cell)
@@ -1761,7 +1754,7 @@ function RoomOverlay({ map, zoom, above, showPass, heightLabels, heightTiles, cl
       ctx.stroke()
     }
     ctx.restore()
-  }, [map, width, height, above, showPass, heightLabels, heightTiles, closedEdges, unreachable])
+  }, [map, width, height, above, showPass, heightLabels, heightTiles, closedEdges])
   return <canvas ref={canvas} className="room-overlay" aria-label="방 칸 편집" width={width}
     height={height + above} style={{ width: width * zoom, height: (height + above) * zoom, top: -above * zoom }}
     onPointerCancel={handlers.onLostPointerCapture} {...handlers} />

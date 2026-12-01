@@ -1501,6 +1501,19 @@ test('paints room height and stairs and validates the whole room in either edit 
   await click([3.75, 2.5], 16)
   await expect(notice.getByText(/\(3, 2\).*출구/)).toBeVisible()
   expect(wallDraft().exits).toEqual([])
+  const screenshot = async () => {
+    await page.mouse.move(0, 0)
+    return PNG.sync.read(await appBoard().screenshot({ scale: 'css' }))
+  }
+  const floorPixels = (image: PNG, cell: Point, rise = 0) => {
+    const [x, y] = projectHeight(wallSettings, cell, rise)
+    const start = (y * image.width + x - 4) * 4
+    return [...image.data.subarray(start, start + 8 * 4)]
+  }
+  const beforeRaised = await screenshot()
+  await flat.check()
+  const beforeFlat = await screenshot()
+  await flat.uncheck()
   await click([1.5, 1.5])
   await expect.poll(() => wallDraft().exits[0]?.cell).toEqual([1, 1])
   const unreachable = /출구에서 갈 수 없는 걸음 칸 1개 · \(3, 2\)/
@@ -1515,15 +1528,14 @@ test('paints room height and stairs and validates the whole room in either edit 
   await expect(roomButton('놓기')).toHaveAttribute('aria-pressed', 'true')
   await expect(republish().locator('..').getByText(unreachable)).toBeVisible()
   await expect(republish()).toHaveAccessibleDescription(unreachable)
+  await expect(republish().locator('..').getByText('사선 무늬는 갈 수 없는 칸을 표시합니다.')).toBeVisible()
   await expect(room().getByRole('checkbox', { name: '통행 표시' })).not.toBeChecked()
-  const overlayAlpha = async (point: Point, rise = 0) => roomCanvas().evaluate((canvas, { point: [x, y], height }) => {
-    const overlay = canvas as HTMLCanvasElement
-    return overlay.getContext('2d')?.getImageData(x, y + overlay.height - height, 1, 1).data[3]
-  }, { point: projectHeight(wallSettings, point, rise), height: mapCanvas(wallSettings)[1] })
-  expect(await overlayAlpha([3.75, 2.5], 16)).toBeGreaterThan(0)
-  expect(await overlayAlpha([1.5, 1.5])).toBe(0)
+  await expect(room().getByLabel('배율')).toHaveValue('1')
+  const afterRaised = await screenshot()
+  expect(floorPixels(afterRaised, [3.5, 2.5], 16)).not.toEqual(floorPixels(beforeRaised, [3.5, 2.5], 16))
+  expect(floorPixels(afterRaised, [1.5, 2.5])).toEqual(floorPixels(beforeRaised, [1.5, 2.5]))
   await flat.check()
-  expect(await overlayAlpha([3.75, 2.5])).toBeGreaterThan(0)
+  expect(floorPixels(await screenshot(), [3.5, 2.5])).not.toEqual(floorPixels(beforeFlat, [3.5, 2.5]))
 
   await roomButton('벽').click()
   await click([6.5, 5.5])
