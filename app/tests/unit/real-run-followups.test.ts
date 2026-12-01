@@ -90,7 +90,7 @@ beforeAll(async () => {
   }
   const { registerAgentIpc } = await import('../../src/main/agents/ipc')
   registerAgentIpc(m.ipc)
-  m.config.registerConfigIpc({ emit: () => undefined, getWindow: () => null }, m.ipc.reviewCount, () => undefined)
+  m.config.registerConfigIpc({ emit: () => undefined, getWindow: () => null }, m.ipc, () => undefined)
 })
 afterAll(() => { rmSync(h.dir, { recursive: true, force: true }); rmSync(game, { recursive: true, force: true }) })
 

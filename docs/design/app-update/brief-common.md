@@ -25,7 +25,7 @@
 
 - 작업마다 관련 단위 테스트(`cd app && npx vitest run <파일>`)와 `npm run typecheck`를 돌립니다.
 - 화면 흐름을 바꿨으면 관련 E2E만 돌립니다(`cd app && npx electron-vite build && npx playwright test <spec> --grep-invert "gym:"`).
-- gym 테스트는 돌리지 않습니다. 전체 테스트는 모두 병합한 뒤 리드가 한 번 돌립니다.
+- 전체 테스트는 모두 병합한 뒤 리드가 `cd app && npm run test:all`로 돌립니다. 단위·Godot·E2E·Python 시험을 차례로 실행하고, 마지막 표에 통과·실패·건너뜀 수와 제외한 gym 시험을 표시합니다.
 - 버그를 고칠 때는 먼저 실패하는 테스트를 만들고, 고친 뒤 통과를 확인합니다.
 - Godot: `/Applications/Godot_mono.app/Contents/MacOS/Godot` (4.7).
 

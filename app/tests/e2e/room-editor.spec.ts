@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
@@ -19,10 +19,11 @@ import { paintRoomTerrain, roomCellFoot, roomPropFoot, type RoomPlacement } from
 import type { AppConfig } from '../../src/shared/types'
 import { copyRoomExample, copyWallRoom, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles,
   wallActorColor, wallRoom } from '../fixtures/rooms'
-import { copyV1RegistrationGame } from '../fixtures/registration-game'
+import { copyRegistrationSnapshot, copyV1RegistrationGame, missingRegistrationGame } from '../fixtures/registration-game'
 import { MANUAL_AGENTS } from './agents-off'
 
 const appDir = join(__dirname, '../..')
+const missingInkArchive = missingRegistrationGame('ink-archive')
 const blank = 'second_cave'
 const noRecord = '이 방의 등록 기록이 없습니다. 이 방으로 새 방을 만들면 새 이름으로 게임에 넣을 수 있습니다.'
 const settings: MapSettings = { size: [8, 9], tileSize: 16, view: 'quarter', tilesets: [], props: [], description: '' }
@@ -229,12 +230,9 @@ test('offers a wall set awaiting approval in a quarter-view map request', async 
 })
 
 test('makes three walled rooms in a copy of Ink Archive and lists the rooms that use a changed wall set', async ({}, testInfo) => {
-  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'requires the local Ink Archive game fixture')
+  test.skip(Boolean(missingInkArchive), missingInkArchive)
   test.setTimeout(90_000)
-  const source = join(homedir(), 'agent-lab/games/ink-archive')
-  for (const part of ['assets/characters', 'palettes', '.workbench/settings.json', 'project.godot']) {
-    cpSync(join(source, part), join(game, part), { recursive: true })
-  }
+  copyRegistrationSnapshot('ink-archive', game, ['assets/characters', 'palettes', '.workbench/settings.json', 'project.godot'])
   const v4 = 'archive_wall'
   const wallDir = registeredRoomPath(game, v4)
   mkdirSync(wallDir)
@@ -570,6 +568,44 @@ test('keeps or backs up a room map edited in the game before republishing', asyn
   const backups = room().getByRole('region', { name: '게임 원본 보관본' })
   const backup = await backups.locator('code').filter({ hasText: /^\.workbench\// }).innerText()
   expect(readFileSync(join(game, backup), 'utf8')).toBe(editedBytes)
+})
+
+test('migrates a room registration without upgrading the working layout until editing', async () => {
+  test.skip(Boolean(missingInkArchive), missingInkArchive)
+  const name = 'archive_room'
+  const maker = join(game, 'art/make', name)
+  const installed = registeredRoomPath(game, name)
+  copyV1RegistrationGame('ink-archive', game, name,
+    [`art/make/${name}`, 'art/make/archive_tiles', 'assets/characters', 'palettes', '.workbench/settings.json'])
+  const placement = join(maker, '05-map/placement.json')
+  const before = readFileSync(placement)
+  expect(JSON.parse(before.toString()).version ?? 1).toBe(1)
+  const originals = ['map.json', 'map-preview.png', '05-map/placement.json'].map(path => [join(installed, path), readFileSync(join(installed, path))] as const)
+
+  await restart()
+  await card('make', name).click()
+  await roomButton('등록 기록 이전만').click()
+  await expect(room().getByRole('status')).toContainText('등록 기록을 옮겼습니다')
+  expect(existsSync(join(maker, 'registered-v2.json'))).toBe(true)
+  expect(readFileSync(placement)).toEqual(before)
+  for (const [path, bytes] of originals) expect(readFileSync(path), path).toEqual(bytes)
+
+  await list()
+  await expect(card('registered', name)).toContainText('작업 파일 있음')
+  await card('registered', name).click()
+  await expect(roomButton('방 편집 열기')).toBeVisible()
+  expect(readFileSync(placement)).toEqual(before)
+
+  await restart()
+  await list()
+  await card('registered', name).click()
+  await expect(roomButton('방 편집 열기')).toBeVisible()
+  expect(readFileSync(placement)).toEqual(before)
+
+  await roomButton('방 편집 열기').click()
+  await expect(roomCanvas()).toBeVisible()
+  expect(readPlacement(game, name).version).toBe(2)
+  for (const [path, bytes] of originals) expect(readFileSync(path), path).toEqual(bytes)
 })
 
 test('keeps the legacy room preview and protects rooms without a registration record', async () => {
@@ -1305,6 +1341,7 @@ test('paints room height and stairs and validates the whole room in either edit 
   await restart()
   await openWallRoom()
   await roomButton('높이').click()
+  await expect(room().locator('.room-tool-hint[role="status"]')).toContainText('놓은 캐릭터의 꼬리표를 player로 바꾸거나 출구를 놓으세요.')
   await expect(choose('옆면 벽 세트')).toHaveValue('gray_wall')
   await expect(choose('옆면 벽 세트').locator(':checked')).toHaveText(/낮은 조각 16px \(필요 16px\)/)
   const flat = room().getByRole('checkbox', { name: '평면으로 보기' })
@@ -1364,8 +1401,18 @@ test('paints room height and stairs and validates the whole room in either edit 
   expect(wallDraft().exits).toEqual([])
   await click([1.5, 1.5])
   await expect.poll(() => wallDraft().exits[0]?.cell).toEqual([1, 1])
+  const unreachable = /출구에서 갈 수 없는 걸음 칸 1개 · \(3, 2\)/
   await roomButton('높이').click()
-  await expect(room().getByText(/출구에서 갈 수 없는 걸음 칸 1개 · \(3, 2\)/)).toBeVisible()
+  await expect(room().locator('.room-tool-hint').getByText(unreachable)).toBeVisible()
+  await roomButton('통행').click()
+  await expect(room().locator('.room-tool-hint').getByText(unreachable)).toBeVisible()
+
+  expect(wallDraft().passCheck).toBeUndefined()
+  await list()
+  await openWallRoom()
+  await expect(roomButton('놓기')).toHaveAttribute('aria-pressed', 'true')
+  await expect(republish().locator('..').getByText(unreachable)).toBeVisible()
+  await expect(republish()).toHaveAccessibleDescription(unreachable)
 
   await roomButton('벽').click()
   await flat.check()
@@ -1926,11 +1973,9 @@ test('keeps the light prop details within its button in a crowded placed list', 
 test('scatters real Ink Archive floor variants and matches the saved room and Godot', async ({}, testInfo) => {
   test.setTimeout(120_000)
   const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
-  test.skip(process.env.WB_REGISTRATION_GAMES !== '1' || !existsSync(godot), 'requires Ink Archive and Godot')
-  const source = join(homedir(), 'agent-lab/games/ink-archive')
-  for (const part of ['assets/characters', 'palettes', '.workbench/settings.json']) {
-    cpSync(join(source, part), join(game, part), { recursive: true })
-  }
+  test.skip(Boolean(missingInkArchive), missingInkArchive)
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  copyRegistrationSnapshot('ink-archive', game, ['assets/characters', 'palettes', '.workbench/settings.json'])
   writeFileSync(join(game, 'project.godot'), [
     '[application]', 'config/name="Ink Archive floor test"', '[display]', 'window/size/viewport_width=448',
     'window/size/viewport_height=224', 'window/dpi/allow_hidpi=false', '[rendering]',
@@ -1979,7 +2024,7 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   await expect(page.getByRole('heading', { name: '서고 타일', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '새 에셋에서 만들기', exact: true })).toBeVisible()
 
-  copyV1RegistrationGame(source, game, tileset, [`art/make/${tileset}`])
+  copyV1RegistrationGame('ink-archive', game, tileset, [`art/make/${tileset}`])
   const legacy = registrationPreview(game, tileset)
   expect(legacy).toMatchObject({ state: 'migrate', approval: expect.any(String) })
   expect(registerMake(game, tileset, { approval: legacy?.approval })).toEqual({ ok: true })

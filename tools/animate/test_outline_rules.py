@@ -14,10 +14,10 @@ import clip  # noqa: E402
 import outline_rules  # noqa: E402
 import rig_partrig  # noqa: E402
 
-REPO = Path(__file__).resolve().parents[2]
-RIG = REPO / "examples/part-lab/rock_golem/rig-a9"
-PLAN = REPO / "examples/part-lab/rock_golem/plans/attack.json"
-ORIGINAL = REPO / "examples/sprite-lab/assets/characters/rock_golem/기준그림.png"
+FIXTURE = Path(__file__).resolve().parent / "tests/fixtures/rock_golem"
+RIG = FIXTURE / "rig-a9"
+PLAN = FIXTURE / "plans/attack.json"
+ORIGINAL = FIXTURE / "기준그림.png"
 
 
 def golem_plan(walk_like=False):

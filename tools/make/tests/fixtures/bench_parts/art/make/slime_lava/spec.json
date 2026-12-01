@@ -1,0 +1,21 @@
+{
+  "criteria": {
+    "palette": {
+      "file": "palettes/lava-slime.gpl",
+      "colors": [
+        "#1e171e",
+        "#35323e",
+        "#51515e",
+        "#777784",
+        "#5a1b1f",
+        "#98281c",
+        "#d43f1a",
+        "#f5701c",
+        "#ffa530",
+        "#ffd04d",
+        "#fff0a8"
+      ]
+    },
+    "outline": "darkest"
+  }
+}

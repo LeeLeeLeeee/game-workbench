@@ -532,18 +532,17 @@ class ClipTests(unittest.TestCase):
             self.assertEqual(any("옮긴 것" in t for t in texts), not held, texts)
 
     def test_rig_branch_builds_the_planned_motion_from_the_part_rig_and_keeps_touch_ups(self):
-        repo = Path(__file__).resolve().parents[2]
-        golem = repo / "examples/sprite-lab/art/make/rock_golem"
-        original = repo / "examples/sprite-lab/assets/characters/rock_golem/기준그림.png"
+        golem = Path(__file__).resolve().parent / "tests/fixtures/rock_golem"
+        original = golem / "기준그림.png"
         home = Path(self.tmp.name) / "assets" / "characters" / "rock_golem"
         home.mkdir(parents=True)
         shutil.copy(original, home / "기준그림.png")
-        shutil.copytree(repo / "examples/part-lab/rock_golem/rig-a9", self.folder / "rig")   # the rig plan A9 was made on
+        shutil.copytree(golem / "rig-a9", self.folder / "rig")   # the rig plan A9 was made on
         made = self.make / "rock_golem"
         made.mkdir()
         shutil.copy(golem / "registered.json", made)
         shutil.copy(golem / "spec.json", made)
-        plan = json.loads((repo / "examples/part-lab/rock_golem/plans/attack.json").read_text())
+        plan = json.loads((golem / "plans/attack.json").read_text())
         for p in plan["poses"]:                  # the near arm stays in front of the torso (A9 sent it behind: rule side)
             for k in ("arm_near_up", "arm_near_lo"):
                 p.get("order", {}).pop(k, None)

@@ -1,0 +1,7 @@
+[
+  {"part": "head", "box": [50, 34, 74, 53], "from": "wing_far_arm"},
+  {"part": "wing_near_arm", "box": [0, 0, 35, 63], "from": "body"},
+  {"part": "wing_near_arm", "box": [0, 0, 35, 63], "from": "head"},
+  {"part": "head", "box": [51, 38, 61, 46], "from": "wing_far_arm"},
+  {"part": "head", "box": [57, 30, 62, 34], "from": "wing_far_arm"}
+]

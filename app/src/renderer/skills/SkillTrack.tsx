@@ -51,10 +51,11 @@ const PRESETS = Object.keys(MOTION_WORDS)
 const EVENT_ID = /^[a-z][a-z0-9_]{0,47}$/
 const POP_WIDTH = 320
 
-export function SkillTrack({ context, skill, result, editable, lockedReason, options, onChange, onEditDefault, detailHost = null, onDetail }: {
+export function SkillTrack({ context, skill, result, pieceResult, editable, lockedReason, options, onChange, onEditDefault, detailHost = null, onDetail }: {
   context: StageTimelineContext
   skill: Skill
   result: PreviewResult
+  pieceResult: PreviewResult
   /** false: 에이전트 제안·옛 형식처럼 고칠 수 없는 값을 보는 중. */
   editable: boolean
   lockedReason: string
@@ -183,7 +184,7 @@ export function SkillTrack({ context, skill, result, editable, lockedReason, opt
   // 2. 여기서 고침: 동작 사건과 연출 조각. 더하는 버튼은 그 줄 오른쪽 끝에 (Skill-Sheet.dc.html).
   const addEvent = editable ? <Button variant="ghost" className="tr-add-event" onClick={() => openAdd(current)}>+ 동작 사건 ({current + 1}번)</Button>
     : <span className="caption tr-locked" role="note">{lockedReason}</span>
-  const addPieceTool = editable && <select className="input tr-add" aria-label="조각 더하기" value="" onChange={(event) => { if (event.target.value) addPiece(event.target.value as FeedbackKind, CONTACT_TRIGGER[result]) }}>
+  const addPieceTool = editable && <select className="input tr-add" aria-label="조각 더하기" value="" onChange={(event) => { if (event.target.value) addPiece(event.target.value as FeedbackKind, CONTACT_TRIGGER[pieceResult]) }}>
     <option value="">+ 조각 더하기</option>
     {FEEDBACK_KINDS.map((kind) => <option key={kind} value={kind} disabled={unavailable(kind) !== null}>{FEEDBACK_LABEL[kind]}{unavailable(kind) ? ` · ${unavailable(kind)}` : ''}</option>)}
   </select>

@@ -2,7 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { MANUAL_AGENTS } from './agents-off'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { materialRegistrationPreview, registerMake, registrationPreview, restoreMaterialRegistration } from '../../src/main/assets/transfer'
@@ -10,12 +10,14 @@ import { newSpec } from '../../src/shared/maker/spec'
 import { writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
 import type { AppConfig } from '../../src/shared/types'
 import type { StatusFile } from '../../src/shared/maker/files'
-import { copyV1RegistrationGame } from '../fixtures/registration-game'
+import { copyV1RegistrationGame, missingRegistrationGame } from '../fixtures/registration-game'
 import { emptyAseprite } from '../fixtures/aseprite'
 import { newManifest, newStatus } from '../unit/fixtures/maker/v3'
 
 const APP_DIR = join(__dirname, '..', '..')
 const CHAR = 'test_hero'
+const missingInkArchive = missingRegistrationGame('ink-archive')
+const missingEmberMiner = missingRegistrationGame('ember-miner')
 let root = ''
 let game = ''
 let app: ElectronApplication
@@ -77,9 +79,8 @@ test.beforeAll(async () => {
   writeFileSync(join(maker, '06-parts/parts/body.json'), JSON.stringify({ at: [40, 48], rows: ['b'] }))
   writeFileSync(join(maker, `06-parts/${CHAR}.aseprite`), emptyAseprite())
 
-  if (process.env.WB_REGISTRATION_GAMES === '1') {
-    const source = join(homedir(), 'agent-lab/games/ink-archive')
-    copyV1RegistrationGame(source, game, 'archive_floor', ['art/make/archive_floor', 'assets/characters/archive_floor', 'palettes'])
+  if (!missingInkArchive) {
+    copyV1RegistrationGame('ink-archive', game, 'archive_floor', ['art/make/archive_floor', 'assets/characters/archive_floor', 'palettes'])
   }
 
   // Use a disposable launcher to exercise the real IPC without opening the user's editor.
@@ -137,7 +138,7 @@ test('opens both sources in Aseprite and registers the completed result without 
 })
 
 test('shows migration evidence, rolls back on restart, and lets the user resolve a conflicting save', async () => {
-  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the archived material fixture')
+  test.skip(Boolean(missingInkArchive), missingInkArchive)
   const registeredView = page.getByRole('region', { name: '게임에 넣은 에셋' })
   if (await registeredView.isVisible()) await registeredView.getByRole('button', { name: '에셋', exact: true }).click()
   const list = page.getByRole('main', { name: '에셋 목록' })
@@ -198,7 +199,7 @@ test('shows migration evidence, rolls back on restart, and lets the user resolve
 })
 
 test('retries a settings edit rejected during an interrupted registration', async () => {
-  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the archived material fixture')
+  test.skip(Boolean(missingInkArchive), missingInkArchive)
   const asset = 'archive_floor'
   const preview = materialRegistrationPreview(game, asset)!
   if (preview.state === 'migrate') expect(registerMake(game, asset, { approval: preview.approval })).toEqual({ ok: true })
@@ -242,7 +243,7 @@ test('retries a settings edit rejected during an interrupted registration', asyn
 })
 
 test('keeps an edited file when the first registration has no original to restore', async () => {
-  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the archived material fixture')
+  test.skip(Boolean(missingInkArchive), missingInkArchive)
   const asset = 'archive_floor'
   const maker = join(game, 'art/make', asset)
   const settings = () => page.evaluate(async () => (await window.wb.getSettings('registration')).settings)
@@ -275,7 +276,7 @@ test('keeps an edited file when the first registration has no original to restor
 })
 
 test('archives an edited publication and lets the user retry the first registration', async () => {
-  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the archived material fixture')
+  test.skip(Boolean(missingInkArchive), missingInkArchive)
   const asset = 'archive_floor'
   const maker = join(game, 'art/make', asset)
   const settings = await page.evaluate(async () => (await window.wb.getSettings('registration')).settings)
@@ -318,7 +319,7 @@ test('archives an edited publication and lets the user retry the first registrat
 })
 
 test('explains that the game path is empty before restoring a late edit', async () => {
-  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the archived material fixture')
+  test.skip(Boolean(missingInkArchive), missingInkArchive)
   const asset = 'archive_floor'
   const maker = join(game, 'art/make', asset)
   await app.close()
@@ -359,14 +360,13 @@ test('explains that the game path is empty before restoring a late edit', async 
 for (const fromTodo of [true, false]) {
   test(fromTodo ? 'compares an ambiguous v1 item and keeps the game picture from Todo'
     : 'confirms a revision, migrates its v1 record and replaces the game picture without leaving the maker page', async () => {
-    test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the archived item fixture')
+    test.skip(Boolean(missingInkArchive), missingInkArchive)
     const asset = 'stamp_icon'
     const step = '05-item'
-    const source = join(homedir(), 'agent-lab/games/ink-archive')
     const itemGame = join(root, fromTodo ? 'item-game-todo' : 'item-game-maker')
     const maker = join(itemGame, 'art/make', asset)
     const target = join(itemGame, 'assets/characters', asset)
-    copyV1RegistrationGame(source, itemGame, asset, [`art/make/${asset}`, `assets/characters/${asset}`, 'palettes'])
+    copyV1RegistrationGame('ink-archive', itemGame, asset, [`art/make/${asset}`, `assets/characters/${asset}`, 'palettes'])
     writeFileSync(join(itemGame, 'project.godot'), '[application]\nconfig/name="Item Registration"\n')
     const statusFile = join(maker, 'status.json')
     const status: StatusFile = JSON.parse(readFileSync(statusFile, 'utf8'))
@@ -457,12 +457,11 @@ for (const [asset, step, metadata, exports] of [
   ['archive_tiles', '05-tileset', 'tileset.json', ['tiles.png', 'lower.png', 'tiles.aseprite']]
 ] as const) {
   test(`keeps the confirmed ${asset} revision ready to publish after proven v1 migration`, async () => {
-    test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the game fixture')
-    const source = join(homedir(), 'agent-lab/games/ink-archive')
+    test.skip(Boolean(missingInkArchive), missingInkArchive)
     const fixture = join(root, `migration-${asset}`)
     const maker = join(fixture, 'art/make', asset)
     const target = join(fixture, 'assets/characters', asset)
-    copyV1RegistrationGame(source, fixture, asset, [`art/make/${asset}`, `assets/characters/${asset}`, 'palettes'])
+    copyV1RegistrationGame('ink-archive', fixture, asset, [`art/make/${asset}`, `assets/characters/${asset}`, 'palettes'])
     const statusPath = join(maker, 'status.json')
     const status: StatusFile = JSON.parse(readFileSync(statusPath, 'utf8'))
     const final = status.steps[step]
@@ -524,9 +523,9 @@ for (const [asset, step, metadata, exports] of [
 }
 
 test('counts door props, updates the open view from game files and marks rooms that need migration', async () => {
-  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the game fixture')
+  test.skip(Boolean(missingInkArchive), missingInkArchive)
   const fixture = join(root, 'prop-rooms')
-  copyV1RegistrationGame(join(homedir(), 'agent-lab/games/ink-archive'), fixture, 'book_pile',
+  copyV1RegistrationGame('ink-archive', fixture, 'book_pile',
     ['art/make/book_pile', 'assets/characters/book_pile', 'assets/characters/archive_room', 'palettes'])
   const rooms = join(fixture, 'assets/characters')
   const doorRoom = join(rooms, 'door_room')
@@ -552,12 +551,12 @@ test('counts door props, updates the open view from game files and marks rooms t
 })
 
 test('explains both editor choices and shows the archived game editor after reopening', async () => {
-  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the item fixture')
+  test.skip(Boolean(missingInkArchive), missingInkArchive)
   const asset = 'stamp_icon'
   const itemGame = join(root, 'editor-choice-game')
   const maker = join(itemGame, 'art/make', asset)
   const target = join(itemGame, 'assets/characters', asset)
-  copyV1RegistrationGame(join(homedir(), 'agent-lab/games/ink-archive'), itemGame, asset,
+  copyV1RegistrationGame('ink-archive', itemGame, asset,
     [`art/make/${asset}`, `assets/characters/${asset}`, 'palettes'])
   writeFileSync(join(itemGame, 'project.godot'), '[application]\nconfig/name="Editor Choice"\n')
   const migration = materialRegistrationPreview(itemGame, asset)
@@ -614,7 +613,7 @@ test('explains both editor choices and shows the archived game editor after reop
 })
 
 test('restores or copies a changed character basis from the registration screen', async () => {
-  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the archived hero fixture')
+  test.skip(Boolean(missingInkArchive), missingInkArchive)
   const heroGame = join(root, 'hero-game')
   const asset = 'archive_hero'
   const copy = 'archive_hero_variant'
@@ -627,7 +626,7 @@ test('restores or copies a changed character basis from the registration screen'
     readdirSync(path, { recursive: true, withFileTypes: true }).filter(file => file.isFile())
       .map(file => [join(file.parentPath, file.name).slice(path.length + 1), digest(readFileSync(join(file.parentPath, file.name)))])
   )
-  copyV1RegistrationGame(join(homedir(), 'agent-lab/games/ink-archive'), heroGame, asset,
+  copyV1RegistrationGame('ink-archive', heroGame, asset,
     [`art/make/${asset}`, `assets/characters/${asset}`, 'palettes', 'project.godot'])
   writeFileSync(join(maker, '_display.json'), JSON.stringify({ name: '검증용 탐험가' }))
 
@@ -727,7 +726,7 @@ test('restores or copies a changed character basis from the registration screen'
 })
 
 test('compares revised character parts and reports which motions keep their old art', async () => {
-  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the archived rigged character fixture')
+  test.skip(Boolean(missingEmberMiner), missingEmberMiner)
   const asset = 'wick_hero'
   const partsGame = join(root, 'parts-game')
   const maker = join(partsGame, 'art/make', asset)
@@ -735,7 +734,7 @@ test('compares revised character parts and reports which motions keep their old 
   const layer = '06-parts/layers/arm_far_lo.png'
   const basis = '기준그림.png'
   const preserved = [basis, 'attack.png', 'idle.png', 'run.png']
-  copyV1RegistrationGame(join(homedir(), 'agent-lab/games/ember-miner'), partsGame, asset,
+  copyV1RegistrationGame('ember-miner', partsGame, asset,
     [`art/make/${asset}`, `assets/characters/${asset}`, 'palettes', 'project.godot'])
   expect(registerMake(partsGame, asset, { approval: registrationPreview(partsGame, asset)?.approval }).ok).toBe(true)
   const before = preserved.map(file => readFileSync(join(target, file)))

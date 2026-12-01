@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import { cpSync, lstatSync, readdirSync, rmSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { cpSync, lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { registrationPath } from '../../src/main/assets/registrationOutput'
 
@@ -8,10 +10,66 @@ export const registrationGameMaterials = [
   ['ember-miner', 'mine_rock']
 ] as const
 
-export function copyV1RegistrationGame(
-  source: string, copy: string, asset: string, paths = ['art/make', 'assets/characters']
+const commits = {
+  'ink-archive': '45b0e2be648a215130dff985ac481e7f730435d6',
+  'ember-miner': '3db87fe1738372e4d1e58e16cda5a73878c7d557'
+}
+export type RegistrationGame = keyof typeof commits
+
+function repository(name: RegistrationGame) {
+  return join(homedir(), 'agent-lab/games', name)
+}
+
+const availability = new Map<RegistrationGame, boolean>()
+export function missingRegistrationGame(...games: RegistrationGame[]) {
+  for (const name of games) {
+    if (!availability.has(name)) {
+      const result = spawnSync('git', ['-C', repository(name), 'cat-file', '-e', commits[name] + '^{commit}'])
+      availability.set(name, result.status === 0)
+    }
+    if (!availability.get(name)) return `Requires ${repository(name)} with Git commit ${commits[name]}`
+  }
+  return undefined
+}
+
+export function skipUnlessRegistrationGames(...games: RegistrationGame[]) {
+  const reason = missingRegistrationGame(...games)
+  if (reason) process.stderr.write(`${reason}\n`)
+  return Boolean(reason)
+}
+
+export function copyRegistrationSnapshot(
+  name: RegistrationGame, copy: string, paths = ['art/make', 'assets/characters']
 ) {
-  for (const path of paths) cpSync(join(source, path), join(copy, path), { recursive: true })
+  const git = ['-C', repository(name)]
+  const full = paths.includes('.')
+  const archive = execFileSync('git', [...git, 'archive', commits[name], '--', ...(full ? [] : paths)],
+    { maxBuffer: 64 * 1024 * 1024 })
+  mkdirSync(copy, { recursive: true })
+  execFileSync('tar', ['-xf', '-', '-C', copy], { input: archive })
+
+  // Ink Archive committed the installed tileset, but omitted these matching maker exports.
+  const maker = 'art/make/archive_tiles'
+  if (name !== 'ink-archive' || !(full || paths.includes('art/make') || paths.includes(maker))) return
+  for (const file of [
+    'lower.png', 'tiles.aseprite', 'tiles.png', 'tileset.json',
+    '05-tileset/checks.json', '05-tileset/harmonize.json', '05-tileset/lower.png', '05-tileset/tiles.png'
+  ]) {
+    const bytes = execFileSync('git', [...git, 'show', `${commits[name]}:assets/characters/archive_tiles/${file}`])
+    writeFileSync(join(copy, maker, file), bytes)
+  }
+  cpSync(join(__dirname, 'registration-game/archive-tiles-registered.json'), join(copy, maker, 'registered.json'))
+}
+
+export function copyV1RegistrationGame(
+  name: RegistrationGame, copy: string, asset: string, paths?: string[]
+) {
+  copyRegistrationSnapshot(name, copy, paths)
+  assertV1Record(copy, asset)
+}
+
+export function copyAsV1RegistrationGame(source: string, copy: string, asset: string) {
+  cpSync(source, copy, { recursive: true })
 
   // Migration preserves registered.json and existing game files (ownership §3.2, item 5).
   for (const [root, name] of [
@@ -31,6 +89,10 @@ export function copyV1RegistrationGame(
     rmSync(path, { recursive: true, force: true })
     assert(!lstatSync(path, { throwIfNoEntry: false }), `Unexpected v2 metadata in fixture: ${path}`)
   }
+  assertV1Record(copy, asset)
+}
+
+function assertV1Record(copy: string, asset: string) {
   const v1 = registrationPath(copy, `art/make/${asset}/registered.json`)
   assert(v1.stat?.isFile(), `Missing v1 registration in fixture: ${v1.path}`)
 }

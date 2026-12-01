@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -14,7 +14,7 @@ import { recoverCharacterEdits } from '../../src/main/maker/characterEditTransac
 import { createMakeStore } from '../../src/main/maker/store'
 import { getMake } from '../../src/main/maker/usecases'
 import type { StatusFile } from '../../src/shared/maker/files'
-import { copyV1RegistrationGame } from '../fixtures/registration-game'
+import { copyV1RegistrationGame, skipUnlessRegistrationGames, type RegistrationGame } from '../fixtures/registration-game'
 import { emptyAseprite } from '../fixtures/aseprite'
 
 const copies: string[] = []
@@ -22,14 +22,14 @@ afterEach(() => {
   for (const game of copies.splice(0)) rmSync(game, { recursive: true, force: true })
 })
 
-function fixture(source: string, asset: string) {
+function fixture(source: RegistrationGame, asset: string) {
   const game = mkdtempSync(join(tmpdir(), 'wb-character-registration-'))
   copies.push(game)
   const maker = 'art/make/' + asset
   const destination = 'assets/characters/' + asset
   const dest = join(game, destination)
   const production = join(game, maker)
-  copyV1RegistrationGame(join(homedir(), 'agent-lab/games', source), game, asset,
+  copyV1RegistrationGame(source, game, asset,
     [maker, destination, 'palettes', '.workbench/settings.json'])
   const preview = () => registrationPreview(game, asset)
   const register = (approval?: string) => registerMake(game, asset, { approval })
@@ -53,7 +53,7 @@ function changePixel(path: string) {
   writeFileSync(path, PNG.sync.write(png))
 }
 
-describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('archive_hero character registration', () => {
+describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('archive_hero character registration', () => {
   const editor = '04-touch/base.aseprite'
   const basis = '04-touch/base.png'
   it('adopts the basis and editor, then republishes only the revised editor', () => {
@@ -246,7 +246,7 @@ function motionRequest(game: string, motion: string) {
   return join(game, 'art/make/.animations', key, result.id, 'rig')
 }
 
-describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('wick_hero character registration', () => {
+describe.skipIf(skipUnlessRegistrationGames('ember-miner'))('wick_hero character registration', () => {
   it('migrates in place, republishes changed parts, and preserves nested motion poses and effects', () => {
     const f = wick()
     mkdirSync(join(f.dest, 'references/run'), { recursive: true })
@@ -541,7 +541,7 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('wick_hero character 
 })
 
 
-describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('restoring and copying revised characters', () => {
+describe.skipIf(skipUnlessRegistrationGames('ember-miner'))('restoring and copying revised characters', () => {
   const stage = '06-parts'
   const basis = stage + '/recompose.png'
   const editor = stage + '/wick_hero.aseprite'
@@ -851,16 +851,13 @@ status.archive(d, '06-parts', status.read_status(d)['steps']['06-parts'], {})`, 
     expect(f.restore()).toMatchObject({ ok: true })
   }, 20_000)
 
-  it('reserves the name of an interrupted install even when its maker and game folders are absent', () => {
+  it.skipIf(skipUnlessRegistrationGames('ink-archive'))('reserves the name of an interrupted install even when its maker and game folders are absent', () => {
     const f = revisedWick()
     changePixel(join(f.production, basis))
     const name = 'archive_hero'
     const production = join(f.game, 'art/make', name)
     const destination = join(f.game, 'assets/characters', name)
-    const source = join(homedir(), 'agent-lab/games/ink-archive')
-    for (const path of ['art/make/' + name, 'assets/characters/' + name]) cpSync(join(source, path), join(f.game, path), { recursive: true })
-    rmSync(join(production, 'registered-v2.json'), { force: true })
-    rmSync(join(destination, '.workbench-registration'), { force: true })
+    copyV1RegistrationGame('ink-archive', f.game, name, ['art/make/' + name, 'assets/characters/' + name])
     const approval = registrationPreview(f.game, name)?.approval
     expect(approval).toBeDefined()
     expect(registerMake(f.game, name, { approval, checkpoint: point => {

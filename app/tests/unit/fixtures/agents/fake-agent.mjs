@@ -25,6 +25,16 @@ if (asked === 'debug models') {
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const parentPid = process.ppid
+const children = new Set()
+// A killed test host cannot run teardown, and the detached agent can wait at a gate indefinitely.
+const watchParent = setInterval(() => {
+  if (parentPid > 1 && process.ppid === parentPid) return
+  for (const child of children) child.kill()
+  process.exit(1)
+}, 50)
+watchParent.unref()
+
 if (process.env.FAKE_AGENT_ARGS) writeFileSync(process.env.FAKE_AGENT_ARGS, JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), pid: process.pid, scope: process.env.WB_AGENT_SCOPE ?? null }))
 const steps = JSON.parse(readFileSync(process.env.FAKE_AGENT_SCRIPT, 'utf8'))
 
@@ -39,6 +49,8 @@ for (const step of steps) {
   if ('sleep' in step) await sleep(step.sleep)
   if ('child' in step) {
     const child = spawn('sleep', ['600'], { stdio: 'ignore' })
+    children.add(child)
+    child.once('exit', () => children.delete(child))
     writeFileSync(step.child, String(child.pid))
   }
   if ('exit' in step) {
