@@ -570,6 +570,32 @@ test('keeps or backs up a room map edited in the game before republishing', asyn
   expect(readFileSync(join(game, backup), 'utf8')).toBe(editedBytes)
 })
 
+test('migrates a room registration without upgrading the working layout until editing', async () => {
+  test.skip(Boolean(missingInkArchive), missingInkArchive)
+  const name = 'archive_room'
+  const maker = join(game, 'art/make', name)
+  const installed = registeredRoomPath(game, name)
+  copyV1RegistrationGame('ink-archive', game, name,
+    [`art/make/${name}`, 'art/make/archive_tiles', 'assets/characters', 'palettes', '.workbench/settings.json'])
+  const placement = join(maker, '05-map/placement.json')
+  const before = readFileSync(placement)
+  expect(JSON.parse(before.toString()).version ?? 1).toBe(1)
+  const originals = ['map.json', 'map-preview.png', '05-map/placement.json'].map(path => [join(installed, path), readFileSync(join(installed, path))] as const)
+
+  await restart()
+  await card('make', name).click()
+  await roomButton('등록 기록 이전만').click()
+  await expect(room().getByRole('status')).toContainText('등록 기록을 옮겼습니다')
+  expect(existsSync(join(maker, 'registered-v2.json'))).toBe(true)
+  expect(readFileSync(placement)).toEqual(before)
+  for (const [path, bytes] of originals) expect(readFileSync(path), path).toEqual(bytes)
+
+  await roomButton('방 편집 열기').click()
+  await expect(roomCanvas()).toBeVisible()
+  expect(readPlacement(game, name).version).toBe(2)
+  for (const [path, bytes] of originals) expect(readFileSync(path), path).toEqual(bytes)
+})
+
 test('keeps the legacy room preview and protects rooms without a registration record', async () => {
   await openLegacy()
   await expect(republish()).toBeDisabled()

@@ -135,16 +135,19 @@ export function RoomEditor(props: EditorProps) {
   const [problem, setProblem] = useState<{ attempt: number; message: string } | null>(null)
   const [reloadNotice, setReloadNotice] = useState('')
   const [migrating, setMigrating] = useState(false)
+  const [registrationMigrated, setRegistrationMigrated] = useState(false)
   const room = loaded?.attempt === attempt ? loaded.room : null
   const editable = room && 'placement' in room ? room : null
   const migration = editable?.registrationMigration
   const migrationMaterials = migration ? editable?.changedMaterials : undefined
-  async function migrateRegistration(approval: string) {
+  async function migrateRegistration(approval: string, openEditor: boolean) {
     setMigrating(true)
+    setProblem(null)
     try {
       const result = await window.wb.makerRegister(gameId, name, approval)
       if (!result.ok) throw new Error(result.message)
-      reload('등록 기록을 옮겼습니다. 방을 고쳐 다시 넣을 수 있습니다.')
+      if (openEditor) reload('등록 기록을 옮겼습니다. 방을 고쳐 다시 넣을 수 있습니다.')
+      else setRegistrationMigrated(true)
     } catch (error) {
       setProblem({ attempt, message: errorText(error) })
     } finally {
@@ -210,20 +213,29 @@ export function RoomEditor(props: EditorProps) {
         : <p>저장된 미리보기가 없습니다.</p>}
     </div>
   </div>
-  if (migration) return <div className="review-screen" role="region" aria-label="방 편집">
-    <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name}
-      status={migrationMaterials?.length ? { word: roomMaterialNotice(migrationMaterials), wrap: true } : undefined}
-      primary={migration.approval && <Button variant="primary" disabled={migrating}
-        onClick={() => { if (migration.approval) void migrateRegistration(migration.approval) }}>등록 기록 옮기고 편집하기</Button>} />
-    {tabs && <ViewBar>{tabs}</ViewBar>}
-    <div className="room-message">
-      <p>이 방을 고치려면 등록 기록을 새 형식으로 옮겨야 합니다. 게임 파일은 그대로입니다.</p>
-      {!!migrationMaterials?.length && <p>기록을 옮긴 뒤 방 편집에서 ‘게임에 다시 넣기’를 눌러 주세요.</p>}
-      <p className="caption">{migration.dir}</p>
-      <ul>{migration.files.map(({ path, detail }) => <li key={path}><code>{path}</code> · {detail}</li>)}</ul>
-      {problem?.attempt === attempt && <p role="alert">{problem.message} <Button onClick={() => reload()}>다시 읽기</Button></p>}
+  if (migration) {
+    const { approval } = migration
+    return <div className="review-screen" role="region" aria-label="방 편집">
+      <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name}
+        status={migrationMaterials?.length ? { word: roomMaterialNotice(migrationMaterials), wrap: true } : undefined}
+        actions={approval && !registrationMigrated && <Button disabled={migrating}
+          onClick={() => void migrateRegistration(approval, false)}>등록 기록 이전만</Button>}
+        primary={registrationMigrated
+          ? <Button variant="primary" onClick={() => reload()}>방 편집 열기</Button>
+          : approval && <Button variant="primary" disabled={migrating}
+            onClick={() => void migrateRegistration(approval, true)}>등록 기록 옮기고 편집하기</Button>} />
+      {tabs && <ViewBar>{tabs}</ViewBar>}
+      <div className="room-message">
+        {registrationMigrated ? <p role="status">등록 기록을 옮겼습니다. 방 편집을 열면 작업 배치를 새 형식으로 바꿉니다.</p> : <>
+          <p>이 방을 고치려면 등록 기록을 새 형식으로 옮겨야 합니다. 게임 파일은 그대로입니다.</p>
+          {!!migrationMaterials?.length && <p>기록을 옮긴 뒤 방 편집에서 ‘게임에 다시 넣기’를 눌러 주세요.</p>}
+          <p className="caption">{migration.dir}</p>
+          <ul>{migration.files.map(({ path, detail }) => <li key={path}><code>{path}</code> · {detail}</li>)}</ul>
+          {problem?.attempt === attempt && <p role="alert">{problem.message} <Button onClick={() => reload()}>다시 읽기</Button></p>}
+        </>}
+      </div>
     </div>
-  </div>
+  }
   if (editable) return <RoomWork key={`${attempt}:${recovery?.generation ?? 0}`} {...props}
     loaded={recovery?.room ?? editable} reloadNotice={reloadNotice} onReload={reload} onRecover={recover} onRoomCreated={props.onRoomCreated ?? setCreated} />
   return <div className="review-screen" role="region" aria-label="방 편집">
