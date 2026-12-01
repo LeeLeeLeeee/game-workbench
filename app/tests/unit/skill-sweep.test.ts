@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { newSkill, type SkillFile } from '../../src/shared/playAssets'
-import { canSweep, sweepCell, sweepHps, sweepJobs, sweepRules, sweepSummary, SWEEP_DISTANCES, type SweepCell } from '../../src/renderer/skills/skillSweep'
+import { canSweep, firstHitFrame, radiusPreview, sweepCell, sweepHps, sweepJobs, sweepRules, sweepSummary, SWEEP_DISTANCES, type SweepCell } from '../../src/renderer/skills/skillSweep'
 import { layoutStage } from '../../src/renderer/gym/effects'
-import { atGap } from '../../src/renderer/gym/stagePlacement'
+import { atGap, placeRadius } from '../../src/renderer/gym/stagePlacement'
 
 // 물결 3 S5 조건 반복표: 거미 skill-2와 같은 값의 시험용 스킬. 예제 파일은 읽거나 쓰지 않는다.
 const DURATIONS = [90, 90, 160, 60, 220, 110, 90, 90]
@@ -52,5 +52,55 @@ describe('거리를 정한 앱 미리보기', () => {
     expect(lay.target.x + lay.target.width / 2 - foot).toBe(64)
     expect(lay.attacker.path.miss).toEqual(lay.attacker.path.hit)
     expect(lay.width).toBeGreaterThanOrEqual(lay.target.x + lay.target.width)
+  })
+})
+
+describe('반경 미리보기', () => {
+  const target = { name: 'idle', fps: 10, sheet: { frameCount: 1 } }
+
+  it('uses the lane aim for a stationary area and the selected gap when provided', () => {
+    const area = newSkill('area', '장판', 'test', 'attack', 8, 4, 'area')
+    expect(radiusPreview(area, DURATIONS, null, 'side', target, undefined)).toMatchObject({
+      distance: 120, hit: true, circle: { x: 120, y: 0, radius: 6 }
+    })
+    expect(radiusPreview(area, DURATIONS, 96, 'side', target, undefined)).toMatchObject({
+      distance: 96, hit: false, circle: { x: 120, y: 0, radius: 6 }
+    })
+  })
+
+  it('uses the anchored circle and the same turned hurt box as the H1 judgement', () => {
+    const base = newSkill('area', '장판', 'test', 'attack', 8, 4, 'area')
+    const area: SkillFile = { ...base, combat: { ...base.combat!, delivery: { ...base.combat!.delivery!, radius: 8, origin: 'ground' } },
+      anchors: { ground: [{ frame: 0, x: 40, y: 20 }] } }
+    const hurtboxes = [{ id: 'body', from: 0, to: 0, box: { x: -4, y: -24, width: 8, height: 8 } }]
+    for (const view of ['top', 'side'] as const) {
+      const actual = radiusPreview(area, DURATIONS, 40, view, target, hurtboxes)
+      expect(actual).toMatchObject({ hit: view === 'top', circle: { x: 40, y: 20, radius: 8 } })
+      expect(actual?.hit).toBe(firstHitFrame(area, DURATIONS, 40, view, target, hurtboxes) !== null)
+    }
+  })
+
+  it('keeps the non-piercing projectile circle at the first hit after it disappears from the replay', () => {
+    const bolt = newSkill('bolt', '투사체', 'test', 'attack', 8, 4, 'projectile')
+    const run = radiusPreview(bolt, DURATIONS, 64, 'top', target, undefined)
+    expect(run).toMatchObject({ distance: 64, hit: true, circle: { kind: 'circle', y: 0, radius: 6 } })
+    expect(run?.circle?.x).toBeGreaterThan(0)
+    expect(run?.circle?.x).toBeLessThan(64)
+    expect(radiusPreview(spider(), DURATIONS, null, 'top', target, undefined)).toBeNull()
+  })
+
+  it('fits the full radius and keeps the target and circle on the same feet coordinates', () => {
+    const actor = { width: 16, height: 12, box: null, facesLeft: false }
+    const { layout, circle } = placeRadius(layoutStage(actor, actor), 16, { kind: 'circle', x: -8, y: 8, radius: 120 })
+    expect(circle).not.toBeNull()
+    if (!circle) throw new Error('expected a radius circle')
+    const foot = layout.attacker.path.hit.hit + layout.attacker.width / 2
+    expect(circle.x - foot).toBe(-8)
+    expect(circle.y - layout.floor).toBe(8)
+    expect(layout.target.x + layout.target.width / 2 - foot).toBe(16)
+    expect(circle.x - circle.radius).toBeGreaterThan(0)
+    expect(circle.y - circle.radius).toBeGreaterThan(0)
+    expect(circle.x + circle.radius).toBeLessThan(layout.width)
+    expect(circle.y + circle.radius).toBeLessThan(layout.height)
   })
 })

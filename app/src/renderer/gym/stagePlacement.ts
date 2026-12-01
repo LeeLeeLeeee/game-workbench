@@ -1,6 +1,7 @@
 // Where the target stands on the preview stage: where the hit frame's attack boxes meet its body (맞음), or a set gap (S5).
 import type { FrameBox } from '../../shared/combat'
 import { attackBoxes, type SkillFile } from '../../shared/playAssets'
+import type { RadiusCircle } from '../skills/skillSweep'
 import type { StageLayout } from './effects'
 
 const DEFAULT_SIDE_HURT = { x: -12, y: -30, width: 24, height: 30 }
@@ -37,4 +38,28 @@ export function atGap(lay: StageLayout, gap: number): StageLayout {
   return { ...lay, width: Math.max(lay.width, x + lay.target.width + 52),
     attacker: { ...lay.attacker, path: { ...lay.attacker.path, miss: lay.attacker.path.hit } },
     target: { ...lay.target, x, front: lay.target.front + x - lay.target.x } }
+}
+
+/** Keep the shown circle fully on the stage, including the space below the feet. */
+export function placeRadius(base: StageLayout, distance: number, circle: RadiusCircle | null) {
+  const lay = atGap(base, distance)
+  if (!circle) return { layout: lay, circle: null }
+  const path = lay.attacker.path.hit
+  const x = path.hit + lay.attacker.width / 2 + circle.x
+  const y = lay.floor + circle.y
+  const dx = Math.max(0, Math.ceil(circle.radius + 8 - x))
+  const dy = Math.max(0, Math.ceil(circle.radius + 8 - y))
+  const shifted = { start: path.start + dx, hit: path.hit + dx }
+  return {
+    circle: { ...circle, x: x + dx, y: y + dy },
+    layout: {
+      ...lay,
+      width: Math.max(lay.width, Math.ceil(x + circle.radius + 8)) + dx,
+      height: Math.max(lay.height, Math.ceil(y + circle.radius + 8)) + dy,
+      floor: lay.floor + dy,
+      attacker: { ...lay.attacker, y: lay.attacker.y + dy, path: { hit: shifted, miss: shifted } },
+      target: { ...lay.target, x: lay.target.x + dx, front: lay.target.front + dx, y: lay.target.y + dy },
+      contact: { x: x + dx, y: y + dy }
+    }
+  }
 }
