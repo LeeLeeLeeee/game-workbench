@@ -80,7 +80,11 @@ python3 tools/make/touch.py D --replace '#35302f' '#4f4743' --replace '#2a1e17' 
 
 ## Aseprite 저장 실패
 
-사전 검사를 통과했어도 저장이 실패하면 `touch.py`가 `04-touch/aseprite-error.json`(앱 경로면 작업 폴더의 `result.json`에도)에 종료 코드·표준 오류를 남기고 `base.png`만 만듭니다. 이 PNG는 실패를 확인하는 기록이며 결과가 아닙니다. `aseprite` 검사가 실패하거나 "Aseprite CLI가 없어 base.png만 만듦"이면 손질을 계속하지 않고 `finish D 04-touch failed --message "Aseprite 저장 실패: <요약>. Workbench를 켠 뒤 앱에서 픽셀 그림을 다시 요청하세요." --cause tool --checks D/04-touch/checks.json`으로 끝냅니다. 픽셀 그림을 다시 요청해 실행하면 02·03을 보존하고 04의 저장만 다시 합니다. 디자인부터 다시 만들지 않습니다.
+저장이나 내보내기가 끊기면 `touch.py`가 실패한 작업을 한 번 더 시도합니다. 재시도도 실패하면 `04-touch/aseprite-error.json`에 오류를 남기고 단계 상태를 `failed`, 원인을 `tool`로 기록합니다. 할 일에서는 이 단계를 도구 때문에 멈춘 작업으로 표시합니다. 기존 02·03 그림과 04 손질 파일은 보존됩니다.
+
+`touch.py`가 도구 실패로 끝나면 검토를 멈추고 기록된 오류를 확인합니다. Aseprite 실행 환경을 복구한 뒤 기존 손질 파일로 다시 시작하려면 1의 명령을 실행합니다. 앱에서 ‘다시 요청’하면 이 시도의 04 손질 파일은 위의 설명대로 보관 폴더로 이동합니다.
+
+`aseprite` 검사에서 왕복한 그림이 달라졌거나 ‘Aseprite CLI가 없어 base.png만 만듦’이 나오면 `finish D 04-touch failed --message "Aseprite 검사를 통과하지 못했습니다. Workbench와 Aseprite를 확인하세요." --cause tool --checks D/04-touch/checks.json`으로 끝냅니다.
 
 ## 종류별
 

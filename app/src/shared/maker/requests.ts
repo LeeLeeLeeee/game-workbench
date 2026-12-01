@@ -359,7 +359,7 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
         '',
         '손질은 Aseprite 파일 `04-touch/base.aseprite`(RGB, 레이어 하나 `base`)에서 합니다. 크기와 디테일은 여기서 맞춥니다. 01에서 고른 그림이 형태의 기준입니다.',
         '',
-        '먼저 RUNBOOK의 Aseprite 왕복 검사를 통과시킵니다. Workbench가 켜져 있으면 앱을 통해 저장·내보냅니다. 저장 오류는 `04-touch/aseprite-error.json`을 확인하고 이 단계만 다시 요청합니다. 02·03을 다시 만들지 않습니다.',
+        '먼저 RUNBOOK의 Aseprite 왕복 검사를 통과시킵니다. Workbench가 켜져 있으면 앱을 통해 저장·내보냅니다. 저장이나 내보내기가 실패하면 손질 도구가 그 작업을 한 번 더 시도합니다. 다시 실패하면 도구 실패로 기록하므로 `04-touch/aseprite-error.json`을 확인하고 검토를 멈춥니다.',
         '',
         `1. \`python3 tools/make/touch.py <캐릭터 폴더>\`가 03 결과와 \`04-touch/patches.json\`으로 \`base.aseprite\`를 만들고, 살펴볼 칸 목록 \`04-touch/hints.json\`(외곽선 빈 곳, 다른 재질 잡티, 팔레트에 없는 꼭 남길 색)을 씁니다. 그림을 보기 전에 이 목록부터 봅니다.`,
         '2. 목표 크기로 다시 칠합니다(디자인은 초안). 실루엣·비율·키·색 배치는 03을 따르고, 부서진 덩어리와 얼굴·꼭 남길 디테일을 큰 덩어리와 의도한 강조로 다시 칠합니다. 실루엣과 키는 바꾸지 않습니다. 바꾼 칸은 모두 `04-touch/patches.json`에 `{x, y, before, after, reason}`으로 남기고 `touch.py`를 다시 돌립니다.',

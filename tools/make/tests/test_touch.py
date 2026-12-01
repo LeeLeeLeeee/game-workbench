@@ -186,29 +186,68 @@ def test_replace_and_undo_require_an_open_touch_stage(char_dir, state):
     assert pf.read_bytes() == saved
 
 
-def test_failed_save_can_retry_without_changing_prior_pixels(char_dir, monkeypatch):
+@pytest.mark.parametrize("operation", ["save", "export", "read-edits"])
+@pytest.mark.parametrize("failures", [1, 2])
+def test_retries_aseprite_io_and_preserves_pixels(char_dir, monkeypatch, operation, failures):
     img = cleaned(char_dir)
     pixel = char_dir / "02-pixel" / "pixel.png"
     pixel.parent.mkdir(exist_ok=True)
     Image.fromarray(img).save(pixel)
     prior = [pixel, char_dir / "03-clean" / "clean.png"]
     before = [file.read_bytes() for file in prior]
-    monkeypatch.setattr(touch.aseprite_io, "available", lambda _: True)
-    def fail(*args):
-        raise OSError("exit=-6: LaunchServices denied")
-    monkeypatch.setattr(touch, "build", fail)
-    assert touch.run(char_dir) == 0
     out = char_dir / "04-touch"
-    assert not checks(char_dir)["aseprite"]["ok"]
-    error = read(out / "aseprite-error.json")
-    assert "LaunchServices" in error["error"] and error["preserved"] == ["02-pixel", "03-clean"]
-    assert [file.read_bytes() for file in prior] == before
-    monkeypatch.setattr(touch, "build", lambda file, *_: file.write_bytes(b"aseprite"))
-    monkeypatch.setattr(touch, "export", lambda _: img.copy())
+    ase = out / "base.aseprite"
+    error = out / "aseprite-error.json"
+    affected_calls, remaining_failures = 0, 0
+
+    def maybe_fail(phase):
+        nonlocal affected_calls, remaining_failures
+        if phase != operation:
+            return
+        affected_calls += 1
+        if remaining_failures:
+            remaining_failures -= 1
+            raise OSError(f"{phase}: exit=-6, LaunchServices denied")
+
+    def build(file, image, _colors):
+        Image.fromarray(image).save(file, format="PNG")
+        maybe_fail("save")
+
+    def export(file):
+        maybe_fail("read-edits" if file == ase else "export")
+        return touch.load_rgba(file)
+
+    monkeypatch.setattr(touch.aseprite_io, "available", lambda _: True)
+    monkeypatch.setattr(touch, "build", build)
+    monkeypatch.setattr(touch, "export", export)
     assert touch.run(char_dir) == 0
-    assert checks(char_dir)["aseprite"]["ok"] and not (out / "aseprite-error.json").exists()
+    drawing = img.copy()
+    drawing[25, 35] = (255, 0, 0, 255)
+    Image.fromarray(drawing).save(ase, format="PNG")
+    work = [ase, out / "base.png", out / "touch.json", out / "patches.json"]
+    checkpoint = [file.read_bytes() for file in work]
+
+    affected_calls, remaining_failures = 0, failures
+    touch.status.prepare(char_dir)
+    touch.status.start(char_dir, touch.STEP)
+    assert touch.run(char_dir) == (0 if failures == 1 else 1)
+    assert affected_calls == 2
+    step = touch.status.read_status(char_dir)["steps"][touch.STEP]
+    if failures == 2:
+        assert step["state"] == "failed" and step["cause"] == "tool"
+        assert "LaunchServices" in checks(char_dir)["aseprite"]["detail"]
+        assert not checks(char_dir)["aseprite"]["ok"]
+        assert read(error)["preserved"] == ["02-pixel", "03-clean"]
+        assert [file.read_bytes() for file in work] == checkpoint
+        touch.status.start(char_dir, touch.STEP)
+        assert touch.run(char_dir) == 0
+    else:
+        assert step["state"] == "running"
+
+    assert checks(char_dir)["aseprite"]["ok"] and not error.exists()
     assert [file.read_bytes() for file in prior] == before
-    assert np.array_equal(touch.load_rgba(out / "base.png"), img)
+    assert np.array_equal(touch.load_rgba(out / "base.png"), drawing)
+    assert [patch["after"] for patch in read(out / "patches.json")["patches"]] == ["#ff0000"]
 
 
 def test_quality_warnings_and_review_images_read_coloured_keep_items(char_dir, monkeypatch):

@@ -213,7 +213,8 @@ describe('buildRequests', () => {
   it('touches 04 in an Aseprite file from hints first, and asks which hand holds the weapon', () => {
     const text = set.steps[3].markdown
     for (const s of ['`04-touch/base.aseprite`', '`04-touch/hints.json`', '"Aseprite에서 손질"', '무기를 어느 손에 들었나']) expect(text).toContain(s)
-    expect(text).toContain('이 단계만 다시 요청합니다. 02·03을 다시 만들지 않습니다.')
+    expect(text).toContain('손질 도구가 그 작업을 한 번 더 시도합니다.')
+    expect(text).toContain('다시 실패하면 도구 실패로 기록하므로 `04-touch/aseprite-error.json`을 확인하고 검토를 멈춥니다.')
     expect(text).toContain('손실된 특징은 복원했나.')
   })
 
