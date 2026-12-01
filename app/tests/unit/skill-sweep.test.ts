@@ -89,9 +89,21 @@ describe('반경 미리보기', () => {
     expect(radiusPreview(spider(), DURATIONS, null, 'top', target, undefined)).toBeNull()
   })
 
+  it('places a contact effect on the hurt box edge and keeps the radius on the area center', () => {
+    const base = newSkill('area', '장판', 'test', 'attack', 8, 4, 'area')
+    const area: SkillFile = { ...base, combat: { ...base.combat!, delivery: { ...base.combat!.delivery!, radius: 48 } } }
+    const preview = radiusPreview(area, DURATIONS, 80, 'side', target, undefined)
+    expect(preview).toMatchObject({ hit: true, circle: { x: 120, y: 0, radius: 48 }, contact: { x: 92, y: 0 } })
+    const actor = { width: 16, height: 12, box: null, facesLeft: false }
+    const { layout, circle } = placeRadius(layoutStage(actor, actor), 80, preview!.circle, preview!.contact)
+    const foot = layout.attacker.path.hit.hit + layout.attacker.width / 2
+    expect(layout.contact).toEqual({ x: foot + 92, y: layout.floor })
+    expect(circle).toMatchObject({ x: foot + 120, y: layout.floor })
+  })
+
   it('fits the full radius and keeps the target and circle on the same feet coordinates', () => {
     const actor = { width: 16, height: 12, box: null, facesLeft: false }
-    const { layout, circle } = placeRadius(layoutStage(actor, actor), 16, { kind: 'circle', x: -8, y: 8, radius: 120 })
+    const { layout, circle } = placeRadius(layoutStage(actor, actor), 16, { kind: 'circle', x: -8, y: 8, radius: 120 }, null)
     expect(circle).not.toBeNull()
     if (!circle) throw new Error('expected a radius circle')
     const foot = layout.attacker.path.hit.hit + layout.attacker.width / 2

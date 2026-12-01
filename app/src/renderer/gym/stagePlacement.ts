@@ -1,4 +1,5 @@
 // Where the target stands on the preview stage: where the hit frame's attack boxes meet its body (맞음), or a set gap (S5).
+import type { ArenaPoint } from '../../shared/arena'
 import type { FrameBox } from '../../shared/combat'
 import { attackBoxes, type SkillFile } from '../../shared/playAssets'
 import type { RadiusCircle } from '../skills/skillSweep'
@@ -41,11 +42,12 @@ export function atGap(lay: StageLayout, gap: number): StageLayout {
 }
 
 /** Keep the shown circle fully on the stage, including the space below the feet. */
-export function placeRadius(base: StageLayout, distance: number, circle: RadiusCircle | null) {
+export function placeRadius(base: StageLayout, distance: number, circle: RadiusCircle | null, contact: ArenaPoint | null) {
   const lay = atGap(base, distance)
   if (!circle) return { layout: lay, circle: null }
   const path = lay.attacker.path.hit
-  const x = path.hit + lay.attacker.width / 2 + circle.x
+  const foot = path.hit + lay.attacker.width / 2
+  const x = foot + circle.x
   const y = lay.floor + circle.y
   const dx = Math.max(0, Math.ceil(circle.radius + 8 - x))
   const dy = Math.max(0, Math.ceil(circle.radius + 8 - y))
@@ -59,7 +61,7 @@ export function placeRadius(base: StageLayout, distance: number, circle: RadiusC
       floor: lay.floor + dy,
       attacker: { ...lay.attacker, y: lay.attacker.y + dy, path: { hit: shifted, miss: shifted } },
       target: { ...lay.target, x: lay.target.x + dx, front: lay.target.front + dx, y: lay.target.y + dy },
-      contact: { x: x + dx, y: y + dy }
+      contact: contact ? { x: foot + contact.x + dx, y: lay.floor + contact.y + dy } : { x: x + dx, y: y + dy }
     }
   }
 }

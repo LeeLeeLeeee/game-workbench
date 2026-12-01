@@ -60,7 +60,7 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
     }
     return attach === 'attacker' ? { x: at.attacker.x + lay.attacker.width / 2, y: lay.floor }
       : attach === 'target' ? { x: at.target.x + lay.target.width / 2, y: lay.floor }
-        : attach === 'contact' ? lay.contact : { x: lay.contact.x, y: lay.floor }
+        : attach === 'contact' ? lay.contact : { x: current.circle?.x ?? lay.contact.x, y: lay.floor }
   }
   const anchors = (w: PlayWindow): { x: number; y: number } => {
     const point = pointAt(w.ref.attach, w.t0)
