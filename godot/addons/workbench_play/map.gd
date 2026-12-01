@@ -12,6 +12,12 @@ const SHADOW_LUMA := Vector3i(2126, 7152, 722)
 const SHADOW_FOOTPRINT := &"workbench_shadow_footprint"
 # Kept in sync with app/src/shared/maker/roomLightRules.json by the room light rule test.
 const OUTSIDE_FLOOR := 0.42
+# The floor outside a quarter room (W11-M0): the room's own plain floor cells continued on the same 2:1 grid, darker away
+# from the room. OUTSIDE_FADE is 0.08 + 0.5·e^(−d/3) at d = 0..10 cells, read between points in a straight line and the
+# last value past 10. Kept in sync with app/src/shared/maker/roomLightRules.json (outsideFade) and roomOutsideFloor().
+const OUTSIDE_API := 1
+const OUTSIDE_FADE: Array[float] = [0.58, 0.4383, 0.3367, 0.2639, 0.2118, 0.1744, 0.1477, 0.1285, 0.1147, 0.1049, 0.0978]
+const OUTSIDE_HASH := Vector2i(92821, 68917)
 # The app refuses to put a dimmed or lit room into a game whose map.gd is older (roomLight.ts ROOM_LIGHT_API).
 const LIGHT_API := 1
 const LIGHT_ENERGY := 1.1
@@ -215,7 +221,7 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	floor_sprite.z_index = -3
 	_add_room_node(floor_sprite)
 	if view == "quarter" and options.get("outside_floor", true):
-		_build_outside_floor(ground)
+		_build_outside_floor(ground, data)
 	if view == "quarter":
 		_build_shadows(ground, data, options)
 		_build_walls(data)
@@ -650,11 +656,197 @@ func camera_bounds(ground_size: Vector2) -> Rect2:
 	return Rect2(global_position + Vector2(0, top), ground_size - Vector2(0, top) + Vector2(0, _outside_below))
 
 ## The floor continues, darker, in the eight rooms around this one, so front low walls stand on ground instead of a drop.
-func _build_outside_floor(ground: Texture2D) -> void:
+func _build_outside_floor(ground: Texture2D, data: Dictionary) -> void:
 	var source := ground.get_image()
 	if source == null or source.is_empty() or (source.is_compressed() and source.decompress() != OK):
 		return
 	source.convert(Image.FORMAT_RGBA8)
+	_outside_below = tile_size * 0.75
+	var cells := outside_cells(data)
+	if not cells.is_empty() and tile_size % 4 == 0:
+		_build_outside_ground(source, cells)
+		return
+	_build_outside_copies(source)
+
+## Room cells whose floor can continue outside: the base terrain (the walkable terrain on most cells, the first listed on a
+## tie, as the app's emptyRoom picks it) where all eight neighbours are the same terrain inside the room, so no join to
+## another terrain is drawn in them; level 0 in a room with heights. Sorted by row, then column.
+static func outside_cells(data: Dictionary) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var rows: Array = data.get("terrain", [])
+	var counts := {}
+	for row: Array in rows:
+		for id in row:
+			counts[id] = int(counts.get(id, 0)) + 1
+	var base := ""
+	for terrain: Dictionary in data.get("terrains", []):
+		if terrain.get("pass") == "walk" and int(counts.get(terrain.id, 0)) > int(counts.get(base, 0)):
+			base = terrain.id
+	if base.is_empty():
+		return cells
+	var heights: Array = data.get("heights", [])
+	for y in range(1, rows.size() - 1):
+		for x in range(1, (rows[y] as Array).size() - 1):
+			if not heights.is_empty() and String(heights[y])[x] != "0":
+				continue
+			var plain := true
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					if rows[y + dy][x + dx] != base:
+						plain = false
+			if plain:
+				cells.append(Vector2i(x, y))
+	return cells
+
+## The outside floor colour at a room pixel (px, py) as RGBA bytes, the same rule as the app's roomOutsideFloor: the cell the
+## pixel's centre falls in takes one of `cells` by a hash of its coordinates, the pixel is read at the same place in that
+## cell of the plain ground, and darkened by the pixel's distance from the room. Exposed for the app's table test.
+static func outside_pixel(source: Image, cells: Array[Vector2i], columns: int, rows: int, tile: int, px: int, py: int) -> PackedByteArray:
+	var twice := 2 * tile
+	# 2T × the cell coordinates of the pixel's centre (app mapCellAt), integers.
+	var u := 2 * px + 4 * py + 3 - rows * tile
+	var v := 4 * py - 2 * px + 1 + rows * tile
+	var cell := Vector2i(floori(u / float(twice)), floori(v / float(twice)))
+	var pick: Vector2i = cells[(((cell.x * OUTSIDE_HASH.x) ^ (cell.y * OUTSIDE_HASH.y)) & 0xffff) % cells.size()]
+	var sx := px + (pick.x - pick.y - cell.x + cell.y) * tile / 2
+	var sy := py + (pick.x + pick.y - cell.x - cell.y) * tile / 4
+	var out := PackedByteArray([0, 0, 0, 0])
+	if sx < 0 or sy < 0 or sx >= source.get_width() or sy >= source.get_height():
+		return out
+	var color := source.get_pixel(sx, sy)
+	if color.a8 == 0:
+		return out
+	var d := maxi(0, maxi(maxi(-u, u - columns * twice), maxi(-v, v - rows * twice)))
+	var at := d / twice
+	var fade: float = OUTSIDE_FADE[OUTSIDE_FADE.size() - 1]
+	if at < OUTSIDE_FADE.size() - 1:
+		fade = OUTSIDE_FADE[at] + (OUTSIDE_FADE[at + 1] - OUTSIDE_FADE[at]) * (float(d - at * twice) / twice)
+	out[0] = roundi(color.r8 * fade)
+	out[1] = roundi(color.g8 * fade)
+	out[2] = roundi(color.b8 * fade)
+	out[3] = color.a8
+	return out
+
+## The outside floor over the ground plus one game screen on every side (the most a camera kept to the room can show),
+## as pieces of at most 2048 px so a large room stays within texture limits. The same bytes as outside_pixel() at every
+## pixel: cells ten or more cells from the room all have the last fade, so they are copied from darkened cells through the
+## shape every cell has on the grid; only the band nearer the room is worked out pixel by pixel.
+func _build_outside_ground(source: Image, cells: Array[Vector2i]) -> void:
+	var view := Vector2i(int(ProjectSettings.get_setting("display/window/size/viewport_width", 480)),
+		int(ProjectSettings.get_setting("display/window/size/viewport_height", 270)))
+	var area := Rect2i(-view, source.get_size() + view * 2)
+	var half := tile_size / 2
+	var quarter := tile_size / 4
+	var twice := 2 * tile_size
+	var steps := OUTSIDE_FADE.size() - 1
+	var last: float = OUTSIDE_FADE[steps]
+	# The pixels whose centres fall in cell (0, 0), from its top-left; every cell has this shape.
+	var shape: Array[Vector2i] = []
+	var origin := Vector2i((size.y - 1) * half, 0)
+	for y in range(-1, half + 1):
+		for x in range(-1, tile_size + 1):
+			var u := 2 * (origin.x + x) + 4 * (origin.y + y) + 3 - size.y * tile_size
+			var v := 4 * (origin.y + y) - 2 * (origin.x + x) + 1 + size.y * tile_size
+			if floori(u / float(twice)) == 0 and floori(v / float(twice)) == 0:
+				shape.append(Vector2i(x, y))
+	var box := Rect2i(-1, -1, tile_size + 2, half + 2)
+	var mask := Image.create_empty(box.size.x, box.size.y, false, Image.FORMAT_RGBA8)
+	for at in shape:
+		mask.set_pixel(at.x - box.position.x, at.y - box.position.y, Color.WHITE)
+	var far := {}
+	var band: Array = []
+	var data := source.get_data()
+	var sw := source.get_width()
+	var sh := source.get_height()
+	var image := Image.create_empty(area.size.x, area.size.y, false, Image.FORMAT_RGBA8)
+	var corner := func(cx: int, cy: int) -> Vector2i: return Vector2i((cx - cy + size.y - 1) * half, (cx + cy) * quarter)
+	var cell_area := Rect2i(-size.x - steps - view.x / half, -size.y - steps - view.y / quarter,
+		3 * size.x + 2 * steps + 2 * view.x / half, 3 * size.y + 2 * steps + 2 * view.y / quarter)
+	for cy in range(cell_area.position.y, cell_area.end.y):
+		for cx in range(cell_area.position.x, cell_area.end.x):
+			var top_left: Vector2i = corner.call(cx, cy)
+			if not Rect2i(top_left + box.position, box.size).intersects(area):
+				continue
+			var pick: Vector2i = cells[(((cx * OUTSIDE_HASH.x) ^ (cy * OUTSIDE_HASH.y)) & 0xffff) % cells.size()]
+			var from: Vector2i = corner.call(pick.x, pick.y)
+			var away := maxi(maxi(-cx - 1, cx - size.x), maxi(-cy - 1, cy - size.y))
+			if away >= steps:
+				if not far.has(pick):
+					var tile := Image.create_empty(box.size.x, box.size.y, false, Image.FORMAT_RGBA8)
+					for at in shape:
+						var c := source.get_pixelv(from + at)
+						if c.a8 > 0:
+							tile.set_pixel(at.x - box.position.x, at.y - box.position.y,
+								Color8(roundi(c.r8 * last), roundi(c.g8 * last), roundi(c.b8 * last), c.a8))
+					far[pick] = tile
+				image.blit_rect_mask(far[pick], mask, Rect2i(Vector2i.ZERO, box.size), top_left + box.position - area.position)
+				continue
+			# Inner room cells lie wholly under the room's opaque ground.
+			if cx > 0 and cy > 0 and cx < size.x - 1 and cy < size.y - 1:
+				continue
+			band.append([top_left, from])
+	# The band near the room, pixel by pixel into the bytes of the copied far cells. Each cell walks the same shape, so the
+	# steps of u, v and of the byte offsets within it are worked out once.
+	var out := image.get_data()
+	var width := area.size.x
+	var du := PackedInt32Array()
+	var dv := PackedInt32Array()
+	var ds := PackedInt32Array()
+	var dout := PackedInt32Array()
+	for at in shape:
+		du.append(2 * at.x + 4 * at.y)
+		dv.append(4 * at.y - 2 * at.x)
+		ds.append((at.y * sw + at.x) * 4)
+		dout.append((at.y * width + at.x) * 4)
+	var limit_u := size.x * twice
+	var limit_v := size.y * twice
+	var inner := area.grow_individual(-box.position.x, -box.position.y, -box.end.x, -box.end.y)
+	for item: Array in band:
+		var top_left: Vector2i = item[0]
+		var from: Vector2i = item[1]
+		var u0 := 2 * top_left.x + 4 * top_left.y + 3 - size.y * tile_size
+		var v0 := 4 * top_left.y - 2 * top_left.x + 1 + size.y * tile_size
+		var s0 := (from.y * sw + from.x) * 4
+		var o0 := ((top_left.y - area.position.y) * width + top_left.x - area.position.x) * 4
+		var whole := inner.has_point(top_left)
+		for k in shape.size():
+			if not whole and not area.has_point(top_left + shape[k]):
+				continue
+			var px := top_left.x + shape[k].x
+			var py := top_left.y + shape[k].y
+			# Hidden under the room's own opaque ground: left empty.
+			if px >= 0 and py >= 0 and px < sw and py < sh and data[(py * sw + px) * 4 + 3] == 255:
+				continue
+			var s := s0 + ds[k]
+			if data[s + 3] == 0:
+				continue
+			var u := u0 + du[k]
+			var v := v0 + dv[k]
+			var d := maxi(0, maxi(maxi(-u, u - limit_u), maxi(-v, v - limit_v)))
+			var step := d / twice
+			var fade := last
+			if step < steps:
+				fade = OUTSIDE_FADE[step] + (OUTSIDE_FADE[step + 1] - OUTSIDE_FADE[step]) * (float(d - step * twice) / twice)
+			var o := o0 + dout[k]
+			out[o] = roundi(data[s] * fade)
+			out[o + 1] = roundi(data[s + 1] * fade)
+			out[o + 2] = roundi(data[s + 2] * fade)
+			out[o + 3] = data[s + 3]
+	image = Image.create_from_data(area.size.x, area.size.y, false, Image.FORMAT_RGBA8, out)
+	const PIECE := 2048
+	for top in range(0, area.size.y, PIECE):
+		for left in range(0, area.size.x, PIECE):
+			var piece := Sprite2D.new()
+			piece.name = "OutsideFloor"
+			piece.centered = false
+			piece.texture = ImageTexture.create_from_image(image.get_region(Rect2i(left, top, mini(PIECE, area.size.x - left), mini(PIECE, area.size.y - top))))
+			piece.position = Vector2(area.position + Vector2i(left, top))
+			piece.z_index = -5
+			piece.set_meta(OUTSIDE, true)
+			_add_room_node(piece)
+
+## Rooms without plain floor cells keep the old outside floor: darker copies of the whole room in the eight rooms around.
+func _build_outside_copies(source: Image) -> void:
 	# Darken on the CPU: the app stage rounds the same way, while a GPU modulate rounds differently.
 	var dark := Image.create_empty(source.get_width(), source.get_height(), false, Image.FORMAT_RGBA8)
 	var mapped: Dictionary[Color, Color] = {}
@@ -667,7 +859,6 @@ func _build_outside_floor(ground: Texture2D) -> void:
 				mapped[pixel] = Color8(roundi(pixel.r8 * OUTSIDE_FLOOR), roundi(pixel.g8 * OUTSIDE_FLOOR), roundi(pixel.b8 * OUTSIDE_FLOOR), pixel.a8)
 			dark.set_pixel(x, y, mapped[pixel])
 	var texture := ImageTexture.create_from_image(dark)
-	_outside_below = tile_size * 0.75
 	var step_x := Vector2(size.x * tile_size / 2.0, size.x * tile_size / 4.0)
 	var step_y := Vector2(-size.y * tile_size / 2.0, size.y * tile_size / 4.0)
 	for i in range(-1, 2):
