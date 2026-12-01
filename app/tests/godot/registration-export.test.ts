@@ -1,13 +1,13 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
-import { join, relative, sep } from 'node:path'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, relative } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it, vi } from 'vitest'
 import { REGISTRATION_MARKER, readV2, registrationWorkPath } from '../../src/main/assets/registrationState'
 import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
-import { copyV1RegistrationGame } from '../fixtures/registration-game'
+import { copyV1RegistrationGame, skipUnlessRegistrationGames, type RegistrationGame } from '../fixtures/registration-game'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 const games = [
@@ -17,7 +17,7 @@ const games = [
   { name: 'ember-miner', material: 'mine_rock', assets: [
     'coal_thrower', 'ember_icon', 'mine_rock', 'mine_room', 'mine_tiles16', 'ore_cart', 'rock_crab', 'wick_hero'
   ] }
-]
+] satisfies { name: RegistrationGame; material: string; assets: string[] }[]
 
 function snapshot(game: string) {
   return new Map(readdirSync(game, { recursive: true, withFileTypes: true }).map(entry => {
@@ -61,14 +61,12 @@ func _initialize() -> void:
   return JSON.parse(result!.slice('RESULT='.length)) as Record<string, string | null>
 }
 
-it.skipIf(process.env.WB_REGISTRATION_GAMES !== '1').each(games)(
+it.skipIf(skipUnlessRegistrationGames('ink-archive', 'ember-miner')).each(games)(
   '$name migrates eight v1 registrations, publishes a changed texture and exports its macOS PCK', ({ name, assets, material }) => {
     const scratch = mkdtempSync(join(tmpdir(), `wb-registration-${name}-`))
     try {
-      const source = join(homedir(), 'agent-lab/games', name)
       const game = join(scratch, name)
-      cpSync(source, game, { recursive: true, filter: path => !['.git', '.godot', 'build'].includes(relative(source, path).split(sep)[0]) })
-      copyV1RegistrationGame(source, game, material, [])
+      copyV1RegistrationGame(name, game, material, ['.'])
       const before = snapshot(game)
       expect([...before.keys()].filter(path => /^art\/make\/[^/]+\/registered\.json$/.test(path)).sort())
         .toEqual(assets.map(asset => `art/make/${asset}/registered.json`))

@@ -1,11 +1,11 @@
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { classifyLegacyFiles, compareRegistration, outputContract } from '../../src/main/assets/registrationOutput'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import type { ReadyAssetKind } from '../../src/shared/maker/kinds'
-import { copyV1RegistrationGame, registrationGameMaterials } from '../fixtures/registration-game'
+import { copyV1RegistrationGame, registrationGameMaterials, skipUnlessRegistrationGames } from '../fixtures/registration-game'
 
 let game: string
 const maker = 'art/make/hero'
@@ -117,7 +117,7 @@ it('R4–R5 keeps comparison read-only and grants no rights to an old root with 
   })
 })
 
-it.skipIf(!process.env.WB_REGISTRATION_GAMES)('classifies the 16 original v1 registrations without writing', () => {
+it.skipIf(skipUnlessRegistrationGames('ink-archive', 'ember-miner'))('classifies the 16 original v1 registrations without writing', () => {
   const counts = { stage: 0, duplicate: 0, work: 0, import: 0 }
   let assets = 0
   let root = 0
@@ -125,9 +125,8 @@ it.skipIf(!process.env.WB_REGISTRATION_GAMES)('classifies the 16 original v1 reg
   let matchingRoot = 0
   let matchingAnyStagePng = 0
   for (const [name, asset] of registrationGameMaterials) {
-    const source = join(homedir(), 'agent-lab/games', name)
     const original = join(game, name)
-    copyV1RegistrationGame(source, original, asset)
+    copyV1RegistrationGame(name, original, asset)
     for (const char of readdirSync(join(original, 'art/make'))) {
       const make = 'art/make/' + char
       let record: { dir: string; files: Record<string, string> }

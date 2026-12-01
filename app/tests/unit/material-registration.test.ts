@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { closeSync, openSync, cpSync, existsSync, ftruncateSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { rolldown } from 'rolldown'
@@ -14,7 +14,7 @@ import { sha256 } from '../../src/main/infra/jsonStore'
 import { readRegistration, readV2, REGISTRATION_MARKER } from '../../src/main/assets/registrationState'
 import { registrationWorkInProgress, saveRegistrationSettings, withRegistrationLock } from '../../src/main/assets/registrationTransaction'
 import { readSettings } from '../../src/main/workbench'
-import { copyV1RegistrationGame, registrationGameMaterials } from '../fixtures/registration-game'
+import { copyAsV1RegistrationGame, copyV1RegistrationGame, registrationGameMaterials, skipUnlessRegistrationGames, type RegistrationGame } from '../fixtures/registration-game'
 
 const fault = vi.hoisted(() => ({
   read: undefined as undefined | ((path: string) => void),
@@ -79,15 +79,12 @@ afterEach(() => {
   for (const path of copies.splice(0)) rmSync(path, { recursive: true, force: true })
 })
 
-function fixture(name = 'ink-archive', asset = 'archive_floor', full = false) {
-  const source = join(homedir(), 'agent-lab/games', name)
+function fixture(name: RegistrationGame = 'ink-archive', asset = 'archive_floor') {
   const game = mkdtempSync(join(tmpdir(), 'wb-material-'))
   copies.push(game)
   const maker = 'art/make/' + asset
   const dest = 'assets/characters/' + asset
-  const paths = full ? ['.'] : [maker, dest,
-    ...['.workbench/settings.json', 'palettes'].filter(path => existsSync(join(source, path)))]
-  copyV1RegistrationGame(source, game, asset, paths)
+  copyV1RegistrationGame(name, game, asset, [maker, dest, '.workbench/settings.json', 'palettes'])
   return { game, asset, maker, dest }
 }
 
@@ -136,7 +133,7 @@ function taskFor(game: string, asset: string) {
   return makeEntries('test', game, () => null, new Date().toISOString(), false, () => null).find(entry => entry.char === asset)
 }
 
-describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registration', () => {
+describe.skipIf(skipUnlessRegistrationGames('ink-archive', 'ember-miner'))('material v2 registration', () => {
   let runnerDir: string
   let runner: string
   beforeAll(async () => {
@@ -161,7 +158,7 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
 
       const copy = mkdtempSync(join(tmpdir(), 'wb-material-'))
       copies.push(copy)
-      copyV1RegistrationGame(game, copy, asset, ['.'])
+      copyAsV1RegistrationGame(game, copy, asset)
       const restored = snapshot(copy)
       expect(Object.keys(restored).sort()).toEqual(Object.keys(v1).sort())
       expect(restored).toEqual(v1)
@@ -171,7 +168,7 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
 
   it.each(registrationGameMaterials)(
     'migrates %s/%s without copying and publishes the changed root PNG only', (name, asset) => {
-      const { game, maker, dest } = fixture(name, asset, true)
+      const { game, maker, dest } = fixture(name, asset)
       const root = join(game, dest)
       writeFileSync(join(root, 'my-tiles.aseprite'), 'manual editor file')
       writeFileSync(join(root, 'tiles.png.import'), 'manual import')

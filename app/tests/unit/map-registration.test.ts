@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, expect, it } from 'vitest'
@@ -14,7 +14,7 @@ import { openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { writeMapOutput, type MapOutput, type MapV2 } from '../../src/shared/maker/map'
-import { copyV1RegistrationGame } from '../fixtures/registration-game'
+import { copyV1RegistrationGame, skipUnlessRegistrationGames, type RegistrationGame } from '../fixtures/registration-game'
 
 const asset = 'archive_room'
 const maker = 'art/make/' + asset
@@ -24,13 +24,13 @@ afterEach(() => {
   for (const game of copies.splice(0)) rmSync(game, { recursive: true, force: true })
 })
 
-function fixture(name = asset, gameName = 'ink-archive') {
+function fixture(name = asset, gameName: RegistrationGame = 'ink-archive') {
   const game = mkdtempSync(join(tmpdir(), 'wb-map-registration-'))
   copies.push(game)
-  const source = join(homedir(), 'agent-lab/games', gameName)
-  copyV1RegistrationGame(source, game, name, ['art/make', 'assets/characters', 'palettes', '.workbench/settings.json'])
-  const placement = `art/make/${name}/05-map/placement.json`
-  writeFileSync(join(game, placement), execFileSync('git', ['-C', source, 'show', `HEAD:${placement}`]))
+  const tiles = gameName === 'ink-archive' ? 'archive_tiles' : 'mine_tiles16'
+  copyV1RegistrationGame(gameName, game, name, [
+    'art/make/' + name, 'art/make/' + tiles, 'assets/characters', 'palettes', '.workbench/settings.json'
+  ])
   const roomDir = join(game, 'assets/characters', name)
   cpSync(roomDir, join(game, 'assets/characters/next_room'), { recursive: true })
   mkdirSync(join(game, 'generated/rooms', name), { recursive: true })
@@ -76,7 +76,7 @@ function revise(game: string, previewWidth = 448, makerDir = maker) {
   writeFileSync(statusPath, JSON.stringify(status))
 }
 
-it.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('requires approval before the first v1 migration of an already registered room', () => {
+it.skipIf(skipUnlessRegistrationGames('ink-archive', 'ember-miner'))('requires approval before the first v1 migration of an already registered room', () => {
   const game = fixture()
   const before = snapshot(game)
   expect(registerMake(game, asset)).toMatchObject({ ok: false, message: expect.stringContaining('승인') })
@@ -85,7 +85,7 @@ it.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('requires approval before t
   expect(existsSync(join(game, dest, 'map-ground.png'))).toBe(false)
 })
 
-const room = it.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')
+const room = it.skipIf(skipUnlessRegistrationGames('ink-archive', 'ember-miner'))
 const record = (game: string) => readV2(game, maker, asset)
 const registration = (game: string) => registrationPreview(game, asset)
 const task = (game: string) => makeEntries('g', game, () => null, new Date().toISOString(), false, () => null)
@@ -343,7 +343,7 @@ room.each(['generated/rooms', 'generated/rooms/test'])('rejects the generated sc
   expect(snapshot(game)).toEqual(before)
 })
 
-room.each([['ink-archive', asset], ['ember-miner', 'mine_room']])('migrates a v1 room from a proven archived attempt in %s', (gameName, name) => {
+room.each([['ink-archive', asset], ['ember-miner', 'mine_room']] as const)('migrates a v1 room from a proven archived attempt in %s', (gameName, name) => {
   const game = fixture(name, gameName)
   archiveV1Attempt(game, true, name)
   const before = snapshot(game)
@@ -364,7 +364,7 @@ room.each([['ink-archive', asset], ['ember-miner', 'mine_room']])('migrates a v1
   expect(registrationPreview(game, name)?.state).toBe('current')
 })
 
-room.each([['ink-archive', asset, 'archive_tiles', '서고 타일'], ['ember-miner', 'mine_room', 'mine_tiles16', '갱도 타일 16']])(
+room.each([['ink-archive', asset, 'archive_tiles', '서고 타일'], ['ember-miner', 'mine_room', 'mine_tiles16', '갱도 타일 16']] as const)(
   'reports a reinstalled tileset for the legacy room in %s, including after migration', (gameName, name, tileset, displayName) => {
     const game = fixture(name, gameName)
     const tilesetRecord = join(game, 'art/make', tileset, 'registered.json')

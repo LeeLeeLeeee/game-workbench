@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { PNG } from 'pngjs'
@@ -10,20 +10,20 @@ import { makeEntries } from '../../src/main/maker/agentTarget'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { tilesetCanvas, tileEntries, type TilesetOutput } from '../../src/shared/maker/tileset'
 import type { TilesetSpecFile } from '../../src/shared/maker/files'
-import { copyV1RegistrationGame } from '../fixtures/registration-game'
+import { copyV1RegistrationGame, skipUnlessRegistrationGames, type RegistrationGame } from '../fixtures/registration-game'
 
 const copies: string[] = []
 afterEach(() => {
   for (const game of copies.splice(0)) rmSync(game, { recursive: true, force: true })
 })
 
-function fixture(sourceName: string, asset: string) {
+function fixture(sourceName: RegistrationGame, asset: string) {
   const game = mkdtempSync(join(tmpdir(), 'wb-static-registration-'))
   copies.push(game)
   const maker = 'art/make/' + asset
   const dest = join(game, 'assets/characters', asset)
   const production = join(game, maker)
-  copyV1RegistrationGame(join(homedir(), 'agent-lab/games', sourceName), game, asset,
+  copyV1RegistrationGame(sourceName, game, asset,
     [maker, `assets/characters/${asset}`, 'palettes', '.workbench/settings.json'])
   const preview = () => registrationPreview(game, asset)
   const register = (approval?: string) => registerMake(game, asset, { approval })
@@ -47,7 +47,7 @@ function revisePng(path: string) {
   writeFileSync(path, PNG.sync.write(image))
 }
 
-const withGame = describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')
+const withGame = describe.skipIf(skipUnlessRegistrationGames('ink-archive', 'ember-miner'))
 const fixtures = [['ember-miner', 'mine_tiles16'], ['ink-archive', 'archive_tiles']] as const
 const tilesetFiles = ['lower.png', 'tiles.aseprite', 'tiles.png', 'tileset.json']
 
@@ -516,7 +516,7 @@ withGame.each([
   ['ember-miner', 'mine_tiles16', 'tiles.aseprite', 'lower.png'],
   ['ink-archive', 'stamp_icon', 'stamp_icon.aseprite', 'stamp_icon.png'],
   ['ember-miner', 'ore_cart', 'ore_cart.aseprite', 'ore_cart.png']
-])('%s %s editor conflicts', (source, asset, editor, png) => {
+] as const)('%s %s editor conflicts', (source, asset, editor, png) => {
   it.each(['keep', 'replace'])('lets the user choose to %s the game editor file and publish the PNG', decision => {
     const f = fixture(source, asset)
     f.migrate()
