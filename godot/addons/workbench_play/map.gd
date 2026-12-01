@@ -133,8 +133,11 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	var width := int(data.get("tileSize", 0))
 	var projection: String = data.get("view", "")
 	var version := int(data.get("version", 0))
+	# Every refusal below leaves its reason in problems, in Korean, for the game to show (W7-B012 close P3-1).
+	problems.clear()
 	if dimensions.x <= 0 or dimensions.y <= 0 or width <= 0 or projection not in ["quarter", "side", "top-down"] or version not in [1, 2, 3]:
 		push_error("Invalid map: " + folder)
+		problems.append("맵 파일(map.json)을 읽지 못했거나, 크기, 보기, 판(1–3)이 맞지 않습니다.")
 		return false
 	var rows: Array = data.get("pass", [])
 	var ground: Texture2D
@@ -145,8 +148,13 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 		ground = _texture(folder.path_join(file)) if not file.is_empty() else null
 		if ground == null or not _valid_pass(rows, dimensions, projection) or layer_number not in range(1, 33):
 			push_error("Invalid ground, pass or collision layer: " + folder)
+			if ground == null:
+				problems.append("바닥 그림(%s)을 읽지 못했습니다. Godot에서 프로젝트를 열어 가져오기를 마치세요." % (file if not file.is_empty() else "map-ground.png"))
+			if not _valid_pass(rows, dimensions, projection):
+				problems.append("통행(pass) 줄이 방 크기와 맞지 않습니다.")
+			if layer_number not in range(1, 33):
+				problems.append("충돌 레이어 번호가 1–32가 아닙니다.")
 			return false
-	problems.clear()
 	if version == 3:
 		var problem := ["the view is not quarter", "쿼터뷰 방이 아닙니다"] if projection != "quarter" else _height_problem(data, dimensions, width)
 		if not problem.is_empty():
@@ -1337,7 +1345,10 @@ func _read(path: String) -> Dictionary:
 
 func _texture(path: String) -> Texture2D:
 	if ResourceLoader.exists(path, "Texture2D"):
-		return load(path) as Texture2D
+		var imported := load(path) as Texture2D
+		# A picture the app wrote after Godot's last import has a .import file but no imported data yet: read the PNG.
+		if imported != null:
+			return imported
 	if not FileAccess.file_exists(path):
 		return null
 	var image := Image.load_from_file(path)

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { execFile } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -454,6 +454,38 @@ test('next_step walks an actor up and down the raised floor by a stair, never th
       expect(way.cells.some((cell: number[]) => stairs.includes(cell.join())), JSON.stringify(way.cells)).toBe(true)
     }
     expect(got.lone).toEqual({ next: true, open: false })
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})
+
+test('a room the loader cannot open says why in Korean: a missing ground picture, or one Godot has not imported (W7-B012 close P3-1)', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  const game = makeRoom({})
+  try {
+    // Imported once: a .import file and its .ctex under .godot/imported.
+    await promisify(execFile)(godot, ['--headless', '--editor', '--path', game, '--import'], { timeout: 60_000 })
+    const imported = join(game, '.godot/imported')
+    // The .ctex is gone (the game ran before Godot imported the new picture): the loader reads the PNG itself.
+    for (const name of readdirSync(imported)) if (name.startsWith('map-ground.png')) rmSync(join(imported, name))
+    const notImported = await check(game, { heights: [], moves: [], segments: [] })
+    expect(notImported.opened).toBe(true)
+    // No picture at all: the room is refused and problems says what to do.
+    rmSync(join(game, 'room/map-ground.png'))
+    rmSync(join(game, 'room/map-ground.png.import'), { force: true })
+    writeFileSync(join(game, 'problems.gd'), [
+      'extends SceneTree',
+      'func _initialize() -> void:',
+      '\tvar room = load("res://addons/workbench_play/map.gd").new()',
+      '\troot.add_child(room)',
+      '\tprint("RESULT " + JSON.stringify({"opened": room.open("res://room"), "problems": room.problems}))',
+      '\tquit()',
+    ].join('\n'))
+    const { stdout } = await promisify(execFile)(godot, ['--headless', '--path', game, '--script', 'res://problems.gd'], { timeout: 30_000 })
+    const got = JSON.parse(stdout.split('RESULT ')[1])
+    expect(got.opened).toBe(false)
+    expect(got.problems.join('\n')).toContain('바닥 그림')
+    expect(got.problems.join('\n')).toContain('가져오기')
   } finally {
     rmSync(game, { recursive: true, force: true })
   }
