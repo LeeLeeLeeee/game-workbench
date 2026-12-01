@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Drag
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
 import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapRegistrationVersionProblem, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
-import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight } from '../../../shared/maker/heightGeometry'
+import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomFrame, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
@@ -129,40 +129,44 @@ function editableLayout({ wallPieceOverrides: _overrides, ...map }: RoomPlacemen
 
 export function RoomEditor(props: EditorProps) {
   const { gameId, name, title, onBack, backLabel = '에셋', tabs, actions } = props
-  const [attempt, setAttempt] = useState(0)
+  const [{ attempt, edit }, setRequest] = useState({ attempt: 0, edit: false })
   const [created, setCreated] = useState<string | null>(null)
   const [loaded, setLoaded] = useState<{ attempt: number; room: RoomOpen } | null>(null)
   const [problem, setProblem] = useState<{ attempt: number; message: string } | null>(null)
   const [reloadNotice, setReloadNotice] = useState('')
   const [migrating, setMigrating] = useState(false)
+  const [registrationMigrated, setRegistrationMigrated] = useState(false)
   const room = loaded?.attempt === attempt ? loaded.room : null
   const editable = room && 'placement' in room ? room : null
   const migration = editable?.registrationMigration
   const migrationMaterials = migration ? editable?.changedMaterials : undefined
-  async function migrateRegistration(approval: string) {
+  async function migrateRegistration(approval: string, openEditor: boolean) {
     setMigrating(true)
+    setProblem(null)
     try {
       const result = await window.wb.makerRegister(gameId, name, approval)
       if (!result.ok) throw new Error(result.message)
-      reload('등록 기록을 옮겼습니다. 방을 고쳐 다시 넣을 수 있습니다.')
+      if (openEditor) reload('등록 기록을 옮겼습니다. 방을 고쳐 다시 넣을 수 있습니다.', true)
+      else setRegistrationMigrated(true)
     } catch (error) {
       setProblem({ attempt, message: errorText(error) })
     } finally {
       setMigrating(false)
     }
   }
-  const reload = (notice = '') => {
+  const reload = (notice = '', startEditing = edit) => {
     setReloadNotice(notice)
-    setAttempt((n) => n + 1)
+    setRegistrationMigrated(false)
+    setRequest((request) => ({ attempt: request.attempt + 1, edit: startEditing }))
   }
   useEffect(() => {
     let current = true
-    void window.wb.makerRoomOpen(gameId, name).then(
+    void window.wb.makerRoomOpen(gameId, name, undefined, undefined, undefined, edit).then(
       (room) => { if (current) setLoaded({ attempt, room }) },
       (error: unknown) => { if (current) setProblem({ attempt, message: errorText(error) }) }
     )
     return () => { current = false }
-  }, [attempt, gameId, name])
+  }, [attempt, edit, gameId, name])
   const [restored, setRestored] = useState<{ attempt: number; room: RoomSnapshot; generation: number } | null>(null)
   async function recover(draft: string, choice?: RoomRecoveryChoice) {
     const room = await window.wb.makerRoomOpen(gameId, name, draft, choice)
@@ -210,20 +214,30 @@ export function RoomEditor(props: EditorProps) {
         : <p>저장된 미리보기가 없습니다.</p>}
     </div>
   </div>
-  if (migration) return <div className="review-screen" role="region" aria-label="방 편집">
-    <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name}
-      status={migrationMaterials?.length ? { word: roomMaterialNotice(migrationMaterials), wrap: true } : undefined}
-      primary={migration.approval && <Button variant="primary" disabled={migrating}
-        onClick={() => { if (migration.approval) void migrateRegistration(migration.approval) }}>등록 기록 옮기고 편집하기</Button>} />
-    {tabs && <ViewBar>{tabs}</ViewBar>}
-    <div className="room-message">
-      <p>이 방을 고치려면 등록 기록을 새 형식으로 옮겨야 합니다. 게임 파일은 그대로입니다.</p>
-      {!!migrationMaterials?.length && <p>기록을 옮긴 뒤 방 편집에서 ‘게임에 다시 넣기’를 눌러 주세요.</p>}
-      <p className="caption">{migration.dir}</p>
-      <ul>{migration.files.map(({ path, detail }) => <li key={path}><code>{path}</code> · {detail}</li>)}</ul>
-      {problem?.attempt === attempt && <p role="alert">{problem.message} <Button onClick={() => reload()}>다시 읽기</Button></p>}
+  const chooseEdit = registrationMigrated || (room && 'editRequired' in room)
+  if (chooseEdit || migration) {
+    const approval = migration?.approval
+    return <div className="review-screen" role="region" aria-label="방 편집">
+      <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name}
+        status={migrationMaterials?.length ? { word: roomMaterialNotice(migrationMaterials), wrap: true } : undefined}
+        actions={approval && !chooseEdit && <Button disabled={migrating}
+          onClick={() => void migrateRegistration(approval, false)}>등록 기록 이전만</Button>}
+        primary={chooseEdit
+          ? <Button variant="primary" onClick={() => reload('', true)}>방 편집 열기</Button>
+          : approval && <Button variant="primary" disabled={migrating}
+            onClick={() => void migrateRegistration(approval, true)}>등록 기록 옮기고 편집하기</Button>} />
+      {tabs && <ViewBar>{tabs}</ViewBar>}
+      <div className="room-message">
+        {chooseEdit ? <p role="status">등록 기록을 옮겼습니다. ‘방 편집 열기’를 누르면 작업 배치를 새 형식으로 바꿉니다.</p> : migration && <>
+          <p>이 방을 고치려면 등록 기록을 새 형식으로 옮겨야 합니다. 게임 파일은 그대로입니다.</p>
+          {!!migrationMaterials?.length && <p>기록을 옮긴 뒤 방 편집에서 ‘게임에 다시 넣기’를 눌러 주세요.</p>}
+          <p className="caption">{migration.dir}</p>
+          <ul>{migration.files.map(({ path, detail }) => <li key={path}><code>{path}</code> · {detail}</li>)}</ul>
+          {problem?.attempt === attempt && <p role="alert">{problem.message} <Button onClick={() => reload()}>다시 읽기</Button></p>}
+        </>}
+      </div>
     </div>
-  </div>
+  }
   if (editable) return <RoomWork key={`${attempt}:${recovery?.generation ?? 0}`} {...props}
     loaded={recovery?.room ?? editable} reloadNotice={reloadNotice} onReload={reload} onRecover={recover} onRoomCreated={props.onRoomCreated ?? setCreated} />
   return <div className="review-screen" role="region" aria-label="방 편집">
@@ -275,14 +289,19 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const heightTiles = useMemo(() => stageMap.version === 3 ? heightTileSurfaces(stageMap) : [], [stageMap])
   const passage = useMemo(() => map.version === 3 ? heightGrid(map) : null, [map])
   const reachability = useMemo(() => {
-    if (!passage) return null
+    if (map.view !== 'quarter') return null
     const players = map.actors.filter(({ tag }) => tag === 'player')
     const starts = players.flatMap(({ at }) => {
       const cell = mapCellAt(map, ...at)
       return cell ? [cell] : []
     })
     const sources = players.length ? starts : map.exits.map(({ cell }) => cell)
-    return { players: players.length > 0, available: sources.length > 0, cells: sources.length ? passage.unreachable(sources) : [] }
+    const cells = sources.length ? unreachableWalkCells(map, sources, passage?.edge) : []
+    const start = players.length ? 'player 자리' : '출구'
+    const warning = cells.length ? `${start}에서 갈 수 없는 걸음 칸 ${cells.length}개 · ${cells.slice(0, 8).map(cellLabel).join(', ')}${cells.length > 8 ? ' 외' : ''}` : ''
+    const message = !sources.length ? 'player 자리나 출구를 놓으면 갈 수 없는 곳을 보여 줍니다.'
+      : warning || `${start}에서 모든 걸음 칸에 갈 수 있습니다.`
+    return { cells, warning, message }
   }, [map, passage])
   const closedEdges = useMemo(() => passage?.closedEdges() ?? noEdges, [passage])
   const stair = map.version === 3 && directionCell ? map.stairs.find(({ cell }) => cell.join() === directionCell.join()) : undefined
@@ -1085,6 +1104,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
 
   const needsPassCheck = !!map.passCheck
+  const passNotice = reachability?.warning || (needsPassCheck ? '걸을 수 있는 칸을 확인하세요.' : '')
   const passHintId = useId()
   const stageHintId = useId()
   const publishTitleId = useId()
@@ -1118,15 +1138,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : materialChanges.length ? { word: roomMaterialNotice(materialChanges), wrap: true }
           : { word: gameState, rest: gameDifference, wrap: !!gameDifference }}
       actions={<>{actions}{registered && !actions && <Button disabled={locked || saving} onClick={() => setCreatingRoom(!creatingRoom)}>이 방으로 새 방</Button>}<div className="room-publish">
-        {(compatibilityNotice || needsPassCheck || materialIssues.length > 0) && <div className="room-publish-notes" tabIndex={0}>
+        {(passNotice || compatibilityNotice || materialIssues.length > 0) && <div className="room-publish-notes" tabIndex={0}>
+          {passNotice && <p className="caption" id={passHintId}>{passNotice}</p>}
           {compatibilityNotice && <p className="caption" id={compatibilityId}>{compatibilityNotice}</p>}
-          {needsPassCheck && <p className="caption" id={passHintId}>걸을 수 있는 칸을 확인하세요.</p>}
           {materialIssues.length > 0 && <div id={materialsId}>{materialIssues.map(({ name, message, pending }) =>
             <p className="caption" key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>}
         </div>}
-        {needsPassCheck && <Button disabled={locked || saving} onClick={confirmPass}>통행 확인</Button>}
+        {needsPassCheck && <Button disabled={locked || saving} aria-describedby={passHintId} onClick={confirmPass}>통행 확인</Button>}
         <Button ref={publishButton} disabled={locked || saving || needsPassCheck || materialIssues.length > 0 || !!heightRegistrationProblem}
-          aria-describedby={[heightRegistrationProblem && compatibilityId, needsPassCheck && passHintId,
+          aria-describedby={[heightRegistrationProblem && compatibilityId, passNotice && passHintId,
             materialIssues.length > 0 && materialsId, !heightRegistrationProblem && compatibilityNotice && compatibilityId].filter(Boolean).join(' ') || undefined}
           onClick={() => publishDialog.current?.showModal()}>{publishLabel}</Button>
       </div></>} />
@@ -1332,7 +1352,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   updatePlacement({ ...current, stairs: current.stairs.map((entry) => entry.cell.join() === stair.cell.join() ? { ...entry, up } : entry) })
                 }}>{up === 'N' ? '↗ 북향' : '↖ 서향'}</Button>)}
             </div>}
-            {reachability && <HeightReachability {...reachability} />}
+            {reachability && <p className="room-tool-hint" role="status">{reachability.message}</p>}
           </> : tool === 'terrain' ? <>
           <h2>지형</h2>
           {canShuffleGround && <Button onClick={() => edit({ ...map, seed: (map.seed + 1) >>> 0 })}>바닥 무늬 다시 섞기</Button>}
@@ -1375,6 +1395,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <h2>통행 붓</h2>
           {passOptions.map((option) => <Button key={option} aria-pressed={pass === option} onClick={() => setPass(option)}>{passLabels[option]}</Button>)}
           <Button aria-pressed={pass === 'default'} onClick={() => setPass('default')}>기본 통행</Button>
+          {reachability && <p className="room-tool-hint" role="status">{reachability.message}</p>}
         </>}
         {wallFallbacks.length > 0 && <div className="room-wall-fallbacks">
           <Button aria-pressed={showWallFallbacks} aria-describedby={showWallFallbacks ? fallbackHintId : undefined}
@@ -1422,7 +1443,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 <span className="room-height-guide-label">기준 키 {referenceHeight}px</span>
               </span>}
               <RoomOverlay map={stageMap} zoom={zoom} above={above} showPass={showPass} heightLabels={tool === 'height' ? map : null}
-                heightTiles={heightTiles} closedEdges={closedEdges} unreachable={reachability?.available && (tool === 'height' || showPass) ? reachability.cells : null} tabIndex={0}
+                heightTiles={heightTiles} closedEdges={closedEdges} unreachable={reachability && (tool === 'height' || showPass) ? reachability.cells : null} tabIndex={0}
                 aria-describedby={stageHintId} onKeyDown={stageKeys}
                 onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) setKeyboardCell(hover ?? [0, 0]) }}
                 onBlur={() => setKeyboardCell(null)}
@@ -1613,14 +1634,6 @@ function CellOutline({ map, cell, zoom, className }: { map: RoomPlacement; cell:
   const [x, y] = mapCellPosition(map, ...cell)
   return <span className={`${className}${map.view === 'quarter' ? ' diamond' : ''}`}
     style={{ left: x * zoom, top: (y - heightCellRise(map, cell)) * zoom, width: map.tileSize * zoom, height: mapTileHeight(map) * zoom }} />
-}
-
-function HeightReachability({ players, available, cells }: { players: boolean; available: boolean; cells: Point[] }) {
-  if (!available) return <p className="room-tool-hint">player 자리나 출구를 놓으면 갈 수 없는 곳을 보여 줍니다.</p>
-  const start = players ? 'player 자리' : '출구'
-  return <p className="room-tool-hint" role="status">{cells.length
-    ? <>{start}에서 갈 수 없는 걸음 칸 {cells.length}개 · {cells.slice(0, 8).map(cellLabel).join(', ')}{cells.length > 8 && ' 외'}</>
-    : `${start}에서 모든 걸음 칸에 갈 수 있습니다.`}</p>
 }
 
 function RoomOverlay({ map, zoom, above, showPass, heightLabels, heightTiles, closedEdges, unreachable, ...handlers }: {

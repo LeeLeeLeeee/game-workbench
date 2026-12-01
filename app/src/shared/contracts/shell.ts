@@ -1,4 +1,4 @@
-import type { AgentSettings } from '../agents'
+import type { AgentSettings, AgentTarget } from '../agents'
 import type { CombatView } from '../combat'
 import type { AssetJudgment } from './assets'
 import type { GymJudgment } from './gym'
@@ -41,6 +41,8 @@ export interface GameEntry {
   path: string
   /** `config/name` from project.godot, else folder name. */
   name: string
+  /** Name chosen for the Workbench game list. */
+  displayName?: string
   /** Per-game Godot override; null → AppConfig.godotPath. */
   godotPath: string | null
 }
@@ -97,6 +99,7 @@ export interface GameView {
   pathExists: boolean
   /** Sidebar count chip (남은 일); 0 → no chip. */
   attention: number
+  activeAgentTargets: AgentTarget[]
   /** `addons/gym/plugin.cfg` exists and project.godot has the `Gym` autoload. */
   addonPresent: boolean
   /** VERSION from the game's copy of addons/gym/gym.gd; null when absent. */

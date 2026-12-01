@@ -570,6 +570,44 @@ test('keeps or backs up a room map edited in the game before republishing', asyn
   expect(readFileSync(join(game, backup), 'utf8')).toBe(editedBytes)
 })
 
+test('migrates a room registration without upgrading the working layout until editing', async () => {
+  test.skip(Boolean(missingInkArchive), missingInkArchive)
+  const name = 'archive_room'
+  const maker = join(game, 'art/make', name)
+  const installed = registeredRoomPath(game, name)
+  copyV1RegistrationGame('ink-archive', game, name,
+    [`art/make/${name}`, 'art/make/archive_tiles', 'assets/characters', 'palettes', '.workbench/settings.json'])
+  const placement = join(maker, '05-map/placement.json')
+  const before = readFileSync(placement)
+  expect(JSON.parse(before.toString()).version ?? 1).toBe(1)
+  const originals = ['map.json', 'map-preview.png', '05-map/placement.json'].map(path => [join(installed, path), readFileSync(join(installed, path))] as const)
+
+  await restart()
+  await card('make', name).click()
+  await roomButton('등록 기록 이전만').click()
+  await expect(room().getByRole('status')).toContainText('등록 기록을 옮겼습니다')
+  expect(existsSync(join(maker, 'registered-v2.json'))).toBe(true)
+  expect(readFileSync(placement)).toEqual(before)
+  for (const [path, bytes] of originals) expect(readFileSync(path), path).toEqual(bytes)
+
+  await list()
+  await expect(card('registered', name)).toContainText('작업 파일 있음')
+  await card('registered', name).click()
+  await expect(roomButton('방 편집 열기')).toBeVisible()
+  expect(readFileSync(placement)).toEqual(before)
+
+  await restart()
+  await list()
+  await card('registered', name).click()
+  await expect(roomButton('방 편집 열기')).toBeVisible()
+  expect(readFileSync(placement)).toEqual(before)
+
+  await roomButton('방 편집 열기').click()
+  await expect(roomCanvas()).toBeVisible()
+  expect(readPlacement(game, name).version).toBe(2)
+  for (const [path, bytes] of originals) expect(readFileSync(path), path).toEqual(bytes)
+})
+
 test('keeps the legacy room preview and protects rooms without a registration record', async () => {
   await openLegacy()
   await expect(republish()).toBeDisabled()
@@ -1362,8 +1400,18 @@ test('paints room height and stairs and validates the whole room in either edit 
   expect(wallDraft().exits).toEqual([])
   await click([1.5, 1.5])
   await expect.poll(() => wallDraft().exits[0]?.cell).toEqual([1, 1])
+  const unreachable = /출구에서 갈 수 없는 걸음 칸 1개 · \(3, 2\)/
   await roomButton('높이').click()
-  await expect(room().getByText(/출구에서 갈 수 없는 걸음 칸 1개 · \(3, 2\)/)).toBeVisible()
+  await expect(room().locator('.room-tool-hint').getByText(unreachable)).toBeVisible()
+  await roomButton('통행').click()
+  await expect(room().locator('.room-tool-hint').getByText(unreachable)).toBeVisible()
+
+  expect(wallDraft().passCheck).toBeUndefined()
+  await list()
+  await openWallRoom()
+  await expect(roomButton('놓기')).toHaveAttribute('aria-pressed', 'true')
+  await expect(republish().locator('..').getByText(unreachable)).toBeVisible()
+  await expect(republish()).toHaveAccessibleDescription(unreachable)
 
   await roomButton('벽').click()
   await flat.check()

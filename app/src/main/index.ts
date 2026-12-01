@@ -109,7 +109,7 @@ app.whenReady().then(() => {
   })
   process.on('exit', () => agents.killAll())
   // The game list at start and after each change: the Aseprite bridge hosts, then the file watchers.
-  registerConfigIpc(ctx, agents.reviewCount, (games) => { syncAsepriteHosts(games); syncWatchers(games) })
+  registerConfigIpc(ctx, agents, (games) => { syncAsepriteHosts(games); syncWatchers(games) })
   registerAssetsIpc(agents)
   registerGymIpc(ctx, agents)
   registerMakerIpc(agents, ctx)

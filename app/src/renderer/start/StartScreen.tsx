@@ -18,7 +18,7 @@ export function StartScreen({ problem, onAdd }: { problem: string | null; onAdd:
           <span>
             <span className="mono start-file">project.godot</span>가 있는 폴더를 고르면 그 안의 에셋과 검사 장면을 찾습니다.
           </span>
-          <span>나머지 설정은 비워 둘 수 있습니다.</span>
+          <span>빈 폴더를 고르면 새 Godot 프로젝트를 만듭니다.</span>
         </p>
         <Button variant="primary" className="start-cta" icon={<Icon name="plus" />} onClick={onAdd}>
           게임 폴더 추가
