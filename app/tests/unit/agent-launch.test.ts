@@ -2,10 +2,23 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import { agentEnv, locateAgent } from '../../src/main/agents/executable'
 import { agentScopeEnv, claudeArgs, claudeCommand, claudeRuleProblem, claudeRules, claudeRunArgs, codexArgs, codexCommand, codexRunArgs, GYM_COMMANDS, PROGRAM_DEFAULT } from '../../src/main/agents/launch'
 import { makeLaunch } from '../../src/main/maker/commands'
+
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>()
+  const installedAgents = new Set(['/opt/homebrew/bin', '/usr/local/bin']
+    .flatMap((dir) => ['claude', 'codex'].map((agent) => `${dir}/${agent}`)))
+  return {
+    ...fs,
+    statSync: (path: Parameters<typeof fs.statSync>[0]) => {
+      if (typeof path === 'string' && installedAgents.has(path)) throw new Error('Agent absent in the test environment')
+      return fs.statSync(path)
+    }
+  }
+})
 
 // Parse only: the shell receives the copied command's words without running any agent.
 const words = (command: string): string[] => execFileSync('/bin/sh', ['-c', `set -- ${command}; printf '%s\\0' "$@"`], { encoding: 'utf8' }).split('\0').slice(0, -1)
@@ -90,13 +103,15 @@ describe('finding the agent CLI', () => {
   })
 
   it('searches the app PATH, then the login shell PATH, then nvm folders', () => {
-    const fromShell = bin(join(root, 'shell-bin'), 'codex')
-    expect(locateAgent('codex', null, { env: '/usr/bin', shell: join(root, 'shell-bin'), home: root }).path).toBe(fromShell)
-    const fromNvm = bin(join(root, '.nvm', 'versions', 'node', 'v22.12.0', 'bin'), 'claude')
-    bin(join(root, '.nvm', 'versions', 'node', 'v9.0.0', 'bin'), 'claude')
-    // The usual machine folders come before nvm's: a claude installed there (Homebrew) is found first on this computer.
-    const machine = ['/opt/homebrew/bin/claude', '/usr/local/bin/claude'].find((f) => existsSync(f))
-    expect(locateAgent('claude', null, { env: '/usr/bin', shell: null, home: root }).path).toBe(machine ?? fromNvm)
+    const env = join(root, 'app-bin')
+    const shell = join(root, 'shell-bin')
+    const fromApp = bin(env, 'codex')
+    const fromShell = bin(shell, 'codex')
+    const fromNvm = bin(join(root, '.nvm', 'versions', 'node', 'v22.12.0', 'bin'), 'codex')
+    bin(join(root, '.nvm', 'versions', 'node', 'v9.0.0', 'bin'), 'codex')
+    expect(locateAgent('codex', null, { env, shell, home: root }).path).toBe(fromApp)
+    expect(locateAgent('codex', null, { env: '', shell, home: root }).path).toBe(fromShell)
+    expect(locateAgent('codex', null, { env: '', shell: null, home: root }).path).toBe(fromNvm)
     expect(locateAgent('codex', '  ', { env: '', shell: null, home: join(root, 'nobody') })).toEqual({
       path: null, problem: 'Codex(codex)를 찾지 못했습니다. 설치했다면 설정에서 실행 파일 경로를 지정하세요.'
     })

@@ -126,15 +126,16 @@ test('reference, per-frame intent and transitions stay in sync without clipping 
   const current = player.getByRole('img', { name: /6번 프레임/ })
   await expect(reference).toBeVisible()
 
-  for (const width of [1440, 1100, 1920]) {
+  for (const [width, scalesAtWidth] of [[1440, [1, 2, 3]], [1100, [1, 2]], [1920, [2, 3, 4]]] as const) {
     await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(size, 960), width)
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width)
-    const scales = player.getByRole('group', { name: '배율' }).getByRole('button')
-    const labels = await scales.allTextContents()
-    for (const label of labels) {
-      await scales.filter({ hasText: label }).click()
-      await expect(scales.filter({ hasText: label })).toHaveAttribute('aria-pressed', 'true')
-      const scale = Number.parseInt(label, 10)
+    const scales = player.getByRole('group', { name: '배율' })
+    // The stage's ResizeObserver updates the scale buttons after innerWidth changes.
+    await expect(scales.getByRole('button')).toHaveText(scalesAtWidth.map((scale) => `${scale}배`))
+    for (const scale of scalesAtWidth) {
+      const button = scales.getByRole('button', { name: `${scale}배`, exact: true })
+      await button.click()
+      await expect(button).toHaveAttribute('aria-pressed', 'true')
       const stage = await player.locator('.as-stage').boundingBox()
       const a = await current.boundingBox()
       const b = await reference.boundingBox()
