@@ -541,7 +541,7 @@ describe.skipIf(skipUnlessRegistrationGames('ember-miner'))('wick_hero character
 })
 
 
-describe.skipIf(skipUnlessRegistrationGames('ink-archive', 'ember-miner'))('restoring and copying revised characters', () => {
+describe.skipIf(skipUnlessRegistrationGames('ember-miner'))('restoring and copying revised characters', () => {
   const stage = '06-parts'
   const basis = stage + '/recompose.png'
   const editor = stage + '/wick_hero.aseprite'
@@ -851,7 +851,7 @@ status.archive(d, '06-parts', status.read_status(d)['steps']['06-parts'], {})`, 
     expect(f.restore()).toMatchObject({ ok: true })
   }, 20_000)
 
-  it('reserves the name of an interrupted install even when its maker and game folders are absent', () => {
+  it.skipIf(skipUnlessRegistrationGames('ink-archive'))('reserves the name of an interrupted install even when its maker and game folders are absent', () => {
     const f = revisedWick()
     changePixel(join(f.production, basis))
     const name = 'archive_hero'

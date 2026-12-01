@@ -27,9 +27,8 @@ afterEach(() => {
 function fixture(name = asset, gameName: RegistrationGame = 'ink-archive') {
   const game = mkdtempSync(join(tmpdir(), 'wb-map-registration-'))
   copies.push(game)
-  const tiles = gameName === 'ink-archive' ? 'archive_tiles' : 'mine_tiles16'
   copyV1RegistrationGame(gameName, game, name, [
-    'art/make/' + name, 'art/make/' + tiles, 'assets/characters', 'palettes', '.workbench/settings.json'
+    'art/make', 'assets/characters', 'palettes', '.workbench/settings.json'
   ])
   const roomDir = join(game, 'assets/characters', name)
   cpSync(roomDir, join(game, 'assets/characters/next_room'), { recursive: true })
@@ -76,7 +75,9 @@ function revise(game: string, previewWidth = 448, makerDir = maker) {
   writeFileSync(statusPath, JSON.stringify(status))
 }
 
-it.skipIf(skipUnlessRegistrationGames('ink-archive', 'ember-miner'))('requires approval before the first v1 migration of an already registered room', () => {
+const room = it.skipIf(skipUnlessRegistrationGames('ink-archive'))
+
+room('requires approval before the first v1 migration of an already registered room', () => {
   const game = fixture()
   const before = snapshot(game)
   expect(registerMake(game, asset)).toMatchObject({ ok: false, message: expect.stringContaining('승인') })
@@ -85,7 +86,6 @@ it.skipIf(skipUnlessRegistrationGames('ink-archive', 'ember-miner'))('requires a
   expect(existsSync(join(game, dest, 'map-ground.png'))).toBe(false)
 })
 
-const room = it.skipIf(skipUnlessRegistrationGames('ink-archive', 'ember-miner'))
 const record = (game: string) => readV2(game, maker, asset)
 const registration = (game: string) => registrationPreview(game, asset)
 const task = (game: string) => makeEntries('g', game, () => null, new Date().toISOString(), false, () => null)
@@ -343,29 +343,33 @@ room.each(['generated/rooms', 'generated/rooms/test'])('rejects the generated sc
   expect(snapshot(game)).toEqual(before)
 })
 
-room.each([['ink-archive', asset], ['ember-miner', 'mine_room']] as const)('migrates a v1 room from a proven archived attempt in %s', (gameName, name) => {
-  const game = fixture(name, gameName)
-  archiveV1Attempt(game, true, name)
-  const before = snapshot(game)
-  const preview = registrationPreview(game, name)
-  expect(preview).toMatchObject({ state: 'migrate', approval: expect.any(String), files: [
-    { path: 'map.json', detail: expect.stringMatching(/보관본.*_attempt-/) },
-    { path: 'map-preview.png', detail: expect.stringMatching(/보관본.*_attempt-/) }
-  ] })
-  const todo = makeEntries('g', game, () => null, new Date().toISOString(), false, () => null).find(entry => entry.char === name)
-  expect(todo?.item).toMatchObject({ group: 'review', task: expect.stringContaining('이전') })
-  expect(registerMake(game, name)).toMatchObject({ ok: false, message: expect.stringContaining('승인') })
-  expect(registerMake(game, name, { approval: preview?.approval })).toEqual({ ok: true })
-  const { ['assets/characters/' + name + '/.workbench-registration']: marker, ...after } = snapshot(game)
-  expect(marker).toBeDefined()
-  expect(after).toEqual(before)
-  expect(registrationPreview(game, name)?.state).toBe('update')
-  expect(registerMake(game, name)).toEqual({ ok: true })
-  expect(registrationPreview(game, name)?.state).toBe('current')
-})
+for (const [gameName, name, tileset, displayName] of [
+  ['ink-archive', asset, 'archive_tiles', '서고 타일'],
+  ['ember-miner', 'mine_room', 'mine_tiles16', '갱도 타일 16']
+] as const) {
+  const legacyRoom = it.skipIf(skipUnlessRegistrationGames(gameName))
+  legacyRoom(`migrates a v1 room from a proven archived attempt in ${gameName}`, () => {
+    const game = fixture(name, gameName)
+    archiveV1Attempt(game, true, name)
+    const before = snapshot(game)
+    const preview = registrationPreview(game, name)
+    expect(preview).toMatchObject({ state: 'migrate', approval: expect.any(String), files: [
+      { path: 'map.json', detail: expect.stringMatching(/보관본.*_attempt-/) },
+      { path: 'map-preview.png', detail: expect.stringMatching(/보관본.*_attempt-/) }
+    ] })
+    const todo = makeEntries('g', game, () => null, new Date().toISOString(), false, () => null).find(entry => entry.char === name)
+    expect(todo?.item).toMatchObject({ group: 'review', task: expect.stringContaining('이전') })
+    expect(registerMake(game, name)).toMatchObject({ ok: false, message: expect.stringContaining('승인') })
+    expect(registerMake(game, name, { approval: preview?.approval })).toEqual({ ok: true })
+    const { ['assets/characters/' + name + '/.workbench-registration']: marker, ...after } = snapshot(game)
+    expect(marker).toBeDefined()
+    expect(after).toEqual(before)
+    expect(registrationPreview(game, name)?.state).toBe('update')
+    expect(registerMake(game, name)).toEqual({ ok: true })
+    expect(registrationPreview(game, name)?.state).toBe('current')
+  })
 
-room.each([['ink-archive', asset, 'archive_tiles', '서고 타일'], ['ember-miner', 'mine_room', 'mine_tiles16', '갱도 타일 16']] as const)(
-  'reports a reinstalled tileset for the legacy room in %s, including after migration', (gameName, name, tileset, displayName) => {
+  legacyRoom(`reports a reinstalled tileset for the legacy room in ${gameName}, including after migration`, () => {
     const game = fixture(name, gameName)
     const tilesetRecord = join(game, 'art/make', tileset, 'registered.json')
     const manifest = join(game, 'assets/characters', tileset, 'asset.json')
@@ -386,8 +390,8 @@ room.each([['ink-archive', asset, 'archive_tiles', '서고 타일'], ['ember-min
     expect(openRoom(game, name)).toMatchObject({ changedMaterials: changes })
     expect(roomTodo()).toContain(notice)
     expect(card()).toContain(notice)
-  }
-)
+  })
+}
 
 room('keeps archived files that match in name and bytes without evidence of the v1 attempt unowned', () => {
   const game = fixture()

@@ -7,6 +7,9 @@ import { agentEnv, locateAgent } from '../../src/main/agents/executable'
 import { agentScopeEnv, claudeArgs, claudeCommand, claudeRuleProblem, claudeRules, claudeRunArgs, codexArgs, codexCommand, codexRunArgs, GYM_COMMANDS, PROGRAM_DEFAULT } from '../../src/main/agents/launch'
 import { makeLaunch } from '../../src/main/maker/commands'
 
+const homebrew = vi.hoisted(() => ({ executable: null as string | null }))
+const homebrewClaude = '/opt/homebrew/bin/claude'
+
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof import('node:fs')>()
   const installedAgents = new Set(['/opt/homebrew/bin', '/usr/local/bin']
@@ -14,9 +17,12 @@ vi.mock('node:fs', async (importOriginal) => {
   return {
     ...fs,
     statSync: (path: Parameters<typeof fs.statSync>[0]) => {
+      if (path === homebrewClaude && homebrew.executable) return fs.statSync(homebrew.executable)
       if (typeof path === 'string' && installedAgents.has(path)) throw new Error('Agent absent in the test environment')
       return fs.statSync(path)
-    }
+    },
+    accessSync: (path: Parameters<typeof fs.accessSync>[0], mode?: number) =>
+      fs.accessSync(path === homebrewClaude && homebrew.executable ? homebrew.executable : path, mode)
   }
 })
 
@@ -115,6 +121,19 @@ describe('finding the agent CLI', () => {
     expect(locateAgent('codex', '  ', { env: '', shell: null, home: join(root, 'nobody') })).toEqual({
       path: null, problem: 'Codex(codex)를 찾지 못했습니다. 설치했다면 설정에서 실행 파일 경로를 지정하세요.'
     })
+  })
+
+  it('prefers a Homebrew agent to an agent installed through nvm', () => {
+    const home = join(root, 'brew-and-nvm')
+    const fromNvm = bin(join(home, '.nvm', 'versions', 'node', 'v22.12.0', 'bin'), 'claude')
+    const paths = { env: '', shell: null, home }
+    expect(locateAgent('claude', null, paths).path).toBe(fromNvm)
+    homebrew.executable = bin(join(home, 'brew-bin'), 'claude')
+    try {
+      expect(locateAgent('claude', null, paths).path).toBe(homebrewClaude)
+    } finally {
+      homebrew.executable = null
+    }
   })
 
   it('starts the agent with the terminal PATH first, its own folder last, and without a parent Claude Code session', async () => {

@@ -61,8 +61,8 @@ func _initialize() -> void:
   return JSON.parse(result!.slice('RESULT='.length)) as Record<string, string | null>
 }
 
-it.skipIf(skipUnlessRegistrationGames('ink-archive', 'ember-miner')).each(games)(
-  '$name migrates eight v1 registrations, publishes a changed texture and exports its macOS PCK', ({ name, assets, material }) => {
+for (const { name, assets, material } of games) {
+  it.skipIf(skipUnlessRegistrationGames(name))(`${name} migrates eight v1 registrations, publishes a changed texture and exports its macOS PCK`, () => {
     const scratch = mkdtempSync(join(tmpdir(), `wb-registration-${name}-`))
     try {
       const game = join(scratch, name)
@@ -144,5 +144,5 @@ it.skipIf(skipUnlessRegistrationGames('ink-archive', 'ember-miner')).each(games)
     } finally {
       rmSync(scratch, { recursive: true, force: true })
     }
-  }
-)
+  })
+}

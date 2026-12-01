@@ -242,7 +242,11 @@ describe('agent runner', () => {
       host.kill('SIGKILL')
       if (existsSync(argsFile)) {
         const { pid } = JSON.parse(readFileSync(argsFile, 'utf8')) as { pid: number }
-        if (alive(pid)) process.kill(-pid, 'SIGKILL')
+        try {
+          process.kill(-pid, 'SIGKILL')
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
+        }
       }
     }
   })

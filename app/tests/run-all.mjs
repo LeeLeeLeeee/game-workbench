@@ -19,7 +19,7 @@ function readVitest(path) {
 function readPlaywright(path) {
   const { stats, errors } = readJson(path)
   if (errors.length) console.error(`E2E 시험 밖 오류 ${errors.length}건`)
-  return [stats.expected + stats.flaky, stats.unexpected, stats.skipped]
+  return [stats.expected, stats.unexpected + stats.flaky, stats.skipped]
 }
 
 function readPytest(path) {

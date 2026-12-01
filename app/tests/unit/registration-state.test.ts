@@ -163,7 +163,7 @@ it.skipIf(!process.env.WB_D1_OLD_TRANSFER || skipUnlessRegistrationGames('ember-
   for (const [id, finalStep, imports] of [
     ['ore_cart', '05-prop', []],
     ['mine_tiles16', '05-tileset', ['lower.png.import', 'tiles.png.import']],
-    ['rock_crab', '04-touch', ['base.png.import']]
+    ['rock_crab', '04-touch', ['unlisted.png.import']]
   ] as const) {
     const folder = 'art/make/' + id
     const path = 'assets/characters/' + id
@@ -171,6 +171,16 @@ it.skipIf(!process.env.WB_D1_OLD_TRANSFER || skipUnlessRegistrationGames('ember-
     copyV1RegistrationGame('ember-miner', copy, id, ['.workbench', 'palettes', folder, path])
     // Godot generates these local sidecars, so they are not in the pinned game commit.
     for (const file of imports) put(`${path}/${finalStep}/${file}`, '; Godot import sidecar\n', copy)
+    const v1Path = `${folder}/registered.json`
+    const v1 = JSON.parse(readFileSync(join(copy, v1Path), 'utf8')) as { files: Record<string, string> }
+    if (id === 'rock_crab') {
+      const listed = 'base.png.import'
+      const bytes = '; Godot import sidecar already recorded by v1\n'
+      put(`${path}/${finalStep}/${listed}`, bytes, copy)
+      put(`${folder}/${finalStep}/${listed}`, bytes, copy)
+      v1.files[listed] = sha256(bytes)
+      put(v1Path, v1, copy)
+    }
     const preview = previewLegacyRegistration(copy, folder, id, path)
     expect(preview.issues).toEqual([])
     const files = Object.fromEntries(preview.files.flatMap(file => file.state === 'adopt' ? [[file.path, file.record]] : []))
@@ -179,8 +189,7 @@ it.skipIf(!process.env.WB_D1_OLD_TRANSFER || skipUnlessRegistrationGames('ember-
     put(record, v2, copy)
     put(path + '/.workbench-registration', marker, copy)
     const before = readFileSync(join(copy, record))
-    const v1 = JSON.parse(readFileSync(join(copy, folder, 'registered.json'), 'utf8')) as typeof legacy
-    const extras = snapshot(join(copy, path, finalStep)).filter(([name, type]) => type !== 'directory' && name.endsWith('.import') && !(`${finalStep}/${name}` in v1.files))
+    const extras = snapshot(join(copy, path, finalStep)).filter(([name, type]) => type !== 'directory' && name.endsWith('.import') && !(name in v1.files))
     expect(extras.map(([name]) => name)).toEqual(imports)
     const oldResult = old.registerMake(copy, id)
     expect(oldResult.ok, oldResult.ok ? undefined : oldResult.message).toBe(true)
