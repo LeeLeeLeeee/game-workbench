@@ -301,7 +301,9 @@ it('preserves v1 pass confirmation while moving a prop and reading the room agai
   const before = readFileSync(join(registeredRoomPath(game, legacyRoom), 'map.json'))
   const session = randomUUID()
   const { placement, revision } = openRoom(game, legacyRoom)
-  expect(placement.pass.every((row) => /^\.+$/.test(row))).toBe(true)
+  const prop = placement.props[0]
+  expect(placement.terrains.every((terrain) => terrain.pass === 'walk')).toBe(true)
+  expect(placement.pass[prop.y][prop.x]).toBe('#')
   expect(placement.passCheck).toBe('needed')
   expect(publishRoom(game, legacyRoom, revision)).toMatchObject({ ok: false, message: '지형의 통행을 먼저 확인하세요.' })
   placement.props[0].x = 2
@@ -1190,6 +1192,31 @@ function raisedRoom(map: RoomPlacement, x = 2, y = 2) {
   }
 }
 
+it('restores default prop passage when moving a legacy map or opening an unchecked migration', () => {
+  const moved = openRoom(game, legacyRoom).placement
+  const prop = moved.props[0]
+  expect(prop).toBeDefined()
+  expect(prop.pass).toBeUndefined()
+  expect(moved.pass[prop.y][prop.x]).toBe('#')
+
+  const path = placementPath(game, legacyRoom)
+  const oldMigration = { ...moved, terrainMigratedFrom: 'legacy-layout',
+    props: moved.props.map((item) => ({ ...item, pass: 'walk' as const })) }
+  const oldPlacement = writeMapOutput(oldMigration, {})
+  expect(oldPlacement.pass[prop.y][prop.x]).toBe('.')
+  writeJsonAtomic(path, oldPlacement)
+  const fixed = openRoom(game, legacyRoom)
+  expect(fixed.placement.passCheck).toBe('needed')
+  expect(fixed.placement.props[0].pass).toBeUndefined()
+  expect(fixed.placement.pass[prop.y][prop.x]).toBe('#')
+  expect(readPlacement(game, legacyRoom).pass[prop.y][prop.x]).toBe('#')
+  expect(openRoom(game, legacyRoom).revision).toBe(fixed.revision)
+
+  writeJsonAtomic(path, { ...oldPlacement, passCheck: undefined })
+  expect(openRoom(game, legacyRoom).placement.props[0].pass).toBe('walk')
+  expect(readPlacement(game, legacyRoom).pass[prop.y][prop.x]).toBe('.')
+})
+
 it('keeps legacy walk confirmation, stable v2 bytes and a v3 layout across a floor paint', () => {
   expect(openRoom(game, legacyRoom).placement.passCheck).toBe('needed')
   copyWallRoom(resolve('.'), game, true)
@@ -1399,6 +1426,50 @@ it('explains why an installed layout with a different size cannot be opened', ()
   expect(() => viewRoom(game, name, undefined, undefined, undefined, { revision: pending.layoutChoice.revision, source: 'installed' }))
     .toThrow(pending.layoutChoice.installedProblem)
   expect(existsSync(work)).toBe(false)
+})
+
+it('publishes a height-only edit with permission and records the height-face material', () => {
+  copyWallRoom(resolve('.'), game, true)
+  const name = 'raised_room'
+  expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
+  const flat = openRoom(game, name)
+  const { passCheck, ...confirmed } = flat.placement
+  const checked = saveRoom(game, name, randomUUID(), flat.revision, confirmed, true)
+  if (!checked.ok) throw new Error(checked.message)
+  expect(publishRoom(game, name, checked.revision)).toMatchObject({ ok: true })
+  const installed = openRoom(game, name)
+  const raised = raisedRoom(installed.placement)
+  const saved = saveRoom(game, name, randomUUID(), installed.revision, raised, false)
+  if (!saved.ok) throw new Error(saved.message)
+  const marker = join(game, 'workbench-map.json')
+  writeJsonAtomic(marker, { version: 1, maps: [2] })
+  expect(publishRoom(game, name, saved.revision)).toMatchObject({ ok: false, message: /맵 3판/ })
+
+  writeJsonAtomic(marker, { version: 1, maps: [2, 3] })
+  expect(openRoom(game, name).inGame).toBe(false)
+  const published = publishRoom(game, name, saved.revision)
+  expect(published, JSON.stringify(published)).toMatchObject({ ok: true, room: { inGame: true } })
+  expect(openRoom(game, name).inGame).toBe(true)
+  const placed = JSON.parse(readFileSync(join(registeredRoomPath(game, name), 'map.json'), 'utf8'))
+  expect(placed).toMatchObject({ version: 3, heightFaces: 'gray_wall', heights: raised.heights })
+  const backup = join(registeredRoomPath(game, name), 'map.json')
+  rmSync(backup)
+  const approval = registrationPreview(game, name)?.approval
+  if (!approval) throw new Error('Expected repair approval for the 3판 output')
+  expect(registerMake(game, name, { approval, beforeWrite: () => rmSync(marker) }))
+    .toMatchObject({ ok: false, message: mapHeightRegistrationMessage })
+  expect(existsSync(backup)).toBe(false)
+  writeJsonAtomic(marker, { version: 1, maps: [3] })
+  const metadata = join(registeredRoomPath(game, 'gray_wall'), 'wall.json')
+  const originalMetadata = readFileSync(metadata, 'utf8')
+  expect(registerMake(game, name, { approval, beforeWrite: () => writeFileSync(metadata, originalMetadata + '\n') }))
+    .toMatchObject({ ok: false, message: expect.stringContaining('방을 다시 그리세요') })
+  expect(existsSync(backup)).toBe(false)
+  writeFileSync(metadata, originalMetadata)
+  expect(registerMake(game, name, { approval })).toMatchObject({ ok: true })
+  expect(openRoom(game, name).inGame).toBe(true)
+  writeFileSync(metadata, readFileSync(metadata, 'utf8') + '\n')
+  expect(openRoom(game, name).changedMaterials).toEqual([{ kind: 'wall', name: 'gray_wall' }])
 })
 
 it('shows only the height registration reason in the task list', () => {

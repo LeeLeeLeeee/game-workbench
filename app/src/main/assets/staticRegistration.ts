@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { inflateSync } from 'node:zlib'
 import { PNG } from 'pngjs'
-import { readMapOutput, mapRegistrationVersionProblem, unsupportedMapVersion, type MapV2 } from '../../shared/maker/map'
+import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
+import { readMapCompatibility } from '../maker/mapCompatibility'
+import { readMapOutput, mapRegistrationVersionProblem, unsupportedMapVersion, type EditableMap, type MapSettings } from '../../shared/maker/map'
 import { readMaterialOutput } from '../../shared/maker/material'
 import { isCollisionBox, isPropFix, propCanvas, propFixProblem, propPoint, type PropSettings } from '../../shared/maker/prop'
 import lightRules from '../../shared/maker/roomLightRules.json'
@@ -25,7 +27,7 @@ import { registrationJsonBytes, type RegistrationTransaction, type RegistrationW
 type PlannedRegistration = {
   preview: MaterialRegistrationPreview
   transaction?: RegistrationTransaction
-  roomOutput?: MapV2 & { materialRevisions?: unknown }
+  roomOutput?: EditableMap & { materialRevisions?: unknown }
 }
 const detail: Record<FileState, string> = {
   add: '추가', replace: '교체', same: '그대로', missing: '누락', 'game-changed': '게임에서 변경',
@@ -236,17 +238,33 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
   return plan
 }
 
-export function readMapRegistrationVersions(game: string, maker: string, dir: string) {
+export function readMapRegistrationVersions(game: string, maker: string, dir: string, settings: MapSettings) {
   const checks = new Map<string, string | null>()
-  for (const path of [maker + '/05-map/placement.json', maker + '/map.json', dir + '/map.json']) {
-    const bytes = registrationBytes(game, path)
+  const compatibility = readMapCompatibility(game)
+  const placement = maker + '/05-map/placement.json'
+  let damagedPlacement = false
+  for (const path of [placement, maker + '/map.json', dir + '/map.json']) {
+    let bytes: Buffer | null
+    try { bytes = registrationBytes(game, path) } catch (error) {
+      if (path !== placement) throw error
+      damagedPlacement = true
+      continue
+    }
     checks.set(path, bytes === null ? null : sha256(bytes))
     if (bytes === null) continue
     let data: unknown
-    try { data = JSON.parse(bytes.toString('utf8')) } catch { continue }
-    const reason = mapRegistrationVersionProblem(data)
-    if (reason) return { checks, reason, nextAction: unsupportedMapVersion(data) ? 'update-workbench' as const : 'preview-height-room' as const }
+    try { data = JSON.parse(bytes.toString('utf8')) } catch {
+      if (path === placement) damagedPlacement = true
+      continue
+    }
+    const reason = mapRegistrationVersionProblem(data, compatibility)
+    if (reason) return { checks, reason,
+      warning: mapCompatibilityWarning(isRecord(data) ? data.version : undefined, compatibility),
+      nextAction: unsupportedMapVersion(data) ? 'update-workbench' as const : 'preview-height-room' as const }
+    if (path === placement && !readMapOutput(data, settings, { allowDuplicateExitCells: true })) damagedPlacement = true
   }
+  if (damagedPlacement) return { checks, reason: '작업 배치 파일(placement.json)을 읽을 수 없습니다. 제작 화면에서 배치를 복구하세요.',
+    nextAction: 'recover-room-placement' as const }
   return { checks }
 }
 
@@ -264,7 +282,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       if (state.journal) return { preview: { ...preview, state: 'recovery-needed', reason: state.reason, journal: state.journal } }
       throw new Error(state.reason)
     }
-    const mapVersions = spec.kind === 'map' ? readMapRegistrationVersions(game, maker, dir) : undefined
+    const mapVersions = spec.kind === 'map' ? readMapRegistrationVersions(game, maker, dir, spec.map) : undefined
     if (mapVersions?.reason) return { preview: { ...preview, reason: mapVersions.reason, nextAction: mapVersions.nextAction } }
     const mapVersionChecks = mapVersions?.checks ?? []
     const previous = 'record' in state ? state.record : undefined
@@ -405,7 +423,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       if (image.width !== width || image.height !== height) throw new Error(`${spriteName}의 크기가 ${spriteInfo}과 다릅니다.`)
       images.set(char, image)
     }
-    let roomMap: MapV2 | undefined
+    let roomMap: EditableMap | undefined
     let legacyMap = false
     let exportedPass: string[] | undefined
     let groundSize: { width: number; height: number } | undefined
@@ -418,11 +436,11 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       }
       images.set('map-preview', previewImage)
       legacyMap = map.version === 1
-      if (legacyMap) {
+      if (map.version === 1) {
         if (destination !== 'existing' || sources.has('map-ground.png')) {
           throw new Error('map-ground.png가 포함된 새 맵을 확정해 주세요.')
         }
-      } else if (map.version === 2) {
+      } else {
         roomMap = map
         exportedPass = map.pass
         const ground = imageAt('map-ground.png')
@@ -521,7 +539,9 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       }
       return { preview, transaction: { maker, record, previousHash, writes, checks, settingsHash, statusHash, makerLayoutHash, destination,
         basisMotionSheets: preview.state === 'update' && writes.some(file => file.path === '기준그림.png') ? basisMotionSheets : undefined },
-        roomOutput: ['new', 'reinstall', 'update'].includes(preview.state) ? roomMap : undefined }
+        roomOutput: ['new', 'reinstall', 'update'].includes(preview.state) ||
+          (roomMap?.version === 3 && preview.state === 'repair' &&
+            writes.some(({ path }) => ['map.json', 'map-ground.png', 'map-preview.png'].includes(path))) ? roomMap : undefined }
     }
     const targetLayout = registrationJson(game, layoutPath)
     const targetMotions = isRecord(targetLayout) && targetLayout.version === 1 && isRecord(targetLayout.motions)
@@ -1030,9 +1050,12 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       try {
         bytes = registrationBytes(game, path)
         working = bytes && JSON.parse(bytes.toString('utf8'))
-      } catch { /* An unreadable placement needs review. */ }
+      } catch { /* The placement may have been damaged since the version check. */ }
       const placement = readMapOutput(working, spec.map)
-      if (placement?.version !== 2 || !isRecord(working) || working.passCheck !== undefined) {
+      if (mapVersions?.checks.get(path) !== (bytes === null ? null : sha256(bytes))) {
+        throw new Error('작업 배치가 바뀌었습니다. 등록 미리보기를 다시 확인하세요.')
+      }
+      if (!placement || placement.version === 1 || !isRecord(working) || working.passCheck !== undefined) {
         return { preview: { ...preview, state: 'blocked', reason: '방 편집에서 지형의 통행 확인을 먼저 마치세요.',
           nextAction: 'review-room-passage' } }
       }

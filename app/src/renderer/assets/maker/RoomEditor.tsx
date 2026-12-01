@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
-import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapHeightRegistrationMessage, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
+import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
+import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapRegistrationVersionProblem, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
@@ -240,6 +241,21 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   onReload: (notice?: string) => void; onRecover: (draft: string, choice?: RoomRecoveryChoice) => Promise<void>
 }) {
   const [initial, setSnapshot] = useState(loaded)
+  const [compatibility, setCompatibility] = useState(() => loaded.mapCompatibility ?? { maps: [] })
+  useEffect(() => {
+    let latest = 0
+    function refresh() {
+      const request = ++latest
+      void window.wb.makerMapCompatibility(gameId).then((next) => {
+        if (request === latest) setCompatibility(next)
+      }).catch(() => undefined)
+    }
+    window.addEventListener('focus', refresh)
+    return () => {
+      latest++
+      window.removeEventListener('focus', refresh)
+    }
+  }, [gameId])
   const [map, setMap] = useState(initial.placement)
   const [tool, setTool] = useState<RoomTool>(initialTool ?? 'place')
   const [terrain, setTerrain] = useState(initial.placement.terrains[0].id)
@@ -966,9 +982,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const recovery = initial.recovery
   const [width, height] = ground.image.width > 0 ? [ground.image.width, ground.image.height] : mapCanvas(settings)
 
-  const hasSceneContent = map.version === 3 || !!(map.props.length + map.actors.length + map.exits.length + wallSprites.length)
   const sceneState = makingScene ? '장면 만드는 중' : sceneFailure ? '장면 만들기 실패 · 다시 시도'
-    : !hasSceneContent && !scene ? `장면을 만들려면 캐릭터, 프롭, 벽, 출구를 놓으세요.${map.view === 'quarter' ? ' 높이를 칠해도 장면을 만들 수 있습니다.' : ''}`
     : !scene ? '장면 없음 · Godot 장면 만들기'
     : sceneChanged ? '배치나 재료가 바뀌었습니다. Godot 장면을 다시 만드세요.' : 'Godot에서 열어 확인하세요.'
   const exit = exitIndex === null ? undefined : map.exits[exitIndex]
@@ -1075,6 +1089,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const publishTitleId = useId()
   const publishCopyId = useId()
   const heightRegistrationId = useId()
+  const compatibilityId = useId()
+  const heightRegistrationProblem = mapRegistrationVersionProblem(map, compatibility)
+  const compatibilityWarning = mapCompatibilityWarning(map.version, compatibility)
   const materialsId = useId()
   const requiredMaterials = roomMapMaterials(initial.settings, map)
   const requiredNames = new Set([...requiredMaterials.tilesets, ...(requiredMaterials.wallSets ?? [])])
@@ -1102,9 +1119,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <Button disabled={locked || saving} onClick={confirmPass}>통행 확인</Button></>}
         {materialIssues.length > 0 && <div id={materialsId}>{materialIssues.map(({ name, message, pending }) =>
           <p className="caption" key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>}
-        {map.version === 3 && <p className="caption" id={heightRegistrationId}>{mapHeightRegistrationMessage}</p>}
-        <Button disabled={locked || saving || needsPassCheck || materialIssues.length > 0 || map.version === 3}
-          aria-describedby={map.version === 3 ? heightRegistrationId : needsPassCheck ? passHintId : materialIssues.length ? materialsId : undefined} onClick={() => publishDialog.current?.showModal()}>{publishLabel}</Button>
+        {heightRegistrationProblem && <p className="caption" id={heightRegistrationId}>{heightRegistrationProblem}</p>}
+        {compatibilityWarning && <p className="caption" id={compatibilityId}>{compatibilityWarning}</p>}
+        <Button disabled={locked || saving || needsPassCheck || materialIssues.length > 0 || !!heightRegistrationProblem}
+          aria-describedby={[heightRegistrationProblem && heightRegistrationId, needsPassCheck && passHintId,
+            materialIssues.length > 0 && materialsId, compatibilityWarning && compatibilityId].filter(Boolean).join(' ') || undefined} onClick={() => publishDialog.current?.showModal()}>{publishLabel}</Button>
       </div></>} />
     <dialog ref={publishDialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={publishTitleId} aria-describedby={publishCopyId}>
       <form onSubmit={(event) => {
@@ -1157,7 +1176,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     <div className="room-scene-actions">
       {scene && <h2>Godot 장면 {scene.version}</h2>}
       <span>{sceneState}</span>
-      <Button variant="primary" disabled={locked || saving || !hasSceneContent} onClick={() => void createScene()}>Godot 장면 만들기</Button>
+      <Button variant="primary" disabled={locked || saving} onClick={() => void createScene()}>Godot 장면 만들기</Button>
       {scene && <>
         <Button disabled={!!sceneOpening} onClick={() => void openScene()}>Godot에서 열기</Button>
         <Button onClick={() => void window.wb.revealInFinder(gameId, scene.path)}>폴더 열기</Button>

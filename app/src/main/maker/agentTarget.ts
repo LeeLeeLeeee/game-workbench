@@ -107,6 +107,10 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   const blocked = (reason: string, next: string): MakeEntry => at({
     ...stopped(target, title, reason, next, run, updatedAt), short: '막힘', blockedReason: reason
   })
+  if (registration?.nextAction === 'recover-room-placement' && registration.reason &&
+      !view.job.steps.some((s) => s.waiting || s.state === 'running' || s.placementRecovery)) {
+    return blocked(registration.reason, '제작 화면에서 배치 복구를 시작하세요')
+  }
   const working = (warning?: string): MakeEntry => {
     const current = activity(run, '에이전트가 작업 중입니다')
     const denials = run?.denied.length ?? 0

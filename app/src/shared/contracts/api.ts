@@ -9,6 +9,7 @@ import type { ExperimentNote, ExperimentRequest } from '../experiments'
 import type { CriteriaPatch, FixEdits, PartMove, PoseFile, PresetFile, SpecOptions } from '../maker/files'
 import type { CameraView, GameMakeFile } from '../maker/kinds'
 import type { MapAssets } from '../maker/map'
+import type { MapCompatibility } from '../maker/mapCompatibility'
 import type { Point } from '../maker/projection'
 import type { RoomSceneResult, RoomDraftResult, RoomLayoutChoice, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomOpen } from '../maker/room'
 import type { Skeleton } from '../maker/skeleton3d'
@@ -115,6 +116,7 @@ export interface AssetsApi {
 export interface MakerApi {
   /** The 만드는 중 group, sorted by name. */
   makerMapAssets(gameId: string): Promise<MapAssets>
+  makerMapCompatibility(gameId: string): Promise<MapCompatibility>
   makerRoomOpen(gameId: string, room: string, draft?: string, choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice): Promise<RoomOpen>
   makerRoomCreate(gameId: string, source: string, room: string, size: Point, displayName?: string, copyPerimeter?: boolean): Promise<ActionResult>
   makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement, confirm: boolean): Promise<RoomSave>

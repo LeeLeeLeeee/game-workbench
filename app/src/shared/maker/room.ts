@@ -25,14 +25,14 @@ export type RoomItem = { kind: 'prop' | 'actor'; index: number }
 export interface MapMaterialBlocker { name: string; message: string; pending?: true }
 export interface RoomMaterialChange { kind: 'tileset' | 'wall' | 'prop'; name: string; displayName?: string; needsCheck?: true }
 
-export function roomMapMaterials(settings: MapSettings, room: Pick<RoomPlacement, 'tilesets' | 'walls' | 'unusedTilesets'>): MapSettings {
+export function roomMapMaterials(settings: MapSettings, room: Pick<RoomPlacement, 'tilesets' | 'walls' | 'unusedTilesets'> & { heightFaces?: string }): MapSettings {
   return {
     ...settings,
     tilesets: [...new Set([
       ...settings.tilesets.filter((name) => !room.unusedTilesets?.includes(name)),
       ...room.tilesets.map(({ name }) => name)
     ])],
-    wallSets: [...new Set([...(settings.wallSets ?? []), ...usedWallNames(room.walls)])]
+    wallSets: [...new Set([...(settings.wallSets ?? []), ...usedWallNames(room.walls, room.heightFaces)])]
   }
 }
 
@@ -49,6 +49,7 @@ export type RoomOpen = RoomSnapshot | { readOnly: string; originalPreview: strin
   { layoutChoice: { revision: string; madeVersion: number; installedVersion: number; madeSize?: Point; installedSize?: Point; installedProblem?: string } }
 
 export interface RoomSnapshot {
+  mapCompatibility?: import('./mapCompatibility').MapCompatibility
   revision: string
   settings: MapSettings
   placement: RoomPlacement

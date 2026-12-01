@@ -12,6 +12,7 @@ import { projectHeight } from '../../src/shared/maker/heightGeometry'
 import { mapHeight, type MapStair } from '../../src/shared/maker/roomHeight'
 import { IPC } from '../../src/shared/ipc'
 import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
+import { createRoom } from '../../src/main/maker/roomEditor'
 import { chooseTilesetVariant, readTilesetVariants } from '../../src/shared/maker/tileset'
 import type { Point } from '../../src/shared/maker/projection'
 import { paintRoomTerrain, roomCellFoot, roomPropFoot, type RoomPlacement } from '../../src/shared/maker/room'
@@ -1150,6 +1151,55 @@ test('paints only the visible cells crossed by a stroke onto a three-level top',
   await page.mouse.move(x, y + 1)
   await page.mouse.up()
   await expect.poll(() => wallDraft().passEdits.map(({ x, y }) => [x, y])).toEqual([[2, 2], [6, 6]])
+})
+
+test('makes a Godot scene from a room with only terrain and painted passage', async () => {
+  copyWallRoom(appDir, game, true)
+  await restart()
+  await openWallRoom()
+  const placement = readPlacement(game, wallRoom)
+  expect(placement.props).toEqual([])
+  expect(placement.actors).toEqual([])
+  expect(placement.exits).toEqual([])
+  await roomButton('통행').click()
+  await roomButton('막힘').click()
+  await wallClick([2, 2])
+  await roomButton('Godot 장면 만들기').click({ timeout: 5000 })
+  await expect(room().getByRole('heading', { name: 'Godot 장면 1' })).toBeVisible()
+  const sceneMap = JSON.parse(readFileSync(join(game, 'generated/rooms', wallRoom, '1/map.json'), 'utf8')) as RoomPlacement
+  expect(sceneMap.pass[2][2]).toBe('#')
+})
+
+test('publishes changed height when the game opts into map version 3', async () => {
+  copyWallRoom(appDir, game, true)
+  const name = 'raised_room'
+  expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
+  const installed = join(registeredRoomPath(game, name), 'map.json')
+  await restart()
+  await card('make', name).click()
+  await publish().click()
+  await confirmPublish().click()
+  await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
+  const initial = readFileSync(installed)
+  await roomButton('높이').click()
+  await page.mouse.click(...await raisedPoint([6.5, 6.5]))
+  await expect.poll(() => mapHeight(readPlacement(game, name))?.heights[6][6]).toBe('1')
+  await expect(republish()).toBeDisabled()
+  await expect(room().getByText(/높이가 있는 방\(맵 3판\)/)).toBeVisible()
+  expect(readFileSync(installed)).toEqual(initial)
+
+  writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [2, 3] }))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(republish()).toBeEnabled()
+  await republish().click()
+  await republishDialog().getByRole('button', { name: '확인하고 다시 넣기' }).click()
+  await expect.poll(() => mapHeight(JSON.parse(readFileSync(installed, 'utf8')))?.heights[6][6]).toBe('1')
+  await expect(room().getByRole('status').getByText('게임에 다시 넣었습니다', { exact: true })).toBeVisible()
+  await restart()
+  await list()
+  await card('registered', name).click()
+  await page.getByRole('tab', { name: '방 편집', exact: true }).click()
+  await expect(room().locator('.screen-head-status').getByText('게임에 넣음', { exact: true })).toBeVisible()
 })
 
 test('paints room height and stairs and validates the whole room in either edit order', async ({}, testInfo) => {

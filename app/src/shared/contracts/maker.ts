@@ -92,7 +92,7 @@ export interface MaterialRegistrationPreview {
   keepApproval?: string
   keepProblem?: string
   replaceProblem?: string
-  nextAction?: 'review-room-passage' | 'restore-character-basis' | 'update-workbench' | 'preview-height-room'
+  nextAction?: 'recover-room-placement' | 'review-room-passage' | 'restore-character-basis' | 'update-workbench' | 'preview-height-room'
   journal?: string
   conflict?: MaterialRecoveryConflict
 }
@@ -108,6 +108,8 @@ export interface MakerView {
   canOpenAseprite?: boolean
   propRooms?: { name: string; count: number; version: 1 | 2 | 3 }[]
   mapMaterialBlockers?: MapMaterialBlocker[]
+  mapCompatibilityWarning?: string
+  mapRegistrationProblem?: string
   changedRoomMaterials?: RoomMaterialChange[]
   registration?: MaterialRegistrationPreview
   char: string

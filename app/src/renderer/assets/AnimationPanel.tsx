@@ -289,9 +289,10 @@ const RECHECK_MS = 5_000
  * One animation request's review (Todo-Anim.dc.html): 할 일's decision screen, and on a registered asset the 새 동작 확인
  * screen (Asset-MotionReview), whose 목록 칸 is the asset's motions. Enter (게임에 넣기) and R (다시 요청) decide.
  */
-export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, onRetried, onDeleted, decision }: {
+export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, onRetried, onRetryStarted, onDeleted, decision }: {
   gameId: string; asset: string; job: AnimationView; onChanged: () => void
-  onPublished: (motion: string) => void; onRetried: (id: string) => void
+  onPublished: (motion: string) => void; onRetried?: (id: string) => void
+  onRetryStarted?: () => (id: string | null) => void
   /** 요청 삭제 (2026-11-18): offered on the asset's own 새 동작 확인 (its 더 보기), not on 할 일's decision screen. */
   onDeleted?: () => void
   /**
@@ -325,10 +326,15 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     onPublished(job.spec.motion)
   })
   const retry = (): void => void perform(async () => {
-    const r = await window.wb.animationRetry(gameId, asset, job.spec.id, reason)
-    if (!r.ok) throw new Error(r.message)
-    setNotice(autoRunNotice(r.autoRun) ?? '')
-    onRetried(r.id)
+    const finish = onRetryStarted?.()
+    let replacement: string | null = null
+    try {
+      const r = await window.wb.animationRetry(gameId, asset, job.spec.id, reason)
+      if (!r.ok) throw new Error(r.message)
+      replacement = r.id
+      setNotice(autoRunNotice(r.autoRun) ?? '')
+      onRetried?.(r.id)
+    } finally { finish?.(replacement) }
   })
   // 할 일: 실행 is the screen's 주 버튼 when it is the next thing to do; the side panel keeps the agent to run with.
   const agentPick = useState<AgentId | null>(null)

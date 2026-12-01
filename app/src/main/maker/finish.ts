@@ -1,11 +1,23 @@
 import { execFile } from 'node:child_process'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { app } from 'electron'
 import type { MakerRegistrationResult } from '../../shared/types'
 import { toolEnv } from '../agents/executable'
-import { registerMake } from '../assets/transfer'
+import { registeredDirectory, registerMake } from '../assets/transfer'
+import { readMapRegistrationVersions } from '../assets/staticRegistration'
 import { getGame } from '../config'
-import { makeDir } from './store'
+import { createMakeStore, makeDir } from './store'
+
+export function mapFinishCheck(game: string, char: string): { reason?: string; warning?: string } {
+  const spec = createMakeStore(game).readSpec(char)
+  if (spec?.kind !== 'map') return {}
+  try {
+    return readMapRegistrationVersions(game, relative(game, join(makeDir(game), char)),
+      relative(game, registeredDirectory(game, char)), spec.map)
+  } catch (error) {
+    return { reason: error instanceof Error ? error.message : String(error) }
+  }
+}
 
 /**
  * 확정하고 게임에 넣기: the last confirm needs no agent session. The repository's own `status.py prepare` records it
@@ -15,6 +27,8 @@ export async function finishMake(gameId: string, char: string): Promise<MakerReg
   const game = getGame(gameId).path
   const repo = dirname(app.getAppPath())
   const env = await toolEnv()
+  const { reason: problem } = mapFinishCheck(game, char)
+  if (problem) return { ok: false, message: problem }
   const prepared = await new Promise<{ failed: Error | null; stdout: string; stderr: string }>((resolve) => {
     execFile('python3', [join(repo, 'tools', 'make', 'status.py'), 'prepare', join(makeDir(game), char)], { cwd: repo, env, timeout: 60_000 },
       (error, stdout, stderr) => resolve({ failed: error, stdout: String(stdout), stderr: String(stderr) }))

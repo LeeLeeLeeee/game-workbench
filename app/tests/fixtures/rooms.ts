@@ -90,8 +90,9 @@ export function copyLegacyRoomMake(appDir: string, game: string) {
 export function prepareRevisedRoom(game: string, state: 'done' | 'needs_review' = 'done') {
   const maker = makerFolder(game)
   const mapFile = join(maker, 'map.json')
-  const map = writeMapOutput(JSON.parse(readFileSync(mapFile, 'utf8')) as MapOutput, {})
-  map.props[0].x += 1
+  const source = JSON.parse(readFileSync(mapFile, 'utf8')) as MapOutput
+  source.props[0].x += 1
+  const map = writeMapOutput(source, {})
   writeFileSync(mapFile, JSON.stringify(map))
   const [width, height] = map.ground.size
   const ground = new PNG({ width, height })

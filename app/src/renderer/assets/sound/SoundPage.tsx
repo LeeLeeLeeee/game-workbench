@@ -39,8 +39,8 @@ function usePosition(playing: number | null, duration: number, loop: boolean, on
   return at
 }
 
-export function SoundPage({ gameId, id, onBack, embedded = false }: {
-  gameId: string; id: string; onBack?: () => void
+export function SoundPage({ gameId, id, onBack, embedded = false, godotImportRequired = false }: {
+  gameId: string; id: string; onBack?: () => void; godotImportRequired?: boolean
   /** Inside a floating panel (스킬의 붙인 소리 › 소리 보기, 2026-11-17): no 화면 머리; the panel's bar names the sound. */
   embedded?: boolean
 }) {
@@ -122,7 +122,7 @@ export function SoundPage({ gameId, id, onBack, embedded = false }: {
   }
   return soundSheet({ title: sound?.name ?? id, meta: `소리 · ${format}${analysis ? ` · ${duration.toFixed(2)}초` : ''}`, onBack,
     state: { word: !analysis ? (item?.problem ?? '분석 중') : warnings[0] ?? '문제 없음', more: warnings.slice(1) },
-    changed: sound !== null && (name !== sound.name || loop !== sound.loop), notice,
+    changed: sound !== null && (name !== sound.name || loop !== sound.loop), notice, godotImportRequired,
     save: { disabled: saving || !sound || !name.trim() || (name === sound.name && loop === sound.loop), run: () => void save() },
     wave, facts,
     play: { canPlay: Boolean(item?.buffer) && !reloading, playing: since !== null, isPlaying: () => audio.isPlaying(), position, duration, loop, onPlay: play, onStop: stop, onLoop: (on) => { stop(); setLoop(on) } },
@@ -133,9 +133,9 @@ export function SoundPage({ gameId, id, onBack, embedded = false }: {
  * 소리 한 장 (Sound-Sheet.dc.html): the same 화면 머리 as the other registered assets with 저장 as its 주 버튼, the
  * waveform on the stage, play in the 읽는 줄, and the file's numbers and its name in the side panel. No 목록 칸: one file.
  */
-function soundSheet({ title, meta, onBack, state, changed, notice, save, wave, facts, play, name, problem }: {
+function soundSheet({ title, meta, onBack, state, changed, notice, godotImportRequired, save, wave, facts, play, name, problem }: {
   title: string; meta: string; onBack?: () => void
-  state: { word: string; more: string[] }; changed: boolean; notice: string
+  state: { word: string; more: string[] }; changed: boolean; notice: string; godotImportRequired: boolean
   save: { disabled: boolean; run: () => void }
   wave: ReactNode; facts: string[][]
   play: { canPlay: boolean; playing: boolean; isPlaying: () => boolean; position: number; duration: number; loop: boolean; onPlay: () => void; onStop: () => void; onLoop: (on: boolean) => void }
@@ -161,7 +161,10 @@ function soundSheet({ title, meta, onBack, state, changed, notice, save, wave, f
       <span className="read-gap" />
       <label className="animation-check"><input type="checkbox" checked={play.loop} onChange={(event) => play.onLoop(event.target.checked)} />반복 재생</label>
     </>}
-    side={side} notice={notice && notice !== '저장했습니다' ? <p>{notice}</p> : undefined} overlay={<SoundSheetKeys play={play} save={save} />} />
+    side={side} notice={godotImportRequired || (notice && notice !== '저장했습니다') ? <>
+      {godotImportRequired && <p role="status">Godot 편집기에서 이 게임을 열고 소리 가져오기가 끝난 뒤 게임에서 소리를 확인하세요.</p>}
+      {notice && notice !== '저장했습니다' && <p>{notice}</p>}
+    </> : undefined} overlay={<SoundSheetKeys play={play} save={save} />} />
 }
 
 /**

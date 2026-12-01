@@ -74,6 +74,7 @@ const assets: AssetsApi = {
 
 const maker: MakerApi = {
   makerMapAssets: invoke('makerMapAssets'),
+  makerMapCompatibility: invoke('makerMapCompatibility'),
   makerRoomOpen: invoke('makerRoomOpen'),
   makerRoomCreate: invoke('makerRoomCreate'),
   makerRoomSave: invoke('makerRoomSave'),

@@ -121,6 +121,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const { autoContinue = false, queued = null, onOpenSettings, blocked = null } = runOptions
   const { job, registration } = view
   const basis = view.characterRegistration?.basis
+  const motions = view.characterRegistration?.motions
+  const partsNotice = motions?.length ? `기존 동작 ${motions.join(', ')}은 그대로 둡니다. 새 부위는 앞으로 만드는 동작에 쓰입니다.` : null
   const basisBlocked = registration?.nextAction === 'restore-character-basis'
   const registered = registration ? registration.state === 'current' : alreadyRegistered
   const recovery = registration?.state === 'recovery-needed' ? registration : null
@@ -205,7 +207,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const agent = makerAgentLiveness(run, job)
   const stages = makerStages(job, now, agent)
   const active = currentStage(stages)
-  const placementRecovery = job.steps.find((s) => s.id === '05-map')?.placementRecovery
+  const mapPlacementStep = job.steps.find((s) => s.id === '05-map')
+  const placementRecovery = mapPlacementStep?.placementRecovery
+  const needsPlacementRecovery = registration?.nextAction === 'recover-room-placement'
   const recoveryStage = placementRecovery ? stages.find((s) => s.step?.id === placementRecovery.step) : undefined
   // A pick or confirm moves the stages on at once; the screen keeps what was just decided (저장한 결정) until the agent records it.
   const stage = stages.find((s) => s.id === selected) ?? stages.find((s) => s.step?.waiting)
@@ -321,12 +325,17 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   /** The last gate also puts the asset in the game (확정하고 게임에 넣기). */
   const lastGate = gateStep !== null && job.steps[job.steps.length - 1]?.id === gateStep.id
   const materialBlockers = lastGate || active.id === 'complete' || finishing ? view.mapMaterialBlockers ?? [] : []
+  const compatibilityId = `${reasonId}-map-compatibility`
+  const publishHint = (view.mapRegistrationProblem || view.mapCompatibilityWarning) && <div id={compatibilityId}>
+    {view.mapRegistrationProblem && <p className="caption">{view.mapRegistrationProblem}</p>}
+    {view.mapCompatibilityWarning && <p className="caption">{view.mapCompatibilityWarning}</p>}
+  </div>
   const materialChanges = view.changedRoomMaterials ?? []
   const openRoomForMaterials = active.id === 'complete' && materialChanges.length > 0 && !recovery ? onOpenAsset : undefined
   const materialHint = materialBlockers.length > 0 && <div id={`${reasonId}-materials`}>{materialBlockers.map(({ name, message, pending }) =>
     <p className="caption" key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>
   const showDecisionDestination = stage.id === active.id && !terrainView && !view.stale && !lastGate && (gateStep !== null || (picking && pickStep.canPick))
-  const canConfirmNow = gateStep !== null && (terrainView ? terrainRevision !== null : stage.id === active.id) && !view.stale && !frozen && !hasUnsentEdits && materialBlockers.length === 0 && (requiredReason === null || confirmReason.trim() !== '')
+  const canConfirmNow = gateStep !== null && (terrainView ? terrainRevision !== null : stage.id === active.id) && !view.stale && !frozen && !hasUnsentEdits && materialBlockers.length === 0 && (!lastGate || !view.mapRegistrationProblem) && (requiredReason === null || confirmReason.trim() !== '')
   const confirm = (): void => {
     if (!gateStep || !canConfirmNow) return
     if (terrainView && terrainRevision) {
@@ -460,6 +469,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     if (redoStep.id === '05-map') setPlacementDraft(null)
     setSelected(redoStage)
   }, true) }
+  const startPlacementRecovery = (): void => {
+    void act(() => window.wb.makerRedo(gameId, view.char, '05-map', '손상된 배치 파일 복구'),
+      () => setSelected('finish'), true)
+  }
   const rebuildPlacement = (): void => {
     if (!placementRecovery) return
     void act(() => window.wb.makerRedo(gameId, view.char, placementRecovery.step, '배치를 버리고 다시 만들기', true),
@@ -677,20 +690,23 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           <Button variant="primary" disabled={frozen} onClick={() => select(active.id)}>결과 확인</Button>
         )}
         {gateStep && (terrainView || stage.id === active.id) && !view.stale && (
-          <div className={lastGate && basis ? 'mk-basis-confirm' : undefined}>
+          <div className={lastGate && (basis || gateStep.id === '06-parts' && partsNotice) ? 'mk-basis-confirm' : undefined}>
             {lastGate && basis && <div>
               <p className="caption">{basis.reason}</p>
               {basisActions}
             </div>}
+            {lastGate && gateStep.id === '06-parts' && partsNotice && <p id={`${reasonId}-parts`} className="caption">{partsNotice}</p>}
             <Button variant="primary" keycapAfter={lastGate ? undefined : 'Enter'} disabled={!canConfirmNow}
-              aria-describedby={materialBlockers.length ? `${reasonId}-materials` : hasUnsentEdits ? `${reasonId}-unsent` : requiredReason ? `${reasonId}-confirm` : undefined}
+              aria-describedby={[materialBlockers.length > 0 && `${reasonId}-materials`, hasUnsentEdits && `${reasonId}-unsent`,
+                requiredReason && `${reasonId}-confirm`, lastGate && gateStep.id === '06-parts' && partsNotice && `${reasonId}-parts`, lastGate && publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
               onClick={confirm}>{confirmLabel}</Button>
-            {materialHint}
+            {materialHint}{lastGate && publishHint}
           </div>
         )}
         {!terrainView && finishing && !view.stale && !frozen && (
-          <><Button variant="primary" disabled={materialBlockers.length > 0}
-            aria-describedby={materialBlockers.length ? `${reasonId}-materials` : undefined} onClick={finish}>게임에 넣기</Button>{materialHint}</>
+          <><Button variant="primary" disabled={materialBlockers.length > 0 || !!view.mapRegistrationProblem}
+            aria-describedby={[materialBlockers.length > 0 && `${reasonId}-materials`, publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
+            onClick={finish}>게임에 넣기</Button>{materialHint}{publishHint}</>
         )}
         {canTouchOutline && wallPixelFailure && <Button variant="primary" onClick={() => void act(
           () => window.wb.makerTouchWallOutline(gameId, view.char, wallPixelFailure.attempt), () => setSelected(null))}>이대로 손질로 넘기기</Button>}
@@ -702,8 +718,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           : !terrainView && active.id === 'complete' && !view.stale && !frozen && (
             openRoomForMaterials ? <><Button variant="primary" onClick={openRoomForMaterials}>방 편집에서 다시 넣기</Button>{materialHint}</>
               : <>{showRegistration && <Button variant="primary" disabled={!registered && materialBlockers.length > 0}
-                aria-describedby={materialBlockers.length ? `${reasonId}-materials` : undefined}
-                onClick={registered ? openRegistered : register}>{registrationLabel}</Button>}{materialHint}</>
+                aria-describedby={[materialBlockers.length > 0 && `${reasonId}-materials`,
+                  !registered && !showMigrationNotice && publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
+                onClick={registered ? openRegistered : register}>{registrationLabel}</Button>}{materialHint}
+                {showRegistration && !registered && !showMigrationNotice && publishHint}
+                {registrationBlocked && view.mapRegistrationProblem && <>
+                  <Button variant="primary" disabled aria-describedby={compatibilityId}>{registrationLabel}</Button>{publishHint}
+                </>}</>
         )}
       </>} />}
     view={<>
@@ -765,6 +786,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {problems.map((p) => <p key={p.field + p.message}>{p.message}</p>)}
     </div> : undefined}
     side={<div className="mk-side review-side">
+      {needsPlacementRecovery && !placementRecovery && <section className="review-section" aria-label="배치 파일 복구">
+        {onOpenAsset
+          ? <Button onClick={onOpenAsset}>제작 화면에서 배치 복구</Button>
+          : <Button disabled={frozen || !mapPlacementStep?.canRedo} onClick={startPlacementRecovery}>배치 파일 복구 시작</Button>}
+      </section>}
       {placementRecovery && <section className="review-section" aria-label="배치 파일 복구">
         <p>{placementRecovery.message}</p>
         {placementRecovery.backup && <p>원본 보관 위치 <code>{placementRecovery.backup}</code></p>}
@@ -780,7 +806,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {registration && (active.id === 'complete' || recovery) && <section className="review-section" aria-label="등록 미리보기">
         <h3>등록 미리보기</h3>
         {registration.dir && <p className="caption">{registration.dir}</p>}
-        {registration.reason && !showMigrationNotice && !conflict && !openRoomForMaterials && <p className="caption">{registration.reason}</p>}
+        {registration.reason && registration.reason !== view.mapRegistrationProblem && !showMigrationNotice && !conflict && !openRoomForMaterials && <p className="caption">{registration.reason}</p>}
         {basisBlocked && <><p className="caption">{CHARACTER_BASIS_NEXT_STEP}.</p>{basisActions}</>}
         {registration.state === 'migrate' && !!registration.characterMotions?.length &&
           <p className="caption">게임에 있는 동작 {registration.characterMotions.join(', ')}와 효과는 그대로 둡니다.</p>}
@@ -828,10 +854,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             <p className="caption">그대로 두기를 골라도 {otherRegistrationPaths.join(', ')} 파일은 등록합니다.</p>}
           {registration.keepProblem && <p className="caption">유지할 수 없습니다. {registration.keepProblem}</p>}
           {registration.replaceProblem && <p className="caption">교체할 수 없습니다. {registration.replaceProblem}</p>}
-          {registration.keepApproval && <Button disabled={frozen || view.stale} onClick={() => registerWithApproval(registration.keepApproval)}>
+          {publishHint}
+          {registration.keepApproval && <Button aria-describedby={publishHint ? compatibilityId : undefined} disabled={frozen || view.stale} onClick={() => registerWithApproval(registration.keepApproval)}>
             {keepChoiceLabel}
           </Button>}
-          {registration.approval && <Button disabled={frozen || view.stale} onClick={register}>{replaceChoiceLabel}</Button>}
+          {registration.approval && <Button aria-describedby={publishHint ? compatibilityId : undefined} disabled={frozen || view.stale} onClick={register}>{replaceChoiceLabel}</Button>}
         </div>}
       </section>}
       {working?.redo && <section className="review-section" aria-label="보낸 고칠 점">

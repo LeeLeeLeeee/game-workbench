@@ -7,7 +7,7 @@ import { sendToTeam, teamRoster } from './teamHandoff'
 
 /**
  * agentRunStart / Stop / Get / Log, agentWaiting, 할 일 and 에셋 overview, team handoff, getAgentSettings,
- * saveAgentSettings, agentModels(Refresh); stops every agent before the app quits. The work is the orchestrator's.
+ * saveAgentSettings, agentModels(Refresh). The work is the orchestrator's.
  */
 export function registerAgentIpc(agents: AgentOrchestrator): void {
   const repo = dirname(app.getAppPath())
@@ -25,14 +25,4 @@ export function registerAgentIpc(agents: AgentOrchestrator): void {
   handle('saveAgentSettings', (settings) => agents.saveSettings(settings))
   handle('agentModels', () => agents.models())
   handle('agentModelsRefresh', () => agents.refreshModels())
-
-  // Quitting waits for every agent's process group to stop (SIGTERM, then SIGKILL after 5 s), then quits again.
-  let quitting = false
-  app.on('before-quit', (event) => {
-    if (quitting || agents.running() === 0) return
-    event.preventDefault()
-    quitting = true
-    void agents.shutdown().finally(() => app.quit())
-  })
-  process.on('exit', () => agents.killAll())
 }
