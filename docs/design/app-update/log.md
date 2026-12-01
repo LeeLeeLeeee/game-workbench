@@ -191,3 +191,4 @@
 - 09:20 astra C2 P2 3·P3 3 → codex-a 'C2 리뷰 반영'(P2-1 일반 등록이 높이 변경을 놓침, P2-2 Python 3판 방 프롭 빛 해시, P2-3 높이를 지운 방이 옛 3판으로 막힘, P3-1·P3-3), P3-2 followups. C3 끝(654eed84, 게임 복사 포함 단위 397·E2E 16 통과; 가져오기는 자동 실행 대신 Godot 편집기로 열라는 안내). C3 확인은 claude-a-4가 실제 앱으로(리뷰 1 대기열이 길어서), astra C3·B3(codex-b). B3 끝(게임 6031c1d): 단 위 적 경고를 단 윗면에, 단 앞 끝 가림은 설계 한계대로 기록.
 - 09:25 C2 리뷰 1(claude-a-2) P3 1 — astra C2 P2-3(높이를 지운 방이 옛 3판으로 막힘)과 같음, 이미 codex-a 'C2 리뷰 반영'에. claude-a-2는 B0·B1·B2 반영 닫는 확인으로.
 - 09:30 B5 끝(애드온 86453a46 next_step, 게임 e4aa963): 땅의 방울이 계단으로 올라와 단 위 주인공에게 공격 예고. B 줄 B0–B5 끝. B5 astra 시작. 리드는 통합 브랜치 app/w7-int(main + app/w7-b + app/w7-c)로 충돌과 시험을 미리 봄.
+- 09:35 통합 app/w7-int(main d83c9b8 + app/w7-b + app/w7-c, 충돌 없음, 애드온 판 목록 그대로): typecheck 통과, 단위(게임 복사 포함) 2,278 통과·7 실패 — 셋은 원래 있던 것(agent-launch 환경, codex-agent-output·codex-assets-overview 부하), 넷은 C 줄 회귀(codex-todo-continuation 3, codex-assets-page 1; finish.ts:30 mapFinishCheck) → codex-a.
