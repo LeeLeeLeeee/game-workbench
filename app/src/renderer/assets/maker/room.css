@@ -150,5 +150,5 @@
 }
 .room-picture-handle { position: absolute; cursor: grab; touch-action: none; }
 .room-picture-handle:active { cursor: grabbing; }
-.room-picture-handle[data-active] { outline: 1px dashed var(--fog); }
+.room-picture-handle[data-active] { z-index: 1; outline: 1px dashed var(--fog); }
 .room-camera-preview { position: relative; overflow: hidden; isolation: isolate; }

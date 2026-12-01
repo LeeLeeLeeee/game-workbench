@@ -589,7 +589,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                       **structure, "actors": actors,
                       "feet": feet, "passEdits": layout.get("passEdits", []), "seed": layout.get("seed", 1),
                       "ground": {"file": "map-ground.png", "size": list(ground.size)}}
-            picture_outputs = []
+            picture_outputs, pictures = [], []
             for picture in layout.get("pictures", []):
                 picture_id = picture.get("id") if isinstance(picture, dict) else None
                 if not isinstance(picture_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,47}", picture_id):
@@ -598,6 +598,17 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 path = d / STEP / file
                 if picture.get("file") != file or path.is_symlink() or not path.is_file():
                     raise ValueError(f"방 그림을 찾을 수 없습니다. {file}")
+                at, layer, order = picture.get("at"), picture.get("layer"), picture.get("order")
+                display, resolution = picture.get("display", "pixel"), picture.get("resolution", 1)
+                if (not isinstance(at, list) or len(at) != 2 or any(type(n) is not int for n in at)
+                        or layer not in ("back", "front") or type(order) is not int or not 0 <= order <= 3
+                        or display not in ("pixel", "smooth") or type(resolution) not in (int, float)
+                        or not 1 <= resolution <= (16 if display == "smooth" else 1)):
+                    raise ValueError(f"방 그림의 배치를 읽을 수 없습니다. {file}")
+                with Image.open(path) as source:
+                    if source.format != "PNG" or max(source.size) > 4096:
+                        raise ValueError(f"방 그림은 한 변이 4096px 이하인 PNG여야 합니다. {file}")
+                    pictures.append((picture, source.convert("RGBA")))
                 picture_outputs.append({"file": f"{STEP}/{file}", "label": f"방 그림 {picture_id}"})
             if picture_outputs:
                 output["pictures"] = layout["pictures"]
@@ -628,7 +639,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 corner = wall_set["atlases"][1].crop((x * w, y * h, (x + 1) * w, (y + 1) * h))
             preview, output["preview"] = render_preview(
                 s, ground, layout["props"], placed_props, sprites, actor_sprites(s, actors, actor_images, feet, grid),
-                palette, (actor["at"] for actor in actors if actor["asset"] in actor_images), grid, corner, output.get("brightness", 100))
+                palette, (actor["at"] for actor in actors if actor["asset"] in actor_images), grid, corner, output.get("brightness", 100),
+                pictures)
             work_output = {**output, "terrainEdits": merged}
             if "terrainMigratedFrom" in layout:
                 work_output["terrainMigratedFrom"] = layout["terrainMigratedFrom"]

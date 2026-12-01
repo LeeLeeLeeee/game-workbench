@@ -1961,10 +1961,19 @@ it('keeps the imported picture bytes in the working room, registered room and Go
   const picture = { ...imported.picture, at: [-3, -1] as [number, number], display: 'smooth' as const, resolution: 2.5, parallax: 0.5 }
   const workingFile = join(dirname(placementPath(game, name)), picture.file)
   expect(readFileSync(workingFile)).toEqual(bytes)
+  const frontImage = new PNG({ width: 10, height: 10 })
+  for (let i = 0; i < frontImage.data.length; i += 4) frontImage.data.set([250, 60, 130, 255], i)
+  const frontSource = join(root, 'Foreground.png')
+  writeFileSync(frontSource, PNG.sync.write(frontImage))
+  const frontImport = importRoomPicture(game, name, frontSource)
+  if (!frontImport.ok) throw new Error(frontImport.message)
+  const front = { ...frontImport.picture, at: [4, 5] as [number, number],
+    layer: 'front' as const, display: 'smooth' as const, resolution: 2.5 }
+  const pictures = [picture, front]
 
-  const saved = saveRoom(game, name, randomUUID(), room.revision, { ...placement, pictures: [picture] }, true)
+  const saved = saveRoom(game, name, randomUUID(), room.revision, { ...placement, pictures }, true)
   if (!saved.ok) throw new Error(saved.message)
-  expect(openRoom(game, name)).toMatchObject({ placement: { pictures: [picture], pass: placement.pass }, pictureAddonOutdated: true })
+  expect(openRoom(game, name)).toMatchObject({ placement: { pictures, pass: placement.pass }, pictureAddonOutdated: true })
   expect(publishRoom(game, name, saved.revision)).toMatchObject({ ok: false, addonOutdated: true })
 
   const scripts = join(root, 'current-addon')
@@ -1978,7 +1987,15 @@ it('keeps the imported picture bytes in the working room, registered room and Go
   expect(published.room).toMatchObject({ inGame: true, pictureAddonOutdated: false })
   const registered = registeredRoomPath(game, name)
   expect(readFileSync(join(registered, picture.file))).toEqual(bytes)
-  expect(JSON.parse(readFileSync(join(registered, 'map.json'), 'utf8')).pictures).toEqual([picture])
+  expect(JSON.parse(readFileSync(join(registered, 'map.json'), 'utf8')).pictures).toEqual(pictures)
+  const loaded = published.room.placement
+  const [ox, oy] = loaded.preview.origin
+  const preview = PNG.sync.read(readFileSync(join(registered, 'map-preview.png')))
+  const ground = PNG.sync.read(readFileSync(join(registered, 'map-ground.png')))
+  const rgba = (png: PNG, x: number, y: number) => [...png.data.subarray((y * png.width + x) * 4, (y * png.width + x + 1) * 4)]
+  expect(rgba(preview, ox + 4, oy + 5)).toEqual([250, 60, 130, 255])
+  expect(rgba(ground, 4, 5)).not.toEqual([250, 60, 130, 255])
+  expect(rgba(preview, ox + 8, oy + 5)).not.toEqual([250, 60, 130, 255])
   const record = JSON.parse(readFileSync(join(game, 'art/make', name, 'registered-v2.json'), 'utf8'))
   expect(record.files[picture.file]).toMatchObject({ sha256: sha256File(workingFile), source: `05-map/${picture.file}` })
 

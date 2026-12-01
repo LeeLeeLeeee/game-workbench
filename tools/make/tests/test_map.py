@@ -815,6 +815,38 @@ def test_v2_exports_ground_without_props_and_keeps_preview_pixels(map_dir):
     assert "passCheck" not in data
 
 
+def test_map_redo_keeps_picture_sources_and_composites_the_preview(map_dir):
+    finished_prop(map_dir)
+    settings(map_dir, {**SETTINGS, "props": ["tree"]})
+    base(map_dir)
+    assert map_tool.run(map_dir, [{"name": "tree", "x": 2, "y": 2}]) == 0
+    step = map_dir / "05-map"
+    (step / "pictures").mkdir()
+    background = {"id": "back", "file": "pictures/back.png", "at": [-1, 0], "layer": "back", "order": 0,
+                  "parallax": 0.5}
+    foreground = {"id": "front", "file": "pictures/front.png", "at": [32, 16], "layer": "front", "order": 0,
+                  "display": "smooth", "resolution": 2.5}
+    Image.new("RGBA", (8, 8), "#aa0000").save(step / background["file"])
+    Image.new("RGBA", (10, 10), "#0000cc").save(step / foreground["file"])
+    originals = {p["file"]: (step / p["file"]).read_bytes() for p in (background, foreground)}
+    path = step / "placement.json"
+    layout = read(path)
+    layout["pictures"] = [background, foreground]
+    layout["terrains"][0]["draw"] = False
+    status.write_json_atomic(path, layout)
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir) == 0
+    assert read(map_dir / "map.json")["pictures"] == [background, foreground]
+    assert read(step / "_attempt-1/placement.json")["pictures"] == [background, foreground]
+    for file, data in originals.items():
+        assert (step / file).read_bytes() == data
+    with Image.open(map_dir / "map-preview.png") as preview, Image.open(map_dir / "map-ground.png") as ground:
+        assert preview.getpixel((0, 0)) == (170, 0, 0, 255)
+        assert ground.getpixel((0, 0))[3] == 0
+        assert preview.getpixel((35, 19)) == (0, 0, 204, 255)
+        assert preview.getpixel((36, 19)) != (0, 0, 204, 255)
+
+
 def test_v1_working_layout_upgrades_with_pass_check_only_in_working_file(map_dir):
     finished_prop(map_dir, view="quarter")
     settings(map_dir, {**SETTINGS, "view": "quarter", "props": ["tree"]})

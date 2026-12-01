@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import rules from '../../src/shared/maker/roomLightRules.json'
+import type { MapPicture } from '../../src/shared/maker/map'
 import { roomImage } from '../../src/shared/maker/roomGround'
 import { finishedPropSettings, isPropFix, isPropSettings, propFixProblem, propLight, propLightRangeLabel, propLightSummary } from '../../src/shared/maker/prop'
 import { ROOM_LIGHT_API, lightRoomImage, roomLights, roomLitPreview, roomOutsideFloor } from '../../src/shared/maker/roomLight'
@@ -94,6 +95,56 @@ print(json.dumps(list(image.tobytes())))
   expect(Math.max(...gaps), `${gaps.filter((gap) => gap > 0).length} channels differ`).toBe(0)
   // The corner outside the diamond is the darker floor, not transparent.
   expect(app.image.data[3]).toBe(255)
+})
+
+it('composites clipped room pictures at camera zero in the same order in the app and Python previews', () => {
+  const solid = (width: number, height: number, color: number[]) => {
+    const image = roomImage(width, height)
+    for (let i = 0; i < image.data.length; i += 4) image.data.set(color, i)
+    return image
+  }
+  const ground = roomImage(12, 6)
+  ground.data.set([0, 200, 0, 255], 0)
+  const sprite = solid(3, 3, [20, 40, 220, 255])
+  const back = solid(8, 4, [160, 0, 0, 255])
+  const front = solid(5, 3, [200, 100, 20, 255])
+  const lower = solid(1, 1, [0, 100, 200, 255])
+  const pictures: MapPicture[] = [
+    { id: 'front', file: 'pictures/front.png', at: [4, -1], layer: 'front', order: 2, display: 'smooth', resolution: 2.5 },
+    { id: 'back', file: 'pictures/back.png', at: [-2, -1], layer: 'back', order: 0, parallax: 0.5 },
+    { id: 'lower', file: 'pictures/lower.png', at: [4, -1], layer: 'front', order: 1 }
+  ]
+  const sources = { back: { image: back, hash: '' }, front: { image: front, hash: '' }, lower: { image: lower, hash: '' } }
+  const map = { view: 'quarter', size: [3, 3], tileSize: 4, brightness: 50, pictures }
+  const app = roomLitPreview(ground, ground, map, [
+    { kind: 'actor', x: 4, y: -1, width: 3, height: 3, prop: { image: sprite } },
+    { kind: 'prop', x: 4, y: 0, width: 3, height: 3, prop: { image: sprite } }
+  ], sources)
+  const python = execFileSync('python3', ['-B', '-c', `
+import json, sys
+from PIL import Image
+from map_geometry import render_preview
+data = json.load(sys.stdin)
+def image(name):
+    info = data[name]
+    return Image.frombytes("RGBA", (info["width"], info["height"]), bytes(info["data"]))
+s = data["map"]
+sprites = [((0, 0, 0), 4, -1, image("sprite")), ((0, 0, 1), 4, 0, image("sprite"))]
+preview, bounds = render_preview(s, image("ground"), [], {}, actors=sprites, brightness=s["brightness"],
+                                 pictures=[(p, image(p["id"])) for p in s["pictures"]])
+print(json.dumps([bounds, list(preview.tobytes())]))
+`], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(__dirname, '../../../tools/make'), encoding: 'utf8',
+    input: JSON.stringify({ map, ...Object.fromEntries(Object.entries({ ground, sprite, back, front, lower })
+      .map(([name, image]) => [name, { ...image, data: [...image.data] }])) }) })
+  const [geometry, data] = JSON.parse(python) as [typeof app.geometry, number[]]
+  expect(app.geometry).toEqual({ size: [12, 7], origin: [0, 1] })
+  expect([geometry, data]).toEqual([app.geometry, [...app.image.data]])
+  const pixel = (x: number, y: number) => [...app.image.data.subarray(((y + 1) * 12 + x) * 4, ((y + 1) * 12 + x + 1) * 4)]
+  expect(pixel(0, 0)).toEqual([0, 100, 0, 255])
+  expect(pixel(1, 0)).toEqual([80, 0, 0, 255])
+  expect(pixel(4, -1)).toEqual([100, 50, 10, 255])
+  expect(pixel(4, 0)).toEqual([28, 26, 90, 255])
+  expect(pixel(6, -1)).toEqual([10, 20, 110, 255])
 })
 
 it('names a light with its range in cells of the game', () => {
