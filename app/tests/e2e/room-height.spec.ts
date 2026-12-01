@@ -371,26 +371,33 @@ test('an actor that moves itself in its own _process gets its raised shadow and 
   }
 })
 
-test('an actor the game frees (an enemy that dies) leaves the loader without script errors (W7-B0)', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
-  const fixture = join(app, 'tests/fixtures/height-room')
-  const game = mkdtempSync(join(tmpdir(), 'wb-actor-freed-'))
-  try {
-    writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Actor freed"\n')
-    cpSync(join(app, '../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
-    cpSync(join(app, 'tests/fixtures/actor-freed.gd'), join(game, 'actor-freed.gd'))
-    mkdirSync(join(game, 'room'))
-    const map = JSON.parse(readFileSync(join(fixture, 'map.json'), 'utf8'))
-    cpSync(join(fixture, 'map.json'), join(game, 'room/map.json'))
-    writeFileSync(join(game, 'room/map-ground.png'), png(map.ground.size[0], map.ground.size[1], GROUND))
-    const { stdout, stderr } = await promisify(execFile)(godot, ['--headless', '--path', game, '--script', 'res://actor-freed.gd', '--',
-      'res://room'], { timeout: 30_000 })
-    expect(stderr).not.toMatch(/SCRIPT ERROR|Freed Object|previously freed|Cannot convert argument/)
-    expect(JSON.parse(stdout.split('RESULT ')[1])).toEqual({ opened: true, ghosts: 0, lifted: 0, casters: 0 })
-  } finally {
-    rmSync(game, { recursive: true, force: true })
-  }
-})
+for (const flat of [false, true]) {
+  test(`an actor the game frees (an enemy that dies) leaves the loader without script errors or stale entries${flat ? ', in a flat room without shadows' : ''} (W7-B0)`, async () => {
+    test.skip(!existsSync(godot), 'Godot executable is missing')
+    const fixture = join(app, 'tests/fixtures/height-room')
+    const game = mkdtempSync(join(tmpdir(), 'wb-actor-freed-'))
+    try {
+      writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Actor freed"\n')
+      cpSync(join(app, '../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
+      cpSync(join(app, 'tests/fixtures/actor-freed.gd'), join(game, 'actor-freed.gd'))
+      mkdirSync(join(game, 'room'))
+      const map = JSON.parse(readFileSync(join(fixture, 'map.json'), 'utf8'))
+      if (flat) {
+        // The same room as version 2: no heights, so no height step tidies the actor lists either (astra P3-4).
+        for (const key of ['heightStep', 'heights', 'stairs', 'heightFaces']) delete map[key]
+        map.version = 2
+      }
+      writeFileSync(join(game, 'room/map.json'), JSON.stringify(map))
+      writeFileSync(join(game, 'room/map-ground.png'), png(map.ground.size[0], map.ground.size[1], GROUND))
+      const { stdout, stderr } = await promisify(execFile)(godot, ['--headless', '--path', game, '--script', 'res://actor-freed.gd', '--',
+        'res://room', ...(flat ? ['flat'] : [])], { timeout: 30_000 })
+      expect(stderr).not.toMatch(/SCRIPT ERROR|Freed Object|previously freed|Cannot convert argument/)
+      expect(JSON.parse(stdout.split('RESULT ')[1])).toEqual({ opened: true, ghosts: 0, lifted: 0, actors: 0, shadow_nodes: 0, casters: 0 })
+    } finally {
+      rmSync(game, { recursive: true, force: true })
+    }
+  })
+}
 
 test('a picture whose offset or position the game changes after add_actor is lifted from the new value (W7-B1)', async () => {
   test.skip(!existsSync(godot), 'Godot executable is missing')

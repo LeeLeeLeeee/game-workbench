@@ -113,6 +113,13 @@ var problems: Array[String] = []
 ## another priority after creating the loader.
 func _init() -> void:
 	process_priority = 1000
+	child_exiting_tree.connect(_forget)
+
+## A prop or actor leaving the room (freed, moved elsewhere, or the room leaving the tree) is dropped from the
+## shadow and actor lists at once, in rooms with or without heights and shadows (W7-B0 astra review P3-4).
+func _forget(node: Node) -> void:
+	_shadow_nodes.erase(node)
+	_actors.erase(node)
 
 func open(directory: String, options: Dictionary = {}) -> bool:
 	var folder := directory.path_join("map.json").get_base_dir()

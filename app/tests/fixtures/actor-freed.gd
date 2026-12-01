@@ -14,7 +14,9 @@ func _check() -> void:
 	var MapLoader = load("res://addons/workbench_play/map.gd")
 	var room = MapLoader.new()
 	root.add_child(room)
-	var opened: bool = room.open(OS.get_cmdline_user_args()[0])
+	var args := OS.get_cmdline_user_args()
+	# "flat": a room opened without shadows (and, from the spec, without heights), where nothing else tidies the lists.
+	var opened: bool = room.open(args[0], {"shadows": not (args.size() > 1 and args[1] == "flat")})
 	var plain := _sprite()
 	plain.position = room.cell_center(Vector2i(10, 5))
 	room.add_actor(plain)
@@ -29,6 +31,7 @@ func _check() -> void:
 	lifted.queue_free()
 	for i in 3:
 		await process_frame
+	# The lists are read before _shadow_casters(), which tidies them itself (W7-B0 astra review P3-4).
 	print("RESULT " + JSON.stringify({"opened": opened, "ghosts": room._ghosts.size(), "lifted": room._lifted.size(),
-		"casters": room._shadow_casters().size()}))
+		"actors": room._actors.size(), "shadow_nodes": room._shadow_nodes.size(), "casters": room._shadow_casters().size()}))
 	quit()
