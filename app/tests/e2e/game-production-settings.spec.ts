@@ -156,3 +156,81 @@ test('게임 설정 saves production settings and supplies a palette and a chara
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('starts a game in an empty folder, renames it in Workbench and removes it from the list', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'wb-game-list-'))
+  const empty = join(root, 'New Game')
+  const existing = join(root, 'existing')
+  const occupied = join(root, 'occupied')
+  const userData = join(root, 'userData')
+  for (const folder of [empty, existing, occupied, userData]) mkdirSync(folder)
+  const configFile = join(userData, 'config.json')
+  const config: AppConfig = {
+    games: [], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: null, tab: 'todo', item: null }
+  }
+  writeFileSync(configFile, JSON.stringify(config))
+  const existingProject = '[application]\nconfig/name="Existing game"\n'
+  const sentinel = join(occupied, 'notes.txt')
+  writeFileSync(join(existing, 'project.godot'), existingProject)
+  writeFileSync(sentinel, 'keep')
+  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
+    entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined))
+  const launch = () => electron.launch({ args: ['.'], cwd: join(__dirname, '..', '..'), env: { ...env, WB_USER_DATA: userData } })
+  let app = await launch()
+  try {
+    const pick = (folder: string) => app.evaluate(({ dialog }, picked) => {
+      dialog.showOpenDialog = (() => Promise.resolve({ canceled: false, filePaths: [picked] })) as typeof dialog.showOpenDialog
+    }, folder)
+    let page = await app.firstWindow()
+    await pick(occupied)
+    await page.getByRole('button', { name: '게임 폴더 추가', exact: true }).click()
+    await expect(page.getByRole('alert')).toContainText('빈 폴더')
+    expect(existsSync(join(occupied, 'project.godot'))).toBe(false)
+    expect(readFileSync(sentinel, 'utf8')).toBe('keep')
+
+    await pick(empty)
+    await page.getByRole('button', { name: '게임 폴더 추가', exact: true }).click()
+    let settings = page.getByRole('dialog')
+    await expect(settings.getByRole('heading', { name: 'New Game' })).toBeVisible()
+    const project = join(empty, 'project.godot')
+    const created = readFileSync(project, 'utf8')
+    expect(created).toContain('config_version=5')
+    expect(created).toContain('config/name="New Game"')
+    const name = settings.getByLabel('목록에 표시할 이름')
+    await name.fill('  새 게임 사본  ')
+    await settings.getByRole('button', { name: '이름 바꾸기', exact: true }).click()
+    await expect(settings.getByRole('heading', { name: '새 게임 사본' })).toBeVisible()
+    await settings.getByRole('button', { name: '닫기', exact: true }).last().click()
+
+    await app.close()
+    app = await launch()
+    page = await app.firstWindow()
+    settings = page.getByRole('dialog')
+    const switcher = page.getByRole('combobox', { name: '게임', exact: true })
+    await expect(switcher).toHaveValue('새 게임 사본')
+    expect(readFileSync(project, 'utf8')).toBe(created)
+    await pick(existing)
+    await page.getByRole('button', { name: '게임 추가', exact: true }).click()
+    await expect(settings.getByRole('heading', { name: 'Existing game' })).toBeVisible()
+
+    const remove = settings.getByRole('button', { name: '게임 목록에서 빼기', exact: true })
+    await remove.click()
+    await settings.getByRole('button', { name: '취소', exact: true }).click()
+    await expect(settings.getByRole('heading', { name: 'Existing game' })).toBeVisible()
+    await remove.click()
+    await settings.getByRole('button', { name: '목록에서 빼기', exact: true }).click()
+    await expect(settings).toHaveCount(0)
+    await expect(switcher).toHaveValue('새 게임 사본')
+    expect(readFileSync(join(existing, 'project.godot'), 'utf8')).toBe(existingProject)
+
+    await page.getByRole('button', { name: '게임 설정', exact: true }).click()
+    await remove.click()
+    await settings.getByRole('button', { name: '목록에서 빼기', exact: true }).click()
+    await expect(page.getByRole('button', { name: '게임 폴더 추가', exact: true })).toBeVisible()
+    expect(JSON.parse(readFileSync(configFile, 'utf8'))).toMatchObject({ games: [], last: { gameId: null } })
+    expect(readFileSync(project, 'utf8')).toBe(created)
+  } finally {
+    await app.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})

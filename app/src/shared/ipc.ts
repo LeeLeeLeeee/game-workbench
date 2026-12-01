@@ -10,6 +10,7 @@ export type InvokeMethod = Exclude<keyof WorkbenchMethods, keyof EventsApi>
 export const IPC = {
   getState: 'wb:get-state',
   addGame: 'wb:add-game',
+  renameGame: 'wb:rename-game',
   removeGame: 'wb:remove-game',
   setLast: 'wb:set-last',
   pickGodotPath: 'wb:pick-godot-path',

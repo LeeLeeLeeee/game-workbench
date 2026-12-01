@@ -41,6 +41,8 @@ export interface GameEntry {
   path: string
   /** `config/name` from project.godot, else folder name. */
   name: string
+  /** Name chosen for the Workbench game list. */
+  displayName?: string
   /** Per-game Godot override; null → AppConfig.godotPath. */
   godotPath: string | null
 }

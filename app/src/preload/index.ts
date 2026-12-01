@@ -19,6 +19,7 @@ function subscribe<C extends EventChannel>(channel: C) {
 const config: ConfigApi = {
   getState: invoke('getState'),
   addGame: invoke('addGame'),
+  renameGame: invoke('renameGame'),
   removeGame: invoke('removeGame'),
   setLast: invoke('setLast'),
   pickGodotPath: invoke('pickGodotPath'),

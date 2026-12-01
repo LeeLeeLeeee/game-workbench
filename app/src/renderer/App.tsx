@@ -68,16 +68,19 @@ export function App() {
   /** Why the folder picked in 게임 추가 was not added. */
   const [addProblem, setAddProblem] = useState<string | null>(null)
   const hintId = useId()
+  const stateRead = useRef(0)
 
   const refresh = useCallback(async () => {
+    const read = ++stateRead.current
     try {
       const next = await window.wb.getState()
+      if (read !== stateRead.current) return
       setState(next)
       setError(null)
       setGameId((current) => current ?? next.last.gameId)
       setTab((current) => current ?? readTab(next.last.tab))
     } catch (e) {
-      setError(errorText(e))
+      if (read === stateRead.current) setError(errorText(e))
     }
   }, [])
 
@@ -134,6 +137,16 @@ export function App() {
     await refresh()
     go(added.game.id, tab)
     setSettingsOpen(true)
+  }
+
+  const removeGame = async (id: string): Promise<void> => {
+    await window.wb.removeGame(id)
+    setSettingsOpen(false)
+    setAddProblem(null)
+    const next = games.find((entry) => entry.id !== id)
+    if (next) go(next.id, tab)
+    else setGameId(null)
+    await refresh()
   }
 
   const initialCharacter = game && state?.last.gameId === game.id && state.last.tab === 'assets' ? state.last.item : null
@@ -232,7 +245,8 @@ export function App() {
 
       {guideOpen && <GuideDialog request={guideOpen} onClose={() => setGuideOpen(null)} />}
       {settingsOpen && game && (
-        <SettingsDialog focusAgents={settingsOpen === 'agent'} focusPalette={settingsOpen === 'palette'} gameId={game.id} globalGodotPath={state?.godotPath ?? null} onClose={() => setSettingsOpen(false)} />
+        <SettingsDialog key={game.id} focusAgents={settingsOpen === 'agent'} focusPalette={settingsOpen === 'palette'} gameId={game.id}
+          globalGodotPath={state?.godotPath ?? null} onClose={() => setSettingsOpen(false)} onRemove={() => removeGame(game.id)} />
       )}
     </div></HelpProvider></SessionMemoryContext.Provider></AgentSettingsContext.Provider>
   )

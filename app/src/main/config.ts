@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, renameSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { app, dialog, shell, type OpenDialogOptions } from 'electron'
 import { AGENT_IDS, DEFAULT_AGENT_SETTINGS, modelChoiceOf, readEffort, readModel, type AgentId, type AgentSettings } from '../shared/agents'
@@ -50,8 +50,9 @@ export function loadConfig(): AppConfig {
   return config
 }
 
-function saveConfig(): void {
-  writeJsonAtomic(configFile(), loadConfig())
+function saveConfig(next = loadConfig()): void {
+  writeJsonAtomic(configFile(), next)
+  config = next
 }
 
 export function getGame(gameId: string): GameEntry {
@@ -140,7 +141,7 @@ async function gameView(game: GameEntry, reviews: (gameId: string) => number): P
   const addon = await readAddonInfo(game.path)
   return {
     id: game.id,
-    name: game.name,
+    name: game.displayName ?? game.name,
     path: game.path,
     pathExists: existsSync(game.path),
     attention: attentionCount(game, reviews),
@@ -181,7 +182,7 @@ async function openGodotEditor(game: GameEntry, resPath?: string): Promise<Actio
 }
 
 /**
- * getState, addGame, removeGame, setLast, pickGodotPath, setGodotPath, pickGamePath,
+ * getState, addGame, renameGame, removeGame, setLast, pickGodotPath, setGodotPath, pickGamePath,
  * getSettings, saveSettings, openGodotEditor, revealInFinder, revealAddon.
  */
 /** `gamesChanged` gets the game list at start and after every add, move or remove (main/index.ts arms watchers with it). */
@@ -209,24 +210,42 @@ export function registerConfigIpc(ctx: MainContext, reviews: (gameId: string) =>
   })
 
   handle('addGame', async () => {
-    const folder = await pick({ properties: ['openDirectory'] })
+    const folder = await pick({
+      title: '게임 폴더 추가',
+      message: '기존 Godot 게임 폴더나 새 게임을 만들 빈 폴더를 고르세요.',
+      properties: ['openDirectory', 'createDirectory']
+    })
     if (folder === null) return null
     const project = readProject(folder)
-    if (project === null) return { problem: 'Godot 게임 폴더가 아닙니다 (project.godot 없음).' }
-    const existing = loadConfig().games.find((g) => g.path === folder)
+    if (project === null) {
+      if (readdirSync(folder).length > 0) return { problem: 'Godot 게임 폴더나 새 게임을 만들 빈 폴더를 고르세요.' }
+      const name = JSON.stringify(basename(folder))
+      writeFileSync(join(folder, 'project.godot'),
+        `config_version=5\n\n[application]\nconfig/name=${name}\n\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n`,
+        { flag: 'wx' })
+    }
+    const current = loadConfig()
+    const existing = current.games.find((g) => g.path === folder)
     if (existing) return { game: await view(existing) }
-    const game: GameEntry = { id: randomUUID(), path: folder, name: gameName(folder, project), godotPath: null }
-    loadConfig().games.push(game)
-    saveConfig()
+    const game: GameEntry = { id: randomUUID(), path: folder, name: project === null ? basename(folder) : gameName(folder, project), godotPath: null }
+    saveConfig({ ...current, games: [...current.games, game] })
     changed()
     return { game: await view(game) }
   })
 
+  handle('renameGame', (gameId, name) => {
+    const displayName = name.trim()
+    if (!displayName) throw new Error('목록에 표시할 이름을 적으세요.')
+    const game = getGame(gameId)
+    const current = loadConfig()
+    saveConfig({ ...current, games: current.games.map((entry) => entry === game ? { ...entry, displayName } : entry) })
+    ctx.emit(EVENTS.changed, { gameId: null, scope: 'games' })
+  })
+
   handle('removeGame', (gameId) => {
     const current = loadConfig()
-    current.games = current.games.filter((g) => g.id !== gameId)
-    if (current.last.gameId === gameId) current.last = { ...current.last, gameId: null, item: null }
-    saveConfig()
+    const last = current.last.gameId === gameId ? { ...current.last, gameId: null, item: null } : current.last
+    saveConfig({ ...current, games: current.games.filter((g) => g.id !== gameId), last })
     changed()
   })
 
@@ -269,7 +288,7 @@ export function registerConfigIpc(ctx: MainContext, reviews: (gameId: string) =>
     const palette = readPalette(game.path, settings.palette)
     return {
       gameId,
-      name: game.name,
+      name: game.displayName ?? game.name,
       path: game.path,
       godotPath,
       godotPathExists: godotPath !== null && existsSync(godotPath),

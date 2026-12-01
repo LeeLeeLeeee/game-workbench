@@ -73,10 +73,11 @@ interface SettingsDialogProps {
   /** App-wide Godot path. While it is unset the dialog sets it; otherwise it writes this game's override. */
   globalGodotPath: string | null
   onClose: () => void
+  onRemove: () => Promise<void>
 }
 
-/** Settings artboard: one modal dialog, saved as you type (no save button). */
-export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotPath, onClose }: SettingsDialogProps) {
+/** Settings artboard: one modal dialog. Production fields save as you type. */
+export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotPath, onClose, onRemove }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   const settingsHub = useAgentSettingsHub()
@@ -86,6 +87,10 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
   const [make, setMake] = useState<MakeForm | null>(null)
   const [paletteBusy, setPaletteBusy] = useState(false)
   const [paletteProblem, setPaletteProblem] = useState<string | null>(null)
+  const [nameDraft, setNameDraft] = useState<string | null>(null)
+  const [confirmRemove, setConfirmRemove] = useState(false)
+  const [gameBusy, setGameBusy] = useState(false)
+  const [gameProblem, setGameProblem] = useState<string | null>(null)
   const [godotPath, setGodotPath] = useState('')
   const savedGodotPath = useRef<string | null>(null)
   const unsaved = useRef<Partial<Form>>({})
@@ -201,6 +206,30 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
     }
   }
 
+  const changeGame = async (action: () => Promise<void>): Promise<void> => {
+    setGameBusy(true)
+    setGameProblem(null)
+    try {
+      await action()
+    } catch (e) {
+      setGameProblem(errorText(e))
+    } finally {
+      setGameBusy(false)
+    }
+  }
+
+  const renameGame = async (name: string): Promise<void> => {
+    await window.wb.renameGame(gameId, name)
+    setView((current) => current && { ...current, name })
+    setNameDraft(null)
+  }
+
+  const removeGame = async (): Promise<void> => {
+    commitGodotPath()
+    await Promise.allSettled([save.flush(), makeSave.flush()])
+    await onRemove()
+  }
+
   // Every way out (닫기, X, Esc) closes the native dialog; this runs once on its close event.
   const finish = async (): Promise<void> => {
     commitGodotPath()
@@ -220,7 +249,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
       aria-labelledby={`${id}-title`}
       aria-describedby={`${id}-desc`}
       onClose={() => void finish()}
-      onCancel={(e) => { if (paletteBusy) e.preventDefault() }}
+      onCancel={(e) => { if (paletteBusy || gameBusy) e.preventDefault() }}
       onKeyDown={(e) => e.stopPropagation()}
     >
       <div className="settings-head">
@@ -232,7 +261,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
         </div>
         <div className="settings-head-actions">
           <Button variant="icon" aria-label="설정 도움말" title="설정 도움말" pressed={help} icon={<Icon name="help" size={18} />} onClick={() => setHelp((open) => !open)} />
-          <Button variant="icon" aria-label="닫기" title="닫기 (Esc)" icon={<Icon name="close" size={18} />} disabled={paletteBusy} onClick={close} />
+          <Button variant="icon" aria-label="닫기" title="닫기 (Esc)" icon={<Icon name="close" size={18} />} disabled={paletteBusy || gameBusy} onClick={close} />
         </div>
       </div>
       <div className="view-tabs settings-tabs" role="group" aria-label="설정 탭">
@@ -243,7 +272,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
       </section>}
 
       {view && form && (
-        <div className="settings-grid" hidden={help || tab !== 'game'}>
+        <div className="settings-grid" hidden={help || tab !== 'game'} inert={gameBusy}>
           <div className="field wide">
             <label htmlFor={`${id}-folder`} className="field-label">
               게임 폴더 <span className="field-required">필수</span>
@@ -263,6 +292,19 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
               </Button>
             </div>
           </div>
+
+          <form className="field wide" onSubmit={(e) => {
+            e.preventDefault()
+            const name = nameDraft?.trim()
+            if (name && name !== view.name) void changeGame(() => renameGame(name))
+          }}>
+            <label htmlFor={`${id}-game-name`} className="field-label">목록에 표시할 이름</label>
+            <div className="path-row">
+              <input id={`${id}-game-name`} className="input" type="text" value={nameDraft ?? view.name}
+                onChange={(e) => setNameDraft(e.target.value)} required />
+              <Button type="submit" disabled={!nameDraft?.trim() || nameDraft.trim() === view.name}>이름 바꾸기</Button>
+            </div>
+          </form>
 
           <div aria-hidden="true" className="settings-divider" />
 
@@ -349,6 +391,15 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
               </div>
             </div>
           </>}
+          <div className="field wide">
+            <div className="settings-agents">
+              {confirmRemove ? <>
+                <p className="field-help">이 게임을 Workbench 목록에서 뺄까요?</p>
+                <Button onClick={() => void changeGame(removeGame)}>목록에서 빼기</Button>
+                <Button onClick={() => setConfirmRemove(false)}>취소</Button>
+              </> : <Button onClick={() => setConfirmRemove(true)}>게임 목록에서 빼기</Button>}
+            </div>
+          </div>
         </div>
       )}
       {view && form && <div className="settings-grid" hidden={help || tab !== 'agent'}>
@@ -393,9 +444,10 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
       )}
 
       <div className="settings-foot">
-        {save.state.kind === 'error' ? <p className="caption" role="alert">{save.state.message}</p>
+        {gameProblem ? <p className="caption" role="alert">{gameProblem}</p>
+          : save.state.kind === 'error' ? <p className="caption" role="alert">{save.state.message}</p>
           : <p className="caption">입력하면 바로 저장</p>}
-        <Button disabled={paletteBusy} onClick={close}>닫기</Button>
+        <Button disabled={paletteBusy || gameBusy} onClick={close}>닫기</Button>
       </div>
     </dialog>
   )

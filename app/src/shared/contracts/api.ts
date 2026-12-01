@@ -29,8 +29,9 @@ import type { ActionResult, AddGameResult, AppStateView, ChangedEvent, GameSetti
 export interface ConfigApi {
   // App shell
   getState(): Promise<AppStateView>
-  /** Folder dialog; the added game, a problem to show (`Godot 게임 폴더가 아닙니다 (project.godot 없음).`), or null when cancelled. */
+  /** Add an existing Godot project or create one in an empty folder. Null when cancelled. */
   addGame(): Promise<AddGameResult>
+  renameGame(gameId: string, name: string): Promise<void>
   removeGame(gameId: string): Promise<void>
   setLast(last: LastLocation): Promise<void>
   /** File dialog for the Godot executable. gameId null → global path; else per-game override. Returns the chosen path or null. */
