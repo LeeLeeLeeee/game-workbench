@@ -6,6 +6,7 @@ import { AGENT_IDS, DEFAULT_AGENT_SETTINGS, modelChoiceOf, readEffort, readModel
 import { EVENTS } from '../shared/ipc'
 import type { ActionResult, AppConfig, GameEntry, GameView } from '../shared/types'
 import { PROGRAM_DEFAULT, type ModelChoice } from './agents/launch'
+import type { AgentOrchestrator } from './agents/orchestrator'
 import { readPalette } from './assets/scan'
 import type { MainContext } from './context'
 import { handle } from './context'
@@ -137,14 +138,17 @@ function attentionCount(game: GameEntry, reviews: (gameId: string) => number): n
   }
 }
 
-async function gameView(game: GameEntry, reviews: (gameId: string) => number): Promise<GameView> {
+type GameAgents = Pick<AgentOrchestrator, 'reviewCount' | 'activeTargets'>
+
+async function gameView(game: GameEntry, agents: GameAgents): Promise<GameView> {
   const addon = await readAddonInfo(game.path)
   return {
     id: game.id,
     name: game.displayName ?? game.name,
     path: game.path,
     pathExists: existsSync(game.path),
-    attention: attentionCount(game, reviews),
+    attention: attentionCount(game, agents.reviewCount),
+    activeAgentTargets: agents.activeTargets(game.id),
     addonPresent: addon.present,
     addonVersion: addon.version
   }
@@ -186,8 +190,8 @@ async function openGodotEditor(game: GameEntry, resPath?: string): Promise<Actio
  * getSettings, saveSettings, openGodotEditor, revealInFinder, revealAddon.
  */
 /** `gamesChanged` gets the game list at start and after every add, move or remove (main/index.ts arms watchers with it). */
-export function registerConfigIpc(ctx: MainContext, reviews: (gameId: string) => number, gamesChanged: (games: GameEntry[]) => void): void {
-  const view = (game: GameEntry): Promise<GameView> => gameView(game, reviews)
+export function registerConfigIpc(ctx: MainContext, agents: GameAgents, gamesChanged: (games: GameEntry[]) => void): void {
+  const view = (game: GameEntry): Promise<GameView> => gameView(game, agents)
   const pick = async (options: OpenDialogOptions): Promise<string | null> => {
     const win = ctx.getWindow()
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
@@ -218,7 +222,9 @@ export function registerConfigIpc(ctx: MainContext, reviews: (gameId: string) =>
     if (folder === null) return null
     const project = readProject(folder)
     if (project === null) {
-      if (readdirSync(folder).length > 0) return { problem: 'Godot 게임 폴더나 새 게임을 만들 빈 폴더를 고르세요.' }
+      const occupied = readdirSync(folder, { withFileTypes: true })
+        .some((entry) => !entry.isFile() || (entry.name !== '.DS_Store' && !entry.name.startsWith('._')))
+      if (occupied) return { problem: 'Godot 게임 폴더나 새 게임을 만들 빈 폴더를 고르세요.' }
       const name = JSON.stringify(basename(folder))
       writeFileSync(join(folder, 'project.godot'),
         `config_version=5\n\n[application]\nconfig/name=${name}\n\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n`,
@@ -243,6 +249,7 @@ export function registerConfigIpc(ctx: MainContext, reviews: (gameId: string) =>
   })
 
   handle('removeGame', (gameId) => {
+    if (agents.activeTargets(gameId).length > 0) throw new Error('이 게임의 에이전트 작업을 멈추거나 끝날 때까지 기다린 뒤 목록에서 빼세요.')
     const current = loadConfig()
     const last = current.last.gameId === gameId ? { ...current.last, gameId: null, item: null } : current.last
     saveConfig({ ...current, games: current.games.filter((g) => g.id !== gameId), last })

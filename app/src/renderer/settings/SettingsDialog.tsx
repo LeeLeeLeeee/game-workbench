@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import type { AgentTarget } from '../../shared/agents'
 import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, MAX_HUMAN_HEIGHT, SMALL_CHARACTER_HEIGHT_NOTICE, TEMPLATE_HUMAN_HEIGHT, characterHeightProblem, evenCharacterHeight, formatHeightRatio, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validHumanHeight, validTileSize, type CameraView } from '../../shared/maker/kinds'
 import type { CharacterSizeReference } from '../../shared/contracts/maker'
 import type { GameSettings, PalettePickResult, SettingsView } from '../../shared/types'
@@ -62,7 +63,7 @@ const SETTINGS_HELP: readonly string[] = [
   '에이전트: 기본 에이전트와 자동 실행, 알림은 모든 게임에 공통입니다. 계정, 실행 파일, 모델, 생각하는 깊이는 에이전트마다 정합니다.',
   '기본 에이전트: 에셋, 동작, 스킬 화면에서 “실행”을 누르면 이 에이전트가 일합니다. 실행할 때 다른 에이전트를 고를 수도 있습니다.',
   '확정하면 자동으로 이어서 실행: 확정, 후보 고르기, 다시 요청, 요청 저장 뒤 에이전트 차례가 되면 기본 에이전트를 바로 실행합니다. 끄면 “실행”을 직접 누릅니다.',
-  '입력하면 바로 저장합니다.'
+  '목록 이름은 “이름 바꾸기”를 눌러 저장합니다.'
 ]
 
 interface SettingsDialogProps {
@@ -70,6 +71,7 @@ interface SettingsDialogProps {
   /** Opened from 게임 팔레트 설정 (an asset's palette card): its 게임 팔레트 tab first. */
   focusPalette?: boolean
   gameId: string
+  activeAgentTargets: AgentTarget[]
   /** App-wide Godot path. While it is unset the dialog sets it; otherwise it writes this game's override. */
   globalGodotPath: string | null
   onClose: () => void
@@ -77,7 +79,7 @@ interface SettingsDialogProps {
 }
 
 /** Settings artboard: one modal dialog. Production fields save as you type. */
-export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotPath, onClose, onRemove }: SettingsDialogProps) {
+export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentTargets, globalGodotPath, onClose, onRemove }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   const settingsHub = useAgentSettingsHub()
@@ -91,6 +93,12 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [gameBusy, setGameBusy] = useState(false)
   const [gameProblem, setGameProblem] = useState<string | null>(null)
+  const activeJobs = activeAgentTargets.map((target) => {
+    if (target.kind === 'make') return target.char
+    if (target.kind === 'animation') return `${target.asset} · ${target.id}`
+    return `${target.experiment} · ${target.attempt}`
+  })
+  const removeBlockId = activeJobs.length ? `${id}-remove-block` : undefined
   const [godotPath, setGodotPath] = useState('')
   const savedGodotPath = useRef<string | null>(null)
   const unsaved = useRef<Partial<Form>>({})
@@ -395,10 +403,15 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
             <div className="settings-agents">
               {confirmRemove ? <>
                 <p className="field-help">이 게임을 Workbench 목록에서 뺄까요?</p>
-                <Button onClick={() => void changeGame(removeGame)}>목록에서 빼기</Button>
+                <Button disabled={!!removeBlockId} aria-describedby={removeBlockId}
+                  onClick={() => void changeGame(removeGame)}>목록에서 빼기</Button>
                 <Button onClick={() => setConfirmRemove(false)}>취소</Button>
-              </> : <Button onClick={() => setConfirmRemove(true)}>게임 목록에서 빼기</Button>}
+              </> : <Button disabled={!!removeBlockId} aria-describedby={removeBlockId}
+                onClick={() => setConfirmRemove(true)}>게임 목록에서 빼기</Button>}
             </div>
+            {removeBlockId && <p className="field-help" role="status" id={removeBlockId}>
+              에이전트 작업이 남아 있습니다 ({activeJobs.join(', ')}). 작업 화면에서 멈추거나 끝날 때까지 기다리세요.
+            </p>}
           </div>
         </div>
       )}
@@ -446,7 +459,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
       <div className="settings-foot">
         {gameProblem ? <p className="caption" role="alert">{gameProblem}</p>
           : save.state.kind === 'error' ? <p className="caption" role="alert">{save.state.message}</p>
-          : <p className="caption">입력하면 바로 저장</p>}
+          : <p className="caption">{tab === 'game' ? '목록 이름은 “이름 바꾸기”를 눌러 저장합니다.' : '입력하면 바로 저장'}</p>}
         <Button disabled={paletteBusy || gameBusy} onClick={close}>닫기</Button>
       </div>
     </dialog>

@@ -45,7 +45,9 @@ export interface RoomRegistrationMigration {
 
 export interface RoomLayoutChoice { revision: string; source: 'made' | 'installed' }
 
-export type RoomOpen = RoomSnapshot | { readOnly: string; originalPreview: string | null } |
+export type RoomEditRequired = { editRequired: true }
+
+export type RoomOpen = RoomSnapshot | RoomEditRequired | { readOnly: string; originalPreview: string | null } |
   { layoutChoice: { revision: string; madeVersion: number; installedVersion: number; madeSize?: Point; installedSize?: Point; installedProblem?: string } }
 
 export interface RoomSnapshot {

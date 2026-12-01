@@ -162,7 +162,19 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   await openCard(`make:${CHAR}`)
   await expect(handoff().getByRole('status', { name: '에이전트 실행 상태' })).toContainText('Claude Code 작업 중')
 
+  await page.getByRole('button', { name: '게임 설정', exact: true }).click()
+  const settings = page.getByRole('dialog')
+  const remove = settings.getByRole('button', { name: '게임 목록에서 빼기', exact: true })
+  await expect(remove).toBeDisabled()
+  await expect(remove).toHaveAccessibleDescription(new RegExp(CHAR))
+  await expect(page.evaluate(() => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    return wb.removeGame('sprite-lab')
+  })).rejects.toThrow(/멈추거나 끝날 때까지 기다린/)
+
   writeFileSync(go, '')
+  await expect(remove).toBeEnabled()
+  await settings.getByRole('button', { name: '닫기', exact: true }).last().click()
   await expect(designRow()).toContainText('내 차례')
   await expect(handoff()).toContainText('지난 실행')
   await expect(handoff()).toContainText('성공')

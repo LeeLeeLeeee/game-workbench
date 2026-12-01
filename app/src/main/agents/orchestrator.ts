@@ -30,6 +30,7 @@ export interface AgentOrchestrator {
   queuedOf(target: AgentTarget): number | null
   /** The 할 일 badge's number (내가 확인할 것) for one game: the game list shows the same count. */
   reviewCount(gameId: string): number
+  activeTargets(gameId: string): AgentTarget[]
   /** Starts by hand (실행): leaves the 대기 line and starts now. */
   start(target: AgentTarget, agent: AgentId): Promise<AgentStartResult>
   /** 멈추기: a waiting target leaves the line, a start in progress is cancelled, a run is stopped. */
@@ -96,7 +97,7 @@ export function createAgentOrchestrator(deps: {
   }
 
   /** Starts still finding the executable, by target key: 멈추기 cancels one, and a decision meanwhile waits for it. */
-  const starting = new Map<string, { cancelled: boolean }>()
+  const starting = new Map<string, { cancelled: boolean; target: AgentTarget }>()
 
   /**
    * Starts the agent on a target with the user's settings. Refusals come back as one Korean sentence. `wanted` is asked
@@ -115,7 +116,7 @@ export function createAgentOrchestrator(deps: {
     const provider = providerOf(agent)
     const ruleProblem = provider.runProblem(launch)
     if (ruleProblem !== null) return { ok: false, message: ruleProblem }
-    const start = { cancelled: false }
+    const start = { cancelled: false, target }
     starting.set(key, start)
     // Like the 대기 line, being started changes no file: the screens ask again (삭제 is off meanwhile).
     notifyQueue(target)
@@ -266,6 +267,7 @@ export function createAgentOrchestrator(deps: {
       void startAgent(run.target, settings.defaultAgent, () => agentSettings().autoContinue).then((started) => keepAutoFailure(run.target, settings.defaultAgent, started))
     }
     drainQueue()
+    notifyQueue(run.target)
     notifyDecision(run)
   }
 
@@ -284,6 +286,10 @@ export function createAgentOrchestrator(deps: {
     waiting,
     queuedOf,
     reviewCount: (gameId) => todoOf(gameId).items.filter((item) => item.group === 'review').length,
+    activeTargets: (gameId) => {
+      const targets = [...runner.running().map(({ target }) => target), ...[...starting.values()].map(({ target }) => target), ...queue]
+      return [...new Map(targets.filter((target) => target.gameId === gameId).map((target) => [agentTargetKey(target), target])).values()]
+    },
     start: (target, agent) => {
       const ahead = queuedOf(target)
       if (ahead !== null) queue.splice(ahead, 1)

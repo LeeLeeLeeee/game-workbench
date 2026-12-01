@@ -30,6 +30,12 @@ describe('shared height fixtures', () => {
     expect(unreachableWalkCells(flat, [[0, 0], [3, 0]])).toEqual([])
   })
 
+  it('allows a diagonal landing in a flat room and checks both edges in a height room', () => {
+    const flat = { size: [2, 2] as Point, pass: ['.#', '#.'] }
+    expect(unreachableWalkCells(flat, [[0, 0]])).toEqual([])
+    expect(heightGrid({ ...map, ...flat, heights: ['00', '00'], stairs: [] }).unreachable([[0, 0]])).toEqual([[1, 1]])
+  })
+
   it('projects fractional 18px treads and hits them with the original ground coordinate', () => {
     const stair = heightTileSurfaces(layout(map18)).find(({ cell }) => cell.join() === '7,7')!
     const tops = stair.surfaces.flatMap((surface) => surface.kind === 'top' ? [{ height: surface.height, points: surface.points }] : [])

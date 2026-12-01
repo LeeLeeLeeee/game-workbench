@@ -169,6 +169,8 @@ test('starts a game in an empty folder, renames it in Workbench and removes it f
     games: [], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: null, tab: 'todo', item: null }
   }
   writeFileSync(configFile, JSON.stringify(config))
+  const metadata = ['.DS_Store', '._project.godot']
+  for (const file of metadata) writeFileSync(join(empty, file), file)
   const existingProject = '[application]\nconfig/name="Existing game"\n'
   const sentinel = join(occupied, 'notes.txt')
   writeFileSync(join(existing, 'project.godot'), existingProject)
@@ -196,10 +198,13 @@ test('starts a game in an empty folder, renames it in Workbench and removes it f
     const created = readFileSync(project, 'utf8')
     expect(created).toContain('config_version=5')
     expect(created).toContain('config/name="New Game"')
+    for (const file of metadata) expect(readFileSync(join(empty, file), 'utf8')).toBe(file)
     const name = settings.getByLabel('목록에 표시할 이름')
     await name.fill('  새 게임 사본  ')
     await settings.getByRole('button', { name: '이름 바꾸기', exact: true }).click()
     await expect(settings.getByRole('heading', { name: '새 게임 사본' })).toBeVisible()
+    await name.fill('아직 저장하지 않은 이름')
+    await expect(settings.getByText('목록 이름은 “이름 바꾸기”를 눌러 저장합니다.')).toBeVisible()
     await settings.getByRole('button', { name: '닫기', exact: true }).last().click()
 
     await app.close()

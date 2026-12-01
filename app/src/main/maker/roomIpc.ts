@@ -27,9 +27,9 @@ async function legacyPaintReader() {
 
 export function registerRoomIpc(ctx: MainContext): void {
   handle('makerMapCompatibility', (gameId) => readMapCompatibility(getGame(gameId).path))
-  handle('makerRoomOpen', async (gameId, room, draft, choice, layout) => {
-    const result = viewRoom(getGame(gameId).path, room, draft, await legacyPaintReader(), choice, layout)
-    if ((draft || layout) && 'placement' in result) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+  handle('makerRoomOpen', async (gameId, room, draft, choice, layout, edit) => {
+    const result = viewRoom(getGame(gameId).path, room, draft, await legacyPaintReader(), choice, layout, edit)
+    if ((draft || layout || edit) && 'placement' in result) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
   handle('makerRoomCreate', (gameId, source, room, size, displayName, copyPerimeter) => {

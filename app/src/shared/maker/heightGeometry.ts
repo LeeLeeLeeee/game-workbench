@@ -6,6 +6,7 @@ import { heightLevel, type MapStair } from './roomHeight'
 type Grid = Pick<MapSettings, 'size' | 'tileSize'>
 type HeightGrid = Pick<MapV3, 'size' | 'tileSize' | 'heightStep' | 'heights' | 'stairs' | 'pass'>
 const directions: Point[] = [[0, -1], [1, 0], [0, 1], [-1, 0]]
+const flatDirections: Point[] = [...directions, [1, 1], [1, -1], [-1, 1], [-1, -1]]
 const add = ([x, y]: Point, [dx, dy]: Point): Point => [x + dx, y + dy]
 const inside = ({ size: [w, h] }: Grid, [x, y]: Point) => x >= 0 && y >= 0 && x < w && y < h
 
@@ -90,11 +91,12 @@ export function heightGrid(map: HeightGrid) {
 export function unreachableWalkCells(map: Pick<MapV3, 'size' | 'pass'>, start: Point[],
   edge?: (a: Point, b: Point) => boolean): Point[] {
   const walk = ([x, y]: Point) => map.pass[y]?.[x] === '.'
+  const moves = edge ? directions : flatDirections
   const queue = start.filter(walk)
   const seen = new Set(queue.map((cell) => cell.join()))
   for (let i = 0; i < queue.length; i++) {
     const a = queue[i]
-    for (const direction of directions) {
+    for (const direction of moves) {
       const b = add(a, direction), key = b.join()
       if (seen.has(key) || !walk(b) || (edge && !edge(a, b))) continue
       seen.add(key)

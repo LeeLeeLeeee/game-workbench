@@ -129,7 +129,7 @@ function editableLayout({ wallPieceOverrides: _overrides, ...map }: RoomPlacemen
 
 export function RoomEditor(props: EditorProps) {
   const { gameId, name, title, onBack, backLabel = '에셋', tabs, actions } = props
-  const [attempt, setAttempt] = useState(0)
+  const [{ attempt, edit }, setRequest] = useState({ attempt: 0, edit: false })
   const [created, setCreated] = useState<string | null>(null)
   const [loaded, setLoaded] = useState<{ attempt: number; room: RoomOpen } | null>(null)
   const [problem, setProblem] = useState<{ attempt: number; message: string } | null>(null)
@@ -146,7 +146,7 @@ export function RoomEditor(props: EditorProps) {
     try {
       const result = await window.wb.makerRegister(gameId, name, approval)
       if (!result.ok) throw new Error(result.message)
-      if (openEditor) reload('등록 기록을 옮겼습니다. 방을 고쳐 다시 넣을 수 있습니다.')
+      if (openEditor) reload('등록 기록을 옮겼습니다. 방을 고쳐 다시 넣을 수 있습니다.', true)
       else setRegistrationMigrated(true)
     } catch (error) {
       setProblem({ attempt, message: errorText(error) })
@@ -154,18 +154,19 @@ export function RoomEditor(props: EditorProps) {
       setMigrating(false)
     }
   }
-  const reload = (notice = '') => {
+  const reload = (notice = '', startEditing = edit) => {
     setReloadNotice(notice)
-    setAttempt((n) => n + 1)
+    setRegistrationMigrated(false)
+    setRequest((request) => ({ attempt: request.attempt + 1, edit: startEditing }))
   }
   useEffect(() => {
     let current = true
-    void window.wb.makerRoomOpen(gameId, name).then(
+    void window.wb.makerRoomOpen(gameId, name, undefined, undefined, undefined, edit).then(
       (room) => { if (current) setLoaded({ attempt, room }) },
       (error: unknown) => { if (current) setProblem({ attempt, message: errorText(error) }) }
     )
     return () => { current = false }
-  }, [attempt, gameId, name])
+  }, [attempt, edit, gameId, name])
   const [restored, setRestored] = useState<{ attempt: number; room: RoomSnapshot; generation: number } | null>(null)
   async function recover(draft: string, choice?: RoomRecoveryChoice) {
     const room = await window.wb.makerRoomOpen(gameId, name, draft, choice)
@@ -213,20 +214,21 @@ export function RoomEditor(props: EditorProps) {
         : <p>저장된 미리보기가 없습니다.</p>}
     </div>
   </div>
-  if (migration) {
-    const { approval } = migration
+  const chooseEdit = registrationMigrated || (room && 'editRequired' in room)
+  if (chooseEdit || migration) {
+    const approval = migration?.approval
     return <div className="review-screen" role="region" aria-label="방 편집">
       <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name}
         status={migrationMaterials?.length ? { word: roomMaterialNotice(migrationMaterials), wrap: true } : undefined}
-        actions={approval && !registrationMigrated && <Button disabled={migrating}
+        actions={approval && !chooseEdit && <Button disabled={migrating}
           onClick={() => void migrateRegistration(approval, false)}>등록 기록 이전만</Button>}
-        primary={registrationMigrated
-          ? <Button variant="primary" onClick={() => reload()}>방 편집 열기</Button>
+        primary={chooseEdit
+          ? <Button variant="primary" onClick={() => reload('', true)}>방 편집 열기</Button>
           : approval && <Button variant="primary" disabled={migrating}
             onClick={() => void migrateRegistration(approval, true)}>등록 기록 옮기고 편집하기</Button>} />
       {tabs && <ViewBar>{tabs}</ViewBar>}
       <div className="room-message">
-        {registrationMigrated ? <p role="status">등록 기록을 옮겼습니다. 방 편집을 열면 작업 배치를 새 형식으로 바꿉니다.</p> : <>
+        {chooseEdit ? <p role="status">등록 기록을 옮겼습니다. ‘방 편집 열기’를 누르면 작업 배치를 새 형식으로 바꿉니다.</p> : migration && <>
           <p>이 방을 고치려면 등록 기록을 새 형식으로 옮겨야 합니다. 게임 파일은 그대로입니다.</p>
           {!!migrationMaterials?.length && <p>기록을 옮긴 뒤 방 편집에서 ‘게임에 다시 넣기’를 눌러 주세요.</p>}
           <p className="caption">{migration.dir}</p>
@@ -1102,6 +1104,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
 
   const needsPassCheck = !!map.passCheck
+  const passNotice = reachability?.warning || (needsPassCheck ? '걸을 수 있는 칸을 확인하세요.' : '')
   const passHintId = useId()
   const stageHintId = useId()
   const publishTitleId = useId()
@@ -1135,15 +1138,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : materialChanges.length ? { word: roomMaterialNotice(materialChanges), wrap: true }
           : { word: gameState, rest: gameDifference, wrap: !!gameDifference }}
       actions={<>{actions}{registered && !actions && <Button disabled={locked || saving} onClick={() => setCreatingRoom(!creatingRoom)}>이 방으로 새 방</Button>}<div className="room-publish">
-        {(compatibilityNotice || needsPassCheck || materialIssues.length > 0) && <div className="room-publish-notes" tabIndex={0}>
+        {(passNotice || compatibilityNotice || materialIssues.length > 0) && <div className="room-publish-notes" tabIndex={0}>
+          {passNotice && <p className="caption" id={passHintId}>{passNotice}</p>}
           {compatibilityNotice && <p className="caption" id={compatibilityId}>{compatibilityNotice}</p>}
-          {needsPassCheck && <p className="caption" id={passHintId}>{reachability?.warning || '걸을 수 있는 칸을 확인하세요.'}</p>}
           {materialIssues.length > 0 && <div id={materialsId}>{materialIssues.map(({ name, message, pending }) =>
             <p className="caption" key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>}
         </div>}
         {needsPassCheck && <Button disabled={locked || saving} aria-describedby={passHintId} onClick={confirmPass}>통행 확인</Button>}
         <Button ref={publishButton} disabled={locked || saving || needsPassCheck || materialIssues.length > 0 || !!heightRegistrationProblem}
-          aria-describedby={[heightRegistrationProblem && compatibilityId, needsPassCheck && passHintId,
+          aria-describedby={[heightRegistrationProblem && compatibilityId, passNotice && passHintId,
             materialIssues.length > 0 && materialsId, !heightRegistrationProblem && compatibilityNotice && compatibilityId].filter(Boolean).join(' ') || undefined}
           onClick={() => publishDialog.current?.showModal()}>{publishLabel}</Button>
       </div></>} />

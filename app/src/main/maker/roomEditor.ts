@@ -10,14 +10,14 @@ import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem,
 import type { Point } from '../../shared/maker/projection'
 import { addonApi } from '../gym/playAddon'
 import { ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomLayoutChoice, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
 import { isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight } from '../../shared/maker/roomHeight'
 import { renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
 import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { readAssetInfo } from '../assets/layout'
-import { readRegistration } from '../assets/registrationState'
+import { readRegistration, registrationRecordPath } from '../assets/registrationState'
 import { withRegistrationLock } from '../assets/registrationTransaction'
 import { hasRoomRegistration, registeredDirectory, registerMake, registrationPreview } from '../assets/transfer'
 import { readJsonOptional, sha256, sha256File, writeJsonAtomic } from '../infra/jsonStore'
@@ -204,8 +204,16 @@ function roomLayoutVersions({ work, made, inGame }: ReturnType<typeof readRoomDa
 
 const chooseLayoutMessage = '제작본과 설치본의 맵 형식이 다릅니다. 방 편집에서 이어서 작업할 배치를 고르세요.'
 
+type OpenedRoom = { room: RoomSnapshot; materialRevisions: RoomMaterialRevisions; installedShadowPalette: unknown }
+
 function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacyPaint?: ReadLegacyPaint,
-  registrationMigration?: RoomRegistrationMigration, expectedRevision?: string, layout?: RoomLayoutChoice): { room: RoomSnapshot; materialRevisions: RoomMaterialRevisions; installedShadowPalette: unknown } {
+  registrationMigration?: RoomRegistrationMigration, expectedRevision?: string, layout?: RoomLayoutChoice): OpenedRoom
+function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacyPaint: ReadLegacyPaint | undefined,
+  registrationMigration: RoomRegistrationMigration | undefined, expectedRevision: string, layout: RoomLayoutChoice | undefined,
+  deferMigratedLayout: boolean): OpenedRoom | RoomEditRequired
+function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacyPaint?: ReadLegacyPaint,
+  registrationMigration?: RoomRegistrationMigration, expectedRevision?: string, layout?: RoomLayoutChoice,
+  deferMigratedLayout = false): OpenedRoom | RoomEditRequired {
   const revision = files.revision()
   const data = readRoomData(files)
   requireSupportedRoom(data)
@@ -227,10 +235,14 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const oldWork = work === undefined ? source : withV1MapDefaults(work, fallback)
   const map = readMapOutput(oldWork, settings, legacyExitCells)
   if (!map) throw new Error('방의 배치 파일을 읽을 수 없습니다.')
-  const unusedTilesets = readUnusedTilesets(oldWork, map.version === 1 ? [] : map.tilesets)
-  const resources = roomResources(game, settings, { ...map, tilesets: map.version === 1 ? [] : map.tilesets }, unusedTilesets)
   const repairPropPassage = map.version !== 1 && isRecord(work) && typeof work.terrainMigratedFrom === 'string' &&
     work.passCheck === 'needed' && work.propPassageMigrated !== true
+  // The old receipt remains after a registration-only migration.
+  const writesWork = !registrationMigration && (!hasSpec || work === undefined || map.version === 1 || repairPropPassage)
+  if (writesWork && deferMigratedLayout && existsSync(files.inMaker('registered.json')) &&
+      existsSync(resolveInside(game, registrationRecordPath(files.maker)))) return { editRequired: true }
+  const unusedTilesets = readUnusedTilesets(oldWork, map.version === 1 ? [] : map.tilesets)
+  const resources = roomResources(game, settings, { ...map, tilesets: map.version === 1 ? [] : map.tilesets }, unusedTilesets)
   const layoutForPassage = repairPropPassage
     ? { ...map, props: map.props.map(({ pass, ...prop }) => pass === 'walk' ? prop : { ...prop, pass }) }
     : map
@@ -254,8 +266,6 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   if (map.version === 1 || (isRecord(source) && source.passCheck === 'needed')) placement.passCheck = 'needed'
   const unlinked = (unlinkedLegacy ? Object.keys(resources.tiles) : settings.tilesets)
     .filter((tile) => resources.tiles[tile] && !unusedTilesets.includes(tile) && !placement.tilesets.some((pair) => pair.name === tile))
-  // Preserve the files covered by the registration approval until that approval is used.
-  const writesWork = !registrationMigration && (!hasSpec || work === undefined || map.version === 1 || repairPropPassage)
   if (writesWork && revision !== files.revision()) throw new Error(conflict)
   if (writesWork && !hasSpec) createRoomWork(game, files, name, settings, placement)
   else if (writesWork) writeJsonAtomic(files.placement, placement)
@@ -312,11 +322,11 @@ function sameRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
 }
 
 export function viewRoom(game: string, name: string, draft?: string, readLegacyPaint?: ReadLegacyPaint,
-  choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice): RoomOpen {
+  choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice, edit = false): RoomOpen {
   const files = roomFiles(game, name)
   const data = readRoomData(files)
   const readOnly = roomVersionProblem(data)
-  if (readOnly === undefined) return openSupportedRoom(game, name, files, draft, readLegacyPaint, choice, layout)
+  if (readOnly === undefined) return openSupportedRoom(game, name, files, draft, readLegacyPaint, choice, layout, edit)
   const makerPreview = files.inMaker('map-preview.png')
   const gamePreview = files.inGame('map-preview.png')
   const paths = unsupportedMapVersion(data.inGame) ? [gamePreview, makerPreview] : [makerPreview, gamePreview]
@@ -334,7 +344,7 @@ export function openRoom(game: string, name: string, draft?: string, readLegacyP
 }
 
 function openSupportedRoom(game: string, name: string, files: RoomFiles, draft?: string, readLegacyPaint?: ReadLegacyPaint,
-  choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice): RoomOpen {
+  choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice, edit = true): RoomOpen {
   // The registration preview checks for an active lock, so read it before taking the room lock.
   const preview = readRegistration(game, files.maker, name, files.registered).state === 'v1'
     ? registrationPreview(game, name) : undefined
@@ -344,10 +354,11 @@ function openSupportedRoom(game: string, name: string, files: RoomFiles, draft?:
     if (versions && !layout) return { layoutChoice: { ...versions, revision } }
     const migration = preview && preview.nextAction !== 'preview-height-room' && readRegistration(game, files.maker, name, files.registered).state === 'v1' ? preview : undefined
     if (migration && migration.state !== 'migrate') throw new Error(migration.reason ?? '등록 기록을 먼저 확인하세요.')
-    const { room } = openRoomLocked(game, name, files, readLegacyPaint, migration && {
+    const opened = openRoomLocked(game, name, files, readLegacyPaint, migration && {
       state: 'migrate', dir: migration.dir, files: migration.files, approval: migration.approval
-    }, revision, layout)
-    return draft ? recoverRoomDraft(game, files, room, draft, choice) : room
+    }, revision, layout, !edit && !draft && !layout)
+    if ('editRequired' in opened) return opened
+    return draft ? recoverRoomDraft(game, files, opened.room, draft, choice) : opened.room
   })
 }
 
