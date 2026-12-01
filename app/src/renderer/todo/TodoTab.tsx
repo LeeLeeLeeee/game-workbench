@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AnimationView } from '../../shared/animation'
+import { agentTargetKey } from '../../shared/agents'
 import { TODO_GROUPS, nextReview, type TodoItem, type TodoView } from '../../shared/todo'
 import type { MakerRegistrationBackup } from '../../shared/contracts/maker'
 import type { MakerView } from '../../shared/types'
@@ -56,7 +57,7 @@ export function useTodo(gameId: string | null): TodoView | null {
 
 
 /** The list's own sentence, moved into "?" (Todo-Review.dc.html keeps only ↑↓ 옮기기). */
-const HELP: ScreenHelp = { items: ['결정하면 바로 다음 항목으로 넘어갑니다. 에셋 제작 항목에서 다시 요청하면 그 항목에 머뭅니다. 위아래 화살표로 옮길 수 있습니다.'], topic: 'start' }
+const HELP: ScreenHelp = { items: ['결정하면 바로 다음 항목으로 넘어갑니다. 에셋 제작 항목에서 다시 요청하면 그 항목에 머뭅니다. 새 동작을 다시 요청하면 바로 그 동작의 새 요청을 엽니다. 위아래 화살표로 옮길 수 있습니다.'], topic: 'start' }
 
 /** The state word of a list group, for the 상태 한 줄. */
 const GROUP_WORDS: Record<TodoItem['group'], string> = { review: '내 차례', running: '에이전트 작업 중', stopped: '멈춤', notice: '알림' }
@@ -116,11 +117,15 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
   /** Where an empty 할 일 points (Todo-Empty.dc.html): 에셋, 스킬·이펙트, 새 에셋. */
   go: { assets: () => void; skills: () => void; newAsset: () => void }
 }) {
+  const [retryItem, setRetryItem] = useState<TodoItem | null>(null)
+  const retryOrigin = useRef<string | null>(null)
+  const retryListed = todo?.items.some((item) => item.key === retryItem?.key)
   // In the order the list shows them (a folded asset's requests together): deciding and ↑/↓ follow the list.
   const items = useMemo(() => {
     const all = todo?.items ?? []
-    return TODO_GROUPS.flatMap((group) => bundles(all.filter((item) => item.group === group.id)).flatMap((bundle) => bundle.items))
-  }, [todo])
+    const rows = retryItem?.target.gameId === gameId && !retryListed ? [...all, retryItem] : all
+    return TODO_GROUPS.flatMap((group) => bundles(rows.filter((item) => item.group === group.id)).flatMap((bundle) => bundle.items))
+  }, [todo, gameId, retryItem, retryListed])
   const [receipt, setReceipt] = useState<{ gameId: string; char: string; title: string } & (
     { kind: 'migration' } | { kind: 'update'; backups: MakerRegistrationBackup[]; notice?: string }
   )>()
@@ -129,14 +134,34 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
   const current = items.find((item) => item.key === selected) ?? items.find((item) => item.group === 'review') ?? items[0] ?? null
   const completed = receipt?.gameId === gameId ? receipt : undefined
   const select = (key: string): void => {
+    retryOrigin.current = null
+    setRetryItem(null)
     setReceipt(undefined)
     setSelected(key)
+  }
+  const startAnimationRetry = (item: TodoItem): ((id: string | null) => void) => {
+    retryOrigin.current = item.key
+    setSelected(item.key)
+    setRetryItem(item)
+    return (id) => {
+      if (retryOrigin.current !== item.key || item.target.kind !== 'animation') return
+      retryOrigin.current = null
+      if (id === null) { setRetryItem(null); return }
+      const target = { ...item.target, id }
+      const key = agentTargetKey(target)
+      setSelected(key)
+      setRetryItem({ key, target, title: item.title, group: 'stopped', task: '실행 전입니다 · 실행하세요', run: null, updatedAt: item.updatedAt })
+    }
   }
   const list = useRef<HTMLElement>(null)
   const focusNext = useRef<string | null>(null)
   const decided = useCallback(() => setSelected((key) => nextReview(items, key ?? current?.key ?? null)?.key ?? null), [items, current?.key])
   useScreenHelp(HELP)
   const currentBundle = bundleOf(items, current)
+
+  useEffect(() => {
+    if (retryListed && retryOrigin.current === null) setRetryItem(null)
+  }, [retryListed, retryItem])
 
   // The row being decided is always visible: its folded group opens.
   useEffect(() => {
@@ -225,7 +250,8 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
           onRegistrationReceipt={(char, backups, notice) => setReceipt({ gameId, char, title: current.title, kind: 'update', backups, notice })}
           onRegistrationMigrated={(char) => setReceipt({ gameId, char, title: current.title, kind: 'migration' })}
           onOpen={() => current.target.kind === 'make' && onOpenMake(current.target.char)} onOpenMaterial={onOpenMake} onOpenSettings={onOpenSettings} />
-      : current.target.kind === 'animation' ? <AnimationDecision key={current.key} item={current} gameId={gameId} asset={current.target.asset} id={current.target.id} onDecided={decided} />
+      : current.target.kind === 'animation' ? <AnimationDecision key={current.key} item={current} gameId={gameId} asset={current.target.asset} id={current.target.id}
+        onDecided={decided} onRetryStarted={() => startAnimationRetry(current)} />
       : <ExperimentDecision key={current.key} item={current} gameId={gameId} experiment={current.target.experiment} attempt={current.target.attempt} onDecided={decided}
         onLogic={onLogic} onOpenSkill={(id) => onPlayAsset({ kind: 'skill', id })} onOpenSettings={onOpenSettings} />}
   </ReviewListContext.Provider>
@@ -281,11 +307,14 @@ function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOp
 }
 
 /** An animation request's playback review (애니메이션 만들기's AnimationJobView), read on its own. */
-function AnimationDecision({ item, gameId, asset, id, onDecided }: { item: TodoItem; gameId: string; asset: string; id: string; onDecided: () => void }) {
+function AnimationDecision({ item, gameId, asset, id, onDecided, onRetryStarted }: {
+  item: TodoItem; gameId: string; asset: string; id: string; onDecided: () => void; onRetryStarted: () => (id: string | null) => void
+}) {
   const { data: job, error, reload: load } = useWorkbenchQuery<AnimationView>((wb) => wb.animationGet(gameId, asset, id), [asset, id],
     { gameId, scopes: ['maker', 'assets'] })
   if (!job) return <TodoFrame head={<Head item={item} />}>{error ? <p role="alert">{error}</p> : <p className="caption" role="status"><Spinner />불러오는 중…</p>}</TodoFrame>
-  return <AnimationJobView gameId={gameId} asset={asset} job={job} decision={{ title: item.title, status: itemStatus(item), error }} onChanged={() => void load()} onPublished={onDecided} onRetried={onDecided} />
+  return <AnimationJobView gameId={gameId} asset={asset} job={job} decision={{ title: item.title, status: itemStatus(item), error }} onChanged={() => void load()}
+    onPublished={onDecided} onRetryStarted={onRetryStarted} />
 }
 
 /**

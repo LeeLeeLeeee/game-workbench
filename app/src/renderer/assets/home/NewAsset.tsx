@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useState } from 'react'
 import { AUTO_RUN_LIMIT, type AutoRun } from '../../../shared/agents'
+import type { PalettePickResult } from '../../../shared/contracts/maker'
 import { ArtStylePicker } from '../maker/ArtStylePicker'
 import { PaletteSwatches } from '../maker/CriteriaForm'
 import { materialStylePrompt } from '../../../shared/maker/requests'
@@ -361,6 +362,7 @@ export function NewAsset({ gameId, draft, seed, onBack, backLabel = '에셋', on
   const [writes] = useState(() => ({ tail: Promise.resolve(), failed: new Map<SaveField, DraftWrite>() }))
   const [saveErrors, setSaveErrors] = useState<Partial<Record<SaveField, string>>>({})
   const [fileNote, setFileNote] = useState<string | null>(null)
+  const [paletteBusy, setPaletteBusy] = useState(false)
   const [paletteShortcut] = useState(() => ({ current: false }))
   useEffect(() => {
     if (editing !== 'palette' || !paletteShortcut.current) return
@@ -610,9 +612,11 @@ export function NewAsset({ gameId, draft, seed, onBack, backLabel = '에셋', on
     }
   }
 
-  const pickPalette = async (): Promise<void> => {
+  const applyPalette = async (pick: () => Promise<PalettePickResult | null>): Promise<void> => {
+    setPaletteBusy(true)
+    setFileNote(null)
     try {
-      const picked = await window.wb.makerPickPalette(gameId)
+      const picked = await pick()
       if (picked === null) return
       if (!picked.ok) { setFileNote(picked.message); return }
       changeStyle('palette', { palette: { file: picked.file, colors: picked.colors } })
@@ -620,6 +624,8 @@ export function NewAsset({ gameId, draft, seed, onBack, backLabel = '에셋', on
       setStyleFrom('')
     } catch (e) {
       setFileNote(errorText(e))
+    } finally {
+      setPaletteBusy(false)
     }
   }
 
@@ -776,6 +782,10 @@ export function NewAsset({ gameId, draft, seed, onBack, backLabel = '에셋', on
             <button type="button" className="na-choice" aria-expanded={editing === 'palette'} onClick={() => setEditing(editing === 'palette' ? null : 'palette')}>{paletteLabel} · 바꾸기</button>
             {outlined(kind) && <button type="button" className="na-choice" aria-expanded={editing === 'outline'} onClick={() => setEditing(editing === 'outline' ? null : 'outline')}>{OUTLINES.find((o) => o.id === style.outline)?.label} · 바꾸기</button>}
           </div>
+          {style.palette.colors.length < 2 && <div>
+            <Button disabled={frozen || paletteBusy} onClick={() => void applyPalette(() => window.wb.makerCreateDefaultPalette(gameId))}>기본 팔레트 만들기 (24색)</Button>
+          </div>}
+          {fileNote && <span role="status" className="caption">{fileNote}</span>}
           {!outlined(kind) && <span className="caption">외곽선 없음</span>}
           {editing === 'style' && kind === 'character' && <ArtStylePicker value={style.artStyle} disabled={frozen} onChange={(artStyle) => changeStyle('style', { artStyle })} onSkeleton={() => void editSkeleton()} onPalette={() => { paletteShortcut.current = true; setEditing('palette') }} />}
           {editing === 'style' && kind !== 'character' && <div className="na-style-edit"><label>그림체 <select className="input" disabled={frozen} value={style.artStyle ?? ''} onChange={(e) => changeStyle('style', { artStyle: ART_STYLES.find((a) => a.id === e.target.value)?.id ?? null })}>
@@ -784,13 +794,12 @@ export function NewAsset({ gameId, draft, seed, onBack, backLabel = '에셋', on
             <details><summary>그림 AI에게 보낼 문장</summary><p>{(kind === 'material' || kind === 'tileset' ? materialStylePrompt({ criteria: style }) : artStylePrompt(style.artStyle)) ?? '그림체 문장을 따로 넣지 않습니다.'}</p></details></div>}
           {editing === 'palette' && <fieldset className="mk-fieldset na-style-edit" aria-label="팔레트" disabled={frozen}>
             <div className="mk-file-row">
-              <Button id={`${id}-pick-palette`} icon={<Icon name="folder" />} onClick={() => void pickPalette()}>{style.palette.file === null ? '팔레트 파일 고르기' : '다른 파일 고르기'}</Button>
+              <Button id={`${id}-pick-palette`} icon={<Icon name="folder" />} disabled={paletteBusy} onClick={() => void applyPalette(() => window.wb.makerPickPalette(gameId))}>{style.palette.file === null ? '팔레트 파일 고르기' : '다른 파일 고르기'}</Button>
               {style.palette.file !== null && <>
                 <span className="mono mk-file-name" title={style.palette.file}>{style.palette.file}</span>
                 <Button variant="text" onClick={() => { changeStyle('palette', { palette: { ...style.palette, file: null } }); setFileNote(null) }}>파일 빼기</Button>
               </>}
             </div>
-            {fileNote && <span role="status" className="caption">{fileNote}</span>}
             <PaletteSwatches colors={style.palette.colors} onChange={(colors) => changeStyle('palette', { palette: { ...style.palette, colors } })} />
             {fieldError('palette', '팔레트를') || <span className="caption">{style.palette.colors.length}색</span>}
           </fieldset>}

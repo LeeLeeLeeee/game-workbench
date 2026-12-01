@@ -1153,6 +1153,23 @@ test('paints only the visible cells crossed by a stroke onto a three-level top',
   await expect.poll(() => wallDraft().passEdits.map(({ x, y }) => [x, y])).toEqual([[2, 2], [6, 6]])
 })
 
+test('makes a Godot scene from a room with only terrain and painted passage', async () => {
+  copyWallRoom(appDir, game, true)
+  await restart()
+  await openWallRoom()
+  const placement = readPlacement(game, wallRoom)
+  expect(placement.props).toEqual([])
+  expect(placement.actors).toEqual([])
+  expect(placement.exits).toEqual([])
+  await roomButton('통행').click()
+  await roomButton('막힘').click()
+  await wallClick([2, 2])
+  await roomButton('Godot 장면 만들기').click({ timeout: 5000 })
+  await expect(room().getByRole('heading', { name: 'Godot 장면 1' })).toBeVisible()
+  const sceneMap = JSON.parse(readFileSync(join(game, 'generated/rooms', wallRoom, '1/map.json'), 'utf8')) as RoomPlacement
+  expect(sceneMap.pass[2][2]).toBe('#')
+})
+
 test('publishes changed height when the game opts into map version 3', async () => {
   copyWallRoom(appDir, game, true)
   const name = 'raised_room'

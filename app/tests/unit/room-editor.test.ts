@@ -301,7 +301,9 @@ it('preserves v1 pass confirmation while moving a prop and reading the room agai
   const before = readFileSync(join(registeredRoomPath(game, legacyRoom), 'map.json'))
   const session = randomUUID()
   const { placement, revision } = openRoom(game, legacyRoom)
-  expect(placement.pass.every((row) => /^\.+$/.test(row))).toBe(true)
+  const prop = placement.props[0]
+  expect(placement.terrains.every((terrain) => terrain.pass === 'walk')).toBe(true)
+  expect(placement.pass[prop.y][prop.x]).toBe('#')
   expect(placement.passCheck).toBe('needed')
   expect(publishRoom(game, legacyRoom, revision)).toMatchObject({ ok: false, message: '지형의 통행을 먼저 확인하세요.' })
   placement.props[0].x = 2
@@ -1189,6 +1191,31 @@ function raisedRoom(map: RoomPlacement, x = 2, y = 2) {
     stairs: [] as { cell: [number, number]; up: 'N' | 'W' }[]
   }
 }
+
+it('restores default prop passage when moving a legacy map or opening an unchecked migration', () => {
+  const moved = openRoom(game, legacyRoom).placement
+  const prop = moved.props[0]
+  expect(prop).toBeDefined()
+  expect(prop.pass).toBeUndefined()
+  expect(moved.pass[prop.y][prop.x]).toBe('#')
+
+  const path = placementPath(game, legacyRoom)
+  const oldMigration = { ...moved, terrainMigratedFrom: 'legacy-layout',
+    props: moved.props.map((item) => ({ ...item, pass: 'walk' as const })) }
+  const oldPlacement = writeMapOutput(oldMigration, {})
+  expect(oldPlacement.pass[prop.y][prop.x]).toBe('.')
+  writeJsonAtomic(path, oldPlacement)
+  const fixed = openRoom(game, legacyRoom)
+  expect(fixed.placement.passCheck).toBe('needed')
+  expect(fixed.placement.props[0].pass).toBeUndefined()
+  expect(fixed.placement.pass[prop.y][prop.x]).toBe('#')
+  expect(readPlacement(game, legacyRoom).pass[prop.y][prop.x]).toBe('#')
+  expect(openRoom(game, legacyRoom).revision).toBe(fixed.revision)
+
+  writeJsonAtomic(path, { ...oldPlacement, passCheck: undefined })
+  expect(openRoom(game, legacyRoom).placement.props[0].pass).toBe('walk')
+  expect(readPlacement(game, legacyRoom).pass[prop.y][prop.x]).toBe('.')
+})
 
 it('keeps legacy walk confirmation, stable v2 bytes and a v3 layout across a floor paint', () => {
   expect(openRoom(game, legacyRoom).placement.passCheck).toBe('needed')

@@ -13,6 +13,10 @@ interface AutoChecksProps {
   onOpenSettings: () => void
 }
 
+export function visibleAssetChecks(motion: MotionView, isCharacter: boolean) {
+  return isCharacter ? motion.checks : motion.checks.filter((check) => check.id !== 'size' && check.id !== 'frameCount')
+}
+
 export function AutoChecks({ motion, isCharacter, highlight, onHighlight, onOpenSettings }: AutoChecksProps) {
   const offColors = new Map(motion.offPalette.map((c) => [c.hex, c]))
   const palettePressed = highlight?.kind === 'off' || (highlight?.kind === 'color' && offColors.has(highlight.hex))
@@ -34,7 +38,7 @@ export function AutoChecks({ motion, isCharacter, highlight, onHighlight, onOpen
     if (id === 'normal') return normalPressed
     return semiPressed
   }
-  const shown = motion.checks.filter((check) => isCharacter || (check.id !== 'size' && check.id !== 'frameCount'))
+  const shown = visibleAssetChecks(motion, isCharacter)
   const failed = shown.filter((check) => check.status === 'fail').length
   return (
     <section aria-label="자동 검사" className="review-section as-checks">

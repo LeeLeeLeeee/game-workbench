@@ -312,10 +312,10 @@ export function registerMake(gamePath: string, char: string, options?: {
     })
     const destination = registeredDirectoryForWrite(gamePath, char)
     const dir = relative(gamePath, destination)
-    const isMap = store.readSpec(char)?.kind === 'map'
+    const spec = store.readSpec(char)
     const requireRegistrableMap = () => {
-      if (!isMap) return
-      const { reason } = readMapRegistrationVersions(gamePath, relative(gamePath, join(makeDir(gamePath), char)), dir)
+      if (spec?.kind !== 'map') return
+      const { reason } = readMapRegistrationVersions(gamePath, relative(gamePath, join(makeDir(gamePath), char)), dir, spec.map)
       if (reason) throw new Error(reason)
     }
     requireRegistrableMap()

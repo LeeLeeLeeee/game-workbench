@@ -29,6 +29,8 @@ function fixture(name = asset, gameName = 'ink-archive') {
   copies.push(game)
   const source = join(homedir(), 'agent-lab/games', gameName)
   copyV1RegistrationGame(source, game, name, ['art/make', 'assets/characters', 'palettes', '.workbench/settings.json'])
+  const placement = `art/make/${name}/05-map/placement.json`
+  writeFileSync(join(game, placement), execFileSync('git', ['-C', source, 'show', `HEAD:${placement}`]))
   const roomDir = join(game, 'assets/characters', name)
   cpSync(roomDir, join(game, 'assets/characters/next_room'), { recursive: true })
   mkdirSync(join(game, 'generated/rooms', name), { recursive: true })
@@ -51,8 +53,9 @@ function snapshot(game: string) {
 
 function revise(game: string, previewWidth = 448, makerDir = maker) {
   const path = join(game, makerDir, 'map.json')
-  const map = writeMapOutput(JSON.parse(readFileSync(path, 'utf8')) as MapOutput, {})
-  map.props[0].x = (map.props[0].x + 1) % map.size[0]
+  const source = JSON.parse(readFileSync(path, 'utf8')) as MapOutput
+  source.props[0].x = (source.props[0].x + 1) % source.size[0]
+  const map = writeMapOutput(source, {})
   map.preview.size[0] = previewWidth
   writeFileSync(path, JSON.stringify(map))
   const placement = join(game, makerDir, '05-map/placement.json')
@@ -453,7 +456,9 @@ room.each(['v1', 'invalid', 'missing'])('rejects publication when the working pl
   if (state === 'missing') rmSync(path)
   else writeFileSync(path, state === 'invalid' ? '{' : oldPlacement)
   const before = snapshot(game)
-  expect(registration(game)).toMatchObject({ state: 'blocked', nextAction: 'review-room-passage' })
+  expect(registration(game)).toMatchObject({
+    state: 'blocked', nextAction: state === 'invalid' ? 'recover-room-placement' : 'review-room-passage'
+  })
   expect(registerMake(game, asset).ok).toBe(false)
   expect(snapshot(game)).toEqual(before)
 })

@@ -232,7 +232,12 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   if (!map) throw new Error('방의 배치 파일을 읽을 수 없습니다.')
   const unusedTilesets = readUnusedTilesets(oldWork, map.version === 1 ? [] : map.tilesets)
   const resources = roomResources(game, settings, { ...map, tilesets: map.version === 1 ? [] : map.tilesets }, unusedTilesets)
-  let placement: RoomPlacement = writeMapOutput(map, roomFootprints(resources.props), resources.inferred)
+  const repairPropPassage = map.version !== 1 && isRecord(work) && typeof work.terrainMigratedFrom === 'string' &&
+    work.passCheck === 'needed' && map.props.some((prop) => prop.pass === 'walk')
+  const layoutForPassage = repairPropPassage
+    ? { ...map, props: map.props.map(({ pass, ...prop }) => pass === 'walk' ? prop : { ...prop, pass }) }
+    : map
+  let placement: RoomPlacement = writeMapOutput(layoutForPassage, roomFootprints(resources.props), resources.inferred)
   if (placement.view === 'quarter') {
     const requested = createMakeStore(game).readSpec(name)?.criteria.palette.colors
     if (requested?.length) placement.shadowPalette = requested
@@ -252,7 +257,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const unlinked = (unlinkedLegacy ? Object.keys(resources.tiles) : settings.tilesets)
     .filter((tile) => resources.tiles[tile] && !unusedTilesets.includes(tile) && !placement.tilesets.some((pair) => pair.name === tile))
   // Preserve the files covered by the registration approval until that approval is used.
-  const writesWork = !registrationMigration && (!hasSpec || work === undefined || map.version === 1)
+  const writesWork = !registrationMigration && (!hasSpec || work === undefined || map.version === 1 || repairPropPassage)
   if (writesWork && revision !== files.revision()) throw new Error(conflict)
   if (writesWork && !hasSpec) createRoomWork(game, files, name, settings, placement)
   else if (writesWork) writeJsonAtomic(files.placement, placement)

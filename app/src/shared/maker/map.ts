@@ -189,7 +189,7 @@ export function writeMapOutput(map: MapOutput, footprints: Readonly<Record<strin
     walls: map.terrain.map((row) => row.map(() => null)),
     wallPieces: map.terrain.map((row) => row.map(() => -1)),
     terrains: map.terrains.map((terrain) => ({ ...terrain, pass: 'walk' })),
-    props: map.props.map((prop) => ({ ...prop, pass: 'walk' }))
+    props: map.props.map(({ pass, ...prop }) => prop)
   }
   const [w, h] = map.size
   const marks = { walk: '.', block: '#', platform: '=' }

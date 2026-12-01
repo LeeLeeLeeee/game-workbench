@@ -89,6 +89,7 @@ test.afterAll(async () => {
 
 test('sound: import WAV/OGG → list/detail → skill frame → reopen → play and clean up', async () => {
   await pick(wav)
+  await expect(detail().getByRole('status').filter({ hasText: 'Godot 편집기에서 이 게임을 열고 소리 가져오기가 끝난 뒤 게임에서 소리를 확인하세요.' })).toBeVisible()
   await expect(detail().getByRole('region', { name: '소리 파일' })).toContainText('WAV')
   await expect(detail()).toContainText('2.00초')
   await expect(detail().getByRole('checkbox', { name: '반복 재생' })).not.toBeChecked()

@@ -14,7 +14,7 @@ export type AssetsRoute =
   /** `notice`: what 새 에셋 has to say on arrival (e.g. why the agent did not start). */
   | { view: 'make'; char: string; notice?: string | null; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool'] }
   | { view: 'registered'; name: string; location: AssetLocation | null; completion?: 'migration'; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool'] }
-  | { view: 'sound'; id: string }
+  | { view: 'sound'; id: string; godotImportRequired?: boolean }
 
 /** 에셋 (2026-11-14): 에셋 목록 → 에셋 한 장 · 새 에셋 · 등록 에셋. */
 export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, memory }: {
@@ -36,12 +36,12 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, memo
     fromRoom: { ...request, registered: route.view === 'registered' && route.name === request.room } })
   const openMaterial = (name: string, registered?: boolean): void => onRoute(registered
     ? { view: 'registered', name, location: null } : { view: 'make', char: name })
-  if (route.view === 'sound') return <SoundPage key={route.id} gameId={gameId} id={route.id} onBack={home} />
+  if (route.view === 'sound') return <SoundPage key={route.id} gameId={gameId} id={route.id} godotImportRequired={route.godotImportRequired} onBack={home} />
   if (route.view === 'new') return <NewAsset gameId={gameId} draft={route.draft} seed={route.seed} initialKind={initialKind} doorFrame={doorFrame} backLabel={backLabel} onBack={back} onOpen={(char, notice) => onRoute({ view: 'make', char, notice, fromRoom })} />
   if (route.view === 'make') return <AssetPage key={route.char} gameId={gameId} char={route.char} notice={route.notice ?? null} onBack={back} backLabel={backLabel} onDeleted={back} initialRoomTool={route.initialRoomTool} onNewRoomAsset={newRoomAsset} onOpenMaterial={openMaterial} onOpenSettings={onOpenSettings}
     onEdit={() => onRoute({ view: 'new', draft: route.char, fromRoom })} onRegistered={(name, completion) => onRoute({ view: 'registered', name, location: null, completion, fromRoom })} />
   if (route.view === 'registered') return <AssetsTab gameId={gameId} initialCharacter={route.name} initialLocation={route.location} registrationMigrated={route.completion === 'migration'}
     onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={back} backLabel={backLabel} initialRoomTool={route.initialRoomTool} onNewRoomAsset={newRoomAsset} onMake={(char, registered) => registered ? openMaterial(char, true) : onRoute({ view: 'make', char, fromRoom })} onNew={(seed) => onRoute({ view: 'new', draft: null, seed })} />
   return <AssetsHome gameId={gameId} onNew={() => onRoute({ view: 'new', draft: null })} onMake={(char) => onRoute({ view: 'make', char })}
-    onDraft={(char) => onRoute({ view: 'new', draft: char })} onRegistered={(name) => onRoute({ view: 'registered', name, location: null })} onSound={(id) => onRoute({ view: 'sound', id })} onOpenSettings={onOpenSettings} memory={memory} />
+    onDraft={(char) => onRoute({ view: 'new', draft: char })} onRegistered={(name) => onRoute({ view: 'registered', name, location: null })} onSound={(id, godotImportRequired) => onRoute({ view: 'sound', id, godotImportRequired })} onOpenSettings={onOpenSettings} memory={memory} />
 }

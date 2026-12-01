@@ -25,11 +25,13 @@ const v2 = {
 }
 
 describe('map.json v2', () => {
-  it('keeps the v1 reader and starts a v1 upgrade with walkable terrain', () => {
+  it('keeps the v1 reader and upgrades to walkable terrain with blocking quarter-view props', () => {
     const original = { ...legacy, props: legacy.props.slice(0, 1) }
     const map = readMapOutput(original, s)
     expect(map).toEqual(original)
-    expect(writeMapOutput(map!, { rock: [2, 2] }).pass).toEqual(Array(8).fill('........'))
+    const upgraded = writeMapOutput(map!, { rock: [2, 2] })
+    expect(upgraded.props).toEqual(original.props)
+    expect(upgraded.pass).toEqual(['##......', '##......', ...Array(6).fill('........')])
   })
 
   it('reads and writes the same pass rows in TypeScript and Python', () => {

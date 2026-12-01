@@ -121,6 +121,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const { autoContinue = false, queued = null, onOpenSettings, blocked = null } = runOptions
   const { job, registration } = view
   const basis = view.characterRegistration?.basis
+  const motions = view.characterRegistration?.motions
+  const partsNotice = motions?.length ? `기존 동작 ${motions.join(', ')}은 그대로 둡니다. 새 부위는 앞으로 만드는 동작에 쓰입니다.` : null
   const basisBlocked = registration?.nextAction === 'restore-character-basis'
   const registered = registration ? registration.state === 'current' : alreadyRegistered
   const recovery = registration?.state === 'recovery-needed' ? registration : null
@@ -205,7 +207,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const agent = makerAgentLiveness(run, job)
   const stages = makerStages(job, now, agent)
   const active = currentStage(stages)
-  const placementRecovery = job.steps.find((s) => s.id === '05-map')?.placementRecovery
+  const mapPlacementStep = job.steps.find((s) => s.id === '05-map')
+  const placementRecovery = mapPlacementStep?.placementRecovery
+  const needsPlacementRecovery = registration?.nextAction === 'recover-room-placement'
   const recoveryStage = placementRecovery ? stages.find((s) => s.step?.id === placementRecovery.step) : undefined
   // A pick or confirm moves the stages on at once; the screen keeps what was just decided (저장한 결정) until the agent records it.
   const stage = stages.find((s) => s.id === selected) ?? stages.find((s) => s.step?.waiting)
@@ -465,6 +469,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     if (redoStep.id === '05-map') setPlacementDraft(null)
     setSelected(redoStage)
   }, true) }
+  const startPlacementRecovery = (): void => {
+    void act(() => window.wb.makerRedo(gameId, view.char, '05-map', '손상된 배치 파일 복구'),
+      () => setSelected('finish'), true)
+  }
   const rebuildPlacement = (): void => {
     if (!placementRecovery) return
     void act(() => window.wb.makerRedo(gameId, view.char, placementRecovery.step, '배치를 버리고 다시 만들기', true),
@@ -682,14 +690,15 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           <Button variant="primary" disabled={frozen} onClick={() => select(active.id)}>결과 확인</Button>
         )}
         {gateStep && (terrainView || stage.id === active.id) && !view.stale && (
-          <div className={lastGate && basis ? 'mk-basis-confirm' : undefined}>
+          <div className={lastGate && (basis || gateStep.id === '06-parts' && partsNotice) ? 'mk-basis-confirm' : undefined}>
             {lastGate && basis && <div>
               <p className="caption">{basis.reason}</p>
               {basisActions}
             </div>}
+            {lastGate && gateStep.id === '06-parts' && partsNotice && <p id={`${reasonId}-parts`} className="caption">{partsNotice}</p>}
             <Button variant="primary" keycapAfter={lastGate ? undefined : 'Enter'} disabled={!canConfirmNow}
               aria-describedby={[materialBlockers.length > 0 && `${reasonId}-materials`, hasUnsentEdits && `${reasonId}-unsent`,
-                requiredReason && `${reasonId}-confirm`, lastGate && publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
+                requiredReason && `${reasonId}-confirm`, lastGate && gateStep.id === '06-parts' && partsNotice && `${reasonId}-parts`, lastGate && publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
               onClick={confirm}>{confirmLabel}</Button>
             {materialHint}{lastGate && publishHint}
           </div>
@@ -777,6 +786,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {problems.map((p) => <p key={p.field + p.message}>{p.message}</p>)}
     </div> : undefined}
     side={<div className="mk-side review-side">
+      {needsPlacementRecovery && !placementRecovery && <section className="review-section" aria-label="배치 파일 복구">
+        {onOpenAsset
+          ? <Button onClick={onOpenAsset}>제작 화면에서 배치 복구</Button>
+          : <Button disabled={frozen || !mapPlacementStep?.canRedo} onClick={startPlacementRecovery}>배치 파일 복구 시작</Button>}
+      </section>}
       {placementRecovery && <section className="review-section" aria-label="배치 파일 복구">
         <p>{placementRecovery.message}</p>
         {placementRecovery.backup && <p>원본 보관 위치 <code>{placementRecovery.backup}</code></p>}

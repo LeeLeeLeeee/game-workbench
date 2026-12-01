@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Locator } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -247,6 +248,35 @@ roomTest('refuses republishing from an open Todo decision when a material return
   expect(readFileSync(registered)).toEqual(before)
   await open.click()
   await expect(page.getByRole('heading', { name: roomTiles, exact: true })).toBeVisible()
+})
+
+roomTest('opens placement recovery from Todo when the working map is damaged', async ({ room: { game, start } }) => {
+  copyFinishedRoomTiles(appDir, game)
+  const migration = registrationPreview(game, legacyRoom)
+  expect(registerMake(game, legacyRoom, { approval: migration?.approval })).toEqual({ ok: true })
+  prepareReviewedRevision(game)
+  const placement = placementPath(game, legacyRoom)
+  const registered = join(registeredRoomPath(game, legacyRoom), 'map.json')
+  const before = readFileSync(registered)
+  const broken = '{'
+  writeFileSync(placement, broken)
+
+  const page = await start()
+  const stopped = page.getByRole('region', { name: '멈춘 것', exact: true })
+  const room = stopped.getByRole('button', { name: /draft_cave_arena/ })
+  await expect(room).toContainText('작업 배치 파일(placement.json)을 읽을 수 없습니다')
+  await room.click()
+  await expect(page.getByRole('button', { name: '방 편집에서 통행 확인' })).toHaveCount(0)
+  await page.getByRole('button', { name: '제작 화면에서 배치 복구' }).click()
+  const recovery = page.getByRole('region', { name: '배치 파일 복구' })
+  await recovery.getByRole('button', { name: '배치 파일 복구 시작' }).click()
+  expect(readFileSync(placement, 'utf8')).toBe(broken)
+  const maker = join(game, 'art/make', legacyRoom)
+  execFileSync('python3', [join(appDir, '../tools/make/status.py'), 'prepare', maker])
+  await expect(recovery.getByRole('button', { name: '배치를 버리고 다시 만들기' })).toBeVisible()
+  const backup = await recovery.locator('code').textContent()
+  expect(readFileSync(join(maker, backup!), 'utf8')).toBe(broken)
+  expect(readFileSync(registered)).toEqual(before)
 })
 
 roomTest('opens the passage review from Todo before publishing', async ({ room: { game, start } }) => {

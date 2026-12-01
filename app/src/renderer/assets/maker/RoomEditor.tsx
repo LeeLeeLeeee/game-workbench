@@ -982,9 +982,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const recovery = initial.recovery
   const [width, height] = ground.image.width > 0 ? [ground.image.width, ground.image.height] : mapCanvas(settings)
 
-  const hasSceneContent = map.version === 3 || !!(map.props.length + map.actors.length + map.exits.length + wallSprites.length)
   const sceneState = makingScene ? '장면 만드는 중' : sceneFailure ? '장면 만들기 실패 · 다시 시도'
-    : !hasSceneContent && !scene ? `장면을 만들려면 캐릭터, 프롭, 벽, 출구를 놓으세요.${map.view === 'quarter' ? ' 높이를 칠해도 장면을 만들 수 있습니다.' : ''}`
     : !scene ? '장면 없음 · Godot 장면 만들기'
     : sceneChanged ? '배치나 재료가 바뀌었습니다. Godot 장면을 다시 만드세요.' : 'Godot에서 열어 확인하세요.'
   const exit = exitIndex === null ? undefined : map.exits[exitIndex]
@@ -1178,7 +1176,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     <div className="room-scene-actions">
       {scene && <h2>Godot 장면 {scene.version}</h2>}
       <span>{sceneState}</span>
-      <Button variant="primary" disabled={locked || saving || !hasSceneContent} onClick={() => void createScene()}>Godot 장면 만들기</Button>
+      <Button variant="primary" disabled={locked || saving} onClick={() => void createScene()}>Godot 장면 만들기</Button>
       {scene && <>
         <Button disabled={!!sceneOpening} onClick={() => void openScene()}>Godot에서 열기</Button>
         <Button onClick={() => void window.wb.revealInFinder(gameId, scene.path)}>폴더 열기</Button>

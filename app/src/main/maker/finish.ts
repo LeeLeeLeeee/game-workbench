@@ -9,10 +9,11 @@ import { getGame } from '../config'
 import { createMakeStore, makeDir } from './store'
 
 export function mapFinishCheck(game: string, char: string): { reason?: string; warning?: string } {
-  if (createMakeStore(game).readSpec(char)?.kind !== 'map') return {}
+  const spec = createMakeStore(game).readSpec(char)
+  if (spec?.kind !== 'map') return {}
   try {
     return readMapRegistrationVersions(game, relative(game, join(makeDir(game), char)),
-      relative(game, registeredDirectory(game, char)))
+      relative(game, registeredDirectory(game, char)), spec.map)
   } catch (error) {
     return { reason: error instanceof Error ? error.message : String(error) }
   }
