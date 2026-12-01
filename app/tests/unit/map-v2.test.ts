@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { pictureAt } from '../../src/shared/display'
 import { readMapOutput, writeMapOutput, type MapSettings } from '../../src/shared/maker/map'
 
 const s: MapSettings = { size: [8, 8], tileSize: 16, view: 'quarter', tilesets: [], props: ['rock'], description: '' }
@@ -95,3 +96,25 @@ function pythonAccepts(input: string): boolean {
     input, env: { ...process.env, PYTHONPATH: resolve('../tools/make') }, encoding: 'utf8'
   }).trim() === 'True'
 }
+
+
+it('round-trips room pictures while keeping default and legacy map bytes', () => {
+  const pixel = { id: 'near', file: 'pictures/near.png', at: [-1, 4], layer: 'front', order: 3 }
+  const smooth = { id: 'far', file: 'pictures/far.png', at: [-3, -1], layer: 'back', order: 2,
+    display: 'smooth', resolution: 2.5, parallax: 0.5 }
+  const map = readMapOutput({ ...v2, pictures: [{ ...pixel, display: 'pixel', resolution: 1, parallax: 1 }, smooth] }, s)
+  if (!map || map.version === 1) throw new Error('Expected a v2 map')
+  expect(map.pictures).toEqual([pixel, smooth])
+  expect(writeMapOutput(map, { rock: [2, 2] }).pictures).toEqual([pixel, smooth])
+  expect(JSON.stringify(readMapOutput({ ...v2, pictures: [] }, s))).toBe(JSON.stringify(readMapOutput(v2, s)))
+  expect(JSON.stringify(readMapOutput({ ...legacy, pictures: [pixel] }, s))).toBe(JSON.stringify(readMapOutput(legacy, s)))
+
+  for (const pictures of [
+    [pixel, pixel], [{ ...pixel, file: 'pictures/other.png' }], [{ ...pixel, order: 4 }],
+    [{ ...pixel, at: [0, 1.5] }], [{ ...pixel, parallax: 0.5 }], [{ ...pixel, resolution: 2 }],
+    [{ ...smooth, resolution: 16.5 }], [{ ...smooth, display: 5 }]
+  ]) expect(readMapOutput({ ...v2, pictures }, s), JSON.stringify(pictures)).toBeNull()
+
+  expect(pictureAt({ x: 0, y: 0 }, { x: -1, y: 1 }, { parallax: 0.5 })).toEqual({ x: -1, y: 1 })
+  expect(pictureAt({ x: 0, y: 0 }, { x: -1, y: 1 }, { display: 'smooth', parallax: 0.5 })).toEqual({ x: -0.5, y: 0.5 })
+})

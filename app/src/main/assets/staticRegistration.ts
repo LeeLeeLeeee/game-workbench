@@ -16,6 +16,7 @@ import type { AssetManifest, MakerView, MaterialRegistrationPreview } from '../.
 import { sha256 } from '../infra/jsonStore'
 import { makeDisplayName } from '../maker/management'
 import { isRecord } from '../workbench'
+import { PICTURE_API, pictureLoaderApi, pictureLoaderOldMessage, readRoomPicture, roomPictureLoader } from './mapPictures'
 import { parseMotionLayout, readAssetLayout } from './layout'
 import {
   CHARACTER_RIG, characterBasisProblem, characterMotionNames, characterMotionSheets, compareRegistration, contractPathProblem, emptyRegistrationDirectory, hasTilesetVariants, hasV2Registration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths,
@@ -457,6 +458,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         }
       } else {
         roomMap = map
+        for (const { file } of map.pictures ?? []) readRoomPicture(sources.get(file)?.bytes, file)
         const ground = imageAt('map-ground.png')
         groundSize = ground
         if (ground.width !== map.ground.size[0] || ground.height !== map.ground.size[1]) {
@@ -538,7 +540,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     const finish = (): PlannedRegistration => {
       let roomOutput = ['new', 'reinstall', 'update'].includes(preview.state) ? roomMap : undefined
       if (preview.state === 'repair' && spec.kind === 'map' &&
-          writes.some(({ path }) => ['map.json', 'map-ground.png', 'map-preview.png'].includes(path))) {
+          writes.some(({ path }) => ['map.json', 'map-ground.png', 'map-preview.png'].includes(path) || path.startsWith('pictures/'))) {
         const bytes = publishedBytes('map.json')
         const data: unknown = bytes && JSON.parse(bytes.toString('utf8'))
         const problem = unsupportedMapVersion(data)
@@ -547,7 +549,18 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           const repaired = readMapOutput(data, spec.map)
           if (repaired?.version !== 3) throw new Error('복구할 3판 방의 map.json을 읽을 수 없습니다.')
           roomOutput = repaired
+        } else if (isRecord(data) && data.version === 2 && data.pictures !== undefined) {
+          const repaired = readMapOutput(data, spec.map)
+          if (repaired?.version !== 2) throw new Error('복구할 방 그림의 map.json을 읽을 수 없습니다.')
+          roomOutput = repaired
         }
+      }
+      if (roomOutput?.pictures?.length) {
+        const loader = registrationBytes(game, roomPictureLoader)
+        if (!loader || pictureLoaderApi(loader.toString('utf8')) < PICTURE_API) {
+          return { preview: { ...preview, state: 'blocked', reason: pictureLoaderOldMessage } }
+        }
+        checked.set(roomPictureLoader, sha256(loader))
       }
       if (roomOutput) {
         const reason = mapRegistrationVersionProblem(roomOutput, readMapCompatibility(game))

@@ -414,7 +414,7 @@ class UnsafeMapWork(status.Stop):
 
 def check_work_paths(d):
     step = d / STEP
-    paths = [d, step, step / "placement.json",
+    paths = [d, step, step / "placement.json", step / "pictures",
              *(d / name for name in ("map.json", ".map-output.json", "map-ground.png", "map-preview.png"))]
     if d.parent.name == "make" and d.parent.parent.name == "art":
         paths.extend((d.parent.parent, d.parent))
@@ -589,6 +589,18 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                       **structure, "actors": actors,
                       "feet": feet, "passEdits": layout.get("passEdits", []), "seed": layout.get("seed", 1),
                       "ground": {"file": "map-ground.png", "size": list(ground.size)}}
+            picture_outputs = []
+            for picture in layout.get("pictures", []):
+                picture_id = picture.get("id") if isinstance(picture, dict) else None
+                if not isinstance(picture_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,47}", picture_id):
+                    raise ValueError("방 그림 이름을 읽을 수 없습니다.")
+                file = f"pictures/{picture_id}.png"
+                path = d / STEP / file
+                if picture.get("file") != file or path.is_symlink() or not path.is_file():
+                    raise ValueError(f"방 그림을 찾을 수 없습니다. {file}")
+                picture_outputs.append({"file": f"{STEP}/{file}", "label": f"방 그림 {picture_id}"})
+            if picture_outputs:
+                output["pictures"] = layout["pictures"]
             if palette:
                 output["shadowPalette"] = palette
             if "brightness" in layout:
@@ -624,11 +636,11 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 work_output["propPassageMigrated"] = True
             if legacy or layout.get("passCheck") == "needed":
                 work_output["passCheck"] = "needed"
-            return (work_output, output), (ground, preview, missing, junctions, summary, layout, len(conflicts | overwritten))
+            return (work_output, output), (ground, preview, missing, junctions, summary, layout, len(conflicts | overwritten), picture_outputs)
 
         check_work_paths(d)
         working.parent.mkdir(exist_ok=True)
-        ground, preview, missing, junctions, summary, layout, overwritten = update_painted(
+        ground, preview, missing, junctions, summary, layout, overwritten, picture_outputs = update_painted(
             d, working, read, build, save_work)
         check_work_paths(d)
         ground.save(d / "map-ground.png")
@@ -638,7 +650,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             ("terrain", f"재질 {len(terrains)}종 · 모든 지형 칸 확인"), ("props", f"프롭 {len(layout['props'])}개 · 위치 확인"),
             ("resources", "고른 완성 에셋의 크기·시점·그림 확인"), ("preview", f"이어 줄 타일셋 없음 {len(missing)}쌍 · 세 재질 이상 만나는 곳 {junctions}곳은 색 블록" if sets else "타일셋 없이 색 블록으로 그립니다."))]
         status.finish(d, STEP, "needs_review", outputs=[{"file": "map.json", "label": "Godot용 배치 초안"},
-                      {"file": "map-ground.png", "label": "바닥 그림"}, {"file": "map-preview.png", "label": "배치 미리보기"}],
+                      {"file": "map-ground.png", "label": "바닥 그림"}, {"file": "map-preview.png", "label": "배치 미리보기"}, *picture_outputs],
                       checks=checks, message=" · ".join(filter(None, (summary, migration_note(layout), prior_note, overwrite_note(overwritten)))) + ". 컨셉과 배치 초안을 확인하세요. Godot에서 실제 배치는 직접 합니다.", extra_inputs=inputs)
         print(" · ".join(filter(None, (summary, prior_note, overwrite_note(overwritten)))))
         return 0
