@@ -7,6 +7,7 @@ import { defaultHitFrame, defaultMotion } from '../../gym/effects'
 import { EffectThumb } from './EffectThumb'
 import { DELIVERY_KINDS, DELIVERY_WORDS } from '../../skills/skillRange'
 import { useCharacters } from '../../skills/AttemptStage'
+import { useCombatView } from '../../gym/combatPlayback'
 import { SkillNewStage } from './SkillNewStage'
 import { deliveryOf, type Delivery } from '../../../shared/arena'
 import type { CombatSettings } from '../../../shared/combat'
@@ -49,6 +50,7 @@ export function PlayNew({ gameId, kind, characters, onCreated, onClose }: {
   const targetName = targetRow?.name ?? ''
   const names = kind === 'skill' ? [character, ...(delivery && targetName !== character ? [targetName] : [])] : []
   const views = useCharacters(gameId, names)
+  const combatView = useCombatView(gameId)
   const view = views[character] ?? null
   const targetView = views[targetName]
   const fallbackMotion = (actor: CharacterView | null | undefined, role: 'attacker' | 'target'): string => actor
@@ -58,7 +60,7 @@ export function PlayNew({ gameId, kind, characters, onCreated, onClose }: {
   const targetMotion = fallbackMotion(targetView, 'target')
   const target = targetView?.motions.find((m) => m.name === targetMotion) ?? null
   const baseDraft = picked && delivery ? newSkill('new', name.trim() || `${view?.displayName ?? character} ${motion}`.slice(0, 40),
-    character, motion, picked.sheet.frameCount, defaultHitFrame(picked.sheet.frameCount, picked.frameIntents), delivery) : null
+    character, motion, picked.sheet.frameCount, defaultHitFrame(picked.sheet.frameCount, picked.frameIntents), delivery, combatView) : null
   const draft = baseDraft && combatOverride ? { ...baseDraft, combat: combatOverride } : baseDraft
   const way = draft && deliveryOf(draft)
 
@@ -107,7 +109,7 @@ export function PlayNew({ gameId, kind, characters, onCreated, onClose }: {
       <section className="pa-preview" aria-label="처음 열리는 시험 배치">
         <p className="pa-preview-bar">{delivery ? `처음 열리는 시험 배치 · ${DELIVERY_WORDS[delivery].layout}` : '처음 열리는 시험 배치 · 공격 방식을 고르면 나옴'}</p>
         {draft && way && picked
-          ? <SkillNewStage skill={draft} delivery={way} attacker={picked} target={target} targetName={targetRow?.displayName ?? targetName} />
+          ? <SkillNewStage skill={draft} delivery={way} attacker={picked} target={target} targetName={targetRow?.displayName ?? targetName} view={combatView} />
           : <div className="pa-preview-stage">{picked && <HitFrame view={view} motion={picked} />}</div>}
       </section>
     </> : <>

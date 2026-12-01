@@ -1,12 +1,11 @@
 import type { ArenaCast, ArenaMotion, ArenaRules, ArenaShape, ArenaState, ArenaVictim, CombatEvent } from './arena'
 import { contactPoint, forward, place, rectangle } from './arenaGeometry'
 import { attackBoxes, blocked, deliveryOf, frameAt, moveArena } from './play/combatPrimitives'
-import { COMBAT_FLOOR, DEFAULT_SCENE, type ArenaInput, type ArenaPoint, type ArenaScene, type CombatBox, type CombatScene, type CombatSettings, type CombatView, type SkillEffect, type SkillFile } from './play/types'
+import { COMBAT_FLOOR, DEFAULT_SCENE, TOP_HURTBOX, type ArenaInput, type ArenaPoint, type ArenaScene, type CombatBox, type CombatScene, type CombatSettings, type CombatView, type SkillEffect, type SkillFile } from './play/types'
 import { FEEDBACK_LABEL, motionWord, pieceLength, type DefaultRole } from './skillFeedback'
 
 const point = (p: ArenaPoint): ArenaPoint => ({ x: p.x, y: p.y })
 const total = (durations: number[]): number => durations.reduce((sum, ms) => sum + ms, 0)
-const TOP_HURTBOX = { x: -8, y: -8, width: 16, height: 16 }
 
 export function laneArena(scene: CombatScene, durationMs: number, obstacle: CombatBox | null = null, facing = 1): ArenaScene {
   const y = COMBAT_FLOOR, aim = { x: facing > 0 ? Math.min(314, scene.attackerX + 120) : Math.max(6, scene.attackerX - 120), y }

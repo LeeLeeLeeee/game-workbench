@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { CombatBox, FrameBox } from '../../shared/combat'
-import { canonical, parseSkill, skillDefinition, type AttackBox, type SkillFile } from '../../shared/playAssets'
+import type { CombatBox, CombatView, FrameBox } from '../../shared/combat'
+import { canonical, drawnAtBodyHeight, hurtBoxToFeet, parseSkill, skillDefinition, type AttackBox, type SkillFile } from '../../shared/playAssets'
 import type { SkillBoxFrame, SkillBoxParts } from '../../shared/skillAgentTools'
 import { errorText } from '../input'
 import { Button, Spinner } from '../ui'
@@ -123,17 +123,21 @@ function proposedAttack(skill: SkillFile, frames: SkillBoxFrame[]): AttackBox[] 
 const boxText = (box: CombatBox | undefined | null): string => box ? `x ${box.x} y ${box.y} ${box.width}×${box.height}` : '없음'
 const displays: [Display, string][] = [['current', '지금 값'], ['proposal', '에이전트 제안'], ['alternate', '번갈아 보기']]
 
-export function AgentBoxCard({ gameId, skill, set, frame, characterTitle }: {
-  gameId: string; skill: SkillFile; set: (patch: Partial<SkillFile>) => void; frame: number; characterTitle: string
+export function AgentBoxCard({ gameId, skill, set, frame, characterTitle, view = 'side' }: {
+  gameId: string; skill: SkillFile; set: (patch: Partial<SkillFile>) => void; frame: number; characterTitle: string; view?: CombatView
 }) {
   const proposal = useContext(Proposal)
   const [takeHurt, setTakeHurt] = useState(false)
+  // A top view: proposed hurt boxes at body height go to the floor at the feet as they are saved (close check P2).
+  const [hurtToFeet, setHurtToFeet] = useState(true)
   if (!proposal?.state.opened) return null
   const { state, setState, request } = proposal
   const { parts, frames } = state
   const item = frames.find((row) => row.frame === frame)
   const hasAttack = hasAttackBoxes(skill)
-  const hurtboxes: FrameBox[] = frames.flatMap(({ frame, hurt }) => hurt ? [{ id: `body-${frame + 1}`, from: frame, to: frame, box: hurt }] : [])
+  const raisedHurt = view === 'top' && frames.some((row) => row.hurt && drawnAtBodyHeight(row.hurt))
+  const hurtboxes: FrameBox[] = frames.flatMap(({ frame, hurt }) => hurt ? [{ id: `body-${frame + 1}`, from: frame, to: frame,
+    box: raisedHurt && hurtToFeet && drawnAtBodyHeight(hurt) ? hurtBoxToFeet(hurt) : hurt }] : [])
   const currentAttack = boxesAt(skill, frame).sort((a, b) => a.group - b.group)[0]
   const ground = groundAt(skill, frame)
   const accept = async (): Promise<void> => {
@@ -154,6 +158,9 @@ export function AgentBoxCard({ gameId, skill, set, frame, characterTitle }: {
     setState({ ...initial, opened: true, message: '제안을 받았습니다.' })
   }
   const hasChanges = frames.length > 0
+  // Parts sit on the picture, so a proposal is a height on the body; a top view reads y as the floor to the right of the
+  // aim. Say so before taking it, and how many proposals lie wholly above the feet line (W8-H1 review P2-5).
+  const raised = frames.filter((row) => hasAttack && row.attack && drawnAtBodyHeight(row.attack)).length
   return <section className="sk-card" aria-label={hasChanges ? '바뀐 곳' : '부위에서 제안'}>
     <div className="sk-card-head"><h2 className="sk-card-title">{hasChanges ? '바뀐 곳 · 부위에서 제안' : '부위에서 제안'}</h2>
       {state.changed && <span className="sk-meta">제안을 고침</span>}</div>
@@ -170,10 +177,13 @@ export function AgentBoxCard({ gameId, skill, set, frame, characterTitle }: {
       {item.hurt && <li>{characterTitle} {skill.motion} 맞는 범위 ({frame + 1}번) · {boxText(parts?.currentHurtboxes.find((b) => frame >= b.from && frame <= b.to)?.box)} → {boxText(item.hurt)}<br />{characterTitle}을 맞히는 모든 스킬에 쓰입니다.</li>}
       {frame <= 63 && <li>바닥점 {frame + 1}번 · x {ground.x} y {ground.y} → x {item.ground.x} y {item.ground.y}</li>}
     </ul>}
+    {hasChanges && view === 'top' && <p className="sk-meta sk-proposal-top">위보기 게임: 제안 상자의 y는 그림의 높이가 아니라 발밑 바닥에서 겨눈 쪽 오른편 거리로 쓰입니다. 무대에 그려진 제안 자리가 게임에서 판정하는 바닥 자리입니다.
+      {raised > 0 && ` 통째로 발밑 줄 위쪽에 있는 공격 상자 제안이 ${raised}개 있습니다(그림 높이에서 잡음). 받은 뒤 ‘공격 범위’ 카드의 공격 상자 [발밑으로 옮기기]로 옮길 수 있습니다.`}</p>}
     {hasChanges && <>
       <div className="sk-seg" role="group" aria-label="부위 제안 비교">{displays.map(([id, label]) =>
         <button key={id} type="button" aria-pressed={state.display === id} onClick={() => setState({ ...state, display: id })}>{label}</button>)}</div>
-      {hurtboxes.length > 0 && <label className="fx-check"><input type="checkbox" checked={takeHurt} onChange={(e) => setTakeHurt(e.target.checked)} />캐릭터의 맞는 범위도 받기</label>}
+      {hurtboxes.length > 0 && <label className="fx-check"><input type="checkbox" checked={takeHurt} onChange={(e) => setTakeHurt(e.target.checked)} />캐릭터의 맞는 범위도 받기({characterTitle} {skill.motion})</label>}
+      {hurtboxes.length > 0 && raisedHurt && <label className="fx-check"><input type="checkbox" checked={hurtToFeet} disabled={!takeHurt} onChange={(e) => setHurtToFeet(e.target.checked)} />몸 높이의 맞는 범위를 발밑으로 옮겨 받기 · 위보기 게임은 발밑 바닥으로 판정합니다</label>}
       {skill.version === 1 && <p className="sk-meta">새 형식으로 옮기면 제안을 받을 수 있습니다.</p>}
       <div className="sk-row"><Button disabled={state.busy || skill.version === 1} onClick={() => void accept()}>제안 받기</Button>
         <Button disabled={state.busy} onClick={() => { setTakeHurt(false); setState(initial) }}>버리기</Button></div>

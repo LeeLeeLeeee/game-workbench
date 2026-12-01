@@ -152,7 +152,7 @@ const skillBody = {
   activeEnd: frame0('발동 끝'),
   hitbox: box.optional().describe('v1 재생 기록의 공격 상자'),
   hitboxes: z.array(z.object({ id: assetId('공격 상자'), from: frame0('켜지는 첫 프레임'), to: frame0('켜지는 마지막 프레임'),
-    group: z.number().int().positive(), box })).max(256).optional().describe('v2 공격 상자. 같은 그룹은 대상당 한 번만 피해를 줌'),
+    group: z.number().int().positive(), box })).max(256).optional().describe('v2 공격 상자. 같은 그룹은 대상당 한 번만 피해를 줌. x는 발밑에서 앞으로. y는 옆보기 게임에서 몸 높이(위가 −), 위보기(쿼터뷰) 게임에서는 발밑 바닥에서 겨눈 쪽의 오른편 거리(오른쪽을 겨누면 화면 아래, 가운데에 두려면 y = −높이 ÷ 2)'),
   anchors: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/),
     z.array(z.object({ frame: frame0('기준점 프레임'), x: z.number().min(-256).max(256), y: z.number().min(-256).max(256) }))).optional(),
   combat: combat.optional(),
@@ -189,7 +189,8 @@ const skillChecks = z.strictObject({
 const effectExample = JSON.stringify({ version: 2, name: STYLE_LABEL.ring, layers: [newEffectLayer('layer-1', TEMPLATES.ring)] })
 const skillExample = JSON.stringify({
   version: 2, name: '내려찍기', character: 'slime_lava', motion: 'attack', activeStart: 3, hitFrame: 4, activeEnd: 5,
-  hitboxes: [{ id: 'attack', from: 3, to: 5, group: 1, box: { x: 8, y: -40, width: 24, height: 28 } }],
+  // Touches a target straight ahead in a side view (from 14px above the feet) and a top view (centred on the aim line).
+  hitboxes: [{ id: 'attack', from: 3, to: 5, group: 1, box: { x: 0, y: -14, width: 40, height: 28 } }],
   combat: { ...DEFAULT_COMBAT, delivery: { kind: 'melee' } }, damage: 1, cooldownMs: 600,
   staging: { hitstop: 90, flash: 90, knockback: 10, shake: 3, shakeMs: 160, screenFlash: 0, soundOffset: 0, volume: 60 }, effects: []
 })
