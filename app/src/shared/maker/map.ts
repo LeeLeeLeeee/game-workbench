@@ -30,6 +30,13 @@ export interface MapPicture extends DisplaySpec {
   id: string; file: string; at: Point; layer: 'back' | 'front'; order: number; parallax?: number
 }
 export const mapPictureFile = (id: string): string => `pictures/${id}.png`
+export const isMapPictureFile = (file: string): boolean =>
+  file.startsWith('pictures/') && file.endsWith('.png') && PLAY_ID.test(file.slice('pictures/'.length, -'.png'.length))
+/** Higher orders paint last. Equal orders keep the map's input order. */
+export function roomPictureOrder<T extends Pick<MapPicture, 'order'>>(pictures: readonly T[]): T[] {
+  return [...pictures].sort((a, b) => a.order - b.order)
+}
+
 export interface MapFix { terrain: { x: number; y: number; terrain: string }[]; props: { index: number; x: number; y: number }[] }
 
 export const mapCellKey = ({ x, y }: { x: number; y: number }): string => `${x},${y}`

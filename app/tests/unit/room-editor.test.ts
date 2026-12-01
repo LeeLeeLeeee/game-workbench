@@ -2007,3 +2007,80 @@ it('keeps the imported picture bytes in the working room, registered room and Go
   writeFileSync(workingFile, PNG.sync.write(image))
   expect(openRoom(game, name)).toMatchObject({ sceneCurrent: false, inGame: false })
 })
+
+it.each(['before-commit', 'after-commit'] as const)('recovers room picture removal interrupted at %s', checkpoint => {
+  const registered = registerNewRoom()
+  const name = 'new_room'
+  const loaderPath = join(game, 'addons/workbench_play/map.gd')
+  const loader = readFileSync(loaderPath, 'utf8')
+  if (!loader.includes('const PICTURE_API')) writeFileSync(loaderPath, loader + '\nconst PICTURE_API := 1\n')
+  const initial = openRoom(game, name)
+  const source = join(root, 'Removed.png')
+  const image = new PNG({ width: 10, height: 10 })
+  image.data.fill(255)
+  const bytes = PNG.sync.write(image)
+  writeFileSync(source, bytes)
+  const imported = importRoomPicture(game, name, source)
+  if (!imported.ok) throw new Error(imported.message)
+  const removed = imported.picture
+  const retainedSource = join(root, 'Retained.png')
+  writeFileSync(retainedSource, bytes)
+  const retained = importRoomPicture(game, name, retainedSource)
+  if (!retained.ok) throw new Error(retained.message)
+  const save = (room: ReturnType<typeof openRoom>, pictures: typeof initial.placement.pictures) => {
+    const result = saveRoom(game, name, randomUUID(), room.revision, { ...room.placement, pictures }, true)
+    if (!result.ok) throw new Error(result.message)
+    return result.revision
+  }
+  const added = save(initial, [removed, retained.picture])
+  const first = publishRoom(game, name, added)
+  if (!first.ok || !('room' in first)) throw new Error(JSON.stringify(first))
+  const gameFile = join(registered, removed.file)
+  const gameMap = join(registered, 'map.json')
+  const unowned = join(registered, 'pictures/unowned.png')
+  const workingFile = join(dirname(placementPath(game, name)), removed.file)
+  const recordPath = join(game, 'art/make', name, 'registered-v2.json')
+  const firstMap = readFileSync(gameMap)
+  const firstRecord = readFileSync(recordPath)
+  expect(readFileSync(gameFile)).toEqual(bytes)
+  writeFileSync(unowned, bytes)
+
+  save(first.room, [retained.picture])
+  image.data[0] = 0
+  const edited = PNG.sync.write(image)
+  writeFileSync(gameFile, edited)
+  expect(publishRoom(game, name, openRoom(game, name).revision)).toMatchObject({
+    ok: false, message: expect.stringContaining('게임에서 변경'),
+    registration: { files: expect.arrayContaining([{ path: removed.file, detail: '게임에서 변경' }]) }
+  })
+  expect(readFileSync(gameFile)).toEqual(edited)
+  expect(readFileSync(gameMap)).toEqual(firstMap)
+  expect(readFileSync(recordPath)).toEqual(firstRecord)
+
+  writeFileSync(gameFile, bytes)
+  const interrupt = vi.spyOn(transfer, 'registerMake').mockImplementationOnce((game, name, options) =>
+    registerMake(game, name, { ...options, checkpoint: point => {
+      if (point === checkpoint) throw new Error('interrupted removal')
+    } }))
+  try {
+    expect(publishRoom(game, name, openRoom(game, name).revision)).toMatchObject({ ok: false, message: 'interrupted removal' })
+  } finally {
+    interrupt.mockRestore()
+  }
+  expect(existsSync(gameFile)).toBe(false)
+  expect(transfer.restoreAssetRegistration(game, name)).toMatchObject({ ok: true })
+  if (checkpoint === 'before-commit') {
+    expect(readFileSync(gameFile)).toEqual(bytes)
+    expect(readFileSync(gameMap)).toEqual(firstMap)
+    expect(readFileSync(recordPath)).toEqual(firstRecord)
+    expect(publishRoom(game, name, openRoom(game, name).revision)).toMatchObject({ ok: true, room: { inGame: true } })
+  }
+  expect(existsSync(gameFile)).toBe(false)
+  expect(readFileSync(join(registered, retained.picture.file))).toEqual(bytes)
+  expect(readFileSync(unowned)).toEqual(bytes)
+  expect(readFileSync(workingFile)).toEqual(bytes)
+  expect(JSON.parse(readFileSync(gameMap, 'utf8')).pictures).toEqual([retained.picture])
+  const { files } = JSON.parse(readFileSync(recordPath, 'utf8'))
+  expect(files).toHaveProperty([retained.picture.file])
+  expect(files).not.toHaveProperty([removed.file])
+})
