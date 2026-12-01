@@ -109,8 +109,16 @@ test.beforeAll(async () => {
   writeFileSync(join(charDir(), '01-design', 'design-v1.png'), PNG.sync.write(png))
 })
 
+async function quitApp(): Promise<void> {
+  if (!app || closed) return
+  // Choose 앱 종료 in the native confirmation if an agent is still running.
+  await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 1 })
+  await app.close()
+  closed = true
+}
+
 test.afterAll(async () => {
-  if (!closed) await app?.close()
+  await quitApp()
   if (root) rmSync(root, { recursive: true, force: true })
 })
 
@@ -307,8 +315,7 @@ test('앱 종료: quitting stops a running agent and what it started, and record
   const grandchild = Number(readFileSync(pidFile, 'utf8'))
   const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true } catch { return false } }
   expect(alive(agent) && alive(grandchild)).toBe(true)
-  await app.close()
-  closed = true
+  await quitApp()
   await expect.poll(() => alive(agent) || alive(grandchild)).toBe(false)
   const runs = join(root, 'userData', 'agent-runs')
   const records = readdirSync(runs).flatMap((t) => readdirSync(join(runs, t)).map((r) => JSON.parse(readFileSync(join(runs, t, r, 'run.json'), 'utf8')) as { state: string; reason: string | null; startedAt: string }))
