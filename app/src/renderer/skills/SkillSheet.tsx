@@ -413,7 +413,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       onSwap: proposal ? () => { setCompare((c) => c === 'alternate' ? c : c === 'current' ? 'proposal' : 'current') } : undefined,
       tag: [proposal ? sideLabel : '', gap !== null ? `${tView?.displayName ?? shownStage.target} 자리 ${gap}px · 조건 바꿔 돌리기에서 고름` : ''].filter(Boolean).join(' · ') || undefined,
       under,
-      renderTimeline: (context) => <SkillTrack context={context} skill={shown.skill} result={context.result} editable={side === 'current' && draft.version === 2}
+      renderTimeline: (context) => <SkillTrack context={context} skill={shown.skill} result={context.result} pieceResult={gap === null ? shownResult : context.result}
+        editable={side === 'current' && draft.version === 2}
         lockedReason={side !== 'current' ? '에이전트 제안을 보는 중 · 고치려면 지금 값으로 바꾸세요' : '옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다'}
         options={{ effects: plays.effects.flatMap((item) => item.effect ? [{ id: item.id, name: item.effect.name }] : []),
           sounds: (plays.sounds ?? []).flatMap((item) => item.sound ? [{ id: item.id, name: item.sound.name }] : []), targetName: tView?.displayName ?? shownStage.target }}
@@ -421,8 +422,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const targetPick = <label className="sk-inline"><span className="sk-meta">피격자</span><select className="input" aria-label="피격자" value={shownStage.target} onChange={(e) => { setGap(null); setStage({ ...shownStage, target: e.target.value }) }}>
     {!actors.some((row) => row.name === shownStage.target) && shownStage.target && <option value={shownStage.target}>{shownStage.target}</option>}
     {actors.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}</select></label>
-  const resultPick = <div className="sk-seg" role="group" aria-label="장면">
-    {PREVIEW_RESULTS.map((item) => <button key={item} type="button" aria-pressed={shownResult === item}
+  const resultPick = (stageResult: PreviewResult) => <div className="sk-seg" role="group" aria-label="장면">
+    {PREVIEW_RESULTS.map((item) => <button key={item} type="button" aria-pressed={(gap === null ? shownResult : stageResult) === item}
       onClick={() => { setGap(null); setResult(item); setStage({ ...shownStage, scene: item === 'miss' ? 'miss' : 'hit' }) }}>{RESULT_LABEL[item]}</button>)}
   </div>
   const checks = <>
@@ -494,7 +495,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       </div>
       <span className="view-gap" />
       {targetPick}
-      {resultPick}
+      {resultPick(stageResult)}
     </div>
     {/* The three panels share one cell, so switching them never moves the stage (the tallest sets the height). */}
     <div className="sk-under-panels">

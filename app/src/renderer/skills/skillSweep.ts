@@ -56,7 +56,7 @@ function previewCombat(skill: SkillFile, durations: number[], distance: number, 
 
 export type RadiusCircle = Extract<ArenaShape, { kind: 'circle' }>
 
-/** Standing gap, actual judgement, and a circle relative to the attacker's feet. */
+/** Standing gap, actual judgement, and the circle and contact point relative to the attacker's feet. */
 export function radiusPreview(skill: SkillFile, durations: number[], gap: number | null | undefined, view: CombatView, target: HitTarget | null, hurtboxes: FrameBox[] | undefined) {
   const delivery = deliveryOf(skill)
   if (delivery?.kind !== 'area' && delivery?.kind !== 'projectile') return null
@@ -73,7 +73,8 @@ export function radiusPreview(skill: SkillFile, durations: number[], gap: number
     shape ??= replay.contacts?.find((event) => event.kind === 'wall')?.attackShape
   }
   const circle = shape?.kind === 'circle' ? { ...shape, x: shape.x - SWEEP_ATTACKER_X, y: shape.y - COMBAT_FLOOR } : null
-  return { distance, hit: Boolean(hit), circle, radius: delivery.radius }
+  const contact = hit?.contact ? { x: hit.contact.x - SWEEP_ATTACKER_X, y: hit.contact.y - COMBAT_FLOOR } : null
+  return { distance, hit: Boolean(hit), circle, contact, radius: delivery.radius }
 }
 
 export function radiusJudgement(radius: number, hit: boolean): string {

@@ -158,8 +158,9 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
     ? radiusPreview(skill, durations, targetGap, view, tMotion, tMotion.hurtboxes) : null,
   [skill, durations, targetGap, view, tMotion])
   const missed = radius !== null && !radius.hit
-  const scene = missed ? 'miss' : show.scene
-  const result: PreviewResult = missed ? 'miss' : show.result ?? scene
+  const measured = radius !== null && targetGap != null
+  const scene = missed ? 'miss' : measured ? 'hit' : show.scene
+  const result: PreviewResult = missed || measured ? scene : show.result ?? scene
   const profile = useMemo(() => skill ? feedbackProfile(effectFree(show.profile), skill, result) : show.profile, [skill, show.profile, result])
 
   const placed = useMemo(() => {
@@ -167,7 +168,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
     const base = layoutStage(
       { width: aMotion.sheet.frameWidth, height: aMotion.sheet.frameHeight, box: aInfo.bounds[hitFrame] ?? null, facesLeft: aFacesLeft },
       { width: tMotion.sheet.frameWidth, height: tMotion.sheet.frameHeight, box: unionBox(tInfo.bounds), facesLeft: tFacesLeft })
-    if (radius) return { ...placeRadius(base, radius.distance, radius.circle), apart: null }
+    if (radius) return { ...placeRadius(base, radius.distance, radius.circle, radius.contact), apart: null }
     const fitted = skill ? placeTarget(base, skill, hitFrame, tMotion.hurtboxes) : { layout: base, apart: null }
     return targetGap == null ? { ...fitted, circle: null } : { layout: atGap(fitted.layout, targetGap), apart: null, circle: null }
   }, [aMotion, tMotion, aInfo, tInfo, hitFrame, aFacesLeft, tFacesLeft, skill, targetGap, radius])
@@ -311,10 +312,11 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const tTitle = target?.title ?? ''
   const ready = Boolean(tl && layout && aBitmap && tBitmap)
   const under = extras.under
+  const missScene = (measured ? scene : show.scene) === 'miss'
   const judgement = show.showHitbox && (radius
-    ? show.scene === 'miss' && radius.hit ? `반경 ${radius.radius}px` : radiusJudgement(radius.radius, radius.hit)
+    ? missScene && radius.hit ? `반경 ${radius.radius}px` : radiusJudgement(radius.radius, radius.hit)
     : scene === 'hit' ? placed.apart : null)
-  const stageTags = [extras.tag, show.scene === 'miss' ? '빗나감 장면' : '', judgement].filter(Boolean).join(' · ')
+  const stageTags = [extras.tag, missScene ? '빗나감 장면' : '', judgement].filter(Boolean).join(' · ')
   const timeline = tl && (extras.renderTimeline?.({ playhead, tl, profile, result, cursorRef, windows, sounds, phase, onSeek: (t) => playhead.seek(t), onFrame: goFrame })
     ?? <TimelineView playhead={playhead} tl={tl} profile={profile} cursorRef={cursorRef} play={play} windows={windows} phase={phase}
       sound={{ on: sound.on, windows: sounds, attachedAudio: sound.attachedAudio, attachedOn: sound.attachedOn ?? false }} nav={{ onSeek: (t) => playhead.seek(t), onFrame: goFrame }} />)
