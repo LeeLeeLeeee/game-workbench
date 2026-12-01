@@ -402,7 +402,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
           <div className="field wide">
             <div className="settings-agents">
               {confirmRemove ? <>
-                <p className="field-help">이 게임을 Workbench 목록에서 뺄까요?</p>
+                <p className="field-help">이 게임을 Workbench 목록에서 뺄까요? 게임 폴더와 파일은 그대로 남습니다.</p>
                 <Button disabled={!!removeBlockId} aria-describedby={removeBlockId}
                   onClick={() => void changeGame(removeGame)}>목록에서 빼기</Button>
                 <Button onClick={() => setConfirmRemove(false)}>취소</Button>

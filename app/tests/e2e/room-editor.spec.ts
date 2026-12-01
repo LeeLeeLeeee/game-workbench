@@ -1341,6 +1341,7 @@ test('paints room height and stairs and validates the whole room in either edit 
   await restart()
   await openWallRoom()
   await roomButton('높이').click()
+  await expect(room().locator('.room-tool-hint[role="status"]')).toContainText('놓은 캐릭터의 꼬리표를 player로 바꾸거나 출구를 놓으세요.')
   await expect(choose('옆면 벽 세트')).toHaveValue('gray_wall')
   await expect(choose('옆면 벽 세트').locator(':checked')).toHaveText(/낮은 조각 16px \(필요 16px\)/)
   const flat = room().getByRole('checkbox', { name: '평면으로 보기' })
