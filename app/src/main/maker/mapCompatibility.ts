@@ -13,7 +13,7 @@ export function readMapCompatibility(game: string): MapCompatibility {
     }
     return { maps: [], problem: 'workbench-map.json의 version 또는 maps 형식이 올바르지 않습니다.' }
   } catch (error) {
-    if (isRecord(error) && error.code === 'ENOENT') return { maps: [] }
+    if (isRecord(error) && error.code === 'ENOENT') return { maps: [], missing: true }
     return { maps: [], problem: error instanceof SyntaxError
       ? 'workbench-map.json을 JSON으로 읽을 수 없습니다.'
       : '게임 폴더의 workbench-map.json을 열 수 없습니다.' }

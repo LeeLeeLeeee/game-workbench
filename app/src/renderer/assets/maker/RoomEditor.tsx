@@ -1112,8 +1112,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const publishCompatibilityId = useId()
   const compatibilityId = useId()
   const heightRegistrationProblem = mapRegistrationVersionProblem(map, compatibility)
-  const compatibilityNotice = heightRegistrationProblem
-    ? [heightRegistrationProblem, compatibility.problem].filter(Boolean).join(' ')
+  const missingHeightSupport = map.version === 3 && compatibility.missing
+  const heightCompatibilityNotice = missingHeightSupport
+    ? '벽·빛·통행이 나오지 않습니다. 게임 폴더에 workbench-map.json이 없습니다. 게임이 높이가 있는 방(맵 3판)을 읽을 수 있게 한 뒤 표시 파일을 만드세요.'
+    : heightRegistrationProblem
+  const compatibilityNotice = heightCompatibilityNotice
+    ? [heightCompatibilityNotice, compatibility.problem].filter(Boolean).join(' ')
     : mapCompatibilityWarning(map.version, compatibility)
   const materialsId = useId()
   const requiredMaterials = roomMapMaterials(initial.settings, map)
