@@ -454,6 +454,10 @@ test('next_step walks an actor up and down the raised floor by a stair, never th
       expect(way.cells.some((cell: number[]) => stairs.includes(cell.join())), JSON.stringify(way.cells)).toBe(true)
     }
     expect(got.lone).toEqual({ next: true, open: false })
+    expect(got.first).toBe(true)
+    expect(got.searches).toBe(1)
+    expect(got.corner.reached).toBe(true)
+    expect(got.corner.open).toBe(true)
   } finally {
     rmSync(game, { recursive: true, force: true })
   }
