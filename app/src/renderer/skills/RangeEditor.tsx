@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react'
 import type { CombatBox, CombatView, FrameBox } from '../../shared/combat'
 import { attackBoxToFeet, drawnAtBodyHeight, hurtBoxToFeet, type AttackBox, type SkillFile } from '../../shared/playAssets'
 import type { MotionView } from '../../shared/types'
@@ -8,7 +8,8 @@ import {
   boxesAt, defaultHurtbox, editableBoxes, facingBack, firstContact, groundAt, insideDistance, isActive, nextBoxId, outsideBoxes,
   setGround, splitBox, toggleActive, wayOf
 } from './skillRange'
-import { firstHitFrame } from './skillSweep'
+import { firstHitFrame, radiusJudgement, radiusPreview, type RadiusCircle } from './skillSweep'
+import { drawCombatShapes } from '../gym/combatPlayback'
 import { deliveryOf } from '../../shared/arena'
 import { motionDurations } from '../gym/effects'
 
@@ -75,11 +76,13 @@ interface Layout { width: number; height: number; floor: number; ax: number; tx:
  * `above` and `below`: how far boxes reach over and under the feet line (a top view's floor boxes reach both ways), so the
  * stage keeps room for them beside the pictures (W8-H1 review P3-3).
  */
-function layoutOf(a: MotionView, t: MotionView | null, distance: number, above = 0, below = 0): Layout {
-  const h = Math.max(a.sheet.frameHeight, t?.sheet.frameHeight ?? 0, Math.ceil(above))
-  const ax = MARGIN + Math.ceil(a.sheet.frameWidth / 2)
+function layoutOf(a: MotionView, t: MotionView | null, distance: number, above: number, below: number, circle?: RadiusCircle | null): Layout {
+  const h = Math.max(a.sheet.frameHeight, t?.sheet.frameHeight ?? 0, Math.ceil(above), circle ? Math.ceil(circle.radius - circle.y) : 0)
+  const ax = MARGIN + Math.max(Math.ceil(a.sheet.frameWidth / 2), circle ? Math.ceil(circle.radius - circle.x) : 0)
   const tx = ax + distance
-  const width = Math.max(ax + Math.ceil(a.sheet.frameWidth / 2), tx + Math.ceil((t?.sheet.frameWidth ?? 0) / 2)) + MARGIN
+  const width = Math.max(ax + Math.ceil(a.sheet.frameWidth / 2), tx + Math.ceil((t?.sheet.frameWidth ?? 0) / 2),
+    circle ? ax + Math.ceil(circle.x + circle.radius) : 0) + MARGIN
+  if (circle) below = Math.max(below, circle.y + circle.radius)
   return { width, height: h + Math.max(BAND, Math.ceil(below) + 6) + 6, floor: h + 6, ax, tx }
 }
 
@@ -104,13 +107,18 @@ export function RangeView({ skill, set, attacker, target, state, setState, view 
   // A top view's v1 box is judged centred on the aim line (arenaCombat); draw and count it there too (W8-H1 review P2-1).
   const boxes = editableBoxes(skill).map((b) => legacy && top ? { ...b, box: { ...b.box, y: -b.box.height / 2 } } : b)
   const frame = Math.min(state.frame, (attacker?.sheet.frameCount ?? 1) - 1)
-  const distance = insideDistance(skill)
   const hurt = hurtList(target, state, view)
+  const hurtboxes = hurt.fallback ? undefined : hurt.boxes
+  const durations = useMemo(() => attacker ? motionDurations({ durations: attacker.durations, fps: attacker.fps, frameCount: attacker.sheet.frameCount }) : null, [attacker])
+  const radius = useMemo(() => durations ? radiusPreview(skill, durations, null, view, target.motion, hurtboxes) : null,
+    [skill, durations, view, target.motion, hurtboxes])
+  const circle = radius?.circle
+  const distance = radius?.distance ?? insideDistance(skill)
   const hurtNow = hurt.boxes.filter((b) => b.from <= 0 && 0 <= b.to)
   // Screen extents from the feet line: attack boxes as drawn, hurt boxes turned round (up and down swap from above).
   const ups = [...boxes.map((b) => -b.box.y), ...hurtNow.map((b) => top ? b.box.y + b.box.height : -b.box.y)]
   const downs = [...boxes.map((b) => b.box.y + b.box.height), ...hurtNow.map((b) => top ? -b.box.y : b.box.y + b.box.height)]
-  const lay = attacker ? layoutOf(attacker, target.motion, distance, Math.max(0, ...ups), top ? Math.max(0, ...downs) : 0) : null
+  const lay = attacker ? layoutOf(attacker, target.motion, distance, Math.max(0, ...ups), top ? Math.max(0, ...downs) : 0, circle) : null
   const scale = lay ? Math.max(1, Math.min(6, Math.floor(Math.min((width - 2) / lay.width, Math.max(180, viewport * 0.4) / lay.height)))) : 1
 
   useLayoutEffect(() => {
@@ -170,6 +178,9 @@ export function RangeView({ skill, set, attacker, target, state, setState, view 
       }
       ctx.globalAlpha = 1
     }
+    if (circle) drawCombatShapes(ctx, [circle], 'attack', '', {
+      point: (p) => ({ x: (lay.ax + p.x) * s, y: (lay.floor + p.y) * s }), width: lay.width * s
+    })
     if (!boxless) {
       if (state.onion && frame > 0) for (const b of boxesAt(skill, frame - 1, boxes)) rect(attackRect(b.box, lay), '#ffffff', '', false, false, 0.35)
       for (const b of boxesAt(skill, frame, boxes)) rect(attackRect(b.box, lay), '#ffffff', `공격 ${b.group} · 상자 ${boxes.indexOf(b) + 1}${state.selected === b.id && state.tool === 'attack' ? ' · 고름' : ''}`, false, false)
@@ -272,10 +283,10 @@ export function RangeView({ skill, set, attacker, target, state, setState, view 
   // The first hit as the combat judgement finds it: the target's boxes frame by frame and a dash included (review P2-2).
   // A skill with no way of attacking cannot run it and keeps the still picture's count.
   // A skill with a way of attacking runs the combat judgement, v1 too (close check P2-2); without one the still picture counts.
-  const contact = attacker && deliveryOf(skill)
-    ? firstHitFrame(skill, motionDurations({ durations: attacker.durations, fps: attacker.fps, frameCount: attacker.sheet.frameCount }), distance, view, target.motion, hurt.fallback ? undefined : hurt.boxes)
+  const contact = radius ? null : durations && deliveryOf(skill)
+    ? firstHitFrame(skill, durations, distance, view, target.motion, hurtboxes)
     : firstContact(skill, distance, hurtNow.map((b) => b.box), boxes, view)
-  const diff = boxless ? '이 공격 방식은 상자 없이 공격 물체의 원으로 맞힙니다.'
+  const diff = radius ? radiusJudgement(radius.radius, radius.hit)
     : contact === null ? `${target.title}(${distance}px)에 닿지 않습니다 · 공격 범위나 맞는 범위를 확인하세요`
       : contact < skill.hitFrame ? `${contact + 1}번에도 ${target.title}에 닿습니다 · 맞는 프레임은 ${skill.hitFrame + 1}번`
         : contact > skill.hitFrame ? `${target.title}에 처음 닿는 그림 ${contact + 1}번 · 맞는 프레임 ${skill.hitFrame + 1}번보다 늦음`

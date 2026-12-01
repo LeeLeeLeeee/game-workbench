@@ -144,9 +144,11 @@ test('the list opens one sheet; 값 직접 고치기 saves by itself; without Go
   await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
   await expect(sheet().getByRole('img', { name: /공격 범위 편집 무대/ })).toBeVisible()
   await expect(sheet().getByRole('region', { name: '공격 물체' })).toContainText('공격 물체의 원으로 맞힙니다')
+  await expect(sheet().locator('.sk-range-line')).toHaveText('반경 48px 안의 피격자가 맞음')
   await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '앱에서 미리 보기' }).click()
   await expect(sheet().getByRole('button', { name: '에이전트 제안' })).toBeDisabled()
   await expect(sheet().getByRole('img', { name: /연출 미리보기/ })).toBeVisible()
+  await expect(sheet().locator('.fx-miss-tag')).toHaveText('반경 48px 안의 피격자가 맞음')
   // What the frame does is read in words under the play line, kept up to date while it moves (U3 review).
   const doing = sheet().getByLabel('선택한 프레임')
   await expect(doing).toContainText(/^발동 · .*연출 /)
@@ -767,6 +769,9 @@ test('S5: the 목록 view is a skill table whose 재사용 cell saves; 조건 �
   await cell.click()
   await expect(cell).toHaveAttribute('aria-pressed', 'true')
   await expect(sheet().getByText(/자리 96px · 조건 바꿔 돌리기에서 고름/)).toBeVisible()
+  const miss = sweep.getByRole('button', { name: /^거리 0px · HP 30 · 빗나감/ })
+  await miss.click()
+  await expect(sheet().locator('.fx-miss-tag')).toContainText('반경 48px · 이 자리에서는 빗나감')
   // 맞음 · 빗나감 go back to the automatic placement.
   await sheet().getByRole('group', { name: '장면' }).getByRole('button', { name: '맞음' }).click()
   await expect(sheet().getByText(/자리 96px/)).toHaveCount(0)

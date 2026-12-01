@@ -1,6 +1,6 @@
-import { DEFAULT_SCENE, simulateCombat, type CombatScene, type CombatView } from '../../shared/combat'
-import { deliveryOf, type ArenaRules } from '../../shared/arena'
-import { arenaRules } from '../../shared/arenaCombat'
+import { COMBAT_FLOOR, DEFAULT_SCENE, simulateCombat, type CombatScene, type CombatView } from '../../shared/combat'
+import { deliveryOf, type ArenaRules, type ArenaShape } from '../../shared/arena'
+import { arenaRules, laneArena } from '../../shared/arenaCombat'
 import type { SkillFile } from '../../shared/playAssets'
 import type { FrameBox } from '../../shared/combat'
 
@@ -37,18 +37,47 @@ export function sweepScene(distance: number, hp: number, base: CombatScene = DEF
   return { ...base, arena: undefined, map: null, prop: null, attackerX: SWEEP_ATTACKER_X, targetX: SWEEP_ATTACKER_X + distance, targetHp: hp }
 }
 
+/** The parts of a target motion the combat run reads (a registered MotionView fits). */
+export interface HitTarget { name: string; durations?: number[]; fps: number; sheet: { frameCount: number }; loop?: boolean }
+
 /**
  * The attacker frame of the first hit on a target standing `distance` px ahead, by the app's combat judgement (the same
  * run as the table above): the target's hurt boxes follow its animation and a dash moves the attacker, as in the game.
  * `hurtboxes` overrides the motion's own (an unsaved edit); null = no hit (W8-H1 review P2-2).
  */
-/** The parts of a target motion the combat run reads (a registered MotionView fits). */
-export interface HitTarget { name: string; durations?: number[]; fps: number; sheet: { frameCount: number }; loop?: boolean }
-
 export function firstHitFrame(skill: SkillFile, durations: number[], distance: number, view: CombatView, target: HitTarget | null, hurtboxes: FrameBox[] | undefined): number | null {
+  return previewCombat(skill, durations, distance, view, target, hurtboxes).contacts?.find((event) => event.kind === 'hit')?.animFrame ?? null
+}
+
+function previewCombat(skill: SkillFile, durations: number[], distance: number, view: CombatView, target: HitTarget | null, hurtboxes: FrameBox[] | undefined) {
   const motions = target ? [{ ...target, hurtboxes }] : []
-  const replay = simulateCombat(skill, sweepScene(distance, 9999), durations, null, 1, arenaRules(view, DEFAULT_SCENE, { motions }))
-  return (replay.contacts ?? []).find((event) => event.kind === 'hit')?.animFrame ?? null
+  return simulateCombat(skill, sweepScene(distance, 9999), durations, null, 1, arenaRules(view, DEFAULT_SCENE, { motions }))
+}
+
+export type RadiusCircle = Extract<ArenaShape, { kind: 'circle' }>
+
+/** Standing gap, actual judgement, and a circle relative to the attacker's feet. */
+export function radiusPreview(skill: SkillFile, durations: number[], gap: number | null | undefined, view: CombatView, target: HitTarget | null, hurtboxes: FrameBox[] | undefined) {
+  const delivery = deliveryOf(skill)
+  if (delivery?.kind !== 'area' && delivery?.kind !== 'projectile') return null
+  const aim = laneArena(sweepScene(0, 9999), 0).aim
+  const distance = gap ?? (delivery.kind === 'area' && !delivery.origin ? aim.x - SWEEP_ATTACKER_X : 16)
+  const replay = previewCombat(skill, durations, distance, view, target, hurtboxes)
+  const hit = replay.contacts?.find((event) => event.kind === 'hit')
+  let shape = hit?.attackShape
+  if (!shape) {
+    for (const sample of replay.samples) {
+      shape = sample.attackShapes?.find((shape) => shape.kind === 'circle')
+      if (shape) break
+    }
+    shape ??= replay.contacts?.find((event) => event.kind === 'wall')?.attackShape
+  }
+  const circle = shape?.kind === 'circle' ? { ...shape, x: shape.x - SWEEP_ATTACKER_X, y: shape.y - COMBAT_FLOOR } : null
+  return { distance, hit: Boolean(hit), circle, radius: delivery.radius }
+}
+
+export function radiusJudgement(radius: number, hit: boolean): string {
+  return hit ? `반경 ${radius}px 안의 피격자가 맞음` : `반경 ${radius}px · 이 자리에서는 빗나감`
 }
 
 /** 공격 방식이 정해진 스킬만 돌릴 수 있다(방식이 없으면 앱 판정이 옛 계산으로 빠진다). */

@@ -72,6 +72,41 @@ const capture = async (name: string): Promise<void> => {
   if (process.env.WB_CAPS) await sheet().locator('.sk-view.sk-range').screenshot({ path: join(process.env.WB_CAPS, name) })
 }
 
+test('a quarter-view projectile shows its judged radius on the floor in both views', async () => {
+  // Record the Canvas2D call's world radius. The editor scales its coordinates, while the stage scales its context.
+  await page.evaluate(() => {
+    const proto = CanvasRenderingContext2D.prototype
+    const original = proto.arc
+    proto.arc = function (x, y, radius, start, end, counterclockwise) {
+      const label = this.canvas.getAttribute('aria-label') ?? ''
+      if (label.includes('연출 미리보기') || label.includes('공격 범위 편집 무대')) {
+        const bar = this.canvas.closest('.fx-stage-card')?.querySelector('.fx-stage-bar')
+        const scale = label.includes('공격 범위 편집 무대') ? Number(bar?.textContent?.match(/(\d+)배/)?.[1]) : 1
+        this.canvas.dataset.drawnRadius = (radius / scale).toFixed(2)
+      }
+      original.call(this, x, y, radius, start, end, counterclockwise)
+    }
+    window.addEventListener('wb-test-restore-arc', () => { proto.arc = original }, { once: true })
+  })
+  try {
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
+    await page.getByRole('button', { name: /용암 탄/ }).first().click()
+    const stage = sheet().getByRole('img', { name: /연출 미리보기/ })
+    await expect(sheet().locator('.fx-miss-tag')).toHaveText('반경 6px 안의 피격자가 맞음')
+    await expect(stage).toHaveAttribute('data-drawn-radius', '6.00')
+    const background = (element: Element): number[] => Array.from((element as HTMLCanvasElement).getContext('2d')!.getImageData(2, 2, 1, 1).data)
+    await expect.poll(() => stage.evaluate(background)).toEqual([26, 32, 42, 255])
+
+    await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
+    const range = sheet().getByRole('img', { name: /공격 범위 편집 무대/ })
+    await expect(sheet().locator('.sk-range-line')).toHaveText('반경 6px 안의 피격자가 맞음')
+    await expect(range).toHaveAttribute('data-drawn-radius', '6.00')
+    await expect.poll(() => range.evaluate(background)).toEqual([26, 32, 42, 255])
+  } finally {
+    await page.evaluate(() => window.dispatchEvent(new Event('wb-test-restore-arc')))
+  }
+})
+
 test('a projectile’s card still offers to move and save the target’s hurt box (W8-H1 review P2-4)', async () => {
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
   await page.getByRole('button', { name: /용암 탄/ }).first().click()

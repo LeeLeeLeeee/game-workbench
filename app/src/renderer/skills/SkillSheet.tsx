@@ -401,10 +401,10 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     else setSideTab('values')
     setFocusTarget((was) => ({ field, nonce: (was?.nonce ?? 0) + 1 }))
   }
-  const stageView = (under?: (timeline: ReactNode) => ReactNode) => <StageView playhead={playhead}
+  const stageView = (under?: (timeline: ReactNode, result: PreviewResult) => ReactNode) => <StageView playhead={playhead}
     cast={{ attacker: aMotion ? { title: attacker, motion: aMotion, facesLeft: conditions?.attackerFacesLeft ?? false } : null,
       target: tMotion ? { title: tView?.displayName ?? shownStage.target, motion: tMotion, facesLeft: shownStage.facesLeft } : null,
-      waiting, hitFrame: Math.min(shown.skill.hitFrame, (aMotion?.sheet.frameCount ?? 1) - 1), targetGap: gap }}
+      waiting, hitFrame: Math.min(shown.skill.hitFrame, (aMotion?.sheet.frameCount ?? 1) - 1), targetGap: gap, view: combatView }}
     show={{ scene: shownStage.scene, result: shownResult, seed: conditions?.seed ?? SEED, profile: stagingToProfile({ ...shown.skill.staging, ...previewAudio }), play,
       seekKey: `${shown.skill.character}|${shown.skill.motion}|${shown.skill.hitFrame}`, showHitbox: true,
       palettes: { game: aView?.gamePalette?.swatches, attacker: aView?.paletteSwatches, target: tView?.paletteSwatches } }}
@@ -413,7 +413,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       onSwap: proposal ? () => { setCompare((c) => c === 'alternate' ? c : c === 'current' ? 'proposal' : 'current') } : undefined,
       tag: [proposal ? sideLabel : '', gap !== null ? `${tView?.displayName ?? shownStage.target} 자리 ${gap}px · 조건 바꿔 돌리기에서 고름` : ''].filter(Boolean).join(' · ') || undefined,
       under,
-      renderTimeline: (context) => <SkillTrack context={context} skill={shown.skill} result={shownResult} editable={side === 'current' && draft.version === 2}
+      renderTimeline: (context) => <SkillTrack context={context} skill={shown.skill} result={context.result} editable={side === 'current' && draft.version === 2}
         lockedReason={side !== 'current' ? '에이전트 제안을 보는 중 · 고치려면 지금 값으로 바꾸세요' : '옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다'}
         options={{ effects: plays.effects.flatMap((item) => item.effect ? [{ id: item.id, name: item.effect.name }] : []),
           sounds: (plays.sounds ?? []).flatMap((item) => item.sound ? [{ id: item.id, name: item.sound.name }] : []), targetName: tView?.displayName ?? shownStage.target }}
@@ -436,7 +436,6 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   </>
   const sweep = <SweepTable skill={shown.skill} durations={aMotion ? durationsOf(aMotion) : null} target={tView} targetTitle={tView?.displayName ?? shownStage.target}
     view={combatView} picked={gap} onPick={(distance, cell) => { setGap(distance); setStage({ ...shownStage, scene: cell.outcome === 'miss' ? 'miss' : 'hit' }); playhead.play(0) }} />
-  const meter = aMotion && <FrameMeter skill={shown.skill} durations={durationsOf(aMotion) ?? []} hit={shownStage.scene === 'hit'} playhead={playhead} />
   const godotView = <GodotView gameId={gameId} bundle={withCombat(shown)} attacker={aView} target={tView} targetName={shownStage.target} scene={conditions?.combat && !conditions.combat.arena ? conditions.combat : { ...DEFAULT_SCENE, targetX: 120 }}
     playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={sideLabel} onCombat={onCombat ? () => onCombat(entry.id) : undefined}
     primary={decision ? undefined : { pending: godotPending, onTaken: () => setGodotPending(false), onState: setGodotState }} />
@@ -488,7 +487,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     <span className="view-gap" />
     {compareGroup}
   </>
-  const underTabs = (timeline: ReactNode) => <section className="sk-under" aria-label="무대 아래">
+  const underTabs = (timeline: ReactNode, stageResult: PreviewResult) => <section className="sk-under" aria-label="무대 아래">
     <div className="sk-under-bar">
       <div className="view-tabs" role="group" aria-label="무대 아래 탭">
         {UNDER_TABS.map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={under === item.id} onClick={() => setUnder(item.id)}>{item.label}</button>)}
@@ -500,7 +499,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     {/* The three panels share one cell, so switching them never moves the stage (the tallest sets the height). */}
     <div className="sk-under-panels">
       <div className="sk-under-body" data-off={under !== 'timeline' || undefined}>{timeline}</div>
-      <div className="sk-under-body" data-off={under !== 'meter' || undefined}>{meter}</div>
+      <div className="sk-under-body" data-off={under !== 'meter' || undefined}>
+        {aMotion && <FrameMeter skill={shown.skill} durations={durationsOf(aMotion) ?? []} hit={stageResult !== 'miss'} playhead={playhead} />}
+      </div>
       <div className="sk-under-body sk-under-sweep" data-off={under !== 'sweep' || undefined}><div className="sk-stage-options">{checks}</div>{sweep}</div>
     </div>
   </section>

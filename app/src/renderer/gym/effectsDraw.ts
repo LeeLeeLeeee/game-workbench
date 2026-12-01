@@ -16,6 +16,7 @@ export interface StageDraw {
   sparks: string[]
   /** prefers-reduced-motion: no stage movement, softer flashes, a border marks the shake instead. */
   reduced: boolean
+  top?: boolean
   /** World-space drawing behind the actors (trails) and over them (skill effects, hitbox). */
   under?: (ctx: CanvasRenderingContext2D) => void
   over?: (ctx: CanvasRenderingContext2D) => void
@@ -70,11 +71,14 @@ export function drawStage(ctx: CanvasRenderingContext2D, scale: number, d: Stage
   ctx.imageSmoothingEnabled = false
 
   // Room: faint grid, floor band and the floor line.
-  ctx.fillStyle = '#111722'
-  for (let x = 0; x < W; x += 8) ctx.fillRect(x, 0, 1, floor)
-  for (let y = floor - 8; y > 0; y -= 8) ctx.fillRect(0, y, W, 1)
+  if (!d.top) {
+    ctx.fillStyle = '#111722'
+    for (let x = 0; x < W; x += 8) ctx.fillRect(x, 0, 1, floor)
+    for (let y = floor - 8; y > 0; y -= 8) ctx.fillRect(0, y, W, 1)
+  }
   ctx.fillStyle = '#1a202a'
-  ctx.fillRect(-16, floor, W + 32, H - floor + 16)
+  const floorTop = d.top ? -16 : floor
+  ctx.fillRect(-16, floorTop, W + 32, H - floorTop + 16)
   ctx.fillStyle = '#2b323d'
   ctx.fillRect(-16, floor, W + 32, 1)
 

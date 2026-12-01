@@ -1,4 +1,4 @@
-import { DEFAULT_COMBAT } from '../../shared/combat'
+import { DEFAULT_COMBAT, type CombatView } from '../../shared/combat'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import type { MotionView, StageTarget } from '../../shared/types'
 import { playWindows, type EffectPalettes, soundWindows, type EffectFile, type PlayWindow, type SkillFile, type SoundWindow } from '../../shared/playAssets'
@@ -20,7 +20,8 @@ import { useStageControl } from './stageControl'
 import { usePaintLoop } from './stageLoop'
 import { activeWindows, type Live } from './stagePaint'
 import { IntentLine, IntentPanel, Transport } from './StagePanels'
-import { atGap, placeTarget } from './stagePlacement'
+import { atGap, placeRadius, placeTarget } from './stagePlacement'
+import { radiusJudgement, radiusPreview } from '../skills/skillSweep'
 import { TimelineView } from './StageTimeline'
 
 const MOTION_QUERY = '(prefers-reduced-motion: reduce)'
@@ -54,6 +55,8 @@ export interface StageViewProps {
     hitFrame: number
     /** S5 조건 반복표의 거리(px): 피격자 발밑 가운데를 공격자 발밑 가운데(맞는 순간 자리)에서 이만큼 앞에 둔다. */
     targetGap?: number | null
+    /** The skill sheet uses combat judgement for attack objects. */
+    view?: CombatView
   }
   /** What plays. */
   show: {
@@ -88,9 +91,9 @@ export interface StageViewProps {
     keyHints?: ReactNode
     /**
      * 스킬 화면 (Skill-Sheet.dc.html): the stage fills the column, what the frame does joins the play line, and this
-     * draws the tabs under it, given the timeline to put in one of them.
+     * draws the tabs under it with the stage timeline and result.
      */
-    under?: (timeline: ReactNode) => ReactNode
+    under?: (timeline: ReactNode, result: PreviewResult) => ReactNode
     /** S4: 스킬 화면이 그리는 끄는 타임라인. 주면 기본 타임라인 대신 이것을 그린다. */
     renderTimeline?: (context: StageTimelineContext) => ReactNode
     /** Registers this stage for Workbench MCP app control (Gym experiment review). */
@@ -100,7 +103,7 @@ export interface StageViewProps {
 
 /** 바깥 타임라인이 무대와 같은 시계·커서를 쓰도록 넘기는 것. */
 export interface StageTimelineContext {
-  playhead: Playhead; tl: Timeline; profile: EffectProfile; cursorRef: RefObject<HTMLDivElement | null>
+  playhead: Playhead; tl: Timeline; profile: EffectProfile; result: PreviewResult; cursorRef: RefObject<HTMLDivElement | null>
   windows: PlayWindow[]; sounds: SoundWindow[]; phase: (frame: number) => string; onSeek: (t: number) => void; onFrame: (frame: number) => void
 }
 
@@ -120,9 +123,8 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
     }
   }, [stageId])
   const { attacker, target, hitFrame } = cast
-  const { scene, seed, play } = show
-  const result: PreviewResult = show.result ?? (scene === 'hit' ? 'hit' : 'miss')
-  const profile = useMemo(() => play ? feedbackProfile(effectFree(show.profile), play.skill, result) : show.profile, [play, show.profile, result])
+  const { seed, play } = show
+  const { targetGap, view } = cast
   const [speed, setSpeed] = useState(1)
   const [loop, setLoop] = useState(true)
   const [stageWidth, setStageWidth] = useState(0)
@@ -149,17 +151,28 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const aFacesLeft = attacker?.facesLeft ?? false
   const tFacesLeft = target?.facesLeft ?? false
 
+  const durations = useMemo(() => aMotion ? motionDurations({ durations: aMotion.durations, fps: aMotion.fps, frameCount: aMotion.sheet.frameCount }) : null, [aMotion])
+  const targetDurations = useMemo(() => tMotion ? motionDurations({ durations: tMotion.durations, fps: tMotion.fps, frameCount: tMotion.sheet.frameCount }) : null, [tMotion])
+  const skill = play?.skill
+  const radius = useMemo(() => skill && durations && tMotion && view
+    ? radiusPreview(skill, durations, targetGap, view, tMotion, tMotion.hurtboxes) : null,
+  [skill, durations, targetGap, view, tMotion])
+  const missed = radius !== null && !radius.hit
+  const scene = missed ? 'miss' : show.scene
+  const result: PreviewResult = missed ? 'miss' : show.result ?? scene
+  const profile = useMemo(() => skill ? feedbackProfile(effectFree(show.profile), skill, result) : show.profile, [skill, show.profile, result])
+
   const placed = useMemo(() => {
-    if (!aMotion || !tMotion || !aInfo || !tInfo) return { layout: null, apart: null }
+    if (!aMotion || !tMotion || !aInfo || !tInfo) return { layout: null, apart: null, circle: null }
     const base = layoutStage(
       { width: aMotion.sheet.frameWidth, height: aMotion.sheet.frameHeight, box: aInfo.bounds[hitFrame] ?? null, facesLeft: aFacesLeft },
       { width: tMotion.sheet.frameWidth, height: tMotion.sheet.frameHeight, box: unionBox(tInfo.bounds), facesLeft: tFacesLeft })
-    const fitted = play ? placeTarget(base, play.skill, hitFrame, tMotion.hurtboxes) : { layout: base, apart: null }
-    return cast.targetGap == null ? fitted : { layout: atGap(fitted.layout, cast.targetGap), apart: null }
-  }, [aMotion, tMotion, aInfo, tInfo, hitFrame, aFacesLeft, tFacesLeft, play, cast.targetGap])
-  const layout = placed.layout
-  const durations = useMemo(() => aMotion ? motionDurations({ durations: aMotion.durations, fps: aMotion.fps, frameCount: aMotion.sheet.frameCount }) : null, [aMotion])
-  const targetDurations = useMemo(() => tMotion ? motionDurations({ durations: tMotion.durations, fps: tMotion.fps, frameCount: tMotion.sheet.frameCount }) : null, [tMotion])
+    if (radius) return { ...placeRadius(base, radius.distance, radius.circle), apart: null }
+    const fitted = skill ? placeTarget(base, skill, hitFrame, tMotion.hurtboxes) : { layout: base, apart: null }
+    return targetGap == null ? { ...fitted, circle: null } : { layout: atGap(fitted.layout, targetGap), apart: null, circle: null }
+  }, [aMotion, tMotion, aInfo, tInfo, hitFrame, aFacesLeft, tFacesLeft, skill, targetGap, radius])
+  const { layout, circle } = placed
+  const radiusView = radius ? view : undefined
   const contact = scene === 'hit'
   const windows = useMemo(() => play && durations ? [...playWindows(play.skill, play.effects, durations, profile.hitstop, contact),
     ...feedbackWindows(play.skill, play.effects, durations, profile.hitstop, result)] : [], [play, durations, profile.hitstop, contact, result])
@@ -230,7 +243,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   useLayoutEffect(() => {
     live.current = tl && layout && aBitmap && tBitmap && aMotion && tMotion && tInfo && targetDurations ? {
       input: { tl, profile, layout, scene, seed, targetDurations }, windows, play, bitmaps, reduced, scale, speed, loop,
-      soundOn: sound.on, alternate: extras.alternate ?? false, showHitbox: show.showHitbox ?? false, hurtboxes: tMotion.hurtboxes, palettes: show.palettes,
+      soundOn: sound.on, alternate: extras.alternate ?? false, showHitbox: show.showHitbox ?? false, hurtboxes: tMotion.hurtboxes, palettes: show.palettes, radiusView, circle,
       sounds, attachedAudio: sound.attachedAudio, attachedOn: sound.attachedOn ?? false,
       attacker: { bitmap: aBitmap, frameWidth: aMotion.sheet.frameWidth, frameHeight: aMotion.sheet.frameHeight },
       target: { bitmap: tBitmap, frameWidth: tMotion.sheet.frameWidth, frameHeight: tMotion.sheet.frameHeight },
@@ -244,7 +257,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
     }
     playhead.request()
   }, [tl, layout, aBitmap, tBitmap, aMotion, tMotion, tInfo, targetDurations, profile, scene, seed, windows, play, bitmaps, reduced, scale, speed, loop,
-    sound.on, extras.alternate, show.showHitbox, show.palettes, sounds, sound.attachedAudio, sound.attachedOn, playhead])
+    sound.on, extras.alternate, show.showHitbox, show.palettes, radiusView, circle, sounds, sound.attachedAudio, sound.attachedOn, playhead])
 
   // One rAF loop: moves the clock while playing, paints, then stops when paused (no idle redraws).
   usePaintLoop({ playhead, live, callbacks, silentControl, phaseRef, paintRef, canvasRef, cursorRef, readoutRef })
@@ -298,7 +311,11 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const tTitle = target?.title ?? ''
   const ready = Boolean(tl && layout && aBitmap && tBitmap)
   const under = extras.under
-  const timeline = tl && (extras.renderTimeline?.({ playhead, tl, profile, cursorRef, windows, sounds, phase, onSeek: (t) => playhead.seek(t), onFrame: goFrame })
+  const judgement = show.showHitbox && (radius
+    ? show.scene === 'miss' && radius.hit ? `반경 ${radius.radius}px` : radiusJudgement(radius.radius, radius.hit)
+    : scene === 'hit' ? placed.apart : null)
+  const stageTags = [extras.tag, show.scene === 'miss' ? '빗나감 장면' : '', judgement].filter(Boolean).join(' · ')
+  const timeline = tl && (extras.renderTimeline?.({ playhead, tl, profile, result, cursorRef, windows, sounds, phase, onSeek: (t) => playhead.seek(t), onFrame: goFrame })
     ?? <TimelineView playhead={playhead} tl={tl} profile={profile} cursorRef={cursorRef} play={play} windows={windows} phase={phase}
       sound={{ on: sound.on, windows: sounds, attachedAudio: sound.attachedAudio, attachedOn: sound.attachedOn ?? false }} nav={{ onSeek: (t) => playhead.seek(t), onFrame: goFrame }} />)
   return <>
@@ -316,7 +333,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
           data-contact-x={layout ? layout.contact.x * scale : undefined} data-world-width={layout?.width}
           style={layout ? { width: layout.width * scale, height: layout.height * scale } : { width: 0, height: 0 }} />
         {extras.slot && <span className="fx-slot-mark" aria-label={`지금 보는 쪽 ${extras.slot}`}>{extras.slot}</span>}
-        {(scene === 'miss' || extras.tag || (placed.apart && show.showHitbox)) && <span className="fx-miss-tag">{[extras.tag, scene === 'miss' ? '빗나감 장면' : placed.apart && show.showHitbox ? placed.apart : ''].filter(Boolean).join(' · ')}</span>}
+        {stageTags && <span className="fx-miss-tag">{stageTags}</span>}
         {(!ready || cast.waiting) && <span className="fx-stage-wait" role="status">{(cast.waiting ?? '').endsWith('중…') || !cast.waiting ? <Spinner /> : null}{cast.waiting ?? '스프라이트를 불러오는 중…'}</span>}
       </div>
       {!under && <div className="fx-cast-row">
@@ -332,7 +349,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
     {sound.attachedOn && sound.attachedAudio?.loading && <p className="caption" role="status"><Spinner />소리를 불러오는 중</p>}
     {sound.attachedOn && [...(decoded?.values() ?? [])].some((item) => item.problem) && <p className="caption fx-problem" role="status">{[...new Set([...(decoded?.values() ?? [])].flatMap((item) => item.problem ? [item.problem] : []))].join(' · ')}</p>}
     {tl && !under && <IntentPanel playhead={playhead} tl={tl} profile={profile} motion={aMotion} windows={windows} phase={phase} skill={play !== null} />}
-    {under ? under(timeline) : timeline}
+    {under ? under(timeline, result) : timeline}
     {extras.keyHints}
   </>
 }

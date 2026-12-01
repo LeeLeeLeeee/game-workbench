@@ -1,11 +1,14 @@
 // One stage picture at time t: both actors, the skill's effect layers behind and in front, v1 trails, and (판정 그림)
 // the attack, body and ground boxes.
-import type { FrameBox } from '../../shared/combat'
+import type { CombatView, FrameBox } from '../../shared/combat'
 import { attackBoxes, type EffectAttach, type EffectPalettes, type PlayWindow, type SoundWindow } from '../../shared/playAssets'
 import type { SoundAudio } from '../assets/sound/useSoundAudio'
 import { attackerX, baseAt, frameAt, frameAtBase, sceneAt, type SceneInput } from './effects'
 import { drawStage, sprite, type ActorSprite } from './effectsDraw'
 import { drawEffect } from './playDraw'
+import { drawCombatShapes } from './combatPlayback'
+import { defaultHurtbox, facingBack } from '../skills/skillRange'
+import type { RadiusCircle } from '../skills/skillSweep'
 import type { StagePlay } from './StageView'
 
 /** What the paint loop reads: the latest render's inputs, kept outside React. */
@@ -28,7 +31,9 @@ export interface Live {
   attachedOn: boolean
   alternate: boolean
   showHitbox: boolean
-  /** The target motion's hurt boxes (undefined: the default side-view box). */
+  radiusView?: CombatView
+  circle?: RadiusCircle | null
+  /** The target motion's hurt boxes (undefined: the default box for the view). */
   hurtboxes?: FrameBox[]
   palettes?: EffectPalettes
 }
@@ -84,7 +89,7 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
   }
   const v1Trail = (w: PlayWindow): boolean => w.effect.version === 1 && w.effect.style === 'trail'
   drawStage(ctx, current.scale * (window.devicePixelRatio || 1), {
-    layout: lay, attacker: current.attacker, target: current.target, frame, sparks: current.sparks, reduced: current.reduced,
+    layout: lay, attacker: current.attacker, target: current.target, frame, sparks: current.sparks, reduced: current.reduced, top: current.radiusView === 'top',
     under: (c) => {
       for (const w of active) if (!v1Trail(w)) layered(c, w, 'behind')
       for (const w of active) {
@@ -120,15 +125,19 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
         }
         const foot = frame.attacker.x + lay.attacker.width / 2
         const live = f >= skill.activeStart && f <= skill.activeEnd
-        const boxes = attackBoxes(skill)
+        if (current.circle) drawCombatShapes(c, [current.circle], 'attack', '')
+        const boxes = current.radiusView ? [] : attackBoxes(skill)
         if (live) boxes.forEach((b, index) => {
           if (f < b.from || f > b.to) return
           const left = foot + b.box.x
           outline(left, lay.floor + b.box.y, b.box.width, b.box.height, '#ffffff', `공격 ${b.group} · 상자 ${index + 1}`, false)
         })
         const tFoot = frame.target.x + lay.target.width / 2
-        const hurt = current.hurtboxes ? current.hurtboxes.filter((b) => frame.target.frame >= b.from && frame.target.frame <= b.to).map((b) => b.box) : [{ x: -12, y: -30, width: 24, height: 30 }]
-        for (const b of hurt) outline(tFoot - b.x - b.width, lay.floor + b.y, b.width, b.height, '#d4d4d5', current.hurtboxes ? '몸' : '몸 · 기본값', true)
+        const hurt = current.hurtboxes ? current.hurtboxes.filter((b) => frame.target.frame >= b.from && frame.target.frame <= b.to).map((b) => b.box) : [defaultHurtbox(current.radiusView)]
+        for (const b of hurt) {
+          const turned = facingBack(b, tFoot, current.radiusView)
+          outline(turned.x, lay.floor + turned.y, b.width, b.height, '#d4d4d5', current.hurtboxes ? '몸' : '몸 · 기본값', true)
+        }
         let ground: { x: number; y: number } | null = null
         for (const key of skill.anchors?.ground ?? []) if (key.frame <= f) ground = key
         if (ground) {
