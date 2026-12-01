@@ -26,6 +26,6 @@ func _check() -> void:
 		await process_frame
 		var feet: Array = room._casters.map(func(caster: Dictionary) -> Array: return [caster.foot.x, caster.foot.y])
 		var foot := Vector2i((walker.position + Vector2(0.5, 0.5)).floor())
-		out.frames.append({"actor": [foot.x, foot.y], "casters": feet, "lift": picture.position.y + picture.offset.y, "height": room.height_at(walker.position)})
+		out.frames.append({"actor": [foot.x, foot.y], "casters": feet, "lift": picture.global_position.y + picture.offset.y - walker.global_position.y, "height": room.height_at(walker.position)})
 	print("RESULT " + JSON.stringify(out))
 	quit()

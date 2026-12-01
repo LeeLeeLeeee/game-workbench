@@ -399,7 +399,7 @@ for (const flat of [false, true]) {
   })
 }
 
-test('a picture whose offset or position the game changes after add_actor is lifted from the new value (W7-B1)', async () => {
+test('the loader lifts a picture with nodes of its own: the game\'s offset and position stay as set, and leaving the room puts it back (W7-B1 review)', async () => {
   test.skip(!existsSync(godot), 'Godot executable is missing')
   const fixture = join(app, 'tests/fixtures/height-room')
   const game = mkdtempSync(join(tmpdir(), 'wb-actor-offset-'))
@@ -414,15 +414,17 @@ test('a picture whose offset or position the game changes after add_actor is lif
     const { stdout, stderr } = await promisify(execFile)(godot, ['--headless', '--path', game, '--script', 'res://actor-offset.gd', '--',
       'res://room'], { timeout: 30_000 })
     expect(stderr).not.toMatch(/SCRIPT ERROR/)
-    const got = JSON.parse(stdout.split('RESULT ')[1]) as { opened: boolean; lift: number; rows: [number, number][] }
+    const got = JSON.parse(stdout.split('RESULT ')[1])
     expect(got.opened).toBe(true)
-    // Cell (7, 5) is one step (16px) up: the picture goes 8px down to sort and is drawn 24px up from there.
-    expect(got.lift).toBe(24)
-    const [first, motion, bob, ground] = got.rows
-    expect(first).toEqual([8, -10 - 24])
-    expect(motion).toEqual([8, -20 - 24])
-    expect(bob).toEqual([11, -20 - 24])
-    expect(ground).toEqual([3, -20])
+    // Cell (7, 5) is one step (16px) up: the feet are drawn 16px up and the picture sorts 8px down.
+    const [first, motion, nudged, ground] = got.rows
+    expect(first).toEqual([-10 - 16, 8, [0, 0], [0, -10]])
+    expect(motion).toEqual([-20 - 16, 8, [0, 0], [0, -20]])
+    expect(nudged).toEqual([-20 - 16, 8, [2, 0], [0, -20]])
+    expect(ground).toEqual([-34, 0, [2, 0], [0, -34]])
+    expect(got.backParent).toBe(true)
+    expect(got.back).toEqual([[2, 0], [0, -34]])
+    expect(got.loaderNodes).toBe(1)
   } finally {
     rmSync(game, { recursive: true, force: true })
   }

@@ -27,6 +27,7 @@ const STAIR_UP := {"N": Vector2i(0, -1), "W": Vector2i(-1, 0)}
 const GROUND_FOOT := &"workbench_ground_foot"
 const OUTSIDE := &"workbench_outside_floor"
 const ACTOR := &"workbench_actor"
+const LIFT := &"workbench_lift"
 ## Set this meta to false on an actor to keep its hidden parts hidden.
 const SILHOUETTE := &"workbench_silhouette"
 const SILHOUETTE_TINT := Color(0.78, 0.82, 0.91, 0.6)
@@ -120,6 +121,10 @@ func _init() -> void:
 func _forget(node: Node) -> void:
 	_shadow_nodes.erase(node)
 	_actors.erase(node)
+	# The picture goes back where the game had it, after this removal (the parent may be busy now) (W7-B1 review P3-3).
+	if _lifted.has(node):
+		_unwrap.call_deferred(_lifted[node])
+		_lifted.erase(node)
 
 func open(directory: String, options: Dictionary = {}) -> bool:
 	var folder := directory.path_join("map.json").get_base_dir()
@@ -161,9 +166,7 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	_casters.clear()
 	_caster_rects.clear()
 	# Actors stay registered across rooms; their pictures take the new room's heights right below (review P2-5).
-	for actor in _lifted.keys():
-		if not is_instance_valid(actor) or actor.get_parent() != self or not is_instance_valid(_lifted[actor].picture):
-			_lifted.erase(actor)
+	_drop_unlifted()
 	_brightness = 1.0
 	_outside_below = 0.0
 	_exits.clear()
@@ -406,7 +409,10 @@ func add_actor(actor: Node2D, order: int = -1, picture: Node2D = null) -> void:
 		_actors.append(actor)
 	if picture != null and (picture is Sprite2D or picture is AnimatedSprite2D) and actor.is_ancestor_of(picture):
 		actor.y_sort_enabled = true
-		_lifted[actor] = {"picture": picture, "position": picture.position, "offset": picture.get("offset")}
+		if _lifted.has(actor):
+			_unwrap(_lifted[actor])
+		_unwrap_stale(picture)
+		_lifted[actor] = _wrap(picture)
 	add_child(actor)
 	_add_ghost(actor)
 	_lift(actor)
@@ -421,11 +427,9 @@ func add_actor(actor: Node2D, order: int = -1, picture: Node2D = null) -> void:
 func _process(_delta: float) -> void:
 	if not _height_pieces.is_empty() and _shadow_ground != null:
 		_update_casters()
+	_drop_unlifted()
 	for actor in _lifted.keys():
-		if is_instance_valid(actor) and actor.get_parent() == self:
-			_lift(actor)
-		else:
-			_lifted.erase(actor)
+		_lift(actor)
 	if not _levels.is_empty():
 		_drop_gone()
 		for child in _actors:
@@ -1111,31 +1115,70 @@ func _edge_open(a: Vector2i, b: Vector2i) -> bool:
 		return _level(other) == _level(stair)
 	return false
 
-## Moves a three-argument actor's picture to its sort position and up to the floor under its root (design.md 7-7).
+## A three-argument actor's picture gets two loader nodes between it and its parent: Lift stands at the sort point
+## (ground y + height × HEIGHT_SORT_RATIO) and is sorted as one item, Raise draws the picture the full height up from
+## the feet. The picture's own position and offset stay the game's, whatever it sets them to (W7-B1 review P3-1, P3-2).
+func _wrap(picture: Node2D) -> Dictionary:
+	var parent := picture.get_parent()
+	var index := picture.get_index()
+	var lift := Node2D.new()
+	lift.name = "WorkbenchLift"
+	lift.set_meta(LIFT, true)
+	var raise := Node2D.new()
+	raise.name = "WorkbenchRaise"
+	parent.remove_child(picture)
+	parent.add_child(lift)
+	parent.move_child(lift, index)
+	lift.add_child(raise)
+	raise.add_child(picture)
+	return {"picture": picture, "lift": lift, "raise": raise}
+
+## Puts the picture back in the lift's place and drops the two loader nodes.
+func _unwrap(entry: Dictionary) -> void:
+	var lift = entry.lift
+	if not is_instance_valid(lift):
+		return
+	var parent: Node = lift.get_parent()
+	var picture = entry.picture
+	if is_instance_valid(picture) and is_instance_valid(entry.raise) and picture.get_parent() == entry.raise:
+		entry.raise.remove_child(picture)
+		if parent != null:
+			parent.add_child(picture)
+			parent.move_child(picture, lift.get_index())
+	if parent != null:
+		parent.remove_child(lift)
+	lift.queue_free()
+
+## A picture still inside a lift of an earlier add_actor (re-added before the deferred unwrap ran).
+func _unwrap_stale(picture: Node2D) -> void:
+	var raise := picture.get_parent()
+	var lift := raise.get_parent() if raise != null else null
+	if lift != null and lift.has_meta(LIFT):
+		_unwrap({"picture": picture, "lift": lift, "raise": raise})
+
+## Actors freed or no longer in this room lose their lift.
+func _drop_unlifted() -> void:
+	for actor in _lifted.keys():
+		if is_instance_valid(actor) and actor.get_parent() == self and is_instance_valid(_lifted[actor].picture):
+			continue
+		_unwrap(_lifted[actor])
+		_lifted.erase(actor)
+
+## Moves a three-argument actor's lift to its sort position and its picture up to the floor under its root (design.md 7-7).
 func _lift(actor: Node2D) -> void:
 	if not _lifted.has(actor):
 		return
 	var entry: Dictionary = _lifted[actor]
-	var picture: Node2D = entry.picture
-	if not is_instance_valid(picture):
-		_lifted.erase(actor)
+	var lift = entry.lift
+	if not is_instance_valid(lift) or not is_instance_valid(entry.raise) or lift.get_parent() == null:
 		return
-	# A game may set the picture's position or offset itself after add_actor (a new motion with another frame height):
-	# what differs from what the loader wrote last time is the game's new base (W7-B1).
-	if entry.has("wrote_position") and picture.position != entry.wrote_position:
-		entry.position = picture.position
-	if entry.has("wrote_offset") and picture.get("offset") != entry.wrote_offset:
-		entry.offset = picture.get("offset")
 	var height := height_at(actor.position)
 	var sort := height * HEIGHT_SORT_RATIO
-	# Both moves are room pixels; the root and the picture may be scaled or turned (review P2-6).
-	var to_parent: Transform2D = global_transform.affine_inverse() * picture.get_parent().global_transform
-	picture.position = entry.position + to_parent.affine_inverse().basis_xform(Vector2(0, sort))
-	var own := picture.transform
-	own.origin = Vector2.ZERO
-	picture.set("offset", entry.offset - (to_parent * own).affine_inverse().basis_xform(Vector2(0, height + sort)))
-	entry.wrote_position = picture.position
-	entry.wrote_offset = picture.get("offset")
+	# Room pixels in the lift's parent; the root may be scaled or turned (review P2-6). Lift itself is not.
+	var to_parent: Transform2D = global_transform.affine_inverse() * lift.get_parent().global_transform
+	var to_local := to_parent.affine_inverse()
+	lift.position = to_local.basis_xform(Vector2(0, sort))
+	entry.raise.position = to_local.basis_xform(Vector2(0, -(height + sort)))
 
 ## The y the room sorts an actor by: its ground y, plus half the floor height for a lifted actor.
 func _actor_sort(actor: Node2D) -> float:
