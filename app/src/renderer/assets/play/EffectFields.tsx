@@ -57,8 +57,7 @@ export function ParamsEditor({ gameId, effectId, draft, onChange, imported, onIm
     const edge = smooth ? DISPLAY_EDGE : 1024
     const fit = (height: number): number | undefined => {
       if (!attackerHeight) return undefined
-      const value = Math.min(MAX_RESOLUTION, height / attackerHeight)
-      return value > 1 ? value : undefined
+      return Math.max(1, Math.min(MAX_RESOLUTION, height / attackerHeight))
     }
     const setSheet = (next: Partial<SheetSpec>): void => {
       const merged = { ...sheet, ...next }
@@ -76,7 +75,7 @@ export function ParamsEditor({ gameId, effectId, draft, onChange, imported, onIm
         </label>
         {smooth && <label className="xp-field"><span className="fx-lbl">게임 1px당 그림 px</span>
           <NumberInput value={resolution} min={1} max={MAX_RESOLUTION} fractional label="게임 1px당 그림 px"
-            onCommit={(value) => setSheet({ resolution: value === 1 ? undefined : value })} />
+            commitUnchanged={!source && sheet.resolution === undefined} onCommit={(value) => setSheet({ resolution: value })} />
         </label>}
       </div>
       {smooth && attackerHeight && <Button variant="text" onClick={() => setSheet({ resolution: fit(sheet.frameHeight) })}>공격자 키에 맞추기</Button>}
@@ -84,7 +83,7 @@ export function ParamsEditor({ gameId, effectId, draft, onChange, imported, onIm
         if (result === null) return
         if (!result.ok) { setMessage(result.message); return }
         setMessage(`가져옴 ${result.width}×${result.height}. 프레임 정보를 맞춘 뒤 저장하면 이펙트 폴더에 sheet.png로 복사됩니다. 원본 파일은 그대로입니다.`)
-        if (smooth && sheet.resolution === undefined) setSheet({ resolution: fit(result.height) })
+        if (smooth && !source && sheet.resolution === undefined) setSheet({ resolution: fit(result.height) })
         onImported(result)
       })}>PNG 시트 가져오기</Button>{imported && <Button variant="text" onClick={() => { onImported(null); setMessage('가져온 시트를 취소했습니다.') }}>가져오기 취소</Button>}</div>
       {message && <p className="caption" role="status">{message}</p>}

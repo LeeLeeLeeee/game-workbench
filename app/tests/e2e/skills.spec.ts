@@ -389,12 +389,15 @@ test('a sheet shows its game size, saves a fractional resolution, and returns to
   await expect.poll(savedSheet).toEqual(original)
 })
 
-test('imports a smooth sheet at the attacker height and bakes its original resolution', async () => {
-  const id = 'smooth-import'
+for (const manual of [false, true]) test(manual
+  ? 'keeps a manually chosen resolution of 1 when importing the first smooth sheet'
+  : 'imports a smooth sheet at the attacker height and bakes its original resolution', async () => {
+  const id = manual ? 'smooth-manual' : 'smooth-import'
+  const name = manual ? '해상도 직접 설정 시험' : '매끄러운 시트 시험'
   const dir = join(game, 'assets/effects', id)
   mkdirSync(dir)
   const file = join(dir, 'effect.json')
-  writeFileSync(file, JSON.stringify({ version: 2, id, name: '매끄러운 시트 시험', layers: [
+  writeFileSync(file, JSON.stringify({ version: 2, id, name, layers: [
     { id: 'layer-1', style: 'sheet', sheet: { file: 'sheet.png', frameWidth: 160, frameHeight: 160, frameCount: 1,
       durations: [100], loop: true, anchor: { x: 80, y: 150 } }, order: 0, delayMs: 0, trigger: 'inherit',
       follow: 'world', scale: 1, offsetX: 0, offsetY: 0 }
@@ -410,12 +413,21 @@ test('imports a smooth sheet at the attacker height and bakes its original resol
   const bytes = PNG.sync.write(image)
   writeFileSync(source, bytes)
   await menu('스킬·이펙트').click()
-  await page.getByRole('button', { name: /매끄러운 시트 시험/ }).first().click()
+  await page.getByRole('button', { name }).first().click()
   const effect = page.getByRole('region', { name: '이펙트 화면' })
   await effect.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '값', exact: true }).click()
   await effect.locator('summary').filter({ hasText: '모든 값' }).click()
   await effect.getByRole('combobox', { name: '표시 방식', exact: true }).selectOption('smooth')
   await expect(effect.getByRole('button', { name: '공격자 키에 맞추기' })).toBeVisible()
+  const ratio = effect.getByRole('spinbutton', { name: '게임 1px당 그림 px' })
+  if (manual) {
+    await ratio.fill('3')
+    await ratio.press('Enter')
+    await expect(ratio).toHaveValue('3')
+    await ratio.fill('1')
+    await ratio.press('Enter')
+    await expect(ratio).toHaveValue('1')
+  }
   await app.evaluate(({ dialog }, selected) => {
     const show = dialog.showOpenDialog
     dialog.showOpenDialog = (() => {
@@ -424,10 +436,11 @@ test('imports a smooth sheet at the attacker height and bakes its original resol
     }) as typeof dialog.showOpenDialog
   }, source)
   await effect.getByRole('button', { name: 'PNG 시트 가져오기' }).click()
-  await expect(effect.getByRole('spinbutton', { name: '게임 1px당 그림 px' })).toHaveValue('2.5')
-  await expect(effect.getByText('프레임 160×160px → 게임 64×64px')).toBeVisible()
-  const savedSheet = () => read<{ layers: { sheet: { resolution?: number } }[] }>(file).layers[0].sheet
-  await expect.poll(() => savedSheet().resolution).toBe(2.5)
+  await expect(ratio).toHaveValue(manual ? '1' : '2.5')
+  await expect(effect.getByText(manual ? '프레임 160×160px → 게임 160×160px' : '프레임 160×160px → 게임 64×64px')).toBeVisible()
+  const savedSheet = () => read<{ layers: { sheet: { display?: string; resolution?: number } }[] }>(file).layers[0].sheet
+  await expect.poll(() => savedSheet().display).toBe('smooth')
+  expect(savedSheet().resolution).toBe(manual ? undefined : 2.5)
   expect(readFileSync(source)).toEqual(bytes)
   expect(readFileSync(join(dir, 'sheet.png'))).toEqual(bytes)
   await effect.getByRole('button', { name: 'Godot용 시트 굽기' }).click()
@@ -435,7 +448,7 @@ test('imports a smooth sheet at the attacker height and bakes its original resol
   await expect.poll(() => existsSync(latest)).toBe(true)
   const { sourceHash } = read<{ sourceHash: string }>(latest)
   const record = read<EffectBakeRecord>(join(dir, 'baked', sourceHash, 'manifest.json'))
-  expect(record).toMatchObject({ rendererVersion: 2, layers: [{ display: 'smooth', resolution: 2.5, cellWidth: 160, cellHeight: 160 }] })
+  expect(record).toMatchObject({ rendererVersion: 2, layers: [{ display: 'smooth', resolution: manual ? 1 : 2.5, cellWidth: 160, cellHeight: 160 }] })
   expect(PNG.sync.read(readFileSync(join(dir, record.layers[0].png))).data).toEqual(image.data)
 })
 

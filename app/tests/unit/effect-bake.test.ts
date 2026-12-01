@@ -121,3 +121,49 @@ it('resamples a smooth size curve with premultiplied bilinear colors within each
   expect(record.layers[0]).toMatchObject({ cellWidth: 4, cellHeight: 2, anchor: { x: 2, y: 0 } })
   expect([...baked.data.subarray(0, 20)]).toEqual([255, 0, 0, 255, 255, 0, 0, 191, 255, 0, 0, 64, 0, 0, 0, 0, 0, 0, 255, 128])
 })
+
+it.each([128, 4096])('bakes a %ipx smooth frame with a bottom-edge anchor at its original size', (height) => {
+  const game = mkdtempSync(join(tmpdir(), 'wb-bake-edge-'))
+  try {
+    const dir = join(game, 'assets/effects/sheet')
+    mkdirSync(dir, { recursive: true })
+    const width = 128
+    const png = new PNG({ width, height })
+    png.data.set([30, 80, 220, 180], png.data.length - 4)
+    writeFileSync(join(dir, 'sheet.png'), PNG.sync.write(png))
+    const layer = newEffectLayer('sheet', { style: 'sheet', sheet: { file: 'sheet.png', frameWidth: width, frameHeight: height,
+      frameCount: 1, durations: [40], loop: false, anchor: { x: width / 2, y: height }, display: 'smooth', resolution: 2 } })
+    writeFileSync(join(dir, 'effect.json'), JSON.stringify({ version: 2, id: 'sheet', name: 'Smooth', layers: [layer] }))
+
+    const result = bakeEffect(game, { effectId: 'sheet', seed: 0, sampleMs: 100 })
+    if (!result.ok) throw new Error(result.message)
+    const baked = result.record.layers[0]
+    expect(baked).toMatchObject({ cellWidth: width, cellHeight: height, anchor: { x: width / 2, y: height } })
+    expect(PNG.sync.read(readFileSync(join(dir, baked.png))).data).toEqual(png.data)
+  } finally { rmSync(game, { recursive: true, force: true }) }
+})
+
+it('keeps one-pixel lines when a smooth size curve shrinks the frame to a quarter', () => {
+  const game = mkdtempSync(join(tmpdir(), 'wb-bake-lines-'))
+  try {
+    const dir = join(game, 'assets/effects/sheet')
+    mkdirSync(dir, { recursive: true })
+    const png = new PNG({ width: 16, height: 16 })
+    for (let y = 0; y < png.height; y++) for (let x = 0; x < png.width; x++) {
+      const color = x % 4 === 0 || y % 4 === 0 ? [60, 120, 240, 255] : [0, 255, 0, 0]
+      png.data.set(color, (y * png.width + x) * 4)
+    }
+    writeFileSync(join(dir, 'sheet.png'), PNG.sync.write(png))
+    const layer = newEffectLayer('sheet', { style: 'sheet', sheet: { file: 'sheet.png', frameWidth: 16, frameHeight: 16,
+      frameCount: 1, durations: [40], loop: false, anchor: { x: 0, y: 0 }, display: 'smooth', resolution: 2 } })
+    const curves = { size: [0, 0.5, 1].map((t) => ({ t, value: 0.25 })) }
+    writeFileSync(join(dir, 'effect.json'), JSON.stringify({ version: 2, id: 'sheet', name: 'Smooth', layers: [{ ...layer, curves }] }))
+
+    const result = bakeEffect(game, { effectId: 'sheet', seed: 0, sampleMs: 100 })
+    if (!result.ok) throw new Error(result.message)
+    const baked = result.record.layers[0]
+    expect(baked).toMatchObject({ cellWidth: 4, cellHeight: 4, resolution: 2 })
+    const pixels = PNG.sync.read(readFileSync(join(dir, baked.png))).data
+    expect([...pixels]).toEqual(Array.from({ length: 16 }, () => [60, 120, 240, 112]).flat())
+  } finally { rmSync(game, { recursive: true, force: true }) }
+})

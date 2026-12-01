@@ -39,14 +39,20 @@ function bakeSource(game: string, input: EffectBakeInput) {
   const entry = readEffect(game, effectId)
   if (!entry.effect) throw new Error(entry.problem ?? '이펙트를 읽을 수 없습니다.')
   const layers = effectLayers(entry.effect)
-  const rendererVersion = layers.some((layer) => layer.style === 'sheet' && layer.sheet.display === 'smooth') ? 2 : 1
+  const smoothLayers = layers.filter((layer) => layer.style === 'sheet').filter((layer) => layer.sheet.display === 'smooth')
+  const rendererVersion = smoothLayers.length ? 2 : 1
+  // Only bakes affected by the new frame bounds or resampling need a new cache entry.
+  const smoothRasterChanged = smoothLayers.some(({ sheet, scale, curves }) =>
+    sheet.anchor.x === sheet.frameWidth || sheet.anchor.y === sheet.frameHeight ||
+    (curves?.size ? curves.size.some(({ value }) => scale * value < 1) : scale < 1))
   const used = new Set(layers.flatMap((layer) => (layer.colorRamp ?? []).flatMap(({ color }) => typeof color === 'string' ? [] : [color.palette])))
   const gamePalette = used.has('game') ? readPalette(game, readSettings(game).palette).palette : null
   const palettes = { ...(gamePalette ? { game: gamePalette } : {}), ...(used.has('attacker') && attacker ? { attacker } : {}) }
   const dir = join(game, entry.dir)
   const sheet = entry.sheetImage ? Buffer.from(entry.sheetImage.slice('data:image/png;base64,'.length), 'base64') : null
   const sourceHash = sha256(canonical({
-    effect: effectDefinition(entry.effect), sheet: sheet && sha256(sheet), palettes, seed, sampleMs, rendererVersion
+    effect: effectDefinition(entry.effect), sheet: sheet && sha256(sheet), palettes, seed, sampleMs, rendererVersion,
+    ...(smoothRasterChanged && { smoothRaster: 1 })
   }))
   return {
     layers, palettes, rendererVersion, sourceHash, sheet, sheetProblem: entry.problem, resourceDir: entry.dir, baked: join(dir, 'baked'),
@@ -119,11 +125,49 @@ function composite(data: Buffer, i: number, r: number, g: number, b: number, alp
   data[i + 3] = Math.round(out * 255)
 }
 
+function shrinkSmoothFrame(
+  source: PNG, sourceX: number, spec: SheetSpec, target: PNG, targetRow: (y: number) => number,
+  size: { w: number; h: number }, opacity: number
+): void {
+  const { frameWidth: width, frameHeight: height } = spec
+  const stepX = width / size.w, stepY = height / size.h
+  for (let y = 0; y < size.h; y++) {
+    const top = y * stepY, bottom = Math.min(height, (y + 1) * stepY)
+    const start = targetRow(y)
+    for (let x = 0; x < size.w; x++) {
+      const left = x * stepX, right = Math.min(width, (x + 1) * stepX)
+      let alpha = 0, red = 0, green = 0, blue = 0
+      for (let sy = Math.floor(top); sy < bottom; sy++) {
+        const coverY = Math.min(bottom, sy + 1) - Math.max(top, sy)
+        for (let sx = Math.floor(left); sx < right; sx++) {
+          const coverX = Math.min(right, sx + 1) - Math.max(left, sx)
+          const pixel = (sy * source.width + sourceX + sx) * 4
+          const weight = source.data[pixel + 3] * coverX * coverY
+          alpha += weight
+          red += source.data[pixel] * weight
+          green += source.data[pixel + 1] * weight
+          blue += source.data[pixel + 2] * weight
+        }
+      }
+      if (alpha === 0) continue
+      const pixel = start + x * 4
+      target.data[pixel] = Math.round(red / alpha)
+      target.data[pixel + 1] = Math.round(green / alpha)
+      target.data[pixel + 2] = Math.round(blue / alpha)
+      target.data[pixel + 3] = Math.round(alpha * opacity / ((right - left) * (bottom - top)))
+    }
+  }
+}
+
 function rasterSmoothFrame(
   source: PNG, sourceX: number, spec: SheetSpec, target: PNG, targetRow: (y: number) => number,
   size: { w: number; h: number }, scale: number, opacity: number, copy: boolean
 ): void {
-  if (!copy && opacity <= 0) return
+  if (size.w === 0 || size.h === 0 || (!copy && opacity <= 0)) return
+  if (scale < 1) {
+    shrinkSmoothFrame(source, sourceX, spec, target, targetRow, size, opacity)
+    return
+  }
   const { frameWidth: width, frameHeight: height } = spec
   const data = source.data
   for (let y = 0; y < size.h; y++) {
@@ -182,7 +226,9 @@ function rasterLayer(layer: EffectLayer, input: EffectBakeInput, palettes: Effec
     x: Math.round(-spec.anchor.x * scale), y: Math.round(-spec.anchor.y * scale),
     w: Math.floor(spec.frameWidth * scale + 0.5), h: Math.floor(spec.frameHeight * scale + 0.5)
   })
+  const smooth = layer.style === 'sheet' && layer.sheet.display === 'smooth'
   let left = 0, top = 0, right = 1, bottom = 1
+  let hasBounds = !smooth
   const bounds = (x: number, y: number, w: number, h: number) => {
     left = Math.min(left, x)
     top = Math.min(top, y)
@@ -192,7 +238,14 @@ function rasterLayer(layer: EffectLayer, input: EffectBakeInput, palettes: Effec
   for (let frame = 0; frame < frameCount; frame++) {
     if (layer.style === 'sheet') {
       const { x, y, w, h } = sheetRect(layer.sheet, styles[frame].scale)
-      bounds(x, y, w, h)
+      if (smooth && (w === 0 || h === 0)) continue
+      if (!hasBounds) {
+        left = x
+        top = y
+        right = x + w
+        bottom = y + h
+        hasBounds = true
+      } else bounds(x, y, w, h)
     } else procedural(frame, bounds)
   }
   const cellWidth = right - left, cellHeight = bottom - top

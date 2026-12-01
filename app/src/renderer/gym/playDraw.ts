@@ -17,6 +17,8 @@ export interface EffectDrawOptions {
   seed: number
   scale: number
   flip: boolean
+  facingX?: number
+  layerFlip?: (event: EffectDrawEvent | null) => boolean
   /** The hit character's vivid colours, for sparks with colorSource `target`. */
   targetColors: readonly string[]
   sheet: ImageBitmap | null
@@ -28,7 +30,7 @@ export interface EffectDrawOptions {
   untilEnd?: number
   /** Resolve the layer's attach point at the requested time, using the last known point if it disappeared. */
   layerOrigin?: (layer: EffectLayer, event: EffectDrawEvent | null, time: number) => EffectPoint | null
-  /** Transform the raw layer offset into a world displacement. Default: mirror x by flip. */
+  /** Transform the raw layer offset into a world displacement. Defaults to facingX, or the sign implied by flip. */
   layerOffset?: (layer: EffectLayer, event: EffectDrawEvent | null, time: number) => EffectPoint
   /** Attacker pose at time relative to invocation, in world pixels from the scaled frame's top left. */
   trailAt?: (time: number) => { actor: ActorSprite; frame: number; x: number; y: number; flip: boolean; scale?: number } | null
@@ -62,12 +64,13 @@ export function drawEffect(ctx: CanvasRenderingContext2D, effect: EffectFile, ag
       const sample = layer.follow === 'anchor' ? age : start
       const point = o.layerOrigin ? o.layerOrigin(layer, event, sample) : origin
       if (!point) continue
-      const offset = o.layerOffset?.(layer, event, sample) ?? { x: layer.offsetX * (o.flip ? -1 : 1), y: layer.offsetY }
+      const offset = o.layerOffset?.(layer, event, sample) ?? { x: layer.offsetX * (o.facingX ?? (o.flip ? -1 : 1)), y: layer.offsetY }
       const at = { x: point.x + offset.x, y: point.y + offset.y }
       const style = layerPaint(layer, since, life, { target: o.targetColors, ...o.palettes })
       const scale = o.scale * style.scale
       const { alpha, color } = style
-      if (Number.isFinite(scale) && scale > 0 && alpha !== 0) drawMaterial(ctx, layer, since, at, { ...o, scale }, start, color, alpha, offset)
+      const flip = o.layerFlip?.(event) ?? o.flip
+      if (Number.isFinite(scale) && scale > 0 && alpha !== 0) drawMaterial(ctx, layer, since, at, { ...o, scale, flip }, start, color, alpha, offset)
     }
   }
 }

@@ -28,6 +28,14 @@ describe('effect and skill files', () => {
     expect(parseSkill({ ...skill, activeStart: 6 }).ok).toBe(false) // activeStart ≤ hitFrame ≤ activeEnd
   })
 
+  it('uses the game default for an omitted effect flip', () => {
+    const skill = newSkill('skill-1', 's', 'bat', 'attack', 8, 4)
+    const effect = { effect: 'ring-1', at: 'start', frame: 0, when: 'always', attach: 'attacker', offsetX: 0, offsetY: 0, scale: 1 }
+    expect(parseSkill({ ...skill, effects: [effect, { ...effect, flip: false }] })).toMatchObject({
+      ok: true, value: { effects: [{ flip: true }, { flip: false }] }
+    })
+  })
+
   it('resets delivery on a v2 way change and keeps values for the same way or a v1 conversion', () => {
     const legacy = newSkill('skill-1', 's', 'bat', 'attack', 8, 4)
     const settings = { ...DEFAULT_DELIVERY, kind: 'area' as const, radius: 42, lifetimeMs: 40 }

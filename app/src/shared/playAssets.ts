@@ -351,7 +351,7 @@ function readSkillEffect(value: unknown, index: number, out: string[]): SkillEff
   const item: SkillEffect = {
     effect: r.id('effect'), at: r.oneOf('at', ['start', 'frame', 'hit'] as const), frame: r.int('frame', 0, 63), when: r.oneOf('when', ['always', 'hit'] as const),
     attach: r.oneOf('attach', ATTACH_MODES), offsetX: r.int('offsetX', -128, 128), offsetY: r.int('offsetY', -128, 128),
-    scale: r.num('scale', 0.25, 4), flip: r.bool('flip')
+    scale: r.num('scale', 0.25, 4), flip: r.bool('flip', true)
   }
   out.push(...r.problems)
   return item

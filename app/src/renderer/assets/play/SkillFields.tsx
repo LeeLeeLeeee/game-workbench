@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CharacterRow, CharacterView, MotionView, PlayAssetList } from '../../../shared/types'
 import {
-  allowedAttach, AT_LABEL, ATTACH_LABEL, defaultAttach, STAGING_SPECS, STYLE_LABEL, WHEN_LABEL,
+  allowedAttach, AT_LABEL, ATTACH_LABEL, defaultAttach, effectLayers, STAGING_SPECS, STYLE_LABEL, WHEN_LABEL,
   type EffectAt, type EffectAttach, type EffectFile, type EffectWhen, type SkillEffect, type SkillFile, type SkillSound
 } from '../../../shared/playAssets'
 import { Button } from '../../ui'
@@ -208,7 +208,7 @@ export function SkillEffectFields({ draft, set, plays, effects, aMotion, frameCo
                   <label className="xp-field"><span className="fx-lbl">위치 옮김 x (px)</span><NumberInput value={item.offsetX} min={-128} max={128} label={`이펙트 ${index + 1} 위치 옮김 x`} onCommit={(value) => setItem(index, { offsetX: value })} /></label>
                   <label className="xp-field"><span className="fx-lbl">위치 옮김 y (px)</span><NumberInput value={item.offsetY} min={-128} max={128} label={`이펙트 ${index + 1} 위치 옮김 y`} onCommit={(value) => setItem(index, { offsetY: value })} /></label>
                   {effect?.style !== 'trail' && <label className="xp-field"><span className="fx-lbl">크기</span><select className="input" aria-label={`항목 ${index + 1} 크기`} value={item.scale} onChange={(event) => setItem(index, { scale: Number(event.target.value) })}>{SCALES.map((value) => <option key={value} value={value}>{value}×</option>)}</select></label>}
-                  {effect?.style === 'sheet' && <label className="fx-check pa-flip"><input type="checkbox" checked={item.flip} onChange={(event) => setItem(index, { flip: event.target.checked })} />좌우 반전</label>}
+                  {effect && effectLayers(effect).some((layer) => layer.style === 'sheet') && <label className="fx-check pa-flip"><input type="checkbox" checked={item.flip} onChange={(event) => setItem(index, { flip: event.target.checked })} />왼쪽을 볼 때 뒤집기</label>}
                 </div>
                 <div className="pa-row">{effect && <Button variant="text" onClick={() => onOpenEffect(item.effect)}>이펙트 원본 편집</Button>}
                   <Button variant="text" onClick={() => { set({ effects: draft.effects.filter((_, i) => i !== index) }); setPicked(-1) }}>이펙트 빼기</Button></div>

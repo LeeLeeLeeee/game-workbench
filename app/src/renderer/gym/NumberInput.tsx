@@ -4,22 +4,22 @@ import { useEffect, useRef, useState, type Ref } from 'react'
 /** A typed number in range is committed after this pause too, not only on Enter or leaving the field. */
 const NUMBER_PAUSE_MS = 400
 
-export function NumberInput({ id, value, min, max, label, disabled, fractional, onCommit, inputRef }: {
-  id?: string; value: number; min: number; max: number; label: string; disabled?: boolean; fractional?: boolean; onCommit: (value: number) => void
+export function NumberInput({ id, value, min, max, label, disabled, fractional, commitUnchanged, onCommit, inputRef }: {
+  id?: string; value: number; min: number; max: number; label: string; disabled?: boolean; fractional?: boolean; commitUnchanged?: boolean; onCommit: (value: number) => void
   /** The input element, for a caller that moves the focus to it. */
   inputRef?: Ref<HTMLInputElement>
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const pause = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(pause.current), [])
-  const commit = (text: string): void => {
+  const commit = (text: string, edited = draft !== null): void => {
     clearTimeout(pause.current)
     const number = Number(text)
     setDraft(null)
     if (text.trim() === '' || !Number.isFinite(number)) return
     const clamped = Math.max(min, Math.min(max, number))
     const next = fractional ? clamped : Math.round(clamped)
-    if (next === value) return
+    if (next === value && !(commitUnchanged && edited)) return
     onCommit(next)
   }
   const typed = (text: string): void => {
@@ -28,7 +28,7 @@ export function NumberInput({ id, value, min, max, label, disabled, fractional, 
     const number = Number(text)
     // A value out of range waits for Enter or leaving the field, which clamp it (no jump while typing past a minimum).
     if (text.trim() === '' || !Number.isFinite(number) || number < min || number > max) return
-    pause.current = setTimeout(() => commit(text), NUMBER_PAUSE_MS)
+    pause.current = setTimeout(() => commit(text, true), NUMBER_PAUSE_MS)
   }
   return <input ref={inputRef} id={id} className="input fx-num" type="number" min={min} max={max} step={fractional ? 'any' : undefined} aria-label={label} disabled={disabled} value={draft ?? String(value)}
     onChange={(event) => typed(event.target.value)} onBlur={(event) => commit(event.target.value)}
