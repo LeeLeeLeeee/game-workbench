@@ -204,3 +204,4 @@
 - 10:25(실제 09:36) C4 끝(8f83f50a: 단위 37·E2E 3). 리뷰: astra(codex-b), claude-a-2(C3 닫는 확인 뒤). codex-a는 C5.
 - 09:39 C5 끝(f4744194: 단위 63·Python 326). C 줄 C1–C5 구현 끝. 리뷰: astra C5, claude-a-2(C3 닫는 확인 → C4 → C5). claude-b-2 원본에 넣을지 자료 notes/W7-B-original.md(app/w7-b 9b2b3998).
 - 09:39 C3 반영 닫는 확인(claude-a-2) 0건 → C3 닫음. 남은 리뷰: C4(astra·claude-a-2), C5(astra·claude-a-2). 흐름 확인 1(claude-a-4) 진행 중.
+- 09:42 C4 리뷰 1 P2 1(판정 반경을 스킬 화면에서 못 정함), astra P2 2(같은 반경, 범위기→투사체 전환 때 유지 시간이 수명으로 넘어감)·P3 2 → codex-a 'C4 리뷰 반영'(전부).
