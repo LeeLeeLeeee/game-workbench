@@ -2313,7 +2313,7 @@ test('imports, drags and previews a smooth room picture as the camera moves', as
   await room().getByRole('button', { name: '그림 가져오기' }).click()
   await expect(room().getByText('게임에서 80×40 px')).toBeVisible()
   await choose('표시 방식').selectOption('smooth')
-  await setField('원본 해상도', 2.5)
+  await setField('게임 1px당 그림 px', 2.5)
   await setField('패럴랙스', 0.5)
   await setField('왼쪽 X', 16)
   await setField('위쪽 Y', 8)
@@ -2345,6 +2345,34 @@ test('imports, drags and previews a smooth room picture as the camera moves', as
     id: 'far-shelves', file: 'pictures/far-shelves.png', at: [22, 5], display: 'smooth', resolution: 2.5, layer: 'front', order: 0
   }])
   expect(readFileSync(join(placementPath(game, legacyRoom), '../pictures/far-shelves.png'))).toEqual(bytes)
+})
+
+test('a large room picture gets a resolution suggestion and is counted before registration', async () => {
+  rmSync(join(game, 'addons/workbench_play'), { recursive: true })
+  await openLegacy()
+  const [width, height] = mapCanvas(readPlacement(game, legacyRoom))
+  const path = join(root, 'Wide Background.png')
+  const image = new PNG({ width: width * 2, height: height * 2 })
+  image.data.fill(180)
+  writeFileSync(path, PNG.sync.write(image))
+  await app?.evaluate(({ dialog }, file) => {
+    const show = dialog.showOpenDialog
+    dialog.showOpenDialog = (() => {
+      dialog.showOpenDialog = show
+      return Promise.resolve({ canceled: false, filePaths: [file] })
+    }) as typeof dialog.showOpenDialog
+  }, path)
+  await room().getByRole('button', { name: '방 그림', exact: true }).click()
+  await expect(room().getByText(/방 그림을 게임에서 쓰려면 실행 애드온이 필요합니다/)).toBeVisible()
+  await expect(room().getByRole('button', { name: '앱의 애드온 넣기' })).toBeVisible()
+  await room().getByRole('button', { name: '그림 가져오기' }).click()
+  await expect(choose('표시 방식')).toHaveValue('smooth')
+  await expect(room().getByLabel('게임 1px당 그림 px')).toHaveValue('2')
+  await expect(room().getByText(`게임에서 ${width}×${height} px`)).toBeVisible()
+  await expect.poll(() => readPlacement(game, legacyRoom).pictures?.[0]).toMatchObject({ display: 'smooth', resolution: 2 })
+  await roomButton('통행 확인').click()
+  await republish().click()
+  await expect(republishDialog()).toContainText('그림 1장')
 })
 
 test('drags the selected background through an overlapping foreground', async () => {

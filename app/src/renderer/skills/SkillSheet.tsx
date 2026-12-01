@@ -16,6 +16,7 @@ import { CombatSettingsFields } from '../gym/CombatLab'
 import { CombatCheckVenue, GodotView, MapView, type GodotPrimary } from '../gym/SkillViews'
 import { mapPreviewScene } from '../gym/mapPreviewScene'
 import { NumberInput } from '../gym/NumberInput'
+import { PlayAddonUpdate } from '../gym/PlayAddonUpdate'
 import { Playhead, useHitSound } from '../gym/playback'
 import { StageView, type StagePlay } from '../gym/StageView'
 import { errorText } from '../input'
@@ -556,6 +557,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   // Anything done in the side panel before the request list is first read keeps its tab, a scroll included (re-review P2).
   const touched = (): void => { tabChosen.current = true }
   const panel = <>
+    <PlayAddonUpdate gameId={gameId} feature="effects" />
     <div className="sk-tab" hidden={sideTab !== 'values'}>
       <div ref={setDetailHost} className="sk-detail-host" />
       {wayCard}

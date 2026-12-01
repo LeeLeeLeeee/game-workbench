@@ -79,7 +79,7 @@ export function RoomPictureFields({ picture, source, disabled, onChange, onRemov
         { ...placement, ...(parallax !== undefined && { parallax }) })}>
       <option value="pixel">픽셀</option><option value="smooth">매끄러움</option>
     </select></label>
-    {display === 'smooth' && <label>원본 해상도 <input type="number" min="1" max={MAX_RESOLUTION} step="any"
+    {display === 'smooth' && <label>게임 1px당 그림 px <input type="number" min="1" max={MAX_RESOLUTION} step="any"
       value={resolution ?? 1} onChange={({ currentTarget }) => {
         const value = currentTarget.valueAsNumber
         if (value >= 1 && value <= MAX_RESOLUTION) onChange({ ...picture, resolution: value === 1 ? undefined : value })

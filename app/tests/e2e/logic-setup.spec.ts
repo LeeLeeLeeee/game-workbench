@@ -18,13 +18,14 @@ test.beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'wb-logic-setup-'))
   game = join(root, 'game')
   mkdirSync(game)
-  // The Gym add-on copied and on (project.godot's autoload), no gym scenes and no workbench_play yet; no Godot path,
-  // so nothing here starts Godot.
+  // The Gym add-on is on, with no scenes or workbench_play yet.
   cpSync(join(KNIGHTS, 'project.godot'), join(game, 'project.godot'))
   cpSync(join(KNIGHTS, 'addons/gym'), join(game, 'addons/gym'), { recursive: true })
   const userData = join(root, 'userData')
   mkdirSync(userData)
-  const config: AppConfig = { games: [{ id: 'logic', path: game, name: 'Logic', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'logic', tab: 'gym', item: null } }
+  const godotPath = join(root, 'godot')
+  writeFileSync(godotPath, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+  const config: AppConfig = { games: [{ id: 'logic', path: game, name: 'Logic', godotPath }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'logic', tab: 'gym', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
@@ -80,8 +81,7 @@ test('step 02 says when the game add-on is older than the app and replaces it, n
   writeFileSync(join(addon, 'combat.gd'), readFileSync(join(addon, 'combat.gd'), 'utf8') + '\n# game change\n')
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(step).toContainText('애드온이 옛 판입니다: map.gd')
-  // What the old version cannot do (Opus review P3-2).
-  await expect(step).toContainText('옛 map.gd로는 방 밝기와 빛 내는 프롭을 그리지 못해, 그런 방을 게임에 넣을 수 없습니다.')
+  await expect(step).toContainText('방 그림을 게임에서 쓰려면 새 실행 애드온이 필요합니다.')
   await expect(step).toContainText('게임에서 고친 파일 combat.gd, map.gd도 앱 것으로 덮습니다.')
   // The game saves another add-on file after the list was shown: nothing is replaced and the list shows it (astra P1-3).
   const check = join(addon, 'check.gd')
@@ -132,4 +132,27 @@ test('step 02 reports an update that stopped halfway and puts the old add-on bac
   expect(readFileSync(join(addon, 'map.gd'), 'utf8')).toBe(before)
   expect(existsSync(join(game, staging))).toBe(false)
   expect(existsSync(join(game, '.workbench/addon-update.json'))).toBe(false)
+})
+
+test('a ready connection closes after updating and shows the result beside it', async () => {
+  const addon = join(game, 'addons/workbench_play')
+  cpSync(join(APP_DIR, '../godot/addons/workbench_play'), addon, { recursive: true })
+  const map = join(addon, 'map.gd')
+  writeFileSync(map, readFileSync(map, 'utf8').replace(/^const (?:LIGHT|PICTURE)_API := \d+$/gm, ''))
+  mkdirSync(join(game, 'gym'), { recursive: true })
+  mkdirSync(join(game, '.workbench'), { recursive: true })
+  for (const name of ['coyote_time.tscn', 'coyote_time.gd']) cpSync(join(KNIGHTS, 'gym', name), join(game, 'gym', name))
+  writeFileSync(join(game, '.workbench/play-connection.json'), JSON.stringify({ version: 1, wiringConfirmed: true, scene: 'gym/coyote_time.tscn' }))
+  await page.reload()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '로직 검사', exact: true }).click()
+  await page.getByRole('button', { name: /coyote_time/ }).first().click()
+  const connection = page.locator('details.gym-play-connection')
+  await expect(connection.locator('summary')).toContainText('연결됨')
+  await expect(connection.getByText(/방 그림을 게임에서 쓰려면/)).toBeVisible()
+  await connection.getByRole('button', { name: '앱 것으로 바꾸기' }).click()
+  await expect(connection).toHaveJSProperty('open', false)
+  const result = page.locator('.gym-play-connection + [role="status"]')
+  await expect(result).toBeVisible()
+  await expect(result).toContainText('애드온을 앱 것으로 바꿨습니다.')
+  await expect(result).toContainText('.workbench/addon-backups/')
 })

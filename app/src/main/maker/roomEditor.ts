@@ -8,6 +8,7 @@ import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
 import { duplicateExitCells, isMapFix, isMapSettings, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, readMapOutput, readMapPictures, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapOutput, type MapPicture, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
+import { MAX_RESOLUTION } from '../../shared/display'
 import { addonApi } from '../gym/playAddon'
 import { ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
 import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
@@ -521,7 +522,12 @@ export function importRoomPicture(game: string, name: string, source: string): R
       const target = registrationPath(game, files.sourcePicture(file)).path
       mkdirSync(folder.path, { recursive: true })
       writeFileSync(target, bytes, { flag: 'wx' })
-      return { ok: true, picture: { id, file, at: [0, 0], layer: 'back', order: 0 }, image, addonOutdated: roomPictureAddonOutdated(game) }
+      const [roomWidth, roomHeight] = mapCanvas(placement)
+      const fit = Math.max(image.image.width / roomWidth, image.image.height / roomHeight)
+      const resolution = Math.min(MAX_RESOLUTION, Math.ceil(fit * 10) / 10)
+      const picture: MapPicture = { id, file, at: [0, 0], layer: 'back', order: 0,
+        ...(resolution > 1 && { display: 'smooth', resolution }) }
+      return { ok: true, picture, image, addonOutdated: roomPictureAddonOutdated(game) }
     })
   } catch (error) { return { ok: false, message: errorMessage(error) } }
 }
