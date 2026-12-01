@@ -1,8 +1,9 @@
 # 앱 업데이트 공통 지시 (리드 claude-b)
 
-지금 묶음: Wave 9(`plan-wave9.md`). 지난 묶음의 계획은 `plan.md`, `plan-wave2.md`부터 `plan-wave8.md`까지입니다.
+지금 묶음: Wave 10(`plan-wave10.md`). 지난 묶음의 계획은 `plan.md`, `plan-wave2.md`부터 `plan-wave9.md`까지입니다.
 
-계획: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/plan-wave9.md`
+계획: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/plan-wave10.md`
+조사: `docs/design/research/tools-and-non-pixel.md`, 매뉴얼: `docs/manual/index.md`
 먹물 서고를 로더로 옮긴 기록(Wave 7): `notes/W7-B0.md`…`W7-B5.md`, `notes/W7-B-original.md`
 높이와 빛 설계: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/light-height/design.md`, 높이를 게임에 넣기 조사: `notes/next-height.md`
 맵·벽·배치 설계: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/map-wall/design.md` (7절이 단계표)
@@ -31,7 +32,7 @@
 
 ## 남길 것
 
-- 단계마다 `docs/design/app-update/notes/W9-<줄><단계>.md`(예: `W9-E0.md`, `W9-C1.md`)를 worktree에 씁니다. 한국어로, 짧게: 문제(G-번호), 원인(파일:줄), 바꾼 것, 테스트(명령과 결과), 남은 것, 손댄 파일 목록.
+- 단계마다 `docs/design/app-update/notes/W10-<단계>.md`(예: `W10-N0.md`, `W10-N1-app.md`)를 worktree에 씁니다. 한국어로, 짧게: 문제(G-번호), 원인(파일:줄), 바꾼 것, 테스트(명령과 결과), 남은 것, 손댄 파일 목록.
 - 맡은 작업을 모두 끝내면 마지막 답으로 작업별 커밋 해시, 테스트 결과, 남은 문제를 한국어로 짧게 적습니다.
 
 ## 무엇까지 대비하나 (Wave 3에서 정함)
@@ -45,6 +46,6 @@
 
 ## 다른 자리의 범위 (겹치지 않게)
 
-- E 줄(claude-b-2, worktree `game-workbench-w6-b`, 브랜치 `app/w9-e`, 게임 복사본 `~/agent-lab/games/.wb-overnight/w9/ember-miner`): 불씨 광부 게임 코드(복사본만), 애드온 `godot/addons/workbench_play/*.gd`, 앱이 만드는 확인 장면 쪽.
-- C 줄(codex-a, worktree `game-workbench-w6-c`, 브랜치 `app/w9-c`): 앱(`app/src/**`), 시험(`app/tests/**`, `run-all.mjs`).
-- E 줄이 `app/src/**`를 고쳐야 하면 고치지 말고 리드에게 알립니다. C 줄은 `godot/addons/**`와 게임 복사본을 고치지 않습니다.
+- 설계 팀원(Claude, worktree `game-workbench-w6-b`, 브랜치 `app/w10-g`, 게임 복사본 `~/agent-lab/games/.wb-overnight/w10/`): 설계 노트, 애드온 `godot/addons/workbench_play/*.gd`, 게임 복사본.
+- 구현 팀원(Codex, worktree `game-workbench-w6-c`, 브랜치 `app/w10-a`): 앱(`app/src/**`), 제작 도구(`tools/make/**`), 시험.
+- 데이터 형식은 N0 노트가 정합니다. 바꿔야 하면 고치지 말고 리드에게 알립니다. 같은 파일을 고쳐야 하면 리드에게 알립니다.
