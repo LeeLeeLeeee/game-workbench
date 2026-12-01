@@ -5,11 +5,15 @@ extends SceneTree
 func _initialize() -> void:
 	call_deferred("_check")
 
-## The picture's foot (the point that was its origin before lifting) and its sort point, in room coordinates.
+## The picture's foot (the point that was its origin before lifting) and its sort point, in room coordinates. The sort
+## point is the item the actor root sorts: the picture, or the loader's node it is wrapped in (W7-B1 review).
 func _drawn(room: Node2D, picture: Sprite2D, offset: Vector2) -> Dictionary:
 	var to_room: Transform2D = room.global_transform.affine_inverse() * picture.global_transform
 	var foot := to_room * (picture.offset - offset)
-	return {"foot": [foot.x, foot.y], "sortY": to_room.origin.y}
+	var item: Node2D = picture
+	while item.get_parent().get_parent() != room:
+		item = item.get_parent()
+	return {"foot": [foot.x, foot.y], "sortY": (room.global_transform.affine_inverse() * item.global_transform).origin.y}
 
 func _check() -> void:
 	var args := OS.get_cmdline_user_args()
