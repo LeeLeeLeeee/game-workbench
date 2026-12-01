@@ -786,7 +786,7 @@ test('기준 → 요청 → 요청 저장 writes the app files and shows both to
   const palette = page.getByRole('group', { name: '팔레트', exact: true })
   await answer(join(EXAMPLE, '..', 'part-lab', 'palettes', 'squad.gpl'))
   await palette.getByRole('button', { name: /파일 고르기$/ }).click()
-  await expect(palette.getByText(/게임 폴더 밖 파일이라 palettes\/squad\.gpl로 복사했습니다\. \d+색을 읽어 팔레트 색에 넣었습니다\./)).toBeVisible()
+  await expect(fields.getByText(/게임 폴더 밖 파일이라 palettes\/squad\.gpl로 복사했습니다\. \d+색을 읽어 팔레트 색에 넣었습니다\./)).toBeVisible()
   expect(existsSync(join(game, 'palettes', 'squad.gpl'))).toBe(true)
   await expect.poll(() => savedSpec().criteria.palette.file).toBe('palettes/squad.gpl')
   // Cancelling the dialog keeps the file and colours there are.
@@ -797,7 +797,7 @@ test('기준 → 요청 → 요청 저장 writes the app files and shows both to
   expect([savedSpec().criteria.palette.file, savedSpec().criteria.palette.colors]).toEqual(['palettes/squad.gpl', squad])
   await answer(join(game, 'palettes', 'sprite-lab.gpl'))
   await palette.getByRole('button', { name: '다른 파일 고르기' }).click()
-  await expect(palette.getByText('24색을 읽어 팔레트 색에 넣었습니다.')).toBeVisible()
+  await expect(fields.getByText('24색을 읽어 팔레트 색에 넣었습니다.')).toBeVisible()
   await expect(palette.getByRole('list', { name: '팔레트 24색' })).toBeVisible()
   // A swatch opens the app's colour picker right under it (not the system one): a code changes it, Esc closes it.
   const first = palette.getByRole('button', { name: /^1번째 색 #[0-9a-f]{6} 바꾸기$/ })

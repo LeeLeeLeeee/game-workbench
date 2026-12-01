@@ -898,6 +898,6 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       dropsTouch={dropsTouch} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen} actions={{
         onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, reason),
           editingPlacement ? () => setPlacementDraft(null) : undefined, true) },
-        onRedo: redo }} /> : undefined}
+        onRedo: () => redo() }} /> : undefined}
   />
 }
