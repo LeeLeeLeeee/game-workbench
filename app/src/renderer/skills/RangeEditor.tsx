@@ -8,7 +8,8 @@ import {
   boxesAt, defaultHurtbox, editableBoxes, facingBack, firstContact, groundAt, insideDistance, isActive, nextBoxId, outsideBoxes,
   setGround, splitBox, toggleActive, wayOf
 } from './skillRange'
-import { canSweep, firstHitFrame } from './skillSweep'
+import { firstHitFrame } from './skillSweep'
+import { deliveryOf } from '../../shared/arena'
 import { motionDurations } from '../gym/effects'
 
 // S2 공격 범위: 그림 위에서 프레임별 공격 상자, 피격자의 맞는 범위, 바닥점을 고친다. 공격 = 흰 실선, 맞는 범위 = pearl 실선,
@@ -21,18 +22,24 @@ export interface RangeState {
   tool: RangeTool
   selected: string | null
   onion: boolean
-  /** Hurt boxes edited but not saved to the target's asset.json; null when untouched. */
-  hurt: FrameBox[] | null
-  /** The character and motion (`hurtKey`) the edit was made on: a different target never shows or saves it (W8-H1 review P1-1). */
-  hurtFor: string | null
+  /**
+   * Hurt boxes edited but not saved to the targets' asset.json, by character and motion (`hurtKey`): an edit stays with
+   * the target it was made on while another target is shown or edited (W8-H1 review P1-1, close check P1).
+   */
+  hurt: Record<string, FrameBox[]>
   note: string
 }
-export const initialRange = (skill: SkillFile): RangeState => ({ frame: skill.hitFrame, tool: 'attack', selected: null, onion: true, hurt: null, hurtFor: null, note: '' })
+export const initialRange = (skill: SkillFile): RangeState => ({ frame: skill.hitFrame, tool: 'attack', selected: null, onion: true, hurt: {}, note: '' })
 
 export interface RangeTarget { character: string; title: string; motion: MotionView | null }
 export const hurtKey = (target: RangeTarget): string => `${target.character}/${target.motion?.name ?? ''}`
 /** The unsaved hurt-box edit when it belongs to this target, else null. */
-export const hurtEdit = (target: RangeTarget, state: RangeState): FrameBox[] | null => state.hurtFor === hurtKey(target) ? state.hurt : null
+export const hurtEdit = (target: RangeTarget, state: RangeState): FrameBox[] | null => state.hurt[hurtKey(target)] ?? null
+/** The state with this target's unsaved edit set, or dropped when `boxes` is null. */
+export function withHurtEdit(state: RangeState, target: RangeTarget, boxes: FrameBox[] | null): RangeState {
+  const { [hurtKey(target)]: _dropped, ...others } = state.hurt
+  return { ...state, hurt: boxes ? { ...others, [hurtKey(target)]: boxes } : others, note: '' }
+}
 
 type Patch = (patch: Partial<SkillFile>) => void
 
@@ -181,7 +188,7 @@ export function RangeView({ skill, set, attacker, target, state, setState, view 
     return { x: (event.clientX - r.left) / scale, y: (event.clientY - r.top) / scale }
   }
   const patchBoxes = (next: AttackBox[]): void => set({ hitboxes: next, hitbox: next[0]?.box ?? skill.hitbox })
-  const setHurt = (next: FrameBox[]): void => setState({ ...state, hurt: next, hurtFor: hurtKey(target), note: '' })
+  const setHurt = (next: FrameBox[]): void => setState(withHurtEdit(state, target, next))
   const locked = legacy ? '공격 방식을 고르면 고칠 수 있습니다 (옛 형식 스킬)' : null
 
   const onDown = (event: PointerEvent<HTMLCanvasElement>): void => {
@@ -264,13 +271,15 @@ export function RangeView({ skill, set, attacker, target, state, setState, view 
   }
   // The first hit as the combat judgement finds it: the target's boxes frame by frame and a dash included (review P2-2).
   // A skill with no way of attacking cannot run it and keeps the still picture's count.
-  const contact = attacker && canSweep(skill)
+  // A skill with a way of attacking runs the combat judgement, v1 too (close check P2-2); without one the still picture counts.
+  const contact = attacker && deliveryOf(skill)
     ? firstHitFrame(skill, motionDurations({ durations: attacker.durations, fps: attacker.fps, frameCount: attacker.sheet.frameCount }), distance, view, target.motion, hurt.fallback ? undefined : hurt.boxes)
     : firstContact(skill, distance, hurtNow.map((b) => b.box), boxes, view)
   const diff = boxless ? '이 공격 방식은 상자 없이 공격 물체의 원으로 맞힙니다.'
     : contact === null ? `${target.title}(${distance}px)에 닿지 않습니다 · 공격 범위나 맞는 범위를 확인하세요`
       : contact < skill.hitFrame ? `${contact + 1}번에도 ${target.title}에 닿습니다 · 맞는 프레임은 ${skill.hitFrame + 1}번`
-        : `${target.title}에 처음 닿는 그림 ${contact + 1}번 · 맞는 프레임과 같음`
+        : contact > skill.hitFrame ? `${target.title}에 처음 닿는 그림 ${contact + 1}번 · 맞는 프레임 ${skill.hitFrame + 1}번보다 늦음`
+          : `${target.title}에 처음 닿는 그림 ${contact + 1}번 · 맞는 프레임과 같음`
   const phase = (f: number): string => f < skill.activeStart ? '준비' : f <= skill.activeEnd ? '판정' : '회복'
 
   return <div className="sk-view sk-range">
@@ -337,7 +346,7 @@ export function RangeCard({ gameId, skill, set, target, state, setState, onTool,
     const result = await window.wb.saveHurtboxes(gameId, target.character, motion.name, edit).catch((e: unknown) => ({ ok: false as const, message: String(e) }))
     setSaving(false)
     if (result.ok) {
-      setState({ ...state, hurt: null, hurtFor: null, note: '' })
+      setState(withHurtEdit(state, target, null))
       onHurtSaved?.(target.character, motion.name, edit)
     }
     setNote(result.ok ? `${target.title} ${motion.name} 맞는 범위 저장함 · ${target.title}을 맞히는 모든 스킬에 쓰임` : `저장 못 함 · ${result.message}`)
@@ -346,15 +355,16 @@ export function RangeCard({ gameId, skill, set, target, state, setState, onTool,
     <div className="sk-value"><span>맞는 범위 · {target.title} {target.motion?.name ?? ''}</span>
       <span className="sk-meta">{first ? `${first.width}×${first.height}` : '없음'}{changed ? ' · 저장 전' : hurt.fallback ? ' (기본값 · 캐릭터 동작에 아직 없음)' : ''}</span></div>
     {bodyHurt && <div className="sk-range-feet">
-      <p className="sk-problem">{target.title}의 맞는 범위가 통째로 발밑 줄 위쪽에 있습니다. 몸 높이로 그린 것이면 발밑으로 옮기세요. 이 게임은 발밑 바닥으로 판정합니다.</p>
-      <button type="button" className="sk-mini" onClick={() => setState({ ...state, hurt: hurt.boxes.map((b) => drawnAtBodyHeight(b.box) ? { ...b, box: hurtBoxToFeet(b.box) } : b), hurtFor: hurtKey(target), note: '' })}>발밑으로 옮기기</button>
+      {/* On the stage the target faces back, turned round, so a box above its own feet line is drawn below it (close check P2). */}
+      <p className="sk-problem">{target.title}의 맞는 범위가 무대에서 통째로 발밑 줄 아래쪽에 그려집니다(공격자를 보고 돌아서 있어 위아래가 뒤집힘). 몸 높이로 그린 것이면 발밑으로 옮기세요. 이 게임은 발밑 바닥으로 판정합니다.</p>
+      <button type="button" className="sk-mini" onClick={() => setState(withHurtEdit(state, target, hurt.boxes.map((b) => drawnAtBodyHeight(b.box) ? { ...b, box: hurtBoxToFeet(b.box) } : b)))}>발밑으로 옮기기</button>
     </div>}
     <button type="button" className="sk-link" disabled={!target.motion} onClick={() => { setState({ ...state, tool: 'hurt' }); onTool('hurt') }}>{target.title} 동작에서 고치기 ›</button>
     <div className="sk-range-confirm">
       {changed ? <>
         <span><b>등록 캐릭터 파일을 고칩니다</b> · {target.character}/asset.json {target.motion?.name} 맞는 범위 · {target.title}을 맞히는 모든 스킬에 쓰임</span>
         <span className="sk-row"><Button disabled={saving} icon={saving ? <Spinner /> : undefined} onClick={() => void save()}>저장</Button>
-          <Button variant="text" disabled={saving} onClick={() => setState({ ...state, hurt: null, hurtFor: null })}>되돌리기</Button></span>
+          <Button variant="text" disabled={saving} onClick={() => setState(withHurtEdit(state, target, null))}>되돌리기</Button></span>
       </> : <span className="sk-meta" role="status">{note}</span>}
     </div>
   </>

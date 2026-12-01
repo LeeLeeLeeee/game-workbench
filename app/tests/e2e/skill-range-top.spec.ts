@@ -35,6 +35,12 @@ test.beforeAll(async () => {
   expect(stomp.hitboxes?.[0].box).toEqual({ x: 8, y: -40, width: 24, height: 28 })
   mkdirSync(join(game, 'assets/skills/stomp'), { recursive: true })
   writeFileSync(join(game, 'assets/skills/stomp/skill.json'), JSON.stringify(skillDefinition(stomp)))
+  // A melee with a box drawn by hand, for the projectile round trip (W8-H1 close check P1-2).
+  const swingBase = newSkill('swing', '지팡이 휘두르기', 'lava_shaman', 'attack', 8, 4, 'melee', 'top')
+  const drawn = { x: 40, y: -36, width: 60, height: 12 }
+  const swing = { ...swingBase, hitbox: drawn, hitboxes: swingBase.hitboxes?.map((b) => ({ ...b, box: drawn })) }
+  mkdirSync(join(game, 'assets/skills/swing'), { recursive: true })
+  writeFileSync(join(game, 'assets/skills/swing/skill.json'), JSON.stringify(skillDefinition(swing)))
   // A projectile at the same bat: no attack boxes, but the bat's hurt box is edited and saved from its card too.
   const bolt = newSkill('bolt', '용암 탄', 'lava_shaman', 'attack', 8, 4, 'projectile', 'top')
   mkdirSync(join(game, 'assets/skills/bolt'), { recursive: true })
@@ -72,11 +78,24 @@ test('a projectile’s card still offers to move and save the target’s hurt bo
   await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
   const card = sheet().getByRole('region', { name: '공격 물체' })
   await expect(card).toContainText('공격 물체의 원으로 맞힙니다')
-  await expect(card).toContainText('동굴 박쥐의 맞는 범위가 통째로 발밑 줄 위쪽에 있습니다')
+  await expect(card).toContainText('동굴 박쥐의 맞는 범위가 무대에서 통째로 발밑 줄 아래쪽에 그려집니다')
   await card.getByRole('button', { name: '발밑으로 옮기기' }).click()
   await expect(card).toContainText('16×16 · 저장 전')
   await card.getByRole('button', { name: '되돌리기' }).click()
-  await expect(card).toContainText('맞는 범위가 통째로 발밑 줄 위쪽에')
+  await expect(card).toContainText('맞는 범위가 무대에서 통째로 발밑 줄 아래쪽에')
+})
+
+test('a box drawn by hand comes back after the skill was saved as a projectile and made a melee again (close check P1-2)', async () => {
+  const file = (): SkillFile => read<SkillFile>(join(game, 'assets/skills/swing/skill.json'))
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
+  await page.getByRole('button', { name: /지팡이 휘두르기/ }).first().click()
+  const values = sheet().getByRole('region', { name: '값 직접 고치기' })
+  await values.getByRole('button', { name: /^기본/ }).click()
+  await values.getByLabel('스킬 공격 방식').selectOption('projectile')
+  await expect(sheet()).toContainText('공격 상자 1개는')
+  await expect.poll(() => file().hitboxes).toEqual([])
+  await values.getByLabel('스킬 공격 방식').selectOption('melee')
+  await expect.poll(() => file().hitboxes?.[0]?.box).toEqual({ x: 40, y: -36, width: 60, height: 12 })
 })
 
 test('a quarter-view skill screen puts body-height boxes on the floor at the feet', async () => {
@@ -92,7 +111,7 @@ test('a quarter-view skill screen puts body-height boxes on the floor at the fee
 
   const card = sheet().getByRole('region', { name: '공격 범위' })
   await expect(card).toContainText('상자 1이 통째로 발밑 줄 위쪽에 있습니다')
-  await expect(card).toContainText('동굴 박쥐의 맞는 범위가 통째로 발밑 줄 위쪽에 있습니다')
+  await expect(card).toContainText('동굴 박쥐의 맞는 범위가 무대에서 통째로 발밑 줄 아래쪽에 그려집니다')
   await card.getByRole('button', { name: '발밑으로 옮기기' }).first().click()
   await expect(card).toContainText('x 8 y -14 폭 24 높이 28')
   await expect(card).not.toContainText('상자 1이 통째로')
@@ -102,7 +121,7 @@ test('a quarter-view skill screen puts body-height boxes on the floor at the fee
 
   // The hurt box waits for 저장 (it is the character's file, used by every skill that hits the bat).
   await card.getByRole('button', { name: '발밑으로 옮기기' }).click()
-  await expect(card).not.toContainText('맞는 범위가 통째로')
+  await expect(card).not.toContainText('맞는 범위가 무대에서 통째로')
   await expect(card).toContainText('16×16 · 저장 전')
   // Drag the bat's box 4px down the screen. The bat faces back, so from above its box is turned round: down on screen is
   // a smaller y in its own terms (W8-H1 review P3-1). Its feet are at stage (74, 78): the attacker's feet at 12 + 72 ÷ 2,

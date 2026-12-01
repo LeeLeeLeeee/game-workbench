@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { trialLayout } from '../../src/renderer/assets/play/newSkillLayout'
-import { hurtList, hurtKey, initialRange } from '../../src/renderer/skills/RangeEditor'
+import { hurtList, initialRange, withHurtEdit } from '../../src/renderer/skills/RangeEditor'
 import { firstHitFrame, type HitTarget } from '../../src/renderer/skills/skillSweep'
 import type { MotionView } from '../../src/shared/types'
 import { DEFAULT_HURTBOX, defaultHurtbox, facingBack, firstContact, hurtAt } from '../../src/renderer/skills/skillRange'
@@ -53,14 +53,18 @@ describe('top-view attack and hurt boxes', () => {
     expect(back.hitboxes?.[0].box).toEqual({ x: 40, y: -36, width: 60, height: 12 })
   })
 
-  it('keeps an unsaved hurt edit to the target it was made on (review P1-1)', () => {
+  it('keeps each unsaved hurt edit with the target it was made on, while another is edited (review P1-1, close check P1)', () => {
     // hurtList reads only the motion's hurt boxes and frame count; the rest of a registered motion is not needed here.
     const motion = (name: string): MotionView => ({ name, sheet: { frameCount: 1 }, hurtboxes: [{ id: 'body', from: 0, to: 0, box: { x: -6, y: -6, width: 12, height: 12 } }] }) as unknown as MotionView
     const a = { character: 'a', title: 'A', motion: motion('idle') }, b = { character: 'b', title: 'B', motion: motion('idle') }
     const edit = [{ id: 'body', from: 0, to: 0, box: TOP_HURTBOX }]
-    const state = { ...initialRange(melee(defaultAttackBox('top'))), hurt: edit, hurtFor: hurtKey(a) }
+    const state = withHurtEdit(initialRange(melee(defaultAttackBox('top'))), a, edit)
     expect(hurtList(a, state, 'top').boxes).toEqual(edit)
     expect(hurtList(b, state, 'top').boxes[0].box).toEqual({ x: -6, y: -6, width: 12, height: 12 })
+    // Touching B's box starts B's own edit; A's stays.
+    const both = withHurtEdit(state, b, hurtList(b, state, 'top').boxes)
+    expect(hurtList(a, both, 'top').boxes).toEqual(edit)
+    expect(hurtList(a, withHurtEdit(both, b, null), 'top').boxes).toEqual(edit)
   })
 
   it('finds the first hit as the combat run does: a v1 box, a hurt box on a later frame and a dash (review P2-1, P2-2)', () => {

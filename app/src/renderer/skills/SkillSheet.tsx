@@ -1,9 +1,9 @@
 import { isCharacter } from '../../shared/maker/kinds'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
-import { deliveryOf } from '../../shared/arena'
+import { deliveryOf, type Delivery } from '../../shared/arena'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, type FrameBox } from '../../shared/combat'
 import { proposalBase, type StagingConditions } from '../../shared/experiments'
-import { bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillDeliveryConflict, skillIssues, STAGING_SPECS, withDelivery, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
+import { bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillDeliveryConflict, skillIssues, STAGING_SPECS, withDelivery, type AttackBox, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
 import type { CharacterRow, CharacterView, ExperimentView, PlayAssetList, SkillEntry } from '../../shared/types'
 import { SKILL_FIELD_HELP, SkillBasicFields, SkillDamageFields, SkillEffectFields, SkillSoundFields, SkillStagingFields, SkillTimingFields } from '../assets/play/SkillFields'
 import { SoundPage } from '../assets/sound/SoundPage'
@@ -308,6 +308,20 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const sideLabel = side === 'proposal' ? '에이전트 제안' : '지금 값'
   const attacker = aView?.displayName ?? shown.skill.character
   const set = (patch: Partial<SkillFile>): void => setDraft({ ...draft, ...patch })
+  // A projectile or an area attack has no attack boxes, and the file then drops them. This screen keeps the last ones
+  // until it closes, so turning the skill back into a melee or dash brings them back even after the draft was saved and
+  // read again (W8-H1 close check P1-2). The notice says so when they leave the file.
+  const keptBoxes = useRef<AttackBox[] | null>(null)
+  const changeWay = (kind: Delivery['kind']): void => {
+    const boxes = draft.version === 2 ? draft.hitboxes ?? [] : []
+    const objectWay = kind === 'projectile' || kind === 'area'
+    if (objectWay && boxes.length) keptBoxes.current = boxes
+    let next = withDelivery(draft, kind, combatView)
+    const kept = (keptBoxes.current ?? []).filter((b) => b.from >= next.activeStart && b.to <= next.activeEnd)
+    if (!objectWay && !boxes.length && kept.length) next = { ...next, hitboxes: kept, hitbox: kept[0].box }
+    set(next)
+    if (objectWay && boxes.length) setNotice(`공격 상자 ${boxes.length}개는 ${DELIVERY_WORDS[kind].name}에 쓰이지 않아 파일에서 빠집니다 · 이 화면을 닫기 전에 직접 때림이나 돌진으로 돌아오면 되살립니다`)
+  }
   const effectEntry = openEffect === null ? null : plays.effects.find((item) => item.id === openEffect) ?? null
   const pickMotion = (character: string, motionView: CharacterView | null | undefined, motion: string): void => {
     const count = motionView?.motions.find((m) => m.name === motion)?.sheet.frameCount ?? 1
@@ -499,7 +513,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const staged = (key: keyof SkillFile['staging']): string => `${STAGING_SPECS.find((spec) => spec.key === key)?.label.split(' ')[0] ?? key} ${draft.staging[key]}`
   const groupRows: readonly { id: Group; title: string; summary: string; body: () => ReactNode }[] = [
     { id: 'basic', title: '기본', summary: [views[draft.character]?.displayName ?? draft.character, draft.motion, way ? DELIVERY_WORDS[way].name : '공격 방식 미정'].join(' · '),
-      body: () => <SkillBasicFields draft={draft} set={set} characters={actors} aView={views[draft.character]} aMotion={draftMotion} pickMotion={pickMotion} view={combatView} /> },
+      body: () => <SkillBasicFields draft={draft} set={set} characters={actors} aView={views[draft.character]} aMotion={draftMotion} pickMotion={pickMotion} view={combatView} onWay={changeWay} /> },
     { id: 'timing', title: '발동', summary: `시작 ${draft.activeStart + 1}번 · 맞는 프레임 ${draft.hitFrame + 1}번 · 끝 ${draft.activeEnd + 1}번`,
       body: () => <SkillTimingFields draft={draft} set={set} aMotion={draftMotion} frameCount={frameCount} effects={plays.effects.flatMap((item) => item.effect ? [{ id: item.id, name: item.effect.name }] : [])} /> },
     { id: 'damage', title: '피해와 재사용', summary: `피해 ${draft.damage} · ${draft.cooldownMs}ms`, body: () => <SkillDamageFields draft={draft} set={set} /> },
