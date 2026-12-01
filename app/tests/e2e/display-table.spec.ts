@@ -8,7 +8,7 @@ import { displayRect, readDisplay, type DisplayRect } from '../../src/shared/dis
 
 const app = join(__dirname, '..', '..')
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
-type GodotRect = DisplayRect & { filter: 'nearest' | 'linear' }
+type GodotRect = DisplayRect & { filter: string; mipmaps: boolean }
 
 const MODES = [
   {}, { display: 'pixel', resolution: 1 }, { display: 'pixel', resolution: 2 },
@@ -49,7 +49,9 @@ test('app display rectangles and filters agree with Godot Sprite2D placements', 
         continue
       }
       expect(actual, label).not.toBeNull()
-      expect(actual?.filter, label).toBe(display.display === 'smooth' ? 'linear' : 'nearest')
+      const smooth = display.display === 'smooth'
+      expect(actual?.filter, label).toBe(smooth ? 'linear' : 'nearest')
+      expect(actual?.mipmaps, label).toBe(smooth)
       const expected = displayRect({ ...row, ...display }, row.at, row.scale, row.flip)
       for (const field of ['x', 'y', 'width', 'height'] as const) {
         expect(Math.abs((actual?.[field] ?? Infinity) - expected[field]), `${label} · ${field}`).toBeLessThanOrEqual(1e-6)
