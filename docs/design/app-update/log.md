@@ -239,3 +239,4 @@
 - 20:03 codex-b 삭제 승인 뒤, 사용자 지시로 codex-b 다시 띄움(t33, gpt-6.2-sol high, 역할 매뉴얼과 조사): 처음 쓰는 사람용 시나리오 매뉴얼(brief-manual.md) → 다른 도구 참고 기능·비픽셀 2D 혼합 조사(brief-research-tools.md). 새 창이 Codex 업데이트 선택 창에 멈춰 사용자 선택 필요. Wave 9 정할 것(원본 불씨 광부 넣기, push) 대기.
 - 20:21 사용자 "추천으로 진행해": main push(0729c26f..d2bfea0d). 원본 불씨 광부에 E 줄 넣음(claude-b-2): 원본 e79555b(45파일), 표시 파일 maps [2], 커밋 안 된 변경 261개 그대로, 백업 backup-originals-20261201-w9, 원본 검사 13/13, smoke 21·loop 23장 픽셀 같음. 리드가 커밋, 표시 파일, 백업, 애드온 확인.
 - 22:26 사용자 "팀원 정리": claude-a-4, claude-a-2, codex-a, claude-b-2 줄이기 승인. 남은 팀원 codex-b(t33, 매뉴얼과 조사). codex-b 창은 Codex 업데이트 선택 창에 멈춤 → 30초마다 다시 보내는 중.
+- 22:31 codex-b(t33)는 사용자가 업데이트를 골라 Codex가 끝나고 셸만 남음 → codex-b-2(t39) 새로 띄워 매뉴얼·조사 보냄, codex-b 줄이기 요청.
