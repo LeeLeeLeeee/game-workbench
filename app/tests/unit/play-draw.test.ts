@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { thumbSheetScale } from '../../src/renderer/assets/play/EffectThumb'
 import { drawEffect } from '../../src/renderer/gym/playDraw'
 import type { EffectFile } from '../../src/shared/playAssets'
 
@@ -6,6 +7,8 @@ const effect: EffectFile = {
   version: 1, id: 'swipe', name: 'Swipe', description: '', style: 'sheet',
   sheet: { file: 'sheet.png', frameWidth: 14, frameHeight: 10, frameCount: 2, durations: [40, 130], loop: true, anchor: { x: 4, y: 8 } }
 }
+
+it('fits smooth thumbnails by their game size', () => expect(thumbSheetScale({ ...effect.sheet, frameWidth: 256, frameHeight: 256, display: 'smooth', resolution: 8 })).toBe(1))
 
 it.each([
   { flip: false, x: 14, mirror: [] },
