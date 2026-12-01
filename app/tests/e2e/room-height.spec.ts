@@ -429,3 +429,32 @@ test('the loader lifts a picture with nodes of its own: the game\'s offset and p
     rmSync(game, { recursive: true, force: true })
   }
 })
+
+test('next_step walks an actor up and down the raised floor by a stair, never through a closed cell edge (W7-B5)', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  const fixture = join(app, 'tests/fixtures/height-room')
+  const game = mkdtempSync(join(tmpdir(), 'wb-next-step-'))
+  try {
+    writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Next step"\n')
+    cpSync(join(app, '../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
+    cpSync(join(app, 'tests/fixtures/next-step.gd'), join(game, 'next-step.gd'))
+    mkdirSync(join(game, 'room'))
+    const map = JSON.parse(readFileSync(join(fixture, 'map.json'), 'utf8'))
+    cpSync(join(fixture, 'map.json'), join(game, 'room/map.json'))
+    writeFileSync(join(game, 'room/map-ground.png'), png(map.ground.size[0], map.ground.size[1], GROUND))
+    const { stdout, stderr } = await promisify(execFile)(godot, ['--headless', '--path', game, '--script', 'res://next-step.gd', '--',
+      'res://room'], { timeout: 30_000 })
+    expect(stderr).not.toMatch(/SCRIPT ERROR/)
+    const got = JSON.parse(stdout.split('RESULT ')[1])
+    expect(got.opened).toBe(true)
+    const stairs = map.stairs.map(({ cell }: { cell: number[] }) => cell.join())
+    for (const way of [got.up, got.down]) {
+      expect(way.reached).toBe(true)
+      expect(way.open).toBe(true)
+      expect(way.cells.some((cell: number[]) => stairs.includes(cell.join())), JSON.stringify(way.cells)).toBe(true)
+    }
+    expect(got.lone).toEqual({ next: true, open: false })
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})

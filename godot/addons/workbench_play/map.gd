@@ -267,6 +267,38 @@ func height_at(at: Vector2) -> float:
 func can_move(from: Vector2, to: Vector2) -> bool:
 	return blocked_by(from, to).is_empty()
 
+## The point to walk to next on the way from `from` to `to`, for an actor that heads straight for a target (W7-B5):
+## `to` itself when the straight way is open; else the centre of the next cell on the shortest way through open cell
+## edges (stairs lead up and down, cliffs, stair sides and blocked cells do not), or the centre of the actor's own cell
+## first when even that is not straight ahead. `to` when there is no way.
+func next_step(from: Vector2, to: Vector2) -> Vector2:
+	if can_move(from, to):
+		return to
+	var start := Vector2i(_cell_point(from).floor())
+	var goal := Vector2i(_cell_point(to).floor())
+	var bounds := Rect2i(Vector2i.ZERO, size)
+	if not bounds.has_point(start) or not bounds.has_point(goal):
+		return to
+	var came := {start: start}
+	var queue: Array[Vector2i] = [start]
+	while not queue.is_empty() and not came.has(goal):
+		var cell: Vector2i = queue.pop_front()
+		for step in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
+			var next: Vector2i = cell + step
+			if came.has(next) or not bounds.has_point(next) or not _edge_open(cell, next):
+				continue
+			came[next] = cell
+			queue.append(next)
+	if not came.has(goal):
+		return to
+	var next := goal
+	while came[next] != start:
+		next = came[next]
+	if next == goal:
+		return to if can_move(from, to) else cell_center(goal)
+	var centre := cell_center(next)
+	return centre if can_move(from, centre) else cell_center(start)
+
 ## Why can_move(from, to) is false: "blocked" (a cell that is not walkable), "cliff" (a height step without a stair),
 ## "stair_side" (the side or wrong end of a stair); "" when the move is open.
 func blocked_by(from: Vector2, to: Vector2) -> String:
