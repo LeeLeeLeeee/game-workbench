@@ -19,6 +19,7 @@ import { roomReadOnlyReason } from './roomEditor'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { listMapAssets, mapOutputMaterialBlockers } from './mapAssetSources'
 import { readMapCompatibility } from './mapCompatibility'
+import { missingMapHeightRegistrationMessage } from '../../shared/maker/map'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { createMakeStore, makeDir } from './store'
 import { makerAsepriteFile } from '../assets/aseprite'
@@ -96,7 +97,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       const check = mapFinishCheck(game, char)
       mapRegistrationProblem = check.reason
       compatibilityWarning = check.warning
-      if (!compatibilityWarning) {
+      if (!compatibilityWarning && mapRegistrationProblem !== missingMapHeightRegistrationMessage) {
         try {
           const output = make.readJson(char, 'map.json')
           if (isRecord(output)) compatibilityWarning = mapCompatibilityWarning(output.version, readMapCompatibility(game))

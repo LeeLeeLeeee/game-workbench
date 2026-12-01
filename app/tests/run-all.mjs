@@ -1,7 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
 const app = fileURLToPath(new URL('../', import.meta.url))
@@ -35,7 +36,7 @@ print(json.dumps([int(suite.get('tests')) - failed - skipped, failed, skipped]))
   return JSON.parse(report.stdout)
 }
 
-function stopStage(child) {
+function stopStage(child, signal = 'SIGKILL') {
   if (!child.pid) return
   if (process.platform === 'win32') {
     const result = spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore', timeout: 5000 })
@@ -44,23 +45,44 @@ function stopStage(child) {
   }
 
   try {
-    process.kill(-child.pid, 'SIGKILL')
+    process.kill(-child.pid, signal)
   } catch (error) {
     if (error.code === 'ESRCH') return
     console.error(error.message)
-    child.kill('SIGKILL')
+    child.kill(signal)
   }
+}
+
+async function stopTimedOutStage(name, child) {
+  if (name === 'E2E' && process.platform !== 'win32') {
+    // Playwright needs time to close Electron, which runs in a separate group.
+    stopStage(child, 'SIGTERM')
+    await delay(2000)
+  }
+  stopStage(child)
 }
 
 export async function runSuite(name, excluded, command, args, options, report, readReport, timeoutMs) {
   console.log(`\n=== ${name} ===`)
   const start = performance.now()
-  const child = spawn(command, args, { stdio: 'inherit', ...options, detached: process.platform !== 'win32' })
-  let timedOut = false
+  const stdio = name === 'Python' ? ['inherit', 'pipe', 'inherit'] : 'inherit'
+  const child = spawn(command, args, { stdio, ...options, detached: process.platform !== 'win32' })
+  let lastPythonTest
+  let pending = ''
+  if (name === 'Python') child.stdout?.setEncoding('utf8').on('data', (chunk) => {
+    process.stdout.write(chunk)
+    const lines = (pending + chunk).split('\n')
+    pending = lines.pop() ?? ''
+    // Pytest prints the node ID and a space before test setup runs.
+    for (const line of [...lines, pending]) {
+      const test = /^(\S+\.py::.+?)(?:\s+(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b|\s+$)/u.exec(line)
+      if (test) lastPythonTest = test[1]
+    }
+  })
+  let shutdown
   const timer = setTimeout(() => {
-    timedOut = true
-    console.error(`${name} 시험 시간 제한 초과 (${timeoutMs}ms)`)
-    stopStage(child)
+    console.error(`\n${name} 시험 시간 제한 초과 (${timeoutMs}ms)${lastPythonTest ? `: ${lastPythonTest}` : ''}`)
+    shutdown = stopTimedOutStage(name, child)
   }, timeoutMs)
   const result = await new Promise((resolve, reject) => {
     const interrupt = (signal) => {
@@ -79,6 +101,8 @@ export async function runSuite(name, excluded, command, args, options, report, r
     child.once('error', (error) => finish({ error }))
     child.once('exit', (status, signal) => finish({ status, signal }))
   })
+  const timedOut = Boolean(shutdown)
+  await shutdown
   const duration = seconds(start)
   if (result.error) console.error(result.error.message)
 
@@ -119,7 +143,7 @@ async function main() {
         npm, 'run', 'test:e2e', '--', '--grep-invert', 'gym:', '--reporter=list,json'
       ], { cwd: app, env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: e2e } }, e2e, readPlaywright, 30 * minute),
       await runSuite('Python', 'tools/gym', 'python3', [
-        '-m', 'pytest', '-q', 'tools', '--ignore=tools/gym', `--junitxml=${python}`
+        '-u', '-m', 'pytest', '-v', '--color=no', 'tools', '--ignore=tools/gym', `--junitxml=${python}`
       ], { cwd: repo }, python, readPytest, 10 * minute)
     ]
     console.table(results)
@@ -129,7 +153,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await main().catch((error) => {
     console.error(error.message)
     process.exitCode ||= 1

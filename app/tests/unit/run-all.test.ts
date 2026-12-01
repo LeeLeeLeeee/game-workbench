@@ -1,13 +1,18 @@
 import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+
+const runner = new URL('../run-all.mjs', import.meta.url)
 
 describe('test:all stage deadline', () => {
   it('names the stalled stage, exits with failure and runs the next stage', () => {
-    const runner = new URL('../run-all.mjs', import.meta.url).href
     const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
-      import { runSuite } from ${JSON.stringify(runner)}
+      import { runSuite } from ${JSON.stringify(runner.href)}
       const stalled = await runSuite('단위', '', process.execPath,
-        ['-e', 'setTimeout(() => {}, 1800)'], {}, '', () => [1, 0, 0], 250)
+        ['-e', 'setTimeout(() => console.log("stalled stage exited normally"), 1800)'], {}, '', () => [1, 0, 0], 250)
       const next = await runSuite('Godot', '', process.execPath,
         ['-e', 'console.log("next stage ran")'], {}, '', () => [1, 0, 0], 2000)
       console.table([stalled, next])
@@ -16,6 +21,61 @@ describe('test:all stage deadline', () => {
     expect(result.error).toBeUndefined()
     expect(result.stderr).toContain('단위 시험 시간 제한 초과 (250ms)')
     expect(result.stdout).toContain('next stage ran')
+    expect(result.stdout).not.toContain('stalled stage exited normally')
     expect(result.status).toBe(1)
   })
+
+  it('identifies the active pytest function even when a fixture stalls before the test starts', () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'wb-pytest-timeout-'))
+    try {
+      writeFileSync(join(cwd, 'test_stalled.py'), [
+        'import time, pytest', '@pytest.fixture', 'def slow_setup():', '    time.sleep(5)',
+        'def test_stalled(slow_setup):', '    pass'
+      ].join('\n'))
+      const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
+        import { runSuite } from ${JSON.stringify(runner.href)}
+        await runSuite('Python', '', 'python3',
+          ['-u', '-m', 'pytest', '-v', '--color=no', 'test_stalled.py'], {}, '', () => [1, 0, 0], 2500)
+      `], { cwd, encoding: 'utf8', timeout: 4500, killSignal: 'SIGKILL' })
+      expect(result.error).toBeUndefined()
+      expect(result.stderr).toContain('Python 시험 시간 제한 초과 (2500ms): test_stalled.py::test_stalled')
+      expect(result.status).toBe(1)
+    } finally {
+      rmSync(cwd, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(process.platform === 'win32')('lets E2E clean up on SIGTERM and kills a process that keeps running', () => {
+    const stubborn = `
+      process.on('SIGTERM', () => console.log('received SIGTERM'))
+      setTimeout(() => console.log('E2E exited normally'), 4000)
+    `
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      import { runSuite } from ${JSON.stringify(runner.href)}
+      await runSuite('E2E', '', process.execPath, ['-e', ${JSON.stringify(stubborn)}],
+        {}, '', () => [1, 0, 0], 400)
+    `], { encoding: 'utf8', timeout: 4500, killSignal: 'SIGKILL' })
+    expect(result.error).toBeUndefined()
+    expect(result.stdout).toContain('received SIGTERM')
+    expect(result.stdout).not.toContain('E2E exited normally')
+    expect(result.status).toBe(1)
+  })
+})
+
+it.skipIf(process.platform === 'win32')('starts test:all when invoked through a symbolic link', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'wb-test-all-link-'))
+  try {
+    const link = join(cwd, 'test-all.mjs')
+    symlinkSync(fileURLToPath(runner), link)
+    const npm = join(cwd, 'npm.cjs')
+    writeFileSync(npm, 'process.exitCode = 1\n')
+    writeFileSync(join(cwd, 'python3'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+    const env = { ...process.env, npm_execpath: npm, PATH: cwd }
+    const result = spawnSync(process.execPath, [link], { encoding: 'utf8', env, timeout: 4000, killSignal: 'SIGKILL' })
+    expect(result.error).toBeUndefined()
+    expect(result.stdout).toContain('=== 단위 ===')
+    expect(result.status).toBe(1)
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
 })

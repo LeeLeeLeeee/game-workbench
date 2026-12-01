@@ -197,7 +197,7 @@ roomTest('refreshes the map format notice in an open Todo decision when the wind
   await expect(publish).toBeEnabled()
 })
 
-roomTest('shows the malformed map marker beside disabled registration for a finished raised room', async ({ room: { game, start } }) => {
+function prepareFinishedRaisedRoom(game: string) {
   copyFinishedRoomTiles(appDir, game)
   const migration = registrationPreview(game, legacyRoom)
   expect(migration?.state).toBe('migrate')
@@ -207,6 +207,20 @@ roomTest('shows the malformed map marker beside disabled registration for a fini
   const heights = placement.terrain.map((row, y) => row.map((_, x) => x === 6 && y === 6 ? '1' : '0').join(''))
   writeFileSync(placementPath(game, legacyRoom), JSON.stringify({ ...placement, version: 3,
     heightStep: placement.tileSize / 2, heightFaces: 'gray_wall', heights, stairs: [] }))
+}
+
+roomTest('explains missing map version 3 support on the production screen opened from a problem card', async ({ room: { game, start } }) => {
+  prepareFinishedRaisedRoom(game)
+  const page = await start()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('region', { name: '문제 있음', exact: true }).locator(`[data-card="make:${legacyRoom}"]`).click()
+  const publish = page.getByRole('region', { name: '에셋 한 장', exact: true }).getByRole('button', { name: '게임에 넣기', exact: true })
+  await expect(publish).toBeDisabled()
+  await expectPublishNotice(publish, /^벽·빛·통행이 나오지 않습니다\. 게임 폴더에 workbench-map\.json이 없습니다\./)
+})
+
+roomTest('shows the malformed map marker beside disabled registration for a finished raised room', async ({ room: { game, start } }) => {
+  prepareFinishedRaisedRoom(game)
   writeFileSync(join(game, 'workbench-map.json'), '{')
   const page = await start()
   await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /draft_cave_arena/ }).click()

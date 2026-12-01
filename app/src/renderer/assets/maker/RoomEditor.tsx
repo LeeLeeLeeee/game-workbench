@@ -6,7 +6,7 @@ import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, proje
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomFrame, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
-import { renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
+import { registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
 import { lightRoomImage, lightRoomSprite, roomLights, roomOutsideFloor } from '../../../shared/maker/roomLight'
@@ -364,12 +364,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     [settings, map.terrain, map.terrains, map.seed, setData])
   const canShuffleGround = setData.some(({ variants }) => variants && [variants.upper, variants.lower]
     .some(({ weights }) => weights.filter((weight) => weight > 0).length > 1))
-  const useOriginalGround = map.tilesets.length === 0 && map.terrain === initial.placement.terrain &&
-    sameHiddenTerrains(initial.placement.terrains, map.terrains)
-  const background = (useOriginalGround && initial.originalGround) || ground.image
+  const useOriginalGround = map.tilesets.length === 0 && map.terrain === initial.placement.terrain
+  const originalGround = useMemo(() => useOriginalGround
+    ? registeredRoomGround(settings, { terrain: map.terrain, terrains: map.terrains }, initial.originalGround) : null,
+    [settings, useOriginalGround, map.terrain, map.terrains, initial.originalGround])
+  const background = originalGround ?? ground.image
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
   const editablePlacements = tool === 'place' || tool === 'exit'
   const showOriginal = !editablePlacements && tool !== 'wall' && map.version !== 3 && useOriginalGround && initial.originalPreview &&
+    sameHiddenTerrains(initial.placement.terrains, map.terrains) &&
     initial.originalPreviewMatchesPlacement && map.walls === initial.placement.walls && map.wallPieces === initial.placement.wallPieces &&
     map.props === initial.placement.props && map.actors.length === 0 && map.exits.length === 0 &&
     // The registered picture has no lights: a dimmed or lit room shows the stage instead.
@@ -1106,7 +1109,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   const needsPassCheck = !!map.passCheck
   const footingWarning = map.view === 'side' && !map.pass.some((row) => /[#=]/u.test(row))
-    ? '발 딛을 곳이 없습니다: 바닥 지형의 통행을 막힘이나 발판으로 바꾸세요' : ''
+    ? '발 디딜 곳이 없습니다: 바닥 지형의 통행을 막힘이나 발판으로 바꾸세요' : ''
   const passNotice = footingWarning || reachability?.warning || (needsPassCheck ? '걸을 수 있는 칸을 확인하세요.' : '')
   const passHintId = useId()
   const stageHintId = useId()
@@ -1116,12 +1119,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const publishPassId = useId()
   const compatibilityId = useId()
   const heightRegistrationProblem = mapRegistrationVersionProblem(map, compatibility)
-  const missingHeightSupport = map.version === 3 && compatibility.missing
-  const heightCompatibilityNotice = missingHeightSupport
-    ? '벽·빛·통행이 나오지 않습니다. 게임 폴더에 workbench-map.json이 없습니다. 게임이 높이가 있는 방(맵 3판)을 읽을 수 있게 한 뒤 표시 파일을 만드세요.'
-    : heightRegistrationProblem
-  const compatibilityNotice = heightCompatibilityNotice
-    ? [heightCompatibilityNotice, compatibility.problem].filter(Boolean).join(' ')
+  const compatibilityNotice = heightRegistrationProblem
+    ? [heightRegistrationProblem, compatibility.problem].filter(Boolean).join(' ')
     : mapCompatibilityWarning(map.version, compatibility)
   const materialsId = useId()
   const requiredMaterials = roomMapMaterials(initial.settings, map)

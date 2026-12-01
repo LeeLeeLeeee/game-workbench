@@ -13,7 +13,7 @@ import { finishMake } from '../../src/main/maker/finish'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { TEMPLATE_HUMAN_HEIGHT } from '../../src/shared/maker/kinds'
-import { mapHeightRegistrationMessage, readMapOutput, writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
+import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage, readMapOutput, writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
 import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
 import { mapHeight, withoutMapHeight } from '../../src/shared/maker/roomHeight'
 import { paintRoomWalls, resolveRoomWalls } from '../../src/shared/maker/roomWalls'
@@ -983,7 +983,7 @@ it('registers a one-terrain room after persisting that it will not use the candi
   expect(JSON.parse(readFileSync(join(registeredRoomPath(game, 'new_room'), 'map.json'), 'utf8'))).not.toHaveProperty('unusedTilesets')
 })
 
-it('recovers hidden side terrain without losing saved passage or reusing the old ground', () => {
+it('recovers hidden side terrain and masks only its cells in the registered ground', () => {
   const folder = registeredRoomPath(game, legacyRoom)
   const map = JSON.parse(readFileSync(join(folder, 'map.json'), 'utf8')) as MapOutput
   writeJsonAtomic(join(folder, 'map.json'), { ...map, view: 'side', props: [] })
@@ -997,7 +997,8 @@ it('recovers hidden side terrain without losing saved passage or reusing the old
   })
   writeFileSync(join(tiles, 'tiles.png'), PNG.sync.write(new PNG({ width: 8 * tileSize, height: 2 * tileSize })))
   const oldGround = new PNG({ width: cols * tileSize, height: rows * tileSize })
-  oldGround.data.fill(255)
+  const drawnPixel = [11, 22, 33, 255]
+  for (let i = 0; i < oldGround.data.length; i += 4) oldGround.data.set(drawnPixel, i)
   writeFileSync(join(folder, 'map-ground.png'), PNG.sync.write(oldGround))
 
   const opened = openRoom(game, legacyRoom)
@@ -1010,13 +1011,15 @@ it('recovers hidden side terrain without losing saved passage or reusing the old
   const draft = keepRoomDraft(game, legacyRoom, randomUUID(), edited, base)
   const recovered = openRoom(game, legacyRoom, draft)
   expect(recovered.placement.terrains.find(({ id }) => id === lava)).toMatchObject({ draw: false, pass: 'platform' })
-  expect(recovered.originalGround).toBeNull()
+  expect(recovered.originalGround?.data).toEqual(new Uint8Array(oldGround.data))
   const reopened = openRoom(game, legacyRoom)
-  expect(reopened.originalGround).toBeNull()
+  expect(reopened.originalGround?.data).toEqual(new Uint8Array(oldGround.data))
   const scene = makeRoomScene(game, legacyRoom, reopened.revision, addonScripts)
   if (!scene.ok) throw new Error(scene.message)
   const image = PNG.sync.read(readFileSync(join(game, dirname(scene.scene.path), 'map-ground.png')))
-  expect([image.data[3], image.data[tileSize * 4 + 3]]).toEqual([0, 255])
+  expect(image.data.subarray(0, 4)).toEqual(Buffer.alloc(4))
+  expect(image.data.subarray(tileSize * 4, tileSize * 4 + 4)).toEqual(Buffer.from(drawnPixel))
+  expect(PNG.sync.read(readFileSync(join(folder, 'map-ground.png'))).data).toEqual(oldGround.data)
 })
 
 it('rediscovers a registered tileset on reopening and uses its files during maker review', () => {
@@ -1503,7 +1506,7 @@ it('publishes a height-only edit with permission and records the height-face mat
   const approval = registrationPreview(game, name)?.approval
   if (!approval) throw new Error('Expected repair approval for the 3판 output')
   expect(registerMake(game, name, { approval, beforeWrite: () => rmSync(marker) }))
-    .toMatchObject({ ok: false, message: mapHeightRegistrationMessage })
+    .toMatchObject({ ok: false, message: missingMapHeightRegistrationMessage })
   expect(existsSync(backup)).toBe(false)
   writeJsonAtomic(marker, { version: 1, maps: [3] })
   const metadata = join(registeredRoomPath(game, 'gray_wall'), 'wall.json')
@@ -1523,7 +1526,7 @@ it('shows only the height registration reason in the task list', () => {
   const name = 'new_room'
   writeFileSync(placementPath(game, name), JSON.stringify(raisedRoom(openRoom(game, name).placement)))
   const todo = makeEntries('g', game, () => null, new Date().toISOString(), false, () => null).find((entry) => entry.char === name)
-  expect(todo).toMatchObject({ place: 'todo', item: { task: mapHeightRegistrationMessage } })
+  expect(todo).toMatchObject({ place: 'todo', item: { task: missingMapHeightRegistrationMessage } })
 })
 
 it.each(recoverySides)('keeps a whole room when two windows change height differently (%s)', (use) => {
@@ -1539,9 +1542,9 @@ it('blocks room and generic registration when the working room needs map version
   writeJsonAtomic(placementPath(game, name), raisedRoom(openRoom(game, name).placement))
   const before = filesUnder(join(game, 'assets'))
   const current = openRoom(game, name)
-  expect(publishRoom(game, name, current.revision)).toMatchObject({ ok: false, message: mapHeightRegistrationMessage })
-  expect(registrationPreview(game, name)).toMatchObject({ state: 'blocked', reason: mapHeightRegistrationMessage })
-  expect(registerMake(game, name)).toMatchObject({ ok: false, message: mapHeightRegistrationMessage })
+  expect(publishRoom(game, name, current.revision)).toMatchObject({ ok: false, message: missingMapHeightRegistrationMessage })
+  expect(registrationPreview(game, name)).toMatchObject({ state: 'blocked', reason: missingMapHeightRegistrationMessage })
+  expect(registerMake(game, name)).toMatchObject({ ok: false, message: missingMapHeightRegistrationMessage })
   expect(filesUnder(join(game, 'assets'))).toEqual(before)
 })
 
@@ -1675,9 +1678,9 @@ it('rechecks the map version after a registration approval, including inside the
   const before = filesUnder(join(game, 'assets'))
   const makeHeightWork = () => writeFileSync(placementPath(game, name), JSON.stringify(raisedRoom(room.placement)))
   const lateChange = vi.fn(makeHeightWork)
-  expect(registerMake(game, name, { approval, beforeWrite: lateChange })).toMatchObject({ ok: false, message: mapHeightRegistrationMessage })
+  expect(registerMake(game, name, { approval, beforeWrite: lateChange })).toMatchObject({ ok: false, message: missingMapHeightRegistrationMessage })
   expect(lateChange).toHaveBeenCalledOnce()
-  expect(publishRoom(game, name, openRoom(game, name).revision, undefined, prompted.approval)).toMatchObject({ ok: false, message: mapHeightRegistrationMessage })
+  expect(publishRoom(game, name, openRoom(game, name).revision, undefined, prompted.approval)).toMatchObject({ ok: false, message: missingMapHeightRegistrationMessage })
   expect(filesUnder(join(game, 'assets'))).toEqual(before)
 })
 
@@ -1687,7 +1690,7 @@ it('does not register a v3 room through 05-map confirmation', async () => {
   const room = openRoom(game, name)
   writeFileSync(placementPath(game, name), JSON.stringify(raisedRoom(room.placement)))
   const before = filesUnder(join(game, 'assets'))
-  expect(await finishMake('g', name)).toMatchObject({ ok: false, message: expect.stringContaining(mapHeightRegistrationMessage) })
+  expect(await finishMake('g', name)).toMatchObject({ ok: false, message: expect.stringContaining(missingMapHeightRegistrationMessage) })
   expect(filesUnder(join(game, 'assets'))).toEqual(before)
 })
 

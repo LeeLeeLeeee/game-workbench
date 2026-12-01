@@ -1214,7 +1214,7 @@ test('warns about missing footing when checking and publishing a side room witho
   writeFileSync(work, JSON.stringify({ ...readPlacement(game, name), passCheck: 'needed' }))
   await restart()
   await card('make', name).click()
-  const warning = '발 딛을 곳이 없습니다: 바닥 지형의 통행을 막힘이나 발판으로 바꾸세요'
+  const warning = '발 디딜 곳이 없습니다: 바닥 지형의 통행을 막힘이나 발판으로 바꾸세요'
   await expect(roomButton('통행 확인')).toHaveAccessibleDescription(warning)
   await expect(publish()).toHaveAccessibleDescription(warning)
   await roomButton('통행 확인').click()
