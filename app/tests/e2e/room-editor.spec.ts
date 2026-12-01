@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
-import { mapCellPosition, mapTerrainName, mapTileHeight, type EditableMap, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
+import { mapCanvas, mapCellPosition, mapTerrainName, mapTileHeight, type EditableMap, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { projectHeight } from '../../src/shared/maker/heightGeometry'
 import { mapHeight, type MapStair } from '../../src/shared/maker/roomHeight'
 import { IPC } from '../../src/shared/ipc'
@@ -1413,9 +1413,17 @@ test('paints room height and stairs and validates the whole room in either edit 
   await expect(roomButton('놓기')).toHaveAttribute('aria-pressed', 'true')
   await expect(republish().locator('..').getByText(unreachable)).toBeVisible()
   await expect(republish()).toHaveAccessibleDescription(unreachable)
+  await expect(room().getByRole('checkbox', { name: '통행 표시' })).not.toBeChecked()
+  const overlayAlpha = async (point: Point, rise = 0) => roomCanvas().evaluate((canvas, { point: [x, y], height }) => {
+    const overlay = canvas as HTMLCanvasElement
+    return overlay.getContext('2d')?.getImageData(x, y + overlay.height - height, 1, 1).data[3]
+  }, { point: projectHeight(wallSettings, point, rise), height: mapCanvas(wallSettings)[1] })
+  expect(await overlayAlpha([3.75, 2.5], 16)).toBeGreaterThan(0)
+  expect(await overlayAlpha([1.5, 1.5])).toBe(0)
+  await flat.check()
+  expect(await overlayAlpha([3.75, 2.5])).toBeGreaterThan(0)
 
   await roomButton('벽').click()
-  await flat.check()
   await click([6.5, 5.5])
   await expect.poll(() => wallDraft().walls[5][6]).toBe('gray_wall')
   await roomButton('높이').click()

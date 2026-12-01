@@ -1443,7 +1443,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 <span className="room-height-guide-label">기준 키 {referenceHeight}px</span>
               </span>}
               <RoomOverlay map={stageMap} zoom={zoom} above={above} showPass={showPass} heightLabels={tool === 'height' ? map : null}
-                heightTiles={heightTiles} closedEdges={closedEdges} unreachable={reachability && (tool === 'height' || showPass) ? reachability.cells : null} tabIndex={0}
+                heightTiles={heightTiles} closedEdges={closedEdges} unreachable={reachability?.cells ?? null} tabIndex={0}
                 aria-describedby={stageHintId} onKeyDown={stageKeys}
                 onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) setKeyboardCell(hover ?? [0, 0]) }}
                 onBlur={() => setKeyboardCell(null)}
