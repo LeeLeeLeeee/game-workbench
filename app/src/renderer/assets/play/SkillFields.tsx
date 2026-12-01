@@ -37,19 +37,28 @@ export function DeliverySelect({ value, onChange }: { value: Delivery['kind'] | 
 
 export function SkillDeliveryFields({ combat, onChange }: { combat: CombatSettings; onChange: (combat: CombatSettings) => void }) {
   const delivery = combat.delivery
+  const radius = delivery?.kind === 'projectile' || delivery?.kind === 'area'
+    ? <label className="xp-field"><span className="fx-lbl">판정 반경 (px)</span>
+      <NumberInput value={delivery.radius} min={1} max={120} label="판정 반경 (px)"
+        onCommit={(radius) => onChange({ ...combat, delivery: { ...delivery, radius } })} /></label>
+    : null
   switch (delivery?.kind) {
     case 'projectile':
       return <>
         <label className="xp-field"><span className="fx-lbl">투사체 속도 (px/s)</span>
           <NumberInput value={delivery.speed} min={10} max={600} label="투사체 속도 (px/s)"
             onCommit={(speed) => onChange({ ...combat, delivery: { ...delivery, speed } })} /></label>
+        {radius}
         <label className="fx-check"><input type="checkbox" checked={delivery.pierce}
           onChange={(event) => onChange({ ...combat, delivery: { ...delivery, pierce: event.target.checked } })} />투사체 관통</label>
       </>
     case 'area':
-      return <label className="xp-field"><span className="fx-lbl">범위 유지 시간 (ms)</span>
-        <NumberInput value={delivery.lifetimeMs} min={40} max={6000} label="범위 유지 시간 (ms)"
-          onCommit={(lifetimeMs) => onChange({ ...combat, delivery: { ...delivery, lifetimeMs } })} /></label>
+      return <>
+        {radius}
+        <label className="xp-field"><span className="fx-lbl">범위 유지 시간 (ms)</span>
+          <NumberInput value={delivery.lifetimeMs} min={40} max={6000} label="범위 유지 시간 (ms)"
+            onCommit={(lifetimeMs) => onChange({ ...combat, delivery: { ...delivery, lifetimeMs } })} /></label>
+      </>
     case 'dash':
       return <label className="xp-field"><span className="fx-lbl">돌진 거리 (px)</span>
         <NumberInput value={combat.dashDistance} min={1} max={256} label="돌진 거리 (px)"

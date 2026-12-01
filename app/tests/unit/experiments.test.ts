@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { addFeedback, applyAttempt, attemptRunLaunch, createExperiment, getExperiment, listExperiments, saveRequest, setVerdict } from '../../src/main/gym/experiments'
-import { createEffect, createSkill, listPlayAssets } from '../../src/main/assets/playAssets'
-import { effectDefinition, newSkill, skillDefinition, TEMPLATES, type PlayBundle } from '../../src/shared/playAssets'
+import { createEffect, createSkill, listPlayAssets, saveSkill } from '../../src/main/assets/playAssets'
+import { effectDefinition, newSkill, skillDefinition, TEMPLATES, withDelivery, type PlayBundle } from '../../src/shared/playAssets'
+import { DEFAULT_DELIVERY } from '../../src/shared/arena'
 import { DEFAULT_COMBAT, DEFAULT_SCENE } from '../../src/shared/combat'
 
 const REPO = join(__dirname, '..', '..', '..')
@@ -207,6 +208,32 @@ describe('gym experiments', () => {
     const created = assets.effects.find((e) => e.id !== 'ring-1')
     expect(created?.effect).toMatchObject({ params: { endRadius: 30 } })
     expect(assets.skills[0].skill?.effects[0].effect).toBe(created?.id)
+  })
+
+  it.each(['melee', 'area', 'projectile'] as const)('applies projectile tuning after an edit to %s without mixing delivery fields', (kind) => {
+    const delivery = { kind: 'projectile' as const, speed: 160, radius: 6, lifetimeMs: 1600, pierce: false }
+    const projectile = { ...withDelivery(bundle.skill, 'projectile'), combat: { ...DEFAULT_COMBAT, delivery } }
+    const melee = withDelivery(projectile, 'melee')
+    bundle = { ...bundle, skill: projectile }
+    expect(saveSkill(game, projectile).ok).toBe(true)
+    const { id, dir } = start()
+    expect(saveRequest(game, REPO, id, { want: '관통을 켜고 경직을 늘림', problem: '', keep: '' }, null).ok).toBe(true)
+
+    const work = join(dir('a1'), 'work')
+    mkdirSync(work)
+    const proposal = { ...bundle, skill: { ...projectile, combat: { ...projectile.combat, stunMs: 400, delivery: { ...delivery, pierce: true, radius: 25 } } } }
+    writeFileSync(join(work, 'bundle.json'), JSON.stringify(proposal))
+    tool('result', dir('a1'), '--bundle', join(work, 'bundle.json'), '--summary', '관통과 경직을 바꿈')
+    const current = kind === 'projectile'
+      ? { ...projectile, combat: { ...projectile.combat, delivery: { ...delivery, speed: 210 } } }
+      : withDelivery(melee, kind)
+    expect(saveSkill(game, current).ok).toBe(true)
+
+    expect(applyAttempt(game, REPO, id, 'a1', 'skill', '').ok).toBe(true)
+    const written = listPlayAssets(game).skills[0].skill
+    expect(written?.combat?.delivery).toEqual(kind === 'projectile' ? { ...delivery, speed: 210, pierce: true, radius: 25 }
+      : kind === 'area' ? { kind, radius: DEFAULT_DELIVERY.radius, lifetimeMs: DEFAULT_DELIVERY.lifetimeMs } : { kind })
+    expect(written?.combat?.stunMs).toBe(400)
   })
 
   it('refuses experiment folders that leave the game', () => {
