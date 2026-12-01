@@ -17,7 +17,7 @@
 - `godot/addons/workbench_play/README.md`: 맵 로더 절의 밖 바닥 문단을 새 규칙으로.
 - `app/tests/fixtures/outside-floor.gd`(새 파일): 방 폴더를 로더로 열어 밖 바닥 조각을 한 장으로 모은 PNG와 `{origin, size, pieces, rule, cells}`를 냅니다. 앱이 같은 사각형에 `roomOutsideFloor`를 그려 픽셀로 비교하는 데 씁니다.
 
-바뀐 파일의 sha256: `map.gd` `6203c3c8a97e0dbb63364e59da83edcc40b78b8a139cea54d6e77aadc1c36fa4`, `README.md` `c63e5c95732cbb0b5614530c644755546c67b4f63f684df845023b13f0ab3a99`.
+바뀐 파일의 sha256: `map.gd` `84bf23655b001096473f9746435c8c2b4fa3cdb771df8f06377af5f0cbc4fef8`(최적화 뒤, 처음 커밋은 `6203c3c8…`), `README.md` `c63e5c95732cbb0b5614530c644755546c67b4f63f684df845023b13f0ab3a99`.
 
 ## 시험
 
