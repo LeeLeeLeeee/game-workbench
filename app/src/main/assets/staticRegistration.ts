@@ -822,6 +822,13 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       if (choices.size) preview.choicePaths = [...choices]
       const replacements = new Set(comparison.files.filter(file => file.state === 'unmanaged' && unresolved.has(file.path) &&
         kind === 'map' && !legacyMap && safeOutput(file.path)).map(file => file.path))
+      const ownedMap = previous.files['map.json']
+      const editedRoomMap = kind === 'map' && !legacyMap && ownedMap?.role === 'output' &&
+        ownedMap.writer === 'make' && ownedMap.state === 'active' && safeOutput('map.json')
+        ? comparison.files.find(file => file.path === 'map.json' && file.state === 'game-changed' &&
+          file.current !== null && file.next !== null && file.next !== file.current)
+        : undefined
+      if (editedRoomMap) replacements.add(editedRoomMap.path)
       if (choice === 'replace') for (const path of choices) replacements.add(path)
       if (choice === 'keep') for (const file of comparison.files) {
         if (!choices.has(file.path) || file.current === null || file.next === null) continue
@@ -911,6 +918,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           add(file.path, file.current)
           if (replacements.has(file.path) && file.current !== null) {
             replacingPreserved = true
+            if (file === editedRoomMap) preview.replacesEditedRoomMap = true
             record.preservedBackups ??= []
             record.preservedBackups.push({ path: file.path, transactionId: record.transactionId, index: writes.length - 1 })
           }

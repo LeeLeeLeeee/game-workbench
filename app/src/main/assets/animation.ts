@@ -48,6 +48,14 @@ function json(file: string): unknown {
   return JSON.parse(readFileSync(file, 'utf8')) as unknown
 }
 
+function animationStatus(file: string): unknown {
+  try { return json(file) } catch { return null }
+}
+
+function isToolFailure(status: unknown): boolean {
+  return isRecord(status) && status.state === 'failed' && status.cause === 'tool'
+}
+
 function specAt(dir: string): AnimationSpec {
   const s = json(join(dir, 'request.json'))
   if (!isRecord(s) || s.version !== 1 || typeof s.id !== 'string' || !uuid.test(s.id) || typeof s.asset !== 'string' ||
@@ -305,7 +313,7 @@ export function animationRunLaunch(game: string, asset: string, id: string, repo
   return animationLaunch(game, repo, dir)
 }
 
-type JobState = Pick<AnimationView, 'state' | 'message' | 'stale' | 'sheet' | 'durations' | 'checks' | 'review'> & { facts: Facts }
+type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'message' | 'stale' | 'sheet' | 'durations' | 'checks' | 'review'> & { facts: Facts }
 
 /** One request's state from its own files; `source` reads the asset's current motion once per listing. */
 function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView | null, source: (motion: string) => Source | null): JobState {
@@ -313,9 +321,9 @@ function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView
   // A frame of another request is stale once that request's reviewed sheet changes.
   const current = source(s.sourceJob ? `job:${s.sourceJob}` : s.sourceMotion)
   job.stale = current === null || hash(current.bytes) !== s.source.sha256 || current.layout !== s.source.layout || hash(JSON.stringify(current.palette)) !== s.source.paletteSha256
-  if (existsSync(join(dir, 'status.json'))) {
-    let status: unknown = null
-    try { status = json(join(dir, 'status.json')) } catch { /* reported below */ }
+  const statusFile = join(dir, 'status.json')
+  if (existsSync(statusFile)) {
+    const status = animationStatus(statusFile)
     if (!isRecord(status) || !['working', 'failed', 'review'].includes(String(status.state))) {
       // One unreadable request stays visible as stopped; it never hides the others or allows approval.
       job.state = 'failed'
@@ -323,6 +331,10 @@ function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView
     } else {
       job.state = status.state as 'working' | 'failed' | 'review'
       job.message = typeof status.message === 'string' ? status.message : ''
+      if (isToolFailure(status)) {
+        job.toolFailure = true
+        job.message = 'Aseprite 저장 또는 내보내기에 실패했습니다'
+      }
       const agent = job.state === 'working' ? agentLiveness(run, typeof status.updatedAt === 'string' ? status.updatedAt : null) : null
       if (agent === 'gone') job.message = '앱에서 실행한 에이전트가 끝났지만 제작 상태가 작업 중으로 남았습니다. 작업 기록을 확인하고 다시 실행하세요.'
       else if (agent === null && job.state === 'working' && (typeof status.updatedAt !== 'string' || Date.now() - Date.parse(status.updatedAt) > 20 * 60_000)) job.message = '20분 동안 갱신이 없습니다. 기존 에이전트가 실행 중인지 확인하세요.'
@@ -368,6 +380,7 @@ function animationView(game: string, asset: string, repo: string, id: string, ru
   const launch = animationLaunch(game, repo, dir)
   const label = run?.state === 'running' && (job.state === 'requested' || job.state === 'working') ? '작업 중'
     : job.state === 'review' && job.facts.verdict === 'draft' ? '내 차례 · 초안'
+    : job.state === 'failed' && job.toolFailure ? '멈춤 · Aseprite 확인'
     : { requested: '멈춤 · 실행 전', working: '작업 중', review: '내 차례', failed: '멈춤 · 수정 필요', published: '완료' }[job.state]
   // 1 + the requests this one was asked again from (spec.parent), so the screen can say how many tries it took.
   let attempt = 1
@@ -405,7 +418,9 @@ export function getAnimation(game: string, asset: string, id: string, repo: stri
 }
 
 /** 할 일's light line of one request: no pictures or commands; `motion` null when request.json cannot be read. */
-export interface AnimationTodoRow { id: string; motion: string | null; createdAt: string; state: AnimationView['state']; stale: boolean; message: string; superseded: boolean }
+export interface AnimationTodoRow extends Pick<AnimationView, 'state' | 'stale' | 'message' | 'toolFailure'> {
+  id: string; motion: string | null; createdAt: string; superseded: boolean
+}
 
 export function animationTodoRows(game: string, asset: string, runOf: (id: string) => AgentRunView | null): AnimationTodoRow[] {
   const source = sources(game, asset)
@@ -419,7 +434,7 @@ export function animationTodoRows(game: string, asset: string, runOf: (id: strin
       if (existsSync(join(dir, 'published.json'))) return { ...row, state: 'published', superseded: false }
       if (existsSync(join(dir, 'superseded.json'))) return { ...row, state: 'requested', superseded: true }
       const job = jobState(game, dir, s, runOf(id), source)
-      return { ...row, state: job.state, stale: job.stale, message: job.message, superseded: false }
+      return { ...row, state: job.state, stale: job.stale, message: job.message, toolFailure: job.toolFailure, superseded: false }
     } catch (error) {
       let createdAt = ''
       try { createdAt = statSync(dir).mtime.toISOString() } catch { /* sorted first */ }
@@ -483,12 +498,15 @@ function inheritRig(game: string, oldDir: string, nextDir: string): void {
 
 export function retryAnimation(game: string, asset: string, id: string, reason: string): AnimationResult {
   try {
-    if (!reason.trim() || reason.length > 4000) throw new Error('수정할 점을 적어 주세요.')
-    const spec = specAt(directory(game, asset, id))
-    if (spec.asset !== asset || spec.id !== id) throw new Error('요청 소유자가 다릅니다.')
-    const next = createAnimation(game, asset, { ...spec, brief: `${spec.brief}\n\n다시 요청: ${reason}` }, id)
-    if (!next.ok) return next
     const oldDir = directory(game, asset, id)
+    const spec = ownedSpec(oldDir, asset, id)
+    const hasCorrection = reason.trim() !== ''
+    if (reason.length > 4000 || (!hasCorrection && !isToolFailure(animationStatus(join(oldDir, 'status.json'))))) {
+      throw new Error('수정할 점을 적어 주세요.')
+    }
+    const brief = hasCorrection ? `${spec.brief}\n\n다시 요청: ${reason}` : spec.brief
+    const next = createAnimation(game, asset, { ...spec, brief }, id)
+    if (!next.ok) return next
     const nextDir = directory(game, asset, next.id)
     try {
       const current = specAt(nextDir)
@@ -498,6 +516,9 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
         copyFileSync(draft, join(nextDir, 'draft.aseprite'), constants.COPYFILE_EXCL)
         writeJsonAtomic(join(nextDir, 'previous.json'), { folder: relative(game, oldDir), asepriteSha256: hash(readFileSync(join(nextDir, 'draft.aseprite'))) })
         inheritRig(game, oldDir, nextDir)
+      }
+      if (!hasCorrection) {
+        writeFileSync(join(nextDir, 'request.md'), '\nAseprite 오류로 멈춘 작업입니다. 현재 작업 파일이 있으면 그대로 사용해 재시도하세요.\n', { flag: 'a' })
       }
       writeJsonAtomic(join(oldDir, 'superseded.json'), { id: next.id })
     } catch (error) {

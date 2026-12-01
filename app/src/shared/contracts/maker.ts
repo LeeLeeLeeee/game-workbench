@@ -87,6 +87,7 @@ export interface MaterialRegistrationPreview {
   /** File revision for an update that needs no separate approval. */
   revision?: string
   replacesPreserved?: true
+  replacesEditedRoomMap?: true
   replacesReferencedPose?: true
   backups?: MakerRegistrationBackup[]
   choicePaths?: string[]
