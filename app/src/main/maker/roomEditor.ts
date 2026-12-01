@@ -276,14 +276,19 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const waitingForLinks = placement.tilesets.length === 0 && unlinked.length > 0
   const sameTerrain = fallback && equal(fallback.terrain, placement.terrain)
   const sameTerrainDrawing = sameTerrain && sameHiddenTerrains(fallback.terrains, placement.terrains)
-  const canReuseGround = placement.view === 'side' ? sameTerrain && placement.tilesets.length === 0 : waitingForLinks && sameTerrainDrawing
+  const terrainColors = (map: MapOutput) => map.terrains.map(({ id, color }) => [id, color])
+  const canReuseGround = placement.view === 'side'
+    ? sameTerrain && inGame !== undefined && equal(terrainColors(fallback), terrainColors(placement)) &&
+      placement.tilesets.length === 0 && (fallback.version === 1 || fallback.tilesets.length === 0)
+    : waitingForLinks && sameTerrainDrawing
   const ground = canReuseGround && existsSync(groundFile) ? PNG.sync.read(readFileSync(groundFile)) : null
   const [width, height] = mapCanvas(settings)
   const originalGround = ground && fallback && (placement.view !== 'side' || (ground.width === width && ground.height === height))
     ? { width: ground.width, height: ground.height, data: new Uint8Array(ground.data),
       hiddenTerrains: fallback.terrains.filter(({ draw }) => draw === false).map(({ id }) => id) }
     : null
-  const originalPreview = waitingForLinks && sameTerrainDrawing && !originalGround && existsSync(previewFile)
+  const originalPreview = waitingForLinks && sameTerrainDrawing && (placement.view !== 'side' || canReuseGround) &&
+    !originalGround && existsSync(previewFile)
     ? `data:image/png;base64,${readFileSync(previewFile).toString('base64')}` : null
   const originalPreviewMatchesPlacement = !!originalPreview && !!fallback && samePreviewProps(fallback.props, placement.props) &&
     (fallback.version === 1

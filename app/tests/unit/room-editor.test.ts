@@ -15,6 +15,7 @@ import type { StatusFile } from '../../src/shared/maker/files'
 import { TEMPLATE_HUMAN_HEIGHT } from '../../src/shared/maker/kinds'
 import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage, readMapOutput, writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
 import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
+import { registeredRoomGround, renderRoomGround } from '../../src/shared/maker/roomGround'
 import { mapHeight, withoutMapHeight } from '../../src/shared/maker/roomHeight'
 import { paintRoomWalls, resolveRoomWalls } from '../../src/shared/maker/roomWalls'
 import { tileEntries } from '../../src/shared/maker/tileset'
@@ -983,11 +984,13 @@ it('registers a one-terrain room after persisting that it will not use the candi
   expect(JSON.parse(readFileSync(join(registeredRoomPath(game, 'new_room'), 'map.json'), 'utf8'))).not.toHaveProperty('unusedTilesets')
 })
 
-it('recovers hidden side terrain and masks only its cells in the registered ground', () => {
+const sideTilePixel = [11, 22, 33, 255]
+
+function prepareSideRoomExample() {
   const folder = registeredRoomPath(game, legacyRoom)
   const map = JSON.parse(readFileSync(join(folder, 'map.json'), 'utf8')) as MapOutput
   writeJsonAtomic(join(folder, 'map.json'), { ...map, view: 'side', props: [] })
-  const { tileSize, size: [cols, rows] } = map
+  const { tileSize } = map
   const tiles = registeredRoomPath(game, roomTiles)
   const material = { source: 'words', description: '' } as const
   writeJsonAtomic(join(tiles, 'tileset.json'), {
@@ -995,10 +998,49 @@ it('recovers hidden side terrain and masks only its cells in the registered grou
     tiles: tileEntries({ tileSize, view: 'side', layout: 16, upper: material, lower: material }),
     mismatches: [], pairs: 0
   })
-  writeFileSync(join(tiles, 'tiles.png'), PNG.sync.write(new PNG({ width: 8 * tileSize, height: 2 * tileSize })))
+  const atlas = new PNG({ width: 8 * tileSize, height: 2 * tileSize })
+  for (let i = 0; i < atlas.data.length; i += 4) atlas.data.set(sideTilePixel, i)
+  writeFileSync(join(tiles, 'tiles.png'), PNG.sync.write(atlas))
+  return map
+}
+
+it('redraws a registered side room after saving its last tileset as unused', () => {
+  prepareSideRoomExample()
+  const name = 'side_room'
+  expect(createRoom(game, legacyRoom, name, [8, 8])).toEqual({ ok: true })
+  const room = openRoom(game, name)
+  const { passCheck, ...confirmed } = room.placement
+  const linked = saveRoom(game, name, randomUUID(), room.revision, {
+    ...confirmed, tilesets: [{ name: roomTiles, upper: lava, lower: floor }]
+  }, true)
+  if (!linked.ok) throw new Error(linked.message)
+  expect(publishRoom(game, name, linked.revision)).toMatchObject({ ok: true })
+  const firstPixel = (folder: string) => [...PNG.sync.read(readFileSync(join(folder, 'map-ground.png'))).data.subarray(0, 4)]
+  const installed = registeredRoomPath(game, name)
+  expect(firstPixel(installed)).toEqual(sideTilePixel)
+
+  const registered = openRoom(game, name)
+  const saved = saveRoom(game, name, randomUUID(), registered.revision, {
+    ...registered.placement, tilesets: [], unusedTilesets: [roomTiles]
+  }, false)
+  if (!saved.ok) throw new Error(saved.message)
+  const { settings, placement, originalGround, revision } = openRoom(game, name)
+  expect(placement).toMatchObject({ terrain: registered.placement.terrain, tilesets: [], unusedTilesets: [roomTiles] })
+  const terrainPixel = [47, 54, 68, 255]
+  const editorGround = registeredRoomGround(settings, placement, originalGround) ?? renderRoomGround(settings, placement, []).image
+  expect.soft([...editorGround.data.subarray(0, 4)]).toEqual(terrainPixel)
+  const scene = makeRoomScene(game, name, revision, addonScripts)
+  if (!scene.ok) throw new Error(scene.message)
+  expect.soft(firstPixel(join(game, dirname(scene.scene.path)))).toEqual(terrainPixel)
+  expect(publishRoom(game, name, revision)).toMatchObject({ ok: true })
+  expect(firstPixel(installed)).toEqual(terrainPixel)
+})
+
+it('recovers hidden side terrain and masks only its cells in the registered ground', () => {
+  const { tileSize, size: [cols, rows] } = prepareSideRoomExample()
+  const folder = registeredRoomPath(game, legacyRoom)
   const oldGround = new PNG({ width: cols * tileSize, height: rows * tileSize })
-  const drawnPixel = [11, 22, 33, 255]
-  for (let i = 0; i < oldGround.data.length; i += 4) oldGround.data.set(drawnPixel, i)
+  for (let i = 0; i < oldGround.data.length; i += 4) oldGround.data.set(sideTilePixel, i)
   writeFileSync(join(folder, 'map-ground.png'), PNG.sync.write(oldGround))
 
   const opened = openRoom(game, legacyRoom)
@@ -1018,7 +1060,7 @@ it('recovers hidden side terrain and masks only its cells in the registered grou
   if (!scene.ok) throw new Error(scene.message)
   const image = PNG.sync.read(readFileSync(join(game, dirname(scene.scene.path), 'map-ground.png')))
   expect(image.data.subarray(0, 4)).toEqual(Buffer.alloc(4))
-  expect(image.data.subarray(tileSize * 4, tileSize * 4 + 4)).toEqual(Buffer.from(drawnPixel))
+  expect(image.data.subarray(tileSize * 4, tileSize * 4 + 4)).toEqual(Buffer.from(sideTilePixel))
   expect(PNG.sync.read(readFileSync(join(folder, 'map-ground.png'))).data).toEqual(oldGround.data)
 })
 
