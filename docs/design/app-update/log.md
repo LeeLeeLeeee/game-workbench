@@ -194,3 +194,4 @@
 - 09:35 통합 app/w7-int(main d83c9b8 + app/w7-b + app/w7-c, 충돌 없음, 애드온 판 목록 그대로): typecheck 통과, 단위(게임 복사 포함) 2,278 통과·7 실패 — 셋은 원래 있던 것(agent-launch 환경, codex-agent-output·codex-assets-overview 부하), 넷은 C 줄 회귀(codex-todo-continuation 3, codex-assets-page 1; finish.ts:30 mapFinishCheck) → codex-a.
 - 09:40 B0·B1·B2 반영 닫는 확인(claude-a-2) P3 1 → B0–B2 닫음. P3-1(가져오기 전 바닥 그림으로 3판 방이 거절되면 이유 문구가 없음) → claude-b-2. 중간 노드(WorkbenchLift/Raise)는 앱 확인 장면과 픽셀 비교 시험을 깨지 않음, 불씨 광부는 add_actor를 안 씀.
 - 09:45 닫는 확인 P3-1 반영(애드온 405abc1b, 게임 a66c106): 거절 이유를 problems에 한국어로, 가져온 데이터 없이 .import만 있으면 PNG를 직접 읽어 방이 열림. astra B3 P2 3·P3 1, B5 P2 2·P3 3 → claude-b-2 'B3·B5 리뷰 반영'(B3 P2-1·2·P3-1, B5 P2-1·2·P3-2·3). astra C3 P2 3·P3 7 → codex-a 'C3 리뷰 반영'(P2 셋, P3 판 번호 생략 1판). 나머지 followups.
+- 09:50 C2 리뷰 반영 끝(7d10aee0: 단위 164·E2E 15·Python 178). 회귀 4개는 리드가 다시 돌려 12/12 통과. 닫는 확인 → claude-a-2.
