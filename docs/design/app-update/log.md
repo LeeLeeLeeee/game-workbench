@@ -241,3 +241,4 @@
 - 22:26 사용자 "팀원 정리": claude-a-4, claude-a-2, codex-a, claude-b-2 줄이기 승인. 남은 팀원 codex-b(t33, 매뉴얼과 조사). codex-b 창은 Codex 업데이트 선택 창에 멈춤 → 30초마다 다시 보내는 중.
 - 22:31 codex-b(t33)는 사용자가 업데이트를 골라 Codex가 끝나고 셸만 남음 → codex-b-2(t39) 새로 띄워 매뉴얼·조사 보냄, codex-b 줄이기 요청.
 - 22:57 조사(codex-b-3): ~/Sync/game-workbench-research/index.html, 권함 넷(매끄러운 스킬 이펙트, 방 고해상도 배경·전경, 픽셀·매끄러운 그림 함께 미리보기, 캐릭터 노멀맵을 방 조명에). 매뉴얼(codex-b-2): ~/Sync/game-workbench-manual/index.html, 시나리오 8, 캡처 26, 막힌 곳 5(followups). 두 브랜치 main에 병합. codex-b-2, codex-b-3 줄이기 요청.
+- 23:12 사용자 "추천대로": main push(5259f8be..cc42bca2). Wave 10(plan-wave10.md): N1 그림마다 표시 방식 → N2 매끄러운 스킬 이펙트 → N3 방 고해상도 배경·전경. 설계 팀원 claude-b-2(t3c, opus high) N0 시작. 구현(Codex)은 N0 뒤 codex-b로(codex-a 95%). codex-b(t33) 줄이기는 요청이 바로 만료돼 처리 안 됨(사용자가 리드에게 빼라 함).
