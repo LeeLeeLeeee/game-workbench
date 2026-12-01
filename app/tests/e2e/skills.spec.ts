@@ -356,6 +356,37 @@ test('an effect opens in the same frame: 값 직접 고치기 saves by itself an
   await expect(sheet().getByRole('heading', { level: 1, name: '용암 폭발' })).toBeVisible()
 })
 
+test('a sheet shows its game size, saves a fractional resolution, and returns to implicit pixel defaults', async () => {
+  const dir = join(game, 'assets/effects/display-check')
+  mkdirSync(dir, { recursive: true })
+  cpSync(join(SOURCE, 'assets/characters/slime_lava/attack.png'), join(dir, 'sheet.png'))
+  const file = join(dir, 'effect.json')
+  const original = { file: 'sheet.png', frameWidth: 72, frameHeight: 64, frameCount: 8,
+    durations: Array(8).fill(100), loop: true, anchor: { x: 36, y: 60 } }
+  writeFileSync(file, JSON.stringify({ version: 2, id: 'display-check', name: '표시 시험', layers: [
+    { id: 'layer-1', style: 'sheet', sheet: original, order: 0, delayMs: 0, trigger: 'inherit',
+      follow: 'world', scale: 1, offsetX: 0, offsetY: 0 }
+  ] }))
+  await menu('스킬·이펙트').click()
+  await page.getByRole('button', { name: /표시 시험/ }).first().click()
+  const effect = page.getByRole('region', { name: '이펙트 화면' })
+  await effect.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '값', exact: true }).click()
+  await effect.locator('summary').filter({ hasText: '모든 값' }).click()
+  const display = effect.getByRole('combobox', { name: '표시 방식', exact: true })
+  await expect(display).toHaveValue('pixel')
+  await expect(effect.getByText('프레임 72×64px → 게임 72×64px')).toBeVisible()
+  await display.selectOption('smooth')
+  const ratio = effect.getByRole('spinbutton', { name: '게임 1px당 그림 px' })
+  await ratio.fill('2.5')
+  await ratio.press('Enter')
+  await expect(effect.getByText('프레임 72×64px → 게임 28.8×25.6px')).toBeVisible()
+  const savedSheet = () => read<{ layers: { sheet: unknown }[] }>(file).layers[0].sheet
+  await expect.poll(savedSheet).toEqual({ ...original, display: 'smooth', resolution: 2.5 })
+  await display.selectOption('pixel')
+  await expect(ratio).toHaveCount(0)
+  await expect.poll(savedSheet).toEqual(original)
+})
+
 test('이펙트 원본 편집 opens the effect in a panel over the skill: its values save by themselves and the skill stays open', async () => {
   await menu('스킬·이펙트').click()
   await page.getByRole('button', { name: /용암 폭발/ }).first().click()

@@ -1,6 +1,8 @@
 import { effectLayers, materialLife, sheetFrameAt, type EffectBody, type EffectEventKind, type EffectFile, type EffectLayer, type EffectPalettes } from '../../shared/playAssets'
 import { sprite, type ActorSprite } from './effectsDraw'
 import { dataUrlToBlob } from '../assets/sprite'
+import { displayRect } from '../../shared/display'
+import { drawSmooth } from './drawSmooth'
 
 import { layerPaint, paintMaterial, pixelOpacity, type EffectPoint } from '../../shared/effectPixels'
 export interface EffectDrawEvent {
@@ -95,17 +97,21 @@ function drawMaterial(ctx: CanvasRenderingContext2D, effect: EffectBody, age: nu
     const total = sheet.durations.reduce((sum, ms) => sum + ms, 0)
     if (!sheet.loop && age >= total) return
     const frame = sheetFrameAt(sheet, age)
-    const w = sheet.frameWidth * o.scale
-    const h = sheet.frameHeight * o.scale
-    const x = origin.x - (o.flip ? sheet.frameWidth - sheet.anchor.x : sheet.anchor.x) * o.scale
-    const y = origin.y - sheet.anchor.y * o.scale
+    const { frameWidth: width, frameHeight: height, anchor, resolution } = sheet
+    const dst = displayRect({ width, height, anchor, resolution }, origin, o.scale, o.flip)
     ctx.save()
     if (alpha !== undefined) ctx.globalAlpha *= alpha
+    if (sheet.display === 'smooth') {
+      drawSmooth(ctx, o.sheet, { x: frame * width, y: 0, width, height }, dst, o.flip)
+      ctx.restore()
+      return
+    }
+    const { x, y, width: w, height: h } = dst
     if (o.flip) {
       ctx.translate(Math.round(x + w), Math.round(y))
       ctx.scale(-1, 1)
     } else ctx.translate(Math.round(x), Math.round(y))
-    ctx.drawImage(o.sheet, frame * sheet.frameWidth, 0, sheet.frameWidth, sheet.frameHeight, 0, 0, w, h)
+    ctx.drawImage(o.sheet, frame * width, 0, width, height, 0, 0, w, h)
     ctx.restore()
   } else {
     paintMaterial(effect, age, origin, o.scale, o.seed, o.flip, o.targetColors, color, alpha, (x, y, width, height, ink, opacity) => {

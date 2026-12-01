@@ -8,6 +8,7 @@ import { listSounds } from './sounds'
 import { getCharacter, readPalette } from './scan'
 import { skillSoundIds } from '../../shared/skillFeedback'
 import { within } from '../infra/pathGuard'
+import { DISPLAY_EDGE } from '../../shared/display'
 
 // <game>/assets/effects/<id>/effect.json (+ sheet.png) and <game>/assets/skills/<id>/skill.json.
 // Every path is checked to stay a real folder inside the game (no symlink escapes); writes are atomic.
@@ -75,6 +76,9 @@ function sheetProblem(file: string, effect: EffectFile): string | null {
   if (!plainFile(file)) return 'sheet.png가 없습니다. 프레임 시트를 가져오세요.'
   try {
     const png = decodePng(readFileSync(file))
+    if (Math.max(png.width, png.height) > DISPLAY_EDGE && layers.some((layer) => layer.sheet.display === 'smooth')) {
+      return `매끄러운 시트는 가로·세로 ${DISPLAY_EDGE}px 이하여야 합니다. 현재 ${png.width}×${png.height}px입니다.`
+    }
     for (const layer of layers) {
       const { frameWidth: w, frameHeight: h, frameCount: n } = layer.sheet
       if (png.width !== w * n || png.height !== h) return `${layer.id}: sheet.png는 ${png.width}×${png.height}인데 프레임 정보는 ${w * n}×${h}(${w}×${h} × ${n})입니다.`
@@ -205,7 +209,7 @@ export function saveEffect(game: string, effect: EffectFile, useImported: boolea
     const problem = sheetProblem(sheet, parsed.value)
     if (problem) return { ok: false, message: problem }
     if (useImported) renameSync(pending, join(dir, 'sheet.png'))
-    writeJsonAtomic(file, effectDefinition(parsed.value))
+    if (!sameEffect(saved.value, parsed.value)) writeJsonAtomic(file, effectDefinition(parsed.value))
     return { ok: true, id: effect.id }
   } catch (error) { return fail(error) }
 }
