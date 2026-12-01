@@ -36,7 +36,7 @@
 
 - 계약은 `W11-M0.md`의 "M1에서 다듬은 밖 바닥 계약"입니다. `roomLightRules.json`에 `outsideFade` 표와 해시 수를 두고, `roomOutsideFloor`가 같은 함수를 요청받은 넓이에 그리면 됩니다.
 - 게임의 `map.gd`에 `OUTSIDE_API`가 없으면 예전 사본 8장으로 그립니다.
-- **이미 있는 `app/tests/e2e/room-light.spec.ts`는 이 애드온에서 실패합니다.** 앱의 `roomOutsideFloor`가 아직 예전 규칙이기 때문입니다. 앱 쪽이 새 규칙을 넣으면 다시 맞아야 합니다. 같은 spec에 24×18칸 방(둘레 벽 포함)을 더하고, `outside-floor.gd`로 바닥이 불투명하지 않은 픽셀을 비교하기를 권합니다.
+- **이미 있는 `app/tests/e2e/room-light.spec.ts`는 이 애드온에서 실패할 것으로 봅니다(돌려 보지 않음).** 시험 방에 후보 칸이 있으면 애드온은 새 규칙을 쓰는데, 앱의 `roomOutsideFloor`는 아직 예전 규칙이기 때문입니다. 앱 쪽이 새 규칙을 넣으면 다시 맞아야 합니다. 같은 spec에 24×18칸 방(둘레 벽 포함)을 더하고, `outside-floor.gd`로 바닥이 불투명하지 않은 픽셀을 비교하기를 권합니다.
 - `playAddonVersions.json`에 위 두 해시를 더해야 합니다.
 
 ## 남은 것
