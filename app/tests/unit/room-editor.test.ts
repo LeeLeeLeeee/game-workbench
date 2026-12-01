@@ -177,6 +177,8 @@ it('opens a one-step blank room in the maker list and registers the generated fi
   const maker = getMake(createMakeStore(game), 'new_room', now)
   expect(maker?.fileProblem).toBeNull()
   expect(maker?.job.steps.map((step) => step.id)).toEqual(['05-map'])
+  const todo = makeEntries('g', game, () => null, now, false, () => null).find((entry) => entry.char === 'new_room')
+  expect(todo).toMatchObject({ place: 'todo', item: { group: 'review', task: '아직 게임에 넣지 않음 · 방 편집에서 게임에 넣으세요' } })
   expect(assetOverview('g', game, () => null, now).makes).toContainEqual(expect.objectContaining({ char: 'new_room', kind: 'map' }))
   const room = openRoom(game, 'new_room')
   expect(room.settings.props).toEqual(['draft_cave_rock'])
@@ -1608,15 +1610,19 @@ it.each(['version', 'heights', 'stairs', 'heightFaces', 'brightness'])('requires
   }
   expect(registrationPreview(game, name)?.state).toBe('new')
   const placement = readPlacement(game, name)
+  if (placement.version !== 3) throw new Error('Expected a raised working room')
   const changed = {
     version: withoutMapHeight(placement),
-    heights: raisedRoom(placement, 3, 3),
+    heights: { ...placement, heights: placement.heights.map((row, y) => y === 2 ? row.slice(0, 2) + '2' + row.slice(3) : row) },
     stairs: { ...placement, stairs: [{ cell: [2, 3], up: 'N' }] },
     heightFaces: { ...placement, heightFaces: 'another_wall' },
     brightness: { ...placement, brightness: 70 }
   }[field]
+  expect(changed?.pass).toEqual(placement.pass)
+  expect(changed).not.toEqual(placement)
   writeJsonAtomic(placementPath(game, name), changed)
-  expect(registerMake(game, name)).toMatchObject({ ok: false, message: expect.stringContaining('05를 다시 실행') })
+  expect(registerMake(game, name)).toMatchObject({ ok: false,
+    message: '제작 화면에서 05를 다시 실행해 방의 높이와 밝기를 제작본에 반영하세요.' })
   expect(existsSync(registeredRoomPath(game, name))).toBe(false)
 })
 

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { inflateSync } from 'node:zlib'
 import { PNG } from 'pngjs'
+import { ROOM_FIRST_PUBLISH_NOTICE } from '../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { readMapCompatibility } from '../maker/mapCompatibility'
 import { readMapOutput, mapRegistrationVersionProblem, unsupportedMapVersion, withV1MapDefaults, type EditableMap, type MapSettings } from '../../shared/maker/map'
@@ -304,6 +305,11 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     const final = job.steps.at(-1)
     if (!final) throw new Error('확정한 마지막 제작 단계가 없습니다.')
     const { kind } = spec
+    if (mapVersions && state.state === 'none' && job.steps.length === 1 && final.id === '05-map' && !final.outputs.length &&
+        mapVersions.checks.get(maker + '/05-map/placement.json') &&
+        mapVersions.checks.get(maker + '/map.json') === null && !registrationPath(game, dir).stat) {
+      return { preview: { ...preview, reason: ROOM_FIRST_PUBLISH_NOTICE, nextAction: 'publish-room-in-editor' } }
+    }
     const partsCharacter = kind === 'character' && final.id === '06-parts'
     const statusPath = maker + '/status.json'
     const currentStatusHash = registrationHash(game, statusPath)

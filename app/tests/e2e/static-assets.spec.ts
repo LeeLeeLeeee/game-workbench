@@ -111,6 +111,7 @@ test('an asset with no maker record opens a prefilled, editable new asset form',
   const start = form.getByRole('button', { name: '만들기 시작', exact: true })
   await expect(start).toBeDisabled()
   await form.getByRole('button', { name: '기본 팔레트 만들기 (24색)', exact: true }).click()
+  await expect(form.getByText('기본 팔레트 24색을 palettes/workbench-24.gpl로 만들었습니다.', { exact: true })).toBeVisible()
   await expect(form.getByText(/workbench-24\.gpl 24색/)).toBeVisible()
   await expect(start).toBeEnabled()
 })
