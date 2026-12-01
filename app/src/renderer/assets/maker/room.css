@@ -138,3 +138,17 @@
 
 .room-stair-directions { display: flex; flex-wrap: wrap; gap: 4px; }
 .room-stair-directions button { white-space: nowrap; }
+.room-picture-fields { min-width: 0; padding: 6px; border: 1px solid var(--graphite); }
+.room-picture-fields legend { max-width: 100%; overflow-wrap: anywhere; }
+.room-tools .room-links input[type="number"] {
+  width: 64px;
+  padding: 4px;
+  color: var(--pearl);
+  background: var(--charcoal);
+  border: 1px solid var(--graphite);
+  border-radius: 4px;
+}
+.room-picture-handle { position: absolute; cursor: grab; touch-action: none; }
+.room-picture-handle:active { cursor: grabbing; }
+.room-picture-handle[data-active] { outline: 1px dashed var(--fog); }
+.room-camera-preview { position: relative; overflow: hidden; isolation: isolate; }

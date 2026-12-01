@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
-import { app, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { EVENTS, IPC, type InvokeArgs, type InvokeResult } from '../../shared/ipc'
 import { isRecord } from '../../shared/validators'
 import { toolEnv } from '../agents/executable'
@@ -9,7 +9,7 @@ import { handle, type MainContext } from '../context'
 import type { RoomPublishResult } from '../../shared/contracts/maker'
 import { addonProblem } from '../gym/playAddon'
 import { readMapCompatibility } from './mapCompatibility'
-import { createRoom, keepRoomDraft, makeRoomScene, publishRoom, saveRoom, viewRoom } from './roomEditor'
+import { createRoom, importRoomPicture, keepRoomDraft, makeRoomScene, publishRoom, saveRoom, viewRoom } from './roomEditor'
 
 async function legacyPaintReader() {
   const repo = dirname(app.getAppPath())
@@ -39,6 +39,13 @@ export function registerRoomIpc(ctx: MainContext): void {
   })
   handle('makerRoomSave', (gameId, room, session, revision, placement, confirm) =>
     saveRoom(getGame(gameId).path, room, session, revision, placement, confirm))
+  handle('makerRoomImportPicture', async (gameId, room) => {
+    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const options = { title: '방에 놓을 그림(PNG) 고르기', filters: [{ name: 'PNG', extensions: ['png'] }], properties: ['openFile' as const] }
+    const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    const picked = result.canceled ? undefined : result.filePaths[0]
+    return picked === undefined ? null : importRoomPicture(getGame(gameId).path, room, picked)
+  })
   ipcMain.on(IPC.makerRoomDraft, (event, ...[gameId, room, session, placement, base]: InvokeArgs<'makerRoomDraft'>) => {
     let result: InvokeResult<'makerRoomDraft'>
     try {

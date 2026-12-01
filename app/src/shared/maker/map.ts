@@ -1,5 +1,5 @@
 import heightRules from './heightRules.json'
-import { ASSET_NAME, HEX_COLOR, isRecord } from '../validators'
+import { ASSET_NAME, HEX_COLOR, PLAY_ID, isRecord, readDisplay, type DisplaySpec } from '../validators'
 import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validTileSize, type CameraView } from './kinds'
 import type { MapCompatibility } from './mapCompatibility'
 import type { Point } from './projection'
@@ -26,6 +26,10 @@ export function mapAssetChoices(assets: MapAssets, map: MapSettings) {
 export type MapPass = 'walk' | 'block' | 'platform'
 export interface MapTerrain { id: string; name: string; color: string; pass?: MapPass; draw?: boolean }
 export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean }
+export interface MapPicture extends DisplaySpec {
+  id: string; file: string; at: Point; layer: 'back' | 'front'; order: number; parallax?: number
+}
+export const mapPictureFile = (id: string): string => `pictures/${id}.png`
 export interface MapFix { terrain: { x: number; y: number; terrain: string }[]; props: { index: number; x: number; y: number }[] }
 
 export const mapCellKey = ({ x, y }: { x: number; y: number }): string => `${x},${y}`
@@ -56,6 +60,7 @@ export interface MapV2 extends MapLayout {
   shadowPalette?: string[]
   /** Room brightness in percent (10–100). Missing means 100: Godot adds no CanvasModulate. */
   brightness?: number
+  pictures?: MapPicture[]
 }
 export type MapV3 = Omit<MapV2, 'version'> & { version: 3 } & MapHeight
 export type EditableMap = MapV2 | MapV3
@@ -90,6 +95,27 @@ const integer = (v: unknown): v is number => typeof v === 'number' && Number.isI
 const name = (v: unknown): v is string => typeof v === 'string' && ASSET_NAME.test(v)
 const names = (v: unknown): v is string[] => Array.isArray(v) && v.every(name) && new Set(v).size === v.length
 const point = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 && v.every(integer)
+
+export function readMapPictures(value: unknown): MapPicture[] | null {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) return null
+  const pictures: MapPicture[] = []
+  const ids = new Set<string>()
+  for (const entry of value as unknown[]) {
+    if (!isRecord(entry)) return null
+    const { id, file, at, layer, order, parallax } = entry
+    if (typeof id !== 'string' || !PLAY_ID.test(id) || ids.has(id) || file !== mapPictureFile(id) || !point(at) ||
+        (layer !== 'back' && layer !== 'front') || !integer(order) || order < 0 || order > 3) return null
+    if (parallax !== undefined && (typeof parallax !== 'number' || !Number.isFinite(parallax) ||
+        parallax < 0 || parallax > 1 || (layer === 'front' && parallax !== 1))) return null
+    const problems: string[] = []
+    const display = readDisplay(entry, problems, 'pictures.')
+    if (problems.length) return null
+    ids.add(id)
+    pictures.push({ id, file, at, ...display, layer, order, ...(parallax !== undefined && parallax !== 1 ? { parallax } : {}) })
+  }
+  return pictures
+}
 export const mapSizeProblem = (s: Pick<MapSettings, 'tileSize' | 'view'>): string | null => hasOddQuarterTileSize(s.view, s.tileSize) ? '쿼터뷰는 짝수 크기가 필요합니다. 게임 시점 옆의 한 칸 크기를 짝수로 바꿔 주세요.' : null
 export const isMapSettings = (v: unknown): v is MapSettings => isRecord(v) && point(v.size) && v.size.every((n) => n >= 8 && n <= 128) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && !hasOddQuarterTileSize(v.view, v.tileSize) && names(v.tilesets) && (v.wallSets === undefined || (names(v.wallSets) && (v.view === 'quarter' || !v.wallSets.length))) && names(v.props) && typeof v.description === 'string' && v.description.length <= 2000
 export function isMapFix(v: unknown): v is MapFix {
@@ -136,7 +162,11 @@ export function readMapOutput(v: unknown, s: MapSettings, options?: { allowDupli
   if (!isRecord(v.preview) || !point(v.preview.size) || !v.preview.size.every((n) => n > 0) || !point(v.preview.origin) || !v.preview.origin.every((n) => n >= 0)) return null
   if (v.version !== 1 && !validMapV2(v, s, ids, options?.allowDuplicateExitCells ?? false)) return null
   if (v.version === 3 && !readMapHeight(v, s)) return null
-  return v as unknown as MapOutput // Every field used by the editor is checked above.
+  if (v.pictures === undefined) return v as unknown as MapOutput
+  const pictures = v.version === 1 ? [] : readMapPictures(v.pictures)
+  if (!pictures) return null
+  const { pictures: _pictures, ...map } = v
+  return (pictures.length ? { ...v, pictures } : map) as unknown as MapOutput
 }
 
 function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>, allowDuplicateExitCells: boolean): boolean {

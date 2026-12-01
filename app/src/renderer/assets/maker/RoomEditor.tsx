@@ -1,11 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
-import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapRegistrationVersionProblem, mapLine, mapTerrainName, mapTileHeight, sameHiddenTerrains, writeMapOutput, type MapPass } from '../../../shared/maker/map'
+import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapRegistrationVersionProblem, mapLine, mapTerrainName, mapTileHeight, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomFrame, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomFrame, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
@@ -15,6 +15,7 @@ import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, ViewBar } from '../../ui'
 import { RoomAssetList, RoomExitFields, RoomItemFields, RoomScale, roomAssetDrag, type RoomAsset } from './RoomPlacementPanel'
+import { RoomPictureBitmap, RoomPictureFields, roomPictureRect } from './RoomPictures'
 import { RegistrationBackups } from './progress/RegistrationBackups'
 import { PlayAddonUpdate } from '../../gym/PlayAddonUpdate'
 import './room.css'
@@ -24,7 +25,8 @@ const passMarks = { '.': '걸음', '#': '막힘', '=': '발판' } as const
 const idHint = '영어 소문자로 시작하고 소문자·숫자·밑줄을 써서 2–32자로 적으세요. 예: archive_room_2'
 const zoomLevels = [0.5, 1, 2, 3, 4]
 const noEdges: [Point, Point][] = []
-type RoomTool = 'terrain' | 'pass' | 'place' | 'exit' | 'wall' | 'height'
+type RoomTool = 'terrain' | 'pass' | 'place' | 'exit' | 'wall' | 'height' | 'picture'
+const roomOrigin: Point = [0, 0]
 const cellLabel = (cell: Point) => `(${cell.join(', ')})`
 
 function heightCellRise(map: RoomPlacement, cell: Point): number {
@@ -272,6 +274,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [gameId])
   const [map, setMap] = useState(initial.placement)
   const [tool, setTool] = useState<RoomTool>(initialTool ?? 'place')
+  const [activePicture, setActivePicture] = useState<string | null>(null)
+  const [pictureSources, setPictureSources] = useState<Record<string, RoomPictureImage>>(() => initial.pictures ?? {})
+  const [pictureAddonOutdated, setPictureAddonOutdated] = useState(initial.pictureAddonOutdated)
+  const [pictureError, setPictureError] = useState('')
+  const [pictureImporting, setPictureImporting] = useState(false)
+  const [cameraPreview, setCameraPreview] = useState(false)
+  const [pictureCamera, setPictureCamera] = useState<Point>(roomOrigin)
+  const [pictureMove, setPictureMove] = useState<{ id: string; at: Point } | null>(null)
+  const pictureDrag = useRef<{ id: string; pointer: number; client: Point; at: Point } | null>(null)
+  const selectedPicture = map.pictures?.find(({ id }) => id === activePicture)
+  const stagePictures = useMemo(() => [...map.pictures ?? []].sort((a, b) => a.order - b.order)
+    .map((picture) => pictureMove?.id === picture.id ? { ...picture, at: pictureMove.at } : picture), [map.pictures, pictureMove])
   const [terrain, setTerrain] = useState(initial.placement.terrains[0].id)
   const [pass, setPass] = useState<MapPass | 'default'>('block')
   const wallNames = useMemo(() => Object.keys(initial.wallSets).sort(), [initial.wallSets])
@@ -370,8 +384,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     [settings, useOriginalGround, map.terrain, map.terrains, initial.originalGround])
   const background = originalGround ?? ground.image
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
-  const editablePlacements = tool === 'place' || tool === 'exit'
-  const showOriginal = !editablePlacements && tool !== 'wall' && map.version !== 3 && useOriginalGround && initial.originalPreview &&
+  const editablePlacements = tool === 'place' || tool === 'exit' || tool === 'picture'
+  const showOriginal = !editablePlacements && tool !== 'wall' && !map.pictures?.length && map.version !== 3 && useOriginalGround && initial.originalPreview &&
     sameHiddenTerrains(initial.placement.terrains, map.terrains) &&
     initial.originalPreviewMatchesPlacement && map.walls === initial.placement.walls && map.wallPieces === initial.placement.wallPieces &&
     map.props === initial.placement.props && map.actors.length === 0 && map.exits.length === 0 &&
@@ -599,6 +613,67 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       false, remember)
   }
 
+  function changePicture(picture: MapPicture) {
+    const current = latest.current
+    updatePlacement({ ...current, pictures: current.pictures?.map((entry) => entry.id === picture.id ? picture : entry) })
+  }
+
+  function removePicture() {
+    const { pictures, ...room } = latest.current
+    const remaining = pictures?.filter(({ id }) => id !== activePicture) ?? []
+    updatePlacement(remaining.length ? { ...room, pictures: remaining } : room)
+    setActivePicture(null)
+  }
+
+  async function addPicture() {
+    setPictureError('')
+    setPictureImporting(true)
+    try {
+      const result = await window.wb.makerRoomImportPicture(gameId, name)
+      if (!result) return
+      if (!result.ok) {
+        setPictureError(result.message)
+        return
+      }
+      const current = latest.current
+      setPictureSources((sources) => ({ ...sources, [result.picture.id]: result.image }))
+      setPictureAddonOutdated(result.addonOutdated)
+      if (updatePlacement({ ...current, pictures: [...current.pictures ?? [], result.picture] })) {
+        setActivePicture(result.picture.id)
+        setCameraPreview(false)
+      }
+    } catch (error) {
+      setPictureError(errorText(error))
+    } finally {
+      setPictureImporting(false)
+    }
+  }
+
+  function picturePointerDown(event: PointerEvent<HTMLDivElement>, picture: MapPicture) {
+    if (event.button !== 0 || locked || pictureDrag.current) return
+    setActivePicture(picture.id)
+    pictureDrag.current = { id: picture.id, pointer: event.pointerId, client: [event.clientX, event.clientY], at: picture.at }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  function picturePointerMove(event: PointerEvent<HTMLDivElement>, finish = false) {
+    const drag = pictureDrag.current
+    if (!drag || event.pointerId !== drag.pointer) return
+    const at: Point = [
+      drag.at[0] + Math.round((event.clientX - drag.client[0]) / zoom),
+      drag.at[1] + Math.round((event.clientY - drag.client[1]) / zoom)
+    ]
+    if (!finish) {
+      setPictureMove({ id: drag.id, at })
+      return
+    }
+    pictureDrag.current = null
+    setPictureMove(null)
+    if (event.type !== 'pointerup' || locked || (at[0] === drag.at[0] && at[1] === drag.at[1])) return
+    const picture = latest.current.pictures?.find(({ id }) => id === drag.id)
+    if (picture) changePicture({ ...picture, at })
+  }
+
   function mapPoint(event: PointerEvent<HTMLCanvasElement> | DragEvent<HTMLCanvasElement>): Point {
     const bounds = event.currentTarget.getBoundingClientRect()
     return [(event.clientX - bounds.left) / zoom, (event.clientY - bounds.top) / zoom - above]
@@ -716,6 +791,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (event.button !== 0 || locked || stroke.current || draggingItem.current) return
     event.currentTarget.focus({ preventScroll: true })
     setKeyboardCell(null)
+    if (tool === 'picture') {
+      setActivePicture(null)
+      return
+    }
     const at = mapPoint(event)
     const cell = stageHit(at)?.cell
     if (tool === 'exit') {
@@ -791,6 +870,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (stageMap.version === 3 || stageHit(at)) updatePlacement(dragged(latest.current, at, drag))
   }
   function cancelPointerEdit() {
+    pictureDrag.current = null
+    setPictureMove(null)
     stroke.current = null
     draggingItem.current = null
     setTarget(null)
@@ -801,6 +882,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setHeightNotice('')
     setDirectionCell(null)
     setTool(next)
+    if (next !== 'picture') setCameraPreview(false)
     if (next === 'exit' && next !== tool) setExitMode(exitIndex === null ? 'new' : 'select')
     setAsset(null)
     setTarget(null)
@@ -854,6 +936,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         setExitMode('select')
         setExitDraft({ id: '', frame: '', openFrame: '' })
       }
+      if (tool === 'picture') setActivePicture(null)
       if (tool === 'place') {
         setAsset(null)
         setItem(null)
@@ -861,6 +944,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
       if (tool === 'place' && item) remove()
       else if (tool === 'exit' && exitIndex !== null) removeExit()
+      else if (tool === 'picture' && selectedPicture) removePicture()
       else return
       event.preventDefault()
       event.currentTarget.focus({ preventScroll: true })
@@ -869,7 +953,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   function stageKeys(event: ReactKeyboardEvent<HTMLCanvasElement>) {
     shortcuts(event)
-    if (shortcutsDisabled(event) || event.metaKey || event.ctrlKey || stroke.current || draggingItem.current) return
+    if (tool === 'picture' || shortcutsDisabled(event) || event.metaKey || event.ctrlKey || stroke.current || draggingItem.current) return
     const [x, y] = keyboardCell ?? hover ?? [0, 0]
     const maxX = map.size[0] - 1
     const maxY = map.size[1] - 1
@@ -969,6 +1053,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         save.current.revision = room.revision
         setMap(next)
         setSnapshot(room)
+        setPictureAddonOutdated(room.pictureAddonOutdated)
         setScene(room.scene)
         setMadeLayout(room.sceneCurrent ? sceneLayout(next) : null)
         setPublished(room.inGame)
@@ -1037,6 +1122,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           ? '문틀을 고르거나 ‘출구 옮기기’를 누르세요.' : '위치를 바꾸려면 ‘출구 옮기기’를 누르세요.'
         return '출구를 선택하거나 ‘새 출구’를 누르세요.'
       case 'height': return heightBrush === 'stair' ? '단의 앞쪽에서 계단을 놓을 칸을 누르세요.' : '높이를 고르고 바꿀 칸을 누르거나 이어서 끄세요.'
+      case 'picture': return cameraPreview ? '카메라 좌표를 바꿔 그림이 움직이는 거리를 보세요.' : '그림을 끌거나 좌표를 바꿔 옮기세요.'
       case 'terrain': return '지형을 고르고 무대의 칸을 칠하세요.'
       case 'pass': return '통행 붓을 고르고 바꿀 칸을 칠하세요.'
     }
@@ -1056,8 +1142,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     [background, visual, initial.props, displayed, initial.wallSets, unreachable])
   const brightness = map.view === 'quarter' ? map.brightness ?? 100 : 100
   const stageLights = useMemo(() => map.view === 'quarter' ? roomLights(frame.sprites) : [], [map.view, frame.sprites])
-  const outsideGround = useMemo(() => roomOutsideFloor(frame.ground, map, background),
-    [frame.ground, map.view, map.size, map.tileSize, background]) // outside copies do not depend on the lights
+  const hasBackPictures = stagePictures.some((picture) => picture.layer === 'back')
+  // Keep the outside copies in the margin alone when a picture can appear over them.
+  const outsideGround = useMemo(() => hasBackPictures ? frame.ground : roomOutsideFloor(frame.ground, map, background),
+    [hasBackPictures, frame.ground, map.view, map.size, map.tileSize, background])
   const stageGround = useMemo(() => lightRoomImage(outsideGround, 0, 0, stageLights, brightness), [outsideGround, stageLights, brightness])
   const stageImages = useMemo(() => frame.sprites.map(({ prop, x, y, width, height }) =>
     lightRoomSprite(prop.image, x, y, width, height, stageLights, brightness)), [frame.sprites, stageLights, brightness])
@@ -1070,6 +1158,29 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ? lightRoomImage(roomOutsideFloor(roomImage(1, 1), map, background, -padSide, -padTop, background.width + 2 * padSide,
       background.height + padTop + padSide), -padSide, -padTop, stageLights, brightness)
     : null, [map.view, map.size, map.tileSize, background, padTop, padSide, stageLights, brightness])
+  const cameraMargin = useMemo(() => cameraPreview && map.view === 'quarter'
+    ? lightRoomImage(roomOutsideFloor(roomImage(1, 1), map, background, ...pictureCamera, ...initial.viewport),
+      ...pictureCamera, stageLights, brightness)
+    : null, [cameraPreview, map.view, map.size, map.tileSize, background, pictureCamera, initial.viewport, stageLights, brightness])
+  const picturePadLeft = Math.max(40, ...(map.pictures ?? []).map(({ at }) => Math.min(-at[0], initial.viewport[0]) * zoom))
+  const picturePadTop = Math.max(padTop * zoom, ...(map.pictures ?? []).map(({ at }) => Math.min(-at[1], initial.viewport[1]) * zoom))
+  function roomArt(camera: Point, margin: RoomImage | null, marginAt: Point) {
+    const shift = (x: number, y: number): Point => [x - camera[0], y - camera[1]]
+    const pictures = (layer: MapPicture['layer']) => stagePictures.filter((picture) => picture.layer === layer)
+      .map((picture) => {
+        const source = pictureSources[picture.id]
+        return source?.image && <RoomPictureBitmap key={picture.id} picture={picture} source={source}
+          brightness={brightness} zoom={zoom} camera={camera} />
+      })
+    return <>
+      {margin && <RoomBitmap image={margin} zoom={zoom} at={marginAt} />}
+      {pictures('back')}
+      <RoomBitmap image={stageGround} zoom={zoom} at={shift(0, 0)} />
+      {frame.sprites.map((sprite, i) => <RoomBitmap key={`${sprite.kind}:${sprite.index}`} image={stageImages[i]}
+        zoom={zoom} at={shift(sprite.x, sprite.y)} size={[sprite.width, sprite.height]} />)}
+      {pictures('front')}
+    </>
+  }
   const guideActor = referenceHeight !== undefined && highlight?.kind === 'actor' ? transient.actors[highlight.index] : undefined
   const guideSprite = guideActor && displayed.find((sprite) => sprite.kind === 'actor' && sprite.index === highlight?.index)
   const guideBounds = guideActor && initial.actors[guideActor.asset]?.visibleBounds
@@ -1258,6 +1369,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <Button aria-pressed={tool === 'height'} onClick={() => chooseTool('height')}>높이</Button>
         </>}
         <Button aria-pressed={tool === 'exit'} onClick={() => chooseTool('exit')}>출구</Button>
+        <Button aria-pressed={tool === 'picture'} onClick={() => chooseTool('picture')}>방 그림</Button>
       </div>
       {map.version === 3 && <label><input type="checkbox" checked={flatView} onChange={(event) => {
         cancelPointerEdit()
@@ -1417,6 +1529,25 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <Button aria-pressed={pass === 'default'} onClick={() => setPass('default')}>기본 통행</Button>
           {reachability && <p className="room-tool-hint" role="status">{reachability.message}</p>}
         </>}
+        {tool === 'picture' && <div className="room-links" onKeyDown={shortcuts}>
+          <Button disabled={locked || pictureImporting} onClick={() => void addPicture()}>그림 가져오기</Button>
+          {pictureError && <p role="alert">{pictureError}</p>}
+          {pictureAddonOutdated && !!map.pictures?.length && <p role="status">게임에서 그림을 보려면 Godot 애드온을 갱신하세요.</p>}
+          {map.pictures?.map((picture) => <Button key={picture.id} aria-pressed={picture.id === activePicture}
+            onClick={() => setActivePicture(picture.id)}>{picture.id}</Button>)}
+          {selectedPicture && <RoomPictureFields picture={selectedPicture} source={pictureSources[selectedPicture.id]}
+            disabled={locked} onChange={changePicture} onRemove={removePicture} />}
+          {!!map.pictures?.length && <label><input type="checkbox" checked={cameraPreview}
+            onChange={(event) => { cancelPointerEdit(); setCameraPreview(event.target.checked) }} />카메라 미리보기</label>}
+          {cameraPreview && ([0, 1] as const).map((axis) => <label key={axis}>{axis === 0 ? '카메라 X' : '카메라 Y'}
+            <input type="number" step="1" value={pictureCamera[axis]} onChange={({ currentTarget }) => {
+              if (!Number.isInteger(currentTarget.valueAsNumber)) return
+              const next: Point = [...pictureCamera]
+              next[axis] = currentTarget.valueAsNumber
+              setPictureCamera(next)
+            }} />
+          </label>)}
+        </div>}
         {wallFallbacks.length > 0 && <div className="room-wall-fallbacks">
           <Button aria-pressed={showWallFallbacks} aria-describedby={showWallFallbacks ? fallbackHintId : undefined}
             onClick={() => setShowWallFallbacks(!showWallFallbacks)}>블록 조각으로 대신 그린 벽 {wallFallbacks.length}칸</Button>
@@ -1427,12 +1558,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </aside>
       <div className="room-stage-column">
         <div className="room-stage">
-          <div className="room-stage-pad" style={{ paddingTop: padTop * zoom }}>
+          {cameraPreview && map.pictures?.length ? <div className="room-camera-preview" role="img" aria-label="카메라 미리보기"
+            style={{ width: initial.viewport[0] * zoom, height: initial.viewport[1] * zoom }}>
+            {roomArt(pictureCamera, cameraMargin, roomOrigin)}
+          </div> : <div className="room-stage-pad" style={{ paddingTop: picturePadTop, paddingLeft: picturePadLeft }}>
             <div className="room-board" style={{ width: width * zoom, height: height * zoom }}>
-              {!showOriginal && stageMargin && <RoomBitmap image={stageMargin} zoom={zoom} at={[-padSide, -padTop]} />}
-              {!showOriginal && <RoomBitmap image={stageGround} zoom={zoom} at={[0, 0]} />}
-              {!showOriginal && frame.sprites.map((sprite, i) => <RoomBitmap key={`${sprite.kind}:${sprite.index}`} image={stageImages[i]}
-                zoom={zoom} at={[sprite.x, sprite.y]} size={[sprite.width, sprite.height]} />)}
+              {!showOriginal && roomArt(roomOrigin, stageMargin, [-padSide, -padTop])}
               {!showOriginal && displayed.map(({ prop, screenAt, x, y, scale, kind, index }) => {
                 if (kind === 'wall') return null
                 const selected = ghost?.selected.kind === kind && ghost.selected.index === index || moving && drag?.item.kind === kind && drag.item.index === index
@@ -1481,10 +1612,22 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   event.preventDefault()
                   dropAsset(mapPoint(event))
                 }} />
+              {tool === 'picture' && (['back', 'front'] as const).flatMap((layer) =>
+                stagePictures.filter((picture) => picture.layer === layer).map((picture) => {
+                  const image = pictureSources[picture.id]?.image
+                  if (!image) return null
+                  const { x, y, width, height } = roomPictureRect(picture, image, roomOrigin)
+                  return <div key={picture.id} className="room-picture-handle" data-active={picture.id === activePicture || undefined}
+                    title={picture.id} style={{ left: x * zoom, top: y * zoom, width: width * zoom, height: height * zoom }}
+                    onPointerDown={(event) => picturePointerDown(event, picture)}
+                    onPointerMove={(event) => picturePointerMove(event)}
+                    onPointerUp={(event) => picturePointerMove(event, true)}
+                    onLostPointerCapture={(event) => picturePointerMove(event, true)} />
+                }))}
             </div>
-          </div>
+          </div>}
         </div>
-        <p id={stageHintId} className="room-stage-hint">{stageInstruction()} <span>무대에 초점을 두고 방향키와 Enter로 작업할 수 있습니다.</span>
+        <p id={stageHintId} className="room-stage-hint">{stageInstruction()} {tool !== 'picture' && <span>무대에 초점을 두고 방향키와 Enter로 작업할 수 있습니다.</span>}
           <Button variant="text" aria-expanded={showShortcuts} aria-controls={shortcutsId}
             onClick={() => setShowShortcuts(!showShortcuts)}>단축키</Button>
           {referenceHeight !== undefined && <>

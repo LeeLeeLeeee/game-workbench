@@ -5,6 +5,7 @@
  */
 import { z } from 'zod'
 import { DEFAULT_COMBAT } from './combat'
+import { DISPLAY_EDGE, MAX_RESOLUTION } from './display'
 import { EFFECT_EVENTS, EFFECT_PALETTES, HEX, newEffectLayer, PARAM_SPECS, PLAY_ID, STAGING_SPECS, STYLE_LABEL, TEMPLATES, type NumSpec, type ProceduralStyle, type SkillStaging } from './playAssets'
 import type { McpToolName } from './mcpCatalog'
 import { ATTACH_MODES, DELIVERY_KINDS, PLAY_LIMITS, PROCEDURAL_STYLES } from './rules/playRules'
@@ -56,12 +57,14 @@ function proceduralSchemas<T>(make: (style: ProceduralStyle) => T): [T, ...T[]] 
 
 const sheet = z.object({
   file: z.literal('sheet.png'),
-  frameWidth: z.number().int().min(1).max(1024),
-  frameHeight: z.number().int().min(1).max(1024),
+  frameWidth: z.number().int().min(1).max(DISPLAY_EDGE),
+  frameHeight: z.number().int().min(1).max(DISPLAY_EDGE),
   frameCount: z.number().int().min(1).max(64),
   durations: z.array(z.number().int().min(20).max(60000)).min(1).max(64).describe('프레임마다 ms, 길이 = frameCount'),
   loop: z.boolean(),
-  anchor: z.object({ x: z.number().int().min(0), y: z.number().int().min(0) }).describe('붙는 위치에 놓일 프레임 안 픽셀')
+  anchor: z.object({ x: z.number().int().min(0), y: z.number().int().min(0) }).describe('붙는 위치에 놓일 프레임 안 픽셀'),
+  display: z.enum(['pixel', 'smooth']).optional().describe('생략하면 pixel'),
+  resolution: z.number().min(1).max(MAX_RESOLUTION).optional().describe('게임 1px당 시트 px. 생략하면 1. pixel은 1만 허용')
 })
 
 const name = (max: number): z.ZodString => z.string().trim().min(1).max(max)
@@ -264,7 +267,7 @@ export const TOOL_TEXT: Record<McpToolName, { description: string; destructive: 
   workbench_status: { description: '실행 중인 Workbench 앱과의 연결을 확인합니다. 등록 게임 ID·이름, 지금 앱 화면, 저장하지 않은 사용자 편집이 있는지를 돌려줍니다. 다른 도구의 gameId는 여기서 얻습니다.', destructive: false },
   list_characters: { description: '등록 캐릭터(name·displayName)와 동작별 프레임 크기·수·프레임 시간(ms)·프레임 의도(애니 1부터)를 돌려줍니다. 그림 데이터는 넣지 않습니다.', destructive: false },
   list_effects_skills: { description: '이펙트·스킬의 전체 정의(파일 형식), 읽기 문제, 없는 참조, 캐릭터 기준 검사 결과, 이펙트를 쓰는 스킬을 돌려줍니다.', destructive: false },
-  save_effect: { description: `이펙트 v2의 층과 곡선, 색 띠를 저장합니다. id를 생략하면 만들고, 기존 v2의 id를 주면 그 정의를 바꿉니다. 옛 형식은 다른 ID의 복제본에서 고칠 수 있습니다. 같은 이펙트를 사용자가 편집 중이면 거절합니다. 프레임 이미지 층은 기존 sheet.png를 쓰며, PNG는 앱에서 가져옵니다. 색 띠의 팔레트 index는 0부터 셉니다.\n예시 ${effectExample}`, destructive: true },
+  save_effect: { description: `이펙트 v2의 층과 곡선, 색 띠를 저장합니다. id를 생략하면 만들고, 기존 v2의 id를 주면 그 정의를 바꿉니다. 옛 형식은 다른 ID의 복제본에서 고칠 수 있습니다. 같은 이펙트를 사용자가 편집 중이면 거절합니다. 프레임 이미지 층은 기존 sheet.png를 쓰며, PNG는 앱에서 가져옵니다. sheet.display는 pixel 또는 smooth이며 생략하면 pixel입니다. sheet.resolution은 게임 1px당 시트 px이며 생략하면 1입니다. pixel은 해상도 1과 프레임 한 변 최대 1024px, smooth는 해상도 1–16과 최대 4096px을 허용합니다. 색 띠의 팔레트 index는 0부터 셉니다.\n예시 ${effectExample}`, destructive: true },
   save_skill: { description: `v2 스킬을 저장합니다. id가 없으면 새로 만들고, 있으면 그 스킬 파일을 고칩니다. 캐릭터·동작이 있어야 하고 프레임은 그 동작의 프레임 수 안이어야 하며, 참조한 이펙트가 있어야 합니다. 프레임 번호는 파일 형식(0부터)입니다.\n예시 ${skillExample}`, destructive: true },
   propose_skill_boxes: { description: '등록 스킬의 프레임마다 공격 범위·맞는 범위·바닥점을 제안합니다. 부위를 생략하면 기본 부위를 씁니다. 부위 리그가 없으면 프레임 차이로 제안합니다. 파일은 쓰지 않습니다.', destructive: false },
   propose_skill_cases: { description: '등록 스킬과 피격자의 배치·기대값을 제안합니다. intent에 원하는 판정 조건을 적을 수 있습니다. 제안은 스킬 화면에 표시됩니다.', destructive: false },

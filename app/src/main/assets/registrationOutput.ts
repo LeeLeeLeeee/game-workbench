@@ -2,6 +2,7 @@ import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
+import { readMapPictures } from '../../shared/maker/map'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 
@@ -213,6 +214,12 @@ export function outputContract(
     } else if (kind === 'map') {
       for (const file of MAP_EXPORTS) {
         if (file !== 'map-ground.png' || mapGround) add(file)
+      }
+      const map = registrationJson(game, maker + '/map.json')
+      if (isRecord(map) && (map.version === 2 || map.version === 3)) {
+        const pictures = readMapPictures(map.pictures)
+        if (!pictures) throw new Error('map.json의 방 그림 배치를 읽을 수 없습니다.')
+        for (const { file } of pictures) add(file, 'output', '05-map/' + file)
       }
     }
     if (kind !== 'map' && kind !== 'wall') for (const file of posePaths(readManifest())) add(file, 'reference')

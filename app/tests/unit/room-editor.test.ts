@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { assetOverview } from '../../src/main/assets/overview'
-import { createRoom, keepRoomDraft, makeRoomScene, openRoom, publishRoom, saveRoom, viewRoom } from '../../src/main/maker/roomEditor'
+import { createRoom, importRoomPicture, keepRoomDraft, makeRoomScene, openRoom, publishRoom, saveRoom, viewRoom } from '../../src/main/maker/roomEditor'
 import * as transfer from '../../src/main/assets/transfer'
 const { registrationPreview } = transfer
 import { finishMake } from '../../src/main/maker/finish'
@@ -1931,4 +1931,62 @@ it('compares a placed prop light with the light used when the room was installed
   expect(publishRoom(game, 'new_room', relit.revision)).toMatchObject({ ok: true, room: { changedMaterials: [] } })
   writeJsonAtomic(meta, unlit)
   expect(openRoom(game, 'new_room').changedMaterials).toMatchObject([{ kind: 'prop', name: 'extra_rock' }])
+})
+
+
+it('keeps the imported picture bytes in the working room, registered room and Godot scene', () => {
+  const original = openRoom(game, legacyRoom)
+  original.placement.tilesets.push({ name: roomTiles, upper: lava, lower: floor })
+  expect(saveRoom(game, legacyRoom, randomUUID(), original.revision, original.placement, false)).toMatchObject({ ok: true })
+  const name = 'picture_room'
+  expect(createRoom(game, legacyRoom, name, [8, 8])).toEqual({ ok: true })
+  const room = openRoom(game, name)
+  const source = join(root, 'Far Shelves.png')
+  const image = new PNG({ width: 80, height: 40 })
+  image.data.fill(127)
+  const bytes = PNG.sync.write(image)
+  const tooWide = Buffer.from(bytes)
+  tooWide.writeUInt32BE(4097, 16)
+  writeFileSync(source, tooWide)
+  expect(importRoomPicture(game, name, source)).toMatchObject({ ok: false, message: expect.stringContaining('4096px') })
+  writeFileSync(source, bytes)
+
+  const installedScript = join(game, 'addons/workbench_play/map.gd')
+  writeFileSync(installedScript, 'extends Node2D\n')
+  const imported = importRoomPicture(game, name, source)
+  if (!imported.ok) throw new Error(imported.message)
+  expect(imported).toMatchObject({ addonOutdated: true, picture: { id: 'far-shelves', at: [0, 0], layer: 'back', order: 0 } })
+  expect(openRoom(game, name).revision).toBe(room.revision)
+  const { passCheck, ...placement } = room.placement
+  const picture = { ...imported.picture, at: [-3, -1] as [number, number], display: 'smooth' as const, resolution: 2.5, parallax: 0.5 }
+  const workingFile = join(dirname(placementPath(game, name)), picture.file)
+  expect(readFileSync(workingFile)).toEqual(bytes)
+
+  const saved = saveRoom(game, name, randomUUID(), room.revision, { ...placement, pictures: [picture] }, true)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(openRoom(game, name)).toMatchObject({ placement: { pictures: [picture], pass: placement.pass }, pictureAddonOutdated: true })
+  expect(publishRoom(game, name, saved.revision)).toMatchObject({ ok: false, addonOutdated: true })
+
+  const scripts = join(root, 'current-addon')
+  cpSync(addonScripts, scripts, { recursive: true })
+  const loaderPath = join(scripts, 'map.gd')
+  const loader = readFileSync(loaderPath, 'utf8')
+  if (!loader.includes('const PICTURE_API')) writeFileSync(loaderPath, loader + '\nconst PICTURE_API := 1\n')
+  cpSync(scripts, join(game, 'addons/workbench_play'), { recursive: true })
+  const published = publishRoom(game, name, saved.revision)
+  if (!published.ok || !('room' in published)) throw new Error(published.ok ? published.reopenProblem : published.message)
+  expect(published.room).toMatchObject({ inGame: true, pictureAddonOutdated: false })
+  const registered = registeredRoomPath(game, name)
+  expect(readFileSync(join(registered, picture.file))).toEqual(bytes)
+  expect(JSON.parse(readFileSync(join(registered, 'map.json'), 'utf8')).pictures).toEqual([picture])
+  const record = JSON.parse(readFileSync(join(game, 'art/make', name, 'registered-v2.json'), 'utf8'))
+  expect(record.files[picture.file]).toMatchObject({ sha256: sha256File(workingFile), source: `05-map/${picture.file}` })
+
+  const scene = makeRoomScene(game, name, published.room.revision, scripts)
+  if (!scene.ok) throw new Error(scene.message)
+  expect(readFileSync(join(game, dirname(scene.scene.path), picture.file))).toEqual(bytes)
+  expect(openRoom(game, name).sceneCurrent).toBe(true)
+  image.data[0] = 255
+  writeFileSync(workingFile, PNG.sync.write(image))
+  expect(openRoom(game, name)).toMatchObject({ sceneCurrent: false, inGame: false })
 })
