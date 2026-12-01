@@ -214,3 +214,4 @@
 - 10:08 C5 반영 닫는 확인(claude-a-2) P3 1(동작 작업의 도구 실패가 할 일에 일반 실패처럼, 다시 요청에 고칠 점을 요구) → C5 닫음, P3-1은 codex-a가 흐름 확인 1 반영과 함께. 손수정은 retryAnimation이 draft.aseprite를 이어받아 잃지 않음.
 - 10:22 흐름 확인 1 반영 끝(ad7ef20f: 방 등록 미리보기에 유지/보관하고 다시 넣기, 머리 줄 72px 고정, 동작 작업 도구 실패 문구와 고칠 점 없는 재시도). 남은 E2E 실패 1('shows saved walls in terrain…')은 main에서 통과 → C 줄 회귀, codex-a가 원인 커밋을 찾아 고침.
 - 10:39 흐름 확인 1 반영 닫는 확인(claude-a-2) 0건. C 회귀 463ea303(벽 색 E2E: C3 (9) 막힌 프롭의 × 표시가 읽던 픽셀과 겹침 → 시험이 5px 옆을 읽고 막힘도 확인). 통합 0f9a55f7(main+B+C) 시험: 단위 2,294 통과·4 실패 — agent-launch(환경)·codex-assets-overview(부하)는 원래 것, maker-character-height 2는 C 회귀(04-touch 요청문 해시) → codex-a. Python 837 통과·21 실패 — 깨끗한 main 체크아웃에서도 같은 21개(커밋된 examples/ 자료 문제, 사용자의 커밋 안 된 rock_golem 등이 있어야 통과), Wave 7 코드 탓 아님.
+- 10:41 C 회귀 고침 ce43acbd(04 손질 요청문을 C5에서 일부러 바꿈 → 해시 갱신). 통합 dba39f08: 캐릭터 키 8/8, typecheck 통과. 전체 E2E 도는 중. 끝 확인(brief-w7-final-check.md) → claude-a-4, 통합 dba39f08과 게임 복사본 98a7b7e로.
