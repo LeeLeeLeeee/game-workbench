@@ -452,6 +452,69 @@ for (const manual of [false, true]) test(manual
   expect(PNG.sync.read(readFileSync(join(dir, record.layers[0].png))).data).toEqual(image.data)
 })
 
+test('a new sheet effect offers import before all values and proposes five rectangular frames', async () => {
+  const source = join(root, 'wide-sheet.png')
+  const image = new PNG({ width: 960, height: 160 })
+  for (let frame = 0; frame < 5; frame++) {
+    for (let x = 40; x < 110; x++) image.data.set([30, 200, 240, 180], (80 * image.width + frame * 192 + x) * 4)
+  }
+  const bytes = PNG.sync.write(image)
+  writeFileSync(source, bytes)
+  await menu('스킬·이펙트').click()
+  await page.getByRole('button', { name: '새 이펙트', exact: true }).click()
+  await page.getByRole('radio', { name: '프레임 이미지' }).click()
+  await page.getByLabel('새 이펙트 이름').fill('가로 시트 시험')
+  await page.getByRole('button', { name: '이펙트 만들기', exact: true }).click()
+  const effect = page.getByRole('region', { name: '이펙트 화면' })
+  await expect(effect.getByText(/매끄러운 이펙트를 게임에서 쓰려면 실행 애드온이 필요합니다/)).toBeVisible()
+  await expect(effect.getByRole('button', { name: '앱의 애드온 넣기' })).toBeVisible()
+  await expect(effect.getByRole('combobox', { name: '표시 방식' })).toHaveCount(0)
+  await app.evaluate(({ dialog }, selected) => {
+    const show = dialog.showOpenDialog
+    dialog.showOpenDialog = (() => {
+      dialog.showOpenDialog = show
+      return Promise.resolve({ canceled: false, filePaths: [selected] })
+    }) as typeof dialog.showOpenDialog
+  }, source)
+  await effect.getByRole('button', { name: 'PNG 시트 가져오기' }).click()
+  await expect(effect.getByRole('region', { name: '고른 층' }).getByText('시트 960×160px를 가져왔습니다. 프레임 192×160px 5개로 맞췄습니다.')).toBeVisible()
+  const records = join(game, 'assets/effects')
+  const saved = () => readdirSync(records).map((id) => read<EffectFile>(join(records, id, 'effect.json')))
+    .find((entry) => entry.name === '가로 시트 시험')
+  await expect.poll(() => saved()).toMatchObject({ layers: [{ sheet: { frameWidth: 192, frameHeight: 160, frameCount: 5 } }] })
+  const id = saved()!.id
+  expect(readFileSync(join(records, id, 'sheet.png'))).toEqual(bytes)
+
+  const skillId = 'wide-sheet-skill'
+  const skillDir = join(game, 'assets/skills', skillId)
+  mkdirSync(skillDir)
+  const attack = read<SkillFile>(join(game, 'assets/skills/lava-burst/skill.json'))
+  writeFileSync(join(skillDir, 'skill.json'), JSON.stringify({ ...attack, id: skillId, name: '가로 시트 공격',
+    effects: attack.effects.map((item) => ({ ...item, effect: id })) }))
+  await menu('스킬·이펙트').click()
+  await page.getByRole('button', { name: /가로 시트 공격/ }).first().click()
+  await expect(sheet().getByRole('button', { name: '앱의 애드온 넣기' })).toBeVisible()
+  const values = sheet().getByRole('region', { name: '값 직접 고치기' })
+  await values.getByRole('button', { name: /^붙인 이펙트/ }).click()
+  await values.getByRole('button', { name: '이펙트 원본 편집' }).click()
+  const editor = sheet().getByRole('dialog', { name: '이펙트 원본 편집 · 가로 시트 시험' })
+  await expect(editor.getByRole('button', { name: 'PNG 시트 가져오기' })).toBeVisible()
+  await editor.getByRole('button', { name: /모든 값 펼치기/ }).click()
+  const all = page.getByRole('dialog', { name: '모든 값 · 가로 시트 시험' })
+  const display = all.getByRole('combobox', { name: '표시 방식' })
+  await display.selectOption('smooth')
+  const ratio = all.getByRole('spinbutton', { name: '게임 1px당 그림 px' })
+  const width = all.getByRole('spinbutton', { name: '프레임 폭' })
+  for (const [field, min] of [[display, 95], [ratio, 64], [width, 64]] as const) {
+    expect((await field.boundingBox())?.width ?? 0).toBeGreaterThan(min)
+  }
+  const count = all.getByRole('spinbutton', { name: '프레임 수' })
+  await count.fill('4')
+  await count.press('Enter')
+  await expect(width).toHaveValue('240')
+  await expect.poll(() => saved()).toMatchObject({ layers: [{ sheet: { frameWidth: 240, frameHeight: 160, frameCount: 4 } }] })
+})
+
 test('이펙트 원본 편집 opens the effect in a panel over the skill: its values save by themselves and the skill stays open', async () => {
   await menu('스킬·이펙트').click()
   await page.getByRole('button', { name: /용암 폭발/ }).first().click()

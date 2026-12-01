@@ -24,20 +24,22 @@ export function addonBackupNote(backup: string): string {
   return `바꾸기 전 애드온은 ${backup}/workbench_play에 있습니다. 되돌리려면 게임의 addons/workbench_play를 이 폴더로 바꾸세요(Finder에서 숨은 폴더 보기: ⌘⇧.).`
 }
 
-/** What the game cannot do while these files are old (Opus review P3-2). */
-function oldNote(old: string[]): string {
-  if (old.includes('map.gd')) return '옛 map.gd로는 방 밝기와 빛 내는 프롭을 그리지 못해, 그런 방을 게임에 넣을 수 없습니다.'
-  return '옛 파일이 있으면 게임이 앱의 지금 애드온과 다르게 돌 수 있습니다.'
+const featureAddons = {
+  effects: { file: 'baked_effects.gd', subject: '매끄러운 이펙트를' },
+  pictures: { file: 'map.gd', subject: '방 그림을' }
 }
 
-/**
- * '애드온이 옛 판입니다' and '앱 것으로 바꾸기' for the game's addons/workbench_play (W6 flow check 4, block 2): on the
- * connection screen's 실행 애드온 step and beside the room editor's add-on message. While the add-on is current it shows
- * only where the last replaced add-on is kept. An update that stopped halfway shows only that, with 되돌리기 when the
- * app can put the old add-on back. `install`: also offer the app's add-on to a game that has none (the room editor; the
- * connection screen has its own step for that).
- */
-export function PlayAddonUpdate({ gameId, install = false, onUpdated }: { gameId: string; install?: boolean; onUpdated?: (note: string) => void }) {
+function oldNote(old: string[]): string {
+  const effects = old.includes(featureAddons.effects.file)
+  const pictures = old.includes(featureAddons.pictures.file)
+  const subject = effects && pictures ? '매끄러운 이펙트와 방 그림을' : effects ? featureAddons.effects.subject : pictures ? featureAddons.pictures.subject : ''
+  return subject ? `${subject} 게임에서 쓰려면 새 실행 애드온이 필요합니다.` : '옛 파일이 있으면 게임이 앱의 지금 애드온과 다르게 돌 수 있습니다.'
+}
+
+/** Feature editors offer an update when the game lacks the add-on file their feature needs. */
+export function PlayAddonUpdate({ gameId, feature, install = !!feature, onUpdated }: {
+  gameId: string; feature?: keyof typeof featureAddons; install?: boolean; onUpdated?: (note: string) => void
+}) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [state, setState] = usePlayAddon(gameId, setMessage)
@@ -85,15 +87,17 @@ export function PlayAddonUpdate({ gameId, install = false, onUpdated }: { gameId
       {message && <p role="alert" className="caption gym-play-reason">{message}</p>}
     </div>
   }
-  if (!state?.old.length || (!state.installed && !install)) {
+  const needed = feature ? featureAddons[feature] : undefined
+  if (!state?.old.length || (!state.installed && !install) || (needed && !state.old.includes(needed.file))) {
     return <>
       {message && <p role="status" className="caption gym-play-reason">{message}</p>}
-      {!message && state?.backup && <p className="caption gym-play-reason">{addonBackupNote(state.backup)}</p>}
+      {!message && !needed && state?.backup && <p className="caption gym-play-reason">{addonBackupNote(state.backup)}</p>}
     </>
   }
   return <div className="play-addon-update">
     <p className="caption gym-play-reason">
       {state.installed ? `애드온이 옛 판입니다: ${state.old.join(', ')}\n${oldNote(state.old)}` : '게임에 실행 애드온이 없습니다.'}
+      {!state.installed && needed && ` ${needed.subject} 게임에서 쓰려면 실행 애드온이 필요합니다.`}
       {state.edited.length > 0 && `\n게임에서 고친 파일 ${state.edited.join(', ')}도 앱 것으로 덮습니다.`}
       {state.installed && '\n바꾸기 전 애드온은 게임 안 .workbench/addon-backups 폴더에 통째로 남깁니다.'}
     </p>

@@ -34,13 +34,20 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   return <label className="pa-color"><span className="fx-lbl">{label}</span><input type="color" aria-label={label} value={HEX.test(value) ? value : '#ffffff'} onChange={(event) => onChange(event.target.value)} /><span className="mono caption">{value}</span></label>
 }
 
-export function ParamsEditor({ gameId, effectId, draft, onChange, imported, onImported, existing, attackerHeight }: {
-  gameId: string; effectId: string; draft: EffectLayer; onChange: (next: EffectLayer) => void; attackerHeight?: number
-  imported: { width: number; height: number; image: string } | null; onImported: (next: { width: number; height: number; image: string } | null) => void; existing: string | null
+export function sheetResolution(height: number, attackerHeight: number | undefined): number | undefined {
+  return attackerHeight ? Math.max(1, Math.min(MAX_RESOLUTION, height / attackerHeight)) : undefined
+}
+
+export function resizeSheet(sheet: SheetSpec, next: Partial<SheetSpec>): SheetSpec {
+  const merged = { ...sheet, ...next }
+  const durations = Array.from({ length: merged.frameCount }, (_, index) => merged.durations[index] ?? merged.durations[merged.durations.length - 1] ?? 100)
+  return { ...merged, durations, anchor: { x: Math.min(merged.anchor.x, merged.frameWidth), y: Math.min(merged.anchor.y, merged.frameHeight) } }
+}
+
+export function ParamsEditor({ draft, onChange, source, attackerHeight }: {
+  draft: EffectLayer; onChange: (next: EffectLayer) => void; source: string | null; attackerHeight?: number
 }) {
-  const [message, setMessage] = useState('')
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
-  const source = imported?.image ?? existing
   useEffect(() => {
     if (!source) { setSize(null); return }
     let alive = true
@@ -55,22 +62,14 @@ export function ParamsEditor({ gameId, effectId, draft, onChange, imported, onIm
     const smooth = sheet.display === 'smooth'
     const resolution = sheet.resolution ?? 1
     const edge = smooth ? DISPLAY_EDGE : 1024
-    const fit = (height: number): number | undefined => {
-      if (!attackerHeight) return undefined
-      return Math.max(1, Math.min(MAX_RESOLUTION, height / attackerHeight))
-    }
-    const setSheet = (next: Partial<SheetSpec>): void => {
-      const merged = { ...sheet, ...next }
-      const durations = Array.from({ length: merged.frameCount }, (_, index) => merged.durations[index] ?? merged.durations[merged.durations.length - 1] ?? 100)
-      onChange({ ...draft, sheet: { ...merged, durations } })
-    }
+    const setSheet = (next: Partial<SheetSpec>): void => onChange({ ...draft, sheet: resizeSheet(sheet, next) })
     const mismatch = size && (size.width !== sheet.frameWidth * sheet.frameCount || size.height !== sheet.frameHeight)
     return <div className="pa-params">
-      <div className="pa-trio">
+      <div className="pa-sheet-fields">
         <label className="xp-field"><span className="fx-lbl">표시 방식</span>
           <select className="input" aria-label="표시 방식" value={smooth ? 'smooth' : 'pixel'} onChange={(event) => {
             const display = event.target.value === 'smooth' ? 'smooth' : undefined
-            setSheet({ display, resolution: display && source ? fit(sheet.frameHeight) : undefined })
+            setSheet({ display, resolution: display && source ? sheetResolution(sheet.frameHeight, attackerHeight) : undefined })
           }}><option value="pixel">픽셀</option><option value="smooth">매끄러움</option></select>
         </label>
         {smooth && <label className="xp-field"><span className="fx-lbl">게임 1px당 그림 px</span>
@@ -78,30 +77,25 @@ export function ParamsEditor({ gameId, effectId, draft, onChange, imported, onIm
             commitUnchanged={!source && sheet.resolution === undefined} onCommit={(value) => setSheet({ resolution: value })} />
         </label>}
       </div>
-      {smooth && attackerHeight && <Button variant="text" onClick={() => setSheet({ resolution: fit(sheet.frameHeight) })}>공격자 키에 맞추기</Button>}
-      <div className="pa-row"><Button onClick={() => void window.wb.importEffectSheet(gameId, effectId).then((result) => {
-        if (result === null) return
-        if (!result.ok) { setMessage(result.message); return }
-        setMessage(`가져옴 ${result.width}×${result.height}. 프레임 정보를 맞춘 뒤 저장하면 이펙트 폴더에 sheet.png로 복사됩니다. 원본 파일은 그대로입니다.`)
-        if (smooth && !source && sheet.resolution === undefined) setSheet({ resolution: fit(result.height) })
-        onImported(result)
-      })}>PNG 시트 가져오기</Button>{imported && <Button variant="text" onClick={() => { onImported(null); setMessage('가져온 시트를 취소했습니다.') }}>가져오기 취소</Button>}</div>
-      {message && <p className="caption" role="status">{message}</p>}
+      {smooth && attackerHeight && <Button variant="text" onClick={() => setSheet({ resolution: sheetResolution(sheet.frameHeight, attackerHeight) })}>공격자 키에 맞추기</Button>}
       {!source && <p className="caption fx-problem">아직 시트가 없습니다. 가로로 프레임을 이은 PNG를 가져오세요.</p>}
       {size && <p className={`caption${mismatch ? ' fx-problem' : ''}`}>시트 {size.width}×{size.height} · 프레임 {sheet.frameWidth}×{sheet.frameHeight} × {sheet.frameCount} = {sheet.frameWidth * sheet.frameCount}×{sheet.frameHeight}{mismatch ? ` · 프레임 폭 × 프레임 수(${sheet.frameWidth * sheet.frameCount})가 시트 폭(${size.width})과 달라 저장할 수 없습니다. 프레임 폭이나 프레임 수를 고치세요.` : ''}</p>}
-      <div className="pa-trio">
+      <div className="pa-sheet-fields">
         <label className="xp-field"><span className="fx-lbl">프레임 폭</span><NumberInput value={sheet.frameWidth} min={1} max={edge} label="프레임 폭" onCommit={(value) => setSheet({ frameWidth: value })} /></label>
         <label className="xp-field"><span className="fx-lbl">높이</span><NumberInput value={sheet.frameHeight} min={1} max={edge} label="프레임 높이" onCommit={(value) => setSheet({ frameHeight: value })} /></label>
-        <label className="xp-field"><span className="fx-lbl">프레임 수</span><NumberInput value={sheet.frameCount} min={1} max={64} label="프레임 수" onCommit={(value) => setSheet({ frameCount: value })} /></label>
+        <label className="xp-field"><span className="fx-lbl">프레임 수</span><NumberInput value={sheet.frameCount} min={1} max={64} label="프레임 수" onCommit={(value) => {
+          const width = size ? size.width / value : 0
+          setSheet(Number.isInteger(width) && width > 0 && width <= edge ? { frameCount: value, frameWidth: width } : { frameCount: value })
+        }} /></label>
       </div>
-      {size && <Button variant="text" onClick={() => setSheet({ frameHeight: size.height, frameCount: Math.max(1, Math.round(size.width / Math.max(1, size.height))), frameWidth: size.height })}>정사각 프레임으로 맞추기 (폭 = 높이 {size.height})</Button>}
+      {size && <p className="caption">프레임 수를 바꾸면 시트 폭을 그 수로 나눠 프레임 폭을 맞춥니다.</p>}
       <p className="caption">프레임 {sheet.frameWidth}×{sheet.frameHeight}px → 게임 {gamePixels.format(sheet.frameWidth / resolution)}×{gamePixels.format(sheet.frameHeight / resolution)}px</p>
       <div className="pa-durations"><span className="fx-lbl">프레임 시간 (ms)</span>
         {sheet.durations.map((ms, index) => <NumberInput key={index} value={ms} min={20} max={60000} label={`프레임 ${index + 1} 시간 (ms)`} onCommit={(value) => setSheet({ durations: sheet.durations.map((old, i) => i === index ? value : old) })} />)}
         <Button variant="text" onClick={() => setSheet({ durations: sheet.durations.map(() => sheet.durations[0]) })}>모두 첫 프레임 시간으로</Button>
       </div>
       <label className="fx-check"><input type="checkbox" checked={sheet.loop} onChange={(event) => setSheet({ loop: event.target.checked })} />반복 (이 이펙트를 붙인 동작이 끝날 때까지)</label>
-      <div className="pa-trio">
+      <div className="pa-sheet-fields">
         <label className="xp-field"><span className="fx-lbl">기준점 x</span><NumberInput value={sheet.anchor.x} min={0} max={sheet.frameWidth} label="기준점 x" onCommit={(value) => setSheet({ anchor: { ...sheet.anchor, x: value } })} /></label>
         <label className="xp-field"><span className="fx-lbl">기준점 y</span><NumberInput value={sheet.anchor.y} min={0} max={sheet.frameHeight} label="기준점 y" onCommit={(value) => setSheet({ anchor: { ...sheet.anchor, y: value } })} /></label>
       </div>

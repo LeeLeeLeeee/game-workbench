@@ -214,6 +214,32 @@ export function saveEffect(game: string, effect: EffectFile, useImported: boolea
   } catch (error) { return fail(error) }
 }
 
+/** Suggest evenly spaced frames when each has its own run of nontransparent columns. */
+function sheetFrameCount(png: ReturnType<typeof decodePng>): number | undefined {
+  const runs: { first: number; last: number }[] = []
+  let start = -1
+  for (let x = 0; x <= png.width; x++) {
+    let visible = false
+    if (x < png.width) {
+      for (let y = 0; y < png.height; y++) {
+        if (png.data[(y * png.width + x) * 4 + 3] === 0) continue
+        visible = true
+        break
+      }
+    }
+    if (visible && start === -1) start = x
+    if (!visible && start !== -1) {
+      runs.push({ first: start, last: x - 1 })
+      if (runs.length > 64) return undefined
+      start = -1
+    }
+  }
+  const width = png.width / runs.length
+  if (runs.length < 2 || !Number.isInteger(width)) return undefined
+  return runs.every(({ first, last }, index) => first >= index * width && last < (index + 1) * width)
+    ? runs.length : undefined
+}
+
 /** Copies a PNG picked by the user into the effect folder as a pending sheet; the source file is never changed. */
 export function importEffectSheet(game: string, id: string, source: string): SheetImport {
   try {
@@ -224,7 +250,7 @@ export function importEffectSheet(game: string, id: string, source: string): She
     const tmp = join(dir, `${PENDING}.${process.pid}.tmp`)
     copyFileSync(source, tmp)
     renameSync(tmp, join(dir, PENDING))
-    return { ok: true, width: png.width, height: png.height, image: `data:image/png;base64,${bytes.toString('base64')}` }
+    return { ok: true, width: png.width, height: png.height, frameCount: sheetFrameCount(png), image: `data:image/png;base64,${bytes.toString('base64')}` }
   } catch (error) {
     return { ok: false, message: `PNG를 가져올 수 없습니다: ${error instanceof Error ? error.message : String(error)}` }
   }

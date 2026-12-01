@@ -276,7 +276,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [tool, setTool] = useState<RoomTool>(initialTool ?? 'place')
   const [activePicture, setActivePicture] = useState<string | null>(null)
   const [pictureSources, setPictureSources] = useState<Record<string, RoomPictureImage>>(() => initial.pictures ?? {})
-  const [pictureAddonOutdated, setPictureAddonOutdated] = useState(initial.pictureAddonOutdated)
   const [pictureError, setPictureError] = useState('')
   const [pictureImporting, setPictureImporting] = useState(false)
   const [cameraPreview, setCameraPreview] = useState(false)
@@ -637,7 +636,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       }
       const current = latest.current
       setPictureSources((sources) => ({ ...sources, [result.picture.id]: result.image }))
-      setPictureAddonOutdated(result.addonOutdated)
       if (updatePlacement({ ...current, pictures: [...current.pictures ?? [], result.picture] })) {
         setActivePicture(result.picture.id)
         setCameraPreview(false)
@@ -1053,7 +1051,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         save.current.revision = room.revision
         setMap(next)
         setSnapshot(room)
-        setPictureAddonOutdated(room.pictureAddonOutdated)
         setScene(room.scene)
         setMadeLayout(room.sceneCurrent ? sceneLayout(next) : null)
         setPublished(room.inGame)
@@ -1286,6 +1283,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             <li><strong className="room-publish-warning">출구 없음</strong></li>}
           <li>캐릭터 꼬리표 {actorTags || '없음'}</li>
           <li>벽 {wallCount}칸</li>
+          <li>그림 {map.pictures?.length ?? 0}장</li>
         </ul>
         {footingWarning && <p className="caption room-publish-warning" id={publishPassId}>{footingWarning}</p>}
         <div className="mk-manage-footer">
@@ -1532,7 +1530,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {tool === 'picture' && <div className="room-links" onKeyDown={shortcuts}>
           <Button disabled={locked || pictureImporting} onClick={() => void addPicture()}>그림 가져오기</Button>
           {pictureError && <p role="alert">{pictureError}</p>}
-          {pictureAddonOutdated && !!map.pictures?.length && <p role="status">게임에서 그림을 보려면 Godot 애드온을 갱신하세요.</p>}
+          <PlayAddonUpdate gameId={gameId} feature="pictures" />
           {map.pictures?.map((picture) => <Button key={picture.id} aria-pressed={picture.id === activePicture}
             onClick={() => setActivePicture(picture.id)}>{picture.id}</Button>)}
           {selectedPicture && <RoomPictureFields picture={selectedPicture} source={pictureSources[selectedPicture.id]}

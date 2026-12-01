@@ -129,7 +129,8 @@ export function PlayConnection({ gameId }: { gameId: string }) {
   const { connection, notice, current } = conn
   const [addon] = usePlayAddon(gameId)
   const addonOld = Boolean(addon?.interrupted || (connection?.runtimeInstalled && addon?.old.length))
-  return <details className="gym-play-connection" open={!connection?.ready || addonOld}>
+  const [updated, setUpdated] = useState<{ gameId: string; note: string } | null>(null)
+  return <><details className="gym-play-connection" open={!connection?.ready || addonOld}>
     <summary>게임과 연결<span className="caption"> · {connection?.ready ? '연결됨' : `${conn.done} / 4${conn.next ? ` · 다음: ${conn.next.label}` : ''}`}
       {addonOld && (addon?.interrupted ? ' · 애드온 바꾸기가 멈춤' : ' · 실행 애드온이 옛 판')}</span></summary>
     {!conn.data && <p className="caption">연결 상태를 읽는 중</p>}
@@ -144,7 +145,7 @@ export function PlayConnection({ gameId }: { gameId: string }) {
             {entry.detail && <div className="caption">{entry.detail}</div>}
             {reason && <p role={pickProblem ? 'alert' : undefined} className="caption gym-play-reason">{reason}</p>}
             {step === 2 && conn.runtimeImport && <RuntimeImportNotice />}
-            {step === 2 && <PlayAddonUpdate gameId={gameId} />}
+            {step === 2 && <PlayAddonUpdate gameId={gameId} onUpdated={(note) => setUpdated({ gameId, note })} />}
           </div>
           <div className="gym-play-actions">
             <span className="caption">{entry.done ? entry.complete : reason ? '막힘' : '아직'}</span>
@@ -155,4 +156,6 @@ export function PlayConnection({ gameId }: { gameId: string }) {
     </ol>}
     {notice && notice.action !== 'pick-scene' && <p role="alert" className="gym-play-reason">{notice.message}</p>}
   </details>
+    {updated?.gameId === gameId && <p role="status" className="caption gym-play-reason">{updated.note}</p>}
+  </>
 }

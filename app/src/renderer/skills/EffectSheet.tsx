@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import { allowedAttach, canonical, defaultAttach, effectLayers, effectPaletteProblems, newEffectLayer, PARAM_SPECS, parseEffect, STYLE_LABEL, TEMPLATES, withEffectLayers, type EffectBody, type EffectFile, type EffectLayer, type EffectPalettes, type EffectStyle } from '../../shared/playAssets'
+import { DISPLAY_EDGE } from '../../shared/display'
 import type { CharacterRow, EffectEntry, PlayAssetList } from '../../shared/types'
-import { EFFECT_PREVIEW_HELP, EffectPreview, LayerCurves, LayerFields, ParamsEditor, useEffectPreview } from '../assets/play/EffectFields'
+import { EFFECT_PREVIEW_HELP, EffectPreview, LayerCurves, LayerFields, ParamsEditor, resizeSheet, sheetResolution, useEffectPreview } from '../assets/play/EffectFields'
 import { useUnsaved } from '../control/appControl'
 import { NumberInput } from '../gym/NumberInput'
+import { PlayAddonUpdate } from '../gym/PlayAddonUpdate'
+import { errorText } from '../input'
 import { Button, FloatingPanel, ReviewLayout, ScreenHeader, Spinner, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import { saveText, useAutosave } from './autosave'
 import { useCharacters } from './AttemptStage'
@@ -53,6 +56,8 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   /** Counts sheets picked: two pictures of one size are still two versions to save. */
   const [picks, setPicks] = useState(0)
   const [expanded, setExpanded] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [importMessage, setImportMessage] = useState('')
   const [notice, setNotice] = useState('')
   const [layerId, setLayerId] = useState('layer-1')
   const [dragged, setDragged] = useState<string | null>(null)
@@ -136,6 +141,36 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
     if (draft.version !== 2) return
     setDraft(withEffectLayers(draft, draft.layers.map((item) => item.id === next.id ? next : item)))
   }
+  async function importSheet(): Promise<void> {
+    if (layer.style !== 'sheet') return
+    setImporting(true)
+    setImportMessage('')
+    try {
+      const result = await window.wb.importEffectSheet(gameId, entry.id)
+      if (!result) return
+      if (!result.ok) { setImportMessage(result.message); return }
+      const edge = layer.sheet.display === 'smooth' ? DISPLAY_EDGE : 1024
+      const counts = [result.frameCount, layer.sheet.frameCount, ...Array.from({ length: 64 }, (_, index) => index + 1)]
+      const frameCount = counts.find((count) => count && result.width % count === 0 && result.width / count <= edge)
+      if (!frameCount || result.height > edge) {
+        setImportMessage(`시트 ${result.width}×${result.height}px의 프레임을 ${edge}px 이내로 맞출 수 없습니다.`)
+        pick(result)
+        return
+      }
+      const frameWidth = result.width / frameCount
+      const resolution = layer.sheet.display === 'smooth' && !sheet && layer.sheet.resolution === undefined
+        ? sheetResolution(result.height, attackerMotion?.sheet.frameHeight) : layer.sheet.resolution
+      const next = { frameCount, frameWidth, frameHeight: result.height, resolution }
+      setDraft((current) => current?.version === 2 ? withEffectLayers(current, current.layers.map((item) =>
+        item.id === layer.id && item.style === 'sheet' ? { ...item, sheet: resizeSheet(item.sheet, next) } : item)) : current)
+      pick(result)
+      setImportMessage(`시트 ${result.width}×${result.height}px를 가져왔습니다. 프레임 ${frameWidth}×${result.height}px ${frameCount}개로 맞췄습니다.`)
+    } catch (error) {
+      setImportMessage(errorText(error))
+    } finally {
+      setImporting(false)
+    }
+  }
   const changeMaterial = (style: EffectStyle): void => {
     const { id, trigger, delayMs, follow, order, offsetX, offsetY, scale, curves } = layer
     const attach = layer.attach && !allowedAttach(style).includes(layer.attach) ? defaultAttach(style) : layer.attach
@@ -207,6 +242,13 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
       <optgroup label="다른 이펙트의 첫 층에서 복사">{plays.effects.filter((item) => item.id !== draft.id && item.effect && effectLayers(item.effect)[0].style !== 'sheet').map((item) => <option key={item.id} value={`copy:${item.id}`}>{item.effect?.name}</option>)}</optgroup>
     </select><Button onClick={addLayer}>층 더하기</Button>
   </div>
+  const sheetImport = layer.style === 'sheet' && <>
+    <div className="pa-row">
+      <Button disabled={importing} onClick={() => void importSheet()}>PNG 시트 가져오기</Button>
+      {imported && <Button variant="text" disabled={importing} onClick={() => { pick(null); setImportMessage('가져온 시트를 취소했습니다.') }}>가져오기 취소</Button>}
+    </div>
+    {importMessage && <p className="caption" role="status">{importMessage}</p>}
+  </>
   const layerEdit = <>
     <label className="xp-field"><span className="fx-lbl">{embedded ? '고른 층의 재료' : '재료'}</span><select className="input" aria-label="고른 층의 재료" value={layer.style} onChange={(event) => {
       const style = styles.find((item) => item === event.target.value)
@@ -223,7 +265,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
         <NumberInput value={typeof value === 'number' ? value : 0} min={spec.min} max={spec.max} label={`${spec.label} (${spec.unit})`} onCommit={(next) => setParam(spec.key, next)} />
         <span className="sk-meta">{spec.unit}</span></span></label>
     })}
-    {embedded && !expanded && layer.style === 'sheet' && <p className="sk-meta">프레임 이미지 이펙트의 시트와 프레임 크기는 아래 ‘모든 값 펼치기’에서 고칩니다.</p>}
+    {embedded && !expanded && layer.style === 'sheet' && <p className="sk-meta">프레임 크기는 아래 ‘모든 값 펼치기’에서 고칩니다.</p>}
     <LayerCurves layer={layer} palettes={palettes} sheet={sheet} attacker={attacker ?? null} onChange={changeLayer} />
     {problems.length > 0 && <ul className="sk-problem" role="alert">{problems.map((item) => <li key={item}>{item}</li>)}</ul>}
     {entry.problem && entry.effect && <p className="sk-problem">{entry.problem}</p>}
@@ -233,7 +275,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
       <label className="xp-field"><span className="fx-lbl">이름</span><input className="input" aria-label="이펙트 이름" maxLength={40} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
       <label className="xp-field"><span className="fx-lbl">설명</span><textarea className="input" rows={2} aria-label="이펙트 설명" maxLength={300} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></label>
     </div>
-    <div className="sk-all-col"><ParamsEditor key={layer.id} gameId={gameId} effectId={draft.id} draft={layer} onChange={changeLayer} imported={imported} onImported={pick} existing={entry.sheetImage} attackerHeight={attackerMotion?.sheet.frameHeight} /></div>
+    <div className="sk-all-col"><ParamsEditor key={layer.id} draft={layer} onChange={changeLayer} source={sheet} attackerHeight={attackerMotion?.sheet.frameHeight} /></div>
   </div>
 
   if (embedded) return <section className="sk-sheet sk-embedded" aria-label="이펙트 화면">
@@ -243,6 +285,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
         attacker={attacker ?? null} target={target ?? null} map={map ?? null} mapName={mapName} skill={skill}
         skills={entry.usedBy} skillId={skillId} onSkill={setSkillId} /></section>
       <aside className="sk-side" aria-label="다듬기">
+        <PlayAddonUpdate gameId={gameId} feature="effects" />
         <section className="sk-card" aria-label="층">
           <div className="sk-card-head"><h2 className="sk-card-title">층 {layers.length}개{canEdit ? '' : ' · 옛 형식'}</h2><span className="sk-meta" role="status">{canEdit && saveText(save)}</span></div>
           {layerList}
@@ -251,6 +294,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
         </section>
         {canEdit && <section className="sk-card sk-values" aria-label="값 직접 고치기">
           <div className="sk-card-head"><h2 className="sk-card-title">값 직접 고치기</h2><span className="sk-meta" role="status">{save.kind === 'saving' && <Spinner />}{saveText(save)}</span></div>
+          {sheetImport}
           {frequentValues}
           <button type="button" className="sk-link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? '자주 쓰는 값만 보기' : '모든 값 펼치기 (이름, 색, 모든 수치)'}</button>
           {/* The full list floats over the screen (2026-11-17); it edits the same draft as the values above. */}
@@ -294,6 +338,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
       onClick={() => setTab(item.id)}>{item.label}</button>)}
   </div>
   const side = <div className="review-side fx-sheet-side">
+    <PlayAddonUpdate gameId={gameId} feature="effects" />
     {/* All four tabs stay mounted (as on 스킬 한 장): a name or a value being typed survives a switch. */}
     <div className="sk-tab" hidden={tab !== 'layers'}>
       <section aria-label="층" className="review-section">
@@ -303,12 +348,14 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
       </section>
       {canEdit && <section aria-label="고른 층" className="review-section">
         <h2 className="side-panel-title">고른 층 · {STYLE_LABEL[layer.style]}</h2>
+        {sheetImport}
         {layerEdit}
       </section>}
     </div>
     {canEdit && <div className="sk-tab" hidden={tab !== 'values'}>
       <section aria-label="값 직접 고치기" className="review-section">
         <div className="as-section-head"><h2 className="side-panel-title">고른 층 · {STYLE_LABEL[layer.style]}</h2><span className="caption" role="status">{save.kind === 'saving' && <Spinner />}{saveText(save)}</span></div>
+        {sheetImport}
         {frequentValues}
       </section>
       <details className="review-fold as-fold">
