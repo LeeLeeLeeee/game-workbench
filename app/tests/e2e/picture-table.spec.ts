@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { displayRect, pictureAt, type DisplayRect } from '../../src/shared/display'
-import { mapPictureFile, readMapPictures } from '../../src/shared/maker/map'
+import { mapPictureFile, readMapPictures, roomPictureOrder } from '../../src/shared/maker/map'
 
 const app = join(__dirname, '..', '..')
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
@@ -44,18 +44,18 @@ test('app picture rectangles, order and filters agree with the Godot room loader
     expect(line, stdout).toBeTruthy()
     const results = (JSON.parse(line ?? '{}') as { cases: { problems: string[]; cameras: GodotPicture[][] }[] }).cases
     expect(results).toHaveLength(cases.length)
-    const sorted = [...pictures].sort((a, b) => a.order - b.order).flatMap(({ width, height, ...row }) => {
+    const sorted = roomPictureOrder(pictures.flatMap(({ width, height, ...row }) => {
       const picture = readMapPictures([{ file: mapPictureFile(row.id), ...row }])?.[0]
-      return picture ? [{ picture, width, height }] : []
-    })
+      return picture ? [{ ...picture, width, height }] : []
+    }))
     for (const [i, result] of results.entries()) {
       const { view } = cases[i]
       expect(result.problems, view).toHaveLength(pictures.length - sorted.length)
       expect(result.cameras, view).toHaveLength(cameras.length)
       for (const [c, [x, y]] of cameras.entries()) {
         const row = result.cameras[c]
-        expect(row.map(({ id }) => id), view).toEqual(sorted.map(({ picture }) => picture.id))
-        for (const [j, { picture, width, height }] of sorted.entries()) {
+        expect(row.map(({ id }) => id), view).toEqual(sorted.map(({ id }) => id))
+        for (const [j, { width, height, ...picture }] of sorted.entries()) {
           const label = `${view} · ${picture.id} · camera (${x}, ${y})`
           const smooth = picture.display === 'smooth'
           expect(row[j], label).toMatchObject({

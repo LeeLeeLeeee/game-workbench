@@ -5,6 +5,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
+import { isMapPictureFile } from '../../shared/maker/map'
 import type { GameEntry, GameSettings, MaterialRecoveryChoice, MaterialRecoveryConflict } from '../../shared/types'
 import { isRecord, normalizeSettings, readSettings, writeSettings } from '../workbench'
 import { requireSeparateRegistrationRoot } from './registeredDirectory'
@@ -18,7 +19,7 @@ export type RegistrationCheckpoint = 'before-originals' | 'after-originals' | 'b
   'after-directory' | 'after-publish' | 'before-commit' | 'after-commit'
 type FileIdentity = { dev: number; ino: number }
 type ExpectedFile = { path: string; hash: string | null }
-export type RegistrationWrite = { path: string; before: string | null; bytes: Buffer }
+export type RegistrationWrite = { path: string; before: string | null; bytes: Buffer | null }
 type Capture = FileIdentity & { folder: string }
 type FileVersion = FileIdentity & { hash: string }
 type RecoveryDecision = MaterialRecoveryChoice & {
@@ -39,7 +40,7 @@ export class RegistrationConflict extends Error {
 type JournalFile = {
   path: string
   before: string | null
-  after: string
+  after: string | null
   original: FileIdentity | null
   originalMove?: Capture
   externalOriginal?: FileIdentity
@@ -509,10 +510,13 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
         checkHash(game, target, file.before)
         const stat = registrationPath(game, target).stat
         if ((stat?.dev ?? device) !== device) throw new Error(`보관소와 다른 파일시스템입니다: ${target}`)
-        const staged = slot(work, 'staged', index)
-        writeNew(registrationPath(game, staged).path, file.bytes)
-        const after = sha256(file.bytes)
-        checkHash(game, staged, after)
+        let after: string | null = null
+        if (file.bytes !== null) {
+          const staged = slot(work, 'staged', index)
+          writeNew(registrationPath(game, staged).path, file.bytes)
+          after = sha256(file.bytes)
+          checkHash(game, staged, after)
+        }
         return { path: file.path, before: file.before, after, original: stat ? identity(stat) : null }
       })
     }
@@ -576,6 +580,10 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   if (tx.destination !== 'existing') createTargetFolder(dir)
   for (const [index, file] of journal.files.entries()) {
     const target = `${dir}/${file.path}`
+    if (file.after === null) {
+      if (index === 0) verify()
+      continue // The original already moved to the journal's backup.
+    }
     const parent = dirname(target)
     checkParents(game, publishParents)
     createTargetFolder(parent)
@@ -595,7 +603,9 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
     const staged = registrationPath(game, slot(work, 'staged', index))
     const target = `${dir}/${file.path}`
     checkHash(game, target, file.after)
-    if (!sameFile(staged.stat, registrationPath(game, target).stat)) throw new Error(`게시한 파일이 교체되었습니다: ${target}`)
+    if (file.after !== null && !sameFile(staged.stat, registrationPath(game, target).stat)) {
+      throw new Error(`게시한 파일이 교체되었습니다: ${target}`)
+    }
     if (file.before !== null) checkHash(game, slot(work, 'originals', index), file.before)
   }
   publishRecord(game, work, tx, journal.nextHash)
@@ -757,6 +767,8 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     ? adoptionGeneration : currentHash
   const committed = generationHash === journal.nextHash
   if (!committed && generationHash !== journal.previousHash) throw new Error(`등록 기록과 일지의 세대가 다릅니다: ${path}`)
+  const removesPicture = journal.files.some(file => isRecord(file) && file.after === null)
+  const previousFiles = !committed && removesPicture ? parseV2(registrationJson(game, recordPath), maker, asset).files : undefined
   // Reinstallation and v1 migration publish a new marker. An update to a live v2 folder must keep its marker.
   const publishesMarker = journal.files.some(file => isRecord(file) && file.path === REGISTRATION_MARKER && file.before === null)
   const marker = dir + '/' + REGISTRATION_MARKER
@@ -790,12 +802,19 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
   const selectedFiles = new Map<string, string>()
   let appliedChoice = false
   const locations = journal.files.map((file, index) => {
-    if (!isRecord(file) || !safeRegistrationPath(file.path) || !isHashOrNull(file.before) || !validHash(file.after) ||
+    if (!isRecord(file) || !safeRegistrationPath(file.path) || !isHashOrNull(file.before) || !isHashOrNull(file.after) ||
         (file.before === null ? file.original !== null : !isIdentity(file.original))) throw new Error(`등록 일지의 파일 위치를 확인하세요: ${path}`)
     const spelling = file.path.normalize('NFC').toLowerCase()
-    if (seen.has(spelling) ||
-        (!['asset.json', REGISTRATION_MARKER].includes(file.path) &&
-          (!Object.hasOwn(next.files, file.path) || next.files[file.path].sha256 !== file.after))) {
+    const removed = file.after === null
+    const owner = previousFiles && Object.hasOwn(previousFiles, file.path) ? previousFiles[file.path] : undefined
+    const validOutput = removed
+      ? next.kind === 'map' && journal.previousRevision > 0 && journal.previousHash !== null && file.before !== null &&
+        isMapPictureFile(file.path) && !Object.hasOwn(next.files, file.path) &&
+        (committed || (owner?.writer === 'make' && owner.role === 'output' && owner.state === 'active' &&
+          (owner.sha256 === file.before || currentHash === adoption?.after)))
+      : ['asset.json', REGISTRATION_MARKER].includes(file.path) ||
+        (Object.hasOwn(next.files, file.path) && next.files[file.path].sha256 === file.after)
+    if (seen.has(spelling) || !validOutput) {
       throw new Error(`등록 일지의 파일 위치를 확인하세요: ${file.path}`)
     }
     seen.add(spelling)
@@ -805,6 +824,9 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     const retained = `${work}/originals/rollback-${index}`
     const selectedArchive = (token: string) => `${work}/originals/selected-${index}-${token}`
     const stagedFile = registrationPath(game, staged).stat
+    if (removed && (stagedFile || file.rollbackMove || file.externalRollback)) {
+      throw new Error(`삭제한 방 그림의 복원 위치를 확인하세요: ${target}`)
+    }
     const originalSave = committed ? undefined : recoverOriginalCapture(game, path, journal, file, backup)
     const savedRollback = committed ? undefined : capturePath(game, retained, file.rollbackMove)
     let editorSave: string | undefined
@@ -884,7 +906,8 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
       const resolved = resolve(decision)
       if (resolved) return resolved
     }
-    const unexpected = committed ? !ours : current.stat && !ours && !original
+    const published = removed ? !current.stat : ours
+    const unexpected = committed ? !published : current.stat && !ours && !original
     const changedOutput = ours && registrationHash(game, target) !== file.after
     const changedBackup = previous.stat && registrationHash(game, backup) !== file.before
     const currentAt = current.stat ? target : editorSave
@@ -915,7 +938,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     }
     const unexpectedCurrent = originalSave ? current.stat && !sameFile(current.stat, file.externalOriginal)
       : (current.stat && !ours && !original) || (file.original && !previous.stat && !original)
-    if (committed ? !ours || (file.original && !previous.stat) : unexpectedCurrent) {
+    if (committed ? !published || (file.original && !previous.stat) : unexpectedCurrent) {
       const external = originalSave ?? editorSave
       throw new Error(`현재 파일과 보관 위치를 확인하세요: ${target}, ${backup}${external ? ', ' + external : ''}`)
     }
@@ -939,7 +962,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
         }
         continue
       }
-      if (ours) {
+      if (ours && file.after !== null) {
         const stagedFile = registrationPath(game, staged).stat
         if (!stagedFile || !sameFile(current.stat, stagedFile)) throw new Error(`복원 중 파일이 바뀌었습니다: ${target}`)
         checkHash(game, target, file.after)

@@ -1,6 +1,6 @@
 // The room stage must match godot/addons/workbench_play/map.gd pixel for pixel (tests/e2e/room-light.spec.ts).
 import rules from './roomLightRules.json'
-import type { MapPicture } from './map'
+import { roomPictureOrder, type MapPicture } from './map'
 import type { PropLight } from './prop'
 import { compositeRoomImage, roomImage, type RoomImage } from './roomGround'
 import type { RoomPictureImage } from './room'
@@ -146,7 +146,7 @@ export function roomLitPreview(shaded: RoomImage, ground: RoomImage, map: RoomSh
   const quarter = map.view === 'quarter'
   const lights = quarter ? roomLights(sprites) : []
   const brightness = quarter ? map.brightness ?? 100 : 100
-  const pictures = [...map.pictures ?? []].sort((a, b) => a.order - b.order)
+  const pictures = roomPictureOrder(map.pictures ?? [])
   const back = pictures.some(({ layer, id }) => layer === 'back' && sources && Object.hasOwn(sources, id))
   let image = roomImage(width, height)
   function drawPictures(layer: MapPicture['layer']) {
