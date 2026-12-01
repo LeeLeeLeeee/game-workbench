@@ -25,3 +25,23 @@ it.each([
   expect(ctx.imageSmoothingEnabled).toBe(false)
   expect(ctx.restore).toHaveBeenCalledTimes(1)
 })
+
+it('samples a smooth sheet at its game size', () => {
+  const game = { clearRect: vi.fn(), save: vi.fn(), restore: vi.fn(), translate: vi.fn(), drawImage: vi.fn(), imageSmoothingEnabled: false }
+  vi.stubGlobal('OffscreenCanvas', class {
+    constructor(readonly width: number, readonly height: number) {}
+    getContext() { return game }
+  })
+  try {
+    const ctx = { save: vi.fn(), restore: vi.fn(), drawImage: vi.fn(), canvas: { width: 128, height: 128 },
+      getTransform: () => ({ a: 2, d: 2, e: 0, f: 0 }) }
+    const smooth = { ...effect, sheet: { ...effect.sheet, frameWidth: 72, frameHeight: 64, display: 'smooth', resolution: 2.5 } } as const
+    const sheet = {} as ImageBitmap
+    drawEffect(ctx as unknown as CanvasRenderingContext2D, smooth, 0, { x: 4, y: 8 },
+      { seed: 0, scale: 1, flip: false, targetColors: [], sheet })
+    expect(game.drawImage).toHaveBeenCalledExactlyOnceWith(sheet, 0, 0, 72, 64, 0, 0, expect.closeTo(28.8), expect.closeTo(25.6))
+    expect(game.imageSmoothingEnabled).toBe(true)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
