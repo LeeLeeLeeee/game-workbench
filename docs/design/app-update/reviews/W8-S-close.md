@@ -1,0 +1,18 @@
+닫는 확인 · 안 고쳐짐 0건, 새 P1 0건, 새 P2 0건
+
+## 기존 지적
+
+| 지적 | 판정 | 확인 근거 |
+|---|---|---|
+| Astra P1 · Opus P3-1 — 등록 기록 이전 뒤 작업 배치 덮어쓰기 | **고쳐짐** | ‘등록 기록 이전만’을 누른 뒤 제작 목록이나 등록 에셋 카드에서 방을 열면, 앱은 배치를 쓰기 전에 멈춘다. 회귀 시험은 등록 카드로 다시 열 때와 앱을 재시작한 뒤에도 작업 `placement.json`이 바이트 단위로 같은지 확인한다. 사용자가 ‘방 편집 열기’를 눌러야 작업 배치가 2판으로 바뀐다. [roomEditor.ts:241](/Users/iyeonghyeon/agent-lab/game-workbench-rev2/app/src/main/maker/roomEditor.ts:241) · [room-editor.spec.ts:586](/Users/iyeonghyeon/agent-lab/game-workbench-rev2/app/tests/e2e/room-editor.spec.ts:586) |
+| Astra P2-1 — 첫 화면의 통행 경고 누락 | **고쳐짐** | 방을 열면 기본 ‘놓기’ 화면의 등록 단추 옆에 갈 수 없는 칸 수와 좌표가 뜬다. 회귀 시험은 촛대가 계단을 막은 방에서 `출구에서 갈 수 없는 걸음 칸 1개 · (3, 2)`를 확인한다. 머리글은 72px로 고정되고 긴 경고는 최대 56px 안에서 스크롤되므로 편집 화면을 아래로 밀지 않는다. 배치는 CSS로 확인했다. [room-editor.spec.ts:1409](/Users/iyeonghyeon/agent-lab/game-workbench-rev2/app/tests/e2e/room-editor.spec.ts:1409) · [layout.css:5](/Users/iyeonghyeon/agent-lab/game-workbench-rev2/app/src/renderer/ui/layout.css:5) · [room.css:89](/Users/iyeonghyeon/agent-lab/game-workbench-rev2/app/src/renderer/assets/maker/room.css:89) |
+| Astra P2-2 — 평평한 방의 대각선 이동 오경고 | **고쳐짐** | 2판에서는 대각선으로만 닿는 칸도 갈 수 있다고 판정한다. 높이와 계단을 쓰는 3판에서는 상하좌우 경계를 검사하므로 막힌 모서리를 대각선으로 건너지 못한다. [heightGeometry.ts:94](/Users/iyeonghyeon/agent-lab/game-workbench-rev2/app/src/shared/maker/heightGeometry.ts:94) · [RoomEditor.tsx:290](/Users/iyeonghyeon/agent-lab/game-workbench-rev2/app/src/renderer/assets/maker/RoomEditor.tsx:290) |
+| Astra P2-3 — 작업 중인 게임을 목록에서 제거 | **고쳐짐** | 해당 게임에 대기·시작·실행 중인 에이전트 작업이 있으면 설정 화면과 메인 프로세스 모두 제거를 막는다. 회귀 시험은 화면에서 단추가 잠기고 IPC로 직접 요청해도 거부되며, 작업이 끝나면 다시 제거할 수 있는지 확인한다. 다만 앱이 비정상 종료된 뒤 살아남은 프로세스는 별도로 관리하므로, 그 복구 상황에서는 게임을 빼도 쓰기가 이어질 수 있다. [orchestrator.ts:289](/Users/iyeonghyeon/agent-lab/game-workbench-rev2/app/src/main/agents/orchestrator.ts:289) · [config.ts:251](/Users/iyeonghyeon/agent-lab/game-workbench-rev2/app/src/main/config.ts:251) · [runner.ts:517](/Users/iyeonghyeon/agent-lab/game-workbench-rev2/app/src/main/agents/runner.ts:517) · [agent-runner.spec.ts:165](/Users/iyeonghyeon/agent-lab/game-workbench-rev2/app/tests/e2e/agent-runner.spec.ts:165) |
+| Astra P2-4 · Opus P3-2 — Finder에서 비어 보이는 폴더로 새 게임 생성 불가 | **고쳐짐** | `.DS_Store`와 `._*` 일반 파일만 있으면 그 파일들을 보존한 채 게임을 만든다. 회귀 시험은 생성 뒤 메타데이터의 내용이 그대로인지 확인하고, 일반 문서가 든 폴더는 계속 거부하는지도 검사한다. [config.ts:225](/Users/iyeonghyeon/agent-lab/game-workbench-rev2/app/src/main/config.ts:225) · [game-production-settings.spec.ts:185](/Users/iyeonghyeon/agent-lab/game-workbench-rev2/app/tests/e2e/game-production-settings.spec.ts:185) |
+| Astra P3 — 게임 이름 저장 안내 오류 | **고쳐짐** | 설정 화면은 ‘이름 바꾸기’를 눌러야 목록 이름이 저장된다고 안내한다. 회귀 시험은 이름을 한 번 저장한 뒤 다른 이름을 입력만 하고 앱을 닫으면, 재시작 후 앞서 저장한 이름이 남는지 확인한다. [SettingsDialog.tsx:462](/Users/iyeonghyeon/agent-lab/game-workbench-rev2/app/src/renderer/settings/SettingsDialog.tsx:462) · [game-production-settings.spec.ts:206](/Users/iyeonghyeon/agent-lab/game-workbench-rev2/app/tests/e2e/game-production-settings.spec.ts:206) |
+
+## 확인한 동작
+
+- **직접 실행** — 두 커밋의 이동 판정 코드를 메모리에 불러 같은 3건을 실행했다. `61de6986`은 2건 통과·1건 실패로 2판 대각선 오경고가 재현됐다. `0cab6d95`는 3건 통과·실패 0건·건너뜀 0건이었다. 메인·렌더러 TypeScript 검사 2건도 통과했고 `git diff --check`에서 오류는 없었다.
+- **재실행 범위** — 읽기 전용 환경에서 Vitest가 임시 디렉터리를 만들지 못해 시험 본문은 0건 실행됐다. Electron E2E와 첫 화면의 픽셀 위치는 이번 검토에서 직접 재측정하지 않았다.
+- **제작 노트에 기록된 결과** — 관련 단위 시험 157건과 E2E 50건이 통과했고, 두 시험 묶음 모두 실패·건너뜀은 0건이었다. [W8-S-review.md:9](/Users/iyeonghyeon/agent-lab/game-workbench-rev2/docs/design/app-update/notes/W8-S-review.md:9)
