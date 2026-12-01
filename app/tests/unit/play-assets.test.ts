@@ -5,8 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEffect, createSkill, deleteEffect, duplicateEffect, importEffectSheet, listPlayAssets, saveEffect } from '../../src/main/assets/playAssets'
 import { listCharacters } from '../../src/main/assets/scan'
 import {
-  dustAt, effectDefinition, newEffectLayer, newSkill, parseEffect, parseSkill, playWindows, skillIssues, sparksAt, TEMPLATES, withEffectLayers, type EffectFile, type SheetSpec, type SkillFile
+  dustAt, effectDefinition, newEffectLayer, newSkill, parseEffect, parseSkill, playWindows, skillIssues, sparksAt, TEMPLATES, withDelivery, withEffectLayers, type EffectFile, type SheetSpec, type SkillFile
 } from '../../src/shared/playAssets'
+
+import { DEFAULT_DELIVERY } from '../../src/shared/arena'
+import { DEFAULT_COMBAT } from '../../src/shared/combat'
 
 const ring: EffectFile = { version: 1, id: 'ring-1', name: '고리', description: '', ...TEMPLATES.ring }
 const dust: EffectFile = { version: 1, id: 'dust-1', name: '먼지', description: '', ...TEMPLATES.dust }
@@ -23,6 +26,19 @@ describe('effect and skill files', () => {
     const skill = newSkill('skill-1', '내려찍기', 'slime', 'attack', 8, 4)
     expect(parseSkill(skill).ok).toBe(true)
     expect(parseSkill({ ...skill, activeStart: 6 }).ok).toBe(false) // activeStart ≤ hitFrame ≤ activeEnd
+  })
+
+  it('resets delivery on a v2 way change and keeps values for the same way or a v1 conversion', () => {
+    const legacy = newSkill('skill-1', 's', 'bat', 'attack', 8, 4)
+    const settings = { ...DEFAULT_DELIVERY, kind: 'area' as const, radius: 42, lifetimeMs: 40 }
+    const v1 = { ...legacy, combat: { ...DEFAULT_COMBAT, stunMs: 720, delivery: settings } }
+    const area = withDelivery(v1, 'area')
+    const areaFields = { kind: 'area', radius: 42, lifetimeMs: 40 }
+    expect(area.combat?.delivery).toEqual(areaFields)
+    expect(withDelivery(area, 'area').combat?.delivery).toEqual(areaFields)
+    expect(withDelivery(area, 'projectile').combat).toMatchObject({
+      stunMs: 720, delivery: { kind: 'projectile', speed: 160, radius: 6, lifetimeMs: 1600, pierce: false }
+    })
   })
 
   it('reports missing effects, wrong attach points, frames beyond the motion and hit-only effects before contact', () => {

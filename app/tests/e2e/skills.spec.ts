@@ -1247,3 +1247,95 @@ test('새 스킬의 처음 열리는 시험 배치는 네 공격 방식의 판�
   }
   await form.getByRole('button', { name: '그만두기' }).click()
 })
+
+test('saves delivery settings when creating and editing skills', async () => {
+  await menu('스킬·이펙트').click()
+  const skills = join(game, 'assets/skills')
+  const updateNumber = async (scope: Locator, name: string, value: string): Promise<void> => {
+    const field = scope.getByRole('spinbutton', { name, exact: true })
+    await field.fill(value)
+    await field.press('Enter')
+  }
+  for (const [kind, way, label, initial, edited, expected] of [
+    ['projectile', '날려서 맞힘', '투사체 속도 (px/s)', '225', '310', { delivery: { kind: 'projectile', speed: 310, pierce: false, radius: 21 } }],
+    ['area', '바닥에 깔림', '범위 유지 시간 (ms)', '720', '940', { delivery: { kind: 'area', lifetimeMs: 940, radius: 55 } }],
+    ['dash', '돌진해서 때림', '돌진 거리 (px)', '62', '85', { delivery: { kind: 'dash' }, dashDistance: 85 }]
+  ] as const) {
+    await page.getByRole('button', { name: '새 스킬', exact: true }).click()
+    const form = page.getByRole('main', { name: '새 스킬' })
+    const name = `공격 방식 시험 ${kind}`
+    await form.getByRole('radio', { name: new RegExp(way) }).click()
+    await form.getByLabel('새 스킬 캐릭터').selectOption('lava_shaman')
+    await updateNumber(form, label, initial)
+    const radius = kind === 'projectile' ? ['14', '21'] : kind === 'area' ? ['40', '55'] : null
+    if (radius) await updateNumber(form, '판정 반경 (px)', radius[0])
+    if (kind === 'projectile') await form.getByRole('checkbox', { name: '투사체 관통' }).check()
+    await form.getByLabel('새 스킬 이름').fill(name)
+    await form.getByRole('button', { name: '스킬 만들기', exact: true }).click()
+    await expect(sheet().getByRole('heading', { level: 1, name })).toBeVisible()
+    const file = readdirSync(skills).map((id) => join(skills, id, 'skill.json')).find((path) => read<SkillFile>(path).name === name)
+    if (!file) throw new Error(`Missing saved skill: ${name}`)
+    expect(read<SkillFile>(file).combat).toMatchObject(kind === 'dash' ? { delivery: { kind }, dashDistance: 62 }
+      : { delivery: kind === 'projectile' ? { kind, speed: 225, pierce: true, radius: 14 } : { kind, lifetimeMs: 720, radius: 40 } })
+    await sideTab('값')
+    const values = sheet().getByRole('region', { name: '값 직접 고치기' })
+    await values.getByRole('button', { name: /^기본/ }).click()
+    await expect(values.getByRole('spinbutton', { name: label, exact: true })).toHaveValue(initial)
+    await updateNumber(values, label, edited)
+    if (radius) {
+      await expect(values.getByRole('spinbutton', { name: '판정 반경 (px)' })).toHaveValue(radius[0])
+      await updateNumber(values, '판정 반경 (px)', radius[1])
+    }
+    if (kind === 'projectile') await values.getByRole('checkbox', { name: '투사체 관통' }).uncheck()
+    await expect.poll(() => read<SkillFile>(file).combat).toMatchObject(expected)
+    if (kind === 'area') {
+      await values.getByLabel('스킬 공격 방식').selectOption('projectile')
+      await expect.poll(() => read<SkillFile>(file).combat?.delivery).toEqual({
+        kind: 'projectile', speed: 160, radius: 6, lifetimeMs: 1600, pierce: false
+      })
+    }
+    if (kind === 'dash') {
+      await updateNumber(values, label, '0')
+      await expect.poll(() => read<SkillFile>(file).combat?.dashDistance).toBe(1)
+      await updateNumber(values, label, '85')
+      await expect.poll(() => read<SkillFile>(file).combat?.dashDistance).toBe(85)
+      await values.getByRole('button', { name: /^기본/ }).click()
+      await values.getByRole('button', { name: /^이동과 피격/ }).click()
+      await updateNumber(values.getByRole('region', { name: '이동과 피격' }), label, '0')
+      await expect.poll(() => read<SkillFile>(file).combat?.dashDistance).toBe(1)
+    }
+    await menu('스킬·이펙트').click()
+  }
+})
+
+test('warns when applying a proposal for a previous delivery kind', async () => {
+  const id = 'delivery-conflict'
+  const name = '공격 방식 충돌 시험'
+  const dir = join(game, 'assets/skills', id)
+  mkdirSync(dir)
+  const file = join(dir, 'skill.json')
+  const source = read<SkillFile>(join(SOURCE, 'assets/skills/lava-burst/skill.json'))
+  const projectile = withDelivery({ ...source, id, name }, 'projectile')
+  writeFileSync(file, JSON.stringify(skillDefinition(projectile)))
+  await menu('스킬·이펙트').click()
+  await page.getByRole('button', { name: new RegExp(name) }).first().click()
+  await sideTab('에이전트')
+  const refine = sheet().getByRole('region', { name: '에이전트와 다듬기' })
+  await request(refine, '에이전트에게 부탁할 것', '투사체 관통과 타격 정지 바꾸기', 41)
+  resultFor(id, 41, (bundle) => {
+    bundle.skill.combat = { ...bundle.skill.combat, delivery: { kind: 'projectile', speed: 160, radius: 6, lifetimeMs: 1600, pierce: true } }
+    bundle.skill.staging.hitstop = 135
+  }, '관통과 정지를 바꿈')
+
+  const confirm = sheet().getByRole('button', { name: '이 값으로 확정' })
+  await expect(confirm).toBeVisible()
+  await sideTab('값')
+  const values = sheet().getByRole('region', { name: '값 직접 고치기' })
+  await values.getByRole('button', { name: /^기본/ }).click()
+  await values.getByLabel('스킬 공격 방식').selectOption('melee')
+  await expect.poll(() => read<SkillFile>(file).combat?.delivery).toEqual({ kind: 'melee' })
+  await expect(sheet().getByRole('complementary', { name: '옆 패널' }).getByRole('alert')).toContainText('공격 방식 충돌')
+  await confirm.click()
+  await expect.poll(() => read<SkillFile>(file).staging.hitstop).toBe(135)
+  expect(read<SkillFile>(file).combat?.delivery).toEqual({ kind: 'melee' })
+})

@@ -11,7 +11,7 @@ import { usedWallNames, type RoomWallSets } from './roomWalls'
 
 export type RoomPlacement = EditableMap & {
   passCheck?: 'needed'; terrainEdits?: MapFix['terrain']; terrainMigratedFrom?: string; terrainMigrationCount?: number
-  unusedTilesets?: string[]; nextOrder?: number; wallPieceOverrides?: Point[]
+  unusedTilesets?: string[]; nextOrder?: number; wallPieceOverrides?: Point[]; propPassageMigrated?: true
 }
 
 export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight }
@@ -25,14 +25,14 @@ export type RoomItem = { kind: 'prop' | 'actor'; index: number }
 export interface MapMaterialBlocker { name: string; message: string; pending?: true }
 export interface RoomMaterialChange { kind: 'tileset' | 'wall' | 'prop'; name: string; displayName?: string; needsCheck?: true }
 
-export function roomMapMaterials(settings: MapSettings, room: Pick<RoomPlacement, 'tilesets' | 'walls' | 'unusedTilesets'>): MapSettings {
+export function roomMapMaterials(settings: MapSettings, room: Pick<RoomPlacement, 'tilesets' | 'walls' | 'unusedTilesets'> & { heightFaces?: string }): MapSettings {
   return {
     ...settings,
     tilesets: [...new Set([
       ...settings.tilesets.filter((name) => !room.unusedTilesets?.includes(name)),
       ...room.tilesets.map(({ name }) => name)
     ])],
-    wallSets: [...new Set([...(settings.wallSets ?? []), ...usedWallNames(room.walls)])]
+    wallSets: [...new Set([...(settings.wallSets ?? []), ...usedWallNames(room.walls, room.heightFaces)])]
   }
 }
 
@@ -49,6 +49,7 @@ export type RoomOpen = RoomSnapshot | { readOnly: string; originalPreview: strin
   { layoutChoice: { revision: string; madeVersion: number; installedVersion: number; madeSize?: Point; installedSize?: Point; installedProblem?: string } }
 
 export interface RoomSnapshot {
+  mapCompatibility?: import('./mapCompatibility').MapCompatibility
   revision: string
   settings: MapSettings
   placement: RoomPlacement
@@ -113,7 +114,7 @@ export function emptyRoom(source: RoomPlacement, size: Point): RoomPlacement {
   if (!fill) throw new Error('걸을 수 있는 지형이 필요합니다. 원래 방의 지형 통행을 먼저 정하세요.')
   const [cols, rows] = size
   const grid = <T>(value: T): T[][] => Array.from({ length: rows }, () => Array<T>(cols).fill(value))
-  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, ...map } = source
+  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, ...map } = source
   return writeMapOutput({
     ...withoutMapHeight(map), size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
     actors: [], feet: {}, exits: [], passEdits: [], missingTilesets: [], junctions: 0,

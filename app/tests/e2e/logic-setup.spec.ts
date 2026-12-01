@@ -52,6 +52,8 @@ test('with no scene the connection steps keep their own buttons', async () => {
   await install.click()
   await expect.poll(() => existsSync(join(game, 'addons/workbench_play/workbench_play.gd'))).toBe(true)
   await expect(steps.nth(1)).toContainText('넣음')
+  await expect(steps.nth(1).getByRole('status')).toContainText('Godot 편집기에서 이 게임을 열고 새 애드온과 소리 가져오기를 마치세요.')
+  await expect(steps.nth(1).getByRole('button', { name: 'Godot 편집기 열기' })).toBeVisible()
 
   // 03: confirming the wiring is on its row too; the 주 버튼 stays 새 검사 장면.
   const wired = steps.nth(2).getByRole('button', { name: '공격·피격·HP를 이었음', exact: true })

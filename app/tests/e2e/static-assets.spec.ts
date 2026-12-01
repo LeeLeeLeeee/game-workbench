@@ -3,6 +3,7 @@ import { MANUAL_AGENTS } from './agents-off'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PNG } from 'pngjs'
 import type { AppConfig } from '../../src/shared/types'
 
 const APP_DIR = join(__dirname, '../..')
@@ -18,6 +19,19 @@ test.beforeAll(async () => {
   for (const name of ['draft_cave_stone', 'draft_cave_tiles', 'draft_cave_arena', 'draft_cave_rock']) {
     cpSync(join(APP_DIR, '../examples/sprite-lab/assets/characters', name), join(assets, name), { recursive: true })
   }
+  const tiles = join(assets, 'draft_cave_tiles')
+  cpSync(join(tiles, 'tiles.png'), join(tiles, 'variants.png'))
+  const colors = new Set<string>()
+  for (const file of ['tiles.png', 'lower.png']) {
+    const { data } = PNG.sync.read(readFileSync(join(tiles, file)))
+    for (let index = 0; index < data.length; index += 4) {
+      if (data[index + 3]) colors.add(`#${data.subarray(index, index + 3).toString('hex')}`)
+    }
+  }
+  const manifest = join(tiles, 'asset.json')
+  writeFileSync(manifest, JSON.stringify({
+    ...JSON.parse(readFileSync(manifest, 'utf8')), palette: { file: null, colors: [...colors] }
+  }))
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Static Assets"\n')
   mkdirSync(join(game, '.workbench'))
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 12 }))
@@ -59,6 +73,12 @@ test('shows repeated materials, tile indices, map placements and prop collision 
       await page.screenshot({ path: testInfo.outputPath(`${name}-${width}.png`) })
     }
     if (kind === '맵') await expect(screen.getByRole('region', { name: '프롭' }).locator('li')).toHaveCount(4)
+    if (kind === '타일셋') {
+      await expect(screen.locator('.screen-head').getByText('자동 검사 모두 통과')).toBeVisible()
+      const checks = screen.getByRole('region', { name: '자동 검사' })
+      await expect(checks.getByText('크기', { exact: true })).toHaveCount(0)
+      await expect(checks.getByText('프레임 수', { exact: true })).toHaveCount(0)
+    }
     if (kind === '프롭') await expect(preview.locator('.static-collision')).toHaveCount(1)
     if (kind === '재질') {
       await expect(preview.locator('pattern')).toHaveCount(1)
@@ -87,4 +107,11 @@ test('an asset with no maker record opens a prefilled, editable new asset form',
   await expect(form.getByRole('textbox', { name: '보이는 이름' })).toHaveValue(title)
   await expect(id).toBeEditable()
   expect(readFileSync(file, 'utf8')).toBe(original)
+  await form.getByRole('textbox', { name: '설명', exact: true }).fill('A small cave rock')
+  const start = form.getByRole('button', { name: '만들기 시작', exact: true })
+  await expect(start).toBeDisabled()
+  await form.getByRole('button', { name: '기본 팔레트 만들기 (24색)', exact: true }).click()
+  await expect(form.getByText('기본 팔레트 24색을 palettes/workbench-24.gpl로 만들었습니다.', { exact: true })).toBeVisible()
+  await expect(form.getByText(/workbench-24\.gpl 24색/)).toBeVisible()
+  await expect(start).toBeEnabled()
 })

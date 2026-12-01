@@ -6,7 +6,7 @@ import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishA
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
-import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, mapRegistrationVersionProblem, readMapOutput, unsupportedMapVersion, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
+import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, mapRegistrationVersionProblem, readMapOutput, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
 import { addonApi } from '../gym/playAddon'
 import { ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
@@ -25,6 +25,7 @@ import { assertSafeSegment, resolveInside } from '../infra/pathGuard'
 import { readSettings } from '../workbench'
 import { readPaletteFile } from './palette'
 import { mapMaterialBlockers } from './mapAssetSources'
+import { readMapCompatibility } from './mapCompatibility'
 import { installedRoomMaterialChanges, roomMaterialsChangedMessage, roomPropNames, usedRoomMaterialRevisions, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { roomResources } from './roomResources'
@@ -84,8 +85,8 @@ function roomVersionProblem({ work, made, inGame }: ReturnType<typeof readRoomDa
   return unsupportedMapVersion(work) ?? unsupportedMapVersion(made) ?? unsupportedMapVersion(inGame)
 }
 
-function requireRegistrableRoom({ work, made, inGame }: ReturnType<typeof readRoomData>): void {
-  const problem = mapRegistrationVersionProblem(work) ?? mapRegistrationVersionProblem(made) ?? mapRegistrationVersionProblem(inGame)
+function requireRegistrableRoom(game: string, placement: RoomPlacement): void {
+  const problem = mapRegistrationVersionProblem(placement, readMapCompatibility(game))
   if (problem) throw new Error(problem)
 }
 
@@ -223,14 +224,17 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   // A maker folder can exist even when an imported v1 room has no material associations yet.
   const unlinkedLegacy = isRecord(inGame) && inGame.version === 1 && settings.tilesets.length === 0
   const fallback = readMapOutput(inGame ?? made, settings)
-  const oldWork = isRecord(work) && work.version === undefined && fallback?.version === 1
-    ? { ...fallback, ...work, version: 1 }
-    : source
+  const oldWork = work === undefined ? source : withV1MapDefaults(work, fallback)
   const map = readMapOutput(oldWork, settings, legacyExitCells)
   if (!map) throw new Error('방의 배치 파일을 읽을 수 없습니다.')
   const unusedTilesets = readUnusedTilesets(oldWork, map.version === 1 ? [] : map.tilesets)
   const resources = roomResources(game, settings, { ...map, tilesets: map.version === 1 ? [] : map.tilesets }, unusedTilesets)
-  let placement: RoomPlacement = writeMapOutput(map, roomFootprints(resources.props), resources.inferred)
+  const repairPropPassage = map.version !== 1 && isRecord(work) && typeof work.terrainMigratedFrom === 'string' &&
+    work.passCheck === 'needed' && work.propPassageMigrated !== true
+  const layoutForPassage = repairPropPassage
+    ? { ...map, props: map.props.map(({ pass, ...prop }) => pass === 'walk' ? prop : { ...prop, pass }) }
+    : map
+  let placement: RoomPlacement = writeMapOutput(layoutForPassage, roomFootprints(resources.props), resources.inferred)
   if (placement.view === 'quarter') {
     const requested = createMakeStore(game).readSpec(name)?.criteria.palette.colors
     if (requested?.length) placement.shadowPalette = requested
@@ -246,11 +250,12 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     if (!isRecord(fields)) throw new Error('옛 방에서 칠한 지형 칸을 읽을 수 없습니다.')
     placement = checkPlacement({ ...placement, ...fields }, settings, legacyExitCells)
   }
+  if (map.version === 1 || repairPropPassage) placement.propPassageMigrated = true
   if (map.version === 1 || (isRecord(source) && source.passCheck === 'needed')) placement.passCheck = 'needed'
   const unlinked = (unlinkedLegacy ? Object.keys(resources.tiles) : settings.tilesets)
     .filter((tile) => resources.tiles[tile] && !unusedTilesets.includes(tile) && !placement.tilesets.some((pair) => pair.name === tile))
   // Preserve the files covered by the registration approval until that approval is used.
-  const writesWork = !registrationMigration && (!hasSpec || work === undefined || map.version === 1)
+  const writesWork = !registrationMigration && (!hasSpec || work === undefined || map.version === 1 || repairPropPassage)
   if (writesWork && revision !== files.revision()) throw new Error(conflict)
   if (writesWork && !hasSpec) createRoomWork(game, files, name, settings, placement)
   else if (writesWork) writeJsonAtomic(files.placement, placement)
@@ -273,6 +278,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const snapshot: RoomSnapshot = {
     revision: openedRevision, settings, placement, registered: hasRoomRegistration(game, name),
     registrationMigration,
+    mapCompatibility: readMapCompatibility(game),
     characterReferenceHeight: roomCharacterReferenceHeight(game),
     changedMaterials: installedRoomMaterialChanges(game, name, settings),
     materialBlockers: mapMaterialBlockers(store, roomMapMaterials({
@@ -299,7 +305,9 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
 function sameRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
   const editable = ['terrain', 'terrains', 'props', 'tilesets', 'pass', 'passEdits', 'wallSets',
     'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed'] as const
-  return a.version === 2 && b.version === 2 && !b.passCheck && editable.every((key) => JSON.stringify(a[key]) === JSON.stringify(b[key])) &&
+  const heights = ['heightStep', 'heights', 'stairs', 'heightFaces'] as const
+  return a.version === b.version && !b.passCheck && editable.every((key) => equal(a[key], b[key])) &&
+    (b.version !== 3 || heights.every((key) => equal(a[key], b[key]))) &&
     (a.brightness ?? 100) === (b.brightness ?? 100)
 }
 
@@ -932,17 +940,18 @@ export function publishRoom(game: string, name: string, revision: string, readLe
   try {
     const files = roomFiles(game, name)
     const { room, materialRevisions, installedShadowPalette } = inRoom(game, files, () => {
-      requireRegistrableRoom(readRoomData(files))
+      requireSupportedRoom(readRoomData(files))
       return openRoomLocked(game, name, files, readLegacyPaint, undefined, revision)
     })
     if (room.revision !== revision) throw new Error(conflict)
+    requireRegistrableRoom(game, room.placement)
     const state = readRegistration(game, files.maker, name, files.registered)
     const existing = registrationPreview(game, name)
     if ('reason' in state || existing?.state === 'recovery-needed') {
       return roomRegistrationReview(existing, 'existing', revision)
     }
     if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
-    const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, ...data } = room.placement
+    const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, ...data } = room.placement
     if (passCheck) throw new Error('지형의 통행을 먼저 확인하세요.')
     if (room.registered && state.state === 'none') {
       return roomRegistrationReview({ state: 'blocked', dir: files.registered, files: [] }, 'existing', revision,
@@ -1001,8 +1010,8 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     }
 
     const prepared = inRoom(game, files, () => {
-      requireRegistrableRoom(readRoomData(files))
       if (revision !== files.revision()) throw new Error(conflict)
+      requireRegistrableRoom(game, room.placement)
       const now = new Date().toISOString()
       const view = getMake(store, name, now)
       const status = store.readStatus(name)
@@ -1144,7 +1153,7 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
     return inRoom(game, files, () => {
       const { room } = openRoomLocked(game, name, files, undefined, undefined, revision)
       if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
-      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, ...map } = room.placement
+      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, ...map } = room.placement
       const usedWalls = usedWallNames(map.walls)
       if (map.version === 3) usedWalls.add(map.heightFaces)
       const heightProblem = roomHeightProblem(map, roomFootprints(room.props), room.wallSets)

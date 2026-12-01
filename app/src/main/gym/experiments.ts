@@ -6,7 +6,7 @@ import {
   adoptBlock, attemptState, attemptSummary, ATTEMPT_ID, checkResult, EXPERIMENT_ID, experimentState, inputHashSource, parseBundle, parseExperiment, proposalBase,
   type AgentStatus, type AttemptInput, type AttemptResult, type ExperimentFile, type ExperimentRequest, type ExperimentNote, type FileRef, type StagingStart
 } from '../../shared/experiments'
-import { canonical, mergeChanges, sameValue, type EffectFile, type PlayBundle } from '../../shared/playAssets'
+import { canonical, mergeSkillChanges, sameValue, skillEffectIds, type EffectFile, type PlayBundle } from '../../shared/playAssets'
 import type { AttemptView, ExperimentRow, ExperimentView, NewExperiment, PlaySaveResult, RunAfter } from '../../shared/types'
 import { createEffect, createSkill, deleteEffect, listPlayAssets, saveSkill } from '../assets/playAssets'
 import { soundFiles } from '../assets/sounds'
@@ -452,7 +452,10 @@ export function applyAttempt(game: string, repo: string, id: string, attempt: st
       return { ok: false, message }
     }
     if (bundle.skill.version === 1) return undo('결과의 스킬에서 공격 방식을 명시하고 v2로 저장하세요.')
+    const proposed = target && input ? mergeSkillChanges(input.skill, target, bundle.skill) : bundle.skill
+    const usedEffects = new Set(skillEffectIds(proposed))
     for (const effect of bundle.effects) {
+      if (!usedEffects.has(effect.id)) continue
       const current = assets.get(effect.id)
       if (current && canonical(current) === canonical(effect)) continue
       // An effect the proposal left as its input had it: the asset as it is now is kept.
@@ -467,7 +470,6 @@ export function applyAttempt(game: string, repo: string, id: string, attempt: st
       rename.set(effect.id, result.id)
       created.push(result.id)
     }
-    const proposed = target && input ? mergeChanges(input.skill, target, bundle.skill) : bundle.skill
     const skill = { ...proposed, effects: proposed.effects.map((item) => ({ ...item, effect: rename.get(item.effect) ?? item.effect })) }
     const delivery = skill.combat?.delivery
     if (delivery && 'bodyEffect' in delivery && delivery.bodyEffect && skill.combat) {

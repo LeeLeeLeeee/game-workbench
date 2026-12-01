@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { execFile } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -366,6 +366,130 @@ test('an actor that moves itself in its own _process gets its raised shadow and 
       expect(frame.casters, JSON.stringify(frame)).toContainEqual(frame.actor)
       expect(frame.lift + frame.height, JSON.stringify(frame)).toBe(0)
     }
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})
+
+for (const flat of [false, true]) {
+  test(`an actor the game frees (an enemy that dies) leaves the loader without script errors or stale entries${flat ? ', in a flat room without shadows' : ''} (W7-B0)`, async () => {
+    test.skip(!existsSync(godot), 'Godot executable is missing')
+    const fixture = join(app, 'tests/fixtures/height-room')
+    const game = mkdtempSync(join(tmpdir(), 'wb-actor-freed-'))
+    try {
+      writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Actor freed"\n')
+      cpSync(join(app, '../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
+      cpSync(join(app, 'tests/fixtures/actor-freed.gd'), join(game, 'actor-freed.gd'))
+      mkdirSync(join(game, 'room'))
+      const map = JSON.parse(readFileSync(join(fixture, 'map.json'), 'utf8'))
+      if (flat) {
+        // The same room as version 2: no heights, so no height step tidies the actor lists either (astra P3-4).
+        for (const key of ['heightStep', 'heights', 'stairs', 'heightFaces']) delete map[key]
+        map.version = 2
+      }
+      writeFileSync(join(game, 'room/map.json'), JSON.stringify(map))
+      writeFileSync(join(game, 'room/map-ground.png'), png(map.ground.size[0], map.ground.size[1], GROUND))
+      const { stdout, stderr } = await promisify(execFile)(godot, ['--headless', '--path', game, '--script', 'res://actor-freed.gd', '--',
+        'res://room', ...(flat ? ['flat'] : [])], { timeout: 30_000 })
+      expect(stderr).not.toMatch(/SCRIPT ERROR|Freed Object|previously freed|Cannot convert argument/)
+      expect(JSON.parse(stdout.split('RESULT ')[1])).toEqual({ opened: true, ghosts: 0, lifted: 0, actors: 0, shadow_nodes: 0, casters: 0 })
+    } finally {
+      rmSync(game, { recursive: true, force: true })
+    }
+  })
+}
+
+test('the loader lifts a picture with nodes of its own: the game\'s offset and position stay as set, and leaving the room puts it back (W7-B1 review)', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  const fixture = join(app, 'tests/fixtures/height-room')
+  const game = mkdtempSync(join(tmpdir(), 'wb-actor-offset-'))
+  try {
+    writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Actor offset"\n')
+    cpSync(join(app, '../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
+    cpSync(join(app, 'tests/fixtures/actor-offset.gd'), join(game, 'actor-offset.gd'))
+    mkdirSync(join(game, 'room'))
+    const map = JSON.parse(readFileSync(join(fixture, 'map.json'), 'utf8'))
+    cpSync(join(fixture, 'map.json'), join(game, 'room/map.json'))
+    writeFileSync(join(game, 'room/map-ground.png'), png(map.ground.size[0], map.ground.size[1], GROUND))
+    const { stdout, stderr } = await promisify(execFile)(godot, ['--headless', '--path', game, '--script', 'res://actor-offset.gd', '--',
+      'res://room'], { timeout: 30_000 })
+    expect(stderr).not.toMatch(/SCRIPT ERROR/)
+    const got = JSON.parse(stdout.split('RESULT ')[1])
+    expect(got.opened).toBe(true)
+    // Cell (7, 5) is one step (16px) up: the feet are drawn 16px up and the picture sorts 8px down.
+    const [first, motion, nudged, ground] = got.rows
+    expect(first).toEqual([-10 - 16, 8, [0, 0], [0, -10]])
+    expect(motion).toEqual([-20 - 16, 8, [0, 0], [0, -20]])
+    expect(nudged).toEqual([-20 - 16, 8, [2, 0], [0, -20]])
+    expect(ground).toEqual([-34, 0, [2, 0], [0, -34]])
+    expect(got.backParent).toBe(true)
+    expect(got.back).toEqual([[2, 0], [0, -34]])
+    expect(got.loaderNodes).toBe(1)
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})
+
+test('next_step walks an actor up and down the raised floor by a stair, never through a closed cell edge (W7-B5)', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  const fixture = join(app, 'tests/fixtures/height-room')
+  const game = mkdtempSync(join(tmpdir(), 'wb-next-step-'))
+  try {
+    writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Next step"\n')
+    cpSync(join(app, '../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
+    cpSync(join(app, 'tests/fixtures/next-step.gd'), join(game, 'next-step.gd'))
+    mkdirSync(join(game, 'room'))
+    const map = JSON.parse(readFileSync(join(fixture, 'map.json'), 'utf8'))
+    cpSync(join(fixture, 'map.json'), join(game, 'room/map.json'))
+    writeFileSync(join(game, 'room/map-ground.png'), png(map.ground.size[0], map.ground.size[1], GROUND))
+    const { stdout, stderr } = await promisify(execFile)(godot, ['--headless', '--path', game, '--script', 'res://next-step.gd', '--',
+      'res://room'], { timeout: 30_000 })
+    expect(stderr).not.toMatch(/SCRIPT ERROR/)
+    const got = JSON.parse(stdout.split('RESULT ')[1])
+    expect(got.opened).toBe(true)
+    const stairs = map.stairs.map(({ cell }: { cell: number[] }) => cell.join())
+    for (const way of [got.up, got.down]) {
+      expect(way.reached).toBe(true)
+      expect(way.open).toBe(true)
+      expect(way.cells.some((cell: number[]) => stairs.includes(cell.join())), JSON.stringify(way.cells)).toBe(true)
+    }
+    expect(got.lone).toEqual({ next: true, open: false })
+    expect(got.first).toBe(true)
+    expect(got.searches).toBe(1)
+    expect(got.corner.reached).toBe(true)
+    expect(got.corner.open).toBe(true)
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})
+
+test('a room the loader cannot open says why in Korean: a missing ground picture, or one Godot has not imported (W7-B012 close P3-1)', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  const game = makeRoom({})
+  try {
+    // Imported once: a .import file and its .ctex under .godot/imported.
+    await promisify(execFile)(godot, ['--headless', '--editor', '--path', game, '--import'], { timeout: 60_000 })
+    const imported = join(game, '.godot/imported')
+    // The .ctex is gone (the game ran before Godot imported the new picture): the loader reads the PNG itself.
+    for (const name of readdirSync(imported)) if (name.startsWith('map-ground.png')) rmSync(join(imported, name))
+    const notImported = await check(game, { heights: [], moves: [], segments: [] })
+    expect(notImported.opened).toBe(true)
+    // No picture at all: the room is refused and problems says what to do.
+    rmSync(join(game, 'room/map-ground.png'))
+    rmSync(join(game, 'room/map-ground.png.import'), { force: true })
+    writeFileSync(join(game, 'problems.gd'), [
+      'extends SceneTree',
+      'func _initialize() -> void:',
+      '\tvar room = load("res://addons/workbench_play/map.gd").new()',
+      '\troot.add_child(room)',
+      '\tprint("RESULT " + JSON.stringify({"opened": room.open("res://room"), "problems": room.problems}))',
+      '\tquit()',
+    ].join('\n'))
+    const { stdout } = await promisify(execFile)(godot, ['--headless', '--path', game, '--script', 'res://problems.gd'], { timeout: 30_000 })
+    const got = JSON.parse(stdout.split('RESULT ')[1])
+    expect(got.opened).toBe(false)
+    expect(got.problems.join('\n')).toContain('바닥 그림')
+    expect(got.problems.join('\n')).toContain('가져오기')
   } finally {
     rmSync(game, { recursive: true, force: true })
   }

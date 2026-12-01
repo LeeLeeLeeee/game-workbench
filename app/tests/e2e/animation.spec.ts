@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
 import type { AppConfig } from '../../src/shared/types'
 import { agentTargetKey, type AgentRunView } from '../../src/shared/agents'
+import type { WorkbenchApi } from '../../src/shared/contracts/api'
 import { IPC } from '../../src/shared/ipc'
 
 const APP = join(__dirname, '../..')
@@ -434,4 +435,37 @@ test('등록 에셋: the request form keeps its 기준, its words and the focus;
   await expect(head.getByRole('button', { name: '제작 요청 만들기', exact: true })).toBeDisabled()
   await expect(head.locator('.screen-head-status')).toContainText('attack는 이미 있음')
   await page.keyboard.press('Escape')
+})
+
+test('할 일 retries an Aseprite failure without a correction and keeps the working draft', async () => {
+  const made = await page.evaluate(() => {
+    const { wb } = window as unknown as { wb: WorkbenchApi }
+    return wb.animationCreate('animation', 'hero', { motion: 'toolcheck', sourceMotion: 'base', sourceFrame: 0,
+      frameCount: 4, durationMs: 100, loop: true, route: 'sheet', direction: '기준 방향', brief: '제자리 동작' })
+  })
+  if (!made.ok) throw new Error(made.message)
+  const animations = join(game, 'art/make/.animations')
+  const assetRoot = join(animations, readdirSync(animations).find((hash) => existsSync(join(animations, hash, made.id)))!)
+  const failed = join(assetRoot, made.id)
+  const draft = Buffer.from('작업 중인 동작 파일')
+  writeFileSync(join(failed, 'draft.aseprite'), draft)
+  writeFileSync(join(failed, 'status.json'), JSON.stringify({ state: 'failed', cause: 'tool', message: 'Aseprite exit=-15' }))
+
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
+  const stopped = page.getByRole('complementary', { name: '할 일 목록' }).getByRole('region', { name: '멈춘 것' })
+  const bundle = stopped.getByRole('button', { name: /테스트 기사 · 새 동작 \d+개/ })
+  const row = stopped.getByRole('button', { name: /^(테스트 기사 · )?toolcheck/ })
+  await expect(bundle.or(row).first()).toBeVisible()
+  if (await bundle.isVisible() && await bundle.getAttribute('aria-expanded') === 'false') await bundle.click()
+  await expect(row).toContainText('Aseprite 저장 또는 내보내기에 실패했습니다 · Aseprite를 확인한 뒤 다시 요청하세요')
+  await row.click()
+  const retry = page.getByRole('region', { name: '다시 요청', exact: true })
+  await expect(retry.getByLabel('고칠 점 (선택)', { exact: true })).toHaveValue('')
+  await retry.getByRole('button', { name: '현재 작업으로 재시도', exact: true }).click()
+
+  const superseded = join(failed, 'superseded.json')
+  await expect.poll(() => existsSync(superseded)).toBe(true)
+  const next = (JSON.parse(readFileSync(superseded, 'utf8')) as { id: string }).id
+  expect(readFileSync(join(assetRoot, next, 'draft.aseprite'))).toEqual(draft)
+  expect(readFileSync(join(assetRoot, next, 'request.md'), 'utf8')).toContain('현재 작업 파일이 있으면 그대로 사용해 재시도하세요')
 })

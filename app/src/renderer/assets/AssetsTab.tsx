@@ -12,7 +12,7 @@ import { useAssetOverview } from './home/AssetsHome'
 import type { NewAssetSeed } from './home/NewAsset'
 import { NewRoomForm, RoomEditor, type RoomAssetRequest } from './maker/RoomEditor'
 import { useSheetBitmap } from './sprite'
-import { AutoChecks } from './player/AutoChecks'
+import { AutoChecks, visibleAssetChecks } from './player/AutoChecks'
 import { NONE, highlightPixels, type Highlight } from './player/highlight'
 import { LightCard } from './player/LightCard'
 import { PaletteCard } from './player/PaletteCard'
@@ -141,8 +141,8 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, registrat
 }
 
 /** A failing check's words for the 상태 한 줄: how many fail across the asset, then the first one. */
-function checkStatus(motions: MotionView[]): ScreenStatus | null {
-  const failing = motions.flatMap((m) => m.checks.filter((c) => c.status === 'fail'))
+function checkStatus(checks: MotionView['checks']): ScreenStatus | null {
+  const failing = checks.filter((c) => c.status === 'fail')
   if (failing.length === 0) return null
   return { word: `자동 검사 실패 ${failing.length}`, rest: `${failing[0].label} · ${failing[0].detail}` }
 }
@@ -497,11 +497,12 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     </ReviewListContext.Provider>
   }
 
+  const checks = motions.flatMap((motion) => visibleAssetChecks(motion, isCharacter))
   const status: ScreenStatus = registrationMigrated ? { word: '등록 기록을 옮겼습니다',
     rest: isMap ? '방 편집을 열어 방을 고치고 다시 넣을 수 있습니다' : '이 화면에서 게임에 들어간 파일을 확인하세요', live: true, wrap: true }
     : isCharacter && toReview.length > 0 ? { word: '내 차례', rest: `다음: 새 동작 확인 · ${toReview.map((j) => j.spec.motion).join(', ')}` }
-    : checkStatus(motions) ?? (isCharacter && motions.every((m) => m.sheet.frameCount === 1) ? { word: '기준 그림만', rest: '다음: 애니메이션 만들기' }
-      : { word: '게임에 넣음', rest: motions.every((m) => m.checks.every((c) => c.status === 'pass')) ? '자동 검사 모두 통과' : '자동 검사 통과 · 확인할 줄 있음' })
+    : checkStatus(checks) ?? (isCharacter && motions.every((m) => m.sheet.frameCount === 1) ? { word: '기준 그림만', rest: '다음: 애니메이션 만들기' }
+      : { word: '게임에 넣음', rest: checks.every((c) => c.status === 'pass') ? '자동 검사 모두 통과' : '자동 검사 통과 · 확인할 줄 있음' })
   const head = (override?: { status: ScreenStatus; primary: ReactNode }): ReactNode => <ScreenHeader back={back} title={title} meta={`${kindLabel} · ${character.summary}`}
     status={override?.status ?? (mapGuide ? { ...status, wrap: true, rest: <>{status.rest} · <span>{mapGuide}</span></> } : status)} more={more}
     actions={<>

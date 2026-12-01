@@ -71,19 +71,20 @@ def test_an_edit_in_aseprite_becomes_a_patch(char_dir, tmp_path):
     assert len(read(out / "patches.json")["patches"]) == 1
 
 
-def test_without_the_cli_base_png_is_03_plus_patches(char_dir, monkeypatch):
-    img = cleaned(char_dir)
-    monkeypatch.setattr(touch.aseprite_io, "available", lambda _: False)
-    (char_dir / "04-touch").mkdir()
-    (char_dir / "04-touch" / "patches.json").write_text(json.dumps({"patches": [
-        {"x": 30, "y": 20, "before": "#{:02x}{:02x}{:02x}".format(*img[20, 30, :3]), "after": ".", "reason": "test"}]}))
-    assert touch.run(char_dir) == 0
-    base = np.array(Image.open(char_dir / "04-touch" / "base.png"))
-    assert base[20, 30, 3] == 0 and (base != img).any(-1).sum() == 1
-    assert not (char_dir / "04-touch" / "base.aseprite").exists()
-    c = checks(char_dir)["aseprite"]
-    assert c["ok"] and "CLI가 없어" in c["detail"]
-    assert {"palette", "outline2px", "orphans", "outlineGaps", "patches", "hints"} <= set(checks(char_dir))
+def test_without_aseprite_touch_records_tool_failure_before_writing_picture(char_dir, monkeypatch):
+    cleaned(char_dir)
+    monkeypatch.setattr(touch.aseprite_io, "host", lambda _: None)
+    monkeypatch.setattr(touch.aseprite_io, "binary", lambda: None)
+    out = char_dir / "04-touch"
+    out.mkdir()
+    patches = out / "patches.json"
+    patches.write_text('{"patches": []}')
+    assert touch.run(char_dir) == 1
+    assert patches.read_text() == '{"patches": []}'
+    assert not any((out / name).exists() for name in ("base.png", "base.aseprite", "touch.json"))
+    step = touch.status.read_status(char_dir)["steps"][touch.STEP]
+    assert step["state"] == "failed" and step["cause"] == "tool"
+    assert "Aseprite" in checks(char_dir)["aseprite"]["detail"]
 
 
 def test_read_prints_cell_colours_of_03_plus_patches_and_changes_nothing(char_dir):
@@ -145,8 +146,7 @@ def test_replace_records_both_colours_in_one_region_through_agent_wrapper(char_d
     assert read(pf)["patches"] == [existing]
 
 
-def test_replace_undo_is_compact_and_keeps_original_target_and_later_edit(char_dir, monkeypatch):
-    monkeypatch.setattr(touch.aseprite_io, "available", lambda _: False)
+def test_replace_undo_is_compact_and_keeps_original_target_and_later_edit(char_dir, touch_roundtrip):
     small = cleaned(char_dir)
     before, after = touch.colour(small[21, 31]), touch.colour(small[20, 30])
     img = np.tile(small[20:40, 30:50], (8, 8, 1))
@@ -186,32 +186,112 @@ def test_replace_and_undo_require_an_open_touch_stage(char_dir, state):
     assert pf.read_bytes() == saved
 
 
-def test_failed_save_can_retry_without_changing_prior_pixels(char_dir, monkeypatch):
+@pytest.mark.parametrize("operation", ["save", "export", "read-edits"])
+@pytest.mark.parametrize("failures", [1, 2])
+def test_retries_aseprite_io_and_preserves_pixels(char_dir, monkeypatch, operation, failures):
     img = cleaned(char_dir)
     pixel = char_dir / "02-pixel" / "pixel.png"
     pixel.parent.mkdir(exist_ok=True)
     Image.fromarray(img).save(pixel)
     prior = [pixel, char_dir / "03-clean" / "clean.png"]
     before = [file.read_bytes() for file in prior]
+    out = char_dir / "04-touch"
+    ase = out / "base.aseprite"
+    error = out / "aseprite-error.json"
+    affected_calls, remaining_failures = 0, 0
+
+    def maybe_fail(phase):
+        nonlocal affected_calls, remaining_failures
+        if phase != operation:
+            return
+        affected_calls += 1
+        if remaining_failures:
+            remaining_failures -= 1
+            raise OSError(f"{phase}: exit=-6, LaunchServices denied")
+
+    def build(file, image, _colors):
+        Image.fromarray(image).save(file, format="PNG")
+        maybe_fail("save")
+
+    def export(file):
+        maybe_fail("read-edits" if file == ase else "export")
+        return touch.load_rgba(file)
+
     monkeypatch.setattr(touch.aseprite_io, "available", lambda _: True)
-    def fail(*args):
-        raise OSError("exit=-6: LaunchServices denied")
-    monkeypatch.setattr(touch, "build", fail)
+    monkeypatch.setattr(touch, "build", build)
+    monkeypatch.setattr(touch, "export", export)
+    assert touch.run(char_dir) == 0
+    drawing = img.copy()
+    drawing[25, 35] = (255, 0, 0, 255)
+    Image.fromarray(drawing).save(ase, format="PNG")
+    work = [ase, out / "base.png", out / "touch.json", out / "patches.json"]
+    checkpoint = [file.read_bytes() for file in work]
+
+    affected_calls, remaining_failures = 0, failures
+    touch.status.prepare(char_dir)
+    progress = touch.status.read_status(char_dir)
+    for step_id in ("01-design", "02-pixel", "03-clean"):
+        progress["steps"][step_id]["state"] = "done"
+    touch.status.save(char_dir, progress)
+    touch.status.start(char_dir, touch.STEP)
+    assert touch.run(char_dir) == (0 if failures == 1 else 1)
+    assert affected_calls == 2
+    step = touch.status.read_status(char_dir)["steps"][touch.STEP]
+    if failures == 2:
+        assert step["state"] == "failed" and step["cause"] == "tool"
+        assert "LaunchServices" in checks(char_dir)["aseprite"]["detail"]
+        assert not checks(char_dir)["aseprite"]["ok"]
+        assert read(error)["preserved"] == ["02-pixel", "03-clean"]
+        assert [file.read_bytes() for file in work] == checkpoint
+        write(char_dir / "decisions.json", {"version": 1, "char": char_dir.name, "decisions": [
+            {"id": "d1", "step": touch.STEP, "kind": "redo", "reason": "현재 손질 파일로 재시도",
+             "resumeTouch": True, "choice": None, "at": "2026-12-01T01:00:00Z"}
+        ]})
+        pending = touch.status.prepare(char_dir)
+        assert pending["handled"] == ["d1"] and pending["next"] == touch.STEP
+        assert [file.read_bytes() for file in work] == checkpoint
+        assert not list(out.glob("_attempt-*"))
+        touch.status.start(char_dir, touch.STEP)
+        assert touch.run(char_dir) == 0
+    else:
+        assert step["state"] == "running"
+
+    assert checks(char_dir)["aseprite"]["ok"] and not error.exists()
+    assert [file.read_bytes() for file in prior] == before
+    assert np.array_equal(touch.load_rgba(out / "base.png"), drawing)
+    assert [patch["after"] for patch in read(out / "patches.json")["patches"]] == ["#ff0000"]
+
+
+@pytest.mark.parametrize("mismatch", ["canvas", "pixels"])
+def test_bad_export_keeps_hand_edits(char_dir, touch_roundtrip, monkeypatch, mismatch):
+    img = cleaned(char_dir)
     assert touch.run(char_dir) == 0
     out = char_dir / "04-touch"
-    assert not checks(char_dir)["aseprite"]["ok"]
-    error = read(out / "aseprite-error.json")
-    assert "LaunchServices" in error["error"] and error["preserved"] == ["02-pixel", "03-clean"]
-    assert [file.read_bytes() for file in prior] == before
-    monkeypatch.setattr(touch, "build", lambda file, *_: file.write_bytes(b"aseprite"))
-    monkeypatch.setattr(touch, "export", lambda _: img.copy())
-    assert touch.run(char_dir) == 0
-    assert checks(char_dir)["aseprite"]["ok"] and not (out / "aseprite-error.json").exists()
-    assert [file.read_bytes() for file in prior] == before
-    assert np.array_equal(touch.load_rgba(out / "base.png"), img)
+    ase = out / "base.aseprite"
+    img[25, 35] = (255, 0, 0, 255)
+    Image.fromarray(img).save(ase, format="PNG")
+    work = [ase, out / "base.png", out / "touch.json", out / "patches.json"]
+    before = [p.read_bytes() for p in work]
+    staged_exports = []
+
+    def changed_export(file):
+        flat = touch.load_rgba(file)
+        if file == ase:
+            return flat
+        staged_exports.append(file)
+        if mismatch == "canvas":
+            return flat[1:]
+        flat[25, 35] = (0, 0, 0, 0)
+        return flat
+
+    monkeypatch.setattr(touch, "export", changed_export)
+    assert touch.run(char_dir) == 1
+    assert len(staged_exports) == 1
+    assert [p.read_bytes() for p in work] == before
+    assert touch.status.read_status(char_dir)["steps"][touch.STEP]["cause"] == "tool"
 
 
-def test_quality_warnings_and_review_images_read_coloured_keep_items(char_dir, monkeypatch):
+def test_quality_warnings_and_review_images_read_coloured_keep_items(char_dir, touch_roundtrip):
     spec = read(char_dir / "spec.json")
     colors = spec["criteria"]["palette"]["colors"]
     spec["criteria"]["mustKeep"] = ["tusk", {"text": "눈", "color": colors[1]}]
@@ -220,7 +300,6 @@ def test_quality_warnings_and_review_images_read_coloured_keep_items(char_dir, m
     manifest["specSha256"] = hashlib.sha256((char_dir / "spec.json").read_bytes()).hexdigest()
     write(char_dir / "requests" / "manifest.json", manifest)
     img = cleaned(char_dir)
-    monkeypatch.setattr(touch.aseprite_io, "available", lambda _: False)
     assert touch.run(char_dir) == 0
     got = checks(char_dir)
     for cid in ("clusters", "outlineMix", "valueRange", "thinParts", "outlineClumps", "strayPixels", "nearColours"):

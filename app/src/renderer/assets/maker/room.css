@@ -85,11 +85,14 @@
 .room-side { overflow: auto; }
 .room-props { flex: 1 0 100px; }
 
-.room-screen .screen-head { height: auto; min-height: 72px; padding-block: 8px; }
-.room-screen .screen-head-actions, .room-publish, .room-scene-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.room-screen .screen-head-actions { flex: 0 1 auto; justify-content: flex-end; }
-.room-publish { justify-content: flex-end; font-size: 12px; }
-.room-scene-actions { flex: none; padding: 6px 16px; border-bottom: 1px solid var(--graphite); font-size: 12px; }
+.room-screen .screen-head-status[data-wrap] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.room-screen .screen-head-actions, .room-publish, .room-scene-actions { display: flex; align-items: center; gap: 8px; }
+.room-screen .screen-head-actions { flex: 0 1 auto; min-width: 0; justify-content: flex-end; }
+.room-publish { min-width: 0; justify-content: flex-end; font-size: 12px; }
+.room-publish > button { flex: none; }
+.room-publish-notes { min-width: 0; max-width: min(36vw, 420px); max-height: 56px; overflow: auto; overflow-wrap: anywhere; }
+.room-publish-notes p { margin: 0; }
+.room-scene-actions { flex: none; flex-wrap: wrap; padding: 6px 16px; border-bottom: 1px solid var(--graphite); font-size: 12px; }
 .room-scene-actions h2 { font-size: inherit; margin: 0; }
 .room-create p { flex-basis: 100%; margin: 0; }
 .room-create small { display: block; margin-top: 4px; color: var(--fog); }

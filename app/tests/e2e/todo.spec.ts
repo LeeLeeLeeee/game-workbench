@@ -153,7 +153,10 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await app?.close()
+  if (app) {
+    await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 1 })
+    await app.close()
+  }
   if (root) rmSync(root, { recursive: true, force: true })
 })
 
@@ -318,6 +321,23 @@ test('a decision starts the agent and moves to the next item; keys 1/2, Enter an
   await expect.poll(() => decisions('beta_item').at(-1)).toMatchObject({ step: '04-touch', kind: 'confirm' })
   await expect(group('에이전트가 작업 중')).toContainText('beta_item')
   await expect(page.getByText('에이전트 2건 작업 중')).toBeVisible()
+  const quitWarning = await app.evaluate(({ app, dialog }) => {
+    const show = dialog.showMessageBoxSync
+    let warning: unknown
+    dialog.showMessageBoxSync = (...args: unknown[]) => {
+      warning = args.at(-1)
+      return 0
+    }
+    try {
+      app.quit()
+      return warning
+    } finally { dialog.showMessageBoxSync = show }
+  })
+  expect(quitWarning).toMatchObject({
+    message: '에이전트가 작업 중입니다.', detail: expect.stringContaining('2건'),
+    buttons: ['계속 작업', '앱 종료'], defaultId: 0
+  })
+  await expect(page.getByText('에이전트 2건 작업 중')).toBeVisible()
   await page.evaluate(async () => {
     const { wb } = globalThis as unknown as { wb: WorkbenchApi }
     await wb.agentRunStop({ kind: 'make', gameId: 'todo-game', char: 'beta_item' })
@@ -403,6 +423,10 @@ test('확정하고 게임에 넣기 registers the asset; when it cannot, the rea
 })
 
 test('one asset\'s animation requests fold into one row that opens to decide them one by one', async () => {
+  await page.evaluate(async (fake) => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    await wb.saveAgentSettings({ defaultAgent: 'claude', claudePath: fake, codexPath: fake, autoContinue: false, notify: false })
+  }, FAKE)
   const hero = join(game, 'assets/characters/hero')
   mkdirSync(hero, { recursive: true })
   const png = new PNG({ width: 4, height: 4 })
@@ -429,6 +453,15 @@ test('one asset\'s animation requests fold into one row that opens to decide the
   // A request to run shows the one-line run strip, not the big box.
   await expect(page.locator('.review-screen .agent-handoff.compact')).toBeVisible()
   await expect(page.locator('.review-screen .agent-handoff:not(.compact)')).toHaveCount(0)
+  const jump = group('멈춘 것').getByRole('button', { name: /^jump/ })
+  const original = await jump.getAttribute('data-key')
+  await page.getByLabel('고칠 점', { exact: true }).fill('착지 자세를 낮춰 주세요.')
+  await page.getByRole('region', { name: '다시 요청', exact: true }).getByRole('button', { name: '다시 요청' }).click()
+  await expect(title()).toHaveText('용사 · jump')
+  await expect(head()).toContainText('2번째 요청')
+  const selectedJump = jump.and(page.locator('[aria-current="true"]'))
+  await expect(selectedJump).toBeVisible()
+  await expect(selectedJump).not.toHaveAttribute('data-key', original!)
 })
 
 // T7 review P2-6, P3-2: the item picked before leaves the list; 다시 요청 on the item shown stays on that item.
@@ -531,4 +564,27 @@ test('a failed tileset finish shows the colours its material check misread, per 
   }))
   await expect(where).toHaveCount(0)
   await expect(finish.getByLabel('타일 연결 값', { exact: true })).not.toContainText('검사에 걸린')
+})
+
+test('retries an Aseprite tool failure with the current touch files from Todo', async () => {
+  await page.evaluate(async (fake) => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    await wb.saveAgentSettings({ defaultAgent: 'claude', claudePath: fake, codexPath: fake, autoContinue: false, notify: false })
+  }, FAKE)
+  const char = 'touch_retry_item'
+  await makeItem(char)
+  const touch = join(dir(char), '04-touch')
+  mkdirSync(touch, { recursive: true })
+  const edited = emptyAseprite()
+  writeFileSync(join(touch, 'base.aseprite'), edited)
+  writeFileSync(join(dir(char), 'status.json'), status(char, '04-touch', 'failed', '2026-12-01T00:00:00Z', {
+    cause: 'tool', message: 'Aseprite에서 내보내기에 실패했습니다.'
+  }))
+
+  await expect(group('멈춘 것')).toContainText('막힘 · Aseprite에서 내보내기에 실패했습니다.')
+  await group('멈춘 것').getByRole('button', { name: /touch_retry_item/ }).click()
+  await opened()
+  await head().getByRole('button', { name: '현재 손질 파일로 재시도', exact: true }).click()
+  await expect.poll(() => decisions(char)).toMatchObject([{ step: '04-touch', kind: 'redo', resumeTouch: true }])
+  expect(readFileSync(join(touch, 'base.aseprite'))).toEqual(edited)
 })

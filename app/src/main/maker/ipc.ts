@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
 import { execFile } from 'node:child_process'
 import type { AgentOrchestrator } from '../agents/orchestrator'
-import { finishMake } from './finish'
+import { finishMake, mapFinishCheck } from './finish'
 import { characterRegistrationReview, copyCharacterForRegistration, restoreCharacterBasis } from './characterRegistration'
 import { toolEnv } from '../agents/executable'
 import { applyPartMoves } from './partEdits'
@@ -18,6 +18,8 @@ import { createDefaultPalette, importPaletteFile, readPaletteFile } from './pale
 import { roomReadOnlyReason } from './roomEditor'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { listMapAssets, mapOutputMaterialBlockers } from './mapAssetSources'
+import { readMapCompatibility } from './mapCompatibility'
+import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { createMakeStore, makeDir } from './store'
 import { makerAsepriteFile } from '../assets/aseprite'
 import { registeredCharacterScales, registeredPropRooms } from '../assets/scan'
@@ -88,9 +90,22 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       mapMaterialBlockers: final?.id === '05-map' && (final.canConfirm || final.state === 'done')
         ? mapOutputMaterialBlockers(make, char, map) : []
     } : {}
+    let compatibilityWarning: string | undefined
+    let mapRegistrationProblem: string | undefined
+    if (map && final?.id === '05-map' && (final.canConfirm || final.state === 'done')) {
+      const check = mapFinishCheck(game, char)
+      mapRegistrationProblem = check.reason
+      compatibilityWarning = check.warning
+      if (!compatibilityWarning) {
+        try {
+          const output = make.readJson(char, 'map.json')
+          if (isRecord(output)) compatibilityWarning = mapCompatibilityWarning(output.version, readMapCompatibility(game))
+        } catch { /* The registration preview reports unreadable output. */ }
+      }
+    }
     const propRooms = view.spec.kind === 'prop' && view.spec.prop.view === 'quarter'
       && (final?.state === 'done' || final?.state === 'needs_review') ? registeredPropRooms(game, char) : undefined
-    return { ...view, ...materials, propRooms, canOpenAseprite, registration: registrationPreview(game, char, view),
+    return { ...view, ...materials, mapCompatibilityWarning: compatibilityWarning, mapRegistrationProblem, propRooms, canOpenAseprite, registration: registrationPreview(game, char, view),
       characterRegistration: characterRegistrationReview(game, view),
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char) }
   })
@@ -232,6 +247,10 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       }
     }
     const last = view?.job.steps.at(-1)?.id === step
+    if (last && view?.spec.kind === 'map') {
+      const { reason: problem } = mapFinishCheck(getGame(gameId).path, char)
+      if (problem) return { ok: false, problems: [{ field: step, message: problem }] }
+    }
     const result = confirmGate(store(gameId), char, step, now(), reason)
     if (!result.ok || !last) return thenAgent(gameId, char, result)
     // 확정하고 게임에 넣기: the last confirm also registers; if it could not even be recorded, the agent records it.

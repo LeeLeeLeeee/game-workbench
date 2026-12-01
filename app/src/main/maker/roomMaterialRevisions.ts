@@ -17,7 +17,7 @@ import { makeDisplayName } from './management'
 import { createMakeStore } from './store'
 
 type RoomProps = Partial<Pick<MapV2, 'props' | 'exits'>>
-type RoomMaterials = Pick<MapV2, 'tilesets' | 'walls'> & RoomProps & Partial<Pick<MapV2, 'view'>>
+type RoomMaterials = Pick<MapV2, 'tilesets' | 'walls'> & RoomProps & Partial<Pick<MapV2, 'view'>> & { heightFaces?: string }
 type Revisions = Record<string, string | null>
 export interface RoomMaterialRevisions { tilesets: Revisions; wallSets: Revisions; propLights?: Revisions }
 type Material = RoomMaterialChange
@@ -55,7 +55,7 @@ function propLightRevisions(room: RoomMaterials, read: (name: string) => string 
 export function usedRoomMaterialRevisions(room: RoomMaterials, revisions: RoomMaterialRevisions, props: Record<string, RoomPropImage>): RoomMaterialRevisions {
   return {
     tilesets: Object.fromEntries(room.tilesets.map(({ name }) => [name, revisions.tilesets[name] ?? null])),
-    wallSets: Object.fromEntries([...usedWallNames(room.walls)].map((name) => [name, revisions.wallSets[name] ?? null])),
+    wallSets: Object.fromEntries([...usedWallNames(room.walls, room.heightFaces)].map((name) => [name, revisions.wallSets[name] ?? null])),
     ...propLightRevisions(room, (name) => propLightHash(props[name]?.light))
   }
 }
@@ -99,7 +99,7 @@ function revision(game: string, { kind, name }: Material): string | null {
 export function captureRoomMaterialRevisions(game: string, room: RoomMaterials): RoomMaterialRevisions {
   return {
     tilesets: Object.fromEntries(room.tilesets.map(({ name }) => [name, revision(game, { kind: 'tileset', name })])),
-    wallSets: Object.fromEntries([...usedWallNames(room.walls)].map((name) => [name, revision(game, { kind: 'wall', name })])),
+    wallSets: Object.fromEntries([...usedWallNames(room.walls, room.heightFaces)].map((name) => [name, revision(game, { kind: 'wall', name })])),
     ...propLightRevisions(room, (name) => revision(game, { kind: 'prop', name }))
   }
 }
@@ -109,10 +109,13 @@ export const roomMaterialsChangedMessage = '재료가 다시 바뀌었습니다.
 export function verifyRoomOutputMaterials(game: string, map: RoomMaterials & { materialRevisions?: unknown }): RoomMaterialRevisions | undefined {
   const rendered = map.materialRevisions
   // Outputs made before the editor recorded render hashes have no baseline to carry forward.
-  if (rendered === undefined) return undefined
+  if (rendered === undefined) {
+    if (map.heightFaces) throw new Error(roomMaterialsChangedMessage)
+    return undefined
+  }
   const current = captureRoomMaterialRevisions(game, map)
-  // An older render did not record the lights it drew.
-  if (isRecord(rendered) && !Object.hasOwn(rendered, 'propLights')) delete current.propLights
+  // Older v2 renders can be registered without a light baseline.
+  if (!map.heightFaces && isRecord(rendered) && !Object.hasOwn(rendered, 'propLights')) delete current.propLights
   if (!isDeepStrictEqual(rendered, current)) throw new Error(roomMaterialsChangedMessage)
   return current
 }
@@ -134,7 +137,7 @@ export function changedRoomMaterials(game: string, room: RoomMaterials & { mater
   }
   return [
     ...changed('tileset', room.tilesets.map(({ name }) => name), baseline.tilesets),
-    ...changed('wall', usedWallNames(room.walls), baseline.wallSets),
+    ...changed('wall', usedWallNames(room.walls, room.heightFaces), baseline.wallSets),
     ...changed('prop', room.view === 'quarter' ? roomPropNames(room) : [], baseline.propLights)
   ]
 }
@@ -197,7 +200,7 @@ export function installedRoomMaterialChanges(game: string, name: string, setting
     if (!isMapSettings(installedSettings)) return []
     const map = readMapOutput(data, installedSettings, { allowDuplicateExitCells: true })
     if (!map) return []
-    if (record?.roomMaterials) return map.version === 2
+    if (record?.roomMaterials) return map.version !== 1
       ? changedRoomMaterials(game, { ...map, materialRevisions: record.roomMaterials })
         .map((material) => materialWithDisplayName(game, material)) : []
 
@@ -205,10 +208,10 @@ export function installedRoomMaterialChanges(game: string, name: string, setting
     const legacy = !record || record.revision === 1 ? legacyRegistration(game, maker, name, folder) : undefined
     const installedAt = legacy ? dateValue(legacy.updatedAt ?? legacy.at) : dateValue(record?.updatedAt)
     if (!Number.isFinite(installedAt)) return []
-    const tilesets = map.version === 2 ? map.tilesets.map(({ name }) => name) : settings.tilesets
+    const tilesets = map.version !== 1 ? map.tilesets.map(({ name }) => name) : settings.tilesets
     const materials: Material[] = [
       ...Array.from(new Set(tilesets), (name) => ({ kind: 'tileset' as const, name })),
-      ...(map.version === 2 ? Array.from(usedWallNames(map.walls), (name) => ({ kind: 'wall' as const, name })) : [])
+      ...(map.version !== 1 ? Array.from(usedWallNames(map.walls, map.version === 3 ? map.heightFaces : undefined), (name) => ({ kind: 'wall' as const, name })) : [])
     ]
     return materials.filter((material) => materialRegisteredAgainAt(game, material) > installedAt)
       .map((material) => materialWithDisplayName(game, { ...material, needsCheck: true }))

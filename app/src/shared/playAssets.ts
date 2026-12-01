@@ -368,11 +368,16 @@ export function skillEffectIds(skill: SkillFile): string[] {
   return [...new Set([...skill.effects.map((item) => item.effect), ...feedbackEffectIds(skill), ...(body ? [body] : [])])]
 }
 
+function v2Delivery(kind: Delivery['kind'], { speed, radius, lifetimeMs, pierce, origin, bodyEffect }: Delivery): SkillDelivery {
+  const anchor = origin === undefined ? {} : { origin }
+  if (kind === 'projectile') return { kind, speed, radius, lifetimeMs, pierce, ...anchor, ...(bodyEffect === undefined ? {} : { bodyEffect }) }
+  if (kind === 'area') return { kind, radius, lifetimeMs, ...anchor }
+  return { kind }
+}
+
 export function withDelivery(skill: SkillFile, kind: Delivery['kind']): SkillFile {
-  const previous = deliveryOf(skill) ?? DEFAULT_DELIVERY
-  const { speed, radius, lifetimeMs, pierce, origin, bodyEffect } = previous
-  const delivery: SkillDelivery = kind === 'projectile' ? { kind, speed, radius, lifetimeMs, pierce, origin, bodyEffect } :
-    kind === 'area' ? { kind, radius, lifetimeMs, origin } : { kind }
+  const previous = deliveryOf(skill)
+  const delivery = v2Delivery(kind, previous && (skill.version === 1 || previous.kind === kind) ? previous : DEFAULT_DELIVERY)
   const combat = { ...DEFAULT_COMBAT, ...skill.combat, delivery }
   if (kind === 'dash' && !combat.dashDistance) combat.dashDistance = DEFAULT_COMBAT.dashDistance
   const retime = <T extends Pick<SkillEffect, 'at' | 'frame' | 'when'>>(ref: T): T =>
@@ -455,6 +460,8 @@ export function parseSkill(value: unknown): Parsed<SkillFile> {
         return [name, parsed]
       }))
     }
+    const rawDelivery = deliveryOf(skill)
+    if (rawDelivery && skill.combat) skill.combat.delivery = v2Delivery(rawDelivery.kind, rawDelivery)
     const delivery = deliveryOf(skill)
     if (delivery?.origin !== undefined && (typeof delivery.origin !== 'string' || !Object.hasOwn(skill.anchors ?? {}, delivery.origin))) problems.push('combat.delivery.origin: 등록한 기준점이 필요합니다')
     if (delivery?.bodyEffect !== undefined && (typeof delivery.bodyEffect !== 'string' || !PLAY_ID.test(delivery.bodyEffect))) problems.push('combat.delivery.bodyEffect: 이펙트 ID가 올바르지 않습니다')
@@ -682,12 +689,33 @@ export function mergeChanges<T>(base: T, mine: T, theirs: T, onlyConflicts = fal
   return merged(base, mine, theirs, onlyConflicts) as T // the same JSON shape as its three inputs
 }
 
+export function skillDeliveryConflict(base: SkillFile, current: SkillFile, proposal: SkillFile): boolean {
+  const before = base.combat?.delivery
+  const now = current.combat?.delivery
+  const offered = proposal.combat?.delivery
+  return now?.kind !== before?.kind && now?.kind !== offered?.kind && !sameValue(before, offered)
+}
+
+export function mergeSkillChanges(base: SkillFile, current: SkillFile, proposal: SkillFile, onlyConflicts = false): SkillFile {
+  const skill = mergeChanges(base, current, proposal, onlyConflicts)
+  const before = base.combat?.delivery
+  const now = current.combat?.delivery
+  const offered = proposal.combat?.delivery
+  if (!skill.combat || (before?.kind === now?.kind && now?.kind === offered?.kind)) return skill
+  // Different attack kinds can't share delivery settings, and their hitbox requirements differ.
+  if (skillDeliveryConflict(base, current, proposal)) {
+    return { ...skill, combat: { ...skill.combat, delivery: now }, hitbox: current.hitbox, hitboxes: current.hitboxes }
+  }
+  const useCurrent = sameValue(before, offered) || (onlyConflicts && sameValue(before, now))
+  return { ...skill, combat: { ...skill.combat, delivery: useCurrent ? now : offered } }
+}
+
 /**
  * A proposal on top of the values as they are now (`base` is what the proposal started from): the skill merged field
  * by field, and each effect definition the proposal changed from `base`, the current one otherwise.
  */
 export function mergeBundles(base: PlayBundle, current: PlayBundle, proposal: PlayBundle, onlyConflicts = false): PlayBundle {
-  const skill = mergeChanges(base.skill, current.skill, proposal.skill, onlyConflicts)
+  const skill = mergeSkillChanges(base.skill, current.skill, proposal.skill, onlyConflicts)
   const defs = new Map<string, EffectFile>()
   for (const effect of current.effects) defs.set(effect.id, effect)
   for (const effect of proposal.effects) {

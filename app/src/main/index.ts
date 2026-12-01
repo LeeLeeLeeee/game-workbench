@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, dialog, type MessageBoxSyncOptions } from 'electron'
 import { dirname, join } from 'node:path'
 import { registerAgentIpc } from './agents/ipc'
 import { createAgentOrchestrator } from './agents/orchestrator'
@@ -41,14 +41,6 @@ async function flushThen(win: BrowserWindow, next: () => void): Promise<void> {
   next()
 }
 
-// Quitting (the menu, Cmd+Q, app.quit()) waits for the window's saves first; closing the window does too.
-app.on('before-quit', (event) => {
-  const win = mainWindow
-  if (savesFlushed || win === null || win.isDestroyed()) return
-  event.preventDefault()
-  void flushThen(win, () => app.quit())
-})
-
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -89,6 +81,33 @@ app.whenReady().then(() => {
   recoverCharacterEdits(games)
   // One orchestrator for every agent run; the IPC modules get it here and never import each other.
   const agents = createAgentOrchestrator({ ctx, repoDir: dirname(app.getAppPath()), userDataDir: app.getPath('userData'), targets: defaultTargets(), assetOverview })
+  let quitState: 'open' | 'flushing' | 'ready' = 'open'
+  app.on('before-quit', (event) => {
+    if (quitState === 'ready') return
+    event.preventDefault()
+    if (quitState === 'flushing') return
+    const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
+    const running = agents.running()
+    if (running > 0) {
+      const options: MessageBoxSyncOptions = {
+        type: 'warning', title: 'Workbench 종료', message: '에이전트가 작업 중입니다.',
+        detail: `앱을 종료하면 진행 중인 에이전트 작업 ${running}건이 멈춥니다.`,
+        buttons: ['계속 작업', '앱 종료'], defaultId: 0, cancelId: 0, noLink: true
+      }
+      const response = win ? dialog.showMessageBoxSync(win, options) : dialog.showMessageBoxSync(options)
+      if (response !== 1) return
+    }
+    quitState = 'flushing'
+    const stop = async (): Promise<void> => {
+      try { await agents.shutdown() } finally {
+        quitState = 'ready'
+        app.quit()
+      }
+    }
+    if (win && !savesFlushed) void flushThen(win, () => void stop())
+    else void stop()
+  })
+  process.on('exit', () => agents.killAll())
   // The game list at start and after each change: the Aseprite bridge hosts, then the file watchers.
   registerConfigIpc(ctx, agents.reviewCount, (games) => { syncAsepriteHosts(games); syncWatchers(games) })
   registerAssetsIpc(agents)

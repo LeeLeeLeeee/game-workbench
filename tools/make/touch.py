@@ -20,7 +20,7 @@ instead of individual coordinates. A before that does not match the image stops 
 base.aseprite (RGB, one layer "base") is the touch-up surface: each run builds it from 03 + patches and exports
 base.png from it with the Aseprite CLI. Its sha256 at the export goes to 04-touch/touch.json; a file that changed since
 then was edited in Aseprite: the cells where it differs from 03 + patches are appended to patches.json (reason
-EDITED) before the rebuild, so its pixels win. Without the CLI base.png is 03 + patches and the aseprite check says so.
+EDITED) before the rebuild, so its pixels win. Aseprite must be available through Workbench or the CLI.
 04-touch/hints.json, written before the agent looks: gaps in the outer line, specks of a material none of their
 neighbours has (material.py), keep-list colours the palette has nothing of.
 Review sheets put this character next to the game's other characters (art/make/*/04-touch/base.png) and --with images,
@@ -28,15 +28,15 @@ bottoms aligned, at 1x and 4x on light and dark: 04-touch/review/. Characters, i
 review/silhouette-4x.png (opaque cells dark on light) and review/gray-4x.png (brightness only). Checks ->
 04-touch/checks.json (the agent adds the review check), including the 2 px outlines and dots 03 left and gaps in the
 outer line (darkest outline rule), and for characters, items and props quality.py's warnings (never failures).
-The status is the agent's: 04 is a gate.
+The agent records the review status. Repeated Aseprite I/O errors are recorded here as a tool failure.
 """
 import argparse
 import base64
 import json
 import re
-import subprocess
 from collections import Counter
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -506,38 +506,60 @@ def run(d, others=()):
         print("맵의 칸 색상표는 손질하지 않습니다. 배치 초안을 만드세요.")
         return 1
     out = d / STEP
-    (out / "review").mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
+    pf, ase, rec = out / "patches.json", out / "base.aseprite", out / "touch.json"
+    patches = json.loads(pf.read_text(encoding="utf-8"))["patches"] if pf.exists() else []
+    colors = spec["criteria"]["palette"]["colors"]
+    cleaned = load_rgba(d / "03-clean" / "clean.png")
+    base = apply_patches(cleaned, patches)
+    edited = []
+    error = out / "aseprite-error.json"
+    try:
+        if not aseprite_io.available(ase):
+            raise OSError("Aseprite가 없습니다. Workbench와 Aseprite 설치를 확인하세요.")
+        original = status.sha256(ase) if ase.exists() else None
+        last = json.loads(rec.read_text(encoding="utf-8"))["aseprite"] if rec.exists() else None
+        if original is not None and original != last:
+            edited = edits(aseprite_io.retry_aseprite(export, ase), base)
+            patches += edited
+            base = apply_patches(cleaned, patches)
+        base[base[..., 3] == 0] = 0
+        # Keep the editable file until the staged file has passed the round-trip check.
+        with tempfile.TemporaryDirectory(prefix=".aseprite-", dir=out) as tmp:
+            staged = Path(tmp) / ase.name
+            aseprite_io.retry_aseprite(build, staged, base, colors)
+            flat = aseprite_io.retry_aseprite(export, staged)
+            if flat.shape != base.shape:
+                raise OSError("Aseprite에서 내보낸 그림의 캔버스가 다릅니다.")
+            if not np.array_equal(flat, base):
+                raise OSError("Aseprite에서 내보낸 그림의 픽셀이 03 + 패치와 다릅니다.")
+            if original != (status.sha256(ase) if ase.exists() else None):
+                raise OSError("내보내는 동안 base.aseprite가 바뀌었습니다. 편집을 마친 뒤 손질을 다시 실행하세요.")
+            if edited:
+                status.write_json_atomic(pf, {"patches": patches})
+            staged.replace(ase)
+    except OSError as exc:
+        detail = str(exc)
+        message = "Aseprite 저장 또는 내보내기에 실패했습니다. Workbench와 Aseprite를 확인하세요. 자세한 내용은 04-touch/aseprite-error.json에 있습니다."
+        checks = [{"id": "aseprite", "ok": False, "detail": detail}]
+        status.write_json_atomic(error, {"error": detail, "retry": STEP, "preserved": ["02-pixel", "03-clean"]})
+        status.write_json_atomic(out / "checks.json", checks)
+        if not (d / "status.json").exists():
+            status.save(d, progress)
+        status.finish(d, STEP, "failed", checks=checks, message=message, cause="tool")
+        print(f"{message}\n{detail}", file=sys.stderr)
+        return 1
+    (out / "review").mkdir(exist_ok=True)
     from design_sheet import references
     selected = progress["steps"]["01-design"]["outputs"]
     guide_files = references(d, selected[0]["file"]) if selected else []
     if guide_files:
         status.write_json_atomic(out / "references.json", {"main": selected[0]["file"], "files": guide_files})
-    pf, ase, rec = out / "patches.json", out / "base.aseprite", out / "touch.json"
     if not pf.exists():
-        status.write_json_atomic(pf, {"patches": []})
-    patches = json.loads(pf.read_text(encoding="utf-8"))["patches"]
-    colors = spec["criteria"]["palette"]["colors"]
-    cleaned = load_rgba(d / "03-clean" / "clean.png")
-    base = apply_patches(cleaned, patches)
-    cli, edited, err, off = aseprite_io.available(ase), [], None, 0
-    last = json.loads(rec.read_text(encoding="utf-8"))["aseprite"] if rec.exists() else None
-    try:
-        if cli and ase.exists() and status.sha256(ase) != last:
-            edited = edits(export(ase), base)
-            patches += edited
-            status.write_json_atomic(pf, {"patches": patches})
-            base = apply_patches(cleaned, patches)
-        if cli:
-            build(ase, base, colors)
-            flat = export(ase)
-            off, base = len(edits(flat, base)), flat
-            status.write_json_atomic(rec, {"aseprite": status.sha256(ase)})
-    except (OSError, subprocess.SubprocessError) as e:
-        err = str(e)
-        status.write_json_atomic(out / "aseprite-error.json", {"error": err, "retry": "04-touch", "preserved": ["02-pixel", "03-clean"]})
-    if err is None:
-        (out / "aseprite-error.json").unlink(missing_ok=True)
-    Image.fromarray(base).save(out / "base.png")
+        status.write_json_atomic(pf, {"patches": patches})
+    error.unlink(missing_ok=True)
+    Image.fromarray(flat).save(out / "base.png")
+    status.write_json_atomic(rec, {"aseprite": status.sha256(ase)})
     saved = load_rgba(out / "base.png")
     line = darkest(colors) if spec.get("kind") not in ("material", "tileset", "wall") and spec["criteria"]["outline"] == "darkest" else None
     found = hints(saved, line, material.load(d, spec), spec)
@@ -560,10 +582,7 @@ def run(d, others=()):
         {"id": "patches", "ok": True,
          "detail": f"고친 칸 {patch_count(patches)}개" + (f" (이번에 Aseprite에서 {len(edited)}개)" if edited else "")},
         {"id": "hints", "ok": True, "detail": f"살펴볼 곳 {len(found)}곳 (04-touch/hints.json)"},
-        {"id": "aseprite", "ok": err is None and off == 0,
-         "detail": f"Aseprite 실패, base.png만 만듦: {err}" if err
-         else f"base.aseprite에서 base.png를 내보냄, 03 + 패치와 차이 {off}px" if cli
-         else "Aseprite CLI가 없어 base.png만 만듦 (Aseprite에서 손질 못 함)"},
+        {"id": "aseprite", "ok": True, "detail": "base.aseprite에서 base.png를 내보냄, 03 + 패치와 차이 0px"},
     ]
     checks += KIND_REVIEWS[kind](out, saved, spec)
     if kind in quality.QUALITY_KINDS:

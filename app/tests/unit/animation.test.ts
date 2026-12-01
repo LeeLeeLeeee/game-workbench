@@ -162,6 +162,23 @@ it('keeps retries separate and prevents publishing the superseded result', () =>
   expect(nextJob.canPublish).toBe(false)
 })
 
+it('explains an Aseprite tool failure in 할 일 and retries with the same draft and no correction', () => {
+  const job = result()
+  const status = join(job.dir, 'status.json')
+  writeFileSync(status, JSON.stringify({ version: 1, state: 'failed', cause: 'tool', message: 'Aseprite exit=-15' }))
+  expect(animationTodoItems('g', game, () => null, () => null)).toEqual([
+    expect.objectContaining({ group: 'stopped', task: 'Aseprite 저장 또는 내보내기에 실패했습니다 · Aseprite를 확인한 뒤 다시 요청하세요' })
+  ])
+  expect(jobs()[0]).toMatchObject({ state: 'failed', toolFailure: true, canPublish: false })
+  const next = retryAnimation(game, asset, job.spec.id, '')
+  expect(next.ok).toBe(true)
+  const nextJob = jobs().find((entry) => entry.spec.parent === job.spec.id)!
+  expect(nextJob.spec.brief).toBe(job.spec.brief)
+  expect(nextJob.commands.prompt).toContain('현재 작업 파일이 있으면 그대로 사용해 재시도하세요')
+  expect(readFileSync(join(game, nextJob.dir, 'draft.aseprite'))).toEqual(readFileSync(join(job.dir, 'draft.aseprite')))
+  expect(nextJob.state).toBe('requested')
+})
+
 it('hands a part-rig draft its plan, touched shapes and build record on retry', () => {
   const j = result()
   mkdirSync(join(j.dir, 'parts-rig/hero/parts'), { recursive: true })

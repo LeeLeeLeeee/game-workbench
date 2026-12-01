@@ -63,7 +63,7 @@ export function useAssetOverview(gameId: string): { overview: AssetOverview | nu
  */
 export function AssetsHome({ gameId, onNew, onMake, onDraft, onRegistered, onSound, onOpenSettings, memory }: {
   gameId: string; onNew: () => void; onMake: (char: string) => void; onDraft: (char: string) => void
-  onRegistered: (name: string) => void; onSound?: (id: string) => void; onOpenSettings: () => void; memory?: ListMemory
+  onRegistered: (name: string) => void; onSound?: (id: string, godotImportRequired?: boolean) => void; onOpenSettings: () => void; memory?: ListMemory
 }) {
   const { overview, error } = useAssetOverview(gameId)
   useScreenHelp(HELP)
@@ -99,7 +99,7 @@ export function AssetsHome({ gameId, onNew, onMake, onDraft, onRegistered, onSou
     setImporting(true)
     try {
       const result = await window.wb.importSound(gameId)
-      if (result.ok) open(`sound:${result.id}`, () => onSound?.(result.id))
+      if (result.ok) open(`sound:${result.id}`, () => onSound?.(result.id, result.godotImportRequired))
       else if (!result.canceled) setNotice(result.message)
     } catch (error) { setNotice(errorText(error)) } finally { setImporting(false) }
   }

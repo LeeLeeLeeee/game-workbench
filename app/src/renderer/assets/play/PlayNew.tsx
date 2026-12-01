@@ -9,6 +9,8 @@ import { DELIVERY_KINDS, DELIVERY_WORDS } from '../../skills/skillRange'
 import { useCharacters } from '../../skills/AttemptStage'
 import { SkillNewStage } from './SkillNewStage'
 import { deliveryOf, type Delivery } from '../../../shared/arena'
+import type { CombatSettings } from '../../../shared/combat'
+import { SkillDeliveryFields } from './SkillFields'
 import './play.css'
 
 // 종류가 9개라 카드 격자 대신 칩 줄 + 고른 종류의 설명 칸 하나(design.md E5, 1-6 "긴 선택지는 접습니다").
@@ -40,6 +42,7 @@ export function PlayNew({ gameId, kind, characters, onCreated, onClose }: {
   const [chosenCharacter, setCharacter] = useState('')
   const [chosenMotion, setMotion] = useState('')
   const [delivery, setDelivery] = useState<Delivery['kind'] | ''>('')
+  const [combatOverride, setCombatOverride] = useState<CombatSettings | null>(null)
   const [problem, setProblem] = useState('')
   const character = characters.find((row) => row.name === chosenCharacter)?.name ?? characters[0]?.name ?? ''
   const targetRow = characters.find((row) => row.name !== character) ?? characters[0]
@@ -54,8 +57,9 @@ export function PlayNew({ gameId, kind, characters, onCreated, onClose }: {
   const picked = view?.motions.find((m) => m.name === motion)
   const targetMotion = fallbackMotion(targetView, 'target')
   const target = targetView?.motions.find((m) => m.name === targetMotion) ?? null
-  const draft = picked && delivery ? newSkill('new', name.trim() || `${view?.displayName ?? character} ${motion}`.slice(0, 40),
+  const baseDraft = picked && delivery ? newSkill('new', name.trim() || `${view?.displayName ?? character} ${motion}`.slice(0, 40),
     character, motion, picked.sheet.frameCount, defaultHitFrame(picked.sheet.frameCount, picked.frameIntents), delivery) : null
+  const draft = baseDraft && combatOverride ? { ...baseDraft, combat: combatOverride } : baseDraft
   const way = draft && deliveryOf(draft)
 
   const create = async (): Promise<void> => {
@@ -79,9 +83,16 @@ export function PlayNew({ gameId, kind, characters, onCreated, onClose }: {
     {skill ? <>
       <h2 className="pa-step"><span>1</span>공격 방식</h2>
       <div className="pa-ways" role="radiogroup" aria-label="공격 방식">
-        {DELIVERY_KINDS.map((kind) => <button key={kind} type="button" role="radio" aria-checked={delivery === kind} className="pa-way" onClick={() => setDelivery(kind)}>
+        {DELIVERY_KINDS.map((kind) => <button key={kind} type="button" role="radio" aria-checked={delivery === kind} className="pa-way" onClick={() => {
+          if (delivery === kind) return
+          setCombatOverride(null)
+          setDelivery(kind)
+        }}>
           <b>{DELIVERY_WORDS[kind].name}</b><span className="caption">{DELIVERY_WORDS[kind].hint}</span></button>)}
       </div>
+      {draft?.combat && delivery !== 'melee' && <div className="pa-trio">
+        <SkillDeliveryFields key={delivery} combat={draft.combat} onChange={setCombatOverride} />
+      </div>}
       <h2 className="pa-step"><span>2</span>캐릭터 · 동작 · 이름</h2>
       <div className="pa-trio pa-trio-name">
         <label className="xp-field"><span className="fx-lbl">캐릭터</span><select className="input" aria-label="새 스킬 캐릭터" value={character} onChange={(event) => { setCharacter(event.target.value); setMotion('') }}>

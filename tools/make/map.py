@@ -14,6 +14,7 @@ import os
 import re
 import sys
 from collections import Counter
+from decimal import Decimal
 from pathlib import Path
 
 from PIL import Image
@@ -22,7 +23,7 @@ import status
 from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, read_height
 from map_geometry import actor_sprites, asset_name, pass_rows, representative, render_ground, render_preview, valid_brightness, valid_layout
 from map_terrain import backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, table, update_painted
-from map_walls import exit_sprites, framed_cells, read_wall, registered_file, resolve_pieces, wall_line, wall_sprites
+from map_walls import exit_sprites, framed_cells, material_revision, read_wall, registered_file, resolve_pieces, wall_line, wall_sprites
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
 from shadow import game_palette
 from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings, valid_variants
@@ -40,6 +41,25 @@ def prop_light_entry(meta):
     return {}
 
 
+def prop_light_hash(prop):
+    light = prop.get("light")
+    if not light:
+        return None
+    radius = float(light["radius"])
+    digits = repr(radius)
+    # Match JSON.stringify's decimal range and exponent spelling for the shared hash.
+    if 1e-6 <= radius < 1e21:
+        digits = format(Decimal(digits), "f")
+        if "." in digits:
+            digits = digits.rstrip("0").rstrip(".")
+    elif "e" in digits:
+        coefficient, exponent = digits.split("e")
+        digits = f"{coefficient}e{int(exponent):+d}"
+    point = json.dumps(light["at"], separators=(",", ":"))
+    data = f'["{light["color"].lower()}",{digits},{point}]'
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
 def read_layout(path, label="배치 파일"):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -47,7 +67,7 @@ def read_layout(path, label="배치 파일"):
         raise ValueError(f"{label}을 읽을 수 없습니다. 앱에서 배치 초안을 다시 요청하세요.") from None
 
 
-def resources(d, s, *, tile_hashes=None):
+def resources(d, s, *, tile_hashes=None, record_revisions=False):
     terrains, sets, props, inputs = {}, [], {}, []
     def read(name, file):
         path = d.parent / name / file
@@ -57,10 +77,14 @@ def resources(d, s, *, tile_hashes=None):
         return path
     def tile_image(name, file):
         path = read(name, file)
-        if tile_hashes is None:
+        if tile_hashes is None and not record_revisions:
             return Image.open(path).convert("RGBA")
         data = path.read_bytes()
-        tile_hashes[inputs[-1]] = hashlib.sha256(data).hexdigest()
+        digest = hashlib.sha256(data).hexdigest()
+        if tile_hashes is not None:
+            tile_hashes[inputs[-1]] = digest
+        if record_revisions:
+            digests.append(digest)
         return Image.open(io.BytesIO(data)).convert("RGBA")
 
     def available(name, kind, states=("done",)):
@@ -75,7 +99,17 @@ def resources(d, s, *, tile_hashes=None):
         ts = spec.get("tileset")
         if not valid_tileset_settings(ts) or ts["tileSize"] != s["tileSize"] or ts["view"] != s["view"]:
             raise ValueError(f"{name}: 맵과 타일 크기·시점이 다릅니다.")
-        meta = read_layout(read(name, "tileset.json"), name)
+        metadata = read(name, "tileset.json")
+        digests = []
+        if record_revisions:
+            data = metadata.read_bytes()
+            try:
+                meta = json.loads(data.decode("utf-8"))
+            except ValueError:
+                raise ValueError(f"{name}을 읽을 수 없습니다. 앱에서 배치 초안을 다시 요청하세요.") from None
+            digests.append(hashlib.sha256(data).hexdigest())
+        else:
+            meta = read_layout(metadata, name)
         if not isinstance(meta, dict):
             raise ValueError(f"{name}: 타일 구성을 읽을 수 없습니다.")
         w, h = tile_size(ts)
@@ -125,6 +159,8 @@ def resources(d, s, *, tile_hashes=None):
                     "images": [strip.crop((i * w, 0, (i + 1) * w, h)) for i in range(start, end)]
                 }
                 start = end
+        if record_revisions:
+            loaded["revision"] = material_revision(digests)
         sets.append(loaded)
     for name in s["props"]:
         spec = available(name, "prop")
@@ -402,7 +438,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
     working = d / STEP / "placement.json"
     resource_error = None
     try:
-        terrains, sets, props, inputs = resources(d, s)
+        terrains, sets, props, inputs = resources(d, s, record_revisions=True)
     except (ValueError, OSError) as e:
         resource_error = str(e) if isinstance(e, ValueError) else "고른 에셋의 그림을 읽을 수 없습니다. 다시 완성한 뒤 다시 요청하세요."
         terrains, sets, props, inputs = [], [], {}, []
@@ -504,7 +540,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             if placements is not None or no_props:
                 layout["props"] = placements or []
             if legacy:
-                layout["props"] = [{**p, "pass": "walk"} for p in layout["props"]]
+                layout["props"] = [{key: value for key, value in p.items() if key != "pass"} for p in layout["props"]]
             edits = merge_cells([], [{"x": x, "y": y, "terrain": terrain} for x, y, terrain in changes])
             merged, overwritten = merge_paint(saved, edits)
             count = sum(layout["terrain"][c["y"]][c["x"]] != c["terrain"] for c in edits)
@@ -561,6 +597,15 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             if height:
                 output.update(height, version=HEIGHT_RULES["mapVersion"])
                 check_height(output, footprints, wall_sets)
+                output["materialRevisions"] = {
+                    "tilesets": {ts["name"]: ts["revision"] for ts in sets},
+                    "wallSets": {name: wall["revision"] for name, wall in wall_sets.items()},
+                }
+                light_names = {prop["name"] for prop in layout["props"]} | frames
+                if light_names:
+                    output["materialRevisions"]["propLights"] = {
+                        name: prop_light_hash(placed_props[name]) for name in sorted(light_names)
+                    }
             output["pass"] = pass_rows(output, footprints)
             grid = HeightGrid(output) if height else None
             corner = None
@@ -575,6 +620,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             work_output = {**output, "terrainEdits": merged}
             if "terrainMigratedFrom" in layout:
                 work_output["terrainMigratedFrom"] = layout["terrainMigratedFrom"]
+            if legacy or layout.get("propPassageMigrated") is True:
+                work_output["propPassageMigrated"] = True
             if legacy or layout.get("passCheck") == "needed":
                 work_output["passCheck"] = "needed"
             return (work_output, output), (ground, preview, missing, junctions, summary, layout, len(conflicts | overwritten))

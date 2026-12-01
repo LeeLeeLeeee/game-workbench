@@ -33,7 +33,12 @@ export function useMakerView(gameId: string, char: string): { view: MakerView | 
   }, [gameId, char, reads])
   useEffect(() => {
     void reload()
-    return window.wb.onChanged((event) => { if (event.gameId === gameId && (event.scope === 'maker' || event.scope === 'assets')) void reload() })
+    const unsubscribe = window.wb.onChanged((event) => { if (event.gameId === gameId && (event.scope === 'maker' || event.scope === 'assets')) void reload() })
+    window.addEventListener('focus', reload)
+    return () => {
+      unsubscribe()
+      window.removeEventListener('focus', reload)
+    }
   }, [gameId, reload])
   return { view, error, reload }
 }
@@ -53,7 +58,9 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
 }) {
   const { view, error, reload } = useMakerView(gameId, char)
   const [room, setRoom] = useState<string | null>(null)
-  const openInRoom = !!view && (!!view.changedRoomMaterials?.length || view.registration?.nextAction === 'review-room-passage' ||
+  const needsPlacementRecovery = view?.registration?.nextAction === 'recover-room-placement' ||
+    view?.job.steps.some((step) => !!step.placementRecovery)
+  const openInRoom = !!view && !needsPlacementRecovery && (!!view.changedRoomMaterials?.length || view.registration?.nextAction === 'review-room-passage' ||
     (view.job.kind === 'map' && (initialRoomTool || view.registration?.state === 'migrate' ||
       (view.job.steps.length === 1 && view.job.steps[0].id === '05-map'))))
   useEffect(() => {
@@ -63,7 +70,7 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
   if (error) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p role="alert" className="ap-message">{error}</p></div>
   if (view === undefined) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message" role="status"><Spinner />불러오는 중…</p></div>
   if (view === null) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message">이 에셋의 설정 파일(spec.json)을 읽을 수 없습니다. 에셋 폴더에서 이 파일을 고치거나, 에셋을 지우고 다시 만드세요.</p></div>
-  if (openInRoom || room === char) {
+  if (!needsPlacementRecovery && (openInRoom || room === char)) {
     return <RoomEditor key={char} gameId={gameId} name={char} title={view.displayName ?? char} onBack={onBack} backLabel={backLabel} initialTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset}
       onOpenMaterial={onOpenMaterial} onRoomCreated={onOpenMaterial} />
   }
