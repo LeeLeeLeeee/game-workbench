@@ -463,6 +463,21 @@ room.each(['v1', 'invalid', 'missing'])('rejects publication when the working pl
   expect(snapshot(game)).toEqual(before)
 })
 
+room('asks to confirm passage for a versionless v1 placement with a valid installed map', () => {
+  const game = fixture()
+  const path = join(game, maker, '05-map/placement.json')
+  const oldPlacement = JSON.parse(readFileSync(path, 'utf8'))
+  const installed = join(game, dest, 'map.json')
+  const oldMap = readFileSync(installed)
+  migrate(game)
+  revise(game)
+  writeFileSync(installed, oldMap)
+  delete oldPlacement.version
+  delete oldPlacement.preview
+  writeFileSync(path, JSON.stringify(oldPlacement))
+  expect(registration(game)).toMatchObject({ state: 'blocked', nextAction: 'review-room-passage' })
+})
+
 room('archives an edited first ground publication and rolls back the rest of an existing room update', () => {
   const game = fixture()
   migrate(game)

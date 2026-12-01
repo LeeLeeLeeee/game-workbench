@@ -37,6 +37,7 @@ export interface ConnectionStep { title: string; detail?: string | null; done?: 
 export function useConnection(gameId: string) {
   const [revision, setRevision] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [runtimeCopiedFor, setRuntimeCopiedFor] = useState<string>()
   const [notice, setNotice] = useState<{ action: ConnectionAction; message: string }>()
   const data = usePlayConnection(gameId, revision)
   const connection = data?.connection
@@ -46,11 +47,16 @@ export function useConnection(gameId: string) {
     try {
       const result = action === 'editor' ? await window.wb.openGodotEditor(gameId) : await window.wb.gymPlayConnect(gameId, action)
       if (!result.ok) setNotice({ action, message: result.message })
-      else if (action !== 'open-guide') setRevision((value) => value + 1)
+      else if (action !== 'open-guide') {
+        if (action === 'install-runtime') setRuntimeCopiedFor(gameId)
+        if (action === 'confirm-wiring') setRuntimeCopiedFor(undefined)
+        setRevision((value) => value + 1)
+      }
     } catch (error) { setNotice({ action, message: errorText(error) }) }
     finally { setBusy(false) }
   }
   const current = connection?.step
+  const runtimeImport = runtimeCopiedFor === gameId && connection?.runtimeInstalled && !connection.wiringConfirmed
   const steps: ConnectionStep[] = [
     { title: '검사 애드온 넣기', detail: 'addons/gym', done: connection?.gymInstalled, complete: '넣음' },
     { title: '실행 애드온 넣기', detail: 'addons/workbench_play', done: connection?.runtimeInstalled, complete: '넣음' },
@@ -74,6 +80,7 @@ export function useConnection(gameId: string) {
       </> : <Button disabled={busy} onClick={() => run('install-gym')}>검사 애드온 넣기</Button>
     }
     if (step === 2 && current === 2) return <Button disabled={busy} onClick={() => run('install-runtime')}>실행 애드온 넣기</Button>
+    if (step === 2 && runtimeImport) return <Button variant="ghost" disabled={busy} onClick={() => run('editor')}>Godot 편집기 열기</Button>
     if (step === 3 && connection.runtimeInstalled) return <>
       <Button variant="text" disabled={busy} onClick={() => run('open-guide')}>잇기 안내 보기 ›</Button>
       {current === 3 && <Button disabled={busy} onClick={() => run('confirm-wiring')}>공격·피격·HP를 이었음</Button>}
@@ -82,9 +89,13 @@ export function useConnection(gameId: string) {
       onClick={() => run('pick-scene')}>{connection.scene ? '전투 장면 다시 고르기' : '전투 장면 고르기'}</Button>
     return null
   }
-  return { gameId, data, connection, busy, notice, current, steps, next, done: steps.filter((step) => step.done).length, act: run, recheck, stepActions }
+  return { gameId, data, connection, busy, notice, current, steps, next, runtimeImport, done: steps.filter((step) => step.done).length, act: run, recheck, stepActions }
 }
 export type Connection = ReturnType<typeof useConnection>
+
+function RuntimeImportNotice() {
+  return <p role="status" className="caption gym-play-reason">Godot 편집기에서 이 게임을 열고 새 애드온과 소리 가져오기를 마치세요.</p>
+}
 
 /** The four steps as rows (Logic-Setup's stage): number, step, where, and its state word. */
 export function ConnectionSteps({ conn }: { conn: Connection }) {
@@ -105,6 +116,7 @@ export function ConnectionSteps({ conn }: { conn: Connection }) {
         {/* Each step keeps its own button here too (V4b review P2: with no scene the 주 버튼 is 새 검사 장면). */}
         <span className="gym-play-actions">{conn.stepActions(step)}</span>
         {reason && <p role={pickProblem ? 'alert' : undefined} className="caption gym-play-reason logic-connect-reason">{reason}</p>}
+        {step === 2 && conn.runtimeImport && <RuntimeImportNotice />}
         {step === 2 && <PlayAddonUpdate gameId={conn.gameId} />}
       </li>
     })}</ol>}
@@ -131,6 +143,7 @@ export function PlayConnection({ gameId }: { gameId: string }) {
           <div><strong>{String(step).padStart(2, '0')} · {entry.title}</strong>
             {entry.detail && <div className="caption">{entry.detail}</div>}
             {reason && <p role={pickProblem ? 'alert' : undefined} className="caption gym-play-reason">{reason}</p>}
+            {step === 2 && conn.runtimeImport && <RuntimeImportNotice />}
             {step === 2 && <PlayAddonUpdate gameId={gameId} />}
           </div>
           <div className="gym-play-actions">

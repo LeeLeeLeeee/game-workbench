@@ -4,7 +4,7 @@ import { inflateSync } from 'node:zlib'
 import { PNG } from 'pngjs'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { readMapCompatibility } from '../maker/mapCompatibility'
-import { readMapOutput, mapRegistrationVersionProblem, unsupportedMapVersion, type EditableMap, type MapSettings } from '../../shared/maker/map'
+import { readMapOutput, mapRegistrationVersionProblem, unsupportedMapVersion, withV1MapDefaults, type EditableMap, type MapSettings } from '../../shared/maker/map'
 import { mapHeight } from '../../shared/maker/roomHeight'
 import { readMaterialOutput } from '../../shared/maker/material'
 import { isCollisionBox, isPropFix, propCanvas, propFixProblem, propPoint, type PropSettings } from '../../shared/maker/prop'
@@ -244,9 +244,11 @@ export function readMapRegistrationVersions(game: string, maker: string, dir: st
   const checks = new Map<string, string | null>()
   const compatibility = readMapCompatibility(game)
   const placement = maker + '/05-map/placement.json'
+  const made = maker + '/map.json'
+  const installed = dir + '/map.json'
   let damagedPlacement = false
-  let candidate: Record<string, unknown> | undefined
-  for (const path of [placement, maker + '/map.json', dir + '/map.json']) {
+  const maps = new Map<string, unknown>()
+  for (const path of [placement, made, installed]) {
     let bytes: Buffer | null
     try { bytes = registrationBytes(game, path) } catch (error) {
       if (path !== placement) throw error
@@ -262,11 +264,14 @@ export function readMapRegistrationVersions(game: string, maker: string, dir: st
     }
     const reason = unsupportedMapVersion(data)
     if (reason) return { checks, reason, nextAction: 'update-workbench' as const }
-    if (isRecord(data)) candidate ??= data
-    if (path === placement && !readMapOutput(data, settings, { allowDuplicateExitCells: true })) damagedPlacement = true
+    maps.set(path, data)
   }
+  const fallback = maps.get(installed) ?? maps.get(made)
+  const work = withV1MapDefaults(maps.get(placement), readMapOutput(fallback, settings))
+  if (maps.has(placement) && !readMapOutput(work, settings, { allowDuplicateExitCells: true })) damagedPlacement = true
   if (damagedPlacement) return { checks, reason: '작업 배치 파일(placement.json)을 읽을 수 없습니다. 제작 화면에서 배치를 복구하세요.',
     nextAction: 'recover-room-placement' as const }
+  const candidate = [work, maps.get(made), maps.get(installed)].find(isRecord)
   const reason = mapRegistrationVersionProblem(candidate, compatibility)
   if (reason) return { checks, reason, nextAction: 'preview-height-room' as const,
     warning: mapCompatibilityWarning(candidate?.version, compatibility) }

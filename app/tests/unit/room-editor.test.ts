@@ -1201,7 +1201,7 @@ it('restores default prop passage when moving a legacy map or opening an uncheck
   expect(moved.pass[prop.y][prop.x]).toBe('#')
 
   const path = placementPath(game, legacyRoom)
-  const oldMigration = { ...moved, terrainMigratedFrom: 'legacy-layout',
+  const oldMigration = { ...moved, propPassageMigrated: undefined, terrainMigratedFrom: 'legacy-layout',
     props: moved.props.map((item) => ({ ...item, pass: 'walk' as const })) }
   const oldPlacement = writeMapOutput(oldMigration, {})
   expect(oldPlacement.pass[prop.y][prop.x]).toBe('.')
@@ -1212,6 +1212,12 @@ it('restores default prop passage when moving a legacy map or opening an uncheck
   expect(fixed.placement.pass[prop.y][prop.x]).toBe('#')
   expect(readPlacement(game, legacyRoom).pass[prop.y][prop.x]).toBe('#')
   expect(openRoom(game, legacyRoom).revision).toBe(fixed.revision)
+
+  const props = fixed.placement.props.map((item, index) => index === 0 ? { ...item, pass: 'walk' as const } : item)
+  const saved = saveRoom(game, legacyRoom, randomUUID(), fixed.revision, writeMapOutput({ ...fixed.placement, props }, {}), false)
+  expect(saved).toMatchObject({ ok: true })
+  expect(openRoom(game, legacyRoom).placement).toMatchObject({ propPassageMigrated: true, passCheck: 'needed', props })
+  expect(readPlacement(game, legacyRoom).pass[prop.y][prop.x]).toBe('.')
 
   writeJsonAtomic(path, { ...oldPlacement, passCheck: undefined })
   expect(openRoom(game, legacyRoom).placement.props[0].pass).toBe('walk')

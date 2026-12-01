@@ -166,6 +166,12 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   return integer(v.seed) && isRecord(v.ground) && v.ground.file === 'map-ground.png' && point(v.ground.size) && v.ground.size.join() === mapCanvas(s).join()
 }
 
+export function withV1MapDefaults(work: unknown, fallback: MapOutput | null): unknown {
+  return isRecord(work) && work.version === undefined && fallback?.version === 1
+    ? { ...fallback, ...work, version: 1 }
+    : work
+}
+
 export function unsupportedMapVersion(value: unknown): string | undefined {
   if (isRecord(value) && typeof value.version === 'number' && value.version > heightRules.mapVersion) {
     return `지원하지 않는 맵 형식(${value.version}판)입니다. 이 Workbench가 읽을 수 있는 형식보다 새롭습니다. 이 방 형식을 지원하는 최신 Workbench로 업데이트한 뒤 방을 다시 여세요. 지금은 저장된 미리보기만 볼 수 있습니다.`

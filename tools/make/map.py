@@ -540,7 +540,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             if placements is not None or no_props:
                 layout["props"] = placements or []
             if legacy:
-                layout["props"] = [{**p, "pass": "walk"} for p in layout["props"]]
+                layout["props"] = [{key: value for key, value in p.items() if key != "pass"} for p in layout["props"]]
             edits = merge_cells([], [{"x": x, "y": y, "terrain": terrain} for x, y, terrain in changes])
             merged, overwritten = merge_paint(saved, edits)
             count = sum(layout["terrain"][c["y"]][c["x"]] != c["terrain"] for c in edits)
@@ -620,6 +620,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             work_output = {**output, "terrainEdits": merged}
             if "terrainMigratedFrom" in layout:
                 work_output["terrainMigratedFrom"] = layout["terrainMigratedFrom"]
+            if legacy or layout.get("propPassageMigrated") is True:
+                work_output["propPassageMigrated"] = True
             if legacy or layout.get("passCheck") == "needed":
                 work_output["passCheck"] = "needed"
             return (work_output, output), (ground, preview, missing, junctions, summary, layout, len(conflicts | overwritten))
