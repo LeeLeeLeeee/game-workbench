@@ -70,3 +70,19 @@
 
 - 단계별 노트: `W9-E0.md`(설계), `W9-E1.md`(로더로 열기), `W9-E2.md`(시험 방, E1·E2 리뷰 반영), `W9-E3.md`(앱에서 칠해 넣는 실제 흐름). 닫는 확인은 `reviews/W9-E2-close.md`입니다.
 - 시험한 원본 새 복사본은 임시 폴더라 지금은 없습니다. 같은 일을 다시 하려면 원본을 복사해 위 "넣는 방법"의 2, 3을 따릅니다.
+
+## 넣은 결과 (2026-12-01)
+
+사용자가 넣기로 정해 위 "넣는 방법"대로 넣었습니다. 원본 불씨 광부 저장소의 커밋은 `e79555b`입니다. 검사 13개가 모두 통과했고, 넣기 전후 화면도 같습니다. push하지 않았습니다.
+
+- **넣기 전 확인과 백업.** 원본에 `.workbench/app.lock`이 없어 앱이 꺼져 있음을 확인했습니다. 원본을 `~/agent-lab/games/.wb-overnight/backup-originals-20261201-w9/ember-miner`에 통째로 복사했고, `diff -rq`로 원본과 같음을 확인했습니다.
+- **넣기.** 복사본 `w9`의 `git diff --binary 2caea10 8f80524`를 원본에 `git apply --binary`로 얹었습니다. 그 45개 파일만 커밋했습니다(`e79555b`, 5,219줄 더함, 72줄 뺌). 원본의 커밋 안 된 변경은 넣기 전과 같은 261개이고, 목록도 백업할 때 적어 둔 것과 한 줄도 다르지 않습니다. 검사와 화면 찍기를 마친 뒤에도 같았습니다.
+- **애드온.** 바꾸지 않았습니다. 원본의 `addons/workbench_play/`는 `.uid`를 빼면 main과 같습니다.
+
+| 검사(원본 폴더) | 결과 |
+|---|---|
+| `--headless --editor --import` | 종료 0, 스크립트 오류 0 |
+| `--check=boot/move/smoke/rooms/loop --seed=1234` | 다섯 모두 `"ok": true` |
+| `side_room_check`, `mine_map_check`, `crab_slam_check`, `ember_delivery_check`, `pick_impact_check`, `playthrough_check`(헤드리스) | 여섯 모두 종료 0. `mine_map_check`는 1판 첫 방을 미리 보기와 비교해 다른 화소 0 |
+| `hero_motion_check`, `boss_phase_check`(창을 띄움) | 둘 다 `PASS` |
+| 넣기 전후 창 모드 `--check=smoke`, `--check=loop`(시드 1234, `--shots`) | `smoke` 21장, `loop` 23장 모두 픽셀까지 같음 |
