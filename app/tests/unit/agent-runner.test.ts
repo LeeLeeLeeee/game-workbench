@@ -220,6 +220,33 @@ describe('agent runner', () => {
     expect(await runner.stop(agentTargetKey(MAKE))).toEqual({ ok: false, message: '실행 중인 에이전트가 없습니다.' })
   })
 
+  it.skipIf(process.platform === 'win32')('reaps a fake agent and its child when the test host is killed', async () => {
+    const argsFile = join(root, 'agent.json')
+    const pidFile = join(root, 'child.pid')
+    const host = spawn(process.execPath, ['--input-type=module', '-e', `
+      import { spawn } from 'node:child_process'
+      const agent = spawn(process.execPath, [process.argv[1]], { detached: true, stdio: 'ignore' })
+      agent.on('exit', (code) => { process.exitCode = code })
+    `, FAKE], {
+      stdio: 'ignore',
+      env: { ...process.env, FAKE_AGENT_ARGS: argsFile, FAKE_AGENT_SCRIPT: script([{ child: pidFile }, { wait: join(root, 'never') }]) }
+    })
+    try {
+      await expect.poll(() => existsSync(pidFile)).toBe(true)
+      const { pid } = JSON.parse(readFileSync(argsFile, 'utf8')) as { pid: number }
+      const child = Number(readFileSync(pidFile, 'utf8'))
+      expect(alive(pid) && alive(child)).toBe(true)
+      expect(host.kill('SIGKILL')).toBe(true)
+      await expect.poll(() => alive(pid) || alive(child)).toBe(false)
+    } finally {
+      host.kill('SIGKILL')
+      if (existsSync(argsFile)) {
+        const { pid } = JSON.parse(readFileSync(argsFile, 'utf8')) as { pid: number }
+        if (alive(pid)) process.kill(-pid, 'SIGKILL')
+      }
+    }
+  })
+
   it('reports a missing executable as a failed run', async () => {
     expect(start(claudeOk, MAKE, 'claude', join(root, 'no-such-claude')).ok).toBe(true)
     const run = await ended()
