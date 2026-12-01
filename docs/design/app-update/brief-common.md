@@ -1,8 +1,9 @@
 # 앱 업데이트 공통 지시 (리드 claude-b)
 
-지금 묶음: Wave 7(`plan-wave7.md`). 지난 묶음의 계획은 `plan.md`, `plan-wave2.md`부터 `plan-wave6.md`까지입니다.
+지금 묶음: Wave 8(`plan-wave8.md`). 지난 묶음의 계획은 `plan.md`, `plan-wave2.md`부터 `plan-wave7.md`까지입니다.
 
-계획: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/plan-wave7.md`
+계획: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/plan-wave8.md`
+공격 판정 조사: `notes/next-other.md` 가2
 높이와 빛 설계: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/light-height/design.md`, 높이를 게임에 넣기 조사: `notes/next-height.md`
 맵·벽·배치 설계: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/map-wall/design.md` (7절이 단계표)
 등록 소유권 설계: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/registration/ownership.md` (7절이 단계표)
@@ -30,7 +31,7 @@
 
 ## 남길 것
 
-- 단계마다 `docs/design/app-update/notes/W7-<줄><단계>.md`(예: `W7-B0.md`, `W7-C1.md`)를 worktree에 씁니다. 한국어로, 짧게: 문제(G-번호), 원인(파일:줄), 바꾼 것, 테스트(명령과 결과), 남은 것, 손댄 파일 목록.
+- 단계마다 `docs/design/app-update/notes/W8-<줄><단계>.md`(예: `W8-T1.md`, `W8-H0.md`)를 worktree에 씁니다. 한국어로, 짧게: 문제(G-번호), 원인(파일:줄), 바꾼 것, 테스트(명령과 결과), 남은 것, 손댄 파일 목록.
 - 맡은 작업을 모두 끝내면 마지막 답으로 작업별 커밋 해시, 테스트 결과, 남은 문제를 한국어로 짧게 적습니다.
 
 ## 무엇까지 대비하나 (Wave 3에서 정함)
@@ -44,7 +45,7 @@
 
 ## 다른 자리의 범위 (겹치지 않게)
 
-- B 줄(worktree `game-workbench-w6-b`, 브랜치 `app/w7-b`, 게임 복사본 `~/agent-lab/games/.wb-overnight/w7/ink-archive`): 먹물 서고 게임 코드(복사본만), 애드온 `godot/addons/workbench_play/*.gd`, 앱이 만드는 확인 장면 쪽(`tools/make/room_scene*`이 있으면 그것). 게임 복사본은 그 안의 git에 브랜치 `w7`을 만들어 커밋합니다.
-- C 줄(worktree `game-workbench-w6-c`, 브랜치 `app/w7-c`): 앱(`app/src/**`)과 `tools/make/map.py` 등 등록·방 편집 쪽. 표시 파일 `workbench-map.json` 읽기, 3판 넣기 열기, 작은 흐름 고침.
-- 표시 파일의 형식(`plan-wave7.md` C1)은 B와 C가 같이 씁니다. 바꿔야 하면 고치지 말고 리드에게 알립니다.
-- B는 `app/src/**`를, C는 `godot/addons/**`와 게임 복사본을 고치지 않습니다. 같은 파일을 고쳐야 하면 리드에게 알립니다.
+- T 줄과 S 줄(codex-a, worktree `game-workbench-w6-c`, 브랜치 `app/w8-t` → `app/w8-s`): 시험(`app/tests/**`, `tools/**/tests`, 시험 설정과 `package.json`의 시험 명령), S 줄의 앱 화면(`app/src/**`).
+- H 줄(claude-b-2, worktree `game-workbench-w6-b`, 브랜치 `app/w8-h`, 게임 복사본 `~/agent-lab/games/.wb-overnight/w8/ink-archive`): 공격·피격 영역의 데이터와 판정(`app/src/shared/playAssets.ts`, `arenaCombat.ts`, 스킬 미리 보기), 애드온 `godot/addons/workbench_play/*.gd`, 먹물 서고 복사본.
+- S 줄 2번(스킬 미리 보기 안내)은 H 줄과 같은 화면을 고칩니다. 같은 파일을 고쳐야 하면 고치지 말고 리드에게 알립니다.
+- T 줄이 H 줄의 시험 파일을 바꿔야 하면 리드에게 알립니다.

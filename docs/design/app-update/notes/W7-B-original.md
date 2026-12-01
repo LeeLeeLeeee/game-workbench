@@ -106,3 +106,38 @@ for c in move loop smoke boot; do "$G" --headless --fixed-fps 60 --path . -- --c
 
 - 단계별 노트: `W7-B0.md`, `W7-B1.md`, `W7-B2.md`, `W7-B3.md`, `W7-B5.md`(리뷰 반영 포함, B0–B5 모두 닫는 확인 0건).
 - 시험 복사본(원본 + 위 코드): `~/agent-lab/games/.wb-overnight/w7/orig-trial/ink-archive`. 비교에 쓴 원본 그대로의 복사본: 같은 폴더의 `plain/ink-archive`.
+
+## 넣은 결과 (2026-12-01)
+
+사용자가 넣기로 정해, 고친 게임 코드를 원본 먹물 서고(`~/agent-lab/games/ink-archive`)에 `brief-w7-original.md`대로 넣었습니다. 원본 저장소의 커밋은 `cc22839`이고, 넣기 전후 게임 화면이 픽셀까지 같으며 검사는 모두 통과합니다.
+
+### 한 일
+
+1. **넣기 전 고침.** 원본은 방이 모두 1판이라 로더로 여는 방이 0개여서 이 줄만 실패합니다(위 "넣기 전에 고칠 것"). 게임 복사본(브랜치 `w7`) 커밋 `8826f55`에서 `tests/mechanics.gd` `check_modes`의 마지막 줄을 "로더 방은 첫 방 하나"에서 "로더 방 수가 맵 파일이 바라는 수와 같다"로 바꿨습니다. 복사본에서 `mechanics`가 통과합니다.
+2. **백업.** `~/agent-lab/games/.wb-overnight/backup-originals-20261201-w7/`에 원본 먹물 서고와 불씨 광부를 통째로 복사했습니다. 복사 전 두 게임에 `.workbench/app.lock`이 없어 앱이 꺼져 있음을 확인했고, 복사 뒤 `diff -rq`로 원본과 같음을 확인했습니다.
+3. **코드 옮기기.** 원본에 따로 고친 것이 없는지 먼저 봤습니다. 원본의 옮길 코드 파일 여덟(`scripts/` 여섯, `tests/` 둘)은 복사본이 원본을 복사한 커밋(`1315933`)과 내용이 같고 커밋 안 된 변경도 없었습니다. 이 여덟과 새 파일 `workbench-map.json`(`{"version": 1, "maps": [2, 3]}`)을 복사본 `8826f55`의 내용으로 넣고 그 아홉 파일만 커밋했습니다(`cc22839`, 762줄 더함, 65줄 뺌). 원본의 커밋 안 된 변경 218개(앱이 만든 그림과 기록, 이번 코드와 무관)는 그대로입니다. 검사를 돌리며 Godot이 애드온 파일의 `.uid` 둘(`map.gd.uid`, `room_preview.gd.uid`)을 새로 만들어 220개가 됐습니다. 복사본에도 같은 두 파일이 커밋 없이 있습니다.
+4. **애드온.** Wave 7이 main에 병합됐으므로(`b2f7e4d8`), main의 `godot/addons/workbench_play/`에서 게임과 내용이 다른 파일만 직접 복사했습니다. main과 다른 파일은 두 게임 모두 `map.gd` 하나였습니다. 위 "넣는 방법" 3이 권한 앱의 "앱 것으로 바꾸기"는 쓰지 않았습니다. 그러려면 원본 게임을 앱 설정에 넣어야 하는데, 그러면 앱이 원본에 파일을 쓰기 때문입니다(리드 지시). 그래서 앱의 `.workbench/addon-backups/`는 생기지 않았습니다. 애드온 되돌리기는 2의 백업에서 합니다. 애드온은 Wave 6 때처럼 커밋하지 않았습니다. 불씨 광부에도 위와 같은 `.uid` 둘이 생겨 커밋 안 된 변경이 259개에서 261개가 됐습니다.
+
+### 애드온 판 확인
+
+앱은 게임의 애드온 파일이 자기가 아는 판인지 SHA-256 목록(`app/src/main/gym/playAddonVersions.json`)으로 봅니다. 복사 뒤 두 게임의 `addons/workbench_play/`는 `.uid`를 빼면 main과 같습니다. 두 게임 모두 애드온 파일 아홉 개의 SHA-256이 모두 `app/src/main/gym/playAddonVersions.json`의 그 파일 목록에 있습니다. main의 `map.gd`도 목록에 있습니다.
+
+### 검사
+
+| 게임 | 명령 | 결과 |
+|---|---|---|
+| 먹물 서고 | `--headless --editor --import` | 종료 0, 스크립트 오류 없음 |
+| 먹물 서고 | `--check=move/loop/smoke/boot --seed=1234` | 넷 모두 `"ok": true` |
+| 먹물 서고 | `--script tests/mechanics.gd` | `"failed": []` |
+| 먹물 서고 | `--script tests/hero_glow_check.gd`(창 모드) | `PASS` |
+| 불씨 광부(애드온만 바뀜) | `--headless --editor --import` | 종료 0, 스크립트 오류 없음 |
+| 불씨 광부 | `--check=boot/move/smoke/rooms/loop --seed=1234`(README의 검사 다섯) | 다섯 모두 `"ok": true` |
+
+### 화면 비교
+
+먹물 서고를 넣기 전과 넣은 뒤에 같은 시드(1234)의 창 모드 `--check=loop --shots`(한 판 전체 22장)와 `--check=smoke --shots`(첫 방 전투 23장)를 찍어 비교했습니다. 45장 모두 픽셀까지 같습니다. 원본의 방은 모두 맵 1판이라 넣은 코드가 지금 플레이를 바꾸지 않는다는 "한 줄 답"과 맞습니다.
+
+### 하지 않은 것
+
+- 원본에 방을 다시 넣거나 앱을 원본에 대고 실행하지 않았습니다. 앱에서 고친 방이 원본 코드로 실제 게임에 나오는지는, 확인 담당 팀원 claude-a-4가 지금 원본을 새로 복사해 그 복사본에 앱으로 방을 넣어 봅니다.
+- 게임 저장소를 push하지 않았습니다.
