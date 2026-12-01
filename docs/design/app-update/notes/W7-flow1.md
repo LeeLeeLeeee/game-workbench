@@ -11,4 +11,11 @@
 - `npx playwright test tests/e2e/animation.spec.ts --grep-invert 'gym:'` 실행. 4/0/0. 할 일에서 고칠 점 없이 다시 요청해 기존 Aseprite 파일을 이어받았습니다.
 - `npm run typecheck`, `npm run build`, `git diff --check` 통과.
 - `WB_REGISTRATION_GAMES=1 npx playwright test tests/e2e/room-editor.spec.ts tests/e2e/map-registration-notice.spec.ts --grep-invert 'gym:'` 실행. 51/1/0. 게임 파일 유지와 보관 후 교체, 높이를 연달아 칠할 때 무대 좌표 유지를 확인했습니다.
-- 남은 실패는 1판 방을 열고 통행 도구로 바꿀 때 벽 색을 비교하는 시험입니다. 변경 전 `53669a13`을 임시 폴더에 풀고 `npx playwright test tests/e2e/room-editor.spec.ts --grep 'shows saved walls in terrain' --grep-invert 'gym:'`로 같은 실패를 재현했습니다.
+- 실패한 1개는 등록 미리보기만 있는 1판 방에서 지형·통행 도구의 벽 색을 비교하는 시험입니다. 최초 실패 커밋과 시험 수정은 아래에 기록했습니다.
+
+## 1판 방 벽 표시 시험 수정
+
+- 각 커밋을 임시 폴더에 풀어 앱을 빌드하고 같은 시험을 돌렸습니다. `main`의 `f4be1266`, C 줄의 분기점 `c3571e9b`, C1 `dec2d63d`, C2 `3e1fdafd`에서 통과했고 C3 `654eed84`에서 처음 실패했습니다.
+- C3 (9)부터 1판 방을 옮길 때 쿼터뷰 프롭은 기본으로 통행을 막습니다. 통행 도구에서 바위 칸 [1, 1]에 표시한 ×가 벽 색을 읽던 픽셀에 겹쳤습니다. `654eed84`에서 통행 표시를 끄면 같은 지점의 벽 색이 돌아오는 것을 확인했습니다.
+- 시험은 바위 칸이 막히는지 확인하고 벽 색을 5px 옆에서 읽습니다. 통행 표시를 켠 상태에서도 지형 도구와 같은 벽 색이 나오는지 확인합니다. `app/tests/e2e/room-editor.spec.ts`
+- `WB_REGISTRATION_GAMES=1 npx playwright test tests/e2e/room-editor.spec.ts --grep 'shows saved walls in terrain' --repeat-each=3` 실행. 3/0/0.

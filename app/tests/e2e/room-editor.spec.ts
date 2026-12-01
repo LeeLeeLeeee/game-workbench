@@ -1561,12 +1561,14 @@ test('shows saved walls in terrain and pass tools when a v1 room has only a regi
   await expect(choose('벽 세트')).toHaveValue('gray_wall')
   const wallPixel = async () => {
     const [x, y] = await cell(oldSettings, [4, 4])
-    const clip = { x: Math.floor(x), y: Math.floor(y - 26), width: 1, height: 1 }
+    // The blocked rock at [1, 1] draws a passage mark over the wall's centerline.
+    const clip = { x: Math.floor(x + 5), y: Math.floor(y - 26), width: 1, height: 1 }
     return rgba(PNG.sync.read(await page.screenshot({ clip, scale: 'css' })), 0, 0)
   }
   const unpainted = await wallPixel()
   await page.mouse.click(...await cell(oldSettings, [4, 4]))
   await expect.poll(() => readPlacement(game, legacyRoom).walls[4][4]).toBe('gray_wall')
+  expect(readPlacement(game, legacyRoom).pass[1][1]).toBe('#')
   const painted = await wallPixel()
   expect(painted).not.toEqual(unpainted)
 
@@ -1577,6 +1579,7 @@ test('shows saved walls in terrain and pass tools when a v1 room has only a regi
     await roomButton(tool).click()
     await expect(appBoard().locator('.room-original')).toHaveCount(0)
     await expect(room().locator('.room-reference')).toBeVisible()
+    if (tool === '통행') await expect(room().getByLabel('통행 표시')).toBeChecked()
     expectColor(await wallPixel(), painted)
   }
 })
