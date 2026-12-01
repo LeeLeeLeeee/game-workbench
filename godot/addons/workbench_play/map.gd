@@ -23,6 +23,14 @@ const HEIGHT_STEP_RATIO := 0.5
 const HEIGHT_TREADS := 4
 const HEIGHT_SORT_RATIO := 0.5
 const STAIR_UP := {"N": Vector2i(0, -1), "W": Vector2i(-1, 0)}
+# Background and foreground pictures (W10-N0 4). Kept in sync with app/src/shared/maker/map.ts readMapPictures and
+# app/src/shared/display.ts pictureAt.
+const PICTURE_API := 1
+const PICTURE_ID := "^[a-z][a-z0-9-]{0,47}$"
+const PICTURE_EDGE := 4096
+# Back pictures sit right behind the ground (−3), over the outside floor (−5) and a game's own backdrop (ember miner −5).
+const PICTURE_BACK_Z := -4
+const PICTURE_FRONT_Z := 8
 ## Where a raised prop or actor stands on the ground; its node sits lower, at its sort position.
 const GROUND_FOOT := &"workbench_ground_foot"
 const OUTSIDE := &"workbench_outside_floor"
@@ -249,6 +257,7 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 		sprite.position = exit_spot(exit.id).round()
 		set_exit_open(exit.id, false)
 		_add_room_node(sprite)
+	_build_pictures(folder, data.get("pictures", []))
 	return true
 
 func cell_center(cell: Vector2i) -> Vector2:
@@ -670,7 +679,8 @@ func _build_outside_floor(ground: Texture2D) -> void:
 			copy.centered = false
 			copy.texture = texture
 			copy.position = step_x * i + step_y * j
-			copy.z_index = -4
+			# Under the room's back pictures (PICTURE_BACK_Z); nothing else is drawn between it and the ground.
+			copy.z_index = -5
 			# The camera keeps to the room; the outside floor only fills what it already shows.
 			copy.set_meta(OUTSIDE, true)
 			_add_room_node(copy)
@@ -1057,6 +1067,107 @@ func _set_prop(sprite: Sprite2D, asset: String) -> Dictionary:
 		return {}
 	sprite.offset = -_point(meta.get("anchor", [0, 0]))
 	return meta
+
+## Pictures right behind the ground and walls (layer back) or in front of everything in the room (layer front). They have no collision, shadow,
+## silhouette or light from props, and do not widen camera_bounds(); the room's brightness still darkens them.
+## A picture with wrong values is left out with a reason in problems; the room still opens.
+func _build_pictures(folder: String, pictures: Variant) -> void:
+	if not pictures is Array:
+		problems.append("방 그림(pictures) 목록을 읽지 못해 그림을 넣지 않았습니다.")
+		return
+	var ids := {}
+	var pattern := RegEx.create_from_string(PICTURE_ID)
+	var usable: Array[Dictionary] = []
+	for i in pictures.size():
+		var entry: Variant = pictures[i]
+		var problem := _picture_problem(entry, ids, pattern)
+		if not problem.is_empty():
+			problems.append("방 그림 %s를 넣지 않았습니다: %s" % [str(entry.get("id", "?")) if entry is Dictionary else "?", problem])
+			continue
+		ids[entry.id] = true
+		usable.append({"entry": entry, "index": i})
+	# Within a layer, order then list position decides which picture is in front: children draw in the order added.
+	usable.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return a.entry.order < b.entry.order or (a.entry.order == b.entry.order and a.index < b.index))
+	var layer := PictureLayer.new()
+	layer.name = "Pictures"
+	for item in usable:
+		var entry: Dictionary = item.entry
+		var display := _display_of(entry)
+		var texture := _texture(folder.path_join(entry.file))
+		if texture == null:
+			problems.append("방 그림 %s의 파일(%s)을 읽지 못했습니다. Godot에서 프로젝트를 열어 가져오기를 마치세요." % [entry.id, entry.file])
+			continue
+		if texture.get_width() > PICTURE_EDGE or texture.get_height() > PICTURE_EDGE:
+			problems.append("방 그림 %s가 %d×%dpx보다 큽니다." % [entry.id, PICTURE_EDGE, PICTURE_EDGE])
+			continue
+		var sprite := Sprite2D.new()
+		sprite.name = entry.id
+		sprite.centered = false
+		sprite.texture = _display_texture(texture, display.smooth)
+		sprite.scale = Vector2.ONE / display.resolution
+		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if display.smooth else CanvasItem.TEXTURE_FILTER_NEAREST
+		sprite.light_mask = 0
+		sprite.z_index = PICTURE_FRONT_Z if entry.layer == "front" else PICTURE_BACK_Z
+		layer.add_picture(sprite, _point(entry.at), float(entry.get("parallax", 1.0)), display.smooth)
+	if layer.get_child_count() == 0:
+		layer.free()
+		return
+	_add_room_node(layer)
+	layer.update_positions()
+
+## Why a picture entry cannot be used, in Korean; "" when it can. Same rules as the app's readMapPictures.
+func _picture_problem(entry: Variant, ids: Dictionary, pattern: RegEx) -> String:
+	if not entry is Dictionary:
+		return "항목이 사전이 아닙니다"
+	var id = entry.get("id")
+	if not id is String or pattern.search(id) == null:
+		return "id가 소문자, 숫자, -로 된 이름이 아닙니다"
+	if ids.has(id):
+		return "같은 id가 이미 있습니다"
+	if not entry.get("file") is String or entry.file != "pictures/%s.png" % id:
+		return "file이 pictures/%s.png가 아닙니다" % id
+	var at = entry.get("at")
+	if not at is Array or at.size() != 2 or not at.all(func(n): return (n is int or n is float) and float(n) == floorf(float(n))):
+		return "at이 정수 두 개가 아닙니다"
+	if not entry.get("layer") is String or entry.layer not in ["back", "front"]:
+		return "layer가 back이나 front가 아닙니다"
+	var order = entry.get("order")
+	if not (order is int or order is float) or float(order) != floorf(float(order)) or float(order) < 0.0 or float(order) > 3.0:
+		return "order가 0–3 정수가 아닙니다"
+	if entry.has("parallax"):
+		var parallax = entry.parallax
+		if not (parallax is int or parallax is float) or not is_finite(float(parallax)) or float(parallax) < 0.0 or float(parallax) > 1.0:
+			return "parallax가 0–1이 아닙니다"
+		if entry.layer == "front" and float(parallax) != 1.0:
+			return "앞 그림(front)은 패럴랙스를 쓰지 않습니다"
+	if _display_of(entry).is_empty():
+		return "display와 resolution이 맞지 않습니다(pixel은 1, smooth는 1–16)"
+	return ""
+
+## Same rule as baked_effects.gd display_of (W10-N0 2). Kept here because the room review scene copies map.gd alone.
+static func _display_of(entry: Dictionary) -> Dictionary:
+	var display = entry.get("display", "pixel")
+	var resolution = entry.get("resolution", 1)
+	# Comparing a number with a String stops the script, so the type comes first (W10-N1 review P3-2).
+	if not display is String or not (resolution is int or resolution is float) or not is_finite(float(resolution)):
+		return {}
+	if display == "pixel":
+		return {"smooth": false, "resolution": 1.0} if float(resolution) == 1.0 else {}
+	if display == "smooth" and float(resolution) >= 1.0 and float(resolution) <= 16.0:
+		return {"smooth": true, "resolution": float(resolution)}
+	return {}
+
+## Same as baked_effects.gd display_texture: smooth pictures shrink by averaging, which needs mipmaps.
+static func _display_texture(texture: Texture2D, smooth: bool) -> Texture2D:
+	if not smooth or texture == null:
+		return texture
+	var image := texture.get_image()
+	if image == null or image.is_empty() or (image.is_compressed() and image.decompress() != OK):
+		return texture
+	if not image.has_mipmaps():
+		image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
 
 func _add_room_node(node: Node2D) -> void:
 	_room_nodes.append(node)
@@ -1610,6 +1721,39 @@ class ShadowLayer extends Node2D:
 	func _process(_delta: float) -> void:
 		queue_redraw()
 
+
+## Holds the room's pictures and moves them with the camera: top-left = at + (1 − parallax) × camera top-left, in room
+## coordinates (W10-N0 4). Pixel pictures snap with round (halves away from zero), smooth ones do not. It runs after the
+## usual nodes so a camera that moved this frame is already in place.
+class PictureLayer extends Node2D:
+	var _entries: Array[Dictionary] = []
+
+	func _init() -> void:
+		process_priority = 1000
+
+	func add_picture(sprite: Sprite2D, at: Vector2, parallax: float, smooth: bool) -> void:
+		_entries.append({"sprite": sprite, "at": at, "parallax": parallax, "smooth": smooth})
+		add_child(sprite, true)
+
+	func _process(_delta: float) -> void:
+		update_positions()
+
+	## The screen's top-left corner in the room's coordinates.
+	func camera_top_left() -> Vector2:
+		if not is_inside_tree():
+			return Vector2.ZERO
+		var corner := get_viewport().get_canvas_transform().affine_inverse() * Vector2.ZERO
+		var room := get_parent() as Node2D
+		return room.to_local(corner) if room != null else corner
+
+	func update_positions() -> void:
+		var camera := camera_top_left()
+		for entry in _entries:
+			entry.sprite.position = picture_at(entry.at, entry.parallax, camera, entry.smooth)
+
+	static func picture_at(at: Vector2, parallax: float, camera: Vector2, smooth: bool) -> Vector2:
+		var spot := at + (1.0 - parallax) * camera
+		return spot if smooth else spot.round()
 
 class QuarterCamera extends Camera2D:
 	var _player: Node2D

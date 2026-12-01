@@ -170,7 +170,8 @@ func step(owner: Node2D, core, now: int, events: Array) -> void:
 static func display_of(entry: Dictionary) -> Dictionary:
 	var display = entry.get("display", "pixel")
 	var resolution = entry.get("resolution", 1)
-	if not (resolution is int or resolution is float) or not is_finite(float(resolution)):
+	# Comparing a number with a String stops the script, so the type comes first (W10-N1 review P3-2).
+	if not display is String or not (resolution is int or resolution is float) or not is_finite(float(resolution)):
 		return {}
 	if display == "pixel":
 		return {"smooth": false, "resolution": 1.0} if float(resolution) == 1.0 else {}
