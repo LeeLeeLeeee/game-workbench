@@ -1,4 +1,4 @@
-import { effectDefinition, effectLayers, parseEffect, skillDefinition, withDelivery, withEffectLayers, type SkillFile } from '../../src/shared/playAssets'
+import { effectDefinition, effectLayers, parseEffect, skillDefinition, withDelivery, withEffectLayers, type EffectFile, type SkillFile } from '../../src/shared/playAssets'
 import { createExperiment, saveRequest, setVerdict } from '../../src/main/gym/experiments'
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
@@ -718,7 +718,28 @@ test('a past result compares with the current values (read only); 새 에셋 ›
   await expect(page.getByRole('dialog', { name: '자세히 정하기', exact: true })).toContainText('뼈대')
 })
 
+/** A legacy skill with its own saved request, independent of the queue test. */
+function saveLegacySkillRequest(id: string, name: string): void {
+  const skill = { ...read<SkillFile>(join(SOURCE, 'assets/skills/lava-burst/skill.json')), id, name }
+  const effect = read<EffectFile>(join(SOURCE, 'assets/effects/lava-impact/effect.json'))
+  const dir = join(game, 'assets/skills', id)
+  mkdirSync(dir)
+  writeFileSync(join(dir, 'skill.json'), JSON.stringify(skill))
+  const experiment = createExperiment(game, {
+    name, kind: 'staging', targetLabel: name, scene: null, importedFrom: null,
+    staging: {
+      bundle: { skill, effects: [effect] },
+      conditions: { target: { name: 'bat_cave', motion: 'idle', facesLeft: true }, attackerFacesLeft: false, scene: 'hit', seed: 1234 }
+    }
+  })
+  if (!experiment.ok) throw new Error(experiment.message)
+  const attempt = saveRequest(game, REPO, experiment.id, { want: '타격 정지 늘리기', problem: '', keep: '' }, null)
+  if (!attempt.ok) throw new Error(attempt.message)
+}
+
 test('S5: the 목록 view is a skill table whose 재사용 cell saves; 조건 바꿔 돌리기 runs 39 cases and a cell previews that distance', async () => {
+  const legacy = '옛 폭발'
+  saveLegacySkillRequest('legacy-table', legacy)
   await menu('스킬·이펙트').click()
   await page.getByRole('group', { name: '에셋 표시 방식' }).getByRole('button', { name: '목록' }).click()
   const table = page.getByRole('region', { name: '스킬 표' })
@@ -727,8 +748,9 @@ test('S5: the 목록 view is a skill table whose 재사용 cell saves; 조건 �
   await expect(row).toContainText('반경 48px')
   await expect(row).toContainText(/\d+ \/ \d+ \/ \d+/)
   // An old (v1) file shows the way written in it (as the checks run it) and is not editable here.
-  await expect(table.getByRole('row').filter({ hasText: '줄 a' })).toContainText('바닥에 깔림')
-  await expect(table.getByRole('row').filter({ hasText: '줄 a' }).getByRole('spinbutton')).toHaveCount(0)
+  const legacyRow = table.getByRole('row').filter({ hasText: legacy })
+  await expect(legacyRow).toContainText('바닥에 깔림')
+  await expect(legacyRow.getByRole('spinbutton')).toHaveCount(0)
   const cooldown = row.getByRole('spinbutton', { name: '용암 폭발 재사용 시간 ms' })
   await cooldown.fill('1300')
   await cooldown.press('Enter')
@@ -751,11 +773,10 @@ test('S5: the 목록 view is a skill table whose 재사용 cell saves; 조건 �
 
   // A v1 area with repeated hits names its way and says why it cannot move to the new format.
   await sheet().getByRole('button', { name: '스킬·이펙트' }).click()
-  await page.getByRole('button', { name: /줄 a/ }).first().click()
-  // Its request from the queue test is still under way: it opens on 에이전트, and the state line still starts with what
-  // 옛 형식 means (U3 review), the agent's state after it.
+  await page.getByRole('button', { name: legacy }).first().click()
+  // The legacy warning comes before the request state (U3 review).
   const state = sheet().locator('.screen-head-status')
-  await expect(state).toHaveText(/^옛 형식 · 고쳐도 저장되지 않음 · (에이전트 작업 중|요청 저장됨|대기) · /)
+  await expect(state).toHaveText(/^옛 형식 · 고쳐도 저장되지 않음 · 요청 저장됨 · /)
   // 복제 failing (an old file is not copied) is told above the side panel's tabs, over the help too (U3 review).
   await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
   await sheet().getByRole('button', { name: '더 보기', exact: true }).click()
@@ -906,8 +927,12 @@ async function onTop(locator: Locator): Promise<void> {
 }
 
 test('re-review: the next change is read at 1100; a pick shows its values over the help and from another tab; the reason Godot is off is never cut', async () => {
+  const legacy = '옛 스킬 · Godot 안내'
+  saveLegacySkillRequest('legacy-godot-notice', legacy)
   await menu('스킬·이펙트').click()
   await page.getByRole('button', { name: /용암 폭발/ }).first().click()
+  const timeline = sheet().getByRole('region', { name: '타임라인' })
+  await timeline.getByRole('combobox', { name: '조각 더하기' }).selectOption('shake')
   await resize(1100, 800)
   const doing = sheet().getByRole('group', { name: '선택한 프레임' })
   const next = doing.getByText(/^다음 변화 /)
@@ -923,7 +948,6 @@ test('re-review: the next change is read at 1100; a pick shows its values over t
   expect(await now.getAttribute('aria-label')).toBe(await now.textContent())
 
   // A piece picked with "?" open shows its values (the help closes); picked again from 에이전트, 값 comes back.
-  const timeline = sheet().getByRole('region', { name: '타임라인' })
   const piece = timeline.getByRole('button', { name: /^흔들림 · .* · 지연 \d+ms/ }).first()
   await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
   await piece.click()
@@ -944,18 +968,20 @@ test('re-review: the next change is read at 1100; a pick shows its values over t
   }
   await reasonFits()
   await sheet().getByRole('button', { name: '스킬·이펙트' }).click()
-  await page.getByRole('button', { name: /줄 d/ }).first().click()
+  await page.getByRole('button', { name: legacy }).first().click()
   await expect(sheet().locator('.screen-head-status')).toHaveText(/^옛 형식 · 고쳐도 저장되지 않음 · 요청 저장됨/)
   await reasonFits()
   await resize(1440, 960)
 })
 
 test('re-review: a request list read late leaves the 값 tab, the focus and the number being typed', async () => {
+  const legacy = '옛 스킬 · 요청 목록'
+  saveLegacySkillRequest('legacy-late-request', legacy)
   await menu('스킬·이펙트').click()
   await wrapHandler('wb:list-experiments', `async (...args) => { if (g.__wbHolding) await new Promise((r) => g.__wbWaiting.push(r)); return orig(...args) }`)
   await app.evaluate(() => { const g = globalThis as unknown as { __wbHolding: boolean; __wbWaiting: (() => void)[] }; g.__wbHolding = true; g.__wbWaiting = [] })
-  // 줄 d has a request saved and not run yet: read in time it would open on 에이전트.
-  await page.getByRole('button', { name: /줄 d/ }).first().click()
+  // With its saved request, the sheet would open on 에이전트 if the list arrived first.
+  await page.getByRole('button', { name: legacy }).first().click()
   const hitstop = sheet().getByRole('region', { name: '값 직접 고치기' }).getByRole('spinbutton', { name: '타격 정지 (ms)' })
   await hitstop.selectText()
   await hitstop.pressSequentially('7')
@@ -973,7 +999,7 @@ test('re-review: a request list read late leaves the 값 tab, the focus and the 
   // Opened again, only scrolled with the wheel (no press, no focus) before the list arrives: 값 stays too.
   await sheet().getByRole('button', { name: '스킬·이펙트' }).click()
   await app.evaluate(() => { const g = globalThis as unknown as { __wbHolding: boolean; __wbWaiting: (() => void)[] }; g.__wbHolding = true; g.__wbWaiting = [] })
-  await page.getByRole('button', { name: /줄 d/ }).first().click()
+  await page.getByRole('button', { name: legacy }).first().click()
   const body = sheet().getByRole('complementary', { name: '옆 패널' }).locator('.side-panel-body').first()
   const at = (await body.boundingBox())!
   await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
