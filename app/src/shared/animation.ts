@@ -129,6 +129,7 @@ export interface AnimationView {
   spec: AnimationSpec
   dir: string
   state: 'requested' | 'working' | 'review' | 'failed' | 'published'
+  toolFailure?: true
   /** An agent is making it now, by 할 일's rule: the app's run is going, or the agent's own working status is fresh. */
   running: boolean
   label: string

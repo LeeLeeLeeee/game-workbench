@@ -327,7 +327,7 @@ def test_clean_preserves_every_texture_grain_including_wrapped_edge_pixels(mater
     assert np.array_equal(pixel.load_rgba(material_dir / "03-clean/clean.png"), tile)
 
 
-def test_clean_and_touch_never_apply_outline_rules_even_for_legacy_criteria(material_dir, monkeypatch):
+def test_clean_and_touch_never_apply_outline_rules_even_for_legacy_criteria(material_dir, monkeypatch, touch_roundtrip):
     spec = read(material_dir / "spec.json")
     spec["criteria"]["outline"] = "darkest"
     save_spec(material_dir, spec)
@@ -337,7 +337,6 @@ def test_clean_and_touch_never_apply_outline_rules_even_for_legacy_criteria(mate
     monkeypatch.setattr(clean, "inner_doubles", lambda *_: pytest.fail("material has no outline"))
     monkeypatch.setattr(clean, "outline_gaps", lambda *_: pytest.fail("material has no outline"))
     assert clean.run(material_dir) == 0
-    monkeypatch.setattr(touch.aseprite_io, "available", lambda _: False)
     monkeypatch.setattr(touch, "inner_doubles", lambda *_: pytest.fail("material has no outline"))
     monkeypatch.setattr(touch, "outline_gaps", lambda *_: pytest.fail("material has no outline"))
     assert touch.run(material_dir) == 0

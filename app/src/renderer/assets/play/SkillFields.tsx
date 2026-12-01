@@ -8,7 +8,7 @@ import { Button } from '../../ui'
 import { NumberInput } from '../../gym/NumberInput'
 import { useFocusTarget, type FocusTarget } from '../../skills/focusTarget'
 import { deliveryOf, type Delivery } from '../../../shared/arena'
-import { DEFAULT_COMBAT } from '../../../shared/combat'
+import { DEFAULT_COMBAT, type CombatSettings } from '../../../shared/combat'
 import { withDelivery } from '../../../shared/playAssets'
 
 // A skill's fields in 스킬 한 장's 모든 값 (Skill-Values.dc.html): one group each, opened in place in the side panel.
@@ -35,6 +35,39 @@ export function DeliverySelect({ value, onChange }: { value: Delivery['kind'] | 
   </select></label>
 }
 
+export function SkillDeliveryFields({ combat, onChange }: { combat: CombatSettings; onChange: (combat: CombatSettings) => void }) {
+  const delivery = combat.delivery
+  const radius = delivery?.kind === 'projectile' || delivery?.kind === 'area'
+    ? <label className="xp-field"><span className="fx-lbl">판정 반경 (px)</span>
+      <NumberInput value={delivery.radius} min={1} max={120} label="판정 반경 (px)"
+        onCommit={(radius) => onChange({ ...combat, delivery: { ...delivery, radius } })} /></label>
+    : null
+  switch (delivery?.kind) {
+    case 'projectile':
+      return <>
+        <label className="xp-field"><span className="fx-lbl">투사체 속도 (px/s)</span>
+          <NumberInput value={delivery.speed} min={10} max={600} label="투사체 속도 (px/s)"
+            onCommit={(speed) => onChange({ ...combat, delivery: { ...delivery, speed } })} /></label>
+        {radius}
+        <label className="fx-check"><input type="checkbox" checked={delivery.pierce}
+          onChange={(event) => onChange({ ...combat, delivery: { ...delivery, pierce: event.target.checked } })} />투사체 관통</label>
+      </>
+    case 'area':
+      return <>
+        {radius}
+        <label className="xp-field"><span className="fx-lbl">범위 유지 시간 (ms)</span>
+          <NumberInput value={delivery.lifetimeMs} min={40} max={6000} label="범위 유지 시간 (ms)"
+            onCommit={(lifetimeMs) => onChange({ ...combat, delivery: { ...delivery, lifetimeMs } })} /></label>
+      </>
+    case 'dash':
+      return <label className="xp-field"><span className="fx-lbl">돌진 거리 (px)</span>
+        <NumberInput value={combat.dashDistance} min={1} max={256} label="돌진 거리 (px)"
+          onCommit={(dashDistance) => onChange({ ...combat, dashDistance })} /></label>
+    default:
+      return null
+  }
+}
+
 /** 애니 N options of the attacker's motion (with its frame intent when known). */
 function frameOptions(count: number | null, motion: MotionView | null) {
   return Array.from({ length: count ?? 1 }, (_, index) =>
@@ -59,6 +92,7 @@ export function SkillBasicFields({ draft, set, characters, aView, aMotion, pickM
       {aView?.motions.map((m) => <option key={m.name} value={m.name}>{m.name} · {m.sheet.frameCount}프레임</option>)}</select></label>
     {legacyMulti ? <p className="caption">기존 반복 타격은 v2 편집에서 옮길 수 없습니다.</p> :
       <DeliverySelect value={draft.version === 2 ? delivery?.kind ?? '' : ''} onChange={(kind) => set(withDelivery(draft, kind))} />}
+    {draft.version === 2 && draft.combat && <SkillDeliveryFields key={delivery?.kind} combat={draft.combat} onChange={(combat) => set({ combat })} />}
   </>
 }
 

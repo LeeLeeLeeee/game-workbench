@@ -612,7 +612,7 @@ export function NewAsset({ gameId, draft, seed, onBack, backLabel = '에셋', on
     }
   }
 
-  const applyPalette = async (pick: () => Promise<PalettePickResult | null>): Promise<void> => {
+  const applyPalette = async (pick: () => Promise<PalettePickResult | null>, source: 'file' | 'default' = 'file'): Promise<void> => {
     setPaletteBusy(true)
     setFileNote(null)
     try {
@@ -620,7 +620,8 @@ export function NewAsset({ gameId, draft, seed, onBack, backLabel = '에셋', on
       if (picked === null) return
       if (!picked.ok) { setFileNote(picked.message); return }
       changeStyle('palette', { palette: { file: picked.file, colors: picked.colors } })
-      setFileNote(`${picked.copied ? `게임 폴더 밖 파일이라 ${picked.file}로 복사했습니다. ` : ''}${picked.colors.length}색을 읽어 팔레트 색에 넣었습니다.`)
+      if (picked.copied && source === 'default') setFileNote(`기본 팔레트 ${picked.colors.length}색을 ${picked.file}로 만들었습니다.`)
+      else setFileNote(`${picked.copied ? `게임 폴더 밖 파일이라 ${picked.file}로 복사했습니다. ` : ''}${picked.colors.length}색을 읽어 팔레트 색에 넣었습니다.`)
       setStyleFrom('')
     } catch (e) {
       setFileNote(errorText(e))
@@ -783,7 +784,7 @@ export function NewAsset({ gameId, draft, seed, onBack, backLabel = '에셋', on
             {outlined(kind) && <button type="button" className="na-choice" aria-expanded={editing === 'outline'} onClick={() => setEditing(editing === 'outline' ? null : 'outline')}>{OUTLINES.find((o) => o.id === style.outline)?.label} · 바꾸기</button>}
           </div>
           {style.palette.colors.length < 2 && <div>
-            <Button disabled={frozen || paletteBusy} onClick={() => void applyPalette(() => window.wb.makerCreateDefaultPalette(gameId))}>기본 팔레트 만들기 (24색)</Button>
+            <Button disabled={frozen || paletteBusy} onClick={() => void applyPalette(() => window.wb.makerCreateDefaultPalette(gameId), 'default')}>기본 팔레트 만들기 (24색)</Button>
           </div>}
           {fileNote && <span role="status" className="caption">{fileNote}</span>}
           {!outlined(kind) && <span className="caption">외곽선 없음</span>}

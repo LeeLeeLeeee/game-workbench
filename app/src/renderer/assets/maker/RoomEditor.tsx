@@ -320,6 +320,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [failure, setFailure] = useState<SaveFailure | null>(null)
   const [publishing, setPublishing] = useState(false)
   const publishDialog = useRef<HTMLDialogElement>(null)
+  const publishButton = useRef<HTMLButtonElement>(null)
   const [published, setPublished] = useState(initial.inGame)
   const [justPublished, setJustPublished] = useState<'new' | 'again' | null>(null)
   const [addonNote, setAddonNote] = useState('')
@@ -1089,11 +1090,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const publishTitleId = useId()
   const publishCopyId = useId()
   const publishCompatibilityId = useId()
-  const heightRegistrationId = useId()
   const compatibilityId = useId()
   const heightRegistrationProblem = mapRegistrationVersionProblem(map, compatibility)
-  const compatibilityWarning = mapCompatibilityWarning(map.version, compatibility)
-  const showPublishCompatibility = !!(heightRegistrationProblem || compatibilityWarning)
+  const compatibilityNotice = heightRegistrationProblem
+    ? [heightRegistrationProblem, compatibility.problem].filter(Boolean).join(' ')
+    : mapCompatibilityWarning(map.version, compatibility)
   const materialsId = useId()
   const requiredMaterials = roomMapMaterials(initial.settings, map)
   const requiredNames = new Set([...requiredMaterials.tilesets, ...(requiredMaterials.wallSets ?? [])])
@@ -1117,15 +1118,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : materialChanges.length ? { word: roomMaterialNotice(materialChanges), wrap: true }
           : { word: gameState, rest: gameDifference, wrap: !!gameDifference }}
       actions={<>{actions}{registered && !actions && <Button disabled={locked || saving} onClick={() => setCreatingRoom(!creatingRoom)}>이 방으로 새 방</Button>}<div className="room-publish">
-        {needsPassCheck && <><span id={passHintId}>걸을 수 있는 칸을 확인하세요.</span>
-          <Button disabled={locked || saving} onClick={confirmPass}>통행 확인</Button></>}
-        {materialIssues.length > 0 && <div id={materialsId}>{materialIssues.map(({ name, message, pending }) =>
-          <p className="caption" key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>}
-        {heightRegistrationProblem && <p className="caption" id={heightRegistrationId}>{heightRegistrationProblem}</p>}
-        {compatibilityWarning && <p className="caption" id={compatibilityId}>{compatibilityWarning}</p>}
-        <Button disabled={locked || saving || needsPassCheck || materialIssues.length > 0 || !!heightRegistrationProblem}
-          aria-describedby={[heightRegistrationProblem && heightRegistrationId, needsPassCheck && passHintId,
-            materialIssues.length > 0 && materialsId, compatibilityWarning && compatibilityId].filter(Boolean).join(' ') || undefined} onClick={() => publishDialog.current?.showModal()}>{publishLabel}</Button>
+        {(compatibilityNotice || needsPassCheck || materialIssues.length > 0) && <div className="room-publish-notes" tabIndex={0}>
+          {compatibilityNotice && <p className="caption" id={compatibilityId}>{compatibilityNotice}</p>}
+          {needsPassCheck && <p className="caption" id={passHintId}>걸을 수 있는 칸을 확인하세요.</p>}
+          {materialIssues.length > 0 && <div id={materialsId}>{materialIssues.map(({ name, message, pending }) =>
+            <p className="caption" key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>}
+        </div>}
+        {needsPassCheck && <Button disabled={locked || saving} onClick={confirmPass}>통행 확인</Button>}
+        <Button ref={publishButton} disabled={locked || saving || needsPassCheck || materialIssues.length > 0 || !!heightRegistrationProblem}
+          aria-describedby={[heightRegistrationProblem && compatibilityId, needsPassCheck && passHintId,
+            materialIssues.length > 0 && materialsId, !heightRegistrationProblem && compatibilityNotice && compatibilityId].filter(Boolean).join(' ') || undefined}
+          onClick={() => publishDialog.current?.showModal()}>{publishLabel}</Button>
       </div></>} />
     <dialog ref={publishDialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={publishTitleId} aria-describedby={publishCopyId}>
       <form onSubmit={(event) => {
@@ -1145,13 +1148,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <li>벽 {wallCount}칸</li>
         </ul>
         <div className="mk-manage-footer">
-          {showPublishCompatibility && <div className="room-publish-compatibility" id={publishCompatibilityId}>
-            {heightRegistrationProblem && <p className="caption">{heightRegistrationProblem}</p>}
-            {compatibilityWarning && <p className="caption">{compatibilityWarning}</p>}
-          </div>}
+          {compatibilityNotice && <p className="caption room-publish-compatibility" id={publishCompatibilityId}>{compatibilityNotice}</p>}
           <Button autoFocus onClick={() => publishDialog.current?.close()}>취소</Button>
           <Button type="submit" variant="primary" disabled={locked || saving || needsPassCheck || materialIssues.length > 0 || !!heightRegistrationProblem}
-            aria-describedby={showPublishCompatibility ? publishCompatibilityId : undefined}>
+            aria-describedby={compatibilityNotice ? publishCompatibilityId : undefined}>
             {registered ? '확인하고 다시 넣기' : '확인하고 넣기'}
           </Button>
         </div>
@@ -1168,6 +1168,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {registration?.state === 'migrate' ? '등록 기록 이전하고 다시 넣기' : registration?.state === 'repair' ? '누락 파일 복구'
           : registration?.replacesPreserved ? '게임 파일을 보관하고 다시 넣기' : '파일 인수하고 다시 넣기'}
       </Button>}
+      {registrationReview.approval && registration?.replacesEditedRoomMap && <Button disabled={saving} onClick={() => {
+        setRegistrationReview(null)
+        publishButton.current?.focus()
+      }}>게임 파일 유지</Button>}
       {registration?.state === 'recovery-needed' && (registrationConflict ? <>
         <p>게임 경로 <code>{registrationConflict.target}</code></p>
         <p>편집한 파일 <code>{registrationConflict.current}</code></p>

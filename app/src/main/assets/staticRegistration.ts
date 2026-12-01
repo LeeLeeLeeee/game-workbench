@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { inflateSync } from 'node:zlib'
 import { PNG } from 'pngjs'
+import { ROOM_FIRST_PUBLISH_NOTICE } from '../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { readMapCompatibility } from '../maker/mapCompatibility'
 import { readMapOutput, mapRegistrationVersionProblem, unsupportedMapVersion, withV1MapDefaults, type EditableMap, type MapSettings } from '../../shared/maker/map'
@@ -304,6 +305,11 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     const final = job.steps.at(-1)
     if (!final) throw new Error('확정한 마지막 제작 단계가 없습니다.')
     const { kind } = spec
+    if (mapVersions && state.state === 'none' && job.steps.length === 1 && final.id === '05-map' && !final.outputs.length &&
+        mapVersions.checks.get(maker + '/05-map/placement.json') &&
+        mapVersions.checks.get(maker + '/map.json') === null && !registrationPath(game, dir).stat) {
+      return { preview: { ...preview, reason: ROOM_FIRST_PUBLISH_NOTICE, nextAction: 'publish-room-in-editor' } }
+    }
     const partsCharacter = kind === 'character' && final.id === '06-parts'
     const statusPath = maker + '/status.json'
     const currentStatusHash = registrationHash(game, statusPath)
@@ -816,6 +822,13 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       if (choices.size) preview.choicePaths = [...choices]
       const replacements = new Set(comparison.files.filter(file => file.state === 'unmanaged' && unresolved.has(file.path) &&
         kind === 'map' && !legacyMap && safeOutput(file.path)).map(file => file.path))
+      const ownedMap = previous.files['map.json']
+      const editedRoomMap = kind === 'map' && !legacyMap && ownedMap?.role === 'output' &&
+        ownedMap.writer === 'make' && ownedMap.state === 'active' && safeOutput('map.json')
+        ? comparison.files.find(file => file.path === 'map.json' && file.state === 'game-changed' &&
+          file.current !== null && file.next !== null && file.next !== file.current)
+        : undefined
+      if (editedRoomMap) replacements.add(editedRoomMap.path)
       if (choice === 'replace') for (const path of choices) replacements.add(path)
       if (choice === 'keep') for (const file of comparison.files) {
         if (!choices.has(file.path) || file.current === null || file.next === null) continue
@@ -905,6 +918,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           add(file.path, file.current)
           if (replacements.has(file.path) && file.current !== null) {
             replacingPreserved = true
+            if (file === editedRoomMap) preview.replacesEditedRoomMap = true
             record.preservedBackups ??= []
             record.preservedBackups.push({ path: file.path, transactionId: record.transactionId, index: writes.length - 1 })
           }

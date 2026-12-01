@@ -592,6 +592,10 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
                 # A local tileset retry or an interrupted run may leave work for the old sample.
                 if sid != dec["step"] and old["state"] == "pending" and not has_pending_tileset_work(d, sid):
                     continue
+                if (sid == dec["step"] == "04-touch" and dec["kind"] == "redo" and dec.get("resumeTouch") is True
+                        and old["state"] == "failed" and old.get("cause") == "tool"):
+                    steps[sid] = blank_record(old["attempt"], old["handled"])
+                    continue
                 fix = step_rule.get("fix")
                 carry_name = step_rule.get("carry") if local or fix == "map" else None
                 carry_path = Path(d) / sid / carry_name if carry_name else None

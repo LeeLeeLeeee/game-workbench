@@ -145,12 +145,11 @@ def test_pixel_prop_branch_uses_derived_canvas_and_ground_check(prop_dir, monkey
     assert (pixel.load_rgba(prop_dir / "02-pixel/pixel.png") == logical).all()
 
 
-def test_clean_touch_and_comparisons_keep_prop_canvas_settings(prop_dir, monkeypatch):
+def test_clean_touch_and_comparisons_keep_prop_canvas_settings(prop_dir, touch_roundtrip):
     status.prepare(prop_dir)
     (prop_dir / "02-pixel").mkdir()
     Image.fromarray(picture()).save(prop_dir / "02-pixel/pixel.png")
     assert clean.run(prop_dir) == 0
-    monkeypatch.setattr(touch.aseprite_io, "available", lambda _: False)
     assert touch.run(prop_dir) == 0
     assert "fits" in [c["id"] for c in read(prop_dir / "04-touch/checks.json")]
     guide = np.array(Image.open(prop_dir / "04-touch/review/placement.png"))
@@ -309,7 +308,7 @@ def test_final_confirm_rechecks_confirmed_picture_inputs(prop_dir, monkeypatch, 
 
 
 @pytest.mark.parametrize("failure", ["size", "empty", "ground", "margin"])
-def test_touch_blocks_confirmation_until_prop_sits_on_ground(prop_dir, monkeypatch, failure):
+def test_touch_blocks_confirmation_until_prop_sits_on_ground(prop_dir, failure, touch_roundtrip):
     img = picture()
     if failure == "size":
         img = img[:47]
@@ -324,7 +323,6 @@ def test_touch_blocks_confirmation_until_prop_sits_on_ground(prop_dir, monkeypat
     Image.fromarray(img).save(prop_dir / "03-clean/clean.png")
     for step in STEPS[:3]:
         status.finish(prop_dir, step, "done", now=NOW)
-    monkeypatch.setattr(touch.aseprite_io, "available", lambda _: False)
     assert touch.run(prop_dir) == 0
     rec_checks = read(prop_dir / "04-touch/checks.json")
     assert not next(c for c in rec_checks if c["id"] == "fits")["ok"]

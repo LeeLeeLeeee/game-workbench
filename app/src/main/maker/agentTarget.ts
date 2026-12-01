@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { deniedText, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentTarget } from '../../shared/agents'
-import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
+import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
 import { currentStage, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import type { JobStep } from '../../shared/maker/job'
@@ -120,6 +120,7 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   if (stage.state === 'done') {
     // Opening an older room creates a placement draft without a finalized export.
     if (registeredRoom && view.job.steps.length === 1 && !view.job.steps[0].outputs.length) return needsMaterials
+    if (registration?.nextAction === 'publish-room-in-editor') return at(item(target, 'review', title, ROOM_FIRST_PUBLISH_NOTICE, run, updatedAt))
     if (registration) {
       if (registration.state === 'current') return needsMaterials
       if (registration.nextAction === 'preview-height-room' && registration.reason) {

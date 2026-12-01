@@ -29,6 +29,20 @@ TIMEOUT = 125
 PACKAGES = (("numpy", "numpy"), ("PIL", "Pillow"))     # (import name, pip name)
 
 
+class AsepriteError(OSError):
+    """A save or export failed twice."""
+
+
+def retry_aseprite(operation, *args):
+    try:
+        return operation(*args)
+    except (OSError, subprocess.SubprocessError):
+        try:
+            return operation(*args)
+        except (OSError, subprocess.SubprocessError) as error:
+            raise AsepriteError(str(error)) from error
+
+
 def missing_packages():
     """pip names of the packages the step tools import that this python3 cannot find."""
     return [pip for module, pip in PACKAGES if importlib.util.find_spec(module) is None]
@@ -196,8 +210,8 @@ def check(asset):
         file = Path(tmp) / "probe.aseprite"
         image = np.array([[[23, 47, 89, 255], [0, 0, 0, 0]]], np.uint8)
         route = "workbench" if host(file) else "direct"
-        build(file, image, ["#172f59"])
-        if not np.array_equal(export(file), image):
+        retry_aseprite(build, file, image, ["#172f59"])
+        if not np.array_equal(retry_aseprite(export, file), image):
             raise OSError("Aseprite 왕복 검사에서 픽셀이 바뀌었습니다.")
         return {"ok": True, "route": route, "detail": "PNG → Aseprite → PNG 픽셀 일치"}
 

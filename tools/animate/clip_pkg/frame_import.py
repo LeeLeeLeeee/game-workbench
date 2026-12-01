@@ -167,7 +167,7 @@ def import_frames(folder, spec, args):
         paths.append(file)
     write_json(folder / "import.json", record)
     status(folder, "working", "프레임을 Aseprite로 가져오는 중입니다.")
-    aseprite_io.build_animation(draft, paths, spec["source"]["palette"], durations)
+    aseprite_io.retry_aseprite(aseprite_io.build_animation, draft, paths, spec["source"]["palette"], durations)
     status(folder, "working", "프레임을 가져왔습니다. partrig anim_* 도구로 손질한 뒤 review 하세요.")
     return {"fit": fitted or None, "clean": summary(cleaned)}
 

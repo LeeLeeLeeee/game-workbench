@@ -1,12 +1,12 @@
 """Shared finishing steps for items, props, materials and tilesets."""
 import json
-import subprocess
 import sys
 from pathlib import Path
 
 from PIL import Image
 
 import status
+from aseprite_io import AsepriteError, retry_aseprite
 from clean import darkest
 from pixel import load_rgba, off_palette, outline_gaps
 from touch import DARK, LIGHT, build, edits, export
@@ -57,22 +57,24 @@ def picture_checks(img, spec):
 
 
 def roundtrip_aseprite(ase, img, colors):
-    build(ase, img, colors)
-    return export(ase)
+    retry_aseprite(build, ase, img, colors)
+    return retry_aseprite(export, ase)
 
 
 def aseprite_check(ase, img, colors, outputs):
     """One-layer Aseprite file exported back to the same pixels; adds it to `outputs` when it is."""
-    err = None
+    err, cause = None, {}
     try:
         flat = roundtrip_aseprite(ase, img, colors)
         if flat.shape != img.shape or edits(flat, img):
             raise OSError("Aseprite에서 내보낸 그림이 다릅니다.")
         outputs.append({"file": Path(ase).name, "label": "편집할 그림"})
-    except (OSError, subprocess.SubprocessError) as e:
+    except OSError as e:
+        if isinstance(e, AsepriteError):
+            cause = {"cause": "tool"}
         print(str(e), file=sys.stderr)
         err = f"편집할 그림을 저장하지 못했습니다: {e}"
-    return {"id": "aseprite", "ok": err is None, "detail": err or "한 레이어로 저장, 원본과 0px 차이"}
+    return {"id": "aseprite", "ok": err is None, "detail": err or "한 레이어로 저장, 원본과 0px 차이", **cause}
 
 
 def review_sheets(d, step, name, draw, label, outputs, scales=(1, 4)):
@@ -84,17 +86,19 @@ def review_sheets(d, step, name, draw, label, outputs, scales=(1, 4)):
             outputs.append({"file": file, "label": f"{scale}배 · {'밝은' if shade == 'light' else '어두운'} 바탕{label}"})
 
 
-def record_checks(d, step, state, checks, outputs=(), *, message=None):
+def record_checks(d, step, state, checks, outputs=(), *, message=None, cause=None):
     status.write_json_atomic(Path(d) / step / "checks.json", checks)
-    status.finish(d, step, state, outputs, checks=checks, message=message)
+    status.finish(d, step, state, outputs, checks=checks, message=message, cause=cause)
 
 
 def save_checks_and_finish(d, step, checks, outputs):
     """checks.json, the step's state (a failed picture check asks for the pixel picture again), and the exit code."""
     ok = all(c["ok"] for c in checks)
+    tool_failed = any(c.get("cause") == "tool" for c in checks)
     picture_failed = any(not c["ok"] for c in checks if c["id"] in status.PICTURE_CHECKS)
-    record_checks(d, step, "needs_review" if ok else "failed", checks, outputs,
-                  message=None if ok else "그림 검사를 통과하지 못했습니다. 픽셀 그림을 다시 요청하세요." if picture_failed
+    record_checks(d, step, "needs_review" if ok else "failed", checks, outputs, cause="tool" if tool_failed else None,
+                  message=None if ok else "Aseprite 저장 또는 내보내기에 실패했습니다. 자세히에서 이유를 확인하세요." if tool_failed
+                  else "그림 검사를 통과하지 못했습니다. 픽셀 그림을 다시 요청하세요." if picture_failed
                   else "마무리 검사를 통과하지 못했습니다. 자세히에서 이유를 확인하세요.")
     print(json.dumps({"checks": checks}, ensure_ascii=False, indent=1))
     return 0 if ok else 1

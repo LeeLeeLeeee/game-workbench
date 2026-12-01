@@ -238,6 +238,7 @@ export interface Decision {
    */
   skeletonChange?: { specSha256: string }
   discardPlacement?: boolean
+  resumeTouch?: boolean
 }
 
 /** decisions.json — app only, append only. */
@@ -530,9 +531,10 @@ const isDecision: Guard<Decision> = (v): v is Decision => {
     reason: nullable(isStr), choice: nullable(isStr), at: isStr,
     edits: optional((edits): edits is FixEdits => isRecord(v) && isStepId(v.step) && isFixEdits(v.step, edits)),
     skeletonChange: optional(shape<NonNullable<Decision['skeletonChange']>>({ specSha256: isStr })),
-    discardPlacement: optional(isBool)
+    discardPlacement: optional(isBool), resumeTouch: optional(isBool)
   })(v)) return false
   if ((v.skeletonChange !== undefined || v.discardPlacement !== undefined) && v.kind !== 'redo') return false
+  if (v.resumeTouch !== undefined && (v.kind !== 'redo' || v.step !== '04-touch')) return false
   return v.kind === 'fix' ? isFixEdits(v.step, v.edits) && v.choice === null : v.edits === undefined
 }
 

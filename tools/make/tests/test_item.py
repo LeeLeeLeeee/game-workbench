@@ -127,12 +127,11 @@ def test_pixel_item_uses_fit_instead_of_character_height(item_dir, monkeypatch):
     assert (pixel.load_rgba(item_dir / "02-pixel" / "pixel.png") == logical).all()
 
 
-def test_clean_and_touch_accept_items_and_compare_only_same_size(item_dir, monkeypatch):
+def test_clean_and_touch_accept_items_and_compare_only_same_size(item_dir, touch_roundtrip):
     status.prepare(item_dir)
     (item_dir / "02-pixel").mkdir()
     Image.fromarray(picture()).save(item_dir / "02-pixel" / "pixel.png")
     assert clean.run(item_dir) == 0
-    monkeypatch.setattr(touch.aseprite_io, "available", lambda _: False)
     assert touch.run(item_dir) == 0
     assert Image.open(item_dir / "04-touch/review/base-1x-light.png").size == (16, 16)
     same = None
@@ -165,6 +164,24 @@ def test_item_final_outputs_keep_base_immutable(item_dir, monkeypatch):
         for bg in ("light", "dark"):
             assert Image.open(item_dir / f"05-item/review/icon-{scale}x-{bg}.png").size == (16 * scale, 16 * scale)
     assert "마무리 단계가 확인을 기다립니다" in status.prepare(item_dir)["stop"]
+
+
+@pytest.mark.parametrize("operation", ["build", "export"])
+def test_item_finalization_retries_only_the_failed_operation(item_dir, monkeypatch, operation):
+    fake_cli(monkeypatch, base(item_dir))
+    calls = []
+    originals = {name: getattr(finalize, name) for name in ("build", "export")}
+
+    def once(name, *args):
+        calls.append(name)
+        if name == operation and calls.count(name) == 1:
+            raise OSError("Aseprite가 한 번 끊겼습니다")
+        return originals[name](*args)
+
+    for name in originals:
+        monkeypatch.setattr(finalize, name, lambda *args, name=name: once(name, *args))
+    assert item.run(item_dir, [8, 10]) == 0
+    assert calls.count(operation) == 2 and len(calls) == 3
 
 
 def test_unheld_item_has_no_grip(item_dir, monkeypatch):
@@ -207,7 +224,9 @@ def test_item_final_checks_fail_without_confirmable_output(item_dir, monkeypatch
         monkeypatch.setattr(finalize, "export", lambda _: np.zeros((2, 2, 4), np.uint8))
     assert item.run(item_dir, [8, 10]) == 1
     assert not checks(item_dir)["aseprite" if failure == "export-size" else failure]["ok"]
-    assert status.read_status(item_dir)["steps"]["05-item"]["state"] == "failed"
+    step = status.read_status(item_dir)["steps"]["05-item"]
+    assert step["state"] == "failed"
+    assert step.get("cause") == ("tool" if failure == "aseprite" else None)
 
 
 def test_grip_fix_archives_final_outputs_and_preserves_prior_steps(item_dir, monkeypatch):
@@ -291,7 +310,7 @@ def test_legacy_agent_grip_file_does_not_override_cli(item_dir, monkeypatch):
 
 
 @pytest.mark.parametrize("failure,detail", [("size", "16×16가 아님"), ("empty", "빈 그림"), ("ring", "가장자리에 닿음: 위")])
-def test_touch_checks_fit_before_confirmation(item_dir, monkeypatch, failure, detail):
+def test_touch_checks_fit_before_confirmation(item_dir, failure, detail, touch_roundtrip):
     status.prepare(item_dir)
     (item_dir / "03-clean").mkdir()
     img = picture()
@@ -304,7 +323,6 @@ def test_touch_checks_fit_before_confirmation(item_dir, monkeypatch, failure, de
     Image.fromarray(img).save(item_dir / "03-clean/clean.png")
     for step in STEPS[:3]:
         status.finish(item_dir, step, "done", now=NOW)
-    monkeypatch.setattr(touch.aseprite_io, "available", lambda _: False)
     assert touch.run(item_dir) == 0
     status.finish(item_dir, "04-touch", "needs_review", checks=read(item_dir / "04-touch/checks.json"))
     rec = status.read_status(item_dir)["steps"]["04-touch"]
@@ -315,11 +333,10 @@ def test_touch_checks_fit_before_confirmation(item_dir, monkeypatch, failure, de
     assert status.read_status(item_dir)["steps"]["04-touch"]["state"] == "needs_review"
 
 
-def test_grip_guides_show_the_actual_picture_then_the_chosen_point(item_dir, monkeypatch):
+def test_grip_guides_show_the_actual_picture_then_the_chosen_point(item_dir, monkeypatch, touch_roundtrip):
     status.prepare(item_dir)
     (item_dir / "03-clean").mkdir()
     Image.fromarray(picture()).save(item_dir / "03-clean/clean.png")
-    monkeypatch.setattr(touch.aseprite_io, "available", lambda _: False)
     assert touch.run(item_dir) == 0
     guide = np.array(Image.open(item_dir / "04-touch/review/grip.png"))
     assert tuple(guide[24 + 6 * 12 + 6, 24 + 6 * 12 + 6]) == (160, 48, 48, 255)

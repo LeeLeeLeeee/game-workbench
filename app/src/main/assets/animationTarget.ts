@@ -50,6 +50,7 @@ export function animationTodoItems(gameId: string, game: string, runOf: RunOf, q
       if (run?.state === 'running') return [item(target, 'running', title, `새 동작 · ${run.activity}`, run, at)]
       if (row.stale) return [item(target, 'stopped', title, row.message, run, at)]
       if (row.state === 'review') return [item(target, 'review', title, '새 동작을 재생해 보고 확정하세요', run, at)]
+      if (row.state === 'failed' && row.toolFailure) return [stopped(target, title, row.message, 'Aseprite를 확인한 뒤 다시 요청하세요', run, at)]
       if (row.state === 'failed') return [stopped(target, title, row.message || '에이전트가 이 단계를 마치지 못했습니다', '아래 이유를 보고 다시 요청하세요', run, at)]
       const waiting = queued(target)
       if (row.state === 'requested' && waiting !== null) return [{ ...item(target, 'running', title, `새 동작 · 대기 · ${waiting === 0 ? '다음 차례입니다' : `앞에 ${waiting}건`}`, run, at), queued: waiting }]

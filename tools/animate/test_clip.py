@@ -2,6 +2,7 @@ import argparse
 import json
 import re
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -78,9 +79,9 @@ class ClipTests(unittest.TestCase):
                     sheet.putpixel((x, y), (16, 16, 16, 255) if edge else (160, 48, 48, 255))
         sheet.putpixel((8 + 7, 0), (160, 48, 48, 255))     # a floating dot in frame 2
         sheet.save(self.folder / "raw-v1.png")
-        with patch.object(clip.aseprite_io, "build_animation") as build:
+        with patch.object(clip.aseprite_io, "build_animation", side_effect=[OSError("save interrupted"), None]) as build:
             got = clip.import_frames(self.folder, spec, self.import_args(Path("raw-v1.png")))
-        build.assert_called_once()
+        self.assertEqual(build.call_count, 2)
         self.assertEqual(Image.open(self.folder / "frame-1.png").getpixel((7, 0))[3], 0)
         record = json.loads((self.folder / "import.json").read_text())
         self.assertEqual(record["raw"], str((self.folder / "raw-v1.png").resolve()))
@@ -118,19 +119,35 @@ class ClipTests(unittest.TestCase):
         data = {"frames": [{"frame": {"x": i*4, "y": 0, "w": 4, "h": 4}, "duration": ms}
                            for i, ms in enumerate([80, 160])]}
         self.seen(natural=True)
-        with patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, data)):
+        with patch.object(clip.aseprite_io, "export_animation", side_effect=[OSError("export interrupted"), (sheet, data)]) as export:
             with self.assertRaisesRegex(ValueError, "남은 문제"):
                 clip.review(self.folder, self.spec, Path("review.md"), "draft", [])
+            export.assert_not_called()
             clip.review(self.folder, self.spec, Path("review.md"), "ready", [])
+            self.assertEqual(export.call_count, 2)
         result = json.loads((self.folder / "result.json").read_text())
         self.assertEqual((result["verdict"], result["open"]), ("ready", []))
         self.assertEqual(result["durations"], [80, 160])
         self.assertEqual(result["pngSha256"], clip.digest(self.folder / "sheet.png"))
         self.assertEqual([f["warnings"] for f in result["frameQuality"]["frames"]], [[], []])
         sheet.paste(self.frame(1), (4, 0))
-        with patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, data)):
+        with patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, data)) as export:
             with self.assertRaisesRegex(ValueError, "모든 프레임"):
                 clip.review(self.folder, self.spec, Path("review.md"), "ready", [])
+            export.assert_called_once()
+
+    def test_failed_frames_look_records_tool_failure(self):
+        (self.folder / "draft.aseprite").write_bytes(b"draft")
+        clip.write_json(self.folder / "request.json", {**self.spec, "version": 1, "id": self.folder.name})
+        with patch.object(sys, "argv", ["clip.py", "look", str(self.folder), "frames", "--by", "codex"]), \
+                patch.object(clip.aseprite_io, "export_animation", side_effect=OSError("export interrupted")) as export:
+            with self.assertRaisesRegex(SystemExit, "1"):
+                clip.main("animation")
+        self.assertEqual(export.call_count, 2)
+        status = json.loads((self.folder / "status.json").read_text())
+        self.assertEqual((status["state"], status["cause"]), ("failed", "tool"))
+        self.assertIn("export interrupted", status["message"])
+        self.assertEqual((self.folder / "draft.aseprite").read_bytes(), b"draft")
 
     def seen(self, natural, problems=(), stage="frames", n=1):
         """A look of the current draft by another model, as clip.look writes it."""
@@ -172,7 +189,8 @@ class ClipTests(unittest.TestCase):
                 Path(cmd[cmd.index("-o") + 1]).write_text(json.dumps(answer))
                 return argparse.Namespace(returncode=0, stdout="", stderr="")
             return argparse.Namespace(returncode=0, stdout=json.dumps({"result": "답: " + json.dumps(answer, ensure_ascii=False)}), stderr="")
-        with patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, data)), patch.object(clip.subprocess, "run", side_effect=model):
+        with patch.object(clip.aseprite_io, "export_animation", side_effect=[OSError("export interrupted"), (sheet, data), (sheet, data)]), \
+                patch.object(clip.subprocess, "run", side_effect=model):
             got = clip.look(self.folder, self.spec, "frames", None, "codex")
             again = clip.look(self.folder, self.spec, "frames", None, "claude")
         self.assertEqual((got["natural"], got["problems"][0]["frames"], again["look"]), (False, [1, 2], "look/frames-2"))

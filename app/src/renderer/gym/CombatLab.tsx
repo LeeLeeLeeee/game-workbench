@@ -22,7 +22,7 @@ function NumberField({ label, value, onChange, min = 0, max = 3000 }: { label: s
 export function CombatSettingsFields({ value: c, onChange, showReaction = true }: { value: CombatSettings; showReaction?: boolean; onChange: (value: CombatSettings) => void }) {
   const number = (key: keyof Pick<CombatSettings, 'dashDistance' | 'dashMs' | 'stunMs' | 'recoveryMs' | 'knockMs' | 'flashStrength'>, label: string, max = 3000, min = 0) => <NumberField key={key} label={label} value={c[key]} min={min} max={max} onChange={(n) => onChange({ ...c, [key]: n })} />
   return <div className="combat-fields">
-    {number('dashDistance', '돌진 거리 (px)', 256)}{number('dashMs', '돌진 시간 (ms)', 2000, 1)}
+    {number('dashDistance', '돌진 거리 (px)', 256, c.delivery?.kind === 'dash' ? 1 : 0)}{number('dashMs', '돌진 시간 (ms)', 2000, 1)}
     {number('stunMs', '피격 경직 (ms)')}{number('recoveryMs', '공격 회복 (ms)')}{number('knockMs', '밀림 시간 (ms)', 2000, 1)}
     <label>정지 대상<select className="input" value={c.hitstopTarget} onChange={(e) => onChange({ ...c, hitstopTarget: e.target.value as CombatSettings['hitstopTarget'] })}><option value="both">양쪽</option><option value="attacker">공격자</option><option value="target">피격자</option></select></label>
     <label>밀림 방향<select className="input" value={c.knockDirection} onChange={(e) => onChange({ ...c, knockDirection: e.target.value as CombatSettings['knockDirection'] })}><option value="away">공격에서 멀어짐</option><option value="toward">공격 쪽으로</option></select></label>

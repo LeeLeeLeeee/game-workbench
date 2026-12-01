@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { deliveryOf } from '../../shared/arena'
 import { DEFAULT_COMBAT, DEFAULT_SCENE } from '../../shared/combat'
 import { proposalBase, type StagingConditions } from '../../shared/experiments'
-import { bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillIssues, STAGING_SPECS, withDelivery, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
+import { bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillDeliveryConflict, skillIssues, STAGING_SPECS, withDelivery, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
 import type { CharacterRow, CharacterView, ExperimentView, PlayAssetList, SkillEntry } from '../../shared/types'
 import { SKILL_FIELD_HELP, SkillBasicFields, SkillDamageFields, SkillEffectFields, SkillSoundFields, SkillStagingFields, SkillTimingFields } from '../assets/play/SkillFields'
 import { SoundPage } from '../assets/sound/SoundPage'
@@ -562,6 +562,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   // Rule 4: what the header's actions report, in the side panel's notice above the help, an editor and any tab. The
   // conflict before 확정 is RefinePanel's warning, moved here with its words (re-review P1).
   const conflict = confirmReverts.length > 0
+  const deliveryConflict = confirmBundle && confirmFrom && skillDeliveryConflict(confirmFrom.skill, current.skill, confirmBundle.skill)
   // A past result is on the stage while the header confirms the latest one: say which one 확정 writes.
   // Attempt numbers start again in each experiment (request): the experiment is compared too, and named apart.
   const latestExperiment = known?.experiment.id ?? null
@@ -569,13 +570,14 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const which = confirmState !== null && pastAttempt !== null && attempt !== null && (pastOther || pastAttempt.record.id !== attempt.record.id)
   // 할 일: a result made with pictures that changed since cannot be confirmed; why is said here (V3 review P2).
   const blocked = decision && attempt?.state === 'review' ? attempt.adoptBlock : null
-  const sideNotice = notice || confirmProblem || conflict || which || blocked ? <>
+  const sideNotice = notice || confirmProblem || conflict || deliveryConflict || which || blocked ? <>
     {blocked && <p>{blocked}</p>}
     {notice && <p className="sk-side-notice"><span>{notice}</span>
       <Button variant="icon" aria-label="알림 닫기" icon={<Icon name="close" size={14} />} onClick={() => setNotice('')} /></p>}
     {confirmProblem && <p>{confirmProblem}</p>}
     {which && <p>{pastOther ? `보고 있는 것: 지난 요청의 결과 ${pastAttempt.record.n} · 확정하면 반영되는 것: 최신 요청의 결과 ${attempt.record.n}`
       : `보고 있는 것: 결과 ${pastAttempt.record.n} · 확정하면 반영되는 것: 최신 결과 ${attempt.record.n}`}</p>}
+    {deliveryConflict && <p>공격 방식 충돌. 실험을 시작한 뒤 공격 방식이 바뀌었습니다. 확정하면 지금 공격 방식을 유지하고 그 밖의 제안 값을 반영합니다.</p>}
     {conflict && <><p>제안이 온 뒤 직접 고친 값 중 에이전트도 바꾼 {confirmReverts.length}곳은 확정하면 제안 값이 됩니다.</p>
       <ul>{confirmReverts.map((line) => <li key={line}>{line}</li>)}</ul></>}
   </> : undefined
