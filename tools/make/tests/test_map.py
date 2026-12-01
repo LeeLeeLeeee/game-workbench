@@ -102,14 +102,15 @@ def finished_tileset(d, name, layout=16, upper="grass", lower="dirt"):
     resource["lowerImage"].save(path / "lower.png")
 
 
-def finished_prop(d):
+def finished_prop(d, view="side"):
+    from prop_geometry import canvas, default_placement
     path = d.parent / "tree"
     path.mkdir()
-    prop = {"footprint": [1, 1], "heightAllowance": 1, "tileSize": 16, "view": "side", "shadow": False}
+    prop = {"footprint": [1, 1], "heightAllowance": 1, "tileSize": 16, "view": view, "shadow": False}
     status.write_json_atomic(path / "spec.json", {"kind": "prop", "prop": prop})
     status.write_json_atomic(path / "status.json", {"steps": {"05-prop": {"state": "done"}}})
-    status.write_json_atomic(path / "prop.json", {"tileSize": 16, "footprint": [1, 1], "anchor": [8, 32], "collision": {"x": 0, "y": 16, "width": 16, "height": 16}})
-    Image.new("RGBA", (16, 32), "red").save(path / "tree.png")
+    status.write_json_atomic(path / "prop.json", default_placement(prop))
+    Image.new("RGBA", tuple(canvas(prop)), "red").save(path / "tree.png")
 
 
 def test_room_brightness_reaches_the_game_map(map_dir):
@@ -815,18 +816,29 @@ def test_v2_exports_ground_without_props_and_keeps_preview_pixels(map_dir):
 
 
 def test_v1_working_layout_upgrades_with_pass_check_only_in_working_file(map_dir):
+    finished_prop(map_dir, view="quarter")
+    settings(map_dir, {**SETTINGS, "view": "quarter", "props": ["tree"]})
     base(map_dir)
     working = map_dir / "05-map/placement.json"
     working.parent.mkdir()
-    status.write_json_atomic(working, {"version": 1, "props": [], "terrain": [["color:#205020"] * 8 for _ in range(8)]})
+    original = {"version": 1, "props": [{"name": "tree", "x": 2, "y": 2}],
+                "terrain": [["color:#205020"] * 8 for _ in range(8)]}
+    status.write_json_atomic(working, original)
     assert map_tool.run(map_dir) == 0
     data = read(map_dir / "map.json")
-    assert data["version"] == 2 and data["pass"] == ["........"] * 8
-    assert read(working) == {**data, "passCheck": "needed", "terrainEdits": [],
-                             "terrainMigratedFrom": map_terrain.layout_fingerprint({"version": 1, "props": [], "terrain": data["terrain"]})}
+    assert data["version"] == 2 and data["pass"][2][2] == "#"
+    assert "pass" not in data["props"][0]
+    assert read(working) == {**data, "passCheck": "needed", "terrainEdits": [], "propPassageMigrated": True,
+                             "terrainMigratedFrom": map_terrain.layout_fingerprint(original)}
+    placement = read(working)
+    placement["props"][0]["pass"] = "walk"
+    status.write_json_atomic(working, placement)
     decide(map_dir, "redo")
+    status.prepare(map_dir)
     assert map_tool.run(map_dir) == 0
     assert read(working)["passCheck"] == "needed"
+    assert read(working)["propPassageMigrated"] is True
+    assert read(working)["props"][0]["pass"] == "walk"
 
 
 @pytest.mark.parametrize("layout", [16, 47])

@@ -1088,10 +1088,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const stageHintId = useId()
   const publishTitleId = useId()
   const publishCopyId = useId()
+  const publishCompatibilityId = useId()
   const heightRegistrationId = useId()
   const compatibilityId = useId()
   const heightRegistrationProblem = mapRegistrationVersionProblem(map, compatibility)
   const compatibilityWarning = mapCompatibilityWarning(map.version, compatibility)
+  const showPublishCompatibility = !!(heightRegistrationProblem || compatibilityWarning)
   const materialsId = useId()
   const requiredMaterials = roomMapMaterials(initial.settings, map)
   const requiredNames = new Set([...requiredMaterials.tilesets, ...(requiredMaterials.wallSets ?? [])])
@@ -1128,6 +1130,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     <dialog ref={publishDialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={publishTitleId} aria-describedby={publishCopyId}>
       <form onSubmit={(event) => {
         event.preventDefault()
+        if (heightRegistrationProblem) return
         publishDialog.current?.close()
         void publish()
       }}>
@@ -1142,8 +1145,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <li>벽 {wallCount}칸</li>
         </ul>
         <div className="mk-manage-footer">
+          {showPublishCompatibility && <div className="room-publish-compatibility" id={publishCompatibilityId}>
+            {heightRegistrationProblem && <p className="caption">{heightRegistrationProblem}</p>}
+            {compatibilityWarning && <p className="caption">{compatibilityWarning}</p>}
+          </div>}
           <Button autoFocus onClick={() => publishDialog.current?.close()}>취소</Button>
-          <Button type="submit" variant="primary" disabled={locked || saving || needsPassCheck || materialIssues.length > 0}>
+          <Button type="submit" variant="primary" disabled={locked || saving || needsPassCheck || materialIssues.length > 0 || !!heightRegistrationProblem}
+            aria-describedby={showPublishCompatibility ? publishCompatibilityId : undefined}>
             {registered ? '확인하고 다시 넣기' : '확인하고 넣기'}
           </Button>
         </div>

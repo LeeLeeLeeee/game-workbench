@@ -30,7 +30,7 @@ vi.mock('../../src/main/agents/runner', () => ({ createAgentRunner: (opts: Runne
   return { start: h.start, get: h.get, stop: h.stop, running: () => [], log: () => null, stopAll: async () => undefined, killAll: () => undefined, recordFailure: () => null }
 } }))
 vi.mock('../../src/main/maker/commands', () => ({ makeLaunch: () => ({ cwd: '/repo', prompt: 'fixture', dirs: [], edit: [], bash: [] }) }))
-vi.mock('../../src/main/maker/store', () => ({ makeDir: (game: string) => `${game}/art/make`, createMakeStore: () => ({}) }))
+vi.mock('../../src/main/maker/store', () => ({ makeDir: (game: string) => `${game}/art/make`, createMakeStore: () => ({ readSpec: () => null }) }))
 vi.mock('../../src/main/maker/usecases', () => ({ getMake: h.getMake }))
 vi.mock('../../src/main/assets/animation', () => ({ animationRunLaunch: vi.fn() }))
 vi.mock('../../src/main/gym/experiments', () => ({ attemptRunLaunch: vi.fn() }))

@@ -778,6 +778,9 @@
   gap: 6px;
 }
 
+.room-publish-dialog .mk-manage-footer { flex-wrap: wrap; }
+.room-publish-compatibility { flex-basis: 100%; }
+
 /* One tab at a time; a long one scrolls inside, not the page. */
 .mk-tab-panel {
   flex: 1 1 auto;

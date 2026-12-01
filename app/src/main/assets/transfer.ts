@@ -7,6 +7,8 @@ import type { RegistrationChoiceImages } from '../../shared/contracts/maker'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import { makeDisplayName } from '../maker/management'
 import { requireMapOutputMaterials } from '../maker/mapAssetSources'
+import { mapRegistrationVersionProblem } from '../../shared/maker/map'
+import { readMapCompatibility } from '../maker/mapCompatibility'
 import { verifyRoomOutputMaterials } from '../maker/roomMaterialRevisions'
 import { createMakeStore, makeDir } from '../maker/store'
 import { getMake } from '../maker/usecases'
@@ -349,13 +351,15 @@ export function registerMake(gamePath: string, char: string, options?: {
           applyDefaultRegistrationSettings(gamePath, dir)
           return { ok: true }
         }
+        requireRegistrableMap()
         if (roomOutput) {
+          const reason = mapRegistrationVersionProblem(roomOutput, readMapCompatibility(gamePath))
+          if (reason) throw new Error(reason)
           requireMapOutputMaterials(store, char)
           const rendered = verifyRoomOutputMaterials(gamePath, roomOutput)
           if (rendered) transaction.record.roomMaterials = rendered
           else delete transaction.record.roomMaterials
         }
-        requireRegistrableMap()
         executeRegistration(gamePath, transaction, options?.checkpoint)
         const backups = registrationBackups(transaction.record, transaction.record.transactionId)
         return { ok: true, ...(backups.length ? { backups } : {}), ...(preview.partMotionNotice ? { notice: preview.partMotionNotice } : {}) }

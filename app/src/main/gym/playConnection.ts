@@ -65,8 +65,9 @@ async function checkScene(game: GymGame, scene: string): Promise<string | undefi
   const problem = /^WORKBENCH_PLAY: (.+)$/m.exec(log)?.[1] ?? /^SCRIPT ERROR: (.+)$/m.exec(log)?.[1]
   if (code === 0 && !problem) return
   const reason = problem || log.trim().slice(-1000) || '전투 장면을 열 수 없습니다.'
-  return `${reason}
-Godot 편집기에서 이 게임을 열고 새 애드온과 소리 가져오기가 끝나면 장면 검사를 다시 실행하세요.`
+  const missingImport = /\.godot\/imported\/|(?:no loader found for resource|failed loading resource).+\.(?:wav|ogg|mp3|png|webp)(?:[\s'":.]|$)/i.test(log)
+  return missingImport ? `${reason}
+Godot 편집기에서 이 게임을 열고 새 애드온과 소리 가져오기가 끝나면 장면 검사를 다시 실행하세요.` : reason
 }
 
 export async function validatePlayConnection(game: GymGame): Promise<GymPlayConnection> {
