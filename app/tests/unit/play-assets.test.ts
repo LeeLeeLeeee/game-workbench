@@ -190,4 +190,46 @@ describe('effect/skill file store', () => {
     expect(readFileSync(source)).toEqual(before)
     expect(listPlayAssets(game).effects[0].problem).toBeNull()
   })
+
+  it('preserves old sheet JSON bytes and writes display fields only for smooth sheets', () => {
+    const header = { id: 'sheet-1', name: '불꽃', description: '' }
+    const sheet: SheetSpec = {
+      file: 'sheet.png', frameWidth: 72, frameHeight: 64, frameCount: 8, durations: Array(8).fill(100),
+      loop: false, anchor: { x: 36, y: 60 }
+    }
+    const withSheet = (next: SheetSpec) => withEffectLayers(header, [newEffectLayer('layer-1', { style: 'sheet', sheet: next })])
+    const dir = join(game, 'assets/effects', header.id)
+    const file = join(dir, 'effect.json')
+    mkdirSync(dir, { recursive: true })
+    copyFileSync(join(__dirname, '../../../examples/sprite-lab/assets/characters/slime_lava/attack.png'), join(dir, 'sheet.png'))
+    const original = JSON.stringify(effectDefinition(withSheet(sheet)))
+    writeFileSync(file, original)
+
+    expect(saveEffect(game, withSheet({ ...sheet, display: 'pixel', resolution: 1 }), false).ok).toBe(true)
+    expect(readFileSync(file, 'utf8')).toBe(original)
+    const smooth = withSheet({ ...sheet, display: 'smooth', resolution: 2.5 })
+    expect(saveEffect(game, smooth, false).ok).toBe(true)
+    expect(JSON.parse(readFileSync(file, 'utf8')).layers[0].sheet).toMatchObject({ display: 'smooth', resolution: 2.5 })
+    expect(listPlayAssets(game).effects[0].effect).toMatchObject({ layers: [{ sheet: { display: 'smooth', resolution: 2.5 } }] })
+    expect(saveEffect(game, withSheet({ ...sheet, display: 'smooth', resolution: 1 }), false).ok).toBe(true)
+    expect(JSON.parse(readFileSync(file, 'utf8')).layers[0].sheet).toEqual({ ...sheet, display: 'smooth' })
+    expect(saveEffect(game, withSheet({ ...sheet, display: 'pixel', resolution: 1 }), false).ok).toBe(true)
+    expect(JSON.parse(readFileSync(file, 'utf8')).layers[0].sheet).toEqual(sheet)
+  })
+
+  it('refuses invalid sheet display metadata and smooth frames above the edge limit', () => {
+    const sheet: SheetSpec = {
+      file: 'sheet.png', frameWidth: 72, frameHeight: 64, frameCount: 8, durations: Array(8).fill(100),
+      loop: false, anchor: { x: 36, y: 60 }
+    }
+    const parseSheet = (overrides: Record<string, unknown>) =>
+      parseEffect({ ...ring, style: 'sheet', sheet: { ...sheet, ...overrides } })
+    for (const overrides of [
+      { display: 'other' }, { display: null }, { resolution: 2 },
+      { display: 'pixel', resolution: 1.5 }, { display: 'smooth', resolution: null },
+      { display: 'smooth', resolution: Infinity }, { display: 'smooth', resolution: 16.1 },
+      { display: 'smooth', frameWidth: 4097 }
+    ]) expect(parseSheet(overrides)).toMatchObject({ ok: false })
+    expect(parseSheet({ display: 'smooth', resolution: 16, frameWidth: 4096 })).toMatchObject({ ok: true })
+  })
 })

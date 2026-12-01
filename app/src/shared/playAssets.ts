@@ -5,6 +5,7 @@
  */
 
 import { combatSettingsProblems } from './combat'
+import { DISPLAY_EDGE, readDisplay } from './display'
 import { attackBoxes, deliveryOf } from './play/combatPrimitives'
 import { DEFAULT_COMBAT, DEFAULT_DELIVERY, EFFECT_EVENTS, EFFECT_PALETTES } from './play/types'
 import type {
@@ -228,8 +229,10 @@ function readParams(style: ProceduralStyle, source: Record<string, unknown>, out
 function readSheet(source: Record<string, unknown>, out: string[]): SheetSpec {
   const r = new Reader(source, 'sheet.')
   if (source.file !== 'sheet.png') r.problems.push('sheet.file: sheet.png여야 합니다')
-  const frameWidth = r.int('frameWidth', 1, 1024)
-  const frameHeight = r.int('frameHeight', 1, 1024)
+  const display = readDisplay(source, r.problems, 'sheet.')
+  const edge = display.display === 'smooth' ? DISPLAY_EDGE : 1024
+  const frameWidth = r.int('frameWidth', 1, edge)
+  const frameHeight = r.int('frameHeight', 1, edge)
   const frameCount = r.int('frameCount', 1, 64)
   const durations = r.list('durations', 64)
   if (durations.length !== frameCount || !durations.every((ms) => typeof ms === 'number' && Number.isInteger(ms) && ms >= 20 && ms <= 60000)) {
@@ -238,7 +241,7 @@ function readSheet(source: Record<string, unknown>, out: string[]): SheetSpec {
   const anchor = r.record('anchor')
   const a = new Reader(anchor, 'sheet.anchor.')
   const spec: SheetSpec = { file: 'sheet.png', frameWidth, frameHeight, frameCount, durations: durations.filter((ms): ms is number => typeof ms === 'number'),
-    loop: r.bool('loop'), anchor: { x: a.int('x', 0, frameWidth), y: a.int('y', 0, frameHeight) } }
+    loop: r.bool('loop'), anchor: { x: a.int('x', 0, frameWidth), y: a.int('y', 0, frameHeight) }, ...display }
   out.push(...r.problems, ...a.problems)
   return spec
 }

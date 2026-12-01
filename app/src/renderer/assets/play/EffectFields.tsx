@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CharacterView } from '../../../shared/types'
+import { DISPLAY_EDGE, MAX_RESOLUTION } from '../../../shared/display'
 import { allowedAttach, ATTACH_LABEL, EFFECT_EVENTS, EFFECT_PALETTES, effectLife, effectLayers, HEX, materialLife, PARAM_SPECS, resolveEffectColor, STYLE_LABEL, withEffectLayers, type ColorStop, type CurvePoint, type EffectFile, type EffectLayer, type EffectPalettes, type NumSpec, type SheetSpec, type SkillFile } from '../../../shared/playAssets'
 import { Button, Icon, Keycap } from '../../ui'
 import { decodeImage, drawEffect, type EffectDrawOptions } from '../../gym/playDraw'
@@ -18,6 +19,7 @@ import './play.css'
 // An effect's fields and preview, used by 이펙트 한 장 (the earlier 이펙트 편집 screen is gone, 2026-11-15).
 
 const WORLD = { w: 160, h: 112, ground: 92 }
+const gamePixels = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2, useGrouping: false })
 
 function Slider({ spec, value, onChange, disabled }: { spec: NumSpec; value: number; onChange: (value: number) => void; disabled?: boolean }) {
   const id = `pa-${spec.key}`
@@ -47,6 +49,9 @@ export function ParamsEditor({ gameId, effectId, draft, onChange, imported, onIm
   }, [source])
   if (draft.style === 'sheet') {
     const sheet = draft.sheet
+    const smooth = sheet.display === 'smooth'
+    const resolution = sheet.resolution ?? 1
+    const edge = smooth ? DISPLAY_EDGE : 1024
     const setSheet = (next: Partial<SheetSpec>): void => {
       const merged = { ...sheet, ...next }
       const durations = Array.from({ length: merged.frameCount }, (_, index) => merged.durations[index] ?? merged.durations[merged.durations.length - 1] ?? 100)
@@ -64,11 +69,23 @@ export function ParamsEditor({ gameId, effectId, draft, onChange, imported, onIm
       {!source && <p className="caption fx-problem">아직 시트가 없습니다. 가로로 프레임을 이은 PNG를 가져오세요.</p>}
       {size && <p className={`caption${mismatch ? ' fx-problem' : ''}`}>시트 {size.width}×{size.height} · 프레임 {sheet.frameWidth}×{sheet.frameHeight} × {sheet.frameCount} = {sheet.frameWidth * sheet.frameCount}×{sheet.frameHeight}{mismatch ? ` · 프레임 폭 × 프레임 수(${sheet.frameWidth * sheet.frameCount})가 시트 폭(${size.width})과 달라 저장할 수 없습니다. 프레임 폭이나 프레임 수를 고치세요.` : ''}</p>}
       <div className="pa-trio">
-        <label className="xp-field"><span className="fx-lbl">프레임 폭</span><NumberInput value={sheet.frameWidth} min={1} max={1024} label="프레임 폭" onCommit={(value) => setSheet({ frameWidth: value })} /></label>
-        <label className="xp-field"><span className="fx-lbl">높이</span><NumberInput value={sheet.frameHeight} min={1} max={1024} label="프레임 높이" onCommit={(value) => setSheet({ frameHeight: value })} /></label>
+        <label className="xp-field"><span className="fx-lbl">프레임 폭</span><NumberInput value={sheet.frameWidth} min={1} max={edge} label="프레임 폭" onCommit={(value) => setSheet({ frameWidth: value })} /></label>
+        <label className="xp-field"><span className="fx-lbl">높이</span><NumberInput value={sheet.frameHeight} min={1} max={edge} label="프레임 높이" onCommit={(value) => setSheet({ frameHeight: value })} /></label>
         <label className="xp-field"><span className="fx-lbl">프레임 수</span><NumberInput value={sheet.frameCount} min={1} max={64} label="프레임 수" onCommit={(value) => setSheet({ frameCount: value })} /></label>
       </div>
       {size && <Button variant="text" onClick={() => setSheet({ frameHeight: size.height, frameCount: Math.max(1, Math.round(size.width / Math.max(1, size.height))), frameWidth: size.height })}>정사각 프레임으로 맞추기 (폭 = 높이 {size.height})</Button>}
+      <div className="pa-trio">
+        <label className="xp-field"><span className="fx-lbl">표시 방식</span>
+          <select className="input" value={smooth ? 'smooth' : 'pixel'} onChange={(event) => {
+            setSheet({ display: event.target.value === 'smooth' ? 'smooth' : undefined, resolution: undefined })
+          }}><option value="pixel">픽셀</option><option value="smooth">매끄러움</option></select>
+        </label>
+        {smooth && <label className="xp-field"><span className="fx-lbl">게임 1px당 그림 px</span>
+          <NumberInput value={resolution} min={1} max={MAX_RESOLUTION} fractional label="게임 1px당 그림 px"
+            onCommit={(value) => setSheet({ resolution: value === 1 ? undefined : value })} />
+        </label>}
+      </div>
+      <p className="caption">프레임 {sheet.frameWidth}×{sheet.frameHeight}px → 게임 {gamePixels.format(sheet.frameWidth / resolution)}×{gamePixels.format(sheet.frameHeight / resolution)}px</p>
       <div className="pa-durations"><span className="fx-lbl">프레임 시간 (ms)</span>
         {sheet.durations.map((ms, index) => <NumberInput key={index} value={ms} min={20} max={60000} label={`프레임 ${index + 1} 시간 (ms)`} onCommit={(value) => setSheet({ durations: sheet.durations.map((old, i) => i === index ? value : old) })} />)}
         <Button variant="text" onClick={() => setSheet({ durations: sheet.durations.map(() => sheet.durations[0]) })}>모두 첫 프레임 시간으로</Button>
@@ -436,8 +453,9 @@ function EffectCanvas({ effect, sheet, palettes, attacker, mapImage, scale, cloc
   const hasTrail = layers.some((layer) => layer.style === 'trail')
   const motion = attacker?.motions.find((item) => item.name === 'walk') ?? attacker?.motions.find((item) => item.sheet.frameCount > 1) ?? attacker?.motions[0]
   const figure = useSheetBitmap(hasTrail ? motion?.sheet.image ?? null : null)
-  const width = Math.max(WORLD.w, ...layers.map((layer) => layer.style === 'sheet' ? layer.sheet.frameWidth * 2 : 0), figure && motion ? motion.sheet.frameWidth + 48 : 0, terrain?.width ?? 0)
-  const height = Math.max(WORLD.h, ...layers.map((layer) => layer.style === 'sheet' ? layer.sheet.frameHeight * 2 : 0), figure && motion ? motion.sheet.frameHeight + 20 : 0, terrain?.height ?? 0)
+  const sheets = layers.filter((layer) => layer.style === 'sheet')
+  const width = Math.max(WORLD.w, ...sheets.map(({ sheet }) => Math.ceil(sheet.frameWidth * 2 / (sheet.resolution ?? 1))), figure && motion ? motion.sheet.frameWidth + 48 : 0, terrain?.width ?? 0)
+  const height = Math.max(WORLD.h, ...sheets.map(({ sheet }) => Math.ceil(sheet.frameHeight * 2 / (sheet.resolution ?? 1))), figure && motion ? motion.sheet.frameHeight + 20 : 0, terrain?.height ?? 0)
   const ground = height - (WORLD.h - WORLD.ground)
 
   const draw = useMemo(() => (): void => {
