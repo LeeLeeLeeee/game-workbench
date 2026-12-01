@@ -1,4 +1,4 @@
-"""The part-rig motion tools on the registered rock golem and its attack plan (examples/part-lab/rock_golem)."""
+"""The part-rig motion tools on a fixed copy of the registered rock golem and its attack plan."""
 import copy
 import json
 import os
@@ -15,9 +15,10 @@ import motion_check as mc
 import rig_partrig
 
 REPO = Path(__file__).resolve().parents[2]
-RIG = REPO / 'examples/part-lab/rock_golem/rig-a9'   # the rig plan A9 was made on (near arm = the right arm, before the 2026-11-21 fix)
-PLAN = REPO / 'examples/part-lab/rock_golem/plans/attack.json'
-ORIGINAL = REPO / 'examples/sprite-lab/assets/characters/rock_golem/기준그림.png'
+FIXTURE = Path(__file__).resolve().parent / 'tests/fixtures/rock_golem'
+RIG = FIXTURE / 'rig-a9'   # the rig plan A9 was made on (near arm = the right arm, before the 2026-11-21 fix)
+PLAN = FIXTURE / 'plans/attack.json'
+ORIGINAL = FIXTURE / '기준그림.png'
 CORE, EYE = '#c0602e', '#e8c45a'
 
 

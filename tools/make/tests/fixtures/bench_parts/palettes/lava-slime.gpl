@@ -1,0 +1,15 @@
+GIMP Palette
+Name: Sprite Lab Lava Slime
+Columns: 8
+# Warm molten ramp for the lava body, cool charcoal obsidian crust. The outline and the three crust greys are the creature cohort's own values so this slime keeps the game's dark outline and cool shadow.
+30 23 30	outline
+53 50 62	crust.dark
+81 81 94	crust.mid
+119 119 132	crust.light
+90 27 31	lava.shadow
+152 40 28	lava.dark
+212 63 26	lava.red
+245 112 28	lava.orange
+255 165 48	lava.light
+255 208 77	lava.hot
+255 240 168	lava.glint

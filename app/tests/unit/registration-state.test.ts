@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { parseV2, pendingRegistration, previewLegacyRegistration, readRegistration, registrationRecordPath, type RegistrationV2 } from '../../src/main/assets/registrationState'
@@ -7,7 +7,7 @@ import { registrationWorkInProgress, syncRegistrationGitignores } from '../../sr
 import { registerMake, registeredCurrent } from '../../src/main/assets/transfer'
 import { scanCleanup } from '../../src/main/cleanup'
 import { sha256 } from '../../src/main/infra/jsonStore'
-import { copyV1RegistrationGame, registrationGameMaterials } from '../fixtures/registration-game'
+import { copyV1RegistrationGame, registrationGameMaterials, skipUnlessRegistrationGames } from '../fixtures/registration-game'
 
 let game: string
 const char = 'hero'
@@ -133,14 +133,13 @@ it('cannot adopt changed roots even when the exact old bytes remain in a flatten
   expect(preview.issues).toHaveLength(1)
 })
 
-it.skipIf(!process.env.WB_REGISTRATION_GAMES)('previews the original 16 without creating or changing a file', () => {
+it.skipIf(skipUnlessRegistrationGames('ink-archive', 'ember-miner'))('previews the original 16 without creating or changing a file', () => {
   let count = 0
   let rootCount = 0
   let staticMotions = 0
   for (const [name, asset] of registrationGameMaterials) {
-    const source = join(homedir(), 'agent-lab/games', name)
     const root = join(game, name)
-    copyV1RegistrationGame(source, root, asset)
+    copyV1RegistrationGame(name, root, asset)
     const before = snapshot(root)
     for (const char of readdirSync(join(root, 'art/make'))) {
       if (!before.some(([path]) => path === `art/make/${char}/registered.json`)) continue
@@ -158,17 +157,30 @@ it.skipIf(!process.env.WB_REGISTRATION_GAMES)('previews the original 16 without 
   expect({ count, rootCount, staticMotions }).toEqual({ count: 16, rootCount: 34, staticMotions: 12 })
 })
 
-it.skipIf(!process.env.WB_D1_OLD_TRANSFER)('runs the pinned old writer for each D1 asset and rechecks v2 paths', async () => {
+it.skipIf(!process.env.WB_D1_OLD_TRANSFER || skipUnlessRegistrationGames('ember-miner'))('runs the pinned old writer for each D1 asset and rechecks v2 paths', async () => {
   // The notes give the command that places the exact old transfer module beside its imports.
   const old = await import('../../src/main/assets/' + process.env.WB_D1_OLD_TRANSFER) as typeof import('../../src/main/assets/transfer')
-  const root = join(homedir(), 'agent-lab/games/ember-miner')
-  for (const [id, finalStep, expectedAdditions] of [
-    ['ore_cart', '05-prop', 0], ['mine_tiles16', '05-tileset', 2], ['rock_crab', '04-touch', 1]
+  for (const [id, finalStep, imports] of [
+    ['ore_cart', '05-prop', []],
+    ['mine_tiles16', '05-tileset', ['lower.png.import', 'tiles.png.import']],
+    ['rock_crab', '04-touch', ['unlisted.png.import']]
   ] as const) {
     const folder = 'art/make/' + id
     const path = 'assets/characters/' + id
     const copy = join(game, id)
-    copyV1RegistrationGame(root, copy, id, ['.workbench', 'palettes', folder, path])
+    copyV1RegistrationGame('ember-miner', copy, id, ['.workbench', 'palettes', folder, path])
+    // Godot generates these local sidecars, so they are not in the pinned game commit.
+    for (const file of imports) put(`${path}/${finalStep}/${file}`, '; Godot import sidecar\n', copy)
+    const v1Path = `${folder}/registered.json`
+    const v1 = JSON.parse(readFileSync(join(copy, v1Path), 'utf8')) as { files: Record<string, string> }
+    if (id === 'rock_crab') {
+      const listed = 'base.png.import'
+      const bytes = '; Godot import sidecar already recorded by v1\n'
+      put(`${path}/${finalStep}/${listed}`, bytes, copy)
+      put(`${folder}/${finalStep}/${listed}`, bytes, copy)
+      v1.files[listed] = sha256(bytes)
+      put(v1Path, v1, copy)
+    }
     const preview = previewLegacyRegistration(copy, folder, id, path)
     expect(preview.issues).toEqual([])
     const files = Object.fromEntries(preview.files.flatMap(file => file.state === 'adopt' ? [[file.path, file.record]] : []))
@@ -177,9 +189,8 @@ it.skipIf(!process.env.WB_D1_OLD_TRANSFER)('runs the pinned old writer for each 
     put(record, v2, copy)
     put(path + '/.workbench-registration', marker, copy)
     const before = readFileSync(join(copy, record))
-    const v1 = JSON.parse(readFileSync(join(copy, folder, 'registered.json'), 'utf8')) as typeof legacy
     const extras = snapshot(join(copy, path, finalStep)).filter(([name, type]) => type !== 'directory' && name.endsWith('.import') && !(name in v1.files))
-    expect(extras).toHaveLength(expectedAdditions)
+    expect(extras.map(([name]) => name)).toEqual(imports)
     const oldResult = old.registerMake(copy, id)
     expect(oldResult.ok, oldResult.ok ? undefined : oldResult.message).toBe(true)
     expect(readFileSync(join(copy, record))).toEqual(before)

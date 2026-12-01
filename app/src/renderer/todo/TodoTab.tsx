@@ -19,9 +19,10 @@ import './todo.css'
 /** Changes that can move an item: made assets and animation requests, registered assets, experiments, settings. */
 const TODO_SCOPES = new Set(['maker', 'assets', 'gym', 'settings', 'games'])
 
-/** The game's 할 일, reloaded on file changes and agent runs (also drives the top-bar count). */
-export function useTodo(gameId: string | null): TodoView | null {
+/** The game's 할 일, also used for the top-bar count. */
+export function useTodo(gameId: string | null, open: boolean): TodoView | null {
   const [todo, setTodo] = useState<TodoView | null>(null)
+  const reload = useRef<(() => void) | null>(null)
   useEffect(() => {
     setTodo(null)
     if (gameId === null) return
@@ -42,6 +43,7 @@ export function useTodo(gameId: string | null): TodoView | null {
       window.clearTimeout(timer)
       timer = window.setTimeout(fetch, 150)
     }
+    reload.current = load
     load()
     // A run's activity lines do not change the list; its start, stop and end do.
     const states = new Map<string, string>()
@@ -50,8 +52,15 @@ export function useTodo(gameId: string | null): TodoView | null {
       states.set(run.key, `${run.state}/${run.stopping}`)
       load()
     })]
-    return () => { alive = false; window.clearTimeout(timer); offs.forEach((off) => off()) }
+    return () => {
+      alive = false
+      reload.current = null
+      window.clearTimeout(timer)
+      offs.forEach((off) => off())
+    }
   }, [gameId])
+  // Production images can change without a status.json write, so also read on entry.
+  useEffect(() => { if (open) reload.current?.() }, [open])
   return todo
 }
 

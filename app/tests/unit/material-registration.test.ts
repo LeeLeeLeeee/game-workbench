@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { closeSync, openSync, cpSync, existsSync, ftruncateSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { rolldown } from 'rolldown'
@@ -14,7 +14,7 @@ import { sha256 } from '../../src/main/infra/jsonStore'
 import { readRegistration, readV2, REGISTRATION_MARKER } from '../../src/main/assets/registrationState'
 import { registrationWorkInProgress, saveRegistrationSettings, withRegistrationLock } from '../../src/main/assets/registrationTransaction'
 import { readSettings } from '../../src/main/workbench'
-import { copyV1RegistrationGame, registrationGameMaterials } from '../fixtures/registration-game'
+import { copyAsV1RegistrationGame, copyV1RegistrationGame, registrationGameMaterials, skipUnlessRegistrationGames, type RegistrationGame } from '../fixtures/registration-game'
 
 const fault = vi.hoisted(() => ({
   read: undefined as undefined | ((path: string) => void),
@@ -79,15 +79,12 @@ afterEach(() => {
   for (const path of copies.splice(0)) rmSync(path, { recursive: true, force: true })
 })
 
-function fixture(name = 'ink-archive', asset = 'archive_floor', full = false) {
-  const source = join(homedir(), 'agent-lab/games', name)
+function fixture(name: RegistrationGame = 'ink-archive', asset = 'archive_floor', full = false) {
   const game = mkdtempSync(join(tmpdir(), 'wb-material-'))
   copies.push(game)
   const maker = 'art/make/' + asset
   const dest = 'assets/characters/' + asset
-  const paths = full ? ['.'] : [maker, dest,
-    ...['.workbench/settings.json', 'palettes'].filter(path => existsSync(join(source, path)))]
-  copyV1RegistrationGame(source, game, asset, paths)
+  copyV1RegistrationGame(name, game, asset, full ? ['.'] : [maker, dest, '.workbench/settings.json', 'palettes'])
   return { game, asset, maker, dest }
 }
 
@@ -136,7 +133,57 @@ function taskFor(game: string, asset: string) {
   return makeEntries('test', game, () => null, new Date().toISOString(), false, () => null).find(entry => entry.char === asset)
 }
 
-describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registration', () => {
+for (const [name, asset] of registrationGameMaterials) {
+  const material = it.skipIf(skipUnlessRegistrationGames(name))
+  material(`copies a migrated ${name}/${asset} back to the v1 fixture state`, () => {
+    const { game, maker, dest } = fixture(name, asset)
+    const v1 = snapshot(game)
+    migrate(game, asset)
+    expect(readRegistration(game, maker, asset, dest).state).toBe('v2')
+    const migrated = snapshot(game, true)
+
+    const copy = mkdtempSync(join(tmpdir(), 'wb-material-'))
+    copies.push(copy)
+    copyAsV1RegistrationGame(game, copy, asset)
+    const restored = snapshot(copy)
+    expect(Object.keys(restored).sort()).toEqual(Object.keys(v1).sort())
+    expect(restored).toEqual(v1)
+    expect(materialRegistrationPreview(copy, asset)?.state).toBe('migrate')
+    expect(snapshot(game, true)).toEqual(migrated)
+  })
+
+  material(`migrates ${name}/${asset} without copying and publishes the changed root PNG only`, () => {
+    const { game, maker, dest } = fixture(name, asset, true)
+    const root = join(game, dest)
+    writeFileSync(join(root, 'my-tiles.aseprite'), 'manual editor file')
+    writeFileSync(join(root, 'tiles.png.import'), 'manual import')
+    const before = snapshot(root, true)
+    const v1 = readFileSync(join(game, maker, 'registered.json'))
+    expect(taskFor(game, asset)).toMatchObject({ place: 'todo', item: { group: 'review', task: expect.stringContaining('이전하세요') } })
+    migrate(game, asset)
+    const after = snapshot(root, true)
+    expect(Object.keys(after).filter(key => !(key in before))).toEqual(['.workbench-registration'])
+    expect(Object.fromEntries(Object.entries(after).filter(([key]) => key in before))).toEqual(before)
+    const recordPath = join(game, maker, 'registered-v2.json')
+    expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
+    expect(taskFor(game, asset)).toMatchObject({ place: 'registered', item: null })
+    const noOp = snapshot(game, true)
+    expect(registerMake(game, asset)).toEqual({ ok: true })
+    expect(snapshot(game, true)).toEqual(noOp)
+    changePixel(join(game, maker, 'tiles.png'))
+    expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'update' })
+    expect(taskFor(game, asset)).toMatchObject({ place: 'todo', item: { group: 'review', task: expect.stringContaining('반영하세요') } })
+    expect(registerMake(game, asset)).toEqual({ ok: true })
+    const updated = snapshot(root, true)
+    expect(Object.keys(updated).filter(key => updated[key] !== after[key])).toEqual(['tiles.png'])
+    expect(readFileSync(join(root, 'tiles.png'))).toEqual(readFileSync(join(game, maker, 'tiles.png')))
+    expect(readFileSync(join(game, maker, 'registered.json'))).toEqual(v1)
+    expect(JSON.parse(readFileSync(recordPath, 'utf8')).revision).toBe(2)
+    expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
+  })
+}
+
+describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registration', () => {
   let runnerDir: string
   let runner: string
   beforeAll(async () => {
@@ -150,55 +197,6 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
     try { await bundle.write({ file: runner, format: 'cjs' }) } finally { await bundle.close() }
   })
   afterAll(() => { if (runnerDir) rmSync(runnerDir, { recursive: true, force: true }) })
-
-  it.each(registrationGameMaterials)(
-    'copies a migrated %s/%s back to the v1 fixture state', (name, asset) => {
-      const { game, maker, dest } = fixture(name, asset)
-      const v1 = snapshot(game)
-      migrate(game, asset)
-      expect(readRegistration(game, maker, asset, dest).state).toBe('v2')
-      const migrated = snapshot(game, true)
-
-      const copy = mkdtempSync(join(tmpdir(), 'wb-material-'))
-      copies.push(copy)
-      copyV1RegistrationGame(game, copy, asset, ['.'])
-      const restored = snapshot(copy)
-      expect(Object.keys(restored).sort()).toEqual(Object.keys(v1).sort())
-      expect(restored).toEqual(v1)
-      expect(materialRegistrationPreview(copy, asset)?.state).toBe('migrate')
-      expect(snapshot(game, true)).toEqual(migrated)
-    })
-
-  it.each(registrationGameMaterials)(
-    'migrates %s/%s without copying and publishes the changed root PNG only', (name, asset) => {
-      const { game, maker, dest } = fixture(name, asset, true)
-      const root = join(game, dest)
-      writeFileSync(join(root, 'my-tiles.aseprite'), 'manual editor file')
-      writeFileSync(join(root, 'tiles.png.import'), 'manual import')
-      const before = snapshot(root, true)
-      const v1 = readFileSync(join(game, maker, 'registered.json'))
-      expect(taskFor(game, asset)).toMatchObject({ place: 'todo', item: { group: 'review', task: expect.stringContaining('이전하세요') } })
-      migrate(game, asset)
-      const after = snapshot(root, true)
-      expect(Object.keys(after).filter(key => !(key in before))).toEqual(['.workbench-registration'])
-      expect(Object.fromEntries(Object.entries(after).filter(([key]) => key in before))).toEqual(before)
-      const recordPath = join(game, maker, 'registered-v2.json')
-      expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
-      expect(taskFor(game, asset)).toMatchObject({ place: 'registered', item: null })
-      const noOp = snapshot(game, true)
-      expect(registerMake(game, asset)).toEqual({ ok: true })
-      expect(snapshot(game, true)).toEqual(noOp)
-      changePixel(join(game, maker, 'tiles.png'))
-      expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'update' })
-      expect(taskFor(game, asset)).toMatchObject({ place: 'todo', item: { group: 'review', task: expect.stringContaining('반영하세요') } })
-      expect(registerMake(game, asset)).toEqual({ ok: true })
-      const updated = snapshot(root, true)
-      expect(Object.keys(updated).filter(key => updated[key] !== after[key])).toEqual(['tiles.png'])
-      expect(readFileSync(join(root, 'tiles.png'))).toEqual(readFileSync(join(game, maker, 'tiles.png')))
-      expect(readFileSync(join(game, maker, 'registered.json'))).toEqual(v1)
-      expect(JSON.parse(readFileSync(recordPath, 'utf8')).revision).toBe(2)
-      expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
-    })
 
   it('installs only the contract and recognizes independent missing-file repair', () => {
     const { game, asset, maker, dest } = fixture()

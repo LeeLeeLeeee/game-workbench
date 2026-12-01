@@ -1,0 +1,259 @@
+{
+  "version": 1,
+  "char": "bat_cave",
+  "body": "custom",
+  "canvas": [
+    92,
+    72
+  ],
+  "ground_y": 70,
+  "height": 56,
+  "bones": [
+    {
+      "name": "body",
+      "parent": null,
+      "pivot": [
+        48,
+        56
+      ],
+      "radius": 10,
+      "part": "body"
+    },
+    {
+      "name": "head",
+      "parent": "body",
+      "pivot": [
+        52,
+        39
+      ],
+      "radius": 8,
+      "part": "head"
+    },
+    {
+      "name": "ear_near",
+      "parent": "head",
+      "pivot": [
+        52,
+        30
+      ],
+      "radius": 3,
+      "part": "head"
+    },
+    {
+      "name": "ear_far",
+      "parent": "head",
+      "pivot": [
+        58,
+        30
+      ],
+      "radius": 2,
+      "part": "head"
+    },
+    {
+      "name": "foot_near",
+      "parent": "body",
+      "pivot": [
+        45,
+        56
+      ],
+      "radius": 2,
+      "part": "body"
+    },
+    {
+      "name": "foot_far",
+      "parent": "body",
+      "pivot": [
+        51,
+        56
+      ],
+      "radius": 2,
+      "part": "body"
+    },
+    {
+      "name": "wing_near_arm",
+      "parent": "body",
+      "pivot": [
+        44,
+        40
+      ],
+      "radius": 4,
+      "part": "wing_near_arm"
+    },
+    {
+      "name": "wing_near_hand",
+      "parent": "wing_near_arm",
+      "pivot": [
+        30,
+        28
+      ],
+      "radius": 3,
+      "part": "wing_near_arm"
+    },
+    {
+      "name": "wing_near_f1",
+      "parent": "wing_near_hand",
+      "pivot": [
+        18,
+        22
+      ],
+      "radius": 3,
+      "part": "wing_near_arm"
+    },
+    {
+      "name": "wing_near_f2",
+      "parent": "wing_near_hand",
+      "pivot": [
+        18,
+        22
+      ],
+      "radius": 3,
+      "part": "wing_near_arm"
+    },
+    {
+      "name": "wing_far_arm",
+      "parent": "body",
+      "pivot": [
+        54,
+        39
+      ],
+      "radius": 4,
+      "part": "wing_far_arm"
+    },
+    {
+      "name": "wing_far_hand",
+      "parent": "wing_far_arm",
+      "pivot": [
+        64,
+        26
+      ],
+      "radius": 3,
+      "part": "wing_far_arm"
+    },
+    {
+      "name": "wing_far_f1",
+      "parent": "wing_far_hand",
+      "pivot": [
+        74,
+        20
+      ],
+      "radius": 2,
+      "part": "wing_far_arm"
+    },
+    {
+      "name": "wing_far_f2",
+      "parent": "wing_far_hand",
+      "pivot": [
+        74,
+        20
+      ],
+      "radius": 2,
+      "part": "wing_far_arm"
+    }
+  ],
+  "ik": {},
+  "slots": [
+    {
+      "name": "wing_far_arm",
+      "bone": "wing_far_arm",
+      "part": "wing_far_arm",
+      "bones": [
+        "wing_far_arm",
+        "wing_far_hand",
+        "wing_far_f1",
+        "wing_far_f2"
+      ]
+    },
+    {
+      "name": "body",
+      "bone": "body",
+      "part": "body",
+      "bones": [
+        "body",
+        "foot_near",
+        "foot_far"
+      ]
+    },
+    {
+      "name": "head",
+      "bone": "head",
+      "part": "head",
+      "bones": [
+        "head",
+        "ear_near",
+        "ear_far"
+      ]
+    },
+    {
+      "name": "wing_near_arm",
+      "bone": "wing_near_arm",
+      "part": "wing_near_arm",
+      "bones": [
+        "wing_near_arm",
+        "wing_near_hand",
+        "wing_near_f1",
+        "wing_near_f2"
+      ]
+    }
+  ],
+  "rest": {
+    "pivots": {
+      "body": [
+        48,
+        56
+      ],
+      "head": [
+        52,
+        39
+      ],
+      "ear_near": [
+        52,
+        30
+      ],
+      "ear_far": [
+        58,
+        30
+      ],
+      "foot_near": [
+        45,
+        56
+      ],
+      "foot_far": [
+        51,
+        56
+      ],
+      "wing_near_arm": [
+        44,
+        40
+      ],
+      "wing_near_hand": [
+        30,
+        28
+      ],
+      "wing_near_f1": [
+        18,
+        22
+      ],
+      "wing_near_f2": [
+        18,
+        22
+      ],
+      "wing_far_arm": [
+        54,
+        39
+      ],
+      "wing_far_hand": [
+        64,
+        26
+      ],
+      "wing_far_f1": [
+        74,
+        20
+      ],
+      "wing_far_f2": [
+        74,
+        20
+      ]
+    },
+    "ends": {}
+  }
+}

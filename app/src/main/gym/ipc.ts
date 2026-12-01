@@ -143,9 +143,17 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
     return result.ok ? { ...result, autoRun: await agents.continueAfterDecision({ kind: 'experiment', gameId, experiment: id, attempt: result.id }) } : result
   })
   handle('addExperimentFeedback', (gameId, id, attempt, item) => addFeedback(game(gameId), id, attempt, item))
-  handle('setExperimentVerdict', (gameId, id, attempt, verdict) => setVerdict(game(gameId), repo, id, attempt, verdict))
+  handle('setExperimentVerdict', (gameId, id, attempt, verdict) => {
+    const result = setVerdict(game(gameId), repo, id, attempt, verdict)
+    if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
+    return result
+  })
   handle('updateExperiment', (gameId, id, patch) => updateExperiment(game(gameId), id, patch))
   handle('duplicateExperiment', (gameId, id) => duplicateExperiment(game(gameId), id))
   handle('applyExperimentAttempt', (gameId, id, attempt, mode, name) => applyAttempt(game(gameId), repo, id, attempt, mode, name))
-  handle('adoptExperimentAttempt', (gameId, id, attempt, apply) => adoptAttempt(game(gameId), repo, id, attempt, apply))
+  handle('adoptExperimentAttempt', (gameId, id, attempt, apply) => {
+    const result = adoptAttempt(game(gameId), repo, id, attempt, apply)
+    if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
+    return result
+  })
 }

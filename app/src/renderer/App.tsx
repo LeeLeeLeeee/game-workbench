@@ -90,7 +90,7 @@ export function App() {
   const tab = savedTab ?? 'todo'
   const games = state?.games ?? []
   const game = games.find((g) => g.id === gameId) ?? games[0] ?? null
-  const todo = useTodo(game?.id ?? null)
+  const todo = useTodo(game?.id ?? null, tab === 'todo')
 
   const go = (nextGameId: string, nextTab: TabId): void => {
     // A menu opens at its start (the asset or skill library), as the asset tab always did.
