@@ -3,6 +3,7 @@
 - Aseprite 입출력이 한 번 끊기면 같은 작업을 한 번 더 시도합니다. 04 사전 검사, 애니메이션 프레임 가져오기와 재생 검토, 아이템 마무리에 적용했습니다. 두 번 실패하면 도구 실패를 기록합니다. 프레임 수·캔버스·팔레트 검사는 재시도 밖에 둡니다. `tools/make/aseprite_io.py:36`, `tools/animate/clip_pkg/review.py`, `tools/animate/clip_pkg/frame_import.py`, `tools/animate/clip_pkg/cli.py:116`, `tools/animate/clip_pkg/request.py`, `tools/make/kinds/finalize.py:64`
 - 브리지와 CLI를 모두 찾지 못하면 04에서 손질 파일을 쓰기 전에 멈춥니다. 내보낸 픽셀이 예상과 같을 때 기존 손질 파일을 교체합니다. `tools/make/touch.py:502`, `tools/make/steps/04-touch.md`, `app/src/shared/maker/requests.ts`
 - 할 일에서 04 도구 실패를 열어 ‘현재 손질 파일로 재시도’를 누르면 같은 작업본을 사용합니다. 04 뒤의 단계는 재시도 전에 다시 확인할 상태로 돌립니다. `app/src/renderer/assets/maker/Progress.tsx`, `app/src/renderer/assets/maker/progress/RedoRequest.tsx`, `app/src/shared/maker/job.ts:227`, `app/src/shared/maker/stages.ts:177`, `app/src/shared/maker/files.ts:241`, `tools/make/status.py:595`
+- 04 손질 요청문에 Aseprite 재시도·도구 실패 기준과 손질 파일 보존 절차를 반영해 캐릭터 키 시험의 두 `requests/04-touch.md` 해시를 갱신했습니다.
 
 ## 시험
 
