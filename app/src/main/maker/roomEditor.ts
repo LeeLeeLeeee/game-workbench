@@ -85,8 +85,9 @@ function roomVersionProblem({ work, made, inGame }: ReturnType<typeof readRoomDa
   return unsupportedMapVersion(work) ?? unsupportedMapVersion(made) ?? unsupportedMapVersion(inGame)
 }
 
-function requireRegistrableRoom({ work, made, inGame }: ReturnType<typeof readRoomData>): void {
-  const problem = mapRegistrationVersionProblem(work) ?? mapRegistrationVersionProblem(made) ?? mapRegistrationVersionProblem(inGame)
+function requireRegistrableRoom(game: string, { work, made, inGame }: ReturnType<typeof readRoomData>): void {
+  const compatibility = readMapCompatibility(game)
+  const problem = [work, made, inGame].map((data) => mapRegistrationVersionProblem(data, compatibility)).find(Boolean)
   if (problem) throw new Error(problem)
 }
 
@@ -301,7 +302,9 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
 function sameRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
   const editable = ['terrain', 'terrains', 'props', 'tilesets', 'pass', 'passEdits', 'wallSets',
     'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed'] as const
-  return a.version === 2 && b.version === 2 && !b.passCheck && editable.every((key) => JSON.stringify(a[key]) === JSON.stringify(b[key])) &&
+  const heights = ['heightStep', 'heights', 'stairs', 'heightFaces'] as const
+  return a.version === b.version && !b.passCheck && editable.every((key) => equal(a[key], b[key])) &&
+    (b.version !== 3 || heights.every((key) => equal(a[key], b[key]))) &&
     (a.brightness ?? 100) === (b.brightness ?? 100)
 }
 
@@ -934,7 +937,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
   try {
     const files = roomFiles(game, name)
     const { room, materialRevisions, installedShadowPalette } = inRoom(game, files, () => {
-      requireRegistrableRoom(readRoomData(files))
+      requireRegistrableRoom(game, readRoomData(files))
       return openRoomLocked(game, name, files, readLegacyPaint, undefined, revision)
     })
     if (room.revision !== revision) throw new Error(conflict)
@@ -1003,7 +1006,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     }
 
     const prepared = inRoom(game, files, () => {
-      requireRegistrableRoom(readRoomData(files))
+      requireRegistrableRoom(game, readRoomData(files))
       if (revision !== files.revision()) throw new Error(conflict)
       const now = new Date().toISOString()
       const view = getMake(store, name, now)

@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { _electron as electron, expect, test, type ElectronApplication, type Locator } from '@playwright/test'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,7 +8,7 @@ import type { AppConfig } from '../../src/shared/types'
 import type { StatusFile } from '../../src/shared/maker/files'
 import type { RoomPlacement } from '../../src/shared/maker/room'
 import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
-import { copyFinishedRoomTiles, copyLegacyRoomMake, copyRoomExample, legacyRoom, placementPath, prepareRevisedRoom, registeredRoomPath, roomTiles } from '../fixtures/rooms'
+import { copyFinishedRoomTiles, copyLegacyRoomMake, copyRoomExample, legacyRoom, placementPath, prepareRevisedRoom, readPlacement, registeredRoomPath, roomTiles } from '../fixtures/rooms'
 import { MANUAL_AGENTS } from './agents-off'
 
 const appDir = join(__dirname, '../..')
@@ -41,6 +41,14 @@ const roomTest = test.extend<{ room: { game: string; start: () => ReturnType<Ele
   }
 })
 
+async function expectPublishNotice(button: Locator, pattern: string | RegExp) {
+  const notice = button.locator('..').getByText(pattern, { exact: true })
+  await expect(notice).toBeVisible()
+  const id = await notice.evaluate((el) => el.closest('[id]')?.id)
+  expect(id).toBeTruthy()
+  expect((await button.getAttribute('aria-describedby'))?.split(' ')).toContain(id)
+}
+
 function prepareReviewedRevision(game: string) {
   prepareRevisedRoom(game)
   const map = JSON.parse(readFileSync(join(game, 'art/make', legacyRoom, 'map.json'), 'utf8'))
@@ -70,7 +78,7 @@ roomTest('explains legacy registration migration and points to room editing', as
   await expect(gameStatus).toContainText('옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.')
   expect(readFileSync(installed)).toEqual(before)
   await expect(editor.getByRole('group', { name: '방 편집 도구' })).toBeVisible()
-  await expect(editor.getByText(compatibility, { exact: true })).toBeVisible()
+  await expectPublishNotice(editor.getByRole('button', { name: '게임에 다시 넣기', exact: true }), compatibility)
 })
 
 roomTest('approves an archived v1 generation and publishes the confirmed revision from Todo', async ({ room: { game, start } }) => {
@@ -167,6 +175,49 @@ roomTest('shows the unconfirmed material beside map confirmation and opens the m
   await page.screenshot({ path: testInfo.outputPath('pending-material-review.png') })
   await open.click()
   await expect(page.getByRole('heading', { name: roomTiles, exact: true })).toBeVisible()
+})
+
+roomTest('refreshes the map format notice in an open Todo decision when the window regains focus', async ({ room: { game, start } }) => {
+  copyFinishedRoomTiles(appDir, game)
+  prepareRevisedRoom(game, 'needs_review')
+  const page = await start()
+  await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /draft_cave_arena/ }).click()
+  const publish = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
+  await expect(publish).toBeEnabled()
+  const notice = page.getByText(compatibility, { exact: true })
+  await expectPublishNotice(publish, compatibility)
+  const marker = join(game, 'workbench-map.json')
+  writeFileSync(marker, JSON.stringify({ version: 1, maps: [2, 3] }))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(notice).toHaveCount(0)
+  writeFileSync(marker, '{')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expectPublishNotice(publish, /workbench-map.json을 JSON으로 읽을 수 없습니다/)
+  await expect(publish).toBeEnabled()
+})
+
+roomTest('shows the malformed map marker beside disabled registration for a finished raised room', async ({ room: { game, start } }) => {
+  copyFinishedRoomTiles(appDir, game)
+  const migration = registrationPreview(game, legacyRoom)
+  expect(migration?.state).toBe('migrate')
+  expect(registerMake(game, legacyRoom, { approval: migration?.approval })).toEqual({ ok: true })
+  prepareReviewedRevision(game)
+  const placement = readPlacement(game, legacyRoom)
+  const heights = placement.terrain.map((row, y) => row.map((_, x) => x === 6 && y === 6 ? '1' : '0').join(''))
+  writeFileSync(placementPath(game, legacyRoom), JSON.stringify({ ...placement, version: 3,
+    heightStep: placement.tileSize / 2, heightFaces: 'gray_wall', heights, stairs: [] }))
+  writeFileSync(join(game, 'workbench-map.json'), '{')
+  const page = await start()
+  await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /draft_cave_arena/ }).click()
+  const publish = page.getByRole('button', { name: '게임에 넣기', exact: true })
+  await expect(publish).toBeDisabled()
+  await expectPublishNotice(publish, /높이가 있는 방/)
+  await expectPublishNotice(publish, /workbench-map.json을 JSON으로 읽을 수 없습니다/)
+
+  writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [2] }))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expectPublishNotice(publish, /높이가 있는 방/)
+  await expect(page.getByText(/workbench-map.json을 JSON으로 읽을 수 없습니다/)).toHaveCount(0)
 })
 
 roomTest('refuses republishing from an open Todo decision when a material returns to review', async ({ room: { game, start } }) => {

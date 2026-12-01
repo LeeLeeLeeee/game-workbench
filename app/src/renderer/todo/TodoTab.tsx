@@ -263,7 +263,12 @@ function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOp
   }, [gameId, char])
   useEffect(() => {
     void load()
-    return window.wb.onChanged((event) => { if (event.gameId === gameId && (event.scope === 'maker' || event.scope === 'assets')) void load() })
+    const unsubscribe = window.wb.onChanged((event) => { if (event.gameId === gameId && (event.scope === 'maker' || event.scope === 'assets')) void load() })
+    window.addEventListener('focus', load)
+    return () => {
+      unsubscribe()
+      window.removeEventListener('focus', load)
+    }
   }, [gameId, load])
   if (error) return <TodoFrame head={<Head item={item} />}><p role="alert">{error}</p></TodoFrame>
   if (view === undefined) return <TodoFrame head={<Head item={item} />}><p className="caption" role="status"><Spinner />불러오는 중…</p></TodoFrame>

@@ -1,6 +1,7 @@
 import heightRules from './heightRules.json'
 import { ASSET_NAME, HEX_COLOR, isRecord } from '../validators'
 import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validTileSize, type CameraView } from './kinds'
+import type { MapCompatibility } from './mapCompatibility'
 import type { Point } from './projection'
 import type { TilesetSettings } from './tileset'
 import { readMapHeight, withoutMapHeight, type MapHeight } from './roomHeight'
@@ -171,10 +172,11 @@ export function unsupportedMapVersion(value: unknown): string | undefined {
   }
 }
 
-export const mapHeightRegistrationMessage = '높이가 있는 방(맵 3판)은 이번 판에서 확인 장면까지만 됩니다. 게임에 넣으려면 높이를 모두 지우세요.'
+export const mapHeightRegistrationMessage = '이 게임은 높이가 있는 방(맵 3판)을 지원한다고 표시하지 않았습니다. 게임에서 3판을 읽을 수 있다면 workbench-map.json의 maps에 3을 추가하세요.'
 
-export function mapRegistrationVersionProblem(value: unknown): string | undefined {
-  return isRecord(value) && value.version === heightRules.mapVersion ? mapHeightRegistrationMessage : unsupportedMapVersion(value)
+export function mapRegistrationVersionProblem(value: unknown, compatibility: MapCompatibility): string | undefined {
+  return isRecord(value) && value.version === heightRules.mapVersion && !compatibility.maps.includes(heightRules.mapVersion)
+    ? mapHeightRegistrationMessage : unsupportedMapVersion(value)
 }
 
 export function writeMapOutput(map: MapOutput, footprints: Readonly<Record<string, Point>>, tilesets: MapV2['tilesets'] = []): EditableMap {

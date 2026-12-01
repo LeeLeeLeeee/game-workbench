@@ -1,4 +1,6 @@
 """Resolve quarter-view wall pieces and build their preview sprites."""
+import hashlib
+import io
 import json
 import math
 
@@ -25,11 +27,17 @@ def registered_file(root, name, filename):
     return file
 
 
+def material_revision(digests):
+    return hashlib.sha256(json.dumps(digests, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
 def read_wall(root, s, name):
     def invalid():
         return ValueError(f"{name}: 등록 벽 세트의 조각과 타일 크기를 확인하세요.")
 
-    meta = json.loads(registered_file(root, name, "wall.json").read_text(encoding="utf-8"))
+    metadata = registered_file(root, name, "wall.json").read_bytes()
+    meta = json.loads(metadata.decode("utf-8"))
+    digests = [hashlib.sha256(metadata).hexdigest()]
     w, h = s["tileSize"], s["tileSize"] // 2
     if (not isinstance(meta, dict) or meta.get("version") != 1 or meta.get("view") != "quarter"
             or meta.get("tileSize") != w or meta.get("tileWidth") != w or meta.get("tileHeight") != h):
@@ -47,7 +55,9 @@ def read_wall(root, s, name):
     def atlas(variant, filename, extent):
         if variant.get("file") != filename:
             raise invalid()
-        with Image.open(registered_file(root, name, filename)) as file:
+        data = registered_file(root, name, filename).read_bytes()
+        digests.append(hashlib.sha256(data).hexdigest())
+        with Image.open(io.BytesIO(data)) as file:
             image = file.convert("RGBA")
         if image.width != columns * w or image.height % extent:
             raise invalid()
@@ -69,7 +79,7 @@ def read_wall(root, s, name):
     if masks.get(65) != fallback:
         raise invalid()
     return {"name": name, "height": height, "lowHeight": low_height,
-            "masks": masks, "fallback": fallback, "atlases": atlases, "regions": regions}
+            "masks": masks, "fallback": fallback, "atlases": atlases, "regions": regions, "revision": material_revision(digests)}
 
 
 def framed_cells(exits):

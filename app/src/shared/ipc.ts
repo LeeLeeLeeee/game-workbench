@@ -80,6 +80,7 @@ export const IPC = {
   gymLog: 'wb:gym-log',
   makerMaterials: 'wb:maker-materials',
   makerMapAssets: 'wb:maker-map-assets',
+  makerMapCompatibility: 'wb:maker-map-compatibility',
   makerRoomOpen: 'wb:maker-room-open',
   makerRoomCreate: 'wb:maker-room-create',
   makerRoomSave: 'wb:maker-room-save',

@@ -8,6 +8,7 @@ import { getGame } from '../config'
 import { handle, type MainContext } from '../context'
 import type { RoomPublishResult } from '../../shared/contracts/maker'
 import { addonProblem } from '../gym/playAddon'
+import { readMapCompatibility } from './mapCompatibility'
 import { createRoom, keepRoomDraft, makeRoomScene, publishRoom, saveRoom, viewRoom } from './roomEditor'
 
 async function legacyPaintReader() {
@@ -25,6 +26,7 @@ async function legacyPaintReader() {
 }
 
 export function registerRoomIpc(ctx: MainContext): void {
+  handle('makerMapCompatibility', (gameId) => readMapCompatibility(getGame(gameId).path))
   handle('makerRoomOpen', async (gameId, room, draft, choice, layout) => {
     const result = viewRoom(getGame(gameId).path, room, draft, await legacyPaintReader(), choice, layout)
     if ((draft || layout) && 'placement' in result) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })

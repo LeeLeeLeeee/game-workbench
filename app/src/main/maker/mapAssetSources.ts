@@ -32,7 +32,7 @@ export function mapOutputMaterialBlockers(store: MapMaterialSources, name: strin
   let raw: unknown
   try { raw = store.readJson(name, 'map.json') } catch { /* The registration preview reports unreadable output. */ }
   const output = readMapOutput(raw, settings, { allowDuplicateExitCells: true })
-  if (output?.version !== 2) return mapMaterialBlockers(store, settings)
+  if (!output || output.version === 1) return mapMaterialBlockers(store, settings)
   let placement: unknown
   try { placement = store.readJson(name, '05-map/placement.json') } catch { /* Registration validates the placement separately. */ }
   const unused = isRecord(placement) && Array.isArray(placement.unusedTilesets)

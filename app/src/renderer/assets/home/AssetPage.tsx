@@ -33,7 +33,12 @@ export function useMakerView(gameId: string, char: string): { view: MakerView | 
   }, [gameId, char, reads])
   useEffect(() => {
     void reload()
-    return window.wb.onChanged((event) => { if (event.gameId === gameId && (event.scope === 'maker' || event.scope === 'assets')) void reload() })
+    const unsubscribe = window.wb.onChanged((event) => { if (event.gameId === gameId && (event.scope === 'maker' || event.scope === 'assets')) void reload() })
+    window.addEventListener('focus', reload)
+    return () => {
+      unsubscribe()
+      window.removeEventListener('focus', reload)
+    }
   }, [gameId, reload])
   return { view, error, reload }
 }

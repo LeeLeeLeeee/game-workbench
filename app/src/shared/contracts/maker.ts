@@ -109,6 +109,7 @@ export interface MakerView {
   propRooms?: { name: string; count: number; version: 1 | 2 | 3 }[]
   mapMaterialBlockers?: MapMaterialBlocker[]
   mapCompatibilityWarning?: string
+  mapRegistrationProblem?: string
   changedRoomMaterials?: RoomMaterialChange[]
   registration?: MaterialRegistrationPreview
   char: string
