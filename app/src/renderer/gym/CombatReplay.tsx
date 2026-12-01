@@ -14,6 +14,7 @@ import { sprite } from './effectsDraw'
 import { decodeImage, drawEffect, type EffectDrawOptions } from './playDraw'
 import './combat.css'
 import { ArenaReplay, type ReplayParts } from './ArenaReplay'
+import { effectMirrored } from '../../shared/effectPixels'
 import { rectangle } from '../../shared/arenaGeometry'
 import { CombatEvents, CombatHpGraph } from './ValueGraph'
 import { combatEffectEvents, combatLabel, combatLayerOptions, drawCombatCross, drawCombatShapes, drawEventShapes, feedbackEffects, feedbackFlash, feedbackShake, flashRgb, useCombatView } from './combatPlayback'
@@ -193,8 +194,9 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, map =
           const base = origin ?? (effect.version === 2 ? event?.anchors.attacker : null)
           if (time < at || !base) continue
           const layers = effect.version === 2 && event && replay.contacts ? combatLayerOptions(bundle.skill, ref, event, replay.contacts, layerSample) : {}
+          const facingX = event?.direction.x ?? 1
           drawEffect(ctx, effect, time - at, base, {
-            seed: 42 + i, scale: ref.scale, flip: ref.flip, targetColors: palettes.target ?? [],
+            seed: 42 + i, scale: ref.scale, facingX, flip: effectMirrored(facingX, ref.flip), targetColors: palettes.target ?? [],
             sheet: images.get(`e:${effect.id}`) ?? null, pass, palettes, untilEnd: replay.total - at,
             trailAt: (age) => trail(at + age), ...layers
           })

@@ -45,7 +45,6 @@ export function activeWindows(windows: PlayWindow[], t: number): PlayWindow[] {
 
 export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number): void {
   const { tl, layout: lay, scene: sc, seed: sd } = current.input
-  const facing = lay.attacker.flip ? -1 : 1
   const frame = sceneAt(current.input, t)
   const base = baseAt(tl, t)
   const active = activeWindows(current.windows, t)
@@ -64,12 +63,12 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
   }
   const anchors = (w: PlayWindow): { x: number; y: number } => {
     const point = pointAt(w.ref.attach, w.t0)
-    return { x: point.x + w.ref.offsetX * facing, y: point.y + w.ref.offsetY }
+    return { x: point.x + w.ref.offsetX, y: point.y + w.ref.offsetY }
   }
   // E1 층 재생 (playDraw.ts): 층마다 붙는 곳·뒤/앞·사건. 시간은 호출(w) 기준 ms, 맞음 사건은 실제 접촉일 때만.
   const layered = (c: CanvasRenderingContext2D, w: PlayWindow, pass: 'behind' | 'front'): void => {
-    const offset = { x: w.ref.offsetX * facing, y: w.ref.offsetY }
-    drawEffect(c, w.effect, base - w.startBase, anchors(w), { seed: sd * 1009 + w.index, scale: w.ref.scale, flip: w.ref.flip !== lay.attacker.flip,
+    const offset = { x: w.ref.offsetX, y: w.ref.offsetY }
+    drawEffect(c, w.effect, base - w.startBase, anchors(w), { seed: sd * 1009 + w.index, scale: w.ref.scale, flip: false,
       targetColors: current.sparks, sheet: current.bitmaps.get(w.effect.id) ?? null, pass, untilEnd: w.endBase - w.startBase, palettes: current.palettes,
       // 호출 기준 사건: 0ms 호출이면 시전, 맞는 순간에는 접촉이면 맞음·아니면 빗나감. 호출보다 앞선 사건은 넘기지 않는다.
       events: [...(w.startBase === 0 ? [{ id: 'cast', kind: 'cast' as const, time: 0 }] : []),
@@ -81,7 +80,6 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
         const p = pointAt(attach, w.t0 + time)
         return { x: p.x + offset.x, y: p.y + offset.y }
       },
-      layerOffset: (layer) => ({ x: layer.offsetX * facing, y: layer.offsetY }),
       trailAt: (time) => {
         const at = w.startBase + time
         return { actor: current.attacker, frame: frameAtBase(tl.durations, at), x: attackerX(lay, sc, at, tl.hitBase), y: lay.attacker.y, flip: lay.attacker.flip }
@@ -104,7 +102,7 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
           const x = attackerX(lay, sc, earlier, tl.hitBase)
           if (Math.abs(x - ax) < 2) continue
           const n = Number.parseInt(p.tint.slice(1), 16)
-          sprite(c, current.attacker, frameAtBase(tl.durations, earlier), x + w.ref.offsetX * facing, lay.attacker.y + w.ref.offsetY, lay.attacker.flip,
+          sprite(c, current.attacker, frameAtBase(tl.durations, earlier), x + w.ref.offsetX, lay.attacker.y + w.ref.offsetY, lay.attacker.flip,
             p.tintAmount / 100, (p.alpha / 100) * (1 - (k - 1) / p.count) * fade, `${n >> 16},${(n >> 8) & 255},${n & 255}`)
         }
       }
