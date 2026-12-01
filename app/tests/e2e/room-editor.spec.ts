@@ -2346,3 +2346,37 @@ test('imports, drags and previews a smooth room picture as the camera moves', as
   }])
   expect(readFileSync(join(placementPath(game, legacyRoom), '../pictures/far-shelves.png'))).toEqual(bytes)
 })
+
+test('drags the selected background through an overlapping foreground', async () => {
+  await openLegacy()
+  const tools = room().getByRole('group', { name: '방 편집 도구' })
+  await tools.getByRole('button', { name: '통행', exact: true }).click()
+  const brush = room().getByRole('heading', { name: '통행 붓' })
+  await expect(brush).toBeVisible()
+  await tools.getByRole('button', { name: '방 그림' }).click()
+  await expect(brush).toHaveCount(0)
+
+  const picture = new PNG({ width: 40, height: 24 })
+  picture.data.fill(255)
+  for (const name of ['background', 'foreground']) {
+    const path = join(root, name + '.png')
+    writeFileSync(path, PNG.sync.write(picture))
+    await app?.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
+    }, path)
+    await room().getByRole('button', { name: '그림 가져오기' }).click()
+    await expect(room().getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true')
+  }
+  await choose('그림 층').selectOption('front')
+
+  await room().getByRole('button', { name: 'background', exact: true }).click()
+  const box = await room().locator('.room-picture-handle[title="foreground"]').boundingBox()
+  if (!box) throw new Error('The foreground handle is missing')
+  const x = box.x + box.width / 2, y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 8, y, { steps: 4 })
+  await page.mouse.up()
+  await expect.poll(() => readPlacement(game, legacyRoom).pictures?.map(({ id, at }) => ({ id, at })))
+    .toEqual([{ id: 'background', at: [8, 0] }, { id: 'foreground', at: [0, 0] }])
+})

@@ -248,7 +248,11 @@ def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False
     placement_hash = sha256(placement) if map_attempt and placement.is_file() else None
     confirmed_roots = {d / output["file"] for output in rec["outputs"]
                        if output["file"] in ("map.json", "map-preview.png", "map-ground.png")} if map_attempt else set()
-    moving = [p for p in out.iterdir() if p.name != paint and not p.name.startswith("_attempt-")] if out.exists() else []
+    keep = {paint}
+    if step == "05-map" and paint:
+        # Current, archived and confirmed layouts all refer to the same imported PNGs.
+        keep.add("pictures")
+    moving = [p for p in out.iterdir() if p.name not in keep and not p.name.startswith("_attempt-")] if out.exists() else []
     if STEP_RULES[step].get("fix") not in ("joints", "cells"):
         moving += [d / o["file"] for o in rec["outputs"] if (d / o["file"]).exists() and out not in (d / o["file"]).parents]
     moves = [(p, dest / MAP_ARCHIVE_OUTPUTS / p.name if p in confirmed_roots else dest / p.name) for p in moving]

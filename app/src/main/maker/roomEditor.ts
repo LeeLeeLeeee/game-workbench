@@ -1175,7 +1175,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       const image = original ?? ground.image
       const sprites = roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets))
       const frame = roomFrame(image, map, room.props, sprites, room.wallSets)
-      const preview = roomLitPreview(frame.ground, image, map, frame.sprites)
+      const preview = roomLitPreview(frame.ground, image, map, frame.sprites, room.pictures)
       const staging = mkdtempSync(files.inMaker('.room-output-'))
       try {
         writePng(join(staging, 'map-ground.png'), image)
