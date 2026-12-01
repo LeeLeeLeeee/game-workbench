@@ -34,7 +34,10 @@ func _read_bake(id: String) -> Dictionary:
 	var manifest_path := baked.path_join("manifest.json")
 	if not FileAccess.file_exists(manifest_path): return result
 	var manifest := Assets.read(manifest_path)
-	if manifest.get("sourceHash") != hash or manifest.get("effectId") != id or manifest.get("rendererVersion") != 1: return result
+	if manifest.get("sourceHash") != hash or manifest.get("effectId") != id: return result
+	# Version 2 bakes have at least one smooth layer; version 1 bakes are pixel only (W10-N0 3).
+	var version = manifest.get("rendererVersion")
+	if not (version == 1 or version == 2): return result
 	var effect := Assets.read(effect_path)
 	var definitions: Array = effect.layers if effect.get("version") == 2 else [{"id":"layer-1","order":-1 if effect.get("style") == "trail" else 0}]
 	for layer in definitions:
@@ -42,8 +45,10 @@ func _read_bake(id: String) -> Dictionary:
 		if layer_id.get_file() != layer_id or layer_id in ["", ".", ".."] or layer_id.contains("\\"): continue
 		for cells in manifest.get("layers", []):
 			if cells.id != layer_id: continue
-			if display_of(cells).is_empty(): break
+			var display := display_of(cells)
+			if display.is_empty() or (display.smooth and version != 2): break
 			var textures := _textures(baked, layer_id, cells)
+			if display.smooth: textures = _smooth_frames(textures)
 			if not textures.is_empty(): result[layer_id] = {"layer":layer,"cells":cells,"textures":textures}
 			break
 	return result
@@ -74,6 +79,20 @@ func _textures(base: String, id: String, cells: Dictionary) -> Array[Texture2D]:
 		texture.filter_clip = true
 		textures.append(texture)
 	return textures
+
+## Each frame of a smooth layer becomes its own texture with mipmaps, so shrinking it never blends in the next cell.
+func _smooth_frames(textures: Array[Texture2D]) -> Array[Texture2D]:
+	var frames: Array[Texture2D] = []
+	var atlases := {}
+	for texture in textures:
+		var atlas := texture as AtlasTexture
+		if atlas == null or atlas.atlas == null: return [] as Array[Texture2D]
+		if not atlases.has(atlas.atlas):
+			var image := atlas.atlas.get_image()
+			if image == null or image.is_empty() or (image.is_compressed() and image.decompress() != OK): return [] as Array[Texture2D]
+			atlases[atlas.atlas] = image
+		frames.append(display_texture(ImageTexture.create_from_image(atlases[atlas.atlas].get_region(Rect2i(atlas.region))), true))
+	return frames
 
 func request(id: String, attach: String, offset: Vector2, event: Dictionary, cast: Dictionary, scale: float, flip: bool) -> bool:
 	var baked := _read_bake(id)
