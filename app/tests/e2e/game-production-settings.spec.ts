@@ -220,6 +220,7 @@ test('starts a game in an empty folder, renames it in Workbench and removes it f
 
     const remove = settings.getByRole('button', { name: '게임 목록에서 빼기', exact: true })
     await remove.click()
+    await expect(settings.getByText('이 게임을 Workbench 목록에서 뺄까요? 게임 폴더와 파일은 그대로 남습니다.', { exact: true })).toBeVisible()
     await settings.getByRole('button', { name: '취소', exact: true }).click()
     await expect(settings.getByRole('heading', { name: 'Existing game' })).toBeVisible()
     await remove.click()

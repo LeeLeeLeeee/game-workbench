@@ -38,6 +38,19 @@ describe('조건 반복표 계산', () => {
     expect(sweepSummary(cells)).toBe('56px까지 맞음 · 64px부터 빗나감')
   })
 
+  it('leads with the actual hit interval when a distant area misses nearby targets', () => {
+    const base = newSkill('area', '장판', 'test', 'attack', 8, 4, 'area')
+    const area: SkillFile = { ...base, combat: { ...base.combat!, delivery: { ...base.combat!.delivery!, radius: 32 } } }
+    expect(sweepSummary(run(area))).toBe('80~96px에서 맞음 · 0~72px는 빗나감')
+  })
+
+  it('reports separate intervals and single tested distances when hits are interrupted', () => {
+    const cells = SWEEP_DISTANCES.map((distance): SweepCell => ({
+      distance, hp: 60, outcome: [0, 8, 24].includes(distance) ? 'hit' : 'miss', hits: 0, hpAfter: 60, hitAtMs: null
+    }))
+    expect(sweepSummary(cells)).toBe('0~8px, 24px에서 맞음 · 16px, 32~96px는 빗나감')
+  })
+
   it('says when nothing hits', () => {
     const far = { ...spider(), hitboxes: [{ id: 'attack', from: 4, to: 4, group: 1, box: { x: 8, y: -90, width: 4, height: 4 } }] }
     expect(sweepSummary(run(far))).toBe('모든 거리에서 빗나감')

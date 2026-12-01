@@ -299,7 +299,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const cells = sources.length ? unreachableWalkCells(map, sources, passage?.edge) : []
     const start = players.length ? 'player 자리' : '출구'
     const warning = cells.length ? `${start}에서 갈 수 없는 걸음 칸 ${cells.length}개 · ${cells.slice(0, 8).map(cellLabel).join(', ')}${cells.length > 8 ? ' 외' : ''}` : ''
-    const message = !sources.length ? 'player 자리나 출구를 놓으면 갈 수 없는 곳을 보여 줍니다.'
+    const message = !sources.length ? '놓은 캐릭터의 꼬리표를 player로 바꾸거나 출구를 놓으세요. 그 자리에서 갈 수 없는 곳을 보여 줍니다.'
       : warning || `${start}에서 모든 걸음 칸에 갈 수 있습니다.`
     return { cells, warning, message }
   }, [map, passage])

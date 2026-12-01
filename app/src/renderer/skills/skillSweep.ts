@@ -104,16 +104,30 @@ export function sweepJobs(skill: SkillFile): { distance: number; hp: number }[] 
   return sweepHps(skill.damage).flatMap((hp) => SWEEP_DISTANCES.map((distance) => ({ distance, hp })))
 }
 
-/** 표 아래 한 줄: 맞는 가장 먼 거리와 그 다음부터 빗나감. 가장 높은 HP 줄 기준(죽음으로 줄이 바뀌지 않게). */
+/** 표 아래 한 줄: 맞음과 빗나감의 거리 구간을 가장 높은 HP 줄에서 읽는다. */
 export function sweepSummary(cells: readonly SweepCell[]): string {
-  const hps = [...new Set(cells.map((cell) => cell.hp))]
-  const row = cells.filter((cell) => cell.hp === Math.max(...hps)).sort((a, b) => a.distance - b.distance)
-  const hit = row.filter((cell) => cell.outcome !== 'miss')
+  const maxHp = Math.max(...cells.map((cell) => cell.hp))
+  const row = cells.filter((cell) => cell.hp === maxHp).sort((a, b) => a.distance - b.distance)
   if (!row.length) return '계산한 칸이 없습니다'
-  if (!hit.length) return '모든 거리에서 빗나감'
-  const far = hit.at(-1)!.distance
-  const gaps = row.filter((cell) => cell.outcome === 'miss' && cell.distance < far)
-  const next = row.find((cell) => cell.distance > far)
-  const reach = next ? `${far}px까지 맞음 · ${next.distance}px부터 빗나감` : `${far}px까지 모두 맞음`
-  return gaps.length ? `${reach} · 그 안에서도 ${gaps.map((cell) => `${cell.distance}`).join('·')}px는 빗나감` : reach
+  const lastHit = row.findLastIndex((cell) => cell.outcome !== 'miss')
+  if (lastHit === -1) return '모든 거리에서 빗나감'
+
+  if (row.slice(0, lastHit).every((cell) => cell.outcome !== 'miss')) {
+    const far = row[lastHit].distance
+    const next = row[lastHit + 1]
+    return next ? `${far}px까지 맞음 · ${next.distance}px부터 빗나감` : `${far}px까지 모두 맞음`
+  }
+
+  const hits: string[] = []
+  const misses: string[] = []
+  let start = row[0].distance
+  for (const [i, cell] of row.entries()) {
+    const missed = cell.outcome === 'miss'
+    const next = row[i + 1]
+    if (next && (next.outcome === 'miss') === missed) continue
+    const ranges = missed ? misses : hits
+    ranges.push(start === cell.distance ? `${start}px` : `${start}~${cell.distance}px`)
+    if (next) start = next.distance
+  }
+  return `${hits.join(', ')}에서 맞음 · ${misses.join(', ')}는 빗나감`
 }
