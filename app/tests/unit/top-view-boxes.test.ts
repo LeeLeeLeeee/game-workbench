@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { trialLayout } from '../../src/renderer/assets/play/newSkillLayout'
 import { hurtList, initialRange, withHurtEdit } from '../../src/renderer/skills/RangeEditor'
 import { firstHitFrame, type HitTarget } from '../../src/renderer/skills/skillSweep'
+import { receivedHurt } from '../../src/renderer/skills/AgentBoxProposal'
 import type { MotionView } from '../../src/shared/types'
 import { DEFAULT_HURTBOX, defaultHurtbox, facingBack, firstContact, hurtAt } from '../../src/renderer/skills/skillRange'
 import { deliveryOf } from '../../src/shared/arena'
@@ -51,6 +52,14 @@ describe('top-view attack and hurt boxes', () => {
     const drawn = melee({ x: 40, y: -36, width: 60, height: 12 })
     const back = withDelivery(withDelivery(drawn, 'projectile', 'top'), 'melee', 'top')
     expect(back.hitboxes?.[0].box).toEqual({ x: 40, y: -36, width: 60, height: 12 })
+  })
+
+  it('shows on stage and in the list the hurt box a proposal would really save (close check 2 P2-1)', () => {
+    const body = { x: -12, y: -40, width: 24, height: 30 }
+    expect(receivedHurt(body, { takeHurt: true, hurtToFeet: true }, 'top')).toEqual({ x: -8, y: -8, width: 16, height: 16 })
+    expect(receivedHurt(body, { takeHurt: true, hurtToFeet: false }, 'top')).toEqual(body)
+    expect(receivedHurt(body, { takeHurt: false, hurtToFeet: true }, 'top')).toEqual(body)
+    expect(receivedHurt(body, { takeHurt: true, hurtToFeet: true }, 'side')).toEqual(body)
   })
 
   it('keeps each unsaved hurt edit with the target it was made on, while another is edited (review P1-1, close check P1)', () => {
