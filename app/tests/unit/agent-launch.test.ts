@@ -27,7 +27,7 @@ vi.mock('node:fs', async (importOriginal) => {
 })
 
 // Parse only: the shell receives the copied command's words without running any agent.
-const words = (command: string): string[] => execFileSync('/bin/sh', ['-c', `set -- ${command}; printf '%s\\0' "$@"`], { encoding: 'utf8' }).split('\0').slice(0, -1)
+const words = (command: string): string[] => execFileSync('/bin/sh', ['-c', `set -- ${command}; printf '%s\\0' "$@"`], { timeout: 10_000, killSignal: 'SIGKILL', encoding: 'utf8' }).split('\0').slice(0, -1)
 
 const REPO = '/work/game-workbench'
 const CHAR = '/games/my game/art/make/goblin'

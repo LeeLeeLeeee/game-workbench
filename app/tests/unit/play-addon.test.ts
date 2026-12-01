@@ -14,8 +14,8 @@ let addon = ''
 
 /** The first committed version of an add-on file: map.gd then had no LIGHT_API. */
 function firstVersion(file: string): string {
-  const commits = execFileSync('git', ['-C', source, 'log', '--format=%H', '--', file], { encoding: 'utf8' }).trim().split('\n')
-  return execFileSync('git', ['-C', source, 'show', `${commits.at(-1)}:./${file}`], { encoding: 'utf8' })
+  const commits = execFileSync('git', ['-C', source, 'log', '--format=%H', '--', file], { timeout: 60_000, killSignal: 'SIGKILL', encoding: 'utf8' }).trim().split('\n')
+  return execFileSync('git', ['-C', source, 'show', `${commits.at(-1)}:./${file}`], { timeout: 60_000, killSignal: 'SIGKILL', encoding: 'utf8' })
 }
 const versionList = join(__dirname, '../../src/main/gym/playAddonVersions.json')
 const appFiles = () => readdirSync(source).filter((name) => !name.startsWith('.'))
@@ -152,12 +152,12 @@ it('tells old app files from edited ones without git, from the built-in version 
 })
 
 it('lists every committed and current add-on file in the built-in version list', () => {
-  const log = execFileSync('git', ['-C', source, 'log', '-m', '--format=', '--raw', '--no-abbrev', '--relative', '--', '.'], { encoding: 'utf8' })
+  const log = execFileSync('git', ['-C', source, 'log', '-m', '--format=', '--raw', '--no-abbrev', '--relative', '--', '.'], { timeout: 60_000, killSignal: 'SIGKILL', encoding: 'utf8' })
   const blobs = [...log.matchAll(/^:\d+ \d+ ([0-9a-f]+) ([0-9a-f]+) [A-Z]\t([^\t\n]+)$/gm)]
     .flatMap(([, before, after, file]) => [before, after].filter((blob) => !/^0+$/.test(blob)).map((blob) => ({ file, blob })))
   const listed: Record<string, string[]> = existsSync(versionList) ? JSON.parse(readFileSync(versionList, 'utf8')) : {}
   for (const { file, blob } of blobs) {
-    const content = execFileSync('git', ['-C', source, 'cat-file', 'blob', blob])
+    const content = execFileSync('git', ['-C', source, 'cat-file', 'blob', blob], { timeout: 60_000, killSignal: 'SIGKILL' })
     expect(listed[file], `${file} ${blob}: run npm run addon-versions`).toContain(createHash('sha256').update(content).digest('hex'))
   }
   for (const file of appFiles()) expect(listed[file], `${file}: run npm run addon-versions`).toContain(sha(join(source, file)))

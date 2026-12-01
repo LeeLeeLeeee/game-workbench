@@ -219,7 +219,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     rmSync(join(game, dest), { recursive: true })
     unlinkSync(join(game, maker, 'registered.json'))
     const git = (...args: string[]) => {
-      const result = spawnSync('git', ['-c', 'core.excludesFile=/dev/null', ...args], { cwd: game, encoding: 'utf8' })
+      const result = spawnSync('git', ['-c', 'core.excludesFile=/dev/null', ...args], { timeout: 10_000, killSignal: 'SIGKILL', cwd: game, encoding: 'utf8' })
       expect(result.status, result.stderr).toBe(0)
       return result.stdout
     }
@@ -794,12 +794,12 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
 
   it('checks the start time of a live PID when available and reaps an exited owner', () => {
     const { game, maker, dest } = fixture()
-    const child = spawnSync(process.execPath, ['-e', ''])
+    const child = spawnSync(process.execPath, ['-e', ''], { timeout: 10_000, killSignal: 'SIGKILL' })
     expect(child.status).toBe(0)
     const folder = join(game, '.workbench/registration-locks')
     mkdirSync(folder)
     const prefix = [sha256(maker), sha256(dest)].join('.')
-    const ps = spawnSync('/bin/ps', ['-o', 'lstart=', '-p', String(process.pid)], { encoding: 'utf8' })
+    const ps = spawnSync('/bin/ps', ['-o', 'lstart=', '-p', String(process.pid)], { timeout: 10_000, killSignal: 'SIGKILL', encoding: 'utf8' })
     const readable = ps.status === 0 && Boolean(ps.stdout?.trim())
     const start = Buffer.from('Thu Jan  1 00:00:00 1970').toString('base64url')
     const running = `${prefix}.${process.pid}.${randomUUID()}.${start}`
@@ -826,6 +826,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     const { game, maker, dest } = fixture()
     const folder = join(game, '.workbench/registration-locks')
     const ps = spawnSync('/bin/ps', ['-o', 'lstart=', '-p', String(process.pid)], {
+      timeout: 10_000, killSignal: 'SIGKILL',
       encoding: 'utf8', env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' }
     })
     vi.stubEnv('TZ', 'Asia/Seoul')
@@ -1142,7 +1143,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     const { game, asset, maker, dest } = prepareNewWithPose(pose, listOutput)
     const locks = join(game, '.workbench/registration-locks')
     mkdirSync(locks, { recursive: true })
-    const child = spawnSync(process.execPath, ['-e', ''])
+    const child = spawnSync(process.execPath, ['-e', ''], { timeout: 10_000, killSignal: 'SIGKILL' })
     expect(child.status).toBe(0)
     const expired = join(locks, [sha256(maker), sha256(dest), child.pid, randomUUID(), 'unknown'].join('.'))
     writeFileSync(expired, '')
@@ -1216,7 +1217,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     writeFileSync(statusPath, JSON.stringify(status))
     const locks = join(game, '.workbench/registration-locks')
     mkdirSync(locks, { recursive: true })
-    const child = spawnSync(process.execPath, ['-e', ''])
+    const child = spawnSync(process.execPath, ['-e', ''], { timeout: 10_000, killSignal: 'SIGKILL' })
     expect(child.status).toBe(0)
     const expired = join(locks, [sha256(maker), sha256(dest), child.pid, randomUUID(), 'unknown'].join('.'))
     writeFileSync(expired, '')

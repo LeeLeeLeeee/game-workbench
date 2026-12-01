@@ -89,7 +89,7 @@ describe('independent argument and permission audit', () => {
     expect(MAKE_COMMANDS.some((pattern) => wildcardMatch(pattern, `tools/agent/run ${command}`))).toBe(true)
     expect(makeLaunch(repo, selected).edit).not.toContain(outside)
     const script = join(root, 'fake-claude.mjs')
-    writeFileSync(script, `import { spawnSync } from 'node:child_process'; const r = spawnSync('tools/agent/run', ['python3', 'tools/make/status.py', 'heartbeat', ${JSON.stringify(outside)}], { stdio: 'inherit' }); process.exit(r.status ?? 1)`)
+    writeFileSync(script, `import { spawnSync } from 'node:child_process'; const r = spawnSync('tools/agent/run', ['python3', 'tools/make/status.py', 'heartbeat', ${JSON.stringify(outside)}], { stdio: 'inherit', timeout: 30_000, killSignal: 'SIGKILL' }); process.exit(r.status ?? 1)`)
     const target: AgentTarget = { kind: 'make', gameId: 'g', char: 'selected' }
     runner.start({ target, agent: 'claude', executable: process.execPath, args: [script], cwd: repo, env: { ...process.env, ...agentScopeEnv(makeLaunch(repo, selected)) } })
     await vi.waitFor(() => expect(runner.get(agentTargetKey(target))?.state).toBe('failed'))

@@ -153,7 +153,7 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   expect(input.staging.bundle.skill.combat?.delivery?.kind).toBe('projectile')
   input.staging.bundle.skill.damage = 15
   mkdirSync(join(dir, 'work'), { recursive: true }); writeFileSync(join(dir, 'work/bundle.json'), JSON.stringify(input.staging.bundle))
-  for (const args of [['start', dir], ['result', dir, '--bundle', join(dir, 'work/bundle.json'), '--summary', '피해 15 비교', '--change', '3:피해만 변경']]) execFileSync('python3', [join(REPO, 'tools/gym/gym.py'), ...args])
+  for (const args of [['start', dir], ['result', dir, '--bundle', join(dir, 'work/bundle.json'), '--summary', '피해 15 비교', '--change', '3:피해만 변경']]) execFileSync('python3', [join(REPO, 'tools/gym/gym.py'), ...args], { timeout: 60_000, killSignal: 'SIGKILL' })
   await expect(work.getByRole('button', { name: '이 값으로 확정' })).toBeVisible()
   await expect(work.getByRole('region', { name: '바뀐 곳' })).toContainText('12→15')
   await work.getByRole('button', { name: '맵에서 싸워 보기', exact: true }).click()

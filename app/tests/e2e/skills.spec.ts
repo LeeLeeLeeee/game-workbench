@@ -41,8 +41,8 @@ function agentResult(n: number, edit: (bundle: Bundle) => void, summary: string)
   edit(bundle)
   mkdirSync(join(dir, 'work'), { recursive: true })
   writeFileSync(join(dir, 'work/bundle.json'), JSON.stringify(bundle))
-  execFileSync('python3', [TOOL, 'start', dir])
-  execFileSync('python3', [TOOL, 'result', dir, '--bundle', join(dir, 'work/bundle.json'), '--summary', summary])
+  execFileSync('python3', [TOOL, 'start', dir], { timeout: 60_000, killSignal: 'SIGKILL' })
+  execFileSync('python3', [TOOL, 'result', dir, '--bundle', join(dir, 'work/bundle.json'), '--summary', summary], { timeout: 60_000, killSignal: 'SIGKILL' })
   writeFileSync(join(root, `release-${n}`), 'go')
 }
 
@@ -550,7 +550,7 @@ test('로직 검사 asks the agent about a scene; its result is decided in 할 �
   const id = readdirSync(join(game, 'gym/experiments')).find((name) => name.startsWith('coyote'))
   if (!id) throw new Error('no logic experiment')
   const dir = join(game, 'gym/experiments', id, 'attempts/a1')
-  execFileSync('python3', [TOOL, 'result', dir, '--summary', '코요테 타임 5프레임', '--file', 'gym/coyote_time.gd'])
+  execFileSync('python3', [TOOL, 'result', dir, '--summary', '코요테 타임 5프레임', '--file', 'gym/coyote_time.gd'], { timeout: 60_000, killSignal: 'SIGKILL' })
   writeFileSync(join(root, 'release-logic'), 'go')
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
   await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /coyote_time 고치기/ }).click()
@@ -584,7 +584,7 @@ function skillExperiment(skillId: string, name: string, remove: 'folder' | 'brok
   mkdirSync(join(dir, 'work'))
   const proposal = join(dir, 'work/bundle.json')
   writeFileSync(proposal, JSON.stringify({ skill: skillDefinition({ ...current, staging: { ...current.staging, hitstop: 90 } }), effects: [] }))
-  const finish = (): void => { execFileSync('python3', [TOOL, 'result', dir, '--bundle', proposal, '--summary', '타격 정지를 늘렸습니다.']) }
+  const finish = (): void => { execFileSync('python3', [TOOL, 'result', dir, '--bundle', proposal, '--summary', '타격 정지를 늘렸습니다.'], { timeout: 60_000, killSignal: 'SIGKILL' }) }
   if (withResult) finish()
   if (remove === 'folder') rmSync(folder, { recursive: true })
   if (remove === 'broken') writeFileSync(join(folder, 'skill.json'), '{ 깨진')
@@ -621,7 +621,7 @@ test('an experiment whose new-format skill was deleted opens in 할 일 without 
 
 test('what is being written stays when the result arrives (V3 re-review P2)', async () => {
   const made = skillExperiment('gone-skill-wait', '결과 기다림', 'folder', false)
-  execFileSync('python3', [TOOL, 'start', join(game, 'gym/experiments', made.id, 'attempts', made.attempt)])
+  execFileSync('python3', [TOOL, 'start', join(game, 'gym/experiments', made.id, 'attempts', made.attempt)], { timeout: 60_000, killSignal: 'SIGKILL' })
   await toTodo()
   await todoRow(/결과 기다림/).click()
   await expect(page.locator('.screen-head-status')).toContainText('에이전트 작업 중')
@@ -702,7 +702,7 @@ test('a past result compares with the current values (read only); 새 에셋 ›
   mkdirSync(join(dir, 'work'))
   const proposal = join(dir, 'work/bundle.json')
   writeFileSync(proposal, JSON.stringify({ skill: skillDefinition({ ...current, staging: { ...current.staging, hitstop: 90 } }), effects: [] }))
-  execFileSync('python3', [TOOL, 'result', dir, '--bundle', proposal, '--summary', '타격 정지를 늘렸습니다.'])
+  execFileSync('python3', [TOOL, 'result', dir, '--bundle', proposal, '--summary', '타격 정지를 늘렸습니다.'], { timeout: 60_000, killSignal: 'SIGKILL' })
   expect(setVerdict(game, REPO, experiment.id, attempt.id, { kind: 'reject', reason: '기존 타격 정지 유지' })).toMatchObject({ ok: true })
 
   await menu('스킬·이펙트').click()
@@ -1167,8 +1167,8 @@ function resultFor(skill: string, run: number, edit: (bundle: { skill: Record<st
   edit(bundle)
   mkdirSync(join(dir, 'work'), { recursive: true })
   writeFileSync(join(dir, 'work/bundle.json'), JSON.stringify(bundle))
-  execFileSync('python3', [TOOL, 'start', dir])
-  execFileSync('python3', [TOOL, 'result', dir, '--bundle', join(dir, 'work/bundle.json'), '--summary', summary])
+  execFileSync('python3', [TOOL, 'start', dir], { timeout: 60_000, killSignal: 'SIGKILL' })
+  execFileSync('python3', [TOOL, 'result', dir, '--bundle', join(dir, 'work/bundle.json'), '--summary', summary], { timeout: 60_000, killSignal: 'SIGKILL' })
   writeFileSync(join(root, `release-${run}`), 'go')
 }
 

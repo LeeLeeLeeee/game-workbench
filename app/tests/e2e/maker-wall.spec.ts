@@ -103,7 +103,8 @@ test('쿼터뷰 벽 세트를 요청하고 높은 벽과 낮은 벽을 견본 �
     await capture('a04-candidate')
     await page.getByRole('button', { name: /^후보 1로 진행/ }).click()
     await run('status.py', 'prepare', dir)
-    const failed = spawnSync('python3', [join(MAKE, 'pixel.py'), dir], { encoding: 'utf8' })
+    const failed = spawnSync('python3', [join(MAKE, 'pixel.py'), dir], { timeout: 60_000, killSignal: 'SIGKILL', encoding: 'utf8' })
+    if (failed.error) throw failed.error
     expect(failed.status, failed.stderr).toBe(1)
     await expect(page.getByText(repaint).first()).toBeVisible()
     const failureOutline = page.getByRole('img', { name: '분홍색 칸을 손질하세요' })

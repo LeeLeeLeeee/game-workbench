@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { makeRunCommands } from '../../src/main/maker/commands'
 
 // Parse only: set receives the generated command's words without invoking Codex.
-const words = (command: string): string[] => execFileSync('/bin/sh', ['-c', `set -- ${command}; printf '%s\\0' "$@"`], { encoding: 'utf8' }).split('\0').slice(0, -1)
+const words = (command: string): string[] => execFileSync('/bin/sh', ['-c', `set -- ${command}; printf '%s\\0' "$@"`], { timeout: 10_000, killSignal: 'SIGKILL', encoding: 'utf8' }).split('\0').slice(0, -1)
 
 describe('make run commands', () => {
   it('points at the real RUNBOOK from the command working directory', () => {

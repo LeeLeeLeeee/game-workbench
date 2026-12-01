@@ -49,6 +49,7 @@ function pythonGround(settings: MapSettings, cases: Ground[], sets: RoomTiles[])
     '    return [list(img.size), missing, junctions, base64.b64encode(img.tobytes()).decode()]',
     'print(json.dumps([draw(m) for m in maps]))'
   ].join('\n')], {
+    timeout: 30_000, killSignal: 'SIGKILL',
     input: JSON.stringify([settings, cases, sets.map((set) => ({
       ...set, variants: set.variants && {
         upper: { ...set.variants.upper, images: set.variants.upper.images.map(encode) },
@@ -156,6 +157,7 @@ it('renders registered pixels when maker and registered tilesets differ', () => 
       'print(json.dumps({"upper": tileset["upper"], "lower": tileset["lower"], "terrains": terrains, "terrain": terrain,',
       '    "ground": base64.b64encode(ground.tobytes()).decode()}))'
     ].join('\n'), join(game, 'art/make/room')], {
+      timeout: 30_000, killSignal: 'SIGKILL',
       input: JSON.stringify(settings), env: { ...process.env, PYTHONPATH: resolve('../tools/make') }, encoding: 'utf8'
     })
     const { upper, lower, terrains, terrain, ground } = JSON.parse(python) as Pick<MapV2, 'terrains' | 'terrain'> & {
