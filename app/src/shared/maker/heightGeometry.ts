@@ -83,25 +83,29 @@ export function heightGrid(map: HeightGrid) {
     }
     return result
   }
-  function unreachable(start: Point[]): Point[] {
-    const queue = start.filter(walk)
-    const seen = new Set(queue.map((cell) => cell.join()))
-    for (let i = 0; i < queue.length; i++) {
-      const a = queue[i]
-      for (const direction of directions) {
-        const b = add(a, direction), key = b.join()
-        if (seen.has(key) || !edge(a, b)) continue
-        seen.add(key)
-        queue.push(b)
-      }
-    }
-    const result: Point[] = []
-    for (let y = 0; y < map.size[1]; y++) for (let x = 0; x < map.size[0]; x++) {
-      if (walk([x, y]) && !seen.has([x, y].join())) result.push([x, y])
-    }
-    return result
-  }
+  const unreachable = (start: Point[]) => unreachableWalkCells(map, start, edge)
   return { stair, level, at, edge, canMove, closedEdges, unreachable }
+}
+
+export function unreachableWalkCells(map: Pick<MapV3, 'size' | 'pass'>, start: Point[],
+  edge?: (a: Point, b: Point) => boolean): Point[] {
+  const walk = ([x, y]: Point) => map.pass[y]?.[x] === '.'
+  const queue = start.filter(walk)
+  const seen = new Set(queue.map((cell) => cell.join()))
+  for (let i = 0; i < queue.length; i++) {
+    const a = queue[i]
+    for (const direction of directions) {
+      const b = add(a, direction), key = b.join()
+      if (seen.has(key) || !walk(b) || (edge && !edge(a, b))) continue
+      seen.add(key)
+      queue.push(b)
+    }
+  }
+  const result: Point[] = []
+  for (let y = 0; y < map.size[1]; y++) for (let x = 0; x < map.size[0]; x++) {
+    if (walk([x, y]) && !seen.has([x, y].join())) result.push([x, y])
+  }
+  return result
 }
 
 export type HeightSurface =

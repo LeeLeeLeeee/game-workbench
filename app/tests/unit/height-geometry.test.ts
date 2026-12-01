@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { heightGrid, heightSortY, heightTileSurfaces, hitRoomHeight, projectHeight, unprojectHeight } from '../../src/shared/maker/heightGeometry'
+import { heightGrid, heightSortY, heightTileSurfaces, hitRoomHeight, projectHeight, unprojectHeight, unreachableWalkCells } from '../../src/shared/maker/heightGeometry'
 import { readMapOutput, type MapV3 } from '../../src/shared/maker/map'
 import type { Point } from '../../src/shared/maker/projection'
 import { roomFrame, roomSprites } from '../../src/shared/maker/room'
@@ -24,6 +24,12 @@ const grid = heightGrid(map)
 const tiles = heightTileSurfaces(map)
 
 describe('shared height fixtures', () => {
+  it('finds isolated walkable floor in a flat quarter-view room', () => {
+    const flat = { size: [4, 2] as Point, pass: ['..#.', '.###'] }
+    expect(unreachableWalkCells(flat, [[0, 0]])).toEqual([[3, 0]])
+    expect(unreachableWalkCells(flat, [[0, 0], [3, 0]])).toEqual([])
+  })
+
   it('projects fractional 18px treads and hits them with the original ground coordinate', () => {
     const stair = heightTileSurfaces(layout(map18)).find(({ cell }) => cell.join() === '7,7')!
     const tops = stair.surfaces.flatMap((surface) => surface.kind === 'top' ? [{ height: surface.height, points: surface.points }] : [])

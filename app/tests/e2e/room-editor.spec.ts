@@ -1364,6 +1364,8 @@ test('paints room height and stairs and validates the whole room in either edit 
   await expect.poll(() => wallDraft().exits[0]?.cell).toEqual([1, 1])
   await roomButton('높이').click()
   await expect(room().getByText(/출구에서 갈 수 없는 걸음 칸 1개 · \(3, 2\)/)).toBeVisible()
+  await roomButton('통행').click()
+  await expect(room().getByText(/출구에서 갈 수 없는 걸음 칸 1개 · \(3, 2\)/)).toBeVisible()
 
   await roomButton('벽').click()
   await flat.check()
