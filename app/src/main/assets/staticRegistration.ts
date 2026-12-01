@@ -275,7 +275,7 @@ export function readMapRegistrationVersions(game: string, maker: string, dir: st
   const candidate = [work, maps.get(made), maps.get(installed)].find(isRecord)
   const reason = mapRegistrationVersionProblem(candidate, compatibility)
   if (reason) return { checks, reason, nextAction: 'preview-height-room' as const,
-    warning: mapCompatibilityWarning(candidate?.version, compatibility) }
+    warning: compatibility.missing ? undefined : mapCompatibilityWarning(candidate?.version, compatibility) }
   return { checks }
 }
 

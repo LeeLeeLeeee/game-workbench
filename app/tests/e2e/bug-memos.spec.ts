@@ -97,7 +97,7 @@ test('bug memo: saved input → existing fix request → R → 고침 확인 →
   const tool = join(REPO, 'tools/gym/gym.py'), hero = join(game, 'actors/hero.gd')
   const original = readFileSync(hero, 'utf8')
   expect(original).toMatch(/COYOTE_FRAMES\s*:?=\s*3\b/)
-  execFileSync('python3', [tool, 'start', attemptDir])
+  execFileSync('python3', [tool, 'start', attemptDir], { timeout: 60_000, killSignal: 'SIGKILL' })
   writeFileSync(hero, original.replace(/(COYOTE_FRAMES\s*:?=\s*)3\b/, '$16'))
   const judge = join(game, 'gym/coyote_time.gd')
   writeFileSync(judge, readFileSync(judge, 'utf8').replace('func judge(g: GymJudge) -> void:', [
@@ -108,7 +108,7 @@ test('bug memo: saved input → existing fix request → R → 고침 확인 →
     '\t\twarned = true',
     '\t\tprinterr("WARNING: test diagnostic")'
   ].join('\n')))
-  execFileSync('python3', [tool, 'result', attemptDir, '--summary', '발판을 벗어난 뒤 점프할 시간을 늘렸습니다.', '--file', 'actors/hero.gd'])
+  execFileSync('python3', [tool, 'result', attemptDir, '--summary', '발판을 벗어난 뒤 점프할 시간을 늘렸습니다.', '--file', 'actors/hero.gd'], { timeout: 60_000, killSignal: 'SIGKILL' })
   // Focus leaves the memo panel (clicking the item's own title; the top bar's corner is the 게임 설정 button).
   await item.getByRole('heading', { name: 'coyote_time', exact: true }).click()
   await page.keyboard.press('KeyR')

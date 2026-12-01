@@ -11,7 +11,7 @@ import { DEFAULT_COMBAT, DEFAULT_SCENE } from '../../src/shared/combat'
 
 const REPO = join(__dirname, '..', '..', '..')
 const CHARS = join(REPO, 'examples/sprite-lab/assets/characters')
-const tool = (...args: string[]): string => execFileSync('python3', [join(REPO, 'tools/gym/gym.py'), ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+const tool = (...args: string[]): string => execFileSync('python3', [join(REPO, 'tools/gym/gym.py'), ...args], { timeout: 30_000, killSignal: 'SIGKILL', encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 
 let game = ''
 let bundle: PlayBundle

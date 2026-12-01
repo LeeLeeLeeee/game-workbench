@@ -79,6 +79,13 @@ export function mapLine(from: Point, to: Point): Point[] {
 
 export const mapTerrainName = (terrain: MapTerrain, index: number): string => terrain.id.startsWith('color:') ? `색 ${index + 1}` : terrain.name
 
+export function sameHiddenTerrains(before: readonly MapTerrain[], after: readonly MapTerrain[]): boolean {
+  const hidden = (terrains: readonly MapTerrain[]) => new Set(terrains.filter(({ draw }) => draw === false).map(({ id }) => id))
+  const previous = hidden(before)
+  const current = hidden(after)
+  return previous.size === current.size && [...previous].every((id) => current.has(id))
+}
+
 const integer = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v)
 const name = (v: unknown): v is string => typeof v === 'string' && ASSET_NAME.test(v)
 const names = (v: unknown): v is string[] => Array.isArray(v) && v.every(name) && new Set(v).size === v.length
@@ -179,10 +186,13 @@ export function unsupportedMapVersion(value: unknown): string | undefined {
 }
 
 export const mapHeightRegistrationMessage = '이 게임은 높이가 있는 방(맵 3판)을 지원한다고 표시하지 않았습니다. 게임에서 3판을 읽을 수 있다면 workbench-map.json의 maps에 3을 추가하세요.'
+export const missingMapHeightRegistrationMessage = '벽·빛·통행이 나오지 않습니다. 게임 폴더에 workbench-map.json이 없습니다. 게임이 높이가 있는 방(맵 3판)을 읽을 수 있게 한 뒤 표시 파일을 만드세요.'
 
 export function mapRegistrationVersionProblem(value: unknown, compatibility: MapCompatibility): string | undefined {
-  return isRecord(value) && value.version === heightRules.mapVersion && !compatibility.maps.includes(heightRules.mapVersion)
-    ? mapHeightRegistrationMessage : unsupportedMapVersion(value)
+  if (isRecord(value) && value.version === heightRules.mapVersion && !compatibility.maps.includes(heightRules.mapVersion)) {
+    return compatibility.missing ? missingMapHeightRegistrationMessage : mapHeightRegistrationMessage
+  }
+  return unsupportedMapVersion(value)
 }
 
 export function writeMapOutput(map: MapOutput, footprints: Readonly<Record<string, Point>>, tilesets: MapV2['tilesets'] = []): EditableMap {

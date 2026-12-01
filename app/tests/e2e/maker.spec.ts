@@ -2105,8 +2105,8 @@ test('부위 없는 캐릭터: 그림체 참고, two stages, and the pixel-pictu
   await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1))
     .toMatchObject({ kind: 'redo', step: '02-pixel' })
   const tool = join(APP_DIR, '..', 'tools/make/status.py')
-  execFileSync('python3', [tool, 'prepare', dir])
-  execFileSync('python3', [tool, 'start', dir, '02-pixel'])
+  execFileSync('python3', [tool, 'prepare', dir], { timeout: 60_000, killSignal: 'SIGKILL' })
+  execFileSync('python3', [tool, 'start', dir, '02-pixel'], { timeout: 60_000, killSignal: 'SIGKILL' })
   const archive = readFileSync(join(dir, '04-touch/_attempt-3/base.png'))
   expect(archive).not.toEqual(readFileSync(join(dir, '02-pixel/_attempt-1/pixel.png')))
   const previous = page.getByRole('img', { name: '지난 시도 · 2 픽셀 그림 3번째 · 고치기 전 손질본', exact: true })
@@ -3526,7 +3526,7 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await expect(stage('배치 초안')).toContainText('에이전트 차례')
   await expect(sheetPage().locator('.screen-head').getByRole('button', { name: '실행', exact: true })).toBeVisible()
   const mapTool = join(APP_DIR, '..', 'tools/make/map.py')
-  execFileSync('python3', [mapTool, dir, '--prop', 'map_tree', '2', '2'])
+  execFileSync('python3', [mapTool, dir, '--prop', 'map_tree', '2', '2'], { timeout: 60_000, killSignal: 'SIGKILL' })
   Object.assign(status, JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')))
   let finishStep = status.steps['05-map']
   const originalChecks = finishStep.checks
@@ -3643,7 +3643,7 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await expect(finish).toContainText('에이전트 차례')
   expect(readFileSync(join(dir, '02-pixel/pixel.png'))).toEqual(colourBytes)
   const statusTool = join(APP_DIR, '..', 'tools/make/status.py')
-  execFileSync('python3', [statusTool, 'prepare', dir])
+  execFileSync('python3', [statusTool, 'prepare', dir], { timeout: 60_000, killSignal: 'SIGKILL' })
   Object.assign(status, JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')))
   finishStep = status.steps['05-map']
   const preparedStatus = JSON.stringify(status)
@@ -3663,7 +3663,7 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await expect(confirm).toHaveCount(0)
   await expectNoPageScroll()
   writeFileSync(join(dir, 'status.json'), preparedStatus)
-  execFileSync('python3', [mapTool, dir])
+  execFileSync('python3', [mapTool, dir], { timeout: 60_000, killSignal: 'SIGKILL' })
   const readLayout = (): MapOutput => JSON.parse(readFileSync(join(dir, 'map.json'), 'utf8')) as MapOutput
   expect(readLayout().terrain[0].slice(0, 2)).toEqual([dirt, dirt])
   expect(readLayout().terrain[1]).toEqual(Array(8).fill(dirt))

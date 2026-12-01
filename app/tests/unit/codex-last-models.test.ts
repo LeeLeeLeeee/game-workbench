@@ -31,7 +31,7 @@ describe('last: model configuration boundaries', () => {
   })
   it.each(['a=b', 'a"b', "a'b", 'a\\b', 'x'.repeat(10000)])('keeps a special model in exactly one argument (case %#)', async (model) => {
     const { l, config } = await load({ games: [], agents: { claudeModel: model, codexModel: model, claudeEffort: 'high', codexEffort: 'high' } })
-    const split = (command: string): string[] => JSON.parse(execFileSync('python3', ['-c', 'import json,shlex,sys; print(json.dumps(shlex.split(sys.stdin.read())))'], { input: command, encoding: 'utf8' })) as string[]
+    const split = (command: string): string[] => JSON.parse(execFileSync('python3', ['-c', 'import json,shlex,sys; print(json.dumps(shlex.split(sys.stdin.read())))'], { timeout: 30_000, killSignal: 'SIGKILL', input: command, encoding: 'utf8' })) as string[]
     expect(split(l.codexCommand(launch, config.modelChoice('codex')))).toEqual(['codex', ...l.codexArgs(launch, config.modelChoice('codex'))])
     expect(split(l.claudeCommand(launch, config.modelChoice('claude'))).slice(3)).toEqual(['claude', ...l.claudeArgs(launch, config.modelChoice('claude'))])
     const codex = l.codexRunArgs(launch, config.modelChoice('codex'))

@@ -39,7 +39,7 @@ describe('asset kind specs', () => {
       expect(Object.keys(registry).sort()).toEqual(kinds)
     }
     const code = 'import json,status; print(json.dumps(sorted(status.KIND_STEPS)))'
-    const python = spawnSync('python3', ['-c', code], { cwd: join(__dirname, '../../../tools/make'), encoding: 'utf8' })
+    const python = spawnSync('python3', ['-c', code], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(__dirname, '../../../tools/make'), encoding: 'utf8' })
     expect(python.status, python.stderr).toBe(0)
     const registries: unknown = JSON.parse(python.stdout)
     expect(registries).toEqual(kinds)

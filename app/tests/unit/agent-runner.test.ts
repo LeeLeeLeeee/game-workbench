@@ -280,7 +280,7 @@ describe('agent runner', () => {
     await ended()
     const sleeper = spawn('sleep', ['30'], { detached: true, stdio: 'ignore' })
     const pid = sleeper.pid!
-    const pidStart = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } }).trim()
+    const pidStart = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { timeout: 10_000, killSignal: 'SIGKILL', encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } }).trim()
     const folder = join(root, 'runs', readdirSync(join(root, 'runs'))[0])
     const runFile = join(folder, readdirSync(folder)[0], 'run.json')
     writeFileSync(runFile, JSON.stringify({ ...JSON.parse(readFileSync(runFile, 'utf8')), state: 'running', endedAt: null, pid, pidStart }))
@@ -304,7 +304,7 @@ describe('agent runner', () => {
     const sleeper = spawn('sh', ['-c', 'trap "" TERM; sleep 30'], { detached: true, stdio: 'ignore' })
     const pid = sleeper.pid!
     await new Promise((resolve) => setTimeout(resolve, 100))
-    const pidStart = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } }).trim()
+    const pidStart = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { timeout: 10_000, killSignal: 'SIGKILL', encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } }).trim()
     const folder = join(root, 'runs', readdirSync(join(root, 'runs'))[0])
     const runFile = join(folder, readdirSync(folder)[0], 'run.json')
     writeFileSync(runFile, JSON.stringify({ ...JSON.parse(readFileSync(runFile, 'utf8')), state: 'running', endedAt: null, pid, pidStart }))
@@ -329,7 +329,7 @@ describe('agent runner', () => {
     const sleeper = spawn('sh', ['-c', 'trap "" TERM; sleep 30'], { detached: true, stdio: 'ignore' })
     const pid = sleeper.pid!
     await new Promise((resolve) => setTimeout(resolve, 100))
-    const pidStart = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } }).trim()
+    const pidStart = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { timeout: 10_000, killSignal: 'SIGKILL', encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } }).trim()
     const folder = join(root, 'runs', readdirSync(join(root, 'runs'))[0])
     const runFile = join(folder, readdirSync(folder)[0], 'run.json')
     writeFileSync(runFile, JSON.stringify({ ...JSON.parse(readFileSync(runFile, 'utf8')), state: 'running', endedAt: null, pid, pidStart }))

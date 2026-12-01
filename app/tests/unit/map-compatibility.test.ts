@@ -27,7 +27,8 @@ it('uses the map versions declared in each game root', () => {
 
 it('warns about undeclared versions 2 and 3 and leaves legacy maps alone', () => {
   const compatibility = readMapCompatibility(gameWithMarker())
-  expect(compatibility).toEqual({ maps: [] })
+  expect(compatibility).toEqual({ maps: [], missing: true })
+  expect(readMapCompatibility(gameWithMarker('{"version":1,"maps":[]}'))).toEqual({ maps: [] })
   expect(mapCompatibilityWarning(1, compatibility)).toBeUndefined()
   expect(mapCompatibilityWarning(2, compatibility)).toContain('벽·빛·통행')
   expect(mapCompatibilityWarning(3, compatibility)).toContain('벽·빛·통행')

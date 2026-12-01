@@ -55,6 +55,7 @@ describe('material settings and output contract', () => {
     expect(isMaterialSettings(settings)).toBe(false)
     expect(parseSpec({ ...materialSpec(), material: settings }).ok).toBe(false)
     const python = spawnSync('python3', ['-c', 'import json,sys,material_geometry as m; print(json.dumps(m.valid_settings(json.load(sys.stdin))))'], {
+      timeout: 30_000, killSignal: 'SIGKILL',
       cwd: join(__dirname, '../../../tools/make'), input: JSON.stringify(settings), encoding: 'utf8'
     })
     expect(python.status, python.stderr).toBe(0)

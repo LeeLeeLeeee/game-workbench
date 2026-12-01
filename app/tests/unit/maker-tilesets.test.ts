@@ -60,7 +60,7 @@ describe('tileset masks, atlas order and reference island', () => {
 
   it.each<[16 | 47, CameraView, number]>([[16, 'side', 8], [47, 'top-down', 16], [16, 'quarter', 16], [47, 'quarter', 32]])('shares %i/%s/%ipx geometry and mask lookup with Python', (layout, view, tileSize) => {
     const settings = { ...SETTINGS, layout, view, tileSize }
-    const python = spawnSync('python3', ['-c', 'import json,sys,tileset_geometry as t; s=json.load(sys.stdin); print(json.dumps([t.canvas(s), t.tile_size(s), t.entries(s), [t.position(s,x,y) for x,y in [(0,0),(3,4),(12,12)]]]))'], { cwd: join(__dirname, '../../../tools/make'), input: JSON.stringify(settings), encoding: 'utf8' })
+    const python = spawnSync('python3', ['-c', 'import json,sys,tileset_geometry as t; s=json.load(sys.stdin); print(json.dumps([t.canvas(s), t.tile_size(s), t.entries(s), [t.position(s,x,y) for x,y in [(0,0),(3,4),(12,12)]]]))'], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(__dirname, '../../../tools/make'), input: JSON.stringify(settings), encoding: 'utf8' })
     expect(python.status, python.stderr).toBe(0)
     expect(JSON.parse(python.stdout)).toEqual([tilesetCanvas(settings), tileDimensions(settings), tileEntries(settings), [[0, 0], [3, 4], [12, 12]].map(([x, y]) => tilePosition(settings, x, y))])
     const ref = tilesetReference(settings)
@@ -100,7 +100,7 @@ describe('tileset masks, atlas order and reference island', () => {
   it.each<unknown>([null, {}, { ...SETTINGS, layout: 15 }, { ...SETTINGS, layout: true }, { ...SETTINGS, tileSize: 7 }, { ...SETTINGS, view: null }, { ...SETTINGS, upper: { source: 'asset', name: '../bad' } }, { ...SETTINGS, lower: { source: 'words', description: 'x'.repeat(201) } }])('rejects invalid settings in both languages: %j', (settings) => {
     expect(isTilesetSettings(settings)).toBe(false)
     expect(parseSpec({ ...spec(), tileset: settings }).ok).toBe(false)
-    const python = spawnSync('python3', ['-c', 'import json,sys,tileset_geometry as t; print(json.dumps(t.valid_settings(json.load(sys.stdin))))'], { cwd: join(__dirname, '../../../tools/make'), input: JSON.stringify(settings), encoding: 'utf8' })
+    const python = spawnSync('python3', ['-c', 'import json,sys,tileset_geometry as t; print(json.dumps(t.valid_settings(json.load(sys.stdin))))'], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(__dirname, '../../../tools/make'), input: JSON.stringify(settings), encoding: 'utf8' })
     expect(python.status, python.stderr).toBe(0)
     expect(JSON.parse(python.stdout)).toBe(false)
   })

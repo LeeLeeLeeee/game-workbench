@@ -87,7 +87,7 @@ lights = [((30 + 4 * 2, -4 + 2 * 2), rgb, 24)]
 image = light_image(outside_floor(ground, ground, s, left, top, width, height), left, top, lights, 50)
 image.alpha_composite(light_image(lamp, 30, -4, lights, 50), (30 - left, -4 - top))
 print(json.dumps(list(image.tobytes())))
-`], { cwd: join(__dirname, '../../../tools/make'), input: JSON.stringify({ ground: [...ground.data], lamp: [...lamp.data] }), encoding: 'utf8' })
+`], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(__dirname, '../../../tools/make'), input: JSON.stringify({ ground: [...ground.data], lamp: [...lamp.data] }), encoding: 'utf8' })
   expect(app.geometry).toEqual({ size: [56, 32], origin: [0, 4] })
   const expected = JSON.parse(python) as number[]
   const gaps = [...app.image.data].map((value, i) => Math.abs(value - expected[i]))

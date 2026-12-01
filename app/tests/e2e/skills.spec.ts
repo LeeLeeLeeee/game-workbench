@@ -41,8 +41,8 @@ function agentResult(n: number, edit: (bundle: Bundle) => void, summary: string)
   edit(bundle)
   mkdirSync(join(dir, 'work'), { recursive: true })
   writeFileSync(join(dir, 'work/bundle.json'), JSON.stringify(bundle))
-  execFileSync('python3', [TOOL, 'start', dir])
-  execFileSync('python3', [TOOL, 'result', dir, '--bundle', join(dir, 'work/bundle.json'), '--summary', summary])
+  execFileSync('python3', [TOOL, 'start', dir], { timeout: 60_000, killSignal: 'SIGKILL' })
+  execFileSync('python3', [TOOL, 'result', dir, '--bundle', join(dir, 'work/bundle.json'), '--summary', summary], { timeout: 60_000, killSignal: 'SIGKILL' })
   writeFileSync(join(root, `release-${n}`), 'go')
 }
 
@@ -153,7 +153,7 @@ test('the list opens one sheet; 값 직접 고치기 saves by itself; without Go
   await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
   await expect(sheet().getByRole('img', { name: /공격 범위 편집 무대/ })).toBeVisible()
   await expect(sheet().getByRole('region', { name: '공격 물체' })).toContainText('공격 물체의 원으로 맞힙니다')
-  await expect(sheet().locator('.sk-range-line')).toHaveText('반경 48px 안의 피격자가 맞음')
+  await expect(sheet().locator('.sk-range-line')).toHaveText(/^반경 48px 안의 피격자가 맞음 · 피격자 거리 \d+px$/)
   await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '앱에서 미리 보기' }).click()
   await expect(sheet().getByRole('button', { name: '에이전트 제안' })).toBeDisabled()
   await expect(sheet().getByRole('img', { name: /연출 미리보기/ })).toBeVisible()
@@ -550,7 +550,7 @@ test('로직 검사 asks the agent about a scene; its result is decided in 할 �
   const id = readdirSync(join(game, 'gym/experiments')).find((name) => name.startsWith('coyote'))
   if (!id) throw new Error('no logic experiment')
   const dir = join(game, 'gym/experiments', id, 'attempts/a1')
-  execFileSync('python3', [TOOL, 'result', dir, '--summary', '코요테 타임 5프레임', '--file', 'gym/coyote_time.gd'])
+  execFileSync('python3', [TOOL, 'result', dir, '--summary', '코요테 타임 5프레임', '--file', 'gym/coyote_time.gd'], { timeout: 60_000, killSignal: 'SIGKILL' })
   writeFileSync(join(root, 'release-logic'), 'go')
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
   await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /coyote_time 고치기/ }).click()
@@ -584,7 +584,7 @@ function skillExperiment(skillId: string, name: string, remove: 'folder' | 'brok
   mkdirSync(join(dir, 'work'))
   const proposal = join(dir, 'work/bundle.json')
   writeFileSync(proposal, JSON.stringify({ skill: skillDefinition({ ...current, staging: { ...current.staging, hitstop: 90 } }), effects: [] }))
-  const finish = (): void => { execFileSync('python3', [TOOL, 'result', dir, '--bundle', proposal, '--summary', '타격 정지를 늘렸습니다.']) }
+  const finish = (): void => { execFileSync('python3', [TOOL, 'result', dir, '--bundle', proposal, '--summary', '타격 정지를 늘렸습니다.'], { timeout: 60_000, killSignal: 'SIGKILL' }) }
   if (withResult) finish()
   if (remove === 'folder') rmSync(folder, { recursive: true })
   if (remove === 'broken') writeFileSync(join(folder, 'skill.json'), '{ 깨진')
@@ -621,7 +621,7 @@ test('an experiment whose new-format skill was deleted opens in 할 일 without 
 
 test('what is being written stays when the result arrives (V3 re-review P2)', async () => {
   const made = skillExperiment('gone-skill-wait', '결과 기다림', 'folder', false)
-  execFileSync('python3', [TOOL, 'start', join(game, 'gym/experiments', made.id, 'attempts', made.attempt)])
+  execFileSync('python3', [TOOL, 'start', join(game, 'gym/experiments', made.id, 'attempts', made.attempt)], { timeout: 60_000, killSignal: 'SIGKILL' })
   await toTodo()
   await todoRow(/결과 기다림/).click()
   await expect(page.locator('.screen-head-status')).toContainText('에이전트 작업 중')
@@ -702,7 +702,7 @@ test('a past result compares with the current values (read only); 새 에셋 ›
   mkdirSync(join(dir, 'work'))
   const proposal = join(dir, 'work/bundle.json')
   writeFileSync(proposal, JSON.stringify({ skill: skillDefinition({ ...current, staging: { ...current.staging, hitstop: 90 } }), effects: [] }))
-  execFileSync('python3', [TOOL, 'result', dir, '--bundle', proposal, '--summary', '타격 정지를 늘렸습니다.'])
+  execFileSync('python3', [TOOL, 'result', dir, '--bundle', proposal, '--summary', '타격 정지를 늘렸습니다.'], { timeout: 60_000, killSignal: 'SIGKILL' })
   expect(setVerdict(game, REPO, experiment.id, attempt.id, { kind: 'reject', reason: '기존 타격 정지 유지' })).toMatchObject({ ok: true })
 
   await menu('스킬·이펙트').click()
@@ -781,6 +781,10 @@ test('S5: the 목록 view is a skill table whose 재사용 cell saves; 조건 �
   const miss = sweep.getByRole('button', { name: /^거리 0px · HP 30 · 빗나감/ })
   await miss.click()
   await expect(sheet().locator('.fx-miss-tag')).toContainText('반경 48px · 이 자리에서는 빗나감')
+  const views = sheet().getByRole('group', { name: '보기' })
+  await views.getByRole('button', { name: '공격 범위', exact: true }).click()
+  await expect(sheet().locator('.sk-range-line')).toHaveText('반경 48px · 이 자리에서는 빗나감 · 피격자 거리 0px', { timeout: 3000 })
+  await views.getByRole('button', { name: '앱에서 미리 보기' }).click()
   // 맞음 · 빗나감 go back to the automatic placement.
   await sheet().getByRole('group', { name: '장면' }).getByRole('button', { name: '맞음' }).click()
   await expect(sheet().getByText(/자리 96px/)).toHaveCount(0)
@@ -852,6 +856,9 @@ test('S2 review: a side-view area draws its radius on both canvases and refreshe
     await expect(notice).toHaveText(/자리 32px · 조건 바꿔 돌리기에서 고름 · 반경 96px 안의 피격자가 맞음$/)
     await expect(scene.getByRole('button', { name: '맞음' })).toHaveAttribute('aria-pressed', 'true')
     await expect(stage).toHaveAttribute('data-drawn-radius', '96.00')
+    await views.getByRole('button', { name: '공격 범위', exact: true }).click()
+    await expect(sheet().locator('.sk-range-line')).toHaveText('반경 96px 안의 피격자가 맞음 · 피격자 거리 32px')
+    await views.getByRole('button', { name: '앱에서 미리 보기' }).click()
     await underTab('프레임 미터')
     const meter = sheet().getByRole('region', { name: '프레임 미터' })
     await expect(meter).toContainText(/경직 \d+/)
@@ -1167,8 +1174,8 @@ function resultFor(skill: string, run: number, edit: (bundle: { skill: Record<st
   edit(bundle)
   mkdirSync(join(dir, 'work'), { recursive: true })
   writeFileSync(join(dir, 'work/bundle.json'), JSON.stringify(bundle))
-  execFileSync('python3', [TOOL, 'start', dir])
-  execFileSync('python3', [TOOL, 'result', dir, '--bundle', join(dir, 'work/bundle.json'), '--summary', summary])
+  execFileSync('python3', [TOOL, 'start', dir], { timeout: 60_000, killSignal: 'SIGKILL' })
+  execFileSync('python3', [TOOL, 'result', dir, '--bundle', join(dir, 'work/bundle.json'), '--summary', summary], { timeout: 60_000, killSignal: 'SIGKILL' })
   writeFileSync(join(root, `release-${run}`), 'go')
 }
 

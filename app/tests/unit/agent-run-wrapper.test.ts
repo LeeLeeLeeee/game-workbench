@@ -21,7 +21,8 @@ function run(args: string[], scope: string[] | null) {
   const env = { ...process.env }
   delete env.WB_AGENT_SCOPE
   if (scope) env.WB_AGENT_SCOPE = JSON.stringify({ dirs: scope })
-  const r = spawnSync(join(REPO, 'tools/agent/run'), args, { cwd: REPO, env, encoding: 'utf8' })
+  const r = spawnSync(join(REPO, 'tools/agent/run'), args, { timeout: 10_000, killSignal: 'SIGKILL', cwd: REPO, env, encoding: 'utf8' })
+  if (r.error) throw r.error
   return { code: r.status, err: r.stderr }
 }
 
