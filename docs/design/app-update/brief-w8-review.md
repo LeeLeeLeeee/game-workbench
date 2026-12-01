@@ -1,4 +1,4 @@
-# Wave 8 리뷰 지시 (claude-a-2 Opus, astra CLI)
+# 리뷰 지시 (Opus 리뷰 팀원, astra CLI) — Wave 8부터
 
 2026-12-01 · 리드 claude-b. 계획 `plan-wave8.md`, 공통 규칙 `brief-common.md`. 한국어로 씁니다.
 
@@ -20,4 +20,4 @@
 - 발견마다 제목, 파일:줄, 재현 순서, 고칠 방향.
 - 마지막에 "확인한 동작": 직접 돌려 확인한 것과 결과(통과·실패·건너뜀 수).
 
-claude-a-2는 다 쓰면 `agent-team send claude-b "<단계> 리뷰 끝: <경로>, 첫 줄"`로 알립니다.
+Opus 리뷰 팀원은 다 쓰면 `agent-team send claude-b "<단계> 리뷰 끝: <경로>, 첫 줄"`로 알립니다.
