@@ -47,3 +47,21 @@
 
 - 위 2의 커밋 하나를 `git revert`합니다. 가져오기 기록(`.import`)도 그 커밋에 들어 있어 함께 빠지고, `tests/rooms/`도 사라져 다음 PCK에서 빠집니다. 애드온과 게임 데이터는 건드리지 않으므로 이것으로 끝납니다.
 - 통째로 되돌리려면 1의 백업에서 되살립니다.
+
+## 넣은 결과 (2026-12-01)
+
+사용자가 넣기로 정해 위 "넣는 방법"대로 넣었습니다. 원본 먹물 서고 저장소의 커밋은 `dfe2ced`이고, 검사가 모두 통과하며 넣기 전후 화면이 같습니다. push하지 않았습니다.
+
+- **넣기 전 확인과 백업.** 원본에 `.workbench/app.lock`이 없어 앱이 꺼져 있음을 확인했습니다. `~/agent-lab/games/.wb-overnight/backup-originals-20261201-w8/ink-archive`에 통째로 복사했고, `diff -rq`로 원본과 같음을 확인했습니다.
+- **넣기.** 복사본 `w8`의 `git diff --binary ffa6d62 335a61e`를 원본에 `git apply --binary`로 얹고, 그 40개 파일만 커밋했습니다(`dfe2ced`, 3,326줄 더함, 61줄 뺌). 원본의 커밋 안 된 변경은 넣기 전과 같은 220개이고, 목록도 백업의 것과 한 줄도 다르지 않습니다.
+- **애드온.** 바꾸지 않았습니다. 원본의 `addons/workbench_play/`는 `.uid`를 빼면 main과 같습니다.
+
+| 검사(원본 폴더) | 결과 |
+|---|---|
+| `--headless --editor --import` | 종료 0, 스크립트 오류 0 |
+| `--check=move/loop/smoke/boot --seed=1234` | 넷 모두 `"ok": true` |
+| `--script tests/mechanics.gd` | `"failed": []` |
+| `--script tests/ground_check.gd` | `"failed": []`, 12자리 |
+| `--script tests/map_tiles_check.gd` | `PASS`(1판 첫 방의 바닥을 픽셀로 비교) |
+| `--script tests/hero_glow_check.gd`(창을 띄움) | `PASS` |
+| 넣기 전후 창 모드 `--check=loop`, `--check=smoke --shots`(시드 1234) | `loop` 22장, `smoke` 23장 모두 픽셀까지 같음 |
