@@ -257,3 +257,4 @@
 - 09:53 (Wave 11 보류 중 기록) 끝 확인(claude-b-4) W11-final-check.md: 끝 기준 3/3, 막힘 0, 헷갈림 2, 다듬기 3. 손대지 않음.
 - 09:55 사용자 '니가 처리해줘' → 리드가 줄이기 승인: claude-b-2, codex-b-2, claude-b-3, claude-b-4 끝남. codex-b(꺼진 창)는 요청이 바로 만료돼 남음. 새 codex-b-2(t3h)에게 Phase 1 구현. 한도: codex-a 0%(12/09), codex-b 14%(12/08) → codex-b가 먼저. claude-b 96%(12/03 03:00).
 - 09:57 (Wave 11 보류 중 기록) 통합 2120ed44 test:all: 단위 2367/0/5, Godot 9, E2E 275, Python 992, 종료 0.
+- 10:27 agy(Opus) 실제 확인은 사용자 지시(agy는 검토 역할·Gemini neon)와 Antigravity Claude 한도로 멈춤. 리드가 확인용 앱 닫고 설정 되돌림, 인계 기록 W12-P1-check.md. agent-team 규칙에 agy 역할 넣고 커밋·push(agent-team a2e4cb9). Phase 1 astra 고침 bf3ba16a.
