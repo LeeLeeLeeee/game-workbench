@@ -1,4 +1,4 @@
-import { isMarkupRef, type MarkupRef } from '../markup'
+import { isMarkupRef, type MarkupRef } from './markupRef'
 import { isWallSettings, type WallSettings } from './wall'
 // File contract under <game>/art/make/ (architecture §4). Each file has one writer; the agent's tools read the same
 // shapes (fixtures in tests/unit/fixtures/maker). parse* take what JSON.parse returned and give the shape or Problems.

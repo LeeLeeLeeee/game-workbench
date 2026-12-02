@@ -1,8 +1,8 @@
-import type { MarkupRef } from '../markup'
 // MakeJob aggregate = status.json (agent) + decisions.json (app) read together (architecture §1-4, §4-3).
 // The app only ever appends a decision; every rule about when it may is here.
 import { isFixEdits } from './files'
 import type { FixEdits, Decision, DecisionKind, DecisionsFile, ManifestFile, SpecFile, StatusFile, StepCheck, StepOutput, StepRecord } from './files'
+import type { MarkupRef } from './markupRef'
 import { fail, ok, type Result } from './result'
 import { KIND_POLICY, kindOf, READY_ASSET_KINDS, type ReadyAssetKind } from './kinds'
 import { KIND_STEPS, requestSteps, stepById, type FailureCause, type StepId, type StepState } from './steps'

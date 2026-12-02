@@ -45,9 +45,7 @@ from prop_geometry import (
     valid_fix as valid_prop_fix, valid_light as valid_prop_light,
 )
 from material_geometry import valid_settings as valid_material_settings, valid_fix as valid_material_fix
-from wall_geometry import valid_settings as valid_wall_settings
 from tileset_geometry import valid_settings as valid_tileset_settings, valid_fix as valid_tileset_fix
-from map_geometry import valid_settings as valid_map_settings, valid_layout as valid_map_layout, valid_fix as valid_map_fix, apply_fix as apply_map_fix
 
 RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/rules/workflowRules.json").read_text(encoding="utf-8"))
 KIND_STEPS = {kind: (tuple(order),) for kind, order in RULES["kindSteps"].items()}
@@ -198,10 +196,17 @@ def load(d):
         if spec.get("tileset", {}).get("view") == "quarter" and isinstance(spec.get("tileset", {}).get("tileSize"), int) and spec["tileset"]["tileSize"] % 2:
             raise Stop("쿼터뷰 타일셋은 반 칸씩 맞물려 짝수 크기가 필요합니다. 게임 시점 옆의 한 칸 크기를 짝수로 바꿔 새로 만드세요.")
         raise Stop("타일셋 크기를 읽을 수 없습니다. 앱에서 크기를 다시 정하세요.")
-    if kind == "wall" and not valid_wall_settings(spec.get("wall")):
-        raise Stop("벽 높이·조각 구성과 쿼터뷰의 짝수 한 칸 크기를 확인하세요.")
-    if kind == "map" and not valid_map_settings(spec.get("map")):
-        raise Stop("맵은 가로·세로 8–128칸이며 쿼터뷰 한 칸 크기는 짝수여야 합니다. 앱에서 구성을 다시 정하세요.")
+    # gen.sh uses the reference commands with a bare Python. Load image dependencies only for wall or map work.
+    if kind == "wall":
+        from wall_geometry import valid_settings as valid_wall_settings
+
+        if not valid_wall_settings(spec.get("wall")):
+            raise Stop("벽 높이·조각 구성과 쿼터뷰의 짝수 한 칸 크기를 확인하세요.")
+    if kind == "map":
+        from map_geometry import valid_settings as valid_map_settings
+
+        if not valid_map_settings(spec.get("map")):
+            raise Stop("맵은 가로·세로 8–128칸이며 쿼터뷰 한 칸 크기는 짝수여야 합니다. 앱에서 구성을 다시 정하세요.")
     if tuple(step_ids) not in KIND_STEPS.get(kind, ()):
         raise Stop("저장한 요청의 단계 목록을 읽을 수 없습니다.")
     if kind in CAMERA_KINDS and not (d / "status.json").exists():
@@ -355,6 +360,7 @@ def fix_edits(d, dec, rec):
     edits = dec.get("edits", {})
     fix = STEP_RULES[dec["step"]].get("fix")
     if fix == "map":
+        from map_geometry import valid_settings as valid_map_settings, valid_layout as valid_map_layout, valid_fix as valid_map_fix
         from map_terrain import PlacementReadError
 
         spec = read_json(Path(d) / "spec.json")
@@ -496,6 +502,7 @@ def moved_fit(sk, fit, moves):
 
 
 def carry_map_paint(d, spec, path, inputs, edits, *, without_colour=False):
+    from map_geometry import apply_fix as apply_map_fix
     from map_terrain import merge_paint, migration_note, overwrite_note, placement, update_painted
 
     def build(snapshot):

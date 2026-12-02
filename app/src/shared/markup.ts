@@ -1,4 +1,7 @@
 import { isRecord } from './validators'
+import { isMarkupHash, markupIndex, type MarkupRef } from './maker/markupRef'
+
+export { isMarkupHash, isMarkupRef, markupIndex, type MarkupRef } from './maker/markupRef'
 
 export interface MarkupPoint { x: number; y: number }
 export interface MarkupMark {
@@ -8,7 +11,6 @@ export interface MarkupMark {
   /** Optional odd brush diameter in source pixels. Omitted for a one-pixel brush. */
   brushSize?: number
 }
-export interface MarkupRef { attempt: number; id: string; revision: number; sha256: string }
 export interface TouchMarkupBasis { clean: string; patches: string; aseprite: string; record: string }
 export interface AnimationMarkupBasis { jobId: string; frame: number; sheetSha256: string }
 export type MarkupSource = ({ kind: 'design' } | { kind: 'touch'; basis: TouchMarkupBasis } |
@@ -49,14 +51,10 @@ export interface DesignMarkupComparison {
 
 export const MAX_MARKUP_BRUSH_SIZE = 129
 
-export const isMarkupHash = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
 export const isTouchMarkupBasis = (value: unknown): value is TouchMarkupBasis => isRecord(value) &&
   isMarkupHash(value.clean) && isMarkupHash(value.patches) && isMarkupHash(value.aseprite) && isMarkupHash(value.record)
 export const isAnimationMarkupBasis = (value: unknown): value is AnimationMarkupBasis => isRecord(value) &&
   typeof value.jobId === 'string' && /^[a-f0-9-]{36}$/.test(value.jobId) && markupIndex(value.frame) && isMarkupHash(value.sheetSha256)
-export const markupIndex = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0
-export const isMarkupRef = (value: unknown): value is MarkupRef => isRecord(value) &&
-  markupIndex(value.attempt) && isMarkupHash(value.id) && markupIndex(value.revision) && isMarkupHash(value.sha256)
 
 /** Positions use source pixels, with (0, 0) at the top left. */
 export function validMarkupMarks(value: unknown, width: number, height: number): value is MarkupMark[] {
