@@ -179,3 +179,123 @@ test('a lamp placed at twice its size and a lit door frame light the room the sa
     rmSync(game, { recursive: true, force: true })
   }
 })
+
+for (const [columns, rows, tile, walls] of [[16, 12, 16, false], [24, 18, 32, true]] as const) {
+  test(`the ${columns}×${rows} room extends its floor pixel for pixel with Godot`, async () => {
+    test.skip(!existsSync(godot), 'Godot executable is missing')
+    const width = (columns + rows) * tile / 2, height = (columns + rows) * tile / 4
+    const ground = roomImage(width, height)
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const u = 2 * x + 4 * y + 3 - rows * tile, v = 4 * y - 2 * x + 1 + rows * tile
+      if (u < 0 || v < 0 || u >= 2 * tile * columns || v >= 2 * tile * rows) continue
+      const alpha = (x + y) % 11 === 0 ? 128 : 255
+      ground.data.set([60 + x % 19, 90 + y % 83, 200 - (x + y) % 53, alpha], (y * width + x) * 4)
+    }
+    const grid = <T>(at: (x: number, y: number) => T) => Array.from({ length: rows }, (_, y) =>
+      Array.from({ length: columns }, (_, x) => at(x, y)))
+    const rim = (x: number, y: number) => x === 0 || x === columns - 1 || y === 0 || y === rows - 1
+    const map: RoomPlacement = {
+      ...baseMap, size: [columns, rows], tileSize: tile, actors: [],
+      ground: { file: 'map-ground.png', size: [width, height] }, preview: { size: [width, height], origin: [0, 0] },
+      terrain: grid((x, y) => walls && rim(x, y) ? 'rim' : 'floor'),
+      terrains: [{ id: 'floor', name: 'Floor', color: '#777777', pass: 'walk' },
+        { id: 'rim', name: 'Rim', color: '#333333', pass: 'block' }],
+      pass: Array.from({ length: rows }, (_, y) => Array.from({ length: columns }, (_, x) => walls && rim(x, y) ? '#' : '.').join('')),
+      walls: grid((x, y) => walls && rim(x, y) ? 'stone_wall' : null),
+      wallPieces: grid((x, y) => walls && rim(x, y) ? 0 : -1),
+      wallSets: walls ? [{ name: 'stone_wall', height: 32, lowHeight: 16 }] : []
+    }
+    const game = makeGame(map, ground, roomImage(1, 1))
+    try {
+      cpSync(join(app, 'tests/fixtures/outside-floor.gd'), join(game, 'outside-floor.gd'))
+      if (walls) {
+        const wallFolder = join(game, 'none/stone_wall')
+        mkdirSync(wallFolder, { recursive: true })
+        saveImage(join(wallFolder, 'high.png'), filled(tile, tile / 2 + 32, [50, 70, 80, 255]))
+        saveImage(join(wallFolder, 'low.png'), filled(tile, tile / 2 + 16, [50, 70, 80, 255]))
+        writeFileSync(join(wallFolder, 'wall.json'), JSON.stringify({
+          tileWidth: tile, tileHeight: tile / 2, high: { file: 'high.png', height: 32 },
+          low: { file: 'low.png', height: 16 }, pieces: [{ index: 0, atlas: [0, 0] }]
+        }))
+      }
+      const file = join(game, 'outside.png')
+      const { stdout, stderr } = await promisify(execFile)(godot, ['--headless', '--path', game, '--script',
+        'res://outside-floor.gd', '--', 'res://', file], { timeout: 30_000 })
+      expect(stderr).not.toMatch(/(?:ERROR|WARNING):/)
+      const table = JSON.parse(stdout.split('\n').find((line) => line.startsWith('{'))!) as {
+        origin: [number, number]; size: [number, number]; pieces: number; rule: string; cells: number
+      }
+      expect(table).toMatchObject({ rule: 'ground', pieces: 1, cells: walls ? 280 : 140 })
+      if (walls) expect(table.origin[1]).toBeLessThan(-tile)
+      const actual = PNG.sync.read(readFileSync(file))
+      const expected = roomOutsideFloor(roomImage(1, 1), map, ground, ...table.origin, ...table.size, true)
+      expect([actual.width, actual.height]).toEqual(table.size)
+      let colored = 0, diffs = 0
+      let first = ''
+      for (let y = 0; y < actual.height; y++) for (let x = 0; x < actual.width; x++) {
+        const px = x + table.origin[0], py = y + table.origin[1]
+        if (px >= 0 && py >= 0 && px < width && py < height && ground.data[(py * width + px) * 4 + 3] === 255) continue
+        const index = (y * actual.width + x) * 4
+        if (actual.data[index + 3]) colored++
+        if (actual.data.subarray(index, index + 4).equals(expected.data.subarray(index, index + 4))) continue
+        if (!diffs++) first = `${px},${py}: Godot ${[...actual.data.subarray(index, index + 4)]}, app ${[...expected.data.subarray(index, index + 4)]}`
+      }
+      expect(colored).toBeGreaterThan(1_000)
+      expect(diffs, first).toBe(0)
+    } finally {
+      rmSync(game, { recursive: true, force: true })
+    }
+  })
+}
+
+test('the new outside floor preserves the old composite inside a room with translucent edges', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  const { size: [columns, rows], tileSize: tile } = baseMap
+  const ground = diamondGround()
+  const inside = (x: number, y: number) => {
+    const u = 2 * x + 4 * y + 3 - rows * tile, v = 4 * y - 2 * x + 1 + rows * tile
+    return u >= 0 && v >= 0 && u < 2 * tile * columns && v < 2 * tile * rows
+  }
+  for (let y = 0; y < ground.height; y++) for (let x = 0; x < ground.width; x++) {
+    const at = (y * ground.width + x) * 4
+    if (inside(x, y)) {
+      if (!inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1)) ground.data[at + 3] = 128
+    } else if (inside(x - 1, y) || inside(x + 1, y) || inside(x, y - 1) || inside(x, y + 1)) {
+      ground.data.set([63, 91, 154, 100], at)
+    }
+  }
+  const map: RoomPlacement = {
+    ...baseMap, actors: [], terrain: Array.from({ length: rows }, () => Array(columns).fill('floor')),
+    terrains: [{ id: 'floor', name: 'Floor', color: '#777777', pass: 'walk' }]
+  }
+  const previous = roomOutsideFloor(ground, map)
+  const modern = roomOutsideFloor(ground, map, ground, 0, 0, ground.width, ground.height, true)
+  let retained = 0, changedInside = 0, changedOutside = 0
+  for (let y = 0; y < ground.height; y++) for (let x = 0; x < ground.width; x++) {
+    const at = (y * ground.width + x) * 4
+    const same = modern.data.subarray(at, at + 4).every((value, channel) => value === previous.data[at + channel])
+    if (inside(x, y)) {
+      if (!same) changedInside++
+      if (previous.data[at + 3] > ground.data[at + 3]) retained++
+    } else if (!same) changedOutside++
+  }
+  expect(retained).toBeGreaterThan(0)
+  expect(changedInside).toBe(0)
+  expect(changedOutside).toBeGreaterThan(0)
+
+  const game = makeGame(map, ground, roomImage(1, 1))
+  try {
+    const run = promisify(execFile)
+    const { stdout: oldLoader } = await run('git', ['-C', app, 'show', '2c78bea6:godot/addons/workbench_play/map.gd'])
+    writeFileSync(join(game, 'old-map.gd'), oldLoader)
+    cpSync(join(app, 'tests/fixtures/room-inside.gd'), join(game, 'room-inside.gd'))
+    const { stdout, stderr } = await run(godot, ['--headless', '--path', game, '--script', 'res://room-inside.gd',
+      '--', 'res://', 'res://old-map.gd'], { timeout: 30_000 })
+    expect(stderr).not.toMatch(/(?:ERROR|WARNING):/)
+    const table = JSON.parse(stdout.split('\n').find((line) => line.startsWith('{'))!)
+    expect(table).toMatchObject({ same: columns * rows * tile * tile / 4, differ: 0, examples: [] })
+    expect(table.outsideChanged).toBeGreaterThan(0)
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})

@@ -1,41 +1,95 @@
 // The room stage must match godot/addons/workbench_play/map.gd pixel for pixel (tests/e2e/room-light.spec.ts).
 import rules from './roomLightRules.json'
-import { roomPictureOrder, type MapPicture } from './map'
+import { baseWalkTerrain, roomPictureOrder, type MapPicture, type MapTerrain } from './map'
+import type { Point } from './projection'
 import type { PropLight } from './prop'
 import { compositeRoomImage, roomImage, type RoomImage } from './roomGround'
 import type { RoomPictureImage } from './room'
 
-type RoomShape = { view: string; size: readonly [number, number] | number[]; tileSize: number }
+type RoomShape = {
+  view: string; size: readonly [number, number] | number[]; tileSize: number
+  terrain?: readonly (readonly string[])[]; terrains?: readonly MapTerrain[]; heights?: readonly string[]
+}
 
 /**
  * The room look this app draws and godot/addons/workbench_play/map.gd's LIGHT_API (room brightness, light props, outside
  * floor, wall silhouettes). A game whose map.gd lacks it would load the map but drop the lights.
  */
 export const ROOM_LIGHT_API = 1
+export const OUTSIDE_API = 1
 
 /** map.gd darkens on the CPU with GDScript's 64-bit floats and roundi, like Math.round here. */
 const OUTSIDE = rules.outsideFloor
 
-/**
- * Quarter rooms continue their floor, darker, outside the diamond so the front low walls stand on ground.
- * `stage` is the ground as the stage shows it (with shadows); the copies come from the plain `ground`, as in Godot.
- * The result covers the rectangle (left, top, width, height) of room pixels, by default the ground's own.
- */
-export function roomOutsideFloor(stage: RoomImage, map: RoomShape, ground: RoomImage = stage,
-  left = 0, top = 0, width = stage.width, height = stage.height): RoomImage {
-  if (map.view !== 'quarter') return stage
+function outsideCells({ size: [columns, rows], terrain = [], terrains = [], heights }: RoomShape): Point[] {
+  const base = baseWalkTerrain(terrain, terrains)?.id
+  if (!base) return []
+  const cells: Point[] = []
+  for (let y = 1; y < rows - 1; y++) for (let x = 1; x < columns - 1; x++) {
+    if (heights?.length && heights[y]?.[x] !== '0') continue
+    if ([-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => terrain[y + dy]?.[x + dx] === base))) cells.push([x, y])
+  }
+  return cells
+}
+
+/** Sample the same place in a plain floor cell and fade with distance from the room, as in map.gd. */
+function drawOutsideGround(image: RoomImage, ground: RoomImage, map: RoomShape, cells: Point[], left: number, top: number): void {
+  const [columns, rows] = map.size
+  const tile = map.tileSize, twice = 2 * tile
+  const [hashX, hashY] = rules.outsideHash
+  const { outsideFade: fade } = rules
+  const last = fade.length - 1
+  for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) {
+    const px = left + x, py = top + y
+    const u = 2 * px + 4 * py + 3 - rows * tile, v = 4 * py - 2 * px + 1 + rows * tile
+    const cx = Math.floor(u / twice), cy = Math.floor(v / twice)
+    // The old copies still supply any pixels that spill into the room cells.
+    if (cx >= 0 && cy >= 0 && cx < columns && cy < rows) continue
+    const [qx, qy] = cells[(((cx * hashX) ^ (cy * hashY)) & 0xffff) % cells.length]
+    const sx = px + (qx - qy - cx + cy) * tile / 2, sy = py + (qx + qy - cx - cy) * tile / 4
+    if (sx < 0 || sy < 0 || sx >= ground.width || sy >= ground.height) continue
+    const from = (sy * ground.width + sx) * 4, alpha = ground.data[from + 3]
+    if (!alpha) continue
+    const distance = Math.max(0, -u, u - twice * columns, -v, v - twice * rows)
+    const step = Math.floor(distance / twice)
+    const factor = step < last ? fade[step] + (fade[step + 1] - fade[step]) * ((distance - step * twice) / twice) : fade[last]
+    const to = (y * image.width + x) * 4
+    for (let c = 0; c < 3; c++) image.data[to + c] = Math.round(ground.data[from + c] * factor)
+    image.data[to + 3] = alpha
+  }
+}
+
+function drawOutsideCopies(image: RoomImage, ground: RoomImage, map: RoomShape, left: number, top: number, insideOnly: boolean): void {
   const [columns, rows] = map.size
   const half = map.tileSize / 2, quarter = map.tileSize / 4
+  const twice = 2 * map.tileSize
+  const includes = insideOnly ? (x: number, y: number) => {
+    const px = left + x, py = top + y
+    const u = 2 * px + 4 * py + 3 - rows * map.tileSize, v = 4 * py - 2 * px + 1 + rows * map.tileSize
+    return u >= 0 && v >= 0 && u < twice * columns && v < twice * rows
+  } : undefined
   const dark = roomImage(ground.width, ground.height)
   for (let i = 0; i < ground.data.length; i += 4) {
     for (let c = 0; c < 3; c++) dark.data[i + c] = Math.round(ground.data[i + c] * OUTSIDE)
     dark.data[i + 3] = ground.data[i + 3]
   }
-  const image = roomImage(width, height)
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
     if (i === 0 && j === 0) continue
-    compositeRoomImage(image, dark, i * columns * half - j * rows * half - left, i * columns * quarter + j * rows * quarter - top)
+    compositeRoomImage(image, dark, i * columns * half - j * rows * half - left, i * columns * quarter + j * rows * quarter - top, includes)
   }
+}
+
+/**
+ * Quarter rooms continue their floor, darker, outside the diamond. The outside samples come from the plain `ground`;
+ * `stage` is drawn over them with its shadows. The rectangle is in room pixels, by default the ground's own.
+ */
+export function roomOutsideFloor(stage: RoomImage, map: RoomShape, ground: RoomImage = stage,
+  left = 0, top = 0, width = stage.width, height = stage.height, modern = false): RoomImage {
+  if (map.view !== 'quarter') return stage
+  const cells = modern && map.tileSize % 4 === 0 ? outsideCells(map) : []
+  const image = roomImage(width, height)
+  if (cells.length) drawOutsideGround(image, ground, map, cells, left, top)
+  drawOutsideCopies(image, ground, map, left, top, cells.length > 0)
   compositeRoomImage(image, stage, -left, -top)
   return image
 }
@@ -137,7 +191,7 @@ function previewPicture(source: RoomImage, resolution: number, box: { x: number;
  * Room pictures are clipped to the floor and sprite preview bounds.
  */
 export function roomLitPreview(shaded: RoomImage, ground: RoomImage, map: RoomShape & { brightness?: number; pictures?: MapPicture[] },
-  sprites: readonly PreviewSprite[], sources?: Readonly<Record<string, RoomPictureImage>>): {
+  sprites: readonly PreviewSprite[], sources?: Readonly<Record<string, RoomPictureImage>>, modernOutside = false): {
     image: RoomImage; geometry: { size: [number, number]; origin: [number, number] }
   } {
   const left = Math.min(0, ...sprites.map((p) => p.x)), top = Math.min(0, ...sprites.map((p) => p.y))
@@ -165,7 +219,7 @@ export function roomLitPreview(shaded: RoomImage, ground: RoomImage, map: RoomSh
       compositeRoomImage(image, lightRoomImage(scaled, 0, 0, [], brightness), dx - left, dy - top)
     }
   }
-  if (quarter) image = lightRoomImage(roomOutsideFloor(back ? roomImage(1, 1) : shaded, map, ground, left, top, width, height), left, top, lights, brightness)
+  if (quarter) image = lightRoomImage(roomOutsideFloor(back ? roomImage(1, 1) : shaded, map, ground, left, top, width, height, modernOutside), left, top, lights, brightness)
   drawPictures('back')
   if (back || !quarter) compositeRoomImage(image, lightRoomImage(shaded, 0, 0, lights, brightness), -left, -top)
   for (const sprite of sprites) {

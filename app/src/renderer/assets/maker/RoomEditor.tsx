@@ -15,6 +15,7 @@ import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, ViewBar } from '../../ui'
 import { RoomAssetList, RoomExitFields, RoomItemFields, RoomScale, roomAssetDrag, type RoomAsset } from './RoomPlacementPanel'
+import { RoomResizeDialog, RoomResizeNotice } from './RoomResizeDialog'
 import { RoomPictureBitmap, RoomPictureFields, roomPictureRect } from './RoomPictures'
 import { RegistrationBackups } from './progress/RegistrationBackups'
 import { PlayAddonUpdate } from '../../gym/PlayAddonUpdate'
@@ -122,7 +123,8 @@ interface EditorProps {
 const ROOM_BRIGHTNESS = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10]
 
 function sceneLayout(map: RoomPlacement): string {
-  return JSON.stringify([roomSceneLayout(map), map.seed])
+  const groundResize = map.view === 'side' && !map.tilesets.length ? map.resizeChanges : undefined
+  return JSON.stringify([roomSceneLayout(map), map.seed, groundResize])
 }
 
 function editableLayout({ wallPieceOverrides: _overrides, ...map }: RoomPlacement): string {
@@ -334,6 +336,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [showCollision, setShowCollision] = useState(false)
   const [showViewport, setShowViewport] = useState(false)
   const [scene, setScene] = useState(initial.scene)
+  const [outsideFloor, setOutsideFloor] = useState(initial.outsideFloor)
   const [sceneOpening, setSceneOpening] = useState('')
   const [sceneOpenError, setSceneOpenError] = useState('')
   const openSceneTimer = useRef<number | undefined>(undefined)
@@ -358,6 +361,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [addonNote, setAddonNote] = useState('')
   const [registered, setRegistered] = useState(initial.registered)
   const [creatingRoom, setCreatingRoom] = useState(false)
+  const [resizingRoom, setResizingRoom] = useState(false)
   const [registrationReview, setRegistrationReview] = useState<Extract<RoomPublishResult, { ok: false }> | null>(null)
   const [registrationBackups, setRegistrationBackups] = useState<MakerRegistrationBackup[]>([])
   const [notice, setNotice] = useState(reloadNotice)
@@ -366,11 +370,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [unreadableDraft, setUnreadableDraft] = useState('')
   const [session] = useState(() => crypto.randomUUID())
   const history = useRef<{ undo: RoomPlacement[]; redo: RoomPlacement[] }>({ undo: [], redo: [] })
+  const confirmedPass = useRef(initial.placement.passCheck ? null : initial.placement.pass)
   const stroke = useRef<{ pointer: number; point: Point | null; screen: Point; remembered: boolean } | null>(null)
   const latest = useRef(initial.placement)
   const save = useRef({ revision: initial.revision, base: initial.placement, pending: [] as EditTask[], running: false, blocked: false, draft: '' })
   const footprints = useMemo(() => roomFootprints(initial.props), [initial.props])
-  const settings = initial.settings
+  const settings = useMemo(() => ({ ...initial.settings, size: map.size }), [initial.settings, map.size])
   const setData = useMemo(() => map.tilesets.flatMap(({ name, upper, lower }) =>
     initial.tiles[name] ? [{ ...initial.tiles[name], upper, lower }] : []), [initial.tiles, map.tilesets])
   const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, seed: map.seed }, setData),
@@ -378,9 +383,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const canShuffleGround = setData.some(({ variants }) => variants && [variants.upper, variants.lower]
     .some(({ weights }) => weights.filter((weight) => weight > 0).length > 1))
   const useOriginalGround = map.tilesets.length === 0 && map.terrain === initial.placement.terrain
-  const originalGround = useMemo(() => useOriginalGround
-    ? registeredRoomGround(settings, { terrain: map.terrain, terrains: map.terrains }, initial.originalGround) : null,
-    [settings, useOriginalGround, map.terrain, map.terrains, initial.originalGround])
+  const originalGround = useMemo(() => useOriginalGround || initial.originalGround?.side
+    ? registeredRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, tilesets: map.tilesets, resizeChanges: map.resizeChanges },
+      initial.originalGround, ground.image) : null,
+    [settings, useOriginalGround, map.terrain, map.terrains, map.tilesets, map.resizeChanges, initial.originalGround, ground.image])
   const background = originalGround ?? ground.image
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
   const editablePlacements = tool === 'place' || tool === 'exit' || tool === 'picture'
@@ -390,8 +396,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     map.props === initial.placement.props && map.actors.length === 0 && map.exits.length === 0 &&
     // The registered picture has no lights: a dimmed or lit room shows the stage instead.
     (map.brightness ?? 100) === 100 && !map.props.some(({ name }) => initial.props[name]?.light)
-  const wallSprites = useMemo(() => roomWallSprites({ ...initial.placement, version: map.version, walls: map.walls, wallPieces: map.wallPieces },
-    initial.wallSets), [initial.placement, initial.wallSets, map.version, map.walls, map.wallPieces])
+  const wallSprites = useMemo(() => roomWallSprites({ ...settings, version: map.version, walls: map.walls, wallPieces: map.wallPieces },
+    initial.wallSets), [settings, initial.wallSets, map.version, map.walls, map.wallPieces])
   const wallFallbacks = useMemo(() => roomWallFallbacks({ walls: map.walls, wallPieces: map.wallPieces, exits: map.exits },
     initial.wallSets), [initial.wallSets, map.walls, map.wallPieces, map.exits])
   const wallCount = useMemo(() => map.walls.reduce((count, row) => count + row.filter(Boolean).length, 0), [map.walls])
@@ -500,14 +506,36 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   function undoOrRedo(direction: 'undo' | 'redo') {
     const next = history.current[direction].at(-1)
     if (!next) return
-    const { passCheck, ...previous } = next
-    edit(latest.current.passCheck ? { ...previous, passCheck: latest.current.passCheck } : previous, false, () => {
+    const { passCheck: _passCheck, ...previous } = next
+    const current = latest.current
+    const checksPass = !!current.passCheck || current.size.join() !== previous.size.join()
+    const confirmed = confirmedPass.current
+    const restore = checksPass && !!confirmed && previous.pass.length === confirmed.length &&
+      previous.pass.every((row, index) => row === confirmed[index])
+    edit(checksPass && !restore ? { ...previous, passCheck: 'needed' } : previous, restore, () => {
       history.current[direction].pop()
       history.current[direction === 'undo' ? 'redo' : 'undo'].push(latest.current)
       setItem(null)
       setExitIndex(null)
       setExitMode('select')
       setDirectionCell(null)
+      setKeyboardCell(null)
+      setHover(null)
+    })
+  }
+
+  function changeRoomSize(placement: RoomPlacement) {
+    return edit(placement, false, () => {
+      if (!latest.current.passCheck) confirmedPass.current = latest.current.pass
+      remember()
+      setItem(null)
+      setExitIndex(null)
+      setExitMode('select')
+      setDirectionCell(null)
+      setKeyboardCell(null)
+      setHover(null)
+      setTarget(null)
+      setActivePicture(null)
     })
   }
 
@@ -690,7 +718,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const { selected, next } = added(latest.current, asset, at, cell)
     if (!updatePlacement(next)) return
     setItem(selected)
-    setAsset(null)
+    if (asset.kind === 'actor') setAsset(null)
     setTarget(null)
   }
   function moved(current: RoomPlacement, selected: RoomItem, at: Point, cell: Point | null, snap: boolean) {
@@ -982,7 +1010,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   function confirmPass() {
     const { passCheck, ...confirmed } = latest.current
-    if (passCheck) edit(confirmed, true)
+    if (passCheck) edit(confirmed, true, () => { confirmedPass.current = confirmed.pass })
+  }
+
+  function updateRoomAddon(note: string, supportsOutside: boolean) {
+    setAddonNote(note)
+    const next = map.view === 'quarter' && supportsOutside
+    if (next !== outsideFloor) {
+      setOutsideFloor(next)
+      setMadeLayout(null)
+    }
   }
 
   async function createScene() {
@@ -1052,6 +1089,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         setMap(next)
         setSnapshot(room)
         setScene(room.scene)
+        setOutsideFloor(room.outsideFloor)
         setMadeLayout(room.sceneCurrent ? sceneLayout(next) : null)
         setPublished(room.inGame)
         setRegistered(room.registered)
@@ -1140,9 +1178,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const brightness = map.view === 'quarter' ? map.brightness ?? 100 : 100
   const stageLights = useMemo(() => map.view === 'quarter' ? roomLights(frame.sprites) : [], [map.view, frame.sprites])
   const hasBackPictures = stagePictures.some((picture) => picture.layer === 'back')
-  // Keep the outside copies in the margin alone when a picture can appear over them.
-  const outsideGround = useMemo(() => hasBackPictures ? frame.ground : roomOutsideFloor(frame.ground, map, background),
-    [hasBackPictures, frame.ground, map.view, map.size, map.tileSize, background])
+  const heights = map.version === 3 ? map.heights : undefined
+  const outsideMap = useMemo(() => ({
+    view: map.view, size: map.size, tileSize: map.tileSize, terrain: map.terrain, terrains: map.terrains, heights
+  }), [map.view, map.size, map.tileSize, map.terrain, map.terrains, heights])
+  // Draw the new outside floor once, behind the room and its back pictures.
+  const outsideGround = useMemo(() => hasBackPictures || outsideFloor
+    ? frame.ground : roomOutsideFloor(frame.ground, outsideMap, background),
+    [hasBackPictures, outsideFloor, frame.ground, outsideMap, background])
   const stageGround = useMemo(() => lightRoomImage(outsideGround, 0, 0, stageLights, brightness), [outsideGround, stageLights, brightness])
   const stageImages = useMemo(() => frame.sprites.map(({ prop, x, y, width, height }) =>
     lightRoomSprite(prop.image, x, y, width, height, stageLights, brightness)), [frame.sprites, stageLights, brightness])
@@ -1152,13 +1195,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const padTop = Math.ceil(Math.max(40 / zoom, above, tallestWall, referenceHeight ?? 0, -Math.min(0, ...frame.sprites.map((sprite) => sprite.y))))
   const padSide = Math.ceil(40 / zoom)
   const stageMargin = useMemo(() => map.view === 'quarter'
-    ? lightRoomImage(roomOutsideFloor(roomImage(1, 1), map, background, -padSide, -padTop, background.width + 2 * padSide,
-      background.height + padTop + padSide), -padSide, -padTop, stageLights, brightness)
-    : null, [map.view, map.size, map.tileSize, background, padTop, padSide, stageLights, brightness])
+    ? lightRoomImage(roomOutsideFloor(roomImage(1, 1), outsideMap, background, -padSide, -padTop, background.width + 2 * padSide,
+      background.height + padTop + padSide, outsideFloor), -padSide, -padTop, stageLights, brightness)
+    : null, [map.view, outsideMap, background, padTop, padSide, stageLights, brightness, outsideFloor])
   const cameraMargin = useMemo(() => cameraPreview && map.view === 'quarter'
-    ? lightRoomImage(roomOutsideFloor(roomImage(1, 1), map, background, ...pictureCamera, ...initial.viewport),
+    ? lightRoomImage(roomOutsideFloor(roomImage(1, 1), outsideMap, background, ...pictureCamera, ...initial.viewport, outsideFloor),
       ...pictureCamera, stageLights, brightness)
-    : null, [cameraPreview, map.view, map.size, map.tileSize, background, pictureCamera, initial.viewport, stageLights, brightness])
+    : null, [cameraPreview, map.view, outsideMap, background, pictureCamera, initial.viewport, stageLights, brightness, outsideFloor])
   const picturePadLeft = Math.max(40, ...(map.pictures ?? []).map(({ at }) => Math.min(-at[0], initial.viewport[0]) * zoom))
   const picturePadTop = Math.max(padTop * zoom, ...(map.pictures ?? []).map(({ at }) => Math.min(-at[1], initial.viewport[1]) * zoom))
   function roomArt(camera: Point, margin: RoomImage | null, marginAt: Point) {
@@ -1253,7 +1296,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       status={justPublished ? { word: published ? justPublished === 'again' ? '게임에 다시 넣었습니다' : '게임에 넣었습니다' : '게임에 넣는 동안 바뀐 최신 작업 파일을 열었습니다.', rest: addonNote || undefined, live: true, wrap: true }
         : materialChanges.length ? { word: roomMaterialNotice(materialChanges), wrap: true }
           : { word: gameState, rest: gameDifference, wrap: !!gameDifference }}
-      actions={<>{actions}{registered && !actions && <Button disabled={locked || saving} onClick={() => setCreatingRoom(!creatingRoom)}>이 방으로 새 방</Button>}<div className="room-publish">
+      actions={<>{actions}<Button disabled={locked || saving} onClick={() => { setHeightNotice(''); setResizingRoom(true) }}>방 크기 바꾸기</Button>{registered && !actions && <Button disabled={locked || saving} onClick={() => setCreatingRoom(!creatingRoom)}>이 방으로 새 방</Button>}<div className="room-publish">
         {(passNotice || compatibilityNotice || materialIssues.length > 0) && <div className="room-publish-notes" tabIndex={0}>
           {passNotice && <p className="caption" id={passHintId}>{passNotice}</p>}
           {reachability?.warning && <p className="caption">사선 무늬는 갈 수 없는 칸을 표시합니다.</p>}
@@ -1267,6 +1310,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             materialIssues.length > 0 && materialsId, !heightRegistrationProblem && compatibilityNotice && compatibilityId].filter(Boolean).join(' ') || undefined}
           onClick={() => publishDialog.current?.showModal()}>{publishLabel}</Button>
       </div></>} />
+    {resizingRoom && <RoomResizeDialog map={map} wallSets={initial.wallSets} footprints={footprints} problem={heightNotice}
+      onApply={changeRoomSize} onClose={() => setResizingRoom(false)} />}
+    {map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} /> : null}
     <dialog ref={publishDialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={publishTitleId} aria-describedby={publishCopyId}>
       <form onSubmit={(event) => {
         event.preventDefault()
@@ -1299,7 +1345,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     {registrationReview && <section className="room-exit-repair" aria-label="등록 미리보기">
       <h2>등록 미리보기</h2>
       <p role="status">{registrationReview.message}</p>
-      {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} install onUpdated={(note) => { setAddonNote(note); void publish(undefined, true) }} />}
+      {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} install onUpdated={(note, addon) => { updateRoomAddon(note, addon.outsideFloor); void publish(undefined, true) }} />}
       {registrationReview.conflict && <Button onClick={() => onReload()}>최신 방 다시 읽기</Button>}
       {registration?.dir && <p><code>{registration.dir}</code></p>}
       {!!registration?.files.length && <ul>{registration.files.map(({ path, detail }) => <li key={path}><code>{path}</code> · {detail}</li>)}</ul>}
@@ -1530,7 +1576,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {tool === 'picture' && <div className="room-links" onKeyDown={shortcuts}>
           <Button disabled={locked || pictureImporting} onClick={() => void addPicture()}>그림 가져오기</Button>
           {pictureError && <p role="alert">{pictureError}</p>}
-          <PlayAddonUpdate gameId={gameId} feature="pictures" />
+          <PlayAddonUpdate gameId={gameId} feature="pictures" onUpdated={(note, addon) => updateRoomAddon(note, addon.outsideFloor)} />
+          {!justPublished && addonNote && <p role="status" className="caption gym-play-reason">{addonNote}</p>}
           {map.pictures?.map((picture) => <Button key={picture.id} aria-pressed={picture.id === activePicture}
             onClick={() => setActivePicture(picture.id)}>{picture.id}</Button>)}
           {selectedPicture && <RoomPictureFields picture={selectedPicture} source={pictureSources[selectedPicture.id]}

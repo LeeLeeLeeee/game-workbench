@@ -89,6 +89,18 @@ export function mapLine(from: Point, to: Point): Point[] {
   }
 }
 
+/** The walking terrain that covers most cells, with terrain-list order breaking ties. */
+export function baseWalkTerrain(terrain: readonly (readonly string[])[], terrains: readonly MapTerrain[]): MapTerrain | undefined {
+  const counts = new Map<string, number>()
+  for (const row of terrain) for (const id of row) counts.set(id, (counts.get(id) ?? 0) + 1)
+  let base: MapTerrain | undefined
+  for (const choice of terrains) {
+    if (choice.pass !== 'walk') continue
+    if (!base || (counts.get(choice.id) ?? 0) > (counts.get(base.id) ?? 0)) base = choice
+  }
+  return base
+}
+
 export const mapTerrainName = (terrain: MapTerrain, index: number): string => terrain.id.startsWith('color:') ? `색 ${index + 1}` : terrain.name
 
 export function sameHiddenTerrains(before: readonly MapTerrain[], after: readonly MapTerrain[]): boolean {
@@ -124,7 +136,8 @@ export function readMapPictures(value: unknown): MapPicture[] | null {
   return pictures
 }
 export const mapSizeProblem = (s: Pick<MapSettings, 'tileSize' | 'view'>): string | null => hasOddQuarterTileSize(s.view, s.tileSize) ? '쿼터뷰는 짝수 크기가 필요합니다. 게임 시점 옆의 한 칸 크기를 짝수로 바꿔 주세요.' : null
-export const isMapSettings = (v: unknown): v is MapSettings => isRecord(v) && point(v.size) && v.size.every((n) => n >= 8 && n <= 128) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && !hasOddQuarterTileSize(v.view, v.tileSize) && names(v.tilesets) && (v.wallSets === undefined || (names(v.wallSets) && (v.view === 'quarter' || !v.wallSets.length))) && names(v.props) && typeof v.description === 'string' && v.description.length <= 2000
+export const isRoomSize = (value: unknown): value is Point => point(value) && value.every((n) => n >= 8 && n <= 128)
+export const isMapSettings = (v: unknown): v is MapSettings => isRecord(v) && isRoomSize(v.size) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && !hasOddQuarterTileSize(v.view, v.tileSize) && names(v.tilesets) && (v.wallSets === undefined || (names(v.wallSets) && (v.view === 'quarter' || !v.wallSets.length))) && names(v.props) && typeof v.description === 'string' && v.description.length <= 2000
 export function isMapFix(v: unknown): v is MapFix {
   if (!isRecord(v) || Object.keys(v).length !== 2 || !Array.isArray(v.terrain) || !Array.isArray(v.props) || v.terrain.length > 128 * 128 || v.props.length > 1024 || v.terrain.length + v.props.length === 0) return false
   return v.terrain.every((t: unknown) => isRecord(t) && integer(t.x) && integer(t.y) && t.x >= 0 && t.y >= 0 && typeof t.terrain === 'string' && t.terrain.length > 0)
@@ -157,6 +170,16 @@ export function duplicateExitCells(exits: MapV2['exits']): MapV2['exits'][] {
     else byCell.set(key, [exit])
   }
   return [...byCell.values()].filter((group) => group.length > 1)
+}
+
+/** Editable layouts carry their size after the production request has been issued. */
+export function roomMapSettings(settings: MapSettings, layout: unknown): MapSettings {
+  return isRecord(layout) && (layout.version === 2 || layout.version === 3) && isRoomSize(layout.size)
+    ? { ...settings, size: layout.size } : settings
+}
+
+export function readRoomMapOutput(layout: unknown, settings: MapSettings, options?: { allowDuplicateExitCells: boolean }) {
+  return readMapOutput(layout, roomMapSettings(settings, layout), options)
 }
 
 export function readMapOutput(v: unknown, s: MapSettings, options?: { allowDuplicateExitCells: boolean }): MapOutput | null {

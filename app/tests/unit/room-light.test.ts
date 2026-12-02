@@ -61,6 +61,43 @@ it('fills only the empty corners of a quarter room with its darker floor', () =>
   expect(roomOutsideFloor(ground, { ...map, view: 'side' })).toBe(ground)
 })
 
+it('samples plain floor cells by hash and fades each outside pixel', () => {
+  const ground = roomImage(32, 16)
+  const pixel = (x: number, y: number) => (y * ground.width + x) * 4
+  ground.data.set([200, 100, 50, 255], pixel(18, 10))
+  ground.data.set([100, 200, 40, 128], pixel(17, 6))
+  const map = {
+    view: 'quarter', size: [4, 4], tileSize: 8,
+    terrain: Array.from({ length: 4 }, () => Array(4).fill('stone')),
+    terrains: [{ id: 'stone', name: 'Stone', color: '#333333', pass: 'walk' as const }]
+  }
+  const sample = (x: number, y: number, options = map, modern = true) =>
+    [...roomOutsideFloor(roomImage(1, 1), options, ground, x, y, 1, 1, modern).data]
+  // (-1, 0) picks (2, 2), samples (18, 10), and has D = 1.
+  expect(sample(14, 0)).toEqual([114, 57, 29, 255])
+  // The new floor does not sample into the room's cells.
+  expect(sample(17, 2)).toEqual([0, 0, 0, 0])
+  expect(sample(14, 0, map, false)).toEqual([0, 0, 0, 0])
+  expect(sample(14, 0, { ...map, terrain: [] })).toEqual(sample(14, 0, map, false))
+  const odd = { ...map, tileSize: 10 }
+  expect(sample(14, 0, odd)).toEqual(sample(14, 0, odd, false))
+})
+
+it('keeps the old copy under a translucent room rim pixel', () => {
+  const ground = roomImage(32, 16)
+  ground.data.set([170, 132, 67, 128], (2 * 32 + 17) * 4)
+  // The old copy from the upper right carries this spill pixel into (17, 2).
+  ground.data.set([63, 91, 154, 100], (10 * 32 + 1) * 4)
+  const map = {
+    view: 'quarter', size: [4, 4], tileSize: 8,
+    terrain: Array.from({ length: 4 }, () => Array(4).fill('stone')),
+    terrains: [{ id: 'stone', name: 'Stone', color: '#333333', pass: 'walk' as const }]
+  }
+  const old = roomOutsideFloor(ground, map, ground, 17, 2, 1, 1)
+  expect(old.data[3]).toBeGreaterThan(128)
+  expect(roomOutsideFloor(ground, map, ground, 17, 2, 1, 1, true).data).toEqual(old.data)
+})
+
 it('saves the same lit room picture with its outside floor from the app and from map.py', () => {
   // A 4×3 room of 16px cells: a striped diamond floor, a 2× lamp that gives light, at 50% brightness.
   const ground = roomImage(56, 28)

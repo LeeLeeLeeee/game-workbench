@@ -1,18 +1,56 @@
 import { mapCanvas, mapCellPosition, mapTileHeight, type MapSettings, type MapV2 } from './map'
+import type { RoomPlacement } from './room'
+import { roomResizeSource, roomResizeSteps } from './roomResize'
 import { chooseTilesetVariant, diamondPixel, normalizeBlob, type TilesetLayout, type TilesetSide } from './tileset'
 import rules from './tilesetRules.json'
 
 export interface RoomImage { width: number; height: number; data: Uint8Array }
-export type RegisteredRoomGround = RoomImage & { hiddenTerrains: string[] }
+export type RegisteredRoomGround = RoomImage & {
+  hiddenTerrains: string[]
+  side?: Pick<MapV2, 'size' | 'terrain' | 'terrains'>
+}
 export interface RoomTiles { upper: string; lower: string; layout: TilesetLayout; tiles: Record<number, RoomImage>; lowerImage: RoomImage; variants?: Record<TilesetSide, { images: RoomImage[]; weights: number[] }> }
 
 export function roomImage(width: number, height: number): RoomImage {
   return { width, height, data: new Uint8Array(width * height * 4) }
 }
 
-/** Reuses registered pixels when the terrain grid is unchanged and no tiles are linked. */
-export function registeredRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrain' | 'terrains'>, source: RegisteredRoomGround | null): RoomImage | null {
-  if (!source) return null
+type GroundPlacement = Pick<RoomPlacement, 'terrain' | 'terrains' | 'resizeChanges' | 'tilesets'>
+
+function resizedSideGround(settings: MapSettings, map: GroundPlacement, source: RoomImage, side: NonNullable<RegisteredRoomGround['side']>,
+  fallback?: RoomImage): RoomImage | null {
+  const steps = roomResizeSteps(settings.size, map.resizeChanges ?? []).reverse()
+  const originalSize = steps.at(-1)?.before ?? settings.size
+  if (originalSize.some((length, axis) => length !== side.size[axis])) return null
+  const oldStyles = new Map(side.terrains.map(({ id, color, draw }) => [id, draw === false ? null : color]))
+  const styles = new Map(map.terrains.map(({ id, color, draw }) => [id, draw === false ? null : color]))
+  if (!steps.length && map.terrain.every((row, y) => row.every((id, x) =>
+    id === side.terrain[y][x] && oldStyles.get(id) === styles.get(id)))) return source
+  const t = settings.tileSize
+  const base = fallback ?? renderRoomGround(settings, map, []).image
+  const image = { ...base, data: base.data.slice() }
+  map.terrain.forEach((row, y) => row.forEach((id, x) => {
+    let at: [number, number] | null = [x, y]
+    for (const { change, before } of steps) {
+      at = roomResizeSource(at, before, change)
+      if (!at) return
+    }
+    const [sx, sy] = at
+    if (id !== side.terrain[sy]?.[sx] || oldStyles.get(id) !== styles.get(id)) return
+    for (let line = 0; line < t; line++) {
+      const start = ((sy * t + line) * source.width + sx * t) * 4
+      const dest = ((y * t + line) * image.width + x * t) * 4
+      image.data.set(source.data.subarray(start, start + t * 4), dest)
+    }
+  }))
+  return image
+}
+
+/** Reuses registered pixels when no tiles are linked. */
+export function registeredRoomGround(settings: MapSettings, map: GroundPlacement, source: RegisteredRoomGround | null,
+  fallback?: RoomImage): RoomImage | null {
+  if (!source || map.tilesets.length) return null
+  if (source.side) return resizedSideGround(settings, map, source, source.side, fallback)
   const hidden = map.terrains.filter(({ draw }) => draw === false).map(({ id }) => id)
   if (source.hiddenTerrains.some((id) => !hidden.includes(id))) return null
   const newlyHidden = new Set(hidden.filter((id) => !source.hiddenTerrains.includes(id)))
@@ -33,14 +71,15 @@ export function registeredRoomGround(settings: MapSettings, map: Pick<MapV2, 'te
 }
 
 /** Pillow's integer RGBA alpha composite, including its rounding for translucent pixels. */
-export function compositeRoomImage(target: RoomImage, source: RoomImage, left: number, top: number): void {
+export function compositeRoomImage(target: RoomImage, source: RoomImage, left: number, top: number,
+  includes?: (x: number, y: number) => boolean): void {
   const dst = target.data, src = source.data
   const divide255 = (n: number): number => ((n >> 8) + n) >> 8
   for (let y = Math.max(0, -top); y < Math.min(source.height, target.height - top); y++) {
     for (let x = Math.max(0, -left); x < Math.min(source.width, target.width - left); x++) {
       const s = (y * source.width + x) * 4, d = ((y + top) * target.width + x + left) * 4
       const alpha = src[s + 3]
-      if (alpha === 0) continue
+      if (alpha === 0 || (includes && !includes(x + left, y + top))) continue
       if (alpha === 255 || dst[d + 3] === 0) {
         for (let c = 0; c < 4; c++) dst[d + c] = src[s + c]
         continue

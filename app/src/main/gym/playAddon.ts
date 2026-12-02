@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync, type Stats } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import type { PlayAddonState, PlayAddonUpdateResult } from '../../shared/gymPlayConnection'
+import { OUTSIDE_API } from '../../shared/maker/roomLight'
 import { writeJsonAtomic } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 import versions from './playAddonVersions.json'
@@ -31,6 +32,8 @@ export function addonApi(text: string, name: string): number {
   const line = new RegExp(`^[ \\t]*const[ \\t]+${name}[ \\t]*:=[ \\t]*(\\d+)[ \\t]*(?:#[^\\r\\n]*)?\\r?$`, 'm')
   return Number(line.exec(text)?.[1] ?? 0)
 }
+
+export const supportsOutsideFloor = (loader: string): boolean => addonApi(loader, 'OUTSIDE_API') >= OUTSIDE_API
 
 /** An edited file whose `*_API` marker is missing or lower than the app's is still older than the app. */
 function olderMarkers(mine: string, app: string): boolean {
@@ -178,7 +181,8 @@ export function readPlayAddon(game: string, source: string): PlayAddonState {
     if (olderMarkers(readFileSync(join(target!, file), 'utf8'), app.toString('utf8'))) old.push(file)
   }
   // What the user is shown, files only the game has included, so the update can tell when it changed (review 2 P2-3).
-  const state: PlayAddonState = { installed: !!target, old: ordered(old), edited: ordered(edited), token: treeToken(tree), backup: latestBackup(game) }
+  const outsideFloor = !!(target && tree?.['map.gd'] && supportsOutsideFloor(readFileSync(join(target, 'map.gd'), 'utf8')))
+  const state: PlayAddonState = { installed: !!target, outsideFloor, old: ordered(old), edited: ordered(edited), token: treeToken(tree), backup: latestBackup(game) }
   if (!stop) return state
   let gameProblem: string | undefined
   try { checkGame(game) } catch (error) { gameProblem = error instanceof Error ? error.message : String(error) }
