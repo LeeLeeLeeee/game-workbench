@@ -68,25 +68,47 @@ def hold(folder, spec, file, restart):
             raise ValueError(f"{i}번 recolor는 {{\"#원래 색\": \"#바꿀 색\"}}이고 두 색 모두 요청 팔레트에 있어야 합니다.")
         if not (isinstance(p.get("ms", 20), int) and 20 <= p.get("ms", 20) <= 60000):
             raise ValueError(f"{i}번 ms는 20~60000 정수입니다.")
+
+    def duration(p):
+        return p.get("ms", spec["durationMs"])
+
+    def drawing(p):
+        return p.get("move"), p.get("rows", []), p.get("recolor", {})
+
+    if selected is not None:
+        record = folder / "import.json"
+        if not record.is_file():
+            raise ValueError("이어 쓸 hold 계획이 없습니다. 작업본에서 직접 손질하세요.")
+        prior_record = record.read_bytes()
+        prior = json.loads(prior_record).get("hold")
+        if not isinstance(prior, list) or len(prior) != count or not all(isinstance(p, dict) for p in prior):
+            raise ValueError("이어 쓸 hold 계획이 없습니다. 작업본에서 직접 손질하세요.")
+        old_drawings = [(n, prior[n - 1]) for n, p in numbered if drawing(p) != drawing(prior[n - 1])]
+        new_drawings = [(n, plan[n - 1]) for n, _ in old_drawings]
+    else:
+        old_drawings = []
+        new_drawings = numbered
+
     registered = registered_original(folder, spec["asset"])
     original = registered or folder / "reference.png"
     base = np.array(Image.open(original).convert("RGBA"))
     if base.shape[:2] != (h, w):
         raise ValueError(f"{original.name} 크기가 요청 캔버스 {w}×{h}와 다릅니다.")
-    if any("move" in p for _, p in numbered):
+    drawings = old_drawings + new_drawings
+    if any("move" in p for _, p in drawings):
         import rig2d
         if not (folder / "rig" / "rig.json").is_file():
             raise ValueError("부위(rig/)가 없는 에셋입니다. move 대신 rows로 줄을 옮기세요.")
         rig, parts = rig2d.load(folder / "rig")
         bones = {b["name"] for b in rig["bones"]}
-        unknown = sorted({b for _, p in numbered for b in p.get("move", {})} - bones)
+        unknown = sorted({b for _, p in drawings for b in p.get("move", {})} - bones)
         if unknown:
             raise ValueError(f"없는 뼈 {', '.join(unknown)}. 뼈: {', '.join(sorted(bones))}")
         differ = int((rig2d.compose(rig, parts, rig2d.SETUP)[0] != base).any(-1).sum())
         if differ:
             raise ValueError(f"부위를 합친 그림이 {original.name}와 {differ}칸 다릅니다. move 대신 rows로 줄을 옮기세요.")
     frames, filled, masks = [], [], []
-    for i, p in numbered:
+    for i, p in drawings:
         if "move" in p:
             frame, _, clipped = rig2d.compose(rig, parts, rig2d.sample({"keys": [{"t": 0, "move": p["move"]}]}, 0))
             if clipped:
@@ -100,7 +122,7 @@ def hold(folder, spec, file, restart):
         frames.append(Image.fromarray(frame))
         masks.append(~gaps)
     frames, cleaned = clean_frames(folder, spec, frames, protected_cells=masks if registered else None)
-    for i, (_, p) in enumerate(numbered):
+    for i, (_, p) in enumerate(drawings):
         a = np.array(frames[i])
         out = a.copy()
         for old, new in p.get("recolor", {}).items():
@@ -108,15 +130,25 @@ def hold(folder, spec, file, restart):
         frames[i] = Image.fromarray(out)
     if selected is not None:
         with TemporaryDirectory(dir=folder) as tmp:
-            replacements = {}
-            for (n, p), frame in zip(numbered, frames):
+            replacements, expected = {}, {}
+            for (n, _), before, after in zip(old_drawings, frames[:len(old_drawings)], frames[len(old_drawings):]):
+                if before.tobytes() == after.tobytes():
+                    continue
                 file = Path(tmp) / f"frame-{n}.png"
-                frame.save(file)
-                replacements[n] = file, p.get("ms", spec["durationMs"])
-            return apply_frames(folder, spec, replacements, None, {"kind": "hold"})
+                previous = Path(tmp) / f"before-{n}.png"
+                after.save(file)
+                before.save(previous)
+                replacements[n] = file, None
+                expected[n] = previous
+            for n, p in numbered:
+                if duration(p) != duration(prior[n - 1]):
+                    replacements[n] = replacements.get(n, (None, None))[0], duration(p)
+                prior[n - 1] = p
+            return apply_frames(folder, spec, replacements, None, {"kind": "hold"}, {"hold": prior},
+                                expected=expected, expected_record=prior_record)
     if len({f.tobytes() for f in frames}) < 2:
         raise ValueError("모든 프레임이 같습니다. 움직일 부위나 줄을 적으세요.")
-    durations = [p.get("ms", spec["durationMs"]) for p in plan]
+    durations = [duration(p) for p in plan]
     fresh_draft(folder, restart)
     paths = []
     for i, frame in enumerate(frames):

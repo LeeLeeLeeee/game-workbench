@@ -31,6 +31,11 @@
 .animation-thumbnails button { position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 72px; border: 1px solid #333; background: #171717; border-radius: 6px; color: #aaa; font-size: 10px; cursor: pointer; }
 .animation-thumbnails button[aria-pressed=true] { border-color: #ccc; color: #fff; background: #292929; }
 
+.animation-scope-baseline { flex: 1; min-height: 0; overflow: auto; padding: 16px; text-align: center; }
+.animation-conflict-frames { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 12px; }
+.animation-conflict-frames figure { margin: 0; }
+.animation-conflict-frames canvas { display: block; background: var(--checker); margin-bottom: 4px; }
+
 .animation-error { color: #f1a09b; }
 
 .animation-stage { background: var(--checker); min-height: 300px; }

@@ -313,7 +313,7 @@ def review(folder, spec, notes, verdict, open_items):
     if digest(draft) != before:
         raise ValueError("내보내는 동안 Aseprite가 바뀌었습니다. 저장 후 다시 review 하세요.")
     durations, images = split_export(spec, sheet, data)
-    verify_outside(folder, spec, durations, images)
+    revision = verify_outside(folder, spec, durations, images)
     if any(type(ms) is not int or not 20 <= ms <= 60000 for ms in durations):
         raise ValueError("프레임 시간 범위 오류입니다.")
     palette = {tuple(bytes.fromhex(c.lstrip("#"))) for c in spec["source"]["palette"]}
@@ -370,6 +370,7 @@ def review(folder, spec, notes, verdict, open_items):
         "pngSha256": digest(folder / "sheet.png"), "asepriteSha256": before,
         "durations": durations, "review": text, "verdict": verdict, "open": open_items,
         "warnings": warnings, "metrics": measured, "frameQuality": frames,
+        **({"revision": revision} if revision is not None else {}),
         "look": {k: seen[k] for k in ("by", "model", "readsAs", "matchesRequest", "natural", "problems")} if seen else None})
     status(folder, "review", "앱에서 재생 검토 후 등록하세요." if verdict == "ready"
            else f"초안입니다: 남은 문제 {len(open_items)}개. 앱에서 보고 다시 요청하거나 등록하세요.")

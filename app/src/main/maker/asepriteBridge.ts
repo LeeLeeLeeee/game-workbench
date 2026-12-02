@@ -124,6 +124,11 @@ function execute(args: string[]): Promise<void> {
   })
 }
 
+/** The shared horizontal canvas used by animation review. */
+export function exportAnimationSheet(source: string, png: string): Promise<void> {
+  return execute(['-b', source, '--sheet-type', 'horizontal', '--sheet', png])
+}
+
 /**
  * One bridge job, routed by its operation: a model review (infra/reviewBridge) or an Aseprite run. Fixed operation and
  * filenames only. The agent cannot supply a command or Lua script.

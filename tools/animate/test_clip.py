@@ -123,6 +123,22 @@ class ClipTests(unittest.TestCase):
         clip.write_json(self.folder / "previous.json", {"asepriteSha256": digest})
         return digest
 
+    def test_start_follows_the_preserved_branch_for_partial_requests(self):
+        full = {**self.spec, "motion": "walk", "body": "biped"}
+        scoped = {**full, "targetFrames": [2]}
+        (self.folder / "rig").mkdir()
+        (self.folder / "rig" / "rig.json").write_text("{}")
+        (self.folder / "draft.aseprite").write_bytes(b"PNG import")
+        clip.write_json(self.folder / "import.json", {"raw": "raw-v1.png"})
+        self.preserve_draft()
+        with patch.object(clip.aseprite_io, "check", return_value={"route": "local"}):
+            self.assertEqual(clip_request.start(self.folder, full)["branch"], "rig")
+            self.assertEqual(clip_request.start(self.folder, scoped)["branch"], "draw")
+            # The original idle can also be a PNG, even though a new idle would start from hold.
+            self.assertEqual(clip_request.start(self.folder, {**scoped, "motion": "idle"})["branch"], "draw")
+            clip.write_json(self.folder / ".baseline" / "import.json", {"hold": "hold.json"})
+            self.assertEqual(clip_request.start(self.folder, scoped)["branch"], "hold")
+
     def test_start_recovers_a_legacy_baseline_only_from_the_matching_prior_draft(self):
         spec = {**self.spec, "motion": "run", "targetFrames": [2]}
         prior = self.folder.with_name("previous")
@@ -141,11 +157,13 @@ class ClipTests(unittest.TestCase):
         plan.write_text('{"poses": []}')
         clip.write_json(self.folder / "import.json", {"rig": {"plan": plan.name, "planSha256": clip.digest(plan)}})
         with patch.object(clip.aseprite_io, "check", return_value={"route": "local"}):
-            self.assertEqual(clip_request.start(self.folder, spec)["targetFrames"], [2])
+            start = clip_request.start(self.folder, spec)
+            self.assertEqual((start["targetFrames"], start["branch"]), ([2], "rig"))
             self.assertEqual(saved.read_bytes(), b"inherited draft")
             self.assertEqual((saved.parent / "rig-plan.json").read_bytes(), plan.read_bytes())
             self.assertEqual((self.folder / "rig-plan.json").read_bytes(), plan.read_bytes())
             self.assertTrue((saved.parent / "parts-rig" / "variant.json").is_file())
+            self.assertEqual((saved.parent / "import.json").read_bytes(), (self.folder / "import.json").read_bytes())
             saved.unlink()
             old.write_bytes(b"changed previous draft")
             (self.folder / "run.json").unlink()
@@ -193,6 +211,8 @@ class ClipTests(unittest.TestCase):
 
         (self.folder / "review.md").write_text("Checked all frames after replacing frames three and six.")
         clip.review(self.folder, spec, Path("review.md"), "draft", ["Check the pose."])
+        self.assertEqual(json.loads((self.folder / "result.json").read_text())["revision"],
+                         {"redrawn": [3, 6], "retimed": [3, 6]})
         changed = self.folder / "edited.aseprite"
         clip.aseprite_io.patch_frames(draft, changed, (4, 4), 6, {2: (original[0], 86)})
         changed.replace(draft)
@@ -515,6 +535,52 @@ class ClipTests(unittest.TestCase):
         build.assert_called_once()
         return got, [np.array(Image.open(self.folder / f"frame-{i}.png").convert("RGBA")) for i in range(len(frames))]
 
+    def test_partial_hold_applies_only_actual_changes_and_keeps_hand_edits(self):
+        spec, _ = self.hold_setup()
+        spec["frameCount"] = 6
+        plan = [{}, {"rows": [[1, 4, -1]]}, {}, {}, {}, {}]
+        path = self.folder / "hold.json"
+        clip.write_json(path, {"frames": plan})
+        clip.hold(self.folder, spec, path, False)
+        draft = self.folder / "draft.aseprite"
+        script = self.folder / "manual.lua"
+        script.write_text("""
+local sprite = assert(app.open(app.params.file))
+for _, n in ipairs({2, 3, 6}) do
+    local cel = sprite.layers[1]:cel(n)
+    local image = cel.image:clone()
+    image:putPixel(1, 1, app.pixelColor.rgba(232, 196, 90, 255))
+    cel.image = image
+    sprite.frames[n].duration = 0.14
+end
+sprite:saveAs(app.params.file)
+""")
+        clip.aseprite_io.run(["-b", "--script-param", f"file={draft}", "--script", str(script)])
+        self.preserve_draft()
+        before_ms, before = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
+        self.assertEqual(before_ms, [100, 140, 140, 100, 100, 140])
+        for n in (2, 3, 6):
+            self.assertTrue((np.array(before[n - 1]) == (232, 196, 90, 255)).all(axis=-1).any())
+        partial = {**spec, "targetFrames": [3, 6]}
+        plan[2]["ms"] = 130
+        plan[1]["ms"] = 170  # outside scope; neither the draft nor the applied plan should take this
+        clip.write_json(path, {"frames": plan})
+        self.assertEqual(clip.hold(self.folder, partial, path, False)["frames"], [3])
+        after_ms, after = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
+        before_ms[2] = 130
+        self.assertEqual(after_ms, before_ms)
+        self.assertEqual([frame.tobytes() for frame in after], [frame.tobytes() for frame in before])
+        record = json.loads((self.folder / "import.json").read_text())
+        self.assertEqual(record["hold"][1:3], [{"rows": [[1, 4, -1]]}, {"ms": 130}])
+        self.assertEqual(clip.hold(self.folder, partial, path, False)["frames"], [])
+
+        plan[2]["rows"] = [[1, 4, -1]]
+        clip.write_json(path, {"frames": plan})
+        saved = draft.read_bytes()
+        with self.assertRaisesRegex(ValueError, "3번 컷.*손수정"):
+            clip.hold(self.folder, partial, path, False)
+        self.assertEqual(draft.read_bytes(), saved)
+
     def test_hold_moves_rows_of_the_registered_original_and_fills_only_the_seams(self):
         spec, original = self.hold_setup()
         self.assertEqual(clip.branch(spec)["branch"], "hold")
@@ -748,16 +814,30 @@ class ClipTests(unittest.TestCase):
             clip.rig_build(self.folder, partial, "poses.json", False)
         self.assertEqual(draft.read_bytes(), after)
 
-        # Once frame 3 matches the previous rig again, replacing its drawing preserves its manually set time and frame 6.
+        # Replacing the unchanged body preserves the separate visible gear, frame 3's hand-set time, and frame 6.
         clip.aseprite_io.patch_frames(draft, edited_draft, (w, h), 8, {3: (self.folder / "frame-2.png", 140)})
         edited_draft.replace(draft)
+        script = self.folder / "gear.lua"
+        script.write_text('''
+local sprite = app.open(app.params.file)
+local gear = sprite:newLayer()
+gear.name = "gear"
+local image = Image(1, 1, ColorMode.RGB)
+image:drawPixel(0, 0, app.pixelColor.rgba(60, 100, 200, 255))
+sprite:newCel(gear, 3, image, Point(0, 0))
+sprite:saveAs(app.params.file)
+''')
+        clip.aseprite_io.run(["-b", "--script-param", f"file={draft}", "--script", str(script)])
+        _, geared_frames = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
+        self.assertEqual(geared_frames[2].getpixel((0, 0)), (60, 100, 200, 255))
         clip.rig_build(self.folder, partial, "poses.json", False)
         changed_ms, changed_frames = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
         after_ms[2] = 140
         self.assertEqual(changed_ms, after_ms)
         for i in range(8):
-            unchanged = changed_frames[i].tobytes() == after_frames[i].tobytes()
+            unchanged = changed_frames[i].tobytes() == geared_frames[i].tobytes()
             self.assertEqual(unchanged, i != 2, f"frame {i + 1}")
+        self.assertEqual(changed_frames[2].getpixel((0, 0)), (60, 100, 200, 255))
 
         # A draft changed after the build is not rebuilt over; --restart keeps it beside the new one.
         (self.folder / "draft.aseprite").write_bytes(b"hand-edited")

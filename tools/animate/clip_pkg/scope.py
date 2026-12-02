@@ -44,6 +44,9 @@ def baseline(folder, *, restore=False):
                 if digest(saved) != sha:
                     raise ValueError(error)
                 file.parent.mkdir(exist_ok=True)
+                record = parent / "import.json"
+                if record.is_file() and record.resolve() == record:
+                    aseprite_io.copy_atomic(record, file.parent / record.name)
                 # Older requests retained the same rig workspace in both folders. Use the prior request as the baseline.
                 _restore_legacy_rig(folder, parent, Path(tmp))
                 saved.replace(file)
@@ -59,9 +62,11 @@ def _restore_legacy_rig(folder, parent, staging):
     if not live.is_dir() or live.resolve() != live or not old.is_dir() or old.resolve() != old:
         return
     plan = parent / "rig-plan.json"
+    record = saved / "import.json"
+    if not record.is_file():
+        record = folder / "import.json"
     if not plan.is_file():
         # P2a copied the named plan, but did not keep rig-plan.json.
-        record = folder / "import.json"
         if record.resolve() != record or not record.is_file():
             return
         data = json.loads(record.read_text(encoding="utf-8"))
@@ -82,6 +87,9 @@ def _restore_legacy_rig(folder, parent, staging):
     for target in (folder / "rig-plan.json", saved / "rig-plan.json"):
         if not target.exists() and target.resolve() == target:
             aseprite_io.copy_atomic(plan, target)
+    saved_record = saved / "import.json"
+    if not saved_record.exists() and record.is_file() and record.resolve() == record:
+        aseprite_io.copy_atomic(record, saved_record)
 
 
 def split_export(spec, sheet, data):
@@ -105,10 +113,12 @@ def verify_outside(folder, spec, durations, images):
     file = baseline(folder)
     before_ms, before_images = split_export(spec, *aseprite_io.retry_aseprite(aseprite_io.export_animation, file))
     baseline(folder)
-    affected = [i for i, (old, new, ms, new_ms) in enumerate(zip(before_images, images, before_ms, durations), 1)
-                if i not in selected and (old.tobytes() != new.tobytes() or ms != new_ms)]
+    redrawn = [i for i, (old, new) in enumerate(zip(before_images, images), 1) if old.tobytes() != new.tobytes()]
+    retimed = [i for i, (ms, new_ms) in enumerate(zip(before_ms, durations), 1) if ms != new_ms]
+    affected = (set(redrawn) | set(retimed)) - selected
     if affected:
         raise ScopeConflict(selected, affected)
+    return {"redrawn": redrawn, "retimed": retimed}
 
 
 def source_record(folder, file, metadata):
@@ -122,7 +132,7 @@ def source_record(folder, file, metadata):
     return {**metadata, "path": target.relative_to(folder).as_posix(), "sha256": sha}
 
 
-def apply_frames(folder, spec, frames, reference, provenance, updates=None, *, expected=None):
+def apply_frames(folder, spec, frames, reference, provenance, updates=None, *, expected=None, expected_record=None):
     """Install a candidate on the current draft, and bind provenance to the same selected frames."""
     require_frames(spec, frames)
     draft = folder / "draft.aseprite"
@@ -133,7 +143,10 @@ def apply_frames(folder, spec, frames, reference, provenance, updates=None, *, e
     with open(work / "lock", "a+") as lock, TemporaryDirectory(dir=folder) as tmp:
         fcntl.flock(lock, fcntl.LOCK_EX)
         before = digest(draft)
-        record = json.loads(record_file.read_text(encoding="utf-8")) if record_file.is_file() else {"version": 1}
+        record_bytes = record_file.read_bytes() if record_file.is_file() else None
+        if expected_record is not None and record_bytes != expected_record:
+            raise ValueError("적용 중 작업 계획이 바뀌었습니다. 새 계획을 확인한 뒤 다시 적용하세요.")
+        record = json.loads(record_bytes) if record_bytes is not None else {"version": 1}
         candidate = draft
         if frames:
             candidate = Path(tmp) / "draft.aseprite"

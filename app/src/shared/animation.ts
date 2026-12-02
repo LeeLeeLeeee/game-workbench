@@ -123,6 +123,7 @@ export interface AnimationReviewFacts {
   warnings: { frame: number; text: string }[]
   /** One line: minutes, image generations, cells touched up. */
   metrics: string | null
+  revision?: { redrawn: number[]; retimed: number[] }
   /** The style the agent followed (plan.md's 동작 방식 line), when the request left it to the agent. */
   styleLine: string | null
 }

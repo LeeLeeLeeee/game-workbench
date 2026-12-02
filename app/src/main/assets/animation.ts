@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { agentLiveness, type AgentRunView } from '../../shared/agents'
@@ -8,7 +10,7 @@ import { isRecord, writeJsonAtomic } from '../workbench'
 import { makeDir } from '../maker/store'
 import { ANIMATE_COMMANDS, type AgentLaunch, type McpLaunch } from '../agents/launch'
 import { manualCommands } from '../agents/providers'
-import { asepriteBinary } from '../maker/asepriteBridge'
+import { asepriteBinary, exportAnimationSheet } from '../maker/asepriteBridge'
 import { readAssetLayout } from './layout'
 import { getCharacter } from './scan'
 import { assetFile, registeredDirectory } from './transfer'
@@ -254,8 +256,14 @@ function metricsLine(m: Record<string, unknown>): string | null {
 }
 
 /** clip.py review's verdict, open problems, warnings and metrics (2026-11-18); older results have only frameQuality. */
-function reviewFacts(result: Record<string, unknown>): Facts {
+function reviewFacts(result: Record<string, unknown>, selected?: number[]): Facts {
+  const changed = (frames: unknown): frames is number[] => Array.isArray(frames) &&
+    frames.every((frame: unknown) => typeof frame === 'number' && selected?.includes(frame)) &&
+    new Set(frames).size === frames.length
+  const revision = result.revision
   return {
+    ...(selected && isRecord(revision) && changed(revision.redrawn) && changed(revision.retimed)
+      ? { revision: { redrawn: revision.redrawn, retimed: revision.retimed } } : {}),
     verdict: result.verdict === 'ready' || result.verdict === 'draft' ? result.verdict : null,
     open: Array.isArray(result.open) ? result.open.filter((t: unknown): t is string => typeof t === 'string' && t.trim() !== '') : [],
     warnings: Array.isArray(result.warnings)
@@ -307,7 +315,7 @@ function output(game: string, dir: string, s: AnimationSpec): { sheet: Animation
   return { sheet: { image: `data:image/png;base64,${bytes.toString('base64')}`, sheetWidth: png.width, sheetHeight: png.height,
     frameWidth: s.frameWidth, frameHeight: s.frameHeight, frameCount: s.frameCount },
   durations: result.durations as number[], checks: ['캔버스·프레임 수', '팔레트·투명도', '빈 그림·동일 프레임', 'Aseprite 내보내기 기록'], review: result.review,
-  facts: reviewFacts(result) }
+  facts: reviewFacts(result, s.targetFrames) }
 }
 
 /** partrig's anim_* tools: the agent looks at and fixes draft.aseprite through them (2026-11-18). */
@@ -575,7 +583,7 @@ export function getAnimationReviewReference(game: string, asset: string, id: str
 }
 
 /** 할 일's light line of one request: no pictures or commands; `motion` null when request.json cannot be read. */
-export interface AnimationTodoRow extends Pick<AnimationView, 'state' | 'stale' | 'message' | 'toolFailure'> {
+export interface AnimationTodoRow extends Pick<AnimationView, 'state' | 'stale' | 'message' | 'toolFailure' | 'scopeFailure'> {
   id: string; motion: string | null; createdAt: string; superseded: boolean; targetFrames?: number[]
 }
 
@@ -591,7 +599,7 @@ export function animationTodoRows(game: string, asset: string, runOf: (id: strin
       if (existsSync(join(dir, 'published.json'))) return { ...row, state: 'published', superseded: false }
       if (existsSync(join(dir, 'superseded.json'))) return { ...row, state: 'requested', superseded: true }
       const job = jobState(game, dir, s, runOf(id), source)
-      return { ...row, state: job.state, stale: job.stale, message: job.message, toolFailure: job.toolFailure, superseded: false }
+      return { ...row, state: job.state, stale: job.stale, message: job.message, toolFailure: job.toolFailure, scopeFailure: job.scopeFailure, superseded: false }
     } catch (error) {
       let createdAt = ''
       try { createdAt = statSync(dir).mtime.toISOString() } catch { /* sorted first */ }
@@ -638,8 +646,10 @@ function treeHash(dir: string): string {
  * When the asset's parts were made again in between (its rig/ differs), only the plan goes on: shapes cut from the old
  * parts would be kept by name and bring the old cut back (2026-11-21, the golem's shoulder stone).
  */
-function inheritWork(game: string, oldDir: string, from: string, nextDir: string, count: number): void {
-  const recordFile = assetFile(game, join(from, 'import.json'))
+function inheritWork(game: string, oldDir: string, from: string, nextDir: string, count: number,
+  output = nextDir, sourceFallback?: string): void {
+  const recordFile = assetFile(game, join(from, 'import.json')) ??
+    (sourceFallback && assetFile(game, join(sourceFallback, 'import.json')))
   const record = recordFile && animationStatus(recordFile)
   if (!recordFile || !isRecord(record) || record.version !== 1) return
   const rig = isRecord(record.rig) ? record.rig : null
@@ -647,13 +657,13 @@ function inheritWork(game: string, oldDir: string, from: string, nextDir: string
   if (typeof plan === 'string' && /^[\w.-]+\.json$/.test(plan)) {
     const canonical = assetFile(game, join(from, 'rig-plan.json'))
     const poses = canonical ?? assetFile(game, join(from, plan))
-    if (poses) copyFileSync(poses, join(nextDir, plan), constants.COPYFILE_EXCL)
+    if (poses) copyFileSync(poses, join(output, plan), constants.COPYFILE_EXCL)
     if (treeHash(join(oldDir, 'rig')) !== treeHash(join(nextDir, 'rig'))) return
     const shapes = join(from, 'parts-rig')
     if (existsSync(shapes) && lstatSync(shapes).isDirectory()) {
-      cpSync(shapes, join(nextDir, 'parts-rig'), { recursive: true, filter: (src) => !lstatSync(src).isSymbolicLink() })
+      cpSync(shapes, join(output, 'parts-rig'), { recursive: true, filter: (src) => !lstatSync(src).isSymbolicLink() })
       if (poses && typeof rig?.planSha256 === 'string' && hash(readFileSync(poses)) === rig.planSha256 && plan !== 'rig-plan.json') {
-        copyFileSync(poses, join(nextDir, 'rig-plan.json'), constants.COPYFILE_EXCL)
+        copyFileSync(poses, join(output, 'rig-plan.json'), constants.COPYFILE_EXCL)
       }
     }
   }
@@ -662,7 +672,7 @@ function inheritWork(game: string, oldDir: string, from: string, nextDir: string
     const key = JSON.stringify([source.path, source.sha256])
     if (!copied.has(key)) {
       let copy = null
-      const file = sourceFile(game, oldDir, source.path)
+      const file = sourceFile(game, oldDir, source.path) ?? (sourceFallback && sourceFile(game, sourceFallback, source.path))
       const bytes = file && readFileSync(file)
       if (bytes) {
         const sha256 = hash(bytes)
@@ -692,9 +702,9 @@ function inheritWork(game: string, oldDir: string, from: string, nextDir: string
   }
   if (hasSource || isRecord(record.frameSources)) {
     const { raw: _raw, rawSha256: _rawSha256, ...metadata } = record
-    writeJsonAtomic(join(nextDir, 'import.json'), { ...metadata, frameSources })
+    writeJsonAtomic(join(output, 'import.json'), { ...metadata, frameSources })
   } else if (rig) {
-    copyFileSync(recordFile, join(nextDir, 'import.json'), constants.COPYFILE_EXCL)
+    copyFileSync(recordFile, join(output, 'import.json'), constants.COPYFILE_EXCL)
   }
 }
 
@@ -705,6 +715,53 @@ function saveBaseline(dir: string): void {
     const file = join(dir, name)
     if (existsSync(file)) cpSync(file, join(destination, name), { recursive: true })
   }
+}
+
+/** Verify either the saved draft or the earlier request from before baseline snapshots. */
+function preservedDraft(game: string, oldDir: string): { from: string; owner: string; draft: string; sha: string; prior?: string } | null {
+  const previous = animationStatus(join(oldDir, 'previous.json'))
+  if (!isRecord(previous) || typeof previous.asepriteSha256 !== 'string') return null
+  const sha = previous.asepriteSha256
+  const verified = (dir: string): string | null => {
+    try {
+      if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return null
+      const file = assetFile(game, join(dir, 'draft.aseprite'))
+      return file && hash(readFileSync(file)) === sha ? file : null
+    } catch { return null }
+  }
+  const from = join(oldDir, '.baseline')
+  const draft = verified(from)
+  const prior = typeof previous.folder === 'string' && !isAbsolute(previous.folder) ? resolve(game, previous.folder) : oldDir
+  const old = prior !== oldDir && dirname(prior) === dirname(oldDir) ? verified(prior) : null
+  if (draft) return { from, owner: oldDir, draft, sha, prior: old ? prior : undefined }
+  return old ? { from: prior, owner: prior, draft: old, sha, prior } : null
+}
+
+function copyVerifiedDraft(from: string, to: string, sha: string): void {
+  copyFileSync(from, to, constants.COPYFILE_EXCL)
+  if (hash(readFileSync(to)) !== sha) throw new Error('복사 중 작업본이 바뀌었습니다. 다시 요청하세요.')
+}
+
+export async function getAnimationScopeBaseline(game: string, asset: string, id: string): Promise<AnimationView['sheet']> {
+  const dir = directory(game, asset, id)
+  const spec = ownedSpec(dir, asset, id)
+  if (!scopeFailure(animationStatus(join(dir, 'status.json')), spec)) return null
+  const saved = preservedDraft(game, dir)
+  if (!saved) return null
+  const bytes = await readFile(saved.draft)
+  if (hash(bytes) !== saved.sha) return null
+  const tmp = await mkdtemp(join(tmpdir(), 'wb-scope-'))
+  try {
+    const source = join(tmp, 'saved.aseprite')
+    const png = join(tmp, 'sheet.png')
+    await writeFile(source, bytes)
+    await exportAnimationSheet(source, png)
+    const sheet = await readFile(png)
+    const { width, height } = PNG.sync.read(sheet)
+    if (width !== spec.frameWidth * spec.frameCount || height !== spec.frameHeight) return null
+    return { image: `data:image/png;base64,${sheet.toString('base64')}`, sheetWidth: width, sheetHeight: height,
+      frameWidth: spec.frameWidth, frameHeight: spec.frameHeight, frameCount: spec.frameCount }
+  } finally { await rm(tmp, { recursive: true, force: true }) }
 }
 
 export function retryAnimation(game: string, asset: string, id: string, reason: string, requestedFrames?: number[]): AnimationResult {
@@ -731,44 +788,28 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
     try {
       const current = specAt(nextDir)
       const failedPartial = spec.targetFrames && isRecord(status) && status.state === 'failed'
-      let owner = oldDir
-      let from = oldDir
-      let draft: string | null
-      let inheritedSha: string | undefined
-      if (failedPartial) {
-        const previous = animationStatus(join(oldDir, 'previous.json'))
-        from = join(oldDir, '.baseline')
-        const verified = (dir: string): string | null => {
-          if (!isRecord(previous) || typeof previous.asepriteSha256 !== 'string') return null
-          try {
-            if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return null
-            const file = assetFile(game, join(dir, 'draft.aseprite'))
-            if (!file || hash(readFileSync(file)) !== previous.asepriteSha256) return null
-            inheritedSha = previous.asepriteSha256
-            return file
-          } catch { return null }
-        }
-        draft = verified(from)
-        if (!draft && isRecord(previous) && typeof previous.folder === 'string' && !isAbsolute(previous.folder)) {
-          const prior = resolve(game, previous.folder)
-          if (prior !== oldDir && dirname(prior) === dirname(oldDir)) {
-            draft = verified(prior)
-            if (draft) owner = from = prior
-          }
-        }
-      } else {
-        draft = assetFile(game, join(oldDir, 'draft.aseprite'))
-      }
+      const continuing = failedPartial && !conflict && isToolFailure(status)
+      const saved = failedPartial && (!continuing || targetFrames) ? preservedDraft(game, oldDir) : null
+      const restart = continuing ? null : saved
+      const draft = failedPartial && !continuing ? restart?.draft : assetFile(game, join(oldDir, 'draft.aseprite'))
       const compatible = current.source.sha256 === spec.source.sha256 && current.source.layout === spec.source.layout &&
         current.source.paletteSha256 === spec.source.paletteSha256
-      if (targetFrames && (!draft || !compatible)) throw new Error('부분 수정에 이어 쓸 작업본이 없습니다. 전체 동작을 다시 요청해 주세요.')
+      if (targetFrames && (!draft || !compatible || (continuing && !saved))) {
+        throw new Error('부분 수정에 이어 쓸 작업본 또는 보존 사본이 없습니다. 전체 동작을 다시 요청해 주세요.')
+      }
       if (draft && compatible) {
-        const sha256 = inheritedSha ?? hash(readFileSync(draft))
-        copyFileSync(draft, join(nextDir, 'draft.aseprite'), constants.COPYFILE_EXCL)
-        if (hash(readFileSync(join(nextDir, 'draft.aseprite'))) !== sha256) throw new Error('복사 중 작업본이 바뀌었습니다. 다시 요청하세요.')
-        writeJsonAtomic(join(nextDir, 'previous.json'), { folder: relative(game, owner), asepriteSha256: sha256 })
-        inheritWork(game, owner, from, nextDir, spec.frameCount)
-        if (targetFrames) saveBaseline(nextDir)
+        const sha256 = restart?.sha ?? hash(readFileSync(draft))
+        copyVerifiedDraft(draft, join(nextDir, 'draft.aseprite'), sha256)
+        inheritWork(game, restart?.owner ?? oldDir, restart?.from ?? oldDir, nextDir, spec.frameCount, nextDir, restart?.prior)
+        const comparison = targetFrames ? saved : restart
+        writeJsonAtomic(join(nextDir, 'previous.json'), { folder: relative(game, comparison?.prior ?? comparison?.owner ?? oldDir),
+          asepriteSha256: comparison?.sha ?? sha256 })
+        if (targetFrames && continuing && saved) {
+          const baseline = join(nextDir, '.baseline')
+          mkdirSync(baseline)
+          copyVerifiedDraft(saved.draft, join(baseline, 'draft.aseprite'), saved.sha)
+          inheritWork(game, saved.owner, saved.from, nextDir, spec.frameCount, baseline, saved.prior)
+        } else if (targetFrames) saveBaseline(nextDir)
       }
       if (!hasCorrection && conflict) {
         writeFileSync(join(nextDir, 'request.md'), `\n범위 충돌에서 이어 온 요청입니다. 수정 범위는 ${selected?.join(', ')}번이며, 수정 전 보존 사본에서 시작합니다.\n`, { flag: 'a' })

@@ -292,7 +292,7 @@ const RECHECK_MS = 5_000
 export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, onRetried, onRetryStarted, onDeleted, decision }: {
   gameId: string; asset: string; job: AnimationView; onChanged: () => void
   onPublished: (motion: string) => void; onRetried?: (id: string) => void
-  onRetryStarted?: () => (id: string | null) => void
+  onRetryStarted?: () => (id: string | null, frames?: number[]) => void
   /** 요청 삭제 (2026-11-18): offered on the asset's own 새 동작 확인 (its 더 보기), not on 할 일's decision screen. */
   onDeleted?: () => void
   /**
@@ -355,7 +355,10 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       replacement = r.id
       setNotice(autoRunNotice(r.autoRun) ?? '')
       onRetried?.(r.id)
-    } finally { finish?.(replacement) }
+    } finally {
+      const frames = scope ?? (!correction.trim() ? job.spec.targetFrames : undefined)
+      finish?.(replacement, frames && frames.length < job.spec.frameCount ? frames : undefined)
+    }
   })
   // 할 일: 실행 is the screen's 주 버튼 when it is the next thing to do; the side panel keeps the agent to run with.
   const agentPick = useState<AgentId | null>(null)
@@ -385,7 +388,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   })
   // 할 일 keeps the run to one line; only a result to review means refused commands were merely skipped.
   const runInHead = !job.scopeFailure && !job.running && !job.stale && job.state !== 'review' && job.state !== 'published'
-  const handoff = <AgentHandoff selection={agentPick} startInHead={runInHead} commands={job.commands} target={target} compact
+  const handoff = job.scopeFailure && !job.running ? null : <AgentHandoff selection={agentPick} startInHead={runInHead} commands={job.commands} target={target} compact
     progressed={job.state === 'review' || job.state === 'published'} returnTo="에이전트가 그림을 저장하면 이 화면에서 재생해 보며 확인하세요." />
   const draft = job.facts.verdict === 'draft' && job.state === 'review'
   const help = useMemo<ScreenHelp>(() => ({ topic: 'motion', items: [
@@ -399,12 +402,12 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const status: ScreenStatus = finishing ? { word: '에이전트 마무리 중',
       rest: [minutes < 1 ? '1분 미만' : `${minutes}분째`, run.activity, '끝나면 게임에 넣을 수 있음'].filter(Boolean).join(' · ') }
     : draft ? { word: '초안', rest: [`남은 문제 ${job.facts.open.length}개`, next].filter(Boolean).join(' · ') }
-    : job.state === 'review' ? { word: decision.status.word, rest: next } : decision.status
-  const scope = job.spec.targetFrames ? ` · ${job.spec.targetFrames.join(', ')}번만 고침` : ''
-  const meta = `새 동작 · ${job.spec.frameCount}프레임 · ${job.spec.frameWidth}×${job.spec.frameHeight} · ${job.spec.loop ? '반복' : '마지막 자세 유지'}${job.attempt > 1 ? ` · ${job.attempt}번째 요청` : ''}${scope}`
+    : job.state === 'review' ? { word: decision.status.word, rest: next } : conflict ? { word: '멈춤' } : decision.status
+  const meta = `새 동작 · ${job.spec.frameCount}프레임 · ${job.spec.frameWidth}×${job.spec.frameHeight} · ${job.spec.loop ? '반복' : '마지막 자세 유지'}${job.attempt > 1 ? ` · ${job.attempt}번째 요청` : ''}`
   const openable = job.state !== 'published' && !job.stale
   const problem = error || decision.error
   return <AnimationReview job={job} handoff={handoff} rootLabel={decision.rootLabel}
+    emptyStage={conflict && <ScopeBaseline gameId={gameId} asset={asset} id={job.spec.id} frames={conflict.affectedFrames} />}
     reference={<ClipReference gameId={gameId} asset={asset} id={job.spec.id} sheet={job.sheet?.image} />}
     frames={{
       selected: job.state === 'review' ? selected : undefined, selectFrame, timeInput,
@@ -436,12 +439,15 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     </> : undefined}
     notes={<>
       {(notice || decision.notice) && <p role="status" className="caption">{notice || decision.notice}</p>}
+      {job.state === 'review' && job.spec.targetFrames && <p className="caption">{revisionSummary(job, job.spec.targetFrames)}</p>}
       {job.stale && <p className="animation-error">{job.message}</p>}
     </>}
     foot={job.state !== 'published' ? <section aria-label="다시 요청" className="review-redo">
       {conflict && <div>
         <p className="caption">{conflict.affectedFrames.join(', ')}번 컷에도 변경이 생깁니다.</p>
-        <Button disabled={busy} onClick={() => retry('', conflict.suggestedTargetFrames)}>범위를 넓혀 다시 요청</Button>
+        <Button disabled={busy} onClick={() => retry('', conflict.suggestedTargetFrames)}>
+          {conflict.suggestedTargetFrames.join(', ')}번으로 넓혀 다시 요청
+        </Button>
       </div>}
       <label htmlFor={`retry-${job.spec.id}`} className="side-panel-title">{retryTool ? '고칠 점 (선택)' : '고칠 점'}</label>
       <textarea id={`retry-${job.spec.id}`} ref={reasonInput} className="input" rows={3} value={manualReason} onChange={(e) => setManualReason(e.target.value)} placeholder="예: 3~4프레임에서 검을 잡은 손이 바뀝니다." />
@@ -464,13 +470,47 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     </section> : undefined} />
 }
 
+function revisionSummary({ spec, facts }: AnimationView, selected: number[]): string {
+  const revision = facts.revision
+  if (!revision) return `${selected.join(', ')}번 수정 요청 · 나머지 ${spec.frameCount - selected.length}컷은 그대로`
+  const { redrawn, retimed } = revision
+  const changed = new Set([...redrawn, ...retimed]).size
+  if (!changed) return `전체 ${spec.frameCount}컷 그대로`
+  return [
+    redrawn.length ? `${redrawn.join(', ')}번을 새로 그림` : '',
+    retimed.length ? `${retimed.join(', ')}번 시간을 바꿈` : '',
+    `나머지 ${spec.frameCount - changed}컷은 그대로`
+  ].filter(Boolean).join(' · ')
+}
+
+function ScopeBaseline({ gameId, asset, id, frames }: { gameId: string; asset: string; id: string; frames: number[] }) {
+  const [sheet, setSheet] = useState<SpriteSheet | null | undefined>(undefined)
+  useEffect(() => {
+    let current = true
+    setSheet(undefined)
+    const show = (result: SpriteSheet | null) => { if (current) setSheet(result) }
+    void window.wb.animationScopeBaseline(gameId, asset, id).then(show, () => show(null))
+    return () => { current = false }
+  }, [gameId, asset, id])
+  const bitmap = useSheetBitmap(sheet?.image ?? null)
+  return <section className="animation-scope-baseline" aria-label="수정 전 보존 사본">
+    <h2 className="side-panel-title">수정 전 보존 사본</h2>
+    {sheet === null ? <p className="caption">보존 사본의 그림을 읽을 수 없습니다.</p> : !sheet || !bitmap
+      ? <p className="caption" role="status">보존 사본을 읽는 중…</p>
+      : <div className="animation-conflict-frames">{frames.map((frame) => <figure key={frame}>
+        <FrameCanvas sheet={sheet} bitmap={bitmap} scale={fitScale(sheet, 144)} frame={frame - 1} label={`수정 전 ${frame}번 컷`} />
+        <figcaption>{frame}번 컷</figcaption>
+      </figure>)}</div>}
+  </section>
+}
+
 /**
  * 할 일 › 애니메이션 확인 (Todo-Anim.dc.html): the clip on the stage with its frames, play and position in the 읽는 줄, and
  * what is left (남은 문제, the picked frame's 기준 그림과 다른 점, checks, the agent's notes) in the side panel.
  */
-function AnimationReview({ job, head, notes, notice, foot, handoff, rootLabel, reference, frames }: {
+function AnimationReview({ job, head, notes, notice, foot, handoff, rootLabel, reference, frames, emptyStage }: {
   job: AnimationView; head: ReactNode; notes: ReactNode; notice?: ReactNode; foot: ReactNode; handoff: ReactNode
-  rootLabel?: string; reference: ReactNode; frames: FrameControls
+  rootLabel?: string; reference: ReactNode; frames: FrameControls; emptyStage?: ReactNode
 }) {
   const side = <div className="review-side animation-side">
     {job.sheet && reference}
@@ -483,11 +523,11 @@ function AnimationReview({ job, head, notes, notice, foot, handoff, rootLabel, r
     {(job.spec.style || job.facts.styleLine) && <p className="caption">동작 방식: {job.spec.style ? `${job.spec.style.title}: ${job.spec.style.flow.join(' → ')}` : `${job.facts.styleLine} (에이전트가 정함)`}</p>}
     {!job.spec.style && job.spec.styleHint?.trim() && <p className="caption">에이전트에게 준 설명: {job.spec.styleHint.trim()}</p>}
     {job.state === 'review' && <p className="review-row"><span>자동 검사</span><b>통과</b></p>}
-    {job.state !== 'published' && !job.stale && (job.sheet ? <details className="review-fold"><summary>에이전트에게 준 지시</summary>{handoff}</details> : handoff)}
+    {handoff && job.state !== 'published' && !job.stale && (job.sheet ? <details className="review-fold"><summary>에이전트에게 준 지시</summary>{handoff}</details> : handoff)}
     {job.review && <details className="review-fold animation-review-notes"><summary>에이전트가 확인한 점 · 남은 한계</summary><p>{job.review}</p></details>}
   </div>
   if (!job.sheet) {
-    return <ReviewLayout rootLabel={rootLabel} head={head} stage={<div className="mk-empty"><p className={job.stale ? 'animation-error' : 'secondary'}>{job.message}</p></div>} read={null} side={side} notice={notice} foot={foot} />
+    return <ReviewLayout rootLabel={rootLabel} head={head} stage={emptyStage || <div className="mk-empty"><p className={job.stale ? 'animation-error' : 'secondary'}>{job.message}</p></div>} read={null} side={side} notice={notice} foot={foot} />
   }
   return <AnimationClipReview key={job.spec.id} job={job} sheet={job.sheet} head={head} side={side} notice={notice} foot={foot} rootLabel={rootLabel} frames={frames} />
 }

@@ -49,6 +49,7 @@ const assets: AssetsApi = {
   assetThumb: invoke('assetThumb'),
   animationGet: invoke('animationGet'),
   animationReviewReference: invoke('animationReviewReference'),
+  animationScopeBaseline: invoke('animationScopeBaseline'),
   animationCreate: invoke('animationCreate'),
   animationRetry: invoke('animationRetry'),
   animationPublish: invoke('animationPublish'),

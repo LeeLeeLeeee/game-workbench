@@ -267,8 +267,24 @@ def start(folder, spec):
     except ImportError as error:
         raise OSError(f"partrig 도구를 불러오지 못해 anim_* 손질을 쓸 수 없습니다: {error}") from error
     has_rig = (folder / "rig" / "rig.json").is_file()
+    route = branch(spec, has_rig) if selected is None else revision_branch(folder)
     return {"limitMinutes": LIMIT_MINUTES, "aseprite": aseprite["route"], "partrig": "ok",
-            "rig": has_rig, **branch(spec, has_rig), **({"targetFrames": sorted(selected)} if selected is not None else {})}
+            "rig": has_rig, **route, **({"targetFrames": sorted(selected)} if selected is not None else {})}
+
+
+def revision_branch(folder):
+    from .scope import BASELINE
+    saved = folder / BASELINE
+    if (saved / "rig-plan.json").is_file() and (saved / "parts-rig").is_dir():
+        return {"branch": "rig", "why": "보존 사본의 부위 리그와 자세 계획을 이어 씁니다(clip.py rigplan · rigbuild)."}
+    record = saved / "import.json"
+    if not record.is_file():
+        record = folder / "import.json"  # older partial requests kept only the inherited import record
+    if record.is_file():
+        data = json.loads(record.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and "hold" in data:
+            return {"branch": "hold", "why": "원본 칸을 옮겨 만든 동작입니다. 지정 컷의 부위나 줄 이동을 고칩니다(clip.py hold)."}
+    return {"branch": "draw", "why": "지정 컷의 그림을 손질하거나 새 후보를 적용합니다(clip.py import --only · patch-frames)."}
 
 
 def metrics(folder, spec):

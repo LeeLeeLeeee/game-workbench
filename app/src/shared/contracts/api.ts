@@ -80,6 +80,7 @@ export interface AssetsApi {
   assetThumb(gameId: string, source: 'make' | 'registered', name: string): Promise<SpriteSheet | null>
   /** One request (할 일): another request's unreadable files do not hide it. */
   animationGet(gameId: string, asset: string, id: string): Promise<AnimationView>
+  animationScopeBaseline(gameId: string, asset: string, id: string): Promise<SpriteSheet | null>
   animationReviewReference(gameId: string, asset: string, id: string, frame: number): Promise<AnimationReviewReference>
   animationCreate(gameId: string, asset: string, request: AnimationRequest): Promise<AnimationResult>
   animationRetry(gameId: string, asset: string, id: string, reason: string, targetFrames?: number[]): Promise<AnimationResult>

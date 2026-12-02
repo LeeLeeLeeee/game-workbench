@@ -1,7 +1,8 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -16,6 +17,17 @@ const REPO = join(APP, '..')
 let root = '', game = ''
 let app: ElectronApplication
 let page: Page
+
+const python = process.env.WB_TEST_PYTHON ?? 'python3'
+const clip = (args: string[]) => promisify(execFile)(python, [join(REPO, 'tools/animate/clip.py'), ...args], { cwd: REPO, timeout: 150_000 })
+  .catch((e: { stdout?: string; stderr?: string }) => { throw new Error(`${e.stdout ?? ''}\n${e.stderr ?? ''}`) })
+
+function manualSave(dir: string, lua: string) {
+  const script = join(dir, 'manual.lua')
+  writeFileSync(script, lua)
+  return promisify(execFile)(python, ['-c', 'import aseprite_io, sys; aseprite_io.run(sys.argv[1:])',
+    '-b', '--script-param', `file=${join(dir, 'draft.aseprite')}`, '--script', script], { cwd: join(REPO, 'tools/make') })
+}
 
 test.beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'wb-animation-ui-'))
@@ -192,8 +204,7 @@ test('request → real Aseprite import/export → playback review → additive r
 })
 
 test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for 확인함, then each registers; R with a reason asks again', async ({}, info) => {
-  const cli = (args: string[]) => promisify(execFile)(process.env.WB_TEST_PYTHON ?? 'python3', [join(REPO, 'tools/animate/clip.py'), ...args], { cwd: REPO, timeout: 150_000 })
-    .catch((e: { stdout?: string; stderr?: string }) => { throw new Error(`${e.stdout ?? ''}\n${e.stderr ?? ''}`) })
+  const cli = clip
   const animations = join(game, 'art/make/.animations')
   const dirOf = (id: string): string => join(animations, readdirSync(animations).find((hash) => existsSync(join(animations, hash, id)))!, id)
   // Three requests made ready for review the way an agent does it (the same transport fixture as above).
@@ -454,10 +465,22 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   expect(readFileSync(join(dirOf(next), 'request.json'), 'utf8')).not.toContain('7번 190ms')
   expect(readFileSync(join(dirOf(next), 'draft.aseprite'))).toEqual(readFileSync(join(old, 'draft.aseprite')))
   expect(readFileSync(join(dirOf(next), '.baseline/draft.aseprite'))).toEqual(readFileSync(join(old, 'draft.aseprite')))
-  const scoped = list.getByRole('button', { name: /hit · 3, 6번만 고침/ })
+  const sibling = await page.evaluate(() => {
+    const { wb } = window as unknown as { wb: WorkbenchApi }
+    return wb.animationCreate('animation', 'hero', { motion: 'feint', sourceMotion: 'base', sourceFrame: 0,
+      frameCount: 4, durationMs: 100, loop: true, route: 'sheet', direction: '기준 방향', brief: '제자리 동작' })
+  })
+  expect(sibling.ok).toBe(true)
+  const stopped = list.getByRole('region', { name: '멈춘 것' })
+  const bundle = stopped.getByRole('button', { name: /테스트 기사 · 새 동작 2개/ })
+  await expect(bundle).toBeVisible()
+  if (await bundle.getAttribute('aria-expanded') === 'false') await bundle.click()
+  const scoped = stopped.getByRole('button', { name: /^hit · 3, 6번만 고침/ })
   await expect(scoped).toBeVisible()
+  await expect(stopped.getByRole('button', { name: /^feint/ })).toBeVisible()
   await scoped.click()
-  await expect(head).toContainText('3, 6번만 고침')
+  await expect(head.locator('h1')).toHaveText('테스트 기사 · hit · 3, 6번만 고침')
+  await expect(head.locator('.screen-head-meta')).not.toContainText('3, 6번만 고침')
   expect(motions()).not.toContain('hit')
 
   // The selected cuts also go through the application's Aseprite bridge.
@@ -480,8 +503,34 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   const { frameSources } = JSON.parse(readFileSync(join(revision, 'import.json'), 'utf8'))
   expect(frameSources['3'].sha256).toBe(frameSources['6'].sha256)
   expect(frameSources['3'].sha256).not.toBe(frameSources['2'].sha256)
-  await expect(cli(['import', revision, 'revision.png', '--columns', '16', '--only', '2', '--out', 'outside'])).rejects.toThrow('범위를 넓혀')
-  await expect(page.getByRole('button', { name: '범위를 넓혀 다시 요청', exact: true })).toBeVisible()
+  writeFileSync(join(revision, 'review.md'), '3번과 6번의 그림을 바꾸고 보존 사본과 비교했습니다. 나머지 컷은 그대로입니다.')
+  await cli(['review', revision, '--notes', 'review.md', '--verdict', 'draft', '--open', '합성 프레임으로 검증했습니다.'])
+  await expect(side.getByText('3, 6번을 새로 그림 · 나머지 14컷은 그대로', { exact: true })).toBeVisible()
+
+  await expect(cli(['import', revision, 'revision.png', '--columns', '16', '--only', '4', '--out', 'outside'])).rejects.toThrow('범위를 넓혀')
+  await expect(page.getByRole('button', { name: '실행', exact: true })).toHaveCount(0)
+  await expect(page.getByText('4번 컷에도 변경이 생깁니다.', { exact: true })).toHaveCount(1)
+  await expect(head.locator('.screen-head-status')).toHaveText('멈춤')
+  const baseline = workspace.getByRole('img', { name: '수정 전 4번 컷', exact: true })
+  await expect(baseline).toBeVisible()
+  const beforeSheet = PNG.sync.read(readFileSync(join(old, 'sheet.png')))
+  const originalCut = new PNG({ width: 80, height: 96 })
+  PNG.bitblt(beforeSheet, originalCut, 3 * 80, 0, 80, 96, 0, 0)
+  await expect.poll(async () => createHash('sha256').update(Buffer.from(await baseline.evaluate((canvas: HTMLCanvasElement) => {
+    const cut = document.createElement('canvas')
+    cut.width = 80; cut.height = 96
+    const ctx = cut.getContext('2d')!
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(canvas, 0, 0, 80, 96)
+    return Array.from(ctx.getImageData(0, 0, 80, 96).data)
+  }))).digest('hex')).toBe(createHash('sha256').update(originalCut.data).digest('hex'))
+
+  await page.getByRole('button', { name: '3, 4, 6번으로 넓혀 다시 요청', exact: true }).click()
+  const repeat = join(revision, 'superseded.json')
+  await expect.poll(() => existsSync(repeat)).toBe(true)
+  const expanded = dirOf((JSON.parse(readFileSync(repeat, 'utf8')) as { id: string }).id)
+  expect(JSON.parse(readFileSync(join(expanded, 'request.json'), 'utf8')).targetFrames).toEqual([3, 4, 6])
+  expect(readFileSync(join(expanded, 'draft.aseprite'))).toEqual(readFileSync(join(old, 'draft.aseprite')))
 })
 
 // V1 review P2-1, P2-2, P2-3, P2-5, P2-6, P2-7, P2-8 on the asset screen of the hero the tests above made motions for.
@@ -602,7 +651,7 @@ test('등록 에셋: the request form keeps its 기준, its words and the focus;
   await page.keyboard.press('Escape')
 })
 
-test('할 일 retries an Aseprite failure without a correction and keeps the working draft', async () => {
+test('할 일 retries a partial Aseprite failure with the hand-edited pixels and timing and the original baseline', async () => {
   const made = await page.evaluate(() => {
     const { wb } = window as unknown as { wb: WorkbenchApi }
     return wb.animationCreate('animation', 'hero', { motion: 'toolcheck', sourceMotion: 'base', sourceFrame: 0,
@@ -611,9 +660,31 @@ test('할 일 retries an Aseprite failure without a correction and keeps the wor
   if (!made.ok) throw new Error(made.message)
   const animations = join(game, 'art/make/.animations')
   const assetRoot = join(animations, readdirSync(animations).find((hash) => existsSync(join(animations, hash, made.id)))!)
-  const failed = join(assetRoot, made.id)
-  const draft = Buffer.from('작업 중인 동작 파일')
-  writeFileSync(join(failed, 'draft.aseprite'), draft)
+  const prior = join(assetRoot, made.id)
+  const raw = new PNG({ width: 4 * 80, height: 96 })
+  for (let i = 0; i < 4; i++) for (let y = 16; y < 88; y++) for (let x = 28 + i; x < 52 + i; x++) {
+    raw.data.set([48, 64, 80, 255], (y * raw.width + i * 80 + x) * 4)
+  }
+  writeFileSync(join(prior, 'raw.png'), PNG.sync.write(raw))
+  await clip(['import', prior, 'raw.png', '--columns', '4'])
+  const partial = await page.evaluate((id) => {
+    const { wb } = window as unknown as { wb: WorkbenchApi }
+    return wb.animationRetry('animation', 'hero', id, '3번 그림과 시간 조정', [3])
+  }, made.id)
+  if (!partial.ok) throw new Error(partial.message)
+  const failed = join(assetRoot, partial.id)
+  // Simulate a P2a request and a manual Aseprite save before the tool failure.
+  rmSync(join(failed, '.baseline'), { recursive: true })
+  await manualSave(failed, `
+local sprite = app.open(app.params.file)
+local cel = sprite.layers[1]:cel(3)
+cel.position = Point(cel.position.x + 1, cel.position.y)
+sprite.frames[3].duration = 0.15
+sprite:saveAs(app.params.file)
+`)
+  const priorDraft = readFileSync(join(prior, 'draft.aseprite'))
+  const draft = readFileSync(join(failed, 'draft.aseprite'))
+  expect(draft.equals(priorDraft)).toBe(false)
   writeFileSync(join(failed, 'status.json'), JSON.stringify({ state: 'failed', cause: 'tool', message: 'Aseprite exit=-15' }))
 
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
@@ -631,6 +702,97 @@ test('할 일 retries an Aseprite failure without a correction and keeps the wor
   const superseded = join(failed, 'superseded.json')
   await expect.poll(() => existsSync(superseded)).toBe(true)
   const next = (JSON.parse(readFileSync(superseded, 'utf8')) as { id: string }).id
-  expect(readFileSync(join(assetRoot, next, 'draft.aseprite'))).toEqual(draft)
-  expect(readFileSync(join(assetRoot, next, 'request.md'), 'utf8')).toContain('현재 작업 파일이 있으면 그대로 사용해 재시도하세요')
+  const retried = join(assetRoot, next)
+  expect(readFileSync(join(retried, 'draft.aseprite'))).toEqual(draft)
+  expect(readFileSync(join(retried, '.baseline/draft.aseprite'))).toEqual(priorDraft)
+  expect(readFileSync(join(retried, 'request.md'), 'utf8')).toContain('현재 작업 파일이 있으면 그대로 사용해 재시도하세요')
+  writeFileSync(join(retried, 'review.md'), '실제 Aseprite에서 저장한 셀과 시간을 확인합니다.')
+  await clip(['review', retried, '--notes', 'review.md', '--verdict', 'draft', '--open', '시험용 동작'])
+  expect(JSON.parse(readFileSync(join(retried, 'result.json'), 'utf8'))).toMatchObject({
+    durations: [100, 100, 150, 100], revision: { redrawn: [3], retimed: [3] }
+  })
+})
+
+test('expands a recovered P2a rig request and builds with the preserved pixels and timing', async () => {
+  const fixture = join(REPO, 'tools/animate/tests/fixtures/rock_golem')
+  const registered = join(game, 'assets/characters/rock_golem')
+  const maker = join(game, 'art/make/rock_golem')
+  mkdirSync(maker, { recursive: true })
+  cpSync(join(fixture, 'registered.json'), join(maker, 'registered.json'))
+  cpSync(join(fixture, 'spec.json'), join(maker, 'spec.json'))
+  cpSync(join(fixture, 'rig-a9'), join(registered, '06-parts'), { recursive: true })
+  const original = PNG.sync.read(readFileSync(join(fixture, '기준그림.png')))
+  cpSync(join(fixture, '기준그림.png'), join(registered, '기준그림.png'))
+  const { width, height } = original
+  const guide = new PNG({ width: 2 * width, height })
+  PNG.bitblt(original, guide, 0, 0, width, height, 0, 0)
+  const rig = JSON.parse(readFileSync(join(registered, '06-parts/rig.json'), 'utf8')) as { symbols: Record<string, string | null> }
+  Object.values(rig.symbols).filter((color): color is string => color !== null).forEach((color, i) => {
+    const x = width + i % width, y = Math.floor(i / width)
+    guide.data.set([...Buffer.from(color.slice(1), 'hex'), 255], (y * guide.width + x) * 4)
+  })
+  writeFileSync(join(registered, 'guide.png'), PNG.sync.write(guide))
+  writeFileSync(join(registered, 'asset.json'), JSON.stringify({ version: 1, motions: {
+    guide: { frameWidth: width, frameHeight: height, frameCount: 2 }
+  } }))
+
+  const created = await page.evaluate(() => {
+    const { wb } = window as unknown as { wb: WorkbenchApi }
+    return wb.animationCreate('animation', 'rock_golem', { motion: 'attack', sourceMotion: 'guide', sourceFrame: 0,
+      frameCount: 8, durationMs: 100, loop: true, route: 'sheet', direction: '기준 방향', brief: '팔을 휘두름' })
+  })
+  if (!created.ok) throw new Error(created.message)
+  const jobs = join(game, 'art/make/.animations')
+  const assetRoot = join(jobs, readdirSync(jobs).find((name) => existsSync(join(jobs, name, created.id)))!)
+  const prior = join(assetRoot, created.id)
+  const plan = JSON.parse(readFileSync(join(fixture, 'plans/attack.json'), 'utf8')) as { poses: { ms?: number; order?: Record<string, unknown> }[] }
+  for (const pose of plan.poses) if (pose.order) {
+    delete pose.order.arm_near_up
+    delete pose.order.arm_near_lo
+  }
+  writeFileSync(join(prior, 'poses.json'), JSON.stringify(plan))
+  await clip(['rigbuild', prior, 'poses.json'])
+  await manualSave(prior, `
+local sprite = app.open(app.params.file)
+local cel = sprite.layers[1]:cel(6)
+cel.position = Point(cel.position.x + 1, cel.position.y)
+sprite.frames[6].duration = 0.14
+sprite:saveAs(app.params.file)
+`)
+  writeFileSync(join(prior, 'review.md'), '6번의 손질한 위치와 시간을 보존합니다.')
+  await clip(['review', prior, '--notes', 'review.md', '--verdict', 'draft', '--open', '시험용 동작'])
+  const partial = await page.evaluate((id) => {
+    const { wb } = window as unknown as { wb: WorkbenchApi }
+    return wb.animationRetry('animation', 'rock_golem', id, '3, 6번만 검토', [3, 6])
+  }, created.id)
+  if (!partial.ok) throw new Error(partial.message)
+  const legacy = join(assetRoot, partial.id)
+  rmSync(join(legacy, '.baseline'), { recursive: true })
+  rmSync(join(legacy, 'rig-plan.json'))
+  await clip(['start', legacy])
+  expect(JSON.parse(readFileSync(join(legacy, '.baseline/import.json'), 'utf8')).rig.plan).toBe('poses.json')
+
+  plan.poses[1].ms = 135
+  writeFileSync(join(legacy, 'poses.json'), JSON.stringify(plan))
+  await expect(clip(['rigplan', legacy, 'poses.json'])).rejects.toThrow('범위를 넓혀')
+  // Earlier versions could leave an otherwise restored baseline without its import record.
+  rmSync(join(legacy, '.baseline/import.json'))
+  const expanded = await page.evaluate((id) => {
+    const { wb } = window as unknown as { wb: WorkbenchApi }
+    return wb.animationRetry('animation', 'rock_golem', id, '', [2, 3, 6])
+  }, partial.id)
+  if (!expanded.ok) throw new Error(expanded.message)
+  const revised = join(assetRoot, expanded.id)
+  expect(JSON.parse(readFileSync(join(revised, 'request.json'), 'utf8')).targetFrames).toEqual([2, 3, 6])
+  expect(JSON.parse(readFileSync(join(revised, 'import.json'), 'utf8')).frameSources['6'].path).toMatch(/^\.frame-sources\//)
+  writeFileSync(join(revised, 'poses.json'), JSON.stringify(plan))
+  await clip(['rigbuild', revised, 'poses.json'])
+  writeFileSync(join(revised, 'review.md'), '2번의 시간만 바꾸고 6번의 손질한 그림과 시간을 다시 확인했습니다.')
+  await clip(['review', revised, '--notes', 'review.md', '--verdict', 'draft', '--open', '시험용 동작'])
+  expect(JSON.parse(readFileSync(join(revised, 'result.json'), 'utf8'))).toMatchObject({
+    durations: [90, 135, 110, 60, 120, 140, 110, 110], revision: { redrawn: [], retimed: [2] }
+  })
+  const before = PNG.sync.read(readFileSync(join(prior, 'sheet.png')))
+  const after = PNG.sync.read(readFileSync(join(revised, 'sheet.png')))
+  expect(after.data.equals(before.data)).toBe(true)
 })

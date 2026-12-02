@@ -29,11 +29,8 @@ local function same_pixels(a, b)
   return a == b or (app.pixelColor.rgbaA(a) == 0 and app.pixelColor.rgbaA(b) == 0)
 end
 
-local function unchanged(frame, cel, expected)
-  local flattened = Image(spr.spec)
-  flattened:drawSprite(spr, frame)
+local function unchanged(cel, expected)
   for it in expected:pixels() do
-    if not same_pixels(it(), flattened:getPixel(it.x, it.y)) then return false end
     local x, y = cel and it.x - cel.position.x, cel and it.y - cel.position.y
     local raw = 0
     if cel and x >= 0 and y >= 0 and x < cel.image.width and y < cel.image.height then
@@ -60,7 +57,7 @@ end
 
 -- Check every replacement against the original sprite before changing any cel.
 for _, entry in ipairs(job.frames) do
-  if entry.expected and not unchanged(spr.frames[entry.frame], body:cel(entry.frame), load_image(entry.expected)) then
+  if entry.expected and not unchanged(body:cel(entry.frame), load_image(entry.expected)) then
     local conflict = assert(io.open(job.conflict, "w"))
     conflict:write(json.encode({ frame = entry.frame }))
     conflict:close()
