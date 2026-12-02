@@ -3,7 +3,7 @@ import type { JobStep } from '../../../../shared/maker/job'
 import type { MakerView } from '../../../../shared/types'
 import { Badge, Button } from '../../../ui'
 import { CandidateNote, checkIssues } from '../ReviewNotes'
-import type { ImageFn } from './MakerImage'
+import type { ImageDoodle, ImageFn } from './MakerImage'
 
 interface CandidateProps {
   view: MakerView
@@ -13,6 +13,7 @@ interface CandidateProps {
   repick: { on: boolean; lastChoice: string | null }
   frozen: boolean
   image: ImageFn
+  roomDoodle?: ImageDoodle
   onPick: (file: string) => void
   onMarkup?: (file: string) => void
   onCompareMarkup?: (file: string) => void
@@ -20,7 +21,7 @@ interface CandidateProps {
   rejected?: readonly string[]
 }
 
-export function CandidateReview({ view, pickStep, candidateView, repick, frozen, image, onPick, onMarkup, onCompareMarkup, rejected = [] }: CandidateProps) {
+export function CandidateReview({ view, pickStep, candidateView, repick, frozen, image, roomDoodle, onPick, onMarkup, onCompareMarkup, rejected = [] }: CandidateProps) {
   const count = pickStep.candidates.length + rejected.length
   return (
     // Side by side however narrow the window (Todo-Review-1100): stacked, three candidates left no room for their pictures.
@@ -30,7 +31,7 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
       {pickStep.candidates.map((file, i) => {
         const preview = view.previews[file] ?? null
         return <div key={file} className="mk-candidate">
-          {image(file, `후보 ${i + 1}`, 640, false, undefined, pickStep.state === 'failed')}
+          {image(file, `후보 ${i + 1}`, 640, false, undefined, pickStep.state === 'failed', roomDoodle)}
           <CandidateNote preview={preview} oneLine kind={view.job.kind} />
           <WallOutline file={preview?.wallOutline?.file} image={image} />
           {view.job.kind === 'wall' && preview?.ok === false && pickStep.canPick && <p className="mk-preview-problem">

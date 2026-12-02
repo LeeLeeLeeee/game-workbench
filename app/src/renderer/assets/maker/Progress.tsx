@@ -21,6 +21,7 @@ import { useStartRun } from '../../ui/AgentHandoff'
 import { decisionKeyIgnored } from '../../ui/decisionKeys'
 import { FinalOutput, OUTPUT_BACKDROPS } from './FinalOutput'
 import { MapOutput } from './MapOutput'
+import { ROOM_DOODLE_READ_PROBLEM, RoomDoodleToggles, useRequestedRoomDoodle } from './RoomDoodleOverlay'
 import { isMapFix, type MapFix } from '../../../shared/maker/map'
 import type { MakerViewOf } from '../../../shared/types'
 import { PART_CONTROLS_HELP, PartReviewControls, usePartReview } from './PartReview'
@@ -32,7 +33,7 @@ import { supportsDesignMarkup } from '../../../shared/markup'
 import { DesignMarkup } from './progress/DesignMarkup'
 import { CandidateReview, RejectedDesigns } from './progress/CandidateReview'
 import { JointsReview } from './progress/JointsReview'
-import { MakerImage, type Backdrop } from './progress/MakerImage'
+import { MakerImage, type Backdrop, type ImageDoodle } from './progress/MakerImage'
 import { partsReviewParts } from './progress/PartsReview'
 import { RedoRequest } from './progress/RedoRequest'
 import { StepDetails } from './progress/StepDetails'
@@ -683,7 +684,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
 
   // 할 일: a main picture (640) takes the height the window gives it (todo.css), not the asset screen's 640×340 box.
   // `failed`: mark alpha problems on it (a candidate offered again after a failed 02 is not the failed picture).
-  const image = (file: string, caption: string, box: number, actual = false, boxHeight?: number, failed = step.state === 'failed') => (
+  const showFinal = !working && !picking && (stage.id === 'parts' || stage.id === 'finish' || (stage.id === 'complete' && stage.state === 'done'))
+  const designDoodleView = !working && step.id === '01-design' && (picking || displayImage !== undefined)
+  const requestedDoodle = useRequestedRoomDoodle(gameId, view.char, version,
+    view.spec.kind === 'map' && view.spec.map.view !== 'quarter' && Boolean(designDoodleView || terrainView || showFinal))
+  const roomDoodle = requestedDoodle?.ok ? requestedDoodle.value?.doodle : undefined
+  const [doodleOnDesign, setDoodleOnDesign] = useState(false)
+  const designDoodle = designDoodleView && roomDoodle ? { doodle: roomDoodle, shown: doodleOnDesign } : undefined
+  const image = (file: string, caption: string, box: number, actual = false, boxHeight?: number, failed = step.state === 'failed', overlay?: ImageDoodle) => (
     <MakerImage
       key={file}
       gameId={gameId}
@@ -695,6 +703,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       caption={caption}
       backdrop={backdrop}
       actual={actual}
+      roomDoodle={overlay}
       diagnose={failed ? job.kind === 'material' || job.kind === 'map' && step.id === '02-pixel' ? 'opaque' : 'binary' : undefined}
     />
   )
@@ -703,7 +712,6 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     picking: picking && job.kind !== 'wall' && job.kind !== 'material' ? candidateView : null, touch: touchReview }
   const editFinishedPropLight = job.kind === 'prop' && active.id === 'complete' && (stage.id === 'finish' || complete)
     && step.canRedo && !frozen && !view.stale
-  const showFinal = !working && !picking && (stage.id === 'parts' || stage.id === 'finish' || (stage.id === 'complete' && stage.state === 'done'))
   const partsProps = { view, step, image, data: partReview, picture: { selected: pictureView, onSelect: setPictureView }, backdrop,
     parts: { active: parts.litPart, suspect: parts.editing === null ? parts.hoverSuspect : null, onHover: parts.setHovered, onPin: parts.pin, edit: parts.editing } }
   // The review screen places 부위's pieces itself: views in the 보기 줄, the picture on the stage, 같음/다름 in the 읽는 줄.
@@ -833,6 +841,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       <StagePills layout="tabs" page={page} narrow={narrow} stages={stages} active={active} shown={stage} waiting={waiting} onSelect={select} />
       <span className="view-gap" />
       <div className="mk-output-controls" ref={setOutputControls} />
+      {designDoodle && <RoomDoodleToggles drawing={doodleOnDesign} onDrawing={() => setDoodleOnDesign((shown) => !shown)} />}
       {partsView?.views && <div role="group" aria-label="그림 보기" className="mk-part-views">{partsView.views}</div>}
       <ResultViews candidates={!working && picking ? { view: candidateView, set: setCandidateView } : null} touch={!working && !picking && touchReview ? { view: touchView, set: setTouchView } : null}
         backdrop={narrow ? null : backdropViews} />
@@ -848,13 +857,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           {image(wallOutline.file, '분홍색 칸을 손질하세요', 420, false, 260, false)}
         </details>}
         {picking && (
-          <CandidateReview view={view} pickStep={pickStep} candidateView={candidateView} repick={{ on: repick, lastChoice }} frozen={frozen} image={image} onPick={pick} onMarkup={editDesign} onCompareMarkup={compareDesign} rejected={rejected} />
+          <CandidateReview view={view} pickStep={pickStep} candidateView={candidateView} repick={{ on: repick, lastChoice }} frozen={frozen} image={image} roomDoodle={designDoodle} onPick={pick} onMarkup={editDesign} onCompareMarkup={compareDesign} rejected={rejected} />
         )}
         {stage.id === 'complete' && stage.state === 'waiting' && <div className="mk-empty">앞 단계를 마치면 완성한 그림이 나타납니다</div>}
         {stage.id === 'joints' && step.outputs.length > 0 && <JointsReview gameId={gameId} view={view} version={reviewVersion} waitingId={step.waiting?.id ?? ''}
           jointView={jointView} onJointView={setJointView} editable={!frozen && step.canFix} backdrop={backdrop} onChange={setFix} />}
         {stage.id === 'joints' && step.outputs.length === 0 && <div className="mk-empty">아직 결과가 없습니다</div>}
-        {showFinal && <FinalOutput controls={outputControls} gameId={gameId} view={view} version={reviewVersion} editable={stage.id === 'finish' && step.canFix && !frozen} backdrop={backdrop} edits={fix}
+        {showFinal && <FinalOutput controls={outputControls} gameId={gameId} view={view} version={reviewVersion} editable={stage.id === 'finish' && step.canFix && !frozen} backdrop={backdrop} edits={fix} roomDoodle={roomDoodle}
           onEdits={editingPlacement ? editPlacement : setFix}
           onFinishedPropLight={editFinishedPropLight ? (glow) => {
             void act(() => window.wb.makerFix(gameId, view.char, '05-prop', { glow }, ''), () => setSelected('finish'), true)
@@ -864,10 +873,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {!picking && touchReview && !comparisonView && <TouchCompare review={touchReview} image={image} view={touchView}
           room={touchReview.room && <WallRoomReview gameId={gameId} char={view.char} file={touchReview.room} version={version} />} />}
         {terrainView && <MapOutput controls={outputControls} gameId={gameId} view={terrainView} version={version}
-          editable={canConfirmNow} backdrop={backdrop} edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} />}
+          editable={canConfirmNow} backdrop={backdrop} edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} roomDoodle={roomDoodle} />}
         {!terrainView && !picking && !touchReview && !comparisonView && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'complete' && (
           displayImage ? <>
-            {image(displayImage.file, stage.label, 640, false, undefined, earlierConversion ? false : undefined)}
+            {image(displayImage.file, stage.label, 640, false, undefined, earlierConversion ? false : undefined, designDoodle)}
             {editDesign && <Button onClick={() => editDesign(displayImage.file)}>고칠 곳 표시</Button>}
             {compareDesign && <Button onClick={() => compareDesign(displayImage.file)}>결과 위에 표시</Button>}
           </> : rejected.length > 0 ? <RejectedDesigns view={view} files={rejected} image={image} />
@@ -878,6 +887,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     </section>}
     read={<>
       {view.characterRegistration?.recoveryNotice && <p role="status">{view.characterRegistration.recoveryNotice}</p>}
+      {requestedDoodle?.ok === false && <span className="secondary" role="status">{ROOM_DOODLE_READ_PROBLEM}</span>}
       {working && <span className="secondary">아직 결과가 없습니다</span>}
       {partsView?.readPart}
       {partsView?.same}

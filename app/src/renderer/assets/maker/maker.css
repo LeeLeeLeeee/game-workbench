@@ -1667,7 +1667,7 @@
   image-rendering: pixelated;
 }
 
-.mk-diagnostic-overlay {
+.mk-diagnostic-overlay, .mk-room-doodle-overlay {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -2072,8 +2072,11 @@
 .mk-map-output > :not(.mk-map-picture, .mk-map-single, .mk-map-compare) { flex-shrink: 0; }
 .mk-map-single { display: contents; }
 .mk-map-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.mk-map-tools { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.mk-map-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
 .mk-map-tools .input { width: auto; min-width: 120px; max-width: 240px; }
+.mk-room-doodle-read { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.mk-room-doodle-counts { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 0; }
+.mk-room-doodle-counts > span { white-space: nowrap; }
 .mk-map-picture { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 180px; flex: 1; margin: 0; }
 .mk-result .mk-picture .mk-map-stage { display: block; flex: none; height: clamp(240px, calc(100vh - 660px), 332px); min-height: 160px; padding: 0; overflow: auto; }
 .mk-map-stage > svg { display: block; max-width: none; margin: auto; image-rendering: pixelated; }

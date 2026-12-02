@@ -1,0 +1,243 @@
+import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { createHash } from 'node:crypto'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { PNG } from 'pngjs'
+import { IPC } from '../../src/shared/ipc'
+import { emptyDecisions, type StatusFile } from '../../src/shared/maker/files'
+import type { MapSettings, MapOutput } from '../../src/shared/maker/map'
+import { buildManifest, buildRequests } from '../../src/shared/maker/requests'
+import type { RoomDoodleRevision } from '../../src/shared/maker/roomDoodle'
+import { newSpec } from '../../src/shared/maker/spec'
+import type { AppConfig } from '../../src/shared/types'
+import { MANUAL_AGENTS } from './agents-off'
+
+const APP_DIR = join(__dirname, '..', '..')
+const CHAR = 'doodle_room'
+const GRASS = 'color:#205020'
+const DIRT = 'color:#805030'
+const ABSENT = 'color:#c0a0a0'
+const TERRAINS = [{ id: GRASS, name: '풀', color: '#205020' }, { id: DIRT, name: '흙', color: '#805030' }]
+const STRETCHED_NOTE = '방 비율과 달라 낙서를 후보 전체에 맞춰 늘렸습니다.'
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
+
+let root: string | undefined
+let app: ElectronApplication | undefined
+
+test.afterEach(async () => {
+  await app?.close()
+  app = undefined
+  if (root) rmSync(root, { recursive: true, force: true })
+  root = undefined
+})
+
+function write(file: string, content: string | Buffer) {
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, content)
+}
+
+function image(file: string, width: number, height: number) {
+  const png = new PNG({ width, height })
+  png.data.fill(255)
+  write(file, PNG.sync.write(png))
+}
+
+async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: string[] = []) {
+  root = mkdtempSync(join(tmpdir(), 'wb-doodle-review-'))
+  const game = join(root, 'game')
+  const dir = join(game, 'art', 'make', CHAR)
+  const terrainPath = join(dir, '02-pixel', 'terrain.json')
+  const settings: MapSettings = {
+    size: [8, 8], tileSize: 16, view: 'side', tilesets,
+    props: step === '05-map' ? ['cart'] : [], description: '방 배치 낙서 시험'
+  }
+  const now = new Date().toISOString()
+  const start = newSpec(CHAR, { kind: 'map', map: settings }, now, [])
+  if (!start.ok) throw new Error(JSON.stringify(start.problems))
+  const spec = { ...start.value, criteria: { ...start.value.criteria, palette: { file: null, colors: ['#205020', '#805030'] } } }
+  const specText = JSON.stringify(spec)
+  write(join(game, 'project.godot'), '[application]\nconfig/name="Doodle Test"\n')
+  write(join(dir, 'spec.json'), specText)
+  write(join(dir, 'decisions.json'), JSON.stringify(emptyDecisions(CHAR)))
+  const requests = buildRequests(spec, null)
+  for (const request of requests.steps) write(join(dir, request.file), request.markdown)
+  const manifest = JSON.stringify(buildManifest(requests, now, sha256(specText), 'side', 16))
+  write(join(dir, 'requests', 'manifest.json'), manifest)
+
+  const status: StatusFile = { version: 1, char: CHAR, manifestSha256: sha256(manifest), updatedAt: now, steps: {} }
+  for (const id of ['01-design', '02-pixel', '05-map'] as const) {
+    status.steps[id] = {
+      state: id === step ? 'needs_review' : id < step ? 'done' : 'pending',
+      attempt: 1, startedAt: null, endedAt: null, handled: [], outputs: [], candidates: [], checks: [], message: null
+    }
+  }
+  image(join(dir, '01-design/a.png'), 160, 80)
+  image(join(dir, '01-design/b.png'), 128, 128)
+  status.steps['01-design'].candidates = ['01-design/a.png', '01-design/b.png']
+  if (step !== '01-design') {
+    status.steps['01-design'].outputs = [{ file: '01-design/a.png', label: '고른 디자인' }]
+    status.steps['02-pixel'].outputs = [{ file: '02-pixel/pixel.png', label: '칸 색상표' }]
+    image(join(dir, '02-pixel/pixel.png'), 8, 8)
+  }
+  const terrain = Array.from({ length: 8 }, () => Array<string>(8).fill(GRASS))
+  write(terrainPath, JSON.stringify({ version: 1, terrains: TERRAINS, terrain }))
+  if (step === '05-map') {
+    const map: MapOutput = {
+      version: 1, size: settings.size, tileSize: 16, view: 'side', terrains: TERRAINS, terrain,
+      props: [{ name: 'cart', x: 2, y: 2 }, { name: 'cart', x: 2, y: 2 }],
+      missingTilesets: [], junctions: 0, preview: { origin: [4, 8], size: [132, 136] }
+    }
+    write(join(dir, 'map.json'), JSON.stringify(map))
+    image(join(dir, 'map-preview.png'), 132, 136)
+    write(join(game, 'art/make/cart/prop.json'), JSON.stringify({ footprint: [2, 1], anchor: [16, 16] }))
+    status.steps['05-map'].checks = [{ id: 'terrain', ok: true, detail: '모든 칸을 채웠습니다.' }]
+    status.steps['05-map'].outputs = [{ file: 'map-preview.png', label: '맵 그림' }, { file: 'map.json', label: '맵 배치' }]
+  }
+  write(join(dir, 'status.json'), JSON.stringify(status))
+
+  const doodle: RoomDoodleRevision = {
+    version: 1, revision: 1, size: settings.size, view: 'side', tileSize: 16, tilesets,
+    terrains: [...TERRAINS, { id: ABSENT, name: '사라진 재질', color: '#c0a0a0' }], meanings: {},
+    cells: [{ x: 0, y: 0, key: DIRT }, { x: 1, y: 0, key: GRASS }, { x: 2, y: 0, key: ABSENT },
+      { x: 2, y: 2, key: 'structure:wall' }, { x: 3, y: 2, key: 'structure:entrance' }]
+  }
+  const doodleText = JSON.stringify(doodle)
+  write(join(root, 'requested-doodle.json'), doodleText)
+  const userData = join(root, 'userData')
+  const config: AppConfig = {
+    games: [{ id: 'doodle', path: game, name: 'Doodle Test', godotPath: null }],
+    godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'doodle', tab: 'assets', item: null }
+  }
+  write(join(userData, 'config.json'), JSON.stringify(config))
+
+  // A0 declares the channel. Expose it in this copy of the preload until A1 wires the production preload.
+  const testApp = join(root, 'app')
+  cpSync(join(APP_DIR, 'out'), join(testApp, 'out'), { recursive: true })
+  cpSync(join(APP_DIR, 'package.json'), join(testApp, 'package.json'))
+  symlinkSync(join(APP_DIR, 'node_modules'), join(testApp, 'node_modules'), 'dir')
+  symlinkSync(join(APP_DIR, '..', 'tools'), join(root, 'tools'), 'dir')
+  const preload = join(testApp, 'out/preload/index.js')
+  const source = readFileSync(preload, 'utf8')
+  if (!source.includes('makerReadRoomDoodle: invoke(')) {
+    const slot = 'makerGet: invoke("makerGet"),'
+    if (!source.includes(slot)) throw new Error('The copied preload no longer has the makerGet IPC entry.')
+    write(preload, source.replace(slot, slot + '\n\tmakerReadRoomDoodle: invoke("makerReadRoomDoodle"),'))
+  }
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
+  }
+  app = await electron.launch({ args: ['.'], cwd: testApp, env: { ...env, WB_USER_DATA: userData } })
+  const page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+  page.setDefaultTimeout(20_000)
+  await app.evaluate(({ BrowserWindow, ipcMain }, { channel, char, snapshot }) => {
+    BrowserWindow.getAllWindows()[0].setBounds({ width: 1440, height: 980 })
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, (_event, gameId, asset, source) => ({
+      ok: true, value: gameId === 'doodle' && asset === char && source === 'request' ? snapshot : null
+    }))
+  }, { channel: IPC.makerReadRoomDoodle, char: CHAR, snapshot: {
+    ref: { revision: 1, sha256: sha256(doodleText) },
+    doodle: JSON.parse(readFileSync(join(root, 'requested-doodle.json'), 'utf8')) as RoomDoodleRevision
+  } })
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${CHAR}"]`).click()
+  return { page, terrainPath, dir }
+}
+
+test('01 overlays each candidate and discloses stretching without moving the image', async () => {
+  const { page } = await openReview('01-design')
+  const first = page.getByRole('img', { name: '후보 1', exact: true })
+  const second = page.getByRole('img', { name: '후보 2', exact: true })
+  await expect(first).toBeVisible()
+  await expect(second).toBeVisible()
+  const toggle = page.getByRole('button', { name: '낙서 겹쳐 보기', exact: true })
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  const before = await first.boundingBox()
+  await toggle.click()
+  await expect(page.getByText(STRETCHED_NOTE, { exact: true })).toHaveCount(1)
+  await expect(page.getByText(STRETCHED_NOTE, { exact: true })).toBeVisible()
+  const overlays = page.locator('.mk-room-doodle-overlay')
+  await expect(overlays).toHaveCount(2)
+  await expect(overlays.first().locator('path[stroke][d]')).toHaveCount(2)
+  expect(await first.boundingBox()).toEqual(before)
+  for (const [index, img] of [first, second].entries()) {
+    const bounds = await img.boundingBox()
+    const overlay = await overlays.nth(index).boundingBox()
+    if (!bounds || !overlay) throw new Error('Candidate or overlay has no bounds.')
+    for (const key of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(bounds[key] - overlay[key])).toBeLessThanOrEqual(1)
+  }
+  await expect(page.getByText(/비교한 재질 칸/)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '후보 1로 진행 (1)', exact: true })).toBeEnabled()
+  await toggle.click()
+  await expect(overlays).toHaveCount(0)
+  expect(await first.boundingBox()).toEqual(before)
+})
+
+test('02 counts materials and adds bulk paint to the existing draft until confirmed', async () => {
+  const { page, terrainPath, dir } = await openReview('02-pixel')
+  const review = page.getByRole('region', { name: '칸 색상표 확인', exact: true })
+  const canvas = review.getByLabel('맵 편집 그림', { exact: true })
+  const counts = review.locator('.mk-room-doodle-counts')
+  await expect(counts).toContainText('비교한 재질 칸 2개')
+  await expect(counts).toContainText('다른 재질 칸 1개')
+  await expect(counts).toContainText('현재 재질 목록에 없는 칸 1개')
+  await expect(counts).not.toContainText('프롭이 걸친 구조 칸')
+  const before = await canvas.boundingBox()
+  await review.getByRole('button', { name: '낙서 겹쳐 보기', exact: true }).click()
+  await review.getByRole('button', { name: '차이 강조', exact: true }).click()
+  await expect(canvas.locator('[data-room-doodle-layer="drawing"]')).toHaveCount(1)
+  await expect(canvas.locator('[data-room-doodle-layer="differences"]')).toHaveCount(0)
+  expect(await canvas.boundingBox()).toEqual(before)
+  await review.getByRole('button', { name: '낙서 겹쳐 보기', exact: true }).click()
+  await review.getByRole('button', { name: '차이 강조', exact: true }).click()
+  await expect(canvas.locator('[data-room-doodle-layer="differences"] path[d^="M0 0"]')).toHaveCount(1)
+
+  await review.getByLabel('칠할 지형', { exact: true }).selectOption(DIRT)
+  const active = review.getByRole('button', { name: '지형 칸', exact: true })
+  await active.press('ArrowDown')
+  await active.press('Enter')
+  const painted = canvas.locator(':scope > path[fill="#805030"]')
+  await expect(painted).toHaveCount(1)
+  const apply = review.getByRole('button', { name: '낙서 재질로 다른 칸 칠하기', exact: true })
+  const undo = review.getByRole('button', { name: '수정 되돌리기', exact: true })
+  await apply.click()
+  await expect(painted).toHaveCount(2)
+  await expect(counts).toContainText('다른 재질 칸 0개')
+  await expect(counts).toContainText('현재 재질 목록에 없는 칸 1개')
+  await expect(apply).toBeDisabled()
+  expect(await canvas.boundingBox()).toEqual(before)
+  expect(JSON.parse(readFileSync(terrainPath, 'utf8')).terrain[0][0]).toBe(GRASS)
+  await undo.click()
+  await expect(painted).toHaveCount(0)
+  await expect(counts).toContainText('다른 재질 칸 1개')
+  await apply.click()
+  await page.getByRole('button', { name: '02 칸 색상표 확정', exact: true }).click()
+  await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')) as StatusFile).steps['02-pixel'].state).toBe('done')
+  const saved = JSON.parse(readFileSync(terrainPath, 'utf8')).terrain
+  expect(saved[0].slice(0, 3)).toEqual([DIRT, GRASS, GRASS])
+  expect(saved[1][0]).toBe(GRASS)
+})
+
+for (const tilesets of [[], ['ground_a', 'ground_b']]) {
+  test(`05 counts unique occupied structure cells with ${tilesets.length} tilesets and no prop PNG`, async () => {
+    const { page } = await openReview('05-map', tilesets)
+    const review = page.getByRole('region', { name: '맵 배치 초안', exact: true })
+    const canvas = review.getByLabel('맵 편집 그림', { exact: true })
+    const counts = review.locator('.mk-room-doodle-counts')
+    await expect(counts).toContainText('프롭이 걸친 구조 칸 2개')
+    await expect(counts).toContainText('다른 재질 칸 1개')
+    await expect(counts).not.toContainText('발판을 읽은 프롭 기준')
+    if (tilesets.length > 1) await expect(page.getByRole('button', { name: '바탕 재질 빼기', exact: true })).toBeDisabled()
+    const before = await canvas.boundingBox()
+    const differences = canvas.locator('[data-room-doodle-layer="differences"]')
+    await expect(differences.locator('path[stroke="#ff6985"]')).toHaveAttribute('d', 'M2 2h1v1h-1zM3 2h1v1h-1z')
+    await expect(differences.locator('..')).toHaveAttribute('transform', 'translate(4 8) scale(16 16)')
+    await review.getByRole('button', { name: '프롭 1 cart', exact: true }).press('ArrowDown')
+    await expect(counts).toContainText('프롭이 걸친 구조 칸 2개')
+    await review.getByRole('button', { name: '프롭 2 cart', exact: true }).press('ArrowRight')
+    await expect(counts).toContainText('프롭이 걸친 구조 칸 1개')
+    expect(await canvas.boundingBox()).toEqual(before)
+  })
+}

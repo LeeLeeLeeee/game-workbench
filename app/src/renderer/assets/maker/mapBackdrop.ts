@@ -124,16 +124,30 @@ async function pixelsOf(url: string, rect?: [number, number, number, number]): P
 
 const isPoint = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number')
 
+export interface PropMetadata { footprint: Point; anchor: Point | null }
+
+/** Footprints suffice for overlap checks, even if a prop's picture or anchor is unavailable. */
+export async function readPropMetadata(gameId: string, names: readonly string[]): Promise<Map<string, PropMetadata>> {
+  const props = new Map<string, PropMetadata>()
+  for (const name of new Set(names)) {
+    const meta = await window.wb.makerJson(gameId, name, 'prop.json').catch(() => null)
+    if (!isRecord(meta) || !isPoint(meta.footprint) || !meta.footprint.every((n) => Number.isInteger(n) && n >= 1 && n <= 8)) continue
+    props.set(name, { footprint: meta.footprint, anchor: isPoint(meta.anchor) ? meta.anchor : null })
+  }
+  return props
+}
+
 /** A prop's placement facts and its picture as a data URL. */
 export interface PropFiles { footprint: Point; anchor: Point; url: string }
 
 /** Each prop the map places, read once however often it is placed (T7 re-review P3-3). */
-export async function readProps(gameId: string, names: readonly string[]): Promise<Map<string, PropFiles>> {
+export async function readProps(gameId: string, names: readonly string[], metadata?: ReadonlyMap<string, PropMetadata>): Promise<Map<string, PropFiles>> {
+  const facts = metadata ?? await readPropMetadata(gameId, names)
   const props = new Map<string, PropFiles>()
   for (const name of new Set(names)) {
-    const meta = await window.wb.makerJson(gameId, name, 'prop.json')
+    const meta = facts.get(name)
     const url = await window.wb.makerImage(gameId, name, `${name}.png`)
-    if (!isRecord(meta) || !isPoint(meta.footprint) || !isPoint(meta.anchor) || !url) throw new Error(`${name}의 프롭 그림을 읽을 수 없습니다.`)
+    if (!meta?.anchor || !url) throw new Error(`${name}의 프롭 그림을 읽을 수 없습니다.`)
     props.set(name, { footprint: meta.footprint, anchor: meta.anchor, url })
   }
   return props

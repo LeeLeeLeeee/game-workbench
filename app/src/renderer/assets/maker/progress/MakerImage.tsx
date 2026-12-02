@@ -5,11 +5,14 @@ import { diagnoseAlpha, type AlphaRule } from './imageDiagnostics'
 import { Button } from '../../../ui'
 import { readPixels, useSheetBitmap } from '../../sprite'
 import { pixelScale } from '../helpers'
+import type { RoomDoodleDraft } from '../../../../shared/maker/roomDoodle'
+import { RoomDoodleOverlay } from '../RoomDoodleOverlay'
 
 export type Backdrop = 'dark' | 'light'
+export interface ImageDoodle { doodle: RoomDoodleDraft; shown: boolean }
 
 /** A step picture as the progress screen shows it (its own box, backdrop and failure marks). */
-export type ImageFn = (file: string, caption: string, box: number, actual?: boolean, boxHeight?: number, failed?: boolean) => ReactNode
+export type ImageFn = (file: string, caption: string, box: number, actual?: boolean, boxHeight?: number, failed?: boolean, roomDoodle?: ImageDoodle) => ReactNode
 
 interface ImageProps {
   gameId: string
@@ -25,10 +28,11 @@ interface ImageProps {
   /** Also show it at 1× (실제 크기). */
   actual?: boolean
   diagnose?: AlphaRule
+  roomDoodle?: ImageDoodle
 }
 
 /** A step output read over IPC, enlarged by a whole number (pixel art) or fitted when bigger than the box. */
-export function MakerImage({ gameId, char, file, version, box, boxHeight = box, caption, backdrop, actual = false, diagnose }: ImageProps) {
+export function MakerImage({ gameId, char, file, version, box, boxHeight = box, caption, backdrop, actual = false, diagnose, roomDoodle }: ImageProps) {
   const [src, setSrc] = useState<string | null>(null)
   const [size, setSize] = useState<[number, number] | null>(null)
   const stage = useRef<HTMLDivElement>(null)
@@ -67,12 +71,16 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
   }, [gameId, char, file, version])
 
   const scale = size ? pixelScale(size[0], size[1], Math.min(box, space?.[0] ?? box), Math.min(boxHeight, space?.[1] ?? boxHeight)) : 1
+  const stretched = size && roomDoodle && size[0] * roomDoodle.doodle.size[1] !== size[1] * roomDoodle.doodle.size[0]
   return (
     <figure className="mk-figure">
       <figcaption className="caption">
         {caption}
         {size && ` · ${size[0]}×${size[1]}${scale >= 1 ? ` · ${scale}배` : ''}`}
       </figcaption>
+      {stretched && <span className="caption" style={{ visibility: roomDoodle.shown ? 'visible' : 'hidden' }}>
+        방 비율과 달라 낙서를 후보 전체에 맞춰 늘렸습니다.
+      </span>}
       <div
         ref={stage}
         className="mk-img-stage mk-image-fit"
@@ -92,6 +100,10 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
             onLoad={(e) => setSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])}
           />
         )}
+        {size && roomDoodle?.shown && <svg aria-hidden="true" className="mk-room-doodle-overlay" width={Math.round(size[0] * scale)}
+          height={Math.round(size[1] * scale)} viewBox={`0 0 ${roomDoodle.doodle.size.join(' ')}`} preserveAspectRatio="none">
+          <RoomDoodleOverlay doodle={roomDoodle.doodle} showDoodle />
+        </svg>}
         {size && diagnostic && showProblems && <svg aria-label="알파 문제 위치" className="mk-diagnostic-overlay" width={Math.round(size[0] * scale)} height={Math.round(size[1] * scale)} viewBox={`0 0 ${size[0]} ${size[1]}`}><path d={diagnostic.path} fill="#ff5454" fillOpacity="0.85" /></svg>}
       </div>
       {diagnostic && <div className="mk-diagnostic">

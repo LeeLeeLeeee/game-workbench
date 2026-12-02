@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import type { PropGlowSettings } from '../../../shared/maker/prop'
+import type { RoomDoodleDraft } from '../../../shared/maker/roomDoodle'
 import type { Point } from '../../../shared/maker/projection'
 import { kindOf, type ReadyAssetKind } from '../../../shared/maker/kinds'
 import type { FixEdits } from '../../../shared/maker/files'
@@ -23,6 +24,7 @@ export interface FinalOutputProps<K extends ReadyAssetKind = ReadyAssetKind> {
   edits: FixEdits | null
   onEdits: (edits: FixEdits | null) => void
   onFinishedPropLight?: (glow: PropGlowSettings | null) => void
+  roomDoodle?: RoomDoodleDraft
 }
 
 function readGrip(value: unknown, size: number): Point | null {

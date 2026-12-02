@@ -1,8 +1,21 @@
 // T7 re-review P3-3: one 바탕 재질 빼기 reads each prop's files once, however often the map places it.
 import { afterEach, expect, it, vi } from 'vitest'
-import { previewWithoutBackground } from '../../src/renderer/assets/maker/mapBackdrop'
+import { previewWithoutBackground, readPropMetadata } from '../../src/renderer/assets/maker/mapBackdrop'
 
 afterEach(() => { vi.unstubAllGlobals() })
+
+it('reads each valid footprint without reading pictures or requiring an anchor', async () => {
+  const makerJson = vi.fn(async (_game: string, name: string) => {
+    if (name === 'missing') throw new Error('missing prop.json')
+    return { footprint: name === 'cart' ? [2, 1] : [1.5, 0] }
+  })
+  const makerImage = vi.fn()
+  vi.stubGlobal('window', { wb: { makerJson, makerImage } })
+  const props = await readPropMetadata('g', ['cart', 'bad', 'missing', 'cart'])
+  expect([...props]).toEqual([['cart', { footprint: [2, 1], anchor: null }]])
+  expect(makerJson).toHaveBeenCalledTimes(3)
+  expect(makerImage).not.toHaveBeenCalled()
+})
 
 it('reads a prop placed many times once', async () => {
   const png = 'data:image/png;base64,AAAA'
