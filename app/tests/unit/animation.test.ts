@@ -150,6 +150,19 @@ it('copies attachment snapshots into a partial request and preserves its baselin
   expectCopies(join(retriedDir, '.baseline'))
 })
 
+it('keeps the approved attachment hashes outside the working request and rejects a deleted entry', () => {
+  const made = createAnimation(game, asset, { ...base, attachments: { userPoses: registeredPoses(), path: savedBodyPath() } })
+  if (!made.ok) throw new Error(made.message)
+  const job = jobs().find((job) => job.spec.id === made.id)!
+  const dir = join(game, job.dir)
+  const approved = JSON.parse(readFileSync(`${dir}.attachments.json`, 'utf8'))
+  expect(approved).toEqual({ version: 1, id: made.id, attachments: job.spec.attachments })
+  const { userPoses, ...remaining } = job.spec.attachments!
+  expect(userPoses?.sha256).toBe(sha(readFileSync(join(dir, 'user-poses.json'))))
+  writeFileSync(join(dir, 'request.json'), JSON.stringify({ ...job.spec, attachments: remaining }))
+  expect(() => animationRunLaunch(game, asset, made.id, '/repo')).toThrow(/user-poses\.json/)
+})
+
 it('restores text from a changed frame but refuses to send the old revision', () => {
   const { dir, spec } = result()
   const view = openAnimationMarkup(game, asset, spec.id, 1)

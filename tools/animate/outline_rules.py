@@ -120,12 +120,15 @@ class Rig:
                  'pos': [int(round(v)) - r for v, r in zip(self.pivot[n], self.shape(f'{n}.base')['ref'])]}
                 for n in self.layer if n in self.pivot]
 
+    def draw_order(self, parts):
+        return sorted(parts, key=lambda q: (self.layer[q['part']] + q.get('z', 0), q.get('z', 0)))
+
     def compose(self, parts):
         w, h = self.canvas
         sym = np.full((h, w), '.', dtype='<U1')
         idx = np.full((h, w), -1, int)
         placed = []
-        for q in sorted(parts, key=lambda q: (self.layer[q['part']] + q.get('z', 0), q.get('z', 0))):
+        for q in self.draw_order(parts):
             key = f"{q['part']}.{q['variant']}"
             grid = self.shape(key)['grid']
             x0, y0 = q['pos']

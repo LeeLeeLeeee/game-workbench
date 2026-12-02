@@ -15,7 +15,7 @@ from model_review import run_review_command
 
 from .frame_import import figure_box
 from .markup import read_markup_masks
-from .request import digest, made_spec, metrics, registered_original, status, write_json
+from .request import digest, made_spec, metrics, registered_original, status, verify_attachment_approval, write_json
 from .rig_ops import outline_standard, rig_char, rig_plan_file, rig_tag, RIG_ROOT
 from .user_poses import attachment, check_built_poses, compare_fixed_frame, overlay_data, rig_digest, validate_path, validate_plan
 
@@ -345,6 +345,7 @@ def review_fixed_poses(folder, spec, images, record, rig_frames, masks=None):
 
 
 def review(folder, spec, notes, verdict, open_items):
+    verify_attachment_approval(folder, spec)
     note_file = notes if notes.is_absolute() else folder / notes
     text = note_file.read_text(encoding="utf-8").strip()
     if len(text) < 20:

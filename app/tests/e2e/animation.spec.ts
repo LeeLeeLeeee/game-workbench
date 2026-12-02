@@ -470,9 +470,11 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await editSeventh.uncheck()
   await expect(attached).toHaveText('프레임 시간 조정: 3번 150ms, 6번 120ms')
   await row('hit').focus()
-  const before = readdirSync(join(animations, readdirSync(animations)[0])).length
+  const assetRoot = join(animations, readdirSync(animations)[0])
+  const requestCount = () => readdirSync(assetRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory()).length
+  const before = requestCount()
   await page.keyboard.press('r')
-  await expect.poll(() => readdirSync(join(animations, readdirSync(animations)[0])).length).toBe(before + 1)
+  await expect.poll(requestCount).toBe(before + 1)
   // The new request carries the reason written (U1 review).
   const old = dirOf(ids.get('hit')!)
   await expect.poll(() => existsSync(join(old, 'superseded.json'))).toBe(true)

@@ -880,6 +880,8 @@ def main():
     ap.add_argument('--keep', default='')
     ap.add_argument('--ms', type=int, default=100)
     ap.add_argument('--loop', action='store_true')
+    ap.add_argument('--fixed-frames', default='', help='app-approved frames whose transitions retain ground checks')
+    ap.add_argument('--fixed-contact', type=json.loads, help='travel and loop from a previously reported fixed-pose conflict')
     ap.add_argument('--built', help='partrig data folder the frames were drawn on (compare cells with the rig as built)')
     ap.add_argument('--palette', help='the .gpl of that partrig character (with --built)')
     ap.add_argument('--profile', choices=sorted(PROFILES), default='repaint',
@@ -899,6 +901,15 @@ def main():
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     fails, warns = check_plan(plan, loop, data.get('hit'))
+    contact = {'travel': plan.travel, 'loop': loop}
+    fixed_contact = a.fixed_contact or contact
+    if a.fixed_frames and plan.rig['ground_y'] is not None and (plan.ground is None or fixed_contact != contact):
+        fixed = {int(frame) for frame in a.fixed_frames.split(',')}
+        grounded = Plan(a.rig, {**data, 'ground': None, 'travel': fixed_contact['travel']})
+        ground_fails, _ = check_plan(grounded, fixed_contact['loop'], data.get('hit'))
+        for issue in ground_fails:
+            if issue['rule'] in ('contact', 'weight', 'arc') and fixed.issuperset(issue['transition']) and issue not in fails:
+                fails.append(issue)
     warns += check_visible(plan, keep, rgba(a.original))   # an alert: hiding a feature for a moment can be right
     result = {'version': 1, 'frames': len(plan.frames), 'ground': plan.ground, 'travel': plan.travel, 'loop': loop,
               'standTop': plan.stand_top, 'height': plan.height, 'ms': ms,

@@ -161,6 +161,8 @@ export interface AnimationSpec extends AnimationRequest {
   /** The only frames to revise, numbered from 1. Omitted for a whole motion. */
   targetFrames?: number[]
   attachments?: AnimationAttachmentFiles
+  /** This request has an app-owned attachment record beside its working directory. */
+  attachmentsApproved?: true
   /** The registered asset's part rig was copied to rig/ (clip.py pose can pose it), and its body. */
   rig?: boolean
   body?: BodyKind | null

@@ -11,7 +11,7 @@ from _common.animation_scope import BASELINE, target_frames
 
 from . import TOOLS
 from .dependencies import Image, np, quality
-from .request import digest, fresh_draft, made_spec, registered_original, status, write_json
+from .request import digest, fresh_draft, made_spec, registered_original, status, verify_attachment_approval, write_json
 from .scope import apply_frames, baseline, reject_restart, require_frames, source_record
 from .user_poses import fixed_poses, record_conflict, validate_plan
 
@@ -35,7 +35,7 @@ def rig_keep(folder, spec):
     return [c for _, c in quality.keep_colours(made["criteria"].get("mustKeep", []))] if made else []
 
 
-def rig_check(folder, spec, plan_file, out, frames=None, built=None):
+def rig_check(folder, spec, plan_file, out, frames=None, built=None, *, fixed_frames=(), contact=None):
     """motion_check.py (tools/animate/PART_RIG.md) on this request: the request's rig/, the registered original and the
     make's 꼭 남길 colours. {pass, fails, warnings, feedback, sheet}. Built frames leave the outline counts out: rigbuild
     holds them to the 외곽선 기준 (outline_rules.py)."""
@@ -50,6 +50,10 @@ def rig_check(folder, spec, plan_file, out, frames=None, built=None):
         cmd += ["--frames", str(frames)]
     if built:
         cmd += ["--built", str(built[0]), "--palette", str(built[1]), "--outline-standard"]
+    if len(fixed_frames) >= 2:
+        cmd += ["--fixed-frames", ",".join(map(str, sorted(fixed_frames)))]
+        if contact is not None:
+            cmd += ["--fixed-contact", json.dumps(contact)]
     run = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
     report = out / "check.json"
     if not report.is_file():
@@ -57,6 +61,7 @@ def rig_check(folder, spec, plan_file, out, frames=None, built=None):
     r = json.loads(report.read_text(encoding="utf-8"))
     return {"pass": r["pass"], "failRules": sorted({x["rule"] for x in r["fails"]}),
             "fails": [x["text"] for x in r["fails"]], "failures": r["fails"], "warnings": [x["text"] for x in r["warnings"]],
+            "contact": {"travel": r["travel"], "loop": r["loop"]},
             "feedback": str((out / "feedback.md").relative_to(folder)), "sheet": str((out / "sheet.png").relative_to(folder))}
 
 
@@ -104,6 +109,7 @@ def pose_geometry(pose):
 
 
 def rig_plan_file(folder, spec, file):
+    verify_attachment_approval(folder, spec)
     path = Path(file) if Path(file).is_absolute() else folder / file
     data = json.loads(path.read_text(encoding="utf-8"))
     poses = data.get("poses") if isinstance(data, dict) else None
@@ -133,14 +139,27 @@ def rig_plan(folder, spec, file):
 
 
 def check_rig_plan(folder, spec, path, fixed):
-    report = rig_check(folder, spec, path, folder / "plan-check")
-    conflict = record_conflict(folder, fixed, report["failures"])
+    out = folder / "plan-check"
+    try:
+        previous = read_json(folder / "status.json")
+    except (FileNotFoundError, ValueError):
+        previous = None
+    retrying_conflict = isinstance(previous, dict) and previous.get("cause") == "pose-conflict"
+    contact = previous.get("poseContact") if retrying_conflict else None
+    if retrying_conflict and contact is None:
+        # Earlier versions left these settings only in the plan check report.
+        try:
+            last_check = read_json(out / "check.json")
+            contact = {"travel": last_check["travel"], "loop": last_check["loop"]}
+        except (FileNotFoundError, ValueError, KeyError, TypeError):
+            pass
+    report = rig_check(folder, spec, path, out, fixed_frames=fixed, contact=contact)
+    current_contact = report.pop("contact")
+    conflict = record_conflict(folder, fixed, report["failures"], contact or current_contact)
     if conflict:
         report["poseConflict"] = conflict
-    elif report["pass"]:
-        previous = folder / "status.json"
-        if previous.is_file() and read_json(previous).get("cause") == "pose-conflict":
-            status(folder, "working", "고정 자세의 전환 검사를 통과했습니다.", resolve_pose_conflict=True)
+    elif report["pass"] and retrying_conflict:
+        status(folder, "working", "고정 자세의 전환 검사를 통과했습니다.", resolve_pose_conflict=True)
     return report
 
 

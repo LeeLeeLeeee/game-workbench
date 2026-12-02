@@ -32,6 +32,29 @@ def write_json(file, data):
             temp.unlink(missing_ok=True)
 
 
+def verify_attachment_approval(folder, spec):
+    """Check the app's attachment record beside (and outside) the agent's working directory."""
+    file = folder.with_name(f"{folder.name}.attachments.json")
+    working = spec.get("attachments", {})
+    if not isinstance(working, dict) or file.is_symlink():
+        raise ValueError("앱이 확정한 첨부 기록 형식이 올바르지 않습니다.")
+    try:
+        approved = json.loads(file.read_bytes())
+    except FileNotFoundError:
+        if spec.get("attachmentsApproved"):
+            raise ValueError("앱이 확정한 첨부 기록을 찾을 수 없습니다.") from None
+        if not working.get("userPoses") and (folder / "user-poses.json").exists():
+            raise ValueError("request.json에 user-poses.json 첨부 정보가 없습니다.") from None
+        return
+    if (not isinstance(approved, dict) or approved.get("version") != 1 or approved.get("id") != folder.name
+            or not isinstance(approved.get("attachments"), dict)):
+        raise ValueError("앱이 확정한 첨부 기록 형식이 올바르지 않습니다.")
+    saved = approved["attachments"]
+    for key, name in (("userPoses", "user-poses.json"), ("path", "path.json"), ("markup", "표시")):
+        if saved.get(key) != working.get(key):
+            raise ValueError(f"request.json의 {name} 첨부 정보가 앱에서 확정한 기록과 다릅니다.")
+
+
 def status(folder, state, message, *, cause=None, resolve_pose_conflict=False, **details):
     try:
         previous = json.loads((folder / "status.json").read_bytes())

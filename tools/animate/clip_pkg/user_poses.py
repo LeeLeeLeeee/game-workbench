@@ -124,13 +124,13 @@ def validate_path(folder, spec, durations):
         raise ValueError("경로를 붙인 컷의 간격이 바뀌었습니다. path.json의 간격으로 되돌리거나 앱에서 경로를 다시 맞춰 주세요.")
 
 
-def record_conflict(folder, fixed, failures):
+def record_conflict(folder, fixed, failures, contact):
     for failure in failures:
         frames = failure.get("transition", [])
         if len(frames) >= 2 and all(n in fixed for n in frames):
             reason = failure["text"]
             conflict = {"frames": frames, "reason": reason}
-            status(folder, "failed", reason, cause="pose-conflict", poseConflict=conflict)
+            status(folder, "failed", reason, cause="pose-conflict", poseConflict=conflict, poseContact=contact)
             return conflict
     return None
 
@@ -165,13 +165,14 @@ def check_built_poses(folder, plan, assembled, fixed):
         parts = built_frames[frame - 1]
         if sorted(part["part"] for part in parts) != sorted(order):
             raise ValueError(f"{frame}번 고정 컷의 부위 목록이 바뀌었습니다. rigbuild를 다시 실행하세요.")
+        if [part["part"] for part in assembled.draw_order(parts)] != drawn:
+            raise ValueError(f"{frame}번 고정 컷의 부위 그리기 순서가 바뀌었습니다. rigbuild를 다시 실행하세요.")
         for part in parts:
             name = part["part"]
             angle, at = world[slots[name]["bone"]]
             ref = assembled.shape(f"{name}.{part['variant']}")["ref"]
             pos = (np.round(at).astype(int) - ref).tolist()
-            if (part["variant"] != vname(fixed_angle(angle)) or part["pos"] != pos
-                    or part.get("z", 0) != drawn.index(name) - order.index(name)):
+            if part["variant"] != vname(fixed_angle(angle)) or part["pos"] != pos:
                 raise ValueError(f"{frame}번 고정 컷의 {name} 부위 배치가 바뀌었습니다. rigbuild를 다시 실행하세요.")
 
 

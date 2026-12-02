@@ -794,6 +794,25 @@ sprite:saveAs(app.params.file)
         clip_request.status(self.folder, "working", "에이전트가 제작 중입니다.")
         clip_request.status(self.folder, "failed", "다른 실패")
         self.assertEqual(json.loads((self.folder / "status.json").read_bytes()), status)
+        # Before this fix the plan report carried the original contact settings, but status did not.
+        clip.write_json(self.folder / "status.json", {k: v for k, v in status.items() if k != "poseContact"})
+        clip.write_json(plan_file, {**plan, "ground": "none", "travel": -6})
+        try:
+            with self.subTest(legacy_conflict=True):
+                self.assertFalse(clip.rig_plan(self.folder, spec, plan_file.name)["pass"])
+        finally:
+            clip.write_json(self.folder / "status.json", status)
+            clip.write_json(plan_file, plan)
+        for override in ({"ground": "none"}, {"ground": "none", "travel": -6}):
+            with self.subTest(override=override):
+                clip.write_json(plan_file, {**plan, **override})
+                try:
+                    retest = clip.rig_plan(self.folder, spec, plan_file.name)
+                    self.assertFalse(retest["pass"])
+                    self.assertEqual(retest["poseConflict"]["frames"], [2, 3])
+                    self.assertEqual(json.loads((self.folder / "status.json").read_bytes())["cause"], "pose-conflict")
+                finally:
+                    clip.write_json(plan_file, plan)
         with self.assertRaisesRegex(ValueError, "꼭 고칠 곳"):
             clip.rig_build(self.folder, spec, plan_file.name, False)
         for point in shifted:
@@ -813,6 +832,51 @@ sprite:saveAs(app.params.file)
 
         draft = self.folder / "draft.aseprite"
         durations, images = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
+
+        with self.subTest(review="the working request cannot drop fixed poses"):
+            # The app keeps its approved hashes outside the directory sent to the agent.
+            approval = self.folder.with_name(f"{self.folder.name}.attachments.json")
+            clip.write_json(approval, {"version": 1, "id": self.folder.name, "attachments": spec["attachments"]})
+            edited_spec = {**spec, "attachments": {"path": spec["attachments"]["path"]}}
+            clip.write_json(self.folder / "request.json", edited_spec)
+            try:
+                for name, check in (
+                    ("rigplan", lambda: clip.rig_plan(self.folder, edited_spec, plan_file.name)),
+                    ("rigbuild", lambda: clip.rig_build(self.folder, edited_spec, plan_file.name, False)),
+                    ("review", lambda: clip.review(self.folder, edited_spec, notes, "draft", ["시험용 동작"])),
+                ):
+                    with self.subTest(command=name), self.assertRaisesRegex(ValueError, r"user-poses\.json"):
+                        check()
+            finally:
+                approval.unlink()
+                clip.write_json(self.folder / "request.json", spec)
+
+        with self.subTest(review="re-exporting with reversed base layers changes the fixed drawing order"):
+            from outline_rules import Rig
+
+            data_dir = self.folder / "parts-rig" / spec["asset"]
+            layer_file = data_dir / "parts" / "parts.json"
+            original_layers = layer_file.read_bytes()
+            original_draft = draft.read_bytes()
+            layers = json.loads(original_layers)
+            for layer in layers["layers"]:
+                layer["layer"] = len(layers["layers"]) + 1 - layer["layer"]
+            clip.write_json(layer_file, layers)
+            try:
+                reversed_rig = Rig(data_dir, rig, spec["motion"])
+                redrawn = [Image.fromarray(reversed_rig.render(reversed_rig.compose(parts))) for parts in reversed_rig.frames()]
+                self.assertNotEqual(images[1].tobytes(), redrawn[1].tobytes())
+                pngs = [self.folder / f"reordered-{i}.png" for i in range(len(redrawn))]
+                for png, image in zip(pngs, redrawn):
+                    image.save(png)
+                draft.unlink()
+                clip.aseprite_io.build_animation(draft, pngs, spec["source"]["palette"], durations)
+                with self.assertRaisesRegex(ValueError, "고정 컷.*그리기 순서"):
+                    clip.review(self.folder, spec, notes, "draft", ["시험용 동작"])
+            finally:
+                layer_file.write_bytes(original_layers)
+                draft.write_bytes(original_draft)
+
         snapshot, markup, _ = write_markup_snapshot(self.folder, 2, images[1], (0, 0))
         color = (*bytes.fromhex(spec["source"]["palette"][0][1:]), 255)
 

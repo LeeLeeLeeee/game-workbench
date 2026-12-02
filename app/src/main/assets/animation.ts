@@ -3,6 +3,7 @@ import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, read
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { PNG } from 'pngjs'
 import { agentLiveness, type AgentRunView } from '../../shared/agents'
 import type { AnimationAttachmentFiles, AnimationAttachments, AnimationCreateRequest, AnimationMarkupRef, AnimationPathAttachment,
@@ -30,6 +31,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const failure = (error: unknown): AnimationResult => ({ ok: false, message: error instanceof Error ? error.message : String(error) })
 const attachmentJson = { userPoses: 'user-poses.json', path: 'path.json' } as const
 const attachmentKinds = ['userPoses', 'path'] as const
+const approvalPath = (dir: string): string => dir + '.attachments.json'
 const digest = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v)
 
 function safe(game: string, path: string): string {
@@ -76,6 +78,7 @@ function specAt(dir: string): AnimationSpec {
       !validNumber(s.frameWidth, 1, 1024) || !validNumber(s.frameHeight, 1, 1024) ||
       !validNumber(s.frameCount, 2, 16) || !validNumber(s.durationMs, 20, 60000) ||
       (s.targetFrames !== undefined && !validTargetFrames(s.targetFrames, s.frameCount)) ||
+      (s.attachmentsApproved !== undefined && s.attachmentsApproved !== true) ||
       (s.attachments !== undefined && !validAttachmentFiles(s.attachments, s.frameCount)) ||
       !isRecord(s.source) || typeof s.source.file !== 'string' || typeof s.source.sha256 !== 'string' ||
       typeof s.source.layout !== 'string' || typeof s.source.paletteSha256 !== 'string' ||
@@ -112,6 +115,27 @@ function validAttachmentFiles(files: unknown, count: number): files is Animation
     const file = files[kind]
     return file === undefined || (isRecord(file) && digest(file.sha256) && (kind !== 'userPoses' || digest(file.rigSha256)))
   })
+}
+
+function verifyAttachmentApproval(dir: string, spec: AnimationSpec): void {
+  const file = approvalPath(dir)
+  if (!existsSync(file)) {
+    if (spec.attachmentsApproved) throw new Error('앱이 확정한 첨부 기록을 찾을 수 없습니다.')
+    if (!spec.attachments?.userPoses && existsSync(join(dir, attachmentJson.userPoses))) {
+      throw new Error('request.json에 user-poses.json 첨부 정보가 없습니다.')
+    }
+    return
+  }
+  if (!lstatSync(file).isFile()) throw new Error('앱이 확정한 첨부 기록 형식이 올바르지 않습니다.')
+  const approved = json(file)
+  if (!isRecord(approved) || approved.version !== 1 || approved.id !== spec.id ||
+      !validAttachmentFiles(approved.attachments, spec.frameCount)) throw new Error('앱이 확정한 첨부 기록 형식이 올바르지 않습니다.')
+  const names = { ...attachmentJson, markup: '표시' } as const
+  for (const key of [...attachmentKinds, 'markup'] as const) {
+    if (!isDeepStrictEqual(approved.attachments[key], spec.attachments?.[key])) {
+      throw new Error(`request.json의 ${names[key]} 첨부 정보가 앱에서 확정한 기록과 다릅니다.`)
+    }
+  }
 }
 
 const markupPath = (ref: AnimationMarkupRef): string => join('.markup', ref.id, `rev-${ref.revision}`)
@@ -425,12 +449,17 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
       writeFileSync(join(dir, 'reference.png'), PNG.sync.write(reference))
       const files = saveAttachments(game, dir, spec, sourceDir, parent, attachments, reference, marked)
       if (files) spec.attachments = files
+      spec.attachmentsApproved = true
+      writeJsonAtomic(approvalPath(dir), { version: 1, id, attachments: files ?? {} })
       writeJsonAtomic(join(dir, 'request.json'), spec)
       writeFileSync(join(dir, 'request.md'), prompt(spec, dir))
       return { ok: true, id }
     })
   } catch (error) {
-    if (dir) rmSync(dir, { recursive: true, force: true })
+    if (dir) {
+      rmSync(approvalPath(dir), { force: true })
+      rmSync(dir, { recursive: true, force: true })
+    }
     return failure(error)
   }
 }
@@ -483,6 +512,7 @@ function planStyle(dir: string): string | null {
 }
 
 function reviewedSource(game: string, dir: string, s: AnimationSpec) {
+  verifyAttachmentApproval(dir, s)
   const result = json(join(dir, 'result.json'))
   const pngFile = assetFile(game, join(dir, 'sheet.png'))
   const aseFile = assetFile(game, join(dir, 'draft.aseprite'))
@@ -571,6 +601,7 @@ export function animationRunLaunch(game: string, asset: string, id: string, repo
   const dir = directory(game, asset, id)
   const spec = specAt(dir)
   if (spec.asset !== asset || spec.id !== id) throw new Error('요청 소유자가 다릅니다.')
+  verifyAttachmentApproval(dir, spec)
   if (existsSync(join(dir, 'published.json'))) throw new Error('이미 등록한 동작입니다.')
   if (existsSync(join(dir, 'superseded.json'))) throw new Error('새 수정 요청으로 대체했습니다. 최신 요청을 실행하세요.')
   const status = animationStatus(join(dir, 'status.json'))
@@ -1108,6 +1139,7 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
   try {
     const oldDir = directory(game, asset, id)
     const spec = ownedSpec(oldDir, asset, id)
+    verifyAttachmentApproval(oldDir, spec)
     if (options !== undefined && (options === null || typeof options !== 'object')) throw new Error('수정할 프레임 번호를 확인해 주세요.')
     const requestedFrames = Array.isArray(options) ? options : options?.targetFrames
     const attachments = Array.isArray(options) ? undefined : options?.attachments
@@ -1179,6 +1211,7 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
       }
       writeJsonAtomic(join(oldDir, 'superseded.json'), { id: next.id })
     } catch (error) {
+      rmSync(approvalPath(nextDir), { force: true })
       rmSync(nextDir, { recursive: true, force: true })
       throw error
     }
