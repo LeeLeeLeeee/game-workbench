@@ -76,6 +76,11 @@ export interface MaterialRecoveryChoice {
   use: 'current' | 'original' | 'archive'
 }
 
+export interface RegistrationFileChoices {
+  token: string
+  files: { path: string; keep: boolean; replace: boolean; removes?: true }[]
+}
+
 export interface MaterialRegistrationPreview {
   characterMotions?: string[]
   partMotionNotice?: string
@@ -91,6 +96,7 @@ export interface MaterialRegistrationPreview {
   replacesEditedRoomMap?: true
   replacesReferencedPose?: true
   backups?: MakerRegistrationBackup[]
+  fileChoices?: RegistrationFileChoices
   choicePaths?: string[]
   keepApproval?: string
   keepProblem?: string

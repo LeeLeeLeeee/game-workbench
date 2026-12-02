@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import type { FixEdits } from '../../../shared/maker/files'
 import { canRetryTouch, confirmationReason, TOUCH_RETRY_LABEL } from '../../../shared/maker/job'
 import { AUTO_RUN_LIMIT, autoRunNotice, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentId } from '../../../shared/agents'
-import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages, type RegistrationSearchAction, type RegistrationSearchResult } from '../../../shared/contracts/maker'
+import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages, type RegistrationFileChoices, type RegistrationSearchAction, type RegistrationSearchResult } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
 import { currentStage, failureRedoStep, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
@@ -121,6 +121,32 @@ function RegistrationPictures({ gameId, char, path, approval }: { gameId: string
   </>
 }
 
+export function RegistrationFileChoiceForm({ review, disabled, onApprove }: {
+  review: RegistrationFileChoices
+  disabled: boolean
+  onApprove: (approval: string) => void
+}) {
+  const [files, setFiles] = useState<Record<string, string>>({})
+  return <fieldset disabled={disabled}>
+    <legend>게임 파일 처리 선택</legend>
+    <ul>{review.files.map(({ path, keep, replace, removes }) => <li key={path}>
+      <label>
+        <code>{path}</code>{' '}
+        <select value={files[path] ?? ''} onChange={event => {
+          const decision = event.target.value
+          setFiles(previous => ({ ...previous, [path]: decision }))
+        }}>
+          <option value="">선택하세요</option>
+          <option value="keep" disabled={!keep}>지금 게임 파일 유지</option>
+          <option value="replace" disabled={!replace}>{removes ? '게임 파일 보관 후 삭제' : '다음부터 제작본으로 교체'}</option>
+        </select>
+      </label>
+    </li>)}</ul>
+    <Button variant="primary" disabled={disabled || review.files.some(({ path }) => !files[path])}
+      onClick={() => onApprove(JSON.stringify({ token: review.token, files }))}>선택대로 게임에 다시 넣기</Button>
+  </fieldset>
+}
+
 export function Progress({ gameId, view, onChanged, onRequests, registered: alreadyRegistered, onRegistered, onRegistrationReceipt, layout, onDecided, onRequested, onOpenAsset, onNewAssetName, onOpenMaterial, onPlacementPaint, frame, run: runOptions = {} }: ProgressProps) {
   const { autoContinue = false, queued = null, onOpenSettings, blocked = null } = runOptions
   const { job, registration } = view
@@ -134,6 +160,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const journal = recovery?.journal
   const registrationBlocked = registration?.state === 'blocked'
   const firstRoomPublish = registration?.nextAction === 'publish-room-in-editor'
+  const fileChoices = registration?.fileChoices
   const choicePaths = registration?.choicePaths
   const needsChoice = !!choicePaths?.length
   const otherRegistrationPaths = registration && needsChoice
@@ -695,11 +722,12 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const confirmLabel = lastGate ? (basis ? '확정(게임에는 넣지 못함)' : '확정하고 게임에 넣기') : `${terrainView ? step.label : active.label} 확정`
   const backdropViews = OUTPUT_BACKDROPS[job.kind] ? { value: backdrop, set: setBackdrop } : null
   const summary = checkSummary((earlierConversion && conversion ? conversion : step).checks, job.kind)
-  const showRegistration = !terrainView && active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && !needsChoice
+  const showRegistration = !terrainView && active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && !needsChoice && !fileChoices
   const showMigrationNotice = showRegistration && registration?.state === 'migrate'
   const status = basisBlocked && active.id === 'complete'
     ? { word: '확정했지만 게임에 넣지 못했습니다', live: true, wrap: true }
     : materialChanges.length ? { word: roomMaterialNotice(materialChanges), live: true, wrap: true }
+    : fileChoices ? { word: '게임 파일을 경로마다 확인하세요.', live: true, wrap: true }
     : needsChoice && !registrationBlocked && migratedAsset === assetKey
     ? { word: '등록 기록을 옮겼습니다', live: true, wrap: true,
       rest: (choicePaths.some(path => path.endsWith('.png')) ? '새 그림은' : onlyEditorChoices ? '새 편집본은' : '새 제작 파일은')
@@ -902,6 +930,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
               <RegistrationPictures key={JSON.stringify([gameId, view.char, file.path, pictureApproval])}
                 gameId={gameId} char={view.char} path={file.path} approval={pictureApproval} />}
           </li>)}</ul>}
+        {fileChoices && <RegistrationFileChoiceForm key={fileChoices.token} review={fileChoices}
+          disabled={busy || frozen || !!view.stale} onApprove={registerWithApproval} />}
         {needsChoice && <div role="group" aria-label="게임 파일 처리 선택">
           {onlyEditorChoices && <>
             <p className="caption">유지하면 새 PNG가 게임에 들어가도 기존 편집본은 남습니다. 그 편집본에서 다시 내보내면 새 PNG를 덮어쓸 수 있습니다.</p>

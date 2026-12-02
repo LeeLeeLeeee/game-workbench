@@ -2,7 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -139,6 +139,23 @@ test('opens a version 4 room in read-only mode without rewriting the game map', 
   expect(saved).toMatchObject({ ok: false, message: expect.stringContaining('지원하지 않는 맵 형식(4판)'), draft: '' })
   expect(readFileSync(mapPath)).toEqual(bytes)
   expect(existsSync(placementPath(game, legacyRoom))).toBe(false)
+})
+
+test('reports a failed room compatibility check and retries it', async () => {
+  await openLegacy()
+  await app!.evaluate(({ ipcMain }, channel) => {
+    let attempts = 0
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, () => {
+      if (++attempts === 1) throw new Error('compatibility unavailable')
+      return { maps: [] }
+    })
+  }, IPC.makerMapCompatibility)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  const alert = room().getByRole('alert').filter({ hasText: '방 호환성을 읽을 수 없습니다.' })
+  await expect(alert).toContainText('compatibility unavailable')
+  await room().getByRole('button', { name: '호환성 다시 확인' }).click()
+  await expect(alert).toHaveCount(0)
 })
 
 test('compares a placed character with the game height and saves pixel-friendly scales', async ({}, testInfo) => {
@@ -528,6 +545,10 @@ test('opens the latest layout from a republish conflict', async () => {
 test('keeps or backs up a room map edited in the game before republishing', async () => {
   copyWallRoom(appDir, game, true)
   const name = 'edited_game_room'
+  const sourcePath = join(registeredRoomPath(game, wallRoom), 'map.json')
+  const source = JSON.parse(readFileSync(sourcePath, 'utf8')) as EditableMap
+  source.terrains.push({ id: 'moss', name: '이끼', color: '#537638', pass: 'walk' })
+  writeFileSync(sourcePath, JSON.stringify(source))
   expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
   await restart()
   await card('make', name).click()
@@ -544,12 +565,17 @@ test('keeps or backs up a room map edited in the game before republishing', asyn
   const gameFiles = ['map.json', 'map-ground.png', 'map-preview.png'].map(file => join(installed, file))
   const record = join(game, 'art/make', name, 'registered-v2.json')
   const installedBefore = [...gameFiles, record].map(path => readFileSync(path))
+  const mapInode = statSync(mapPath).ino
 
   await list()
   await card('make', name).or(card('registered', name)).click()
   const roomTab = page.getByRole('tab', { name: '방 편집', exact: true })
   await expect(roomTab.or(roomCanvas()).first()).toBeVisible()
   if (await roomTab.isVisible()) await roomTab.click()
+  await roomButton('지형').click()
+  await roomButton('이끼').click()
+  await wallClick([3, 2])
+  await expect.poll(() => readPlacement(game, name).terrain[2][3]).toBe('moss')
   await roomButton('통행').click()
   await roomButton('막힘').click()
   await wallClick([2, 2])
@@ -559,24 +585,36 @@ test('keeps or backs up a room map edited in the game before republishing', asyn
   await republish().click()
   await republishDialog().getByRole('button', { name: '확인하고 다시 넣기' }).click()
   await expect(preview).toContainText('map.json')
-  const keep = preview.getByRole('button', { name: '게임 파일 유지', exact: true })
-  await expect(keep).toBeVisible({ timeout: 5000 })
-  await keep.click()
-  await expect(preview).toHaveCount(0)
-  await expect(republish()).toBeFocused()
+  const choice = preview.getByRole('combobox', { name: 'map.json', exact: true })
+  const approve = preview.getByRole('button', { name: '선택대로 게임에 다시 넣기', exact: true })
+  await expect(approve).toBeDisabled()
   expect([...gameFiles, record].map(path => readFileSync(path))).toEqual(installedBefore)
+  await choice.selectOption('keep')
+  await approve.click()
+  await expect(preview).toHaveCount(0)
+  expect(readFileSync(mapPath, 'utf8')).toBe(editedBytes)
+  expect(statSync(mapPath).ino).toBe(mapInode)
+  expect(readFileSync(join(installed, 'map-ground.png'))).not.toEqual(installedBefore[1])
+  expect(readFileSync(record)).not.toEqual(installedBefore.at(-1))
   expect(readFileSync(placementPath(game, name))).toEqual(working)
 
+  external.exits.push({ id: 'another_door', cell: [5, 5] })
+  const editedAgain = JSON.stringify(external) + '\n'
+  writeFileSync(mapPath, editedAgain)
   await republish().click()
   await republishDialog().getByRole('button', { name: '확인하고 다시 넣기' }).click()
-  await preview.getByRole('button', { name: '게임 파일을 보관하고 다시 넣기', exact: true }).click()
+  await preview.getByRole('button', { name: '최신 방 다시 읽기' }).click()
+  await republish().click()
+  await republishDialog().getByRole('button', { name: '확인하고 다시 넣기' }).click()
+  await choice.selectOption('replace')
+  await approve.click()
   await expect(room().getByText('게임에 다시 넣었습니다', { exact: true })).toBeVisible()
   const published = JSON.parse(readFileSync(mapPath, 'utf8')) as EditableMap
   expect(published.pass[2][2]).toBe('#')
   expect(published.exits).toEqual([])
   const backups = room().getByRole('region', { name: '게임 원본 보관본' })
   const backup = await backups.locator('code').filter({ hasText: /^\.workbench\// }).innerText()
-  expect(readFileSync(join(game, backup), 'utf8')).toBe(editedBytes)
+  expect(readFileSync(join(game, backup), 'utf8')).toBe(editedAgain)
 })
 
 test('migrates a room registration without upgrading the working layout until editing', async () => {

@@ -7,6 +7,7 @@ import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { assetOverview } from '../../src/main/assets/overview'
 import { acknowledgeRoomResize, createRoom, importRoomPicture, keepRoomDraft, makeRoomScene, openRoom, publishRoom, saveRoom, viewRoom } from '../../src/main/maker/roomEditor'
+import { searchRegistration } from '../../src/main/assets/registrationSearch'
 import * as transfer from '../../src/main/assets/transfer'
 const { registrationPreview } = transfer
 import { finishMake } from '../../src/main/maker/finish'
@@ -742,13 +743,15 @@ it('shows missing room file repair before restoring the registered file', () => 
   expect(publishRoom(game, 'new_room', openRoom(game, 'new_room').revision)).toMatchObject({ ok: true })
 })
 
-it('reinstalls a missing registered room while preserving a copy outside the registration root', () => {
+it('reinstalls a missing registered room after searching the game, preserving a copy outside the game', async () => {
   const registered = registerNewRoom()
-  const moved = join(game, 'moved-room')
+  const moved = join(dirname(game), 'moved-room')
   renameSync(registered, moved)
   const before = filesUnder(moved)
   const room = openRoom(game, 'new_room')
   expect(room.registered).toBe(true)
+  expect(publishRoom(game, 'new_room', room.revision)).toMatchObject({ ok: false, registration: { nextAction: 'find-registration' } })
+  expect(await searchRegistration(game, 'new_room', 'start')).toMatchObject({ state: 'reinstall' })
   expect(registrationPreview(game, 'new_room')?.state).toBe('reinstall')
   expect(publishRoom(game, 'new_room', room.revision)).toMatchObject({ ok: true, room: { inGame: true } })
   expect(filesUnder(moved)).toEqual(before)

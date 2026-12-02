@@ -4,6 +4,7 @@ import { dirname } from 'node:path'
 import { PNG } from 'pngjs'
 import type { MakerRegistrationBackup } from '../../shared/types'
 import { sha256 } from '../infra/jsonStore'
+import { isMapPictureFile } from '../../shared/maker/map'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
 import {
@@ -37,6 +38,21 @@ const choiceOutputs = (kind: unknown, asset: string) => kind === 'character'
 
 const characterPartOutput = (kind: unknown, path: string) => kind === 'character' && safeRegistrationPath(path) &&
   /^06-parts\/(?:parts\/[^/]+\.json|layers\/[^/]+\.png)$/.test(path)
+
+// Keep this path/role policy in sync with tools/animate/clip_pkg/request.py.
+export function registrationChoicePath(kind: unknown, asset: string, path: string, role: unknown) {
+  if (role === 'editor') return choiceOutputs(kind, asset).includes(path) && path.endsWith('.aseprite')
+  if (role === 'part' || role === 'layer') {
+    return characterPartOutput(kind, path) && (role === 'part' ? path.startsWith('06-parts/parts/') : path.startsWith('06-parts/layers/'))
+  }
+  if (role !== 'output') return false
+  if (kind === 'character') return path === '기준그림.png'
+  if (kind === 'map') return mapRootOutputs.includes(path) || isMapPictureFile(path)
+  if (kind === 'material') return path === 'material.json' || path === 'tiles.png'
+  return !path.endsWith('.aseprite') && staticKindOutputs(kind, asset).includes(path)
+}
+
+export interface RetainedFileHashes { maker: string; game: string }
 
 export interface RegistrationMarker {
   version: 1
@@ -75,6 +91,7 @@ export interface RegistrationV2 extends Omit<RegistrationMarker, 'version'> {
   assetJsonFields: RegistrationField[]
   preservedLegacyPaths?: string[]
   roomMaterials?: RoomMaterialRevisions
+  retainedFileHashes?: Record<string, RetainedFileHashes>
   retainedMakerHashes?: Record<string, string>
   retainedGameHashes?: Record<string, string>
   preservedBackups?: { path: string; transactionId: string; index: number }[]
@@ -128,12 +145,20 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
   }
   if (raw.preservedBackups !== undefined) {
     const outputs = raw.kind === 'map' ? mapRootOutputs : choiceOutputs(raw.kind, asset)
-    if (!outputs.length || !Array.isArray(raw.preservedBackups) || raw.preservedBackups.some(file =>
-      !isRecord(file) || typeof file.path !== 'string' || (!outputs.includes(file.path) && !characterPartOutput(raw.kind, file.path)) ||
+    if (!Array.isArray(raw.preservedBackups) || raw.preservedBackups.some(file =>
+      !isRecord(file) || typeof file.path !== 'string' || (!outputs.includes(file.path) && !characterPartOutput(raw.kind, file.path) &&
+        !registrationChoicePath(raw.kind, asset, file.path, 'output')) ||
       !registrationId(file.transactionId) || typeof file.index !== 'number' || !Number.isSafeInteger(file.index) || file.index < 0)) {
       throw new Error('게임 원본 보관 위치를 읽을 수 없습니다.')
     }
   }
+  if (raw.retainedFileHashes !== undefined && (!isRecord(raw.retainedFileHashes) ||
+      Object.entries(raw.retainedFileHashes).some(([path, pair]) => {
+        const file = Object.hasOwn(files, path) ? files[path] : undefined
+        return !isRecord(file) || !registrationChoicePath(raw.kind, asset, path, file.role) ||
+          file.state !== 'active' || !isRecord(pair) || Object.keys(pair).length !== 2 ||
+          !validHash(pair.maker) || !validHash(pair.game)
+      }))) throw new Error('게임 파일의 제작본·게임본 유지 기록을 읽을 수 없습니다.')
   if (raw.retainedMakerHashes !== undefined) {
     const outputs = choiceOutputs(raw.kind, asset)
     if (!isRecord(raw.retainedMakerHashes) ||

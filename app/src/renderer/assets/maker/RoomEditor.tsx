@@ -18,7 +18,7 @@ import { RoomAssetList, RoomExitFields, RoomItemFields, RoomScale, roomAssetDrag
 import { defaultRoomLayers, isRoomLayerLocked, RoomLayers } from './RoomLayers'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
 import { RoomPictureBitmap, RoomPictureFields, roomPictureRect } from './RoomPictures'
-import { RegistrationFinder } from './Progress'
+import { RegistrationFileChoiceForm, RegistrationFinder } from './Progress'
 import { RegistrationBackups } from './progress/RegistrationBackups'
 import { PlayAddonUpdate, usePlayAddon } from '../../gym/PlayAddonUpdate'
 import './room.css'
@@ -263,20 +263,27 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 }) {
   const [initial, setSnapshot] = useState(loaded)
   const [compatibility, setCompatibility] = useState(() => loaded.mapCompatibility ?? { maps: [] })
+  const [compatibilityError, setCompatibilityError] = useState('')
+  const [compatibilityAttempt, setCompatibilityAttempt] = useState(0)
   useEffect(() => {
     let latest = 0
     function refresh() {
       const request = ++latest
       void window.wb.makerMapCompatibility(gameId).then((next) => {
-        if (request === latest) setCompatibility(next)
-      }).catch(() => undefined)
+        if (request !== latest) return
+        setCompatibility(next)
+        setCompatibilityError('')
+      }, error => {
+        if (request === latest) setCompatibilityError(errorText(error))
+      })
     }
+    if (compatibilityAttempt) refresh()
     window.addEventListener('focus', refresh)
     return () => {
       latest++
       window.removeEventListener('focus', refresh)
     }
-  }, [gameId])
+  }, [gameId, compatibilityAttempt])
   const [map, setMap] = useState(initial.placement)
   const [tool, setTool] = useState<RoomTool>(initialTool ?? 'place')
   const [activePicture, setActivePicture] = useState<string | null>(null)
@@ -1392,7 +1399,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : materialChanges.length ? { word: roomMaterialNotice(materialChanges), wrap: true }
           : { word: gameState, rest: gameDifference, wrap: !!gameDifference }}
       actions={<>{actions}<Button disabled={locked || saving} onClick={() => { setHeightNotice(''); setResizingRoom(true) }}>방 크기 바꾸기</Button>{registered && !actions && <Button disabled={locked || saving} onClick={() => setCreatingRoom(!creatingRoom)}>이 방으로 새 방</Button>}<div className="room-publish">
-        {(passNotice || compatibilityNotice || materialIssues.length > 0) && <div className="room-publish-notes" tabIndex={0}>
+        {(passNotice || compatibilityNotice || compatibilityError || materialIssues.length > 0) && <div className="room-publish-notes" tabIndex={0}>
           {passNotice && <p className="caption" id={passHintId}>{passNotice}</p>}
           {needsFooting && <Button variant="text" disabled={locked} onClick={() => {
             chooseTool(footing?.useDefault ? 'terrain' : 'pass')
@@ -1402,6 +1409,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           }}>{footing?.useDefault ? '기본 통행 바꾸기' : '통행 붓 열기'}</Button>}
           {reachability?.warning && <p className="caption">사선 무늬는 갈 수 없는 칸을 표시합니다.</p>}
           {compatibilityNotice && <p className="caption" id={compatibilityId}>{compatibilityNotice}</p>}
+          {compatibilityError && <div>
+            <p className="caption" role="alert">방 호환성을 읽을 수 없습니다. {compatibilityError}</p>
+            <Button variant="text" onClick={() => setCompatibilityAttempt(attempt => attempt + 1)}>호환성 다시 확인</Button>
+          </div>}
           {materialIssues.length > 0 && <div id={materialsId}>{materialIssues.map(({ name, message, pending }) =>
             <p className="caption" key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>}
         </div>}
@@ -1466,14 +1477,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       {registration?.nextAction === 'find-registration' && <RegistrationFinder gameId={gameId} char={name}
         previous={registration.registrationSearchPath} onChanged={() => setRegistrationReview(null)} />}
       {!!registration?.files.length && <ul>{registration.files.map(({ path, detail }) => <li key={path}><code>{path}</code> · {detail}</li>)}</ul>}
-      {registrationReview.approval && <Button variant="primary" disabled={locked || saving} onClick={() => void publish(registrationReview.approval)}>
+      {registration?.fileChoices && <RegistrationFileChoiceForm key={registration.fileChoices.token} review={registration.fileChoices}
+        disabled={locked || saving || publishing} onApprove={token => void publish({ phase: 'prepared', token })} />}
+      {!registration?.fileChoices && registrationReview.approval && <Button variant="primary" disabled={locked || saving} onClick={() => void publish(registrationReview.approval)}>
         {registration?.state === 'migrate' ? '등록 기록 이전하고 다시 넣기' : registration?.state === 'repair' ? '누락 파일 복구'
           : registration?.replacesPreserved ? '게임 파일을 보관하고 다시 넣기' : '파일 인수하고 다시 넣기'}
       </Button>}
-      {registrationReview.approval && registration?.replacesEditedRoomMap && <Button disabled={saving} onClick={() => {
-        setRegistrationReview(null)
-        publishButton.current?.focus()
-      }}>게임 파일 유지</Button>}
       {registration?.state === 'recovery-needed' && (registrationConflict ? <>
         <p>게임 경로 <code>{registrationConflict.target}</code></p>
         <p>편집한 파일 <code>{registrationConflict.current}</code></p>

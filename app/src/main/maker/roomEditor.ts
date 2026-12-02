@@ -1192,16 +1192,17 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     requireRegistrableRoom(game, room.placement)
     const state = readRegistration(game, files.maker, name, files.registered)
     const existing = registrationPreview(game, name)
-    if ('reason' in state || existing?.state === 'recovery-needed' || existing?.nextAction === 'find-registration' || existing?.nextAction === 'new-asset-name') {
-      return roomRegistrationReview(existing, 'existing', revision)
-    }
     if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
     const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, resizeChanges, ...data } = room.placement
     if (passCheck) throw new Error('지형의 통행을 먼저 확인하세요.')
+    if ('reason' in state || existing?.state === 'recovery-needed' || existing?.nextAction === 'find-registration') {
+      return roomRegistrationReview(existing, 'existing', revision)
+    }
     if (room.registered && state.state === 'none') {
       return roomRegistrationReview({ state: 'blocked', dir: files.registered, files: [] }, 'existing', revision,
         '이 방의 등록 기록이 없습니다. 이 방으로 새 방을 만들면 새 이름으로 게임에 넣을 수 있습니다.')
     }
+    if (existing?.nextAction === 'new-asset-name') return roomRegistrationReview(existing, 'existing', revision)
     const store = createMakeStore(game)
     const requiredMaterials = roomMapMaterials(room.settings, room.placement)
     const blocked = (materialBlockers: MapMaterialBlocker[], revision: string): RoomPublishResult => ({
@@ -1249,7 +1250,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       return { result, blockers }
     }
     if (approval?.phase === 'prepared') {
-      if (!existing?.approval || existing.approval !== approval.token || existing.state !== 'update') {
+      if (existing?.state !== 'update' || (!existing.fileChoices && existing.approval !== approval.token)) {
         return { ok: false, message: '승인하기 전에 등록 파일이 바뀌었습니다. 다시 넣기를 눌러 확인하세요.' }
       }
       if (preparedPreviewOutsideApi !== previewOutsideApi) return { ok: false, message: outsidePreviewChanged, revision }
@@ -1324,7 +1325,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     })
     const preview = registrationPreview(game, name)
     if (prepared !== files.revision()) throw new Error(conflict)
-    if (preview?.approval || preview?.state === 'blocked' || preview?.state === 'recovery-needed') {
+    if (preview?.approval || preview?.fileChoices || preview?.state === 'blocked' || preview?.state === 'recovery-needed') {
       return roomRegistrationReview(preview, 'prepared', prepared)
     }
     const { result, blockers } = register(prepared)

@@ -210,8 +210,10 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('archive_hero charac
     const nextEditor = emptyAseprite()
     nextEditor.writeUInt16LE(64, 8)
     writeFileSync(join(f.production, editor), nextEditor)
-    const result = f.register(f.preview()?.approval)
-    expect(result).toMatchObject({ ok: true, backups: [{ path: editor }] })
+    const review = f.preview()?.fileChoices
+    expect(review?.files).toEqual([{ path: editor, keep: true, replace: true }])
+    const result = f.register(JSON.stringify({ token: review?.token, files: { [editor]: 'replace' } }))
+    expect(result, JSON.stringify(result)).toMatchObject({ ok: true, backups: [{ path: editor }] })
     expect(readFileSync(join(f.dest, editor))).toEqual(nextEditor)
     const backup = result.ok && result.backups?.[0]?.backup
     expect(backup && readFileSync(join(f.game, backup))).toEqual(gameEditor)
@@ -389,14 +391,14 @@ describe.skipIf(skipUnlessRegistrationGames('ember-miner'))('wick_hero character
     const inode = statSync(gameLayer).ino
     writeJson(join(f.production, rigFile), rig)
     const preview = f.preview()
-    expect(f.register(preview?.keepApproval ?? preview?.approval)).toEqual({ ok: true })
+    expect(preview?.fileChoices?.files).toEqual([{ path: armLayer, keep: true, replace: true }])
+    expect(f.register(JSON.stringify({ token: preview?.fileChoices?.token, files: { [armLayer]: 'replace' } }))).toEqual({ ok: true })
 
     changePixel(makerLayer)
     expect(f.preview()?.state).toBe('update')
     expect(f.record()?.files[armLayer]).toMatchObject({ state: 'active', sha256: createHash('sha256').update(matching).digest('hex') })
     expect(f.record()?.retainedMakerHashes?.[armLayer]).toBeUndefined()
     expect(preview?.choicePaths).toBeUndefined()
-    expect(preview?.files).toContainEqual({ path: armLayer, detail: '게임 파일과 새 제작본 일치 · 기록에 인수' })
     expect(statSync(gameLayer).ino).toBe(inode)
     expect(readFileSync(gameLayer)).toEqual(matching)
     expect(f.preview()?.files).toContainEqual({ path: armLayer, detail: '교체' })
