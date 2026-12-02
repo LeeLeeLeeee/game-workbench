@@ -1,20 +1,62 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { AnimationPathAttachment, AnimationPathEdit, AnimationView } from '../../shared/animation'
+import { animationPathOrigin, placeAnimationPath } from '../../shared/animationPath'
 import { DEFAULT_PATH_PLACEMENT, isSkillGuidePath, parsePlacement, PATH_VIEW_NOTICE, type TimedPath } from '../../shared/paths'
+import type { SpriteSheet } from '../../shared/types'
 import { errorText } from '../input'
 import { Button } from '../ui'
 import { pathOption, PathPlacementFields, usePathGameView, usePathListing } from './play/PathEditor'
+import { dataUrlToBlob, readPixels } from './sprite'
 
-export interface PendingAnimationPath { edit: AnimationPathEdit; originalMs: number; label: string }
+export interface PendingAnimationPath { edit: AnimationPathEdit; path: TimedPath; label: string }
 
 export function pathFits(selection: PendingAnimationPath, durations: number[]): boolean {
-  const { edit, originalMs } = selection
+  const { edit, path } = selection
   return edit.startFrame < edit.endFrame && edit.endFrame <= durations.length &&
-    (edit.rescale === true || intervalTotal(durations, edit.startFrame, edit.endFrame) === originalMs)
+    (edit.rescale === true || intervalTotal(durations, edit.startFrame, edit.endFrame) === path.points.at(-1)!.tMs)
 }
 
 const intervalTotal = (durations: number[], start: number, end: number) =>
   durations.slice(start - 1, end - 1).reduce((sum, ms) => sum + ms, 0)
+
+type PathMarks = Pick<AnimationPathAttachment, 'anchor' | 'points' | 'samples'>
+
+export interface PendingPathPreview {
+  selection: PendingAnimationPath
+  durations: number[]
+  sheet: SpriteSheet
+  sourceFrame: number
+  direction: string
+}
+
+export function usePendingPathMarks(pending?: PendingPathPreview): PathMarks | undefined {
+  const [measured, setMeasured] = useState<{ sheet: SpriteSheet; frame: number; anchor: PathMarks['anchor'] | null }>()
+  const sheet = pending?.sheet
+  const sourceFrame = pending?.sourceFrame
+  useEffect(() => {
+    if (!sheet || sourceFrame === undefined) return
+    const { image, frameWidth, frameHeight } = sheet
+    let current = true
+    void createImageBitmap(dataUrlToBlob(image), sourceFrame * frameWidth, 0, frameWidth, frameHeight)
+      .then((bitmap) => {
+        try {
+          if (!current) return
+          const pixels = readPixels(bitmap)
+          const anchor = pixels && animationPathOrigin(pixels, frameWidth, frameHeight, frameWidth, 1)
+          setMeasured({ sheet, frame: sourceFrame, anchor })
+        } finally { bitmap.close() }
+      }).catch(() => { if (current) setMeasured({ sheet, frame: sourceFrame, anchor: null }) })
+    return () => { current = false }
+  }, [sheet, sourceFrame])
+  const anchor = measured && measured.sheet === sheet && measured.frame === sourceFrame ? measured.anchor : null
+  return useMemo(() => {
+    if (!pending || !anchor || !pathFits(pending.selection, pending.durations)) return
+    const { path, edit } = pending.selection
+    const intervals = pending.durations.slice(edit.startFrame - 1, edit.endFrame - 1)
+    if (intervals.some((ms) => !Number.isFinite(ms) || ms <= 0)) return
+    return { anchor, ...placeAnimationPath(path, edit.placement, edit.startFrame, intervals, anchor, pending.direction) }
+  }, [anchor, pending])
+}
 
 export function AnimationPathPicker({ gameId, durations, value, prior, onChange }: {
   gameId: string; durations: number[]; value: PendingAnimationPath | null; prior?: AnimationPathAttachment
@@ -72,6 +114,7 @@ export function AnimationPathPicker({ gameId, durations, value, prior, onChange 
             onChange={(event) => setEditing({ ...editing, endFrame: Number(event.target.value) })} /></label>
         </div>
         <PathPlacementFields path={picked.path} placement={editing.placement} waitingForHeight={false}
+          blankHeightHelp="비워 두면 키에 따른 크기 조정 없이 추가 배율만 적용합니다."
           onChange={(placement) => setEditing({ ...editing, placement })} />
         <p className="caption">컷 사이 {timing}ms · 원본 경로 {originalMs}ms · 시작 컷 발 아래가 원점입니다.</p>
         {timing !== originalMs && <label className="animation-check">
@@ -80,7 +123,7 @@ export function AnimationPathPicker({ gameId, durations, value, prior, onChange 
         </label>}
         <Button disabled={!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || start >= end || end > durations.length ||
           !parsePlacement(editing.placement).ok || (timing !== originalMs && !editing.rescale)}
-          onClick={() => onChange({ originalMs: originalMs!, label: pathOptionLabel(picked.path), edit: { ...editing, endFrame: end, ref: { id: picked.path.id, revision: picked.path.revision }, sha256: picked.sha256 } })}>
+          onClick={() => onChange({ path: picked.path, label: pathOptionLabel(picked.path), edit: { ...editing, endFrame: end, ref: { id: picked.path.id, revision: picked.path.revision }, sha256: picked.sha256 } })}>
           {value || prior ? '경로 대응 다시 확인' : '경로 첨부'}
         </Button>
       </>}
@@ -99,18 +142,22 @@ export function AnimationOverlay({ job, frame, showPath, showPose }: {
   const path = showPath ? job.path : undefined
   const lines = showPose ? job.poseOverlay?.joints[frame] ?? [] : []
   const tips = showPath ? job.poseOverlay?.tips ?? {} : {}
-  const sample = path?.samples.find((p) => p.frame === frame)
   return <svg className="animation-overlay" viewBox={'0 0 ' + job.spec.frameWidth + ' ' + job.spec.frameHeight} aria-hidden="true">
-    {path && <>
-      <polyline className="animation-path-line" points={path.points.map((p) => p.x + ',' + p.y).join(' ')} />
-      <circle className="animation-path-origin" cx={path.anchor.x} cy={path.anchor.y} r={1.2} />
-      {sample && <circle className="animation-path-point" cx={sample.x} cy={sample.y} r={1.2} />}
-    </>}
+    {path && <AnimationPathMarks path={path} frame={frame} />}
     {lines.map(([a, b], i) => <line className="animation-overlay-joint" key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />)}
     {Object.entries(tips).flatMap(([cut, slots]) => Object.entries(slots).map(([slot, [x, y]]) =>
       <circle className={'animation-overlay-tip' + (Number(cut) === frame ? ' selected' : '')}
         key={cut + ':' + slot} cx={x + 0.5} cy={y + 0.5} r={Number(cut) === frame ? 1.2 : 0.65} />))}
   </svg>
+}
+
+export function AnimationPathMarks({ path, frame }: { path: PathMarks; frame: number }) {
+  const sample = path.samples.find((point) => point.frame === frame)
+  return <g className="animation-path-marks" pointerEvents="none" aria-hidden="true">
+    <polyline className="animation-path-line" points={path.points.map((p) => p.x + ',' + p.y).join(' ')} />
+    <circle className="animation-path-origin" cx={path.anchor.x} cy={path.anchor.y} r={1.2} />
+    {sample && <circle className="animation-path-point" cx={sample.x} cy={sample.y} r={1.2} />}
+  </g>
 }
 
 export function AnimationOverlayReadout({ job, frame, pathShown }: { job: AnimationView; frame: number; pathShown: boolean }) {

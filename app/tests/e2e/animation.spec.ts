@@ -871,6 +871,68 @@ test('saves fixed cuts and the weapon tip, opens a conflicting cut, and closes t
   await expect(upper).toHaveAttribute('cy', originalPoint!)
   await expect(lock).toBeEnabled()
 
+  const reset = dialog.getByRole('button', { name: '처음 자세로 되돌리기' })
+  const torso = first.locator('[data-pose-handle^="move:"] .pose-hit')
+  await handles.selectOption({ label: '몸통 이동' })
+  const torsoBox = (await torso.boundingBox())!
+  const torsoX = torsoBox.x + torsoBox.width / 2
+  const torsoY = torsoBox.y + torsoBox.height / 2
+  const feet = () => first.locator('[data-pose-handle^="ik:leg_"] .pose-hit')
+    .evaluateAll((els) => els.map(el => [el.getAttribute('cx'), el.getAttribute('cy')].map(Number)))
+  const setFeet = await feet()
+  expect(setFeet).toHaveLength(2)
+  await page.mouse.move(torsoX, torsoY)
+  await page.mouse.down()
+  await page.mouse.move(torsoX + 12, torsoY + 8)
+  await page.mouse.up()
+  expect(await feet()).toEqual(setFeet)
+  await reset.click()
+  await expect(first.locator('image')).toHaveAttribute('href', setup!)
+
+  const air = dialog.getByRole('checkbox', { name: '공중 자세' })
+  await air.check()
+  await page.mouse.move(torsoX, torsoY)
+  await page.mouse.down()
+  await page.mouse.move(torsoX, torsoY - 28)
+  await page.mouse.up()
+  expect(await feet()).not.toEqual(setFeet)
+  await air.uncheck()
+  const groundWarning = dialog.getByText(/그림이 바닥 위에 떠 있습니다/)
+  await expect(groundWarning).toBeVisible()
+  await expect(lock).toBeDisabled()
+  const y = (await first.boundingBox())!.y
+  const raisedTorso = (await torso.boundingBox())!
+  const raisedX = raisedTorso.x + raisedTorso.width / 2
+  const raisedY = raisedTorso.y + raisedTorso.height / 2
+  const raisedCy = Number(await torso.getAttribute('cy'))
+  await page.mouse.move(raisedX, raisedY)
+  await page.mouse.down()
+  await expect(groundWarning).toBeHidden()
+  expect((await first.boundingBox())!.y).toBeCloseTo(y, 0)
+  await page.mouse.move(raisedX, raisedY + 7)
+  await page.mouse.up()
+  expect(Number(await torso.getAttribute('cy'))).toBeGreaterThan(raisedCy)
+  await expect(groundWarning).toBeVisible()
+  expect((await first.boundingBox())!.y).toBeCloseTo(y, 0)
+  await dialog.getByRole('button', { name: '바닥에 붙이기' }).click()
+  await expect(lock).toBeEnabled()
+  await note.fill('되돌리기 시험')
+  await reset.click()
+  await expect(note).toHaveValue('')
+  await expect(first.locator('image')).toHaveAttribute('href', setup!)
+
+  await air.check()
+  await page.mouse.move(torsoX, torsoY)
+  await page.mouse.down()
+  await page.mouse.move(torsoX, torsoY + 28)
+  await page.mouse.up()
+  await air.uncheck()
+  await expect(dialog.getByText(/캔버스 밖에서 .* 잘렸습니다/)).toBeVisible()
+  await dialog.getByRole('button', { name: '바닥에 붙이기' }).click()
+  await expect(lock).toBeEnabled()
+  await reset.click()
+  await expect(first.locator('image')).toHaveAttribute('href', setup!)
+
   await handles.selectOption({ label: '가까운 손목' })
   const wrist = (await first.locator('[data-pose-handle="ik:arm_near"] .pose-hit').boundingBox())!
   const stage = (await first.boundingBox())!
@@ -932,10 +994,31 @@ test('saves fixed cuts and the weapon tip, opens a conflicting cut, and closes t
 
   await form.getByRole('button', { name: '공격', exact: true }).click()
   await form.getByRole('radio', { name: '팔·무기 휘두르기', exact: true }).click()
+  const savedGuide = await page.evaluate(() => window.wb.savePath('animation', null, {
+    kind: 'timed', name: '칼끝 경로 시험', view: 'side', meaning: '칼끝을 위로 올린다', preset: 'weaponTip', anchor: 'actorFeet',
+    backdrop: { width: 64, height: 64, heightPx: 48 }, points: [{ x: 8, y: -12, tMs: 0 }, { x: 15, y: -25, tMs: 210 }]
+  }))
+  expect(savedGuide.ok).toBe(true)
+  await form.getByLabel('바라보는 방향').fill('왼쪽')
+  await form.getByText('경로 첨부 (선택)', { exact: true }).click()
+  await form.getByLabel('경로와 판').selectOption({ label: '칼끝 경로 시험 · 1판' })
+  const targetHeight = form.getByRole('spinbutton', { name: '대상 키 (px)' })
+  await expect(targetHeight).toHaveValue('')
+  await expect(targetHeight).toHaveAccessibleDescription(/비워 두면 키에 따른 크기 조정 없이/)
+  await targetHeight.fill('24')
+  await form.getByRole('spinbutton', { name: '끝 컷', exact: true }).fill('4')
+  await form.getByRole('checkbox', { name: /이 요청의 경로 시간만/ }).check()
+  await form.getByRole('button', { name: '경로 첨부', exact: true }).click()
   await form.getByRole('button', { name: '핵심 자세 잡기' }).click()
+  const guideLine = dialog.locator('.animation-path-line')
+  await expect(guideLine).toBeVisible()
+  const points = await guideLine.getAttribute('points')
   await expect(lock).toBeEnabled()
   await lock.click()
   await dialog.getByRole('button', { name: '2번', exact: true }).click()
+  const guidePoint = dialog.locator('.animation-path-point')
+  await expect(guidePoint).toBeVisible()
+  const sample = [await guidePoint.getAttribute('cx'), await guidePoint.getAttribute('cy')].map(Number)
   await note.fill('칼을 몸 앞에 든다')
   await expect(lock).toBeEnabled()
   await lock.click()
@@ -949,11 +1032,15 @@ test('saves fixed cuts and the weapon tip, opens a conflicting cut, and closes t
   expect(JSON.parse(readFileSync(join(dir, 'user-poses.json'), 'utf8'))).toMatchObject({
     poses: [{ frame: 1 }, { frame: 2, note: '칼을 몸 앞에 든다' }], weaponTips: { sword: tip }
   })
+  const attached = JSON.parse(readFileSync(join(dir, 'path.json'), 'utf8'))
+  expect(points).toBe(attached.points.map(({ x, y }: { x: number; y: number }) => `${x},${y}`).join(' '))
+  expect(sample).toEqual([attached.samples[1].x, attached.samples[1].y])
   const reason = '두 컷 사이에서 발이 미끄러집니다.'
   writeFileSync(join(dir, 'status.json'), JSON.stringify({ version: 1, state: 'failed', cause: 'pose-conflict',
     message: reason, updatedAt: new Date().toISOString(), poseConflict: { frames: [1, 2], reason } }))
   await page.getByRole('button', { name: '2번 고정 자세 편집', exact: true }).click()
   await expect(dialog.locator('svg[aria-label="2번 프레임 자세 미리보기"]')).toBeVisible()
+  await expect(guideLine).toHaveAttribute('points', points!)
   await expect(note).toHaveValue('칼을 몸 앞에 든다')
   await dialog.getByRole('button', { name: '자세 편집 닫기' }).click()
 

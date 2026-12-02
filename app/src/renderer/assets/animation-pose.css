@@ -1,6 +1,10 @@
 .pose-dialog {
   width: min(780px, calc(100vw - 32px));
-  max-height: calc(100vh - 40px);
+  inset-block: clamp(16px, 8vh, 72px) auto;
+  margin-block: 0;
+  max-height: calc(100vh - clamp(16px, 8vh, 72px) - 16px);
+  overflow: auto;
+  scrollbar-gutter: stable;
   padding: 18px;
   border: 1px solid var(--iron);
   border-radius: 12px;
@@ -10,7 +14,7 @@
 .pose-dialog::backdrop { background: #0009; }
 .pose-dialog header, .pose-dialog footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pose-dialog header h2 { font-size: 16px; margin: 0; }
-.pose-dialog footer { justify-content: flex-end; }
+.pose-dialog footer { flex-wrap: wrap; justify-content: flex-end; }
 .pose-frames { display: flex; flex-wrap: wrap; gap: 4px; }
 .pose-cuts, .pose-tools, .pose-tip-picker { display: grid; gap: 10px; }
 .pose-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 230px); gap: 16px; }

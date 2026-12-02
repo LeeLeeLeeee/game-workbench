@@ -269,6 +269,8 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
     {editingPose && canEditPose && <AnimationPoseEditor gameId={form.gameId} asset={form.asset}
       canvas={[source.sheet.frameWidth, source.sheet.frameHeight]}
       frames={Array.from({ length: request.frameCount }, (_, i) => i + 1)} durationMs={request.durationMs}
+      pendingPath={form.path ? { selection: form.path, durations: form.pathTimes, sheet: source.sheet,
+        sourceFrame: request.sourceFrame, direction: request.direction } : undefined}
       draft={form.poseDraft} onDraft={form.setPoseDraft} onClose={() => setEditingPose(false)} />}
     {form.pathTimes.length >= 2 && <AnimationPathPicker gameId={form.gameId} durations={form.pathTimes} value={form.path} onChange={form.setPath} />}
     {form.pathProblem && <p role="status" className="caption">컷 수나 시간이 바뀌었습니다. 경로를 다시 맞춰 주세요.</p>}
@@ -572,6 +574,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       </>}
       {editingPose !== null && <AnimationPoseEditor gameId={gameId} asset={asset} canvas={[job.spec.frameWidth, job.spec.frameHeight]}
         frames={poseFrames} initialFrame={editingPose} durationMs={job.spec.durationMs} durations={wantedPathTimes}
+        path={path} pendingPath={pathEdit && job.sheet ? { selection: pathEdit, durations: wantedPathTimes, sheet: job.sheet,
+          sourceFrame: pathEdit.edit.startFrame - 1, direction: job.spec.direction } : undefined}
         draft={poseEdit ?? job.poseDraft ?? null} initialPoses={job.initialPoses} onDraft={setPoseEdit} onClose={() => setEditingPose(null)} />}
       {poseChanged && <p className="caption" role="status">고정 자세 변경을 다시 요청에 담습니다.</p>}
       {pathTimesConflict && <p className="caption" role="status">컷 시간이 바뀌었습니다. 경로 대응을 다시 확인해 주세요.</p>}

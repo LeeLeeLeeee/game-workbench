@@ -80,18 +80,31 @@ export function solvePoseGuide(rig: PoseRig, pose: AnimationPose) {
 const tenth = (value: number) => Math.round(value * 10) / 10
 const grid = ([x, y]: PosePoint): PosePoint => [tenth(x), tenth(y)]
 
-export function shiftPose(pose: AnimationPose, handle: PoseHandle, at: PosePoint, cursor: PosePoint, next: PosePoint): AnimationPose {
+export function shiftPose(pose: AnimationPose, handle: PoseHandle, at: PosePoint, cursor: PosePoint, next: PosePoint,
+  planted?: Record<string, PosePoint>): AnimationPose {
   const delta = subtract(next, cursor)
   const { kind, name } = handle
   if (kind === 'ik') return { ...pose, ik: { ...pose.ik, [name]: grid(add(at, delta)) } }
   if (kind === 'move') {
+    if (delta[0] === 0 && delta[1] === 0) return pose
     const move = grid(add(pose.move?.[name] ?? [0, 0], delta))
     const moved = subtract(move, pose.move?.[name] ?? [0, 0])
-    const ik = pose.ik && Object.fromEntries(Object.entries(pose.ik).map(([key, point]) => [key, grid(add(point, moved))]))
+    const ik = (pose.ik || planted) && {
+      ...Object.fromEntries(Object.entries(pose.ik ?? {}).map(([key, point]) => [key, grid(add(point, moved))])),
+      ...planted
+    }
     return { ...pose, move: { ...pose.move, [name]: move }, ...(ik ? { ik } : {}) }
   }
   const channel = pose.world?.[name] === undefined ? 'rot' : 'world'
   const turn = angle(subtract(next, at)) - angle(subtract(cursor, at))
   const degrees = (pose[channel]?.[name] ?? 0) + turn
   return { ...pose, [channel]: { ...pose[channel], [name]: tenth(((degrees % 360 + 540) % 360) - 180) } }
+}
+
+export function movePoseToGround(rig: PoseRig, pose: AnimationPose, dy: number): AnimationPose {
+  const shift = ([x, y]: PosePoint): PosePoint => [x, y + dy]
+  const roots = rig.bones.filter((bone) => bone.parent === null)
+    .map(({ name }) => [name, shift(pose.move?.[name] ?? [0, 0])])
+  const ik = pose.ik && Object.fromEntries(Object.entries(pose.ik).map(([name, at]) => [name, shift(at)]))
+  return { ...pose, move: { ...pose.move, ...Object.fromEntries(roots) }, ...(ik ? { ik } : {}) }
 }

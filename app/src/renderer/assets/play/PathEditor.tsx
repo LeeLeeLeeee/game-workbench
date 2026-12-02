@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
   DEFAULT_PATH_PLACEMENT, normalizeMeaning, parsePath, parsePlacement, PATH_EXAMPLES, PATH_MAX_MS,
   PATH_VIEW_NOTICE, pathApplies, pathGameView, pathPointAt, pathScale, placePathPoint, retimePath, reversePath, simplifyStroke,
@@ -114,14 +114,17 @@ export function usePathPose(gameId: string, character: string) {
   return loaded?.key === key ? loaded.pose : null
 }
 
-export function PathPlacementFields({ path, placement, measuredHeightPx, waitingForHeight, onChange }: {
+export function PathPlacementFields({ path, placement, measuredHeightPx, waitingForHeight, blankHeightHelp, onChange }: {
   path: PathRevision; placement: PathPlacement; measuredHeightPx?: number; waitingForHeight: boolean
+  blankHeightHelp?: string
   onChange: (placement: PathPlacement) => void
 }) {
   const targetHeightPx = placement.targetHeightPx ?? measuredHeightPx
+  const heightHelpId = useId()
+  const heightHelp = targetHeightPx === undefined ? blankHeightHelp : undefined
   return <>
     <div className="path-fields">
-      <label>대상 키 (px)<input type="number" min="1" max="4096" value={targetHeightPx ?? ''} onChange={(e) =>
+      <label>대상 키 (px)<input type="number" min="1" max="4096" value={targetHeightPx ?? ''} aria-describedby={heightHelp ? heightHelpId : undefined} onChange={(e) =>
         onChange({ ...placement, targetHeightPx: e.target.value ? Number(e.target.value) : undefined })} /></label>
       <label>추가 배율<input type="number" min="0.01" max="16" step="0.01" value={placement.scale} onChange={(e) =>
         onChange({ ...placement, scale: Number(e.target.value) })} /></label>
@@ -130,6 +133,7 @@ export function PathPlacementFields({ path, placement, measuredHeightPx, waiting
       <label>위치 y (px)<input type="number" min="-4096" max="4096" step="any" value={placement.offsetY} onChange={(e) =>
         onChange({ ...placement, offsetY: Number(e.target.value) })} /></label>
     </div>
+    {heightHelp && <p className="caption" id={heightHelpId}>{heightHelp}</p>}
     {waitingForHeight
       ? <p className="caption" role="status">대상 키를 읽을 때까지 기다리거나 직접 입력하세요.</p>
       : <p className="caption">원본 키 {path.backdrop.heightPx ? path.backdrop.heightPx + 'px' : '없음'} · 적용 배율 {pathScale(path, { ...placement, targetHeightPx }).toFixed(2)}배</p>}

@@ -1,8 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
+import type { AnimationPathAttachment } from '../../shared/animation'
 import type { AnimationPose, PoseEditorDraft, PosePoint, PosePreview, PoseSession, PoseWeapon } from '../../shared/animationPose'
 import { errorText } from '../input'
 import { Button, Icon } from '../ui'
-import { add, chainLabel, poseHandles, rotate, shiftPose, solvePoseGuide, subtract, type PoseHandle } from './animationPoseGeometry'
+import { AnimationPathMarks, usePendingPathMarks, type PendingPathPreview } from './AnimationPath'
+import { add, chainLabel, movePoseToGround, poseHandles, rotate, shiftPose, solvePoseGuide, subtract, type PoseHandle } from './animationPoseGeometry'
 import './animation-pose.css'
 
 const SETUP: AnimationPose = {}
@@ -15,6 +17,8 @@ interface EditorProps {
   frames: number[]
   durationMs: number
   durations?: number[]
+  path?: AnimationPathAttachment
+  pendingPath?: PendingPathPreview
   initialFrame?: number
   draft: PoseEditorDraft | null
   initialPoses?: Record<number, AnimationPose>
@@ -69,6 +73,7 @@ interface Drag {
   at: PosePoint
   handle: PoseHandle
   pose: AnimationPose
+  planted?: Record<string, PosePoint>
 }
 
 function point(event: PointerEvent<SVGSVGElement>): PosePoint {
@@ -78,7 +83,7 @@ function point(event: PointerEvent<SVGSVGElement>): PosePoint {
   return [Math.max(0, Math.min(width, p.x)), Math.max(0, Math.min(height, p.y))]
 }
 
-function PoseCuts({ session, frames, durationMs, durations, initialFrame, draft, initialPoses, onDraft }: EditorProps & { session: PoseSession }) {
+function PoseCuts({ session, frames, durationMs, durations, path, pendingPath, initialFrame, draft, initialPoses, onDraft }: EditorProps & { session: PoseSession }) {
   const { rig } = session
   const [width, height] = rig.canvas
   const [frame, setFrame] = useState(initialFrame && frames.includes(initialFrame) ? initialFrame : frames[0])
@@ -86,7 +91,8 @@ function PoseCuts({ session, frames, durationMs, durations, initialFrame, draft,
   const rigChanged = draft && draft.sha256 !== session.sha256 && Object.keys(draft.poses).length > 0
   const fixed = draft?.sha256 === session.sha256 ? draft.poses : {}
   const [tips, setTips] = useState(session.tips)
-  const pose = edits[frame] ?? fixed[frame] ?? initialPoses?.[frame] ?? SETUP
+  const startingPose = initialPoses?.[frame] ?? SETUP
+  const pose = edits[frame] ?? fixed[frame] ?? startingPose
   const locked = Boolean(fixed[frame])
   const handles = useMemo(() => poseHandles(rig), [rig])
   const [selected, setSelected] = useState(handles[0]?.id ?? '')
@@ -102,6 +108,9 @@ function PoseCuts({ session, frames, durationMs, durations, initialFrame, draft,
   const [savingTip, setSavingTip] = useState(false)
   const [tipSlot, setTipSlot] = useState(rig.weapons[0]?.slot ?? '')
   const weapon = rig.weapons.find((item) => item.slot === tipSlot)
+  const pendingMarks = usePendingPathMarks(pendingPath)
+  const pathMarks = pendingPath ? pendingMarks : path
+  const pathName = pendingPath?.selection.path.name ?? path?.path.name
 
   useEffect(() => {
     activeFrame.current = frame
@@ -148,6 +157,7 @@ function PoseCuts({ session, frames, durationMs, durations, initialFrame, draft,
     : preview.bottom > ground ? '그림이 바닥을 지납니다. 발이나 몸통을 위로 옮겨 주세요.'
     : pose.air && preview.bottom === ground ? '공중 자세가 바닥에 닿았습니다.'
     : !pose.air && preview.bottom < ground ? '그림이 바닥 위에 떠 있습니다. 공중 자세를 표시하거나 발을 내려 주세요.' : ''
+  const groundOffset = !pose.air && isCurrent ? preview?.groundOffset ?? 0 : 0
   const clipped = isCurrent ? preview?.clipped ?? 0 : 0
   const liveTips = rig.weapons.flatMap(({ slot, bone, part, at }) => {
     const tip = tips[slot]
@@ -171,14 +181,18 @@ function PoseCuts({ session, frames, durationMs, durations, initialFrame, draft,
     event.currentTarget.focus({ preventScroll: true })
     event.currentTarget.setPointerCapture(event.pointerId)
     setSelected(item.handle.id)
-    drag.current = { pointer: event.pointerId, origin: point(event), at: item.pivot ?? item.at, handle: item.handle, pose }
+    const planted = item.handle.kind === 'move' && ground !== null && !pose.air
+      ? Object.fromEntries(positions.filter(({ handle }) => handle.kind === 'ik' && chainLabel(handle.name).endsWith('발목'))
+        .map(({ handle, at }) => [handle.name, at]))
+      : undefined
+    drag.current = { pointer: event.pointerId, origin: point(event), at: item.pivot ?? item.at, handle: item.handle, pose, planted }
     setDragging(true)
   }
 
   function move(event: PointerEvent<SVGSVGElement>) {
     const d = drag.current
     if (!d || d.pointer !== event.pointerId) return
-    setPose(shiftPose(d.pose, d.handle, d.at, d.origin, point(event)))
+    setPose(shiftPose(d.pose, d.handle, d.at, d.origin, point(event), d.planted))
   }
 
   function finish(event?: PointerEvent<SVGSVGElement>, cancel = false) {
@@ -187,7 +201,7 @@ function PoseCuts({ session, frames, durationMs, durations, initialFrame, draft,
     drag.current = null
     setDragging(false)
     if (cancel || !event) setPose(d.pose)
-    else setPose(shiftPose(d.pose, d.handle, d.at, d.origin, point(event)))
+    else setPose(shiftPose(d.pose, d.handle, d.at, d.origin, point(event), d.planted))
     if (event?.currentTarget.hasPointerCapture(d.pointer)) event.currentTarget.releasePointerCapture(d.pointer)
   }
 
@@ -240,6 +254,7 @@ function PoseCuts({ session, frames, durationMs, durations, initialFrame, draft,
             onPointerCancel={(event) => finish(event, true)} onLostPointerCapture={(event) => finish(event, true)}>
             {preview && (!dragging || fast.current) && <image width={width} height={height} href={preview.image} />}
             {ground !== null && <line className="pose-ground" x1={0} y1={ground + 1} x2={width} y2={ground + 1} />}
+            {pathMarks && <AnimationPathMarks path={pathMarks} frame={frame} />}
             {rig.bones.map((bone) => bone.parent && <line key={bone.name} className="pose-bone"
               x1={joints[bone.parent].at[0]} y1={joints[bone.parent].at[1]} x2={joints[bone.name].at[0]} y2={joints[bone.name].at[1]} />)}
             {Object.entries(rig.chains).map(([name, chain]) => <line key={name} className="pose-bone"
@@ -261,6 +276,7 @@ function PoseCuts({ session, frames, durationMs, durations, initialFrame, draft,
           </svg>
         </div>
         <p className="caption">{durations ? durations.slice(0, frame - 1).reduce((a, b) => a + b, 0) : (frame - 1) * durationMs}ms · {locked ? '고정한 자세' : error ? '미리보기 중단' : isCurrent ? '현재 자세' : '미리보기 갱신 중'}</p>
+        {pathMarks && <p className="caption">첨부 경로 · {pathName}</p>}
       </div>
       <div className="pose-tools">
         <label>움직일 부위
@@ -298,7 +314,10 @@ function PoseCuts({ session, frames, durationMs, durations, initialFrame, draft,
       {rigChanged && <p>등록된 부위가 바뀌었습니다. 새 부위 기준으로 자세를 다시 고정해 주세요.</p>}
       {error && <p>{error} <Button variant="text" onClick={() => setRestart((value) => value + 1)}>미리보기 다시 그리기</Button></p>}
       {clipped > 0 && <p>캔버스 밖에서 {clipped}칸이 잘렸습니다. 자세를 그림 안으로 옮겨 주세요.</p>}
-      {groundWarning && <p>{groundWarning}</p>}
+      {groundWarning && <p>{groundWarning}
+        {groundOffset !== 0 && <>{' '}<Button variant="text" disabled={locked || checking}
+          onClick={() => setPose(movePoseToGround(rig, pose, groundOffset))}>바닥에 붙이기</Button></>}
+      </p>}
       {misses.map(([name, end]) => <p key={name}>
         {chainLabel(name)} · 목표에 {end.gap.toFixed(1)}칸 못 미칩니다. 목표를 당기거나 몸통을 옮겨 주세요.
         {' '}<Button variant="text" disabled={locked || checking}
@@ -307,6 +326,8 @@ function PoseCuts({ session, frames, durationMs, durations, initialFrame, draft,
     </div>
     <footer>
       <span className="caption">핵심 자세는 2–3컷을 권합니다.</span>
+      <Button variant="text" disabled={locked || checking || dragging || pose === startingPose}
+        onClick={() => setPose(startingPose)}>처음 자세로 되돌리기</Button>
       {locked ? <Button disabled={savingTip} onClick={unlock}>고정 풀기</Button>
         : <Button variant="primary" disabled={!isCurrent || checking || savingTip || clipped > 0 || !!groundWarning || misses.length > 0}
           onClick={() => void lock()}>이 자세 고정</Button>}

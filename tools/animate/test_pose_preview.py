@@ -49,6 +49,27 @@ def test_preview_pixels_match_clip_for_setup_rotation_and_ik(tmp_path):
     assert preview.render(keys[2], {})["ends"]["leg_near"]["gap"] > 0.5
 
 
+def test_ground_snap_lands_on_the_line_even_when_clipped_or_at_half_pixels():
+    rig, parts = snapshot(RIG)
+    preview = Preview()
+    for ground, dy in ((150, 0.5), (151, 13.5)):
+        preview.load(str(ground), {**rig, "ground_y": ground}, parts)
+        key = {"move": {"root": [0, dy]}, "rot": {"torso": 17}, "ik": {"leg_near": [88, 129 + dy]}}
+        live = preview.render(key, {})
+        if dy > 1:
+            assert live["clipped"] > 0
+            assert live["bottom"] >= rig["canvas"][1]
+        offset = live["groundOffset"]
+        assert offset != 0
+        key["move"]["root"][1] += offset
+        key["ik"]["leg_near"][1] += offset
+        grounded = preview.render(key, {})
+        assert grounded["bottom"] == ground
+        assert np.nonzero(pixels(grounded["image"])[..., 3])[0].max() == ground
+        assert grounded["groundOffset"] == 0
+        assert grounded["clipped"] == 0
+
+
 def test_cache_is_reused_for_a_hash_and_isolated_between_rigs():
     rig, parts = snapshot(RIG)
     preview = Preview()

@@ -174,10 +174,11 @@ def solve(rig, p):
     return W
 
 
-def draw(canvas, name, part, sp, pw, deg, cache=None):
+def draw(canvas, name, part, sp, pw, deg, cache=None, *, bottom_rows=None):
     """Paint part (setup position) moved so its bone pivot sp lands on pw (rounded) and turned by deg."""
     img, (ax, ay) = part["img"], part["at"]
     h, w = img.shape[:2]
+    pivot_y = pw[1]
     pw = np.round(pw)
     H, W = canvas.shape[:2]
     clipped = 0
@@ -185,6 +186,8 @@ def draw(canvas, name, part, sp, pw, deg, cache=None):
         dx, dy = int(pw[0] - sp[0]), int(pw[1] - sp[1])
         ys, xs = np.nonzero(img[..., 3])
         X, Y = xs + ax + dx, ys + ay + dy
+        if bottom_rows is not None and Y.size:
+            bottom_rows.append((int(Y.max()), float(pw[1] - pivot_y)))
         ok = (X >= 0) & (X < W) & (Y >= 0) & (Y < H)
         canvas[Y[ok], X[ok]] = img[ys[ok], xs[ok]]
         return int((~ok).sum())
@@ -203,14 +206,18 @@ def draw(canvas, name, part, sp, pw, deg, cache=None):
     val = np.zeros(gx.shape, np.int64)
     val[inside] = k[uy[inside], ux[inside]]
     hit = val > 0
+    if bottom_rows is not None:
+        rows = gy[hit]
+        if rows.size:
+            bottom_rows.append((int(rows.max()), float(pw[1] - pivot_y)))
     ok = hit & (gx >= 0) & (gx < W) & (gy >= 0) & (gy < H)
     v = val[ok] - 1
     canvas[gy[ok], gx[ok]] = np.stack([v >> 16 & 255, v >> 8 & 255, v & 255, np.full_like(v, 255)], -1)
     return int((hit & ~ok).sum())
 
 
-def compose(rig, parts, p, *, world=None, cache=None):
-    """(body, {fx slot: image}, clipped px) for pose p."""
+def compose(rig, parts, p, *, world=None, cache=None, bottom_rows=None):
+    """(body, {fx slot: image}, clipped px), optionally recording body bottoms before clipping."""
     Wd, Hd = rig["canvas"]
     W = solve(rig, p) if world is None else world
     bones = {b["name"]: b for b in rig["bones"]}
@@ -226,7 +233,8 @@ def compose(rig, parts, p, *, world=None, cache=None):
         if s.get("fx"):
             target = fx.setdefault(s["name"], np.zeros((Hd, Wd, 4), np.uint8))
         deg, pw = W[s["bone"]]
-        clipped += draw(target, name, parts[name], np.array(bones[s["bone"]]["pivot"], float), pw, deg, cache)
+        clipped += draw(target, name, parts[name], np.array(bones[s["bone"]]["pivot"], float), pw, deg, cache,
+                        bottom_rows=bottom_rows if target is body else None)
     return body, fx, clipped
 
 

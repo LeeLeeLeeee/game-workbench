@@ -58,7 +58,7 @@
 .animation-path-form > summary { cursor: pointer; }
 .animation-path-form[open] > :not(summary) { margin-block: 8px; }
 .animation-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.animation-overlay :is(line, polyline, circle) { vector-effect: non-scaling-stroke; stroke-width: 1.5; }
+.animation-overlay :is(line, circle), .animation-path-marks :is(polyline, circle) { vector-effect: non-scaling-stroke; stroke-width: 1.5; }
 .animation-path-line { fill: none; stroke: #66deed; }
 .animation-path-origin { fill: none; stroke: #66deed; }
 .animation-path-point { fill: #66deed; stroke: #142137; }

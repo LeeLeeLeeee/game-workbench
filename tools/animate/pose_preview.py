@@ -74,7 +74,18 @@ class Preview:
                     raise ValueError(f"자세의 {channel}.{name} 값을 확인해 주세요.")
         channels = rig2d.pose_channels(pose)
         world = rig2d.solve(self.rig, channels)
-        body, fx, clipped = rig2d.compose(self.rig, self.parts, channels, world=world, cache=self.cache)
+        bottom_rows = []
+        body, fx, clipped = rig2d.compose(self.rig, self.parts, channels, world=world, cache=self.cache, bottom_rows=bottom_rows)
+        ground = self.rig.get("ground_y")
+        bottom = max((row for row, _ in bottom_rows), default=None)
+        ground_offset = None
+        if ground is not None and bottom is not None:
+            ground_offset = ground - bottom
+            if ground_offset:
+                # Center the lowest body part on the line when the integer shift would hit a rounding boundary.
+                center = min(ground - row + rounding for row, rounding in bottom_rows)
+                if abs(ground_offset - center) >= 0.5 - 1e-9:
+                    ground_offset = center
         ends = {}
         for chain, at in rig2d.ik_ends(self.rig, world).items():
             goal = channels["ik"].get(chain)
@@ -90,10 +101,9 @@ class Preview:
             angle, at = world[w["bone"]]
             offset = np.array(w["at"]) + tip - self.bones[w["bone"]]["pivot"]
             weapon_tips[w["slot"]] = (np.round(at) + rig2d.rot(offset, angle)).tolist()
-        ys = np.nonzero(body[..., 3])[0]
         return {"image": png(rig2d.flat(body, fx)), "joints": {name: {"angle": angle, "at": at.tolist()}
                 for name, (angle, at) in world.items()}, "ends": ends, "tips": weapon_tips,
-                "clipped": clipped, "bottom": int(ys.max()) if len(ys) else None}
+                "clipped": clipped, "bottom": bottom, "groundOffset": ground_offset}
 
 
 def serve(lines, output):

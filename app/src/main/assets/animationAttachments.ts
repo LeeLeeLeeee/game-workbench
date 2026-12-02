@@ -3,7 +3,8 @@ import { join, relative } from 'node:path'
 import { PNG } from 'pngjs'
 import type { AnimationPathAttachment, AnimationPathEdit, AnimationSpec } from '../../shared/animation'
 import type { AnimationPose, PoseEditorDraft, PosePoint, WeaponTips } from '../../shared/animationPose'
-import { isSkillGuidePath, parsePlacement, pathPixelColumn, pathPointAt, pathValue, placePathPoint, PATH_VIEW_NOTICE } from '../../shared/paths'
+import { animationPathOrigin, placeAnimationPath } from '../../shared/animationPath'
+import { isSkillGuidePath, parsePlacement, pathValue, PATH_VIEW_NOTICE } from '../../shared/paths'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 import { getPath, readPathGameView } from './pathStore'
@@ -109,17 +110,9 @@ export function savedAttachment<T>(dir: string, name: string, sha: string): T {
 }
 
 function feet(png: PNG, width: number, frame: number) {
-  for (let y = png.height - 1; y >= 0; y--) {
-    let first = width
-    let last = -1
-    for (let x = 0; x < width; x++) {
-      if (png.data[(y * png.width + (frame - 1) * width + x) * 4 + 3] === 0) continue
-      first = Math.min(first, x)
-      last = x
-    }
-    if (last >= 0) return { x: (first + last + 1) / 2, y: y + 1 }
-  }
-  throw new Error('경로를 붙일 기준 그림에서 발 아래를 찾을 수 없습니다.')
+  const anchor = animationPathOrigin(png.data, png.width, png.height, width, frame)
+  if (!anchor) throw new Error('경로를 붙일 기준 그림에서 발 아래를 찾을 수 없습니다.')
+  return anchor
 }
 
 export function pathOnSheet(saved: AnimationPathAttachment, sheet: PNG, frameWidth: number): AnimationPathAttachment {
@@ -157,23 +150,6 @@ export function pathInput(game: string, spec: AnimationSpec, edit: AnimationPath
     throw new Error('컷 사이 시간 ' + durationMs + 'ms · 원본 경로 ' + originalMs + 'ms. 컷 시간을 바꾸거나 경로 사본의 시간을 맞춰 주세요.')
   }
   const anchor = feet(sheet ?? reference, spec.frameWidth, sheet ? startFrame : 1)
-  const left = /왼쪽|\bleft\b/i.test(spec.direction)
-  const placed = (p: { x: number; y: number }) => {
-    const at = placePathPoint(p, path, placement)
-    return { x: anchor.x + pathPixelColumn(at.x, left) + 0.5, y: anchor.y + at.y }
-  }
-  const samples = []
-  let tMs = 0
-  for (let frame = startFrame; frame <= endFrame; frame++) {
-    const original = tMs / durationMs * originalMs
-    const point = placed(pathPointAt(path.points, original))
-    const next = path.points.findIndex((p) => p.tMs > original)
-    const i = next < 0 ? path.points.length - 1 : next
-    const a = placePathPoint(path.points[i - 1], path, placement, left)
-    const b = placePathPoint(path.points[i], path, placement, left)
-    const length = Math.hypot(b.x - a.x, b.y - a.y)
-    samples.push({ frame, tMs, ...point, dx: length ? (b.x - a.x) / length : 0, dy: length ? (b.y - a.y) / length : 0 })
-    tMs += intervals[frame - startFrame] ?? 0
-  }
-  return { version: 1, path, sha256, startFrame, endFrame, placement, left, anchor, durationMs, intervals, points: path.points.map(placed), samples, weaponTips: tips, ...(rigSha256 ? { rigSha256 } : {}) }
+  const placed = placeAnimationPath(path, placement, startFrame, intervals, anchor, spec.direction)
+  return { version: 1, path, sha256, startFrame, endFrame, placement, anchor, durationMs, intervals, ...placed, weaponTips: tips, ...(rigSha256 ? { rigSha256 } : {}) }
 }

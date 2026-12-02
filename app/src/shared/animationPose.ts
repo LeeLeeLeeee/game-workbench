@@ -57,6 +57,7 @@ export interface PosePreview {
   tips: WeaponTips
   clipped: number
   bottom: number | null
+  groundOffset: number | null
 }
 
 export interface PoseRenderResult {
