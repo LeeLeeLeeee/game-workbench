@@ -13,7 +13,7 @@ import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteS
 import { propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
-import { Button, ReadBar, ScreenHeader, Spinner, ViewBar } from '../../ui'
+import { Button, ReadBar, ScreenHeader, Spinner, useHelp, ViewBar } from '../../ui'
 import { RoomAssetList, RoomExitFields, RoomItemFields, RoomScale, roomAssetDrag, type RoomAsset } from './RoomPlacementPanel'
 import { defaultRoomLayers, isRoomLayerLocked, RoomLayers } from './RoomLayers'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
@@ -1358,6 +1358,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const compatibilityNotice = heightRegistrationProblem
     ? [heightRegistrationProblem, compatibility.problem].filter(Boolean).join(' ')
     : mapCompatibilityWarning(map.version, compatibility)
+  const guide = useHelp()
+  const roomGuide = registered && compatibilityNotice ? guide : null
   const materialsId = useId()
   const requiredMaterials = roomMapMaterials(initial.settings, map)
   const requiredNames = new Set([...requiredMaterials.tilesets, ...(requiredMaterials.wallSets ?? [])])
@@ -1402,6 +1404,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {materialIssues.length > 0 && <div id={materialsId}>{materialIssues.map(({ name, message, pending }) =>
             <p className="caption" key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>}
         </div>}
+        {roomGuide && <Button variant="text" onClick={() => roomGuide.openGuide('room')}>방 연결 안내 보기</Button>}
         {needsPassCheck && <Button disabled={locked || saving} aria-describedby={passHintId} onClick={confirmPass}>통행 확인</Button>}
         <Button ref={publishButton} disabled={locked || saving || acknowledgingResize || needsPassCheck || materialIssues.length > 0 || !!heightRegistrationProblem}
           aria-describedby={[heightRegistrationProblem && compatibilityId, passNotice && passHintId,
@@ -1441,6 +1444,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {footingWarning && <p className="caption room-publish-warning" id={publishPassId}>{footingWarning}</p>}
         <div className="mk-manage-footer">
           {compatibilityNotice && <p className="caption room-publish-compatibility" id={publishCompatibilityId}>{compatibilityNotice}</p>}
+          {roomGuide && <Button variant="text" onClick={() => {
+            publishDialog.current?.close()
+            roomGuide.openGuide('room')
+          }}>방 연결 안내 보기</Button>}
           <Button autoFocus onClick={() => publishDialog.current?.close()}>취소</Button>
           <Button type="submit" variant="primary" disabled={locked || saving || acknowledgingResize || needsPassCheck || materialIssues.length > 0 || !!heightRegistrationProblem}
             aria-describedby={[footingWarning && publishPassId, compatibilityNotice && publishCompatibilityId].filter(Boolean).join(' ') || undefined}>

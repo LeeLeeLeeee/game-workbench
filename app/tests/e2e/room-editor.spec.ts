@@ -1418,6 +1418,39 @@ test('makes a Godot scene from a room with only terrain and painted passage', as
   expect(sceneMap.pass[2][2]).toBe('#')
 })
 
+test('opens the room connection guide from the compatibility warning before republishing', async () => {
+  const name = 'side_connection_guide'
+  createSideRoom(name)
+  await restart()
+  await card('make', name).click()
+  await publish().click()
+  await confirmPublish().click()
+  await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
+
+  const openGuide = (scope: ReturnType<typeof room>) => scope.getByRole('button', { name: '방 연결 안내 보기', exact: true })
+  await expect(openGuide(room())).toHaveCount(0)
+  const installed = join(registeredRoomPath(game, name), 'map.json')
+  const initial = readFileSync(installed)
+  rmSync(join(game, 'workbench-map.json'))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+
+  const warning = /이 게임은 아직 앱의 방 형식을 읽지 않아 벽·빛·통행이 실제 게임에 나오지 않습니다/
+  const guide = page.getByRole('dialog', { name: '사용자 가이드', exact: true })
+  const topic = guide.getByRole('article', { name: '방 연결 안내', exact: true })
+  await expect(republish()).toHaveAccessibleDescription(warning)
+  await openGuide(room()).click()
+  await expect(topic).toBeVisible()
+  await guide.getByRole('button', { name: '사용자 가이드 닫기', exact: true }).click()
+
+  await republish().click()
+  const dialog = republishDialog()
+  await expect(dialog.getByRole('button', { name: '확인하고 다시 넣기' })).toHaveAccessibleDescription(warning)
+  await openGuide(dialog).click()
+  await expect(dialog).toBeHidden()
+  await expect(topic).toBeVisible()
+  expect(readFileSync(installed)).toEqual(initial)
+})
+
 test('publishes changed height when the game opts into map version 3', async () => {
   copyWallRoom(appDir, game, true)
   const name = 'raised_room'
