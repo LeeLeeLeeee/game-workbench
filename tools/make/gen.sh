@@ -2,6 +2,7 @@
 # Usage: tools/make/gen.sh <char_dir> [<step>/]<name> [reference.png ...]      e.g. gen.sh art/make/goblin_sword design-v1
 # Calls Codex built-in image_gen once in <char_dir>/<step>/ (default 01-design) with <name>.prompt.txt and
 # tileset or wall references, prop-ref.png, skeleton-ref.png or (maps) terrain-ref.png if present, then any other references,
+# For a character with a saved sketch, attaches the skeleton and sketch first, then one earlier candidate if supplied,
 # then style-ref.png last if present (spec styleRef: a same-game style reference), and records the request next to the
 # PNG as <name>.json (items and materials have no kind reference, so their references may be empty).
 # The background follows spec.json's kind: materials are opaque edge to edge, maps and tilesets follow the prompt,
@@ -17,6 +18,10 @@ if [[ $name == */* ]]; then step=${name%/*}; name=${name##*/}; fi
 out=$char_dir/$step
 refs=()
 kind=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("kind", "character"))' "$char_dir/spec.json" 2>/dev/null) || kind=character
+sketch=""
+if [[ $step == 01-design && $kind == character ]]; then
+  sketch=$(python3 "${0:A:h}/status.py" sketch-ref "$char_dir") || exit 1
+fi
 background="request a transparent background"
 edit=""
 if [[ $step != 01-design ]]; then
@@ -44,8 +49,40 @@ elif [[ -f "$char_dir/prop-ref.png" ]]; then
 elif [[ -f "$char_dir/skeleton-ref.png" ]]; then
   refs+=("$char_dir/skeleton-ref.png")
 fi
-for r in "$@"; do refs+=("${r:A}"); done
-if [[ $step == 01-design && $kind != wall && -f "$char_dir/style-ref.png" && ${refs[(Ie)$char_dir/style-ref.png]} -eq 0 ]]; then refs+=("$char_dir/style-ref.png"); fi
+if [[ -n $sketch ]]; then
+  skeleton=$char_dir/skeleton-ref.png
+  if [[ ! -f $skeleton ]]; then
+    echo "뼈대 그림이 없습니다. 앱에서 요청을 다시 저장하세요." >&2
+    exit 1
+  fi
+  skeleton=${skeleton:A}
+  style=$char_dir/style-ref.png
+  style=${style:A}
+  refs=("$skeleton" "$sketch")
+  candidate=""
+  for r in "$@"; do
+    r=${r:A}
+    if [[ $r == "$skeleton" || $r == "$sketch" || $r == "$style" || $r == "$candidate" ]]; then continue; fi
+    if [[ -n $candidate ]]; then
+      echo "파생할 원본 후보는 한 장만 붙이세요." >&2
+      exit 1
+    fi
+    candidate=$r
+  done
+  if [[ -n $candidate ]]; then refs+=("$candidate"); fi
+  if [[ -f $style && $style != "$skeleton" && $style != "$sketch" ]]; then refs+=("$style"); fi
+else
+  for r in "$@"; do refs+=("${r:A}"); done
+  if [[ $step == 01-design && $kind != wall && -f "$char_dir/style-ref.png" && ${refs[(Ie)$char_dir/style-ref.png]} -eq 0 ]]; then refs+=("$char_dir/style-ref.png"); fi
+fi
+if [[ $step == 01-design ]]; then
+  for r in "$@"; do
+    if [[ ! -f $r ]]; then
+      echo "참조 그림 파일이 없습니다. 경로를 확인하세요. $r" >&2
+      exit 1
+    fi
+  done
+fi
 mkdir -p "$out"
 cd "$out" || exit 1
 if [[ ! -f $name.prompt.txt ]]; then

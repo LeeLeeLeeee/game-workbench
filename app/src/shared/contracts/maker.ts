@@ -191,6 +191,8 @@ export interface MakerDiagnosis {
 export interface TouchReview {
   /** The picked design: its `.main.png` body when the sheet has one, else the picked file. */
   design: string | null
+  /** The verified copy sent with the saved design request, as a PNG data URL. */
+  sketchImage?: string
   /** 02's conversion, `02-pixel/pixel.png`. */
   pixel: string | null
   pixelHeight?: number
@@ -231,6 +233,7 @@ export interface MakerRequestsView {
   requests: RequestSet
   reference?: ReferenceFigure
   referenceImage?: string
+  sketchImage?: string
   /** Same as MakerView.sendProblems. */
   problems: Problem[]
 }

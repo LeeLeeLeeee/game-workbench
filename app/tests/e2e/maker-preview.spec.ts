@@ -5,7 +5,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import type { DecisionsFile, ManifestFile, StatusFile } from '../../src/shared/maker/files'
+import type { CharacterSpecFile, DecisionsFile, ManifestFile, StatusFile } from '../../src/shared/maker/files'
 import type { AppConfig } from '../../src/shared/types'
 
 const APP_DIR = join(__dirname, '..', '..')
@@ -177,6 +177,7 @@ test('04 review can reopen 02 and compare silhouettes by centre and baseline', a
   const touched = comparison.getByRole('img', { name: '손질한 픽셀 그림', exact: true })
   const original = comparison.getByRole('button', { name: '디자인 원본 (1배)', exact: true })
   await expect(touched).toBeVisible()
+  await expect(page.getByRole('region', { name: '손질 확인' }).getByText('내 그림', { exact: true })).toHaveCount(0)
   await expect(confirm).toBeEnabled()
   await expect(warnings.getByText('손질 검사 시험')).toBeVisible()
   await expect(warnings.getByText('밀도 검사 시험')).toHaveCount(0)
@@ -246,4 +247,115 @@ test('04 review can reopen 02 and compare silhouettes by centre and baseline', a
   await showConversion.blur()
   await page.keyboard.press('Enter')
   await expect.poll(() => app.evaluate(() => (globalThis as typeof globalThis & { makerConfirmCalls: number }).makerConfirmCalls)).toBe(1)
+})
+
+test('saves a drawn sketch, shows it in the design request and reopens the saved copy beside 04', async () => {
+  const char = 'sketch_guard'
+  const dir = join(root, 'game/art/make', char)
+  mkdirSync(dir)
+  const spec = JSON.parse(readFileSync(join(FIXTURE, 'spec.json'), 'utf8')) as CharacterSpecFile
+  spec.char = char
+  spec.criteria.palette.file = null
+  writeFileSync(join(dir, 'spec.json'), JSON.stringify(spec))
+  const back = page.getByRole('button', { name: '에셋', exact: true }).and(page.locator('.screen-back'))
+  const card = page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${char}"]`)
+  const sketchSummary = page.getByText(/^내 그림 \(선택\)/)
+  const canvas = page.locator('canvas[aria-label="스케치 캔버스"]')
+  const imageOfCanvas = () => canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL())
+  const draw = async (vertical: number) => {
+    await canvas.scrollIntoViewIfNeeded()
+    const bounds = (await canvas.boundingBox())!
+    const y = bounds.y + bounds.height * vertical
+    await page.mouse.move(bounds.x + bounds.width * 0.3, y)
+    await page.mouse.down()
+    await page.mouse.move(bounds.x + bounds.width * 0.7, y, { steps: 5 })
+    await page.mouse.up()
+  }
+  const bytesOf = (image: string) => Buffer.from(image.split(',')[1], 'base64')
+  const digestOf = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+  const file = (name: string) => readFileSync(join(dir, name))
+  const saveDrawing = page.getByRole('button', { name: '그림 저장', exact: true })
+  const start = page.getByRole('button', { name: '만들기 시작', exact: true })
+
+  await expect(back.or(card)).toBeVisible()
+  if (await back.isVisible()) await back.click()
+  await card.click()
+  await sketchSummary.click()
+  const blank = await imageOfCanvas()
+  await draw(0.4)
+  const first = await imageOfCanvas()
+  expect(first).not.toBe(blank)
+  await page.getByRole('button', { name: '지우개', exact: true }).click()
+  await draw(0.4)
+  expect(await imageOfCanvas()).not.toBe(first)
+  await page.getByRole('button', { name: '획 되돌리기' }).click()
+  expect(await imageOfCanvas()).toBe(first)
+  await saveDrawing.click()
+  await expect(sketchSummary).toContainText('저장됨')
+  expect(file(`.sketch/${digestOf(bytesOf(first))}.png`)).toEqual(bytesOf(first))
+
+  await back.click()
+  await card.click()
+  await sketchSummary.click()
+  await expect.poll(imageOfCanvas).toBe(first)
+  await page.getByRole('button', { name: '요청문 보기' }).click()
+  const preview = page.getByRole('region', { name: '요청문', exact: true })
+  await expect(preview.getByRole('img', { name: '뼈대 그림', exact: true })).toBeVisible()
+  await expect(preview.getByRole('img', { name: '내 그림', exact: true })).toHaveAttribute('src', first)
+  await preview.getByRole('button', { name: '요청문 닫기' }).click()
+  await start.click()
+  await page.getByRole('button', { name: '제작 기준 편집' }).click()
+  expect(file('sketch-ref.png')).toEqual(bytesOf(first))
+
+  await sketchSummary.click()
+  await expect.poll(imageOfCanvas).toBe(first)
+  await draw(0.6)
+  const second = await imageOfCanvas()
+  expect(second).not.toBe(first)
+  await saveDrawing.click()
+  await expect(page.getByText('제작 기준이 바뀌었습니다. 요청을 다시 저장하세요.', { exact: true })).toBeVisible()
+  expect(file('sketch-ref.png')).toEqual(bytesOf(first))
+  await start.click()
+  const stages = page.getByRole('list', { name: '제작 단계' })
+  await expect(stages).toBeVisible()
+  expect(file('sketch-ref.png')).toEqual(bytesOf(second))
+  const manifest = file('requests/manifest.json')
+  expect((JSON.parse(manifest.toString()) as ManifestFile).sketchRefSha256).toBe(digestOf(bytesOf(second)))
+
+  const candidate = '01-design/design-v2.png'
+  const pick = JSON.parse(readFileSync(join(FIXTURE, 'status.01-pick.json'), 'utf8')) as StatusFile
+  const writeStatus = (status: StatusFile) => writeFileSync(join(dir, 'status.json'), JSON.stringify({
+    ...status, char, manifestSha256: digestOf(manifest), updatedAt: new Date().toISOString()
+  }))
+  const png = new PNG({ width: 48, height: 44 })
+  png.data.fill(255)
+  for (const picture of [...pick.steps['01-design'].candidates, '02-pixel/pixel.png', '03-clean/clean.png', '04-touch/base.png']) {
+    mkdirSync(join(dir, picture.split('/')[0]), { recursive: true })
+    writeFileSync(join(dir, picture), PNG.sync.write(png))
+  }
+  writeStatus(pick)
+  await page.getByRole('button', { name: '후보 2로 진행 (2)', exact: true }).click()
+  await expect.poll(() => (JSON.parse(file('decisions.json').toString()) as DecisionsFile).decisions[0]).toMatchObject({ kind: 'pick', choice: candidate })
+  const touch = JSON.parse(readFileSync(join(FIXTURE, 'status.gate1.json'), 'utf8')) as StatusFile
+  writeStatus(touch)
+
+  await stages.getByRole('button', { name: /^\d+ 픽셀 그림(?: ·|$)/ }).click()
+  const notes = page.getByRole('region', { name: '손질 확인' })
+  const comparison = page.getByRole('group', { name: '픽셀 그림 비교', exact: true })
+  await expect(comparison.getByRole('img', { name: '손질한 픽셀 그림' })).toBeVisible()
+  const files = [candidate, '02-pixel/pixel.png', '04-touch/base.png', 'decisions.json', 'status.json']
+  const before = files.map(file)
+  const reference = notes.getByRole('img', { name: '내 그림', exact: true })
+  const fold = notes.getByText('내 그림', { exact: true })
+  await expect(reference).toBeHidden()
+  await fold.click()
+  await expect(reference).toBeVisible()
+  await expect(reference).toHaveAttribute('src', second)
+  await expect(page.getByRole('button', { name: /^픽셀 그림 확정/ })).toBeEnabled()
+  await fold.click()
+  await expect(reference).toBeHidden()
+  await page.getByRole('button', { name: '변환 결과 보기', exact: true }).click()
+  await expect(comparison.getByRole('img', { name: '고른 디자인' })).toBeVisible()
+  await expect(comparison.getByRole('img', { name: '변환 결과' })).toBeVisible()
+  expect(files.map(file)).toEqual(before)
 })

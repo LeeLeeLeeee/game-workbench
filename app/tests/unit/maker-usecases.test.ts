@@ -96,6 +96,8 @@ function memoryStore(): Memory {
       m.specs.set(char, spec)
     },
     specSha256: (char) => createHash('sha256').update(text(m.specs.get(char)!)).digest('hex'),
+    writeSketch: (char, sha256) => wrote(char, `.sketch/${sha256}.png`),
+    readSketch: () => null,
     writeSkeleton: (char, skeleton, _ref, scale) => {
       wrote(char, 'skeleton.json')
       wrote(char, 'skeleton-ref.png')
@@ -103,11 +105,12 @@ function memoryStore(): Memory {
       m.files.set(`${char}/scale`, String(scale))
     },
     readManifest: (char) => manifests.get(char) ?? null,
-    writeRequests: (char, manifest, markdown) => {
+    writeRequests: (char, manifest, markdown, sketch) => {
       for (const [file, md] of Object.entries(markdown)) {
         wrote(char, file)
         m.files.set(`${char}/${file}`, md)
       }
+      if (sketch) wrote(char, 'sketch-ref.png')
       wrote(char, 'requests/manifest.json')
       manifests.set(char, manifest)
     },

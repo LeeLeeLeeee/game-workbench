@@ -48,7 +48,7 @@ export function RequestPreview({ gameId, view }: { gameId: string; view: MakerVi
   const current = steps.find((s) => s.step === selected) ?? steps[0]
   const blocked = spec.kind === 'tileset' || spec.kind === 'map'
     ? view.sendProblems[0]?.message
-    : (requests?.problems ?? view.sendProblems).find((problem) => problem.field === 'parts')?.message
+    : (requests?.problems ?? view.sendProblems).find((problem) => problem.field === 'parts' || problem.field === 'sketch')?.message
   const colors = spec.criteria.palette.colors
 
   return (
@@ -105,6 +105,10 @@ export function RequestPreview({ gameId, view }: { gameId: string; view: MakerVi
                     <figcaption className="caption">
                       뼈대 그림
                     </figcaption>
+                  </figure>}
+                  {requests?.sketchImage && <figure>
+                    <img className="mk-sketch-reference" src={requests.sketchImage} alt="내 그림" />
+                    <figcaption className="caption">내 그림</figcaption>
                   </figure>}
                   {colors.length > 0 && (
                     <figure>

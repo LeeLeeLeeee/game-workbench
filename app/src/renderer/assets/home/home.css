@@ -98,3 +98,19 @@ b.na-who { color: var(--white); }
 .na-warn { color: var(--pearl); }
 /* 자세히 정하기 in the side panel (2026-11-25): its title and 닫기, then the editors. */
 .na-detail-panel { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+
+.na-sketch[hidden] { display: none; }
+.na-sketch > summary { cursor: pointer; }
+.na-sketch-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.na-sketch-tools label { display: flex; align-items: center; gap: 4px; }
+.na-sketch-tools [aria-pressed="true"] { outline: 1px solid currentColor; }
+.na-sketch-canvas {
+  display: block;
+  width: min(100%, 320px);
+  height: auto;
+  touch-action: none;
+  cursor: crosshair;
+  outline: 1px solid #8888;
+  background: repeating-conic-gradient(#d8d8d8 0% 25%, #eee 0% 50%) 0 0 / 20px 20px;
+}
+.na-sketch-save { margin-top: 8px; }

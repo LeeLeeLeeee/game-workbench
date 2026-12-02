@@ -95,6 +95,7 @@ export interface CharacterSpecFile extends SpecBase {
   parts?: boolean
   /** 보는 방향 of the 01 design. Missing (files from before it) = side; a character with parts is always drawn from the side. */
   view?: CharacterCameraView
+  sketchSha256?: string
 }
 
 /** The request options outside 기준 that the UI sets (spec.json top level); a field left out keeps its saved value. */
@@ -104,6 +105,8 @@ export interface SpecOptions {
   /** Characters only. */
   view?: CharacterCameraView
   styleRef?: string | null
+  /** Character drafts only. A PNG data URL; null clears it. */
+  sketch?: string | null
 }
 
 export interface ItemSettings {
@@ -201,6 +204,7 @@ export interface ManifestFile {
   createdAt: string
   /** sha256 of spec.json as sent. */
   specSha256: string
+  sketchRefSha256?: string
   /** The camera used for this request; absent on old requests. */
   view?: CameraView
   tileSize?: number
@@ -341,6 +345,11 @@ export interface CandidatePreview {
 
 /** 그림체 참고 copied in by 요청 저장 (spec.styleRef), relative to the asset folder; gen.sh attaches it after the kind's reference. */
 export const STYLE_REF_FILE = 'style-ref.png'
+export const SKETCH_REF_FILE = 'sketch-ref.png'
+export const SKETCH_MAX_SIDE = 512
+export const SKETCH_MAX_BYTES = 1024 * 1024
+export const sketchPath = (sha256: string): string => `.sketch/${sha256}.png`
+export const isSketchHash = (v: unknown): v is string => isStr(v) && /^[0-9a-f]{64}$/.test(v)
 
 /** The preview file beside a candidate (`01-design/design-v1.main.png` → `01-design/design-v1.main.preview.json`). */
 export const previewFile = (candidate: string): string => `${candidate.replace(/\.png$/i, '')}.preview.json`
@@ -585,7 +594,8 @@ export const isStyleRef = (v: unknown): v is string => isStr(v) && v.length > 0 
 const specFields = { version: VERSION, char: isStr, createdAt: isStr, criteria: isCriteria, styleRef: optional(nullable(isStyleRef)) }
 export const SPEC_PARSERS: { [K in ReadyAssetKind]: (v: unknown) => Result<SpecByKind[K]> } = {
   character: (v: unknown): Result<CharacterSpecFile> => withSkeleton(parseFile<Stored<CharacterSpecFile>>(upgradeMustKeep(v), {
-    ...specFields, kind: optional(oneOf(['character'] as const)), skeleton: isSkeleton, parts: optional(isBool), view: optional(oneOf(CHARACTER_VIEWS))
+    ...specFields, kind: optional(oneOf(['character'] as const)), skeleton: isSkeleton, parts: optional(isBool), view: optional(oneOf(CHARACTER_VIEWS)),
+    sketchSha256: optional(isSketchHash)
   })),
   item: (v: unknown): Result<ItemSpecFile> => parseFile<ItemSpecFile>(upgradeMustKeep(v), {
     ...specFields, kind: oneOf(['item'] as const), item: shape<ItemSettings>({ size: oneOf(ITEM_SIZES), held: isBool })
@@ -610,6 +620,9 @@ export const SPEC_PARSERS: { [K in ReadyAssetKind]: (v: unknown) => Result<SpecB
 export function parseSpec(v: unknown): Result<SpecFile> {
   const kind = isRecord(v) ? v.kind ?? 'character' : 'character'
   if (!isReadyAssetKind(kind)) return fail([{ field: 'kind', message: '아직 만들 수 없는 종류입니다.' }])
+  if (kind !== 'character' && isRecord(v) && v.sketchSha256 !== undefined) {
+    return fail([{ field: 'sketchSha256', message: '내 그림은 캐릭터에만 붙일 수 있습니다.' }])
+  }
   return SPEC_PARSERS[kind](v)
 }
 
@@ -647,6 +660,7 @@ export function parseManifest(v: unknown): Result<ManifestFile> {
     char: isStr,
     createdAt: isStr,
     specSha256: isStr,
+    sketchRefSha256: optional(isSketchHash),
     view: optional(oneOf(CAMERA_VIEW_IDS)),
     tileSize: optional(validTileSize),
     steps: arrayOf(shape<ManifestStep>({ id: isStepId, file: isStr, gate: isBool, outDir: isStr }))
