@@ -30,6 +30,7 @@ export interface Live {
   attachedAudio?: SoundAudio
   attachedOn: boolean
   alternate: boolean
+  drawPathGuide?: (ctx: CanvasRenderingContext2D, time: number) => void
   showHitbox: boolean
   radiusView?: CombatView
   circle?: RadiusCircle | null
@@ -109,6 +110,7 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
     },
     over: (c) => {
       for (const w of active) if (!v1Trail(w)) layered(c, w, 'front')
+      current.drawPathGuide?.(c, t)
       if (current.showHitbox && current.play) {
         // 판정 그림 (design.md 결정 1): 공격 = 흰 실선, 맞는 범위 = pearl 실선, 바닥점 = 흰 십자, 늘 글자.
         const skill = current.play.skill

@@ -44,6 +44,22 @@ afterEach(() => {
 })
 
 describe('watchers', () => {
+  it('reports path revisions as effects and keeps ordinary maker JSON in maker', async () => {
+    const dir = join(game, 'art/make/.paths/crescent')
+    mkdirSync(dir, { recursive: true })
+    await settle()
+    await vi.waitFor(() => expect(events.some(({ scope }) => scope === 'effects')).toBe(true))
+    await settle()
+    events = []
+    writeFileSync(join(dir, 'v1.json'), '{}')
+    await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'effects' }))
+    await settle()
+    expect(events).toEqual([{ gameId: 'g1', scope: 'effects' }])
+    events = []
+    writeFileSync(join(game, 'art/make/status.json'), '{}')
+    await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'maker' }))
+  })
+
   it('emits one debounced assets change for PNG writes and ignores unrelated folders', async () => {
     await settle()
     writeFileSync(join(game, 'other/x.png'), 'x')

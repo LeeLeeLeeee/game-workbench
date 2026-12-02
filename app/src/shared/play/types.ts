@@ -1,4 +1,5 @@
 import type { DisplaySpec } from '../display'
+import type { PathSource } from '../paths'
 
 export interface CombatSettings {
   delivery?: SkillDelivery | null
@@ -126,7 +127,7 @@ export type EffectLayer = EffectBody & {
   order: number; offsetX: number; offsetY: number; scale: number
   curves?: { size?: CurvePoint[]; opacity?: CurvePoint[] }; colorRamp?: ColorStop[]
 }
-export type EffectHeader = { id: string; name: string; description: string }
+export type EffectHeader = { id: string; name: string; description: string; pathSource?: PathSource }
 export type LayerEffectDefinition = EffectHeader & { version: 2; layers: EffectLayer[] }
 // The representative material keeps existing labels and single-material readers working.
 export type EffectFile = (EffectHeader & { version: 1 } & EffectBody) | (LayerEffectDefinition & EffectBody)

@@ -3,6 +3,7 @@ import { allowedAttach, canonical, defaultAttach, effectLayers, effectPalettePro
 import { DISPLAY_EDGE } from '../../shared/display'
 import type { CharacterRow, EffectEntry, PlayAssetList } from '../../shared/types'
 import { EFFECT_PREVIEW_HELP, EffectPreview, LayerCurves, LayerFields, ParamsEditor, resizeSheet, sheetResolution, useEffectPreview } from '../assets/play/EffectFields'
+import { PathEditor } from '../assets/play/PathEditor'
 import { useUnsaved } from '../control/appControl'
 import { NumberInput } from '../gym/NumberInput'
 import { PlayAddonUpdate } from '../gym/PlayAddonUpdate'
@@ -56,6 +57,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   /** Counts sheets picked: two pictures of one size are still two versions to save. */
   const [picks, setPicks] = useState(0)
   const [expanded, setExpanded] = useState(false)
+  const [drawing, setDrawing] = useState(false)
   const [importing, setImporting] = useState(false)
   const [importMessage, setImportMessage] = useState('')
   const [notice, setNotice] = useState('')
@@ -272,11 +274,21 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   </>
   const allValues = <div className="sk-all-cols">
     <div className="sk-all-col">
-      <label className="xp-field"><span className="fx-lbl">이름</span><input className="input" aria-label="이펙트 이름" maxLength={40} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
-      <label className="xp-field"><span className="fx-lbl">설명</span><textarea className="input" rows={2} aria-label="이펙트 설명" maxLength={300} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></label>
+      <label className="xp-field"><span className="fx-lbl">이름</span><input className="input" aria-label="이펙트 이름" value={draft.name} onChange={(e) => {
+        if ([...e.target.value].length <= 40) setDraft({ ...draft, name: e.target.value })
+      }} /></label>
+      <label className="xp-field"><span className="fx-lbl">설명</span><textarea className="input" rows={2} aria-label="이펙트 설명" value={draft.description} onChange={(e) => {
+        if ([...e.target.value].length <= 300) setDraft({ ...draft, description: e.target.value })
+      }} /></label>
     </div>
     <div className="sk-all-col"><ParamsEditor key={layer.id} draft={layer} onChange={changeLayer} source={sheet} attackerHeight={attackerMotion?.sheet.frameHeight} /></div>
   </div>
+
+  const pathEditor = <>
+    <Button onClick={() => setDrawing(true)}>경로 그리기</Button>
+    {drawing && <PathEditor gameId={gameId} initialCharacter={attackerName} characters={actors}
+      onClose={() => setDrawing(false)} onExported={onDuplicated} />}
+  </>
 
   if (embedded) return <section className="sk-sheet sk-embedded" aria-label="이펙트 화면">
     <header className="sk-head"><div><p className="sk-sub">이펙트 · 층 {layers.length}개{canEdit ? '' : ' · 옛 형식'} · 쓰는 스킬 {entry.usedBy.length}개</p></div></header>
@@ -286,6 +298,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
         skills={entry.usedBy} skillId={skillId} onSkill={setSkillId} /></section>
       <aside className="sk-side" aria-label="다듬기">
         <PlayAddonUpdate gameId={gameId} feature="effects" />
+        {pathEditor}
         <section className="sk-card" aria-label="층">
           <div className="sk-card-head"><h2 className="sk-card-title">층 {layers.length}개{canEdit ? '' : ' · 옛 형식'}</h2><span className="sk-meta" role="status">{canEdit && saveText(save)}</span></div>
           {layerList}
@@ -339,6 +352,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   </div>
   const side = <div className="review-side fx-sheet-side">
     <PlayAddonUpdate gameId={gameId} feature="effects" />
+    {pathEditor}
     {/* All four tabs stay mounted (as on 스킬 한 장): a name or a value being typed survives a switch. */}
     <div className="sk-tab" hidden={tab !== 'layers'}>
       <section aria-label="층" className="review-section">

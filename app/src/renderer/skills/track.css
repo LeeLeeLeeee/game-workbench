@@ -57,3 +57,10 @@
 /* In the 스킬 화면's side panel the values grow with their content (the panel is the one that scrolls). */
 .sk-detail-host .tr-detail { height: auto; overflow: visible; }
 .tr-detail-close { position: absolute; top: 6px; right: 6px; }
+
+.tr-path-guide { padding: 6px 10px; }
+.tr-path-guide summary { cursor: pointer; }
+.tr-path-guide .path-fields { margin-top: 8px; }
+.tr-path-meaning { margin: 4px 10px; overflow-wrap: anywhere; }
+.tr-path-band { background: #1b5164; color: #b5efff; }
+.tr-path-clipped { white-space: nowrap; }

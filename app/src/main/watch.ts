@@ -57,6 +57,7 @@ function targets(root: string): { list: Target[]; characterDir: string | null } 
   const list: Target[] = [
     { path: resolve(root, 'gym'), scope: 'gym' },
     { path: settingsPath(root), scope: 'settings' },
+    { path: resolve(makeDir(root), '.paths'), scope: 'effects' },
     { path: makeDir(root), scope: 'maker' },
     // Before the character folder: with characterDir `assets`, these stay effect/skill changes.
     { path: resolve(root, 'assets', 'effects'), scope: 'effects' },

@@ -4,6 +4,7 @@
  * seeded shapes of procedural effects. Shared by main (files), renderer (editors, Gym) and tests.
  */
 
+import { parsePathSource } from './paths'
 import { combatSettingsProblems } from './combat'
 import { DISPLAY_EDGE, readDisplay } from './display'
 import { attackBoxes, deliveryOf } from './play/combatPrimitives'
@@ -42,13 +43,13 @@ export function withEffectLayers(effect: EffectHeader, layers: EffectLayer[]): L
   const primary = layers.find((layer) => layer.style === 'sheet') ?? layers.find((layer) => layer.style !== 'trail') ?? layers[0]
   const body = primary.style === 'sheet' ? { style: primary.style, sheet: primary.sheet }
     : { style: primary.style, params: primary.params } as EffectBody
-  return { id: effect.id, name: effect.name, description: effect.description, version: 2, layers, ...body }
+  return { id: effect.id, name: effect.name, description: effect.description, ...(effect.pathSource ? { pathSource: effect.pathSource } : {}), version: 2, layers, ...body }
 }
 
 export function effectDefinition(effect: EffectFile): LayerEffectDefinition | (EffectHeader & { version: 1 } & EffectBody) {
   if (effect.version === 1) return effect
-  const { version, id, name, description, layers } = effect
-  return { version, id, name, description, layers }
+  const { version, id, name, description, layers, pathSource } = effect
+  return { version, id, name, description, layers, ...(pathSource ? { pathSource } : {}) }
 }
 
 // ───────────────────────── Ranges ─────────────────────────
@@ -171,9 +172,9 @@ export type Parsed<T> = { ok: true; value: T } | { ok: false; problems: string[]
 
 class Reader extends FieldReader {
   constructor(source: unknown, where: string) { super(source, undefined, where) }
-  text(key: string, min: number, max: number): string {
+  text(key: string, min: number, max: number, count = (value: string) => value.length): string {
     const value = this.source[key]
-    if (typeof value !== 'string' || value.trim().length < min || value.length > max) { this.fail(key, `${min}–${max}자 글자여야 합니다`); return '' }
+    if (typeof value !== 'string' || count(value.trim()) < min || count(value) > max) { this.fail(key, `${min}–${max}자 글자여야 합니다`); return '' }
     return value
   }
   color(key: string): string {
@@ -332,7 +333,15 @@ export function parseEffect(value: unknown): Parsed<EffectFile> {
   if (!isRecord(value)) return { ok: false, problems: ['JSON 객체가 아닙니다'] }
   const r = new Reader(value, '')
   const problems: string[] = []
-  const head = { id: r.id('id'), name: r.text('name', 1, 40), description: typeof value.description === 'string' ? value.description.slice(0, 300) : '' }
+  const head: EffectHeader = {
+    id: r.id('id'), name: r.text('name', 1, 40, (name) => [...name].length),
+    description: typeof value.description === 'string' ? [...value.description].slice(0, 300).join('') : ''
+  }
+  if (value.pathSource !== undefined) {
+    const source = parsePathSource(value.pathSource)
+    if (source.ok) head.pathSource = source.value
+    else problems.push('pathSource: ' + source.message)
+  }
   if (value.version === 2) {
     const layers = r.list('layers', Infinity).map((layer, index) => readEffectLayer(layer, index, problems))
     if (!layers.length) problems.push('layers: 층이 하나 이상 필요합니다')

@@ -177,7 +177,13 @@ export const IPC = {
   makerSearchRegistration: 'wb:maker-search-registration',
   makerLinkRegistration: 'wb:maker-link-registration',
   makerCreateAlternative: 'wb:maker-create-alternative',
-  diagnoseExportExclusions: 'wb:diagnose-export-exclusions'
+  diagnoseExportExclusions: 'wb:diagnose-export-exclusions',
+  listPaths: 'wb:list-paths',
+  getPath: 'wb:get-path',
+  savePath: 'wb:save-path',
+  getSkillPathLink: 'wb:get-skill-path-link',
+  saveSkillPathLink: 'wb:save-skill-path-link',
+  exportPathEffect: 'wb:export-path-effect'
 } as const satisfies Record<InvokeMethod, string>
 
 /** webContents.send / ipcRenderer.on channels (main → renderer). */

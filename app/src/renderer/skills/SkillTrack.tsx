@@ -7,6 +7,7 @@ import {
   DEFAULT_ROLE_LABEL, EVENT_NAME_MAX, eventIdFor, eventWord, FEEDBACK_KINDS, FEEDBACK_LABEL, fires, MOTION_WORDS, newFeedback, nextPieceId, pieceLength, RESULT_LABEL, replacedDefaults,
   triggerText, withEventName, type DefaultRole, type Feedback, type FeedbackFields, type FeedbackKind, type FeedbackTrigger, type MotionEvent, type PreviewResult, type SkillHit
 } from '../../shared/skillFeedback'
+import { isSkillGuidePath, skillPathRange, type SkillPathLink } from '../../shared/paths'
 import { frameAt } from '../gym/effects'
 import { NumberInput } from '../gym/NumberInput'
 import { Button, Icon } from '../ui'
@@ -51,7 +52,7 @@ const PRESETS = Object.keys(MOTION_WORDS)
 const EVENT_ID = /^[a-z][a-z0-9_]{0,47}$/
 const POP_WIDTH = 320
 
-export function SkillTrack({ context, skill, result, pieceResult, editable, lockedReason, options, onChange, onEditDefault, detailHost = null, onDetail }: {
+export function SkillTrack({ context, skill, result, pieceResult, editable, lockedReason, options, pathGuide, onChange, onEditDefault, detailHost = null, onDetail }: {
   context: StageTimelineContext
   skill: Skill
   result: PreviewResult
@@ -60,6 +61,7 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
   editable: boolean
   lockedReason: string
   options: TrackOptions
+  pathGuide?: SkillPathLink
   onChange: (patch: Partial<Skill>) => void
   /** 기본 연출 줄을 누르면 오른쪽 '값 직접 고치기'(또는 '모든 값')의 그 칸으로. 없으면(할 일 화면) 줄은 누를 수 없다. */
   onEditDefault?: (field: DefaultField) => void
@@ -165,6 +167,15 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
       onClick={() => onFrame(seg.frame)} onContextMenu={(event) => { event.preventDefault(); if (editable) openAdd(seg.frame) }}>{seg.frame + 1}</button>
     : <span key={seg.kind} className={`fx-ev ${seg.kind === 'freeze' ? 'fx-freeze' : 'fx-hold'}`} style={{ left: pct(seg.t0), width: pct(seg.t1 - seg.t0) }}
       title={seg.kind === 'freeze' ? `타격 정지 ${tl.hitstop}ms (프레임이 늘지 않음)` : '마지막 자세 유지: 효과가 끝날 때까지'}><i>{seg.kind === 'freeze' ? '정지' : '유지'}</i></span>) })
+
+  if (pathGuide && pathGuide.startFrame < tl.frames && isSkillGuidePath(pathGuide.path)) {
+    const start = startOf(pathGuide.startFrame)
+    const { end, clipped } = skillPathRange(pathGuide.path, start, tl.motionEnd - tl.hitstop)
+    lane({ name: '경로 참고선', title: pathGuide.path.meaning,
+      content: <span className="fx-ev fx-band tr-path-band" style={{ left: pct(real(start)), width: pct(real(end) - real(start)) }}>
+        <i>{pathGuide.path.name} · {pathGuide.path.revision}판</i></span>,
+      tools: clipped > 0 ? <span className="caption tr-path-clipped">동작 끝에서 {clipped}ms 잘림</span> : undefined })
+  }
 
   // 명중: 공격 번호마다. 앱 미리 보기는 맞는 프레임 시작에 맞힘을 그린다.
   const delivery = deliveryOf(skill)
