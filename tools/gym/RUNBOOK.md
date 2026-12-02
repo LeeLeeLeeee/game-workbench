@@ -37,6 +37,12 @@ Workbench MCP(`tools/workbench-mcp/README.md`)가 연결돼 있으면 같은 단
 - `bundle.skill.sounds`는 선택 필드입니다. 기존 연결을 유지하려면 그대로 두거나 생략하고, 모두 뺄 때만 `sounds: []`를 씁니다. 참조는 `sound` ID, `at`·`frame`·`when`·`volume`이며 프레임은 0부터입니다. 소리 원본·이름·반복 설정을 수정하거나 새 오디오를 만들지 않습니다. 소리 JSON·원본 해시는 기존 `files`에 함께 기록됩니다.
 - 로직 시도의 `logic.bug`가 있으면 `request.md`의 메모 ID·장면·저장 입력·기존 실행 경로를 확인합니다. `gym/bugs`·`gym/inputs`·실행 기록을 고치거나 복사하지 않습니다. 메모의 고침 확인은 사용자가 로직 검사를 다시 실행한 뒤 앱에서 합니다.
 
+## 로직 실패 실행 확인
+
+- `request.md`와 `input.json`의 선택 필드 `logic.run`에서 고른 실패 실행의 ID와 게임 상대 경로를 확인합니다. 입력 없이 검사했다면 `inputPath`가 `null`입니다. 버그 메모를 함께 맡긴 시도에는 기존 `logic.bug`도 있습니다.
+- `resultPath`의 실행 JSON에서 0부터 센 `failedFrame`, 확인 키별 `expected`와 `actual`을 비교합니다. 새 장면은 `GymJudge.expect_values_within`으로 비교 연산이나 포함 범위(`min`, `max`)를 선언할 수 있습니다. 판정 시 게임이 값을 내지 않은 키의 실제값은 `null`입니다. 기존 `expect_within` 결과는 장면의 기대 동작과 `reason.values`를 봅니다.
+- `snapshotPath`가 있으면 결과에서 한 프레임 앞의 그림입니다. 그림은 사용자가 앱의 결과에서 버튼을 눌렀을 때 생깁니다. 경로가 없으면 수치·실행 기록으로 조사합니다. 입력·실행·그림은 읽기만 하고, 고친 뒤 앱에서 다시 검사해 확인합니다.
+
 ## 스킬·피격 화면에서 만든 시도
 
 `input.json`의 `staging.conditions.combat`가 있으면 실제 영역 겹침을 사용하는 스킬·피격 실험입니다. `combat.arena`가 없으면 기존 단일 접촉, 있으면 맵 전투입니다. 위 연출 실험과 같은 `work/bundle.json` → `check` → `result` 절차를 사용합니다.

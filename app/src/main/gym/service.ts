@@ -2,8 +2,10 @@
 // Holds the in-memory state that is not on disk (what is running, the open window, the last Shift+R).
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, open, readdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
+import { tmpdir } from 'node:os'
+import { gymCodeHash } from './codeHash'
 import type { GymFrameCapture, LogicAgentRun } from '../../shared/gymAgent'
 import { runAllLabel, worstOutcome, type RunAllFacts } from '../../shared/gymStatus'
 import type { GymInputRunResult } from '../../shared/gymInput'
@@ -12,6 +14,7 @@ import type {
   GymActivity,
   GymItemView,
   GymListView,
+  GymSnapshotResult,
   InputPress,
   NewItemResult,
   RunAllView,
@@ -78,6 +81,35 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
   const runAlls = new Map<string, RunAllFacts>()
   let window: { gameId: string; item: string; activity: 'play' | 'replay' } | null = null
 
+  const captures = new Map<string, Promise<ValueResult<Awaited<ReturnType<typeof captureLogicRun>>>>>()
+
+  async function captureFrames(game: GymGame, item: string, runId: string, frames: number[] | null): Promise<ValueResult<Awaited<ReturnType<typeof captureLogicRun>>>> {
+    const captureKey = JSON.stringify([game.path, item, runId])
+    const before = captures.get(captureKey)
+    const next = (async () => {
+      if (before) await before
+      if (window) {
+        const message = 'Godot 검사 창이 이미 열려 있습니다.'
+        return frames ? { ok: true as const, value: { runId, frames: [], missing: frames.map((frame) => ({ frame, reason: message })) } } : fail(message)
+      }
+      window = { gameId: game.id, item, activity: 'replay' }
+      try {
+        return { ok: true as const, value: await captureLogicRun(game, item, runId, frames) }
+      } catch (error) {
+        return fail(error)
+      } finally {
+        window = null
+        changed(game.id)
+      }
+    })()
+    captures.set(captureKey, next)
+    try {
+      return await next
+    } finally {
+      if (captures.get(captureKey) === next) captures.delete(captureKey)
+    }
+  }
+
   const key = (gameId: string, item: string) => `${gameId}\n${item}`
 
   function live(gameId: string, item: string): ItemLive {
@@ -102,18 +134,26 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
   /** One headless run; writes the RunMeta sidecar next to the add-on's RunResult. */
   async function runOnce(game: GymGame, godot: string, item: string, fp: string, input: SavedInput | null, kind: RunKind, pairId: string | null,
     snapshot?: { file: string; hash: string }): Promise<RunMeta> {
-    const inputSha256 = snapshot?.hash ?? (input ? createHash('sha256').update(await readFile(paths.input(game.path, input.name))).digest('hex') : undefined)
+    const inputBytes = input && !snapshot ? await readFile(paths.input(game.path, input.name)) : null
+    const inputSha256 = snapshot?.hash ?? (inputBytes ? createHash('sha256').update(inputBytes).digest('hex') : undefined)
+    const codeSha256 = await gymCodeHash(game.path)
     const at = new Date()
     const id = makeRunId(at, input?.name ?? null)
     ensureWorkbenchDir(game.path)
     await mkdir(paths.runs(game.path, item), { recursive: true })
-    const out = await runHeadless({
-      godot,
-      gamePath: game.path,
-      item,
-      inputPath: snapshot?.file ?? (input ? paths.input(game.path, input.name) : null),
-      outPath: paths.runResult(game.path, item, id)
-    })
+    const temp = inputBytes ? await mkdtemp(join(tmpdir(), 'wb-gym-check-')) : null
+    const copy = temp ? join(temp, `${input?.name}.json`) : null
+    const out = await (async () => {
+      try {
+        if (copy && inputBytes) await writeFile(copy, inputBytes)
+        return await runHeadless({
+          godot, gamePath: game.path, item, inputPath: snapshot?.file ?? copy,
+          outPath: paths.runResult(game.path, item, id)
+        })
+      } finally {
+        if (temp) await rm(temp, { recursive: true, force: true })
+      }
+    })()
     const meta: RunMeta = {
       version: 1,
       runId: id,
@@ -128,6 +168,8 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
       logCounts: out.logCounts,
       pairId,
       fingerprint: fp,
+      durationMs: out.durationMs,
+      codeSha256,
       ...(inputSha256 ? { inputSha256 } : {})
     }
     writeJsonAtomic(paths.runMeta(game.path, item, id), meta)
@@ -184,10 +226,10 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
       return { addonPresent: (await readAddonInfo(game.path)).present, items, runAll }
     },
 
-    async getGymItem(game: GymGame, item: string, runId: string | null): Promise<GymItemView | null> {
+    async getGymItem(game: GymGame, item: string, runId: string | null, input?: string | null): Promise<GymItemView | null> {
       const data = await loadItemData(game.path, item)
       if (!data) return null
-      return gymItemView(game.path, game.name, data, live(game.id, item), runId)
+      return gymItemView(game.path, game.name, data, live(game.id, item), runId, input)
     },
 
     async play(game: GymGame, item: string): Promise<ActionResult> {
@@ -226,7 +268,7 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
       }
     },
 
-    async saveAttempt(game: GymGame, item: string, session: string, attempt: number): Promise<ActionResult> {
+    async saveAttempt(game: GymGame, item: string, session: string, attempt: number): Promise<ActionResult & { failureRunId?: string }> {
       const k = key(game.id, item)
       if (headless.has(k)) return fail('확인하는 중입니다.')
       const godot = godotOf(game)
@@ -257,12 +299,16 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
         progress(game.id, item, 'save_check', 0, 2, false)
         changed(game.id)
         const pairId = randomUUID()
+        const runs: RunMeta[] = []
         for (let i = 0; i < 2; i++) {
-          await runOnce(game, godot, item, def.fingerprint, saved, 'save_check', pairId)
+          runs.push(await runOnce(game, godot, item, def.fingerprint, saved, 'save_check', pairId))
           state.done++
           progress(game.id, item, 'save_check', state.done, 2, false)
           changed(game.id)
         }
+        const latest = runs.at(-1)
+        return latest?.outcome === 'fail' && pairRepro(runs) === 'reproduced'
+          ? { ok: true, failureRunId: latest.runId } : { ok: true }
       } catch (error) {
         return fail(error)
       } finally {
@@ -272,7 +318,6 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
           changed(game.id, true)
         }
       }
-      return { ok: true }
     },
 
     async run(game: GymGame, item: string): Promise<ActionResult> {
@@ -337,17 +382,15 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
       }
     },
 
-    async captureAgentFrames(game: GymGame, item: string, runId: string, frames: number[]): Promise<ValueResult<GymFrameCapture>> {
-      if (window) return { ok: true, value: { runId, frames: [], missing: frames.map((frame) => ({ frame, reason: 'Godot 검사 창이 이미 열려 있습니다.' })) } }
-      window = { gameId: game.id, item, activity: 'replay' }
-      try {
-        return { ok: true, value: await captureLogicRun(game, item, runId, frames) }
-      } catch (error) {
-        return fail(error)
-      } finally {
-        window = null
-        changed(game.id)
-      }
+    captureAgentFrames(game: GymGame, item: string, runId: string, frames: number[]): Promise<ValueResult<GymFrameCapture>> {
+      return captureFrames(game, item, runId, frames)
+    },
+
+    async captureSnapshot(game: GymGame, item: string, runId: string): Promise<GymSnapshotResult> {
+      const result = await captureFrames(game, item, runId, null)
+      if (!result.ok) return result
+      const message = result.value.missing[0]?.reason
+      return message ? { ok: false, message, next: result.value.next } : { ok: true }
     },
 
     async runAll(game: GymGame, targets?: readonly string[]): Promise<ActionResult> {

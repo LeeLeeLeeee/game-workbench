@@ -4,8 +4,9 @@ import { runLogSummary } from '../../../shared/gymStatus'
 import type { GymItemView } from '../../../shared/types'
 import { Badge, Button, Card, Chip, RichText } from '../../ui'
 import { ValueGraph } from '../ValueGraph'
+import { FailureReport } from './FailureReport'
 
-export function ResultCard({ gameId, view, selectRun }: { gameId: string; view: GymItemView; selectRun: (runId: string | null) => void }) {
+export function ResultCard({ gameId, view, selectRun, onCheck, refresh, resultNotice }: { gameId: string; view: GymItemView; selectRun: (runId: string | null) => void; onCheck: () => void; refresh: () => void; resultNotice: string | null }) {
   const { result, running, history } = view
   const [log, setLog] = useState<{ runId: string; lines: string[] } | null>(null)
   const checking = running && running.activity !== 'play' && running.activity !== 'replay' ? running : null
@@ -41,7 +42,7 @@ export function ResultCard({ gameId, view, selectRun }: { gameId: string; view: 
         )}
       </div>
 
-      {!result && view.hasJudge && <p className="gym-muted">{emptyText}</p>}
+      {!result && (resultNotice || view.hasJudge) && <p className="gym-muted">{resultNotice ?? emptyText}</p>}
       {result && (
         <div className="gym-block">
           <div className="gym-line">
@@ -68,6 +69,8 @@ export function ResultCard({ gameId, view, selectRun }: { gameId: string; view: 
           {logOpen && log && <pre className="gym-log">{log.lines.join('\n')}</pre>}
         </div>
       )}
+      {result?.failure && <FailureReport key={result.runId} gameId={gameId} failure={result.failure} expect={view.expect}
+        refresh={refresh} onCheck={onCheck} captureDisabled={result.captureDisabled} checkDisabled={view.statusLine.runDisabledReason} />}
       {result?.graph && (
         <div className="gym-graph">
           <ValueGraph graph={result.graph} highlight={result.cited} label={`${view.name} ${result.runLabel}`} />

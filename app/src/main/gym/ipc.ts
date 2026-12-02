@@ -13,7 +13,9 @@ import type { MainContext } from '../context'
 import { handle } from '../context'
 import { gymServiceFor, type GymGame } from './service'
 import { adoptSkillCase, readSkillAgentReport } from './skillAgent'
-import { readLogicAgentReport } from './logicAgent'
+import { readFile } from 'node:fs/promises'
+import { snapshotFile } from './store'
+import { readFailedRun, readLogicAgentReport } from './logicAgent'
 import { skillBoxParts, proposeSkillBoxes } from './skillBoxProposal'
 import { checkSkillLook, readSkillLook } from './skillLook'
 import { validItemName } from './inputs'
@@ -35,7 +37,21 @@ function resolveGame(gameId: string): GymGame {
 export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): void {
   const gym = gymServiceFor(ctx)
   handle('listGymItems', (gameId) => gym.listGymItems(resolveGame(gameId)))
-  handle('getGymItem', (gameId, item, runId) => gym.getGymItem(resolveGame(gameId), item, runId ?? null))
+  handle('getGymItem', (gameId, item, runId, input) => gym.getGymItem(resolveGame(gameId), item, runId ?? null, input))
+  handle('gymCaptureSnapshot', (gameId, item, runId) => gym.captureSnapshot(resolveGame(gameId), item, runId))
+  handle('gymReadSnapshot', async (gameId, item, runId, reveal) => {
+    const game = resolveGame(gameId)
+    const result = await readFailedRun(game, item, runId)
+    if (!result?.snapshotPath) return null
+    const file = await snapshotFile(game.path, item, runId, result.snapshotPath)
+    if (!file) return null
+    if (reveal) {
+      shell.showItemInFolder(file)
+      return null
+    }
+    const bytes = await readFile(file)
+    return `data:image/png;base64,${bytes.toString('base64')}`
+  })
   handle('gymPlay', (gameId, item) => gym.play(resolveGame(gameId), item))
   handle('gymSaveAttempt', (gameId, item, session, attempt) => gym.saveAttempt(resolveGame(gameId), item, session, attempt))
   handle('gymRun', (gameId, item) => gym.run(resolveGame(gameId), item))
@@ -63,8 +79,10 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
     if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
     return result
   })
-  handle('gymBugRequestFix', async (gameId, id, request) => {
-    const result = await requestBugFix(game(gameId), repo, id, request)
+  handle('gymBugRequestFix', async (gameId, id, request, evidence) => {
+    const run = evidence ? await readFailedRun(resolveGame(gameId), evidence.item, evidence.runId) : null
+    if (evidence && !run) return { ok: false as const, message: '고른 실패 실행을 찾을 수 없습니다.' }
+    const result = await requestBugFix(game(gameId), repo, id, request, run)
     if (!result.ok || !result.experiment) return result
     ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
     return { ...result, autoRun: await agents.continueAfterDecision({ kind: 'experiment', gameId, experiment: result.experiment, attempt: result.id }) }
@@ -138,8 +156,10 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
   handle('getExperiment', (gameId, id) => getExperiment(game(gameId), repo, id))
   handle('createExperiment', (gameId, draft) => createExperiment(game(gameId), draft))
   // A saved request is a new attempt, the agent's turn: 확정하면 자동으로 이어서 실행.
-  handle('saveExperimentRequest', async (gameId, id, request, from) => {
-    const result = saveRequest(game(gameId), repo, id, request, from)
+  handle('saveExperimentRequest', async (gameId, id, request, from, evidence) => {
+    const run = evidence ? await readFailedRun(resolveGame(gameId), evidence.item, evidence.runId) : null
+    if (evidence && !run) return { ok: false as const, message: '고른 실패 실행을 찾을 수 없습니다.' }
+    const result = saveRequest(game(gameId), repo, id, request, from, run)
     return result.ok ? { ...result, autoRun: await agents.continueAfterDecision({ kind: 'experiment', gameId, experiment: id, attempt: result.id }) } : result
   })
   handle('addExperimentFeedback', (gameId, id, attempt, item) => addFeedback(game(gameId), id, attempt, item))

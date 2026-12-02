@@ -12,18 +12,25 @@ import { ResultCard } from './item/ResultCard'
 import { ignoreKey } from './keys'
 import { PlayConnection } from './PlayConnection'
 
+export type GymItemTab = 'input' | 'result' | 'bugs'
+
 interface Props {
+  tab: GymItemTab
+  setTab: (tab: GymItemTab) => void
+  selectInput: (name: string) => void
+  evidence: boolean
+  resultNotice: string | null
   gameId: string
   view: GymItemView
   /** Show this run in the result card; null = the default run. */
-  selectRun: (runId: string | null) => void
+  selectRun: (runId: string | null, evidence?: boolean) => void
   refresh: () => void
   /** Counts this game's gym changes (LogicGym listens once): the agent report and earlier requests read again. */
   gymRevision: number
 }
 
 /** One gym item page; Gym / Attempts / Result artboards are three states of it. */
-export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: Props) {
+export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab, setTab, selectInput, resultNotice, evidence }: Props) {
   const [notice, setNotice] = useState<string | null>(null)
   const [saving, setSaving] = useState<number | null>(null)
   const [bugStart, setBugStart] = useState<BugMemoStart | null>(null)
@@ -57,11 +64,25 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
   const play = (): Promise<void> => act('window', () => window.wb.gymPlay(gameId, view.name), false)
   const replay = (inputName: string): Promise<void> => act('window', () => window.wb.gymReplay(gameId, view.name, inputName), false)
   const run = (): Promise<void> => act('check', () => window.wb.gymRun(gameId, view.name), true)
+  const checkSelectedRun = (): void => {
+    if (pending.current.has('check') || !view.result?.failure) return
+    const input = view.result.failure.inputPath?.split('/').at(-1)?.slice(0, -5)
+    if (!input || view.savedInputs.some(({ name }) => name === input)) selectInput(input ?? '입력 없음')
+    else selectRun(null)
+    void act('check', () => window.wb.gymRun(gameId, view.name), false)
+  }
   const openEditor = (): Promise<void> => act('editor', () => window.wb.openGodotEditor(gameId, `res://${view.scenePath}`), false)
   const save = async (sessionId: string, attempt: number): Promise<void> => {
     if (pending.current.has('check')) return
     setSaving(attempt)
-    await act('check', () => window.wb.gymSaveAttempt(gameId, view.name, sessionId, attempt), true)
+    await act('check', async () => {
+      const saved = await window.wb.gymSaveAttempt(gameId, view.name, sessionId, attempt)
+      if (saved.ok && saved.failureRunId) {
+        selectRun(saved.failureRunId, true)
+        setTab('result')
+      }
+      return saved
+    }, true)
     setSaving(null)
   }
 
@@ -111,7 +132,6 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
   // Logic-Scene.dc.html (V4): the 상태 줄 says the next step and the 주 버튼 is it; its sentence and the page's own go
   // to "?". 입력, 결과 and 버그 메모 are the stage's tabs; 판단 is the 읽는 줄; the agent's report and 게임과 연결 are the
   // side panel, with 에이전트에게 맡길 것 at its foot.
-  const [tab, setTab] = useState<'input' | 'result' | 'bugs'>('input')
   // A reproduced failure goes to the agent first (its sentence says so): 에이전트에게 맡기기 is the 주 버튼 then, and
   // 자동 확인 beside it (V4b review P2: the 상태 줄's 다음 is the 주 버튼).
   const askFirst = statusLine.primary === 'run' && statusLine.sentence.includes('에이전트에게')
@@ -175,7 +195,8 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
         view={view}
         saving={{ attempt: saving, onSave: (s, n) => void save(s, n) }}
         actions={{
-          selectRun,
+          selectInput,
+          clearResult: () => selectRun(null),
           refresh,
           onNotice: setNotice,
           onReplay: (name) => void replay(name),
@@ -186,7 +207,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
       /> : <ConfigCard view={view} onOpenEditor={() => void openEditor()} />}
     </div>
     <div className="gym-frame-tab" hidden={tab !== 'result'} role="region" aria-label="결과 탭">
-      {view.showCards ? <ResultCard gameId={gameId} view={view} selectRun={selectRun} /> : <p className="caption">맵과 배치를 채우면 결과가 생김</p>}
+      {view.showCards ? <ResultCard gameId={gameId} view={view} selectRun={(id) => selectRun(id, true)} onCheck={checkSelectedRun} refresh={refresh} resultNotice={resultNotice} /> : <p className="caption">맵과 배치를 채우면 결과가 생김</p>}
     </div>
     <div className="gym-frame-tab" hidden={tab !== 'bugs'} role="region" aria-label="버그 메모 탭">
       <BugMemoPanel gameId={gameId} view={view} start={bugStart} onSelect={setBug} onReplay={(input) => void replay(input)} />
@@ -205,7 +226,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
   return <>
     <ReviewLayout rootLabel={`${view.name} 검사 장면`} label="검사 장면 무대" wide head={head} view={viewBar} stage={stage}
       read={session ? <JudgmentRow judgment={judgment} memoRef={memoRef} compact /> : undefined}
-      side={side} foot={<LogicRequest gameId={gameId} scene={view.name} bug={bug} gymRevision={gymRevision} onRequest={askFirst ? setAskState : undefined} />}
+      side={side} foot={<LogicRequest gameId={gameId} scene={view.name} failure={evidence ? view.result?.failure ?? null : null} bug={bug} gymRevision={gymRevision} onRequest={askFirst ? setAskState : undefined} />}
       notice={notice ? <p>{notice}</p> : undefined}
       overlay={configOpen ? <FloatingPanel id="gym-item-config" title="장면 구성" onClose={() => setConfigOpen(false)} size={lowRight(600, 560)}>
         <ConfigCard view={view} onOpenEditor={() => void openEditor()} />

@@ -58,6 +58,24 @@ export interface SavedInput extends InputTrack {
   savedAt: string
 }
 
+export type GymExpectation = { op: '<' | '<=' | '>' | '>=' | '==' | '!='; value: GymValue } | { min?: number; max?: number }
+export type GymExpected = Record<string, GymExpectation>
+export type GymActual = Record<string, GymValue | null>
+
+export type GymSnapshotResult = { ok: true } | { ok: false; message: string; next?: 'check' | 'addon' }
+
+export interface GymRunSelection { item: string; runId: string }
+
+export interface GymFailure extends GymRunSelection {
+  game: string
+  inputPath: string | null
+  resultPath: string
+  failedFrame: number | null
+  expected: GymExpected | null
+  actual: GymActual | null
+  snapshotPath: string | null
+}
+
 export interface RunSeries {
   /** One entry per physics frame, starting at frame 0. */
   values: Record<string, (GymValue | null)[]>
@@ -75,6 +93,10 @@ export interface RunResult {
   judgeFrame: number | null
   reason: Reason | null
   series: RunSeries
+  failedFrame?: number | null
+  expected?: GymExpected | null
+  actual?: GymActual | null
+  snapshotPath?: string | null
 }
 
 /** Why the app started a headless run. UI: auto → 자동 확인, save_check → 저장할 때 확인. */
@@ -119,6 +141,8 @@ export interface RunMeta {
   /** Item fingerprint at run time. */
   fingerprint: string
   inputSha256?: string
+  durationMs?: number
+  codeSha256?: string
 }
 
 /** 새 항목: `created` once the scene files exist; `message` also when they exist but the editor did not open. */
@@ -145,6 +169,7 @@ export interface GymListRow {
   badge: BadgeView
   /** One-line 12px reason under the name, e.g. `프레임 101 · velocity_y +160`, `저장한 입력 없음`. */
   sub: RichText
+  inputs: { name: string; runId: string | null; badge: BadgeView | null; durationMs: number | null }[]
 }
 
 /** Shift+R state under the list header. */
@@ -250,7 +275,7 @@ export interface GymResultView {
   badge: BadgeView
   /** Extra badges after the result badge, e.g. REVIEW `맵 바뀜`. */
   extraBadges: BadgeView[]
-  /** `판정 프레임 101`; null when none. */
+  /** `판정 프레임 101 (0부터)`; null when none. */
   judgeLabel: string | null
   /** Reason sentence (reasonSentence); for errors the mono error line. */
   reason: RichText
@@ -266,6 +291,8 @@ export interface GymResultView {
   hasLog: boolean
   logCounts?: RunLogCounts
   graph: GraphView | null
+  failure: GymFailure | null
+  captureDisabled: string | null
 }
 
 export type GymHistoryKind = 'auto' | 'save_check' | 'play'

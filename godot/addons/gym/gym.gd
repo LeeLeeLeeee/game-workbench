@@ -7,7 +7,7 @@ extends Node
 ## With --gym-capture=<n,n,...>, replay writes the requested frames as PNGs under --gym-out and quits.
 ## run: headless; plays --gym-input (or no input), judges, writes a RunResult to the --gym-out file and quits.
 
-const VERSION := "0.1.0"
+const VERSION := "0.2.0"
 const FPS := 60
 const Overlay := preload("res://addons/gym/overlay.gd")
 
@@ -320,6 +320,8 @@ func _run_done() -> bool:
 
 func _finish_run() -> void:
 	judge.close(frame - 1)
+	var failed := judge.verdict() == "fail"
+	var reason: Variant = judge.reason()
 	var result := {
 		"version": 1,
 		"item": item,
@@ -328,7 +330,11 @@ func _finish_run() -> void:
 		"frames": frame,
 		"verdict": judge.verdict(),
 		"judgeFrame": _frame_or_null(judge.judge_frame()),
-		"reason": judge.reason(),
+		"reason": reason,
+		"failedFrame": _frame_or_null(judge.judge_frame()) if failed else null,
+		"expected": judge.expected() if failed else null,
+		"actual": reason.values if failed else null,
+		"snapshotPath": null,
 		"series": {"values": _series, "presses": _presses},
 	}
 	scene = null

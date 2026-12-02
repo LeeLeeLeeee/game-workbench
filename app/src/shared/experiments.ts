@@ -6,6 +6,7 @@
  */
 import playRules from './rules/playRules.json'
 import { canonical, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillEffectIds, type PlayBundle } from './playAssets'
+import type { GymFailure } from './contracts/gym'
 import type { CombatScene } from './combat'
 
 export type ExperimentKind = 'staging' | 'logic'
@@ -84,7 +85,7 @@ export interface AttemptInput {
   feedback: ExperimentNote[]
   base: string | null
   staging: StagingStart | null
-  logic: LogicStart | null
+  logic: (LogicStart & { run?: GymFailure }) | null
   /** sha256 of canonical(input without inputHash). Results must carry the same hash. */
   inputHash: string
 }

@@ -29,12 +29,14 @@ export interface HeadlessGodotResult {
   stdout: string
   stderr: string
   combinedTail: string
+  durationMs: number
 }
 
 export async function runGodotHeadless(opts: HeadlessGodotOptions): Promise<HeadlessGodotResult> {
   if (opts.ensureImportGamePath !== undefined) await ensureGodotImported(opts.executable, opts.ensureImportGamePath)
   const limit = opts.captureLimitBytes ?? 30_000
   return new Promise((resolve) => {
+    const started = performance.now()
     const child = spawn(opts.executable, opts.args, { cwd: opts.cwd, signal: opts.signal, stdio: ['ignore', 'pipe', 'pipe'] })
     let stdout = '', stderr = '', combinedTail = ''
     child.stdout.setEncoding('utf8')
@@ -47,7 +49,7 @@ export async function runGodotHeadless(opts: HeadlessGodotOptions): Promise<Head
     child.once('error', (error) => { spawnError = error })
     child.once('close', (code) => {
       clearTimeout(timer)
-      resolve({ code, timedOut, aborted: opts.signal?.aborted ?? false, spawnError, stdout, stderr, combinedTail })
+      resolve({ code, timedOut, aborted: opts.signal?.aborted ?? false, spawnError, stdout, stderr, combinedTail, durationMs: Math.round(performance.now() - started) })
     })
   })
 }

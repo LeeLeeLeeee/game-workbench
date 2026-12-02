@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AppConfig, Attempt, RunMeta } from '../../src/shared/types'
+import type { AppConfig, Attempt, GymFailure, RunMeta } from '../../src/shared/types'
 import type { BugMemo } from '../../src/shared/bugMemos'
 import { MANUAL_AGENTS } from './agents-off'
 
@@ -54,6 +54,8 @@ test('bug memo: saved input → existing fix request → R → 고침 확인 →
   // 2차 V4 (Logic-Scene.dc.html): the scene is a review screen; its 주 버튼 is the next step, 시도 2 저장.
   const item = page.getByRole('region', { name: 'coyote_time 검사 장면' })
   await item.locator('.screen-head').getByRole('button', { name: '시도 2 저장', exact: true }).click()
+  await expect(item.getByRole('region', { name: '실패 리포트' })).toBeVisible({ timeout: 60_000 })
+  await item.getByRole('button', { name: '입력', exact: true }).click()
   const inputs = item.getByRole('region', { name: '입력', exact: true })
   await expect(inputs.getByText('재현됨', { exact: true })).toBeVisible({ timeout: 60_000 })
   const inputFile = join(game, 'gym/inputs/coyote_time-1.json')
@@ -90,7 +92,9 @@ test('bug memo: saved input → existing fix request → R → 고침 확인 →
   await page.keyboard.press('Enter')
   await expect.poll(() => memo().experiment).toBeTruthy()
   const attemptDir = join(game, 'gym/experiments', memo().experiment!, 'attempts/a1')
-  expect(read<{ logic: { bug: { id: string; input: string } } }>(join(attemptDir, 'input.json')).logic.bug).toEqual({ id: memo().id, input: 'coyote_time-1' })
+  const { logic } = read<{ logic: { bug: { id: string; input: string }; run: GymFailure } }>(join(attemptDir, 'input.json'))
+  expect(logic.bug).toEqual({ id: memo().id, input: 'coyote_time-1' })
+  expect(logic.run).toMatchObject({ item: 'coyote_time', failedFrame: 101, expected: null, actual: { velocity_y: 160 }, snapshotPath: null })
   expect(readFileSync(join(attemptDir, 'request.md'), 'utf8')).toContain('gym/inputs/coyote_time-1.json')
 
   // Leave the same files as an agent does through the existing tool. Real agent CLIs stay disabled.

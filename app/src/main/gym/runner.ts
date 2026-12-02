@@ -54,6 +54,7 @@ function waitExit(child: ChildProcess, timeoutMs: number): Promise<{ code: numbe
 export const ensureImported = ensureGodotImported
 
 export interface HeadlessOutcome {
+  durationMs: number
   result: RunResult | null
   error: RunError | null
   outcome: RunOutcome
@@ -84,7 +85,7 @@ export async function runHeadless(o: {
   const lines = exit.stderr.split('\n')
   if (lines.at(-1) === '') lines.pop()
   const stderr = readRunStderr(lines)
-  const logs = { log: tailLines(stderr.lines), logCounts: stderr.logCounts }
+  const logs = { durationMs: exit.durationMs, log: tailLines(stderr.lines), logCounts: stderr.logCounts }
 
   if (exit.spawnError) return { ...logs, result: null, outcome: 'error', error: { line: `Godot을 실행하지 못했습니다: ${exit.spawnError.message}`, frame: null } }
   const raw = await readJson(o.outPath)

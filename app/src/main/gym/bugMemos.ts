@@ -113,9 +113,10 @@ export async function saveBugMemo(game: string, repo: string, draft: BugMemoDraf
 }
 
 /** Uses the existing experiment/request path. No inputs or run results are copied into the memo. */
-export async function requestBugFix(game: string, repo: string, id: string, request?: ExperimentRequest): Promise<PlaySaveResult & { experiment?: string }> {
+export async function requestBugFix(game: string, repo: string, id: string, request?: ExperimentRequest, run?: import('../../shared/types').GymFailure | null): Promise<PlaySaveResult & { experiment?: string }> {
   try {
     const memo = readMemo(game, id)
+    if (run && run.item !== memo.item) throw new Error('고른 실패 실행과 버그 메모의 장면이 다릅니다.')
     const problem = await connection(game, memo)
     if (problem) throw new Error(problem)
     let experiment = memo.experiment
@@ -135,7 +136,7 @@ export async function requestBugFix(game: string, repo: string, id: string, requ
       want: request?.want || memo.expected,
       problem: [request?.problem || memo.actual, latest ? `최근 검사: ${latest.outcome} · .workbench/runs/${memo.item}/${latest.runId}.json` : ''].filter(Boolean).join('\n'),
       keep: [request?.keep, `버그 메모 ${id}, ${memo.input ? `gym/inputs/${memo.input}.json` : '입력 없는 장면'} 및 기존 실행 기록을 보존합니다.`].filter(Boolean).join('\n')
-    }, from)
+    }, from, run)
     if (!result.ok) return result
     const next = { ...memo, experiment, state: 'open' as const, updatedAt: new Date().toISOString() }
     delete next.verifiedRun
