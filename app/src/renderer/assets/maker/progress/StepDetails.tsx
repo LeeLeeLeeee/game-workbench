@@ -28,7 +28,7 @@ export function CheckList({ step, kind }: { step: JobStep; kind: ReadyAssetKind 
 
 /** 01 (after the pick) to 04: the step before's image next to this step's (in one row, each fitted to its share), or what the step will do. */
 export function StepImages({ step, steps, image }: { step: JobStep; steps: readonly JobStep[]; image: ImageFn }) {
-  const shown = stageImages(steps, step.id)
+  const shown = stageImages(steps, step.id).filter(output => step.id !== '05-material' || !output.file.startsWith('05-material/review/'))
   if (shown.length === 0) {
     return (
       <div className="mk-empty">
@@ -38,6 +38,14 @@ export function StepImages({ step, steps, image }: { step: JobStep; steps: reado
     )
   }
   return <div className="mk-compare">{shown.map((o) => image(o.file, o.own ? `${step.label} · ${o.label}` : o.label, 480, o.own, 200))}</div>
+}
+
+export function MaterialReviewImages({ count, image }: { count: number; image: ImageFn }) {
+  return <div className="mk-compare" aria-label="재질 검토 그림">
+    {Array.from({ length: count }, (_, index) => image(
+      `05-material/review/tiled-${index ? `${index + 1}-` : ''}3x3-4x.png`,
+      index ? `변형 ${index + 1} · 이어 붙인 재질` : '기본 · 이어 붙인 재질', 480, false, 200))}
+  </div>
 }
 
 interface DetailsProps {
@@ -57,7 +65,7 @@ interface DetailsProps {
 
 /** 자세히: the stage's steps folded in the review screen's side panel (Todo-Parts.dc.html; a floating panel until 2026-11-25). */
 export function StepDetails({ gameId, view, label, steps, image, parts, canRedo, frozen, onRedoFrom }: DetailsProps) {
-  const { job } = view
+  const { job, spec } = view
   return (
       <section aria-label={`${label} 자세히`} className="mk-step-details mk-step-details-inline">
         {(view.fileProblem ?? job.broken) && <p className="mk-message">{view.fileProblem ?? job.broken}</p>}
@@ -69,9 +77,11 @@ export function StepDetails({ gameId, view, label, steps, image, parts, canRedo,
             </div>
             {s.message && <p className="mk-message">{s.message}</p>}
             {s.id !== '06-parts' && <StepImages step={s} steps={job.steps} image={image} />}
+            {spec.kind === 'material' && s.id === '05-material' && ['done', 'needs_review'].includes(s.state) &&
+              <MaterialReviewImages count={spec.material.variants} image={image} />}
             <CheckList step={s} kind={job.kind} />
             <section aria-label="만든 파일" className="mk-files">
-              {s.outputs.map((o) => (
+              {s.outputs.filter(o => s.id !== '05-material' || !o.file.startsWith('05-material/review/')).map((o) => (
                 <div key={o.file} className="mk-file">
                   <span>{o.label}</span><span className="caption mono">{o.file}</span>
                   <Button variant="icon" aria-label="파일 위치 열기" title="파일 위치 열기" icon={<Icon name="folder" size={14} />} onClick={() => void window.wb.revealInFinder(gameId, `${view.dir}/${o.file}`)} />

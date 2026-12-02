@@ -359,6 +359,7 @@ def test_final_outputs_seam_scores_tiled_reviews_and_confirmation_keep_base_immu
     assert np.array_equal(review[::4, ::4], np.tile(row[:, :16], (3, 3, 1)))
     assert (material_dir / "05-material/review/tiled-3-3x3-4x.png").exists()
     rec = status.read_status(material_dir)["steps"]["05-material"]
+    assert {output["file"] for output in rec["outputs"]} == {"tiles.png", "material.json"}
     assert rec["state"] == "needs_review" and rec["inputs"] == {"04-touch/base.png": status.sha256(material_dir / "04-touch/base.png")}
     decision(material_dir, "confirm")
     assert status.prepare(material_dir)["handled"] == ["d1"]

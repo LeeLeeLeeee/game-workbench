@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
 import { execFile } from 'node:child_process'
 import type { AgentOrchestrator } from '../agents/orchestrator'
@@ -24,6 +24,11 @@ import { isTilesetFix, type TilesetInspection } from '../../shared/maker/tileset
 import { missingMapHeightRegistrationMessage } from '../../shared/maker/map'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { createMakeStore, makeDir } from './store'
+import { kindOf } from '../../shared/maker/kinds'
+import { registeredDirectoryForWrite } from '../assets/registeredDirectory'
+import { registrationPath } from '../assets/registrationOutput'
+import { linkRegistration, searchRegistration } from '../assets/registrationSearch'
+import { withRegistrationLock } from '../assets/registrationTransaction'
 import { makerAsepriteFile } from '../assets/aseprite'
 import { registeredCharacterScales, registeredPropRooms } from '../assets/scan'
 import { registrationChoiceImages, registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
@@ -119,6 +124,33 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char) }
   })
   handle('makerCreate', (gameId, char, start, options) => createAsset(store(gameId), char, start, now(), options))
+  handle('makerSearchRegistration', (gameId, char, action) => searchRegistration(getGame(gameId).path, char, action))
+  handle('makerLinkRegistration', (gameId, char, approval) => {
+    const result = linkRegistration(getGame(gameId).path, char, approval)
+    if (result.ok) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return result
+  })
+  handle('makerCreateAlternative', (gameId, source, char, start, options): MakerActionResult => {
+    try {
+      if (!ASSET_NAME.test(source) || !ASSET_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
+      const game = getGame(gameId).path
+      const make = createMakeStore(game)
+      const spec = make.readSpec(source)
+      const kind = 'kind' in start && start.kind !== 'template' && start.kind !== 'preset' ? start.kind : 'character'
+      if (!spec || kindOf(spec) !== kind) throw new Error('기존 에셋과 같은 종류로 새로 만드세요.')
+      const maker = relative(game, join(makeDir(game), char))
+      const dir = relative(game, registeredDirectoryForWrite(game, char))
+      return withRegistrationLock(game, maker, dir, () => {
+        if (relative(game, registeredDirectoryForWrite(game, char)) !== dir) throw new Error('등록 폴더 설정이 바뀌었습니다.')
+        if (registrationPath(game, maker).stat || registrationPath(game, dir).stat) {
+          throw new Error('제작 폴더와 게임 폴더에서 모두 쓰지 않는 새 에셋 이름을 입력하세요.')
+        }
+        return createAsset(make, char, start, now(), options)
+      })
+    } catch (error) {
+      return { ok: false, problems: [{ field: 'char', message: error instanceof Error ? error.message : String(error) }] }
+    }
+  })
   handle('makerRename', (gameId, char, name) => renameMake(getGame(gameId).path, char, name))
   handle('makerDelete', (gameId, char): MakerActionResult | Promise<MakerActionResult> => {
     const refusal = deleteRefusal(agents, gameId, char)

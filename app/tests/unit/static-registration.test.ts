@@ -313,8 +313,8 @@ describe.skipIf(missingEmberMiner)('tileset conflicts', () => {
     expect(f.record()).toMatchObject({ files: previous.files, assetJsonFields: previous.assetJsonFields })
 
     const update = f.preview()
-    expect(update).toMatchObject({ state: 'update', approval: expect.any(String) })
-    expect(f.register(update?.approval)).toEqual({ ok: true })
+    expect(update).toMatchObject({ state: 'update', fileChoices: { files: [{ path: 'tiles.png', keep: true, replace: true }] } })
+    expect(f.register(JSON.stringify({ token: update?.fileChoices?.token, files: { 'tiles.png': 'replace' } }))).toEqual({ ok: true })
     const after = f.snapshot()
     expect(after['tiles.png']).toEqual(atlas)
     expect(after['tileset.json']).toEqual(readFileSync(metaPath))
@@ -444,11 +444,10 @@ describe.skipIf(missingEmberMiner)('tileset v1 proof and retained layout', () =>
     const before = f.snapshot()
     const previous = f.record()!
     const review = f.preview()!
-    expect(review).toMatchObject({ state: 'update', approval: expect.any(String),
-      files: expect.arrayContaining([{ path: 'lower.png', detail: expect.stringContaining('인수') }]) })
+    expect(review).toMatchObject({ state: 'update', fileChoices: { files: [{ path: 'lower.png', keep: true, replace: true }] } })
     expect(f.register().ok).toBe(false)
     expect(f.record()).toEqual(previous)
-    expect(f.register(review.approval)).toEqual({ ok: true })
+    expect(f.register(JSON.stringify({ token: review.fileChoices?.token, files: { 'lower.png': 'replace' } }))).toEqual({ ok: true })
     expect(f.snapshot()).toEqual(before)
     expect(statSync(path).ino).toBe(inode)
     expect(f.record()).toMatchObject({ revision: previous.revision + 1, files: { 'lower.png': { sha256: sha256(bytes) } } })
@@ -704,7 +703,9 @@ describe.skipIf(missingEmberMiner)('item conflicts', () => {
     const adopted = version(3)
     writeFileSync(source, adopted)
     writeFileSync(target, adopted)
-    expect(f.register(f.preview()?.approval)).toEqual({ ok: true })
+    const review = f.preview()
+    expect(review?.fileChoices?.files).toEqual([{ path: editor, keep: true, replace: true }])
+    expect(f.register(JSON.stringify({ token: review?.fileChoices?.token, files: { [editor]: 'replace' } }))).toEqual({ ok: true })
     expect(f.record()?.files[editor].sha256).toBe(sha256(adopted))
     writeFileSync(source, held)
 
@@ -1100,5 +1101,66 @@ describe('prop conflicts', () => {
     writeFileSync(path, JSON.stringify({ ...metadata, anchor: [31, 64] }))
     expect(f.register()).toEqual({ ok: true })
     expect(f.snapshot()).toEqual({ ...before, 'prop.json': readFileSync(path), [`${asset}.png`]: readFileSync(join(f.production, `${asset}.png`)) })
+  })
+})
+
+
+describe.skipIf(missingInkArchive)('C3 material registration paths', () => {
+  function pose(f: ReturnType<typeof fixture>, path: string) {
+    const manifest = join(f.production, 'asset.json')
+    const tiles = readFileSync(join(f.production, 'tiles.png'))
+    const { width, height } = PNG.sync.read(tiles)
+    const data = { version: 1, motions: { tiles: { frameWidth: width, frameHeight: height, frameCount: 1,
+      keyPoses: { file: path, columns: 1, frames: [1] } } } }
+    const file = join(f.production, path)
+    mkdirSync(join(file, '..'), { recursive: true })
+    writeFileSync(file, tiles)
+    writeFileSync(manifest, JSON.stringify(data))
+  }
+
+  it.each(['tiles.png', 'tiles_n.png', 'TILES_albedo.png'])('rejects %s as a key pose at first registration', path => {
+    const f = fixture('ink-archive', 'archive_floor')
+    rmSync(f.dest, { recursive: true })
+    rmSync(join(f.production, 'registered.json'))
+    pose(f, path)
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('references/tiles/') })
+    expect(f.register().ok).toBe(false)
+    expect(existsSync(f.dest)).toBe(false)
+    expect(f.record()).toBeUndefined()
+  })
+
+  it.each(['walk_n.png', 'walk_albedo.png', 'WALK_N.png', 'e\u0301lan_n.png'])('reserves %s for a motion inferred from a game PNG', path => {
+    const f = fixture('ink-archive', 'archive_floor')
+    writeFileSync(join(f.dest, 'walk.png'), readFileSync(join(f.dest, 'tiles.png')))
+    writeFileSync(join(f.dest, 'élan.png'), readFileSync(join(f.dest, 'tiles.png')))
+    pose(f, path)
+    const before = f.snapshot()
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('references/') })
+    expect(f.register().ok).toBe(false)
+    expect(f.snapshot()).toEqual(before)
+    expect(f.record()).toBeUndefined()
+  })
+
+  it('preserves a distinct motion whose name ends in _n', () => {
+    const f = fixture('ink-archive', 'archive_floor')
+    const path = 'walk_n.png'
+    writeFileSync(join(f.dest, path), readFileSync(join(f.dest, 'tiles.png')))
+    pose(f, 'walk_n_albedo.png')
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('references/walk_n/') })
+  })
+
+  it('shows how to reclassify an unknown output and leaves the source intact', () => {
+    const f = fixture('ink-archive', 'archive_floor')
+    const relative = '05-material/guide.png'
+    const path = join(f.production, relative)
+    const bytes = readFileSync(join(f.production, 'tiles.png'))
+    writeFileSync(path, bytes)
+    const statusPath = join(f.production, 'status.json')
+    const status = JSON.parse(readFileSync(statusPath, 'utf8'))
+    status.steps['05-material'].outputs.push({ file: relative, label: 'legacy guide' })
+    writeFileSync(statusPath, JSON.stringify(status))
+    expect(f.preview()).toMatchObject({ state: 'blocked', guidance: expect.stringContaining('05-material/review/') })
+    expect(f.register().ok).toBe(false)
+    expect(readFileSync(path)).toEqual(bytes)
   })
 })

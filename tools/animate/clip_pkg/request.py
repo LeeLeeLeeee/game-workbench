@@ -135,6 +135,55 @@ def _registration_integer(value):
     return type(value) in (int, float) and 1 <= value <= 2**53 - 1 and int(value) == value
 
 
+# Keep this path/role policy in sync with app/src/main/assets/registrationState.ts.
+def _registration_choice_path(kind, asset, path, role):
+    outputs = {
+        "character": ("기준그림.png",),
+        "material": ("tiles.png", "material.json"),
+        "map": ("map.json", "map-preview.png", "map-ground.png"),
+        "wall": ("wall.json", "walls.png", "walls-low.png"),
+        "tileset": ("tiles.png", "lower.png", "tileset.json", "variants.png"),
+        "item": (f"{asset}.png", "item.json"),
+        "prop": (f"{asset}.png", "prop.json"),
+    }
+    if role == "output":
+        return path in outputs.get(kind, ()) or (
+            kind == "map" and re.fullmatch(r"pictures/[a-z][a-z0-9-]{0,47}\.png", path) is not None)
+    if role == "editor":
+        editors = {
+            "character": ("04-touch/base.aseprite", f"06-parts/{asset}.aseprite"),
+            "tileset": ("tiles.aseprite",),
+            "item": (f"{asset}.aseprite",),
+            "prop": (f"{asset}.aseprite",),
+        }
+        return path in editors.get(kind, ())
+    if kind != "character":
+        return False
+    pattern = {"part": r"06-parts/parts/[^/]+\.json", "layer": r"06-parts/layers/[^/]+\.png"}.get(role)
+    return pattern is not None and re.fullmatch(pattern, path) is not None
+
+
+def _valid_retained_files(record):
+    if "retainedFileHashes" not in record:
+        return True
+    pairs = record["retainedFileHashes"]
+    if not isinstance(pairs, dict):
+        return False
+    preserved = record.get("preservedLegacyPaths")
+    for path, pair in pairs.items():
+        file = record["files"].get(path)
+        owned = (file and file["state"] == "active"
+                 and _registration_choice_path(record["kind"], record.get("asset"), path, file["role"]))
+        preserved_map_output = (not file and record["kind"] == "map"
+                                and path in ("map.json", "map-preview.png", "map-ground.png")
+                                and isinstance(preserved, list) and path in preserved)
+        if ((not owned and not preserved_map_output)
+                or not isinstance(pair, dict) or pair.keys() != {"maker", "game"}
+                or not all(isinstance(h, str) and re.fullmatch(r"[0-9a-f]{64}", h) for h in pair.values())):
+            return False
+    return True
+
+
 def _valid_registration(record):
     if (record.get("version") != 2 or record.get("outputContractVersion") != 1
             or type(record.get("outputContractVersion")) is bool
@@ -155,6 +204,8 @@ def _valid_registration(record):
                 or file.get("origin") not in ("installed", "adopted") or file.get("state") not in ("active", "referenced")):
             return False
         paths.add(key)
+    if not _valid_retained_files(record):
+        return False
     fields = set()
     for field in record["assetJsonFields"]:
         if (not isinstance(field, dict) or not _registration_path(field.get("motion"))

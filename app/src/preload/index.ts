@@ -127,6 +127,9 @@ const maker: MakerApi = {
   makerJson: invoke('makerJson'),
   makerReadPalette: invoke('makerReadPalette'),
   makerPickPalette: invoke('makerPickPalette'),
+  makerSearchRegistration: invoke('makerSearchRegistration'),
+  makerLinkRegistration: invoke('makerLinkRegistration'),
+  makerCreateAlternative: invoke('makerCreateAlternative'),
   makerCreateDefaultPalette: invoke('makerCreateDefaultPalette')
 }
 

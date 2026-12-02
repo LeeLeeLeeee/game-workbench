@@ -4,6 +4,7 @@ import { dirname } from 'node:path'
 import { PNG } from 'pngjs'
 import type { MakerRegistrationBackup } from '../../shared/types'
 import { sha256 } from '../infra/jsonStore'
+import { isMapPictureFile } from '../../shared/maker/map'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
 import {
@@ -37,6 +38,21 @@ const choiceOutputs = (kind: unknown, asset: string) => kind === 'character'
 
 const characterPartOutput = (kind: unknown, path: string) => kind === 'character' && safeRegistrationPath(path) &&
   /^06-parts\/(?:parts\/[^/]+\.json|layers\/[^/]+\.png)$/.test(path)
+
+// Keep this path/role policy in sync with tools/animate/clip_pkg/request.py.
+export function registrationChoicePath(kind: unknown, asset: string, path: string, role: unknown) {
+  if (role === 'editor') return choiceOutputs(kind, asset).includes(path) && path.endsWith('.aseprite')
+  if (role === 'part' || role === 'layer') {
+    return characterPartOutput(kind, path) && (role === 'part' ? path.startsWith('06-parts/parts/') : path.startsWith('06-parts/layers/'))
+  }
+  if (role !== 'output') return false
+  if (kind === 'character') return path === '기준그림.png'
+  if (kind === 'map') return mapRootOutputs.includes(path) || isMapPictureFile(path)
+  if (kind === 'material') return path === 'material.json' || path === 'tiles.png'
+  return !path.endsWith('.aseprite') && staticKindOutputs(kind, asset).includes(path)
+}
+
+export interface RetainedFileHashes { maker: string; game: string }
 
 export interface RegistrationMarker {
   version: 1
@@ -75,6 +91,7 @@ export interface RegistrationV2 extends Omit<RegistrationMarker, 'version'> {
   assetJsonFields: RegistrationField[]
   preservedLegacyPaths?: string[]
   roomMaterials?: RoomMaterialRevisions
+  retainedFileHashes?: Record<string, RetainedFileHashes>
   retainedMakerHashes?: Record<string, string>
   retainedGameHashes?: Record<string, string>
   preservedBackups?: { path: string; transactionId: string; index: number }[]
@@ -89,7 +106,7 @@ export function registrationBackups(record: RegistrationV2, transactionId?: stri
 export type RegistrationState =
   | { state: 'none' | 'v1' }
   | { state: 'v2' | 'removed'; record: RegistrationV2 }
-  | { state: 'recovery-needed' | 'link-check' | 'moved' | 'copied'; reason: string; journal?: string }
+  | { state: 'recovery-needed' | 'link-check' | 'moved' | 'copied'; reason: string; journal?: string; search?: RegistrationV2 }
 
 export function readV2(game: string, maker: string, asset: string): RegistrationV2 | undefined {
   const raw = registrationJson(game, registrationRecordPath(maker))
@@ -116,6 +133,7 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
     }
     paths.add(key)
   }
+  const preservedPaths = new Set<string>()
   if (raw.preservedLegacyPaths !== undefined) {
     if (!Array.isArray(raw.preservedLegacyPaths)) throw new Error('보존한 등록 경로를 읽을 수 없습니다.')
     const outputs = raw.kind === 'map' ? mapRootOutputs : staticKindOutputs(raw.kind, asset)
@@ -124,16 +142,26 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
         throw new Error(`보존한 등록 경로를 읽을 수 없습니다: ${path}`)
       }
       paths.add(path)
+      preservedPaths.add(path)
     }
   }
   if (raw.preservedBackups !== undefined) {
     const outputs = raw.kind === 'map' ? mapRootOutputs : choiceOutputs(raw.kind, asset)
-    if (!outputs.length || !Array.isArray(raw.preservedBackups) || raw.preservedBackups.some(file =>
-      !isRecord(file) || typeof file.path !== 'string' || (!outputs.includes(file.path) && !characterPartOutput(raw.kind, file.path)) ||
+    if (!Array.isArray(raw.preservedBackups) || raw.preservedBackups.some(file =>
+      !isRecord(file) || typeof file.path !== 'string' || (!outputs.includes(file.path) && !characterPartOutput(raw.kind, file.path) &&
+        !registrationChoicePath(raw.kind, asset, file.path, 'output')) ||
       !registrationId(file.transactionId) || typeof file.index !== 'number' || !Number.isSafeInteger(file.index) || file.index < 0)) {
       throw new Error('게임 원본 보관 위치를 읽을 수 없습니다.')
     }
   }
+  if (raw.retainedFileHashes !== undefined && (!isRecord(raw.retainedFileHashes) ||
+      Object.entries(raw.retainedFileHashes).some(([path, pair]) => {
+        const file = Object.hasOwn(files, path) ? files[path] : undefined
+        const owned = isRecord(file) && file.state === 'active' && registrationChoicePath(raw.kind, asset, path, file.role)
+        const preservedMapOutput = !file && raw.kind === 'map' && preservedPaths.has(path)
+        return (!owned && !preservedMapOutput) || !isRecord(pair) || Object.keys(pair).length !== 2 ||
+          !validHash(pair.maker) || !validHash(pair.game)
+      }))) throw new Error('게임 파일의 제작본·게임본 유지 기록을 읽을 수 없습니다.')
   if (raw.retainedMakerHashes !== undefined) {
     const outputs = choiceOutputs(raw.kind, asset)
     if (!isRecord(raw.retainedMakerHashes) ||
@@ -214,7 +242,7 @@ export function registrationSiblings(game: string, record: RegistrationV2) {
 
 export function readRegistration(game: string, maker: string, asset: string, configured: string): RegistrationState {
   const recovery = (reason: string, journal?: string): RegistrationState => ({ state: 'recovery-needed', reason, journal })
-  const link = (reason: string): RegistrationState => ({ state: 'link-check', reason })
+  const link = (reason: string, search?: RegistrationV2): RegistrationState => ({ state: 'link-check', reason, ...(search ? { search } : {}) })
   try {
     const pending = pendingRegistration(game, maker, configured)
     if (pending) return recovery(`중단된 등록 작업이 있습니다: ${pending}`, pending)
@@ -228,8 +256,9 @@ export function readRegistration(game: string, maker: string, asset: string, con
     if (olderPending) return recovery(`중단된 등록 작업이 있습니다: ${olderPending}`, olderPending)
     const recordedMarker = record.dir === configured ? configuredMarker : registrationJson(game, `${record.dir}/${REGISTRATION_MARKER}`)
     if (record.dir !== configured) {
-      if (!matchingMarker(configuredMarker, record)) return link(`기록 경로와 설정 경로를 확인하세요: ${record.dir}, ${configured}`)
-      if (!registrationPath(game, record.dir).stat) return { state: 'moved', reason: `옮긴 등록본의 연결을 확인하세요: ${record.dir}, ${configured}` }
+      if (!matchingMarker(configuredMarker, record)) return link(`기록 경로와 설정 경로를 확인하세요: ${record.dir}, ${configured}`,
+        emptyRegistrationDirectory(registrationPath(game, record.dir)) ? record : undefined)
+      if (!registrationPath(game, record.dir).stat) return { state: 'moved', reason: `옮긴 등록본의 연결을 확인하세요: ${record.dir}, ${configured}`, search: record }
       if (matchingMarker(recordedMarker, record)) return { state: 'copied', reason: `같은 등록 표식이 두 곳에 있습니다: ${record.dir}, ${configured}` }
       return link(`기존 경로의 표식과 옮긴 등록본을 확인하세요: ${record.dir}, ${configured}`)
     }
@@ -237,7 +266,7 @@ export function readRegistration(game: string, maker: string, asset: string, con
     const folder = registrationPath(game, record.dir)
     if ((record.kind === 'character' || hasStaticRegistration(record.kind)) && emptyRegistrationDirectory(folder)) {
       const siblings = registrationSiblings(game, record)
-      if (siblings.length) return link(`같은 등록 표식이 다른 경로에 있습니다: ${siblings.join(', ')}`)
+      if (siblings.length) return link(`같은 등록 표식이 다른 경로에 있습니다: ${siblings.join(', ')}`, record)
       if (recordedMarker === undefined) return { state: 'removed', record }
     }
     if (!folder.stat) return { state: 'removed', record }

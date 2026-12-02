@@ -8,6 +8,7 @@ import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createLineReader, plainText } from '../../src/main/agents/activity'
 import { createAgentRunner } from '../../src/main/agents/runner'
+import { searchRegistration } from '../../src/main/assets/registrationSearch'
 import { registerMake } from '../../src/main/assets/transfer'
 import { createMakeStore } from '../../src/main/maker/store'
 import { confirmGate, getMake } from '../../src/main/maker/usecases'
@@ -231,10 +232,12 @@ describe('게임에 넣기 by this make', () => {
     expect(readFileSync(icon)).toEqual(before)
   })
 
-  it('offers 게임에 넣기 again when the folder was taken out of the game', () => {
+  it('offers 게임에 넣기 again after looking for the missing registration', async () => {
     maker('again', '05-item', 'done')
     expect(registerMake(game, 'again').ok).toBe(true)
     rmSync(join(game, 'assets/characters/again'), { recursive: true })
+    expect(list().find((i) => i.title === 'again')).toMatchObject({ group: 'stopped', task: expect.stringContaining('이동한 등록본') })
+    await searchRegistration(game, 'again', 'start')
     expect(list().find((i) => i.title === 'again')).toMatchObject({ group: 'review', task: '등록본이 게임에서 빠졌습니다. 다시 넣으세요' })
   })
 })

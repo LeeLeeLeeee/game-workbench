@@ -196,6 +196,23 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('archive_hero charac
     expect(readFileSync(join(f.dest, 'roll.png'))).toEqual(oldBasis)
   })
 
+  it('blocks pose repair when the game path belongs to an independent motion normal map', () => {
+    const f = fixture('ink-archive', 'archive_hero')
+    f.migrate()
+    const path = 'walk_n.png'
+    const pose = readFileSync(join(f.production, basis))
+    writeFileSync(join(f.production, path), pose)
+    setPose(f.dest, path, 'idle')
+    const previous = f.record()!
+    previous.files[path] = { role: 'reference', writer: 'make', source: path, origin: 'installed', state: 'active',
+      sha256: createHash('sha256').update(pose).digest('hex') }
+    writeJson(join(f.production, 'registered-v2.json'), previous)
+    expect(existsSync(join(f.dest, 'walk.png'))).toBe(true)
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringMatching(/다른 동작의 PNG.*walk_n\.png/) })
+    expect(f.register().ok).toBe(false)
+    expect(existsSync(join(f.dest, path))).toBe(false)
+  })
+
   it('keeps a game-edited editor or backs it up according to the approved choice', () => {
     const f = fixture('ink-archive', 'archive_hero')
     f.migrate()
@@ -210,8 +227,10 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('archive_hero charac
     const nextEditor = emptyAseprite()
     nextEditor.writeUInt16LE(64, 8)
     writeFileSync(join(f.production, editor), nextEditor)
-    const result = f.register(f.preview()?.approval)
-    expect(result).toMatchObject({ ok: true, backups: [{ path: editor }] })
+    const review = f.preview()?.fileChoices
+    expect(review?.files).toEqual([{ path: editor, keep: true, replace: true }])
+    const result = f.register(JSON.stringify({ token: review?.token, files: { [editor]: 'replace' } }))
+    expect(result, JSON.stringify(result)).toMatchObject({ ok: true, backups: [{ path: editor }] })
     expect(readFileSync(join(f.dest, editor))).toEqual(nextEditor)
     const backup = result.ok && result.backups?.[0]?.backup
     expect(backup && readFileSync(join(f.game, backup))).toEqual(gameEditor)
@@ -270,6 +289,36 @@ describe.skipIf(skipUnlessRegistrationGames('ember-miner'))('wick_hero character
       [armPart]: readFileSync(join(f.production, armPart)), [armLayer]: readFileSync(join(f.production, armLayer)) })
     expect(readFileSync(join(motionRequest(f.game, 'roll'), 'parts', arm + '.json'))).toEqual(readFileSync(join(f.dest, armPart)))
   }, 20_000)
+
+  it('leaves a kept touch editor in the game when parts replace the touch output', () => {
+    const f = wick()
+    f.migrate()
+    const path = '04-touch/base.aseprite'
+    const makerEditor = emptyAseprite()
+    const gameEditor = Buffer.from(makerEditor)
+    gameEditor.writeUInt16LE(48, 8)
+    const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+    const previous = f.record()!
+    previous.files[path] = { role: 'editor', writer: 'make', source: path, origin: 'installed', state: 'active',
+      sha256: hash(makerEditor) }
+    previous.retainedFileHashes = { [path]: { maker: hash(makerEditor), game: hash(gameEditor) } }
+    const recordPath = join(f.production, 'registered-v2.json')
+    writeJson(recordPath, previous)
+    mkdirSync(join(f.dest, '04-touch'), { recursive: true })
+    writeFileSync(join(f.dest, path), gameEditor)
+    const inode = statSync(join(f.dest, path)).ino
+    const preview = f.preview()
+    expect(preview).toMatchObject({ state: 'update', files: expect.arrayContaining([
+      { path, detail: '게임 파일 보존 · 등록 관리 종료' }
+    ]) })
+    expect(preview?.fileChoices).toBeUndefined()
+    expect(f.register()).toMatchObject({ ok: true })
+    expect(f.record()?.files[path]).toBeUndefined()
+    expect(f.record()?.retainedFileHashes?.[path]).toBeUndefined()
+    expect(readFileSync(join(f.dest, path))).toEqual(gameEditor)
+    expect(statSync(join(f.dest, path)).ino).toBe(inode)
+    expect(f.preview()?.state).toBe('current')
+  })
 
   it('keeps the arm used by an old pose and reactivates it only at the recorded hash', () => {
     const f = wick()
@@ -389,14 +438,14 @@ describe.skipIf(skipUnlessRegistrationGames('ember-miner'))('wick_hero character
     const inode = statSync(gameLayer).ino
     writeJson(join(f.production, rigFile), rig)
     const preview = f.preview()
-    expect(f.register(preview?.keepApproval ?? preview?.approval)).toEqual({ ok: true })
+    expect(preview?.fileChoices?.files).toEqual([{ path: armLayer, keep: true, replace: true }])
+    expect(f.register(JSON.stringify({ token: preview?.fileChoices?.token, files: { [armLayer]: 'replace' } }))).toEqual({ ok: true })
 
     changePixel(makerLayer)
     expect(f.preview()?.state).toBe('update')
     expect(f.record()?.files[armLayer]).toMatchObject({ state: 'active', sha256: createHash('sha256').update(matching).digest('hex') })
     expect(f.record()?.retainedMakerHashes?.[armLayer]).toBeUndefined()
     expect(preview?.choicePaths).toBeUndefined()
-    expect(preview?.files).toContainEqual({ path: armLayer, detail: '게임 파일과 새 제작본 일치 · 기록에 인수' })
     expect(statSync(gameLayer).ino).toBe(inode)
     expect(readFileSync(gameLayer)).toEqual(matching)
     expect(f.preview()?.files).toContainEqual({ path: armLayer, detail: '교체' })

@@ -2018,8 +2018,12 @@ test('관절 다시 요청: later parts wait and cannot complete until the joint
   save()
   await expect(parts).toContainText('내 차례')
   await page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true }).click()
-  // 2026-11-14: the last confirm is recorded by status.py prepare (no agent session) and puts the asset in the game.
+  // The earlier test removed the installed folder and kept its registration record.
   const registered = join(game, 'assets', 'characters', CHAR)
+  const reinstall = page.getByRole('button', { name: '게임에 넣기', exact: true })
+  await expect(reinstall).toHaveCount(0)
+  await page.getByRole('button', { name: '이동한 등록본 찾기', exact: true }).click()
+  await reinstall.click()
   await expect.poll(() => existsSync(registered)).toBe(true)
   const done = JSON.parse(readFileSync(join(charDir(), 'status.json'), 'utf8')) as StatusFile
   expect(done.steps['06-parts']).toMatchObject({ state: 'done', handled: expect.arrayContaining(['d3']) })
@@ -2901,6 +2905,8 @@ test('재질: seam-only failure needs a typed reason to confirm and keeps the co
   await confirm.click()
   await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)).toMatchObject({ step: '05-material', kind: 'confirm', reason: '이어 붙인 무늬를 눈으로 확인했습니다.' })
   expect(readFileSync(join(dir, '04-touch/base.png'))).toEqual(before)
+  await page.getByRole('button', { name: '이동한 등록본 찾기', exact: true }).click()
+  await page.getByRole('button', { name: '게임에 넣기', exact: true }).click()
   await takeOutOfGame('stone_floor')
 })
 
@@ -3271,6 +3277,8 @@ test('타일셋: only an edited neighbour failure may be confirmed with a short 
   const before = readFileSync(join(dir, 'status.json'))
   await confirm.click()
   await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)).toMatchObject({ step: '05-tileset', kind: 'confirm', reason: '눈으로 이웃 경계를 확인했습니다.' })
+  await page.getByRole('button', { name: '이동한 등록본 찾기', exact: true }).click()
+  await page.getByRole('button', { name: '게임에 넣기', exact: true }).click()
   await takeOutOfGame('grass_dirt')
   const decision = (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)!
   step.handled.push(decision.id)

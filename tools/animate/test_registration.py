@@ -73,6 +73,31 @@ class RegistrationTests(unittest.TestCase):
             with self.subTest(missing=missing):
                 (maker / "registered-v2.json").write_text(json.dumps({key: value for key, value in v2.items() if key != missing}))
                 self.assertEqual(made_spec(self.folder, "hero"), (None, None))
+        picture = "pictures/lamp.png"
+        owned = {"role": "output", "sha256": "1" * 64, "writer": "make", "source": picture,
+                 "origin": "installed", "state": "active"}
+        paired = {**v2, "kind": "map", "files": {picture: owned}}
+        for path, hashes, valid in (
+            (picture, {"maker": "2" * 64, "game": "3" * 64}, True),
+            (picture, {"maker": "2" * 64}, False),
+            (picture, {"maker": "2" * 64, "game": "x" * 64}, False),
+            (picture, {"maker": "2" * 64, "game": "3" * 64, "extra": True}, False),
+            ("pictures/unknown.png", {"maker": "2" * 64, "game": "3" * 64}, False),
+        ):
+            with self.subTest(path=path, hashes=hashes):
+                (maker / "registered-v2.json").write_text(
+                    json.dumps({**paired, "retainedFileHashes": {path: hashes}}))
+                self.assertEqual(made_spec(self.folder, "hero"), (maker, {"name": "hero"}) if valid else (None, None))
+        for path, preserved, valid in (
+            ("map-preview.png", ["map-preview.png"], True),
+            ("map-preview.png", [], False),
+            ("pictures/unknown.png", ["pictures/unknown.png"], False),
+        ):
+            with self.subTest(path=path, preserved=preserved):
+                record = {**paired, "preservedLegacyPaths": preserved,
+                          "retainedFileHashes": {path: {"maker": "2" * 64, "game": "3" * 64}}}
+                (maker / "registered-v2.json").write_text(json.dumps(record))
+                self.assertEqual(made_spec(self.folder, "hero"), (maker, {"name": "hero"}) if valid else (None, None))
         (maker / "registered-v2.json").write_text(json.dumps(v2))
         journal = self.tmp / ".workbench/registration/registration1/transaction1/journal"
         journal.parent.mkdir(parents=True)

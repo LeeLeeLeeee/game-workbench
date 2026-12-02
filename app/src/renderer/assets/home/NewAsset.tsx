@@ -145,11 +145,12 @@ export interface NewAssetSeed {
  * request and starts the agent (확정하면 자동으로 이어서 실행). Also 여러 개 한꺼번에 (name and description per line) and a
  * draft whose request was not saved yet (`draft`).
  */
-export function NewAsset({ gameId, draft, seed, onBack, backLabel = '에셋', onOpen, initialKind = 'character', detail = false, doorFrame }: {
+export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel = '에셋', onOpen, initialKind = 'character', detail = false, doorFrame }: {
   gameId: string; draft: string | null; onBack: () => void
   backLabel?: string
   doorFrame?: { tileSize: number }
   seed?: NewAssetSeed
+  alternative?: { name: string; kind: ReadyAssetKind }
   /** 이펙트·스킬 are made in 스킬·이펙트 (자세히 정하기 points there). */
   /** Opens with 자세히 정하기 unfolded (에셋 한 장's 자세히 정하기). */
   detail?: boolean
@@ -166,7 +167,7 @@ export function NewAsset({ gameId, draft, seed, onBack, backLabel = '에셋', on
   const autoContinue = useAutoContinue()
   /** The asset already made (a draft, or the form after a start that stopped before the request). */
   const [made, setMade] = useState<MakerView | null>(null)
-  const [kind, setKind] = useState<ReadyAssetKind>(seed?.kind ?? initialKind)
+  const [kind, setKind] = useState<ReadyAssetKind>(alternative?.kind ?? seed?.kind ?? initialKind)
   const [batch, setBatch] = useState(false)
   const [char, setChar] = useState(seed && ASSET_NAME.test(seed.name) ? seed.name : '')
   const [title, setTitle] = useState(seed?.title ?? '')
@@ -445,7 +446,10 @@ export function NewAsset({ gameId, draft, seed, onBack, backLabel = '에셋', on
     }
     if (view === null) {
       const setup = gameNow.current
-      const created = await window.wb.makerCreate(gameId, entry.char, startOf(kind, setup ? withGame(settings, setup.view, doorFrame?.tileSize ?? setup.tileSize) : settings, entry.description), options(setup?.view))
+      const start = startOf(kind, setup ? withGame(settings, setup.view, doorFrame?.tileSize ?? setup.tileSize) : settings, entry.description)
+      const created = alternative
+        ? await window.wb.makerCreateAlternative(gameId, alternative.name, entry.char, start, options(setup?.view))
+        : await window.wb.makerCreate(gameId, entry.char, start, options(setup?.view))
       if (!created.ok) return { problems: problemsOf(created), view: null }
       memory.created.add(entry.char)
     } else {
@@ -748,7 +752,7 @@ export function NewAsset({ gameId, draft, seed, onBack, backLabel = '에셋', on
       <div className="na-column">
         {doorFrame && <p className="caption">닫힌 모습과 열린 모습을 따로 만듭니다.</p>}
         <div className="na-field" role="group" aria-label="에셋 종류"><span className="na-label">종류</span>
-          <div className="na-kinds">{KINDS.filter((k) => doorFrame ? k.id === 'prop' : k.id !== 'wall' || game.view === 'quarter' || kind === 'wall').map((k) => <button key={k.id} type="button" aria-pressed={kind === k.id} disabled={locked || busy} onClick={() => setKind(k.id)}>{k.label}</button>)}</div>
+          <div className="na-kinds">{KINDS.filter((k) => alternative ? k.id === alternative.kind : doorFrame ? k.id === 'prop' : k.id !== 'wall' || game.view === 'quarter' || kind === 'wall').map((k) => <button key={k.id} type="button" aria-pressed={kind === k.id} disabled={locked || busy} onClick={() => setKind(k.id)}>{k.label}</button>)}</div>
           {!doorFrame && !made && game.view !== 'quarter' && <span className="caption">게임 설정에서 시점을 쿼터뷰로 바꾸면 벽 세트를 만들 수 있습니다.</span>}
         </div>
         {!batch && <div className="na-row">
@@ -825,7 +829,7 @@ export function NewAsset({ gameId, draft, seed, onBack, backLabel = '에셋', on
             if (view !== null) setMade(view)
           }} onPrepare={draftable && !busy ? () => void prepareDraft() : null}
             prepareReason={busy ? null : draftReason} />}
-          {!doorFrame && !locked && <button type="button" className="na-link" aria-pressed={batch} onClick={() => setBatch((b) => !b)}>
+          {!alternative && !doorFrame && !locked && <button type="button" className="na-link" aria-pressed={batch} onClick={() => setBatch((b) => !b)}>
             {batch ? '하나만 만들기' : '여러 개 한꺼번에 만들기'}
           </button>}
         </div>
