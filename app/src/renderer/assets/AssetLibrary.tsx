@@ -24,6 +24,8 @@ const HELP: ScreenHelp = {
 interface Props {
   /** 새 이펙트 / 새 스킬. */
   onNew: (kind: 'effect' | 'skill') => void
+  onDrawPath: () => void
+  drawingPath: boolean
   /** 자유 실험, a hit-feel trial on any registered actors without a skill file. */
   onFree?: () => void
   notice: string | null
@@ -40,7 +42,7 @@ interface Props {
 }
 
 /** 스킬·이펙트 › 목록: the effect and skill assets with search, kind and state filters, as cards or rows. */
-export function AssetLibrary({ onNew, notice, onOpenSettings, plays, onEffect, onSkill, onFree, skillTable }: Props) {
+export function AssetLibrary({ onNew, onDrawPath, drawingPath, notice, onOpenSettings, plays, onEffect, onSkill, onFree, skillTable }: Props) {
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('all')
   const [state, setState] = useState('all')
@@ -61,9 +63,11 @@ export function AssetLibrary({ onNew, notice, onOpenSettings, plays, onEffect, o
   const clear = (): void => { setQuery(''); setKind('all'); setState('all') }
 
   return (
-    <main aria-label="스킬·이펙트 목록" className="asset-library">
+    <main aria-label="스킬·이펙트 목록" className="asset-library" inert={drawingPath}>
       <ScreenHeader title="스킬·이펙트" meta={plays ? `스킬 ${plays.skills.length} · 이펙트 ${plays.effects.length}` : undefined}
-        actions={<>{onFree && <Button variant="text" onClick={onFree}>자유 실험</Button>}<Button icon={<Icon name="plus" size={14} />} onClick={() => onNew('effect')}>새 이펙트</Button></>}
+        actions={<>{onFree && <Button variant="text" onClick={onFree}>자유 실험</Button>}
+          <Button onClick={onDrawPath}>새 경로로 칼 베기</Button>
+          <Button icon={<Icon name="plus" size={14} />} onClick={() => onNew('effect')}>새 이펙트</Button></>}
         primary={<Button variant="primary" icon={<Icon name="plus" size={14} />} onClick={() => onNew('skill')}>새 스킬</Button>} />
       <div className="al-workspace">
       <aside className="al-sidebar" aria-label="작업별 에셋">
@@ -110,7 +114,7 @@ export function AssetLibrary({ onNew, notice, onOpenSettings, plays, onEffect, o
           {view === 'list' ? <div className="al-rows">
             {visibleEffects.map((entry) => <EffectRow key={entry.id} entry={entry} onSelect={() => onEffect(entry.id)} />)}
           </div> : <div className="al-items">
-            {visibleEffects.map((entry) => <PlayCard key={entry.id} name={entry.effect?.name ?? entry.id} kindLabel={entry.effect ? STYLE_LABEL[entry.effect.style] : '이펙트'}
+            {visibleEffects.map((entry) => <PlayCard key={entry.id} name={entry.effect?.name ?? entry.id} kindLabel={effectKind(entry)}
               badge={entry.problem ? { text: entry.effect ? '확인 필요' : '읽기 오류', tier: 'attention' } : entry.usedBy.length ? { text: `스킬 ${entry.usedBy.length}개 사용`, tier: 'done' } : null}
               subtitle={entry.problem ?? (entry.effect?.description || entry.id)} onSelect={() => onEffect(entry.id)}
               thumb={entry.effect ? <EffectThumb effect={entry.effect} sheet={entry.sheetImage} /> : <span className="al-placeholder">!</span>} />)}
@@ -143,13 +147,18 @@ function PlayCard({ name, kindLabel, subtitle, badge, thumb, onSelect }: {
   )
 }
 
+function effectKind({ effect }: EffectEntry): string {
+  if (!effect) return '이펙트'
+  return effect.style === 'sheet' && effect.pathSource ? '경로 칼 베기' : STYLE_LABEL[effect.style]
+}
+
 /**
  * An effect in the 목록 view (Skill-List.dc.html): one 44px row with a small still, its name, kind, description and how
  * many skills use it; a problem takes the place of the count, in words.
  */
 function EffectRow({ entry, onSelect }: { entry: EffectEntry; onSelect: () => void }) {
   const name = entry.effect?.name ?? entry.id
-  const kind = entry.effect ? STYLE_LABEL[entry.effect.style] : '이펙트'
+  const kind = effectKind(entry)
   const subtitle = entry.problem ?? (entry.effect?.description || entry.id)
   const state = entry.problem ? (entry.effect ? '확인 필요' : '읽기 오류') : entry.usedBy.length ? `스킬 ${entry.usedBy.length}개` : ''
   return <button type="button" className="al-row" title={`${name} · ${kind} · ${subtitle}`} onClick={onSelect}>

@@ -3,7 +3,7 @@ import { baseAt, buildTimeline, DEFAULT_B } from '../../src/renderer/gym/effects
 import { pathEffectPixels, planPathEffect } from '../../src/shared/pathEffectPixels'
 import {
   DEFAULT_PATH_PLACEMENT, normalizeMeaning, parsePath, pathApplies, pathPixelColumn, pathPointAt, pathScale, pathValue,
-  placePathPoint, reversePath, simplifyStroke, skillPathRange, type TimedPath
+  placePathPoint, retimePath, reversePath, simplifyStroke, skillPathRange, type TimedPath
 } from '../../src/shared/paths'
 
 export const crescent: TimedPath = {
@@ -55,6 +55,19 @@ describe('drawing paths', () => {
     expect(reversePath(backwards)).toEqual(simple)
     expect(simplifyStroke([points[0], { x: 1, y: 0, tMs: 10001 }]).ok).toBe(false)
     expect(simplifyStroke(Array.from({ length: 1025 }, (_, tMs) => ({ x: tMs, y: 2 * (tMs % 2), tMs }))).ok).toBe(false)
+  })
+
+  it('retimes the whole stroke while keeping the proportions of moves and pauses', () => {
+    const points = [
+      { x: 0, y: 0, tMs: 0 }, { x: 20, y: 0, tMs: 300 },
+      { x: 20, y: 0, tMs: 600 }, { x: 45, y: 10, tMs: 1500 }
+    ]
+    const short = retimePath(points, 250)
+    expect(short).toEqual(points.map((point) => ({ ...point, tMs: point.tMs / 6 })))
+    expect(pathPointAt(short, 75)).toEqual({ x: 20, y: 0 })
+    expect(retimePath(short, 1500)).toEqual(points)
+    const dense = retimePath(Array.from({ length: 41 }, (_, tMs) => ({ x: tMs, y: 0, tMs })), 20)
+    expect(dense).toEqual(Array.from({ length: 21 }, (_, tMs) => ({ x: tMs * 2, y: 0, tMs })))
   })
 
   it('combines character height, manual placement and independent mirror rules', () => {

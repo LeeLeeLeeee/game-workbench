@@ -363,7 +363,7 @@ export interface MakerApi {
 export interface AssetsApi {
   listPaths(gameId: string): Promise<PathResult<PathListing>>
   getPath(gameId: string, ref: PathRef): Promise<PathResult<PathSnapshot>>
-  savePath(gameId: string, base: PathRef | null, draft: PathDraft): Promise<PathResult<PathSnapshot>>
+  savePath(gameId: string, base: import('../paths').PathSaveBase | null, draft: PathDraft): Promise<PathResult<PathSnapshot>>
   getSkillPathLink(gameId: string, skillId: string): Promise<PathResult<SkillPathLinkEntry | null>>
   saveSkillPathLink(gameId: string, skillId: string, edit: SkillPathLinkEdit): Promise<PathResult<SkillPathLinkEntry>>
   exportPathEffect(gameId: string, ref: PathRef, sha256: string, placement: PathPlacement): Promise<PlaySaveResult>

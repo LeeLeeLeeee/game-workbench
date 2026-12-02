@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { canonical, effectDefinition, effectLayers, effectPaletteProblems, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type SkillFile } from '../../shared/playAssets'
 import type { EffectEntry, PlayAssetList, PlaySaveResult, SheetImport, SkillEntry } from '../../shared/types'
@@ -199,6 +199,7 @@ export function publishPathEffect(game: string, draft: EffectFile, png: Buffer):
     try {
       writeFileSync(join(temp, 'sheet.png'), png)
       writeJsonAtomic(join(temp, FILE.effects), effectDefinition(parsed.value))
+      chmodSync(temp, 0o777 & ~process.umask())
       renameSync(temp, join(root, id))
     } finally { rmSync(temp, { recursive: true, force: true }) }
     return { ok: true, id }

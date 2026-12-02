@@ -54,6 +54,7 @@ export type TimedPath = Extract<PathRevision, { kind: 'timed' }>
 export type PathPoint = z.infer<typeof point>
 export type TimedPoint = z.infer<typeof timedPoint>
 export type PathRef = Pick<PathRevision, 'id' | 'revision'>
+export type PathSaveBase = PathRef & { latestRevision?: number }
 export type PathDraft = Omit<TimedPath, 'version' | 'id' | 'revision' | 'createdAt'>
 export type PathResult<T> = { ok: true; value: T } | { ok: false; message: string }
 export type PathSnapshot = { path: PathRevision; sha256: string }
@@ -62,7 +63,10 @@ export type PathListing = { revisions: (PathRef & { name: string })[]; problems:
 function check<T>(schema: z.ZodType<T>, value: unknown): PathResult<T> {
   const result = schema.safeParse(value)
   return result.success ? { ok: true, value: result.data } : {
-    ok: false, message: result.error.issues.map(({ path, message }) => [path.join('.'), message].filter(Boolean).join(' · ')).join(' / ')
+    ok: false, message: result.error.issues.map(({ path, message }) => {
+      if (path.length === 1 && (path[0] === 'name' || path[0] === 'meaning')) return message
+      return [path.join('.'), message].filter(Boolean).join(' · ')
+    }).join(' / ')
   }
 }
 
@@ -150,6 +154,25 @@ export function pathPointAt(points: readonly TimedPoint[], tMs: number): PathPoi
 export function reversePath(points: readonly TimedPoint[]): TimedPoint[] {
   const duration = points.at(-1)?.tMs ?? 0
   return [...points].reverse().map((p) => ({ ...p, tMs: duration - p.tMs }))
+}
+
+/** Change the clock without changing the stroke. A very short clock may need fewer samples. */
+export function retimePath(points: TimedPoint[], duration: number): TimedPoint[] {
+  const original = points.at(-1)?.tMs ?? 0
+  if (!original || original === duration) return points
+  if (duration < points.length - 1) {
+    return Array.from({ length: duration + 1 }, (_, tMs) => {
+      const { x, y } = pathPointAt(points, tMs / duration * original)
+      return { x, y, tMs }
+    })
+  }
+  let previous = -1
+  return points.map((point, index) => {
+    const lastAllowed = duration - (points.length - 1 - index)
+    const tMs = Math.min(lastAllowed, Math.max(previous + 1, Math.round(point.tMs / original * duration)))
+    previous = tMs
+    return { ...point, tMs }
+  })
 }
 
 /** Retain the first sample in millisecond 0 and the latest sample in each later millisecond. */

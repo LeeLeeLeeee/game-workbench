@@ -52,6 +52,22 @@ describe('path store', () => {
     expect(pathValue(listPaths(game)).problems[0]).toContain('일반 파일')
   })
 
+  it('appends an edited old revision only with the latest known revision and skips an identical draft', () => {
+    const first = pathValue(savePath(game, null, draft))
+    const second = pathValue(savePath(game, first.path, { ...draft, name: '둘째 판' }))
+    const base = { id: first.path.id, revision: 1, latestRevision: 2 }
+
+    expect(savePath(game, base, { ...draft, meaning: '  ' + draft.meaning + '\n' })).toMatchObject({
+      ok: false, message: '저장할 변경이 없습니다.'
+    })
+    const third = pathValue(savePath(game, base, { ...draft, meaning: '첫 판을 고친 뜻' }))
+    expect(third.path).toMatchObject({ revision: 3, name: draft.name, meaning: '첫 판을 고친 뜻' })
+    expect(savePath(game, base, { ...draft, name: '동시에 저장한 판' }).ok).toBe(false)
+    expect(pathValue(listPaths(game)).revisions.map(({ revision }) => revision)).toEqual([3, 2, 1])
+    expect(pathValue(getPath(game, first.path))).toEqual(first)
+    expect(pathValue(getPath(game, second.path))).toEqual(second)
+  })
+
   it('reports invalid complete files and ignores temporary writes', () => {
     const { path } = pathValue(savePath(game, null, draft))
     const dir = join(folder(), path.id)
