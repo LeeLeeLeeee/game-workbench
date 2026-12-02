@@ -29,22 +29,20 @@ export function addonBackupNote(backup: string): string {
 }
 
 const featureAddons = {
-  effects: { file: 'baked_effects.gd', subject: '매끄러운 이펙트를' },
-  pictures: { file: 'map.gd', subject: '방 그림을' }
+  effects: { file: 'baked_effects.gd', subject: '매끄러운 이펙트', particle: '를' },
+  pictures: { file: 'map.gd', subject: '방 그림', particle: '을' }
 }
 
-function oldNote(old: string[]): string {
-  const effects = old.includes(featureAddons.effects.file)
-  const pictures = old.includes(featureAddons.pictures.file)
-  const subject = effects && pictures ? '매끄러운 이펙트와 방 그림을' : effects ? featureAddons.effects.subject : pictures ? featureAddons.pictures.subject : ''
-  return subject ? `${subject} 게임에서 쓰려면 새 실행 애드온이 필요합니다.` : '옛 파일이 있으면 게임이 앱의 지금 애드온과 다르게 돌 수 있습니다.'
-}
-
-function outsideNote(state: PlayAddonState | null): string {
-  if (!state || state.outsideFloor) return ''
-  return state.installed
-    ? '실행 애드온이 옛 판이라 쿼터뷰 방 밖 바닥이 앱과 게임에서 다르게 보일 수 있습니다.'
-    : '실행 애드온을 넣으면 쿼터뷰 방 밖 바닥이 게임에서도 앱과 같은 방식으로 보입니다.'
+function oldNote(old: string[], legacyOutside: boolean): string {
+  const subjects = Object.values(featureAddons).filter(({ file }) => old.includes(file))
+    .map(({ subject, particle }) => ({ subject, particle }))
+  if (legacyOutside) subjects.push({ subject: '쿼터뷰 방 밖 바닥', particle: '을' })
+  const last = subjects.pop()
+  if (!last) return '옛 파일이 있으면 게임이 앱의 지금 애드온과 다르게 돌 수 있습니다.'
+  const features = [...subjects.map(({ subject }) => subject), `${last.subject}${last.particle}`]
+    .join(legacyOutside ? ', ' : '와 ')
+  const reasons = `${features} 게임에서 쓰려면 새 실행 애드온이 필요합니다.`
+  return legacyOutside ? `${reasons} 애드온을 바꾸면 앱과 게임에서 방 밖에 바닥 칸을 이어 그릴 수 있습니다.` : reasons
 }
 
 /** Feature editors offer an update when the game lacks the add-on file their feature needs. */
@@ -101,20 +99,22 @@ export function PlayAddonUpdate({ gameId, feature, outside = false, install = !!
     </div>
   }
   const needed = feature ? featureAddons[feature] : undefined
-  const outsideWarning = outside ? outsideNote(state) : ''
+  const legacyOutside = outside && !!state?.installed && !state.outsideFloor
+  const outsideInstallNote = outside && state && !state.installed && !state.outsideFloor
+    ? '실행 애드온을 넣으면 쿼터뷰 방 밖 바닥이 게임에서도 앱과 같은 방식으로 보입니다.' : ''
   if (!state || (!state.installed && !install) ||
-      (!outsideWarning && (!state.old.length || (needed && !state.old.includes(needed.file)) || (featureOnly && !needed)))) {
+      (!legacyOutside && !outsideInstallNote && (!state.old.length || (needed && !state.old.includes(needed.file)) || (featureOnly && !needed)))) {
     return <>
       {message && <p role="status" className="caption gym-play-reason">{message}</p>}
-      {outsideWarning && <p className="caption gym-play-reason">{outsideWarning}</p>}
+      {outsideInstallNote && <p className="caption gym-play-reason">{outsideInstallNote}</p>}
       {!message && !needed && !addon && state?.backup && <p className="caption gym-play-reason">{addonBackupNote(state.backup)}</p>}
     </>
   }
   return <div className="play-addon-update">
     <p className="caption gym-play-reason">
-      {state.installed ? `애드온이 옛 판입니다: ${state.old.join(', ')}\n${oldNote(state.old)}` : '게임에 실행 애드온이 없습니다.'}
-      {outsideWarning && `\n${outsideWarning}`}
-      {!state.installed && needed && ` ${needed.subject} 게임에서 쓰려면 실행 애드온이 필요합니다.`}
+      {state.installed ? `애드온이 옛 판입니다${state.old.length ? `: ${state.old.join(', ')}` : '.'}\n${oldNote(state.old, legacyOutside)}` : '게임에 실행 애드온이 없습니다.'}
+      {outsideInstallNote && `\n${outsideInstallNote}`}
+      {!state.installed && needed && ` ${needed.subject}${needed.particle} 게임에서 쓰려면 실행 애드온이 필요합니다.`}
       {state.edited.length > 0 && `\n게임에서 고친 파일 ${state.edited.join(', ')}도 앱 것으로 덮습니다.`}
       {state.installed && '\n바꾸기 전 애드온은 게임 안 .workbench/addon-backups 폴더에 통째로 남깁니다.'}
     </p>

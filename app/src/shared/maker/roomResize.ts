@@ -12,7 +12,7 @@ export interface RoomResizeReceipt {
   changes: RoomResizeChange[]
   acknowledged?: true
 }
-type RemovedKind = '벽' | '높이' | '출구' | '프롭' | '프롭 일부' | '캐릭터' | '방 그림' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
+type RemovedKind = '벽' | '높이' | '출구' | '프롭' | '캐릭터' | '방 그림' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
 
 export function roomResizeSteps(size: Point, changes: readonly RoomResizeChange[]) {
   let before = changes.reduce<Point>(([w, h], { added: [x, y] }) => [w - x, h - y], size)
@@ -68,7 +68,7 @@ function resizeAxis(length: number, size: number, anchor: number | undefined) {
 export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMode,
   wallSets: RoomWallSets, footprints: Readonly<Record<string, Point>>, propName = (name: string) => name): {
     placement: RoomPlacement; removed: Map<RemovedKind, string[]>; change: RoomResizeChange
-    terrainCut: { count: number; columns: number[]; rows: number[] }; propsToMove: { name: string; cell: Point }[]
+    terrainCut: { count: number; columns: number[]; rows: number[] }; propsToMove: { name: string; cell: Point }[]; propsKept: string[]
   } {
   const anchor = mode.mode === 'edge' ? mode.anchor : undefined
   const horizontal = resizeAxis(room.size[0], size[0], anchor?.[0])
@@ -147,6 +147,7 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
   const ground = mapCanvas({ ...room, size })
   const cellOf = ({ x, y }: { x: number; y: number }): Point => [x, y]
   const propsToMove: { name: string; cell: Point }[] = []
+  const propsKept: string[] = []
   const survives = (start: number, extent: number, length: number, axis: typeof horizontal) =>
     Array.from({ length: Math.max(0, Math.min(length, start + extent) - Math.max(0, start)) },
       (_, i) => i + Math.max(0, start)).some(axis.keeps)
@@ -166,7 +167,7 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     const after = overlap(x, width, size[0]) * overlap(y, height, size[1])
     // A fixed footprint has more cells outside exactly when it has fewer inside.
     if (!anchorStays || after < before) propsToMove.push({ name: entry.name, cell })
-    else if (horizontal.cuts(entry.x, width) || vertical.cuts(entry.y, height)) remove('프롭 일부', cell, propName(entry.name))
+    else if (horizontal.cuts(entry.x, width) || vertical.cuts(entry.y, height)) propsKept.push(`${propName(entry.name)} (${x}, ${y})`)
     return anchorStays ? [{ ...entry, x, y }] : []
   })
   const next = {
@@ -221,5 +222,5 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     })
   } : { version: 2 as const }
   return { placement: writeMapOutput(refreshRoomWalls({ ...next, ...height }, wallSets), footprints),
-    removed, change, terrainCut: { count, columns, rows }, propsToMove }
+    removed, change, terrainCut: { count, columns, rows }, propsToMove, propsKept }
 }

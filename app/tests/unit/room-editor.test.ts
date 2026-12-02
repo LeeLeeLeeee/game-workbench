@@ -16,7 +16,7 @@ import { TEMPLATE_HUMAN_HEIGHT } from '../../src/shared/maker/kinds'
 import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage, readMapOutput, roomDimensionLabel, writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
 import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
 import { registeredRoomGround, renderRoomGround } from '../../src/shared/maker/roomGround'
-import { lightRoomImage, roomOutsideFloor } from '../../src/shared/maker/roomLight'
+import { OUTSIDE_API, roomOutsideFloor } from '../../src/shared/maker/roomLight'
 import { mapHeight, roomHeightProblem, withoutMapHeight } from '../../src/shared/maker/roomHeight'
 import { paintRoomWalls, refreshRoomWalls, resolveRoomWalls, surroundRoom } from '../../src/shared/maker/roomWalls'
 import { resizeRoom } from '../../src/shared/maker/roomResize'
@@ -409,23 +409,40 @@ function registerNewRoom() {
   return registeredRoomPath(game, 'new_room')
 }
 
-it('saves the modern outside floor in the registered room preview when the game supports it', () => {
-  const registered = registerNewRoom()
+it.each(['legacy', 'unrecorded'])('refreshes a %s room preview when only the outside floor changes', (previous) => {
   const loader = join(game, 'addons/workbench_play/map.gd')
   const script = readFileSync(loader, 'utf8')
-  writeFileSync(loader, /^const OUTSIDE_API := /m.test(script) ? script : script + '\nconst OUTSIDE_API := 1\n')
+  writeFileSync(loader, script.replace(/^const OUTSIDE_API := .*\n/m, ''))
+  const registered = registerNewRoom()
+  const file = join(registered, 'map.json')
+  const { previewOutsideApi, ...legacyMap } = JSON.parse(readFileSync(file, 'utf8'))
+  expect(previewOutsideApi).toBe(0)
+  if (previous === 'unrecorded') {
+    const maker = join(game, 'art/make/new_room')
+    writeJsonAtomic(file, legacyMap)
+    writeJsonAtomic(join(maker, 'map.json'), legacyMap)
+    const recordFile = join(maker, 'registered-v2.json')
+    const record = JSON.parse(readFileSync(recordFile, 'utf8'))
+    record.files['map.json'].sha256 = sha256File(file)
+    writeJsonAtomic(recordFile, record)
+    expect(registrationPreview(game, 'new_room')?.state).toBe('current')
+  }
+  const oldPreview = readFileSync(join(registered, 'map-preview.png'))
+  writeFileSync(loader, script)
   const room = openRoom(game, 'new_room')
   expect(room.outsideFloor).toBe(true)
-  const brightness = 50
-  const saved = saveRoom(game, 'new_room', randomUUID(), room.revision, { ...room.placement, brightness }, true)
-  if (!saved.ok) throw new Error(saved.message)
-  expect(publishRoom(game, 'new_room', saved.revision)).toMatchObject({ ok: true, room: { inGame: true } })
+  expect(room.inGame).toBe(true)
+  expect(publishRoom(game, 'new_room', room.revision)).toMatchObject({ ok: true, room: { inGame: true } })
+  expect(JSON.parse(readFileSync(file, 'utf8')).previewOutsideApi).toBe(OUTSIDE_API)
   const preview = PNG.sync.read(readFileSync(join(registered, 'map-preview.png')))
   const ground = PNG.sync.read(readFileSync(join(registered, 'map-ground.png')))
-  const stage = (modern: boolean) => lightRoomImage(
-    roomOutsideFloor(ground, room.placement, ground, 0, 0, ground.width, ground.height, modern), 0, 0, [], brightness)
-  expect(preview.data.equals(stage(false).data)).toBe(false)
-  expect(preview.data.equals(stage(true).data)).toBe(true)
+  const stage = roomOutsideFloor(ground, room.placement, ground, 0, 0, ground.width, ground.height, true)
+  expect(preview.data.equals(PNG.sync.read(oldPreview).data)).toBe(false)
+  expect(preview.data.equals(stage.data)).toBe(true)
+  const recordFile = join(game, 'art/make/new_room/registered-v2.json')
+  const record = readFileSync(recordFile)
+  expect(publishRoom(game, 'new_room', openRoom(game, 'new_room').revision)).toMatchObject({ ok: true })
+  expect(readFileSync(recordFile)).toEqual(record)
 })
 
 function filesUnder(dir: string): Record<string, string> {
@@ -1957,7 +1974,7 @@ it('requires the current loader for a lit quarter room at approval and when alre
   expect(publishRoom(game, 'new_room', dark.revision)).toMatchObject({ ok: true })
   const before = filesUnder(registered)
   const loader = join(game, 'addons/workbench_play/map.gd')
-  const currentLoader = readFileSync(loader)
+  const currentLoader = readFileSync(loader, 'utf8')
   const oldLoader = 'extends Node2D\n'
   const lightProblem = { ok: false, message: expect.stringContaining('방 밝기') }
   writeFileSync(loader, oldLoader)
@@ -1977,6 +1994,11 @@ it('requires the current loader for a lit quarter room at approval and when alre
   expect(publishRoom(game, 'new_room', prepared.revision, undefined, prepared.approval)).toMatchObject(lightProblem)
   expect(filesUnder(registered)).toEqual(before)
   expect(JSON.parse(readFileSync(recordFile, 'utf8'))).toEqual(record)
+  writeFileSync(loader, currentLoader.replace(/^const OUTSIDE_API := .*\n/m, ''))
+  const stale = publishRoom(game, 'new_room', prepared.revision, undefined, prepared.approval)
+  expect(stale).toMatchObject({ ok: false, revision: prepared.revision, message: expect.stringContaining('방 밖 바닥을 그리는 애드온이 바뀌었습니다.') })
+  expect(stale).not.toHaveProperty('approval')
+  expect(filesUnder(registered)).toEqual(before)
   writeFileSync(loader, currentLoader)
   expect(publishRoom(game, 'new_room', prepared.revision, undefined, prepared.approval)).toMatchObject({ ok: true })
 })
@@ -2331,10 +2353,10 @@ it('blocks a new prop overhang and reports footprints cut in the middle', () => 
   const edge = resizeRoom(base, [10, 12], { mode: 'edge', anchor: [0, 0], terrain: base.terrain[0][0] }, wallSets, roomFootprints(props))
   expect(edge.placement.props).toMatchObject(base.props)
   expect(edge.propsToMove).toEqual([{ name: 'test_prop', cell: [9, 2] }])
-  expect(edge.removed.has('프롭 일부')).toBe(false)
+  expect(edge.propsKept).toEqual([])
   const middle = resizeRoom(base, [10, 12], { mode: 'middle' }, wallSets, roomFootprints(props))
   expect(middle.placement.props).toMatchObject([base.props[1]])
-  expect(middle.removed.get('프롭 일부')).toEqual(['test_prop (4, 2)'])
+  expect(middle.propsKept).toEqual(['test_prop (4, 2)'])
   expect(middle.removed.get('프롭')).toEqual(['test_prop (9, 2)'])
   base.props = [{ name: 'test_prop', x: 15, y: 2 }]
   const otherAxis = resizeRoom(base, [16, 10], { mode: 'edge', anchor: [0, 0], terrain: base.terrain[0][0] }, wallSets, roomFootprints(props))

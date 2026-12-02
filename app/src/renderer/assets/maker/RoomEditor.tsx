@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
-import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapRegistrationVersionProblem, mapLine, mapTerrainName, mapTileHeight, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
+import { baseWalkTerrain, duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapRegistrationVersionProblem, mapLine, mapTerrainName, mapTileHeight, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
@@ -374,6 +374,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [registered, setRegistered] = useState(initial.registered)
   const [creatingRoom, setCreatingRoom] = useState(false)
   const [resizingRoom, setResizingRoom] = useState(false)
+  const [keptPropCount, setKeptPropCount] = useState(0)
+  const [focusFooting, setFocusFooting] = useState(false)
+  const footingPassSelect = useRef<HTMLSelectElement>(null)
+  const footingBrushButton = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (!focusFooting) return
+    const target = footingPassSelect.current ?? footingBrushButton.current
+    target?.focus()
+    setFocusFooting(false)
+  }, [focusFooting])
   const [registrationReview, setRegistrationReview] = useState<Extract<RoomPublishResult, { ok: false }> | null>(null)
   const [registrationBackups, setRegistrationBackups] = useState<MakerRegistrationBackup[]>([])
   const [notice, setNotice] = useState(reloadNotice)
@@ -487,6 +497,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setSceneFailure(false)
     setHeightNotice('')
     setNotice('')
+    setKeptPropCount(0)
     const { pending } = queue
     // The newest snapshot includes the preceding brush updates. Keep confirmation as its own write.
     if (!confirm && pending.length > 0 && !pending.at(-1)?.confirm) pending.pop()
@@ -536,8 +547,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     })
   }
 
-  function changeRoomSize(placement: RoomPlacement) {
-    return edit(placement, false, () => {
+  function changeRoomSize(placement: RoomPlacement, propsKept: number) {
+    const accepted = edit(placement, false, () => {
       if (!latest.current.passCheck) confirmedPass.current = latest.current.pass
       remember()
       setItem(null)
@@ -549,6 +560,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setTarget(null)
       setActivePicture(null)
     })
+    if (accepted) setKeptPropCount(propsKept)
+    return accepted
   }
 
   function wallOccupancy(current: RoomPlacement, skipped: Set<string>) {
@@ -1306,8 +1319,29 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
 
   const needsPassCheck = !!map.passCheck
-  const footingWarning = map.view === 'side' && !map.pass.some((row) => /[#=]/u.test(row))
-    ? '발 디딜 곳이 없습니다: 바닥 지형의 통행을 막힘이나 발판으로 바꾸세요' : ''
+  const footing = useMemo(() => {
+    if (map.view !== 'side' || map.pass.some((row) => /[#=]/u.test(row))) return null
+    const y = map.size[1] - 1
+    const bottom = map.terrain[y]
+    const overridden = new Set(map.passEdits.filter((cell) => cell.y === y).map(({ x }) => x))
+    for (const { cell: [x, row] } of map.exits) if (row === y) overridden.add(x)
+    for (const prop of map.props) {
+      if (prop.pass !== 'walk') continue
+      const [width, height] = Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1]
+      if (prop.y + height <= y) continue
+      for (let x = prop.x; x < prop.x + width; x++) overridden.add(x)
+    }
+    const editableBottom = bottom.filter((_, x) => !overridden.has(x))
+    const defaults = map.terrains.filter(({ id }) => editableBottom.includes(id))
+    const suggested = baseWalkTerrain([editableBottom], defaults) ?? defaults.find(({ pass }) => pass === undefined)
+    const entry = suggested ?? map.terrains.find(({ id }) => id === bottom[0])
+    if (!entry) return null
+    return { id: entry.id, name: mapTerrainName(entry, map.terrains.indexOf(entry)), pass: passLabels[entry.pass ?? 'walk'], useDefault: !!suggested }
+  }, [map, footprints])
+  const footingWarning = footing
+    ? `발 디딜 곳이 없습니다. 바닥 지형 ‘${footing.name}’의 기본 통행은 ‘${footing.pass}’입니다. ${footing.useDefault
+      ? '이 값을 ‘막힘’이나 ‘발판’으로 바꾸세요.' : '통행에서 바닥 칸을 ‘막힘’이나 ‘발판’으로 칠하세요.'}`
+    : ''
   const passNotice = footingWarning || reachability?.warning || (needsPassCheck ? '걸을 수 있는 칸을 확인하세요.' : '')
   const passHintId = useId()
   const stageHintId = useId()
@@ -1353,6 +1387,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       actions={<>{actions}<Button disabled={locked || saving} onClick={() => { setHeightNotice(''); setResizingRoom(true) }}>방 크기 바꾸기</Button>{registered && !actions && <Button disabled={locked || saving} onClick={() => setCreatingRoom(!creatingRoom)}>이 방으로 새 방</Button>}<div className="room-publish">
         {(passNotice || compatibilityNotice || materialIssues.length > 0) && <div className="room-publish-notes" tabIndex={0}>
           {passNotice && <p className="caption" id={passHintId}>{passNotice}</p>}
+          {footing && <Button variant="text" disabled={locked} onClick={() => {
+            chooseTool(footing.useDefault ? 'terrain' : 'pass')
+            if (footing.useDefault) setTerrain(footing.id)
+            else setPass('block')
+            setFocusFooting(true)
+          }}>{footing.useDefault ? '기본 통행 바꾸기' : '통행 붓 열기'}</Button>}
           {reachability?.warning && <p className="caption">사선 무늬는 갈 수 없는 칸을 표시합니다.</p>}
           {compatibilityNotice && <p className="caption" id={compatibilityId}>{compatibilityNotice}</p>}
           {materialIssues.length > 0 && <div id={materialsId}>{materialIssues.map(({ name, message, pending }) =>
@@ -1600,7 +1640,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             <Button aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); chooseTool('terrain') }}>
               <span className="room-swatch" style={{ backgroundColor: entry.color }} />{mapTerrainName(entry, i)}
             </Button>
-            <select aria-label={`${mapTerrainName(entry, i)} 기본 통행`} value={entry.pass} disabled={locked}
+            <select ref={footing?.id === entry.id ? footingPassSelect : undefined}
+              aria-label={`${mapTerrainName(entry, i)} 기본 통행`} value={entry.pass ?? 'walk'} disabled={locked}
               onChange={(event) => {
                 remember()
                 edit({ ...map, terrains: map.terrains.map((item) => item.id === entry.id ? { ...item, pass: event.target.value as MapPass } : item) })
@@ -1632,7 +1673,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           }} />}
         </> : tool === 'pass' && <>
           <h2>통행 붓</h2>
-          {passOptions.map((option) => <Button key={option} aria-pressed={pass === option} onClick={() => setPass(option)}>{passLabels[option]}</Button>)}
+          {passOptions.map((option) => <Button key={option} ref={option === 'block' ? footingBrushButton : undefined}
+            aria-pressed={pass === option} onClick={() => setPass(option)}>{passLabels[option]}</Button>)}
           <Button aria-pressed={pass === 'default'} onClick={() => setPass('default')}>기본 통행</Button>
           {reachability && <p className="room-tool-hint" role="status">{reachability.message}</p>}
         </>}
@@ -1803,6 +1845,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </section>}
         <div className="room-game">
           <h2>게임</h2>
+          {keptPropCount > 0 && <p role="status">지워진 칸을 덮고 있던 프롭 {keptPropCount}개도 남았습니다.</p>}
           <p>{materialChanges.length > 0
             ? `게임에 넣은 뒤 ${needsMaterialCheck ? '재료 확인 필요' : '재료가 바뀜'} · 다시 넣기 전` : gameState}</p>
           <p>{map.exits.length ? `출구 ${map.exits.length}개` : '출구 없음'}</p>
