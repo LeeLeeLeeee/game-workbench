@@ -15,31 +15,36 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def write_markup_snapshot(folder, frame, source, point):
+    job = "00000000-0000-4000-8000-000000000001"
+    key = hashlib.sha256(f"{job}/{frame}".encode()).hexdigest()
+    snapshot = folder / ".markup" / key / "rev-1"
+    snapshot.mkdir(parents=True)
+    source.save(snapshot / "source.png")
+    mask = Image.new("L", source.size)
+    mask.putpixel(point, 255)
+    mask.save(snapshot / "mask-1.png")
+    mask.save(snapshot / "mask.png")
+    record = {
+        "version": 1, "id": key, "revision": 1,
+        "source": {"kind": "animation", "file": "sheet.png", "attempt": 1,
+                   "width": source.width, "height": source.height, "sha256": digest(snapshot / "source.png"),
+                   "animation": {"jobId": job, "frame": frame, "sheetSha256": "a" * 64}},
+        "maskSha256": digest(snapshot / "mask.png"),
+        "marks": [{"text": "손을 밝게", "mask": "mask-1.png", "bounds": [*point, *point],
+                   "maskSha256": digest(snapshot / "mask-1.png")}],
+    }
+    file = snapshot / "markup.json"
+    clip.write_json(file, record)
+    return snapshot, {"id": key, "revision": 1, "frame": frame, "sha256": digest(file)}, record
+
+
 class MarkupTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name).resolve() / "retry"
-        job = "00000000-0000-4000-8000-000000000001"
-        key = hashlib.sha256(f"{job}/2".encode()).hexdigest()
-        self.snapshot = self.folder / ".markup" / key / "rev-1"
-        self.snapshot.mkdir(parents=True)
-        Image.new("RGBA", (4, 4)).save(self.snapshot / "source.png")
-        mask = Image.new("L", (4, 4))
-        mask.putpixel((1, 2), 255)
-        mask.save(self.snapshot / "mask-1.png")
-        mask.save(self.snapshot / "mask.png")
-        self.ref = {"id": key, "revision": 1, "frame": 2}
-        self.record = {
-            "version": 1, "id": key, "revision": 1,
-            "source": {"kind": "animation", "file": "sheet.png", "attempt": 1, "width": 4, "height": 4,
-                       "sha256": digest(self.snapshot / "source.png"),
-                       "animation": {"jobId": job, "frame": 2, "sheetSha256": "a" * 64}},
-            "maskSha256": digest(self.snapshot / "mask.png"),
-            "marks": [{"text": "손을 밝게", "mask": "mask-1.png", "bounds": [1, 2, 1, 2],
-                       "maskSha256": digest(self.snapshot / "mask-1.png")}],
-        }
-        self.write_record()
+        self.snapshot, self.ref, self.record = write_markup_snapshot(self.folder, 2, Image.new("RGBA", (4, 4)), (1, 2))
         self.spec = {"motion": "swing", "frameCount": 2, "frameWidth": 4, "frameHeight": 4,
                      "attachments": {"markup": [self.ref]}}
 

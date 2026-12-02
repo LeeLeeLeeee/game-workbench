@@ -14,6 +14,7 @@ from .dependencies import darkest, figure_height, HEIGHT_TOL, Image, np, quality
 from model_review import run_review_command
 
 from .frame_import import figure_box
+from .markup import read_markup_masks
 from .request import digest, made_spec, metrics, registered_original, status, write_json
 from .rig_ops import outline_standard, rig_char, rig_plan_file, rig_tag, RIG_ROOT
 from .user_poses import attachment, check_built_poses, compare_fixed_frame, overlay_data, rig_digest, validate_path, validate_plan
@@ -351,6 +352,7 @@ def review(folder, spec, notes, verdict, open_items):
     open_items = [t.strip() for t in open_items or [] if t.strip()]
     if verdict == "draft" and not open_items:
         raise ValueError("초안(--verdict draft)이면 남은 문제를 --open \"3번: …\"으로 하나 이상 적으세요.")
+    masks = read_markup_masks(folder, spec)
     draft = folder / "draft.aseprite"
     before = digest(draft)
     sheet, data = aseprite_io.retry_aseprite(aseprite_io.export_animation, draft)
@@ -381,7 +383,7 @@ def review(folder, spec, notes, verdict, open_items):
     kinds = {i: (sources[str(i)] or {}).get("kind") if str(i) in sources else fallback
              for i in range(1, spec["frameCount"] + 1)}
     rig_frames = {i for i, kind in kinds.items() if kind == "rig"}
-    pose_review = review_fixed_poses(folder, spec, images, record, rig_frames)
+    pose_review = review_fixed_poses(folder, spec, images, record, rig_frames, masks=masks)
     if rig_frames and (folder / RIG_ROOT).is_dir():
         # a part-rig body is held to the 외곽선 기준 (2026-11-24), not to the original's count of clumps; effect layers
         # are not part of the rig, so an effect's own outline is not counted against the body

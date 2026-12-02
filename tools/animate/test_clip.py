@@ -16,6 +16,7 @@ from clip_pkg import request as clip_request
 from clip_pkg import review as clip_review
 from clip_pkg import scope as clip_scope
 from clip_pkg import user_poses
+from test_markup import write_markup_snapshot
 
 
 class ClipTests(unittest.TestCase):
@@ -812,19 +813,44 @@ sprite:saveAs(app.params.file)
 
         draft = self.folder / "draft.aseprite"
         durations, images = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
+        snapshot, markup, _ = write_markup_snapshot(self.folder, 2, images[1], (0, 0))
+        color = (*bytes.fromhex(spec["source"]["palette"][0][1:]), 255)
+
+        def patch_pixel(frame, point, pixel):
+            image = images[frame - 1]
+            image.putpixel(point, pixel)
+            edited = self.folder / "edited.png"
+            image.save(edited)
+            replaced = self.folder / "edited.aseprite"
+            clip.aseprite_io.patch_frames(draft, replaced, (width, height), 8, {frame: (edited, durations[frame - 1])})
+            replaced.replace(draft)
+
+        def review():
+            return clip.review(self.folder, spec, notes, "draft", ["시험용 동작"])
+
         self.assertEqual(images[1].getpixel((0, 0))[3], 0)
-        images[1].putpixel((0, 0), (*bytes.fromhex(spec["source"]["palette"][0][1:]), 255))
-        record = json.loads((self.folder / "import.json").read_bytes())
-        mask = np.zeros((height, width), dtype=bool)
-        mask[0, 0] = True
-        self.assertIn("fixedPoses", clip_review.review_fixed_poses(self.folder, spec, images, record, set(range(1, 9)), masks={2: mask}))
-        edited = self.folder / "edited.png"
-        images[1].save(edited)
-        replaced = self.folder / "edited.aseprite"
-        clip.aseprite_io.patch_frames(draft, replaced, (width, height), 8, {2: (edited, durations[1])})
-        replaced.replace(draft)
+        patch_pixel(2, (0, 0), color)
         with self.assertRaisesRegex(ValueError, "고정 컷 2번의 픽셀"):
-            clip.review(self.folder, spec, notes, "draft", ["시험용 동작"])
+            review()
+
+        spec["attachments"]["markup"] = [markup]
+        clip.write_json(self.folder / "request.json", spec)
+        self.assertEqual(review()["verdict"], "draft")
+        result = json.loads((self.folder / "result.json").read_bytes())
+        self.assertIn("fixedPoses", result)
+
+        for frame, point in [(2, (1, 0)), (3, (0, 0))]:
+            with self.subTest(frame=frame, point=point):
+                before = images[frame - 1].getpixel(point)
+                self.assertEqual(before[3], 0)
+                patch_pixel(frame, point, color)
+                with self.assertRaisesRegex(ValueError, f"고정 컷 {frame}번의 픽셀"):
+                    review()
+                patch_pixel(frame, point, before)
+
+        (snapshot / "mask.png").write_bytes(b"changed after start")
+        with self.assertRaisesRegex(ValueError, "2번.*mask.png"):
+            review()
 
     def test_rig_branch_builds_the_planned_motion_from_the_part_rig_and_keeps_touch_ups(self):
         golem = Path(__file__).resolve().parent / "tests/fixtures/rock_golem"

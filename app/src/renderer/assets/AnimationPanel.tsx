@@ -387,8 +387,13 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const scopedTimeChanges = timeChanges.filter(({ frame }) => !targetFrames || targetFrames.includes(frame))
   const timingNote = timingAttached && scopedTimeChanges.length > 0
     ? `프레임 시간 조정: ${scopedTimeChanges.map(({ frame, time }) => `${frame}번 ${time}ms`).join(', ')}` : ''
-  const wantedPathTimes = attachmentTimes.map((ms, i) => timingAttached && (!targetFrames || targetFrames.includes(i + 1)) ? previewTimes[i] ?? ms : ms)
-  const pathTimesConflict = pathEdit ? !pathFits(pathEdit, wantedPathTimes) : path?.intervals.some((ms, i) => wantedPathTimes[path.startFrame - 1 + i] !== ms)
+  const timesForScope = (scope?: number[]): number[] =>
+    attachmentTimes.map((ms, i) => timingAttached && (!scope || scope.includes(i + 1)) ? previewTimes[i] ?? ms : ms)
+  const pathConflicts = (times: number[]): boolean => pathEdit ? !pathFits(pathEdit, times)
+    : !!path?.intervals.some((ms, i) => times[path.startFrame - 1 + i] !== ms)
+  const wantedPathTimes = timesForScope(targetFrames)
+  const pathTimesConflict = pathConflicts(wantedPathTimes)
+  const markedPathTimesConflict = marked.length > 0 && pathConflicts(timesForScope(markedScope))
   const reason = timingNote ? [manualReason.trimEnd(), timingNote].filter(Boolean).join('\n') : manualReason
   const selectFrame = (frame: number, checked: boolean): void => {
     setSelected((frames) => checked ? [...frames, frame].sort((a, b) => a - b) : frames.filter((n) => n !== frame))
@@ -557,6 +562,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
         {marked.length > 0 && <div>
           <p className="caption">저장한 표시 {markedFrames.join(', ')}번 · 표시대로 다시 요청할 범위 {markedScope.join(', ')}번</p>
           {missingMarks.length > 0 && <p className="caption">{missingMarks.join(', ')}번 표시도 수정 대상에 넣으세요.</p>}
+          {markedPathTimesConflict && !pathTimesConflict && <p className="caption" role="status">경로에 맞춘 시간을 바꿀 컷도 수정 대상에 넣으세요.</p>}
         </div>}
       </>}
       {!job.running && !job.stale && job.state === 'review' && <>
@@ -572,7 +578,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       <div className="review-redo-actions"><Button keycapAfter="R" disabled={busy || !!pathTimesConflict || (!retryTool && !reason.trim() && !hasAttachment)} onClick={() => retry()}>
         {retryTool && !reason.trim() ? '현재 작업으로 재시도' : '다시 요청'}
       </Button>
-        {marked.length > 0 && <Button disabled={!canMark || missingMarks.length > 0} onClick={() => {
+        {marked.length > 0 && <Button disabled={!canMark || missingMarks.length > 0 || markedPathTimesConflict} onClick={() => {
           const times = timeChanges.filter(({ frame }) => markedScope.includes(frame))
           const note = timingAttached && times.length
             ? `프레임 시간 조정: ${times.map(({ frame, time }) => `${frame}번 ${time}ms`).join(', ')}` : ''
