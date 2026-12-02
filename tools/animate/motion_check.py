@@ -391,8 +391,11 @@ def check_plan(plan, loop, hit):
     fails, warns = [], []
     F, n = plan.frames, len(plan.frames)
 
-    def fail(k, rule, text):
-        fails.append({'frame': k, 'rule': rule, 'text': text})
+    def fail(k, rule, text, transition=None):
+        issue = {'frame': k, 'rule': rule, 'text': text}
+        if transition:
+            issue['transition'] = transition
+        fails.append(issue)
 
     def warn(k, rule, text):
         warns.append({'frame': k, 'rule': rule, 'text': text})
@@ -420,7 +423,7 @@ def check_plan(plan, loop, hit):
                 if stay.any():
                     slide = np.abs(P[stay, 0] - (f['touch'][x][stay] + 0.5 - plan.travel))
                     if slide.max() > TOL['slide']:
-                        fail(b + 1, 'contact', f"{a + 1}→{b + 1}번: 바닥에 닿은 {ko(x)}의 같은 점이 {slide.max():.1f}칸 미끄러짐. 디딘 동안은 제자리" + (f"(프레임당 {-plan.travel:+.0f}칸)" if plan.travel else ''))
+                        fail(b + 1, 'contact', f"{a + 1}→{b + 1}번: 바닥에 닿은 {ko(x)}의 같은 점이 {slide.max():.1f}칸 미끄러짐. 디딘 동안은 제자리" + (f"(프레임당 {-plan.travel:+.0f}칸)" if plan.travel else ''), [a + 1, b + 1])
             if not f['air'] and not g['air'] and f['touch'] and g['touch'] and not set(f['touch']) & set(g['touch']):
                 warn(b + 1, 'swap', f"{a + 1}→{b + 1}번: 함께 디딘 부위 없이 디딤이 바뀜. 사이에 공중(air)이나 두 발 디딤이 필요할 수 있음")
         m = margin(plan, 0.03)
@@ -442,7 +445,7 @@ def check_plan(plan, loop, hit):
             for xs2 in g['touch'].values():
                 ok = ok or (side > 0 and xs2.max() > hi) or (side < 0 and xs2.min() < lo)
             if not ok:
-                fail(k + 1, 'weight', f"{k + 1}번: 몸의 중심({c:.0f}열)이 디딘 곳({lo}~{hi}열) {'앞' if side > 0 else '뒤'}로 {abs(c - (hi if side > 0 else lo)):.0f}칸 벗어났는데 {nxt + 1}번에서 받쳐 주는 발도, 계속 넘어지는 움직임도 없음")
+                fail(k + 1, 'weight', f"{k + 1}번: 몸의 중심({c:.0f}열)이 디딘 곳({lo}~{hi}열) {'앞' if side > 0 else '뒤'}로 {abs(c - (hi if side > 0 else lo)):.0f}칸 벗어났는데 {nxt + 1}번에서 받쳐 주는 발도, 계속 넘어지는 움직임도 없음", [k + 1, nxt + 1])
         runs, cur = [], []
         for k in range(n):
             if F[k]['air']:
@@ -456,7 +459,7 @@ def check_plan(plan, loop, hit):
                 c = np.array([F[k]['centre'] for k in run])
                 dd = np.diff(c, 2, axis=0)
                 if (dd[:, 1] <= 0).any() or np.ptp(dd[:, 1]) > TOL['arc'] or np.abs(dd[:, 0]).max() > TOL['arc']:
-                    fail(run[0] + 1, 'arc', f"{run[0] + 1}~{run[-1] + 1}번(공중): 중심이 포물선이 아님 (세로 가속 {', '.join(f'{v:+.1f}' for v in dd[:, 1])}, 가로 가속 {', '.join(f'{v:+.1f}' for v in dd[:, 0])}). 일정하게 떨어지고 옆 속도는 그대로")
+                    fail(run[0] + 1, 'arc', f"{run[0] + 1}~{run[-1] + 1}번(공중): 중심이 포물선이 아님 (세로 가속 {', '.join(f'{v:+.1f}' for v in dd[:, 1])}, 가로 가속 {', '.join(f'{v:+.1f}' for v in dd[:, 0])}). 일정하게 떨어지고 옆 속도는 그대로", [k + 1 for k in run])
             for edge in (run[0] - 1, run[-1] + 1):
                 if 0 <= edge < n and not F[edge]['air'] and F[edge]['top'] <= plan.stand_top:
                     warn(edge + 1, 'crouch', f"{edge + 1}번: 뛰기 직전·착지 직후인데 웅크림이 없음(맨 위 {F[edge]['top']}행, 선 자세 {plan.stand_top}행)")
@@ -550,7 +553,7 @@ def check_plan(plan, loop, hit):
         step = [float(np.linalg.norm(F[(k + 1) % n]['centre'] - F[k]['centre'])) for k in range(n)]
         mean = float(np.mean(step[:-1]))
         if np.array_equal(F[-1]['img'], F[0]['img']):
-            fail(n, 'loop', f"{n}번이 1번과 같음. 반복하면 같은 그림이 두 번 나와 멈칫함")
+            fail(n, 'loop', f"{n}번이 1번과 같음. 반복하면 같은 그림이 두 번 나와 멈칫함", [n, 1])
         elif mean > 1 and not 0.5 * mean <= step[-1] <= 2 * mean:
             warn(n, 'loop', f"{n}→1번 이음매에서 몸이 {step[-1]:.1f}칸 움직임(다른 프레임 평균 {mean:.1f}칸). 반복이 튀거나 멈칫함")
     return fails, warns

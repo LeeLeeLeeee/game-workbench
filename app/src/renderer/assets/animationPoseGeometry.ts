@@ -35,7 +35,10 @@ export function poseHandles(rig: PoseRig): PoseHandle[] {
       : bone.name === 'head' ? '머리 회전' : null
     if (label) out.push({ id: `rot:${bone.name}`, label, name: bone.name, kind: 'rot' })
   }
-  return out
+  const labels = new Map<string, number>()
+  for (const { label } of out) labels.set(label, (labels.get(label) ?? 0) + 1)
+  return out.map((handle) => (labels.get(handle.label) ?? 0) > 1
+    ? { ...handle, label: `${handle.label} · ${handle.name}` } : handle)
 }
 
 /** Local guide lines use the same two-bone geometry as rig2d.solve. The worker still draws and checks each fixed pose. */
@@ -85,7 +88,7 @@ export function shiftPose(pose: AnimationPose, handle: PoseHandle, at: PosePoint
     const move = grid(add(pose.move?.[name] ?? [0, 0], delta))
     const moved = subtract(move, pose.move?.[name] ?? [0, 0])
     const ik = pose.ik && Object.fromEntries(Object.entries(pose.ik).map(([key, point]) => [key, grid(add(point, moved))]))
-    return { ...pose, move: { ...pose.move, [name]: move }, ik }
+    return { ...pose, move: { ...pose.move, [name]: move }, ...(ik ? { ik } : {}) }
   }
   const channel = pose.world?.[name] === undefined ? 'rot' : 'world'
   const turn = angle(subtract(next, at)) - angle(subtract(cursor, at))

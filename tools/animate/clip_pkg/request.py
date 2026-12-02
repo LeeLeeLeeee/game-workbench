@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import aseprite_io
-from _common.animation_scope import recorded_conflict, target_frames
+from _common.animation_scope import target_frames
 
 
 LIMIT_MINUTES = 15
@@ -32,9 +32,16 @@ def write_json(file, data):
             temp.unlink(missing_ok=True)
 
 
-def status(folder, state, message, *, cause=None, **details):
-    if recorded_conflict(folder):
-        return
+def status(folder, state, message, *, cause=None, resolve_pose_conflict=False, **details):
+    try:
+        previous = json.loads((folder / "status.json").read_bytes())
+    except (OSError, ValueError):
+        previous = None
+    if isinstance(previous, dict) and previous.get("state") == "failed":
+        if previous.get("cause") == "scope":
+            return
+        if previous.get("cause") == "pose-conflict" and cause != "pose-conflict" and not resolve_pose_conflict:
+            return
     record = {"version": 1, "state": state, "message": message,
               "updatedAt": datetime.now(timezone.utc).isoformat(), **details}
     if cause:
@@ -319,6 +326,9 @@ def start(folder, spec):
     """The run's clock, the branch to take, and what it needs, checked before any work: Aseprite by a real round trip in
     the folder, and the partrig server the anim_* tools come from (it needs the same packages). Raises OSError with the
     fix."""
+    has_user_poses = (folder / "user-poses.json").is_file()
+    if spec.get("attachments", {}).get("userPoses") is not None and not has_user_poses:
+        raise ValueError("user-poses.json 요청 사본이 없습니다. 앱에서 다시 요청하세요.")
     selected = target_frames(spec)
     if selected is not None:
         from .scope import baseline
@@ -330,7 +340,6 @@ def start(folder, spec):
     except ImportError as error:
         raise OSError(f"partrig 도구를 불러오지 못해 anim_* 손질을 쓸 수 없습니다: {error}") from error
     has_rig = (folder / "rig" / "rig.json").is_file()
-    has_user_poses = (folder / "user-poses.json").is_file()
     route = branch(spec, has_rig, has_user_poses) if selected is None or has_user_poses else revision_branch(folder)
     return {"limitMinutes": LIMIT_MINUTES, "aseprite": aseprite["route"], "partrig": "ok",
             "rig": has_rig, **route, **({"targetFrames": sorted(selected)} if selected is not None else {})}
