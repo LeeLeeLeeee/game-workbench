@@ -11,6 +11,12 @@ const npm = process.env.npm_execpath
 const minute = 60_000
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'))
 const seconds = (start) => ((performance.now() - start) / 1000).toFixed(1)
+const exclusions = {
+  unit: 'tests/unit/gym-*.test.ts',
+  godot: 'tests/godot/core-loop.test.ts',
+  e2e: 'gym:',
+  python: 'tools/gym'
+}
 
 function readVitest(path) {
   const report = readJson(path)
@@ -104,6 +110,7 @@ export async function runSuite(name, excluded, command, args, options, report, r
   const timedOut = Boolean(shutdown)
   await shutdown
   const duration = seconds(start)
+  console.log(`${name} ${duration}초`)
   if (result.error) console.error(result.error.message)
 
   let counts = ['—', '—', '—']
@@ -136,14 +143,19 @@ async function main() {
   try {
     const e2e = join(reports, 'e2e.json')
     const python = join(reports, 'pytest.xml')
+    console.log('실행 범위')
+    console.log(`단위 tests/unit · 제외 ${exclusions.unit}`)
+    console.log(`Godot tests/godot · 제외 ${exclusions.godot}`)
+    console.log(`E2E tests/e2e · 제목에서 제외 ${exclusions.e2e}`)
+    console.log(`Python tools · 제외 ${exclusions.python}`)
     const results = [
-      await vitest(reports, '단위', 'tests/unit/gym-*.test.ts', ['test'], 'unit.json', 10 * minute),
-      await vitest(reports, 'Godot', 'tests/godot/core-loop.test.ts', ['run', 'test:godot'], 'godot.json', 10 * minute),
-      await runSuite('E2E', 'gym:', process.execPath, [
-        npm, 'run', 'test:e2e', '--', '--grep-invert', 'gym:', '--reporter=list,json'
+      await vitest(reports, '단위', exclusions.unit, ['test'], 'unit.json', 10 * minute),
+      await vitest(reports, 'Godot', exclusions.godot, ['run', 'test:godot'], 'godot.json', 10 * minute),
+      await runSuite('E2E', exclusions.e2e, process.execPath, [
+        npm, 'run', 'test:e2e', '--', '--grep-invert', exclusions.e2e, '--reporter=list,json'
       ], { cwd: app, env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: e2e } }, e2e, readPlaywright, 30 * minute),
-      await runSuite('Python', 'tools/gym', 'python3', [
-        '-u', '-m', 'pytest', '-v', '--color=no', 'tools', '--ignore=tools/gym', `--junitxml=${python}`
+      await runSuite('Python', exclusions.python, 'python3', [
+        '-u', '-m', 'pytest', '-v', '--color=no', 'tools', `--ignore=${exclusions.python}`, `--junitxml=${python}`
       ], { cwd: repo }, python, readPytest, 10 * minute)
     ]
     console.table(results)

@@ -9,6 +9,7 @@ import { PaletteColors } from '../ui/PaletteColors'
 import { useSaveQueue } from '../wb/useSaveQueue'
 import { useAgentSettingsHub } from '../wb/AgentSettingsContext'
 import { AgentSettingsFields } from './AgentSettingsFields'
+import { ExportExclusions } from './ExportExclusions'
 import './settings.css'
 
 /** Field texts as typed; empty → null / no entry when saved. */
@@ -345,6 +346,8 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
               onChange={(e) => update({ characterDir: e.target.value })}
             />
           </div>
+
+          <ExportExclusions key={view.path} gameId={gameId} />
 
           <div className="field">
             <label htmlFor={`${id}-view`} className="field-label">전투 시점</label>

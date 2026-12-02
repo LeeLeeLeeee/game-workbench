@@ -173,7 +173,8 @@ export const IPC = {
   agentModels: 'wb:agent-models',
   agentModelsRefresh: 'wb:agent-models-refresh',
   getMcpInfo: 'wb:get-mcp-info',
-  appControlReply: 'wb:app-control-reply'
+  appControlReply: 'wb:app-control-reply',
+  diagnoseExportExclusions: 'wb:diagnose-export-exclusions'
 } as const satisfies Record<InvokeMethod, string>
 
 /** webContents.send / ipcRenderer.on channels (main → renderer). */

@@ -20,6 +20,7 @@ import { createEffect, createSkill, deleteEffect, deleteSkill, duplicateEffect, 
 import { animationWorkFile, createAnimation, deleteAnimation, getAnimation, getAnimationReviewReference, getAnimationScopeBaseline, listAnimations, publishAnimation, retryAnimation, sameMotionRequests } from './animation'
 import { scanCleanup, trashCleanup, type CleanupBusy } from '../cleanup'
 import type { AgentTarget } from '../../shared/agents'
+import { diagnoseExportExclusions } from './exportExclusions'
 
 /** An agent works on it or waits to: not deleted, by 요청 삭제, 정리 or registering. */
 const busy = (agents: AgentOrchestrator, target: AgentTarget): boolean => agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null
@@ -125,4 +126,5 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('createSkill', (gameId, draft) => createSkill(getGame(gameId).path, draft))
   handle('saveSkill', (gameId, skill) => saveSkill(getGame(gameId).path, skill))
   handle('deleteSkill', (gameId, id) => deleteSkill(getGame(gameId).path, id))
+  handle('diagnoseExportExclusions', gameId => diagnoseExportExclusions(getGame(gameId).path))
 }

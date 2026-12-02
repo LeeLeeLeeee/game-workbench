@@ -20,6 +20,8 @@ describe('test:all stage deadline', () => {
 
     expect(result.error).toBeUndefined()
     expect(result.stderr).toContain('단위 시험 시간 제한 초과 (250ms)')
+    expect(result.stdout).toMatch(/단위 [0-9.]+초/)
+    expect(result.stdout).toMatch(/Godot [0-9.]+초/)
     expect(result.stdout).toContain('next stage ran')
     expect(result.stdout).not.toContain('stalled stage exited normally')
     expect(result.status).toBe(1)
@@ -74,6 +76,12 @@ it.skipIf(process.platform === 'win32')('starts test:all when invoked through a 
     const result = spawnSync(process.execPath, [link], { encoding: 'utf8', env, timeout: 4000, killSignal: 'SIGKILL' })
     expect(result.error).toBeUndefined()
     expect(result.stdout).toContain('=== 단위 ===')
+    const scope = result.stdout.split('=== 단위 ===')[0]
+    expect(scope).toContain('실행 범위')
+    expect(scope).toContain('tests/unit/gym-*.test.ts')
+    expect(scope).toContain('tests/godot/core-loop.test.ts')
+    expect(scope).toContain('gym:')
+    expect(scope).toContain('tools/gym')
     expect(result.status).toBe(1)
   } finally {
     rmSync(cwd, { recursive: true, force: true })

@@ -3,6 +3,15 @@ import fs from 'node:fs'
 import { recoverMaterialRegistrations, registerMake, restoreMaterialRegistration } from '../../../src/main/assets/transfer'
 
 const [game, asset, stop] = process.argv.slice(2)
+if (stop === 'restore-after-probe-capture') {
+  const rename = fs.renameSync
+  fs.renameSync = (from, to) => {
+    rename(from, to)
+    if (String(to).includes('/originals/capture-probe-')) process.kill(process.pid, 'SIGKILL')
+  }
+  restoreMaterialRegistration(game, asset)
+  process.exit()
+}
 if (stop.startsWith('restart')) {
   if (stop === 'restart-after-capture') {
     const rename = fs.renameSync
