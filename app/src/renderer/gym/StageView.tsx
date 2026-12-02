@@ -35,7 +35,8 @@ function pathGuidePaint(input: SceneInput, guide: SkillPathLink | undefined): Li
   const { end } = skillPathRange(path, from, baseAt(tl, tl.motionEnd))
   const originX = Math.round(sceneAt(input, start).attacker.x + layout.attacker.width / 2)
   const originY = Math.round(layout.floor)
-  const place = (point: { x: number; y: number }) => placePathPoint(point, path, placement, layout.attacker.flip)
+  // The stage faces the attacker right. Its sprite flip only corrects the source pose.
+  const place = (point: { x: number; y: number }) => placePathPoint(point, path, placement)
   const [first, ...rest] = path.points.map(place)
   return (ctx, time) => {
     ctx.save()

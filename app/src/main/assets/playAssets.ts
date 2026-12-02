@@ -10,6 +10,7 @@ import { getCharacter, readPalette } from './scan'
 import { skillSoundIds } from '../../shared/skillFeedback'
 import { within } from '../infra/pathGuard'
 import { DISPLAY_EDGE } from '../../shared/display'
+import { deleteSkillPathLink } from './pathStore'
 
 // <game>/assets/effects/<id>/effect.json (+ sheet.png) and <game>/assets/skills/<id>/skill.json.
 // Every path is checked to stay a real folder inside the game (no symlink escapes); writes are atomic.
@@ -281,7 +282,7 @@ export function duplicateEffect(game: string, id: string): PlaySaveResult {
     const { id: copy, dir } = claim(game, 'effects', source.effect.style)
     const from = entryDir(game, 'effects', id)
     for (const file of ['sheet.png', 'sheet.aseprite']) if (plainFile(join(from, file))) copyFileSync(join(from, file), join(dir, file))
-    const effect = withEffectLayers({ ...source.effect, id: copy, name: `${source.effect.name} 복사`.slice(0, 40) }, [...effectLayers(source.effect)])
+    const effect = withEffectLayers({ ...source.effect, id: copy, name: [...`${source.effect.name} 복사`].slice(0, 40).join('') }, [...effectLayers(source.effect)])
     writeJsonAtomic(join(dir, FILE.effects), effectDefinition(effect))
     return { ok: true, id: copy }
   } catch (error) { return fail(error) }
@@ -340,7 +341,10 @@ function validateSkillReferences(game: string, skill: SkillFile): string[] {
 
 export function deleteSkill(game: string, id: string): PlaySaveResult {
   try {
-    rmSync(entryDir(game, 'skills', id), { recursive: true })
+    const dir = entryDir(game, 'skills', id)
+    if (!lstatSync(dir).isDirectory()) throw new Error(`${id} 폴더가 일반 폴더가 아닙니다.`)
+    deleteSkillPathLink(game, id)
+    rmSync(dir, { recursive: true })
     return { ok: true, id }
   } catch (error) { return fail(error) }
 }

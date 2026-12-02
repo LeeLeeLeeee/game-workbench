@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { getPath, getSkillPathLink, listPaths, savePath, saveSkillPathLink } from '../../src/main/assets/pathStore'
+import { exportPathEffect } from '../../src/main/assets/pathEffect'
+import { deleteSkill, readEffect } from '../../src/main/assets/playAssets'
 import { DEFAULT_PATH_PLACEMENT, pathValue, type PathDraft } from '../../src/shared/paths'
 
 let game: string
@@ -101,5 +103,53 @@ describe('skill path links', () => {
     expect(saveSkillPathLink(game, 'slash', edit).ok).toBe(false)
     expect(getSkillPathLink(game, 'slash').ok).toBe(false)
     expect(readFileSync(other, 'utf8')).toBe('outside')
+  })
+})
+
+describe('path application', () => {
+  const editFor = ({ path, sha256 }: ReturnType<typeof saveSnapshot>) => ({
+    ref: path, sha256, startFrame: 0, placement: DEFAULT_PATH_PLACEMENT
+  })
+
+  function saveSnapshot() {
+    return pathValue(savePath(game, null, draft))
+  }
+
+  it.each(['quarter', 'top-down'])('refuses to apply side paths with a %s production view', (view) => {
+    const source = saveSnapshot()
+    mkdirSync(join(game, 'assets/skills/slash'), { recursive: true })
+    writeFileSync(join(game, 'assets/skills/slash/skill.json'), '{}')
+    writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view }))
+    expect(exportPathEffect(game, source.path, source.sha256, DEFAULT_PATH_PLACEMENT)).toMatchObject({ ok: false })
+    expect(saveSkillPathLink(game, 'slash', editFor(source))).toMatchObject({ ok: false })
+    expect(existsSync(join(game, 'assets/effects'))).toBe(false)
+    expect(pathValue(getSkillPathLink(game, 'slash'))).toBeNull()
+  })
+
+  it('removes the guide copy with its skill, keeping the source for other skills', () => {
+    const source = saveSnapshot()
+    for (const id of ['slash', 'other']) {
+      const dir = join(game, 'assets/skills', id)
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'skill.json'), '{}')
+      pathValue(saveSkillPathLink(game, id, editFor(source)))
+    }
+    expect(deleteSkill(game, 'slash')).toEqual({ ok: true, id: 'slash' })
+    const reusedDir = join(game, 'assets/skills/slash')
+    mkdirSync(reusedDir)
+    writeFileSync(join(reusedDir, 'skill.json'), JSON.stringify({ name: '새 스킬' }))
+    expect(pathValue(getSkillPathLink(game, 'slash'))).toBeNull()
+    expect(pathValue(getSkillPathLink(game, 'other'))?.link.path).toEqual(source.path)
+    expect(pathValue(getPath(game, source.path))).toEqual(source)
+  })
+
+  it('publishes an effect whose name and description contain supplementary Unicode characters', () => {
+    const name = '🌙'.repeat(40)
+    const meaning = '🌙'.repeat(300)
+    const source = pathValue(savePath(game, null, { ...draft, name, meaning }))
+    const result = exportPathEffect(game, source.path, source.sha256, DEFAULT_PATH_PLACEMENT)
+    if (!result.ok) throw new Error(result.message)
+    expect(readEffect(game, result.id).effect).toMatchObject({ name, description: meaning })
+    expect(savePath(game, null, { ...draft, name: name + '🌙' }).ok).toBe(false)
   })
 })

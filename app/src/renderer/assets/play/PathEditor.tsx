@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
   DEFAULT_PATH_PLACEMENT, normalizeMeaning, parsePath, parsePlacement, PATH_EXAMPLES, PATH_MAX_MS,
-  pathApplies, pathPointAt, pathScale, placePathPoint, reversePath, simplifyStroke,
+  PATH_VIEW_NOTICE, pathApplies, pathGameView, pathPointAt, pathScale, placePathPoint, reversePath, simplifyStroke,
   type PathAnchor, type PathDraft, type PathListing, type PathPlacement, type PathPreset, type PathRevision,
   type PathSnapshot, type PathView, type TimedPoint
 } from '../../../shared/paths'
@@ -10,7 +10,7 @@ import { canonical } from '../../../shared/playAssets'
 import type { CharacterRow, SpriteSheet } from '../../../shared/types'
 import { decodeImage } from '../../gym/playDraw'
 import { errorText } from '../../input'
-import { Button } from '../../ui'
+import { Button, FloatingPanel } from '../../ui'
 import './pathEditor.css'
 
 const EMPTY: PathListing = { revisions: [], problems: [] }
@@ -18,6 +18,30 @@ const NO_BACKDROP = { width: 160, height: 128 }
 const ANCHOR_LABEL = { actorFeet: '발 아래 가운데', canvasCenter: '캔버스 중앙' }
 
 export const pathOption = (path: { id: string; revision: number }): string => path.id + ':' + path.revision
+
+export function usePathGameView(gameId: string, enabled = true) {
+  const [loaded, setLoaded] = useState<{ gameId: string; view: PathView | null; problem: string }>()
+  useEffect(() => {
+    if (!enabled) return
+    let active = true
+    let request = 0
+    async function refresh() {
+      const current = ++request
+      try {
+        const [{ settings }, make] = await Promise.all([window.wb.getSettings(gameId), window.wb.makerGameSettings(gameId)])
+        if (active && current === request) setLoaded({ gameId, view: pathGameView(settings.view, make.view), problem: '' })
+      } catch (error) {
+        if (active && current === request) setLoaded({ gameId, view: null, problem: errorText(error) })
+      }
+    }
+    void refresh()
+    const off = window.wb.onChanged((event) => {
+      if (event.gameId === gameId && (event.scope === 'settings' || event.scope === 'maker')) void refresh()
+    })
+    return () => { active = false; off() }
+  }, [enabled, gameId])
+  return enabled && loaded?.gameId === gameId ? loaded : { view: null, problem: '' }
+}
 
 export function usePathListing(gameId: string, enabled = true) {
   const [listing, setListing] = useState(EMPTY)
@@ -88,12 +112,14 @@ export function usePathPose(gameId: string, character: string) {
   return loaded?.key === key ? loaded.pose : null
 }
 
-export function PathPlacementFields({ path, placement, onChange }: {
-  path: PathRevision; placement: PathPlacement; onChange: (placement: PathPlacement) => void
+export function PathPlacementFields({ path, placement, measuredHeightPx, waitingForHeight, onChange }: {
+  path: PathRevision; placement: PathPlacement; measuredHeightPx?: number; waitingForHeight: boolean
+  onChange: (placement: PathPlacement) => void
 }) {
+  const targetHeightPx = placement.targetHeightPx ?? measuredHeightPx
   return <>
     <div className="path-fields">
-      <label>대상 키 (px)<input type="number" min="1" max="4096" value={placement.targetHeightPx ?? ''} onChange={(e) =>
+      <label>대상 키 (px)<input type="number" min="1" max="4096" value={targetHeightPx ?? ''} onChange={(e) =>
         onChange({ ...placement, targetHeightPx: e.target.value ? Number(e.target.value) : undefined })} /></label>
       <label>추가 배율<input type="number" min="0.01" max="16" step="0.01" value={placement.scale} onChange={(e) =>
         onChange({ ...placement, scale: Number(e.target.value) })} /></label>
@@ -102,7 +128,9 @@ export function PathPlacementFields({ path, placement, onChange }: {
       <label>위치 y (px)<input type="number" min="-4096" max="4096" step="any" value={placement.offsetY} onChange={(e) =>
         onChange({ ...placement, offsetY: Number(e.target.value) })} /></label>
     </div>
-    <p className="caption">원본 키 {path.backdrop.heightPx ? path.backdrop.heightPx + 'px' : '없음'} · 적용 배율 {pathScale(path, placement).toFixed(2)}배</p>
+    {waitingForHeight
+      ? <p className="caption" role="status">대상 키를 읽을 때까지 기다리거나 직접 입력하세요.</p>
+      : <p className="caption">원본 키 {path.backdrop.heightPx ? path.backdrop.heightPx + 'px' : '없음'} · 적용 배율 {pathScale(path, { ...placement, targetHeightPx }).toFixed(2)}배</p>}
   </>
 }
 
@@ -116,7 +144,7 @@ function SlashPreview({ plan, pose, left }: {
   const selected = frames[Math.min(frame, frames.length - 1)]
   const x = left ? sheet.anchor.x - sheet.frameWidth : -sheet.anchor.x
   const y = -sheet.anchor.y
-  const poseLeft = pose ? -Math.floor(pose.width / 2) : 0
+  const poseLeft = pose ? -Math.round(pose.width / 2) : 0
   const minX = Math.min(x, left && pose ? -pose.width - poseLeft : poseLeft, -8) - 4
   const minY = Math.min(y, -(pose?.feetY ?? 0), -8) - 4
   const maxX = Math.max(x + sheet.frameWidth, !left && pose ? pose.width + poseLeft : -poseLeft, 8) + 4
@@ -156,19 +184,24 @@ function SlashPreview({ plan, pose, left }: {
   </section>
 }
 
-export function PathEditor({ gameId, characters, initialCharacter, onExported }: { gameId: string; characters: CharacterRow[]; initialCharacter: string; onExported: (id: string) => void }) {
+export function PathEditor({ gameId, characters, initialCharacter, onExported, onClose }: {
+  gameId: string; characters: CharacterRow[]; initialCharacter: string; onExported: (id: string) => void; onClose: () => void
+}) {
   const { listing, problem: listingProblem } = usePathListing(gameId)
-  const [view, setView] = useState<PathView | null>(null)
+  const { view, problem: viewProblem } = usePathGameView(gameId)
   const [source, setSource] = useState<PathSnapshot | null>(null)
   const [name, setName] = useState('')
   const [meaning, setMeaning] = useState('')
   const [preset, setPreset] = useState<PathPreset>()
   const [character, setCharacter] = useState(initialCharacter)
-  const [height, setHeight] = useState<number>()
+  const [height, setHeight] = useState<number | null>()
   const [chosenAnchor, setChosenAnchor] = useState<PathAnchor>()
   const [points, setPoints] = useState<TimedPoint[]>([])
   const [inProgress, setInProgress] = useState<TimedPoint[]>([])
   const [working, setWorking] = useState(false)
+  // A string selects a revision ('' opens a new draft), while null closes the panel.
+  const [pending, setPending] = useState<string | null>()
+  const confirm = useRef<HTMLDialogElement>(null)
   const [exported, setExported] = useState<string>()
   const [notice, setNotice] = useState('')
   const [targetCharacter, setTargetCharacter] = useState<string>()
@@ -203,30 +236,39 @@ export function PathEditor({ gameId, characters, initialCharacter, onExported }:
   const originY = anchor === 'actorFeet' ? Math.round(canvasHeight * 0.75) : Math.round(canvasHeight / 2)
   const duration = points.at(-1)?.tMs ?? 0
   const ref = source ? pathOption(source.path) : ''
-  const baseHeight = height ?? pose?.heightPx
-  const targetHeightPx = placement.targetHeightPx ?? (targetCharacter === undefined ? baseHeight : targetPose?.heightPx)
+  const savedBackdrop = source?.path.backdrop
+  const sameBackdrop = savedBackdrop && savedBackdrop.characterId === (character || undefined)
+  const baseHeight = height === null ? undefined : height ?? (sameBackdrop ? savedBackdrop.heightPx : pose?.heightPx)
+  const measuredHeightPx = targetCharacter === undefined ? baseHeight : targetPose?.heightPx
+  const targetHeightPx = placement.targetHeightPx ?? measuredHeightPx
+  const waitingForHeight = targetCharacter !== undefined && targetHeightPx === undefined
   const previewPlacement = useMemo(() => ({ ...placement, targetHeightPx }), [placement, targetHeightPx])
   const draft: PathDraft = {
     kind: 'timed', view: source?.path.view ?? view ?? 'side', name: name.trim(), meaning: normalizeMeaning(meaning), preset, anchor, points,
     backdrop: { width, height: canvasHeight, characterId: character || undefined, heightPx: baseHeight }
   }
-  const parsed = parsePath({ ...draft, version: 1, id: 'draft', revision: 1, createdAt: '2026-12-02T00:00:00.000Z' })
+  const savedPath = source?.path
+  const revision = {
+    ...draft, version: 1, id: savedPath?.id ?? 'draft', revision: savedPath?.revision ?? 1,
+    createdAt: savedPath?.createdAt ?? '2026-12-02T00:00:00.000Z'
+  }
+  const parsed = parsePath(revision)
   const compatible = view !== null && pathApplies(view, draft)
   const positioned = parsePlacement(previewPlacement)
-  const savedPath = source?.path
-  const savedDraft = parsed.ok && savedPath && canonical(parsed.value) === canonical({
-    ...savedPath, id: 'draft', revision: 1, createdAt: '2026-12-02T00:00:00.000Z'
-  })
-  const slash = useMemo(() => savedPath && compatible
-    ? planPathEffect(savedPath, previewPlacement) : null, [savedPath, compatible, previewPlacement])
+  // Omit optional properties in the same way as the revision file.
+  const dirty = savedPath?.kind === 'timed'
+    ? canonical(JSON.parse(JSON.stringify(revision))) !== canonical(JSON.parse(JSON.stringify(savedPath)))
+    : !!(name || meaning || points.length || preset || height !== undefined ||
+      character !== (savedPath?.backdrop.characterId ?? (savedPath ? '' : initialCharacter)) ||
+      anchor !== (savedPath?.anchor ?? (initialCharacter ? 'actorFeet' : 'canvasCenter')))
+  const savedDraft = parsed.ok && savedPath?.kind === 'timed' && !dirty
+  const canSave = !working && compatible && !drawing && parsed.ok
+  const slash = useMemo(() => savedPath && compatible && !waitingForHeight
+    ? planPathEffect(savedPath, previewPlacement) : null, [savedPath, compatible, waitingForHeight, previewPlacement])
 
   useEffect(() => {
-    let active = true
-    void window.wb.getSettings(gameId).then(({ settings }) => {
-      if (active) setView(settings.view === 'top' ? 'top-down' : 'side')
-    }).catch((error) => { if (active) setNotice(errorText(error)) })
-    return () => { active = false }
-  }, [gameId])
+    if (pending !== undefined && !confirm.current?.open) confirm.current?.showModal()
+  }, [pending])
 
   useEffect(() => {
     if (!playing) return
@@ -250,7 +292,7 @@ export function PathEditor({ gameId, characters, initialCharacter, onExported }:
     setPreset(path?.preset)
     setChosenAnchor(path?.anchor)
     setCharacter(path?.backdrop.characterId ?? (path ? '' : initialCharacter))
-    setHeight(path?.backdrop.heightPx)
+    setHeight(undefined)
     setPoints(path?.kind === 'timed' ? path.points : [])
     setTargetCharacter(undefined)
     setPlacement(DEFAULT_PATH_PLACEMENT)
@@ -271,16 +313,33 @@ export function PathEditor({ gameId, characters, initialCharacter, onExported }:
     } catch (error) { setNotice(errorText(error)) } finally { setWorking(false) }
   }
 
-  async function save() {
-    if (!parsed.ok || !compatible) return
+  async function save(): Promise<boolean> {
+    if (!canSave) return false
     setWorking(true)
     setNotice('')
     try {
       const result = await window.wb.savePath(gameId, source ? { id: source.path.id, revision: source.path.revision } : null, draft)
-      if (!result.ok) { setNotice(result.message); return }
+      if (!result.ok) { setNotice(result.message); return false }
       setSource(result.value)
       setNotice(`${result.value.path.revision}판을 저장했습니다.`)
-    } catch (error) { setNotice(errorText(error)) } finally { setWorking(false) }
+      return true
+    } catch (error) {
+      setNotice(errorText(error))
+      return false
+    } finally { setWorking(false) }
+  }
+
+  function leave(next: string | null) {
+    setPending(undefined)
+    if (next === null) onClose()
+    else void open(next)
+  }
+
+  function requestLeave(next: string | null) {
+    if (working || pending !== undefined) return
+    if (!dirty && !drawing) { leave(next); return }
+    setNotice('')
+    setPending(next)
   }
 
   async function exportSheet() {
@@ -347,14 +406,16 @@ export function PathEditor({ gameId, characters, initialCharacter, onExported }:
 
   const shownPoints = drawing ? inProgress : points
   // Show the stroke at its original size while drawing, then apply the preview transform.
-  const transform = (p: { x: number; y: number }) => !drawing && parsed.ok && positioned.ok
+  const transform = (p: { x: number; y: number }) => !drawing && !waitingForHeight && parsed.ok && positioned.ok
     ? placePathPoint(p, parsed.value, previewPlacement, left) : p
   const tip = duration > 0 && !drawing ? transform(pathPointAt(points, time)) : null
   const options = source && !listing.revisions.some((item) => pathOption(item) === ref)
     ? [source.path, ...listing.revisions] : listing.revisions
-  return <section className="path-editor" aria-label="경로 그리기">
+  return <FloatingPanel id="effect-path-editor" title="경로 그리기" onClose={() => requestLeave(null)}
+    size={{ width: 690, height: Math.min(790, window.innerHeight - 80), y: 48 }}>
+  <section className="path-editor" aria-label="경로 그리기">
     <div className="path-fields">
-      <label>경로 판<select disabled={working} value={ref} onChange={(e) => void open(e.target.value)}>
+      <label>경로 판<select disabled={working} value={ref} onChange={(e) => requestLeave(e.target.value)}>
         <option value="">새 경로</option>
         {options.map((item) => <option key={pathOption(item)} value={pathOption(item)}>{item.name} · {item.revision}판</option>)}
       </select></label>
@@ -363,7 +424,7 @@ export function PathEditor({ gameId, characters, initialCharacter, onExported }:
         {characters.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}
         {character && !characters.some((row) => row.name === character) && <option value={character}>{character} (그림 없음)</option>}
       </select></label>
-      <label>원본 키 (px)<input type="number" min="1" max="4096" value={baseHeight ?? ''} onChange={(e) => setHeight(e.target.value ? Number(e.target.value) : undefined)} /></label>
+      <label>원본 키 (px)<input type="number" min="1" max="4096" value={baseHeight ?? ''} onChange={(e) => setHeight(e.target.value ? Number(e.target.value) : null)} /></label>
       <label>기준점<select value={anchor} onChange={(e) => {
         const next = e.target.value as PathAnchor
         const dy = originY - Math.round(canvasHeight * (next === 'actorFeet' ? 0.75 : 0.5))
@@ -373,7 +434,7 @@ export function PathEditor({ gameId, characters, initialCharacter, onExported }:
         <option value="actorFeet">{ANCHOR_LABEL.actorFeet}</option><option value="canvasCenter">{ANCHOR_LABEL.canvasCenter}</option>
       </select></label>
     </div>
-    {!compatible && <p role="status" className="caption">같은 옆모습 게임과 옆모습 경로에서 그리기와 적용을 할 수 있습니다.</p>}
+    {!compatible && <p role="status" className="caption">{viewProblem || (view === null ? '게임 시점을 확인하는 중입니다.' : PATH_VIEW_NOTICE)}</p>}
     <div className="path-canvas-wrap">
       <svg className="path-canvas" aria-label="경로 캔버스" viewBox={`0 0 ${width} ${canvasHeight}`}
         onPointerDown={down} onPointerMove={move} onPointerUp={up}
@@ -401,7 +462,8 @@ export function PathEditor({ gameId, characters, initialCharacter, onExported }:
       <option value="">원본 캐릭터 키</option>
       {characters.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}
     </select></label>
-    <PathPlacementFields path={parsed.value} placement={previewPlacement} onChange={setPlacement} /></>}
+    <PathPlacementFields path={parsed.value} placement={placement} measuredHeightPx={measuredHeightPx}
+      waitingForHeight={waitingForHeight} onChange={setPlacement} /></>}
     <div className="path-fields">
       <label>경로 이름<input value={name} onChange={(e) => setName(e.target.value)} /></label>
       <label>이 선은 무엇을 나타내나요?<textarea value={meaning} onChange={(e) => setMeaning(e.target.value)} /></label>
@@ -416,7 +478,7 @@ export function PathEditor({ gameId, characters, initialCharacter, onExported }:
     </div>
     {preset && <div className="path-actions"><span className="caption">계산 규칙 · {PATH_EXAMPLES[preset].meaning} · 추천 기준점 {ANCHOR_LABEL[PATH_EXAMPLES[preset].anchor]}</span>
       <Button variant="text" onClick={() => setPreset(undefined)}>계산 규칙 없음</Button></div>}
-    <Button variant="primary" disabled={working || !compatible || drawing || !parsed.ok} onClick={() => void save()}>경로 판 저장</Button>
+    <Button variant="primary" disabled={!canSave} onClick={() => void save()}>경로 판 저장</Button>
     {points.length > 0 && !parsed.ok && <p className="caption">{parsed.message}</p>}
     {source && <div className="path-slash-preview">
       {savedDraft && positioned.ok && slash?.ok && <SlashPreview key={canonical([ref, previewPlacement])}
@@ -426,11 +488,25 @@ export function PathEditor({ gameId, characters, initialCharacter, onExported }:
       {savedDraft && positioned.ok && slash && !slash.ok && <p className="caption" role="status">{slash.message}</p>}
       <div className="path-actions">
         <Button disabled={working || drawing || !savedDraft || !positioned.ok || !slash?.ok} onClick={() => void exportSheet()}>칼 베기 시트 내보내기</Button>
-        {exported && <Button onClick={() => onExported(exported)}>내보낸 이펙트 열기</Button>}
+        {exported && <Button disabled={dirty || drawing || working} onClick={() => onExported(exported)}>내보낸 이펙트 열기</Button>}
       </div>
     </div>}
-    {notice && <p role="status">{notice}</p>}
+    {notice && pending === undefined && <p role="status">{notice}</p>}
     {listingProblem && <p role="alert">{listingProblem}</p>}
     {listing.problems.map((item) => <p key={item} className="caption" role="alert">{item}</p>)}
   </section>
+  {pending !== undefined && <dialog ref={confirm} className="path-unsaved" aria-label="저장하지 않은 경로"
+    onKeyDown={(event) => { if (event.key === 'Escape') event.stopPropagation() }}
+    onCancel={(event) => { event.preventDefault(); if (!working) setPending(undefined) }}>
+    <p>저장하지 않은 경로를 어떻게 할까요?</p>
+    {notice && <p role="alert">{notice}</p>}
+    {!working && !compatible && <p className="caption">{viewProblem || PATH_VIEW_NOTICE}</p>}
+    {!working && !parsed.ok && <p className="caption">{parsed.message}</p>}
+    <div className="path-actions">
+      <Button disabled={working} onClick={() => setPending(undefined)}>계속 편집</Button>
+      <Button disabled={working} onClick={() => leave(pending)}>버리기</Button>
+      <Button variant="primary" disabled={!canSave} onClick={async () => { if (await save()) leave(pending) }}>저장</Button>
+    </div>
+  </dialog>}
+  </FloatingPanel>
 }

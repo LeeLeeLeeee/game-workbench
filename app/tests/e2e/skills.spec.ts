@@ -1,4 +1,4 @@
-import { effectDefinition, effectLayers, parseEffect, skillDefinition, withDelivery, withEffectLayers, type EffectFile, type SkillFile } from '../../src/shared/playAssets'
+import { effectDefinition, effectLayers, parseEffect, skillDefinition, skillEffectIds, withDelivery, withEffectLayers, type EffectFile, type SkillFile } from '../../src/shared/playAssets'
 import { createExperiment, saveRequest, setVerdict } from '../../src/main/gym/experiments'
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
@@ -1655,14 +1655,23 @@ test('warns when applying a proposal for a previous delivery kind', async () => 
 })
 
 test('draws a timed slash, exports its sheet and keeps the selected skill guide', async () => {
+  for (const [id, opaque] of [['odd-pose', true], ['blank-pose', false]] as const) {
+    const folder = join(game, 'assets/characters', id)
+    mkdirSync(folder)
+    const pose = new PNG({ width: 5, height: 4 })
+    pose.data.fill(opaque ? 255 : 0)
+    writeFileSync(join(folder, 'idle.png'), PNG.sync.write(pose))
+    writeFileSync(join(folder, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', displayName: id,
+      motions: { idle: { frameWidth: 5, frameHeight: 4, frameCount: 1 } } }))
+  }
   await menu('스킬·이펙트').click()
   await assetCard('용암 접촉 파편').click()
   const openDrawing = (screen: Locator) => screen.getByRole('button', { name: '경로 그리기', exact: true }).click()
   await openDrawing(page.getByRole('region', { name: '이펙트 화면' }))
   const draw = page.getByRole('dialog', { name: '경로 그리기', exact: true })
   const closeDrawing = () => draw.getByRole('button', { name: '경로 그리기 닫기' }).click()
-  await draw.getByLabel('기준 캐릭터').selectOption('lava_shaman')
-  await expect(draw.getByLabel('원본 키 (px)')).not.toHaveValue('')
+  await draw.getByLabel('기준 캐릭터').selectOption('odd-pose')
+  await expect(draw.getByLabel('원본 키 (px)')).toHaveValue('4')
   await draw.getByLabel('경로 이름').fill('시험 반달')
   const meaning = '반달을 그리다 꼭대기에서 잠깐 멈춤'
   await draw.getByLabel('이 선은 무엇을 나타내나요?').fill(meaning)
@@ -1693,7 +1702,27 @@ test('draws a timed slash, exports its sheet and keeps the selected skill guide'
     return next && next.x === point.x && next.y === point.y && next.tMs - point.tMs >= 100
   })).toBe(true)
 
-  await expect(draw.getByRole('img', { name: '발 기준 칼 베기' })).toBeVisible()
+  await closeDrawing()
+  await openDrawing(page.getByRole('region', { name: '이펙트 화면' }))
+  await pathChoice.selectOption(selected)
+  const exportButton = draw.getByRole('button', { name: '칼 베기 시트 내보내기' })
+  await expect(exportButton).toBeEnabled()
+  const makeSettings = join(game, 'art/make/_game.json')
+  writeFileSync(makeSettings, JSON.stringify({ version: 1, view: 'quarter' }))
+  await expect(draw.getByText('전투 시점과 제작 시점이 모두 옆모습인 게임에서 옆모습 경로를 적용할 수 있습니다.')).toBeVisible()
+  await expect(exportButton).toBeDisabled()
+  writeFileSync(makeSettings, JSON.stringify({ version: 1, view: 'side' }))
+  await expect(exportButton).toBeEnabled()
+  const preview = draw.getByRole('img', { name: '발 기준 칼 베기' })
+  await expect(preview).toBeVisible()
+  await expect(canvas.locator('image')).toHaveAttribute('x', '-3')
+  await expect(preview.locator('image')).toHaveAttribute('x', '-3')
+  await draw.getByLabel('대상 캐릭터').selectOption('blank-pose')
+  await expect(draw.getByText('대상 키를 읽을 때까지 기다리거나 직접 입력하세요.')).toBeVisible()
+  await expect(exportButton).toBeDisabled()
+  await draw.getByLabel('대상 키 (px)').fill('2')
+  await expect(draw.getByText(/적용 배율 0.50배/)).toBeVisible()
+  await expect(exportButton).toBeEnabled()
   await draw.getByLabel('왼쪽 보기').check()
   await draw.getByRole('button', { name: '칼 베기 시트 내보내기' }).click()
   await expect(draw.getByText('칼 베기 시트를 새 이펙트로 저장했습니다.')).toBeVisible()
@@ -1702,12 +1731,27 @@ test('draws a timed slash, exports its sheet and keeps the selected skill guide'
     const def = join(effects, name, 'effect.json')
     return existsSync(def) ? [read<EffectFile>(def)] : []
   }).find((effect) => effect.pathSource?.path.id === id)
-  expect(exported?.pathSource?.path).toEqual(path)
+  expect(exported?.pathSource).toMatchObject({ path, placement: { targetHeightPx: 2 } })
   expect(existsSync(join(effects, exported!.id, 'sheet.png'))).toBe(true)
   await closeDrawing()
 
   const skillFile = join(game, 'assets/skills/lava-burst/skill.json')
   const skillBefore = readFileSync(skillFile)
+  const definition = read<SkillFile>(skillFile)
+  const definitions = skillEffectIds(definition)
+    .map((effect) => read<EffectFile>(join(effects, effect, 'effect.json')))
+  const experiment = createExperiment(game, {
+    name: '왼쪽 원화 참고선', kind: 'staging', targetLabel: definition.name, scene: null, importedFrom: null,
+    staging: {
+      bundle: { skill: definition, effects: definitions },
+      conditions: { target: { name: 'bat_cave', motion: 'idle', facesLeft: true }, attackerFacesLeft: true, scene: 'hit', seed: 4172 }
+    }
+  })
+  if (!experiment.ok) throw new Error(experiment.message)
+  const attackerIdle = join(game, 'assets/characters/lava_shaman/idle.png')
+  const idle = PNG.sync.read(readFileSync(attackerIdle))
+  idle.data.fill(0)
+  writeFileSync(attackerIdle, PNG.sync.write(idle))
   await menu('스킬·이펙트').click()
   await assetCard('용암 폭발').click()
   const guide = sheet().locator('.tr-path-guide')
@@ -1728,16 +1772,32 @@ test('draws a timed slash, exports its sheet and keeps the selected skill guide'
   await guide.locator('summary').click()
   await guideChoice.selectOption(selected)
   const startFrame = guide.getByLabel('참고선 시작 프레임')
+  const save = guide.getByRole('button', { name: '참고선 저장' })
+  await expect(guide.getByText('대상 키를 읽을 때까지 기다리거나 직접 입력하세요.')).toBeVisible()
+  await expect(save).toBeDisabled()
+  await guide.getByLabel('대상 키 (px)').fill('2')
+  await expect(guide.getByText(/적용 배율 0.50배/)).toBeVisible()
   await startFrame.selectOption({ index: await startFrame.locator('option').count() - 1 })
   await expect(sheet().getByText(/동작 끝에서 [1-9]\d*ms 잘림/)).toBeVisible()
   await startFrame.selectOption('1')
-  const save = guide.getByRole('button', { name: '참고선 저장' })
+  await guide.getByLabel('위치 x (px)').fill('40')
   await save.click()
   await expect(save).toBeDisabled()
   const linkFile = join(game, 'art/make/.paths/.skill-links/lava-burst.json')
-  expect(read<SkillPathLink>(linkFile)).toMatchObject({ path, sha256: exported?.pathSource?.sha256, startFrame: 1 })
+  expect(read<SkillPathLink>(linkFile)).toMatchObject({ path, sha256: exported?.pathSource?.sha256, startFrame: 1, placement: { targetHeightPx: 2 } })
   await expect(meaningLine).toBeVisible()
   await expect.poll(stagePixels).not.toBe(originalStage)
+  await expect.poll(() => stage.locator('canvas').evaluate((image: HTMLCanvasElement) => {
+    const { data } = image.getContext('2d')!.getImageData(0, 0, image.width, image.height)
+    const scale = image.width / Number(image.dataset.worldWidth)
+    let leftmost = Infinity
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] === 118 && data[i + 1] === 227 && data[i + 2] === 255)
+        leftmost = Math.min(leftmost, (i / 4 % image.width) / scale)
+    }
+    // The actor's feet are at most x=99 even after the lunge. The guide sits ahead of them.
+    return Number.isFinite(leftmost) && leftmost > 99
+  })).toBe(true)
   const guideStart = await stagePixels()
   await frame(4).click()
   await expect.poll(stagePixels).not.toBe(guideStart)
@@ -1758,8 +1818,34 @@ test('draws a timed slash, exports its sheet and keeps the selected skill guide'
   await openDrawing(editor)
   await pathChoice.selectOption(selected)
   await expect(draw.getByLabel('이 선은 무엇을 나타내나요?')).toHaveValue(meaning)
-  await draw.getByLabel('경로 이름').fill('바꾼 반달')
-  await draw.getByRole('button', { name: '경로 판 저장' }).click()
+  const confirm = page.getByRole('dialog', { name: '저장하지 않은 경로' })
+  const name = draw.getByLabel('경로 이름')
+  const line = draw.locator('polyline')
+  const savedLine = await line.getAttribute('points')
+  await name.fill('바꾼 반달')
+  await draw.getByRole('button', { name: '그린 순서 뒤집기' }).click()
+  const reversed = await line.getAttribute('points')
+  expect(reversed).not.toBe(savedLine)
+  await pathChoice.selectOption('')
+  await expect(confirm).toBeVisible()
+  await confirm.getByRole('button', { name: '계속 편집' }).click()
+  await expect(name).toHaveValue('바꾼 반달')
+  await expect(line).toHaveAttribute('points', reversed!)
+  await closeDrawing()
+  await expect(confirm).toBeVisible()
+  await confirm.getByRole('button', { name: '계속 편집' }).click()
+  await expect(line).toHaveAttribute('points', reversed!)
+  await pathChoice.selectOption('')
+  await confirm.getByRole('button', { name: '버리기' }).click()
+  await expect(name).toHaveValue('')
+  await pathChoice.selectOption(selected)
+  await expect(line).toHaveAttribute('points', savedLine!)
+  await name.fill('바꾼 반달')
+  await closeDrawing()
+  await confirm.getByRole('button', { name: '저장', exact: true }).click()
+  await expect(draw).toBeHidden()
+  await openDrawing(editor)
+  await pathChoice.selectOption({ label: '바꾼 반달 · 2판' })
   await expect(pathChoice.locator('option:checked')).toHaveText('바꾼 반달 · 2판')
   await expect(guideChoice.getByRole('option', { name: '바꾼 반달 · 2판' })).toHaveCount(1)
   await expect(guideChoice).toHaveValue(selected)

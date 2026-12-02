@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { CombatView } from './combat'
 import { PLAY_ID } from './validators'
 
 export const PATH_MAX_POINTS = 1024
@@ -117,6 +118,12 @@ export function placePathPoint(point: PathPoint, path: PathRevision, placement: 
 export function pathPixelColumn(x: number, left: boolean): number {
   const column = Math.floor(x + 0.5)
   return left ? -column - 1 : column
+}
+
+export const PATH_VIEW_NOTICE = '전투 시점과 제작 시점이 모두 옆모습인 게임에서 옆모습 경로를 적용할 수 있습니다.'
+
+export function pathGameView(combatView: CombatView | undefined, productionView: PathView): PathView {
+  return combatView === 'top' ? 'top-down' : productionView
 }
 
 export function pathApplies(gameView: PathView, path: Pick<PathRevision, 'view'>): boolean {

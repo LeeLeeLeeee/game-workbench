@@ -1,18 +1,16 @@
 import { PNG } from 'pngjs'
 import { planPathEffect, pathEffectPixels } from '../../shared/pathEffectPixels'
-import { parsePlacement, pathApplies, pathValue, type PathPlacement, type PathRef } from '../../shared/paths'
+import { parsePlacement, pathApplies, pathValue, PATH_VIEW_NOTICE, type PathPlacement, type PathRef } from '../../shared/paths'
 import { newEffectLayer, withEffectLayers } from '../../shared/playAssets'
 import type { PlaySaveResult } from '../../shared/types'
-import { readSettings } from '../workbench'
-import { getPath } from './pathStore'
+import { getPath, readPathGameView } from './pathStore'
 import { publishPathEffect } from './playAssets'
 
 export function exportPathEffect(game: string, ref: PathRef, sha256: string, placement: PathPlacement): PlaySaveResult {
   try {
     const source = pathValue(getPath(game, ref))
     if (source.sha256 !== sha256) throw new Error('원본 판의 내용이 달라졌습니다. 판을 다시 열어 주세요.')
-    if (!pathApplies(readSettings(game).view === 'top' ? 'top-down' : 'side', source.path))
-      throw new Error('옆모습 게임의 옆모습 경로를 골라 주세요.')
+    if (!pathApplies(readPathGameView(game), source.path)) throw new Error(PATH_VIEW_NOTICE)
     const applied = pathValue(parsePlacement(placement))
     const plan = pathValue(planPathEffect(source.path, applied))
     const { frameWidth, frameHeight, frameCount } = plan.sheet

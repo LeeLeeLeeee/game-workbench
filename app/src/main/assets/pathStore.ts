@@ -2,10 +2,12 @@ import { createHash, randomUUID } from 'node:crypto'
 import { linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  normalizeMeaning, parsePath, parseSkillPathLink, pathValue, type PathDraft, type PathListing, type PathRef, type PathResult,
+  normalizeMeaning, parsePath, parseSkillPathLink, pathGameView, pathValue, PATH_VIEW_NOTICE, type PathDraft, type PathListing, type PathRef, type PathResult,
   type PathSnapshot, type SkillPathLink, type SkillPathLinkEdit, type SkillPathLinkEntry
 } from '../../shared/paths'
+import { DEFAULT_GAME_MAKE } from '../../shared/maker/kinds'
 import { PLAY_ID } from '../../shared/validators'
+import { createMakeStore } from '../maker/store'
 import { readSettings } from '../workbench'
 
 const FILE = /^v([1-9][0-9]*)\.json$/
@@ -132,10 +134,21 @@ export function getSkillPathLink(game: string, skillId: string): PathResult<Skil
   })
 }
 
+export function readPathGameView(game: string) {
+  const make = createMakeStore(game).readGame() ?? DEFAULT_GAME_MAKE
+  return pathGameView(readSettings(game).view, make.view)
+}
+
+export function deleteSkillPathLink(game: string, skillId: string): void {
+  const dir = skillLinkFolder(game, skillId, false)
+  if (!dir) return
+  try { unlinkSync(join(dir, skillId + '.json')) } catch (error) { if (!missing(error)) throw error }
+}
+
 export function saveSkillPathLink(game: string, skillId: string, edit: SkillPathLinkEdit): PathResult<SkillPathLinkEntry> {
   return pathOperation(() => {
     const dir = skillLinkFolder(game, skillId, false)
-    if (readSettings(game).view !== 'side') throw new Error('옆모습 게임에서 경로 참고선을 적용할 수 있습니다.')
+    if (readPathGameView(game) !== 'side') throw new Error(PATH_VIEW_NOTICE)
     const existing = dir ? readSkillLink(join(dir, skillId + '.json')) : null
     const source = getPath(game, edit.ref)
     const original = source.ok && source.value.sha256 === edit.sha256
