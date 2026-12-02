@@ -249,3 +249,4 @@
 - 01:25 끝 확인 고침 071918d1·959c1b68(시험만), claude-b-4 다시 봄: 7건 고쳐짐. 최종 e11528fb test:all: 단위 2354/0/5, Godot 9, E2E 268, Python 992, 종료 0. main 병합, typecheck 통과, 애드온 판 목록 맞음. Wave 10 끝. 여쭐 것: 새 애드온(map.gd, baked_effects.gd, README) 원본 두 게임에 넣기, main push. 결과 페이지 ~/Sync/game-workbench-wave10/index.html.
 - 08:11 사용자: 2.5D 비교 자료 요청(느낌이 다르고 방 그림이 깨져 보임). claude-b-2가 ~/Sync/game-workbench-compare/index.html(docs/design/research/compare-25d.md). 이유: 허공에 뜬 판(N3에서 뒤 그림을 밖 바닥 앞으로 올린 결정 포함), 정면 배경과 2:1 바닥 시점 차이, 480×270에서 매끄러운 그림이 3×3 흐린 블록, 크기·밀도, 빛 없음·덩굴이 가림. 다른 게임 스크린샷 내려받기는 권한에서 거절돼 링크만. 원본 애드온 넣기는 보류.
 - 08:37 사용자 'E + C'(비교 자료) → Wave 11(plan-wave11.md). M0(claude-b-2, 4403be86): 리드가 고름(어둡기는 C 그림 곡선을 표 보간으로, 나머지 권함, 첫 방 24×18). M1 애드온 시작. 앱 팀원은 줄이기 승인 뒤.
+- 09:01 M1 애드온(9f08e6ac, 66344548 시간 줄임 24×18 100ms 안팎, 8bb6e184 확인 장면 옵션), M3 확인(6868d981, 고칠 것 없음). codex-b-2 줄이기 요청 거둠, 앱 쪽 맡김(brief-w11-app.md). M2 기본은 가운데 줄 늘이기. M4 계획 W11-M4-plan.md.
