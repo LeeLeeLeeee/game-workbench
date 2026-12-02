@@ -6,6 +6,7 @@ import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'elect
 import { execFile } from 'node:child_process'
 import type { AgentOrchestrator } from '../agents/orchestrator'
 import { finishMake, mapFinishCheck } from './finish'
+import { touchEditorUnexported } from './characterEditTransaction'
 import { characterRegistrationReview, copyCharacterForRegistration, restoreCharacterBasis } from './characterRegistration'
 import { toolEnv } from '../agents/executable'
 import { applyPartMoves } from './partEdits'
@@ -98,6 +99,11 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const game = getGame(gameId).path
     let canOpenAseprite = false
     try { canOpenAseprite = makerAsepriteFile(game, view) !== null } catch { /* Unreadable work files cannot be opened. */ }
+    let touchAsepriteUnexported = false
+    if (view.touchReview?.base) {
+      try { touchAsepriteUnexported = touchEditorUnexported(game, view.dir) }
+      catch { /* The registration review reports unreadable work files. */ }
+    }
     const map = view.spec.kind === 'map' ? view.spec.map : null
     const final = view.job.steps.at(-1)
     const materials = map ? {
@@ -120,7 +126,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     }
     const propRooms = view.spec.kind === 'prop' && view.spec.prop.view === 'quarter'
       && (final?.state === 'done' || final?.state === 'needs_review') ? registeredPropRooms(game, char) : undefined
-    return { ...view, ...materials, mapCompatibilityWarning: compatibilityWarning, mapRegistrationProblem, propRooms, canOpenAseprite, registration: registrationPreview(game, char, view),
+    return { ...view, ...materials, mapCompatibilityWarning: compatibilityWarning, mapRegistrationProblem, propRooms, canOpenAseprite, touchAsepriteUnexported, registration: registrationPreview(game, char, view),
       characterRegistration: characterRegistrationReview(game, view),
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char) }
   })

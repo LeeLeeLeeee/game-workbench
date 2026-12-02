@@ -151,7 +151,7 @@ function checkStatus(checks: MotionView['checks']): ScreenStatus | null {
 /** A request's state in the 목록 칸, in 할 일's words (Asset-Pending.dc.html: `내 차례 · 초안`). */
 function jobState(job: AnimationView): string {
   const word = job.state === 'review' && !job.stale ? '내 차례' : job.running ? '에이전트 작업 중' : '멈춤'
-  const more = job.stale ? '옛 그림 기준' : job.state === 'review' && job.facts.verdict === 'draft' ? '초안' : job.state === 'failed' ? '실패' : job.state === 'requested' && !job.running ? '실행 전' : ''
+  const more = job.superseded ? '이전 요청' : job.stale ? '옛 그림 기준' : job.state === 'review' && job.facts.verdict === 'draft' ? '초안' : job.state === 'failed' ? '실패' : job.state === 'requested' && !job.running ? '실행 전' : ''
   return more ? `${word} · ${more}` : word
 }
 
@@ -470,7 +470,9 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
       {pending.map((j) => <button key={j.spec.id} type="button" className="as-row" aria-current={jobId === j.spec.id ? 'true' : undefined}
         onClick={() => { setJobId(j.spec.id); setRequesting(false) }} title={`${j.spec.motion} · ${j.label}${j.message ? ` · ${j.message}` : ''}`}>
         <span className="as-row-name">{j.spec.motion}</span>
-        <span className="as-row-meta">{j.running && <Spinner />}{jobState(j)}</span>
+        <span className="as-row-meta">{j.running && <Spinner />}
+          {!j.superseded && pending.some(older => older.superseded && older.spec.id === j.spec.parent) && '최신 요청 · '}
+          {jobState(j)}</span>
       </button>)}
     </>}
     {effectsTab && missingTargets.length > 0 && <>

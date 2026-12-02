@@ -77,15 +77,17 @@ it('preserves an existing Aseprite bridge .gitignore without a warning', () => {
   }
 })
 
-it('watches only the files whose change is used: .json in art/make, request.json in the Aseprite bridge', () => {
+it('watches live 04 Aseprite saves and keeps other art/make watches limited to JSON', () => {
   // chokidar keeps one file open per watched file; the pictures, Aseprite files and finished bridge jobs filled the
   // app's file table, so starting Aseprite failed with spawn EBADF (2026-11-24 spider).
   game = realpathSync(mkdtempSync(join(tmpdir(), 'wb-open-files-')))
   const part = join(game, 'art/make/spider/06-parts')
+  const touch = join(game, 'art/make/spider/04-touch')
   const job = join(game, 'art/make/.aseprite-bridge/job-1')
   const markup = join(game, 'art/make/spider/01-design/.markup/drafts/rev-1')
-  for (const dir of [part, job, markup, join(game, 'assets/characters/spider'), join(game, 'gym')]) mkdirSync(dir, { recursive: true })
-  for (const file of [join(part, 'look.png'), join(part, 'status.json'), join(markup, 'markup.json'), join(job, 'request.json'), join(job, 'frame-0.png'),
+  for (const dir of [part, join(touch, '_attempt-1'), job, markup, join(game, 'assets/characters/spider'), join(game, 'gym')]) mkdirSync(dir, { recursive: true })
+  for (const file of [join(part, 'look.png'), join(part, 'status.json'), join(touch, 'base.aseprite'), join(touch, '_attempt-1/base.aseprite'),
+    join(markup, 'markup.json'), join(job, 'request.json'), join(job, 'frame-0.png'),
     join(game, 'assets/characters/spider/walk.png')]) writeFileSync(file, '{}')
   writeSettings(game, { characterDir: 'assets/characters', palette: null, defaultFps: null })
   configureAsepriteBridge(game)
@@ -104,6 +106,8 @@ it('watches only the files whose change is used: .json in art/make, request.json
 
   expect(main(join(part, 'look.png'))).toBe(true)
   expect(main(join(part, 'status.json'))).toBe(false)
+  expect(main(join(touch, 'base.aseprite'))).toBe(false)
+  expect(main(join(touch, '_attempt-1/base.aseprite'))).toBe(true)
   expect(main(part)).toBe(false)
   expect(main(join(game, 'art/make/spider/01-design/.markup'))).toBe(true)
   expect(main(join(markup, 'markup.json'))).toBe(true)

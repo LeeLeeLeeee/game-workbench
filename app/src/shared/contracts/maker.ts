@@ -116,6 +116,7 @@ export interface MakerView {
     recoveryNotice?: string
   }
   canOpenAseprite?: boolean
+  touchAsepriteUnexported?: boolean
   propRooms?: { name: string; count: number; version: 1 | 2 | 3 }[]
   mapMaterialBlockers?: MapMaterialBlocker[]
   mapCompatibilityWarning?: string

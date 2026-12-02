@@ -50,7 +50,9 @@ export function rasterMark(mark: MarkupMark, width: number, height: number): Uin
       }
       previous = next
     }
-    return selected
+    return mark.brushSize && mark.brushSize > 1
+      ? widenBrush(selected, width, height, (mark.brushSize - 1) / 2)
+      : selected
   }
   // Intersect scanlines at pixel centers. Including the lower endpoint only avoids toggling twice at a vertex.
   const hits = new Map<number, number[]>()
@@ -72,6 +74,31 @@ export function rasterMark(mark: MarkupMark, width: number, height: number): Uin
     }
   }
   return selected
+}
+
+/** Expand the centerline by a square footprint in two passes, independent of the stroke width. */
+function widenBrush(centerline: Uint8Array, width: number, height: number, radius: number): Uint8Array {
+  const rows = new Uint8Array(centerline.length)
+  for (let y = 0; y < height; y++) {
+    const offset = y * width
+    let filled = 0
+    for (let x = 0; x < width; x++) {
+      if (!centerline[offset + x]) continue
+      const end = Math.min(width, x + radius + 1)
+      rows.fill(1, offset + Math.max(filled, x - radius), offset + end)
+      filled = end
+    }
+  }
+  const result = new Uint8Array(centerline.length)
+  const through = new Int32Array(width).fill(-1)
+  for (let y = -radius; y < height; y++) {
+    const ahead = y + radius
+    for (let x = 0; x < width; x++) {
+      if (ahead < height && rows[ahead * width + x]) through[x] = ahead + radius
+      if (y >= 0 && through[x] >= y) result[y * width + x] = 1
+    }
+  }
+  return result
 }
 
 function encodeMask(width: number, height: number, selected: Uint8Array): Buffer {
@@ -121,8 +148,9 @@ export function saveMarkupDraft(root: string, id: string, source: MarkupSource, 
   const revision = latestMarkupRevision(root, id) + 1
   const union = new Uint8Array(width * height)
   const files = new Map<string, Buffer>([['source.png', bytes]])
-  const saved = marks.map(({ tool, points, text }, i) => {
-    const selected = rasterMark({ tool, points, text }, width, height)
+  const saved = marks.map(({ tool, points, text, brushSize }, i) => {
+    const mark = { tool, points, text, brushSize }
+    const selected = rasterMark(mark, width, height)
     let left = width, top = height, right = -1, bottom = -1
     for (let index = 0; index < selected.length; index++) {
       if (!selected[index]) continue
@@ -137,7 +165,7 @@ export function saveMarkupDraft(root: string, id: string, source: MarkupSource, 
     const mask = `mask-${i + 1}.png`
     const image = encodeMask(width, height, selected)
     files.set(mask, image)
-    return { tool, points, text, mask, maskSha256: sha256(image), bounds: [left, top, right, bottom] as MarkupRecord['marks'][number]['bounds'] }
+    return { ...mark, mask, maskSha256: sha256(image), bounds: [left, top, right, bottom] as MarkupRecord['marks'][number]['bounds'] }
   })
   const mask = encodeMask(width, height, union)
   const record: MarkupRecord = { version: 1, id, revision, source, marks: saved, maskSha256: sha256(mask) }

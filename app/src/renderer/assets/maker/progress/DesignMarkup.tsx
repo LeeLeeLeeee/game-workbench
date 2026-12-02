@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { type DesignMarkupComparison, type DesignMarkupView, type MarkupMark } from '../../../../shared/markup'
 import type { MakerActionResult } from '../../../../shared/types'
-import { MarkupCanvas, MarkupEditor, canSaveMarkup } from '../../markup/MarkupEditor'
+import { MarkupComparisonPictures, MarkupEditor, canSaveMarkup } from '../../markup/MarkupEditor'
 
 interface DesignMarkupProps {
   gameId: string
@@ -9,12 +9,13 @@ interface DesignMarkupProps {
   file: string
   comparing: boolean
   touch?: boolean
+  confirmsLaterSteps?: boolean
   onReflected: () => void | Promise<void>
   onClose: () => void
   onSent: (result: MakerActionResult) => void
 }
 
-export function DesignMarkup({ gameId, char, file, comparing, touch = false, onReflected, onClose, onSent }: DesignMarkupProps) {
+export function DesignMarkup({ gameId, char, file, comparing, touch = false, confirmsLaterSteps = false, onReflected, onClose, onSent }: DesignMarkupProps) {
   const unsavedTexts = useRef<string[]>([])
   const dialog = useRef<HTMLDialogElement>(null)
   const [loaded, setLoaded] = useState<DesignMarkupView | null>(null)
@@ -24,6 +25,7 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, onR
   const [revision, setRevision] = useState(0)
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirmingRedo, setConfirmingRedo] = useState(false)
   const [showOverlay, setShowOverlay] = useState(false)
 
   useEffect(() => { dialog.current?.showModal() }, [])
@@ -117,15 +119,14 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, onR
     onCancel={event => { event.preventDefault(); if (!busy) onClose() }}
     onKeyDown={event => event.stopPropagation()}>
     <h2 id="design-markup-title">{comparing ? '보낸 표시와 결과' : touch ? '손질 고칠 곳 표시' : '디자인 고칠 곳 표시'}</h2>
-    {problem && <p role="alert">{problem}</p>}
     {!comparing && <>
       {reflectAttempt ? <p role="status">Aseprite에서 저장한 픽셀을 그림에 반영한 뒤 표시할 수 있습니다.</p> : loaded ? <>
+        <MarkupEditor key={revision} picture={loaded.picture} marks={marks} onChange={edit} disabled={busy} screenBrush={!touch} />
         {loaded.staleTexts.length > 0 && <div>
           <p>이전 글을 가져온 뒤 현재 그림에서 영역을 다시 그릴 수 있습니다.</p>
           <button type="button" disabled={busy || marks.length > 0} onClick={() =>
             edit(loaded.staleTexts.map(text => ({ tool: 'lasso', points: [], text })))}>이전 글 모두 가져오기</button>
         </div>}
-        <MarkupEditor key={revision} picture={loaded.picture} marks={marks} onChange={edit} disabled={busy} />
         {loaded.ref !== null && !dirty && <p role="status">{marks.length ? '표시를 저장했습니다.' : '표시를 지웠습니다.'}</p>}
       </> : !problem && <p role="status">그림을 여는 중입니다.</p>}
     </>}
@@ -133,13 +134,12 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, onR
       {comparison.outside && <p>표시 밖에서 바뀐 칸 {comparison.outside.count}개. 분홍색으로 표시합니다.</p>}
       {sameSize ? <label><input type="checkbox" checked={showOverlay} onChange={event => setShowOverlay(event.target.checked)} /> 구도와 자른 위치가 같으면 결과에 겹쳐 보기</label>
         : <p className="caption">원본과 결과 크기가 다릅니다. 원본에서 표시한 부위를 찾아 비교하세요.</p>}
-      <div className="markup-compare">
-        <figure><MarkupCanvas picture={comparison.original} marks={comparison.marks} label="보낸 표시가 있는 원본" /><figcaption>보낸 원본</figcaption></figure>
-        <figure><MarkupCanvas picture={comparison.result} marks={showOverlay && sameSize ? comparison.marks : []}
-          label={touch ? '손질 결과' : '디자인 결과'} highlight={comparison.outside?.highlight} /><figcaption>새 결과</figcaption></figure>
-      </div>
+      <MarkupComparisonPictures original={comparison.original} result={comparison.result} marks={comparison.marks}
+        overlay={showOverlay && sameSize} resultLabel={touch ? '손질 결과' : '디자인 결과'} highlight={comparison.outside?.highlight} />
       <ol>{comparison.marks.map((mark, i) => <li key={i}>{mark.text}</li>)}</ol>
     </>}
+    {problem && <p role="alert">{problem}</p>}
+    {confirmingRedo && <p role="status">뒤 단계도 다시 합니다. 뒤 단계에서 확정한 결정이 풀립니다.</p>}
     <div className="markup-actions">
       <button type="button" disabled={busy} onClick={onClose}>닫기</button>
       {!comparing && <>
@@ -147,7 +147,11 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, onR
         {reflectAttempt ? <button type="button" disabled={busy}
           onClick={() => void reflect(reflectAttempt)}>Aseprite 저장 반영</button> : loaded && <>
           <button type="button" disabled={busy || !saveEnabled} onClick={() => void saveOrSend(false)}>표시 저장</button>
-          <button type="button" disabled={busy || !sendEnabled} onClick={() => void saveOrSend(true)}>표시대로 다시 요청</button>
+          {confirmingRedo ? <>
+            <button type="button" disabled={busy} onClick={() => setConfirmingRedo(false)}>취소</button>
+            <button type="button" disabled={busy || !sendEnabled} onClick={() => void saveOrSend(true)}>뒤 단계도 다시 하기</button>
+          </> : <button type="button" disabled={busy || !sendEnabled}
+            onClick={() => confirmsLaterSteps ? setConfirmingRedo(true) : void saveOrSend(true)}>표시대로 다시 요청</button>}
         </>}
       </>}
     </div>

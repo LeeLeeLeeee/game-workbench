@@ -1,18 +1,25 @@
 .markup-dialog {
   width: min(52rem, 94vw);
+  box-sizing: border-box;
   max-height: 92vh;
+  inset-block: 4vh auto;
+  margin: 0 auto;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
   overflow: auto;
 }
 
 .markup-scroll {
   max-height: 48vh;
   overflow: auto;
+  scrollbar-gutter: stable;
   background: var(--surface, #272a2d);
 }
 
 .markup-canvas {
   display: block;
   height: auto;
+  margin-inline: auto;
   image-rendering: pixelated;
   user-select: none;
 }

@@ -201,6 +201,7 @@ export interface AnimationView {
   label: string
   message: string
   stale: boolean
+  superseded?: true
   reference: SpriteSheet
   reviewedSheetSha256?: string
   sheet: SpriteSheet | null
