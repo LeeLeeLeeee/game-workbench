@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { asepriteAssetFile } from '../../src/main/assets/aseprite'
 import { assetOverview } from '../../src/main/assets/overview'
 import { readV2 } from '../../src/main/assets/registrationState'
-import { recoverAssetRegistrations, registeredCurrent, registerMake, registrationPreview } from '../../src/main/assets/transfer'
+import { recoverAssetRegistrations, registeredCurrent, registerMake, registrationChoiceImages, registrationPreview } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import { openRoom, publishRoom } from '../../src/main/maker/roomEditor'
@@ -235,6 +235,41 @@ it('lets a valid game-only wall edit be kept without repeating the task', () => 
   expect(todo()?.item).toBeNull()
 })
 
+it('requests separate decisions when two wall PNGs kept by the old record change', () => {
+  expect(register()).toEqual({ ok: true })
+  const paths = ['walls.png', 'walls-low.png']
+  const old = Object.fromEntries(paths.map(path => [path, reviseLowWall(installed(path))]))
+  expect(register(preview()?.keepApproval)).toEqual({ ok: true })
+  expect(record()?.retainedGameHashes).toEqual(Object.fromEntries(paths.map(path => [path, sha256(old[path])])))
+  for (const path of paths) {
+    const image = PNG.sync.read(readFileSync(production(path)))
+    image.data[1] ^= 1
+    writeFileSync(production(path), PNG.sync.write(image))
+  }
+  const review = preview()?.fileChoices
+  expect(review?.files).toEqual(expect.arrayContaining(paths.map(path => ({ path, keep: true, replace: true }))))
+  expect(register(JSON.stringify({ token: review?.token, files: { 'walls.png': 'keep', 'walls-low.png': 'replace' } })))
+    .toMatchObject({ ok: true, backups: [{ path: 'walls-low.png' }] })
+  expect(readFileSync(installed('walls.png'))).toEqual(old['walls.png'])
+  expect(readFileSync(installed('walls-low.png'))).toEqual(readFileSync(production('walls-low.png')))
+  expect(record()?.retainedFileHashes).toEqual({ 'walls.png': { maker: sha256(readFileSync(production('walls.png'))), game: sha256(old['walls.png']) } })
+})
+
+it.each(['first registration', 'reinstallation'])('rejects a published wall pose that uses another motion PNG during %s', async stage => {
+  if (stage === 'reinstallation') {
+    expect(register()).toEqual({ ok: true })
+    rmSync(installed(''), { recursive: true })
+    const { searchRegistration } = await import('../../src/main/assets/registrationSearch')
+    expect(await searchRegistration(game, asset, 'start')).toMatchObject({ state: 'reinstall' })
+  }
+  writeJson(production('asset.json'), { version: 1, motions: {
+    walls: { frameWidth: 192, frameHeight: 80, frameCount: 1, keyPoses: { file: 'walls-low.png', columns: 1, frames: [1] } }
+  } })
+  expect(preview()).toMatchObject({ state: 'blocked', reason: expect.stringMatching(/다른 동작의 PNG.*walls-low\.png/) })
+  expect(register().ok).toBe(false)
+  expect(existsSync(installed('asset.json'))).toBe(false)
+})
+
 it('asks again after a kept wall PNG changes without changing the maker PNG', () => {
   expect(register()).toEqual({ ok: true })
   const path = 'walls-low.png'
@@ -247,14 +282,22 @@ it('asks again after a kept wall PNG changes without changing the maker PNG', ()
   const secondEdit = PNG.sync.read(firstEdit)
   secondEdit.data[1] ^= 1
   writeFileSync(installed(path), PNG.sync.write(secondEdit))
-  expect(preview()).toMatchObject({ state: 'update', choicePaths: [path], keepApproval: expect.any(String) })
+  expect(preview()).toMatchObject({ state: 'update', fileChoices: { files: [{ path, keep: true, replace: true }] } })
 
   const broken = Buffer.from('incomplete kept PNG')
   writeFileSync(installed(path), broken)
   const plan = preview()
-  expect(plan).toMatchObject({ state: 'update', choicePaths: [path], approval: expect.any(String),
-    keepProblem: expect.stringContaining('PNG') })
-  const result = register(plan?.approval)
+  expect(plan).toMatchObject({ state: 'update', fileChoices: { token: expect.any(String), files: [{ path, keep: true, replace: true }] } })
+  const token = plan?.fileChoices?.token ?? ''
+  expect(registrationChoiceImages(game, asset, path, token)).toEqual({
+    game: 'data:image/png;base64,' + broken.toString('base64'),
+    maker: 'data:image/png;base64,' + makerPng.toString('base64')
+  })
+  expect(registrationChoiceImages(game, asset, 'walls.png', token)).toBeNull()
+  expect(registrationChoiceImages(game, asset, path, 'stale')).toBeNull()
+  expect(register(JSON.stringify({ token, files: { [path]: 'keep' } }))).toMatchObject({ ok: false, message: expect.stringContaining('PNG') })
+  expect(readFileSync(installed(path))).toEqual(broken)
+  const result = register(JSON.stringify({ token, files: { [path]: 'replace' } }))
   if (!result.ok || !result.backups) throw new Error('Expected a wall backup')
   expect(readFileSync(join(game, result.backups[0].backup))).toEqual(broken)
   expect(readFileSync(installed(path))).toEqual(makerPng)

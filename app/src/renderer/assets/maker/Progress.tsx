@@ -173,7 +173,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     : onlyEditorChoices ? '옛 편집본 보관하고 새 편집본으로 바꾸기' : '게임 파일 보관하고 새 파일로 바꾸기'
   const keepChoiceLabel = onlyPictureChoices ? '게임 그림 그대로 두기(새 그림은 넣지 않음)'
     : onlyEditorChoices ? '게임 편집본 그대로 두기' : '선택한 게임 파일 그대로 두기(새 버전은 넣지 않음)'
-  const pictureApproval = registration?.approval ?? registration?.keepApproval
+  const pictureApproval = fileChoices?.token ?? registration?.approval ?? registration?.keepApproval
   const registrationLabel = registered ? '게임에 넣은 에셋 보기' : registration?.state === 'migrate' ? '등록 기록 이전'
     : registration?.state === 'repair' ? '누락 파일 복구'
       : registration?.state === 'update'
@@ -926,7 +926,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
               <AsepriteButton gameId={gameId} name={view.char} source="registered" motion={file.path.slice(0, -9)} label="게임 편집본을 Aseprite로 열기" />
               <AsepriteButton gameId={gameId} name={view.char} source="maker" label="제작 편집본을 Aseprite로 열기" />
             </>}
-            {pictureApproval && choicePaths?.includes(file.path) && file.path.endsWith('.png') &&
+            {pictureApproval && file.path.endsWith('.png') && (choicePaths?.includes(file.path) ||
+              (view.spec.kind === 'wall' && fileChoices?.files.some(choice => choice.path === file.path && choice.keep))) &&
               <RegistrationPictures key={JSON.stringify([gameId, view.char, file.path, pictureApproval])}
                 gameId={gameId} char={view.char} path={file.path} approval={pictureApproval} />}
           </li>)}</ul>}

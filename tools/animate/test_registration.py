@@ -88,6 +88,16 @@ class RegistrationTests(unittest.TestCase):
                 (maker / "registered-v2.json").write_text(
                     json.dumps({**paired, "retainedFileHashes": {path: hashes}}))
                 self.assertEqual(made_spec(self.folder, "hero"), (maker, {"name": "hero"}) if valid else (None, None))
+        for path, preserved, valid in (
+            ("map-preview.png", ["map-preview.png"], True),
+            ("map-preview.png", [], False),
+            ("pictures/unknown.png", ["pictures/unknown.png"], False),
+        ):
+            with self.subTest(path=path, preserved=preserved):
+                record = {**paired, "preservedLegacyPaths": preserved,
+                          "retainedFileHashes": {path: {"maker": "2" * 64, "game": "3" * 64}}}
+                (maker / "registered-v2.json").write_text(json.dumps(record))
+                self.assertEqual(made_spec(self.folder, "hero"), (maker, {"name": "hero"}) if valid else (None, None))
         (maker / "registered-v2.json").write_text(json.dumps(v2))
         journal = self.tmp / ".workbench/registration/registration1/transaction1/journal"
         journal.parent.mkdir(parents=True)

@@ -269,8 +269,10 @@ export function registrationChoiceImages(game: string, char: string, path: strin
   const view = getMake(createMakeStore(game), char, new Date().toISOString())
   if (!view) return null
   const preview = registrationPreview(game, char, view)
-  if (!preview || !(preview.approval === approval || preview.keepApproval === approval) ||
-      !preview.choicePaths?.includes(path)) return null
+  if (!preview) return null
+  const bulkChoice = (preview.approval === approval || preview.keepApproval === approval) && preview.choicePaths?.includes(path)
+  const fileChoice = preview.fileChoices?.token === approval && preview.fileChoices.files.some(file => file.path === path)
+  if (!bulkChoice && !fileChoice) return null
   const current = registrationBytes(game, preview.dir + '/' + path)
   const next = registrationBytes(game, view.dir + '/' + path)
   if (!current || !next) return null

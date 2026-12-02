@@ -169,10 +169,15 @@ def _valid_retained_files(record):
     pairs = record["retainedFileHashes"]
     if not isinstance(pairs, dict):
         return False
+    preserved = record.get("preservedLegacyPaths")
     for path, pair in pairs.items():
         file = record["files"].get(path)
-        if (not file or file["state"] != "active"
-                or not _registration_choice_path(record["kind"], record.get("asset"), path, file["role"])
+        owned = (file and file["state"] == "active"
+                 and _registration_choice_path(record["kind"], record.get("asset"), path, file["role"]))
+        preserved_map_output = (not file and record["kind"] == "map"
+                                and path in ("map.json", "map-preview.png", "map-ground.png")
+                                and isinstance(preserved, list) and path in preserved)
+        if ((not owned and not preserved_map_output)
                 or not isinstance(pair, dict) or pair.keys() != {"maker", "game"}
                 or not all(isinstance(h, str) and re.fullmatch(r"[0-9a-f]{64}", h) for h in pair.values())):
             return False

@@ -732,6 +732,8 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         motions } satisfies Omit<AssetManifest, 'motions'> & { motions: Record<string, unknown> }
       for (const path of posePaths(manifest)) {
         if (!sources.has(path)) throw new Error(`선택 자세의 원본이 없습니다: ${path}`)
+        const conflict = kind === 'wall' && referenceMotionConflict(game, maker, dir, path, motionPaths)
+        if (conflict) throw new Error(conflict)
       }
       for (const path of sources.keys()) add(path, null)
       write('asset.json', null, registrationJsonBytes(manifest))
@@ -848,7 +850,9 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       const retained = new Set<string>()
       const eligiblePaths = new Set<string>()
       const pairPaths = new Set<string>()
-      const legacyWallPaths = new Set<string>()
+      const retiredEditors = new Set<string>()
+      const legacyMapOutputs = new Set<string>()
+      const isPreservedMapOutput = (path: string) => kind === 'map' && !legacyMap && unresolved.has(path) && safeOutput(path)
       for (const file of comparison.files) {
         const { path, next, current, installed } = file
         const owned = previous.files[path]
@@ -860,13 +864,22 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         if (eligible) eligiblePaths.add(path)
         const wallPair = isWallPng(path) && Object.hasOwn(retainedGameHashes, path)
         const pair = pairs[path]
+        if (role === 'editor' && file.state === 'preserve' && (pair || Object.hasOwn(retainedHashes, path))) {
+          retiredEditors.add(path)
+          continue
+        }
+        if (!owned && isPreservedMapOutput(path) && next !== null) {
+          legacyMapOutputs.add(path)
+          if (pair && current === pair.game && next === pair.maker) retained.add(path)
+          else if (pair) pairPaths.add(path)
+          continue
+        }
         if (eligible && pair) {
           if (next === pair.maker && current === pair.game) retained.add(path)
           else pairPaths.add(path)
         } else if (eligible && wallPair) {
           if (next === retainedHashes[path] && current === retainedGameHashes[path]) retained.add(path)
-          else if (next === null || current === null || (next === current && current !== installed)) pairPaths.add(path)
-          else legacyWallPaths.add(path)
+          else pairPaths.add(path)
         } else if (eligible && (
           (Object.hasOwn(retainedHashes, path) && !wallPair) ||
           (next !== null && current === next && installed !== current) ||
@@ -881,11 +894,16 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           if (role === 'part' || role === 'layer') pairPaths.add(path)
         }
       }
+      for (const { path, current } of unusedPictures) {
+        if (current !== null) pairPaths.add(path)
+      }
+      if (pairPaths.size) for (const path of legacyMapOutputs) {
+        if (!retained.has(path)) pairPaths.add(path)
+      }
       const unchangedLegacy = new Set(comparison.files.filter(file => usesOutputChoices && unresolved.has(file.path) &&
         file.state === 'unmanaged' && file.current !== null && file.current === file.next).map(file => file.path))
       const choices = new Set(comparison.files.filter(file => {
         if (!usesOutputChoices || !safeOutput(file.path) || retained.has(file.path) || pairPaths.has(file.path)) return false
-        if (legacyWallPaths.has(file.path)) return true
         if (file.state === 'unmanaged') return unresolved.has(file.path) && !unchangedLegacy.has(file.path)
         if (file.state !== 'game-changed' || file.next === null || file.next === file.current) return false
         if (returningParts.has(file.path)) return true
@@ -914,6 +932,8 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         if (!bytes || sha256(bytes) !== file.installed) {
           if (optionalPose) continue
           if (pose && file.next !== null && file.next !== file.installed) {
+            const conflict = referenceMotionConflict(game, maker, dir, file.path, motionPaths)
+            if (conflict) throw new Error(conflict)
             poseReplacements.add(file.path)
             continue
           }
@@ -925,6 +945,8 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
             if (optionalPose) continue
             throw error
           }
+          const conflict = referenceMotionConflict(game, maker, dir, file.path, motionPaths)
+          if (conflict) throw new Error(conflict)
         }
         checked.set(restored, file.installed)
         write(file.path, null, bytes)
@@ -950,17 +972,72 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         showMissingCharacterPoses()
         return finish()
       }
+      const retirementDetail = (file: FileComparison) => file.current === null ? '등록 기록에서 제거' : '게임 파일 보존 · 등록 관리 종료'
+      const nextFrameSettings = (motion: string, frames: Record<string, unknown>, image: { width: number; height: number },
+        replacing: boolean, fields: RegistrationField[]) => {
+        const values = autoValues(image)
+        const stillAutomatic = fields.length === AUTO_FRAME_FIELDS.length && fields.every(field => frames[field.field] === field.value)
+        let resizing = false
+        if (replacing) {
+          const path = dir + '/' + motion + '.png'
+          try {
+            const oldImage = readImage(registrationBytes(game, path), path)
+            resizing = oldImage.width !== image.width || oldImage.height !== image.height
+          } catch {
+            // An unreadable game PNG can still be backed up and replaced.
+            try { validateFrames(motion, frames, image, layoutPath) }
+            catch { resizing = true }
+          }
+        }
+        return { values, stillAutomatic, frames: stillAutomatic || resizing ? { ...frames, ...values } : frames }
+      }
+      const reviewedWrites = new Set<string>()
       let decisions: Record<string, FileDecision> = {}
       if (pairPaths.size) {
         const files = comparison.files.filter(file => pairPaths.has(file.path) || choices.has(file.path)).map(file => {
           const removes = unusedPictures.has(file)
-          return { path: file.path, keep: file.current !== null && file.next !== null,
+          return { path: file.path, keep: file.current !== null && (file.next !== null || removes),
             replace: file.next !== null || removes || heldParts.has(file.path), ...(removes ? { removes: true as const } : {}) }
         })
+        const fileChoices = new Map(files.map(file => [file.path, file]))
+        preview.files = comparison.files.map(file => {
+          const { path } = file
+          const selection = fileChoices.get(path)
+          if (selection) {
+            const action = selection.removes ? '보관 후 삭제' : file.current === null ? '제작본 추가' : '보관 후 교체'
+            return { path, detail: selection.keep ? `게임 파일 유지 또는 ${action}` : action }
+          }
+          if (unusedPictures.has(file) || retiredEditors.has(path)) return { path, detail: retirementDetail(file) }
+          if (retained.has(path)) return { path, detail: '게임 파일 보존' }
+          if (poseReplacements.has(path)) {
+            reviewedWrites.add(path)
+            return { path, detail: '누락된 선택 자세를 새 그림으로 교체' }
+          }
+          if (file.state === 'missing' && !usesOutputChoices) {
+            reviewedWrites.add(path)
+            return { path, detail: '마지막 설치본으로 복구' }
+          }
+          if (file.state === 'replace' || (file.state === 'add' && !(legacyMap && unresolved.has(path)))) reviewedWrites.add(path)
+          return { path, detail: detail[file.state] }
+        })
+        const frameUpdates = [...images].flatMap(([motion, image]) => {
+          const path = motion + '.png'
+          const replacing = fileChoices.get(path)?.replace === true
+          const frames = targetMotions?.[motion]
+          if ((!replacing && !reviewedWrites.has(path)) || !isRecord(frames)) return []
+          const existing = record.assetJsonFields.filter(field => field.motion === motion)
+          const fields = usesOutputChoices && replacing && !existing.length
+            ? automaticFrameFields(game, maker, dir, [path], readMakerManifest) : existing
+          const next = nextFrameSettings(motion, frames, image, usesOutputChoices && replacing, fields).frames
+          return AUTO_FRAME_FIELDS.some(field => frames[field] !== next[field]) ? [path] : []
+        })
+        if (frameUpdates.length) {
+          reviewedWrites.add('asset.json')
+          preview.files.push({ path: 'asset.json', detail: `PNG 반영 시 프레임 설정 갱신 · ${frameUpdates.join(', ')}` })
+        }
         const token = sha256(registrationJsonBytes([maker, dir, settingsHash, statusHash, previousHash,
-          [...checked], comparison.files, files]))
+          [...checked], comparison.files, files, preview.files]))
         preview.fileChoices = { token, files }
-        preview.files = comparison.files.map(file => ({ path: file.path, detail: detail[file.state] }))
         const approved = approvedFileChoices(approval, preview.fileChoices)
         if (!approved) return { preview: { ...preview, state: 'update', reason: '경로마다 게임 파일을 유지할지 고른 뒤 승인하세요.' } }
         selectedFiles = true
@@ -968,8 +1045,8 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       } else if (choices.size) {
         preview.choicePaths = [...choices]
       }
-      const replacements = new Set(comparison.files.filter(file => file.state === 'unmanaged' && unresolved.has(file.path) &&
-        kind === 'map' && !legacyMap && safeOutput(file.path)).map(file => file.path))
+      const replacements = new Set(comparison.files.filter(file => file.state === 'unmanaged' && legacyMapOutputs.has(file.path) &&
+        !retained.has(file.path) && !pairPaths.has(file.path)).map(file => file.path))
       const adoptions = applyFileChoices(comparison.files, decisions, pairPaths, retained, pairs, replacements)
       for (const path of pairPaths) {
         delete retainedHashes[path]
@@ -1016,8 +1093,8 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         }
       }
       adopting = adoptions.size > 0
-      preview.files = comparison.files.map(file => ({ path: file.path, detail: unusedPictures.has(file)
-        ? file.current !== null && file.current !== file.installed ? detail['game-changed'] : file.current === null ? '등록 기록에서 제거' : '삭제'
+      preview.files = comparison.files.map(file => ({ path: file.path, detail: retiredEditors.has(file.path) ? retirementDetail(file)
+        : unusedPictures.has(file) ? decisions[file.path] === 'replace' ? '게임 파일 보관 후 삭제' : retirementDetail(file)
         : adoptions.has(file.path) ? '게임 파일과 새 제작본 일치 · 기록에 인수'
         : replacements.has(file.path) ? '게임 파일 보관 후 교체'
           : file === lastGround ? '게임에서 수정한 바닥 PNG 보존'
@@ -1030,7 +1107,6 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         if (file.state === 'reference-conflict') checkSharedPath(file.path)
       }
       const gameChanges = comparison.files.filter(file =>
-        (unusedPictures.has(file) && !pairPaths.has(file.path) && file.current !== null && file.current !== file.installed) ||
         (file.state === 'game-changed' && !adoptions.has(file.path) && file !== lastGround &&
           !retained.has(file.path) && !replacements.has(file.path)))
       const conflicts = comparison.files.filter(file =>
@@ -1038,14 +1114,16 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           !retained.has(file.path) && !unchangedLegacy.has(file.path) && !(legacyMap && file.state === 'unmanaged' && unresolved.has(file.path))) ||
         (file.state === 'missing' && file.next !== file.installed && !poseReplacements.has(file.path) && !replacements.has(file.path) &&
           !writes.some(write => write.path === file.path)) || (gameChanges.includes(file) && file.next !== file.installed))
-      if (kind === 'map' && gameChanges.some(file => file.next !== null || unusedPictures.has(file))) {
+      if (kind === 'map' && gameChanges.some(file => file.next !== null)) {
         throw new Error(gameChanges.map(file => `${detail['game-changed']}: ${dir}/${file.path}`).join('\n'))
       }
       if (conflicts.length) throw new Error(conflicts.map(file => `${detail[file.state]}: ${dir}/${file.path}`).join('\n'))
       for (const file of comparison.files) {
         if (!writes.some(write => write.path === file.path)) checked.set(dir + '/' + file.path, file.current)
         if (adoptions.has(file.path) && file.current !== null) {
-          record.files[file.path] = { ...record.files[file.path], sha256: file.current }
+          const owned = record.files[file.path]
+          record.files[file.path] = owned ? { ...owned, sha256: file.current } : { ...sources.get(file.path)!.file, origin: 'adopted' }
+          unresolved.delete(file.path)
           delete retainedHashes[file.path]
           delete retainedGameHashes[file.path]
         }
@@ -1061,12 +1139,20 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         }
       }
       if (preview.state !== 'repair') {
-        for (const { path, current } of unusedPictures) {
-          if (retained.has(path)) continue
-          if (current !== null) write(path, current, null)
+        for (const path of retiredEditors) {
           delete record.files[path]
+          delete pairs[path]
           delete retainedHashes[path]
-          delete retainedGameHashes[path]
+        }
+        for (const { path, current } of unusedPictures) {
+          if (current !== null && decisions[path] === 'replace') {
+            write(path, current, null)
+            record.preservedBackups ??= []
+            record.preservedBackups.push({ path, transactionId: record.transactionId, index: writes.length - 1 })
+          }
+          delete record.files[path]
+          delete pairs[path]
+          delete retainedHashes[path]
           removedPictures = true
         }
         for (const file of comparison.files) {
@@ -1099,7 +1185,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       const changedMotions: Record<string, unknown> = {}
       const frameChanges: string[] = []
       const choosingKeep = selectedFiles || (choice === 'keep' && choices.size > 0)
-      const publishing = writes.length > 0 || adopting || choosingKeep || changedPartState || removedPictures
+      const publishing = writes.length > 0 || adopting || choosingKeep || changedPartState || removedPictures || retiredEditors.size > 0
       if (partsCharacter && publishing) validatePublishedRig()
       const keptOutputs = comparison.files.filter(file => retained.has(file.path) || (publishing && gameChanges.includes(file)))
       if (spec.kind === 'tileset' || spec.kind === 'wall') {
@@ -1162,22 +1248,9 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           frameFields = automaticFrameFields(game, maker, dir, [path], readMakerManifest)
           record.assetJsonFields.push(...frameFields)
         }
-        const stillAutomatic = frameFields.length === AUTO_FRAME_FIELDS.length && frameFields.every(field => frames[field.field] === field.value)
-        const values = autoValues(image)
+        const { values, stillAutomatic, frames: nextFrames } =
+          nextFrameSettings(motion, frames, image, installing && replacedPicture, frameFields)
         if (installing) {
-          let resizing = false
-          if (replacedPicture) {
-            const existingBytes = registrationBytes(game, dir + '/' + path)
-            try {
-              const oldImage = readImage(existingBytes, dir + '/' + path)
-              resizing = oldImage.width !== image.width || oldImage.height !== image.height
-            } catch {
-              // An unreadable game PNG can still be backed up and replaced.
-              try { validateFrames(motion, frames, image, layoutPath) }
-              catch { resizing = true }
-            }
-          }
-          const nextFrames = stillAutomatic || resizing ? { ...frames, ...values } : frames
           validateFrames(motion, nextFrames, image, layoutPath)
           if (AUTO_FRAME_FIELDS.some(field => frames[field] !== nextFrames[field])) {
             changedMotions[motion] = nextFrames
@@ -1208,6 +1281,12 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       if (Object.keys(changedMotions).length) {
         write('asset.json', checked.get(layoutPath)!, registrationJsonBytes({ ...targetLayout, motions: { ...targetMotions, ...changedMotions } }))
         preview.files.push({ path: 'asset.json', detail: `${changesManualFrames ? '프레임 설정 변경' : '자동 프레임 설정 갱신'} · ${frameChanges.join(', ')}` })
+      }
+      if (selectedFiles) for (const { path, bytes } of writes) {
+        const selection = preview.fileChoices!.files.find(file => file.path === path)
+        const allowed = selection ? decisions[path] === 'replace' && (bytes === null) === !!selection.removes
+          : bytes !== null && reviewedWrites.has(path)
+        if (!allowed) throw new Error(`등록 미리보기에 없는 파일 변경입니다. 다시 확인하세요: ${dir}/${path}`)
       }
       if (preview.state !== 'repair') {
         if (writes.length === 0 && gameChanges.length && !choosingKeep) {

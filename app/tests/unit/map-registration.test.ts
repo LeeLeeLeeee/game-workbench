@@ -607,6 +607,69 @@ room('keeps an edited map while publishing a compatible new ground', () => {
   expect(readFileSync(join(game, dest, 'map-ground.png'))).toEqual(newGround)
 })
 
+room.each(['keep', 'replace'] as const)('requires a separate decision to %s the legacy preview PNG', choice => {
+  const game = fixture()
+  editStatus(game, final => { final.outputs = final.outputs.filter(file => file.file !== 'map-preview.png') })
+  expect(registerMake(game, asset, { approval: registration(game)?.approval })).toEqual({ ok: true })
+  expect(record(game)?.preservedLegacyPaths).toEqual(['map-preview.png'])
+  revise(game)
+  const map: MapV2 = JSON.parse(readFileSync(join(game, maker, 'map.json'), 'utf8'))
+  writeFileSync(join(game, dest, 'map.json'), JSON.stringify({ ...map, seed: map.seed + 1 }))
+  const before = snapshot(game)
+  const preview = registration(game)
+  expect(registerMake(game, asset, { approval: chooseFiles(preview, { 'map.json': 'keep' }) }).ok).toBe(false)
+  expect(snapshot(game)).toEqual(before)
+  expect(preview?.fileChoices?.files).toContainEqual({ path: 'map-preview.png', keep: true, replace: true })
+  const result = registerMake(game, asset, {
+    approval: chooseFiles(preview, { 'map.json': 'keep', 'map-preview.png': choice })
+  })
+  expect(result.ok).toBe(true)
+  expect(snapshot(game)[dest + '/map.json']).toBe(before[dest + '/map.json'])
+  expect(snapshot(game)[dest + '/map-preview.png']).toBe(choice === 'keep' ? before[dest + '/map-preview.png']
+    : readFileSync(join(game, maker, 'map-preview.png'), 'base64'))
+  expect(record(game)?.preservedLegacyPaths).toEqual(choice === 'keep' ? ['map-preview.png'] : undefined)
+  expect(registration(game)?.state).toBe('current')
+})
+
+room.each(['keep', 'replace'] as const)('requires a separate decision to %s an unused room picture', choice => {
+  const game = fixture()
+  cpSync(resolve('../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
+  migrate(game)
+  revise(game)
+  const picture = 'pictures/old-sign.png'
+  const source = join(game, maker, '05-map', picture)
+  mkdirSync(join(game, maker, '05-map/pictures'), { recursive: true })
+  writeFileSync(source, PNG.sync.write(new PNG({ width: 8, height: 8 })))
+  const mapPath = join(game, maker, 'map.json')
+  const placementPath = join(game, maker, '05-map/placement.json')
+  const map: MapV2 = JSON.parse(readFileSync(mapPath, 'utf8'))
+  const pictures = [{ id: 'old-sign', file: picture, at: [0, 0], layer: 'front', order: 0 }]
+  writeFileSync(mapPath, JSON.stringify({ ...map, pictures }))
+  writeFileSync(placementPath, JSON.stringify({ ...map, pictures }))
+  expect(registerMake(game, asset)).toEqual({ ok: true })
+  expect(record(game)?.files[picture]).toBeDefined()
+
+  writeFileSync(mapPath, JSON.stringify({ ...map, pictures: [] }))
+  writeFileSync(placementPath, JSON.stringify({ ...map, pictures: [] }))
+  writeFileSync(join(game, dest, 'map.json'), JSON.stringify({ ...map, pictures: [], seed: map.seed + 1 }))
+  const before = snapshot(game)
+  const preview = registration(game)
+  expect(registerMake(game, asset, { approval: chooseFiles(preview, { 'map.json': 'keep' }) }).ok).toBe(false)
+  expect(snapshot(game)).toEqual(before)
+  expect(preview?.files).toContainEqual({ path: picture, detail: expect.stringContaining('삭제') })
+  expect(preview?.fileChoices?.files).toContainEqual({ path: picture, keep: true, replace: true, removes: true })
+  const result = registerMake(game, asset, { approval: chooseFiles(preview, { 'map.json': 'keep', [picture]: choice }) })
+  if (!result.ok) throw new Error(result.message)
+  if (choice === 'replace') {
+    const backup = result.backups?.find(file => file.path === picture)
+    if (!backup) throw new Error('Expected a backup for the removed picture')
+    expect(readFileSync(join(game, backup.backup), 'base64')).toBe(before[dest + '/' + picture])
+  }
+  expect(snapshot(game)[dest + '/map.json']).toBe(before[dest + '/map.json'])
+  expect(snapshot(game)[dest + '/' + picture]).toBe(choice === 'keep' ? before[dest + '/' + picture] : undefined)
+  expect(record(game)?.files[picture]).toBeUndefined()
+})
+
 room.each(['preview size', 'missing picture'] as const)('rejects a retained map with %s before writing', problem => {
   const game = fixture()
   migrate(game)

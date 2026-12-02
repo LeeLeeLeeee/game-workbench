@@ -2184,20 +2184,27 @@ it.each(['before-commit', 'after-commit'] as const)('recovers room picture remov
   const edited = PNG.sync.write(image)
   writeFileSync(gameFile, edited)
   expect(publishRoom(game, name, openRoom(game, name).revision)).toMatchObject({
-    ok: false, message: expect.stringContaining('게임에서 변경'),
-    registration: { files: expect.arrayContaining([{ path: removed.file, detail: '게임에서 변경' }]) }
+    ok: false,
+    registration: { fileChoices: { files: [{ path: removed.file, keep: true, replace: true, removes: true }] } }
   })
   expect(readFileSync(gameFile)).toEqual(edited)
   expect(readFileSync(gameMap)).toEqual(firstMap)
   expect(readFileSync(recordPath)).toEqual(firstRecord)
 
   writeFileSync(gameFile, bytes)
+  const approveRemoval = () => {
+    const prepared = publishRoom(game, name, openRoom(game, name).revision)
+    if (prepared.ok || !prepared.revision || !prepared.registration?.fileChoices) throw new Error(JSON.stringify(prepared))
+    const token = JSON.stringify({ token: prepared.registration.fileChoices.token, files: { [removed.file]: 'replace' } })
+    return { revision: prepared.revision, approval: { phase: 'prepared' as const, token } }
+  }
+  const { revision, approval } = approveRemoval()
   const interrupt = vi.spyOn(transfer, 'registerMake').mockImplementationOnce((game, name, options) =>
     registerMake(game, name, { ...options, checkpoint: point => {
       if (point === checkpoint) throw new Error('interrupted removal')
     } }))
   try {
-    expect(publishRoom(game, name, openRoom(game, name).revision)).toMatchObject({ ok: false, message: 'interrupted removal' })
+    expect(publishRoom(game, name, revision, undefined, approval)).toMatchObject({ ok: false, message: 'interrupted removal' })
   } finally {
     interrupt.mockRestore()
   }
@@ -2207,7 +2214,8 @@ it.each(['before-commit', 'after-commit'] as const)('recovers room picture remov
     expect(readFileSync(gameFile)).toEqual(bytes)
     expect(readFileSync(gameMap)).toEqual(firstMap)
     expect(readFileSync(recordPath)).toEqual(firstRecord)
-    expect(publishRoom(game, name, openRoom(game, name).revision)).toMatchObject({ ok: true, room: { inGame: true } })
+    const retry = approveRemoval()
+    expect(publishRoom(game, name, retry.revision, undefined, retry.approval)).toMatchObject({ ok: true, room: { inGame: true } })
   }
   expect(existsSync(gameFile)).toBe(false)
   expect(readFileSync(join(registered, retained.picture.file))).toEqual(bytes)

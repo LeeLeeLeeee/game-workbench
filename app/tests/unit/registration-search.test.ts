@@ -63,6 +63,23 @@ registration('finds an asset under another parent and links only at the global c
   expect(readFileSync(join(game, to, 'tiles.png'))).toEqual(placed)
 })
 
+it.skipIf(process.platform !== 'darwin' || skipUnlessRegistrationGames('ink-archive'))(
+  'links a decomposed Hangul registration path on macOS to the composed setting', async () => {
+    fixture()
+    const root = '그림'
+    const decomposed = root.normalize('NFD')
+    const to = root + '/' + char
+    move(decomposed + '/' + char)
+    expect(readdirSync(game)).toContain(decomposed)
+    writeSettings(game, { ...readSettings(game), characterDir: root })
+    const { searchRegistration, linkRegistration } = await import('../../src/main/assets/registrationSearch')
+    const found = await searchRegistration(game, char, 'start')
+    expect(found).toMatchObject({ state: 'link', found: [decomposed + '/' + char], expected: to })
+    expect(linkRegistration(game, char, found.approval)).toEqual({ ok: true })
+    expect(JSON.parse(readFileSync(join(game, record), 'utf8')).dir).toBe(to)
+  }
+)
+
 registration('continues a bounded scan, ignores excluded trees and symlinks, and can cancel', async () => {
   fixture()
   const bytes = readFileSync(join(game, old, marker))

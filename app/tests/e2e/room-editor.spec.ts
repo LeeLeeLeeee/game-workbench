@@ -617,6 +617,50 @@ test('keeps or backs up a room map edited in the game before republishing', asyn
   expect(readFileSync(join(game, backup), 'utf8')).toBe(editedAgain)
 })
 
+test('requires approval for the path of a room picture before deleting it from the game', async () => {
+  copyWallRoom(appDir, game, true)
+  const name = 'room_with_removed_picture'
+  expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
+  const draft = placementPath(game, name)
+  const picture = 'pictures/old-sign.png'
+  const bytes = PNG.sync.write(new PNG({ width: 8, height: 8 }))
+  mkdirSync(join(draft, '../pictures'), { recursive: true })
+  writeFileSync(join(draft, '..', picture), bytes)
+  const placement = readPlacement(game, name)
+  writeFileSync(draft, JSON.stringify({ ...placement, pictures: [{ id: 'old-sign', file: picture, at: [0, 0], layer: 'front', order: 0 }] }))
+  expect(publishRoom(game, name, openRoom(game, name).revision)).toMatchObject({ ok: true })
+
+  writeFileSync(draft, JSON.stringify(placement))
+  const installed = registeredRoomPath(game, name)
+  const mapPath = join(installed, 'map.json')
+  const external = JSON.parse(readFileSync(mapPath, 'utf8')) as EditableMap
+  external.exits.push({ id: 'external_door', cell: [4, 4] })
+  writeFileSync(mapPath, JSON.stringify({ ...external, pictures: [] }))
+  const mapBefore = readFileSync(mapPath)
+  await restart()
+  await card('make', name).or(card('registered', name)).click()
+  const roomTab = page.getByRole('tab', { name: '방 편집', exact: true })
+  await expect(roomTab.or(roomCanvas()).first()).toBeVisible()
+  if (await roomTab.isVisible()) await roomTab.click()
+  await republish().click()
+  await republishDialog().getByRole('button', { name: '확인하고 다시 넣기' }).click()
+
+  const preview = room().getByRole('region', { name: '등록 미리보기' })
+  await expect(preview).toContainText(picture + ' · 게임 파일 유지 또는 보관 후 삭제')
+  const approve = preview.getByRole('button', { name: '선택대로 게임에 다시 넣기', exact: true })
+  await preview.getByRole('combobox', { name: 'map.json', exact: true }).selectOption('keep')
+  await expect(approve).toBeDisabled()
+  expect(readFileSync(join(installed, picture))).toEqual(bytes)
+  await preview.getByRole('combobox', { name: picture, exact: true }).selectOption({ label: '게임 파일 보관 후 삭제' })
+  await approve.click()
+  const backups = room().getByRole('region', { name: '게임 원본 보관본' })
+  await expect(backups.getByRole('button', { name: picture + ' 보관본 열기', exact: true })).toBeVisible()
+  expect(readFileSync(mapPath)).toEqual(mapBefore)
+  expect(existsSync(join(installed, picture))).toBe(false)
+  const backup = await backups.locator('code').filter({ hasText: /^\.workbench\// }).innerText()
+  expect(readFileSync(join(game, backup))).toEqual(bytes)
+})
+
 test('keeps a game map and replaces its finished ground picture from Todo', async () => {
   copyWallRoom(appDir, game, true)
   const name = 'room_for_todo'

@@ -133,6 +133,7 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
     }
     paths.add(key)
   }
+  const preservedPaths = new Set<string>()
   if (raw.preservedLegacyPaths !== undefined) {
     if (!Array.isArray(raw.preservedLegacyPaths)) throw new Error('보존한 등록 경로를 읽을 수 없습니다.')
     const outputs = raw.kind === 'map' ? mapRootOutputs : staticKindOutputs(raw.kind, asset)
@@ -141,6 +142,7 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
         throw new Error(`보존한 등록 경로를 읽을 수 없습니다: ${path}`)
       }
       paths.add(path)
+      preservedPaths.add(path)
     }
   }
   if (raw.preservedBackups !== undefined) {
@@ -155,8 +157,9 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
   if (raw.retainedFileHashes !== undefined && (!isRecord(raw.retainedFileHashes) ||
       Object.entries(raw.retainedFileHashes).some(([path, pair]) => {
         const file = Object.hasOwn(files, path) ? files[path] : undefined
-        return !isRecord(file) || !registrationChoicePath(raw.kind, asset, path, file.role) ||
-          file.state !== 'active' || !isRecord(pair) || Object.keys(pair).length !== 2 ||
+        const owned = isRecord(file) && file.state === 'active' && registrationChoicePath(raw.kind, asset, path, file.role)
+        const preservedMapOutput = !file && raw.kind === 'map' && preservedPaths.has(path)
+        return (!owned && !preservedMapOutput) || !isRecord(pair) || Object.keys(pair).length !== 2 ||
           !validHash(pair.maker) || !validHash(pair.game)
       }))) throw new Error('게임 파일의 제작본·게임본 유지 기록을 읽을 수 없습니다.')
   if (raw.retainedMakerHashes !== undefined) {

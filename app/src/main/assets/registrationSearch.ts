@@ -36,6 +36,17 @@ function position(game: string, asset: string) {
 
 type SearchPosition = ReturnType<typeof position>
 const signature = (stat: Stats) => [stat.dev, stat.ino, stat.mtimeMs, stat.ctimeMs].join(':')
+
+function sameConfiguredDirectory(game: string, found: string, configured: string) {
+  if (found === configured) return true
+  if (found.normalize('NFC') !== configured.normalize('NFC')) return false
+  try {
+    const actual = registrationPath(game, found).stat
+    const expected = registrationPath(game, configured).stat
+    return !!actual?.isDirectory() && !!expected?.isDirectory() && actual.dev === expected.dev && actual.ino === expected.ino
+  } catch { return false }
+}
+
 const identity = (record: RegistrationV2, configured: string) => JSON.stringify([configured, record])
 type RemainingDirectory = { path: string; directory?: Awaited<ReturnType<typeof opendir>> }
 type Search = {
@@ -191,7 +202,7 @@ export async function searchRegistration(game: string, asset: string, action: Re
   let result: RegistrationSearchResult
   if (unread.length) result = { ...reporting, state: 'blocked', remaining: unread, message: '읽을 수 없는 위치가 있습니다. 확인한 뒤 다시 찾으세요.' }
   else if (found.length > 1) result = { ...reporting, state: 'blocked', message: '같은 표식이 여러 곳에 있습니다. 보관할 사본을 게임 폴더 밖으로 옮긴 뒤 다시 찾으세요.' }
-  else if (found.length === 1 && found[0] === expected && expected !== record.dir && !original.stat) {
+  else if (found.length === 1 && sameConfiguredDirectory(game, found[0], expected) && expected !== record.dir && !original.stat) {
     const hashes = new Map<string, string | null>()
     const changedPaths: string[] = []
     for (const [path, file] of Object.entries(record.files)) {
