@@ -10,8 +10,10 @@
 }
 .path-fields input[type='number'] { width: 100px; }
 .path-fields textarea { min-width: 230px; min-height: 48px; }
+.path-view-note { display: grid; gap: 4px; padding: 8px 10px; border-left: 3px solid currentColor; color: #eed08e; }
 .path-canvas-wrap { height: clamp(180px, 32vh, 360px); display: grid; place-items: center; background: #161c24; }
 .path-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.path-canvas[aria-disabled='true'] { cursor: not-allowed; }
 .path-canvas image { image-rendering: pixelated; }
 .path-baseline { stroke: #687181; stroke-width: 0.5; }
 .path-stroke { fill: none; stroke: #5fe9f3; stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }

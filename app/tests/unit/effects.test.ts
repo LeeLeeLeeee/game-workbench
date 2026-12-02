@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -237,6 +237,9 @@ it('exports the exact preview pixels and preserves the source through effect edi
     expect(result).toMatchObject({ ok: true })
     if (!result.ok) return
     const entry = readEffect(game, result.id)
+    const ordinaryEffectDir = join(game, 'assets/effects/ordinary')
+    mkdirSync(ordinaryEffectDir)
+    expect(statSync(join(game, entry.dir)).mode & 0o777).toBe(statSync(ordinaryEffectDir).mode & 0o777)
     const effect = entry.effect
     expect(effect).toMatchObject({
       version: 2, pathSource: { ...source, placement },

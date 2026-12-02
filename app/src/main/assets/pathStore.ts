@@ -3,7 +3,7 @@ import { linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync
 import { join } from 'node:path'
 import {
   normalizeMeaning, parsePath, parseSkillPathLink, pathGameView, pathValue, PATH_VIEW_NOTICE, type PathDraft, type PathListing, type PathRef, type PathResult,
-  type PathSnapshot, type SkillPathLink, type SkillPathLinkEdit, type SkillPathLinkEntry
+  type PathSaveBase, type PathSnapshot, type SkillPathLink, type SkillPathLinkEdit, type SkillPathLinkEntry
 } from '../../shared/paths'
 import { DEFAULT_GAME_MAKE } from '../../shared/maker/kinds'
 import { PLAY_ID } from '../../shared/validators'
@@ -11,7 +11,7 @@ import { createMakeStore } from '../maker/store'
 import { readSettings } from '../workbench'
 
 const FILE = /^v([1-9][0-9]*)\.json$/
-const STALE = '다른 창에서 새 판을 저장했습니다. 최신 판을 다시 열어 주세요.'
+const STALE = '저장하는 사이에 판 목록이 바뀌었습니다. 최신 판을 확인한 뒤 기준 판을 다시 열어 주세요.'
 
 const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === 'ENOENT'
 const message = (error: unknown): string => error instanceof Error ? error.message : String(error)
@@ -86,15 +86,19 @@ export function getPath(game: string, ref: PathRef): PathResult<PathSnapshot> {
   })
 }
 
-export function savePath(game: string, base: PathRef | null, draft: PathDraft): PathResult<PathSnapshot> {
+export function savePath(game: string, base: PathSaveBase | null, draft: PathDraft): PathResult<PathSnapshot> {
   return pathOperation(() => {
     const id = base?.id ?? `path-${randomUUID()}`
-    const revision = (base?.revision ?? 0) + 1
-    if (base && (!Number.isSafeInteger(base.revision) || base.revision < 1)) throw new Error('올바른 기준 판 번호가 필요합니다.')
+    const latest = base?.latestRevision ?? base?.revision ?? 0
+    const revision = latest + 1
+    if (base && (!Number.isSafeInteger(latest) || latest < base.revision)) throw new Error('올바른 최신 판 번호가 필요합니다.')
     const path = pathValue(parsePath({ ...draft, meaning: normalizeMeaning(draft.meaning), version: 1, id, revision, createdAt: new Date().toISOString() }))
-    const dir = pathFolder(game, [id], true)!
-    if (base && revisions(dir)[0] !== base.revision) throw new Error(STALE)
-    if (base) pathValue(getPath(game, base))
+    const previous = base && pathValue(getPath(game, base)).path
+    const dir = pathFolder(game, [id], !base)
+    if (!dir) throw new Error(STALE)
+    if (base && revisions(dir)[0] !== latest) throw new Error(STALE)
+    if (previous && JSON.stringify(previous) === JSON.stringify({ ...path, revision: previous.revision, createdAt: previous.createdAt }))
+      throw new Error('저장할 변경이 없습니다.')
     const bytes = JSON.stringify(path, null, 2) + '\n'
     const tmp = join(dir, `.${randomUUID()}.tmp`)
     try {

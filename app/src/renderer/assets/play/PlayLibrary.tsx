@@ -4,6 +4,7 @@ import type { CharacterListView, PlayAssetList } from '../../../shared/types'
 import { errorText } from '../../input'
 import { Button, Icon, Spinner } from '../../ui'
 import { AssetLibrary } from '../AssetLibrary'
+import { PathEditor } from './PathEditor'
 import { PlayNew } from './PlayNew'
 import { SkillTable } from './SkillTable'
 import { EffectSheet } from '../../skills/EffectSheet'
@@ -22,6 +23,7 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onFree 
   onFree: () => void
 }) {
   const [play, setPlay] = useState<PlayOpen | null>(initial)
+  const [drawing, setDrawing] = useState(false)
   const [plays, setPlays] = useState<PlayAssetList | null>(null)
   const [list, setList] = useState<CharacterListView | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -46,9 +48,13 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onFree 
   const back = (): void => setPlay(null)
   const open = (next: { kind: 'effect' | 'skill'; id: string }): void => { setPlay(next); void loadPlays() }
 
-  if (play === null) return <AssetLibrary notice={error} onOpenSettings={onOpenSettings} onNew={(kind) => setPlay({ kind, id: null })}
+  if (play === null) return <><AssetLibrary notice={error} onOpenSettings={onOpenSettings} onNew={(kind) => setPlay({ kind, id: null })}
+    onDrawPath={() => setDrawing(true)} drawingPath={drawing}
     plays={plays} onEffect={(id) => setPlay({ kind: 'effect', id })} onSkill={(id) => setPlay({ kind: 'skill', id })} onFree={onFree}
     skillTable={(skills, grouped) => <SkillTable gameId={gameId} skills={skills} grouped={grouped} effects={plays?.effects ?? []} characters={rows} onOpen={(id) => setPlay({ kind: 'skill', id })} onSaved={() => void loadPlays()} />} />
+    {drawing && <PathEditor gameId={gameId} characters={rows} initialCharacter="" initialAnchor="actorFeet"
+      onClose={() => setDrawing(false)} onExported={(id) => { setDrawing(false); open({ kind: 'effect', id }) }} />}
+  </>
   if (play.id === null) return <PlayNew gameId={gameId} kind={play.kind} characters={rows.filter(isCharacter)} onClose={back} onCreated={(id) => open({ kind: play.kind, id })} />
   if (!plays) return <main className="detail-col placeholder" role="status"><Spinner />불러오는 중…</main>
   const effect = play.kind === 'effect' ? plays.effects.find((entry) => entry.id === play.id) : undefined

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { deliveryOf, type Delivery } from '../../shared/arena'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, type FrameBox } from '../../shared/combat'
 import { DEFAULT_PATH_PLACEMENT, isSkillGuidePath, parsePlacement, PATH_VIEW_NOTICE, type SkillPathLink, type SkillPathLinkEntry } from '../../shared/paths'
-import { pathOption, PathPlacementFields, usePathGameView, usePathListing, usePathPose } from '../assets/play/PathEditor'
+import { pathOption, PATH_VIEW_LABEL, PathPlacementFields, usePathGameView, usePathListing, usePathPose } from '../assets/play/PathEditor'
 import { proposalBase, type StagingConditions } from '../../shared/experiments'
 import { bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillDeliveryConflict, skillIssues, STAGING_SPECS, withDelivery, type AttackBox, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
 import type { CharacterRow, CharacterView, ExperimentView, PlayAssetList, SkillEntry } from '../../shared/types'
@@ -746,7 +746,10 @@ function useSkillPathGuide(gameId: string, skillId: string, visible: boolean, ch
     const startValid = applied !== undefined && applied.startFrame < frames
     return <details className="tr-path-guide" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>경로 참고선{selected ? ` · ${selected.path.name} · ${selected.path.revision}판` : ''}</summary>
-      {!enabled ? <p className="caption">{viewProblem || (view === null ? '게임 시점을 확인하는 중입니다.' : PATH_VIEW_NOTICE)}</p> : <>
+      {!enabled ? <div className="path-view-note" role="status">
+        {view !== null && <strong>현재 게임 시점 · {PATH_VIEW_LABEL[view]}</strong>}
+        <span>{viewProblem || (view === null ? '게임 시점을 확인하는 중입니다.' : PATH_VIEW_NOTICE)}</span>
+      </div> : <>
         <div className="path-fields">
           <label>참고 경로 판<select value={selectedRef} disabled={busy} onChange={(e) => void choose(e.target.value)}>
             <option value="" disabled>경로 판 고르기</option>
@@ -770,6 +773,7 @@ function useSkillPathGuide(gameId: string, skillId: string, visible: boolean, ch
           <div className="path-actions">
             <label><input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} /> 경로 참고선 표시</label>
             <Button disabled={busy || !edit || waitingForHeight || !positioned?.ok || !startValid} onClick={() => void save()}>참고선 저장</Button>
+            {saved && !edit && <span className="caption" role="status">참고선을 저장했습니다.</span>}
           </div>
         </>}
       </>}
