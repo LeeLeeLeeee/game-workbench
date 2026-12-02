@@ -72,11 +72,15 @@ def fresh_draft(folder, restart, hint=""):
                          "자세가 바뀌는 수정 요청이면 --restart를 쓰세요.")
 
 
-def branch(spec, has_rig=False):
+def branch(spec, has_rig=False, has_user_poses=False):
     """Which way to make the motion. A two- or four-legged idle moves the registered original's own cells (hold,
     2026-11-21 E1). Any other motion of a character with a part rig is built from that rig (rig, 2026-11-21 golem
     attack: per-frame drawing hid the chest core, changed limb shapes and shimmered). The rest draw new poses (draw).
     The agent may take another way and writes why in plan.md."""
+    if has_user_poses:
+        if not has_rig:
+            raise ValueError("사용자가 잡은 자세를 쓰려면 부위 리그가 필요합니다.")
+        return {"branch": "rig", "why": "사용자가 잡은 자세(user-poses.json)를 부위 리그에 적용합니다."}
     if spec["motion"] == "idle" and spec.get("body") in ("biped", "quadruped"):
         return {"branch": "hold", "why": "두 발·네 발 대기: 등록 원본의 부위나 줄을 1~3칸 옮겨 만듭니다(clip.py hold)."}
     if has_rig:
@@ -326,7 +330,8 @@ def start(folder, spec):
     except ImportError as error:
         raise OSError(f"partrig 도구를 불러오지 못해 anim_* 손질을 쓸 수 없습니다: {error}") from error
     has_rig = (folder / "rig" / "rig.json").is_file()
-    route = branch(spec, has_rig) if selected is None else revision_branch(folder)
+    has_user_poses = (folder / "user-poses.json").is_file()
+    route = branch(spec, has_rig, has_user_poses) if selected is None or has_user_poses else revision_branch(folder)
     return {"limitMinutes": LIMIT_MINUTES, "aseprite": aseprite["route"], "partrig": "ok",
             "rig": has_rig, **route, **({"targetFrames": sorted(selected)} if selected is not None else {})}
 

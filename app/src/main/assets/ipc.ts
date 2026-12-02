@@ -38,7 +38,7 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   const thenAgent = async (gameId: string, asset: string, result: AnimationResult): Promise<AnimationResult> =>
     result.ok ? { ...result, autoRun: await agents.continueAfterDecision({ kind: 'animation', gameId, asset, id: result.id }) } : result
   handle('animationCreate', (gameId, asset, request) => thenAgent(gameId, asset, createAnimation(getGame(gameId).path, asset, request)))
-  handle('animationRetry', (gameId, asset, id, reason, targetFrames) => thenAgent(gameId, asset, retryAnimation(getGame(gameId).path, asset, id, reason, targetFrames)))
+  handle('animationRetry', (gameId, asset, id, reason, options) => thenAgent(gameId, asset, retryAnimation(getGame(gameId).path, asset, id, reason, options)))
   handle('animationPublish', async (gameId, asset, id): Promise<AnimationResult> => {
     const game = getGame(gameId).path
     const target = { kind: 'animation' as const, gameId, asset, id }

@@ -97,6 +97,24 @@ export interface AnimationRequest {
   route: 'sheet' | 'gif' // Keep legacy GIF requests readable; new requests use sheet.
 }
 
+export interface AnimationMarkupRef { frame: number; id: string; revision: number }
+
+export interface AnimationAttachments {
+  /** Saved revisions in the source request (create) or the request being retried. */
+  markup?: AnimationMarkupRef[]
+  userPoses?: Record<string, unknown>
+  path?: Record<string, unknown>
+}
+
+export interface AnimationCreateRequest extends AnimationRequest { attachments?: AnimationAttachments }
+export interface AnimationRetryOptions { targetFrames?: number[]; attachments?: AnimationAttachments }
+
+export interface AnimationAttachmentFiles {
+  markup?: AnimationMarkupRef[]
+  userPoses?: { sha256: string }
+  path?: { sha256: string }
+}
+
 export interface AnimationSpec extends AnimationRequest {
   version: 1
   id: string
@@ -108,6 +126,7 @@ export interface AnimationSpec extends AnimationRequest {
   frameHeight: number
   /** The only frames to revise, numbered from 1. Omitted for a whole motion. */
   targetFrames?: number[]
+  attachments?: AnimationAttachmentFiles
   /** The registered asset's part rig was copied to rig/ (clip.py pose can pose it), and its body. */
   rig?: boolean
   body?: BodyKind | null

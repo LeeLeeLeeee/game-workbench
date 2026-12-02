@@ -1,6 +1,6 @@
 import type { PathDraft, PathListing, PathPlacement, PathRef, PathResult, PathSnapshot, SkillPathLinkEdit, SkillPathLinkEntry } from '../paths'
 import type { AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget } from '../agents'
-import type { AnimationRequest, AnimationResult, AnimationReviewReference, AnimationView } from '../animation'
+import type { AnimationCreateRequest, AnimationResult, AnimationRetryOptions, AnimationReviewReference, AnimationView } from '../animation'
 import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
 import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
 import type { CleanupPick, CleanupResult, CleanupView } from '../cleanup'
@@ -85,8 +85,8 @@ export interface AssetsApi {
   animationGet(gameId: string, asset: string, id: string): Promise<AnimationView>
   animationScopeBaseline(gameId: string, asset: string, id: string): Promise<SpriteSheet | null>
   animationReviewReference(gameId: string, asset: string, id: string, frame: number): Promise<AnimationReviewReference>
-  animationCreate(gameId: string, asset: string, request: AnimationRequest): Promise<AnimationResult>
-  animationRetry(gameId: string, asset: string, id: string, reason: string, targetFrames?: number[]): Promise<AnimationResult>
+  animationCreate(gameId: string, asset: string, request: AnimationCreateRequest): Promise<AnimationResult>
+  animationRetry(gameId: string, asset: string, id: string, reason: string, options?: AnimationRetryOptions | number[]): Promise<AnimationResult>
   animationPublish(gameId: string, asset: string, id: string): Promise<AnimationResult>
   animationOpen(gameId: string, asset: string, id: string): Promise<ActionResult>
   /** One request's folder to the trash (2026-11-18); refused while an agent works on it or waits to. */

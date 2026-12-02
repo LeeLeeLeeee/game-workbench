@@ -139,6 +139,19 @@ class ClipTests(unittest.TestCase):
             clip.write_json(self.folder / ".baseline" / "import.json", {"hold": "hold.json"})
             self.assertEqual(clip_request.start(self.folder, scoped)["branch"], "hold")
 
+    def test_start_routes_idle_with_user_poses_to_rig(self):
+        idle = {**self.spec, "motion": "idle", "body": "biped"}
+        (self.folder / "rig").mkdir()
+        (self.folder / "rig" / "rig.json").write_text("{}")
+        (self.folder / "draft.aseprite").write_bytes(b"hold")
+        clip.write_json(self.folder / "import.json", {"hold": "hold.json"})
+        self.preserve_draft()
+        with patch.object(clip.aseprite_io, "check", return_value={"route": "local"}):
+            self.assertEqual(clip_request.start(self.folder, idle)["branch"], "hold")
+            clip.write_json(self.folder / "user-poses.json", {"version": 1})
+            self.assertEqual(clip_request.start(self.folder, idle)["branch"], "rig")
+            self.assertEqual(clip_request.start(self.folder, {**idle, "targetFrames": [2]})["branch"], "rig")
+
     def test_start_recovers_a_legacy_baseline_only_from_the_matching_prior_draft(self):
         spec = {**self.spec, "motion": "run", "targetFrames": [2]}
         prior = self.folder.with_name("previous")

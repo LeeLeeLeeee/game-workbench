@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { agentLiveness, type AgentRunView } from '../../shared/agents'
-import type { AnimationRequest, AnimationResult, AnimationReviewFacts, AnimationReviewReference, AnimationSpec, AnimationView } from '../../shared/animation'
+import type { AnimationAttachmentFiles, AnimationCreateRequest, AnimationMarkupRef,
+  AnimationResult, AnimationRetryOptions, AnimationReviewFacts, AnimationReviewReference, AnimationSpec, AnimationView } from '../../shared/animation'
 import { isRecord, writeJsonAtomic } from '../workbench'
 import { makeDir } from '../maker/store'
 import { ANIMATE_COMMANDS, type AgentLaunch, type McpLaunch } from '../agents/launch'
@@ -23,6 +24,8 @@ const hash = (bytes: Buffer | string): string => createHash('sha256').update(byt
 const quote = (value: string): string => `'${value.replaceAll("'", "'\"'\"'")}'`
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const failure = (error: unknown): AnimationResult => ({ ok: false, message: error instanceof Error ? error.message : String(error) })
+const attachmentJson = { userPoses: 'user-poses.json', path: 'path.json' } as const
+const attachmentKinds = ['userPoses', 'path'] as const
 
 function safe(game: string, path: string): string {
   let parent = path
@@ -68,6 +71,7 @@ function specAt(dir: string): AnimationSpec {
       !validNumber(s.frameWidth, 1, 1024) || !validNumber(s.frameHeight, 1, 1024) ||
       !validNumber(s.frameCount, 2, 16) || !validNumber(s.durationMs, 20, 60000) ||
       (s.targetFrames !== undefined && !validTargetFrames(s.targetFrames, s.frameCount)) ||
+      (s.attachments !== undefined && !validAttachmentFiles(s.attachments, s.frameCount)) ||
       !isRecord(s.source) || typeof s.source.file !== 'string' || typeof s.source.sha256 !== 'string' ||
       typeof s.source.layout !== 'string' || typeof s.source.paletteSha256 !== 'string' ||
       !Array.isArray(s.source.palette) || !s.source.palette.every((c: unknown) => typeof c === 'string' && /^#[0-9a-f]{6}$/.test(c))) {
@@ -88,6 +92,61 @@ function validNumber(n: unknown, min: number, max: number): n is number {
 function validTargetFrames(frames: unknown, count: number): frames is number[] {
   return Array.isArray(frames) && frames.length > 0 && frames.length <= count &&
     [...frames].every((frame) => validNumber(frame, 1, count)) && new Set(frames).size === frames.length
+}
+
+function validMarkup(refs: unknown, count: number): refs is AnimationMarkupRef[] {
+  return Array.isArray(refs) && refs.length <= count &&
+    [...refs].every((ref: unknown) => isRecord(ref) && validNumber(ref.frame, 1, count) &&
+      typeof ref.id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(ref.id) && validNumber(ref.revision, 1, Number.MAX_SAFE_INTEGER)) &&
+    new Set(refs.map((ref) => ref.frame)).size === refs.length
+}
+
+function validAttachmentFiles(files: unknown, count: number): files is AnimationAttachmentFiles {
+  return isRecord(files) && (files.markup === undefined || validMarkup(files.markup, count)) && attachmentKinds.every((kind) => {
+    const file = files[kind]
+    return file === undefined || (isRecord(file) && typeof file.sha256 === 'string' && /^[a-f0-9]{64}$/.test(file.sha256))
+  })
+}
+
+const markupPath = (ref: AnimationMarkupRef): string => join('.markup', ref.id, `rev-${ref.revision}`)
+
+function copyAttachment(from: string, to: string, name: string): void {
+  const source = resolveInside(from, name, { mustExist: true, label: '동작 요청 첨부' })
+  const copy = join(to, name)
+  if (!existsSync(copy)) cpSync(source, copy, { recursive: true, filter: (entry) => {
+    const stat = lstatSync(entry)
+    if (!stat.isFile() && !stat.isDirectory()) throw new Error('동작 요청 첨부에 일반 파일만 사용할 수 있습니다.')
+    return true
+  } })
+}
+
+function saveAttachments(dir: string, source: string | undefined, inherited: AnimationAttachmentFiles | undefined,
+  input: unknown, count: number): AnimationAttachmentFiles | undefined {
+  if (input !== undefined && !isRecord(input)) throw new Error('동작 요청 첨부를 확인해 주세요.')
+  const markup = input?.markup
+  if (markup !== undefined && !validMarkup(markup, count)) throw new Error('동작 요청 첨부를 확인해 주세요.')
+  const files = { ...inherited }
+  if (markup?.length) {
+    const frames = new Set(markup.map((ref) => ref.frame))
+    files.markup = [...(inherited?.markup ?? []).filter((ref) => !frames.has(ref.frame)), ...markup]
+  }
+  for (const ref of files.markup ?? []) {
+    if (!source) throw new Error('표시를 가져올 동작 요청을 확인해 주세요.')
+    copyAttachment(source, dir, markupPath(ref))
+  }
+  for (const kind of attachmentKinds) {
+    const snapshot = input?.[kind]
+    const name = attachmentJson[kind]
+    if (snapshot !== undefined) {
+      if (!isRecord(snapshot)) throw new Error('동작 요청 첨부를 확인해 주세요.')
+      const path = join(dir, name)
+      writeJsonAtomic(path, snapshot)
+      files[kind] = { sha256: hash(readFileSync(path)) }
+    } else if (source && files[kind]) {
+      copyAttachment(source, dir, name)
+    }
+  }
+  return Object.keys(files).length > 0 ? files : undefined
 }
 
 function scopeFailure(status: unknown, spec: AnimationSpec): AnimationView['scopeFailure'] {
@@ -175,9 +234,11 @@ ${continuation}
 `
 }
 
-export function createAnimation(game: string, asset: string, request: AnimationRequest, parent: string | null = null, targetFrames?: number[]): AnimationResult {
+export function createAnimation(game: string, asset: string, input: AnimationCreateRequest,
+  { parent = null, targetFrames }: { parent?: AnimationSpec | null; targetFrames?: number[] } = {}): AnimationResult {
   let dir: string | null = null
   try {
+    const { attachments, ...request } = input
     if (!/^[a-z][a-z0-9_-]{0,47}$/.test(request.motion) || !validNumber(request.frameCount, 2, 16) ||
         !validNumber(request.durationMs, 20, 60000) || !validNumber(request.sourceFrame, 0, 100000) ||
         typeof request.loop !== 'boolean' || !['sheet', 'gif'].includes(request.route) ||
@@ -199,13 +260,17 @@ export function createAnimation(game: string, asset: string, request: AnimationR
       if (request.sourceFrame >= sheet.frameCount || sheet.frameWidth > 1024 || sheet.frameHeight > 1024) throw new Error('기준 프레임 범위 또는 크기를 확인해 주세요. 최대 1024×1024입니다.')
       const id = randomUUID()
       dir = directory(game, asset, id)
-      const spec: AnimationSpec = { ...request, route: 'sheet', version: 1, id, asset, parent, createdAt: new Date().toISOString(),
+      const spec: AnimationSpec = { ...request, route: 'sheet', version: 1, id, asset, parent: parent?.id ?? null, createdAt: new Date().toISOString(),
         frameWidth: sheet.frameWidth, frameHeight: sheet.frameHeight,
         source: { file: info.motion.file, sha256: hash(info.bytes), layout: info.layout, palette: info.palette, paletteSha256: hash(JSON.stringify(info.palette)) } }
       // Only a validated retry scope may enter the spec, even if an IPC caller sends extra fields.
       delete spec.targetFrames
       if (targetFrames !== undefined) spec.targetFrames = targetFrames
       mkdirSync(dir, { recursive: true })
+      const sourceId = parent?.id ?? request.sourceJob
+      const sourceDir = sourceId && directory(game, asset, sourceId)
+      const files = saveAttachments(dir, sourceDir, parent?.attachments, attachments, spec.frameCount)
+      if (files) spec.attachments = files
       const rigBytes = registrationBytes(game, `${registered}/${CHARACTER_RIG}`)
       spec.rig = rigBytes !== null
       spec.body = null
@@ -648,6 +713,8 @@ function treeHash(dir: string): string {
  */
 function inheritWork(game: string, oldDir: string, from: string, nextDir: string, count: number,
   output = nextDir, sourceFallback?: string): void {
+  // The request root already has its own snapshots. A recovered baseline keeps the older snapshots.
+  if (output !== nextDir) inheritAttachments(from, output)
   const recordFile = assetFile(game, join(from, 'import.json')) ??
     (sourceFallback && assetFile(game, join(sourceFallback, 'import.json')))
   const record = recordFile && animationStatus(recordFile)
@@ -711,9 +778,16 @@ function inheritWork(game: string, oldDir: string, from: string, nextDir: string
 function saveBaseline(dir: string): void {
   const destination = join(dir, '.baseline')
   mkdirSync(destination)
+  inheritAttachments(dir, destination)
   for (const name of ['draft.aseprite', 'import.json', 'rig-plan.json', 'parts-rig']) {
     const file = join(dir, name)
     if (existsSync(file)) cpSync(file, join(destination, name), { recursive: true })
+  }
+}
+
+function inheritAttachments(from: string, to: string): void {
+  for (const name of ['.markup', ...Object.values(attachmentJson)]) {
+    if (existsSync(join(from, name))) copyAttachment(from, to, name)
   }
 }
 
@@ -764,11 +838,15 @@ export async function getAnimationScopeBaseline(game: string, asset: string, id:
   } finally { await rm(tmp, { recursive: true, force: true }) }
 }
 
-export function retryAnimation(game: string, asset: string, id: string, reason: string, requestedFrames?: number[]): AnimationResult {
+export function retryAnimation(game: string, asset: string, id: string, reason: string, options?: AnimationRetryOptions | number[]): AnimationResult {
   try {
     const oldDir = directory(game, asset, id)
     const spec = ownedSpec(oldDir, asset, id)
-    const hasCorrection = reason.trim() !== ''
+    if (options !== undefined && (options === null || typeof options !== 'object')) throw new Error('수정할 프레임 번호를 확인해 주세요.')
+    const requestedFrames = Array.isArray(options) ? options : options?.targetFrames
+    const attachments = Array.isArray(options) ? undefined : options?.attachments
+    const hasReason = reason.trim() !== ''
+    const hasCorrection = hasReason || Boolean(attachments?.markup?.length || attachments?.userPoses || attachments?.path)
     const status = animationStatus(join(oldDir, 'status.json'))
     const conflict = scopeFailure(status, spec)
     if (reason.length > 4000 || (!hasCorrection && !conflict && !isToolFailure(status))) {
@@ -781,8 +859,8 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
         !requestedFrames.every((n) => conflict.suggestedTargetFrames.includes(n)))) throw new Error('넓힐 수정 범위를 확인해 주세요.')
     const selected = hasCorrection ? requestedFrames : conflict?.suggestedTargetFrames ?? spec.targetFrames
     const targetFrames = selected && selected.length < spec.frameCount ? [...selected].sort((a, b) => a - b) : undefined
-    const brief = hasCorrection ? `${spec.brief}\n\n다시 요청: ${reason}` : spec.brief
-    const next = createAnimation(game, asset, { ...spec, brief }, id, targetFrames)
+    const brief = hasReason ? `${spec.brief}\n\n다시 요청: ${reason}` : spec.brief
+    const next = createAnimation(game, asset, { ...spec, brief, attachments }, { parent: spec, targetFrames })
     if (!next.ok) return next
     const nextDir = directory(game, asset, next.id)
     try {

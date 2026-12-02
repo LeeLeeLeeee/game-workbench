@@ -70,6 +70,53 @@ it('snapshots the exact reference and exposes both agent commands without starti
   expect(existsSync(join(game, j.dir, 'draft.aseprite'))).toBe(false)
 })
 
+it('keeps empty attachment options equivalent to older requests', () => {
+  const made = createAnimation(game, asset, { ...base, attachments: { markup: [] } })
+  if (!made.ok) throw new Error(made.message)
+  expect(jobs().find((job) => job.spec.id === made.id)!.spec).not.toHaveProperty('attachments')
+  const retried = retryAnimation(game, asset, made.id, '설명 수정', { attachments: {} })
+  if (!retried.ok) throw new Error(retried.message)
+  expect(jobs().find((job) => job.spec.id === retried.id)!.spec).not.toHaveProperty('attachments')
+  expect(retryAnimation(game, asset, made.id, '', { attachments: { markup: [] } }).ok).toBe(false)
+})
+
+it('copies attachment snapshots into a partial request and preserves its baseline through a tool retry', () => {
+  const poses = { version: 1, frames: [{ frame: 1 }] }
+  const path = { version: 1, points: [{ x: 10, y: 0 }] }
+  const made = createAnimation(game, asset, { ...base, attachments: { userPoses: poses, path } })
+  if (!made.ok) throw new Error(made.message)
+  const find = (id: string) => jobs().find((job) => job.spec.id === id)!
+  const dir = join(game, find(made.id).dir)
+  const markup = { frame: 2, id: 'markup-1', revision: 1 }
+  const revision = '.markup/markup-1/rev-1'
+  mkdirSync(join(dir, revision), { recursive: true })
+  writeFileSync(join(dir, revision, 'markup.json'), '{}')
+  writeFileSync(join(dir, revision, 'source.png'), 'the marked frame')
+  writeFileSync(join(dir, revision, 'mask-1.png'), 'the marked pixels')
+  writeFileSync(join(dir, 'draft.aseprite'), 'the reviewed draft')
+  const next = retryAnimation(game, asset, made.id, '', { targetFrames: [2], attachments: { markup: [markup] } })
+  if (!next.ok) throw new Error(next.message)
+  const nextDir = join(game, find(next.id).dir)
+  expect(find(next.id).spec.attachments).toEqual({ markup: [markup],
+    userPoses: { sha256: sha(readFileSync(join(dir, 'user-poses.json'))) },
+    path: { sha256: sha(readFileSync(join(dir, 'path.json'))) } })
+  const expectCopies = (folder: string) => {
+    expect(JSON.parse(readFileSync(join(folder, 'user-poses.json'), 'utf8'))).toEqual(poses)
+    expect(JSON.parse(readFileSync(join(folder, 'path.json'), 'utf8'))).toEqual(path)
+    expect(readFileSync(join(folder, revision, 'source.png'), 'utf8')).toBe('the marked frame')
+    expect(readFileSync(join(folder, revision, 'mask-1.png'), 'utf8')).toBe('the marked pixels')
+  }
+  rmSync(dir, { recursive: true })
+  expectCopies(nextDir)
+  expectCopies(join(nextDir, '.baseline'))
+  writeFileSync(join(nextDir, 'status.json'), JSON.stringify({ version: 1, state: 'failed', cause: 'tool' }))
+  const retried = retryAnimation(game, asset, next.id, '')
+  if (!retried.ok) throw new Error(retried.message)
+  const retriedDir = join(game, find(retried.id).dir)
+  expectCopies(retriedDir)
+  expectCopies(join(retriedDir, '.baseline'))
+})
+
 it('returns the picked raw PNG cell with the same grid rounding as import, for relative and legacy paths', () => {
   const made = createAnimation(game, asset, { ...base, frameCount: 4 })
   if (!made.ok) throw new Error(made.message)
