@@ -2261,9 +2261,20 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   await roomButton('통행 확인').click()
   await publish().click()
   await confirmPublish().click()
-  const preview = join(registeredRoomPath(game, name), 'map-preview.png')
-  await expect.poll(() => existsSync(preview)).toBe(true)
-  expect(PNG.sync.read(readFileSync(preview)).data.equals(after.data)).toBe(true)
+  const registered = registeredRoomPath(game, name)
+  const previewFile = join(registered, 'map-preview.png')
+  await expect.poll(() => existsSync(previewFile)).toBe(true)
+  const savedGround = PNG.sync.read(readFileSync(join(registered, 'map-ground.png')))
+  expect([savedGround.width, savedGround.height]).toEqual([sceneGround.width, sceneGround.height])
+  expect(savedGround.data.equals(sceneGround.data)).toBe(true)
+  // The preview fills the transparent margin with the outside floor.
+  const preview = PNG.sync.read(readFileSync(previewFile))
+  expect([preview.width, preview.height]).toEqual([after.width, after.height])
+  let previewMismatched = 0
+  for (let i = 0; i < after.data.length; i += 4) {
+    if (after.data[i + 3] === 255 && !preview.data.subarray(i, i + 4).equals(after.data.subarray(i, i + 4))) previewMismatched++
+  }
+  expect(previewMismatched).toBe(0)
 })
 
 test('replaces an old game add-on beside the refusal and puts the dimmed room in', async () => {
