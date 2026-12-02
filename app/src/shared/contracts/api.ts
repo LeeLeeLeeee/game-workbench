@@ -1,4 +1,4 @@
-import type { PathDraft, PathListing, PathRef, PathResult, PathSnapshot } from '../paths'
+import type { PathDraft, PathListing, PathPlacement, PathRef, PathResult, PathSnapshot } from '../paths'
 import type { AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget } from '../agents'
 import type { AnimationRequest, AnimationResult, AnimationReviewReference, AnimationView } from '../animation'
 import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
@@ -364,4 +364,5 @@ export interface AssetsApi {
   listPaths(gameId: string): Promise<PathResult<PathListing>>
   getPath(gameId: string, ref: PathRef): Promise<PathResult<PathSnapshot>>
   savePath(gameId: string, base: PathRef | null, draft: PathDraft): Promise<PathResult<PathSnapshot>>
+  exportPathEffect(gameId: string, ref: PathRef, sha256: string, placement: PathPlacement): Promise<PlaySaveResult>
 }

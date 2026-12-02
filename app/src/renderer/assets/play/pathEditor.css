@@ -16,3 +16,6 @@
 .path-baseline { stroke: #687181; stroke-width: 0.5; }
 .path-stroke { fill: none; stroke: #5fe9f3; stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
 .path-tip { fill: #fff6cc; }
+.path-slash-preview { display: grid; gap: 8px; }
+.path-slash { width: 100%; height: 100%; display: block; }
+.path-slash canvas, .path-slash image { display: block; image-rendering: pixelated; }

@@ -180,7 +180,8 @@ export const IPC = {
   diagnoseExportExclusions: 'wb:diagnose-export-exclusions',
   listPaths: 'wb:list-paths',
   getPath: 'wb:get-path',
-  savePath: 'wb:save-path'
+  savePath: 'wb:save-path',
+  exportPathEffect: 'wb:export-path-effect'
 } as const satisfies Record<InvokeMethod, string>
 
 /** webContents.send / ipcRenderer.on channels (main → renderer). */

@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
   DEFAULT_PATH_PLACEMENT, normalizeMeaning, parsePath, parsePlacement, PATH_EXAMPLES, PATH_MAX_MS,
   pathApplies, pathPointAt, pathScale, placePathPoint, reversePath, simplifyStroke,
   type PathAnchor, type PathDraft, type PathListing, type PathPlacement, type PathPreset, type PathRevision,
   type PathSnapshot, type PathView, type TimedPoint
 } from '../../../shared/paths'
+import { pathEffectPixels, planPathEffect, type PathEffectPlan } from '../../../shared/pathEffectPixels'
+import { canonical } from '../../../shared/playAssets'
 import type { CharacterRow, SpriteSheet } from '../../../shared/types'
 import { decodeImage } from '../../gym/playDraw'
 import { errorText } from '../../input'
@@ -103,7 +105,57 @@ export function PathPlacementFields({ path, placement, onChange }: {
   </>
 }
 
-export function PathEditor({ gameId, characters, initialCharacter }: { gameId: string; characters: CharacterRow[]; initialCharacter: string }) {
+function SlashPreview({ plan, pose, left }: {
+  plan: PathEffectPlan; pose: Awaited<ReturnType<typeof measurePose>>; left: boolean
+}) {
+  const [frame, setFrame] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const { sheet, frames } = plan
+  const selected = frames[Math.min(frame, frames.length - 1)]
+  const x = left ? sheet.anchor.x - sheet.frameWidth : -sheet.anchor.x
+  const y = -sheet.anchor.y
+  const poseLeft = pose ? -Math.floor(pose.width / 2) : 0
+  const minX = Math.min(x, left && pose ? -pose.width - poseLeft : poseLeft, -8) - 4
+  const minY = Math.min(y, -(pose?.feetY ?? 0), -8) - 4
+  const maxX = Math.max(x + sheet.frameWidth, !left && pose ? pose.width + poseLeft : -poseLeft, 8) + 4
+  const maxY = Math.max(y + sheet.frameHeight, pose ? pose.height - pose.feetY : 0, 8) + 4
+
+  useEffect(() => {
+    const ctx = canvas.current?.getContext('2d')
+    ctx?.putImageData(new ImageData(pathEffectPixels(plan, frame, left), sheet.frameWidth, sheet.frameHeight), 0, 0)
+  }, [plan, frame, left, sheet])
+  useEffect(() => {
+    if (!playing) return
+    const next = window.setTimeout(() => {
+      if (frame + 1 === frames.length) { setPlaying(false); return }
+      setFrame(frame + 1)
+    }, selected.duration)
+    return () => window.clearTimeout(next)
+  }, [frame, frames.length, playing, selected.duration])
+
+  return <section aria-label="칼 베기 시트 미리보기" className="path-slash-preview">
+    <div className="path-canvas-wrap">
+      <svg className="path-slash" viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`} role="img" aria-label="발 기준 칼 베기">
+        <path d={`M ${minX} 0 H ${maxX} M 0 ${minY} V ${maxY}`} className="path-baseline" />
+        {pose && <image href={pose.image} x={poseLeft} y={-pose.feetY} width={pose.width} height={pose.height}
+          transform={left ? 'scale(-1 1)' : undefined} />}
+        <foreignObject x={x} y={y} width={sheet.frameWidth} height={sheet.frameHeight}>
+          <canvas ref={canvas} width={sheet.frameWidth} height={sheet.frameHeight} />
+        </foreignObject>
+      </svg>
+    </div>
+    <div className="path-actions">
+      <Button onClick={() => { if (!playing) setFrame(0); setPlaying(!playing) }}>{playing ? '시트 멈춤' : '칼 베기 재생'}</Button>
+      <label>시트 프레임<input type="range" min="0" max={frames.length - 1} value={frame} onChange={(e) => {
+        setPlaying(false); setFrame(Number(e.target.value))
+      }} /></label>
+      <output>{frame + 1}/{frames.length}장 · 경로 {selected.tMs}ms</output>
+    </div>
+  </section>
+}
+
+export function PathEditor({ gameId, characters, initialCharacter, onExported }: { gameId: string; characters: CharacterRow[]; initialCharacter: string; onExported: (id: string) => void }) {
   const { listing, problem: listingProblem } = usePathListing(gameId)
   const [view, setView] = useState<PathView | null>(null)
   const [source, setSource] = useState<PathSnapshot | null>(null)
@@ -116,6 +168,7 @@ export function PathEditor({ gameId, characters, initialCharacter }: { gameId: s
   const [points, setPoints] = useState<TimedPoint[]>([])
   const [inProgress, setInProgress] = useState<TimedPoint[]>([])
   const [working, setWorking] = useState(false)
+  const [exported, setExported] = useState<string>()
   const [notice, setNotice] = useState('')
   const [targetCharacter, setTargetCharacter] = useState<string>()
   const [placement, setPlacement] = useState(DEFAULT_PATH_PLACEMENT)
@@ -134,7 +187,8 @@ export function PathEditor({ gameId, characters, initialCharacter }: { gameId: s
   const duration = points.at(-1)?.tMs ?? 0
   const ref = source ? pathOption(source.path) : ''
   const baseHeight = height ?? pose?.heightPx
-  const previewPlacement = { ...placement, targetHeightPx: placement.targetHeightPx ?? (targetCharacter === undefined ? baseHeight : targetPose?.heightPx) }
+  const targetHeightPx = placement.targetHeightPx ?? (targetCharacter === undefined ? baseHeight : targetPose?.heightPx)
+  const previewPlacement = useMemo(() => ({ ...placement, targetHeightPx }), [placement, targetHeightPx])
   const draft: PathDraft = {
     kind: 'timed', view: source?.path.view ?? view ?? 'side', name: name.trim(), meaning: normalizeMeaning(meaning), preset, anchor, points,
     backdrop: { width, height: canvasHeight, characterId: character || undefined, heightPx: baseHeight }
@@ -142,6 +196,12 @@ export function PathEditor({ gameId, characters, initialCharacter }: { gameId: s
   const parsed = parsePath({ ...draft, version: 1, id: 'draft', revision: 1, createdAt: '2026-12-02T00:00:00.000Z' })
   const compatible = view !== null && pathApplies(view, draft)
   const positioned = parsePlacement(previewPlacement)
+  const savedPath = source?.path
+  const savedDraft = parsed.ok && savedPath && canonical(parsed.value) === canonical({
+    ...savedPath, id: 'draft', revision: 1, createdAt: '2026-12-02T00:00:00.000Z'
+  })
+  const slash = useMemo(() => savedPath && compatible
+    ? planPathEffect(savedPath, previewPlacement) : null, [savedPath, compatible, previewPlacement])
 
   useEffect(() => {
     let active = true
@@ -182,6 +242,7 @@ export function PathEditor({ gameId, characters, initialCharacter }: { gameId: s
   }
 
   async function open(value: string) {
+    setExported(undefined)
     setNotice('')
     if (!value) { useRevision(null); return }
     const [id, revision] = value.split(':')
@@ -202,6 +263,21 @@ export function PathEditor({ gameId, characters, initialCharacter }: { gameId: s
       if (!result.ok) { setNotice(result.message); return }
       setSource(result.value)
       setNotice(`${result.value.path.revision}판을 저장했습니다.`)
+    } catch (error) { setNotice(errorText(error)) } finally { setWorking(false) }
+  }
+
+  async function exportSheet() {
+    if (!source || !savedDraft || !positioned.ok || !slash?.ok) return
+    setWorking(true)
+    setNotice('')
+    setExported(undefined)
+    try {
+      const { id, revision } = source.path
+      const result = await window.wb.exportPathEffect(gameId, { id, revision }, source.sha256, previewPlacement)
+      if (result.ok) {
+        setExported(result.id)
+        setNotice('칼 베기 시트를 새 이펙트로 저장했습니다.')
+      } else setNotice(result.message)
     } catch (error) { setNotice(errorText(error)) } finally { setWorking(false) }
   }
 
@@ -317,6 +393,17 @@ export function PathEditor({ gameId, characters, initialCharacter }: { gameId: s
       <Button variant="text" onClick={() => setPreset(undefined)}>계산 규칙 없음</Button></div>}
     <Button variant="primary" disabled={working || !compatible || drawing || !parsed.ok} onClick={() => void save()}>경로 판 저장</Button>
     {points.length > 0 && !parsed.ok && <p className="caption">{parsed.message}</p>}
+    {source && <div className="path-slash-preview">
+      {savedDraft && positioned.ok && slash?.ok && <SlashPreview key={canonical([ref, previewPlacement])}
+        plan={slash.value} pose={targetCharacter === undefined ? pose : targetPose} left={left} />}
+      {!savedDraft && <p className="caption">바꾼 선이나 뜻을 판으로 저장하면 시트를 미리 볼 수 있습니다.</p>}
+      {savedDraft && !positioned.ok && <p className="caption" role="status">{positioned.message}</p>}
+      {savedDraft && positioned.ok && slash && !slash.ok && <p className="caption" role="status">{slash.message}</p>}
+      <div className="path-actions">
+        <Button disabled={working || drawing || !savedDraft || !positioned.ok || !slash?.ok} onClick={() => void exportSheet()}>칼 베기 시트 내보내기</Button>
+        {exported && <Button onClick={() => onExported(exported)}>내보낸 이펙트 열기</Button>}
+      </div>
+    </div>}
     {notice && <p role="status">{notice}</p>}
     {listingProblem && <p role="alert">{listingProblem}</p>}
     {listing.problems.map((item) => <p key={item} className="caption" role="alert">{item}</p>)}

@@ -1,3 +1,12 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { exportPathEffect } from '../../src/main/assets/pathEffect'
+import { savePath } from '../../src/main/assets/pathStore'
+import { duplicateEffect, readEffect, saveEffect } from '../../src/main/assets/playAssets'
+import { pathEffectPixels, planPathEffect } from '../../src/shared/pathEffectPixels'
+import { DEFAULT_PATH_PLACEMENT, pathValue } from '../../src/shared/paths'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_A, DEFAULT_B, PRESETS, advance, baseAt, buildTimeline, chooseActors, defaultHitFrame, effectWindows, frameAt, frameBounds,
@@ -213,4 +222,47 @@ it('uses the saved skill knock direction, duration and easing throughout its pre
   expect(preview.tl.total).toBe(resume + 800)
   expect(sceneAt(preview, resume + 400).target.x).toBe(layout.target.x - 16)
   expect(sceneAt(preview, resume + 800).target.x).toBe(layout.target.x - 32)
+})
+
+it('exports the exact preview pixels and preserves the source through effect edits and copies', () => {
+  const game = mkdtempSync(join(tmpdir(), 'wb-path-effect-'))
+  try {
+    const source = pathValue(savePath(game, null, {
+      name: '반달', meaning: '칼끝', view: 'side', anchor: 'actorFeet', kind: 'timed',
+      backdrop: { width: 30, height: 24, heightPx: 20 },
+      points: [{ x: 4, y: -8, tMs: 0 }, { x: 10, y: -4, tMs: 80 }]
+    }))
+    const placement = { ...DEFAULT_PATH_PLACEMENT, targetHeightPx: 10, offsetX: 2 }
+    const result = exportPathEffect(game, source.path, source.sha256, placement)
+    expect(result).toMatchObject({ ok: true })
+    if (!result.ok) return
+    const entry = readEffect(game, result.id)
+    const effect = entry.effect
+    expect(effect).toMatchObject({
+      version: 2, pathSource: { ...source, placement },
+      layers: [{ attach: 'attacker', follow: 'world', style: 'sheet' }]
+    })
+    if (effect?.version !== 2) throw new Error(entry.problem ?? 'Expected an exported v2 effect')
+    const png = PNG.sync.read(readFileSync(join(game, entry.dir, 'sheet.png')))
+    const plan = pathValue(planPathEffect(source.path, placement))
+    const { frameWidth: w, frameHeight: h, frameCount: count } = plan.sheet
+    expect([png.width, png.height]).toEqual([w * count, h])
+    for (let i = 0; i < count; i++) {
+      const cell = Buffer.alloc(w * h * 4)
+      for (let y = 0; y < h; y++) {
+        const start = (y * count + i) * w * 4
+        cell.set(png.data.subarray(start, start + w * 4), y * w * 4)
+      }
+      expect(cell).toEqual(Buffer.from(pathEffectPixels(plan, i)))
+    }
+    writeFileSync(join(game, 'art/make/.paths', source.path.id, 'v1.json'), JSON.stringify(source.path))
+    expect(exportPathEffect(game, source.path, source.sha256, placement)).toMatchObject({ ok: false, message: expect.stringContaining('달라졌습니다') })
+    rmSync(join(game, 'art/make/.paths'), { recursive: true })
+    const copy = duplicateEffect(game, result.id)
+    expect(copy).toMatchObject({ ok: true })
+    if (!copy.ok) return
+    expect(readEffect(game, copy.id).effect).toMatchObject({ pathSource: { ...source, placement } })
+    expect(saveEffect(game, { ...effect, name: '고친 이름', pathSource: undefined }, false).ok).toBe(true)
+    expect(readEffect(game, result.id).effect).toMatchObject({ name: '고친 이름', pathSource: { ...source, placement } })
+  } finally { rmSync(game, { recursive: true, force: true }) }
 })

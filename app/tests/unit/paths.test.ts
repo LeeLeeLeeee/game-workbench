@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { pathEffectPixels, planPathEffect } from '../../src/shared/pathEffectPixels'
 import {
   DEFAULT_PATH_PLACEMENT, normalizeMeaning, parsePath, pathApplies, pathPixelColumn, pathPointAt, pathScale, pathValue,
   placePathPoint, reversePath, simplifyStroke, type TimedPath
@@ -67,5 +68,54 @@ describe('drawing paths', () => {
     expect(pathApplies('side', crescent)).toBe(true)
     expect(pathApplies('quarter', { ...crescent, view: 'quarter' })).toBe(false)
     expect(pathApplies('top-down', crescent)).toBe(false)
+  })
+})
+
+describe('slash frame table and pixels', () => {
+  it('holds the start, reaches the endpoint and fades the tail in four frames', () => {
+    const plan = pathValue(planPathEffect(crescent, DEFAULT_PATH_PLACEMENT))
+    expect(plan.frames.map(({ tMs }) => tMs)).toEqual([0, 36, 72, 108, 144, 180, 180, 180, 180, 180])
+    expect(plan.sheet.durations).toEqual([36, 36, 36, 36, 36, 40, 40, 40, 40, 40])
+    const { anchor, frameWidth } = plan.sheet
+    const headAlpha = (i: number): number => {
+      const { x, y } = plan.frames[i].head
+      const offset = ((Math.round(y) + anchor.y) * frameWidth + Math.round(x) + anchor.x) * 4
+      return pathEffectPixels(plan, i)[offset + 3]
+    }
+    expect(plan.frames.map((_, i) => headAlpha(i))).toEqual([255, 255, 255, 255, 255, 255, 191, 128, 64, 0])
+    expect(pathEffectPixels(plan, plan.frames.length - 1).some(Boolean)).toBe(false)
+  })
+
+  it('mirrors each column about the foot boundary without changing timing or drawing order', () => {
+    const path = { ...crescent, points: [{ x: 4, y: -8, tMs: 0 }, { x: 10, y: -4, tMs: 80 }] }
+    const plan = pathValue(planPathEffect(path, DEFAULT_PATH_PLACEMENT))
+    const { frameWidth: w, frameHeight: h, anchor } = plan.sheet
+    expect(w).toBe(13)
+    expect(anchor.x).toBe(0)
+    for (let i = 0; i < plan.frames.length; i++) {
+      const right = pathEffectPixels(plan, i)
+      const left = pathEffectPixels(plan, i, true)
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const a = (y * w + x) * 4
+          const b = (y * w + w - x - 1) * 4
+          expect(left.subarray(b, b + 4)).toEqual(right.subarray(a, a + 4))
+        }
+      }
+    }
+    expect(pathValue(planPathEffect({ ...path, points: reversePath(path.points) }, DEFAULT_PATH_PLACEMENT)).frames[0].head)
+      .toEqual({ x: 10, y: -4 })
+  })
+
+  it('rejects short or oversized exports and limits long strokes to 64 frames', () => {
+    const withDuration = (tMs: number): TimedPath => ({ ...crescent, points: [crescent.points[0], { ...crescent.points[1], tMs }] })
+    expect(planPathEffect(withDuration(19), DEFAULT_PATH_PLACEMENT).ok).toBe(false)
+    expect(pathValue(planPathEffect(withDuration(20), DEFAULT_PATH_PLACEMENT)).sheet.durations[0]).toBe(20)
+    const long = pathValue(planPathEffect(withDuration(10_000), DEFAULT_PATH_PLACEMENT))
+    expect(long.sheet.frameCount).toBe(64)
+    expect(long.sheet.durations.every((ms) => ms >= 20 && Number.isInteger(ms))).toBe(true)
+    expect(long.frames[59].tMs).toBe(10_000)
+    expect(planPathEffect(crescent, { ...DEFAULT_PATH_PLACEMENT, scale: 16, offsetX: 1024 }).ok).toBe(false)
+    expect(planPathEffect(withDuration(10_000), { ...DEFAULT_PATH_PLACEMENT, offsetX: 900, offsetY: 900 }).ok).toBe(false)
   })
 })

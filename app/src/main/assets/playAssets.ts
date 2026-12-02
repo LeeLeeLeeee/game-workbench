@@ -1,4 +1,5 @@
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { canonical, effectDefinition, effectLayers, effectPaletteProblems, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type SkillFile } from '../../shared/playAssets'
 import type { EffectEntry, PlayAssetList, PlaySaveResult, SheetImport, SkillEntry } from '../../shared/types'
@@ -186,6 +187,23 @@ export function createEffect(game: string, draft: EffectFile): PlaySaveResult {
   } catch (error) { return fail(error) }
 }
 
+/** Publish the complete sheet as one directory so observers never see a definition without its pixels. */
+export function publishPathEffect(game: string, draft: EffectFile, png: Buffer): PlaySaveResult {
+  try {
+    const id = 'slash-' + randomUUID()
+    const parsed = parseEffect({ ...effectDefinition(draft), id })
+    if (!parsed.ok) return { ok: false, message: parsed.problems.join(' · ') }
+    const root = playRoot(game, 'effects', true)!
+    const temp = mkdtempSync(join(root, '.path-effect-'))
+    try {
+      writeFileSync(join(temp, 'sheet.png'), png)
+      writeJsonAtomic(join(temp, FILE.effects), effectDefinition(parsed.value))
+      renameSync(temp, join(root, id))
+    } finally { rmSync(temp, { recursive: true, force: true }) }
+    return { ok: true, id }
+  } catch (error) { return fail(error) }
+}
+
 /**
  * Saves an existing effect. `useImported` moves the sheet picked with importEffectSheet into place first; the PNG
  * must match the frame fields before anything is written.
@@ -199,7 +217,7 @@ export function saveEffect(game: string, effect: EffectFile, useImported: boolea
     const saved = parseEffect(previous.value)
     if (!saved.ok) return { ok: false, message: saved.problems.join(' · ') }
     if (saved.value.version === 1 || effect.version !== 2) return { ok: false, message: '옛 형식 이펙트는 복제본에서 고칠 수 있습니다.' }
-    const parsed = parseEffect(effect)
+    const parsed = parseEffect({ ...effect, pathSource: effect.pathSource ?? saved.value.pathSource })
     if (!parsed.ok) return { ok: false, message: parsed.problems.join(' · ') }
     const colorProblems = gameColorProblems(game, parsed.value)
     if (colorProblems.length) return { ok: false, message: colorProblems.join(' · ') }

@@ -344,7 +344,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
     <Button onClick={() => setDrawing(true)}>경로 그리기</Button>
     {drawing && <FloatingPanel id="effect-path-editor" title="경로 그리기" onClose={() => setDrawing(false)}
       size={{ width: 690, height: Math.min(790, window.innerHeight - 80), y: 48 }}>
-      <PathEditor gameId={gameId} initialCharacter={attackerName} characters={actors} />
+      <PathEditor gameId={gameId} initialCharacter={attackerName} characters={actors} onExported={onDuplicated} />
     </FloatingPanel>}
     {/* All four tabs stay mounted (as on 스킬 한 장): a name or a value being typed survives a switch. */}
     <div className="sk-tab" hidden={tab !== 'layers'}>

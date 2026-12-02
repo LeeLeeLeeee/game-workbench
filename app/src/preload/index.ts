@@ -76,7 +76,8 @@ const assets: AssetsApi = {
   diagnoseExportExclusions: invoke('diagnoseExportExclusions'),
   listPaths: invoke('listPaths'),
   getPath: invoke('getPath'),
-  savePath: invoke('savePath')
+  savePath: invoke('savePath'),
+  exportPathEffect: invoke('exportPathEffect')
 }
 
 const maker: MakerApi = {
