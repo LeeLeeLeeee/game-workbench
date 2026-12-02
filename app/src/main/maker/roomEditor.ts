@@ -9,7 +9,7 @@ import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '.
 import { duplicateExitCells, isMapFix, isMapSettings, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapOutput, type MapPicture, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
 import { MAX_RESOLUTION } from '../../shared/display'
-import { addonApi } from '../gym/playAddon'
+import { addonApi, supportsOutsideFloor } from '../gym/playAddon'
 import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
 import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
@@ -1222,7 +1222,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       const image = original ?? ground.image
       const sprites = roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets))
       const frame = roomFrame(image, map, room.props, sprites, room.wallSets)
-      const preview = roomLitPreview(frame.ground, image, map, frame.sprites, room.pictures)
+      const preview = roomLitPreview(frame.ground, image, map, frame.sprites, room.pictures, room.outsideFloor)
       const staging = mkdtempSync(files.inMaker('.room-output-'))
       try {
         writePng(join(staging, 'map-ground.png'), image)
@@ -1333,7 +1333,6 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
 }
 
 const roomLoaderApi = (loader: string): number => addonApi(loader, 'LIGHT_API')
-const supportsOutsideFloor = (loader: string): boolean => addonApi(loader, 'OUTSIDE_API') >= OUTSIDE_API
 
 function installedOutsideFloor(game: string): boolean {
   try { return supportsOutsideFloor(registrationBytes(game, roomPictureLoader)?.toString('utf8') ?? '') }

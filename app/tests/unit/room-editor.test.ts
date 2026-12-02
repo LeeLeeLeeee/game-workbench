@@ -16,6 +16,7 @@ import { TEMPLATE_HUMAN_HEIGHT } from '../../src/shared/maker/kinds'
 import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage, readMapOutput, writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
 import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
 import { registeredRoomGround, renderRoomGround } from '../../src/shared/maker/roomGround'
+import { lightRoomImage, roomOutsideFloor } from '../../src/shared/maker/roomLight'
 import { mapHeight, withoutMapHeight } from '../../src/shared/maker/roomHeight'
 import { paintRoomWalls, refreshRoomWalls, resolveRoomWalls, surroundRoom } from '../../src/shared/maker/roomWalls'
 import { resizeRoom } from '../../src/shared/maker/roomResize'
@@ -407,6 +408,25 @@ function registerNewRoom() {
   expect(publishRoom(game, 'new_room', room.revision)).toMatchObject({ ok: true })
   return registeredRoomPath(game, 'new_room')
 }
+
+it('saves the modern outside floor in the registered room preview when the game supports it', () => {
+  const registered = registerNewRoom()
+  const loader = join(game, 'addons/workbench_play/map.gd')
+  const script = readFileSync(loader, 'utf8')
+  writeFileSync(loader, /^const OUTSIDE_API := /m.test(script) ? script : script + '\nconst OUTSIDE_API := 1\n')
+  const room = openRoom(game, 'new_room')
+  expect(room.outsideFloor).toBe(true)
+  const brightness = 50
+  const saved = saveRoom(game, 'new_room', randomUUID(), room.revision, { ...room.placement, brightness }, true)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(publishRoom(game, 'new_room', saved.revision)).toMatchObject({ ok: true, room: { inGame: true } })
+  const preview = PNG.sync.read(readFileSync(join(registered, 'map-preview.png')))
+  const ground = PNG.sync.read(readFileSync(join(registered, 'map-ground.png')))
+  const stage = (modern: boolean) => lightRoomImage(
+    roomOutsideFloor(ground, room.placement, ground, 0, 0, ground.width, ground.height, modern), 0, 0, [], brightness)
+  expect(preview.data.equals(stage(false).data)).toBe(false)
+  expect(preview.data.equals(stage(true).data)).toBe(true)
+})
 
 function filesUnder(dir: string): Record<string, string> {
   return Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true })

@@ -2453,3 +2453,96 @@ test('resizes a room draft with undo, a deletion review and an edge anchor', asy
   await openLegacy()
   await expect(room().getByText('오른쪽 아래 · 가로 2칸 이동 · 세로 0칸 이동', { exact: true })).toBeVisible()
 })
+
+test('refreshes the outside floor and flags an old Godot scene after updating the add-on', async () => {
+  const source = readFileSync(join(appDir, '../godot/addons/workbench_play/map.gd'), 'utf8')
+  const previous = source.replace(/^const OUTSIDE_API := .*\n/m, '')
+  expect(previous).not.toBe(source)
+  const loader = join(game, 'addons/workbench_play/map.gd')
+  writeFileSync(loader, previous)
+  await openLegacy()
+
+  const path = join(root, 'Backdrop.png')
+  const picture = new PNG({ width: 8, height: 8 })
+  picture.data.fill(180)
+  writeFileSync(path, PNG.sync.write(picture))
+  await app?.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
+  }, path)
+  await roomButton('방 그림').click()
+  await roomButton('그림 가져오기').click()
+  await setField('왼쪽 X', 25)
+  await expect.poll(() => readPlacement(game, legacyRoom).pictures?.[0]?.at[0]).toBe(25)
+
+  const sceneFile = (index: number) => join(game, 'generated/rooms', legacyRoom, String(index), 'room.tscn')
+  await roomButton('Godot 장면 만들기').click()
+  await expect(room().getByRole('heading', { name: 'Godot 장면 1', exact: true })).toBeVisible()
+  await expect(room().getByText('Godot에서 열어 확인하세요.')).toBeVisible()
+  expect(readFileSync(sceneFile(1), 'utf8')).toContain('outside_floor_copies = true')
+
+  const outside = (container: string) =>
+    room().locator(`${container} canvas.room-bitmap`).first().evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+  const board = await outside('.room-stage-pad')
+  await room().getByLabel('카메라 미리보기').check()
+  await setField('카메라 X', -12)
+  const camera = await outside('.room-camera-preview')
+
+  await roomButton('앱 것으로 바꾸기').click()
+  await expect(room().getByText(/애드온을 앱 것으로 바꿨습니다/)).toBeVisible()
+  await expect(room().getByText('배치나 재료가 바뀌었습니다. Godot 장면을 다시 만드세요.')).toBeVisible()
+  expect(readFileSync(loader, 'utf8')).toBe(source)
+  await expect(room().getByLabel('왼쪽 X')).toHaveValue('25')
+  await expect(room().getByLabel('카메라 X')).toHaveValue('-12')
+  await expect.poll(() => outside('.room-camera-preview')).not.toBe(camera)
+  await room().getByRole('checkbox', { name: '카메라 미리보기' }).uncheck()
+  await expect.poll(() => outside('.room-stage-pad')).not.toBe(board)
+
+  await roomButton('Godot 장면 만들기').click()
+  await expect(room().getByRole('heading', { name: 'Godot 장면 2', exact: true })).toBeVisible()
+  expect(readFileSync(sceneFile(2), 'utf8')).not.toContain('outside_floor_copies = true')
+})
+
+test('registers the same outside floor shown in the editor at the room origin', async () => {
+  copyWallRoom(appDir, game)
+  const loader = join(game, 'addons/workbench_play/map.gd')
+  const script = readFileSync(loader, 'utf8')
+  if (!/^const OUTSIDE_API := /m.test(script)) writeFileSync(loader, script + '\nconst OUTSIDE_API := 1\n')
+  await restart()
+  await openWallRoom()
+  await roomButton('이 방으로 새 방').click()
+  const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  await form.getByLabel('방 ID').fill(blank)
+  await form.getByRole('button', { name: '새 방 만들기' }).click()
+  await room().getByLabel('방 밝기', { exact: true }).selectOption('50')
+  await expect.poll(() => readPlacement(game, blank).brightness).toBe(50)
+  const layers = room().locator('.room-stage-pad canvas.room-bitmap')
+  await expect(layers).toHaveCount(2)
+  const stage = await layers.evaluateAll(([outside, ground]: HTMLCanvasElement[]) => {
+    const image = document.createElement('canvas')
+    image.width = ground.width
+    image.height = ground.height
+    const ctx = image.getContext('2d')!
+    const zoom = parseFloat(ground.style.width) / ground.width
+    ctx.drawImage(outside, (parseFloat(outside.style.left) - parseFloat(ground.style.left)) / zoom,
+      (parseFloat(outside.style.top) - parseFloat(ground.style.top)) / zoom)
+    ctx.drawImage(ground, 0, 0)
+    return image.toDataURL().split(',')[1]
+  })
+
+  await publish().click()
+  await confirmPublish().click()
+  await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
+  const dir = registeredRoomPath(game, blank)
+  const preview = PNG.sync.read(readFileSync(join(dir, 'map-preview.png')))
+  const stageImage = PNG.sync.read(Buffer.from(stage, 'base64'))
+  const ground = PNG.sync.read(readFileSync(join(dir, 'map-ground.png')))
+  expect([preview.width, preview.height]).toEqual([stageImage.width, stageImage.height])
+  let outsidePixels = 0, different = 0
+  for (let i = 0; i < ground.data.length; i += 4) {
+    if (ground.data[i + 3] !== 0 || stageImage.data[i + 3] !== 255) continue
+    outsidePixels++
+    if (!stageImage.data.subarray(i, i + 4).equals(preview.data.subarray(i, i + 4))) different++
+  }
+  expect(outsidePixels).toBeGreaterThan(1000)
+  expect(different).toBe(0)
+})

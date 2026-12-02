@@ -335,6 +335,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [showCollision, setShowCollision] = useState(false)
   const [showViewport, setShowViewport] = useState(false)
   const [scene, setScene] = useState(initial.scene)
+  const [outsideFloor, setOutsideFloor] = useState(initial.outsideFloor)
   const [sceneOpening, setSceneOpening] = useState('')
   const [sceneOpenError, setSceneOpenError] = useState('')
   const openSceneTimer = useRef<number | undefined>(undefined)
@@ -1005,6 +1006,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (passCheck) edit(confirmed, true)
   }
 
+  function updateRoomAddon(note: string, supportsOutside: boolean) {
+    setAddonNote(note)
+    const next = map.view === 'quarter' && supportsOutside
+    if (next !== outsideFloor) {
+      setOutsideFloor(next)
+      setMadeLayout(null)
+    }
+  }
+
   async function createScene() {
     if (save.current.running || save.current.blocked) return
     const layout = sceneLayout(latest.current)
@@ -1072,6 +1082,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         setMap(next)
         setSnapshot(room)
         setScene(room.scene)
+        setOutsideFloor(room.outsideFloor)
         setMadeLayout(room.sceneCurrent ? sceneLayout(next) : null)
         setPublished(room.inGame)
         setRegistered(room.registered)
@@ -1165,9 +1176,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     view: map.view, size: map.size, tileSize: map.tileSize, terrain: map.terrain, terrains: map.terrains, heights
   }), [map.view, map.size, map.tileSize, map.terrain, map.terrains, heights])
   // Draw the new outside floor once, behind the room and its back pictures.
-  const outsideGround = useMemo(() => hasBackPictures || initial.outsideFloor
+  const outsideGround = useMemo(() => hasBackPictures || outsideFloor
     ? frame.ground : roomOutsideFloor(frame.ground, outsideMap, background),
-    [hasBackPictures, initial.outsideFloor, frame.ground, outsideMap, background])
+    [hasBackPictures, outsideFloor, frame.ground, outsideMap, background])
   const stageGround = useMemo(() => lightRoomImage(outsideGround, 0, 0, stageLights, brightness), [outsideGround, stageLights, brightness])
   const stageImages = useMemo(() => frame.sprites.map(({ prop, x, y, width, height }) =>
     lightRoomSprite(prop.image, x, y, width, height, stageLights, brightness)), [frame.sprites, stageLights, brightness])
@@ -1178,12 +1189,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const padSide = Math.ceil(40 / zoom)
   const stageMargin = useMemo(() => map.view === 'quarter'
     ? lightRoomImage(roomOutsideFloor(roomImage(1, 1), outsideMap, background, -padSide, -padTop, background.width + 2 * padSide,
-      background.height + padTop + padSide, initial.outsideFloor), -padSide, -padTop, stageLights, brightness)
-    : null, [map.view, outsideMap, background, padTop, padSide, stageLights, brightness, initial.outsideFloor])
+      background.height + padTop + padSide, outsideFloor), -padSide, -padTop, stageLights, brightness)
+    : null, [map.view, outsideMap, background, padTop, padSide, stageLights, brightness, outsideFloor])
   const cameraMargin = useMemo(() => cameraPreview && map.view === 'quarter'
-    ? lightRoomImage(roomOutsideFloor(roomImage(1, 1), outsideMap, background, ...pictureCamera, ...initial.viewport, initial.outsideFloor),
+    ? lightRoomImage(roomOutsideFloor(roomImage(1, 1), outsideMap, background, ...pictureCamera, ...initial.viewport, outsideFloor),
       ...pictureCamera, stageLights, brightness)
-    : null, [cameraPreview, map.view, outsideMap, background, pictureCamera, initial.viewport, stageLights, brightness, initial.outsideFloor])
+    : null, [cameraPreview, map.view, outsideMap, background, pictureCamera, initial.viewport, stageLights, brightness, outsideFloor])
   const picturePadLeft = Math.max(40, ...(map.pictures ?? []).map(({ at }) => Math.min(-at[0], initial.viewport[0]) * zoom))
   const picturePadTop = Math.max(padTop * zoom, ...(map.pictures ?? []).map(({ at }) => Math.min(-at[1], initial.viewport[1]) * zoom))
   function roomArt(camera: Point, margin: RoomImage | null, marginAt: Point) {
@@ -1327,7 +1338,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     {registrationReview && <section className="room-exit-repair" aria-label="등록 미리보기">
       <h2>등록 미리보기</h2>
       <p role="status">{registrationReview.message}</p>
-      {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} install onUpdated={(note) => { setAddonNote(note); void publish(undefined, true) }} />}
+      {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} install onUpdated={(note, addon) => { updateRoomAddon(note, addon.outsideFloor); void publish(undefined, true) }} />}
       {registrationReview.conflict && <Button onClick={() => onReload()}>최신 방 다시 읽기</Button>}
       {registration?.dir && <p><code>{registration.dir}</code></p>}
       {!!registration?.files.length && <ul>{registration.files.map(({ path, detail }) => <li key={path}><code>{path}</code> · {detail}</li>)}</ul>}
@@ -1558,7 +1569,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {tool === 'picture' && <div className="room-links" onKeyDown={shortcuts}>
           <Button disabled={locked || pictureImporting} onClick={() => void addPicture()}>그림 가져오기</Button>
           {pictureError && <p role="alert">{pictureError}</p>}
-          <PlayAddonUpdate gameId={gameId} feature="pictures" />
+          <PlayAddonUpdate gameId={gameId} feature="pictures" onUpdated={(note, addon) => updateRoomAddon(note, addon.outsideFloor)} />
+          {!justPublished && addonNote && <p role="status" className="caption gym-play-reason">{addonNote}</p>}
           {map.pictures?.map((picture) => <Button key={picture.id} aria-pressed={picture.id === activePicture}
             onClick={() => setActivePicture(picture.id)}>{picture.id}</Button>)}
           {selectedPicture && <RoomPictureFields picture={selectedPicture} source={pictureSources[selectedPicture.id]}

@@ -38,7 +38,7 @@ function oldNote(old: string[]): string {
 
 /** Feature editors offer an update when the game lacks the add-on file their feature needs. */
 export function PlayAddonUpdate({ gameId, feature, install = !!feature, onUpdated }: {
-  gameId: string; feature?: keyof typeof featureAddons; install?: boolean; onUpdated?: (note: string) => void
+  gameId: string; feature?: keyof typeof featureAddons; install?: boolean; onUpdated?: (note: string, state: PlayAddonState) => void
 }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -58,7 +58,7 @@ export function PlayAddonUpdate({ gameId, feature, install = !!feature, onUpdate
       }
       setState(result.state)
       const note = `애드온을 앱 것으로 바꿨습니다.${result.backup ? ` ${addonBackupNote(result.backup)}` : ''}`
-      if (onUpdated && !result.state.old.length && !result.state.edited.length) onUpdated(note)
+      if (onUpdated && !result.state.old.length && !result.state.edited.length) onUpdated(note, result.state)
       else setMessage(note)
     } catch (error) { setMessage(errorText(error)) }
     finally { setBusy(false) }

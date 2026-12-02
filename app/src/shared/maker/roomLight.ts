@@ -43,8 +43,8 @@ function drawOutsideGround(image: RoomImage, ground: RoomImage, map: RoomShape, 
     const px = left + x, py = top + y
     const u = 2 * px + 4 * py + 3 - rows * tile, v = 4 * py - 2 * px + 1 + rows * tile
     const cx = Math.floor(u / twice), cy = Math.floor(v / twice)
-    // Like the loader, omit the inner cells covered by the room floor.
-    if (cx > 0 && cy > 0 && cx < columns - 1 && cy < rows - 1) continue
+    // The old copies still supply any pixels that spill into the room cells.
+    if (cx >= 0 && cy >= 0 && cx < columns && cy < rows) continue
     const [qx, qy] = cells[(((cx * hashX) ^ (cy * hashY)) & 0xffff) % cells.length]
     const sx = px + (qx - qy - cx + cy) * tile / 2, sy = py + (qx + qy - cx - cy) * tile / 4
     if (sx < 0 || sy < 0 || sx >= ground.width || sy >= ground.height) continue
@@ -59,9 +59,15 @@ function drawOutsideGround(image: RoomImage, ground: RoomImage, map: RoomShape, 
   }
 }
 
-function drawOutsideCopies(image: RoomImage, ground: RoomImage, map: RoomShape, left: number, top: number): void {
+function drawOutsideCopies(image: RoomImage, ground: RoomImage, map: RoomShape, left: number, top: number, insideOnly: boolean): void {
   const [columns, rows] = map.size
   const half = map.tileSize / 2, quarter = map.tileSize / 4
+  const twice = 2 * map.tileSize
+  const includes = insideOnly ? (x: number, y: number) => {
+    const px = left + x, py = top + y
+    const u = 2 * px + 4 * py + 3 - rows * map.tileSize, v = 4 * py - 2 * px + 1 + rows * map.tileSize
+    return u >= 0 && v >= 0 && u < twice * columns && v < twice * rows
+  } : undefined
   const dark = roomImage(ground.width, ground.height)
   for (let i = 0; i < ground.data.length; i += 4) {
     for (let c = 0; c < 3; c++) dark.data[i + c] = Math.round(ground.data[i + c] * OUTSIDE)
@@ -69,7 +75,7 @@ function drawOutsideCopies(image: RoomImage, ground: RoomImage, map: RoomShape, 
   }
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
     if (i === 0 && j === 0) continue
-    compositeRoomImage(image, dark, i * columns * half - j * rows * half - left, i * columns * quarter + j * rows * quarter - top)
+    compositeRoomImage(image, dark, i * columns * half - j * rows * half - left, i * columns * quarter + j * rows * quarter - top, includes)
   }
 }
 
@@ -83,7 +89,7 @@ export function roomOutsideFloor(stage: RoomImage, map: RoomShape, ground: RoomI
   const cells = modern && map.tileSize % 4 === 0 ? outsideCells(map) : []
   const image = roomImage(width, height)
   if (cells.length) drawOutsideGround(image, ground, map, cells, left, top)
-  else drawOutsideCopies(image, ground, map, left, top)
+  drawOutsideCopies(image, ground, map, left, top, cells.length > 0)
   compositeRoomImage(image, stage, -left, -top)
   return image
 }
@@ -185,7 +191,7 @@ function previewPicture(source: RoomImage, resolution: number, box: { x: number;
  * Room pictures are clipped to the floor and sprite preview bounds.
  */
 export function roomLitPreview(shaded: RoomImage, ground: RoomImage, map: RoomShape & { brightness?: number; pictures?: MapPicture[] },
-  sprites: readonly PreviewSprite[], sources?: Readonly<Record<string, RoomPictureImage>>): {
+  sprites: readonly PreviewSprite[], sources?: Readonly<Record<string, RoomPictureImage>>, modernOutside = false): {
     image: RoomImage; geometry: { size: [number, number]; origin: [number, number] }
   } {
   const left = Math.min(0, ...sprites.map((p) => p.x)), top = Math.min(0, ...sprites.map((p) => p.y))
@@ -213,7 +219,7 @@ export function roomLitPreview(shaded: RoomImage, ground: RoomImage, map: RoomSh
       compositeRoomImage(image, lightRoomImage(scaled, 0, 0, [], brightness), dx - left, dy - top)
     }
   }
-  if (quarter) image = lightRoomImage(roomOutsideFloor(back ? roomImage(1, 1) : shaded, map, ground, left, top, width, height), left, top, lights, brightness)
+  if (quarter) image = lightRoomImage(roomOutsideFloor(back ? roomImage(1, 1) : shaded, map, ground, left, top, width, height, modernOutside), left, top, lights, brightness)
   drawPictures('back')
   if (back || !quarter) compositeRoomImage(image, lightRoomImage(shaded, 0, 0, lights, brightness), -left, -top)
   for (const sprite of sprites) {

@@ -33,14 +33,15 @@ export function registeredRoomGround(settings: MapSettings, map: Pick<MapV2, 'te
 }
 
 /** Pillow's integer RGBA alpha composite, including its rounding for translucent pixels. */
-export function compositeRoomImage(target: RoomImage, source: RoomImage, left: number, top: number): void {
+export function compositeRoomImage(target: RoomImage, source: RoomImage, left: number, top: number,
+  includes?: (x: number, y: number) => boolean): void {
   const dst = target.data, src = source.data
   const divide255 = (n: number): number => ((n >> 8) + n) >> 8
   for (let y = Math.max(0, -top); y < Math.min(source.height, target.height - top); y++) {
     for (let x = Math.max(0, -left); x < Math.min(source.width, target.width - left); x++) {
       const s = (y * source.width + x) * 4, d = ((y + top) * target.width + x + left) * 4
       const alpha = src[s + 3]
-      if (alpha === 0) continue
+      if (alpha === 0 || (includes && !includes(x + left, y + top))) continue
       if (alpha === 255 || dst[d + 3] === 0) {
         for (let c = 0; c < 4; c++) dst[d + c] = src[s + c]
         continue
