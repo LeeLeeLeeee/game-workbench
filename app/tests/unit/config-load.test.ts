@@ -39,7 +39,10 @@ it('starts with defaults for a malformed game list and preserves the original se
   const backup = readdirSync(h.dir).find((entry) => entry.startsWith('config.json.broken-'))!
   expect(backup).toBeDefined()
   expect(readFileSync(join(h.dir, backup), 'utf8')).toBe(original)
-  expect(configLoadWarning()).toContain(backup)
+  const lines = configLoadWarning()!.split('원본은 아래에 보관했습니다.\n')[1].split('\n')
+  expect(lines.length).toBeGreaterThan(1)
+  expect(lines.every((line) => [...line].length <= 24)).toBe(true)
+  expect(lines.join('')).toBe(join(h.dir, backup))
 })
 
 it('keeps valid games and fields alongside malformed settings', async () => {

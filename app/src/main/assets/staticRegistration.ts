@@ -9,7 +9,7 @@ import { readMapCompatibility } from '../maker/mapCompatibility'
 import { isMapPictureFile, readRoomMapOutput, mapRegistrationVersionProblem, unsupportedMapVersion, withV1MapDefaults, type EditableMap, type MapSettings } from '../../shared/maker/map'
 import { mapHeight } from '../../shared/maker/roomHeight'
 import { isMaterialSettings, readMaterialOutput } from '../../shared/maker/material'
-import { isCollisionBox, isPropFix, propCanvas, propFixProblem, propPoint, type PropSettings } from '../../shared/maker/prop'
+import { isCollisionBox, isPropFix, propCanvas, propFixProblem, propPoint, type FinishedPropSettings } from '../../shared/maker/prop'
 import lightRules from '../../shared/maker/roomLightRules.json'
 import { readTilesetOutput } from '../../shared/maker/tileset'
 import { wallOutputSizes } from '../../shared/maker/wall'
@@ -129,7 +129,7 @@ function validItemOutput(output: unknown, settings: { size: number; held: boolea
     Number.isInteger(value) && value >= 0 && value < settings.size)
 }
 
-function validPropOutput(output: Record<string, unknown>, settings: PropSettings) {
+function validPropOutput(output: Record<string, unknown>, settings: FinishedPropSettings) {
   const { footprint, tileSize, anchor, collision } = output
   return tileSize === settings.tileSize && propPoint(footprint) && footprint.every((value, index) => value === settings.footprint[index]) &&
     (!settings.exitFrame || output.exitFrame === true) && propPoint(anchor) && isCollisionBox(collision) && propFixProblem(settings, { anchor, collision }) === null
@@ -149,14 +149,15 @@ function lightPositionProblem(at: unknown, width: number, height: number): strin
   }
 }
 
-function propLightProblem(light: unknown, settings: PropSettings): string | undefined {
+function propLightProblem(light: unknown, settings: FinishedPropSettings): string | undefined {
   const requested = 'light' in settings ? settings.light : undefined
   if (requested === undefined) {
     return light === undefined ? undefined : '빛을 내지 않는 소품에서는 light를 빼 주세요.'
   }
   if (!isRecord(requested)) return '제작 설정에서 빛의 색과 범위를 확인해 주세요.'
   const color = Object.entries(lightRules.lightColors).find(([name]) => name === requested.color)?.[1]
-  const radius = Object.entries(lightRules.lightRanges).find(([name]) => name === requested.range)?.[1]
+  const radius = typeof requested.range === 'number' ? requested.range
+    : Object.entries(lightRules.lightRanges).find(([name]) => name === requested.range)?.[1]
   if (color === undefined || radius === undefined) return '제작 설정에서 빛의 색과 범위를 확인해 주세요.'
   if (!isRecord(light)) return '‘빛을 냄’을 켠 소품에는 빛 설정이 필요합니다.'
   if (typeof light.color !== 'string' || light.color.toLowerCase() !== color) {
@@ -464,7 +465,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       }
     }
     const sprite = spec.kind === 'item' || spec.kind === 'prop' ? spec : undefined
-    let propSettings = sprite?.kind === 'prop' ? sprite.prop : undefined
+    let propSettings: FinishedPropSettings | undefined = sprite?.kind === 'prop' ? sprite.prop : undefined
     if (propSettings) {
       const path = maker + '/05-prop/placement.json'
       const bytes = registrationBytes(game, path)
@@ -565,7 +566,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       return bytes
     }
     const validatePublishedRig = () => validateCharacterRig(dir, publishedBytes)
-    const validatePublishedProp = (settings?: PropSettings) => {
+    const validatePublishedProp = (settings?: FinishedPropSettings) => {
       const path = dir + '/prop.json'
       const bytes = publishedBytes('prop.json')
       const output: unknown = bytes && JSON.parse(bytes.toString('utf8'))

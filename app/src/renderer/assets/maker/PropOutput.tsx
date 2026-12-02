@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useId, useState, type PointerEvent } from 'react'
-import { PROP_LIGHT_COLORS, PROP_LIGHT_COLOR_NAMES, PROP_LIGHT_RANGES, propLightRangeLabel, defaultPropPlacement, finishedPropSettings, isPropFix, isPropLight, propCanvas, propDiamond, propFixProblem, type PropLightSettings, type PropPlacement } from '../../../shared/maker/prop'
+import { PROP_LIGHT_COLORS, PROP_LIGHT_COLOR_NAMES, PROP_LIGHT_RANGES, propLightRangeLabel, defaultPropPlacement, finishedPropSettings, isPropFix, isPropLight, propCanvas, propDiamond, propFixProblem, type PropGlowSettings, type PropPlacement } from '../../../shared/maker/prop'
 import type { Point } from '../../../shared/maker/projection'
 import { Button } from '../../ui'
 import type { FinalOutputProps } from './FinalOutput'
@@ -12,7 +12,7 @@ const HANDLES: readonly { id: Handle; label: string }[] = [
   { id: 'light', label: '빛이 나오는 자리' }
 ]
 const HANDLE_COLORS: Partial<Record<Handle, string>> = { anchor: '#ff3b70', light: '#ffc94d' }
-type Shown = PropPlacement & { light?: Point; glow?: PropLightSettings | null }
+type Shown = PropPlacement & { light?: Point; glow?: PropGlowSettings | null }
 
 const clamp = (n: number, min: number, max: number): number => Math.max(min, Math.min(max, Math.round(n)))
 
@@ -105,7 +105,7 @@ export function PropOutput({ gameId, view, version, controls, editable, backdrop
     </figure>
     {placement && placement.light && lit && <p className="caption">빨간 점은 바닥 기준점, 노란 점은 빛이 나오는 자리입니다.{editable && ' 불꽃이나 등잔 쪽으로 끌어 옮기세요.'}</p>}
     {placement ? <p className="caption">기준점 {placement.anchor.join(', ')} · 영역 왼쪽 {box.x} · 위 {box.y} · 크기 {box.width}×{box.height}{placement.light && <> · 빛 자리 {placement.light.join(', ')}</>}</p> : <p role="alert" className="caption">위치와 영역을 아직 정하지 못했습니다. 에이전트의 검사 결과를 확인하세요.</p>}
-    {placement && prop.view === 'quarter' && <LightFields glow={placement.glow ?? null} lit={lit} editable={editable || !!onFinishedPropLight} tileSize={prop.tileSize}
+    {placement && prop.view === 'quarter' && <LightFields glow={placement.glow ?? null} savedGlow={saved?.glow} lit={lit} editable={editable || !!onFinishedPropLight} tileSize={prop.tileSize}
       onChange={(glow) => {
         // Turning the light off also drops a moved light point, which no longer has a light to belong to.
         const { light, ...rest } = draft ?? {}
@@ -124,16 +124,21 @@ export function PropOutput({ gameId, view, version, controls, editable, backdrop
 }
 
 /** Turning the light on, off or changing it here is sent with the placement and decided by the next finishing run. */
-function LightFields({ glow, lit, editable, tileSize, onChange }: { glow: PropLightSettings | null; lit: boolean; editable: boolean; tileSize: number; onChange: (glow: PropLightSettings | null) => void }) {
-  const current = lit ? glow ?? { color: 'warm' as const, range: 'medium' as const } : null
+function LightFields({ glow, savedGlow, lit, editable, tileSize, onChange }: {
+  glow: PropGlowSettings | null; savedGlow?: PropGlowSettings | null; lit: boolean; editable: boolean; tileSize: number; onChange: (glow: PropGlowSettings | null) => void
+}) {
+  const initial: PropGlowSettings = savedGlow ?? { color: 'warm', range: 'medium' }
+  const current = lit ? glow ?? initial : null
+  const savedRadius = typeof initial.range === 'number' ? initial.range : undefined
   return <div className="caption" role="group" aria-label="빛">
-    <label><input type="checkbox" checked={!!current} disabled={!editable} onChange={(e) => onChange(e.target.checked ? { color: 'warm', range: 'medium' } : null)} />빛을 냄</label>
+    <label><input type="checkbox" checked={!!current} disabled={!editable} onChange={(e) => onChange(e.target.checked ? initial : null)} />빛을 냄</label>
     {current && <>
       {' '}<select aria-label="빛 색" value={current.color} disabled={!editable}
         onChange={(e) => onChange({ ...current, color: PROP_LIGHT_COLORS.find((color) => color === e.target.value) ?? current.color })}>
         {PROP_LIGHT_COLORS.map((color) => <option key={color} value={color}>{PROP_LIGHT_COLOR_NAMES[color]}</option>)}</select>
       {' '}<select aria-label="빛 범위" value={current.range} disabled={!editable}
-        onChange={(e) => onChange({ ...current, range: PROP_LIGHT_RANGES.find((range) => range === e.target.value) ?? current.range })}>
+        onChange={(e) => onChange({ ...current, range: PROP_LIGHT_RANGES.find((range) => range === e.target.value) ?? savedRadius ?? current.range })}>
+        {savedRadius !== undefined && <option value={savedRadius}>지금 값 · {savedRadius}</option>}
         {PROP_LIGHT_RANGES.map((range) => <option key={range} value={range}>{propLightRangeLabel(range, tileSize)}</option>)}</select>
     </>}
   </div>

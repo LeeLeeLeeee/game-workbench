@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { planStaticRegistration } from '../../src/main/assets/staticRegistration'
 import { createMakeStore } from '../../src/main/maker/store'
 import { confirmGate, createAsset, getGameMake, getMake, previewRequests, requestFix, saveCriteria, saveGameMake, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
 import { emptyDecisions, parseDecisions, parseGameMake, parseManifest, parseSpec, parseStatus, type FixEdits, type PropSpecFile, type StatusFile, type StepRecord } from '../../src/shared/maker/files'
@@ -16,6 +17,7 @@ import { newSpec, replaceProp, sendProblems, setCriteria } from '../../src/share
 import { currentStage, failureRedoStep, makerStages } from '../../src/shared/maker/stages'
 import { PROP_STEPS } from '../../src/shared/maker/steps'
 import { REF_COLORS } from '../../src/shared/maker/stickFigure'
+import { emptyAseprite } from '../fixtures/aseprite'
 
 const NOW = '2026-11-05T12:00:00.000Z'
 const CHAR = 'oak_tree'
@@ -291,6 +293,39 @@ describe('prop file use cases', () => {
     expect(requestFix(store, CHAR, '05-prop', { glow: null }, '', NOW).ok).toBe(false)
   })
 
+  it('saves and validates the exact light radius in a finishing retry that changes only the color', () => {
+    reviewed()
+    const file = join(dir(), 'status.json')
+    const status = JSON.parse(readFileSync(file, 'utf8')) as StatusFile
+    status.steps['05-prop'].state = 'done'
+    writeFileSync(file, JSON.stringify(status))
+    writeFileSync(join(dir(), 'prop.json'), JSON.stringify({ light: { color: '#ffffff', radius: 75, at: [1, 2] } }))
+    const light = finishedPropSettings(SETTINGS, store.readJson(CHAR, 'prop.json')).light!
+    expect(requestFix(store, CHAR, '05-prop', { glow: { ...light, color: 'warm' } }, '', NOW)).toEqual({ ok: true })
+    const decisions = store.readDecisions(CHAR).decisions
+    expect(decisions).toMatchObject([
+      { step: '05-prop', kind: 'fix', edits: { glow: { color: 'warm', range: 75 } } }
+    ])
+    const png = `${CHAR}.png`
+    writeFileSync(join(dir(), png), PNG.sync.write(new PNG({ width: 16, height: 48 })))
+    writeFileSync(join(dir(), `${CHAR}.aseprite`), emptyAseprite())
+    mkdirSync(join(dir(), '05-prop'))
+    writeFileSync(join(dir(), '05-prop/placement.json'), JSON.stringify({
+      glow: { color: 'warm', range: 75 }, source: { glow: 'app' }
+    }))
+    status.steps['05-prop'].handled = [decisions[0].id]
+    status.steps['05-prop'].outputs = [png, 'prop.json'].map(file => ({ file, label: file }))
+    writeFileSync(file, JSON.stringify(status))
+    const writeOutput = (radius: number) => writeFileSync(join(dir(), 'prop.json'), JSON.stringify({
+      ...defaultPropPlacement(SETTINGS), light: { color: '#ffc773', radius, at: [1, 2] }
+    }))
+    const preview = () => planStaticRegistration(game, getMake(store, CHAR, NOW)!, `art/props/${CHAR}`).preview
+    writeOutput(96)
+    expect(preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('제작에서 정한 반경은 75입니다.') })
+    writeOutput(75)
+    expect(preview().state).toBe('new')
+  })
+
   it('rejects bounds, mixed-kind and empty fixes before saving, and confirms an unchanged prop', () => {
     reviewed()
     const fixes: FixEdits[] = [{ anchor: [17, 48] }, { anchor: [1.5, 2] }, { grip: [1, 2] }, {}, { collision: { x: 0, y: 31, width: 16, height: 16 } }]
@@ -306,7 +341,7 @@ it('restores each finished light choice and validates position fixes the same wa
   const root = mkdtempSync(join(tmpdir(), 'wb-prop-light-'))
   const custom = { color: '#FFFFFF', radius: 75, at: [1, 2] }
   const cases = [
-    { output: { light: custom }, light: { color: 'white', range: 'medium' } },
+    { output: { light: custom }, light: { color: 'white', range: 75 } },
     { output: { light: { ...custom, color: '#123456', radius: 64 } }, light: { color: 'white', range: 'small' }, request: { color: 'white', range: 'large' } },
     { output: { light: { color: '#ffffff', radius: 64 } }, light: undefined },
     { output: { light: { ...custom, at: [true, 2] } }, light: undefined },
@@ -337,4 +372,27 @@ print(json.dumps([restored, valid_fix(restored, json.loads(sys.argv[3]))]))
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+it('reads old preset decisions and exports the saved radius when only the light color changes', () => {
+  const edits = [{ glow: { color: 'white', range: 'small' } }, { glow: { color: 'warm', range: 75 } }]
+  const decisions = { version: 1, char: CHAR, decisions: edits.map((edit, i) => ({
+    id: `d${i + 1}`, step: '05-prop', kind: 'fix', edits: edit, at: NOW, reason: null, choice: null
+  })) }
+  const oldDecisions = { ...decisions, decisions: decisions.decisions.slice(0, 1) }
+  expect(parseDecisions(oldDecisions)).toEqual({ ok: true, value: oldDecisions })
+  expect(parseDecisions(decisions)).toEqual({ ok: true, value: decisions })
+  expect(isPropSettings({ ...SETTINGS, light: edits[1].glow })).toBe(false)
+  for (const range of [0, -1, Infinity, NaN, true, '75']) expect(isPropFix({ glow: { color: 'warm', range } })).toBe(false)
+  const python = spawnSync('python3', ['-c', `
+import json, sys
+from prop_geometry import prop_light, valid_fix
+prop, decisions = json.load(sys.stdin)
+print(json.dumps([prop_light(d['edits']['glow'], [1, 2]) for d in decisions['decisions'] if valid_fix(prop, d['edits'])]))
+`], { input: JSON.stringify([SETTINGS, decisions]), cwd: join(__dirname, '../../../tools/make'), encoding: 'utf8' })
+  expect(python.status, python.stderr).toBe(0)
+  expect(JSON.parse(python.stdout)).toEqual([
+    { color: '#ffffff', radius: 64, at: [1, 2] },
+    { color: '#ffc773', radius: 75, at: [1, 2] }
+  ])
 })

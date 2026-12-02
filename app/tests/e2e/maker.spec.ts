@@ -2553,7 +2553,10 @@ test('프롭 마무리: review placement, then request light from the finished p
   const color = output.getByRole('combobox', { name: '빛 색', exact: true })
   const range = output.getByRole('combobox', { name: '빛 범위', exact: true })
   await expect(color).toHaveValue('white')
-  await expect(range).toHaveValue('medium')
+  await expect(range.locator('option:checked')).toHaveText('지금 값 · 75')
+  await color.selectOption('warm')
+  await expect(range.locator('option:checked')).toHaveText('지금 값 · 75')
+  await resetGlow.click()
   await range.selectOption('small')
   await output.getByRole('button', { name: '이 빛 설정으로 마무리 다시 요청', exact: true }).click()
   await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.slice(-2)).toMatchObject([
@@ -3324,8 +3327,10 @@ test('타일셋: 16 corner tiles can describe both materials in words with side-
   await expect(form.getByRole('radiogroup', { name: '경계 타일 수', exact: true }).getByRole('radio', { name: '16장 (귀퉁이 4점으로 맞추고 반 칸 옮긴 레이어로 그림)', exact: true })).toBeChecked()
   const material = '🧱'.repeat(199) + '끝'
   const initialMaterial = form.getByRole('textbox', { name: '위 재질 설명', exact: true })
+  await expect(initialMaterial).toHaveAccessibleDescription('200자 남음')
   await initialMaterial.fill(material + '흙')
   await expect(initialMaterial).toHaveValue(material)
+  await expect(initialMaterial).toHaveAccessibleDescription(/0자 남음.*넘친 1자는 입력되지 않았습니다/)
   await initialMaterial.evaluate((input: HTMLInputElement) => input.setSelectionRange(2, 2))
   await page.keyboard.insertText('새')
   await expect(initialMaterial).toHaveValue(material)
@@ -3342,6 +3347,7 @@ test('타일셋: 16 corner tiles can describe both materials in words with side-
   await expect(detail().getByText(/^이 초안의 시점 · /)).toBeInViewport({ ratio: 1 })
   const savedMaterial = setup.getByLabel('위 재질 설명', { exact: true })
   await expect(savedMaterial).toHaveValue(material)
+  await expect(savedMaterial).toHaveAccessibleDescription(/^0자 남음/)
   const beforeReplacement = '🍃'.repeat(199) + '끝'
   await savedMaterial.fill(beforeReplacement + '잎')
   await expect(savedMaterial).toHaveValue(beforeReplacement)
@@ -3350,6 +3356,11 @@ test('타일셋: 16 corner tiles can describe both materials in words with side-
   const updated = '🍃새' + '🍃'.repeat(197) + '끝'
   await expect(savedMaterial).toHaveValue(updated)
   await expect(savedMaterial).toHaveJSProperty('selectionStart', 3)
+  await expect(savedMaterial).toHaveAccessibleDescription(/0자 남음.*넘친 1자는 입력되지 않았습니다/)
+  await savedMaterial.press('Delete')
+  await expect(savedMaterial).toHaveAccessibleDescription('1자 남음')
+  await page.keyboard.insertText('🍃')
+  await expect(savedMaterial).toHaveValue(updated)
   await expect(setup.getByLabel('아래 재질 설명', { exact: true })).toHaveValue('어두운 흙')
   await page.getByRole('textbox', { name: '설명', exact: true }).fill('벽돌 면과 흙의 경계.')
   await openPalette()
