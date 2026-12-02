@@ -24,22 +24,25 @@ local function check_frame(spr, n)
   end
 end
 
--- The named image layer, or the only one whose name does not start with "fx." when no name is given.
+local function visit_layers(layers, visit)
+  for _, layer in ipairs(layers) do
+    visit(layer)
+    if layer.isGroup then visit_layers(layer.layers, visit) end
+  end
+end
+
 local function pick_layer(spr, name)
-  if name then
-    local l = L.layer(spr, name)
-    if not l.isImage then L.fail("E_ARGS", "layer " .. name .. " is not an image layer", { field = "layer", reason = "not an image layer" }) end
-    return l
-  end
-  local found, names = {}, {}
-  for _, l in ipairs(spr.layers) do
-    names[#names + 1] = l.name
-    if l.isImage and l.name:sub(1, 3) ~= "fx." then found[#found + 1] = l end
-  end
-  if #found ~= 1 then
-    L.fail("E_ARGS", "layer is required: the sprite has " .. #found .. " body layers", { field = "layer", reason = "ambiguous", layers = names })
-  end
-  return found[1]
+  local named, candidates, names = {}, {}, {}
+  visit_layers(spr.layers, function(layer)
+    if not layer.isImage or layer.isReference then return end
+    names[#names + 1] = layer.name
+    if layer.name == (name or "body") then named[#named + 1] = layer end
+    if layer.name:sub(1, 3) ~= "fx." then candidates[#candidates + 1] = layer end
+  end)
+  if #named == 1 then return named[1] end
+  if name and #named == 0 then L.fail("E_NOT_FOUND", "no image layer " .. name, { kind = "layer", name = name, layers = names }) end
+  if not name and #named == 0 and #candidates == 1 then return candidates[1] end
+  L.fail("E_ARGS", "choose a uniquely named image layer", { field = "layer", reason = "ambiguous", layers = names })
 end
 
 -- The layer's pixels in one frame as a full-canvas image at (0, 0), so canvas x, y are image x, y. Copied pixel by
@@ -59,8 +62,12 @@ end
 local function put_image(spr, layer, n, img)
   local cel = layer:cel(n)
   if cel then
-    cel.image = img
-    cel.position = Point(0, 0)
+    local opacity, z = cel.opacity, cel.zIndex
+    local data, color = cel.data, cel.color
+    spr:deleteCel(cel)
+    cel = spr:newCel(layer, n, img, Point(0, 0))
+    cel.opacity, cel.zIndex = opacity, z
+    cel.data, cel.color = data, color
   else
     spr:newCel(layer, n, img, Point(0, 0))
   end
@@ -225,7 +232,7 @@ end
 local function describe(spr)
   local _, palette = palette_set(spr)
   local layers, frames = {}, {}
-  for _, l in ipairs(spr.layers) do layers[#layers + 1] = { name = l.name, visible = l.isVisible, image = l.isImage } end
+  visit_layers(spr.layers, function(l) layers[#layers + 1] = { name = l.name, visible = l.isVisible, image = l.isImage } end)
   for i, f in ipairs(spr.frames) do frames[i] = math.floor(f.duration * 1000 + 0.5) end
   return { canvas = { spr.width, spr.height }, color_mode = spr.colorMode == ColorMode.RGB and "rgb" or "other",
            palette = palette, layers = layers, frames = frames }

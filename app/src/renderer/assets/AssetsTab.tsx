@@ -489,7 +489,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   if (job) {
     return <ReviewListContext.Provider value={listColumn}>
       <AnimationJobView key={job.spec.id} gameId={gameId} asset={character.name} job={job}
-        decision={{ title: `${title} · ${job.spec.motion}`, status: { word: jobState(job), rest: job.message }, error: animations.error || null, back, notice: created, rootLabel: '게임에 넣은 에셋' }}
+        decision={{ title: `${title} · ${job.spec.motion}${job.spec.targetFrames ? ` · ${job.spec.targetFrames.join(', ')}번만 고침` : ''}`, status: { word: jobState(job), rest: job.message }, error: animations.error || null, back, notice: created, rootLabel: '게임에 넣은 에셋' }}
         onChanged={() => void animations.reload()}
         onPublished={(name) => { setJobId(null); setMotionName(name); setFrame(0); setPlaying(true); setCreated(''); onReload() }}
         onRetried={(id) => { setJobId(id); setCreated(''); void animations.reload() }}

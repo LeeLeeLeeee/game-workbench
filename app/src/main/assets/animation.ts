@@ -1,18 +1,20 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { agentLiveness, type AgentRunView } from '../../shared/agents'
-import type { AnimationRequest, AnimationResult, AnimationReviewFacts, AnimationSpec, AnimationView } from '../../shared/animation'
+import type { AnimationRequest, AnimationResult, AnimationReviewFacts, AnimationReviewReference, AnimationSpec, AnimationView } from '../../shared/animation'
 import { isRecord, writeJsonAtomic } from '../workbench'
 import { makeDir } from '../maker/store'
 import { ANIMATE_COMMANDS, type AgentLaunch, type McpLaunch } from '../agents/launch'
 import { manualCommands } from '../agents/providers'
-import { asepriteBinary } from '../maker/asepriteBridge'
+import { asepriteBinary, exportAnimationSheet } from '../maker/asepriteBridge'
 import { readAssetLayout } from './layout'
 import { getCharacter } from './scan'
 import { assetFile, registeredDirectory } from './transfer'
-import { within } from '../infra/pathGuard'
+import { resolveInside, within } from '../infra/pathGuard'
 import { CHARACTER_RIG, registrationBytes, rigPartNames } from './registrationOutput'
 import { pendingRegistration } from './registrationState'
 import { withRegistrationLock } from './registrationTransaction'
@@ -65,6 +67,7 @@ function specAt(dir: string): AnimationSpec {
       (s.parent !== null && typeof s.parent !== 'string') || typeof s.loop !== 'boolean' || (s.route !== 'sheet' && s.route !== 'gif') ||
       !validNumber(s.frameWidth, 1, 1024) || !validNumber(s.frameHeight, 1, 1024) ||
       !validNumber(s.frameCount, 2, 16) || !validNumber(s.durationMs, 20, 60000) ||
+      (s.targetFrames !== undefined && !validTargetFrames(s.targetFrames, s.frameCount)) ||
       !isRecord(s.source) || typeof s.source.file !== 'string' || typeof s.source.sha256 !== 'string' ||
       typeof s.source.layout !== 'string' || typeof s.source.paletteSha256 !== 'string' ||
       !Array.isArray(s.source.palette) || !s.source.palette.every((c: unknown) => typeof c === 'string' && /^#[0-9a-f]{6}$/.test(c))) {
@@ -80,6 +83,22 @@ const validStyle = (v: unknown): boolean => v === undefined || v === null || (is
 
 function validNumber(n: unknown, min: number, max: number): n is number {
   return typeof n === 'number' && Number.isSafeInteger(n) && n >= min && n <= max
+}
+
+function validTargetFrames(frames: unknown, count: number): frames is number[] {
+  return Array.isArray(frames) && frames.length > 0 && frames.length <= count &&
+    [...frames].every((frame) => validNumber(frame, 1, count)) && new Set(frames).size === frames.length
+}
+
+function scopeFailure(status: unknown, spec: AnimationSpec): AnimationView['scopeFailure'] {
+  if (!spec.targetFrames || !isRecord(status) || status.state !== 'failed' || status.cause !== 'scope') return
+  const { affectedFrames, suggestedTargetFrames } = status
+  if (!validTargetFrames(affectedFrames, spec.frameCount) || !validTargetFrames(suggestedTargetFrames, spec.frameCount)) return
+  const target = new Set(spec.targetFrames)
+  if (affectedFrames.some((n) => target.has(n))) return
+  const union = new Set([...target, ...affectedFrames])
+  if (suggestedTargetFrames.length !== union.size || !suggestedTargetFrames.every((n) => union.has(n))) return
+  return { affectedFrames, suggestedTargetFrames }
 }
 
 /** Where a request's reference frame comes from: a registered motion, or another request's reviewed sheet. */
@@ -132,6 +151,10 @@ function prompt(s: AnimationSpec, dir: string): string {
   const how = style
     ? `${style.title}: ${style.flow.join(' → ')}`
     : `정해 두지 않았습니다. ${s.styleHint?.trim() ? `사용자 설명: "${s.styleHint.trim()}". 이 설명을 먼저 따르고, ` : ''}reference.png와 에셋을 보고 이 캐릭터에 맞는 방식을 정하세요(예: 날개가 있으면 날아서 이동, 다리가 없으면 튀어서 이동). plan.md 첫 줄에 "동작 방식: <제목>: <흐름 → 흐름>"으로 적습니다.`
+  const continuation = s.targetFrames
+    ? `부분 수정 컷 ${s.targetFrames.join(', ')}번. draft.aseprite를 이어서 쓰고 .baseline/은 보존합니다.
+픽셀·시간 손질은 선택한 컷에만 합니다. PNG의 후보는 import --only ${s.targetFrames.join(' ')} --out chosen으로 만들고 patch-frames로 적용합니다. 리그와 hold도 같은 방식으로 선택한 컷만 적용합니다. 공유 모양의 변경이 범위 밖에 닿으면 앱에서 범위 확인을 기다립니다. 적용한 뒤 전체 동작을 재생하고 look frames와 review를 실행하세요.`
+    : `draft.aseprite가 이미 있으면 이전 손질을 이어받은 수정 요청입니다. 설명 끝의 "다시 요청:"이 자세·동작 흐름을 바꾸면(팔·다리 위치, 서 있는 자세) 그림을 새로 받고 import --restart로 새 작업본을 만드세요. 색·몇 칸 수준이면 작업본만 고칩니다. parts-rig/가 함께 왔으면 부위 리그로 만든 작업본입니다: 자세는 poses.json을, 모양은 parts-rig의 모양 파일을 고쳐 rigbuild를 다시 돌립니다.`
   return `# ${s.asset} · ${s.motion} 애니메이션
 
 tools/animate/RUNBOOK.md를 읽고 그 순서대로 진행하세요. 다른 문서는 RUNBOOK이 가리킬 때만 봅니다.
@@ -148,11 +171,11 @@ tools/animate/RUNBOOK.md를 읽고 그 순서대로 진행하세요. 다른 문�
 
 ## 시작
 tools/agent/run python3 tools/animate/clip.py start ${d}
-draft.aseprite가 이미 있으면 이전 손질을 이어받은 수정 요청입니다. 설명 끝의 "다시 요청:"이 자세·동작 흐름을 바꾸면(팔·다리 위치, 서 있는 자세) 그림을 새로 받고 import --restart로 새 작업본을 만드세요. 색·몇 칸 수준이면 작업본만 고칩니다. parts-rig/가 함께 왔으면 부위 리그로 만든 작업본입니다: 자세는 poses.json을, 모양은 parts-rig의 모양 파일을 고쳐 rigbuild를 다시 돌립니다.
+${continuation}
 `
 }
 
-export function createAnimation(game: string, asset: string, request: AnimationRequest, parent: string | null = null): AnimationResult {
+export function createAnimation(game: string, asset: string, request: AnimationRequest, parent: string | null = null, targetFrames?: number[]): AnimationResult {
   let dir: string | null = null
   try {
     if (!/^[a-z][a-z0-9_-]{0,47}$/.test(request.motion) || !validNumber(request.frameCount, 2, 16) ||
@@ -179,6 +202,9 @@ export function createAnimation(game: string, asset: string, request: AnimationR
       const spec: AnimationSpec = { ...request, route: 'sheet', version: 1, id, asset, parent, createdAt: new Date().toISOString(),
         frameWidth: sheet.frameWidth, frameHeight: sheet.frameHeight,
         source: { file: info.motion.file, sha256: hash(info.bytes), layout: info.layout, palette: info.palette, paletteSha256: hash(JSON.stringify(info.palette)) } }
+      // Only a validated retry scope may enter the spec, even if an IPC caller sends extra fields.
+      delete spec.targetFrames
+      if (targetFrames !== undefined) spec.targetFrames = targetFrames
       mkdirSync(dir, { recursive: true })
       const rigBytes = registrationBytes(game, `${registered}/${CHARACTER_RIG}`)
       spec.rig = rigBytes !== null
@@ -230,8 +256,14 @@ function metricsLine(m: Record<string, unknown>): string | null {
 }
 
 /** clip.py review's verdict, open problems, warnings and metrics (2026-11-18); older results have only frameQuality. */
-function reviewFacts(result: Record<string, unknown>): Facts {
+function reviewFacts(result: Record<string, unknown>, selected?: number[]): Facts {
+  const changed = (frames: unknown): frames is number[] => Array.isArray(frames) &&
+    frames.every((frame: unknown) => typeof frame === 'number' && selected?.includes(frame)) &&
+    new Set(frames).size === frames.length
+  const revision = result.revision
   return {
+    ...(selected && isRecord(revision) && changed(revision.redrawn) && changed(revision.retimed)
+      ? { revision: { redrawn: revision.redrawn, retimed: revision.retimed } } : {}),
     verdict: result.verdict === 'ready' || result.verdict === 'draft' ? result.verdict : null,
     open: Array.isArray(result.open) ? result.open.filter((t: unknown): t is string => typeof t === 'string' && t.trim() !== '') : [],
     warnings: Array.isArray(result.warnings)
@@ -283,7 +315,7 @@ function output(game: string, dir: string, s: AnimationSpec): { sheet: Animation
   return { sheet: { image: `data:image/png;base64,${bytes.toString('base64')}`, sheetWidth: png.width, sheetHeight: png.height,
     frameWidth: s.frameWidth, frameHeight: s.frameHeight, frameCount: s.frameCount },
   durations: result.durations as number[], checks: ['캔버스·프레임 수', '팔레트·투명도', '빈 그림·동일 프레임', 'Aseprite 내보내기 기록'], review: result.review,
-  facts: reviewFacts(result) }
+  facts: reviewFacts(result, s.targetFrames) }
 }
 
 /** partrig's anim_* tools: the agent looks at and fixes draft.aseprite through them (2026-11-18). */
@@ -310,10 +342,11 @@ export function animationRunLaunch(game: string, asset: string, id: string, repo
   if (spec.asset !== asset || spec.id !== id) throw new Error('요청 소유자가 다릅니다.')
   if (existsSync(join(dir, 'published.json'))) throw new Error('이미 등록한 동작입니다.')
   if (existsSync(join(dir, 'superseded.json'))) throw new Error('새 수정 요청으로 대체했습니다. 최신 요청을 실행하세요.')
+  if (scopeFailure(animationStatus(join(dir, 'status.json')), spec)) throw new Error('앱에서 수정 범위를 확인해 다시 요청하세요.')
   return animationLaunch(game, repo, dir)
 }
 
-type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'message' | 'stale' | 'sheet' | 'durations' | 'checks' | 'review'> & { facts: Facts }
+type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | 'message' | 'stale' | 'sheet' | 'durations' | 'checks' | 'review'> & { facts: Facts }
 
 /** One request's state from its own files; `source` reads the asset's current motion once per listing. */
 function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView | null, source: (motion: string) => Source | null): JobState {
@@ -331,6 +364,7 @@ function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView
     } else {
       job.state = status.state as 'working' | 'failed' | 'review'
       job.message = typeof status.message === 'string' ? status.message : ''
+      job.scopeFailure = scopeFailure(status, s)
       if (isToolFailure(status)) {
         job.toolFailure = true
         job.message = 'Aseprite 저장 또는 내보내기에 실패했습니다'
@@ -373,6 +407,22 @@ function ownedSpec(dir: string, asset: string, id: string): AnimationSpec {
   return s
 }
 
+/** Frames using the same part variant, for the scope hint in review. */
+function sharedShapes(dir: string, spec: AnimationSpec): number[][] | undefined {
+  try {
+    const record = json(resolveInside(dir, 'import.json', { mustBeFile: true }))
+    const rig = isRecord(record) ? record.rig : null
+    if (!isRecord(rig) || typeof rig.char !== 'string' || typeof rig.tag !== 'string' ||
+        !/^[a-z0-9_]+$/.test(rig.char) || !/^[a-z0-9_]+$/.test(rig.tag)) return
+    const motion = json(resolveInside(dir, `parts-rig/${rig.char}/motions/${rig.tag}.json`, { mustBeFile: true }))
+    if (!isRecord(motion) || !Array.isArray(motion.frames) || motion.frames.length !== spec.frameCount) return
+    const used = motion.frames.map((frame: unknown) => new Set(isRecord(frame) && Array.isArray(frame.parts)
+      ? frame.parts.flatMap((p: unknown) => isRecord(p) && typeof p.part === 'string' && typeof p.variant === 'string'
+        ? [JSON.stringify([p.part, p.variant])] : []) : []))
+    return used.map((parts, i) => used.flatMap((other, j) => i !== j && [...parts].some((part) => other.has(part)) ? [j + 1] : []))
+  } catch { return undefined }
+}
+
 function animationView(game: string, asset: string, repo: string, id: string, run: AgentRunView | null, source: (motion: string) => Source | null): AnimationView {
   const dir = directory(game, asset, id)
   const s = ownedSpec(dir, asset, id)
@@ -393,6 +443,7 @@ function animationView(game: string, asset: string, repo: string, id: string, ru
   const running = run?.state === 'running' || (!job.stale && job.state === 'working' && run === null && !job.message.startsWith('20분'))
   const { facts, ...rest } = job
   return { spec: s, dir: relative(game, dir), ...rest, facts: { ...facts, styleLine: s.style ? null : planStyle(dir) }, attempt, running, label, reference,
+    sharedShapes: job.state === 'review' ? sharedShapes(dir, s) : undefined,
     canPublish: job.state === 'review' && !job.stale,
     commands: { ...manualCommands(launch), prompt: readFileSync(join(dir, 'request.md'), 'utf8') } }
 }
@@ -417,9 +468,123 @@ export function getAnimation(game: string, asset: string, id: string, repo: stri
   return animationView(game, asset, repo, id, run, sources(game, asset))
 }
 
+const pngUrl = (png: PNG): string => `data:image/png;base64,${PNG.sync.write(png).toString('base64')}`
+
+function registeredReference(game: string, asset: string, dir: string): AnimationReviewReference['base'] {
+  const folder = registeredDirectory(game, asset)
+  const layout = readAssetLayout(folder)
+  const name = readdirSync(folder).find((file) => {
+    if (extname(file).toLowerCase() !== '.png') return false
+    const motion = file.slice(0, -4)
+    return ['기준그림', 'base'].includes(motion.toLowerCase()) && (layout.motions[motion]?.frameCount ?? 1) === 1
+  })
+  const file = name && assetFile(game, join(folder, name))
+  if (!file) return { kind: 'missing' }
+  const base = PNG.sync.read(readFileSync(file))
+  const request = resolveInside(dir, 'reference.png', { mustBeFile: true })
+  const reference = PNG.sync.read(readFileSync(request))
+  if (base.width === reference.width && base.height === reference.height && base.data.equals(reference.data)) return { kind: 'same' }
+  return { kind: 'different', image: pngUrl(base) }
+}
+
+/** Match Python's round at half-pixel grid edges (frame_import.cells). */
+function roundGrid(value: number): number {
+  const floor = Math.floor(value)
+  return value - floor === 0.5 && floor % 2 === 0 ? floor : Math.round(value)
+}
+
+type FrameSource = { kind: 'rig'; path: string; sha256?: string } |
+  { kind: 'raw'; path: string; sha256: string; columns: number; box?: unknown }
+
+function frameSource(record: Record<string, unknown>, frame: number, count: number): FrameSource | null {
+  const saved = record.frameSources
+  if (isRecord(saved) && Object.hasOwn(saved, String(frame))) {
+    const source = saved[String(frame)]
+    if (!isRecord(source) || typeof source.path !== 'string' || typeof source.sha256 !== 'string') return null
+    if (source.kind === 'rig') return { kind: 'rig', path: source.path, sha256: source.sha256 }
+    if (source.kind === 'raw' && validNumber(source.columns, 1, count)) {
+      return { kind: 'raw', path: source.path, sha256: source.sha256, columns: source.columns, box: source.box }
+    }
+    return null
+  }
+  if (isRecord(record.rig)) return { kind: 'rig', path: 'plan-poses.png' }
+  if (typeof record.raw !== 'string' || !validNumber(record.columns, 1, count) || typeof record.rawSha256 !== 'string') return null
+  return { kind: 'raw', path: record.raw, sha256: record.rawSha256, columns: record.columns, box: record.box }
+}
+
+function sourceFile(game: string, dir: string, path: string): string | null {
+  if (extname(path).toLowerCase() !== '.png') return null
+  try { return isAbsolute(path) ? assetFile(game, path) : resolveInside(dir, path, { mustBeFile: true }) }
+  catch { return null }
+}
+
+const referenceSheets = new Map<string, { stamp: string; sheet: PNG | null }>()
+
+function readReferenceSheet(file: string, sha256?: string): PNG | null {
+  const stat = statSync(file, { bigint: true })
+  const stamp = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(',')
+  const key = JSON.stringify([file, sha256])
+  const cached = referenceSheets.get(key)
+  if (cached?.stamp === stamp) {
+    referenceSheets.delete(key)
+    referenceSheets.set(key, cached)
+    return cached.sheet
+  }
+  const bytes = readFileSync(file)
+  const sheet = !sha256 || hash(bytes) === sha256 ? PNG.sync.read(bytes) : null
+  referenceSheets.set(key, { stamp, sheet })
+  if (referenceSheets.size > 4) referenceSheets.delete(referenceSheets.keys().next().value!)
+  return sheet
+}
+
+function referenceCut(game: string, dir: string, spec: AnimationSpec, index: number): AnimationReviewReference['cut'] {
+  const record = json(resolveInside(dir, 'import.json', { mustBeFile: true }))
+  if (!isRecord(record) || record.version !== 1) return null
+  const source = frameSource(record, index + 1, spec.frameCount)
+  if (!source) return null
+  const file = sourceFile(game, dir, source.path)
+  const sheet = file && readReferenceSheet(file, source.sha256)
+  if (!sheet) return null
+  if (source.kind === 'rig') {
+    const { frameWidth: width, frameHeight: height, frameCount } = spec
+    if (sheet.width !== width * frameCount || sheet.height !== height) return null
+    const cut = new PNG({ width, height })
+    PNG.bitblt(sheet, cut, index * width, 0, width, height, 0, 0)
+    return { kind: 'rig', image: pngUrl(cut) }
+  }
+  const box = source.box ?? [0, 0, sheet.width, sheet.height]
+  if (!Array.isArray(box) || box.length !== 4 || !box.every((value: unknown) => validNumber(value, 0, Number.MAX_SAFE_INTEGER))) return null
+  const [x, y, w, h] = box
+  if (w === 0 || h === 0 || x + w > sheet.width || y + h > sheet.height) return null
+  const columns = source.columns
+  const rows = Math.ceil(spec.frameCount / columns)
+  const col = index % columns
+  const row = Math.floor(index / columns)
+  const left = roundGrid(col * w / columns)
+  const top = roundGrid(row * h / rows)
+  const width = roundGrid((col + 1) * w / columns) - left
+  const height = roundGrid((row + 1) * h / rows) - top
+  if (width < 1 || height < 1) return null
+  const cut = new PNG({ width, height })
+  PNG.bitblt(sheet, cut, x + left, y + top, width, height, 0, 0)
+  return { kind: 'raw', image: pngUrl(cut) }
+}
+
+/** Read just the selected cut. Optional reference files do not block review of the produced clip. */
+export function getAnimationReviewReference(game: string, asset: string, id: string, frame: number): AnimationReviewReference {
+  const dir = directory(game, asset, id)
+  const spec = ownedSpec(dir, asset, id)
+  if (!validNumber(frame, 1, spec.frameCount)) throw new Error('참고 프레임 번호를 확인해 주세요.')
+  let base: AnimationReviewReference['base'] = { kind: 'missing' }
+  let cut: AnimationReviewReference['cut'] = null
+  try { base = registeredReference(game, asset, dir) } catch { /* Optional registered picture. */ }
+  try { cut = referenceCut(game, dir, spec, frame - 1) } catch { /* Old or unavailable source art. */ }
+  return { base, cut }
+}
+
 /** 할 일's light line of one request: no pictures or commands; `motion` null when request.json cannot be read. */
-export interface AnimationTodoRow extends Pick<AnimationView, 'state' | 'stale' | 'message' | 'toolFailure'> {
-  id: string; motion: string | null; createdAt: string; superseded: boolean
+export interface AnimationTodoRow extends Pick<AnimationView, 'state' | 'stale' | 'message' | 'toolFailure' | 'scopeFailure'> {
+  id: string; motion: string | null; createdAt: string; superseded: boolean; targetFrames?: number[]
 }
 
 export function animationTodoRows(game: string, asset: string, runOf: (id: string) => AgentRunView | null): AnimationTodoRow[] {
@@ -429,12 +594,12 @@ export function animationTodoRows(game: string, asset: string, runOf: (id: strin
     const dir = join(folder, id)
     try {
       const s = ownedSpec(dir, asset, id)
-      const row = { id, motion: s.motion, createdAt: s.createdAt, stale: false, message: '' }
+      const row = { id, motion: s.motion, createdAt: s.createdAt, stale: false, message: '', targetFrames: s.targetFrames }
       // Registered or replaced requests leave 할 일 without reading their pictures again.
       if (existsSync(join(dir, 'published.json'))) return { ...row, state: 'published', superseded: false }
       if (existsSync(join(dir, 'superseded.json'))) return { ...row, state: 'requested', superseded: true }
       const job = jobState(game, dir, s, runOf(id), source)
-      return { ...row, state: job.state, stale: job.stale, message: job.message, toolFailure: job.toolFailure, superseded: false }
+      return { ...row, state: job.state, stale: job.stale, message: job.message, toolFailure: job.toolFailure, scopeFailure: job.scopeFailure, superseded: false }
     } catch (error) {
       let createdAt = ''
       try { createdAt = statSync(dir).mtime.toISOString() } catch { /* sorted first */ }
@@ -481,43 +646,174 @@ function treeHash(dir: string): string {
  * When the asset's parts were made again in between (its rig/ differs), only the plan goes on: shapes cut from the old
  * parts would be kept by name and bring the old cut back (2026-11-21, the golem's shoulder stone).
  */
-function inheritRig(game: string, oldDir: string, nextDir: string): void {
-  const record = assetFile(game, join(oldDir, 'import.json'))
-  if (!record) return
-  const rig = json(record)
-  const plan = isRecord(rig) && isRecord(rig.rig) ? rig.rig.plan : null
-  const shapes = join(oldDir, 'parts-rig')
-  if (typeof plan !== 'string' || !/^[\w.-]+\.json$/.test(plan) || !existsSync(shapes) || !lstatSync(shapes).isDirectory()) return
-  const poses = assetFile(game, join(oldDir, plan))
-  if (!poses) return
-  copyFileSync(poses, join(nextDir, plan), constants.COPYFILE_EXCL)
-  if (treeHash(join(oldDir, 'rig')) !== treeHash(join(nextDir, 'rig'))) return
-  cpSync(shapes, join(nextDir, 'parts-rig'), { recursive: true, filter: (src) => !lstatSync(src).isSymbolicLink() })
-  copyFileSync(record, join(nextDir, 'import.json'), constants.COPYFILE_EXCL)
+function inheritWork(game: string, oldDir: string, from: string, nextDir: string, count: number,
+  output = nextDir, sourceFallback?: string): void {
+  const recordFile = assetFile(game, join(from, 'import.json')) ??
+    (sourceFallback && assetFile(game, join(sourceFallback, 'import.json')))
+  const record = recordFile && animationStatus(recordFile)
+  if (!recordFile || !isRecord(record) || record.version !== 1) return
+  const rig = isRecord(record.rig) ? record.rig : null
+  const plan = rig?.plan
+  if (typeof plan === 'string' && /^[\w.-]+\.json$/.test(plan)) {
+    const canonical = assetFile(game, join(from, 'rig-plan.json'))
+    const poses = canonical ?? assetFile(game, join(from, plan))
+    if (poses) copyFileSync(poses, join(output, plan), constants.COPYFILE_EXCL)
+    if (treeHash(join(oldDir, 'rig')) !== treeHash(join(nextDir, 'rig'))) return
+    const shapes = join(from, 'parts-rig')
+    if (existsSync(shapes) && lstatSync(shapes).isDirectory()) {
+      cpSync(shapes, join(output, 'parts-rig'), { recursive: true, filter: (src) => !lstatSync(src).isSymbolicLink() })
+      if (poses && typeof rig?.planSha256 === 'string' && hash(readFileSync(poses)) === rig.planSha256 && plan !== 'rig-plan.json') {
+        copyFileSync(poses, join(output, 'rig-plan.json'), constants.COPYFILE_EXCL)
+      }
+    }
+  }
+  const copied = new Map<string, { path: string; sha256: string } | null>()
+  const saved = (source: FrameSource): FrameSource | null => {
+    const key = JSON.stringify([source.path, source.sha256])
+    if (!copied.has(key)) {
+      let copy = null
+      const file = sourceFile(game, oldDir, source.path) ?? (sourceFallback && sourceFile(game, sourceFallback, source.path))
+      const bytes = file && readFileSync(file)
+      if (bytes) {
+        const sha256 = hash(bytes)
+        if (!source.sha256 || source.sha256 === sha256) {
+          const path = `.frame-sources/${sha256}.png`
+          mkdirSync(join(nextDir, '.frame-sources'), { recursive: true })
+          writeFileSync(join(nextDir, path), bytes)
+          copy = { path, sha256 }
+        }
+      }
+      copied.set(key, copy)
+    }
+    const copy = copied.get(key)
+    return copy ? { ...source, ...copy } : null
+  }
+  const frameSources: Record<number, FrameSource | { kind: string } | null> = {}
+  const recorded = isRecord(record.frameSources) ? record.frameSources : {}
+  let hasSource = false
+  for (let frame = 1; frame <= count; frame++) {
+    const source = frameSource(record, frame, count)
+    const entry = recorded[String(frame)]
+    const kind = isRecord(entry) ? entry.kind : !Object.hasOwn(recorded, String(frame)) && 'hold' in record ? 'hold' : null
+    // Legacy rig poses lived in the request root. Scoped snapshots only reference hashed files.
+    frameSources[frame] = (source && saved(source)) ??
+      (kind === 'hold' || kind === 'raw' || kind === 'rig' ? { kind } : null)
+    hasSource ||= frameSources[frame] !== null
+  }
+  if (hasSource || isRecord(record.frameSources)) {
+    const { raw: _raw, rawSha256: _rawSha256, ...metadata } = record
+    writeJsonAtomic(join(output, 'import.json'), { ...metadata, frameSources })
+  } else if (rig) {
+    copyFileSync(recordFile, join(output, 'import.json'), constants.COPYFILE_EXCL)
+  }
 }
 
-export function retryAnimation(game: string, asset: string, id: string, reason: string): AnimationResult {
+function saveBaseline(dir: string): void {
+  const destination = join(dir, '.baseline')
+  mkdirSync(destination)
+  for (const name of ['draft.aseprite', 'import.json', 'rig-plan.json', 'parts-rig']) {
+    const file = join(dir, name)
+    if (existsSync(file)) cpSync(file, join(destination, name), { recursive: true })
+  }
+}
+
+/** Verify either the saved draft or the earlier request from before baseline snapshots. */
+function preservedDraft(game: string, oldDir: string): { from: string; owner: string; draft: string; sha: string; prior?: string } | null {
+  const previous = animationStatus(join(oldDir, 'previous.json'))
+  if (!isRecord(previous) || typeof previous.asepriteSha256 !== 'string') return null
+  const sha = previous.asepriteSha256
+  const verified = (dir: string): string | null => {
+    try {
+      if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return null
+      const file = assetFile(game, join(dir, 'draft.aseprite'))
+      return file && hash(readFileSync(file)) === sha ? file : null
+    } catch { return null }
+  }
+  const from = join(oldDir, '.baseline')
+  const draft = verified(from)
+  const prior = typeof previous.folder === 'string' && !isAbsolute(previous.folder) ? resolve(game, previous.folder) : oldDir
+  const old = prior !== oldDir && dirname(prior) === dirname(oldDir) ? verified(prior) : null
+  if (draft) return { from, owner: oldDir, draft, sha, prior: old ? prior : undefined }
+  return old ? { from: prior, owner: prior, draft: old, sha, prior } : null
+}
+
+function copyVerifiedDraft(from: string, to: string, sha: string): void {
+  copyFileSync(from, to, constants.COPYFILE_EXCL)
+  if (hash(readFileSync(to)) !== sha) throw new Error('복사 중 작업본이 바뀌었습니다. 다시 요청하세요.')
+}
+
+export async function getAnimationScopeBaseline(game: string, asset: string, id: string): Promise<AnimationView['sheet']> {
+  const dir = directory(game, asset, id)
+  const spec = ownedSpec(dir, asset, id)
+  if (!scopeFailure(animationStatus(join(dir, 'status.json')), spec)) return null
+  const saved = preservedDraft(game, dir)
+  if (!saved) return null
+  const bytes = await readFile(saved.draft)
+  if (hash(bytes) !== saved.sha) return null
+  const tmp = await mkdtemp(join(tmpdir(), 'wb-scope-'))
+  try {
+    const source = join(tmp, 'saved.aseprite')
+    const png = join(tmp, 'sheet.png')
+    await writeFile(source, bytes)
+    await exportAnimationSheet(source, png)
+    const sheet = await readFile(png)
+    const { width, height } = PNG.sync.read(sheet)
+    if (width !== spec.frameWidth * spec.frameCount || height !== spec.frameHeight) return null
+    return { image: `data:image/png;base64,${sheet.toString('base64')}`, sheetWidth: width, sheetHeight: height,
+      frameWidth: spec.frameWidth, frameHeight: spec.frameHeight, frameCount: spec.frameCount }
+  } finally { await rm(tmp, { recursive: true, force: true }) }
+}
+
+export function retryAnimation(game: string, asset: string, id: string, reason: string, requestedFrames?: number[]): AnimationResult {
   try {
     const oldDir = directory(game, asset, id)
     const spec = ownedSpec(oldDir, asset, id)
     const hasCorrection = reason.trim() !== ''
-    if (reason.length > 4000 || (!hasCorrection && !isToolFailure(animationStatus(join(oldDir, 'status.json'))))) {
+    const status = animationStatus(join(oldDir, 'status.json'))
+    const conflict = scopeFailure(status, spec)
+    if (reason.length > 4000 || (!hasCorrection && !conflict && !isToolFailure(status))) {
       throw new Error('수정할 점을 적어 주세요.')
     }
+    if (requestedFrames !== undefined && !validTargetFrames(requestedFrames, spec.frameCount)) {
+      throw new Error('수정할 프레임 번호를 확인해 주세요.')
+    }
+    if (!hasCorrection && conflict && (!requestedFrames || requestedFrames.length !== conflict.suggestedTargetFrames.length ||
+        !requestedFrames.every((n) => conflict.suggestedTargetFrames.includes(n)))) throw new Error('넓힐 수정 범위를 확인해 주세요.')
+    const selected = hasCorrection ? requestedFrames : conflict?.suggestedTargetFrames ?? spec.targetFrames
+    const targetFrames = selected && selected.length < spec.frameCount ? [...selected].sort((a, b) => a - b) : undefined
     const brief = hasCorrection ? `${spec.brief}\n\n다시 요청: ${reason}` : spec.brief
-    const next = createAnimation(game, asset, { ...spec, brief }, id)
+    const next = createAnimation(game, asset, { ...spec, brief }, id, targetFrames)
     if (!next.ok) return next
     const nextDir = directory(game, asset, next.id)
     try {
       const current = specAt(nextDir)
-      const draft = assetFile(game, join(oldDir, 'draft.aseprite'))
-      if (draft && current.source.sha256 === spec.source.sha256 && current.source.layout === spec.source.layout &&
-          current.source.paletteSha256 === spec.source.paletteSha256) {
-        copyFileSync(draft, join(nextDir, 'draft.aseprite'), constants.COPYFILE_EXCL)
-        writeJsonAtomic(join(nextDir, 'previous.json'), { folder: relative(game, oldDir), asepriteSha256: hash(readFileSync(join(nextDir, 'draft.aseprite'))) })
-        inheritRig(game, oldDir, nextDir)
+      const failedPartial = spec.targetFrames && isRecord(status) && status.state === 'failed'
+      const continuing = failedPartial && !conflict && isToolFailure(status)
+      const saved = failedPartial && (!continuing || targetFrames) ? preservedDraft(game, oldDir) : null
+      const restart = continuing ? null : saved
+      const draft = failedPartial && !continuing ? restart?.draft : assetFile(game, join(oldDir, 'draft.aseprite'))
+      const compatible = current.source.sha256 === spec.source.sha256 && current.source.layout === spec.source.layout &&
+        current.source.paletteSha256 === spec.source.paletteSha256
+      if (targetFrames && (!draft || !compatible || (continuing && !saved))) {
+        throw new Error('부분 수정에 이어 쓸 작업본 또는 보존 사본이 없습니다. 전체 동작을 다시 요청해 주세요.')
       }
-      if (!hasCorrection) {
+      if (draft && compatible) {
+        const sha256 = restart?.sha ?? hash(readFileSync(draft))
+        copyVerifiedDraft(draft, join(nextDir, 'draft.aseprite'), sha256)
+        inheritWork(game, restart?.owner ?? oldDir, restart?.from ?? oldDir, nextDir, spec.frameCount, nextDir, restart?.prior)
+        const comparison = targetFrames ? saved : restart
+        writeJsonAtomic(join(nextDir, 'previous.json'), { folder: relative(game, comparison?.prior ?? comparison?.owner ?? oldDir),
+          asepriteSha256: comparison?.sha ?? sha256 })
+        if (targetFrames && continuing && saved) {
+          const baseline = join(nextDir, '.baseline')
+          mkdirSync(baseline)
+          copyVerifiedDraft(saved.draft, join(baseline, 'draft.aseprite'), saved.sha)
+          inheritWork(game, saved.owner, saved.from, nextDir, spec.frameCount, baseline, saved.prior)
+        } else if (targetFrames) saveBaseline(nextDir)
+      }
+      if (!hasCorrection && conflict) {
+        writeFileSync(join(nextDir, 'request.md'), `\n범위 충돌에서 이어 온 요청입니다. 수정 범위는 ${selected?.join(', ')}번이며, 수정 전 보존 사본에서 시작합니다.\n`, { flag: 'a' })
+      } else if (!hasCorrection && draft) {
         writeFileSync(join(nextDir, 'request.md'), '\nAseprite 오류로 멈춘 작업입니다. 현재 작업 파일이 있으면 그대로 사용해 재시도하세요.\n', { flag: 'a' })
       }
       writeJsonAtomic(join(oldDir, 'superseded.json'), { id: next.id })

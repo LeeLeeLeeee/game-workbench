@@ -9,6 +9,7 @@ from _common.vlm_review import (
     same_part_kind,
     strongest_severity,
 )
+from .scope import split_export, verify_outside
 from .dependencies import darkest, figure_height, HEIGHT_TOL, Image, np, quality
 from model_review import run_review_command
 
@@ -255,7 +256,7 @@ def reference_nudged(a, ref, reach=3, share=0.75):
     return False
 
 
-def motion_warnings(spec, images, base_box, base_px, reference, held=False):
+def motion_warnings(spec, images, base_box, base_px, reference, held=()):
     """Numbers against reference.png that point at frames to look at (2026-11-18), never a block: width and painted
     cells far off, the lowest row off the ground, half a loop later the same picture (a step not alternated), and a
     loop's last→first change much bigger than the others. Frame 0 = the whole motion. A draft made by hold is the
@@ -275,7 +276,7 @@ def motion_warnings(spec, images, base_box, base_px, reference, held=False):
         if abs(box[1] - base_box[1]) > 1:
             out.append({"frame": i, "text": f"가장 낮은 칸 {box[1]}행 (기준 바닥 {base_box[1]}행): 의도한 공중·웅크림이 아니면 고치세요"})
     masks = [a[..., 3] > 0 for a in arrays]
-    nudged = [] if held else [i for i, a in enumerate(arrays, 1) if reference_nudged(a, reference)]
+    nudged = [i for i, a in enumerate(arrays, 1) if i not in held and reference_nudged(a, reference)]
     if nudged:
         out.append({"frame": 0, "text": f"{', '.join(map(str, nudged))}번이 기준 그림을 몇 칸 옮긴 것과 거의 같습니다: "
                                         "새로 그린 동작이 아닙니다"})
@@ -311,20 +312,10 @@ def review(folder, spec, notes, verdict, open_items):
     sheet, data = aseprite_io.retry_aseprite(aseprite_io.export_animation, draft)
     if digest(draft) != before:
         raise ValueError("내보내는 동안 Aseprite가 바뀌었습니다. 저장 후 다시 review 하세요.")
-    frames = data.get("frames", [])
-    count, w, h = spec["frameCount"], spec["frameWidth"], spec["frameHeight"]
-    if len(frames) != count or sheet.size != (w*count, h):
-        raise ValueError("Aseprite의 프레임 수·캔버스가 요청과 다릅니다.")
-    durations, images = [], []
-    for i, frame in enumerate(frames):
-        rect = frame["frame"]
-        ms = frame["duration"]
-        if rect != {"x": i*w, "y": 0, "w": w, "h": h} or frame.get("trimmed") or frame.get("rotated"):
-            raise ValueError("가로 시트의 공통 캔버스 좌표가 아닙니다. 자르기·회전을 해제하세요.")
-        if not isinstance(ms, int) or not 20 <= ms <= 60000:
-            raise ValueError("프레임 시간 범위 오류입니다.")
-        durations.append(ms)
-        images.append(sheet.crop((i*w, 0, (i+1)*w, h)))
+    durations, images = split_export(spec, sheet, data)
+    revision = verify_outside(folder, spec, durations, images)
+    if any(type(ms) is not int or not 20 <= ms <= 60000 for ms in durations):
+        raise ValueError("프레임 시간 범위 오류입니다.")
     palette = {tuple(bytes.fromhex(c.lstrip("#"))) for c in spec["source"]["palette"]}
     for image in images:
         pixels = np.array(image)
@@ -339,14 +330,21 @@ def review(folder, spec, notes, verdict, open_items):
     ref = np.array(Image.open(folder / "reference.png").convert("RGBA"))
     warnings = [{"frame": f["frame"], "text": t} for f in frames["frames"] for t in f["warnings"]]
     made = folder / "import.json"
-    if made.is_file() and "rig" in json.loads(made.read_text(encoding="utf-8")) and (folder / RIG_ROOT).is_dir():
+    record = json.loads(made.read_text(encoding="utf-8")) if made.is_file() else {}
+    fallback = "rig" if "rig" in record else "hold" if "hold" in record else "raw"
+    sources = record.get("frameSources", {})
+    kinds = {i: (sources[str(i)] or {}).get("kind") if str(i) in sources else fallback
+             for i in range(1, spec["frameCount"] + 1)}
+    rig_frames = {i for i, kind in kinds.items() if kind == "rig"}
+    if rig_frames and (folder / RIG_ROOT).is_dir():
         # a part-rig body is held to the 외곽선 기준 (2026-11-24), not to the original's count of clumps; effect layers
         # are not part of the rig, so an effect's own outline is not counted against the body
-        warnings = [w for w in warnings if "2×2 외곽선 덩어리" not in w["text"]]
-        built = json.loads(made.read_text(encoding="utf-8")).get("draftSha256") == before
-        warnings += [{"frame": x["frame"], "text": x["text"]} for x in outline_standard(folder, spec, None if built else images)]
+        warnings = [w for w in warnings if w["frame"] not in rig_frames or "2×2 외곽선 덩어리" not in w["text"]]
+        built = not record.get("mixed") and record.get("draftSha256") == before
+        warnings += [{"frame": x["frame"], "text": x["text"]}
+                     for x in outline_standard(folder, spec, None if built else images) if x["frame"] in rig_frames]
     # hold and rig frames start from the registered original's own cells: "the reference nudged" is no warning there
-    held = made.is_file() and bool({"hold", "rig"} & set(json.loads(made.read_text(encoding="utf-8"))))
+    held = {i for i, kind in kinds.items() if kind in {"hold", "rig"}}
     warnings += motion_warnings(spec, images, figure_box(ref), int((ref[..., 3] > 0).sum()), ref, held)
     seen = last_look(folder, before)
     if seen is None:
@@ -372,6 +370,7 @@ def review(folder, spec, notes, verdict, open_items):
         "pngSha256": digest(folder / "sheet.png"), "asepriteSha256": before,
         "durations": durations, "review": text, "verdict": verdict, "open": open_items,
         "warnings": warnings, "metrics": measured, "frameQuality": frames,
+        **({"revision": revision} if revision is not None else {}),
         "look": {k: seen[k] for k in ("by", "model", "readsAs", "matchesRequest", "natural", "problems")} if seen else None})
     status(folder, "review", "앱에서 재생 검토 후 등록하세요." if verdict == "ready"
            else f"초안입니다: 남은 문제 {len(open_items)}개. 앱에서 보고 다시 요청하거나 등록하세요.")

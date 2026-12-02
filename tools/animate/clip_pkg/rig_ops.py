@@ -2,13 +2,17 @@
 import json
 import subprocess
 import sys
+from shutil import copytree
+from tempfile import TemporaryDirectory
 from pathlib import Path
 
 import aseprite_io
+from _common.animation_scope import BASELINE, target_frames
 
 from . import TOOLS
 from .dependencies import Image, np, quality
 from .request import digest, fresh_draft, made_spec, registered_original, status, write_json
+from .scope import apply_frames, baseline, reject_restart, require_frames, source_record
 
 
 RIG_ROOT = "parts-rig"   # the request folder's partrig root: <folder>/parts-rig/<char>/
@@ -55,14 +59,67 @@ def rig_check(folder, spec, plan_file, out, frames=None, built=None):
             "feedback": str((out / "feedback.md").relative_to(folder)), "sheet": str((out / "sheet.png").relative_to(folder))}
 
 
+def read_json(file):
+    return json.loads(file.read_text(encoding="utf-8"))
+
+
+def baseline_rig(folder, spec):
+    from outline_rules import Rig
+    baseline(folder)
+    saved = folder / BASELINE
+    if not (saved / "rig-plan.json").is_file() or not (saved / RIG_ROOT).is_dir():
+        raise ValueError("이어 쓸 부위 리그와 자세 계획이 없습니다. 작업본을 손질하거나 전체 동작을 다시 요청하세요.")
+    return Rig(saved / RIG_ROOT / rig_char(spec), folder / "rig", rig_tag(spec))
+
+
+def check_rig_scope(folder, spec, original, data):
+    from outline_rules import Rig
+    revised = Rig(data, folder / "rig", rig_tag(spec))
+    selected = target_frames(spec)
+
+    def shape(rig, part):
+        raw = rig.variants[part["part"], part["variant"]]
+        cells = tuple((x, y, rig.rgb.get(c)) for y, row in enumerate(raw["rows"]) for x, c in enumerate(row) if c != ".")
+        return raw["ref"], raw.get("anchors", {}), cells
+
+    def drawing(rig, parts):
+        return sorted((p["part"], p["variant"], p["pos"], p.get("z", 0), shape(rig, p)) for p in parts)
+
+    old, new = original.frames(), revised.frames()
+    if len(old) != len(new):
+        raise ValueError("부위 리그 프레임 수가 보존 사본과 다릅니다.")
+    require_frames(spec, [i for i, (a, b) in enumerate(zip(old, new), 1)
+                          if i not in selected and drawing(original, a) != drawing(revised, b)])
+
+
+def save_plan_poses(folder, plan, output):
+    from motion_check import Plan
+    images = [f["img"] for f in Plan(folder / "rig", plan).frames]
+    Image.fromarray(np.concatenate(images, axis=1)).save(output)
+
+
+def pose_geometry(pose):
+    return tuple(pose.get(key, {}) for key in ("rot", "world", "move", "ik", "attach", "order"))
+
+
 def rig_plan_file(folder, spec, file):
     path = Path(file) if Path(file).is_absolute() else folder / file
     data = json.loads(path.read_text(encoding="utf-8"))
     poses = data.get("poses") if isinstance(data, dict) else None
-    if not isinstance(poses, list) or sorted(p.get("frame") for p in poses if isinstance(p, dict)) != list(range(1, spec["frameCount"] + 1)):
+    if (not isinstance(poses, list) or any(not isinstance(p, dict) or type(p.get("frame")) is not int for p in poses)
+            or sorted(p["frame"] for p in poses) != list(range(1, spec["frameCount"] + 1))):
         raise ValueError(f"poses.json은 {{poses: [...]}}에 1..{spec['frameCount']}번 프레임을 모두 적습니다(핵심 자세만이 아님).")
     if not (folder / "rig" / "rig.json").is_file():
         raise ValueError("이 에셋에는 부위(rig/)가 없습니다. draw 갈래로 만드세요.")
+    if target_frames(spec) is not None:
+        original = baseline_rig(folder, spec)
+        saved = read_json(folder / BASELINE / "rig-plan.json")
+        def pose_keys(p):
+            return (*pose_geometry(p), p.get("ms", spec["durationMs"]))
+
+        old = {p["frame"]: pose_keys(p) for p in saved["poses"]}
+        require_frames(spec, [p["frame"] for p in poses if pose_keys(p) != old[p["frame"]]])
+        check_rig_scope(folder, spec, original, folder / RIG_ROOT / rig_char(spec))
     return path
 
 
@@ -77,23 +134,50 @@ def rig_build(folder, spec, file, restart):
     """Branch rig, step 2: the plan as a partrig part rig in <folder>/parts-rig (variants touched in an earlier build
     stay when their angle is unchanged), its frames checked against the untouched rig, and draft.aseprite made from
     them. A draft edited by hand after the last rigbuild is not overwritten (--restart keeps it as draft-previous-N)."""
-    import rig_partrig
+    reject_restart(spec, restart)
     path = rig_plan_file(folder, spec, file)
+    selected = target_frames(spec)
+    if selected is None:
+        return _rig_build(folder, spec, path, restart, folder / RIG_ROOT)
+    from outline_rules import Rig, variant_deg
+    original = baseline_rig(folder, spec)
+    applied = Rig(folder / RIG_ROOT / rig_char(spec), folder / "rig", rig_tag(spec))
+    old_poses = {p["frame"]: p for p in read_json(folder / "rig-plan.json")["poses"]}
+    same_pose = {p["frame"] for p in read_json(path)["poses"] if pose_geometry(p) == pose_geometry(old_poses[p["frame"]])}
+    old_frames = original.frames()
+    # Preserve existing variant choices when only timing changes. Regrouping nearby angles could redraw these cuts.
+    pinned = {i: {p["part"]: variant_deg(p["variant"]) for p in (parts if i in selected else old_frames[i - 1])}
+              for i, parts in enumerate(applied.frames(), 1) if i in same_pose or i not in selected}
+    with TemporaryDirectory(dir=folder) as tmp:
+        root = Path(tmp) / RIG_ROOT
+        copytree(folder / RIG_ROOT, root)
+        result = _rig_build(folder, spec, path, False, root, original, pinned)
+        copytree(root, folder / RIG_ROOT, dirs_exist_ok=True)
+    return result
+
+
+def _rig_build(folder, spec, path, restart, root, original=None, pinned=None):
+    import rig_partrig
+    selected = target_frames(spec)
+    plan_sha = digest(path)
     plan_check = rig_check(folder, spec, path, folder / "plan-check")
     if not plan_check["pass"]:
         raise ValueError("계획 검사의 꼭 고칠 곳부터 고치세요: " + " / ".join(plan_check["fails"][:6]))
     draft, record = folder / "draft.aseprite", folder / "import.json"
-    if draft.exists() and not restart:
+    if selected is None and draft.exists() and not restart:
         last = json.loads(record.read_text(encoding="utf-8")) if record.is_file() else {}
-        if not ("rig" in last and last.get("draftSha256") == digest(draft)):
+        if not ("rig" in last and not last.get("mixed") and last.get("draftSha256") == digest(draft)):
             fresh_draft(folder, False, "rigbuild가 만든 뒤 손으로 고친 초안입니다. 손질은 parts-rig의 모양 파일에 옮기거나, ")
     # an untouched rigbuild draft is simply rebuilt; one with anim_* history (edited, then undone) is kept aside
     history = folder / ".partrig-anim" / "history"
-    if draft.exists() and (restart or (history.is_dir() and any(history.iterdir()))):
+    if selected is None and draft.exists() and (restart or (history.is_dir() and any(history.iterdir()))):
         fresh_draft(folder, True)
-    draft.unlink(missing_ok=True)
-    char, tag, root = rig_char(spec), rig_tag(spec), folder / RIG_ROOT
-    made, preview = rig_partrig.build_preview(folder / "rig", path, root, char, tag)
+    if selected is None:
+        draft.unlink(missing_ok=True)
+    char, tag = rig_char(spec), rig_tag(spec)
+    made, preview = rig_partrig.build_preview(folder / "rig", path, root, char, tag, pinned)
+    if original is not None:
+        check_rig_scope(folder, spec, original, root / char)
     if not preview["ok"]:
         raise ValueError(f"부위 리그를 그리지 못했습니다: {preview['error']['message']}")
     plan = json.loads(path.read_text(encoding="utf-8"))
@@ -109,14 +193,15 @@ def rig_build(folder, spec, file, restart):
         raise ValueError(f"부위 리그 색 {len(used - allowed)}개가 요청 팔레트에 없습니다({', '.join(sorted(used - allowed)[:6])}). "
                          "기준을 등록 원본으로 골라 다시 요청하거나 draw 갈래로 만드세요.")
     paths = []
+    build_dir = folder if selected is None else root.parent
     for i in range(spec["frameCount"]):
-        target = folder / f"frame-{i}.png"
+        target = build_dir / f"frame-{i}.png"
         target.write_bytes((shown / f"{tag}-{i + 1}.png").read_bytes())
         paths.append(target)
-    with rig_partrig.pristine_build(folder / "rig", path, root, char, tag) as pristine:
-        frames_check = rig_check(folder, spec, path, folder / "rig-check", folder,
+    with rig_partrig.pristine_build(folder / "rig", path, root, char, tag, pinned) as pristine:
+        frames_check = rig_check(folder, spec, path, folder / "rig-check", build_dir,
                                  (pristine, root / "palettes" / f"{char}.gpl"))
-    standard = outline_standard(folder, spec)
+    standard = outline_standard(folder, spec, root=root)
     with open(folder / "rig-check" / "feedback.md", "a", encoding="utf-8") as notes:
         notes.write("\n## 외곽선 기준 (docs/asset-rules.md)\n\n" + ("\n".join(f"- [outline] {x['text']}" for x in standard)
                     if standard else "모든 프레임이 기준에 맞습니다.") + "\n")
@@ -124,14 +209,44 @@ def rig_build(folder, spec, file, restart):
         frames_check = {**frames_check, "pass": False, "failRules": sorted({*frames_check["failRules"], "outline"}),
                         "fails": frames_check["fails"] + [x["text"] for x in standard]}
     durations = [p.get("ms", spec["durationMs"]) for p in poses]
-    status(folder, "working", "부위 리그로 Aseprite 초안을 만드는 중입니다.")
-    aseprite_io.build_animation(draft, paths, spec["source"]["palette"], durations)
-    write_json(record, {"version": 1, "rig": {"plan": path.name, "planSha256": digest(path), "char": char, "tag": tag,
-                                              "kept": made["kept"], "new": made["new"], "check": frames_check},
-                        "draftSha256": digest(draft) if draft.exists() else None, "durations": durations})
+    pose_sheet = build_dir / "plan-poses.png"
+    if len(poses) != spec["frameCount"]:
+        raise ValueError("자세 계획과 요청의 프레임 수가 다릅니다.")
+    plan_data = {**plan, "poses": poses}
+    save_plan_poses(folder, plan_data, pose_sheet)
+    if digest(path) != plan_sha:
+        raise ValueError("계획을 만드는 동안 자세 파일이 바뀌었습니다. 다시 rigbuild 하세요.")
+    info = {"plan": path.name, "planSha256": plan_sha, "char": char, "tag": tag,
+            "kept": made["kept"], "new": made["new"], "check": frames_check}
+    if selected is not None:
+        applied = {p["frame"]: p.get("ms", spec["durationMs"])
+                   for p in read_json(folder / "rig-plan.json")["poses"]}
+        previous = folder / RIG_ROOT / preview["frames_dir"]
+        frames, expected = {}, {}
+        for n in sorted(selected):
+            old = previous / f"{tag}-{n}.png"
+            if not old.is_file():
+                raise ValueError(f"{n}번 컷의 이전 리그 그림이 없습니다. 기존 작업본에서 직접 손질하세요.")
+            png, ms = paths[n - 1], durations[n - 1]
+            with Image.open(old) as old_image, Image.open(png) as new_image:
+                drawing_changed = old_image.convert("RGBA").tobytes() != new_image.convert("RGBA").tobytes()
+            if drawing_changed:
+                expected[n] = old
+            if drawing_changed or ms != applied[n]:
+                frames[n] = (png if drawing_changed else None, ms if ms != applied[n] else None)
+        apply_frames(folder, spec, frames, pose_sheet, {"kind": "rig"}, {"rig": info, "mixed": True}, expected=expected)
+        aseprite_io.copy_atomic(pose_sheet, folder / "plan-poses.png")
+    else:
+        status(folder, "working", "부위 리그로 Aseprite 초안을 만드는 중입니다.")
+        aseprite_io.build_animation(draft, paths, spec["source"]["palette"], durations)
+        source = source_record(folder, pose_sheet, {"kind": "rig"})
+        write_json(record, {"version": 1, "rig": info, "draftSha256": digest(draft), "durations": durations,
+                            "frameSources": {str(i): source for i in range(1, len(poses) + 1)}})
+    # An agent may edit poses.json again. Inheritance needs the exact plan that produced the installed rig.
+    aseprite_io.copy_atomic(path, folder / "rig-plan.json")
     status(folder, "working", "부위 리그로 초안을 만들었습니다. 모양 파일을 손질하면 rigbuild를 다시, 끝나면 review 하세요.")
     return {"plan": plan_check, "frames": frames_check, "variants": {"kept": len(made["kept"]), "new": made["new"]},
-            "parts": str((root / char / "parts").relative_to(folder))}
+            "parts": f"{RIG_ROOT}/{char}/parts"}
 
 
 def outline_rule(folder, spec):
@@ -140,13 +255,13 @@ def outline_rule(folder, spec):
     return (made or {}).get("criteria", {}).get("outline", "darkest")
 
 
-def outline_standard(folder, spec, images=None):
+def outline_standard(folder, spec, images=None, *, root=None):
     """The built frames (or `images`, the exported draft) against the 외곽선 기준 (docs/asset-rules.md):
     [{frame, rule, text}], [] when all hold."""
     import outline_rules
     char, tag = rig_char(spec), rig_tag(spec)
     pictures = None if images is None else [np.array(im.convert("RGBA")) for im in images]
-    return outline_rules.summary(outline_rules.check(folder / RIG_ROOT / char, folder / "rig", tag, outline_rule(folder, spec), pictures))
+    return outline_rules.summary(outline_rules.check((root or folder / RIG_ROOT) / char, folder / "rig", tag, outline_rule(folder, spec), pictures))
 
 
 def rig_outline(folder, spec):
@@ -160,16 +275,41 @@ def rig_outline(folder, spec):
     in it, and its base shapes went unprotected (2026-11-24, found by Astra). Then the 외곽선 기준's shape fixes
     (outline_rules.tidy: thickness, joint seams, turned leftovers, doubled steps).
     Run rigbuild after it; the rest of the touch-up is by eye."""
+    root = folder / RIG_ROOT
+    selected = target_frames(spec)
+    if selected is None:
+        return _rig_outline(folder, spec, root)
+    original = baseline_rig(folder, spec)
+    char = rig_char(spec)
+    check_rig_scope(folder, spec, original, root / char)
+    with TemporaryDirectory(dir=folder) as tmp:
+        candidate = Path(tmp) / RIG_ROOT
+        copytree(root, candidate)
+        result = _rig_outline(folder, spec, candidate, pinned=True)
+        check_rig_scope(folder, spec, original, candidate / char)
+        for shape in result["shapes"]:
+            entry = Path(char) / "parts" / f"{shape}.json"
+            aseprite_io.copy_atomic(candidate / entry, root / entry)
+    return result
+
+
+def _rig_outline(folder, spec, root, pinned=False):
     import outline_rules
     char, tag = rig_char(spec), rig_tag(spec)
-    data = folder / RIG_ROOT / char
+    data = root / char
     if not (data / "motions" / f"{tag}.json").is_file():
         raise ValueError("부위 리그가 아직 없습니다. rigbuild를 먼저 하세요.")
     # Restore the registered drawing, missing part boundaries and ground cells from a fresh build.
     import rig_partrig
     record = json.loads((folder / "import.json").read_text(encoding="utf-8")) if (folder / "import.json").is_file() else {}
     plan = folder / (record.get("rig", {}).get("plan") or "poses.json")
-    with rig_partrig.pristine_build(folder / "rig", plan, data.parent, char, tag) as pristine:
+    assignments = None
+    if pinned:
+        plan = folder / "rig-plan.json"
+        motions = read_json(data / "motions" / f"{tag}.json")["frames"]
+        assignments = {i: {p["part"]: outline_rules.variant_deg(p["variant"]) for p in frame["parts"]}
+                       for i, frame in enumerate(motions, 1)}
+    with rig_partrig.pristine_build(folder / "rig", plan, data.parent, char, tag, assignments) as pristine:
         restored = outline_rules.restore_rest(data, folder / "rig", tag, pristine)
     composer = outline_rules.Rig(data, folder / "rig", tag)
     line = composer.line

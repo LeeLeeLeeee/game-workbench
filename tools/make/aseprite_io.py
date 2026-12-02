@@ -161,6 +161,62 @@ def build_animation(file, frames, colors, durations):
         copy_atomic(output, file)
 
 
+def patch_frames(source, output, canvas, count, frames, expected=None):
+    """Apply one-based {frame: (png, ms)} to a copy. None keeps the draft pixels or time."""
+    expected = expected or {}
+    if (not frames or set(expected) - frames.keys() or
+            any(type(n) is not int or not 1 <= n <= count
+                or (ms is not None and (type(ms) is not int or not 20 <= ms <= 60000))
+                or (png is None and (ms is None or n in expected))
+                for n, (png, ms) in frames.items())):
+        raise ValueError("바꿀 프레임 번호와 시간(20~60000ms)을 확인하세요.")
+
+    def fill(job):
+        shutil.copyfile(source, job / "source.aseprite")
+        entries = []
+        for n, (png, ms) in frames.items():
+            entry = {"frame": n, "pixels": png is not None}
+            if ms is not None:
+                entry["duration"] = ms
+            if png is not None:
+                shutil.copyfile(png, job / f"frame-{n}.png")
+            if n in expected:
+                shutil.copyfile(expected[n], job / f"expected-{n}.png")
+                entry["expected"] = True
+            entries.append(entry)
+        return {"canvas": list(canvas), "count": count, "frames": entries}
+
+    def install(folder):
+        conflict = folder / "conflict.json"
+        if conflict.is_file():
+            n = json.loads(conflict.read_text())["frame"]
+            raise ValueError(f"{n}번 컷의 리그 그림을 바꾸면 손수정이 덮입니다. 기존 작업본에서 해당 컷을 직접 손질하세요.")
+        copy_atomic(folder / "output.aseprite", output)
+
+    remote = request(source, "patch-frames", fill)
+    if remote:
+        install(remote)
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        entries = []
+        for n, (png, ms) in frames.items():
+            entry = {"frame": n}
+            if ms is not None:
+                entry["duration"] = ms
+            if png is not None:
+                entry["png"] = str(Path(png).resolve())
+            if n in expected:
+                entry["expected"] = str(Path(expected[n]).resolve())
+            entries.append(entry)
+        job = {"source": str(Path(source).resolve()), "file": str(folder / "output.aseprite"),
+               "conflict": str(folder / "conflict.json"), "canvas": list(canvas), "count": count, "frames": entries}
+        params = folder / "in.json"
+        params.write_text(json.dumps(job))
+        run(["-b", "--script-param", f"in={params}", "--script", str(HERE / "patch_frames.lua")])
+        install(folder)
+
+
 def build_rig(file, spec):
     """Build body and optional FX cels on separate layers, with frame times and tags."""
     def fill(job):

@@ -19,6 +19,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from . import aseprite
+from _common.animation_scope import BASELINE, ScopeConflict, recorded_conflict, target_frames
 from .errors import ToolError, not_found
 from .store import now_iso, root, safe_path, sha256_file
 
@@ -37,7 +38,40 @@ def _target(a: dict) -> Path:
     path = safe_path(base, base / a["file"])
     if not path.is_file():
         raise not_found("file", a["file"], [p.name for p in base.glob("*.aseprite")])
+    real = path.resolve()
+    saved = base / BASELINE / "draft.aseprite"
+    if (BASELINE in path.parts or BASELINE in real.parts
+            or (saved.is_file() and path.samefile(saved))):
+        raise ToolError("E_ARGS", "the baseline is reserved for clip.py review", {"field": "file"})
     return path
+
+
+def _edit_scope(path: Path, frames=None):
+    spec_dir = root() if (root() / "request.json").is_file() else path.resolve().parent
+    request = spec_dir / "request.json"
+    if not request.is_file():
+        return
+    try:
+        spec = json.loads(request.read_text(encoding="utf-8"))
+        selected = target_frames(spec)
+    except (ValueError, KeyError, TypeError, OSError) as error:
+        raise ToolError("E_ARGS", str(error), {"field": "request.json"}) from error
+    if selected is None:
+        return
+    if conflict := recorded_conflict(spec_dir):
+        raise ToolError("E_SCOPE", conflict["message"], {
+            "affectedFrames": conflict["affectedFrames"], "suggestedTargetFrames": conflict["suggestedTargetFrames"]})
+    if path != spec_dir / "draft.aseprite" or path.is_symlink():
+        raise ToolError("E_ARGS", "partial revisions edit draft.aseprite only", {"field": "file"})
+    if frames is not None:
+        invalid = [n for n in frames if not 1 <= n <= spec["frameCount"]]
+        if invalid:
+            raise not_found("frame", invalid[0], range(1, spec["frameCount"] + 1))
+        if set(frames) - selected:
+            conflict = ScopeConflict(selected, frames)
+            conflict.record(spec_dir)
+            raise ToolError("E_SCOPE", str(conflict), conflict.details)
+    return selected
 
 
 def _rel(path: Path) -> str:
@@ -120,6 +154,24 @@ def _history(work: Path) -> list[Path]:
     return sorted((work / "history").glob("*.aseprite"))
 
 
+def _undo_sha(work: Path, backup: Path) -> str | None:
+    name = backup.stem.split("-")
+    if len(name) == 3:
+        return name[2]
+    # Older histories kept the post-edit SHA only in the log.
+    log = work / "log.jsonl"
+    if log.is_file():
+        before = sha256_file(backup)
+        for line in reversed(log.read_text(encoding="utf-8").splitlines()):
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if record.get("changed") and record.get("before") == before:
+                return record.get("after")
+    return None
+
+
 # --- reads ---------------------------------------------------------------------------------------------------------
 
 def t_read(a: dict) -> dict:
@@ -184,6 +236,7 @@ def t_pixels(a: dict) -> dict:
 def _edit(a: dict, ops: list[dict], what: str) -> dict:
     path = _target(a)
     with _locked(path) as work:
+        _edit_scope(path, [op["frame"] for op in ops])
         sha = sha256_file(path)
         if a["base_sha256"] != sha:
             raise ToolError("E_STALE", "base_sha256 does not match the file; anim_read it again", {"current_sha256": sha})
@@ -199,9 +252,16 @@ def _edit(a: dict, ops: list[dict], what: str) -> dict:
         history.mkdir(exist_ok=True)
         last = _history(work)
         n = int(last[-1].name.split("-")[0]) + 1 if last else 1
-        shutil.copy2(path, history / f"{n:04d}-{sha[:12]}.aseprite")
-        os.replace(out, path)
-        new_sha = sha256_file(path)
+        new_sha = sha256_file(out)
+        backup = history / f"{n:04d}-{sha[:12]}-{new_sha}.aseprite"
+        shutil.copy2(path, backup)
+        try:
+            if sha256_file(backup) != sha or sha256_file(path) != sha:
+                raise ToolError("E_STALE", "The draft changed during the edit; anim_read it again", {})
+            os.replace(out, path)
+        except (OSError, ToolError):
+            backup.unlink(missing_ok=True)
+            raise
         image = _compare(path, work, before, aseprite.export_all_frames(path), sorted({r["frame"] for r in changed if r["px"] > 0}))
         _log(work, tool=what, args={k: v for k, v in a.items() if k != "edits"}, edits=len(a.get("edits", [])),
              before=sha, after=new_sha, changed=changed)
@@ -225,6 +285,7 @@ def t_patch(a: dict) -> dict:
 
 
 def t_copy(a: dict) -> dict:
+    _edit_scope(_target(a), [a["frame"]])
     src = a["from"]
     op = {"op": "copy", "frame": a["frame"], "layer": a.get("layer"), "rect": a["rect"],
           "at": a.get("at") or a["rect"][:2], "mode": a.get("mode", "exact")}
@@ -243,6 +304,8 @@ def t_copy(a: dict) -> dict:
                                 {"field": "rect", "reason": "too large for the reference"})
         base = root()
         png = _target(a).parent / REFERENCE if src == "reference" else safe_path(base, base / src)
+        if BASELINE in png.resolve().parts or (BASELINE in png.parts):
+            raise ToolError("E_ARGS", "the baseline is reserved for clip.py review", {"field": "from"})
         if not png.is_file():
             raise not_found("png", src, [])
         op["from_png"] = str(png)
@@ -259,22 +322,32 @@ def t_shift(a: dict) -> dict:
 def t_timing(a: dict) -> dict:
     frames = a.get("frames")
     if frames is None:
-        frames = list(range(1, len(_lua(_target(a), [])["frames"]) + 1))
+        path = _target(a)
+        if _edit_scope(path) is not None:
+            raise ToolError("E_ARGS", "provide frames for a partial revision", {"field": "frames"})
+        frames = list(range(1, len(_lua(path, [])["frames"]) + 1))
     return _edit(a, [{"op": "timing", "frame": n, "ms": a["ms"]} for n in frames], "anim_timing")
 
 
 def t_undo(a: dict) -> dict:
     path = _target(a)
     with _locked(path) as work:
+        _edit_scope(path)
         sha = sha256_file(path)
         if a["base_sha256"] != sha:
             raise ToolError("E_STALE", "base_sha256 does not match the file; anim_read it again", {"current_sha256": sha})
         last = _history(work)
         if not last:
             raise ToolError("E_NO_EFFECT", "nothing to undo", {})
+        message = "The draft changed after the last anim edit or its SHA is unknown; undo would overwrite those changes"
+        if _undo_sha(work, last[-1]) != sha:
+            raise ToolError("E_STALE", message, {"current_sha256": sha})
         before = aseprite.export_all_frames(path)
         tmp = work / "undo.aseprite"
         shutil.copy2(last[-1], tmp)
+        if sha256_file(path) != sha:
+            tmp.unlink(missing_ok=True)
+            raise ToolError("E_STALE", message, {})
         os.replace(tmp, path)
         last[-1].unlink()
         new_sha = sha256_file(path)

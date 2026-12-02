@@ -92,11 +92,8 @@ function bundles(rows: readonly TodoItem[]): Bundle[] {
   return out
 }
 
-/** An animation item's title is `<asset name> · <motion>` (G-064: the name the user sees): its two halves. */
-const splitTitle = (title: string): [string, string] => {
-  const at = title.lastIndexOf(' · ')
-  return at < 0 ? [title, title] : [title.slice(0, at), title.slice(at + 3)]
-}
+const animationRowTitle = (animation: NonNullable<TodoItem['animation']>): string =>
+  animation.targetFrames ? `${animation.motionName} · ${animation.targetFrames.join(', ')}번만 고침` : animation.motionName
 
 const bundleOf = (items: readonly TodoItem[], item: TodoItem | null): string | null =>
   item === null ? null : bundles(items.filter((i) => i.group === item.group)).find((b) => b.items.includes(item))?.id ?? null
@@ -148,18 +145,20 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
     setReceipt(undefined)
     setSelected(key)
   }
-  const startAnimationRetry = (item: TodoItem): ((id: string | null) => void) => {
+  const startAnimationRetry = (item: TodoItem): ((id: string | null, frames?: number[]) => void) => {
     retryOrigin.current = item.key
     setSelected(item.key)
     setRetryItem(item)
-    return (id) => {
+    return (id, frames) => {
       if (retryOrigin.current !== item.key || item.target.kind !== 'animation') return
       retryOrigin.current = null
       if (id === null) { setRetryItem(null); return }
       const target = { ...item.target, id }
       const key = agentTargetKey(target)
       setSelected(key)
-      setRetryItem({ key, target, title: item.title, group: 'stopped', task: '실행 전입니다 · 실행하세요', run: null, updatedAt: item.updatedAt })
+      const animation = item.animation && { ...item.animation, targetFrames: frames }
+      const title = animation ? `${animation.assetName} · ${animationRowTitle(animation)}` : item.title
+      setRetryItem({ key, target, title, animation, group: 'stopped', task: '실행 전입니다 · 실행하세요', run: null, updatedAt: item.updatedAt })
     }
   }
   const list = useRef<HTMLElement>(null)
@@ -221,7 +220,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
             const [first] = bundle.items
             if (bundle.items.length === 1) return <Row key={first.key} item={first} label={first.title} current={first.key === current?.key} onSelect={() => select(first.key)} />
             if (first.target.kind !== 'animation') return null
-            const [asset] = splitTitle(first.title)
+            const asset = first.animation?.assetName ?? first.target.asset
             const expanded = open.has(bundle.id)
             const same = bundle.items.every((item) => item.task === first.task)
             return <div key={bundle.id} className="todo-bundle">
@@ -231,7 +230,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
                 <span className="todo-row-task">{same ? first.task : '펼쳐서 하나씩 보세요'}</span>
               </button>
               {expanded && bundle.items.map((item) => <Row key={item.key} item={item} child current={item.key === current?.key} onSelect={() => select(item.key)}
-                label={splitTitle(item.title)[1]} />)}
+                label={item.animation ? animationRowTitle(item.animation) : item.title} />)}
             </div>
           })}
         </section>
@@ -317,7 +316,7 @@ function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOp
 
 /** An animation request's playback review (애니메이션 만들기's AnimationJobView), read on its own. */
 function AnimationDecision({ item, gameId, asset, id, onDecided, onRetryStarted }: {
-  item: TodoItem; gameId: string; asset: string; id: string; onDecided: () => void; onRetryStarted: () => (id: string | null) => void
+  item: TodoItem; gameId: string; asset: string; id: string; onDecided: () => void; onRetryStarted: () => (id: string | null, frames?: number[]) => void
 }) {
   const { data: job, error, reload: load } = useWorkbenchQuery<AnimationView>((wb) => wb.animationGet(gameId, asset, id), [asset, id],
     { gameId, scopes: ['maker', 'assets'] })

@@ -43,21 +43,27 @@ export function animationTodoItems(gameId: string, game: string, runOf: RunOf, q
     return rows.flatMap((row): TodoItem[] => {
       if (row.state === 'published' || row.superseded) return []
       const target: AgentTarget = { kind: 'animation', gameId, asset, id: row.id }
-      const title = `${name} · ${row.motion ?? row.id.slice(0, 8)}`
+      const motionName = row.motion ?? row.id.slice(0, 8)
+      const scope = row.targetFrames ? ` · ${row.targetFrames.join(', ')}번만 고침` : ''
+      const title = `${name} · ${motionName}${scope}`
       const run = runOf(target)
       const at = row.createdAt
-      if (row.motion === null) return [stopped(target, title, row.message, '에셋 화면에서 새 동작을 다시 요청하세요', run, at)]
-      if (run?.state === 'running') return [item(target, 'running', title, `새 동작 · ${run.activity}`, run, at)]
-      if (row.stale) return [item(target, 'stopped', title, row.message, run, at)]
-      if (row.state === 'review') return [item(target, 'review', title, '새 동작을 재생해 보고 확정하세요', run, at)]
-      if (row.state === 'failed' && row.toolFailure) return [stopped(target, title, row.message, 'Aseprite를 확인한 뒤 다시 요청하세요', run, at)]
-      if (row.state === 'failed') return [stopped(target, title, row.message || '에이전트가 이 단계를 마치지 못했습니다', '아래 이유를 보고 다시 요청하세요', run, at)]
-      const waiting = queued(target)
-      if (row.state === 'requested' && waiting !== null) return [{ ...item(target, 'running', title, `새 동작 · 대기 · ${waiting === 0 ? '다음 차례입니다' : `앞에 ${waiting}건`}`, run, at), queued: waiting }]
-      if (row.state === 'requested') return [stopped(target, title, runReason(run) ?? '실행 전입니다', '실행하세요', run, at)]
-      const cut = run !== null || row.message.startsWith('20분')
-      return [cut ? stopped(target, title, row.message || '작업이 멈췄습니다', '작업 기록을 확인하고 다시 실행하세요', run, at)
-        : item(target, 'running', title, row.message || '에이전트가 작업 중입니다', run, at)]
+      const toItem = (): TodoItem => {
+        if (row.motion === null) return stopped(target, title, row.message, '에셋 화면에서 새 동작을 다시 요청하세요', run, at)
+        if (run?.state === 'running') return item(target, 'running', title, `새 동작 · ${run.activity}`, run, at)
+        if (row.stale) return item(target, 'stopped', title, row.message, run, at)
+        if (row.state === 'review') return item(target, 'review', title, '새 동작을 재생해 보고 확정하세요', run, at)
+        if (row.state === 'failed' && row.scopeFailure) return item(target, 'stopped', title, '수정 범위 확인', run, at)
+        if (row.state === 'failed' && row.toolFailure) return stopped(target, title, row.message, 'Aseprite를 확인한 뒤 다시 요청하세요', run, at)
+        if (row.state === 'failed') return stopped(target, title, row.message || '에이전트가 이 단계를 마치지 못했습니다', '아래 이유를 보고 다시 요청하세요', run, at)
+        const waiting = queued(target)
+        if (row.state === 'requested' && waiting !== null) return { ...item(target, 'running', title, `새 동작 · 대기 · ${waiting === 0 ? '다음 차례입니다' : `앞에 ${waiting}건`}`, run, at), queued: waiting }
+        if (row.state === 'requested') return stopped(target, title, runReason(run) ?? '실행 전입니다', '실행하세요', run, at)
+        const cut = run !== null || row.message.startsWith('20분')
+        return cut ? stopped(target, title, row.message || '작업이 멈췄습니다', '작업 기록을 확인하고 다시 실행하세요', run, at)
+          : item(target, 'running', title, row.message || '에이전트가 작업 중입니다', run, at)
+      }
+      return [{ ...toItem(), animation: { assetName: name, motionName, targetFrames: row.targetFrames } }]
     })
   })
 }

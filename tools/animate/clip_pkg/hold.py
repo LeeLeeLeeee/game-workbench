@@ -3,9 +3,13 @@ import aseprite_io
 import json
 from .dependencies import Image, np
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from _common.animation_scope import target_frames
 
 from .frame_import import clean_frames, summary
 from .request import digest, fresh_draft, registered_original, status, write_json
+from .scope import apply_frames, reject_restart
 
 
 def seam_fill(frame, base):
@@ -39,17 +43,20 @@ def hold(folder, spec, file, restart):
     parts (a child moves with its parent; no turning: rule 5), rows moves bands of rows. Then seams take the original's
     colour. For a registered original, 03's clean-up is limited to those newly filled cells. The recolour (a glow's
     pulse) comes last."""
+    reject_restart(spec, restart)
+    selected = target_frames(spec)
     path = Path(file) if Path(file).is_absolute() else folder / file
     data = json.loads(path.read_text(encoding="utf-8"))
     plan = data.get("frames") if isinstance(data, dict) else None
     count, w, h = spec["frameCount"], spec["frameWidth"], spec["frameHeight"]
     if not isinstance(plan, list) or len(plan) != count or not all(isinstance(p, dict) for p in plan):
         raise ValueError(f"hold.json은 {{frames: [...]}}에 프레임 {count}개를 차례로 적습니다.")
+    numbered = [(i, p) for i, p in enumerate(plan, 1) if selected is None or i in selected]
     palette = {c.lower() for c in spec["source"]["palette"]}
 
     def ints(v, n):
         return isinstance(v, list) and len(v) == n and all(isinstance(x, int) for x in v)
-    for i, p in enumerate(plan, 1):
+    for i, p in numbered:
         if not set(p) <= {"move", "rows", "recolor", "ms", "note"} or ("move" in p and "rows" in p):
             raise ValueError(f"{i}번: move(부위)와 rows(줄) 중 하나와 recolor, ms, note만 씁니다. 회전은 hold에서 하지 않습니다.")
         if "move" in p and not (isinstance(p["move"], dict) and all(ints(v, 2) for v in p["move"].values())):
@@ -61,25 +68,47 @@ def hold(folder, spec, file, restart):
             raise ValueError(f"{i}번 recolor는 {{\"#원래 색\": \"#바꿀 색\"}}이고 두 색 모두 요청 팔레트에 있어야 합니다.")
         if not (isinstance(p.get("ms", 20), int) and 20 <= p.get("ms", 20) <= 60000):
             raise ValueError(f"{i}번 ms는 20~60000 정수입니다.")
+
+    def duration(p):
+        return p.get("ms", spec["durationMs"])
+
+    def drawing(p):
+        return p.get("move"), p.get("rows", []), p.get("recolor", {})
+
+    if selected is not None:
+        record = folder / "import.json"
+        if not record.is_file():
+            raise ValueError("이어 쓸 hold 계획이 없습니다. 작업본에서 직접 손질하세요.")
+        prior_record = record.read_bytes()
+        prior = json.loads(prior_record).get("hold")
+        if not isinstance(prior, list) or len(prior) != count or not all(isinstance(p, dict) for p in prior):
+            raise ValueError("이어 쓸 hold 계획이 없습니다. 작업본에서 직접 손질하세요.")
+        old_drawings = [(n, prior[n - 1]) for n, p in numbered if drawing(p) != drawing(prior[n - 1])]
+        new_drawings = [(n, plan[n - 1]) for n, _ in old_drawings]
+    else:
+        old_drawings = []
+        new_drawings = numbered
+
     registered = registered_original(folder, spec["asset"])
     original = registered or folder / "reference.png"
     base = np.array(Image.open(original).convert("RGBA"))
     if base.shape[:2] != (h, w):
         raise ValueError(f"{original.name} 크기가 요청 캔버스 {w}×{h}와 다릅니다.")
-    if any("move" in p for p in plan):
+    drawings = old_drawings + new_drawings
+    if any("move" in p for _, p in drawings):
         import rig2d
         if not (folder / "rig" / "rig.json").is_file():
             raise ValueError("부위(rig/)가 없는 에셋입니다. move 대신 rows로 줄을 옮기세요.")
         rig, parts = rig2d.load(folder / "rig")
         bones = {b["name"] for b in rig["bones"]}
-        unknown = sorted({b for p in plan for b in p.get("move", {})} - bones)
+        unknown = sorted({b for _, p in drawings for b in p.get("move", {})} - bones)
         if unknown:
             raise ValueError(f"없는 뼈 {', '.join(unknown)}. 뼈: {', '.join(sorted(bones))}")
         differ = int((rig2d.compose(rig, parts, rig2d.SETUP)[0] != base).any(-1).sum())
         if differ:
             raise ValueError(f"부위를 합친 그림이 {original.name}와 {differ}칸 다릅니다. move 대신 rows로 줄을 옮기세요.")
     frames, filled, masks = [], [], []
-    for i, p in enumerate(plan, 1):
+    for i, p in drawings:
         if "move" in p:
             frame, _, clipped = rig2d.compose(rig, parts, rig2d.sample({"keys": [{"t": 0, "move": p["move"]}]}, 0))
             if clipped:
@@ -93,22 +122,41 @@ def hold(folder, spec, file, restart):
         frames.append(Image.fromarray(frame))
         masks.append(~gaps)
     frames, cleaned = clean_frames(folder, spec, frames, protected_cells=masks if registered else None)
-    for i, p in enumerate(plan):
+    for i, (_, p) in enumerate(drawings):
         a = np.array(frames[i])
         out = a.copy()
         for old, new in p.get("recolor", {}).items():
             out[(a[..., 3] > 0) & np.all(a[..., :3] == tuple(bytes.fromhex(old[1:])), axis=-1), :3] = tuple(bytes.fromhex(new[1:]))
         frames[i] = Image.fromarray(out)
+    if selected is not None:
+        with TemporaryDirectory(dir=folder) as tmp:
+            replacements, expected = {}, {}
+            for (n, _), before, after in zip(old_drawings, frames[:len(old_drawings)], frames[len(old_drawings):]):
+                if before.tobytes() == after.tobytes():
+                    continue
+                file = Path(tmp) / f"frame-{n}.png"
+                previous = Path(tmp) / f"before-{n}.png"
+                after.save(file)
+                before.save(previous)
+                replacements[n] = file, None
+                expected[n] = previous
+            for n, p in numbered:
+                if duration(p) != duration(prior[n - 1]):
+                    replacements[n] = replacements.get(n, (None, None))[0], duration(p)
+                prior[n - 1] = p
+            return apply_frames(folder, spec, replacements, None, {"kind": "hold"}, {"hold": prior},
+                                expected=expected, expected_record=prior_record)
     if len({f.tobytes() for f in frames}) < 2:
         raise ValueError("모든 프레임이 같습니다. 움직일 부위나 줄을 적으세요.")
-    durations = [p.get("ms", spec["durationMs"]) for p in plan]
+    durations = [duration(p) for p in plan]
     fresh_draft(folder, restart)
     paths = []
     for i, frame in enumerate(frames):
         frame.save(folder / f"frame-{i}.png")
         paths.append(folder / f"frame-{i}.png")
     write_json(folder / "import.json", {"version": 1, "hold": plan, "holdSha256": digest(path), "base": original.name,
-                                        "seamFilled": filled, "durations": durations, "clean": cleaned})
+                                        "seamFilled": filled, "durations": durations, "clean": cleaned,
+                                        "frameSources": {str(i): {"kind": "hold"} for i in range(1, count + 1)}})
     status(folder, "working", "등록 원본을 움직여 Aseprite 초안을 만드는 중입니다.")
     aseprite_io.build_animation(folder / "draft.aseprite", paths, spec["source"]["palette"], durations)
     status(folder, "working", "초안을 만들었습니다. partrig anim_* 도구로 손질한 뒤 review 하세요.")
