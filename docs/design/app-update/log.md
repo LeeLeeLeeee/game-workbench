@@ -251,3 +251,4 @@
 - 08:37 사용자 'E + C'(비교 자료) → Wave 11(plan-wave11.md). M0(claude-b-2, 4403be86): 리드가 고름(어둡기는 C 그림 곡선을 표 보간으로, 나머지 권함, 첫 방 24×18). M1 애드온 시작. 앱 팀원은 줄이기 승인 뒤.
 - 09:01 M1 애드온(9f08e6ac, 66344548 시간 줄임 24×18 100ms 안팎, 8bb6e184 확인 장면 옵션), M3 확인(6868d981, 고칠 것 없음). codex-b-2 줄이기 요청 거둠, 앱 쪽 맡김(brief-w11-app.md). M2 기본은 가운데 줄 늘이기. M4 계획 W11-M4-plan.md.
 - 09:23 M1 리뷰 고침(claude-b-2 2b9a590b, codex-b-2 21ac9fd7). M2 앱 716d0731, astra M2 리뷰 P1 2·P2 3·P3 1 → codex-b-2(+ '놓기' 연속 놓기). M4(claude-b-2 1af67297): 먹물 서고 첫 방을 앱으로 24×18 + 벽 + 프롭 13 + 밝기 50, 실제 게임이 비교 그림 C·E처럼, 확인 장면과 픽셀 같음, 칠한 것 보존, 게임 검사 통과. 캡처 ~/Sync/game-workbench-wave11/first-room-24x18.png.
+- 09:44 사용자: Wave 11 '그대로 둬', 사용자 UI/UX 계획(~/Sync/game-workbench-ui-ux-plan, docs/design/ui-ux/로 복사) 검토 → '단계별로 검증 진행' → Wave 12(plan-wave12.md): Phase마다 확인→구현→리뷰→실제 확인. P1-0 확인과 P1 → codex-b-2.
