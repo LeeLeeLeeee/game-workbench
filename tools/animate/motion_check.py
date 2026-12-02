@@ -95,7 +95,7 @@ rig2d = pc.rig2d
 SIDES = {'near': '가까운', 'far': '먼'}
 WORDS = {'head': '머리', 'torso': '몸통', 'abdomen': '배', 'arm': '팔', 'leg': '다리', 'foot': '발', 'tail': '꼬리',
          'up': '위', 'lo': '아래'}
-TOL = {'placement': 0, 'joints': 0, 'jitter': 0, 'height': 1, 'reach': 0.5, 'slide': 1, 'arc': 1}
+TOL = {'placement': 0, 'joints': 0, 'jitter': 0, 'height': 1, 'reach': rig2d.REACH_TOLERANCE, 'slide': 1, 'arc': 1}
 MIN = {'limb': 0.5, 'shape': 0.95, 'rigid': 0.97, 'turned': 0.95, 'inner_cells': 20, 'seen_share': 0.3, 'seen_cells': 8}
 MAX = {'outside': 10, 'mass': 0.05, 'inner_line': 8}
 # outline defects: name -> (Korean, allowed over the original)
@@ -290,13 +290,9 @@ class Plan:
                 xs = np.nonzero(m[self.ground])[0]
                 if len(xs):
                     touch[n] = xs
-        ends, gaps = {}, {}
-        for chain, c in self.rig.get('ik', {}).items():
-            lo = c['bones'][1]
-            deg, pw = W[lo]
-            ends[chain] = pw + rig2d.rot(np.array(c['end'], float) - np.array(self.bone[lo]['pivot'], float), deg)
-            if chain in s['ik']:
-                gaps[chain] = float(np.linalg.norm(ends[chain] - s['ik'][chain]))
+        ends = rig2d.ik_ends(self.rig, W)
+        gaps = {chain: float(np.linalg.norm(at - s['ik'][chain]))
+                for chain, at in ends.items() if chain in s['ik']}
         ys, xs = np.nonzero(on)
         return {'note': p.get('note', ''), 'air': bool(p.get('air')), 'turn': bool(p.get('turn')), 'ms': p.get('ms'), 'img': img, 'owner': owner,
                 'names': names, 'angles': angles, 'colours': colours, 'layers': layers, 'paint': paint, 'xform': xform, 'z': z,

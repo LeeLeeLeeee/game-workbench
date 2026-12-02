@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { registerAgentIpc } from './agents/ipc'
 import { createAgentOrchestrator } from './agents/orchestrator'
 import { assetOverview } from './assets/overview'
+import { registerAnimationPoseIpc } from './assets/animationPose'
 import { syncRegistrationGitignores } from './assets/registrationTransaction'
 import { recoverAssetRegistrations } from './assets/transfer'
 import { recoverCharacterEdits } from './maker/characterEditTransaction'
@@ -110,7 +111,8 @@ app.whenReady().then(() => {
   })
   process.on('exit', () => agents.killAll())
   // The game list at start and after each change: the Aseprite bridge hosts, then the file watchers.
-  registerConfigIpc(ctx, agents, (games) => { syncAsepriteHosts(games); syncWatchers(games) })
+  const selectPoseGame = registerAnimationPoseIpc(dirname(app.getAppPath()))
+  registerConfigIpc(ctx, agents, (games) => { syncAsepriteHosts(games); syncWatchers(games) }, selectPoseGame)
   registerAssetsIpc(agents)
   registerGymIpc(ctx, agents)
   registerMakerIpc(agents, ctx)
