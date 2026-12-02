@@ -34,6 +34,7 @@ export const IPC = {
   assetOverview: 'wb:asset-overview',
   assetThumb: 'wb:asset-thumb',
   animationGet: 'wb:animation-get',
+  animationReviewReference: 'wb:animation-review-reference',
   animationCreate: 'wb:animation-create',
   animationRetry: 'wb:animation-retry',
   animationPublish: 'wb:animation-publish',

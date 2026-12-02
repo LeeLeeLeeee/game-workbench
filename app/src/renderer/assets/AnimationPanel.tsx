@@ -1,8 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { autoRunNotice } from '../../shared/agents'
-import { ANIMATION_PRESETS, BODY_MOVEMENT, MOVEMENT_LABELS, fittingStyle, type AnimationRequest, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
+import { ANIMATION_PRESETS, BODY_MOVEMENT, MOVEMENT_LABELS, fittingStyle, type AnimationRequest, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
 import type { CharacterView, SpriteSheet } from '../../shared/types'
-import { errorText } from '../input'
+import { blurOnEscape, errorText } from '../input'
 import { Button, Icon, ReviewLayout, ScreenHeader, useScreenHelp, type ScreenHelp, type ScreenStatus } from '../ui'
 import { AgentHandoff, useStartRun } from '../ui/AgentHandoff'
 import { useAgentRunKnown, useMinutesSince } from '../ui/useAgentRun'
@@ -307,11 +307,35 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [reason, setReason] = useState('')
+  const [selected, setSelected] = useState<number[]>([])
+  const [timeInput, setTimeInput] = useState<Record<number, string>>({})
+  const timingNote = useRef('')
+  const previewTimes = useMemo(() => job.durations.map((duration, i) => {
+    const value = Number(timeInput[i])
+    return Number.isInteger(value) && value >= 20 && value <= 60_000 ? value : duration
+  }), [timeInput, job.durations])
+  const timeChanges = previewTimes.flatMap((time, i) => time === job.durations[i] ? [] : [`${i + 1}번 ${time}ms`])
+  const targetFrames = selected.length > 0 && selected.length < job.spec.frameCount ? selected : undefined
+  const selectFrame = (frame: number, checked: boolean): void => {
+    setSelected((frames) => checked ? [...frames, frame].sort((a, b) => a - b) : frames.filter((n) => n !== frame))
+  }
+  const addTimingNote = (): void => {
+    const line = `프레임 시간 조정: ${timeChanges.join(', ')}`
+    const previous = timingNote.current
+    timingNote.current = line
+    setReason((current) => {
+      const rest = previous ? current.split('\n').filter((part) => part !== previous).join('\n') : current
+      return [rest.trimEnd(), line].filter(Boolean).join('\n')
+    })
+  }
   const [confirmed, setConfirmed] = useState(false)
   /** The delete asks once more in the same row before the folder goes to the trash. */
   const [deleting, setDeleting] = useState(false)
   const reasonInput = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => { setConfirmed(false); setReason(''); setNotice(''); setDeleting(false) }, [job.spec.id, job.sheet?.image])
+  useEffect(() => {
+    setConfirmed(false); setReason(''); setNotice(''); setDeleting(false)
+    setSelected([]); setTimeInput({}); timingNote.current = ''
+  }, [job.spec.id, job.sheet?.image])
   const perform = async (action: () => Promise<void>): Promise<void> => {
     if (busy) return
     setBusy(true); setError(''); setNotice('')
@@ -329,7 +353,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     const finish = onRetryStarted?.()
     let replacement: string | null = null
     try {
-      const r = await window.wb.animationRetry(gameId, asset, job.spec.id, reason)
+      const r = await window.wb.animationRetry(gameId, asset, job.spec.id, reason, targetFrames)
       if (!r.ok) throw new Error(r.message)
       replacement = r.id
       setNotice(autoRunNotice(r.autoRun) ?? '')
@@ -382,6 +406,13 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const openable = job.state !== 'published' && !job.stale
   const problem = error || decision.error
   return <AnimationReview job={job} handoff={handoff} rootLabel={decision.rootLabel}
+    reference={<ClipReference gameId={gameId} asset={asset} id={job.spec.id} sheet={job.sheet?.image} />}
+    frames={{
+      selected: job.state === 'review' ? selected : undefined, selectFrame, timeInput,
+      changeTime: (i, value) => setTimeInput((was) => ({ ...was, [i]: value })),
+      previewTimes, timeChanged: timeChanges.length > 0,
+      resetTimes: () => setTimeInput({})
+    }}
     head={<ScreenHeader back={decision.back} title={decision.title} meta={meta} status={status}
       more={onDeleted ? [{ label: '요청 삭제', onSelect: () => setDeleting(true), disabled: busy || job.running }] : undefined}
       actions={<>
@@ -389,7 +420,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
         {job.state === 'review' && <label className="animation-check review-confirm"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />재생·정지하며 확인함</label>}
       </>}
       primary={job.state === 'published' ? <Button variant="primary" onClick={() => onPublished(job.spec.motion)}>게임에 넣은 동작 보기</Button>
-        : job.state === 'review' ? <Button variant="primary" keycapAfter="Enter" disabled={!canPublish} title={finishing ? '에이전트가 마무리하는 중입니다. 끝나면 넣을 수 있습니다.' : !known ? '에이전트 실행 상태를 확인하는 중입니다.' : undefined} onClick={publish}>게임에 넣기</Button>
+        : job.state === 'review' ? <Button variant="primary" keycapAfter="Enter" disabled={!canPublish} title={finishing ? '에이전트가 마무리하는 중입니다. 끝나면 넣을 수 있습니다.' : !known ? '에이전트 실행 상태를 확인하는 중입니다.' : timeChanges.length > 0 ? '저장된 원래 시간으로 게임에 넣습니다.' : undefined} onClick={publish}>게임에 넣기</Button>
         : runInHead ? <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void perform(async () => { const why = await startRun.start(); if (why !== null) throw new Error(why) })}>실행</Button> : null} />}
     notice={problem || deleting ? <>
       {problem && <p className="animation-error">{problem}</p>}
@@ -411,6 +442,11 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     foot={job.state !== 'published' ? <section aria-label="다시 요청" className="review-redo">
       <label htmlFor={`retry-${job.spec.id}`} className="side-panel-title">{retryTool ? '고칠 점 (선택)' : '고칠 점'}</label>
       <textarea id={`retry-${job.spec.id}`} ref={reasonInput} className="input" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="예: 3~4프레임에서 검을 잡은 손이 바뀝니다." />
+      {job.state === 'review' && <div className="animation-scope">
+        <p className="caption">수정 대상 · {targetFrames ? `${targetFrames.length}개 (${targetFrames.join(', ')}번)` : `전체 ${job.spec.frameCount}개`}</p>
+        {selected.length > 0 && <Button variant="text" onClick={() => setSelected([])}>선택 해제</Button>}
+      </div>}
+      {timeChanges.length > 0 && <Button variant="text" onClick={addTimingNote}>바꾼 시간을 고칠 점에 넣기</Button>}
       <div className="review-redo-actions"><Button keycapAfter="R" disabled={busy || (!retryTool && !reason.trim())} onClick={retry}>
         {retryTool && !reason.trim() ? '현재 작업으로 재시도' : '다시 요청'}
       </Button></div>
@@ -421,14 +457,18 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
  * 할 일 › 애니메이션 확인 (Todo-Anim.dc.html): the clip on the stage with its frames, play and position in the 읽는 줄, and
  * what is left (남은 문제, the picked frame's 기준 그림과 다른 점, checks, the agent's notes) in the side panel.
  */
-function AnimationReview({ job, head, notes, notice, foot, handoff, rootLabel }: { job: AnimationView; head: ReactNode; notes: ReactNode; notice?: ReactNode; foot: ReactNode; handoff: ReactNode; rootLabel?: string }) {
+function AnimationReview({ job, head, notes, notice, foot, handoff, rootLabel, reference, frames }: {
+  job: AnimationView; head: ReactNode; notes: ReactNode; notice?: ReactNode; foot: ReactNode; handoff: ReactNode
+  rootLabel?: string; reference: ReactNode; frames: FrameControls
+}) {
   const side = <div className="review-side animation-side">
+    {job.sheet && reference}
     {notes}
+    {job.sheet && <PickedWarnings job={job} />}
     {job.facts.open.length > 0 && <section aria-label="남은 문제" className="review-section">
       <h2 className="side-panel-title">남은 문제 <span>{job.facts.open.length}개</span></h2>
       <ul>{job.facts.open.map((text) => <li key={text}>{text}</li>)}</ul>
     </section>}
-    {job.sheet && <PickedWarnings job={job} />}
     {(job.spec.style || job.facts.styleLine) && <p className="caption">동작 방식: {job.spec.style ? `${job.spec.style.title}: ${job.spec.style.flow.join(' → ')}` : `${job.facts.styleLine} (에이전트가 정함)`}</p>}
     {!job.spec.style && job.spec.styleHint?.trim() && <p className="caption">에이전트에게 준 설명: {job.spec.styleHint.trim()}</p>}
     {job.state === 'review' && <p className="review-row"><span>자동 검사</span><b>통과</b></p>}
@@ -438,7 +478,7 @@ function AnimationReview({ job, head, notes, notice, foot, handoff, rootLabel }:
   if (!job.sheet) {
     return <ReviewLayout rootLabel={rootLabel} head={head} stage={<div className="mk-empty"><p className={job.stale ? 'animation-error' : 'secondary'}>{job.message}</p></div>} read={null} side={side} notice={notice} foot={foot} />
   }
-  return <AnimationClipReview job={job} sheet={job.sheet} head={head} side={side} notice={notice} foot={foot} rootLabel={rootLabel} />
+  return <AnimationClipReview key={job.spec.id} job={job} sheet={job.sheet} head={head} side={side} notice={notice} foot={foot} rootLabel={rootLabel} frames={frames} />
 }
 
 /** The picked frame's notes against the reference, plus those about the whole clip; they stay while it plays. */
@@ -454,19 +494,60 @@ function PickedWarnings({ job }: { job: AnimationView }) {
 
 const PickedFrame = createContext(0)
 
-function AnimationClipReview({ job, sheet, head, side, notice, foot, rootLabel }: { job: AnimationView; sheet: SpriteSheet; head: ReactNode; side: ReactNode; notice?: ReactNode; foot: ReactNode; rootLabel?: string }) {
-  const clip = useClip(job, sheet)
+function ClipReference({ gameId, asset, id, sheet }: { gameId: string; asset: string; id: string; sheet?: string }) {
+  const picked = useContext(PickedFrame) + 1
+  const [open, setOpen] = useState(true)
+  const [loaded, setLoaded] = useState<{ gameId: string; asset: string; id: string; frame: number; sheet?: string; picture: AnimationReviewReference } | null>(null)
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    const show = (picture: AnimationReviewReference): void => {
+      if (active) setLoaded({ gameId, asset, id, frame: picked, sheet, picture })
+    }
+    void window.wb.animationReviewReference(gameId, asset, id, picked).then(show, () => show({ base: { kind: 'missing' }, cut: null }))
+    return () => { active = false }
+  }, [gameId, asset, id, picked, open, sheet])
+  const picture = loaded?.gameId === gameId && loaded.asset === asset && loaded.id === id && loaded.frame === picked && loaded.sheet === sheet ? loaded.picture : null
+  const cutLabel = picture?.cut?.kind === 'rig' ? '계획 자세 참고' : '생성 원본 컷'
+  return <details className="review-fold" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <summary>참고 그림 · {picked}번</summary>
+    <div className="animation-reference-card">
+      {picture === null ? <p className="caption" role="status">참고 그림 읽는 중</p> : <>
+        {picture.cut ? <figure><img src={picture.cut.image} alt={`${picked}번 ${cutLabel}`} /><figcaption>{cutLabel}</figcaption></figure>
+          : <p className="caption">참고 컷 없음</p>}
+        {picture.base.kind === 'different' && <figure><img src={picture.base.image} alt="등록 기준 그림" /><figcaption>등록 기준 그림</figcaption></figure>}
+        {picture.base.kind === 'missing' && <p className="caption">등록 기준 그림 없음</p>}
+      </>}
+    </div>
+  </details>
+}
+
+interface FrameControls {
+  selected?: number[]
+  selectFrame: (frame: number, checked: boolean) => void
+  timeInput: Record<number, string>
+  changeTime: (index: number, value: string) => void
+  previewTimes: number[]
+  timeChanged: boolean
+  resetTimes: () => void
+}
+
+function AnimationClipReview({ job, sheet, head, side, notice, foot, rootLabel, frames }: {
+  job: AnimationView; sheet: SpriteSheet; head: ReactNode; side: ReactNode; notice?: ReactNode; foot: ReactNode
+  rootLabel?: string; frames: FrameControls
+}) {
+  const clip = useClip(job, sheet, frames.previewTimes)
   return <PickedFrame.Provider value={clip.picked}><ReviewLayout rootLabel={rootLabel} head={head}
-    view={<ClipOnion clip={clip} />}
-    stage={<div className="animation-preview review-clip"><ClipStage clip={clip} /><ClipFrames clip={clip} /></div>}
+    stage={<ClipStage clip={clip} />}
     read={<>
       <ClipPlay clip={clip} />
       <b>{clip.frame + 1} / {sheet.frameCount}</b>
-      <span className="secondary">{job.durations[clip.frame]}ms</span>
+      <span className="secondary">{frames.previewTimes[clip.frame]}ms</span>
+      <ClipOnion clip={clip} />
       <span className="read-gap" />
       {job.facts.metrics && <span className="caption read-shrink" title={`작업 기록 · ${job.facts.metrics}`}>작업 기록 · {job.facts.metrics}</span>}
     </>}
-    side={side} notice={notice} foot={foot} /></PickedFrame.Provider>
+    under={<ClipFrames clip={clip} frames={frames} />} side={side} notice={notice} foot={foot} /></PickedFrame.Provider>
 }
 
 /** A made clip playing: the frame on screen, play/pause, onion skin, and the frame last picked by hand (its notes stay put while it plays). */
@@ -475,28 +556,27 @@ interface Clip {
   bitmap: ReturnType<typeof useSheetBitmap>; reference: ReturnType<typeof useSheetBitmap>
   frame: number; playing: boolean; onion: boolean; picked: number
   toggle: () => void; pick: (frame: number) => void; setOnion: (on: boolean) => void
-  warned: Set<number>
 }
 
-function useClip(job: AnimationView, sheet: SpriteSheet): Clip {
+function useClip(job: AnimationView, sheet: SpriteSheet, previewTimes: number[]): Clip {
   const bitmap = useSheetBitmap(sheet.image)
   const reference = useSheetBitmap(job.reference.image)
   const [frame, setFrame] = useState(0)
   const [picked, setPicked] = useState(0)
   const [playing, setPlaying] = useState(true)
   const [onion, setOnion] = useState(false)
+  const frameMs = previewTimes[frame] ?? job.spec.durationMs
   useEffect(() => {
     if (!playing) return
     const timer = window.setTimeout(() => {
       if (frame === sheet.frameCount-1 && !job.spec.loop) { setPlaying(false); return }
       setFrame((f) => (f+1) % sheet.frameCount)
-    }, job.durations[frame] ?? job.spec.durationMs)
+    }, frameMs)
     return () => window.clearTimeout(timer)
-  }, [frame, playing, sheet.frameCount, job.durations, job.spec.loop, job.spec.durationMs])
+  }, [frame, playing, sheet.frameCount, frameMs, job.spec.loop])
   return { job, sheet, bitmap, reference, frame, playing, onion, picked, setOnion,
     toggle: () => { if (!playing && frame === sheet.frameCount-1) setFrame(0); setPlaying(!playing) },
-    pick: (i) => { setPlaying(false); setFrame(i); setPicked(i) },
-    warned: new Set(job.facts.warnings.map((w) => w.frame)) }
+    pick: (i) => { setPlaying(false); setFrame(i); setPicked(i) } }
 }
 
 /** The gap between the stage's pictures and a caption's height under one (animation.css). */
@@ -551,14 +631,40 @@ function ClipOnion({ clip }: { clip: Clip }) {
   return <label className="animation-check"><input type="checkbox" checked={clip.onion} onChange={(e) => clip.setOnion(e.target.checked)} />이전 프레임 겹쳐 보기</label>
 }
 
-/** The frame picked by hand is outlined: its notes are in the side panel; the playing one is 3 / 6 in the 읽는 줄 (U1 review). */
-function ClipFrames({ clip }: { clip: Clip }) {
-  const { job, sheet, bitmap, warned } = clip
-  const marked = clip.picked
-  return <div className="animation-thumbnails" role="group" aria-label="제작 프레임">
-    {Array.from({ length: sheet.frameCount }, (_, i) => <button key={i} aria-pressed={marked === i} aria-label={`제작 프레임 ${i+1}`} data-warn={warned.has(i + 1) || undefined}
-      title={warned.has(i + 1) ? '기준 그림과 다른 점이 있습니다' : undefined} onClick={() => clip.pick(i)}>
-      <FrameCanvas bitmap={bitmap} sheet={sheet} frame={i} scale={fitScale(sheet, 42)} /><span>{i+1} · {job.durations[i]}ms{warned.has(i + 1) ? ' · 확인' : ''}</span>
-    </button>)}
+/** Viewing pauses playback. Checking a cut only changes the next request's scope. */
+function ClipFrames({ clip, frames }: { clip: Clip; frames: FrameControls }) {
+  const { job, sheet, bitmap } = clip
+  const id = useId()
+  return <div className="animation-timeline">
+    {frames.timeChanged && <div className="animation-preview-times">
+      <span>미리 보기 시간(등록에 반영 안 됨)</span>
+      <Button variant="text" onClick={frames.resetTimes}>원래대로</Button>
+    </div>}
+    <div className="animation-thumbnails" role="group" aria-label="제작 프레임">
+      {Array.from({ length: sheet.frameCount }, (_, i) => {
+        const frame = i + 1
+        const warnings = job.facts.warnings.filter((w) => w.frame === frame).length
+        const warningId = warnings > 0 ? `${id}-${frame}` : undefined
+        return <div className="animation-frame" key={frame}>
+          <button aria-pressed={clip.picked === i} aria-label={`제작 프레임 ${frame}`} aria-describedby={warningId}
+            onClick={() => clip.pick(i)}>
+            <FrameCanvas bitmap={bitmap} sheet={sheet} frame={i} scale={fitScale(sheet, 42)} />
+            <span>{frame}</span>
+            {warningId && <span className="animation-frame-warning" aria-hidden="true" title={`경고 ${warnings}개`} />}
+          </button>
+          {warningId && <span className="sr-only" id={warningId}>경고 {warnings}개</span>}
+          {frames.selected && <label className="animation-frame-control">
+            <input type="checkbox" aria-label={`${frame}번 프레임 수정`} checked={frames.selected.includes(frame)}
+              onChange={(e) => frames.selectFrame(frame, e.target.checked)} />수정
+          </label>}
+          <label className="animation-frame-control">
+            <input type="number" className="input" aria-label={`${frame}번 프레임 미리 보기 시간(ms)`}
+              min={20} max={60_000} step={1} value={frames.timeInput[i] ?? job.durations[i]}
+              onChange={(e) => frames.changeTime(i, e.target.value)} onKeyDown={blurOnEscape}
+              onBlur={(e) => { if (!e.currentTarget.value || !e.currentTarget.validity.valid) frames.changeTime(i, String(job.durations[i])) }} />ms
+          </label>
+        </div>
+      })}
+    </div>
   </div>
 }

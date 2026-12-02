@@ -113,6 +113,14 @@ test('request → real Aseprite import/export → playback review → additive r
   await page.keyboard.press('Space')
   await expect(page.locator('.read-bar')).toContainText('4 / 8')
   await expect(page.locator('.read-bar')).toContainText('90ms')
+  const cut = panel.getByRole('img', { name: '4번 생성 원본 컷', exact: true })
+  await expect(cut).toBeVisible()
+  await expect.poll(() => cut.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(80)
+  await expect(panel.getByRole('img', { name: '등록 기준 그림', exact: true })).toHaveCount(0)
+  await panel.getByText('참고 그림 · 4번', { exact: true }).click()
+  await expect(cut).toBeHidden()
+  await panel.getByText('참고 그림 · 4번', { exact: true }).click()
+  await expect(cut).toBeVisible()
   await stagePart.getByLabel('이전 프레임 겹쳐 보기').check()
   // The review is 할 일's screen (Todo-Anim): the frame picked by hand stays outlined while the clip plays on.
   const frames = stagePart.getByRole('group', { name: '제작 프레임' })
@@ -137,6 +145,24 @@ test('request → real Aseprite import/export → playback review → additive r
     await page.screenshot({ path: info.outputPath(`review-${width}.png`) })
   }
   await head.getByRole('checkbox', { name: '재생·정지하며 확인함' }).check()
+  await expect(publish).toBeEnabled()
+  const time = frames.getByRole('spinbutton', { name: '4번 프레임 미리 보기 시간(ms)', exact: true })
+  await frames.getByRole('button', { name: '제작 프레임 4', exact: true }).click()
+  await time.fill('175')
+  await expect(page.locator('.read-bar')).toContainText('175ms')
+  await expect(stagePart.getByText('미리 보기 시간(등록에 반영 안 됨)', { exact: true })).toBeVisible()
+  await time.press('Enter')
+  await time.press('r')
+  await expect(time).toBeFocused()
+  await expect(publish).toBeEnabled()
+  await time.press('Escape')
+  await expect(time).not.toBeFocused()
+  expect(existsSync(join(game, 'assets/characters/hero/attack.png'))).toBe(false)
+  await stagePart.getByRole('button', { name: '원래대로', exact: true }).click()
+  await expect(time).toHaveValue('90')
+  await expect(stagePart.getByText('미리 보기 시간(등록에 반영 안 됨)', { exact: true })).toHaveCount(0)
+  await time.fill('175')
+  await expect(publish).toHaveAttribute('title', '저장된 원래 시간으로 게임에 넣습니다.')
   await publish.click()
   // Registered: the asset screen shows the new motion, played once to its last frame (loop off).
   await expect(form).toHaveCount(0)
@@ -165,7 +191,7 @@ test('request → real Aseprite import/export → playback review → additive r
   await expect(head.getByRole('button', { name: '애니메이션 만들기', exact: true })).toBeVisible()
 })
 
-test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for 확인함, then each registers; R with a reason asks again', async () => {
+test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for 확인함, then each registers; R with a reason asks again', async ({}, info) => {
   const cli = (args: string[]) => promisify(execFile)(process.env.WB_TEST_PYTHON ?? 'python3', [join(REPO, 'tools/animate/clip.py'), ...args], { cwd: REPO, timeout: 150_000 })
     .catch((e: { stdout?: string; stderr?: string }) => { throw new Error(`${e.stdout ?? ''}\n${e.stderr ?? ''}`) })
   const animations = join(game, 'art/make/.animations')
@@ -173,19 +199,27 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   // Three requests made ready for review the way an agent does it (the same transport fixture as above).
   const ids = new Map<string, string>()
   for (const motion of ['jump', 'walk', 'hit']) {
-    const made = await page.evaluate(async (name) => {
-      const { wb } = globalThis as unknown as { wb: { animationCreate: (...args: unknown[]) => Promise<{ ok: boolean; id?: string }> } }
-      return wb.animationCreate('animation', 'hero', { motion: name, sourceMotion: 'base', sourceFrame: 0, frameCount: 4, durationMs: 100, loop: true, route: 'sheet', direction: '기준 방향', brief: '제자리 동작' })
-    }, motion)
-    expect(made.ok).toBe(true)
-    ids.set(motion, made.id!)
-    const dir = dirOf(made.id!)
-    const png = new PNG({ width: 80 * 4, height: 96 })
-    for (let i = 0; i < 4; i++) for (let y = 16; y < 88; y++) for (let x = 28 + i; x < 52 + i; x++) png.data.set([48, 64, 80, 255], (y * png.width + i * 80 + x) * 4)
+    const frameCount = motion === 'hit' ? 16 : 4
+    const made = await page.evaluate(async ({ motion, frameCount }) => {
+      const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+      return wb.animationCreate('animation', 'hero', { motion, sourceMotion: 'base', sourceFrame: 0, frameCount, durationMs: 100, loop: true, route: 'sheet', direction: '기준 방향', brief: '제자리 동작' })
+    }, { motion, frameCount })
+    if (!made.ok) throw new Error(made.message)
+    ids.set(motion, made.id)
+    const dir = dirOf(made.id)
+    const png = new PNG({ width: 80 * frameCount, height: 96 })
+    for (let i = 0; i < frameCount; i++) for (let y = 16; y < 88; y++) for (let x = 28 + i; x < 52 + i; x++) png.data.set([48, 64, 80, 255], (y * png.width + i * 80 + x) * 4)
     writeFileSync(join(dir, 'raw.png'), PNG.sync.write(png))
-    await cli(['import', dir, join(dir, 'raw.png'), '--columns', '4'])
+    await cli(['import', dir, join(dir, 'raw.png'), '--columns', String(frameCount)])
     writeFileSync(join(dir, 'review.md'), '전송 검사용 합성 프레임입니다. 실제 Aseprite 저장·내보내기와 시간만 확인하며 그림 완성도 검증은 아닙니다.')
     await cli(['review', dir, '--notes', 'review.md', '--verdict', 'draft', '--open', '합성 프레임의 동작 완성도는 확인하지 않았습니다.'])
+    if (motion === 'hit') {
+      const result = join(dir, 'result.json')
+      const existing = JSON.parse(readFileSync(result, 'utf8')) as Record<string, unknown>
+      writeFileSync(result, JSON.stringify({ ...existing, warnings: [
+        { frame: 3, text: '왼발이 뜹니다.' }, { frame: 3, text: '손이 바뀝니다.' }, { frame: 6, text: '칼끝이 움직입니다.' }
+      ] }))
+    }
   }
   const motions = (): string[] => Object.keys((JSON.parse(readFileSync(join(game, 'assets/characters/hero/asset.json'), 'utf8')) as { motions: Record<string, unknown> }).motions)
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
@@ -301,12 +335,64 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await expect(publish).toBeEnabled()
   await checked.uncheck()
 
-  // hit: R with an empty reason puts the cursor in 고칠 점; with a reason written (cursor elsewhere) R asks again.
+  const workspace = page.getByRole('main', { name: '결정' })
+  const strip = workspace.getByRole('group', { name: '제작 프레임' })
+  const side = page.getByRole('complementary', { name: '옆 패널' })
+  const third = strip.getByRole('button', { name: '제작 프레임 3', exact: true })
+  const sixth = strip.getByRole('button', { name: '제작 프레임 6', exact: true })
+  const editThird = strip.getByRole('checkbox', { name: '3번 프레임 수정', exact: true })
+  const editSixth = strip.getByRole('checkbox', { name: '6번 프레임 수정', exact: true })
+  await third.click()
+  await expect(third).toHaveAccessibleDescription('경고 2개')
+  await expect(side.getByRole('img', { name: '3번 생성 원본 컷', exact: true })).toBeVisible()
+  await expect(side.getByRole('region', { name: '기준 그림과 다른 점' })).toContainText('왼발이 뜹니다.')
+  await expect(editThird).not.toBeChecked()
+  await editSixth.check()
+  await expect(third).toHaveAttribute('aria-pressed', 'true')
+  await expect(side.getByRole('img', { name: '3번 생성 원본 컷', exact: true })).toBeVisible()
+  await expect(side.getByText('수정 대상 · 1개 (6번)', { exact: true })).toBeVisible()
+  await side.getByRole('button', { name: '선택 해제', exact: true }).click()
+  await expect(editSixth).not.toBeChecked()
+  await expect(side.getByText('수정 대상 · 전체 16개', { exact: true })).toBeVisible()
+  await checked.check()
+  await expect(publish).toBeEnabled()
+  await editSixth.focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('r')
+  await expect(editSixth).toBeFocused()
+  expect(motions()).not.toContain('hit')
+  await checked.uncheck()
+  await editThird.check()
+  await editSixth.check()
+  await sixth.click()
+  await expect(side.getByRole('img', { name: '6번 생성 원본 컷', exact: true })).toBeVisible()
+  await expect(side.getByRole('region', { name: '기준 그림과 다른 점' })).toContainText('칼끝이 움직입니다.')
+  await expect(side.getByText('수정 대상 · 2개 (3, 6번)', { exact: true })).toBeVisible()
+
+  for (const width of [1100, 1440]) {
+    await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setBounds({ width: w, height: 960 }), width)
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    for (const part of [workspace, side]) expect(await part.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    expect(await strip.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+    const last = strip.getByRole('button', { name: '제작 프레임 16', exact: true })
+    await last.click()
+    await expect(last).toHaveAttribute('aria-pressed', 'true')
+    await expect(side.getByRole('img', { name: '16번 생성 원본 컷', exact: true })).toBeVisible()
+    await sixth.click()
+    await page.screenshot({ path: info.outputPath(`timeline-${width}.png`) })
+  }
+
+  // R with an empty reason focuses 고칠 점; after adding preview timing, it saves the selected cuts.
   const reason = page.getByLabel('고칠 점', { exact: true })
   await row('hit').focus()
   await page.keyboard.press('r')
   await expect(reason).toBeFocused()
   await reason.fill('팔이 더 크게 움직이게')
+  await strip.getByRole('spinbutton', { name: '3번 프레임 미리 보기 시간(ms)', exact: true }).fill('150')
+  await strip.getByRole('spinbutton', { name: '6번 프레임 미리 보기 시간(ms)', exact: true }).fill('120')
+  await side.getByRole('button', { name: '바꾼 시간을 고칠 점에 넣기', exact: true }).click()
+  await expect(reason).toHaveValue('팔이 더 크게 움직이게\n프레임 시간 조정: 3번 150ms, 6번 120ms')
   await row('hit').focus()
   const before = readdirSync(join(animations, readdirSync(animations)[0])).length
   await page.keyboard.press('r')
@@ -315,7 +401,10 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   const old = dirOf(ids.get('hit')!)
   await expect.poll(() => existsSync(join(old, 'superseded.json'))).toBe(true)
   const next = (JSON.parse(readFileSync(join(old, 'superseded.json'), 'utf8')) as { id: string }).id
-  expect(readFileSync(join(dirOf(next), 'request.md'), 'utf8')).toContain('팔이 더 크게 움직이게')
+  expect(JSON.parse(readFileSync(join(dirOf(next), 'request.json'), 'utf8'))).toMatchObject({
+    targetFrames: [3, 6], brief: expect.stringContaining('팔이 더 크게 움직이게\n프레임 시간 조정: 3번 150ms, 6번 120ms')
+  })
+  expect(readFileSync(join(dirOf(next), 'draft.aseprite'))).toEqual(readFileSync(join(old, 'draft.aseprite')))
   expect(motions()).not.toContain('hit')
 })
 

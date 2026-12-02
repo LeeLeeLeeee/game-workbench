@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { agentLiveness, type AgentRunView } from '../../shared/agents'
-import type { AnimationRequest, AnimationResult, AnimationReviewFacts, AnimationSpec, AnimationView } from '../../shared/animation'
+import type { AnimationRequest, AnimationResult, AnimationReviewFacts, AnimationReviewReference, AnimationSpec, AnimationView } from '../../shared/animation'
 import { isRecord, writeJsonAtomic } from '../workbench'
 import { makeDir } from '../maker/store'
 import { ANIMATE_COMMANDS, type AgentLaunch, type McpLaunch } from '../agents/launch'
@@ -12,7 +12,7 @@ import { asepriteBinary } from '../maker/asepriteBridge'
 import { readAssetLayout } from './layout'
 import { getCharacter } from './scan'
 import { assetFile, registeredDirectory } from './transfer'
-import { within } from '../infra/pathGuard'
+import { resolveInside, within } from '../infra/pathGuard'
 import { CHARACTER_RIG, registrationBytes, rigPartNames } from './registrationOutput'
 import { pendingRegistration } from './registrationState'
 import { withRegistrationLock } from './registrationTransaction'
@@ -65,6 +65,7 @@ function specAt(dir: string): AnimationSpec {
       (s.parent !== null && typeof s.parent !== 'string') || typeof s.loop !== 'boolean' || (s.route !== 'sheet' && s.route !== 'gif') ||
       !validNumber(s.frameWidth, 1, 1024) || !validNumber(s.frameHeight, 1, 1024) ||
       !validNumber(s.frameCount, 2, 16) || !validNumber(s.durationMs, 20, 60000) ||
+      (s.targetFrames !== undefined && !validTargetFrames(s.targetFrames, s.frameCount)) ||
       !isRecord(s.source) || typeof s.source.file !== 'string' || typeof s.source.sha256 !== 'string' ||
       typeof s.source.layout !== 'string' || typeof s.source.paletteSha256 !== 'string' ||
       !Array.isArray(s.source.palette) || !s.source.palette.every((c: unknown) => typeof c === 'string' && /^#[0-9a-f]{6}$/.test(c))) {
@@ -80,6 +81,11 @@ const validStyle = (v: unknown): boolean => v === undefined || v === null || (is
 
 function validNumber(n: unknown, min: number, max: number): n is number {
   return typeof n === 'number' && Number.isSafeInteger(n) && n >= min && n <= max
+}
+
+function validTargetFrames(frames: unknown, count: number): frames is number[] {
+  return Array.isArray(frames) && frames.length > 0 && frames.length <= count &&
+    [...frames].every((frame) => validNumber(frame, 1, count)) && new Set(frames).size === frames.length
 }
 
 /** Where a request's reference frame comes from: a registered motion, or another request's reviewed sheet. */
@@ -152,7 +158,7 @@ draft.aseprite가 이미 있으면 이전 손질을 이어받은 수정 요청�
 `
 }
 
-export function createAnimation(game: string, asset: string, request: AnimationRequest, parent: string | null = null): AnimationResult {
+export function createAnimation(game: string, asset: string, request: AnimationRequest, parent: string | null = null, targetFrames?: number[]): AnimationResult {
   let dir: string | null = null
   try {
     if (!/^[a-z][a-z0-9_-]{0,47}$/.test(request.motion) || !validNumber(request.frameCount, 2, 16) ||
@@ -179,6 +185,9 @@ export function createAnimation(game: string, asset: string, request: AnimationR
       const spec: AnimationSpec = { ...request, route: 'sheet', version: 1, id, asset, parent, createdAt: new Date().toISOString(),
         frameWidth: sheet.frameWidth, frameHeight: sheet.frameHeight,
         source: { file: info.motion.file, sha256: hash(info.bytes), layout: info.layout, palette: info.palette, paletteSha256: hash(JSON.stringify(info.palette)) } }
+      // Only a validated retry scope may enter the spec, even if an IPC caller sends extra fields.
+      delete spec.targetFrames
+      if (targetFrames !== undefined) spec.targetFrames = targetFrames
       mkdirSync(dir, { recursive: true })
       const rigBytes = registrationBytes(game, `${registered}/${CHARACTER_RIG}`)
       spec.rig = rigBytes !== null
@@ -417,6 +426,80 @@ export function getAnimation(game: string, asset: string, id: string, repo: stri
   return animationView(game, asset, repo, id, run, sources(game, asset))
 }
 
+const pngUrl = (png: PNG): string => `data:image/png;base64,${PNG.sync.write(png).toString('base64')}`
+
+function registeredReference(game: string, asset: string, dir: string): AnimationReviewReference['base'] {
+  const folder = registeredDirectory(game, asset)
+  const layout = readAssetLayout(folder)
+  const name = readdirSync(folder).find((file) => {
+    if (extname(file).toLowerCase() !== '.png') return false
+    const motion = file.slice(0, -4)
+    return ['기준그림', 'base'].includes(motion.toLowerCase()) && (layout.motions[motion]?.frameCount ?? 1) === 1
+  })
+  const file = name && assetFile(game, join(folder, name))
+  if (!file) return { kind: 'missing' }
+  const base = PNG.sync.read(readFileSync(file))
+  const request = resolveInside(dir, 'reference.png', { mustBeFile: true })
+  const reference = PNG.sync.read(readFileSync(request))
+  if (base.width === reference.width && base.height === reference.height && base.data.equals(reference.data)) return { kind: 'same' }
+  return { kind: 'different', image: pngUrl(base) }
+}
+
+/** Match Python's round at half-pixel grid edges (frame_import.cells). */
+function roundGrid(value: number): number {
+  const floor = Math.floor(value)
+  return value - floor === 0.5 && floor % 2 === 0 ? floor : Math.round(value)
+}
+
+function referenceCut(game: string, dir: string, spec: AnimationSpec, index: number): AnimationReviewReference['cut'] {
+  const record = json(resolveInside(dir, 'import.json', { mustBeFile: true }))
+  if (!isRecord(record) || record.version !== 1) return null
+  if (isRecord(record.rig)) {
+    const file = resolveInside(dir, 'plan-poses.png', { mustBeFile: true })
+    const sheet = PNG.sync.read(readFileSync(file))
+    const { frameWidth: width, frameHeight: height, frameCount } = spec
+    if (sheet.width !== width * frameCount || sheet.height !== height) return null
+    const cut = new PNG({ width, height })
+    PNG.bitblt(sheet, cut, index * width, 0, width, height, 0, 0)
+    return { kind: 'rig', image: pngUrl(cut) }
+  }
+  if (typeof record.raw !== 'string' || extname(record.raw).toLowerCase() !== '.png' ||
+      !validNumber(record.columns, 1, spec.frameCount) || typeof record.rawSha256 !== 'string') return null
+  const file = isAbsolute(record.raw) ? assetFile(game, record.raw) : resolveInside(dir, record.raw, { mustBeFile: true })
+  if (!file) return null
+  const raw = readFileSync(file)
+  if (hash(raw) !== record.rawSha256) return null
+  const sheet = PNG.sync.read(raw)
+  const box = record.box ?? [0, 0, sheet.width, sheet.height]
+  if (!Array.isArray(box) || box.length !== 4 || !box.every((value: unknown) => validNumber(value, 0, Number.MAX_SAFE_INTEGER))) return null
+  const [x, y, w, h] = box
+  if (w === 0 || h === 0 || x + w > sheet.width || y + h > sheet.height) return null
+  const columns = record.columns
+  const rows = Math.ceil(spec.frameCount / columns)
+  const col = index % columns
+  const row = Math.floor(index / columns)
+  const left = roundGrid(col * w / columns)
+  const top = roundGrid(row * h / rows)
+  const width = roundGrid((col + 1) * w / columns) - left
+  const height = roundGrid((row + 1) * h / rows) - top
+  if (width < 1 || height < 1) return null
+  const cut = new PNG({ width, height })
+  PNG.bitblt(sheet, cut, x + left, y + top, width, height, 0, 0)
+  return { kind: 'raw', image: pngUrl(cut) }
+}
+
+/** Read just the selected cut. Optional reference files do not block review of the produced clip. */
+export function getAnimationReviewReference(game: string, asset: string, id: string, frame: number): AnimationReviewReference {
+  const dir = directory(game, asset, id)
+  const spec = ownedSpec(dir, asset, id)
+  if (!validNumber(frame, 1, spec.frameCount)) throw new Error('참고 프레임 번호를 확인해 주세요.')
+  let base: AnimationReviewReference['base'] = { kind: 'missing' }
+  let cut: AnimationReviewReference['cut'] = null
+  try { base = registeredReference(game, asset, dir) } catch { /* Optional registered picture. */ }
+  try { cut = referenceCut(game, dir, spec, frame - 1) } catch { /* Old or unavailable source art. */ }
+  return { base, cut }
+}
+
 /** 할 일's light line of one request: no pictures or commands; `motion` null when request.json cannot be read. */
 export interface AnimationTodoRow extends Pick<AnimationView, 'state' | 'stale' | 'message' | 'toolFailure'> {
   id: string; motion: string | null; createdAt: string; superseded: boolean
@@ -496,7 +579,7 @@ function inheritRig(game: string, oldDir: string, nextDir: string): void {
   copyFileSync(record, join(nextDir, 'import.json'), constants.COPYFILE_EXCL)
 }
 
-export function retryAnimation(game: string, asset: string, id: string, reason: string): AnimationResult {
+export function retryAnimation(game: string, asset: string, id: string, reason: string, requestedFrames?: number[]): AnimationResult {
   try {
     const oldDir = directory(game, asset, id)
     const spec = ownedSpec(oldDir, asset, id)
@@ -504,15 +587,22 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
     if (reason.length > 4000 || (!hasCorrection && !isToolFailure(animationStatus(join(oldDir, 'status.json'))))) {
       throw new Error('수정할 점을 적어 주세요.')
     }
+    if (requestedFrames !== undefined && !validTargetFrames(requestedFrames, spec.frameCount)) {
+      throw new Error('수정할 프레임 번호를 확인해 주세요.')
+    }
+    const selected = hasCorrection ? requestedFrames : spec.targetFrames
+    const targetFrames = selected && selected.length < spec.frameCount ? [...selected].sort((a, b) => a - b) : undefined
     const brief = hasCorrection ? `${spec.brief}\n\n다시 요청: ${reason}` : spec.brief
-    const next = createAnimation(game, asset, { ...spec, brief }, id)
+    const next = createAnimation(game, asset, { ...spec, brief }, id, targetFrames)
     if (!next.ok) return next
     const nextDir = directory(game, asset, next.id)
     try {
       const current = specAt(nextDir)
       const draft = assetFile(game, join(oldDir, 'draft.aseprite'))
-      if (draft && current.source.sha256 === spec.source.sha256 && current.source.layout === spec.source.layout &&
-          current.source.paletteSha256 === spec.source.paletteSha256) {
+      const compatible = current.source.sha256 === spec.source.sha256 && current.source.layout === spec.source.layout &&
+        current.source.paletteSha256 === spec.source.paletteSha256
+      if (targetFrames && (!draft || !compatible)) throw new Error('부분 수정에 이어 쓸 작업본이 없습니다. 전체 동작을 다시 요청해 주세요.')
+      if (draft && compatible) {
         copyFileSync(draft, join(nextDir, 'draft.aseprite'), constants.COPYFILE_EXCL)
         writeJsonAtomic(join(nextDir, 'previous.json'), { folder: relative(game, oldDir), asepriteSha256: hash(readFileSync(join(nextDir, 'draft.aseprite'))) })
         inheritRig(game, oldDir, nextDir)

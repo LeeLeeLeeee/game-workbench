@@ -106,6 +106,8 @@ export interface AnimationSpec extends AnimationRequest {
   source: { file: string; sha256: string; layout: string; palette: string[]; paletteSha256: string }
   frameWidth: number
   frameHeight: number
+  /** The only frames to revise, numbered from 1. Omitted for a whole motion. */
+  targetFrames?: number[]
   /** The registered asset's part rig was copied to rig/ (clip.py pose can pose it), and its body. */
   rig?: boolean
   body?: BodyKind | null
@@ -145,6 +147,11 @@ export interface AnimationView {
   attempt: number
   canPublish: boolean
   commands: { codex: string; claude: string; prompt: string }
+}
+
+export interface AnimationReviewReference {
+  base: { kind: 'different'; image: string } | { kind: 'same' | 'missing' }
+  cut: { kind: 'raw' | 'rig'; image: string } | null
 }
 
 /** `trashed`: on registering, how many of the asset's other requests for the motion went to the trash. */

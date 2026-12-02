@@ -17,7 +17,7 @@ import { createMakeStore } from '../maker/store'
 import { makeThumb } from '../maker/usecases'
 import { launchAseprite, openAssetInAseprite } from './aseprite'
 import { createEffect, createSkill, deleteEffect, deleteSkill, duplicateEffect, importEffectSheet, listPlayAssets, saveEffect, saveSkill, playRoot } from './playAssets'
-import { animationWorkFile, createAnimation, deleteAnimation, getAnimation, listAnimations, publishAnimation, retryAnimation, sameMotionRequests } from './animation'
+import { animationWorkFile, createAnimation, deleteAnimation, getAnimation, getAnimationReviewReference, listAnimations, publishAnimation, retryAnimation, sameMotionRequests } from './animation'
 import { scanCleanup, trashCleanup, type CleanupBusy } from '../cleanup'
 import type { AgentTarget } from '../../shared/agents'
 
@@ -29,11 +29,12 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   const repo = dirname(app.getAppPath())
   handle('animationList', (gameId, asset) => listAnimations(getGame(gameId).path, asset, repo, (id) => agents.runOf({ kind: 'animation', gameId, asset, id })))
   handle('animationGet', (gameId, asset, id) => getAnimation(getGame(gameId).path, asset, id, repo, agents.runOf({ kind: 'animation', gameId, asset, id })))
+  handle('animationReviewReference', (gameId, asset, id, frame) => getAnimationReviewReference(getGame(gameId).path, asset, id, frame))
   // A new request (or 다시 요청) is the agent's turn: 확정하면 자동으로 이어서 실행.
   const thenAgent = async (gameId: string, asset: string, result: AnimationResult): Promise<AnimationResult> =>
     result.ok ? { ...result, autoRun: await agents.continueAfterDecision({ kind: 'animation', gameId, asset, id: result.id }) } : result
   handle('animationCreate', (gameId, asset, request) => thenAgent(gameId, asset, createAnimation(getGame(gameId).path, asset, request)))
-  handle('animationRetry', (gameId, asset, id, reason) => thenAgent(gameId, asset, retryAnimation(getGame(gameId).path, asset, id, reason)))
+  handle('animationRetry', (gameId, asset, id, reason, targetFrames) => thenAgent(gameId, asset, retryAnimation(getGame(gameId).path, asset, id, reason, targetFrames)))
   handle('animationPublish', async (gameId, asset, id): Promise<AnimationResult> => {
     const game = getGame(gameId).path
     const target = { kind: 'animation' as const, gameId, asset, id }

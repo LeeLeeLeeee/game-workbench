@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { animationRunLaunch, createAnimation, listAnimations, publishAnimation, retryAnimation, sameMotionRequests } from '../../src/main/assets/animation'
+import { animationRunLaunch, createAnimation, getAnimationReviewReference, listAnimations, publishAnimation, retryAnimation, sameMotionRequests } from '../../src/main/assets/animation'
 import { readAssetLayout } from '../../src/main/assets/layout'
 import { animationTodoItems } from '../../src/main/assets/animationTarget'
 import { getCharacter } from '../../src/main/assets/scan'
@@ -65,6 +65,102 @@ it('snapshots the exact reference and exposes both agent commands without starti
   expect(j.commands.claude).toContain(' && claude ')
   expect(j.commands.prompt).toContain('tools/animate/RUNBOOK.md')
   expect(existsSync(join(game, j.dir, 'draft.aseprite'))).toBe(false)
+})
+
+it('returns the picked raw PNG cell with the same grid rounding as import, for relative and legacy paths', () => {
+  const made = createAnimation(game, asset, { ...base, frameCount: 4 })
+  if (!made.ok) throw new Error(made.message)
+  const dir = join(game, jobs()[0].dir)
+  const png = new PNG({ width: 7, height: 7 })
+  for (let y = 0; y < png.height; y++) for (let x = 0; x < png.width; x++) {
+    png.data.set([x, y, 0, 255], (y * png.width + x) * 4)
+  }
+  const raw = join(dir, 'raw-v1.png')
+  const bytes = PNG.sync.write(png)
+  writeFileSync(raw, bytes)
+  const record = join(dir, 'import.json')
+  const source = { version: 1, rawSha256: sha(bytes), columns: 2, box: [1, 1, 5, 5] }
+  for (const path of ['raw-v1.png', raw]) {
+    writeFileSync(record, JSON.stringify({ ...source, raw: path }))
+    const reference = getAnimationReviewReference(game, asset, made.id, 4)
+    expect(reference.base).toEqual({ kind: 'same' })
+    expect(reference.cut?.kind).toBe('raw')
+    const cut = PNG.sync.read(Buffer.from(reference.cut!.image.split(',')[1], 'base64'))
+    expect([cut.width, cut.height, ...cut.data.subarray(0, 4)]).toEqual([3, 3, 3, 3, 0, 255])
+  }
+  const replaced = PNG.sync.read(bytes)
+  replaced.data[0] = 255
+  writeFileSync(raw, PNG.sync.write(replaced))
+  expect(getAnimationReviewReference(game, asset, made.id, 4).cut).toBeNull()
+  writeFileSync(join(dir, '..', 'raw-v1.png'), bytes)
+  writeFileSync(record, JSON.stringify({ ...source, raw: '../raw-v1.png' }))
+  expect(getAnimationReviewReference(game, asset, made.id, 4).cut).toBeNull()
+  // Even if its bytes and the saved hash match, an external absolute path or symlink is not readable.
+  const outside = mkdtempSync(join(tmpdir(), 'wb-animation-raw-'))
+  try {
+    const externalPng = join(outside, 'raw-v1.png')
+    writeFileSync(externalPng, bytes)
+    symlinkSync(outside, join(dir, 'alias'))
+    for (const path of [externalPng, 'alias/raw-v1.png']) {
+      writeFileSync(record, JSON.stringify({ ...source, raw: path }))
+      expect(getAnimationReviewReference(game, asset, made.id, 4).cut).toBeNull()
+    }
+  } finally { rmSync(outside, { recursive: true, force: true }) }
+  expect(() => getAnimationReviewReference(game, asset, made.id, 5)).toThrow('참고 프레임 번호')
+})
+
+it('labels the picked rig pose and distinguishes duplicate, changed and unavailable registered bases', () => {
+  const job = make()
+  const dir = join(game, job.dir)
+  const reference = () => getAnimationReviewReference(game, asset, job.spec.id, 2)
+  writeFileSync(join(dir, 'import.json'), JSON.stringify({ version: 1, rig: { plan: 'poses.json' } }))
+  expect(reference()).toEqual({ base: { kind: 'same' }, cut: null })
+  const poses = new PNG({ width: 8, height: 4 })
+  poses.data.set([48, 64, 80, 255], 4 * 4)
+  writeFileSync(join(dir, 'plan-poses.png'), PNG.sync.write(poses))
+  expect(reference().cut?.kind).toBe('rig')
+  const cut = PNG.sync.read(Buffer.from(reference().cut!.image.split(',')[1], 'base64'))
+  expect([cut.width, cut.height, ...cut.data.subarray(0, 4)]).toEqual([4, 4, 48, 64, 80, 255])
+  const file = join(registered(), 'base.png')
+  const changed = PNG.sync.read(readFileSync(file))
+  changed.data.set([48, 64, 80, 255], 0)
+  writeFileSync(file, PNG.sync.write(changed))
+  expect(reference().base.kind).toBe('different')
+  rmSync(file)
+  expect(reference().base).toEqual({ kind: 'missing' })
+  expect(reference().cut?.kind).toBe('rig')
+})
+
+it('saves a sorted proper subset; rejects invalid scopes and omits the scope for a full correction', () => {
+  const made = createAnimation(game, asset, { ...base, frameCount: 6, ...{ targetFrames: [2] } })
+  if (!made.ok) throw new Error(made.message)
+  const find = (id: string) => jobs().find((j) => j.spec.id === id)!
+  const dir = join(game, find(made.id).dir)
+  expect(find(made.id).spec).not.toHaveProperty('targetFrames')
+  expect(retryAnimation(game, asset, made.id, '3번 수정', [3]).ok).toBe(false)
+  expect(existsSync(join(dir, 'superseded.json'))).toBe(false)
+  writeFileSync(join(dir, 'draft.aseprite'), 'the reviewed draft')
+  for (const invalid of [[], [0], [7], [3, 3], [1.5], [true], ['3'], null]) {
+    expect(retryAnimation(game, asset, made.id, '컷 수정', invalid as number[])).toMatchObject({ ok: false })
+  }
+  const subset = retryAnimation(game, asset, made.id, '3, 6번 수정', [6, 3])
+  if (!subset.ok) throw new Error(subset.message)
+  const next = find(subset.id)
+  expect(next.spec.targetFrames).toEqual([3, 6])
+  const nextDir = join(game, next.dir)
+  expect(readFileSync(join(nextDir, 'draft.aseprite'), 'utf8')).toBe('the reviewed draft')
+  writeFileSync(join(nextDir, 'status.json'), JSON.stringify({ version: 1, state: 'failed', cause: 'tool' }))
+  const retry = retryAnimation(game, asset, subset.id, '')
+  if (!retry.ok) throw new Error(retry.message)
+  expect(find(retry.id).spec.targetFrames).toEqual([3, 6])
+  const all = retryAnimation(game, asset, subset.id, '전체 수정', [6, 5, 4, 3, 2, 1])
+  if (!all.ok) throw new Error(all.message)
+  expect(find(all.id).spec).not.toHaveProperty('targetFrames')
+  const whole = retryAnimation(game, asset, subset.id, '다른 전체 수정')
+  if (!whole.ok) throw new Error(whole.message)
+  expect(find(whole.id).spec).not.toHaveProperty('targetFrames')
+  writeFileSync(join(nextDir, 'request.json'), JSON.stringify({ ...next.spec, targetFrames: [] }))
+  expect(() => jobs()).toThrow('request.json 형식')
 })
 
 it('runs the agent on the request folder with the same instruction as the copied commands', () => {

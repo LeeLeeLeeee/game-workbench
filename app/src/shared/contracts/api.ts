@@ -1,5 +1,5 @@
 import type { AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget } from '../agents'
-import type { AnimationRequest, AnimationResult, AnimationView } from '../animation'
+import type { AnimationRequest, AnimationResult, AnimationReviewReference, AnimationView } from '../animation'
 import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
 import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
 import type { CleanupPick, CleanupResult, CleanupView } from '../cleanup'
@@ -80,8 +80,9 @@ export interface AssetsApi {
   assetThumb(gameId: string, source: 'make' | 'registered', name: string): Promise<SpriteSheet | null>
   /** One request (할 일): another request's unreadable files do not hide it. */
   animationGet(gameId: string, asset: string, id: string): Promise<AnimationView>
+  animationReviewReference(gameId: string, asset: string, id: string, frame: number): Promise<AnimationReviewReference>
   animationCreate(gameId: string, asset: string, request: AnimationRequest): Promise<AnimationResult>
-  animationRetry(gameId: string, asset: string, id: string, reason: string): Promise<AnimationResult>
+  animationRetry(gameId: string, asset: string, id: string, reason: string, targetFrames?: number[]): Promise<AnimationResult>
   animationPublish(gameId: string, asset: string, id: string): Promise<AnimationResult>
   animationOpen(gameId: string, asset: string, id: string): Promise<ActionResult>
   /** One request's folder to the trash (2026-11-18); refused while an agent works on it or waits to. */
