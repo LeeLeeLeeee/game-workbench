@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { parseV2, pendingRegistration, previewLegacyRegistration, readRegistration, registrationRecordPath, type RegistrationV2 } from '../../src/main/assets/registrationState'
-import { registrationWorkInProgress, syncRegistrationGitignores } from '../../src/main/assets/registrationTransaction'
+import { executeRegistration, registrationWorkInProgress, syncRegistrationGitignores } from '../../src/main/assets/registrationTransaction'
 import { recoverAssetRegistrations, registerMake, registeredCurrent } from '../../src/main/assets/transfer'
 import { scanCleanup } from '../../src/main/cleanup'
 import { sha256 } from '../../src/main/infra/jsonStore'
@@ -91,6 +91,36 @@ it('attempts startup recovery for every nonterminal registration journal', () =>
       join(game, '.workbench/registration/registration1/probing/journal')
     ])
   } finally { warn.mockRestore() }
+})
+
+it('recovers an interrupted hard-link probe at startup without changing the installed files', () => {
+  const record = registrationRecordPath(maker)
+  put(record, captured)
+  put(dest + '/.workbench-registration', marker)
+  put(dest + '/tiles.png', 'tiles')
+  const previousRecord = snapshot(join(game, maker))
+  const installed = snapshot(join(game, dest))
+  const next = Buffer.from('updated tiles')
+  expect(() => executeRegistration(game, {
+    maker, record: { ...captured, revision: 2, transactionId: 'test2' },
+    previousHash: sha256(readFileSync(join(game, record))),
+    writes: [{ path: 'tiles.png', before: hash, bytes: next }], checks: [],
+    settingsHash: null, statusHash: null, makerLayoutHash: null, destination: 'existing'
+  }, point => {
+    if (point === 'after-probe-link') throw new Error('interrupted while probing')
+  })).toThrow('interrupted while probing')
+  const journal = pendingRegistration(game, maker)!
+  const probe: { state: string; name: string } = JSON.parse(readFileSync(join(game, journal), 'utf8'))
+  expect(probe.state).toBe('probing')
+  expect(existsSync(join(game, dest, probe.name))).toBe(true)
+
+  recoverAssetRegistrations([{ path: game }])
+  recoverAssetRegistrations([{ path: game }])
+
+  expect(existsSync(join(game, dirname(journal)))).toBe(false)
+  expect(pendingRegistration(game, maker)).toBeUndefined()
+  expect(snapshot(join(game, dest))).toEqual(installed)
+  expect(snapshot(join(game, maker))).toEqual(previousRecord)
 })
 
 it('reads v1, v2 and mixed games, then gives any pending journal or inconsistent link priority', () => {
