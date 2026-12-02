@@ -2201,3 +2201,68 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+
+.mk-picture .mk-split-comparison { min-width: 0; }
+.mk-split-comparison .mk-canvas-tools { align-items: center; min-height: 28px; margin-bottom: var(--space-2); }
+.mk-split-zoom { margin-left: auto; }
+.mk-picture .mk-split-stage {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.mk-split-stage:active { cursor: grabbing; }
+.mk-split-layer, .mk-split-marks { position: absolute; inset: 0; pointer-events: none; }
+.mk-split-stage img { position: absolute; display: block; max-width: none; image-rendering: pixelated; pointer-events: none; }
+.mk-split-stage[data-view='silhouette'][data-backdrop='light'] img[data-pixel='true'] { filter: brightness(0); }
+.mk-split-stage[data-view='silhouette'][data-backdrop='dark'] img[data-pixel='true'] { filter: brightness(0) invert(1); }
+.mk-split-stage[data-view='gray'] img[data-pixel='true'] { filter: grayscale(1); }
+.mk-split-label {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  padding: 2px 6px;
+  border-radius: var(--radius-key);
+  background: var(--midnight);
+  color: #fff;
+  font-size: var(--text-sm);
+  pointer-events: none;
+}
+.mk-split-label-right { left: auto; right: var(--space-2); }
+.mk-split-divider {
+  position: absolute;
+  inset-block: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  transform: translateX(-50%);
+  cursor: ew-resize;
+}
+.mk-split-divider::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  width: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 1px #232323;
+}
+.mk-split-divider > span {
+  position: relative;
+  background: var(--midnight);
+  color: #fff;
+  border: 1px solid #fff;
+  border-radius: 6px;
+  padding: 2px 4px;
+  white-space: nowrap;
+}
+.mk-split-divider[data-actual] > span { align-self: end; margin-bottom: var(--space-2); }
+.mk-split-divider:focus-visible > span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mk-split-marks { display: block; width: 100%; height: 100%; }
+.mk-split-marks rect { fill: none; stroke: #ffdb71; stroke-width: 2; stroke-dasharray: 4 3; filter: drop-shadow(0 0 1px #000); }
+.mk-split-stage[data-backdrop='light'] .mk-split-marks rect { stroke: #44266f; filter: drop-shadow(0 0 1px #fff); }
+.mk-split-warnings-title { margin: 0 0 var(--space-2); }
+.mk-split-warnings { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
+.mk-split-warning-location { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; }
+.mk-split-warnings p { margin: 2px 0 0; }

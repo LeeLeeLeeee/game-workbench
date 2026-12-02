@@ -114,6 +114,16 @@ def test_touch_checks_point_at_the_cells_of_clumps_strays_and_near_colours():
     assert by["outlineClumps"]["cells"] == [[0, 0]]     # the 2x2 at the top left
     assert by["strayPixels"]["cells"] == [[3, 2], [4, 3]]
     assert by["nearColours"]["cells"] == [[4, 3]]       # the less used of the two
+    assert by["outlineClumps"]["detail"] == "2×2 외곽선 뭉침 1곳"
+    assert by["nearColours"]["detail"].startswith("비슷한 색 ") and "cells" not in by["nearColours"]["detail"]
+    assert [by[c]["cellCount"] for c in ("outlineClumps", "strayPixels", "nearColours")] == [1, 2, 1]
+
+
+def test_touch_checks_keep_the_total_when_coordinates_are_capped():
+    img = grid(["a." * 59], {"a": A})
+    strays = next(c for c in quality.touch_checks(img, None, SPEC) if c["id"] == "strayPixels")
+    assert strays["cellCount"] == 59
+    assert len(strays["cells"]) == quality.CELLS_MAX == 40
 
 
 def skeleton(ends, ground=40, height=36, bones=()):

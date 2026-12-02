@@ -40,6 +40,7 @@ vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await or
 vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
 import { CAUSE_WORDS, checkLabel, checkSummary, comparisonLabel, diagnosisLines, issueGroups, previewSummary } from '../../src/renderer/assets/maker/helpers'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
+import { PixelComparisonLoading } from '../../src/renderer/assets/maker/PixelComparison'
 import { CandidateNote, FailureNote } from '../../src/renderer/assets/maker/ReviewNotes'
 import { TouchCompare, TouchNotes } from '../../src/renderer/assets/maker/TouchReview'
 import { CheckList } from '../../src/renderer/assets/maker/progress/StepDetails'
@@ -365,15 +366,20 @@ describe('map review handoff', () => {
 })
 
 describe('픽셀 그림 확정', () => {
-  it('compares design, conversion and touch while 04 waits for me; a failed 04 keeps its own picture', () => {
+  it('reserves the comparison stage for 04 and keeps a failed 04 picture', () => {
     view = viewOf(load('status.gate1.json', parseStatus), 1, { touchReview: REVIEW })
     render()
-    expect(elements(tree).find((e) => e.type === TouchCompare)?.props.review).toBe(REVIEW)
+    expect(elements(tree).some((e) => e.type === PixelComparisonLoading)).toBe(true)
+    expect(elements(tree).some((e) => e.type === TouchCompare)).toBe(false)
     expect(elements(tree).find((e) => e.type === TouchNotes)?.props.review).toBe(REVIEW)
     expect(buttons()).toContain('픽셀 그림 확정')
+    view = { ...view, touchReview: { ...REVIEW, base: null }, pixelDesign: REVIEW.design }
+    render()
+    expect(elements(tree).some((e) => e.type === PixelComparisonLoading)).toBe(false)
+    expect(elements(tree).some((e) => e.type === TouchCompare)).toBe(true)
     view = viewOf(load('status.04-failed.json', parseStatus), 2, { touchReview: REVIEW })
     render()
-    expect(elements(tree).some((e) => e.type === TouchCompare || e.type === TouchNotes)).toBe(false)
+    expect(elements(tree).some((e) => e.type === PixelComparisonLoading || e.type === TouchCompare || e.type === TouchNotes)).toBe(false)
   })
 })
 

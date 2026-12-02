@@ -32,6 +32,9 @@ export const isReadyAssetKind = (value: unknown): value is ReadyAssetKind => REA
 /** Old specs without a kind are characters. */
 export const kindOf = (spec: { kind?: ReadyAssetKind }): ReadyAssetKind => spec.kind ?? 'character'
 
+/** The kinds whose design and conversion are pictures of a single asset. */
+export const singlePixelArt = (kind: ReadyAssetKind): boolean => kind === 'character' || kind === 'item' || kind === 'prop'
+
 /** What differs between the ready kinds in their spec and their record, looked up instead of comparing kinds. */
 export interface KindPolicy {
   /** Made on the game's tile size (자세히 정하기's 한 칸 크기). */
