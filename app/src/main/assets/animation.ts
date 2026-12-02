@@ -88,6 +88,17 @@ function validTargetFrames(frames: unknown, count: number): frames is number[] {
     [...frames].every((frame) => validNumber(frame, 1, count)) && new Set(frames).size === frames.length
 }
 
+function scopeFailure(status: unknown, spec: AnimationSpec): AnimationView['scopeFailure'] {
+  if (!spec.targetFrames || !isRecord(status) || status.state !== 'failed' || status.cause !== 'scope') return
+  const { affectedFrames, suggestedTargetFrames } = status
+  if (!validTargetFrames(affectedFrames, spec.frameCount) || !validTargetFrames(suggestedTargetFrames, spec.frameCount)) return
+  const target = new Set(spec.targetFrames)
+  if (affectedFrames.some((n) => target.has(n))) return
+  const union = new Set([...target, ...affectedFrames])
+  if (suggestedTargetFrames.length !== union.size || !suggestedTargetFrames.every((n) => union.has(n))) return
+  return { affectedFrames, suggestedTargetFrames }
+}
+
 /** Where a request's reference frame comes from: a registered motion, or another request's reviewed sheet. */
 interface Source { motion: { file: string; sheet: { frameWidth: number; frameHeight: number; frameCount: number } }; bytes: Buffer; palette: string[]; layout: string }
 
@@ -138,6 +149,10 @@ function prompt(s: AnimationSpec, dir: string): string {
   const how = style
     ? `${style.title}: ${style.flow.join(' → ')}`
     : `정해 두지 않았습니다. ${s.styleHint?.trim() ? `사용자 설명: "${s.styleHint.trim()}". 이 설명을 먼저 따르고, ` : ''}reference.png와 에셋을 보고 이 캐릭터에 맞는 방식을 정하세요(예: 날개가 있으면 날아서 이동, 다리가 없으면 튀어서 이동). plan.md 첫 줄에 "동작 방식: <제목>: <흐름 → 흐름>"으로 적습니다.`
+  const continuation = s.targetFrames
+    ? `부분 수정 컷 ${s.targetFrames.join(', ')}번. draft.aseprite를 이어서 쓰고 .baseline/은 보존합니다.
+픽셀·시간 손질은 선택한 컷에만 합니다. PNG의 후보는 import --only ${s.targetFrames.join(' ')} --out chosen으로 만들고 patch-frames로 적용합니다. 리그와 hold도 같은 방식으로 선택한 컷만 적용합니다. 공유 모양의 변경이 범위 밖에 닿으면 앱에서 범위 확인을 기다립니다. 적용한 뒤 전체 동작을 재생하고 look frames와 review를 실행하세요.`
+    : `draft.aseprite가 이미 있으면 이전 손질을 이어받은 수정 요청입니다. 설명 끝의 "다시 요청:"이 자세·동작 흐름을 바꾸면(팔·다리 위치, 서 있는 자세) 그림을 새로 받고 import --restart로 새 작업본을 만드세요. 색·몇 칸 수준이면 작업본만 고칩니다. parts-rig/가 함께 왔으면 부위 리그로 만든 작업본입니다: 자세는 poses.json을, 모양은 parts-rig의 모양 파일을 고쳐 rigbuild를 다시 돌립니다.`
   return `# ${s.asset} · ${s.motion} 애니메이션
 
 tools/animate/RUNBOOK.md를 읽고 그 순서대로 진행하세요. 다른 문서는 RUNBOOK이 가리킬 때만 봅니다.
@@ -154,7 +169,7 @@ tools/animate/RUNBOOK.md를 읽고 그 순서대로 진행하세요. 다른 문�
 
 ## 시작
 tools/agent/run python3 tools/animate/clip.py start ${d}
-draft.aseprite가 이미 있으면 이전 손질을 이어받은 수정 요청입니다. 설명 끝의 "다시 요청:"이 자세·동작 흐름을 바꾸면(팔·다리 위치, 서 있는 자세) 그림을 새로 받고 import --restart로 새 작업본을 만드세요. 색·몇 칸 수준이면 작업본만 고칩니다. parts-rig/가 함께 왔으면 부위 리그로 만든 작업본입니다: 자세는 poses.json을, 모양은 parts-rig의 모양 파일을 고쳐 rigbuild를 다시 돌립니다.
+${continuation}
 `
 }
 
@@ -319,10 +334,11 @@ export function animationRunLaunch(game: string, asset: string, id: string, repo
   if (spec.asset !== asset || spec.id !== id) throw new Error('요청 소유자가 다릅니다.')
   if (existsSync(join(dir, 'published.json'))) throw new Error('이미 등록한 동작입니다.')
   if (existsSync(join(dir, 'superseded.json'))) throw new Error('새 수정 요청으로 대체했습니다. 최신 요청을 실행하세요.')
+  if (scopeFailure(animationStatus(join(dir, 'status.json')), spec)) throw new Error('앱에서 수정 범위를 확인해 다시 요청하세요.')
   return animationLaunch(game, repo, dir)
 }
 
-type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'message' | 'stale' | 'sheet' | 'durations' | 'checks' | 'review'> & { facts: Facts }
+type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | 'message' | 'stale' | 'sheet' | 'durations' | 'checks' | 'review'> & { facts: Facts }
 
 /** One request's state from its own files; `source` reads the asset's current motion once per listing. */
 function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView | null, source: (motion: string) => Source | null): JobState {
@@ -340,6 +356,7 @@ function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView
     } else {
       job.state = status.state as 'working' | 'failed' | 'review'
       job.message = typeof status.message === 'string' ? status.message : ''
+      job.scopeFailure = scopeFailure(status, s)
       if (isToolFailure(status)) {
         job.toolFailure = true
         job.message = 'Aseprite 저장 또는 내보내기에 실패했습니다'
@@ -382,6 +399,22 @@ function ownedSpec(dir: string, asset: string, id: string): AnimationSpec {
   return s
 }
 
+/** Frames using the same part variant, for the scope hint in review. */
+function sharedShapes(dir: string, spec: AnimationSpec): number[][] | undefined {
+  try {
+    const record = json(resolveInside(dir, 'import.json', { mustBeFile: true }))
+    const rig = isRecord(record) ? record.rig : null
+    if (!isRecord(rig) || typeof rig.char !== 'string' || typeof rig.tag !== 'string' ||
+        !/^[a-z0-9_]+$/.test(rig.char) || !/^[a-z0-9_]+$/.test(rig.tag)) return
+    const motion = json(resolveInside(dir, `parts-rig/${rig.char}/motions/${rig.tag}.json`, { mustBeFile: true }))
+    if (!isRecord(motion) || !Array.isArray(motion.frames) || motion.frames.length !== spec.frameCount) return
+    const used = motion.frames.map((frame: unknown) => new Set(isRecord(frame) && Array.isArray(frame.parts)
+      ? frame.parts.flatMap((p: unknown) => isRecord(p) && typeof p.part === 'string' && typeof p.variant === 'string'
+        ? [JSON.stringify([p.part, p.variant])] : []) : []))
+    return used.map((parts, i) => used.flatMap((other, j) => i !== j && [...parts].some((part) => other.has(part)) ? [j + 1] : []))
+  } catch { return undefined }
+}
+
 function animationView(game: string, asset: string, repo: string, id: string, run: AgentRunView | null, source: (motion: string) => Source | null): AnimationView {
   const dir = directory(game, asset, id)
   const s = ownedSpec(dir, asset, id)
@@ -402,6 +435,7 @@ function animationView(game: string, asset: string, repo: string, id: string, ru
   const running = run?.state === 'running' || (!job.stale && job.state === 'working' && run === null && !job.message.startsWith('20분'))
   const { facts, ...rest } = job
   return { spec: s, dir: relative(game, dir), ...rest, facts: { ...facts, styleLine: s.style ? null : planStyle(dir) }, attempt, running, label, reference,
+    sharedShapes: job.state === 'review' ? sharedShapes(dir, s) : undefined,
     canPublish: job.state === 'review' && !job.stale,
     commands: { ...manualCommands(launch), prompt: readFileSync(join(dir, 'request.md'), 'utf8') } }
 }
@@ -451,30 +485,70 @@ function roundGrid(value: number): number {
   return value - floor === 0.5 && floor % 2 === 0 ? floor : Math.round(value)
 }
 
+type FrameSource = { kind: 'rig'; path: string; sha256?: string } |
+  { kind: 'raw'; path: string; sha256: string; columns: number; box?: unknown }
+
+function frameSource(record: Record<string, unknown>, frame: number, count: number): FrameSource | null {
+  const saved = record.frameSources
+  if (isRecord(saved) && Object.hasOwn(saved, String(frame))) {
+    const source = saved[String(frame)]
+    if (!isRecord(source) || typeof source.path !== 'string' || typeof source.sha256 !== 'string') return null
+    if (source.kind === 'rig') return { kind: 'rig', path: source.path, sha256: source.sha256 }
+    if (source.kind === 'raw' && validNumber(source.columns, 1, count)) {
+      return { kind: 'raw', path: source.path, sha256: source.sha256, columns: source.columns, box: source.box }
+    }
+    return null
+  }
+  if (isRecord(record.rig)) return { kind: 'rig', path: 'plan-poses.png' }
+  if (typeof record.raw !== 'string' || !validNumber(record.columns, 1, count) || typeof record.rawSha256 !== 'string') return null
+  return { kind: 'raw', path: record.raw, sha256: record.rawSha256, columns: record.columns, box: record.box }
+}
+
+function sourceFile(game: string, dir: string, path: string): string | null {
+  if (extname(path).toLowerCase() !== '.png') return null
+  try { return isAbsolute(path) ? assetFile(game, path) : resolveInside(dir, path, { mustBeFile: true }) }
+  catch { return null }
+}
+
+const referenceSheets = new Map<string, { stamp: string; sheet: PNG | null }>()
+
+function readReferenceSheet(file: string, sha256?: string): PNG | null {
+  const stat = statSync(file, { bigint: true })
+  const stamp = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(',')
+  const key = JSON.stringify([file, sha256])
+  const cached = referenceSheets.get(key)
+  if (cached?.stamp === stamp) {
+    referenceSheets.delete(key)
+    referenceSheets.set(key, cached)
+    return cached.sheet
+  }
+  const bytes = readFileSync(file)
+  const sheet = !sha256 || hash(bytes) === sha256 ? PNG.sync.read(bytes) : null
+  referenceSheets.set(key, { stamp, sheet })
+  if (referenceSheets.size > 4) referenceSheets.delete(referenceSheets.keys().next().value!)
+  return sheet
+}
+
 function referenceCut(game: string, dir: string, spec: AnimationSpec, index: number): AnimationReviewReference['cut'] {
   const record = json(resolveInside(dir, 'import.json', { mustBeFile: true }))
   if (!isRecord(record) || record.version !== 1) return null
-  if (isRecord(record.rig)) {
-    const file = resolveInside(dir, 'plan-poses.png', { mustBeFile: true })
-    const sheet = PNG.sync.read(readFileSync(file))
+  const source = frameSource(record, index + 1, spec.frameCount)
+  if (!source) return null
+  const file = sourceFile(game, dir, source.path)
+  const sheet = file && readReferenceSheet(file, source.sha256)
+  if (!sheet) return null
+  if (source.kind === 'rig') {
     const { frameWidth: width, frameHeight: height, frameCount } = spec
     if (sheet.width !== width * frameCount || sheet.height !== height) return null
     const cut = new PNG({ width, height })
     PNG.bitblt(sheet, cut, index * width, 0, width, height, 0, 0)
     return { kind: 'rig', image: pngUrl(cut) }
   }
-  if (typeof record.raw !== 'string' || extname(record.raw).toLowerCase() !== '.png' ||
-      !validNumber(record.columns, 1, spec.frameCount) || typeof record.rawSha256 !== 'string') return null
-  const file = isAbsolute(record.raw) ? assetFile(game, record.raw) : resolveInside(dir, record.raw, { mustBeFile: true })
-  if (!file) return null
-  const raw = readFileSync(file)
-  if (hash(raw) !== record.rawSha256) return null
-  const sheet = PNG.sync.read(raw)
-  const box = record.box ?? [0, 0, sheet.width, sheet.height]
+  const box = source.box ?? [0, 0, sheet.width, sheet.height]
   if (!Array.isArray(box) || box.length !== 4 || !box.every((value: unknown) => validNumber(value, 0, Number.MAX_SAFE_INTEGER))) return null
   const [x, y, w, h] = box
   if (w === 0 || h === 0 || x + w > sheet.width || y + h > sheet.height) return null
-  const columns = record.columns
+  const columns = source.columns
   const rows = Math.ceil(spec.frameCount / columns)
   const col = index % columns
   const row = Math.floor(index / columns)
@@ -502,7 +576,7 @@ export function getAnimationReviewReference(game: string, asset: string, id: str
 
 /** 할 일's light line of one request: no pictures or commands; `motion` null when request.json cannot be read. */
 export interface AnimationTodoRow extends Pick<AnimationView, 'state' | 'stale' | 'message' | 'toolFailure'> {
-  id: string; motion: string | null; createdAt: string; superseded: boolean
+  id: string; motion: string | null; createdAt: string; superseded: boolean; targetFrames?: number[]
 }
 
 export function animationTodoRows(game: string, asset: string, runOf: (id: string) => AgentRunView | null): AnimationTodoRow[] {
@@ -512,7 +586,7 @@ export function animationTodoRows(game: string, asset: string, runOf: (id: strin
     const dir = join(folder, id)
     try {
       const s = ownedSpec(dir, asset, id)
-      const row = { id, motion: s.motion, createdAt: s.createdAt, stale: false, message: '' }
+      const row = { id, motion: s.motion, createdAt: s.createdAt, stale: false, message: '', targetFrames: s.targetFrames }
       // Registered or replaced requests leave 할 일 without reading their pictures again.
       if (existsSync(join(dir, 'published.json'))) return { ...row, state: 'published', superseded: false }
       if (existsSync(join(dir, 'superseded.json'))) return { ...row, state: 'requested', superseded: true }
@@ -564,19 +638,73 @@ function treeHash(dir: string): string {
  * When the asset's parts were made again in between (its rig/ differs), only the plan goes on: shapes cut from the old
  * parts would be kept by name and bring the old cut back (2026-11-21, the golem's shoulder stone).
  */
-function inheritRig(game: string, oldDir: string, nextDir: string): void {
-  const record = assetFile(game, join(oldDir, 'import.json'))
-  if (!record) return
-  const rig = json(record)
-  const plan = isRecord(rig) && isRecord(rig.rig) ? rig.rig.plan : null
-  const shapes = join(oldDir, 'parts-rig')
-  if (typeof plan !== 'string' || !/^[\w.-]+\.json$/.test(plan) || !existsSync(shapes) || !lstatSync(shapes).isDirectory()) return
-  const poses = assetFile(game, join(oldDir, plan))
-  if (!poses) return
-  copyFileSync(poses, join(nextDir, plan), constants.COPYFILE_EXCL)
-  if (treeHash(join(oldDir, 'rig')) !== treeHash(join(nextDir, 'rig'))) return
-  cpSync(shapes, join(nextDir, 'parts-rig'), { recursive: true, filter: (src) => !lstatSync(src).isSymbolicLink() })
-  copyFileSync(record, join(nextDir, 'import.json'), constants.COPYFILE_EXCL)
+function inheritWork(game: string, oldDir: string, from: string, nextDir: string, count: number): void {
+  const recordFile = assetFile(game, join(from, 'import.json'))
+  const record = recordFile && animationStatus(recordFile)
+  if (!recordFile || !isRecord(record) || record.version !== 1) return
+  const rig = isRecord(record.rig) ? record.rig : null
+  const plan = rig?.plan
+  if (typeof plan === 'string' && /^[\w.-]+\.json$/.test(plan)) {
+    const canonical = assetFile(game, join(from, 'rig-plan.json'))
+    const poses = canonical ?? assetFile(game, join(from, plan))
+    if (poses) copyFileSync(poses, join(nextDir, plan), constants.COPYFILE_EXCL)
+    if (treeHash(join(oldDir, 'rig')) !== treeHash(join(nextDir, 'rig'))) return
+    const shapes = join(from, 'parts-rig')
+    if (existsSync(shapes) && lstatSync(shapes).isDirectory()) {
+      cpSync(shapes, join(nextDir, 'parts-rig'), { recursive: true, filter: (src) => !lstatSync(src).isSymbolicLink() })
+      if (poses && typeof rig?.planSha256 === 'string' && hash(readFileSync(poses)) === rig.planSha256 && plan !== 'rig-plan.json') {
+        copyFileSync(poses, join(nextDir, 'rig-plan.json'), constants.COPYFILE_EXCL)
+      }
+    }
+  }
+  const copied = new Map<string, { path: string; sha256: string } | null>()
+  const saved = (source: FrameSource): FrameSource | null => {
+    const key = JSON.stringify([source.path, source.sha256])
+    if (!copied.has(key)) {
+      let copy = null
+      const file = sourceFile(game, oldDir, source.path)
+      const bytes = file && readFileSync(file)
+      if (bytes) {
+        const sha256 = hash(bytes)
+        if (!source.sha256 || source.sha256 === sha256) {
+          const path = `.frame-sources/${sha256}.png`
+          mkdirSync(join(nextDir, '.frame-sources'), { recursive: true })
+          writeFileSync(join(nextDir, path), bytes)
+          copy = { path, sha256 }
+        }
+      }
+      copied.set(key, copy)
+    }
+    const copy = copied.get(key)
+    return copy ? { ...source, ...copy } : null
+  }
+  const frameSources: Record<number, FrameSource | { kind: string } | null> = {}
+  const recorded = isRecord(record.frameSources) ? record.frameSources : {}
+  let hasSource = false
+  for (let frame = 1; frame <= count; frame++) {
+    const source = frameSource(record, frame, count)
+    const entry = recorded[String(frame)]
+    const kind = isRecord(entry) ? entry.kind : !Object.hasOwn(recorded, String(frame)) && 'hold' in record ? 'hold' : null
+    // Legacy rig poses lived in the request root. Scoped snapshots only reference hashed files.
+    frameSources[frame] = (source && saved(source)) ??
+      (kind === 'hold' || kind === 'raw' || kind === 'rig' ? { kind } : null)
+    hasSource ||= frameSources[frame] !== null
+  }
+  if (hasSource || isRecord(record.frameSources)) {
+    const { raw: _raw, rawSha256: _rawSha256, ...metadata } = record
+    writeJsonAtomic(join(nextDir, 'import.json'), { ...metadata, frameSources })
+  } else if (rig) {
+    copyFileSync(recordFile, join(nextDir, 'import.json'), constants.COPYFILE_EXCL)
+  }
+}
+
+function saveBaseline(dir: string): void {
+  const destination = join(dir, '.baseline')
+  mkdirSync(destination)
+  for (const name of ['draft.aseprite', 'import.json', 'rig-plan.json', 'parts-rig']) {
+    const file = join(dir, name)
+    if (existsSync(file)) cpSync(file, join(destination, name), { recursive: true })
+  }
 }
 
 export function retryAnimation(game: string, asset: string, id: string, reason: string, requestedFrames?: number[]): AnimationResult {
@@ -584,13 +712,17 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
     const oldDir = directory(game, asset, id)
     const spec = ownedSpec(oldDir, asset, id)
     const hasCorrection = reason.trim() !== ''
-    if (reason.length > 4000 || (!hasCorrection && !isToolFailure(animationStatus(join(oldDir, 'status.json'))))) {
+    const status = animationStatus(join(oldDir, 'status.json'))
+    const conflict = scopeFailure(status, spec)
+    if (reason.length > 4000 || (!hasCorrection && !conflict && !isToolFailure(status))) {
       throw new Error('수정할 점을 적어 주세요.')
     }
     if (requestedFrames !== undefined && !validTargetFrames(requestedFrames, spec.frameCount)) {
       throw new Error('수정할 프레임 번호를 확인해 주세요.')
     }
-    const selected = hasCorrection ? requestedFrames : spec.targetFrames
+    if (!hasCorrection && conflict && (!requestedFrames || requestedFrames.length !== conflict.suggestedTargetFrames.length ||
+        !requestedFrames.every((n) => conflict.suggestedTargetFrames.includes(n)))) throw new Error('넓힐 수정 범위를 확인해 주세요.')
+    const selected = hasCorrection ? requestedFrames : conflict?.suggestedTargetFrames ?? spec.targetFrames
     const targetFrames = selected && selected.length < spec.frameCount ? [...selected].sort((a, b) => a - b) : undefined
     const brief = hasCorrection ? `${spec.brief}\n\n다시 요청: ${reason}` : spec.brief
     const next = createAnimation(game, asset, { ...spec, brief }, id, targetFrames)
@@ -598,16 +730,27 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
     const nextDir = directory(game, asset, next.id)
     try {
       const current = specAt(nextDir)
-      const draft = assetFile(game, join(oldDir, 'draft.aseprite'))
+      const failedPartial = spec.targetFrames && isRecord(status) && status.state === 'failed'
+      const from = failedPartial ? resolveInside(oldDir, '.baseline', { mustExist: true }) : oldDir
+      const draft = assetFile(game, join(from, 'draft.aseprite'))
+      if (failedPartial) {
+        const previous = animationStatus(join(oldDir, 'previous.json'))
+        if (!draft || !isRecord(previous) || hash(readFileSync(draft)) !== previous.asepriteSha256) {
+          throw new Error('부분 수정 전 보존 사본을 확인할 수 없습니다.')
+        }
+      }
       const compatible = current.source.sha256 === spec.source.sha256 && current.source.layout === spec.source.layout &&
         current.source.paletteSha256 === spec.source.paletteSha256
       if (targetFrames && (!draft || !compatible)) throw new Error('부분 수정에 이어 쓸 작업본이 없습니다. 전체 동작을 다시 요청해 주세요.')
       if (draft && compatible) {
         copyFileSync(draft, join(nextDir, 'draft.aseprite'), constants.COPYFILE_EXCL)
         writeJsonAtomic(join(nextDir, 'previous.json'), { folder: relative(game, oldDir), asepriteSha256: hash(readFileSync(join(nextDir, 'draft.aseprite'))) })
-        inheritRig(game, oldDir, nextDir)
+        inheritWork(game, oldDir, from, nextDir, spec.frameCount)
+        if (targetFrames) saveBaseline(nextDir)
       }
-      if (!hasCorrection) {
+      if (!hasCorrection && conflict) {
+        writeFileSync(join(nextDir, 'request.md'), `\n범위 충돌에서 이어 온 요청입니다. 수정 범위는 ${selected?.join(', ')}번이며, 수정 전 보존 사본에서 시작합니다.\n`, { flag: 'a' })
+      } else if (!hasCorrection) {
         writeFileSync(join(nextDir, 'request.md'), '\nAseprite 오류로 멈춘 작업입니다. 현재 작업 파일이 있으면 그대로 사용해 재시도하세요.\n', { flag: 'a' })
       }
       writeJsonAtomic(join(oldDir, 'superseded.json'), { id: next.id })

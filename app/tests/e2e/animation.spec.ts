@@ -160,7 +160,7 @@ test('request → real Aseprite import/export → playback review → additive r
   expect(existsSync(join(game, 'assets/characters/hero/attack.png'))).toBe(false)
   await stagePart.getByRole('button', { name: '원래대로', exact: true }).click()
   await expect(time).toHaveValue('90')
-  await expect(stagePart.getByText('미리 보기 시간(등록에 반영 안 됨)', { exact: true })).toHaveCount(0)
+  await expect(stagePart.getByText('미리 보기 시간(등록에 반영 안 됨)', { exact: true })).toBeHidden()
   await time.fill('175')
   await expect(publish).toHaveAttribute('title', '저장된 원래 시간으로 게임에 넣습니다.')
   await publish.click()
@@ -217,7 +217,8 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
       const result = join(dir, 'result.json')
       const existing = JSON.parse(readFileSync(result, 'utf8')) as Record<string, unknown>
       writeFileSync(result, JSON.stringify({ ...existing, warnings: [
-        { frame: 3, text: '왼발이 뜹니다.' }, { frame: 3, text: '손이 바뀝니다.' }, { frame: 6, text: '칼끝이 움직입니다.' }
+        { frame: 3, text: '왼발이 뜹니다.' }, { frame: 3, text: '손이 바뀝니다.' }, { frame: 6, text: '칼끝이 움직입니다.' },
+        { frame: 16, text: '마지막 자세를 확인하세요.' }
       ] }))
     }
   }
@@ -342,12 +343,37 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   const sixth = strip.getByRole('button', { name: '제작 프레임 6', exact: true })
   const editThird = strip.getByRole('checkbox', { name: '3번 프레임 수정', exact: true })
   const editSixth = strip.getByRole('checkbox', { name: '6번 프레임 수정', exact: true })
+  const stage = workspace.getByLabel('만든 동작 미리보기')
+  const redo = side.getByRole('region', { name: '다시 요청' })
+  const layout = async () => Promise.all([
+    stage.boundingBox(),
+    workspace.getByLabel('이전 프레임 겹쳐 보기').boundingBox(),
+    redo.evaluate((el) => {
+      const rect = el.getBoundingClientRect()
+      return [rect.height, el.querySelector('.review-redo-actions')!.getBoundingClientRect().top - rect.top]
+    })
+  ])
   await third.click()
+  await expect(third).toContainText('고름')
   await expect(third).toHaveAccessibleDescription('경고 2개')
   await expect(side.getByRole('img', { name: '3번 생성 원본 컷', exact: true })).toBeVisible()
+  await side.getByRole('button', { name: '3번 생성 원본 컷 크게 보기' }).click()
+  const large = page.getByRole('dialog', { name: '3번 생성 원본 컷' })
+  await expect(large).toBeVisible()
+  expect((await large.getByRole('img').boundingBox())!.width).toBeGreaterThan(80)
+  await page.keyboard.press('Escape')
+  await expect(large).toBeHidden()
   await expect(side.getByRole('region', { name: '기준 그림과 다른 점' })).toContainText('왼발이 뜹니다.')
+  const beforePlay = await layout()
+  await workspace.getByRole('button', { name: '재생', exact: true }).click()
+  await expect(workspace.locator('.animation-read-frame')).not.toHaveText('3 / 16')
+  expect(await layout()).toEqual(beforePlay)
+  await third.click()
+  expect(await layout()).toEqual(beforePlay)
   await expect(editThird).not.toBeChecked()
+  const beforeCheck = await layout()
   await editSixth.check()
+  expect(await layout()).toEqual(beforeCheck)
   await expect(third).toHaveAttribute('aria-pressed', 'true')
   await expect(side.getByRole('img', { name: '3번 생성 원본 컷', exact: true })).toBeVisible()
   await expect(side.getByText('수정 대상 · 1개 (6번)', { exact: true })).toBeVisible()
@@ -372,12 +398,14 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   for (const width of [1100, 1440]) {
     await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setBounds({ width: w, height: 960 }), width)
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
     for (const part of [workspace, side]) expect(await part.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     expect(await strip.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
     const last = strip.getByRole('button', { name: '제작 프레임 16', exact: true })
     await last.click()
     await expect(last).toHaveAttribute('aria-pressed', 'true')
+    await expect(last).toHaveAccessibleDescription('경고 1개')
+    expect(await page.evaluate(() => [document.documentElement.scrollWidth, window.scrollX])).toEqual([width, 0])
     await expect(side.getByRole('img', { name: '16번 생성 원본 컷', exact: true })).toBeVisible()
     await sixth.click()
     await page.screenshot({ path: info.outputPath(`timeline-${width}.png`) })
@@ -389,9 +417,18 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await page.keyboard.press('r')
   await expect(reason).toBeFocused()
   await reason.fill('팔이 더 크게 움직이게')
+  await editSixth.uncheck()
+  const beforeTiming = await layout()
   await strip.getByRole('spinbutton', { name: '3번 프레임 미리 보기 시간(ms)', exact: true }).fill('150')
   await strip.getByRole('spinbutton', { name: '6번 프레임 미리 보기 시간(ms)', exact: true }).fill('120')
+  expect(await layout()).toEqual(beforeTiming)
   await side.getByRole('button', { name: '바꾼 시간을 고칠 점에 넣기', exact: true }).click()
+  await expect(reason).toHaveValue('팔이 더 크게 움직이게\n프레임 시간 조정: 3번 150ms')
+  await editSixth.check()
+  await expect(reason).toHaveValue('팔이 더 크게 움직이게\n프레임 시간 조정: 3번 150ms, 6번 120ms')
+  await editSixth.uncheck()
+  await expect(reason).toHaveValue('팔이 더 크게 움직이게\n프레임 시간 조정: 3번 150ms')
+  await editSixth.check()
   await expect(reason).toHaveValue('팔이 더 크게 움직이게\n프레임 시간 조정: 3번 150ms, 6번 120ms')
   await row('hit').focus()
   const before = readdirSync(join(animations, readdirSync(animations)[0])).length
@@ -405,7 +442,35 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
     targetFrames: [3, 6], brief: expect.stringContaining('팔이 더 크게 움직이게\n프레임 시간 조정: 3번 150ms, 6번 120ms')
   })
   expect(readFileSync(join(dirOf(next), 'draft.aseprite'))).toEqual(readFileSync(join(old, 'draft.aseprite')))
+  expect(readFileSync(join(dirOf(next), '.baseline/draft.aseprite'))).toEqual(readFileSync(join(old, 'draft.aseprite')))
+  const scoped = list.getByRole('button', { name: /hit · 3, 6번만 고침/ })
+  await expect(scoped).toBeVisible()
+  await scoped.click()
+  await expect(head).toContainText('3, 6번만 고침')
   expect(motions()).not.toContain('hit')
+
+  // The selected cuts also go through the application's Aseprite bridge.
+  const revision = dirOf(next)
+  const raw = PNG.sync.read(readFileSync(join(old, 'raw.png')))
+  for (const frame of [3, 6]) for (let y = 0; y < raw.height; y++) {
+    const offset = (y * raw.width + (frame - 1) * 80) * 4
+    raw.data.copy(raw.data, offset, offset + 80 * 4, offset + 160 * 4)
+  }
+  writeFileSync(join(revision, 'revision.png'), PNG.sync.write(raw))
+  await cli(['import', revision, 'revision.png', '--columns', '16', '--only', '3', '6', '--out', 'fix'])
+  await cli(['patch-frames', revision, 'fix'])
+  const bridge = join(game, 'art/make/.aseprite-bridge')
+  const patched = readdirSync(bridge).find((entry) => {
+    const request = join(bridge, entry, 'request.json')
+    return existsSync(request) && JSON.parse(readFileSync(request, 'utf8')).operation === 'patch-frames'
+  })
+  expect(patched).toBeDefined()
+  expect(JSON.parse(readFileSync(join(bridge, patched!, 'result.json'), 'utf8')).ok).toBe(true)
+  const { frameSources } = JSON.parse(readFileSync(join(revision, 'import.json'), 'utf8'))
+  expect(frameSources['3'].sha256).toBe(frameSources['6'].sha256)
+  expect(frameSources['3'].sha256).not.toBe(frameSources['2'].sha256)
+  await expect(cli(['import', revision, 'revision.png', '--columns', '16', '--only', '2', '--out', 'outside'])).rejects.toThrow('범위를 넓혀')
+  await expect(page.getByRole('button', { name: '범위를 넓혀 다시 요청', exact: true })).toBeVisible()
 })
 
 // V1 review P2-1, P2-2, P2-3, P2-5, P2-6, P2-7, P2-8 on the asset screen of the hero the tests above made motions for.
@@ -542,7 +607,7 @@ test('할 일 retries an Aseprite failure without a correction and keeps the wor
 
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
   const stopped = page.getByRole('complementary', { name: '할 일 목록' }).getByRole('region', { name: '멈춘 것' })
-  const bundle = stopped.getByRole('button', { name: /테스트 기사 · 새 동작 \d+개/ })
+  const bundle = stopped.getByRole('button', { name: /테스트 기사 · .*새 동작 \d+개/ })
   const row = stopped.getByRole('button', { name: /^(테스트 기사 · )?toolcheck/ })
   await expect(bundle.or(row).first()).toBeVisible()
   if (await bundle.isVisible() && await bundle.getAttribute('aria-expanded') === 'false') await bundle.click()

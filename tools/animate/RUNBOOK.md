@@ -79,6 +79,14 @@
 - **자세나 동작 흐름이 바뀌는 수정**(팔·다리 위치, 서 있는 자세, 동작 단계): 2단계부터 다시 합니다. 그림을 새로 받고 `python3 tools/animate/clip.py import ... --fit --restart`로 새 작업본을 만듭니다(이어받은 작업본은 `draft-previous-N.aseprite`로 남음).
 - **작은 수정**(색, 몇 칸, 한두 프레임의 손·발, 시간): 2~6단계를 건너뛰고 그 프레임과 앞뒤만 7·8단계로 고칩니다.
 
+## 지정한 컷만 수정
+
+`request.json`에 `targetFrames`가 있으면 `request.md`에 적힌 컷만 고칩니다. 나머지 컷과 전환은 읽어 볼 수 있습니다. 기준은 `.baseline/draft.aseprite`와 `previous.json`에 보관됩니다. `import`·`hold`·`rigbuild`에서 `--restart`를 빼고 진행합니다.
+
+- 작은 픽셀·시간 수정은 `anim_*`로 합니다. `anim_timing`에는 시간을 바꿀 컷 번호를 지정합니다.
+- PNG로 다시 그릴 때는 `import --only 3 6 --out fix-v2`처럼 지정 컷의 후보를 꺼냅니다. 후보를 확인한 뒤 `python3 tools/animate/clip.py patch-frames "$D" fix-v2`로 적용합니다. `hold`는 지정 컷에 해당하는 계획 항목, `rigbuild`는 지정 컷의 작업 결과만 같은 방식으로 적용합니다. 교체 범위는 `body` 레이어와 프레임 시간입니다. 장비·이펙트 등 다른 레이어는 필요한 곳만 별도로 손질합니다.
+- `review`는 전체 작업본을 내보내 보존 사본과 대조합니다. 지정 밖 컷의 합성 픽셀이나 시간이 바뀌거나 도구가 `scope` 충돌을 보고하면 그 자리에서 멈춥니다. `status.json`의 충돌 기록을 두고, 앱에서 사용자가 범위를 넓혀 새 요청을 만들 때까지 기다립니다.
+
 ## hold: 등록 원본 움직이기
 
 `hold.json`에 프레임마다 한 항목을 차례로 적습니다. 빈 `{}`는 등록 원본 그대로입니다.
@@ -181,8 +189,8 @@
 - **다시 받는 조건은 둘뿐입니다:** 동작 단계가 틀렸거나, 캐릭터 구성이 빠졌을 때. 크기·배치·칸 비율은 다시 받지 않습니다(`--fit`이 맞춥니다).
 - **동작 때문에 다시 받는 것은 한 번까지**입니다. 그래도 틀리면 손질로 고치거나 남은 문제로 넘깁니다.
 - **일부 컷만 틀리면 그 컷만 바꿉니다.**
-  1. 다시 받은 시트에서 `python3 tools/animate/clip.py import "$D" raw-v2.png --columns <열> --fit --only 3 4 --out fix-v2`를 실행합니다. 작업본은 그대로 두고 `fix-v2/frame-3.png`를 만듭니다.
-  2. `anim_copy {frame: 3, from: "fix-v2/frame-3.png", rect: [0, 0, 폭, 높이], mode: "exact"}`로 넣습니다.
+  1. 다시 받은 시트에서 `python3 tools/animate/clip.py import "$D" raw-v2.png --columns <열> --fit --only 3 4 --out fix-v2`로 3·4번 후보를 만듭니다.
+  2. 후보를 확인한 뒤 `python3 tools/animate/clip.py patch-frames "$D" fix-v2`로 넣습니다.
 - 다시 받은 이유는 `review.md`에 한 줄로 남깁니다.
 - 원본 `raw-vN.png`와 `.prompt.txt`·`.json`(gen.sh가 씀)은 지우지 않습니다. 사용할 수 없는 도구를 썼다고 쓰거나, 코드로 그린 그림을 생성 결과로 내지 않습니다.
 

@@ -6,17 +6,27 @@
 .stage-area > .animation-stage { flex: 1 1 0; min-height: 0; }
 .animation-timeline { flex: none; min-width: 0; border-top: 1px solid var(--graphite); }
 .animation-thumbnails { display: flex; gap: 6px; overflow-x: auto; padding: 8px 16px; }
-.animation-frame { flex: 0 0 78px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.animation-frame { position: relative; flex: 0 0 78px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .animation-frame-control { display: flex; align-items: center; justify-content: center; gap: 3px; font-size: 11px; white-space: nowrap; }
 .animation-frame-control .input { width: 60px; height: 25px; min-width: 0; padding: 0 3px; font-size: 12px; }
 .animation-frame-warning { position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: #f3ad60; }
 .animation-preview-times, .animation-scope { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; }
 .animation-preview-times { padding: 2px 16px; }
 .animation-scope p { margin: 0; }
-.animation-reference-card { min-height: 100px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; padding-top: 8px; }
+.animation-scope button { white-space: nowrap; }
+.animation-shared { min-height: 2lh; margin: 0; }
+.animation-slot-hidden { visibility: hidden; }
+.animation-play-toggle { min-width: 80px; }
+.animation-read-frame { min-width: 7ch; font-variant-numeric: tabular-nums; }
+.animation-read-time { min-width: 8ch; font-variant-numeric: tabular-nums; }
+.animation-reference-card { min-height: 116px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; padding-top: 8px; }
 .animation-reference-card figure { flex: 1 1 100px; min-width: 0; margin: 0; font-size: 12px; }
-.animation-reference-card img { display: block; width: 100%; height: 84px; object-fit: contain; image-rendering: pixelated; background: var(--checker); border-radius: 4px; }
+.animation-reference-card figure > button { display: block; width: 100%; height: 84px; border: 0; padding: 0; background: transparent; cursor: zoom-in; }
+.animation-reference-card img { display: block; image-rendering: pixelated; background: var(--checker); border-radius: 4px; }
+.animation-reference-card figure > button img { width: 100%; height: 100%; object-fit: contain; }
 .animation-reference-card figcaption { margin-top: 4px; }
+.mk-manage-dialog.animation-reference-dialog { width: max-content; max-width: calc(100vw - 32px); }
+.animation-reference-dialog form { display: flex; justify-content: flex-end; }
 .animation-thumbnails button { position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 72px; border: 1px solid #333; background: #171717; border-radius: 6px; color: #aaa; font-size: 10px; cursor: pointer; }
 .animation-thumbnails button[aria-pressed=true] { border-color: #ccc; color: #fff; background: #292929; }
 

@@ -132,6 +132,8 @@ export interface AnimationView {
   dir: string
   state: 'requested' | 'working' | 'review' | 'failed' | 'published'
   toolFailure?: true
+  scopeFailure?: { affectedFrames: number[]; suggestedTargetFrames: number[] }
+  sharedShapes?: number[][]
   /** An agent is making it now, by 할 일's rule: the app's run is going, or the agent's own working status is fresh. */
   running: boolean
   label: string

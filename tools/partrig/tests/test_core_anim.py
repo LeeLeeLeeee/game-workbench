@@ -3,6 +3,7 @@ import sys
 
 sys.dont_write_bytecode = True
 
+import json  # noqa: E402
 import os  # noqa: E402
 import shutil  # noqa: E402
 import tempfile  # noqa: E402
@@ -113,6 +114,22 @@ class Anim(unittest.TestCase):
                          ["details"]["reason"], "reference only")
         self.assertEqual(self.error("anim_copy", "E_ARGS", base_sha256=sha, frame=1, **{"from": "reference"}, rect=[0, 0, W, H])
                          ["details"]["reason"], "too large for the reference")
+
+    def test_partial_scope_allows_reading_and_rejects_an_outside_timing_edit(self):
+        asset = self.root / "draft.aseprite"
+        baseline = self.root / ".baseline" / "draft.aseprite"
+        baseline.parent.mkdir()
+        shutil.copyfile(asset, baseline)
+        (self.root / "request.json").write_text(json.dumps({"frameCount": 2, "targetFrames": [2]}))
+        sha = self.ok("anim_read")[0]["sha256"]
+        self.error("anim_read", "E_ARGS", file=".baseline/draft.aseprite")
+        sha = self.ok("anim_timing", base_sha256=sha, frames=[2], ms=80)[0]["sha256"]
+        self.error("anim_timing", "E_SCOPE", base_sha256=sha, frames=[1, 2], ms=120)
+        state = json.loads((self.root / "status.json").read_text())
+        self.assertEqual((state["cause"], state["affectedFrames"], state["suggestedTargetFrames"]), ("scope", [1], [1, 2]))
+        self.error("anim_timing", "E_SCOPE", base_sha256=sha, frames=[2], ms=120)
+        self.assertEqual(self.ok("anim_read")[0]["sha256"], sha)
+        self.assertEqual(self.ok("anim_read")[0]["frames"], [{"frame": 1, "ms": 100}, {"frame": 2, "ms": 80}])
 
 
 if __name__ == "__main__":

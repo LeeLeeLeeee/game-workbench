@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import aseprite_io
+from _common.animation_scope import recorded_conflict, target_frames
 
 
 LIMIT_MINUTES = 15
@@ -23,9 +24,11 @@ def write_json(file, data):
     temp.replace(file)
 
 
-def status(folder, state, message, *, cause=None):
+def status(folder, state, message, *, cause=None, **details):
+    if recorded_conflict(folder):
+        return
     record = {"version": 1, "state": state, "message": message,
-              "updatedAt": datetime.now(timezone.utc).isoformat()}
+              "updatedAt": datetime.now(timezone.utc).isoformat(), **details}
     if cause:
         record["cause"] = cause
     write_json(folder / "status.json", record)
@@ -40,6 +43,7 @@ def load(folder):
         raise ValueError("request.json의 버전·ID가 작업 폴더와 다릅니다.")
     if not 2 <= spec["frameCount"] <= 16 or not spec["source"]["palette"]:
         raise ValueError("프레임 수 또는 팔레트가 잘못됐습니다.")
+    target_frames(spec)
     return folder, spec
 
 
@@ -252,6 +256,10 @@ def start(folder, spec):
     """The run's clock, the branch to take, and what it needs, checked before any work: Aseprite by a real round trip in
     the folder, and the partrig server the anim_* tools come from (it needs the same packages). Raises OSError with the
     fix."""
+    selected = target_frames(spec)
+    if selected is not None:
+        from .scope import baseline
+        baseline(folder)
     write_json(folder / "run.json", {"version": 1, "startedAt": datetime.now(timezone.utc).isoformat()})
     aseprite = aseprite_io.check(folder)
     try:
@@ -260,7 +268,7 @@ def start(folder, spec):
         raise OSError(f"partrig 도구를 불러오지 못해 anim_* 손질을 쓸 수 없습니다: {error}") from error
     has_rig = (folder / "rig" / "rig.json").is_file()
     return {"limitMinutes": LIMIT_MINUTES, "aseprite": aseprite["route"], "partrig": "ok",
-            "rig": has_rig, **branch(spec, has_rig)}
+            "rig": has_rig, **branch(spec, has_rig), **({"targetFrames": sorted(selected)} if selected is not None else {})}
 
 
 def metrics(folder, spec):

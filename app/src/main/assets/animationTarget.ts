@@ -43,7 +43,8 @@ export function animationTodoItems(gameId: string, game: string, runOf: RunOf, q
     return rows.flatMap((row): TodoItem[] => {
       if (row.state === 'published' || row.superseded) return []
       const target: AgentTarget = { kind: 'animation', gameId, asset, id: row.id }
-      const title = `${name} · ${row.motion ?? row.id.slice(0, 8)}`
+      const scope = row.targetFrames ? ` · ${row.targetFrames.join(', ')}번만 고침` : ''
+      const title = `${name} · ${row.motion ?? row.id.slice(0, 8)}${scope}`
       const run = runOf(target)
       const at = row.createdAt
       if (row.motion === null) return [stopped(target, title, row.message, '에셋 화면에서 새 동작을 다시 요청하세요', run, at)]

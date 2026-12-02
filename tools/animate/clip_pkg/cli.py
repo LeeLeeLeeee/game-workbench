@@ -6,6 +6,7 @@ import sys
 
 import aseprite_io
 from _common.vlm_review import LOOK_MODELS
+from _common.animation_scope import ScopeConflict, recorded_conflict
 from .dependencies import IMPORT_ERROR, np
 from pathlib import Path
 
@@ -14,13 +15,14 @@ from .gait import gait
 from .hold import hold
 from .request import elapsed, load, start, status
 from .review import look, review
+from .scope import patch_import
 from .rig_ops import pose, rig_build, rig_outline, rig_plan, rig_where
 
 
 def main(description):
     parser = argparse.ArgumentParser(description=description)
     sub = parser.add_subparsers(dest="command", required=True)
-    for command in ("start", "heartbeat", "fail", "import", "hold", "review", "guide", "pose", "gait", "rigplan", "rigbuild", "rigwhere", "rigoutline", "look"):
+    for command in ("start", "heartbeat", "fail", "import", "patch-frames", "hold", "review", "guide", "pose", "gait", "rigplan", "rigbuild", "rigwhere", "rigoutline", "look"):
         p = sub.add_parser(command)
         p.add_argument("folder", type=Path)
         if command in ("rigplan", "rigbuild"):
@@ -60,6 +62,8 @@ def main(description):
             p.add_argument("--restart", action="store_true", help="수정 요청에서 이어받은 draft를 draft-previous-N으로 두고 새로 가져옴")
             p.add_argument("--alpha-threshold", type=int, default=128, choices=range(1, 256))
             p.add_argument("--no-clean", action="store_true", help="03 자동 정리를 하지 않음(이미 손질한 PNG를 가져올 때)")
+        if command == "patch-frames":
+            p.add_argument("out", help="import --only에서 만든 --out 폴더 이름")
         if command == "hold":
             p.add_argument("plan", type=Path, help="hold.json (작업 폴더 기준)")
             p.add_argument("--restart", action="store_true", help="수정 요청에서 이어받은 draft를 draft-previous-N으로 두고 새로 만듦")
@@ -74,6 +78,9 @@ def main(description):
     folder, extra = None, {}
     try:
         folder, spec = load(args.folder)
+        if "targetFrames" in spec and (conflict := recorded_conflict(folder)):
+            print(json.dumps({**conflict, "ok": False, "error": conflict.get("message")}, ensure_ascii=False))
+            raise SystemExit(1)
         if np is None and args.command != "fail":
             missing = ", ".join(aseprite_io.missing_packages()) or IMPORT_ERROR
             raise OSError(f"이 python3({sys.executable})로 제작 도구를 불러오지 못했습니다: {missing}. 터미널에서 "
@@ -88,6 +95,8 @@ def main(description):
             status(folder, "failed", args.reason)
         elif args.command == "import":
             extra = import_frames(folder, spec, args)
+        elif args.command == "patch-frames":
+            extra = patch_import(folder, spec, args.out)
         elif args.command == "hold":
             extra = hold(folder, spec, args.plan, args.restart)
         elif args.command == "guide":
@@ -111,11 +120,15 @@ def main(description):
         else:
             extra = review(folder, spec, args.notes, args.verdict, args.open)
         print(json.dumps({"ok": True, "command": args.command, **extra}, ensure_ascii=False))
+    except ScopeConflict as error:
+        error.record(folder)
+        print(json.dumps({"ok": False, "error": str(error), "cause": "scope", **error.details}, ensure_ascii=False))
+        raise SystemExit(1)
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
         # A guide, a pose, a hold plan or a replacement frame that fails leaves the job as it was: the agent tries again.
         if folder and isinstance(error, aseprite_io.AsepriteError):
             status(folder, "failed", str(error), cause="tool")
-        elif folder and args.command not in ("guide", "pose", "hold", "gait", "rigplan", "rigbuild", "rigwhere", "rigoutline", "look") and not getattr(args, "only", None):
+        elif folder and args.command not in ("guide", "pose", "hold", "patch-frames", "gait", "rigplan", "rigbuild", "rigwhere", "rigoutline", "look") and not getattr(args, "only", None):
             status(folder, "failed", str(error))
         print(json.dumps({"ok": False, "error": str(error)}, ensure_ascii=False))
         raise SystemExit(1)

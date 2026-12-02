@@ -161,6 +161,36 @@ def build_animation(file, frames, colors, durations):
         copy_atomic(output, file)
 
 
+def patch_frames(source, output, canvas, count, frames):
+    """Apply one-based {frame: (png, ms)} to a copy, using the same script on both routes."""
+    entries = [{"frame": n, "duration": ms} for n, (_, ms) in frames.items()]
+    if (not entries or any(type(n) is not int or not 1 <= n <= count
+                           or type(ms) is not int or not 20 <= ms <= 60000
+                           for n, (_, ms) in frames.items())):
+        raise ValueError("바꿀 프레임 번호와 시간(20~60000ms)을 확인하세요.")
+
+    def fill(job):
+        shutil.copyfile(source, job / "source.aseprite")
+        for i, (png, _) in frames.items():
+            shutil.copyfile(png, job / f"frame-{i}.png")
+        return {"canvas": list(canvas), "count": count, "frames": entries}
+
+    remote = request(source, "patch-frames", fill)
+    if remote:
+        copy_atomic(remote / "output.aseprite", output)
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        job = {"source": str(Path(source).resolve()), "file": str(folder / "output.aseprite"),
+               "canvas": list(canvas), "count": count,
+               "frames": [{**entry, "png": str(Path(png).resolve())}
+                          for entry, (png, _) in zip(entries, frames.values())]}
+        params = folder / "in.json"
+        params.write_text(json.dumps(job))
+        run(["-b", "--script-param", f"in={params}", "--script", str(HERE / "patch_frames.lua")])
+        copy_atomic(folder / "output.aseprite", output)
+
+
 def build_rig(file, spec):
     """Build body and optional FX cels on separate layers, with frame times and tags."""
     def fill(job):

@@ -13,13 +13,14 @@ from PIL import Image
 
 import clip
 from clip_pkg import review as clip_review
+from clip_pkg import scope as clip_scope
 
 
 class ClipTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.make = Path(self.tmp.name) / "art" / "make"
+        self.make = Path(self.tmp.name).resolve() / "art" / "make"
         self.folder = self.make / ".animations" / "0123456789abcdef" / "request"
         self.folder.mkdir(parents=True)
         self.spec = {"asset": "hero", "frameCount": 2, "frameWidth": 4, "frameHeight": 4, "durationMs": 100,
@@ -84,7 +85,7 @@ class ClipTests(unittest.TestCase):
         self.assertEqual(build.call_count, 2)
         self.assertEqual(Image.open(self.folder / "frame-1.png").getpixel((7, 0))[3], 0)
         record = json.loads((self.folder / "import.json").read_text())
-        self.assertEqual(record["raw"], str((self.folder / "raw-v1.png").resolve()))
+        self.assertEqual(record["raw"], "raw-v1.png")
         self.assertEqual((record["clean"]["outline"], record["clean"]["frames"][1]["dots"]), ("darkest", 1))
         self.assertEqual(got["clean"]["changedPx"][1], 1)
         (self.folder / "draft.aseprite").unlink(missing_ok=True)
@@ -107,6 +108,72 @@ class ClipTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "덮지 않습니다"):
             clip.import_frames(self.folder, self.spec, argparse.Namespace(only=None, restart=False))
         self.assertEqual(draft.read_bytes(), b"hand-edited")
+
+    def preserve_draft(self):
+        saved = self.folder / ".baseline"
+        saved.mkdir()
+        for name in ("draft.aseprite", "rig-plan.json", "import.json", "parts-rig"):
+            source = self.folder / name
+            if source.is_dir():
+                shutil.copytree(source, saved / name)
+            elif source.is_file():
+                shutil.copyfile(source, saved / name)
+        digest = clip.digest(saved / "draft.aseprite")
+        clip.write_json(self.folder / "previous.json", {"asepriteSha256": digest})
+        return digest
+
+    def test_partial_patch_preserves_four_exported_cuts_and_review_detects_outside_edit(self):
+        spec = {**self.spec, "version": 1, "id": self.folder.name, "frameCount": 6, "targetFrames": [3, 6]}
+        clip.write_json(self.folder / "request.json", spec)
+        old_ms = [80, 85, 90, 95, 100, 105]
+        original = []
+        sheet = Image.new("RGBA", (24, 4))
+        for i in range(6):
+            file = self.folder / f"old-{i}.png"
+            self.frame(i % 2).save(file)
+            original.append(file)
+            sheet.paste(self.frame(2 + i % 2), (i * 4, 0))
+        self.frame(0).save(self.folder / "reference.png")
+        sheet.save(self.folder / "raw-v2.png")
+        draft = self.folder / "draft.aseprite"
+        clip.aseprite_io.build_animation(draft, original, spec["source"]["palette"], old_ms)
+        baseline = self.folder / ".baseline" / "draft.aseprite"
+        digest = self.preserve_draft()
+        with self.assertRaises(clip_scope.ScopeConflict) as conflict:
+            clip.import_frames(self.folder, spec, self.import_args(Path("missing.png"), only=[2, 3]))
+        self.assertEqual(conflict.exception.details["affectedFrames"], [2])
+        with self.assertRaisesRegex(ValueError, "--restart"):
+            clip.import_frames(self.folder, spec, self.import_args(Path("missing.png"), restart=True))
+        clip.import_frames(self.folder, spec, self.import_args(Path("raw-v2.png"), only=[3, 6], out="fix", columns=6, no_clean=True))
+        self.assertEqual(clip.digest(draft), digest)
+        before_ms, before = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
+        self.assertEqual(before_ms, old_ms)
+        clip_scope.patch_import(self.folder, spec, "fix")
+        after_ms, after = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
+        self.assertEqual(after_ms, [80, 85, 100, 95, 100, 100])
+        for i in range(6):
+            expected = self.frame(2 + i % 2) if i + 1 in (3, 6) else before[i]
+            self.assertEqual(after[i].tobytes(), expected.tobytes(), f"frame {i + 1}")
+        record = json.loads((self.folder / "import.json").read_text())
+        self.assertEqual(set(record["frameSources"]), {"3", "6"})
+        self.assertEqual(clip.digest(baseline), digest)
+
+        (self.folder / "review.md").write_text("Checked all frames after replacing frames three and six.")
+        clip.review(self.folder, spec, Path("review.md"), "draft", ["Check the pose."])
+        changed = self.folder / "edited.aseprite"
+        clip.aseprite_io.patch_frames(draft, changed, (4, 4), 6, {2: (original[0], 86)})
+        changed.replace(draft)
+        with patch.object(sys, "argv", ["clip.py", "review", str(self.folder), "--notes", "review.md", "--verdict", "ready"]):
+            with self.assertRaisesRegex(SystemExit, "1"):
+                clip.main("animation")
+        state = json.loads((self.folder / "status.json").read_text())
+        self.assertEqual((state["state"], state["cause"]), ("failed", "scope"))
+        self.assertEqual((state["affectedFrames"], state["suggestedTargetFrames"]), ([2], [2, 3, 6]))
+        with patch.object(sys, "argv", ["clip.py", "heartbeat", str(self.folder)]):
+            with self.assertRaisesRegex(SystemExit, "1"):
+                clip.main("animation")
+        self.assertEqual(json.loads((self.folder / "status.json").read_text()), state)
+        self.assertEqual(clip.digest(baseline), digest)
 
     def test_review_uses_exported_timing_and_hashes_and_refuses_identical_frames(self):
         (self.folder / "draft.aseprite").write_bytes(b"actual export mocked here; roundtrip is E2E")
@@ -349,7 +416,7 @@ class ClipTests(unittest.TestCase):
         # built as rigbuild builds it, every frame stands on the ground row; turned thin legs break the 외곽선 기준
         # (outline) until rigoutline tidies their shapes
         Image.new("RGBA", tuple(rig["canvas"])).save(self.folder / "reference.png")
-        with patch.object(clip.aseprite_io, "build_animation"):
+        with patch.object(clip.aseprite_io, "build_animation", side_effect=lambda draft, *_: draft.write_bytes(b"built")):
             built = clip.rig_build(self.folder, spec, "poses.json", False)
         self.assertTrue(built["plan"]["pass"], built["plan"]["fails"])
         self.assertEqual(sorted(set(built["frames"]["failRules"]) - {"clean", "outline"}), [], built["frames"]["fails"])
@@ -430,6 +497,17 @@ class ClipTests(unittest.TestCase):
         self.assertEqual(got["seamFilled"], [0, 5, 0])
         record = json.loads((self.folder / "import.json").read_text())
         self.assertEqual((record["base"], record["durations"], record["hold"][1]["rows"]), ("기준그림.png", [100, 240, 100], [[1, 4, -1]]))
+        draft = self.folder / "draft.aseprite"
+        clip.aseprite_io.build_animation(draft, [self.folder / f"frame-{i}.png" for i in range(3)],
+                                        spec["source"]["palette"], record["durations"])
+        self.preserve_draft()
+        clip.write_json(self.folder / "hold.json", {"frames": [{}, {"ms": 260}, {}]})
+        clip.hold(self.folder, {**spec, "targetFrames": [2]}, Path("hold.json"), False)
+        times, result = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
+        self.assertEqual(times, [100, 260, 100])
+        for i in (0, 2):
+            self.assertEqual(result[i].tobytes(), frames[i].tobytes())
+        self.assertEqual(result[1].tobytes(), original.tobytes())
         (self.folder / "draft.aseprite").write_bytes(b"hand-edited")
         with self.assertRaisesRegex(ValueError, "덮지 않습니다"):
             self.hold(spec, [{}, {"rows": [[1, 4, -1]]}, {}])
@@ -525,7 +603,7 @@ class ClipTests(unittest.TestCase):
             self.hold(spec, [{}, {"move": {"arm": [0, -1]}}, {}])
         _, moved = self.hold(spec, [{}, {"move": {"top": [0, -1]}}, {}])
         self.assertTrue(np.array_equal(moved[1], rows[1]))
-        for held in (False, True):
+        for held in ((), range(1, len(moved) + 1)):
             texts = [w["text"] for w in clip.motion_warnings({"loop": False}, [Image.fromarray(f) for f in moved],
                                                              clip.figure_box(original), int((original[..., 3] > 0).sum()),
                                                              original, held)]
@@ -596,6 +674,28 @@ class ClipTests(unittest.TestCase):
         got, _ = build()
         self.assertTrue(np.array_equal(np.array(Image.open(self.folder / "frame-0.png").convert("RGBA")), first))
         self.assertLess(outline_faults(got["frames"]["fails"]), before)
+
+        # A scoped rig rebuild patches an actual draft while keeping the untargeted rig poses and exported cuts.
+        draft = self.folder / "draft.aseprite"
+        clip.aseprite_io.build_animation(draft, [self.folder / f"frame-{i}.png" for i in range(8)],
+                                        spec["source"]["palette"], durations)
+        self.preserve_draft()
+        partial = {**spec, "targetFrames": [3, 6]}
+        plan["poses"][1]["ms"] = 130
+        clip.write_json(self.folder / "poses.json", plan)
+        with self.assertRaises(clip_scope.ScopeConflict) as conflict:
+            clip.rig_plan(self.folder, partial, "poses.json")
+        self.assertEqual(conflict.exception.details["affectedFrames"], [2])
+        plan["poses"][1]["ms"] = durations[1]
+        plan["poses"][2]["ms"] = 130
+        clip.write_json(self.folder / "poses.json", plan)
+        before_ms, before_frames = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
+        clip.rig_build(self.folder, partial, "poses.json", False)
+        after_ms, after_frames = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
+        before_ms[2] = 130
+        self.assertEqual(after_ms, before_ms)
+        for i in (0, 1, 3, 4, 6, 7):
+            self.assertEqual(after_frames[i].tobytes(), before_frames[i].tobytes(), f"frame {i + 1}")
 
         # A draft changed after the build is not rebuilt over; --restart keeps it beside the new one.
         (self.folder / "draft.aseprite").write_bytes(b"hand-edited")

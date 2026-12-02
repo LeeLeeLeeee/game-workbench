@@ -59,8 +59,12 @@ end
 local function put_image(spr, layer, n, img)
   local cel = layer:cel(n)
   if cel then
-    cel.image = img
-    cel.position = Point(0, 0)
+    local opacity, z = cel.opacity, cel.zIndex
+    local data, color = cel.data, cel.color
+    spr:deleteCel(cel)
+    cel = spr:newCel(layer, n, img, Point(0, 0))
+    cel.opacity, cel.zIndex = opacity, z
+    cel.data, cel.color = data, color
   else
     spr:newCel(layer, n, img, Point(0, 0))
   end

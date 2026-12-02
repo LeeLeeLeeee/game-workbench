@@ -306,35 +306,47 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [reason, setReason] = useState('')
+  const [manualReason, setManualReason] = useState('')
   const [selected, setSelected] = useState<number[]>([])
   const [timeInput, setTimeInput] = useState<Record<number, string>>({})
-  const timingNote = useRef('')
+  const [timingAttached, setTimingAttached] = useState(false)
   const previewTimes = useMemo(() => job.durations.map((duration, i) => {
     const value = Number(timeInput[i])
     return Number.isInteger(value) && value >= 20 && value <= 60_000 ? value : duration
   }), [timeInput, job.durations])
-  const timeChanges = previewTimes.flatMap((time, i) => time === job.durations[i] ? [] : [`${i + 1}번 ${time}ms`])
+  const timeChanges = previewTimes.flatMap((time, i) => time === job.durations[i] ? [] : [{ frame: i + 1, time }])
   const targetFrames = selected.length > 0 && selected.length < job.spec.frameCount ? selected : undefined
+  const scopedTimeChanges = timeChanges.filter(({ frame }) => !targetFrames || targetFrames.includes(frame))
+  const timingNote = timingAttached && scopedTimeChanges.length > 0
+    ? `프레임 시간 조정: ${scopedTimeChanges.map(({ frame, time }) => `${frame}번 ${time}ms`).join(', ')}` : ''
+  const reason = timingNote ? [manualReason.trimEnd(), timingNote].filter(Boolean).join('\n') : manualReason
+  const changeReason = (value: string): void => {
+    if (!timingNote) {
+      setManualReason(value)
+      return
+    }
+    const lines = value.split('\n')
+    const line = lines.lastIndexOf(timingNote)
+    if (line < 0) {
+      setTimingAttached(false)
+      setManualReason(value)
+      return
+    }
+    lines.splice(line, 1)
+    setManualReason(lines.join('\n'))
+  }
   const selectFrame = (frame: number, checked: boolean): void => {
     setSelected((frames) => checked ? [...frames, frame].sort((a, b) => a - b) : frames.filter((n) => n !== frame))
   }
-  const addTimingNote = (): void => {
-    const line = `프레임 시간 조정: ${timeChanges.join(', ')}`
-    const previous = timingNote.current
-    timingNote.current = line
-    setReason((current) => {
-      const rest = previous ? current.split('\n').filter((part) => part !== previous).join('\n') : current
-      return [rest.trimEnd(), line].filter(Boolean).join('\n')
-    })
-  }
+  const shared = targetFrames && [...new Set(targetFrames.flatMap((frame) => job.sharedShapes?.[frame - 1] ?? []))]
+    .filter((frame) => !targetFrames.includes(frame)).sort((a, b) => a - b)
   const [confirmed, setConfirmed] = useState(false)
   /** The delete asks once more in the same row before the folder goes to the trash. */
   const [deleting, setDeleting] = useState(false)
   const reasonInput = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
-    setConfirmed(false); setReason(''); setNotice(''); setDeleting(false)
-    setSelected([]); setTimeInput({}); timingNote.current = ''
+    setConfirmed(false); setManualReason(''); setNotice(''); setDeleting(false)
+    setSelected([]); setTimeInput({}); setTimingAttached(false)
   }, [job.spec.id, job.sheet?.image])
   const perform = async (action: () => Promise<void>): Promise<void> => {
     if (busy) return
@@ -349,11 +361,11 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     if (r.trashed) setNotice(`같은 동작(${job.spec.motion})의 다른 요청 ${r.trashed}개를 휴지통으로 옮겼습니다.`)
     onPublished(job.spec.motion)
   })
-  const retry = (): void => void perform(async () => {
+  const retry = (correction = reason, scope = targetFrames): void => void perform(async () => {
     const finish = onRetryStarted?.()
     let replacement: string | null = null
     try {
-      const r = await window.wb.animationRetry(gameId, asset, job.spec.id, reason, targetFrames)
+      const r = await window.wb.animationRetry(gameId, asset, job.spec.id, correction, scope)
       if (!r.ok) throw new Error(r.message)
       replacement = r.id
       setNotice(autoRunNotice(r.autoRun) ?? '')
@@ -370,6 +382,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const finishing = job.state === 'review' && run?.state === 'running'
   const minutes = useMinutesSince(finishing ? run.startedAt : null, finishing)
   const canPublish = job.state === 'review' && job.canPublish && confirmed && !busy && !finishing && known
+  const conflict = job.state === 'failed' && !job.running && !job.stale ? job.scopeFailure : undefined
   const retryTool = job.state === 'failed' && job.toolFailure && !job.running
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -386,7 +399,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     return () => window.removeEventListener('keydown', onKey)
   })
   // 할 일 keeps the run to one line; only a result to review means refused commands were merely skipped.
-  const runInHead = !job.running && !job.stale && job.state !== 'review' && job.state !== 'published'
+  const runInHead = !job.scopeFailure && !job.running && !job.stale && job.state !== 'review' && job.state !== 'published'
   const handoff = <AgentHandoff selection={agentPick} startInHead={runInHead} commands={job.commands} target={target} compact
     progressed={job.state === 'review' || job.state === 'published'} returnTo="에이전트가 그림을 저장하면 이 화면에서 재생해 보며 확인하세요." />
   const draft = job.facts.verdict === 'draft' && job.state === 'review'
@@ -402,7 +415,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       rest: [minutes < 1 ? '1분 미만' : `${minutes}분째`, run.activity, '끝나면 게임에 넣을 수 있음'].filter(Boolean).join(' · ') }
     : draft ? { word: '초안', rest: [`남은 문제 ${job.facts.open.length}개`, next].filter(Boolean).join(' · ') }
     : job.state === 'review' ? { word: decision.status.word, rest: next } : decision.status
-  const meta = `새 동작 · ${job.spec.frameCount}프레임 · ${job.spec.frameWidth}×${job.spec.frameHeight} · ${job.spec.loop ? '반복' : '마지막 자세 유지'}${job.attempt > 1 ? ` · ${job.attempt}번째 요청` : ''}`
+  const scope = job.spec.targetFrames ? ` · ${job.spec.targetFrames.join(', ')}번만 고침` : ''
+  const meta = `새 동작 · ${job.spec.frameCount}프레임 · ${job.spec.frameWidth}×${job.spec.frameHeight} · ${job.spec.loop ? '반복' : '마지막 자세 유지'}${job.attempt > 1 ? ` · ${job.attempt}번째 요청` : ''}${scope}`
   const openable = job.state !== 'published' && !job.stale
   const problem = error || decision.error
   return <AnimationReview job={job} handoff={handoff} rootLabel={decision.rootLabel}
@@ -440,14 +454,23 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       {job.stale && <p className="animation-error">{job.message}</p>}
     </>}
     foot={job.state !== 'published' ? <section aria-label="다시 요청" className="review-redo">
-      <label htmlFor={`retry-${job.spec.id}`} className="side-panel-title">{retryTool ? '고칠 점 (선택)' : '고칠 점'}</label>
-      <textarea id={`retry-${job.spec.id}`} ref={reasonInput} className="input" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="예: 3~4프레임에서 검을 잡은 손이 바뀝니다." />
-      {job.state === 'review' && <div className="animation-scope">
-        <p className="caption">수정 대상 · {targetFrames ? `${targetFrames.length}개 (${targetFrames.join(', ')}번)` : `전체 ${job.spec.frameCount}개`}</p>
-        {selected.length > 0 && <Button variant="text" onClick={() => setSelected([])}>선택 해제</Button>}
+      {conflict && <div>
+        <p className="caption">{conflict.affectedFrames.join(', ')}번 컷에도 변경이 생깁니다.</p>
+        <Button disabled={busy} onClick={() => retry('', conflict.suggestedTargetFrames)}>범위를 넓혀 다시 요청</Button>
       </div>}
-      {timeChanges.length > 0 && <Button variant="text" onClick={addTimingNote}>바꾼 시간을 고칠 점에 넣기</Button>}
-      <div className="review-redo-actions"><Button keycapAfter="R" disabled={busy || (!retryTool && !reason.trim())} onClick={retry}>
+      <label htmlFor={`retry-${job.spec.id}`} className="side-panel-title">{retryTool ? '고칠 점 (선택)' : '고칠 점'}</label>
+      <textarea id={`retry-${job.spec.id}`} ref={reasonInput} className="input" rows={3} value={reason} onChange={(e) => changeReason(e.target.value)} placeholder="예: 3~4프레임에서 검을 잡은 손이 바뀝니다." />
+      {job.state === 'review' && <>
+        <div className="animation-scope">
+          <p className="caption">수정 대상 · {targetFrames ? `${targetFrames.length}개 (${targetFrames.join(', ')}번)` : `전체 ${job.spec.frameCount}개`}</p>
+          <span className={selected.length ? '' : 'animation-slot-hidden'}><Button variant="text" onClick={() => setSelected([])}>선택 해제</Button></span>
+        </div>
+        {job.sharedShapes && <p className="caption animation-shared">{shared && shared.length > 0 && `${shared.join(', ')}번 컷에서도 같은 부위 모양을 씁니다.`}</p>}
+        <div className={scopedTimeChanges.length ? '' : 'animation-slot-hidden'}>
+          <Button variant="text" onClick={() => setTimingAttached(true)}>바꾼 시간을 고칠 점에 넣기</Button>
+        </div>
+      </>}
+      <div className="review-redo-actions"><Button keycapAfter="R" disabled={busy || (!retryTool && !reason.trim())} onClick={() => retry()}>
         {retryTool && !reason.trim() ? '현재 작업으로 재시도' : '다시 요청'}
       </Button></div>
     </section> : undefined} />
@@ -494,6 +517,27 @@ function PickedWarnings({ job }: { job: AnimationView }) {
 
 const PickedFrame = createContext(0)
 
+function ReferencePicture({ image, label, caption }: { image: string; label: string; caption: string }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const title = useId()
+  return <figure>
+    <button type="button" aria-label={`${label} 크게 보기`} onClick={() => dialog.current?.showModal()}>
+      <img src={image} alt={label} />
+    </button>
+    <figcaption>{caption}</figcaption>
+    <dialog ref={dialog} role="dialog" className="mk-manage-dialog animation-reference-dialog" aria-labelledby={title}>
+      <h2 id={title}>{label}</h2>
+      <img src={image} alt={label} onLoad={({ currentTarget: img }) => {
+        const fit = Math.min((window.innerWidth - 100) / img.naturalWidth, (window.innerHeight - 180) / img.naturalHeight)
+        const scale = fit >= 1 ? Math.min(8, Math.floor(fit)) : fit
+        img.style.width = `${img.naturalWidth * scale}px`
+        img.style.height = `${img.naturalHeight * scale}px`
+      }} />
+      <form method="dialog"><Button type="submit">닫기</Button></form>
+    </dialog>
+  </figure>
+}
+
 function ClipReference({ gameId, asset, id, sheet }: { gameId: string; asset: string; id: string; sheet?: string }) {
   const picked = useContext(PickedFrame) + 1
   const [open, setOpen] = useState(true)
@@ -513,9 +557,9 @@ function ClipReference({ gameId, asset, id, sheet }: { gameId: string; asset: st
     <summary>참고 그림 · {picked}번</summary>
     <div className="animation-reference-card">
       {picture === null ? <p className="caption" role="status">참고 그림 읽는 중</p> : <>
-        {picture.cut ? <figure><img src={picture.cut.image} alt={`${picked}번 ${cutLabel}`} /><figcaption>{cutLabel}</figcaption></figure>
+        {picture.cut ? <ReferencePicture image={picture.cut.image} label={`${picked}번 ${cutLabel}`} caption={cutLabel} />
           : <p className="caption">참고 컷 없음</p>}
-        {picture.base.kind === 'different' && <figure><img src={picture.base.image} alt="등록 기준 그림" /><figcaption>등록 기준 그림</figcaption></figure>}
+        {picture.base.kind === 'different' && <ReferencePicture image={picture.base.image} label="등록 기준 그림" caption="등록 기준 그림" />}
         {picture.base.kind === 'missing' && <p className="caption">등록 기준 그림 없음</p>}
       </>}
     </div>
@@ -541,8 +585,8 @@ function AnimationClipReview({ job, sheet, head, side, notice, foot, rootLabel, 
     stage={<ClipStage clip={clip} />}
     read={<>
       <ClipPlay clip={clip} />
-      <b>{clip.frame + 1} / {sheet.frameCount}</b>
-      <span className="secondary">{frames.previewTimes[clip.frame]}ms</span>
+      <b className="animation-read-frame">{clip.frame + 1} / {sheet.frameCount}</b>
+      <span className="secondary animation-read-time">{frames.previewTimes[clip.frame]}ms</span>
       <ClipOnion clip={clip} />
       <span className="read-gap" />
       {job.facts.metrics && <span className="caption read-shrink" title={`작업 기록 · ${job.facts.metrics}`}>작업 기록 · {job.facts.metrics}</span>}
@@ -624,7 +668,7 @@ function ClipStage({ clip }: { clip: Clip }) {
 }
 
 function ClipPlay({ clip }: { clip: Clip }) {
-  return <Button pressed={clip.playing} onClick={clip.toggle}>{clip.playing ? '일시정지' : '재생'}</Button>
+  return <Button className="animation-play-toggle" pressed={clip.playing} onClick={clip.toggle}>{clip.playing ? '일시정지' : '재생'}</Button>
 }
 
 function ClipOnion({ clip }: { clip: Clip }) {
@@ -636,10 +680,10 @@ function ClipFrames({ clip, frames }: { clip: Clip; frames: FrameControls }) {
   const { job, sheet, bitmap } = clip
   const id = useId()
   return <div className="animation-timeline">
-    {frames.timeChanged && <div className="animation-preview-times">
+    <div className={`animation-preview-times${frames.timeChanged ? '' : ' animation-slot-hidden'}`}>
       <span>미리 보기 시간(등록에 반영 안 됨)</span>
       <Button variant="text" onClick={frames.resetTimes}>원래대로</Button>
-    </div>}
+    </div>
     <div className="animation-thumbnails" role="group" aria-label="제작 프레임">
       {Array.from({ length: sheet.frameCount }, (_, i) => {
         const frame = i + 1
@@ -649,7 +693,7 @@ function ClipFrames({ clip, frames }: { clip: Clip; frames: FrameControls }) {
           <button aria-pressed={clip.picked === i} aria-label={`제작 프레임 ${frame}`} aria-describedby={warningId}
             onClick={() => clip.pick(i)}>
             <FrameCanvas bitmap={bitmap} sheet={sheet} frame={i} scale={fitScale(sheet, 42)} />
-            <span>{frame}</span>
+            <span>{frame}{clip.picked === i && ' · 고름'}</span>
             {warningId && <span className="animation-frame-warning" aria-hidden="true" title={`경고 ${warnings}개`} />}
           </button>
           {warningId && <span className="sr-only" id={warningId}>경고 {warnings}개</span>}

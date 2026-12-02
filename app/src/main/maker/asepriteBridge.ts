@@ -20,7 +20,13 @@ type RigBuildRequest = {
   frames: { ms: number; fx: number[] }[]
   tags: { name: string; from: number; to: number }[]
 }
-type AsepriteRequest = BuildRequest | AnimationRequest | RigBuildRequest | { operation: 'export' } | { operation: 'animation-export' }
+type PatchFramesRequest = {
+  operation: 'patch-frames'
+  canvas: [number, number]
+  count: number
+  frames: { frame: number; duration: number }[]
+}
+type AsepriteRequest = PatchFramesRequest | BuildRequest | AnimationRequest | RigBuildRequest | { operation: 'export' } | { operation: 'animation-export' }
 type Request = AsepriteRequest | ReviewRequest
 type Result = { ok: boolean; error?: string; stdout?: string; stderr?: string; code?: string | number | null }
 type Runner = (args: string[]) => Promise<void>
@@ -38,9 +44,19 @@ function parse(value: unknown, session: string): Request {
   if (value.operation === 'export') return { operation: 'export' }
   if (value.operation === 'animation-export') return { operation: 'animation-export' }
   if (value.operation === 'review') return parseReviewRequest(value)
-  if (value.operation !== 'build' && value.operation !== 'animation' && value.operation !== 'rig-build') throw new Error('지원하지 않는 Aseprite 작업')
+  if (value.operation !== 'build' && value.operation !== 'animation' && value.operation !== 'rig-build' && value.operation !== 'patch-frames') throw new Error('지원하지 않는 Aseprite 작업')
   const { canvas, palette, layers } = value
   if (!Array.isArray(canvas) || canvas.length !== 2 || !canvas.every((n: unknown) => typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 4096)) throw new Error('잘못된 캔버스')
+  if (value.operation === 'patch-frames') {
+    const { count, frames } = value
+    if (!integerInRange(count, 2, 16) || !Array.isArray(frames) || !frames.length || frames.length > count) throw new Error('잘못된 프레임 수')
+    const parsed = frames.map((frame: unknown) => {
+      if (!record(frame) || !integerInRange(frame.frame, 1, count) || !integerInRange(frame.duration, 20, 60000)) throw new Error('잘못된 교체 프레임')
+      return { frame: frame.frame, duration: frame.duration }
+    })
+    if (new Set(parsed.map(({ frame }) => frame)).size !== parsed.length) throw new Error('교체 프레임 번호가 겹칩니다')
+    return { operation: 'patch-frames', canvas: canvas as [number, number], count, frames: parsed }
+  }
   if (!Array.isArray(palette) || palette.length < 1 || palette.length > 256 || !palette.every((c: unknown) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c))) throw new Error('잘못된 팔레트')
   if (value.operation === 'rig-build') {
     const { fx, frames, tags } = value
@@ -146,6 +162,18 @@ async function runAsepriteJob(job: string, request: AsepriteRequest, script: str
       ['-b', source, '--sheet-type', 'horizontal', '--format', 'json-array', '--sheet', join(job, 'output.png'), '--data', join(job, 'output.json')])
     input(job, 'output.png')
     if (request.operation === 'animation-export') input(job, 'output.json')
+  } else if (request.operation === 'patch-frames') {
+    const source = input(job, 'source.aseprite')
+    const frames = request.frames.map((entry) => {
+      const png = input(job, `frame-${entry.frame}.png`)
+      const image = PNG.sync.read(readFileSync(png))
+      if (image.width !== request.canvas[0] || image.height !== request.canvas[1]) throw new Error('프레임과 캔버스 크기가 다릅니다')
+      return { ...entry, png }
+    })
+    const file = join(job, 'output.aseprite')
+    writeFileSync(join(job, 'in.json'), JSON.stringify({ source, file, canvas: request.canvas, count: request.count, frames }), { flag: 'wx' })
+    await run(['-b', '--script-param', `in=${join(job, 'in.json')}`, '--script', join(dirname(script), 'patch_frames.lua')])
+    input(job, 'output.aseprite')
   } else if (request.operation === 'rig-build') {
     const png = (name: string): string => {
       const file = input(job, name)

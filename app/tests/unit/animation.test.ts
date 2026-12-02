@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { animationRunLaunch, createAnimation, getAnimationReviewReference, listAnimations, publishAnimation, retryAnimation, sameMotionRequests } from '../../src/main/assets/animation'
 import { readAssetLayout } from '../../src/main/assets/layout'
 import { animationTodoItems } from '../../src/main/assets/animationTarget'
@@ -51,7 +51,10 @@ beforeEach(() => {
   writeFileSync(join(registered(), 'asset.json'), JSON.stringify({ version: 1, displayName: '기사', custom: 'keep',
     motions: { base: { frameWidth: 4, frameHeight: 4, frameCount: 1 } } }))
 })
-afterEach(() => rmSync(game, { recursive: true, force: true }))
+afterEach(() => {
+  vi.restoreAllMocks()
+  rmSync(game, { recursive: true, force: true })
+})
 
 it('snapshots the exact reference and exposes both agent commands without starting production', () => {
   const before = readFileSync(join(registered(), 'base.png'))
@@ -80,6 +83,7 @@ it('returns the picked raw PNG cell with the same grid rounding as import, for r
   writeFileSync(raw, bytes)
   const record = join(dir, 'import.json')
   const source = { version: 1, rawSha256: sha(bytes), columns: 2, box: [1, 1, 5, 5] }
+  const decode = vi.spyOn(PNG.sync, 'read')
   for (const path of ['raw-v1.png', raw]) {
     writeFileSync(record, JSON.stringify({ ...source, raw: path }))
     const reference = getAnimationReviewReference(game, asset, made.id, 4)
@@ -88,10 +92,17 @@ it('returns the picked raw PNG cell with the same grid rounding as import, for r
     const cut = PNG.sync.read(Buffer.from(reference.cut!.image.split(',')[1], 'base64'))
     expect([cut.width, cut.height, ...cut.data.subarray(0, 4)]).toEqual([3, 3, 3, 3, 0, 255])
   }
+  expect(getAnimationReviewReference(game, asset, made.id, 2).cut?.kind).toBe('raw')
+  expect(decode.mock.calls.filter(([data]) => data.equals(bytes))).toHaveLength(1)
   const replaced = PNG.sync.read(bytes)
-  replaced.data[0] = 255
-  writeFileSync(raw, PNG.sync.write(replaced))
+  replaced.data[(3 * png.width + 3) * 4] = 255
+  const replacement = PNG.sync.write(replaced)
+  writeFileSync(raw, replacement)
   expect(getAnimationReviewReference(game, asset, made.id, 4).cut).toBeNull()
+  writeFileSync(record, JSON.stringify({ ...source, raw, rawSha256: sha(replacement) }))
+  const revalidated = getAnimationReviewReference(game, asset, made.id, 4).cut!
+  expect(PNG.sync.read(Buffer.from(revalidated.image.split(',')[1], 'base64')).data[0]).toBe(255)
+  expect(decode.mock.calls.filter(([data]) => data.equals(replacement))).toHaveLength(1)
   writeFileSync(join(dir, '..', 'raw-v1.png'), bytes)
   writeFileSync(record, JSON.stringify({ ...source, raw: '../raw-v1.png' }))
   expect(getAnimationReviewReference(game, asset, made.id, 4).cut).toBeNull()
@@ -161,6 +172,30 @@ it('saves a sorted proper subset; rejects invalid scopes and omits the scope for
   expect(find(whole.id).spec).not.toHaveProperty('targetFrames')
   writeFileSync(join(nextDir, 'request.json'), JSON.stringify({ ...next.spec, targetFrames: [] }))
   expect(() => jobs()).toThrow('request.json 형식')
+})
+
+it('shows the saved scope and expands a failed revision from its baseline', () => {
+  const made = createAnimation(game, asset, { ...base, frameCount: 4 })
+  if (!made.ok) throw new Error(made.message)
+  const dirOf = (id: string) => join(game, jobs().find((job) => job.spec.id === id)!.dir)
+  const old = dirOf(made.id)
+  writeFileSync(join(old, 'draft.aseprite'), 'reviewed')
+  const selected = retryAnimation(game, asset, made.id, '3번을 고쳐 주세요.', [3])
+  if (!selected.ok) throw new Error(selected.message)
+  const partial = dirOf(selected.id)
+  writeFileSync(join(partial, 'draft.aseprite'), 'interrupted')
+  writeFileSync(join(partial, 'status.json'), JSON.stringify({
+    version: 1, state: 'failed', cause: 'scope', affectedFrames: [2], suggestedTargetFrames: [2, 3]
+  }))
+  expect(animationTodoItems('g', game, () => null, () => null)[0].title).toContain('3번만 고침')
+  expect(() => animationRunLaunch(game, asset, selected.id, '/repo')).toThrow('수정 범위')
+  const expanded = retryAnimation(game, asset, selected.id, '', [2, 3])
+  if (!expanded.ok) throw new Error(expanded.message)
+  const next = dirOf(expanded.id)
+  expect(readFileSync(join(next, 'draft.aseprite'), 'utf8')).toBe('reviewed')
+  expect(readFileSync(join(next, '.baseline/draft.aseprite'), 'utf8')).toBe('reviewed')
+  expect(readFileSync(join(next, 'request.md'), 'utf8')).toContain('--only 2 3')
+  expect(readFileSync(join(partial, 'draft.aseprite'), 'utf8')).toBe('interrupted')
 })
 
 it('runs the agent on the request folder with the same instruction as the copied commands', () => {
