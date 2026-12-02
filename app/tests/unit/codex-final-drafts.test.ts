@@ -12,7 +12,7 @@ import { CriteriaForm } from '../../src/renderer/assets/maker/CriteriaForm'
 import { ArtStylePicker } from '../../src/renderer/assets/maker/ArtStylePicker'
 import { MapGuide } from '../../src/renderer/assets/maker/MapSetup'
 import { PropGuide } from '../../src/renderer/assets/maker/PropSetup'
-import { TilesetGuide } from '../../src/renderer/assets/maker/TilesetSetup'
+import { TilesetGuide, TilesetMaterialInput } from '../../src/renderer/assets/maker/TilesetSetup'
 import type { FinishedMaterial } from '../../src/shared/maker/tileset'
 import { KindPicker } from '../../src/renderer/assets/maker/KindPicker'
 import { screenOf } from '../../src/renderer/assets/maker/kindScreens'
@@ -66,7 +66,7 @@ vi.mock('../../src/renderer/assets/maker/MakerActions', () => ({ useMakerActions
 vi.mock('../../src/renderer/ui/useAutoContinue', () => ({ useAutoContinue: () => true }))
 
 const kinds = ['character', 'item', 'prop', 'material', 'tileset', 'map'] as const
-const expand = new Set<unknown>([NewAsset, KindSettings, DetailSettings, CriteriaForm, KindPicker, ArtStylePicker, PropGuide, MapGuide, TilesetGuide, ...kinds.map((kind) => screenOf(kind).setup)])
+const expand = new Set<unknown>([NewAsset, KindSettings, DetailSettings, CriteriaForm, KindPicker, ArtStylePicker, PropGuide, MapGuide, TilesetGuide, TilesetMaterialInput, ...kinds.map((kind) => screenOf(kind).setup)])
 let game = '', draft: string | null = null
 const opened = vi.fn(), back = vi.fn()
 const NOW = '2026-11-15T00:00:00Z'
