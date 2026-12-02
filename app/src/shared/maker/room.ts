@@ -3,6 +3,7 @@ import { roomHeightImages } from './heightImage'
 import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2, type EditableMap } from './map'
 import type { CollisionBox, PropLight } from './prop'
 import type { Point } from './projection'
+import type { RoomResizeChange } from './roomResize'
 import { compositeRoomImage, roomImage, type RegisteredRoomGround, type RoomImage, type RoomTiles } from './roomGround'
 import { heightLevel, withoutMapHeight } from './roomHeight'
 import { shadeRoomGround } from './shadow'
@@ -12,6 +13,7 @@ import { diamondPixel } from './tileset'
 
 export type RoomPlacement = EditableMap & {
   passCheck?: 'needed'; terrainEdits?: MapFix['terrain']; terrainMigratedFrom?: string; terrainMigrationCount?: number
+  resizeChanges?: RoomResizeChange[]
   unusedTilesets?: string[]; nextOrder?: number; wallPieceOverrides?: Point[]; propPassageMigrated?: true
 }
 
@@ -120,7 +122,7 @@ export function emptyRoom(source: RoomPlacement, size: Point): RoomPlacement {
   if (!fill) throw new Error('걸을 수 있는 지형이 필요합니다. 원래 방의 지형 통행을 먼저 정하세요.')
   const [cols, rows] = size
   const grid = <T>(value: T): T[][] => Array.from({ length: rows }, () => Array<T>(cols).fill(value))
-  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, pictures, ...map } = source
+  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, pictures, resizeChanges, ...map } = source
   return writeMapOutput({
     ...withoutMapHeight(map), size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
     actors: [], feet: {}, exits: [], passEdits: [], missingTilesets: [], junctions: 0,

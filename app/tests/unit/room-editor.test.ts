@@ -14,10 +14,11 @@ import { makeEntries } from '../../src/main/maker/agentTarget'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { TEMPLATE_HUMAN_HEIGHT } from '../../src/shared/maker/kinds'
 import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage, readMapOutput, writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
-import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
+import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
 import { registeredRoomGround, renderRoomGround } from '../../src/shared/maker/roomGround'
 import { mapHeight, withoutMapHeight } from '../../src/shared/maker/roomHeight'
-import { paintRoomWalls, resolveRoomWalls } from '../../src/shared/maker/roomWalls'
+import { paintRoomWalls, refreshRoomWalls, resolveRoomWalls, surroundRoom } from '../../src/shared/maker/roomWalls'
+import { resizeRoom } from '../../src/shared/maker/roomResize'
 import { tileEntries } from '../../src/shared/maker/tileset'
 import wallRules from '../../src/shared/maker/wallRules.json'
 import { createMakeStore } from '../../src/main/maker/store'
@@ -2109,4 +2110,172 @@ it.each(['before-commit', 'after-commit'] as const)('recovers room picture remov
   const { files } = JSON.parse(readFileSync(recordPath, 'utf8'))
   expect(files).toHaveProperty([retained.picture.file])
   expect(files).not.toHaveProperty([removed.file])
+})
+
+it('stretches a quarter room through the middle without duplicating placements', () => {
+  copyWallRoom(resolve('.'), game, true)
+  const { placement, wallSets } = openRoom(game, wallRoom)
+  const base = refreshRoomWalls(surroundRoom(emptyRoom(placement, [16, 12]), 'gray_wall', wallSets), wallSets)
+  const terrain = base.terrains.find(({ id }) => id !== base.terrain[0][0])?.id ?? base.terrain[0][0]
+  const room = raisedRoom(paintRoomTerrain(base, [[8, 6], [10, 8]], terrain), 10, 7)
+  const offset = (map: RoomPlacement, x: number, y: number): [number, number] => {
+    const [px, py] = roomCellFoot(map, [x, y])
+    return [px + 1, py - 1]
+  }
+  room.stairs = [{ cell: [10, 8], up: 'N' }]
+  room.props = [{ name: 'test_prop', x: 10, y: 9, order: 2 }]
+  room.actors = [{ asset: 'wall_actor', at: offset(room, 11, 9), scale: 1, tag: 'guard', order: 3 }]
+  room.pictures = [{ id: 'near', file: 'pictures/near.png', layer: 'front', at: offset(room, 7, 8), order: 0, display: 'smooth', resolution: 4 }]
+  room.feet = { wall_actor: [16, 31] }
+  room.exits = [{ id: 'east', cell: [14, 10] }]
+  room.passEdits = [{ x: 10, y: 9, pass: 'block' }]
+  room.wallPieces[0][8] = 2
+  room.wallPieceOverrides = [[8, 0]]
+  const original = writeMapOutput(room, { test_prop: [1, 1] })
+  const stretch = resizeRoom(original, [24, 18], { mode: 'middle' }, wallSets, { test_prop: [1, 1] })
+  expect(stretch.change).toEqual({ split: [8, 6], added: [8, 6] })
+  expect(stretch.removed.size).toBe(0)
+  const grown = stretch.placement
+  expect(grown.walls[0]).toEqual(Array(24).fill('gray_wall'))
+  expect(grown.walls.slice(1).map((row) => row[0])).toEqual(Array(17).fill('gray_wall'))
+  expect(grown.walls[9].slice(1, -1)).toEqual(Array(22).fill(null))
+  expect(grown.terrain.slice(6, 13).map((row) => row.slice(8, 17))).toEqual(Array.from({ length: 7 }, () => Array(9).fill(terrain)))
+  expect(grown).toMatchObject({
+    heights: expect.any(Array), stairs: [{ cell: [18, 14], up: 'N' }],
+    terrainEdits: [{ x: 16, y: 12, terrain }, { x: 18, y: 14, terrain }],
+    passEdits: [{ x: 18, y: 15, pass: 'block' }],
+    wallPieceOverrides: [[16, 0]], exits: [{ id: 'east', cell: [22, 16] }],
+    props: [{ name: 'test_prop', x: 18, y: 15, order: 2 }], feet: room.feet,
+    actors: [{ ...room.actors[0], at: offset(grown, 19, 15) }],
+    pictures: [{ ...room.pictures?.[0], at: offset(grown, 7, 14) }]
+  })
+  if (grown.version !== 3) throw new Error('height was lost')
+  expect(grown.heights[13][18]).toBe('1')
+  expect(grown.pass[15][18]).toBe('#')
+  expect(grown.wallPieces[0][16]).toBe(2)
+  const shrunk = resizeRoom(grown, [16, 12], { mode: 'middle' }, wallSets, { test_prop: [1, 1] })
+  expect(shrunk.removed.has('벽')).toBe(true)
+  expect(shrunk.removed.has('프롭')).toBe(false)
+  expect(shrunk.placement).toEqual({ ...original, passCheck: 'needed', resizeChanges: [stretch.change, shrunk.change] })
+})
+
+it('lists cut placements and stairs with a cut landing, and keeps an outside picture', () => {
+  copyWallRoom(resolve('.'), game, true)
+  const { placement, wallSets } = openRoom(game, wallRoom)
+  const room = raisedRoom(emptyRoom(placement, [16, 12]), 6, 3)
+  const at = roomCellFoot(room, [6, 5])
+  room.stairs = [{ cell: [6, 4], up: 'N' }, { cell: [3, 6], up: 'W' }]
+  room.props = [{ name: 'test_prop', x: 5, y: 5, order: 2 }]
+  room.actors = [{ asset: 'wall_actor', at, scale: 1, tag: 'guard', order: 3 }]
+  room.exits = [{ id: 'east', cell: [5, 6] }]
+  room.terrainEdits = [{ x: 5, y: 5, terrain: room.terrain[5][5] }]
+  room.passEdits = [{ x: 6, y: 4, pass: 'block' }]
+  room.pictures = [
+    { id: 'near', file: 'pictures/near.png', layer: 'front', at, order: 0 },
+    { id: 'far', file: 'pictures/far.png', layer: 'back', at: [-40, -90], order: 0 }
+  ]
+  const result = resizeRoom(room, [10, 8], { mode: 'middle' }, wallSets, {})
+  expect(result.change).toEqual({ split: [5, 4], added: [-6, -4] })
+  const removed = result.removed
+  expect(removed.get('지형')).toHaveLength(16 * 12 - 10 * 8)
+  expect(removed.get('계단')).toEqual(['6, 4', '3, 6'])
+  expect(removed.get('높이')).toEqual(['1 (6, 3)'])
+  expect(removed.get('출구')).toEqual(['east (5, 6)'])
+  expect(removed.get('캐릭터')).toEqual(['guard (6, 5)'])
+  expect(removed.get('방 그림')).toEqual(['near (6, 5)'])
+  expect(removed.get('프롭')).toEqual(['test_prop (5, 5)'])
+  expect(removed.get('지형 고침')).toEqual(['5, 5'])
+  expect(removed.get('통행 고침')).toEqual(['6, 4'])
+  expect(result.placement).toMatchObject({ version: 2, actors: [], props: [], exits: [], terrainEdits: [], passEdits: [],
+    pictures: [{ ...room.pictures?.[1], at: [-104, -90] }] })
+
+  const landing = raisedRoom(emptyRoom(placement, [16, 12]), 2, 9)
+  landing.stairs = [{ cell: [2, 10], up: 'N' }]
+  const edge = resizeRoom(landing, [15, 11], { mode: 'edge', anchor: [0, 0], terrain: landing.terrain[0][0] }, wallSets, {})
+  expect(edge.placement).toMatchObject({ stairs: [] })
+  expect(edge.removed.get('계단')).toEqual(['2, 10'])
+})
+
+it('fills added edge cells with the selected terrain and keeps side-view actor footing', () => {
+  const original = emptyRoom(openRoom(game, legacyRoom).placement, [16, 12])
+  const side = { ...original, view: 'side' as const }
+  side.actors = [{ asset: 'knight', at: roomCellFoot(side, [7, 5]), tag: 'guard', order: 1, scale: 1 }]
+  side.pictures = [{ id: 'near', file: 'pictures/near.png', layer: 'front', at: [128, 96], order: 0 }]
+  const grown = resizeRoom(side, [19, 15], { mode: 'edge', anchor: [1, 1], terrain: lava }, {}, {})
+  expect(grown.change).toEqual({ added: [3, 3], anchor: [1, 1] })
+  expect(grown.placement.terrain[0]).toEqual(Array(19).fill(lava))
+  expect(grown.placement.terrain[1]).toEqual([lava, ...side.terrain[0], lava, lava])
+  expect(grown.placement.terrain[13]).toEqual(Array(19).fill(lava))
+  expect(grown.placement.actors[0].at).toEqual(roomCellFoot(grown.placement, [8, 6]))
+  expect(grown.placement.pictures?.[0].at).toEqual([144, 112])
+  const middle = resizeRoom(side, [19, 15], { mode: 'middle' }, {}, {}).placement
+  expect(middle.actors[0].at).toEqual(side.actors[0].at)
+  expect(middle.pictures?.[0].at).toEqual([176, 144])
+})
+
+it('checks passage, builds a review scene, and updates a registered room at the new size', () => {
+  const name = 'resized'
+  const original = openRoom(game, legacyRoom)
+  original.placement.tilesets.push({ name: roomTiles, upper: lava, lower: floor })
+  expect(saveRoom(game, legacyRoom, randomUUID(), original.revision, original.placement, false).ok).toBe(true)
+  expect(createRoom(game, legacyRoom, name, [8, 9]).ok).toBe(true)
+  const initial = openRoom(game, name)
+  const session = randomUUID()
+  const { passCheck: _initialCheck, ...initialConfirmed } = initial.placement
+  const checked = saveRoom(game, name, session, initial.revision, initialConfirmed, true)
+  if (!checked.ok) throw new Error(checked.message)
+  expect(publishRoom(game, name, checked.revision)).toMatchObject({ ok: true })
+  const mapPath = join(registeredRoomPath(game, name), 'map.json')
+  const specPath = join(game, 'art/make', name, 'spec.json')
+  const before = readFileSync(mapPath)
+  const spec = readFileSync(specPath)
+  const gameRoomData = join(game, 'data/rooms', name + '.json')
+  const coordinates = JSON.stringify({ playerStart: [7, 8], doors: [{ cell: [7, 4] }] })
+  mkdirSync(dirname(gameRoomData), { recursive: true })
+  writeFileSync(gameRoomData, coordinates)
+  const room = openRoom(game, name)
+  const { placement, change } = resizeRoom(room.placement, [12, 11], { mode: 'middle' }, {}, {})
+  const saved = saveRoom(game, name, session, room.revision, placement, false)
+  if (!saved.ok) throw new Error(saved.message)
+  const reopened = openRoom(game, name)
+  expect(reopened.settings.size).toEqual([12, 11])
+  expect(reopened.placement).toMatchObject({ size: [12, 11], resizeChanges: [change], passCheck: 'needed' })
+  expect(readFileSync(mapPath)).toEqual(before)
+  expect(publishRoom(game, name, saved.revision)).toMatchObject({ ok: false, message: '지형의 통행을 먼저 확인하세요.' })
+  const scene = makeRoomScene(game, name, saved.revision, addonScripts)
+  if (!scene.ok) throw new Error(scene.message)
+  const sceneMap = JSON.parse(readFileSync(join(game, scene.scene.path, '../map.json'), 'utf8'))
+  expect(sceneMap).toMatchObject({ size: [12, 11], preview: { size: [184, 92] } })
+  expect(sceneMap).not.toHaveProperty('resizeChanges')
+  const { passCheck: _currentCheck, ...currentConfirmed } = reopened.placement
+  const pass = saveRoom(game, name, session, reopened.revision, currentConfirmed, true)
+  if (!pass.ok) throw new Error(pass.message)
+  const result = publishRoom(game, name, pass.revision)
+  if (!result.ok) throw new Error(result.message)
+  if (!('room' in result)) throw new Error(result.reopenProblem)
+  expect(result.room).toMatchObject({ inGame: true, placement: { size: [12, 11] } })
+  expect(result.room.placement).not.toHaveProperty('resizeChanges')
+  expect(readPlacement(game, name)).not.toHaveProperty('resizeChanges')
+  expect(JSON.parse(readFileSync(mapPath, 'utf8'))).toMatchObject({ size: [12, 11] })
+  expect(readFileSync(specPath)).toEqual(spec)
+  expect(readFileSync(gameRoomData, 'utf8')).toBe(coordinates)
+})
+
+it('keeps both layouts when a resize draft conflicts with an edit at the old size', () => {
+  const room = openRoom(game, legacyRoom)
+  const next = resizeRoom(room.placement, [24, 18], { mode: 'middle' }, {}, roomFootprints(room.props)).placement
+  const draft = keepRoomDraft(game, legacyRoom, randomUUID(), next, room.placement)
+  const other = { ...room.placement, passEdits: [{ x: 1, y: 1, pass: 'block' as const }] }
+  expect(saveRoom(game, legacyRoom, randomUUID(), room.revision, other, false)).toMatchObject({ ok: true })
+  const pending = openRoom(game, legacyRoom, draft)
+  expect(pending.recovery?.conflicts).toMatchObject([{
+    kind: 'room', id: expect.stringMatching(/^size-room:/),
+    saved: expect.stringContaining('16×12'), mine: expect.stringContaining('24×18')
+  }])
+  const recovered = openRoom(game, legacyRoom, draft, undefined,
+    { revision: pending.revision, id: pending.recovery!.conflicts[0].id, use: 'mine' })
+  expect(recovered).toMatchObject({ settings: { size: [24, 18] }, placement: { resizeChanges: next.resizeChanges } })
+  const archive = JSON.parse(readFileSync(join(game, recovered.recoveryArchive!), 'utf8'))
+  expect(archive).toMatchObject({ size: [16, 12], passEdits: other.passEdits })
+  expect(existsSync(join(game, draft))).toBe(false)
 })

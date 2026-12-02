@@ -6,7 +6,7 @@ import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishA
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
-import { duplicateExitCells, isMapFix, isMapSettings, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, readMapOutput, readMapPictures, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapOutput, type MapPicture, type MapProp, type MapSettings } from '../../shared/maker/map'
+import { duplicateExitCells, isMapFix, isMapSettings, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapOutput, type MapPicture, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
 import { MAX_RESOLUTION } from '../../shared/display'
 import { addonApi } from '../gym/playAddon'
@@ -271,12 +271,14 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   if (layout?.source === 'installed' && versions?.installedProblem) throw new Error(versions.installedProblem)
   const source = work === undefined ? (layout?.source === 'made' ? made : inGame ?? made) : work
   const hasSpec = existsSync(files.inMaker('spec.json'))
-  const settings = roomSettings(game, name, source)
+  const configured = roomSettings(game, name, source)
+  const settings = roomMapSettings(configured, source)
   // A maker folder can exist even when an imported v1 room has no material associations yet.
   const unlinkedLegacy = isRecord(inGame) && inGame.version === 1 && settings.tilesets.length === 0
-  const fallback = readMapOutput(inGame ?? made, settings)
+  const fallback = readRoomMapOutput(inGame ?? made, configured)
   const oldWork = work === undefined ? source : withV1MapDefaults(work, fallback)
   const map = readMapOutput(oldWork, settings, legacyExitCells)
+  if (isRecord(oldWork)) checkResizeChanges(oldWork.resizeChanges)
   if (!map) throw new Error('방의 배치 파일을 읽을 수 없습니다.')
   const repairPropPassage = map.version !== 1 && isRecord(work) && typeof work.terrainMigratedFrom === 'string' &&
     work.passCheck === 'needed' && work.propPassageMigrated !== true
@@ -482,10 +484,22 @@ function readUnusedTilesets(value: unknown, links: RoomPlacement['tilesets']): s
   return names
 }
 
+function checkResizeChanges(value: unknown): void {
+  if (value === undefined) return
+  const pair = (entry: unknown, valid: (n: number) => boolean) => Array.isArray(entry) && entry.length === 2 &&
+    entry.every((n: unknown) => typeof n === 'number' && Number.isInteger(n) && valid(n))
+  if (!Array.isArray(value) || !value.every((entry: unknown) =>
+    isRecord(entry) && pair(entry.added, (n) => Math.abs(n) <= 120) &&
+    (entry.anchor === undefined ? pair(entry.split, (n) => n >= 4 && n <= 64)
+      : entry.split === undefined && pair(entry.anchor, (n) => n >= 0 && n <= 2)))) {
+    throw new Error('방 크기를 바꾼 기록을 읽을 수 없습니다.')
+  }
+}
+
 function checkPlacement(value: unknown, settings: MapSettings, options?: { allowDuplicateExitCells: boolean }): RoomPlacement {
   const problem = unsupportedMapVersion(value)
   if (problem) throw new Error(problem)
-  const output: MapOutput | null = readMapOutput(value, settings, options)
+  const output: MapOutput | null = readRoomMapOutput(value, settings, options)
   if (!output || output.version === 1 || !isRecord(value) || (value.passCheck !== undefined && value.passCheck !== 'needed')) {
     throw new Error('고친 방의 배치 파일을 읽을 수 없습니다.')
   }
@@ -494,8 +508,9 @@ function checkPlacement(value: unknown, settings: MapSettings, options?: { allow
   }
   if (value.terrainEdits !== undefined && !(Array.isArray(value.terrainEdits) && value.terrainEdits.length === 0)) {
     const fix = { terrain: value.terrainEdits, props: [] }
-    if (!isMapFix(fix) || mapFixProblem(settings, output, fix)) throw new Error('칠한 지형 칸을 읽을 수 없습니다.')
+    if (!isMapFix(fix) || mapFixProblem(roomMapSettings(settings, output), output, fix)) throw new Error('칠한 지형 칸을 읽을 수 없습니다.')
   }
+  checkResizeChanges(value.resizeChanges)
   readUnusedTilesets(value, output.tilesets)
   return output.version === 3 && !output.stairs.length && output.heights.every((row) => /^0+$/u.test(row)) ? withoutMapHeight(output) : output
 }
@@ -914,8 +929,54 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   if (!stagedDraft(data)) throw new Error('이전 버전에서 저장한 초안입니다. 초안 파일을 열어 확인하세요.')
   const { settings, placement: current } = room
   const base = checkPlacement(data.base, settings, legacyExitCells)
-  const placement = checkPlacement(data.placement, settings)
+  const dataPlacement = data.placement
+  const placement = checkPlacement(dataPlacement, settings)
   const recoveredIDs = Array.isArray(data.recovered) ? data.recovered.filter((id): id is string => typeof id === 'string') : []
+  function chooseWholeRoom(kind: 'height' | 'size', name: string,
+    describe: (layout: RoomPlacement) => string, automatic = false,
+    ask = (conflicts: RoomConflict[]): RoomSnapshot => ({ ...room, recovery: { draft, conflicts } })): RoomSnapshot {
+    const id = `${kind}-room:${sha256(JSON.stringify(dataPlacement))}`
+    if (choice && choice.id !== id && /^(height|size)-room:/.test(choice.id)) throw new Error(conflict)
+    const use = choice?.id === id ? choice.use : automatic && !choice ? 'mine' : null
+    if (!use) return ask([{ kind: 'room', id, name, saved: describe(current), mine: describe(placement) }])
+
+    const selectedSettings = roomMapSettings(settings, placement)
+    const selectedResources = use === 'mine' ? roomResources(game, selectedSettings, placement, placement.unusedTilesets ?? []) : null
+    const selected = selectedResources
+      ? checkPlacement(writeMapOutput(placement, roomFootprints(selectedResources.props)), selectedSettings) : current
+    if (selectedResources) {
+      const problem = roomHeightProblem(selected, roomFootprints(selectedResources.props), selectedResources.wallSets,
+        !isLoweringHeight(base, selected))
+      if (problem) throw new Error(problem)
+    }
+    if (room.revision !== files.revision()) throw new Error(conflict)
+    const date = new Date().toISOString().replaceAll(':', '-')
+    const archive = files.inMaker(join(step, `placement-recovery-${date}-${randomUUID()}.json`))
+    if (use === 'mine' && existsSync(files.placement)) {
+      writeFileSync(archive, readFileSync(files.placement), { flag: 'wx' })
+    } else writeJsonAtomic(archive, use === 'saved' ? dataPlacement : current)
+    if (room.revision !== files.revision()) throw new Error(conflict)
+    if (selectedResources) writeJsonAtomic(files.placement, selected)
+    rmSync(path)
+    const pictures = selectedResources ? roomPictures(game, selected, files.sourcePicture, selectedResources.warnings) : room.pictures
+    const recoveredRoom: RoomSnapshot = {
+      ...room, placement: selected, revision: files.revision(), inGame: room.inGame && !selectedResources,
+      drafts: room.drafts.filter((file) => file !== draft), recoveryArchive: relative(game, archive),
+      ...(selectedResources && { settings: selectedSettings, pictures, pictureAddonOutdated: !!selected.pictures?.length && roomPictureAddonOutdated(game),
+        props: selectedResources.props, actors: selectedResources.actors, wallSets: selectedResources.wallSets,
+        warnings: selectedResources.warnings, wallSetProblems: selectedResources.wallSetProblems,
+        originalGround: equal(current.terrain, selected.terrain) && selected.tilesets.length === 0 ? room.originalGround : null,
+        originalPreview: null, originalPreviewMatchesPlacement: false })
+    }
+    recoveredRoom.sceneCurrent = roomSceneIsCurrent(recoveredRoom)
+    return recoveredRoom
+  }
+
+  const resized = [current, placement].some((map) => !equal(base.size, map.size) || !equal(base.resizeChanges, map.resizeChanges))
+  if (resized) {
+    return chooseWholeRoom('size', '저장한 방과 초안의 좌표가 달라 이어 붙일 수 없습니다.',
+      (map) => `${map.size.join('×')}칸 · 출구 ${map.exits.length}개 · 프롭 ${map.props.length}개`, equal(base, current))
+  }
   const previous = isRecord(data.decisions) && data.decisions.revision === room.revision && isRecord(data.decisions.values)
     ? data.decisions.values : {}
   const decisions = new Map(Object.entries(previous).flatMap(([id, use]) =>
@@ -957,47 +1018,12 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
       !isLoweringHeight(current, alternativeResolved))
   }
   if (competingHeights || heightProblem) {
-    const id = `height-room:${sha256(JSON.stringify(data.placement))}`
     const describe = (candidate: RoomPlacement) => {
       const height = mapHeight(candidate)
       const raised = height?.heights.join('').replaceAll('0', '').length ?? 0
       return `높인 칸 ${raised} · 계단 ${height?.stairs.length ?? 0}개 · 출구 ${candidate.exits.length}개 · 프롭 ${candidate.props.length}개`
     }
-    if (choice?.id !== id) {
-      if (choice?.id.startsWith('height-room:')) throw new Error(conflict)
-      return pending([{ kind: 'room', id, name: heightProblem ?? '두 창에서 방 높이를 다르게 바꿨습니다.',
-        saved: describe(current), mine: describe(placement) }])
-    }
-
-    const selectedResources = choice.use === 'mine' ? roomResources(game, settings, placement, placement.unusedTilesets ?? []) : null
-    const selected = selectedResources
-      ? checkPlacement(writeMapOutput(placement, roomFootprints(selectedResources.props)), settings) : current
-    if (selectedResources) {
-      const problem = roomHeightProblem(selected, roomFootprints(selectedResources.props), selectedResources.wallSets,
-        !isLoweringHeight(base, selected))
-      if (problem) throw new Error(problem)
-    }
-    if (room.revision !== files.revision()) throw new Error(conflict)
-    const date = new Date().toISOString().replaceAll(':', '-')
-    const archive = files.inMaker(join(step, `placement-recovery-${date}-${randomUUID()}.json`))
-    if (choice.use === 'mine' && existsSync(files.placement)) {
-      writeFileSync(archive, readFileSync(files.placement), { flag: 'wx' })
-    } else writeJsonAtomic(archive, choice.use === 'saved' ? data.placement : current)
-    if (room.revision !== files.revision()) throw new Error(conflict)
-    if (selectedResources) writeJsonAtomic(files.placement, selected)
-    rmSync(path)
-    const pictures = selectedResources ? roomPictures(game, selected, files.sourcePicture, selectedResources.warnings) : room.pictures
-    const recoveredRoom: RoomSnapshot = {
-      ...room, placement: selected, revision: files.revision(), inGame: room.inGame && !selectedResources,
-      drafts: room.drafts.filter((file) => file !== draft), recoveryArchive: relative(game, archive),
-      ...(selectedResources && { pictures, pictureAddonOutdated: !!selected.pictures?.length && roomPictureAddonOutdated(game),
-        props: selectedResources.props, actors: selectedResources.actors, wallSets: selectedResources.wallSets,
-        warnings: selectedResources.warnings, wallSetProblems: selectedResources.wallSetProblems,
-        originalGround: equal(current.terrain, selected.terrain) && selected.tilesets.length === 0 ? room.originalGround : null,
-        originalPreview: null, originalPreviewMatchesPlacement: false })
-    }
-    recoveredRoom.sceneCurrent = roomSceneIsCurrent(recoveredRoom)
-    return recoveredRoom
+    return chooseWholeRoom('height', heightProblem ?? '두 창에서 방 높이를 다르게 바꿨습니다.', describe, false, pending)
   }
   if (choice && !chosen) throw new Error(conflict)
   if (atomic && conflicts.length) return pending(conflicts)
@@ -1035,7 +1061,7 @@ export function saveRoom(game: string, name: string, session: string, revision: 
     if (!stagedDraft(staged)) writeJsonAtomic(draftFile, placement)
     return inRoom(game, files, () => {
       if (revision !== files.revision()) throw new Error(conflict)
-      const settings = roomSettings(game, name, placement)
+      const settings = roomMapSettings(roomSettings(game, name, placement), placement)
       const previous = checkPlacement(readJsonOptional(files.placement), settings, legacyExitCells)
       const next = keepRoomOrder(previous, checkPlacement(placement, settings))
       if (!equal(previous.pictures, next.pictures)) {
@@ -1046,7 +1072,11 @@ export function saveRoom(game: string, name: string, session: string, revision: 
           readRoomPicture(registrationBytes(game, path), path)
         }
       }
-      if (!equal(previous.wallPieces, next.wallPieces) || !equal(previous.walls, next.walls)) {
+      const changedSize = !equal(previous.size, next.size)
+      if (changedSize) {
+        const { wallSets } = roomResources(game, settings, next, next.unusedTilesets ?? [])
+        next.wallPieceOverrides = roomWallOverrides(next, wallSets)
+      } else if (!equal(previous.wallPieces, next.wallPieces) || !equal(previous.walls, next.walls)) {
         const { wallSets } = roomResources(game, settings, next, next.unusedTilesets ?? [])
         next.wallPieceOverrides = roomWallOverrides(next, wallSets, previous)
       } else {
@@ -1057,7 +1087,7 @@ export function saveRoom(game: string, name: string, session: string, revision: 
         const problem = roomHeightProblem(next, roomFootprints(props), wallSets, !isLoweringHeight(previous, next))
         if (problem) throw new Error(problem)
       }
-      if ((previous.passCheck === 'needed' && !confirm) !== (next.passCheck === 'needed')) {
+      if (((previous.passCheck === 'needed' || changedSize) && !confirm) !== (next.passCheck === 'needed')) {
         throw new Error('지형 도구의 통행 확인으로 확인 여부를 바꾸세요.')
       }
       const remaining: RoomDraft | null = stagedDraft(staged)
@@ -1093,9 +1123,10 @@ function roomRegistrationReview(registration: MaterialRegistrationPreview | unde
 export function publishRoom(game: string, name: string, revision: string, readLegacyPaint?: ReadLegacyPaint, approval?: RoomPublishApproval): RoomPublishResult {
   try {
     const files = roomFiles(game, name)
-    const { room, materialRevisions, installedShadowPalette } = inRoom(game, files, () => {
+    const { room, materialRevisions, installedShadowPalette, work } = inRoom(game, files, () => {
       requireSupportedRoom(readRoomData(files))
-      return openRoomLocked(game, name, files, readLegacyPaint, undefined, revision)
+      const opened = openRoomLocked(game, name, files, readLegacyPaint, undefined, revision)
+      return { ...opened, work: readJsonOptional(files.placement) }
     })
     if (room.revision !== revision) throw new Error(conflict)
     requireRegistrableRoom(game, room.placement)
@@ -1105,7 +1136,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       return roomRegistrationReview(existing, 'existing', revision)
     }
     if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
-    const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, ...data } = room.placement
+    const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, resizeChanges, ...data } = room.placement
     if (passCheck) throw new Error('지형의 통행을 먼저 확인하세요.')
     if (room.registered && state.state === 'none') {
       return roomRegistrationReview({ state: 'blocked', dir: files.registered, files: [] }, 'existing', revision,
@@ -1121,8 +1152,17 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     if (room.warnings.length) throw new Error(room.warnings.join(' '))
     if (room.unlinked.length > 0) throw new Error('사용할 타일셋의 위·아래 지형을 먼저 연결하세요.')
     checkRoomLoader(game, room)
+    let publishedWork = work
     const done = (backups?: MakerRegistrationBackup[]): RoomPublishResult => {
-      try { return { ok: true, room: openRoom(game, name, undefined, readLegacyPaint), backups } }
+      try {
+        if (resizeChanges) inRoom(game, files, () => {
+          const current = readJsonOptional(files.placement)
+          if (!isRecord(current) || !equal(current, publishedWork)) return
+          const { resizeChanges: _confirmed, ...confirmed } = current
+          writeJsonAtomic(files.placement, confirmed)
+        })
+        return { ok: true, room: openRoom(game, name, undefined, readLegacyPaint), backups }
+      }
       catch (error) { return { ok: true, reopenProblem: `게임에 넣었지만 최신 작업 파일을 열 수 없습니다. ${errorMessage(error)}` } }
     }
     const register = (expected: string, token?: string, installing = true) => {
@@ -1199,6 +1239,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
           !equal(working.wallPieceOverrides, wallPieceOverrides)) {
           writeJsonAtomic(files.placement, { ...working, pass: map.pass, wallSets: map.wallSets, wallPieces: map.wallPieces, wallPieceOverrides })
         }
+        publishedWork = readJsonOptional(files.placement)
         for (const file of outputFiles) renameSync(join(staging, file), files.inMaker(file))
         writeStatus([
           ...outputFiles.map((file, i) => ({ file, label: ['맵 데이터', '바닥 그림', '배치 미리보기'][i] })),
@@ -1322,7 +1363,7 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
     return inRoom(game, files, () => {
       const { room } = openRoomLocked(game, name, files, undefined, undefined, revision)
       if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
-      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, ...map } = room.placement
+      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, resizeChanges, ...map } = room.placement
       const usedWalls = usedWallNames(map.walls)
       if (map.version === 3) usedWalls.add(map.heightFaces)
       const heightProblem = roomHeightProblem(map, roomFootprints(room.props), room.wallSets)

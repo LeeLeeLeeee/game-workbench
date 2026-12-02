@@ -15,6 +15,7 @@ import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, ViewBar } from '../../ui'
 import { RoomAssetList, RoomExitFields, RoomItemFields, RoomScale, roomAssetDrag, type RoomAsset } from './RoomPlacementPanel'
+import { RoomResizeDialog, RoomResizeNotice } from './RoomResizeDialog'
 import { RoomPictureBitmap, RoomPictureFields, roomPictureRect } from './RoomPictures'
 import { RegistrationBackups } from './progress/RegistrationBackups'
 import { PlayAddonUpdate } from '../../gym/PlayAddonUpdate'
@@ -358,6 +359,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [addonNote, setAddonNote] = useState('')
   const [registered, setRegistered] = useState(initial.registered)
   const [creatingRoom, setCreatingRoom] = useState(false)
+  const [resizingRoom, setResizingRoom] = useState(false)
   const [registrationReview, setRegistrationReview] = useState<Extract<RoomPublishResult, { ok: false }> | null>(null)
   const [registrationBackups, setRegistrationBackups] = useState<MakerRegistrationBackup[]>([])
   const [notice, setNotice] = useState(reloadNotice)
@@ -370,7 +372,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const latest = useRef(initial.placement)
   const save = useRef({ revision: initial.revision, base: initial.placement, pending: [] as EditTask[], running: false, blocked: false, draft: '' })
   const footprints = useMemo(() => roomFootprints(initial.props), [initial.props])
-  const settings = initial.settings
+  const settings = useMemo(() => ({ ...initial.settings, size: map.size }), [initial.settings, map.size])
   const setData = useMemo(() => map.tilesets.flatMap(({ name, upper, lower }) =>
     initial.tiles[name] ? [{ ...initial.tiles[name], upper, lower }] : []), [initial.tiles, map.tilesets])
   const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, seed: map.seed }, setData),
@@ -390,8 +392,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     map.props === initial.placement.props && map.actors.length === 0 && map.exits.length === 0 &&
     // The registered picture has no lights: a dimmed or lit room shows the stage instead.
     (map.brightness ?? 100) === 100 && !map.props.some(({ name }) => initial.props[name]?.light)
-  const wallSprites = useMemo(() => roomWallSprites({ ...initial.placement, version: map.version, walls: map.walls, wallPieces: map.wallPieces },
-    initial.wallSets), [initial.placement, initial.wallSets, map.version, map.walls, map.wallPieces])
+  const wallSprites = useMemo(() => roomWallSprites({ ...settings, version: map.version, walls: map.walls, wallPieces: map.wallPieces },
+    initial.wallSets), [settings, initial.wallSets, map.version, map.walls, map.wallPieces])
   const wallFallbacks = useMemo(() => roomWallFallbacks({ walls: map.walls, wallPieces: map.wallPieces, exits: map.exits },
     initial.wallSets), [initial.wallSets, map.walls, map.wallPieces, map.exits])
   const wallCount = useMemo(() => map.walls.reduce((count, row) => count + row.filter(Boolean).length, 0), [map.walls])
@@ -501,13 +503,31 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const next = history.current[direction].at(-1)
     if (!next) return
     const { passCheck, ...previous } = next
-    edit(latest.current.passCheck ? { ...previous, passCheck: latest.current.passCheck } : previous, false, () => {
+    const current = latest.current
+    const checksPass = current.passCheck || current.size.join() !== previous.size.join()
+    edit(checksPass ? { ...previous, passCheck: 'needed' } : previous, false, () => {
       history.current[direction].pop()
       history.current[direction === 'undo' ? 'redo' : 'undo'].push(latest.current)
       setItem(null)
       setExitIndex(null)
       setExitMode('select')
       setDirectionCell(null)
+      setKeyboardCell(null)
+      setHover(null)
+    })
+  }
+
+  function changeRoomSize(placement: RoomPlacement) {
+    return edit(placement, false, () => {
+      remember()
+      setItem(null)
+      setExitIndex(null)
+      setExitMode('select')
+      setDirectionCell(null)
+      setKeyboardCell(null)
+      setHover(null)
+      setTarget(null)
+      setActivePicture(null)
     })
   }
 
@@ -1258,7 +1278,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       status={justPublished ? { word: published ? justPublished === 'again' ? '게임에 다시 넣었습니다' : '게임에 넣었습니다' : '게임에 넣는 동안 바뀐 최신 작업 파일을 열었습니다.', rest: addonNote || undefined, live: true, wrap: true }
         : materialChanges.length ? { word: roomMaterialNotice(materialChanges), wrap: true }
           : { word: gameState, rest: gameDifference, wrap: !!gameDifference }}
-      actions={<>{actions}{registered && !actions && <Button disabled={locked || saving} onClick={() => setCreatingRoom(!creatingRoom)}>이 방으로 새 방</Button>}<div className="room-publish">
+      actions={<>{actions}<Button disabled={locked || saving} onClick={() => { setHeightNotice(''); setResizingRoom(true) }}>방 크기 바꾸기</Button>{registered && !actions && <Button disabled={locked || saving} onClick={() => setCreatingRoom(!creatingRoom)}>이 방으로 새 방</Button>}<div className="room-publish">
         {(passNotice || compatibilityNotice || materialIssues.length > 0) && <div className="room-publish-notes" tabIndex={0}>
           {passNotice && <p className="caption" id={passHintId}>{passNotice}</p>}
           {reachability?.warning && <p className="caption">사선 무늬는 갈 수 없는 칸을 표시합니다.</p>}
@@ -1272,6 +1292,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             materialIssues.length > 0 && materialsId, !heightRegistrationProblem && compatibilityNotice && compatibilityId].filter(Boolean).join(' ') || undefined}
           onClick={() => publishDialog.current?.showModal()}>{publishLabel}</Button>
       </div></>} />
+    {resizingRoom && <RoomResizeDialog map={map} wallSets={initial.wallSets} footprints={footprints} problem={heightNotice}
+      onApply={changeRoomSize} onClose={() => setResizingRoom(false)} />}
+    {map.resizeChanges?.length ? <RoomResizeNotice changes={map.resizeChanges} /> : null}
     <dialog ref={publishDialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={publishTitleId} aria-describedby={publishCopyId}>
       <form onSubmit={(event) => {
         event.preventDefault()
