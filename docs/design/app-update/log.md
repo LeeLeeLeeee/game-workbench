@@ -282,3 +282,4 @@
 - Phase 4 astra 리뷰 `reviews/W12-P4-review-astra.md`(P1 0, P2 5, P3 4)와 리드 실제 확인 `reviews/W12-P4-check.md`(확인 3/3 통과 · 막힘 0, 헷갈림 2, 다듬기 2). 고칠 9건을 `brief-w12-P4-fixes.md`로 codex-b-2에게, 4건은 followups로.
 - Phase 5: P5-0 노트(codex-b-2) → agy 검토(틀린 곳 6, 빠진 것 6, 제안 4) → 사용자 '추천대로'(그림은 버튼으로만, agy 권함). 고른 것과 보완을 `brief-w12-P5.md`에 적어 codex-b-2에게 구현을 맡김.
 - main 431e838a(Phase 4 합침) 전체 시험 모두 통과: 단위 2381/0/5, Godot 9, E2E 287, Python 1009 (1178초). 확인 3/3 통과 뒤 고침 9건(4a19f278) 다시 확인. Phase 4 닫음.
+- Phase 5 astra 리뷰(P1 0, P2 4, P3 2)와 리드 실제 확인 `reviews/W12-P5-check.md`(확인 4/4 통과 · 막힘 0, 헷갈림 2, 다듬기 3). 고칠 10건을 `brief-w12-P5-fixes.md`로 codex-b-2에게, 1건은 followups로.
