@@ -474,6 +474,11 @@ for (const [asset, step, metadata, exports] of [
     }
     final.startedAt = final.endedAt = '2099-01-01T01:00:00.000Z'
     final.state = 'needs_review'
+    // A tileset record from the current tools carries the hashes of the work PNGs its checks saw.
+    if (step === '05-tileset') {
+      final.workPngSha256 = Object.fromEntries(['tiles.png', 'lower.png'].map((file) =>
+        [file, createHash('sha256').update(readFileSync(join(maker, step, file))).digest('hex')]))
+    }
     const original = readFileSync(join(target, metadata))
     const changed = JSON.parse(original.toString('utf8'))
     if (step === '05-prop') {
