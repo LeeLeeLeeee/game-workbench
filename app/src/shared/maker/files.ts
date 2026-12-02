@@ -296,6 +296,8 @@ export interface StepRecord {
   message: string | null
   /** The input files the step finished from, relative to the character folder → sha256; /make stops when one changed. */
   inputs?: Record<string, string>
+  workPngSha256?: Record<string, string>
+  tileTransformDecision?: string
   /** A failed step's kind of failure; missing = design (the redo goes back to 디자인). */
   cause?: FailureCause | null
   /** A failed step's diagnosis, a .md relative to the character folder. */
@@ -500,6 +502,8 @@ const isStepRecord = shape<StepRecord>({
   checks: arrayOf(isStepCheck),
   message: nullable(isStr),
   inputs: optional(recordOf(isStr)),
+  workPngSha256: optional(recordOf(isStr)),
+  tileTransformDecision: optional(isStr),
   cause: optional(nullable(oneOf(FAILURE_CAUSES))),
   diagnosis: optional(nullable(isStr)),
   terrainRecovery: optional(shape<NonNullable<StepRecord['terrainRecovery']>>({ id: isStr, message: isStr })),

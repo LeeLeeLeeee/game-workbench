@@ -17,7 +17,24 @@ export const TILESET_LAYOUT_NOTES: Readonly<Record<TilesetLayout, string>> = {
 export type TilesetMaterial = { source: 'words'; description: string } | { source: 'asset'; name: string }
 export interface TilesetSettings { tileSize: number; view: CameraView; layout: TilesetLayout; upper: TilesetMaterial; lower: TilesetMaterial; variantPatch?: true }
 export interface FinishedMaterial { name: string; tileSize: number; colors: string[]; image: string }
-export interface TilesetFix { tiles: number[] }
+export interface TileTransform { tile: number; rotate: 0 | 90 | 180 | 270; flipX: boolean; flipY: boolean }
+export interface TilesetFix { tiles: number[]; transforms?: [TileTransform]; atlasSha256?: string; lowerSha256?: string }
+export interface TilesetInspection {
+  atlas: string
+  lower?: string
+  atlasSha256: string
+  lowerSha256?: string
+  editable: boolean
+  pairs: Record<NeighbourMismatch['direction'], [number, number][]>
+  edges: Record<NeighbourMismatch['direction'], [number, number][]>
+  mismatches: NeighbourMismatch[]
+  masksOk: boolean
+  maskFailures: { tile: number; spans: TileMaskSpan[] }[]
+  maskProblem?: string
+  maskTransforms?: Record<string, TileMaskSpan[]>
+}
+export type TileMaskSpan = [number, number, number]
+export const TILESET_MASK_UNDECIDABLE = '위·아래 재질의 색을 구별할 수 없어 판정할 수 없습니다'
 export interface TileEntry { index: number; bitmask: number; atlas: Point; source: Point }
 export interface NeighbourMismatch { a: number; b: number; direction: 'right' | 'bottom'; pixels: number }
 export type TilesetSide = 'upper' | 'lower'
@@ -32,7 +49,23 @@ export interface TilesetOutput { version: 1; layout: TilesetLayout; tileSize: nu
 const material = (v: unknown): v is TilesetMaterial => isRecord(v) && (v.source === 'words' ? typeof v.description === 'string' && v.description.length <= 200 : v.source === 'asset' && typeof v.name === 'string' && ASSET_NAME.test(v.name))
 export const tilesetSizeProblem = (settings: Pick<TilesetSettings, 'tileSize' | 'view'>): string | null => hasOddQuarterTileSize(settings.view, settings.tileSize) ? '쿼터뷰는 반 칸씩 맞물려 짝수 크기가 필요합니다. 게임 시점 옆의 한 칸 크기를 짝수로 바꿔 주세요.' : null
 export const isTilesetSettings = (v: unknown, allowLegacySize = false): v is TilesetSettings => isRecord(v) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && (allowLegacySize || !hasOddQuarterTileSize(v.view, v.tileSize)) && (v.layout === 16 || v.layout === 47) && (v.variantPatch === undefined || v.layout === 47 && v.variantPatch === true) && material(v.upper) && material(v.lower)
-export const isTilesetFix = (v: unknown): v is TilesetFix => isRecord(v) && Object.keys(v).length === 1 && Array.isArray(v.tiles) && v.tiles.length > 0 && v.tiles.length <= 48 && v.tiles.every((n) => Number.isInteger(n) && n >= -1 && n < 47) && new Set(v.tiles).size === v.tiles.length
+const isSha256 = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v)
+
+export function isTilesetFix(v: unknown, settings?: TilesetSettings): v is TilesetFix {
+  if (!isRecord(v) || !Array.isArray(v.tiles) || v.tiles.length === 0 || v.tiles.length > 48 ||
+      !v.tiles.every((n) => Number.isInteger(n) && n >= (settings?.layout === 16 ? 0 : -1) && n < (settings?.layout ?? 47)) ||
+      new Set(v.tiles).size !== v.tiles.length) return false
+  const keys = Object.keys(v).length
+  if (keys === 1) return true
+  if (!isSha256(v.atlasSha256) || keys !== (v.lowerSha256 === undefined ? 3 : 4) ||
+      (v.lowerSha256 !== undefined && !isSha256(v.lowerSha256)) ||
+      (settings !== undefined && (settings.layout === 47) !== (v.lowerSha256 !== undefined)) ||
+      v.tiles.length !== 1 || !Array.isArray(v.transforms) || v.transforms.length !== 1) return false
+  const t: unknown = v.transforms[0]
+  return isRecord(t) && Object.keys(t).length === 4 && t.tile === v.tiles[0] &&
+    (t.rotate === 0 || (settings?.view !== 'quarter' && (t.rotate === 90 || t.rotate === 180 || t.rotate === 270))) &&
+    typeof t.flipX === 'boolean' && typeof t.flipY === 'boolean' && (t.rotate !== 0 || t.flipX || t.flipY)
+}
 export const tilesetMaterialProblem = ({ upper, lower }: TilesetSettings): string | null => (upper.source === 'asset' && lower.source === 'asset' && upper.name === lower.name) || (upper.source === 'words' && lower.source === 'words' && upper.description.trim() !== '' && upper.description.trim() === lower.description.trim()) ? '위와 아래에 서로 다른 재질을 고르거나 설명하세요.' : null
 export const tilesetMaterialsReady = (settings: TilesetSettings): boolean => [settings.upper, settings.lower].every((m) => m.source === 'asset' || m.description.trim() !== '') && tilesetMaterialProblem(settings) === null
 export const tilesetMasks = (layout: TilesetLayout): readonly number[] => rules.layouts[layout]

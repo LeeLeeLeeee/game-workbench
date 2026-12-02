@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { dirname, join } from 'node:path'
 import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
@@ -19,6 +20,7 @@ import { roomReadOnlyReason } from './roomEditor'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { listMapAssets, mapOutputMaterialBlockers } from './mapAssetSources'
 import { readMapCompatibility } from './mapCompatibility'
+import { isTilesetFix, type TilesetInspection } from '../../shared/maker/tileset'
 import { missingMapHeightRegistrationMessage } from '../../shared/maker/map'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { createMakeStore, makeDir } from './store'
@@ -55,6 +57,12 @@ import {
 
 const store = (gameId: string) => createMakeStore(getGame(gameId).path)
 const now = (): string => new Date().toISOString()
+const tileWorkFiles = ['tiles.png', 'lower.png'] as const
+
+function tileWorkHash(make: ReturnType<typeof store>, char: string, file: typeof tileWorkFiles[number]): string | null {
+  const src = readImage(make, char, `05-tileset/${file}`)
+  return src ? createHash('sha256').update(Buffer.from(src.slice(src.indexOf(',') + 1), 'base64')).digest('hex') : null
+}
 
 /**
  * Why the folder cannot go to the trash now: an agent writes in it (running, being started) or will (대기). 이름 변경
@@ -252,6 +260,25 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       const { reason: problem } = mapFinishCheck(getGame(gameId).path, char)
       if (problem) return { ok: false, problems: [{ field: step, message: problem }] }
     }
+    if (last && step === '05-tileset' && view.spec.kind === 'tileset' && !view.stale && !view.fileProblem) {
+      const make = store(gameId)
+      const record = make.readStatus(char)?.steps[step]
+      const target = { kind: 'make' as const, gameId, char }
+      if (record?.state === 'needs_review' && agents.runOf(target)?.state !== 'running' && agents.waiting(target) === null &&
+          tileWorkFiles.some((file) => tileWorkHash(make, char, file) !== record.workPngSha256?.[file])) {
+        const path = join(makeDir(getGame(gameId).path), char)
+        pixelSaves.set(path, '작업 PNG를 다시 검사하는 중입니다.')
+        try {
+          await tileCommand(gameId, char, '--recheck')
+          return tileRefusal('작업 PNG가 바뀌어 다시 검사했습니다. 새 결과를 확인한 뒤 확정하세요.')
+        } catch (error) {
+          return tileRefusal(error instanceof Error ? error.message : String(error))
+        } finally {
+          pixelSaves.delete(path)
+          ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+        }
+      }
+    }
     const result = confirmGate(store(gameId), char, step, now(), reason)
     if (!result.ok || !last) return thenAgent(gameId, char, result)
     // 확정하고 게임에 넣기: the last confirm also registers; if it could not even be recorded, the agent records it.
@@ -293,7 +320,61 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       pixelSaves.delete(path)
     }
   })
-  handle('makerFix', (gameId, char, step, edits, reason) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, requestFix(store(gameId), char, step, edits, reason, now())))
+  async function tileCommand(gameId: string, char: string, mode: '--inspect' | '--prepare' | '--recheck', tile?: number): Promise<string> {
+    const repo = dirname(app.getAppPath())
+    const path = join(makeDir(getGame(gameId).path), char)
+    const env = await toolEnv()
+    return new Promise((resolve, reject) => {
+      execFile('python3', [join(repo, 'tools/make/tileset_edit.py'), path, mode, ...(tile === undefined ? [] : ['--tile', String(tile)])], {
+        cwd: repo, env, timeout: 120_000, maxBuffer: 12 * 1024 * 1024
+      }, (error, stdout, stderr) => {
+        // A completed recheck returns 1 for failed picture checks. Rejection of the edit returns 2.
+        if (error && !(mode !== '--inspect' && error.code === 1)) reject(new Error(stderr.trim() || error.message))
+        else resolve(stdout)
+      })
+    })
+  }
+  const tileRefusal = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: '05-tileset', message }] })
+  handle('makerInspectTileset', async (gameId, char, tile): Promise<TilesetInspection> => {
+    if (!ASSET_NAME.test(char) || store(gameId).readSpec(char)?.kind !== 'tileset' || tile !== undefined && !Number.isSafeInteger(tile)) throw new Error('타일셋을 다시 열어 주세요.')
+    return JSON.parse(await tileCommand(gameId, char, '--inspect', tile)) as TilesetInspection
+  })
+  handle('makerApplyTileTransform', async (gameId, char, attempt, edits): Promise<MakerActionResult> => {
+    if (!ASSET_NAME.test(char) || !Number.isSafeInteger(attempt)) return tileRefusal('타일셋을 다시 열어 주세요.')
+    const saving = pixelBusy(gameId, char)
+    if (saving) return saving
+    const make = store(gameId)
+    const view = getMake(make, char, now())
+    const step = view?.job.steps.find((s) => s.id === '05-tileset')
+    const target = { kind: 'make' as const, gameId, char }
+    if (view?.spec.kind !== 'tileset' || view.stale || view.fileProblem || !step?.canFix || step.attempt !== attempt ||
+        agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null) {
+      return tileRefusal('작업이 끝난 뒤 타일셋을 다시 열어 보정하세요.')
+    }
+    if (!isTilesetFix(edits, view.spec.tileset) || !edits.transforms) return tileRefusal('타일에 적용할 회전·반전을 확인하세요.')
+    const path = join(makeDir(getGame(gameId).path), char)
+    pixelSaves.set(path, '타일을 보정하고 다시 검사하는 중입니다.')
+    let saved = false
+    try {
+      if (tileWorkHash(make, char, 'tiles.png') !== edits.atlasSha256 ||
+          (edits.lowerSha256 !== undefined && tileWorkHash(make, char, 'lower.png') !== edits.lowerSha256)) {
+        return tileRefusal('미리 보기 뒤 작업 PNG가 바뀌었습니다. 보정 화면을 닫았다가 다시 열어 주세요.')
+      }
+      const result = requestFix(make, char, '05-tileset', edits, '', now())
+      if (!result.ok) return result
+      saved = true
+      await tileCommand(gameId, char, '--prepare')
+      return { ok: true }
+    } catch (error) {
+      return tileRefusal(error instanceof Error ? error.message : String(error))
+    } finally {
+      pixelSaves.delete(path)
+      if (saved) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    }
+  })
+  handle('makerFix', (gameId, char, step, edits, reason) =>
+    isRecord(edits) && 'transforms' in edits ? tileRefusal('보정 적용·재검사에서 회전·반전을 적용하세요.')
+      : pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, requestFix(store(gameId), char, step, edits, reason, now())))
   // 부위 고치기: the moves are saved like any fix, then applied at once with the repository's tools (partEdits.ts).
   // Refused while an agent works on the asset; a failed apply leaves the decision to the agent (자동 이어서 실행).
   handle('makerApplyPartMoves', async (gameId, char, moves): Promise<MakerActionResult> => {

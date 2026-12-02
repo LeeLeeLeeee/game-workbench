@@ -237,7 +237,7 @@ def check_archive_targets(dest, targets, label):
         seen.add(target)
 
 
-def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False):
+def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False, keep_tileset_pngs=()):
     """Move the step folder's files (and outputs kept elsewhere, e.g. <char>.aseprite) into <step>/_attempt-<n>/."""
     d, out = Path(d), Path(d) / step
     dest = out / f"_attempt-{rec['attempt']}"
@@ -297,7 +297,10 @@ def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False
         if step == "05-tileset" and p.parent != out and target.exists():
             target = dest / "outputs" / p.name
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(p), str(target))
+        if p.parent == out and p.name in keep_tileset_pngs:
+            shutil.copyfile(p, target)
+        else:
+            shutil.move(str(p), str(target))
     if outputs:
         write_json_atomic(record, {
             "version": 1, "attempt": rec["attempt"], "startedAt": rec.get("startedAt"), "endedAt": rec.get("endedAt"),
@@ -542,6 +545,11 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
             continue
         if dec["kind"] == "confirm":
             kind = spec.get("kind", "character")
+            if dec["step"] == "05-tileset" and not tileset_work_matches(d, rec):
+                rec["message"] = "검사 뒤 작업 PNG가 바뀌었거나 검사 기록이 없습니다. 앱에서 다시 검사한 뒤 확정하세요."
+                rec["handled"].append(dec["id"])
+                applied.append(dec["id"])
+                continue
             gates = rule.get("kindGates", {}).get(kind, rule.get("gateChecks", ("fits",)))
             if any(not c.get("ok") and c.get("id") != rule.get("reasonCheck")
                    and (gates == "all" or c.get("id") in gates) for c in rec["checks"]):
@@ -605,7 +613,10 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
                 carry_path = Path(d) / sid / carry_name if carry_name else None
                 carry = json.loads(carry_path.read_text(encoding="utf-8")) if fix != "map" and carry_path and carry_path.exists() else None
                 rule_images = step_rule.get("carryImages", (step_rule.get("carryImage"),)) if local else ()
-                images = {name: (Path(d) / sid / name).read_bytes() for name in rule_images if name and (Path(d) / sid / name).exists()}
+                keep_tileset_pngs = ()
+                if fix == "tileset" and "transforms" in dec.get("edits", {}):
+                    keep_tileset_pngs = ("tiles.png", "lower.png")
+                images = {name: (Path(d) / sid / name).read_bytes() for name in rule_images if name and name not in keep_tileset_pngs and (Path(d) / sid / name).exists()}
                 if sid == "06-parts" and dec["step"] == "05-joints" and isinstance(carry, list):
                     # A part whose joint was removed on the 관절 stage is gone; its claimed cells cannot be carried.
                     parts = {s["part"] for s in read_json(Path(d) / "skeleton.json")["slots"] if s["part"]}
@@ -642,7 +653,7 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
                         rec["handled"].append(dec["id"])
                         return [*applied, dec["id"]]
                 else:
-                    maps_note = archive(d, sid, old, spec)
+                    maps_note = archive(d, sid, old, spec, keep_tileset_pngs=keep_tileset_pngs)
                 if fix != "map" and dec["kind"] == "fix" and sid == dec["step"]:
                     if fix == "joints":
                         carry = moved_fit(read_json(Path(d) / "skeleton.json"), carry or {}, dec["edits"]["joints"])
@@ -724,6 +735,19 @@ def input_files(status, step, d=None):
     if step == "02-pixel":
         return selected + guides
     return list(STEP_INPUTS.get(step, ())) + guides
+
+
+def tileset_work_matches(d, record):
+    hashes = record.get("workPngSha256", {})
+    if not isinstance(hashes, dict) or set(hashes) != {"tiles.png", "lower.png"}:
+        return False
+    work = Path(d) / "05-tileset"
+    if work.is_symlink():
+        return False
+    try:
+        return all(not (work / name).is_symlink() and sha256(work / name) == digest for name, digest in hashes.items())
+    except OSError:
+        return False
 
 
 def changed_inputs(d, rec):
@@ -837,13 +861,13 @@ def start(d, step, now=None):
     rec = status["steps"][step]
     now = now or now_iso()
     rec.update(state="running", startedAt=now, endedAt=None, outputs=[], candidates=[], checks=[], message=None)
-    for key in ("inputs", "cause", "diagnosis", "terrainConfirmedAttempt"):
+    for key in ("inputs", "cause", "diagnosis", "terrainConfirmedAttempt", "workPngSha256", "tileTransformDecision"):
         rec.pop(key, None)
     save(d, status, now)
 
 
 def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, now=None, extra_inputs=(),
-           cause=None, diagnosis=None, input_hashes=None):
+           cause=None, diagnosis=None, input_hashes=None, work_png_hashes=None, tile_transform_decision=None):
     """Last write of a step: its files must already exist. cause and diagnosis (a .md in the folder) are for failed."""
     if state not in END_STATES:
         raise ValueError(f"state must be one of {END_STATES}")
@@ -872,7 +896,7 @@ def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, n
         message, cause, diagnosis = message or rec["message"], cause or rec.get("cause"), diagnosis or rec.get("diagnosis")
     rec.update(state=state, endedAt=now, outputs=list(outputs), candidates=list(candidates), checks=list(checks),
                message=message)
-    for key, value in (("cause", cause), ("diagnosis", diagnosis)):
+    for key, value in (("cause", cause), ("diagnosis", diagnosis), ("tileTransformDecision", tile_transform_decision)):
         rec.pop(key, None)
         if value is not None:
             rec[key] = value
@@ -880,6 +904,8 @@ def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, n
     inputs.update(input_hashes or {})
     if inputs:
         rec["inputs"] = inputs
+    if work_png_hashes is not None:
+        rec["workPngSha256"] = work_png_hashes
     save(d, status, now)
 
 
