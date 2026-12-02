@@ -6,14 +6,14 @@ import { dirname, join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { assetOverview } from '../../src/main/assets/overview'
-import { createRoom, importRoomPicture, keepRoomDraft, makeRoomScene, openRoom, publishRoom, saveRoom, viewRoom } from '../../src/main/maker/roomEditor'
+import { acknowledgeRoomResize, createRoom, importRoomPicture, keepRoomDraft, makeRoomScene, openRoom, publishRoom, saveRoom, viewRoom } from '../../src/main/maker/roomEditor'
 import * as transfer from '../../src/main/assets/transfer'
 const { registrationPreview } = transfer
 import { finishMake } from '../../src/main/maker/finish'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { TEMPLATE_HUMAN_HEIGHT } from '../../src/shared/maker/kinds'
-import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage, readMapOutput, writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
+import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage, readMapOutput, roomDimensionLabel, writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
 import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
 import { registeredRoomGround, renderRoomGround } from '../../src/shared/maker/roomGround'
 import { lightRoomImage, roomOutsideFloor } from '../../src/shared/maker/roomLight'
@@ -2259,7 +2259,7 @@ it('lists cut placements and stairs with a cut landing, and keeps an outside pic
   const result = resizeRoom(room, [10, 8], { mode: 'middle' }, wallSets, {})
   expect(result.change).toEqual({ split: [5, 4], added: [-6, -4] })
   const removed = result.removed
-  expect(removed.get('지형')).toHaveLength(16 * 12 - 10 * 8)
+  expect(result.terrainCut).toEqual({ count: 112, columns: [5, 6, 7, 8, 9, 10], rows: [4, 5, 6, 7] })
   expect(removed.get('계단')).toEqual(['6, 4', '3, 6'])
   expect(removed.get('높이')).toEqual(['1 (6, 3)'])
   expect(removed.get('출구')).toEqual(['east (5, 6)'])
@@ -2324,17 +2324,54 @@ it('keeps stairs between their original levels when the middle strip copies eith
   expect(roomHeightProblem(next, {}, wallSets)).toBeUndefined()
 })
 
-it('warns when a retained wide prop loses part of its footprint at an edge or in the middle', () => {
+it('blocks a new prop overhang and reports footprints cut in the middle', () => {
   const { placement, props, wallSets } = roomWithWideProp()
   const base = emptyRoom(placement, [16, 12])
   base.props = [{ name: 'test_prop', x: 9, y: 2 }, { name: 'test_prop', x: 4, y: 2 }]
   const edge = resizeRoom(base, [10, 12], { mode: 'edge', anchor: [0, 0], terrain: base.terrain[0][0] }, wallSets, roomFootprints(props))
   expect(edge.placement.props).toMatchObject(base.props)
-  expect(edge.removed.get('프롭 일부')).toEqual(['test_prop (9, 2)'])
+  expect(edge.propsToMove).toEqual([{ name: 'test_prop', cell: [9, 2] }])
+  expect(edge.removed.has('프롭 일부')).toBe(false)
   const middle = resizeRoom(base, [10, 12], { mode: 'middle' }, wallSets, roomFootprints(props))
   expect(middle.placement.props).toMatchObject([base.props[1]])
   expect(middle.removed.get('프롭 일부')).toEqual(['test_prop (4, 2)'])
   expect(middle.removed.get('프롭')).toEqual(['test_prop (9, 2)'])
+  base.props = [{ name: 'test_prop', x: 15, y: 2 }]
+  const otherAxis = resizeRoom(base, [16, 10], { mode: 'edge', anchor: [0, 0], terrain: base.terrain[0][0] }, wallSets, roomFootprints(props))
+  expect(otherAxis.propsToMove).toEqual([])
+  const left = resizeRoom({ ...base, props: [{ name: 'test_prop', x: 0, y: 2 }] },
+    [15, 12], { mode: 'edge', anchor: [2, 0], terrain: base.terrain[0][0] }, wallSets, roomFootprints(props))
+  expect(left.propsToMove).toEqual([{ name: 'test_prop', cell: [0, 2] }])
+  const wave11 = emptyRoom(placement, [30, 8])
+  wave11.props = [{ name: 'test_prop', x: 24, y: 6 }]
+  const right = resizeRoom(wave11, [25, 8], { mode: 'edge', anchor: [0, 0], terrain: wave11.terrain[0][0] },
+    wallSets, roomFootprints(props), () => '광석 수레')
+  expect(right.propsToMove).toEqual([{ name: 'test_prop', cell: [24, 6] }])
+  expect(right.removed.has('프롭')).toBe(false)
+})
+
+it('allows a mixed-axis resize when fewer cells of the same prop overhang', () => {
+  const { placement } = openRoom(game, legacyRoom)
+  const base = emptyRoom(placement, [10, 10])
+  const prop = { name: 'test_prop', x: 7, y: 9 }
+  base.props = [prop]
+  const mode = { mode: 'edge' as const, anchor: [0, 0] as [0, 0], terrain: base.terrain[0][0] }
+  const footprints = { test_prop: [3, 2] as [number, number] }
+  const allowed = resizeRoom(base, [9, 11], mode, {}, footprints)
+  expect(allowed.propsToMove).toEqual([])
+  expect(allowed.placement.props).toMatchObject([prop])
+  expect(resizeRoom(base, [8, 11], mode, {}, footprints).propsToMove).toEqual([{ name: 'test_prop', cell: [7, 9] }])
+})
+
+it('reports removed terrain once across both axes and labels floor dimensions by projection', () => {
+  const room = openRoom(game, legacyRoom)
+  expect(roomDimensionLabel({ size: [24, 18], tileSize: 32, view: 'quarter' })).toBe('24×18칸 / 672×336px')
+  expect(roomDimensionLabel({ size: [24, 18], tileSize: 32, view: 'side' })).toBe('24×18칸 / 768×576px')
+  const corner = resizeRoom(room.placement, [12, 10],
+    { mode: 'edge', anchor: [1, 1], terrain: room.placement.terrain[0][0] }, {}, {})
+  expect(corner.terrainCut).toEqual({ count: 72, columns: [0, 1, 14, 15], rows: [0, 11] })
+  const wave11 = resizeRoom(room.placement, [12, 9], { mode: 'middle' }, {}, {})
+  expect(wave11.terrainCut).toEqual({ count: 84, columns: [6, 7, 8, 9], rows: [4, 5, 6] })
 })
 
 it('checks passage, builds a review scene, and updates a registered room at the new size', () => {
@@ -2364,6 +2401,7 @@ it('checks passage, builds a review scene, and updates a registered room at the 
   const reopened = openRoom(game, name)
   expect(reopened.settings.size).toEqual([12, 11])
   expect(reopened.placement).toMatchObject({ size: [12, 11], resizeChanges: [change], passCheck: 'needed' })
+  expect(reopened.resizeHistory).toEqual([])
   expect(readFileSync(mapPath)).toEqual(before)
   expect(publishRoom(game, name, saved.revision)).toMatchObject({ ok: false, message: '지형의 통행을 먼저 확인하세요.' })
   const scene = makeRoomScene(game, name, saved.revision, addonScripts)
@@ -2383,6 +2421,61 @@ it('checks passage, builds a review scene, and updates a registered room at the 
   expect(JSON.parse(readFileSync(mapPath, 'utf8'))).toMatchObject({ size: [12, 11] })
   expect(readFileSync(specPath)).toEqual(spec)
   expect(readFileSync(gameRoomData, 'utf8')).toBe(coordinates)
+  const [receipt] = result.room.resizeHistory ?? []
+  expect(receipt).toMatchObject({ size: [12, 11], changes: [change] })
+  const files = [placementPath(game, name), join(game, scene.scene.path), mapPath, join(registeredRoomPath(game, name), 'asset.json')]
+  const hashes = files.map(sha256File)
+  expect(acknowledgeRoomResize(game, name, receipt!.id)).toEqual([{ ...receipt, acknowledged: true }])
+  expect(files.map(sha256File)).toEqual(hashes)
+  const confirmed = openRoom(game, name)
+  expect(confirmed.revision).toBe(result.room.revision)
+  expect(confirmed.resizeHistory).toEqual([{ ...receipt, acknowledged: true }])
+
+  const next = resizeRoom(confirmed.placement, [14, 13], { mode: 'middle' }, {}, {})
+  const nextSave = saveRoom(game, name, session, confirmed.revision, next.placement, false)
+  if (!nextSave.ok) throw new Error(nextSave.message)
+  const { passCheck: _nextCheck, ...nextConfirmed } = next.placement
+  const nextPass = saveRoom(game, name, session, nextSave.revision, nextConfirmed, true)
+  if (!nextPass.ok) throw new Error(nextPass.message)
+  expect(publishRoom(game, name, nextPass.revision)).toMatchObject({ ok: true })
+  expect(openRoom(game, name).resizeHistory).toMatchObject([
+    { ...receipt, acknowledged: true }, { size: [14, 13], changes: [next.change] }
+  ])
+  expect(createRoom(game, name, 'copied_after_resize', [14, 13]).ok).toBe(true)
+  expect(openRoom(game, 'copied_after_resize').resizeHistory).toEqual([])
+})
+
+it('opens and edits a room while preserving an unreadable coordinate history', () => {
+  const name = 'broken_resize_history'
+  const original = openRoom(game, legacyRoom)
+  original.placement.tilesets.push({ name: roomTiles, upper: lava, lower: floor })
+  expect(saveRoom(game, legacyRoom, randomUUID(), original.revision, original.placement, false).ok).toBe(true)
+  expect(createRoom(game, legacyRoom, name, [8, 9]).ok).toBe(true)
+  const relative = `.workbench/room-resizes/${name}.json`
+  const file = join(game, relative)
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, '{}')
+  const room = openRoom(game, name)
+  expect(room.resizeHistoryProblem).toContain(relative)
+  expect(room.resizeHistory).toBeUndefined()
+  expect(() => acknowledgeRoomResize(game, name, 'missing')).toThrow(relative)
+  const resized = resizeRoom(room.placement, [10, 9], { mode: 'middle' }, {}, {}).placement
+  const { passCheck, ...confirmed } = resized
+  const saved = saveRoom(game, name, randomUUID(), room.revision, confirmed, true)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(publishRoom(game, name, saved.revision)).toMatchObject({
+    ok: true, room: { inGame: true, resizeHistoryProblem: expect.stringContaining(relative) }
+  })
+  expect(readFileSync(file, 'utf8')).toBe('{}')
+  expect(readPlacement(game, name).resizeChanges).toEqual(resized.resizeChanges)
+
+  writeFileSync(file, '[]')
+  const repaired = openRoom(game, name)
+  expect(repaired.resizeHistoryProblem).toBeUndefined()
+  expect(publishRoom(game, name, repaired.revision)).toMatchObject({
+    ok: true, room: { resizeHistory: [{ size: [10, 9], changes: resized.resizeChanges }] }
+  })
+  expect(readPlacement(game, name)).not.toHaveProperty('resizeChanges')
 })
 
 it('keeps both layouts when a resize draft conflicts with an edit at the old size', () => {

@@ -90,6 +90,7 @@ export const IPC = {
   makerRoomImportPicture: 'wb:maker-room-import-picture',
   makerRoomDraft: 'wb:maker-room-draft',
   makerRoomScene: 'wb:maker-room-scene',
+  makerRoomAcknowledgeResize: 'wb:maker-room-acknowledge-resize',
   makerRoomPublish: 'wb:maker-room-publish',
   makerDefaults: 'wb:maker-defaults',
   makerGet: 'wb:maker-get',

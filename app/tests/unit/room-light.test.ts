@@ -6,7 +6,7 @@ import rules from '../../src/shared/maker/roomLightRules.json'
 import type { MapPicture } from '../../src/shared/maker/map'
 import { roomImage } from '../../src/shared/maker/roomGround'
 import { finishedPropSettings, isPropFix, isPropSettings, propFixProblem, propLight, propLightRangeLabel, propLightSummary } from '../../src/shared/maker/prop'
-import { ROOM_LIGHT_API, lightRoomImage, roomLights, roomLitPreview, roomOutsideFloor } from '../../src/shared/maker/roomLight'
+import { ROOM_LIGHT_API, lightRoomImage, mixRoomLight, roomLights, roomLitPreview, roomOutsideFloor } from '../../src/shared/maker/roomLight'
 
 const addon = readFileSync(join(__dirname, '../../../godot/addons/workbench_play/map.gd'), 'utf8')
 const constant = (name: string) => Number(addon.match(new RegExp(`^const ${name} := ([0-9.]+)$`, 'm'))?.[1])
@@ -37,6 +37,15 @@ it('dims a room and lights a flat ellipse around a light prop', () => {
   const far = lit.data[(2 * 64 + 63) * 4]
   expect(far).toBeGreaterThan(100)
   expect(far).toBeLessThan(255)
+})
+
+it('blends the cached lit and unlit pixels without changing alpha', () => {
+  const base = roomImage(1, 1)
+  base.data.set([200, 100, 40, 128])
+  const lit = lightRoomImage(base, 0, 0, [], 50)
+  expect(mixRoomLight(base, lit, 0)).toBe(base)
+  expect(mixRoomLight(base, lit, 1)).toBe(lit)
+  expect([...mixRoomLight(base, lit, 0.5).data]).toEqual([150, 75, 30, 128])
 })
 
 it('accepts a light only on props that give off light, inside the picture', () => {
@@ -96,6 +105,7 @@ it('keeps the old copy under a translucent room rim pixel', () => {
   const old = roomOutsideFloor(ground, map, ground, 17, 2, 1, 1)
   expect(old.data[3]).toBeGreaterThan(128)
   expect(roomOutsideFloor(ground, map, ground, 17, 2, 1, 1, true).data).toEqual(old.data)
+  expect([...roomOutsideFloor(ground, map, ground, 17, 2, 1, 1, true, 1, 0).data]).toEqual([170, 132, 67, 128])
 })
 
 it('saves the same lit room picture with its outside floor from the app and from map.py', () => {

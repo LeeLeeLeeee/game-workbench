@@ -6,7 +6,13 @@ import { refreshRoomWalls, roomWallOverrides, type RoomWallSets } from './roomWa
 
 export type RoomResizeMode = { mode: 'middle' } | { mode: 'edge'; anchor: Point; terrain: string }
 export type RoomResizeChange = { split: Point; added: Point } | { anchor: Point; added: Point }
-type RemovedKind = '지형' | '벽' | '높이' | '출구' | '프롭' | '프롭 일부' | '캐릭터' | '방 그림' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
+export interface RoomResizeReceipt {
+  id: string
+  size: Point
+  changes: RoomResizeChange[]
+  acknowledged?: true
+}
+type RemovedKind = '벽' | '높이' | '출구' | '프롭' | '프롭 일부' | '캐릭터' | '방 그림' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
 
 export function roomResizeSteps(size: Point, changes: readonly RoomResizeChange[]) {
   let before = changes.reduce<Point>(([w, h], { added: [x, y] }) => [w - x, h - y], size)
@@ -60,8 +66,9 @@ function resizeAxis(length: number, size: number, anchor: number | undefined) {
 }
 
 export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMode,
-  wallSets: RoomWallSets, footprints: Readonly<Record<string, Point>>): {
+  wallSets: RoomWallSets, footprints: Readonly<Record<string, Point>>, propName = (name: string) => name): {
     placement: RoomPlacement; removed: Map<RemovedKind, string[]>; change: RoomResizeChange
+    terrainCut: { count: number; columns: number[]; rows: number[] }; propsToMove: { name: string; cell: Point }[]
   } {
   const anchor = mode.mode === 'edge' ? mode.anchor : undefined
   const horizontal = resizeAxis(room.size[0], size[0], anchor?.[0])
@@ -122,16 +129,46 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     }
     return null
   }
-  room.terrain.forEach((row, y) => row.forEach((terrain, x) => {
+  const columns = Array.from({ length: room.size[0] }, (_, x) => x).filter((x) => !horizontal.keeps(x))
+  const rows = Array.from({ length: room.size[1] }, (_, y) => y).filter((y) => !vertical.keeps(y))
+  const count = room.size[0] * rows.length + (room.size[1] - rows.length) * columns.length
+  room.terrain.forEach((row, y) => row.forEach((_, x) => {
     const cell: Point = [x, y]
     if (keeps(cell)) return
-    remove('지형', cell, terrain)
-    if (room.walls[y][x] !== null) remove('벽', cell, room.walls[y][x] ?? undefined)
+    const wall = room.walls[y][x]
+    if (wall) {
+      const [name, kind] = wall.split(':')
+      const label = wallSets[name]?.displayName || name
+      remove('벽', cell, `${label} · ${kind === 'low' ? '낮은 벽' : '높은 벽'}`)
+    }
     if (room.version === 3 && room.heights[y][x] !== '0') remove('높이', cell, room.heights[y][x])
   }))
   const fill = mode.mode === 'edge' ? mode.terrain : room.terrain[0][0]
   const ground = mapCanvas({ ...room, size })
   const cellOf = ({ x, y }: { x: number; y: number }): Point => [x, y]
+  const propsToMove: { name: string; cell: Point }[] = []
+  const survives = (start: number, extent: number, length: number, axis: typeof horizontal) =>
+    Array.from({ length: Math.max(0, Math.min(length, start + extent) - Math.max(0, start)) },
+      (_, i) => i + Math.max(0, start)).some(axis.keeps)
+  const overlap = (start: number, extent: number, length: number) =>
+    Math.max(0, Math.min(start + extent, length) - Math.max(0, start))
+  const props = room.props.flatMap((entry) => {
+    const cell = cellOf(entry)
+    const [width, height] = Object.hasOwn(footprints, entry.name) ? footprints[entry.name] : [1, 1]
+    const [x, y] = move(cell)
+    const anchorStays = keeps(cell)
+    if (!anchorStays && !(survives(entry.x, width, room.size[0], horizontal) &&
+        survives(entry.y, height, room.size[1], vertical))) {
+      remove('프롭', cell, propName(entry.name))
+      return []
+    }
+    const before = overlap(entry.x, width, room.size[0]) * overlap(entry.y, height, room.size[1])
+    const after = overlap(x, width, size[0]) * overlap(y, height, size[1])
+    // A fixed footprint has more cells outside exactly when it has fewer inside.
+    if (!anchorStays || after < before) propsToMove.push({ name: entry.name, cell })
+    else if (horizontal.cuts(entry.x, width) || vertical.cuts(entry.y, height)) remove('프롭 일부', cell, propName(entry.name))
+    return anchorStays ? [{ ...entry, x, y }] : []
+  })
   const next = {
     ...room, size, passCheck: 'needed' as const,
     resizeChanges: [...(room.resizeChanges ?? []), change],
@@ -141,11 +178,7 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     wallPieceOverrides: atCell(roomWallOverrides(room, wallSets), (cell) => cell, '벽 조각 고정', (_, cell) => cell),
     terrainEdits: atCell(room.terrainEdits ?? [], cellOf, '지형 고침', (entry, [x, y]) => ({ ...entry, x, y })),
     passEdits: atCell(room.passEdits, cellOf, '통행 고침', (entry, [x, y]) => ({ ...entry, x, y })),
-    props: atCell(room.props, cellOf, '프롭', (entry, [x, y]) => {
-      const [width, height] = Object.hasOwn(footprints, entry.name) ? footprints[entry.name] : [1, 1]
-      if (horizontal.cuts(entry.x, width) || vertical.cuts(entry.y, height)) remove('프롭 일부', cellOf(entry), entry.name)
-      return { ...entry, x, y }
-    }, ({ name }) => name),
+    props,
     exits: atCell(room.exits, ({ cell }) => cell, '출구', (entry, cell) => ({ ...entry, cell }), ({ id }) => id),
     actors: room.actors.flatMap((actor) => {
       const at = pixels(actor.at, '캐릭터', actor.tag || actor.asset)
@@ -188,5 +221,5 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     })
   } : { version: 2 as const }
   return { placement: writeMapOutput(refreshRoomWalls({ ...next, ...height }, wallSets), footprints),
-    removed, change }
+    removed, change, terrainCut: { count, columns, rows }, propsToMove }
 }
