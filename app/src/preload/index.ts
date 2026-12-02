@@ -72,7 +72,8 @@ const assets: AssetsApi = {
   openEffectAseprite: invoke('openEffectAseprite'),
   createSkill: invoke('createSkill'),
   saveSkill: invoke('saveSkill'),
-  deleteSkill: invoke('deleteSkill')
+  deleteSkill: invoke('deleteSkill'),
+  diagnoseExportExclusions: invoke('diagnoseExportExclusions')
 }
 
 const maker: MakerApi = {

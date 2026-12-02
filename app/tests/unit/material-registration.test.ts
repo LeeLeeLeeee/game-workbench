@@ -971,10 +971,213 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     fault.link = path => {
       if (path.includes('/' + dest + '/')) throw Object.assign(new Error('unsupported link'), { code: 'ENOTSUP' })
     }
-    expect(registerMake(game, asset)).toMatchObject({ ok: false, message: 'unsupported link' })
+    expect(registerMake(game, asset)).toMatchObject({ ok: false, message: expect.stringContaining('하드 링크') })
     expect(readFileSync(target)).toEqual(original)
     expect(materialRegistrationPreview(game, asset)?.journal).toBeUndefined()
   })
+
+  const probeFiles = (game: string) => Object.keys(snapshot(game))
+    .filter(path => path.split('/').at(-1)?.startsWith('.registration-probe-'))
+  const stopRegistration = (game: string, asset: string, phase: string) => {
+    const child = spawnSync(process.execPath, [runner, game, asset, phase], {
+      env: { ...process.env, NODE_PATH: resolve('node_modules') }, encoding: 'utf8', timeout: 10000
+    })
+    expect(child.signal, child.stderr).toBe('SIGKILL')
+  }
+
+  it.each(['after-probe-link', 'before-prepared', 'after-prepared'])(
+    'restores the last durable registration stage after SIGKILL at %s', phase => {
+      const { game, asset, maker, dest } = fixture()
+      migrate(game, asset)
+      const installed = snapshot(join(game, dest))
+      const generation = readV2(game, maker, asset)
+      changePixel(join(game, maker, 'tiles.png'))
+      stopRegistration(game, asset, phase)
+      const preview = materialRegistrationPreview(game, asset)!
+      expect(preview.state).toBe('recovery-needed')
+      const path = join(game, preview.journal!)
+      const isPrepared = phase === 'after-prepared'
+      expect(JSON.parse(readFileSync(path, 'utf8')).state).toBe(isPrepared ? 'prepared' : 'probing')
+      if (phase === 'after-probe-link') {
+        expect(existsSync(join(dirname(path), 'staged/record'))).toBe(false)
+        expect(probeFiles(game).some(path => !path.startsWith('.workbench/'))).toBe(true)
+      }
+      expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+      expect(probeFiles(game)).toEqual([])
+      expect(snapshot(join(game, dest))).toEqual(installed)
+      expect(readV2(game, maker, asset)).toEqual(generation)
+      expect(materialRegistrationPreview(game, asset)?.state).toBe('update')
+      expect(registerMake(game, asset)).toEqual({ ok: true })
+    }
+  )
+
+  it.each(['unchanged', 'replaced', 'overwritten', 'occupied'])(
+    'recovers a game-root probe twice after the public file was %s', mode => {
+      const { game, asset } = prepareNewWithPose('references/front.png')
+      rmSync(join(game, 'assets'), { recursive: true })
+      stopRegistration(game, asset, 'after-probe-link')
+      const [probe] = probeFiles(game).filter(path => !path.includes('/'))
+      expect(probe).toBeDefined()
+      const target = join(game, probe)
+      if (mode === 'replaced') unlinkSync(target)
+      if (mode !== 'unchanged') writeFileSync(target, 'external editor save')
+      stopRegistration(game, asset, 'restore-after-probe-capture')
+      expect(existsSync(target)).toBe(false)
+      if (mode === 'occupied') writeFileSync(target, 'new arrival')
+      const restored = restoreMaterialRegistration(game, asset)
+      expect(restored.ok, restored.message).toBe(true)
+      if (mode === 'occupied') {
+        const [captured] = Object.entries(snapshot(game)).filter(([path]) => path.includes('/originals/capture-probe-'))
+        expect(captured?.[1]).toBe(Buffer.from('external editor save').toString('base64'))
+        expect(restored.message).toContain(captured[0])
+        expect(restored.message).toContain(probe)
+        expect(readFileSync(target, 'utf8')).toBe('new arrival')
+      } else if (mode !== 'unchanged') {
+        expect(readFileSync(target, 'utf8')).toBe('external editor save')
+      } else {
+        expect(existsSync(target)).toBe(false)
+      }
+      const after = snapshot(game)
+      expect(restoreMaterialRegistration(game, asset).ok).toBe(false)
+      expect(snapshot(game)).toEqual(after)
+      expect(materialRegistrationPreview(game, asset)?.state).toBe('new')
+      expect(registerMake(game, asset)).toEqual({ ok: true })
+    }
+  )
+
+  it('restores only the edited public probe when both links were published', () => {
+    const { game, asset, maker } = prepareNewWithPose('references/front.png')
+    rmSync(join(game, 'assets'), { recursive: true })
+    stopRegistration(game, asset, 'after-two-probe-links')
+    const publicProbes = () => probeFiles(game).filter(path => !path.startsWith('.workbench/'))
+    const [probe, other] = publicProbes().sort()
+    expect(probe).toMatch(/^\.registration-probe-/)
+    expect(other).toMatch(maker + '/.registration-probe-')
+    writeFileSync(join(game, probe), 'external editor save')
+    const result = restoreMaterialRegistration(game, asset)
+    expect(result.ok, result.message).toBe(true)
+    expect(readFileSync(join(game, probe), 'utf8')).toBe('external editor save')
+    expect(publicProbes()).toEqual([probe])
+  })
+
+  const restartRegistration = (game: string, asset: string) => {
+    const restarted = spawnSync(process.execPath, [runner, game, asset, 'restart'], {
+      env: { ...process.env, NODE_PATH: resolve('node_modules') }, encoding: 'utf8', timeout: 10000
+    })
+    expect(restarted.status, restarted.stderr).toBe(0)
+  }
+
+  it.each(['before-probing-journal', 'restore-after-restored-journal'])(
+    'cleans private preparation at startup after SIGKILL at %s', phase => {
+      const { game, asset, maker, dest } = prepareNewWithPose('references/front.png')
+      const before = snapshot(join(game, maker))
+      const root = join(game, '.workbench/registration')
+      if (phase === 'restore-after-restored-journal') stopRegistration(game, asset, 'after-probe-link')
+      stopRegistration(game, asset, phase)
+      expect(readdirSync(root).some(name => name !== '.gitignore')).toBe(true)
+      expect(probeFiles(game).filter(path => !path.startsWith('.workbench/'))).toEqual([])
+      restartRegistration(game, asset)
+      expect(readdirSync(root)).toEqual(['.gitignore'])
+      expect(snapshot(join(game, maker))).toEqual(before)
+      expect(existsSync(join(game, dest))).toBe(false)
+      expect(registerMake(game, asset)).toEqual({ ok: true })
+    }
+  )
+
+  it('keeps the captured editor save at startup after SIGKILL at the restored journal', () => {
+    const { game, asset } = prepareNewWithPose('references/front.png')
+    rmSync(join(game, 'assets'), { recursive: true })
+    stopRegistration(game, asset, 'after-probe-link')
+    const probe = probeFiles(game).find(path => !path.includes('/'))!
+    const target = join(game, probe)
+    writeFileSync(target, 'captured editor save')
+    stopRegistration(game, asset, 'restore-after-probe-capture')
+    writeFileSync(target, 'new arrival')
+    stopRegistration(game, asset, 'restore-after-restored-journal')
+    const [saved] = Object.keys(snapshot(game)).filter(path => path.includes('/originals/capture-probe-'))
+    expect(readFileSync(join(game, saved), 'utf8')).toBe('captured editor save')
+    restartRegistration(game, asset)
+    expect(readFileSync(join(game, saved), 'utf8')).toBe('captured editor save')
+    expect(readFileSync(target, 'utf8')).toBe('new arrival')
+  })
+
+  it.each(['ENOTSUP', 'EXDEV'])('reclaims earlier probes and the first empty registration ID on %s', code => {
+    const { game, asset, maker, dest } = prepareNewWithPose('references/front.png')
+    const before = snapshot(join(game, maker))
+    fault.link = path => {
+      if (path.includes('/' + maker + '/.registration-probe-')) throw Object.assign(new Error(code), { code })
+    }
+    expect(registerMake(game, asset)).toMatchObject({
+      ok: false, message: expect.stringContaining(code === 'ENOTSUP' ? '하드 링크' : '같은 디스크')
+    })
+    expect(readdirSync(join(game, '.workbench/registration'))).toEqual(['.gitignore'])
+    expect(probeFiles(game)).toEqual([])
+    expect(snapshot(join(game, maker))).toEqual(before)
+    expect(existsSync(join(game, dest))).toBe(false)
+    expect(materialRegistrationPreview(game, asset)?.journal).toBeUndefined()
+  })
+
+  it.skipIf(process.platform !== 'darwin' || process.env.WB_REGISTRATION_DISKS !== '1').each(
+    ['ExFAT', 'MS-DOS FAT32', 'APFS']
+  )('refuses a first registration and an update on a temporary %s disk layout', format => {
+    const makeImage = (...args: string[]) => {
+      const result = spawnSync('/usr/bin/hdiutil', args, { encoding: 'utf8', timeout: 25_000 })
+      expect(result.status, result.error?.message ?? result.stdout + result.stderr).toBe(0)
+    }
+    const scratch = mkdtempSync(join(tmpdir(), 'wb-registration-disk-'))
+    copies.push(scratch)
+    const image = join(scratch, 'volume.dmg')
+    makeImage('create', '-size', '96m', '-fs', format, '-volname', 'WBTEST', image)
+    const first = prepareNewWithPose('references/front.png')
+    const update = fixture()
+    migrate(update.game, update.asset)
+    // An actual re-registration before copying proves the v2 generation works on the supported disk.
+    changePixel(join(update.game, update.maker, 'tiles.png'))
+    expect(registerMake(update.game, update.asset)).toEqual({ ok: true })
+    changePixel(join(update.game, update.maker, 'tiles.png'))
+    const separate = format === 'APFS'
+    const mount = join(scratch, 'mounted')
+    mkdirSync(mount)
+    for (const [mode, basis] of [['first', first], ['update', update]] as const) {
+      const game = separate ? join(scratch, mode) : join(mount, mode)
+      if (separate) {
+        cpSync(basis.game, game, { recursive: true })
+        renameSync(join(game, 'assets'), join(scratch, mode + '-assets'))
+        mkdirSync(join(game, 'assets'))
+      }
+      const mountPoint = separate ? join(game, 'assets') : mount
+      makeImage('attach', '-nobrowse', '-mountpoint', mountPoint, image)
+      try {
+        if (separate) {
+          expect(statSync(mountPoint).dev).not.toBe(statSync(game).dev)
+          cpSync(join(scratch, mode + '-assets'), mountPoint, { recursive: true })
+        } else {
+          expect(statSync(mount).dev).not.toBe(statSync(scratch).dev)
+          cpSync(basis.game, game, { recursive: true })
+        }
+        const { asset } = basis
+        const before = snapshot(game)
+        const journalRoot = join(game, '.workbench/registration')
+        const dirs = () => existsSync(journalRoot)
+          ? readdirSync(journalRoot, { recursive: true, withFileTypes: true }).filter(file => file.isDirectory())
+            .map(file => join(file.parentPath, file.name)).sort()
+          : []
+        const beforeDirs = dirs()
+        const expected = separate ? '같은 디스크' : '하드 링크를 만들 수 없습니다'
+        expect(registerMake(game, asset), format + ' ' + mode).toMatchObject({
+          ok: false, message: expect.stringContaining(expected)
+        })
+        const durable = (files: Record<string, string>) => Object.fromEntries(Object.entries(files)
+          .filter(([path]) => !path.endsWith('/.gitignore') && !path.split('/').some(part => part.startsWith('._'))))
+        expect(durable(snapshot(game))).toEqual(durable(before))
+        expect(dirs()).toEqual(beforeDirs)
+        expect(probeFiles(game)).toEqual([])
+        expect(materialRegistrationPreview(game, asset)?.journal).toBeUndefined()
+      } finally {
+        makeImage('detach', mountPoint)
+      }
+    }
+  }, 120_000)
 
   it('recovers an empty destination interrupted immediately after publication', () => {
     const { game, asset, maker, dest } = fixture()
