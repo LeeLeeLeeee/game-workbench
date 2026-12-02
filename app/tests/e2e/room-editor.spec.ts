@@ -12,7 +12,7 @@ import { projectHeight } from '../../src/shared/maker/heightGeometry'
 import { mapHeight, type MapStair } from '../../src/shared/maker/roomHeight'
 import { IPC } from '../../src/shared/ipc'
 import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
-import { createRoom } from '../../src/main/maker/roomEditor'
+import { createRoom, openRoom, publishRoom } from '../../src/main/maker/roomEditor'
 import { sha256File } from '../../src/main/infra/jsonStore'
 import { chooseTilesetVariant, readTilesetVariants } from '../../src/shared/maker/tileset'
 import type { Point } from '../../src/shared/maker/projection'
@@ -615,6 +615,41 @@ test('keeps or backs up a room map edited in the game before republishing', asyn
   const backups = room().getByRole('region', { name: '게임 원본 보관본' })
   const backup = await backups.locator('code').filter({ hasText: /^\.workbench\// }).innerText()
   expect(readFileSync(join(game, backup), 'utf8')).toBe(editedAgain)
+})
+
+test('keeps a game map and replaces its finished ground picture from Todo', async () => {
+  copyWallRoom(appDir, game, true)
+  const name = 'room_for_todo'
+  expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
+  expect(publishRoom(game, name, openRoom(game, name).revision)).toMatchObject({ ok: true })
+
+  const installed = registeredRoomPath(game, name)
+  const mapPath = join(installed, 'map.json')
+  const groundPath = join(installed, 'map-ground.png')
+  const external = JSON.parse(readFileSync(mapPath, 'utf8')) as EditableMap
+  external.exits.push({ id: 'external_door', cell: [4, 4] })
+  const edited = JSON.stringify(external, null, 4) + '\n'
+  writeFileSync(mapPath, edited)
+  const inode = statSync(mapPath).ino
+  const oldGround = readFileSync(groundPath)
+  const image = PNG.sync.read(oldGround)
+  image.data[0] ^= 1
+  const newGround = PNG.sync.write(image)
+  writeFileSync(join(game, 'art/make', name, 'map-ground.png'), newGround)
+
+  await restart()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '할 일', exact: true }).click()
+  await page.getByRole('region', { name: '내가 확인할 것', exact: true }).getByRole('button', { name: /제작본이 게임보다 새로움/ }).click()
+  const preview = page.getByRole('region', { name: '등록 미리보기' })
+  await expect(preview).toContainText('assets/characters/' + name)
+  const approve = preview.getByRole('button', { name: '선택대로 게임에 다시 넣기', exact: true })
+  await expect(approve).toBeDisabled()
+  expect(readFileSync(groundPath)).toEqual(oldGround)
+  await preview.getByRole('combobox', { name: 'map.json', exact: true }).selectOption('keep')
+  await approve.click()
+  await expect.poll(() => readFileSync(groundPath)).toEqual(newGround)
+  expect(readFileSync(mapPath, 'utf8')).toBe(edited)
+  expect(statSync(mapPath).ino).toBe(inode)
 })
 
 test('migrates a room registration without upgrading the working layout until editing', async () => {

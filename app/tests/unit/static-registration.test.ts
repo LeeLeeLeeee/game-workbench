@@ -313,8 +313,8 @@ describe.skipIf(missingEmberMiner)('tileset conflicts', () => {
     expect(f.record()).toMatchObject({ files: previous.files, assetJsonFields: previous.assetJsonFields })
 
     const update = f.preview()
-    expect(update).toMatchObject({ state: 'update', approval: expect.any(String) })
-    expect(f.register(update?.approval)).toEqual({ ok: true })
+    expect(update).toMatchObject({ state: 'update', fileChoices: { files: [{ path: 'tiles.png', keep: true, replace: true }] } })
+    expect(f.register(JSON.stringify({ token: update?.fileChoices?.token, files: { 'tiles.png': 'replace' } }))).toEqual({ ok: true })
     const after = f.snapshot()
     expect(after['tiles.png']).toEqual(atlas)
     expect(after['tileset.json']).toEqual(readFileSync(metaPath))
@@ -444,11 +444,10 @@ describe.skipIf(missingEmberMiner)('tileset v1 proof and retained layout', () =>
     const before = f.snapshot()
     const previous = f.record()!
     const review = f.preview()!
-    expect(review).toMatchObject({ state: 'update', approval: expect.any(String),
-      files: expect.arrayContaining([{ path: 'lower.png', detail: expect.stringContaining('인수') }]) })
+    expect(review).toMatchObject({ state: 'update', fileChoices: { files: [{ path: 'lower.png', keep: true, replace: true }] } })
     expect(f.register().ok).toBe(false)
     expect(f.record()).toEqual(previous)
-    expect(f.register(review.approval)).toEqual({ ok: true })
+    expect(f.register(JSON.stringify({ token: review.fileChoices?.token, files: { 'lower.png': 'replace' } }))).toEqual({ ok: true })
     expect(f.snapshot()).toEqual(before)
     expect(statSync(path).ino).toBe(inode)
     expect(f.record()).toMatchObject({ revision: previous.revision + 1, files: { 'lower.png': { sha256: sha256(bytes) } } })
@@ -704,7 +703,9 @@ describe.skipIf(missingEmberMiner)('item conflicts', () => {
     const adopted = version(3)
     writeFileSync(source, adopted)
     writeFileSync(target, adopted)
-    expect(f.register(f.preview()?.approval)).toEqual({ ok: true })
+    const review = f.preview()
+    expect(review?.fileChoices?.files).toEqual([{ path: editor, keep: true, replace: true }])
+    expect(f.register(JSON.stringify({ token: review?.fileChoices?.token, files: { [editor]: 'replace' } }))).toEqual({ ok: true })
     expect(f.record()?.files[editor].sha256).toBe(sha256(adopted))
     writeFileSync(source, held)
 

@@ -893,24 +893,6 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         if (isWallPng(file.path)) return true
         return file.next !== file.installed && (role === 'editor' || (kind === 'wall' && file.path === 'wall.json'))
       }).map(file => file.path))
-      let decisions: Record<string, FileDecision> = {}
-      if (pairPaths.size) {
-        const files = comparison.files.filter(file => pairPaths.has(file.path) || choices.has(file.path)).map(file => {
-          const removes = unusedPictures.has(file)
-          return { path: file.path, keep: file.current !== null && file.next !== null,
-            replace: file.next !== null || removes || heldParts.has(file.path), ...(removes ? { removes: true as const } : {}) }
-        })
-        const token = sha256(registrationJsonBytes([maker, dir, settingsHash, statusHash, previousHash,
-          [...checked], comparison.files, files]))
-        preview.fileChoices = { token, files }
-        preview.files = comparison.files.map(file => ({ path: file.path, detail: detail[file.state] }))
-        const approved = approvedFileChoices(approval, preview.fileChoices)
-        if (!approved) return { preview: { ...preview, state: 'update', reason: '경로마다 게임 파일을 유지할지 고른 뒤 승인하세요.' } }
-        selectedFiles = true
-        decisions = approved
-      } else if (choices.size) {
-        preview.choicePaths = [...choices]
-      }
       const poseReplacements = new Set<string>()
       const missing = comparison.files.filter(file => file.state === 'missing' && !pairPaths.has(file.path))
       const missingPoses = comparison.files.filter(file => {
@@ -947,7 +929,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         checked.set(restored, file.installed)
         write(file.path, null, bytes)
       }
-      if (writes.length && !selectedFiles) {
+      if (writes.length) {
         if (previous.preservedLegacyPaths) record.preservedLegacyPaths = previous.preservedLegacyPaths
         if (previous.retainedFileHashes) record.retainedFileHashes = previous.retainedFileHashes
         if (previous.retainedMakerHashes) record.retainedMakerHashes = previous.retainedMakerHashes
@@ -967,6 +949,24 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         }
         showMissingCharacterPoses()
         return finish()
+      }
+      let decisions: Record<string, FileDecision> = {}
+      if (pairPaths.size) {
+        const files = comparison.files.filter(file => pairPaths.has(file.path) || choices.has(file.path)).map(file => {
+          const removes = unusedPictures.has(file)
+          return { path: file.path, keep: file.current !== null && file.next !== null,
+            replace: file.next !== null || removes || heldParts.has(file.path), ...(removes ? { removes: true as const } : {}) }
+        })
+        const token = sha256(registrationJsonBytes([maker, dir, settingsHash, statusHash, previousHash,
+          [...checked], comparison.files, files]))
+        preview.fileChoices = { token, files }
+        preview.files = comparison.files.map(file => ({ path: file.path, detail: detail[file.state] }))
+        const approved = approvedFileChoices(approval, preview.fileChoices)
+        if (!approved) return { preview: { ...preview, state: 'update', reason: '경로마다 게임 파일을 유지할지 고른 뒤 승인하세요.' } }
+        selectedFiles = true
+        decisions = approved
+      } else if (choices.size) {
+        preview.choicePaths = [...choices]
       }
       const replacements = new Set(comparison.files.filter(file => file.state === 'unmanaged' && unresolved.has(file.path) &&
         kind === 'map' && !legacyMap && safeOutput(file.path)).map(file => file.path))

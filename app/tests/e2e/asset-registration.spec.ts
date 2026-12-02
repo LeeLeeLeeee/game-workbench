@@ -1,7 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -810,4 +810,49 @@ test('finds a moved registration and links it only after explicit approval', asy
   await search.getByRole('button', { name: '이 경로에 연결' }).click()
   await expect.poll(() => JSON.parse(readFileSync(record, 'utf8')).dir).toBe(relocated)
   expect(existsSync(join(fixture, original))).toBe(false)
+})
+
+test('starts an unrecorded legacy collision under an unused name', async () => {
+  test.skip(Boolean(missingInkArchive), missingInkArchive)
+  const fixture = join(root, 'unrecorded-registration')
+  const asset = 'archive_floor'
+  const maker = 'art/make/' + asset
+  const target = 'assets/characters/' + asset
+  copyV1RegistrationGame('ink-archive', fixture, asset, [maker, target, 'palettes'])
+  rmSync(join(fixture, maker, 'registered.json'))
+  const occupied = 'reserved_floor'
+  mkdirSync(join(fixture, 'assets/characters', occupied))
+  const reference = 'room.tscn'
+  writeFileSync(join(fixture, reference), '[ext_resource type="Texture2D" path="res://' + target + '/tiles.png" id="1"]\n')
+  const files = [reference, ...[maker, target].flatMap(dir =>
+    readdirSync(join(fixture, dir), { recursive: true, withFileTypes: true })
+      .filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name).slice(fixture.length + 1)))]
+  const snapshot = () => files.map(file => {
+    const path = join(fixture, file)
+    return { hash: createHash('sha256').update(readFileSync(path)).digest('hex'), modified: statSync(path).mtimeMs }
+  })
+  const original = snapshot()
+
+  await openFixtureGame(fixture)
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="make:archive_floor"]').click()
+  const preview = page.getByRole('region', { name: '등록 미리보기' })
+  await expect(preview).toContainText('같은 ID의 에셋이 이미 있습니다.')
+  await preview.getByRole('button', { name: '새 에셋', exact: true }).click()
+  const form = page.getByRole('main', { name: '새 에셋' })
+  await expect(form.getByRole('group', { name: '에셋 종류' }).getByRole('button')).toHaveText('재질')
+  const name = form.getByRole('textbox', { name: '이름', exact: true })
+  const start = form.getByRole('button', { name: '만들기 시작', exact: true })
+  await name.fill(occupied)
+  await form.getByRole('textbox', { name: '설명', exact: true }).fill('A new stone floor')
+  await start.click()
+  await expect(form).toContainText('제작 폴더와 게임 폴더에서 모두 쓰지 않는 새 에셋 이름을 입력하세요.')
+  expect(existsSync(join(fixture, 'art/make', occupied))).toBe(false)
+
+  const next = 'archive_floor_new'
+  await name.fill(next)
+  await start.click()
+  await expect(page.getByRole('region', { name: '에셋 한 장' }).getByRole('heading', { name: next, exact: true })).toBeVisible()
+  expect(JSON.parse(readFileSync(join(fixture, 'art/make', next, 'spec.json'), 'utf8'))).toMatchObject({ kind: 'material', char: next })
+  expect(existsSync(join(fixture, 'assets/characters', next))).toBe(false)
+  expect(snapshot()).toEqual(original)
 })
