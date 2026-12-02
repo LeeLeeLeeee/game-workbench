@@ -6,6 +6,8 @@ const MapLoader = preload("map.gd")
 @export var shadows := true
 @export var silhouettes := true
 @export_enum("Fixed", "Follow 1×", "Follow 2×") var camera_mode := 2
+## The old outside floor (darker copies of the whole room), for a game whose installed map.gd has no OUTSIDE_API (W11-M1).
+@export var outside_floor_copies := false
 
 var room: MapLoader
 var player: Node2D
@@ -37,7 +39,8 @@ func _ready() -> void:
 	hud.add_child(info_label)
 	_fit_info()
 	get_viewport().size_changed.connect(_fit_info)
-	if not room.open(folder, {"asset_root": data.get("assetRoot", "res://assets/characters"), "shadows": shadows, "silhouettes": silhouettes}):
+	if not room.open(folder, {"asset_root": data.get("assetRoot", "res://assets/characters"), "shadows": shadows, "silhouettes": silhouettes,
+			"outside_floor_copies": outside_floor_copies}):
 		info_label.text = "\n".join(room.problems)
 		return
 	var player_order := 9223372036854775807
