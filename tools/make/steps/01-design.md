@@ -27,7 +27,7 @@
 
 그 뒤에 파생할 원본 후보(있을 때), 마지막에 `style-ref.png`(있을 때)를 붙입니다. Codex와 `gen.sh`는 같은 순서와 배경을 따릅니다. 내 그림이 있는 캐릭터의 참조는 최대 네 장입니다. 실제 경로가 같은 그림은 한 번만 붙입니다.
 
-요청의 `sketchRefSha256`이 지정되면 `sketch-ref.png`가 반드시 있어야 합니다. `status.py prepare`와 `gen.sh`가 해시를 검사합니다. Codex도 내장 도구에 붙이기 직전에 `python3 tools/make/status.py sketch-ref D`로 확인합니다. 이 명령은 확인한 그림의 절대 경로를 출력하며, 스케치가 없는 요청에서는 경로를 출력하지 않습니다. 검사에 실패하면 생성 전에 멈추고 사용자에게 앱에서 요청을 다시 저장하라고 안내합니다.
+요청의 `sketchRefSha256`이 지정되면 `sketch-ref.png`가 반드시 있어야 합니다. `status.py prepare`와 `gen.sh`가 해시를 검사합니다. Codex도 내장 도구에 붙이기 직전에 `python3 tools/make/status.py sketch-ref D`로 확인합니다. 이 명령은 확인한 그림의 절대 경로를 출력하며, 스케치가 없는 요청에서는 경로를 출력하지 않습니다. 검사에 실패하면 생성을 멈추고 명령이 출력한 복구 안내를 전합니다. 제작 시작 전에는 앱에서 요청을 다시 저장합니다. 시작 후에는 `requests/manifest.json`의 `sketchRefSha256`과 일치하는 PNG를 `sketch-ref.png`로 복원합니다.
 
 - `skeleton-ref.png`: 흰 바탕, 살(회색 캡슐, 먼 쪽이 더 어두움), 뼈(검은 선), 관절(빨간 점), 무기(파란 선, 무기를 붙인 뼈대만). 프롬프트가 이 표시를 그리지 말라고 적습니다.
 - `sketch-ref.png`: 사용자가 그린 캐릭터의 외형·의상·장비·색 배치·꼭 남길 특징을 참고합니다. 뼈대와 다르면 뼈대 자세·비율·시점·바닥선에 내 그림의 특징을 맞춥니다. 배경·낙서·안내 표시는 뺍니다. 세 안에서 같은 자세·실루엣·색 배치·특징을 지키고 장식이나 명암 세부만 바꿉니다. 02는 사용자가 고른 디자인을 입력으로 씁니다.
@@ -81,9 +81,9 @@
 
 그림 자체를 바꿔야 할 때:
 
-1. 원본 후보를 정합니다. 이번 시도의 `01-design/design-v<m>.png`(옛 설정 시트면 원본 시트) 또는 다시 요청으로 보관된 `01-design/_attempt-<n>/design-v<m>.png`입니다. 원본 파일은 옮기거나 고치지 않습니다.
-2. 이번 시도 폴더에 아직 없는 이름 `design-v<k>`의 `design-v<k>.prompt.txt`에 요청문의 `text` 블록을 그대로 쓰고, 끝에 한 줄 `CHANGE FROM THE LAST TRY: Keep the earlier candidate attached as a reference (design-v<m>) and change only: <바꿀 점을 영어로>`를 더합니다.
-3. 원본 후보를 추가 참조로 붙여 생성합니다. Claude Code: `tools/make/gen.sh D design-v<k> "D/01-design/_attempt-<n>/design-v<m>.png"`(종류의 참조와 내 그림 다음, `style-ref.png` 앞에 붙음). Codex: 같은 순서로 붙입니다.
+1. 선택한 후보에서 다시 그릴 때는 `D/decisions.json`에서 해당 01 시도의 `pick` 기록을 찾아 `choice`의 파일명을 그대로 씁니다. `design-v2.main.png`를 골랐다면 보관 폴더에서도 같은 이름입니다. 예전 단일 후보 `design-v2.png`도 이름을 그대로 씁니다. 직전에 보관한 후보는 `D/01-design/_attempt-<n>/`에 있고, `n`은 `prepare`가 출력한 새 시도 번호보다 하나 작습니다. 선택 기록 없이 후보 번호만 받았으면 해당 시도 폴더에서 실제 파일명을 확인합니다. 같은 시도에서 고칠 후보는 `D/01-design/`에서 찾습니다. 원본 후보의 절대 경로를 `SOURCE`에 넣고, 원본은 그대로 둡니다.
+2. 이번 시도 폴더에 아직 없는 이름 `design-v<k>`의 `design-v<k>.prompt.txt`에 요청문의 `text` 블록을 그대로 쓰고, 끝에 한 줄 `CHANGE FROM THE LAST TRY: Keep the earlier candidate attached as a reference (<SOURCE의 파일명>) and change only: <바꿀 점을 영어로>`를 더합니다.
+3. 생성 도구를 부르기 전에 `test -f "$SOURCE"`로 확인하고 그림을 엽니다. 파일이 없거나 열 수 없으면 그 경로를 알리고 멈춥니다. Claude Code는 `tools/make/gen.sh D design-v<k> "$SOURCE"`를 실행합니다. Codex는 같은 파일을 내장 `image_gen`에 붙입니다. 두 도구 모두 종류의 참조와 내 그림 다음, `style-ref.png` 앞에 붙입니다.
 4. **남길 기록:** `design-v<k>.json`의 `references`에 원본 후보의 절대 경로가 들어 있고, 프롬프트 마지막 줄이 무엇을 바꿨는지 말합니다. 이 둘이 파생 기록이며 다른 파일을 만들지 않습니다. 옛 설정 시트면 순서 3처럼 본체를 뽑아 `.main.json`을 남깁니다.
 5. 새 후보도 순서 4·5의 검토와 미리보기를 거쳐 `--candidate`로 올립니다. 뺀 후보는 올리지 않습니다.
 

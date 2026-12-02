@@ -54,6 +54,19 @@ def test_design_stops_before_start_if_saved_sketch_cannot_be_verified(char_dir, 
     assert not (char_dir / "status.json").exists()
 
 
+def test_design_stops_after_start_and_names_the_snapshot_to_restore(char_dir):
+    sketch = save_sketch(char_dir)
+    assert status.prepare(char_dir, now=NOW)["next"] == "01-design"
+    status.start(char_dir, "01-design", now=NOW)
+    before = (char_dir / "status.json").read_bytes()
+    sketch.unlink()
+    out = status.prepare(char_dir, now=NOW)
+    assert out["next"] is None
+    assert "sketchRefSha256" in out["stop"] and "sketch-ref.png" in out["stop"]
+    assert "요청을 다시 저장" not in out["stop"]
+    assert (char_dir / "status.json").read_bytes() == before
+
+
 def test_design_verifies_sketch_but_pixel_uses_only_selected_design(char_dir):
     sketch = save_sketch(char_dir)
     assert status.prepare(char_dir, now=NOW)["next"] == "01-design"

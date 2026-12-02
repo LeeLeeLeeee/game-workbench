@@ -3,8 +3,8 @@
 // step folders are the agent's and are only read here.
 import { PNG } from 'pngjs'
 import { createHash, randomBytes } from 'node:crypto'
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import {
   SKETCH_MAX_BYTES,
   SKETCH_REF_FILE,
@@ -31,6 +31,7 @@ import { readPaletteFile } from './palette'
 import { stickFigurePng } from './stickFigurePng'
 import type { MakeStore } from './ports'
 import { realInside, resolveInside, within } from '../infra/pathGuard'
+import { sha256 } from '../infra/jsonStore'
 
 export function makeDir(gamePath: string): string {
   return resolve(gamePath, 'art', 'make')
@@ -131,22 +132,44 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
         return null
       }
     },
-    writeSketchRef(char, png) {
-      const base = dir(char)
-      if (!realInside(base, gamePath)) throw new Error('내 그림 폴더는 게임 폴더 안에 있어야 합니다.')
-      const file = join(base, SKETCH_REF_FILE)
-      if (png === null) rmSync(file, { force: true })
-      else writePngAtomic(file, png)
-    },
     writeSkeleton(char, skeleton, ref, scale) {
       writeJsonAtomic(join(dir(char), 'skeleton.json'), skeleton)
       writeFileSync(join(dir(char), 'skeleton-ref.png'), stickFigurePng(ref, scale))
     },
     readManifest: (char) => readFile(join(dir(char), 'requests', 'manifest.json'), 'requests/manifest.json', parseManifest),
-    writeRequests(char, manifest, markdown) {
-      mkdirSync(join(dir(char), 'requests'), { recursive: true })
-      for (const [file, text] of Object.entries(markdown)) writeFileSync(join(dir(char), file), text, 'utf8')
-      writeJsonAtomic(join(dir(char), 'requests', 'manifest.json'), manifest)
+    writeRequests(char, manifest, markdown, sketch) {
+      const base = dir(char)
+      if (sketch !== undefined && !realInside(base, gamePath)) throw new Error('내 그림 폴더는 게임 폴더 안에 있어야 합니다.')
+      const requests = join(base, 'requests')
+      const manifestFile = join(requests, 'manifest.json')
+      mkdirSync(requests, { recursive: true })
+      for (const [file, text] of Object.entries(markdown)) writeFileSync(join(base, file), text, 'utf8')
+      if (sketch === undefined) {
+        writeJsonAtomic(manifestFile, manifest)
+        return
+      }
+
+      const file = join(base, SKETCH_REF_FILE)
+      const previous = lstatSync(file, { throwIfNoEntry: false })
+      if (previous && !previous.isFile() && !previous.isSymbolicLink()) throw new Error('내 그림 첨부 경로가 파일이 아닙니다.')
+      const backup = previous ? `${file}.${randomBytes(12).toString('hex')}.tmp` : null
+      // Keep the old attachment until the manifest commits, so rollback also works when the disk is full.
+      if (backup !== null) renameSync(file, backup)
+      let attached = false
+      try {
+        if (sketch !== null) {
+          writePngAtomic(file, sketch)
+          attached = true
+        }
+        writeJsonAtomic(manifestFile, manifest)
+      } catch (error) {
+        if (backup !== null) renameSync(backup, file)
+        else if (attached) rmSync(file, { force: true })
+        throw error
+      }
+      if (backup !== null) {
+        try { rmSync(backup) } catch (error) { console.warn('이전 내 그림 첨부를 지우지 못했습니다.', error) }
+      }
     },
     writeDirectionRefs(char, refs, scale) {
       for (const { file, ref } of refs) {
@@ -241,6 +264,12 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
     readImage(char, relPath) {
       const base = dir(char)
       const file = resolve(base, relPath)
+      if (dirname(file) === join(base, '.sketch')) {
+        const hash = basename(file, '.png')
+        if (!isSketchHash(hash) || file !== join(base, sketchPath(hash))) return null
+        const png = store.readSketch(char, hash)
+        return png !== null && sha256(png) === hash ? `data:image/png;base64,${png.toString('base64')}` : null
+      }
       if (!within(file, base, false) || !file.toLowerCase().endsWith('.png') || !existsSync(file)) return null
       if (!realInside(file, base)) return null
       return `data:image/png;base64,${readFileSync(file).toString('base64')}`

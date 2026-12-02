@@ -140,7 +140,11 @@ def verified_sketch(d, manifest, spec):
     if "sketchSha256" not in spec and "sketchRefSha256" not in manifest:
         return None
     digest = manifest.get("sketchRefSha256")
-    message = "내 그림 첨부가 없거나 내용이 바뀌었습니다. 앱에서 요청을 다시 저장하세요."
+    message = "내 그림 첨부가 없거나 내용이 바뀌었습니다. "
+    if (Path(d) / "status.json").exists():
+        message += "requests/manifest.json의 sketchRefSha256과 일치하는 PNG를 sketch-ref.png로 복원하세요."
+    else:
+        message += "앱에서 요청을 다시 저장하세요."
     if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or digest != spec.get("sketchSha256"):
         raise Stop(message)
     path = Path(d) / "sketch-ref.png"

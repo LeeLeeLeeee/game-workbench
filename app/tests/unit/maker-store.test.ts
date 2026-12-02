@@ -1,5 +1,5 @@
 // File MakeStore round trip in a temp game folder (architecture §4-1).
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
@@ -55,7 +55,9 @@ describe('file MakeStore', () => {
     expect(previewRequests(reopened, CHAR)?.sketchImage).toBe(image)
     const originalManifest = readFileSync(join(dir(), 'requests/manifest.json'))
     const source = join(dir(), sketchPath(digest))
-    writeFileSync(source, 'changed')
+    png.data[0] = 44
+    writeFileSync(source, PNG.sync.write(png))
+    expect(reopened.readImage(CHAR, sketchPath(digest))).toBeNull()
     expect(sendToAgent(store, CHAR, now)).toMatchObject({ ok: false, problems: [{ field: 'sketch' }] })
     expect(readFileSync(join(dir(), 'requests/manifest.json'))).toEqual(originalManifest)
     expect(existsSync(join(dir(), 'sketch-ref.png'))).toBe(false)
@@ -72,6 +74,39 @@ describe('file MakeStore', () => {
     expect(sendToAgent(store, CHAR, now).ok).toBe(true)
     expect(reopened.readManifest(CHAR)).not.toHaveProperty('sketchRefSha256')
     expect(existsSync(join(dir(), 'sketch-ref.png'))).toBe(false)
+  })
+
+  it.each([
+    ['clear', '01-design.md'], ['replace', '01-design.md'],
+    ['clear', 'manifest.json'], ['replace', 'manifest.json']
+  ])('keeps the previous attachment when saving to %s the sketch fails at %s', (edit, blocked) => {
+    const now = '2026-11-03T05:10:00.000Z'
+    const spec = fixture<CharacterSpecFile>('spec.json')
+    spec.criteria.palette.file = null
+    store.writeSpec(CHAR, spec)
+    const png = new PNG({ width: 1, height: 1 })
+    png.data.set([22, 50, 91, 255])
+    const bytes = PNG.sync.write(png)
+    const dataUrl = (image: Buffer) => 'data:image/png;base64,' + image.toString('base64')
+    expect(saveOptions(store, CHAR, { sketch: dataUrl(bytes) }).ok).toBe(true)
+    expect(sendToAgent(store, CHAR, now).ok).toBe(true)
+    const previous = store.readManifest(CHAR)
+
+    png.data[0] = 44
+    const replacement = PNG.sync.write(png)
+    expect(saveOptions(store, CHAR, { sketch: edit === 'clear' ? null : dataUrl(replacement) }).ok).toBe(true)
+    const file = join(dir(), 'requests', blocked)
+    renameSync(file, `${file}.previous`)
+    mkdirSync(file)
+    expect(sendToAgent(store, CHAR, now).ok).toBe(false)
+    rmSync(file, { recursive: true })
+    renameSync(`${file}.previous`, file)
+
+    expect(store.readManifest(CHAR)).toEqual(previous)
+    expect(store.readSketch(CHAR)).toEqual(bytes)
+    expect(sendToAgent(store, CHAR, now).ok).toBe(true)
+    expect(store.readSketch(CHAR)).toEqual(edit === 'clear' ? null : replacement)
+    expect(readdirSync(dir()).filter((name) => name.startsWith('sketch-ref.png.'))).toEqual([])
   })
 
   it('refuses invalid, oversized or blank drawings and locks a started character', () => {
@@ -115,6 +150,9 @@ describe('file MakeStore', () => {
     const snapshot = join(dir(), 'sketch-ref.png')
     writeFileSync(snapshot, 'changed')
     expect(getMake(store, CHAR, now)?.touchReview).not.toHaveProperty('sketchImage')
+    expect(previewRequests(store, CHAR)?.problems).toEqual([
+      expect.objectContaining({ field: 'sketch', message: expect.stringContaining('sketchRefSha256') })
+    ])
     rmSync(snapshot)
     expect(getMake(store, CHAR, now)?.touchReview).not.toHaveProperty('sketchImage')
   })

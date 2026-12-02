@@ -194,9 +194,12 @@ export function frameLine(spec: SpecFile, what: string): string {
 export function variantsLines(spec: SpecFile, what: string, grid = spec.criteria.grid): string[] {
   const canvas = variantCanvas(grid)
   const n = Math.max(1, canvas.magnification)
+  const variations = 'sketchSha256' in spec && spec.sketchSha256 !== undefined
+    ? `Vary only secondary decoration or shading, keeping the same subject, pose, scale, view, recognizable silhouette, colour placement and required features in all ${SHEET_VARIANTS} designs.`
+    : `All ${SHEET_VARIANTS} share the subject, pose, scale, view and palette; vary the design itself (proportions, shapes, materials, details) so they are clearly different choices.`
   return [
     `Create ONE pixel-art concept sheet: ${SHEET_VARIANTS} different design variants of the same ${kindOf(spec)} ${what}, side by side in ${SHEET_VARIANTS} equal columns of a ${canvas.width}x${canvas.height} px canvas (about ${Math.floor(canvas.width / SHEET_VARIANTS)} px per column), separated by wide transparent gaps; no variant touches another or the canvas edge. Each variant is a pixel-art frame of about ${grid.cols}x${grid.rows} logical pixels drawn at about ${n}x nearest-neighbor magnification: every logical pixel one solid square block of one flat colour, no anti-aliasing, gradients, blur or grid lines. Truly transparent background, no scene, no shadow, no text, labels, numbers or watermark.`,
-    `DRAFTS: these are concept drafts to choose from; the chosen one is redrawn at its final size by a pixel artist, so keep the shapes bold, simple and readable rather than detailed. All ${SHEET_VARIANTS} share the subject, pose, scale, view and palette; vary the design itself (proportions, shapes, materials, details) so they are clearly different choices.`
+    `DRAFTS: these are concept drafts to choose from; the chosen one is redrawn at its final size by a pixel artist, so keep the shapes bold, simple and readable rather than detailed. ${variations}`
   ]
 }
 
@@ -271,8 +274,7 @@ export function designPrompt(spec: CharacterSpec, skeleton: SideSkeleton, camera
     ...(spec.sketchSha256 === undefined ? styleRefLine(spec) : []),
     ...poseLines,
     ...(spec.sketchSha256 === undefined ? [] : [
-      'SHAPE REFERENCE: Image 2 is sketch-ref.png, drawn by the user. Preserve its recognizable silhouette, clothing, equipment, colour placement and required details. Fit those features to the pose, joint positions, proportions, camera and ground line in Image 1. Leave out the sketch background, scribbles and guide marks.',
-      'VARIANTS: keep the same pose, recognizable silhouette, colour placement and required features in all three designs. Vary only secondary decoration or shading. If an earlier candidate is attached after Image 2, use it for continuity in details the sketch does not specify.'
+      'SHAPE REFERENCE: Image 2 is sketch-ref.png, drawn by the user. Preserve its recognizable silhouette, clothing, equipment, colour placement and required details. Fit those features to the pose, joint positions, proportions, camera and ground line in Image 1. Leave out the sketch background, scribbles and guide marks. If an earlier candidate is attached after Image 2, use it for continuity in details the sketch does not specify.'
     ]),
     ...(spec.sketchSha256 === undefined ? [] : styleRefLine(spec)),
     `SIZE: each variant is about ${quarter?.bounds[3] ?? feet.tall} logical pixels tall, including its contour, all at the same scale.`,
@@ -305,7 +307,9 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
       return [
         '## 할 일',
         '',
-        `${character} ${view}인 같은 캐릭터의 서로 다른 안 ${SHEET_VARIANTS}개를 한 장에 나란히 받습니다. 디자인은 형태·비율·실루엣·색 배치·꼭 남길 디테일을 고르는 초안이며, 크기와 픽셀 디테일은 02–04에서 만듭니다.`,
+        spec.sketchSha256 === undefined
+          ? `${character} ${view}인 같은 캐릭터의 서로 다른 안 ${SHEET_VARIANTS}개를 한 장에 나란히 받습니다. 디자인은 형태·비율·실루엣·색 배치·꼭 남길 디테일을 고르는 초안이며, 크기와 픽셀 디테일은 02–04에서 만듭니다.`
+          : `${character} ${view}인 같은 캐릭터의 안 ${SHEET_VARIANTS}개를 한 장에 나란히 받습니다. 스케치의 외곽·색 배치·특징을 유지하고 장식이나 명암만 달리합니다. 크기와 픽셀 디테일은 02–04에서 만듭니다.`,
         '',
         '1. 아래 프롬프트 전체를 `01-design/sheet-v1.prompt.txt`에 저장합니다. 다시 요청한 이유는 `tools/make/steps/01-design.md`에 따라 덧붙입니다.',
         spec.sketchSha256 === undefined

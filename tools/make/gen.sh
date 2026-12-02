@@ -75,6 +75,14 @@ else
   for r in "$@"; do refs+=("${r:A}"); done
   if [[ $step == 01-design && $kind != wall && -f "$char_dir/style-ref.png" && ${refs[(Ie)$char_dir/style-ref.png]} -eq 0 ]]; then refs+=("$char_dir/style-ref.png"); fi
 fi
+if [[ $step == 01-design ]]; then
+  for r in "$@"; do
+    if [[ ! -f $r ]]; then
+      echo "참조 그림 파일이 없습니다. 경로를 확인하세요. $r" >&2
+      exit 1
+    fi
+  done
+fi
 mkdir -p "$out"
 cd "$out" || exit 1
 if [[ ! -f $name.prompt.txt ]]; then

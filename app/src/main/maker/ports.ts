@@ -12,8 +12,8 @@ export interface MakeAssetRepo {
   /** sha256 of spec.json as written (manifest specSha256; the agent compares it before it starts). */
   specSha256(char: string): string
   readManifest(char: string): ManifestFile | null
-  /** markdown: file relative to the character folder (`requests/01-design.md`) → text. The manifest is written last. */
-  writeRequests(char: string, manifest: ManifestFile, markdown: Record<string, string>): void
+  /** Write the manifest after the request text and sketch. A null sketch clears the attachment. */
+  writeRequests(char: string, manifest: ManifestFile, markdown: Record<string, string>, sketch?: Buffer | null): void
   readStatus(char: string): StatusFile | null
   /** Empty when missing. */
   readDecisions(char: string): DecisionsFile
@@ -31,7 +31,6 @@ export interface MakeMediaPort {
   writeSketch(char: string, sha256: string, png: Buffer): void
   /** Reads the saved request attachment when no draft hash is supplied. */
   readSketch(char: string, draftHash?: string): Buffer | null
-  writeSketchRef(char: string, png: Buffer | null): void
   /** skeleton.json and skeleton-ref.png, the stick figure magnified `scale` times. */
   writeSkeleton(char: string, skeleton: SkeletonFile, ref: ReferenceFigure, scale: number): void
   /** Guide pictures (prop-ref.png, tileset-ref.png): file relative to the asset folder, magnified `scale` times. */
