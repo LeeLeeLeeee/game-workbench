@@ -10,18 +10,45 @@ export function TilesetMaterialInput({ id, label, description, side, onChange }:
   id: string; label?: string; description: string; side: 'upper' | 'lower'; onChange: (description: string) => void
 }) {
   const [overflow, setOverflow] = useState(0)
+  const [composingValue, setComposingValue] = useState<string | null>(null)
+  const composition = useRef<{ value: string; start: number; end: number } | null>(null)
   const hintId = `${id}-hint`
+  const commit = (input: HTMLInputElement, value: string, caret: number) => {
+    const next = limitTilesetMaterialDescription(value, caret)
+    if (input.value !== next.value || next.overflow > 0) {
+      input.value = next.value
+      input.setSelectionRange(next.caret, next.caret)
+    }
+    setOverflow(next.overflow)
+    if (next.value !== description) onChange(next.value)
+  }
   return <>
-    <input id={id} aria-label={label} aria-describedby={hintId} className="input" value={description}
-      placeholder={side === 'upper' ? '예: 작은 잎이 빽빽한 초록 풀' : '예: 따뜻한 갈색 흙'} onChange={(event) => {
+    <input id={id} aria-label={label} aria-describedby={hintId} className="input" value={composingValue ?? description}
+      placeholder={side === 'upper' ? '예: 작은 잎이 빽빽한 초록 풀' : '예: 따뜻한 갈색 흙'}
+      onCompositionStart={(event) => {
         const input = event.currentTarget
-        const next = limitTilesetMaterialDescription(input.value, input.selectionEnd ?? input.value.length)
-        if (next.overflow > 0) {
-          input.value = next.value
-          input.setSelectionRange(next.caret, next.caret)
+        const start = input.selectionStart ?? input.value.length
+        composition.current = { value: input.value, start, end: input.selectionEnd ?? start }
+        setComposingValue(input.value)
+        setOverflow(0)
+      }}
+      onCompositionEnd={(event) => {
+        const original = composition.current
+        if (!original) return
+        composition.current = null
+        setComposingValue(null)
+        // The IME can put its caret inside the composing text. Budget against the selection it replaced.
+        const { value, start, end } = original
+        const text = event.data
+        commit(event.currentTarget, text ? value.slice(0, start) + text + value.slice(end) : value, start + text.length)
+      }}
+      onChange={(event) => {
+        const input = event.currentTarget
+        if (composition.current) {
+          setComposingValue(input.value)
+          return
         }
-        setOverflow(next.overflow)
-        if (next.value !== description) onChange(next.value)
+        commit(input, input.value, input.selectionEnd ?? input.value.length)
       }} />
     <span id={hintId} className="caption">
       {tilesetMaterialDescriptionRemaining(description)}자 남음

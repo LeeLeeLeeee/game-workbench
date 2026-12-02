@@ -3881,3 +3881,67 @@ test('quarter-view characters preview a limbless body and save a request without
   expect(manifest.view).toBe('quarter')
   expect(manifest.steps.map((step) => step.id)).toEqual(['01-design', '02-pixel', '03-clean', '04-touch'])
 })
+
+test.describe('Wave 14 타일셋 재질 입력', () => {
+  test('한글 조합을 유지하고 확정할 때 원래 선택 범위로 200자를 맞춘다', async () => {
+    writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'side', tileSize: 32 }))
+    await newAsset('타일셋')
+    const form = await describeAsset('타일셋', 'ime_terrain', '풀과 흙의 경계.')
+    const cdp = await page.context().newCDPSession(page)
+    const edit = async (field: Locator, value: string, start: number, end = start) => {
+      await field.fill(value)
+      await field.evaluate((input: HTMLInputElement, [from, to]) => input.setSelectionRange(from, to), [start, end])
+    }
+    const compose = async (text: string, caret: number) => {
+      await cdp.send('Input.imeSetComposition', { text, selectionStart: caret, selectionEnd: caret })
+    }
+    const original = '가'.repeat(199) + '끝'
+    const initial = form.getByRole('textbox', { name: '위 재질 설명', exact: true })
+    for (const start of [4, 0]) {
+      await edit(initial, original, start)
+      for (const syllable of ['ㅎ', '하', '한']) {
+        await compose(syllable, 0)
+        await expect(initial).toHaveValue(original.slice(0, start) + syllable + original.slice(start))
+        await expect(initial).toHaveJSProperty('selectionStart', start)
+        await expect(initial).toHaveAccessibleDescription('0자 남음')
+      }
+      await cdp.send('Input.insertText', { text: '한' })
+      await expect(initial).toHaveValue(original)
+      await expect(initial).toHaveJSProperty('selectionStart', start)
+      await expect(initial).toHaveAccessibleDescription(/0자 남음.*넘친 1자는 입력되지 않았습니다/)
+    }
+    const partial = '가'.repeat(198) + '끝'
+    const updated = '가'.repeat(198) + '한끝'
+    await edit(initial, partial, 198)
+    await compose('한그', 2)
+    await expect(initial).toHaveValue('가'.repeat(198) + '한그끝')
+    await expect(initial).toHaveAccessibleDescription('1자 남음')
+    await cdp.send('Input.insertText', { text: '한글' })
+    await expect(initial).toHaveValue(updated)
+    await expect(initial).toHaveAccessibleDescription(/0자 남음.*넘친 1자는 입력되지 않았습니다/)
+    await edit(initial, original, 4, 5)
+    await compose('하', 1)
+    await compose('', 0)
+    await expect(initial).toHaveValue(original)
+    await expect(initial).toHaveAccessibleDescription('0자 남음')
+    await form.getByRole('textbox', { name: '아래 재질 설명', exact: true }).fill('갈색 흙')
+    await saveDraft('ime_terrain')
+
+    const setup = page.getByRole('region', { name: '타일셋 구성', exact: true })
+    const saved = setup.getByLabel('위 재질 설명', { exact: true })
+    await expect(saved).toHaveValue(original)
+    // Replacing one selected character gives the same capacity as inserting into a 199-character description.
+    await edit(saved, original, 198, 199)
+    await compose('한그', 2)
+    await expect(saved).toHaveValue('가'.repeat(198) + '한그끝')
+    await expect(saved).toHaveJSProperty('selectionStart', 200)
+    await expect(saved).toHaveAccessibleDescription('0자 남음')
+    await cdp.send('Input.insertText', { text: '한글' })
+    await expect(saved).toHaveValue(updated)
+    await expect(saved).toHaveJSProperty('selectionStart', 199)
+    await expect(saved).toHaveAccessibleDescription(/0자 남음.*넘친 1자는 입력되지 않았습니다/)
+    const specPath = join(game, 'art/make/ime_terrain/spec.json')
+    await expect.poll(() => (JSON.parse(readFileSync(specPath, 'utf8')) as TilesetSpecFile).tileset.upper)
+      .toEqual({ source: 'words', description: updated })
+  })
+})

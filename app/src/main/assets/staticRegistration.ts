@@ -9,7 +9,7 @@ import { readMapCompatibility } from '../maker/mapCompatibility'
 import { isMapPictureFile, readRoomMapOutput, mapRegistrationVersionProblem, unsupportedMapVersion, withV1MapDefaults, type EditableMap, type MapSettings } from '../../shared/maker/map'
 import { mapHeight } from '../../shared/maker/roomHeight'
 import { isMaterialSettings, readMaterialOutput } from '../../shared/maker/material'
-import { isCollisionBox, isPropFix, propCanvas, propFixProblem, propPoint, type FinishedPropSettings } from '../../shared/maker/prop'
+import { isCollisionBox, isPropFix, isPropLightRadius, propCanvas, propFixProblem, propPoint, type FinishedPropSettings } from '../../shared/maker/prop'
 import lightRules from '../../shared/maker/roomLightRules.json'
 import { readTilesetOutput } from '../../shared/maker/tileset'
 import { wallOutputSizes } from '../../shared/maker/wall'
@@ -584,8 +584,8 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       if (typeof light.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(light.color)) {
         return fail(`빛의 색은 ${lightValue(light.color)}입니다. #RRGGBB 형식으로 적어 주세요.`)
       }
-      if (typeof light.radius !== 'number' || !Number.isFinite(light.radius) || light.radius <= 0) {
-        return fail(`빛의 반경은 ${lightValue(light.radius)}입니다. 0보다 커야 합니다.`)
+      if (!isPropLightRadius(light.radius)) {
+        return fail(`빛의 반경은 ${lightValue(light.radius)}입니다. 0보다 크고 ${Number.MAX_SAFE_INTEGER} 이하여야 합니다.`)
       }
       const { width, height } = readImage(publishedBytes(spriteName), dir + '/' + spriteName)
       const problem = lightPositionProblem(light.at, width, height)

@@ -46,13 +46,13 @@ export type FinishedPropSettings = Omit<PropSettings, 'light'> & { light?: PropG
 const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 export const propPoint = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 && v.every(Number.isInteger)
 export const isCollisionBox = (v: unknown): v is CollisionBox => object(v) && ['x', 'y', 'width', 'height'].every((k) => Number.isInteger(v[k])) && Object.keys(v).length === 4
-const isLightRadius = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
+export const isPropLightRadius = (v: unknown): v is number => typeof v === 'number' && v > 0 && v <= Number.MAX_SAFE_INTEGER
 const isPresetRange = (v: unknown): v is PropLightRange => PROP_LIGHT_RANGES.some((range) => range === v)
 const isPropGlowSettings = (v: unknown): v is PropGlowSettings => object(v) && Object.keys(v).length === 2 &&
-  PROP_LIGHT_COLORS.some((color) => color === v.color) && (isPresetRange(v.range) || isLightRadius(v.range))
+  PROP_LIGHT_COLORS.some((color) => color === v.color) && (isPresetRange(v.range) || isPropLightRadius(v.range))
 const isPropLightSettings = (v: unknown): v is PropLightSettings => isPropGlowSettings(v) && isPresetRange(v.range)
 export const isPropLight = (v: unknown): v is PropLight => object(v) && typeof v.color === 'string' && /^#[0-9a-f]{6}$/i.test(v.color) &&
-  isLightRadius(v.radius) && propPoint(v.at)
+  isPropLightRadius(v.radius) && propPoint(v.at)
 export const isPropSettings = (v: unknown): v is PropSettings => object(v) && (v.light === undefined || isPropLightSettings(v.light)) && propPoint(v.footprint) && v.footprint.every((n) => n >= 1 && n <= 8) && validTileSize(v.tileSize) && typeof v.heightAllowance === 'number' && Number.isInteger(v.heightAllowance) && v.heightAllowance >= 0 && v.heightAllowance <= 8 && typeof v.shadow === 'boolean' && (v.exitFrame === undefined || (v.exitFrame === true && v.footprint.every((n) => n === 1))) && (v.view === undefined || CAMERA_VIEW_IDS.some((view) => view === v.view))
 export const isPropFix = (v: unknown): v is PropFix => object(v) && Object.keys(v).length > 0 && Object.keys(v).every((k) => k === 'anchor' || k === 'collision' || k === 'light' || k === 'glow') && (v.anchor === undefined || propPoint(v.anchor)) && (v.collision === undefined || isCollisionBox(v.collision)) && (v.light === undefined || propPoint(v.light)) && (v.glow === undefined || v.glow === null || isPropGlowSettings(v.glow))
 

@@ -11,7 +11,7 @@ import { confirmGate, createAsset, getGameMake, getMake, previewRequests, reques
 import { emptyDecisions, parseDecisions, parseGameMake, parseManifest, parseSpec, parseStatus, type FixEdits, type PropSpecFile, type StatusFile, type StepRecord } from '../../src/shared/maker/files'
 import { mergeJob } from '../../src/shared/maker/job'
 import { ASSET_KINDS, DEFAULT_TILE_SIZE, type CameraView } from '../../src/shared/maker/kinds'
-import { defaultPropPlacement, finishedPropSettings, isPropFix, isPropSettings, propCanvas, propDiamond, propFixProblem, propReference, type PropSettings } from '../../src/shared/maker/prop'
+import { defaultPropPlacement, finishedPropSettings, isPropFix, isPropLight, isPropSettings, propCanvas, propDiamond, propFixProblem, propReference, type PropSettings } from '../../src/shared/maker/prop'
 import { buildManifest, buildRequests, imageRequestTooLarge, magnification, propDesignPrompt } from '../../src/shared/maker/requests'
 import { newSpec, replaceProp, sendProblems, setCriteria } from '../../src/shared/maker/spec'
 import { currentStage, failureRedoStep, makerStages } from '../../src/shared/maker/stages'
@@ -395,4 +395,35 @@ print(json.dumps([prop_light(d['edits']['glow'], [1, 2]) for d in decisions['dec
     { color: '#ffffff', radius: 64, at: [1, 2] },
     { color: '#ffc773', radius: 75, at: [1, 2] }
   ])
+})
+
+it('accepts the same custom radius in both languages up to the largest safe JSON integer', () => {
+  const cases = [
+    ['75.5', true],
+    ['9007199254740991', true],
+    ['9007199254740992', false],
+    ['9007199254740993', false],
+    ['1' + '0'.repeat(309), false],
+    ['0', false],
+    ['-1', false],
+    ['true', false],
+    ['null', false]
+  ] as const
+  const input = `[${cases.map(([radius]) => radius).join(',')}]`
+  const radii = JSON.parse(input) as unknown[]
+  const python = spawnSync('python3', ['-c', `
+import json, sys
+from prop_geometry import valid_light, valid_light_settings
+print(json.dumps([
+    [valid_light({'color': '#ffffff', 'radius': r, 'at': [1, 2]}),
+     valid_light_settings({'color': 'white', 'range': r}, allow_custom_range=True)]
+    for r in json.load(sys.stdin)
+]))
+`], { input, cwd: join(__dirname, '../../../tools/make'), encoding: 'utf8' })
+  expect(python.status, python.stderr).toBe(0)
+  expect(JSON.parse(python.stdout)).toEqual(cases.map(([, valid]) => [valid, valid]))
+  for (const [i, [raw, valid]] of cases.entries()) {
+    expect(isPropLight({ color: '#ffffff', radius: radii[i], at: [1, 2] }), raw).toBe(valid)
+    expect(isPropFix({ glow: { color: 'white', range: radii[i] } }), raw).toBe(valid)
+  }
 })

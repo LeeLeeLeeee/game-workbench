@@ -13,7 +13,7 @@ from pathlib import Path
 import status
 from kinds.finalize import aseprite_check, begin, final_picture, picture_checks, review_sheets, save_checks_and_finish
 from pixel import prop_fits_check
-from prop_geometry import default_light_at, default_placement, prop_light, valid_anchor, valid_collision, valid_light
+from prop_geometry import default_light_at, default_placement, prop_light, valid_anchor, valid_collision, valid_light, valid_light_settings
 from prop_preview import collision_hint, tile_sheet
 
 STEP = "05-prop"
@@ -41,11 +41,15 @@ def run(d, anchor=None, collision=None):
         light_at = owned.pop("light", None)
         if isinstance(source, dict) and source.get("savedLight") == "app" and "savedLight" in fix:
             saved = {"light": fix["savedLight"]}
-        if "glow" in owned and "light" not in saved:
-            # The finishing screen turned the light on, off or changed it; the request's setting no longer applies.
+        if "glow" in owned:
             glow = owned.pop("glow")
-            settings = {**{k: v for k, v in settings.items() if k != "light"}, **({"light": glow} if glow else {})}
-        owned.pop("glow", None)
+            if glow is not None and not valid_light_settings(glow, allow_custom_range=True):
+                return save_checks_and_finish(d, STEP, [
+                    {"id": "glow", "ok": False, "detail": "05-prop/placement.json의 빛 설정을 확인하세요."},
+                ], [])
+            if "light" not in saved:
+                # The finishing screen changed the light; the request's setting no longer applies.
+                settings = {**{k: v for k, v in settings.items() if k != "light"}, **({"light": glow} if glow is not None else {})}
         placement.update(owned)
         if owned or light_at is not None:
             print("앱에서 보낸 항목만 우선 적용합니다: " + ", ".join([*owned, *(["light"] if light_at is not None else []),

@@ -1,7 +1,7 @@
 """Prop settings and canvas-edge coordinates, shared by status validation and final export."""
 import json
 import re
-from math import ceil, isfinite
+from math import ceil
 from pathlib import Path
 
 LIGHT_RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/maker/roomLightRules.json").read_text(encoding="utf-8"))
@@ -31,7 +31,7 @@ def valid_light_settings(light, *, allow_custom_range=False):
 
 
 def valid_light_radius(radius):
-    return (type(radius) is int or type(radius) is float and isfinite(radius)) and radius > 0
+    return type(radius) in (int, float) and 0 < radius <= 9_007_199_254_740_991  # JavaScript's Number.MAX_SAFE_INTEGER
 
 
 def valid_light(light):
