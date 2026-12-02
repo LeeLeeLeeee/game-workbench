@@ -10,7 +10,7 @@ import { duplicateExitCells, isMapFix, isMapSettings, isRoomSize, mapCanvas, map
 import type { RoomResizeReceipt } from '../../shared/maker/roomResize'
 import type { Point } from '../../shared/maker/projection'
 import { MAX_RESOLUTION } from '../../shared/display'
-import { addonApi, supportsOutsideFloor } from '../gym/playAddon'
+import { addonApi, PICTURE_API, supportsOutsideFloor, supportsRoomPictures } from '../gym/playAddon'
 import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
 import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
@@ -19,7 +19,7 @@ import { registeredRoomGround, renderRoomGround, type RoomImage } from '../../sh
 import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { readAssetInfo } from '../assets/layout'
-import { PICTURE_API, pictureLoaderApi, pictureLoaderOldMessage, readRoomPicture, roomPictureAddonOutdated, roomPictureLoader } from '../assets/mapPictures'
+import { pictureLoaderOldMessage, readRoomPicture, roomPictureAddonOutdated, roomPictureLoader } from '../assets/mapPictures'
 import { registrationBytes, registrationHash, registrationPath } from '../assets/registrationOutput'
 import { readRegistration, registrationRecordPath } from '../assets/registrationState'
 import { withRegistrationLock } from '../assets/registrationTransaction'
@@ -1455,7 +1455,7 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
       const ground = original ?? renderRoomGround(room.settings, map, sets).image
       const loader = readFileSync(join(scripts, 'map.gd'))
       const loaderText = loader.toString('utf8')
-      if (map.pictures?.length && pictureLoaderApi(loaderText) < PICTURE_API) throw new Error(pictureLoaderOldMessage)
+      if (map.pictures?.length && !supportsRoomPictures(loaderText)) throw new Error(pictureLoaderOldMessage)
       const pictures = (map.pictures ?? []).map(({ file, id }) => {
         const bytes = registrationBytes(game, files.sourcePicture(file))
         if (!bytes || sha256(bytes) !== room.pictures?.[id]?.hash) throw new Error(`방 그림을 읽을 수 없습니다: ${file}`)

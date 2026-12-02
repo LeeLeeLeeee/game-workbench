@@ -1,13 +1,11 @@
 import { PNG } from 'pngjs'
 import { DISPLAY_EDGE } from '../../shared/display'
-import { addonApi } from '../gym/playAddon'
+import { supportsRoomPictures } from '../gym/playAddon'
 import { sha256 } from '../infra/jsonStore'
 import { registrationBytes } from './registrationOutput'
 
 const magic = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
-export const PICTURE_API = 1
 export const pictureLoaderOldMessage = '게임의 Godot 애드온이 방 그림을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
-export const pictureLoaderApi = (text: string): number => addonApi(text, 'PICTURE_API')
 export const roomPictureLoader = 'addons/workbench_play/map.gd'
 
 export function readRoomPicture(bytes: Buffer | null | undefined, path: string) {
@@ -27,6 +25,6 @@ export function readRoomPicture(bytes: Buffer | null | undefined, path: string) 
 }
 
 export function roomPictureAddonOutdated(game: string): boolean {
-  try { return pictureLoaderApi(registrationBytes(game, roomPictureLoader)?.toString('utf8') ?? '') < PICTURE_API }
+  try { return !supportsRoomPictures(registrationBytes(game, roomPictureLoader)?.toString('utf8') ?? '') }
   catch { return true }
 }

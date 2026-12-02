@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
-import { baseWalkTerrain, duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapRegistrationVersionProblem, mapLine, mapTerrainName, mapTileHeight, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
+import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapRegistrationVersionProblem, mapLine, mapTerrainName, mapTileHeight, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
@@ -50,6 +50,7 @@ function roomGroundPixel(map: RoomPlacement, cell: Point, ground: Point): Point 
   return [Math.round(x), Math.round(y)]
 }
 type EditTask = { placement: RoomPlacement; confirm: boolean }
+type HistoryEntry = { placement: RoomPlacement; keptPropCount: number }
 type SaveFailure = { message: string; draft: string }
 
 const roomSaves = new Set<Promise<void>>()
@@ -391,7 +392,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [recovering, setRecovering] = useState(false)
   const [unreadableDraft, setUnreadableDraft] = useState('')
   const [session] = useState(() => crypto.randomUUID())
-  const history = useRef<{ undo: RoomPlacement[]; redo: RoomPlacement[] }>({ undo: [], redo: [] })
+  const history = useRef<{ undo: HistoryEntry[]; redo: HistoryEntry[] }>({ undo: [], redo: [] })
   const confirmedPass = useRef(initial.placement.passCheck ? null : initial.placement.pass)
   const stroke = useRef<{ pointer: number; point: Point | null; screen: Point; remembered: boolean } | null>(null)
   const latest = useRef(initial.placement)
@@ -468,7 +469,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
   }
 
-  function edit(placement: RoomPlacement, confirm = false, onAccept?: () => void): boolean {
+  function edit(placement: RoomPlacement, confirm = false, onAccept?: () => void, propsKept = 0): boolean {
     const queue = save.current
     if (queue.blocked || duplicateExitCells(placement.exits).length) return false
     const current = latest.current
@@ -497,7 +498,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setSceneFailure(false)
     setHeightNotice('')
     setNotice('')
-    setKeptPropCount(0)
+    setKeptPropCount(propsKept)
     const { pending } = queue
     // The newest snapshot includes the preceding brush updates. Keep confirmation as its own write.
     if (!confirm && pending.length > 0 && !pending.at(-1)?.confirm) pending.pop()
@@ -523,13 +524,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
 
   function remember() {
-    history.current.undo = [...history.current.undo.slice(-39), latest.current]
+    history.current.undo = [...history.current.undo.slice(-39), { placement: latest.current, keptPropCount }]
     history.current.redo = []
   }
   function undoOrRedo(direction: 'undo' | 'redo') {
     const next = history.current[direction].at(-1)
     if (!next) return
-    const { passCheck: _passCheck, ...previous } = next
+    const { passCheck: _passCheck, ...previous } = next.placement
     const current = latest.current
     const checksPass = !!current.passCheck || current.size.join() !== previous.size.join()
     const confirmed = confirmedPass.current
@@ -537,18 +538,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       previous.pass.every((row, index) => row === confirmed[index])
     edit(checksPass && !restore ? { ...previous, passCheck: 'needed' } : previous, restore, () => {
       history.current[direction].pop()
-      history.current[direction === 'undo' ? 'redo' : 'undo'].push(latest.current)
+      history.current[direction === 'undo' ? 'redo' : 'undo'].push({ placement: current, keptPropCount })
       setItem(null)
       setExitIndex(null)
       setExitMode('select')
       setDirectionCell(null)
       setKeyboardCell(null)
       setHover(null)
-    })
+    }, next.keptPropCount)
   }
 
   function changeRoomSize(placement: RoomPlacement, propsKept: number) {
-    const accepted = edit(placement, false, () => {
+    return edit(placement, false, () => {
       if (!latest.current.passCheck) confirmedPass.current = latest.current.pass
       remember()
       setItem(null)
@@ -559,9 +560,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setHover(null)
       setTarget(null)
       setActivePicture(null)
-    })
-    if (accepted) setKeptPropCount(propsKept)
-    return accepted
+    }, propsKept)
   }
 
   function wallOccupancy(current: RoomPlacement, skipped: Set<string>) {
@@ -1319,29 +1318,34 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
 
   const needsPassCheck = !!map.passCheck
+  const needsFooting = map.view === 'side' && !map.pass.some((row) => /[#=]/u.test(row))
   const footing = useMemo(() => {
-    if (map.view !== 'side' || map.pass.some((row) => /[#=]/u.test(row))) return null
-    const y = map.size[1] - 1
-    const bottom = map.terrain[y]
+    if (!needsFooting) return null
+    const visible = new Set(map.terrains.filter(({ draw }) => draw !== false).map(({ id }) => id))
+    const y = map.terrain.findLastIndex((row) => row.some((id) => visible.has(id)))
+    if (y < 0) return null
+    const row = map.terrain[y]
+    const candidates = new Set(row.filter((id) => visible.has(id)))
+    if (candidates.size !== 1) return null
+    const index = map.terrains.findIndex(({ id }) => candidates.has(id))
+    const entry = map.terrains[index]
     const overridden = new Set(map.passEdits.filter((cell) => cell.y === y).map(({ x }) => x))
     for (const { cell: [x, row] } of map.exits) if (row === y) overridden.add(x)
     for (const prop of map.props) {
       if (prop.pass !== 'walk') continue
       const [width, height] = Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1]
-      if (prop.y + height <= y) continue
+      if (prop.y > y || prop.y + height <= y) continue
       for (let x = prop.x; x < prop.x + width; x++) overridden.add(x)
     }
-    const editableBottom = bottom.filter((_, x) => !overridden.has(x))
-    const defaults = map.terrains.filter(({ id }) => editableBottom.includes(id))
-    const suggested = baseWalkTerrain([editableBottom], defaults) ?? defaults.find(({ pass }) => pass === undefined)
-    const entry = suggested ?? map.terrains.find(({ id }) => id === bottom[0])
-    if (!entry) return null
-    return { id: entry.id, name: mapTerrainName(entry, map.terrains.indexOf(entry)), pass: passLabels[entry.pass ?? 'walk'], useDefault: !!suggested }
-  }, [map, footprints])
-  const footingWarning = footing
-    ? `발 디딜 곳이 없습니다. 바닥 지형 ‘${footing.name}’의 기본 통행은 ‘${footing.pass}’입니다. ${footing.useDefault
-      ? '이 값을 ‘막힘’이나 ‘발판’으로 바꾸세요.' : '통행에서 바닥 칸을 ‘막힘’이나 ‘발판’으로 칠하세요.'}`
-    : ''
+    const pass = entry.pass ?? 'walk'
+    const useDefault = pass === 'walk' && row.some((id, x) => id === entry.id && !overridden.has(x))
+    return { id: entry.id, name: mapTerrainName(entry, index), pass: passLabels[pass], useDefault }
+  }, [needsFooting, map, footprints])
+  const footingWarning = needsFooting ? [
+    '발 디딜 곳이 없습니다.',
+    footing ? `바닥 지형 ‘${footing.name}’의 기본 통행은 ‘${footing.pass}’입니다.` : '',
+    footing?.useDefault ? '이 값을 ‘막힘’이나 ‘발판’으로 바꾸세요.' : '통행에서 바닥 칸을 ‘막힘’이나 ‘발판’으로 칠하세요.'
+  ].filter(Boolean).join(' ') : ''
   const passNotice = footingWarning || reachability?.warning || (needsPassCheck ? '걸을 수 있는 칸을 확인하세요.' : '')
   const passHintId = useId()
   const stageHintId = useId()
@@ -1387,12 +1391,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       actions={<>{actions}<Button disabled={locked || saving} onClick={() => { setHeightNotice(''); setResizingRoom(true) }}>방 크기 바꾸기</Button>{registered && !actions && <Button disabled={locked || saving} onClick={() => setCreatingRoom(!creatingRoom)}>이 방으로 새 방</Button>}<div className="room-publish">
         {(passNotice || compatibilityNotice || materialIssues.length > 0) && <div className="room-publish-notes" tabIndex={0}>
           {passNotice && <p className="caption" id={passHintId}>{passNotice}</p>}
-          {footing && <Button variant="text" disabled={locked} onClick={() => {
-            chooseTool(footing.useDefault ? 'terrain' : 'pass')
-            if (footing.useDefault) setTerrain(footing.id)
+          {needsFooting && <Button variant="text" disabled={locked} onClick={() => {
+            chooseTool(footing?.useDefault ? 'terrain' : 'pass')
+            if (footing?.useDefault) setTerrain(footing.id)
             else setPass('block')
             setFocusFooting(true)
-          }}>{footing.useDefault ? '기본 통행 바꾸기' : '통행 붓 열기'}</Button>}
+          }}>{footing?.useDefault ? '기본 통행 바꾸기' : '통행 붓 열기'}</Button>}
           {reachability?.warning && <p className="caption">사선 무늬는 갈 수 없는 칸을 표시합니다.</p>}
           {compatibilityNotice && <p className="caption" id={compatibilityId}>{compatibilityNotice}</p>}
           {materialIssues.length > 0 && <div id={materialsId}>{materialIssues.map(({ name, message, pending }) =>

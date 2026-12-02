@@ -1315,6 +1315,31 @@ test('hides a side terrain in the editor, Godot review scene, and published grou
   await expect(room().getByRole('checkbox', { name: /그리지 않음/ })).toHaveCount(0)
 })
 
+test('skips hidden terrain when suggesting where to add side-room footing', async () => {
+  const name = 'side_hidden_footing'
+  createSideRoom(name)
+  const map = readPlacement(game, name)
+  map.terrain[6].fill('floor')
+  map.terrains = map.terrains.map((terrain) => terrain.id === 'air' ? { ...terrain, name: '하늘', draw: false } : terrain)
+  writeFileSync(placementPath(game, name), JSON.stringify(map))
+  await restart()
+  await card('make', name).click()
+
+  await expect(publish()).toHaveAccessibleDescription(/발 디딜 곳이 없습니다\. 바닥 지형 ‘바닥’의 기본 통행은 ‘걸음’입니다/)
+  await roomButton('기본 통행 바꾸기').click()
+  const passage = choose('바닥 기본 통행')
+  await expect(passage).toBeFocused()
+  await passage.selectOption('block')
+  await expect.poll(() => readPlacement(game, name).pass.slice(6)).toEqual(['########', '........'])
+
+  await passage.selectOption('walk')
+  await room().getByRole('checkbox', { name: '바닥 그리지 않음(게임 배경이 보임)', exact: true }).check()
+  await expect(publish()).toHaveAccessibleDescription('발 디딜 곳이 없습니다. 통행에서 바닥 칸을 ‘막힘’이나 ‘발판’으로 칠하세요.')
+  await expect(roomButton('기본 통행 바꾸기')).toHaveCount(0)
+  await roomButton('통행 붓 열기').click()
+  await expect(roomButton('막힘')).toBeFocused()
+})
+
 async function openWallRoom() {
   await list()
   await card('registered', wallRoom).click()
@@ -2776,8 +2801,17 @@ test('keeps a wide prop until it moves inside the new boundary', async () => {
   await dialog.getByText('지울 칸을 덮고 있는 프롭 1개도 남깁니다.', { exact: true }).click()
   await expect(dialog.getByText(/\(3, 2\)/)).toBeVisible()
   await dialog.getByRole('button', { name: '지우고 크기 바꾸기' }).click()
-  await expect(room().getByRole('status').filter({ hasText: '지워진 칸을 덮고 있던 프롭 1개도 남았습니다.' })).toBeVisible()
+  const kept = room().getByRole('status').filter({ hasText: '지워진 칸을 덮고 있던 프롭 1개도 남았습니다.' })
+  await expect(kept).toBeVisible()
   await expect.poll(placedProps).toEqual([[3, 2], [6, 2]])
+  await roomButton('되돌리기').click()
+  await expect(kept).toHaveCount(0)
+  await expect.poll(() => readPlacement(game, legacyRoom).size).toEqual([10, 12])
+  expect(placedProps()).toEqual([[3, 2], [8, 2]])
+  await roomButton('다시 하기').click()
+  await expect(kept).toBeVisible()
+  await expect.poll(() => readPlacement(game, legacyRoom).size).toEqual([8, 12])
+  expect(placedProps()).toEqual([[3, 2], [6, 2]])
 })
 
 test('refreshes the outside floor and flags an old Godot scene after updating the add-on', async () => {
@@ -2787,9 +2821,10 @@ test('refreshes the outside floor and flags an old Godot scene after updating th
   const loader = join(game, 'addons/workbench_play/map.gd')
   writeFileSync(loader, previous)
   await openLegacy()
-  const reasons = /방 그림, 쿼터뷰 방 밖 바닥을 게임에서 쓰려면 새 실행 애드온이 필요합니다/
+  const reasons = /쿼터뷰 방 밖 바닥을 게임에서 쓰려면 새 실행 애드온이 필요합니다/
   const warning = room().getByText(reasons)
   await expect(warning).toHaveCount(1)
+  await expect(warning).not.toContainText('방 그림')
   await expect(warning).toContainText('애드온을 바꾸면 앱과 게임에서 방 밖에 바닥 칸을 이어 그릴 수 있습니다.')
   await roomButton('통행').click()
   await expect(warning).toHaveCount(1)

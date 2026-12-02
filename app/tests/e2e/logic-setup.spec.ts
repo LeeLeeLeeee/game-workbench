@@ -81,7 +81,8 @@ test('step 02 says when the game add-on is older than the app and replaces it, n
   writeFileSync(join(addon, 'combat.gd'), readFileSync(join(addon, 'combat.gd'), 'utf8') + '\n# game change\n')
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(step).toContainText('애드온이 옛 판입니다: map.gd')
-  await expect(step).toContainText('방 그림을 게임에서 쓰려면 새 실행 애드온이 필요합니다.')
+  await expect(step).toContainText('옛 파일이 있으면 게임이 앱의 지금 애드온과 다르게 돌 수 있습니다.')
+  await expect(step).not.toContainText('방 그림')
   await expect(step).toContainText('게임에서 고친 파일 combat.gd, map.gd도 앱 것으로 덮습니다.')
   // The game saves another add-on file after the list was shown: nothing is replaced and the list shows it (astra P1-3).
   const check = join(addon, 'check.gd')
