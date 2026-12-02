@@ -279,3 +279,4 @@
 - agy P4-0 검토(틀린 곳 6, 빠진 것 6, 제안 4)에서 구현에 넣을 13건을 `brief-w12-P4-agy-picks.md`로 골라 codex-b-2에게. 독 구성은 사용자 선택대로 두고, 제안 5건은 followups로.
 - main e22b8adf(Wave 11 + Phase 3) 전체 시험: 단위 2377/0/5, Godot 9, E2E 280, Python 1009, 모두 통과(1152초).
 - 리드를 claude-a(t3k)로 바꿈(claude-b 주간 99%). 인계 `handover-lead-20261202.md`.
+- Phase 4 astra 리뷰 `reviews/W12-P4-review-astra.md`(P1 0, P2 5, P3 4)와 리드 실제 확인 `reviews/W12-P4-check.md`(확인 3/3 통과 · 막힘 0, 헷갈림 2, 다듬기 2). 고칠 9건을 `brief-w12-P4-fixes.md`로 codex-b-2에게, 4건은 followups로.
