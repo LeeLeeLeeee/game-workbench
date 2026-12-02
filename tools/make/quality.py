@@ -22,7 +22,7 @@ outline, and a map's colour table has no pixels of its own.
   foot apart) must match; one with fewer may be one off (the mice show 3 to 5 of 4: a far foot hides behind a near one,
   or a toe stands apart). In quarter view, each contact is checked at its projected depth. For spread feet, separate
   ends along the lower contour can also count as extra feet.
-- outlineClumps, strayPixels, nearColours carry the cells to look at (cells: [[x, y], …], the first CELLS_MAX).
+- outlineClumps, strayPixels, nearColours carry the total cellCount and the first CELLS_MAX locations (cells: [[x, y], …]).
 
 Thresholds calibrated on examples/sprite-lab (mouse, bat_cave, slime_lava, draft_cave_rock 04 base, knight idle):
 the mouse warns on clusters, the bat on outlineMix and valueRange, the rock on nothing.
@@ -320,6 +320,7 @@ def touch_checks(img, line, spec):
     for a, b, _ in near:
         ka, kb = int(a[1:], 16), int(b[1:], 16)
         rare |= k == (ka if (k == ka).sum() <= (k == kb).sum() else kb)
+    clump_count, stray_count = int(clumps.sum()), int(strays.sum())
     return [
         clusters_check(img),
         check("outlineMix", mix > OUTLINE_MIX_MAX,
@@ -327,12 +328,13 @@ def touch_checks(img, line, spec):
         check("valueRange", values is not None and values[1] - values[0] < VALUE_SPAN_MIN,
               f"밝기 폭 {values[0]:.2f}–{values[1]:.2f}" if values else "외곽선 밖 칸 없음"),
         check("thinParts", thin > THIN_MAX, f"한 칸 두께로 튀어나온 칸 {thin:.1%}"),
-        check("outlineClumps", int(clumps.sum()) > CLUMPS_MAX,
-              f"2×2 외곽선 덩어리 {int(clumps.sum())}곳 (cells = 덩어리 왼쪽 위 칸)" if line is not None else "외곽선 색 규칙 없음",
-              cells=cells_of(clumps)),
-        check("strayPixels", int(strays.sum()) > STRAYS_MAX, f"둘레 8칸과 색이 다른 칸 {int(strays.sum())}개", cells=cells_of(strays)),
+        check("outlineClumps", clump_count > CLUMPS_MAX,
+              f"2×2 외곽선 뭉침 {clump_count}곳" if line is not None else "외곽선 색 규칙 없음",
+              cellCount=clump_count, cells=cells_of(clumps)),
+        check("strayPixels", stray_count > STRAYS_MAX, f"둘레 8칸과 색이 다른 칸 {stray_count}개",
+              cellCount=stray_count, cells=cells_of(strays)),
         check("nearColours", bool(near),
-              "거의 같은 색 " + (", ".join(f"{a}·{b} (차이 {d})" for a, b, d in near) + " (cells = 둘 중 덜 쓴 색의 칸)" if near else "없음"),
-              cells=cells_of(rare)),
+              "비슷한 색 " + ", ".join(f"{a}·{b} (차이 {d})" for a, b, d in near) if near else "없음",
+              cellCount=int(rare.sum()), cells=cells_of(rare)),
         must_keep_check(img, spec),
     ]

@@ -348,10 +348,13 @@ test('04 shares a pixel grid across the wipe and centres only warnings with vali
   PNG.bitblt(base, wider, 0, 0, base.width, base.height, 0, 0)
   writeFileSync(join(dir, '04-touch/base.png'), PNG.sync.write(wider))
   status.steps['04-touch'].checks = [
-    { id: 'outlineClumps', ok: false, severity: 'warning', detail: '2×2 덩어리', cells: [[27, 13], [-2, 5], [wider.width - 1, 0]] },
-    { id: 'strayPixels', ok: false, severity: 'warning', detail: '외톨이 두 칸', cells: [[5, 9], [34, 22]] },
-    { id: 'nearColours', ok: false, severity: 'warning', detail: '좌표 없는 옛 기록' },
-    { id: 'outlineMix', ok: false, severity: 'warning', detail: '그림 전체 검사' }
+    { id: 'outlineClumps', ok: false, severity: 'warning', detail: '2×2 외곽선 덩어리 1곳 (cells = 덩어리 왼쪽 위 칸)', cells: [[27, 13], [-2, 5], [wider.width - 1, 0]] },
+    { id: 'strayPixels', ok: false, severity: 'warning', detail: '둘레 8칸과 색이 다른 칸 59개',
+      cells: Array.from({ length: 40 }, (_, i) => [5 + i % 10, 9 + Math.floor(i / 10)]) },
+    { id: 'nearColours', ok: false, severity: 'warning', detail: '비슷한 색 #545454·#555555 (차이 1)', cellCount: 72,
+      cells: Array.from({ length: 40 }, (_, i) => [10 + i % 10, 14 + Math.floor(i / 10)]) },
+    { id: 'outlineMix', ok: false, severity: 'warning', detail: '그림 전체 검사' },
+    { id: 'clusters', ok: false, severity: 'warning', detail: '색 덩어리 검사' }
   ]
   status.updatedAt = new Date().toISOString()
   writeFileSync(record, JSON.stringify(status))
@@ -380,7 +383,7 @@ test('04 shares a pixel grid across the wipe and centres only warnings with vali
   const before = compare.getByRole('img', { name: '변환 결과', exact: true })
   const after = compare.getByRole('img', { name: '손질한 픽셀 그림', exact: true })
   const warnings = page.getByRole('region', { name: '자동 검사 주의' })
-  const locatedWarning = warnings.getByRole('listitem').filter({ hasText: '2×2 덩어리' })
+  const locatedWarning = warnings.getByRole('listitem').filter({ hasText: '2×2 외곽선 뭉침 1곳' })
   await expect(compare).toHaveAttribute('aria-busy', 'true')
   await expect(stage).toBeVisible()
   const openingStage = await box(stage)
@@ -421,10 +424,17 @@ test('04 shares a pixel grid across the wipe and centres only warnings with vali
   await divider.press('ArrowRight')
   await expect(divider).toHaveAttribute('aria-valuenow', '27')
   const actual = compare.getByRole('button', { name: '실제 크기 (1배)', exact: true })
+  const handle = divider.locator('span')
   await actual.click()
-  expect((await geometry()).width).toBe(wider.width)
+  const actualImage = await geometry()
+  expect(actualImage.width).toBe(wider.width)
+  const actualHandle = await box(handle)
+  expect(actualHandle.y).toBeGreaterThan(actualImage.y + actualImage.height)
+  expect(area.y + area.height - actualHandle.y - actualHandle.height).toBeLessThanOrEqual(10)
   await actual.click()
   expect((await geometry()).width).toBe(initial.width)
+  const fitHandle = await box(handle)
+  expect(Math.abs(fitHandle.y + fitHandle.height / 2 - area.y - area.height / 2)).toBeLessThanOrEqual(1)
   const alternate = compare.getByRole('button', { name: '고른 디자인과 비교' })
   const beforePairChange = await box(after)
   await alternate.click()
@@ -435,10 +445,18 @@ test('04 shares a pixel grid across the wipe and centres only warnings with vali
   await expect(stage).toHaveAttribute('data-backdrop', 'light')
 
   await expect(warnings.getByText('그림 위치 없음')).toHaveCount(2)
-  await expect(warnings.getByRole('button')).toHaveCount(2)
+  await expect(warnings.getByText('59개 중 40칸 표시', { exact: true })).toBeVisible()
+  await expect(warnings.getByText('72개 중 40칸 표시', { exact: true })).toBeVisible()
+  await expect(warnings.getByText('비슷한 색 #545454·#555555 (차이 1)', { exact: true })).toBeVisible()
+  await expect(warnings.getByText(/cells\s*=/)).toHaveCount(0)
+  await expect(warnings.getByRole('button')).toHaveCount(3)
   await warnings.getByRole('button', { name: '외곽선 뭉침 위치 보기' }).click()
   const marks = compare.getByRole('img', { name: '경고 위치' }).locator('rect')
   await expect(marks).toHaveCount(1)
+  await expect(marks.first()).toHaveCSS('stroke', 'rgb(68, 38, 111)')
+  await page.getByRole('button', { name: '어두운 바탕' }).click()
+  await expect(marks.first()).toHaveCSS('stroke', 'rgb(255, 219, 113)')
+  await page.getByRole('button', { name: '밝은 바탕' }).click()
   const highlight = await box(marks.first())
   const centred = await box(stage)
   const aligned = await box(after)
@@ -447,11 +465,16 @@ test('04 shares a pixel grid across the wipe and centres only warnings with vali
   expect(coordinates).toEqual([aligned.x - centred.x + 27 * scale, aligned.y - centred.y + 13 * scale, 2 * scale, 2 * scale])
   expect(Math.abs(highlight.x + highlight.width / 2 - centred.x - centred.width / 2)).toBeLessThanOrEqual(1)
   expect(Math.abs(highlight.y + highlight.height / 2 - centred.y - centred.height / 2)).toBeLessThanOrEqual(1)
-  await warnings.getByRole('button', { name: '외톨이 칸 위치 보기' }).click()
-  await expect(marks).toHaveCount(2)
+  const strayWarning = warnings.getByRole('button', { name: '외톨이 칸 위치 보기' })
+  await strayWarning.click()
+  await expect(strayWarning).toHaveAttribute('aria-pressed', 'true')
+  await expect(marks).toHaveCount(40)
   await expect(marks.first()).toHaveAttribute('width', String(scale))
   await expect(stage).toBeInViewport({ ratio: 1 })
   await expect(warnings).toBeInViewport({ ratio: 1 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('pixel-touch-warning.png') })
+  await strayWarning.click()
+  await expect(strayWarning).toHaveAttribute('aria-pressed', 'false')
+  await expect(marks).toHaveCount(0)
 })

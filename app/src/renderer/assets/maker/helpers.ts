@@ -249,6 +249,13 @@ const CHECK_NOTES: Readonly<Record<string, string>> = {
 /** The hover text of a 자동 검사 name; undefined for a check without one. */
 export const checkNote = (id: string): string | undefined => Object.hasOwn(CHECK_NOTES, id) ? CHECK_NOTES[id] : undefined
 
+/** The older 04 checks explain their coordinate field in the saved detail. */
+export function checkDetail({ id, detail }: StepCheck): string {
+  if (id === 'outlineClumps') return detail.replace(/\s*\(cells\s*=.*\)$/, '').replace('외곽선 덩어리', '외곽선 뭉침')
+  if (id === 'nearColours') return detail.replace(/\s*\(cells\s*=.*\)$/, '').replace('거의 같은 색', '비슷한 색')
+  return detail
+}
+
 export const checkLabel = (id: string, kind?: ReadyAssetKind): string => {
   if (kind === 'material' && id === 'alpha') return '빈 칸 없음'
   if (kind === 'tileset' && id === 'alpha') return '투명 칸'

@@ -5,7 +5,7 @@ import type { JointCheck } from './partReview'
 import type { StepId } from '../../../../shared/maker/steps'
 import type { MakerView } from '../../../../shared/types'
 import { Badge, Button, Icon } from '../../../ui'
-import { checkLabel, checkNote, splitOutputs, stageImages } from '../helpers'
+import { checkDetail, checkLabel, checkNote, splitOutputs, stageImages } from '../helpers'
 import { PartRotationNotes, type PartReviewData } from '../PartReview'
 import type { ImageFn } from './MakerImage'
 import { STEP_NOTES } from './stepNotes'
@@ -19,7 +19,7 @@ export function CheckList({ step, kind }: { step: JobStep; kind: ReadyAssetKind 
         <li key={`${c.candidate ?? ''}/${c.id}`}>
           <Badge text={c.severity === 'warning' ? '주의' : c.ok ? '통과' : '안 맞음'} tier={c.ok && c.severity !== 'warning' ? 'done' : 'attention'} />
           <span className="check-label" title={checkNote(c.id)}>{checkLabel(c.id, kind)}{c.candidate && ` · ${c.candidate.split('/').at(-1)?.replace(/\.png$/i, '')}`}</span>
-          <span className="check-detail">{c.detail}</span>
+          <span className="check-detail">{checkDetail(c)}</span>
         </li>
       ))}
     </ul>

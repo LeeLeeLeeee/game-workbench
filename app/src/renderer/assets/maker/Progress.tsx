@@ -921,7 +921,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </section>}
       {canViewConversion && <Button pressed={earlierConversion} onClick={() => setSelectedConversion(earlierConversion ? null : conversionKey)}>변환 결과 보기</Button>}
       {warnings.length > 0 && <PixelWarnings flags={warnings} kind={job.kind} loading={comparisonLoading} selected={warningTarget?.key === comparisonKey ? warningTarget.id : undefined}
-        onSelect={(id, regions) => setWarningTarget({ key: comparisonKey, id, regions })} />}
+        onSelect={(id, regions) => setWarningTarget((target) => target?.key === comparisonKey && target.id === id
+          ? null : { key: comparisonKey, id, regions })} />}
       <StageNotes gameId={gameId} view={view} stage={stage} step={step} image={image} partsShown={partsListed} notes={stageNotes}
         saved={{ finishing, running: run?.state === 'running', queued: waiting, startFailed: startFailed(blocking) }} />
       {partsListed && <PartReviewControls changes={view.characterRegistration?.partChanges} data={partReview} pinned={parts.pinned} onHover={parts.setHovered} onPin={parts.pin}

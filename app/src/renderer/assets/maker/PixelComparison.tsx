@@ -3,7 +3,7 @@ import type { StepCheck } from '../../../shared/maker/files'
 import type { ReadyAssetKind } from '../../../shared/maker/kinds'
 import type { Point } from '../../../shared/maker/projection'
 import { Button } from '../../ui'
-import { checkLabel, pixelScale } from './helpers'
+import { checkDetail, checkLabel, pixelScale } from './helpers'
 import { boundsOf, type ComparisonImage, type Rect } from './comparisonImages'
 import type { Backdrop } from './progress/MakerImage'
 import { useStageCamera } from './stageCamera'
@@ -114,7 +114,8 @@ export function PixelComparison({ design, pixel, base, backdrop, view, selection
           {selection.regions.map((region, index) => <rect key={`${region.x},${region.y},${index}`} x={origin[0] + region.x * zoom} y={origin[1] + region.y * zoom}
             width={region.width * zoom} height={region.height * zoom} />)}
         </svg>}
-        <div className="mk-split-divider" role="slider" aria-label="비교 분할선" aria-valuemin={0} aria-valuemax={100}
+        <div className="mk-split-divider" data-actual={mode === 'actual' || undefined}
+          role="slider" aria-label="비교 분할선" aria-valuemin={0} aria-valuemax={100}
           aria-valuenow={split} aria-valuetext={`${leftLabel} ${split}%`} tabIndex={0} style={{ left: `${split}%` }}
           onKeyDown={keySplit} onPointerDown={(e) => {
             if (e.button !== 0) return
@@ -135,6 +136,18 @@ export function PixelComparisonLoading({ backdrop }: { backdrop: Backdrop }) {
   </figure>
 }
 
+function warningMarkCount(check: StepCheck, shown: number): string | null {
+  if (shown === 0) return null
+  const unit = check.id === 'outlineClumps' ? '곳' : '칸'
+  // Old outlines and stray checks already have their total in the saved sentence.
+  const savedTotal = check.id === 'outlineClumps' ? /외곽선 (?:덩어리|뭉침) (\d+)곳/.exec(check.detail)?.[1]
+    : check.id === 'strayPixels' ? /둘레 8칸과 색이 다른 칸 (\d+)개/.exec(check.detail)?.[1] : undefined
+  const total = check.cellCount ?? (savedTotal === undefined ? undefined : Number(savedTotal))
+  if (total === undefined) return `${shown}${unit} 표시`
+  if (total <= shown) return null
+  return `${total}${unit === '곳' ? '곳' : '개'} 중 ${shown}${unit} 표시`
+}
+
 export function PixelWarnings({ flags, kind, loading, selected, onSelect }: {
   flags: { check: StepCheck; regions: Rect[] }[]
   kind: ReadyAssetKind
@@ -148,13 +161,17 @@ export function PixelWarnings({ flags, kind, loading, selected, onSelect }: {
       {flags.map(({ check, regions }) => {
         const label = checkLabel(check.id, kind)
         const pending = loading && !!check.cells?.length
+        const count = warningMarkCount(check, regions.length)
         return <li key={check.id}>
           <div className={check.cells?.length ? 'mk-split-warning-location' : undefined}>
             {regions.length > 0
-              ? <Button pressed={check.id === selected} onClick={() => onSelect(check.id, regions)}>{label} 위치 보기</Button>
+              ? <>
+                <Button pressed={check.id === selected} onClick={() => onSelect(check.id, regions)}>{label} 위치 보기</Button>
+                {count && <span className="caption">{count}</span>}
+              </>
               : <div>{label}{!pending && <> <span className="caption">· 그림 위치 없음</span></>}</div>}
           </div>
-          <p className="caption">{check.detail}</p>
+          <p className="caption">{checkDetail(check)}</p>
         </li>
       })}
     </ul>
