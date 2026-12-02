@@ -4,6 +4,7 @@ import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMat
 import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
 import type { CleanupPick, CleanupResult, CleanupView } from '../cleanup'
 import type { FrameBox, SkillChecksAdoptCommand, SkillChecksFile } from '../combat'
+import type { ExportExclusions } from '../exportExclusions'
 import type { EffectBakeInput, EffectBakeResult, EffectBakeStatus } from '../effectBake'
 import type { ExperimentNote, ExperimentRequest } from '../experiments'
 import type { CriteriaPatch, FixEdits, PartMove, PoseFile, PresetFile, SpecOptions } from '../maker/files'
@@ -115,6 +116,7 @@ export interface AssetsApi {
   createSkill(gameId: string, draft: SkillFile): Promise<PlaySaveResult>
   saveSkill(gameId: string, skill: SkillFile): Promise<PlaySaveResult>
   deleteSkill(gameId: string, id: string): Promise<PlaySaveResult>
+  diagnoseExportExclusions(gameId: string): Promise<ExportExclusions>
 }
 
 export interface MakerApi {
