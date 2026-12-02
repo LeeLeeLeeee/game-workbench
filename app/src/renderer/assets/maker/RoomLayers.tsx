@@ -15,6 +15,12 @@ export type RoomLayersState = Record<RoomLayer, { visible: boolean; opacity: num
 
 const quarterLayers = new Set<RoomLayer>(['outside', 'wall', 'light', 'hatch', 'height'])
 
+const defaultHidden = new Set<RoomLayer>(['pass', 'feet', 'collision', 'viewport'])
+
+export function isRoomLayerLocked(id: RoomLayer, baked: boolean): boolean {
+  return baked && id !== 'pass' && id !== 'viewport'
+}
+
 export function defaultRoomLayers(pass: boolean): RoomLayersState {
   const shown = { visible: true, opacity: 100 }
   const hidden = { visible: false, opacity: 100 }
@@ -32,9 +38,8 @@ export function RoomLayers({ layers, onChange, quarter, hasHeight, baked }: {
     label, rows: layers.filter(([id]) =>
       (quarter || !quarterLayers.has(id)) && (hasHeight || id !== 'height'))
   })).filter(({ rows }) => rows.length > 0)
-  const isLocked = (label: string, id: RoomLayer) => baked && (label !== '안내선' || id === 'hatch' || id === 'feet' || id === 'collision')
-  const hidden = shownGroups.reduce((count, { label, rows }) => count +
-    rows.filter(([id]) => !isLocked(label, id) && (!layers[id].visible || layers[id].opacity === 0)).length, 0)
+  const hidden = shownGroups.reduce((count, { rows }) => count + rows.filter(([id]) =>
+    !defaultHidden.has(id) && !isRoomLayerLocked(id, baked) && (!layers[id].visible || layers[id].opacity === 0)).length, 0)
   return <details className="room-layers">
     <summary>레이어{hidden > 0 && ` · ${hidden}개 숨김`}</summary>
     <div className="room-layer-list">
@@ -43,7 +48,7 @@ export function RoomLayers({ layers, onChange, quarter, hasHeight, baked }: {
         <legend>{label}</legend>
         {rows.map(([id, name, toggleOnly]) => {
           const { visible, opacity } = layers[id]
-          const disabled = isLocked(label, id)
+          const disabled = isRoomLayerLocked(id, baked)
           return <div className="room-layer" key={id}>
             <button type="button" aria-label={name} aria-pressed={visible} disabled={disabled}
               onClick={() => onChange({ ...layers, [id]: { visible: !visible, opacity } })}>

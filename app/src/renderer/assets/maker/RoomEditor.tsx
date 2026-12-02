@@ -9,13 +9,13 @@ import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomFram
 import { registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
-import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, scaleRoomSprite } from '../../../shared/maker/roomLight'
+import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, scaleRoomSprite } from '../../../shared/maker/roomLight'
 import { propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, ViewBar } from '../../ui'
 import { RoomAssetList, RoomExitFields, RoomItemFields, RoomScale, roomAssetDrag, type RoomAsset } from './RoomPlacementPanel'
-import { defaultRoomLayers, RoomLayers } from './RoomLayers'
+import { defaultRoomLayers, isRoomLayerLocked, RoomLayers } from './RoomLayers'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
 import { RoomPictureBitmap, RoomPictureFields, roomPictureRect } from './RoomPictures'
 import { RegistrationBackups } from './progress/RegistrationBackups'
@@ -402,7 +402,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const background = originalGround ?? ground.image
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
   const editablePlacements = tool === 'place' || tool === 'exit' || tool === 'picture'
-  const showOriginal = !editablePlacements && tool !== 'wall' && !map.pictures?.length && map.version !== 3 && useOriginalGround && initial.originalPreview &&
+  const showOriginal = !editablePlacements && tool !== 'wall' && !map.pictures?.length && map.version !== 3 && useOriginalGround && !!initial.originalPreview &&
     sameHiddenTerrains(initial.placement.terrains, map.terrains) &&
     initial.originalPreviewMatchesPlacement && map.walls === initial.placement.walls && map.wallPieces === initial.placement.wallPieces &&
     map.props === initial.placement.props && map.actors.length === 0 && map.exits.length === 0 &&
@@ -784,9 +784,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       const movable = kind === 'actor' || kind === 'prop'
       if (!layerOpacity(kind) || (!movable && stageMap.version !== 3) || at[0] < sprite.x || at[1] < sprite.y) continue
       const { image } = sprite.prop
-      const x = Math.floor((at[0] - sprite.x) * image.width / sprite.width)
-      const y = Math.floor((at[1] - sprite.y) * image.height / sprite.height)
-      if (x < image.width && y < image.height && image.data[(y * image.width + x) * 4 + 3]) {
+      const dx = Math.floor(at[0] - sprite.x), dy = Math.floor(at[1] - sprite.y)
+      if (dx >= sprite.width || dy >= sprite.height) continue
+      const x = roomSpriteSample(dx, image.width, sprite.width)
+      const y = roomSpriteSample(dy, image.height, sprite.height)
+      if (image.data[(y * image.width + x) * 4 + 3]) {
         return movable ? { kind, index: sprite.index } : null
       }
     }
@@ -1208,8 +1210,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const outsideMap = useMemo(() => ({
     view: map.view, size: map.size, tileSize: map.tileSize, terrain: map.terrain, terrains: map.terrains, heights
   }), [map.view, map.size, map.tileSize, map.terrain, map.terrains, heights])
+  const combinedOutside = map.view === 'quarter' && !hasBackPictures && !outsideFloor
   const outsideGround = useMemo(() => {
-    if (hasBackPictures || outsideFloor || map.view !== 'quarter') return frame.ground
+    if (!combinedOutside) return frame.ground
     // The old renderer combines the ground and the copies in this rectangle. Fade only its ground contribution.
     const ground = frame.ground
     const stage = groundOpacity === 1 ? ground : { ...ground, data: ground.data.slice() }
@@ -1217,7 +1220,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       for (let i = 3; i < stage.data.length; i += 4) stage.data[i] = Math.round(stage.data[i] * groundOpacity)
     }
     return roomOutsideFloor(stage, outsideMap, background, 0, 0, ground.width, ground.height, false, outsideOpacity, groundOpacity)
-  }, [hasBackPictures, outsideFloor, map.view, frame.ground, outsideMap, background, groundOpacity, outsideOpacity])
+  }, [combinedOutside, frame.ground, outsideMap, background, groundOpacity, outsideOpacity])
   const litGround = useMemo(() => lightRoomImage(outsideGround, 0, 0, stageLights, brightness),
     [outsideGround, stageLights, brightness])
   const stageGround = useMemo(() => mixRoomLight(outsideGround, litGround, lighting), [outsideGround, litGround, lighting])
@@ -1233,14 +1236,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const padSide = Math.ceil(40 / zoom)
   const margin = useMemo(() => map.view === 'quarter'
     ? roomOutsideFloor(roomImage(1, 1), outsideMap, background, -padSide, -padTop, background.width + 2 * padSide,
-      background.height + padTop + padSide, outsideFloor, outsideOpacity, groundOpacity)
-    : null, [map.view, outsideMap, background, padTop, padSide, outsideFloor, outsideOpacity, groundOpacity])
+      background.height + padTop + padSide, outsideFloor, outsideOpacity, groundOpacity, combinedOutside ? background : undefined)
+    : null, [map.view, outsideMap, background, padTop, padSide, outsideFloor, outsideOpacity, groundOpacity, combinedOutside])
   const litMargin = useMemo(() => margin && lightRoomImage(margin, -padSide, -padTop, stageLights, brightness),
     [margin, padSide, padTop, stageLights, brightness])
   const stageMargin = useMemo(() => margin && litMargin && mixRoomLight(margin, litMargin, lighting), [margin, litMargin, lighting])
   const cameraFloor = useMemo(() => cameraPreview && map.view === 'quarter'
-    ? roomOutsideFloor(roomImage(1, 1), outsideMap, background, ...pictureCamera, ...initial.viewport, outsideFloor, outsideOpacity, groundOpacity)
-    : null, [cameraPreview, map.view, outsideMap, background, pictureCamera, initial.viewport, outsideFloor, outsideOpacity, groundOpacity])
+    ? roomOutsideFloor(roomImage(1, 1), outsideMap, background, ...pictureCamera, ...initial.viewport, outsideFloor, outsideOpacity, groundOpacity, combinedOutside ? background : undefined)
+    : null, [cameraPreview, map.view, outsideMap, background, pictureCamera, initial.viewport, outsideFloor, outsideOpacity, groundOpacity, combinedOutside])
   const litCamera = useMemo(() => cameraFloor && lightRoomImage(cameraFloor, ...pictureCamera, stageLights, brightness),
     [cameraFloor, pictureCamera, stageLights, brightness])
   const cameraMargin = useMemo(() => cameraFloor && litCamera && mixRoomLight(cameraFloor, litCamera, lighting), [cameraFloor, litCamera, lighting])
@@ -1258,7 +1261,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       {margin && <RoomBitmap image={margin} zoom={zoom} at={marginAt} />}
       {pictures('back')}
       <RoomBitmap image={stageGround} zoom={zoom} at={shift(0, 0)}
-        opacity={map.view === 'quarter' && !hasBackPictures && !outsideFloor ? 1 : groundOpacity} />
+        opacity={combinedOutside ? 1 : groundOpacity} />
       {frame.sprites.map((sprite, i) => <RoomBitmap key={`${sprite.kind}:${sprite.index}`} image={spriteImages[i]}
         zoom={zoom} opacity={layerOpacity(sprite.kind)} at={shift(sprite.x, sprite.y)} size={[sprite.width, sprite.height]} />)}
       {pictures('front')}
@@ -1341,7 +1344,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       : tool === 'height' ? ['height', '높은 바닥·계단'] as const
         : tool === 'exit' ? ['exit', '출구'] as const
           : tool === 'wall' ? ['wall', '벽'] as const : ['pass', '통행 기호와 닫힌 경계'] as const
-  const hiddenTool = !showOriginal && layerOpacity(activeLayer[0]) === 0 ? activeLayer[1] : ''
+  const hiddenTool = !isRoomLayerLocked(activeLayer[0], showOriginal) && layerOpacity(activeLayer[0]) === 0 ? activeLayer[1] : ''
   return <div className="review-screen room-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name} meta={`맵 · ${roomDimensionLabel(map).replace(' / ', ' · ')}`}
       status={justPublished ? { word: published ? justPublished === 'again' ? '게임에 다시 넣었습니다' : '게임에 넣었습니다' : '게임에 넣는 동안 바뀐 최신 작업 파일을 열었습니다.', rest: addonNote || undefined, live: true, wrap: true }
@@ -1364,7 +1367,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     {resizingRoom && <RoomResizeDialog map={map} wallSets={initial.wallSets} footprints={footprints} problem={heightNotice}
       propName={(name) => initial.props[name]?.displayName || name}
       onApply={changeRoomSize} onClose={() => setResizingRoom(false)} />}
-    {map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending /> : null}
+    {map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
+    {initial.resizeHistoryProblem && <p className="caption" role="status">{initial.resizeHistoryProblem} 기록 파일을 복구한 뒤 방을 다시 넣으면 좌표 이동을 기록하고 확인할 수 있습니다.</p>}
     {!!initial.resizeHistory?.length && <RoomResizeHistory entries={initial.resizeHistory}
       busy={publishing || acknowledgingResize} onAcknowledge={(id) => void acknowledgeResize(id)} />}
     {!registrationReview?.addonOutdated && (map.view === 'quarter' || tool === 'picture') &&
@@ -1389,7 +1393,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <li>벽 {wallCount}칸</li>
           <li>그림 {map.pictures?.length ?? 0}장</li>
         </ul>
-        {map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending /> : null}
+        {map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
         {footingWarning && <p className="caption room-publish-warning" id={publishPassId}>{footingWarning}</p>}
         <div className="mk-manage-footer">
           {compatibilityNotice && <p className="caption room-publish-compatibility" id={publishCompatibilityId}>{compatibilityNotice}</p>}
@@ -1742,7 +1746,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </>}
         </p>
         <p role={hiddenTool ? 'status' : undefined} className="room-hidden-layer">{hiddenTool && `${hiddenTool} 레이어가 숨겨져 있습니다.`}
-          {map.version === 3 && !flatView && !layers.height.visible && ' 높은 자리의 바닥은 ‘평면으로 보기’에서 볼 수 있습니다.'}
+          {map.version === 3 && !flatView && layerOpacity('height') === 0 && ' 높은 자리의 바닥은 ‘평면으로 보기’에서 볼 수 있습니다.'}
         </p>
         <p id={shortcutsId} className="room-shortcuts" hidden={!showShortcuts}>
           무대나 놓은 목록에서 Delete/Backspace 빼기 · ⌘/Ctrl+Z 되돌리기 · Shift 함께 누르면 다시 하기

@@ -82,7 +82,7 @@ function roomFiles(game: string, name: string) {
       })
     ]))
   }
-  const resizeHistory = () => resolveInside(game, join('.workbench/room-resizes', `${name}.json`))
+  const resizeHistory = () => resolveInside(game, roomResizeHistoryPath(name))
   return { maker, registered, inGame, inMaker, placement, revision, sourcePicture, installedPicture, resizeHistory }
 }
 type RoomFiles = ReturnType<typeof roomFiles>
@@ -146,6 +146,18 @@ function inRoom<T>(game: string, files: RoomFiles, action: () => T): T {
   return withRegistrationLock(game, files.maker, files.registered, action)
 }
 
+function roomResizeHistoryPath(name: string): string {
+  return join('.workbench/room-resizes', `${name}.json`)
+}
+
+function roomResizeHistorySnapshot(file: () => string, name: string) {
+  try {
+    return { resizeHistory: readRoomResizeHistory(file()) }
+  } catch {
+    return { resizeHistoryProblem: `방의 좌표 이동 기록을 읽을 수 없습니다. ${roomResizeHistoryPath(name)}` }
+  }
+}
+
 function readRoomResizeHistory(file: string): RoomResizeReceipt[] {
   const data = readJsonOptional(file)
   if (data === undefined) return []
@@ -162,12 +174,12 @@ function readRoomResizeHistory(file: string): RoomResizeReceipt[] {
 export function acknowledgeRoomResize(game: string, name: string, id: string): RoomResizeReceipt[] {
   const files = roomFiles(game, name)
   return inRoom(game, files, () => {
-    const file = files.resizeHistory()
-    const history = readRoomResizeHistory(file)
+    const { resizeHistory: history, resizeHistoryProblem } = roomResizeHistorySnapshot(files.resizeHistory, name)
+    if (!history) throw new Error(resizeHistoryProblem)
     const receipt = history.find((entry) => entry.id === id)
     if (receipt && !receipt.acknowledged) {
       receipt.acknowledged = true
-      writeJsonAtomic(file, history)
+      writeJsonAtomic(files.resizeHistory(), history)
     }
     return history
   })
@@ -403,7 +415,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), unlinked, tilesetReviews: resources.tilesetReviews,
     warnings: resources.warnings, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
     originalPreviewMatchesPlacement,
-    drafts: openDrafts(game, name), resizeHistory: readRoomResizeHistory(files.resizeHistory())
+    drafts: openDrafts(game, name), ...roomResizeHistorySnapshot(files.resizeHistory, name)
   }
   snapshot.sceneCurrent = roomSceneIsCurrent(snapshot)
   if (openedRevision !== files.revision()) throw new Error(conflict)
@@ -1195,10 +1207,11 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     const done = (backups?: MakerRegistrationBackup[]): RoomPublishResult => {
       try {
         if (receiptId && resizeChanges?.length) inRoom(game, files, () => {
-          const file = files.resizeHistory()
-          const history = readRoomResizeHistory(file)
+          const { resizeHistory: history } = roomResizeHistorySnapshot(files.resizeHistory, name)
+          // Keep the pending changes so a later registration can record them once the history is readable.
+          if (!history) return
           if (!history.some(({ id }) => id === receiptId)) {
-            writeJsonAtomic(file, [...history, { id: receiptId, size: data.size, changes: resizeChanges }])
+            writeJsonAtomic(files.resizeHistory(), [...history, { id: receiptId, size: data.size, changes: resizeChanges }])
           }
           const current = readJsonOptional(files.placement)
           if (!isRecord(current) || !equal(current, publishedWork)) return

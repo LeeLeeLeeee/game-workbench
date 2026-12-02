@@ -2350,6 +2350,19 @@ it('blocks a new prop overhang and reports footprints cut in the middle', () => 
   expect(right.removed.has('프롭')).toBe(false)
 })
 
+it('allows a mixed-axis resize when fewer cells of the same prop overhang', () => {
+  const { placement } = openRoom(game, legacyRoom)
+  const base = emptyRoom(placement, [10, 10])
+  const prop = { name: 'test_prop', x: 7, y: 9 }
+  base.props = [prop]
+  const mode = { mode: 'edge' as const, anchor: [0, 0] as [0, 0], terrain: base.terrain[0][0] }
+  const footprints = { test_prop: [3, 2] as [number, number] }
+  const allowed = resizeRoom(base, [9, 11], mode, {}, footprints)
+  expect(allowed.propsToMove).toEqual([])
+  expect(allowed.placement.props).toMatchObject([prop])
+  expect(resizeRoom(base, [8, 11], mode, {}, footprints).propsToMove).toEqual([{ name: 'test_prop', cell: [7, 9] }])
+})
+
 it('reports removed terrain once across both axes and labels floor dimensions by projection', () => {
   const room = openRoom(game, legacyRoom)
   expect(roomDimensionLabel({ size: [24, 18], tileSize: 32, view: 'quarter' })).toBe('24×18칸 / 672×336px')
@@ -2430,6 +2443,39 @@ it('checks passage, builds a review scene, and updates a registered room at the 
   ])
   expect(createRoom(game, name, 'copied_after_resize', [14, 13]).ok).toBe(true)
   expect(openRoom(game, 'copied_after_resize').resizeHistory).toEqual([])
+})
+
+it('opens and edits a room while preserving an unreadable coordinate history', () => {
+  const name = 'broken_resize_history'
+  const original = openRoom(game, legacyRoom)
+  original.placement.tilesets.push({ name: roomTiles, upper: lava, lower: floor })
+  expect(saveRoom(game, legacyRoom, randomUUID(), original.revision, original.placement, false).ok).toBe(true)
+  expect(createRoom(game, legacyRoom, name, [8, 9]).ok).toBe(true)
+  const relative = `.workbench/room-resizes/${name}.json`
+  const file = join(game, relative)
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, '{}')
+  const room = openRoom(game, name)
+  expect(room.resizeHistoryProblem).toContain(relative)
+  expect(room.resizeHistory).toBeUndefined()
+  expect(() => acknowledgeRoomResize(game, name, 'missing')).toThrow(relative)
+  const resized = resizeRoom(room.placement, [10, 9], { mode: 'middle' }, {}, {}).placement
+  const { passCheck, ...confirmed } = resized
+  const saved = saveRoom(game, name, randomUUID(), room.revision, confirmed, true)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(publishRoom(game, name, saved.revision)).toMatchObject({
+    ok: true, room: { inGame: true, resizeHistoryProblem: expect.stringContaining(relative) }
+  })
+  expect(readFileSync(file, 'utf8')).toBe('{}')
+  expect(readPlacement(game, name).resizeChanges).toEqual(resized.resizeChanges)
+
+  writeFileSync(file, '[]')
+  const repaired = openRoom(game, name)
+  expect(repaired.resizeHistoryProblem).toBeUndefined()
+  expect(publishRoom(game, name, repaired.revision)).toMatchObject({
+    ok: true, room: { resizeHistory: [{ size: [10, 9], changes: resized.resizeChanges }] }
+  })
+  expect(readPlacement(game, name)).not.toHaveProperty('resizeChanges')
 })
 
 it('keeps both layouts when a resize draft conflicts with an edit at the old size', () => {

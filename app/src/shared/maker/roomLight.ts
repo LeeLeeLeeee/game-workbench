@@ -84,7 +84,7 @@ function drawOutsideCopies(image: RoomImage, ground: RoomImage, map: RoomShape, 
  * `stage` is drawn over them with its shadows. The rectangle is in room pixels, by default the ground's own.
  */
 export function roomOutsideFloor(stage: RoomImage, map: RoomShape, ground: RoomImage = stage,
-  left = 0, top = 0, width = stage.width, height = stage.height, modern = false, exteriorOpacity = 1, interiorOpacity = 1): RoomImage {
+  left = 0, top = 0, width = stage.width, height = stage.height, modern = false, exteriorOpacity = 1, interiorOpacity = 1, combinedGround?: Pick<RoomImage, 'width' | 'height'>): RoomImage {
   if (map.view !== 'quarter') return stage
   const cells = modern && map.tileSize % 4 === 0 ? outsideCells(map) : []
   const image = roomImage(width, height)
@@ -99,6 +99,13 @@ export function roomOutsideFloor(stage: RoomImage, map: RoomShape, ground: RoomI
       const inside = u >= 0 && v >= 0 && u < 2 * tile * columns && v < 2 * tile * rows
       const alpha = (y * width + x) * 4 + 3
       image.data[alpha] = Math.round(image.data[alpha] * (inside ? interiorOpacity : exteriorOpacity))
+    }
+  }
+  // The legacy combined ground already supplies the copies in its own rectangle.
+  if (combinedGround) {
+    const start = Math.max(0, -left), end = Math.min(width, combinedGround.width - left)
+    for (let y = Math.max(0, -top); start < end && y < Math.min(height, combinedGround.height - top); y++) {
+      image.data.fill(0, (y * width + start) * 4, (y * width + end) * 4)
     }
   }
   compositeRoomImage(image, stage, -left, -top)
@@ -166,12 +173,16 @@ export function mixRoomLight(image: RoomImage, lit: RoomImage, opacity: number):
   return { ...image, data }
 }
 
+export function roomSpriteSample(pixel: number, source: number, drawn: number): number {
+  return Math.floor((pixel + 0.5) * source / drawn)
+}
+
 /** Scale with nearest pixels to the sprite's game size before applying per-pixel lighting. */
 export function scaleRoomSprite(image: RoomImage, width: number, height: number): RoomImage {
   if (image.width === width && image.height === height) return image
   const scaled = roomImage(width, height)
   for (let dy = 0; dy < height; dy++) for (let dx = 0; dx < width; dx++) {
-    const i = (Math.floor((dy + 0.5) * image.height / height) * image.width + Math.floor((dx + 0.5) * image.width / width)) * 4
+    const i = (roomSpriteSample(dy, image.height, height) * image.width + roomSpriteSample(dx, image.width, width)) * 4
     scaled.data.set(image.data.subarray(i, i + 4), (dy * width + dx) * 4)
   }
   return scaled

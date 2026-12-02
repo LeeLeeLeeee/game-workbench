@@ -147,25 +147,27 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
   const ground = mapCanvas({ ...room, size })
   const cellOf = ({ x, y }: { x: number; y: number }): Point => [x, y]
   const propsToMove: { name: string; cell: Point }[] = []
+  const survives = (start: number, extent: number, length: number, axis: typeof horizontal) =>
+    Array.from({ length: Math.max(0, Math.min(length, start + extent) - Math.max(0, start)) },
+      (_, i) => i + Math.max(0, start)).some(axis.keeps)
+  const overlap = (start: number, extent: number, length: number) =>
+    Math.max(0, Math.min(start + extent, length) - Math.max(0, start))
   const props = room.props.flatMap((entry) => {
     const cell = cellOf(entry)
     const [width, height] = Object.hasOwn(footprints, entry.name) ? footprints[entry.name] : [1, 1]
     const [x, y] = move(cell)
-    if (!keeps(cell)) {
-      const survives = (start: number, extent: number, length: number, axis: typeof horizontal) =>
-        Array.from({ length: Math.max(0, Math.min(length, start + extent) - Math.max(0, start)) },
-          (_, i) => i + Math.max(0, start)).some(axis.keeps)
-      if (survives(entry.x, width, room.size[0], horizontal) && survives(entry.y, height, room.size[1], vertical)) {
-        propsToMove.push({ name: entry.name, cell })
-      } else remove('프롭', cell, propName(entry.name))
+    const anchorStays = keeps(cell)
+    if (!anchorStays && !(survives(entry.x, width, room.size[0], horizontal) &&
+        survives(entry.y, height, room.size[1], vertical))) {
+      remove('프롭', cell, propName(entry.name))
       return []
     }
-    const crosses = (start: number, end: number, extent: number, before: number, after: number) =>
-      after < before && Math.max(0, end + extent - after) > Math.max(0, start + extent - before)
-    if (crosses(entry.x, x, width, room.size[0], size[0]) || crosses(entry.y, y, height, room.size[1], size[1])) {
-      propsToMove.push({ name: entry.name, cell })
-    } else if (horizontal.cuts(entry.x, width) || vertical.cuts(entry.y, height)) remove('프롭 일부', cell, propName(entry.name))
-    return [{ ...entry, x, y }]
+    const before = overlap(entry.x, width, room.size[0]) * overlap(entry.y, height, room.size[1])
+    const after = overlap(x, width, size[0]) * overlap(y, height, size[1])
+    // A fixed footprint has more cells outside exactly when it has fewer inside.
+    if (!anchorStays || after < before) propsToMove.push({ name: entry.name, cell })
+    else if (horizontal.cuts(entry.x, width) || vertical.cuts(entry.y, height)) remove('프롭 일부', cell, propName(entry.name))
+    return anchorStays ? [{ ...entry, x, y }] : []
   })
   const next = {
     ...room, size, passCheck: 'needed' as const,

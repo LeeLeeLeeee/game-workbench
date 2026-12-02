@@ -83,6 +83,7 @@ export interface RoomSnapshot {
   warnings: string[]
   drafts: string[]
   resizeHistory?: RoomResizeReceipt[]
+  resizeHistoryProblem?: string
   recovery?: { draft: string; conflicts: RoomConflict[] }
   recoveryArchive?: string
   originalPreview: string | null

@@ -1741,6 +1741,14 @@ test('shows saved walls in terrain and pass tools when a v1 room has only a regi
   await openLegacy()
   await roomButton('지형').click()
   await expect(appBoard().locator('.room-original')).toBeVisible()
+  await roomButton('통행').click()
+  await expect(appBoard().locator('.room-original')).toBeVisible()
+  await openLayers()
+  await passLayer().click()
+  await expect(room().getByText('통행 기호와 닫힌 경계 레이어가 숨겨져 있습니다.')).toBeVisible()
+  await expect(layerDock().locator('summary')).toHaveText('레이어')
+  await passLayer().click()
+  await layerDock().locator('summary').click()
   await roomButton('벽').click()
   await expect(choose('벽 세트')).toHaveValue('gray_wall')
   const wallPixel = async () => {
@@ -2457,6 +2465,7 @@ test('keeps the layer dock view-only and the room tools reachable at 1100px', as
   const pixels = () => ground.evaluate((canvas: HTMLCanvasElement) => [getComputedStyle(canvas).opacity, canvas.toDataURL()])
   const defaultPixels = await pixels()
   await openLayers()
+  await expect(layerDock().locator('summary')).toHaveText('레이어')
   await expect(layerDock().getByRole('slider', { name: '조명 미리보기 불투명도' })).toHaveValue('100')
   const light = layerDock().getByRole('slider', { name: '조명 미리보기 불투명도' })
   await light.press('Home')
@@ -2467,8 +2476,9 @@ test('keeps the layer dock view-only and the room tools reachable at 1100px', as
   await expect.poll(pixels).not.toEqual(defaultPixels)
   await roomButton('지형').click()
   await expect(room().getByText('지형 바닥 레이어가 숨겨져 있습니다.')).toBeVisible()
-  await expect(layerDock().locator('summary')).toContainText(/개 숨김/)
+  await expect(layerDock().locator('summary')).toHaveText('레이어 · 1개 숨김')
   await layerButton('지형 바닥').click()
+  await expect(layerDock().locator('summary')).toHaveText('레이어')
   await expect.poll(pixels).toEqual(defaultPixels)
   await app?.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1100, 900))
   await expect.poll(() => page.evaluate(() => [innerWidth, document.documentElement.scrollWidth])).toEqual([1100, 1100])
@@ -2520,6 +2530,47 @@ test('selects a character behind a wall when the wall layer is hidden in a versi
   await layerButton('벽').click()
   await page.mouse.click(...at)
   await expect(footX).toHaveValue(String(roomCellFoot(wallSettings, [4, 3])[0]))
+  const height = layerDock().getByRole('slider', { name: '높은 바닥·계단 불투명도' })
+  const flatHint = room().getByText('높은 자리의 바닥은 ‘평면으로 보기’에서 볼 수 있습니다.', { exact: true })
+  await height.press('Home')
+  await expect(flatHint).toBeVisible()
+  await height.press('End')
+  await expect(flatHint).toHaveCount(0)
+})
+
+test('selects every part of a visible game pixel on a half-scale character', async () => {
+  copyWallRoom(appDir, game, true)
+  const actor = registeredRoomPath(game, 'wall_actor')
+  writeFileSync(join(actor, 'asset.json'), JSON.stringify({ version: 1, kind: 'character',
+    motions: { idle: { frameWidth: 2, frameHeight: 2, frameCount: 1, anchor: [2, 2] } } }))
+  const idle = new PNG({ width: 2, height: 2 })
+  idle.data.set(wallActorColor, 12)
+  writeFileSync(join(actor, 'idle.png'), PNG.sync.write(idle))
+
+  await restart()
+  await openWallRoom()
+  await roomButton('놓기').click()
+  await roomButton('wall_actor').click()
+  await choose('놓을 배율').selectOption('0.5')
+  await page.mouse.click(...await raisedPoint([4.5, 3.5]))
+  await expect.poll(() => wallDraft().actors[0]?.scale).toBe(0.5)
+  await roomCanvas().press('Escape')
+  await choose('배율').selectOption('4')
+
+  const sprite = appBoard().locator('canvas.room-bitmap[width="1"][height="1"]')
+  await expect(sprite).toHaveCSS('width', '4px')
+  expect(await sprite.evaluate((canvas: HTMLCanvasElement) =>
+    [...canvas.getContext('2d')!.getImageData(0, 0, 1, 1).data])).toEqual(wallActorColor)
+  const footX = room().getByLabel('발밑 X', { exact: true })
+  for (const offset of [1, 3]) {
+    await expect(footX).toHaveCount(0)
+    await sprite.scrollIntoViewIfNeeded()
+    const box = await sprite.boundingBox()
+    if (!box) throw new Error('The half-scale actor is missing')
+    await page.mouse.click(box.x + offset, box.y + offset)
+    await expect(footX).toHaveValue(String(wallDraft().actors[0].at[0]))
+    await roomCanvas().press('Escape')
+  }
 })
 
 test('resizes a room draft with undo, a deletion review and an edge anchor', async () => {
@@ -2576,6 +2627,20 @@ test('resizes a room draft with undo, a deletion review and an edge anchor', asy
   await list()
   await openLegacy()
   await expect(room().getByText('오른쪽 아래 · 가로 2칸 이동 · 세로 그대로', { exact: true }).filter({ visible: true })).toBeVisible()
+})
+
+test('keeps the room editable when the coordinate history cannot be read', async () => {
+  const history = '.workbench/room-resizes'
+  mkdirSync(join(game, history), { recursive: true })
+  const file = join(history, legacyRoom + '.json')
+  writeFileSync(join(game, file), '{')
+  await openLegacy()
+  await expect(room().getByRole('status').filter({ hasText: '좌표 이동 기록을 읽을 수 없습니다' })).toContainText(file)
+  await roomButton('지형').click()
+  await lavaBrush().click()
+  await page.mouse.click(...await cell(oldSettings, [4, 4]))
+  await expect.poll(() => readPlacement(game, legacyRoom).terrain[4][4]).toBe(lava)
+  expect(readFileSync(join(game, file), 'utf8')).toBe('{')
 })
 
 test('keeps confirmed resize guidance folded across registration and reopening', async () => {
@@ -2790,4 +2855,116 @@ test('registers the same outside floor shown in the editor at the room origin', 
   }
   expect(outsidePixels).toBeGreaterThan(1000)
   expect(different).toBe(0)
+})
+
+async function addStagePicture(name: string, color: number[], layer: 'back' | 'front', [x, y]: Point) {
+  const file = join(root, name + '.png')
+  const picture = new PNG({ width: 40, height: 24 })
+  for (let i = 0; i < picture.data.length; i += 4) picture.data.set(color, i)
+  writeFileSync(file, PNG.sync.write(picture))
+  await app?.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
+  }, file)
+  await roomButton('방 그림').click()
+  await roomButton('그림 가져오기').click()
+  await expect(roomButton(name)).toHaveAttribute('aria-pressed', 'true')
+  await choose('그림 층').selectOption(layer)
+  await setField('왼쪽 X', x)
+  await setField('위쪽 Y', y)
+  await expect(appBoard().locator(`canvas[data-picture="${name}"]`)).toBeAttached()
+}
+
+// Read the finished art in DOM paint order at game-pixel resolution. Editor guides and chrome are separate.
+async function compositeStage(selector: string, [x, y, width, height]: [number, number, number, number]) {
+  const encoded = await room().locator(selector).evaluate((container, [x, y, width, height]) => {
+    const layers = [...container.querySelectorAll<HTMLCanvasElement>('canvas.room-bitmap')]
+    const scale = parseFloat(layers[0].style.width) / layers[0].width
+    const image = document.createElement('canvas')
+    image.width = width
+    image.height = height
+    const context = image.getContext('2d')!
+    context.imageSmoothingEnabled = false
+    for (const layer of layers) {
+      const style = getComputedStyle(layer)
+      context.globalAlpha = Number(style.opacity)
+      context.drawImage(layer, parseFloat(style.left) / scale - x, parseFloat(style.top) / scale - y,
+        parseFloat(layer.style.width) / scale, parseFloat(layer.style.height) / scale)
+    }
+    return image.toDataURL().split(',')[1]
+  }, [x, y, width, height])
+  return PNG.sync.read(Buffer.from(encoded, 'base64'))
+}
+
+// Captured with the same room fixtures on Phase 3 commit e22b8adf.
+function stageGolden(name: string) {
+  return PNG.sync.read(readFileSync(join(__dirname, '../fixtures/room-stage', name + '.png')))
+}
+
+function matchesRoomArt(actual: PNG, expected: PNG) {
+  return actual.width === expected.width && actual.height === expected.height && actual.data.equals(expected.data)
+}
+
+async function expectStageGolden(name: string, actual: PNG) {
+  if (matchesRoomArt(actual, stageGolden(name))) return
+  await test.info().attach(name, { body: PNG.sync.write(actual), contentType: 'image/png' })
+  expect(matchesRoomArt(actual, stageGolden(name)), name).toBe(true)
+}
+
+test('matches Phase 3 finished room art on the stage and in the camera', async () => {
+  copyWallRoom(appDir, game, true)
+  await restart()
+  await openWallRoom()
+  await roomButton('높이').click()
+  await page.mouse.click(...await raisedPoint([6.5, 2.5]))
+  await expect.poll(() => mapHeight(wallDraft())?.heights[2][6]).toBe('1')
+  await roomButton('놓기').click()
+  await roomButton('wall_actor').click()
+  await page.mouse.click(...await raisedPoint([4.5, 3.5]))
+  await expect.poll(() => wallDraft().actors[0]?.at).toEqual(roomCellFoot(wallSettings, [4, 3]))
+  await addStagePicture('backdrop', [50, 90, 160, 255], 'back', [113, -20])
+  const board = () => compositeStage('.room-board', [-16, -28, 288, 156])
+  await expectStageGolden('raised-stage', await board())
+
+  await room().getByRole('checkbox', { name: '카메라 미리보기' }).check()
+  await setField('카메라 X', -12)
+  await setField('카메라 Y', -28)
+  const camera = () => compositeStage('.room-camera-preview', [0, 0, 256, 128])
+  await expectStageGolden('raised-camera', await camera())
+
+  await openLayers()
+  for (const name of ['캐릭터', '높은 바닥·계단', '방 그림 뒤']) {
+    await layerButton(name).click()
+    expect(matchesRoomArt(await camera(), stageGolden('raised-camera')), name).toBe(false)
+    await room().getByRole('checkbox', { name: '카메라 미리보기' }).uncheck()
+    expect(matchesRoomArt(await board(), stageGolden('raised-stage')), name).toBe(false)
+    await layerButton(name).click()
+    await expectStageGolden('raised-stage', await board())
+    await room().getByRole('checkbox', { name: '카메라 미리보기' }).check()
+    await expectStageGolden('raised-camera', await camera())
+  }
+})
+
+test('composites the old outside floor once on both sides of the ground canvas', async () => {
+  const loader = join(game, 'addons/workbench_play/map.gd')
+  const source = readFileSync(loader, 'utf8')
+  writeFileSync(loader, source.replace(/^const OUTSIDE_API := .*\n/m, ''))
+  await openLegacy()
+  // A front picture enables the camera without switching the legacy ground to the back-picture path.
+  await addStagePicture('marker', [50, 90, 160, 255], 'front', [112, 28])
+  const board = () => compositeStage('.room-board', [-16, 0, 256, 112])
+  await expectStageGolden('old-addon-stage', await board())
+  await room().getByRole('checkbox', { name: '카메라 미리보기' }).check()
+  await setField('카메라 X', -12)
+  const camera = () => compositeStage('.room-camera-preview', [0, 0, 480, 270])
+  await expectStageGolden('old-addon-camera', await camera())
+  await openLayers()
+  const outside = layerDock().getByRole('slider', { name: '방 밖 바닥 불투명도' })
+  await outside.press('Home')
+  for (let i = 0; i < 5; i++) await outside.press('PageUp')
+  await expect(outside).toHaveValue('50')
+  const cameraArt = await camera()
+  expect([rgba(cameraArt, 11, 56)[3], rgba(cameraArt, 12, 56)[3]]).toEqual([128, 128])
+  await room().getByRole('checkbox', { name: '카메라 미리보기' }).uncheck()
+  const stageArt = await board()
+  expect([rgba(stageArt, 15, 56)[3], rgba(stageArt, 16, 56)[3]]).toEqual([128, 128])
 })
