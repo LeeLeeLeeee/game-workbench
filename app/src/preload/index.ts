@@ -73,7 +73,10 @@ const assets: AssetsApi = {
   createSkill: invoke('createSkill'),
   saveSkill: invoke('saveSkill'),
   deleteSkill: invoke('deleteSkill'),
-  diagnoseExportExclusions: invoke('diagnoseExportExclusions')
+  diagnoseExportExclusions: invoke('diagnoseExportExclusions'),
+  listPaths: invoke('listPaths'),
+  getPath: invoke('getPath'),
+  savePath: invoke('savePath')
 }
 
 const maker: MakerApi = {

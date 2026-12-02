@@ -1,0 +1,324 @@
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import {
+  DEFAULT_PATH_PLACEMENT, normalizeMeaning, parsePath, parsePlacement, PATH_EXAMPLES, PATH_MAX_MS,
+  pathApplies, pathPointAt, pathScale, placePathPoint, reversePath, simplifyStroke,
+  type PathAnchor, type PathDraft, type PathListing, type PathPlacement, type PathPreset, type PathRevision,
+  type PathSnapshot, type PathView, type TimedPoint
+} from '../../../shared/paths'
+import type { CharacterRow, SpriteSheet } from '../../../shared/types'
+import { decodeImage } from '../../gym/playDraw'
+import { errorText } from '../../input'
+import { Button } from '../../ui'
+import './pathEditor.css'
+
+const EMPTY: PathListing = { revisions: [], problems: [] }
+const NO_BACKDROP = { width: 160, height: 128 }
+const ANCHOR_LABEL = { actorFeet: '발 아래 가운데', canvasCenter: '캔버스 중앙' }
+
+export const pathOption = (path: { id: string; revision: number }): string => path.id + ':' + path.revision
+
+export function usePathListing(gameId: string) {
+  const [listing, setListing] = useState(EMPTY)
+  const [problem, setProblem] = useState('')
+  useEffect(() => {
+    let active = true
+    let request = 0
+    const refresh = async () => {
+      const current = ++request
+      try {
+        const result = await window.wb.listPaths(gameId)
+        if (active && current === request) {
+          if (result.ok) setListing(result.value)
+          setProblem(result.ok ? '' : result.message)
+        }
+      } catch (error) { if (active && current === request) setProblem(errorText(error)) }
+    }
+    void refresh()
+    const off = window.wb.onChanged((event) => {
+      if (event.gameId === gameId && event.scope === 'effects') void refresh()
+    })
+    return () => { active = false; off() }
+  }, [gameId])
+  return { listing, problem }
+}
+
+/** Frame 1 of the basic pose, with height measured from nontransparent pixels. */
+async function measurePose(sheet: SpriteSheet) {
+  const image = await decodeImage(sheet.image)
+  if (!image) return null
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = sheet.frameWidth
+    canvas.height = sheet.frameHeight
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    ctx.drawImage(image, 0, 0)
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    let first = canvas.height
+    let last = -1
+    for (let i = 3; i < data.length; i += 4) {
+      if (!data[i]) continue
+      const y = Math.floor((i >> 2) / canvas.width)
+      first = Math.min(first, y)
+      last = y
+    }
+    return last < 0 ? null : {
+      image: canvas.toDataURL(), width: canvas.width, height: canvas.height,
+      heightPx: last - first + 1, feetY: last + 1
+    }
+  } finally { image.close() }
+}
+
+export function usePathPose(gameId: string, character: string) {
+  const [loaded, setLoaded] = useState<{ key: string; pose: Awaited<ReturnType<typeof measurePose>> }>()
+  const key = gameId + ':' + character
+  useEffect(() => {
+    if (!character) return
+    let active = true
+    void window.wb.getCharacter(gameId, character).then(async (view) => {
+      const motion = view?.motions.find(({ name }) => name === 'idle') ?? view?.motions[0]
+      const pose = motion ? await measurePose(motion.sheet) : null
+      if (active) setLoaded({ key, pose })
+    }).catch(() => { if (active) setLoaded({ key, pose: null }) })
+    return () => { active = false }
+  }, [gameId, character, key])
+  return loaded?.key === key ? loaded.pose : null
+}
+
+export function PathPlacementFields({ path, placement, onChange }: {
+  path: PathRevision; placement: PathPlacement; onChange: (placement: PathPlacement) => void
+}) {
+  return <>
+    <div className="path-fields">
+      <label>대상 키 (px)<input type="number" min="1" max="4096" value={placement.targetHeightPx ?? ''} onChange={(e) =>
+        onChange({ ...placement, targetHeightPx: e.target.value ? Number(e.target.value) : undefined })} /></label>
+      <label>추가 배율<input type="number" min="0.01" max="16" step="0.01" value={placement.scale} onChange={(e) =>
+        onChange({ ...placement, scale: Number(e.target.value) })} /></label>
+      <label>위치 x (px)<input type="number" min="-4096" max="4096" step="any" value={placement.offsetX} onChange={(e) =>
+        onChange({ ...placement, offsetX: Number(e.target.value) })} /></label>
+      <label>위치 y (px)<input type="number" min="-4096" max="4096" step="any" value={placement.offsetY} onChange={(e) =>
+        onChange({ ...placement, offsetY: Number(e.target.value) })} /></label>
+    </div>
+    <p className="caption">원본 키 {path.backdrop.heightPx ? path.backdrop.heightPx + 'px' : '없음'} · 적용 배율 {pathScale(path, placement).toFixed(2)}배</p>
+  </>
+}
+
+export function PathEditor({ gameId, characters, initialCharacter }: { gameId: string; characters: CharacterRow[]; initialCharacter: string }) {
+  const { listing, problem: listingProblem } = usePathListing(gameId)
+  const [view, setView] = useState<PathView | null>(null)
+  const [source, setSource] = useState<PathSnapshot | null>(null)
+  const [name, setName] = useState('')
+  const [meaning, setMeaning] = useState('')
+  const [preset, setPreset] = useState<PathPreset>()
+  const [character, setCharacter] = useState(initialCharacter)
+  const [height, setHeight] = useState<number>()
+  const [chosenAnchor, setChosenAnchor] = useState<PathAnchor>()
+  const [points, setPoints] = useState<TimedPoint[]>([])
+  const [inProgress, setInProgress] = useState<TimedPoint[]>([])
+  const [working, setWorking] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [targetCharacter, setTargetCharacter] = useState<string>()
+  const [placement, setPlacement] = useState(DEFAULT_PATH_PLACEMENT)
+  const [left, setLeft] = useState(false)
+  const [time, setTime] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const stroke = useRef<{ id: number; start: number; samples: TimedPoint[] } | null>(null)
+  const line = useRef<SVGGElement>(null)
+  const pose = usePathPose(gameId, character)
+  const targetPose = usePathPose(gameId, targetCharacter ?? '')
+  const anchor = chosenAnchor ?? (character ? 'actorFeet' : 'canvasCenter')
+  const backdrop = source?.path.backdrop.characterId === (character || undefined) && source
+    ? source.path.backdrop : { width: Math.max(NO_BACKDROP.width, (pose?.width ?? 0) * 2), height: Math.max(NO_BACKDROP.height, (pose?.height ?? 0) * 2) }
+  const { width, height: canvasHeight } = backdrop
+  const originY = anchor === 'actorFeet' ? Math.round(canvasHeight * 0.75) : Math.round(canvasHeight / 2)
+  const duration = points.at(-1)?.tMs ?? 0
+  const ref = source ? pathOption(source.path) : ''
+  const baseHeight = height ?? pose?.heightPx
+  const previewPlacement = { ...placement, targetHeightPx: placement.targetHeightPx ?? (targetCharacter === undefined ? baseHeight : targetPose?.heightPx) }
+  const draft: PathDraft = {
+    kind: 'timed', view: source?.path.view ?? view ?? 'side', name: name.trim(), meaning: normalizeMeaning(meaning), preset, anchor, points,
+    backdrop: { width, height: canvasHeight, characterId: character || undefined, heightPx: baseHeight }
+  }
+  const parsed = parsePath({ ...draft, version: 1, id: 'draft', revision: 1, createdAt: '2026-12-02T00:00:00.000Z' })
+  const compatible = view !== null && pathApplies(view, draft)
+  const positioned = parsePlacement(previewPlacement)
+
+  useEffect(() => {
+    let active = true
+    void window.wb.getSettings(gameId).then(({ settings }) => {
+      if (active) setView(settings.view === 'top' ? 'top-down' : 'side')
+    }).catch((error) => { if (active) setNotice(errorText(error)) })
+    return () => { active = false }
+  }, [gameId])
+
+  useEffect(() => {
+    if (!playing) return
+    const start = performance.now()
+    let frame: number
+    const tick = (now: number) => {
+      const next = Math.min(duration, now - start)
+      setTime(next)
+      if (next < duration) frame = requestAnimationFrame(tick)
+      else setPlaying(false)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [duration, playing])
+
+  function useRevision(snapshot: PathSnapshot | null) {
+    const path = snapshot?.path
+    setSource(snapshot)
+    setName(path?.name ?? '')
+    setMeaning(path?.meaning ?? '')
+    setPreset(path?.preset)
+    setChosenAnchor(path?.anchor)
+    setCharacter(path?.backdrop.characterId ?? (path ? '' : initialCharacter))
+    setHeight(path?.backdrop.heightPx)
+    setPoints(path?.kind === 'timed' ? path.points : [])
+    setTargetCharacter(undefined)
+    setPlacement(DEFAULT_PATH_PLACEMENT)
+    setTime(0)
+    setPlaying(false)
+  }
+
+  async function open(value: string) {
+    setNotice('')
+    if (!value) { useRevision(null); return }
+    const [id, revision] = value.split(':')
+    setWorking(true)
+    try {
+      const result = await window.wb.getPath(gameId, { id, revision: Number(revision) })
+      if (result.ok) useRevision(result.value)
+      else setNotice(result.message)
+    } catch (error) { setNotice(errorText(error)) } finally { setWorking(false) }
+  }
+
+  async function save() {
+    if (!parsed.ok || !compatible) return
+    setWorking(true)
+    setNotice('')
+    try {
+      const result = await window.wb.savePath(gameId, source ? { id: source.path.id, revision: source.path.revision } : null, draft)
+      if (!result.ok) { setNotice(result.message); return }
+      setSource(result.value)
+      setNotice(`${result.value.path.revision}판을 저장했습니다.`)
+    } catch (error) { setNotice(errorText(error)) } finally { setWorking(false) }
+  }
+
+  function sample(pointer: PointerEvent<SVGSVGElement>, start: number): TimedPoint {
+    const matrix = line.current?.getScreenCTM()?.inverse()
+    const p = new DOMPoint(pointer.clientX, pointer.clientY).matrixTransform(matrix)
+    return { x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100, tMs: Math.max(0, Math.round(pointer.timeStamp - start)) }
+  }
+
+  function down(event: PointerEvent<SVGSVGElement>) {
+    if (!compatible || working || stroke.current || event.button !== 0) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    stroke.current = { id: event.pointerId, start: event.timeStamp, samples: [sample(event, event.timeStamp)] }
+    setInProgress(stroke.current.samples)
+    setNotice('')
+    setPlaying(false)
+    setTime(0)
+    setLeft(false)
+  }
+
+  function move(event: PointerEvent<SVGSVGElement>) {
+    const current = stroke.current
+    if (!current || current.id !== event.pointerId) return
+    const next = sample(event, current.start)
+    if (next.tMs > PATH_MAX_MS) return
+    const last = current.samples.at(-1)!
+    if (next.tMs > last.tMs) current.samples.push(next)
+    else if (next.tMs === last.tMs && last.tMs !== 0) current.samples[current.samples.length - 1] = next
+    setInProgress([...current.samples])
+  }
+
+  function up(event: PointerEvent<SVGSVGElement>) {
+    const current = stroke.current
+    if (!current || current.id !== event.pointerId) return
+    const result = simplifyStroke([...current.samples, sample(event, current.start)])
+    stroke.current = null
+    setInProgress([])
+    if (result.ok) setPoints(result.value)
+    else setNotice(result.message)
+  }
+
+  const drawing = inProgress.length > 0
+  const shownPoints = drawing ? inProgress : points
+  // Show the stroke at its original size while drawing, then apply the preview transform.
+  const transform = (p: { x: number; y: number }) => !drawing && parsed.ok && positioned.ok
+    ? placePathPoint(p, parsed.value, previewPlacement, left) : p
+  const tip = duration > 0 && !drawing ? transform(pathPointAt(points, time)) : null
+  const options = source && !listing.revisions.some((item) => pathOption(item) === ref)
+    ? [source.path, ...listing.revisions] : listing.revisions
+  return <section className="path-editor" aria-label="경로 그리기">
+    <div className="path-fields">
+      <label>경로 판<select disabled={working} value={ref} onChange={(e) => void open(e.target.value)}>
+        <option value="">새 경로</option>
+        {options.map((item) => <option key={pathOption(item)} value={pathOption(item)}>{item.name} · {item.revision}판</option>)}
+      </select></label>
+      <label>기준 캐릭터<select value={character} onChange={(e) => { setCharacter(e.target.value); setHeight(undefined) }}>
+        <option value="">빈 캔버스</option>
+        {characters.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}
+        {character && !characters.some((row) => row.name === character) && <option value={character}>{character} (그림 없음)</option>}
+      </select></label>
+      <label>원본 키 (px)<input type="number" min="1" max="4096" value={baseHeight ?? ''} onChange={(e) => setHeight(e.target.value ? Number(e.target.value) : undefined)} /></label>
+      <label>기준점<select value={anchor} onChange={(e) => {
+        const next = e.target.value as PathAnchor
+        const dy = originY - Math.round(canvasHeight * (next === 'actorFeet' ? 0.75 : 0.5))
+        setPoints((current) => current.map((p) => ({ ...p, y: p.y + dy })))
+        setChosenAnchor(next)
+      }}>
+        <option value="actorFeet">{ANCHOR_LABEL.actorFeet}</option><option value="canvasCenter">{ANCHOR_LABEL.canvasCenter}</option>
+      </select></label>
+    </div>
+    {!compatible && <p role="status" className="caption">같은 옆모습 게임과 옆모습 경로에서 그리기와 적용을 할 수 있습니다.</p>}
+    <div className="path-canvas-wrap">
+      <svg className="path-canvas" aria-label="경로 캔버스" viewBox={`0 0 ${width} ${canvasHeight}`}
+        onPointerDown={down} onPointerMove={move} onPointerUp={up}
+        onLostPointerCapture={() => { stroke.current = null; setInProgress([]) }}>
+        <g ref={line} transform={`translate(${Math.round(width / 2)} ${originY})`}>
+          <path d={`M ${-width / 2} 0 H ${width / 2} M 0 ${-originY} V ${canvasHeight - originY}`} className="path-baseline" />
+          {pose && <image href={pose.image} x={-Math.round(pose.width / 2)} y={anchor === 'actorFeet' ? -pose.feetY : -Math.round(pose.height / 2)} width={pose.width} height={pose.height}
+            transform={left && !drawing ? 'scale(-1 1)' : undefined} />}
+          <polyline points={shownPoints.map((p) => { const q = transform(p); return q.x + ',' + q.y }).join(' ')} className="path-stroke" />
+          {tip && <circle cx={tip.x} cy={tip.y} r="2" className="path-tip" />}
+        </g>
+      </svg>
+    </div>
+    <div className="path-actions">
+      <Button disabled={!duration} onClick={() => { setPoints(reversePath(points)); setTime(0); setPlaying(false) }}>그린 순서 뒤집기</Button>
+      <Button disabled={!duration} onClick={() => setPlaying(!playing)}>{playing ? '멈춤' : '경로 재생'}</Button>
+      <label><input type="checkbox" checked={left} onChange={(e) => setLeft(e.target.checked)} /> 왼쪽 보기</label>
+      <label>경로 시각 (ms)<input type="range" min="0" max={duration || 1} value={Math.round(time)} disabled={!duration}
+        onChange={(e) => { setPlaying(false); setTime(Number(e.target.value)) }} /> {Math.round(time)} / {duration}</label>
+    </div>
+    {parsed.ok && <><label>대상 캐릭터<select value={targetCharacter ?? ''} onChange={(e) => {
+      setTargetCharacter(e.target.value || undefined)
+      setPlacement((current) => ({ ...current, targetHeightPx: undefined }))
+    }}>
+      <option value="">원본 캐릭터 키</option>
+      {characters.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}
+    </select></label>
+    <PathPlacementFields path={parsed.value} placement={previewPlacement} onChange={setPlacement} /></>}
+    <div className="path-fields">
+      <label>경로 이름<input value={name} onChange={(e) => setName(e.target.value)} /></label>
+      <label>이 선은 무엇을 나타내나요?<textarea value={meaning} onChange={(e) => setMeaning(e.target.value)} /></label>
+    </div>
+    <div className="path-actions" aria-label="선의 뜻 예시">
+      {(Object.entries(PATH_EXAMPLES) as [PathPreset, typeof PATH_EXAMPLES[PathPreset]][]).map(([id, example]) =>
+        <Button key={id} onClick={() => {
+          setMeaning(example.meaning)
+          setPreset(id)
+          if (!chosenAnchor && !points.length) setChosenAnchor(example.anchor)
+        }}>{example.meaning}</Button>)}
+    </div>
+    {preset && <div className="path-actions"><span className="caption">계산 규칙 · {PATH_EXAMPLES[preset].meaning} · 추천 기준점 {ANCHOR_LABEL[PATH_EXAMPLES[preset].anchor]}</span>
+      <Button variant="text" onClick={() => setPreset(undefined)}>계산 규칙 없음</Button></div>}
+    <Button variant="primary" disabled={working || !compatible || drawing || !parsed.ok} onClick={() => void save()}>경로 판 저장</Button>
+    {points.length > 0 && !parsed.ok && <p className="caption">{parsed.message}</p>}
+    {notice && <p role="status">{notice}</p>}
+    {listingProblem && <p role="alert">{listingProblem}</p>}
+    {listing.problems.map((item) => <p key={item} className="caption" role="alert">{item}</p>)}
+  </section>
+}

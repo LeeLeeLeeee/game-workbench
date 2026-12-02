@@ -1,3 +1,4 @@
+import type { PathDraft, PathListing, PathRef, PathResult, PathSnapshot } from '../paths'
 import type { AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget } from '../agents'
 import type { AnimationRequest, AnimationResult, AnimationReviewReference, AnimationView } from '../animation'
 import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
@@ -357,4 +358,10 @@ export interface MakerApi {
   makerSearchRegistration(gameId: string, char: string, action: import('./maker').RegistrationSearchAction): Promise<import('./maker').RegistrationSearchResult>
   makerLinkRegistration(gameId: string, char: string, approval: string): Promise<ActionResult>
   makerCreateAlternative(gameId: string, source: string, char: string, start: SpecStart, options?: SpecOptions): Promise<MakerActionResult>
+}
+
+export interface AssetsApi {
+  listPaths(gameId: string): Promise<PathResult<PathListing>>
+  getPath(gameId: string, ref: PathRef): Promise<PathResult<PathSnapshot>>
+  savePath(gameId: string, base: PathRef | null, draft: PathDraft): Promise<PathResult<PathSnapshot>>
 }

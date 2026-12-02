@@ -3,6 +3,7 @@ import { allowedAttach, canonical, defaultAttach, effectLayers, effectPalettePro
 import { DISPLAY_EDGE } from '../../shared/display'
 import type { CharacterRow, EffectEntry, PlayAssetList } from '../../shared/types'
 import { EFFECT_PREVIEW_HELP, EffectPreview, LayerCurves, LayerFields, ParamsEditor, resizeSheet, sheetResolution, useEffectPreview } from '../assets/play/EffectFields'
+import { PathEditor } from '../assets/play/PathEditor'
 import { useUnsaved } from '../control/appControl'
 import { NumberInput } from '../gym/NumberInput'
 import { PlayAddonUpdate } from '../gym/PlayAddonUpdate'
@@ -56,6 +57,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   /** Counts sheets picked: two pictures of one size are still two versions to save. */
   const [picks, setPicks] = useState(0)
   const [expanded, setExpanded] = useState(false)
+  const [drawing, setDrawing] = useState(false)
   const [importing, setImporting] = useState(false)
   const [importMessage, setImportMessage] = useState('')
   const [notice, setNotice] = useState('')
@@ -339,6 +341,11 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   </div>
   const side = <div className="review-side fx-sheet-side">
     <PlayAddonUpdate gameId={gameId} feature="effects" />
+    <Button onClick={() => setDrawing(true)}>경로 그리기</Button>
+    {drawing && <FloatingPanel id="effect-path-editor" title="경로 그리기" onClose={() => setDrawing(false)}
+      size={{ width: 690, height: Math.min(790, window.innerHeight - 80), y: 48 }}>
+      <PathEditor gameId={gameId} initialCharacter={attackerName} characters={actors} />
+    </FloatingPanel>}
     {/* All four tabs stay mounted (as on 스킬 한 장): a name or a value being typed survives a switch. */}
     <div className="sk-tab" hidden={tab !== 'layers'}>
       <section aria-label="층" className="review-section">

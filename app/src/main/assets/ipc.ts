@@ -21,6 +21,7 @@ import { animationWorkFile, createAnimation, deleteAnimation, getAnimation, getA
 import { scanCleanup, trashCleanup, type CleanupBusy } from '../cleanup'
 import type { AgentTarget } from '../../shared/agents'
 import { diagnoseExportExclusions } from './exportExclusions'
+import { getPath, listPaths, savePath } from './pathStore'
 
 /** An agent works on it or waits to: not deleted, by 요청 삭제, 정리 or registering. */
 const busy = (agents: AgentOrchestrator, target: AgentTarget): boolean => agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null
@@ -127,4 +128,7 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('saveSkill', (gameId, skill) => saveSkill(getGame(gameId).path, skill))
   handle('deleteSkill', (gameId, id) => deleteSkill(getGame(gameId).path, id))
   handle('diagnoseExportExclusions', gameId => diagnoseExportExclusions(getGame(gameId).path))
+  handle('listPaths', gameId => listPaths(getGame(gameId).path))
+  handle('getPath', (gameId, ref) => getPath(getGame(gameId).path, ref))
+  handle('savePath', (gameId, base, draft) => savePath(getGame(gameId).path, base, draft))
 }
