@@ -1,5 +1,4 @@
-import { randomBytes } from 'node:crypto'
-import { closeSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeSync } from 'node:fs'
+import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
   ASSET_EFFECTS_FILE,
@@ -13,6 +12,7 @@ import {
   type AssetEffectsRead,
   type EffectSaveResult
 } from '../../shared/assetEffects'
+import { writeJsonAtomic } from '../infra/jsonStore'
 import { registeredAsset } from './scan'
 
 // 에셋 효과 (docs/design/asset-effects/impl-plan.md F1): the one file this changes is <asset folder>/asset-effects.json,
@@ -54,30 +54,6 @@ export function readAssetEffects(gamePath: string, asset: string): AssetEffectsR
   }
 }
 
-/** Writes the JSON to a temp file made new (never one already there) and renames it over the effects file. */
-function writeEffects(dir: string, data: unknown): void {
-  const file = join(dir, ASSET_EFFECTS_FILE)
-  const tmp = join(dir, `${ASSET_EFFECTS_FILE}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`)
-  const bytes = Buffer.from(`${JSON.stringify(data, null, 2)}\n`, 'utf8')
-  const fd = openSync(tmp, 'wx')
-  try {
-    // Only a temp file with the whole JSON in it replaces the file (F1 re-review P2-3: a short write once left a cut file).
-    try {
-      for (let done = 0; done < bytes.length;) {
-        const wrote = writeSync(fd, bytes, done, bytes.length - done)
-        if (wrote <= 0) throw new Error(`임시 파일에 ${done}/${bytes.length}바이트만 썼습니다.`)
-        done += wrote
-      }
-    } finally {
-      closeSync(fd)
-    }
-    renameSync(tmp, file)
-  } catch (error) {
-    rmSync(tmp, { force: true })
-    throw error
-  }
-}
-
 /**
  * Saves one target's list, in order; the other targets stay as the file has them. An empty list removes the target.
  * `folder` is the asset folder the edit was made in (AssetEffectsRead.folder): another folder now means no save.
@@ -99,7 +75,7 @@ export function saveAssetEffects(gamePath: string, asset: string, target: string
   if (list.length > 0) targets[target] = list
   else delete targets[target]
   try {
-    writeEffects(dir, { ...read.file, targets })
+    writeJsonAtomic(join(dir, ASSET_EFFECTS_FILE), { ...read.file, targets }, false)
     return { ok: true }
   } catch (error) {
     return { ok: false, message: `효과를 저장하지 못했습니다: ${error instanceof Error ? error.message : String(error)}` }

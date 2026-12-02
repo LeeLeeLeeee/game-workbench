@@ -3304,10 +3304,14 @@ test('타일셋: invalid working tiles redo the finish; invalid confirmed sample
 })
 
 test('타일셋: 16 corner tiles can describe both materials in words with side-view ground edges', async () => {
+  writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'side', tileSize: 32 }))
   const form = await newAsset()
   await describeAsset('타일셋', 'wall_edge', '벽돌 면과 흙의 경계.')
   await expect(form.getByRole('radiogroup', { name: '경계 타일 수', exact: true }).getByRole('radio', { name: '16장 (귀퉁이 4점으로 맞추고 반 칸 옮긴 레이어로 그림)', exact: true })).toBeChecked()
-  await form.getByRole('textbox', { name: '위 재질 설명', exact: true }).fill('회색 벽돌 면')
+  const material = '🧱'.repeat(200)
+  const initialMaterial = form.getByRole('textbox', { name: '위 재질 설명', exact: true })
+  await initialMaterial.fill(material + '흙')
+  await expect(initialMaterial).toHaveValue(material)
   await form.getByRole('textbox', { name: '아래 재질 설명', exact: true }).fill('어두운 흙')
   await expectNoPageScroll()
   await saveDraft('wall_edge')
@@ -3318,7 +3322,11 @@ test('타일셋: 16 corner tiles can describe both materials in words with side-
   await setup.scrollIntoViewIfNeeded()
   await expect(setup.getByRole('radiogroup', { name: '경계 타일 수', exact: true })).toBeInViewport({ ratio: 1 })
   await expect(detail().getByText(/^이 초안의 시점 · /)).toBeInViewport({ ratio: 1 })
-  await expect(setup.getByLabel('위 재질 설명', { exact: true })).toHaveValue('회색 벽돌 면')
+  const savedMaterial = setup.getByLabel('위 재질 설명', { exact: true })
+  await expect(savedMaterial).toHaveValue(material)
+  const updated = '🍃'.repeat(200)
+  await savedMaterial.fill(updated + '잎')
+  await expect(savedMaterial).toHaveValue(updated)
   await expect(setup.getByLabel('아래 재질 설명', { exact: true })).toHaveValue('어두운 흙')
   await page.getByRole('textbox', { name: '설명', exact: true }).fill('벽돌 면과 흙의 경계.')
   await openPalette()
@@ -3334,7 +3342,7 @@ test('타일셋: 16 corner tiles can describe both materials in words with side-
   const dir = join(game, 'art/make/wall_edge')
   await expect.poll(() => existsSync(join(dir, 'requests/manifest.json'))).toBe(true)
   const spec = JSON.parse(readFileSync(join(dir, 'spec.json'), 'utf8')) as TilesetSpecFile
-  expect(spec.tileset).toMatchObject({ layout: 16, tileSize: 32, view: 'side', upper: { source: 'words' }, lower: { source: 'words' } })
+  expect(spec.tileset).toMatchObject({ layout: 16, tileSize: 32, view: 'side', upper: { source: 'words', description: updated }, lower: { source: 'words' } })
   const manifest = JSON.parse(readFileSync(join(dir, 'requests/manifest.json'), 'utf8')) as ManifestFile
   const design = readFileSync(join(dir, manifest.steps[0].file), 'utf8')
   expect(design).toContain('16 four-corner masks')

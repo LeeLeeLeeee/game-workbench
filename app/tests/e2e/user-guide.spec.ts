@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { TOPICS } from '../../src/renderer/guide/guideTopics'
 import { MCP_TOOL_NAMES } from '../../src/shared/mcpCatalog'
 import type { AppConfig, AssetManifest } from '../../src/shared/types'
 
@@ -64,17 +65,16 @@ async function openGuide(): Promise<void> {
   await help.getByRole('button', { name: '전체 가이드 열기', exact: true }).click()
 }
 
-test.describe.configure({ mode: 'serial' })
-
-test.beforeAll(() => {
+test.beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'wb-guide-'))
   userData = join(root, "user data's")
   mkdirSync(userData)
   mkdirSync(SHOTS, { recursive: true })
 })
 
-test.afterAll(async () => {
+test.afterEach(async () => {
   await app?.close()
+  app = null
   if (root) rmSync(root, { recursive: true, force: true })
 })
 
@@ -84,7 +84,7 @@ test('screen guide works without a game and preserves real MCP connection comman
   await openGuide()
   const guide = page.getByRole('dialog', { name: '사용자 가이드' })
   const toc = guide.getByRole('navigation', { name: '가이드 목차' })
-  await expect(toc.getByRole('button')).toHaveCount(7)
+  await expect(toc.getByRole('button')).toHaveCount(TOPICS.length)
   await expect(guide.locator('.guide-screen image')).toHaveCount(1)
   await expect(guide.getByRole('button', { name: '작업할 게임 선택' })).toBeVisible()
   const screen = guide.locator('.guide-screen > svg')
@@ -133,8 +133,6 @@ test('screen guide works without a game and preserves real MCP connection comman
   }
   await page.keyboard.press('Escape')
   await expect(guide).toHaveCount(0)
-  await app?.close()
-  app = null
 })
 
 test('walkthroughs show loaded actual screens, zoom controls and action/result steps without losing the app', async () => {

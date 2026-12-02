@@ -442,7 +442,9 @@ def test_finishing_turns_the_light_on_or_off_and_a_later_fix_keeps_the_moved_poi
     # A later fix of only the collision box keeps the light and its moved point.
     decision(prop_dir, "fix", {"collision": {"x": 4, "y": 40, "width": 8, "height": 8}})
     assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
-    assert read(prop_dir / "05-prop/placement.json")["source"] == {"glow": "app", "light": "app", "collision": "app"}
+    assert read(prop_dir / "05-prop/placement.json")["source"] == {
+        "glow": "app", "light": "app", "collision": "app", "savedLight": "app"
+    }
     assert prop.run(prop_dir) == 0
     assert read(prop_dir / "prop.json")["light"]["at"] == [8, 30]
     # Turning it off removes the light.
@@ -450,6 +452,24 @@ def test_finishing_turns_the_light_on_or_off_and_a_later_fix_keeps_the_moved_poi
     assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
     assert prop.run(prop_dir) == 0
     assert "light" not in read(prop_dir / "prop.json")
+
+
+def test_geometry_fix_preserves_custom_light_and_point_fix_only_moves_it(prop_dir, monkeypatch):
+    fake_cli(monkeypatch, base(prop_dir))
+    assert prop.run(prop_dir) == 0
+    meta_path = prop_dir / "prop.json"
+    custom = {"color": "#Ab3412", "radius": 75.5, "at": [7, 32]}
+    status.write_json_atomic(meta_path, {**read(meta_path), "light": custom})
+
+    decision(prop_dir, "fix", {"collision": {"x": 4, "y": 40, "width": 8, "height": 8}})
+    assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
+    assert prop.run(prop_dir) == 0
+    assert read(meta_path)["light"] == custom
+
+    decision(prop_dir, "fix", {"light": [8, 30]})
+    assert status.prepare(prop_dir, now=NOW)["next"] == "05-prop"
+    assert prop.run(prop_dir) == 0
+    assert read(meta_path)["light"] == {**custom, "at": [8, 30]}
 
 
 def test_default_light_point_prefers_the_flame_over_paler_wax():

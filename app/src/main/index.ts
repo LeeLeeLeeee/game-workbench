@@ -8,7 +8,7 @@ import { recoverAssetRegistrations } from './assets/transfer'
 import { recoverCharacterEdits } from './maker/characterEditTransaction'
 import { defaultTargets } from './targets'
 import { registerAssetsIpc } from './assets/ipc'
-import { loadConfig, registerConfigIpc } from './config'
+import { configLoadWarning, loadConfig, registerConfigIpc } from './config'
 import { createContext } from './context'
 import { registerGymIpc } from './gym/ipc'
 import { registerMakerIpc } from './maker/ipc'
@@ -41,7 +41,7 @@ async function flushThen(win: BrowserWindow, next: () => void): Promise<void> {
   next()
 }
 
-function createWindow(): void {
+function createWindow(): BrowserWindow {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 960,
@@ -67,10 +67,11 @@ function createWindow(): void {
   })
 
   if (process.env.ELECTRON_RENDERER_URL) {
-    void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
-    return
+    void win.loadURL(process.env.ELECTRON_RENDERER_URL)
+  } else {
+    void win.loadFile(join(__dirname, '../renderer/index.html'))
   }
-  void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+  return win
 }
 
 app.whenReady().then(() => {
@@ -117,7 +118,13 @@ app.whenReady().then(() => {
   registerAgentIpc(agents)
   startWatchers(ctx)
   startWorkbenchMcp(ctx)
-  createWindow()
+  const win = createWindow()
+  const warning = configLoadWarning()
+  if (warning) win.webContents.once('did-finish-load', () => {
+    void dialog.showMessageBox(win, {
+      type: 'warning', title: 'Workbench 설정', message: '저장된 설정을 확인하세요.', detail: warning
+    }).catch((error: unknown) => console.warn('Workbench 설정 경고를 열지 못했습니다.', error))
+  })
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })

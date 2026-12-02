@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
 import type { CharacterSizeReference, MakerView } from '../../shared/contracts/maker'
@@ -8,6 +8,7 @@ import { pngThumbnail } from '../infra/pngThumb'
 import {
   assetAutoBadge,
   characterBadge,
+  isAssetFps,
   noNormalNote,
 } from '../../shared/assetsStatus'
 import type {
@@ -233,7 +234,7 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
     },
     expectedFrames: analysis.expectedFrames,
     framesLabel: analysis.framesLabel,
-    fps: ctx.judgments.fps[key] ?? DEFAULT_FPS,
+    fps: isAssetFps(ctx.judgments.fps[key]) ? ctx.judgments.fps[key] : DEFAULT_FPS,
     durations: layout.durations,
     hurtboxes: layout.hurtboxes,
     hurtboxProblem: layout.hurtboxProblem,
@@ -363,6 +364,7 @@ function rigBody(dir: string): CharacterView['body'] {
 }
 
 export function setFps(gamePath: string, character: string, motion: string, fps: number): void {
+  if (!isAssetFps(fps)) throw new Error('재생 속도는 초당 1~60프레임 정수여야 합니다.')
   if (!isPlainName(character) || !isPlainName(motion)) return
   updateJudgments(gamePath, (judgments) => {
     judgments.fps[judgmentKey(character, motion)] = fps
@@ -374,16 +376,22 @@ const REFERENCE_MOTIONS = ['기준그림', 'base']
 /** Width × height from a PNG's header only (no pixels read); null when it is not a PNG. */
 function pngSize(file: string): [number, number] | null {
   try {
-    const head = readFileSync(file).subarray(0, 24)
-    if (head.length < 24 || head.toString('latin1', 12, 16) !== 'IHDR') return null
-    return [head.readUInt32BE(16), head.readUInt32BE(20)]
+    const head = Buffer.alloc(24)
+    const fd = openSync(file, 'r')
+    try {
+      if (readSync(fd, head, { length: head.length, position: 0 }) !== head.length) return null
+      if (head.readBigUInt64BE(0) !== 0x89504e470d0a1a0an || head.toString('latin1', 12, 16) !== 'IHDR') return null
+      return [head.readUInt32BE(16), head.readUInt32BE(20)]
+    } finally {
+      closeSync(fd)
+    }
   } catch {
     return null
   }
 }
 
 /**
- * 에셋 목록's 게임에 들어간 것: name, kind and one short fact per registered asset, from asset.json and file names only
+ * 에셋 목록's 게임에 들어간 것: name, kind and one short fact per registered asset, from asset.json, file names and picture headers
  * (no pixels, so 200 assets list quickly).
  */
 export function registeredAssets(gamePath: string): { characterDir: string | null; dirExists: boolean; assets: { name: string; title: string; kind: ReadyAssetKind; detail: string }[] } {
@@ -395,7 +403,7 @@ export function registeredAssets(gamePath: string): { characterDir: string | nul
     const kind = info.kind ?? assetKind(gamePath, name)
     const pictures = pngNames(charRoot, name).filter((png) => !png.toLowerCase().endsWith('_n') && !png.toLowerCase().endsWith('_albedo'))
     const motions = pictures.filter((png) => !REFERENCE_MOTIONS.includes(png))
-    const size = pictures.length > 0 ? pngSize(join(dir, `${pictures[0]}.png`)) : null
+    const size = kind !== 'character' && pictures.length > 0 ? pngSize(join(dir, `${pictures[0]}.png`)) : null
     const detail = kind === 'character' ? (motions.length > 0 ? `동작 ${motions.length}개` : '기준 그림') : size ? `${size[0]}×${size[1]}` : '그림 없음'
     return { name, title: info.displayName ?? name, kind, detail }
   })

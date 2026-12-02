@@ -112,10 +112,14 @@ export async function startBridge(options: BridgeOptions): Promise<Bridge> {
       } catch (error) {
         outcome = refuse('internal', `앱에서 처리하지 못했습니다: ${error instanceof Error ? error.message : String(error)}`)
       }
-      options.onCall?.(tool, outcome.ok)
+      try { options.onCall?.(tool, outcome.ok) } catch (error) {
+        console.warn('Workbench MCP 호출 상태를 기록하지 못했습니다.', tool, error)
+      }
       send(response, 200, outcome)
-    })().catch(() => {
+    })().catch((error: unknown) => {
+      console.warn('Workbench MCP 응답을 보내지 못했습니다.', error)
       if (!response.headersSent) send(response, 500, refuse('internal', '앱에서 처리하지 못했습니다.'))
+      else response.destroy()
     })
   })
 

@@ -165,9 +165,26 @@ it('lists every committed and current add-on file in the built-in version list',
   const blobs = [...log.matchAll(/^:\d+ \d+ ([0-9a-f]+) ([0-9a-f]+) [A-Z]\t([^\t\n]+)$/gm)]
     .flatMap(([, before, after, file]) => [before, after].filter((blob) => !/^0+$/.test(blob)).map((blob) => ({ file, blob })))
   const listed: Record<string, string[]> = existsSync(versionList) ? JSON.parse(readFileSync(versionList, 'utf8')) : {}
+  const ids = [...new Set(blobs.map(({ blob }) => blob))]
+  const batch = execFileSync('git', ['-C', source, 'cat-file', '--batch'], {
+    input: `${ids.join('\n')}\n`, maxBuffer: 16 * 1024 * 1024, timeout: 60_000, killSignal: 'SIGKILL'
+  })
+  const hashes = new Map<string, string>()
+  let offset = 0
+  for (const id of ids) {
+    const newline = batch.indexOf(10, offset)
+    expect(newline, id).toBeGreaterThan(offset)
+    const [blob, type, size] = batch.toString('ascii', offset, newline).split(' ')
+    expect([blob, type], id).toEqual([id, 'blob'])
+    expect(size, id).toMatch(/^\d+$/)
+    const end = newline + 1 + Number(size)
+    expect(batch[end], id).toBe(10)
+    hashes.set(id, createHash('sha256').update(batch.subarray(newline + 1, end)).digest('hex'))
+    offset = end + 1
+  }
+  expect(offset).toBe(batch.length)
   for (const { file, blob } of blobs) {
-    const content = execFileSync('git', ['-C', source, 'cat-file', 'blob', blob], { timeout: 60_000, killSignal: 'SIGKILL' })
-    expect(listed[file], `${file} ${blob}: run npm run addon-versions`).toContain(createHash('sha256').update(content).digest('hex'))
+    expect(listed[file], `${file} ${blob}: run npm run addon-versions`).toContain(hashes.get(blob))
   }
   for (const file of appFiles()) expect(listed[file], `${file}: run npm run addon-versions`).toContain(sha(join(source, file)))
 })

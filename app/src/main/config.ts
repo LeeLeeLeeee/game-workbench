@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { basename, isAbsolute, join, resolve } from 'node:path'
 import { app, dialog, shell, type OpenDialogOptions } from 'electron'
 import { AGENT_IDS, DEFAULT_AGENT_SETTINGS, modelChoiceOf, readEffort, readModel, type AgentId, type AgentSettings } from '../shared/agents'
 import { EVENTS } from '../shared/ipc'
@@ -12,7 +12,7 @@ import type { MainContext } from './context'
 import { handle } from './context'
 import { readAddonInfo } from './gym/item'
 import { openEditor } from './gym/runner'
-import { normalizeSettings, readSettings, writeJsonAtomic } from './workbench'
+import { isRecord, normalizeSettings, readSettings, writeJsonAtomic } from './workbench'
 import { saveRegistrationSettings } from './assets/registrationTransaction'
 
 // App config in app.getPath('userData')/config.json (spec §2) and the app-shell IPC methods.
@@ -20,6 +20,8 @@ import { saveRegistrationSettings } from './assets/registrationTransaction'
 const DEFAULT_GODOT = '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 
 let config: AppConfig | null = null
+let loadWarning: string | null = null
+let preserveFile = false
 
 function configFile(): string {
   return join(app.getPath('userData'), 'config.json')
@@ -33,25 +35,106 @@ function defaultConfig(): AppConfig {
   }
 }
 
-/** Saved config; {} when missing. Invalid JSON is moved aside (never overwritten) and the app starts fresh. */
-function readSavedConfig(file: string): Partial<AppConfig> {
-  if (!existsSync(file)) return {}
+function readSavedConfig(file: string, defaults: AppConfig): AppConfig {
+  let text: string
   try {
-    return JSON.parse(readFileSync(file, 'utf8')) as Partial<AppConfig>
-  } catch {
-    renameSync(file, `${file}.broken-${Date.now()}`)
-    return {}
+    text = readFileSync(file, 'utf8')
+  } catch (error) {
+    if (!isRecord(error) || error.code !== 'ENOENT') {
+      preserveFile = true
+      loadWarning = `설정 파일을 읽지 못했습니다. 파일을 확인한 뒤 앱을 다시 여세요.\n${file}\n${String(error)}`
+    }
+    return defaults
   }
+
+  let raw: unknown
+  try { raw = JSON.parse(text) } catch { /* Preserve malformed JSON using the same backup as invalid fields. */ }
+  const fields = isRecord(raw) ? raw : {}
+  const repaired = { ...defaults }
+  const invalid = isRecord(raw) ? [] : ['config.json']
+  const nullableText = (field: string, value: unknown, fallback: string | null): string | null => {
+    if (value === undefined) return fallback
+    if (value === null || (typeof value === 'string' && !value.includes('\0'))) return value
+    invalid.push(field)
+    return fallback
+  }
+  if (Array.isArray(fields.games)) {
+    for (const [index, game] of fields.games.entries()) {
+      const field = `games[${index}]`
+      if (!isRecord(game) || typeof game.id !== 'string' || game.id.length === 0 ||
+          typeof game.path !== 'string' || !isAbsolute(game.path) || game.path.includes('\0') || typeof game.name !== 'string') {
+        invalid.push(field)
+        continue
+      }
+      const { id, path, name } = game
+      const godotPath = nullableText(`${field}.godotPath`, game.godotPath, null)
+      const displayName = typeof game.displayName === 'string' ? game.displayName : undefined
+      if (game.displayName !== undefined && displayName === undefined) invalid.push(`${field}.displayName`)
+      repaired.games.push({ id, path, name, godotPath, ...(displayName === undefined ? {} : { displayName }) })
+    }
+  } else if (fields.games !== undefined) invalid.push('games')
+  repaired.godotPath = nullableText('godotPath', fields.godotPath, defaults.godotPath)
+  if (isRecord(fields.last)) {
+    const { tab } = fields.last
+    if (tab !== undefined && tab !== 'todo' && tab !== 'assets' && tab !== 'skills' && tab !== 'logic' && tab !== 'gym' && tab !== 'cleanup') invalid.push('last.tab')
+    repaired.last = {
+      gameId: nullableText('last.gameId', fields.last.gameId, null),
+      tab: tab === 'assets' || tab === 'skills' || tab === 'logic' || tab === 'gym' || tab === 'cleanup' ? tab : 'todo',
+      item: nullableText('last.item', fields.last.item, null)
+    }
+  } else if (fields.last !== undefined) invalid.push('last')
+  if (isRecord(fields.agents)) {
+    const { defaultAgent, autoContinue, notify, claudeAccount, codexAccount } = fields.agents
+    if (autoContinue !== undefined && typeof autoContinue !== 'boolean') invalid.push('agents.autoContinue')
+    if (notify !== undefined && typeof notify !== 'boolean') invalid.push('agents.notify')
+    if (defaultAgent !== undefined && defaultAgent !== 'claude' && defaultAgent !== 'codex') invalid.push('agents.defaultAgent')
+    repaired.agents = {
+      defaultAgent: defaultAgent === 'codex' ? 'codex' : DEFAULT_AGENT_SETTINGS.defaultAgent,
+      autoContinue: typeof autoContinue === 'boolean' ? autoContinue : DEFAULT_AGENT_SETTINGS.autoContinue,
+      notify: typeof notify === 'boolean' ? notify : DEFAULT_AGENT_SETTINGS.notify,
+      claudePath: nullableText('agents.claudePath', fields.agents.claudePath, null),
+      codexPath: nullableText('agents.codexPath', fields.agents.codexPath, null),
+      ...(claudeAccount === undefined ? {} : { claudeAccount: nullableText('agents.claudeAccount', claudeAccount, null) }),
+      ...(codexAccount === undefined ? {} : { codexAccount: nullableText('agents.codexAccount', codexAccount, null) }),
+      claudeModel: nullableText('agents.claudeModel', fields.agents.claudeModel, null),
+      codexModel: nullableText('agents.codexModel', fields.agents.codexModel, null),
+      claudeEffort: nullableText('agents.claudeEffort', fields.agents.claudeEffort, null),
+      codexEffort: nullableText('agents.codexEffort', fields.agents.codexEffort, null)
+    }
+  } else if (fields.agents !== undefined) invalid.push('agents')
+  if (invalid.length === 0) return repaired
+
+  const affected = `확인이 필요한 항목은 ${invalid.join(', ')}입니다.`
+
+  const backup = `${file}.broken-${randomUUID()}`
+  try {
+    renameSync(file, backup)
+  } catch (error) {
+    preserveFile = true
+    loadWarning = `설정 파일에 잘못된 값이 있지만 원본을 보관하지 못해 저장을 멈췄습니다. 파일을 확인한 뒤 앱을 다시 여세요.\n${affected}\n${file}\n${String(error)}`
+    return repaired
+  }
+  loadWarning = `설정 파일에 잘못된 값이 있어 읽을 수 있는 설정만 복구했습니다.\n${affected}\n원본은 아래에 보관했습니다.\n${backup}`
+  if (isRecord(raw)) {
+    try { writeJsonAtomic(file, repaired) } catch (error) {
+      loadWarning += `\n복구한 설정을 저장하지 못했습니다.\n${String(error)}`
+    }
+  }
+  return repaired
 }
 
 /** The cached config; read from disk on first use. */
 export function loadConfig(): AppConfig {
-  if (config) return config
-  config = { ...defaultConfig(), ...readSavedConfig(configFile()) }
+  config ??= readSavedConfig(configFile(), defaultConfig())
   return config
 }
 
+export function configLoadWarning(): string | null {
+  return loadWarning
+}
+
 function saveConfig(next = loadConfig()): void {
+  if (preserveFile) throw new Error(loadWarning ?? '원본 설정 파일을 보관할 수 없습니다.')
   writeJsonAtomic(configFile(), next)
   config = next
 }

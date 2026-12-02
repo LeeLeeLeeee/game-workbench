@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
 import { REF_COLORS } from '../../../shared/maker/stickFigure'
-import { TILESET_LAYOUT_NOTES, tilesetMaterialProblem, tilesetMaterialsReady, tilesetReference, tilesetSizeProblem, type FinishedMaterial, type TilesetMaterial, type TilesetSettings } from '../../../shared/maker/tileset'
+import { TILESET_LAYOUT_NOTES, limitTilesetMaterialDescription, tilesetMaterialProblem, tilesetMaterialsReady, tilesetReference, tilesetSizeProblem, type FinishedMaterial, type TilesetMaterial, type TilesetSettings } from '../../../shared/maker/tileset'
 import { errorText } from '../../input'
 import { Button } from '../../ui'
 import { changedFields, settleKept, type KeptSetup, type SetupProps } from './ItemSetup'
@@ -57,7 +57,7 @@ export function TilesetSetup({ gameId, view, onSaved, onNext, saving, kept }: Se
         <option value="">글로 적기</option>{available.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
         {current.source === 'asset' && !available.some((m) => m.name === current.name) && <option value={current.name}>{current.name} · 찾을 수 없음</option>}
       </select>
-      {current.source === 'words' ? <><label htmlFor={`${id}-${key}-words`}>{label} 설명</label><input id={`${id}-${key}-words`} className="input" maxLength={200} value={current.description} placeholder={key === 'upper' ? '예: 작은 잎이 빽빽한 초록 풀' : '예: 따뜻한 갈색 흙'} onChange={(e) => set({ source: 'words', description: e.target.value })} /></> : available.some((m) => m.name === current.name) && <img className="mk-tileset-material" src={available.find((m) => m.name === current.name)?.image} alt={`${label} 첫 타일`} />}
+      {current.source === 'words' ? <><label htmlFor={`${id}-${key}-words`}>{label} 설명</label><input id={`${id}-${key}-words`} className="input" value={current.description} placeholder={key === 'upper' ? '예: 작은 잎이 빽빽한 초록 풀' : '예: 따뜻한 갈색 흙'} onChange={(e) => set({ source: 'words', description: limitTilesetMaterialDescription(e.target.value) })} /></> : available.some((m) => m.name === current.name) && <img className="mk-tileset-material" src={available.find((m) => m.name === current.name)?.image} alt={`${label} 첫 타일`} />}
     </div>
   }
   return <>

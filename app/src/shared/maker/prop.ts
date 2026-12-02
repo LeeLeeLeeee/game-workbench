@@ -46,7 +46,7 @@ export const isCollisionBox = (v: unknown): v is CollisionBox => object(v) && ['
 const isPropLightSettings = (v: unknown): v is PropLightSettings => object(v) && Object.keys(v).length === 2 &&
   PROP_LIGHT_COLORS.some((color) => color === v.color) && PROP_LIGHT_RANGES.some((range) => range === v.range)
 export const isPropLight = (v: unknown): v is PropLight => object(v) && typeof v.color === 'string' && /^#[0-9a-f]{6}$/i.test(v.color) &&
-  typeof v.radius === 'number' && v.radius > 0 && propPoint(v.at)
+  typeof v.radius === 'number' && Number.isFinite(v.radius) && v.radius > 0 && propPoint(v.at)
 export const isPropSettings = (v: unknown): v is PropSettings => object(v) && (v.light === undefined || isPropLightSettings(v.light)) && propPoint(v.footprint) && v.footprint.every((n) => n >= 1 && n <= 8) && validTileSize(v.tileSize) && typeof v.heightAllowance === 'number' && Number.isInteger(v.heightAllowance) && v.heightAllowance >= 0 && v.heightAllowance <= 8 && typeof v.shadow === 'boolean' && (v.exitFrame === undefined || (v.exitFrame === true && v.footprint.every((n) => n === 1))) && (v.view === undefined || CAMERA_VIEW_IDS.some((view) => view === v.view))
 export const isPropFix = (v: unknown): v is PropFix => object(v) && Object.keys(v).length > 0 && Object.keys(v).every((k) => k === 'anchor' || k === 'collision' || k === 'light' || k === 'glow') && (v.anchor === undefined || propPoint(v.anchor)) && (v.collision === undefined || isCollisionBox(v.collision)) && (v.light === undefined || propPoint(v.light)) && (v.glow === undefined || v.glow === null || isPropLightSettings(v.glow))
 
@@ -77,10 +77,16 @@ export function propLight(light: PropLightSettings, at: Point): PropLight {
   return { color: lightRules.lightColors[light.color], radius: lightRules.lightRanges[light.range], at }
 }
 
+function propLightPresets(light: PropLight) {
+  return {
+    color: PROP_LIGHT_COLORS.find((key) => lightRules.lightColors[key] === light.color.toLowerCase()),
+    range: PROP_LIGHT_RANGES.find((key) => lightRules.lightRanges[key] === light.radius)
+  }
+}
+
 /** The settings a stored light was made from, or null when its color or radius is not one of the presets. */
 export function propLightSettings(light: PropLight): PropLightSettings | null {
-  const color = PROP_LIGHT_COLORS.find((key) => lightRules.lightColors[key] === light.color.toLowerCase())
-  const range = PROP_LIGHT_RANGES.find((key) => lightRules.lightRanges[key] === light.radius)
+  const { color, range } = propLightPresets(light)
   return color && range ? { color, range } : null
 }
 
@@ -92,7 +98,8 @@ export function finishedPropSettings(prop: PropSettings, output: unknown): PropS
   if (!object(output)) return prop
   const { light, ...rest } = prop
   if (!isPropLight(output.light)) return rest
-  return { ...rest, light: propLightSettings(output.light) ?? light ?? { color: 'warm', range: 'medium' } }
+  const { color, range } = propLightPresets(output.light)
+  return { ...rest, light: { color: color ?? light?.color ?? 'warm', range: range ?? light?.range ?? 'medium' } }
 }
 
 /** True-scale 2:1 footprint for new quarter props; preserve the fitted guide for old rectangular canvases. */

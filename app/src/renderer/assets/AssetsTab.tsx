@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { isAssetFps } from '../../shared/assetsStatus'
 import type { AnimationView } from '../../shared/animation'
 import type { CharacterListView, CharacterView, MotionView } from '../../shared/types'
 import { errorText, isEditableTarget, positiveInt } from '../input'
@@ -243,7 +244,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   const count = Math.max(1, motion?.sheet.frameCount ?? 1)
   const shown = frame % count
   const typedFps = positiveInt(fpsDraft)
-  const fps = typedFps !== null && typedFps <= 60 ? typedFps : (motion?.fps ?? 12)
+  const fps = isAssetFps(typedFps) ? typedFps : (motion?.fps ?? 12)
   const durations = motion ? motion.durations ?? Array.from({ length: count }, () => Math.round(1000 / fps)) : []
   const animations = useAnimationJobs(gameId, isCharacter ? character.name : null)
   const effectKinds = effectKindsFor(kind)
@@ -320,7 +321,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   const changeFps = (text: string): void => {
     setFpsDraft(text)
     const n = positiveInt(text)
-    if (!motion || n === null || n > 60) return
+    if (!motion || !isAssetFps(n)) return
     const name = motion.name
     void window.wb.setFps(gameId, character.name, name, n)
     onCharacter((view) => patchMotion(view, name, (m) => ({ ...m, fps: n })))

@@ -1,6 +1,7 @@
 """Prop settings and canvas-edge coordinates, shared by status validation and final export."""
 import json
-from math import ceil
+import re
+from math import ceil, isfinite
 from pathlib import Path
 
 LIGHT_RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/maker/roomLightRules.json").read_text(encoding="utf-8"))
@@ -23,6 +24,17 @@ def valid_settings(prop):
 def valid_light_settings(light):
     return (isinstance(light, dict) and set(light) == {"color", "range"}
             and light["color"] in LIGHT_RULES["lightColors"] and light["range"] in LIGHT_RULES["lightRanges"])
+
+
+def valid_light(light):
+    """Match isPropLight in prop.ts when reading a finished prop.json."""
+    if not isinstance(light, dict):
+        return False
+    color, radius, point = (light.get(key) for key in ("color", "radius", "at"))
+    return (isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color) is not None
+            and (type(radius) is int or type(radius) is float and isfinite(radius)) and radius > 0
+            and isinstance(point, list) and len(point) == 2
+            and all(type(v) is int or type(v) is float and v.is_integer() for v in point))
 
 
 def prop_light(light, at):
@@ -99,10 +111,13 @@ def finished_settings(d, prop):
         return prop
     rest = {k: v for k, v in prop.items() if k != "light"}
     light = output.get("light")
-    if not isinstance(light, dict):
+    if not valid_light(light):
         return rest
-    color = next((key for key, value in LIGHT_RULES["lightColors"].items() if value == str(light.get("color", "")).lower()), "warm")
-    radius = next((key for key, value in LIGHT_RULES["lightRanges"].items() if value == light.get("radius")), "medium")
+    requested = prop.get("light", {})
+    color = next((key for key, value in LIGHT_RULES["lightColors"].items() if value == light["color"].lower()),
+                 requested.get("color", "warm"))
+    radius = next((key for key, value in LIGHT_RULES["lightRanges"].items() if value == light["radius"]),
+                  requested.get("range", "medium"))
     return {**rest, "light": {"color": color, "range": radius}}
 
 

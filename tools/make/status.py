@@ -39,7 +39,10 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import mkdtemp
-from prop_geometry import finished_settings as finished_prop_settings, valid_settings as valid_prop_settings, valid_fix as valid_prop_fix
+from prop_geometry import (
+    finished_settings as finished_prop_settings, valid_settings as valid_prop_settings,
+    valid_fix as valid_prop_fix, valid_light as valid_prop_light,
+)
 from material_geometry import valid_settings as valid_material_settings, valid_fix as valid_material_fix
 from wall_geometry import valid_settings as valid_wall_settings
 from tileset_geometry import valid_settings as valid_tileset_settings, valid_fix as valid_tileset_fix
@@ -628,24 +631,43 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
                 if fix == "prop" and carry:
                     # Old carry files used one source for both fields. Retain only app-owned fields.
                     source = carry.get("source", {})
-                    carry = {key: carry[key] for key in ("anchor", "collision", "light", "glow") if key in carry
+                    carry = {key: carry[key] for key in ("anchor", "collision", "light", "glow", "savedLight") if key in carry
                              and (source == "app" or isinstance(source, dict) and source.get(key) == "app")}
                     carry = {**carry, "source": {key: "app" for key in carry}} if carry else None
-                if fix == "prop" and old["state"] == "done" and dec["kind"] == "fix" and set(dec["edits"]) == {"glow"}:
-                    # Keep the confirmed geometry, including positions chosen by the agent.
+                if fix == "prop" and sid == dec["step"]:
+                    edits = dec["edits"] if dec["kind"] == "fix" else {}
+                    # Read the light before archive moves prop.json. A stored None keeps a previously unlit prop unlit.
                     meta = Path(d) / "prop.json"
                     if not meta.is_file():
                         meta = Path(d) / sid / f"_attempt-{old['attempt']}" / "prop.json"
                     try:
                         current = json.loads(meta.read_text(encoding="utf-8"))
-                        kept = {key: current[key] for key in ("anchor", "collision")}
-                        if dec["edits"]["glow"] and "light" in current:
-                            kept["light"] = current["light"]["at"]
-                    except (OSError, KeyError, TypeError, ValueError):
-                        raise Stop("확정한 프롭의 위치를 읽을 수 없습니다. 마무리 결과를 확인하세요.") from None
-                    if not valid_prop_fix(spec["prop"], {**kept, **dec["edits"]}):
-                        raise Stop("확정한 프롭의 위치를 읽을 수 없습니다. 마무리 결과를 확인하세요.")
-                    carry = {**kept, "source": {key: "app" for key in kept}}
+                    except (OSError, ValueError):
+                        current = None
+                    carry = carry or {"source": {}}
+                    if isinstance(current, dict):
+                        light = current.get("light")
+                        if valid_prop_light(light) or "light" in spec["prop"] or carry.get("glow") or "savedLight" in carry:
+                            carry["savedLight"] = light if valid_prop_light(light) else None
+                            carry["source"]["savedLight"] = "app"
+                    saved_light = carry.get("savedLight")
+                    if "glow" in edits:
+                        carry.pop("savedLight", None)
+                        carry["source"].pop("savedLight", None)
+                        if edits["glow"] and valid_prop_light(saved_light) and "light" not in edits:
+                            carry["light"] = [int(v) for v in saved_light["at"]]
+                            carry["source"]["light"] = "app"
+                        if old["state"] == "done" and set(edits) == {"glow"}:
+                            # Keep the confirmed geometry, including positions chosen by the agent.
+                            kept = {key: current.get(key) for key in ("anchor", "collision")} if isinstance(current, dict) else {}
+                            if len(kept) != 2 or not valid_prop_fix(spec["prop"], {**kept, **edits}):
+                                raise Stop("확정한 프롭의 위치를 읽을 수 없습니다. 마무리 결과를 확인하세요.")
+                            carry.update(kept)
+                            carry["source"].update({key: "app" for key in kept})
+                    elif "light" in edits and valid_prop_light(saved_light):
+                        carry["savedLight"] = {**saved_light, "at": edits["light"]}
+                    if not carry["source"]:
+                        carry = None
                 if fix == "map":
                     maps_note, recovery = redo_map_placement(Path(d), spec, carry_path, old, dec, map_errors.get(dec["id"]))
                     if recovery:

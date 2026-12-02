@@ -1,0 +1,78 @@
+import { mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { getCharacter, registeredAssets } from '../../src/main/assets/scan'
+import { registerAssetsIpc } from '../../src/main/assets/ipc'
+import type { AgentOrchestrator } from '../../src/main/agents/orchestrator'
+import { readJudgments, updateJudgments, writeSettings } from '../../src/main/workbench'
+import { IPC } from '../../src/shared/ipc'
+
+const h = vi.hoisted(() => ({
+  root: '',
+  handlers: new Map<string, (event: null, ...args: unknown[]) => unknown>()
+}))
+vi.mock('electron', () => ({
+  app: { getAppPath: () => '/workbench/app', getPath: () => h.root },
+  BrowserWindow: {}, dialog: {}, shell: {},
+  ipcMain: { handle: (channel: string, handler: (event: null, ...args: unknown[]) => unknown) => h.handlers.set(channel, handler) }
+}))
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>()
+  return { ...fs, openSync: vi.fn(fs.openSync), readSync: vi.fn(fs.readSync), readFileSync: vi.fn(fs.readFileSync) }
+})
+
+const png = PNG.sync.write(new PNG({ width: 32, height: 16 }))
+
+function makeAsset(name: string, kind: string, bytes = png): void {
+  const dir = join(h.root, 'assets', name)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'asset.json'), JSON.stringify({ version: 1, kind }))
+  writeFileSync(join(dir, 'idle.png'), bytes)
+}
+
+beforeEach(() => {
+  h.root = mkdtempSync(join(tmpdir(), 'wb-asset-scan-'))
+  writeFileSync(join(h.root, 'config.json'), JSON.stringify({ games: [{ id: 'game', path: h.root, name: 'Game', godotPath: null }] }))
+  writeSettings(h.root, { characterDir: 'assets', palette: null, defaultFps: 10 })
+})
+afterEach(() => {
+  vi.clearAllMocks()
+  h.handlers.clear()
+  rmSync(h.root, { recursive: true, force: true })
+})
+
+it('reads 24 bytes only for asset rows that show picture dimensions', () => {
+  makeAsset('hero', 'character')
+  makeAsset('torch', 'prop')
+  makeAsset('broken', 'prop', png.subarray(0, 23))
+  expect(registeredAssets(h.root).assets).toMatchObject([
+    { name: 'broken', detail: '그림 없음' }, { name: 'hero', detail: '동작 1개' }, { name: 'torch', detail: '32×16' }
+  ])
+  expect(vi.mocked(readFileSync).mock.calls.filter(([file]) => String(file).endsWith('.png'))).toHaveLength(0)
+  expect(vi.mocked(openSync).mock.calls.filter(([file]) => String(file).endsWith('.png')).map(([file]) => file))
+    .toEqual([join(h.root, 'assets/broken/idle.png'), join(h.root, 'assets/torch/idle.png')])
+  expect(vi.mocked(readSync).mock.calls.map(([, , opts]) => opts?.length)).toEqual([24, 24])
+})
+
+it('accepts only integer FPS from 1 through 60 through the main IPC handler', () => {
+  registerAssetsIpc({} as AgentOrchestrator)
+  const invoke = h.handlers.get(IPC.setFps)!
+  for (const fps of [1, 60]) {
+    invoke(null, 'game', 'hero', 'idle', fps)
+    expect(readJudgments(h.root).fps['hero/idle']).toBe(fps)
+  }
+  for (const fps of [0, 61, 10.5, '20', null]) {
+    expect(() => invoke(null, 'game', 'hero', 'idle', fps)).toThrow(/1.*60/)
+    expect(readJudgments(h.root).fps['hero/idle']).toBe(60)
+  }
+})
+
+it('uses the default speed only for motions with invalid stored FPS', () => {
+  makeAsset('hero', 'character')
+  writeFileSync(join(h.root, 'assets/hero/walk.png'), png)
+  updateJudgments(h.root, (value) => { value.fps = { 'hero/idle': 0, 'hero/walk': 50 } })
+  expect(getCharacter(h.root, 'hero')?.motions.map(({ name, fps }) => [name, fps]))
+    .toEqual([['idle', 12], ['walk', 50]])
+})

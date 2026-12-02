@@ -109,3 +109,6 @@ export function normalCheck(facts: NormalFacts): { status: CheckStatus; detail: 
 export function noNormalNote(motion: string): string {
   return `${motion}_n.png가 없습니다.`
 }
+
+/** Playback speed accepted by both the motion editor and the main process. */
+export const isAssetFps = (fps: unknown): fps is number => typeof fps === 'number' && Number.isInteger(fps) && fps >= 1 && fps <= 60
