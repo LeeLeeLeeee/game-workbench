@@ -1,6 +1,6 @@
 import { heightGrid, heightSortY, projectHeight } from './heightGeometry'
 import { roomHeightImages } from './heightImage'
-import { mapCanvas, mapCellKey, mapCellPosition, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2, type EditableMap } from './map'
+import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2, type EditableMap } from './map'
 import type { CollisionBox, PropLight } from './prop'
 import type { Point } from './projection'
 import { compositeRoomImage, roomImage, type RegisteredRoomGround, type RoomImage, type RoomTiles } from './roomGround'
@@ -74,6 +74,7 @@ export interface RoomSnapshot {
   wallSets: RoomWallSets
   pictures?: Record<string, RoomPictureImage>
   pictureAddonOutdated?: boolean
+  outsideFloor?: boolean
   scene: RoomScene | null
   sceneCurrent: boolean
   viewport: Point
@@ -115,11 +116,7 @@ export const roomFootprints = (props: RoomSnapshot['props']): Record<string, Poi
   Object.fromEntries(Object.entries(props).map(([name, prop]) => [name, prop.footprint]))
 
 export function emptyRoom(source: RoomPlacement, size: Point): RoomPlacement {
-  const counts = new Map<string, number>()
-  for (const row of source.terrain) for (const id of row) counts.set(id, (counts.get(id) ?? 0) + 1)
-  const walk = source.terrains.filter((terrain) => terrain.pass === 'walk')
-    .sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0))
-  const fill = walk[0]
+  const fill = baseWalkTerrain(source.terrain, source.terrains)
   if (!fill) throw new Error('걸을 수 있는 지형이 필요합니다. 원래 방의 지형 통행을 먼저 정하세요.')
   const [cols, rows] = size
   const grid = <T>(value: T): T[][] => Array.from({ length: rows }, () => Array<T>(cols).fill(value))

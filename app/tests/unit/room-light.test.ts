@@ -61,6 +61,28 @@ it('fills only the empty corners of a quarter room with its darker floor', () =>
   expect(roomOutsideFloor(ground, { ...map, view: 'side' })).toBe(ground)
 })
 
+it('samples plain floor cells by hash and fades each outside pixel', () => {
+  const ground = roomImage(32, 16)
+  const pixel = (x: number, y: number) => (y * ground.width + x) * 4
+  ground.data.set([200, 100, 50, 255], pixel(18, 10))
+  ground.data.set([100, 200, 40, 128], pixel(17, 6))
+  const map = {
+    view: 'quarter', size: [4, 4], tileSize: 8,
+    terrain: Array.from({ length: 4 }, () => Array(4).fill('stone')),
+    terrains: [{ id: 'stone', name: 'Stone', color: '#333333', pass: 'walk' as const }]
+  }
+  const sample = (x: number, y: number, options = map, modern = true) =>
+    [...roomOutsideFloor(roomImage(1, 1), options, ground, x, y, 1, 1, modern).data]
+  // (-1, 0) picks (2, 2), samples (18, 10), and has D = 1.
+  expect(sample(14, 0)).toEqual([114, 57, 29, 255])
+  // (0, 0) picks (1, 1), samples (17, 6) and has D = 0. Alpha is kept.
+  expect(sample(17, 2)).toEqual([58, 116, 23, 128])
+  expect(sample(14, 0, map, false)).toEqual([0, 0, 0, 0])
+  expect(sample(14, 0, { ...map, terrain: [] })).toEqual(sample(14, 0, map, false))
+  const odd = { ...map, tileSize: 10 }
+  expect(sample(14, 0, odd)).toEqual(sample(14, 0, odd, false))
+})
+
 it('saves the same lit room picture with its outside floor from the app and from map.py', () => {
   // A 4×3 room of 16px cells: a striped diamond floor, a 2× lamp that gives light, at 50% brightness.
   const ground = roomImage(56, 28)

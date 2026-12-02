@@ -1911,6 +1911,32 @@ it('marks a numbered scene with walls stale if it was exported using an older lo
   expect(openRoom(game, 'new_room').sceneCurrent).toBe(true)
 })
 
+it('uses the installed outside floor rule for the room and its numbered scene', () => {
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Room"\n')
+  const revision = saveRoomWithWalls([[3, 3]])
+  const bundled = join(root, 'bundled-addon')
+  cpSync(addonScripts, bundled, { recursive: true })
+  const installed = join(game, 'addons/workbench_play/map.gd')
+  mkdirSync(dirname(installed), { recursive: true })
+  const old = readFileSync(join(bundled, 'map.gd'), 'utf8').replace(/^const OUTSIDE_API := \d+$/m, '')
+  const modern = old + '\nconst OUTSIDE_API := 1\n'
+  writeFileSync(installed, old)
+  writeFileSync(join(bundled, 'map.gd'), modern)
+  expect(openRoom(game, 'new_room').outsideFloor).toBe(false)
+  const legacy = makeRoomScene(game, 'new_room', revision, bundled)
+  if (!legacy.ok) throw new Error(legacy.message)
+  expect(readFileSync(join(game, legacy.scene.path), 'utf8')).toContain('outside_floor_copies = true')
+  expect(openRoom(game, 'new_room').sceneCurrent).toBe(true)
+
+  writeFileSync(installed, modern)
+  const reopened = openRoom(game, 'new_room')
+  expect(reopened).toMatchObject({ outsideFloor: true, sceneCurrent: false })
+  const updated = makeRoomScene(game, 'new_room', reopened.revision, bundled)
+  if (!updated.ok) throw new Error(updated.message)
+  expect(readFileSync(join(game, updated.scene.path), 'utf8')).not.toContain('outside_floor_copies')
+  expect(openRoom(game, 'new_room').sceneCurrent).toBe(true)
+})
+
 it('compares a placed prop light with the light used when the room was installed', () => {
   registerNewRoom()
   const room = openRoom(game, 'new_room')

@@ -1140,9 +1140,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const brightness = map.view === 'quarter' ? map.brightness ?? 100 : 100
   const stageLights = useMemo(() => map.view === 'quarter' ? roomLights(frame.sprites) : [], [map.view, frame.sprites])
   const hasBackPictures = stagePictures.some((picture) => picture.layer === 'back')
-  // Keep the outside copies in the margin alone when a picture can appear over them.
-  const outsideGround = useMemo(() => hasBackPictures ? frame.ground : roomOutsideFloor(frame.ground, map, background),
-    [hasBackPictures, frame.ground, map.view, map.size, map.tileSize, background])
+  const heights = map.version === 3 ? map.heights : undefined
+  const outsideMap = useMemo(() => ({
+    view: map.view, size: map.size, tileSize: map.tileSize, terrain: map.terrain, terrains: map.terrains, heights
+  }), [map.view, map.size, map.tileSize, map.terrain, map.terrains, heights])
+  // Draw the new outside floor once, behind the room and its back pictures.
+  const outsideGround = useMemo(() => hasBackPictures || initial.outsideFloor
+    ? frame.ground : roomOutsideFloor(frame.ground, outsideMap, background),
+    [hasBackPictures, initial.outsideFloor, frame.ground, outsideMap, background])
   const stageGround = useMemo(() => lightRoomImage(outsideGround, 0, 0, stageLights, brightness), [outsideGround, stageLights, brightness])
   const stageImages = useMemo(() => frame.sprites.map(({ prop, x, y, width, height }) =>
     lightRoomSprite(prop.image, x, y, width, height, stageLights, brightness)), [frame.sprites, stageLights, brightness])
@@ -1152,13 +1157,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const padTop = Math.ceil(Math.max(40 / zoom, above, tallestWall, referenceHeight ?? 0, -Math.min(0, ...frame.sprites.map((sprite) => sprite.y))))
   const padSide = Math.ceil(40 / zoom)
   const stageMargin = useMemo(() => map.view === 'quarter'
-    ? lightRoomImage(roomOutsideFloor(roomImage(1, 1), map, background, -padSide, -padTop, background.width + 2 * padSide,
-      background.height + padTop + padSide), -padSide, -padTop, stageLights, brightness)
-    : null, [map.view, map.size, map.tileSize, background, padTop, padSide, stageLights, brightness])
+    ? lightRoomImage(roomOutsideFloor(roomImage(1, 1), outsideMap, background, -padSide, -padTop, background.width + 2 * padSide,
+      background.height + padTop + padSide, initial.outsideFloor), -padSide, -padTop, stageLights, brightness)
+    : null, [map.view, outsideMap, background, padTop, padSide, stageLights, brightness, initial.outsideFloor])
   const cameraMargin = useMemo(() => cameraPreview && map.view === 'quarter'
-    ? lightRoomImage(roomOutsideFloor(roomImage(1, 1), map, background, ...pictureCamera, ...initial.viewport),
+    ? lightRoomImage(roomOutsideFloor(roomImage(1, 1), outsideMap, background, ...pictureCamera, ...initial.viewport, initial.outsideFloor),
       ...pictureCamera, stageLights, brightness)
-    : null, [cameraPreview, map.view, map.size, map.tileSize, background, pictureCamera, initial.viewport, stageLights, brightness])
+    : null, [cameraPreview, map.view, outsideMap, background, pictureCamera, initial.viewport, stageLights, brightness, initial.outsideFloor])
   const picturePadLeft = Math.max(40, ...(map.pictures ?? []).map(({ at }) => Math.min(-at[0], initial.viewport[0]) * zoom))
   const picturePadTop = Math.max(padTop * zoom, ...(map.pictures ?? []).map(({ at }) => Math.min(-at[1], initial.viewport[1]) * zoom))
   function roomArt(camera: Point, margin: RoomImage | null, marginAt: Point) {
