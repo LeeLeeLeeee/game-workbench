@@ -32,6 +32,8 @@ interface GameWatch {
   watcher: FSWatcher
   /** The watcher this one replaces after a rescan: it keeps reporting until this one is ready, then closes. */
   retiring: FSWatcher | null
+  /** File states already announced by either watcher while the current one is starting. */
+  seenFiles: Map<string, string | null> | null
 }
 
 const closeWatch = (entry: GameWatch | undefined): void => {
@@ -51,8 +53,7 @@ function isInside(path: string, dir: string): boolean {
   return path.startsWith(dir + sep)
 }
 
-function targets(game: GameEntry): Target[] {
-  const root = resolve(game.path)
+function targets(root: string): { list: Target[]; characterDir: string | null } {
   const list: Target[] = [
     { path: resolve(root, 'gym'), scope: 'gym' },
     { path: settingsPath(root), scope: 'settings' },
@@ -64,12 +65,13 @@ function targets(game: GameEntry): Target[] {
   ]
   let characterDir: string | null = null
   try {
-    characterDir = readSettings(root).characterDir
+    const configured = readSettings(root).characterDir
+    if (configured !== null) characterDir = resolve(root, configured)
   } catch {
     // An unreadable settings.json still gets watched, so fixing it re-arms the character folder.
   }
-  if (characterDir !== null) list.push({ path: resolve(root, characterDir), scope: 'assets' })
-  return list
+  if (characterDir !== null) list.push({ path: characterDir, scope: 'assets' })
+  return { list, characterDir }
 }
 
 function scopeOf(path: string, list: Target[]): Target['scope'] | null {
@@ -93,7 +95,7 @@ function schedule(gameId: string, scope: Target['scope'], onFire: () => void): v
 function folders(tops: readonly string[], ignored: (path: string) => boolean, onFile?: (path: string) => void): Map<string, number> {
   const found = new Map<string, number>()
   const walk = (dir: string): void => {
-    if (ignored(dir)) return
+    if (found.has(dir) || ignored(dir)) return
     let entries
     try {
       found.set(dir, statSync(dir).mtimeMs)
@@ -133,7 +135,7 @@ const fileStamp = (file: string): string | null => {
  */
 function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | null = null): void {
   const root = resolve(game.path)
-  const list = targets(game)
+  const { list, characterDir } = targets(root)
   const key = JSON.stringify(list)
   const current = watches.get(game.id)
   if (current?.key === key) return
@@ -150,11 +152,13 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
     (stats?.isFile() === true && ignoredFile(path)) ||
     (path !== root && !list.some((t) => path === t.path || isInside(t.path, path) || isInside(path, t.path)))
   const outside = list.filter((t) => !isInside(t.path, root)).map((t) => t.path)
+  // A configured character folder can be a symlink the walk from the game root skips.
+  const scanRoots = characterDir === null ? [root, ...outside] : [root, ...outside, characterDir]
   // The folders as they were before the first scan: what differs later changed meanwhile (no clock comparison, whose
   // whole milliseconds against fractional mtimes reported untouched folders).
   // In-place writes can leave the containing folder's mtime unchanged.
   const initialFiles = new Map<string, string>()
-  const before = folders([root, ...outside], ignored, (file) => {
+  const before = folders(scanRoots, ignored, (file) => {
     if (ignored(file) || ignoredFile(file) || scopeOf(file, list) === null) return
     const stamp = fileStamp(file)
     if (stamp !== null) initialFiles.set(file, stamp)
@@ -187,13 +191,23 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
       if (scope === 'maker') watchMissed()
     })
   }
-  watcher.on('all', (_event, path) => {
+  const announceFile = (path: string, stamp: string | null, reported: Map<string, string | null>): void => {
+    if (reported.get(path) === stamp) return
+    reported.set(path, stamp)
+    announce(path)
+  }
+  watcher.on('all', (event, path) => {
+    const entry = watches.get(game.id)
+    if (!entry || (entry.watcher !== watcher && entry.retiring !== watcher)) return
     const absolute = resolve(path)
     if (checking) {
       const dir = dirname(absolute)
       const mtime = mtimeOf(dir)
       if (mtime !== null) seen.set(dir, mtime)
-      if (initialFiles.has(absolute)) seenFiles.set(absolute, fileStamp(absolute))
+    }
+    if (entry.seenFiles && (event === 'add' || event === 'change' || event === 'unlink')) {
+      announceFile(absolute, fileStamp(absolute), entry.seenFiles)
+      return
     }
     announce(absolute)
   })
@@ -205,7 +219,7 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   const rescanIfChanged = (last: boolean): void => {
     if (last) checking = false
     if (watches.get(game.id)?.watcher !== watcher || Date.now() - firstArmed >= RESCAN_WINDOW_MS) return
-    const changed = [...folders([root, ...outside], ignored)].filter(([dir, mtime]) => before.get(dir) !== mtime && seen.get(dir) !== mtime).map(([dir]) => dir)
+    const changed = [...folders(scanRoots, ignored)].filter(([dir, mtime]) => before.get(dir) !== mtime && seen.get(dir) !== mtime).map(([dir]) => dir)
     if (changed.length === 0) return
     // Every part that changed is told (gym and art/make together, not only the first found).
     for (const scope of new Set(changed.map((dir) => scopeOf(dir, list)))) if (scope !== null) schedule(game.id, scope, () => undefined)
@@ -220,14 +234,15 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
     entry.retiring = null
     for (const [file, before] of initialFiles) {
       const current = fileStamp(file)
-      if (current !== before && seenFiles.get(file) !== current) announce(file)
+      if (current !== before) announceFile(file, current, seenFiles)
     }
     initialFiles.clear()
+    entry.seenFiles = null
     seenFiles.clear()
     rescanIfChanged(false)
     setTimeout(() => rescanIfChanged(true), RESCAN_SETTLE_MS)
   })
-  watches.set(game.id, { key, watcher, retiring })
+  watches.set(game.id, { key, watcher, retiring, seenFiles })
 }
 
 /** Arms watchers for the current games, closes the ones of removed games, re-arms moved folders. */
