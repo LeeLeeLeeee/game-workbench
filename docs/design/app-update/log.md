@@ -288,3 +288,4 @@
 - 2026-12-02 b0aa2ec4 시험: 단위 2,382 통과·5 건너뜀, 화면 290 통과, 파이썬 997 통과, 로직 검사 단위 69·화면 2(gym:)·logic-failure 3 통과. Godot 단계는 registration-export가 Godot 충돌(signal 11)로 1건 실패했으나 다시 돌린 Godot 단계 전체 17건 통과(단독 5번 중 4번 통과, followups에 적음). 사용자 결정대로 main push.
 - 16:20 사용자 '1, 2, 3 ㄱㄱ' → Wave 13(plan-wave13.md). 3번 2.5D 비교는 이미 'E + C'로 Wave 11에서 만듦: 비교 문서 마지막 커밋만 합침(33b6fd53), Wave 11 남은 확인 결과를 B로. A 화면 안내(codex-b), B 방 편집(codex-b-2), C 등록 소유권 설계 노트(codex-b-3 astra max). 한도: claude-b 주간 100%, codex-b 7%(12/09 13:45)가 codex-a(12/09 16:01)보다 먼저.
 - 사용자: Wave 13 끝나면 Wave 14(plan-wave14.md) — 시험·코드 품질·아키텍처 조사 → agy neon 검수 → codex-a·codex-b 개선 → Claude 검증.
+- 16:40 A 고침 028a7401 재확인 통과 → main d017c381. B 고침 1–3 07257f4f, 4번은 main merge 뒤. C 노트 agy 검토(틀린 곳 6·빠진 것 6·제안 4) → codex-b-3가 고치는 중.
