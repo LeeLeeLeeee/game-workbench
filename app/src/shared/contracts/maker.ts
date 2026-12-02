@@ -6,6 +6,7 @@ import type { CameraView, ReadyAssetKind } from '../maker/kinds'
 import type { SideSkeleton } from '../maker/projection'
 import type { RequestSet } from '../maker/requests'
 import type { MapMaterialBlocker, RoomMaterialChange, RoomSnapshot } from '../maker/room'
+import type { RoomDoodleSummary } from '../maker/roomDoodle'
 import type { Problem } from '../maker/result'
 import type { BodyKind, Skeleton } from '../maker/skeleton3d'
 import type { StepId } from '../maker/steps'
@@ -119,6 +120,8 @@ export interface MakerView {
   touchAsepriteUnexported?: boolean
   propRooms?: { name: string; count: number; version: 1 | 2 | 3 }[]
   mapMaterialBlockers?: MapMaterialBlocker[]
+  /** Saved draft reference and whether current settings allow at least one painted cell to be sent. */
+  roomDoodle?: RoomDoodleSummary
   mapCompatibilityWarning?: string
   mapRegistrationProblem?: string
   changedRoomMaterials?: RoomMaterialChange[]

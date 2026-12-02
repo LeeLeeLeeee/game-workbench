@@ -17,6 +17,7 @@ import type { MapAssets } from '../maker/map'
 import type { MapCompatibility } from '../maker/mapCompatibility'
 import type { Point } from '../maker/projection'
 import type { RoomSceneResult, RoomDraftResult, RoomLayoutChoice, RoomPictureImport, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomOpen } from '../maker/room'
+import type { RoomDoodleDraft, RoomDoodleRef, RoomDoodleSnapshot, RoomDoodleSource } from '../maker/roomDoodle'
 import type { RoomResizeReceipt } from '../maker/roomResize'
 import type { Skeleton } from '../maker/skeleton3d'
 import type { AssetSetup, SpecStart } from '../maker/spec'
@@ -364,6 +365,13 @@ export interface WorkbenchApi extends WorkbenchMethods {
   gym: GymApi
   agents: AgentsApi
   events: EventsApi
+}
+
+export interface RoomDoodleApi {
+  /** Reads the saved draft by default, or the fixed copy sent with the current request. */
+  makerReadRoomDoodle(gameId: string, char: string, source?: RoomDoodleSource): Promise<Result<RoomDoodleSnapshot | null>>
+  /** Saves a new draft revision. Null clears the saved draft reference. */
+  makerSaveRoomDoodle(gameId: string, char: string, draft: RoomDoodleDraft | null): Promise<Result<RoomDoodleRef | null>>
 }
 
 export interface MakerApi {

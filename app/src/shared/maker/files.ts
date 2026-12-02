@@ -26,6 +26,7 @@ import { isPropFix, isPropSettings, type PropFix, type PropSettings } from './pr
 import { isMaterialFix, isMaterialSettings, type MaterialFix, type MaterialSettings } from './material'
 import { isTilesetFix, isTilesetSettings, type TilesetFix, type TilesetSettings } from './tileset'
 import { isMapFix, isMapSettings, type MapFix, type MapSettings } from './map'
+import { isRoomDoodleRef, type RoomDoodleRef } from './roomDoodle'
 import { ALL_STEP_IDS, FAILURE_CAUSES, OLD_REQUEST, OLD_SPLIT_STEP, SUPPORTED_STEP_ORDERS, STEP_STATES, stepById, type FailureCause, type FixType, type StepId, type StepState } from './steps'
 import type { QuarterCharacterGeometry } from './stickFigure'
 import { TEMPLATE_IDS } from './templates'
@@ -149,6 +150,7 @@ export interface TilesetSpecFile extends SpecBase {
 export interface MapSpecFile extends SpecBase {
   kind: 'map'
   map: MapSettings
+  roomDoodle?: RoomDoodleRef
 }
 export type SpecFile = SpecByKind[ReadyAssetKind]
 
@@ -617,7 +619,7 @@ export const SPEC_PARSERS: { [K in ReadyAssetKind]: (v: unknown) => Result<SpecB
     ...specFields, kind: oneOf(['wall'] as const), wall: isWallSettings
   }),
   map: (v: unknown): Result<MapSpecFile> => parseFile<MapSpecFile>(upgradeMustKeep(v), {
-    ...specFields, kind: oneOf(['map'] as const), map: isMapSettings
+    ...specFields, kind: oneOf(['map'] as const), map: isMapSettings, roomDoodle: optional(isRoomDoodleRef)
   })
 }
 
