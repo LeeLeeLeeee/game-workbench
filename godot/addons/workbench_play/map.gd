@@ -264,7 +264,7 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	_build_pictures(folder, data.get("pictures", []))
 	# Last, so the walls and props that widen the camera's room are known (W11-M1).
 	if view == "quarter" and options.get("outside_floor", true):
-		_build_outside_floor(ground, data)
+		_build_outside_floor(ground, data, bool(options.get("outside_floor_copies", false)))
 	return true
 
 func cell_center(cell: Vector2i) -> Vector2:
@@ -657,14 +657,16 @@ func camera_bounds(ground_size: Vector2) -> Rect2:
 	return Rect2(global_position + Vector2(0, top), ground_size - Vector2(0, top) + Vector2(0, _outside_below))
 
 ## The floor continues, darker, in the eight rooms around this one, so front low walls stand on ground instead of a drop.
-func _build_outside_floor(ground: Texture2D, data: Dictionary) -> void:
+## copies: draw the old darker copies of the whole room even where the new rule applies, as a game whose own map.gd lacks
+## OUTSIDE_API does (the app's room review scene asks for it then).
+func _build_outside_floor(ground: Texture2D, data: Dictionary, copies := false) -> void:
 	var source := ground.get_image()
 	if source == null or source.is_empty() or (source.is_compressed() and source.decompress() != OK):
 		return
 	source.convert(Image.FORMAT_RGBA8)
 	_outside_below = tile_size * 0.75
 	var cells := outside_cells(data)
-	if not cells.is_empty() and tile_size % 4 == 0:
+	if not copies and not cells.is_empty() and tile_size % 4 == 0:
 		_build_outside_ground(source, cells)
 		return
 	_build_outside_copies(source)
