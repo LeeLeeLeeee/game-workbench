@@ -10,7 +10,7 @@ import { duplicateExitCells, isMapFix, isMapSettings, mapCanvas, mapCellKey, map
 import type { Point } from '../../shared/maker/projection'
 import { MAX_RESOLUTION } from '../../shared/display'
 import { addonApi } from '../gym/playAddon'
-import { ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
+import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
 import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
 import { isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight } from '../../shared/maker/roomHeight'
@@ -18,7 +18,7 @@ import { registeredRoomGround, renderRoomGround, type RoomImage } from '../../sh
 import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { readAssetInfo } from '../assets/layout'
-import { PICTURE_API, pictureLoaderApi, pictureLoaderOldMessage, readRoomPicture, roomPictureAddonOutdated } from '../assets/mapPictures'
+import { PICTURE_API, pictureLoaderApi, pictureLoaderOldMessage, readRoomPicture, roomPictureAddonOutdated, roomPictureLoader } from '../assets/mapPictures'
 import { registrationBytes, registrationHash, registrationPath } from '../assets/registrationOutput'
 import { readRegistration, registrationRecordPath } from '../assets/registrationState'
 import { withRegistrationLock } from '../assets/registrationTransaction'
@@ -353,6 +353,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     revision: openedRevision, settings, placement, registered: hasRoomRegistration(game, name),
     registrationMigration,
     mapCompatibility: readMapCompatibility(game),
+    outsideFloor: placement.view === 'quarter' && installedOutsideFloor(game),
     characterReferenceHeight: roomCharacterReferenceHeight(game),
     changedMaterials: installedRoomMaterialChanges(game, name, settings),
     materialBlockers: mapMaterialBlockers(store, roomMapMaterials({
@@ -1261,7 +1262,7 @@ function latestRoomScene(game: string, name: string): RoomScene | null {
 }
 
 function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
-  original = registeredRoomGround(room.settings, room.placement, room.originalGround)): string {
+  original = registeredRoomGround(room.settings, room.placement, room.originalGround), outsideFloor = room.outsideFloor): string {
   const map = room.placement
   const imageKey = ({ width, height, data }: RoomImage) => [width, height, sha256(Buffer.from(data.buffer, data.byteOffset, data.byteLength))]
   const imageKeys = (images: Record<number, RoomImage>) => Object.entries(images).map(([index, image]) => [index, imageKey(image)])
@@ -1286,10 +1287,17 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
     return actor && [actor.file, actor.anchor, imageKey(actor.image)]
   })
   const pictures = map.pictures?.length ? [[PICTURE_API, map.pictures.map(({ id }) => room.pictures?.[id]?.hash)]] : []
-  return sha256(JSON.stringify([loaderApi, roomSceneLayout(map), tiles, walls, props, actors, map.shadowPalette, ...faces, ...pictures]))
+  const outside = outsideFloor ? [{ outsideApi: OUTSIDE_API }] : []
+  return sha256(JSON.stringify([loaderApi, roomSceneLayout(map), tiles, walls, props, actors, map.shadowPalette, ...faces, ...pictures, ...outside]))
 }
 
 const roomLoaderApi = (loader: string): number => addonApi(loader, 'LIGHT_API')
+const supportsOutsideFloor = (loader: string): boolean => addonApi(loader, 'OUTSIDE_API') >= OUTSIDE_API
+
+function installedOutsideFloor(game: string): boolean {
+  try { return supportsOutsideFloor(registrationBytes(game, roomPictureLoader)?.toString('utf8') ?? '') }
+  catch { return false }
+}
 
 const roomLoaderOldMessage = '게임의 Godot 애드온이 방 밝기와 빛 내는 프롭을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
 
@@ -1334,13 +1342,16 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
       const original = registeredRoomGround(room.settings, map, room.originalGround)
       const ground = original ?? renderRoomGround(room.settings, map, sets).image
       const loader = readFileSync(join(scripts, 'map.gd'))
-      if (map.pictures?.length && pictureLoaderApi(loader.toString('utf8')) < PICTURE_API) throw new Error(pictureLoaderOldMessage)
+      const loaderText = loader.toString('utf8')
+      if (map.pictures?.length && pictureLoaderApi(loaderText) < PICTURE_API) throw new Error(pictureLoaderOldMessage)
       const pictures = (map.pictures ?? []).map(({ file, id }) => {
         const bytes = registrationBytes(game, files.sourcePicture(file))
         if (!bytes || sha256(bytes) !== room.pictures?.[id]?.hash) throw new Error(`방 그림을 읽을 수 없습니다: ${file}`)
         return { file, bytes }
       })
-      const content = roomSceneContent(room, roomLoaderApi(loader.toString('utf8')), original)
+      const outsideSupport = supportsOutsideFloor(loaderText)
+      const outsideCopies = map.view === 'quarter' && outsideSupport && !room.outsideFloor
+      const content = roomSceneContent(room, roomLoaderApi(loaderText), original, outsideSupport && room.outsideFloor)
       const { folder, versions } = sceneVersions(game, name)
       const version = (versions[0] ?? 0) + 1
       const path = join('generated/rooms', name, String(version), 'room.tscn')
@@ -1360,7 +1371,7 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
 
 [node name="RoomPreview" type="Node2D"]
 script = ExtResource("1")
-`)
+${outsideCopies ? 'outside_floor_copies = true\n' : ''}`)
         if (revision !== files.revision() || existsSync(output)) throw new Error(conflict)
         renameSync(temp, output)
       } finally { rmSync(temp, { recursive: true, force: true }) }

@@ -89,6 +89,18 @@ export function mapLine(from: Point, to: Point): Point[] {
   }
 }
 
+/** The walking terrain that covers most cells, with terrain-list order breaking ties. */
+export function baseWalkTerrain(terrain: readonly (readonly string[])[], terrains: readonly MapTerrain[]): MapTerrain | undefined {
+  const counts = new Map<string, number>()
+  for (const row of terrain) for (const id of row) counts.set(id, (counts.get(id) ?? 0) + 1)
+  let base: MapTerrain | undefined
+  for (const choice of terrains) {
+    if (choice.pass !== 'walk') continue
+    if (!base || (counts.get(choice.id) ?? 0) > (counts.get(base.id) ?? 0)) base = choice
+  }
+  return base
+}
+
 export const mapTerrainName = (terrain: MapTerrain, index: number): string => terrain.id.startsWith('color:') ? `색 ${index + 1}` : terrain.name
 
 export function sameHiddenTerrains(before: readonly MapTerrain[], after: readonly MapTerrain[]): boolean {
