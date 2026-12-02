@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { autoRunNotice } from '../../shared/agents'
-import { ANIMATION_PRESETS, BODY_MOVEMENT, MOVEMENT_LABELS, fittingStyle, type AnimationMarkupRef, type AnimationRequest, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
+import { ANIMATION_PRESETS, BODY_MOVEMENT, MOVEMENT_LABELS, fittingStyle, type AnimationMarkupRef, type AnimationRequest, type AnimationRetryOptions, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
 import type { PoseEditorDraft } from '../../shared/animationPose'
 import type { CharacterView, SpriteSheet } from '../../shared/types'
 import { blurOnEscape, errorText } from '../input'
@@ -12,6 +12,7 @@ import { decisionKeyIgnored } from '../ui/decisionKeys'
 import { FrameCanvas, fitScale, useSheetBitmap } from './sprite'
 import { AnimationMarkupDialog } from './AnimationMarkupDialog'
 import { AnimationPoseEditor } from './AnimationPoseEditor'
+import { AnimationOverlay, AnimationOverlayReadout, AnimationPathPicker, pathFits, type PendingAnimationPath } from './AnimationPath'
 import './animation.css'
 
 function freeName(character: CharacterView, name: string): string {
@@ -58,6 +59,11 @@ export interface AnimationRequestState {
   asset: string
   poseDraft: PoseEditorDraft | null
   setPoseDraft: (draft: PoseEditorDraft | null) => void
+  poseProblem: string | null
+  path: PendingAnimationPath | null
+  setPath: (path: PendingAnimationPath | null) => void
+  pathTimes: number[]
+  pathProblem: boolean
   /** The request as it will be sent: the 기준 is the draft picked in the form, or else the stage's motion and frame. */
   request: AnimationRequest
   patch: (change: Partial<Omit<AnimationRequest, 'sourceMotion' | 'sourceFrame' | 'sourceJob'>>) => void
@@ -111,7 +117,9 @@ export function useAnimationRequest({ gameId, character, sourceMotion, sourceFra
   const [fields, setFields] = useState<RequestFields>(blank)
   /** The person typed the name: it is theirs, not the preset's default. */
   const [named, setNamed] = useState(false)
-  const [poseDraft, setPoseDraft] = useState<PoseEditorDraft | null>(null)
+  const [savedPose, setSavedPose] = useState<{ draft: PoseEditorDraft; source: string } | null>(null)
+  const [path, setPath] = useState<PendingAnimationPath | null>(null)
+  const poseDraft = savedPose?.draft ?? null
   const [draft, setDraft] = useState<{ job: string; frame: number } | null>(null)
   const [preset, setPreset] = useState<MotionPreset>(first)
   const [styleId, setStyleId] = useState<string | null>(() => fittingStyle(first, movement)?.id ?? null)
@@ -134,29 +142,39 @@ export function useAnimationRequest({ gameId, character, sourceMotion, sourceFra
   const inRange = source !== undefined && request.sourceFrame >= 0 && request.sourceFrame < source.sheet.frameCount
   // A name the asset already has is refused by the app (animation.ts): 만들기 stays off and says why.
   const taken = character.motions.some((m) => m.name === fields.motion.trim())
-  const canCreate = !busy && inRange && styleId !== null && !taken
+  const poseSource = JSON.stringify([request.sourceJob, request.sourceMotion, request.sourceFrame])
+  const setPoseDraft = (draft: PoseEditorDraft | null) => setSavedPose(draft ? { draft, source: poseSource } : null)
+  const outOfRange = Object.keys(poseDraft?.poses ?? {}).filter((frame) => Number(frame) > request.frameCount)
+  const poseProblem = poseDraft && Object.keys(poseDraft.poses).length && savedPose?.source !== poseSource
+    ? '기준 프레임이 바뀌었습니다. 다시 고정하려면 기존 고정을 먼저 풀어 주세요.'
+    : outOfRange.length ? '프레임 범위 밖 고정 컷 · ' + outOfRange.join(', ') + '번. 컷 수를 다시 늘리거나 고정을 풀어 주세요.' : null
+  const pathTimes = Array.from({ length: Math.min(16, Math.max(0, request.frameCount)) }, () => request.durationMs)
+  const pathProblem = !!path && !pathFits(path, pathTimes)
+  const canCreate = !busy && inRange && styleId !== null && !taken && !poseProblem && !pathProblem
   const create = (): void => {
     if (!canCreate) return
     setBusy(true); setError('')
     void (async () => {
       try {
         const result = await window.wb.animationCreate(gameId, character.name,
-          { ...request, style: picked ? { title: picked.title, flow: [...picked.flow] } : null, styleHint: picked ? '' : request.styleHint ?? '' })
+          { ...request, style: picked ? { title: picked.title, flow: [...picked.flow] } : null, styleHint: picked ? '' : request.styleHint ?? '',
+            attachments: { userPoses: poseDraft && Object.keys(poseDraft.poses).length ? poseDraft : undefined, path: path?.edit } })
         if (!result.ok) throw new Error(result.message)
         await onReload()
         onCreated(result.id, autoRunNotice(result.autoRun) ?? '')
       } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
     })()
   }
-  return { gameId, asset: character.name, poseDraft, setPoseDraft, request, patch, preset, styleId, setStyleId, picked, movement, drafts, draftSource, source, busy, error, canCreate, create,
-    next: styleId === null ? '동작 방식 고르기' : !inRange ? '기준 프레임 고르기' : taken ? `다른 동작 이름 쓰기 (${fields.motion.trim()}는 이미 있음)` : null,
+  return { gameId, asset: character.name, poseDraft, setPoseDraft, poseProblem, path, setPath, pathTimes, pathProblem, request, patch, preset, styleId, setStyleId, picked, movement, drafts, draftSource, source, busy, error, canCreate, create,
+    next: poseProblem ? '고정 컷 확인하기' : pathProblem ? '경로와 컷 시간 다시 맞추기' : styleId === null ? '동작 방식 고르기' : !inRange ? '기준 프레임 고르기' : taken ? `다른 동작 이름 쓰기 (${fields.motion.trim()}는 이미 있음)` : null,
     setName: (name) => { setNamed(true); patch({ motion: name }) },
     refreshName: () => { if (!named) patch({ motion: freeName(character, preset.id) }) },
     chooseDraft: (id) => setDraft(id ? { job: id, frame: 0 } : null),
     pickDraftFrame: (frame) => setDraft((was) => was ? { ...was, frame } : was),
     reset: () => {
       setFields(blank())
-      setPoseDraft(null)
+      setSavedPose(null)
+      setPath(null)
       setNamed(false)
       setDraft(null)
       setPreset(first)
@@ -183,7 +201,7 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
   const { request, patch, preset, styleId, picked, movement, drafts, draftSource, source } = form
   const [editingPose, setEditingPose] = useState(false)
   const bitmap = useSheetBitmap(source?.sheet.image ?? null)
-  const canEditPose = source && Number.isInteger(request.frameCount) && request.frameCount >= 2 && request.frameCount <= 16
+  const canEditPose = source && !form.poseProblem && Number.isInteger(request.frameCount) && request.frameCount >= 2 && request.frameCount <= 16
   const lockedCuts = Object.keys(form.poseDraft?.poses ?? {}).length
   const sourceName = draftSource ? `아직 안 넣은 ${draftSource.spec.motion}` : request.sourceMotion
   // Esc anywhere in the form closes it, as it closed the window it replaced; what was typed goes with it.
@@ -245,12 +263,15 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
     </div>
     <div className="as-field">
       <Button disabled={!canEditPose} onClick={() => setEditingPose(true)}>핵심 자세 잡기</Button>
-      {lockedCuts > 0 && <span className="caption">고정한 자세 {lockedCuts}컷 · 편집 창에서 미리 볼 수 있습니다.</span>}
+      {form.poseProblem && <p role="status" className="caption">{form.poseProblem} <Button variant="text" onClick={() => form.setPoseDraft(null)}>고정 모두 풀기</Button></p>}
+      {lockedCuts > 0 && !form.poseProblem && <span className="caption">고정한 자세 {lockedCuts}컷 · 편집 창에서 미리 볼 수 있습니다.</span>}
     </div>
     {editingPose && canEditPose && <AnimationPoseEditor gameId={form.gameId} asset={form.asset}
       canvas={[source.sheet.frameWidth, source.sheet.frameHeight]}
       frames={Array.from({ length: request.frameCount }, (_, i) => i + 1)} durationMs={request.durationMs}
       draft={form.poseDraft} onDraft={form.setPoseDraft} onClose={() => setEditingPose(false)} />}
+    {form.pathTimes.length >= 2 && <AnimationPathPicker gameId={form.gameId} durations={form.pathTimes} value={form.path} onChange={form.setPath} />}
+    {form.pathProblem && <p role="status" className="caption">컷 수나 시간이 바뀌었습니다. 경로를 다시 맞춰 주세요.</p>}
     <label className="animation-check"><input type="checkbox" checked={request.loop} onChange={(e) => patch({ loop: e.target.checked })} />반복 재생</label>
     <label className="as-field">바라보는 방향<input className="input" value={request.direction} onChange={(e) => patch({ direction: e.target.value })} /></label>
     <label className="as-field">추가로 바라는 점 (선택)<textarea className="input" rows={2} value={request.brief} placeholder="예: 공격 끝에 숨을 고르듯 어깨가 들썩이게" onChange={(e) => patch({ brief: e.target.value })} /></label>
@@ -330,6 +351,15 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const [selected, setSelected] = useState<number[]>([])
   const [timeInput, setTimeInput] = useState<Record<number, string>>({})
   const [timingAttached, setTimingAttached] = useState(false)
+  const [editingPose, setEditingPose] = useState<number | null>(null)
+  const [poseEdit, setPoseEdit] = useState<PoseEditorDraft | null>(null)
+  const [pathEdit, setPathEdit] = useState<PendingAnimationPath | null>(null)
+  const poseChanged = !!poseEdit && JSON.stringify(poseEdit.poses) !== JSON.stringify(job.poseDraft?.poses ?? {})
+  const hasAttachment = poseChanged || !!pathEdit
+  const path = job.path
+  const attachmentTimes = Array.from({ length: job.spec.frameCount }, (_, i) =>
+    job.durations[i] ?? (path?.intervals[i + 1 - path.startFrame]) ?? job.poseDurations?.[i] ?? job.spec.durationMs)
+
   const previewTimes = useMemo(() => job.durations.map((duration, i) => {
     const value = Number(timeInput[i])
     return Number.isInteger(value) && value >= 20 && value <= 60_000 ? value : duration
@@ -352,10 +382,13 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     return () => { current = false }
   }, [gameId, asset, job.spec.id, reviewedSheet, markupKey, markupRefresh])
   useEffect(() => { setMarkupDialog(null) }, [gameId, asset, job.spec.id])
-  const targetFrames = selected.length > 0 && selected.length < job.spec.frameCount ? selected : undefined
+  const correctionFrames = selected.length ? selected : job.state === 'failed' && job.poseConflict ? job.spec.targetFrames : undefined
+  const targetFrames = correctionFrames && correctionFrames.length < job.spec.frameCount ? correctionFrames : undefined
   const scopedTimeChanges = timeChanges.filter(({ frame }) => !targetFrames || targetFrames.includes(frame))
   const timingNote = timingAttached && scopedTimeChanges.length > 0
     ? `프레임 시간 조정: ${scopedTimeChanges.map(({ frame, time }) => `${frame}번 ${time}ms`).join(', ')}` : ''
+  const wantedPathTimes = attachmentTimes.map((ms, i) => timingAttached && (!targetFrames || targetFrames.includes(i + 1)) ? previewTimes[i] ?? ms : ms)
+  const pathTimesConflict = pathEdit ? !pathFits(pathEdit, wantedPathTimes) : path?.intervals.some((ms, i) => wantedPathTimes[path.startFrame - 1 + i] !== ms)
   const reason = timingNote ? [manualReason.trimEnd(), timingNote].filter(Boolean).join('\n') : manualReason
   const selectFrame = (frame: number, checked: boolean): void => {
     setSelected((frames) => checked ? [...frames, frame].sort((a, b) => a - b) : frames.filter((n) => n !== frame))
@@ -369,6 +402,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   useEffect(() => {
     setConfirmed(false); setManualReason(''); setNotice(''); setDeleting(false)
     setSelected([]); setTimeInput({}); setTimingAttached(false)
+    setPoseEdit(null); setEditingPose(null); setPathEdit(null)
   }, [job.spec.id, job.sheet?.image])
   const perform = async (action: () => Promise<void>): Promise<void> => {
     if (busy) return
@@ -387,7 +421,12 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     const finish = onRetryStarted?.()
     let replacement: string | null = null
     try {
-      const r = await window.wb.animationRetry(gameId, asset, job.spec.id, correction, marks ? { targetFrames: scope, attachments: { markup: marks } } : scope)
+      const path = pathEdit?.edit
+      const times = path ? Object.fromEntries(timeChanges.filter(({ frame }) => (!scope || scope.includes(frame)) && timingAttached && frame >= path.startFrame && frame < path.endFrame)
+        .map(({ frame, time }) => [frame, time])) : undefined
+      const options: AnimationRetryOptions = { targetFrames: scope ?? (hasAttachment && selected.length === job.spec.frameCount ? selected : undefined),
+        attachments: { markup: marks, userPoses: poseChanged ? poseEdit ?? undefined : undefined, path: path ? { ...path, times } : undefined } }
+      const r = await window.wb.animationRetry(gameId, asset, job.spec.id, correction, options)
       if (!r.ok) throw new Error(r.message)
       replacement = r.id
       setNotice(autoRunNotice(r.autoRun) ?? '')
@@ -409,6 +448,13 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const canMark = reviewedSheet !== undefined && !busy && !finishing && known
   const canPublish = job.state === 'review' && job.canPublish && confirmed && !busy && !finishing && known
   const conflict = job.state === 'failed' && !job.running && !job.stale ? job.scopeFailure : undefined
+  const poseConflict = !job.stale && !job.running ? job.poseConflict : undefined
+  const poseFrames = targetFrames ?? Array.from({ length: job.spec.frameCount }, (_, i) => i + 1)
+  const openPose = (frame: number) => {
+    if (job.state === 'failed' && targetFrames && !targetFrames.includes(frame))
+      setSelected([...targetFrames, frame].sort((a, b) => a - b))
+    setEditingPose(frame)
+  }
   const retryTool = job.state === 'failed' && job.toolFailure && !job.running
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -417,7 +463,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       // R retries a tool failure or a written correction. Otherwise it focuses 고칠 점.
       if (e.code === 'KeyR' && job.state !== 'published') {
         e.preventDefault()
-        if ((retryTool || reason.trim() !== '') && !busy) retry()
+        if ((retryTool || reason.trim() !== '' || hasAttachment) && !busy && !pathTimesConflict && editingPose === null) retry()
         else reasonInput.current?.focus()
       }
     }
@@ -425,8 +471,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     return () => window.removeEventListener('keydown', onKey)
   })
   // 할 일 keeps the run to one line; only a result to review means refused commands were merely skipped.
-  const runInHead = !job.scopeFailure && !job.running && !job.stale && job.state !== 'review' && job.state !== 'published'
-  const handoff = job.scopeFailure && !job.running ? null : <AgentHandoff selection={agentPick} startInHead={runInHead} commands={job.commands} target={target} compact
+  const runInHead = !job.scopeFailure && !job.poseConflict && !job.running && !job.stale && job.state !== 'review' && job.state !== 'published'
+  const handoff = (job.scopeFailure || job.poseConflict) && !job.running ? null : <AgentHandoff selection={agentPick} startInHead={runInHead} commands={job.commands} target={target} compact
     progressed={job.state === 'review' || job.state === 'published'} returnTo="에이전트가 그림을 저장하면 이 화면에서 재생해 보며 확인하세요." />
   const draft = job.facts.verdict === 'draft' && job.state === 'review'
   const help = useMemo<ScreenHelp>(() => ({ topic: 'motion', items: [
@@ -440,7 +486,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const status: ScreenStatus = finishing ? { word: '에이전트 마무리 중',
       rest: [minutes < 1 ? '1분 미만' : `${minutes}분째`, run.activity, '끝나면 게임에 넣을 수 있음'].filter(Boolean).join(' · ') }
     : draft ? { word: '초안', rest: [`남은 문제 ${job.facts.open.length}개`, next].filter(Boolean).join(' · ') }
-    : job.state === 'review' ? { word: decision.status.word, rest: next } : conflict ? { word: '멈춤' } : decision.status
+    : job.state === 'review' ? { word: decision.status.word, rest: next } : conflict || poseConflict ? { word: '멈춤' } : decision.status
   const meta = `새 동작 · ${job.spec.frameCount}프레임 · ${job.spec.frameWidth}×${job.spec.frameHeight} · ${job.spec.loop ? '반복' : '마지막 자세 유지'}${job.attempt > 1 ? ` · ${job.attempt}번째 요청` : ''}`
   const openable = job.state !== 'published' && !job.stale
   const problem = error || decision.error
@@ -489,6 +535,11 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
           {conflict.suggestedTargetFrames.join(', ')}번으로 넓혀 다시 요청
         </Button>
       </div>}
+      {poseConflict && <div>
+        <p>{poseConflict.reason}</p>
+        {poseConflict.frames.map((frame) => <Button key={frame} disabled={busy} onClick={() => openPose(frame)}>{frame}번 고정 자세 편집</Button>)}
+        {targetFrames && <p className="caption">다시 요청할 범위 · {targetFrames.join(', ')}번</p>}
+      </div>}
       <label htmlFor={`retry-${job.spec.id}`} className="side-panel-title">{retryTool ? '고칠 점 (선택)' : '고칠 점'}</label>
       <textarea id={`retry-${job.spec.id}`} ref={reasonInput} className="input" rows={3} value={manualReason} onChange={(e) => setManualReason(e.target.value)} placeholder="예: 3~4프레임에서 검을 잡은 손이 바뀝니다." />
       {job.state === 'review' && <>
@@ -508,7 +559,17 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
           {missingMarks.length > 0 && <p className="caption">{missingMarks.join(', ')}번 표시도 수정 대상에 넣으세요.</p>}
         </div>}
       </>}
-      <div className="review-redo-actions"><Button keycapAfter="R" disabled={busy || (!retryTool && !reason.trim())} onClick={() => retry()}>
+      {!job.running && !job.stale && job.state === 'review' && <>
+        {job.spec.rig && (!targetFrames || job.initialPoses) && <Button disabled={busy} onClick={() => openPose(poseFrames[0])}>핵심 자세 편집</Button>}
+        {job.spec.rig && targetFrames && !job.initialPoses && <p className="caption">이 컷을 만든 부위 계획이 없습니다. 전체 동작을 고를 때 자세를 편집할 수 있습니다.</p>}
+        <AnimationPathPicker key={job.spec.id} gameId={gameId} durations={wantedPathTimes} value={pathEdit} prior={job.path} onChange={setPathEdit} />
+      </>}
+      {editingPose !== null && <AnimationPoseEditor gameId={gameId} asset={asset} canvas={[job.spec.frameWidth, job.spec.frameHeight]}
+        frames={poseFrames} initialFrame={editingPose} durationMs={job.spec.durationMs} durations={wantedPathTimes}
+        draft={poseEdit ?? job.poseDraft ?? null} initialPoses={job.initialPoses} onDraft={setPoseEdit} onClose={() => setEditingPose(null)} />}
+      {poseChanged && <p className="caption" role="status">고정 자세 변경을 다시 요청에 담습니다.</p>}
+      {pathTimesConflict && <p className="caption" role="status">컷 시간이 바뀌었습니다. 경로 대응을 다시 확인해 주세요.</p>}
+      <div className="review-redo-actions"><Button keycapAfter="R" disabled={busy || !!pathTimesConflict || (!retryTool && !reason.trim() && !hasAttachment)} onClick={() => retry()}>
         {retryTool && !reason.trim() ? '현재 작업으로 재시도' : '다시 요청'}
       </Button>
         {marked.length > 0 && <Button disabled={!canMark || missingMarks.length > 0} onClick={() => {
@@ -665,8 +726,10 @@ function AnimationClipReview({ job, sheet, head, side, notice, foot, rootLabel, 
   rootLabel?: string; frames: FrameControls
 }) {
   const clip = useClip(job, sheet, frames.previewTimes)
+  const [showPose, setShowPose] = useState(false)
+  const [showPath, setShowPath] = useState(false)
   return <PickedFrame.Provider value={clip.picked}><ReviewLayout rootLabel={rootLabel} head={head}
-    stage={<ClipStage clip={clip} />}
+    stage={<ClipStage clip={clip} showPose={showPose} showPath={showPath} />}
     read={<>
       <ClipPlay clip={clip} />
       <b className="animation-read-frame">{clip.frame + 1} / {sheet.frameCount}</b>
@@ -675,10 +738,15 @@ function AnimationClipReview({ job, sheet, head, side, notice, foot, rootLabel, 
       {frames.openMarkup && <Button onClick={() => { clip.pick(clip.frame); frames.openMarkup?.(clip.frame + 1) }}>고칠 곳 표시</Button>}
       {frames.compareMarkup && job.spec.attachments?.markup?.some(ref => ref.frame === clip.frame + 1 && ref.sha256) &&
         <Button onClick={() => { clip.pick(clip.frame); frames.compareMarkup?.(clip.frame + 1) }}>결과 위에 표시</Button>}
+      {job.poseDraft && <label className="animation-check"><input type="checkbox" checked={showPose} onChange={(event) => setShowPose(event.target.checked)} />고정 자세 관절선</label>}
+      {job.path && <label className="animation-check"><input type="checkbox" checked={showPath} onChange={(event) => setShowPath(event.target.checked)} />경로와 칼끝 겹쳐 보기</label>}
       <span className="read-gap" />
       {job.facts.metrics && <span className="caption read-shrink" title={`작업 기록 · ${job.facts.metrics}`}>작업 기록 · {job.facts.metrics}</span>}
     </>}
-    under={<ClipFrames clip={clip} frames={frames} />} side={side} notice={notice} foot={foot} /></PickedFrame.Provider>
+    under={<>
+      <ClipFrames clip={clip} frames={frames} />
+      <AnimationOverlayReadout job={job} frame={clip.frame + 1} pathShown={showPath} />
+    </>} side={side} notice={notice} foot={foot} /></PickedFrame.Provider>
 }
 
 /** A made clip playing: the frame on screen, play/pause, onion skin, and the frame last picked by hand (its notes stay put while it plays). */
@@ -727,7 +795,7 @@ export function stageScale([width, height]: readonly [number, number], sheet: Sp
 }
 
 /** 기준 그림, the made motion (with the onion skin) and 실제 크기, side by side at one scale. */
-function ClipStage({ clip }: { clip: Clip }) {
+function ClipStage({ clip, showPose, showPath }: { clip: Clip; showPose: boolean; showPath: boolean }) {
   const { job, sheet, bitmap, reference, frame, onion } = clip
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
   const [space, setSpace] = useState<[number, number] | null>(null)
@@ -747,6 +815,7 @@ function ClipStage({ clip }: { clip: Clip }) {
         <div className="animation-canvas-stack">
           {onion && <div className="animation-onion"><FrameCanvas bitmap={bitmap} sheet={sheet} frame={(frame+sheet.frameCount-1)%sheet.frameCount} scale={scale} /></div>}
           <FrameCanvas bitmap={bitmap} sheet={sheet} frame={frame} scale={scale} label="만든 동작 미리보기" />
+          {(showPose || showPath) && <AnimationOverlay job={job} frame={frame + 1} showPath={showPath} showPose={showPose} />}
         </div>
         <span className="caption">만든 동작 · 같은 배율</span>
       </div>

@@ -53,3 +53,17 @@
 .animation-source-frames button[aria-pressed='true'] { border-color: var(--white); background: var(--graphite); }
 
 .animation-delete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 28px; }
+
+.animation-path-form { display: grid; gap: 8px; }
+.animation-path-form > summary { cursor: pointer; }
+.animation-path-form[open] > :not(summary) { margin-block: 8px; }
+.animation-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.animation-overlay :is(line, polyline, circle) { vector-effect: non-scaling-stroke; stroke-width: 1.5; }
+.animation-path-line { fill: none; stroke: #66deed; }
+.animation-path-origin { fill: none; stroke: #66deed; }
+.animation-path-point { fill: #66deed; stroke: #142137; }
+.animation-overlay-joint { stroke: #fff; }
+.animation-overlay-tip { fill: #ffd57a; opacity: 0.65; }
+.animation-overlay-tip.selected { stroke: #322127; opacity: 1; }
+.animation-overlay-readout p { margin-block: 3px; }
+.animation-pose-note { white-space: pre-wrap; }

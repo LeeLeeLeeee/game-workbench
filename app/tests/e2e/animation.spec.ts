@@ -78,6 +78,16 @@ test('request → real Aseprite import/export → playback review → additive r
     await page.screenshot({ path: info.outputPath(`request-${width}.png`) })
   }
   await form.getByRole('radio', { name: '팔·무기 휘두르기', exact: true }).click()
+  const path = await page.evaluate(() => window.wb.savePath('animation', null, {
+    kind: 'timed', name: '몸 경로 시험', view: 'side', meaning: '앞으로 나가는 발', preset: 'bodyMotion', anchor: 'actorFeet',
+    backdrop: { width: 80, height: 96 }, points: [{ x: 0, y: 0, tMs: 0 }, { x: 7, y: -1, tMs: 540 }]
+  }))
+  expect(path.ok).toBe(true)
+  await form.getByText('경로 첨부 (선택)', { exact: true }).click()
+  await form.getByLabel('경로와 판').selectOption({ label: '몸 경로 시험 · 1판' })
+  await form.getByRole('spinbutton', { name: '시작 컷', exact: true }).fill('2')
+  await expect(form.getByText('컷 사이 540ms · 원본 경로 540ms', { exact: false })).toBeVisible()
+  await form.getByRole('button', { name: '경로 첨부', exact: true }).click()
   await head.getByRole('button', { name: '제작 요청 만들기', exact: true }).click()
   // The new request opens as the asset's 새 동작 확인 screen (Asset-MotionReview): not run yet, 실행 is its 주 버튼.
   const list = page.getByRole('navigation', { name: '동작' })
@@ -125,6 +135,14 @@ test('request → real Aseprite import/export → playback review → additive r
   await page.keyboard.press('Space')
   await expect(page.locator('.read-bar')).toContainText('4 / 8')
   await expect(page.locator('.read-bar')).toContainText('90ms')
+  const pathToggle = page.getByLabel('경로와 칼끝 겹쳐 보기')
+  await pathToggle.check()
+  await expect(stagePart.locator('.animation-path-line')).toBeVisible()
+  await expect(stagePart.locator('.animation-path-origin')).toHaveAttribute('cx', '41')
+  await expect(page.getByText('180ms · 경로', { exact: false })).toBeVisible()
+  await expect(page.getByText('이 동작에는 끝점을 계산할 부위 리그가 없습니다.')).toBeVisible()
+  await pathToggle.uncheck()
+  await expect(stagePart.locator('.animation-path-line')).toHaveCount(0)
   const cut = panel.getByRole('img', { name: '4번 생성 원본 컷', exact: true })
   await expect(cut).toBeVisible()
   await expect.poll(() => cut.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(80)
@@ -797,7 +815,7 @@ sprite:saveAs(app.params.file)
   expect(after.data.equals(before.data)).toBe(true)
 })
 
-test('edits fixed cuts with the registered rig, then reopens a saved weapon tip', async () => {
+test('saves fixed cuts and the weapon tip, opens a conflicting cut, and closes the worker on reload', async () => {
   const installPoseRig = (name: string, source: string, base: string) => {
     const registered = join(game, 'assets/characters', name)
     const { width, height } = PNG.sync.read(readFileSync(base))
@@ -909,6 +927,44 @@ test('edits fixed cuts with the registered rig, then reopens a saved weapon tip'
   await form.getByRole('button', { name: '핵심 자세 잡기' }).click()
   await expect(tipButton).toBeVisible()
   await dialog.getByRole('button', { name: '자세 편집 닫기' }).click()
+
+  await form.getByRole('button', { name: '공격', exact: true }).click()
+  await form.getByRole('radio', { name: '팔·무기 휘두르기', exact: true }).click()
+  await form.getByRole('button', { name: '핵심 자세 잡기' }).click()
+  await expect(lock).toBeEnabled()
+  await lock.click()
+  await dialog.getByRole('button', { name: '2번', exact: true }).click()
+  await note.fill('칼을 몸 앞에 든다')
+  await expect(lock).toBeEnabled()
+  await lock.click()
+  await dialog.getByRole('button', { name: '자세 편집 닫기' }).click()
+  await page.getByRole('button', { name: '제작 요청 만들기', exact: true }).click()
+  await expect(page.getByRole('heading', { name: / · attack$/ })).toBeVisible()
+
+  const jobs = join(game, 'art/make/.animations')
+  const dir = readdirSync(jobs).flatMap((asset) => readdirSync(join(jobs, asset)).map((id) => join(jobs, asset, id)))
+    .find((job) => existsSync(join(job, 'user-poses.json')))!
+  expect(JSON.parse(readFileSync(join(dir, 'user-poses.json'), 'utf8'))).toMatchObject({
+    poses: [{ frame: 1 }, { frame: 2, note: '칼을 몸 앞에 든다' }], weaponTips: { sword: tip }
+  })
+  const reason = '두 컷 사이에서 발이 미끄러집니다.'
+  writeFileSync(join(dir, 'status.json'), JSON.stringify({ version: 1, state: 'failed', cause: 'pose-conflict',
+    message: reason, updatedAt: new Date().toISOString(), poseConflict: { frames: [1, 2], reason } }))
+  await page.getByRole('button', { name: '2번 고정 자세 편집', exact: true }).click()
+  await expect(dialog.locator('svg[aria-label="2번 프레임 자세 미리보기"]')).toBeVisible()
+  await expect(note).toHaveValue('칼을 몸 앞에 든다')
+  await dialog.getByRole('button', { name: '자세 편집 닫기' }).click()
+
+  const renderOld = () => page.evaluate(() => window.wb.animationPoseRender('reload-regression', { frame: 1, sequence: 1, pose: {} }))
+  const { width, height } = PNG.sync.read(readFileSync(join(swordAsset, 'idle.png')))
+  const session = await page.evaluate((canvas: [number, number]) =>
+    window.wb.animationPoseOpen('reload-regression', 'animation', 'pose_sword', canvas), [width, height] as [number, number])
+  expect(session).not.toBeNull()
+  expect(await renderOld()).not.toBeNull()
+  await page.evaluate(() => history.replaceState(null, '', '#same-document'))
+  expect(await renderOld()).not.toBeNull()
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  expect(await renderOld()).toBeNull()
 })
 
 test('결과 프레임 표시를 저장하고 표시한 프레임만 다시 요청한다', async () => {

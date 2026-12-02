@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process'
 import { accessSync, constants, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { delimiter, dirname, join } from 'node:path'
+import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import { AGENT_LABELS, type AgentId, type AgentLocation } from '../../shared/agents'
 
 const PROGRAMS: Record<AgentId, string> = { claude: 'claude', codex: 'codex' }
@@ -97,6 +97,21 @@ export async function findAgent(agent: AgentId, configured: string | null): Prom
 /** PATH as in a terminal (login shell, usual folders) for the repository tools the app runs itself (python3). */
 export async function toolEnv(base: NodeJS.ProcessEnv = process.env): Promise<NodeJS.ProcessEnv> {
   return { ...base, PATH: searchDirs({ env: base.PATH, shell: await loginShellPath(), home: homedir() }).join(delimiter) }
+}
+
+export async function findPosePython(env: NodeJS.ProcessEnv, cwd: string): Promise<string> {
+  for (const dir of unique((env.PATH ?? '').split(delimiter)).filter(isAbsolute)) {
+    const candidate = join(dir, 'python3')
+    if (!executable(candidate)) continue
+    const python = await new Promise<string | null>((resolve) => {
+      execFile(candidate, ['-c', 'import numpy, PIL.Image, sys; print(sys.executable)'], { cwd, env, timeout: 5000 }, (error, stdout) => {
+        const path = stdout.trim().split('\n').at(-1) ?? ''
+        resolve(!error && isAbsolute(path) && executable(path) ? path : null)
+      })
+    })
+    if (python) return python
+  }
+  throw new Error('자세 미리보기에 쓸 Python을 찾지 못했습니다. 터미널의 Python 3에 NumPy와 Pillow를 설치해 주세요.')
 }
 
 /** Session variables of a Claude Code that started this app; the app's agent is a new top-level session. */

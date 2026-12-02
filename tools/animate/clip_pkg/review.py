@@ -15,7 +15,8 @@ from model_review import run_review_command
 
 from .frame_import import figure_box
 from .request import digest, made_spec, metrics, registered_original, status, write_json
-from .rig_ops import outline_standard, rig_plan_file, RIG_ROOT
+from .rig_ops import outline_standard, rig_char, rig_plan_file, rig_tag, RIG_ROOT
+from .user_poses import attachment, check_built_poses, compare_fixed_frame, overlay_data, rig_digest, validate_path, validate_plan
 
 
 # The first look at a motion is another model's, before any number (2026-11-21, user: "is the motion natural?" comes
@@ -82,7 +83,7 @@ def look_sheets(images, durations, loop, out):
     return [out / "strip.png", out / "onion.png"]
 
 
-def look_prompt(spec, durations, subject=None):
+def look_prompt(spec, durations, subject=None, fixed_notes=""):
     style = spec.get("style")
     how = f"{style['title']}: {' → '.join(style['flow'])}" if style else (spec.get("styleHint") or "").strip() or "정해 두지 않음"
     return f"""당신은 이 애니메이션을 만든 사람이 아니고 계획도 모릅니다. 붙인 그림 두 장만 보고 판단합니다. 다른 파일은 열지 않습니다.
@@ -92,7 +93,7 @@ def look_prompt(spec, durations, subject=None):
 목적: {(spec.get('purpose') or '').strip() or '없음'}
 방식: {how}
 설명: {(spec.get('brief') or '').strip() or '없음'}
-프레임 시간(ms): {', '.join(map(str, durations))}
+프레임 시간(ms): {', '.join(map(str, durations))}{fixed_notes}
 
 strip.png: 1번부터 시간 순서로 놓은 프레임(확대, 번호·시간 표시). onion.png: 각 프레임 뒤에 바로 앞 프레임을 흐리게 겹친 것(움직인 양).
 
@@ -192,7 +193,10 @@ def look(folder, spec, stage, poses, by):
             n += 1
     pictures = look_sheets(images, durations, spec.get("loop"), out)
     _, made = made_spec(folder, spec["asset"])
-    prompt = look_prompt(spec, durations, ((made or {}).get("criteria", {}).get("description") or "").strip())
+    fixed = attachment(folder, spec, "userPoses", "user-poses.json")
+    notes = "\n".join(f"{p['frame']}번: {p['note']}" for p in (fixed or {}).get("poses", []) if p.get("note"))
+    prompt = look_prompt(spec, durations, ((made or {}).get("criteria", {}).get("description") or "").strip(),
+                         f"\n사용자가 고정한 자세 설명:\n{notes}" if notes else "")
     accepted = look_accepted(folder)
     (first, model), (second, _) = ask_two_round(lambda n: look_ask(by, prompt, pictures, out, n),
                                                range(1, LOOK_ROUNDS + 1))
@@ -299,6 +303,46 @@ def motion_warnings(spec, images, base_box, base_px, reference, held=()):
     return out
 
 
+def review_fixed_poses(folder, spec, images, record, rig_frames, masks=None):
+    poses = attachment(folder, spec, "userPoses", "user-poses.json")
+    path = attachment(folder, spec, "path", "path.json")
+    if not poses and not path:
+        return {}
+    plan_file = folder / "rig-plan.json"
+    applied = record.get("rig", {})
+    assembled = None
+    proof = {}
+    if plan_file.is_file() and applied.get("planSha256") == digest(plan_file):
+        from outline_rules import Rig
+
+        assembled = Rig(folder / RIG_ROOT / rig_char(spec), folder / "rig", rig_tag(spec))
+    if poses:
+        if assembled is None:
+            raise ValueError("고정 자세가 붙은 요청은 사용자 자세로 rigbuild를 마친 뒤 검토하세요.")
+        plan = sorted(json.loads(plan_file.read_bytes())["poses"], key=lambda p: p["frame"])
+        if [p["frame"] for p in plan] != list(range(1, spec["frameCount"] + 1)):
+            raise ValueError("고정 자세를 검사할 부위 계획의 프레임 수가 다릅니다.")
+        fixed = validate_plan(folder, spec, plan)
+        if not fixed.keys() <= rig_frames:
+            raise ValueError("고정 컷은 부위 재조립으로 만드세요.")
+        check_built_poses(folder, plan, assembled, fixed)
+        built_frames = assembled.frames()
+        changed = [n for n in fixed if not compare_fixed_frame(
+            images[n - 1], assembled.render(assembled.compose(built_frames[n - 1])), (masks or {}).get(n))]
+        if changed:
+            raise ValueError(f"고정 컷 {', '.join(map(str, changed))}번의 픽셀이 부위 재조립과 다릅니다. 부위 모양을 손질하고 rigbuild를 다시 실행하세요.")
+        proof = {"fixedPoses": {"sha256": spec["attachments"]["userPoses"]["sha256"], "planSha256": digest(plan_file)}}
+    else:
+        fixed = {}
+    if assembled:
+        attachment_with_tips = poses or path
+        tips = attachment_with_tips.get("weaponTips", {})
+        if tips and not poses and attachment_with_tips.get("rigSha256") != rig_digest(folder / "rig"):
+            tips = {}
+        proof["poseOverlay"] = overlay_data(folder, assembled, fixed, tips)
+    return proof
+
+
 def review(folder, spec, notes, verdict, open_items):
     note_file = notes if notes.is_absolute() else folder / notes
     text = note_file.read_text(encoding="utf-8").strip()
@@ -314,6 +358,7 @@ def review(folder, spec, notes, verdict, open_items):
         raise ValueError("내보내는 동안 Aseprite가 바뀌었습니다. 저장 후 다시 review 하세요.")
     durations, images = split_export(spec, sheet, data)
     revision = verify_outside(folder, spec, durations, images)
+    validate_path(folder, spec, durations)
     if any(type(ms) is not int or not 20 <= ms <= 60000 for ms in durations):
         raise ValueError("프레임 시간 범위 오류입니다.")
     palette = {tuple(bytes.fromhex(c.lstrip("#"))) for c in spec["source"]["palette"]}
@@ -336,6 +381,7 @@ def review(folder, spec, notes, verdict, open_items):
     kinds = {i: (sources[str(i)] or {}).get("kind") if str(i) in sources else fallback
              for i in range(1, spec["frameCount"] + 1)}
     rig_frames = {i for i, kind in kinds.items() if kind == "rig"}
+    pose_review = review_fixed_poses(folder, spec, images, record, rig_frames)
     if rig_frames and (folder / RIG_ROOT).is_dir():
         # a part-rig body is held to the 외곽선 기준 (2026-11-24), not to the original's count of clumps; effect layers
         # are not part of the rig, so an effect's own outline is not counted against the body
@@ -370,7 +416,7 @@ def review(folder, spec, notes, verdict, open_items):
         "pngSha256": digest(folder / "sheet.png"), "asepriteSha256": before,
         "durations": durations, "review": text, "verdict": verdict, "open": open_items,
         "warnings": warnings, "metrics": measured, "frameQuality": frames,
-        **({"revision": revision} if revision is not None else {}),
+        **pose_review, **({"revision": revision} if revision is not None else {}),
         "look": {k: seen[k] for k in ("by", "model", "readsAs", "matchesRequest", "natural", "problems")} if seen else None})
     status(folder, "review", "앱에서 재생 검토 후 등록하세요." if verdict == "ready"
            else f"초안입니다: 남은 문제 {len(open_items)}개. 앱에서 보고 다시 요청하거나 등록하세요.")

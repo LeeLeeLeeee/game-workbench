@@ -5,11 +5,15 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { animationRunLaunch, compareAnimationMarkup, createAnimation, listAnimationMarkup, openAnimationMarkup, saveAnimationMarkup, getAnimationReviewReference, listAnimations, publishAnimation, retryAnimation, sameMotionRequests } from '../../src/main/assets/animation'
+import { readRegisteredPoseRig } from '../../src/main/assets/animationAttachments'
+import { savePath } from '../../src/main/assets/pathStore'
+import { DEFAULT_PATH_PLACEMENT } from '../../src/shared/paths'
 import { readAssetLayout } from '../../src/main/assets/layout'
 import { animationTodoItems } from '../../src/main/assets/animationTarget'
 import { getCharacter } from '../../src/main/assets/scan'
 import { writeSettings } from '../../src/main/workbench'
-import type { AnimationRequest } from '../../src/shared/animation'
+import type { AnimationPathEdit, AnimationRequest } from '../../src/shared/animation'
+import type { PoseEditorDraft } from '../../src/shared/animationPose'
 import type { AgentRunView } from '../../src/shared/agents'
 
 let game = ''
@@ -79,9 +83,28 @@ it('keeps empty attachment options equivalent to older requests', () => {
   expect(retryAnimation(game, asset, made.id, '', { attachments: { markup: [] } }).ok).toBe(false)
 })
 
+function registeredPoses(): PoseEditorDraft {
+  const root = join(registered(), '06-parts')
+  mkdirSync(join(root, 'parts'), { recursive: true })
+  writeFileSync(join(root, 'rig.json'), JSON.stringify({ canvas: [4, 4], bones: [{ name: 'root', pivot: [0, 0], parent: null }],
+    slots: [{ name: 'body', part: 'body', bone: 'root' }] }))
+  writeFileSync(join(root, 'parts', 'body.json'), '{"at":[0,0],"rows":["1"]}')
+  return { canvas: [4, 4], sha256: readRegisteredPoseRig(game, asset)!.hash, tips: {},
+    poses: { 1: { rot: { root: 1.5 }, note: '발 고정 유지' } } }
+}
+
+function savedBodyPath(): AnimationPathEdit {
+  const saved = savePath(game, null, { kind: 'timed', name: '전진', view: 'side', meaning: '몸이 앞으로 이동하는 길',
+    anchor: 'actorFeet', preset: 'bodyMotion', backdrop: { width: 4, height: 4 },
+    points: [{ x: 0, y: 0, tMs: 0 }, { x: 2, y: -1, tMs: 100 }] })
+  if (!saved.ok) throw new Error(saved.message)
+  const { path, sha256 } = saved.value
+  return { ref: { id: path.id, revision: path.revision }, sha256, startFrame: 1, endFrame: 2, placement: DEFAULT_PATH_PLACEMENT }
+}
+
 it('copies attachment snapshots into a partial request and preserves its baseline through a tool retry', () => {
-  const poses = { version: 1, frames: [{ frame: 1 }] }
-  const path = { version: 1, points: [{ x: 10, y: 0 }] }
+  const poses = registeredPoses()
+  const path = savedBodyPath()
   const made = createAnimation(game, asset, { ...base, attachments: { userPoses: poses, path } })
   if (!made.ok) throw new Error(made.message)
   const find = (id: string) => jobs().find((job) => job.spec.id === id)!
@@ -101,11 +124,18 @@ it('copies attachment snapshots into a partial request and preserves its baselin
   expect(readFileSync(join(game, find(next.id).dir, 'request.md'), 'utf8')).toContain(pixel.text)
   const nextDir = join(game, find(next.id).dir)
   expect(find(next.id).spec.attachments).toEqual({ markup: [{ ...markup, sha256: expect.stringMatching(/^[a-f0-9]{64}$/) }],
-    userPoses: { sha256: sha(readFileSync(join(dir, 'user-poses.json'))) },
+    userPoses: { sha256: sha(readFileSync(join(dir, 'user-poses.json'))), rigSha256: poses.sha256 },
     path: { sha256: sha(readFileSync(join(dir, 'path.json'))) } })
+  const posesFile = readFileSync(join(dir, 'user-poses.json'))
+  const pathFile = readFileSync(join(dir, 'path.json'))
+  expect(JSON.parse(posesFile.toString())).toMatchObject({ rigSha256: poses.sha256, canvas: [4, 4],
+    source: { motion: 'base', frame: 0, sha256: sha(readFileSync(join(dir, 'reference.png'))) },
+    poses: [{ ...poses.poses[1], frame: 1 }] })
+  expect(JSON.parse(pathFile.toString())).toMatchObject({ intervals: [100], durationMs: 100, anchor: { x: 0.5, y: 2 },
+    samples: [{ frame: 1, tMs: 0, x: 1, y: 2 }, { frame: 2, tMs: 100, x: 3, y: 1 }] })
   const expectCopies = (folder: string) => {
-    expect(JSON.parse(readFileSync(join(folder, 'user-poses.json'), 'utf8'))).toEqual(poses)
-    expect(JSON.parse(readFileSync(join(folder, 'path.json'), 'utf8'))).toEqual(path)
+    expect(readFileSync(join(folder, 'user-poses.json'))).toEqual(posesFile)
+    expect(readFileSync(join(folder, 'path.json'))).toEqual(pathFile)
     expect(readFileSync(join(folder, revision, 'source.png'))).toEqual(source)
     expect(PNG.sync.read(readFileSync(join(folder, revision, 'mask-1.png'))).data[8]).toBe(255)
   }
@@ -159,6 +189,38 @@ it('compares the result with the sent frame outside the mask, ignoring hidden RG
   expect(compared.outside?.count).toBe(1)
   expect(compared.marks.map(mark => mark.text)).toEqual(['검 끝을 옮기기'])
   expect(jobs().find(job => job.spec.id === next.id)?.canPublish).toBe(true)
+})
+
+it('keeps locks outside an edited range and opens the conflict on the reported cuts', () => {
+  const poses = registeredPoses()
+  const made = createAnimation(game, asset, { ...base, frameCount: 3, attachments: { userPoses: poses } })
+  if (!made.ok) throw new Error(made.message)
+  const dir = join(game, jobs()[0].dir)
+  writeFileSync(join(dir, 'draft.aseprite'), 'the prior draft')
+  writeFileSync(join(dir, 'status.json'), JSON.stringify({ version: 1, state: 'failed', cause: 'pose-conflict',
+    poseConflict: { frames: [1, 2], reason: '발이 미끄러집니다.' } }))
+  expect(jobs()[0].poseConflict).toEqual({ frames: [1, 2], reason: '발이 미끄러집니다.' })
+  expect(() => animationRunLaunch(game, asset, made.id, '/repo')).toThrow('충돌한 고정 컷')
+  expect(retryAnimation(game, asset, made.id, '', { targetFrames: [2], attachments: { userPoses: { ...poses, poses: {} } } }))
+    .toMatchObject({ ok: false, message: expect.stringContaining('1번 고정 자세') })
+  const modified = { ...poses, poses: { ...poses.poses, 2: { move: { root: [1, 0] as [number, number] } } } }
+  const retried = retryAnimation(game, asset, made.id, '', { targetFrames: [2], attachments: { userPoses: modified } })
+  if (!retried.ok) throw new Error(retried.message)
+  expect(jobs().find((job) => job.spec.id === retried.id)?.poseDraft).toEqual(modified)
+})
+
+it('requires explicit path retiming and mirrors each Wave 15 pixel column once', () => {
+  const path = savedBodyPath()
+  const request = { ...base, direction: '왼쪽', durationMs: 150, attachments: { path } }
+  expect(createAnimation(game, asset, request)).toMatchObject({ ok: false, message: expect.stringContaining('150ms') })
+  const made = createAnimation(game, asset, { ...request, attachments: { path: { ...path, rescale: true } } })
+  if (!made.ok) throw new Error(made.message)
+  expect(jobs()[0].path).toMatchObject({ left: true, intervals: [150],
+    samples: [{ frame: 1, tMs: 0, x: 0 }, { frame: 2, tMs: 150, x: -2 }] })
+  rmSync(join(game, 'art', 'make', '.paths', path.ref.id), { recursive: true })
+  const retried = retryAnimation(game, asset, made.id, '', { attachments: { path: { ...path, rescale: true } } })
+  if (!retried.ok) throw new Error(retried.message)
+  expect(jobs().find((job) => job.spec.id === retried.id)?.path?.sha256).toBe(path.sha256)
 })
 
 it('returns the picked raw PNG cell with the same grid rounding as import, for relative and legacy paths', () => {

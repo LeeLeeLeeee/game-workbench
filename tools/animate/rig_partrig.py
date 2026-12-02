@@ -68,7 +68,11 @@ def vname(deg):
     return 'base' if deg == 0 else ('p' if deg > 0 else 'n') + f'{abs(deg):05.1f}'.replace('.', '_')
 
 
-def build(rig_dir, plan_file, root, char, tag='attack', tol=2.5, ramps=None, pinned=None):
+def fixed_angle(deg):
+    return round((float(deg) + 180) % 360 - 180, 1)
+
+
+def build(rig_dir, plan_file, root, char, tag='attack', tol=2.5, ramps=None, pinned=None, fixed=()):
     rig, parts = rig2d.load(Path(rig_dir))
     plan = json.loads(Path(plan_file).read_text(encoding='utf-8'))
     poses = sorted(plan['poses'], key=lambda p: p['frame'])
@@ -105,7 +109,7 @@ def build(rig_dir, plan_file, root, char, tag='attack', tol=2.5, ramps=None, pin
         frames.append({s['name']: (float(W[s['bone']][0]), np.round(W[s['bone']][1]).astype(int)) for s in slots})
 
     variants, use = {n: [0.0] for n in order}, []
-    pinned = pinned or {}
+    pinned = {**(pinned or {}), **{i: {n: fixed_angle(deg) for n, (deg, _) in frames[i - 1].items()} for i in fixed}}
     for pick in pinned.values():
         for n, deg in pick.items():
             if deg not in variants[n]:
@@ -217,22 +221,22 @@ def build(rig_dir, plan_file, root, char, tag='attack', tol=2.5, ramps=None, pin
     return {'variants': {n: len(v) for n, v in variants.items()}, 'kept': kept, 'new': made, 'dir': str(out)}
 
 
-def build_preview(rig_dir, plan_file, root, char, tag, pinned=None):
+def build_preview(rig_dir, plan_file, root, char, tag, pinned=None, fixed=()):
     from partrig import tools
 
-    made = build(rig_dir, plan_file, root, char, tag, pinned=pinned)
+    made = build(rig_dir, plan_file, root, char, tag, pinned=pinned, fixed=fixed)
     preview, _ = tools.call('preview_data', {'dir': char, 'tags': [tag], 'scale': [1], 'bg': ['light']},
                             root=Path(root))
     return made, preview
 
 
 @contextmanager
-def pristine_build(rig_dir, plan_file, root, char, tag, pinned=None):
+def pristine_build(rig_dir, plan_file, root, char, tag, pinned=None, fixed=()):
     """Build untouched variants with the same palette as the character under review."""
     colors = Path(root) / char / f'{char}.colors.json'
     ramps = json.loads(colors.read_text(encoding='utf-8'))['ramps']
     with tempfile.TemporaryDirectory() as tmp:
-        build(rig_dir, plan_file, tmp, char, tag, ramps=ramps, pinned=pinned)
+        build(rig_dir, plan_file, tmp, char, tag, ramps=ramps, pinned=pinned, fixed=fixed)
         yield Path(tmp) / char
 
 
