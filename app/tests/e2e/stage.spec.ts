@@ -356,7 +356,21 @@ test('04 shares a pixel grid across the wipe and centres only warnings with vali
   status.updatedAt = new Date().toISOString()
   writeFileSync(record, JSON.stringify(status))
 
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1440, height: 960 }))
+  await app.evaluate(({ BrowserWindow, ipcMain }) => {
+    BrowserWindow.getAllWindows()[0].setBounds({ width: 1440, height: 960 })
+    type Handler = (...args: unknown[]) => unknown
+    const channel = 'wb:maker-image'
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })._invokeHandlers
+    const original = handlers.get(channel)
+    if (!original) throw new Error(`No handler for ${channel}`)
+    const state = globalThis as typeof globalThis & { releasePixelBase: () => void }
+    const pending = new Promise<void>((resolve) => { state.releasePixelBase = resolve })
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, async (event, game: string, char: string, file: string) => {
+      if (char === 'mouse' && file === '04-touch/base.png') await pending
+      return original(event, game, char, file)
+    })
+  })
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
   await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="make:mouse"]').click()
   await page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /^\d+ 픽셀 그림(?: ·|$)/ }).click()
@@ -365,7 +379,20 @@ test('04 shares a pixel grid across the wipe and centres only warnings with vali
   const divider = compare.getByRole('slider', { name: '비교 분할선' })
   const before = compare.getByRole('img', { name: '변환 결과', exact: true })
   const after = compare.getByRole('img', { name: '손질한 픽셀 그림', exact: true })
+  const warnings = page.getByRole('region', { name: '자동 검사 주의' })
+  const locatedWarning = warnings.getByRole('listitem').filter({ hasText: '2×2 덩어리' })
+  await expect(compare).toHaveAttribute('aria-busy', 'true')
+  await expect(stage).toBeVisible()
+  const openingStage = await box(stage)
+  await expect(locatedWarning).toBeVisible()
+  await expect(locatedWarning.getByText('그림 위치 없음')).toHaveCount(0)
+  await expect(locatedWarning.getByRole('button')).toHaveCount(0)
+  const openingWarning = await box(locatedWarning)
+  await app.evaluate(() => (globalThis as typeof globalThis & { releasePixelBase: () => void }).releasePixelBase())
   await expect(divider).toBeVisible()
+  await expect(locatedWarning.getByRole('button', { name: '외곽선 뭉침 위치 보기' })).toBeVisible()
+  expect(await box(stage)).toEqual(openingStage)
+  expect(await box(locatedWarning)).toEqual(openingWarning)
   const geometry = async () => {
     const left = await box(before)
     const right = await box(after)
@@ -407,7 +434,6 @@ test('04 shares a pixel grid across the wipe and centres only warnings with vali
   await page.getByRole('button', { name: '밝은 바탕' }).click()
   await expect(stage).toHaveAttribute('data-backdrop', 'light')
 
-  const warnings = page.getByRole('region', { name: '자동 검사 주의' })
   await expect(warnings.getByText('그림 위치 없음')).toHaveCount(2)
   await expect(warnings.getByRole('button')).toHaveCount(2)
   await warnings.getByRole('button', { name: '외곽선 뭉침 위치 보기' }).click()

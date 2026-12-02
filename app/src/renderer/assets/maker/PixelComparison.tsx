@@ -81,6 +81,10 @@ export function PixelComparison({ design, pixel, base, backdrop, view, selection
     slide(100 * (e.clientX - box.left) / box.width)
   }
   const keySplit = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      return
+    }
     const value = { ArrowLeft: split - 2, ArrowRight: split + 2, Home: 0, End: 100 }[e.key]
     if (value === undefined) return
     e.preventDefault()
@@ -124,9 +128,17 @@ export function PixelComparison({ design, pixel, base, backdrop, view, selection
   </figure>
 }
 
-export function PixelWarnings({ flags, kind, selected, onSelect }: {
+export function PixelComparisonLoading({ backdrop }: { backdrop: Backdrop }) {
+  return <figure className="mk-figure mk-split-comparison" role="group" aria-label="픽셀 그림 비교" aria-busy="true">
+    <div className="mk-canvas-tools"><span role="status" className="caption">비교 그림을 읽고 있습니다.</span></div>
+    <div className="mk-img-stage mk-split-stage" data-backdrop={backdrop} />
+  </figure>
+}
+
+export function PixelWarnings({ flags, kind, loading, selected, onSelect }: {
   flags: { check: StepCheck; regions: Rect[] }[]
   kind: ReadyAssetKind
+  loading: boolean
   selected: string | undefined
   onSelect: (id: string, regions: Rect[]) => void
 }) {
@@ -135,10 +147,13 @@ export function PixelWarnings({ flags, kind, selected, onSelect }: {
     <ul className="mk-split-warnings">
       {flags.map(({ check, regions }) => {
         const label = checkLabel(check.id, kind)
+        const pending = loading && !!check.cells?.length
         return <li key={check.id}>
-          {regions.length > 0
-            ? <Button pressed={check.id === selected} onClick={() => onSelect(check.id, regions)}>{label} 위치 보기</Button>
-            : <div>{label} <span className="caption">· 그림 위치 없음</span></div>}
+          <div className={check.cells?.length ? 'mk-split-warning-location' : undefined}>
+            {regions.length > 0
+              ? <Button pressed={check.id === selected} onClick={() => onSelect(check.id, regions)}>{label} 위치 보기</Button>
+              : <div>{label}{!pending && <> <span className="caption">· 그림 위치 없음</span></>}</div>}
+          </div>
           <p className="caption">{check.detail}</p>
         </li>
       })}

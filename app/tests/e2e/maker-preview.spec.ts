@@ -5,7 +5,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import type { ManifestFile, StatusFile } from '../../src/shared/maker/files'
+import type { DecisionsFile, ManifestFile, StatusFile } from '../../src/shared/maker/files'
 import type { AppConfig } from '../../src/shared/types'
 
 const APP_DIR = join(__dirname, '..', '..')
@@ -135,25 +135,35 @@ test('keeps failed candidates visible and aligns the alpha diagnostic with the s
   await expect(overlay).toHaveCount(0)
 })
 
-test('02 aligns the picked design crop with the conversion through a wipe, zoom and actual size', async ({}, testInfo) => {
+test('04 review can reopen 02 and compare silhouettes by centre and baseline', async ({}, testInfo) => {
   const dir = join(root, 'game/art/make/goblin_sword')
   const source = new PNG({ width: 240, height: 180 })
-  for (let y = 30; y < 150; y++) for (let x = 20; x < 180; x++) source.data.set([118, 92, 58, 255], (y * source.width + x) * 4)
+  for (let y = 30; y < 150; y++) for (let x = 20; x < 200; x++) source.data.set([118, 92, 58, 255], (y * source.width + x) * 4)
   writeFileSync(join(dir, '01-design/design-v2.main.png'), PNG.sync.write(source))
   const pixel = new PNG({ width: 48, height: 44 })
   for (let y = 8; y < 32; y++) for (let x = 12; x < 44; x++) pixel.data.set([82, 150, 77, 255], (y * pixel.width + x) * 4)
-  mkdirSync(join(dir, '02-pixel'), { recursive: true })
-  writeFileSync(join(dir, '02-pixel/pixel.png'), PNG.sync.write(pixel))
+  for (const [folder, file] of [['02-pixel', 'pixel.png'], ['03-clean', 'clean.png'], ['04-touch', 'base.png']]) {
+    mkdirSync(join(dir, folder), { recursive: true })
+    writeFileSync(join(dir, folder, file), PNG.sync.write(pixel))
+  }
+  const decisions = JSON.parse(readFileSync(join(FIXTURE, 'decisions.json'), 'utf8')) as DecisionsFile
+  writeFileSync(join(dir, 'decisions.json'), JSON.stringify({ ...decisions, decisions: decisions.decisions.slice(0, 1) }))
   const status = JSON.parse(readFileSync(join(dir, 'status.gate1.json'), 'utf8')) as StatusFile
   status.manifestSha256 = createHash('sha256').update(readFileSync(join(dir, 'requests/manifest.json'))).digest('hex')
   status.updatedAt = new Date().toISOString()
-  status.steps['02-pixel'].state = 'needs_review'
   status.steps['02-pixel'].checks = [{ id: 'density', ok: false, severity: 'warning', detail: '밀도 검사 시험' }]
-  for (const step of ['03-clean', '04-touch'] as const) {
-    status.steps[step] = { ...status.steps[step], state: 'pending', startedAt: null, endedAt: null, outputs: [], checks: [] }
-  }
+  status.steps['04-touch'].checks.push({ id: 'outlineMix', ok: false, severity: 'warning', detail: '손질 검사 시험' })
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1440, height: 960 }))
+  await app.evaluate(({ BrowserWindow, ipcMain }) => {
+    BrowserWindow.getAllWindows()[0].setBounds({ width: 1440, height: 960 })
+    const state = globalThis as typeof globalThis & { makerConfirmCalls: number }
+    state.makerConfirmCalls = 0
+    ipcMain.removeHandler('wb:maker-confirm')
+    ipcMain.handle('wb:maker-confirm', () => {
+      state.makerConfirmCalls += 1
+      return { ok: false, problems: [] }
+    })
+  })
   const list = page.getByRole('main', { name: '에셋 목록' })
   const stages = page.getByRole('list', { name: '제작 단계' })
   await expect(list.or(stages).first()).toBeVisible()
@@ -161,6 +171,29 @@ test('02 aligns the picked design crop with the conversion through a wipe, zoom 
   await stages.getByRole('button', { name: /^\d+ 픽셀 그림(?: ·|$)/ }).click()
   const comparison = page.getByRole('group', { name: '픽셀 그림 비교', exact: true })
   const divider = comparison.getByRole('slider', { name: '비교 분할선' })
+  const warnings = page.getByRole('region', { name: '자동 검사 주의' })
+  const confirm = page.getByRole('button', { name: /^픽셀 그림 확정/ })
+  const showConversion = page.getByRole('button', { name: '변환 결과 보기', exact: true })
+  const touched = comparison.getByRole('img', { name: '손질한 픽셀 그림', exact: true })
+  const original = comparison.getByRole('button', { name: '디자인 원본 (1배)', exact: true })
+  await expect(touched).toBeVisible()
+  await expect(confirm).toBeEnabled()
+  await expect(warnings.getByText('손질 검사 시험')).toBeVisible()
+  await expect(warnings.getByText('밀도 검사 시험')).toHaveCount(0)
+  await original.focus()
+  await page.keyboard.press('Tab')
+  await expect(divider).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(divider).toHaveAttribute('aria-valuenow', '52')
+  await page.keyboard.press('Enter')
+  await page.evaluate(() => window.wb.getState())
+  expect(await app.evaluate(() => (globalThis as typeof globalThis & { makerConfirmCalls: number }).makerConfirmCalls)).toBe(0)
+
+  await showConversion.click()
+  await expect(showConversion).toHaveAttribute('aria-pressed', 'true')
+  await expect(confirm).toBeDisabled()
+  await expect(warnings.getByText('밀도 검사 시험')).toBeVisible()
+  await expect(warnings.getByText('손질 검사 시험')).toHaveCount(0)
   const before = comparison.getByRole('img', { name: '고른 디자인' })
   const after = comparison.getByRole('img', { name: '변환 결과' })
   await expect(divider).toHaveAttribute('aria-valuenow', '50')
@@ -170,7 +203,8 @@ test('02 aligns the picked design crop with the conversion through a wipe, zoom 
     const scale = next.width / pixel.width
     expect(scale).toBe(Math.round(scale))
     expect(old.width / source.width).toBeCloseTo(scale / 5, 3)
-    expect(old.x + 20 * scale / 5).toBeCloseTo(next.x + 12 * scale, 1)
+    expect(old.height / source.height).toBeCloseTo(scale / 5, 3)
+    expect(old.x + 110 * scale / 5).toBeCloseTo(next.x + 28 * scale, 1)
     expect(old.y + 150 * scale / 5).toBeCloseTo(next.y + 32 * scale, 1)
     return next
   }
@@ -196,14 +230,20 @@ test('02 aligns the picked design crop with the conversion through a wipe, zoom 
   await expect(stage).toHaveAttribute('data-backdrop', 'light')
   await actual.click()
   expect((await geometry()).width).toBe(initial.width)
-  const original = comparison.getByRole('button', { name: '디자인 원본 (1배)', exact: true })
   await original.click()
   const full = (await comparison.getByRole('img', { name: '디자인 원본' }).boundingBox())!
   expect([full.width, full.height]).toEqual([source.width, source.height])
   await original.click()
   await expect(divider).toHaveAttribute('aria-valuenow', '70')
-  const warnings = page.getByRole('region', { name: '자동 검사 주의' })
   await expect(warnings.getByText('그림 위치 없음')).toBeVisible()
   await expect(warnings.getByRole('button')).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('pixel-conversion-wipe.png') })
+  await showConversion.click()
+  await expect(showConversion).toHaveAttribute('aria-pressed', 'false')
+  await expect(touched).toBeVisible()
+  await expect(warnings.getByText('손질 검사 시험')).toBeVisible()
+  await expect(confirm).toBeEnabled()
+  await showConversion.blur()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => app.evaluate(() => (globalThis as typeof globalThis & { makerConfirmCalls: number }).makerConfirmCalls)).toBe(1)
 })
