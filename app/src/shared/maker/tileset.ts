@@ -16,8 +16,14 @@ export const TILESET_LAYOUT_NOTES: Readonly<Record<TilesetLayout, string>> = {
 }
 const TILESET_MATERIAL_DESCRIPTION_LIMIT = 200
 
-export function limitTilesetMaterialDescription(description: string): string {
-  return [...description].slice(0, TILESET_MATERIAL_DESCRIPTION_LIMIT).join('')
+export function limitTilesetMaterialDescription(description: string, caret: number): { value: string; caret: number } {
+  const suffix = description.slice(caret)
+  const prefix = [...description.slice(0, caret)]
+  // The caret follows the inserted text. Keep the existing suffix before budgeting for the insertion.
+  const available = Math.max(0, TILESET_MATERIAL_DESCRIPTION_LIMIT - [...suffix].length)
+  if (prefix.length <= available) return { value: description, caret }
+  const accepted = prefix.slice(0, available).join('')
+  return { value: accepted + suffix, caret: accepted.length }
 }
 
 export type TilesetMaterial = { source: 'words'; description: string } | { source: 'asset'; name: string }

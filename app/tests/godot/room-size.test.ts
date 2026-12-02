@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 
-const GODOT = '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const GODOT = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 
-it.skipIf(!existsSync(GODOT))('reports invalid map.json size and keeps the current room', () => {
+it.skipIf(!existsSync(GODOT))('distinguishes missing, malformed and invalid-size maps while keeping the current room', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-room-size-'))
   try {
     writeFileSync(join(root, 'project.godot'), '[application]\nconfig/name="Room size test"\n')
@@ -17,12 +17,18 @@ it.skipIf(!existsSync(GODOT))('reports invalid map.json size and keeps the curre
       mkdirSync(room)
       writeFileSync(join(room, 'map.json'), JSON.stringify({ size, version: 1, tileSize: 16, view: 'side' }))
     }
+    mkdirSync(join(root, 'missing'))
+    mkdirSync(join(root, 'malformed'))
+    writeFileSync(join(root, 'malformed', 'map.json'), '{')
+    mkdirSync(join(root, 'array'))
+    writeFileSync(join(root, 'array', 'map.json'), '[]')
+    const roomsToOpen = ['0', 'missing', 'malformed', 'array', ...sizes.slice(1).map((_, i) => String(i + 1))]
     writeFileSync(join(root, 'test.gd'), `extends SceneTree
 
 func _initialize():
 	var room = preload("res://map.gd").new()
 	root.add_child(room)
-	for i in range(${sizes.length}):
+	for i in ${JSON.stringify(roomsToOpen)}:
 		var opened = room.open("res://%s" % i)
 		print("ROOM:", JSON.stringify([opened, [room.size.x, room.size.y], room.problems]))
 	quit()
@@ -32,6 +38,9 @@ func _initialize():
     const rooms = result.stdout.split('\n').filter((line) => line.startsWith('ROOM:')).map((line) => JSON.parse(line.slice(5)))
     expect(rooms).toEqual([
       [true, [3, 2], []],
+      [false, [3, 2], [expect.stringMatching(/map\.json.*없/)]],
+      [false, [3, 2], [expect.stringMatching(/map\.json.*JSON/)]],
+      [false, [3, 2], [expect.stringMatching(/map\.json.*JSON/)]],
       ...sizes.slice(1, -1).map(() => [false, [3, 2], [expect.stringMatching(/map\.json.*size/)]]),
       [true, [6, 5], []]
     ])

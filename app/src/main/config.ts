@@ -49,8 +49,8 @@ function readSavedConfig(file: string, defaults: AppConfig): AppConfig {
 
   let raw: unknown
   try { raw = JSON.parse(text) } catch { /* Preserve malformed JSON using the same backup as invalid fields. */ }
-  const fields = isRecord(raw) ? raw : {}
-  const repaired = { ...defaults }
+  const { games, godotPath, last, agents, ...extra } = isRecord(raw) ? raw : {}
+  const repaired: AppConfig = { ...extra, ...defaults }
   const invalid = isRecord(raw) ? [] : ['config.json']
   const nullableText = (field: string, value: unknown, fallback: string | null): string | null => {
     if (value === undefined) return fallback
@@ -58,50 +58,61 @@ function readSavedConfig(file: string, defaults: AppConfig): AppConfig {
     invalid.push(field)
     return fallback
   }
-  if (Array.isArray(fields.games)) {
-    for (const [index, game] of fields.games.entries()) {
+  if (Array.isArray(games)) {
+    const reservedIds = new Set(games.filter(isRecord).map((game) => game.id))
+    const seenIds = new Set<string>()
+    for (const [index, game] of games.entries()) {
       const field = `games[${index}]`
       if (!isRecord(game) || typeof game.id !== 'string' || game.id.length === 0 ||
           typeof game.path !== 'string' || !isAbsolute(game.path) || game.path.includes('\0') || typeof game.name !== 'string') {
         invalid.push(field)
         continue
       }
-      const { id, path, name } = game
-      const godotPath = nullableText(`${field}.godotPath`, game.godotPath, null)
-      const displayName = typeof game.displayName === 'string' ? game.displayName : undefined
-      if (game.displayName !== undefined && displayName === undefined) invalid.push(`${field}.displayName`)
-      repaired.games.push({ id, path, name, godotPath, ...(displayName === undefined ? {} : { displayName }) })
+      const { id, path, name, godotPath: rawGodotPath, displayName: rawDisplayName, ...extraGame } = game
+      let uniqueId = id
+      if (seenIds.has(id)) {
+        invalid.push(`${field}.id`)
+        do { uniqueId = randomUUID() } while (reservedIds.has(uniqueId))
+        reservedIds.add(uniqueId)
+      }
+      seenIds.add(uniqueId)
+      const godotPath = nullableText(`${field}.godotPath`, rawGodotPath, null)
+      const displayName = typeof rawDisplayName === 'string' ? rawDisplayName : undefined
+      if (rawDisplayName !== undefined && displayName === undefined) invalid.push(`${field}.displayName`)
+      repaired.games.push({ ...extraGame, id: uniqueId, path, name, godotPath, ...(displayName === undefined ? {} : { displayName }) })
     }
-  } else if (fields.games !== undefined) invalid.push('games')
-  repaired.godotPath = nullableText('godotPath', fields.godotPath, defaults.godotPath)
-  if (isRecord(fields.last)) {
-    const { tab } = fields.last
+  } else if (games !== undefined) invalid.push('games')
+  repaired.godotPath = nullableText('godotPath', godotPath, defaults.godotPath)
+  if (isRecord(last)) {
+    const { tab } = last
     if (tab !== undefined && tab !== 'todo' && tab !== 'assets' && tab !== 'skills' && tab !== 'logic' && tab !== 'gym' && tab !== 'cleanup') invalid.push('last.tab')
     repaired.last = {
-      gameId: nullableText('last.gameId', fields.last.gameId, null),
+      ...last,
+      gameId: nullableText('last.gameId', last.gameId, null),
       tab: tab === 'assets' || tab === 'skills' || tab === 'logic' || tab === 'gym' || tab === 'cleanup' ? tab : 'todo',
-      item: nullableText('last.item', fields.last.item, null)
+      item: nullableText('last.item', last.item, null)
     }
-  } else if (fields.last !== undefined) invalid.push('last')
-  if (isRecord(fields.agents)) {
-    const { defaultAgent, autoContinue, notify, claudeAccount, codexAccount } = fields.agents
+  } else if (last !== undefined) invalid.push('last')
+  if (isRecord(agents)) {
+    const { defaultAgent, autoContinue, notify, claudeAccount, codexAccount } = agents
     if (autoContinue !== undefined && typeof autoContinue !== 'boolean') invalid.push('agents.autoContinue')
     if (notify !== undefined && typeof notify !== 'boolean') invalid.push('agents.notify')
     if (defaultAgent !== undefined && defaultAgent !== 'claude' && defaultAgent !== 'codex') invalid.push('agents.defaultAgent')
     repaired.agents = {
+      ...agents,
       defaultAgent: defaultAgent === 'codex' ? 'codex' : DEFAULT_AGENT_SETTINGS.defaultAgent,
       autoContinue: typeof autoContinue === 'boolean' ? autoContinue : DEFAULT_AGENT_SETTINGS.autoContinue,
       notify: typeof notify === 'boolean' ? notify : DEFAULT_AGENT_SETTINGS.notify,
-      claudePath: nullableText('agents.claudePath', fields.agents.claudePath, null),
-      codexPath: nullableText('agents.codexPath', fields.agents.codexPath, null),
+      claudePath: nullableText('agents.claudePath', agents.claudePath, null),
+      codexPath: nullableText('agents.codexPath', agents.codexPath, null),
       ...(claudeAccount === undefined ? {} : { claudeAccount: nullableText('agents.claudeAccount', claudeAccount, null) }),
       ...(codexAccount === undefined ? {} : { codexAccount: nullableText('agents.codexAccount', codexAccount, null) }),
-      claudeModel: nullableText('agents.claudeModel', fields.agents.claudeModel, null),
-      codexModel: nullableText('agents.codexModel', fields.agents.codexModel, null),
-      claudeEffort: nullableText('agents.claudeEffort', fields.agents.claudeEffort, null),
-      codexEffort: nullableText('agents.codexEffort', fields.agents.codexEffort, null)
+      claudeModel: nullableText('agents.claudeModel', agents.claudeModel, null),
+      codexModel: nullableText('agents.codexModel', agents.codexModel, null),
+      claudeEffort: nullableText('agents.claudeEffort', agents.claudeEffort, null),
+      codexEffort: nullableText('agents.codexEffort', agents.codexEffort, null)
     }
-  } else if (fields.agents !== undefined) invalid.push('agents')
+  } else if (agents !== undefined) invalid.push('agents')
   if (invalid.length === 0) return repaired
 
   const affected = `확인이 필요한 항목은 ${invalid.join(', ')}입니다.`
@@ -133,7 +144,7 @@ export function configLoadWarning(): string | null {
   return loadWarning
 }
 
-function saveConfig(next = loadConfig()): void {
+function saveConfig(next: AppConfig): void {
   if (preserveFile) throw new Error(loadWarning ?? '원본 설정 파일을 보관할 수 없습니다.')
   writeJsonAtomic(configFile(), next)
   config = next
@@ -161,10 +172,12 @@ export function agentSettings(): AgentSettings {
 export const modelChoice = (agent: AgentId): ModelChoice => (config === null ? PROGRAM_DEFAULT : modelChoiceOf(agentSettings(), agent))
 
 export function setAgentSettings(settings: AgentSettings): void {
+  const current = loadConfig()
   const before = agentSettings()
   // A model the screen would refuse (spaces, a leading -) keeps the saved one: it would be a second argument.
   const model = (text: string | null | undefined, saved: string | null | undefined): string | null => { const read = readModel(text); return 'model' in read ? read.model : saved ?? null }
-  loadConfig().agents = {
+  const agents: AgentSettings = {
+    ...current.agents,
     defaultAgent: AGENT_IDS.includes(settings.defaultAgent) ? settings.defaultAgent : DEFAULT_AGENT_SETTINGS.defaultAgent,
     claudePath: settings.claudePath?.trim() || null,
     codexPath: settings.codexPath?.trim() || null,
@@ -177,7 +190,7 @@ export function setAgentSettings(settings: AgentSettings): void {
     codexModel: model(settings.codexModel, before.codexModel),
     codexEffort: readEffort('codex', settings.codexEffort)
   }
-  saveConfig()
+  saveConfig({ ...current, agents })
 }
 
 /** Effective Godot executable for a game: the per-game override, else the global path. */
@@ -247,10 +260,14 @@ function bundleExecutable(path: string): string {
 }
 
 function setGodotPath(gameId: string | null, path: string | null): void {
-  const value = path?.trim() || null
-  if (gameId === null) loadConfig().godotPath = value
-  else getGame(gameId).godotPath = value
-  saveConfig()
+  const godotPath = path?.trim() || null
+  const current = loadConfig()
+  if (gameId === null) {
+    saveConfig({ ...current, godotPath })
+    return
+  }
+  const game = getGame(gameId)
+  saveConfig({ ...current, games: current.games.map((entry) => entry === game ? { ...entry, godotPath } : entry) })
 }
 
 /** `godot --path <game> -e [resPath]`, detached from the app. */
@@ -340,8 +357,8 @@ export function registerConfigIpc(ctx: MainContext, agents: GameAgents, gamesCha
   })
 
   handle('setLast', (last) => {
-    loadConfig().last = last
-    saveConfig()
+    const current = loadConfig()
+    saveConfig({ ...current, last: { ...current.last, ...last } })
   })
 
   handle('pickGodotPath', async (gameId) => {
@@ -359,16 +376,16 @@ export function registerConfigIpc(ctx: MainContext, agents: GameAgents, gamesCha
   })
 
   handle('pickGamePath', async (gameId) => {
-    const game = getGame(gameId)
-    const folder = await pick({ properties: ['openDirectory'], defaultPath: game.path })
+    const folder = await pick({ properties: ['openDirectory'], defaultPath: getGame(gameId).path })
     if (folder === null) return null
     const project = readProject(folder)
     if (project === null) return null
-    game.path = folder
-    game.name = gameName(folder, project)
-    saveConfig()
+    const current = loadConfig()
+    const game = getGame(gameId)
+    const next = { ...game, path: folder, name: gameName(folder, project) }
+    saveConfig({ ...current, games: current.games.map((entry) => entry === game ? next : entry) })
     changed()
-    return view(game)
+    return view(next)
   })
 
   handle('getSettings', async (gameId) => {

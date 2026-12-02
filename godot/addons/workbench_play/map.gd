@@ -145,10 +145,29 @@ func _forget(node: Node) -> void:
 		_lifted.erase(node)
 
 func open(directory: String, options: Dictionary = {}) -> bool:
-	var folder := directory.path_join("map.json").get_base_dir()
-	var data := _read(folder.path_join("map.json"))
+	var path := directory.path_join("map.json")
+	var folder := path.get_base_dir()
 	# Every refusal below leaves its reason in problems, in Korean, for the game to show (W7-B012 close P3-1).
 	problems.clear()
+	if not FileAccess.file_exists(path):
+		push_error("Missing map.json: " + path)
+		problems.append("맵 파일(map.json)이 없습니다.")
+		return false
+	var map_file := FileAccess.open(path, FileAccess.READ)
+	if map_file == null:
+		push_error("Cannot open map.json: " + path)
+		problems.append("맵 파일(map.json)을 읽지 못했습니다.")
+		return false
+	var json := JSON.new()
+	if json.parse(map_file.get_as_text()) != OK:
+		push_error("Invalid map.json at line %d (%s): %s" % [json.get_error_line(), json.get_error_message(), path])
+		problems.append("맵 파일(map.json)의 JSON 형식이 올바르지 않습니다.")
+		return false
+	if not json.data is Dictionary:
+		push_error("Expected a JSON object in map.json: " + path)
+		problems.append("맵 파일(map.json)의 JSON은 객체여야 합니다.")
+		return false
+	var data: Dictionary = json.data
 	var raw_size: Variant = data.get("size")
 	if not _valid_size(raw_size):
 		push_error("Invalid map.json size: " + folder)
@@ -160,7 +179,7 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	var version := int(data.get("version", 0))
 	if width <= 0 or projection not in ["quarter", "side", "top-down"] or version not in [1, 2, 3]:
 		push_error("Invalid map: " + folder)
-		problems.append("맵 파일(map.json)을 읽지 못했거나, 크기, 보기, 판(1–3)이 맞지 않습니다.")
+		problems.append("맵 파일(map.json)의 타일 크기, 보기, 판(1–3)이 맞지 않습니다.")
 		return false
 	var rows: Array = data.get("pass", [])
 	var ground: Texture2D

@@ -6,6 +6,15 @@ import { errorText } from '../../input'
 import { Button } from '../../ui'
 import { changedFields, settleKept, type KeptSetup, type SetupProps } from './ItemSetup'
 
+export function readTilesetMaterialInput(input: HTMLInputElement): string {
+  const { value, caret } = limitTilesetMaterialDescription(input.value, input.selectionEnd ?? input.value.length)
+  if (value !== input.value) {
+    input.value = value
+    input.setSelectionRange(caret, caret)
+  }
+  return value
+}
+
 export function TilesetGuide({ settings }: { settings: TilesetSettings }) {
   const ref = tilesetReference({ ...settings, tileSize: 8 })
   const tones = ['flesh_near', 'weapon', 'bone_near'] as const
@@ -57,7 +66,10 @@ export function TilesetSetup({ gameId, view, onSaved, onNext, saving, kept }: Se
         <option value="">글로 적기</option>{available.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
         {current.source === 'asset' && !available.some((m) => m.name === current.name) && <option value={current.name}>{current.name} · 찾을 수 없음</option>}
       </select>
-      {current.source === 'words' ? <><label htmlFor={`${id}-${key}-words`}>{label} 설명</label><input id={`${id}-${key}-words`} className="input" value={current.description} placeholder={key === 'upper' ? '예: 작은 잎이 빽빽한 초록 풀' : '예: 따뜻한 갈색 흙'} onChange={(e) => set({ source: 'words', description: limitTilesetMaterialDescription(e.target.value) })} /></> : available.some((m) => m.name === current.name) && <img className="mk-tileset-material" src={available.find((m) => m.name === current.name)?.image} alt={`${label} 첫 타일`} />}
+      {current.source === 'words' ? <><label htmlFor={`${id}-${key}-words`}>{label} 설명</label><input id={`${id}-${key}-words`} className="input" value={current.description} placeholder={key === 'upper' ? '예: 작은 잎이 빽빽한 초록 풀' : '예: 따뜻한 갈색 흙'} onChange={(e) => {
+        const description = readTilesetMaterialInput(e.target)
+        if (description !== current.description) set({ source: 'words', description })
+      }} /></> : available.some((m) => m.name === current.name) && <img className="mk-tileset-material" src={available.find((m) => m.name === current.name)?.image} alt={`${label} 첫 타일`} />}
     </div>
   }
   return <>
