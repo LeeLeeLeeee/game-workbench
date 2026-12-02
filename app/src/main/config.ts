@@ -125,7 +125,9 @@ function readSavedConfig(file: string, defaults: AppConfig): AppConfig {
     loadWarning = `설정 파일에 잘못된 값이 있지만 원본을 보관하지 못해 저장을 멈췄습니다. 파일을 확인한 뒤 앱을 다시 여세요.\n${affected}\n${file}\n${String(error)}`
     return repaired
   }
-  loadWarning = `설정 파일에 잘못된 값이 있어 읽을 수 있는 설정만 복구했습니다.\n${affected}\n원본은 아래에 보관했습니다.\n${backup}`
+  // The macOS warning elides long path segments. Put short lines in the detail text.
+  const backupDetail = backup.replace(/([\s\S]{24})(?=[\s\S])/gu, '$1\n')
+  loadWarning = `설정 파일에 잘못된 값이 있어 읽을 수 있는 설정만 복구했습니다.\n${affected}\n원본은 아래에 보관했습니다.\n${backupDetail}`
   if (isRecord(raw)) {
     try { writeJsonAtomic(file, repaired) } catch (error) {
       loadWarning += `\n복구한 설정을 저장하지 못했습니다.\n${String(error)}`

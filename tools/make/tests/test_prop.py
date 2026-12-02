@@ -472,6 +472,20 @@ def test_geometry_fix_preserves_custom_light_and_point_fix_only_moves_it(prop_di
     assert read(meta_path)["light"] == {**custom, "at": [8, 30]}
 
 
+@pytest.mark.parametrize("radius", [0, -1, False, None, 9_007_199_254_740_992])
+def test_finishing_rejects_invalid_app_glow_before_writing_prop_json(prop_dir, monkeypatch, radius):
+    fake_cli(monkeypatch, base(prop_dir))
+    assert prop.run(prop_dir) == 0
+    meta_path = prop_dir / "prop.json"
+    previous = meta_path.read_bytes()
+    status.write_json_atomic(prop_dir / "05-prop/placement.json", {
+        "source": {"glow": "app"}, "glow": {"color": "white", "range": radius},
+    })
+    assert prop.run(prop_dir) == 1
+    assert "빛 설정" in checks(prop_dir)["glow"]["detail"]
+    assert meta_path.read_bytes() == previous
+
+
 def test_default_light_point_prefers_the_flame_over_paler_wax():
     from prop_geometry import default_light_at
     img = np.zeros((40, 16, 4), np.uint8)
