@@ -1,10 +1,10 @@
-# Wave 12 Phase 1 실제 확인 (agy 실제 확인 팀원)
+# Wave 12 Phase 1 실제 확인 (실제 확인 팀원)
 
 2026-12-02 · 리드 claude-b. 사용자 UI/UX 계획(`docs/design/ui-ux/ui-ux-improvement-plan.md`) 2절 Phase 1을 처음 쓰는 사람의 순서로 봅니다: `02-pixel`·`04-touch` 검수 화면의 **캔버스 위 끌어서 나누는 비교**와 **경고 항목 → 그림 영역 강조**. 리드가 고른 것은 `brief-w12-P1.md` 끝 절, 구현 노트는 `notes/W12-P1.md`(브랜치 `app/w12-p1`). 한국어로 기록합니다.
 
 ## 준비
 
-- **앱:** 브랜치 `app/w12-p1`의 `b1c11a4f`를 `git archive`로 `~/agent-lab/games/.wb-overnight/w12p1/wb`에 풀어 빌드합니다(`cd app && npm ci`가 필요하면 하고, 실행은 앱의 E2E와 같은 방식이나 `npm run dev`).
+- **앱:** 브랜치 `app/w12-p1`의 `bf3ba16a`(astra 리뷰 고침 포함)를 `git archive`로 `~/agent-lab/games/.wb-overnight/w12p1/wb`에 풀어 빌드합니다(`cd app && npm ci`가 필요하면 하고, 실행은 앱의 E2E와 같은 방식이나 `npm run dev`).
 - **게임:** 02·04 단계까지 만든 캐릭터가 있는 게임의 복사본. 예: 저장소의 `examples/sprite-lab`을 `w12p1/sprite-lab`으로 복사(원본은 고치지 않음), 또는 원본 먹물 서고 복사본. 확인용 앱 설정에는 복사본만. 끝나면 앱을 닫고 잠금(`app.lock`)을 풀고 설정을 게임 없음으로.
 
 ## 확인할 것
