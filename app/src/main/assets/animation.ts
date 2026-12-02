@@ -831,17 +831,29 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
  */
 export function publishAnimation(game: string, asset: string, id: string, repo: string, run: AgentRunView | null = null,
   waiting: 'starting' | 'queued' | null = null): AnimationResult {
-  const created: string[] = []
   try {
     if (run?.state === 'running') throw new Error('에이전트가 아직 마무리하는 중입니다. 끝난 뒤 게임에 넣으세요.')
     if (waiting !== null) throw new Error('에이전트가 이 요청을 시작하려는 중입니다. 멈추거나 끝난 뒤 게임에 넣으세요.')
-    const view = getAnimation(game, asset, id, repo, null)
-    if (!view?.canPublish || !view.sheet) throw new Error('기준과 결과가 유효한 재생 검토 단계에서만 등록할 수 있습니다.')
-    targetFree(game, asset, view.spec.motion)
-    const dir = directory(game, asset, id)
     const destination = safe(game, registeredDirectory(game, asset))
-    const pending = pendingRegistration(game, relative(game, join(makeDir(game), asset)), relative(game, destination))
-    if (pending) throw new Error(`중단된 에셋 등록을 먼저 복원하세요: ${pending}`)
+    const maker = relative(game, join(makeDir(game), asset))
+    const configured = relative(game, destination)
+    return withRegistrationLock(game, maker, configured, () => {
+      if (safe(game, registeredDirectory(game, asset)) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다. 새 폴더를 확인한 뒤 다시 시도하세요.')
+      const pending = pendingRegistration(game, maker, configured)
+      if (pending) throw new Error(`중단된 에셋 등록을 먼저 복원하세요: ${pending}`)
+      const view = getAnimation(game, asset, id, repo, null)
+      if (!view?.canPublish || !view.sheet) throw new Error('기준과 결과가 유효한 재생 검토 단계에서만 등록할 수 있습니다.')
+      targetFree(game, asset, view.spec.motion)
+      return installAnimation(game, asset, view, directory(game, asset, id), destination)
+    })
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+function installAnimation(game: string, asset: string, view: AnimationView, dir: string, destination: string): AnimationResult {
+  const created: string[] = []
+  try {
     const info = getCharacter(game, asset)!
     const file = join(destination, 'asset.json')
     const raw = existsSync(file) ? json(file) : { version: 1, motions: {} }
@@ -871,10 +883,9 @@ export function publishAnimation(game: string, asset: string, id: string, repo: 
     } catch {
       // Registration already succeeded. Report it accurately even if the history receipt cannot be written.
     }
-    return { ok: true, id }
-  } catch (error) {
+    return { ok: true, id: view.spec.id }
+  } finally {
     for (const file of created) rmSync(file, { force: true })
-    return failure(error)
   }
 }
 

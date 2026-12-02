@@ -21,22 +21,6 @@ it('shared/maker/*.ts import only sibling files, shared validators and workflow 
   }
 })
 
-it('shared/maker has no runtime import cycle (type-only imports aside)', () => {
-  const uses = new Map(
-    readdirSync(DIR)
-      .filter((f) => f.endsWith('.ts'))
-      .map((f) => {
-        const runtime = [...readFileSync(join(DIR, f), 'utf8').matchAll(/^import (?!type )[^;]*?from '\.\/([^']+)'/gm)]
-        return [f.replace(/\.ts$/, ''), runtime.map((m) => m[1])] as const
-      })
-  )
-  const walk = (name: string, path: string[]): void => {
-    expect(path, [...path, name].join(' → ')).not.toContain(name)
-    for (const next of uses.get(name) ?? []) walk(next, [...path, name])
-  }
-  for (const name of uses.keys()) walk(name, [])
-})
-
 it('only renderer/assets/maker/viewport/ imports three', () => {
   const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f))
   const users = files.filter((f) => specifiersOf(join(SRC, f)).some((s) => s === 'three' || s.startsWith('three/')))

@@ -3,6 +3,7 @@ import hashlib
 import importlib
 import json
 import re
+import tempfile
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,9 +20,16 @@ def digest(file):
 
 
 def write_json(file, data):
-    temp = file.with_suffix(".tmp")
-    temp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    temp.replace(file)
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=file.parent,
+                                         prefix=f".{file.name}-", suffix=".tmp", delete=False) as stream:
+            temp = Path(stream.name)
+            json.dump(data, stream, ensure_ascii=False, indent=2)
+        temp.replace(file)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
 
 
 def status(folder, state, message, *, cause=None, **details):
@@ -130,7 +138,7 @@ def _registration_integer(value):
 def _valid_registration(record):
     if (record.get("version") != 2 or record.get("outputContractVersion") != 1
             or type(record.get("outputContractVersion")) is bool
-            or record.get("kind") not in ("character", "item", "prop", "material", "tileset", "map")
+            or record.get("kind") not in ("character", "item", "prop", "material", "tileset", "map", "wall")
             or not _registration_path(record.get("dir"))
             or not all(_registration_id(record.get(key)) for key in ("sourceId", "registrationId", "transactionId"))
             or not all(_registration_date(record.get(key)) for key in ("at", "updatedAt"))

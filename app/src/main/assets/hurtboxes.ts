@@ -1,7 +1,10 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import type { FrameBox } from '../../shared/combat'
 import type { ActionResult } from '../../shared/types'
+import { makeDir } from '../maker/store'
+import { pendingRegistration } from './registrationState'
+import { withRegistrationLock } from './registrationTransaction'
 import { isRecord, readSettings, writeJsonAtomic } from '../workbench'
 
 const plain = (name: string): boolean => name !== '' && name !== '.' && name !== '..' && !/[\\/]/.test(name)
@@ -10,9 +13,28 @@ const int = (value: unknown, min: number, max: number): value is number => typeo
 /** S2: replaces motions.<motion>.hurtboxes in <characterDir>/<character>/asset.json, keeping every other field. */
 export function saveHurtboxes(gamePath: string, character: string, motion: string, hurtboxes: FrameBox[]): ActionResult {
   if (!plain(character) || !motion) return { ok: false, message: '캐릭터나 동작 이름이 올바르지 않습니다.' }
-  const settings = readSettings(gamePath)
-  if (settings.characterDir === null) return { ok: false, message: '게임 설정에 캐릭터 폴더가 없습니다.' }
-  const file = join(resolve(gamePath, settings.characterDir), character, 'asset.json')
+  try {
+    const destination = hurtboxDirectory(gamePath, character)
+    const maker = relative(gamePath, join(makeDir(gamePath), character))
+    const configured = relative(gamePath, destination)
+    return withRegistrationLock(gamePath, maker, configured, () => {
+      if (hurtboxDirectory(gamePath, character) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다. 새 폴더를 확인한 뒤 다시 시도하세요.')
+      const pending = pendingRegistration(gamePath, maker, configured)
+      if (pending) throw new Error(`중단된 에셋 등록을 먼저 복원하세요: ${pending}`)
+      return saveHurtboxFile(gamePath, character, motion, join(destination, 'asset.json'), hurtboxes)
+    })
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+function hurtboxDirectory(game: string, character: string): string {
+  const { characterDir } = readSettings(game)
+  if (characterDir === null) throw new Error('게임 설정에 캐릭터 폴더가 없습니다.')
+  return join(resolve(game, characterDir), character)
+}
+
+function saveHurtboxFile(gamePath: string, character: string, motion: string, file: string, hurtboxes: FrameBox[]): ActionResult {
   if (!existsSync(file)) return { ok: false, message: `${character}의 asset.json이 없습니다.` }
   try {
     if (!realpathSync(file).startsWith(realpathSync(gamePath) + sep)) return { ok: false, message: '게임 폴더 밖의 파일은 고치지 않습니다.' }
@@ -39,6 +61,11 @@ export function saveHurtboxes(gamePath: string, character: string, motion: strin
     ids.add(box.id)
   }
   const clean = hurtboxes.map(({ id, from, to, box }) => ({ id, from, to, box: { x: box.x, y: box.y, width: box.width, height: box.height } }))
-  writeJsonAtomic(file, { ...raw, motions: { ...raw.motions, [motion]: { ...entry, hurtboxes: clean } } })
+  try {
+    writeJsonAtomic(file, { ...raw, motions: { ...raw.motions, [motion]: { ...entry, hurtboxes: clean } } })
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    return { ok: false, message: `${character}/asset.json을 저장할 수 없습니다. 파일을 확인한 뒤 다시 저장하세요. (${reason})` }
+  }
   return { ok: true }
 }

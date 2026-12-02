@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { agentTargetKey, type AgentRunView, type AgentTarget } from '../../src/shared/agents'
+import { agentTargetKey, type AgentRunLog, type AgentRunView, type AgentStartResult, type AgentTarget } from '../../src/shared/agents'
 import { createAgentRunner, type AgentRunner, type RunSpec } from '../../src/main/agents/runner'
 import { locateAgent } from '../../src/main/agents/executable'
 
@@ -88,6 +88,56 @@ describe('independent fake CLI process lifecycle', () => {
     await new Promise((resolve) => setTimeout(resolve, 180))
     expect(readFileSync(heartbeat, 'utf8').length, 'the grandchild keeps writing after stop resolved').toBe(ticks)
     expect(alive(pid), 'stop resolved but the grandchild is still executing').toBe(false)
+  })
+
+  it.each([0, 23])('waits for orphan cleanup after natural exit %i and preserves the final output', async (code) => {
+    const ready = join(root, 'orphan.pid')
+    const orphan = fake(`
+      import { writeFileSync } from 'node:fs'
+      process.on('SIGTERM', () => {})
+      writeFileSync(${JSON.stringify(ready)}, String(process.pid))
+      setInterval(() => {}, 1000)
+    `)
+    const dir = join(root, 'runs')
+    const next = spec('process.exitCode = 0')
+    let completion: { run: AgentRunView; orphanAlive: boolean; persisted: AgentRunView | null; log: AgentRunLog | null } | undefined
+    let restart: AgentStartResult | undefined
+    const natural = createAgentRunner({
+      dir,
+      stopGraceMs: 60,
+      onUpdate: (run) => {
+        if (run.state === 'running' || completion) return
+        const pid = Number(readFileSync(ready, 'utf8'))
+        descendants.push(pid)
+        const orphanAlive = alive(pid)
+        const reopened = createAgentRunner({ dir, onUpdate: () => undefined })
+        completion = { run, orphanAlive, persisted: reopened.get(key), log: reopened.log(key) }
+        restart = natural.start(next)
+      }
+    })
+    runners.push(natural)
+    const output = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: '종료 직전 출력' }] } })
+    expect(natural.start(spec(`
+      import { spawn } from 'node:child_process'
+      import { existsSync } from 'node:fs'
+      spawn(process.execPath, [${JSON.stringify(orphan)}], { stdio: 'ignore' }).unref()
+      while (!existsSync(${JSON.stringify(ready)})) await new Promise((resolve) => setTimeout(resolve, 10))
+      console.log(${JSON.stringify(output)})
+      process.exitCode = ${code}
+    `)).ok).toBe(true)
+    await vi.waitFor(() => expect(completion).toBeDefined(), { timeout: 4000, interval: 10 })
+    const { run, orphanAlive, persisted, log } = completion!
+    expect(orphanAlive, 'the orphan was still alive in the completion callback').toBe(false)
+    expect(run).toMatchObject({
+      state: code === 0 ? 'succeeded' : 'failed',
+      exitCode: code,
+      reason: code === 0 ? null : expect.stringContaining('종료 코드 23')
+    })
+    expect(persisted).toMatchObject({ state: run.state, exitCode: code, reason: run.reason })
+    expect(log?.lines.some((line) => line.text.includes('종료 직전 출력'))).toBe(true)
+    expect(readFileSync(log!.outputFile, 'utf8')).toContain(output)
+    expect(restart?.ok, 'the same target must be startable in the completion callback').toBe(true)
+    expect((await ended(natural)).state).toBe('succeeded')
   })
 
   it('does not allow another run while an orphan from the previous runner is still alive', async () => {

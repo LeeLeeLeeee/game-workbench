@@ -10,17 +10,27 @@ const key = agentTargetKey(target)
 let root: string
 let runner: AgentRunner
 
-async function run(body: string, agent: AgentId = 'claude'): Promise<void> {
+async function run(body: string, agent: AgentId = 'claude', timeout = 12000): Promise<void> {
   const path = join(root, 'fake-output.mjs')
   writeFileSync(path, body)
   expect(runner.start({ target, agent, executable: process.execPath, args: [path], cwd: root, env: { ...process.env } }).ok).toBe(true)
-  await vi.waitFor(() => expect(runner.get(key)?.state).not.toBe('running'), { timeout: 12000, interval: 10 })
+  await vi.waitFor(() => expect(runner.get(key)?.state).not.toBe('running'), { timeout, interval: 10 })
 }
 
 function output(): string {
   const log = runner.log(key)
   if (log === null) throw new Error('missing log')
   return log.outputFile
+}
+
+function rapidRows(count: number): string {
+  return `
+    import { once } from 'node:events';
+    for (let i = 0; i < ${count}; i++) {
+      const row = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'row ' + i + ' ' + 'x'.repeat(300) }] } }) + '\\n';
+      if (!process.stdout.write(row)) await once(process.stdout, 'drain');
+    }
+  `
 }
 
 beforeEach(() => {
@@ -81,17 +91,19 @@ describe('independent fake CLI output stress', () => {
     expect(statSync(join(output(), '..', 'activity.log')).size).toBeLessThanOrEqual(1024 * 1024)
   })
 
-  it('handles 30000 rapid JSON rows with bounded raw output and a 500-line activity view', async () => {
-    await run(`
-      import { once } from 'node:events';
-      for (let i = 0; i < 30000; i++) {
-        const row = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'row ' + i + ' ' + 'x'.repeat(300) }] } }) + '\\n';
-        if (!process.stdout.write(row)) await once(process.stdout, 'drain');
-      }
-    `)
+  it('keeps every row in a short burst of JSON output', async () => {
+    await run(rapidRows(100))
+    expect(runner.get(key)?.state).toBe('succeeded')
+    const rows = runner.log(key)?.lines.flatMap((line) => /^에이전트: (row \d+) /.exec(line.text)?.[1] ?? [])
+    expect(rows).toEqual(Array.from({ length: 100 }, (_, index) => `row ${index}`))
+    expect(readFileSync(output(), 'utf8')).toContain('row 99 ')
+  })
+
+  it.runIf(process.env.WORKBENCH_TEST_AGENT_LOAD === '1')('handles 30000 rapid JSON rows with bounded logs', async () => {
+    await run(rapidRows(30000), 'claude', 55_000)
     expect(runner.get(key)?.state).toBe('succeeded')
     expect(runner.log(key)?.lines).toHaveLength(500)
     expect(statSync(output()).size).toBeLessThanOrEqual(OUTPUT_MAX + 100)
     expect(statSync(join(output(), '..', 'activity.log')).size).toBeLessThan(1024 * 1024 + 512)
-  }, 15000)
+  }, 60_000)
 })

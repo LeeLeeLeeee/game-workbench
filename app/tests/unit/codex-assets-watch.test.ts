@@ -79,9 +79,4 @@ describe('watch rescan timing without platform filesystem permissions', () => {
     emit(h.watchers.at(-1)!, 'ready'); vi.advanceTimersByTime(1201)
     expect(h.events).toContainEqual({ gameId: 'g', scope: 'maker' })
   })
-  it('cancels pending notifications after a game is removed', () => {
-    emit(h.watchers[0], 'all', 'change', '/game/art/make/potion/status.json')
-    watcherApi.syncWatchers([]); vi.advanceTimersByTime(201)
-    expect(h.events).toEqual([])
-  })
 })

@@ -341,7 +341,7 @@ export function RangeCard({ gameId, skill, set, target, state, setState, onTool,
   onHurtSaved?: (character: string, motion: string, boxes: FrameBox[]) => void
 }) {
   const [saving, setSaving] = useState(false)
-  const [note, setNote] = useState('')
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
   const way = wayOf(skill)
   const top = view === 'top'
   const hurt = hurtList(target, state, view)
@@ -361,7 +361,9 @@ export function RangeCard({ gameId, skill, set, target, state, setState, onTool,
       setState(withHurtEdit(state, target, null))
       onHurtSaved?.(target.character, motion.name, edit)
     }
-    setNote(result.ok ? `${target.title} ${motion.name} 맞는 범위 저장함 · ${target.title}을 맞히는 모든 스킬에 쓰임` : `저장 못 함 · ${result.message}`)
+    setNote(result.ok
+      ? { ok: true, text: `${target.title} ${motion.name} 맞는 범위 저장함 · ${target.title}을 맞히는 모든 스킬에 쓰임` }
+      : { ok: false, text: `저장 못 함 · ${result.message}` })
   }
   const hurtPart = <>
     <div className="sk-value"><span>맞는 범위 · {target.title} {target.motion?.name ?? ''}</span>
@@ -377,7 +379,8 @@ export function RangeCard({ gameId, skill, set, target, state, setState, onTool,
         <span><b>등록 캐릭터 파일을 고칩니다</b> · {target.character}/asset.json {target.motion?.name} 맞는 범위 · {target.title}을 맞히는 모든 스킬에 쓰임</span>
         <span className="sk-row"><Button disabled={saving} icon={saving ? <Spinner /> : undefined} onClick={() => void save()}>저장</Button>
           <Button variant="text" disabled={saving} onClick={() => setState(withHurtEdit(state, target, null))}>되돌리기</Button></span>
-      </> : <span className="sk-meta" role="status">{note}</span>}
+      </> : null}
+      {note && (!changed || !note.ok) && <span className="sk-meta" role="status">{note.text}</span>}
     </div>
   </>
   if (way === 'projectile' || way === 'area') {

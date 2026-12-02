@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
@@ -94,6 +94,35 @@ describe('watchers', () => {
       motions: { idle: { frameWidth: 96, frameHeight: 84, frameCount: 1 } }
     }))
     await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }]), { timeout: 3000 })
+  })
+
+  it.each(['a directory', 'a symlink'])('reports existing files overwritten during the first scan with characterDir as %s', async (kind) => {
+    syncWatchers([])
+    const maker = join(game, 'art/make/goblin')
+    const characters = join(game, 'assets/characters')
+    if (kind === 'a symlink') {
+      mkdirSync(join(game, 'shared'))
+      const shared = join(game, 'shared/characters')
+      renameSync(characters, shared)
+      symlinkSync(shared, characters, 'dir')
+    }
+    const assets = join(characters, 'knight')
+    mkdirSync(maker, { recursive: true })
+    const changes = [
+      [join(maker, 'status.json'), '{"state":"requested"}', '{"state":"review"}'],
+      [join(assets, 'asset.json'), '{}', '{"version":1}']
+    ] as const
+    for (const [file, before] of changes) writeFileSync(file, before)
+    const before = [maker, assets].map((dir) => statSync(dir).mtimeMs)
+    syncWatchers([{ id: 'g1', path: game, name: 'Game', godotPath: null }])
+    for (const [file, , after] of changes) writeFileSync(file, after)
+    expect([maker, assets].map((dir) => statSync(dir).mtimeMs)).toEqual(before)
+    await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'assets' }), { timeout: 2000 })
+    await settle()
+    expect(events).toHaveLength(2)
+    expect(events).toEqual(expect.arrayContaining([
+      { gameId: 'g1', scope: 'maker' }, { gameId: 'g1', scope: 'assets' }
+    ]))
   })
 
   it('keeps watching a folder made while the first scan still runs (an asset created right after launch)', async () => {
