@@ -175,7 +175,23 @@ export function PathEditor({ gameId, characters, initialCharacter, onExported }:
   const [left, setLeft] = useState(false)
   const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(false)
-  const stroke = useRef<{ id: number; start: number; samples: TimedPoint[] } | null>(null)
+  const stroke = useRef<{ id: number; start: number; heldAt: number; samples: TimedPoint[] } | null>(null)
+  const drawing = inProgress.length > 0
+  useEffect(() => {
+    if (!drawing) return
+    let frame: number
+    function trackHold(now: number) {
+      const current = stroke.current
+      if (!current) return
+      // A stationary pointer sends no move event, so record where the wait ended.
+      const last = current.samples.at(-1)!
+      const elapsed = Math.min(PATH_MAX_MS, Math.floor(now - current.start))
+      if (elapsed - last.tMs >= 32) current.heldAt = elapsed
+      frame = requestAnimationFrame(trackHold)
+    }
+    frame = requestAnimationFrame(trackHold)
+    return () => cancelAnimationFrame(frame)
+  }, [drawing])
   const line = useRef<SVGGElement>(null)
   const pose = usePathPose(gameId, character)
   const targetPose = usePathPose(gameId, targetCharacter ?? '')
@@ -290,7 +306,7 @@ export function PathEditor({ gameId, characters, initialCharacter, onExported }:
   function down(event: PointerEvent<SVGSVGElement>) {
     if (!compatible || working || stroke.current || event.button !== 0) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    stroke.current = { id: event.pointerId, start: event.timeStamp, samples: [sample(event, event.timeStamp)] }
+    stroke.current = { id: event.pointerId, start: event.timeStamp, heldAt: 0, samples: [sample(event, event.timeStamp)] }
     setInProgress(stroke.current.samples)
     setNotice('')
     setPlaying(false)
@@ -298,11 +314,18 @@ export function PathEditor({ gameId, characters, initialCharacter, onExported }:
     setLeft(false)
   }
 
+  function finishHold(current: NonNullable<typeof stroke.current>, next: TimedPoint) {
+    const last = current.samples.at(-1)!
+    if (last.tMs < current.heldAt && current.heldAt < next.tMs)
+      current.samples.push({ ...last, tMs: current.heldAt })
+  }
+
   function move(event: PointerEvent<SVGSVGElement>) {
     const current = stroke.current
     if (!current || current.id !== event.pointerId) return
     const next = sample(event, current.start)
     if (next.tMs > PATH_MAX_MS) return
+    finishHold(current, next)
     const last = current.samples.at(-1)!
     if (next.tMs > last.tMs) current.samples.push(next)
     else if (next.tMs === last.tMs && last.tMs !== 0) current.samples[current.samples.length - 1] = next
@@ -312,14 +335,15 @@ export function PathEditor({ gameId, characters, initialCharacter, onExported }:
   function up(event: PointerEvent<SVGSVGElement>) {
     const current = stroke.current
     if (!current || current.id !== event.pointerId) return
-    const result = simplifyStroke([...current.samples, sample(event, current.start)])
+    const next = sample(event, current.start)
+    finishHold(current, next)
+    const result = simplifyStroke([...current.samples, next])
     stroke.current = null
     setInProgress([])
     if (result.ok) setPoints(result.value)
     else setNotice(result.message)
   }
 
-  const drawing = inProgress.length > 0
   const shownPoints = drawing ? inProgress : points
   // Show the stroke at its original size while drawing, then apply the preview transform.
   const transform = (p: { x: number; y: number }) => !drawing && parsed.ok && positioned.ok
