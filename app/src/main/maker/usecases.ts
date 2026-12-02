@@ -1,6 +1,7 @@
 // Character maker use cases (architecture §2-1): one function per button. Read through the maker ports → call shared/maker →
 // write through the ports. No electron, no node:fs, so the tests run these on an in-memory store.
 import { PNG } from 'pngjs'
+import { sha256 } from '../infra/jsonStore'
 import { pngThumbnail } from '../infra/pngThumb'
 import {
   emptyDecisions,
@@ -15,6 +16,8 @@ import {
   parseSpec,
   patchCriteria,
   previewFile,
+  SKETCH_MAX_BYTES,
+  SKETCH_MAX_SIDE,
   toSkeletonFile,
   type CandidatePreview,
   type StepCheck,
@@ -109,6 +112,7 @@ export function createAsset(
 ): MakerActionResult {
   return guarded(() => {
     if (store.listChars().includes(char)) return refuse([{ ...TAKEN, field: 'char' }])
+    if (options.sketch !== undefined) return refuse([{ field: 'sketch', message: '캐릭터 초안을 만든 뒤 내 그림을 저장하세요.' }])
     const styleProblem = styleRefProblem(store, options.styleRef)
     if (styleProblem !== null) return refuse([styleProblem])
     const game = getGameMake(store)
@@ -229,7 +233,28 @@ export function listStyleRefs(store: Pick<StyleRefPort, 'listStyleRefs'>): Style
  * 부위로 움직일 캐릭터, 보는 방향 and 그림체 참고 (spec.json top level). Refused once status.json exists, like the 기준; styleRef must
  * be one of listStyleRefs. A change makes a saved request stale, so 요청 저장 copies the picture again.
  */
-export function saveOptions(store: SpecWriter & Pick<StyleRefPort, 'listStyleRefs'>, char: string, options: SpecOptions): MakerActionResult {
+const PNG_DATA_PREFIX = 'data:image/png;base64,'
+const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+
+function sketchBytes(image: unknown): Buffer | null {
+  if (typeof image !== 'string' || !image.startsWith(PNG_DATA_PREFIX)) return null
+  const data = image.slice(PNG_DATA_PREFIX.length)
+  if (data.length > Math.ceil(SKETCH_MAX_BYTES / 3) * 4) return null
+  const bytes = Buffer.from(data, 'base64')
+  if (bytes.length < 33 || bytes.length > SKETCH_MAX_BYTES || bytes.toString('base64') !== data
+    || !bytes.subarray(0, 8).equals(PNG_SIGNATURE) || bytes.readUInt32BE(8) !== 13 || bytes.toString('ascii', 12, 16) !== 'IHDR') return null
+  const width = bytes.readUInt32BE(16)
+  const height = bytes.readUInt32BE(20)
+  if (width < 1 || height < 1 || width > SKETCH_MAX_SIDE || height > SKETCH_MAX_SIDE) return null
+  try {
+    const { data } = PNG.sync.read(bytes)
+    return data.some((channel, index) => index % 4 === 3 && channel !== 0) ? bytes : null
+  } catch {
+    return null
+  }
+}
+
+export function saveOptions(store: SpecWriter & Pick<StyleRefPort, 'listStyleRefs'> & Pick<MakeMediaPort, 'writeSketch'>, char: string, options: SpecOptions): MakerActionResult {
   return guarded(() => {
     const spec = store.readSpec(char)
     if (spec === null) return refuse([MISSING])
@@ -240,6 +265,18 @@ export function saveOptions(store: SpecWriter & Pick<StyleRefPort, 'listStyleRef
     if (styleProblem !== null) return refuse([styleProblem])
     const file = parseSpec(next.value)
     if (!file.ok) return file
+    if (options.sketch !== undefined) {
+      if (!('skeleton' in file.value)) return refuse([{ field: 'sketch', message: '내 그림은 캐릭터에만 붙일 수 있습니다.' }])
+      if (options.sketch === null) {
+        delete file.value.sketchSha256
+      } else {
+        const bytes = sketchBytes(options.sketch)
+        if (bytes === null) return refuse([{ field: 'sketch', message: '내 그림은 512×512px, 1MiB 이하의 비어 있지 않은 PNG여야 합니다.' }])
+        const digest = sha256(bytes)
+        store.writeSketch(char, digest, bytes)
+        file.value.sketchSha256 = digest
+      }
+    }
     store.writeSpec(char, file.value)
     return OK
   })

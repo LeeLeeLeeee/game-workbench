@@ -26,6 +26,7 @@ import { useAutoContinue } from '../../ui/useAutoContinue'
 import { screenOf } from '../maker/kindScreens'
 import { useMakerActions } from '../maker/MakerActions'
 import { RequestPreview } from '../maker/RequestPreview'
+import { SketchCanvas } from '../maker/SketchCanvas'
 import { partLabel } from '../maker/helpers'
 import { DetailSettings } from './DetailSettings'
 import { KindSettings, kindHelp, type Settings, type Template } from './KindSettings'
@@ -187,6 +188,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel =
   /** 보는 방향 (characters); a character with parts is drawn from the side whatever this says. */
   const [charView, setCharView] = useState<CharacterCameraView | null>(null)
   const [styleRef, setStyleRef] = useState<string | null>(null)
+  const [sketchChange, setSketchChange] = useState<string | null>()
   const [styleRefs, setStyleRefs] = useState<StyleRefOption[]>([])
   const [editing, setEditing] = useState<'style' | 'palette' | 'outline' | null>(null)
   const [presets, setPresets] = useState<PresetView[]>([])
@@ -325,6 +327,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel =
   const screen = screenOf(kind)
   // A draft shows the skeleton it was made with (spec.skeleton.from), not this screen's default 사람 (2026-11-22).
   const madeSkeleton = made !== null && 'skeleton' in made.spec ? made.spec.skeleton : null
+  const savedSketch = made !== null && 'skeleton' in made.spec ? made.spec.sketchSha256 : undefined
   const template = useMemo((): Template => {
     if (madeSkeleton === null) return settings.template
     const preset = presets.find((p) => p.name === madeSkeleton.from.preset)
@@ -480,6 +483,12 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel =
       ...(outlined(kind) && changed('outline') ? { outline: style.outline } : {}) }
     const saved = await window.wb.makerSaveCriteria(gameId, entry.char, criteria)
     if (!saved.ok) return { problems: problemsOf(saved), view }
+    if (kind === 'character' && !batch && sketchChange !== undefined) {
+      const sketched = await window.wb.makerSaveOptions(gameId, entry.char, { sketch: sketchChange })
+      if (!sketched.ok) return { problems: problemsOf(sketched), view }
+      setSketchChange(undefined)
+      view = (await window.wb.makerGet(gameId, entry.char)) ?? view
+    }
     return { problems: [], view }
   }
 
@@ -779,6 +788,17 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel =
             {outcomes.map((o) => <li key={o.char}><strong className="mono">{o.char}</strong> · {o.text}{o.ok && <> · <button type="button" className="na-link" onClick={() => onOpen(o.char)}>열기</button></>}</li>)}
           </ul>}
         </div> : kind !== 'map' && descriptionField}
+
+        <details className="na-sketch na-field" hidden={kind !== 'character' || batch || (draft !== null && made === null)}>
+          <summary className="na-label">내 그림 (선택){savedSketch && sketchChange === undefined ? ' · 저장됨' : ''}</summary>
+          <p className="caption">의상, 장비나 색 배치를 그리면 디자인할 때 참고합니다.</p>
+          <SketchCanvas key={`${gameId}/${draft ?? ''}/${savedSketch ?? ''}`} gameId={gameId} char={made?.char ?? char}
+            sha256={savedSketch} disabled={frozen || made?.job.started === true || kind !== 'character' || batch} onChange={setSketchChange} />
+          <div className="na-sketch-save">
+            <Button disabled={frozen || made?.job.started === true || !ASSET_NAME.test(char) || sketchChange === undefined} onClick={() => void prepareDraft()}>그림 저장</Button>
+            {made?.stale && <p className="caption" role="status">제작 기준이 바뀌었습니다. 요청을 다시 저장하세요.</p>}
+          </div>
+        </details>
 
         <div className="na-field" role="group" aria-label="그림체와 색">
           <span className="na-label">그림체와 색</span>

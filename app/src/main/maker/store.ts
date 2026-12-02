@@ -2,12 +2,13 @@
 // (spec.json, skeleton.json, skeleton-ref.png, style-ref.png, requests/, decisions.json, _presets/); status.json and the
 // step folders are the agent's and are only read here.
 import { PNG } from 'pngjs'
-import { createHash } from 'node:crypto'
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
+import { createHash, randomBytes } from 'node:crypto'
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import {
   STYLE_REF_FILE,
   emptyDecisions,
+  isSketchHash,
   parseDecisions,
   parseManifest,
   parseGameMake,
@@ -15,6 +16,7 @@ import {
   parsePresetShape,
   parseSpec,
   parseStatus,
+  sketchPath,
   type PresetFile
 } from '../../shared/maker/files'
 import type { Result } from '../../shared/maker/result'
@@ -26,7 +28,7 @@ import { registeredDirectory } from '../assets/registeredDirectory'
 import { readPaletteFile } from './palette'
 import { stickFigurePng } from './stickFigurePng'
 import type { MakeStore } from './ports'
-import { realInside, within } from '../infra/pathGuard'
+import { realInside, resolveInside, within } from '../infra/pathGuard'
 
 export function makeDir(gamePath: string): string {
   return resolve(gamePath, 'art', 'make')
@@ -57,6 +59,16 @@ function subfolders(dir: string, entries: (dir: string) => Dirent[]): string[] {
     .sort()
 }
 
+function writePngAtomic(file: string, png: Buffer): void {
+  const tmp = `${file}.${randomBytes(12).toString('hex')}.tmp`
+  try {
+    writeFileSync(tmp, png, { flag: 'wx' })
+    renameSync(tmp, file)
+  } finally {
+    rmSync(tmp, { force: true })
+  }
+}
+
 export function createMakeStore(gamePath: string, onStatusRead?: (char: string, bytes: Buffer) => void,
   entries = (dir: string) => readdirSync(dir, { withFileTypes: true })): MakeStore {
   const root = makeDir(gamePath)
@@ -83,6 +95,15 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
     readSpec: (char) => readFile(join(dir(char), 'spec.json'), 'spec.json', parseSpec),
     writeSpec: (char, spec) => writeJsonAtomic(join(dir(char), 'spec.json'), spec),
     specSha256: (char) => createHash('sha256').update(readFileSync(join(dir(char), 'spec.json'))).digest('hex'),
+    writeSketch(char, sha256, png) {
+      if (!isSketchHash(sha256)) throw new Error('내 그림의 내용 지문이 올바르지 않습니다.')
+      const base = dir(char)
+      if (!realInside(base, gamePath)) throw new Error('캐릭터 폴더는 게임 폴더 안에 있어야 합니다.')
+      const folder = resolveInside(base, '.sketch', { label: '내 그림 폴더' })
+      mkdirSync(folder, { recursive: true })
+      const file = resolveInside(base, sketchPath(sha256), { label: '내 그림 파일' })
+      writePngAtomic(file, png)
+    },
     writeSkeleton(char, skeleton, ref, scale) {
       writeJsonAtomic(join(dir(char), 'skeleton.json'), skeleton)
       writeFileSync(join(dir(char), 'skeleton-ref.png'), stickFigurePng(ref, scale))

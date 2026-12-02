@@ -34,6 +34,14 @@ const PARSERS: [string, (v: unknown) => Result<unknown>][] = [
 ]
 
 describe('parse*', () => {
+  it('reads an optional character sketch digest and rejects malformed or non-character digests', () => {
+    const spec = fixture('spec.json')
+    const sketch = { ...spec, sketchSha256: 'a'.repeat(64) }
+    expect(parseSpec(sketch)).toEqual({ ok: true, value: sketch })
+    expect(parseSpec({ ...sketch, sketchSha256: '../sketch.png' }).ok).toBe(false)
+    expect(parseSpec({ ...sketch, kind: 'item', item: { size: 'small', held: false } }).ok).toBe(false)
+  })
+
   it('has a status fixture per state the tests need', () => {
     expect(statuses.sort()).toEqual([
       'status.01-pick.json',

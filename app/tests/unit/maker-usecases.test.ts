@@ -96,6 +96,7 @@ function memoryStore(): Memory {
       m.specs.set(char, spec)
     },
     specSha256: (char) => createHash('sha256').update(text(m.specs.get(char)!)).digest('hex'),
+    writeSketch: (char, sha256) => wrote(char, `.sketch/${sha256}.png`),
     writeSkeleton: (char, skeleton, _ref, scale) => {
       wrote(char, 'skeleton.json')
       wrote(char, 'skeleton-ref.png')
