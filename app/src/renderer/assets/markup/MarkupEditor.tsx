@@ -1,0 +1,131 @@
+import { useRef, useState, type PointerEvent } from 'react'
+import type { MarkupMark, MarkupPicture, MarkupPoint } from '../../../shared/markup'
+import { validMarkupMarks } from '../../../shared/markup'
+import './markup.css'
+
+interface MarkupEditorProps {
+  picture: MarkupPicture
+  marks: MarkupMark[]
+  onChange: (marks: MarkupMark[]) => void
+  disabled?: boolean
+  limit?: number
+}
+
+const pointList = (points: MarkupPoint[], offset = 0) => points.map(({ x, y }) => `${x + offset},${y + offset}`).join(' ')
+
+function MarkShape({ mark, number, fontSize }: { mark: MarkupMark; number?: number; fontSize?: number }) {
+  if (!mark.points.length) return null
+  const { x, y } = mark.points[0]
+  return <g className="markup-shape" data-mark-tone={number === undefined ? undefined : (number - 1) % 4}>
+    {mark.tool === 'lasso'
+      ? <polygon points={pointList(mark.points)} vectorEffect="non-scaling-stroke" />
+      : mark.points.length === 1
+        ? <rect x={x} y={y} width={1} height={1} stroke="none" />
+        : <polyline points={pointList(mark.points, 0.5)} strokeWidth={1} />}
+    {number !== undefined && <text x={x} y={y} dy="0.9em" fontSize={fontSize}>{number}</text>}
+  </g>
+}
+
+export function MarkupCanvas({ picture, marks, zoom = 100, label = '표시한 원본' }: {
+  picture: MarkupPicture; marks: MarkupMark[]; zoom?: number; label?: string
+}) {
+  return <svg className="markup-canvas" role="img" aria-label={label}
+    viewBox={`0 0 ${picture.width} ${picture.height}`} style={{ width: `${zoom}%` }}>
+    <image href={picture.src} width={picture.width} height={picture.height} />
+    {marks.map((mark, i) => <MarkShape key={i} mark={mark} number={i + 1} fontSize={picture.width / 36} />)}
+  </svg>
+}
+
+export function MarkupEditor({ picture, marks, onChange, disabled = false, limit = 16 }: MarkupEditorProps) {
+  const [tool, setTool] = useState<MarkupMark['tool']>('lasso')
+  const [zoom, setZoom] = useState(100)
+  const [active, setActive] = useState<number | null>(null)
+  const [stroke, setStroke] = useState<MarkupPoint[]>([])
+  const drawing = useRef<{ id: number; points: MarkupPoint[] } | null>(null)
+  const replacing = active !== null && active < marks.length
+  const canDraw = !disabled && (replacing || marks.length < limit)
+
+  function position(evt: PointerEvent<SVGSVGElement>): MarkupPoint | null {
+    const matrix = evt.currentTarget.getScreenCTM()
+    if (!matrix) return null
+    const local = new DOMPoint(evt.clientX, evt.clientY).matrixTransform(matrix.inverse())
+    const edge = tool === 'lasso' ? 0 : 1
+    return {
+      x: Math.max(0, Math.min(picture.width - edge, Math.floor(local.x))),
+      y: Math.max(0, Math.min(picture.height - edge, Math.floor(local.y)))
+    }
+  }
+
+  function pointsAt(evt: PointerEvent<SVGSVGElement>) {
+    const pending = drawing.current
+    if (!pending || pending.id !== evt.pointerId) return null
+    const point = position(evt)
+    const last = pending.points.at(-1)
+    if (point && pending.points.length < 8192 && (point.x !== last?.x || point.y !== last?.y)) pending.points.push(point)
+    return pending.points.slice()
+  }
+
+  function begin(evt: PointerEvent<SVGSVGElement>) {
+    if (!canDraw || drawing.current || evt.button !== 0) return
+    const point = position(evt)
+    if (!point) return
+    drawing.current = { id: evt.pointerId, points: [point] }
+    evt.currentTarget.setPointerCapture(evt.pointerId)
+    setStroke([point])
+  }
+
+  function finish(evt: PointerEvent<SVGSVGElement>) {
+    const points = pointsAt(evt)
+    if (!points) return
+    drawing.current = null
+    setStroke([])
+    if (points.length < (tool === 'brush' ? 1 : 3)) return
+    if (replacing) {
+      onChange(marks.map((mark, i) => i === active ? { ...mark, tool, points } : mark))
+      setActive(null)
+    } else {
+      onChange([...marks, { tool, points, text: '' }])
+    }
+  }
+
+  function remove(index: number) {
+    setActive(null)
+    onChange(marks.filter((_mark, i) => i !== index))
+  }
+
+  return <div className="markup-editor">
+    <div className="markup-tools">
+      <button type="button" disabled={disabled} aria-pressed={tool === 'lasso'} onClick={() => setTool('lasso')}>올가미</button>
+      <button type="button" disabled={disabled} aria-pressed={tool === 'brush'} onClick={() => setTool('brush')}>1칸 붓</button>
+      <button type="button" disabled={disabled || !marks.length} onClick={() => remove(marks.length - 1)}>마지막 표시 취소</button>
+      <label>확대 <select value={zoom} onChange={event => setZoom(Number(event.target.value))}>
+        <option value={100}>100%</option><option value={200}>200%</option><option value={400}>400%</option>
+      </select></label>
+    </div>
+    <div className="markup-scroll" tabIndex={0} aria-label="그림 스크롤">
+      <svg className="markup-canvas markup-editable" aria-label="고칠 곳을 그릴 그림" viewBox={`0 0 ${picture.width} ${picture.height}`}
+        style={{ width: `${zoom}%` }} onPointerDown={begin}
+        onPointerMove={event => { const points = pointsAt(event); if (points) setStroke(points) }}
+        onPointerUp={finish} onLostPointerCapture={() => { drawing.current = null; setStroke([]) }}>
+        <image href={picture.src} width={picture.width} height={picture.height} />
+        {marks.map((mark, i) => <MarkShape key={i} mark={mark} number={i + 1} fontSize={picture.width / 36} />)}
+        {stroke.length > 0 && <MarkShape mark={{ tool, points: stroke, text: '' }} />}
+      </svg>
+    </div>
+    {replacing && <p className="caption">그림 위에 표시 {active + 1}의 영역을 그리세요.</p>}
+    {!replacing && marks.length >= limit && <p className="caption">이 요청에는 표시를 {limit}개까지 보낼 수 있습니다.</p>}
+    <ol className="markup-notes">
+      {marks.map((mark, i) => <li key={i} data-mark-tone={i % 4}>
+        <label><span>표시 {i + 1}</span> <input value={mark.text} maxLength={1000} disabled={disabled} placeholder="예: 이마 띠를 파란색으로"
+          onChange={event => onChange(marks.map((entry, j) => j === i ? { ...entry, text: event.target.value } : entry))} /></label>
+        <button type="button" disabled={disabled} aria-pressed={i === active}
+          onClick={() => setActive(i === active ? null : i)}>{mark.points.length ? '영역 다시 그리기' : '영역 그리기'}</button>
+        <button type="button" disabled={disabled} onClick={() => remove(i)}>지우기</button>
+      </li>)}
+    </ol>
+  </div>
+}
+
+export function canSaveMarkup(marks: MarkupMark[], picture: MarkupPicture): boolean {
+  return marks.length > 0 && validMarkupMarks(marks, picture.width, picture.height)
+}

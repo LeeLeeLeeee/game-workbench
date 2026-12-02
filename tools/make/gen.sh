@@ -1,9 +1,9 @@
 #!/bin/zsh
-# Usage: tools/make/gen.sh <char_dir> [<step>/]<name> [reference.png ...]      e.g. gen.sh art/make/goblin_sword design-v1
+# Usage: tools/make/gen.sh <char_dir> [<step>/]<name> [reference.png ...] [--mask mask.png]      e.g. gen.sh art/make/goblin_sword design-v1
 # Calls Codex built-in image_gen once in <char_dir>/<step>/ (default 01-design) with <name>.prompt.txt and
 # tileset or wall references, prop-ref.png, skeleton-ref.png or (maps) terrain-ref.png if present, then any other references,
 # For a character with a saved sketch, attaches the skeleton and sketch first, then one earlier candidate if supplied,
-# then style-ref.png last if present (spec styleRef: a same-game style reference), and records the request next to the
+# then the selection mask if supplied, then style-ref.png last if present (spec styleRef: a same-game style reference), and records the request next to the
 # PNG as <name>.json (items and materials have no kind reference, so their references may be empty).
 # The background follows spec.json's kind: materials are opaque edge to edge, maps and tilesets follow the prompt,
 # characters, items and props are transparent.
@@ -16,7 +16,40 @@ char_dir=${1:A}; name=$2; shift 2
 step=01-design
 if [[ $name == */* ]]; then step=${name%/*}; name=${name##*/}; fi
 out=$char_dir/$step
+mask=""
+positional=()
+while (( $# )); do
+  if [[ $1 == --mask ]]; then
+    if [[ $step != 01-design || -n $mask || $# -lt 2 || $2 == --* ]]; then
+      echo "gen.sh: 01 디자인에서 --mask <PNG 경로>를 한 번만 씁니다." >&2
+      exit 1
+    fi
+    mask=${2:A}
+    if [[ ! -f $mask || ! -r $mask ]]; then
+      echo "표시 마스크를 읽을 수 없습니다. $mask" >&2
+      exit 1
+    fi
+    shift 2
+  else
+    positional+=("$1")
+    shift
+  fi
+done
+set -- "${positional[@]}"
 refs=()
+if [[ $step == 01-design ]]; then
+  pinned=$(python3 "${0:A:h}/status.py" markup-ref "$char_dir" --paths) || exit 1
+  if [[ -n $pinned ]]; then
+    pinned_paths=("${(@f)pinned}")
+    if [[ $# != 1 || ${1:A} != "${pinned_paths[1]}" || $mask != "${pinned_paths[2]}" || ! -s "$out/$name.prompt.txt" ]]; then
+      echo "status.py markup-ref가 확인한 원본·마스크와 표시 지시를 담은 프롬프트를 함께 쓰세요." >&2
+      exit 1
+    fi
+  elif [[ -n $mask && $# != 1 ]]; then
+    echo "표시한 원본 후보 한 장을 마스크와 같이 붙이세요." >&2
+    exit 1
+  fi
+fi
 kind=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("kind", "character"))' "$char_dir/spec.json" 2>/dev/null) || kind=character
 sketch=""
 if [[ $step == 01-design && $kind == character ]]; then
@@ -70,9 +103,11 @@ if [[ -n $sketch ]]; then
     candidate=$r
   done
   if [[ -n $candidate ]]; then refs+=("$candidate"); fi
+  if [[ -n $mask ]]; then refs+=("$mask"); fi
   if [[ -f $style && $style != "$skeleton" && $style != "$sketch" ]]; then refs+=("$style"); fi
 else
   for r in "$@"; do refs+=("${r:A}"); done
+  if [[ -n $mask ]]; then refs+=("$mask"); fi
   if [[ $step == 01-design && $kind != wall && -f "$char_dir/style-ref.png" && ${refs[(Ie)$char_dir/style-ref.png]} -eq 0 ]]; then refs+=("$char_dir/style-ref.png"); fi
 fi
 if [[ $step == 01-design ]]; then

@@ -27,6 +27,7 @@ job's while it is not handled (skeleton_changed()); like any first-step redo it 
 04-touch/base.aseprite counts as an input of 05 and 06 too: if its hash differs from 04-touch/touch.json after
 confirmation, new characters must request the pixel stage again instead of changing the locked base in 05/06.
 """
+import design_markup
 from map_height import RULES as HEIGHT_RULES
 
 import argparse
@@ -567,6 +568,8 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
     for dec in pending:
         rec = steps[dec["step"]]
         rule = STEP_RULES[dec["step"]]
+        marked_design = (design_markup.pending(Path(d), dec, rec, spec.get("kind", "character"))
+                         if "markup" in dec else None)
         if (spec.get("kind") == "map" and dec.get("reason") == "칸 색상표에서 0칸 고침"
                 and any(prev["step"] == "02-pixel" and prev["kind"] == "confirm" and linked_redo(prev, dec) for prev in decisions)):
             rec["handled"].append(dec["id"])
@@ -702,6 +705,8 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
                         return [*applied, dec["id"]]
                 else:
                     maps_note = archive(d, sid, old, spec, keep_tileset_pngs=keep_tileset_pngs)
+                if sid == design_markup.STEP and marked_design is not None:
+                    design_markup.carry(Path(d), marked_design)
                 if fix != "map" and dec["kind"] == "fix" and sid == dec["step"]:
                     if fix == "joints":
                         carry = moved_fit(read_json(Path(d) / "skeleton.json"), carry or {}, dec["edits"]["joints"])
@@ -819,7 +824,7 @@ def prepare(d, now=None, live_confirmation=None):
             with locked(d, "map-decisions"):
                 return prepare_loaded(d, now, load(d), live_confirmation)
         return prepare_loaded(d, now, loaded)
-    except Stop as e:
+    except (Stop, design_markup.MarkupError) as e:
         return {"next": None, "attempt": None, "reasons": [], "stop": str(e), "handled": []}
 
 
@@ -841,7 +846,7 @@ def prepare_loaded(d, now, loaded, live_confirmation=None):
             if design["state"] == "pending" or redo:
                 verified_sketch(d, manifest, spec)
         applied = apply_decisions(d, status, decisions, notes, live_confirmation)
-    except Stop as e:
+    except (Stop, design_markup.MarkupError) as e:
         return {"next": None, "attempt": None, "reasons": [], "stop": str(e), "handled": []}
     if fresh or interrupted or applied:
         save(d, status, now)
@@ -874,10 +879,17 @@ def prepare_loaded(d, now, loaded, live_confirmation=None):
     nxt, stop = next_step(status, kind)
     by_id = {x["id"]: x for x in decisions}
     reasons = [] if nxt is None else [by_id[i]["reason"] for i in status["steps"][nxt]["handled"]
-                                      if i in by_id and by_id[i]["kind"] == "redo"]
+                                      if i in by_id and by_id[i]["kind"] == "redo" and "markup" not in by_id[i]]
     result = {"next": nxt, "attempt": None if nxt is None else status["steps"][nxt]["attempt"], "reasons": reasons,
               "stop": stop, "handled": applied}
     fixes = [] if nxt is None else [by_id[i] for i in applied if by_id[i]["step"] == nxt and by_id[i]["kind"] == "fix"]
+    if nxt == design_markup.STEP:
+        try:
+            markup = design_markup.current(Path(d), status["steps"][nxt], decisions)
+        except design_markup.MarkupError as error:
+            return {"next": None, "attempt": None, "reasons": [], "stop": str(error), "handled": applied}
+        if markup is not None:
+            result["markup"] = markup
     if fixes:
         result["fixes"] = fixes
     if nxt == "05-map":
@@ -968,6 +980,9 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("prepare").add_argument("char_dir", type=Path)
     sub.add_parser("sketch-ref").add_argument("char_dir", type=Path)
+    m = sub.add_parser("markup-ref")
+    m.add_argument("char_dir", type=Path)
+    m.add_argument("--paths", action="store_true")
     sub.add_parser("heartbeat").add_argument("char_dir", type=Path)
     s = sub.add_parser("start")
     s.add_argument("char_dir", type=Path)
@@ -992,6 +1007,23 @@ def main(argv=None):
         print(json.dumps(out, ensure_ascii=False, indent=1))
         if out["next"]:
             print(f"지침: {out['guide']}", file=sys.stderr)
+        return 0
+    if a.cmd == "markup-ref":
+        try:
+            d = a.char_dir
+            if not (d / "status.json").is_file() or not (d / "decisions.json").is_file():
+                return 0
+            step = read_status(d)["steps"].get(design_markup.STEP)
+            markup = design_markup.current(d, step, read_json(d / "decisions.json")["decisions"])
+        except (Stop, design_markup.MarkupError, OSError, ValueError, KeyError) as e:
+            print(str(e), file=sys.stderr)
+            return 1
+        if markup is not None:
+            if a.paths:
+                print(markup["source"])
+                print(markup["mask"])
+            else:
+                print(json.dumps(markup, ensure_ascii=False, indent=2))
         return 0
     if a.cmd == "sketch-ref":
         try:

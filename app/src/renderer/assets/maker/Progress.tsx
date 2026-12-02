@@ -28,6 +28,8 @@ import { WallRoomReview } from './WallOutput'
 import { TouchCompare, type TouchView } from './TouchReview'
 import { PixelComparison, PixelComparisonLoading, PixelWarnings } from './PixelComparison'
 import { alignDesign, isComparisonDesign, useComparisonImages, warningRegions, type Rect } from './comparisonImages'
+import { supportsDesignMarkup } from '../../../shared/markup'
+import { DesignMarkup } from './progress/DesignMarkup'
 import { CandidateReview, RejectedDesigns } from './progress/CandidateReview'
 import { JointsReview } from './progress/JointsReview'
 import { MakerImage, type Backdrop } from './progress/MakerImage'
@@ -186,6 +188,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const manualAgent = useState<AgentId | null>(null)
   const [notice, setNotice] = useState('')
   const assetKey = JSON.stringify([gameId, view.char])
+  const [markupDialog, setMarkupDialog] = useState<{ assetKey: string; file: string; comparing: boolean } | null>(null)
   const [motionNotice, setMotionNotice] = useState<{ assetKey: string; message: string }>()
   const copyDialog = useRef<HTMLDialogElement>(null)
   const [copyName, setCopyName] = useState('')
@@ -318,6 +321,12 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const pickStep = step.id === '01-design' && (['needs_review', 'failed'].includes(step.state) || repick) ? step
     : stage.id === 'pixel' && stage.state === 'failed' && repick ? design : null
   const picking = pickStep !== null && pickStep.candidates.length > 0
+  const showDesignMarkup = step.id === '01-design' && supportsDesignMarkup(job.kind) && !view.fileProblem
+  const editDesign = showDesignMarkup && design?.canRedo && !frozen
+    ? (file: string) => setMarkupDialog({ assetKey, file, comparing: false }) : undefined
+  const compareDesign = showDesignMarkup && design &&
+    job.decisions.some(dec => dec.step === '01-design' && dec.kind === 'redo' && dec.markup?.attempt === design.attempt - 1)
+    ? (file: string) => setMarkupDialog({ assetKey, file, comparing: true }) : undefined
   /** 디자인's tries a check kept off the list, with why (G-069): beside the candidates, or alone when none was listed (P2-1). */
   const rejected = step.id === '01-design' && ['failed', 'needs_review'].includes(step.state) ? view.rejected ?? [] : []
   /** The last pick (the design 02 failed on), marked among the candidates offered again. */
@@ -744,6 +753,12 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     : blocked ?? { word, rest: terrainView ? '고른 디자인과 지형 칸을 비교하세요' : choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick && !canTouchOutline ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : canTouchOutline ? '표시된 조각의 윤곽을 손질할 수 있습니다' : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }
   return <ReviewLayout
     rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={<>{frame?.overlay}
+      {markupDialog?.assetKey === assetKey && <DesignMarkup key={JSON.stringify(markupDialog)} gameId={gameId} char={view.char}
+        file={markupDialog.file} comparing={markupDialog.comparing} onClose={() => setMarkupDialog(null)}
+        onSent={result => {
+          setMarkupDialog(null)
+          void act(() => Promise.resolve(result), () => setSelected(stages.find(stage => stage.steps.includes('01-design'))?.id ?? null), true)
+        }} />}
       <dialog ref={copyDialog} className="mk-manage-dialog" aria-labelledby={reasonId + '-copy-title'}
         onCancel={event => { if (copyBusy) event.preventDefault() }} onKeyDown={event => event.stopPropagation()}>
         <form onSubmit={event => { event.preventDefault(); void copyCharacter() }}>
@@ -825,7 +840,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           {image(wallOutline.file, '분홍색 칸을 손질하세요', 420, false, 260, false)}
         </details>}
         {picking && (
-          <CandidateReview view={view} pickStep={pickStep} candidateView={candidateView} repick={{ on: repick, lastChoice }} frozen={frozen} image={image} onPick={pick} rejected={rejected} />
+          <CandidateReview view={view} pickStep={pickStep} candidateView={candidateView} repick={{ on: repick, lastChoice }} frozen={frozen} image={image} onPick={pick} onMarkup={editDesign} onCompareMarkup={compareDesign} rejected={rejected} />
         )}
         {stage.id === 'complete' && stage.state === 'waiting' && <div className="mk-empty">앞 단계를 마치면 완성한 그림이 나타납니다</div>}
         {stage.id === 'joints' && step.outputs.length > 0 && <JointsReview gameId={gameId} view={view} version={reviewVersion} waitingId={step.waiting?.id ?? ''}
@@ -843,7 +858,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {terrainView && <MapOutput controls={outputControls} gameId={gameId} view={terrainView} version={version}
           editable={canConfirmNow} backdrop={backdrop} edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} />}
         {!terrainView && !picking && !touchReview && !comparisonView && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'complete' && (
-          displayImage ? image(displayImage.file, stage.label, 640, false, undefined, earlierConversion ? false : undefined) : rejected.length > 0 ? <RejectedDesigns view={view} files={rejected} image={image} />
+          displayImage ? <>
+            {image(displayImage.file, stage.label, 640, false, undefined, earlierConversion ? false : undefined)}
+            {editDesign && <Button onClick={() => editDesign(displayImage.file)}>고칠 곳 표시</Button>}
+            {compareDesign && <Button onClick={() => compareDesign(displayImage.file)}>결과 위에 표시</Button>}
+          </> : rejected.length > 0 ? <RejectedDesigns view={view} files={rejected} image={image} />
             : <div className="mk-empty">아직 결과가 없습니다</div>
         )}
         </>}

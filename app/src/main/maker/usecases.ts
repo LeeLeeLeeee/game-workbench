@@ -3,6 +3,7 @@
 import { PNG } from 'pngjs'
 import { sha256 } from '../infra/jsonStore'
 import { pngThumbnail } from '../infra/pngThumb'
+import type { MarkupRef } from '../../shared/markup'
 import {
   emptyDecisions,
   forSpec,
@@ -579,8 +580,8 @@ export function confirmGate(store: MakeDecisionWriter & MapMaterialSources, char
   })
 }
 
-export function requestRedo(store: MakeDecisionWriter, char: string, step: StepId, reason: string, now: string, discardPlacement?: boolean): MakerActionResult {
-  return decide(store, char, now, (job) => Job.requestRedo(job, step, reason, now, discardPlacement))
+export function requestRedo(store: MakeDecisionWriter, char: string, step: StepId, reason: string, now: string, discardPlacement?: boolean, markup?: MarkupRef): MakerActionResult {
+  return decide(store, char, now, (job) => Job.requestRedo(job, step, reason, now, discardPlacement, markup))
 }
 
 export function requestFix(

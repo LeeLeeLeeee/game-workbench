@@ -14,11 +14,13 @@ interface CandidateProps {
   frozen: boolean
   image: ImageFn
   onPick: (file: string) => void
+  onMarkup?: (file: string) => void
+  onCompareMarkup?: (file: string) => void
   /** Tries a check kept off the list (U2 review P2-1): after the candidates, with 검사에 떨어짐 and no pick. */
   rejected?: readonly string[]
 }
 
-export function CandidateReview({ view, pickStep, candidateView, repick, frozen, image, onPick, rejected = [] }: CandidateProps) {
+export function CandidateReview({ view, pickStep, candidateView, repick, frozen, image, onPick, onMarkup, onCompareMarkup, rejected = [] }: CandidateProps) {
   const count = pickStep.candidates.length + rejected.length
   return (
     // Side by side however narrow the window (Todo-Review-1100): stacked, three candidates left no room for their pictures.
@@ -40,6 +42,8 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
             // A candidate is picked with one click or its number; the white button is the screen's own (Rules.dc.html).
             : <Button keycapAfter={String(i + 1)} aria-label={`후보 ${i + 1}로 ${repick.on ? '다시 ' : ''}진행 (${i + 1})`} disabled={frozen || !pickStep.canPick} onClick={() => onPick(file)}>
               후보 {i + 1}로 {repick.on ? '다시 ' : ''}진행</Button>)}
+          {onMarkup && <Button aria-label={`후보 ${i + 1} 고칠 곳 표시`} onClick={() => onMarkup(file)}>고칠 곳 표시</Button>}
+          {onCompareMarkup && <Button aria-label={`후보 ${i + 1} 결과 위에 표시`} onClick={() => onCompareMarkup(file)}>결과 위에 표시</Button>}
           {repick.on && pickStep.waiting === null && file === repick.lastChoice && <span className="caption">지난번에 고른 후보</span>}
         </div>
       })}

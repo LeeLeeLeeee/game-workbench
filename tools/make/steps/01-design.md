@@ -25,7 +25,7 @@
 | 벽 세트 | `wall-ref.png`, `wall-ref-room.png` | 조각 윤곽 밖은 불투명 단색 자홍 `#FA00FA` |
 | 맵 | 선택 타일셋이 있으면 `terrain-ref.png` | 사각은 격자 면 전체 불투명, 쿼터뷰는 2:1 마름모 영역만 불투명하고 바깥은 투명 |
 
-그 뒤에 파생할 원본 후보(있을 때), 마지막에 `style-ref.png`(있을 때)를 붙입니다. Codex와 `gen.sh`는 같은 순서와 배경을 따릅니다. 내 그림이 있는 캐릭터의 참조는 최대 네 장입니다. 실제 경로가 같은 그림은 한 번만 붙입니다.
+그 뒤에 파생할 원본 후보(있을 때), 표시대로 다시 요청했다면 흑백 마스크, 마지막에 `style-ref.png`(있을 때)를 붙입니다. Codex와 `gen.sh`는 같은 순서와 배경을 따릅니다. 내 그림이 있는 캐릭터의 참조는 최대 다섯 장입니다. 실제 경로가 같은 그림은 한 번만 붙입니다.
 
 요청의 `sketchRefSha256`이 지정되면 `sketch-ref.png`가 반드시 있어야 합니다. `status.py prepare`와 `gen.sh`가 해시를 검사합니다. Codex도 내장 도구에 붙이기 직전에 `python3 tools/make/status.py sketch-ref D`로 확인합니다. 이 명령은 확인한 그림의 절대 경로를 출력하며, 스케치가 없는 요청에서는 경로를 출력하지 않습니다. 검사에 실패하면 생성을 멈추고 명령이 출력한 복구 안내를 전합니다. 제작 시작 전에는 앱에서 요청을 다시 저장합니다. 시작 후에는 `requests/manifest.json`의 `sketchRefSha256`과 일치하는 PNG를 `sketch-ref.png`로 복원합니다.
 
@@ -41,7 +41,7 @@
 ## 순서
 
 1. `D/requests/01-design.md`를 읽고 참조 그림을 도구로 봅니다.
-2. **캐릭터·아이템(프롬프트가 `concept sheet`로 시작):** `sheet-v1` **한 장**을 만들고 3으로 잘라 냅니다. 프롭·재질·맵은 `design-v1`, `design-v2` 두 장, 타일셋은 `design-v1` 한 장입니다. 이번 시도에 `reasons`가 있으면 먼저 `D/01-design/<이름>.prompt.txt`에 요청문의 `text` 블록을 그대로 쓰고 끝에 `CHANGE FROM THE LAST TRY: <이유를 영어로>` 한 줄을 더합니다(없으면 `gen.sh`가 블록을 그대로 씁니다). 생성과 기록은 RUNBOOK 4절대로 합니다.
+2. `prepare`가 `markup`을 줄 때는 아래 [표시대로 다시 요청](#표시대로-다시-요청)을 따릅니다. 그 외에는 **캐릭터·아이템(프롬프트가 `concept sheet`로 시작):** `sheet-v1` **한 장**을 만들고 3으로 잘라 냅니다. 프롭·재질·맵은 `design-v1`, `design-v2` 두 장, 타일셋은 `design-v1` 한 장입니다. 이번 시도에 `reasons`가 있으면 먼저 `D/01-design/<이름>.prompt.txt`에 요청문의 `text` 블록을 그대로 쓰고 끝에 `CHANGE FROM THE LAST TRY: <이유를 영어로>` 한 줄을 더합니다(없으면 `gen.sh`가 블록을 그대로 씁니다). 생성과 기록은 RUNBOOK 4절대로 합니다.
 3. **시트에서 후보 잘라 내기:** 시트에서 안마다 들어가는 원본 좌표 X Y W H를 정해(안끼리 겹치지 않게, 안의 투명 여백을 조금 포함) `python3 tools/make/design_sheet.py D design-v1 --sheet sheet-v1 --box X Y W H`, `design-v2`, `design-v3`을 같은 시트에서 잘라 냅니다. 후보와 02 입력은 `design-v<k>.main.png`입니다(`.main.json`에 시트 경로·좌표·해시). 이미 있는 `.main.png`는 덮지 않으므로 상자를 한 번에 정합니다. 안이 3개가 아니면 있는 만큼만 자릅니다.
    - 본체 한 장 요청(프롬프트가 `Create one pixel-art`로 시작, 2026-11-18 전): 후보는 생성한 그림 `design-v<n>.png` 그대로입니다.
    - 옛 요청만(프롬프트에 `SHEET LAYOUT`이 있음): 전체 PNG는 설정 시트입니다. 본체만 들어가는 원본 좌표로 `python3 tools/make/design_sheet.py D design-v1 --box X Y W H`를 실행합니다(v2도 동일). 원본과 생성 기록은 보존하고, 후보와 02 입력은 `design-v<n>.main.png`입니다(`.main.json`에 원본 경로·좌표·해시). 이미 있는 `.main.png`는 덮지 않으므로 상자를 한 번에 정합니다.
@@ -65,8 +65,18 @@
    - 후보 2장 이상: `finish D 01-design needs_review --candidate 01-design/design-v1.main.png --candidate 01-design/design-v2.main.png --candidate 01-design/design-v3.main.png`(시트에서 자른 후보. 본체 한 장 요청은 `design-v<n>.png`). 사용자가 앱에서 고릅니다.
    - 타일셋 견본이 맞으면: `finish D 01-design needs_review --candidate 01-design/design-v1.png --checks D/01-design/checks.json`으로 견본 한 장의 확인을 기다립니다.
    - 벽 세트: `--preview 01-design/design-v1.png`로 조각 자리, 크기, 윤곽을 검사합니다. 검사를 통과했거나 미리보기 JSON의 `wallOutline.repairable`이 참이면 `finish D 01-design needs_review --candidate 01-design/design-v1.png`로 후보를 올리고 확인을 기다립니다. 손질로 넘길 수 있는 후자는 앱에 손질할 조각과 이유가 표시됩니다.
-   - 다른 종류의 후보가 1장만 남으면: `finish D 01-design done --output 01-design/<후보>.png 디자인`.
+   - 표시대로 고친 후보가 1장만 남으면: `finish D 01-design needs_review --candidate 01-design/<후보>.main.png`로 올려 사용자가 고르게 합니다.
+   - 나머지 경우 후보가 1장만 남으면: `finish D 01-design done --output 01-design/<후보>.png 디자인`.
    - 0장: `finish D 01-design failed --message "<이유>"`. 타일셋 미리보기를 실행했다면 `--checks D/01-design/checks.json`도 붙입니다.
+
+## 표시대로 다시 요청
+
+캐릭터와 아이템에서 사용자가 후보 위에 표시하고 다시 요청하면 `prepare`의 `markup`에 보낸 판이 나옵니다. 이전 선택 기록이나 일반 다시 요청 이유 대신 이 판의 원본과 글을 씁니다.
+
+1. 생성 직전에 `python3 tools/make/status.py markup-ref D`를 실행합니다. 출력의 `source`와 `mask`는 검사를 통과한 사본의 절대 경로입니다. 두 그림을 직접 봅니다. 검사에 실패하면 생성을 멈추고 명령이 출력한 복구 안내를 전합니다.
+2. `D/01-design/sheet-v1.prompt.txt`에 요청문의 `text` 블록 전체와 이번 지시를 씁니다. `sha256`과 실제 후보 경로 `candidate`를 그림에 넣지 않을 기록으로 남깁니다. 원본 크기와 좌상단 기준 범위 `bounds`(왼쪽, 위, 오른쪽, 아래, 경계 칸 포함)를 적고, 표시마다 `number`와 사용자가 쓴 `text` 원문을 붙입니다. 이전 본체 한 장 요청에도 이번에는 **같은 원본을 고친 세 안을 한 장에 나란히** 그리라고 명시합니다.
+3. 흑백 마스크는 흰색이 수정 위치이고 검정이 바깥입니다. 세 안 모두 각 위치의 글을 반영하고, 표시 밖의 형태·자세·색과 투명 배경을 가능한 한 유지하도록 요청합니다. 흑백 모양, 범위 좌표, 번호, 사용자의 글을 그림에 넣지 않습니다. Claude Code는 `tools/make/gen.sh D sheet-v1 "$SOURCE" --mask "$MASK"`를 실행합니다. Codex는 내장 이미지 도구에 프롬프트 전체와 참조를 붙입니다. 캐릭터는 뼈대 → 내 그림(있을 때) → 원본 → 마스크 → 게임 그림체(있을 때) 순입니다. 아이템은 원본 → 마스크 → 게임 그림체(있을 때) 순입니다. 같은 순서로 `sheet-v1.json`에 참조를 기록합니다.
+4. 본체를 `design-v<n>.main.png`로 잘라 냅니다(순서 3). 각 영역에 지시가 반영됐는지, 마스크 모양이나 번호가 남았는지 봅니다. 잘못 나온 안은 순서 4·5의 검사와 함께 걸러 냅니다. 남은 후보는 수에 관계없이 `needs_review`로 올려 사용자가 고르게 합니다.
 
 ## 있는 후보에서 새 후보 만들기
 

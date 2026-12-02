@@ -183,7 +183,11 @@ export const IPC = {
   savePath: 'wb:save-path',
   getSkillPathLink: 'wb:get-skill-path-link',
   saveSkillPathLink: 'wb:save-skill-path-link',
-  exportPathEffect: 'wb:export-path-effect'
+  exportPathEffect: 'wb:export-path-effect',
+  makerOpenDesignMarkup: 'wb:maker-open-design-markup',
+  makerSaveDesignMarkup: 'wb:maker-save-design-markup',
+  makerRedoDesignMarkup: 'wb:maker-redo-design-markup',
+  makerCompareDesignMarkup: 'wb:maker-compare-design-markup'
 } as const satisfies Record<InvokeMethod, string>
 
 /** webContents.send / ipcRenderer.on channels (main → renderer). */

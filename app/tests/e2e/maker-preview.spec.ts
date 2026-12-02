@@ -1,5 +1,6 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -367,4 +368,123 @@ test('saves a drawn sketch, shows it in the design request and reopens the saved
   await expect(comparison.getByRole('img', { name: '고른 디자인' })).toBeVisible()
   await expect(comparison.getByRole('img', { name: '변환 결과' })).toBeVisible()
   expect(files.map(file)).toEqual(before)
+})
+
+test('edits candidate marks in source pixels, recovers texts after replacement and compares the sent redo', async () => {
+  const char = 'markup_guard'
+  const dir = join(root, 'game/art/make', char)
+  cpSync(FIXTURE, dir, { recursive: true })
+  const digest = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex')
+  const read = (file: string) => readFileSync(join(dir, file))
+  const write = (file: string, data: unknown) => writeFileSync(join(dir, file), JSON.stringify(data))
+  const spec = JSON.parse(read('spec.json').toString()) as CharacterSpecFile
+  write('spec.json', { ...spec, char })
+  const manifest = JSON.parse(read('requests/manifest.json').toString()) as ManifestFile
+  write('requests/manifest.json', { ...manifest, char, specSha256: digest(read('spec.json')) })
+  const file = '01-design/design-v2.main.png'
+  const png = new PNG({ width: 48, height: 44 })
+  png.data.fill(255)
+  const original = PNG.sync.write(png)
+  mkdirSync(join(dir, '01-design'), { recursive: true })
+  writeFileSync(join(dir, file), original)
+  const status = JSON.parse(read('status.01-pick.json').toString()) as StatusFile
+  status.steps['01-design'].candidates = [file]
+  write('status.json', { ...status, char, manifestSha256: digest(read('requests/manifest.json')), updatedAt: new Date().toISOString() })
+  write('decisions.json', { version: 1, char, decisions: [] })
+
+  const back = page.getByRole('button', { name: '에셋', exact: true }).and(page.locator('.screen-back'))
+  const card = page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${char}"]`)
+  if (await back.isVisible()) await back.click()
+  await card.click()
+  const open = page.getByRole('button', { name: '후보 1 고칠 곳 표시' })
+  const dialog = page.getByRole('dialog', { name: '디자인 고칠 곳 표시' })
+  const svg = dialog.locator('svg[aria-label="고칠 곳을 그릴 그림"]')
+  const position = (x: number, y: number) => svg.evaluate((element: SVGSVGElement, [x, y]) => {
+    const screen = new DOMPoint(x + 0.5, y + 0.5).matrixTransform(element.getScreenCTM()!)
+    return { x: screen.x, y: screen.y }
+  }, [x, y] as const)
+  const dot = async (x: number, y: number) => {
+    const point = await position(x, y)
+    await page.mouse.click(point.x, point.y)
+  }
+  const zoom = dialog.getByLabel('확대')
+  const save = dialog.getByRole('button', { name: '표시 저장' })
+  const send = dialog.getByRole('button', { name: '표시대로 다시 요청' })
+  const text = (i: number) => dialog.getByRole('textbox', { name: `표시 ${i}` })
+  const texts = ['띠를 파란색으로', '부츠를 초록색으로']
+  const decisions = () => (JSON.parse(read('decisions.json').toString()) as DecisionsFile).decisions
+
+  await open.click()
+  await dialog.getByRole('button', { name: '1칸 붓' }).click()
+  await dot(4, 4)
+  await text(1).fill(texts[0])
+  await zoom.selectOption('200')
+  await dialog.getByLabel('그림 스크롤').evaluate(element => { element.scrollLeft = 120; element.scrollTop = 75 })
+  await dot(12, 9)
+  await text(2).fill(texts[1])
+  await dot(13, 9)
+  await dialog.getByRole('button', { name: '마지막 표시 취소' }).click()
+  await expect(text(3)).toHaveCount(0)
+  await save.click()
+  await expect(dialog.getByText('표시를 저장했습니다.')).toBeVisible()
+  expect(decisions()).toEqual([])
+  const draft = `01-design/.markup/drafts/${digest(file)}/rev-1`
+  expect(JSON.parse(read(`${draft}/markup.json`).toString()).marks.map((mark: { bounds: number[] }) => mark.bounds))
+    .toEqual([[4, 4, 4, 4], [12, 9, 12, 9]])
+
+  await dialog.getByRole('button', { name: '닫기' }).click()
+  await open.click()
+  await expect(text(1)).toHaveValue(texts[0])
+  await expect(text(2)).toHaveValue(texts[1])
+  png.data[0] = 2
+  const changed = PNG.sync.write(png)
+  writeFileSync(join(dir, file), changed)
+  await send.click()
+  await expect(dialog.getByRole('alert')).toContainText('그림이 바뀌었습니다')
+  expect(decisions()).toEqual([])
+  await dialog.getByRole('button', { name: '원본 다시 열기' }).click()
+  await dialog.getByRole('button', { name: '이전 글 모두 가져오기' }).click()
+  await expect(text(1)).toHaveValue(texts[0])
+  await expect(text(2)).toHaveValue(texts[1])
+  await expect(send).toBeDisabled()
+  await dialog.getByRole('button', { name: '1칸 붓' }).click()
+  for (const i of [0, 1]) {
+    await dialog.getByRole('button', { name: '영역 그리기', exact: true }).first().click()
+    await dot(5 + i, 5)
+  }
+  await send.click()
+  await expect(dialog).toHaveCount(0)
+  const redo = decisions().at(-1)!
+  expect(redo).toMatchObject({ step: '01-design', kind: 'redo', markup: { revision: 2, attempt: 1 } })
+  const snapshot = `01-design/.markup/sent/${redo.markup!.sha256}`
+  expect(read(`${snapshot}/source.png`)).toEqual(changed)
+  const cli = (...args: string[]) => execFileSync('python3', [join(APP_DIR, '../tools/make/status.py'), ...args], { encoding: 'utf8' })
+  const prepared = JSON.parse(cli('prepare', dir))
+  expect(prepared).toMatchObject({ next: '01-design', attempt: 2, markup: { sha256: redo.markup!.sha256, candidate: file } })
+  cli('start', dir, '01-design')
+  writeFileSync(join(dir, file), original)
+  cli('finish', dir, '01-design', 'needs_review', '--candidate', file)
+  await page.getByRole('button', { name: '후보 1 결과 위에 표시' }).click()
+  const comparison = page.getByRole('dialog', { name: '보낸 표시와 결과' })
+  await expect(comparison.getByRole('img', { name: '보낸 표시가 있는 원본' })).toBeVisible()
+  await expect(comparison.getByRole('img', { name: '디자인 결과' })).toBeVisible()
+  for (const note of texts) await expect(comparison.getByText(note)).toBeVisible()
+  await expect(comparison.getByRole('checkbox')).not.toBeChecked()
+  await comparison.getByRole('button', { name: '닫기' }).click()
+  await open.click()
+  await expect(dialog.getByRole('button', { name: '이전 글 모두 가져오기' })).toBeVisible()
+  await dialog.getByRole('button', { name: '1칸 붓' }).click()
+  await dot(6, 6)
+  await text(1).fill(texts[0])
+  await save.click()
+  await expect(dialog.getByText('표시를 저장했습니다.')).toBeVisible()
+  await dialog.getByRole('button', { name: '지우기', exact: true }).click()
+  await save.click()
+  await expect(dialog.getByText('표시를 지웠습니다.')).toBeVisible()
+  await dialog.getByRole('button', { name: '닫기' }).click()
+  await open.click()
+  await expect(dialog.getByText('표시를 지웠습니다.')).toBeVisible()
+  await expect(text(1)).toHaveCount(0)
+  await expect(send).toBeDisabled()
+  await dialog.getByRole('button', { name: '닫기' }).click()
 })

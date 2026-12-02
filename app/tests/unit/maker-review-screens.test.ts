@@ -244,7 +244,7 @@ describe('a failed conversion on 픽셀 그림', () => {
   })
   it('keeps the pick on screen with 고름 and no pick keys until the agent takes it up', () => {
     view = viewOf(failedConversion('size'), 1)
-    view.job.steps[0] = { ...view.job.steps[0], canPick: false, waiting: { id: 'd2', step: '01-design', kind: 'pick', reason: null, choice: '01-design/design-v1.png', at: NOW } }
+    view.job.steps[0] = { ...view.job.steps[0], canPick: false, canRedo: false, waiting: { id: 'd2', step: '01-design', kind: 'pick', reason: null, choice: '01-design/design-v1.png', at: NOW } }
     render()
     expect(buttons().filter((b) => b.startsWith('후보'))).toEqual([])
     expect(elements(tree).filter((e) => e.type === 'span' && e.props.text === '고름')).toHaveLength(1)
@@ -283,7 +283,8 @@ describe('a failed 디자인 (G-069)', () => {
     const status = load('status.01-pick.json', parseStatus)
     view = viewOf(status, 0, { rejected: ['01-design/design-v3.png'], previews: { '01-design/design-v1.png': SHOW, '01-design/design-v2.png': SHOW, '01-design/design-v3.png': EDGE } })
     render('decision')
-    expect(buttons().filter((b) => b.startsWith('후보'))).toEqual(['후보 1로 진행 (1)', '후보 2로 진행 (2)'])
+    expect(buttons().filter((b) => /^후보 \d+로 /.test(b))).toEqual(['후보 1로 진행 (1)', '후보 2로 진행 (2)'])
+    expect(buttons().filter((b) => b.endsWith('고칠 곳 표시'))).toEqual(['후보 1 고칠 곳 표시', '후보 2 고칠 곳 표시'])
     expect(textOf(tree).match(/검사에 떨어짐/g)).toHaveLength(1)
     expect(elements(tree).filter((e) => typeof e.props.caption === 'string').map((e) => e.props.caption)).toEqual(['후보 1', '후보 2', '떨어진 후보 1'])
     expect(elements(tree).filter((e) => e.type === CandidateNote).map((e) => e.props.preview)).toEqual([SHOW, SHOW, EDGE])
@@ -309,7 +310,7 @@ describe('a failed 디자인 (G-069)', () => {
     }
     // v5's reason is its preview note's (CandidateNote, checked under notes), not printed a second time.
     expect(five).not.toContain('견본 면에 빈 칸이 있습니다')
-    expect(buttons().filter((b) => b.startsWith('후보'))).toEqual(['후보 1로 진행 (1)', '후보 2로 진행 (2)'])
+    expect(buttons().filter((b) => /^후보 \d+로 /.test(b))).toEqual(['후보 1로 진행 (1)', '후보 2로 진행 (2)'])
   })
   it('keeps 아직 결과가 없습니다 when nothing was drawn', () => {
     view = viewOf(failedDesign(), 0)

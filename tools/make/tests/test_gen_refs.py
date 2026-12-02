@@ -8,6 +8,7 @@ import pytest
 
 import status
 from conftest import MAKE, read, write
+from test_design_markup import marked_candidate
 from test_status import NOW, save_sketch
 
 
@@ -22,7 +23,7 @@ def run_gen(tmp_path):
         "import json, os, sys\n"
         "from pathlib import Path\n"
         "Path(os.environ['GEN_TEST_CALLS']).write_text(json.dumps(sys.argv[1:]))\n"
-        "Path('design-v1.png').write_bytes(b'stub')\n"
+        "Path(sys.argv[-1].split('prompt in the file ')[1].split('.prompt.txt')[0] + '.png').write_bytes(b'stub')\n"
     )
     stub.chmod(0o755)
     env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "GEN_TEST_CALLS": str(calls)}
@@ -37,7 +38,7 @@ def run_gen(tmp_path):
         args = read(calls)
         attached = [value for flag, value in zip(args, args[1:]) if flag == "-i"]
         step = Path(name).parent if "/" in name else Path("01-design")
-        assert read(d / step / "design-v1.json")["references"] == attached
+        assert read(d / step / f"{Path(name).name}.json")["references"] == attached
         return attached
 
     return run
@@ -131,3 +132,42 @@ def test_other_steps_use_only_explicit_images(char_dir, run_gen):
     step.mkdir(parents=True)
     (step / "design-v1.prompt.txt").write_text("Part reference")
     assert run_gen(char_dir, mask, name="06-parts/draw/design-v1") == [str(mask.resolve())]
+
+
+@pytest.mark.parametrize("with_sketch", [False, True])
+def test_marked_sheet_uses_the_same_verified_paths_as_the_native_tool(char_dir, run_gen, marked_candidate, with_sketch, capsys):
+    sketch = save_sketch(char_dir) if with_sketch else None
+    skeleton = char_dir / "skeleton-ref.png"
+    style = char_dir / "style-ref.png"
+    for file in (skeleton, style):
+        file.touch()
+    marked_candidate()
+    assert status.prepare(char_dir, now=NOW)["attempt"] == 2
+    assert status.main(["markup-ref", str(char_dir), "--paths"]) == 0
+    source, mask = capsys.readouterr().out.splitlines()
+    step = char_dir / "01-design"
+    (step / "sheet-v1.prompt.txt").write_text("Three corrected candidates; use the mask as a guide.")
+    order = [skeleton, *([sketch] if sketch else []), source, mask, style]
+    assert run_gen(char_dir, source, "--mask", mask, name="sheet-v1") == list(map(str, order))
+
+
+@pytest.mark.parametrize("problem", ["missing", "duplicate", "no-candidate"])
+def test_rejects_invalid_mask_options(char_dir, run_gen, problem):
+    mask = char_dir / "mask.png"
+    if problem != "missing":
+        mask.touch()
+    if problem == "duplicate":
+        run_gen(char_dir, "--mask", mask, "--mask", mask, error="한 번만")
+    else:
+        run_gen(char_dir, "--mask", mask, error="마스크를 읽을 수 없습니다" if problem == "missing" else "원본 후보 한 장")
+
+
+def test_active_markup_rejects_wrong_reference_and_damaged_mask(char_dir, run_gen, marked_candidate):
+    marked_candidate()
+    markup = status.prepare(char_dir, now=NOW)["markup"]
+    (char_dir / "01-design/sheet-v1.prompt.txt").write_text("Use the supplied marks.")
+    wrong = char_dir / "wrong.png"
+    wrong.touch()
+    run_gen(char_dir, wrong, "--mask", markup["mask"], name="sheet-v1", error="확인한 원본")
+    Path(markup["mask"]).write_bytes(b"changed")
+    run_gen(char_dir, markup["source"], "--mask", markup["mask"], name="sheet-v1", error="보낸 디자인 표시")
