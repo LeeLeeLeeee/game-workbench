@@ -1,3 +1,4 @@
+import type { PosePoint, PoseRenderRequest, PoseRenderResult, PoseSession, WeaponTips } from '../animationPose'
 import type { PathDraft, PathListing, PathPlacement, PathRef, PathResult, PathSnapshot, SkillPathLinkEdit, SkillPathLinkEntry } from '../paths'
 import type { AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget } from '../agents'
 import type { AnimationCreateRequest, AnimationResult, AnimationRetryOptions, AnimationReviewReference, AnimationView } from '../animation'
@@ -76,6 +77,11 @@ export interface AssetsApi {
   effectMaterialMake(gameId: string, asset: string, target: string): Promise<EffectMaterialMakeResult>
   /** Opens the material's folder (made already) in the file manager. */
   effectMaterialOpen(gameId: string, asset: string, target: string): Promise<ActionResult>
+  animationPoseOpen(id: string, gameId: string, asset: string, canvas: PosePoint): Promise<PoseSession | null>
+  animationPoseClose(id: string): Promise<void>
+  animationPoseRender(id: string, request: PoseRenderRequest): Promise<PoseRenderResult | null>
+  animationPoseCheck(id: string): Promise<void>
+  animationPoseSaveTip(id: string, slot: string, at: PosePoint): Promise<WeaponTips>
   animationList(gameId: string, asset: string): Promise<AnimationView[]>
   /** 에셋 목록: made assets by 할 일's rules and the assets in the game; no pictures. */
   assetOverview(gameId: string): Promise<AssetOverview>

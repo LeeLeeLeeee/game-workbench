@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { autoRunNotice } from '../../shared/agents'
 import { ANIMATION_PRESETS, BODY_MOVEMENT, MOVEMENT_LABELS, fittingStyle, type AnimationRequest, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
+import type { PoseEditorDraft } from '../../shared/animationPose'
 import type { CharacterView, SpriteSheet } from '../../shared/types'
 import { blurOnEscape, errorText } from '../input'
 import { Button, Icon, ReviewLayout, ScreenHeader, useScreenHelp, type ScreenHelp, type ScreenStatus } from '../ui'
@@ -9,6 +10,7 @@ import { useAgentRunKnown, useMinutesSince } from '../ui/useAgentRun'
 import type { AgentId } from '../../shared/agents'
 import { decisionKeyIgnored } from '../ui/decisionKeys'
 import { FrameCanvas, fitScale, useSheetBitmap } from './sprite'
+import { AnimationPoseEditor } from './AnimationPoseEditor'
 import './animation.css'
 
 function freeName(character: CharacterView, name: string): string {
@@ -51,6 +53,10 @@ export function useAnimationJobs(gameId: string, asset: string | null): { jobs: 
 
 /** The request being written (Asset-AnimNew.dc.html): its form lives in the side panel, its 제작 요청 만들기 in the 화면 머리. */
 export interface AnimationRequestState {
+  gameId: string
+  asset: string
+  poseDraft: PoseEditorDraft | null
+  setPoseDraft: (draft: PoseEditorDraft | null) => void
   /** The request as it will be sent: the 기준 is the draft picked in the form, or else the stage's motion and frame. */
   request: AnimationRequest
   patch: (change: Partial<Omit<AnimationRequest, 'sourceMotion' | 'sourceFrame' | 'sourceJob'>>) => void
@@ -104,6 +110,7 @@ export function useAnimationRequest({ gameId, character, sourceMotion, sourceFra
   const [fields, setFields] = useState<RequestFields>(blank)
   /** The person typed the name: it is theirs, not the preset's default. */
   const [named, setNamed] = useState(false)
+  const [poseDraft, setPoseDraft] = useState<PoseEditorDraft | null>(null)
   const [draft, setDraft] = useState<{ job: string; frame: number } | null>(null)
   const [preset, setPreset] = useState<MotionPreset>(first)
   const [styleId, setStyleId] = useState<string | null>(() => fittingStyle(first, movement)?.id ?? null)
@@ -140,7 +147,7 @@ export function useAnimationRequest({ gameId, character, sourceMotion, sourceFra
       } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
     })()
   }
-  return { request, patch, preset, styleId, setStyleId, picked, movement, drafts, draftSource, source, busy, error, canCreate, create,
+  return { gameId, asset: character.name, poseDraft, setPoseDraft, request, patch, preset, styleId, setStyleId, picked, movement, drafts, draftSource, source, busy, error, canCreate, create,
     next: styleId === null ? '동작 방식 고르기' : !inRange ? '기준 프레임 고르기' : taken ? `다른 동작 이름 쓰기 (${fields.motion.trim()}는 이미 있음)` : null,
     setName: (name) => { setNamed(true); patch({ motion: name }) },
     refreshName: () => { if (!named) patch({ motion: freeName(character, preset.id) }) },
@@ -148,6 +155,7 @@ export function useAnimationRequest({ gameId, character, sourceMotion, sourceFra
     pickDraftFrame: (frame) => setDraft((was) => was ? { ...was, frame } : was),
     reset: () => {
       setFields(blank())
+      setPoseDraft(null)
       setNamed(false)
       setDraft(null)
       setPreset(first)
@@ -172,7 +180,10 @@ export const REQUEST_HELP = [
 /** The request form in the side panel (Asset-AnimNew.dc.html). */
 export function AnimationRequestForm({ form, onClose }: { form: AnimationRequestState; onClose: () => void }) {
   const { request, patch, preset, styleId, picked, movement, drafts, draftSource, source } = form
+  const [editingPose, setEditingPose] = useState(false)
   const bitmap = useSheetBitmap(source?.sheet.image ?? null)
+  const canEditPose = source && Number.isInteger(request.frameCount) && request.frameCount >= 2 && request.frameCount <= 16
+  const lockedCuts = Object.keys(form.poseDraft?.poses ?? {}).length
   const sourceName = draftSource ? `아직 안 넣은 ${draftSource.spec.motion}` : request.sourceMotion
   // Esc anywhere in the form closes it, as it closed the window it replaced; what was typed goes with it.
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>): void => {
@@ -231,6 +242,14 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
       <label>프레임 수<input className="input" type="number" min={2} max={16} value={request.frameCount} onChange={(e) => patch({ frameCount: Number(e.target.value) })} /></label>
       <label>한 프레임 시간<span className="as-unit"><input className="input" type="number" min={20} max={60000} step={10} value={request.durationMs} aria-label="한 프레임 기본 시간(ms)" onChange={(e) => patch({ durationMs: Number(e.target.value) })} />ms</span></label>
     </div>
+    <div className="as-field">
+      <Button disabled={!canEditPose} onClick={() => setEditingPose(true)}>핵심 자세 잡기</Button>
+      {lockedCuts > 0 && <span className="caption">고정한 자세 {lockedCuts}컷 · 편집 창에서 미리 볼 수 있습니다.</span>}
+    </div>
+    {editingPose && canEditPose && <AnimationPoseEditor gameId={form.gameId} asset={form.asset}
+      canvas={[source.sheet.frameWidth, source.sheet.frameHeight]}
+      frames={Array.from({ length: request.frameCount }, (_, i) => i + 1)} durationMs={request.durationMs}
+      draft={form.poseDraft} onDraft={form.setPoseDraft} onClose={() => setEditingPose(false)} />}
     <label className="animation-check"><input type="checkbox" checked={request.loop} onChange={(e) => patch({ loop: e.target.checked })} />반복 재생</label>
     <label className="as-field">바라보는 방향<input className="input" value={request.direction} onChange={(e) => patch({ direction: e.target.value })} /></label>
     <label className="as-field">추가로 바라는 점 (선택)<textarea className="input" rows={2} value={request.brief} placeholder="예: 공격 끝에 숨을 고르듯 어깨가 들썩이게" onChange={(e) => patch({ brief: e.target.value })} /></label>

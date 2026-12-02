@@ -423,8 +423,7 @@ def pose(folder, spec, file, list_only):
     setup = rig2d.stats(rig2d.compose(rig, parts, rig2d.SETUP)[0])
     rows, images = [], []
     for p in poses:
-        key = {k: p[k] for k in ("rot", "world", "move", "ik", "attach", "order") if k in p}
-        body, fx, clipped = rig2d.compose(rig, parts, rig2d.sample({"keys": [{"t": 0, **key}]}, 0))
+        body, fx, clipped = rig2d.compose(rig, parts, rig2d.pose_channels(p))
         img = rig2d.flat(body, fx)
         Image.fromarray(img).save(out / f"pose-{p['frame']}.png")
         st = rig2d.stats(body)

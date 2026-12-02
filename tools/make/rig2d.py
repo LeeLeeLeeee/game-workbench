@@ -46,25 +46,33 @@ def rgb(h):
 
 def load(d):
     _up.clear()   # upscaled parts are cached by name: a new load may hold other images under the same names
-    rig = json.load(open(d / "rig.json"))
+    rig = json.loads((d / "rig.json").read_text(encoding="utf-8"))
+    raw = {f.stem: json.loads(f.read_text(encoding="utf-8")) for f in sorted((d / "parts").glob("*.json"))}
+    try:
+        parts = decode_parts(rig, raw)
+    except ValueError as error:
+        sys.exit(str(error))
+    return rig, parts
+
+
+def decode_parts(rig, raw):
     sym = {k: (None if v is None else rgb(v)) for k, v in rig["symbols"].items()}
     parts = {}
-    for f in sorted((d / "parts").glob("*.json")):
-        p = json.load(open(f))
+    for name, p in raw.items():
         rows = p["rows"]
         a = np.zeros((len(rows), max(map(len, rows)), 4), np.uint8)
         for y, r in enumerate(rows):
             for x, c in enumerate(r):
                 if c not in sym:
-                    sys.exit(f"{f.name} row {y}: unknown symbol {c!r}")
+                    raise ValueError(f"{name}.json row {y}: unknown symbol {c!r}")
                 if sym[c]:
                     a[y, x] = (*sym[c], 255)
-        parts[f.stem] = {"at": p["at"], "img": a}
+        parts[name] = {"at": p["at"], "img": a}
     names = {b["name"] for b in rig["bones"]}
     for s in rig["slots"]:
         if s["bone"] not in names or (s["part"] is not None and s["part"] not in parts):
-            sys.exit(f"slot {s['name']}: bone {s['bone']!r} or part {s['part']!r} missing")
-    return rig, parts
+            raise ValueError(f"slot {s['name']}: bone {s['bone']!r} or part {s['part']!r} missing")
+    return parts
 
 
 def rot(v, deg):
@@ -94,13 +102,15 @@ def keyed(img):
     return np.where(img[..., 3] > 0, (a[..., 0] << 16 | a[..., 1] << 8 | a[..., 2]) + 1, 0)
 
 
-def upscaled(name, img):
-    if name not in _up:
+def upscaled(name, img, cache=None):
+    if cache is None:
+        cache = _up
+    if name not in cache:
         k = keyed(img)
         for _ in range(3):
             k = scale2x(k)
-        _up[name] = k
-    return _up[name]
+        cache[name] = k
+    return cache[name]
 
 
 def lerp(a, b, u):
@@ -164,7 +174,7 @@ def solve(rig, p):
     return W
 
 
-def draw(canvas, name, part, sp, pw, deg):
+def draw(canvas, name, part, sp, pw, deg, cache=None):
     """Paint part (setup position) moved so its bone pivot sp lands on pw (rounded) and turned by deg."""
     img, (ax, ay) = part["img"], part["at"]
     h, w = img.shape[:2]
@@ -178,7 +188,7 @@ def draw(canvas, name, part, sp, pw, deg):
         ok = (X >= 0) & (X < W) & (Y >= 0) & (Y < H)
         canvas[Y[ok], X[ok]] = img[ys[ok], xs[ok]]
         return int((~ok).sum())
-    k = upscaled(name, img)
+    k = upscaled(name, img, cache)
     corners = [np.array([ax + x, ay + y], float) for x in (0, w) for y in (0, h)]
     cw = [pw + rot(c - sp, deg) for c in corners]
     x0, y0 = (int(math.floor(min(c[i] for c in cw))) - 1 for i in (0, 1))
@@ -199,10 +209,10 @@ def draw(canvas, name, part, sp, pw, deg):
     return int((hit & ~ok).sum())
 
 
-def compose(rig, parts, p):
+def compose(rig, parts, p, *, world=None, cache=None):
     """(body, {fx slot: image}, clipped px) for pose p."""
     Wd, Hd = rig["canvas"]
-    W = solve(rig, p)
+    W = solve(rig, p) if world is None else world
     bones = {b["name"]: b for b in rig["bones"]}
     body, fx, clipped = np.zeros((Hd, Wd, 4), np.uint8), {}, 0
     order = sorted(enumerate(rig["slots"]), key=lambda e: (p["order"].get(e[1]["name"], 0), e[0]))
@@ -216,11 +226,29 @@ def compose(rig, parts, p):
         if s.get("fx"):
             target = fx.setdefault(s["name"], np.zeros((Hd, Wd, 4), np.uint8))
         deg, pw = W[s["bone"]]
-        clipped += draw(target, name, parts[name], np.array(bones[s["bone"]]["pivot"], float), pw, deg)
+        clipped += draw(target, name, parts[name], np.array(bones[s["bone"]]["pivot"], float), pw, deg, cache)
     return body, fx, clipped
 
 
+REACH_TOLERANCE = 0.5
+
 SETUP = {"rot": {}, "world": {}, "move": {}, "ik": {}, "attach": {}, "order": {}}
+
+
+def pose_channels(pose):
+    """Read an individual plan pose using the same defaults as the animation sampler."""
+    key = {k: pose[k] for k in SETUP if k in pose}
+    return sample({"keys": [{"t": 0, **key}]}, 0)
+
+
+def ik_ends(rig, world):
+    pivots = {b["name"]: b["pivot"] for b in rig["bones"]}
+    ends = {}
+    for chain, c in rig.get("ik", {}).items():
+        lower = c["bones"][1]
+        deg, at = world[lower]
+        ends[chain] = at + rot(np.subtract(c["end"], pivots[lower], dtype=float), deg)
+    return ends
 
 
 def heading(rig, pivots, ends, name):
