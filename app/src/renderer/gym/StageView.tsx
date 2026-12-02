@@ -1,5 +1,6 @@
 import { DEFAULT_COMBAT, type CombatView } from '../../shared/combat'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { isSkillGuidePath, pathPointAt, placePathPoint, skillPathRange, type SkillPathLink } from '../../shared/paths'
 import type { MotionView, StageTarget } from '../../shared/types'
 import { playWindows, type EffectPalettes, soundWindows, type EffectFile, type PlayWindow, type SkillFile, type SoundWindow } from '../../shared/playAssets'
 import type { SoundAudio } from '../assets/sound/useSoundAudio'
@@ -8,9 +9,9 @@ import { Spinner } from '../ui'
 import { ignoreKey } from './keys'
 import { controlTarget } from '../ui/decisionKeys'
 import {
-  activeEvents, buildTimeline, effectWindows, frameAt, frozenAt, keepTime,
-  layoutStage, motionDurations, phaseOf, resumeFrom, unionBox,
-  type EffectProfile, type Scene, type StageLayout, type Timeline
+  activeEvents, baseAt, buildTimeline, effectWindows, frameAt, frozenAt, keepTime,
+  layoutStage, motionDurations, phaseOf, resumeFrom, sceneAt, unionBox,
+  type EffectProfile, type Scene, type SceneInput, type StageLayout, type Timeline
 } from './effects'
 import type { PreviewResult } from '../../shared/skillFeedback'
 import { feedbackProfile, feedbackSounds, feedbackWindows } from '../skills/feedbackPlay'
@@ -23,6 +24,39 @@ import { IntentLine, IntentPanel, Transport } from './StagePanels'
 import { atGap, placeRadius, placeTarget } from './stagePlacement'
 import { radiusJudgement, radiusPreview } from '../skills/skillSweep'
 import { TimelineView } from './StageTimeline'
+
+function pathGuidePaint(input: SceneInput, guide: SkillPathLink | undefined): Live['drawPathGuide'] {
+  if (!guide || !isSkillGuidePath(guide.path)) return undefined
+  const { tl, layout } = input
+  const { path, placement, startFrame } = guide
+  const start = tl.starts[startFrame]
+  if (start === undefined) return undefined
+  const from = baseAt(tl, start)
+  const { end } = skillPathRange(path, from, baseAt(tl, tl.motionEnd))
+  const originX = Math.round(sceneAt(input, start).attacker.x + layout.attacker.width / 2)
+  const originY = Math.round(layout.floor)
+  const place = (point: { x: number; y: number }) => placePathPoint(point, path, placement, layout.attacker.flip)
+  const [first, ...rest] = path.points.map(place)
+  return (ctx, time) => {
+    ctx.save()
+    ctx.translate(originX, originY)
+    ctx.strokeStyle = '#76e3ff'
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(first.x, first.y)
+    for (const point of rest) ctx.lineTo(point.x, point.y)
+    ctx.stroke()
+    const now = baseAt(tl, time)
+    if (now >= from && now <= end) {
+      const point = place(pathPointAt(path.points, now - from))
+      ctx.fillStyle = '#76e3ff'
+      ctx.beginPath()
+      ctx.arc(point.x, point.y, 2, 0, 2 * Math.PI)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+}
 
 const MOTION_QUERY = '(prefers-reduced-motion: reduce)'
 const subscribeMotion = (listener: () => void): (() => void) => {
@@ -70,6 +104,7 @@ export interface StageViewProps {
     /** A new value seeks to contact; otherwise changes keep the same moment. */
     seekKey: string
     showHitbox?: boolean
+    pathGuide?: SkillPathLink
     /** Game, attacker and target palettes for effect colour ramps that name a palette slot. */
     palettes?: EffectPalettes
   }
@@ -242,8 +277,9 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
 
   // The paint's inputs only: an unrelated parent render does not ask for another frame.
   useLayoutEffect(() => {
-    live.current = tl && layout && aBitmap && tBitmap && aMotion && tMotion && tInfo && targetDurations ? {
-      input: { tl, profile, layout, scene, seed, targetDurations }, windows, play, bitmaps, reduced, scale, speed, loop,
+    const input = tl && layout && targetDurations ? { tl, profile, layout, scene, seed, targetDurations } : null
+    live.current = input && tl && aBitmap && tBitmap && aMotion && tMotion && tInfo ? {
+      input, windows, play, drawPathGuide: pathGuidePaint(input, show.pathGuide), bitmaps, reduced, scale, speed, loop,
       soundOn: sound.on, alternate: extras.alternate ?? false, showHitbox: show.showHitbox ?? false, hurtboxes: tMotion.hurtboxes, palettes: show.palettes, radiusView, circle,
       sounds, attachedAudio: sound.attachedAudio, attachedOn: sound.attachedOn ?? false,
       attacker: { bitmap: aBitmap, frameWidth: aMotion.sheet.frameWidth, frameHeight: aMotion.sheet.frameHeight },
@@ -258,7 +294,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
     }
     playhead.request()
   }, [tl, layout, aBitmap, tBitmap, aMotion, tMotion, tInfo, targetDurations, profile, scene, seed, windows, play, bitmaps, reduced, scale, speed, loop,
-    sound.on, extras.alternate, show.showHitbox, show.palettes, radiusView, circle, sounds, sound.attachedAudio, sound.attachedOn, playhead])
+    sound.on, extras.alternate, show.showHitbox, show.pathGuide, show.palettes, radiusView, circle, sounds, sound.attachedAudio, sound.attachedOn, playhead])
 
   // One rAF loop: moves the clock while playing, paints, then stops when paused (no idle redraws).
   usePaintLoop({ playhead, live, callbacks, silentControl, phaseRef, paintRef, canvasRef, cursorRef, readoutRef })
@@ -338,6 +374,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
         {stageTags && <span className="fx-miss-tag">{stageTags}</span>}
         {(!ready || cast.waiting) && <span className="fx-stage-wait" role="status">{(cast.waiting ?? '').endsWith('중…') || !cast.waiting ? <Spinner /> : null}{cast.waiting ?? '스프라이트를 불러오는 중…'}</span>}
       </div>
+      {show.pathGuide && <p className="caption tr-path-meaning">경로 참고선 · {show.pathGuide.path.meaning}</p>}
       {!under && <div className="fx-cast-row">
         <span>공격자 · {aTitle} {aMotion && `${aMotion.name} ${aMotion.sheet.frameWidth}×${aMotion.sheet.frameHeight}`}</span>
         <span>피격자 · {tTitle} {tMotion && `${tMotion.name} ${tMotion.sheet.frameWidth}×${tMotion.sheet.frameHeight}`}</span>

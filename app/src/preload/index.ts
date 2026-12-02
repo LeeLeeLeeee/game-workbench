@@ -77,6 +77,8 @@ const assets: AssetsApi = {
   listPaths: invoke('listPaths'),
   getPath: invoke('getPath'),
   savePath: invoke('savePath'),
+  getSkillPathLink: invoke('getSkillPathLink'),
+  saveSkillPathLink: invoke('saveSkillPathLink'),
   exportPathEffect: invoke('exportPathEffect')
 }
 

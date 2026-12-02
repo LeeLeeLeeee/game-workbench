@@ -1,8 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
+import { linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { normalizeMeaning, parsePath, pathValue, type PathDraft, type PathListing, type PathRef, type PathResult, type PathSnapshot } from '../../shared/paths'
+import {
+  normalizeMeaning, parsePath, parseSkillPathLink, pathValue, type PathDraft, type PathListing, type PathRef, type PathResult,
+  type PathSnapshot, type SkillPathLink, type SkillPathLinkEdit, type SkillPathLinkEntry
+} from '../../shared/paths'
 import { PLAY_ID } from '../../shared/validators'
+import { readSettings } from '../workbench'
 
 const FILE = /^v([1-9][0-9]*)\.json$/
 const STALE = '다른 창에서 새 판을 저장했습니다. 최신 판을 다시 열어 주세요.'
@@ -101,5 +105,54 @@ export function savePath(game: string, base: PathRef | null, draft: PathDraft): 
       try { unlinkSync(tmp) } catch (error) { if (!missing(error)) throw error }
     }
     return { path, sha256: createHash('sha256').update(bytes).digest('hex') }
+  })
+}
+
+function skillLinkFolder(game: string, skillId: string, create: boolean): string | null {
+  if (!PLAY_ID.test(skillId)) throw new Error('올바른 스킬 ID가 필요합니다.')
+  return pathFolder(game, ['.skill-links'], create)
+}
+
+function readSkillLink(file: string): SkillPathLink | null {
+  try {
+    return pathValue(parseSkillPathLink(JSON.parse(readPathBytes(file).toString('utf8'))))
+  } catch (error) {
+    if (!missing(error)) throw error
+    return null
+  }
+}
+
+export function getSkillPathLink(game: string, skillId: string): PathResult<SkillPathLinkEntry | null> {
+  return pathOperation(() => {
+    const dir = skillLinkFolder(game, skillId, false)
+    const link = dir && readSkillLink(join(dir, skillId + '.json'))
+    if (!link) return null
+    const source = getPath(game, link.path)
+    return { link, original: source.ok && source.value.sha256 === link.sha256 }
+  })
+}
+
+export function saveSkillPathLink(game: string, skillId: string, edit: SkillPathLinkEdit): PathResult<SkillPathLinkEntry> {
+  return pathOperation(() => {
+    const dir = skillLinkFolder(game, skillId, false)
+    if (readSettings(game).view !== 'side') throw new Error('옆모습 게임에서 경로 참고선을 적용할 수 있습니다.')
+    const existing = dir ? readSkillLink(join(dir, skillId + '.json')) : null
+    const source = getPath(game, edit.ref)
+    const original = source.ok && source.value.sha256 === edit.sha256
+    const matchingCopy = existing?.path.id === edit.ref.id && existing.path.revision === edit.ref.revision && existing.sha256 === edit.sha256
+    const snapshot = original ? source.value : matchingCopy ? existing : null
+    if (!snapshot) throw new Error('원본 판이 사라졌거나 내용이 바뀌었습니다. 다른 판을 골라 주세요.')
+    const link = pathValue(parseSkillPathLink({
+      version: 1, path: snapshot.path, sha256: snapshot.sha256, startFrame: edit.startFrame, placement: edit.placement
+    }))
+    const folder = dir ?? skillLinkFolder(game, skillId, true)!
+    const tmp = join(folder, `.${randomUUID()}.tmp`)
+    try {
+      writeFileSync(tmp, JSON.stringify(link, null, 2) + '\n', { flag: 'wx' })
+      renameSync(tmp, join(folder, skillId + '.json'))
+    } finally {
+      try { unlinkSync(tmp) } catch (error) { if (!missing(error)) throw error }
+    }
+    return { link, original }
   })
 }

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { baseAt, buildTimeline, DEFAULT_B } from '../../src/renderer/gym/effects'
 import { pathEffectPixels, planPathEffect } from '../../src/shared/pathEffectPixels'
 import {
   DEFAULT_PATH_PLACEMENT, normalizeMeaning, parsePath, pathApplies, pathPixelColumn, pathPointAt, pathScale, pathValue,
-  placePathPoint, reversePath, simplifyStroke, type TimedPath
+  placePathPoint, reversePath, simplifyStroke, skillPathRange, type TimedPath
 } from '../../src/shared/paths'
 
 export const crescent: TimedPath = {
@@ -118,4 +119,16 @@ describe('slash frame table and pixels', () => {
     expect(planPathEffect(crescent, { ...DEFAULT_PATH_PLACEMENT, scale: 16, offsetX: 1024 }).ok).toBe(false)
     expect(planPathEffect(withDuration(10_000), { ...DEFAULT_PATH_PLACEMENT, offsetX: 900, offsetY: 900 }).ok).toBe(false)
   })
+})
+
+it('holds the skill path head through hitstop and clips its range to the motion', () => {
+  const tl = buildTimeline([60, 80, 100], 1, { ...DEFAULT_B, hitstop: 40 }, true)
+  const full = skillPathRange(crescent, 0, baseAt(tl, tl.motionEnd))
+  expect(full).toEqual({ end: 180, clipped: 0 })
+  const start = baseAt(tl, tl.starts[2])
+  expect(skillPathRange(crescent, start, baseAt(tl, tl.motionEnd))).toEqual({ end: 240, clipped: 80 })
+  const seeks = [20, 60, 90, 125, 20].map((t) => pathPointAt(crescent.points, baseAt(tl, t)))
+  expect(seeks[1]).toEqual(seeks[2])
+  expect(seeks[3]).not.toEqual(seeks[2])
+  expect(seeks[4]).toEqual(seeks[0])
 })

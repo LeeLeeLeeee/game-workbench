@@ -2,6 +2,8 @@ import { isCharacter } from '../../shared/maker/kinds'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { deliveryOf, type Delivery } from '../../shared/arena'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, type FrameBox } from '../../shared/combat'
+import { DEFAULT_PATH_PLACEMENT, isSkillGuidePath, parsePlacement, type SkillPathLink, type SkillPathLinkEntry } from '../../shared/paths'
+import { pathOption, PathPlacementFields, usePathListing, usePathPose } from '../assets/play/PathEditor'
 import { proposalBase, type StagingConditions } from '../../shared/experiments'
 import { bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillDeliveryConflict, skillIssues, STAGING_SPECS, withDelivery, type AttackBox, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
 import type { CharacterRow, CharacterView, ExperimentView, PlayAssetList, SkillEntry } from '../../shared/types'
@@ -152,6 +154,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   /** S4 결과 전환(맞음·막힘·죽임·빗나감). 막힘·죽임도 무대는 맞음 장면이고, 일어나는 연출 조각만 다르다. */
   const [result, setResult] = useState<PreviewResult>('hit')
   const combatView = useCombatView(gameId)
+  const pathGuide = useSkillPathGuide(gameId, entry.id, !decision && combatView === 'side' && !!draft, draft?.character ?? '')
   /** S2 공격 범위: frame, tool and the unsaved hurt-box edit, kept while switching views. */
   const [range, setRange] = useState<RangeState>(() => initialRange(entry.skill ?? { hitFrame: 0 } as SkillFile))
   /** 옆 패널의 탭 (값 · 공격 범위 · 에이전트), 무대 아래 탭, 펼친 모든 값 묶음 (Skill-Values.dc.html). */
@@ -419,13 +422,14 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       waiting, hitFrame: Math.min(shown.skill.hitFrame, (aMotion?.sheet.frameCount ?? 1) - 1), targetGap: gap, view: combatView }}
     show={{ scene: shownStage.scene, result: shownResult, seed: conditions?.seed ?? SEED, profile: stagingToProfile({ ...shown.skill.staging, ...previewAudio }), play,
       seekKey: `${shown.skill.character}|${shown.skill.motion}|${shown.skill.hitFrame}`, showHitbox: true,
+      pathGuide: pathGuide.shown && pathGuide.guide && pathGuide.guide.startFrame < (aMotion?.sheet.frameCount ?? 0) ? pathGuide.guide : undefined,
       palettes: { game: aView?.gamePalette?.swatches, attacker: aView?.paletteSwatches, target: tView?.paletteSwatches } }}
     sound={{ on: soundOn, onSound: sound.play, attachedAudio, attachedOn }}
     extras={{ slot: null, alternate: mode === 'alternate', onWrap: () => setSlot((s) => s === 'current' ? 'proposal' : 'current'),
       onSwap: proposal ? () => { setCompare((c) => c === 'alternate' ? c : c === 'current' ? 'proposal' : 'current') } : undefined,
       tag: [proposal ? sideLabel : '', gap !== null ? `${tView?.displayName ?? shownStage.target} 자리 ${gap}px · 조건 바꿔 돌리기에서 고름` : ''].filter(Boolean).join(' · ') || undefined,
       under,
-      renderTimeline: (context) => <SkillTrack context={context} skill={shown.skill} result={context.result} pieceResult={gap === null ? shownResult : context.result}
+      renderTimeline: (context) => <SkillTrack context={context} skill={shown.skill} result={context.result} pieceResult={gap === null ? shownResult : context.result} pathGuide={pathGuide.guide}
         editable={side === 'current' && draft.version === 2}
         lockedReason={side !== 'current' ? '에이전트 제안을 보는 중 · 고치려면 지금 값으로 바꾸세요' : '옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다'}
         options={{ effects: plays.effects.flatMap((item) => item.effect ? [{ id: item.id, name: item.effect.name }] : []),
@@ -512,7 +516,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     </div>
     {/* The three panels share one cell, so switching them never moves the stage (the tallest sets the height). */}
     <div className="sk-under-panels">
-      <div className="sk-under-body" data-off={under !== 'timeline' || undefined}>{timeline}</div>
+      <div className="sk-under-body" data-off={under !== 'timeline' || undefined}>
+        {!decision && pathGuide.controls(aMotion?.sheet.frameCount ?? 0)}{timeline}
+      </div>
       <div className="sk-under-body" data-off={under !== 'meter' || undefined}>
         {aMotion && <FrameMeter skill={shown.skill} durations={durationsOf(aMotion) ?? []} hit={stageResult !== 'miss'} playhead={playhead} />}
       </div>
@@ -662,6 +668,110 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
         {!mcpAttempt && view === 'map' && mapView}
       </div>} />
   </AgentBoxProvider>
+}
+
+function useSkillPathGuide(gameId: string, skillId: string, enabled: boolean, character: string) {
+  const [shown, setShown] = useState(true)
+  const [open, setOpen] = useState(false)
+  const [saved, setSaved] = useState<SkillPathLinkEntry | null>(null)
+  const [edit, setEdit] = useState<SkillPathLink | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [readProblem, setReadProblem] = useState('')
+  const [problem, setProblem] = useState('')
+  const { listing, problem: listingProblem } = usePathListing(gameId, enabled && open)
+  const pose = usePathPose(gameId, enabled && edit ? character : '')
+  const selected = edit ?? saved?.link
+  const selectedRef = selected ? pathOption(selected.path) : ''
+  const applied = useMemo(() => selected && edit
+    ? { ...selected, placement: { ...selected.placement, targetHeightPx: selected.placement.targetHeightPx ?? pose?.heightPx } }
+    : selected, [edit, pose?.heightPx, selected])
+  const positioned = applied ? parsePlacement(applied.placement) : null
+  const usingCopy = saved?.link.sha256 === selected?.sha256 && saved?.original === false
+
+  useEffect(() => {
+    if (!enabled) return
+    let active = true
+    let latest = 0
+    async function refresh() {
+      const id = ++latest
+      try {
+        const result = await window.wb.getSkillPathLink(gameId, skillId)
+        if (!active || id !== latest) return
+        if (result.ok) setSaved(result.value)
+        setReadProblem(result.ok ? '' : result.message)
+      } catch (error) { if (active && id === latest) setReadProblem(errorText(error)) }
+    }
+    void refresh()
+    const off = window.wb.onChanged((event) => {
+      if (event.gameId === gameId && event.scope === 'effects') void refresh()
+    })
+    return () => { active = false; off() }
+  }, [enabled, gameId, skillId])
+
+  async function choose(ref: string) {
+    const found = listing.revisions.find((item) => pathOption(item) === ref)
+    if (!found) return
+    setBusy(true)
+    setProblem('')
+    try {
+      const result = await window.wb.getPath(gameId, found)
+      if (!result.ok) { setProblem(result.message); return }
+      if (!isSkillGuidePath(result.value.path)) {
+        setProblem('발을 기준으로 그린 옆모습의 시간 있는 경로를 골라 주세요.')
+        return
+      }
+      setEdit({ ...result.value, version: 1, startFrame: selected?.startFrame ?? 0, placement: DEFAULT_PATH_PLACEMENT })
+    } catch (error) { setProblem(errorText(error)) } finally { setBusy(false) }
+  }
+
+  async function save() {
+    if (!applied) return
+    setBusy(true)
+    setProblem('')
+    try {
+      const { path, sha256, placement, startFrame } = applied
+      const result = await window.wb.saveSkillPathLink(gameId, skillId, { ref: { id: path.id, revision: path.revision }, sha256, placement, startFrame })
+      if (!result.ok) { setProblem(result.message); return }
+      setSaved(result.value)
+      setEdit(null)
+    } catch (error) { setProblem(errorText(error)) } finally { setBusy(false) }
+  }
+
+  function controls(frames: number) {
+    const options = selected && (usingCopy || !listing.revisions.some((item) => pathOption(item) === selectedRef))
+      ? [selected.path, ...listing.revisions.filter((item) => pathOption(item) !== selectedRef)] : listing.revisions
+    const startValid = applied !== undefined && applied.startFrame < frames
+    return <details className="tr-path-guide" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>경로 참고선{selected ? ` · ${selected.path.name} · ${selected.path.revision}판` : ''}</summary>
+      {!enabled ? <p className="caption">옆모습 게임에서 경로 참고선을 적용할 수 있습니다.</p> : <>
+        <div className="path-fields">
+          <label>참고 경로 판<select value={selectedRef} disabled={busy} onChange={(e) => void choose(e.target.value)}>
+            <option value="" disabled>경로 판 고르기</option>
+            {options.map((item) => <option key={pathOption(item)} value={pathOption(item)}>{item.name} · {item.revision}판</option>)}
+          </select></label>
+          {applied && <label>참고선 시작 프레임<select value={applied.startFrame} disabled={busy} onChange={(e) => {
+            setEdit({ ...applied, startFrame: Number(e.target.value) })
+          }}>
+            {!startValid && <option value={applied.startFrame} disabled>{applied.startFrame + 1}번 (현재 동작에 없음)</option>}
+            {Array.from({ length: frames }, (_, frame) => <option key={frame} value={frame}>{frame + 1}번</option>)}
+          </select></label>}
+        </div>
+        {(problem || readProblem || listingProblem || listing.problems[0]) &&
+          <p className="caption" role="status">{problem || readProblem || listingProblem || listing.problems[0]}</p>}
+        {usingCopy && <p className="caption" role="status">원본 없음 · 저장된 사본</p>}
+        {applied && <>
+          <PathPlacementFields path={applied.path} placement={applied.placement} onChange={(placement) => setEdit({ ...applied, placement })} />
+          {!startValid && <p className="caption">현재 동작에 있는 시작 프레임을 골라 주세요.</p>}
+          {positioned && !positioned.ok && <p className="caption">{positioned.message}</p>}
+          <div className="path-actions">
+            <label><input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} /> 경로 참고선 표시</label>
+            <Button disabled={busy || !edit || !positioned?.ok || !startValid} onClick={() => void save()}>참고선 저장</Button>
+          </div>
+        </>}
+      </>}
+    </details>
+  }
+  return { guide: enabled && positioned?.ok ? applied : undefined, shown, controls }
 }
 
 function ValueRow({ id, inputRef, label, unit, value, min, max, onCommit }: { id?: string; inputRef?: Ref<HTMLInputElement>; label: string; unit: string; value: number; min: number; max: number; onCommit: (value: number) => void }) {

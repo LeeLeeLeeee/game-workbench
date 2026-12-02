@@ -85,6 +85,23 @@ export type PathSource = z.infer<typeof sourceSchema>
 export const parsePathSource = (value: unknown): PathResult<PathSource> => check(sourceSchema, value)
 export const parsePlacement = (value: unknown): PathResult<PathPlacement> => check(placementSchema, value)
 
+const skillPathLinkSchema = sourceSchema.extend({ version: z.literal(1), startFrame: z.int().min(0) })
+  .refine(({ path }) => isSkillGuidePath(path), '발을 기준으로 그린 옆모습의 시간 있는 경로를 골라 주세요.')
+
+export type SkillPathLink = z.infer<typeof skillPathLinkSchema>
+export type SkillPathLinkEntry = { link: SkillPathLink; original: boolean }
+export type SkillPathLinkEdit = { ref: PathRef; sha256: string; startFrame: number; placement: PathPlacement }
+export const parseSkillPathLink = (value: unknown): PathResult<SkillPathLink> => check(skillPathLinkSchema, value)
+
+export function isSkillGuidePath(path: PathRevision): path is TimedPath {
+  return path.kind === 'timed' && path.view === 'side' && path.anchor === 'actorFeet'
+}
+
+export function skillPathRange(path: TimedPath, start: number, motionEnd: number): { end: number; clipped: number } {
+  const end = start + path.points.at(-1)!.tMs
+  return { end: Math.min(end, motionEnd), clipped: Math.max(0, end - motionEnd) }
+}
+
 export function pathScale(path: PathRevision, placement: PathPlacement): number {
   const source = path.backdrop.heightPx
   return placement.scale * (source && placement.targetHeightPx ? placement.targetHeightPx / source : 1)

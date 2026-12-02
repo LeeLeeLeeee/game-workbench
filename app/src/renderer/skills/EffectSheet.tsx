@@ -280,6 +280,14 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
     <div className="sk-all-col"><ParamsEditor key={layer.id} draft={layer} onChange={changeLayer} source={sheet} attackerHeight={attackerMotion?.sheet.frameHeight} /></div>
   </div>
 
+  const pathEditor = <>
+    <Button onClick={() => setDrawing(true)}>경로 그리기</Button>
+    {drawing && <FloatingPanel id="effect-path-editor" title="경로 그리기" onClose={() => setDrawing(false)}
+      size={{ width: 690, height: Math.min(790, window.innerHeight - 80), y: 48 }}>
+      <PathEditor gameId={gameId} initialCharacter={attackerName} characters={actors} onExported={onDuplicated} />
+    </FloatingPanel>}
+  </>
+
   if (embedded) return <section className="sk-sheet sk-embedded" aria-label="이펙트 화면">
     <header className="sk-head"><div><p className="sk-sub">이펙트 · 층 {layers.length}개{canEdit ? '' : ' · 옛 형식'} · 쓰는 스킬 {entry.usedBy.length}개</p></div></header>
     <div className="sk-body">
@@ -288,6 +296,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
         skills={entry.usedBy} skillId={skillId} onSkill={setSkillId} /></section>
       <aside className="sk-side" aria-label="다듬기">
         <PlayAddonUpdate gameId={gameId} feature="effects" />
+        {pathEditor}
         <section className="sk-card" aria-label="층">
           <div className="sk-card-head"><h2 className="sk-card-title">층 {layers.length}개{canEdit ? '' : ' · 옛 형식'}</h2><span className="sk-meta" role="status">{canEdit && saveText(save)}</span></div>
           {layerList}
@@ -341,11 +350,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   </div>
   const side = <div className="review-side fx-sheet-side">
     <PlayAddonUpdate gameId={gameId} feature="effects" />
-    <Button onClick={() => setDrawing(true)}>경로 그리기</Button>
-    {drawing && <FloatingPanel id="effect-path-editor" title="경로 그리기" onClose={() => setDrawing(false)}
-      size={{ width: 690, height: Math.min(790, window.innerHeight - 80), y: 48 }}>
-      <PathEditor gameId={gameId} initialCharacter={attackerName} characters={actors} onExported={onDuplicated} />
-    </FloatingPanel>}
+    {pathEditor}
     {/* All four tabs stay mounted (as on 스킬 한 장): a name or a value being typed survives a switch. */}
     <div className="sk-tab" hidden={tab !== 'layers'}>
       <section aria-label="층" className="review-section">

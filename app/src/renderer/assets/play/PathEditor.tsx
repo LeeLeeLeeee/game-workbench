@@ -19,10 +19,11 @@ const ANCHOR_LABEL = { actorFeet: '발 아래 가운데', canvasCenter: '캔버�
 
 export const pathOption = (path: { id: string; revision: number }): string => path.id + ':' + path.revision
 
-export function usePathListing(gameId: string) {
+export function usePathListing(gameId: string, enabled = true) {
   const [listing, setListing] = useState(EMPTY)
   const [problem, setProblem] = useState('')
   useEffect(() => {
+    if (!enabled) return
     let active = true
     let request = 0
     const refresh = async () => {
@@ -40,7 +41,7 @@ export function usePathListing(gameId: string) {
       if (event.gameId === gameId && event.scope === 'effects') void refresh()
     })
     return () => { active = false; off() }
-  }, [gameId])
+  }, [enabled, gameId])
   return { listing, problem }
 }
 

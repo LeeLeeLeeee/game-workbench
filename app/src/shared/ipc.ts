@@ -181,6 +181,8 @@ export const IPC = {
   listPaths: 'wb:list-paths',
   getPath: 'wb:get-path',
   savePath: 'wb:save-path',
+  getSkillPathLink: 'wb:get-skill-path-link',
+  saveSkillPathLink: 'wb:save-skill-path-link',
   exportPathEffect: 'wb:export-path-effect'
 } as const satisfies Record<InvokeMethod, string>
 
