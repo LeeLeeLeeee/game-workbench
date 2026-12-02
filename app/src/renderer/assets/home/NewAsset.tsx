@@ -789,14 +789,14 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel =
           </ul>}
         </div> : kind !== 'map' && descriptionField}
 
-        <details className="na-sketch na-field" hidden={kind !== 'character' || batch || (draft !== null && made === null)}>
+        <details className="na-sketch na-field" open={savedSketch !== undefined} hidden={kind !== 'character' || batch || (draft !== null && made === null)}>
           <summary className="na-label">내 그림 (선택){savedSketch && sketchChange === undefined ? ' · 저장됨' : ''}</summary>
           <p className="caption">의상, 장비나 색 배치를 그리면 디자인할 때 참고합니다.</p>
           <SketchCanvas key={`${gameId}/${draft ?? ''}/${savedSketch ?? ''}`} gameId={gameId} char={made?.char ?? char}
             sha256={savedSketch} disabled={frozen || made?.job.started === true || kind !== 'character' || batch} onChange={setSketchChange} />
           <div className="na-sketch-save">
             <Button disabled={frozen || made?.job.started === true || !ASSET_NAME.test(char) || sketchChange === undefined} onClick={() => void prepareDraft()}>그림 저장</Button>
-            {made?.stale && <p className="caption" role="status">제작 기준이 바뀌었습니다. 요청을 다시 저장하세요.</p>}
+            {made?.stale && <p className="caption" role="status">제작 기준이 바뀌었습니다. ‘만들기 시작’을 눌러 요청을 다시 저장하세요.</p>}
           </div>
         </details>
 

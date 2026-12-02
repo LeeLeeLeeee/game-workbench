@@ -89,7 +89,12 @@ b.na-who { color: var(--white); }
 .na-batch td[data-bad='true'] { color: var(--pearl); }
 /* In its FloatingPanel (2026-11-17): content height, so the panel scrolls instead of squeezing it. */
 .na-preview { flex: none; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }
-.na-preview pre { white-space: pre-wrap; max-height: 320px; overflow: auto; }
+.na-preview .mk-request-preview > .panel:not(.mk-run) { flex: none; }
+.na-preview .mk-request-preview,
+.na-preview .mk-request-preview > .panel,
+.na-preview .mk-request-preview details,
+.na-preview .mk-pre { overflow: visible; }
+.na-preview .mk-pre { max-height: none; }
 @media (max-width: 1100px) { .assets-home, .new-asset { padding: var(--space-4); } }
 .na-detail { display: flex; flex-direction: column; gap: var(--space-3); }
 /* The editors in their FloatingPanel: content height (기준's .mk-criteria would shrink to the panel otherwise); the panel scrolls. */
