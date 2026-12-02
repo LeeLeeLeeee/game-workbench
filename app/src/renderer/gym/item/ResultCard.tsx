@@ -42,7 +42,7 @@ export function ResultCard({ gameId, view, selectRun, onCheck, refresh, resultNo
         )}
       </div>
 
-      {!result && view.hasJudge && <p className="gym-muted">{resultNotice ?? emptyText}</p>}
+      {!result && (resultNotice || view.hasJudge) && <p className="gym-muted">{resultNotice ?? emptyText}</p>}
       {result && (
         <div className="gym-block">
           <div className="gym-line">
@@ -70,7 +70,7 @@ export function ResultCard({ gameId, view, selectRun, onCheck, refresh, resultNo
         </div>
       )}
       {result?.failure && <FailureReport key={result.runId} gameId={gameId} failure={result.failure} expect={view.expect}
-        refresh={refresh} onCheck={onCheck} checkDisabled={view.statusLine.runDisabledReason} />}
+        refresh={refresh} onCheck={onCheck} captureDisabled={result.captureDisabled} checkDisabled={view.statusLine.runDisabledReason} />}
       {result?.graph && (
         <div className="gym-graph">
           <ValueGraph graph={result.graph} highlight={result.cited} label={`${view.name} ${result.runLabel}`} />

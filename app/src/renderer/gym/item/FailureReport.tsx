@@ -21,8 +21,8 @@ function summary(failure: GymFailure, expect: string | null): string {
   ].join('\n')
 }
 
-export function FailureReport({ gameId, failure, expect, refresh, onCheck, checkDisabled }: {
-  gameId: string; failure: GymFailure; expect: string | null; refresh: () => void; onCheck: () => void; checkDisabled: string | null
+export function FailureReport({ gameId, failure, expect, refresh, onCheck, checkDisabled, captureDisabled }: {
+  gameId: string; failure: GymFailure; expect: string | null; refresh: () => void; onCheck: () => void; checkDisabled: string | null; captureDisabled: string | null
 }) {
   const { item, runId, failedFrame, expected, actual, snapshotPath } = failure
   const keys = [...new Set([...Object.keys(expected ?? {}), ...Object.keys(actual ?? {})])]
@@ -67,11 +67,13 @@ export function FailureReport({ gameId, failure, expect, refresh, onCheck, check
     <div className="gym-line">
       <h3 className="h-card">실패 리포트</h3>
       <span className="caption">{failedFrame === null ? '실패 프레임 기록 없음' : `실패 프레임 ${failedFrame} (0부터)`}</span>
-      <Button onClick={() => void navigator.clipboard.writeText(summary(failure, expect)).then(
-        () => setCopyNote('실패 요약을 복사했습니다.'), (error: unknown) => setCopyNote(errorText(error))
-      )}>실패 요약 복사</Button>
+      <div className="gym-failure-copy">
+        <Button onClick={() => void navigator.clipboard.writeText(summary(failure, expect)).then(
+          () => setCopyNote('실패 요약을 복사했습니다.'), () => setCopyNote('복사하지 못했습니다.')
+        )}>실패 요약 복사</Button>
+        <span className="caption" role="status">{copyNote}</span>
+      </div>
     </div>
-    {copyNote && <span className="caption" role="status">{copyNote}</span>}
     {expect && <p className="caption">장면의 기대 동작 · {expect}</p>}
     <table className="gym-failure-values">
       <thead><tr><th scope="col">확인 값</th><th scope="col">기대값</th><th scope="col">실제값</th></tr></thead>
@@ -80,14 +82,25 @@ export function FailureReport({ gameId, failure, expect, refresh, onCheck, check
         <td>{Object.hasOwn(actual ?? {}, key) ? String(actual?.[key]) : '기록 없음'}</td>
       </tr>) : <tr><td>—</td><td>기록 없음</td><td>기록 없음</td></tr>}</tbody>
     </table>
-    {snapshotPath && image ? <button type="button" className="gym-snapshot" onClick={() => void window.wb.gymReadSnapshot(gameId, item, runId, true)
-      .catch((error: unknown) => setImageError(errorText(error)))}>
-      <img src={image} alt={`프레임 ${failedFrame === null ? '' : failedFrame - 1} 그림 · 파일 위치 열기`} />
-    </button> : !snapshotPath && <div className="gym-line">
-      <Button disabled={busy} onClick={() => void capture()}>{busy ? '직전 프레임 그림 만드는 중' : '직전 프레임 그림 만들기'}</Button>
-      {feedback?.next === 'check' && <Button disabled={checkDisabled !== null} disabledReason={checkDisabled} onClick={onCheck}>다시 검사</Button>}
-      {feedback?.next === 'addon' && <Button onClick={() => void window.wb.revealAddon()}>애드온 폴더 열기</Button>}
-    </div>}
+    {snapshotPath && image && <figure className="gym-snapshot">
+      <button type="button" onClick={() => void window.wb.gymReadSnapshot(gameId, item, runId, true)
+        .catch((error: unknown) => setImageError(errorText(error)))}>
+        <img src={image} alt={`프레임 ${failedFrame === null ? '' : failedFrame - 1} 그림 · 파일 위치 열기`} />
+      </button>
+      <figcaption className="caption">{failedFrame === null ? '직전 프레임' : `직전 프레임 ${failedFrame - 1}`}</figcaption>
+    </figure>}
+    {!snapshotPath && <>
+      <div className="gym-line">
+        <Button disabled={busy || captureDisabled !== null} disabledReason={captureDisabled}
+          onClick={() => void capture()}>{busy ? '직전 프레임 그림 만드는 중' : '직전 프레임 그림 만들기'}</Button>
+        {feedback?.next === 'check' && <Button disabled={checkDisabled !== null} disabledReason={checkDisabled} onClick={onCheck}>다시 검사</Button>}
+        {feedback?.next === 'addon' && <>
+          <Button onClick={() => void window.wb.revealInFinder(gameId, 'addons/gym')}>애드온 폴더 열기</Button>
+          <Button onClick={() => void window.wb.revealAddon()}>새 검사 애드온 폴더 열기</Button>
+        </>}
+      </div>
+      {captureDisabled && <p className="caption">{captureDisabled}</p>}
+    </>}
     {(feedback || imageError) && <span className="caption" role="status">{feedback?.message ?? imageError}</span>}
   </section>
 }

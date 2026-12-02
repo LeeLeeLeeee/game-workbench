@@ -37,7 +37,7 @@ function resolveGame(gameId: string): GymGame {
 export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): void {
   const gym = gymServiceFor(ctx)
   handle('listGymItems', (gameId) => gym.listGymItems(resolveGame(gameId)))
-  handle('getGymItem', (gameId, item, runId) => gym.getGymItem(resolveGame(gameId), item, runId ?? null))
+  handle('getGymItem', (gameId, item, runId, input) => gym.getGymItem(resolveGame(gameId), item, runId ?? null, input))
   handle('gymCaptureSnapshot', (gameId, item, runId) => gym.captureSnapshot(resolveGame(gameId), item, runId))
   handle('gymReadSnapshot', async (gameId, item, runId, reveal) => {
     const game = resolveGame(gameId)

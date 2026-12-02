@@ -18,18 +18,19 @@ interface Props {
   tab: GymItemTab
   setTab: (tab: GymItemTab) => void
   selectInput: (name: string) => void
+  evidence: boolean
   resultNotice: string | null
   gameId: string
   view: GymItemView
   /** Show this run in the result card; null = the default run. */
-  selectRun: (runId: string | null) => void
+  selectRun: (runId: string | null, evidence?: boolean) => void
   refresh: () => void
   /** Counts this game's gym changes (LogicGym listens once): the agent report and earlier requests read again. */
   gymRevision: number
 }
 
 /** One gym item page; Gym / Attempts / Result artboards are three states of it. */
-export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab, setTab, selectInput, resultNotice }: Props) {
+export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab, setTab, selectInput, resultNotice, evidence }: Props) {
   const [notice, setNotice] = useState<string | null>(null)
   const [saving, setSaving] = useState<number | null>(null)
   const [bugStart, setBugStart] = useState<BugMemoStart | null>(null)
@@ -77,7 +78,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab
     await act('check', async () => {
       const saved = await window.wb.gymSaveAttempt(gameId, view.name, sessionId, attempt)
       if (saved.ok && saved.failureRunId) {
-        selectRun(saved.failureRunId)
+        selectRun(saved.failureRunId, true)
         setTab('result')
       }
       return saved
@@ -194,7 +195,8 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab
         view={view}
         saving={{ attempt: saving, onSave: (s, n) => void save(s, n) }}
         actions={{
-          selectRun: (id) => { selectRun(id); setTab('result') },
+          selectInput,
+          clearResult: () => selectRun(null),
           refresh,
           onNotice: setNotice,
           onReplay: (name) => void replay(name),
@@ -205,7 +207,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab
       /> : <ConfigCard view={view} onOpenEditor={() => void openEditor()} />}
     </div>
     <div className="gym-frame-tab" hidden={tab !== 'result'} role="region" aria-label="결과 탭">
-      {view.showCards ? <ResultCard gameId={gameId} view={view} selectRun={selectRun} onCheck={checkSelectedRun} refresh={refresh} resultNotice={resultNotice} /> : <p className="caption">맵과 배치를 채우면 결과가 생김</p>}
+      {view.showCards ? <ResultCard gameId={gameId} view={view} selectRun={(id) => selectRun(id, true)} onCheck={checkSelectedRun} refresh={refresh} resultNotice={resultNotice} /> : <p className="caption">맵과 배치를 채우면 결과가 생김</p>}
     </div>
     <div className="gym-frame-tab" hidden={tab !== 'bugs'} role="region" aria-label="버그 메모 탭">
       <BugMemoPanel gameId={gameId} view={view} start={bugStart} onSelect={setBug} onReplay={(input) => void replay(input)} />
@@ -224,7 +226,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab
   return <>
     <ReviewLayout rootLabel={`${view.name} 검사 장면`} label="검사 장면 무대" wide head={head} view={viewBar} stage={stage}
       read={session ? <JudgmentRow judgment={judgment} memoRef={memoRef} compact /> : undefined}
-      side={side} foot={<LogicRequest gameId={gameId} scene={view.name} failure={view.result?.failure ?? null} bug={bug} gymRevision={gymRevision} onRequest={askFirst ? setAskState : undefined} />}
+      side={side} foot={<LogicRequest gameId={gameId} scene={view.name} failure={evidence ? view.result?.failure ?? null : null} bug={bug} gymRevision={gymRevision} onRequest={askFirst ? setAskState : undefined} />}
       notice={notice ? <p>{notice}</p> : undefined}
       overlay={configOpen ? <FloatingPanel id="gym-item-config" title="장면 구성" onClose={() => setConfigOpen(false)} size={lowRight(600, 560)}>
         <ConfigCard view={view} onOpenEditor={() => void openEditor()} />

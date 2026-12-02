@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { addFeedback, applyAttempt, attemptRunLaunch, createExperiment, getExperiment, listExperiments, saveRequest, setVerdict } from '../../src/main/gym/experiments'
 import { createEffect, createSkill, listPlayAssets, saveSkill } from '../../src/main/assets/playAssets'
 import { effectDefinition, newSkill, skillDefinition, TEMPLATES, withDelivery, type PlayBundle } from '../../src/shared/playAssets'
+import type { GymFailure } from '../../src/shared/types'
+import type { AttemptInput } from '../../src/shared/experiments'
 import { DEFAULT_DELIVERY } from '../../src/shared/arena'
 import { DEFAULT_COMBAT, DEFAULT_SCENE } from '../../src/shared/combat'
 
@@ -53,6 +55,39 @@ function result(dir: string, hitstop: number, summary: string): void {
 }
 
 describe('gym experiments', () => {
+  it('carries verified failure evidence to a retry unless a new run is selected', () => {
+    const created = createExperiment(game, { name: 'Fix jump', kind: 'logic', targetLabel: 'Jump', scene: 'coyote_time', importedFrom: null, staging: null })
+    if (!created.ok) throw new Error(created.message)
+    const run: GymFailure = {
+      game: 'Test', item: 'coyote_time', runId: 'r1', inputPath: 'gym/inputs/coyote_time-1.json',
+      resultPath: '.workbench/runs/coyote_time/r1.json', failedFrame: 101, expected: null, actual: null, snapshotPath: null
+    }
+    const dir = (attempt: string): string => join(game, 'gym/experiments', created.id, 'attempts', attempt)
+    const inputPath = (attempt: string): string => join(dir(attempt), 'input.json')
+    const input = (attempt: string): AttemptInput => JSON.parse(readFileSync(inputPath(attempt), 'utf8'))
+    const markdown = (attempt: string): string => readFileSync(join(dir(attempt), 'request.md'), 'utf8')
+    const request = { want: '점프 고치기', problem: '', keep: '' }
+    const save = (from: string | null, failure?: GymFailure) => saveRequest(game, REPO, created.id, request, from, failure)
+
+    expect(save(null, run)).toEqual({ ok: true, id: 'a1' })
+    expect(save('a1')).toEqual({ ok: true, id: 'a2' })
+    expect(input('a2').logic?.run).toEqual(run)
+    expect(markdown('a2')).toContain('## 고른 실패 실행\n- 실행 ID: r1')
+
+    const replacement = { ...run, runId: 'r2', resultPath: '.workbench/runs/coyote_time/r2.json' }
+    expect(save('a1', replacement)).toEqual({ ok: true, id: 'a3' })
+    expect(input('a3').logic?.run).toEqual(replacement)
+    expect(markdown('a3')).toContain('## 고른 실패 실행\n- 실행 ID: r2')
+
+    writeFileSync(inputPath('a1'), JSON.stringify({ ...input('a1'), request: { ...request, want: '변경' } }))
+    expect(save('a1')).toEqual({ ok: true, id: 'a4' })
+    expect(save('a4')).toEqual({ ok: true, id: 'a5' })
+    for (const id of ['a4', 'a5']) {
+      expect(input(id).logic).not.toHaveProperty('run')
+      expect(markdown(id)).not.toContain('고른 실패 실행')
+    }
+  })
+
   // V3 (audit-r2 60): a v2 skill's file keeps only hitboxes; the screens read the one-box preview, which a raw input
   // bundle lacked, so the diff of an experiment whose skill was deleted stopped the whole screen.
   it('reads an attempt input and the start of a v2 skill with its preview box derived, as results are', () => {

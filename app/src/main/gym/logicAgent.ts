@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
+import { RUN_ERROR_CAPTURE_REASON } from '../../shared/gymStatus'
 import type { GymFrameCapture, LogicAgentReport, LogicAgentRun } from '../../shared/gymAgent'
 import { writeJsonAtomic } from '../workbench'
 import { sha256 } from './arenaRuntime'
@@ -39,7 +40,8 @@ export async function captureLogicRun(game: GymGame, item: string, runId: string
   if (!validItemName(item) || !safeRunId(runId)) return missing('장면 이름과 실행 ID를 확인하세요.')
   const meta = (await listRunMetas(game.path, item)).find((row) => row.runId === runId)
   const original = meta && await readRunResult(game.path, item, runId)
-  if (!meta || meta.item !== item || original?.item !== item || meta.outcome === 'error') return missing('다시 돌릴 수 있는 실행 결과가 없습니다.')
+  if (!meta || meta.item !== item || original?.item !== item) return missing('다시 돌릴 수 있는 실행 결과가 없습니다.')
+  if (meta.outcome === 'error') return missing(RUN_ERROR_CAPTURE_REASON)
   if (snapshot) {
     if (meta.outcome !== 'fail' || original.verdict !== 'fail') return missing('실패한 실행의 그림을 만들 수 있습니다.')
     const frame = original.failedFrame ?? original.judgeFrame ?? meta.judgeFrame
@@ -54,7 +56,7 @@ export async function captureLogicRun(game: GymGame, item: string, runId: string
     const addon = await readFile(join(game.path, 'addons/gym/gym.gd'), 'utf8').catch(() => '')
     const version = snapshot ? (await readAddonInfo(game.path)).version : null
     if (!addon.includes('"gym-capture"') || (snapshot && (!version || /^0\.[01]\./.test(version)))) {
-      return missing('애드온 폴더를 열어 게임의 addons/gym을 새 버전으로 교체한 뒤 다시 검사하세요.', 'addon')
+      return missing('앱 저장소의 godot/addons/gym이 새 검사 애드온입니다. 게임의 addons/gym을 교체한 뒤 다시 검사하세요.', 'addon')
     }
     if (snapshot && !codeSha256) return missing('이 실행에는 코드 기록이 없습니다. 다시 검사하세요.', 'check')
     const readInput = () => inputName ? getInput(game.path, item, inputName) : Promise.resolve(null)

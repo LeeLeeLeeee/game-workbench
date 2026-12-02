@@ -241,6 +241,8 @@ export function reasonShort(run: RunFacts): RichText {
   ]
 }
 
+export const RUN_ERROR_CAPTURE_REASON = '이 실행은 오류로 멈춰 직전 프레임 그림을 만들 수 없습니다.'
+
 // ───────────────────────── Gym statuses (spec §6, redesign) ─────────────────────────
 
 const OUTCOME_RANK: Record<RunOutcome, number> = { error: 5, fail: 4, not_triggered: 3, pass_with_warnings: 2, pass: 1, no_judge: 0 }

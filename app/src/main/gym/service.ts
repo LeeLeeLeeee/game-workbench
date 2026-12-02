@@ -226,10 +226,10 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
       return { addonPresent: (await readAddonInfo(game.path)).present, items, runAll }
     },
 
-    async getGymItem(game: GymGame, item: string, runId: string | null): Promise<GymItemView | null> {
+    async getGymItem(game: GymGame, item: string, runId: string | null, input?: string | null): Promise<GymItemView | null> {
       const data = await loadItemData(game.path, item)
       if (!data) return null
-      return gymItemView(game.path, game.name, data, live(game.id, item), runId)
+      return gymItemView(game.path, game.name, data, live(game.id, item), runId, input)
     },
 
     async play(game: GymGame, item: string): Promise<ActionResult> {

@@ -250,7 +250,8 @@ export async function readRunResult(game: string, item: string, runId: string): 
 
 /** The same facts go to the screen, clipboard, and experiment. */
 export async function failedRunFacts(game: string, gameName: string, meta: RunMeta, result: RunResult | null): Promise<GymFailure | null> {
-  if (meta.outcome !== 'fail' || (result && result.verdict !== 'fail')) return null
+  if (meta.outcome !== 'fail' && meta.outcome !== 'error') return null
+  if (result ? result.verdict !== 'fail' : meta.outcome !== 'fail') return null
   const snapshotPath = result?.snapshotPath ?? null
   const oldValues = result?.reason?.values
   const actual: GymActual | null = result?.actual ?? (isRecord(oldValues)

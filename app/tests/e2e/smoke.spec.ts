@@ -167,7 +167,9 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
   await expect(item.getByRole('region', { name: '실패 리포트' })).toBeVisible({ timeout: 60_000 })
   const report = item.getByRole('region', { name: '실패 리포트' })
   await report.getByRole('button', { name: '직전 프레임 그림 만들기' }).click()
-  await expect(report.getByRole('button', { name: '애드온 폴더 열기' })).toBeVisible()
+  await expect(report.getByRole('button', { name: '애드온 폴더 열기', exact: true })).toBeVisible()
+  await expect(report.getByRole('button', { name: '새 검사 애드온 폴더 열기', exact: true })).toBeVisible()
+  await expect(report.getByText(/앱 저장소의 godot\/addons\/gym/)).toBeVisible()
   await expect(report.getByText('기록 없음', { exact: true })).toBeVisible()
   // The reproduced failure opens 결과 and supplies the default request.
   const head = item.locator('.screen-head')

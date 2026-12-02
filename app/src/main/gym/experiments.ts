@@ -209,9 +209,10 @@ function readAttempt(game: string, repo: string, experiment: ExperimentFile, rec
     const value = readJson(join(dir, 'input.json'))
     if (value === undefined) inputProblem = 'input.json이 없습니다.'
     else {
-      input = value as AttemptInput // written by the app; the hash below proves it was not edited
-      const { inputHash, ...rest } = input
-      if (sha(inputHashSource(rest)) !== inputHash) { inputProblem = 'input.json이 저장 뒤 바뀌어 이 시도를 재현할 수 없습니다.'; input = null }
+      const stored = value as AttemptInput
+      const { inputHash, ...rest } = stored
+      if (sha(inputHashSource(rest)) !== inputHash) inputProblem = 'input.json이 저장 뒤 바뀌어 이 시도를 재현할 수 없습니다.'
+      else input = stored
     }
   } catch (error) { inputProblem = `input.json을 읽을 수 없습니다: ${error instanceof Error ? error.message : String(error)}` }
   let agent: AgentStatus | null = null
@@ -340,6 +341,7 @@ export function saveRequest(game: string, repo: string, id: string, request: Exp
     const base = from ? experiment.attempts.find((record) => record.id === from) : undefined
     if (from && !base) return { ok: false, message: `시도 ${from}이 없습니다.` }
     const baseView = base ? readAttempt(game, repo, experiment, base) : null
+    const failure = run ?? baseView?.input?.logic?.run
     let staging = experiment.start.staging
     if (staging && baseView?.input?.staging) {
       const bundle = baseView.result?.bundle ?? baseView.input.staging.bundle
@@ -352,7 +354,7 @@ export function saveRequest(game: string, repo: string, id: string, request: Exp
     realDir(game, join(experimentDir(game, id), 'attempts'))
     mkdirSync(dir)
     const body: Omit<AttemptInput, 'inputHash'> = { version: 1, experiment: id, attempt, kind: experiment.kind, request, feedback: base?.feedback ?? [], base: base?.id ?? null,
-      staging, logic: experiment.start.logic ? { ...experiment.start.logic, ...(run ? { run } : {}), files: experiment.start.logic.files.flatMap((ref) => fileRef(game, ref.path) ?? []) } : null }
+      staging, logic: experiment.start.logic ? { ...experiment.start.logic, ...(failure ? { run: failure } : {}), files: experiment.start.logic.files.flatMap((ref) => fileRef(game, ref.path) ?? []) } : null }
     const input: AttemptInput = { ...body, inputHash: sha(inputHashSource(body)) }
     writeJsonAtomic(join(dir, 'request.json'), { version: 1, experiment: id, attempt, request, from: input.base, createdAt: now() })
     writeJsonAtomic(join(dir, 'input.json'), input)

@@ -18,6 +18,8 @@
   padding: 0 12px;
 }
 
+.gym-runall-summary > span { display: inline-block; white-space: pre; }
+
 .gym-list-row {
   width: 100%;
 }
@@ -524,5 +526,8 @@ button.gym-history-row {
 .gym-failure-values { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; font-size: 13px; }
 .gym-failure-values :is(th, td) { padding: 6px 8px; overflow-wrap: anywhere; border-bottom: 1px solid var(--graphite); }
 .gym-failure-values th[scope="row"] { font-weight: 500; }
-.gym-snapshot { display: block; width: fit-content; max-width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.gym-failure-copy { display: flex; align-items: center; gap: 8px; }
+.gym-failure-copy [role="status"] { width: 132px; white-space: nowrap; }
+.gym-snapshot { display: flex; align-items: flex-start; gap: 12px; margin: 0; }
+.gym-snapshot button { display: block; max-width: 50%; padding: 0; border: 0; background: none; cursor: pointer; }
 .gym-snapshot img { display: block; max-width: 100%; height: auto; }

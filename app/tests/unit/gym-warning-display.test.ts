@@ -65,7 +65,7 @@ it('shows a warned agent run in the review count with its diagnostic counts', ()
 
 it('shows diagnostic counts beside the saved run result', () => {
   const result: GymItemView['result'] = {
-    runId: 'r1', failure: null, badge: { text: label, tier: 'review' }, extraBadges: [], source: [], reason: [], hasLog: true, logCounts,
+    runId: 'r1', failure: null, captureDisabled: null, badge: { text: label, tier: 'review' }, extraBadges: [], source: [], reason: [], hasLog: true, logCounts,
     judgeLabel: null, stoppedNote: null, runLabel: '', cited: [], graph: null
   }
   const resultView = { ...view, result }

@@ -14,7 +14,8 @@ interface InputCardProps {
   /** The 판단 row inside the card; 로직 검사's frame (Logic-Scene, V4) has it in its 읽는 줄 instead. */
   judgment?: { state: JudgmentState; memoRef: RefObject<HTMLInputElement | null> }
   actions: {
-    selectRun: (runId: string | null) => void
+    selectInput: (name: string) => void
+    clearResult: () => void
     refresh: () => void
     onNotice: (message: string | null) => void
     onReplay: (inputName: string) => void
@@ -28,7 +29,7 @@ interface InputCardProps {
 export function InputCard({ gameId, view, saving: savingGroup, judgment: judged, actions, opened: openedGroup, cardRef }: InputCardProps) {
   const { attempt: saving, onSave } = savingGroup
   const judgmentRow = judged ? <JudgmentRow judgment={judged.state} memoRef={judged.memoRef} /> : null
-  const { selectRun, refresh, onNotice, onReplay, onBug } = actions
+  const { selectInput, clearResult, refresh, onNotice, onReplay, onBug } = actions
   const { name: opened, set: setOpened } = openedGroup
   const { session, savedInputs } = view
 
@@ -56,7 +57,7 @@ export function InputCard({ gameId, view, saving: savingGroup, judgment: judged,
       return
     }
     if (name === opened) setOpened(null)
-    selectRun(null)
+    clearResult()
     refresh()
   }
 
@@ -81,7 +82,7 @@ export function InputCard({ gameId, view, saving: savingGroup, judgment: judged,
                 aria-expanded={opened === row.name}
                 onClick={() => {
                   setOpened(opened === row.name ? null : row.name)
-                  selectRun(row.latestRunId)
+                  if (opened !== row.name) selectInput(row.name)
                 }}
               >
                 <span className="gym-input-name">{row.name}</span>
@@ -114,7 +115,7 @@ export function InputCard({ gameId, view, saving: savingGroup, judgment: judged,
         ))}
         {opened && <InputTable key={opened} gameId={gameId} item={view.name} name={opened} onFork={(name) => {
           setOpened(name)
-          selectRun(null)
+          selectInput(name)
           refresh()
         }} />}
       </div>

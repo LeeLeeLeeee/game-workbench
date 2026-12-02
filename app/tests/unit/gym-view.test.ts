@@ -173,7 +173,7 @@ describe('item page', () => {
     expect(v.statusLine.sentence).toBe('실패를 재현했습니다. 화면 머리의 ‘에이전트에게 맡기기’로 맡기고, 결과가 오면 R로 다시 검사합니다.')
     expect(v.statusLine.primary).toBe('run')
     expect(v.result?.runId).toBe('r2')
-    expect(v.result?.judgeLabel).toBe('판정 프레임 101')
+    expect(v.result?.judgeLabel).toBe('판정 프레임 101 (0부터)')
     expect(v.result?.source.map((p) => p.text).join('')).toBe('coyote_time-1 · 14:05 저장할 때 확인')
     expect(v.result?.runLabel).toBe('14:05 저장할 때 확인')
     expect(v.result?.cited).toEqual(['velocity_y'])

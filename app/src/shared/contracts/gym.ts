@@ -275,7 +275,7 @@ export interface GymResultView {
   badge: BadgeView
   /** Extra badges after the result badge, e.g. REVIEW `맵 바뀜`. */
   extraBadges: BadgeView[]
-  /** `판정 프레임 101`; null when none. */
+  /** `판정 프레임 101 (0부터)`; null when none. */
   judgeLabel: string | null
   /** Reason sentence (reasonSentence); for errors the mono error line. */
   reason: RichText
@@ -292,6 +292,7 @@ export interface GymResultView {
   logCounts?: RunLogCounts
   graph: GraphView | null
   failure: GymFailure | null
+  captureDisabled: string | null
 }
 
 export type GymHistoryKind = 'auto' | 'save_check' | 'play'

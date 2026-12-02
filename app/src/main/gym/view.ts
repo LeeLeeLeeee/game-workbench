@@ -11,6 +11,7 @@ import {
   reasonSentence,
   reproBadge,
   runBadge,
+  RUN_ERROR_CAPTURE_REASON,
   type AttemptFacts,
   type GymItemFacts,
   type PlaySessionFacts,
@@ -322,12 +323,12 @@ function savedInputRow(input: GymInput, f: SavedInputFacts, sessions: SessionOnD
 }
 
 /**
- * Requested run, else the latest run of the first saved input that does not pass, else the newest latest run of a
+ * Requested run or input, else the latest run of the first saved input that does not pass, else the newest latest run of a
  * current input (no-input items: the newest no-input run), else the newest run. Deleted inputs' runs stay on disk.
  */
-export function pickShownRun(data: ItemData, bundle: ItemFactsBundle, runId: string | null): RunMeta | null {
-  const requested = runId ? data.metas.find((m) => m.runId === runId) : undefined
-  if (requested) return requested
+function pickShownRun(data: ItemData, bundle: ItemFactsBundle, runId: string | null, input?: string | null): RunMeta | null {
+  if (runId !== null) return data.metas.find((m) => m.runId === runId) ?? null
+  if (input !== undefined) return data.metas.find((m) => m.input === input) ?? null
   if (!data.def.usesInput) return data.metas.find((m) => m.input === null) ?? data.metas[0] ?? null
   const latest = bundle.inputs.flatMap((i) => (i.facts.latest ? [i.facts.latest.runId] : []))
   const failing = bundle.inputs.find((i) => i.facts.latest && !didRunPass(i.facts.latest.outcome))?.facts.latest?.runId
@@ -339,6 +340,7 @@ async function resultView(gamePath: string, gameName: string, data: ItemData, me
   const facts = await runFacts(meta, load)
   const result = await load(meta.runId)
   const input = meta.input ? data.inputs.find((i) => i.name === meta.input) : undefined
+  const judgeFrame = meta.judgeFrame ?? (meta.outcome === 'error' && result?.item === meta.item ? result.judgeFrame : null)
   const stoppedAt = meta.error?.frame ?? null
   const runLabel = `${formatTime(meta.at)} ${kindLabel(meta.kind)}`
   // reasonSentence cites reason.values for pass / fail only.
@@ -349,7 +351,8 @@ async function resultView(gamePath: string, gameName: string, data: ItemData, me
     failure: result?.item === meta.item ? await failedRunFacts(gamePath, gameName, meta, result) : null,
     badge: runBadge(meta.outcome),
     extraBadges: input && input.fingerprint !== meta.fingerprint ? [mapChangedBadge()] : [],
-    judgeLabel: meta.judgeFrame !== null ? `판정 프레임 ${meta.judgeFrame}` : null,
+    judgeLabel: judgeFrame !== null ? `판정 프레임 ${judgeFrame} (0부터)` : null,
+    captureDisabled: meta.outcome === 'error' ? RUN_ERROR_CAPTURE_REASON : null,
     reason: reasonSentence(facts),
     stoppedNote: stoppedAt !== null ? `프레임 ${stoppedAt}에서 멈췄습니다.` : null,
     source: [meta.input ? mono(meta.input) : { text: '입력 없음' }, { text: ` · ${runLabel}` }],
@@ -537,13 +540,14 @@ export async function gymItemView(
   gameName: string,
   data: ItemData,
   live: ItemLive,
-  runId: string | null
+  runId: string | null,
+  input?: string | null
 ): Promise<GymItemView> {
   const { def } = data
   const load = resultLoader(gamePath, def.name)
   const bundle = await itemFacts(data, live, load)
   const statusLine = withWindowRule(gymStatusLine(bundle.facts), live)
-  const shown = pickShownRun(data, bundle, runId)
+  const shown = pickShownRun(data, bundle, runId, input)
   const history = historyRows(data)
   const mapName = def.mapPath ? sceneName(def.mapPath) : null
   return {

@@ -222,10 +222,10 @@ export interface MakerApi {
 
 export interface GymApi {
   listGymItems(gameId: string): Promise<GymListView>
-  /** runId selects which run the result card shows (saved input row / history row click). */
   gymCaptureSnapshot(gameId: string, item: string, runId: string): Promise<import('./gym').GymSnapshotResult>
   gymReadSnapshot(gameId: string, item: string, runId: string, reveal?: boolean): Promise<string | null>
-  getGymItem(gameId: string, item: string, runId?: string | null): Promise<GymItemView | null>
+  /** Show a specific run or the latest run for an input (null for no-input scenes). Omit both to use the scene default. */
+  getGymItem(gameId: string, item: string, runId?: string | null, input?: string | null): Promise<GymItemView | null>
   /** Opens the windowed play session; resolves once Godot started. onGymPlayEnded fires when it closes. */
   gymPlay(gameId: string, item: string): Promise<ActionResult>
   /** Saves an attempt as gym/inputs/<item>-<n>.json, then runs it headless twice (저장할 때 확인). Resolves when both runs finished. */
