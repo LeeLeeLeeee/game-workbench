@@ -265,3 +265,4 @@
 - 11:59 P2b astra 닫는 확인: 새 P1 1(도구 오류 뒤 재시도가 손수정 전 사본)·새 P2 2·이전부터 hold 손수정 손실 → codex-b-2(세 번째 판, 고친 뒤 리드가 닫음). P2b 실제 확인(claude-a) 3/3, 헷갈림 3, 다듬기 4 → codex-b-2.
 - 12:10 P2b 세 번째 판 고침 b9aded2e, 리드가 diff로 닫음(W12-P2b-close2.md). Phase 2 + main test:all 도는 중.
 - 12:29 Phase 2(b9aded2e) + main test:all: 단위 2360/0/5, Godot 9, E2E 271, Python 1000, 종료 0. main 병합. Phase 2 닫음. Phase 3 구현 중(codex-b-2).
+- 12:50 Phase 3(codex-b-2 49485ca6) astra 리뷰 P1 1(바뀐 작업 PNG를 이전 검사 결과로 확정)·P2 4·P3 1 → codex-b-2. 실제 확인(claude-a) 진행 중.
