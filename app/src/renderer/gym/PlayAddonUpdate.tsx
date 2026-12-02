@@ -4,17 +4,21 @@ import { errorText } from '../input'
 import { Button } from '../ui'
 
 /** The game's add-on against the app's, read again when the window gets focus or the game's gym files change. */
-export function usePlayAddon(gameId: string, onError?: (message: string) => void) {
+export function usePlayAddon(gameId: string | null, onError?: (message: string) => void) {
   const [state, setState] = useState<PlayAddonState | null>(null)
   useEffect(() => {
-    let active = true
-    const read = (): void => void window.wb.playAddon(gameId).then(
-      (next) => { if (active) setState(next) },
-      (error) => { if (active) onError?.(errorText(error)) })
+    if (gameId === null) return
+    let serial = 0
+    const read = (): void => {
+      const request = ++serial
+      void window.wb.playAddon(gameId).then(
+        (next) => { if (serial === request) setState(next) },
+        (error) => { if (serial === request) onError?.(errorText(error)) })
+    }
     read()
     window.addEventListener('focus', read)
     const off = window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'gym') read() })
-    return () => { active = false; off(); window.removeEventListener('focus', read) }
+    return () => { serial++; off(); window.removeEventListener('focus', read) }
   }, [gameId])
   return [state, setState] as const
 }
@@ -36,13 +40,22 @@ function oldNote(old: string[]): string {
   return subject ? `${subject} 게임에서 쓰려면 새 실행 애드온이 필요합니다.` : '옛 파일이 있으면 게임이 앱의 지금 애드온과 다르게 돌 수 있습니다.'
 }
 
+function outsideNote(state: PlayAddonState | null): string {
+  if (!state || state.outsideFloor) return ''
+  return state.installed
+    ? '실행 애드온이 옛 판이라 쿼터뷰 방 밖 바닥이 앱과 게임에서 다르게 보일 수 있습니다.'
+    : '실행 애드온을 넣으면 쿼터뷰 방 밖 바닥이 게임에서도 앱과 같은 방식으로 보입니다.'
+}
+
 /** Feature editors offer an update when the game lacks the add-on file their feature needs. */
-export function PlayAddonUpdate({ gameId, feature, install = !!feature, onUpdated }: {
-  gameId: string; feature?: keyof typeof featureAddons; install?: boolean; onUpdated?: (note: string, state: PlayAddonState) => void
+export function PlayAddonUpdate({ gameId, feature, outside = false, install = !!feature, featureOnly = false, addon, onUpdated }: {
+  gameId: string; feature?: keyof typeof featureAddons; outside?: boolean; install?: boolean; featureOnly?: boolean
+  addon?: ReturnType<typeof usePlayAddon>; onUpdated?: (note: string, state: PlayAddonState) => void
 }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  const [state, setState] = usePlayAddon(gameId, setMessage)
+  const observed = usePlayAddon(addon ? null : gameId, setMessage)
+  const [state, setState] = addon ?? observed
 
   async function update(): Promise<void> {
     if (!state) return
@@ -88,15 +101,19 @@ export function PlayAddonUpdate({ gameId, feature, install = !!feature, onUpdate
     </div>
   }
   const needed = feature ? featureAddons[feature] : undefined
-  if (!state?.old.length || (!state.installed && !install) || (needed && !state.old.includes(needed.file))) {
+  const outsideWarning = outside ? outsideNote(state) : ''
+  if (!state || (!state.installed && !install) ||
+      (!outsideWarning && (!state.old.length || (needed && !state.old.includes(needed.file)) || (featureOnly && !needed)))) {
     return <>
       {message && <p role="status" className="caption gym-play-reason">{message}</p>}
-      {!message && !needed && state?.backup && <p className="caption gym-play-reason">{addonBackupNote(state.backup)}</p>}
+      {outsideWarning && <p className="caption gym-play-reason">{outsideWarning}</p>}
+      {!message && !needed && !addon && state?.backup && <p className="caption gym-play-reason">{addonBackupNote(state.backup)}</p>}
     </>
   }
   return <div className="play-addon-update">
     <p className="caption gym-play-reason">
       {state.installed ? `애드온이 옛 판입니다: ${state.old.join(', ')}\n${oldNote(state.old)}` : '게임에 실행 애드온이 없습니다.'}
+      {outsideWarning && `\n${outsideWarning}`}
       {!state.installed && needed && ` ${needed.subject} 게임에서 쓰려면 실행 애드온이 필요합니다.`}
       {state.edited.length > 0 && `\n게임에서 고친 파일 ${state.edited.join(', ')}도 앱 것으로 덮습니다.`}
       {state.installed && '\n바꾸기 전 애드온은 게임 안 .workbench/addon-backups 폴더에 통째로 남깁니다.'}

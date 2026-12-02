@@ -151,6 +151,11 @@ export function mapCanvas(s: Pick<MapSettings, 'size' | 'view' | 'tileSize'>): P
   const h = mapTileHeight(s)
   return s.view === 'quarter' ? [Math.ceil((cols + rows) * s.tileSize / 2), Math.ceil((cols + rows) * h / 2)] : [cols * s.tileSize, rows * h]
 }
+
+export function roomDimensionLabel(map: Parameters<typeof mapCanvas>[0]): string {
+  const [width, height] = mapCanvas(map)
+  return `${map.size.join('×')}칸 / ${width}×${height}px`
+}
 /** Top-left of the tile's bounding box; quarter view uses the same diamond as tilesets. */
 export const mapCellPosition = (s: Pick<MapSettings, 'size' | 'tileSize' | 'view'>, x: number, y: number): Point => s.view === 'quarter' ? [Math.round((x - y + s.size[1] - 1) * s.tileSize / 2), Math.round((x + y) * mapTileHeight(s) / 2)] : [x * s.tileSize, y * s.tileSize]
 export function mapCellAt(s: Pick<MapSettings, 'size' | 'tileSize' | 'view'>, px: number, py: number): Point | null {

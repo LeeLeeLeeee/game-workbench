@@ -9,7 +9,7 @@ import { handle, type MainContext } from '../context'
 import type { RoomPublishResult } from '../../shared/contracts/maker'
 import { addonProblem } from '../gym/playAddon'
 import { readMapCompatibility } from './mapCompatibility'
-import { createRoom, importRoomPicture, keepRoomDraft, makeRoomScene, publishRoom, saveRoom, viewRoom } from './roomEditor'
+import { acknowledgeRoomResize, createRoom, importRoomPicture, keepRoomDraft, makeRoomScene, publishRoom, saveRoom, viewRoom } from './roomEditor'
 
 async function legacyPaintReader() {
   const repo = dirname(app.getAppPath())
@@ -57,6 +57,7 @@ export function registerRoomIpc(ctx: MainContext): void {
   })
   handle('makerRoomScene', (gameId, room, revision) =>
     makeRoomScene(getGame(gameId).path, room, revision, join(dirname(app.getAppPath()), 'godot/addons/workbench_play')))
+  handle('makerRoomAcknowledgeResize', (gameId, room, id) => acknowledgeRoomResize(getGame(gameId).path, room, id))
   handle('makerRoomPublish', async (gameId, room, revision, approval, afterAddonUpdate): Promise<RoomPublishResult> => {
     // Right after the add-on was replaced, every add-on file is checked again, not only map.gd (astra review 2, item 8).
     const addon = join(dirname(app.getAppPath()), 'godot/addons/workbench_play')

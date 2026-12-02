@@ -84,12 +84,23 @@ function drawOutsideCopies(image: RoomImage, ground: RoomImage, map: RoomShape, 
  * `stage` is drawn over them with its shadows. The rectangle is in room pixels, by default the ground's own.
  */
 export function roomOutsideFloor(stage: RoomImage, map: RoomShape, ground: RoomImage = stage,
-  left = 0, top = 0, width = stage.width, height = stage.height, modern = false): RoomImage {
+  left = 0, top = 0, width = stage.width, height = stage.height, modern = false, exteriorOpacity = 1, interiorOpacity = 1): RoomImage {
   if (map.view !== 'quarter') return stage
   const cells = modern && map.tileSize % 4 === 0 ? outsideCells(map) : []
   const image = roomImage(width, height)
   if (cells.length) drawOutsideGround(image, ground, map, cells, left, top)
   drawOutsideCopies(image, ground, map, left, top, cells.length > 0)
+  if (exteriorOpacity !== 1 || interiorOpacity !== 1) {
+    const [columns, rows] = map.size
+    const tile = map.tileSize
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const px = left + x, py = top + y
+      const u = 2 * px + 4 * py + 3 - rows * tile, v = 4 * py - 2 * px + 1 + rows * tile
+      const inside = u >= 0 && v >= 0 && u < 2 * tile * columns && v < 2 * tile * rows
+      const alpha = (y * width + x) * 4 + 3
+      image.data[alpha] = Math.round(image.data[alpha] * (inside ? interiorOpacity : exteriorOpacity))
+    }
+  }
   compositeRoomImage(image, stage, -left, -top)
   return image
 }
@@ -143,15 +154,31 @@ export function lightRoomImage(image: RoomImage, left: number, top: number, ligh
   return out
 }
 
-/** A sprite drawn `width` × `height` on the stage, scaled with nearest pixels like roomPreview, then lit per screen pixel. */
-export function lightRoomSprite(image: RoomImage, x: number, y: number, width: number, height: number, lights: readonly RoomLight[], brightness = 100): RoomImage {
-  if (image.width === width && image.height === height) return lightRoomImage(image, x, y, lights, brightness)
+/** Blend the cached lighting with the original pixels. The two images have identical alpha. */
+export function mixRoomLight(image: RoomImage, lit: RoomImage, opacity: number): RoomImage {
+  if (image === lit || opacity === 0) return image
+  if (opacity === 1) return lit
+  const data = image.data.slice()
+  for (let i = 0; i < data.length; i += 4) {
+    if (!data[i + 3]) continue
+    for (let c = 0; c < 3; c++) data[i + c] = Math.round(data[i + c] + (lit.data[i + c] - data[i + c]) * opacity)
+  }
+  return { ...image, data }
+}
+
+/** Scale with nearest pixels to the sprite's game size before applying per-pixel lighting. */
+export function scaleRoomSprite(image: RoomImage, width: number, height: number): RoomImage {
+  if (image.width === width && image.height === height) return image
   const scaled = roomImage(width, height)
   for (let dy = 0; dy < height; dy++) for (let dx = 0; dx < width; dx++) {
     const i = (Math.floor((dy + 0.5) * image.height / height) * image.width + Math.floor((dx + 0.5) * image.width / width)) * 4
     scaled.data.set(image.data.subarray(i, i + 4), (dy * width + dx) * 4)
   }
-  return lightRoomImage(scaled, x, y, lights, brightness)
+  return scaled
+}
+
+export function lightRoomSprite(image: RoomImage, x: number, y: number, width: number, height: number, lights: readonly RoomLight[], brightness = 100): RoomImage {
+  return lightRoomImage(scaleRoomSprite(image, width, height), x, y, lights, brightness)
 }
 
 type PreviewSprite = LitSprite & { height: number; prop: { image: RoomImage; light?: PropLight } }

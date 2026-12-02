@@ -1,0 +1,67 @@
+const groups = [
+  { label: '그림', layers: [
+    ['ground', '지형 바닥'], ['outside', '방 밖 바닥'], ['back', '방 그림 뒤'], ['wall', '벽'],
+    ['prop', '프롭'], ['actor', '캐릭터'], ['exit', '출구'], ['height', '높은 바닥·계단'], ['front', '방 그림 앞']
+  ] },
+  { label: '조명', layers: [['light', '조명 미리보기']] },
+  { label: '안내선', layers: [
+    ['pass', '통행 기호와 닫힌 경계'], ['hatch', '갈 수 없는 칸'],
+    ['feet', '발밑 점', true], ['collision', '충돌', true], ['viewport', '게임 화면', true]
+  ] }
+] as const
+
+export type RoomLayer = typeof groups[number]['layers'][number][0]
+export type RoomLayersState = Record<RoomLayer, { visible: boolean; opacity: number }>
+
+const quarterLayers = new Set<RoomLayer>(['outside', 'wall', 'light', 'hatch', 'height'])
+
+export function defaultRoomLayers(pass: boolean): RoomLayersState {
+  const shown = { visible: true, opacity: 100 }
+  const hidden = { visible: false, opacity: 100 }
+  return {
+    ground: shown, outside: shown, back: shown, wall: shown, prop: shown, actor: shown, exit: shown,
+    height: shown, front: shown, light: shown, hatch: shown, pass: pass ? shown : hidden,
+    feet: hidden, collision: hidden, viewport: hidden
+  }
+}
+
+export function RoomLayers({ layers, onChange, quarter, hasHeight, baked }: {
+  layers: RoomLayersState; onChange: (layers: RoomLayersState) => void; quarter: boolean; hasHeight: boolean; baked: boolean
+}) {
+  const shownGroups = groups.map(({ label, layers }) => ({
+    label, rows: layers.filter(([id]) =>
+      (quarter || !quarterLayers.has(id)) && (hasHeight || id !== 'height'))
+  })).filter(({ rows }) => rows.length > 0)
+  const isLocked = (label: string, id: RoomLayer) => baked && (label !== '안내선' || id === 'hatch' || id === 'feet' || id === 'collision')
+  const hidden = shownGroups.reduce((count, { label, rows }) => count +
+    rows.filter(([id]) => !isLocked(label, id) && (!layers[id].visible || layers[id].opacity === 0)).length, 0)
+  return <details className="room-layers">
+    <summary>레이어{hidden > 0 && ` · ${hidden}개 숨김`}</summary>
+    <div className="room-layer-list">
+      {baked && <p className="caption">잠긴 레이어는 등록된 방 그림에 합쳐져 있습니다.</p>}
+      {shownGroups.map(({ label, rows }) => <fieldset key={label}>
+        <legend>{label}</legend>
+        {rows.map(([id, name, toggleOnly]) => {
+          const { visible, opacity } = layers[id]
+          const disabled = isLocked(label, id)
+          return <div className="room-layer" key={id}>
+            <button type="button" aria-label={name} aria-pressed={visible} disabled={disabled}
+              onClick={() => onChange({ ...layers, [id]: { visible: !visible, opacity } })}>
+              <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor">
+                <path d="M1.5 10S4.5 4.5 10 4.5s8.5 5.5 8.5 5.5-3 5.5-8.5 5.5S1.5 10 1.5 10Z" />
+                <circle cx="10" cy="10" r="2.5" />
+                {!visible && <path d="m3 3 14 14" strokeWidth="2" />}
+              </svg>
+              {name}
+            </button>
+            {!toggleOnly && <label>
+              <input type="range" min="0" max="100" aria-label={`${name} 불투명도`} disabled={disabled || !visible}
+                value={opacity} onChange={(event) => onChange({ ...layers, [id]: { visible, opacity: event.currentTarget.valueAsNumber } })} />
+              <span>{opacity}%</span>
+            </label>}
+          </div>
+        })}
+      </fieldset>)}
+    </div>
+  </details>
+}

@@ -3,7 +3,7 @@ import { roomHeightImages } from './heightImage'
 import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2, type EditableMap } from './map'
 import type { CollisionBox, PropLight } from './prop'
 import type { Point } from './projection'
-import type { RoomResizeChange } from './roomResize'
+import type { RoomResizeChange, RoomResizeReceipt } from './roomResize'
 import { compositeRoomImage, roomImage, type RegisteredRoomGround, type RoomImage, type RoomTiles } from './roomGround'
 import { heightLevel, withoutMapHeight } from './roomHeight'
 import { shadeRoomGround } from './shadow'
@@ -82,6 +82,7 @@ export interface RoomSnapshot {
   viewport: Point
   warnings: string[]
   drafts: string[]
+  resizeHistory?: RoomResizeReceipt[]
   recovery?: { draft: string; conflicts: RoomConflict[] }
   recoveryArchive?: string
   originalPreview: string | null
@@ -225,10 +226,12 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
   return placed.sort((a, b) => a.layer - b.layer || (side ? 0 : a.sortY - b.sortY) || a.order - b.order)
 }
 
-function hatchUnreachableFloor(ground: RoomImage, map: RoomPlacement, cells: readonly Point[]): RoomImage {
-  if (map.view !== 'quarter' || !cells.length) return ground
+function hatchUnreachableFloor(ground: RoomImage, map: RoomPlacement, cells: readonly Point[], opacity: number): RoomImage {
+  if (map.view !== 'quarter' || !cells.length || opacity === 0) return ground
   const data = ground.data.slice()
   const w = map.tileSize, h = mapTileHeight(map)
+  const blend = 0.8 * opacity
+  const base = opacity === 1 ? 0.2 : 1 - blend
   const light = [255, 224, 132], dark = [32, 23, 45]
   for (const cell of cells) {
     const [left, top] = mapCellPosition(map, ...cell)
@@ -238,16 +241,16 @@ function hatchUnreachableFloor(ground: RoomImage, map: RoomPlacement, cells: rea
       const i = (y * ground.width + x) * 4
       if (!data[i + 3]) continue
       const color = stripe === 0 ? dark : light
-      for (let c = 0; c < 3; c++) data[i + c] = Math.round(data[i + c] * 0.2 + color[c] * 0.8)
+      for (let c = 0; c < 3; c++) data[i + c] = Math.round(data[i + c] * base + color[c] * blend)
     }
   }
   return { ...ground, data }
 }
 
 export function roomFrame(ground: RoomImage, map: RoomPlacement, props: RoomSnapshot['props'],
-  sprites: ReturnType<typeof roomSprites>, walls: RoomWallSets, unreachable: readonly Point[] = []) {
+  sprites: ReturnType<typeof roomSprites>, walls: RoomWallSets, unreachable: readonly Point[] = [], hatchOpacity = 1) {
   // Raised tops and stair treads sample this floor image before placements are drawn.
-  const shaded = hatchUnreachableFloor(shadeRoomGround(ground, map, props, sprites), map, unreachable)
+  const shaded = hatchUnreachableFloor(shadeRoomGround(ground, map, props, sprites), map, unreachable, hatchOpacity)
   if (map.version !== 3) return { ground: shaded, sprites }
   const frame = roomHeightImages(shaded, map, walls)
   const raised = frame.sprites.map(({ image, x, y, sortY }, index) => ({

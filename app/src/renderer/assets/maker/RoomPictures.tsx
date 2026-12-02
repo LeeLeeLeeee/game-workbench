@@ -3,7 +3,7 @@ import { displayRect, MAX_RESOLUTION, pictureAt } from '../../../shared/display'
 import type { MapPicture } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
 import type { RoomPictureImage } from '../../../shared/maker/room'
-import { lightRoomImage } from '../../../shared/maker/roomLight'
+import { lightRoomImage, mixRoomLight } from '../../../shared/maker/roomLight'
 import { Button } from '../../ui'
 import { drawSmooth } from '../../gym/drawSmooth'
 
@@ -12,18 +12,19 @@ export function roomPictureRect(picture: MapPicture, image: RoomPictureImage['im
   return displayRect({ ...image, anchor: { x: 0, y: 0 }, resolution: picture.resolution }, { x: x - camera[0], y: y - camera[1] })
 }
 
-export function RoomPictureBitmap({ picture, source, camera, brightness, zoom }: {
-  picture: MapPicture; source: RoomPictureImage; camera: Point; brightness: number; zoom: number
+export function RoomPictureBitmap({ picture, source, camera, brightness, lighting, opacity, zoom }: {
+  picture: MapPicture; source: RoomPictureImage; camera: Point; brightness: number; lighting: number; opacity: number; zoom: number
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const { image } = source
   const { x, y, width, height } = roomPictureRect(picture, image, camera)
   const left = Math.floor(x), top = Math.floor(y)
   const columns = Math.ceil(x - left + width), rows = Math.ceil(y - top + height)
+  const lit = useMemo(() => lightRoomImage(image, 0, 0, [], brightness), [image, brightness])
   const bitmap = useMemo(() => {
-    const pixels = lightRoomImage(image, 0, 0, [], brightness)
+    const pixels = mixRoomLight(image, lit, lighting)
     return new ImageData(new Uint8ClampedArray(pixels.data), pixels.width, pixels.height)
-  }, [image, brightness])
+  }, [image, lit, lighting])
   const smooth = picture.display === 'smooth'
   const sourceCanvas = useMemo(() => {
     if (!smooth) return undefined
@@ -43,7 +44,7 @@ export function RoomPictureBitmap({ picture, source, camera, brightness, zoom }:
       { x: x - left, y: y - top, width, height })
   }, [bitmap, sourceCanvas, x, y, left, top, width, height, columns, rows, image.width, image.height])
   return <canvas ref={canvas} aria-hidden="true" width={columns} height={rows} className="room-bitmap"
-    data-picture={picture.id} style={{ left: left * zoom, top: top * zoom, width: columns * zoom, height: rows * zoom }} />
+    data-picture={picture.id} style={{ opacity, left: left * zoom, top: top * zoom, width: columns * zoom, height: rows * zoom }} />
 }
 
 export function RoomPictureFields({ picture, source, disabled, onChange, onRemove }: {

@@ -12,6 +12,7 @@ import type { MapAssets } from '../maker/map'
 import type { MapCompatibility } from '../maker/mapCompatibility'
 import type { Point } from '../maker/projection'
 import type { RoomSceneResult, RoomDraftResult, RoomLayoutChoice, RoomPictureImport, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomOpen } from '../maker/room'
+import type { RoomResizeReceipt } from '../maker/roomResize'
 import type { Skeleton } from '../maker/skeleton3d'
 import type { AssetSetup, SpecStart } from '../maker/spec'
 import type { StepId } from '../maker/steps'
@@ -126,6 +127,7 @@ export interface MakerApi {
   makerRoomImportPicture(gameId: string, room: string): Promise<RoomPictureImport | null>
   makerRoomDraft(gameId: string, room: string, session: string, placement: RoomPlacement | null, base: RoomPlacement): RoomDraftResult
   makerRoomScene(gameId: string, room: string, revision: string): Promise<RoomSceneResult>
+  makerRoomAcknowledgeResize(gameId: string, room: string, id: string): Promise<RoomResizeReceipt[]>
   /** `afterAddonUpdate`: the editor puts the room in right after replacing the add-on; the whole add-on is checked first. */
   makerRoomPublish(gameId: string, room: string, revision: string, approval?: RoomPublishApproval, afterAddonUpdate?: boolean): Promise<RoomPublishResult>
   makerMaterials(gameId: string): Promise<FinishedMaterial[]>

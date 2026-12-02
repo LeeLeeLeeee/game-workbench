@@ -6,7 +6,8 @@ import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishA
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
-import { duplicateExitCells, isMapFix, isMapSettings, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapOutput, type MapPicture, type MapProp, type MapSettings } from '../../shared/maker/map'
+import { duplicateExitCells, isMapFix, isMapSettings, isRoomSize, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapOutput, type MapPicture, type MapProp, type MapSettings } from '../../shared/maker/map'
+import type { RoomResizeReceipt } from '../../shared/maker/roomResize'
 import type { Point } from '../../shared/maker/projection'
 import { MAX_RESOLUTION } from '../../shared/display'
 import { addonApi, supportsOutsideFloor } from '../gym/playAddon'
@@ -81,7 +82,8 @@ function roomFiles(game: string, name: string) {
       })
     ]))
   }
-  return { maker, registered, inGame, inMaker, placement, revision, sourcePicture, installedPicture }
+  const resizeHistory = () => resolveInside(game, join('.workbench/room-resizes', `${name}.json`))
+  return { maker, registered, inGame, inMaker, placement, revision, sourcePicture, installedPicture, resizeHistory }
 }
 type RoomFiles = ReturnType<typeof roomFiles>
 type ReadLegacyPaint = (maker: string) => unknown
@@ -142,6 +144,33 @@ export function roomReadOnlyReason(game: string, name: string): string | undefin
 
 function inRoom<T>(game: string, files: RoomFiles, action: () => T): T {
   return withRegistrationLock(game, files.maker, files.registered, action)
+}
+
+function readRoomResizeHistory(file: string): RoomResizeReceipt[] {
+  const data = readJsonOptional(file)
+  if (data === undefined) return []
+  if (!Array.isArray(data) || !data.every((entry: unknown) =>
+    isRecord(entry) && typeof entry.id === 'string' && isRoomSize(entry.size) &&
+    Array.isArray(entry.changes) && entry.changes.length > 0 &&
+    (entry.acknowledged === undefined || entry.acknowledged === true))) {
+    throw new Error('등록한 방의 크기 변경 기록을 읽을 수 없습니다.')
+  }
+  for (const { changes } of data) checkResizeChanges(changes)
+  return data as RoomResizeReceipt[]
+}
+
+export function acknowledgeRoomResize(game: string, name: string, id: string): RoomResizeReceipt[] {
+  const files = roomFiles(game, name)
+  return inRoom(game, files, () => {
+    const file = files.resizeHistory()
+    const history = readRoomResizeHistory(file)
+    const receipt = history.find((entry) => entry.id === id)
+    if (receipt && !receipt.acknowledged) {
+      receipt.acknowledged = true
+      writeJsonAtomic(file, history)
+    }
+    return history
+  })
 }
 
 function openDrafts(game: string, name: string): string[] {
@@ -374,7 +403,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), unlinked, tilesetReviews: resources.tilesetReviews,
     warnings: resources.warnings, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
     originalPreviewMatchesPlacement,
-    drafts: openDrafts(game, name)
+    drafts: openDrafts(game, name), resizeHistory: readRoomResizeHistory(files.resizeHistory())
   }
   snapshot.sceneCurrent = roomSceneIsCurrent(snapshot)
   if (openedRevision !== files.revision()) throw new Error(conflict)
@@ -1126,10 +1155,16 @@ function roomRegistrationReview(registration: MaterialRegistrationPreview | unde
 export function publishRoom(game: string, name: string, revision: string, readLegacyPaint?: ReadLegacyPaint, approval?: RoomPublishApproval): RoomPublishResult {
   try {
     const files = roomFiles(game, name)
-    const { room, materialRevisions, installedShadowPalette, work } = inRoom(game, files, () => {
+    // Tie the receipt to the pending placement write so a retry after a partial cleanup keeps the same id.
+    const resizeReceiptId = () => {
+      const { ino, mtimeNs, ctimeNs } = statSync(files.placement, { bigint: true })
+      return sha256(`${ino}:${mtimeNs}:${ctimeNs}`)
+    }
+    const { room, materialRevisions, installedShadowPalette, work, resizeId } = inRoom(game, files, () => {
       requireSupportedRoom(readRoomData(files))
       const opened = openRoomLocked(game, name, files, readLegacyPaint, undefined, revision)
-      return { ...opened, work: readJsonOptional(files.placement) }
+      return { ...opened, work: readJsonOptional(files.placement),
+        resizeId: opened.room.placement.resizeChanges?.length ? resizeReceiptId() : undefined }
     })
     if (room.revision !== revision) throw new Error(conflict)
     requireRegistrableRoom(game, room.placement)
@@ -1156,9 +1191,15 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     if (room.unlinked.length > 0) throw new Error('사용할 타일셋의 위·아래 지형을 먼저 연결하세요.')
     checkRoomLoader(game, room)
     let publishedWork = work
+    let receiptId = resizeId
     const done = (backups?: MakerRegistrationBackup[]): RoomPublishResult => {
       try {
-        if (resizeChanges) inRoom(game, files, () => {
+        if (receiptId && resizeChanges?.length) inRoom(game, files, () => {
+          const file = files.resizeHistory()
+          const history = readRoomResizeHistory(file)
+          if (!history.some(({ id }) => id === receiptId)) {
+            writeJsonAtomic(file, [...history, { id: receiptId, size: data.size, changes: resizeChanges }])
+          }
           const current = readJsonOptional(files.placement)
           if (!isRecord(current) || !equal(current, publishedWork)) return
           const { resizeChanges: _confirmed, ...confirmed } = current
@@ -1243,6 +1284,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
           writeJsonAtomic(files.placement, { ...working, pass: map.pass, wallSets: map.wallSets, wallPieces: map.wallPieces, wallPieceOverrides })
         }
         publishedWork = readJsonOptional(files.placement)
+        if (receiptId) receiptId = resizeReceiptId()
         for (const file of outputFiles) renameSync(join(staging, file), files.inMaker(file))
         writeStatus([
           ...outputFiles.map((file, i) => ({ file, label: ['맵 데이터', '바닥 그림', '배치 미리보기'][i] })),

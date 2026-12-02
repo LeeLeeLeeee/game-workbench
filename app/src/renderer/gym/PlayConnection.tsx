@@ -117,7 +117,7 @@ export function ConnectionSteps({ conn }: { conn: Connection }) {
         <span className="gym-play-actions">{conn.stepActions(step)}</span>
         {reason && <p role={pickProblem ? 'alert' : undefined} className="caption gym-play-reason logic-connect-reason">{reason}</p>}
         {step === 2 && conn.runtimeImport && <RuntimeImportNotice />}
-        {step === 2 && <PlayAddonUpdate gameId={conn.gameId} />}
+        {step === 2 && <PlayAddonUpdate gameId={conn.gameId} outside />}
       </li>
     })}</ol>}
   </div>
@@ -128,7 +128,7 @@ export function PlayConnection({ gameId }: { gameId: string }) {
   const conn = useConnection(gameId)
   const { connection, notice, current } = conn
   const [addon] = usePlayAddon(gameId)
-  const addonOld = Boolean(addon?.interrupted || (connection?.runtimeInstalled && addon?.old.length))
+  const addonOld = Boolean(addon?.interrupted || (connection?.runtimeInstalled && addon && (addon.old.length > 0 || !addon.outsideFloor)))
   const [updated, setUpdated] = useState<{ gameId: string; note: string } | null>(null)
   return <><details className="gym-play-connection" open={!connection?.ready || addonOld}>
     <summary>게임과 연결<span className="caption"> · {connection?.ready ? '연결됨' : `${conn.done} / 4${conn.next ? ` · 다음: ${conn.next.label}` : ''}`}
@@ -145,7 +145,7 @@ export function PlayConnection({ gameId }: { gameId: string }) {
             {entry.detail && <div className="caption">{entry.detail}</div>}
             {reason && <p role={pickProblem ? 'alert' : undefined} className="caption gym-play-reason">{reason}</p>}
             {step === 2 && conn.runtimeImport && <RuntimeImportNotice />}
-            {step === 2 && <PlayAddonUpdate gameId={gameId} onUpdated={(note) => setUpdated({ gameId, note })} />}
+            {step === 2 && <PlayAddonUpdate gameId={gameId} outside onUpdated={(note) => setUpdated({ gameId, note })} />}
           </div>
           <div className="gym-play-actions">
             <span className="caption">{entry.done ? entry.complete : reason ? '막힘' : '아직'}</span>
