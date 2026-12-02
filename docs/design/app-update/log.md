@@ -268,3 +268,4 @@
 - 12:50 Phase 3(codex-b-2 49485ca6) astra 리뷰 P1 1(바뀐 작업 PNG를 이전 검사 결과로 확정)·P2 4·P3 1 → codex-b-2. 실제 확인(claude-a) 진행 중.
 - 12:55 Phase 3 실제 확인(claude-a) 3/3, 헷갈림 3, 다듬기 4 → codex-b-2(astra 고침과 함께).
 - 13:07 Phase 3 고침 79668456(astra P1 바뀐 작업 PNG 해시 대조 포함), 리드가 닫음(W12-P3-close.md). Phase 3 + main test:all 도는 중. 다음 Phase 4 전에 Wave 11 결정 필요.
+- 13:13 사용자: Wave 11 main에 합치기 → 병합, typecheck 통과. 끝 확인 안내 문구 5건은 Phase 4에서 함께. Phase 3 test:all 끝나면 Phase 3 병합 뒤 main 전체 시험.
