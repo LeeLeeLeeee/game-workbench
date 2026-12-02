@@ -377,7 +377,8 @@ export function RangeCard({ gameId, skill, set, target, state, setState, onTool,
         <span><b>등록 캐릭터 파일을 고칩니다</b> · {target.character}/asset.json {target.motion?.name} 맞는 범위 · {target.title}을 맞히는 모든 스킬에 쓰임</span>
         <span className="sk-row"><Button disabled={saving} icon={saving ? <Spinner /> : undefined} onClick={() => void save()}>저장</Button>
           <Button variant="text" disabled={saving} onClick={() => setState(withHurtEdit(state, target, null))}>되돌리기</Button></span>
-      </> : <span className="sk-meta" role="status">{note}</span>}
+      </> : null}
+      {note && <span className="sk-meta" role="status">{note}</span>}
     </div>
   </>
   if (way === 'projectile' || way === 'area') {

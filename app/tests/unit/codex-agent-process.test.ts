@@ -90,6 +90,47 @@ describe('independent fake CLI process lifecycle', () => {
     expect(alive(pid), 'stop resolved but the grandchild is still executing').toBe(false)
   })
 
+  it.each([0, 23])('waits for orphan cleanup after natural exit %i and preserves the final output', async (code) => {
+    const ready = join(root, 'orphan.pid')
+    const heartbeat = join(root, 'orphan.heartbeat')
+    const orphan = fake(`
+      import { appendFileSync, writeFileSync } from 'node:fs'
+      process.on('SIGTERM', () => {})
+      writeFileSync(${JSON.stringify(heartbeat)}, '.')
+      writeFileSync(${JSON.stringify(ready)}, String(process.pid))
+      setInterval(() => appendFileSync(${JSON.stringify(heartbeat)}, '.'), 20)
+    `)
+    const output = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: '종료 직전 출력' }] } })
+    expect(runner.start(spec(`
+      import { spawn } from 'node:child_process'
+      import { existsSync } from 'node:fs'
+      spawn(process.execPath, [${JSON.stringify(orphan)}], { stdio: 'ignore' }).unref()
+      while (!existsSync(${JSON.stringify(ready)})) await new Promise((resolve) => setTimeout(resolve, 10))
+      console.log(${JSON.stringify(output)})
+      process.exitCode = ${code}
+    `)).ok).toBe(true)
+    await vi.waitFor(() => expect(existsSync(ready)).toBe(true))
+    const pid = Number(readFileSync(ready, 'utf8'))
+    descendants.push(pid)
+    const final = await ended()
+    expect(final).toMatchObject({
+      state: code === 0 ? 'succeeded' : 'failed',
+      exitCode: code,
+      reason: code === 0 ? null : expect.stringContaining('종료 코드 23')
+    })
+    const ticks = readFileSync(heartbeat, 'utf8')
+    await new Promise((resolve) => setTimeout(resolve, 180))
+    expect(readFileSync(heartbeat, 'utf8')).toBe(ticks)
+    const reopened = createAgentRunner({ dir: join(root, 'runs'), onUpdate: () => undefined, stopGraceMs: 60 })
+    runners.push(reopened)
+    expect(reopened.get(key)).toMatchObject({ state: final.state, exitCode: code, reason: final.reason })
+    const log = reopened.log(key)
+    expect(log?.lines.some((line) => line.text.includes('종료 직전 출력'))).toBe(true)
+    expect(readFileSync(log!.outputFile, 'utf8')).toContain(output)
+    expect(reopened.start(spec('process.exitCode = 0')).ok).toBe(true)
+    expect((await ended(reopened)).state).toBe('succeeded')
+  })
+
   it('does not allow another run while an orphan from the previous runner is still alive', async () => {
     const ready = join(root, 'old.pid')
     runner.start(spec(`import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(ready)}, String(process.pid)); setInterval(() => {}, 1000)`))

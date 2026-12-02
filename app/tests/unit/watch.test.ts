@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
@@ -94,6 +94,26 @@ describe('watchers', () => {
       motions: { idle: { frameWidth: 96, frameHeight: 84, frameCount: 1 } }
     }))
     await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }]), { timeout: 3000 })
+  })
+
+  it('reports existing watched files overwritten during the first scan without a folder change', async () => {
+    syncWatchers([])
+    const maker = join(game, 'art/make/goblin')
+    const assets = join(game, 'assets/characters/knight')
+    mkdirSync(maker, { recursive: true })
+    const changes = [
+      [join(maker, 'status.json'), '{"state":"requested"}', '{"state":"review"}'],
+      [join(assets, 'asset.json'), '{}', '{"version":1}']
+    ] as const
+    for (const [file, before] of changes) writeFileSync(file, before)
+    const before = [maker, assets].map((dir) => statSync(dir).mtimeMs)
+    syncWatchers([{ id: 'g1', path: game, name: 'Game', godotPath: null }])
+    for (const [file, , after] of changes) writeFileSync(file, after)
+    expect([maker, assets].map((dir) => statSync(dir).mtimeMs)).toEqual(before)
+    await vi.waitFor(() => expect(events).toHaveLength(2), { timeout: 2000 })
+    expect(events).toEqual(expect.arrayContaining([
+      { gameId: 'g1', scope: 'maker' }, { gameId: 'g1', scope: 'assets' }
+    ]))
   })
 
   it('keeps watching a folder made while the first scan still runs (an asset created right after launch)', async () => {

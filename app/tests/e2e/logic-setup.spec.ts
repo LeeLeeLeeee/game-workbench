@@ -1,6 +1,7 @@
 // 로직 검사 with the Gym add-on on and no scene yet (Logic-Setup, V4b review P2): the 주 버튼 is 새 검사 장면, and each
 // 게임과 연결 step keeps its own button on the stage's rows.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,21 +15,24 @@ let game = ''
 let app: ElectronApplication
 let page: Page
 
+async function launchLogic(path: string, userData: string, godotPath: string): Promise<ElectronApplication> {
+  mkdirSync(userData)
+  const config: AppConfig = { games: [{ id: 'logic', path, name: 'Logic', godotPath }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'logic', tab: 'gym', item: null } }
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
+  return electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+}
+
 test.beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'wb-logic-setup-'))
   game = join(root, 'game')
   mkdirSync(game)
   const project = readFileSync(join(KNIGHTS, 'project.godot'), 'utf8')
   writeFileSync(join(game, 'project.godot'), project.replace(/^Gym=.*\n/m, '').replace(/^enabled=.*\n/m, ''))
-  const userData = join(root, 'userData')
-  mkdirSync(userData)
   const godotPath = join(root, 'godot')
   writeFileSync(godotPath, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
-  const config: AppConfig = { games: [{ id: 'logic', path: game, name: 'Logic', godotPath }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'logic', tab: 'gym', item: null } }
-  writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  app = await launchLogic(game, join(root, 'userData'), godotPath)
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
 })
@@ -184,4 +188,60 @@ test('a ready connection closes after updating and shows the result beside it', 
   await expect(result).toBeVisible()
   await expect(result).toContainText('애드온을 앱 것으로 바꿨습니다.')
   await expect(result).toContainText('.workbench/addon-backups/')
+})
+
+test('step 04 validates a new battle scene with Godot and keeps it when replacements are rejected', async () => {
+  const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+  test.skip(!existsSync(godot), 'Godot is required for real scene validation')
+  const battle = join(root, 'battle-game')
+  const setup = join(battle, '.workbench/play-connection.json')
+  mkdirSync(join(battle, '.workbench'), { recursive: true })
+  for (const addon of ['gym', 'workbench_play']) {
+    cpSync(join(APP_DIR, '../godot/addons', addon), join(battle, 'addons', addon), { recursive: true })
+  }
+  writeFileSync(join(battle, 'project.godot'), [
+    'config_version=5',
+    '[application]',
+    'config/name="Battle test"',
+    '[autoload]',
+    'Gym="*res://addons/gym/gym.gd"',
+    '[editor_plugins]',
+    'enabled=PackedStringArray("res://addons/gym/plugin.cfg")',
+  ].join('\n') + '\n')
+  writeFileSync(setup, JSON.stringify({ version: 1, wiringConfirmed: true, scene: null }))
+  writeFileSync(join(battle, 'valid.gd'), 'extends Node2D\n\nfunc workbench_combat_case(_case, _skill_path, _attacker_asset, _target_asset):\n\treturn null\n')
+  writeFileSync(join(battle, 'valid.tscn'), '[gd_scene load_steps=2 format=3]\n[ext_resource type="Script" path="res://valid.gd" id="1"]\n[node name="Battle" type="Node2D"]\nscript = ExtResource("1")\n')
+  const plainScene = '[gd_scene format=3]\n[node name="Battle" type="Node2D"]\n'
+  const invalid = join(battle, 'invalid.tscn')
+  const outside = join(root, 'outside.tscn')
+  writeFileSync(invalid, plainScene)
+  writeFileSync(outside, plainScene)
+  execFileSync(godot, ['--headless', '--path', battle, '--import'], { timeout: 60_000, killSignal: 'SIGKILL' })
+
+  await app.close()
+  app = await launchLogic(battle, join(root, 'battle-userData'), godot)
+  page = await app.firstWindow()
+  const screen = page.getByRole('region', { name: '로직 검사', exact: true })
+  const step = screen.getByRole('list', { name: '게임과 연결' }).getByRole('listitem').nth(3)
+  const choose = async (path: string, name: string) => {
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+    }, path)
+    const button = step.getByRole('button', { name, exact: true })
+    await expect(button).toBeVisible()
+    await button.click()
+  }
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '로직 검사', exact: true }).click()
+  await choose(join(battle, 'valid.tscn'), '전투 장면 고르기')
+  await expect(step).toContainText('valid.tscn')
+  await expect(step).toContainText('연결됨')
+  const installed = readFileSync(setup, 'utf8')
+  expect(JSON.parse(installed)).toEqual({ version: 1, wiringConfirmed: true, scene: 'valid.tscn' })
+
+  for (const [path, error] of [[invalid, 'workbench_combat_case'], [outside, '게임 폴더 안의 파일을 고르세요.']]) {
+    await choose(path, '전투 장면 다시 고르기')
+    await expect(step.getByRole('alert')).toContainText(error)
+    await expect(step).toContainText('valid.tscn')
+    expect(readFileSync(setup, 'utf8')).toBe(installed)
+  }
 })

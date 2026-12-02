@@ -2,10 +2,13 @@ import json
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "make"))
-from clip_pkg.request import _registration_date, made_spec
+from clip_pkg.request import _registration_date, made_spec, write_json
 
 
 class RegistrationTests(unittest.TestCase):
@@ -16,6 +19,30 @@ class RegistrationTests(unittest.TestCase):
         self.make = self.tmp / "art" / "make"
         self.folder = self.make / ".animations" / "0123456789abcdef" / "request"
         self.folder.mkdir(parents=True)
+
+    def test_concurrent_status_writers_replace_independent_files(self):
+        status = self.folder / "status.json"
+        barrier = Barrier(2)
+        original = Path.replace
+
+        def replace(temp, target):
+            barrier.wait(timeout=5)
+            return original(temp, target)
+
+        candidates = [{"state": "review", "message": "검토"}, {"state": "failed", "message": "실패"}]
+        with patch.object(Path, "replace", replace), ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(lambda candidate: write_json(status, candidate), candidates))
+        self.assertIn(json.loads(status.read_text()), candidates)
+        self.assertEqual(list(self.folder.iterdir()), [status])
+
+    def test_failed_replace_keeps_status_and_removes_temporary_file(self):
+        status = self.folder / "status.json"
+        write_json(status, {"state": "review"})
+        with patch.object(Path, "replace", side_effect=OSError("rename failed")):
+            with self.assertRaises(OSError):
+                write_json(status, {"state": "failed"})
+        self.assertEqual(json.loads(status.read_text()), {"state": "review"})
+        self.assertEqual(list(self.folder.iterdir()), [status])
 
     def test_registration_date_matches_app_timestamp(self):
         self.assertTrue(_registration_date("2026-11-27T00:00:00.000Z"))
@@ -35,9 +62,13 @@ class RegistrationTests(unittest.TestCase):
               "dir": "assets/characters/hero", "revision": 1, "kind": "character",
               "transactionId": "transaction1", "at": "2026-01-01T00:00:00.000Z", "updatedAt": "2026-01-01T00:00:00.000Z",
               "files": {}, "assetJsonFields": []}
-        (maker / "registered-v2.json").write_text(json.dumps(v2))
         (dest / ".workbench-registration").write_text(json.dumps(marker))
-        self.assertEqual(made_spec(self.folder, "hero"), (maker, {"name": "hero"}))
+        for kind in ("character", "item", "prop", "material", "tileset", "map", "wall"):
+            with self.subTest(kind=kind):
+                (maker / "registered-v2.json").write_text(json.dumps({**v2, "kind": kind}))
+                self.assertEqual(made_spec(self.folder, "hero"), (maker, {"name": "hero"}))
+        (maker / "registered-v2.json").write_text(json.dumps({**v2, "kind": "unknown"}))
+        self.assertEqual(made_spec(self.folder, "hero"), (None, None))
         for missing in ("files", "transactionId"):
             with self.subTest(missing=missing):
                 (maker / "registered-v2.json").write_text(json.dumps({key: value for key, value in v2.items() if key != missing}))
