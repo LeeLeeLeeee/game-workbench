@@ -321,6 +321,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const pickStep = step.id === '01-design' && (['needs_review', 'failed'].includes(step.state) || repick) ? step
     : stage.id === 'pixel' && stage.state === 'failed' && repick ? design : null
   const picking = pickStep !== null && pickStep.candidates.length > 0
+  const confirmsDesignRedo = design?.state === 'done' && job.steps.slice(job.steps.indexOf(design) + 1).some(later => later.state !== 'pending')
   const showDesignMarkup = step.id === '01-design' && supportsDesignMarkup(job.kind) && !view.fileProblem
   const editDesign = showDesignMarkup && design?.canRedo && !frozen
     ? (file: string) => setMarkupDialog({ assetKey, file, comparing: false }) : undefined
@@ -760,7 +761,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   return <ReviewLayout
     rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={<>{frame?.overlay}
       {markupDialog?.assetKey === assetKey && <DesignMarkup key={JSON.stringify(markupDialog)} gameId={gameId} char={view.char}
-        file={markupDialog.file} comparing={markupDialog.comparing} touch={markupDialog.touch} onReflected={onChanged} onClose={() => setMarkupDialog(null)}
+        file={markupDialog.file} comparing={markupDialog.comparing} touch={markupDialog.touch} confirmsLaterSteps={!markupDialog.touch && confirmsDesignRedo}
+        onReflected={onChanged} onClose={() => setMarkupDialog(null)}
         onSent={result => {
           setMarkupDialog(null)
           void act(() => Promise.resolve(result), () => setSelected(stages.find(stage => stage.steps.includes(markupDialog.touch ? '04-touch' : '01-design'))?.id ?? null), true)
@@ -988,6 +990,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         </div>}
         {waiting ? queueLine : <RunPanel selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} onOpenSettings={onOpenSettings} startInHead={runInHead} />}
       </section>}
+      {touchReview && view.touchAsepriteUnexported && <p role="status">Aseprite에서 저장한 내용이 그림에 반영되지 않았습니다.</p>}
       {canViewConversion && <Button pressed={earlierConversion} onClick={() => setSelectedConversion(earlierConversion ? null : conversionKey)}>변환 결과 보기</Button>}
       {warnings.length > 0 && <PixelWarnings flags={warnings} kind={job.kind} loading={comparisonLoading} selected={warningTarget?.key === comparisonKey ? warningTarget.id : undefined}
         onSelect={(id, regions) => setWarningTarget((target) => target?.key === comparisonKey && target.id === id

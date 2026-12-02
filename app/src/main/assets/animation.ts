@@ -610,7 +610,7 @@ export function animationRunLaunch(game: string, asset: string, id: string, repo
   return animationLaunch(game, repo, dir)
 }
 
-type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | 'message' | 'stale' | 'sheet' | 'path' | 'reviewedSheetSha256' | 'durations' | 'checks' | 'review'> & { facts: Facts }
+type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | 'message' | 'stale' | 'superseded' | 'sheet' | 'path' | 'reviewedSheetSha256' | 'durations' | 'checks' | 'review'> & { facts: Facts }
 
 /** One request's state from its own files; `source` reads the asset's current motion once per listing. */
 function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView | null, source: (motion: string) => Source | null): JobState {
@@ -649,8 +649,11 @@ function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView
   if (existsSync(join(dir, 'published.json'))) { job.state = 'published'; job.message = '등록 에셋의 동작 목록에 추가했습니다.' }
   if (existsSync(join(dir, 'superseded.json')) && job.state !== 'published') {
     job.stale = true
-    job.message = '새 수정 요청으로 대체했습니다. 최신 요청을 진행하세요.'
-  } else if (job.stale && job.state !== 'published') job.message = '기준 그림·프레임 정보·팔레트가 바뀌었습니다. 새 기준으로 다시 요청하세요.'
+    job.superseded = true
+    job.message = `${job.sheet ? '이전 초안입니다.' : '이전 요청입니다.'} 같은 이름의 최신 요청을 열어 이어서 진행하세요.`
+  } else if (job.stale && job.state !== 'published') {
+    job.message = '요청을 저장한 뒤 기준 그림, 프레임 정보 또는 팔레트가 바뀌었습니다. 새 기준으로 다시 요청하세요.'
+  }
   return job
 }
 

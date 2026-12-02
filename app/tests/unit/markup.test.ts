@@ -36,6 +36,16 @@ it('fills the lasso by pixel centers and connects a 1px brush without gaps', () 
   expect([...rasterMark(diagonal, 4, 3)]).toEqual([0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0])
 })
 
+it('expands a design brush in source pixels and clips the footprint at the image edges', () => {
+  const wider: MarkupMark = { ...BRUSH, points: [{ x: 0, y: 0 }, { x: 2, y: 2 }], brushSize: 3 }
+  expect([...rasterMark(wider, 5, 4)]).toEqual([
+    1, 1, 1, 0, 0,
+    1, 1, 1, 1, 0,
+    1, 1, 1, 1, 0,
+    0, 1, 1, 1, 0
+  ])
+})
+
 it('pins the selected revision, writes separate binary masks and keeps it after a failed save', () => {
   dir = mkdtempSync(join(tmpdir(), 'wb-markup-'))
   const root = join(dir, '.markup')

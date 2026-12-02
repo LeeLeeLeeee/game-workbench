@@ -5,6 +5,8 @@ export interface MarkupMark {
   tool: 'lasso' | 'brush'
   points: MarkupPoint[]
   text: string
+  /** Optional odd brush diameter in source pixels. Omitted for a one-pixel brush. */
+  brushSize?: number
 }
 export interface MarkupRef { attempt: number; id: string; revision: number; sha256: string }
 export interface TouchMarkupBasis { clean: string; patches: string; aseprite: string; record: string }
@@ -45,6 +47,8 @@ export interface DesignMarkupComparison {
   marks: MarkupMark[]
 }
 
+export const MAX_MARKUP_BRUSH_SIZE = 129
+
 export const isMarkupHash = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
 export const isTouchMarkupBasis = (value: unknown): value is TouchMarkupBasis => isRecord(value) &&
   isMarkupHash(value.clean) && isMarkupHash(value.patches) && isMarkupHash(value.aseprite) && isMarkupHash(value.record)
@@ -58,6 +62,8 @@ export const isMarkupRef = (value: unknown): value is MarkupRef => isRecord(valu
 export function validMarkupMarks(value: unknown, width: number, height: number): value is MarkupMark[] {
   return Array.isArray(value) && value.length <= 16 && value.every(mark => isRecord(mark) &&
     (mark.tool === 'lasso' || mark.tool === 'brush') &&
+    (mark.brushSize === undefined || (mark.tool === 'brush' && markupIndex(mark.brushSize) &&
+      mark.brushSize <= MAX_MARKUP_BRUSH_SIZE && mark.brushSize % 2 === 1)) &&
     typeof mark.text === 'string' && mark.text.trim().length > 0 && mark.text.length <= 1000 &&
     Array.isArray(mark.points) && mark.points.length >= (mark.tool === 'lasso' ? 3 : 1) && mark.points.length <= 8192 &&
     mark.points.every(point => isRecord(point) &&

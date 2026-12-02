@@ -815,6 +815,28 @@ sprite:saveAs(app.params.file)
   const before = PNG.sync.read(readFileSync(join(prior, 'sheet.png')))
   const after = PNG.sync.read(readFileSync(join(revised, 'sheet.png')))
   expect(after.data.equals(before.data)).toBe(true)
+
+  // The legacy maker fixture drives the CLI above. Remove it to open the registered asset in the UI.
+  rmSync(maker, { recursive: true })
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:rock_golem"]').click()
+  await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^attack.*최신 요청/ }).click()
+  await page.getByRole('button', { name: '제작 프레임 2', exact: true }).click()
+  await page.getByRole('button', { name: '고칠 곳 표시', exact: true }).click()
+  const mark = page.getByRole('dialog', { name: '2번 프레임 고칠 곳 표시' })
+  await mark.getByRole('button', { name: '1칸 붓' }).click()
+  await mark.locator('svg[aria-label="고칠 곳을 그릴 그림"]').click()
+  await mark.getByRole('textbox', { name: '표시 1' }).fill('가슴 핵을 밝게')
+  await mark.getByRole('button', { name: '표시 저장' }).click()
+  await expect(mark.getByText('표시를 저장했습니다.')).toBeVisible()
+  await mark.getByRole('button', { name: '닫기', exact: true }).click()
+  await expect(page.getByRole('checkbox', { name: '2번 프레임 수정' })).toBeChecked()
+  await page.getByRole('button', { name: '핵심 자세 편집', exact: true }).click()
+  const pose = page.getByRole('dialog', { name: '핵심 자세 잡기' })
+  await expect(pose.locator('svg[aria-label="2번 프레임 자세 미리보기"]')).toBeVisible()
+  await pose.getByRole('button', { name: '이 자세 고정' }).click()
+  await pose.getByRole('button', { name: '자세 편집 닫기' }).click()
+  await expect(page.getByText('2번 컷에 표시와 고정 자세가 함께 있습니다. 표시 바깥은 고정 자세와 같아야 합니다.')).toBeVisible()
 })
 
 test('saves fixed cuts and the weapon tip, opens a conflicting cut, and closes the worker on reload', async () => {
@@ -1000,6 +1022,7 @@ test('결과 프레임 표시를 저장하고 표시한 프레임만 다시 요�
   await page.getByRole('button', { name: '고칠 곳 표시', exact: true }).click()
   const editor = page.getByRole('dialog', { name: '2번 프레임 고칠 곳 표시' })
   await editor.getByRole('button', { name: '1칸 붓' }).click()
+  expect(await editor.getByLabel('그림 스크롤').evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
   const point = await editor.locator('svg[aria-label="고칠 곳을 그릴 그림"]').evaluate((element: SVGSVGElement) => {
     const screen = new DOMPoint(30.5, 20.5).matrixTransform(element.getScreenCTM()!)
     return { x: screen.x, y: screen.y }
@@ -1007,14 +1030,20 @@ test('결과 프레임 표시를 저장하고 표시한 프레임만 다시 요�
   await page.mouse.click(point.x, point.y)
   await editor.getByRole('textbox', { name: '표시 1' }).fill('손을 파란색으로 바꿔 주세요.')
   await editor.getByRole('button', { name: '표시 저장' }).click()
-  await expect(editor).toBeHidden()
+  await expect(editor.getByText('표시를 저장했습니다.')).toBeVisible()
+  await editor.getByRole('button', { name: '닫기', exact: true }).click()
 
   const send = page.getByRole('button', { name: '표시대로 다시 요청', exact: true })
   await expect(page.getByText('저장한 표시 2번 · 표시대로 다시 요청할 범위 2번')).toBeVisible()
+  await expect(page.getByRole('button', { name: '제작 프레임 2', exact: true })).toContainText('표시')
+  const second = page.getByRole('checkbox', { name: '2번 프레임 수정', exact: true })
+  await expect(second).toBeChecked()
   const first = page.getByRole('checkbox', { name: '1번 프레임 수정', exact: true })
   await first.check()
+  await second.uncheck()
   await expect(send).toBeDisabled()
   await expect(page.getByText('2번 표시도 수정 대상에 넣으세요.')).toBeVisible()
+  await second.check()
   await first.uncheck()
   await send.click()
 
@@ -1027,6 +1056,12 @@ test('결과 프레임 표시를 저장하고 표시한 프레임만 다시 요�
     }) ?? ''
     return retry
   }).not.toBe('')
+  const previous = row.filter({ hasText: '이전 요청' })
+  const latest = row.filter({ hasText: '최신 요청' })
+  await expect(previous).toBeVisible()
+  await previous.click()
+  await expect(page.getByText('이전 초안입니다. 같은 이름의 최신 요청을 열어 이어서 진행하세요.', { exact: true })).toBeVisible()
+  await latest.click()
   const dir = join(parent, retry)
   const spec = JSON.parse(readFileSync(join(dir, 'request.json'), 'utf8')) as typeof original.spec
   expect(spec.targetFrames).toEqual([2])
@@ -1052,4 +1087,11 @@ test('결과 프레임 표시를 저장하고 표시한 프레임만 다시 요�
   await expect(compare).toContainText('손을 파란색으로 바꿔 주세요.')
   await compare.getByRole('checkbox', { name: '결과에 표시 겹쳐 보기' }).check()
   await compare.getByRole('button', { name: '닫기', exact: true }).click()
+
+  const base = join(game, 'assets/characters/hero/base.png')
+  const changedBase = PNG.sync.read(readFileSync(base))
+  changedBase.data.set([60, 64, 80, 255], (16 * changedBase.width + 28) * 4)
+  writeFileSync(base, PNG.sync.write(changedBase))
+  await expect(latest).toContainText('옛 그림 기준')
+  await expect(page.getByText('요청을 저장한 뒤 기준 그림, 프레임 정보 또는 팔레트가 바뀌었습니다. 새 기준으로 다시 요청하세요.', { exact: true })).toBeVisible()
 })

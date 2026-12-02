@@ -9,8 +9,8 @@ import { makeDir } from './maker/store'
 import { readSettings, settingsPath } from './workbench'
 
 // chokidar on each game's <characterDir>, gym/, art/make/ and .workbench/settings.json (spec §3 File watching):
-// debounce 200 ms, then ctx.emit(EVENTS.changed, { gameId, scope }). In art/make only .json changes signal: the agent
-// writes status.json after a step's pictures (character-maker-architecture §4-3).
+// debounce 200 ms, then ctx.emit(EVENTS.changed, { gameId, scope }). In art/make watch JSON (agents report new
+// pictures through status.json) and the live 04 base.aseprite (saves can come from outside the app).
 
 const DEBOUNCE_MS = 200
 /**
@@ -151,10 +151,14 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   const make = makeDir(root)
   const animations = resolve(make, '.animations')
   const bridge = resolve(make, '.aseprite-bridge')
-  // chokidar keeps a file open per watched file; art/make's pictures, Aseprite files and logs, whose changes never
-  // signal, filled the app's file table and Aseprite could no longer start (spawn EBADF, 2026-11-24).
+  // Keep the file count low so Aseprite can start (spawn EBADF, 2026-11-24).
+  // The current 04 editor file is watched because its save changes the review notice.
+  const isTouchEditor = (path: string): boolean => {
+    const step = dirname(path)
+    return basename(path) === 'base.aseprite' && basename(step) === '04-touch' && dirname(dirname(step)) === make
+  }
   const ignoredFile = (path: string): boolean =>
-    path.endsWith('.import') || (isInside(path, make) && !path.endsWith('.json'))
+    path.endsWith('.import') || (isInside(path, make) && !path.endsWith('.json') && !isTouchEditor(path))
   const ignored = (path: string, stats?: Stats): boolean =>
     path === bridge || isInside(path, bridge) || (isInside(path, make) && /(?:^|[\\/])\.markup(?:[\\/]|$)/.test(path)) ||
     (stats?.isFile() === true && ignoredFile(path)) ||
@@ -205,7 +209,7 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   const announce = (path: string): void => {
     const found = scopeOf(path, list)
     if (found === null) return
-    if (found === 'maker' && !path.endsWith('.json')) return
+    if (found === 'maker' && !path.endsWith('.json') && !isTouchEditor(path)) return
     // Saving effects (asset-effects.json and its temp file) is its own change: the asset screens do not read the pictures again.
     const scope = found === 'assets' && basename(path).startsWith(ASSET_EFFECTS_FILE) ? 'assetEffects' : found
     // settings.json may move characterDir: re-arm once the debounce fires.
