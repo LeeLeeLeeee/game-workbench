@@ -154,6 +154,8 @@ export interface MakerView {
    * The step's `cause` is on job.steps; stages.ts failureRoute gives the redo target and the words for it.
    */
   diagnoses: Partial<Record<StepId, MakerDiagnosis>>
+  /** Picked design for the 02 conversion review, relative to the asset folder. */
+  pixelDesign?: string | null
   /** 픽셀 그림 확정 (04-touch): what to put side by side and check; null before 04 has a result or for kinds without 04. */
   touchReview: TouchReview | null
   /** Picture to keep on stage while the agent works, with its source and the reason sent for a direct redo. */

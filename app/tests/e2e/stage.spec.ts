@@ -7,6 +7,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
+import type { StatusFile } from '../../src/shared/maker/files'
 import type { AppConfig, AssetManifest } from '../../src/shared/types'
 
 const APP_DIR = join(__dirname, '..', '..')
@@ -334,4 +335,97 @@ test('8 and 9 frames keep one stage height at 1100, 1440 and 1920; Space on a fr
   await expect(play).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Space')
   await expect(play).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('04 shares a pixel grid across the wipe and centres only warnings with valid cells', async ({}, testInfo) => {
+  const dir = join(root, 'sprite-lab/art/make/mouse')
+  const record = join(dir, 'status.json')
+  const status = JSON.parse(readFileSync(record, 'utf8')) as StatusFile
+  const base = PNG.sync.read(readFileSync(join(dir, '04-touch/base.png')))
+  const conversion = PNG.sync.read(readFileSync(join(dir, '02-pixel/pixel.png')))
+  // Simulate an older job with a differently sized canvas; its (0, 0) and pixel pitch are still shared.
+  const wider = new PNG({ width: base.width + 5, height: base.height + 1 })
+  PNG.bitblt(base, wider, 0, 0, base.width, base.height, 0, 0)
+  writeFileSync(join(dir, '04-touch/base.png'), PNG.sync.write(wider))
+  status.steps['04-touch'].checks = [
+    { id: 'outlineClumps', ok: false, severity: 'warning', detail: '2×2 덩어리', cells: [[27, 13], [-2, 5], [wider.width - 1, 0]] },
+    { id: 'strayPixels', ok: false, severity: 'warning', detail: '외톨이 두 칸', cells: [[5, 9], [34, 22]] },
+    { id: 'nearColours', ok: false, severity: 'warning', detail: '좌표 없는 옛 기록' },
+    { id: 'outlineMix', ok: false, severity: 'warning', detail: '그림 전체 검사' }
+  ]
+  status.updatedAt = new Date().toISOString()
+  writeFileSync(record, JSON.stringify(status))
+
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1440, height: 960 }))
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="make:mouse"]').click()
+  await page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /^\d+ 픽셀 그림(?: ·|$)/ }).click()
+  const compare = page.getByRole('group', { name: '픽셀 그림 비교', exact: true })
+  const stage = compare.locator('.mk-split-stage')
+  const divider = compare.getByRole('slider', { name: '비교 분할선' })
+  const before = compare.getByRole('img', { name: '변환 결과', exact: true })
+  const after = compare.getByRole('img', { name: '손질한 픽셀 그림', exact: true })
+  await expect(divider).toBeVisible()
+  const geometry = async () => {
+    const left = await box(before)
+    const right = await box(after)
+    const scale = right.width / wider.width
+    expect(scale).toBe(Math.round(scale))
+    expect([left.x, left.y, left.width / conversion.width, left.height / conversion.height]).toEqual([right.x, right.y, scale, scale])
+    return right
+  }
+  const initial = await geometry()
+  const area = await box(stage)
+  await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(area.x + area.width * 0.25, area.y + area.height / 2, { steps: 5 })
+  await page.mouse.up()
+  await expect(divider).toHaveAttribute('aria-valuenow', '25')
+  expect(await geometry()).toEqual(initial)
+  await page.mouse.move(area.x + area.width / 2, area.y + area.height / 3)
+  await page.mouse.wheel(0, -120)
+  await expect.poll(async () => (await box(after)).width).toBe(initial.width + wider.width)
+  const zoomed = await geometry()
+  await page.mouse.down()
+  await page.mouse.move(area.x + area.width / 2 + 20, area.y + area.height / 3 + 20, { steps: 3 })
+  await page.mouse.up()
+  const panned = await geometry()
+  expect([panned.x - zoomed.x, panned.y - zoomed.y]).toEqual([20, 20])
+  await divider.press('ArrowRight')
+  await expect(divider).toHaveAttribute('aria-valuenow', '27')
+  const actual = compare.getByRole('button', { name: '실제 크기 (1배)', exact: true })
+  await actual.click()
+  expect((await geometry()).width).toBe(wider.width)
+  await actual.click()
+  expect((await geometry()).width).toBe(initial.width)
+  const alternate = compare.getByRole('button', { name: '고른 디자인과 비교' })
+  const beforePairChange = await box(after)
+  await alternate.click()
+  await expect(compare.getByRole('img', { name: '고른 디자인', exact: true })).toBeVisible()
+  expect(await box(after)).toEqual(beforePairChange)
+  await alternate.click()
+  await page.getByRole('button', { name: '밝은 바탕' }).click()
+  await expect(stage).toHaveAttribute('data-backdrop', 'light')
+
+  const warnings = page.getByRole('region', { name: '자동 검사 주의' })
+  await expect(warnings.getByText('그림 위치 없음')).toHaveCount(2)
+  await expect(warnings.getByRole('button')).toHaveCount(2)
+  await warnings.getByRole('button', { name: '외곽선 뭉침 위치 보기' }).click()
+  const marks = compare.getByRole('img', { name: '경고 위치' }).locator('rect')
+  await expect(marks).toHaveCount(1)
+  const highlight = await box(marks.first())
+  const centred = await box(stage)
+  const aligned = await box(after)
+  const scale = aligned.width / wider.width
+  const coordinates = await marks.first().evaluate((rect) => ['x', 'y', 'width', 'height'].map((name) => Number(rect.getAttribute(name))))
+  expect(coordinates).toEqual([aligned.x - centred.x + 27 * scale, aligned.y - centred.y + 13 * scale, 2 * scale, 2 * scale])
+  expect(Math.abs(highlight.x + highlight.width / 2 - centred.x - centred.width / 2)).toBeLessThanOrEqual(1)
+  expect(Math.abs(highlight.y + highlight.height / 2 - centred.y - centred.height / 2)).toBeLessThanOrEqual(1)
+  await warnings.getByRole('button', { name: '외톨이 칸 위치 보기' }).click()
+  await expect(marks).toHaveCount(2)
+  await expect(marks.first()).toHaveAttribute('width', String(scale))
+  await expect(stage).toBeInViewport({ ratio: 1 })
+  await expect(warnings).toBeInViewport({ ratio: 1 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('pixel-touch-warning.png') })
 })

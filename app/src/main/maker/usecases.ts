@@ -32,7 +32,7 @@ import {
 } from '../../shared/maker/files'
 import * as Job from '../../shared/maker/job'
 import { applyBoneOps, fixProblem, jointBoneOps, jointKeys, readRigParts } from '../../shared/maker/review'
-import { DEFAULT_GAME_MAKE, DEFAULT_TILE_SIZE, hasOddQuarterTileSize, kindOf, QUARTER_TILE_SIZE_MESSAGE, type CameraView, type GameMakeFile, type ReadyAssetKind } from '../../shared/maker/kinds'
+import { DEFAULT_GAME_MAKE, DEFAULT_TILE_SIZE, hasOddQuarterTileSize, kindOf, QUARTER_TILE_SIZE_MESSAGE, singlePixelArt, type CameraView, type GameMakeFile, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { buildManifest, buildRequests, magnification, mustKeepText } from '../../shared/maker/requests'
 import type { Problem, Result } from '../../shared/maker/result'
 import { validateSkeleton, type Skeleton } from '../../shared/maker/skeleton3d'
@@ -604,6 +604,7 @@ export function getMake(store: MakeViewStore, char: string, now: string): Omit<M
     job = Job.mergeJob(null, null, emptyDecisions(char), now, spec)
   }
   const side = specFacts(spec).side
+  const pixel = job.steps.find((s) => s.id === '02-pixel')
   return {
     char,
     dir: `art/make/${char}`,
@@ -619,6 +620,8 @@ export function getMake(store: MakeViewStore, char: string, now: string): Omit<M
     ...designTries(store, char, job),
     workingStage: workingStage(store, char, job, now),
     diagnoses: stepDiagnoses(store, char, job),
+    pixelDesign: (pixel?.state === 'needs_review' || pixel?.state === 'done') && singlePixelArt(job.kind)
+      ? comparisonDesign(job, (dir) => assetFiles(store, char, dir)) : null,
     touchReview: touchReview(store, char, spec, job)
   }
 }
@@ -716,6 +719,27 @@ function stepDiagnoses(store: Pick<MakeAssetRepo, 'readText'>, char: string, job
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
+function assetFiles(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, dir: string): string[] {
+  try {
+    return store.listFiles(char, dir)
+  } catch {
+    return []
+  }
+}
+
+function existingPicture(file: string, files: (dir: string) => string[]): string | null {
+  const slash = file.lastIndexOf('/')
+  return slash >= 0 && files(file.slice(0, slash)).includes(file) ? file : null
+}
+
+function comparisonDesign(job: Job.MakeJob, files: (dir: string) => string[]): string | null {
+  const picked = job.decisions.filter((d) => d.step === '01-design' && d.kind === 'pick').at(-1)?.choice
+    ?? job.steps.find((s) => s.id === '01-design')?.outputs.find((o) => /\.png$/i.test(o.file))?.file
+  if (picked === undefined || !/\.png$/i.test(picked)) return null
+  const main = /\.main\.png$/i.test(picked) ? picked : picked.replace(/\.png$/i, '.main.png')
+  return existingPicture(main, files) ?? (main === picked ? null : existingPicture(picked, files))
+}
+
 /**
  * 픽셀 그림 확정's comparison once 04 has a result: the picked design (its sheet's main sprite when there is one), 02, 04
  * and 04's review pictures, the hand-changed cells and what must survive.
@@ -723,18 +747,8 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 function touchReview(store: Pick<MakeAssetRepo, 'listFiles' | 'readJson'>, char: string, spec: SpecFile, job: Job.MakeJob): TouchReview | null {
   const touch = job.steps.find((s) => s.id === '04-touch')
   if (touch === undefined || touch.state === 'pending' || touch.state === 'running') return null
-  const files = (dir: string): string[] => {
-    try {
-      return store.listFiles(char, dir)
-    } catch {
-      return []
-    }
-  }
-  const has = (file: string): string | null => file.includes('/') && files(file.slice(0, file.lastIndexOf('/'))).includes(file) ? file : null
-  const design = job.steps.find((s) => s.id === '01-design')
-  const picked = job.decisions.filter((d) => d.step === '01-design' && d.kind === 'pick').at(-1)?.choice
-    ?? design?.outputs.find((o) => o.file.toLowerCase().endsWith('.png'))?.file ?? null
-  const main = picked !== null && !/\.main\.png$/i.test(picked) ? has(picked.replace(/\.png$/i, '.main.png')) : null
+  const files = (dir: string): string[] => assetFiles(store, char, dir)
+  const has = (file: string): string | null => existingPicture(file, files)
   const patchList = readJson(store, char, '04-touch/patches.json')
   const patches = isRecord(patchList) && Array.isArray(patchList.patches) ? patchList.patches : []
   const reasons = new Map<string, number>()
@@ -750,7 +764,7 @@ function touchReview(store: Pick<MakeAssetRepo, 'listFiles' | 'readJson'>, char:
   const pixelHeight = isRecord(resample) && typeof resample.actualHeight === 'number' && resample.actualHeight > 0 ? resample.actualHeight : undefined
   const review = isRecord(resample) && Array.isArray(resample.mustReview) ? resample.mustReview.filter((x): x is string => typeof x === 'string' && x.trim() !== '') : []
   return {
-    design: main ?? (picked === null ? null : has(picked)),
+    design: comparisonDesign(job, files),
     pixel: has('02-pixel/pixel.png'),
     ...(pixelHeight === undefined ? {} : { pixelHeight }),
     base: has('04-touch/base.png'),

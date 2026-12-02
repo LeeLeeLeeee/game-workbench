@@ -6,7 +6,7 @@ import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
 import { currentStage, failureRedoStep, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
-import { ASSET_KINDS } from '../../../shared/maker/kinds'
+import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
 import { PROP_LIGHT_FIX_LABEL, stepById, type StepId } from '../../../shared/maker/steps'
 import type { MakerActionResult, MakerView, MaterialRecoveryChoice } from '../../../shared/types'
 import { errorText } from '../../input'
@@ -25,6 +25,8 @@ import type { MakerViewOf } from '../../../shared/types'
 import { PART_CONTROLS_HELP, PartReviewControls, usePartReview } from './PartReview'
 import { WallRoomReview } from './WallOutput'
 import { TouchCompare, type TouchView } from './TouchReview'
+import { PixelComparison, PixelWarnings } from './PixelComparison'
+import { alignDesign, isComparisonDesign, useComparisonImages, warningRegions, type Rect } from './comparisonImages'
 import { CandidateReview, RejectedDesigns } from './progress/CandidateReview'
 import { JointsReview } from './progress/JointsReview'
 import { MakerImage, type Backdrop } from './progress/MakerImage'
@@ -172,6 +174,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [outputControls, setOutputControls] = useState<HTMLDivElement | null>(null)
   const [backdrop, setBackdrop] = useState<Backdrop>('dark')
   const [touchView, setTouchView] = useState<TouchView>('original')
+  const [warningTarget, setWarningTarget] = useState<{ key: string; id: string; regions: Rect[] } | null>(null)
   const defaultCandidateView = job.kind === 'wall' || job.kind === 'material' ? 'original' : 'silhouette'
   const [candidateView, setCandidateView] = useState<'silhouette' | 'original'>(defaultCandidateView)
   const [reason, setReason] = useState('')
@@ -314,6 +317,28 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     showParts: () => setPictureView((was) => was === 'plain' ? was : 'map') })
   const resultSteps = stageSteps.slice(0, stageSteps.indexOf(step) + 1)
   const mainImage = resultSteps.flatMap((s) => s.outputs.filter((o) => isImage(o.file)).slice(0, 1)).at(-1)
+  const conversion = stageSteps.find((s) => s.id === '02-pixel')
+  const showingConversion = conversion !== undefined && (step.id === conversion.id
+    || (step.state === 'pending' && mainImage !== undefined && conversion.outputs.includes(mainImage)))
+  const comparisonStep = showingConversion ? conversion : step.id === '04-touch' ? step : undefined
+  const pixelReview = !working && stage.id === 'pixel' && singlePixelArt(job.kind)
+    && comparisonStep !== undefined && ['needs_review', 'done'].includes(comparisonStep.state)
+  const designFile = touchReview ? touchReview.design : view.pixelDesign
+  const designSource = isComparisonDesign(designFile) ? designFile : null
+  const pixelFile = !pixelReview ? null : touchReview ? touchReview.pixel
+    : comparisonStep.outputs.find((output) => output.file === '02-pixel/pixel.png')?.file ?? mainImage?.file ?? null
+  const comparisonVersion = reviewEditKey(comparisonStep)
+  const comparisonKey = JSON.stringify([gameId, view.char, comparisonVersion])
+  const comparison = useComparisonImages(gameId, view.char, comparisonVersion, designSource, pixelFile, pixelReview ? touchReview?.base ?? null : null)
+  const alignedDesign = comparison?.design && comparison.pixel ? alignDesign(comparison.design, comparison.pixel) : null
+  const comparisonView = comparison?.pixel && (touchReview ? comparison.base !== null : alignedDesign !== null)
+    ? <PixelComparison key={comparisonKey} pixel={comparison.pixel} base={comparison.base}
+      design={alignedDesign && comparison.design ? { ...alignedDesign, source: comparison.design } : null}
+      backdrop={backdrop} view={touchReview ? touchView : 'original'} selection={warningTarget?.key === comparisonKey ? warningTarget : null} />
+    : null
+  const warnings = pixelReview ? comparisonStep.checks.filter((check) => check.severity === 'warning')
+    .map((check) => ({ check, regions: warningRegions(check, comparisonView ? comparison?.base ?? null : null) })) : []
+
   const advancing = job.started && job.steps.some((s) => s.state === 'running' || s.state === 'pending')
   const unsentJoints = fix !== null && 'joints' in fix
   const hasUnsentEdits = unsentJoints || (fix !== null && !('cells' in fix) && terrainView === null)
@@ -763,11 +788,12 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             void act(() => window.wb.makerFix(gameId, view.char, '05-prop', { glow }, ''), () => setSelected('finish'), true)
           } : undefined}>
           {partsView && <>{partsView.editBar}{partsView.picture}</>}</FinalOutput>}
-        {!picking && touchReview && <TouchCompare review={touchReview} image={image} view={touchView}
+        {!picking && comparisonView}
+        {!picking && touchReview && !comparisonView && <TouchCompare review={touchReview} image={image} view={touchView}
           room={touchReview.room && <WallRoomReview gameId={gameId} char={view.char} file={touchReview.room} version={version} />} />}
         {terrainView && <MapOutput controls={outputControls} gameId={gameId} view={terrainView} version={version}
           editable={canConfirmNow} backdrop={backdrop} edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} />}
-        {!terrainView && !picking && !touchReview && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'complete' && (
+        {!terrainView && !picking && !touchReview && !comparisonView && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'complete' && (
           mainImage ? image(mainImage.file, stage.label, 640) : rejected.length > 0 ? <RejectedDesigns view={view} files={rejected} image={image} />
             : <div className="mk-empty">아직 결과가 없습니다</div>
         )}
@@ -880,6 +906,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         </div>}
         {waiting ? queueLine : <RunPanel selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} onOpenSettings={onOpenSettings} startInHead={runInHead} />}
       </section>}
+      {warnings.length > 0 && <PixelWarnings flags={warnings} kind={job.kind} selected={warningTarget?.key === comparisonKey ? warningTarget.id : undefined}
+        onSelect={(id, regions) => setWarningTarget({ key: comparisonKey, id, regions })} />}
       <StageNotes gameId={gameId} view={view} stage={stage} step={step} image={image} partsShown={partsListed} notes={stageNotes}
         saved={{ finishing, running: run?.state === 'running', queued: waiting, startFailed: startFailed(blocking) }} />
       {partsListed && <PartReviewControls changes={view.characterRegistration?.partChanges} data={partReview} pinned={parts.pinned} onHover={parts.setHovered} onPin={parts.pin}

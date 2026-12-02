@@ -134,3 +134,76 @@ test('keeps failed candidates visible and aligns the alpha diagnostic with the s
   await third.getByRole('button', { name: '문제 위치 숨기기', exact: true }).click()
   await expect(overlay).toHaveCount(0)
 })
+
+test('02 aligns the picked design crop with the conversion through a wipe, zoom and actual size', async ({}, testInfo) => {
+  const dir = join(root, 'game/art/make/goblin_sword')
+  const source = new PNG({ width: 240, height: 180 })
+  for (let y = 30; y < 150; y++) for (let x = 20; x < 180; x++) source.data.set([118, 92, 58, 255], (y * source.width + x) * 4)
+  writeFileSync(join(dir, '01-design/design-v2.main.png'), PNG.sync.write(source))
+  const pixel = new PNG({ width: 48, height: 44 })
+  for (let y = 8; y < 32; y++) for (let x = 12; x < 44; x++) pixel.data.set([82, 150, 77, 255], (y * pixel.width + x) * 4)
+  mkdirSync(join(dir, '02-pixel'), { recursive: true })
+  writeFileSync(join(dir, '02-pixel/pixel.png'), PNG.sync.write(pixel))
+  const status = JSON.parse(readFileSync(join(dir, 'status.gate1.json'), 'utf8')) as StatusFile
+  status.manifestSha256 = createHash('sha256').update(readFileSync(join(dir, 'requests/manifest.json'))).digest('hex')
+  status.updatedAt = new Date().toISOString()
+  status.steps['02-pixel'].state = 'needs_review'
+  status.steps['02-pixel'].checks = [{ id: 'density', ok: false, severity: 'warning', detail: '밀도 검사 시험' }]
+  for (const step of ['03-clean', '04-touch'] as const) {
+    status.steps[step] = { ...status.steps[step], state: 'pending', startedAt: null, endedAt: null, outputs: [], checks: [] }
+  }
+  writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1440, height: 960 }))
+  const list = page.getByRole('main', { name: '에셋 목록' })
+  const stages = page.getByRole('list', { name: '제작 단계' })
+  await expect(list.or(stages).first()).toBeVisible()
+  if (await list.isVisible()) await list.locator('[data-card="make:goblin_sword"]').click()
+  await stages.getByRole('button', { name: /^\d+ 픽셀 그림(?: ·|$)/ }).click()
+  const comparison = page.getByRole('group', { name: '픽셀 그림 비교', exact: true })
+  const divider = comparison.getByRole('slider', { name: '비교 분할선' })
+  const before = comparison.getByRole('img', { name: '고른 디자인' })
+  const after = comparison.getByRole('img', { name: '변환 결과' })
+  await expect(divider).toHaveAttribute('aria-valuenow', '50')
+  const geometry = async () => {
+    const old = (await before.boundingBox())!
+    const next = (await after.boundingBox())!
+    const scale = next.width / pixel.width
+    expect(scale).toBe(Math.round(scale))
+    expect(old.width / source.width).toBeCloseTo(scale / 5, 3)
+    expect(old.x + 20 * scale / 5).toBeCloseTo(next.x + 12 * scale, 1)
+    expect(old.y + 150 * scale / 5).toBeCloseTo(next.y + 32 * scale, 1)
+    return next
+  }
+  const initial = await geometry()
+  const line = (await divider.boundingBox())!
+  const stage = comparison.locator('.mk-split-stage')
+  const area = (await stage.boundingBox())!
+  await page.mouse.move(line.x + line.width / 2, line.y + line.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(area.x + area.width * 0.7, line.y + line.height / 2, { steps: 4 })
+  await page.mouse.up()
+  await expect(divider).toHaveAttribute('aria-valuenow', '70')
+  expect(await geometry()).toEqual(initial)
+  await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2)
+  await page.mouse.wheel(0, -120)
+  await expect.poll(async () => (await after.boundingBox())?.width).toBe(initial.width + pixel.width)
+  await geometry()
+  const actual = comparison.getByRole('button', { name: '실제 크기 (1배)', exact: true })
+  await actual.click()
+  await expect(actual).toHaveAttribute('aria-pressed', 'true')
+  expect((await geometry()).width).toBe(pixel.width)
+  await page.getByRole('button', { name: '밝은 바탕' }).click()
+  await expect(stage).toHaveAttribute('data-backdrop', 'light')
+  await actual.click()
+  expect((await geometry()).width).toBe(initial.width)
+  const original = comparison.getByRole('button', { name: '디자인 원본 (1배)', exact: true })
+  await original.click()
+  const full = (await comparison.getByRole('img', { name: '디자인 원본' }).boundingBox())!
+  expect([full.width, full.height]).toEqual([source.width, source.height])
+  await original.click()
+  await expect(divider).toHaveAttribute('aria-valuenow', '70')
+  const warnings = page.getByRole('region', { name: '자동 검사 주의' })
+  await expect(warnings.getByText('그림 위치 없음')).toBeVisible()
+  await expect(warnings.getByRole('button')).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('pixel-conversion-wipe.png') })
+})

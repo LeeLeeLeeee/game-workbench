@@ -264,6 +264,8 @@ export interface StepCheck {
   candidate?: string
   /** Where a failure is, when the check can point at it (U-format): a tileset's tiles and colours. Old checks have none. */
   issues?: CheckIssue[]
+  /** Top-left pixel coordinates reported by the 04 quality checks. */
+  cells?: Point[]
 }
 
 /** One place a check failed on (docs/design/app-update/notes/U-format.md). */
@@ -411,7 +413,8 @@ const VERSION = oneOf([1] as const)
  * so a malformed one is left out by cleanCheck instead of making the whole record unreadable (U2 review P2-2).
  */
 const isStepCheck = shape<StepCheck>({ id: isStr, ok: isBool, detail: isStr, severity: optional(oneOf(['pass', 'warning', 'fail'] as const)),
-  candidate: (_v): _v is string | undefined => true, issues: (_v): _v is CheckIssue[] | undefined => true })
+  candidate: (_v): _v is string | undefined => true, issues: (_v): _v is CheckIssue[] | undefined => true,
+  cells: (_v): _v is Point[] | undefined => true })
 
 /** One issue's valid parts: no tile (from 0, or -1) leaves nothing; a wrong colour or material leaves the tile. */
 function cleanIssue(v: unknown): CheckIssue | null {
@@ -423,9 +426,10 @@ function cleanIssue(v: unknown): CheckIssue | null {
 /** A parsed check with only the valid parts of its optional fields. */
 function cleanCheck(check: StepCheck): StepCheck {
   // isStepCheck let these through unchecked: read them as the unknown JSON they are.
-  const { candidate, issues, ...rest } = check as Omit<StepCheck, 'candidate' | 'issues'> & { candidate?: unknown; issues?: unknown }
+  const { candidate, issues, cells, ...rest } = check as Omit<StepCheck, 'candidate' | 'issues' | 'cells'> & { candidate?: unknown; issues?: unknown; cells?: unknown }
   const kept = Array.isArray(issues) ? issues.map(cleanIssue).filter((i): i is CheckIssue => i !== null) : []
-  return { ...rest, ...(isStr(candidate) ? { candidate } : {}), ...(kept.length > 0 ? { issues: kept } : {}) }
+  const points = Array.isArray(cells) ? cells.filter(isPoint).filter(([x, y]) => Number.isSafeInteger(x) && Number.isSafeInteger(y) && x >= 0 && y >= 0) : []
+  return { ...rest, ...(isStr(candidate) ? { candidate } : {}), ...(kept.length > 0 ? { issues: kept } : {}), ...(points.length > 0 ? { cells: points } : {}) }
 }
 const isArtStyleOverrides = (v: unknown): v is ArtStyleOverrides =>
   isRecord(v) && Object.entries(v).every(([key, value]) =>

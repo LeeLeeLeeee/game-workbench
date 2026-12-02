@@ -1,0 +1,147 @@
+import { useLayoutEffect, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import type { StepCheck } from '../../../shared/maker/files'
+import type { ReadyAssetKind } from '../../../shared/maker/kinds'
+import type { Point } from '../../../shared/maker/projection'
+import { Button } from '../../ui'
+import { checkLabel, pixelScale } from './helpers'
+import { boundsOf, type ComparisonImage, type Rect } from './comparisonImages'
+import type { Backdrop } from './progress/MakerImage'
+import { useStageCamera } from './stageCamera'
+import type { TouchView } from './TouchReview'
+
+interface ComparisonProps {
+  design: { source: ComparisonImage; image: ComparisonImage; silhouette: Rect } | null
+  pixel: ComparisonImage
+  base: ComparisonImage | null
+  backdrop: Backdrop
+  view: TouchView
+  selection: { regions: Rect[] } | null
+}
+
+export function PixelComparison({ design, pixel, base, backdrop, view, selection }: ComparisonProps) {
+  const [stage, setStage] = useState<HTMLDivElement | null>(null)
+  const [room, setRoom] = useState({ width: 0, height: 0 })
+  const [split, setSplit] = useState(50)
+  const [compareDesign, setCompareDesign] = useState(false)
+  const [mode, setMode] = useState<'fit' | 'actual' | 'design'>('fit')
+  useLayoutEffect(() => {
+    if (stage === null) return
+    const resize = () => setRoom({ width: stage.clientWidth, height: stage.clientHeight })
+    resize()
+    const observer = new ResizeObserver(resize)
+    observer.observe(stage)
+    return () => observer.disconnect()
+  }, [stage])
+
+  const source = mode === 'design' ? design?.source : undefined
+  const compareWithDesign = design !== null && (base === null || compareDesign)
+  const extent = source ?? boundsOf([pixel, ...(base ? [base] : []), ...(design ? [design.silhouette] : [])])
+  const scale = mode === 'fit' ? pixelScale(extent.width, extent.height, Math.max(1, room.width - 32), Math.max(1, room.height - 32)) : 1
+  const fit: Point = [extent.width * scale, extent.height * scale]
+  const camera = useStageCamera(stage, fit, room, true, undefined, { scale, fixed: mode !== 'fit' })
+  const zoom = scale * camera.zoom
+  const origin: Point = [Math.round(camera.view.at[0]) - extent.x * zoom, Math.round(camera.view.at[1]) - extent.y * zoom]
+  const { aim } = camera
+  useLayoutEffect(() => aim(null), [aim, scale])
+  const [focused, setFocused] = useState<ComparisonProps['selection']>(null)
+  // A warning targets the hand-touched picture, including when the design source is open.
+  useLayoutEffect(() => {
+    if (selection === null || selection === focused || room.width === 0) return
+    if (mode === 'design') {
+      setMode('fit')
+      return
+    }
+    const target = boundsOf(selection.regions)
+    const magnification = target.width * zoom > room.width || target.height * zoom > room.height ? 1 : camera.zoom
+    const next = scale * magnification
+    aim({ zoom: magnification, at: [
+      room.width / 2 - (target.x + target.width / 2 - extent.x) * next,
+      room.height / 2 - (target.y + target.height / 2 - extent.y) * next
+    ] })
+    const leftEdge = 50 - 50 * target.width * next / room.width
+    setSplit(Math.max(0, Math.min(35, Math.floor(leftEdge) - 1)))
+    setFocused(selection)
+  }, [selection, focused, mode, room.width, room.height, zoom, scale, camera.zoom, extent.x, extent.y, aim])
+
+  const left = compareWithDesign ? design.image : pixel
+  const right = base ?? pixel
+  const leftLabel = compareWithDesign ? '고른 디자인' : '변환 결과'
+  const rightLabel = base ? '손질한 픽셀 그림' : '변환 결과'
+  const place = (rect: Rect): CSSProperties => ({
+    left: origin[0] + rect.x * zoom, top: origin[1] + rect.y * zoom, width: rect.width * zoom, height: rect.height * zoom
+  })
+  const setView = (next: typeof mode) => {
+    setMode(next)
+    aim(null)
+  }
+  const slide = (value: number) => setSplit(Math.max(0, Math.min(100, Math.round(value))))
+  const dragSplit = (e: PointerEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId) || !stage) return
+    const box = stage.getBoundingClientRect()
+    slide(100 * (e.clientX - box.left) / box.width)
+  }
+  const keySplit = (e: KeyboardEvent<HTMLDivElement>) => {
+    const value = { ArrowLeft: split - 2, ArrowRight: split + 2, Home: 0, End: 100 }[e.key]
+    if (value === undefined) return
+    e.preventDefault()
+    slide(value)
+  }
+
+  return <figure className="mk-figure mk-split-comparison" role="group" aria-label="픽셀 그림 비교">
+    <div className="mk-canvas-tools">
+      {!source && base && design && <Button pressed={compareWithDesign} onClick={() => setCompareDesign(!compareDesign)}>고른 디자인과 비교</Button>}
+      {!source && <Button pressed={mode === 'actual'} onClick={() => setView(mode === 'actual' ? 'fit' : 'actual')}>실제 크기 (1배)</Button>}
+      {design && <Button pressed={!!source} onClick={() => setView(source ? 'fit' : 'design')}>디자인 원본 (1배)</Button>}
+      <span className="caption mk-split-zoom">{Number(zoom.toFixed(2))}배</span>
+    </div>
+    <div ref={setStage} className="mk-img-stage mk-split-stage" data-backdrop={backdrop} data-view={view}
+      onPointerDown={(e) => camera.startPan(e)} onPointerMove={camera.movePan} onPointerUp={camera.endPan}
+      onPointerCancel={camera.endPan} onLostPointerCapture={camera.endPan} onDoubleClick={() => aim(null)}>
+      {source ? <img src={source.src} alt="디자인 원본" style={place(source)} draggable={false} /> : <>
+        <div className="mk-split-layer" style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}>
+          <img src={left.src} alt={leftLabel} style={place(left)} data-pixel={!compareWithDesign} draggable={false} />
+        </div>
+        <div className="mk-split-layer" style={{ clipPath: `inset(0 0 0 ${split}%)` }}>
+          <img src={right.src} alt={rightLabel} style={place(right)} data-pixel="true" draggable={false} />
+        </div>
+        <span className="mk-split-label">{leftLabel}</span>
+        <span className="mk-split-label mk-split-label-right">{rightLabel}</span>
+        {selection && <svg className="mk-split-marks" role="img" aria-label="경고 위치">
+          {selection.regions.map((region, index) => <rect key={`${region.x},${region.y},${index}`} x={origin[0] + region.x * zoom} y={origin[1] + region.y * zoom}
+            width={region.width * zoom} height={region.height * zoom} />)}
+        </svg>}
+        <div className="mk-split-divider" role="slider" aria-label="비교 분할선" aria-valuemin={0} aria-valuemax={100}
+          aria-valuenow={split} aria-valuetext={`${leftLabel} ${split}%`} tabIndex={0} style={{ left: `${split}%` }}
+          onKeyDown={keySplit} onPointerDown={(e) => {
+            if (e.button !== 0) return
+            e.stopPropagation()
+            e.currentTarget.setPointerCapture(e.pointerId)
+          }} onPointerMove={dragSplit} onDoubleClick={(e) => e.stopPropagation()}>
+          <span aria-hidden="true">‹ ›</span>
+        </div>
+      </>}
+    </div>
+  </figure>
+}
+
+export function PixelWarnings({ flags, kind, selected, onSelect }: {
+  flags: { check: StepCheck; regions: Rect[] }[]
+  kind: ReadyAssetKind
+  selected: string | undefined
+  onSelect: (id: string, regions: Rect[]) => void
+}) {
+  return <section aria-label="자동 검사 주의">
+    <h3 className="caption mk-split-warnings-title">자동 검사 주의</h3>
+    <ul className="mk-split-warnings">
+      {flags.map(({ check, regions }) => {
+        const label = checkLabel(check.id, kind)
+        return <li key={check.id}>
+          {regions.length > 0
+            ? <Button pressed={check.id === selected} onClick={() => onSelect(check.id, regions)}>{label} 위치 보기</Button>
+            : <div>{label} <span className="caption">· 그림 위치 없음</span></div>}
+          <p className="caption">{check.detail}</p>
+        </li>
+      })}
+    </ul>
+  </section>
+}

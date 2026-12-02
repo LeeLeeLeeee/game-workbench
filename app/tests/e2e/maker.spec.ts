@@ -1379,7 +1379,7 @@ test('pixel conversion failure: the cause and diagnosis, a redo of the same desi
   await expectDecisionLayout()
 })
 
-test('픽셀 그림 확정: the chosen design, 변환 and 손질 side by side, with 고친 칸, 꼭 남길 디테일 and the comparison sheets', async () => {
+test('픽셀 그림 확정: split comparison, with 고친 칸, 꼭 남길 디테일 and the comparison sheets', async () => {
   const skeleton = JSON.parse(readFileSync(join(charDir(), 'skeleton.json'), 'utf8')) as SkeletonFile
   const [width, height] = skeleton.canvas
   const picture = (rgb: number[]): Buffer => {
@@ -1399,14 +1399,12 @@ test('픽셀 그림 확정: the chosen design, 변환 and 손질 side by side, w
   await expect(pixel).toContainText('내 차례')
   await pixel.click()
   const compare = page.getByRole('group', { name: '픽셀 그림 비교', exact: true })
-  const names = ['고른 디자인', '변환 결과', '손질한 픽셀 그림']
-  for (const name of names) await expect(compare.getByRole('img', { name, exact: true })).toBeVisible()
-  // One row, left to right, each drawn sharp (pixelated), all inside one window with the confirm.
-  const figures = await Promise.all(names.map(async (name) => (await compare.locator('figure').filter({ has: page.getByRole('img', { name, exact: true }) }).boundingBox())!))
-  expect(figures[0].x).toBeLessThan(figures[1].x)
-  expect(figures[1].x).toBeLessThan(figures[2].x)
-  expect(new Set(figures.map((b) => Math.round(b.y))).size).toBe(1)
-  for (const name of names) expect(await compare.getByRole('img', { name, exact: true }).evaluate((el) => getComputedStyle(el).imageRendering)).toBe('pixelated')
+  await expect(compare.getByRole('slider', { name: '비교 분할선' })).toBeVisible()
+  for (const name of ['변환 결과', '손질한 픽셀 그림']) {
+    const picture = compare.getByRole('img', { name, exact: true })
+    await expect(picture).toBeVisible()
+    expect(await picture.evaluate((el) => getComputedStyle(el).imageRendering)).toBe('pixelated')
+  }
   await expectCompactReview(compare, '픽셀 그림 확정')
   // 픽셀 그림 보기: 실루엣 (white on the dark backdrop) and 흑백 change the two pixel pictures only, in place.
   const filterOf = (name: string): Promise<string> => compare.getByRole('img', { name, exact: true }).evaluate((el) => getComputedStyle(el).filter)
@@ -1415,7 +1413,10 @@ test('픽셀 그림 확정: the chosen design, 변환 and 손질 side by side, w
   await views.getByRole('button', { name: '실루엣', exact: true }).click()
   expect(await filterOf('손질한 픽셀 그림')).toBe('brightness(0) invert(1)')
   expect(await filterOf('변환 결과')).toBe('brightness(0) invert(1)')
+  const design = compare.getByRole('button', { name: '고른 디자인과 비교' })
+  await design.click()
   expect(await filterOf('고른 디자인')).toBe('none')
+  await design.click()
   await views.getByRole('button', { name: '흑백', exact: true }).click()
   expect(await filterOf('손질한 픽셀 그림')).toBe('grayscale(1)')
   expect(await compare.getByRole('img', { name: '손질한 픽셀 그림', exact: true }).boundingBox()).toEqual(before)
