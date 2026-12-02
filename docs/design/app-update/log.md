@@ -292,3 +292,4 @@
 - 16:54 C 노트 b7c9202c(agy 반영) 합침. 사용자: 여섯 가지 모두 권함대로. 구현은 Wave 14 개선과 함께.
 - 17:08 Wave 13 main(fb1601ed 기준 코드 d60daa21) 시험: 단위 2386/5, E2E 290, Python 997, 로직 단위 70·gym: 2 통과. Godot 단계는 registration-export가 또 signal 11(이번 전체 시험 2번 중 2번) → 다시 돌린 Godot 17/17 통과. Wave 13 끝. Wave 14 시험 조사에 이 시험 넣음.
 - 2026-12-02 · Wave 14 1A·1B 합친 main(abdd804d) 전체 시험(gym 제외): 단위 2,413, Godot 10, E2E 294, Python 1,019 통과, 실패 0, 1,386초. 실제 확인 5/5(reviews/W14-1-check.md), 고침 3건은 codex-b-2(app/w14-1fix).
+- 2026-12-02 · Wave 14 끝. 마지막 전체 시험(57798843): 단위 19·E2E 1 실패(타일셋 초안 시험 도구 라벨, glow 검사 이름, sounds 시간 초과) → 4a332176 고침, 실패한 세 파일 141건 통과, sounds 단독 2/2 통과 → main 050dd772. Claude 검증 반영 34·일부 2·새 결함 P3 4(followups).
