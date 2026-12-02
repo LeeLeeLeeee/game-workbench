@@ -26,12 +26,13 @@ function MarkShape({ mark, number, fontSize }: { mark: MarkupMark; number?: numb
   </g>
 }
 
-export function MarkupCanvas({ picture, marks, zoom = 100, label = '표시한 원본' }: {
-  picture: MarkupPicture; marks: MarkupMark[]; zoom?: number; label?: string
+export function MarkupCanvas({ picture, marks, zoom = 100, label = '표시한 원본', highlight }: {
+  picture: MarkupPicture; marks: MarkupMark[]; zoom?: number; label?: string; highlight?: string
 }) {
   return <svg className="markup-canvas" role="img" aria-label={label}
     viewBox={`0 0 ${picture.width} ${picture.height}`} style={{ width: `${zoom}%` }}>
     <image href={picture.src} width={picture.width} height={picture.height} />
+    {highlight && <image href={highlight} width={picture.width} height={picture.height} />}
     {marks.map((mark, i) => <MarkShape key={i} mark={mark} number={i + 1} fontSize={picture.width / 36} />)}
   </svg>
 }
@@ -41,6 +42,7 @@ export function MarkupEditor({ picture, marks, onChange, disabled = false, limit
   const [zoom, setZoom] = useState(100)
   const [active, setActive] = useState<number | null>(null)
   const [stroke, setStroke] = useState<MarkupPoint[]>([])
+  const [history, setHistory] = useState<{ index: number; previous?: Pick<MarkupMark, 'tool' | 'points'> }[]>([])
   const drawing = useRef<{ id: number; points: MarkupPoint[] } | null>(null)
   const replacing = active !== null && active < marks.length
   const canDraw = !disabled && (replacing || marks.length < limit)
@@ -81,23 +83,37 @@ export function MarkupEditor({ picture, marks, onChange, disabled = false, limit
     setStroke([])
     if (points.length < (tool === 'brush' ? 1 : 3)) return
     if (replacing) {
+      const { tool: oldTool, points: oldPoints } = marks[active]
+      setHistory(entries => [...entries, { index: active, previous: { tool: oldTool, points: oldPoints } }])
       onChange(marks.map((mark, i) => i === active ? { ...mark, tool, points } : mark))
       setActive(null)
     } else {
+      setHistory(entries => [...entries, { index: marks.length }])
       onChange([...marks, { tool, points, text: '' }])
     }
   }
 
   function remove(index: number) {
+    setHistory([])
     setActive(null)
     onChange(marks.filter((_mark, i) => i !== index))
+  }
+
+  function undo() {
+    const last = history.at(-1)
+    if (!last) return
+    setHistory(history.slice(0, -1))
+    setActive(null)
+    onChange(last.previous
+      ? marks.map((mark, i) => i === last.index ? { ...mark, ...last.previous } : mark)
+      : marks.filter((_mark, i) => i !== last.index))
   }
 
   return <div className="markup-editor">
     <div className="markup-tools">
       <button type="button" disabled={disabled} aria-pressed={tool === 'lasso'} onClick={() => setTool('lasso')}>올가미</button>
       <button type="button" disabled={disabled} aria-pressed={tool === 'brush'} onClick={() => setTool('brush')}>1칸 붓</button>
-      <button type="button" disabled={disabled || !marks.length} onClick={() => remove(marks.length - 1)}>마지막 표시 취소</button>
+      <button type="button" disabled={disabled || !history.length} onClick={undo}>마지막 표시 취소</button>
       <label>확대 <select value={zoom} onChange={event => setZoom(Number(event.target.value))}>
         <option value={100}>100%</option><option value={200}>200%</option><option value={400}>400%</option>
       </select></label>

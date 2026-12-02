@@ -44,10 +44,10 @@ afterEach(() => {
 })
 
 describe('watchers', () => {
-  it('keeps a first design markup save out of maker notifications even during startup', async () => {
+  it.each(['01-design', '04-touch'])('keeps a first %s markup save out of maker notifications even during startup', async (stage) => {
     syncWatchers([])
     const asset = join(game, 'art/make/goblin')
-    const step = join(asset, '01-design')
+    const step = join(asset, stage)
     mkdirSync(step, { recursive: true })
     syncWatchers([{ id: 'g1', path: game, name: 'Game', godotPath: null }])
     const draft = join(step, '.markup/drafts/id/rev-1')

@@ -187,7 +187,12 @@ export const IPC = {
   makerOpenDesignMarkup: 'wb:maker-open-design-markup',
   makerSaveDesignMarkup: 'wb:maker-save-design-markup',
   makerRedoDesignMarkup: 'wb:maker-redo-design-markup',
-  makerCompareDesignMarkup: 'wb:maker-compare-design-markup'
+  makerCompareDesignMarkup: 'wb:maker-compare-design-markup',
+  makerOpenTouchMarkup: 'wb:maker-open-touch-markup',
+  makerSaveTouchMarkup: 'wb:maker-save-touch-markup',
+  makerRedoTouchMarkup: 'wb:maker-redo-touch-markup',
+  makerCompareTouchMarkup: 'wb:maker-compare-touch-markup',
+  makerReflectTouchAseprite: 'wb:maker-reflect-touch-aseprite'
 } as const satisfies Record<InvokeMethod, string>
 
 /** webContents.send / ipcRenderer.on channels (main → renderer). */

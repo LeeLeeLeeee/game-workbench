@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
-import { isMarkupHash, markupIndex, validMarkupMarks, type MarkupMark, type MarkupPicture, type MarkupRecord, type MarkupRef, type MarkupSource } from '../../shared/markup'
+import { isMarkupHash, isTouchMarkupBasis, markupIndex, validMarkupMarks, type MarkupMark, type MarkupPicture, type MarkupRecord, type MarkupRef, type MarkupSource } from '../../shared/markup'
 import { isRecord } from '../../shared/validators'
 import { sha256 } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
@@ -17,6 +17,11 @@ export function markupPicture(bytes: Buffer): MarkupPicture {
   const width = bytes.readUInt32BE(16)
   const height = bytes.readUInt32BE(20)
   if (!width || !height || width * height > MAX_PIXELS) throw new Error('표시할 수 있는 그림 크기를 넘었습니다.')
+  try {
+    PNG.sync.read(bytes)
+  } catch {
+    throw new Error('PNG 그림의 픽셀을 읽을 수 없습니다.')
+  }
   return { src: `data:image/png;base64,${bytes.toString('base64')}`, width, height }
 }
 
@@ -150,7 +155,8 @@ export function readMarkup(root: string, relative: string, ref?: MarkupRef) {
   const source = file('source.png')
   const picture = markupPicture(source)
   if (!isRecord(raw) || raw.version !== 1 || !isMarkupHash(raw.id) || !markupIndex(raw.revision) ||
-      !isRecord(raw.source) || raw.source.kind !== 'design' || typeof raw.source.file !== 'string' ||
+      !isRecord(raw.source) || (raw.source.kind !== 'design' && raw.source.kind !== 'touch') ||
+      (raw.source.kind === 'touch' && !isTouchMarkupBasis(raw.source.basis)) || typeof raw.source.file !== 'string' ||
       !markupIndex(raw.source.attempt) || raw.source.sha256 !== sha256(source) ||
       raw.source.width !== picture.width || raw.source.height !== picture.height ||
       !validMarkupMarks(raw.marks, picture.width, picture.height)) throw new Error(BROKEN)
@@ -168,7 +174,7 @@ export function readMarkup(root: string, relative: string, ref?: MarkupRef) {
     if (!isRecord(mark) || mark.mask !== name) throw new Error(BROKEN)
     verifiedMask(name, mark.maskSha256)
   })
-  return { sourceSha256: raw.source.sha256, sourceFile: raw.source.file, picture, marks: raw.marks, ref: actual, files }
+  return { kind: raw.source.kind, basis: isTouchMarkupBasis(raw.source.basis) ? raw.source.basis : undefined, sourceSha256: raw.source.sha256, sourceFile: raw.source.file, picture, marks: raw.marks, ref: actual, files }
 }
 
 export function pinMarkup(root: string, ref: MarkupRef, files: ReadonlyMap<string, Buffer>): void {

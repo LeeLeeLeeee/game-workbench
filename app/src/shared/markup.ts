@@ -7,8 +7,8 @@ export interface MarkupMark {
   text: string
 }
 export interface MarkupRef { attempt: number; id: string; revision: number; sha256: string }
-export interface MarkupSource {
-  kind: 'design'
+export interface TouchMarkupBasis { clean: string; patches: string; aseprite: string; record: string }
+export type MarkupSource = ({ kind: 'design' } | { kind: 'touch'; basis: TouchMarkupBasis }) & {
   file: string
   attempt: number
   width: number
@@ -28,20 +28,24 @@ export interface MarkupPicture {
   width: number
   height: number
 }
-export interface MarkupBase { attempt: number; sourceSha256: string }
+export interface MarkupBase { attempt: number; sourceSha256: string; basisSha256?: string }
 export interface DesignMarkupView extends MarkupBase {
   picture: MarkupPicture
   ref: MarkupRef | null
   marks: MarkupMark[]
   staleTexts: string[]
+  reflectAttempt?: number
 }
 export interface DesignMarkupComparison {
   original: MarkupPicture
   result: MarkupPicture
+  outside?: { count: number; highlight: string }
   marks: MarkupMark[]
 }
 
 export const isMarkupHash = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
+export const isTouchMarkupBasis = (value: unknown): value is TouchMarkupBasis => isRecord(value) &&
+  isMarkupHash(value.clean) && isMarkupHash(value.patches) && isMarkupHash(value.aseprite) && isMarkupHash(value.record)
 export const markupIndex = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 export const isMarkupRef = (value: unknown): value is MarkupRef => isRecord(value) &&
   markupIndex(value.attempt) && isMarkupHash(value.id) && markupIndex(value.revision) && isMarkupHash(value.sha256)

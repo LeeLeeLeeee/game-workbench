@@ -18,6 +18,7 @@ interface RedoProps {
   fixLabel?: string
   /** 다시 drops 손질 (04-touch is at or after the step asked again). */
   dropsTouch: boolean
+  onMarkTouch?: () => void
   reason: { value: string; set: (text: string) => void; input: RefObject<HTMLTextAreaElement | null>; panel: RefObject<HTMLElement | null> }
   frozen: boolean
   from?: { stages: MakerStage[]; select: (stage: MakerStage) => void; registered: boolean }
@@ -26,7 +27,7 @@ interface RedoProps {
 }
 
 /** The review screen's side-panel foot (Todo-Review.dc.html): always there, 고칠 점 and 다시 요청 R. */
-export function RedoRequest({ id, kind, steps, withFix, hasFix, fixLabel, dropsTouch, reason, frozen, from, actions }: RedoProps) {
+export function RedoRequest({ id, kind, steps, withFix, hasFix, fixLabel, dropsTouch, onMarkTouch, reason, frozen, from, actions }: RedoProps) {
   const { onFix, onRedo } = actions
   const index = from?.stages.findIndex((stage) => stage.steps.includes(steps.redo.id)) ?? -1
   const chosen = from?.stages[index]
@@ -47,6 +48,10 @@ export function RedoRequest({ id, kind, steps, withFix, hasFix, fixLabel, dropsT
           {from.stages.map((stage, i) => <Button key={stage.id} variant="segment" pressed={i === index} disabled={frozen}
             onClick={() => from.select(stage)}>{i + 1} {stage.label}</Button>)}
         </div>
+      </>}
+      {onMarkTouch && <>
+        <Button disabled={frozen} onClick={onMarkTouch}>고칠 곳 표시</Button>
+        <p className="caption">표시를 붙여 요청하면 지금 손질한 그림에서 이어서 고칩니다. 아래에 글만 써서 다시 요청하면 04 손질을 처음부터 합니다.</p>
       </>}
       <label htmlFor={id} className="side-panel-title">{(withFix || retryTouch) ? '고칠 점 (선택)' : '고칠 점'}</label>
       <textarea id={id} ref={reason.input} className="input" rows={3} placeholder={kind === 'wall' ? '예. 뒤 모서리 윗면을 옆 조각과 같은 밝기로' : '예. 칼날을 조금 더 길게'} value={reason.value} onChange={(e) => reason.set(e.target.value)} />

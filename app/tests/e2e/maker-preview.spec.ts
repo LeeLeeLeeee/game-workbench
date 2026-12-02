@@ -425,6 +425,11 @@ test('edits candidate marks in source pixels, recovers texts after replacement a
   await dot(13, 9)
   await dialog.getByRole('button', { name: '마지막 표시 취소' }).click()
   await expect(text(3)).toHaveCount(0)
+  await dialog.getByRole('button', { name: '영역 다시 그리기' }).first().click()
+  await dot(16, 10)
+  await dialog.getByRole('button', { name: '마지막 표시 취소' }).click()
+  await expect(text(1)).toHaveValue(texts[0])
+  await expect(text(2)).toHaveValue(texts[1])
   await save.click()
   await expect(dialog.getByText('표시를 저장했습니다.')).toBeVisible()
   expect(decisions()).toEqual([])
@@ -436,6 +441,8 @@ test('edits candidate marks in source pixels, recovers texts after replacement a
   await open.click()
   await expect(text(1)).toHaveValue(texts[0])
   await expect(text(2)).toHaveValue(texts[1])
+  texts[0] = '띠를 밝은 파란색으로'
+  await text(1).fill(texts[0])
   png.data[0] = 2
   const changed = PNG.sync.write(png)
   writeFileSync(join(dir, file), changed)
@@ -487,4 +494,105 @@ test('edits candidate marks in source pixels, recovers texts after replacement a
   await expect(text(1)).toHaveCount(0)
   await expect(send).toBeDisabled()
   await dialog.getByRole('button', { name: '닫기' }).click()
+  await open.click()
+  await dialog.getByRole('button', { name: '1칸 붓' }).click()
+  await dot(7, 7)
+  await text(1).fill('일반 다시 요청 전의 초안')
+  await save.click()
+  await expect(dialog.getByText('표시를 저장했습니다.')).toBeVisible()
+  await dialog.getByRole('button', { name: '닫기' }).click()
+
+  write('decisions.json', { version: 1, char, decisions: [...decisions(), {
+    id: 'd2', step: '01-design', kind: 'redo', reason: '후보 구도를 바꾸기', choice: null, at: new Date().toISOString()
+  }] })
+  expect(JSON.parse(cli('prepare', dir))).toMatchObject({ next: '01-design', attempt: 3 })
+  cli('start', dir, '01-design')
+  writeFileSync(join(dir, file), original)
+  cli('finish', dir, '01-design', 'needs_review', '--candidate', file)
+  await open.click()
+  await dialog.getByRole('button', { name: '이전 글 모두 가져오기' }).click()
+  await expect(text(1)).toHaveValue('일반 다시 요청 전의 초안')
+  await expect(send).toBeDisabled()
+  await dialog.getByRole('button', { name: '닫기' }).click()
+})
+
+test('reflects an Aseprite save, continues the marked touch and highlights changes outside it', async () => {
+  const char = 'touch_markup'
+  const dir = join(root, 'game/art/make', char)
+  cpSync(FIXTURE, dir, { recursive: true })
+  const read = (file: string) => readFileSync(join(dir, file))
+  const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+  const write = (file: string, data: unknown) => writeFileSync(join(dir, file), JSON.stringify(data))
+  const spec = JSON.parse(read('spec.json').toString()) as CharacterSpecFile
+  write('spec.json', { ...spec, char })
+  const manifest = JSON.parse(read('requests/manifest.json').toString()) as ManifestFile
+  write('requests/manifest.json', { ...manifest, char, specSha256: digest(read('spec.json')) })
+  const decisions = JSON.parse(read('decisions.json').toString()) as DecisionsFile
+  write('decisions.json', { ...decisions, char, decisions: decisions.decisions.slice(0, 1) })
+  const status = JSON.parse(read('status.gate1.json').toString()) as StatusFile
+  write('status.json', { ...status, char, manifestSha256: digest(read('requests/manifest.json')), updatedAt: new Date().toISOString() })
+
+  const png = new PNG({ width: 84, height: 72 })
+  for (let y = 20; y < 40; y++) for (let x = 30; x < 50; x++) png.data.set([82, 150, 77, 255], (y * png.width + x) * 4)
+  const clean = PNG.sync.write(png)
+  for (const [folder, name] of [['01-design', 'design-v2.png'], ['02-pixel', 'pixel.png'], ['03-clean', 'clean.png']]) {
+    mkdirSync(join(dir, folder), { recursive: true })
+    writeFileSync(join(dir, folder, name), clean)
+  }
+  const cli = (script: string, ...args: string[]) =>
+    execFileSync('python3', [join(APP_DIR, '../tools/make', script), ...args], { encoding: 'utf8' })
+  const start = () => cli('status.py', 'start', dir, '04-touch')
+  const finish = () => cli('status.py', 'finish', dir, '04-touch', 'needs_review', '--output', '04-touch/base.png', '픽셀 그림')
+  start()
+  cli('touch.py', dir)
+  finish()
+  const edited = join(root, 'touch-saved.png')
+  const aseprite = '04-touch/base.aseprite'
+  const setPixel = (x: number, y: number, color: number[]) => png.data.set(color, (y * png.width + x) * 4)
+  setPixel(34, 25, [120, 60, 70, 255])
+  writeFileSync(edited, PNG.sync.write(png))
+  execFileSync('aseprite', ['-b', edited, '--save-as', join(dir, aseprite)])
+  const saved = read(aseprite)
+
+  const back = page.getByRole('button', { name: '에셋', exact: true }).and(page.locator('.screen-back'))
+  if (await back.isVisible()) await back.click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${char}"]`).click()
+  const stage = page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /^\d+ 픽셀 그림(?: ·|$)/ })
+  await stage.click()
+  await page.getByRole('button', { name: '고칠 곳 표시', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '손질 고칠 곳 표시' })
+  await dialog.getByRole('button', { name: 'Aseprite 저장 반영' }).click()
+  await dialog.getByRole('button', { name: '1칸 붓' }).click()
+  expect(read(aseprite)).toEqual(saved)
+  expect(PNG.sync.read(read('04-touch/base.png')).data).toEqual(png.data)
+  const patches = read('04-touch/patches.json')
+  expect(JSON.parse(patches.toString()).patches).toMatchObject([{ x: 34, y: 25 }])
+  const point = await dialog.locator('svg[aria-label="고칠 곳을 그릴 그림"]').evaluate((element: SVGSVGElement) => {
+    const position = new DOMPoint(35.5, 25.5).matrixTransform(element.getScreenCTM()!)
+    return { x: position.x, y: position.y }
+  })
+  await page.mouse.click(point.x, point.y)
+  await dialog.getByRole('textbox', { name: '표시 1' }).fill('이 칸을 밝게')
+  await dialog.getByRole('button', { name: '표시대로 다시 요청' }).click()
+  await expect(dialog).toHaveCount(0)
+  const prepared = JSON.parse(cli('status.py', 'prepare', dir))
+  expect(prepared).toMatchObject({ next: '04-touch', attempt: 2, markup: { marks: [{ text: '이 칸을 밝게', spans: [[25, 35, 36]] }] } })
+  expect(read(aseprite)).toEqual(saved)
+  expect(read('04-touch/patches.json')).toEqual(patches)
+  expect(read('03-clean/clean.png')).toEqual(clean)
+
+  start()
+  const oldColor = '#52964d'
+  const changedPatches = JSON.parse(patches.toString()).patches
+  for (const x of [35, 36]) changedPatches.push({ x, y: 25, before: oldColor, after: '#804464', reason: '밝기 조정' })
+  write('04-touch/patches.json', { patches: changedPatches })
+  cli('touch.py', dir)
+  finish()
+  await stage.click()
+  await page.getByRole('button', { name: '보낸 표시와 비교', exact: true }).click()
+  const comparison = page.getByRole('dialog', { name: '보낸 표시와 결과' })
+  await expect(comparison.getByText('표시 밖에서 바뀐 칸 1개.', { exact: false })).toBeVisible()
+  await expect(comparison.getByRole('img', { name: '손질 결과' }).locator('image')).toHaveCount(2)
+  await comparison.getByRole('button', { name: '닫기' }).click()
+  await expect(page.getByRole('button', { name: /^픽셀 그림 확정/ })).toBeEnabled()
 })

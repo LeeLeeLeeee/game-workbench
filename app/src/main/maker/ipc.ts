@@ -14,7 +14,7 @@ import { EVENTS } from '../../shared/ipc'
 import { getGame } from '../config'
 import { readSettings } from '../workbench'
 import { handle, type MainContext } from '../context'
-import { compareDesignMarkup, openDesignMarkup, redoDesignMarkup, saveDesignMarkup } from './designMarkup'
+import { compareMakerMarkup, openMakerMarkup, redoMakerMarkup, saveMakerMarkup, TOUCH_SOURCE } from './makerMarkup'
 import { makeRunCommands } from './commands'
 import { createDefaultPalette, importPaletteFile, readPaletteFile } from './palette'
 import { roomReadOnlyReason } from './roomEditor'
@@ -459,10 +459,49 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const picked = result.canceled ? undefined : result.filePaths[0]
     return picked === undefined ? null : importPaletteFile(game, picked, forGame)
   })
-  handle('makerOpenDesignMarkup', (gameId, char, file) => openDesignMarkup(getGame(gameId).path, char, file, now()))
+  handle('makerOpenDesignMarkup', (gameId, char, file) => openMakerMarkup(getGame(gameId).path, char, file, now()))
   handle('makerSaveDesignMarkup', (gameId, char, file, base, marks) =>
-    saveDesignMarkup(getGame(gameId).path, char, file, base, marks, now()))
+    saveMakerMarkup(getGame(gameId).path, char, file, base, marks, now()))
   handle('makerRedoDesignMarkup', (gameId, char, file, ref) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ??
-    thenAgent(gameId, char, redoDesignMarkup(getGame(gameId).path, char, file, ref, now())))
-  handle('makerCompareDesignMarkup', (gameId, char, file) => compareDesignMarkup(getGame(gameId).path, char, file, now()))
+    thenAgent(gameId, char, redoMakerMarkup(getGame(gameId).path, char, file, ref, now())))
+  handle('makerCompareDesignMarkup', (gameId, char, file) => compareMakerMarkup(getGame(gameId).path, char, file, now()))
+  handle('makerOpenTouchMarkup', (gameId, char) => openMakerMarkup(getGame(gameId).path, char, TOUCH_SOURCE, now(), '04-touch'))
+  handle('makerSaveTouchMarkup', (gameId, char, base, marks) => {
+    const busy = pixelBusy(gameId, char)
+    return busy?.ok === false ? busy : saveMakerMarkup(getGame(gameId).path, char, TOUCH_SOURCE, base, marks, now(), '04-touch')
+  })
+  handle('makerRedoTouchMarkup', (gameId, char, ref) => pixelBusy(gameId, char) ??
+    thenAgent(gameId, char, redoMakerMarkup(getGame(gameId).path, char, TOUCH_SOURCE, ref, now(), '04-touch')))
+  handle('makerCompareTouchMarkup', (gameId, char) => compareMakerMarkup(getGame(gameId).path, char, TOUCH_SOURCE, now(), '04-touch'))
+  handle('makerReflectTouchAseprite', async (gameId, char, attempt): Promise<MakerActionResult> => {
+    const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: '04-touch', message }] })
+    const busy = pixelBusy(gameId, char)
+    if (busy !== null) return busy
+    const target = { kind: 'make' as const, gameId, char }
+    if (agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null) {
+      return refuse('에이전트 작업이 끝난 뒤 Aseprite 저장을 반영하세요.')
+    }
+    const game = getGame(gameId).path
+    const review = openMakerMarkup(game, char, TOUCH_SOURCE, now(), '04-touch')
+    if (!review.ok) return review
+    if (!Number.isSafeInteger(attempt) || review.value.reflectAttempt !== attempt) {
+      return refuse('손질 그림이 바뀌었습니다. 원본을 다시 여세요.')
+    }
+    const path = join(makeDir(game), char)
+    const repo = dirname(app.getAppPath())
+    pixelSaves.set(path, 'Aseprite 저장을 반영하고 있습니다. 잠시 뒤 다시 시도하세요.')
+    try {
+      const env = await toolEnv()
+      await new Promise<void>((resolve, reject) =>
+        execFile('python3', [join(repo, 'tools/make/touch.py'), path, '--reflect-aseprite', String(attempt)],
+          { cwd: repo, env, timeout: 180_000 },
+          (error, stdout, stderr) => error ? reject(new Error(stderr.trim() || stdout.trim() || error.message)) : resolve()))
+      return { ok: true }
+    } catch (error) {
+      return refuse(error instanceof Error ? error.message : String(error))
+    } finally {
+      pixelSaves.delete(path)
+      ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    }
+  })
 }

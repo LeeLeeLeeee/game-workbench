@@ -188,7 +188,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const manualAgent = useState<AgentId | null>(null)
   const [notice, setNotice] = useState('')
   const assetKey = JSON.stringify([gameId, view.char])
-  const [markupDialog, setMarkupDialog] = useState<{ assetKey: string; file: string; comparing: boolean } | null>(null)
+  const [markupDialog, setMarkupDialog] = useState<{ assetKey: string; file: string; comparing: boolean; touch?: boolean } | null>(null)
   const [motionNotice, setMotionNotice] = useState<{ assetKey: string; message: string }>()
   const copyDialog = useRef<HTMLDialogElement>(null)
   const [copyName, setCopyName] = useState('')
@@ -364,6 +364,12 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const earlierConversion = canViewConversion && selectedConversion === conversionKey
   /** A failed 04 keeps its own picture when it is selected. */
   const touchReview = !earlierConversion && stage.id === 'pixel' && step.id === '04-touch' && step.state !== 'failed' ? view.touchReview : null
+  const touchFile = touchReview?.base
+  const canMarkTouch = touchFile && job.kind !== 'map' && step.canRedo && ['done', 'needs_review'].includes(step.state)
+    && !frozen && !waiting && run?.state !== 'running'
+  const canCompareTouch = touchFile && job.decisions.some(dec => dec.step === '04-touch'
+    && dec.kind === 'redo' && dec.markup?.attempt === step.attempt - 1)
+  const openTouchMarkup = (file: string, comparing: boolean) => setMarkupDialog({ assetKey, file, comparing, touch: true })
   const comparisonStep = showingConversion || earlierConversion ? conversion : step.id === '04-touch' ? step : undefined
   const pixelReview = (!working || earlierConversion) && stage.id === 'pixel' && singlePixelArt(job.kind)
     && comparisonStep !== undefined && ['needs_review', 'done'].includes(comparisonStep.state)
@@ -754,10 +760,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   return <ReviewLayout
     rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={<>{frame?.overlay}
       {markupDialog?.assetKey === assetKey && <DesignMarkup key={JSON.stringify(markupDialog)} gameId={gameId} char={view.char}
-        file={markupDialog.file} comparing={markupDialog.comparing} onClose={() => setMarkupDialog(null)}
+        file={markupDialog.file} comparing={markupDialog.comparing} touch={markupDialog.touch} onReflected={onChanged} onClose={() => setMarkupDialog(null)}
         onSent={result => {
           setMarkupDialog(null)
-          void act(() => Promise.resolve(result), () => setSelected(stages.find(stage => stage.steps.includes('01-design'))?.id ?? null), true)
+          void act(() => Promise.resolve(result), () => setSelected(stages.find(stage => stage.steps.includes(markupDialog.touch ? '04-touch' : '01-design'))?.id ?? null), true)
         }} />}
       <dialog ref={copyDialog} className="mk-manage-dialog" aria-labelledby={reasonId + '-copy-title'}
         onCancel={event => { if (copyBusy) event.preventDefault() }} onKeyDown={event => event.stopPropagation()}>
@@ -986,6 +992,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {warnings.length > 0 && <PixelWarnings flags={warnings} kind={job.kind} loading={comparisonLoading} selected={warningTarget?.key === comparisonKey ? warningTarget.id : undefined}
         onSelect={(id, regions) => setWarningTarget((target) => target?.key === comparisonKey && target.id === id
           ? null : { key: comparisonKey, id, regions })} />}
+      {canMarkTouch && (!canRedo || redoStep.id !== '04-touch') && <Button onClick={() => openTouchMarkup(touchFile, false)}>고칠 곳 표시</Button>}
+      {canCompareTouch && <Button onClick={() => openTouchMarkup(touchFile, true)}>보낸 표시와 비교</Button>}
       <StageNotes gameId={gameId} view={view} stage={stage} step={step} image={image} partsShown={partsListed} notes={stageNotes}
         saved={{ finishing, running: run?.state === 'running', queued: waiting, startFailed: startFailed(blocking) }} />
       {partsListed && <PartReviewControls changes={view.characterRegistration?.partChanges} data={partReview} pinned={parts.pinned} onHover={parts.setHovered} onPin={parts.pin}
@@ -1001,6 +1009,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     </div>}
     foot={canRedo ? <RedoRequest id={reasonId} kind={job.kind} steps={{ redo: redoStep, shown: step }} withFix={!complete && fixInRequest && !retryTouch} hasFix={fix !== null} fixLabel={lightFix ? PROP_LIGHT_FIX_LABEL : undefined}
       from={complete ? { stages: redoStages, registered, select: (s) => setRedoTarget(job.steps.find((entry) => s.steps.includes(entry.id))?.id ?? null) } : undefined}
+      onMarkTouch={canMarkTouch && redoStep.id === '04-touch' ? () => openTouchMarkup(touchFile, false) : undefined}
       dropsTouch={dropsTouch} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen} actions={{
         onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, reason),
           editingPlacement ? () => setPlacementDraft(null) : undefined, true) },
