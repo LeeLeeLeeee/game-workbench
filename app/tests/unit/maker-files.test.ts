@@ -39,7 +39,15 @@ describe('parse*', () => {
     const sketch = { ...spec, sketchSha256: 'a'.repeat(64) }
     expect(parseSpec(sketch)).toEqual({ ok: true, value: sketch })
     expect(parseSpec({ ...sketch, sketchSha256: '../sketch.png' }).ok).toBe(false)
-    expect(parseSpec({ ...sketch, kind: 'item', item: { size: 'small', held: false } }).ok).toBe(false)
+    expect(parseSpec({ ...sketch, kind: 'item', item: { size: 16, held: false } }).ok).toBe(false)
+  })
+
+  it('keeps old manifests readable and validates the optional sketch attachment digest', () => {
+    const manifest = fixture('requests/manifest.json')
+    expect(parseManifest(manifest)).toEqual({ ok: true, value: manifest })
+    const attached = { ...manifest, sketchRefSha256: '1'.repeat(64) }
+    expect(parseManifest(attached)).toEqual({ ok: true, value: attached })
+    expect(parseManifest({ ...attached, sketchRefSha256: 'A'.repeat(64) }).ok).toBe(false)
   })
 
   it('has a status fixture per state the tests need', () => {

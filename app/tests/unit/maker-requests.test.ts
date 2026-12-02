@@ -52,6 +52,21 @@ describe('buildRequests', () => {
     for (const s of buildRequests(spec, skeleton, undefined, 'side').steps) expect(s.markdown).toBe(read(s.file))
   })
 
+  it.each(['side', 'quarter'] as const)('uses the sketch only as the ordered 01 shape reference in %s view', (camera) => {
+    const digest = '2'.repeat(64)
+    const withStyle = { ...spec, styleRef: 'goblin_guard' }
+    const reference = buildRequests({ ...withStyle, sketchSha256: digest }, skeleton, undefined, camera)
+    const previous = buildRequests(withStyle, skeleton, undefined, camera)
+    const design = reference.steps[0].markdown
+    expect(design).toContain('`skeleton-ref.png`(자세·비율), `sketch-ref.png`(외형·의상·장비·색 배치), 파생할 원본 후보(있을 때), `style-ref.png`')
+    expect(design).toContain('SHAPE REFERENCE: Image 2 is sketch-ref.png')
+    expect(design).toContain('Fit those features to the pose, joint positions, proportions, camera and ground line in Image 1')
+    expect(design).toContain('Vary only secondary decoration or shading')
+    expect(reference.steps.slice(1)).toEqual(previous.steps.slice(1))
+    expect(previous.steps[0].markdown).not.toContain('sketch-ref.png')
+    expect(buildManifest(reference, spec.createdAt, digest, undefined, undefined, digest).sketchRefSha256).toBe(digest)
+  })
+
   it('separates the quarter-view body direction and camera elevation', () => {
     const design = buildRequests({ ...assembled, parts: false }, assembledSide, undefined, 'quarter').steps[0].markdown
     expect(design).toContain('BODY DIRECTION: turn the body 45 degrees in plan')

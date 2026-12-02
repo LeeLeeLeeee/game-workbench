@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
-import { getMake, saveOptions, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
+import { getMake, previewRequests, saveOptions, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
 import { readSettings, writeSettings } from '../../src/main/workbench'
 import { emptyDecisions, sketchPath, type CharacterSpecFile } from '../../src/shared/maker/files'
 import { appendDecision } from '../../src/shared/maker/job'
@@ -52,12 +52,26 @@ describe('file MakeStore', () => {
     expect(getMake(store, CHAR, now)?.stale).toBe(true)
     expect(saveOptions(store, CHAR, {}).ok).toBe(true)
     expect(reopened.readSpec(CHAR)).toHaveProperty('sketchSha256', digest)
+    expect(previewRequests(reopened, CHAR)?.sketchImage).toBe(image)
+    const originalManifest = readFileSync(join(dir(), 'requests/manifest.json'))
+    const source = join(dir(), sketchPath(digest))
+    writeFileSync(source, 'changed')
+    expect(sendToAgent(store, CHAR, now)).toMatchObject({ ok: false, problems: [{ field: 'sketch' }] })
+    expect(readFileSync(join(dir(), 'requests/manifest.json'))).toEqual(originalManifest)
+    expect(existsSync(join(dir(), 'sketch-ref.png'))).toBe(false)
 
+    writeFileSync(source, bytes)
     expect(sendToAgent(store, CHAR, now).ok).toBe(true)
+    expect(reopened.readManifest(CHAR)?.sketchRefSha256).toBe(digest)
+    expect(readFileSync(join(dir(), 'sketch-ref.png'))).toEqual(bytes)
     expect(getMake(store, CHAR, now)?.stale).toBe(false)
     expect(saveOptions(store, CHAR, { sketch: null }).ok).toBe(true)
     expect(reopened.readSpec(CHAR)).not.toHaveProperty('sketchSha256')
     expect(getMake(store, CHAR, now)?.stale).toBe(true)
+    expect(existsSync(join(dir(), 'sketch-ref.png'))).toBe(true)
+    expect(sendToAgent(store, CHAR, now).ok).toBe(true)
+    expect(reopened.readManifest(CHAR)).not.toHaveProperty('sketchRefSha256')
+    expect(existsSync(join(dir(), 'sketch-ref.png'))).toBe(false)
   })
 
   it('refuses invalid, oversized or blank drawings and locks a started character', () => {
@@ -71,7 +85,7 @@ describe('file MakeStore', () => {
       expect(saveOptions(store, CHAR, { sketch }).ok).toBe(false)
     }
     expect(existsSync(join(dir(), '.sketch'))).toBe(false)
-    const item = { ...spec, kind: 'item' as const, item: { size: 'small' as const, held: false } }
+    const item = { ...spec, kind: 'item' as const, item: { size: 16 as const, held: false } }
     store.writeSpec(CHAR, item)
     expect(saveOptions(store, CHAR, { sketch: null }).ok).toBe(false)
     store.writeSpec(CHAR, spec)

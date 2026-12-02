@@ -64,18 +64,20 @@ type MakeDecisionWriter = MakeProgressReader & Pick<MakeAssetRepo, 'writeDecisio
 type MaterialSources = Pick<MakeAssetRepo, 'listChars' | 'readSpec' | 'readStatus' | 'readJson'> & Pick<MakeMediaPort, 'readMaterialTile'>
 type AssetSources = MapAssetSources & MaterialSources
 type RequestChecks = AssetSources & Pick<MakeLibraryRepo, 'readPalette'> & Pick<StyleRefPort, 'listStyleRefs'>
-type RequestPreviewStore = RequestChecks & Pick<MakeLibraryRepo, 'readGame'>
+type RequestPreviewStore = RequestChecks & Pick<MakeLibraryRepo, 'readGame'> & Pick<MakeMediaPort, 'readSketch'>
 type RequestReferenceWriter = MaterialSources & Pick<MakeLibraryRepo, 'readGame'>
   & Pick<MakeMediaPort, 'readImage' | 'writeSkeleton' | 'writeDirectionRefs' | 'writeTileReferences'>
 type RequestWriter = RequestPreviewStore & RequestReferenceWriter
   & Pick<MakeAssetRepo, 'writeSpec' | 'readDecisions' | 'writeDecisions' | 'specSha256' | 'writeRequests'>
-  & Pick<StyleRefPort, 'readStyleRef' | 'writeStyleRef'>
+  & Pick<StyleRefPort, 'readStyleRef' | 'writeStyleRef'> & Pick<MakeMediaPort, 'writeSketchRef'>
 type MakeViewStore = MakeProgressReader & RequestPreviewStore
   & Pick<MakeAssetRepo, 'specSha256' | 'listFiles' | 'readText'>
 
 const OK: MakerActionResult = { ok: true }
 const MISSING: Problem = { field: 'char', message: '없는 에셋입니다.' }
 const LOCKED: Problem = { field: 'char', message: '에이전트가 시작한 뒤에는 뼈대와 기준을 바꿀 수 없습니다.' }
+const SKETCH_UNREADABLE: Problem = { field: 'sketch', message: '내 그림을 읽을 수 없거나 내용이 바뀌었습니다. 그림을 확인하고 앱에서 요청을 다시 저장하세요.' }
+const isCharacterSpec = (spec: SpecFile): spec is CharacterSpecFile => spec.kind === undefined || spec.kind === 'character'
 const TAKEN: Problem = { field: 'name', message: '이미 있는 이름입니다.' }
 
 const refuse = (problems: Problem[]): Extract<MakerActionResult, { ok: false }> => ({ ok: false, problems })
@@ -266,7 +268,7 @@ export function saveOptions(store: SpecWriter & Pick<StyleRefPort, 'listStyleRef
     const file = parseSpec(next.value)
     if (!file.ok) return file
     if (options.sketch !== undefined) {
-      if (!('skeleton' in file.value)) return refuse([{ field: 'sketch', message: '내 그림은 캐릭터에만 붙일 수 있습니다.' }])
+      if (!isCharacterSpec(file.value)) return refuse([{ field: 'sketch', message: '내 그림은 캐릭터에만 붙일 수 있습니다.' }])
       if (options.sketch === null) {
         delete file.value.sketchSha256
       } else {
@@ -366,7 +368,15 @@ function sendBlockers(store: RequestChecks, spec: SpecFile, camera: CameraView):
   return [...problems, { field: 'criteria.palette.file', message: `팔레트 파일(${file}): ${read.message} 경로를 고치거나 비웁니다.` }]
 }
 
-/** The request preview uses the saved files once a quarter-view character has started. */
+function verifiedSketch(store: Pick<MakeMediaPort, 'readSketch'>, char: string, digest: string | undefined, saved: boolean): Buffer | null {
+  if (digest === undefined) return null
+  const png = store.readSketch(char, saved ? undefined : digest)
+  return png !== null && sha256(png) === digest ? png : null
+}
+
+const sketchDataUrl = (png: Buffer): string => `data:image/png;base64,${png.toString('base64')}`
+
+/** The preview uses saved attachments after the character has started. */
 export function previewRequests(store: RequestPreviewStore & Pick<MakeAssetRepo, 'readStatus' | 'readManifest' | 'readText'> & Pick<MakeMediaPort, 'readImage'>, char: string): MakerRequestsView | null {
   const spec = specOrNull(store, char)
   if (spec === null) return null
@@ -374,6 +384,10 @@ export function previewRequests(store: RequestPreviewStore & Pick<MakeAssetRepo,
   const manifest = started ? store.readManifest(char) : null
   const camera = started ? manifest?.view ?? 'side' : requestCamera(store, spec)
   const { side } = specFacts(spec)
+  const sketchHash = isCharacterSpec(spec) ? (started ? manifest?.sketchRefSha256 : spec.sketchSha256) : undefined
+  const sketch = verifiedSketch(store, char, sketchHash, started)
+  const problems = sendBlockers(store, spec, camera)
+  if (sketchHash !== undefined && sketch === null) problems.push(SKETCH_UNREADABLE)
   const referenceImage = started && camera === 'quarter' ? store.readImage(char, 'skeleton-ref.png') : null
   const tile = manifest?.tileSize ?? requestTileSize(store)
   const savedSkeleton = referenceImage === null ? null : parseSkeleton(store.readJson(char, 'skeleton.json'))
@@ -393,7 +407,8 @@ export function previewRequests(store: RequestPreviewStore & Pick<MakeAssetRepo,
   }
   return {
     requests,
-    problems: sendBlockers(store, spec, camera),
+    problems,
+    ...(sketch === null ? {} : { sketchImage: sketchDataUrl(sketch) }),
     ...(reference === undefined ? {} : { reference }),
     ...(referenceImage === null ? {} : { referenceImage })
   }
@@ -462,8 +477,14 @@ export function sendToAgent(store: RequestWriter, char: string, now: string): Ma
 }
 
 /** decisions.json, the reference pictures, style-ref.png and requests/ for `spec`; spec.json is written already. */
-function writeRequestFiles(store: RequestWriter, char: string, spec: SpecFile, now: string, camera = requestCamera(store, spec), tile = requestTileSize(store)): MakerActionResult {
+function writeRequestFiles(
+  store: RequestWriter, char: string, spec: SpecFile, now: string,
+  camera = requestCamera(store, spec), tile = requestTileSize(store),
+  sketch = verifiedSketch(store, char, isCharacterSpec(spec) ? spec.sketchSha256 : undefined, false)
+): MakerActionResult {
   const problems = sendBlockers(store, spec, camera)
+  const sketchHash = isCharacterSpec(spec) ? spec.sketchSha256 : undefined
+  if (sketchHash !== undefined && sketch === null) problems.push(SKETCH_UNREADABLE)
   if (problems.length > 0) return refuse(problems)
   const { side } = specFacts(spec)
   const quarter = side !== null && 'skeleton' in spec && camera === 'quarter'
@@ -484,9 +505,10 @@ function writeRequestFiles(store: RequestWriter, char: string, spec: SpecFile, n
   store.writeDecisions(char, store.readDecisions(char))
   writeReferences()
   store.writeStyleRef(char, styleImage)
+  if (isCharacterSpec(spec)) store.writeSketchRef(char, sketch)
   const markdown = Object.fromEntries(set.steps.map((s) => [s.file, s.markdown]))
   const view = 'skeleton' in spec && camera === 'side' ? undefined : camera
-  store.writeRequests(char, buildManifest(set, now, store.specSha256(char), view, quarter?.geometry.tileSize), markdown)
+  store.writeRequests(char, buildManifest(set, now, store.specSha256(char), view, quarter?.geometry.tileSize, sketchHash), markdown)
   return OK
 }
 
@@ -513,8 +535,11 @@ export function changeSkeleton(store: RequestWriter & MakeProgressReader, char: 
     const camera = manifest?.view ?? 'side'
     const blockers = sendBlockers(store, file.value, camera)
     if (blockers.length > 0) return refuse(blockers)
+    const sketchHash = isCharacterSpec(file.value) ? file.value.sketchSha256 : undefined
+    const sketch = verifiedSketch(store, char, manifest?.sketchRefSha256, true)
+    if (sketchHash !== manifest?.sketchRefSha256 || (sketchHash !== undefined && sketch === null)) return refuse([SKETCH_UNREADABLE])
     store.writeSpec(char, file.value)
-    const written = writeRequestFiles(store, char, file.value, now, camera, manifest?.tileSize)
+    const written = writeRequestFiles(store, char, file.value, now, camera, manifest?.tileSize, sketch)
     if (!written.ok) return written
     const decisions = Job.requestSkeletonChange(readProgress(store, char, now), reason, now, store.specSha256(char))
     if (!decisions.ok) return decisions

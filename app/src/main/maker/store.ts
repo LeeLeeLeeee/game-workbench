@@ -6,6 +6,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import {
+  SKETCH_MAX_BYTES,
+  SKETCH_REF_FILE,
   STYLE_REF_FILE,
   emptyDecisions,
   isSketchHash,
@@ -103,6 +105,38 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
       mkdirSync(folder, { recursive: true })
       const file = resolveInside(base, sketchPath(sha256), { label: '내 그림 파일' })
       writePngAtomic(file, png)
+    },
+    readSketch(char, draftHash) {
+      if (draftHash !== undefined && !isSketchHash(draftHash)) return null
+      try {
+        const base = dir(char)
+        if (!realInside(base, gamePath)) return null
+        const file = resolveInside(base, draftHash === undefined ? SKETCH_REF_FILE : sketchPath(draftHash), {
+          mustBeFile: true, label: '내 그림 파일'
+        })
+        const bytes = Buffer.alloc(SKETCH_MAX_BYTES + 1)
+        const fd = openSync(file, 'r')
+        try {
+          let read = 0
+          while (read < bytes.length) {
+            const count = readSync(fd, bytes, read, bytes.length - read, null)
+            if (count === 0) break
+            read += count
+          }
+          return read > 0 && read <= SKETCH_MAX_BYTES ? bytes.subarray(0, read) : null
+        } finally {
+          closeSync(fd)
+        }
+      } catch {
+        return null
+      }
+    },
+    writeSketchRef(char, png) {
+      const base = dir(char)
+      if (!realInside(base, gamePath)) throw new Error('내 그림 폴더는 게임 폴더 안에 있어야 합니다.')
+      const file = join(base, SKETCH_REF_FILE)
+      if (png === null) rmSync(file, { force: true })
+      else writePngAtomic(file, png)
     },
     writeSkeleton(char, skeleton, ref, scale) {
       writeJsonAtomic(join(dir(char), 'skeleton.json'), skeleton)

@@ -231,6 +231,7 @@ export interface MakerRequestsView {
   requests: RequestSet
   reference?: ReferenceFigure
   referenceImage?: string
+  sketchImage?: string
   /** Same as MakerView.sendProblems. */
   problems: Problem[]
 }

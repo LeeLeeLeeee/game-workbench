@@ -204,6 +204,7 @@ export interface ManifestFile {
   createdAt: string
   /** sha256 of spec.json as sent. */
   specSha256: string
+  sketchRefSha256?: string
   /** The camera used for this request; absent on old requests. */
   view?: CameraView
   tileSize?: number
@@ -344,6 +345,7 @@ export interface CandidatePreview {
 
 /** 그림체 참고 copied in by 요청 저장 (spec.styleRef), relative to the asset folder; gen.sh attaches it after the kind's reference. */
 export const STYLE_REF_FILE = 'style-ref.png'
+export const SKETCH_REF_FILE = 'sketch-ref.png'
 export const SKETCH_MAX_SIDE = 512
 export const SKETCH_MAX_BYTES = 1024 * 1024
 export const sketchPath = (sha256: string): string => `.sketch/${sha256}.png`
@@ -658,6 +660,7 @@ export function parseManifest(v: unknown): Result<ManifestFile> {
     char: isStr,
     createdAt: isStr,
     specSha256: isStr,
+    sketchRefSha256: optional(isSketchHash),
     view: optional(oneOf(CAMERA_VIEW_IDS)),
     tileSize: optional(validTileSize),
     steps: arrayOf(shape<ManifestStep>({ id: isStepId, file: isStr, gate: isBool, outDir: isStr }))

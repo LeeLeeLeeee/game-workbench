@@ -29,6 +29,9 @@ export interface MakeAssetRepo {
 export interface MakeMediaPort {
   /** The content-addressed drawing is published before spec.json can name it. */
   writeSketch(char: string, sha256: string, png: Buffer): void
+  /** Reads the saved request attachment when no draft hash is supplied. */
+  readSketch(char: string, draftHash?: string): Buffer | null
+  writeSketchRef(char: string, png: Buffer | null): void
   /** skeleton.json and skeleton-ref.png, the stick figure magnified `scale` times. */
   writeSkeleton(char: string, skeleton: SkeletonFile, ref: ReferenceFigure, scale: number): void
   /** Guide pictures (prop-ref.png, tileset-ref.png): file relative to the asset folder, magnified `scale` times. */

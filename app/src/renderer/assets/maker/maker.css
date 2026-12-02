@@ -1320,6 +1320,15 @@
   gap: 8px;
 }
 
+.mk-sketch-reference {
+  display: block;
+  width: 120px;
+  height: 120px;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 4px;
+}
+
 .mk-attach-row {
   display: flex;
   flex-wrap: wrap;

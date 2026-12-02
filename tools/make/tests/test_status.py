@@ -25,6 +25,50 @@ def test_first_prepare_writes_every_step_pending(char_dir):
     assert all(r == status.blank_record() for r in st["steps"].values())
 
 
+def save_sketch(d):
+    path = d / "sketch-ref.png"
+    path.write_bytes(b"saved sketch")
+    digest = status.sha256(path)
+    spec = read(d / "spec.json")
+    spec["sketchSha256"] = digest
+    status.write_json_atomic(d / "spec.json", spec)
+    manifest = read(d / "requests/manifest.json")
+    manifest.update(sketchRefSha256=digest, specSha256=status.sha256(d / "spec.json"))
+    status.write_json_atomic(d / "requests/manifest.json", manifest)
+    return path
+
+
+@pytest.mark.parametrize("problem", ["missing", "changed", "link"])
+def test_design_stops_before_start_if_saved_sketch_cannot_be_verified(char_dir, problem):
+    sketch = save_sketch(char_dir)
+    if problem == "missing":
+        sketch.unlink()
+    elif problem == "changed":
+        sketch.write_bytes(b"edited sketch")
+    else:
+        other = sketch.with_name("other.png")
+        sketch.rename(other)
+        sketch.symlink_to(other)
+    out = status.prepare(char_dir, now=NOW)
+    assert out["next"] is None and "요청을 다시 저장" in out["stop"]
+    assert not (char_dir / "status.json").exists()
+
+
+def test_design_verifies_sketch_but_pixel_uses_only_selected_design(char_dir):
+    sketch = save_sketch(char_dir)
+    assert status.prepare(char_dir, now=NOW)["next"] == "01-design"
+    status.start(char_dir, "01-design", now=NOW)
+    design = char_dir / "01-design/design-v1.png"
+    design.parent.mkdir()
+    design.write_bytes(b"candidate")
+    status.finish(char_dir, "01-design", "done", [{"file": "01-design/design-v1.png", "label": "디자인"}], now=NOW)
+    sketch.unlink()
+    progress = status.read_status(char_dir)
+    assert status.prepare(char_dir, now=NOW)["next"] == "02-pixel"
+    assert "01-design/design-v1.png" in status.input_files(progress, "02-pixel", char_dir)
+    assert "sketch-ref.png" not in status.input_files(progress, "02-pixel", char_dir)
+
+
 def test_one_step_room_prepares_and_finishes_without_a_design(tmp_path, capsys):
     d = tmp_path / "new_room"
     (d / "requests").mkdir(parents=True)

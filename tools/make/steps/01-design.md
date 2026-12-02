@@ -17,7 +17,7 @@
 
 | 종류 | 붙이는 참조 (이 순서) | 요청할 배경 |
 |---|---|---|
-| 캐릭터 | `skeleton-ref.png` | 투명 |
+| 캐릭터 | `skeleton-ref.png` → `sketch-ref.png`(내 그림을 저장한 요청) | 투명 |
 | 아이템 | 없음 | 투명 |
 | 프롭 | `prop-ref.png` | 투명 |
 | 재질 | 없음 | 가장자리까지 완전 불투명 |
@@ -25,9 +25,12 @@
 | 벽 세트 | `wall-ref.png`, `wall-ref-room.png` | 조각 윤곽 밖은 불투명 단색 자홍 `#FA00FA` |
 | 맵 | 선택 타일셋이 있으면 `terrain-ref.png` | 사각은 격자 면 전체 불투명, 쿼터뷰는 2:1 마름모 영역만 불투명하고 바깥은 투명 |
 
-그 뒤에 새 후보 만들기의 원본 후보(아래, 있을 때), 마지막으로 `style-ref.png`(있을 때)를 붙입니다. `gen.sh`는 `spec.json`의 종류에 맞춰 이 순서로 붙이고 배경 지시를 넣으며 없는 파일은 건너뜁니다. Codex도 같은 순서와 배경으로 붙입니다.
+그 뒤에 파생할 원본 후보(있을 때), 마지막에 `style-ref.png`(있을 때)를 붙입니다. Codex와 `gen.sh`는 같은 순서와 배경을 따릅니다. 내 그림이 있는 캐릭터의 참조는 최대 네 장입니다. 실제 경로가 같은 그림은 한 번만 붙입니다.
+
+요청의 `sketchRefSha256`이 지정되면 `sketch-ref.png`가 반드시 있어야 합니다. `status.py prepare`와 `gen.sh`가 해시를 검사합니다. Codex도 내장 도구에 붙이기 직전에 `python3 tools/make/status.py sketch-ref D`로 확인합니다. 이 명령은 확인한 그림의 절대 경로를 출력하며, 스케치가 없는 요청에서는 경로를 출력하지 않습니다. 검사에 실패하면 생성 전에 멈추고 사용자에게 앱에서 요청을 다시 저장하라고 안내합니다.
 
 - `skeleton-ref.png`: 흰 바탕, 살(회색 캡슐, 먼 쪽이 더 어두움), 뼈(검은 선), 관절(빨간 점), 무기(파란 선, 무기를 붙인 뼈대만). 프롬프트가 이 표시를 그리지 말라고 적습니다.
+- `sketch-ref.png`: 사용자가 그린 캐릭터의 외형·의상·장비·색 배치·꼭 남길 특징을 참고합니다. 뼈대와 다르면 뼈대 자세·비율·시점·바닥선에 내 그림의 특징을 맞춥니다. 배경·낙서·안내 표시는 뺍니다. 세 안에서 같은 자세·실루엣·색 배치·특징을 지키고 장식이나 명암 세부만 바꿉니다. 02는 사용자가 고른 디자인을 입력으로 씁니다.
 - `prop-ref.png`: 앱이 만든 바닥 프레임입니다. 회색 격자·파란 바닥 영역/마름모·빨간 바닥선은 배치를 돕는 표시이며 결과에 그리지 않습니다. 참조와 요청은 같은 정수 배율(출력 캔버스에 맞춘 4–64배)입니다.
 - `tileset-ref.png`: 파란색은 위 재질, 회색은 아래 재질, 검은색은 격자입니다. 큰 섬 전체이므로 1–16배 정수 배율이며, 참조 선·기호·색을 복사하지 않습니다. `upper-ref.png`·`lower-ref.png`는 선택한 완성 재질의 첫 타일입니다.
 - `terrain-ref.png`: 선택 타일셋의 재질별 순수 타일 한 장씩을 이은 띠입니다.
@@ -80,7 +83,7 @@
 
 1. 원본 후보를 정합니다. 이번 시도의 `01-design/design-v<m>.png`(옛 설정 시트면 원본 시트) 또는 다시 요청으로 보관된 `01-design/_attempt-<n>/design-v<m>.png`입니다. 원본 파일은 옮기거나 고치지 않습니다.
 2. 이번 시도 폴더에 아직 없는 이름 `design-v<k>`의 `design-v<k>.prompt.txt`에 요청문의 `text` 블록을 그대로 쓰고, 끝에 한 줄 `CHANGE FROM THE LAST TRY: Keep the earlier candidate attached as a reference (design-v<m>) and change only: <바꿀 점을 영어로>`를 더합니다.
-3. 원본 후보를 추가 참조로 붙여 생성합니다. Claude Code: `tools/make/gen.sh D design-v<k> "D/01-design/_attempt-<n>/design-v<m>.png"`(종류의 참조 다음, `style-ref.png` 앞에 붙음). Codex: 같은 순서로 붙입니다.
+3. 원본 후보를 추가 참조로 붙여 생성합니다. Claude Code: `tools/make/gen.sh D design-v<k> "D/01-design/_attempt-<n>/design-v<m>.png"`(종류의 참조와 내 그림 다음, `style-ref.png` 앞에 붙음). Codex: 같은 순서로 붙입니다.
 4. **남길 기록:** `design-v<k>.json`의 `references`에 원본 후보의 절대 경로가 들어 있고, 프롬프트 마지막 줄이 무엇을 바꿨는지 말합니다. 이 둘이 파생 기록이며 다른 파일을 만들지 않습니다. 옛 설정 시트면 순서 3처럼 본체를 뽑아 `.main.json`을 남깁니다.
 5. 새 후보도 순서 4·5의 검토와 미리보기를 거쳐 `--candidate`로 올립니다. 뺀 후보는 올리지 않습니다.
 

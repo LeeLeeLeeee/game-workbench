@@ -68,7 +68,7 @@ python3 tools/make/aseprite_io.py check D
 - **Claude Code:** `tools/make/gen.sh D design-v<n> [추가 참조 PNG …]`을 **메인 세션에서만** 부릅니다. 하위 에이전트에서 부르지 않습니다(권한 분류기에 막힘). `gen.sh`가 아래 기록을 씁니다.
 - **Codex:** `gen.sh`로 다른 Codex를 다시 실행하지 않고 자신의 내장 `image_gen`을 직접 씁니다.
   1. `D/01-design/design-v<n>.prompt.txt`를 먼저 씁니다. 기본은 `requests/01-design.md`의 `text` 코드 블록 원문 전체이며, 다시 할 이유가 있으면 `CHANGE FROM THE LAST TRY` 한 줄만 덧붙입니다(01 지침).
-  2. 프롬프트 파일의 **전체 문장을 그대로** `image_gen`에 넣고 참조 표의 순서대로 참조를 붙이고 그 배경을 요청합니다. 참조는 도구로 먼저 봅니다.
+  2. 프롬프트 파일의 **전체 문장을 그대로** `image_gen`에 넣습니다. 참조를 도구로 먼저 보고 01 지침의 순서와 배경을 따릅니다. 캐릭터에 내 그림이 있으면 `python3 tools/make/status.py sketch-ref D`로 확인한 뒤 뼈대 → 내 그림 → 파생할 원본 후보(있을 때) → 게임 그림체(있을 때) 순으로 붙입니다. 실제 경로가 같은 그림은 한 번만 붙입니다. 검사에 실패하면 요청을 다시 저장하라고 안내합니다.
   3. 생성된 PNG를 `D/01-design/design-v<n>.png`로 저장합니다. 도구가 준 원본 경로가 있으면 그 파일을 복사합니다. 생성 전후 실제 경과 시간을 초 단위 정수로 재고, 실패해 PNG가 없을 때도 기록은 남깁니다.
   4. 같은 폴더에 `design-v<n>.json`을 UTF-8, 들여쓰기 2칸, 마지막 줄바꿈으로 씁니다. 필드는 `gen.sh`와 같습니다. `asset`·`version`은 이름의 마지막 `-v` 앞부분과 뒤 정수입니다. `references`는 실제로 붙인 순서 그대로의 **절대 경로**입니다(붙인 것이 없으면 `[]`). `codexSource`는 도구가 준 원본 PNG 절대 경로(없으면 `null`), `raw`는 PNG가 존재할 때만 그 파일 이름(없으면 `null`)입니다.
 
@@ -89,7 +89,7 @@ python3 tools/make/aseprite_io.py check D
 
 ## 5. 하지 않는 것
 
-- `spec.json`, `skeleton.json`, `skeleton-ref.png`, `prop-ref.png`, `tileset-ref.png`, `upper-ref.png`, `lower-ref.png`, `terrain-ref.png`, `style-ref.png`, `_game.json`, `requests/`, `decisions.json`, `_presets/`를 쓰거나 고치지 않습니다(앱의 파일). `status.json`은 `status.py`와 단계 도구로만 씁니다.
+- `spec.json`, `skeleton.json`, `skeleton-ref.png`, `.sketch/`, `sketch-ref.png`, `prop-ref.png`, `tileset-ref.png`, `upper-ref.png`, `lower-ref.png`, `terrain-ref.png`, `style-ref.png`, `_game.json`, `requests/`, `decisions.json`, `_presets/`를 쓰거나 고치지 않습니다(앱의 파일). `status.json`은 `status.py`와 단계 도구로만 씁니다.
 - 확인 지점(후보를 고르는 01, 맵 02, 04, 아이템·프롭·재질·타일셋·벽 세트·맵의 05, 05-joints, 06-parts)을 스스로 `done`으로 만들지 않습니다. 사용자의 확정·선택은 `decisions.json`으로 옵니다.
 - 뼈 이름·부모·IK 사슬·슬롯은 고치지 않습니다. 관절 위치는 `05-joints/fit.json`으로만 그림에 맞춥니다(`skeleton.json`은 그대로).
 - 끝났거나 확인 대기·실패인 단계를 스스로 다시 돌리지 않습니다. 사용자가 앱에서 "다시 요청"이나 다시 고르기를 한 뒤에 합니다(2절). 같은 실행 안에서 방금 돌린 도구를 단계 지침이 허락한 옵션으로 다시 돌리는 것은 예외입니다(예: 맵 `--box`, 재질 `--offset`).
