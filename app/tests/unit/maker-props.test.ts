@@ -10,7 +10,7 @@ import { confirmGate, createAsset, getGameMake, getMake, previewRequests, reques
 import { emptyDecisions, parseDecisions, parseGameMake, parseManifest, parseSpec, parseStatus, type FixEdits, type PropSpecFile, type StatusFile, type StepRecord } from '../../src/shared/maker/files'
 import { mergeJob } from '../../src/shared/maker/job'
 import { ASSET_KINDS, DEFAULT_TILE_SIZE, type CameraView } from '../../src/shared/maker/kinds'
-import { defaultPropPlacement, isPropFix, isPropSettings, propCanvas, propDiamond, propFixProblem, propReference, type PropSettings } from '../../src/shared/maker/prop'
+import { defaultPropPlacement, finishedPropSettings, isPropFix, isPropSettings, propCanvas, propDiamond, propFixProblem, propReference, type PropSettings } from '../../src/shared/maker/prop'
 import { buildManifest, buildRequests, imageRequestTooLarge, magnification, propDesignPrompt } from '../../src/shared/maker/requests'
 import { newSpec, replaceProp, sendProblems, setCriteria } from '../../src/shared/maker/spec'
 import { currentStage, failureRedoStep, makerStages } from '../../src/shared/maker/stages'
@@ -300,4 +300,41 @@ describe('prop file use cases', () => {
     expect(store.readDecisions(CHAR).decisions).toEqual([])
     expect(confirmGate(store, CHAR, '05-prop', NOW)).toEqual({ ok: true })
   })
+})
+
+it('restores each finished light choice and validates position fixes the same way in both languages', () => {
+  const root = mkdtempSync(join(tmpdir(), 'wb-prop-light-'))
+  const custom = { color: '#FFFFFF', radius: 75, at: [1, 2] }
+  const cases = [
+    { output: { light: custom }, light: { color: 'white', range: 'medium' } },
+    { output: { light: { ...custom, color: '#123456', radius: 64 } }, light: { color: 'white', range: 'small' }, request: { color: 'white', range: 'large' } },
+    { output: { light: { color: '#ffffff', radius: 64 } }, light: undefined },
+    { output: { light: { ...custom, at: [true, 2] } }, light: undefined },
+    { output: { light: { ...custom, at: [1.5, 2] } }, light: undefined },
+    { output: { light: { ...custom, radius: true } }, light: undefined },
+    { output: {}, light: undefined }
+  ] as const
+  try {
+    for (const { output, light, ...extra } of cases) {
+      const request = 'request' in extra ? { ...SETTINGS, light: extra.request } : SETTINGS
+      const edits = { light: [5, 5] as [number, number] }
+      const original = JSON.stringify(output)
+      const file = join(root, 'prop.json')
+      writeFileSync(file, original)
+      const restored = finishedPropSettings(request, output)
+      const python = spawnSync('python3', ['-c', `
+import json, sys
+from prop_geometry import finished_settings, valid_fix
+restored = finished_settings(sys.argv[1], json.loads(sys.argv[2]))
+print(json.dumps([restored, valid_fix(restored, json.loads(sys.argv[3]))]))
+`, root, JSON.stringify(request), JSON.stringify(edits)], { cwd: join(__dirname, '../../../tools/make'), encoding: 'utf8' })
+      expect(python.status, python.stderr).toBe(0)
+      expect(JSON.parse(python.stdout)).toEqual([restored, propFixProblem(restored, edits) === null])
+      expect(restored.light).toEqual(light)
+      expect(propFixProblem(restored, edits) === null).toBe(light !== undefined)
+      expect(readFileSync(file, 'utf8')).toBe(original)
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

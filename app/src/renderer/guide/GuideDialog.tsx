@@ -4,19 +4,9 @@ import { EXAMPLE_REQUESTS, MCP_NOT_SUPPORTED, MCP_SERVER_NAME, MCP_TOOLS } from 
 import { Button, FloatingPanel, Spinner } from '../ui'
 import { ConnectionDiagram, HandoffDiagram, Screen, SkillDiagram, Walkthrough } from './GuideVisuals'
 import { GymGuide } from './GymGuide'
+import { TOPICS, type TopicId } from './guideTopics'
 import './guide.css'
 
-const TOPICS = [
-  { id: 'start', label: '화면 둘러보기' },
-  { id: 'make', label: '그림 만들기' },
-  { id: 'room', label: '방 연결 안내' },
-  { id: 'motion', label: '동작 확인·추가' },
-  { id: 'skill', label: '이펙트와 스킬' },
-  { id: 'gym', label: '타격감 다듬기' },
-  { id: 'ai', label: 'AI와 연결하기' },
-  { id: 'help', label: '막혔을 때' }
-] as const
-type TopicId = (typeof TOPICS)[number]['id']
 const time = (iso: string): string => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
 function Copyable({ label, text, prose = false }: { label: string; text: string; prose?: boolean }) {

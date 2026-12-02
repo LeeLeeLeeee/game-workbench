@@ -342,3 +342,13 @@ describe('finished material references and tileset use cases', () => {
     expect(store.readStatus(CHAR)).toEqual(status)
   })
 })
+
+it('counts Korean and emoji material descriptions by Unicode code point in both languages', () => {
+  const cases = ['돌'.repeat(199) + '🌲', '돌'.repeat(200), '돌'.repeat(200) + '🌲']
+    .map((description) => ({ ...SETTINGS, upper: { source: 'words', description } }))
+  const python = spawnSync('python3', ['-c', 'import json, sys; from tileset_geometry import valid_settings; print(json.dumps([valid_settings(v) for v in json.load(sys.stdin)]))'],
+    { cwd: join(__dirname, '../../../tools/make'), input: JSON.stringify(cases), encoding: 'utf8' })
+  expect(python.status, python.stderr).toBe(0)
+  expect(JSON.parse(python.stdout)).toEqual([true, true, false])
+  expect(cases.map((settings) => isTilesetSettings(settings))).toEqual([true, true, false])
+})

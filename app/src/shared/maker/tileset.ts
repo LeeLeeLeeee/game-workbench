@@ -14,6 +14,18 @@ export const TILESET_LAYOUT_NOTES: Readonly<Record<TilesetLayout, string>> = {
   16: '귀퉁이 4점으로 맞추고 반 칸 옮긴 레이어로 그림',
   47: '이웃 8칸으로 맞추고 Godot에서 칸마다 칠함'
 }
+const TILESET_MATERIAL_DESCRIPTION_LIMIT = 200
+
+export function limitTilesetMaterialDescription(description: string, caret: number): { value: string; caret: number } {
+  const suffix = description.slice(caret)
+  const prefix = [...description.slice(0, caret)]
+  // The caret follows the inserted text. Keep the existing suffix before budgeting for the insertion.
+  const available = Math.max(0, TILESET_MATERIAL_DESCRIPTION_LIMIT - [...suffix].length)
+  if (prefix.length <= available) return { value: description, caret }
+  const accepted = prefix.slice(0, available).join('')
+  return { value: accepted + suffix, caret: accepted.length }
+}
+
 export type TilesetMaterial = { source: 'words'; description: string } | { source: 'asset'; name: string }
 export interface TilesetSettings { tileSize: number; view: CameraView; layout: TilesetLayout; upper: TilesetMaterial; lower: TilesetMaterial; variantPatch?: true }
 export interface FinishedMaterial { name: string; tileSize: number; colors: string[]; image: string }
@@ -46,7 +58,7 @@ export interface TilesetVariants {
 }
 export interface TilesetOutput { version: 1; layout: TilesetLayout; tileSize: number; view: CameraView; tileWidth: number; tileHeight: number; columns: number; tiles: TileEntry[]; mismatches: NeighbourMismatch[]; pairs: number; variants?: TilesetVariants; harmonized?: { changedPixels: number } }
 
-const material = (v: unknown): v is TilesetMaterial => isRecord(v) && (v.source === 'words' ? typeof v.description === 'string' && v.description.length <= 200 : v.source === 'asset' && typeof v.name === 'string' && ASSET_NAME.test(v.name))
+const material = (v: unknown): v is TilesetMaterial => isRecord(v) && (v.source === 'words' ? typeof v.description === 'string' && [...v.description].length <= TILESET_MATERIAL_DESCRIPTION_LIMIT : v.source === 'asset' && typeof v.name === 'string' && ASSET_NAME.test(v.name))
 export const tilesetSizeProblem = (settings: Pick<TilesetSettings, 'tileSize' | 'view'>): string | null => hasOddQuarterTileSize(settings.view, settings.tileSize) ? '쿼터뷰는 반 칸씩 맞물려 짝수 크기가 필요합니다. 게임 시점 옆의 한 칸 크기를 짝수로 바꿔 주세요.' : null
 export const isTilesetSettings = (v: unknown, allowLegacySize = false): v is TilesetSettings => isRecord(v) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && (allowLegacySize || !hasOddQuarterTileSize(v.view, v.tileSize)) && (v.layout === 16 || v.layout === 47) && (v.variantPatch === undefined || v.layout === 47 && v.variantPatch === true) && material(v.upper) && material(v.lower)
 const isSha256 = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v)

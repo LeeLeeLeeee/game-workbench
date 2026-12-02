@@ -1,15 +1,30 @@
-import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { createHash, randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, closeSync, openSync, writeSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 // JSON files the app writes (INV-4): written whole to a temp file and renamed over the target.
 
 /** UTF-8, 2-space JSON written to a temp file and renamed over the target. */
-export function writeJsonAtomic(file: string, data: unknown): void {
-  mkdirSync(dirname(file), { recursive: true })
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
-  writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, 'utf8')
-  renameSync(tmp, file)
+export function writeJsonAtomic(file: string, data: unknown, createParent = true): void {
+  const bytes = Buffer.from(`${JSON.stringify(data, null, 2)}\n`, 'utf8')
+  if (createParent) mkdirSync(dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`
+  const fd = openSync(tmp, 'wx')
+  try {
+    try {
+      for (let done = 0; done < bytes.length;) {
+        const wrote = writeSync(fd, bytes, done, bytes.length - done)
+        if (wrote <= 0) throw new Error(`임시 파일에 ${done}/${bytes.length}바이트만 썼습니다.`)
+        done += wrote
+      }
+    } finally {
+      closeSync(fd)
+    }
+    renameSync(tmp, file)
+  } catch (error) {
+    try { rmSync(tmp, { force: true }) } catch (cleanupError) { console.warn('임시 파일을 지우지 못했습니다.', cleanupError) }
+    throw error
+  }
 }
 
 /** Parsed JSON, or undefined when the file does not exist. Invalid JSON throws (never overwrite a file we cannot read). */

@@ -15,7 +15,7 @@ import type { PresetView } from '../../../shared/types'
 import { Button } from '../../ui'
 import { MapGuide } from '../maker/MapSetup'
 import { PropGuide } from '../maker/PropSetup'
-import { TilesetGuide } from '../maker/TilesetSetup'
+import { readTilesetMaterialInput, TilesetGuide } from '../maker/TilesetSetup'
 import { StickCanvas } from '../maker/StickCanvas'
 
 const TEMPLATES = TEMPLATE_CARDS.filter((card) => card.id !== 'empty')
@@ -170,7 +170,7 @@ function tilesetForm({ settings, update, materials, id }: FormProps) {
       <select className="input" aria-label={label} value={value.source === 'asset' ? value.name : ''} onChange={(e) => set(e.target.value === '' ? { source: 'words', description: '' } : { source: 'asset', name: e.target.value })}>
         <option value="">글로 적기</option>{value.source === 'asset' && !available.some((m) => m.name === value.name) && <option disabled value={value.name}>{value.name} · 다시 고르세요</option>}{available.map((m) => <option key={m.name} value={m.name}>완성한 재질 · {m.name}</option>)}
       </select>
-      {value.source === 'words' && <input className="input" aria-label={`${label} 설명`} maxLength={200} value={value.description} placeholder={key === 'upper' ? '예: 작은 잎이 빽빽한 초록 풀' : '예: 따뜻한 갈색 흙'} onChange={(e) => set({ source: 'words', description: e.target.value })} />}
+      {value.source === 'words' && <input className="input" aria-label={`${label} 설명`} value={value.description} placeholder={key === 'upper' ? '예: 작은 잎이 빽빽한 초록 풀' : '예: 따뜻한 갈색 흙'} onChange={(e) => set({ source: 'words', description: readTilesetMaterialInput(e.target) })} />}
       {selected && <img className="mk-tileset-material" src={selected.image} alt={`${label} 첫 타일`} />}
     </div>
   }

@@ -1,5 +1,5 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { canonical, effectDefinition, effectLayers, effectPaletteProblems, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type SkillFile } from '../../shared/playAssets'
 import type { EffectEntry, PlayAssetList, PlaySaveResult, SheetImport, SkillEntry } from '../../shared/types'
 import { readSettings, writeJsonAtomic } from '../workbench'
@@ -330,8 +330,4 @@ export function deleteSkill(game: string, id: string): PlaySaveResult {
 /** Effect definitions differ from the asset file (canonical JSON). */
 export function sameEffect(a: EffectFile, b: EffectFile): boolean {
   return canonical(effectDefinition(a)) === canonical(effectDefinition(b))
-}
-
-export function effectSheetPath(game: string, id: string): string {
-  return resolve(entryDir(game, 'effects', id), 'sheet.png')
 }

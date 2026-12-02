@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useId, useState, type PointerEvent } from 'react'
-import { PROP_LIGHT_COLORS, PROP_LIGHT_COLOR_NAMES, PROP_LIGHT_RANGES, propLightRangeLabel, defaultPropPlacement, isPropFix, isPropLight, propCanvas, propDiamond, propFixProblem, propLightSettings, type PropLightSettings, type PropPlacement } from '../../../shared/maker/prop'
+import { PROP_LIGHT_COLORS, PROP_LIGHT_COLOR_NAMES, PROP_LIGHT_RANGES, propLightRangeLabel, defaultPropPlacement, finishedPropSettings, isPropFix, isPropLight, propCanvas, propDiamond, propFixProblem, type PropLightSettings, type PropPlacement } from '../../../shared/maker/prop'
 import type { Point } from '../../../shared/maker/projection'
 import { Button } from '../../ui'
 import type { FinalOutputProps } from './FinalOutput'
@@ -51,7 +51,7 @@ export function PropOutput({ gameId, view, version, controls, editable, backdrop
       if (JSON.stringify(json.footprint) !== JSON.stringify(prop.footprint) || json.tileSize !== prop.tileSize) return null
       const fix = { anchor: json.anchor, collision: json.collision }
       if (!isPropFix(fix) || !fix.anchor || !fix.collision || propFixProblem(prop, fix) !== null) return null
-      const light = 'light' in json && isPropLight(json.light) ? { light: json.light.at, glow: propLightSettings(json.light) } : {}
+      const light = 'light' in json && isPropLight(json.light) ? { light: json.light.at, glow: finishedPropSettings(prop, json).light } : {}
       return { ...defaultPropPlacement(prop), anchor: fix.anchor, collision: fix.collision, ...light }
     }
     return () => { alive = false }

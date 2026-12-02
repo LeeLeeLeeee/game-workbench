@@ -145,17 +145,41 @@ func _forget(node: Node) -> void:
 		_lifted.erase(node)
 
 func open(directory: String, options: Dictionary = {}) -> bool:
-	var folder := directory.path_join("map.json").get_base_dir()
-	var data := _read(folder.path_join("map.json"))
-	var dimensions := _point(data.get("size", [0, 0]))
+	var path := directory.path_join("map.json")
+	var folder := path.get_base_dir()
+	# Every refusal below leaves its reason in problems, in Korean, for the game to show (W7-B012 close P3-1).
+	problems.clear()
+	if not FileAccess.file_exists(path):
+		push_error("Missing map.json: " + path)
+		problems.append("맵 파일(map.json)이 없습니다.")
+		return false
+	var map_file := FileAccess.open(path, FileAccess.READ)
+	if map_file == null:
+		push_error("Cannot open map.json: " + path)
+		problems.append("맵 파일(map.json)을 읽지 못했습니다.")
+		return false
+	var json := JSON.new()
+	if json.parse(map_file.get_as_text()) != OK:
+		push_error("Invalid map.json at line %d (%s): %s" % [json.get_error_line(), json.get_error_message(), path])
+		problems.append("맵 파일(map.json)의 JSON 형식이 올바르지 않습니다.")
+		return false
+	if not json.data is Dictionary:
+		push_error("Expected a JSON object in map.json: " + path)
+		problems.append("맵 파일(map.json)의 JSON은 객체여야 합니다.")
+		return false
+	var data: Dictionary = json.data
+	var raw_size: Variant = data.get("size")
+	if not _valid_size(raw_size):
+		push_error("Invalid map.json size: " + folder)
+		problems.append("맵 파일(map.json)의 크기(size)는 양의 정수 두 개여야 합니다.")
+		return false
+	var dimensions := _point(raw_size)
 	var width := int(data.get("tileSize", 0))
 	var projection: String = data.get("view", "")
 	var version := int(data.get("version", 0))
-	# Every refusal below leaves its reason in problems, in Korean, for the game to show (W7-B012 close P3-1).
-	problems.clear()
-	if dimensions.x <= 0 or dimensions.y <= 0 or width <= 0 or projection not in ["quarter", "side", "top-down"] or version not in [1, 2, 3]:
+	if width <= 0 or projection not in ["quarter", "side", "top-down"] or version not in [1, 2, 3]:
 		push_error("Invalid map: " + folder)
-		problems.append("맵 파일(map.json)을 읽지 못했거나, 크기, 보기, 판(1–3)이 맞지 않습니다.")
+		problems.append("맵 파일(map.json)의 타일 크기, 보기, 판(1–3)이 맞지 않습니다.")
 		return false
 	var rows: Array = data.get("pass", [])
 	var ground: Texture2D
@@ -1744,6 +1768,14 @@ func _cell_point(at: Vector2) -> Vector2:
 ## The room point of fractional cell coordinates at a height (design.md 7-4 project).
 func _project(cell_point: Vector2, height := 0.0) -> Vector2:
 	return Vector2((cell_point.x - cell_point.y + size.y) * tile_size / 2.0, (cell_point.x + cell_point.y) * tile_size / 4.0 - height)
+
+func _valid_size(value: Variant) -> bool:
+	if not value is Array or value.size() != 2:
+		return false
+	for edge: Variant in value:
+		if not (edge is int or edge is float) or edge <= 0 or edge > 2147483647 or edge != floor(edge):
+			return false
+	return true
 
 func _point(pair: Array) -> Vector2:
 	return Vector2(float(pair[0]), float(pair[1]))

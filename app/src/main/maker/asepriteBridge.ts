@@ -305,10 +305,14 @@ export function syncAsepriteHosts(games: GameEntry[]): void {
       catch { /* A missing heartbeat makes clients stop instead of waiting on a dead host. */ }
     }
     watcher.on('ready', advertise)
-    watcher.on('all', (_event, path) => {
-      if (!path.endsWith('/request.json') || busy.has(path)) return
+    watcher.on('all', (event, path) => {
+      if ((event !== 'add' && event !== 'change') || !path.endsWith('/request.json') || busy.has(path)) return
       busy.add(path)
-      void processAsepriteJob(root, path, session, script).catch(() => undefined).finally(() => busy.delete(path))
+      void processAsepriteJob(root, path, session, script).catch((error: unknown) => {
+        // The job was removed while running, so there is no result to publish.
+        if (record(error) && error.code === 'ENOENT' && !existsSync(dirname(path))) return
+        console.warn('Aseprite 작업 결과를 기록하지 못했습니다.', path, error)
+      }).finally(() => busy.delete(path))
     })
     watcher.on('error', () => undefined)
     const heartbeat = setInterval(advertise, 10_000)

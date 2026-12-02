@@ -18,6 +18,7 @@ def valid_settings(s):
         if not isinstance(m, dict):
             return False
         if m.get("source") == "words":
+            # Count Unicode code points, as in tileset.ts and the app input.
             return isinstance(m.get("description"), str) and len(m["description"]) <= 200
         return m.get("source") == "asset" and isinstance(m.get("name"), str) and re.fullmatch(r"[a-z][a-z0-9_]{1,31}", m["name"]) is not None
     return (type(s.get("layout")) is int and s["layout"] in (16, 47) and s.get("view") in ("side", "top-down", "quarter")

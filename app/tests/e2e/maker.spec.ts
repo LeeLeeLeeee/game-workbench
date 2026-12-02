@@ -2398,6 +2398,7 @@ test('프롭: game tile size → footprint → criteria → five requests and a 
   await expect(setup.getByLabel('차지하는 칸 (가로)', { exact: true })).toHaveValue('2')
   await expect(setup.getByLabel('차지하는 칸 (세로)', { exact: true })).toHaveValue('1')
   await expect(setup).toContainText('한 칸 24px · 그림 36×42px')
+  await setup.getByRole('checkbox', { name: '빛 빛을 냄 (촛대, 횃불)', exact: true }).uncheck()
   await expectNoPageScroll()
   await page.getByRole('textbox', { name: '설명', exact: true }).fill('An oak tree with a solid trunk and red leaves.')
   await openPalette()
@@ -2418,6 +2419,7 @@ test('프롭: game tile size → footprint → criteria → five requests and a 
   await expect.poll(() => existsSync(join(dir, 'requests/manifest.json'))).toBe(true)
   const spec = JSON.parse(readFileSync(join(dir, 'spec.json'), 'utf8')) as PropSpecFile
   expect(spec).toMatchObject({ kind: 'prop', prop: { footprint: [2, 1], tileSize: 24, heightAllowance: 1, shadow: true, view: 'quarter' }, criteria: { grid: { cols: 36, rows: 42 } } })
+  expect(spec.prop).not.toHaveProperty('light')
   expect(spec).not.toHaveProperty('skeleton')
   const manifest = JSON.parse(readFileSync(join(dir, 'requests/manifest.json'), 'utf8')) as ManifestFile
   expect(manifest.steps.map((s) => s.id)).toEqual(['01-design', '02-pixel', '03-clean', '04-touch', '05-prop'])
@@ -2534,6 +2536,8 @@ test('프롭 마무리: review placement, then request light from the finished p
   status.steps['05-prop'].handled.push(confirm.id)
   status.steps['05-prop'].state = 'done'
   status.updatedAt = new Date().toISOString()
+  writeFileSync(join(dir, 'prop.json'), JSON.stringify({ footprint: [2, 1], tileSize: 24, ...placement,
+    light: { color: '#FFFFFF', radius: 75, at: [18, 10] } }))
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   const complete = stage('게임에 들어감')
   await expect(stageItem('게임에 들어감')).toHaveAttribute('data-state', 'current')
@@ -2541,10 +2545,12 @@ test('프롭 마무리: review placement, then request light from the finished p
   await expectCompactReview(picture, '에셋 관리')
   await expect(output.getByRole('button', { name: '바닥 기준점', exact: true })).toHaveCount(0)
   await expect(glow).toBeEnabled()
-  await expect(glow).not.toBeChecked()
-  await glow.check()
-  await output.getByRole('combobox', { name: '빛 색', exact: true }).selectOption('white')
-  await output.getByRole('combobox', { name: '빛 범위', exact: true }).selectOption('small')
+  await expect(glow).toBeChecked()
+  const color = output.getByRole('combobox', { name: '빛 색', exact: true })
+  const range = output.getByRole('combobox', { name: '빛 범위', exact: true })
+  await expect(color).toHaveValue('white')
+  await expect(range).toHaveValue('medium')
+  await range.selectOption('small')
   await output.getByRole('button', { name: '이 빛 설정으로 마무리 다시 요청', exact: true }).click()
   await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.slice(-2)).toMatchObject([
     { id: confirm.id, kind: 'confirm' },
@@ -3304,10 +3310,18 @@ test('타일셋: invalid working tiles redo the finish; invalid confirmed sample
 })
 
 test('타일셋: 16 corner tiles can describe both materials in words with side-view ground edges', async () => {
+  writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'side', tileSize: 32 }))
   const form = await newAsset()
   await describeAsset('타일셋', 'wall_edge', '벽돌 면과 흙의 경계.')
   await expect(form.getByRole('radiogroup', { name: '경계 타일 수', exact: true }).getByRole('radio', { name: '16장 (귀퉁이 4점으로 맞추고 반 칸 옮긴 레이어로 그림)', exact: true })).toBeChecked()
-  await form.getByRole('textbox', { name: '위 재질 설명', exact: true }).fill('회색 벽돌 면')
+  const material = '🧱'.repeat(199) + '끝'
+  const initialMaterial = form.getByRole('textbox', { name: '위 재질 설명', exact: true })
+  await initialMaterial.fill(material + '흙')
+  await expect(initialMaterial).toHaveValue(material)
+  await initialMaterial.evaluate((input: HTMLInputElement) => input.setSelectionRange(2, 2))
+  await page.keyboard.insertText('새')
+  await expect(initialMaterial).toHaveValue(material)
+  await expect(initialMaterial).toHaveJSProperty('selectionStart', 2)
   await form.getByRole('textbox', { name: '아래 재질 설명', exact: true }).fill('어두운 흙')
   await expectNoPageScroll()
   await saveDraft('wall_edge')
@@ -3318,7 +3332,16 @@ test('타일셋: 16 corner tiles can describe both materials in words with side-
   await setup.scrollIntoViewIfNeeded()
   await expect(setup.getByRole('radiogroup', { name: '경계 타일 수', exact: true })).toBeInViewport({ ratio: 1 })
   await expect(detail().getByText(/^이 초안의 시점 · /)).toBeInViewport({ ratio: 1 })
-  await expect(setup.getByLabel('위 재질 설명', { exact: true })).toHaveValue('회색 벽돌 면')
+  const savedMaterial = setup.getByLabel('위 재질 설명', { exact: true })
+  await expect(savedMaterial).toHaveValue(material)
+  const beforeReplacement = '🍃'.repeat(199) + '끝'
+  await savedMaterial.fill(beforeReplacement + '잎')
+  await expect(savedMaterial).toHaveValue(beforeReplacement)
+  await savedMaterial.evaluate((input: HTMLInputElement) => input.setSelectionRange(2, 4))
+  await page.keyboard.insertText('새🍃')
+  const updated = '🍃새' + '🍃'.repeat(197) + '끝'
+  await expect(savedMaterial).toHaveValue(updated)
+  await expect(savedMaterial).toHaveJSProperty('selectionStart', 3)
   await expect(setup.getByLabel('아래 재질 설명', { exact: true })).toHaveValue('어두운 흙')
   await page.getByRole('textbox', { name: '설명', exact: true }).fill('벽돌 면과 흙의 경계.')
   await openPalette()
@@ -3334,7 +3357,7 @@ test('타일셋: 16 corner tiles can describe both materials in words with side-
   const dir = join(game, 'art/make/wall_edge')
   await expect.poll(() => existsSync(join(dir, 'requests/manifest.json'))).toBe(true)
   const spec = JSON.parse(readFileSync(join(dir, 'spec.json'), 'utf8')) as TilesetSpecFile
-  expect(spec.tileset).toMatchObject({ layout: 16, tileSize: 32, view: 'side', upper: { source: 'words' }, lower: { source: 'words' } })
+  expect(spec.tileset).toMatchObject({ layout: 16, tileSize: 32, view: 'side', upper: { source: 'words', description: updated }, lower: { source: 'words' } })
   const manifest = JSON.parse(readFileSync(join(dir, 'requests/manifest.json'), 'utf8')) as ManifestFile
   const design = readFileSync(join(dir, manifest.steps[0].file), 'utf8')
   expect(design).toContain('16 four-corner masks')

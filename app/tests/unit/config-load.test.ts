@@ -1,0 +1,153 @@
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { dialog, ipcMain } from 'electron'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { DEFAULT_AGENT_SETTINGS } from '../../src/shared/agents'
+import { IPC, type InvokeArgs, type InvokeMethod } from '../../src/shared/ipc'
+
+const h = vi.hoisted(() => ({ dir: '', failRename: false }))
+vi.mock('electron', () => ({
+  app: { getPath: () => h.dir }, dialog: { showOpenDialog: vi.fn() }, shell: {}, ipcMain: { handle: vi.fn() }
+}))
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>()
+  return {
+    ...fs,
+    renameSync: (...args: Parameters<typeof fs.renameSync>) => {
+      if (h.failRename) throw new Error('rename denied')
+      fs.renameSync(...args)
+    }
+  }
+})
+let file: string
+
+beforeEach(() => {
+  h.dir = mkdtempSync(join(tmpdir(), 'wb-config-load-'))
+  file = join(h.dir, 'config.json')
+  h.failRename = false
+  vi.clearAllMocks()
+  vi.resetModules()
+})
+afterEach(() => rmSync(h.dir, { recursive: true, force: true }))
+
+it('starts with defaults for a malformed game list and preserves the original settings', async () => {
+  const original = '{"games":{}}'
+  writeFileSync(file, original)
+  const { configLoadWarning, loadConfig } = await import('../../src/main/config')
+  expect(loadConfig().games).toEqual([])
+  const backup = readdirSync(h.dir).find((entry) => entry.startsWith('config.json.broken-'))!
+  expect(backup).toBeDefined()
+  expect(readFileSync(join(h.dir, backup), 'utf8')).toBe(original)
+  expect(configLoadWarning()).toContain(backup)
+})
+
+it('keeps valid games and fields alongside malformed settings', async () => {
+  const valid = { id: 'mine', path: '/game', name: 'Mine' }
+  writeFileSync(file, JSON.stringify({ games: [null, valid, { id: 'bad', path: 3, name: 'Bad' }],
+    last: { gameId: 'mine', tab: 'gym', item: 12 } }))
+  const { configLoadWarning, loadConfig } = await import('../../src/main/config')
+  const expected = { games: [{ ...valid, godotPath: null }], last: { gameId: 'mine', tab: 'gym', item: null } }
+  expect(loadConfig()).toMatchObject(expected)
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject(expected)
+  expect(configLoadWarning()).toContain('games[0], games[2], last.item')
+})
+
+it('leaves an unreadable configuration where it was', async () => {
+  mkdirSync(file)
+  const { loadConfig } = await import('../../src/main/config')
+  expect(loadConfig().games).toEqual([])
+  expect(readdirSync(h.dir)).toEqual(['config.json'])
+})
+
+it('preserves the original when JSON parsing fails', async () => {
+  writeFileSync(file, '{')
+  const { loadConfig } = await import('../../src/main/config')
+  expect(loadConfig().games).toEqual([])
+  const backup = readdirSync(h.dir).find((entry) => entry.startsWith('config.json.broken-'))!
+  expect(backup).toBeDefined()
+  expect(readFileSync(join(h.dir, backup), 'utf8')).toBe('{')
+})
+
+async function register() {
+  const config = await import('../../src/main/config')
+  const { createContext } = await import('../../src/main/context')
+  const gamesChanged = vi.fn()
+  config.registerConfigIpc(createContext(() => null), { reviewCount: () => 0, activeTargets: () => [] }, gamesChanged)
+  const invoke = <M extends InvokeMethod>(method: M, ...args: InvokeArgs<M>) => {
+    const listener = vi.mocked(ipcMain.handle).mock.calls.find(([channel]) => channel === IPC[method])?.[1]
+    if (!listener) throw new Error(`Missing IPC handler: ${method}`)
+    const event = {} as Parameters<typeof listener>[0]
+    return listener(event, ...args)
+  }
+  return { ...config, gamesChanged, invoke }
+}
+
+it('keeps the game path, name and watched folders if the settings backup fails', async () => {
+  const game = { id: 'mine', path: join(h.dir, 'old'), name: 'Old' }
+  const original = JSON.stringify({ games: [game, null] })
+  writeFileSync(file, original)
+  const picked = join(h.dir, 'new')
+  mkdirSync(picked)
+  writeFileSync(join(picked, 'project.godot'), '[application]\nconfig/name="New"\n')
+  vi.mocked(dialog.showOpenDialog).mockResolvedValue({ canceled: false, filePaths: [picked] })
+  h.failRename = true
+  const { getGame, gamesChanged, invoke } = await register()
+
+  await expect(invoke('pickGamePath', 'mine')).rejects.toThrow('rename denied')
+  expect(readFileSync(file, 'utf8')).toBe(original)
+  expect(gamesChanged).toHaveBeenCalledOnce()
+  expect(gamesChanged.mock.calls[0][0]).toMatchObject([game])
+  expect(getGame('mine')).toMatchObject(game)
+})
+
+it('keeps last selection and Godot and agent settings if the atomic save fails', async () => {
+  const game = { id: 'mine', path: join(h.dir, 'game'), name: 'Mine', godotPath: '/old/game-godot' }
+  const last = { gameId: 'mine', tab: 'todo', item: null }
+  const original = JSON.stringify({ games: [game], last, godotPath: '/old/godot', agents: DEFAULT_AGENT_SETTINGS })
+  writeFileSync(file, original)
+  const { loadConfig, agentSettings, setAgentSettings, invoke } = await register()
+  h.failRename = true
+
+  expect(() => invoke('setLast', { ...last, tab: 'gym' })).toThrow('rename denied')
+  expect(() => invoke('setGodotPath', null, '/new/godot')).toThrow('rename denied')
+  expect(() => invoke('setGodotPath', 'mine', '/new/game-godot')).toThrow('rename denied')
+  expect(() => setAgentSettings({ ...DEFAULT_AGENT_SETTINGS, defaultAgent: 'codex' })).toThrow('rename denied')
+  expect(readFileSync(file, 'utf8')).toBe(original)
+  expect.soft(loadConfig()).toMatchObject({ games: [game], last, godotPath: '/old/godot' })
+  expect(agentSettings()).toEqual(DEFAULT_AGENT_SETTINGS)
+})
+
+it('backs up duplicate game IDs, then keeps both folders independently selectable', async () => {
+  const first = { id: 'same', path: join(h.dir, 'a'), name: 'A' }
+  const second = { id: 'same', path: join(h.dir, 'b'), name: 'B' }
+  const last = { gameId: 'same', tab: 'assets', item: null }
+  const original = JSON.stringify({ games: [first, second], last })
+  writeFileSync(file, original)
+  const { configLoadWarning, getGame, invoke, loadConfig } = await register()
+  expect(configLoadWarning()).toContain('games[1].id')
+  const backup = readdirSync(h.dir).find((entry) => entry.startsWith('config.json.broken-'))!
+  expect(readFileSync(join(h.dir, backup), 'utf8')).toBe(original)
+  const games = loadConfig().games
+  expect(games).toMatchObject([first, { ...second, id: expect.any(String) }])
+  expect(games[1].id).not.toBe(first.id)
+  expect(getGame(games[1].id).path).toBe(second.path)
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ games, last })
+  invoke('removeGame', games[1].id)
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ games: [first], last })
+})
+
+it('preserves unrecognized settings through unrelated saves', async () => {
+  const game = { id: 'mine', path: join(h.dir, 'game'), name: 'Mine', editor: { scale: 2 } }
+  const last = { gameId: 'mine', tab: 'todo', item: null, panel: 'future' }
+  const agents = { ...DEFAULT_AGENT_SETTINGS, profile: 'work' }
+  const original = { games: [game], last, agents, extraSetting: 'keep' }
+  writeFileSync(file, JSON.stringify(original))
+  const { invoke, setAgentSettings } = await register()
+  invoke('setLast', { gameId: 'mine', tab: 'assets', item: null })
+  setAgentSettings({ ...DEFAULT_AGENT_SETTINGS, defaultAgent: 'codex' })
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({
+    ...original, last: { ...last, tab: 'assets' }, agents: { ...agents, defaultAgent: 'codex' }
+  })
+  expect(readdirSync(h.dir)).toEqual(['config.json'])
+})
