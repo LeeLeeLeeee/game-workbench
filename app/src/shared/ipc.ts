@@ -173,6 +173,9 @@ export const IPC = {
   agentModels: 'wb:agent-models',
   agentModelsRefresh: 'wb:agent-models-refresh',
   getMcpInfo: 'wb:get-mcp-info',
+  makerSearchRegistration: 'wb:maker-search-registration',
+  makerLinkRegistration: 'wb:maker-link-registration',
+  makerCreateAlternative: 'wb:maker-create-alternative',
   appControlReply: 'wb:app-control-reply'
 } as const satisfies Record<InvokeMethod, string>
 

@@ -18,6 +18,7 @@ import { RoomAssetList, RoomExitFields, RoomItemFields, RoomScale, roomAssetDrag
 import { defaultRoomLayers, isRoomLayerLocked, RoomLayers } from './RoomLayers'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
 import { RoomPictureBitmap, RoomPictureFields, roomPictureRect } from './RoomPictures'
+import { RegistrationFinder } from './Progress'
 import { RegistrationBackups } from './progress/RegistrationBackups'
 import { PlayAddonUpdate, usePlayAddon } from '../../gym/PlayAddonUpdate'
 import './room.css'
@@ -1462,6 +1463,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} addon={addon} outside={map.view === 'quarter'} install onUpdated={(note, addon) => { updateRoomAddon(note, addon.outsideFloor); void publish(undefined, true) }} />}
       {registrationReview.conflict && <Button onClick={() => onReload()}>최신 방 다시 읽기</Button>}
       {registration?.dir && <p><code>{registration.dir}</code></p>}
+      {registration?.nextAction === 'find-registration' && <RegistrationFinder gameId={gameId} char={name}
+        previous={registration.registrationSearchPath} onChanged={() => setRegistrationReview(null)} />}
       {!!registration?.files.length && <ul>{registration.files.map(({ path, detail }) => <li key={path}><code>{path}</code> · {detail}</li>)}</ul>}
       {registrationReview.approval && <Button variant="primary" disabled={locked || saving} onClick={() => void publish(registrationReview.approval)}>
         {registration?.state === 'migrate' ? '등록 기록 이전하고 다시 넣기' : registration?.state === 'repair' ? '누락 파일 복구'

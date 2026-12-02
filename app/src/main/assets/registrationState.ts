@@ -89,7 +89,7 @@ export function registrationBackups(record: RegistrationV2, transactionId?: stri
 export type RegistrationState =
   | { state: 'none' | 'v1' }
   | { state: 'v2' | 'removed'; record: RegistrationV2 }
-  | { state: 'recovery-needed' | 'link-check' | 'moved' | 'copied'; reason: string; journal?: string }
+  | { state: 'recovery-needed' | 'link-check' | 'moved' | 'copied'; reason: string; journal?: string; search?: RegistrationV2 }
 
 export function readV2(game: string, maker: string, asset: string): RegistrationV2 | undefined {
   const raw = registrationJson(game, registrationRecordPath(maker))
@@ -214,7 +214,7 @@ export function registrationSiblings(game: string, record: RegistrationV2) {
 
 export function readRegistration(game: string, maker: string, asset: string, configured: string): RegistrationState {
   const recovery = (reason: string, journal?: string): RegistrationState => ({ state: 'recovery-needed', reason, journal })
-  const link = (reason: string): RegistrationState => ({ state: 'link-check', reason })
+  const link = (reason: string, search?: RegistrationV2): RegistrationState => ({ state: 'link-check', reason, ...(search ? { search } : {}) })
   try {
     const pending = pendingRegistration(game, maker, configured)
     if (pending) return recovery(`중단된 등록 작업이 있습니다: ${pending}`, pending)
@@ -228,8 +228,9 @@ export function readRegistration(game: string, maker: string, asset: string, con
     if (olderPending) return recovery(`중단된 등록 작업이 있습니다: ${olderPending}`, olderPending)
     const recordedMarker = record.dir === configured ? configuredMarker : registrationJson(game, `${record.dir}/${REGISTRATION_MARKER}`)
     if (record.dir !== configured) {
-      if (!matchingMarker(configuredMarker, record)) return link(`기록 경로와 설정 경로를 확인하세요: ${record.dir}, ${configured}`)
-      if (!registrationPath(game, record.dir).stat) return { state: 'moved', reason: `옮긴 등록본의 연결을 확인하세요: ${record.dir}, ${configured}` }
+      if (!matchingMarker(configuredMarker, record)) return link(`기록 경로와 설정 경로를 확인하세요: ${record.dir}, ${configured}`,
+        emptyRegistrationDirectory(registrationPath(game, record.dir)) ? record : undefined)
+      if (!registrationPath(game, record.dir).stat) return { state: 'moved', reason: `옮긴 등록본의 연결을 확인하세요: ${record.dir}, ${configured}`, search: record }
       if (matchingMarker(recordedMarker, record)) return { state: 'copied', reason: `같은 등록 표식이 두 곳에 있습니다: ${record.dir}, ${configured}` }
       return link(`기존 경로의 표식과 옮긴 등록본을 확인하세요: ${record.dir}, ${configured}`)
     }
@@ -237,7 +238,7 @@ export function readRegistration(game: string, maker: string, asset: string, con
     const folder = registrationPath(game, record.dir)
     if ((record.kind === 'character' || hasStaticRegistration(record.kind)) && emptyRegistrationDirectory(folder)) {
       const siblings = registrationSiblings(game, record)
-      if (siblings.length) return link(`같은 등록 표식이 다른 경로에 있습니다: ${siblings.join(', ')}`)
+      if (siblings.length) return link(`같은 등록 표식이 다른 경로에 있습니다: ${siblings.join(', ')}`, record)
       if (recordedMarker === undefined) return { state: 'removed', record }
     }
     if (!folder.stat) return { state: 'removed', record }

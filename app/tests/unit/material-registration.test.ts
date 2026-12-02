@@ -241,7 +241,8 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     for (const path of paths) expect(existsSync(join(game, path, '.gitignore'))).toBe(true)
   })
 
-  it('reinstalls a deleted game folder from the latest confirmed material', () => {
+  it('reinstalls a deleted game folder from the latest confirmed material', async () => {
+    const { searchRegistration } = await import('../../src/main/assets/registrationSearch')
     const { game, asset, maker, dest, layoutPath } = prepareNewWithPose('references/front.png')
     expect(registerMake(game, asset)).toEqual({ ok: true })
     const previous = readV2(game, maker, asset)!
@@ -249,6 +250,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     rmSync(join(game, dest), { recursive: true })
     unlinkSync(layoutPath)
     changePixel(join(game, maker, 'tiles.png'))
+    await searchRegistration(game, asset, 'start')
 
     expect(readRegistration(game, maker, asset, dest).state).toBe('removed')
     expect(materialRegistrationPreview(game, asset)).toMatchObject({
@@ -274,7 +276,8 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
   })
 
-  it('blocks an occupied markerless folder and reinstalls into an empty one', () => {
+  it('blocks an occupied markerless folder and reinstalls into an empty one', async () => {
+    const { searchRegistration } = await import('../../src/main/assets/registrationSearch')
     const { game, asset, maker, dest } = fixture()
     migrate(game, asset)
     unlinkSync(join(game, dest, REGISTRATION_MARKER))
@@ -286,6 +289,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     expect(snapshot(join(game, dest), true)).toEqual(before)
     rmSync(join(game, dest), { recursive: true })
     mkdirSync(join(game, dest))
+    await searchRegistration(game, asset, 'start')
     const inode = statSync(join(game, dest)).ino
     expect(readRegistration(game, maker, asset, dest).state).toBe('removed')
     expect(registerMake(game, asset)).toEqual({ ok: true })
@@ -306,11 +310,13 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     expect(readV2(game, maker, asset)).toEqual(record)
   })
 
-  it('rolls back interrupted publication of a reinstalled material', () => {
+  it('rolls back interrupted publication of a reinstalled material', async () => {
+    const { searchRegistration } = await import('../../src/main/assets/registrationSearch')
     const { game, asset, maker, dest } = fixture()
     migrate(game, asset)
     const previous = readV2(game, maker, asset)
     rmSync(join(game, dest), { recursive: true })
+    await searchRegistration(game, asset, 'start')
     const result = registerMake(game, asset, { checkpoint(point) {
       if (point === 'after-publish') throw new Error('interrupted after publish')
     } })
@@ -319,15 +325,18 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
     expect(existsSync(join(game, dest))).toBe(false)
     expect(readV2(game, maker, asset)).toEqual(previous)
+    await searchRegistration(game, asset, 'start')
     expect(materialRegistrationPreview(game, asset)?.state).toBe('reinstall')
     expect(registerMake(game, asset)).toEqual({ ok: true })
   })
 
-  it('requires the deleted destination to stay absent until reinstallation publishes', () => {
+  it('requires the deleted destination to stay absent until reinstallation publishes', async () => {
+    const { searchRegistration } = await import('../../src/main/assets/registrationSearch')
     const { game, asset, maker, dest } = fixture()
     migrate(game, asset)
     const previous = readV2(game, maker, asset)
     rmSync(join(game, dest), { recursive: true })
+    await searchRegistration(game, asset, 'start')
     const result = registerMake(game, asset, { checkpoint(point) {
       if (point === 'before-publish') mkdirSync(join(game, dest))
     } })
@@ -335,6 +344,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
     expect(readdirSync(join(game, dest))).toEqual([])
     expect(readV2(game, maker, asset)).toEqual(previous)
+    await searchRegistration(game, asset, 'start')
     expect(materialRegistrationPreview(game, asset)?.state).toBe('reinstall')
   })
 

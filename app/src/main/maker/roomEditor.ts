@@ -1192,7 +1192,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     requireRegistrableRoom(game, room.placement)
     const state = readRegistration(game, files.maker, name, files.registered)
     const existing = registrationPreview(game, name)
-    if ('reason' in state || existing?.state === 'recovery-needed') {
+    if ('reason' in state || existing?.state === 'recovery-needed' || existing?.nextAction === 'find-registration' || existing?.nextAction === 'new-asset-name') {
       return roomRegistrationReview(existing, 'existing', revision)
     }
     if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)

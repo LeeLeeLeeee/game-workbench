@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { parseV2, pendingRegistration, previewLegacyRegistration, readRegistration, registrationRecordPath, type RegistrationV2 } from '../../src/main/assets/registrationState'
 import { registrationWorkInProgress, syncRegistrationGitignores } from '../../src/main/assets/registrationTransaction'
-import { registerMake, registeredCurrent } from '../../src/main/assets/transfer'
+import { recoverAssetRegistrations, registerMake, registeredCurrent } from '../../src/main/assets/transfer'
 import { scanCleanup } from '../../src/main/cleanup'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { copyV1RegistrationGame, registrationGameMaterials, skipUnlessRegistrationGames } from '../fixtures/registration-game'
@@ -77,6 +77,20 @@ it('adds ignore files at startup only to existing registration work folders', ()
   expect(pendingRegistration(game, maker, dest)).toBeUndefined()
   expect(registrationWorkInProgress(game)).toBe(false)
   expect(scanCleanup(game, busy)).toEqual(before)
+})
+
+it('attempts startup recovery for every nonterminal registration journal', () => {
+  for (const state of ['probing', 'future-state', 'complete', 'restored']) {
+    put(`.workbench/registration/registration1/${state}/journal`, { maker, dir: dest, state })
+  }
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  try {
+    recoverAssetRegistrations([{ path: game }])
+    expect(warn.mock.calls.map(([, path]) => path).sort()).toEqual([
+      join(game, '.workbench/registration/registration1/future-state/journal'),
+      join(game, '.workbench/registration/registration1/probing/journal')
+    ])
+  } finally { warn.mockRestore() }
 })
 
 it('reads v1, v2 and mixed games, then gives any pending journal or inconsistent link priority', () => {

@@ -22,6 +22,7 @@ import { sha256 } from '../infra/jsonStore'
 
 import { changedPngPixels, compareRegistration, hasV2Registration, isStaticRegistrationStep, outputContract, registrationBytes, registrationJson, safeRegistrationPath } from './registrationOutput'
 import { pendingRegistration, readRegistration, registrationBackups, registrationJournalPaths } from './registrationState'
+import { verifyReinstallationSearch } from './registrationSearch'
 import { planStaticRegistration, readMapRegistrationVersions, materialPngGuidance, unexpectedMaterialPng } from './staticRegistration'
 import { applyDefaultRegistrationSettings, executeRegistration, recoverRegistration, RegistrationConflict, registrationWorkInProgress, withRegistrationLock, type RegistrationCheckpoint } from './registrationTransaction'
 
@@ -219,7 +220,7 @@ export function recoverAssetRegistrations(games: readonly Pick<GameEntry, 'path'
       for (const path of registrationJournalPaths(game)) {
         try {
           const raw = registrationJson(game, path)
-          if (!isRecord(raw) || raw.state !== 'prepared' || !safeRegistrationPath(raw.maker)) continue
+          if (!isRecord(raw) || raw.state === 'complete' || raw.state === 'restored' || !safeRegistrationPath(raw.maker)) continue
           const char = raw.maker.split('/').at(-1)!
           if (!CHAR_NAME.test(char) || relative(game, join(makeDir(game), char)) !== raw.maker) continue
           runAssetRecovery(game, raw.maker, char, path)
@@ -345,6 +346,7 @@ export function registerMake(gamePath: string, char: string, options?: {
       if (preview.state === 'current' && readSettings(gamePath).characterDir !== null) return { ok: true }
       return withRegistrationLock(gamePath, view.dir, dir, () => {
         if (registeredDirectory(gamePath, char) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다.')
+        if (preview.state === 'reinstall') verifyReinstallationSearch(gamePath, char)
         options?.beforeWrite?.()
         if (!transaction) {
           requireRegistrableMap()

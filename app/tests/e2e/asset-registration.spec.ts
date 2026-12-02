@@ -783,3 +783,31 @@ test('compares revised character parts and reports which motions keep their old 
   const record = JSON.parse(readFileSync(join(maker, 'registered-v2.json'), 'utf8'))
   expect(record.files[layer].sha256).toBe(createHash('sha256').update(changed).digest('hex'))
 })
+
+test('finds a moved registration and links it only after explicit approval', async () => {
+  test.skip(Boolean(missingInkArchive), missingInkArchive)
+  const fixture = join(root, 'relocated-registration')
+  const asset = 'archive_floor'
+  const maker = 'art/make/' + asset
+  const original = 'assets/characters/' + asset
+  const relocated = 'generated/assets/' + asset
+  mkdirSync(fixture)
+  copyV1RegistrationGame('ink-archive', fixture, asset, [maker, original, 'palettes'])
+  const approval = registrationPreview(fixture, asset)?.approval
+  expect(registerMake(fixture, asset, { approval }).ok).toBe(true)
+  mkdirSync(join(fixture, 'generated/assets'), { recursive: true })
+  renameSync(join(fixture, original), join(fixture, relocated))
+  const record = join(fixture, maker, 'registered-v2.json')
+
+  await openFixtureGame(fixture)
+  writeFileSync(join(fixture, '.workbench/settings.json'), JSON.stringify({ characterDir: 'generated/assets' }))
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="make:archive_floor"]').click()
+  const search = page.getByRole('group', { name: '이동한 등록본 찾기' })
+  await expect(search.getByRole('button', { name: '이 경로에 연결' })).toHaveCount(0)
+  await search.getByRole('button', { name: '이동한 등록본 찾기' }).click()
+  await expect(search.getByRole('button', { name: '이 경로에 연결' })).toBeVisible()
+  expect(JSON.parse(readFileSync(record, 'utf8')).dir).toBe(original)
+  await search.getByRole('button', { name: '이 경로에 연결' }).click()
+  await expect.poll(() => JSON.parse(readFileSync(record, 'utf8')).dir).toBe(relocated)
+  expect(existsSync(join(fixture, original))).toBe(false)
+})

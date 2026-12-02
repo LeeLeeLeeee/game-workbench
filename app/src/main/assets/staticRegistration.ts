@@ -1,3 +1,4 @@
+import { searchedForReinstall } from './registrationSearch'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { inflateSync } from 'node:zlib'
@@ -295,7 +296,16 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     const state = readRegistration(game, maker, char, dir)
     if ('reason' in state) {
       if (state.journal) return { preview: { ...preview, state: 'recovery-needed', reason: state.reason, journal: state.journal } }
+      if (state.search) return { preview: { ...preview, reason: state.reason, nextAction: 'find-registration', registrationSearchPath: state.search.dir } }
       throw new Error(state.reason)
+    }
+    if (state.state === 'removed' && !searchedForReinstall(game, char, state.record, dir)) {
+      return { preview: { ...preview, reason: '기존 등록 폴더가 비었습니다. 이동한 등록본이 있는지 먼저 찾으세요.',
+        nextAction: 'find-registration', registrationSearchPath: state.record.dir } }
+    }
+    if (state.state === 'none' && !emptyRegistrationDirectory(registrationPath(game, dir))) {
+      return { preview: { ...preview, reason: `같은 ID의 에셋이 이미 있습니다. 제작 기록과 게임 경로를 확인하세요: ${dir}`,
+        nextAction: 'new-asset-name' } }
     }
     const mapVersions = spec.kind === 'map' ? readMapRegistrationVersions(game, maker, dir, spec.map) : undefined
     if (mapVersions?.reason) return { preview: { ...preview, reason: mapVersions.reason, nextAction: mapVersions.nextAction } }

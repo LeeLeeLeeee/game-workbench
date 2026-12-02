@@ -1,3 +1,4 @@
+import type { ReadyAssetKind } from '../../../shared/maker/kinds'
 import { AssetsTab, type AssetLocation } from '../AssetsTab'
 import { AssetPage } from './AssetPage'
 import { AssetsHome, type ListMemory } from './AssetsHome'
@@ -10,7 +11,7 @@ type RoomAssetContext = RoomAssetRequest & { registered: boolean }
 /** Where 에셋 is: the list, 새 에셋 (or a draft), one made asset, or a registered asset's player. */
 export type AssetsRoute =
   | { view: 'home' }
-  | { view: 'new'; draft: string | null; seed?: NewAssetSeed; fromRoom?: RoomAssetContext }
+  | { view: 'new'; draft: string | null; seed?: NewAssetSeed; alternative?: { name: string; kind: ReadyAssetKind }; fromRoom?: RoomAssetContext }
   /** `notice`: what 새 에셋 has to say on arrival (e.g. why the agent did not start). */
   | { view: 'make'; char: string; notice?: string | null; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool'] }
   | { view: 'registered'; name: string; location: AssetLocation | null; completion?: 'migration'; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool'] }
@@ -37,8 +38,15 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, memo
   const openMaterial = (name: string, registered?: boolean): void => onRoute(registered
     ? { view: 'registered', name, location: null } : { view: 'make', char: name })
   if (route.view === 'sound') return <SoundPage key={route.id} gameId={gameId} id={route.id} godotImportRequired={route.godotImportRequired} onBack={home} />
-  if (route.view === 'new') return <NewAsset gameId={gameId} draft={route.draft} seed={route.seed} initialKind={initialKind} doorFrame={doorFrame} backLabel={backLabel} onBack={back} onOpen={(char, notice) => onRoute({ view: 'make', char, notice, fromRoom })} />
+  if (route.view === 'new') {
+    const alternative = route.alternative
+    return <NewAsset gameId={gameId} draft={route.draft} seed={route.seed} alternative={alternative} initialKind={initialKind}
+      doorFrame={alternative ? undefined : doorFrame} backLabel={alternative ? '기존 에셋으로 돌아가기' : backLabel}
+      onBack={alternative ? () => onRoute({ view: 'make', char: alternative.name, fromRoom }) : back}
+      onOpen={(char, notice) => onRoute({ view: 'make', char, notice, fromRoom })} />
+  }
   if (route.view === 'make') return <AssetPage key={route.char} gameId={gameId} char={route.char} notice={route.notice ?? null} onBack={back} backLabel={backLabel} onDeleted={back} initialRoomTool={route.initialRoomTool} onNewRoomAsset={newRoomAsset} onOpenMaterial={openMaterial} onOpenSettings={onOpenSettings}
+    onNewAssetName={(kind) => onRoute({ view: 'new', draft: null, alternative: { name: route.char, kind }, fromRoom })}
     onEdit={() => onRoute({ view: 'new', draft: route.char, fromRoom })} onRegistered={(name, completion) => onRoute({ view: 'registered', name, location: null, completion, fromRoom })} />
   if (route.view === 'registered') return <AssetsTab gameId={gameId} initialCharacter={route.name} initialLocation={route.location} registrationMigrated={route.completion === 'migration'}
     onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={back} backLabel={backLabel} initialRoomTool={route.initialRoomTool} onNewRoomAsset={newRoomAsset} onMake={(char, registered) => registered ? openMaterial(char, true) : onRoute({ view: 'make', char, fromRoom })} onNew={(seed) => onRoute({ view: 'new', draft: null, seed })} />

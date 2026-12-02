@@ -350,3 +350,9 @@ export interface WorkbenchApi extends WorkbenchMethods {
   agents: AgentsApi
   events: EventsApi
 }
+
+export interface MakerApi {
+  makerSearchRegistration(gameId: string, char: string, action: import('./maker').RegistrationSearchAction): Promise<import('./maker').RegistrationSearchResult>
+  makerLinkRegistration(gameId: string, char: string, approval: string): Promise<ActionResult>
+  makerCreateAlternative(gameId: string, source: string, char: string, start: SpecStart, options?: SpecOptions): Promise<MakerActionResult>
+}

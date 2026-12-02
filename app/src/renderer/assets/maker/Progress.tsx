@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import type { FixEdits } from '../../../shared/maker/files'
 import { canRetryTouch, confirmationReason, TOUCH_RETRY_LABEL } from '../../../shared/maker/job'
 import { AUTO_RUN_LIMIT, autoRunNotice, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentId } from '../../../shared/agents'
-import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
+import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages, type RegistrationSearchAction, type RegistrationSearchResult } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
 import { currentStage, failureRedoStep, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
@@ -68,6 +68,7 @@ interface ProgressProps {
   onRequested?: () => void
   /** 이 에셋 전체 보기 in the review screen's 화면 머리 (할 일). */
   onOpenAsset?: () => void
+  onNewAssetName?: () => void
   onOpenMaterial?: (name: string) => void
   onPlacementPaint?: () => void
   /** 에셋 한 장 (Make-*.dc.html): what its 화면 머리 and side panel add around the same review screen. */
@@ -120,7 +121,7 @@ function RegistrationPictures({ gameId, char, path, approval }: { gameId: string
   </>
 }
 
-export function Progress({ gameId, view, onChanged, onRequests, registered: alreadyRegistered, onRegistered, onRegistrationReceipt, layout, onDecided, onRequested, onOpenAsset, onOpenMaterial, onPlacementPaint, frame, run: runOptions = {} }: ProgressProps) {
+export function Progress({ gameId, view, onChanged, onRequests, registered: alreadyRegistered, onRegistered, onRegistrationReceipt, layout, onDecided, onRequested, onOpenAsset, onNewAssetName, onOpenMaterial, onPlacementPaint, frame, run: runOptions = {} }: ProgressProps) {
   const { autoContinue = false, queued = null, onOpenSettings, blocked = null } = runOptions
   const { job, registration } = view
   const basis = view.characterRegistration?.basis
@@ -858,6 +859,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         <h3>등록 미리보기</h3>
         {registration.dir && <p className="caption">{registration.dir}</p>}
         {registration.reason && registration.reason !== view.mapRegistrationProblem && !showMigrationNotice && !conflict && !openRoomForMaterials && <p className="caption">{registration.reason}</p>}
+        {registration.nextAction === 'find-registration' && <RegistrationFinder key={assetKey} gameId={gameId} char={view.char}
+          previous={registration.registrationSearchPath} onChanged={onChanged} />}
+        {registration.nextAction === 'new-asset-name' && (onNewAssetName || onOpenAsset) &&
+          <Button disabled={busy} onClick={onNewAssetName ?? onOpenAsset}>{onNewAssetName ? '새 에셋' : '이 에셋 전체 보기'}</Button>}
         {registration.guidance && <p className="caption">{registration.guidance}</p>}
         {basisBlocked && <><p className="caption">{CHARACTER_BASIS_NEXT_STEP}.</p>{basisActions}</>}
         {registration.state === 'migrate' && !!registration.characterMotions?.length &&
@@ -951,4 +956,64 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           editingPlacement ? () => setPlacementDraft(null) : undefined, true) },
         onRedo: () => redo() }} /> : undefined}
   />
+}
+
+export function RegistrationFinder({ gameId, char, previous, onChanged }: {
+  gameId: string
+  char: string
+  previous?: string
+  onChanged: () => void | Promise<void>
+}) {
+  const [result, setResult] = useState<RegistrationSearchResult | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
+  useEffect(() => () => {
+    if (pending.current) void window.wb.makerSearchRegistration(gameId, char, 'cancel').catch(() => undefined)
+  }, [gameId, char])
+
+  const search = async (action: RegistrationSearchAction) => {
+    setBusy(true)
+    setError(null)
+    pending.current = action !== 'cancel'
+    try {
+      const next = await window.wb.makerSearchRegistration(gameId, char, action)
+      pending.current = next.state === 'more'
+      setResult(next)
+      if (next.state === 'reinstall') await onChanged()
+    } catch (e) {
+      pending.current = false
+      setError(errorText(e))
+    } finally { setBusy(false) }
+  }
+  const link = async (approval: string) => {
+    setBusy(true)
+    setError(null)
+    try {
+      const linked = await window.wb.makerLinkRegistration(gameId, char, approval)
+      if (!linked.ok) {
+        setResult(null)
+        setError(linked.message ?? '등록본을 연결할 수 없습니다.')
+        return
+      }
+      await onChanged()
+    } catch (e) { setError(errorText(e)) }
+    finally { setBusy(false) }
+  }
+  return <div role="group" aria-label="이동한 등록본 찾기">
+    {previous && <p className="caption">기록에 있는 경로 <code>{previous}</code></p>}
+    {result?.message && <p role="status">{result.message}</p>}
+    {error && <p role="alert">{error}</p>}
+    {result?.expected && <p>현재 설정의 경로 <code>{result.expected}</code></p>}
+    {!!result?.found?.length && <div>찾은 경로<ul>{result.found.map(path => <li key={path}><code>{path}</code></li>)}</ul></div>}
+    {!!result?.remaining?.length && <div>확인하지 못한 경로{result.pending ? ` · 대기 폴더 ${result.pending}개` : ''}<ul>
+      {result.remaining.map(path => <li key={path}><code>{path}</code></li>)}</ul></div>}
+    {!!result?.changedPaths?.length && <div>마지막 등록 이후 달라진 파일<ul>
+      {result.changedPaths.map(path => <li key={path}><code>{path}</code></li>)}</ul></div>}
+    {result?.state === 'more' ? <>
+      <Button disabled={busy} onClick={() => void search('continue')}>이어서 찾기</Button>
+      <Button disabled={busy} onClick={() => void search('cancel')}>탐색 취소</Button>
+    </> : <Button disabled={busy} onClick={() => void search('start')}>이동한 등록본 찾기</Button>}
+    {result?.approval && <Button disabled={busy} onClick={() => void link(result.approval!)}>이 경로에 연결</Button>}
+  </div>
 }
