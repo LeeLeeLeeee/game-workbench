@@ -261,3 +261,4 @@
 - 10:41 Phase 1 실제 확인(claude-a t3k, bf3ba16a): 3/3, 막힘 0, 헷갈림 1, 다듬기 4 → 모두 codex-b-2(작음).
 - 11:04 Phase 1(d3cc7dd4) + main test:all: 단위 2354/0/5, Godot 9, E2E 270, Python 993, 종료 0. main에 병합. Phase 1 닫음. P2-0(codex-b-2) agy 검토(W12-P2-0-agy.md) 뒤 리드가 고름, P2a(화면)부터.
 - 11:20 P2a astra 리뷰 P2 1·P3 1, 실제 확인(claude-a) 3/4(16컷 넘침 실패), 헷갈림 2, 다듬기 3 → 모두 codex-b-2.
+- 11:40 P2b(codex-b-2 4311d6ee) astra 리뷰: P1 2(anim_undo가 지정 밖 손수정 되돌림, 부분 rigbuild가 손수정 덮음)·P2 3 → codex-b-2. 실제 확인(claude-a) 진행 중.
