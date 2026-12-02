@@ -668,6 +668,7 @@ func _build_outside_floor(ground: Texture2D, data: Dictionary, copies := false) 
 	var cells := outside_cells(data)
 	if not copies and not cells.is_empty() and tile_size % 4 == 0:
 		_build_outside_ground(source, cells)
+		_build_outside_overlap(source)
 		return
 	_build_outside_copies(source)
 
@@ -710,10 +711,13 @@ static func outside_pixel(source: Image, cells: Array[Vector2i], columns: int, r
 	var u := 2 * px + 4 * py + 3 - rows * tile
 	var v := 4 * py - 2 * px + 1 + rows * tile
 	var cell := Vector2i(floori(u / float(twice)), floori(v / float(twice)))
+	var out := PackedByteArray([0, 0, 0, 0])
+	# The room's own cells keep what the old rule drew there (astra W11-M1 P1): this layer is clear on them.
+	if cell.x >= 0 and cell.y >= 0 and cell.x < columns and cell.y < rows:
+		return out
 	var pick: Vector2i = cells[(((cell.x * OUTSIDE_HASH.x) ^ (cell.y * OUTSIDE_HASH.y)) & 0xffff) % cells.size()]
 	var sx := px + (pick.x - pick.y - cell.x + cell.y) * tile / 2
 	var sy := py + (pick.x + pick.y - cell.x - cell.y) * tile / 4
-	var out := PackedByteArray([0, 0, 0, 0])
 	if sx < 0 or sy < 0 or sx >= source.get_width() or sy >= source.get_height():
 		return out
 	var color := source.get_pixel(sx, sy)
@@ -737,6 +741,10 @@ static func outside_pixel(source: Image, cells: Array[Vector2i], columns: int, r
 func _build_outside_ground(source: Image, cells: Array[Vector2i]) -> void:
 	var view := Vector2(float(ProjectSettings.get_setting("display/window/size/viewport_width", 480)),
 		float(ProjectSettings.get_setting("display/window/size/viewport_height", 270)))
+	# A game that lets its viewport grow with the window (stretch aspect expand) shows more; take the size it has now.
+	# Growing the window after the room opened is not followed (astra W11-M1 P2).
+	if is_inside_tree():
+		view = view.max(get_viewport().get_visible_rect().size)
 	var bounds := camera_bounds(Vector2(source.get_size()))
 	bounds.position -= global_position
 	var grow := Vector2(maxf(0.0, view.x - bounds.size.x), maxf(0.0, view.y - bounds.size.y)) / 2.0 + Vector2.ONE * tile_size
@@ -766,7 +774,6 @@ func _build_outside_ground(source: Image, cells: Array[Vector2i]) -> void:
 	for d in steps * twice:
 		var step := d / twice
 		fades.append(OUTSIDE_FADE[step] + (OUTSIDE_FADE[step + 1] - OUTSIDE_FADE[step]) * (float(d - step * twice) / twice))
-	var near: float = fades[0]
 	var data := source.get_data()
 	var sw := source.get_width()
 	var sh := source.get_height()
@@ -786,15 +793,14 @@ func _build_outside_ground(source: Image, cells: Array[Vector2i]) -> void:
 				continue
 			var pick: Vector2i = cells[(((cx * OUTSIDE_HASH.x) ^ (cy * OUTSIDE_HASH.y)) & 0xffff) % cells.size()]
 			var from := Vector2i((pick.x - pick.y + size.y - 1) * half, (pick.x + pick.y) * quarter)
-			# Inner room cells lie wholly under the room's opaque ground.
-			if cx > 0 and cy > 0 and cx < size.x - 1 and cy < size.y - 1:
+			# The room's own cells are left to the old rule (_build_outside_overlap).
+			if cx >= 0 and cy >= 0 and cx < size.x and cy < size.y:
 				continue
-			# One fade over the whole cell: the last one ten cells away, the first one on the room's own cells.
+			# Ten or more cells away the whole cell has the last fade.
 			var away := maxi(maxi(-cx - 1, cx - size.x), maxi(-cy - 1, cy - size.y))
-			var inside := cx >= 0 and cy >= 0 and cx < size.x and cy < size.y
-			if away >= steps or inside:
-				var fade := near if inside else last
-				var key := Vector3i(pick.x, pick.y, 1 if inside else 0)
+			if away >= steps:
+				var fade := last
+				var key := pick
 				if not far.has(key):
 					var tile := Image.create_empty(box.size.x, box.size.y, false, Image.FORMAT_RGBA8)
 					for at in shape:
@@ -861,6 +867,73 @@ func _build_outside_ground(source: Image, cells: Array[Vector2i]) -> void:
 			piece.centered = false
 			piece.texture = ImageTexture.create_from_image(image.get_region(Rect2i(left, top, mini(PIECE, area.size.x - left), mini(PIECE, area.size.y - top))))
 			piece.position = Vector2(area.position + Vector2i(left, top))
+			piece.z_index = -5
+			piece.set_meta(OUTSIDE, true)
+			_add_room_node(piece)
+
+## Inside the room the outside floor stays what the old rule drew (astra W11-M1 P1): the darker copies of the room around
+## it only reach the room's own cells where the ground has pixels outside its cells (an edge pixel the tileset drew past the
+## cell line). Those pixels are drawn here, each copy as its own sprite in the old order, so the room inside blends as before.
+func _build_outside_overlap(source: Image) -> void:
+	var half := tile_size / 2
+	var quarter := tile_size / 4
+	var twice := 2 * tile_size
+	var rows_tile := size.y * tile_size
+	# Ground pixels outside the room's cells, which only happen right at its edge: the pixels of the two rings of cells
+	# around the room that fall inside the ground picture.
+	var origin := Vector2i((size.y - 1) * half, 0)
+	var shape: Array[Vector2i] = []
+	for y in range(-1, half + 1):
+		for x in range(-1, tile_size + 1):
+			var p := origin + Vector2i(x, y)
+			if floori((2 * p.x + 4 * p.y + 3 - rows_tile) / float(twice)) == 0 and floori((4 * p.y - 2 * p.x + 1 + rows_tile) / float(twice)) == 0:
+				shape.append(Vector2i(x, y))
+	var data := source.get_data()
+	var sw := source.get_width()
+	var sh := source.get_height()
+	var overhang: Array[Vector2i] = []
+	for cy in range(-2, size.y + 2):
+		for cx in range(-2, size.x + 2):
+			if cx >= 0 and cy >= 0 and cx < size.x and cy < size.y:
+				continue
+			var top_left := Vector2i((cx - cy + size.y - 1) * half, (cx + cy) * quarter)
+			if top_left.x + tile_size < 0 or top_left.y + half < 0 or top_left.x - 1 >= sw or top_left.y - 1 >= sh:
+				continue
+			for at in shape:
+				var p := top_left + at
+				if p.x >= 0 and p.y >= 0 and p.x < sw and p.y < sh and data[(p.y * sw + p.x) * 4 + 3] > 0:
+					overhang.append(p)
+	if overhang.is_empty():
+		return
+	var step_x := Vector2i(size.x * half, size.x * quarter)
+	var step_y := Vector2i(-size.y * half, size.y * quarter)
+	for i in range(-1, 2):
+		for j in range(-1, 2):
+			if i == 0 and j == 0:
+				continue
+			var offset := step_x * i + step_y * j
+			var hits: Array[Vector2i] = []
+			for q in overhang:
+				var p := q + offset
+				var cx := floori((2 * p.x + 4 * p.y + 3 - rows_tile) / float(twice))
+				var cy := floori((4 * p.y - 2 * p.x + 1 + rows_tile) / float(twice))
+				if cx >= 0 and cy >= 0 and cx < size.x and cy < size.y:
+					hits.append(q)
+			if hits.is_empty():
+				continue
+			var area := Rect2i(hits[0] + offset, Vector2i.ONE)
+			for q in hits:
+				area = area.expand(q + offset).expand(q + offset + Vector2i.ONE)
+			var image := Image.create_empty(area.size.x, area.size.y, false, Image.FORMAT_RGBA8)
+			for q in hits:
+				var c := source.get_pixelv(q)
+				# The same darkening as _build_outside_copies.
+				image.set_pixelv(q + offset - area.position, Color8(roundi(c.r8 * OUTSIDE_FLOOR), roundi(c.g8 * OUTSIDE_FLOOR), roundi(c.b8 * OUTSIDE_FLOOR), c.a8))
+			var piece := Sprite2D.new()
+			piece.name = "OutsideFloor"
+			piece.centered = false
+			piece.texture = ImageTexture.create_from_image(image)
+			piece.position = Vector2(area.position)
 			piece.z_index = -5
 			piece.set_meta(OUTSIDE, true)
 			_add_room_node(piece)
