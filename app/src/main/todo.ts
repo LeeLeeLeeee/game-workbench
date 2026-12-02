@@ -7,7 +7,7 @@ import type { QueuedOf, RunOf } from './todoItems'
 
 export type { QueuedOf, RunOf } from './todoItems'
 
-const ORDER: Record<TodoGroup, number> = { review: 0, running: 1, stopped: 2, notice: 3 }
+const ORDER: Record<TodoGroup, number> = { review: 0, running: 1, idle: 2, stopped: 3, notice: 4 }
 
 export function createTodo(targets: TargetRegistry) {
   /** `auto`: 확정하면 자동으로 이어서 실행 is on, so a waiting job's next action is the app's 실행. */

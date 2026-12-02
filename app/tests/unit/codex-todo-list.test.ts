@@ -130,7 +130,7 @@ describe('independent todo filesystem integration', () => {
     writeFileSync(join(e.dir, 'result.json'), JSON.stringify({ version: 1, experiment: e.id, attempt: 'a1', inputHash: e.input.inputHash, summary: '완료', files: [], savedAt: NOW }))
     const items = list()
     expect(items.filter((i) => i.group === 'review')).toHaveLength(2)
-    expect(items.filter((i) => i.group === 'stopped')).toHaveLength(1)
+    expect(items.filter((i) => i.group === 'idle')).toHaveLength(1)
     expect(new Set(items.map((i) => i.target.kind))).toEqual(new Set(['make', 'animation', 'experiment']))
     expect(new Set(items.map((i) => i.key)).size).toBe(3)
   })
@@ -168,7 +168,7 @@ describe('independent todo filesystem integration', () => {
       else data.attempts[0].rejected = { reason: '사용 안 함', at: NOW }
       writeFileSync(file, JSON.stringify(data))
     }
-    expect(list().map((i) => i.group)).toEqual(state === 'adopted' || state === 'rejected' ? [] : [state === 'review' ? 'review' : 'stopped'])
+    expect(list().map((i) => i.group)).toEqual(state === 'adopted' || state === 'rejected' ? [] : [state === 'review' ? 'review' : state === 'waiting' ? 'idle' : 'stopped'])
   })
   it('keeps corrupt experiment records visible as stopped', () => {
     const e = experiment(); writeFileSync(join(dirname(dirname(e.dir)), 'experiment.json'), '{bad')
@@ -182,7 +182,7 @@ describe('independent todo filesystem integration', () => {
     writeFileSync(join(e.dir, 'result.json'), JSON.stringify({ version: 1, experiment: e.id, attempt: 'a1', inputHash: e.input.inputHash, summary: '늦게 완성된 결과', files: [], savedAt: NOW }))
     expect(saveRequest(game, '/repo', e.id, { want: '다른 시도', problem: '', keep: '' }, 'a1').ok).toBe(true)
     expect(list()).toHaveLength(1)
-    expect(list()[0]).toMatchObject({ group: 'stopped', target: { attempt: 'a2' } })
+    expect(list()[0]).toMatchObject({ group: 'idle', target: { attempt: 'a2' } })
   })
   it('keeps a completed maker visible after a name collision', () => {
     maker('collision', '05-item', 'done')
@@ -243,9 +243,9 @@ describe('independent todo filesystem integration', () => {
     for (let n = 0; n < 5; n++) {
       const start = performance.now(); const items = list(); samples.push(performance.now() - start)
       expect(items.filter((i) => i.group === 'review')).toHaveLength(200)
-      expect(items.filter((i) => i.group === 'stopped')).toHaveLength(500)
+      expect(items.filter((i) => i.group === 'idle')).toHaveLength(500)
       expect(new Set(items.map((i) => i.key)).size).toBe(700)
-      for (const group of ['review', 'stopped']) {
+      for (const group of ['review', 'idle']) {
         const dates = items.filter((i) => i.group === group).map((i) => i.updatedAt)
         expect(dates).toEqual([...dates].sort())
       }

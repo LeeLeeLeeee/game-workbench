@@ -5,6 +5,7 @@ import {
   addonVersion,
   fingerprint,
   hasGymAutoload,
+  hasEnabledGym,
   gymStateKeys,
   hasGymState,
   hasJudgeCode,
@@ -84,6 +85,20 @@ describe('scripts and project', () => {
     expect(a).toMatch(/^[0-9a-f]{40}$/)
     expect(fingerprint('item', 'map')).toBe(a)
     expect(fingerprint('item', 'map2')).not.toBe(a)
+  })
+
+  it('requires the exact Gym plugin path in the editor plugins list and the Gym autoload', () => {
+    const project = fixture('project.godot')
+    const list = (paths: string): string => `[editor_plugins]\nenabled=PackedStringArray(${paths})\n`
+    const gym = '"res://addons/gym/plugin.cfg"'
+    expect(hasEnabledGym(project)).toBe(false)
+    expect(hasEnabledGym(project + list(''))).toBe(false)
+    expect(hasEnabledGym(project + list('"res://addons/gym-extra/plugin.cfg"'))).toBe(false)
+    expect(hasEnabledGym(project + `enabled=PackedStringArray(${gym})\n`)).toBe(false)
+    expect(hasEnabledGym(project + `[editor_plugins]\nenabled=PackedStringArray() ; example (${gym})\n`)).toBe(false)
+    expect(hasEnabledGym(list(gym))).toBe(false)
+    expect(hasEnabledGym((project + list(`"res://addons/other/plugin.cfg", ${gym}`)).replaceAll('\n', '\r\n'))).toBe(true)
+    expect(hasEnabledGym(project + list(`\n  ${gym}\n`))).toBe(true)
   })
 
   it('finds the Gym autoload and add-on version', () => {

@@ -391,7 +391,8 @@ test('with 자동 이어서 실행 off, a decision waits for 실행', async () =
   await expect.poll(() => decisions('gamma_item').at(-1)).toMatchObject({ step: '01-design', kind: 'redo', reason: '더 둥근 병으로' })
   await page.waitForTimeout(500)
   expect(existsSync(argsFile())).toBe(false)
-  await expect(group('멈춘 것')).toContainText('gamma_item')
+  await expect(group('실행 기다림')).toContainText('gamma_item')
+  await expect(group('멈춘 것')).not.toContainText('gamma_item')
   // 다시 요청 stays on the asset (G-103): its 실행 is the next thing to press, not another item's decision.
   await expect(title()).toHaveText('gamma_item')
   await expect(head().getByRole('button', { name: '실행', exact: true })).toBeVisible()
@@ -441,19 +442,19 @@ test('one asset\'s animation requests fold into one row that opens to decide the
     }, motion)
     expect(made.ok).toBe(true)
   }
-  const folded = group('멈춘 것').getByRole('button', { name: /용사 · 새 동작 2개/ })
+  const folded = group('실행 기다림').getByRole('button', { name: /용사 · 새 동작 2개/ })
   await expect(folded).toHaveAttribute('aria-expanded', 'false')
   await folded.click()
   await expect(folded).toHaveAttribute('aria-expanded', 'true')
   await expect(title()).toHaveText(/^용사 · (walk|jump)$/)
-  await expect(stateLine()).toHaveText('멈춤 · 실행 전입니다 · 실행하세요')
-  await group('멈춘 것').getByRole('button', { name: /^jump/ }).click()
+  await expect(stateLine()).toHaveText('실행 기다림 · 실행 전입니다 · 실행하세요')
+  await group('실행 기다림').getByRole('button', { name: /^jump/ }).click()
   await expect(title()).toHaveText('용사 · jump')
-  await expect(stateLine()).toHaveText('멈춤 · 실행 전입니다 · 실행하세요')
+  await expect(stateLine()).toHaveText('실행 기다림 · 실행 전입니다 · 실행하세요')
   // A request to run shows the one-line run strip, not the big box.
   await expect(page.locator('.review-screen .agent-handoff.compact')).toBeVisible()
   await expect(page.locator('.review-screen .agent-handoff:not(.compact)')).toHaveCount(0)
-  const jump = group('멈춘 것').getByRole('button', { name: /^jump/ })
+  const jump = group('실행 기다림').getByRole('button', { name: /^jump/ })
   const original = await jump.getAttribute('data-key')
   await page.getByLabel('고칠 점', { exact: true }).fill('착지 자세를 낮춰 주세요.')
   await page.getByRole('region', { name: '다시 요청', exact: true }).getByRole('button', { name: '다시 요청' }).click()
@@ -513,6 +514,9 @@ test('a failed tileset finish shows the colours its material check misread, per 
   }, settings)
   expect(result.ok).toBe(true)
   const char = 'iota_tiles'
+  const waiting = group('실행 기다림').getByRole('button', { name: /iota_tiles/ })
+  await expect(waiting).toContainText('실행 전입니다')
+  await expect(group('멈춘 것')).not.toContainText(char)
   // The settings as saved (the game's view and tile size can differ from what was asked).
   const saved = (JSON.parse(readFileSync(join(dir(char), 'spec.json'), 'utf8')) as { tileset: TilesetSettings }).tileset
   const [w, h] = tileDimensions(saved)
@@ -531,6 +535,7 @@ test('a failed tileset finish shows the colours its material check misread, per 
     checks: [{ id: 'masks', ok: false, detail: '모서리·변의 재질이 연결값과 다른 타일 5, 8, 10', issues }, { id: 'neighbours', ok: true, detail: '이웃 24쌍 중 경계가 다른 0쌍' }]
   }))
   await group('멈춘 것').getByRole('button', { name: /iota_tiles/ }).click()
+  await expect(waiting).toHaveCount(0)
   await expect(title()).toHaveText('iota_tiles')
   const finish = page.getByRole('region', { name: '타일셋 마무리', exact: true })
   const where = finish.getByRole('region', { name: '검사에 걸린 곳', exact: true })

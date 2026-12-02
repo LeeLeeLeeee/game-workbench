@@ -28,8 +28,6 @@ export interface MakeEntry {
   place: 'todo' | 'draft' | 'registered'
   item: TodoItem | null
   updatedAt: string
-  /** A 멈춤 that only waits for a run (실행 전, or the agent's turn with nothing gone wrong): 실행 기다림, not 문제 있음. */
-  waitsForRun?: boolean
   registeredRoom?: boolean
   /** This registered map has an editable design stage. */
   mapDesign?: true
@@ -176,11 +174,14 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   // A recorded last confirm says itself why it waits (확정했지만 게임에 넣지 못했습니다).
   const runProblem = progressed && run?.reason === run?.blockedReason ? null : runReason(run)
   const reason = finishing(stage) ? null : runProblem ?? (stage.state === 'before_run' ? '실행 전입니다' : null)
-  const last = at(reason ? stopped(target, title, reason, next, run, updatedAt, denialsAreWarnings) : item(target, 'stopped', title, next, run, updatedAt, denialsAreWarnings))
   // Nothing went wrong (no failed or stopped run, no refused command, not a confirm left out of the game): it waits for a run.
   const denied = !denialsAreWarnings && run !== null && !active && run.denied.length > 0
   const idle = stage.state === 'before_run' || stage.state === 'agent_turn'
-  return { ...last, waitsForRun: idle && !finishing(stage) && runProblem === null && !denied }
+  if (idle && !finishing(stage) && runProblem === null && !denied) {
+    return at(item(target, 'idle', title, reason ? `${reason} · ${next}` : next, run, updatedAt, denialsAreWarnings))
+  }
+  return at(reason ? stopped(target, title, reason, next, run, updatedAt, denialsAreWarnings)
+    : item(target, 'stopped', title, next, run, updatedAt, denialsAreWarnings))
 }
 
 export function makeEntries(gameId: string, game: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf): MakeEntry[] {

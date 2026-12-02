@@ -3,8 +3,8 @@
 import type { ReadyAssetKind } from './maker/kinds'
 
 /**
- * 내 차례 · 작업 중 · 대기 · 멈춤 are 할 일's groups for that asset; 작성 중 is a request not saved yet. 멈춤 shows as two
- * (2026-11-22): 실행 기다림 (idle: nothing wrong, it waits for a run) and 문제 있음 (stopped: failed, cut or refused).
+ * 작성 중 is a request not saved yet. The other states follow 할 일, with queued runs shown as 대기
+ * and stopped runs shown as 문제 있음.
  */
 export type MakeOverviewState = 'review' | 'running' | 'queued' | 'idle' | 'stopped' | 'draft'
 

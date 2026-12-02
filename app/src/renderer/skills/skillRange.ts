@@ -2,7 +2,7 @@ import type { CombatBox, FrameBox } from '../../shared/combat'
 import { DEFAULT_COMBAT, type CombatView } from '../../shared/combat'
 import { TOP_HURTBOX } from '../../shared/play/types'
 import { deliveryOf, type Delivery } from '../../shared/arena'
-import { attackBoxes, type AnchorKey, type AttackBox, type SkillFile } from '../../shared/playAssets'
+import { attackBoxes, skillEffectReferences, type AnchorKey, type AttackBox, type SkillFile } from '../../shared/playAssets'
 
 // 스킬 화면 S1·S2·S3: 공격 방식 말, 한 줄 요약, 프레임별 공격 범위 편집, 프레임 미터의 계산 (설명용, 판정 계산은 shared/combat).
 
@@ -61,8 +61,13 @@ export function timingOf(skill: SkillFile, durations: readonly number[]): Timing
     readyMiss: Math.max(skill.cooldownMs, motion + recover), readyHit: Math.max(skill.cooldownMs, motion + stop + recover) }
 }
 
+export function skillEffectsSummary(skill: SkillFile, nameOf: (id: string) => string | undefined): string {
+  const names = skillEffectReferences(skill).map((id) => nameOf(id) ?? `${id} (파일 없음)`)
+  return [`${names.length}개`, names.join(', ')].filter(Boolean).join(' · ')
+}
+
 /** 제목 아래 한 줄. */
-export function summaryLine(skill: SkillFile, durations: readonly number[] | null): string {
+export function summaryLine(skill: SkillFile, durations: readonly number[] | null, nameOf: (id: string) => string | undefined): string {
   const way = wayOf(skill)
   const parts = [way ? DELIVERY_WORDS[way].name : '공격 방식 미정', `판정 ${skill.activeStart + 1}~${skill.activeEnd + 1}번`, `맞는 프레임 ${skill.hitFrame + 1}`]
   if (way !== 'projectile' && way !== 'area') parts.push(`닿는 거리 ${reachOf(skill)}px`)
@@ -71,7 +76,7 @@ export function summaryLine(skill: SkillFile, durations: readonly number[] | nul
     const t = timingOf(skill, durations)
     parts.push(`다음 공격까지 ${t.readyMiss === t.readyHit ? seconds(t.readyHit) : `${seconds(t.readyMiss)}~${seconds(t.readyHit)}`}초`)
   }
-  parts.push(`이펙트 ${skill.effects.length}개`)
+  parts.push(`이펙트 ${skillEffectsSummary(skill, nameOf)}`)
   return parts.join(' · ')
 }
 

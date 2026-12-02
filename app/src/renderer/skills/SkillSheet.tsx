@@ -32,7 +32,7 @@ import { useFocusTarget, type FocusTarget } from './focusTarget'
 import { feedbackSoundIds, PREVIEW_RESULTS, RESULT_LABEL, type PreviewResult } from '../../shared/skillFeedback'
 import { useCombatView } from '../gym/combatPlayback'
 import { initialRange, RangeCard, RangeView, type RangeState, type RangeTarget } from './RangeEditor'
-import { DELIVERY_KINDS, DELIVERY_WORDS, legacyRepeat, summaryLine, wayOf } from './skillRange'
+import { DELIVERY_KINDS, DELIVERY_WORDS, legacyRepeat, skillEffectsSummary, summaryLine, wayOf } from './skillRange'
 import { currentAttempt, RefinePanel, type RequestPlan } from './RefinePanel'
 import { AgentBoxCard, AgentBoxProvider } from './AgentBoxProposal'
 import { LookCard } from './LookCard'
@@ -465,7 +465,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     {' '}<button type="button" className="sk-link" onClick={() => setPast(null)}>비교 끝내기</button></p>
 
   // ── 스킬 한 장 (Skill-Sheet.dc.html): 화면 머리, 보기 줄, 무대와 그 아래 탭, 옆 패널의 값 · 공격 범위 · 에이전트 ──
-  const summary = summaryLine(draft, durationsOf(draftMotion)).split(' · ').slice(1).join(' · ')
+  const effectName = (id: string): string | undefined => effects.get(id)?.name
+  const summary = summaryLine(draft, durationsOf(draftMotion), effectName).split(' · ').slice(1).join(' · ')
   const [badgeWord, ...badgeRest] = badge?.text.split(' · ') ?? []
   // Rule 5: 굵은 상태 · 다음: … · 요약. The line is cut at its end, so what turns things on comes before the summary.
   // 옛 형식 always says first that edits are not saved, the agent's state after it (U3 review).
@@ -479,7 +480,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const status: ScreenStatus = { word, live: true, rest: <>
     {said && <>{said} · </>}
     {next && <><span className="screen-head-next">다음: {next}</span> · </>}
-    {summary}<CombatCheckVenue gameId={gameId} skill={draft} />
+    <span title={summary}>{summary}</span><CombatCheckVenue gameId={gameId} skill={draft} />
   </> }
   const more: MoreItem[] = [
     { label: '복제', onSelect: () => void window.wb.createSkill(gameId, { ...draft, name: `${draft.name} 복사`.slice(0, 40) }).then((result) => result.ok ? onDuplicated?.(result.id) : tell(result.message)) },
@@ -535,7 +536,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       body: () => <SkillStagingFields draft={draft} set={set} focus={focusTarget} /> },
     { id: 'combat', title: '이동과 피격', summary: `경직 ${combat.stunMs} · 회복 ${combat.recoveryMs} · 밀림 ${combat.knockMs}`,
       body: () => <section className="fx-panel" aria-label="이동과 피격"><CombatSettingsFields showReaction={false} value={combat} onChange={(next) => set({ combat: next })} /></section> },
-    { id: 'effects', title: '붙인 이펙트', summary: [String(draft.effects.length), ...draft.effects.map((item) => effects.get(item.effect)?.name ?? item.effect)].join(' · '),
+    { id: 'effects', title: '붙인 이펙트', summary: skillEffectsSummary(draft, effectName),
       body: () => <SkillEffectFields draft={draft} set={set} plays={plays} effects={effects} aMotion={draftMotion} frameCount={frameCount} onOpenEffect={setOpenEffect} focus={focusTarget} /> },
     { id: 'sounds', title: '붙인 소리', summary: String(draft.sounds?.length ?? 0),
       body: () => <SkillSoundFields draft={draft} set={set} plays={plays} aMotion={draftMotion} frameCount={frameCount} onShowSound={setOpenSound} focus={focusTarget} /> }]
@@ -571,7 +572,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
           <div className="sk-card-head"><h2 className="side-panel-title">모든 값</h2><span className="sk-meta">묶음 {groupRows.length}개</span></div>
           {groupRows.map((group) => <div key={group.id} className="sk-group">
             <button type="button" className="sk-group-head" aria-expanded={groups.has(group.id)} onClick={() => toggleGroup(group.id)}>
-              <Icon name={groups.has(group.id) ? 'chevronDown' : 'chevronRight'} size={14} /><b>{group.title}</b><span className="sk-meta">{group.summary}</span></button>
+              <Icon name={groups.has(group.id) ? 'chevronDown' : 'chevronRight'} size={14} /><b>{group.title}</b><span className="sk-meta" title={group.id === 'effects' ? group.summary : undefined}>{group.summary}</span></button>
             {groups.has(group.id) && <div className="sk-group-body">{group.body()}</div>}
           </div>)}
         </div>

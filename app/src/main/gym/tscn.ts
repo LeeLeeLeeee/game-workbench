@@ -191,10 +191,21 @@ export function sceneName(path: string): string {
   return baseName(path).replace(/\.tscn$/, '')
 }
 
+function projectSection(projectGodot: string, name: string): string {
+  return new RegExp(`^\\[${name}\\][ \\t]*\\r?$([\\s\\S]*?)(?=^\\[|(?![\\s\\S]))`, 'm').exec(projectGodot)?.[1] ?? ''
+}
+
 /** project.godot has a `Gym` entry in its [autoload] section. */
 export function hasGymAutoload(projectGodot: string): boolean {
-  const section = /^\[autoload\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(projectGodot)
-  return !!section && /^Gym\s*=/m.test(section[1])
+  return /^[ \t]*Gym[ \t]*=/m.test(projectSection(projectGodot, 'autoload'))
+}
+
+/** Godot can leave the autoload entry behind when the editor plugin is off. */
+export function hasEnabledGym(projectGodot: string): boolean {
+  if (!hasGymAutoload(projectGodot)) return false
+  const section = projectSection(projectGodot, 'editor_plugins')
+  const enabled = /^[ \t]*enabled[ \t]*=[ \t]*PackedStringArray\(((?:"(?:[^"\\\r\n]|\\.)*"|[\s,])*)\)[ \t]*(?:;[^\r\n]*)?$/m.exec(section)?.[1]
+  return enabled?.match(/"(?:[^"\\]|\\.)*"/g)?.includes('"res://addons/gym/plugin.cfg"') ?? false
 }
 
 /** `const VERSION := "0.1.0"` in addons/gym/gym.gd. */

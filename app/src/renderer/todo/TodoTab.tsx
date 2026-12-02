@@ -69,7 +69,7 @@ export function useTodo(gameId: string | null, open: boolean): TodoView | null {
 const HELP: ScreenHelp = { items: ['결정하면 바로 다음 항목으로 넘어갑니다. 에셋 제작 항목에서 다시 요청하면 그 항목에 머뭅니다. 새 동작을 다시 요청하면 바로 그 동작의 새 요청을 엽니다. 위아래 화살표로 옮길 수 있습니다.'], topic: 'start' }
 
 /** The state word of a list group, for the 상태 한 줄. */
-const GROUP_WORDS: Record<TodoItem['group'], string> = { review: '내 차례', running: '에이전트 작업 중', stopped: '멈춤', notice: '알림' }
+const GROUP_WORDS: Record<TodoItem['group'], string> = { review: '내 차례', running: '에이전트 작업 중', idle: '실행 기다림', stopped: '멈춤', notice: '알림' }
 /** 상태 한 줄: an agent stopped for a missing tool or a refused command says 막힘 (U2-3, G-077); its task has the reason and what to do. */
 export const itemStatus = (item: TodoItem): ScreenStatus => ({ word: item.blockedReason ? item.short ?? '막힘' : GROUP_WORDS[item.group], rest: item.task })
 /** The list row's words: 막힘 with its reason (in the row, not only on the screen), else the short words or the task. */
@@ -158,7 +158,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
       setSelected(key)
       const animation = item.animation && { ...item.animation, targetFrames: frames }
       const title = animation ? `${animation.assetName} · ${animationRowTitle(animation)}` : item.title
-      setRetryItem({ key, target, title, animation, group: 'stopped', task: '실행 전입니다 · 실행하세요', run: null, updatedAt: item.updatedAt })
+      setRetryItem({ key, target, title, animation, group: 'idle', task: '실행 전입니다 · 실행하세요', run: null, updatedAt: item.updatedAt })
     }
   }
   const list = useRef<HTMLElement>(null)
@@ -213,7 +213,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
   const listColumn = <aside ref={list} aria-label="할 일 목록" className="todo-list workspace-list">
       {TODO_GROUPS.map((group) => {
         const rows = items.filter((item) => item.group === group.id)
-        if (group.id === 'notice' && rows.length === 0) return null
+        if ((group.id === 'idle' || group.id === 'notice') && rows.length === 0) return null
         return <section key={group.id} aria-label={group.label} className="todo-group">
           <h2 className="todo-group-head">{group.label} <span>{rows.length}</span></h2>
           {bundles(rows).map((bundle) => {

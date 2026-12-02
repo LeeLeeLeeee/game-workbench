@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import {
   addonVersion,
   fingerprint,
-  hasGymAutoload,
+  hasEnabledGym,
   gymStateKeys,
   hasGymState,
   hasJudgeCode,
@@ -114,11 +114,15 @@ export interface AddonInfo {
   version: string | null
 }
 
+export function gymAddonFilesPresent(gamePath: string): boolean {
+  return ['plugin.cfg', 'plugin.gd', 'gym.gd'].every((file) => existsSync(join(gamePath, 'addons', 'gym', file)))
+}
+
 export async function readAddonInfo(gamePath: string): Promise<AddonInfo> {
   const project = await readText(join(gamePath, 'project.godot'))
   const gymGd = await readText(join(gamePath, 'addons', 'gym', 'gym.gd'))
   return {
-    present: existsSync(join(gamePath, 'addons', 'gym', 'plugin.cfg')) && project !== null && hasGymAutoload(project),
+    present: project !== null && hasEnabledGym(project) && gymAddonFilesPresent(gamePath),
     version: gymGd ? addonVersion(gymGd) : null
   }
 }

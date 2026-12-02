@@ -6,7 +6,7 @@ import type { CharacterRow, CharacterView, EffectEntry, SkillEntry } from '../..
 import { motionDurations } from '../../gym/effects'
 import { NumberInput } from '../../gym/NumberInput'
 import { useCharacters } from '../../skills/AttemptStage'
-import { DELIVERY_WORDS, gameFrames, reachOf, timingOf, wayOf, type Timing } from '../../skills/skillRange'
+import { DELIVERY_WORDS, gameFrames, reachOf, timingOf, wayOf, skillEffectsSummary, type Timing } from '../../skills/skillRange'
 import { errorText } from '../../input'
 import { Spinner } from '../../ui'
 
@@ -62,7 +62,7 @@ export function SkillTable({ gameId, skills, effects, characters, grouped, onOpe
   const names = useMemo(() => [...new Set(skills.flatMap((entry) => entry.skill ? [entry.skill.character] : []))].sort(), [skills])
   const views = useCharacters(gameId, names)
   const display = (name: string): string => characters.find((row) => row.name === name)?.displayName ?? views[name]?.displayName ?? name
-  const effectName = (id: string): string => effects.find((entry) => entry.id === id)?.effect?.name ?? `${id} (파일 없음)`
+  const effectNames = new Map(effects.map((entry) => [entry.id, entry.effect?.name]))
 
   const rows: Row[] = skills.map((entry) => {
     const skill = entry.skill ? { ...entry.skill, ...edits[entry.id] } : null
@@ -136,7 +136,7 @@ export function SkillTable({ gameId, skills, effects, characters, grouped, onOpe
         const status = saving[skill.id]
         const meter = timing ? `${gameFrames(timing.prep)} / ${gameFrames(timing.active)} / ${gameFrames(timing.recovery)}` : row.motionNote ?? ''
         const ready = timing ? (timing.readyMiss === timing.readyHit ? `${seconds(timing.readyHit)}초` : `${seconds(timing.readyMiss)}~${seconds(timing.readyHit)}초`) : row.motionNote ?? ''
-        const fx = skill.effects.length ? [...new Set(skill.effects.map((ref) => effectName(ref.effect)))].join(', ') : '없음'
+        const fx = skillEffectsSummary(skill, (id) => effectNames.get(id))
         const stop = { onClick: (event: { stopPropagation: () => void }) => event.stopPropagation() }
         return <tr key={entry.id} onClick={open}>
           <td title={skill.character}>{row.character}</td>

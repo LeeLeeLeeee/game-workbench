@@ -129,9 +129,13 @@ describe('items', () => {
 
   it('checks add-on presence and version', async () => {
     expect(await readAddonInfo(game)).toEqual({ present: false, version: null })
-    put('project.godot', readFileSync(join(fixtures, 'project.godot'), 'utf8'))
+    const project = readFileSync(join(fixtures, 'project.godot'), 'utf8')
+    put('project.godot', project)
     put('addons/gym/plugin.cfg', '[plugin]\n')
+    put('addons/gym/plugin.gd', 'extends EditorPlugin\n')
     put('addons/gym/gym.gd', 'extends Node\nconst VERSION := "0.1.0"\n')
+    expect(await readAddonInfo(game)).toEqual({ present: false, version: '0.1.0' })
+    put('project.godot', project + '\n[editor_plugins]\nenabled=PackedStringArray("res://addons/gym/plugin.cfg")\n')
     expect(await readAddonInfo(game)).toEqual({ present: true, version: '0.1.0' })
   })
 })
