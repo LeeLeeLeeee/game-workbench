@@ -284,3 +284,5 @@
 - main 431e838a(Phase 4 합침) 전체 시험 모두 통과: 단위 2381/0/5, Godot 9, E2E 287, Python 1009 (1178초). 확인 3/3 통과 뒤 고침 9건(4a19f278) 다시 확인. Phase 4 닫음.
 - Phase 5 astra 리뷰(P1 0, P2 4, P3 2)와 리드 실제 확인 `reviews/W12-P5-check.md`(확인 4/4 통과 · 막힘 0, 헷갈림 2, 다듬기 3). 고칠 10건을 `brief-w12-P5-fixes.md`로 codex-b-2에게, 1건은 followups로.
 - 사용자(2026-12-02): Phase 5를 합치고 전체 시험이 통과하면 main push. 원본 게임 애드온은 그대로 둠.
+- 2026-12-02 main b0aa2ec4: Phase 5(app/w12-p5 e6c8955e) 합침. 고친 곳 앱 재확인 통과(복사해도 표 그대로, 그림 절반·'직전 프레임 100', 프레임 이름 통일, 1100px 줄바꿈). 전체 시험·로직 검사 시험 진행 중.
+- 2026-12-02 b0aa2ec4 시험: 단위 2,382 통과·5 건너뜀, 화면 290 통과, 파이썬 997 통과, 로직 검사 단위 69·화면 2(gym:)·logic-failure 3 통과. Godot 단계는 registration-export가 Godot 충돌(signal 11)로 1건 실패했으나 다시 돌린 Godot 단계 전체 17건 통과(단독 5번 중 4번 통과, followups에 적음). 사용자 결정대로 main push.
