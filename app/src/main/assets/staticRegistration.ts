@@ -16,7 +16,8 @@ import type { AssetManifest, MakerView, MaterialRegistrationPreview } from '../.
 import { sha256 } from '../infra/jsonStore'
 import { makeDisplayName } from '../maker/management'
 import { isRecord } from '../workbench'
-import { PICTURE_API, pictureLoaderApi, pictureLoaderOldMessage, readRoomPicture, roomPictureLoader } from './mapPictures'
+import { supportsRoomPictures } from '../gym/playAddon'
+import { pictureLoaderOldMessage, readRoomPicture, roomPictureLoader } from './mapPictures'
 import { parseMotionLayout, readAssetLayout } from './layout'
 import {
   CHARACTER_RIG, characterBasisProblem, characterMotionNames, characterMotionSheets, compareRegistration, contractPathProblem, emptyRegistrationDirectory, hasTilesetVariants, hasV2Registration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths,
@@ -558,7 +559,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       }
       if (roomOutput?.pictures?.length) {
         const loader = registrationBytes(game, roomPictureLoader)
-        if (!loader || pictureLoaderApi(loader.toString('utf8')) < PICTURE_API) {
+        if (!loader || !supportsRoomPictures(loader.toString('utf8'))) {
           return { preview: { ...preview, state: 'blocked', reason: pictureLoaderOldMessage } }
         }
         checked.set(roomPictureLoader, sha256(loader))

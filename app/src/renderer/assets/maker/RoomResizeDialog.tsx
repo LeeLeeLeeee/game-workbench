@@ -69,7 +69,7 @@ function cutRange(values: readonly number[]): string {
 
 export function RoomResizeDialog({ map, wallSets, footprints, propName, problem, onApply, onClose }: {
   map: RoomPlacement; wallSets: RoomWallSets; footprints: Readonly<Record<string, Point>>
-  propName: (name: string) => string; problem: string; onApply: (map: RoomPlacement) => boolean; onClose: () => void
+  propName: (name: string) => string; problem: string; onApply: (map: RoomPlacement, keptPropCount: number) => boolean; onClose: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -95,7 +95,7 @@ export function RoomResizeDialog({ map, wallSets, footprints, propName, problem,
         return
       }
       if (next.propsToMove.length) return
-      if (onApply(next.placement)) dialog.current?.close()
+      if (onApply(next.placement, next.propsKept.length)) dialog.current?.close()
     }}>
       <h2 id={titleId}>방 크기 바꾸기</h2>
       {isRoomSize(size) && <p className="caption">{roomDimensionLabel({ ...map, size })}</p>}
@@ -106,7 +106,7 @@ export function RoomResizeDialog({ map, wallSets, footprints, propName, problem,
           <li key={i}>{propName(name)} ({cell.join(', ')})</li>)}</ul>
       </> : null}
       {review && (review.removed.size > 0 || review.terrainCut.count > 0) ? <>
-        <p>{review.removed.has('프롭 일부') ? '아래 칸이 지워지고 일부 프롭이 차지하던 칸이 잘립니다.' : '크기를 줄이면 아래 항목을 지웁니다.'}</p>
+        <p>크기를 줄이면 아래 항목을 지웁니다.</p>
         <div className="room-resize-removed">
           {review.terrainCut.count > 0 && <p className="caption">
             지형 {review.terrainCut.count}칸 · {[
@@ -121,6 +121,10 @@ export function RoomResizeDialog({ map, wallSets, footprints, propName, problem,
         </div>
         {review.removed.has('벽') && <p className="caption">잘린 자리에 벽이 필요하면 편집 화면에서 ‘방 둘레에 벽 두르기’를 누르세요.</p>}
       </> : null}
+      {review && review.propsKept.length > 0 && <details className="room-resize-removed">
+        <summary>지울 칸을 덮고 있는 프롭 {review.propsKept.length}개도 남깁니다.</summary>
+        <ul>{review.propsKept.map((entry, index) => <li key={index}>{entry}</li>)}</ul>
+      </details>}
       {!review && <>
         <label>가로 칸 수 <input type="number" min={8} max={128} required value={cols} onChange={(event) => setCols(event.target.value)} /></label>
         <label>세로 칸 수 <input type="number" min={8} max={128} required value={rows} onChange={(event) => setRows(event.target.value)} /></label>

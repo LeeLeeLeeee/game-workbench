@@ -98,7 +98,7 @@ async function openLegacy() {
   await expect(room().getByLabel('방 칸 편집')).toBeVisible()
 }
 
-async function cell(setting: MapSettings, point: Point): Promise<Point> {
+async function cell(setting: Pick<MapSettings, 'size' | 'tileSize' | 'view'>, point: Point): Promise<Point> {
   const box = await room().getByLabel('방 칸 편집').boundingBox()
   if (!box) throw new Error('The room canvas is missing')
   const [left, top] = mapCellPosition(setting, ...point)
@@ -1220,11 +1220,12 @@ const expectColor = (got: number[], want: number[]) => {
 test('warns about missing footing when checking and publishing a side room without blocking it', async () => {
   const name = 'side_no_footing'
   createSideRoom(name)
-  const work = placementPath(game, name)
-  writeFileSync(work, JSON.stringify({ ...readPlacement(game, name), passCheck: 'needed' }))
+  const map = readPlacement(game, name)
+  map.terrain[7].fill('floor')
+  writeFileSync(placementPath(game, name), JSON.stringify({ ...map, passCheck: 'needed' }))
   await restart()
   await card('make', name).click()
-  const warning = '발 디딜 곳이 없습니다: 바닥 지형의 통행을 막힘이나 발판으로 바꾸세요'
+  const warning = '발 디딜 곳이 없습니다. 바닥 지형 ‘바닥’의 기본 통행은 ‘걸음’입니다. 이 값을 ‘막힘’이나 ‘발판’으로 바꾸세요.'
   await expect(roomButton('통행 확인')).toHaveAccessibleDescription(warning)
   await expect(publish()).toHaveAccessibleDescription(warning)
   await roomButton('통행 확인').click()
@@ -1235,14 +1236,32 @@ test('warns about missing footing when checking and publishing a side room witho
   const installed = JSON.parse(readFileSync(join(registeredRoomPath(game, name), 'map.json'), 'utf8'))
   expect(installed.pass).toEqual(Array<string>(8).fill('........'))
 
-  await roomButton('지형').click()
-  const passage = choose('빈 땅 기본 통행')
+  await roomButton('통행').click()
+  const board = await appBoard().boundingBox()
+  await roomButton('기본 통행 바꾸기').click()
+  const passage = choose('바닥 기본 통행')
+  await expect(roomButton('바닥')).toHaveAttribute('aria-pressed', 'true')
+  await expect(passage).toBeFocused()
+  expect(await appBoard().boundingBox()).toEqual(board)
   await passage.selectOption('platform')
   await expect(republish()).not.toHaveAccessibleDescription(warning)
   await passage.selectOption('walk')
   await expect(republish()).toHaveAccessibleDescription(warning)
   await passage.selectOption('block')
   await expect(republish()).not.toHaveAccessibleDescription(warning)
+
+  await roomButton('통행').click()
+  await roomButton('걸음').click()
+  await page.mouse.move(...await cell(map, [0, 7]))
+  await page.mouse.down()
+  await page.mouse.move(...await cell(map, [7, 7]), { steps: 7 })
+  await page.mouse.up()
+  const overridden = '발 디딜 곳이 없습니다. 바닥 지형 ‘바닥’의 기본 통행은 ‘막힘’입니다. 통행에서 바닥 칸을 ‘막힘’이나 ‘발판’으로 칠하세요.'
+  await expect(republish()).toHaveAccessibleDescription(overridden)
+  await roomButton('통행 붓 열기').click()
+  await expect(roomButton('막힘')).toBeFocused()
+  await page.mouse.click(...await cell(map, [0, 7]))
+  await expect(republish()).not.toHaveAccessibleDescription(overridden)
 })
 
 test('hides a side terrain in the editor, Godot review scene, and published ground', async () => {
@@ -1294,6 +1313,31 @@ test('hides a side terrain in the editor, Godot review scene, and published grou
   await openLegacy()
   await roomButton('지형').click()
   await expect(room().getByRole('checkbox', { name: /그리지 않음/ })).toHaveCount(0)
+})
+
+test('skips hidden terrain when suggesting where to add side-room footing', async () => {
+  const name = 'side_hidden_footing'
+  createSideRoom(name)
+  const map = readPlacement(game, name)
+  map.terrain[6].fill('floor')
+  map.terrains = map.terrains.map((terrain) => terrain.id === 'air' ? { ...terrain, name: '하늘', draw: false } : terrain)
+  writeFileSync(placementPath(game, name), JSON.stringify(map))
+  await restart()
+  await card('make', name).click()
+
+  await expect(publish()).toHaveAccessibleDescription(/발 디딜 곳이 없습니다\. 바닥 지형 ‘바닥’의 기본 통행은 ‘걸음’입니다/)
+  await roomButton('기본 통행 바꾸기').click()
+  const passage = choose('바닥 기본 통행')
+  await expect(passage).toBeFocused()
+  await passage.selectOption('block')
+  await expect.poll(() => readPlacement(game, name).pass.slice(6)).toEqual(['########', '........'])
+
+  await passage.selectOption('walk')
+  await room().getByRole('checkbox', { name: '바닥 그리지 않음(게임 배경이 보임)', exact: true }).check()
+  await expect(publish()).toHaveAccessibleDescription('발 디딜 곳이 없습니다. 통행에서 바닥 칸을 ‘막힘’이나 ‘발판’으로 칠하세요.')
+  await expect(roomButton('기본 통행 바꾸기')).toHaveCount(0)
+  await roomButton('통행 붓 열기').click()
+  await expect(roomButton('막힘')).toBeFocused()
 })
 
 async function openWallRoom() {
@@ -1372,6 +1416,39 @@ test('makes a Godot scene from a room with only terrain and painted passage', as
   await expect(room().getByRole('heading', { name: 'Godot 장면 1' })).toBeVisible()
   const sceneMap = JSON.parse(readFileSync(join(game, 'generated/rooms', wallRoom, '1/map.json'), 'utf8')) as RoomPlacement
   expect(sceneMap.pass[2][2]).toBe('#')
+})
+
+test('opens the room connection guide from the compatibility warning before republishing', async () => {
+  const name = 'side_connection_guide'
+  createSideRoom(name)
+  await restart()
+  await card('make', name).click()
+  await publish().click()
+  await confirmPublish().click()
+  await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
+
+  const openGuide = (scope: ReturnType<typeof room>) => scope.getByRole('button', { name: '방 연결 안내 보기', exact: true })
+  await expect(openGuide(room())).toHaveCount(0)
+  const installed = join(registeredRoomPath(game, name), 'map.json')
+  const initial = readFileSync(installed)
+  rmSync(join(game, 'workbench-map.json'))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+
+  const warning = /이 게임은 아직 앱의 방 형식을 읽지 않아 벽·빛·통행이 실제 게임에 나오지 않습니다/
+  const guide = page.getByRole('dialog', { name: '사용자 가이드', exact: true })
+  const topic = guide.getByRole('article', { name: '방 연결 안내', exact: true })
+  await expect(republish()).toHaveAccessibleDescription(warning)
+  await openGuide(room()).click()
+  await expect(topic).toBeVisible()
+  await guide.getByRole('button', { name: '사용자 가이드 닫기', exact: true }).click()
+
+  await republish().click()
+  const dialog = republishDialog()
+  await expect(dialog.getByRole('button', { name: '확인하고 다시 넣기' })).toHaveAccessibleDescription(warning)
+  await openGuide(dialog).click()
+  await expect(dialog).toBeHidden()
+  await expect(topic).toBeVisible()
+  expect(readFileSync(installed)).toEqual(initial)
 })
 
 test('publishes changed height when the game opts into map version 3', async () => {
@@ -2613,6 +2690,7 @@ test('resizes a room draft with undo, a deletion review and an edge anchor', asy
   await rows.fill('12')
   await apply.click()
   await expect(dialog.getByText(/지형 240칸 · 가로 8–15번 열과 세로 6–11번 행/)).toBeVisible()
+  await expect(dialog.locator('.room-resize-removed')).not.toContainText(/(?:words|asset):/)
   await savedSize().toEqual([24, 18])
   await dialog.getByRole('button', { name: '지우고 크기 바꾸기' }).click()
   await savedSize().toEqual([16, 12])
@@ -2663,6 +2741,8 @@ test('keeps confirmed resize guidance folded across registration and reopening',
   const acknowledged = () => history().locator('details')
   const pending = '아직 게임에 넣지 않은 크기 변경'
   const growAndPublish = async (cols: string) => {
+    const start = readPlacement(game, blank).size[0] / 2
+    const move = `가운데 줄 · 가로 ${start}번부터 +2칸 이동 · 세로 그대로`
     await roomButton('방 크기 바꾸기').click()
     const resize = room().getByRole('dialog', { name: '방 크기 바꾸기' })
     await resize.getByRole('spinbutton', { name: '가로 칸 수' }).fill(cols)
@@ -2671,8 +2751,12 @@ test('keeps confirmed resize guidance folded across registration and reopening',
     await expect.poll(() => readPlacement(game, blank).passCheck).toBeUndefined()
     await republish().click()
     await expect(republishDialog().getByText(pending)).toBeVisible()
+    await expect(republishDialog().getByText(move, { exact: true })).toBeVisible()
+    await expect(republishDialog().locator('.room-resize-notice')).toHaveCSS('padding-left', '12px')
     await republishDialog().getByRole('button', { name: '확인하고 다시 넣기' }).click()
     await expect(history().getByRole('heading', { name: `${cols}×8칸으로 등록한 방의 좌표 이동` })).toBeVisible()
+    await expect(history().getByText(move, { exact: true })).toBeVisible()
+    await expect(history()).toHaveCSS('padding-left', '12px')
   }
 
   await growAndPublish('10')
@@ -2702,7 +2786,7 @@ test('keeps a wide prop until it moves inside the new boundary', async () => {
   await roomButton('놓기').click()
   const prop = roomButton(name)
   await prop.click()
-  for (const at of [[2, 2], [9, 2]] as Point[]) {
+  for (const at of [[3, 2], [9, 2]] as Point[]) {
     await page.mouse.click(...await cell(oldSettings, at))
     await expect(prop).toHaveAttribute('aria-pressed', 'true')
   }
@@ -2711,7 +2795,7 @@ test('keeps a wide prop until it moves inside the new boundary', async () => {
   await page.mouse.click(...await cell(oldSettings, [5, 2]))
   const placedProps = () => readPlacement(game, legacyRoom).props.filter((entry) => entry.name === name)
     .map(({ x, y }) => [x, y])
-  await expect.poll(placedProps).toEqual([[2, 2], [9, 2]])
+  await expect.poll(placedProps).toEqual([[3, 2], [9, 2]])
   await prop.click()
   await roomButton('지형').click()
   await roomButton('놓기').click()
@@ -2731,18 +2815,36 @@ test('keeps a wide prop until it moves inside the new boundary', async () => {
   await expect(dialog.getByText(/\(9, 2\)/)).toBeVisible()
   await expect(dialog.getByRole('button', { name: '지우고 크기 바꾸기' })).toBeDisabled()
   expect(readPlacement(game, legacyRoom).size).toEqual([16, 12])
-  expect(placedProps()).toEqual([[2, 2], [9, 2]])
+  expect(placedProps()).toEqual([[3, 2], [9, 2]])
   await dialog.getByRole('button', { name: '방 편집으로 돌아가기' }).click()
   await placed().filter({ hasText: '칸 9, 2' }).click()
   const [x, y] = roomPropFoot(readPlacement(game, legacyRoom), [8, 2], [2, 1])
   await setField('발밑 X', x)
   await setField('발밑 Y', y)
-  await expect.poll(placedProps).toEqual([[2, 2], [8, 2]])
+  await expect.poll(placedProps).toEqual([[3, 2], [8, 2]])
 
   await applyEdge('10')
   await dialog.getByRole('button', { name: '지우고 크기 바꾸기' }).click()
   await expect.poll(() => readPlacement(game, legacyRoom).size).toEqual([10, 12])
-  expect(placedProps()).toEqual([[2, 2], [8, 2]])
+  expect(placedProps()).toEqual([[3, 2], [8, 2]])
+
+  await resize.click()
+  await dialog.getByRole('spinbutton', { name: '가로 칸 수' }).fill('8')
+  await dialog.getByRole('button', { name: '크기 바꾸기', exact: true }).click()
+  await dialog.getByText('지울 칸을 덮고 있는 프롭 1개도 남깁니다.', { exact: true }).click()
+  await expect(dialog.getByText(/\(3, 2\)/)).toBeVisible()
+  await dialog.getByRole('button', { name: '지우고 크기 바꾸기' }).click()
+  const kept = room().getByRole('status').filter({ hasText: '지워진 칸을 덮고 있던 프롭 1개도 남았습니다.' })
+  await expect(kept).toBeVisible()
+  await expect.poll(placedProps).toEqual([[3, 2], [6, 2]])
+  await roomButton('되돌리기').click()
+  await expect(kept).toHaveCount(0)
+  await expect.poll(() => readPlacement(game, legacyRoom).size).toEqual([10, 12])
+  expect(placedProps()).toEqual([[3, 2], [8, 2]])
+  await roomButton('다시 하기').click()
+  await expect(kept).toBeVisible()
+  await expect.poll(() => readPlacement(game, legacyRoom).size).toEqual([8, 12])
+  expect(placedProps()).toEqual([[3, 2], [6, 2]])
 })
 
 test('refreshes the outside floor and flags an old Godot scene after updating the add-on', async () => {
@@ -2752,8 +2854,11 @@ test('refreshes the outside floor and flags an old Godot scene after updating th
   const loader = join(game, 'addons/workbench_play/map.gd')
   writeFileSync(loader, previous)
   await openLegacy()
-  const warning = room().getByText(/쿼터뷰 방 밖 바닥이 앱과 게임에서 다르게 보일 수 있습니다/)
+  const reasons = /쿼터뷰 방 밖 바닥을 게임에서 쓰려면 새 실행 애드온이 필요합니다/
+  const warning = room().getByText(reasons)
   await expect(warning).toHaveCount(1)
+  await expect(warning).not.toContainText('방 그림')
+  await expect(warning).toContainText('애드온을 바꾸면 앱과 게임에서 방 밖에 바닥 칸을 이어 그릴 수 있습니다.')
   await roomButton('통행').click()
   await expect(warning).toHaveCount(1)
 
@@ -2803,7 +2908,7 @@ test('refreshes the outside floor and flags an old Godot scene after updating th
   const menu = page.getByRole('navigation', { name: '주 메뉴' })
   await menu.getByRole('button', { name: '로직 검사', exact: true }).click()
   const logic = page.getByRole('region', { name: '로직 검사', exact: true })
-  await expect(logic.getByText(/쿼터뷰 방 밖 바닥이 앱과 게임에서 다르게 보일 수 있습니다/)).toBeVisible()
+  await expect(logic.getByText(reasons)).toBeVisible()
   await logic.getByRole('button', { name: '앱 것으로 바꾸기', exact: true }).click()
   await expect(logic.getByText(/애드온을 앱 것으로 바꿨습니다/)).toBeVisible()
   await menu.getByRole('button', { name: '에셋', exact: true }).click()
@@ -2812,11 +2917,11 @@ test('refreshes the outside floor and flags an old Godot scene after updating th
   await expect.poll(() => outside('.room-stage-pad')).not.toBe(board)
 })
 
-test('registers the same outside floor shown in the editor at the room origin', async () => {
+test('updates the registered outside floor after only the add-on changes', async () => {
   copyWallRoom(appDir, game)
   const loader = join(game, 'addons/workbench_play/map.gd')
   const script = readFileSync(loader, 'utf8')
-  if (!/^const OUTSIDE_API := /m.test(script)) writeFileSync(loader, script + '\nconst OUTSIDE_API := 1\n')
+  writeFileSync(loader, script.replace(/^const OUTSIDE_API := .*\n/m, ''))
   await restart()
   await openWallRoom()
   await roomButton('이 방으로 새 방').click()
@@ -2825,6 +2930,14 @@ test('registers the same outside floor shown in the editor at the room origin', 
   await form.getByRole('button', { name: '새 방 만들기' }).click()
   await room().getByLabel('방 밝기', { exact: true }).selectOption('50')
   await expect.poll(() => readPlacement(game, blank).brightness).toBe(50)
+  await publish().click()
+  await confirmPublish().click()
+  await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
+  const dir = registeredRoomPath(game, blank)
+  const placement = readPlacement(game, blank)
+  const oldPreview = sha256File(join(dir, 'map-preview.png'))
+  await roomButton('앱 것으로 바꾸기').click()
+  await expect(room().getByText(/애드온을 앱 것으로 바꿨습니다/)).toBeVisible()
   const layers = room().locator('.room-stage-pad canvas.room-bitmap')
   await expect(layers).toHaveCount(2)
   const stage = await layers.evaluateAll(([outside, ground]: HTMLCanvasElement[]) => {
@@ -2839,10 +2952,11 @@ test('registers the same outside floor shown in the editor at the room origin', 
     return image.toDataURL().split(',')[1]
   })
 
-  await publish().click()
-  await confirmPublish().click()
-  await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
-  const dir = registeredRoomPath(game, blank)
+  await republish().click()
+  await republishDialog().getByRole('button', { name: '확인하고 다시 넣기' }).click()
+  await expect(room().getByText('게임에 다시 넣었습니다', { exact: true })).toBeVisible()
+  expect(readPlacement(game, blank)).toEqual(placement)
+  expect(sha256File(join(dir, 'map-preview.png'))).not.toBe(oldPreview)
   const preview = PNG.sync.read(readFileSync(join(dir, 'map-preview.png')))
   const stageImage = PNG.sync.read(Buffer.from(stage, 'base64'))
   const ground = PNG.sync.read(readFileSync(join(dir, 'map-ground.png')))

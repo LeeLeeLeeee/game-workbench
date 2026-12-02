@@ -34,6 +34,8 @@ export function addonApi(text: string, name: string): number {
 }
 
 export const supportsOutsideFloor = (loader: string): boolean => addonApi(loader, 'OUTSIDE_API') >= OUTSIDE_API
+export const PICTURE_API = 1
+export const supportsRoomPictures = (loader: string): boolean => addonApi(loader, 'PICTURE_API') >= PICTURE_API
 
 /** An edited file whose `*_API` marker is missing or lower than the app's is still older than the app. */
 function olderMarkers(mine: string, app: string): boolean {
@@ -181,8 +183,11 @@ export function readPlayAddon(game: string, source: string): PlayAddonState {
     if (olderMarkers(readFileSync(join(target!, file), 'utf8'), app.toString('utf8'))) old.push(file)
   }
   // What the user is shown, files only the game has included, so the update can tell when it changed (review 2 P2-3).
-  const outsideFloor = !!(target && tree?.['map.gd'] && supportsOutsideFloor(readFileSync(join(target, 'map.gd'), 'utf8')))
-  const state: PlayAddonState = { installed: !!target, outsideFloor, old: ordered(old), edited: ordered(edited), token: treeToken(tree), backup: latestBackup(game) }
+  const loader = target && tree?.['map.gd'] ? readFileSync(join(target, 'map.gd'), 'utf8') : ''
+  const state: PlayAddonState = {
+    installed: !!target, outsideFloor: supportsOutsideFloor(loader), roomPictures: supportsRoomPictures(loader),
+    old: ordered(old), edited: ordered(edited), token: treeToken(tree), backup: latestBackup(game)
+  }
   if (!stop) return state
   let gameProblem: string | undefined
   try { checkGame(game) } catch (error) { gameProblem = error instanceof Error ? error.message : String(error) }

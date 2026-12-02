@@ -10,7 +10,7 @@ import { duplicateExitCells, isMapFix, isMapSettings, isRoomSize, mapCanvas, map
 import type { RoomResizeReceipt } from '../../shared/maker/roomResize'
 import type { Point } from '../../shared/maker/projection'
 import { MAX_RESOLUTION } from '../../shared/display'
-import { addonApi, supportsOutsideFloor } from '../gym/playAddon'
+import { addonApi, PICTURE_API, supportsOutsideFloor, supportsRoomPictures } from '../gym/playAddon'
 import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
 import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
@@ -19,7 +19,7 @@ import { registeredRoomGround, renderRoomGround, type RoomImage } from '../../sh
 import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { readAssetInfo } from '../assets/layout'
-import { PICTURE_API, pictureLoaderApi, pictureLoaderOldMessage, readRoomPicture, roomPictureAddonOutdated, roomPictureLoader } from '../assets/mapPictures'
+import { pictureLoaderOldMessage, readRoomPicture, roomPictureAddonOutdated, roomPictureLoader } from '../assets/mapPictures'
 import { registrationBytes, registrationHash, registrationPath } from '../assets/registrationOutput'
 import { readRegistration, registrationRecordPath } from '../assets/registrationState'
 import { withRegistrationLock } from '../assets/registrationTransaction'
@@ -288,7 +288,10 @@ function roomLayoutVersions({ work, made, inGame }: ReturnType<typeof readRoomDa
 
 const chooseLayoutMessage = '제작본과 설치본의 맵 형식이 다릅니다. 방 편집에서 이어서 작업할 배치를 고르세요.'
 
-type OpenedRoom = { room: RoomSnapshot; materialRevisions: RoomMaterialRevisions; installedShadowPalette: unknown }
+type OpenedRoom = {
+  room: RoomSnapshot; materialRevisions: RoomMaterialRevisions; installedShadowPalette: unknown
+  installedPreviewOutsideApi: unknown; preparedPreviewOutsideApi: unknown
+}
 
 function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacyPaint?: ReadLegacyPaint,
   registrationMigration?: RoomRegistrationMigration, expectedRevision?: string, layout?: RoomLayoutChoice): OpenedRoom
@@ -419,7 +422,12 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   }
   snapshot.sceneCurrent = roomSceneIsCurrent(snapshot)
   if (openedRevision !== files.revision()) throw new Error(conflict)
-  return { room: snapshot, materialRevisions: resources.materialRevisions, installedShadowPalette: isRecord(inGame) ? inGame.shadowPalette : undefined }
+  return {
+    room: snapshot, materialRevisions: resources.materialRevisions,
+    installedShadowPalette: isRecord(inGame) ? inGame.shadowPalette : undefined,
+    installedPreviewOutsideApi: isRecord(inGame) ? inGame.previewOutsideApi : undefined,
+    preparedPreviewOutsideApi: isRecord(made) ? made.previewOutsideApi : undefined
+  }
 }
 
 /** Compare editable fields. Derived preview metadata can differ until export. */
@@ -1158,11 +1166,13 @@ function writePng(file: string, image: RoomImage): void {
 
 function roomRegistrationReview(registration: MaterialRegistrationPreview | undefined, phase: RoomPublishApproval['phase'], revision: string, message?: string): RoomPublishResult {
   if (message === conflict) return { ok: false, message, conflict: true }
-  if (message === roomMaterialsChangedMessage) return { ok: false, message, revision }
+  if (message === roomMaterialsChangedMessage || message === outsidePreviewChanged) return { ok: false, message, revision }
   const token = registration?.approval
   return { ok: false, message: message ?? registration?.reason ?? '등록 경로와 파일을 확인하세요.', revision, registration,
     approval: token ? { token, phase } : undefined }
 }
+
+const outsidePreviewChanged = '방 밖 바닥을 그리는 애드온이 바뀌었습니다. 다시 넣기를 눌러 미리보기를 새로 만드세요.'
 
 export function publishRoom(game: string, name: string, revision: string, readLegacyPaint?: ReadLegacyPaint, approval?: RoomPublishApproval): RoomPublishResult {
   try {
@@ -1172,7 +1182,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       const { ino, mtimeNs, ctimeNs } = statSync(files.placement, { bigint: true })
       return sha256(`${ino}:${mtimeNs}:${ctimeNs}`)
     }
-    const { room, materialRevisions, installedShadowPalette, work, resizeId } = inRoom(game, files, () => {
+    const { room, materialRevisions, installedShadowPalette, installedPreviewOutsideApi, preparedPreviewOutsideApi, work, resizeId } = inRoom(game, files, () => {
       requireSupportedRoom(readRoomData(files))
       const opened = openRoomLocked(game, name, files, readLegacyPaint, undefined, revision)
       return { ...opened, work: readJsonOptional(files.placement),
@@ -1202,6 +1212,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     if (room.warnings.length) throw new Error(room.warnings.join(' '))
     if (room.unlinked.length > 0) throw new Error('사용할 타일셋의 위·아래 지형을 먼저 연결하세요.')
     checkRoomLoader(game, room)
+    const previewOutsideApi = room.outsideFloor ? OUTSIDE_API : 0
     let publishedWork = work
     let receiptId = resizeId
     const done = (backups?: MakerRegistrationBackup[]): RoomPublishResult => {
@@ -1230,6 +1241,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
           if (expected !== files.revision()) throw new Error(conflict)
           if (!installing) return
           checkRoomLoader(game, room)
+          if (data.view === 'quarter' && room.outsideFloor !== installedOutsideFloor(game)) throw new Error(outsidePreviewChanged)
           blockers = mapMaterialBlockers(store, requiredMaterials)
           if (blockers.length) throw new Error(blockers.map(({ message }) => message).join(' '))
         }
@@ -1240,6 +1252,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       if (!existing?.approval || existing.approval !== approval.token || existing.state !== 'update') {
         return { ok: false, message: '승인하기 전에 등록 파일이 바뀌었습니다. 다시 넣기를 눌러 확인하세요.' }
       }
+      if (preparedPreviewOutsideApi !== previewOutsideApi) return { ok: false, message: outsidePreviewChanged, revision }
       const { result, blockers } = register(revision, approval.token)
       if (blockers.length) return blocked(blockers, revision)
       return result.ok ? done(result.backups) : roomRegistrationReview(registrationPreview(game, name), 'prepared', revision, result.message)
@@ -1256,7 +1269,8 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       }
     } else if (existing?.state === 'current' && state.state === 'v2' && state.record.roomMaterials &&
       (state.record.roomMaterials.propLights || data.view !== 'quarter' || !roomPropNames(data).size) &&
-      room.inGame && !room.changedMaterials?.length && equal(installedShadowPalette, room.placement.shadowPalette)) {
+      room.inGame && !room.changedMaterials?.length && equal(installedShadowPalette, room.placement.shadowPalette) &&
+      installedPreviewOutsideApi === previewOutsideApi) {
       return done()
     }
 
@@ -1284,7 +1298,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       try {
         writePng(join(staging, 'map-ground.png'), image)
         writePng(join(staging, 'map-preview.png'), preview.image)
-        writeJsonAtomic(join(staging, 'map.json'), { ...map, preview: preview.geometry, missingTilesets: ground.missingTilesets, junctions: ground.junctions,
+        writeJsonAtomic(join(staging, 'map.json'), { ...map, preview: preview.geometry, previewOutsideApi, missingTilesets: ground.missingTilesets, junctions: ground.junctions,
           materialRevisions: usedRoomMaterialRevisions(map, materialRevisions, room.props) })
         if (revision !== files.revision()) throw new Error(conflict)
         const working = checkPlacement(readJsonOptional(files.placement), room.settings)
@@ -1441,7 +1455,7 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
       const ground = original ?? renderRoomGround(room.settings, map, sets).image
       const loader = readFileSync(join(scripts, 'map.gd'))
       const loaderText = loader.toString('utf8')
-      if (map.pictures?.length && pictureLoaderApi(loaderText) < PICTURE_API) throw new Error(pictureLoaderOldMessage)
+      if (map.pictures?.length && !supportsRoomPictures(loaderText)) throw new Error(pictureLoaderOldMessage)
       const pictures = (map.pictures ?? []).map(({ file, id }) => {
         const bytes = registrationBytes(game, files.sourcePicture(file))
         if (!bytes || sha256(bytes) !== room.pictures?.[id]?.hash) throw new Error(`방 그림을 읽을 수 없습니다: ${file}`)
