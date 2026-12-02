@@ -12,13 +12,13 @@ import { copyV1RegistrationGame, skipUnlessRegistrationGames, type RegistrationG
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 const games = [
-  { name: 'ink-archive', commit: '45b0e2be648a215130dff985ac481e7f730435d6', material: 'archive_floor', actor: 'archive_hero', room: 'archive_room', legacyJson: 16, legacyPng: 3, assets: [
+  { name: 'ink-archive', commit: '45b0e2be648a215130dff985ac481e7f730435d6', material: 'archive_floor', actor: 'archive_hero', room: 'archive_room', legacyJson: 16, legacyPng: 3, laterStageJson: 8, assets: [
     'archive_floor', 'archive_hero', 'archive_room', 'archive_tiles', 'book_pile', 'ink_blob', 'paper_crane', 'stamp_icon'
   ] },
-  { name: 'ember-miner', commit: '3db87fe1738372e4d1e58e16cda5a73878c7d557', material: 'mine_rock', actor: 'coal_thrower', room: 'mine_room', legacyJson: 10, legacyPng: 2, assets: [
+  { name: 'ember-miner', commit: '3db87fe1738372e4d1e58e16cda5a73878c7d557', material: 'mine_rock', actor: 'coal_thrower', room: 'mine_room', legacyJson: 10, legacyPng: 2, laterStageJson: 38, assets: [
     'coal_thrower', 'ember_icon', 'mine_rock', 'mine_room', 'mine_tiles16', 'ore_cart', 'rock_crab', 'wick_hero'
   ] }
-] satisfies { name: RegistrationGame; commit: string; material: string; actor: string; room: string; legacyJson: number; legacyPng: number; assets: string[] }[]
+] satisfies { name: RegistrationGame; commit: string; material: string; actor: string; room: string; legacyJson: number; legacyPng: number; laterStageJson: number; assets: string[] }[]
 
 function snapshot(game: string) {
   return new Map(readdirSync(game, { recursive: true, withFileTypes: true }).map(entry => {
@@ -175,14 +175,17 @@ for (const fixture of games) {
       const legacyTextures = legacyImages.map(path => importedTexture(game, path))
       const runtime = [...assets.map(asset => `assets/characters/${asset}/asset.json`), `${installed}/material.json`,
         `assets/characters/${room}/map.json`, importedTexture(game, target), importedTexture(game, part)]
-      const paths = [...runtime, ...absent, ...legacy, ...legacyTextures]
+      const laterStageJson = [...before.keys()].filter(path => /^assets\/characters\/[^/]+\/(?:05-[^/]+|06-parts)\/.+\.json$/.test(path))
+      expect(laterStageJson).toHaveLength(fixture.laterStageJson)
+      const excluded = [...absent, ...laterStageJson]
+      const paths = [...runtime, ...excluded, ...legacy, ...legacyTextures]
       const pack = join(scratch, name + '.pck')
       runGodot(game, fixture, '--export-pack', 'macOS', pack)
       const baseline = readPack(join(scratch, 'probe'), fixture, pack, paths)
       for (const path of [...runtime, ...legacy, ...legacyTextures]) {
         expect(baseline.hashes[path], path).toBe(sha256(readFileSync(join(game, path))))
       }
-      for (const path of absent) expect(baseline.hashes[path], path).toBeNull()
+      for (const path of excluded) expect(baseline.hashes[path], path).toBeNull()
       expect(baseline.dynamic).toBe(true)
       expect(Object.values(baseline.textures)).toEqual([true, true])
 
@@ -194,7 +197,7 @@ for (const fixture of games) {
       runGodot(game, fixture, '--export-pack', 'macOS', revised)
       const packed = readPack(join(scratch, 'probe-revised'), fixture, revised, paths)
       for (const path of runtime) expect(packed.hashes[path], path).toBe(baseline.hashes[path])
-      for (const path of [...absent, ...legacy, ...legacyTextures]) expect(packed.hashes[path], path).toBeNull()
+      for (const path of [...excluded, ...legacy, ...legacyTextures]) expect(packed.hashes[path], path).toBeNull()
       expect(packed.dynamic).toBe(true)
       expect(packed.textures).toEqual(baseline.textures)
 

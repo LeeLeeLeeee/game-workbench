@@ -1,4 +1,4 @@
-import { saveRegistrationSettings } from '../../../src/main/assets/registrationTransaction'
+import { saveRegistrationSettings, syncRegistrationGitignores } from '../../../src/main/assets/registrationTransaction'
 import fs from 'node:fs'
 import { recoverMaterialRegistrations, registerMake, restoreMaterialRegistration } from '../../../src/main/assets/transfer'
 
@@ -12,6 +12,22 @@ if (stop === 'restore-after-probe-capture') {
   restoreMaterialRegistration(game, asset)
   process.exit()
 }
+if (stop === 'before-probing-journal' || stop === 'restore-after-restored-journal') {
+  const rename = fs.renameSync
+  fs.renameSync = (from, to) => {
+    if (String(to).endsWith('/journal')) {
+      const journal = JSON.parse(fs.readFileSync(from, 'utf8'))
+      if (stop === 'before-probing-journal' && journal.state === 'probing') process.kill(process.pid, 'SIGKILL')
+      rename(from, to)
+      if (stop === 'restore-after-restored-journal' && journal.state === 'restored') process.kill(process.pid, 'SIGKILL')
+      return
+    }
+    rename(from, to)
+  }
+  if (stop === 'before-probing-journal') registerMake(game, asset)
+  else restoreMaterialRegistration(game, asset)
+  process.exit()
+}
 if (stop.startsWith('restart')) {
   if (stop === 'restart-after-capture') {
     const rename = fs.renameSync
@@ -20,6 +36,7 @@ if (stop.startsWith('restart')) {
       if (String(to).includes('/originals/capture-rollback-')) process.kill(process.pid, 'SIGKILL')
     }
   }
+  syncRegistrationGitignores([{ id: 'test', name: 'test', path: game, godotPath: '' }])
   recoverMaterialRegistrations([{ path: game }])
   process.exit()
 }
@@ -32,8 +49,9 @@ if (stop === 'settings') {
   }
   process.exit()
 }
+let probeLinks = 0
 const result = stop === 'restore' ? restoreMaterialRegistration(game, asset) : registerMake(game, asset, { checkpoint: phase => {
-  if (phase === stop) process.kill(process.pid, 'SIGKILL')
+  if (phase === stop || (stop === 'after-two-probe-links' && phase === 'after-probe-link' && ++probeLinks === 2)) process.kill(process.pid, 'SIGKILL')
 } })
 const output = (stop === 'restore' ? process.stdout : process.stderr)
 output.write(JSON.stringify(result))

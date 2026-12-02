@@ -1035,6 +1035,62 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     }
   )
 
+  it('restores only the edited public probe when both links were published', () => {
+    const { game, asset, maker } = prepareNewWithPose('references/front.png')
+    rmSync(join(game, 'assets'), { recursive: true })
+    stopRegistration(game, asset, 'after-two-probe-links')
+    const publicProbes = () => probeFiles(game).filter(path => !path.startsWith('.workbench/'))
+    const [probe, other] = publicProbes().sort()
+    expect(probe).toMatch(/^\.registration-probe-/)
+    expect(other).toMatch(maker + '/.registration-probe-')
+    writeFileSync(join(game, probe), 'external editor save')
+    const result = restoreMaterialRegistration(game, asset)
+    expect(result.ok, result.message).toBe(true)
+    expect(readFileSync(join(game, probe), 'utf8')).toBe('external editor save')
+    expect(publicProbes()).toEqual([probe])
+  })
+
+  const restartRegistration = (game: string, asset: string) => {
+    const restarted = spawnSync(process.execPath, [runner, game, asset, 'restart'], {
+      env: { ...process.env, NODE_PATH: resolve('node_modules') }, encoding: 'utf8', timeout: 10000
+    })
+    expect(restarted.status, restarted.stderr).toBe(0)
+  }
+
+  it.each(['before-probing-journal', 'restore-after-restored-journal'])(
+    'cleans private preparation at startup after SIGKILL at %s', phase => {
+      const { game, asset, maker, dest } = prepareNewWithPose('references/front.png')
+      const before = snapshot(join(game, maker))
+      const root = join(game, '.workbench/registration')
+      if (phase === 'restore-after-restored-journal') stopRegistration(game, asset, 'after-probe-link')
+      stopRegistration(game, asset, phase)
+      expect(readdirSync(root).some(name => name !== '.gitignore')).toBe(true)
+      expect(probeFiles(game).filter(path => !path.startsWith('.workbench/'))).toEqual([])
+      restartRegistration(game, asset)
+      expect(readdirSync(root)).toEqual(['.gitignore'])
+      expect(snapshot(join(game, maker))).toEqual(before)
+      expect(existsSync(join(game, dest))).toBe(false)
+      expect(registerMake(game, asset)).toEqual({ ok: true })
+    }
+  )
+
+  it('keeps the captured editor save at startup after SIGKILL at the restored journal', () => {
+    const { game, asset } = prepareNewWithPose('references/front.png')
+    rmSync(join(game, 'assets'), { recursive: true })
+    stopRegistration(game, asset, 'after-probe-link')
+    const probe = probeFiles(game).find(path => !path.includes('/'))!
+    const target = join(game, probe)
+    writeFileSync(target, 'captured editor save')
+    stopRegistration(game, asset, 'restore-after-probe-capture')
+    writeFileSync(target, 'new arrival')
+    stopRegistration(game, asset, 'restore-after-restored-journal')
+    const [saved] = Object.keys(snapshot(game)).filter(path => path.includes('/originals/capture-probe-'))
+    expect(readFileSync(join(game, saved), 'utf8')).toBe('captured editor save')
+    restartRegistration(game, asset)
+    expect(readFileSync(join(game, saved), 'utf8')).toBe('captured editor save')
+    expect(readFileSync(target, 'utf8')).toBe('new arrival')
+  })
+
   it.each(['ENOTSUP', 'EXDEV'])('reclaims earlier probes and the first empty registration ID on %s', code => {
     const { game, asset, maker, dest } = prepareNewWithPose('references/front.png')
     const before = snapshot(join(game, maker))

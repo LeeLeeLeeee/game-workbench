@@ -61,7 +61,7 @@ type Journal = {
   parents: Record<string, FileIdentity>
   adoption?: RecordAdoption
 }
-type Probe = { parent: string | null; move?: Capture }
+type Probe = { parent: string | null; source?: FileVersion; move?: Capture }
 type ProbingJournal = Pick<Journal, 'version' | 'maker' | 'dir' | 'previousRevision' | 'previousHash' | 'parents'> & {
   state: 'probing' | 'restored'
   registrationId: string
@@ -69,8 +69,9 @@ type ProbingJournal = Pick<Journal, 'version' | 'maker' | 'dir' | 'previousRevis
   root: FileIdentity
   createdId?: FileIdentity
   name: string
-  source: FileVersion
+  source?: FileVersion // Older journals used one source for every probe.
   probes: Probe[]
+  keepWork?: boolean
 }
 export type RegistrationTransaction = {
   maker: string
@@ -157,7 +158,9 @@ export function syncRegistrationGitignores(games: readonly GameEntry[]): void {
     for (const relative of [REGISTRATION_JOURNALS, locks]) {
       try {
         const folder = registrationPath(game.path, relative)
-        if (folder.stat?.isDirectory()) ensureRegistrationGitignore(folder.path)
+        if (!folder.stat?.isDirectory()) continue
+        ensureRegistrationGitignore(folder.path)
+        if (relative === REGISTRATION_JOURNALS) cleanRegistrationPreparations(game.path, folder.path)
       } catch (error) {
         if (!isRecord(error) || error.code !== 'ENOENT') console.warn('등록 작업 폴더를 확인하지 못했습니다.', error)
       }
@@ -395,18 +398,67 @@ function checkProbeRoot(game: string, expected: FileIdentity) {
 }
 
 const probeTarget = (name: string, parent: string | null) => parent === null ? name : parent + '/' + name
-const probeSource = (work: string, journal: ProbingJournal) => work + '/staged/' + journal.name
+const probePrivateName = (journal: ProbingJournal, index: number) => journal.name + (journal.source ? '' : '-' + index)
+const probeSource = (work: string, journal: ProbingJournal, index: number) => work + '/staged/' + probePrivateName(journal, index)
 const probeBackup = (work: string, index: number) => work + '/originals/probe-' + index
 
-function removePreparation(game: string, work: string, folder: FileIdentity, createdId?: FileIdentity) {
+function removePreparation(game: string, work: string, folder?: FileIdentity, createdId?: FileIdentity) {
   const item = registrationPath(game, work)
-  if (!sameFile(item.stat, folder)) throw new Error(`등록 작업 폴더가 바뀌었습니다: ${work}`)
-  rmSync(item.path, { recursive: true })
+  if (item.stat) {
+    if (!item.stat.isDirectory() || !sameFile(item.stat, folder)) throw new Error(`등록 작업 폴더가 바뀌었습니다: ${work}`)
+    rmSync(item.path, { recursive: true })
+  }
   const id = registrationPath(game, dirname(work))
+  if (!id.stat?.isDirectory()) return
   syncFile(id.path)
   if (sameFile(id.stat, createdId) && readdirSync(id.path).length === 0) {
     rmdirSync(id.path)
     syncFile(dirname(id.path))
+  }
+}
+
+// Persist the marker before creating the work directory. Startup can find the work even
+// if the journal was never published or the work directory was only partly removed.
+const preparationMarker = (id: string, tx: string, newId: boolean) =>
+  `${REGISTRATION_JOURNALS}/.preparing.${id}.${tx}.${newId ? 'new' : 'existing'}`
+
+function removePreparationMarker(game: string, marker: string) {
+  const item = registrationPath(game, marker)
+  if (!item.stat) return
+  rmdirSync(item.path)
+  syncFile(dirname(item.path))
+}
+
+function cleanRegistrationPreparations(game: string, root: string) {
+  const markers = () => readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory() && entry.name.startsWith('.preparing.'))
+  if (!markers().length) return
+  try {
+    withRegistrationLock(game, undefined, undefined, () => {
+      for (const { name } of markers()) {
+        const [, , id, tx, kind, ...rest] = name.split('.')
+        if (rest.length || !registrationId(id) || !registrationId(tx) || (kind !== 'new' && kind !== 'existing')) continue
+        const work = registrationWorkPath(id, tx)
+        const marker = preparationMarker(id, tx, kind === 'new')
+        try {
+          const raw = registrationJson(game, work + '/journal')
+          if (raw === undefined) {
+            const folder = registrationPath(game, work)
+            const createdId = kind === 'new' ? registrationPath(game, dirname(work)).stat : undefined
+            removePreparation(game, work, folder.stat, createdId)
+          } else if (isRecord(raw) && raw.version === 1 && raw.state === 'restored' &&
+              raw.registrationId === id && raw.transactionId === tx && raw.keepWork === false) {
+            if (!isRecord(raw.parents) || !isIdentity(raw.parents[work])) continue
+            removePreparation(game, work, raw.parents[work], isIdentity(raw.createdId) ? raw.createdId : undefined)
+          } else if (!isRecord(raw) || raw.version !== 1 ||
+              (raw.state !== 'prepared' && raw.state !== 'complete' && raw.state !== 'restored')) continue
+          removePreparationMarker(game, marker)
+        } catch (error) {
+          console.warn(`중단된 등록 준비 폴더를 정리하지 못했습니다: ${work}`, error)
+        }
+      }
+    })
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== busy) throw error
   }
 }
 
@@ -420,38 +472,38 @@ function reclaimProbes(game: string, path: string, journal: ProbingJournal) {
     const saved = capturePath(game, backup, probe.move) ??
       (registrationPath(game, target).stat && captureGameFile(game, path, journal,
         capture => { probe.move = capture }, target, backup, journal.parents, probe.move))
-    return saved ? [{ target, saved }] : []
+    return saved ? [{ target, saved, expected: journal.source ?? probe.source! }] : []
   })
   const editorSaves: string[] = []
   let keepWork = false
-  let returnedSource = false
-  // Compare after taking all the public names. They all started as links to the same inode.
-  for (const { target, saved } of captured) {
+  const returnedSources = new Set<FileVersion>()
+  for (const { target, saved, expected } of captured) {
     const from = registrationPath(game, saved)
-    if (from.stat?.isFile() && movedFileMatches(game, saved, journal.source, journal.source.hash)) continue
+    if (from.stat?.isFile() && movedFileMatches(game, saved, expected, expected.hash)) continue
     returnEditorSave(game, target, saved)
     const to = registrationPath(game, target)
     if (sameFile(from.stat, to.stat)) {
       editorSaves.push(target)
-      returnedSource ||= sameFile(from.stat, journal.source)
+      if (sameFile(from.stat, expected)) returnedSources.add(expected)
       continue
     }
     keepWork = true
     editorSaves.push(target, saved)
   }
-  const source = probeSource(work, journal)
-  if (!keepWork && !returnedSource && registrationPath(game, source).stat &&
-      !movedFileMatches(game, source, journal.source, journal.source.hash)) {
-    keepWork = true
-    editorSaves.push(source)
-  }
-  if (!keepWork) {
-    for (const { saved } of captured) {
-      const item = registrationPath(game, saved)
-      unlinkSync(item.path)
-      syncFile(dirname(item.path))
+  const sources = journal.source ? [journal.source] : journal.probes.map(probe => probe.source!)
+  sources.forEach((expected, index) => {
+    const source = probeSource(work, journal, index)
+    if (!returnedSources.has(expected) && registrationPath(game, source).stat &&
+        !movedFileMatches(game, source, expected, expected.hash)) {
+      keepWork = true
+      editorSaves.push(source)
     }
-    for (const privatePath of [source, work + '/originals/' + journal.name]) {
+  })
+  if (!keepWork) {
+    const privatePaths = sources.flatMap((_source, index) => [
+      probeSource(work, journal, index), work + '/originals/' + probePrivateName(journal, index)
+    ])
+    for (const privatePath of [...captured.map(({ saved }) => saved), ...privatePaths]) {
       const item = registrationPath(game, privatePath)
       if (!item.stat) continue
       unlinkSync(item.path)
@@ -462,9 +514,10 @@ function reclaimProbes(game: string, path: string, journal: ProbingJournal) {
 }
 
 function finishProbing(game: string, path: string, journal: ProbingJournal, keepWork: boolean) {
-  writeJournal(game, path, { ...journal, state: 'restored' })
+  writeJournal(game, path, { ...journal, state: 'restored', keepWork })
   const work = dirname(path)
   if (!keepWork) removePreparation(game, work, journal.parents[work], journal.createdId)
+  removePreparationMarker(game, preparationMarker(journal.registrationId, journal.transactionId, Boolean(journal.createdId)))
 }
 
 function checkedProbeLink(game: string, source: string, target: string) {
@@ -561,14 +614,21 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   checkHash(game, maker + '/asset.json', tx.makerLayoutHash)
   ensureRegistrationGitignore(ensureDirectory(game, REGISTRATION_JOURNALS).path)
   const idExisted = registrationPath(game, dirname(work)).stat
-  const idFolder = ensureDirectory(game, dirname(work))
-  const createdId = idExisted ? undefined : identity(idFolder.stat!)
-  const privateFolder = registrationPath(game, work).path
-  mkdirSync(privateFolder)
-  const workIdentity = identity(lstatSync(privateFolder))
+  const privateFolder = registrationPath(game, work)
+  if (privateFolder.stat) throw new Error(`등록 작업 폴더가 이미 있습니다: ${work}`)
+  const marker = preparationMarker(id, transaction, !idExisted)
+  const markerPath = registrationPath(game, marker).path
+  mkdirSync(markerPath)
+  syncFile(dirname(markerPath))
+  let createdId: FileIdentity | undefined
+  let workIdentity: FileIdentity | undefined
   const parents: Journal['parents'] = Object.create(null)
   let journal: Journal
   try {
+    const idFolder = ensureDirectory(game, dirname(work))
+    if (!idExisted) createdId = identity(idFolder.stat!)
+    mkdirSync(privateFolder.path)
+    workIdentity = identity(lstatSync(privateFolder.path))
     syncFile(idFolder.path)
     ensureDirectory(game, work + '/staged')
     ensureDirectory(game, work + '/originals')
@@ -602,20 +662,22 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
     }))
     const name = '.registration-probe-' + randomUUID()
     const bytes = Buffer.alloc(0)
-    const source = `${work}/staged/${name}`
-    const sourcePath = registrationPath(game, source).path
-    writeNew(sourcePath, bytes)
-    syncFile(dirname(sourcePath))
+    const sourceHash = sha256(bytes)
     const probing: ProbingJournal = {
       version: 1, state: 'probing', maker, dir, previousRevision: record.revision - 1, previousHash: tx.previousHash,
-      registrationId: id, transactionId: transaction, root, createdId, name, parents,
-      source: { ...identity(lstatSync(sourcePath)), hash: sha256(bytes) },
-      probes: [...probeParents].map(parent => ({ parent }))
+      registrationId: id, transactionId: transaction, root, createdId, name, parents, probes: []
     }
+    for (const parent of probeParents) {
+      const sourcePath = registrationPath(game, probeSource(work, probing, probing.probes.length)).path
+      writeNew(sourcePath, bytes)
+      probing.probes.push({ parent, source: { ...identity(lstatSync(sourcePath)), hash: sourceHash } })
+    }
+    syncFile(registrationPath(game, work + '/staged').path)
     writeJournal(game, journalPath, probing)
     try {
-      checkedProbeLink(game, source, work + '/originals/' + name)
-      for (const { parent } of probing.probes) {
+      for (const [index, { parent }] of probing.probes.entries()) {
+        const source = probeSource(work, probing, index)
+        checkedProbeLink(game, source, work + '/originals/' + probePrivateName(probing, index))
         checkProbeRoot(game, root)
         checkParents(game, parents)
         const target = probeTarget(name, parent)
@@ -661,13 +723,15 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
     checkpoint?.('before-prepared')
     writeJournal(game, journalPath, journal)
     checkpoint?.('after-prepared')
+    removePreparationMarker(game, marker)
     for (const probe of probing.probes) {
       if (probe.move) rmdirSync(registrationPath(game, work + '/originals/' + probe.move.folder).path)
     }
     syncFile(registrationPath(game, work + '/originals').path)
   } catch (error) {
-    if (!registrationPath(game, journalPath).stat && registrationPath(game, work).stat) {
+    if (!registrationPath(game, journalPath).stat && registrationPath(game, marker).stat) {
       removePreparation(game, work, workIdentity, createdId)
+      removePreparationMarker(game, marker)
     }
     throw error
   }
@@ -896,14 +960,17 @@ function recoverProbing(game: string, maker: string, asset: string, path: string
   if (raw.registrationId !== id || raw.transactionId !== tx || !isIdentity(raw.root) ||
       (raw.createdId !== undefined && !isIdentity(raw.createdId)) || typeof raw.name !== 'string' ||
       !raw.name.startsWith('.registration-probe-') || !registrationId(raw.name.slice('.registration-probe-'.length)) ||
-      !isRecord(raw.source) || raw.source.hash !== sha256(Buffer.alloc(0)) || !isIdentity(raw.source) ||
       !Array.isArray(raw.probes) || raw.probes.length === 0) {
     throw new Error(`검사 일지를 확인하세요: ${path}`)
   }
   const journal = raw as ProbingJournal
+  const emptyHash = sha256(Buffer.alloc(0))
+  const isProbeSource = (source: unknown): source is FileVersion =>
+    isRecord(source) && source.hash === emptyHash && isIdentity(source)
+  if (raw.source !== undefined && !isProbeSource(raw.source)) throw new Error(`검사 원본을 확인하세요: ${path}`)
   if (pendingRegistration(game, maker, journal.dir) !== path) throw new Error(`복원할 등록 일지가 바뀌었습니다: ${path}`)
   if (![maker, work, work + '/staged', work + '/originals'].every(parent => Object.hasOwn(journal.parents, parent)) ||
-      journal.probes.some(probe => !isRecord(probe) || (probe.parent !== null &&
+      journal.probes.some(probe => !isRecord(probe) || (!journal.source && !isProbeSource(probe.source)) || (probe.parent !== null &&
         (!safeRegistrationPath(probe.parent) || !Object.hasOwn(journal.parents, probe.parent) ||
           !(probe.parent === maker || journal.dir === probe.parent || journal.dir.startsWith(probe.parent + '/') ||
             probe.parent.startsWith(journal.dir + '/'))))) ||

@@ -8,7 +8,7 @@ import { registrationPath, safeRegistrationPath } from './registrationOutput'
 const makerRoot = 'art/make'
 const stage = '04-touch'
 const legacyFiles = ['base.png', 'checks.json', 'hints.json', 'outline-patches.json', 'patches.json', 'references.json', 'touch.json']
-const textResources = new Set(['.cfg', '.cs', '.gd', '.gdextension', '.gdshader', '.gdshaderinc', '.godot', '.ini',
+const textResources = new Set(['.cfg', '.cs', '.csv', '.gd', '.gdextension', '.gdshader', '.gdshaderinc', '.godot', '.ini',
   '.js', '.json', '.jsonl', '.lua', '.po', '.py', '.toml', '.tres', '.tscn', '.txt', '.xml', '.yaml', '.yml'])
 const opaqueResources = new Set(['.dll', '.dylib', '.gdc', '.res', '.scn', '.so'])
 
@@ -95,10 +95,52 @@ async function legacyFilesFromRecords(game: string): Promise<LegacyFile[]> {
   return candidates.sort((a, b) => a.path.localeCompare(b.path))
 }
 
+function referenceText(path: string, source: string) {
+  if (extname(path).toLowerCase() !== '.json') return source
+  let data: unknown
+  try { data = JSON.parse(source) }
+  catch { return source }
+  // The rig reader opens only this field relative to 06-parts/rig.json.
+  if (path.endsWith('/06-parts/rig.json') && isRecord(data) && typeof data.base === 'string' &&
+      !data.base.includes('://') && !data.base.startsWith('/') && /^[a-z\d_./-]+$/i.test(data.base)) {
+    data.base = 'res://' + posix.join(posix.dirname(path), data.base)
+  }
+  return JSON.stringify(data)
+}
+
 async function checkReferences(game: string, candidates: LegacyFile[]) {
   const paths = new Set(candidates.map(file => file.path))
   const used = new Set<string>()
+  const names = new Map(legacyFiles.map(name => [name, new RegExp('(?<![a-z0-9_.-])' + name.replace('.', '\\.') + '(?![a-z0-9_.-])')]))
   let unreadable = false
+
+  async function inspect(path: string) {
+    const text = referenceText(path, await readFile(join(game, path), 'utf8')).toLowerCase()
+    const scoped = new Set<string>()
+    const remember = (ref: string) => {
+      const target = posix.normalize(ref.slice(6)).replace(/\/$/, '')
+      if (target.includes('/' + stage + '/') && !/\.(?:png|json)$/.test(target)) return target
+      scoped.add(target)
+      return ''
+    }
+    const quoted = text.replace(/(["'])(res:\/\/[a-z\d_./-]+)\1/g,
+      (_literal: string, _quote: string, ref: string) => remember(ref))
+    const unresolved = extname(path).toLowerCase() === '.csv'
+      ? quoted.replace(/(?<=^|[,\r\n])[ \t]*(res:\/\/[a-z\d_./-]+)[ \t]*(?=$|[,\r\n])/g,
+        (_field: string, ref: string) => remember(ref))
+      : quoted
+    // A complete stage filename still matters when its base is unknown. An incomplete
+    // stage path can be joined to any filename, so keep every candidate it may name.
+    const unknownStage = unresolved.replace(/04-touch\/[a-z\d_-]+\.(?:png|json)(?![a-z\d_.-])/g, '')
+    const referencesStage = unknownStage.includes(stage) || (unknownStage.includes('04-') && unknownStage.includes('touch'))
+    for (const file of candidates) {
+      const relative = file.path.toLowerCase()
+      if (referencesStage || scoped.has(relative) || scoped.has(posix.dirname(relative)) ||
+          names.get(basename(relative))?.test(unresolved) ||
+          file.aliases.some(alias => text.includes(alias.toLowerCase()))) used.add(file.path)
+    }
+  }
+
   async function walk(dir: string): Promise<void> {
     const entries = await readdir(join(game, dir), { withFileTypes: true })
     if (entries.some(entry => entry.name === '.gdignore')) return
@@ -106,36 +148,20 @@ async function checkReferences(game: string, candidates: LegacyFile[]) {
       if (entry.name.startsWith('.')) continue
       const path = dir ? dir + '/' + entry.name : entry.name
       if (path === makerRoot || path === 'export_presets.cfg' || paths.has(path)) continue
-      if (entry.isSymbolicLink() || opaqueResources.has(extname(entry.name).toLowerCase())) {
+      const extension = extname(entry.name).toLowerCase()
+      if (entry.isSymbolicLink() || opaqueResources.has(extension)) {
         unreadable = true
         continue
       }
-      if (entry.isDirectory()) {
-        await walk(path)
-        continue
-      }
-      if (!entry.isFile() || !textResources.has(extname(entry.name).toLowerCase())) continue
-      const text = (await readFile(join(game, path), 'utf8')).toLowerCase()
-      const scoped = new Set<string>()
-      const unresolved = text.replace(/(["'])([^"'\r\n]*04-touch[^"'\r\n]*)\1/g, (literal: string, _quote: string, ref: string) => {
-        const withinStage = /(?:^|\/)04-touch\/(?:[a-z0-9_-]+\.(?:png|json))?$/.test(ref)
-        if (!withinStage || !/^(?:res:\/\/|\.\.?\/)[a-z0-9_./-]+$/.test(ref)) return literal
-        const target = ref.startsWith('res://') ? posix.normalize(ref.slice(6)) : posix.join(dir.toLowerCase(), ref)
-        scoped.add(target)
-        return ''
-      })
-      // Unresolved stage names may be part of a path assembled at runtime.
-      const referencesStage = unresolved.includes(stage) || (unresolved.includes('04-') && unresolved.includes('touch'))
-      for (const file of candidates) {
-        const relative = file.path.toLowerCase()
-        if (referencesStage || scoped.has(relative) || scoped.has(posix.dirname(relative) + '/') ||
-            (dir === dirname(file.path) && text.includes(basename(file.path))) ||
-            file.aliases.some(alias => text.includes(alias.toLowerCase()))) used.add(file.path)
-      }
+      if (entry.isDirectory()) await walk(path)
+      else if (entry.isFile() && textResources.has(extension)) await inspect(path)
     }
   }
   await walk('')
-  return unreadable ? [] : candidates.filter(file => !used.has(file.path))
+  if (unreadable) return []
+  // Set iteration also visits dependencies discovered while reading a retained candidate.
+  for (const path of used) if (extname(path) === '.json') await inspect(path)
+  return candidates.filter(file => !used.has(file.path))
 }
 
 export async function diagnoseExportExclusions(game: string): Promise<ExportExclusions> {

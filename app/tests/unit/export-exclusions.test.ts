@@ -84,6 +84,51 @@ it('keeps a relative resource reference scoped to its own character', async () =
   expect(own.presets[0].candidates.map(file => file.path)).toEqual([checks])
 })
 
+it('keeps a texture when the base of a script-relative path is unknown', async () => {
+  write(presetFile, '[preset.0]\nname="Default"\nplatform="macOS"\n')
+  write('scripts/game.gd', 'func image(parts): return load(parts.path_join("../04-touch/base.png"))')
+  const { presets } = await diagnoseExportExclusions(game)
+  expect(presets[0].candidates.map(file => file.path)).toEqual([checks])
+})
+
+it.each([
+  '"res://' + stage + '".path_join(name)',
+  '"res://' + stage + '/base" + extension'
+])('keeps stage files when a script completes a stage path at runtime (%s)', async expression => {
+  write(presetFile, '[preset.0]\nname="Default"\nplatform="macOS"\n')
+  write('scripts/game.gd', 'func image(name, extension): return load(' + expression + ')')
+  expect((await diagnoseExportExclusions(game)).presets[0].candidates).toEqual([])
+})
+
+it('follows references through retained exclusion candidates', async () => {
+  write(presetFile, '[preset.0]\nname="Default"\nplatform="macOS"\n')
+  const hints = stage + '/hints.json'
+  const first = JSON.stringify({ inputs: ['res://' + hints] })
+  const second = JSON.stringify({ inputs: ['res://' + checks, 'res://' + selected] })
+  write(checks, first)
+  write(hints, second)
+  write('art/make/hero/registered.json', JSON.stringify({
+    version: 1, asset: 'hero', dir: 'assets/characters/hero',
+    files: {
+      'base.png': sha256(Buffer.from('legacy base.png')),
+      'checks.json': sha256(Buffer.from(first)),
+      'hints.json': sha256(Buffer.from(second))
+    }
+  }))
+  expect((await diagnoseExportExclusions(game)).presets[0].candidates.map(file => file.path))
+    .toEqual([selected, checks, hints])
+  write('scripts/game.gd', 'func data(): return FileAccess.get_file_as_string("res://' + checks + '")')
+  expect((await diagnoseExportExclusions(game)).presets[0].candidates).toEqual([])
+})
+
+it.each(['res://' + selected, selected, '../04-touch/base.png', 'base.png'])(
+  'keeps a texture named in a runtime CSV field (%s)', async ref => {
+    write(presetFile, '[preset.0]\nname="Default"\nplatform="macOS"\n')
+    write('data/textures.csv', 'actor,texture\nhero,' + ref + '\n')
+    expect((await diagnoseExportExclusions(game)).presets[0].candidates.map(file => file.path)).toEqual([checks])
+  }
+)
+
 it('reports missing presets and refuses malformed filters', async () => {
   expect((await diagnoseExportExclusions(game)).presets).toEqual([])
   write(presetFile, '[preset.0]\nname="Default"\nplatform="macOS"\nexclude_filter=123\n')
