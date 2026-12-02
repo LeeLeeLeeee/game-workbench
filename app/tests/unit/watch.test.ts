@@ -44,6 +44,22 @@ afterEach(() => {
 })
 
 describe('watchers', () => {
+  it('keeps a first design markup save out of maker notifications even during startup', async () => {
+    syncWatchers([])
+    const asset = join(game, 'art/make/goblin')
+    const step = join(asset, '01-design')
+    mkdirSync(step, { recursive: true })
+    syncWatchers([{ id: 'g1', path: game, name: 'Game', godotPath: null }])
+    const draft = join(step, '.markup/drafts/id/rev-1')
+    mkdirSync(draft, { recursive: true })
+    writeFileSync(join(draft, 'markup.json'), '{}')
+    await new Promise(resolve => setTimeout(resolve, 1500))
+    expect(events).toEqual([])
+
+    writeFileSync(join(asset, 'status.json'), '{}')
+    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'maker' }]))
+  })
+
   it('reports path revisions as effects and keeps ordinary maker JSON in maker', async () => {
     const dir = join(game, 'art/make/.paths/crescent')
     mkdirSync(dir, { recursive: true })
@@ -174,12 +190,11 @@ describe('watchers', () => {
   }, 90_000)
 
   it('emits a maker change for art/make/<char>/status.json and ignores its pictures', async () => {
+    syncWatchers([])
     mkdirSync(join(game, 'art/make/goblin/01-design'), { recursive: true })
-    // Made while the first scan may still run: the watcher scans again and announces art/make once; then quiet.
-    await new Promise((r) => setTimeout(r, 1600))
-    events = []
+    syncWatchers([{ id: 'g1', path: game, name: 'Game', godotPath: null }])
     writeFileSync(join(game, 'art/make/goblin/01-design/design-v1.png'), 'x')
-    await settle()
+    await new Promise(resolve => setTimeout(resolve, 1500))
     expect(events).toEqual([])
     writeFileSync(join(game, 'art/make/goblin/status.json'), '{}')
     await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'maker' }]), { timeout: 3000 })

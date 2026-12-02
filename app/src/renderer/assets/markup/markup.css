@@ -1,0 +1,88 @@
+.markup-dialog {
+  width: min(52rem, 94vw);
+  max-height: 92vh;
+  overflow: auto;
+}
+
+.markup-scroll {
+  max-height: 48vh;
+  overflow: auto;
+  background: var(--surface, #272a2d);
+}
+
+.markup-canvas {
+  display: block;
+  height: auto;
+  image-rendering: pixelated;
+  user-select: none;
+}
+
+.markup-editable {
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.markup-shape {
+  fill: var(--mark-fill, #ff62997a);
+  fill-rule: evenodd;
+  stroke: var(--mark-color, #ff90bb);
+  stroke-width: 1px;
+  pointer-events: none;
+}
+
+[data-mark-tone="1"] { --mark-color: #76dcef; --mark-fill: #40bdd67a; }
+[data-mark-tone="2"] { --mark-color: #ffd680; --mark-fill: #eeb0397a; }
+[data-mark-tone="3"] { --mark-color: #b3e88c; --mark-fill: #89cd587a; }
+
+.markup-notes label > span {
+  border-left: 0.25em solid var(--mark-color, #ff90bb);
+  padding-left: 0.35em;
+}
+
+.markup-shape polyline {
+  fill: none;
+  stroke-linecap: square;
+  stroke-linejoin: round;
+}
+
+.markup-shape text {
+  fill: #fff;
+  stroke: #381b2b;
+  stroke-width: 0.12em;
+  paint-order: stroke;
+}
+
+.markup-tools, .markup-actions, .markup-notes li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.55rem 0;
+}
+
+.markup-dialog [aria-pressed="true"] {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+
+.markup-notes li > label, .markup-notes input {
+  flex: 1;
+}
+
+.markup-notes li > label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: min(16rem, 100%);
+}
+
+.markup-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.markup-compare figure {
+  min-width: 0;
+  margin: 0;
+}

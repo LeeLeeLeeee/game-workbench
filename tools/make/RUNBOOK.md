@@ -28,7 +28,7 @@ python3 tools/make/status.py prepare D
 
 - `stop`이 있으면 아무것도 하지 않고 그 문장을 사용자에게 그대로 전하고 끝냅니다(지문이 다르면 "앱에서 요청 다시 저장", 확인 대기, 실패, 모두 끝남, 더 이상 지원하지 않는 옛 `05-split` 요청).
 - `handled`: 이번에 처리한 결정. `confirm` → 그 단계 `done`. `pick` → 고른 후보가 결과가 되고 `done`. 픽셀 그림(02)이 실패한 뒤의 `pick`은 다른 후보(또는 같은 후보)로 다시 고른 것이며, 02부터 뒤 단계를 `_attempt-<n>/`에 보관하고 대기로 돌립니다. `redo`·`fix` → 그 단계 `pending`, `attempt + 1`, 이전 결과는 `<단계>/_attempt-<n>/`으로 옮김. 01–04의 `redo`는 뒤 단계도 초기화합니다. 05-joints의 `redo`·`fix`도 뒤의 06-parts를 함께 초기화하며, 06-parts를 다시 하면 06만 초기화합니다. 이미 대기 중인 뒤 단계의 시도 번호는 올리지 않습니다. `running`으로 남은 단계는 끊긴 것으로 보고 `pending`으로 되돌림. 단계별로 이어받는 파일은 각 단계 지침에 있습니다.
-- `next`: 할 단계. `guide`(오류 출력에도 `지침: …` 한 줄로 나옴)가 그 단계 지침 파일 `tools/make/steps/<단계>.md`입니다. `reasons`: 이 단계에 온 "다시 요청" 이유(이번 시도에 반영합니다). `fixes`는 이번 `prepare` 호출에서 새로 적용한 것 중 다음 단계의 좌표·칸 수정 요청만 담습니다. `prepare`가 이미 이어받은 파일에 적용했으므로 중복 추가하지 않습니다.
+- `next`: 할 단계. `guide`(오류 출력에도 `지침: …` 한 줄로 나옴)가 그 단계 지침 파일 `tools/make/steps/<단계>.md`입니다. `reasons`: 이 단계에 온 "다시 요청" 이유(이번 시도에 반영합니다). `fixes`는 이번 `prepare` 호출에서 새로 적용한 것 중 다음 단계의 좌표·칸 수정 요청만 담습니다. `prepare`가 이미 이어받은 파일에 적용했으므로 중복 추가하지 않습니다. `markup`은 01에서 표시대로 다시 요청할 때 보낸 판과 영역별 글입니다. [01 지침](steps/01-design.md#표시대로-다시-요청)의 원본·마스크 검사를 따릅니다.
 - 입력 확인: `finish`는 그 단계 입력 파일의 sha256을 `inputs`에 적습니다(02: 고른 디자인, 맵 02: 고른 디자인과 지형 분류에 쓴 타일셋 PNG, 03: `02-pixel/pixel.png`, 04: `03-clean/clean.png`, 05-joints: `04-touch/base.png`·`skeleton.json`, 06: 두 파일과 `05-joints/fit.json`, 아이템·프롭·재질·타일셋·벽 세트 05: `04-touch/base.png`, 일반 맵 05: `02-pixel/pixel.png`와 `02-pixel/terrain.json`, 배치에 쓴 타일셋·프롭의 설정·완성 상태·PNG·메타데이터). 확정 뒤 `04-touch/base.aseprite`가 바뀌어도 05·06의 입력이 바뀐 것으로 봅니다. 끝났거나 확인 대기인 단계의 입력이 그 뒤에 바뀌면 `prepare`가 멈추고 그 단계에 `inputs` 검사(안 맞음)를 남깁니다. 그 문장을 그대로 전합니다. 확정 결정을 처리할 때도 입력을 다시 검사합니다.
 
 `next` 단계를 그 단계 지침대로 하고, 다시 `prepare`를 부릅니다. `stop`이 나올 때까지 반복합니다.
@@ -63,7 +63,7 @@ python3 tools/make/aseprite_io.py check D
 
 ## 4. 그림 생성 기록
 
-01 디자인의 생성(파생 후보 포함)은 Claude Code와 Codex 모두 같은 프롬프트·참조·PNG·기록을 남깁니다. 06 부위의 가려진 곳 그리기(`06-parts/draw/<부위>-v<n>`)도 같은 기록을 남기며, 붙일 그림과 순서는 `steps/06-parts.md`를 따릅니다. 어떤 참조를 어떤 순서로 붙이고 어떤 배경을 요청하는지는 `steps/01-design.md`의 참조 표를 따릅니다.
+01 디자인의 생성(파생 후보 포함)은 Claude Code와 Codex 모두 같은 프롬프트·참조·PNG·기록을 남깁니다. 06 부위의 가려진 곳 그리기(`06-parts/draw/<부위>-v<n>`)도 같은 기록을 남기며, 붙일 그림과 순서는 `steps/06-parts.md`를 따릅니다. 어떤 참조를 어떤 순서로 붙이고 어떤 배경을 요청하는지는 `steps/01-design.md`의 참조 표를 따릅니다. 표시대로 다시 요청했다면 [01의 별도 지침](steps/01-design.md#표시대로-다시-요청)대로 `markup-ref`를 확인하고 `sheet-v1`을 생성합니다.
 
 - **Claude Code:** `tools/make/gen.sh D design-v<n> [추가 참조 PNG …]`을 **메인 세션에서만** 부릅니다. 하위 에이전트에서 부르지 않습니다(권한 분류기에 막힘). `gen.sh`가 아래 기록을 씁니다.
 - **Codex:** `gen.sh`로 다른 Codex를 다시 실행하지 않고 자신의 내장 `image_gen`을 직접 씁니다.

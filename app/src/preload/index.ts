@@ -136,7 +136,11 @@ const maker: MakerApi = {
   makerSearchRegistration: invoke('makerSearchRegistration'),
   makerLinkRegistration: invoke('makerLinkRegistration'),
   makerCreateAlternative: invoke('makerCreateAlternative'),
-  makerCreateDefaultPalette: invoke('makerCreateDefaultPalette')
+  makerCreateDefaultPalette: invoke('makerCreateDefaultPalette'),
+  makerOpenDesignMarkup: invoke('makerOpenDesignMarkup'),
+  makerSaveDesignMarkup: invoke('makerSaveDesignMarkup'),
+  makerRedoDesignMarkup: invoke('makerRedoDesignMarkup'),
+  makerCompareDesignMarkup: invoke('makerCompareDesignMarkup')
 }
 
 const gym: GymApi = {

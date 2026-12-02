@@ -1,5 +1,5 @@
 import { watch, type FSWatcher } from 'chokidar'
-import { readdirSync, statSync, type Stats } from 'node:fs'
+import { readdirSync, statSync, type Dirent, type Stats } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { ASSET_EFFECTS_FILE } from '../shared/assetEffects'
 import { EVENTS } from '../shared/ipc'
@@ -93,7 +93,12 @@ function schedule(gameId: string, scope: Target['scope'], onFire: () => void): v
 }
 
 /** Every watched folder with its mtime, walking only what `ignored` keeps. */
-function folders(tops: readonly string[], ignored: (path: string) => boolean, onFile?: (path: string) => void): Map<string, number> {
+function folders(
+  tops: readonly string[],
+  ignored: (path: string) => boolean,
+  onFile?: (path: string) => void,
+  onDirectory?: (dir: string, entries: Dirent[]) => void
+): Map<string, number> {
   const found = new Map<string, number>()
   const walk = (dir: string): void => {
     if (found.has(dir) || ignored(dir)) return
@@ -104,6 +109,7 @@ function folders(tops: readonly string[], ignored: (path: string) => boolean, on
     } catch {
       return
     }
+    onDirectory?.(dir, entries)
     for (const entry of entries) {
       if (entry.isDirectory()) walk(join(dir, entry.name))
       else if (onFile && entry.isFile()) onFile(join(dir, entry.name))
@@ -149,7 +155,7 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   const ignoredFile = (path: string): boolean =>
     path.endsWith('.import') || (isInside(path, make) && !path.endsWith('.json'))
   const ignored = (path: string, stats?: Stats): boolean =>
-    path === bridge || isInside(path, bridge) ||
+    path === bridge || isInside(path, bridge) || (isInside(path, make) && /(?:^|[\\/])\.markup(?:[\\/]|$)/.test(path)) ||
     (stats?.isFile() === true && ignoredFile(path)) ||
     (path !== root && !list.some((t) => path === t.path || isInside(t.path, path) || isInside(path, t.path)))
   const outside = list.filter((t) => !isInside(t.path, root)).map((t) => t.path)
@@ -159,11 +165,24 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   // whole milliseconds against fractional mtimes reported untouched folders).
   // In-place writes can leave the containing folder's mtime unchanged.
   const initialFiles = new Map<string, string>()
+  const designEntriesBefore = new Map<string, string>()
+  // Creating .markup also changes its parent's mtime. Compare the watched entries in that parent during startup.
+  const rememberDesignEntries = (snapshot: Map<string, string>) => (dir: string, entries: Dirent[]): void => {
+    if (basename(dir) !== '01-design' || dirname(dirname(dir)) !== make) return
+    const watchedEntries = entries.flatMap(entry => {
+      const path = join(dir, entry.name)
+      if (ignored(path)) return []
+      if (entry.isDirectory()) return [entry.name]
+      if (ignoredFile(path)) return []
+      return [JSON.stringify([entry.name, fileStamp(path)])]
+    })
+    snapshot.set(dir, JSON.stringify(watchedEntries.sort()))
+  }
   const before = folders(scanRoots, ignored, (file) => {
     if (ignored(file) || ignoredFile(file) || scopeOf(file, list) === null) return
     const stamp = fileStamp(file)
     if (stamp !== null) initialFiles.set(file, stamp)
-  })
+  }, rememberDesignEntries(designEntriesBefore))
   // Folders whose change this watcher reported itself, with the mtime it saw then: not announced again by a rescan.
   const seen = new Map<string, number>()
   const seenFiles = new Map<string, string | null>()
@@ -220,7 +239,11 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   const rescanIfChanged = (last: boolean): void => {
     if (last) checking = false
     if (watches.get(game.id)?.watcher !== watcher || Date.now() - firstArmed >= RESCAN_WINDOW_MS) return
-    const changed = [...folders(scanRoots, ignored)].filter(([dir, mtime]) => before.get(dir) !== mtime && seen.get(dir) !== mtime).map(([dir]) => dir)
+    const designEntriesNow = new Map<string, string>()
+    const changed = [...folders(scanRoots, ignored, undefined, rememberDesignEntries(designEntriesNow))]
+      .filter(([dir, mtime]) => before.get(dir) !== mtime && seen.get(dir) !== mtime &&
+        (!designEntriesBefore.has(dir) || designEntriesBefore.get(dir) !== designEntriesNow.get(dir)))
+      .map(([dir]) => dir)
     if (changed.length === 0) return
     // Every part that changed is told (gym and art/make together, not only the first found).
     for (const scope of new Set(changed.map((dir) => scopeOf(dir, list)))) if (scope !== null) schedule(game.id, scope, () => undefined)

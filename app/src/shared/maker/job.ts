@@ -1,3 +1,4 @@
+import type { MarkupRef } from '../markup'
 // MakeJob aggregate = status.json (agent) + decisions.json (app) read together (architecture §1-4, §4-3).
 // The app only ever appends a decision; every rule about when it may is here.
 import { isFixEdits } from './files'
@@ -232,14 +233,17 @@ export function canRetryTouch(step?: Pick<JobStep, 'id' | 'state' | 'cause'> | n
   return step?.id === '04-touch' && step.state === 'failed' && step.cause === 'tool'
 }
 
-export function requestRedo(job: MakeJob, step: StepId, reason: string, at: string, discardPlacement = false): Result<DecisionsFile> {
+export function requestRedo(job: MakeJob, step: StepId, reason: string, at: string, discardPlacement = false, markup?: MarkupRef): Result<DecisionsFile> {
+  if (markup && (step !== '01-design' || job.steps.find(s => s.id === step)?.attempt !== markup.attempt)) {
+    return fail([{ field: 'markup', message: '그림이 바뀌었습니다. 새 원본에서 다시 표시하세요.' }])
+  }
   const resumeTouch = canRetryTouch(job.steps.find((s) => s.id === step))
   const trimmed = reason.trim() || (resumeTouch ? TOUCH_RETRY_LABEL : '')
   if (trimmed.length === 0) return fail([{ field: 'reason', message: '다시 할 이유를 적습니다.' }])
   if (discardPlacement && (job.kind !== 'map' || !job.steps.some((s) => s.id === '05-map' && s.placementRecovery?.step === step))) {
     return fail([{ field: 'step', message: '복구할 배치 다시 요청이 없습니다.' }])
   }
-  return decide(job, step, 'redo', { reason: trimmed, choice: null, at, ...(discardPlacement && { discardPlacement }), ...(resumeTouch && { resumeTouch }) })
+  return decide(job, step, 'redo', { reason: trimmed, choice: null, at, ...(discardPlacement && { discardPlacement }), ...(resumeTouch && { resumeTouch }), ...(markup && { markup }) })
 }
 
 /**

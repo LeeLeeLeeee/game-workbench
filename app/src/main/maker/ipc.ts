@@ -14,6 +14,7 @@ import { EVENTS } from '../../shared/ipc'
 import { getGame } from '../config'
 import { readSettings } from '../workbench'
 import { handle, type MainContext } from '../context'
+import { compareDesignMarkup, openDesignMarkup, redoDesignMarkup, saveDesignMarkup } from './designMarkup'
 import { makeRunCommands } from './commands'
 import { createDefaultPalette, importPaletteFile, readPaletteFile } from './palette'
 import { roomReadOnlyReason } from './roomEditor'
@@ -458,4 +459,10 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const picked = result.canceled ? undefined : result.filePaths[0]
     return picked === undefined ? null : importPaletteFile(game, picked, forGame)
   })
+  handle('makerOpenDesignMarkup', (gameId, char, file) => openDesignMarkup(getGame(gameId).path, char, file, now()))
+  handle('makerSaveDesignMarkup', (gameId, char, file, base, marks) =>
+    saveDesignMarkup(getGame(gameId).path, char, file, base, marks, now()))
+  handle('makerRedoDesignMarkup', (gameId, char, file, ref) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ??
+    thenAgent(gameId, char, redoDesignMarkup(getGame(gameId).path, char, file, ref, now())))
+  handle('makerCompareDesignMarkup', (gameId, char, file) => compareDesignMarkup(getGame(gameId).path, char, file, now()))
 }

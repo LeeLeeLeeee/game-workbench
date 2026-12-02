@@ -1,3 +1,5 @@
+import type { Result } from '../maker/result'
+import type { MarkupBase, DesignMarkupComparison, DesignMarkupView, MarkupMark, MarkupRef } from '../markup'
 import type { PathDraft, PathListing, PathPlacement, PathRef, PathResult, PathSnapshot, SkillPathLinkEdit, SkillPathLinkEntry } from '../paths'
 import type { AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget } from '../agents'
 import type { AnimationCreateRequest, AnimationResult, AnimationRetryOptions, AnimationReviewReference, AnimationView } from '../animation'
@@ -358,6 +360,10 @@ export interface MakerApi {
   makerSearchRegistration(gameId: string, char: string, action: import('./maker').RegistrationSearchAction): Promise<import('./maker').RegistrationSearchResult>
   makerLinkRegistration(gameId: string, char: string, approval: string): Promise<ActionResult>
   makerCreateAlternative(gameId: string, source: string, char: string, start: SpecStart, options?: SpecOptions): Promise<MakerActionResult>
+  makerOpenDesignMarkup(gameId: string, char: string, file: string): Promise<Result<DesignMarkupView>>
+  makerSaveDesignMarkup(gameId: string, char: string, file: string, base: MarkupBase, marks: MarkupMark[]): Promise<Result<MarkupRef>>
+  makerRedoDesignMarkup(gameId: string, char: string, file: string, ref: MarkupRef): Promise<MakerActionResult>
+  makerCompareDesignMarkup(gameId: string, char: string, file: string): Promise<Result<DesignMarkupComparison>>
 }
 
 export interface AssetsApi {

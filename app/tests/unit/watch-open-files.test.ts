@@ -83,8 +83,9 @@ it('watches only the files whose change is used: .json in art/make, request.json
   game = realpathSync(mkdtempSync(join(tmpdir(), 'wb-open-files-')))
   const part = join(game, 'art/make/spider/06-parts')
   const job = join(game, 'art/make/.aseprite-bridge/job-1')
-  for (const dir of [part, job, join(game, 'assets/characters/spider'), join(game, 'gym')]) mkdirSync(dir, { recursive: true })
-  for (const file of [join(part, 'look.png'), join(part, 'status.json'), join(job, 'request.json'), join(job, 'frame-0.png'),
+  const markup = join(game, 'art/make/spider/01-design/.markup/drafts/rev-1')
+  for (const dir of [part, job, markup, join(game, 'assets/characters/spider'), join(game, 'gym')]) mkdirSync(dir, { recursive: true })
+  for (const file of [join(part, 'look.png'), join(part, 'status.json'), join(markup, 'markup.json'), join(job, 'request.json'), join(job, 'frame-0.png'),
     join(game, 'assets/characters/spider/walk.png')]) writeFileSync(file, '{}')
   writeSettings(game, { characterDir: 'assets/characters', palette: null, defaultFps: null })
   configureAsepriteBridge(game)
@@ -104,6 +105,8 @@ it('watches only the files whose change is used: .json in art/make, request.json
   expect(main(join(part, 'look.png'))).toBe(true)
   expect(main(join(part, 'status.json'))).toBe(false)
   expect(main(part)).toBe(false)
+  expect(main(join(game, 'art/make/spider/01-design/.markup'))).toBe(true)
+  expect(main(join(markup, 'markup.json'))).toBe(true)
   expect(main(join(game, 'assets/characters/spider/walk.png'))).toBe(false)
   expect(bridge(join(job, 'frame-0.png'))).toBe(true)
   expect(bridge(join(job, 'request.json'))).toBe(false)

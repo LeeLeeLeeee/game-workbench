@@ -1,3 +1,4 @@
+import { isMarkupRef, type MarkupRef } from '../markup'
 import { isWallSettings, type WallSettings } from './wall'
 // File contract under <game>/art/make/ (architecture §4). Each file has one writer; the agent's tools read the same
 // shapes (fixtures in tests/unit/fixtures/maker). parse* take what JSON.parse returned and give the shape or Problems.
@@ -243,6 +244,7 @@ export interface Decision {
   skeletonChange?: { specSha256: string }
   discardPlacement?: boolean
   resumeTouch?: boolean
+  markup?: MarkupRef
 }
 
 /** decisions.json — app only, append only. */
@@ -553,9 +555,10 @@ const isDecision: Guard<Decision> = (v): v is Decision => {
     reason: nullable(isStr), choice: nullable(isStr), at: isStr,
     edits: optional((edits): edits is FixEdits => isRecord(v) && isStepId(v.step) && isFixEdits(v.step, edits)),
     skeletonChange: optional(shape<NonNullable<Decision['skeletonChange']>>({ specSha256: isStr })),
-    discardPlacement: optional(isBool), resumeTouch: optional(isBool)
+    discardPlacement: optional(isBool), resumeTouch: optional(isBool), markup: optional(isMarkupRef)
   })(v)) return false
   if ((v.skeletonChange !== undefined || v.discardPlacement !== undefined) && v.kind !== 'redo') return false
+  if (v.markup !== undefined && (v.kind !== 'redo' || v.step !== '01-design' || v.skeletonChange !== undefined)) return false
   if (v.resumeTouch !== undefined && (v.kind !== 'redo' || v.step !== '04-touch')) return false
   return v.kind === 'fix' ? isFixEdits(v.step, v.edits) && v.choice === null : v.edits === undefined
 }
