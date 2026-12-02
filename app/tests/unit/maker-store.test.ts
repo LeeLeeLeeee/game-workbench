@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
 import { getMake, previewRequests, saveOptions, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
 import { readSettings, writeSettings } from '../../src/main/workbench'
-import { emptyDecisions, sketchPath, type CharacterSpecFile } from '../../src/shared/maker/files'
+import { emptyDecisions, sketchPath, type CharacterSpecFile, type StatusFile } from '../../src/shared/maker/files'
 import { appendDecision } from '../../src/shared/maker/job'
 import { sideOf } from '../../src/shared/maker/spec'
 import { referencePixels } from '../../src/shared/maker/stickFigure'
@@ -91,6 +91,32 @@ describe('file MakeStore', () => {
     store.writeSpec(CHAR, spec)
     copyFileSync(join(FIXTURE, 'status.01-pick.json'), join(dir(), 'status.json'))
     expect(saveOptions(store, CHAR, { sketch: null }).ok).toBe(false)
+  })
+
+  it('shows only the verified, published sketch beside the 04 result', () => {
+    const now = '2026-11-03T06:00:00.000Z'
+    const spec = fixture<CharacterSpecFile>('spec.json')
+    spec.criteria.palette.file = null
+    store.writeSpec(CHAR, spec)
+    const png = new PNG({ width: 1, height: 1 })
+    png.data.set([22, 50, 91, 255])
+    const bytes = PNG.sync.write(png)
+    const image = 'data:image/png;base64,' + bytes.toString('base64')
+    expect(saveOptions(store, CHAR, { sketch: image }).ok).toBe(true)
+    expect(sendToAgent(store, CHAR, now).ok).toBe(true)
+    expect(getMake(store, CHAR, now)?.touchReview).toBeNull()
+
+    rmSync(join(dir(), '.sketch'), { recursive: true })
+    const status = fixture<StatusFile>('status.gate1.json')
+    status.manifestSha256 = createHash('sha256').update(readFileSync(join(dir(), 'requests/manifest.json'))).digest('hex')
+    writeFileSync(join(dir(), 'status.json'), JSON.stringify(status))
+    expect(getMake(store, CHAR, now)?.touchReview?.sketchImage).toBe(image)
+
+    const snapshot = join(dir(), 'sketch-ref.png')
+    writeFileSync(snapshot, 'changed')
+    expect(getMake(store, CHAR, now)?.touchReview).not.toHaveProperty('sketchImage')
+    rmSync(snapshot)
+    expect(getMake(store, CHAR, now)?.touchReview).not.toHaveProperty('sketchImage')
   })
 
   it('reads JSON only within the real character folder, including symlink checks', () => {

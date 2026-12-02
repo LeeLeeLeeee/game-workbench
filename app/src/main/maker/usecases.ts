@@ -651,6 +651,7 @@ export function getMake(store: MakeViewStore, char: string, now: string): Omit<M
   let fileProblem: string | null = null
   let stale = false
   let camera: CameraView = 'side'
+  let sketchHash: string | undefined
   try {
     job = readProgress(store, char, now)
     const manifest = store.readManifest(char)
@@ -661,6 +662,7 @@ export function getMake(store: MakeViewStore, char: string, now: string): Omit<M
     const hint = cameraChanged ? '시점이 바뀌었습니다. 요청을 다시 저장하세요.'
       : tileChanged ? '한 칸 크기가 바뀌었습니다. 요청을 다시 저장하세요.' : specFacts(spec).staleHint
     if (stale) job = { ...job, hint }
+    if (job.started && isCharacterSpec(spec)) sketchHash = manifest?.sketchRefSha256
   } catch (e) {
     fileProblem = messageOf(e)
     job = Job.mergeJob(null, null, emptyDecisions(char), now, spec)
@@ -684,7 +686,7 @@ export function getMake(store: MakeViewStore, char: string, now: string): Omit<M
     diagnoses: stepDiagnoses(store, char, job),
     pixelDesign: (pixel?.state === 'needs_review' || pixel?.state === 'done') && singlePixelArt(job.kind)
       ? comparisonDesign(job, (dir) => assetFiles(store, char, dir)) : null,
-    touchReview: touchReview(store, char, spec, job)
+    touchReview: touchReview(store, char, spec, job, sketchHash)
   }
 }
 
@@ -806,7 +808,8 @@ function comparisonDesign(job: Job.MakeJob, files: (dir: string) => string[]): s
  * 픽셀 그림 확정's comparison once 04 has a result: the picked design (its sheet's main sprite when there is one), 02, 04
  * and 04's review pictures, the hand-changed cells and what must survive.
  */
-function touchReview(store: Pick<MakeAssetRepo, 'listFiles' | 'readJson'>, char: string, spec: SpecFile, job: Job.MakeJob): TouchReview | null {
+function touchReview(store: Pick<MakeAssetRepo, 'listFiles' | 'readJson'> & Pick<MakeMediaPort, 'readSketch'>,
+  char: string, spec: SpecFile, job: Job.MakeJob, sketchHash: string | undefined): TouchReview | null {
   const touch = job.steps.find((s) => s.id === '04-touch')
   if (touch === undefined || touch.state === 'pending' || touch.state === 'running') return null
   const files = (dir: string): string[] => assetFiles(store, char, dir)
@@ -825,8 +828,10 @@ function touchReview(store: Pick<MakeAssetRepo, 'listFiles' | 'readJson'>, char:
   const resample = readJson(store, char, '02-pixel/resample.json')
   const pixelHeight = isRecord(resample) && typeof resample.actualHeight === 'number' && resample.actualHeight > 0 ? resample.actualHeight : undefined
   const review = isRecord(resample) && Array.isArray(resample.mustReview) ? resample.mustReview.filter((x): x is string => typeof x === 'string' && x.trim() !== '') : []
+  const sketch = verifiedSketch(store, char, sketchHash, true)
   return {
     design: comparisonDesign(job, files),
+    ...(sketch === null ? {} : { sketchImage: sketchDataUrl(sketch) }),
     pixel: has('02-pixel/pixel.png'),
     ...(pixelHeight === undefined ? {} : { pixelHeight }),
     base: has('04-touch/base.png'),
