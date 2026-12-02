@@ -1,10 +1,10 @@
 # D1. 등록 에셋의 파일 소유권
 
-기준은 Workbench `main`의 `755ecff`와 2026-11-27의 `ink-archive`, `ember-miner` 등록본이다. 두 게임과 재현 코드, 리뷰가 남긴 PCK를 읽기 전용으로 대조했다. 아래의 v2 동작과 통과 조건은 구현할 설계다.
+1–4절은 Wave 14를 합친 Workbench `main`의 `0d52ac32`를 기준으로 한다. 5절부터는 T2에서 두 게임의 등록본과 PCK를 읽기 전용으로 조사한 결과와 당시의 구현 계획이다.
 
 ## 1. 결론
 
-**Workbench는 등록 대상을 확인한 뒤, 자신이 설치하거나 근거를 확인해 인수한 파일만 관리한다. 교체하려면 게임 파일의 현재 SHA-256이 마지막 설치값과 같아야 한다.** 파일을 게임에서 회수하려면 완전한 새 결과에서 그 파일이 의도적으로 빠졌고 기존 사용처도 보호된다는 근거가 더 필요하다. 이 규칙을 최초 등록, 재등록, ‘할 일’에 함께 적용한다. 그러면 정적 에셋의 루트 그림이 낡은 채 반영 완료로 표시되는 문제를 풀면서, 게임에서 손질한 Aseprite 파일과 기존 동작, Godot이 다시 쓴 `.import`를 보존할 수 있다. [현재 등록 코드](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/transfer.ts:113) · [등록 소유권 후속 과제](/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/followups.md:5)
+**Workbench는 등록 대상을 확인하고 자신이 설치했거나 근거를 확인해 인수한 파일을 관리한다.** 게임 파일이 마지막 설치값과 같으면 현재 확정한 제작본으로 갱신할 수 있다. 게임에서 손질한 파일의 교체나 새 출력에서 빠진 방 그림의 회수는 화면에 표시된 경로와 동작을 승인받은 뒤에만 진행한다. 등록기는 기존 동작의 그림과 짝 그림, Godot이 다시 쓴 `.import`를 보호한다. [등록 진입점](../../../app/src/main/assets/transfer.ts)
 
 ## 2. 무엇을 어디에 넣는가
 
@@ -18,20 +18,23 @@
 | 부위 있는 캐릭터 `06-parts` | `06-parts/recompose.png` → `기준그림.png`<br>`06-parts/rig.json`, `06-parts/parts/<부위>.json`, `06-parts/layers/<부위>.png`, `06-parts/<이름>.aseprite` → 각각 같은 경로 | 확정 기준 그림, 리그, 현재 슬롯의 부위와 레이어, 편집본 | 단계 안의 중복 `recompose.png`, `draw/`, `look/`, `edits.json`, `look.json`, `look-accepted.json`, 검토 그림 |
 | 아이템 `05-item` | 루트 `<이름>.png`, `item.json`, `<이름>.aseprite` → 게임 루트의 같은 파일명 | 완성 그림, 아이템 정보, 편집본 | 단계 검사 기록 |
 | 소품 `05-prop` | 루트 `<이름>.png`, `prop.json`, `<이름>.aseprite` → 게임 루트의 같은 파일명 | 완성 그림, 기준점·충돌 정보, 편집본 | 단계 검사 기록 |
-| 재질 `05-material` | 루트 `tiles.png`, `material.json` → 게임 루트의 같은 파일명 | 완성 타일, 재질 정보 | `05-material/tiles.png`, 검사 기록, 지난 시도 |
-| 타일셋 `05-tileset` | 루트 `tiles.png`, `lower.png`, `tileset.json`, `tiles.aseprite` → 게임 루트의 같은 파일명 | 완성 타일과 하단 그림, 타일셋 정보, 편집본 | `05-tileset/tiles.png`, `05-tileset/lower.png`, `harmonize.json`, `_stale-0054/` |
-| 맵 `05-map` | 루트 `map.json`, `map-ground.png`, `map-preview.png` → 게임 루트의 같은 파일명 | 배치 결과, 바닥 그림, 맵 미리보기 | `05-map/placement.json`, 검사 기록. 타일셋은 원래 에셋이 관리하고 `generated/rooms/`의 확인 장면은 Godot 애드온이 관리한다. |
+| 재질 `05-material` | 루트 `tiles.png`, `material.json` → 게임 루트의 같은 파일명 | 완성 타일, 재질 정보 | `05-material/review/`의 검토 그림, 단계 안의 중복 타일, 검사 기록, 지난 시도 |
+| 타일셋 `05-tileset` | 루트 `tiles.png`, `lower.png`, `tileset.json`, `tiles.aseprite`와 변형 타일이 있을 때 `variants.png` → 게임 루트의 같은 파일명 | 완성 타일과 하단 그림, 타일셋 정보, 편집본 | `05-tileset/tiles.png`, `05-tileset/lower.png`, `harmonize.json`, `_stale-0054/` |
+| 벽 세트 `05-wall` | 루트 `walls.png`, `walls-low.png`, `wall.json` → 게임 루트의 같은 파일명 | 높은 벽과 낮은 벽의 그림, 벽 세트 정보 | 제작용 `walls.aseprite`, 이음 검토 그림, 검사 기록 |
+| 맵 `05-map` | 루트 `map.json`, `map-preview.png`, v2·v3의 `map-ground.png` → 게임 루트의 같은 파일명<br>`05-map/pictures/<파일>.png` → `pictures/<파일>.png` | 배치 결과, 미리보기, 바닥 그림, v2·v3의 맵이 참조하는 방 그림 | `05-map/placement.json`, 검사 기록, 확인용 Godot 장면 |
 
 표의 파일과 확정 상태를 함께 검사한다. 필요한 파일이 빠졌거나 마지막 단계의 `outputs`가 비었으면 불완전한 결과로 멈춘다. 반대로 `outputs`에 이름이 실렸다는 이유만으로 검토 그림을 설치하지 않는다. `04-touch/base.aseprite`처럼 앱이 경로를 정해 여는 필수 편집본은 출력 목록에 따로 적히지 않아도 검사한다. `06-parts`의 `<부위>`는 `rig.json`의 `slots[].part`에서 구한다. `null` 슬롯에는 부위 파일이 필요하지 않다. [기준 그림 복사](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/transfer.ts:209) · [등록 편집본을 여는 경로](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/aseprite.ts:44) · [슬롯 검증](/Users/iyeonghyeon/agent-lab/game-workbench/tools/make/rig2d.py:63) · [정적 에셋의 사용처](/Users/iyeonghyeon/agent-lab/game-workbench/docs/asset-layout.md:49)
 
-**참조 파일은 실제로 사용하는 경로를 보존한다.** `asset.json`의 `keyPoses.file`이 `references/walk/front.png`나 `references/_stale-walk.png`를 가리키면 그 상대 경로가 계약에 추가된다. 슬롯 이름이 `patches`면 `06-parts/parts/patches.json`도 실제 부위다. `05-material/_attempt-guide.png` 같은 추가 그림은 확정된 배포용 참조로 용도가 명시되면 그 경로로 설치하고 해시를 남긴다. 기존 완료 목록만으로 검토 그림과 구별할 수 없으면 미리보기에서 용도를 확인한다. 디렉터리 이름이나 파일명 접두어로 용도를 추정하지 않는다. [핵심 자세의 경로 계약](/Users/iyeonghyeon/agent-lab/game-workbench/docs/asset-layout.md:31) · [이름 때문에 손수정을 잃은 재현](/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/reviews/T2-last-astra.md:11)
+방 편집기의 **Godot 장면 만들기**는 `generated/rooms/<이름>/<번호>/room.tscn`에 확인용 장면을 쓴다. 맵 등록은 위 표의 파일을 설치한다. 맵이 참조하는 타일셋과 벽 세트는 각 에셋의 등록 폴더에서 관리한다. [방 편집기의 장면 생성](../../../app/src/main/maker/roomEditor.ts) · [출력 계약](../../../app/src/main/assets/registrationOutput.ts)
+
+**참조 파일은 실제로 사용하는 경로를 보존한다.** `asset.json`의 `keyPoses.file`이 `references/walk/front.png`를 가리키면 그 상대 경로를 검증한다. 슬롯 이름이 `patches`면 `06-parts/parts/patches.json`도 실제 부위다. 게임 동작의 `<동작>.png`, `<동작>_n.png`, `<동작>_albedo.png`는 첫 등록, 이전, 재설치, 재등록에서 보호한다. 선택 자세가 그 자리를 차지하면 비어 있는 `references/` 경로를 안내한다. 제작 화면에서는 `05-material/review/`의 검토 그림과 옛 완료 목록의 검토 그림을 열 수 있다. 옛 완료 목록에 용도를 확인할 수 없는 추가 PNG가 있으면 제작 결과를 다시 확정하도록 안내한다. [핵심 자세의 경로 계약](../../asset-layout.md) · [등록 경로 검사](../../../app/src/main/assets/staticRegistration.ts)
 
 ### 2.2. 최초 등록과 재등록의 권한
 
 | 게임 쪽 파일 | 최초 등록 | 재등록 |
 |---|---|---|
-| 계약에 들어 있는 완성본·편집본·참조 | 새 에셋 경로에 설치하고 목적지별 해시를 기록한다. | 마지막 설치값과 같을 때만 교체한다. 관리 파일이 사라졌으면 `누락`으로 표시하고, 사용자가 복구를 선택하면 빈 경로만 채운다. |
-| 등록 후 게임에서 손질한 파일 | 기존 동명 에셋은 먼저 연결 근거를 확인한다. | 게임본과 제작본을 모두 남긴다. 해당 경로를 바꾸거나 회수해야 하면 쓰기 전에 충돌을 표시한다. 무관한 손질은 그대로 두고 그 파일의 마지막 설치값도 유지한다. |
+| 계약에 들어 있는 완성본·편집본·참조 | 새 에셋 경로에 설치하고 목적지별 해시를 기록한다. | 게임 파일이 마지막 설치값과 같으면 새 출력으로 갱신한다. 관리 파일이 사라졌으면 `누락`으로 표시하고, 복구할 때는 비어 있는 경로만 채운다. |
+| 등록 후 게임에서 손질한 파일 | 동명 에셋이 이미 있으면 등록 기록과 표식을 확인한다. | 화면에서 해당 경로의 유지 또는 교체를 고른다. 유지한 경로는 양쪽 해시를 기록한다. 나중에 제작 출력에서 빠진 유지 편집본은 게임에 남기고 등록 관리만 끝낸다. |
 | 사용자 파일·출처 불명 파일 | 이미 있는 폴더를 이름이나 그림만 보고 인수하지 않는다. | 예정 경로 밖이면 보존한다. **새 결과가 그 경로를 요구하면 내용이 같아도 충돌**이다. 자동 인수는 3.2절의 검증된 v1 이전에만 허용한다. |
 | Godot의 일반 `*.import` 파일 | 복사와 해시 기록에서 제외한다. | 변경·누락을 등록 차이로 세지 않는다. PNG를 옮겨도 옆의 `.png.import`는 제자리에 둔다. 짝이 없어진 `.import`도 재등록기가 정리하지 않는다. `portraits.import/`처럼 이름이 같은 디렉터리의 내용은 정상적으로 검사한다. |
 | 제작 기록·중간본·옛 등록이 남긴 중복 파일 | 제작 폴더에 둔다. | 게임에 이미 있는 `checks.json`, `_stale-0054/`, 중복 기준 그림 등은 현재 바이트 그대로 둔다. 옛 해시가 있다는 사실만으로 회수하지 않는다. |
@@ -48,15 +51,18 @@
 |---|---|
 | 제작 폴더 `art/make/<이름>/registered-v2.json` | `version: 2`, `outputContractVersion: 1`, 제작 에셋의 지속 ID `sourceId`, 해당 게임 등록의 `registrationId`, `asset`, `kind`, 게임 기준 상대 경로 `dir`, 최초·최근 완료 시각, 마지막 성공 세대 `revision`과 `transactionId` |
 | 같은 기록의 `files` | 키는 **게임 에셋 폴더 기준 상대 경로**다. 값은 마지막 설치 또는 인수 시점의 `sha256`, 역할, 작성 기능, 제작 쪽 상대 경로나 생성 근거, 설치·인수 구분, 활성 또는 기존 참조용 상태다. 예를 들어 `기준그림.png`의 출처는 `04-touch/base.png`다. |
+| 같은 기록의 `retainedFileHashes` | 게임 파일 유지가 승인된 경로의 제작 쪽(`maker`)과 게임 쪽(`game`) SHA-256을 쌍으로 남긴다. |
 | 같은 기록의 `asset.json` 관리 필드 | 동작 이름, 필드 경로, 마지막 값과 자동 판정 근거를 남긴다. 파일 전체에 대한 영구 소유권 해시는 두지 않는다. |
 | 게임 에셋 폴더의 `.workbench-registration` | **확장자 없는 파일**에 표식 형식 버전, `sourceId`, `registrationId`를 JSON으로 쓴다. 에셋 폴더를 옮기면 표식도 따라간다. 기존 동명 파일이나 다른 ID가 있으면 덮지 않는다. |
 | 제작 폴더의 기존 `registered.json` | v1 원본이다. 새 앱은 이전 과정에서도 이 파일을 고치지 않는다. 신규 v2 등록에는 호환용 가짜 v1을 만들지 않는다. |
 
-새 앱은 **미완료 작업 → v2 기록과 게임 표식 → v1** 순서로 확인한다. v2 기록 손상, 알 수 없는 버전, 짝이 없는 표식, ID 불일치는 `복구 필요` 또는 `연결 확인`이다. 이 상태에서 v1 폴더 교체로 내려가면 안 된다. 신규 v2만 있는 에셋도 동작 제작에서 제작 명세를 찾고, 효과 재료 생성에서 등록 폴더를 보호해야 한다. `made_spec`의 `*/registered.json` 검색과 `protectRegisteredAssets`의 v1 존재 검사를 함께 갱신한다. 기존 v1 전용 에셋의 조회도 유지한다. [동작 제작의 등록 기록 검색](/Users/iyeonghyeon/agent-lab/game-workbench/tools/animate/clip_pkg/request.py:73) · [효과 재료의 등록 폴더 보호](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/effectMaterial.ts:94)
+앱은 **미완료 작업 → v2 기록과 게임 표식 → v1** 순서로 확인한다. v2 기록이 손상됐거나 버전을 모르거나 표식이 기록과 맞지 않으면 복구 또는 연결 확인이 필요하다. Python 동작 도구도 미완료 작업을 확인하고 v2 기록과 표식으로 제작 명세를 찾는다. v2 기록과 표식이 모두 없는 기존 에셋은 v1으로 조회할 수 있다. 이펙트 재질의 쓰기 보호는 이동 후 연결을 승인한 v2의 `dir`을 사용한다. [동작 제작의 등록 기록 검색](../../../tools/animate/clip_pkg/request.py) · [이펙트 재질의 등록 폴더 보호](../../../app/src/main/assets/effectMaterial.ts)
 
-**파일명을 분리하는 이유는 실제로 구버전이 같은 게임을 열기 때문이다.** 현재 코드는 `registered.json`의 버전을 확인하지 않는다. 재현의 세 에셋을 대조하면 `ore_cart`의 제작·게임 단계 내용은 같고, `mine_tiles16`과 `rock_crab`의 게임 단계에는 각각 일반 `.import` 두 개와 한 개가 더 있다. 첫 경우 같은 파일명에 둔 v2 기록은 구버전의 성공 분기에서 `version: 1`과 `checks.json` 해시 하나로 다시 쓰인다. 뒤의 두 경우는 손수정 충돌 분기로 들어간다. 세 경우 모두 ‘할 일’은 미반영으로 판정한다. 별도 파일명은 **v2 기록**을 지킨다. 구버전이 v1 권한으로 게임 파일을 건드릴 가능성은 남으므로 새 앱은 다음 실행 때 게임 실물을 대조한다. 구버전이 지운 미관리 파일까지 v2로 복구할 수 있다고 가정하지 않는다. [D1 재현 코드](/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/reviews/D1-repro.test.ts:27) · [구버전 할 일 판정](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/transfer.ts:98) · [v1 재작성과 충돌 분기](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/transfer.ts:124)
+**파일명을 분리하는 이유는 실제로 구버전이 같은 게임을 열기 때문이다.** 당시 구버전은 `registered.json`의 버전을 확인하지 않는다. 재현의 세 에셋을 대조하면 `ore_cart`의 제작·게임 단계 내용은 같고, `mine_tiles16`과 `rock_crab`의 게임 단계에는 각각 일반 `.import` 두 개와 한 개가 더 있다. 첫 경우 같은 파일명에 둔 v2 기록은 구버전의 성공 분기에서 `version: 1`과 `checks.json` 해시 하나로 다시 쓰인다. 뒤의 두 경우는 손수정 충돌 분기로 들어간다. 세 경우 모두 ‘할 일’은 미반영으로 판정한다. 별도 파일명은 **v2 기록**을 지킨다. 구버전이 v1 권한으로 게임 파일을 건드릴 가능성은 남으므로 새 앱은 다음 실행 때 게임 실물을 대조한다. 구버전이 지운 미관리 파일까지 v2로 복구할 수 있다고 가정하지 않는다. [D1 재현 코드](/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/reviews/D1-repro.test.ts:27) · [구버전 할 일 판정](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/transfer.ts:98) · [v1 재작성과 충돌 분기](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/transfer.ts:124)
 
 두 게임의 내보내기 필터는 각각 `*.json`과 `assets/*.json`을 포함한다. 리뷰의 Godot 4.7 내보내기에서 두 설정 모두 `.workbench-registration.json`을 담았다. 남아 있는 PCK에서도 그 파일과 대조용 `asset.json`이 들어 있고 확장자 없는 표식과 점 디렉터리의 JSON은 빠진 것을 확인했다. 등록기가 게임의 `export_presets.cfg`를 수정할 필요는 없다. [ember-miner 프리셋](/Users/iyeonghyeon/agent-lab/games/ember-miner/export_presets.cfg:7) · [ink-archive 프리셋](/Users/iyeonghyeon/agent-lab/games/ink-archive/export_presets.cfg:7) · [두 필터의 내보내기 재현](/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/reviews/D1-review.md:11)
+
+**게임 설정 → 배포 제외 진단**에서 Godot 프리셋별 제외 후보와 이유를 볼 수 있다. 후보는 v1 해시와 일치하는 기존 `04-touch/` 작업 파일과 그 가져오기 기록이다. 실행용 파일로 참조되거나 스크립트에서 조합한 경로의 사용 여부가 불분명하면 후보에서 뺀다. **제외 필터 복사**는 제안 경로와 기존 `exclude_filter`를 함께 복사한다. 게임 담당자가 Godot에서 필터를 적용한다. [배포 제외 진단 구현](../../../app/src/main/assets/exportExclusions.ts) · [두 게임 복사본의 배포 확인](../app-update/notes/W14-fix-2B.md)
 
 ### 3.2. v1에서 어떤 파일을 인수하는가
 
@@ -64,8 +70,8 @@
 
 1. **제작본과 등록 폴더의 연결을 확인한다.** v1의 `asset`, `dir`, 경로와 해시 형식을 검사한다. v1에는 마지막 단계 이름이 없다. 제작 종류와 단계 순서, `status.json`의 마지막 완료 단계로 후보를 잡고, 게임에 실제로 있는 단계 폴더에서 v1 키와 해시를 대조한다. 예를 들어 재질 v1의 `files["tiles.png"]`는 게임의 `05-material/tiles.png`를 뜻한다. 이 해시를 루트 `tiles.png`에 쓰지 않는다. 단계가 둘 이상으로 해석되거나 기록이 손상됐으면 자동 이전을 멈춘다. [v1 기록을 쓰는 위치와 키](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/transfer.ts:227) · [실제 재질 기록](/Users/iyeonghyeon/agent-lab/games/ink-archive/art/make/archive_floor/registered.json:6)
 2. **단계 안에서 현재 계약에 필요한 파일만 인수한다.** 해당 게임 경로와 v1 해시가 같아야 한다. 필요한 파일의 변경·누락은 손질·누락으로 따로 표시한다. `.import`의 해시 차이는 이전을 막지 않는다. 제작 기록은 해시 일치 여부와 관계없이 게임에 남기고 관리 목록에서 뺀다.
-3. **옛 기록에 없는 표준 루트 파일은 역할로 대조한다.** 유효한 v1이 바로 그 등록 폴더를 가리키고, 2.1절에서 제작 원본과 게임 목적지가 하나로 정해지며, 현재 확정 제작본과 게임의 일반 파일이 바이트까지 같으면 자동 인수한다. 결과 화면에 경로와 근거를 보여 준다. 최초 등록 코드가 쓰던 자리까지 확인하는 규칙이다. 아무 폴더에서 같은 해시를 찾거나, 같은 내용의 `parts/extra.json`에 권한을 주는 규칙으로 확장하지 않는다. [기존 최초 등록의 폴더·출력 처리](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/transfer.ts:188)
-4. **이미 다시 만든 에셋은 과거 원본을 확인한다.** 현재 제작본이 게임 파일과 다르면 해당 등록 시점의 `_attempt-N` 보관본을 후보로 제시한다. 역할, 원래 경로, 시도와 등록의 대응, 게임 해시가 확인된 후보만 사용자가 인수할 수 있다. 보관 과정에서 basename만 남을 수 있어 `tiles.png`라는 이름이나 수정 시각만으로 고르지 않는다. 근거가 부족하면 기존 파일을 보존하고 자동 교체를 막는다. v1 자체가 없는 폴더도 제작본과 게임 경로를 사람이 먼저 연결해야 한다. [지난 시도의 파일 보관 방식](/Users/iyeonghyeon/agent-lab/game-workbench/tools/make/status.py:174) · [루트 해시 없는 재제작 사례](/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/reviews/T2-rereview-astra.md:25)
+3. **옛 기록에 없는 표준 루트 파일은 역할로 대조한다.** 유효한 v1이 해당 등록 폴더를 가리키고, 출력 계약에서 제작 원본과 게임 목적지를 하나로 정할 수 있으면 파일을 대조한다. 맵 등 등록 시점의 확정 목록을 검사하는 종류는 그 목록에 파일 근거가 있어야 한다. 옛 벽 그림은 v1에 남은 해당 파일의 해시가 현재 게임본과 일치해야 인수한다. 근거가 부족한 맵과 벽 파일은 보존한다. [v1 이전 미리보기](../../../app/src/main/assets/registrationState.ts)
+4. **이미 다시 만든 에셋은 과거 원본을 확인한다.** 역할과 경로, 등록 당시 시도, 게임 해시가 확인되는 `_attempt-N` 보관본은 인수 근거가 될 수 있다. 근거가 부족하면 자동 인수하지 않는다. 등록 기록이 없는 동명 폴더는 보존하고 **새 에셋**으로 안내한다. [지난 시도의 파일 보관 방식](../../../tools/make/status.py) · [등록 시도와 보관본의 대조](../../../app/src/main/assets/registrationState.ts)
 5. **쓰기 직전에 다시 대조한다.** 이전 작업이 영구히 추가하는 파일은 제작 쪽 `registered-v2.json`과 게임 쪽 `.workbench-registration`이다. 기존 그림, 편집본, `asset.json`, v1 원본에는 쓰지 않는다. 도중 종료는 4절 일지로 복구한다. 이전과 실제 변경 등록은 별개 작업이며, 해당 종류의 재등록까지 가능한 빌드에서만 이전을 연다.
 
 먹물 서고의 기존 v1 맵은 `map.json`과 `map-preview.png`를 대조해 인수한다. 바닥 그림은 새로 확정한 v2 맵을 다시 넣을 때 설치한다.
@@ -82,15 +88,15 @@
 
 ## 4. 재등록 순서와 중단 복구
 
-1. **등록 대상을 고정한다.** 제작 ID, 등록 ID, 기록의 `dir`과 게임 표식을 확인한다. 같은 등록본에 쓰는 새 앱의 등록, 동작 게시, 경로 설정 변경, 보관본 정리를 직렬화한다. 설정이 A에서 B로 바뀌었다는 이유만으로 쓰기 대상을 옮기지 않는다. A가 없어지고 B에 같은 ID의 표식이 하나 있으면 `옮긴 등록본 연결`을 제시한다. A와 B가 모두 있으면 표식도 복사됐을 수 있으므로 둘 다 자동 갱신하지 않는다. 별도 에셋은 비어 있는 새 에셋 경로와 새 등록 ID로 시작한다. [현재 경로 불일치 후 PNG 비교](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/transfer.ts:164)
-2. **경로마다 세 값을 비교한다.** 마지막 설치 해시, 현재 게임 해시, 새 확정 제작본 해시를 구한다. 셋이 같으면 `그대로`, 게임본이 마지막 설치값과 같고 제작본만 달라졌으면 `교체`, 새 경로가 비었으면 `추가`다. 관리 경로가 사라졌으면 `누락`이다. 게임본이 바뀌었으면 `게임에서 변경`이며, 새 제작본과 우연히 같아도 자동으로 기준 해시를 올리지 않는다. 새 결과와 일치하는 게임본을 기준으로 삼으려면 명시적으로 인수한다. 미관리 파일이 예정 경로를 차지하면 2.2절에 따라 충돌이다. 할 일, 미리보기, 쓰기 버튼은 이 판정을 공유한다. [현재 할 일 판정](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/transfer.ts:92) · [제작 화면의 등록 상태](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/maker/agentTarget.ts:66)
-3. **전체 결과와 참조를 먼저 검증한다.** 종류별 필수 파일, 슬롯과 부위, 레이어, 편집본, PNG 크기와 레이아웃을 검사한다. 새로 지정한 자세가 없거나 이번 변경으로 정상 참조가 끊기면 첫 파일을 쓰기 전에 멈춘다. 등록 전부터 빠져 있던 선택 자세는 경고하고, 검증한 원본이 있으면 빈 경로 복구를 제안한다. 그 누락과 무관한 리그 갱신은 허용한다. 기존 동작이 있는 캐릭터의 기준 그림이 바뀌면 일반 재등록을 멈추고 어떤 동작이 영향을 받는지 보여 준다. [선택 자세의 표시 규칙](/Users/iyeonghyeon/agent-lab/game-workbench/docs/asset-layout.md:37) · [기준 그림 변경에 대한 현재 보호](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/transfer.ts:115)
-4. **게임의 숨김 폴더에 준비한다.** `<게임>/.workbench/registration/<등록 ID>/<작업 ID>/` 아래 `staged/`, `originals/`, `journal`을 둔다. 일지에는 제작·게임 경로, 이전·다음 세대, 경로별 동작, 예상 해시, 원본 위치, 진행 상태를 남긴다. 최초 등록·이전처럼 표식이 아직 없는 작업도 제작 경로와 목적지로 일지를 찾을 수 있어야 한다. 준비본을 검산하고 일지를 디스크에 동기화한 뒤에만 게임 원본을 옮긴다. 보관소와 목적지가 다른 파일시스템이면 원본 이동 전에 멈춘다. 제작·게임·표식·보관 경로의 모든 부모에서 심볼릭 링크, 경로 이탈, 파일·폴더 충돌, 대소문자·유니코드 별칭을 검사하고 실제 쓰기 때도 같은 부모인지 확인한다.
-5. **원본을 확보하고 빈 경로에 게시한다.** 교체·회수할 게임 파일 자체를 작업별 보관 위치로 옮긴 뒤, 실제로 옮긴 파일의 해시를 다시 읽는다. `asset.json`은 병합에 쓴 게임 원문과도 대조한다. 목적지에 다른 파일이 생기면 덮지 않는다. 게시와 복구 모두 대상이 있으면 실패하는 이름 변경을 사용한다. 이를 지원하지 않는 디스크에서는 배타적 생성 후 복사·동기화·해시 확인을 사용한다. 하드 링크는 필수가 아니다. 복사 도중 끊겨 파일 일부만 보이면 일지와 파일 식별 정보로 이번 작업의 것임을 확인하고 회수한다. 외부 저장과 구별할 수 없으면 목적지와 보관본을 모두 남겨 수동 복구로 넘긴다.
-6. **v2 기록을 마지막에 확정한다.** 게시한 파일, 보관한 원본, 표식을 다시 확인한 뒤 제작 쪽 v2 기록을 같은 디렉터리에서 원자적으로 교체하고 동기화한다. 이때 세대가 확정된다. 변경이 없으면 새 세대를 만들지 않는다. 이후 설정 저장이 실패하면 설정만 다시 적용한다. 최초 등록 실패 때도 게임 에셋 폴더를 재귀 삭제하지 않는다. 작업이 만들어 둔 파일만 식별해 회수하고, 그 사이 추가된 외부 파일은 남긴다. [현재 최초 등록 실패 시 폴더 삭제](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/transfer.ts:224)
-7. **재시작하면 세대와 작업 ID로 복구한다.** v2 기록이 아직 이전 세대라면 중단된 작업이 게시한 파일만 보관소로 회수하고, 확보해 둔 원본을 빈 목적지에 복원한다. 다음 세대와 작업 ID가 이미 확정됐으면 새 게임본을 검증하고 남은 후처리만 마친다. 복구 동작도 일지에 남겨 두 번 연속 끊겨도 이어갈 수 있게 한다. 외부에서 새로 쓴 파일, 일지와 맞지 않는 세대, 어느 작업 것인지 모르는 백업이 있으면 `복구 필요`와 실제 경로를 보여 준다. 시간순으로 백업을 고르거나 현재 파일을 덮지 않는다.
+1. **등록 대상을 고정한다.** 제작 ID, 등록 ID, 기록의 `dir`과 게임 표식을 대조한다. 등록, 동작 게시, 피격 영역 저장은 같은 등록 잠금을 쓰고 최신 경로와 `asset.json`을 잠금 안에서 확인한다. 기록의 경로가 사라졌으면 **이동한 등록본 찾기**를 실행한다. 검색은 **이어서 찾기**로 계속할 수 있다. 원래 폴더가 사라지고 현재 설정 경로에서만 일치하는 표식을 찾았을 때 **이 경로에 연결**로 승인한다. 표식이 여럿이거나 다른 위치에 있으면 후보 경로를 보여 준다. 표식이 없다는 검색을 끝까지 마친 뒤에만 원래 자리에 재설치할 수 있다. 등록 기록이 없는 동명 에셋은 보존한다. **새 에셋**을 누르면 제작과 게임 양쪽에서 쓰지 않는 이름으로 같은 종류를 만들 수 있다. [이동한 등록본 탐색](../../../app/src/main/assets/registrationSearch.ts) · [공용 잠금 적용](../app-update/notes/W14-fix-1B.md)
+2. **경로마다 세 값을 비교한다.** 마지막 설치 해시, 현재 게임 해시, 새 확정 제작본 해시로 그대로 둘 파일, 추가하거나 갱신할 파일, 누락, 게임에서 바뀐 파일을 구분한다. 제작 검토와 방 편집에서 변경된 경로마다 **지금 게임 파일 유지** 또는 **다음부터 제작본으로 교체**를 선택한다. 옛 벽의 두 PNG도 별도 경로로 선택한다. 새 맵에서 빠진 방 그림을 지우려면 화면에 표시된 경로에서 **게임 파일 보관 후 삭제**를 고른다. 적용 뒤 보관본 위치를 확인할 수 있다. `map.json`을 유지해도 보존 중인 `map-preview.png`를 교체하려면 그 경로에서 따로 승인한다. 승인에는 양쪽 해시, 등록 세대와 설정 경로가 포함된다. 유지한 파일의 어느 쪽 해시든 바뀌면 그 경로에서 다시 확인한다. 새 출력에 더 이상 포함되지 않는 유지 편집본은 게임 폴더에 두고 등록 관리만 끝낸다. [파일별 승인과 삭제 범위](../app-update/notes/W14-fix-2A.md)
+3. **전체 결과와 참조를 먼저 검증한다.** 종류별 필수 파일, 슬롯과 부위, 레이어, 편집본, PNG 크기와 레이아웃을 검사한다. 맵과 재질은 승인한 선택을 적용했을 때 남을 JSON과 그림이 서로 맞는지 확인한다. 새로 지정한 자세가 없거나 이번 변경으로 정상 참조가 끊기면 첫 파일을 쓰기 전에 멈춘다. 등록 전부터 빠져 있던 선택 자세는 경고하고, 검증한 원본이 있으면 빈 경로 복구를 제안한다. 그 누락과 무관한 리그 갱신은 허용한다. 기존 동작이 있는 캐릭터의 기준 그림이 바뀌면 일반 재등록을 멈추고 어떤 동작이 영향을 받는지 보여 준다. [선택 자세의 표시 규칙](/Users/iyeonghyeon/agent-lab/game-workbench/docs/asset-layout.md:37) · [기준 그림 변경에 대한 현재 보호](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/transfer.ts:115)
+4. **게임의 숨김 폴더에 준비한다.** `<게임>/.workbench/registration/<등록 ID>/<작업 ID>/` 아래에 `staged/`, `originals/`, `journal`을 둔다. 공개 경로에 하드 링크를 시험하기 전에 `probing` 일지를 동기화한다. 일지는 등록 ID, 직전 세대, 검사할 부모 폴더, 검사 원본의 장치·파일 번호와 해시를 남긴다. 검사 링크를 회수한 다음 경로별 준비 파일, 동작, 예상 해시와 원본 위치를 기록하고 일지를 `prepared`로 바꾼다. 쓰기 전에는 제작·게임·표식·보관 경로의 실제 위치와 부모 폴더를 확인한다. [등록 검사와 복구](../app-update/notes/W14-fix-2B.md)
+5. **원본을 확보하고 빈 경로에 게시한다.** 하드 링크를 지원하고 등록 대상과 준비·보관 위치가 같은 파일시스템에 있을 때 진행한다. 검사에서 정상적으로 거절되면 원인을 표시하고 이 작업의 검사 링크, 일지와 새로 만든 빈 등록 ID 폴더를 정리한다. 교체·회수할 게임 파일은 작업별 보관 위치로 옮기고 실제 원본의 해시를 다시 확인한다. `asset.json`은 병합에 쓴 게임 원문과도 대조한다. 준비본은 비어 있는 목적지에 하드 링크로 게시한다.
+6. **v2 기록을 마지막에 확정한다.** 게시 파일, 보관 원본과 표식을 확인한 뒤 제작 쪽 v2 기록을 같은 디렉터리에서 원자적으로 교체하고 동기화한다. 이때 새 세대가 확정된다. 변경이 없으면 새 세대를 만들지 않는다. 최초 등록 실패 때도 이번 작업이 만들었다고 확인된 파일만 회수한다.
+7. **재시작하면 세대와 작업 ID로 복구한다.** 앱 시작 시 `complete`와 `restored` 이외의 일지를 확인한다. `probing`에서는 부모 폴더와 해시·파일 번호를 확인해 이 작업의 검사 링크를 회수한다. `prepared`에서는 v2가 이전 세대일 때 이 작업이 게시한 파일만 회수하고 원본을 빈 목적지에 복원한다. 다음 세대와 작업 ID가 이미 확정됐으면 새 게임본을 검증하고 남은 후처리를 마친다. 복구 중에 앱이 다시 닫히면 일지에 남긴 이동 위치를 확인한다. 외부 파일이나 보관본의 소유를 확인할 수 없으면 파일을 보존하고 `복구 필요`와 경로를 표시한다.
 
-여기서 원자성의 범위는 **Workbench가 어느 세대를 완료로 보고 어떻게 되돌릴 수 있는가**다. 실행 중인 게임은 여러 파일이 교체되는 사이 중간 상태를 읽을 수 있다. 또 편집기가 이미 열어 둔 파일에 늦게 저장하면 그 쓰기가 이동된 원본에 닿을 수 있다. 그래서 등록 성공 직후에도 원본 보관본을 유지한다. 완료된 작업의 원래 경로와 크기를 앱의 **정리** 탭에 표시하고, 사용자가 확인한 것만 휴지통으로 보낸다. 미완료 작업의 보관본은 복구가 끝날 때까지 정리 대상에서 제외한다. [열린 파일 핸들의 늦은 저장 재현](/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/reviews/T2-rereview-astra.md:13) · [기존 정리 탭의 동작](/Users/iyeonghyeon/agent-lab/game-workbench/docs/asset-layout.md:41)
+Workbench는 기록의 세대를 기준으로 등록 완료 여부와 복구 방법을 판단한다. 실행 중인 게임은 여러 파일이 교체되는 사이 일부를 먼저 읽을 수 있다. 편집기가 열린 파일에 늦게 저장하면 이동된 원본에 쓰일 수 있으므로 성공 직후에도 원본 보관본을 남긴다. [편집기의 늦은 저장 재현](../app-update/reviews/T2-rereview-astra.md)
 
 ## 5. T2에서 발견한 경우별 판정
 

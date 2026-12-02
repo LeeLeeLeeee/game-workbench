@@ -125,16 +125,16 @@
 | 옆 투영 (image_gen·에이전트가 보는 2D 뼈대) | `SideSkeleton` (`SideBone`, `IkChain`, `Slot`) | 값 객체, 계산 결과 | `skeleton.json` |
 | 참조 그림 (살 + 뼈 + 관절) | `ReferenceFigure` (`referencePixels`) | 값 객체 | `skeleton-ref.png` |
 | 내 뼈대 (저장한 3D 뼈대 전체) | `SkeletonPreset` | 값 객체 | `_presets/<name>.json` |
-| 종류·종류별 설정 | `AssetKind`, `ItemSettings`, `PropSettings`, `MaterialSettings` | 값 | `spec.json`의 `kind`·`item`·`prop`·`material` |
-| 기준 | `CharacterSpec`, `ItemSpec`, `PropSpec`, `MaterialSpec` (`SpecFile` 합집합) | **애그리거트** | `spec.json` |
-| 사용자 단계 (캐릭터: 디자인 → 픽셀 그림 → 관절 → 부위 → 완성, 아이템·프롭·재질·타일셋: 디자인 → 픽셀 그림 → 마무리 → 완성, 맵: 디자인 → 칸 색상표 → 배치 초안 → 완성) | `StageId`, `MakerStage`, `KIND_USER_STAGES` | 계산 결과 + 대응표 | 저장 안 함 |
-| 내부 단계 (새 캐릭터 6개, 옛 캐릭터·아이템·프롭·재질·타일셋 5개, 맵 3개, 자세히 안에서 표시) | `StepId`, `StepDef`, `KIND_STEPS` | 참고 데이터 | `requests/manifest.json`의 순서 |
+| 종류·종류별 설정 | `AssetKind`와 종류별 설정 타입 | 값 | `spec.json`의 `kind`와 종류별 키(`item`, `prop`, `material`, `tileset`, `wall`, `map`) |
+| 기준 | `SpecFile` (종류별 명세의 합집합) | **애그리거트** | `spec.json` |
+| 사용자 단계 | `StageId`, `MakerStage`, `KIND_USER_STAGES` | 계산 결과 + 대응표 | 저장 안 함. 사용자 단계와 내부 단계의 대응은 4-4절 |
+| 내부 단계 | `StepId`, `StepDef`, `KIND_STEPS` | 참고 데이터 | `requests/manifest.json`의 순서. 일반 맵은 3단계, 방 편집기에서 시작한 맵은 `05-map`만 있음 |
 | 확인 지점 | `gate` (`StepDef`의 속성) | 값 | – |
 | 요청문, 요청 묶음 | `StepRequest`, `RequestSet` | 값 객체, 계산 결과 | `requests/` |
 | 만들기 작업 | `MakeJob` | **애그리거트** (두 파일을 합쳐 읽음) | `status.json` + `decisions.json` |
 | 단계 상태 | `StepRecord` | 엔티티 (id = `StepId`) | `status.json` |
 | 확정 / 다시 / 고르기 / 위치·칸 수정 | `Decision` (`confirm`/`redo`/`pick`/`fix`) | 엔티티 (id = `d1`, `d2` …) | `decisions.json` |
-| 게임에 넣은 기록 (같은 이름의 다른 등록 에셋과 구분) | `registerMake`, `registeredFromMake` | 값 (`asset`, 게임 기준 `dir`, `at`) | `registered.json` (앱만 씀) |
+| 게임에 넣은 기록 (같은 이름의 다른 등록 에셋과 구분) | `registerMake`, `registeredFromMake` | 제작 ID, 등록 ID, 게임 기준 `dir`, 성공 세대, 파일별 해시 | 미완료 작업을 먼저 확인한 뒤 `registered-v2.json`과 게임 폴더의 `.workbench-registration`을 확인. 기존 `registered.json`은 v1 호환용. [등록 기록](design/registration/ownership.md#31-기록-위치와-판독-순서) |
 
 파일 상태: 대기 `pending`, 진행 중 `running`, 확인 필요 `needs_review`, 완료 `done`, 실패 `failed`. 화면 배지는 이 상태와 저장·결정·시각을 합쳐 계산합니다(4-4).
 
@@ -584,6 +584,7 @@ export function bodySliders(sk: Skeleton): BodySlider[]
     requests/NN-<단계>.md         앱
     decisions.json               앱   ← 기획 3절과 다름 (0절 이유)
     status.json                  에이전트
+    registered-v2.json           앱 (등록에 성공한 세대와 파일별 소유권, 기존 registered.json은 v1)
     01-design/ … 04-touch/       에이전트 (04 확정 전에는 사용자도 Aseprite에서 손질)
     01-design/<후보>.preview.json 에이전트 (후보마다 02 미리보기, 상태와 02-pixel/은 그대로)
     <단계>/diagnosis.md          에이전트 (실패 진단, status.json의 diagnosis가 가리킴)
@@ -595,14 +596,24 @@ export function bodySliders(sk: Skeleton): BodySlider[]
     <char>.png, <char>.aseprite  아이템·프롭: 1배 그림, base 레이어 하나인 RGB Aseprite
     item.json                   아이템만: { size, grip: [x, y] | null }
     prop.json                   프롭만: { footprint, tileSize, anchor, collision }
+    05-material/review/          재질만: 이음새·반복·변형 검토 그림
+    05-wall/                     벽 세트만: seams.json, review/room.png
+    walls.png, walls-low.png     벽 세트만: 높은 벽·낮은 벽 시트
+    wall.json, walls.aseprite    벽 세트만: 배치 정보·제작 편집본
+    05-map/placement.json        맵만: 작업 중인 배치 (방 편집기에서 시작하면 매니페스트도 05-map만 포함)
+    05-map/pictures/             맵만: 방에서 쓰는 그림
+    map.json, map-ground.png     맵만: 배치 정보·바닥 그림
+    map-preview.png              맵만: 프롭 등이 합쳐진 미리보기
 ```
+
+앱은 게임의 등록 에셋 폴더에 `.workbench-registration` 표식을 두어 제작 폴더의 v2 기록과 연결합니다. [파일별 설치 계약](design/registration/ownership.md#21-종류별-출력-계약-1판)
 
 앱과 에이전트 사이의 spec·manifest·status·decisions와 뼈대·프리셋 JSON에는 `version: 1`이 있습니다. 읽는 쪽은 모르는 버전이면 읽지 않고 "이 앱보다 새 형식입니다"를 보입니다. 단계별 검사·맞춤 자료와 최종 `item.json`·`prop.json`은 각 도구의 형식을 씁니다. JSON 쓰기는 원자적입니다(앱은 `writeJsonAtomic`, 에이전트는 임시 파일 + `os.replace`). 키는 카멜 표기이고, `skeleton.json`만 `rig2d.py`를 따라 `ground_y`를 씁니다. P3·P4는 기존 파일을 변환하거나 버전을 올리지 않습니다.
 
 ### 4-2. 형식
 
 ```ts
-export type StepId = '01-design' | '02-pixel' | '03-clean' | '04-touch' | '05-joints' | '06-parts' | '05-split' | '05-item' | '05-prop'
+export type StepId = '01-design' | '02-pixel' | '03-clean' | '04-touch' | '05-joints' | '06-parts' | '05-item' | '05-prop' | '05-material' | '05-tileset' | '05-wall' | '05-map'
 export type StepState = 'pending' | 'running' | 'needs_review' | 'done' | 'failed'
 type Point = [number, number]
 
@@ -689,8 +700,9 @@ export interface MapSettings {
   description: string                       // 분위기·설명, 최대 2000자
 }
 export interface MapSpecFile extends SpecBase { kind: 'map'; map: MapSettings }
-// TilesetSpecFile의 재질 쌍·경계 설정은 4-8절, MapFix·MapOutput은 4-9절.
-export type SpecFile = CharacterSpecFile | ItemSpecFile | PropSpecFile | MaterialSpecFile | TilesetSpecFile | MapSpecFile
+export interface WallSpecFile extends SpecBase { kind: 'wall'; wall: WallSettings }
+// 타일셋은 4-8절, 맵은 4-9절, 벽 세트는 4-10절.
+export type SpecFile = CharacterSpecFile | ItemSpecFile | PropSpecFile | MaterialSpecFile | TilesetSpecFile | WallSpecFile | MapSpecFile
 export interface GameMakeFile { version: 1; view: 'side' | 'top-down' | 'quarter'; tileSize?: number }
 
 /** skeleton.json — 앱만 씀(보낼 때 projectSide로 만듦). rig2d.py rig.json의 뼈대 부분과 키·뜻이 같음. 에이전트가 읽음 */
@@ -835,7 +847,7 @@ export interface CandidatePreview {
 | 관절 | `05-joints` |
 | 부위 | `06-parts` |
 | 관절·부위 (옛 요청만) | `05-split` |
-| 마무리 (아이템·프롭·재질·타일셋) | `05-item` 또는 `05-prop` 또는 `05-material` 또는 `05-tileset` |
+| 마무리 (아이템·프롭·재질·타일셋·벽 세트) | `05-item`, `05-prop`, `05-material`, `05-tileset`, `05-wall` 중 종류에 맞는 단계 |
 | 칸 색상표 (맵) | `02-pixel`만, 스프라이트 정리·손질 없음 |
 | 배치 초안 (맵) | `05-map` |
 | 완성 | 모든 내부 단계가 `done`일 때 |
@@ -939,7 +951,7 @@ export interface CandidatePreview {
 
 `material_tile.py`는 기존 팔레트 분류용 `material.py`와 별개입니다. 확정한 04를 읽어 `05-material/tiles.png` 작업본과 루트 `tiles.png`·`material.json`을 만듭니다. 한 타일이면 변형마다 타일 크기에 비례한 내부 무늬 두 덩어리를 재질의 팔레트로 바꿔 초안을 만듭니다. 덩어리 한 변은 `max(2, ceil(tileSize / 8))`, 대체색 RGB 거리의 제곱은 24² 이상입니다. 가로 변형 줄이나 이어받은 작업본은 그대로 쓰며 에이전트가 Aseprite에서 의도적인 무늬로 다듬습니다. 변형 쌍마다 테두리를 제외한 내부의 `max(4, ceil((tileSize−2)² × 0.015))`칸 이상에서 RGB 채널 차이가 8 이상이어야 합니다. 미달하면 `variants`를 주의·실패 상태로 두고 "변형이 거의 같습니다"로 확정을 막습니다. 선택한 반복 축의 가장자리 픽셀만 첫 변형과 바이트 단위로 같아야 합니다.
 
-이음새 검사는 요청한 반복 축만 봅니다. 각 경계에서 마주 보는 RGB의 평균 절대 차이 `difference`를 구하고 같은 축의 내부 인접 줄 차이의 **75백분위**를 `inside`로 둡니다. 허용값은 `max(8, inside × 1.5 + 4)`, 점수는 `difference / threshold`입니다. 1을 넘으면 `fail`, 0.8을 넘으면 `warning`입니다. 내부 인접 줄 차이의 평균이 4 이상인데 감싼 경계 차이가 1 이하면 복사한 줄일 수 있어 "가장자리 줄이 겹쳐 보일 수 있습니다" 주의입니다. 같은 연결을 재는 왼쪽·오른쪽, 위쪽·아래쪽 점수는 각각 같습니다. `material.json`은 `{version: 1, tileSize, repeat, variants, seams}`이며 `seams`는 변형별 `{edge, difference, inside, threshold, score, ok, severity?, detail?}[]`입니다. 새 선택 필드가 없는 옛 v1도 읽습니다. `review/tiled-3x3-4x.png`와 추가 변형의 `tiled-<n>-3x3-4x.png`에 3×3 반복을 4배로 저장합니다.
+이음새 검사는 요청한 반복 축만 봅니다. 각 경계에서 마주 보는 RGB의 평균 절대 차이 `difference`를 구하고 같은 축의 내부 인접 줄 차이의 **75백분위**를 `inside`로 둡니다. 허용값은 `max(8, inside × 1.5 + 4)`, 점수는 `difference / threshold`입니다. 1을 넘으면 `fail`, 0.8을 넘으면 `warning`입니다. 내부 인접 줄 차이의 평균이 4 이상인데 감싼 경계 차이가 1 이하면 복사한 줄일 수 있어 "가장자리 줄이 겹쳐 보일 수 있습니다" 주의입니다. 같은 연결을 재는 왼쪽·오른쪽, 위쪽·아래쪽 점수는 각각 같습니다. `material.json`은 `{version: 1, tileSize, repeat, variants, seams}`이며 `seams`는 변형별 `{edge, difference, inside, threshold, score, ok, severity?, detail?}[]`입니다. 새 선택 필드가 없는 옛 v1도 읽습니다. 3×3 반복의 4배 그림과 이음새·변형 검토 자료는 `05-material/review/`에 둡니다. 등록 결과에는 루트 `tiles.png`와 `material.json`을 넣으며 검토 자료는 제작 폴더에서 봅니다.
 
 05는 확정한 04의 크기·팔레트·불투명 결과를 별도 `confirmedPicture` 검사로 남깁니다. 이 검사 실패만 픽셀 그림으로 돌아갑니다. 04는 유효하고 작업본의 크기·팔레트·불투명이 실패하면 `failed`로 두고 "마무리 다시 요청"을 제공합니다. 이음새·가장자리 일치·변형 실패는 `needs_review`로 남깁니다. **이음새만 실패하면 공백 제거 후 1–200자 사용자 이유로 확정**하며 옛 severity 없는 이음새 실패도 같은 규칙입니다. 이음새 주의는 이유가 필요 없고 크기·팔레트·불투명·변형·가장자리 실패는 계속 막습니다. 이 정책과 지금 할 일·실패 재요청 대상은 `StepDef`·`STEP_RULES`에서 읽습니다.
 
@@ -986,42 +998,48 @@ export interface CandidatePreview {
 
 ### 4-9. 맵 (P7)
 
-맵도 **1 구성 · 2 기준 · 3 요청 · 4 제작**이며 사용자 단계는 **디자인 → 칸 색상표 → 배치 초안 → 완성**입니다. `map.ts`에 설정·수정·결과 파서와 좌표 변환을 모읍니다. `MapSetup.tsx`는 이름·가로/세로 각각 8–128칸·완성 타일셋/프롭 선택·최대 2000자 설명을 받습니다. 선택은 모두 비어도 됩니다. 게임의 한 칸 크기(8–64px)·시점을 생성 당시 `spec.map.tileSize`·`view`에 저장하며 쿼터뷰 홀수 크기는 거절합니다. 기준 격자는 맵 칸 수이고 외곽선 없음·장비 빈 목록으로 고정합니다. 설명은 설정과 공통 기준 양쪽에서 2000자 이내의 같은 값을 편집하며 기준 저장도 설정 값을 함께 갱신합니다. 화면을 오가거나 크기를 바꿔도 새 설명을 유지합니다. 구성의 타일셋·프롭 목록은 나란히 두어 프롭과 맵 설명을 페이지 스크롤 없이 볼 수 있습니다.
+일반 맵 제작은 **1 구성 · 2 기준 · 3 요청 · 4 제작**을 거치며 사용자 단계는 **디자인 → 칸 색상표 → 배치 초안 → 완성**입니다. 방 편집기에서 만든 맵의 매니페스트는 `05-map`만 담습니다. 방 편집기의 배치를 `05-map/placement.json`으로 읽어 바로 배치 초안부터 시작합니다. 아래 01·02의 그림과 지형 분류 절차는 일반 맵 제작에 해당합니다. `map.ts`에 설정·수정·결과 파서와 좌표 변환을 모읍니다. `MapSetup.tsx`는 이름·가로/세로 각각 8–128칸·완성 타일셋/프롭 선택·최대 2000자 설명을 받습니다. 선택은 모두 비어도 됩니다. 게임의 한 칸 크기(8–64px)·시점을 생성 당시 `spec.map.tileSize`·`view`에 저장하며 쿼터뷰 홀수 크기는 거절합니다. 기준 격자는 맵 칸 수이고 외곽선 없음·장비 빈 목록으로 고정합니다. 설명은 설정과 공통 기준 양쪽에서 2000자 이내의 같은 값을 편집하며 기준 저장도 설정 값을 함께 갱신합니다. 화면을 오가거나 크기를 바꿔도 새 설명을 유지합니다. 구성의 타일셋·프롭 목록은 나란히 두어 프롭과 맵 설명을 페이지 스크롤 없이 볼 수 있습니다.
 
 `makerMapAssets` IPC는 같은 게임의 완성 타일셋·프롭 중 spec·마무리 상태·메타데이터·실제 PNG 치수가 유효한 것만 보냅니다. 설정 목록은 같은 크기·시점으로 좁히고 요청 저장 때도 다시 검사합니다. 옛 프롭의 누락 시점은 옆모습입니다. 타일셋은 P6의 `tiles.png`·`lower.png`·정렬된 마스크 메타데이터를, 프롭은 최종 이름 PNG·`prop.json`의 anchor/충돌 상자를 읽습니다. 프롭 충돌 상자는 미리보기의 이동 경계나 엔진 충돌을 만들지 않습니다. 시작한 맵의 선택은 잠깁니다. 다시 만드는 선택 에셋은 이름과 함께 다시 완성한 뒤 요청하라고 안내합니다. 삭제된 에셋은 이름과 진행 불가 사유를 보이고 같은 이름으로 다시 만들어 완성하거나 새 맵을 만들도록 안내합니다.
 
-01은 게임 카메라의 전체 맵 개념도 두 후보를 요청합니다. 칸 배치·선택한 재질과 프롭의 설명·분위기·공통 그림체·팔레트를 쓰며 뼈대나 인물 프레임은 붙이지 않습니다. 선택 타일셋의 순수 위/아래 타일에서 완전 불투명 RGB 평균을 구해 재질별 대표 hex 색을 나열하고 팔레트에 합칩니다. 평균의 .5는 Python과 같은 짝수 반올림이며 같은 재질은 선택 순서의 첫 타일셋이 기준입니다. P6의 참조 저장 경로를 재사용해 재질별 순수 타일 한 장을 이은 `terrain-ref.png`를 붙입니다. 색이 하나뿐이면 구성 초안은 저장하되 요청은 기존의 두 색 이상 기준을 만족해야 합니다. 사각 시점은 격자 전체를 불투명하게, 쿼터뷰는 2:1 마름모 영역을 불투명하고 바깥은 투명하게 그립니다. `pixel.py`의 맵 분기는 02에서 **한 칸당 한 픽셀인 W×H 팔레트 색상표**로 줄입니다. 사각은 면적 평균, 쿼터뷰는 P6와 공유하는 투명 여백·단색 테두리 배경 탐지를 쓰며 가장 넓은 불투명 줄들의 좌우 끝과 중간 높이로 2:1 마름모를 찾습니다. 위로 나온 기둥·지붕은 위치를 옮기지 않으며 흐린 테두리에 6px 허용치를 둡니다. 칸 안쪽 16점 중 배경·투명 점은 제외하고 거의 모두 배경이면 빈 영역으로 실패합니다. 비단색 불투명 배경·잘못된 비율·내부 빈 영역은 원인과 `pixel.py --box X Y W H` 해결 방법을 알립니다. 수동 상자는 원본 컨셉 픽셀 좌표이며 사각 시점의 면적 평균은 바꾸지 않습니다. 각 색은 가장 가까운 팔레트 RGB로 바꿉니다. 이 작은 불투명 PNG는 스프라이트가 아니며 줄 고르기·외곽선·잡티 정리·Aseprite 손질을 하지 않습니다. 매니페스트는 `01-design → 02-pixel → 05-map`뿐입니다. 03·04를 두면 지형 칸을 잡티로 지우거나 스프라이트 크기로 바꾸므로 건너뜁니다.
+01은 게임 카메라의 전체 맵 개념도 두 후보를 요청합니다. 칸 배치·선택한 재질과 프롭의 설명·분위기·공통 그림체·팔레트를 쓰며 뼈대나 인물 프레임은 붙이지 않습니다. 선택 타일셋의 순수 위/아래 타일에서 완전 불투명 RGB 평균을 구해 재질별 대표 hex 색을 나열하고 팔레트에 합칩니다. 평균의 .5는 Python과 같은 짝수 반올림이며 같은 재질은 선택 순서의 첫 타일셋이 기준입니다. P6의 참조 저장 경로를 재사용해 재질별 순수 타일 한 장을 이은 `terrain-ref.png`를 붙입니다. 색이 하나뿐이면 구성 초안은 저장하되 요청은 기존의 두 색 이상 기준을 만족해야 합니다. 사각 시점은 격자 전체를 불투명하게, 쿼터뷰는 2:1 마름모 영역을 불투명하고 바깥은 투명하게 그립니다. `pixel.py`의 맵 분기는 02에서 **한 칸당 한 픽셀인 W×H 팔레트 색상표**로 줄입니다. 사각은 면적 평균, 쿼터뷰는 P6와 공유하는 투명 여백·단색 테두리 배경 탐지를 쓰며 가장 넓은 불투명 줄들의 좌우 끝과 중간 높이로 2:1 마름모를 찾습니다. 위로 나온 기둥·지붕은 위치를 옮기지 않으며 흐린 테두리에 6px 허용치를 둡니다. 칸 안쪽 16점 중 배경·투명 점은 제외하고 거의 모두 배경이면 빈 영역으로 실패합니다. 비단색 불투명 배경·잘못된 비율·내부 빈 영역은 원인과 `pixel.py --box X Y W H` 해결 방법을 알립니다. 수동 상자는 원본 컨셉 픽셀 좌표이며 사각 시점의 면적 평균은 바꾸지 않습니다. 각 색은 가장 가까운 팔레트 RGB로 바꿉니다. 이 작은 불투명 PNG는 스프라이트가 아니며 줄 고르기·외곽선·잡티 정리·Aseprite 손질을 하지 않습니다. 일반 맵 매니페스트는 `01-design → 02-pixel → 05-map`입니다. 03·04를 두면 지형 칸을 잡티로 지우거나 스프라이트 크기로 바꾸므로 건너뜁니다.
 
 `map.py`는 `map_geometry.py`의 분류·기하·미리보기를 씁니다. 선택 타일셋들이 공유하는 재질은 `asset:<이름>` 또는 앞뒤 공백을 뺀 `words:<설명>`으로 합쳐 한 지형 종류로 봅니다. 재질 출처와 관계없이 완성 타일셋의 순수 위/아래 타일에서 불투명 RGB 평균을 구합니다. 이후 원본 재질을 바꿔도 선택한 타일셋의 분류색은 유지됩니다. 같은 재질·재질 쌍은 먼저 고른 에셋이 기준입니다. 색상표 각 칸을 이 합집합의 가장 가까운 RGB에 분류하며 동률은 등록 순서입니다. 타일셋이 없으면 팔레트 색을 `색 1`, `색 2` 등의 지형 종류로 쓰며 옛 hex 이름도 화면에서 같은 이름과 색 견본으로 보입니다. 에이전트는 고른 디자인을 직접 보고 `--prop NAME X Y`를 반복해 0부터 시작하는 정수 칸 위치를 정합니다(최대 1024개). 첫 실행에는 `--prop` 또는 `--no-props`가 반드시 필요합니다. 작업 배치가 있으면 옵션 없는 실행은 유지하고, `--prop`는 프롭 전체 목록만 교체하며 `--no-props`는 모두 지웁니다. `--terrain X Y TERRAIN`은 id 또는 정확한 지형 이름으로 해당 칸만 고치며 반복할 수 있습니다. 이름·좌표·지형 인수는 prepare/start 전에 모두 검사하여 잘못된 명령이 상태를 바꾸지 않습니다. 실행마다 추가·제거·유지한 프롭 수와 바꾼 칸 수를 한국어 출력과 단계 메시지에 남깁니다. JSON 파싱 오류는 원문이나 traceback 없이 한국어로 감쌉니다. 도구는 그림에서 물건을 자동 인식했다고 주장하지 않습니다.
 
-출력은 루트 `map.json`과 `map-preview.png`입니다. JSON의 기본 계약은 `{size: [W,H], tileSize, terrain: [[재질ID]], props: [{name,x,y}]}`이고 `version: 1`, `view`, `terrains: [{id,name,color}]`, `missingTilesets: [{a,b}]`, `junctions`, `preview: {size,origin}`을 더해 화면을 복원합니다. `terrain[y][x]`는 **칸 데이터**입니다. 47장은 P6의 gated 8이웃 blob 마스크로 그 칸의 위 재질 타일을 고릅니다. 16장은 꼭짓점 둘레의 네 데이터 칸으로 `NW=1, NE=2, SE=4, SW=8`을 계산하여 반 칸 이동한 별도 타일 레이어에 그립니다. 두 방식 모두 실제 경계의 재질 쌍에 맞는 타일셋을 고릅니다. 선택한 타일셋에서 같은 쌍을 찾지 못하면 해당 경계를 색 블록으로 남기고 **이어 줄 타일셋 없음** 목록을 자세히에 보입니다. 타일셋을 고르지 않은 맵에는 그 목록 대신 “타일셋 없이 색 블록으로 그립니다.” 한 줄을 보입니다. 세 재질 이상이 만나는 꼭짓점과, 47장 한 칸에 두 아래 재질이 함께 필요한 얇은 띠도 색 블록으로 남겨 접점 수를 알립니다. 임의로 다른 쌍의 경계를 그리지 않습니다.
+등록기는 `map.json` v1·v2·v3를 읽습니다. v1의 파일은 `map.json`과 `map-preview.png`입니다. 새로 저장한 맵은 바닥만 그린 `map-ground.png`도 포함합니다. 높이 정보가 있는 맵은 v3, 그 밖은 v2로 저장합니다. v2·v3에서 사용하는 방 그림은 `05-map/pictures/`에서 게임 등록 폴더의 `pictures/`로 들어갑니다. 기본 JSON 필드는 `size`, `tileSize`, `terrain`, `props`이며 `view`, `terrains`, `missingTilesets`, `junctions`, `preview`로 화면을 복원합니다. 새 등록과 변경 등록은 v2·v3의 바닥 그림·미리보기 크기와 사용하는 방 그림까지 검사합니다. `terrain[y][x]`는 **칸 데이터**입니다. 47장은 P6의 gated 8이웃 blob 마스크로 그 칸의 위 재질 타일을 고릅니다. 16장은 꼭짓점 둘레의 네 데이터 칸으로 `NW=1, NE=2, SE=4, SW=8`을 계산하여 반 칸 이동한 별도 타일 레이어에 그립니다. 두 방식 모두 실제 경계의 재질 쌍에 맞는 타일셋을 고릅니다. 선택한 타일셋에서 같은 쌍을 찾지 못하면 해당 경계를 색 블록으로 남기고 **이어 줄 타일셋 없음** 목록을 자세히에 보입니다. 타일셋을 고르지 않은 맵에는 그 목록 대신 “타일셋 없이 색 블록으로 그립니다.” 한 줄을 보입니다. 세 재질 이상이 만나는 꼭짓점과, 47장 한 칸에 두 아래 재질이 함께 필요한 얇은 띠도 색 블록으로 남겨 접점 수를 알립니다. 임의로 다른 쌍의 경계를 그리지 않습니다.
 
 쿼터뷰는 P6의 `w=tileSize, h=tileSize/2`·픽셀 중심 마름모·좌표 half-up 반올림·캔버스 올림을 그대로 씁니다. 16장 꼭짓점 레이어의 반 칸 이동도 같은 투영을 적용합니다. 프롭의 `(x,y)`는 `prop.json`의 `footprint: [w,h]`가 차지하는 영역의 첫 칸입니다. `(x,y)`부터 `(x+w-1,y+h-1)`까지 정확히 w×h칸 전체를 투영한 경계 상자의 아래 가운데에 저장된 `anchor`를 맞춥니다. 쿼터뷰의 비정사각 영역도 경계 상자 기준이며 아래 꼭짓점과 다릅니다. 위쪽 여유는 칸 수에 더하지 않습니다. 전체 바닥의 뒤쪽 경계를 기준으로 옆/탑다운은 y+h, 쿼터뷰는 x+y+w+h 순서로 겹칩니다. 캔버스를 늘려 위로 솟거나 바깥으로 뻗는 프롭을 자르지 않으며 `preview.origin`은 칸 그림의 이동량입니다. 실제 그림이 없는 지형은 색 블록이고 프롭을 고르지 않으면 프롭이 없습니다.
 
-`MapOutput.tsx`는 넓은 한 그림에서 배치 보기·컨셉·칸 색상표를 전환하고 1·2·4배·맞춤을 제공합니다. 스테이지 안에서 양방향으로 스크롤하여 128×96칸 맵의 끝 칸도 편집합니다. 프롭 점은 배율과 관계없이 반지름 6px이며 SVG의 바깥 여백은 화면의 10px입니다. 칸 끌기는 마지막 칸부터 현재 칸까지 순수 `mapLine`의 Bresenham 선을 채워 빠른 이동에도 빈 칸을 남기지 않습니다. 방향키·Enter/Space로도 칠하고, 프롭 점은 끌기의 마지막 칸·방향키로 옮깁니다. 한국어 이름·현재 칸 좌표를 읽고 상태 줄로 알립니다. 보내지 않은 수정은 되돌릴 수 있고 확정을 막습니다. `fix`는 `{terrain: [{x,y,terrain}], props: [{index,x,y}]}`의 부분 변경이며 중복·없는 재질/프롭·범위 밖 좌표를 양쪽에서 거절합니다. `prepare`는 지난 05·루트 두 결과를 보관하고 전체 배치를 `05-map/placement.json`으로 이어받아 새 수정을 합칩니다. 일반 다시 요청도 칠한 칸과 옮긴 프롭을 유지하며 에이전트가 위 명령으로 이유에 맞춰 바꿉니다. 배치 파일을 읽을 수 없거나 현재 크기·지형 id·프롭 이름·좌표가 잘못됐으면 지난 시도에 보관하고 이어받지 않습니다. prepare JSON의 notes에 “이전 배치 파일을 읽을 수 없어 칸 색상표에서 다시 만듭니다.”를 한 번 남기고 02에서 복구합니다. 02 색상표는 바꾸지 않습니다. 보내지 않은 수정은 `reviewEditKey`의 단계 id·시도·종료 시각·결과 목록으로 구분하여 heartbeat·검사 갱신에는 유지하고 결과가 달라지면 버립니다. P6의 보내지 않은 타일 표시도 같은 규칙을 씁니다.
+`MapOutput.tsx`는 넓은 한 그림에서 배치 보기·컨셉·칸 색상표를 전환하고 1·2·4배·맞춤을 제공합니다. 스테이지 안에서 양방향으로 스크롤하여 128×96칸 맵의 끝 칸도 편집합니다. 프롭 점은 배율과 관계없이 반지름 6px이며 SVG의 바깥 여백은 화면의 10px입니다. 칸 끌기는 마지막 칸부터 현재 칸까지 순수 `mapLine`의 Bresenham 선을 채워 빠른 이동에도 빈 칸을 남기지 않습니다. 방향키·Enter/Space로도 칠하고, 프롭 점은 끌기의 마지막 칸·방향키로 옮깁니다. 한국어 이름·현재 칸 좌표를 읽고 상태 줄로 알립니다. 보내지 않은 수정은 되돌릴 수 있고 확정을 막습니다. `fix`는 `{terrain: [{x,y,terrain}], props: [{index,x,y}]}`의 부분 변경이며 중복·없는 재질/프롭·범위 밖 좌표를 양쪽에서 거절합니다. 일반 맵에서 `prepare`는 지난 05와 루트 결과(`map.json`, `map-ground.png`, `map-preview.png`)를 보관하고 전체 배치를 `05-map/placement.json`으로 이어받아 새 수정을 합칩니다. 일반 다시 요청도 칠한 칸과 옮긴 프롭을 유지하며 에이전트가 위 명령으로 이유에 맞춰 바꿉니다. 배치 파일을 읽을 수 없거나 현재 크기·지형 id·프롭 이름·좌표가 잘못됐으면 지난 시도에 보관하고 이어받지 않습니다. prepare JSON의 notes에 “이전 배치 파일을 읽을 수 없어 칸 색상표에서 다시 만듭니다.”를 한 번 남기고 02에서 복구합니다. 02 색상표는 바꾸지 않습니다. 보내지 않은 수정은 `reviewEditKey`의 단계 id·시도·종료 시각·결과 목록으로 구분하여 heartbeat·검사 갱신에는 유지하고 결과가 달라지면 버립니다. P6의 보내지 않은 타일 표시도 같은 규칙을 씁니다.
 
-02는 색상표의 크기·팔레트·불투명 검사를, 05는 크기·지형·프롭·선택 자원·미리보기 검사를 모두 통과해야 합니다. 입력 해시는 02와 선택 타일셋/프롭의 spec·상태·메타데이터·PNG를 포함하여 확인 도중 바뀐 자원도 막습니다. inputs 검사 실패의 지금 할 일은 다시 요청하면 바뀐 에셋으로 다시 만든다고 안내합니다. 단계·실패 문구·다시 요청 대상은 맵 전용 등록표를 쓰며 fits는 “크기”입니다. 요청 화면의 Godot 초안 안내는 자세히 밖에 두며 모든 종류의 펼친 요청은 자체 상자 안에서 스크롤합니다. clean/touch는 맵이면 폴더 생성·상태 변경 없이 거절합니다. 확인 지점에서는 멈추고 앱에서 확정 후 다시 실행하게 합니다. 설정·기준·요청·모든 제작 상태·검토·완성은 1440×960에서 페이지 스크롤 없이 그림과 내부 스크롤 패널로 맞춥니다. 받는 것은 **그림과 Godot용 배치 초안**이며 엔진 가져오기·장면 생성·충돌·Godot 안의 배치는 구현하지 않습니다.
+일반 맵의 02는 색상표의 크기·팔레트·불투명 검사를, 05는 크기·지형·프롭·선택 자원·미리보기 검사를 모두 통과해야 합니다. 일반 맵의 입력 해시는 02와 선택 타일셋/프롭의 spec·상태·메타데이터·PNG를 포함하여 확인 도중 바뀐 자원도 막습니다. inputs 검사 실패의 지금 할 일은 다시 요청하면 바뀐 에셋으로 다시 만든다고 안내합니다. 단계·실패 문구·다시 요청 대상은 맵 전용 등록표를 쓰며 fits는 “크기”입니다. 요청 화면의 Godot 초안 안내는 자세히 밖에 두며 모든 종류의 펼친 요청은 자체 상자 안에서 스크롤합니다. clean/touch는 맵이면 폴더 생성·상태 변경 없이 거절합니다. 확인 지점에서는 멈추고 앱에서 볼 그림과 검사 결과를 안내합니다. 설정·기준·요청·모든 제작 상태·검토·완성은 1440×960에서 페이지 스크롤 없이 그림과 내부 스크롤 패널로 맞춥니다. 방 편집기의 **Godot 장면 만들기**는 앱의 메인 프로세스에서 `generated/rooms/<이름>/<번호>/room.tscn`과 장면이 읽는 맵·바닥·방 그림을 씁니다. 개발자는 이 확인용 장면을 Godot에서 열고 사용할 곳에 직접 연결합니다. 게임에 등록한 맵의 파일은 [등록 출력 계약](design/registration/ownership.md#21-종류별-출력-계약-1판)을 따릅니다.
+
+### 4-10. 벽 세트
+
+벽 세트(`kind: 'wall'`)는 `01-design`부터 `04-touch`까지 거친 뒤 `05-wall`을 진행합니다. `wall.py`가 확정한 `04-touch/base.png`에서 높은 조각을 잘라 `walls.png`에 놓고, 윗면과 밑단을 살린 낮은 조각을 `walls-low.png`에 씁니다. 제작 루트에는 두 PNG와 `wall.json`, 편집본 `walls.aseprite`를 둡니다. 등록에는 두 PNG와 `wall.json`이 들어가며 등록 화면의 Aseprite 버튼은 PNG를 엽니다.
+
+확인 차례에는 `05-wall/review/room.png`에서 높은 뒤벽과 낮은 앞벽의 이음과 인물 가림을 확인합니다. `05-wall/seams.json`은 조각 번호와 어긋난 픽셀 좌표를 기록합니다. [벽 세트 단계 지침](../tools/make/steps/05-wall.md)
 
 ## 5. 에이전트 쪽: 공통 RUNBOOK
 
 ### 5-1. 위치
 
-- `tools/make/RUNBOOK.md`: 에이전트 공통 절차(폴더 찾기·prepare·Aseprite 사전 검사·생성 기록·하지 않는 것·끝낼 때). 단계마다 할 일은 `tools/make/steps/<단계>.md`(01-design, 02-pixel(03 포함), 04-touch, 05-item, 05-prop, 05-material, 05-tileset, 05-map, 05-joints, 06-parts) 한 곳에 두며 `prepare`가 다음 단계의 지침 파일을 출력합니다.
+- `tools/make/RUNBOOK.md`: 에이전트 공통 절차(폴더 찾기·prepare·Aseprite 사전 검사·생성 기록·하지 않는 것·끝낼 때). 단계마다 할 일은 `tools/make/steps/<단계>.md`(01-design, 02-pixel(03 포함), 04-touch, 05-item, 05-prop, 05-material, 05-tileset, 05-wall, 05-map, 05-joints, 06-parts) 한 곳에 두며 `prepare`가 다음 단계의 지침 파일을 출력합니다.
 - `.claude/skills/make/SKILL.md`: frontmatter 구조를 유지한 캐릭터·아이템·프롭·재질·타일셋·맵 공용 Claude Code 진입. `/make <char>`로 부르고 RUNBOOK을 따릅니다. `gen.sh`는 메인 세션에서만, 하위 에이전트에서 부르지 않는다는 주의가 남아 있습니다.
 - 저장소 루트 `AGENTS.md`의 "에셋 제작 (art/make)": Codex 진입. 실행 명령에 받은 절대 에셋 폴더와 RUNBOOK을 따릅니다.
-- `tools/make/`: Python. `status.py`(읽기·원자적 쓰기, 결정 적용, 입력 해시), 단계별 스크립트 `pixel.py`(02, 통과하면 03까지. `--preview`는 후보 미리보기), `clean.py`(03), `touch.py`(04), `item.py`(아이템 05 마무리), `prop.py`(프롭 05 마무리), `prop_geometry.py`(설정·좌표 범위), `prop_preview.py`(타일·기준점·상자 검토 그림), `material_tile.py`(재질 05 이음새·변형·저장), `material_geometry.py`(재질 설정·수정·크기 검사), `tileset.py`(타일셋 05 조립·전 이웃 검사·시트·Aseprite), `tileset_geometry.py`(공유 표·마스크·섬·좌표·수정 검사), `map.py`(맵 05 배치 초안·저장), `map_geometry.py`(칸 분류·마름모·실제 타일/프롭 미리보기), `split.py`(캐릭터 05 관절 제안·그림, 06 자르기·저장), 공용 `item_preview.py`(좌표 눈금과 잡는 점), `material.py`(팔레트 `.gpl` 색 이름의 `.` 앞부분 = 재질. 이름이 없거나 재질을 묶지 않으면(색마다 다른 이름, 예 `#14121a`·`night`, 또는 모두 같은 이름) 색상·밝기로 나눔), `rig2d.py`, `gen.sh`(image_gen 한 번).
+- `tools/make/`: Python. `status.py`(읽기·원자적 쓰기, 결정 적용, 입력 해시), 단계별 스크립트 `pixel.py`(02, 통과하면 03까지. `--preview`는 후보 미리보기), `clean.py`(03), `touch.py`(04), `item.py`(아이템 05 마무리), `prop.py`(프롭 05 마무리), `prop_geometry.py`(설정·좌표 범위), `prop_preview.py`(타일·기준점·상자 검토 그림), `material_tile.py`(재질 05 이음새·변형·저장), `material_geometry.py`(재질 설정·수정·크기 검사), `tileset.py`(타일셋 05 조립·전 이웃 검사·시트·Aseprite), `tileset_geometry.py`(공유 표·마스크·섬·좌표·수정 검사), `wall.py`(높고 낮은 벽 조각·이음 검토·저장), `map.py`(맵 05 배치 초안·저장), `map_geometry.py`(칸 분류·마름모·실제 타일/프롭 미리보기), `split.py`(캐릭터 05 관절 제안·그림, 06 자르기·저장), 공용 `item_preview.py`(좌표 눈금과 잡는 점), `material.py`(팔레트 `.gpl` 색 이름의 `.` 앞부분 = 재질. 이름이 없거나 재질을 묶지 않으면(색마다 다른 이름, 예 `#14121a`·`night`, 또는 모두 같은 이름) 색상·밝기로 나눔), `rig2d.py`, `gen.sh`(image_gen 한 번).
 - `tools/make/tests/`: 앱과 같은 fixture 폴더(6절)를 읽는 계약 테스트.
 
 ### 5-2. 지켜야 할 것
 
-1. **읽는 순서:** `manifest.json` → `spec.json`(캐릭터만 `skeleton.json`도 읽음) → `status.json`(없으면 매니페스트 순서대로 `pending`을 만듦) → `decisions.json`. 단계 목록은 종류 등록표의 전체 순서(부위로 움직일 캐릭터 6·그 밖의 캐릭터 4·아이템 5·프롭 5·재질 5·타일셋 5·맵 3)여야 하고 진행 기록의 단계와 같아야 합니다. 앱과 Python 모두 빈 목록·중복·역순·중간 생략·새/옛 혼합을 거절합니다. `spec.json`의 지문이 `manifest.specSha256`과 다르면 아무것도 하지 않고 멈춥니다("앱에서 요청 다시 저장"). 진행 기록의 `manifestSha256`이 지금 요청과 다르면 멈추되, 처리하지 않은 첫 단계 `redo`의 `skeletonChange.specSha256`이 요청의 `specSha256`과 같으면(뼈대 고치기) 새 요청을 받아들이고 그 `redo`로 디자인부터 다시 합니다.
+1. **읽는 순서:** `manifest.json` → `spec.json`(캐릭터만 `skeleton.json`도 읽음) → `status.json`(없으면 매니페스트 순서대로 `pending`을 만듦) → `decisions.json`. 단계 목록은 종류 등록표의 전체 순서(부위로 움직일 캐릭터 6·그 밖의 캐릭터 4·아이템 5·프롭 5·재질 5·타일셋 5·벽 세트 5·일반 맵 3·방 편집기 맵 1)여야 하고 진행 기록의 단계와 같아야 합니다. 앱과 Python 모두 빈 목록·중복·역순·중간 생략·새/옛 혼합을 거절합니다. `spec.json`의 지문이 `manifest.specSha256`과 다르면 아무것도 하지 않고 멈춥니다("앱에서 요청 다시 저장"). 진행 기록의 `manifestSha256`이 지금 요청과 다르면 멈추되, 처리하지 않은 첫 단계 `redo`의 `skeletonChange.specSha256`이 요청의 `specSha256`과 같으면(뼈대 고치기) 새 요청을 받아들이고 그 `redo`로 디자인부터 다시 합니다.
 2. **결정 처리:** 처리하지 않은 결정을 id 순서로 처리하고 그 단계 `handled`에 id를 넣습니다.
    - `confirm` → 확인 대기인 그 단계 `done`. 새 관절·부위·아이템·프롭·재질·타일셋 마무리는 앞 단계가 모두 끝나고 입력 해시·기준 Aseprite가 바뀌지 않았을 때만 처리합니다. 실패한 입력 검사, 아이템·프롭 04의 `fits` 검사, 부위의 `recompose`·`aseprite` 검사는 확정을 막습니다. 재질 04는 `fits`·`palette`·`alpha`를 요구하며 Python도 같은 검사를 확인합니다. 타일셋 04는 전체 캔버스의 `fits`·`palette`·`alpha`, 05는 4-8절의 일곱 검사를 요구하며 이웃만 실패하면 공백 제거 후 1–200자 사용자 이유로 확정합니다. 재질 05는 이음새 외 검사가 모두 통과해야 하고, 이음새만 실패하면 같은 길이의 사용자 이유로 확정합니다(옛 severity 없는 이음새 실패 포함). 새 연결 검사 `severity: fail`도 같은 길이의 사용자 이유를 요구하며 주의와 severity가 없는 옛 연결 검사는 추가 이유를 요구하지 않습니다. 맵 05는 기준 색상표·선택 에셋 해시와 모든 검사가 통과해야 확정되며 Aseprite를 요구하지 않습니다. 확정 조건과 이유 입력 문구는 단계 등록표에서 읽습니다.
    - `pick` → 고른 후보를 그 단계 결과로 두고 `done`.
    - `redo` → 그 단계 `pending`, `attempt + 1`, 이유를 반영해 다시 돌림. 뒤 단계도 모두 `pending`으로 돌립니다. 새 05-joints는 뒤의 06-parts도 무효화하며 06-parts 자체를 다시 하면 06만 초기화합니다. 이전 결과는 `<단계>/_attempt-<n>/`에 보관하고, 관절·부위 다시 요청에서는 05의 `fit.json`과 06의 `edits.json`을 각 새 시도로 이어받습니다. 이미 `pending`인 뒤 단계는 시도 번호를 올리지 않습니다.
-   - `fix` → 새 05-joints·06-parts·05-item·05-prop·05-material·05-tileset·05-map을 `redo`와 같은 범위로 다시 준비합니다. 관절 좌표는 이어받은 `fit.json`의 `pivots`·`ends`·`tips`에 연결 규칙과 함께 적용하고, 부위 칸은 이어받은 `edits.json` 끝에 추가합니다. 아이템 잡는 점은 `05-item/grip.json`에 `source: "app"`과 함께 적용하고(이유만 적은 다시 요청에서는 이어받지 않음), 루트 최종 PNG·Aseprite·item.json도 이전 시도로 보관합니다. 프롭은 `05-prop/placement.json`에 부분 수정과 이전 위치를 합쳐 이어받고 최종 PNG·Aseprite·prop.json도 보관합니다(4-6절). 재질은 작업 PNG·경계 표시를 이어받고 새 `fix`의 표시로 바꾸며 루트 tiles.png·material.json도 보관합니다(4-7절). 타일셋도 작업 PNG 둘·보정 기록·검토 덧그림을 이어받고 새 `fix`의 표시로 바꾸며, 이유만 적은 `redo`에서는 표시를 지웁니다. 루트 네 결과를 보관합니다(4-8절). 맵은 배치 전체를 이어받아 새 칸/프롭 부분 수정을 합치고 루트 JSON·미리보기만 보관하며 02 색상표는 유지합니다(4-9절). 자료의 필드·좌표·이름은 보관 이동 전에 검사합니다. `prepare` JSON의 `fixes`는 이번 호출에서 새로 적용한 결정 중 다음 단계의 것만 알립니다. 이미 적용한 칸 요청을 중복 추가하지 않습니다. 관절을 그림에 더 잘 맞게 붙여야 하면 요청 위치를 기준으로 판단하고 달라진 이유를 검토 체크에 남깁니다.
+   - `fix` → 새 05-joints·06-parts·05-item·05-prop·05-material·05-tileset·05-map을 `redo`와 같은 범위로 다시 준비합니다. 관절 좌표는 이어받은 `fit.json`의 `pivots`·`ends`·`tips`에 연결 규칙과 함께 적용하고, 부위 칸은 이어받은 `edits.json` 끝에 추가합니다. 아이템 잡는 점은 `05-item/grip.json`에 `source: "app"`과 함께 적용하고(이유만 적은 다시 요청에서는 이어받지 않음), 루트 최종 PNG·Aseprite·item.json도 이전 시도로 보관합니다. 프롭은 `05-prop/placement.json`에 부분 수정과 이전 위치를 합쳐 이어받고 최종 PNG·Aseprite·prop.json도 보관합니다(4-6절). 재질은 작업 PNG·경계 표시를 이어받고 새 `fix`의 표시로 바꾸며 루트 tiles.png·material.json도 보관합니다(4-7절). 타일셋도 작업 PNG 둘·보정 기록·검토 덧그림을 이어받고 새 `fix`의 표시로 바꾸며, 이유만 적은 `redo`에서는 표시를 지웁니다. 루트 네 결과를 보관합니다(4-8절). 맵은 배치 전체를 이어받아 새 칸/프롭 부분 수정을 합치고 루트 `map.json`·`map-ground.png`·`map-preview.png`를 보관하며 기존 02 색상표는 유지합니다(4-9절). 자료의 필드·좌표·이름은 보관 이동 전에 검사합니다. `prepare` JSON의 `fixes`는 이번 호출에서 새로 적용한 결정 중 다음 단계의 것만 알립니다. 이미 적용한 칸 요청을 중복 추가하지 않습니다. 관절을 그림에 더 잘 맞게 붙여야 하면 요청 위치를 기준으로 판단하고 달라진 이유를 검토 체크에 남깁니다.
 3. **순서:** 앞 단계가 `done`인 첫 `pending` 단계부터 하나씩. `running`으로 남은 단계는 끊긴 것으로 보고 다시 합니다.
-4. **멈춤:** 매니페스트의 확인 지점(04, 부위로 움직일 캐릭터의 05·06, 후보가 2장 이상인 01, 타일셋은 견본 한 장인 01도 포함)은 `needs_review`로 쓰고 멈추며 사용자에게 앱에서 확정하거나 고르라고 안내합니다. `failed`면 `message`를 쓰고 멈춥니다. 다른 단계는 이어서 갑니다. `status.py`의 멈춤 문구는 내부 번호 대신 사용자 단계 이름을 쓰고, 확정 뒤 이어지는 방식(앱 설정에 따라 저절로, 또는 '실행'이나 복사한 명령으로)을 단정하지 않습니다. 마지막 확인 지점이면 확정 뒤 앱이 게임에 넣는다고 안내합니다.
+4. **멈춤:** 매니페스트의 확인 지점(04, 부위로 움직일 캐릭터의 05·06, 후보가 2장 이상인 01, 타일셋은 견본 한 장인 01도 포함)은 `needs_review`로 쓰고 멈추며 사용자에게 앱에서 확정하거나 고르라고 안내합니다. `failed`면 `message`를 쓰고 멈춥니다. 다른 단계는 이어서 갑니다. `status.py`의 멈춤 문구는 내부 번호 대신 사용자 단계 이름을 쓰고, 확정 뒤 이어지는 방식(앱 설정에 따라 저절로, 또는 '실행'이나 복사한 명령으로)을 단정하지 않습니다. 마지막 확인 지점에는 확정 뒤 앱에서 등록을 진행한다고 안내합니다. 등록 확인이 열리면 사용자가 경로와 동작을 승인합니다.
 5. **쓰기:** 상태를 바꿀 때마다 `status.json`을 원자적으로 쓰고 `updatedAt`을 갱신합니다. 단계 결과 그림을 먼저 다 쓰고 상태를 마지막에 씁니다. 복사한 명령으로 직접 실행할 때만 긴 생성·손질·검토 중 5–10분마다 `python3 tools/make/status.py heartbeat D`를 부릅니다. 앱이 실행한 에이전트는 살아 있는 동안 멈춘 것으로 보이지 않으므로(`makerStages`의 `agent`) 필요 없습니다. `heartbeat`는 `updatedAt`만 바꾸며 단계·결정·결과는 그대로입니다. 작업 중 `prepare`를 heartbeat로 쓰지 않습니다(`running`을 끊긴 작업으로 되돌림).
 6. **건드리지 않음:** `spec.json`, `skeleton.json`, `skeleton-ref.png`, `prop-ref.png`, `tileset-ref.png`, `upper-ref.png`, `lower-ref.png`, `_game.json`, `requests/`, `decisions.json`, `_presets/`.
 7. **저장소 규칙:** `docs/asset-rules.md`를 따릅니다. Claude Code는 메인 세션에서만 `tools/make/gen.sh`를 부릅니다(하위 에이전트에서는 금지). Codex는 자신의 내장 `image_gen`에 `design-v<n>.prompt.txt` 전문과 참조 그림을 넣고 PNG를 저장합니다(재질은 완전 불투명, 타일셋·맵은 사각 면 전체·쿼터뷰 마름모 영역이 불투명, 나머지는 투명 바탕). 같은 `<name>.json` 기록(`asset`, 정수 `version`, `tool: "codex built-in image_gen"`, 전문 `prompt`, 절대 경로 `references`, 실제 경과 정수 `seconds`, 원본 경로 또는 null `codexSource`, PNG 이름 또는 null `raw`)을 UTF-8·들여쓰기 2칸·마지막 줄바꿈으로 남깁니다. 생성 실패도 기록하고 단계를 실패로 끝냅니다. 04는 하위 에이전트에 검토를 맡기지 않고(앱이 실행한 에이전트는 띄울 수 없음) `tools/make/steps/04-touch.md`의 자체 검토 목록으로 새 검토 차례를 직접 진행하며 자체 검토였음을 체크에 남깁니다.
@@ -1043,7 +1061,7 @@ export interface CandidatePreview {
 
 11. **04는 Aseprite 파일에서:** 손질하는 곳은 `04-touch/base.aseprite`(RGB, 레이어 하나 `base`)이고 `touch.py`가 03 + `patches.json`으로 만든 뒤 `base.png`를 내보냅니다. 확정 전 사용자가 고치면(`touch.json`의 해시와 다름) 그 픽셀이 이기고 차이가 이유 "Aseprite에서 손질"로 패치에 덧붙습니다. CLI가 없으면 PNG로 만들고 검사에 적습니다. `hints.json`을 먼저 보고 리뷰 그림과 대조합니다. 새 요청은 04 확정 뒤 `base.*`를 잠그며, 05·06 실행과 다시 요청은 이를 바꾸지 않습니다. 이후 Aseprite 편집이 감지되면 픽셀 그림을 다시 요청하도록 멈춥니다. 04나 그 앞 단계를 다시 하면 04 전체를 보관하므로 이전 손질은 새 시도에 들어가지 않습니다.
 12. **다시 요청은 앱에서 먼저:** 실패·확인 대기·완료 단계의 일반 다시 요청은 이유가 필요합니다. 관절 이동·칸 배정 수정은 이유가 없어도 됩니다. `prepare`가 결정을 처리해야 `pending`과 새 시도가 됩니다. 에이전트는 끝난 단계의 결과를 임의로 덮지 않습니다. 새 05의 다시 요청·수정은 06도 자동으로 대기로 돌리므로, 관절 재확정 뒤 새로 자른 부위를 다시 확정해야 완성입니다. 결정 저장 직후에도 앱은 뒤 단계와 완성을 대기로 표시합니다.
-13. **입력 해시:** `finish`가 입력 sha256을 적습니다(02: 고른 디자인, 03: `02-pixel/pixel.png`, 04: `03-clean/clean.png`, 캐릭터 05: `04-touch/base.png`·`skeleton.json`, 06: 두 파일 + `05-joints/fit.json`, 아이템·프롭·재질·타일셋 05: `04-touch/base.png`만, 맵 05: `02-pixel/pixel.png`와 선택한 타일셋/프롭의 설정·완성 상태·PNG·메타데이터). 확정 후 `base.aseprite` 해시가 달라도 05·06 입력 변경으로 봅니다. 끝났거나 확인 대기인 단계 입력이 바뀌면 `prepare`는 사용자 단계 이름으로 다시 요청을 안내하고, 내부 원인은 그 단계 `inputs` 검사에 둡니다. 새 05·06의 확정 결정 처리도 현재 입력을 다시 검사해 오래된 결과 확정을 막습니다. `StepRecord.inputs`는 옛 파일 호환을 위해 선택 필드입니다.
+13. **입력 해시:** `finish`가 입력 sha256을 적습니다(02: 고른 디자인, 03: `02-pixel/pixel.png`, 04: `03-clean/clean.png`, 캐릭터 05: `04-touch/base.png`·`skeleton.json`, 06: 두 파일 + `05-joints/fit.json`, 아이템·프롭·재질·타일셋·벽 세트 05: `04-touch/base.png`, 일반 맵 05: `02-pixel/pixel.png`·`02-pixel/terrain.json`과 선택한 타일셋/프롭의 설정·완성 상태·PNG·메타데이터). 확정 후 `base.aseprite` 해시가 달라도 05·06 입력 변경으로 봅니다. 끝났거나 확인 대기인 단계 입력이 바뀌면 `prepare`는 사용자 단계 이름으로 다시 요청을 안내하고, 내부 원인은 그 단계 `inputs` 검사에 둡니다. 새 05·06의 확정 결정 처리도 현재 입력을 다시 검사해 오래된 결과 확정을 막습니다. `StepRecord.inputs`는 옛 파일 호환을 위해 선택 필드입니다.
 
 ## 6. 테스트
 
