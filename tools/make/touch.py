@@ -499,19 +499,52 @@ def outline_accept(d, skip=()):
     return {"added": len(take), "skipped": len(every) - len(take), "patches": patch_count(patches) + len(take), "next": "touch.py를 다시 돌립니다"}
 
 
-def run(d, others=()):
+def reflection_basis(d, progress, decisions, attempt):
+    """Only refresh the live review and only from its last consistent export."""
+    step = progress["steps"][STEP]
+    handled = {i for record in progress["steps"].values() for i in record["handled"]}
+    if (step["state"] != "needs_review" or step["attempt"] != attempt
+            or not any(output["file"] == f"{STEP}/base.png" for output in step["outputs"])
+            or any(decision["id"] not in handled for decision in decisions)
+            or any(record["state"] == "running" for record in progress["steps"].values())):
+        raise ValueError("현재 손질 검토에서만 Aseprite 저장을 반영할 수 있습니다.")
+    root = d.resolve()
+    files = {"clean": "03-clean/clean.png", "patches": f"{STEP}/patches.json",
+             "aseprite": f"{STEP}/base.aseprite", "record": f"{STEP}/touch.json", "base": f"{STEP}/base.png"}
+    hashes = {}
+    for key, name in files.items():
+        path = root / name
+        if path.resolve() != path:
+            raise ValueError(f"{name} 바로가기를 사용할 수 없습니다.")
+        hashes[key] = status.sha256(path)
+    record = json.loads((d / files["record"]).read_text(encoding="utf-8"))
+    if (step.get("inputs", {}).get(files["clean"]) != hashes["clean"]
+            or any(key in record and record[key] != hashes[key] for key in ("clean", "base", "patches"))):
+        raise ValueError("03 입력이나 04 손질 파일이 바뀌었습니다. 손질 그림을 다시 확인하세요.")
+    if record["aseprite"] == hashes["aseprite"]:
+        raise ValueError("이미 Aseprite 저장이 반영되었습니다. 원본을 다시 여세요.")
+    return hashes
+
+
+def run(d, others=(), reflect_attempt=None):
     d = Path(d)
-    _, spec, _, progress, _ = status.load(d)
+    _, spec, _, progress, decisions = status.load(d)
     if spec.get("kind") == "map":
         print("맵의 칸 색상표는 손질하지 않습니다. 배치 초안을 만드세요.")
         return 1
     out = d / STEP
+    basis = reflection_basis(d, progress, decisions, reflect_attempt) if reflect_attempt is not None else None
     out.mkdir(parents=True, exist_ok=True)
     pf, ase, rec = out / "patches.json", out / "base.aseprite", out / "touch.json"
     patches = json.loads(pf.read_text(encoding="utf-8"))["patches"] if pf.exists() else []
     colors = spec["criteria"]["palette"]["colors"]
-    cleaned = load_rgba(d / "03-clean" / "clean.png")
+    clean = d / "03-clean" / "clean.png"
+    cleaned = load_rgba(clean)
     base = apply_patches(cleaned, patches)
+    if basis is not None:
+        base[base[..., 3] == 0] = 0
+        if not np.array_equal(base, load_rgba(out / "base.png")):
+            raise ValueError("03 입력과 패치가 마지막으로 내보낸 base.png와 다릅니다.")
     edited = []
     error = out / "aseprite-error.json"
     try:
@@ -519,26 +552,44 @@ def run(d, others=()):
             raise OSError("Aseprite가 없습니다. Workbench와 Aseprite 설치를 확인하세요.")
         original = status.sha256(ase) if ase.exists() else None
         last = json.loads(rec.read_text(encoding="utf-8"))["aseprite"] if rec.exists() else None
+        if basis is not None and (original != basis["aseprite"] or original == last):
+            raise ValueError("내보내기 전에 손질 파일이 바뀌었습니다. 원본을 다시 여세요.")
+        drawn = None
         if original is not None and original != last:
-            edited = edits(aseprite_io.retry_aseprite(export, ase), base)
+            drawn = aseprite_io.retry_aseprite(export, ase)
+            edited = edits(drawn, base)
             patches += edited
             base = apply_patches(cleaned, patches)
         base[base[..., 3] == 0] = 0
-        # Keep the editable file until the staged file has passed the round-trip check.
-        with tempfile.TemporaryDirectory(prefix=".aseprite-", dir=out) as tmp:
-            staged = Path(tmp) / ase.name
-            aseprite_io.retry_aseprite(build, staged, base, colors)
-            flat = aseprite_io.retry_aseprite(export, staged)
-            if flat.shape != base.shape:
-                raise OSError("Aseprite에서 내보낸 그림의 캔버스가 다릅니다.")
-            if not np.array_equal(flat, base):
-                raise OSError("Aseprite에서 내보낸 그림의 픽셀이 03 + 패치와 다릅니다.")
-            if original != (status.sha256(ase) if ase.exists() else None):
-                raise OSError("내보내는 동안 base.aseprite가 바뀌었습니다. 편집을 마친 뒤 손질을 다시 실행하세요.")
+        if basis is not None:
+            flat = drawn
+            if flat is None or not np.array_equal(flat, base):
+                raise ValueError("Aseprite에서 내보낸 픽셀을 03 + 패치로 표현할 수 없습니다.")
+            _, _, _, current, latest = status.load(d)
+            if reflection_basis(d, current, latest, reflect_attempt) != basis:
+                raise ValueError("내보내는 동안 손질 파일이 바뀌었습니다. 원본을 다시 여세요.")
             if edited:
                 status.write_json_atomic(pf, {"patches": patches})
-            staged.replace(ase)
+            exported_ase = basis["aseprite"]
+        else:
+            # Keep the editable file until the staged file has passed the round-trip check.
+            with tempfile.TemporaryDirectory(prefix=".aseprite-", dir=out) as tmp:
+                staged = Path(tmp) / ase.name
+                aseprite_io.retry_aseprite(build, staged, base, colors)
+                flat = aseprite_io.retry_aseprite(export, staged)
+                if flat.shape != base.shape:
+                    raise OSError("Aseprite에서 내보낸 그림의 캔버스가 다릅니다.")
+                if not np.array_equal(flat, base):
+                    raise OSError("Aseprite에서 내보낸 그림의 픽셀이 03 + 패치와 다릅니다.")
+                if original != (status.sha256(ase) if ase.exists() else None):
+                    raise OSError("내보내는 동안 base.aseprite가 바뀌었습니다. 편집을 마친 뒤 손질을 다시 실행하세요.")
+                if edited:
+                    status.write_json_atomic(pf, {"patches": patches})
+                exported_ase = status.sha256(staged)
+                staged.replace(ase)
     except OSError as exc:
+        if basis is not None:
+            raise
         detail = str(exc)
         message = "Aseprite 저장 또는 내보내기에 실패했습니다. Workbench와 Aseprite를 확인하세요. 자세한 내용은 04-touch/aseprite-error.json에 있습니다."
         checks = [{"id": "aseprite", "ok": False, "detail": detail}]
@@ -558,9 +609,16 @@ def run(d, others=()):
     if not pf.exists():
         status.write_json_atomic(pf, {"patches": patches})
     error.unlink(missing_ok=True)
-    Image.fromarray(flat).save(out / "base.png")
-    status.write_json_atomic(rec, {"aseprite": status.sha256(ase)})
-    saved = load_rgba(out / "base.png")
+    base_path = out / "base.png"
+    with tempfile.TemporaryDirectory(prefix=".export-", dir=out) as tmp:
+        png = Path(tmp) / base_path.name
+        Image.fromarray(flat).save(png)
+        png.replace(base_path)
+    status.write_json_atomic(rec, {
+        "aseprite": exported_ase,
+        "base": status.sha256(base_path), "clean": status.sha256(clean), "patches": status.sha256(pf),
+    })
+    saved = load_rgba(base_path)
     line = darkest(colors) if spec.get("kind") not in ("material", "tileset", "wall") and spec["criteria"]["outline"] == "darkest" else None
     found = hints(saved, line, material.load(d, spec), spec)
     status.write_json_atomic(out / "hints.json", {"hints": found})
@@ -588,6 +646,10 @@ def run(d, others=()):
     if kind in quality.QUALITY_KINDS:
         checks += quality.touch_checks(saved, line, spec)
     status.write_json_atomic(out / "checks.json", checks)
+    if basis is not None:
+        step = current["steps"][STEP]
+        step.update(checks=checks, endedAt=status.now_iso())
+        status.save(d, current)
     print(json.dumps({"checks": checks, "hints": len(found), "review": sorted(str(p) for p in (out / "review").glob("*.png"))},
                      ensure_ascii=False, indent=1))
     return 0
@@ -610,7 +672,15 @@ if __name__ == "__main__":
     replace.add_argument("--undo-replace", action="store_true", help="마지막 색 치환 한 건을 되돌림")
     ap.add_argument("--region", nargs=4, type=int, metavar=("X", "Y", "W", "H"), help="--replace의 영역 (생략하면 그림 전체)")
     ap.add_argument("--reason", help="--replace로 고친 이유")
+    ap.add_argument("--reflect-aseprite", type=int, metavar="ATTEMPT", help="현재 04 검토에 Aseprite 저장을 반영")
     a = ap.parse_args()
+    if a.reflect_aseprite is not None:
+        if a.replace or a.undo_replace or a.outline or a.outline_accept or a.read or a.box or a.others or a.skip or a.region or a.reason or a.source != "now":
+            ap.error("Aseprite 저장 반영은 단독으로 실행하세요.")
+        try:
+            sys.exit(run(a.char_dir, reflect_attempt=a.reflect_aseprite))
+        except (OSError, ValueError, KeyError, status.Stop) as e:
+            sys.exit(str(e))
     if not a.replace and (a.region is not None or a.reason is not None):
         ap.error("--region과 --reason은 --replace와 함께 씁니다.")
     if a.replace or a.undo_replace:

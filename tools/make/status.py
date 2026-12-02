@@ -568,7 +568,7 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
     for dec in pending:
         rec = steps[dec["step"]]
         rule = STEP_RULES[dec["step"]]
-        marked_design = (design_markup.pending(Path(d), dec, rec, spec.get("kind", "character"))
+        marked = (design_markup.pending(Path(d), dec, rec, spec.get("kind", "character"))
                          if "markup" in dec else None)
         if (spec.get("kind") == "map" and dec.get("reason") == "칸 색상표에서 0칸 고침"
                 and any(prev["step"] == "02-pixel" and prev["kind"] == "confirm" and linked_redo(prev, dec) for prev in decisions)):
@@ -637,7 +637,7 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
                 if sid != dec["step"] and old["state"] == "pending" and not has_pending_tileset_work(d, sid):
                     continue
                 if (sid == dec["step"] == "04-touch" and dec["kind"] == "redo" and dec.get("resumeTouch") is True
-                        and old["state"] == "failed" and old.get("cause") == "tool"):
+                        and marked is None and old["state"] == "failed" and old.get("cause") == "tool"):
                     steps[sid] = blank_record(old["attempt"], old["handled"])
                     continue
                 fix = step_rule.get("fix")
@@ -705,8 +705,9 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
                         return [*applied, dec["id"]]
                 else:
                     maps_note = archive(d, sid, old, spec, keep_tileset_pngs=keep_tileset_pngs)
-                if sid == design_markup.STEP and marked_design is not None:
-                    design_markup.carry(Path(d), marked_design)
+                if sid == dec["step"] and marked is not None:
+                    files, seed = marked
+                    design_markup.carry(Path(d), files, sid, seed)
                 if fix != "map" and dec["kind"] == "fix" and sid == dec["step"]:
                     if fix == "joints":
                         carry = moved_fit(read_json(Path(d) / "skeleton.json"), carry or {}, dec["edits"]["joints"])
@@ -883,9 +884,9 @@ def prepare_loaded(d, now, loaded, live_confirmation=None):
     result = {"next": nxt, "attempt": None if nxt is None else status["steps"][nxt]["attempt"], "reasons": reasons,
               "stop": stop, "handled": applied}
     fixes = [] if nxt is None else [by_id[i] for i in applied if by_id[i]["step"] == nxt and by_id[i]["kind"] == "fix"]
-    if nxt == design_markup.STEP:
+    if nxt in (design_markup.STEP, design_markup.TOUCH):
         try:
-            markup = design_markup.current(Path(d), status["steps"][nxt], decisions)
+            markup = design_markup.current(Path(d), status["steps"][nxt], decisions, nxt)
         except design_markup.MarkupError as error:
             return {"next": None, "attempt": None, "reasons": [], "stop": str(error), "handled": applied}
         if markup is not None:

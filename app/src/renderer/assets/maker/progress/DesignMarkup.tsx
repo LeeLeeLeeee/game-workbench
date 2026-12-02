@@ -8,11 +8,14 @@ interface DesignMarkupProps {
   char: string
   file: string
   comparing: boolean
+  touch?: boolean
+  onReflected: () => void | Promise<void>
   onClose: () => void
   onSent: (result: MakerActionResult) => void
 }
 
-export function DesignMarkup({ gameId, char, file, comparing, onClose, onSent }: DesignMarkupProps) {
+export function DesignMarkup({ gameId, char, file, comparing, touch = false, onReflected, onClose, onSent }: DesignMarkupProps) {
+  const unsavedTexts = useRef<string[]>([])
   const dialog = useRef<HTMLDialogElement>(null)
   const [loaded, setLoaded] = useState<DesignMarkupView | null>(null)
   const [comparison, setComparison] = useState<DesignMarkupComparison | null>(null)
@@ -27,23 +30,28 @@ export function DesignMarkup({ gameId, char, file, comparing, onClose, onSent }:
   useEffect(() => {
     let current = true
     if (comparing) {
-      void window.wb.makerCompareDesignMarkup(gameId, char, file).then(result => {
+      const result = touch ? window.wb.makerCompareTouchMarkup(gameId, char) : window.wb.makerCompareDesignMarkup(gameId, char, file)
+      void result.then(result => {
         if (!current) return
         if (result.ok) setComparison(result.value)
         else setProblem(result.problems[0].message)
       }).catch(error => { if (current) setProblem(String(error)) })
     } else {
-      void window.wb.makerOpenDesignMarkup(gameId, char, file).then(result => {
+      const result = touch ? window.wb.makerOpenTouchMarkup(gameId, char) : window.wb.makerOpenDesignMarkup(gameId, char, file)
+      void result.then(result => {
         if (!current) return
         if (result.ok) {
-          setLoaded(result.value)
-          setMarks(result.value.marks)
+          const { value } = result
+          const recovered = !value.reflectAttempt && unsavedTexts.current.length > 0
+          setLoaded(recovered ? { ...value, staleTexts: unsavedTexts.current } : value)
+          setMarks(recovered ? [] : value.marks)
+          if (!value.reflectAttempt) unsavedTexts.current = []
           setDirty(false)
         } else setProblem(result.problems[0].message)
       }).catch(error => { if (current) setProblem(String(error)) })
     }
     return () => { current = false }
-  }, [gameId, char, file, comparing, revision])
+  }, [gameId, char, file, comparing, revision, touch])
 
   async function saveOrSend(send: boolean) {
     if (!loaded || !(send ? sendEnabled : saveEnabled)) return
@@ -52,15 +60,17 @@ export function DesignMarkup({ gameId, char, file, comparing, onClose, onSent }:
     try {
       let ref = loaded.ref
       if (dirty || ref === null) {
-        const saved = await window.wb.makerSaveDesignMarkup(gameId, char, file,
-          { attempt: loaded.attempt, sourceSha256: loaded.sourceSha256 }, marks)
+        const base = { attempt: loaded.attempt, sourceSha256: loaded.sourceSha256, basisSha256: loaded.basisSha256 }
+        const saved = touch ? await window.wb.makerSaveTouchMarkup(gameId, char, base, marks)
+          : await window.wb.makerSaveDesignMarkup(gameId, char, file, base, marks)
         if (!saved.ok) { setProblem(saved.problems[0].message); return }
         ref = saved.value
         setLoaded({ ...loaded, ref, marks, staleTexts: [] })
         setDirty(false)
       }
       if (send && ref !== null) {
-        const result = await window.wb.makerRedoDesignMarkup(gameId, char, file, ref)
+        const result = touch ? await window.wb.makerRedoTouchMarkup(gameId, char, ref)
+          : await window.wb.makerRedoDesignMarkup(gameId, char, file, ref)
         if (result.ok) onSent(result)
         else setProblem(result.problems[0].message)
       }
@@ -76,18 +86,42 @@ export function DesignMarkup({ gameId, char, file, comparing, onClose, onSent }:
     setDirty(true)
   }
 
+  function reopen() {
+    if (dirty) unsavedTexts.current = marks.map(mark => mark.text).filter(text => text.trim() !== '')
+    setProblem('')
+    setLoaded(null)
+    setRevision(n => n + 1)
+  }
+
+  async function reflect(attempt: number) {
+    setBusy(true)
+    setProblem('')
+    try {
+      const result = await window.wb.makerReflectTouchAseprite(gameId, char, attempt)
+      if (result.ok) {
+        reopen()
+        await onReflected()
+      } else setProblem(result.problems[0].message)
+    } catch (error) {
+      setProblem(String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const reflectAttempt = loaded?.reflectAttempt
   const sendEnabled = loaded !== null && canSaveMarkup(marks, loaded.picture)
   const saveEnabled = dirty && (sendEnabled || (marks.length === 0 && loaded?.ref != null))
   const sameSize = comparison !== null && comparison.original.width === comparison.result.width && comparison.original.height === comparison.result.height
   return <dialog ref={dialog} className="markup-dialog" aria-labelledby="design-markup-title"
     onCancel={event => { event.preventDefault(); if (!busy) onClose() }}
     onKeyDown={event => event.stopPropagation()}>
-    <h2 id="design-markup-title">{comparing ? '보낸 표시와 결과' : '디자인 고칠 곳 표시'}</h2>
+    <h2 id="design-markup-title">{comparing ? '보낸 표시와 결과' : touch ? '손질 고칠 곳 표시' : '디자인 고칠 곳 표시'}</h2>
     {problem && <p role="alert">{problem}</p>}
     {!comparing && <>
-      {loaded ? <>
+      {reflectAttempt ? <p role="status">Aseprite에서 저장한 픽셀을 그림에 반영한 뒤 표시할 수 있습니다.</p> : loaded ? <>
         {loaded.staleTexts.length > 0 && <div>
-          <p>원본 그림이 바뀌었습니다. 이전 글을 가져와 새 그림에 영역을 다시 그릴 수 있습니다.</p>
+          <p>이전 글을 가져온 뒤 현재 그림에서 영역을 다시 그릴 수 있습니다.</p>
           <button type="button" disabled={busy || marks.length > 0} onClick={() =>
             edit(loaded.staleTexts.map(text => ({ tool: 'lasso', points: [], text })))}>이전 글 모두 가져오기</button>
         </div>}
@@ -96,19 +130,22 @@ export function DesignMarkup({ gameId, char, file, comparing, onClose, onSent }:
       </> : !problem && <p role="status">그림을 여는 중입니다.</p>}
     </>}
     {comparison && <>
+      {comparison.outside && <p>표시 밖에서 바뀐 칸 {comparison.outside.count}개. 분홍색으로 표시합니다.</p>}
       {sameSize ? <label><input type="checkbox" checked={showOverlay} onChange={event => setShowOverlay(event.target.checked)} /> 구도와 자른 위치가 같으면 결과에 겹쳐 보기</label>
         : <p className="caption">원본과 결과 크기가 다릅니다. 원본에서 표시한 부위를 찾아 비교하세요.</p>}
       <div className="markup-compare">
         <figure><MarkupCanvas picture={comparison.original} marks={comparison.marks} label="보낸 표시가 있는 원본" /><figcaption>보낸 원본</figcaption></figure>
-        <figure><MarkupCanvas picture={comparison.result} marks={showOverlay && sameSize ? comparison.marks : []} label="디자인 결과" /><figcaption>새 결과</figcaption></figure>
+        <figure><MarkupCanvas picture={comparison.result} marks={showOverlay && sameSize ? comparison.marks : []}
+          label={touch ? '손질 결과' : '디자인 결과'} highlight={comparison.outside?.highlight} /><figcaption>새 결과</figcaption></figure>
       </div>
       <ol>{comparison.marks.map((mark, i) => <li key={i}>{mark.text}</li>)}</ol>
     </>}
     <div className="markup-actions">
       <button type="button" disabled={busy} onClick={onClose}>닫기</button>
       {!comparing && <>
-        {problem && <button type="button" disabled={busy} onClick={() => { setProblem(''); setLoaded(null); setRevision(n => n + 1) }}>원본 다시 열기</button>}
-        {loaded && <>
+        {problem && <button type="button" disabled={busy} onClick={reopen}>원본 다시 열기</button>}
+        {reflectAttempt ? <button type="button" disabled={busy}
+          onClick={() => void reflect(reflectAttempt)}>Aseprite 저장 반영</button> : loaded && <>
           <button type="button" disabled={busy || !saveEnabled} onClick={() => void saveOrSend(false)}>표시 저장</button>
           <button type="button" disabled={busy || !sendEnabled} onClick={() => void saveOrSend(true)}>표시대로 다시 요청</button>
         </>}

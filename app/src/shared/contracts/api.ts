@@ -370,6 +370,11 @@ export interface MakerApi {
   makerSaveDesignMarkup(gameId: string, char: string, file: string, base: MarkupBase, marks: MarkupMark[]): Promise<Result<MarkupRef>>
   makerRedoDesignMarkup(gameId: string, char: string, file: string, ref: MarkupRef): Promise<MakerActionResult>
   makerCompareDesignMarkup(gameId: string, char: string, file: string): Promise<Result<DesignMarkupComparison>>
+  makerOpenTouchMarkup(gameId: string, char: string): Promise<Result<DesignMarkupView>>
+  makerSaveTouchMarkup(gameId: string, char: string, base: MarkupBase, marks: MarkupMark[]): Promise<Result<MarkupRef>>
+  makerRedoTouchMarkup(gameId: string, char: string, ref: MarkupRef): Promise<MakerActionResult>
+  makerCompareTouchMarkup(gameId: string, char: string): Promise<Result<DesignMarkupComparison>>
+  makerReflectTouchAseprite(gameId: string, char: string, attempt: number): Promise<MakerActionResult>
 }
 
 export interface AssetsApi {

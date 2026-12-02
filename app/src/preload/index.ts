@@ -145,7 +145,12 @@ const maker: MakerApi = {
   makerOpenDesignMarkup: invoke('makerOpenDesignMarkup'),
   makerSaveDesignMarkup: invoke('makerSaveDesignMarkup'),
   makerRedoDesignMarkup: invoke('makerRedoDesignMarkup'),
-  makerCompareDesignMarkup: invoke('makerCompareDesignMarkup')
+  makerCompareDesignMarkup: invoke('makerCompareDesignMarkup'),
+  makerOpenTouchMarkup: invoke('makerOpenTouchMarkup'),
+  makerSaveTouchMarkup: invoke('makerSaveTouchMarkup'),
+  makerRedoTouchMarkup: invoke('makerRedoTouchMarkup'),
+  makerCompareTouchMarkup: invoke('makerCompareTouchMarkup'),
+  makerReflectTouchAseprite: invoke('makerReflectTouchAseprite')
 }
 
 const gym: GymApi = {

@@ -558,7 +558,8 @@ const isDecision: Guard<Decision> = (v): v is Decision => {
     discardPlacement: optional(isBool), resumeTouch: optional(isBool), markup: optional(isMarkupRef)
   })(v)) return false
   if ((v.skeletonChange !== undefined || v.discardPlacement !== undefined) && v.kind !== 'redo') return false
-  if (v.markup !== undefined && (v.kind !== 'redo' || v.step !== '01-design' || v.skeletonChange !== undefined)) return false
+  if (v.markup !== undefined && (v.kind !== 'redo' || !(v.step === '01-design' || v.step === '04-touch') ||
+      v.skeletonChange !== undefined || v.resumeTouch !== undefined)) return false
   if (v.resumeTouch !== undefined && (v.kind !== 'redo' || v.step !== '04-touch')) return false
   return v.kind === 'fix' ? isFixEdits(v.step, v.edits) && v.choice === null : v.edits === undefined
 }

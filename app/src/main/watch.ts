@@ -165,10 +165,10 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   // whole milliseconds against fractional mtimes reported untouched folders).
   // In-place writes can leave the containing folder's mtime unchanged.
   const initialFiles = new Map<string, string>()
-  const designEntriesBefore = new Map<string, string>()
+  const markupStepEntriesBefore = new Map<string, string>()
   // Creating .markup also changes its parent's mtime. Compare the watched entries in that parent during startup.
-  const rememberDesignEntries = (snapshot: Map<string, string>) => (dir: string, entries: Dirent[]): void => {
-    if (basename(dir) !== '01-design' || dirname(dirname(dir)) !== make) return
+  const rememberMarkupStepEntries = (snapshot: Map<string, string>) => (dir: string, entries: Dirent[]): void => {
+    if (!['01-design', '04-touch'].includes(basename(dir)) || dirname(dirname(dir)) !== make) return
     const watchedEntries = entries.flatMap(entry => {
       const path = join(dir, entry.name)
       if (ignored(path)) return []
@@ -182,7 +182,7 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
     if (ignored(file) || ignoredFile(file) || scopeOf(file, list) === null) return
     const stamp = fileStamp(file)
     if (stamp !== null) initialFiles.set(file, stamp)
-  }, rememberDesignEntries(designEntriesBefore))
+  }, rememberMarkupStepEntries(markupStepEntriesBefore))
   // Folders whose change this watcher reported itself, with the mtime it saw then: not announced again by a rescan.
   const seen = new Map<string, number>()
   const seenFiles = new Map<string, string | null>()
@@ -239,10 +239,10 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   const rescanIfChanged = (last: boolean): void => {
     if (last) checking = false
     if (watches.get(game.id)?.watcher !== watcher || Date.now() - firstArmed >= RESCAN_WINDOW_MS) return
-    const designEntriesNow = new Map<string, string>()
-    const changed = [...folders(scanRoots, ignored, undefined, rememberDesignEntries(designEntriesNow))]
+    const markupStepEntriesNow = new Map<string, string>()
+    const changed = [...folders(scanRoots, ignored, undefined, rememberMarkupStepEntries(markupStepEntriesNow))]
       .filter(([dir, mtime]) => before.get(dir) !== mtime && seen.get(dir) !== mtime &&
-        (!designEntriesBefore.has(dir) || designEntriesBefore.get(dir) !== designEntriesNow.get(dir)))
+        (!markupStepEntriesBefore.has(dir) || markupStepEntriesBefore.get(dir) !== markupStepEntriesNow.get(dir)))
       .map(([dir]) => dir)
     if (changed.length === 0) return
     // Every part that changed is told (gym and art/make together, not only the first found).
