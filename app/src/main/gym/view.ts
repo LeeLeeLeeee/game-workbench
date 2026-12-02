@@ -45,6 +45,7 @@ import {
   listItemNames,
   listRunMetas,
   listSavedInputs,
+  failedRunFacts,
   listSessions,
   readGymJudgments,
   readRunResult,
@@ -214,7 +215,14 @@ export async function gymListRow(gamePath: string, name: string, live: ItemLive)
   if (!data) return null
   const { facts } = await itemFacts(data, live, resultLoader(gamePath, name))
   const status = gymListStatus(facts)
-  return { name, kind: status.kind, badge: status.badge, sub: status.sub }
+  const names = data.def.usesInput ? data.inputs.map((input) => input.name) : [null]
+  const latest = new Map<string | null, RunMeta>()
+  for (const meta of data.metas) if (!latest.has(meta.input)) latest.set(meta.input, meta)
+  const inputs = names.map((input) => {
+    const run = latest.get(input)
+    return { name: input ?? '입력 없음', runId: run?.runId ?? null, badge: run ? runBadge(run.outcome) : null, durationMs: run?.durationMs ?? null }
+  })
+  return { name, kind: status.kind, badge: status.badge, sub: status.sub, inputs }
 }
 
 /** List kinds of every gym item of a game (for the sidebar count, gameAttentionCount). */
@@ -327,7 +335,7 @@ export function pickShownRun(data: ItemData, bundle: ItemFactsBundle, runId: str
   return shown ?? data.metas[0] ?? null
 }
 
-async function resultView(data: ItemData, meta: RunMeta, load: ResultLoader): Promise<GymResultView> {
+async function resultView(gamePath: string, gameName: string, data: ItemData, meta: RunMeta, load: ResultLoader): Promise<GymResultView> {
   const facts = await runFacts(meta, load)
   const result = await load(meta.runId)
   const input = meta.input ? data.inputs.find((i) => i.name === meta.input) : undefined
@@ -338,6 +346,7 @@ async function resultView(data: ItemData, meta: RunMeta, load: ResultLoader): Pr
   const cited = hasJudgeReason ? Object.keys(result?.reason?.values ?? {}) : []
   return {
     runId: meta.runId,
+    failure: result?.item === meta.item ? await failedRunFacts(gamePath, gameName, meta, result) : null,
     badge: runBadge(meta.outcome),
     extraBadges: input && input.fingerprint !== meta.fingerprint ? [mapChangedBadge()] : [],
     judgeLabel: meta.judgeFrame !== null ? `판정 프레임 ${meta.judgeFrame}` : null,
@@ -553,7 +562,7 @@ export async function gymItemView(
     showCards: def.configured,
     savedInputs: bundle.inputs.map((i) => savedInputRow(i.input, i.facts, data.sessions)),
     session: sessionView(data, statusLine.primary === 'save'),
-    result: shown ? await resultView(data, shown, load) : null,
+    result: shown ? await resultView(gamePath, gameName, data, shown, load) : null,
     history,
     config: configView(def, await valueNames(gamePath, data, load), history.length === 0),
     running: runningView(live, def.usesInput)

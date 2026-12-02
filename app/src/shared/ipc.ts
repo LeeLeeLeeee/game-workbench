@@ -44,6 +44,8 @@ export const IPC = {
   cleanupList: 'wb:cleanup-list',
   cleanupTrash: 'wb:cleanup-trash',
   listGymItems: 'wb:list-gym-items',
+  gymCaptureSnapshot: 'wb:gym-capture-snapshot',
+  gymReadSnapshot: 'wb:gym-read-snapshot',
   getGymItem: 'wb:get-gym-item',
   gymPlay: 'wb:gym-play',
   gymSaveAttempt: 'wb:gym-save-attempt',

@@ -150,8 +150,8 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
 
   // attempts/ is not watched (the play window's exit refreshes it); re-select the item to refresh.
   const list = page.getByRole('region', { name: '검사 장면 목록' })
-  await list.getByRole('button', { name: /enemy_chase/ }).click()
-  await list.getByRole('button', { name: /coyote_time/ }).click()
+  await list.locator('.logic-row').filter({ hasText: 'enemy_chase' }).click()
+  await list.locator('.logic-row').filter({ hasText: 'coyote_time' }).click()
   await expect(item.getByText(/직접 해 본 시도 · \d\d:\d\d · 3개/)).toBeVisible()
   await expect(status).toContainText('다음: 시도 2 저장 · 저장하면 이 입력으로 자동 확인')
 
@@ -164,14 +164,17 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
 
   await item.locator('.screen-head').getByRole('button', { name: '시도 2 저장' }).click()
   const inputCard = item.getByRole('region', { name: '입력', exact: true })
-  await expect(inputCard.getByText('재현됨')).toBeVisible({ timeout: 60_000 })
-  // A reproduced failure goes to the agent first (V4b review P2): the head's 주 버튼 is 에이전트에게 맡기기, off until
-  // something is written in the side panel's foot, which has no button of its own; 자동 확인 stays beside it.
+  await expect(item.getByRole('region', { name: '실패 리포트' })).toBeVisible({ timeout: 60_000 })
+  const report = item.getByRole('region', { name: '실패 리포트' })
+  await report.getByRole('button', { name: '직전 프레임 그림 만들기' }).click()
+  await expect(report.getByRole('button', { name: '애드온 폴더 열기' })).toBeVisible()
+  await expect(report.getByText('기록 없음', { exact: true })).toBeVisible()
+  // The reproduced failure opens 결과 and supplies the default request.
   const head = item.locator('.screen-head')
   const ask = head.locator('.btn-primary')
   await expect(ask).toHaveAccessibleName('에이전트에게 맡기기')
-  await expect(ask).toBeDisabled()
-  await expect(status).toContainText('실패 · 다음: 맡길 것 적기')
+  await expect(ask).toBeEnabled()
+  await expect(status).toContainText('실패 · 다음: 에이전트에게 맡기기')
   await expect(head.getByRole('button', { name: /자동 확인/ })).toBeEnabled()
   await expect(item.getByRole('button', { name: '에이전트에게 고쳐 달라고 하기', exact: true })).toHaveCount(0)
   const askField = item.getByLabel('에이전트에게 고쳐 달라고 할 것')
@@ -186,12 +189,14 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
   await expect(ask).toBeEnabled()
   expect(experiments()).toBe(before)
   await askField.fill('')
+  await item.getByRole('button', { name: '입력', exact: true }).click()
+  await expect(inputCard.getByText('재현됨')).toBeVisible()
   await expect(inputCard.getByText('저장함 →')).toBeVisible()
   await item.getByRole('group', { name: '검사 장면 보기' }).getByRole('button', { name: /^결과/ }).click()
   const result = item.getByRole('region', { name: '결과', exact: true })
   await expect(result.getByText('판정 프레임 101')).toBeVisible()
   await expect(result).toContainText('프레임 98부터 3프레임 안에 기대 결과가 나오지 않았습니다. 프레임 101: velocity_y = +160')
-  await expect(list.getByRole('button', { name: /coyote_time/ })).toContainText('실패')
+  await expect(list.locator('.logic-row').filter({ hasText: 'coyote_time' })).toContainText('실패')
   await shot('gym-failed.png', 1760)
 
   // Fix the bug in the temp copy and press R.
@@ -203,7 +208,7 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
   await expect(status).toContainText('저장한 입력 1개가 모두 통과합니다', { timeout: 60_000 })
   await expect(result.getByText('판정 프레임 99')).toBeVisible()
   await expect(result).toContainText('프레임 98부터 1프레임 만에 기대 결과가 나왔습니다. 프레임 99: velocity_y = −280')
-  await expect(list.getByRole('button', { name: /coyote_time/ })).toContainText('통과')
+  await expect(list.locator('.logic-row').filter({ hasText: 'coyote_time' })).toContainText('통과')
   await shot('gym-passed.png', 1760)
 })
 
@@ -211,7 +216,7 @@ test('gym: enemy_chase runs without input → 통과 with a distance_to_hero gra
   const gym = page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '로직 검사', exact: true })
   if (await gym.getAttribute('aria-current') !== 'page') await gym.click()
   const list = page.getByRole('region', { name: '검사 장면 목록' })
-  await list.getByRole('button', { name: /enemy_chase/ }).click()
+  await list.locator('.logic-row').filter({ hasText: 'enemy_chase' }).click()
   const item = page.getByRole('region', { name: 'enemy_chase 검사 장면' })
   const status = item.locator('.screen-head-status')
   await expect(status).toContainText('다음: 자동 확인')
@@ -220,5 +225,5 @@ test('gym: enemy_chase runs without input → 통과 with a distance_to_hero gra
   await item.getByRole('group', { name: '검사 장면 보기' }).getByRole('button', { name: /^결과/ }).click()
   const result = item.getByRole('region', { name: '결과', exact: true })
   await expect(result.locator('svg')).toContainText('distance_to_hero')
-  await expect(list.getByRole('button', { name: /enemy_chase/ })).toContainText('통과')
+  await expect(list.locator('.logic-row').filter({ hasText: 'enemy_chase' })).toContainText('통과')
 })

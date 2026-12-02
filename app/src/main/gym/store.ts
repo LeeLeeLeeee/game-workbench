@@ -1,8 +1,8 @@
 // Gym files inside a game folder (spec §2): saved inputs, attempt sessions, runs (+ app sidecars), gym judgments.
-import { link, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { link, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { dirname, join, posix } from 'node:path'
 import type { GymInput } from '../../shared/gymInput'
-import type { Attempt, GymJudgment, RunMeta, RunResult, Verdict } from '../../shared/types'
+import type { Attempt, GymActual, GymFailure, GymJudgment, RunMeta, RunResult, Verdict } from '../../shared/types'
 import { isRecord, readJudgments, updateJudgments } from '../workbench'
 
 export const paths = {
@@ -168,6 +168,50 @@ function isRunMeta(v: unknown): v is RunMeta {
   return isRecord(v) && typeof v.runId === 'string' && typeof v.outcome === 'string' && typeof v.at === 'string'
 }
 
+export const safeRunId = (id: string): boolean => /^\d{8}-\d{6}-\d{3}-[^/\\\0]+$/.test(id)
+const snapshotName = /^\d+-[a-f0-9]{12}\.png$/
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+const gymValue = (value: unknown): boolean => finite(value) || typeof value === 'boolean'
+
+function comparison(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if ('op' in value) {
+    if (value.op === '==' || value.op === '!=') return gymValue(value.value)
+    return ['<', '<=', '>', '>='].some((op) => op === value.op) && finite(value.value)
+  }
+  return (finite(value.min) || finite(value.max)) && (value.min === undefined || finite(value.min)) && (value.max === undefined || finite(value.max))
+}
+
+function snapshotParts(path: string): string[] | null {
+  const parts = path.split('/')
+  return parts.length === 5 && parts[0] === '.workbench' && parts[1] === 'runs' &&
+    /^[^/\\\0]+$/.test(parts[2]) && !['.', '..'].includes(parts[2]) &&
+    parts[3].endsWith('.frames') && safeRunId(parts[3].slice(0, -7)) && snapshotName.test(parts[4]) ? parts : null
+}
+
+/** Resolve only this run's regular PNG, with no symlink in the game-relative path. */
+export async function snapshotFile(game: string, item: string, runId: string, path: string, write = false): Promise<string | null> {
+  const parts = snapshotParts(path)
+  if (!parts || parts[2] !== item || parts[3] !== `${runId}.frames`) return null
+  let dir = await realpath(game)
+  for (const [index, part] of parts.slice(0, -1).entries()) {
+    dir = join(dir, part)
+    if (write && index === 3) await mkdir(dir).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'EEXIST') throw error })
+    if (!(await lstat(dir).catch(() => null))?.isDirectory()) return null
+  }
+  const file = join(dir, parts[4])
+  const info = await lstat(file).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return null; throw error })
+  return info ? (info.isFile() ? file : null) : (write ? file : null)
+}
+
+/** Check existing run data before updating the JSON through its actual, non-symlinked directory. */
+export async function writableRunResult(game: string, item: string, runId: string, snapshotPath: string): Promise<string | null> {
+  const png = await snapshotFile(game, item, runId, snapshotPath)
+  if (!png) return null
+  const file = join(dirname(dirname(png)), `${runId}.json`)
+  return (await lstat(file).catch(() => null))?.isFile() ? file : null
+}
+
 /** A RunResult as the add-on writes it; anything else is treated as missing. */
 export function isRunResult(v: unknown): v is RunResult {
   return (
@@ -177,7 +221,12 @@ export function isRunResult(v: unknown): v is RunResult {
     ['pass', 'fail', 'not_triggered', 'no_judge'].includes(v.verdict) &&
     typeof v.frames === 'number' &&
     isRecord(v.series) &&
-    isRecord(v.series.values)
+    isRecord(v.series.values) &&
+    (v.verdict === 'fail' || [v.failedFrame, v.expected, v.actual, v.snapshotPath].every((field) => field == null)) &&
+    (v.failedFrame == null || (finite(v.failedFrame) && Number.isSafeInteger(v.failedFrame) && v.failedFrame >= 0 && v.failedFrame < v.frames)) &&
+    (v.expected == null || (isRecord(v.expected) && Object.values(v.expected).every(comparison))) &&
+    (v.actual == null || (isRecord(v.actual) && Object.values(v.actual).every((value) => value === null || gymValue(value)))) &&
+    (v.snapshotPath == null || (typeof v.snapshotPath === 'string' && snapshotParts(v.snapshotPath) !== null))
   )
 }
 
@@ -194,8 +243,30 @@ export async function listRunMetas(game: string, item: string): Promise<RunMeta[
 }
 
 export async function readRunResult(game: string, item: string, runId: string): Promise<RunResult | null> {
+  if (!safeRunId(runId) && !/^[\w.-]+$/.test(runId)) return null
   const v = await readJson(paths.runResult(game, item, runId))
   return isRunResult(v) ? v : null
+}
+
+/** The same facts go to the screen, clipboard, and experiment. */
+export async function failedRunFacts(game: string, gameName: string, meta: RunMeta, result: RunResult | null): Promise<GymFailure | null> {
+  if (meta.outcome !== 'fail' || (result && result.verdict !== 'fail')) return null
+  const snapshotPath = result?.snapshotPath ?? null
+  const oldValues = result?.reason?.values
+  const actual: GymActual | null = result?.actual ?? (isRecord(oldValues)
+    ? Object.fromEntries(Object.entries(oldValues).map(([key, value]) => [key, gymValue(value) ? value : null]))
+    : null)
+  return {
+    game: gameName,
+    item: meta.item,
+    runId: meta.runId,
+    inputPath: meta.input ? posix.join('gym', 'inputs', `${meta.input}.json`) : null,
+    resultPath: posix.join('.workbench', 'runs', meta.item, `${meta.runId}.json`),
+    failedFrame: result?.failedFrame ?? meta.judgeFrame ?? null,
+    expected: result?.expected ?? null,
+    actual,
+    snapshotPath: snapshotPath && await snapshotFile(game, meta.item, meta.runId, snapshotPath).catch(() => null) ? snapshotPath : null
+  }
 }
 
 // ───────────── Gym judgments (judgments.json → gym) ─────────────

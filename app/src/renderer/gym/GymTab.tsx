@@ -3,7 +3,7 @@ import type { GymItemView, GymListView } from '../../shared/types'
 import type { BugMemoEntry } from '../../shared/bugMemos'
 import { errorText } from '../input'
 import { Button, Icon, Keycap, ReviewListContext, ScreenHeader, ViewBar, type MoreItem, type ScreenStatus } from '../ui'
-import { GymItemPage } from './GymItemPage'
+import { GymItemPage, type GymItemTab } from './GymItemPage'
 import { ignoreKey } from './keys'
 import { ConnectionSteps, useConnection } from './PlayConnection'
 import type { AssetLocation } from '../assets/AssetsTab'
@@ -156,7 +156,10 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
   const { gameId, focus } = props
   const [list, setList] = useState<GymListView | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  const [selectedInput, setSelectedInput] = useState<string | null>(null)
   const [runId, setRunId] = useState<string | null>(null)
+  const [itemTab, setItemTab] = useState<GymItemTab>('input')
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [view, setView] = useState<GymItemView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
@@ -188,6 +191,11 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
     }
   }, [gameId])
 
+  const inputRunId = selectedInput === null ? null : list?.items.find((row) => row.name === selected)?.inputs.find((input) => input.name === selectedInput)?.runId ?? null
+  const shownRunId = selectedInput === null ? runId : inputRunId
+  const selection = useRef(selected)
+  selection.current = selected
+
   const loadItem = useCallback(async () => {
     const req = ++itemReq.current
     if (!selected) {
@@ -195,13 +203,13 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
       return
     }
     try {
-      const next = await window.wb.getGymItem(gameId, selected, runId)
+      const next = await window.wb.getGymItem(gameId, selected, shownRunId)
       if (req !== itemReq.current) return
       setView(next)
     } catch (e) {
       setError(errorText(e))
     }
-  }, [gameId, selected, runId])
+  }, [gameId, selected, shownRunId])
 
   const refresh = useCallback(() => {
     void loadList()
@@ -251,9 +259,12 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
     return () => offs.forEach((off) => off())
   }, [gameId])
 
-  const select = (name: string): void => {
+  const select = (name: string, tab: GymItemTab = 'input', input: string | null = null): void => {
+    selection.current = name
     setSelected(name)
+    setSelectedInput(input)
     setRunId(null)
+    setItemTab(tab)
     void window.wb.setLast({ gameId, tab: 'logic', item: name })
   }
 
@@ -262,6 +273,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
     runAllPending.current = true
     setRunAllNotice(null)
     setRunId(null)
+    setSelectedInput(null)
     setFixedChecking(fixed)
     try {
       const result = await (fixed ? window.wb.gymRunFixedBugs(gameId) : window.wb.gymRunAll(gameId))
@@ -314,10 +326,26 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
   // its foot.
   const listColumn = <section aria-label="검사 장면 목록" className="workspace-list logic-list">
     <h2 className="todo-group-head">검사 장면 <span>{list.items.length}</span></h2>
-    {list.items.map((row) => <button key={row.name} type="button" className="todo-row logic-row" aria-current={row.name === selected ? 'true' : undefined}
-      title={row.sub.map((part) => part.text).join('')} onClick={() => select(row.name)}>
-      <span className="todo-row-title">{row.name}</span><span className="todo-row-task">{row.badge.text}</span>
-    </button>)}
+    {list.items.map((row) => {
+      const open = expanded[row.name] ?? row.name === selected
+      return <div className="gym-tree-scene" key={row.name}>
+        <div className="gym-tree-head">
+          <button type="button" className="todo-row logic-row" aria-current={row.name === selected ? 'true' : undefined}
+            title={row.sub.map((part) => part.text).join('')} onClick={() => select(row.name)}>
+            <span className="todo-row-title">{row.name}</span><span className="todo-row-task">{row.badge.text}</span>
+          </button>
+          {row.inputs.length > 0 && <button className="gym-tree-toggle" type="button" aria-expanded={open}
+            aria-label={`${row.name} 결과 ${open ? '접기' : '펼치기'}`}
+            onClick={() => setExpanded((previous) => ({ ...previous, [row.name]: !open }))}>{open ? '▾' : '▸'}</button>}
+        </div>
+        {open && row.inputs.map((input) => <button type="button" className="gym-tree-input" key={input.name}
+          aria-current={row.name === selected && itemTab === 'result' && (selectedInput === input.name || (selectedInput === null && input.runId !== null && input.runId === view?.result?.runId)) ? 'true' : undefined}
+          title={input.name} onClick={() => select(row.name, 'result', input.name)}>
+          <span className="gym-tree-name">{input.name}</span>
+          <span className="caption gym-tree-meta">{input.badge?.text ?? '검사 안 함'}{input.durationMs !== null && ` · ${input.durationMs}ms`}</span>
+        </button>)}
+      </div>
+    })}
     {list.addonPresent && <Button variant="text" icon={<Icon name="plus" />} onClick={() => setCreating(true)} aria-expanded={creating}>새 검사 장면</Button>}
     {creating && <NewItemForm gameId={gameId} onDone={created} onCancel={() => setCreating(false)} />}
     {createdNotice && <p className="caption gym-runall" role="alert">{createdNotice}</p>}
@@ -344,8 +372,20 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
     return <LogicSetup gameId={gameId} word="검사 장면 없음" next="새 검사 장면" list={listColumn} more={[]}
       primary={<Button variant="primary" onClick={() => setCreating(true)}>새 검사 장면</Button>} />
   }
+  const current = view?.name === selected && view ? view : null
+  const waitingForRun = shownRunId !== null && current?.result?.runId !== shownRunId
+  const withoutRun = selectedInput !== null && inputRunId === null
+  const shown = current && (waitingForRun || withoutRun ? { ...current, result: null } : current)
   return <ReviewListContext.Provider value={listColumn}>
-    {view && view.name === selected ? <GymItemPage key={`${gameId}:${view.name}`} gameId={gameId} view={view} selectRun={setRunId} refresh={() => refreshRef.current()} gymRevision={gymRevision} />
+    {shown ? <GymItemPage key={`${gameId}:${shown.name}`} gameId={gameId} view={shown}
+      selectRun={(id) => {
+        if (selection.current !== shown.name) return
+        setSelectedInput(null)
+        setRunId(id)
+      }}
+      tab={itemTab} setTab={(tab) => { if (selection.current === shown.name) setItemTab(tab) }}
+      selectInput={(name) => select(shown.name, 'result', name)} resultNotice={waitingForRun ? '결과를 읽는 중입니다.' : withoutRun ? '이 입력의 검사 결과가 아직 없습니다.' : null}
+      refresh={() => refreshRef.current()} gymRevision={gymRevision} />
       : <LogicSetup gameId={gameId} word="불러오는 중" list={listColumn} more={[]} />}
   </ReviewListContext.Provider>
 }

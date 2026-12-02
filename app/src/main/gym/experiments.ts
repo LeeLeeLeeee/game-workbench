@@ -137,6 +137,11 @@ function requestMd(game: string, repo: string, experiment: ExperimentFile, input
       `- 연결 입력: ${bug.input ? `gym/inputs/${bug.input}.json` : '(입력 없는 장면)'}`,
       `- 기존 실행 결과: .workbench/runs/${input.logic.scene}/`, '- 연결 입력과 기존 실행 기록은 보존합니다. 입력 이벤트를 메모에 복사하지 않습니다.')
   }
+  if (input.logic?.run) {
+    const run = input.logic.run
+    lines.push('', '## 고른 실패 실행', `- 실행 ID: ${run.runId}`, `- 결과: ${run.resultPath}`,
+      '- 입력과 실패 프레임, 기대값·실제값, 그림 경로는 `input.json`의 `logic.run`을 읽으세요.')
+  }
   if (input.base) {
     lines.push('', `## 이전 시도 ${input.base.slice(1)}에서 이어서`, previous ? `- 이전 결과 요약: ${previous.summary}` : '- 이전 시도에는 결과가 없습니다.')
     for (const item of input.feedback) lines.push(`- ${item.source === 'agent' ? 'AI 검토 ' : ''}피드백${item.frame !== null ? ` (애니 ${item.frame}${item.phase ? ` · ${item.phase}` : ''})` : ''}: ${item.text}`)
@@ -327,10 +332,11 @@ export function createExperiment(game: string, draft: NewExperiment): PlaySaveRe
  * Saves a request as a new attempt (request.json, input.json, request.md). Never runs anything. `from` revises an earlier
  * attempt: its result (or input) becomes the new input with its feedback; the earlier attempt is not changed.
  */
-export function saveRequest(game: string, repo: string, id: string, request: ExperimentRequest, from: string | null): PlaySaveResult {
+export function saveRequest(game: string, repo: string, id: string, request: ExperimentRequest, from: string | null, run?: import('../../shared/types').GymFailure | null): PlaySaveResult {
   try {
     if (!request.want.trim() && !request.problem.trim()) return { ok: false, message: '원하는 결과나 현재 문제를 한 줄 이상 적으세요.' }
     const experiment = readExperiment(game, id)
+    if (run && experiment.start.logic?.scene !== run.item) return fail('고른 실패 실행과 요청의 장면이 다릅니다.')
     const base = from ? experiment.attempts.find((record) => record.id === from) : undefined
     if (from && !base) return { ok: false, message: `시도 ${from}이 없습니다.` }
     const baseView = base ? readAttempt(game, repo, experiment, base) : null
@@ -346,7 +352,7 @@ export function saveRequest(game: string, repo: string, id: string, request: Exp
     realDir(game, join(experimentDir(game, id), 'attempts'))
     mkdirSync(dir)
     const body: Omit<AttemptInput, 'inputHash'> = { version: 1, experiment: id, attempt, kind: experiment.kind, request, feedback: base?.feedback ?? [], base: base?.id ?? null,
-      staging, logic: experiment.start.logic ? { ...experiment.start.logic, files: experiment.start.logic.files.flatMap((ref) => fileRef(game, ref.path) ?? []) } : null }
+      staging, logic: experiment.start.logic ? { ...experiment.start.logic, ...(run ? { run } : {}), files: experiment.start.logic.files.flatMap((ref) => fileRef(game, ref.path) ?? []) } : null }
     const input: AttemptInput = { ...body, inputHash: sha(inputHashSource(body)) }
     writeJsonAtomic(join(dir, 'request.json'), { version: 1, experiment: id, attempt, request, from: input.base, createdAt: now() })
     writeJsonAtomic(join(dir, 'input.json'), input)

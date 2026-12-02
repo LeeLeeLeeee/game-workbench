@@ -4,13 +4,13 @@ import { errorText } from '../../input'
 import { Button } from '../../ui'
 import { autoRunNotice } from '../../../shared/agents'
 import { EXPERIMENT_LABEL } from '../../../shared/experiments'
-import type { ExperimentRow } from '../../../shared/types'
+import type { ExperimentRow, GymFailure } from '../../../shared/types'
 import type { BugMemoSelection } from '../BugMemoPanel'
 
 /** The head's 에이전트에게 맡기기: off, why (its title), and what to do first when it is a bug memo to save. */
 export interface AskState { disabled: boolean; reason: string | null; wait: '버그 메모 저장' | null; send: () => void }
 
-export function LogicRequest({ gameId, scene, bug, gymRevision, onRequest }: { gameId: string; scene: string; bug: BugMemoSelection
+export function LogicRequest({ gameId, scene, bug, failure, gymRevision, onRequest }: { gameId: string; scene: string; bug: BugMemoSelection; failure: GymFailure | null
   /** Counts this game's gym changes (LogicGym listens once for the page): a new value reads the requests again. */
   gymRevision: number
   /**
@@ -36,20 +36,21 @@ export function LogicRequest({ gameId, scene, bug, gymRevision, onRequest }: { g
     return () => { alive = false }
   }, [gameId, scene, gymRevision])
   const sendRef = useRef<() => void>(() => undefined)
-  const off = busy || Boolean(blocked) || want.trim() === ''
+  const off = busy || Boolean(blocked) || (!failure && want.trim() === '')
   useEffect(() => { onRequest?.({ disabled: off, reason: blocked, wait: bug.dirty ? '버그 메모 저장' : null, send: () => sendRef.current() }) },
     [onRequest, off, blocked, bug.dirty])
   useEffect(() => () => onRequest?.(null), [onRequest])
   const send = async (): Promise<void> => {
-    if (busy || blocked || want.trim() === '') return
+    if (off) return
     setBusy(true)
     try {
-      const request = { want: want.trim(), problem: '', keep: '' }
+      const request = { want: want.trim() || '이 실패를 고쳐 주세요', problem: '', keep: '' }
+      const evidence = failure ? { item: failure.item, runId: failure.runId } : undefined
       const saved = await (async () => {
-        if (memo) return window.wb.gymBugRequestFix(gameId, memo.id, request)
+        if (memo) return window.wb.gymBugRequestFix(gameId, memo.id, request, evidence)
         const made = await window.wb.createExperiment(gameId, { name: `${scene} 고치기`, kind: 'logic', targetLabel: scene, scene, staging: null, importedFrom: null })
         if (!made.ok) return made
-        return window.wb.saveExperimentRequest(gameId, made.id, request, null)
+        return window.wb.saveExperimentRequest(gameId, made.id, request, null, evidence)
       })()
       if (!saved.ok) { setMessage(saved.message); return }
       setWant('')

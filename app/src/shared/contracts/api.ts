@@ -223,11 +223,13 @@ export interface MakerApi {
 export interface GymApi {
   listGymItems(gameId: string): Promise<GymListView>
   /** runId selects which run the result card shows (saved input row / history row click). */
+  gymCaptureSnapshot(gameId: string, item: string, runId: string): Promise<import('./gym').GymSnapshotResult>
+  gymReadSnapshot(gameId: string, item: string, runId: string, reveal?: boolean): Promise<string | null>
   getGymItem(gameId: string, item: string, runId?: string | null): Promise<GymItemView | null>
   /** Opens the windowed play session; resolves once Godot started. onGymPlayEnded fires when it closes. */
   gymPlay(gameId: string, item: string): Promise<ActionResult>
   /** Saves an attempt as gym/inputs/<item>-<n>.json, then runs it headless twice (저장할 때 확인). Resolves when both runs finished. */
-  gymSaveAttempt(gameId: string, item: string, session: string, attempt: number): Promise<ActionResult>
+  gymSaveAttempt(gameId: string, item: string, session: string, attempt: number): Promise<ActionResult & { failureRunId?: string }>
   /** R: runs every saved input (or one no-input run). Resolves when finished. */
   gymArenaPlay(gameId: string, input: import('../combat').CombatRunInput): Promise<import('../arena').ArenaPlayResult>
   gymCombatRun(gameId: string, input: import('../combat').CombatRunInput): Promise<import('../combat').CombatRunResult>
@@ -242,7 +244,7 @@ export interface GymApi {
   gymRunAll(gameId: string): Promise<ActionResult>
   gymBugList(gameId: string): Promise<BugMemoEntry[]>
   gymBugSave(gameId: string, memo: BugMemoDraft): Promise<PlaySaveResult>
-  gymBugRequestFix(gameId: string, id: string, request: ExperimentRequest): Promise<PlaySaveResult & { experiment?: string }>
+  gymBugRequestFix(gameId: string, id: string, request: ExperimentRequest, evidence?: import('./gym').GymRunSelection): Promise<PlaySaveResult & { experiment?: string }>
   gymRunFixedBugs(gameId: string): Promise<ActionResult>
   gymCancelRunAll(gameId: string): Promise<ActionResult>
   /** Windowed replay of a saved input with the current code. */
@@ -290,7 +292,7 @@ export interface GymApi {
   getExperiment(gameId: string, id: string): Promise<ExperimentView>
   createExperiment(gameId: string, draft: NewExperiment): Promise<PlaySaveResult>
   /** Saves a request as a new attempt; never runs an agent or Godot. `from` revises that attempt. */
-  saveExperimentRequest(gameId: string, id: string, request: ExperimentRequest, from: string | null): Promise<PlaySaveResult>
+  saveExperimentRequest(gameId: string, id: string, request: ExperimentRequest, from: string | null, evidence?: import('./gym').GymRunSelection): Promise<PlaySaveResult>
   addExperimentFeedback(gameId: string, id: string, attempt: string, item: Omit<ExperimentNote, 'id' | 'at'>): Promise<PlaySaveResult>
   setExperimentVerdict(gameId: string, id: string, attempt: string, verdict: ExperimentVerdict): Promise<PlaySaveResult>
   updateExperiment(gameId: string, id: string, patch: { name?: string; archived?: boolean }): Promise<PlaySaveResult>

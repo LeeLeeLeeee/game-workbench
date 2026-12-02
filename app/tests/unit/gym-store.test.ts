@@ -1,9 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { gymCodeHash } from '../../src/main/gym/codeHash'
 import { loadItem, projectHasGymState, readAddonInfo } from '../../src/main/gym/item'
 import {
+  isRunResult,
   listItemNames,
   listRunMetas,
   listSavedInputs,
@@ -15,7 +17,9 @@ import {
   runId,
   sessionId,
   sessionStartIso,
-  upsertGymJudgment
+  snapshotFile,
+  upsertGymJudgment,
+  writableRunResult
 } from '../../src/main/gym/store'
 import { fingerprint } from '../../src/main/gym/tscn'
 import { ensureWorkbenchDir, judgmentsPath, writeJsonAtomic } from '../../src/main/workbench'
@@ -178,6 +182,47 @@ describe('runs', () => {
     expect((await listRunMetas(game, 'coyote_time')).map((m) => m.runId)).toEqual(['r2', 'r1'])
     expect((await readRunResult(game, 'coyote_time', 'r1'))?.judgeFrame).toBe(101)
     expect(await readRunResult(game, 'coyote_time', 'r2')).toBeNull()
+  })
+
+  it('validates failure fields and restricts snapshots and result writes to regular files in the run', async () => {
+    const scene = 'coyote_time'
+    const id = '20261031-140200-001-coyote_time-1'
+    const snap = `.workbench/runs/${scene}/${id}.frames/100-deadbeef0012.png`
+    const run = JSON.parse(readFileSync(join(fixtures, 'run-fail.json'), 'utf8'))
+    const evidence = { ...run, failedFrame: 101, expected: { velocity_y: { op: '<', value: 0 } }, actual: { velocity_y: 160, missing: null }, snapshotPath: snap }
+    expect(isRunResult(evidence)).toBe(true)
+    expect(isRunResult({ ...evidence, verdict: 'pass' })).toBe(false)
+    expect(isRunResult({ ...evidence, failedFrame: run.frames })).toBe(false)
+    expect(isRunResult({ ...evidence, expected: { velocity_y: { op: '<', value: false } } })).toBe(false)
+    expect(isRunResult({ ...evidence, snapshotPath: snap.replace('100-', '../100-') })).toBe(false)
+    put(snap, 'image')
+    const realSnap = await snapshotFile(game, scene, id, snap)
+    expect(realSnap && readFileSync(realSnap, 'utf8')).toBe('image')
+    expect(await snapshotFile(game, scene, id.replace('001', '002'), snap)).toBeNull()
+    const result = paths.runResult(game, scene, id)
+    symlinkSync(join(game, snap), result)
+    expect(await writableRunResult(game, scene, id, snap)).toBeNull()
+    rmSync(result)
+    writeFileSync(result, JSON.stringify(evidence))
+    const realResult = await writableRunResult(game, scene, id, snap)
+    expect(realResult && JSON.parse(readFileSync(realResult, 'utf8'))).toEqual(evidence)
+    rmSync(join(game, snap))
+    symlinkSync(result, join(game, snap))
+    expect(await snapshotFile(game, scene, id, snap)).toBeNull()
+    expect(await snapshotFile(game, scene, id, snap, true)).toBeNull()
+  })
+
+  it('hashes game script contents and paths separately from maps and generated files', async () => {
+    const before = await gymCodeHash(game)
+    for (const dir of ['.godot', '.workbench', 'addons', 'node_modules']) put(`${dir}/generated.gd`, 'new script')
+    put('maps/ledge_small.tscn', 'new map')
+    expect(await gymCodeHash(game)).toBe(before)
+    put('actors/hero.gd', 'extends CharacterBody2D')
+    const hero = await gymCodeHash(game)
+    expect(hero).not.toBe(before)
+    rmSync(join(game, 'actors/hero.gd'))
+    put('actors/renamed.gd', 'extends CharacterBody2D')
+    expect(await gymCodeHash(game)).not.toBe(hero)
   })
 
   it('creates .workbench/.gitignore once', () => {

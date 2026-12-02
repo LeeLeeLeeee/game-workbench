@@ -19,6 +19,42 @@ func expect_within(when: Callable, frames: int, then: Callable) -> void:
 	})
 
 
+## All declared keys are read on the deciding frame, including missing ones (null).
+## Rules: {"op": "<", "value": 0} or an inclusive range {"min": 0, "max": 5}.
+func expect_values_within(when: Callable, frames: int, expected: Dictionary) -> void:
+	_expectations.append({
+		"when": when, "frames": frames, "expected": expected.duplicate(true),
+		"when_frame": -1, "verdict": "", "judge_frame": -1, "values": {},
+	})
+
+
+func _check_values(expected: Dictionary) -> bool:
+	var ok := true
+	for key in expected:
+		var actual: Variant = value(String(key))
+		if not _matches(actual, expected[key]):
+			ok = false
+	return ok
+
+
+func _matches(actual: Variant, rule: Dictionary) -> bool:
+	if actual == null:
+		return false
+	var target: Variant = rule.get("value")
+	match rule.get("op", ""):
+		"==": return actual == target
+		"!=": return actual != target
+	if not (actual is int or actual is float):
+		return false
+	match rule.get("op", ""):
+		"<": return actual < target
+		"<=": return actual <= target
+		">": return actual > target
+		">=": return actual >= target
+		"": return (rule.has("min") or rule.has("max")) and (not rule.has("min") or actual >= rule.min) and (not rule.has("max") or actual <= rule.max)
+	return false
+
+
 ## Action was pressed this frame.
 func pressed(action: StringName) -> bool:
 	return Input.is_action_just_pressed(action)
@@ -60,7 +96,7 @@ func _step_one(e: Dictionary, frame: int) -> void:
 		return
 	_reads = {}
 	_logging = true
-	var ok: bool = e.then.call()
+	var ok: bool = _check_values(e.expected) if e.has("expected") else e.then.call()
 	_logging = false
 	# Each expectation keeps its own last reads: close() may fail several open windows at once.
 	e.values = _reads
@@ -88,6 +124,9 @@ func has_open_window() -> bool:
 func close(last_frame: int) -> void:
 	for e in _expectations:
 		if e.when_frame >= 0 and e.verdict == "":
+			if e.has("expected"):
+				for key in e.expected:
+					e.values[String(key)] = frame_values.get(String(key))
 			_resolve(e, "fail", last_frame)
 
 
@@ -120,6 +159,12 @@ func _deciding() -> Variant:
 func judge_frame() -> int:
 	var e: Variant = _deciding()
 	return -1 if e == null else e.judge_frame
+
+
+## Declared comparisons for the deciding expectation, or null.
+func expected() -> Variant:
+	var e: Variant = _deciding()
+	return null if e == null else e.get("expected")
 
 
 ## Reason JSON object, or null while undecided.

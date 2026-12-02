@@ -511,3 +511,18 @@ button.gym-history-row {
 .gym-frame-tab > .gym-result > .gym-graph { flex: 0 1 auto; min-height: 160px; display: flex; flex-direction: column; }
 .gym-frame-tab > .gym-result > .gym-graph svg { flex: 1 1 auto; min-height: 0; height: 100%; }
 .gym-frame-tab .gym-runs .gym-history { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+
+.gym-tree-head { display: flex; align-items: stretch; min-width: 0; }
+.gym-tree-head .logic-row { flex: 1; min-width: 0; text-align: left; }
+.gym-tree-head .todo-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gym-tree-head .todo-row-task { flex-shrink: 0; }
+.gym-tree-toggle { order: -1; flex: 0 0 24px; background: transparent; border: 0; color: inherit; cursor: pointer; }
+.gym-tree-input { display: grid; gap: 3px; width: calc(100% - 24px); margin-left: 24px; padding: 6px 8px; text-align: left; border: 1px solid transparent; border-radius: 5px; background: transparent; color: inherit; cursor: pointer; }
+.gym-tree-input:hover, .gym-tree-input[aria-current="true"] { background: var(--graphite); border-color: currentColor; }
+.gym-tree-name, .gym-tree-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.gym-failure-values { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; font-size: 13px; }
+.gym-failure-values :is(th, td) { padding: 6px 8px; overflow-wrap: anywhere; border-bottom: 1px solid var(--graphite); }
+.gym-failure-values th[scope="row"] { font-weight: 500; }
+.gym-snapshot { display: block; width: fit-content; max-width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.gym-snapshot img { display: block; max-width: 100%; height: auto; }

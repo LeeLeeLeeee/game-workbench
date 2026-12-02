@@ -131,6 +131,8 @@ const maker: MakerApi = {
 
 const gym: GymApi = {
   listGymItems: invoke('listGymItems'),
+  gymCaptureSnapshot: invoke('gymCaptureSnapshot'),
+  gymReadSnapshot: invoke('gymReadSnapshot'),
   getGymItem: invoke('getGymItem'),
   gymPlay: invoke('gymPlay'),
   gymSaveAttempt: invoke('gymSaveAttempt'),
