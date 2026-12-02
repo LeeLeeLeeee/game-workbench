@@ -386,6 +386,10 @@ function readBox(value: Record<string, unknown>, path: string, problems: string[
   return box
 }
 
+export function skillEffectCount(skill: SkillFile): number {
+  return skill.effects.length + feedbackEffectIds(skill).length
+}
+
 export function skillEffectIds(skill: SkillFile): string[] {
   const body = deliveryOf(skill)?.bodyEffect
   return [...new Set([...skill.effects.map((item) => item.effect), ...feedbackEffectIds(skill), ...(body ? [body] : [])])]

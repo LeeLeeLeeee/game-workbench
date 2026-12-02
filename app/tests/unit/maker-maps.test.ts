@@ -327,7 +327,7 @@ describe('map resources and saved decisions', () => {
     saveStatus()
     const entry = () => makeEntries('g', game, () => null, '2026-11-05T12:05:00.000Z', false, () => null).find((row) => row.char === CHAR)
     expect(requestRedo(store, CHAR, '02-pixel', '칸 색상 다시 만들기', NOW).ok).toBe(true)
-    expect(entry()).toMatchObject({ place: 'todo', stage: '칸 색상표', waitsForRun: true })
+    expect(entry()).toMatchObject({ place: 'todo', stage: '칸 색상표', item: { group: 'idle' } })
     expect(entry()?.item?.blockedReason).toBeUndefined()
     const redo = store.readDecisions(CHAR).decisions.at(-1)!
     status.steps['02-pixel'] = { ...status.steps['02-pixel'], state: 'needs_review', handled: [redo.id] }
@@ -337,7 +337,7 @@ describe('map resources and saved decisions', () => {
     expect(entry()).toMatchObject({ place: 'todo', stage: '칸 색상표', item: { group: 'review' } })
     status.steps['02-pixel'].state = 'done'
     saveStatus()
-    expect(entry()).toMatchObject({ place: 'todo', stage: '배치 초안', waitsForRun: true })
+    expect(entry()).toMatchObject({ place: 'todo', stage: '배치 초안', item: { group: 'idle' } })
     expect(makeTarget.buildLaunch({ kind: 'make', gameId: 'g', char: CHAR }, game, process.cwd())).toBeDefined()
     status.steps['05-map'].state = 'done'
     saveStatus()

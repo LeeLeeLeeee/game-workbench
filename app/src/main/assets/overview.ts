@@ -24,7 +24,7 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
     if (entry.place === 'registered') return [{ ...base, state: 'review', task: '등록본이 게임에서 빠졌습니다', queued: null }]
     if (entry.item === null) return [{ ...base, state: 'draft', task: '요청을 아직 저장하지 않았습니다', queued: null }]
     if (entry.item.group === 'notice') return []
-    const state = entry.item.queued !== undefined ? 'queued' : entry.waitsForRun ? 'idle' : entry.item.group
+    const state = entry.item.queued !== undefined ? 'queued' : entry.item.group
     return [{ ...base, state, task: entry.item.task, queued: entry.item.queued ?? null }]
   })
   const reviews = new Map<string, number>()

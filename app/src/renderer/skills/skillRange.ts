@@ -2,7 +2,7 @@ import type { CombatBox, FrameBox } from '../../shared/combat'
 import { DEFAULT_COMBAT, type CombatView } from '../../shared/combat'
 import { TOP_HURTBOX } from '../../shared/play/types'
 import { deliveryOf, type Delivery } from '../../shared/arena'
-import { attackBoxes, type AnchorKey, type AttackBox, type SkillFile } from '../../shared/playAssets'
+import { attackBoxes, skillEffectCount, type AnchorKey, type AttackBox, type SkillFile } from '../../shared/playAssets'
 
 // 스킬 화면 S1·S2·S3: 공격 방식 말, 한 줄 요약, 프레임별 공격 범위 편집, 프레임 미터의 계산 (설명용, 판정 계산은 shared/combat).
 
@@ -71,7 +71,7 @@ export function summaryLine(skill: SkillFile, durations: readonly number[] | nul
     const t = timingOf(skill, durations)
     parts.push(`다음 공격까지 ${t.readyMiss === t.readyHit ? seconds(t.readyHit) : `${seconds(t.readyMiss)}~${seconds(t.readyHit)}`}초`)
   }
-  parts.push(`이펙트 ${skill.effects.length}개`)
+  parts.push(`이펙트 ${skillEffectCount(skill)}개`)
   return parts.join(' · ')
 }
 

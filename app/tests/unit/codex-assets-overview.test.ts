@@ -98,8 +98,7 @@ describe('real-file asset overview classification and identity', () => {
       expect(new Set(assets.makes.map((r) => r.char)).size).toBe(assetCount)
       const byName = new Map(todos.flatMap((r) => r.target.kind === 'make' ? [[r.target.char, r] as const] : []))
       for (const row of assets.makes) {
-        // 할 일's 멈춘 것 shows in the asset list as 실행 기다림 (idle) or 문제 있음 (stopped), see shared/overview.ts.
-        const group = row.state === 'queued' ? 'running' : row.state === 'idle' ? 'stopped' : row.state
+        const group = row.state === 'queued' ? 'running' : row.state
         expect(byName.get(row.char)?.group).toBe(group)
         expect(byName.get(row.char)?.task).toBe(row.task); checked++
       }

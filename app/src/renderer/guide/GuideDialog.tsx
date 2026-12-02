@@ -9,6 +9,7 @@ import './guide.css'
 const TOPICS = [
   { id: 'start', label: '화면 둘러보기' },
   { id: 'make', label: '그림 만들기' },
+  { id: 'room', label: '방 연결 안내' },
   { id: 'motion', label: '동작 확인·추가' },
   { id: 'skill', label: '이펙트와 스킬' },
   { id: 'gym', label: '타격감 다듬기' },
@@ -130,6 +131,14 @@ export function GuideDialog({ onClose, request = { topic: 'start' } }: {
       <Section title="직접 실행할 때는 이렇게 이어집니다"><HandoffDiagram /></Section>
       <p className="caption">디자인과 픽셀 그림을 내가 확정합니다. “팔다리를 따로 움직일 캐릭터”는 관절과 부위도 확정합니다. 설정에서 자동으로 이어서 실행을 켜면 확정 뒤 에이전트가 바로 이어서 합니다.</p>
       <p className="caption">설정에서 실행할 에이전트와 에이전트별 모델, 생각하는 깊이(effort)를 고를 수 있습니다. 비워 두면 각 프로그램의 기본값을 씁니다.</p>
+    </>,
+    room: <>
+      <p className="guide-lead">게임의 방 장면이 앱의 방 형식을 읽도록 먼저 연결하세요.</p>
+      <ol>
+        <li>로직 검사의 ‘게임과 연결’에서 ‘실행 애드온 넣기’를 눌러 <code>addons/workbench_play</code>를 게임에 넣으세요.</li>
+        <li>Godot에서 방 장면의 <code>Node2D</code>에 <code>addons/workbench_play/map.gd</code>를 연결하세요. 게임 코드에서 <code>open()</code>을 부를 때 <code>map.json</code>이 있는 방 폴더를 넘기세요. 게임의 이동 코드가 방의 통행 규칙이나 충돌을 사용하도록 이으세요.</li>
+        <li>실제 게임에서 방을 열어 벽·빛·통행을 확인하세요. 확인한 방 형식만 게임 폴더의 <code>workbench-map.json</code>에 표시하세요. 맵 2판과 3판을 모두 확인했다면 <code>{'{"version":1,"maps":[2,3]}'}</code>을 적으세요.</li>
+      </ol>
     </>,
     motion: <>
       <p className="guide-lead">재생만 보지 말고, 각 프레임이 하려는 동작과 기준 그림이 맞는지 함께 보세요.</p>

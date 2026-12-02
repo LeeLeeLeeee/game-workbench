@@ -1,12 +1,13 @@
 // 할 일 (2026-11-14): one list per game of what waits for the user, what an agent is working on, and what stopped.
 import type { AgentRunView, AgentTarget } from './agents'
 
-/** review = 내가 확인할 것, running = 에이전트가 작업 중, stopped = 멈춘 것 (failed, cut off, refused, never started). */
-export type TodoGroup = 'review' | 'running' | 'stopped' | 'notice'
+/** review = 내가 확인할 것, running = 에이전트가 작업 중, idle = 실행 기다림, stopped = 멈춘 것. */
+export type TodoGroup = 'review' | 'running' | 'idle' | 'stopped' | 'notice'
 
 export const TODO_GROUPS: readonly { id: TodoGroup; label: string }[] = [
   { id: 'review', label: '내가 확인할 것' },
   { id: 'running', label: '에이전트가 작업 중' },
+  { id: 'idle', label: '실행 기다림' },
   { id: 'stopped', label: '멈춘 것' },
   { id: 'notice', label: '알림' }
 ]

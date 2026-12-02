@@ -113,17 +113,24 @@ function useGameName(gameId: string): string {
 }
 
 /** No add-on yet, or no scene yet (Logic-Setup.dc.html): 화면 머리, 목록 칸, and 게임과 연결's four steps on the stage. */
-function LogicSetup({ gameId, word, next, primary, more, list }: {
+function LogicSetup({ gameId, word, next, primary, more, list, onAddonEnabled }: {
   gameId: string
-  /** The 상태 줄's word: 검사 애드온 없음, 검사 장면 없음. */
-  word: string
+  /** The 상태 줄's word when the add-on is already on. */
+  word?: string
+  onAddonEnabled?: () => void
   /** The next step when it is not a connection step (새 검사 장면), with its 주 버튼. */
   next?: string; primary?: ReactNode
   more: MoreItem[]; list: ReactNode
 }) {
   const conn = useConnection(gameId)
   const step = next ?? (conn.next ? conn.next.label : null)
-  const status: ScreenStatus = { word, rest: [step ? `다음: ${step}` : '', `게임과 연결 ${conn.done} / 4`].filter(Boolean).join(' · '), live: true }
+  const addonEnabled = conn.connection?.gymInstalled
+  const addonWord = !conn.data ? '연결 상태를 읽는 중'
+    : conn.data.error ? '연결 상태를 읽을 수 없음'
+      : addonEnabled ? '검사 애드온 파일 넣음 · Gym 켜짐'
+        : conn.connection?.gymCopied ? '검사 애드온 파일 넣음 · Gym 꺼짐' : '검사 애드온 없음'
+  const status: ScreenStatus = { word: word ?? addonWord, rest: [step ? `다음: ${step}` : '', `게임과 연결 ${conn.done} / 4`].filter(Boolean).join(' · '), live: true }
+  useEffect(() => { if (addonEnabled) onAddonEnabled?.() }, [addonEnabled, onAddonEnabled])
   const [message, setMessage] = useState<string | null>(null)
   const connectMore: MoreItem[] = [
     { label: '연결 상태 다시 확인', onSelect: conn.recheck },
@@ -371,7 +378,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
   </section>
 
   if (!list.addonPresent) {
-    return <LogicSetup gameId={gameId} word="검사 애드온 없음" list={listColumn}
+    return <LogicSetup gameId={gameId} onAddonEnabled={loadList} list={listColumn}
       more={[{ label: '애드온 파일 위치 열기', onSelect: () => void window.wb.revealAddon() }]} />
   }
   if (list.items.length === 0) {

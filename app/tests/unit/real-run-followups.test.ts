@@ -101,7 +101,7 @@ describe('1. an automatic start that fails', () => {
     expect(todoItem('potion')).toMatchObject({ group: 'stopped', task: expect.stringMatching(/^에이전트가 허락되지 않은 명령을 쓰려다 못 한 작업 1개/) })
     decide('potion')
     // Decided after that run: neither its refusal nor its end explains the wait any more.
-    expect(todoItem('potion')).toMatchObject({ group: 'stopped', task: '확정했습니다. 실행을 눌러 이어서 하세요' })
+    expect(todoItem('potion')).toMatchObject({ group: 'idle', task: '확정했습니다. 실행을 눌러 이어서 하세요' })
 
     h.find.mockResolvedValue({ path: null, problem: 'Claude Code(claude)를 찾지 못했습니다.' })
     expect(await m.ipc.continueAfterDecision(target('potion'))).toEqual({ state: 'failed', message: 'Claude Code(claude)를 찾지 못했습니다.' })

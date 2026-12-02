@@ -1049,7 +1049,9 @@ test('S4: 결과 네 개 · 조각 더하기 saves a piece on that result, ←�
   const file = (): { feedbacks?: { kind: string; trigger: { kind: string; id?: string }; delayMs: number }[]; motionEvents?: { id: string; frame: number; name?: string }[] } =>
     read(join(game, 'assets/skills/lava-burst/skill.json'))
   await menu('스킬·이펙트').click()
-  await page.getByRole('button', { name: /용암 폭발/ }).first().click()
+  const card = page.locator('.al-card').filter({ has: page.getByText('용암 폭발', { exact: true }) })
+  await expect(card).toContainText('이펙트 1개')
+  await card.click()
   const scene = sheet().getByRole('group', { name: '장면' })
   await expect(scene.getByRole('button')).toHaveText(['맞음', '막힘', '죽임', '빗나감'])
   await scene.getByRole('button', { name: '막힘' }).click()
@@ -1063,6 +1065,8 @@ test('S4: 결과 네 개 · 조각 더하기 saves a piece on that result, ←�
   // On 맞음 the block piece does not happen, and says so; the lane stays.
   await scene.getByRole('button', { name: '맞음' }).click()
   await expect(timeline.getByText('맞음에선 일어나지 않음')).toBeVisible()
+  await timeline.getByRole('combobox', { name: '조각 더하기' }).selectOption('effect')
+  await expect.poll(() => file().feedbacks?.map((piece) => `${piece.kind}:${piece.trigger.kind}`)).toEqual(['flash:block', 'effect:hit'])
   // A motion event is chosen in a small window, never added without asking; Esc adds nothing.
   await timeline.getByRole('button', { name: /^\+ 동작 사건/ }).click()
   const adding = page.getByRole('dialog', { name: '동작 사건 더하기' })
@@ -1138,6 +1142,9 @@ test('S4: 결과 네 개 · 조각 더하기 saves a piece on that result, ←�
   }
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true)
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))
+  await menu('에셋').click()
+  await menu('스킬·이펙트').click()
+  await expect(card).toContainText('이펙트 2개')
 })
 
 /** Wraps the main process's handler of one wb channel; `wrap` gets the original. Undone by restoreHandlers(). */
