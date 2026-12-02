@@ -15,7 +15,7 @@ import type { RoomSceneResult, RoomDraftResult, RoomLayoutChoice, RoomPictureImp
 import type { Skeleton } from '../maker/skeleton3d'
 import type { AssetSetup, SpecStart } from '../maker/spec'
 import type { StepId } from '../maker/steps'
-import type { FinishedMaterial } from '../maker/tileset'
+import type { FinishedMaterial, TilesetFix, TilesetInspection } from '../maker/tileset'
 import type { AssetOverview } from '../overview'
 import type { EffectFile, SkillFile } from '../playAssets'
 import type { SoundDetail, SoundFile, SoundImport } from '../sounds'
@@ -185,6 +185,8 @@ export interface MakerApi {
     expected: import('../maker/tileset').TilesetVariants['weights']
     weights: import('../maker/tileset').TilesetVariants['weights']
   }): Promise<MakerActionResult>
+  makerInspectTileset(gameId: string, char: string): Promise<TilesetInspection>
+  makerApplyTileTransform(gameId: string, char: string, attempt: number, edits: TilesetFix): Promise<MakerActionResult>
   makerFix(gameId: string, char: string, step: StepId, edits: FixEdits, reason: string): Promise<MakerActionResult>
   /** 부위 고치기: saves the cells handed to other parts as a 06 fix and applies it at once with the repository's tools. */
   makerApplyPartMoves(gameId: string, char: string, moves: PartMove[]): Promise<MakerActionResult>

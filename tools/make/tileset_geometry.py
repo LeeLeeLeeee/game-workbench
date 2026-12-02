@@ -1,6 +1,7 @@
 """Shared mask table, ascending atlas order and sample-island geometry (no file mutations)."""
 import json
 import math
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -18,7 +19,6 @@ def valid_settings(s):
             return False
         if m.get("source") == "words":
             return isinstance(m.get("description"), str) and len(m["description"]) <= 200
-        import re
         return m.get("source") == "asset" and isinstance(m.get("name"), str) and re.fullmatch(r"[a-z][a-z0-9_]{1,31}", m["name"]) is not None
     return (type(s.get("layout")) is int and s["layout"] in (16, 47) and s.get("view") in ("side", "top-down", "quarter")
             and ("variantPatch" not in s or s["layout"] == 47 and s["variantPatch"] is True)
@@ -28,8 +28,24 @@ def valid_settings(s):
 def valid_fix(s, edits):
     tiles = edits.get("tiles") if isinstance(edits, dict) else None
     lowest = -1 if s["layout"] == 47 else 0
-    return (isinstance(edits, dict) and set(edits) == {"tiles"} and isinstance(tiles, list) and 0 < len(tiles) <= s["layout"] - lowest
-            and all(type(i) is int and lowest <= i < s["layout"] for i in tiles) and len(set(tiles)) == len(tiles))
+    if not (isinstance(tiles, list) and 0 < len(tiles) <= s["layout"] - lowest
+            and all(type(i) is int and lowest <= i < s["layout"] for i in tiles) and len(set(tiles)) == len(tiles)):
+        return False
+    if set(edits) == {"tiles"}:
+        return True
+    hashes = {"atlasSha256", "lowerSha256"} if s["layout"] == 47 else {"atlasSha256"}
+    if set(edits) != {"tiles", "transforms"} | hashes or not all(
+            isinstance(edits[key], str) and re.fullmatch("[a-f0-9]{64}", edits[key]) for key in hashes):
+        return False
+    transforms = edits["transforms"]
+    if not isinstance(transforms, list) or len(transforms) != 1 or len(tiles) != 1:
+        return False
+    t = transforms[0]
+    return (isinstance(t, dict) and set(t) == {"tile", "rotate", "flipX", "flipY"}
+            and type(t["tile"]) is int and t["tile"] == tiles[0] and type(t["rotate"]) is int
+            and t["rotate"] in ((0,) if s["view"] == "quarter" else (0, 90, 180, 270))
+            and type(t["flipX"]) is bool and type(t["flipY"]) is bool
+            and bool(t["rotate"] or t["flipX"] or t["flipY"]))
 
 
 def valid_variant_weights(weights, count):

@@ -573,7 +573,7 @@ const FIX_PROBLEMS: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => (store: Pi
   prop: (spec) => (store, edits) => isPropFix(edits) ? propFixProblem(finishedPropSettings(spec.prop, store.readJson(spec.char, 'prop.json')), edits) : '프롭의 기준점과 영역을 표시하세요.',
   material: (spec) => (_store, edits) => isMaterialFix(edits) && edits.edges.every((edge) => materialEdges(spec.material.repeat).includes(edge)) ? null : '반복 방향에 맞는 이음새를 표시하세요.',
   map: (spec) => (store, edits) => isMapFix(edits) ? mapFixProblem(spec.map, readMapOutput(store.readJson(spec.char, 'map.json'), spec.map), edits) : '맵의 칸이나 프롭을 표시하세요.',
-  tileset: (spec) => (_store, edits) => isTilesetFix(edits) && edits.tiles.every((i) => i >= (spec.tileset.layout === 47 ? -1 : 0) && i < spec.tileset.layout) ? null : '그림 안의 타일을 표시하세요.',
+  tileset: (spec) => (_store, edits) => isTilesetFix(edits, spec.tileset) ? null : '그림 안의 타일을 표시하세요.',
   wall: () => () => '픽셀 그림을 다시 요청해 벽 조각을 고치세요.'
 }
 

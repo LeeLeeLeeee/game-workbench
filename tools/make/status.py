@@ -237,7 +237,7 @@ def check_archive_targets(dest, targets, label):
         seen.add(target)
 
 
-def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False):
+def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False, keep_tileset_pngs=()):
     """Move the step folder's files (and outputs kept elsewhere, e.g. <char>.aseprite) into <step>/_attempt-<n>/."""
     d, out = Path(d), Path(d) / step
     dest = out / f"_attempt-{rec['attempt']}"
@@ -297,7 +297,10 @@ def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False
         if step == "05-tileset" and p.parent != out and target.exists():
             target = dest / "outputs" / p.name
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(p), str(target))
+        if p.parent == out and p.name in keep_tileset_pngs:
+            shutil.copyfile(p, target)
+        else:
+            shutil.move(str(p), str(target))
     if outputs:
         write_json_atomic(record, {
             "version": 1, "attempt": rec["attempt"], "startedAt": rec.get("startedAt"), "endedAt": rec.get("endedAt"),
@@ -605,7 +608,10 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
                 carry_path = Path(d) / sid / carry_name if carry_name else None
                 carry = json.loads(carry_path.read_text(encoding="utf-8")) if fix != "map" and carry_path and carry_path.exists() else None
                 rule_images = step_rule.get("carryImages", (step_rule.get("carryImage"),)) if local else ()
-                images = {name: (Path(d) / sid / name).read_bytes() for name in rule_images if name and (Path(d) / sid / name).exists()}
+                keep_tileset_pngs = ()
+                if fix == "tileset" and "transforms" in dec.get("edits", {}):
+                    keep_tileset_pngs = ("tiles.png", "lower.png")
+                images = {name: (Path(d) / sid / name).read_bytes() for name in rule_images if name and name not in keep_tileset_pngs and (Path(d) / sid / name).exists()}
                 if sid == "06-parts" and dec["step"] == "05-joints" and isinstance(carry, list):
                     # A part whose joint was removed on the 관절 stage is gone; its claimed cells cannot be carried.
                     parts = {s["part"] for s in read_json(Path(d) / "skeleton.json")["slots"] if s["part"]}
@@ -642,7 +648,7 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
                         rec["handled"].append(dec["id"])
                         return [*applied, dec["id"]]
                 else:
-                    maps_note = archive(d, sid, old, spec)
+                    maps_note = archive(d, sid, old, spec, keep_tileset_pngs=keep_tileset_pngs)
                 if fix != "map" and dec["kind"] == "fix" and sid == dec["step"]:
                     if fix == "joints":
                         carry = moved_fit(read_json(Path(d) / "skeleton.json"), carry or {}, dec["edits"]["joints"])

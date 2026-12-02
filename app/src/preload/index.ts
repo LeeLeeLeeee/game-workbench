@@ -107,6 +107,8 @@ const maker: MakerApi = {
   makerConfirm: invoke('makerConfirm'),
   makerMapTerrain: invoke('makerMapTerrain'),
   makerRedo: invoke('makerRedo'),
+  makerInspectTileset: invoke('makerInspectTileset'),
+  makerApplyTileTransform: invoke('makerApplyTileTransform'),
   makerFix: invoke('makerFix'),
   makerSaveTilesetWeights: invoke('makerSaveTilesetWeights'),
   makerApplyPartMoves: invoke('makerApplyPartMoves'),

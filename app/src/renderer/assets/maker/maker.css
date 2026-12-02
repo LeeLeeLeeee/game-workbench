@@ -2266,3 +2266,39 @@
 .mk-split-warnings { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
 .mk-split-warning-location { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; }
 .mk-split-warnings p { margin: 2px 0 0; }
+
+.mk-tileset-output .mk-view-switch, .mk-tile-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.mk-tile-tools { align-items: center; justify-content: center; min-width: 0; }
+.mk-tile-view-tools { min-height: 34px; }
+.mk-tileset-brush { display: grid; gap: 8px; min-width: 0; }
+.mk-tileset-brush p, .mk-tile-dialog p { margin: 0; }
+.mk-tileset-brush-stage {
+  min-width: 0;
+  height: clamp(240px, 54vh, 512px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--ink);
+  border-radius: var(--radius-card);
+}
+.mk-tileset-brush-stage > p { padding: 12px; }
+.mk-tileset-brush-board, .mk-tile-pair { position: relative; margin: auto; }
+.mk-tileset-brush-board { cursor: crosshair; touch-action: none; }
+.mk-tileset-brush-board[data-inspect='true'] { cursor: pointer; }
+.mk-tileset-brush-board:focus-visible { outline: 2px solid var(--pearl); outline-offset: -2px; }
+.mk-tileset-brush-board > *, .mk-tile-pair > * { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.mk-tileset-brush-board svg, .mk-tile-pair svg { pointer-events: none; }
+.mk-tileset-brush-board polygon { fill: none; stroke: rgb(25 30 38 / 68%); stroke-width: 0.75; }
+.mk-tileset-brush-board:focus-visible polygon[data-focus='true'] { stroke: #fff; stroke-width: 2; stroke-dasharray: 3 2; }
+.mk-brush-info { min-height: 2.8em; }
+.mk-tile-mask-lower { fill: rgb(22 108 220 / 50%); }
+.mk-tile-mask-failure { fill: rgb(255 56 144 / 90%); }
+.mk-tile-mask-guide polyline { fill: none; stroke: white; stroke-width: 1; stroke-dasharray: 3 2; }
+.mk-tile-dialog { width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto; }
+.mk-tile-dialog[open] { display: grid; gap: 10px; }
+.mk-tile-dialog-head, .mk-tile-dialog-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.mk-tile-dialog-head h3 { margin: 0; }
+.mk-tile-neighbour { display: flex; gap: 8px; align-items: center; }
+.mk-tile-neighbour select { width: auto; max-width: 75%; }
+.mk-tile-dialog-pictures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mk-tile-dialog-pictures figure { min-width: 0; overflow: auto; margin: 0; padding: 8px; text-align: center; background: var(--ink); border-radius: var(--radius-card); }
+.mk-tile-dialog-pictures figcaption { margin-bottom: 6px; }

@@ -113,6 +113,8 @@ export const IPC = {
   makerConfirm: 'wb:maker-confirm',
   makerMapTerrain: 'wb:maker-map-terrain',
   makerRedo: 'wb:maker-redo',
+  makerInspectTileset: 'wb:maker-inspect-tileset',
+  makerApplyTileTransform: 'wb:maker-apply-tile-transform',
   makerFix: 'wb:maker-fix',
   makerApplyPartMoves: 'wb:maker-apply-part-moves',
   makerPick: 'wb:maker-pick',

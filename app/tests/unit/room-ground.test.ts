@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
-import { mapTileHeight, type MapSettings, type MapV2 } from '../../src/shared/maker/map'
+import { mapCanvas, mapTileHeight, type MapSettings, type MapV2 } from '../../src/shared/maker/map'
 import { compositeRoomImage, renderRoomGround, roomImage, type RoomImage, type RoomTiles } from '../../src/shared/maker/roomGround'
 import { chooseTilesetVariant, diamondPixel, tilesetMasks, type TilesetLayout } from '../../src/shared/maker/tileset'
 
@@ -31,6 +31,34 @@ it('composites a side-view rock edge like the legacy room over its backdrop', ()
   compositeRoomImage(composite, image, 0, 0)
   // The corner tile is centered on the boundary, so its edge extends into the air row.
   expect(composite).toEqual(imageWithRows(8, [rock, rock, rock, rock, edge, backdrop, backdrop, backdrop]))
+})
+
+it.each([16, 47] as const)('identifies the painted tile under each pixel in a %s-tile brush', (layout) => {
+  const settings: MapSettings = { size: [8, 8], tileSize: 8, view: 'side', tilesets: [], props: [], description: '' }
+  const terrains = [{ id: 'upper', name: 'upper', color: '#ffffff' }, { id: 'lower', name: 'lower', color: '#000000' }]
+  const terrain = Array.from({ length: 8 }, () => Array<string>(8).fill('lower'))
+  terrain[3][3] = terrain[0][0] = 'upper'
+  const tile = (mask: number) => {
+    const image = roomImage(8, 8)
+    for (let i = 0; i < image.data.length; i += 4) image.data.set([0, 0, mask, 255], i)
+    return image
+  }
+  const sets: RoomTiles[] = [{
+    layout, upper: 'upper', lower: 'lower', lowerImage: tile(layout === 47 ? 100 : 0),
+    tiles: Object.fromEntries(tilesetMasks(layout).map((mask) => [mask, tile(mask)]))
+  }]
+  const [width, height] = mapCanvas(settings)
+  const picked = new Int16Array(width * height)
+  const result = renderRoomGround(settings, { terrain, terrains }, sets, picked)
+  expect(result).toEqual(renderRoomGround(settings, { terrain, terrains }, sets))
+  const samples = layout === 47
+    ? [[28, 28, 0], [36, 28, -1], [4, 4, 193]]
+    : [[26, 26, 4], [30, 26, 8], [26, 30, 2], [30, 30, 1], [36, 28, 0]]
+  for (const [x, y, mask] of samples) {
+    const i = y * width + x
+    expect(picked[i]).toBe(mask)
+    expect(result.image.data[i * 4 + 2]).toBe(mask === -1 ? 100 : mask)
+  }
 })
 
 function fixture(settings: MapSettings, layout: TilesetLayout): RoomTiles {

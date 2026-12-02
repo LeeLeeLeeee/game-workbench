@@ -277,7 +277,7 @@ def material_colours(tiles, lower, settings, d, interior):
             lower_colours | {c for c in shared if bottom[c] * upper_total > upper[c] * lower_total})
 
 
-def masks_check(tiles, lower, settings, d):
+def masks_check(tiles, lower, settings, d, failures=None):
     """Classify by the two materials' colours, then inspect confident corner/side regions."""
     w, h = tile_size(settings)
     yy, xx = np.mgrid[:h, :w]
@@ -320,6 +320,12 @@ def masks_check(tiles, lower, settings, d):
                     wrong_pixels |= region & wrong
         if not wrong_pixels.any():
             continue
+        if failures is not None:
+            spans = []
+            for y, row in enumerate(wrong_pixels):
+                boundaries = np.flatnonzero(np.diff(np.r_[False, row, False]))
+                spans.extend([y, int(x1), int(x2)] for x1, x2 in zip(boundaries[::2], boundaries[1::2]))
+            failures.append({"tile": index, "spans": spans})
         bad.append("아래 바탕" if index == -1 else str(index + 1))
         for material, pixels in (("upper", wrong_pixels & classified_upper), ("lower", wrong_pixels & ~classified_upper)):
             for red, green, blue in np.unique(tile[pixels, :3], axis=0):
@@ -372,7 +378,7 @@ def working_bytes(path):
         return None
 
 
-def run(d):
+def run(d, expected_work=None):
     d = Path(d)
     spec = finalize.begin(d, "tileset", STEP, "타일셋 요청에서만 마무리할 수 있습니다.")
     settings, colors = spec["tileset"], spec["criteria"]["palette"]["colors"]
@@ -385,6 +391,10 @@ def run(d):
         return 1
     working, lower_file = out / "tiles.png", out / "lower.png"
     saved_atlas, saved_lower = working_bytes(working), working_bytes(lower_file)
+    if expected_work is not None:
+        originals = {"tiles.png": saved_atlas, "lower.png": saved_lower}
+        if any(originals[name] is None or hashlib.sha256(originals[name]).hexdigest() != digest for name, digest in expected_work.items()):
+            raise status.Stop("보정 뒤 작업 PNG가 바뀌었습니다. 마무리를 다시 검사하세요.")
     extracted, lower = extract(sample, settings)
     fresh = saved_atlas is None
     atlas = sheet(extracted) if fresh else load_rgba(BytesIO(saved_atlas))
@@ -428,14 +438,17 @@ def run(d):
         meta["variants"] = variant_metadata(out, variants, strip)
         exports.append((d / "variants.png", strip))
     derived_lower = None
-    if settings["layout"] == 16 and saved_lower is not None:
+    if settings["layout"] == 16 and (saved_lower is not None or expected_work is not None):
         with BytesIO() as png:
             Image.fromarray(lower).save(png, format="PNG")
             derived_lower = png.getvalue()
 
     def changed(path):
+        message = f"검사 중 작업 파일 {path.name}이 바뀌었습니다. 편집을 마친 뒤 마무리를 다시 요청하세요."
+        if expected_work is not None:
+            raise status.Stop(message)
         status.finish(d, STEP, "failed", checks=[input_check, *picture], cause="tool",
-                      message=f"검사 중 작업 파일 {path.name}이 바뀌었습니다. 편집을 마친 뒤 마무리를 다시 요청하세요.")
+                      message=message)
         return 1
 
     for path, original in ((working, saved_atlas), (lower_file, saved_lower)):
@@ -449,7 +462,7 @@ def run(d):
                     Image.fromarray(img).save(png, format="PNG")
             except FileExistsError:
                 return changed(path)
-    if derived_lower is not None and derived_lower != saved_lower:
+    if derived_lower is not None and saved_lower is not None and derived_lower != saved_lower:
         lower_file.write_bytes(derived_lower)
     status.write_json_atomic(audit_file, audit)
     for path, img in exports:
@@ -462,6 +475,11 @@ def run(d):
         ase_ok = np.array_equal(finalize.roundtrip_aseprite(aseprite, atlas, colors), atlas)
     except (OSError, subprocess.SubprocessError):
         ase_ok = False
+    if expected_work is not None:
+        if working_bytes(working) != saved_atlas:
+            return changed(working)
+        if working_bytes(lower_file) != (derived_lower if derived_lower is not None else saved_lower):
+            return changed(lower_file)
     checks = [input_check, *picture, masks,
               {"id": "neighbours", "ok": not mismatches, "detail": f"이웃 {pairs}쌍 중 경계가 다른 {len(mismatches)}쌍"},
               {"id": "aseprite", "ok": ase_ok, "detail": "편집 파일과 타일 그림이 같음" if ase_ok else "편집 파일을 저장하거나 그림과 맞추지 못했습니다. 편집 도구를 확인하고 마무리를 다시 요청하세요."}]

@@ -13,7 +13,8 @@ import pixel
 import status
 import tileset
 import tileset_edit
-from test_tileset import MAKE, base, decide, tileset_dir  # noqa: F401
+from kinds import finalize
+from test_tileset import MAKE, SETTINGS, base, checks, decide, tileset_dir  # noqa: F401
 
 
 def test_marked_retry_edits_three_tiles_and_reruns_checks(tileset_dir):
@@ -115,7 +116,7 @@ def test_retry_does_not_overwrite_manual_edits_during_patch(marked_retry, monkey
 
     def concurrent_save(*args):
         changed = original_repaint(*args)
-        manual[7, 7] = (160, 48, 48, 255) if manual[7, 7, 0] == 16 else (16, 16, 16, 255)
+        manual[7, 7] = (16, 16, 16, 255) if manual[7, 7, 0] != 16 else (160, 48, 48, 255) if manual[7, 7, 0] == 16 else (16, 16, 16, 255)
         Image.fromarray(manual).save(working)
         return changed
 
@@ -140,7 +141,7 @@ def test_finishing_does_not_overwrite_newer_working_png(marked_retry, monkeypatc
     d, working, _, _ = marked_retry
     check_neighbours = tileset.check_neighbours
     manual = pixel.load_rgba(working)
-    manual[7, 7] = (160, 48, 48, 255) if manual[7, 7, 0] == 16 else (16, 16, 16, 255)
+    manual[7, 7] = (16, 16, 16, 255) if manual[7, 7, 0] != 16 else (160, 48, 48, 255) if manual[7, 7, 0] == 16 else (16, 16, 16, 255)
 
     def save_while_checking(*args):
         Image.fromarray(manual).save(working)
@@ -198,4 +199,115 @@ def test_tileset_guide_commands_work_without_app_scope(marked_retry):
         command = [str(d) if arg == "D" else arg for arg in shlex.split(documented)]
         result = subprocess.run(command, cwd=repo, env=env, capture_output=True, text=True)
         assert result.returncode == 0, result.stderr
+
+
+def transform_request(d, tile=3, rotate=90, flip_x=False):
+    preview = tileset_edit.inspect(d)
+    edits = {"tiles": [tile], "atlasSha256": preview["atlasSha256"],
+             "transforms": [{"tile": tile, "rotate": rotate, "flipX": flip_x, "flipY": False}]}
+    if "lowerSha256" in preview:
+        edits["lowerSha256"] = preview["lowerSha256"]
+    decide(d, "fix", edits)
+    return edits
+
+
+def test_rotation_rechecks_after_aseprite_failure_without_rotating_again(tileset_dir, monkeypatch):
+    d = tileset_dir
+    base(d)
+    assert tileset.run(d) == 0
+    working = d / "05-tileset/tiles.png"
+    original = working.read_bytes()
+    source = (d / "04-touch/base.png").read_bytes()
+    expected = pixel.load_rgba(working)
+    turned = np.rot90(expected[:16, 48:64].copy(), -1)
+    assert not np.array_equal(turned, expected[:16, 48:64])
+    expected[:16, 48:64] = turned
+    edits = transform_request(d)
+    def fail_export(*_):
+        raise OSError("editor unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(finalize, "roundtrip_aseprite", fail_export)
+        assert tileset_edit.run(d, prepare=True) == 1
+    assert not checks(d)["aseprite"]["ok"]
+    assert np.array_equal(pixel.load_rgba(working), expected)
+    assert (working.parent / "_attempt-1/tiles.png").read_bytes() == original
+    receipt = status.read_json(working.parent / "applied-tile-transform.json")
+    assert receipt["beforeSha256"] == {"tiles.png": edits["atlasSha256"]}
+    assert receipt["afterSha256"] == {"tiles.png": status.sha256(working)}
+    assert not (working.parent / "tile-patches.json").exists()
+    saved = working.stat()
+    rechecked = tileset_edit.run(d)
+    assert checks(d)["aseprite"]["ok"]
+    assert tileset_edit.run(d) == rechecked
+    assert working.stat().st_ino == saved.st_ino
+    assert np.array_equal(pixel.load_rgba(d / "tiles.png"), expected)
+    assert (d / "04-touch/base.png").read_bytes() == source
+
+
+@pytest.mark.parametrize("during_archive", [False, True])
+def test_rotation_preserves_manual_png_changed_after_preview(tileset_dir, monkeypatch, during_archive):
+    d = tileset_dir
+    base(d)
+    assert tileset.run(d) == 0
+    working = d / "05-tileset/tiles.png"
+    transform_request(d)
+    manual = pixel.load_rgba(working)
+    manual[7, 7] = (16, 16, 16, 255) if manual[7, 7, 0] != 16 else (160, 48, 48, 255)
+    if during_archive:
+        archive = status.archive
+        def archive_then_save(*args, **kwargs):
+            archive(*args, **kwargs)
+            Image.fromarray(manual).save(working)
+        monkeypatch.setattr(status, "archive", archive_then_save)
+    else:
+        Image.fromarray(manual).save(working)
+    with pytest.raises(status.Stop, match="미리 보기 뒤 작업 PNG가 바뀌었습니다"):
+        tileset_edit.run(d, prepare=True)
+    assert np.array_equal(pixel.load_rgba(working), manual)
+    assert not (working.parent / "applied-tile-transform.json").exists()
+
+
+def test_quarter_flip_resumes_before_png_swap_and_preserves_mask_geometry(tileset_dir, monkeypatch):
+    d = tileset_dir
+    settings = {**SETTINGS, "layout": 47, "view": "quarter"}
+    base(d, settings)
+    tileset.run(d)
+    working = d / "05-tileset/tiles.png"
+    lower = working.with_name("lower.png")
+    lower_before = lower.read_bytes()
+    w, h = tileset.tile_size(settings)
+    image = pixel.load_rgba(working)
+    # Make the isolated upper tile solid and add an asymmetrical pigment at an inside point.
+    tile = image[:h, :w]
+    tile[tile[..., 3] == 255] = (16, 16, 16, 255)
+    tile[h // 2, w // 2 - 2] = (160, 48, 48, 255)
+    Image.fromarray(image).save(working)
+    preview = tileset_edit.inspect(d)
+    assert not preview["masksOk"]
+    spans = next(failure["spans"] for failure in preview["maskFailures"] if failure["tile"] == 0)
+    assert spans and all(0 <= y < h and 0 <= x1 < x2 <= w and tile[y, x1:x2, 3].min() == 255 for y, x1, x2 in spans)
+    assert (h // 2, w // 2) not in {(y, x) for y, x1, x2 in spans for x in range(x1, x2)}
+    transform_request(d, tile=0, rotate=0, flip_x=True)
+    replace = type(working).replace
+
+    def interrupted(source, target):
+        if target == working:
+            raise OSError("interrupted before PNG swap")
+        return replace(source, target)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(type(working), "replace", interrupted)
+        with pytest.raises(OSError, match="interrupted"):
+            tileset_edit.run(d, prepare=True)
+    assert np.array_equal(pixel.load_rgba(working), image)
+    assert (working.parent / "applied-tile-transform.json").is_file()
+    expected = image.copy()
+    expected[:h, :w] = tile[:, ::-1]
+    assert not np.array_equal(expected, image)
     assert status.read_status(d)["steps"]["05-tileset"]["cause"] == "tool"
+    assert tileset_edit.run(d) == 1  # The deliberately wrong material still fails inspection.
+    assert np.array_equal(pixel.load_rgba(working), expected)
+    assert lower.read_bytes() == lower_before
+    assert checks(d)["alpha"]["ok"] and not checks(d)["masks"]["ok"]
+    assert status.read_status(d)["steps"]["05-tileset"]["state"] == "needs_review"
