@@ -22,7 +22,7 @@ import { sha256 } from '../infra/jsonStore'
 
 import { changedPngPixels, compareRegistration, hasV2Registration, isStaticRegistrationStep, outputContract, registrationBytes, registrationJson, safeRegistrationPath } from './registrationOutput'
 import { pendingRegistration, readRegistration, registrationBackups, registrationJournalPaths } from './registrationState'
-import { planStaticRegistration, readMapRegistrationVersions, unexpectedMaterialPng } from './staticRegistration'
+import { planStaticRegistration, readMapRegistrationVersions, materialPngGuidance, unexpectedMaterialPng } from './staticRegistration'
 import { applyDefaultRegistrationSettings, executeRegistration, recoverRegistration, RegistrationConflict, registrationWorkInProgress, withRegistrationLock, type RegistrationCheckpoint } from './registrationTransaction'
 
 /** Resolve only existing, ordinary files inside this game's folder. */
@@ -253,7 +253,7 @@ export function registrationPreview(gamePath: string, char: string, loaded?: Omi
     }
     const dir = relative(gamePath, registeredDirectory(gamePath, char))
     const extra = view.job.kind === 'material' && unexpectedMaterialPng(gamePath, view)
-    if (extra) return { state: 'blocked', dir, files: [], reason: extra }
+    if (extra) return { state: 'blocked', dir, files: [], reason: extra, guidance: materialPngGuidance }
     if (registrationWorkInProgress(gamePath, maker, dir)) {
       return { state: 'blocked', dir, files: [], reason: '다른 앱에서 등록 작업을 진행 중입니다.' }
     }

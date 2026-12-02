@@ -105,8 +105,7 @@ def run(d):
               {"id": "edges", "ok": identical_edges(tiles, settings["repeat"]), "detail": "반복 방향의 가장자리가 모든 변형에서 같음"},
               {"id": "seams", "ok": severity != "fail", "severity": severity,
                "detail": " · ".join(details) if details else "반복 방향의 이음새 점수 1 이하"}]
-    outputs = [{"file": "tiles.png", "label": "재질 타일"}, {"file": "material.json", "label": "재질 정보"},
-               {"file": f"{STEP}/review/tiled-3x3-4x.png", "label": "이어 붙인 재질"}]
+    outputs = [{"file": "tiles.png", "label": "재질 타일"}, {"file": "material.json", "label": "재질 정보"}]
     finalize.record_checks(d, STEP, "needs_review", checks, outputs)
     print(json.dumps({"checks": checks, "seams": seams}, ensure_ascii=False, indent=1))
     return 0

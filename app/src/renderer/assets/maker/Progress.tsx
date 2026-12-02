@@ -858,6 +858,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         <h3>등록 미리보기</h3>
         {registration.dir && <p className="caption">{registration.dir}</p>}
         {registration.reason && registration.reason !== view.mapRegistrationProblem && !showMigrationNotice && !conflict && !openRoomForMaterials && <p className="caption">{registration.reason}</p>}
+        {registration.guidance && <p className="caption">{registration.guidance}</p>}
         {basisBlocked && <><p className="caption">{CHARACTER_BASIS_NEXT_STEP}.</p>{basisActions}</>}
         {registration.state === 'migrate' && !!registration.characterMotions?.length &&
           <p className="caption">게임에 있는 동작 {registration.characterMotions.join(', ')}와 효과는 그대로 둡니다.</p>}

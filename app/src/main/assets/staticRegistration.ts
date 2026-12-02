@@ -21,7 +21,7 @@ import { pictureLoaderOldMessage, readRoomPicture, roomPictureLoader } from './m
 import { parseMotionLayout, readAssetLayout } from './layout'
 import {
   CHARACTER_RIG, characterBasisProblem, characterMotionNames, characterMotionSheets, compareRegistration, contractPathProblem, emptyRegistrationDirectory, hasTilesetVariants, hasV2Registration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths,
-  readImage, registrationBytes, registrationHash, registrationJson, registrationPath, rigPartNames, TILESET_VARIANTS, WALL_EXPORTS, type FileState
+  readImage, referenceMotionConflict, registrationBytes, registrationHash, registrationJson, registrationMotionPaths, registrationPath, rigPartNames, TILESET_VARIANTS, WALL_EXPORTS, type FileState
 } from './registrationOutput'
 import {
   AUTO_FRAME_FIELDS, attemptCandidates, automaticFrameFields, previewLegacyRegistration, readRegistration, REGISTRATION_MARKER, registrationBackups, registrationRecordPath,
@@ -168,6 +168,8 @@ function propLightProblem(light: unknown, settings: PropSettings): string | unde
 }
 
 const materialPngOutputs = new Set(['tiles.png', '05-material/tiles.png', '05-material/review/tiled-3x3-4x.png'])
+
+export const materialPngGuidance = '검토 그림은 05-material/review/로 옮긴 뒤 완료 목록을 다시 확정하세요. 게임에서 쓰는 선택 자세라면 asset.json의 keyPoses.file에 지정하고 프레임 번호를 확인하세요.'
 
 export function unexpectedMaterialPng(game: string, view: Omit<MakerView, 'runCommands'>, references?: string[]) {
   const poses = new Set(references ?? posePaths(registrationJson(game, view.dir + '/asset.json')))
@@ -328,7 +330,19 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     const makerMotions = isRecord(makerManifest) && isRecord(makerManifest.motions) ? makerManifest.motions : {}
     const destination = state.state === 'removed' && !registrationPath(game, dir).stat ? 'absent'
       : state.state === 'removed' || state.state === 'none' ? 'empty' : 'existing'
-    const generatedMotions = kind === 'character' ? ['기준그림'] : kind === 'tileset' ? ['tiles', 'lower'] : kind === 'wall' ? ['walls', 'walls-low'] : [char]
+    const generatedMotions = kind === 'character' ? ['기준그림'] : kind === 'tileset' ? ['tiles', 'lower']
+      : kind === 'wall' ? ['walls', 'walls-low'] : kind === 'material' ? ['tiles']
+        : kind === 'map' ? ['map-ground', 'map-preview'] : [char]
+    const layoutPath = dir + '/asset.json'
+    const targetLayoutBytes = registrationBytes(game, layoutPath)
+    const targetLayout: unknown = targetLayoutBytes === null ? undefined : JSON.parse(targetLayoutBytes.toString('utf8'))
+    const motionPaths = registrationMotionPaths(game, dir, generatedMotions, targetLayout, makerManifest)
+    if (kind !== 'map' && kind !== 'wall') {
+      for (const path of posePaths(makerManifest)) {
+        const conflict = referenceMotionConflict(game, maker, dir, path, motionPaths)
+        if (conflict) throw new Error(conflict)
+      }
+    }
     const publishedManifest = () => ({ motions: destination === 'existing' ? {} :
       Object.fromEntries(generatedMotions.map(motion => [motion, makerMotions[motion]])) })
     const contract = outputContract(game, maker, char, kind, final, usesOutputChoices ? publishedManifest : readMakerManifest)
@@ -356,7 +370,6 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         origin: 'installed', state: 'active' } })
       checked.set(path, source.sha256)
     }
-    const layoutPath = dir + '/asset.json'
     const marker = dir + '/' + REGISTRATION_MARKER
     const recordPath = registrationRecordPath(maker)
     const settingsHash = registrationHash(game, '.workbench/settings.json')
@@ -365,7 +378,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     checked.set(statusPath, statusHash)
     checked.set(maker + '/decisions.json', registrationHash(game, maker + '/decisions.json'))
     checked.set(makerLayout, makerLayoutHash)
-    checked.set(layoutPath, registrationHash(game, layoutPath))
+    checked.set(layoutPath, targetLayoutBytes === null ? null : sha256(targetLayoutBytes))
     checked.set(marker, registrationHash(game, marker))
     const imageAt = (name: string) => readImage(sources.get(name)?.bytes, maker + '/' + name)
     const jsonAt = (name: string): unknown => JSON.parse(sources.get(name)!.bytes.toString('utf8'))
@@ -587,7 +600,6 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         basisMotionSheets: preview.state === 'update' && writes.some(file => file.path === '기준그림.png') ? basisMotionSheets : undefined },
         roomOutput }
     }
-    const targetLayout = registrationJson(game, layoutPath)
     const targetMotions = isRecord(targetLayout) && targetLayout.version === 1 && isRecord(targetLayout.motions)
       ? targetLayout.motions : undefined
     if (kind === 'map' && sources.has('map-ground.png') &&
@@ -613,6 +625,10 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       }
     }
     const protectedSheets = otherMotionSheets(targetLayout, [...images.keys()])
+    for (const [path, motion] of motionPaths) {
+      const ownMotion = generatedMotions.some(name => name.normalize('NFC').toLowerCase() === motion)
+      if (path !== motion + '.png' || !ownMotion && !sources.has(path)) protectedSheets.add(path)
+    }
     const characterPoses = new Set(kind === 'character' ? posePaths(targetLayout) : [])
     const missingCharacterPoses = [...characterPoses].filter(path => registrationHash(game, dir + '/' + path) === null)
     for (const path of missingCharacterPoses) checked.set(dir + '/' + path, null)
@@ -626,6 +642,11 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     }
     const checkSharedPath = (path: string) => {
       if (protectedSheets.has(path.normalize('NFC').toLowerCase())) {
+        const role = sources.get(path)?.file.role ?? previous?.files[path]?.role
+        if (role === 'reference' || role === 'layer') {
+          const conflict = referenceMotionConflict(game, maker, dir, path, motionPaths)
+          if (conflict) throw new Error(conflict)
+        }
         throw new Error(`다른 동작의 PNG와 경로가 겹칩니다: ${dir}/${path}`)
       }
     }

@@ -83,6 +83,7 @@ export interface MaterialRegistrationPreview {
   dir: string
   files: { path: string; detail: string }[]
   reason?: string
+  guidance?: string
   approval?: string
   /** File revision for an update that needs no separate approval. */
   revision?: string

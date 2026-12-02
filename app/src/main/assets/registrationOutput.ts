@@ -149,6 +149,48 @@ export function otherMotionSheets(manifest: unknown, makeMotions: readonly strin
     .map(path => path.normalize('NFC').toLowerCase()))
 }
 
+export function registrationMotionPaths(game: string, dir: string, motions: readonly string[], ...manifests: unknown[]) {
+  const names = new Set(motions.map(pathSpelling))
+  const poses = new Set<string>()
+  for (const manifest of manifests) {
+    if (!isRecord(manifest) || !isRecord(manifest.motions)) continue
+    for (const name of Object.keys(manifest.motions)) names.add(pathSpelling(name))
+    for (const path of posePaths(manifest)) poses.add(pathSpelling(path))
+  }
+  const { path, stat } = registrationPath(game, dir)
+  const pngs = stat?.isDirectory() ? readdirSync(path, { withFileTypes: true })
+    .filter(entry => entry.isFile() && /\.png$/i.test(entry.name))
+    .map(entry => pathSpelling(entry.name.slice(0, -4))) : []
+  const possibleBases = new Set([...names, ...pngs])
+  for (const name of pngs) {
+    const base = name.replace(/_(?:n|albedo)$/, '')
+    if (base !== name && possibleBases.has(base)) continue
+    if (!poses.has(name + '.png')) names.add(name)
+  }
+  const reserved = new Map<string, string>()
+  for (const name of names) {
+    for (const suffix of ['', '_n', '_albedo']) reserved.set(name + suffix + '.png', name)
+  }
+  return reserved
+}
+
+export function referenceMotionConflict(game: string, maker: string, dir: string, path: string, motions: ReadonlyMap<string, string>) {
+  const motion = motions.get(pathSpelling(path))
+  if (motion === undefined) return
+  const leaf = path.split('/').at(-1)!
+  for (let i = 1; i <= 10; i++) {
+    const example = `references/${motion}${i === 1 ? '' : '-' + i}/${leaf}`
+    try {
+      if ([maker, dir].every(root => !registrationPath(game, root + '/' + example).stat)) {
+        return `다른 동작의 PNG와 경로가 겹칩니다: ${dir}/${path}. 선택 자세를 ${example}에 저장하고 asset.json의 keyPoses.file을 바꾸세요.`
+      }
+    } catch {
+      // An existing link or differently spelled path occupies the suggested name.
+    }
+  }
+  return `다른 동작의 PNG와 경로가 겹칩니다: ${dir}/${path}. 비어 있는 references/ 하위 경로에 선택 자세를 저장하세요.`
+}
+
 export function characterMotionSheets(game: string, dir: string) {
   const { path, stat } = registrationPath(game, dir)
   if (!stat) return []
