@@ -131,6 +131,8 @@ const menu = (name: string): Locator => page.getByRole('navigation', { name: '�
 // 2026-11-25 (ux-redesign U3): 스킬 한 장 is a review screen — 화면 머리, the stage and the side panel with 값 · 공격 범위 ·
 // 에이전트 tabs (Skill-Sheet.dc.html); 할 일 keeps its decision layout (a main named 스킬 화면).
 const sheet = (): Locator => page.getByRole('region', { name: '스킬 화면' })
+const assetCard = (name: string): Locator => page.locator('.al-card')
+  .filter({ has: page.locator('.al-name').and(page.getByText(name, { exact: true })) })
 const sideTab = (name: string): Promise<void> => sheet().getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name, exact: true }).click()
 const underTab = (name: string): Promise<void> => sheet().getByRole('group', { name: '무대 아래 탭' }).getByRole('button', { name, exact: true }).click()
 
@@ -144,7 +146,7 @@ test('the list opens one sheet; 값 직접 고치기 saves by itself; without Go
   await expect(sheet().locator('.screen-head-meta')).toHaveText('스킬 · 바닥에 깔림')
   const state = sheet().locator('.screen-head-status')
   await expect(state).toBeVisible()
-  await expect(state).toHaveText(/판정 \d+~\d+번 · 맞는 프레임 \d+ · 피해 \d+ · 다음 공격까지 [\d.~]+초 · 이펙트 1개$/)
+  await expect(state).toHaveText(/판정 \d+~\d+번 · 맞는 프레임 \d+ · 피해 \d+ · 다음 공격까지 [\d.~]+초 · 이펙트 1개 · 용암 접촉 파편$/)
   // Without Godot the off 주 버튼 says on the state line what turns it on, before the summary (rule 5).
   await expect(state).toHaveText(/^저장됨 · 다음: 게임 설정에서 Godot 실행 파일 정하기 · 판정 /)
   // S3: the frame meter under the stage (its tab).
@@ -339,7 +341,7 @@ test('제안 버리기 keeps the skill; 할 일 decides the next proposal on the
 
 test('an effect opens in the same frame: 값 직접 고치기 saves by itself and its skills open their sheets', async () => {
   await menu('스킬·이펙트').click()
-  await page.getByRole('button', { name: /용암 접촉 파편/ }).first().click()
+  await assetCard('용암 접촉 파편').click()
   const effect = page.getByRole('region', { name: '이펙트 화면' })
   await expect(effect.getByRole('heading', { level: 1, name: '용암 접촉 파편' })).toBeVisible()
   await expect(effect.getByRole('img', { name: '용암 접촉 파편 미리보기' })).toBeVisible()
@@ -413,7 +415,7 @@ for (const manual of [false, true]) test(manual
   const bytes = PNG.sync.write(image)
   writeFileSync(source, bytes)
   await menu('스킬·이펙트').click()
-  await page.getByRole('button', { name }).first().click()
+  await assetCard(name).click()
   const effect = page.getByRole('region', { name: '이펙트 화면' })
   await effect.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '값', exact: true }).click()
   await effect.locator('summary').filter({ hasText: '모든 값' }).click()
@@ -670,7 +672,7 @@ test('effects: one from a template, its name saves by itself, a copy, and deleti
   expect(effectNames()).toContain('작은 흰 고리 복사')
 
   await page.getByRole('region', { name: '이펙트 화면' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
-  await page.getByRole('button', { name: /용암 접촉 파편/ }).first().click()
+  await assetCard('용암 접촉 파편').click()
   const used = page.getByRole('region', { name: '이펙트 화면' })
   await used.getByRole('button', { name: '더 보기', exact: true }).click()
   await page.getByRole('menuitem', { name: '삭제', exact: true }).click()
@@ -680,7 +682,7 @@ test('effects: one from a template, its name saves by itself, a copy, and deleti
 
 test('an effect in the 거미와 기사 view: Space on 모든 값 opens it and leaves the stage playing (V2 review P2-5)', async () => {
   await menu('스킬·이펙트').click()
-  await page.getByRole('button', { name: /용암 접촉 파편/ }).first().click()
+  await assetCard('용암 접촉 파편').click()
   const effect = page.getByRole('region', { name: '이펙트 화면' })
   await effect.getByRole('group', { name: '이펙트 보기' }).getByRole('button', { name: '거미와 기사', exact: true }).click()
   const play = effect.locator('.fx-stage-card .fx-play')
@@ -1046,10 +1048,9 @@ test('S2 review: a new piece follows the selected block scene when the area miss
 })
 
 test('S4: 결과 네 개 · 조각 더하기 saves a piece on that result, ←→ moves its delay, a motion event is added from the frame', async () => {
-  const file = (): { feedbacks?: { kind: string; trigger: { kind: string; id?: string }; delayMs: number }[]; motionEvents?: { id: string; frame: number; name?: string }[] } =>
-    read(join(game, 'assets/skills/lava-burst/skill.json'))
+  const file = (): SkillFile => read(join(game, 'assets/skills/lava-burst/skill.json'))
   await menu('스킬·이펙트').click()
-  const card = page.locator('.al-card').filter({ has: page.getByText('용암 폭발', { exact: true }) })
+  const card = assetCard('용암 폭발')
   await expect(card).toContainText('이펙트 1개')
   await card.click()
   const scene = sheet().getByRole('group', { name: '장면' })
@@ -1142,9 +1143,21 @@ test('S4: 결과 네 개 · 조각 더하기 saves a piece on that result, ←�
   }
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true)
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))
+  const piece = file().feedbacks?.find((item) => item.kind === 'effect')
+  if (!piece) throw new Error('Missing timeline effect')
+  const pieceName = read<EffectFile>(join(game, 'assets/effects', piece.effect, 'effect.json')).name
+  const effects = `2개 · 용암 접촉 파편, ${pieceName}`
+  await expect(sheet().locator('.screen-head-status')).toContainText(`이펙트 ${effects}`)
+  await sideTab('값')
+  await expect(sheet().getByRole('button', { name: /^붙인 이펙트/ })).toContainText(effects)
   await menu('에셋').click()
   await menu('스킬·이펙트').click()
-  await expect(card).toContainText('이펙트 2개')
+  await expect(card).toContainText(`이펙트 ${effects}`)
+  const views = page.getByRole('group', { name: '에셋 표시 방식' })
+  await views.getByRole('button', { name: '목록', exact: true }).click()
+  const row = page.getByRole('row').filter({ has: page.getByRole('button', { name: '용암 폭발', exact: true }) })
+  await expect(row.getByRole('cell').last()).toHaveText(effects)
+  await views.getByRole('button', { name: '카드', exact: true }).click()
 })
 
 /** Wraps the main process's handler of one wb channel; `wrap` gets the original. Undone by restoreHandlers(). */
@@ -1570,6 +1583,15 @@ test('saves delivery settings when creating and editing skills', async () => {
     }
     if (kind === 'projectile') await values.getByRole('checkbox', { name: '투사체 관통' }).uncheck()
     await expect.poll(() => read<SkillFile>(file).combat).toMatchObject(expected)
+    const bodySummary = '1개 · 용암 접촉 파편'
+    if (kind === 'projectile') {
+      await expect(sheet().locator('.screen-head-status')).toContainText('이펙트 0개')
+      await values.getByRole('button', { name: /^발동/ }).click()
+      await values.getByLabel('날아가는 몸통 이펙트').selectOption('lava-impact')
+      await expect.poll(() => read<SkillFile>(file).combat?.delivery).toMatchObject({ bodyEffect: 'lava-impact' })
+      await expect(sheet().locator('.screen-head-status')).toContainText(`이펙트 ${bodySummary}`)
+      await expect(values.getByRole('button', { name: /^붙인 이펙트/ })).toContainText(bodySummary)
+    }
     if (kind === 'area') {
       await values.getByLabel('스킬 공격 방식').selectOption('projectile')
       await expect.poll(() => read<SkillFile>(file).combat?.delivery).toEqual({
@@ -1587,6 +1609,15 @@ test('saves delivery settings when creating and editing skills', async () => {
       await expect.poll(() => read<SkillFile>(file).combat?.dashDistance).toBe(1)
     }
     await menu('스킬·이펙트').click()
+    if (kind === 'projectile') {
+      const card = assetCard(name)
+      await expect(card).toContainText(`이펙트 ${bodySummary}`)
+      const views = page.getByRole('group', { name: '에셋 표시 방식' })
+      await views.getByRole('button', { name: '목록', exact: true }).click()
+      const row = page.getByRole('row').filter({ has: page.getByRole('button', { name, exact: true }) })
+      await expect(row.getByRole('cell').last()).toHaveText(bodySummary)
+      await views.getByRole('button', { name: '카드', exact: true }).click()
+    }
   }
 })
 

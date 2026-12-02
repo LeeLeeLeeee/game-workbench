@@ -82,7 +82,21 @@ test('with no scene the connection steps keep their own buttons', async () => {
   await expect(steps.nth(3).getByRole('button', { name: '전투 장면 고르기', exact: true })).toBeVisible()
   await head.getByRole('button', { name: '더 보기' }).click()
   await expect(page.getByRole('menuitem', { name: '전투 장면 고르기', exact: true })).toBeVisible()
-  await page.keyboard.press('Escape')
+  const project = readFileSync(join(game, 'project.godot'), 'utf8')
+  // Godot can leave the autoload entry in place even when the plugin is off.
+  writeFileSync(join(game, 'project.godot'), project.replace(/^enabled=.*$/m, 'enabled=PackedStringArray()'))
+  await page.getByRole('menuitem', { name: '연결 상태 다시 확인', exact: true }).click()
+  await expect(status).toContainText('검사 애드온 파일 넣음 · Gym 꺼짐 · 다음: Godot 편집기 열기')
+  await expect(primary).toHaveText('Godot 편집기 열기')
+  await expect(gym).toContainText('파일 넣음 · Gym 꺼짐')
+  await expect(screen.getByRole('button', { name: '새 검사 장면', exact: true })).toHaveCount(0)
+
+  writeFileSync(join(game, 'project.godot'), project)
+  await head.getByRole('button', { name: '더 보기' }).click()
+  await page.getByRole('menuitem', { name: '연결 상태 다시 확인', exact: true }).click()
+  await expect(gym).toContainText('파일 넣음 · Gym 켜짐')
+  await expect(status).toContainText('검사 장면 없음 · 다음: 새 검사 장면')
+  await expect(primary).toHaveText('새 검사 장면')
 })
 
 test('step 02 says when the game add-on is older than the app and replaces it, naming files the game edited', async () => {

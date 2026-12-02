@@ -28,14 +28,14 @@ describe('스킬 화면 계산', () => {
     expect(wayOf(area)).toBe('area')
     expect(legacyRepeat(area)).toBe(true)
     expect(legacyRepeat({ ...area, combat: { ...area.combat, delivery: { ...area.combat.delivery, maxHits: 1 } } })).toBe(false)
-    expect(summaryLine(spider(1), DURATIONS)).toMatch(/^공격 방식 미정 · 판정 4~5번 · 맞는 프레임 5 · 닿는 거리 48px · 피해 2/)
+    expect(summaryLine(spider(1), DURATIONS, () => undefined)).toMatch(/^공격 방식 미정 · 판정 4~5번 · 맞는 프레임 5 · 닿는 거리 48px · 피해 2/)
   })
 
   it('gives the real next-cast time, longer than the written cooldown', () => {
     const t = timingOf(spider(), DURATIONS)
     expect([t.prep, t.active, t.recovery, t.motion]).toEqual([340, 280, 290, 910])
     expect([t.readyMiss, t.readyHit]).toEqual([1090, 1180])
-    expect(summaryLine(spider(), DURATIONS)).toContain('다음 공격까지 1.09~1.18초')
+    expect(summaryLine(spider(), DURATIONS, () => undefined)).toContain('다음 공격까지 1.09~1.18초')
   })
 
   it('splits a two-frame box so one frame can move on its own, same attack group', () => {

@@ -3,7 +3,8 @@ import { join, relative, sep } from 'node:path'
 import type { GymPlayConnection, GymPlayConnectionAction, GymPlayConnectionResult } from '../../shared/gymPlayConnection'
 import { isRecord, writeJsonAtomic } from '../workbench'
 import { runHeadless } from './arenaRuntime'
-import { hasGymAutoload } from './tscn'
+import { gymAddonFilesPresent } from './item'
+import { hasEnabledGym } from './tscn'
 import type { GymGame } from './service'
 import { within } from '../infra/pathGuard'
 
@@ -32,8 +33,8 @@ export function gameResource(root: string, file: string): string {
 export function readPlayConnection(game: GymGame): GymPlayConnection {
   const { path } = game
   const project = join(path, 'project.godot')
-  const gymCopied = ['plugin.cfg', 'plugin.gd', 'gym.gd'].every((file) => existsSync(join(path, 'addons/gym', file)))
-  const gymInstalled = gymCopied && existsSync(project) && hasGymAutoload(readFileSync(project, 'utf8'))
+  const gymCopied = gymAddonFilesPresent(path)
+  const gymInstalled = gymCopied && existsSync(project) && hasEnabledGym(readFileSync(project, 'utf8'))
   const runtimeInstalled = playRuntimeFiles.every((file) => existsSync(join(path, file)))
   let setup: Setup
   try { setup = readSetup(path) } catch (error) {

@@ -113,24 +113,28 @@ function useGameName(gameId: string): string {
 }
 
 /** No add-on yet, or no scene yet (Logic-Setup.dc.html): 화면 머리, 목록 칸, and 게임과 연결's four steps on the stage. */
-function LogicSetup({ gameId, word, next, primary, more, list, onAddonEnabled }: {
+function LogicSetup({ gameId, addonPresent, onAddonChange, word, next, primary, more, list }: {
   gameId: string
+  addonPresent: boolean
+  onAddonChange: () => void
   /** The 상태 줄's word when the add-on is already on. */
   word?: string
-  onAddonEnabled?: () => void
   /** The next step when it is not a connection step (새 검사 장면), with its 주 버튼. */
   next?: string; primary?: ReactNode
   more: MoreItem[]; list: ReactNode
 }) {
   const conn = useConnection(gameId)
-  const step = next ?? (conn.next ? conn.next.label : null)
   const addonEnabled = conn.connection?.gymInstalled
+  const showSceneStatus = addonEnabled ?? addonPresent
+  const step = (showSceneStatus ? next : undefined) ?? conn.next?.label
   const addonWord = !conn.data ? '연결 상태를 읽는 중'
     : conn.data.error ? '연결 상태를 읽을 수 없음'
       : addonEnabled ? '검사 애드온 파일 넣음 · Gym 켜짐'
         : conn.connection?.gymCopied ? '검사 애드온 파일 넣음 · Gym 꺼짐' : '검사 애드온 없음'
-  const status: ScreenStatus = { word: word ?? addonWord, rest: [step ? `다음: ${step}` : '', `게임과 연결 ${conn.done} / 4`].filter(Boolean).join(' · '), live: true }
-  useEffect(() => { if (addonEnabled) onAddonEnabled?.() }, [addonEnabled, onAddonEnabled])
+  const status: ScreenStatus = { word: (showSceneStatus ? word : undefined) ?? addonWord, rest: [step ? `다음: ${step}` : '', `게임과 연결 ${conn.done} / 4`].filter(Boolean).join(' · '), live: true }
+  useEffect(() => {
+    if (addonEnabled !== undefined && addonEnabled !== addonPresent) onAddonChange()
+  }, [addonEnabled, addonPresent, onAddonChange])
   const [message, setMessage] = useState<string | null>(null)
   const connectMore: MoreItem[] = [
     { label: '연결 상태 다시 확인', onSelect: conn.recheck },
@@ -140,7 +144,7 @@ function LogicSetup({ gameId, word, next, primary, more, list, onAddonEnabled }:
   ]
   const head = <ScreenHeader title="로직 검사" meta={useGameName(gameId)} status={status} more={[...more, ...connectMore]}
     actions={<Button onClick={() => void window.wb.openGodotEditor(gameId).then((r) => setMessage(r.ok ? null : r.message))}>Godot에서 열기</Button>}
-    primary={primary ?? (conn.next && <Button variant="primary" disabled={conn.busy} onClick={() => conn.next && conn.act(conn.next.action)}>{conn.next.label}</Button>)} />
+    primary={(showSceneStatus ? primary : undefined) ?? (conn.next && <Button variant="primary" disabled={conn.busy} onClick={() => conn.next && conn.act(conn.next.action)}>{conn.next.label}</Button>)} />
   const problem = message ?? (conn.notice && conn.notice.action !== 'pick-scene' ? conn.notice.message : null)
   return <div className="review-screen" role="region" aria-label="로직 검사">
     {head}
@@ -378,11 +382,11 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
   </section>
 
   if (!list.addonPresent) {
-    return <LogicSetup gameId={gameId} onAddonEnabled={loadList} list={listColumn}
+    return <LogicSetup gameId={gameId} addonPresent={list.addonPresent} onAddonChange={loadList} list={listColumn}
       more={[{ label: '애드온 파일 위치 열기', onSelect: () => void window.wb.revealAddon() }]} />
   }
   if (list.items.length === 0) {
-    return <LogicSetup gameId={gameId} word="검사 장면 없음" next="새 검사 장면" list={listColumn} more={[]}
+    return <LogicSetup gameId={gameId} addonPresent={list.addonPresent} onAddonChange={loadList} word="검사 장면 없음" next="새 검사 장면" list={listColumn} more={[]}
       primary={<Button variant="primary" onClick={() => setCreating(true)}>새 검사 장면</Button>} />
   }
   const current = view?.name === selected && view ? view : null
@@ -400,7 +404,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
         if (selection.current === shown.name) setResultSelection({ kind: 'input', name })
       }} resultNotice={waitingForRun ? '결과를 읽는 중입니다.' : withoutRun ? '이 입력의 검사 결과가 아직 없습니다.' : null}
       refresh={() => refreshRef.current()} gymRevision={gymRevision} />
-      : <LogicSetup gameId={gameId} word="불러오는 중" list={listColumn} more={[]} />}
+      : <LogicSetup gameId={gameId} addonPresent={list.addonPresent} onAddonChange={loadList} word="불러오는 중" list={listColumn} more={[]} />}
   </ReviewListContext.Provider>
 }
 

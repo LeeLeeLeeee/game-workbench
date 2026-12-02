@@ -386,13 +386,16 @@ function readBox(value: Record<string, unknown>, path: string, problems: string[
   return box
 }
 
-export function skillEffectCount(skill: SkillFile): number {
-  return skill.effects.length + feedbackEffectIds(skill).length
+/** One entry per attachment, even when several attachments use the same effect. */
+export function skillEffectReferences(skill: SkillFile): string[] {
+  const ids = [...skill.effects.map((item) => item.effect), ...feedbackEffectIds(skill)]
+  const body = deliveryOf(skill)?.bodyEffect
+  if (body) ids.push(body)
+  return ids
 }
 
 export function skillEffectIds(skill: SkillFile): string[] {
-  const body = deliveryOf(skill)?.bodyEffect
-  return [...new Set([...skill.effects.map((item) => item.effect), ...feedbackEffectIds(skill), ...(body ? [body] : [])])]
+  return [...new Set(skillEffectReferences(skill))]
 }
 
 function v2Delivery(kind: Delivery['kind'], { speed, radius, lifetimeMs, pierce, origin, bodyEffect }: Delivery): SkillDelivery {
