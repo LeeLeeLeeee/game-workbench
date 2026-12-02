@@ -97,7 +97,7 @@ export interface AnimationRequest {
   route: 'sheet' | 'gif' // Keep legacy GIF requests readable; new requests use sheet.
 }
 
-export interface AnimationMarkupRef { frame: number; id: string; revision: number }
+export interface AnimationMarkupRef { frame: number; id: string; revision: number; sha256?: string }
 
 export interface AnimationAttachments {
   /** Saved revisions in the source request (create) or the request being retried. */
@@ -160,6 +160,7 @@ export interface AnimationView {
   message: string
   stale: boolean
   reference: SpriteSheet
+  reviewedSheetSha256?: string
   sheet: SpriteSheet | null
   durations: number[]
   checks: string[]

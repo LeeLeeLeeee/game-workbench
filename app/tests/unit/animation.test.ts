@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { animationRunLaunch, createAnimation, getAnimationReviewReference, listAnimations, publishAnimation, retryAnimation, sameMotionRequests } from '../../src/main/assets/animation'
+import { animationRunLaunch, compareAnimationMarkup, createAnimation, listAnimationMarkup, openAnimationMarkup, saveAnimationMarkup, getAnimationReviewReference, listAnimations, publishAnimation, retryAnimation, sameMotionRequests } from '../../src/main/assets/animation'
 import { readAssetLayout } from '../../src/main/assets/layout'
 import { animationTodoItems } from '../../src/main/assets/animationTarget'
 import { getCharacter } from '../../src/main/assets/scan'
@@ -24,8 +24,7 @@ function make() {
   if (!r.ok) throw new Error(r.message)
   return jobs().find((j) => j.spec.id === r.id)!
 }
-function result() {
-  const job = make()
+function result(job = make()) {
   const dir = join(game, job.dir)
   const png = new PNG({ width: 8, height: 4 })
   png.data.set([48, 64, 80, 255], 1*4)
@@ -86,25 +85,29 @@ it('copies attachment snapshots into a partial request and preserves its baselin
   const made = createAnimation(game, asset, { ...base, attachments: { userPoses: poses, path } })
   if (!made.ok) throw new Error(made.message)
   const find = (id: string) => jobs().find((job) => job.spec.id === id)!
-  const dir = join(game, find(made.id).dir)
-  const markup = { frame: 2, id: 'markup-1', revision: 1 }
-  const revision = '.markup/markup-1/rev-1'
-  mkdirSync(join(dir, revision), { recursive: true })
-  writeFileSync(join(dir, revision, 'markup.json'), '{}')
-  writeFileSync(join(dir, revision, 'source.png'), 'the marked frame')
-  writeFileSync(join(dir, revision, 'mask-1.png'), 'the marked pixels')
-  writeFileSync(join(dir, 'draft.aseprite'), 'the reviewed draft')
-  const next = retryAnimation(game, asset, made.id, '', { targetFrames: [2], attachments: { markup: [markup] } })
+  const { dir } = result(find(made.id))
+  const view = openAnimationMarkup(game, asset, made.id, 2)
+  const pixel = { tool: 'brush' as const, points: [{ x: 2, y: 0 }], text: '검 끝 고치기' }
+  const markup = saveAnimationMarkup(game, asset, made.id, 2, view, [pixel])
+  const revision = `.markup/${markup.id}/rev-${markup.revision}`
+  const source = Buffer.from(view.picture.src.split(',')[1], 'base64')
+  expect([...PNG.sync.read(source).data.subarray(8, 12)]).toEqual([48, 64, 80, 255])
+  expect(listAnimationMarkup(game, asset, made.id, view.basisSha256!)).toEqual([markup])
+  expect(retryAnimation(game, asset, made.id, '', { targetFrames: [1], attachments: { markup: [markup] } }).ok).toBe(false)
+  expect(existsSync(join(dir, 'superseded.json'))).toBe(false)
+  const next = retryAnimation(game, asset, made.id, '', { attachments: { markup: [markup] } })
   if (!next.ok) throw new Error(next.message)
+  expect(find(next.id).spec.targetFrames).toEqual([2])
+  expect(readFileSync(join(game, find(next.id).dir, 'request.md'), 'utf8')).toContain(pixel.text)
   const nextDir = join(game, find(next.id).dir)
-  expect(find(next.id).spec.attachments).toEqual({ markup: [markup],
+  expect(find(next.id).spec.attachments).toEqual({ markup: [{ ...markup, sha256: expect.stringMatching(/^[a-f0-9]{64}$/) }],
     userPoses: { sha256: sha(readFileSync(join(dir, 'user-poses.json'))) },
     path: { sha256: sha(readFileSync(join(dir, 'path.json'))) } })
   const expectCopies = (folder: string) => {
     expect(JSON.parse(readFileSync(join(folder, 'user-poses.json'), 'utf8'))).toEqual(poses)
     expect(JSON.parse(readFileSync(join(folder, 'path.json'), 'utf8'))).toEqual(path)
-    expect(readFileSync(join(folder, revision, 'source.png'), 'utf8')).toBe('the marked frame')
-    expect(readFileSync(join(folder, revision, 'mask-1.png'), 'utf8')).toBe('the marked pixels')
+    expect(readFileSync(join(folder, revision, 'source.png'))).toEqual(source)
+    expect(PNG.sync.read(readFileSync(join(folder, revision, 'mask-1.png'))).data[8]).toBe(255)
   }
   rmSync(dir, { recursive: true })
   expectCopies(nextDir)
@@ -115,6 +118,47 @@ it('copies attachment snapshots into a partial request and preserves its baselin
   const retriedDir = join(game, find(retried.id).dir)
   expectCopies(retriedDir)
   expectCopies(join(retriedDir, '.baseline'))
+})
+
+it('restores text from a changed frame but refuses to send the old revision', () => {
+  const { dir, spec } = result()
+  const view = openAnimationMarkup(game, asset, spec.id, 1)
+  const marks = [{ tool: 'brush' as const, points: [{ x: 1, y: 0 }], text: '눈 고치기' }]
+  const ref = saveAnimationMarkup(game, asset, spec.id, 1, view, marks)
+  writeFileSync(join(dir, 'draft.aseprite'), 'saved externally')
+  expect(retryAnimation(game, asset, spec.id, '', { attachments: { markup: [ref] } }).ok).toBe(false)
+  const picture = PNG.sync.read(readFileSync(join(dir, 'sheet.png')))
+  picture.data.set([48, 64, 80, 255], 8)
+  writeFileSync(join(dir, 'sheet.png'), PNG.sync.write(picture))
+  seal(dir)
+  const current = openAnimationMarkup(game, asset, spec.id, 1)
+  expect(current).toMatchObject({ ref: null, marks: [], staleTexts: ['눈 고치기'] })
+  expect(() => saveAnimationMarkup(game, asset, spec.id, 1, view, marks)).toThrow(/바뀌/)
+  expect(listAnimationMarkup(game, asset, spec.id, current.basisSha256!)).toEqual([])
+  expect(retryAnimation(game, asset, spec.id, '', { attachments: { markup: [ref] } }).ok).toBe(false)
+  expect(jobs()).toHaveLength(1)
+})
+
+it('compares the result with the sent frame outside the mask, ignoring hidden RGB', () => {
+  const { dir, spec } = result()
+  const view = openAnimationMarkup(game, asset, spec.id, 2)
+  const ref = saveAnimationMarkup(game, asset, spec.id, 2, view, [
+    { tool: 'brush', points: [{ x: 2, y: 0 }], text: '검 끝을 옮기기' }
+  ])
+  const next = retryAnimation(game, asset, spec.id, '', { attachments: { markup: [ref] } })
+  if (!next.ok) throw new Error(next.message)
+  const nextDir = join(game, jobs().find(job => job.spec.id === next.id)!.dir)
+  const picture = PNG.sync.read(readFileSync(join(dir, 'sheet.png')))
+  picture.data.fill(0, 6 * 4, 7 * 4)
+  picture.data.set([48, 64, 80, 255], 7 * 4)
+  picture.data.set([20, 50, 10, 0], 5 * 4)
+  writeFileSync(join(nextDir, 'sheet.png'), PNG.sync.write(picture))
+  seal(nextDir)
+  rmSync(dir, { recursive: true })
+  const compared = compareAnimationMarkup(game, asset, next.id, 2)
+  expect(compared.outside?.count).toBe(1)
+  expect(compared.marks.map(mark => mark.text)).toEqual(['검 끝을 옮기기'])
+  expect(jobs().find(job => job.spec.id === next.id)?.canPublish).toBe(true)
 })
 
 it('returns the picked raw PNG cell with the same grid rounding as import, for relative and legacy paths', () => {

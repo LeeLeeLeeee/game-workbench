@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { autoRunNotice } from '../../shared/agents'
-import { ANIMATION_PRESETS, BODY_MOVEMENT, MOVEMENT_LABELS, fittingStyle, type AnimationRequest, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
+import { ANIMATION_PRESETS, BODY_MOVEMENT, MOVEMENT_LABELS, fittingStyle, type AnimationMarkupRef, type AnimationRequest, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
 import type { PoseEditorDraft } from '../../shared/animationPose'
 import type { CharacterView, SpriteSheet } from '../../shared/types'
 import { blurOnEscape, errorText } from '../input'
@@ -10,6 +10,7 @@ import { useAgentRunKnown, useMinutesSince } from '../ui/useAgentRun'
 import type { AgentId } from '../../shared/agents'
 import { decisionKeyIgnored } from '../ui/decisionKeys'
 import { FrameCanvas, fitScale, useSheetBitmap } from './sprite'
+import { AnimationMarkupDialog } from './AnimationMarkupDialog'
 import { AnimationPoseEditor } from './AnimationPoseEditor'
 import './animation.css'
 
@@ -334,6 +335,23 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     return Number.isInteger(value) && value >= 20 && value <= 60_000 ? value : duration
   }), [timeInput, job.durations])
   const timeChanges = previewTimes.flatMap((time, i) => time === job.durations[i] ? [] : [{ frame: i + 1, time }])
+  const [markup, setMarkup] = useState<{ key: string; refs: AnimationMarkupRef[] }>({ key: '', refs: [] })
+  const [markupRefresh, refreshMarkup] = useState(0)
+  const [markupDialog, setMarkupDialog] = useState<{ frame: number; comparing: boolean } | null>(null)
+  const reviewedSheet = job.state === 'review' && !job.stale ? job.reviewedSheetSha256 : undefined
+  const markupKey = JSON.stringify([gameId, asset, job.spec.id, reviewedSheet])
+  const marked = markup.key === markupKey ? markup.refs : []
+  const markedFrames = marked.map(ref => ref.frame)
+  const markedScope = selected.length ? selected : markedFrames
+  const missingMarks = markedFrames.filter(frame => !markedScope.includes(frame))
+  useEffect(() => {
+    if (!reviewedSheet) return
+    let current = true
+    void window.wb.animationMarkupList(gameId, asset, job.spec.id, reviewedSheet)
+      .then(refs => { if (current) setMarkup({ key: markupKey, refs }) }, error => { if (current) setError(errorText(error)) })
+    return () => { current = false }
+  }, [gameId, asset, job.spec.id, reviewedSheet, markupKey, markupRefresh])
+  useEffect(() => { setMarkupDialog(null) }, [gameId, asset, job.spec.id])
   const targetFrames = selected.length > 0 && selected.length < job.spec.frameCount ? selected : undefined
   const scopedTimeChanges = timeChanges.filter(({ frame }) => !targetFrames || targetFrames.includes(frame))
   const timingNote = timingAttached && scopedTimeChanges.length > 0
@@ -365,11 +383,11 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     if (r.trashed) setNotice(`같은 동작(${job.spec.motion})의 다른 요청 ${r.trashed}개를 휴지통으로 옮겼습니다.`)
     onPublished(job.spec.motion)
   })
-  const retry = (correction = reason, scope = targetFrames): void => void perform(async () => {
+  const retry = (correction = reason, scope = targetFrames, marks?: AnimationMarkupRef[]): void => void perform(async () => {
     const finish = onRetryStarted?.()
     let replacement: string | null = null
     try {
-      const r = await window.wb.animationRetry(gameId, asset, job.spec.id, correction, scope)
+      const r = await window.wb.animationRetry(gameId, asset, job.spec.id, correction, marks ? { targetFrames: scope, attachments: { markup: marks } } : scope)
       if (!r.ok) throw new Error(r.message)
       replacement = r.id
       setNotice(autoRunNotice(r.autoRun) ?? '')
@@ -388,12 +406,13 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const { run, known } = useAgentRunKnown(target, RECHECK_MS)
   const finishing = job.state === 'review' && run?.state === 'running'
   const minutes = useMinutesSince(finishing ? run.startedAt : null, finishing)
+  const canMark = reviewedSheet !== undefined && !busy && !finishing && known
   const canPublish = job.state === 'review' && job.canPublish && confirmed && !busy && !finishing && known
   const conflict = job.state === 'failed' && !job.running && !job.stale ? job.scopeFailure : undefined
   const retryTool = job.state === 'failed' && job.toolFailure && !job.running
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (decisionKeyIgnored(e)) return
+      if (markupDialog || decisionKeyIgnored(e)) return
       if (e.key === 'Enter' && canPublish) { e.preventDefault(); publish() }
       // R retries a tool failure or a written correction. Otherwise it focuses 고칠 점.
       if (e.code === 'KeyR' && job.state !== 'published') {
@@ -425,14 +444,16 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const meta = `새 동작 · ${job.spec.frameCount}프레임 · ${job.spec.frameWidth}×${job.spec.frameHeight} · ${job.spec.loop ? '반복' : '마지막 자세 유지'}${job.attempt > 1 ? ` · ${job.attempt}번째 요청` : ''}`
   const openable = job.state !== 'published' && !job.stale
   const problem = error || decision.error
-  return <AnimationReview job={job} handoff={handoff} rootLabel={decision.rootLabel}
+  return <><AnimationReview job={job} handoff={handoff} rootLabel={decision.rootLabel}
     emptyStage={conflict && <ScopeBaseline gameId={gameId} asset={asset} id={job.spec.id} frames={conflict.affectedFrames} />}
     reference={<ClipReference gameId={gameId} asset={asset} id={job.spec.id} sheet={job.sheet?.image} />}
     frames={{
       selected: job.state === 'review' ? selected : undefined, selectFrame, timeInput,
       changeTime: (i, value) => setTimeInput((was) => ({ ...was, [i]: value })),
       previewTimes, timeChanged: timeChanges.length > 0,
-      resetTimes: () => setTimeInput({})
+      resetTimes: () => setTimeInput({}),
+      openMarkup: canMark ? frame => setMarkupDialog({ frame, comparing: false }) : undefined,
+      compareMarkup: reviewedSheet ? frame => setMarkupDialog({ frame, comparing: true }) : undefined,
     }}
     head={<ScreenHeader back={decision.back} title={decision.title} meta={meta} status={status}
       more={onDeleted ? [{ label: '요청 삭제', onSelect: () => setDeleting(true), disabled: busy || job.running }] : undefined}
@@ -482,11 +503,25 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
           </Button>
         </div>
         <p className="caption animation-timing-note" role="status" aria-label="첨부한 프레임 시간">{timingNote}</p>
+        {marked.length > 0 && <div>
+          <p className="caption">저장한 표시 {markedFrames.join(', ')}번 · 표시대로 다시 요청할 범위 {markedScope.join(', ')}번</p>
+          {missingMarks.length > 0 && <p className="caption">{missingMarks.join(', ')}번 표시도 수정 대상에 넣으세요.</p>}
+        </div>}
       </>}
       <div className="review-redo-actions"><Button keycapAfter="R" disabled={busy || (!retryTool && !reason.trim())} onClick={() => retry()}>
         {retryTool && !reason.trim() ? '현재 작업으로 재시도' : '다시 요청'}
-      </Button></div>
+      </Button>
+        {marked.length > 0 && <Button disabled={!canMark || missingMarks.length > 0} onClick={() => {
+          const times = timeChanges.filter(({ frame }) => markedScope.includes(frame))
+          const note = timingAttached && times.length
+            ? `프레임 시간 조정: ${times.map(({ frame, time }) => `${frame}번 ${time}ms`).join(', ')}` : ''
+          retry([manualReason.trimEnd(), note].filter(Boolean).join('\n'), markedScope, marked)
+        }}>표시대로 다시 요청</Button>}
+      </div>
     </section> : undefined} />
+    {markupDialog && reviewedSheet && <AnimationMarkupDialog gameId={gameId} asset={asset} id={job.spec.id} sheet={reviewedSheet}
+      {...markupDialog} onClose={() => setMarkupDialog(null)} onSaved={() => refreshMarkup(n => n + 1)} />}
+  </>
 }
 
 function revisionSummary({ spec, facts }: AnimationView, selected: number[]): string {
@@ -621,6 +656,8 @@ interface FrameControls {
   previewTimes: number[]
   timeChanged: boolean
   resetTimes: () => void
+  openMarkup?: (frame: number) => void
+  compareMarkup?: (frame: number) => void
 }
 
 function AnimationClipReview({ job, sheet, head, side, notice, foot, rootLabel, frames }: {
@@ -635,6 +672,9 @@ function AnimationClipReview({ job, sheet, head, side, notice, foot, rootLabel, 
       <b className="animation-read-frame">{clip.frame + 1} / {sheet.frameCount}</b>
       <span className="secondary animation-read-time">{frames.previewTimes[clip.frame]}ms</span>
       <ClipOnion clip={clip} />
+      {frames.openMarkup && <Button onClick={() => { clip.pick(clip.frame); frames.openMarkup?.(clip.frame + 1) }}>고칠 곳 표시</Button>}
+      {frames.compareMarkup && job.spec.attachments?.markup?.some(ref => ref.frame === clip.frame + 1 && ref.sha256) &&
+        <Button onClick={() => { clip.pick(clip.frame); frames.compareMarkup?.(clip.frame + 1) }}>결과 위에 표시</Button>}
       <span className="read-gap" />
       {job.facts.metrics && <span className="caption read-shrink" title={`작업 기록 · ${job.facts.metrics}`}>작업 기록 · {job.facts.metrics}</span>}
     </>}

@@ -8,7 +8,9 @@ export interface MarkupMark {
 }
 export interface MarkupRef { attempt: number; id: string; revision: number; sha256: string }
 export interface TouchMarkupBasis { clean: string; patches: string; aseprite: string; record: string }
-export type MarkupSource = ({ kind: 'design' } | { kind: 'touch'; basis: TouchMarkupBasis }) & {
+export interface AnimationMarkupBasis { jobId: string; frame: number; sheetSha256: string }
+export type MarkupSource = ({ kind: 'design' } | { kind: 'touch'; basis: TouchMarkupBasis } |
+  { kind: 'animation'; animation: AnimationMarkupBasis }) & {
   file: string
   attempt: number
   width: number
@@ -46,6 +48,8 @@ export interface DesignMarkupComparison {
 export const isMarkupHash = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
 export const isTouchMarkupBasis = (value: unknown): value is TouchMarkupBasis => isRecord(value) &&
   isMarkupHash(value.clean) && isMarkupHash(value.patches) && isMarkupHash(value.aseprite) && isMarkupHash(value.record)
+export const isAnimationMarkupBasis = (value: unknown): value is AnimationMarkupBasis => isRecord(value) &&
+  typeof value.jobId === 'string' && /^[a-f0-9-]{36}$/.test(value.jobId) && markupIndex(value.frame) && isMarkupHash(value.sheetSha256)
 export const markupIndex = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 export const isMarkupRef = (value: unknown): value is MarkupRef => isRecord(value) &&
   markupIndex(value.attempt) && isMarkupHash(value.id) && markupIndex(value.revision) && isMarkupHash(value.sha256)

@@ -319,7 +319,10 @@ def start(folder, spec):
     """The run's clock, the branch to take, and what it needs, checked before any work: Aseprite by a real round trip in
     the folder, and the partrig server the anim_* tools come from (it needs the same packages). Raises OSError with the
     fix."""
+    from .markup import read_markup_masks
+
     selected = target_frames(spec)
+    read_markup_masks(folder, spec)
     if selected is not None:
         from .scope import baseline
         baseline(folder, restore=True)

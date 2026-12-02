@@ -17,7 +17,7 @@ import { createMakeStore } from '../maker/store'
 import { makeThumb } from '../maker/usecases'
 import { launchAseprite, openAssetInAseprite } from './aseprite'
 import { createEffect, createSkill, deleteEffect, deleteSkill, duplicateEffect, importEffectSheet, listPlayAssets, saveEffect, saveSkill, playRoot } from './playAssets'
-import { animationWorkFile, createAnimation, deleteAnimation, getAnimation, getAnimationReviewReference, getAnimationScopeBaseline, listAnimations, publishAnimation, retryAnimation, sameMotionRequests } from './animation'
+import { animationWorkFile, compareAnimationMarkup, createAnimation, deleteAnimation, getAnimation, getAnimationReviewReference, getAnimationScopeBaseline, listAnimationMarkup, listAnimations, openAnimationMarkup, publishAnimation, retryAnimation, sameMotionRequests, saveAnimationMarkup } from './animation'
 import { scanCleanup, trashCleanup, type CleanupBusy } from '../cleanup'
 import type { AgentTarget } from '../../shared/agents'
 import { diagnoseExportExclusions } from './exportExclusions'
@@ -38,7 +38,23 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   const thenAgent = async (gameId: string, asset: string, result: AnimationResult): Promise<AnimationResult> =>
     result.ok ? { ...result, autoRun: await agents.continueAfterDecision({ kind: 'animation', gameId, asset, id: result.id }) } : result
   handle('animationCreate', (gameId, asset, request) => thenAgent(gameId, asset, createAnimation(getGame(gameId).path, asset, request)))
-  handle('animationRetry', (gameId, asset, id, reason, options) => thenAgent(gameId, asset, retryAnimation(getGame(gameId).path, asset, id, reason, options)))
+  const markupBusy = (gameId: string, asset: string, id: string): void => {
+    if (busy(agents, { kind: 'animation', gameId, asset, id })) throw new Error('에이전트 작업이 끝난 뒤 표시를 사용하세요.')
+  }
+  handle('animationRetry', (gameId, asset, id, reason, options) => {
+    if (!Array.isArray(options) && options?.attachments?.markup?.length) markupBusy(gameId, asset, id)
+    return thenAgent(gameId, asset, retryAnimation(getGame(gameId).path, asset, id, reason, options))
+  })
+  handle('animationMarkupOpen', (gameId, asset, id, frame, expectedSheet) => {
+    markupBusy(gameId, asset, id)
+    return openAnimationMarkup(getGame(gameId).path, asset, id, frame, expectedSheet)
+  })
+  handle('animationMarkupSave', (gameId, asset, id, frame, source, marks) => {
+    markupBusy(gameId, asset, id)
+    return saveAnimationMarkup(getGame(gameId).path, asset, id, frame, source, marks)
+  })
+  handle('animationMarkupList', (gameId, asset, id, sha256) => listAnimationMarkup(getGame(gameId).path, asset, id, sha256))
+  handle('animationMarkupCompare', (gameId, asset, id, frame, sheetSha256) => compareAnimationMarkup(getGame(gameId).path, asset, id, frame, sheetSha256))
   handle('animationPublish', async (gameId, asset, id): Promise<AnimationResult> => {
     const game = getGame(gameId).path
     const target = { kind: 'animation' as const, gameId, asset, id }

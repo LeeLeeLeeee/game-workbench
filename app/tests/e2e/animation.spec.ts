@@ -910,3 +910,88 @@ test('edits fixed cuts with the registered rig, then reopens a saved weapon tip'
   await expect(tipButton).toBeVisible()
   await dialog.getByRole('button', { name: '자세 편집 닫기' }).click()
 })
+
+test('결과 프레임 표시를 저장하고 표시한 프레임만 다시 요청한다', async () => {
+  const motion = 'markup_swing'
+  const original = await page.evaluate(async (motion) => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    const made = await wb.animationCreate('animation', 'hero', {
+      motion, sourceMotion: 'base', sourceFrame: 0, frameCount: 2, durationMs: 100,
+      loop: true, route: 'sheet', direction: '기준 방향', brief: '제자리 동작',
+    })
+    if (!made.ok) throw new Error(made.message)
+    return wb.animationGet('animation', 'hero', made.id)
+  }, motion)
+  const originalDir = join(game, original.dir)
+  const raw = new PNG({ width: 160, height: 96 })
+  for (let i = 0; i < 2; i++) for (let y = 16; y < 88; y++) for (let x = 28 + i; x < 52 + i; x++) {
+    raw.data.set([48, 64 + i, 80, 255], (y * raw.width + i * 80 + x) * 4)
+  }
+  const notes = (dir: string) => writeFileSync(join(dir, 'review.md'), '두 프레임을 합성했습니다. 표시 첨부 전달과 Aseprite 내보내기만 확인했습니다.')
+  writeFileSync(join(originalDir, 'raw.png'), PNG.sync.write(raw))
+  await clip(['import', originalDir, join(originalDir, 'raw.png'), '--columns', '2'])
+  notes(originalDir)
+  await clip(['review', originalDir, '--notes', 'review.md', '--verdict', 'draft', '--open', '합성 프레임입니다.'])
+
+  const menu = page.getByRole('navigation', { name: '주 메뉴' })
+  await menu.getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:hero"]').click()
+  const row = page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^markup_swing/ })
+  await row.click()
+  await page.getByRole('button', { name: '제작 프레임 2', exact: true }).click()
+  await page.getByRole('button', { name: '고칠 곳 표시', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: '2번 프레임 고칠 곳 표시' })
+  await editor.getByRole('button', { name: '1칸 붓' }).click()
+  const point = await editor.locator('svg[aria-label="고칠 곳을 그릴 그림"]').evaluate((element: SVGSVGElement) => {
+    const screen = new DOMPoint(30.5, 20.5).matrixTransform(element.getScreenCTM()!)
+    return { x: screen.x, y: screen.y }
+  })
+  await page.mouse.click(point.x, point.y)
+  await editor.getByRole('textbox', { name: '표시 1' }).fill('손을 파란색으로 바꿔 주세요.')
+  await editor.getByRole('button', { name: '표시 저장' }).click()
+  await expect(editor).toBeHidden()
+
+  const send = page.getByRole('button', { name: '표시대로 다시 요청', exact: true })
+  await expect(page.getByText('저장한 표시 2번 · 표시대로 다시 요청할 범위 2번')).toBeVisible()
+  const first = page.getByRole('checkbox', { name: '1번 프레임 수정', exact: true })
+  await first.check()
+  await expect(send).toBeDisabled()
+  await expect(page.getByText('2번 표시도 수정 대상에 넣으세요.')).toBeVisible()
+  await first.uncheck()
+  await send.click()
+
+  const parent = join(originalDir, '..')
+  let retry = ''
+  await expect.poll(() => {
+    retry = readdirSync(parent).filter(id => id !== original.spec.id).find(id => {
+      const file = join(parent, id, 'request.json')
+      return existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).parent === original.spec.id
+    }) ?? ''
+    return retry
+  }).not.toBe('')
+  const dir = join(parent, retry)
+  const spec = JSON.parse(readFileSync(join(dir, 'request.json'), 'utf8')) as typeof original.spec
+  expect(spec.targetFrames).toEqual([2])
+  expect(spec.attachments?.markup).toMatchObject([{ frame: 2, revision: 1, sha256: expect.stringMatching(/^[a-f0-9]{64}$/) }])
+  const ref = spec.attachments!.markup![0]
+  const source = PNG.sync.read(readFileSync(join(dir, '.markup', ref.id, 'rev-1', 'source.png')))
+  const sheet = PNG.sync.read(readFileSync(join(originalDir, 'sheet.png')))
+  const firstCut = new PNG({ width: 80, height: 96 })
+  const secondCut = new PNG({ width: 80, height: 96 })
+  PNG.bitblt(sheet, firstCut, 0, 0, 80, 96, 0, 0)
+  PNG.bitblt(sheet, secondCut, 80, 0, 80, 96, 0, 0)
+  expect(source.data.equals(secondCut.data)).toBe(true)
+  expect(source.data.equals(firstCut.data)).toBe(false)
+  expect(readFileSync(join(dir, 'request.md'), 'utf8')).toContain('손을 파란색으로 바꿔 주세요.')
+
+  await clip(['start', dir])
+  notes(dir)
+  await clip(['review', dir, '--notes', 'review.md', '--verdict', 'draft', '--open', '합성 프레임입니다.'])
+  await page.getByRole('button', { name: '제작 프레임 2', exact: true }).click()
+  await page.getByRole('button', { name: '결과 위에 표시', exact: true }).click()
+  const compare = page.getByRole('dialog', { name: '2번 프레임 보낸 표시와 결과' })
+  await expect(compare).toContainText('표시 밖에서 바뀐 칸 0개')
+  await expect(compare).toContainText('손을 파란색으로 바꿔 주세요.')
+  await compare.getByRole('checkbox', { name: '결과에 표시 겹쳐 보기' }).check()
+  await compare.getByRole('button', { name: '닫기', exact: true }).click()
+})

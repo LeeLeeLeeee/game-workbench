@@ -44,10 +44,10 @@ afterEach(() => {
 })
 
 describe('watchers', () => {
-  it.each(['01-design', '04-touch'])('keeps a first %s markup save out of maker notifications even during startup', async (stage) => {
+  it.each(['goblin/01-design', 'goblin/04-touch', '.animations/asset-key/job-id'])
+  ('keeps a first %s markup save out of maker notifications even during startup', async (folder) => {
     syncWatchers([])
-    const asset = join(game, 'art/make/goblin')
-    const step = join(asset, stage)
+    const step = join(game, 'art/make', folder)
     mkdirSync(step, { recursive: true })
     syncWatchers([{ id: 'g1', path: game, name: 'Game', godotPath: null }])
     const draft = join(step, '.markup/drafts/id/rev-1')
@@ -56,7 +56,7 @@ describe('watchers', () => {
     await new Promise(resolve => setTimeout(resolve, 1500))
     expect(events).toEqual([])
 
-    writeFileSync(join(asset, 'status.json'), '{}')
+    writeFileSync(join(step, 'status.json'), '{}')
     await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'maker' }]))
   })
 

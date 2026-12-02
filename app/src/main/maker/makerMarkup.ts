@@ -4,7 +4,7 @@ import { fail, ok, type Result } from '../../shared/maker/result'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import type { Decision } from '../../shared/maker/files'
 import type { MakerActionResult } from '../../shared/types'
-import { latestMarkupRevision, markupDraftPath, markupPicture, pinMarkup, readMarkup, readMarkupPng, saveMarkupDraft } from '../assets/markup'
+import { latestMarkupRevision, markupDraftPath, markupPicture, outsideMarkupMask, pinMarkup, readMarkup, readMarkupPng, saveMarkupDraft } from '../assets/markup'
 import { sha256 } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 import { createMakeStore, makeDir } from './store'
@@ -142,33 +142,13 @@ function previousMarkup(decisions: Decision[], attempt: number, stage: MarkupSte
   return decisions.findLast(dec => dec.step === stage && dec.kind === 'redo' && dec.markup?.attempt === attempt - 1)?.markup
 }
 
-function outsideMask(sent: ReturnType<typeof readMarkup>, bytes: Buffer): DesignMarkupComparison['outside'] {
-  const original = PNG.sync.read(sent.files.get('source.png')!)
-  const result = PNG.sync.read(bytes)
-  if (original.width !== result.width || original.height !== result.height) return undefined
-  const { width, height } = result
-  const mask = PNG.sync.read(sent.files.get('mask.png')!)
-  if (mask.width !== width || mask.height !== height) throw new Error('보낸 마스크와 그림의 크기가 다릅니다.')
-  const changed = new PNG({ width, height })
-  const highlightColor = [255, 0, 170, 210]
-  changed.data.fill(0)
-  let count = 0
-  for (let i = 0; i < result.data.length; i += 4) {
-    if (mask.data[i] !== 0 || (original.data[i + 3] === 0 && result.data[i + 3] === 0)) continue
-    if (original.data.subarray(i, i + 4).equals(result.data.subarray(i, i + 4))) continue
-    changed.data.set(highlightColor, i)
-    count += 1
-  }
-  return { count, highlight: markupPicture(PNG.sync.write(changed)).src }
-}
-
 export function compareMakerMarkup(gamePath: string, char: string, file: string, now: string, stage: MarkupStep = '01-design'): Result<DesignMarkupComparison> {
   return withMarkup(() => {
     const { asset, job, step, picture, bytes } = candidate(gamePath, char, file, now, stage, false)
     const ref = previousMarkup(job.decisions, step.attempt, stage)
     if (!ref) throw new Error('이 결과를 요청할 때 보낸 표시가 없습니다.')
     const sent = readMarkup(rootOf(asset, stage), 'input', ref)
-    const outside = stage === '04-touch' ? outsideMask(sent, bytes) : undefined
+    const outside = stage === '04-touch' ? outsideMarkupMask(sent, PNG.sync.read(bytes)) : undefined
     return { original: sent.picture, result: picture, marks: sent.marks, ...(outside && { outside }) }
   })
 }

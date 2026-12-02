@@ -149,6 +149,7 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   closeWatch(current)
 
   const make = makeDir(root)
+  const animations = resolve(make, '.animations')
   const bridge = resolve(make, '.aseprite-bridge')
   // chokidar keeps a file open per watched file; art/make's pictures, Aseprite files and logs, whose changes never
   // signal, filled the app's file table and Aseprite could no longer start (spawn EBADF, 2026-11-24).
@@ -165,10 +166,12 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   // whole milliseconds against fractional mtimes reported untouched folders).
   // In-place writes can leave the containing folder's mtime unchanged.
   const initialFiles = new Map<string, string>()
-  const markupStepEntriesBefore = new Map<string, string>()
+  const markupParentEntriesBefore = new Map<string, string>()
   // Creating .markup also changes its parent's mtime. Compare the watched entries in that parent during startup.
-  const rememberMarkupStepEntries = (snapshot: Map<string, string>) => (dir: string, entries: Dirent[]): void => {
-    if (!['01-design', '04-touch'].includes(basename(dir)) || dirname(dirname(dir)) !== make) return
+  const rememberMarkupParentEntries = (snapshot: Map<string, string>) => (dir: string, entries: Dirent[]): void => {
+    const grandparent = dirname(dirname(dir))
+    const makerStep = grandparent === make && ['01-design', '04-touch'].includes(basename(dir))
+    if (!makerStep && grandparent !== animations) return
     const watchedEntries = entries.flatMap(entry => {
       const path = join(dir, entry.name)
       if (ignored(path)) return []
@@ -182,7 +185,7 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
     if (ignored(file) || ignoredFile(file) || scopeOf(file, list) === null) return
     const stamp = fileStamp(file)
     if (stamp !== null) initialFiles.set(file, stamp)
-  }, rememberMarkupStepEntries(markupStepEntriesBefore))
+  }, rememberMarkupParentEntries(markupParentEntriesBefore))
   // Folders whose change this watcher reported itself, with the mtime it saw then: not announced again by a rescan.
   const seen = new Map<string, number>()
   const seenFiles = new Map<string, string | null>()
@@ -239,10 +242,10 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   const rescanIfChanged = (last: boolean): void => {
     if (last) checking = false
     if (watches.get(game.id)?.watcher !== watcher || Date.now() - firstArmed >= RESCAN_WINDOW_MS) return
-    const markupStepEntriesNow = new Map<string, string>()
-    const changed = [...folders(scanRoots, ignored, undefined, rememberMarkupStepEntries(markupStepEntriesNow))]
+    const markupParentEntriesNow = new Map<string, string>()
+    const changed = [...folders(scanRoots, ignored, undefined, rememberMarkupParentEntries(markupParentEntriesNow))]
       .filter(([dir, mtime]) => before.get(dir) !== mtime && seen.get(dir) !== mtime &&
-        (!markupStepEntriesBefore.has(dir) || markupStepEntriesBefore.get(dir) !== markupStepEntriesNow.get(dir)))
+        (!markupParentEntriesBefore.has(dir) || markupParentEntriesBefore.get(dir) !== markupParentEntriesNow.get(dir)))
       .map(([dir]) => dir)
     if (changed.length === 0) return
     // Every part that changed is told (gym and art/make together, not only the first found).

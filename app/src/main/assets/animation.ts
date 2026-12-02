@@ -7,6 +7,8 @@ import { PNG } from 'pngjs'
 import { agentLiveness, type AgentRunView } from '../../shared/agents'
 import type { AnimationAttachmentFiles, AnimationCreateRequest, AnimationMarkupRef,
   AnimationResult, AnimationRetryOptions, AnimationReviewFacts, AnimationReviewReference, AnimationSpec, AnimationView } from '../../shared/animation'
+import { isMarkupHash, type DesignMarkupComparison, type DesignMarkupView, type MarkupBase, type MarkupSource } from '../../shared/markup'
+import { latestMarkupRevision, markupDraftPath, markupPicture, outsideMarkupMask, readMarkup, saveMarkupDraft } from './markup'
 import { isRecord, writeJsonAtomic } from '../workbench'
 import { makeDir } from '../maker/store'
 import { ANIMATE_COMMANDS, type AgentLaunch, type McpLaunch } from '../agents/launch'
@@ -97,7 +99,8 @@ function validTargetFrames(frames: unknown, count: number): frames is number[] {
 function validMarkup(refs: unknown, count: number): refs is AnimationMarkupRef[] {
   return Array.isArray(refs) && refs.length <= count &&
     [...refs].every((ref: unknown) => isRecord(ref) && validNumber(ref.frame, 1, count) &&
-      typeof ref.id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(ref.id) && validNumber(ref.revision, 1, Number.MAX_SAFE_INTEGER)) &&
+      typeof ref.id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(ref.id) && validNumber(ref.revision, 1, Number.MAX_SAFE_INTEGER) &&
+      (ref.sha256 === undefined || isMarkupHash(ref.sha256))) &&
     new Set(refs.map((ref) => ref.frame)).size === refs.length
 }
 
@@ -109,6 +112,16 @@ function validAttachmentFiles(files: unknown, count: number): files is Animation
 }
 
 const markupPath = (ref: AnimationMarkupRef): string => join('.markup', ref.id, `rev-${ref.revision}`)
+type SavedMarkup = ReturnType<typeof readMarkup>
+const frameMarkupId = (id: string, frame: number): string => hash(`${id}/${frame}`)
+const changedMarkup = '표시를 저장한 뒤 결과가 바뀌었습니다. 그림을 다시 열고 표시해 주세요.'
+
+function readSentMarkup(dir: string, ref: AnimationMarkupRef): SavedMarkup {
+  const saved = readMarkup(dir, markupPath(ref), ref.sha256 ? { ...ref, attempt: 1, sha256: ref.sha256 } : undefined)
+  if (saved.kind !== 'animation' || saved.animation?.frame !== ref.frame ||
+      saved.ref.id !== frameMarkupId(saved.animation.jobId, ref.frame)) throw new Error('보낸 표시의 프레임 정보가 다릅니다.')
+  return saved
+}
 
 function copyAttachment(from: string, to: string, name: string): void {
   const source = resolveInside(from, name, { mustExist: true, label: '동작 요청 첨부' })
@@ -121,18 +134,28 @@ function copyAttachment(from: string, to: string, name: string): void {
 }
 
 function saveAttachments(dir: string, source: string | undefined, inherited: AnimationAttachmentFiles | undefined,
-  input: unknown, count: number): AnimationAttachmentFiles | undefined {
+  input: unknown, marked: ReadonlyMap<number, SavedMarkup>): AnimationAttachmentFiles | undefined {
   if (input !== undefined && !isRecord(input)) throw new Error('동작 요청 첨부를 확인해 주세요.')
-  const markup = input?.markup
-  if (markup !== undefined && !validMarkup(markup, count)) throw new Error('동작 요청 첨부를 확인해 주세요.')
+  if (input?.markup !== undefined && (!Array.isArray(input.markup) || input.markup.length !== marked.size)) {
+    throw new Error('검토할 프레임에서 저장한 표시만 첨부할 수 있습니다.')
+  }
   const files = { ...inherited }
-  if (markup?.length) {
-    const frames = new Set(markup.map((ref) => ref.frame))
-    files.markup = [...(inherited?.markup ?? []).filter((ref) => !frames.has(ref.frame)), ...markup]
+  if (marked.size) {
+    files.markup = [...(inherited?.markup ?? []).filter((ref) => !marked.has(ref.frame))]
+    for (const [frame, { ref }] of marked) files.markup.push({ frame, id: ref.id, revision: ref.revision, sha256: ref.sha256 })
   }
   for (const ref of files.markup ?? []) {
-    if (!source) throw new Error('표시를 가져올 동작 요청을 확인해 주세요.')
-    copyAttachment(source, dir, markupPath(ref))
+    const saved = marked.get(ref.frame)
+    if (saved) {
+      const folder = join(dir, markupPath(ref))
+      mkdirSync(folder, { recursive: true })
+      for (const [file, bytes] of saved.files) writeFileSync(join(folder, file), bytes, { flag: 'wx' })
+    } else {
+      if (!source) throw new Error('표시를 가져올 동작 요청을 확인해 주세요.')
+      if (ref.sha256) readSentMarkup(source, ref)
+      copyAttachment(source, dir, markupPath(ref))
+      if (ref.sha256) readSentMarkup(dir, ref)
+    }
   }
   for (const kind of attachmentKinds) {
     const snapshot = input?.[kind]
@@ -214,6 +237,20 @@ function prompt(s: AnimationSpec, dir: string): string {
     ? `부분 수정 컷 ${s.targetFrames.join(', ')}번. draft.aseprite를 이어서 쓰고 .baseline/은 보존합니다.
 픽셀·시간 손질은 선택한 컷에만 합니다. PNG의 후보는 import --only ${s.targetFrames.join(' ')} --out chosen으로 만들고 patch-frames로 적용합니다. 리그와 hold도 같은 방식으로 선택한 컷만 적용합니다. 공유 모양의 변경이 범위 밖에 닿으면 앱에서 범위 확인을 기다립니다. 적용한 뒤 전체 동작을 재생하고 look frames와 review를 실행하세요.`
     : `draft.aseprite가 이미 있으면 이전 손질을 이어받은 수정 요청입니다. 설명 끝의 "다시 요청:"이 자세·동작 흐름을 바꾸면(팔·다리 위치, 서 있는 자세) 그림을 새로 받고 import --restart로 새 작업본을 만드세요. 색·몇 칸 수준이면 작업본만 고칩니다. parts-rig/가 함께 왔으면 부위 리그로 만든 작업본입니다: 자세는 poses.json을, 모양은 parts-rig의 모양 파일을 고쳐 rigbuild를 다시 돌립니다.`
+  const marked = s.attachments?.markup?.filter(ref => ref.sha256 && s.targetFrames?.includes(ref.frame)) ?? []
+  const markupNotes = marked.length ? `
+## 프레임에 그린 표시
+표시를 보낸 프레임은 검토한 원본과 마스크를 함께 확인하세요. markup.json의 칸 범위는 프레임 왼쪽 위 (0, 0)부터 세며 양 끝을 포함합니다.
+표시한 프레임은 draft.aseprite에서 마스크 안을 손질하고, 바깥은 그대로 두세요.
+
+${marked.map(ref => {
+    const folder = markupPath(ref)
+    const { marks } = readSentMarkup(dir, ref)
+    return `### ${ref.frame}번 프레임 · ${folder}/source.png
+${marks.map((mark, i) =>
+      `- ${folder}/mask-${i + 1}.png: ${mark.text}`).join('\n')}`
+  }).join('\n\n')}
+` : ''
   return `# ${s.asset} · ${s.motion} 애니메이션
 
 tools/animate/RUNBOOK.md를 읽고 그 순서대로 진행하세요. 다른 문서는 RUNBOOK이 가리킬 때만 봅니다.
@@ -231,11 +268,11 @@ tools/animate/RUNBOOK.md를 읽고 그 순서대로 진행하세요. 다른 문�
 ## 시작
 tools/agent/run python3 tools/animate/clip.py start ${d}
 ${continuation}
-`
+${markupNotes}`
 }
 
 export function createAnimation(game: string, asset: string, input: AnimationCreateRequest,
-  { parent = null, targetFrames }: { parent?: AnimationSpec | null; targetFrames?: number[] } = {}): AnimationResult {
+  { parent = null, targetFrames, marked = new Map() }: { parent?: AnimationSpec | null; targetFrames?: number[]; marked?: ReadonlyMap<number, SavedMarkup> } = {}): AnimationResult {
   let dir: string | null = null
   try {
     const { attachments, ...request } = input
@@ -269,7 +306,7 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
       mkdirSync(dir, { recursive: true })
       const sourceId = parent?.id ?? request.sourceJob
       const sourceDir = sourceId && directory(game, asset, sourceId)
-      const files = saveAttachments(dir, sourceDir, parent?.attachments, attachments, spec.frameCount)
+      const files = saveAttachments(dir, sourceDir, parent?.attachments, attachments, marked)
       if (files) spec.attachments = files
       const rigBytes = registrationBytes(game, `${registered}/${CHARACTER_RIG}`)
       spec.rig = rigBytes !== null
@@ -347,17 +384,24 @@ function planStyle(dir: string): string | null {
   }
 }
 
-function output(game: string, dir: string, s: AnimationSpec): { sheet: AnimationView['sheet']; durations: number[]; checks: string[]; review: string; facts: Facts } {
+function reviewedSource(game: string, dir: string, s: AnimationSpec) {
   const result = json(join(dir, 'result.json'))
   const pngFile = assetFile(game, join(dir, 'sheet.png'))
   const aseFile = assetFile(game, join(dir, 'draft.aseprite'))
-  if (!pngFile || !aseFile || !isRecord(result) || result.version !== 1 || result.requestSha256 !== hash(readFileSync(join(dir, 'request.json'))) ||
-      result.pngSha256 !== hash(readFileSync(pngFile)) || result.asepriteSha256 !== hash(readFileSync(aseFile)) ||
+  const bytes = pngFile && readFileSync(pngFile)
+  const sha256 = bytes && hash(bytes)
+  const draftSha256 = aseFile && hash(readFileSync(aseFile))
+  if (!bytes || !sha256 || !draftSha256 || !isRecord(result) || result.version !== 1 || result.requestSha256 !== hash(readFileSync(join(dir, 'request.json'))) ||
+      result.pngSha256 !== sha256 || result.asepriteSha256 !== draftSha256 ||
       typeof result.review !== 'string' || !result.review.trim() || !Array.isArray(result.durations) ||
       result.durations.length !== s.frameCount || !result.durations.every((ms: unknown) => validNumber(ms, 20, 60000))) throw new Error('결과가 바뀌었거나 검토 기록이 없습니다. review 명령으로 다시 내보내고 검사해 주세요.')
-  const bytes = readFileSync(pngFile)
   const png = PNG.sync.read(bytes)
   if (png.width !== s.frameWidth * s.frameCount || png.height !== s.frameHeight) throw new Error('결과 캔버스·프레임 수가 요청과 다릅니다.')
+  return { bytes, png, sha256, draftSha256, result, durations: result.durations as number[], review: result.review }
+}
+
+function output(game: string, dir: string, s: AnimationSpec) {
+  const { bytes, png, sha256, result, durations, review } = reviewedSource(game, dir, s)
   const palette = new Set(s.source.palette)
   const counts = Array.from({ length: s.frameCount }, () => 0)
   for (let y = 0; y < png.height; y++) for (let x = 0; x < png.width; x++) {
@@ -379,7 +423,7 @@ function output(game: string, dir: string, s: AnimationSpec): { sheet: Animation
   if (unique.size < 2) throw new Error('모든 프레임이 같습니다. 실제 동작을 만들어 주세요.')
   return { sheet: { image: `data:image/png;base64,${bytes.toString('base64')}`, sheetWidth: png.width, sheetHeight: png.height,
     frameWidth: s.frameWidth, frameHeight: s.frameHeight, frameCount: s.frameCount },
-  durations: result.durations as number[], checks: ['캔버스·프레임 수', '팔레트·투명도', '빈 그림·동일 프레임', 'Aseprite 내보내기 기록'], review: result.review,
+  reviewedSheetSha256: sha256, durations, checks: ['캔버스·프레임 수', '팔레트·투명도', '빈 그림·동일 프레임', 'Aseprite 내보내기 기록'], review,
   facts: reviewFacts(result, s.targetFrames) }
 }
 
@@ -411,7 +455,7 @@ export function animationRunLaunch(game: string, asset: string, id: string, repo
   return animationLaunch(game, repo, dir)
 }
 
-type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | 'message' | 'stale' | 'sheet' | 'durations' | 'checks' | 'review'> & { facts: Facts }
+type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | 'message' | 'stale' | 'sheet' | 'reviewedSheetSha256' | 'durations' | 'checks' | 'review'> & { facts: Facts }
 
 /** One request's state from its own files; `source` reads the asset's current motion once per listing. */
 function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView | null, source: (motion: string) => Source | null): JobState {
@@ -441,7 +485,7 @@ function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView
   }
   if (job.state === 'review') {
     try {
-      ;({ sheet: job.sheet, durations: job.durations, checks: job.checks, review: job.review, facts: job.facts } = output(game, dir, s))
+      Object.assign(job, output(game, dir, s))
       job.message = job.facts.verdict === 'draft'
         ? `초안입니다. 남은 문제 ${job.facts.open.length}개를 보고 다시 요청하거나, 이대로 쓸 만하면 등록하세요.`
         : '재생·프레임 정지로 동작을 확인한 뒤 등록하세요.'
@@ -838,6 +882,84 @@ export async function getAnimationScopeBaseline(game: string, asset: string, id:
   } finally { await rm(tmp, { recursive: true, force: true }) }
 }
 
+function markupReview(game: string, dir: string, spec: AnimationSpec) {
+  const status = animationStatus(join(dir, 'status.json'))
+  if (!isRecord(status) || status.state !== 'review' || existsSync(join(dir, 'superseded.json')) ||
+      existsSync(join(dir, 'published.json'))) throw new Error('검토 중인 최신 동작에서 표시를 사용하세요.')
+  return reviewedSource(game, dir, spec)
+}
+
+function cropFrame(spec: AnimationSpec, png: PNG, frame: number): PNG {
+  if (!validNumber(frame, 1, spec.frameCount)) throw new Error('표시할 프레임 번호를 확인해 주세요.')
+  const cut = new PNG({ width: spec.frameWidth, height: spec.frameHeight })
+  PNG.bitblt(png, cut, (frame - 1) * cut.width, 0, cut.width, cut.height, 0, 0)
+  return cut
+}
+
+function draftMarkup(dir: string, id: string, frame: number): SavedMarkup | null {
+  const root = join(dir, '.markup')
+  const key = frameMarkupId(id, frame)
+  const revision = latestMarkupRevision(root, key)
+  if (!revision) return null
+  const saved = readMarkup(root, markupDraftPath(key, revision))
+  if (saved.kind !== 'animation' || saved.ref.id !== key || saved.ref.revision !== revision || saved.ref.attempt !== 1 ||
+      saved.animation?.frame !== frame || saved.animation.jobId !== id) throw new Error('저장한 표시의 프레임 정보가 다릅니다.')
+  return saved
+}
+
+export function openAnimationMarkup(game: string, asset: string, id: string, frame: number, expectedSheet?: string): DesignMarkupView {
+  const dir = directory(game, asset, id)
+  const spec = ownedSpec(dir, asset, id)
+  const { png, sha256 } = markupReview(game, dir, spec)
+  if (expectedSheet !== undefined && expectedSheet !== sha256) throw new Error(changedMarkup)
+  const bytes = PNG.sync.write(cropFrame(spec, png, frame))
+  const sourceSha256 = hash(bytes)
+  const saved = draftMarkup(dir, id, frame)
+  const current = saved?.animation?.sheetSha256 === sha256 && saved.sourceSha256 === sourceSha256
+  return { attempt: 1, sourceSha256, basisSha256: sha256, picture: markupPicture(bytes),
+    ref: current ? saved.ref : null, marks: current ? saved.marks : [], staleTexts: current ? [] : saved?.marks.map(mark => mark.text) ?? [] }
+}
+
+export function saveAnimationMarkup(game: string, asset: string, id: string, frame: number, base: MarkupBase, marks: unknown): AnimationMarkupRef {
+  const dir = directory(game, asset, id)
+  const spec = ownedSpec(dir, asset, id)
+  const { png, sha256 } = markupReview(game, dir, spec)
+  const cut = cropFrame(spec, png, frame)
+  const bytes = PNG.sync.write(cut)
+  const source: MarkupSource = { kind: 'animation', animation: { jobId: id, frame, sheetSha256: sha256 },
+    file: 'sheet.png', attempt: 1, width: cut.width, height: cut.height, sha256: hash(bytes) }
+  if (base.attempt !== source.attempt || base.sourceSha256 !== source.sha256 || base.basisSha256 !== sha256) throw new Error(changedMarkup)
+  const ref = saveMarkupDraft(join(dir, '.markup'), frameMarkupId(id, frame), source, bytes, marks)
+  return { frame, id: ref.id, revision: ref.revision, sha256: ref.sha256 }
+}
+
+export function listAnimationMarkup(game: string, asset: string, id: string, sheetSha256: string): AnimationMarkupRef[] {
+  const dir = directory(game, asset, id)
+  const spec = ownedSpec(dir, asset, id)
+  const refs: AnimationMarkupRef[] = []
+  for (let frame = 1; frame <= spec.frameCount; frame++) {
+    try {
+      const saved = draftMarkup(dir, id, frame)
+      if (saved?.marks.length && saved.animation?.sheetSha256 === sheetSha256) {
+        refs.push({ frame, id: saved.ref.id, revision: saved.ref.revision, sha256: saved.ref.sha256 })
+      }
+    } catch { /* A broken draft can be inspected separately by opening its frame. */ }
+  }
+  return refs
+}
+
+export function compareAnimationMarkup(game: string, asset: string, id: string, frame: number, expectedSheet?: string): DesignMarkupComparison {
+  const dir = directory(game, asset, id)
+  const spec = ownedSpec(dir, asset, id)
+  const ref = spec.attachments?.markup?.find(ref => ref.frame === frame && ref.sha256)
+  if (!ref) throw new Error('이 프레임에 보낸 표시가 없습니다.')
+  const { png, sha256 } = markupReview(game, dir, spec)
+  if (expectedSheet !== undefined && expectedSheet !== sha256) throw new Error(changedMarkup)
+  const result = cropFrame(spec, png, frame)
+  const sent = readSentMarkup(dir, ref)
+  return { original: sent.picture, result: markupPicture(PNG.sync.write(result)), marks: sent.marks, outside: outsideMarkupMask(sent, result) }
+}
+
 export function retryAnimation(game: string, asset: string, id: string, reason: string, options?: AnimationRetryOptions | number[]): AnimationResult {
   try {
     const oldDir = directory(game, asset, id)
@@ -845,6 +967,8 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
     if (options !== undefined && (options === null || typeof options !== 'object')) throw new Error('수정할 프레임 번호를 확인해 주세요.')
     const requestedFrames = Array.isArray(options) ? options : options?.targetFrames
     const attachments = Array.isArray(options) ? undefined : options?.attachments
+    const refs = attachments?.markup ?? []
+    if (!validMarkup(refs, spec.frameCount)) throw new Error('동작 요청 첨부를 확인해 주세요.')
     const hasReason = reason.trim() !== ''
     const hasCorrection = hasReason || Boolean(attachments?.markup?.length || attachments?.userPoses || attachments?.path)
     const status = animationStatus(join(oldDir, 'status.json'))
@@ -857,10 +981,24 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
     }
     if (!hasCorrection && conflict && (!requestedFrames || requestedFrames.length !== conflict.suggestedTargetFrames.length ||
         !requestedFrames.every((n) => conflict.suggestedTargetFrames.includes(n)))) throw new Error('넓힐 수정 범위를 확인해 주세요.')
-    const selected = hasCorrection ? requestedFrames : conflict?.suggestedTargetFrames ?? spec.targetFrames
-    const targetFrames = selected && selected.length < spec.frameCount ? [...selected].sort((a, b) => a - b) : undefined
+    const selected = hasCorrection ? requestedFrames ?? (refs.length ? refs.map(ref => ref.frame) : undefined)
+      : conflict?.suggestedTargetFrames ?? spec.targetFrames
+    const targetFrames = selected && (refs.length || selected.length < spec.frameCount || (!hasCorrection && spec.attachments?.markup?.some(ref => ref.sha256)))
+      ? [...selected].sort((a, b) => a - b) : undefined
+    const marked = new Map<number, SavedMarkup>()
+    const reviewed = refs.length ? markupReview(game, oldDir, spec) : null
+    if (reviewed) {
+      for (const ref of refs) {
+        if (!targetFrames?.includes(ref.frame)) throw new Error('표시가 있는 프레임을 모두 수정 대상으로 고르세요.')
+        const saved = draftMarkup(oldDir, id, ref.frame)
+        const cut = cropFrame(spec, reviewed.png, ref.frame)
+        if (!saved?.marks.length || saved.ref.id !== ref.id || saved.ref.revision !== ref.revision || (ref.sha256 && ref.sha256 !== saved.ref.sha256) ||
+            saved.animation?.sheetSha256 !== reviewed.sha256 || saved.sourceSha256 !== hash(PNG.sync.write(cut))) throw new Error(changedMarkup)
+        marked.set(ref.frame, saved)
+      }
+    }
     const brief = hasReason ? `${spec.brief}\n\n다시 요청: ${reason}` : spec.brief
-    const next = createAnimation(game, asset, { ...spec, brief, attachments }, { parent: spec, targetFrames })
+    const next = createAnimation(game, asset, { ...spec, brief, attachments }, { parent: spec, targetFrames, marked })
     if (!next.ok) return next
     const nextDir = directory(game, asset, next.id)
     try {
@@ -876,7 +1014,7 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
         throw new Error('부분 수정에 이어 쓸 작업본 또는 보존 사본이 없습니다. 전체 동작을 다시 요청해 주세요.')
       }
       if (draft && compatible) {
-        const sha256 = restart?.sha ?? hash(readFileSync(draft))
+        const sha256 = reviewed?.draftSha256 ?? restart?.sha ?? hash(readFileSync(draft))
         copyVerifiedDraft(draft, join(nextDir, 'draft.aseprite'), sha256)
         inheritWork(game, restart?.owner ?? oldDir, restart?.from ?? oldDir, nextDir, spec.frameCount, nextDir, restart?.prior)
         const comparison = targetFrames ? saved : restart

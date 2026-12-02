@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
-import { isMarkupHash, isTouchMarkupBasis, markupIndex, validMarkupMarks, type MarkupMark, type MarkupPicture, type MarkupRecord, type MarkupRef, type MarkupSource } from '../../shared/markup'
+import { isAnimationMarkupBasis, isMarkupHash, isTouchMarkupBasis, markupIndex, validMarkupMarks, type MarkupMark, type MarkupPicture, type MarkupRecord, type MarkupRef, type MarkupSource } from '../../shared/markup'
 import { isRecord } from '../../shared/validators'
 import { sha256 } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
@@ -149,14 +149,15 @@ export function saveMarkupDraft(root: string, id: string, source: MarkupSource, 
 }
 
 export function readMarkup(root: string, relative: string, ref?: MarkupRef) {
-  const file = (name: string) => readFileSync(resolveInside(root, join(relative, name), { mustBeFile: true, label: '표시 파일' }))
+  const file = (name: string) => readMarkupPng(root, join(relative, name))
   const json = file('markup.json')
   const raw: unknown = JSON.parse(json.toString())
   const source = file('source.png')
   const picture = markupPicture(source)
   if (!isRecord(raw) || raw.version !== 1 || !isMarkupHash(raw.id) || !markupIndex(raw.revision) ||
-      !isRecord(raw.source) || (raw.source.kind !== 'design' && raw.source.kind !== 'touch') ||
-      (raw.source.kind === 'touch' && !isTouchMarkupBasis(raw.source.basis)) || typeof raw.source.file !== 'string' ||
+      !isRecord(raw.source) || (raw.source.kind !== 'design' && raw.source.kind !== 'touch' && raw.source.kind !== 'animation') ||
+      (raw.source.kind === 'touch' && !isTouchMarkupBasis(raw.source.basis)) ||
+      (raw.source.kind === 'animation' && !isAnimationMarkupBasis(raw.source.animation)) || typeof raw.source.file !== 'string' ||
       !markupIndex(raw.source.attempt) || raw.source.sha256 !== sha256(source) ||
       raw.source.width !== picture.width || raw.source.height !== picture.height ||
       !validMarkupMarks(raw.marks, picture.width, picture.height)) throw new Error(BROKEN)
@@ -166,6 +167,8 @@ export function readMarkup(root: string, relative: string, ref?: MarkupRef) {
   function verifiedMask(name: string, hash: unknown) {
     const bytes = file(name)
     if (sha256(bytes) !== hash) throw new Error(BROKEN)
+    const mask = markupPicture(bytes)
+    if (mask.width !== picture.width || mask.height !== picture.height) throw new Error(BROKEN)
     files.set(name, bytes)
   }
   verifiedMask('mask.png', raw.maskSha256)
@@ -174,11 +177,31 @@ export function readMarkup(root: string, relative: string, ref?: MarkupRef) {
     if (!isRecord(mark) || mark.mask !== name) throw new Error(BROKEN)
     verifiedMask(name, mark.maskSha256)
   })
-  return { kind: raw.source.kind, basis: isTouchMarkupBasis(raw.source.basis) ? raw.source.basis : undefined, sourceSha256: raw.source.sha256, sourceFile: raw.source.file, picture, marks: raw.marks, ref: actual, files }
+  return { kind: raw.source.kind, animation: isAnimationMarkupBasis(raw.source.animation) ? raw.source.animation : undefined,
+    basis: isTouchMarkupBasis(raw.source.basis) ? raw.source.basis : undefined, sourceSha256: raw.source.sha256, sourceFile: raw.source.file, picture, marks: raw.marks, ref: actual, files }
 }
 
 export function pinMarkup(root: string, ref: MarkupRef, files: ReadonlyMap<string, Buffer>): void {
   const relative = `sent/${ref.sha256}`
   if (existsSync(underMarkup(root, relative))) readMarkup(root, relative, ref)
   else publish(root, relative, files)
+}
+
+export function outsideMarkupMask(sent: ReturnType<typeof readMarkup>, result: PNG) {
+  const original = PNG.sync.read(sent.files.get('source.png')!)
+  if (original.width !== result.width || original.height !== result.height) return undefined
+  const { width, height } = result
+  const mask = PNG.sync.read(sent.files.get('mask.png')!)
+  if (mask.width !== width || mask.height !== height) throw new Error('보낸 마스크와 그림의 크기가 다릅니다.')
+  const changed = new PNG({ width, height })
+  const highlightColor = [255, 0, 170, 210]
+  changed.data.fill(0)
+  let count = 0
+  for (let i = 0; i < result.data.length; i += 4) {
+    if (mask.data[i] !== 0 || (original.data[i + 3] === 0 && result.data[i + 3] === 0)) continue
+    if (original.data.subarray(i, i + 4).equals(result.data.subarray(i, i + 4))) continue
+    changed.data.set(highlightColor, i)
+    count += 1
+  }
+  return { count, highlight: markupPicture(PNG.sync.write(changed)).src }
 }

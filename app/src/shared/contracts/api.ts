@@ -3,7 +3,7 @@ import type { MarkupBase, DesignMarkupComparison, DesignMarkupView, MarkupMark, 
 import type { PosePoint, PoseRenderRequest, PoseRenderResult, PoseSession, WeaponTips } from '../animationPose'
 import type { PathDraft, PathListing, PathPlacement, PathRef, PathResult, PathSnapshot, SkillPathLinkEdit, SkillPathLinkEntry } from '../paths'
 import type { AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget } from '../agents'
-import type { AnimationCreateRequest, AnimationResult, AnimationRetryOptions, AnimationReviewReference, AnimationView } from '../animation'
+import type { AnimationCreateRequest, AnimationMarkupRef, AnimationResult, AnimationRetryOptions, AnimationReviewReference, AnimationView } from '../animation'
 import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
 import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
 import type { CleanupPick, CleanupResult, CleanupView } from '../cleanup'
@@ -95,6 +95,10 @@ export interface AssetsApi {
   animationReviewReference(gameId: string, asset: string, id: string, frame: number): Promise<AnimationReviewReference>
   animationCreate(gameId: string, asset: string, request: AnimationCreateRequest): Promise<AnimationResult>
   animationRetry(gameId: string, asset: string, id: string, reason: string, options?: AnimationRetryOptions | number[]): Promise<AnimationResult>
+  animationMarkupOpen(gameId: string, asset: string, id: string, frame: number, expectedSheet?: string): Promise<DesignMarkupView>
+  animationMarkupSave(gameId: string, asset: string, id: string, frame: number, source: MarkupBase, marks: MarkupMark[]): Promise<AnimationMarkupRef>
+  animationMarkupList(gameId: string, asset: string, id: string, reviewedSheet: string): Promise<AnimationMarkupRef[]>
+  animationMarkupCompare(gameId: string, asset: string, id: string, frame: number, sheetSha256: string): Promise<DesignMarkupComparison>
   animationPublish(gameId: string, asset: string, id: string): Promise<AnimationResult>
   animationOpen(gameId: string, asset: string, id: string): Promise<ActionResult>
   /** One request's folder to the trash (2026-11-18); refused while an agent works on it or waits to. */
