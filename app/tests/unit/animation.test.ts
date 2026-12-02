@@ -198,6 +198,34 @@ it('shows the saved scope and expands a failed revision from its baseline', () =
   expect(readFileSync(join(partial, 'draft.aseprite'), 'utf8')).toBe('interrupted')
 })
 
+it('uses the verified prior draft for failed legacy partial requests and starts fresh when it is unavailable', () => {
+  const made = make()
+  const dirOf = (id: string) => join(game, jobs().find((job) => job.spec.id === id)!.dir)
+  const old = join(game, made.dir)
+  const original = join(old, 'draft.aseprite')
+  writeFileSync(original, 'prior reviewed draft')
+  const selected = retryAnimation(game, asset, made.spec.id, '2번 수정', [2])
+  if (!selected.ok) throw new Error(selected.message)
+  const partial = dirOf(selected.id)
+  rmSync(join(partial, '.baseline'), { recursive: true })
+  writeFileSync(join(partial, 'draft.aseprite'), 'interrupted partial')
+  writeFileSync(join(partial, 'status.json'), JSON.stringify({ version: 1, state: 'failed' }))
+
+  const recovered = retryAnimation(game, asset, selected.id, '2번 부분 재요청', [2])
+  if (!recovered.ok) throw new Error(recovered.message)
+  expect(readFileSync(join(dirOf(recovered.id), '.baseline/draft.aseprite'), 'utf8')).toBe('prior reviewed draft')
+
+  writeFileSync(original, 'prior draft was changed')
+  expect(retryAnimation(game, asset, selected.id, '2번 부분 재요청', [2])).toMatchObject({ ok: false })
+  const complete = retryAnimation(game, asset, selected.id, '전체 동작에서 팔을 천천히 움직여 주세요.')
+  if (!complete.ok) throw new Error(complete.message)
+  const fresh = dirOf(complete.id)
+  expect(jobs().find((job) => job.spec.id === complete.id)?.spec.targetFrames).toBeUndefined()
+  expect(existsSync(join(fresh, 'draft.aseprite'))).toBe(false)
+  expect(existsSync(join(fresh, 'previous.json'))).toBe(false)
+  expect(readFileSync(join(partial, 'draft.aseprite'), 'utf8')).toBe('interrupted partial')
+})
+
 it('runs the agent on the request folder with the same instruction as the copied commands', () => {
   const j = make()
   const dir = join(game, j.dir)

@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image
 
 import clip
+from clip_pkg import request as clip_request
 from clip_pkg import review as clip_review
 from clip_pkg import scope as clip_scope
 
@@ -121,6 +122,38 @@ class ClipTests(unittest.TestCase):
         digest = clip.digest(saved / "draft.aseprite")
         clip.write_json(self.folder / "previous.json", {"asepriteSha256": digest})
         return digest
+
+    def test_start_recovers_a_legacy_baseline_only_from_the_matching_prior_draft(self):
+        spec = {**self.spec, "motion": "run", "targetFrames": [2]}
+        prior = self.folder.with_name("previous")
+        prior.mkdir()
+        old = prior / "draft.aseprite"
+        draft = self.folder / old.name
+        old.write_bytes(b"inherited draft")
+        draft.write_bytes(b"current draft with touch-ups")
+        clip.write_json(self.folder / "previous.json", {
+            "folder": prior.relative_to(self.folder.parents[4]).as_posix(), "asepriteSha256": clip.digest(old)})
+        saved = self.folder / ".baseline" / old.name
+        (self.folder / "parts-rig").mkdir()
+        (prior / "parts-rig").mkdir()
+        (prior / "parts-rig" / "variant.json").write_text("{}")
+        plan = self.folder / "poses.json"
+        plan.write_text('{"poses": []}')
+        clip.write_json(self.folder / "import.json", {"rig": {"plan": plan.name, "planSha256": clip.digest(plan)}})
+        with patch.object(clip.aseprite_io, "check", return_value={"route": "local"}):
+            self.assertEqual(clip_request.start(self.folder, spec)["targetFrames"], [2])
+            self.assertEqual(saved.read_bytes(), b"inherited draft")
+            self.assertEqual((saved.parent / "rig-plan.json").read_bytes(), plan.read_bytes())
+            self.assertEqual((self.folder / "rig-plan.json").read_bytes(), plan.read_bytes())
+            self.assertTrue((saved.parent / "parts-rig" / "variant.json").is_file())
+            saved.unlink()
+            old.write_bytes(b"changed previous draft")
+            (self.folder / "run.json").unlink()
+            with self.assertRaisesRegex(ValueError, "전체 동작으로 다시 요청"):
+                clip_request.start(self.folder, spec)
+            self.assertFalse(saved.exists())
+            self.assertFalse((self.folder / "run.json").exists())
+        self.assertEqual(draft.read_bytes(), b"current draft with touch-ups")
 
     def test_partial_patch_preserves_four_exported_cuts_and_review_detects_outside_edit(self):
         spec = {**self.spec, "version": 1, "id": self.folder.name, "frameCount": 6, "targetFrames": [3, 6]}
@@ -679,6 +712,18 @@ class ClipTests(unittest.TestCase):
         draft = self.folder / "draft.aseprite"
         clip.aseprite_io.build_animation(draft, [self.folder / f"frame-{i}.png" for i in range(8)],
                                         spec["source"]["palette"], durations)
+        hand_edits = {}
+        for n in (3, 6):
+            file = self.folder / f"manual-{n}.png"
+            with Image.open(self.folder / f"frame-{n - 1}.png") as original_frame:
+                edited = original_frame.convert("RGBA")
+            self.assertEqual(edited.getpixel((0, 0))[3], 0)
+            edited.putpixel((0, 0), (48, 64, 80, 255))
+            edited.save(file)
+            hand_edits[n] = (file, None)
+        edited_draft = self.folder / "edited.aseprite"
+        clip.aseprite_io.patch_frames(draft, edited_draft, (w, h), 8, hand_edits)
+        edited_draft.replace(draft)
         self.preserve_draft()
         partial = {**spec, "targetFrames": [3, 6]}
         plan["poses"][1]["ms"] = 130
@@ -694,8 +739,25 @@ class ClipTests(unittest.TestCase):
         after_ms, after_frames = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
         before_ms[2] = 130
         self.assertEqual(after_ms, before_ms)
-        for i in (0, 1, 3, 4, 6, 7):
+        for i in range(8):
             self.assertEqual(after_frames[i].tobytes(), before_frames[i].tobytes(), f"frame {i + 1}")
+        after = draft.read_bytes()
+        plan["poses"][2]["move"]["root"][0] -= 1
+        clip.write_json(self.folder / "poses.json", plan)
+        with self.assertRaisesRegex(ValueError, "3번 컷.*손수정"):
+            clip.rig_build(self.folder, partial, "poses.json", False)
+        self.assertEqual(draft.read_bytes(), after)
+
+        # Once frame 3 matches the previous rig again, replacing its drawing preserves its manually set time and frame 6.
+        clip.aseprite_io.patch_frames(draft, edited_draft, (w, h), 8, {3: (self.folder / "frame-2.png", 140)})
+        edited_draft.replace(draft)
+        clip.rig_build(self.folder, partial, "poses.json", False)
+        changed_ms, changed_frames = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
+        after_ms[2] = 140
+        self.assertEqual(changed_ms, after_ms)
+        for i in range(8):
+            unchanged = changed_frames[i].tobytes() == after_frames[i].tobytes()
+            self.assertEqual(unchanged, i != 2, f"frame {i + 1}")
 
         # A draft changed after the build is not rebuilt over; --restart keeps it beside the new one.
         (self.folder / "draft.aseprite").write_bytes(b"hand-edited")

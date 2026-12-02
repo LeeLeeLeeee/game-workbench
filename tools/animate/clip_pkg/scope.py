@@ -2,6 +2,7 @@
 import fcntl
 import json
 from pathlib import Path
+from shutil import copytree
 from tempfile import TemporaryDirectory
 
 import aseprite_io
@@ -22,12 +23,65 @@ def reject_restart(spec, restart):
         raise ValueError("부분 수정 요청에는 --restart를 쓸 수 없습니다.")
 
 
-def baseline(folder):
-    previous = json.loads((folder / "previous.json").read_text(encoding="utf-8"))
+def baseline(folder, *, restore=False):
     file = folder / BASELINE / "draft.aseprite"
-    if file.resolve() != file or digest(file) != previous.get("asepriteSha256"):
-        raise ValueError("보존 사본의 해시가 바뀌었습니다. 앱에서 작업본을 다시 요청하세요.")
+    error = "부분 수정 전 보존 사본을 확인할 수 없습니다. 앱에서 고칠 점을 적어 전체 동작으로 다시 요청하세요."
+    try:
+        previous = json.loads((folder / "previous.json").read_text(encoding="utf-8"))
+        sha = previous["asepriteSha256"]
+        if file.resolve() != file:
+            raise ValueError(error)
+        if restore and not file.exists() and previous.get("folder"):
+            parent = folder.parents[4] / previous["folder"]
+            if parent.parent != folder.parent or parent == folder or parent.resolve() != parent:
+                raise ValueError(error)
+            source = parent / file.name
+            if source.resolve() != source or digest(source) != sha:
+                raise ValueError(error)
+            with TemporaryDirectory(dir=folder) as tmp:
+                saved = Path(tmp) / file.name
+                aseprite_io.copy_atomic(source, saved)
+                if digest(saved) != sha:
+                    raise ValueError(error)
+                file.parent.mkdir(exist_ok=True)
+                # Older requests retained the same rig workspace in both folders. Use the prior request as the baseline.
+                _restore_legacy_rig(folder, parent, Path(tmp))
+                saved.replace(file)
+        if digest(file) != sha:
+            raise ValueError(error)
+    except (OSError, KeyError, TypeError, json.JSONDecodeError) as cause:
+        raise ValueError(error) from cause
     return file
+
+
+def _restore_legacy_rig(folder, parent, staging):
+    old, live, saved = parent / "parts-rig", folder / "parts-rig", folder / BASELINE
+    if not live.is_dir() or live.resolve() != live or not old.is_dir() or old.resolve() != old:
+        return
+    plan = parent / "rig-plan.json"
+    if not plan.is_file():
+        # P2a copied the named plan, but did not keep rig-plan.json.
+        record = folder / "import.json"
+        if record.resolve() != record or not record.is_file():
+            return
+        data = json.loads(record.read_text(encoding="utf-8"))
+        rig = data.get("rig") if isinstance(data, dict) else None
+        name = rig.get("plan") if isinstance(rig, dict) else None
+        if not isinstance(name, str) or Path(name).name != name or Path(name).suffix != ".json":
+            return
+        plan = folder / name
+        if plan.resolve() != plan or not plan.is_file() or digest(plan) != rig.get("planSha256"):
+            return
+    if plan.resolve() != plan:
+        return
+    shapes = saved / "parts-rig"
+    if not shapes.exists() and shapes.resolve() == shapes:
+        copied = staging / shapes.name
+        copytree(old, copied, ignore=lambda directory, names: [n for n in names if (Path(directory) / n).is_symlink()])
+        copied.replace(shapes)
+    for target in (folder / "rig-plan.json", saved / "rig-plan.json"):
+        if not target.exists() and target.resolve() == target:
+            aseprite_io.copy_atomic(plan, target)
 
 
 def split_export(spec, sheet, data):
@@ -68,7 +122,7 @@ def source_record(folder, file, metadata):
     return {**metadata, "path": target.relative_to(folder).as_posix(), "sha256": sha}
 
 
-def apply_frames(folder, spec, frames, reference, provenance, updates=None):
+def apply_frames(folder, spec, frames, reference, provenance, updates=None, *, expected=None):
     """Install a candidate on the current draft, and bind provenance to the same selected frames."""
     require_frames(spec, frames)
     draft = folder / "draft.aseprite"
@@ -80,15 +134,16 @@ def apply_frames(folder, spec, frames, reference, provenance, updates=None):
         fcntl.flock(lock, fcntl.LOCK_EX)
         before = digest(draft)
         record = json.loads(record_file.read_text(encoding="utf-8")) if record_file.is_file() else {"version": 1}
-        candidate = Path(tmp) / "draft.aseprite"
-        aseprite_io.retry_aseprite(aseprite_io.patch_frames, draft, candidate, canvas, spec["frameCount"], frames)
+        candidate = draft
+        if frames:
+            candidate = Path(tmp) / "draft.aseprite"
+            aseprite_io.retry_aseprite(aseprite_io.patch_frames, draft, candidate, canvas, spec["frameCount"], frames, expected)
         durations, images = split_export(spec, *aseprite_io.retry_aseprite(aseprite_io.export_animation, candidate))
         verify_outside(folder, spec, durations, images)
-        if digest(draft) != before:
-            raise ValueError("적용 중 작업본이 바뀌었습니다. Aseprite 저장을 마친 뒤 다시 적용하세요.")
-        source = source_record(folder, reference, provenance) if reference is not None else provenance
+        redrawn = [n for n, (png, _) in frames.items() if png is not None]
+        source = source_record(folder, reference, provenance) if redrawn and reference is not None else provenance
         sources = record.get("frameSources", {})
-        for frame in frames:
+        for frame in redrawn:
             sources[str(frame)] = source
         record.update(updates or {})
         record.update(frameSources=sources, durations=durations, draftSha256=digest(candidate))
@@ -97,19 +152,26 @@ def apply_frames(folder, spec, frames, reference, provenance, updates=None):
         candidate_record = Path(tmp) / "import.json"
         write_json(candidate_record, record)
         rollback = Path(tmp) / "previous.aseprite"
-        rollback.hardlink_to(draft)
+        if frames:
+            rollback.hardlink_to(draft)
         history = work / "history"
         archived = None
-        if history.exists():
+        if frames and history.exists():
             n = 1
             while (work / f"history-before-patch-{n}").exists():
                 n += 1
             archived = history.rename(work / f"history-before-patch-{n}")
+        replaced = False
         try:
-            candidate.replace(draft)
+            if digest(draft) != before:
+                raise ValueError("적용 중 작업본이 바뀌었습니다. Aseprite 저장을 마친 뒤 다시 적용하세요.")
+            if frames:
+                candidate.replace(draft)
+                replaced = True
             candidate_record.replace(record_file)
-        except OSError:
-            rollback.replace(draft)
+        except (OSError, ValueError):
+            if replaced:
+                rollback.replace(draft)
             if archived:
                 archived.rename(history)
             raise

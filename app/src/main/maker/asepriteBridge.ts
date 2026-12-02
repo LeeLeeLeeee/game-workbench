@@ -24,7 +24,7 @@ type PatchFramesRequest = {
   operation: 'patch-frames'
   canvas: [number, number]
   count: number
-  frames: { frame: number; duration: number }[]
+  frames: { frame: number; duration?: number; pixels: boolean; expected: boolean }[]
 }
 type AsepriteRequest = PatchFramesRequest | BuildRequest | AnimationRequest | RigBuildRequest | { operation: 'export' } | { operation: 'animation-export' }
 type Request = AsepriteRequest | ReviewRequest
@@ -51,8 +51,12 @@ function parse(value: unknown, session: string): Request {
     const { count, frames } = value
     if (!integerInRange(count, 2, 16) || !Array.isArray(frames) || !frames.length || frames.length > count) throw new Error('잘못된 프레임 수')
     const parsed = frames.map((frame: unknown) => {
-      if (!record(frame) || !integerInRange(frame.frame, 1, count) || !integerInRange(frame.duration, 20, 60000)) throw new Error('잘못된 교체 프레임')
-      return { frame: frame.frame, duration: frame.duration }
+      if (!record(frame) || !integerInRange(frame.frame, 1, count) ||
+          (frame.pixels !== undefined && typeof frame.pixels !== 'boolean') ||
+          (frame.expected !== undefined && typeof frame.expected !== 'boolean') ||
+          (frame.duration !== undefined && !integerInRange(frame.duration, 20, 60000)) ||
+          (frame.pixels === false && (frame.duration === undefined || frame.expected === true))) throw new Error('잘못된 교체 프레임')
+      return { frame: frame.frame, duration: frame.duration, pixels: frame.pixels !== false, expected: frame.expected === true }
     })
     if (new Set(parsed.map(({ frame }) => frame)).size !== parsed.length) throw new Error('교체 프레임 번호가 겹칩니다')
     return { operation: 'patch-frames', canvas: canvas as [number, number], count, frames: parsed }
@@ -132,7 +136,7 @@ export async function processAsepriteJob(root: string, path: string, session: st
   try {
     const request = parse(JSON.parse(readFileSync(input(job, 'request.json'), 'utf8')) as unknown, session)
     // Refuse pre-existing outputs, including symlinks, before Aseprite writes them.
-    for (const name of ['output.aseprite', 'output.png', 'output.json', 'in.json', 'schema.json', 'answer.json', 'log.txt']) {
+    for (const name of ['output.aseprite', 'output.png', 'output.json', 'conflict.json', 'in.json', 'schema.json', 'answer.json', 'log.txt']) {
       try { lstatSync(join(job, name)); throw new Error(`출력 파일이 이미 있습니다: ${name}`) }
       catch (error) { if (!record(error) || error.code !== 'ENOENT') throw error }
     }
@@ -164,16 +168,22 @@ async function runAsepriteJob(job: string, request: AsepriteRequest, script: str
     if (request.operation === 'animation-export') input(job, 'output.json')
   } else if (request.operation === 'patch-frames') {
     const source = input(job, 'source.aseprite')
-    const frames = request.frames.map((entry) => {
-      const png = input(job, `frame-${entry.frame}.png`)
-      const image = PNG.sync.read(readFileSync(png))
+    const png = (name: string): string => {
+      const file = input(job, name)
+      const image = PNG.sync.read(readFileSync(file))
       if (image.width !== request.canvas[0] || image.height !== request.canvas[1]) throw new Error('프레임과 캔버스 크기가 다릅니다')
-      return { ...entry, png }
-    })
+      return file
+    }
+    const frames = request.frames.map(({ frame, duration, pixels, expected }) => ({
+      frame, duration,
+      png: pixels ? png(`frame-${frame}.png`) : undefined,
+      expected: expected ? png(`expected-${frame}.png`) : undefined
+    }))
     const file = join(job, 'output.aseprite')
-    writeFileSync(join(job, 'in.json'), JSON.stringify({ source, file, canvas: request.canvas, count: request.count, frames }), { flag: 'wx' })
+    const conflict = join(job, 'conflict.json')
+    writeFileSync(join(job, 'in.json'), JSON.stringify({ source, file, conflict, canvas: request.canvas, count: request.count, frames }), { flag: 'wx' })
     await run(['-b', '--script-param', `in=${join(job, 'in.json')}`, '--script', join(dirname(script), 'patch_frames.lua')])
-    input(job, 'output.aseprite')
+    input(job, existsSync(conflict) ? 'conflict.json' : 'output.aseprite')
   } else if (request.operation === 'rig-build') {
     const png = (name: string): string => {
       const file = input(job, name)

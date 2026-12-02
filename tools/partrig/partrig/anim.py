@@ -154,6 +154,24 @@ def _history(work: Path) -> list[Path]:
     return sorted((work / "history").glob("*.aseprite"))
 
 
+def _undo_sha(work: Path, backup: Path) -> str | None:
+    name = backup.stem.split("-")
+    if len(name) == 3:
+        return name[2]
+    # Older histories kept the post-edit SHA only in the log.
+    log = work / "log.jsonl"
+    if log.is_file():
+        before = sha256_file(backup)
+        for line in reversed(log.read_text(encoding="utf-8").splitlines()):
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if record.get("changed") and record.get("before") == before:
+                return record.get("after")
+    return None
+
+
 # --- reads ---------------------------------------------------------------------------------------------------------
 
 def t_read(a: dict) -> dict:
@@ -234,9 +252,16 @@ def _edit(a: dict, ops: list[dict], what: str) -> dict:
         history.mkdir(exist_ok=True)
         last = _history(work)
         n = int(last[-1].name.split("-")[0]) + 1 if last else 1
-        shutil.copy2(path, history / f"{n:04d}-{sha[:12]}.aseprite")
-        os.replace(out, path)
-        new_sha = sha256_file(path)
+        new_sha = sha256_file(out)
+        backup = history / f"{n:04d}-{sha[:12]}-{new_sha}.aseprite"
+        shutil.copy2(path, backup)
+        try:
+            if sha256_file(backup) != sha or sha256_file(path) != sha:
+                raise ToolError("E_STALE", "The draft changed during the edit; anim_read it again", {})
+            os.replace(out, path)
+        except (OSError, ToolError):
+            backup.unlink(missing_ok=True)
+            raise
         image = _compare(path, work, before, aseprite.export_all_frames(path), sorted({r["frame"] for r in changed if r["px"] > 0}))
         _log(work, tool=what, args={k: v for k, v in a.items() if k != "edits"}, edits=len(a.get("edits", [])),
              before=sha, after=new_sha, changed=changed)
@@ -314,9 +339,15 @@ def t_undo(a: dict) -> dict:
         last = _history(work)
         if not last:
             raise ToolError("E_NO_EFFECT", "nothing to undo", {})
+        message = "The draft changed after the last anim edit or its SHA is unknown; undo would overwrite those changes"
+        if _undo_sha(work, last[-1]) != sha:
+            raise ToolError("E_STALE", message, {"current_sha256": sha})
         before = aseprite.export_all_frames(path)
         tmp = work / "undo.aseprite"
         shutil.copy2(last[-1], tmp)
+        if sha256_file(path) != sha:
+            tmp.unlink(missing_ok=True)
+            raise ToolError("E_STALE", message, {})
         os.replace(tmp, path)
         last[-1].unlink()
         new_sha = sha256_file(path)

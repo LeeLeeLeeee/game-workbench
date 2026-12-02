@@ -18,23 +18,71 @@ local function find_body(layers)
     end
   end
 end
-find_body(spr.layers)
-assert(body and not body.isBackground, "An editable body layer is required")
+local function load_image(file)
+  local image = Image { fromFile = file }
+  assert(image.width == spr.width and image.height == spr.height, "Frame canvas differs")
+  return image
+end
+
+local function same_pixels(a, b)
+  -- Transparent pixels can have different unused RGB components.
+  return a == b or (app.pixelColor.rgbaA(a) == 0 and app.pixelColor.rgbaA(b) == 0)
+end
+
+local function unchanged(frame, cel, expected)
+  local flattened = Image(spr.spec)
+  flattened:drawSprite(spr, frame)
+  for it in expected:pixels() do
+    if not same_pixels(it(), flattened:getPixel(it.x, it.y)) then return false end
+    local x, y = cel and it.x - cel.position.x, cel and it.y - cel.position.y
+    local raw = 0
+    if cel and x >= 0 and y >= 0 and x < cel.image.width and y < cel.image.height then
+      raw = cel.image:getPixel(x, y)
+    end
+    if not same_pixels(it(), raw) then return false end
+  end
+  if cel then
+    for it in cel.image:pixels() do
+      local x, y = it.x + cel.position.x, it.y + cel.position.y
+      if (x < 0 or y < 0 or x >= spr.width or y >= spr.height) and not same_pixels(it(), 0) then return false end
+    end
+  end
+  return true
+end
 
 for _, entry in ipairs(job.frames) do
-  local image = Image { fromFile = entry.png }
-  assert(image.width == spr.width and image.height == spr.height, "Frame canvas differs")
-  local frame = spr.frames[entry.frame]
-  local cel = body:cel(frame)
-  -- A cel can share its image with another frame. Replace the cel rather than drawing into the shared image.
-  local opacity, z, data, color = 255, 0, nil, nil
-  if cel then
-    opacity, z, data, color = cel.opacity, cel.zIndex, cel.data, cel.color
-    spr:deleteCel(cel)
+  if entry.png then
+    find_body(spr.layers)
+    assert(body and not body.isBackground, "An editable body layer is required")
+    break
   end
-  cel = spr:newCel(body, frame, image, Point(0, 0))
-  cel.opacity, cel.zIndex = opacity, z
-  if data then cel.data, cel.color = data, color end
-  frame.duration = entry.duration / 1000
+end
+
+-- Check every replacement against the original sprite before changing any cel.
+for _, entry in ipairs(job.frames) do
+  if entry.expected and not unchanged(spr.frames[entry.frame], body:cel(entry.frame), load_image(entry.expected)) then
+    local conflict = assert(io.open(job.conflict, "w"))
+    conflict:write(json.encode({ frame = entry.frame }))
+    conflict:close()
+    return
+  end
+end
+
+for _, entry in ipairs(job.frames) do
+  local frame = spr.frames[entry.frame]
+  if entry.png then
+    local image = load_image(entry.png)
+    local cel = body:cel(frame)
+    -- A cel can share its image with another frame. Replace the cel rather than drawing into the shared image.
+    local opacity, z, data, color = 255, 0, nil, nil
+    if cel then
+      opacity, z, data, color = cel.opacity, cel.zIndex, cel.data, cel.color
+      spr:deleteCel(cel)
+    end
+    cel = spr:newCel(body, frame, image, Point(0, 0))
+    cel.opacity, cel.zIndex = opacity, z
+    if data then cel.data, cel.color = data, color end
+  end
+  if entry.duration then frame.duration = entry.duration / 1000 end
 end
 spr:saveAs(job.file)

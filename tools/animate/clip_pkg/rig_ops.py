@@ -98,6 +98,10 @@ def save_plan_poses(folder, plan, output):
     Image.fromarray(np.concatenate(images, axis=1)).save(output)
 
 
+def pose_geometry(pose):
+    return tuple(pose.get(key, {}) for key in ("rot", "world", "move", "ik", "attach", "order"))
+
+
 def rig_plan_file(folder, spec, file):
     path = Path(file) if Path(file).is_absolute() else folder / file
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -110,10 +114,8 @@ def rig_plan_file(folder, spec, file):
     if target_frames(spec) is not None:
         original = baseline_rig(folder, spec)
         saved = read_json(folder / BASELINE / "rig-plan.json")
-        keys = ("rot", "world", "move", "ik", "attach", "order")
-
         def pose_keys(p):
-            return [p.get(k, {}) for k in keys] + [p.get("ms", spec["durationMs"])]
+            return (*pose_geometry(p), p.get("ms", spec["durationMs"]))
 
         old = {p["frame"]: pose_keys(p) for p in saved["poses"]}
         require_frames(spec, [p["frame"] for p in poses if pose_keys(p) != old[p["frame"]]])
@@ -137,10 +139,15 @@ def rig_build(folder, spec, file, restart):
     selected = target_frames(spec)
     if selected is None:
         return _rig_build(folder, spec, path, restart, folder / RIG_ROOT)
-    from outline_rules import variant_deg
+    from outline_rules import Rig, variant_deg
     original = baseline_rig(folder, spec)
-    pinned = {i: {p["part"]: variant_deg(p["variant"]) for p in parts}
-              for i, parts in enumerate(original.frames(), 1) if i not in selected}
+    applied = Rig(folder / RIG_ROOT / rig_char(spec), folder / "rig", rig_tag(spec))
+    old_poses = {p["frame"]: p for p in read_json(folder / "rig-plan.json")["poses"]}
+    same_pose = {p["frame"] for p in read_json(path)["poses"] if pose_geometry(p) == pose_geometry(old_poses[p["frame"]])}
+    old_frames = original.frames()
+    # Preserve existing variant choices when only timing changes. Regrouping nearby angles could redraw these cuts.
+    pinned = {i: {p["part"]: variant_deg(p["variant"]) for p in (parts if i in selected else old_frames[i - 1])}
+              for i, parts in enumerate(applied.frames(), 1) if i in same_pose or i not in selected}
     with TemporaryDirectory(dir=folder) as tmp:
         root = Path(tmp) / RIG_ROOT
         copytree(folder / RIG_ROOT, root)
@@ -212,8 +219,22 @@ def _rig_build(folder, spec, path, restart, root, original=None, pinned=None):
     info = {"plan": path.name, "planSha256": plan_sha, "char": char, "tag": tag,
             "kept": made["kept"], "new": made["new"], "check": frames_check}
     if selected is not None:
-        frames = {n: (paths[n - 1], durations[n - 1]) for n in selected}
-        apply_frames(folder, spec, frames, pose_sheet, {"kind": "rig"}, {"rig": info, "mixed": True})
+        applied = {p["frame"]: p.get("ms", spec["durationMs"])
+                   for p in read_json(folder / "rig-plan.json")["poses"]}
+        previous = folder / RIG_ROOT / preview["frames_dir"]
+        frames, expected = {}, {}
+        for n in sorted(selected):
+            old = previous / f"{tag}-{n}.png"
+            if not old.is_file():
+                raise ValueError(f"{n}번 컷의 이전 리그 그림이 없습니다. 기존 작업본에서 직접 손질하세요.")
+            png, ms = paths[n - 1], durations[n - 1]
+            with Image.open(old) as old_image, Image.open(png) as new_image:
+                drawing_changed = old_image.convert("RGBA").tobytes() != new_image.convert("RGBA").tobytes()
+            if drawing_changed:
+                expected[n] = old
+            if drawing_changed or ms != applied[n]:
+                frames[n] = (png if drawing_changed else None, ms if ms != applied[n] else None)
+        apply_frames(folder, spec, frames, pose_sheet, {"kind": "rig"}, {"rig": info, "mixed": True}, expected=expected)
         aseprite_io.copy_atomic(pose_sheet, folder / "plan-poses.png")
     else:
         status(folder, "working", "부위 리그로 Aseprite 초안을 만드는 중입니다.")

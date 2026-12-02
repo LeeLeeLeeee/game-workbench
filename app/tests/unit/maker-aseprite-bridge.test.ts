@@ -65,6 +65,23 @@ it('builds animation frames with their individual times using the fixed script',
   ] })
 })
 
+it('keeps time-only patches free of PNG inputs and returns a guarded drawing conflict', async () => {
+  writeFileSync(join(job, 'source.aseprite'), 'aseprite')
+  const png = PNG.sync.write(new PNG({ width: 4, height: 4 }))
+  writeFileSync(join(job, 'frame-2.png'), png)
+  writeFileSync(join(job, 'expected-2.png'), png)
+  const run = vi.fn(async (_args: string[]) => { writeFileSync(join(job, 'conflict.json'), '{"frame":2}') })
+  await processAsepriteJob(root, request({ operation: 'patch-frames', canvas: [4, 4], count: 2, frames: [
+    { frame: 1, duration: 130, pixels: false }, { frame: 2, expected: true }
+  ] }), 'live', '/repo/parts.lua', run)
+  expect(result()).toEqual({ ok: true })
+  expect(JSON.parse(readFileSync(join(job, 'in.json'), 'utf8')).frames).toEqual([
+    { frame: 1, duration: 130 },
+    { frame: 2, png: join(job, 'frame-2.png'), expected: join(job, 'expected-2.png') }
+  ])
+  expect(existsSync(join(job, 'output.aseprite'))).toBe(false)
+})
+
 it('builds a layered rig with its frame times and tags using the fixed script', async () => {
   const png = PNG.sync.write(new PNG({ width: 2, height: 1 }))
   for (const name of ['body-0.png', 'body-1.png', 'fx-1-0.png']) writeFileSync(join(job, name), png)

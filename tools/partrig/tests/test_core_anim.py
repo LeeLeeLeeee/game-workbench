@@ -89,6 +89,59 @@ class Anim(unittest.TestCase):
         self.assertEqual(env["frames"], [1])
         self.error("anim_undo", "E_NO_EFFECT", base_sha256=sha)
 
+    def test_undo_refuses_a_newer_manual_save_outside_the_partial_scope(self):
+        draft = self.root / "draft.aseprite"
+        (self.root / "request.json").write_text(json.dumps({"frameCount": 2, "targetFrames": [2]}))
+        sha = self.ok("anim_read")[0]["sha256"]
+        self.ok("anim_timing", base_sha256=sha, frames=[2], ms=80)
+        manual = self.root / "manual.aseprite"
+        painted = png(self.root / "painted.png", {(1, 1): BLUE})
+        aseprite_io.patch_frames(draft, manual, (W, H), 2, {1: (painted, None)})
+        manual.replace(draft)
+        saved = draft.read_bytes()
+        fresh_sha = self.ok("anim_read")[0]["sha256"]
+        self.error("anim_undo", "E_STALE", base_sha256=fresh_sha)
+        self.assertEqual(draft.read_bytes(), saved)
+        self.assertEqual(self.ok("anim_pixels", frame=1)[0]["legend"], {"b": BLUE})
+
+    def test_grouped_body_is_selected_and_ambiguous_edits_require_a_layer(self):
+        script = self.root / "group.lua"
+        script.write_text("""
+local sprite = app.open(app.params.file)
+local body = sprite.layers[1]
+body.parent = sprite:newGroup()
+body.parent.parent = sprite:newGroup()
+local gear = sprite:newLayer()
+gear.name = "gear"
+local image = Image(1, 1, ColorMode.RGB)
+image:drawPixel(0, 0, app.pixelColor.rgba(60, 100, 200, 255))
+sprite:newCel(gear, 1, image, Point(4, 2))
+sprite:saveAs(app.params.file)
+""")
+        draft = self.root / "draft.aseprite"
+        args = ["-b", "--script-param", f"file={draft}"]
+        aseprite_io.run([*args, "--script", str(script)])
+        info = self.ok("anim_read")[0]
+        self.assertIn("body", [layer["name"] for layer in info["layers"]])
+        self.ok("anim_shift", base_sha256=info["sha256"], frames=[1], dx=1, dy=0)
+        self.assertEqual(self.ok("anim_pixels", layer="body", frame=1, rect=[1, 1, 2, 1])[0]["rows"], [".a"])
+        self.assertEqual(self.ok("anim_pixels", layer="gear", frame=1, rect=[4, 2, 2, 1])[0]["rows"], ["b."])
+
+        rename = self.root / "rename.lua"
+        rename.write_text("""
+local sprite = app.open(app.params.file)
+for _, group in ipairs(sprite.layers) do
+  if group.isGroup then group.layers[1].layers[1].name = "coat" end
+end
+sprite:saveAs(app.params.file)
+""")
+        aseprite_io.run([*args, "--script", str(rename)])
+        saved = draft.read_bytes()
+        sha = self.ok("anim_read")[0]["sha256"]
+        self.error("anim_shift", "E_ARGS", base_sha256=sha, frames=[1], dx=1, dy=0)
+        self.assertEqual(draft.read_bytes(), saved)
+        self.ok("anim_shift", layer="coat", base_sha256=sha, frames=[1], dx=1, dy=0)
+
     def test_copy_shift_timing(self):
         sha = self.ok("anim_read")[0]["sha256"]
         # The reference's dark pixel under the red one, into frame 2 one cell to the right.

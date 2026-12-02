@@ -259,7 +259,7 @@ def start(folder, spec):
     selected = target_frames(spec)
     if selected is not None:
         from .scope import baseline
-        baseline(folder)
+        baseline(folder, restore=True)
     write_json(folder / "run.json", {"version": 1, "startedAt": datetime.now(timezone.utc).isoformat()})
     aseprite = aseprite_io.check(folder)
     try:

@@ -320,21 +320,6 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const timingNote = timingAttached && scopedTimeChanges.length > 0
     ? `프레임 시간 조정: ${scopedTimeChanges.map(({ frame, time }) => `${frame}번 ${time}ms`).join(', ')}` : ''
   const reason = timingNote ? [manualReason.trimEnd(), timingNote].filter(Boolean).join('\n') : manualReason
-  const changeReason = (value: string): void => {
-    if (!timingNote) {
-      setManualReason(value)
-      return
-    }
-    const lines = value.split('\n')
-    const line = lines.lastIndexOf(timingNote)
-    if (line < 0) {
-      setTimingAttached(false)
-      setManualReason(value)
-      return
-    }
-    lines.splice(line, 1)
-    setManualReason(lines.join('\n'))
-  }
   const selectFrame = (frame: number, checked: boolean): void => {
     setSelected((frames) => checked ? [...frames, frame].sort((a, b) => a - b) : frames.filter((n) => n !== frame))
   }
@@ -459,7 +444,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
         <Button disabled={busy} onClick={() => retry('', conflict.suggestedTargetFrames)}>범위를 넓혀 다시 요청</Button>
       </div>}
       <label htmlFor={`retry-${job.spec.id}`} className="side-panel-title">{retryTool ? '고칠 점 (선택)' : '고칠 점'}</label>
-      <textarea id={`retry-${job.spec.id}`} ref={reasonInput} className="input" rows={3} value={reason} onChange={(e) => changeReason(e.target.value)} placeholder="예: 3~4프레임에서 검을 잡은 손이 바뀝니다." />
+      <textarea id={`retry-${job.spec.id}`} ref={reasonInput} className="input" rows={3} value={manualReason} onChange={(e) => setManualReason(e.target.value)} placeholder="예: 3~4프레임에서 검을 잡은 손이 바뀝니다." />
       {job.state === 'review' && <>
         <div className="animation-scope">
           <p className="caption">수정 대상 · {targetFrames ? `${targetFrames.length}개 (${targetFrames.join(', ')}번)` : `전체 ${job.spec.frameCount}개`}</p>
@@ -467,8 +452,11 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
         </div>
         {job.sharedShapes && <p className="caption animation-shared">{shared && shared.length > 0 && `${shared.join(', ')}번 컷에서도 같은 부위 모양을 씁니다.`}</p>}
         <div className={scopedTimeChanges.length ? '' : 'animation-slot-hidden'}>
-          <Button variant="text" onClick={() => setTimingAttached(true)}>바꾼 시간을 고칠 점에 넣기</Button>
+          <Button variant="text" onClick={() => setTimingAttached((attached) => !attached)}>
+            {timingAttached ? '첨부한 시간 빼기' : '바꾼 시간을 고칠 점에 넣기'}
+          </Button>
         </div>
+        <p className="caption animation-timing-note" role="status" aria-label="첨부한 프레임 시간">{timingNote}</p>
       </>}
       <div className="review-redo-actions"><Button keycapAfter="R" disabled={busy || (!retryTool && !reason.trim())} onClick={() => retry()}>
         {retryTool && !reason.trim() ? '현재 작업으로 재시도' : '다시 요청'}

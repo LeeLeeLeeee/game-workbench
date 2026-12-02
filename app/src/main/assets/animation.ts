@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { extname, isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { agentLiveness, type AgentRunView } from '../../shared/agents'
 import type { AnimationRequest, AnimationResult, AnimationReviewFacts, AnimationReviewReference, AnimationSpec, AnimationView } from '../../shared/animation'
@@ -731,26 +731,48 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
     try {
       const current = specAt(nextDir)
       const failedPartial = spec.targetFrames && isRecord(status) && status.state === 'failed'
-      const from = failedPartial ? resolveInside(oldDir, '.baseline', { mustExist: true }) : oldDir
-      const draft = assetFile(game, join(from, 'draft.aseprite'))
+      let owner = oldDir
+      let from = oldDir
+      let draft: string | null
+      let inheritedSha: string | undefined
       if (failedPartial) {
         const previous = animationStatus(join(oldDir, 'previous.json'))
-        if (!draft || !isRecord(previous) || hash(readFileSync(draft)) !== previous.asepriteSha256) {
-          throw new Error('부분 수정 전 보존 사본을 확인할 수 없습니다.')
+        from = join(oldDir, '.baseline')
+        const verified = (dir: string): string | null => {
+          if (!isRecord(previous) || typeof previous.asepriteSha256 !== 'string') return null
+          try {
+            if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return null
+            const file = assetFile(game, join(dir, 'draft.aseprite'))
+            if (!file || hash(readFileSync(file)) !== previous.asepriteSha256) return null
+            inheritedSha = previous.asepriteSha256
+            return file
+          } catch { return null }
         }
+        draft = verified(from)
+        if (!draft && isRecord(previous) && typeof previous.folder === 'string' && !isAbsolute(previous.folder)) {
+          const prior = resolve(game, previous.folder)
+          if (prior !== oldDir && dirname(prior) === dirname(oldDir)) {
+            draft = verified(prior)
+            if (draft) owner = from = prior
+          }
+        }
+      } else {
+        draft = assetFile(game, join(oldDir, 'draft.aseprite'))
       }
       const compatible = current.source.sha256 === spec.source.sha256 && current.source.layout === spec.source.layout &&
         current.source.paletteSha256 === spec.source.paletteSha256
       if (targetFrames && (!draft || !compatible)) throw new Error('부분 수정에 이어 쓸 작업본이 없습니다. 전체 동작을 다시 요청해 주세요.')
       if (draft && compatible) {
+        const sha256 = inheritedSha ?? hash(readFileSync(draft))
         copyFileSync(draft, join(nextDir, 'draft.aseprite'), constants.COPYFILE_EXCL)
-        writeJsonAtomic(join(nextDir, 'previous.json'), { folder: relative(game, oldDir), asepriteSha256: hash(readFileSync(join(nextDir, 'draft.aseprite'))) })
-        inheritWork(game, oldDir, from, nextDir, spec.frameCount)
+        if (hash(readFileSync(join(nextDir, 'draft.aseprite'))) !== sha256) throw new Error('복사 중 작업본이 바뀌었습니다. 다시 요청하세요.')
+        writeJsonAtomic(join(nextDir, 'previous.json'), { folder: relative(game, owner), asepriteSha256: sha256 })
+        inheritWork(game, owner, from, nextDir, spec.frameCount)
         if (targetFrames) saveBaseline(nextDir)
       }
       if (!hasCorrection && conflict) {
         writeFileSync(join(nextDir, 'request.md'), `\n범위 충돌에서 이어 온 요청입니다. 수정 범위는 ${selected?.join(', ')}번이며, 수정 전 보존 사본에서 시작합니다.\n`, { flag: 'a' })
-      } else if (!hasCorrection) {
+      } else if (!hasCorrection && draft) {
         writeFileSync(join(nextDir, 'request.md'), '\nAseprite 오류로 멈춘 작업입니다. 현재 작업 파일이 있으면 그대로 사용해 재시도하세요.\n', { flag: 'a' })
       }
       writeJsonAtomic(join(oldDir, 'superseded.json'), { id: next.id })
