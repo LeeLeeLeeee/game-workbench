@@ -1,3 +1,5 @@
+import type { AnimationPose, PoseEditorDraft, PosePoint, WeaponTips } from './animationPose'
+import type { PathPlacement, PathPoint, PathRef, TimedPath } from './paths'
 import type { AutoRun } from './agents'
 import type { SpriteSheet } from './contracts/assets'
 import type { BodyKind } from './maker/skeleton3d'
@@ -102,8 +104,40 @@ export interface AnimationMarkupRef { frame: number; id: string; revision: numbe
 export interface AnimationAttachments {
   /** Saved revisions in the source request (create) or the request being retried. */
   markup?: AnimationMarkupRef[]
-  userPoses?: Record<string, unknown>
-  path?: Record<string, unknown>
+  userPoses?: PoseEditorDraft
+  path?: AnimationPathEdit
+}
+
+export interface AnimationPathEdit {
+  ref: PathRef
+  sha256: string
+  startFrame: number
+  endFrame: number
+  placement: PathPlacement
+  rescale?: boolean
+  times?: Record<number, number>
+}
+
+export interface AnimationPathAttachment {
+  version: 1
+  path: TimedPath
+  sha256: string
+  startFrame: number
+  endFrame: number
+  placement: PathPlacement
+  left: boolean
+  anchor: PathPoint
+  durationMs: number
+  intervals: number[]
+  points: PathPoint[]
+  samples: (PathPoint & { frame: number; tMs: number; dx: number; dy: number })[]
+  weaponTips: WeaponTips
+  rigSha256?: string
+}
+
+export interface AnimationPoseOverlay {
+  joints: Record<number, [PosePoint, PosePoint][]>
+  tips: Record<number, WeaponTips>
 }
 
 export interface AnimationCreateRequest extends AnimationRequest { attachments?: AnimationAttachments }
@@ -111,7 +145,7 @@ export interface AnimationRetryOptions { targetFrames?: number[]; attachments?: 
 
 export interface AnimationAttachmentFiles {
   markup?: AnimationMarkupRef[]
-  userPoses?: { sha256: string }
+  userPoses?: { sha256: string; rigSha256: string }
   path?: { sha256: string }
 }
 
@@ -153,6 +187,12 @@ export interface AnimationView {
   state: 'requested' | 'working' | 'review' | 'failed' | 'published'
   toolFailure?: true
   scopeFailure?: { affectedFrames: number[]; suggestedTargetFrames: number[] }
+  poseDraft?: PoseEditorDraft
+  initialPoses?: Record<number, AnimationPose>
+  poseDurations?: number[]
+  poseConflict?: { frames: number[]; reason: string }
+  path?: AnimationPathAttachment
+  poseOverlay?: AnimationPoseOverlay
   sharedShapes?: number[][]
   /** An agent is making it now, by 할 일's rule: the app's run is going, or the agent's own working status is fresh. */
   running: boolean

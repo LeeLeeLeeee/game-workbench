@@ -1,36 +1,22 @@
 import { spawn } from 'node:child_process'
 import { relative, join } from 'node:path'
-import { app, ipcMain, type WebContents } from 'electron'
+import { app, ipcMain, type Event, type WebContents, type WebContentsDidStartNavigationEventParams } from 'electron'
 import { PNG } from 'pngjs'
 import { IPC, type InvokeArgs, type InvokeMethod, type InvokeResult } from '../../shared/ipc'
 import type { PoseRig, PosePoint, PoseSession, WeaponTips } from '../../shared/animationPose'
 import { getGame } from '../config'
-import { toolEnv } from '../agents/executable'
-import { sha256, writeJsonAtomic } from '../infra/jsonStore'
+import { findPosePython, toolEnv } from '../agents/executable'
+import { writeJsonAtomic } from '../infra/jsonStore'
 import { makeDir } from '../maker/store'
 import { isRecord } from '../workbench'
-import { registeredDirectory, registeredDirectoryForWrite } from './registeredDirectory'
-import { CHARACTER_RIG, registrationBytes, registrationPath, rigPartNames } from './registrationOutput'
+import { registeredDirectoryForWrite } from './registeredDirectory'
+import { registrationBytes, registrationPath } from './registrationOutput'
 import { pendingRegistration } from './registrationState'
 import { withRegistrationLock } from './registrationTransaction'
+import { readRegisteredPoseRig } from './animationAttachments'
 import { PoseWorker } from './poseWorker'
 
 const TIP_FILE = 'weapon-tips.json'
-
-export function readRegisteredPoseRig(game: string, asset: string) {
-  const folder = relative(game, registeredDirectory(game, asset))
-  const rigFile = registrationBytes(game, `${folder}/${CHARACTER_RIG}`)
-  if (!rigFile) return null
-  const rig: unknown = JSON.parse(rigFile.toString('utf8'))
-  const parts = rigPartNames(rig).sort().map((name) => {
-    const path = `${folder}/06-parts/parts/${name}.json`
-    const bytes = registrationBytes(game, path)
-    if (!bytes) throw new Error(`등록된 리그의 부위 파일이 없습니다. ${path}`)
-    return { name, bytes }
-  })
-  const hash = sha256(JSON.stringify([sha256(rigFile), parts.map(({ name, bytes }) => [name, sha256(bytes)])]))
-  return { folder, hash, rig, parts: Object.fromEntries(parts.map(({ name, bytes }) => [name, JSON.parse(bytes.toString('utf8')) as unknown])) }
-}
 
 const point = (at: unknown): at is PosePoint =>
   Array.isArray(at) && at.length === 2 && at.every((n) => typeof n === 'number' && Number.isInteger(n))
@@ -89,24 +75,32 @@ export function registerAnimationPoseIpc(repo: string): (gameId: string | null) 
     const snapshot = readRegisteredPoseRig(game, asset)
     if (!snapshot) return null
     const key = sender.id
+    const onNavigation = (event: Event<WebContentsDidStartNavigationEventParams>): void => {
+      if (event.isMainFrame && !event.isSameDocument) dispose()
+    }
     const dispose = (): void => {
       if (sessions.get(key) !== session) return
       sessions.delete(key)
       sender.off('destroyed', dispose)
       sender.off('render-process-gone', dispose)
+      sender.off('did-start-navigation', onNavigation)
       session.worker?.close()
     }
     const session: Session = { id, gameId, game, asset, folder: snapshot.folder, hash: snapshot.hash, tips: {}, dispose }
     sessions.set(key, session)
     sender.once('destroyed', dispose)
     sender.once('render-process-gone', dispose)
+    sender.on('did-start-navigation', onNavigation)
     try {
       const env = await toolEnv()
       if (sessions.get(key) !== session) return null
-      const worker = new PoseWorker(() => spawn('python3', ['-u', script], { cwd: repo, env }),
+      const python = await findPosePython(env, repo)
+      if (sessions.get(key) !== session) return null
+      const worker = new PoseWorker(() => spawn(python, ['-u', script], { cwd: repo, env }),
         { sha: snapshot.hash, rig: snapshot.rig, parts: snapshot.parts })
       session.worker = worker
       const rig = await worker.open()
+      if (sessions.get(key) !== session) return null
       if (rig.canvas[0] !== canvas[0] || rig.canvas[1] !== canvas[1]) {
         throw new Error('선택한 기준 프레임과 등록 부위의 그림 크기가 다릅니다.')
       }

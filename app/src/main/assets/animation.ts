@@ -5,8 +5,10 @@ import { tmpdir } from 'node:os'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { agentLiveness, type AgentRunView } from '../../shared/agents'
-import type { AnimationAttachmentFiles, AnimationCreateRequest, AnimationMarkupRef,
+import type { AnimationAttachmentFiles, AnimationAttachments, AnimationCreateRequest, AnimationMarkupRef, AnimationPathAttachment,
   AnimationResult, AnimationRetryOptions, AnimationReviewFacts, AnimationReviewReference, AnimationSpec, AnimationView } from '../../shared/animation'
+import type { AnimationPose, PoseEditorDraft } from '../../shared/animationPose'
+import { pathInput, pathOnSheet, poseInput, poseRigHash, poseSource, readRegisteredPoseRig, registeredTips, savedAttachment, type SavedPoses } from './animationAttachments'
 import { isRecord, writeJsonAtomic } from '../workbench'
 import { makeDir } from '../maker/store'
 import { ANIMATE_COMMANDS, type AgentLaunch, type McpLaunch } from '../agents/launch'
@@ -26,6 +28,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const failure = (error: unknown): AnimationResult => ({ ok: false, message: error instanceof Error ? error.message : String(error) })
 const attachmentJson = { userPoses: 'user-poses.json', path: 'path.json' } as const
 const attachmentKinds = ['userPoses', 'path'] as const
+const digest = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v)
 
 function safe(game: string, path: string): string {
   let parent = path
@@ -104,7 +107,7 @@ function validMarkup(refs: unknown, count: number): refs is AnimationMarkupRef[]
 function validAttachmentFiles(files: unknown, count: number): files is AnimationAttachmentFiles {
   return isRecord(files) && (files.markup === undefined || validMarkup(files.markup, count)) && attachmentKinds.every((kind) => {
     const file = files[kind]
-    return file === undefined || (isRecord(file) && typeof file.sha256 === 'string' && /^[a-f0-9]{64}$/.test(file.sha256))
+    return file === undefined || (isRecord(file) && digest(file.sha256) && (kind !== 'userPoses' || digest(file.rigSha256)))
   })
 }
 
@@ -120,11 +123,47 @@ function copyAttachment(from: string, to: string, name: string): void {
   } })
 }
 
-function saveAttachments(dir: string, source: string | undefined, inherited: AnimationAttachmentFiles | undefined,
-  input: unknown, count: number): AnimationAttachmentFiles | undefined {
-  if (input !== undefined && !isRecord(input)) throw new Error('동작 요청 첨부를 확인해 주세요.')
+function appliedPosePlan(dir: string, count: number): { sha256: string; poses: Record<number, AnimationPose>; durations: (number | undefined)[] } | undefined {
+  const file = join(dir, 'rig-plan.json')
+  const record = animationStatus(join(dir, 'import.json'))
+  if (!isRecord(record) || !isRecord(record.rig) || !existsSync(file)) return
+  const bytes = readFileSync(file)
+  const sha256 = hash(bytes)
+  if (record.rig.planSha256 !== sha256) return
+  const plan: unknown = JSON.parse(bytes.toString('utf8'))
+  if (!isRecord(plan) || !Array.isArray(plan.poses) || plan.poses.length !== count) return
+  const poses: Record<number, AnimationPose> = {}
+  const durations = Array<number | undefined>(count)
+  for (const value of plan.poses as unknown[]) {
+    if (!isRecord(value) || !validNumber(value.frame, 1, count) || poses[value.frame]) return
+    const { frame, ms, ...pose } = value
+    poses[frame] = pose
+    durations[frame - 1] = validNumber(ms, 20, 60000) ? ms : undefined
+  }
+  return { sha256, poses, durations }
+}
+
+function poseMap(saved: SavedPoses): PoseEditorDraft {
+  return { sha256: saved.rigSha256, canvas: saved.canvas, tips: saved.weaponTips,
+    poses: Object.fromEntries(saved.poses.map(({ frame, ...pose }) => [frame, pose])) }
+}
+
+function verifyPoseContext(poses: SavedPoses, sha: string, spec: AnimationSpec): void {
+  const source = poseSource(spec)
+  if (poses.rigSha256 !== sha || poses.canvas[0] !== spec.frameWidth || poses.canvas[1] !== spec.frameHeight ||
+      poses.source.motion !== source.motion || poses.source.frame !== source.frame || poses.source.sha256 !== source.sha256 ||
+      poses.source.job !== source.job || poses.poses.some(({ frame }) => !validNumber(frame, 1, spec.frameCount))) {
+    throw new Error('기준 프레임이나 등록 부위가 바뀌었습니다. 자세 편집에서 고정 컷을 다시 확인해 주세요.')
+  }
+}
+
+function saveAttachments(game: string, dir: string, spec: AnimationSpec, source: string | undefined, parent: AnimationSpec | null,
+  input: AnimationAttachments | undefined, reference: PNG): AnimationAttachmentFiles | undefined {
+  if (input !== undefined && !isRecord(input as unknown)) throw new Error('동작 요청 첨부를 확인해 주세요.')
+  if (input?.userPoses === null || input?.path === null) throw new Error('동작 요청 첨부를 확인해 주세요.')
   const markup = input?.markup
-  if (markup !== undefined && !validMarkup(markup, count)) throw new Error('동작 요청 첨부를 확인해 주세요.')
+  const inherited = parent?.attachments
+  if (markup !== undefined && !validMarkup(markup, spec.frameCount)) throw new Error('동작 요청 첨부를 확인해 주세요.')
   const files = { ...inherited }
   if (markup?.length) {
     const frames = new Set(markup.map((ref) => ref.frame))
@@ -134,19 +173,68 @@ function saveAttachments(dir: string, source: string | undefined, inherited: Ani
     if (!source) throw new Error('표시를 가져올 동작 요청을 확인해 주세요.')
     copyAttachment(source, dir, markupPath(ref))
   }
-  for (const kind of attachmentKinds) {
-    const snapshot = input?.[kind]
-    const name = attachmentJson[kind]
-    if (snapshot !== undefined) {
-      if (!isRecord(snapshot)) throw new Error('동작 요청 첨부를 확인해 주세요.')
-      const path = join(dir, name)
-      writeJsonAtomic(path, snapshot)
-      files[kind] = { sha256: hash(readFileSync(path)) }
-    } else if (source && files[kind]) {
-      copyAttachment(source, dir, name)
+  const rig = input?.userPoses || input?.path || inherited?.userPoses ? readRegisteredPoseRig(game, spec.asset) : null
+  const tips = rig ? registeredTips(game, rig) : {}
+  if (input?.userPoses !== undefined) {
+    if (!rig) throw new Error('자세를 고정할 등록 부위가 없습니다.')
+    const poses = poseInput(input.userPoses, spec, rig, tips)
+    if (spec.targetFrames) {
+      const priorPoses = source && inherited?.userPoses
+        ? savedAttachment<SavedPoses>(source, attachmentJson.userPoses, inherited.userPoses.sha256) : undefined
+      const before = priorPoses ? poseMap(priorPoses).poses : {}
+      const after = poseMap(poses).poses
+      for (let frame = 1; frame <= spec.frameCount; frame++) {
+        if (!spec.targetFrames.includes(frame) && JSON.stringify(before[frame]) !== JSON.stringify(after[frame]))
+          throw new Error(frame + '번 고정 자세는 수정 범위에 포함한 뒤 바꿔 주세요.')
+      }
+      if (priorPoses) verifyPoseContext(priorPoses, rig.hash, spec)
     }
+    delete files.userPoses
+    if (poses.poses.length) {
+      const file = join(dir, attachmentJson.userPoses)
+      writeJsonAtomic(file, poses)
+      files.userPoses = { sha256: hash(readFileSync(file)), rigSha256: poses.rigSha256 }
+    }
+  } else if (parent && inherited?.userPoses && source) {
+    if (inherited.userPoses.rigSha256 !== rig?.hash || JSON.stringify(poseSource(parent)) !== JSON.stringify(poseSource(spec)))
+      throw new Error('기준 프레임이나 등록 부위가 바뀌었습니다. 자세 편집에서 고정 컷을 다시 확인해 주세요.')
+    copyAttachment(source, dir, attachmentJson.userPoses)
+  }
+  if (input?.path !== undefined) {
+    const priorPath = source && inherited?.path
+      ? savedAttachment<AnimationPathAttachment>(source, attachmentJson.path, inherited.path.sha256) : undefined
+    const approved = parent && source ? matchingOutput(source, parent) : null
+    const plan = source && parent ? appliedPosePlan(source, spec.frameCount) : undefined
+    const durations = approved?.durations ?? Array.from({ length: spec.frameCount }, (_, i) => plan?.durations[i] ?? spec.durationMs)
+    const path = pathInput(game, spec, input.path, durations, reference, approved?.png ?? null, tips, rig?.hash, priorPath)
+    const file = join(dir, attachmentJson.path)
+    writeJsonAtomic(file, path)
+    files.path = { sha256: hash(readFileSync(file)) }
+  } else if (inherited?.path && source) {
+    copyAttachment(source, dir, attachmentJson.path)
   }
   return Object.keys(files).length > 0 ? files : undefined
+}
+
+function matchingOutput(dir: string, spec: AnimationSpec): { png: PNG; durations: number[] } | null {
+  try {
+    const result = json(join(dir, 'result.json'))
+    const bytes = readFileSync(join(dir, 'sheet.png'))
+    if (!isRecord(result) || result.requestSha256 !== hash(readFileSync(join(dir, 'request.json'))) ||
+        result.pngSha256 !== hash(bytes) || result.asepriteSha256 !== hash(readFileSync(join(dir, 'draft.aseprite'))) ||
+        !Array.isArray(result.durations) || result.durations.length !== spec.frameCount ||
+        !result.durations.every((ms: unknown) => validNumber(ms, 20, 60000))) return null
+    const png = PNG.sync.read(bytes)
+    return png.width === spec.frameWidth * spec.frameCount && png.height === spec.frameHeight ? { png, durations: result.durations } : null
+  } catch { return null }
+}
+
+function poseConflict(status: unknown, spec: AnimationSpec): AnimationView['poseConflict'] {
+  if (!spec.attachments?.userPoses || !isRecord(status) || status.state !== 'failed' ||
+      status.cause !== 'pose-conflict' || !isRecord(status.poseConflict)) return
+  const { frames, reason } = status.poseConflict
+  if (validTargetFrames(frames, spec.frameCount) && frames.length >= 2 && typeof reason === 'string' && reason.trim())
+    return { frames, reason }
 }
 
 function scopeFailure(status: unknown, spec: AnimationSpec): AnimationView['scopeFailure'] {
@@ -214,6 +302,16 @@ function prompt(s: AnimationSpec, dir: string): string {
     ? `부분 수정 컷 ${s.targetFrames.join(', ')}번. draft.aseprite를 이어서 쓰고 .baseline/은 보존합니다.
 픽셀·시간 손질은 선택한 컷에만 합니다. PNG의 후보는 import --only ${s.targetFrames.join(' ')} --out chosen으로 만들고 patch-frames로 적용합니다. 리그와 hold도 같은 방식으로 선택한 컷만 적용합니다. 공유 모양의 변경이 범위 밖에 닿으면 앱에서 범위 확인을 기다립니다. 적용한 뒤 전체 동작을 재생하고 look frames와 review를 실행하세요.`
     : `draft.aseprite가 이미 있으면 이전 손질을 이어받은 수정 요청입니다. 설명 끝의 "다시 요청:"이 자세·동작 흐름을 바꾸면(팔·다리 위치, 서 있는 자세) 그림을 새로 받고 import --restart로 새 작업본을 만드세요. 색·몇 칸 수준이면 작업본만 고칩니다. parts-rig/가 함께 왔으면 부위 리그로 만든 작업본입니다: 자세는 poses.json을, 모양은 parts-rig의 모양 파일을 고쳐 rigbuild를 다시 돌립니다.`
+  const sections: string[] = []
+  if (s.attachments?.userPoses) {
+    const { poses } = json(join(dir, attachmentJson.userPoses)) as SavedPoses
+    sections.push(`고정 자세 ${poses.length}컷 (${poses.map((p) => p.frame).join(', ')}번). user-poses.json에서 고정 자세를 poses.json으로 복사하고 나머지 컷을 채웁니다. 고정 컷은 rigplan·rigbuild를 거쳐 만들고, 바뀌거나 충돌하면 앱에서 확인할 수 있게 멈춥니다.`)
+    for (const { frame, note } of poses) if (note) sections.push(`${frame}번 사용자가 쓴 자세 설명:\n${note.split('\n').map((line) => '> ' + line).join('\n')}`)
+  }
+  if (s.attachments?.path) {
+    sections.push('path.json에 붙인 경로의 판과 뜻, 시작·끝 컷이 있습니다. samples의 점을 참고하고 intervals에 적힌 컷 간격을 유지하세요.')
+  }
+  const attachmentGuide = sections.length ? '\n## 첨부\n' + sections.join('\n\n') + '\n' : ''
   return `# ${s.asset} · ${s.motion} 애니메이션
 
 tools/animate/RUNBOOK.md를 읽고 그 순서대로 진행하세요. 다른 문서는 RUNBOOK이 가리킬 때만 봅니다.
@@ -231,7 +329,7 @@ tools/animate/RUNBOOK.md를 읽고 그 순서대로 진행하세요. 다른 문�
 ## 시작
 tools/agent/run python3 tools/animate/clip.py start ${d}
 ${continuation}
-`
+${attachmentGuide}`
 }
 
 export function createAnimation(game: string, asset: string, input: AnimationCreateRequest,
@@ -269,8 +367,6 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
       mkdirSync(dir, { recursive: true })
       const sourceId = parent?.id ?? request.sourceJob
       const sourceDir = sourceId && directory(game, asset, sourceId)
-      const files = saveAttachments(dir, sourceDir, parent?.attachments, attachments, spec.frameCount)
-      if (files) spec.attachments = files
       const rigBytes = registrationBytes(game, `${registered}/${CHARACTER_RIG}`)
       spec.rig = rigBytes !== null
       spec.body = null
@@ -290,6 +386,8 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
       const reference = new PNG({ width: sheet.frameWidth, height: sheet.frameHeight })
       PNG.bitblt(PNG.sync.read(info.bytes), reference, request.sourceFrame * sheet.frameWidth, 0, sheet.frameWidth, sheet.frameHeight, 0, 0)
       writeFileSync(join(dir, 'reference.png'), PNG.sync.write(reference))
+      const files = saveAttachments(game, dir, spec, sourceDir, parent, attachments, reference)
+      if (files) spec.attachments = files
       writeJsonAtomic(join(dir, 'request.json'), spec)
       writeFileSync(join(dir, 'request.md'), prompt(spec, dir))
       return { ok: true, id }
@@ -347,7 +445,7 @@ function planStyle(dir: string): string | null {
   }
 }
 
-function output(game: string, dir: string, s: AnimationSpec): { sheet: AnimationView['sheet']; durations: number[]; checks: string[]; review: string; facts: Facts } {
+function output(game: string, dir: string, s: AnimationSpec): Pick<AnimationView, 'sheet' | 'path' | 'durations' | 'checks' | 'review'> & { facts: Facts } {
   const result = json(join(dir, 'result.json'))
   const pngFile = assetFile(game, join(dir, 'sheet.png'))
   const aseFile = assetFile(game, join(dir, 'draft.aseprite'))
@@ -355,6 +453,30 @@ function output(game: string, dir: string, s: AnimationSpec): { sheet: Animation
       result.pngSha256 !== hash(readFileSync(pngFile)) || result.asepriteSha256 !== hash(readFileSync(aseFile)) ||
       typeof result.review !== 'string' || !result.review.trim() || !Array.isArray(result.durations) ||
       result.durations.length !== s.frameCount || !result.durations.every((ms: unknown) => validNumber(ms, 20, 60000))) throw new Error('결과가 바뀌었거나 검토 기록이 없습니다. review 명령으로 다시 내보내고 검사해 주세요.')
+  const durations = result.durations
+  const extraChecks: string[] = []
+  if (s.attachments?.userPoses) {
+    const entry = s.attachments.userPoses
+    const poses = savedAttachment<SavedPoses>(dir, attachmentJson.userPoses, entry.sha256)
+    const root = join(dir, 'rig')
+    const rig = readFileSync(join(root, 'rig.json'))
+    const parts = rigPartNames(JSON.parse(rig.toString('utf8'))).sort()
+      .map((name) => ({ name, bytes: readFileSync(join(root, 'parts', name + '.json')) }))
+    if (poseRigHash(rig, parts) !== entry.rigSha256) throw new Error('고정 자세를 검사한 등록 부위 사본이 바뀌었습니다.')
+    verifyPoseContext(poses, entry.rigSha256, s)
+    const plan = appliedPosePlan(dir, s.frameCount)
+    if (!plan || !isRecord(result.fixedPoses) || result.fixedPoses.sha256 !== entry.sha256 || result.fixedPoses.planSha256 !== plan.sha256)
+      throw new Error('고정 자세와 적용한 제작 계획을 review 명령으로 다시 검사해 주세요.')
+    extraChecks.push('고정 컷 부위 재조립')
+  }
+  let savedPath: AnimationPathAttachment | undefined
+  if (s.attachments?.path) {
+    savedPath = savedAttachment<AnimationPathAttachment>(dir, attachmentJson.path, s.attachments.path.sha256)
+    const start = savedPath.startFrame - 1
+    if (savedPath.intervals.some((ms, i) => ms !== durations[start + i]))
+      throw new Error('경로를 붙인 컷의 간격이 바뀌었습니다. 앱에서 경로를 다시 맞춰 주세요.')
+    extraChecks.push('경로를 붙인 컷 간격')
+  }
   const bytes = readFileSync(pngFile)
   const png = PNG.sync.read(bytes)
   if (png.width !== s.frameWidth * s.frameCount || png.height !== s.frameHeight) throw new Error('결과 캔버스·프레임 수가 요청과 다릅니다.')
@@ -379,7 +501,8 @@ function output(game: string, dir: string, s: AnimationSpec): { sheet: Animation
   if (unique.size < 2) throw new Error('모든 프레임이 같습니다. 실제 동작을 만들어 주세요.')
   return { sheet: { image: `data:image/png;base64,${bytes.toString('base64')}`, sheetWidth: png.width, sheetHeight: png.height,
     frameWidth: s.frameWidth, frameHeight: s.frameHeight, frameCount: s.frameCount },
-  durations: result.durations as number[], checks: ['캔버스·프레임 수', '팔레트·투명도', '빈 그림·동일 프레임', 'Aseprite 내보내기 기록'], review: result.review,
+  path: savedPath && pathOnSheet(savedPath, png, s.frameWidth),
+  durations: result.durations as number[], checks: ['캔버스·프레임 수', '팔레트·투명도', '빈 그림·동일 프레임', 'Aseprite 내보내기 기록', ...extraChecks], review: result.review,
   facts: reviewFacts(result, s.targetFrames) }
 }
 
@@ -407,11 +530,13 @@ export function animationRunLaunch(game: string, asset: string, id: string, repo
   if (spec.asset !== asset || spec.id !== id) throw new Error('요청 소유자가 다릅니다.')
   if (existsSync(join(dir, 'published.json'))) throw new Error('이미 등록한 동작입니다.')
   if (existsSync(join(dir, 'superseded.json'))) throw new Error('새 수정 요청으로 대체했습니다. 최신 요청을 실행하세요.')
-  if (scopeFailure(animationStatus(join(dir, 'status.json')), spec)) throw new Error('앱에서 수정 범위를 확인해 다시 요청하세요.')
+  const status = animationStatus(join(dir, 'status.json'))
+  if (poseConflict(status, spec)) throw new Error('앱에서 충돌한 고정 컷의 자세를 다시 확인해 주세요.')
+  if (scopeFailure(status, spec)) throw new Error('앱에서 수정 범위를 확인해 다시 요청하세요.')
   return animationLaunch(game, repo, dir)
 }
 
-type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | 'message' | 'stale' | 'sheet' | 'durations' | 'checks' | 'review'> & { facts: Facts }
+type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | 'message' | 'stale' | 'sheet' | 'path' | 'durations' | 'checks' | 'review'> & { facts: Facts }
 
 /** One request's state from its own files; `source` reads the asset's current motion once per listing. */
 function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView | null, source: (motion: string) => Source | null): JobState {
@@ -441,7 +566,7 @@ function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView
   }
   if (job.state === 'review') {
     try {
-      ;({ sheet: job.sheet, durations: job.durations, checks: job.checks, review: job.review, facts: job.facts } = output(game, dir, s))
+      ;({ sheet: job.sheet, path: job.path, durations: job.durations, checks: job.checks, review: job.review, facts: job.facts } = output(game, dir, s))
       job.message = job.facts.verdict === 'draft'
         ? `초안입니다. 남은 문제 ${job.facts.open.length}개를 보고 다시 요청하거나, 이대로 쓸 만하면 등록하세요.`
         : '재생·프레임 정지로 동작을 확인한 뒤 등록하세요.'
@@ -507,7 +632,24 @@ function animationView(game: string, asset: string, repo: string, id: string, ru
   // 할 일 (todo.ts animations): a run that ended, or 20 minutes without an update, means nobody is working on it.
   const running = run?.state === 'running' || (!job.stale && job.state === 'working' && run === null && !job.message.startsWith('20분'))
   const { facts, ...rest } = job
+  const attachmentView: Partial<AnimationView> = {}
+  try {
+    if (s.attachments?.userPoses) attachmentView.poseDraft = poseMap(savedAttachment<SavedPoses>(dir, attachmentJson.userPoses, s.attachments.userPoses.sha256))
+    if (!job.path && s.attachments?.path) attachmentView.path = savedAttachment<AnimationPathAttachment>(dir, attachmentJson.path, s.attachments.path.sha256)
+    if (s.rig && (job.state === 'review' || job.state === 'failed')) {
+      const baseline = job.state === 'failed' && s.targetFrames ? preservedDraft(game, dir) : null
+      const plan = appliedPosePlan(baseline?.from ?? dir, s.frameCount)
+      attachmentView.initialPoses = plan?.poses
+      attachmentView.poseDurations = plan?.durations.map((ms) => ms ?? s.durationMs)
+    }
+    if (job.state === 'review') {
+      const result = animationStatus(join(dir, 'result.json'))
+      if (isRecord(result) && isRecord(result.poseOverlay) && isRecord(result.poseOverlay.joints) && isRecord(result.poseOverlay.tips))
+        attachmentView.poseOverlay = result.poseOverlay as unknown as AnimationView['poseOverlay']
+    }
+  } catch { /* A damaged attachment must not hide the request or the status message. */ }
   return { spec: s, dir: relative(game, dir), ...rest, facts: { ...facts, styleLine: s.style ? null : planStyle(dir) }, attempt, running, label, reference,
+    ...attachmentView, poseConflict: poseConflict(animationStatus(join(dir, 'status.json')), s),
     sharedShapes: job.state === 'review' ? sharedShapes(dir, s) : undefined,
     canPublish: job.state === 'review' && !job.stale,
     commands: { ...manualCommands(launch), prompt: readFileSync(join(dir, 'request.md'), 'utf8') } }
@@ -775,10 +917,13 @@ function inheritWork(game: string, oldDir: string, from: string, nextDir: string
   }
 }
 
-function saveBaseline(dir: string): void {
+function saveBaseline(dir: string, source: string): void {
   const destination = join(dir, '.baseline')
   mkdirSync(destination)
-  inheritAttachments(dir, destination)
+  if (existsSync(join(dir, '.markup'))) copyAttachment(dir, destination, '.markup')
+  for (const name of Object.values(attachmentJson)) {
+    if (existsSync(join(source, name))) copyAttachment(source, destination, name)
+  }
   for (const name of ['draft.aseprite', 'import.json', 'rig-plan.json', 'parts-rig']) {
     const file = join(dir, name)
     if (existsSync(file)) cpSync(file, join(destination, name), { recursive: true })
@@ -857,7 +1002,8 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
     }
     if (!hasCorrection && conflict && (!requestedFrames || requestedFrames.length !== conflict.suggestedTargetFrames.length ||
         !requestedFrames.every((n) => conflict.suggestedTargetFrames.includes(n)))) throw new Error('넓힐 수정 범위를 확인해 주세요.')
-    const selected = hasCorrection ? requestedFrames : conflict?.suggestedTargetFrames ?? spec.targetFrames
+    const selected = hasCorrection ? requestedFrames ?? (attachments?.userPoses || attachments?.path ? spec.targetFrames : undefined)
+      : conflict?.suggestedTargetFrames ?? spec.targetFrames
     const targetFrames = selected && selected.length < spec.frameCount ? [...selected].sort((a, b) => a - b) : undefined
     const brief = hasReason ? `${spec.brief}\n\n다시 요청: ${reason}` : spec.brief
     const next = createAnimation(game, asset, { ...spec, brief, attachments }, { parent: spec, targetFrames })
@@ -887,7 +1033,7 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
           mkdirSync(baseline)
           copyVerifiedDraft(saved.draft, join(baseline, 'draft.aseprite'), saved.sha)
           inheritWork(game, saved.owner, saved.from, nextDir, spec.frameCount, baseline, saved.prior)
-        } else if (targetFrames) saveBaseline(nextDir)
+        } else if (targetFrames) saveBaseline(nextDir, restart?.from ?? oldDir)
       }
       if (!hasCorrection && conflict) {
         writeFileSync(join(nextDir, 'request.md'), `\n범위 충돌에서 이어 온 요청입니다. 수정 범위는 ${selected?.join(', ')}번이며, 수정 전 보존 사본에서 시작합니다.\n`, { flag: 'a' })

@@ -14,6 +14,8 @@ interface EditorProps {
   canvas: PosePoint
   frames: number[]
   durationMs: number
+  durations?: number[]
+  initialFrame?: number
   draft: PoseEditorDraft | null
   initialPoses?: Record<number, AnimationPose>
   onDraft: (draft: PoseEditorDraft) => void
@@ -76,10 +78,10 @@ function point(event: PointerEvent<SVGSVGElement>): PosePoint {
   return [Math.max(0, Math.min(width, p.x)), Math.max(0, Math.min(height, p.y))]
 }
 
-function PoseCuts({ session, frames, durationMs, draft, initialPoses, onDraft }: EditorProps & { session: PoseSession }) {
+function PoseCuts({ session, frames, durationMs, durations, initialFrame, draft, initialPoses, onDraft }: EditorProps & { session: PoseSession }) {
   const { rig } = session
   const [width, height] = rig.canvas
-  const [frame, setFrame] = useState(frames[0])
+  const [frame, setFrame] = useState(initialFrame && frames.includes(initialFrame) ? initialFrame : frames[0])
   const [edits, setEdits] = useState<Record<number, AnimationPose>>({})
   const rigChanged = draft && draft.sha256 !== session.sha256 && Object.keys(draft.poses).length > 0
   const fixed = draft?.sha256 === session.sha256 ? draft.poses : {}
@@ -156,7 +158,7 @@ function PoseCuts({ session, frames, durationMs, draft, initialPoses, onDraft }:
     return [{ slot, at: location }]
   })
   const visibleTips = isCurrent && preview ? Object.entries(preview.tips).map(([slot, at]) => ({ slot, at })) : liveTips
-  const canMoveWrist = handles.some(({ kind, label }) => kind === 'ik' && label.endsWith('손목'))
+  const canMoveWrist = handles.some(({ kind, name }) => kind === 'ik' && chainLabel(name).endsWith('손목'))
   const canTurnWeapon = handles.some(({ kind, name }) => kind === 'rot' && rig.weapons.some(({ bone }) => bone === name))
   const setPose = (next: AnimationPose) => setEdits((old) => ({ ...old, [frame]: next }))
 
@@ -258,7 +260,7 @@ function PoseCuts({ session, frames, durationMs, draft, initialPoses, onDraft }:
               </g>)}
           </svg>
         </div>
-        <p className="caption">{(frame - 1) * durationMs}ms · {locked ? '고정한 자세' : error ? '미리보기 중단' : isCurrent ? '현재 자세' : '미리보기 갱신 중'}</p>
+        <p className="caption">{durations ? durations.slice(0, frame - 1).reduce((a, b) => a + b, 0) : (frame - 1) * durationMs}ms · {locked ? '고정한 자세' : error ? '미리보기 중단' : isCurrent ? '현재 자세' : '미리보기 갱신 중'}</p>
       </div>
       <div className="pose-tools">
         <label>움직일 부위
@@ -304,6 +306,7 @@ function PoseCuts({ session, frames, durationMs, draft, initialPoses, onDraft }:
       </p>)}
     </div>
     <footer>
+      <span className="caption">핵심 자세는 2–3컷을 권합니다.</span>
       {locked ? <Button disabled={savingTip} onClick={unlock}>고정 풀기</Button>
         : <Button variant="primary" disabled={!isCurrent || checking || savingTip || clipped > 0 || !!groundWarning || misses.length > 0}
           onClick={() => void lock()}>이 자세 고정</Button>}

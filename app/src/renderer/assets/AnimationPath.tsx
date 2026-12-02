@@ -1,0 +1,133 @@
+import { useState } from 'react'
+import type { AnimationPathAttachment, AnimationPathEdit, AnimationView } from '../../shared/animation'
+import { DEFAULT_PATH_PLACEMENT, isSkillGuidePath, parsePlacement, PATH_VIEW_NOTICE, type TimedPath } from '../../shared/paths'
+import { errorText } from '../input'
+import { Button } from '../ui'
+import { pathOption, PathPlacementFields, usePathGameView, usePathListing } from './play/PathEditor'
+
+export interface PendingAnimationPath { edit: AnimationPathEdit; originalMs: number; label: string }
+
+export function pathFits(selection: PendingAnimationPath, durations: number[]): boolean {
+  const { edit, originalMs } = selection
+  return edit.startFrame < edit.endFrame && edit.endFrame <= durations.length &&
+    (edit.rescale === true || intervalTotal(durations, edit.startFrame, edit.endFrame) === originalMs)
+}
+
+const intervalTotal = (durations: number[], start: number, end: number) =>
+  durations.slice(start - 1, end - 1).reduce((sum, ms) => sum + ms, 0)
+
+export function AnimationPathPicker({ gameId, durations, value, prior, onChange }: {
+  gameId: string; durations: number[]; value: PendingAnimationPath | null; prior?: AnimationPathAttachment
+  onChange: (value: PendingAnimationPath | null) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const view = usePathGameView(gameId, open)
+  const { listing, problem } = usePathListing(gameId, open && view.view === 'side')
+  const [picked, setPicked] = useState<{ path: TimedPath; sha256: string } | null>(prior ?? null)
+  const [editing, setEditing] = useState({
+    startFrame: prior?.startFrame ?? 1, endFrame: prior?.endFrame,
+    placement: prior?.placement ?? DEFAULT_PATH_PLACEMENT, rescale: prior ? prior.durationMs !== prior.path.points.at(-1)!.tMs : false
+  })
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const start = editing.startFrame
+  const end = editing.endFrame ?? durations.length
+  const timing = intervalTotal(durations, start, end)
+  const originalMs = picked?.path.points.at(-1)?.tMs
+  const savedCopy = prior && !listing.revisions.some((ref) => pathOption(ref) === pathOption(prior.path))
+  const choose = async (option: string) => {
+    setError('')
+    if (prior && option === pathOption(prior.path)) { setPicked(prior); return }
+    const ref = listing.revisions.find((r) => pathOption(r) === option)
+    setPicked(null)
+    if (!ref) return
+    setLoading(true)
+    try {
+      const result = await window.wb.getPath(gameId, ref)
+      if (!result.ok) throw new Error(result.message)
+      if (!isSkillGuidePath(result.value.path)) throw new Error('발을 기준으로 그린 옆모습의 시간 있는 경로를 골라 주세요.')
+      setPicked({ ...result.value, path: result.value.path })
+    } catch (cause) { setError(errorText(cause)) }
+    finally { setLoading(false) }
+  }
+  return <details className="animation-path-form" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary>{value ? '첨부할 경로 · ' + value.label : prior ? '붙인 경로 · ' + pathOptionLabel(prior.path) : '경로 첨부 (선택)'}</summary>
+    {(view.problem || problem || error) && <p className="animation-error">{view.problem || problem || error}</p>}
+    {view.view && view.view !== 'side' && <p className="caption">{PATH_VIEW_NOTICE}</p>}
+    {view.view === 'side' && <>
+      <label className="as-field">경로와 판
+        <select className="input" value={picked ? pathOption(picked.path) : ''} disabled={loading}
+          onChange={(event) => void choose(event.target.value)}>
+          <option value="">경로 선택</option>
+          {savedCopy && <option value={pathOption(prior.path)}>{pathOptionLabel(prior.path)} · 요청 사본</option>}
+          {listing.revisions.map((ref) => <option key={pathOption(ref)} value={pathOption(ref)}>{pathOptionLabel(ref)}</option>)}
+        </select>
+      </label>
+      {picked && <>
+        <p className="caption">{picked.path.meaning}</p>
+        <div className="as-field-row">
+          <label>시작 컷<input className="input" type="number" min={1} max={durations.length - 1} value={start}
+            onChange={(event) => setEditing({ ...editing, startFrame: Number(event.target.value) })} /></label>
+          <label>끝 컷<input className="input" type="number" min={2} max={durations.length} value={end}
+            onChange={(event) => setEditing({ ...editing, endFrame: Number(event.target.value) })} /></label>
+        </div>
+        <PathPlacementFields path={picked.path} placement={editing.placement} waitingForHeight={false}
+          onChange={(placement) => setEditing({ ...editing, placement })} />
+        <p className="caption">컷 사이 {timing}ms · 원본 경로 {originalMs}ms · 시작 컷 발 아래가 원점입니다.</p>
+        {timing !== originalMs && <label className="animation-check">
+          <input type="checkbox" checked={editing.rescale} onChange={(event) => setEditing({ ...editing, rescale: event.target.checked })} />
+          이 요청의 경로 시간만 {timing}ms에 맞추기
+        </label>}
+        <Button disabled={!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || start >= end || end > durations.length ||
+          !parsePlacement(editing.placement).ok || (timing !== originalMs && !editing.rescale)}
+          onClick={() => onChange({ originalMs: originalMs!, label: pathOptionLabel(picked.path), edit: { ...editing, endFrame: end, ref: { id: picked.path.id, revision: picked.path.revision }, sha256: picked.sha256 } })}>
+          {value || prior ? '경로 대응 다시 확인' : '경로 첨부'}
+        </Button>
+      </>}
+      {value && <Button variant="text" onClick={() => onChange(null)}>첨부 변경 취소</Button>}
+    </>}
+  </details>
+}
+
+function pathOptionLabel(path: { name: string; revision: number } | undefined) {
+  return path ? path.name + ' · ' + path.revision + '판' : ''
+}
+
+export function AnimationOverlay({ job, frame, showPath, showPose }: {
+  job: AnimationView; frame: number; showPath: boolean; showPose: boolean
+}) {
+  const path = showPath ? job.path : undefined
+  const lines = showPose ? job.poseOverlay?.joints[frame] ?? [] : []
+  const tips = showPath ? job.poseOverlay?.tips ?? {} : {}
+  const sample = path?.samples.find((p) => p.frame === frame)
+  return <svg className="animation-overlay" viewBox={'0 0 ' + job.spec.frameWidth + ' ' + job.spec.frameHeight} aria-hidden="true">
+    {path && <>
+      <polyline className="animation-path-line" points={path.points.map((p) => p.x + ',' + p.y).join(' ')} />
+      <circle className="animation-path-origin" cx={path.anchor.x} cy={path.anchor.y} r={1.2} />
+      {sample && <circle className="animation-path-point" cx={sample.x} cy={sample.y} r={1.2} />}
+    </>}
+    {lines.map(([a, b], i) => <line className="animation-overlay-joint" key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />)}
+    {Object.entries(tips).flatMap(([cut, slots]) => Object.entries(slots).map(([slot, [x, y]]) =>
+      <circle className={'animation-overlay-tip' + (Number(cut) === frame ? ' selected' : '')}
+        key={cut + ':' + slot} cx={x + 0.5} cy={y + 0.5} r={Number(cut) === frame ? 1.2 : 0.65} />))}
+  </svg>
+}
+
+export function AnimationOverlayReadout({ job, frame, pathShown }: { job: AnimationView; frame: number; pathShown: boolean }) {
+  const path = pathShown ? job.path : undefined
+  const fixed = job.poseDraft?.poses[frame]
+  const sample = path?.samples.find((p) => p.frame === frame)
+  const tips = Object.entries(job.poseOverlay?.tips[frame] ?? {})
+  if (!fixed && !path) return null
+  return <div className="animation-overlay-readout caption">
+    {fixed && <p>고정 자세 · {frame}번{fixed.note && <span className="animation-pose-note"> · {fixed.note}</span>}</p>}
+    {path && <>
+      <p>{pathOptionLabel(path.path)} · {path.path.meaning} · {path.startFrame}–{path.endFrame}번</p>
+      {sample && <p>{sample.tMs}ms · 경로 ({sample.x.toFixed(1)}, {sample.y.toFixed(1)})</p>}
+      {tips.length > 0 ? tips.map(([slot, [x, y]]) => <p key={slot}>
+        {slot} 끝 ({x.toFixed(1)}, {y.toFixed(1)}){sample && path.path.preset === 'weaponTip' &&
+          ' · 경로와 ' + Math.hypot(sample.x - x - 0.5, sample.y - y - 0.5).toFixed(1) + 'px'}
+      </p>) : <p>{job.spec.rig ? '이 컷은 조립한 무기의 끝점을 확인할 수 없습니다.' : '이 동작에는 끝점을 계산할 부위 리그가 없습니다.'}</p>}
+    </>}
+  </div>
+}

@@ -13,6 +13,7 @@ from . import TOOLS
 from .dependencies import Image, np, quality
 from .request import digest, fresh_draft, made_spec, registered_original, status, write_json
 from .scope import apply_frames, baseline, reject_restart, require_frames, source_record
+from .user_poses import fixed_poses, record_conflict, validate_plan
 
 
 RIG_ROOT = "parts-rig"   # the request folder's partrig root: <folder>/parts-rig/<char>/
@@ -55,7 +56,7 @@ def rig_check(folder, spec, plan_file, out, frames=None, built=None):
         raise ValueError(f"검사를 돌리지 못했습니다: {(run.stderr or run.stdout).strip()[-400:]}")
     r = json.loads(report.read_text(encoding="utf-8"))
     return {"pass": r["pass"], "failRules": sorted({x["rule"] for x in r["fails"]}),
-            "fails": [x["text"] for x in r["fails"]], "warnings": [x["text"] for x in r["warnings"]],
+            "fails": [x["text"] for x in r["fails"]], "failures": r["fails"], "warnings": [x["text"] for x in r["warnings"]],
             "feedback": str((out / "feedback.md").relative_to(folder)), "sheet": str((out / "sheet.png").relative_to(folder))}
 
 
@@ -111,6 +112,7 @@ def rig_plan_file(folder, spec, file):
         raise ValueError(f"poses.json은 {{poses: [...]}}에 1..{spec['frameCount']}번 프레임을 모두 적습니다(핵심 자세만이 아님).")
     if not (folder / "rig" / "rig.json").is_file():
         raise ValueError("이 에셋에는 부위(rig/)가 없습니다. draw 갈래로 만드세요.")
+    validate_plan(folder, spec, poses)
     if target_frames(spec) is not None:
         original = baseline_rig(folder, spec)
         saved = read_json(folder / BASELINE / "rig-plan.json")
@@ -127,7 +129,19 @@ def rig_plan(folder, spec, file):
     """Branch rig, step 1 (2026-11-21): the whole plan checked before anything is built — ground, planted feet, IK
     reach, weight, the make's 꼭 남길 colours visible, ends readable, the fastest move at the hit."""
     path = rig_plan_file(folder, spec, file)
-    return rig_check(folder, spec, path, folder / "plan-check")
+    return check_rig_plan(folder, spec, path, fixed_poses(folder, spec))
+
+
+def check_rig_plan(folder, spec, path, fixed):
+    report = rig_check(folder, spec, path, folder / "plan-check")
+    conflict = record_conflict(folder, fixed, report["failures"])
+    if conflict:
+        report["poseConflict"] = conflict
+    elif report["pass"]:
+        previous = folder / "status.json"
+        if previous.is_file() and read_json(previous).get("cause") == "pose-conflict":
+            status(folder, "working", "고정 자세의 전환 검사를 통과했습니다.", resolve_pose_conflict=True)
+    return report
 
 
 def rig_build(folder, spec, file, restart):
@@ -160,7 +174,8 @@ def _rig_build(folder, spec, path, restart, root, original=None, pinned=None):
     import rig_partrig
     selected = target_frames(spec)
     plan_sha = digest(path)
-    plan_check = rig_check(folder, spec, path, folder / "plan-check")
+    fixed = fixed_poses(folder, spec)
+    plan_check = check_rig_plan(folder, spec, path, fixed)
     if not plan_check["pass"]:
         raise ValueError("계획 검사의 꼭 고칠 곳부터 고치세요: " + " / ".join(plan_check["fails"][:6]))
     draft, record = folder / "draft.aseprite", folder / "import.json"
@@ -175,7 +190,7 @@ def _rig_build(folder, spec, path, restart, root, original=None, pinned=None):
     if selected is None:
         draft.unlink(missing_ok=True)
     char, tag = rig_char(spec), rig_tag(spec)
-    made, preview = rig_partrig.build_preview(folder / "rig", path, root, char, tag, pinned)
+    made, preview = rig_partrig.build_preview(folder / "rig", path, root, char, tag, pinned, fixed)
     if original is not None:
         check_rig_scope(folder, spec, original, root / char)
     if not preview["ok"]:
@@ -198,7 +213,7 @@ def _rig_build(folder, spec, path, restart, root, original=None, pinned=None):
         target = build_dir / f"frame-{i}.png"
         target.write_bytes((shown / f"{tag}-{i + 1}.png").read_bytes())
         paths.append(target)
-    with rig_partrig.pristine_build(folder / "rig", path, root, char, tag, pinned) as pristine:
+    with rig_partrig.pristine_build(folder / "rig", path, root, char, tag, pinned, fixed) as pristine:
         frames_check = rig_check(folder, spec, path, folder / "rig-check", build_dir,
                                  (pristine, root / "palettes" / f"{char}.gpl"))
     standard = outline_standard(folder, spec, root=root)

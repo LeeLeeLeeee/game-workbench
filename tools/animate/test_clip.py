@@ -15,6 +15,7 @@ import clip
 from clip_pkg import request as clip_request
 from clip_pkg import review as clip_review
 from clip_pkg import scope as clip_scope
+from clip_pkg import user_poses
 
 
 class ClipTests(unittest.TestCase):
@@ -151,6 +152,16 @@ class ClipTests(unittest.TestCase):
             clip.write_json(self.folder / "user-poses.json", {"version": 1})
             self.assertEqual(clip_request.start(self.folder, idle)["branch"], "rig")
             self.assertEqual(clip_request.start(self.folder, {**idle, "targetFrames": [2]})["branch"], "rig")
+
+    def test_start_stops_before_falling_back_to_hold_if_the_pose_attachment_is_missing(self):
+        idle = {**self.spec, "motion": "idle", "body": "biped", "attachments": {"userPoses": {"sha256": "unused"}}}
+        (self.folder / "rig").mkdir()
+        (self.folder / "rig" / "rig.json").write_text("{}")
+        with patch.object(clip.aseprite_io, "check") as check:
+            with self.assertRaisesRegex(ValueError, "user-poses.json"):
+                clip_request.start(self.folder, idle)
+            check.assert_not_called()
+        self.assertFalse((self.folder / "run.json").exists())
 
     def test_start_recovers_a_legacy_baseline_only_from_the_matching_prior_draft(self):
         spec = {**self.spec, "motion": "run", "targetFrames": [2]}
@@ -720,6 +731,100 @@ sprite:saveAs(app.params.file)
                                                              clip.figure_box(original), int((original[..., 3] > 0).sum()),
                                                              original, held)]
             self.assertEqual(any("옮긴 것" in t for t in texts), not held, texts)
+
+    def test_fixed_poses_check_the_plan_transition_path_times_and_the_exported_pixels(self):
+        golem = Path(__file__).resolve().parent / "tests/fixtures/rock_golem"
+        reference = self.folder / "reference.png"
+        shutil.copyfile(golem / "기준그림.png", reference)
+        rig = self.folder / "rig"
+        shutil.copytree(golem / "rig-a9", rig)
+        symbols = json.loads((rig / "rig.json").read_bytes())["symbols"]
+        with Image.open(reference) as image:
+            width, height = image.size
+        plan = json.loads((golem / "plans/attack.json").read_bytes())
+        for p in plan["poses"]:
+            for name in ("arm_near_up", "arm_near_lo"):
+                p.get("order", {}).pop(name, None)
+        source_sha = clip.digest(reference)
+        rig_sha = user_poses.rig_digest(rig)
+        spec = {"asset": "rock_golem", "motion": "attack", "body": "biped", "frameCount": 8, "frameWidth": width,
+                "frameHeight": height, "durationMs": 100, "sourceMotion": "base", "sourceFrame": 0,
+                "source": {"sha256": source_sha, "palette": sorted({c for c in symbols.values() if c})}, "attachments": {}}
+
+        def save_poses():
+            file = self.folder / "user-poses.json"
+            poses = [{key: value for key, value in p.items() if key != "ms"} for p in plan["poses"][1:3]]
+            poses[0]["note"] = "발을 디딘 자세 그대로"
+            clip.write_json(file, {"version": 1, "rigSha256": rig_sha, "source": {"motion": "base", "frame": 0, "sha256": source_sha},
+                                   "canvas": [width, height], "poses": poses})
+            spec["attachments"]["userPoses"] = {"sha256": clip.digest(file), "rigSha256": rig_sha}
+
+        path = self.folder / "path.json"
+        clip.write_json(path, {"version": 1, "startFrame": 2, "endFrame": 5, "intervals": [90, 110, 60]})
+        spec["attachments"]["path"] = {"sha256": clip.digest(path)}
+        plan_file = self.folder / "poses.json"
+        save_poses()
+        third = plan["poses"][2]
+        third["rot"]["torso"] += 1
+        clip.write_json(plan_file, plan)
+        for check in (lambda: clip.rig_plan(self.folder, spec, plan_file.name),
+                      lambda: clip.rig_build(self.folder, spec, plan_file.name, False)):
+            with self.assertRaisesRegex(ValueError, "3번 고정 자세의 rot"):
+                check()
+        third["rot"]["torso"] -= 1
+        third["ms"] += 1
+        clip.write_json(plan_file, plan)
+        with self.assertRaisesRegex(ValueError, "path.json"):
+            clip.rig_plan(self.folder, spec, plan_file.name)
+        third["ms"] -= 1
+
+        # Move the foot targets and body across the floor, without changing the approved pose after saving it.
+        shifted = [third["move"]["root"], *third["ik"].values()]
+        for point in shifted:
+            point[0] += 6
+        save_poses()
+        clip.write_json(plan_file, plan)
+        report = clip.rig_plan(self.folder, spec, plan_file.name)
+        self.assertFalse(report["pass"])
+        self.assertEqual(report["poseConflict"]["frames"], [2, 3])
+        status = json.loads((self.folder / "status.json").read_bytes())
+        self.assertEqual(status["cause"], "pose-conflict")
+        self.assertEqual(status["poseConflict"], report["poseConflict"])
+        clip_request.status(self.folder, "working", "에이전트가 제작 중입니다.")
+        clip_request.status(self.folder, "failed", "다른 실패")
+        self.assertEqual(json.loads((self.folder / "status.json").read_bytes()), status)
+        with self.assertRaisesRegex(ValueError, "꼭 고칠 곳"):
+            clip.rig_build(self.folder, spec, plan_file.name, False)
+        for point in shifted:
+            point[0] -= 6
+        save_poses()
+        clip.write_json(plan_file, plan)
+        self.assertTrue(clip.rig_plan(self.folder, spec, plan_file.name)["pass"])
+        self.assertEqual(json.loads((self.folder / "status.json").read_bytes())["state"], "working")
+        clip.rig_build(self.folder, spec, plan_file.name, False)
+        clip.write_json(self.folder / "request.json", spec)
+        notes = self.folder / "review.md"
+        notes.write_text("고정 컷의 부위 자세를 이어받아 재조립한 실제 그림을 확인했습니다.")
+        clip.review(self.folder, spec, notes, "draft", ["시험용 동작"])
+        result = json.loads((self.folder / "result.json").read_bytes())
+        self.assertEqual(result["fixedPoses"]["sha256"], spec["attachments"]["userPoses"]["sha256"])
+        self.assertEqual(result["poseOverlay"]["joints"].keys(), {"2", "3"})
+
+        draft = self.folder / "draft.aseprite"
+        durations, images = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
+        self.assertEqual(images[1].getpixel((0, 0))[3], 0)
+        images[1].putpixel((0, 0), (*bytes.fromhex(spec["source"]["palette"][0][1:]), 255))
+        record = json.loads((self.folder / "import.json").read_bytes())
+        mask = np.zeros((height, width), dtype=bool)
+        mask[0, 0] = True
+        self.assertIn("fixedPoses", clip_review.review_fixed_poses(self.folder, spec, images, record, set(range(1, 9)), masks={2: mask}))
+        edited = self.folder / "edited.png"
+        images[1].save(edited)
+        replaced = self.folder / "edited.aseprite"
+        clip.aseprite_io.patch_frames(draft, replaced, (width, height), 8, {2: (edited, durations[1])})
+        replaced.replace(draft)
+        with self.assertRaisesRegex(ValueError, "고정 컷 2번의 픽셀"):
+            clip.review(self.folder, spec, notes, "draft", ["시험용 동작"])
 
     def test_rig_branch_builds_the_planned_motion_from_the_part_rig_and_keeps_touch_ups(self):
         golem = Path(__file__).resolve().parent / "tests/fixtures/rock_golem"
