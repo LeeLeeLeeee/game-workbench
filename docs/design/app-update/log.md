@@ -269,3 +269,10 @@
 - 12:55 Phase 3 실제 확인(claude-a) 3/3, 헷갈림 3, 다듬기 4 → codex-b-2(astra 고침과 함께).
 - 13:07 Phase 3 고침 79668456(astra P1 바뀐 작업 PNG 해시 대조 포함), 리드가 닫음(W12-P3-close.md). Phase 3 + main test:all 도는 중. 다음 Phase 4 전에 Wave 11 결정 필요.
 - 13:13 사용자: Wave 11 main에 합치기 → 병합, typecheck 통과. 끝 확인 안내 문구 5건은 Phase 4에서 함께. Phase 3 test:all 끝나면 Phase 3 병합 뒤 main 전체 시험.
+
+## 2026-12-02 Phase 3 합침
+
+- Phase 3 + 옛 main 전체 시험에서 E2E 1개 실패: `asset-registration.spec.ts:459` archive_tiles 이전 시험. 원인은 Phase 3 닫기 수정(검사 기록 `workPngSha256`이 없거나 다르면 확정 전에 다시 검사)이 옛 시험 데이터에도 걸린 것. 앱 동작은 의도대로라 시험 데이터에 지문을 넣음(f6463424). 두 이전 시험 통과.
+- 알림: Phase 3 전에 만든 타일셋이 확인 대기면, 처음 확정할 때 한 번 다시 검사한다(Aseprite 필요).
+- main에 합침(e22b8adf). `roomGround.ts` 충돌: Wave 11의 `includes`(5번째)와 Phase 3의 `pick`을 함께 두고 `pick`을 6번째로. 타입 검사 통과, room 단위 시험 158 통과. main 전체 시험 진행 중.
+- Phase 4 시작: codex-b-2에게 P4-0 확인 노트(app/w12-p4, e22b8adf에서).
