@@ -7,11 +7,12 @@ import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
 import { currentStage, failureRedoStep, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
+import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage } from '../../../shared/maker/map'
 import { PROP_LIGHT_FIX_LABEL, stepById, type StepId } from '../../../shared/maker/steps'
 import type { MakerActionResult, MakerView, MaterialRecoveryChoice } from '../../../shared/types'
 import { errorText } from '../../input'
 import { AsepriteButton } from '../AsepriteButton'
-import { Button, ReviewLayout, ScreenHeader, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../../ui'
+import { Button, ReviewLayout, ScreenHeader, useHelp, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../../ui'
 import { checkSummary, isImage, reviewEditKey } from './helpers'
 import { DecisionDestination } from '../../ui/AgentDestination'
 import { RunPanel } from './RunPanel'
@@ -365,10 +366,16 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   /** The last gate also puts the asset in the game (확정하고 게임에 넣기). */
   const lastGate = gateStep !== null && job.steps[job.steps.length - 1]?.id === gateStep.id
   const materialBlockers = lastGate || active.id === 'complete' || finishing ? view.mapMaterialBlockers ?? [] : []
+  const guide = useHelp()
   const compatibilityId = `${reasonId}-map-compatibility`
-  const publishHint = (view.mapRegistrationProblem || view.mapCompatibilityWarning) && <div id={compatibilityId}>
-    {view.mapRegistrationProblem && <p className="caption">{view.mapRegistrationProblem}</p>}
-    {view.mapCompatibilityWarning && <p className="caption">{view.mapCompatibilityWarning}</p>}
+  const showRoomGuide = view.mapCompatibilityWarning || view.mapRegistrationProblem === mapHeightRegistrationMessage
+    || view.mapRegistrationProblem === missingMapHeightRegistrationMessage
+  const publishHint = (view.mapRegistrationProblem || view.mapCompatibilityWarning) && <div>
+    <div id={compatibilityId}>
+      {view.mapRegistrationProblem && <p className="caption">{view.mapRegistrationProblem}</p>}
+      {view.mapCompatibilityWarning && <p className="caption">{view.mapCompatibilityWarning}</p>}
+    </div>
+    {guide && showRoomGuide && <Button variant="text" onClick={() => guide.openGuide('room')}>방 연결 안내 보기</Button>}
   </div>
   const materialChanges = view.changedRoomMaterials ?? []
   const openRoomForMaterials = active.id === 'complete' && materialChanges.length > 0 && !recovery ? onOpenAsset : undefined

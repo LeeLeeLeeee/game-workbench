@@ -28,7 +28,7 @@ export function usePlayConnection(gameId: string, revision = 0) {
 }
 
 type ConnectionAction = GymPlayConnectionAction | 'editor'
-export interface ConnectionStep { title: string; detail?: string | null; done?: boolean; complete: string }
+export interface ConnectionStep { title: string; detail?: string | null; done?: boolean; pending?: string; complete: string }
 
 /**
  * 게임과 연결's state and actions, shared by the side panel's steps (Logic-Scene) and 로직 검사's first screen
@@ -58,7 +58,8 @@ export function useConnection(gameId: string) {
   const current = connection?.step
   const runtimeImport = runtimeCopiedFor === gameId && connection?.runtimeInstalled && !connection.wiringConfirmed
   const steps: ConnectionStep[] = [
-    { title: '검사 애드온 넣기', detail: 'addons/gym', done: connection?.gymInstalled, complete: '넣음' },
+    { title: '검사 애드온 넣기', detail: 'addons/gym', done: connection?.gymInstalled,
+      pending: connection?.gymCopied ? '파일 넣음 · Gym 꺼짐' : undefined, complete: '파일 넣음 · Gym 켜짐' },
     { title: '실행 애드온 넣기', detail: 'addons/workbench_play', done: connection?.runtimeInstalled, complete: '넣음' },
     { title: '공격·피격·HP 잇기', detail: '게임 코드', done: connection?.wiringConfirmed, complete: '이었음' },
     { title: '내 게임 전투 장면 고르기', detail: connection?.scene, done: connection?.ready, complete: '연결됨' }
@@ -112,7 +113,7 @@ export function ConnectionSteps({ conn }: { conn: Connection }) {
         <span className="logic-connect-title">{entry.title}</span>
         {entry.detail && <span className="caption">{entry.detail}</span>}
         <span className="logic-connect-gap" />
-        <span>{entry.done ? entry.complete : reason ? '막힘' : current === step ? '다음' : '아직'}</span>
+        <span>{entry.done ? entry.complete : entry.pending ?? (reason ? '막힘' : current === step ? '다음' : '아직')}</span>
         {/* Each step keeps its own button here too (V4b review P2: with no scene the 주 버튼 is 새 검사 장면). */}
         <span className="gym-play-actions">{conn.stepActions(step)}</span>
         {reason && <p role={pickProblem ? 'alert' : undefined} className="caption gym-play-reason logic-connect-reason">{reason}</p>}
@@ -148,7 +149,7 @@ export function PlayConnection({ gameId }: { gameId: string }) {
             {step === 2 && <PlayAddonUpdate gameId={gameId} outside onUpdated={(note) => setUpdated({ gameId, note })} />}
           </div>
           <div className="gym-play-actions">
-            <span className="caption">{entry.done ? entry.complete : reason ? '막힘' : '아직'}</span>
+            <span className="caption">{entry.done ? entry.complete : entry.pending ?? (reason ? '막힘' : '아직')}</span>
             {conn.stepActions(step)}
           </div>
         </li>

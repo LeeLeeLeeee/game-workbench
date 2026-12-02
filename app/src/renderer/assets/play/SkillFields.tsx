@@ -170,7 +170,7 @@ export function SkillEffectFields({ draft, set, plays, effects, aMotion, frameCo
   const options = (count: number | null) => frameOptions(count, aMotion)
   return <>
         <section className="fx-panel" aria-label="이펙트 참조">
-          <div className="fx-panel-head"><h2 className="h-card">붙인 이펙트 {draft.effects.length}</h2></div>
+          <div className="fx-panel-head"><h2 className="h-card">이펙트 추가 및 편집</h2></div>
           <div className="pa-row"><select className="input" aria-label="추가할 이펙트" value={adding} onChange={(event) => setAdding(event.target.value)}>
             <option value="">이펙트 고르기</option>{plays.effects.filter((item) => item.effect).map((item) => <option key={item.id} value={item.id}>{item.effect?.name} · {item.effect ? STYLE_LABEL[item.effect.style] : ''}</option>)}</select>
             <Button disabled={!adding} onClick={() => {

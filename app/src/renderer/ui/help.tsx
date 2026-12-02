@@ -3,7 +3,7 @@ import { Button } from './Button'
 import { Icon } from './Icon'
 
 /** Guide topics the full guide can open at (guide/GuideDialog.tsx TOPICS). */
-export type GuideTopic = 'start' | 'make' | 'motion' | 'skill' | 'gym' | 'ai' | 'help'
+export type GuideTopic = 'start' | 'make' | 'room' | 'motion' | 'skill' | 'gym' | 'ai' | 'help'
 
 /** What the "?" in the top menu shows for the screen: the sentences moved off the screen, and where the full guide opens. */
 export interface ScreenHelp { items: readonly string[]; topic: GuideTopic }

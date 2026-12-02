@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { newSkill, parseSkill, skillDefinition, skillEffectIds, skillIssues, type EffectFile, type SkillFile } from '../../src/shared/playAssets'
+import { newSkill, parseSkill, skillDefinition, skillEffectIds, skillEffectReferences, skillIssues, withDelivery, type EffectFile, type SkillFile } from '../../src/shared/playAssets'
 import { eventIdFor, eventWord, feedbackDiff, replacedDefaults, skillSoundIds, withEventName, type Feedback } from '../../src/shared/skillFeedback'
 import { simulateCombat } from '../../src/shared/combat'
 import { sweepRules, sweepScene } from '../../src/renderer/skills/skillSweep'
@@ -52,6 +52,19 @@ describe('S4 형식', () => {
     const issues = skillIssues({ ...skill, motionEvents: [{ id: 'foot_down', frame: 9 }] }, 8, new Map())
     expect(issues).toContain("연출 조각 ring: 'ring-1' 이펙트가 없습니다")
     expect(issues).toContain('동작 사건 발이 바닥에 닿음: 프레임 10이 동작에 없습니다')
+  })
+
+  it('counts legacy, timeline and projectile attachments, keeping repeated placements', () => {
+    const skill = authored()
+    const projectile = withDelivery(skill, 'projectile')
+    const withAttachments: SkillFile = {
+      ...projectile,
+      effects: [{ effect: 'ring-1', when: 'hit', at: 'hit', frame: 4, attach: 'contact', flip: false, offsetX: 0, offsetY: 0, scale: 1 }],
+      combat: { ...projectile.combat!, delivery: { ...projectile.combat!.delivery!, bodyEffect: 'projectile-body' } }
+    }
+    expect(skillEffectReferences(withAttachments)).toEqual(['ring-1', 'ring-1', 'projectile-body'])
+    expect(skillEffectIds(withAttachments)).toEqual(['ring-1', 'projectile-body'])
+    expect(skillEffectReferences(spider())).toEqual([])
   })
 
   it('keeps a visible event name, reads old events by their preset label, and refuses a bad name', () => {
