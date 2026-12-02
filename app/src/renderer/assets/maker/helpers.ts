@@ -137,6 +137,7 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   grip: '잡는 점',
   anchor: '바닥 기준점',
   collision: '부딪히는 영역',
+  glow: '빛 설정',
   masks: '타일 모서리·변 재질',
   neighbours: '이웃 경계',
   seams: '이음새',

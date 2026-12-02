@@ -67,7 +67,10 @@ export function createDraftHarness(renderRoot: () => ReactElement, expand: Reado
   }
   function click(label: string): void { (button(label).props.onClick as () => void)(); render() }
   function change(node: Element, value: string): void {
-    ;(node.props.onChange as (e: { target: { value: string } }) => void)({ target: { value } }); render()
+    const input = { value, selectionEnd: value.length }
+    const onChange = node.props.onChange as (event: { target: typeof input; currentTarget: typeof input }) => void
+    onChange({ target: input, currentTarget: input })
+    render()
   }
   function labeled(label: string, root: unknown = tree): Element {
     const nodes = elements(root)

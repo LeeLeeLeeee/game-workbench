@@ -10,6 +10,7 @@ import { NewAsset } from '../../src/renderer/assets/home/NewAsset'
 import { DetailSettings } from '../../src/renderer/assets/home/DetailSettings'
 import { CriteriaForm } from '../../src/renderer/assets/maker/CriteriaForm'
 import { KindPicker } from '../../src/renderer/assets/maker/KindPicker'
+import { TilesetMaterialInput } from '../../src/renderer/assets/maker/TilesetSetup'
 import { screenOf } from '../../src/renderer/assets/maker/kindScreens'
 import type { AssetSetup, SpecStart } from '../../src/shared/maker/spec'
 import { ART_STYLES } from '../../src/shared/maker/artStyles'
@@ -61,7 +62,7 @@ vi.mock('../../src/renderer/assets/maker/MakerActions', () => ({ useMakerActions
 vi.mock('../../src/renderer/ui/useAutoContinue', () => ({ useAutoContinue: () => true }))
 
 const kinds = ['character', 'item', 'prop', 'material', 'tileset', 'map'] as const
-const expand = new Set<unknown>([NewAsset, KindSettings, DetailSettings, CriteriaForm, KindPicker, ...kinds.map((kind) => screenOf(kind).setup)])
+const expand = new Set<unknown>([NewAsset, KindSettings, DetailSettings, CriteriaForm, KindPicker, TilesetMaterialInput, ...kinds.map((kind) => screenOf(kind).setup)])
 let game = '', draft: string | null = null
 const opened = vi.fn(), back = vi.fn()
 const NOW = '2026-11-15T00:00:00Z'
