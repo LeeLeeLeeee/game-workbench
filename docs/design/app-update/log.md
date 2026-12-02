@@ -253,3 +253,4 @@
 - 09:23 M1 리뷰 고침(claude-b-2 2b9a590b, codex-b-2 21ac9fd7). M2 앱 716d0731, astra M2 리뷰 P1 2·P2 3·P3 1 → codex-b-2(+ '놓기' 연속 놓기). M4(claude-b-2 1af67297): 먹물 서고 첫 방을 앱으로 24×18 + 벽 + 프롭 13 + 밝기 50, 실제 게임이 비교 그림 C·E처럼, 확인 장면과 픽셀 같음, 칠한 것 보존, 게임 검사 통과. 캡처 ~/Sync/game-workbench-wave11/first-room-24x18.png.
 - 09:44 사용자: Wave 11 '그대로 둬', 사용자 UI/UX 계획(~/Sync/game-workbench-ui-ux-plan, docs/design/ui-ux/로 복사) 검토 → '단계별로 검증 진행' → Wave 12(plan-wave12.md): Phase마다 확인→구현→리뷰→실제 확인. P1-0 확인과 P1 → codex-b-2.
 - 09:44 (Wave 11 보류 중 기록) astra 닫는 확인 W11-close.md: 안 고쳐짐 0, 새 P2 1(애드온만 바꾸면 이미 등록한 방의 미리보기가 옛 바닥으로 남음). 손대지 않음.
+- 09:47 P1-0 확인(codex-b-2 16645b9b): 02·04 원점 겹침, 01은 02 실루엣에 맞춤, 04 검사 cells만 연결. 리드가 고름(권함대로 + 좌표 없는 검사는 '그림 위치 없음' 글자). brief-w12-P1.md에 붙임. 사용자 지시: 검증 끝나면 팀원 모두 정리 후 새로 띄움.
