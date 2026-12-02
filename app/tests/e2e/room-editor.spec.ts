@@ -756,6 +756,7 @@ test('guides placement and keeps the list, keyboard edits, and scene actions in 
 
   await roomButton('extra_rock').click()
   await page.mouse.click(...await cell(oldSettings, [11, 9]))
+  await roomCanvas().press('Escape')
   await dragPlacement(oldSettings, [7, 5], [13, 10])
   const existing = ['draft_cave_rock · 칸 1, 1', 'draft_cave_rock · 칸 14, 1',
     'draft_cave_rock · 칸 1, 10', 'draft_cave_rock · 칸 14, 10']
@@ -2419,6 +2420,11 @@ test('resizes a room draft with undo, a deletion review and an edge anchor', asy
   const apply = dialog.getByRole('button', { name: '크기 바꾸기', exact: true })
   const savedSize = () => expect.poll(() => readPlacement(game, legacyRoom).size)
 
+  await roomButton('지형').click()
+  await roomButton('통행 확인').click()
+  await expect.poll(() => readPlacement(game, legacyRoom).passCheck).toBeUndefined()
+  const confirmedPass = readPlacement(game, legacyRoom).pass
+
   await resize.click()
   await expect(mode).toHaveValue('middle')
   await cols.fill('24')
@@ -2430,8 +2436,12 @@ test('resizes a room draft with undo, a deletion review and an edge anchor', asy
   await expect(roomButton('통행 확인')).toBeVisible()
   await roomButton('되돌리기').click()
   await savedSize().toEqual([16, 12])
+  await expect(roomButton('통행 확인')).toBeHidden()
+  await expect.poll(() => readPlacement(game, legacyRoom).passCheck).toBeUndefined()
+  expect(readPlacement(game, legacyRoom).pass).toEqual(confirmedPass)
   await roomButton('다시 하기').click()
   await savedSize().toEqual([24, 18])
+  await expect(roomButton('통행 확인')).toBeVisible()
 
   await resize.click()
   await cols.fill('16')
@@ -2452,6 +2462,54 @@ test('resizes a room draft with undo, a deletion review and an edge anchor', asy
   await list()
   await openLegacy()
   await expect(room().getByText('오른쪽 아래 · 가로 2칸 이동 · 세로 0칸 이동', { exact: true })).toBeVisible()
+})
+
+test('places the same prop twice and still reports a clipped footprint after shrinking and regrowing', async () => {
+  const name = 'extra_rock'
+  const propFile = join(registeredRoomPath(game, name), 'prop.json')
+  writeFileSync(propFile, JSON.stringify({ ...JSON.parse(readFileSync(propFile, 'utf8')), footprint: [2, 1] }))
+  await openLegacy()
+  await roomButton('놓기').click()
+  const prop = roomButton(name)
+  await prop.click()
+  for (const at of [[2, 2], [9, 2]] as Point[]) {
+    await page.mouse.click(...await cell(oldSettings, at))
+    await expect(prop).toHaveAttribute('aria-pressed', 'true')
+  }
+  await roomCanvas().press('Escape')
+  await expect(prop).toHaveAttribute('aria-pressed', 'false')
+  await page.mouse.click(...await cell(oldSettings, [5, 2]))
+  const placedProps = () => readPlacement(game, legacyRoom).props.filter((entry) => entry.name === name)
+    .map(({ x, y }) => [x, y])
+  await expect.poll(placedProps).toEqual([[2, 2], [9, 2]])
+  await prop.click()
+  await roomButton('지형').click()
+  await roomButton('놓기').click()
+  await expect(prop).toHaveAttribute('aria-pressed', 'false')
+
+  const resize = roomButton('방 크기 바꾸기')
+  const dialog = room().getByRole('dialog', { name: '방 크기 바꾸기' })
+  const applyEdge = async (cols: string) => {
+    await resize.click()
+    await dialog.getByLabel('크기를 바꾸는 방식').selectOption('edge')
+    await dialog.getByLabel('기준점').selectOption({ label: '왼쪽 위' })
+    await dialog.getByRole('spinbutton', { name: '가로 칸 수' }).fill(cols)
+    await dialog.getByRole('button', { name: '크기 바꾸기', exact: true }).click()
+  }
+  await applyEdge('10')
+  await dialog.getByText('프롭 일부 1개', { exact: true }).click()
+  await expect(dialog.getByText('extra_rock (9, 2)', { exact: true })).toBeVisible()
+  await expect.poll(() => readPlacement(game, legacyRoom).size).toEqual([16, 12])
+  await dialog.getByRole('button', { name: '지우고 크기 바꾸기' }).click()
+  await expect.poll(() => readPlacement(game, legacyRoom).size).toEqual([10, 12])
+  expect(placedProps()).toEqual([[2, 2], [9, 2]])
+
+  await applyEdge('16')
+  await expect.poll(() => readPlacement(game, legacyRoom).size).toEqual([16, 12])
+  await list()
+  await openLegacy()
+  await expect(room().getByText('왼쪽 위 · 가로 10–15번 삭제, 0–9번 그대로 · 세로 0칸 이동', { exact: true })).toBeVisible()
+  expect(placedProps()).toEqual([[2, 2], [9, 2]])
 })
 
 test('refreshes the outside floor and flags an old Godot scene after updating the add-on', async () => {

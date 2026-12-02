@@ -123,7 +123,8 @@ interface EditorProps {
 const ROOM_BRIGHTNESS = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10]
 
 function sceneLayout(map: RoomPlacement): string {
-  return JSON.stringify([roomSceneLayout(map), map.seed])
+  const groundResize = map.view === 'side' && !map.tilesets.length ? map.resizeChanges : undefined
+  return JSON.stringify([roomSceneLayout(map), map.seed, groundResize])
 }
 
 function editableLayout({ wallPieceOverrides: _overrides, ...map }: RoomPlacement): string {
@@ -369,6 +370,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [unreadableDraft, setUnreadableDraft] = useState('')
   const [session] = useState(() => crypto.randomUUID())
   const history = useRef<{ undo: RoomPlacement[]; redo: RoomPlacement[] }>({ undo: [], redo: [] })
+  const confirmedPass = useRef(initial.placement.passCheck ? null : initial.placement.pass)
   const stroke = useRef<{ pointer: number; point: Point | null; screen: Point; remembered: boolean } | null>(null)
   const latest = useRef(initial.placement)
   const save = useRef({ revision: initial.revision, base: initial.placement, pending: [] as EditTask[], running: false, blocked: false, draft: '' })
@@ -381,9 +383,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const canShuffleGround = setData.some(({ variants }) => variants && [variants.upper, variants.lower]
     .some(({ weights }) => weights.filter((weight) => weight > 0).length > 1))
   const useOriginalGround = map.tilesets.length === 0 && map.terrain === initial.placement.terrain
-  const originalGround = useMemo(() => useOriginalGround
-    ? registeredRoomGround(settings, { terrain: map.terrain, terrains: map.terrains }, initial.originalGround) : null,
-    [settings, useOriginalGround, map.terrain, map.terrains, initial.originalGround])
+  const originalGround = useMemo(() => useOriginalGround || initial.originalGround?.side
+    ? registeredRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, tilesets: map.tilesets, resizeChanges: map.resizeChanges },
+      initial.originalGround, ground.image) : null,
+    [settings, useOriginalGround, map.terrain, map.terrains, map.tilesets, map.resizeChanges, initial.originalGround, ground.image])
   const background = originalGround ?? ground.image
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
   const editablePlacements = tool === 'place' || tool === 'exit' || tool === 'picture'
@@ -503,10 +506,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   function undoOrRedo(direction: 'undo' | 'redo') {
     const next = history.current[direction].at(-1)
     if (!next) return
-    const { passCheck, ...previous } = next
+    const { passCheck: _passCheck, ...previous } = next
     const current = latest.current
-    const checksPass = current.passCheck || current.size.join() !== previous.size.join()
-    edit(checksPass ? { ...previous, passCheck: 'needed' } : previous, false, () => {
+    const checksPass = !!current.passCheck || current.size.join() !== previous.size.join()
+    const confirmed = confirmedPass.current
+    const restore = checksPass && !!confirmed && previous.pass.length === confirmed.length &&
+      previous.pass.every((row, index) => row === confirmed[index])
+    edit(checksPass && !restore ? { ...previous, passCheck: 'needed' } : previous, restore, () => {
       history.current[direction].pop()
       history.current[direction === 'undo' ? 'redo' : 'undo'].push(latest.current)
       setItem(null)
@@ -520,6 +526,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   function changeRoomSize(placement: RoomPlacement) {
     return edit(placement, false, () => {
+      if (!latest.current.passCheck) confirmedPass.current = latest.current.pass
       remember()
       setItem(null)
       setExitIndex(null)
@@ -711,7 +718,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const { selected, next } = added(latest.current, asset, at, cell)
     if (!updatePlacement(next)) return
     setItem(selected)
-    setAsset(null)
+    if (asset.kind === 'actor') setAsset(null)
     setTarget(null)
   }
   function moved(current: RoomPlacement, selected: RoomItem, at: Point, cell: Point | null, snap: boolean) {
@@ -1003,7 +1010,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   function confirmPass() {
     const { passCheck, ...confirmed } = latest.current
-    if (passCheck) edit(confirmed, true)
+    if (passCheck) edit(confirmed, true, () => { confirmedPass.current = confirmed.pass })
   }
 
   function updateRoomAddon(note: string, supportsOutside: boolean) {
@@ -1305,7 +1312,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </div></>} />
     {resizingRoom && <RoomResizeDialog map={map} wallSets={initial.wallSets} footprints={footprints} problem={heightNotice}
       onApply={changeRoomSize} onClose={() => setResizingRoom(false)} />}
-    {map.resizeChanges?.length ? <RoomResizeNotice changes={map.resizeChanges} /> : null}
+    {map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} /> : null}
     <dialog ref={publishDialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={publishTitleId} aria-describedby={publishCopyId}>
       <form onSubmit={(event) => {
         event.preventDefault()

@@ -2,20 +2,28 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { baseWalkTerrain, isRoomSize, mapTerrainName } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
 import type { RoomPlacement } from '../../../shared/maker/room'
-import { resizeRoom } from '../../../shared/maker/roomResize'
+import { resizeRoom, roomResizeSteps } from '../../../shared/maker/roomResize'
 import type { RoomWallSets } from '../../../shared/maker/roomWalls'
 import { Button } from '../../ui'
 
 const anchors = ['왼쪽 위', '위', '오른쪽 위', '왼쪽', '가운데', '오른쪽', '왼쪽 아래', '아래', '오른쪽 아래']
 
-export function RoomResizeNotice({ changes }: { changes: NonNullable<RoomPlacement['resizeChanges']> }) {
+export function RoomResizeNotice({ size, changes }: { size: Point; changes: NonNullable<RoomPlacement['resizeChanges']> }) {
   return <div className="room-resize-notice">
     <p className="caption">게임 데이터에 따로 적은 칸 좌표가 있으면 아래 이동을 순서대로 적용하세요. 좌표는 0부터 셉니다.</p>
     <ol>
-      {changes.map((change, index) => {
+      {roomResizeSteps(size, changes).map(({ change, before }, index) => {
         const describe = (axis: number) => {
           const amount = change.added[axis]
-          if ('anchor' in change) return `${Math.trunc(amount * change.anchor[axis] / 2)}칸 이동`
+          if ('anchor' in change) {
+            const offset = Math.trunc(amount * change.anchor[axis] / 2)
+            if (amount >= 0) return `${offset}칸 이동`
+            const first = -offset, last = before[axis] + amount - offset - 1
+            const range = (start: number, end: number) => start === end ? `${start}번` : `${start}–${end}번`
+            const cut = [first > 0 ? range(0, first - 1) : '', last < before[axis] - 1 ? range(last + 1, before[axis] - 1) : '']
+              .filter(Boolean).join(', ')
+            return `${cut} 삭제, ${range(first, last)} ${offset ? `${offset}칸 이동` : '그대로'}`
+          }
           const start = change.split[axis]
           if (amount > 0) return `${start}번부터 +${amount}칸 이동`
           if (amount < 0) return `${start}–${start - amount - 1}번 삭제, 그 뒤 ${amount}칸 이동`
@@ -59,7 +67,7 @@ export function RoomResizeDialog({ map, wallSets, footprints, problem, onApply, 
     }}>
       <h2 id={titleId}>방 크기 바꾸기</h2>
       {review ? <>
-        <p>아래 배치가 지워집니다.</p>
+        <p>{review.removed.has('프롭 일부') ? '아래 칸이 지워지고 일부 프롭이 차지하던 칸이 잘립니다.' : '아래 배치가 지워집니다.'}</p>
         <div className="room-resize-removed">
           {[...review.removed].map(([kind, entries]) => <details key={kind}>
             <summary>{kind} {entries.length}개</summary>

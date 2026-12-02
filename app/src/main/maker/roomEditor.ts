@@ -326,18 +326,19 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const waitingForLinks = placement.tilesets.length === 0 && unlinked.length > 0
   const sameTerrain = fallback && equal(fallback.terrain, placement.terrain)
   const sameTerrainDrawing = sameTerrain && sameHiddenTerrains(fallback.terrains, placement.terrains)
-  const terrainColors = (map: MapOutput) => map.terrains.map(({ id, color }) => [id, color])
-  const canReuseGround = placement.view === 'side'
-    ? sameTerrain && inGame !== undefined && equal(terrainColors(fallback), terrainColors(placement)) &&
-      placement.tilesets.length === 0 && (fallback.version === 1 || fallback.tilesets.length === 0)
-    : waitingForLinks && sameTerrainDrawing
+  const side = placement.view === 'side' && fallback && inGame !== undefined &&
+    (fallback.version === 1 || fallback.tilesets.length === 0)
+    ? { size: fallback.size, terrain: fallback.terrain, terrains: fallback.terrains } : undefined
+  const canReuseGround = placement.view === 'side' ? !!side : waitingForLinks && sameTerrainDrawing
   const ground = canReuseGround && existsSync(groundFile) ? PNG.sync.read(readFileSync(groundFile)) : null
-  const [width, height] = mapCanvas(settings)
+  const [width, height] = mapCanvas(side ? { ...settings, size: side.size } : settings)
   const originalGround = ground && fallback && (placement.view !== 'side' || (ground.width === width && ground.height === height))
     ? { width: ground.width, height: ground.height, data: new Uint8Array(ground.data),
-      hiddenTerrains: fallback.terrains.filter(({ draw }) => draw === false).map(({ id }) => id) }
+      hiddenTerrains: fallback.terrains.filter(({ draw }) => draw === false).map(({ id }) => id), side }
     : null
-  const originalPreview = waitingForLinks && sameTerrainDrawing && (placement.view !== 'side' || canReuseGround) &&
+  const terrainColors = (map: MapOutput) => map.terrains.map(({ id, color }) => [id, color])
+  const sameSidePreview = side && fallback && equal(terrainColors(fallback), terrainColors(placement))
+  const originalPreview = waitingForLinks && sameTerrainDrawing && (placement.view !== 'side' || sameSidePreview) &&
     !originalGround && existsSync(previewFile)
     ? `data:image/png;base64,${readFileSync(previewFile).toString('base64')}` : null
   const originalPreviewMatchesPlacement = !!originalPreview && !!fallback && samePreviewProps(fallback.props, placement.props) &&
@@ -351,6 +352,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     try { return !!pictures?.[id] && pictures[id].hash === registrationHash(game, files.installedPicture(file)) }
     catch { return false }
   })
+  const resizedGround = originalGround?.side && !placement.tilesets.length && placement.resizeChanges?.length
   const snapshot: RoomSnapshot = {
     revision: openedRevision, settings, placement, registered: hasRoomRegistration(game, name),
     registrationMigration,
@@ -363,7 +365,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
       tilesets: [...settings.tilesets, ...Object.keys(resources.tiles).filter((name) => makerNames.has(name))],
       wallSets: [...(settings.wallSets ?? []), ...Object.keys(resources.wallSets).filter((name) => makerNames.has(name))]
     }, { ...placement, unusedTilesets: undefined })),
-    inGame: isRecord(inGame) && sameRoom(inGame, placement) && samePictures,
+    inGame: isRecord(inGame) && sameRoom(inGame, placement) && samePictures && !resizedGround,
     legacyGameDifference: isRecord(inGame) && inGame.version === 1
       ? Array.isArray(inGame.pass) ? '작업 파일을 새 방 형식으로 열었습니다.' : '옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.'
       : undefined,
@@ -965,7 +967,8 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
       ...(selectedResources && { settings: selectedSettings, pictures, pictureAddonOutdated: !!selected.pictures?.length && roomPictureAddonOutdated(game),
         props: selectedResources.props, actors: selectedResources.actors, wallSets: selectedResources.wallSets,
         warnings: selectedResources.warnings, wallSetProblems: selectedResources.wallSetProblems,
-        originalGround: equal(current.terrain, selected.terrain) && selected.tilesets.length === 0 ? room.originalGround : null,
+        originalGround: room.originalGround?.side || (equal(current.terrain, selected.terrain) && selected.tilesets.length === 0)
+          ? room.originalGround : null,
         originalPreview: null, originalPreviewMatchesPlacement: false })
     }
     recoveredRoom.sceneCurrent = roomSceneIsCurrent(recoveredRoom)
@@ -1043,7 +1046,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
       equal(current.wallPieces, validated.wallPieces) && samePreviewProps(current.props, validated.props),
     ...(conflicts.length ? { recovery: { draft, conflicts } } : { drafts: room.drafts.filter((file) => file !== draft) }),
     originalPreview: sameTerrainDrawing ? room.originalPreview : null,
-    originalGround: sameTerrain && validated.tilesets.length === 0 ? room.originalGround : null }
+    originalGround: room.originalGround?.side || (sameTerrain && validated.tilesets.length === 0) ? room.originalGround : null }
   recoveredRoom.sceneCurrent = roomSceneIsCurrent(recoveredRoom)
   return recoveredRoom
 }
@@ -1072,8 +1075,8 @@ export function saveRoom(game: string, name: string, session: string, revision: 
           readRoomPicture(registrationBytes(game, path), path)
         }
       }
-      const changedSize = !equal(previous.size, next.size)
-      if (changedSize) {
+      const resized = !equal(previous.size, next.size) || !equal(previous.resizeChanges, next.resizeChanges)
+      if (resized) {
         const { wallSets } = roomResources(game, settings, next, next.unusedTilesets ?? [])
         next.wallPieceOverrides = roomWallOverrides(next, wallSets)
       } else if (!equal(previous.wallPieces, next.wallPieces) || !equal(previous.walls, next.walls)) {
@@ -1087,7 +1090,7 @@ export function saveRoom(game: string, name: string, session: string, revision: 
         const problem = roomHeightProblem(next, roomFootprints(props), wallSets, !isLoweringHeight(previous, next))
         if (problem) throw new Error(problem)
       }
-      if (((previous.passCheck === 'needed' || changedSize) && !confirm) !== (next.passCheck === 'needed')) {
+      if (((previous.passCheck === 'needed' || resized) && !confirm) !== (next.passCheck === 'needed')) {
         throw new Error('지형 도구의 통행 확인으로 확인 여부를 바꾸세요.')
       }
       const remaining: RoomDraft | null = stagedDraft(staged)
@@ -1218,7 +1221,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       const map = writeMapOutput(refreshed, roomFootprints(room.props))
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
       const ground = renderRoomGround(room.settings, map, sets)
-      const original = map.view === 'side' ? registeredRoomGround(room.settings, map, room.originalGround) : null
+      const original = map.view === 'side' ? registeredRoomGround(room.settings, room.placement, room.originalGround, ground.image) : null
       const image = original ?? ground.image
       const sprites = roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets))
       const frame = roomFrame(image, map, room.props, sprites, room.wallSets)
@@ -1379,7 +1382,7 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
       }))
       const assets = 'res://' + relative(game, dirname(registeredDirectory(game, name)))
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
-      const original = registeredRoomGround(room.settings, map, room.originalGround)
+      const original = registeredRoomGround(room.settings, room.placement, room.originalGround)
       const ground = original ?? renderRoomGround(room.settings, map, sets).image
       const loader = readFileSync(join(scripts, 'map.gd'))
       const loaderText = loader.toString('utf8')

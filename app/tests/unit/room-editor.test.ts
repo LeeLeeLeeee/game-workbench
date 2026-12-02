@@ -17,7 +17,7 @@ import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage, read
 import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
 import { registeredRoomGround, renderRoomGround } from '../../src/shared/maker/roomGround'
 import { lightRoomImage, roomOutsideFloor } from '../../src/shared/maker/roomLight'
-import { mapHeight, withoutMapHeight } from '../../src/shared/maker/roomHeight'
+import { mapHeight, roomHeightProblem, withoutMapHeight } from '../../src/shared/maker/roomHeight'
 import { paintRoomWalls, refreshRoomWalls, resolveRoomWalls, surroundRoom } from '../../src/shared/maker/roomWalls'
 import { resizeRoom } from '../../src/shared/maker/roomResize'
 import { tileEntries } from '../../src/shared/maker/tileset'
@@ -1055,6 +1055,68 @@ it('redraws a registered side room after saving its last tileset as unused', () 
   expect.soft(firstPixel(join(game, dirname(scene.scene.path)))).toEqual(terrainPixel)
   expect(publishRoom(game, name, revision)).toMatchObject({ ok: true })
   expect(firstPixel(installed)).toEqual(terrainPixel)
+})
+
+it('moves authored side ground pixels through resize, scene generation and republishing', () => {
+  const { tileSize } = prepareSideRoomExample()
+  const name = 'side_resize'
+  expect(createRoom(game, legacyRoom, name, [12, 8]).ok).toBe(true)
+  const initial = openRoom(game, name)
+  const session = randomUUID()
+  const { passCheck: _initialCheck, ...confirmed } = initial.placement
+  const checked = saveRoom(game, name, session, initial.revision, { ...confirmed, unusedTilesets: [roomTiles] }, true)
+  if (!checked.ok) throw new Error(checked.message)
+  expect(publishRoom(game, name, checked.revision)).toMatchObject({ ok: true })
+  const installed = registeredRoomPath(game, name)
+  const maker = join(game, 'art/make', name)
+  const groundFile = 'map-ground.png'
+  const authored = new PNG({ width: 12 * tileSize, height: 8 * tileSize })
+  for (let y = 0; y < authored.height; y++) {
+    for (let x = 0; x < authored.width; x++) authored.data.set([x, y, 33, 129], (y * authored.width + x) * 4)
+  }
+  const authoredBytes = PNG.sync.write(authored)
+  for (const folder of [installed, maker]) writeFileSync(join(folder, groundFile), authoredBytes)
+  const recordFile = join(maker, 'registered-v2.json')
+  const record = JSON.parse(readFileSync(recordFile, 'utf8'))
+  record.files[groundFile].sha256 = sha256File(join(installed, groundFile))
+  writeJsonAtomic(recordFile, record)
+
+  const room = openRoom(game, name)
+  expect(makeRoomScene(game, name, room.revision, addonScripts)).toMatchObject({ ok: true })
+  expect(openRoom(game, name).sceneCurrent).toBe(true)
+  const resized = resizeRoom(room.placement, [8, 8], { mode: 'edge', anchor: [0, 0], terrain: floor }, {}, {}).placement
+  const wider = resizeRoom(resized, [10, 8], { mode: 'edge', anchor: [2, 0], terrain: floor }, {}, {}).placement
+  const draft = resizeRoom(wider, [12, 8], { mode: 'middle' }, {}, {}).placement
+  const saved = saveRoom(game, name, session, room.revision, draft, false)
+  if (!saved.ok) throw new Error(saved.message)
+  const reopened = openRoom(game, name)
+  expect(reopened.sceneCurrent).toBe(false)
+  expect(reopened.placement.terrain).toEqual(room.placement.terrain)
+  const editor = registeredRoomGround(reopened.settings, reopened.placement, reopened.originalGround)
+  if (!editor) throw new Error('The authored pixels are missing')
+  const pixel = (tileX: number) => [...editor.data.subarray(tileX * tileSize * 4, tileX * tileSize * 4 + 4)]
+  const fallback = renderRoomGround(reopened.settings, reopened.placement, []).image
+  expect(pixel(0)).toEqual([...fallback.data.subarray(0, 4)])
+  expect(pixel(1)).toEqual(pixel(0))
+  expect(pixel(2)).toEqual([0, 0, 33, 129])
+  expect(pixel(5)).toEqual([3 * tileSize, 0, 33, 129])
+  expect(pixel(6)).toEqual(pixel(5))
+  expect(pixel(7)).toEqual(pixel(5))
+  expect(pixel(11)).toEqual([7 * tileSize, 0, 33, 129])
+
+  const scene = makeRoomScene(game, name, reopened.revision, addonScripts)
+  if (!scene.ok) throw new Error(scene.message)
+  const sceneGround = PNG.sync.read(readFileSync(join(game, dirname(scene.scene.path), groundFile)))
+  expect(sceneGround.data).toEqual(Buffer.from(editor.data))
+  const { passCheck: _check, ...resizedConfirmed } = reopened.placement
+  const pass = saveRoom(game, name, session, reopened.revision, resizedConfirmed, true)
+  if (!pass.ok) throw new Error(pass.message)
+  expect(openRoom(game, name).inGame).toBe(false)
+  expect(publishRoom(game, name, pass.revision)).toMatchObject({
+    ok: true, room: { inGame: true, sceneCurrent: true, settings: { size: [12, 8] } }
+  })
+  expect(PNG.sync.read(readFileSync(join(installed, groundFile))).data).toEqual(sceneGround.data)
+  expect(openRoom(game, name).originalGround?.data).toEqual(editor.data)
 })
 
 it('recovers hidden side terrain and masks only its cells in the registered ground', () => {
@@ -2231,6 +2293,48 @@ it('fills added edge cells with the selected terrain and keeps side-view actor f
   const middle = resizeRoom(side, [19, 15], { mode: 'middle' }, {}, {}).placement
   expect(middle.actors[0].at).toEqual(side.actors[0].at)
   expect(middle.pictures?.[0].at).toEqual([176, 144])
+})
+
+it('closes duplicated perimeter exits with the neighboring low wall and leaves other gaps', () => {
+  copyWallRoom(resolve('.'), game, true)
+  const { placement, wallSets } = openRoom(game, wallRoom)
+  const base = surroundRoom(emptyRoom(placement, [16, 12]), 'gray_wall', wallSets)
+  base.walls[5][15] = base.walls[0][7] = 'gray_wall:low'
+  base.walls[6][15] = base.walls[8][15] = base.walls[0][8] = base.walls[0][10] = null
+  base.exits = [{ id: 'east', cell: [15, 6] }, { id: 'north', cell: [8, 0] }]
+
+  const { placement: next } = resizeRoom(base, [24, 18], { mode: 'middle' }, wallSets, {})
+  expect(next.exits).toEqual([{ id: 'east', cell: [23, 12] }, { id: 'north', cell: [16, 0] }])
+  expect(next.walls.slice(6, 12).map((row) => row[23])).toEqual(Array(6).fill('gray_wall:low'))
+  expect(next.walls[0].slice(8, 16)).toEqual(Array(8).fill('gray_wall:low'))
+  expect(next.pass.slice(6, 12).map((row) => row[23])).toEqual(Array(6).fill('#'))
+  expect(next.pass[0].slice(8, 16)).toBe('########')
+  for (const [x, y] of [[23, 12], [23, 14], [16, 0], [18, 0]]) expect(next.walls[y][x]).toBeNull()
+})
+
+it('keeps stairs between their original levels when the middle strip copies either landing', () => {
+  copyWallRoom(resolve('.'), game, true)
+  const { placement, wallSets } = openRoom(game, wallRoom)
+  const base = raiseCells(emptyRoom(placement, [16, 12]), [[3, 5], [10, 6]])
+  base.stairs = [{ cell: [3, 6], up: 'N' }, { cell: [10, 7], up: 'N' }]
+  expect(roomHeightProblem(base, {}, wallSets)).toBeUndefined()
+  const { placement: next, removed } = resizeRoom(base, [16, 18], { mode: 'middle' }, wallSets, {})
+  expect(next).toMatchObject({ stairs: [{ cell: [3, 6], up: 'N' }, { cell: [10, 13], up: 'N' }] })
+  expect(removed.has('계단')).toBe(false)
+  expect(roomHeightProblem(next, {}, wallSets)).toBeUndefined()
+})
+
+it('warns when a retained wide prop loses part of its footprint at an edge or in the middle', () => {
+  const { placement, props, wallSets } = roomWithWideProp()
+  const base = emptyRoom(placement, [16, 12])
+  base.props = [{ name: 'test_prop', x: 9, y: 2 }, { name: 'test_prop', x: 4, y: 2 }]
+  const edge = resizeRoom(base, [10, 12], { mode: 'edge', anchor: [0, 0], terrain: base.terrain[0][0] }, wallSets, roomFootprints(props))
+  expect(edge.placement.props).toMatchObject(base.props)
+  expect(edge.removed.get('프롭 일부')).toEqual(['test_prop (9, 2)'])
+  const middle = resizeRoom(base, [10, 12], { mode: 'middle' }, wallSets, roomFootprints(props))
+  expect(middle.placement.props).toMatchObject([base.props[1]])
+  expect(middle.removed.get('프롭 일부')).toEqual(['test_prop (4, 2)'])
+  expect(middle.removed.get('프롭')).toEqual(['test_prop (9, 2)'])
 })
 
 it('checks passage, builds a review scene, and updates a registered room at the new size', () => {

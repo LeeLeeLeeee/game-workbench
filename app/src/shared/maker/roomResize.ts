@@ -6,7 +6,28 @@ import { refreshRoomWalls, roomWallOverrides, type RoomWallSets } from './roomWa
 
 export type RoomResizeMode = { mode: 'middle' } | { mode: 'edge'; anchor: Point; terrain: string }
 export type RoomResizeChange = { split: Point; added: Point } | { anchor: Point; added: Point }
-type RemovedKind = '지형' | '벽' | '높이' | '출구' | '프롭' | '캐릭터' | '방 그림' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
+type RemovedKind = '지형' | '벽' | '높이' | '출구' | '프롭' | '프롭 일부' | '캐릭터' | '방 그림' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
+
+export function roomResizeSteps(size: Point, changes: readonly RoomResizeChange[]) {
+  let before = changes.reduce<Point>(([w, h], { added: [x, y] }) => [w - x, h - y], size)
+  return changes.map((change) => {
+    const after: Point = [before[0] + change.added[0], before[1] + change.added[1]]
+    const step = { change, before }
+    before = after
+    return step
+  })
+}
+
+export function roomResizeSource(after: Point, before: Point, change: RoomResizeChange): Point | null {
+  const source = (value: number, axis: 0 | 1) => {
+    const added = change.added[axis]
+    if ('anchor' in change) return value - Math.trunc(added * change.anchor[axis] / 2)
+    const split = change.split[axis]
+    return value < split ? value : Math.max(split, value - added)
+  }
+  const x = source(after[0], 0), y = source(after[1], 1)
+  return x >= 0 && x < before[0] && y >= 0 && y < before[1] ? [x, y] : null
+}
 
 function resizeAxis(length: number, size: number, anchor: number | undefined) {
   const added = size - length
@@ -24,12 +45,18 @@ function resizeAxis(length: number, size: number, anchor: number | undefined) {
     const next = move(value)
     return next >= 0 && next < size
   }
+  function cuts(start: number, extent: number): boolean {
+    if (added >= 0) return false
+    const end = Math.min(length, start + extent)
+    if (anchor !== undefined) return move(end) > size
+    return (start < split - added && end > split) || move(start) + end - start > size
+  }
   function source(value: number): number {
     if (anchor !== undefined) return value - offset
     if (value < split) return value
     return Math.max(split, value - added)
   }
-  return { added, split, move, keeps, source }
+  return { added, split, move, keeps, cuts, source }
 }
 
 export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMode,
@@ -76,8 +103,25 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
       return []
     })
   }
-  const grid = <T>(at: (x: number, y: number) => T) =>
-    Array.from({ length: size[1] }, (_, y) => Array.from({ length: size[0] }, (_, x) => at(horizontal.source(x), vertical.source(y))))
+  const grid = <T>(at: (x: number, y: number, column: number, row: number) => T) =>
+    Array.from({ length: size[1] }, (_, y) => Array.from({ length: size[0] }, (_, x) => at(horizontal.source(x), vertical.source(y), x, y)))
+  const exitCells = new Set(room.exits.map(({ cell }) => cell.join()))
+  function wallAt(x: number, y: number, column: number, row: number): string | null {
+    const wall = room.walls[y]?.[x] ?? null
+    if (anchor || wall || !exitCells.has([x, y].join())) return wall
+    const alongY = (x === 0 || x === room.size[0] - 1) && row !== vertical.move(y)
+    const alongX = (y === 0 || y === room.size[1] - 1) && column !== horizontal.move(x)
+    if (!alongY && !alongX) return null
+    // Only copies of an exit opening need a wall. Leave the moved exit and other gaps alone.
+    const length = room.size[alongY ? 1 : 0]
+    for (let distance = 1; distance < length; distance++) {
+      for (const delta of [-distance, distance]) {
+        const neighbor = alongY ? room.walls[y + delta]?.[x] : room.walls[y][x + delta]
+        if (neighbor) return neighbor
+      }
+    }
+    return null
+  }
   room.terrain.forEach((row, y) => row.forEach((terrain, x) => {
     const cell: Point = [x, y]
     if (keeps(cell)) return
@@ -92,12 +136,16 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     ...room, size, passCheck: 'needed' as const,
     resizeChanges: [...(room.resizeChanges ?? []), change],
     terrain: grid((x, y) => room.terrain[y]?.[x] ?? fill),
-    walls: grid((x, y) => room.walls[y]?.[x] ?? null),
+    walls: grid(wallAt),
     wallPieces: grid((x, y) => room.wallPieces[y]?.[x] ?? -1),
     wallPieceOverrides: atCell(roomWallOverrides(room, wallSets), (cell) => cell, '벽 조각 고정', (_, cell) => cell),
     terrainEdits: atCell(room.terrainEdits ?? [], cellOf, '지형 고침', (entry, [x, y]) => ({ ...entry, x, y })),
     passEdits: atCell(room.passEdits, cellOf, '통행 고침', (entry, [x, y]) => ({ ...entry, x, y })),
-    props: atCell(room.props, cellOf, '프롭', (entry, [x, y]) => ({ ...entry, x, y }), ({ name }) => name),
+    props: atCell(room.props, cellOf, '프롭', (entry, [x, y]) => {
+      const [width, height] = Object.hasOwn(footprints, entry.name) ? footprints[entry.name] : [1, 1]
+      if (horizontal.cuts(entry.x, width) || vertical.cuts(entry.y, height)) remove('프롭 일부', cellOf(entry), entry.name)
+      return { ...entry, x, y }
+    }, ({ name }) => name),
     exits: atCell(room.exits, ({ cell }) => cell, '출구', (entry, cell) => ({ ...entry, cell }), ({ id }) => id),
     actors: room.actors.flatMap((actor) => {
       const at = pixels(actor.at, '캐릭터', actor.tag || actor.asset)
@@ -109,21 +157,31 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     }),
     preview: { size: ground, origin: [0, 0] as Point }
   }
+  const heights = room.version === 3
+    ? grid((x, y) => room.heights[y]?.[x] ?? '0').map((row) => row.join('')) : []
   const height = room.version === 3 ? {
     version: 3 as const,
     heightStep: room.heightStep, heightFaces: room.heightFaces,
-    heights: grid((x, y) => room.heights[y]?.[x] ?? '0').map((row) => row.join('')),
+    heights,
     stairs: room.stairs.flatMap((stair) => {
       const [x, y] = stair.cell
       const up = stairDelta(stair.up)
       const upper: Point = [x + up[0], y + up[1]]
       const lower: Point = [x - up[0], y - up[1]]
-      const cell = move(stair.cell), end = move(upper)
-      const bottom: Point = [cell[0] - up[0], cell[1] - up[1]]
-      const lowerLevel = room.heights[vertical.source(bottom[1])]?.[horizontal.source(bottom[0])] ?? '0'
-      if (keeps(stair.cell) && keeps(upper) && keeps(lower) &&
-          end[0] === cell[0] + up[0] && end[1] === cell[1] + up[1] && lowerLevel === room.heights[y][x]) {
-        return [{ ...stair, cell }]
+      if (keeps(stair.cell) && keeps(upper) && keeps(lower)) {
+        const cell = move(stair.cell), end = move(upper)
+        const level = room.heights[y][x]
+        const distance = (end[0] - cell[0]) * up[0] + (end[1] - cell[1]) * up[1]
+        // A middle insertion can copy either the low side or the high side of the step.
+        const run = !anchor && (up[0] ? horizontal : vertical).added > 0 ? distance : Math.min(1, distance)
+        for (let step = 0; step < run; step++) {
+          const candidate: Point = [cell[0] + step * up[0], cell[1] + step * up[1]]
+          const [a, b] = candidate
+          if (heights[b]?.[a] === level && heights[b - up[1]]?.[a - up[0]] === level &&
+              Number(heights[b + up[1]]?.[a + up[0]]) === Number(level) + 1 && !next.walls[b][a]) {
+            return [{ ...stair, cell: candidate }]
+          }
+        }
       }
       remove('계단', stair.cell)
       return []
