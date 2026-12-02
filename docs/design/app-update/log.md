@@ -260,3 +260,4 @@
 - 10:27 agy(Opus) 실제 확인은 사용자 지시(agy는 검토 역할·Gemini neon)와 Antigravity Claude 한도로 멈춤. 리드가 확인용 앱 닫고 설정 되돌림, 인계 기록 W12-P1-check.md. agent-team 규칙에 agy 역할 넣고 커밋·push(agent-team a2e4cb9). Phase 1 astra 고침 bf3ba16a.
 - 10:41 Phase 1 실제 확인(claude-a t3k, bf3ba16a): 3/3, 막힘 0, 헷갈림 1, 다듬기 4 → 모두 codex-b-2(작음).
 - 11:04 Phase 1(d3cc7dd4) + main test:all: 단위 2354/0/5, Godot 9, E2E 270, Python 993, 종료 0. main에 병합. Phase 1 닫음. P2-0(codex-b-2) agy 검토(W12-P2-0-agy.md) 뒤 리드가 고름, P2a(화면)부터.
+- 11:20 P2a astra 리뷰 P2 1·P3 1, 실제 확인(claude-a) 3/4(16컷 넘침 실패), 헷갈림 2, 다듬기 3 → 모두 codex-b-2.
