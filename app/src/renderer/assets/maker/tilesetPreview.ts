@@ -61,14 +61,13 @@ export function tileSeams(inspection: TilesetInspection, tile: number): Seam[] {
     .filter(([a, b]) => a === tile || b === tile).map(([a, b]) => ({ a, b, direction })))
 }
 
-export function seamPixels(inspection: TilesetInspection, tiles: Record<number, RoomImage>, { a, b, direction }: Seam): number {
+export function mismatchedEdgePixels(inspection: TilesetInspection, tiles: Record<number, RoomImage>, { a, b, direction }: Seam): [number, number][] {
   const left = tiles[a].data, right = tiles[b].data
-  return inspection.edges[direction].reduce((total, [first, second]) => {
+  return inspection.edges[direction].filter(([first, second]) => {
     const p = first * 4, q = second * 4
-    const unlike = left[p + 3] !== right[q + 3] ||
+    return left[p + 3] !== right[q + 3] ||
       (left[p + 3] !== 0 && (left[p] !== right[q] || left[p + 1] !== right[q + 1] || left[p + 2] !== right[q + 2]))
-    return total + Number(unlike)
-  }, 0)
+  })
 }
 
 export function joinedTiles(settings: TilesetSettings, tiles: Record<number, RoomImage>, { a, b, direction }: Seam): { image: RoomImage; offsets: [[number, number], [number, number]] } {

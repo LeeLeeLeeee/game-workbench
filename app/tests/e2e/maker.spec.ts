@@ -3083,12 +3083,18 @@ test('타일셋 마무리: island seams, bitmask hover, pointer and keyboard fix
   changed.data.set([255, 0, 255, 255], (guide.pixels[0].y * iw + guide.pixels[0].x) * 4)
   writeFileSync(join(dir, '05-tileset/review/harmonized.png'), PNG.sync.write(changed))
   writeFileSync(join(dir, 'tileset.json'), JSON.stringify(output))
+  const workPngSha256 = Object.fromEntries(['tiles.png', 'lower.png'].map((file) => {
+    const bytes = readFileSync(join(dir, file))
+    writeFileSync(join(dir, '05-tileset', file), bytes)
+    return [file, createHash('sha256').update(bytes).digest('hex')]
+  }))
   const manifest = JSON.parse(readFileSync(join(dir, 'requests/manifest.json'), 'utf8')) as ManifestFile
   const now = new Date().toISOString()
   const status: StatusFile = { version: 1, char: spec.char, updatedAt: now,
     manifestSha256: createHash('sha256').update(readFileSync(join(dir, 'requests/manifest.json'))).digest('hex'),
     steps: Object.fromEntries(manifest.steps.map((step): [string, StepRecord] => [step.id, {
       state: step.id === '05-tileset' ? 'needs_review' : 'done', attempt: 1, startedAt: now, endedAt: now, handled: [], candidates: [], message: null,
+      ...(step.id === '05-tileset' ? { workPngSha256 } : {}),
       outputs: step.id === '05-tileset' ? [{ file: 'tiles.png', label: '타일 모음' }, { file: 'tileset.json', label: '연결 검사' }, { file: '05-tileset/review/island.png', label: '검토 섬' }] : [],
       checks: step.id === '05-tileset' ? ['confirmedPicture', 'fits', 'alpha', 'palette', 'masks', 'neighbours', 'aseprite'].map((id) => ({ id, ok: id !== 'neighbours', detail: id === 'neighbours' ? '이웃 한 쌍의 경계가 다릅니다.' : '통과' })) : []
     }])) }

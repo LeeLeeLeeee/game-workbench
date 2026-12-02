@@ -29,8 +29,12 @@ export interface TilesetInspection {
   edges: Record<NeighbourMismatch['direction'], [number, number][]>
   mismatches: NeighbourMismatch[]
   masksOk: boolean
-  maskFailures: { tile: number; spans: [number, number, number][] }[]
+  maskFailures: { tile: number; spans: TileMaskSpan[] }[]
+  maskProblem?: string
+  maskTransforms?: Record<string, TileMaskSpan[]>
 }
+export type TileMaskSpan = [number, number, number]
+export const TILESET_MASK_UNDECIDABLE = '위·아래 재질의 색을 구별할 수 없어 판정할 수 없습니다'
 export interface TileEntry { index: number; bitmask: number; atlas: Point; source: Point }
 export interface NeighbourMismatch { a: number; b: number; direction: 'right' | 'bottom'; pixels: number }
 export type TilesetSide = 'upper' | 'lower'

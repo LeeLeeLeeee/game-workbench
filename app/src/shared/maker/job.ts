@@ -26,6 +26,7 @@ export interface JobStep {
   diagnosis: string | null
   /** A saved decision for this step that the agent has not handled yet. */
   waiting: Decision | null
+  tileTransformDecision?: string
   terrainRecovery?: boolean
   placementRecovery?: StepRecord['placementRecovery']
   placementDraft?: StepRecord['placementDraft']
@@ -152,6 +153,7 @@ export function mergeJob(manifest: ManifestFile | null, status: StatusFile | nul
       message: r?.message ?? null,
       cause: r?.state === 'failed' ? r.cause ?? null : null,
       diagnosis: r?.diagnosis ?? null,
+      ...(r?.tileTransformDecision && { tileTransformDecision: r.tileTransformDecision }),
       ...(r?.terrainRecovery && { terrainRecovery: true }),
       ...(r?.placementRecovery && { placementRecovery: r.placementRecovery }),
       ...(r?.placementDraft && { placementDraft: r.placementDraft }),

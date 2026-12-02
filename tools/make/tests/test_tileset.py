@@ -15,6 +15,7 @@ import material_tile
 import pixel
 import status
 import tileset
+import tileset_edit
 from kinds import finalize
 from conftest import MAKE, PROP_FIXTURE, read
 from tileset_samples import paint, reference_harmonize
@@ -261,6 +262,72 @@ def test_finish_exports_lookup_review_and_editable_file_then_waits_for_confirmat
     assert status.prepare(tileset_dir)["handled"] == ["d1"]
     assert status.read_status(tileset_dir)["steps"]["05-tileset"]["state"] == "done"
     assert (tileset_dir / "04-touch/base.png").read_bytes() == before
+
+
+@pytest.mark.parametrize("layout, file", [(16, "tiles.png"), (47, "tiles.png"), (47, "lower.png")])
+def test_confirmation_rejects_stale_png_and_recheck_exports_the_manual_edit(tileset_dir, layout, file):
+    d = tileset_dir
+    settings = {**SETTINGS, "layout": layout}
+    base(d, settings)
+    assert tileset.run(d) == 0
+    work = d / "05-tileset" / file
+    exported = d / file
+    old = exported.read_bytes()
+    rgba = pixel.load_rgba(work)
+    # Change an interior pixel, preserving the mask verdict and the neighbours.
+    y, x = 4, 4
+    rgba[y, x] = (160, 48, 48, 255) if rgba[y, x, 0] == 16 else (16, 16, 16, 255)
+    Image.fromarray(rgba).save(work)
+    edited = work.read_bytes()
+    assert edited != old
+    decide(d, "confirm")
+    status.prepare(d, now=NOW)
+    rec = status.read_status(d)["steps"]["05-tileset"]
+    assert rec["state"] == "needs_review"
+    assert rec["handled"] == ["d1"]
+    assert "작업 PNG가 바뀌었거나" in rec["message"]
+    assert exported.read_bytes() == old
+
+    assert tileset_edit.recheck(d) == 0
+    assert work.read_bytes() == edited
+    assert np.array_equal(pixel.load_rgba(exported), rgba)
+    rec = status.read_status(d)["steps"]["05-tileset"]
+    assert rec["workPngSha256"][file] == status.sha256(work)
+    decide(d, "confirm")
+    status.prepare(d, now=NOW)
+    assert status.read_status(d)["steps"]["05-tileset"]["state"] == "done"
+
+
+@pytest.mark.parametrize("layout, view, rotate", [(16, "quarter", 0), (47, "side", 90)])
+def test_material_preview_matches_reinspection_with_fixed_expected_regions(tileset_dir, layout, view, rotate):
+    d = tileset_dir
+    settings = {**SETTINGS, "layout": layout, "view": view}
+    base(d, settings)
+    assert tileset.run(d) == 0
+    work = d / "05-tileset/tiles.png"
+    atlas = pixel.load_rgba(work)
+    w, h = tile_size(settings)
+    index = 3 if layout == 16 else 15
+    x, y = index % 8 * w, index // 8 * h
+    target = atlas[y:y + h, x:x + w]
+    target[tileset.tile_interior(settings) & (np.indices((h, w))[1] < w // 2)] = (16, 16, 16, 255)
+    Image.fromarray(atlas).save(work)
+    before = tileset_edit.inspect(d, index)
+    predicted = before["maskTransforms"][f"{rotate}:1:0"]
+    original = next((f["spans"] for f in before["maskFailures"] if f["tile"] == index), [])
+    assert before["maskTransforms"]["0:0:0"] == original
+    assert predicted != original
+
+    target[:] = tileset.oriented_tile(target, rotate, True, False).copy()
+    Image.fromarray(atlas).save(work)
+    after = tileset_edit.inspect(d, index)
+    assert predicted == next((f["spans"] for f in after["maskFailures"] if f["tile"] == index), [])
+
+    Image.fromarray(flat_sample(settings)).save(d / "04-touch/base.png")
+    unknown = tileset_edit.inspect(d, index)
+    assert unknown["masksOk"] is False
+    assert unknown["maskFailures"] == []
+    assert unknown["maskProblem"] == tileset.MASK_COLOURS_UNKNOWN
 
 
 def test_local_tile_fix_keeps_both_working_images_and_does_not_touch_the_confirmed_sample(tileset_dir):

@@ -545,6 +545,11 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
             continue
         if dec["kind"] == "confirm":
             kind = spec.get("kind", "character")
+            if dec["step"] == "05-tileset" and not tileset_work_matches(d, rec):
+                rec["message"] = "검사 뒤 작업 PNG가 바뀌었거나 검사 기록이 없습니다. 앱에서 다시 검사한 뒤 확정하세요."
+                rec["handled"].append(dec["id"])
+                applied.append(dec["id"])
+                continue
             gates = rule.get("kindGates", {}).get(kind, rule.get("gateChecks", ("fits",)))
             if any(not c.get("ok") and c.get("id") != rule.get("reasonCheck")
                    and (gates == "all" or c.get("id") in gates) for c in rec["checks"]):
@@ -732,6 +737,19 @@ def input_files(status, step, d=None):
     return list(STEP_INPUTS.get(step, ())) + guides
 
 
+def tileset_work_matches(d, record):
+    hashes = record.get("workPngSha256", {})
+    if not isinstance(hashes, dict) or set(hashes) != {"tiles.png", "lower.png"}:
+        return False
+    work = Path(d) / "05-tileset"
+    if work.is_symlink():
+        return False
+    try:
+        return all(not (work / name).is_symlink() and sha256(work / name) == digest for name, digest in hashes.items())
+    except OSError:
+        return False
+
+
 def changed_inputs(d, rec):
     """Recorded input files that are gone or differ now."""
     return [f for f, h in rec.get("inputs", {}).items() if not (Path(d) / f).exists() or sha256(Path(d) / f) != h]
@@ -843,13 +861,13 @@ def start(d, step, now=None):
     rec = status["steps"][step]
     now = now or now_iso()
     rec.update(state="running", startedAt=now, endedAt=None, outputs=[], candidates=[], checks=[], message=None)
-    for key in ("inputs", "cause", "diagnosis", "terrainConfirmedAttempt"):
+    for key in ("inputs", "cause", "diagnosis", "terrainConfirmedAttempt", "workPngSha256", "tileTransformDecision"):
         rec.pop(key, None)
     save(d, status, now)
 
 
 def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, now=None, extra_inputs=(),
-           cause=None, diagnosis=None, input_hashes=None):
+           cause=None, diagnosis=None, input_hashes=None, work_png_hashes=None, tile_transform_decision=None):
     """Last write of a step: its files must already exist. cause and diagnosis (a .md in the folder) are for failed."""
     if state not in END_STATES:
         raise ValueError(f"state must be one of {END_STATES}")
@@ -878,7 +896,7 @@ def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, n
         message, cause, diagnosis = message or rec["message"], cause or rec.get("cause"), diagnosis or rec.get("diagnosis")
     rec.update(state=state, endedAt=now, outputs=list(outputs), candidates=list(candidates), checks=list(checks),
                message=message)
-    for key, value in (("cause", cause), ("diagnosis", diagnosis)):
+    for key, value in (("cause", cause), ("diagnosis", diagnosis), ("tileTransformDecision", tile_transform_decision)):
         rec.pop(key, None)
         if value is not None:
             rec[key] = value
@@ -886,6 +904,8 @@ def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, n
     inputs.update(input_hashes or {})
     if inputs:
         rec["inputs"] = inputs
+    if work_png_hashes is not None:
+        rec["workPngSha256"] = work_png_hashes
     save(d, status, now)
 
 

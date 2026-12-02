@@ -86,11 +86,13 @@ def image_hashes(images):
     return {path.name: sha256(content).hexdigest() for path, content in images.items()}
 
 
-def inspect(d):
+def inspect(d, tile=None):
     _, spec, _, _, _ = status.load(d)
     if spec.get("kind") != "tileset":
         raise status.Stop("타일셋에서만 검사 위치를 볼 수 있습니다.")
     settings = spec["tileset"]
+    if tile is not None and tile not in range(-int(settings["layout"] == 47), settings["layout"]):
+        raise status.Stop("확인할 타일 번호를 읽을 수 없습니다.")
     work = d / tileset.STEP
     with lock_asset(d):
         try:
@@ -102,7 +104,9 @@ def inspect(d):
         atlas, lower = decode(images, settings, spec["criteria"]["palette"]["colors"])
         tiles = tileset.split(atlas, settings)
         masks = []
-        mask_check = tileset.masks_check(tiles, lower, settings, d, failures=masks)
+        previews = {}
+        mask_check = tileset.masks_check(tiles, lower, settings, d, failures=masks, preview_tile=tile, previews=previews)
+        unknown = not mask_check["ok"] and not masks
         mismatches, _ = tileset.check_neighbours(tiles, lower, settings)
     width, _ = tile_size(settings)
     edges = {}
@@ -114,6 +118,8 @@ def inspect(d):
     return {"atlas": urls["tiles.png"], "atlasSha256": hashes["tiles.png"], "editable": editable,
             **({"lower": urls["lower.png"], "lowerSha256": hashes["lower.png"]} if "lower.png" in urls else {}),
             "mismatches": mismatches, "masksOk": mask_check["ok"], "maskFailures": masks, "edges": edges,
+            **({"maskProblem": tileset.MASK_COLOURS_UNKNOWN} if unknown else {}),
+            **({"maskTransforms": previews} if previews else {}),
             "pairs": {direction: neighbour_pairs(settings["layout"], direction) for direction in DIRECTIONS}}
 
 
@@ -136,7 +142,7 @@ def transform_once(d, out, settings, colors, latest, step):
             if step["state"] == "needs_review" and step["checks"] and all(
                     c["ok"] or c["id"] != "aseprite" for c in step["checks"]):
                 return 0 if all(c["ok"] for c in step["checks"]) else 1
-            return tileset.run(d, expected_work=hashes)
+            return tileset.run(d, expected_work=hashes, tile_transform_decision=latest["id"])
     if hashes != before or step["state"] == "needs_review":
         raise status.Stop("미리 보기 뒤 작업 PNG가 바뀌었습니다. 마무리를 다시 검사한 뒤 보정할 타일을 여세요.")
     t = edits["transforms"][0]
@@ -145,8 +151,7 @@ def transform_once(d, out, settings, colors, latest, step):
     tile = t["tile"]
     image = lower if tile == -1 else atlas
     target = lower if tile == -1 else atlas[tile // 8 * h:(tile // 8 + 1) * h, tile % 8 * w:(tile % 8 + 1) * w]
-    rotated = np.rot90(target, -(t["rotate"] // 90))
-    target[:] = rotated[::(-1 if t["flipY"] else 1), ::(-1 if t["flipX"] else 1)].copy()
+    target[:] = tileset.oriented_tile(target, t["rotate"], t["flipX"], t["flipY"]).copy()
     path = out / ("lower.png" if tile == -1 else "tiles.png")
     with ExitStack() as cleanup:
         with NamedTemporaryFile(dir=out, suffix=".png", delete=False) as temp:
@@ -163,7 +168,7 @@ def transform_once(d, out, settings, colors, latest, step):
         if work_images(d, settings, out) != images:
             raise status.Stop("미리 보기 뒤 작업 PNG가 바뀌었습니다. 마무리를 다시 검사한 뒤 보정할 타일을 여세요.")
         staged.replace(path)
-    return tileset.run(d, expected_work=after)
+    return tileset.run(d, expected_work=after, tile_transform_decision=latest["id"])
 
 
 def run(d, read=None, prepare=False):
@@ -174,6 +179,28 @@ def run(d, read=None, prepare=False):
             if prepared["next"] != tileset.STEP:
                 raise status.Stop(prepared["stop"] or "타일셋 마무리 차례가 아닙니다.")
         return edit(d, read)
+
+
+def recheck(d):
+    with lock_asset(d):
+        _, spec, _, job, decisions = status.load(d)
+        if spec.get("kind") != "tileset":
+            raise status.Stop("타일셋에서만 작업 PNG를 다시 검사할 수 있습니다.")
+        step = job["steps"][tileset.STEP]
+        if step["state"] != "needs_review" or any(
+                record["state"] != "done" for sid, record in job["steps"].items() if sid != tileset.STEP):
+            raise status.Stop("작업이 끝난 뒤 타일셋을 다시 열어 확인하세요.")
+        handled = {i for record in job["steps"].values() for i in record["handled"]}
+        if any(dec["id"] not in handled for dec in decisions):
+            raise status.Stop("먼저 status.py prepare로 앱의 결정을 읽으세요.")
+        if status.changed_inputs(d, step) or status.changed_inputs(d, job["steps"]["04-touch"]) or status.aseprite_edited(d):
+            raise status.Stop("확정한 픽셀 그림이 바뀌었습니다. 픽셀 그림을 다시 요청하세요.")
+        hashes = image_hashes(work_images(d, spec["tileset"], d / tileset.STEP))
+        try:
+            return tileset.run(d, expected_work=hashes)
+        except (OSError, ValueError, status.Stop) as error:
+            status.finish(d, tileset.STEP, "failed", cause="tool", message=str(error))
+            raise
 
 
 def edit(d, read):
@@ -263,10 +290,14 @@ if __name__ == "__main__":
     modes.add_argument("--read", type=int, metavar="TILE")
     modes.add_argument("--inspect", action="store_true")
     modes.add_argument("--prepare", action="store_true")
+    modes.add_argument("--recheck", action="store_true")
+    ap.add_argument("--tile", type=int)
     args = ap.parse_args()
     try:
         if args.inspect:
-            print(json.dumps(inspect(args.asset_dir.resolve()), ensure_ascii=False, separators=(",", ":")))
+            print(json.dumps(inspect(args.asset_dir.resolve(), args.tile), ensure_ascii=False, separators=(",", ":")))
+        elif args.recheck:
+            sys.exit(recheck(args.asset_dir.resolve()))
         else:
             sys.exit(run(args.asset_dir, args.read, args.prepare))
     except (OSError, ValueError, status.Stop) as error:

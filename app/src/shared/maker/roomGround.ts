@@ -157,14 +157,15 @@ export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrai
       if (hidden.size) footprint(left, top, (i) => { field[i] = 255 })
       if (hidden.has(id)) continue
       const material = pure.get(id)
-      let tile = block
+      let tile = block, bitmask = -2
       if (material && !blocked.has(y * cols + x)) {
         const { set, side } = material
         const useVariant = set.layout === 47 && set.variants &&
           (side === 'lower' || adjacent(x, y).every((neighbor) => neighbor === id))
         tile = useVariant ? pureTile(set, side, seed, x, y) : side === 'upper' ? upperTile(set) : set.lowerImage
+        bitmask = side === 'upper' ? (set.layout === 47 ? 255 : 15) : (set.layout === 47 ? -1 : 0)
       }
-      compositeRoomImage(image, tile, left, top, pick(material?.side === 'upper' ? (material.set.layout === 47 ? 255 : 15) : -1))
+      compositeRoomImage(image, tile, left, top, pick(bitmask))
     }
   }
   if (!hidden.size) for (let i = 0; i < field.length; i++) field[i] = image.data[i * 4 + 3]

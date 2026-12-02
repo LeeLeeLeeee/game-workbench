@@ -185,7 +185,7 @@ export interface MakerApi {
     expected: import('../maker/tileset').TilesetVariants['weights']
     weights: import('../maker/tileset').TilesetVariants['weights']
   }): Promise<MakerActionResult>
-  makerInspectTileset(gameId: string, char: string): Promise<TilesetInspection>
+  makerInspectTileset(gameId: string, char: string, tile?: number): Promise<TilesetInspection>
   makerApplyTileTransform(gameId: string, char: string, attempt: number, edits: TilesetFix): Promise<MakerActionResult>
   makerFix(gameId: string, char: string, step: StepId, edits: FixEdits, reason: string): Promise<MakerActionResult>
   /** 부위 고치기: saves the cells handed to other parts as a 06 fix and applies it at once with the repository's tools. */

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { islandSize, maskAt, readTilesetOutput, tileDimensions, tilePosition, tilesetCanvas, tilesetMasks, type TilesetInspection, type TilesetOutput as Output, type TilesetSide } from '../../../shared/maker/tileset'
+import { islandSize, maskAt, readTilesetOutput, TILESET_MASK_UNDECIDABLE, tileDimensions, tilePosition, tilesetCanvas, tilesetMasks, type TilesetInspection, type TileTransform, type TilesetOutput as Output, type TilesetSide } from '../../../shared/maker/tileset'
 import { Button } from '../../ui'
 import type { FinalOutputProps } from './FinalOutput'
 import { NoTilesetVariants, TilesetVariantReview } from './TilesetVariantReview'
@@ -9,6 +9,17 @@ import { TilesetBrush } from './TilesetBrush'
 import { TilesetTileReview } from './TilesetTileReview'
 import { MASK_GUIDE_LEGEND, TileMaskGuide } from './TileMaskGuide'
 import { loadTilesetPixels, tileName } from './tilesetPreview'
+
+function correctionText(transform: TileTransform): string {
+  const { tile, rotate, flipX, flipY } = transform
+  const subject = tile === -1 ? '아래 재질을' : `${tileName(tile)}을`
+  const flips = [flipX && '좌우 반전', flipY && '상하 반전'].filter(Boolean)
+  const action = [rotate && `시계 방향 ${rotate}° 회전`, ...flips].filter(Boolean).join(' 후 ')
+  const inverse = flipX !== flipY ? rotate : (360 - rotate) % 360
+  const undo = [inverse && `‘시계 방향 90°’ ${inverse / 90}번`, ...flips.map((flip) => `‘${flip}’`)].filter(Boolean).join(', ')
+  const applied = rotate && !flips.length ? `시계 방향 ${rotate}° 돌렸습니다.` : `${action}했습니다.`
+  return `${subject} ${applied} 되돌리려면 같은 타일을 열고 ${undo} 선택 후 적용하세요.`
+}
 
 type TileSnapshot = { inspection: TilesetInspection; pixels: Record<number, RoomImage> }
 
@@ -28,6 +39,7 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
   const [variants, setVariants] = useState<string | null>(null)
   const [output, setOutput] = useState<Output | null>(null)
   const [mode, setMode] = useState<'island' | 'sheet' | 'variants' | 'brush'>('island')
+  const [choosingTile, setChoosingTile] = useState(false)
   const [variantSide, setVariantSide] = useState<TilesetSide | null>(null)
   const [focused, setFocused] = useState(0)
   const [hovered, setHovered] = useState<number | null>(null)
@@ -36,7 +48,7 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
   const [reading, setReading] = useState<{ version: string | null; snapshot: TileSnapshot | null } | null>(null)
   const [brushPixels, setBrushPixels] = useState<Record<number, RoomImage> | null>(null)
   const [brushLoading, setBrushLoading] = useState(false)
-  const [target, setTarget] = useState<{ tile: number; origin: HTMLElement } | null>(null)
+  const [target, setTarget] = useState<{ tile: number; origin: HTMLElement | SVGElement } | null>(null)
   const [review, setReview] = useState<{ target: typeof target; snapshot: TileSnapshot | null } | null>(null)
   const handles = useRef(new Map<number, SVGRectElement>())
   const selected = edits !== null && 'tiles' in edits ? edits.tiles : []
@@ -46,6 +58,8 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
   const columns = settings.layout === 16 ? 4 : 8
   const rows = Math.ceil(settings.layout / columns)
   const step = view.job.steps.find((step) => step.id === '05-tileset')
+  const applied = step?.tileTransformDecision && view.job.decisions.find(({ id }) => id === step.tileTransformDecision)
+  const correction = applied && applied.edits && 'tiles' in applied.edits ? applied.edits.transforms?.[0] : undefined
   const failed = step?.checks.filter((check) => !check.ok) ?? []
   const marking = editable && !(failed.length === 1 && failed[0].id === 'aseprite')
   const canInspect = mode === 'sheet' || mode === 'brush'
@@ -71,12 +85,12 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
   useEffect(() => {
     if (!target) return
     let alive = true
-    void window.wb.makerInspectTileset(gameId, view.char)
+    void window.wb.makerInspectTileset(gameId, view.char, target.tile)
       .then(async (inspection) => ({ inspection, pixels: await loadTilesetPixels(settings, inspection.atlas, inspection.lower ?? null) }))
       .then((snapshot) => { if (alive) setReview({ target, snapshot }) }, () => { if (alive) setReview({ target, snapshot: null }) })
     return () => { alive = false }
   }, [target, gameId, view.char, settings])
-  const openTile = (tile: number, origin: HTMLElement): void => setTarget({ tile, origin })
+  const openTile = (tile: number, origin: HTMLElement | SVGElement): void => setTarget({ tile, origin })
   const closeTile = (): void => {
     const origin = target?.origin
     setTarget(null)
@@ -106,11 +120,23 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
     const next = selected.includes(index) ? selected.filter((n) => n !== index) : [...selected, index]
     onEdits(next.length ? { tiles: next } : null)
   }
+  const chooseMode = (next: typeof mode): void => {
+    setChoosingTile(false)
+    setMode(next)
+  }
+  const activateTile = (index: number, origin: SVGRectElement): void => {
+    if (choosingTile) {
+      setChoosingTile(false)
+      openTile(index, origin)
+    } else toggle(index)
+  }
   if (src === null) return <div className="mk-empty">아직 결과가 없습니다</div>
   const bad = new Set((inspection?.mismatches ?? output?.mismatches)?.flatMap((m) => [m.a, m.b]) ?? [])
-  const maskTiles = new Set(failed.find(({ id }) => id === 'masks')?.issues?.flatMap(({ tile }) => tile === undefined ? [] : [tile]) ?? [])
+  const maskCheck = step?.checks.find(({ id }) => id === 'masks')
+  const maskTiles = new Set(maskCheck?.issues?.flatMap(({ tile }) => tile === undefined ? [] : [tile]) ?? [])
   const issues = (index: number) => tileIssue(index, inspection, maskTiles, bad)
-  const masksOk = (mode !== 'island' ? inspection?.masksOk : undefined) ?? step?.checks.find(({ id }) => id === 'masks')?.ok
+  const masksOk = (mode !== 'island' ? inspection?.masksOk : undefined) ?? maskCheck?.ok
+  const maskProblem = inspection ? inspection.maskProblem : maskCheck?.ok === false && !maskCheck.issues?.length ? TILESET_MASK_UNDECIDABLE : undefined
   const screenAtlas = inspection?.atlas ?? src, screenLower = inspection?.lower ?? lower
   const tileReview = target && review?.target === target ? review.snapshot : null
   const shown = hovered ?? focused
@@ -143,20 +169,21 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
   return <section aria-label="타일셋 마무리" className="mk-tileset-output">
     {output && <p role="status" className="caption">바닥 변형 위 {output.variants?.upper ?? 0}장 · 아래 {output.variants?.lower ?? 0}장 · 비율은 바닥 변형에서</p>}
     <div className="light-views mk-view-switch" role="group" aria-label="타일셋 보기">
-      <Button pressed={mode === 'island'} onClick={() => setMode('island')}>이어 붙인 섬</Button>
-      <Button pressed={mode === 'sheet'} onClick={() => setMode('sheet')}>타일 모음</Button>
-      <Button pressed={mode === 'brush'} onClick={() => { setStartedBrush(true); setMode('brush') }}>브러시 테스트</Button>
-      {output && <Button pressed={mode === 'variants'} onClick={() => setMode('variants')}>바닥 변형</Button>}
+      <Button pressed={mode === 'island'} onClick={() => chooseMode('island')}>이어 붙인 섬</Button>
+      <Button pressed={mode === 'sheet'} onClick={() => chooseMode('sheet')}>타일 모음</Button>
+      <Button pressed={mode === 'brush'} onClick={() => { setStartedBrush(true); chooseMode('brush') }}>브러시 테스트</Button>
+      {output && <Button pressed={mode === 'variants'} onClick={() => chooseMode('variants')}>바닥 변형</Button>}
     </div>
+    {correction && <p className="caption" role="status">{correctionText(correction)}</p>}
     {(mode === 'island' || mode === 'sheet') && <div className="mk-tile-tools mk-tile-view-tools">
       {mode === 'island' && harmonized && <Button pressed={showChanges} onClick={() => setShowChanges(!showChanges)}>고친 경계 보기</Button>}
       {mode === 'sheet' && <>
-        <Button disabled={!output && !inspection} onClick={(e) => openTile(shown, e.currentTarget)}>{label(shown)} 이웃 보기·보정</Button>
+        <Button pressed={choosingTile} disabled={!output && !inspection} onClick={() => setChoosingTile(!choosingTile)}>이웃 보기·보정</Button>
         {settings.layout === 47 && <Button pressed={guide} onClick={() => setGuide(!guide)}>재질 기대 구역</Button>}
       </>}
     </div>}
     {startedBrush && <div hidden={mode !== 'brush'}><TilesetBrush settings={settings} tiles={snapshot?.pixels ?? brushPixels}
-      loading={brushLoading || reading?.version !== version} inspected={inspection !== null || masksOk !== undefined && output !== null} issue={issues} onInspect={openTile} /></div>}
+      loading={brushLoading || reading?.version !== version} inspected={inspection !== null || masksOk !== undefined && output !== null} issue={issues} maskProblem={maskProblem} onInspect={openTile} /></div>}
     {mode === 'variants' && output && (output.variants && step && lower && variants
       ? <TilesetVariantReview key={`${view.char}-${step.attempt}-${JSON.stringify(output.variants.weights)}`} gameId={gameId} char={view.char}
           attempt={step.attempt} settings={settings} variants={output.variants} atlas={src} lower={lower} strip={variants} editable={editable}
@@ -168,7 +195,7 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
     {(mode === 'island' || mode === 'sheet') && <div className="mk-tileset-canvas">
       {mode === 'island' ? <svg viewBox={`-1 -1 ${iw + 2} ${ih + 2}`} role="img" aria-label="이어 붙인 섬">
         {picture && <image href={picture} width={iw} height={ih} />}
-        {lines.map((line) => <polyline key={line.key} points={line.points} fill="none" stroke="#ff3b70" strokeWidth={2} vectorEffect="non-scaling-stroke" />)}
+        {lines.map((line) => <polyline key={line.key} points={line.points} fill="none" stroke="#ff4747" strokeWidth={2} vectorEffect="non-scaling-stroke" />)}
       </svg> : <svg viewBox={`-1 -1 ${w * columns + 2} ${h * rows + 2}`} aria-label="타일 모음과 수정 표시">
         {masks.map((_, index) => <svg key={index} x={index % columns * w} y={Math.floor(index / columns) * h} width={w} height={h} viewBox={`${index % 8 * w} ${Math.floor(index / 8) * h} ${w} ${h}`}><image href={screenAtlas} width={w * 8} height={h * Math.ceil(settings.layout / 8)} /></svg>)}
         {settings.layout === 47 && screenLower && <image href={screenLower} x={7 * w} y={5 * h} width={w} height={h} />}
@@ -177,11 +204,11 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
           <TileMaskGuide settings={settings} tile={index} spans={inspection?.maskFailures.find(({ tile }) => tile === index)?.spans} />
         </g>)}
         {[...masks.map((mask, index) => ({ mask, index })), ...(settings.layout === 47 ? [{ mask: null, index: -1 }] : [])].map(({ mask, index }) => <rect key={index} ref={(el) => { if (el) handles.current.set(index, el); else handles.current.delete(index) }} x={cell(index) % columns * w} y={Math.floor(cell(index) / columns) * h} width={w} height={h}
-          fill={selected.includes(index) ? '#ffd24d44' : 'transparent'} stroke={selected.includes(index) ? '#ffd24d' : bad.has(index) ? '#ff3b70' : issues(index).includes('재질') ? '#50c7ff' : '#667985'} strokeWidth={selected.includes(index) || issues(index) ? 2 : 0.5} vectorEffect="non-scaling-stroke"
-          role="button" tabIndex={focused === index ? 0 : -1} aria-label={`${label(index)}, 가로 ${cell(index) % columns} 세로 ${Math.floor(cell(index) / columns)}`} aria-pressed={selected.includes(index)} aria-disabled={!marking || output === null}
-          aria-description={`${mask === null ? '아래 재질' : `연결 값 ${mask.toString(2).padStart(settings.layout === 16 ? 4 : 8, '0')}`}. ${issues(index)}. 방향키로 이동하고 Enter로 수정 표시합니다.`}
-          onPointerEnter={() => setHovered(index)} onFocus={() => { setFocused(index); setHovered(null) }} onClick={() => { setFocused(index); setHovered(null); toggle(index) }} onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); toggle(index); return }
+          fill={selected.includes(index) ? '#ffd24d44' : 'transparent'} stroke={selected.includes(index) ? '#ffd24d' : bad.has(index) ? '#ff4747' : issues(index).includes('재질') ? '#ff3890' : '#667985'} strokeWidth={selected.includes(index) || issues(index) ? 2 : 0.5} vectorEffect="non-scaling-stroke"
+          role="button" tabIndex={focused === index ? 0 : -1} aria-label={`${label(index)}, 가로 ${cell(index) % columns} 세로 ${Math.floor(cell(index) / columns)}`} aria-pressed={selected.includes(index)} aria-disabled={!choosingTile && (!marking || output === null)}
+          aria-description={`${mask === null ? '아래 재질' : `연결 값 ${mask.toString(2).padStart(settings.layout === 16 ? 4 : 8, '0')}`}. ${issues(index)}. 방향키로 이동하고 Enter로 ${choosingTile ? '이웃을 보거나 보정합니다' : '수정 표시합니다'}.`}
+          onPointerEnter={() => setHovered(index)} onFocus={() => { setFocused(index); setHovered(null) }} onClick={(e) => { setFocused(index); setHovered(null); activateTile(index, e.currentTarget) }} onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); activateTile(index, e.currentTarget); return }
             const move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[e.key]
             if (!move) return
             e.preventDefault()
@@ -195,10 +222,11 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
       : mismatches.length ? `이웃 경계 검사(neighbours) · 맞지 않는 경계 ${mismatches.length}쌍${mode === 'brush' ? '' : ' · 붉은 표시'}` : '이웃 경계 검사(neighbours) · 모든 이웃 타일의 경계가 이어집니다.'}
       {masksOk !== undefined && (masksOk ? ' · 재질 검사(masks) 통과' : ' · 재질 검사(masks) 실패 · 확정하려면 재질을 고쳐야 합니다.')}
     </p>
+    {mode === 'sheet' && <p className="caption">분홍 테두리는 재질 검사 실패 · 노란 테두리는 수정 표시</p>}
     {mode === 'sheet' && guide && <p className="caption">{MASK_GUIDE_LEGEND}</p>}
     {target && <TilesetTileReview key={target.tile} tile={target.tile} settings={settings} inspection={tileReview?.inspection ?? null}
       pixels={tileReview?.pixels ?? null} loading={review?.target !== target}
-      issue={tileIssue(target.tile, tileReview?.inspection ?? inspection, maskTiles, bad)} editable={marking} marked={selected.length > 0}
+      issue={tileIssue(target.tile, tileReview?.inspection ?? inspection, maskTiles, bad)} maskProblem={tileReview ? tileReview.inspection.maskProblem : maskProblem} editable={marking} confirmed={step?.state === 'done'} marked={selected.length > 0}
       onClose={closeTile} onApply={(edits) => window.wb.makerApplyTileTransform(gameId, view.char, step?.attempt ?? 0, edits)} />}
     {failed.some((check) => check.issues?.length) && <section aria-label="검사에 걸린 곳" className="mk-tileset-issues">{checkIssues(failed, 'tileset')}</section>}
     {mode === 'island' && output?.harmonized && <p className="caption">에이전트가 경계를 {output.harmonized.changedPixels}칸 고쳤습니다{showChanges ? ' · 분홍색이 고친 위치입니다.' : ''}</p>}
@@ -208,7 +236,9 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
       <output className="caption" aria-label="타일 연결 값" aria-live="polite">{tileLine(shown)}</output>
       {[...new Set(tileIndices.map(tileLine))].map((line) => <span key={line} className="caption mk-tile-sizer" aria-hidden="true">{line}</span>)}
     </div>}
-    {marking && mode === 'sheet' && <p className="caption">타일 모음에서 누르거나 방향키와 Enter로 고칠 타일을 표시하세요.</p>}
+    {mode === 'sheet' && <p className="caption" role="status">{choosingTile
+      ? '이웃을 보거나 보정할 타일을 고르세요.'
+      : marking ? '타일 모음에서 누르거나 방향키와 Enter로 고칠 타일을 표시하세요.' : ''}</p>}
     <div className="mk-material-selection"><p className="caption" aria-live="polite">{selected.length ? `수정 표시 ${selected.map(label).join(', ')}` : '수정 표시 없음'}</p>{selected.length > 0 && <Button onClick={() => onEdits(null)}>표시 지우기</Button>}</div>
     <details><summary>자세히</summary><p className="caption">{output ? `이웃 ${output.pairs}쌍 검사 · ${settings.layout}장 · 연결 값 오름차순, 한 줄 8장` : '타일 연결 정보를 읽을 수 없습니다.'}</p>
       {output && <ul>{output.mismatches.map((m, i) => <li key={i}>{m.a === -1 ? '아래 재질' : `${m.a + 1}번`} → {m.b === -1 ? '아래 재질' : `${m.b + 1}번`} · {m.direction === 'right' ? '오른쪽' : '아래쪽'} · 다른 픽셀 {m.pixels}개</li>)}</ul>}

@@ -19,11 +19,12 @@ interface Props {
   tiles: Record<number, RoomImage> | null
   loading: boolean
   inspected: boolean
+  maskProblem?: string
   issue: (index: number) => string
   onInspect: (tile: number, origin: HTMLElement) => void
 }
 
-export function TilesetBrush({ settings, tiles, loading, inspected, issue, onInspect }: Props) {
+export function TilesetBrush({ settings, tiles, loading, inspected, issue, maskProblem, onInspect }: Props) {
   const [terrain, setTerrain] = useState(blank)
   const [tool, setTool] = useState('upper')
   const [actual, setActual] = useState(false)
@@ -87,7 +88,9 @@ export function TilesetBrush({ settings, tiles, loading, inspected, issue, onIns
   const squares = Array.from({ length: SIZE * SIZE }, (_, i) => {
     const x = i % SIZE, y = Math.floor(i / SIZE)
     const [left, top] = mapCellPosition(map, x, y)
-    return { points: map.view === 'quarter'
+    const position = centre([x, y])
+    const tile = tileAt(position)
+    return { position, failed: tile !== null && Boolean(issue(tile.index)), points: map.view === 'quarter'
       ? `${left + w / 2},${top} ${left + w},${top + h / 2} ${left + w / 2},${top + h} ${left},${top + h / 2}`
       : `${left},${top} ${left + w},${top} ${left + w},${top + h} ${left},${top + h}`,
     focus: cell?.[0] === x && cell[1] === y }
@@ -98,8 +101,9 @@ export function TilesetBrush({ settings, tiles, loading, inspected, issue, onIns
       <Button pressed={tool === 'inspect'} onClick={() => setTool('inspect')}>실패 칸 고르기</Button>
       <Button onClick={() => { setTerrain(blank()); setCell(null); setPointer(null) }}>판 비우기</Button>
       <Button pressed={actual} onClick={() => setActual(!actual)}>1배</Button>
+      <output className="caption" aria-label="브러시 배율">{scale}배로 보는 중</output>
     </div>
-    <p className="caption">가장자리 밖은 끝 칸 재질로 이어집니다. 고립 타일은 안쪽 6×6에서 확인하세요.</p>
+    <p className="caption">가장자리 밖은 끝 칸 재질로 이어집니다. 고립 타일은 안쪽 6×6에서 확인하세요. 붉은 점과 테두리는 검사에 걸린 칸입니다.</p>
     <div className="mk-tileset-brush-stage" ref={viewport}>
       {result ? <div className="mk-tileset-brush-board" data-inspect={tool === 'inspect'} aria-label="8×8 브러시 판" tabIndex={0}
         aria-description="끌거나 방향키로 칸을 옮겨 Enter로 칠합니다. 실패 칸 고르기 도구에서는 실패한 타일을 엽니다."
@@ -143,12 +147,15 @@ export function TilesetBrush({ settings, tiles, loading, inspected, issue, onIns
         }}>
         <canvas aria-hidden="true" ref={canvas} width={width} height={height} />
         <svg aria-hidden="true" viewBox={`0 0 ${width} ${height}`}>
-          {squares.map(({ points, focus }, i) => <polygon key={i} points={points} data-focus={focus} vectorEffect="non-scaling-stroke" />)}
+          {squares.map(({ position: [x, y], points, focus, failed }, i) => <g key={i} data-failed={failed}>
+            <polygon points={points} data-focus={focus} vectorEffect="non-scaling-stroke" />
+            {failed && <circle cx={x} cy={y} r={3 / scale} vectorEffect="non-scaling-stroke" />}
+          </g>)}
         </svg>
       </div> : <p className="caption">{loading ? '타일 그림 읽는 중…' : '브러시에 쓸 타일 그림을 읽을 수 없습니다.'}</p>}
     </div>
     <output className="caption mk-brush-info" aria-label="브러시 칸 정보">
-      {info ? `${tileName(info.index)} · ${info.mask < 0 ? '연결 값 없음' : `연결 값 ${info.mask} (${info.mask.toString(2).padStart(settings.layout === 16 ? 4 : 8, '0')})`} · ${issue(info.index) || (inspected ? '재질·경계 검사 통과' : '검사 결과 없음')}` : '칸에 포인터를 올리거나 방향키로 옮겨 타일을 확인하세요.'}
+      {info ? `${tileName(info.index)} · ${info.mask < 0 ? '연결 값 없음' : `연결 값 ${info.mask} (${info.mask.toString(2).padStart(settings.layout === 16 ? 4 : 8, '0')})`} · ${[issue(info.index), maskProblem].filter(Boolean).join(' · ') || (inspected ? '재질·경계 검사 통과' : '검사 결과 없음')}` : maskProblem ?? '칸에 포인터를 올리거나 방향키로 옮겨 타일을 확인하세요.'}
     </output>
   </div>
 }

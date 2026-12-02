@@ -78,6 +78,19 @@ function fixture(settings: MapSettings, layout: TilesetLayout): RoomTiles {
   return { layout, upper: ids[0], lower: ids[1], lowerImage: tile(0), tiles: Object.fromEntries(tilesetMasks(layout).map((mask) => [mask, tile(mask)])) }
 }
 
+it.each([16, 47] as const)('identifies lower material in a %s-tile quarter-view brush', (layout) => {
+  const settings: MapSettings = { size: [8, 8], tileSize: 16, view: 'quarter', tilesets: [], props: [], description: '' }
+  const terrain = Array.from({ length: 8 }, () => Array<string>(8).fill(ids[1]))
+  terrain[3][3] = ids[0]
+  const terrains = ids.slice(0, 2).map((id) => ({ id, name: id, color: '#101010' }))
+  const [w, h] = mapCanvas(settings)
+  const picked = new Int16Array(w * h)
+  const { image } = renderRoomGround(settings, { terrain, terrains }, [fixture(settings, layout)], picked)
+  const visible = new Set(picked.filter((_, index) => image.data[index * 4 + 3] > 0))
+  expect(visible.has(-1)).toBe(layout === 47)
+  expect(visible.has(0)).toBe(true)
+})
+
 type Ground = Pick<MapV2, 'terrain' | 'terrains'> & Partial<Pick<MapV2, 'seed'>>
 
 function pythonGround(settings: MapSettings, cases: Ground[], sets: RoomTiles[]) {

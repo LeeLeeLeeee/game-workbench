@@ -86,9 +86,11 @@ def review_sheets(d, step, name, draw, label, outputs, scales=(1, 4)):
             outputs.append({"file": file, "label": f"{scale}배 · {'밝은' if shade == 'light' else '어두운'} 바탕{label}"})
 
 
-def record_checks(d, step, state, checks, outputs=(), *, message=None, cause=None):
+def record_checks(d, step, state, checks, outputs=(), *, message=None, cause=None, work_png_hashes=None,
+                  tile_transform_decision=None):
     status.write_json_atomic(Path(d) / step / "checks.json", checks)
-    status.finish(d, step, state, outputs, checks=checks, message=message, cause=cause)
+    status.finish(d, step, state, outputs, checks=checks, message=message, cause=cause, work_png_hashes=work_png_hashes,
+                  tile_transform_decision=tile_transform_decision)
 
 
 def save_checks_and_finish(d, step, checks, outputs):

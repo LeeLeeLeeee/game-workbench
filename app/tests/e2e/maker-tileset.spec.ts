@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
@@ -13,7 +13,7 @@ const MAKE = join(APP, '../tools/make')
 
 for (const { tileSize, view } of [{ tileSize: 16, view: 'quarter' }, { tileSize: 64, view: 'side' }] as const) {
   test(`브러시의 실패 칸에서 보정하고, 미리 보기 뒤 손수정한 작업 PNG는 보존한다 (${view}, ${tileSize}px)`, async () => {
-    test.setTimeout(90_000)
+    test.setTimeout(120_000)
     const root = mkdtempSync(join(tmpdir(), 'wb-tileset-'))
     const game = join(root, 'game')
     const userData = join(root, 'userData')
@@ -63,6 +63,7 @@ for step in manifest["steps"][:-1]:
     status.finish(d, step["id"], "done")
 tileset.run(d)
 working = d / "05-tileset/tiles.png"
+(d / "clean-tiles.png").write_bytes(working.read_bytes())
 atlas = pixel.load_rgba(working)
 _, height = tileset.tile_size(s)
 first = atlas[:height, :size]
@@ -84,6 +85,21 @@ Image.fromarray(atlas).save(working)
       await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="make:brush_tiles"]').click()
       await page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /^\d+ 마무리/ }).click()
       const result = page.getByRole('region', { name: '타일셋 마무리' })
+      const working = join(dir, '05-tileset/tiles.png')
+      const decisions = join(dir, 'decisions.json')
+      const originalDecisions = readFileSync(decisions)
+      const status = () => JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')).steps['05-tileset']
+      const manualBeforeConfirm = readFileSync(working)
+      const confirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
+      await expect(confirm).toBeEnabled()
+      await confirm.click()
+      await expect(page.getByText(/작업 PNG가 바뀌어 다시 검사했습니다/)).toBeVisible({ timeout: 45_000 })
+      expect(readFileSync(decisions)).toEqual(originalDecisions)
+      expect(readFileSync(working)).toEqual(manualBeforeConfirm)
+      expect(PNG.sync.read(readFileSync(join(dir, 'tiles.png'))).data).toEqual(PNG.sync.read(manualBeforeConfirm).data)
+      expect(status()).toMatchObject({ state: 'needs_review', checks: expect.arrayContaining([expect.objectContaining({ id: 'masks', ok: false })]) })
+      await expect(confirm).toHaveCount(0)
+      expect(existsSync(join(game, 'assets/characters/brush_tiles/tiles.png'))).toBe(false)
       const brush = result.getByRole('button', { name: '브러시 테스트' })
       await brush.click()
       const board = result.getByLabel('8×8 브러시 판', { exact: true })
@@ -93,25 +109,33 @@ Image.fromarray(atlas).save(working)
       for (const width of [1440, 1100]) {
         await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(size, 960), width)
         await expect.poll(() => page.evaluate(() => [innerWidth, document.documentElement.scrollWidth])).toEqual([width, width])
+        await expect.poll(() => board.evaluate((element) => {
+          const canvas = element.querySelector('canvas')!
+          const stage = element.parentElement!
+          const fitted = Math.max(1, Math.floor(Math.min(stage.clientWidth / canvas.width, stage.clientHeight / canvas.height)))
+          return element.clientWidth === canvas.width * fitted && element.clientHeight === canvas.height * fitted
+        })).toBe(true)
+        await expect.poll(() => result.locator('.mk-tileset-brush-stage').evaluate((stage) =>
+          [stage.scrollWidth - stage.clientWidth, stage.scrollHeight - stage.clientHeight]
+        )).toEqual([0, 0])
         const scale = await board.evaluate((element) => element.clientWidth / element.querySelector('canvas')!.width)
-        expect(Number.isInteger(scale) && scale >= 1).toBe(true)
-        if (width === 1440) {
-          await expect.poll(() => result.locator('.mk-tileset-brush-stage').evaluate((stage) =>
-            [stage.scrollWidth - stage.clientWidth, stage.scrollHeight - stage.clientHeight]
-          )).toEqual([0, 0])
-        }
+        await expect(result.getByLabel('브러시 배율')).toContainText(`${scale}배로 보는 중`)
       }
       await result.getByRole('button', { name: '1배', exact: true }).click()
       await board.scrollIntoViewIfNeeded()
       const bounds = await board.boundingBox()
       const canvasWidth = await board.locator('canvas').evaluate((canvas) => Number(canvas.getAttribute('width')))
       expect(bounds!.width).toBe(canvasWidth)
+      await expect(result.getByLabel('브러시 배율')).toContainText('1배로 보는 중')
       await board.focus()
       await expect(info).toContainText('아래 재질')
       await result.getByRole('button', { name: '위 재질 칠하기' }).click()
       await board.press('Enter')
       await expect(info).toContainText('타일 1 · 연결 값 0 (00000000)')
       await expect(info).toContainText('재질 검사(masks) 실패')
+      const failedCell = board.locator('svg > g').nth(3 * 8 + 3)
+      await expect(failedCell).toHaveAttribute('data-failed', 'true')
+      await expect(failedCell.locator('circle')).toBeVisible()
       const sheet = result.getByRole('button', { name: '타일 모음', exact: true })
       await sheet.click()
       const tile = result.getByRole('button', { name: '타일 1, 가로 0 세로 0', exact: true })
@@ -120,24 +144,43 @@ Image.fromarray(atlas).save(working)
       await expect(tile).toHaveAttribute('aria-pressed', 'true')
       await tile.press('Enter')
       await expect(tile).toHaveAttribute('aria-pressed', 'false')
+      const choose = result.getByRole('button', { name: '이웃 보기·보정' })
+      await choose.click()
+      await expect(choose).toHaveAttribute('aria-pressed', 'true')
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await result.getByRole('button', { name: '타일 2, 가로 1 세로 0', exact: true }).hover()
+      await tile.click()
+      const dialog = page.getByRole('dialog', { name: '타일 1 검사·보정' })
+      await expect(dialog).toBeVisible()
+      await dialog.getByRole('button', { name: '닫기', exact: true }).click()
+      await expect(choose).toHaveAttribute('aria-pressed', 'false')
+      await expect(tile).toHaveAttribute('aria-pressed', 'false')
+      await expect(result.getByText(/분홍 테두리는 재질 검사 실패/)).toBeVisible()
       await result.getByRole('button', { name: '재질 기대 구역' }).click()
       await expect(result.getByText(/바깥 25%/)).toBeVisible()
       await brush.click()
       await board.focus()
       await expect(info).toContainText('타일 1 · 연결 값 0')
 
-      const dialog = page.getByRole('dialog', { name: '타일 1 검사·보정' })
       const apply = dialog.getByRole('button', { name: '보정 적용·재검사' })
       const flip = dialog.getByRole('button', { name: '좌우 반전' })
-      const working = join(dir, '05-tileset/tiles.png')
       const source = readFileSync(join(dir, '04-touch/base.png'))
-      const originalDecisions = readFileSync(join(dir, 'decisions.json'))
       const inspect = result.getByRole('button', { name: '실패 칸 고르기' })
       await inspect.click()
       await board.press('Enter')
       await expect(dialog.getByLabel('붙여 볼 이웃')).toBeVisible()
       await expect(dialog.getByText(/예상 불일치.*새 불일치/)).toBeVisible()
       await expect(dialog.getByText(/재질 검사\(masks\)를 통과해야/)).toBeVisible()
+      const failure = (picture: string) => dialog.locator('figure').filter({ hasText: picture }).locator('.mk-tile-mask-failure')
+      const beforeFailure = failure('보정 전')
+      const afterFailure = failure('보정 후 예상')
+      await expect(beforeFailure.first()).toBeAttached()
+      const paths = (locator: typeof beforeFailure) => locator.evaluateAll((items) => items.map((item) => item.getAttribute('d')))
+      const beforePaths = await paths(beforeFailure)
+      expect(await paths(afterFailure)).toEqual(beforePaths)
+      await expect(dialog.getByText(/재질 실패 픽셀.*보정 후에도/)).toBeVisible()
+      await expect(dialog.getByText(/붉은 선은 맞지 않는 이웃 경계 픽셀/)).toBeVisible()
+      await expect(dialog.locator('figure').filter({ hasText: '보정 전' }).locator('.mk-tile-seam-failure')).toBeAttached()
       const rotate = dialog.getByRole('button', { name: '시계 방향 90°' })
       if (view === 'quarter') {
         await expect(rotate).toHaveCount(0)
@@ -145,6 +188,10 @@ Image.fromarray(atlas).save(working)
       } else {
         await expect(rotate).toBeVisible()
       }
+      await flip.click()
+      await expect(afterFailure.first()).toBeAttached()
+      await dialog.getByRole('button', { name: '보정 초기화' }).click()
+      expect(await paths(afterFailure)).toEqual(beforePaths)
       await flip.click()
       const manual = PNG.sync.read(readFileSync(working))
       manual.data.set([160, 48, 48, 255], (yEdit * manual.width + xEdit) * 4)
@@ -160,15 +207,17 @@ Image.fromarray(atlas).save(working)
       const pos = (await board.boundingBox())!
       const [x, y] = mapCellPosition({ view, tileSize, size: [8, 8] }, 3, 3)
       await page.mouse.click(pos.x + x + tileSize / 2, pos.y + y + h / 2)
-      await flip.click()
+      await (view === 'quarter' ? flip : rotate).click()
       await apply.click()
       await expect(dialog).toHaveCount(0)
+      const notice = view === 'quarter' ? /타일 1을 좌우 반전했습니다.*되돌리려면/ : /타일 1을 시계 방향 90° 돌렸습니다.*되돌리려면.*3번/
+      await expect(result.getByText(notice)).toBeVisible()
       const corrected = PNG.sync.read(readFileSync(working))
       const expected = Buffer.from(manual.data)
       for (let row = 0; row < h; row++) {
         for (let col = 0; col < tileSize; col++) {
-          const from = (row * manual.width + tileSize - 1 - col) * 4
-          manual.data.copy(expected, (row * manual.width + col) * 4, from, from + 4)
+          const from = view === 'quarter' ? row * manual.width + tileSize - 1 - col : (h - 1 - col) * manual.width + row
+          manual.data.copy(expected, (row * manual.width + col) * 4, from * 4, from * 4 + 4)
         }
       }
       expect(corrected.data).toEqual(expected)
@@ -195,6 +244,23 @@ Image.fromarray(atlas).save(working)
       await page.mouse.up()
       await page.mouse.move(brushPos.x + (x + xx + tileSize) / 2, brushPos.y + (y + yy + h) / 2)
       await expect(info).toContainText('연결 값 68 (01000100)')
+
+      const clean = readFileSync(join(dir, 'clean-tiles.png'))
+      writeFileSync(working, clean)
+      execFileSync('python3', [join(MAKE, 'tileset_edit.py'), dir, '--recheck'], { timeout: 30_000 })
+      await expect(confirm).toBeEnabled()
+      await confirm.click()
+      const registered = join(game, 'assets/characters/brush_tiles/tiles.png')
+      await expect.poll(() => existsSync(registered)).toBe(true)
+      expect(PNG.sync.read(readFileSync(registered)).data).toEqual(PNG.sync.read(clean).data)
+      const registeredAsset = page.getByRole('region', { name: '게임에 넣은 에셋', exact: true })
+      await registeredAsset.getByRole('button', { name: '고쳐서 다시 만들기', exact: true }).click()
+      await page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: '완성', exact: true }).click()
+      await sheet.click()
+      await result.getByRole('button', { name: '이웃 보기·보정' }).click()
+      await tile.click()
+      await expect(dialog.getByText('확정한 타일셋은 마무리를 다시 요청한 뒤 보정할 수 있습니다.')).toBeVisible()
+      await expect(apply).toHaveCount(0)
     } finally {
       await app.close()
       rmSync(root, { recursive: true, force: true })

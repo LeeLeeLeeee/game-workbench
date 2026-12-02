@@ -277,7 +277,23 @@ def material_colours(tiles, lower, settings, d, interior):
             lower_colours | {c for c in shared if bottom[c] * upper_total > upper[c] * lower_total})
 
 
-def masks_check(tiles, lower, settings, d, failures=None):
+MASK_COLOURS_UNKNOWN = "위·아래 재질의 색을 구별할 수 없어 판정할 수 없습니다"
+
+
+def oriented_tile(tile, rotate, flip_x, flip_y):
+    rotated = np.rot90(tile, -(rotate // 90))
+    return rotated[::(-1 if flip_y else 1), ::(-1 if flip_x else 1)]
+
+
+def mask_spans(pixels):
+    spans = []
+    for y, row in enumerate(pixels):
+        boundaries = np.flatnonzero(np.diff(np.r_[False, row, False]))
+        spans.extend([y, int(x1), int(x2)] for x1, x2 in zip(boundaries[::2], boundaries[1::2]))
+    return spans
+
+
+def masks_check(tiles, lower, settings, d, failures=None, *, preview_tile=None, previews=None):
     """Classify by the two materials' colours, then inspect confident corner/side regions."""
     w, h = tile_size(settings)
     yy, xx = np.mgrid[:h, :w]
@@ -286,8 +302,26 @@ def masks_check(tiles, lower, settings, d, failures=None):
     interior = tile_interior(settings)
     upper, bottom = material_colours(tiles, lower, settings, d, interior)
     if not upper or not bottom:
-        return {"id": "masks", "ok": False, "detail": "두 재질의 색을 구별할 수 없습니다. 위·아래 재질을 다른 색으로 그리세요."}
+        return {"id": "masks", "ok": False, "detail": MASK_COLOURS_UNKNOWN + ". 위·아래 재질을 다른 색으로 그리세요."}
     upper_rgb, lower_rgb = np.array(sorted(upper), float), np.array(sorted(bottom), float)
+    region_x = np.clip((u * 3).astype(int), 0, 2)
+    region_y = np.clip((v * 3).astype(int), 0, 2)
+
+    def classify(tile):
+        rgb = tile[..., :3].astype(float)
+        up = ((rgb[..., None, :] - upper_rgb) ** 2).sum(axis=-1).min(axis=-1)
+        down = ((rgb[..., None, :] - lower_rgb) ** 2).sum(axis=-1).min(axis=-1)
+        return up < down
+
+    def failed_pixels(classified_upper, expected, regions):
+        wrong = classified_upper != expected
+        wrong_pixels = np.zeros((h, w), bool)
+        # Test regions separately so the majority material cannot hide a wrong corner or side.
+        for region in regions:
+            if region.any() and wrong[region].mean() > .4:
+                wrong_pixels |= region & wrong
+        return wrong_pixels
+
     bad, issues = [], []
     samples = [(entry["index"], entry["bitmask"], tile) for entry, tile in zip(entries(settings), tiles)]
     if settings["layout"] == 47:
@@ -306,26 +340,20 @@ def masks_check(tiles, lower, settings, d, failures=None):
                 if mask & bit["bit"]:
                     expected |= (dx == bit["dx"]) & (dy == bit["dy"])
             confident = (np.minimum(abs(u - .25), abs(u - .75)) >= .04) & (np.minimum(abs(v - .25), abs(v - .75)) >= .04)
-        rgb = tile[..., :3].astype(float)
-        up = ((rgb[..., None, :] - upper_rgb) ** 2).sum(axis=-1).min(axis=-1)
-        down = ((rgb[..., None, :] - lower_rgb) ** 2).sum(axis=-1).min(axis=-1)
-        classified_upper = up < down
-        wrong = classified_upper != expected
-        wrong_pixels = np.zeros((h, w), bool)
-        # Test each corner/side separately so a small wrong region cannot hide in the tile's majority.
-        for cy in range(3):
-            for cx in range(3):
-                region = interior & confident & (np.clip((u * 3).astype(int), 0, 2) == cx) & (np.clip((v * 3).astype(int), 0, 2) == cy)
-                if region.any() and wrong[region].mean() > .4:
-                    wrong_pixels |= region & wrong
+        regions = [interior & confident & (region_x == cx) & (region_y == cy) for cy in range(3) for cx in range(3)]
+        classified_upper = classify(tile)
+        wrong_pixels = failed_pixels(classified_upper, expected, regions)
+        if index == preview_tile and previews is not None:
+            # Only the classified pixels move. The expected regions and confidence stay in atlas coordinates.
+            for rotate in ((0,) if settings["view"] == "quarter" else (0, 90, 180, 270)):
+                for flip_x, flip_y in ((False, False), (True, False), (False, True), (True, True)):
+                    key = f"{rotate}:{int(flip_x)}:{int(flip_y)}"
+                    moved = oriented_tile(classified_upper, rotate, flip_x, flip_y)
+                    previews[key] = mask_spans(failed_pixels(moved, expected, regions))
         if not wrong_pixels.any():
             continue
         if failures is not None:
-            spans = []
-            for y, row in enumerate(wrong_pixels):
-                boundaries = np.flatnonzero(np.diff(np.r_[False, row, False]))
-                spans.extend([y, int(x1), int(x2)] for x1, x2 in zip(boundaries[::2], boundaries[1::2]))
-            failures.append({"tile": index, "spans": spans})
+            failures.append({"tile": index, "spans": mask_spans(wrong_pixels)})
         bad.append("아래 바탕" if index == -1 else str(index + 1))
         for material, pixels in (("upper", wrong_pixels & classified_upper), ("lower", wrong_pixels & ~classified_upper)):
             for red, green, blue in np.unique(tile[pixels, :3], axis=0):
@@ -378,7 +406,7 @@ def working_bytes(path):
         return None
 
 
-def run(d, expected_work=None):
+def run(d, expected_work=None, tile_transform_decision=None):
     d = Path(d)
     spec = finalize.begin(d, "tileset", STEP, "타일셋 요청에서만 마무리할 수 있습니다.")
     settings, colors = spec["tileset"], spec["criteria"]["palette"]["colors"]
@@ -437,11 +465,17 @@ def run(d, expected_work=None):
         strip = np.concatenate(extra, axis=1)
         meta["variants"] = variant_metadata(out, variants, strip)
         exports.append((d / "variants.png", strip))
-    derived_lower = None
-    if settings["layout"] == 16 and (saved_lower is not None or expected_work is not None):
+    originals = {working: saved_atlas, lower_file: saved_lower}
+
+    def png_bytes(image):
         with BytesIO() as png:
-            Image.fromarray(lower).save(png, format="PNG")
-            derived_lower = png.getvalue()
+            Image.fromarray(image).save(png, format="PNG")
+            return png.getvalue()
+
+    checked = {
+        working: saved_atlas if saved_atlas is not None else png_bytes(atlas),
+        lower_file: saved_lower if saved_lower is not None and settings["layout"] == 47 else png_bytes(lower),
+    }
 
     def changed(path):
         message = f"검사 중 작업 파일 {path.name}이 바뀌었습니다. 편집을 마친 뒤 마무리를 다시 요청하세요."
@@ -451,19 +485,21 @@ def run(d, expected_work=None):
                       message=message)
         return 1
 
-    for path, original in ((working, saved_atlas), (lower_file, saved_lower)):
+    for path, original in originals.items():
         if working_bytes(path) != original:
             return changed(path)
     # Existing editable PNGs are inputs. Only create missing files and refresh the derived 16-tile lower image.
-    for path, original, img in ((working, saved_atlas, atlas), (lower_file, saved_lower, lower)):
+    for path, original in originals.items():
         if original is None:
             try:
                 with path.open("xb") as png:
-                    Image.fromarray(img).save(png, format="PNG")
+                    png.write(checked[path])
             except FileExistsError:
                 return changed(path)
-    if derived_lower is not None and saved_lower is not None and derived_lower != saved_lower:
-        lower_file.write_bytes(derived_lower)
+        elif original != checked[path]:
+            if working_bytes(path) != original:
+                return changed(path)
+            path.write_bytes(checked[path])
     status.write_json_atomic(audit_file, audit)
     for path, img in exports:
         Image.fromarray(img).save(path)
@@ -475,11 +511,10 @@ def run(d, expected_work=None):
         ase_ok = np.array_equal(finalize.roundtrip_aseprite(aseprite, atlas, colors), atlas)
     except (OSError, subprocess.SubprocessError):
         ase_ok = False
-    if expected_work is not None:
-        if working_bytes(working) != saved_atlas:
-            return changed(working)
-        if working_bytes(lower_file) != (derived_lower if derived_lower is not None else saved_lower):
-            return changed(lower_file)
+    for path, content in checked.items():
+        if working_bytes(path) != content:
+            return changed(path)
+    work_hashes = {p.name: hashlib.sha256(content).hexdigest() for p, content in checked.items()}
     checks = [input_check, *picture, masks,
               {"id": "neighbours", "ok": not mismatches, "detail": f"이웃 {pairs}쌍 중 경계가 다른 {len(mismatches)}쌍"},
               {"id": "aseprite", "ok": ase_ok, "detail": "편집 파일과 타일 그림이 같음" if ase_ok else "편집 파일을 저장하거나 그림과 맞추지 못했습니다. 편집 도구를 확인하고 마무리를 다시 요청하세요."}]
@@ -491,7 +526,8 @@ def run(d, expected_work=None):
     if extra:
         outputs.append({"file": "variants.png", "label": "바닥 타일 변형"})
     ase_only = not ase_ok and all(c["ok"] for c in checks if c["id"] != "aseprite")
-    finalize.record_checks(d, STEP, "needs_review", checks, outputs,
+    finalize.record_checks(d, STEP, "needs_review", checks, outputs, work_png_hashes=work_hashes,
+                           tile_transform_decision=tile_transform_decision,
                            message="편집 파일을 저장하지 못했습니다. 편집 도구를 확인하고 마무리를 다시 요청하세요." if ase_only else None)
     print(f"타일 {len(tiles)}장, 이웃 {pairs}쌍, 다른 경계 {len(mismatches)}쌍")
     return 0 if all(c["ok"] for c in checks) else 1
