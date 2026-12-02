@@ -276,3 +276,6 @@
 - 알림: Phase 3 전에 만든 타일셋이 확인 대기면, 처음 확정할 때 한 번 다시 검사한다(Aseprite 필요).
 - main에 합침(e22b8adf). `roomGround.ts` 충돌: Wave 11의 `includes`(5번째)와 Phase 3의 `pick`을 함께 두고 `pick`을 6번째로. 타입 검사 통과, room 단위 시험 158 통과. main 전체 시험 진행 중.
 - Phase 4 시작: codex-b-2에게 P4-0 확인 노트(app/w12-p4, e22b8adf에서).
+- agy P4-0 검토(틀린 곳 6, 빠진 것 6, 제안 4)에서 구현에 넣을 13건을 `brief-w12-P4-agy-picks.md`로 골라 codex-b-2에게. 독 구성은 사용자 선택대로 두고, 제안 5건은 followups로.
+- main e22b8adf(Wave 11 + Phase 3) 전체 시험: 단위 2377/0/5, Godot 9, E2E 280, Python 1009, 모두 통과(1152초).
+- 리드를 claude-a(t3k)로 바꿈(claude-b 주간 99%). 인계 `handover-lead-20261202.md`.
