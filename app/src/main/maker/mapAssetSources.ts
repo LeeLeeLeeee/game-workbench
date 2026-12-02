@@ -1,6 +1,6 @@
 import { roomMapMaterials, type MapMaterialBlocker } from '../../shared/maker/room'
 import { PNG } from 'pngjs'
-import { MAP_ASSET_FIELDS, fitsMap, mapAssetChoices, readMapOutput, type MapAssets, type MapSettings, type MapTerrain } from '../../shared/maker/map'
+import { MAP_ASSET_FIELDS, fitsMap, mapAssetChoices, readRoomMapOutput, type MapAssets, type MapSettings, type MapTerrain } from '../../shared/maker/map'
 import { isRecord } from '../../shared/validators'
 import { isPropFix, propCanvas, propFixProblem } from '../../shared/maker/prop'
 import { readTilesetOutput, tileDimensions, type TilesetOutput, type TilesetSettings } from '../../shared/maker/tileset'
@@ -31,7 +31,7 @@ export function mapMaterialBlockers(store: MapMaterialSources, map: MapSettings)
 export function mapOutputMaterialBlockers(store: MapMaterialSources, name: string, settings: MapSettings): MapMaterialBlocker[] {
   let raw: unknown
   try { raw = store.readJson(name, 'map.json') } catch { /* The registration preview reports unreadable output. */ }
-  const output = readMapOutput(raw, settings, { allowDuplicateExitCells: true })
+  const output = readRoomMapOutput(raw, settings, { allowDuplicateExitCells: true })
   if (!output || output.version === 1) return mapMaterialBlockers(store, settings)
   let placement: unknown
   try { placement = store.readJson(name, '05-map/placement.json') } catch { /* Registration validates the placement separately. */ }

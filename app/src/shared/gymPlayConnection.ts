@@ -14,10 +14,11 @@ export type GymPlayConnectionResult = { ok: true; connection: GymPlayConnection 
  * The game's addons/workbench_play against the app's, scripts first. `old`: files missing, from an earlier app version,
  * or edited with a lower `*_API` marker (map.gd's LIGHT_API). `edited`: files that match no app version, which an
  * update overwrites. `token`: the files as read, passed back with the update so it stops if they changed since.
+ * `outsideFloor`: the installed map loader supports the room’s outside-floor rule.
  * `backup`: the newest folder in the game holding an add-on an update replaced.
  */
 export interface PlayAddonState {
-  installed: boolean; old: string[]; edited: string[]; token: string; backup?: string
+  installed: boolean; outsideFloor: boolean; old: string[]; edited: string[]; token: string; backup?: string
   /**
    * An update that stopped between moving the old add-on out and the full check of the new one. `restorable`: the
    * journal and its folders can be trusted and the user can press 되돌리기; otherwise `problem` says why and how to put

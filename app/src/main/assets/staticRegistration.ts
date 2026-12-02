@@ -5,7 +5,7 @@ import { PNG } from 'pngjs'
 import { ROOM_FIRST_PUBLISH_NOTICE } from '../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { readMapCompatibility } from '../maker/mapCompatibility'
-import { isMapPictureFile, readMapOutput, mapRegistrationVersionProblem, unsupportedMapVersion, withV1MapDefaults, type EditableMap, type MapSettings } from '../../shared/maker/map'
+import { isMapPictureFile, readRoomMapOutput, mapRegistrationVersionProblem, unsupportedMapVersion, withV1MapDefaults, type EditableMap, type MapSettings } from '../../shared/maker/map'
 import { mapHeight } from '../../shared/maker/roomHeight'
 import { readMaterialOutput } from '../../shared/maker/material'
 import { isCollisionBox, isPropFix, propCanvas, propFixProblem, propPoint, type PropSettings } from '../../shared/maker/prop'
@@ -269,8 +269,8 @@ export function readMapRegistrationVersions(game: string, maker: string, dir: st
     maps.set(path, data)
   }
   const fallback = maps.get(installed) ?? maps.get(made)
-  const work = withV1MapDefaults(maps.get(placement), readMapOutput(fallback, settings))
-  if (maps.has(placement) && !readMapOutput(work, settings, { allowDuplicateExitCells: true })) damagedPlacement = true
+  const work = withV1MapDefaults(maps.get(placement), readRoomMapOutput(fallback, settings))
+  if (maps.has(placement) && !readRoomMapOutput(work, settings, { allowDuplicateExitCells: true })) damagedPlacement = true
   if (damagedPlacement) return { checks, reason: '작업 배치 파일(placement.json)을 읽을 수 없습니다. 제작 화면에서 배치를 복구하세요.',
     nextAction: 'recover-room-placement' as const }
   const candidate = [work, maps.get(made), maps.get(installed)].find(isRecord)
@@ -444,7 +444,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     let legacyMap = false
     let groundSize: { width: number; height: number } | undefined
     if (spec.kind === 'map') {
-      const map = readMapOutput(jsonAt('map.json'), spec.map)
+      const map = readRoomMapOutput(jsonAt('map.json'), spec.map)
       if (!map) throw new Error('map.json을 맵 제작 설정에 맞춰 주세요.')
       const previewImage = imageAt('map-preview.png')
       if (previewImage.width !== map.preview.size[0] || previewImage.height !== map.preview.size[1]) {
@@ -547,11 +547,11 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         const problem = unsupportedMapVersion(data)
         if (problem) return { preview: { ...preview, state: 'blocked', reason: problem, nextAction: 'update-workbench' } }
         if (isRecord(data) && data.version === 3) {
-          const repaired = readMapOutput(data, spec.map)
+          const repaired = readRoomMapOutput(data, spec.map)
           if (repaired?.version !== 3) throw new Error('복구할 3판 방의 map.json을 읽을 수 없습니다.')
           roomOutput = repaired
         } else if (isRecord(data) && data.version === 2 && data.pictures !== undefined) {
-          const repaired = readMapOutput(data, spec.map)
+          const repaired = readRoomMapOutput(data, spec.map)
           if (repaired?.version !== 2) throw new Error('복구할 방 그림의 map.json을 읽을 수 없습니다.')
           roomOutput = repaired
         }
@@ -1118,7 +1118,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         bytes = registrationBytes(game, path)
         working = bytes && JSON.parse(bytes.toString('utf8'))
       } catch { /* The placement may have been damaged since the version check. */ }
-      const placement = readMapOutput(working, spec.map)
+      const placement = readRoomMapOutput(working, spec.map)
       if (mapVersions?.checks.get(path) !== (bytes === null ? null : sha256(bytes))) {
         throw new Error('작업 배치가 바뀌었습니다. 등록 미리보기를 다시 확인하세요.')
       }
