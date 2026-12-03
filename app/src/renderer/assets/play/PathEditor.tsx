@@ -272,7 +272,7 @@ export function WeaponTipButton({ gameId, characters, skill, disabled, className
       : `${PATH_EXAMPLES.weaponTip.meaning}. 끝 길은 ${startFrame}번 프레임부터입니다.`
     const pose = actor.motions.find(({ name }) => name === 'idle') ?? actor.motions[0]
     const heightPx = (await measurePose(pose.sheet))?.heightPx
-    const name = [...`${item.name} ${motion.name}`].slice(0, 38).join('').trimEnd() + ' 끝'
+    const name = [...`${item.displayName ?? item.name} ${motion.name}`].slice(0, 38).join('').trimEnd() + ' 끝'
     const halfWidth = Math.max(...points.map(({ x }) => Math.abs(x)))
     const neededHeight = Math.max(...points.map(({ y }) => y < 0 ? (-y + 4) / 0.75 : (y + 4) / 0.25))
     const width = Math.min(4096, Math.max(NO_BACKDROP.width, sheet.frameWidth * 2, Math.ceil(halfWidth * 2 + 8)))
@@ -316,7 +316,7 @@ export function WeaponTipButton({ gameId, characters, skill, disabled, className
         <label>캐릭터<select value={character} disabled={working} onChange={(e) => {
           setCharacter(e.target.value); setMotion(''); setProblem('')
         }}>{choices.map(({ character, item }) =>
-          <option key={character.name} value={character.name}>{character.displayName ?? character.name} · {item.name}</option>)}</select></label>
+          <option key={character.name} value={character.name}>{character.displayName ?? character.name} · {item.displayName ?? item.name}</option>)}</select></label>
         <label>동작<select value={motionName ?? ''} disabled={working || !motions.length} onChange={(e) => setMotion(e.target.value)}>
           {!motions.length && <option value="">{actor?.name === character ? '무기를 든 프레임이 두 개 이상인 동작 없음' : '불러오는 중…'}</option>}
           {motions.map(({ name }) => <option key={name}>{name}</option>)}

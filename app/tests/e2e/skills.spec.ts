@@ -1935,12 +1935,12 @@ test('saves an equipped weapon tip path and takes pixel bounds for its active fr
   const tips = [[6, 5], [1, 1], [9, 2], [3, 10]]
   const grips = [[2, 3], [2, 7], [3, 4], [2, 3]]
   for (const [cell, [x, y]] of tips.entries()) {
-    poses.data.set([255, 64, 0, 255], (y * poses.width + cell * 16 + x) * 4)
+    poses.data.set([0, 252, 213, 255], (y * poses.width + cell * 16 + x) * 4)
     const [gx, gy] = grips[cell]
-    poses.data.set([255, 64, 0, 255], (gy * poses.width + cell * 16 + gx) * 4)
+    poses.data.set([0, 252, 213, 255], (gy * poses.width + cell * 16 + gx) * 4)
   }
   writeFileSync(join(weapon, 'tip-pick.poses.png'), PNG.sync.write(poses))
-  writeJson(join(weapon, 'asset.json'), { version: 1, kind: 'item' })
+  writeJson(join(weapon, 'asset.json'), { version: 1, kind: 'item', displayName: '광부 곡괭이' })
   writeJson(join(weapon, 'item.json'), { size: 16, poseSet: {
     version: 1, sheet: 'tip-pick.poses.png', madeFor: 'tip-hero', poses: Object.fromEntries(WEAPON_POSES.map((pose, cell) =>
       [pose, { cell, grip: grips[cell], tip: tips[cell], angle: WEAPON_POSE_ANGLES[pose] }]))
@@ -1971,12 +1971,13 @@ test('saves an equipped weapon tip path and takes pixel bounds for its active fr
   await weaponTip.click()
   const picker = page.getByRole('dialog', { name: buttonName, exact: true })
   await expect(picker.getByLabel('캐릭터')).toHaveValue('tip-hero')
+  await expect(picker.getByLabel('캐릭터').locator('option:checked')).toHaveText('무기 끝 시험 · 광부 곡괭이')
   await expect(picker.getByLabel('동작')).toHaveValue('attack')
   await picker.getByRole('button', { name: '경로 만들기' }).click()
   const draw = page.getByRole('dialog', { name: '경로 그리기', exact: true })
   const verifyPath = async () => {
     const pathChoice = draw.getByLabel('경로 판')
-    await expect(pathChoice.locator('option:checked')).toHaveText('tip-pick attack 끝 · 1판')
+    await expect(pathChoice.locator('option:checked')).toHaveText('광부 곡괭이 attack 끝 · 1판')
     await expect(draw.getByText('끝 길은 2번 프레임부터입니다. 이펙트를 2번 프레임에 붙이세요', { exact: true })).toBeVisible()
     await expect(draw.getByLabel('전체 길이(ms)')).toHaveValue('260')
     await expect(draw.getByRole('button', { name: '경로 판 저장' })).toBeDisabled()
@@ -2000,6 +2001,17 @@ test('saves an equipped weapon tip path and takes pixel bounds for its active fr
   await menu('스킬·이펙트').click()
   await assetCard('무기 끝 베기').click()
   await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
+  const frames = sheet().getByRole('group', { name: '프레임' })
+  const range = sheet().getByRole('img', { name: /공격 범위 편집 무대/ })
+  const hasWeapon = () => range.evaluate((canvas: HTMLCanvasElement) => {
+    const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data
+    return pixels.some((red, i) => i % 4 === 0 && red === 0 && pixels[i + 1] === 252 && pixels[i + 2] === 213 && pixels[i + 3] === 255)
+  })
+  await frames.getByRole('button', { name: /^2번/ }).click()
+  await expect.poll(hasWeapon).toBe(true)
+  await frames.getByRole('button', { name: /^1번/ }).click()
+  await expect.poll(hasWeapon).toBe(false)
+  await frames.getByRole('button', { name: /^2번/ }).click()
   await expect(sheet().getByRole('button', { name: '부위에서 제안' })).toBeVisible()
   await sheet().getByRole('button', { name: '무기에서 제안', exact: true }).click()
   await expect(sheet().getByRole('heading', { name: '바뀐 곳 · 무기에서 제안' })).toBeVisible()
