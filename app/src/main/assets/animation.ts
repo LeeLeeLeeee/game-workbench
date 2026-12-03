@@ -1162,11 +1162,9 @@ export async function getAnimationScopeBaseline(game: string, asset: string, id:
     const source = join(tmp, 'saved.aseprite')
     const png = join(tmp, 'sheet.png')
     await writeFile(source, bytes)
-    await exportAnimationSheet(source, png)
-    const sheet = await readFile(png)
-    const { width, height } = PNG.sync.read(sheet)
-    if (width !== spec.frameWidth * spec.frameCount || height !== spec.frameHeight) return null
-    return { image: `data:image/png;base64,${sheet.toString('base64')}`, sheetWidth: width, sheetHeight: height,
+    const sheet = await exportAnimationSheet(source, png)
+    if (!sheet || sheet.width !== spec.frameWidth * spec.frameCount || sheet.height !== spec.frameHeight) return null
+    return { image: `data:image/png;base64,${sheet.bytes.toString('base64')}`, sheetWidth: sheet.width, sheetHeight: sheet.height,
       frameWidth: spec.frameWidth, frameHeight: spec.frameHeight, frameCount: spec.frameCount }
   } finally { await rm(tmp, { recursive: true, force: true }) }
 }
