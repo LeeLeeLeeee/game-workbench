@@ -328,3 +328,4 @@
 - 19-3a S1 계약 커밋(codex-a 70816d44: `shared/weapon.ts`, 계약 타입, IPC `saveHand`·`equipment`·`saveEquipment`·`weaponItems`) 리드 확인 → main 병합(타입 검사, architecture-cycles 3/3). codex-b 19-3b 시작.
 - 19-3b(손 정보와 장비 칸, codex-b 0a4de839) 완료 → claude-a 최종 리뷰. 리드 앱 확인은 19-3a 뒤 S1 전체로. codex-b는 19-3d를 19-3b 위에 쌓아 시작.
 - 19-3b: claude-a 꼭 0·좋음 2(장비 칸 첫 여백 바뀜, hold 손 정보 없을 때 말없음) → 모두 고침(afdf7acc, 무기 목록을 캐릭터 자료와 함께 받아 첫 그림부터 같은 여백). 병합은 19-3a 뒤 S1 전체 리드 확인 다음에 a와 함께.
+- 19-3d(무기 끝 길과 범위 제안, codex-b a94ddfcc, 19-3b 위) 완료 → claude-a가 19-3a 다음에 리뷰. B-dir 실험을 S2 뒤에서 앞당겨 codex-b에게(코드 변경 없음). codex-a는 a+b를 합친 바탕에서 19-3c 시작(첫 커밋 S2 계약).
