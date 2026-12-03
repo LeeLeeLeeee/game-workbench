@@ -39,7 +39,7 @@ import {
 import * as Job from '../../shared/maker/job'
 import { applyBoneOps, fixProblem, jointBoneOps, jointKeys, readRigParts } from '../../shared/maker/review'
 import { DEFAULT_GAME_MAKE, DEFAULT_TILE_SIZE, hasOddQuarterTileSize, kindOf, QUARTER_TILE_SIZE_MESSAGE, singlePixelArt, type CameraView, type GameMakeFile, type ReadyAssetKind } from '../../shared/maker/kinds'
-import { buildManifest, buildRequests, magnification, mustKeepText } from '../../shared/maker/requests'
+import { buildManifest, buildRequests, directionPrompt, magnification, mustKeepText } from '../../shared/maker/requests'
 import type { Problem, Result } from '../../shared/maker/result'
 import { validateSkeleton, type Skeleton } from '../../shared/maker/skeleton3d'
 import { CHAR_NAME, mustKeepProblem, newSpec, replaceItem, replaceMaterial, replaceTileset, replaceWall, replaceMap, replaceProp, replaceSkeleton, sendProblems, setCriteria, setOptions, sideOf, specFacts, type AssetSetup, type SpecStart } from '../../shared/maker/spec'
@@ -51,6 +51,7 @@ import { wallReferences } from './wallReference'
 import { isMapFix, MAP_ASSET_FIELDS, mapAssetChoices, mapFixProblem, readMapOutput, type MapSettings, type MapTerrain } from '../../shared/maker/map'
 import { currentStage, makerStages } from '../../shared/maker/stages'
 import { QUARTER_PARTS_MESSAGE, wantsParts, type StepId } from '../../shared/maker/steps'
+import { directionGuide, directionInfo } from '../../shared/maker/directions'
 import { characterReference, quarterCharacterReference, referencePixels } from '../../shared/maker/stickFigure'
 import { isLimblessSkeleton } from '../../shared/maker/templates'
 import type { SideSkeleton } from '../../shared/maker/projection'
@@ -71,8 +72,8 @@ type MakeProgressReader = Pick<MakeAssetRepo, 'readSpec' | 'readManifest' | 'rea
 type MakeDecisionWriter = MakeProgressReader & Pick<MakeAssetRepo, 'writeDecisions'>
 type MaterialSources = Pick<MakeAssetRepo, 'listChars' | 'readSpec' | 'readStatus' | 'readJson'> & Pick<MakeMediaPort, 'readMaterialTile'>
 type AssetSources = MapAssetSources & MaterialSources
-type RequestChecks = AssetSources & Pick<MakeLibraryRepo, 'readPalette'> & Pick<StyleRefPort, 'listStyleRefs'>
-type RequestPreviewStore = RequestChecks & Pick<MakeLibraryRepo, 'readGame'> & Pick<MakeMediaPort, 'readSketch'>
+type RequestChecks = AssetSources & Pick<MakeLibraryRepo, 'readPalette' | 'readGame'> & Pick<StyleRefPort, 'listStyleRefs'>
+type RequestPreviewStore = RequestChecks & Pick<MakeMediaPort, 'readSketch'>
   & Partial<Pick<RoomDoodleFiles, 'readRoomDoodleFile'>>
 type RequestReferenceWriter = MaterialSources & Pick<MakeLibraryRepo, 'readGame'>
   & Pick<MakeMediaPort, 'readImage' | 'writeSkeleton' | 'writeDirectionRefs' | 'writeTileReferences'>
@@ -372,6 +373,9 @@ function sendBlockers(store: RequestChecks, spec: SpecFile, camera: CameraView):
   const style = spec.kind === 'wall' ? null : styleRefProblem(store, spec.styleRef)
   const problems = [...sendProblems(spec), ...tilesetProblems(store, spec), ...mapProblems(store, spec), ...(style === null ? [] : [style])]
   if (camera === 'quarter' && 'skeleton' in spec && wantsParts(spec)) problems.push({ field: 'parts', message: QUARTER_PARTS_MESSAGE })
+  if ('skeleton' in spec && spec.directions && spec.directions.set !== getGameMake(store).view) {
+    problems.push({ field: 'directions', message: '게임 시점에 맞는 방향 세트를 고르거나 방향 만들기를 끄세요.' })
+  }
   const file = spec.criteria.palette.file
   const read = file === null ? null : store.readPalette(file)
   if (read === null || read.ok) return problems
@@ -545,6 +549,13 @@ function writeRequestFiles(
   writeReferences()
   store.writeStyleRef(char, styleImage)
   const markdown = Object.fromEntries(set.steps.map((s) => [s.file, s.markdown]))
+  const directions = 'skeleton' in spec ? directionInfo(spec) : null
+  if (directions && 'skeleton' in spec) {
+    store.writeDirectionRefs(char, directions.draw.map(id => ({
+      file: `07-directions/ref-${id}.png`, ref: directionGuide(spec, id, tile)
+    })), magnification(spec.criteria.grid))
+    markdown['requests/directions.json'] = JSON.stringify(Object.fromEntries(directions.draw.map(id => [id, directionPrompt(spec, id)])), null, 2)
+  }
   const view = 'skeleton' in spec && camera === 'side' ? undefined : camera
   const manifest = buildManifest(set, now, store.specSha256(char), view, quarter?.geometry.tileSize, sketchHash)
   if (editable && spec.kind === 'map') {
@@ -875,6 +886,7 @@ function archivedPicture(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, 
   if (attempt < 1) return undefined
   const dir = `${step}/_attempt-${attempt}`
   if (step === '05-joints') return store.listFiles(char, `${dir}/review`).find((f) => /\/joints[^/]*\.png$/i.test(f))
+  if (step === '07-directions') return store.listFiles(char, `${dir}/review`).find((f) => f === `${dir}/review/directions.png`)
   if (step === '05-wall') return store.listFiles(char, `${dir}/review`).find((f) => f === `${dir}/review/room.png`)
   const files = store.listFiles(char, dir)
   if (step === '01-design') {

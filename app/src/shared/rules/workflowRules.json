@@ -10,6 +10,8 @@
     "map": ["01-design", "02-pixel", "05-map"]
   },
   "pictureSteps": ["01-design", "02-pixel", "03-clean", "04-touch"],
+  "partsDirectionSteps": ["01-design", "02-pixel", "03-clean", "04-touch", "05-joints", "06-parts", "07-directions"],
+  "pictureDirectionSteps": ["01-design", "02-pixel", "03-clean", "04-touch", "07-directions"],
   "weaponItemSteps": ["01-design", "02-pixel", "03-clean", "04-touch", "05-item", "06-poses"],
   "roomSteps": ["05-map"],
   "cameraKinds": ["character", "item", "prop", "material", "tileset", "wall", "map"],
@@ -41,13 +43,14 @@
       "local": true,
       "carry": "fit.json",
       "fix": "joints",
-      "reset": ["06-parts"]
+      "reset": ["06-parts", "07-directions"]
     },
     "06-parts": {
       "label": "부위",
       "local": true,
       "carry": "edits.json",
       "fix": "cells",
+      "reset": ["07-directions"],
       "gateChecks": ["recompose", "aseprite"],
       "gateMessage": "나눈 부위를 합친 그림이 확정한 원본과 다릅니다. 앱에서 부위를 다시 요청하세요."
     },
@@ -68,6 +71,12 @@
       "fix": "poses",
       "gateChecks": "all",
       "gateMessage": "네 자세 검사를 통과한 뒤 확정하세요."
+    },
+    "07-directions": {
+      "label": "방향 그림",
+      "local": true,
+      "gateChecks": "all",
+      "gateMessage": "모든 방향 그림의 검사를 통과한 뒤 확정하세요."
     },
     "05-prop": {
       "label": "마무리",

@@ -27,7 +27,7 @@ python3 tools/make/status.py prepare D
 읽는 순서(manifest → spec, 캐릭터만 skeleton → status → decisions), `spec.json` 지문 검사, 종류별 단계 목록 검사, 결정 처리를 이 명령이 합니다. 아이템·프롭·재질·타일셋·벽 세트·맵에는 `skeleton.json`이 필요 없습니다. 아이템은 실행 전 게임 시점이 저장한 요청과 달라지면 요청을 다시 저장해야 합니다. 새 프롭·재질·타일셋·맵은 생성 당시 시점과 한 칸 크기를 spec에 저장하므로 이후 게임 설정과 관계없이 그 값으로 이어갑니다. 옛 매니페스트에 시점이 없으면 옆모습입니다. 결과 JSON:
 
 - `stop`이 있으면 아무것도 하지 않고 그 문장을 사용자에게 그대로 전하고 끝냅니다(지문이 다르면 "앱에서 요청 다시 저장", 확인 대기, 실패, 모두 끝남, 더 이상 지원하지 않는 옛 `05-split` 요청).
-- `handled`: 이번에 처리한 결정. `confirm` → 그 단계 `done`. `pick` → 고른 후보가 결과가 되고 `done`. 픽셀 그림(02)이 실패한 뒤의 `pick`은 다른 후보(또는 같은 후보)로 다시 고른 것이며, 02부터 뒤 단계를 `_attempt-<n>/`에 보관하고 대기로 돌립니다. `redo`·`fix` → 그 단계 `pending`, `attempt + 1`, 이전 결과는 `<단계>/_attempt-<n>/`으로 옮김. 01–04의 `redo`는 뒤 단계도 초기화합니다. 05-joints의 `redo`·`fix`도 뒤의 06-parts를 함께 초기화하며, 06-parts를 다시 하면 06만 초기화합니다. 이미 대기 중인 뒤 단계의 시도 번호는 올리지 않습니다. `running`으로 남은 단계는 끊긴 것으로 보고 `pending`으로 되돌림. 단계별로 이어받는 파일은 각 단계 지침에 있습니다.
+- `handled`: 이번에 처리한 결정. `confirm` → 그 단계 `done`. `pick` → 고른 후보가 결과가 되고 `done`. 픽셀 그림(02)이 실패한 뒤의 `pick`은 다른 후보(또는 같은 후보)로 다시 고른 것이며, 02부터 뒤 단계를 `_attempt-<n>/`에 보관하고 대기로 돌립니다. `redo`·`fix` → 그 단계 `pending`, `attempt + 1`, 이전 결과는 `<단계>/_attempt-<n>/`으로 옮김. 01–04의 `redo`는 뒤 단계도 초기화합니다. 05-joints의 `redo`·`fix`도 뒤의 06-parts를 함께 초기화하며, 방향 그림이 있는 캐릭터는 관절이나 부위를 다시 하면 방향 그림도 초기화합니다. 이미 대기 중인 뒤 단계의 시도 번호는 올리지 않습니다. `running`으로 남은 단계는 끊긴 것으로 보고 `pending`으로 되돌림. 단계별로 이어받는 파일은 각 단계 지침에 있습니다.
 - `next`: 할 단계. `guide`(오류 출력에도 `지침: …` 한 줄로 나옴)가 그 단계 지침 파일 `tools/make/steps/<단계>.md`입니다. `reasons`: 이 단계에 온 "다시 요청" 이유(이번 시도에 반영합니다). `fixes`는 이번 `prepare` 호출에서 새로 적용한 것 중 다음 단계의 좌표·칸 수정 요청만 담습니다. `prepare`가 이미 이어받은 파일에 적용했으므로 중복 추가하지 않습니다. `markup`은 01에서 표시대로 다시 요청할 때 보낸 판과 영역별 글입니다. [01 지침](steps/01-design.md#표시대로-다시-요청)의 원본·마스크 검사를 따릅니다.
 - 입력 확인: `finish`는 그 단계 입력 파일의 sha256을 `inputs`에 적습니다(02: 고른 디자인, 맵 02: 고른 디자인과 지형 분류에 쓴 타일셋 PNG, 03: `02-pixel/pixel.png`, 04: `03-clean/clean.png`, 05-joints: `04-touch/base.png`·`skeleton.json`, 06: 두 파일과 `05-joints/fit.json`, 아이템·프롭·재질·타일셋·벽 세트 05: `04-touch/base.png`, 일반 맵 05: `02-pixel/pixel.png`와 `02-pixel/terrain.json`, 배치에 쓴 타일셋·프롭의 설정·완성 상태·PNG·메타데이터). 확정 뒤 `04-touch/base.aseprite`가 바뀌어도 05·06의 입력이 바뀐 것으로 봅니다. 끝났거나 확인 대기인 단계의 입력이 그 뒤에 바뀌면 `prepare`가 멈추고 그 단계에 `inputs` 검사(안 맞음)를 남깁니다. 그 문장을 그대로 전합니다. 확정 결정을 처리할 때도 입력을 다시 검사합니다.
 
@@ -51,7 +51,7 @@ python3 tools/make/aseprite_io.py check D
 
 실행할 단계와 순서는 `requests/manifest.json`이 정합니다. 매니페스트에 없는 단계는 하지 않습니다.
 
-- 캐릭터: 01-design → 02-pixel → 03-clean → 04-touch. **부위로 움직일 캐릭터**(`spec.json`의 `parts`가 true, 또는 이 필드가 없는 옛 요청)만 이어서 05-joints → 06-parts가 있습니다. 그 밖의 캐릭터는 픽셀 그림 확정이 마지막 확인 지점입니다.
+- 캐릭터: 01-design → 02-pixel → 03-clean → 04-touch. **부위로 움직일 캐릭터**(`spec.json`의 `parts`가 true, 또는 이 필드가 없는 옛 요청)만 이어서 05-joints → 06-parts가 있습니다. 방향 세트를 켠 캐릭터는 기준 그림을 확정한 뒤 [07 방향 그림](steps/07-directions.md)을 진행합니다.
 - 아이템·프롭·재질·타일셋·벽 세트는 01–04 뒤에 각각 `05-item`, `05-prop`, `05-material`, `05-tileset`, `05-wall`을 실행합니다. 벽 세트는 `wall.py`로 `walls.png`, `walls-low.png`, `wall.json`, `walls.aseprite`를 저장합니다. `05-wall/review/room.png`에서 벽의 이음새와 가림을 확인합니다. [벽 세트 단계](steps/05-wall.md)
 - 들 캐릭터를 정한 무기 아이템은 05 마무리 확정 뒤 [06 무기 자세](steps/06-poses.md)를 진행합니다.
 - 일반 맵 제작은 `01-design → 02-pixel → 05-map` 순서입니다. 방 편집기에서 만든 맵은 `05-map`에서 시작하며 배치 입력은 `05-map/placement.json`입니다. 저장 결과는 `map.json`, `map-ground.png`, `map-preview.png`이며, 맵이 참조하는 방 그림은 게임 등록 때 `pictures/`에 설치됩니다. [맵 단계](steps/05-map.md)
@@ -112,7 +112,7 @@ python3 tools/make/aseprite_io.py check D
 ## 5. 하지 않는 것
 
 - `spec.json`, `skeleton.json`, `skeleton-ref.png`, `.sketch/`, `sketch-ref.png`, `.room-doodle/`, `prop-ref.png`, `tileset-ref.png`, `upper-ref.png`, `lower-ref.png`, `terrain-ref.png`, `style-ref.png`, `_game.json`, `requests/`, `decisions.json`, `_presets/`를 쓰거나 고치지 않습니다(앱의 파일). `status.json`은 `status.py`와 단계 도구로만 씁니다.
-- 확인 지점(후보를 고르는 01, 맵 02, 04, 아이템·프롭·재질·타일셋·벽 세트·맵의 05, 05-joints, 06-parts, 06-poses)을 스스로 `done`으로 만들지 않습니다. 사용자의 확정·선택은 `decisions.json`으로 옵니다.
+- 확인 지점(후보를 고르는 01, 맵 02, 04, 아이템·프롭·재질·타일셋·벽 세트·맵의 05, 05-joints, 06-parts, 06-poses, 07-directions)을 스스로 `done`으로 만들지 않습니다. 사용자의 확정·선택은 `decisions.json`으로 옵니다.
 - 뼈 이름·부모·IK 사슬·슬롯은 고치지 않습니다. 관절 위치는 `05-joints/fit.json`으로만 그림에 맞춥니다(`skeleton.json`은 그대로).
 - 끝났거나 확인 대기·실패인 단계를 스스로 다시 돌리지 않습니다. 사용자가 앱에서 "다시 요청"이나 다시 고르기를 한 뒤에 합니다(2절). 같은 실행 안에서 방금 돌린 도구를 단계 지침이 허락한 옵션으로 다시 돌리는 것은 예외입니다(예: 맵 `--box`, 재질 `--offset`).
 - 크기나 디테일을 맞추려고 image_gen을 다시 부르지 않습니다. 02와 04(Aseprite)에서 맞춥니다. 02가 캔버스·키 기준 때문에 실패하면 `--cause size`로 남기고 디자인 다시 요청을 권하지 않습니다.
@@ -122,4 +122,4 @@ python3 tools/make/aseprite_io.py check D
 
 도달한 사용자 단계와 앱에서 확인할 파일이나 그림, 직접 볼 부분을 한두 줄로 알립니다. 확인이나 후보 선택을 기다리는 동안 작업을 멈춥니다. 중간 확인 뒤에는 앱 설정에 따라 저절로 이어지거나 사용자가 **실행**을 누르거나 복사한 명령을 실행합니다.
 
-매니페스트의 마지막 확인 지점은 부위로 움직이는 캐릭터의 **부위**, 그 밖의 캐릭터의 **픽셀 그림**, 아이템·프롭·재질·타일셋·벽 세트의 **마무리**, 무기 아이템의 **무기 자세**, 맵의 **배치 초안**입니다. 마지막 확인에서는 확정 뒤 앱에서 등록을 진행한다고 알립니다. 등록 확인이 열리면 사용자가 파일 경로와 동작을 검토하고 승인합니다. [등록 파일 소유권](../../docs/design/registration/ownership.md)
+매니페스트의 마지막 확인 지점은 방향 세트를 켠 캐릭터의 **방향 그림**, 그 밖의 부위로 움직이는 캐릭터의 **부위**, 그 밖의 캐릭터의 **픽셀 그림**, 아이템·프롭·재질·타일셋·벽 세트의 **마무리**, 무기 아이템의 **무기 자세**, 맵의 **배치 초안**입니다. 마지막 확인에서는 확정 뒤 앱에서 등록을 진행한다고 알립니다. 등록 확인이 열리면 사용자가 파일 경로와 동작을 검토하고 승인합니다. [등록 파일 소유권](../../docs/design/registration/ownership.md)

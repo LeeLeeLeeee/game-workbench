@@ -45,6 +45,7 @@ export interface ReferenceFigure {
   height: number
   /** Sorted by y, then x; one entry per pixel. */
   pixels: RefPixel[]
+  marker?: { text: string; arrow: Point }
 }
 
 /** Bresenham line, both ends included. */
@@ -312,7 +313,7 @@ function quarterUpperFaces(bones: QuarterBone[], biped: boolean, shapedBiped: bo
 }
 
 /** The reference, scale and contact coordinates share the same logical pixel canvas. */
-export function quarterCharacterReference(skeleton: Skeleton, side: SideSkeleton, tileSize: number) {
+export function quarterCharacterReference(skeleton: Skeleton, side: SideSkeleton, tileSize: number, facing: 'se' | 'ne' = 'se') {
   const limbless = isLimblessSkeleton(skeleton, true)
   const biped = skeleton.body === 'biped'
   const posed = posedBones(skeleton)
@@ -342,15 +343,19 @@ export function quarterCharacterReference(skeleton: Skeleton, side: SideSkeleton
   const count = Math.ceil(required / tileSize)
   const half = count * tileSize / 2
   const rise = half / 2
-  const referenceBones = aimQuarterWeapons(posed)
+  const referenceBones = facing === 'se' ? aimQuarterWeapons(posed) : posed.map(bone => {
+    const [x, , z] = scale(add(bone.head, bone.tail), 0.5)
+    const depth = (x + z) / Math.SQRT2
+    return { ...bone, side: depth > 0.5 ? 'near' as const : depth < -0.5 ? 'far' as const : 'center' as const }
+  })
   const projectedPixel = (point: Vec3): Point => {
     const [x, y] = project(point)
     return [Math.round(x), Math.round(y)]
   }
   const projected = referenceBones.map((bone) => ({ ...bone, pivot: projectedPixel(bone.head), end: projectedPixel(bone.tail) }))
-  const shapedBiped = biped ? poseQuarterBiped(projected, gap, hasAssemblyBodyPose(skeleton)) : null
+  const shapedBiped = biped && facing === 'se' ? poseQuarterBiped(projected, gap, hasAssemblyBodyPose(skeleton)) : null
   const projectedBones = shapedBiped ?? projected
-  const faces = limbless ? new Map<string, QuarterUpperFace>() : quarterUpperFaces(projectedBones, biped, shapedBiped !== null)
+  const faces = limbless || facing === 'ne' ? new Map<string, QuarterUpperFace>() : quarterUpperFaces(projectedBones, biped, shapedBiped !== null)
   const extents = shapedBiped
     ? shapedBiped.flatMap(({ pivot, end, radius }) => [{ point: pivot, radius }, { point: end, radius }])
     : referenceBones.flatMap((bone) => [bone.head, bone.tail].map((point) => ({ point: project(point), radius: bone.radius })))
@@ -400,7 +405,7 @@ export function quarterCharacterReference(skeleton: Skeleton, side: SideSkeleton
     bodyVolume([cx, cy], side.height, radius, true, put)
   } else {
     for (const contact of contacts) ellipse(pixel(contact), 2.6, 2.6 * groundDepth, put('contact'))
-    drawQuarterBody(projectedBones, faces, local, right - left + 1, biped, shapedBiped !== null, put)
+    drawQuarterBody(projectedBones, faces, local, right - left + 1, biped, shapedBiped !== null, put, facing)
   }
   const reference = figure()
   const body = reference.pixels.filter(({ tone }) => tone !== 'contact' && tone !== 'ground_fill' && tone !== 'ground_edge')
@@ -422,7 +427,7 @@ export function quarterCharacterReference(skeleton: Skeleton, side: SideSkeleton
 
 function drawQuarterBody(
   bones: QuarterBone[], faces: Map<string, QuarterUpperFace>, local: (point: Point) => Point,
-  width: number, biped: boolean, shapedBiped: boolean, put: ReturnType<typeof surface>['put']
+  width: number, biped: boolean, shapedBiped: boolean, put: ReturnType<typeof surface>['put'], facing: 'se' | 'ne'
 ): void {
   const depth = ([x, y, z]: Vec3): number => (x + z) / Math.SQRT2 * verticalScale + y * groundDepth
   const farFirst = bones.map((bone) => ({
@@ -433,7 +438,7 @@ function drawQuarterBody(
   const foreground = (bone: (typeof farFirst)[number]): boolean =>
     bone.side === 'near' && (bone.group === 'arm' || bone.group === 'leg' || bone.group === 'foot')
   // Keep the near limbs on the front of the trunk, even when the end of a lowered limb is farther back.
-  const drawOrder = [...farFirst.filter((bone) => !foreground(bone)), ...farFirst.filter(foreground)]
+  const drawOrder = facing === 'ne' ? farFirst : [...farFirst.filter((bone) => !foreground(bone)), ...farFirst.filter(foreground)]
   if (shapedBiped) {
     // Chest occludes the top of the thighs. Both arms sit in front of the chest and below the head.
     const layer = { leg: 0, foot: 0, torso: 1, neck: 1, arm: 2, head: 3, tail: 0, weapon: 2, other: 1 }
@@ -444,7 +449,7 @@ function drawQuarterBody(
     const head = bone.group === 'head'
     const ends: [Point, Point] = head ? inset(bone.pivot, bone.end, bone.radius) : [bone.pivot, bone.end]
     const contactLimit = bone.group === 'foot' ? Math.max(bone.pivot[1], bone.end[1]) : Infinity
-    const chest = biped && bone.group === 'torso' && bone.side === 'center'
+    const chest = facing === 'se' && biped && bone.group === 'torso' && bone.side === 'center'
     const tone = chest || head ? chestFaces(bone.end, bone.pivot, bone.radius, put)
       : put(bone.side === 'far' ? 'flesh_far' : foreground(bone) ? 'flesh_limb' : 'flesh_near')
     capsule(bone.radius, ends, contactLimit, (x, y) => {

@@ -31,15 +31,27 @@ describe('user stages over the make protocol', () => {
       ['픽셀 그림', ['02-pixel', '03-clean', '04-touch']],
       ['관절', ['05-joints']],
       ['부위', ['06-parts']],
+      ['방향 그림', ['07-directions']],
       ['완성', []]
     ])
     expect(Object.values(STAGE_STATES)).toEqual(['실행 기다림', '실행 기다림', '작업 중', '멈춤', '내 차례', '완료', '멈춤', '대기'])
     expect(Object.values(STAGE_NOTES)).toEqual(['실행 전', '에이전트 차례', '응답 없음', '실패'])
-    expect(USER_STAGES.flatMap((s) => s.steps)).toEqual(STEPS.map((s) => s.id))
+    expect(USER_STAGES.flatMap((s) => s.steps)).toEqual([...STEPS.map((s) => s.id), '07-directions'])
     // 내 차례 (white fill) and 멈춤 (dashed) never share a shape; nothing running is not shown as working.
     expect(STAGE_TIERS.review).toBe('attention')
     expect(STAGE_TIERS.agent_turn).toBe('stopped')
     expect(STAGE_TIERS.review).not.toBe(STAGE_TIERS.agent_turn)
+  })
+
+  it('shows a separate direction gate and blocks confirmation for a failed outline', () => {
+    const direction = { id: '07-directions', gate: true, file: 'requests/07-directions.md', outDir: '07-directions' } as const
+    const s = status('gate1')
+    s.steps['07-directions'] = { ...s.steps['04-touch'], state: 'needs_review',
+      checks: [{ id: 'n.outlineGaps', ok: false, detail: '외곽선 빠짐 1칸' }] }
+    for (const [id, record] of Object.entries(s.steps)) if (id !== direction.id) record.state = 'done'
+    const j = mergeJob({ ...manifest, steps: [...manifest.steps, direction] }, s, emptyDecisions(manifest.char), NOW)
+    expect(active(j)).toMatchObject({ state: 'review', label: '방향 그림', step: { id: direction.id } })
+    expect(confirmGate(j, direction.id, NOW)).toMatchObject({ ok: false })
   })
 
   it('waits until requests are saved, then distinguishes saving from starting', () => {

@@ -12,10 +12,11 @@ import { makeEntries } from '../../src/main/maker/agentTarget'
 import { characterRegistrationReview, copyCharacterForRegistration, restoreCharacterBasis } from '../../src/main/maker/characterRegistration'
 import { recoverCharacterEdits } from '../../src/main/maker/characterEditTransaction'
 import { createMakeStore } from '../../src/main/maker/store'
-import { getMake } from '../../src/main/maker/usecases'
+import { createAsset, getMake, saveCriteria, saveGameMake, sendToAgent } from '../../src/main/maker/usecases'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { copyV1RegistrationGame, skipUnlessRegistrationGames, type RegistrationGame } from '../fixtures/registration-game'
 import { emptyAseprite } from '../fixtures/aseprite'
+import { newStatus } from './fixtures/maker/v3'
 
 const copies: string[] = []
 afterEach(() => {
@@ -46,6 +47,63 @@ function fixture(source: RegistrationGame, asset: string) {
   }
   return { game, dest, production, preview, register, record, todo, snapshot, migrate }
 }
+
+it('registers confirmed direction sprites with their motions and rejects edited outputs', () => {
+  const game = mkdtempSync(join(tmpdir(), 'wb-character-directions-'))
+  copies.push(game)
+  const store = createMakeStore(game)
+  const char = 'direction_actor'
+  const now = '2026-12-03T01:00:00.000Z'
+  expect(saveGameMake(store, 'top-down', 32)).toEqual({ ok: true })
+  expect(createAsset(store, char, { kind: 'template', template: 'human' }, now,
+    { parts: false, directions: { set: 'top-down' } })).toEqual({ ok: true })
+  expect(saveCriteria(store, char, { description: 'A keeper.', palette: { file: null, colors: ['#221e31', '#e8cb87'] } }))
+    .toEqual({ ok: true })
+  expect(sendToAgent(store, char, now)).toEqual({ ok: true })
+  const maker = join(game, 'art/make', char)
+  const final = '07-directions'
+  mkdirSync(join(maker, '04-touch'))
+  const sprite = new PNG({ width: 16, height: 16 })
+  const png = PNG.sync.write(sprite)
+  const editor = emptyAseprite()
+  const files = {
+    '04-touch/base.png': png, '04-touch/base.aseprite': editor,
+    [`${final}/s.png`]: png, [`${final}/n.png`]: png,
+    [`${final}/s.aseprite`]: editor, [`${final}/n.aseprite`]: editor
+  }
+  const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+  for (const [file, bytes] of Object.entries(files)) writeFileSync(join(maker, file), bytes)
+  const status = newStatus('04-touch')
+  const done = { ...status.steps['04-touch']!, state: 'done' as const }
+  const outputs = (folder: string) => Object.keys(files).filter(file => file.startsWith(folder + '/'))
+    .map(file => ({ file, label: file }))
+  const manifest = store.readManifest(char)!
+  writeJson(join(maker, 'status.json'), {
+    ...status, char, manifestSha256: hash(readFileSync(join(maker, 'requests/manifest.json'))),
+    steps: Object.fromEntries(manifest.steps.map(({ id }) => [id, {
+      ...done, outputs: outputs(id), ...(id === final ? {
+        inputs: Object.fromEntries(Object.entries(files).map(([file, bytes]) => [file, hash(bytes)]))
+      } : {})
+    }]))
+  })
+
+  changePixel(join(maker, final, 'n.png'))
+  expect(registrationPreview(game, char)?.reason).toContain('검사 뒤 방향 그림에 쓰는 파일이 바뀌었습니다.')
+  writeFileSync(join(maker, final, 'n.png'), png)
+  expect(registrationPreview(game, char)?.state).toBe('new')
+  expect(registerMake(game, char)).toEqual({ ok: true })
+  const registered = join(game, 'assets/characters', char)
+  expect(JSON.parse(readFileSync(join(registered, 'asset.json'), 'utf8'))).toMatchObject({
+    directions: { set: 'top-down', base: 'e', drawn: ['e', 's', 'n'], flip: { w: 'e' } },
+    motions: {
+      '기준그림': { frameWidth: 16, frameHeight: 16, frameCount: 1 },
+      '기준그림-s': { frameWidth: 16, frameHeight: 16, frameCount: 1, of: '기준그림', dir: 's' },
+      '기준그림-n': { frameWidth: 16, frameHeight: 16, frameCount: 1, of: '기준그림', dir: 'n' }
+    }
+  })
+  expect(readFileSync(join(registered, '기준그림-n.png'))).toEqual(png)
+  expect(registrationPreview(game, char)?.state).toBe('current')
+})
 
 function changePixel(path: string) {
   const png = PNG.sync.read(readFileSync(path))

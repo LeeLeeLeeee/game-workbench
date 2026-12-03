@@ -101,9 +101,9 @@ export function resolveArtStyle(id: ArtStyleId | null | undefined) {
 }
 
 /** Same compiler for the visible preview and requests; one instruction per axis. */
-export function artStylePrompt(id: ArtStyleId | null | undefined): string | null {
+export function artStylePrompt(id: ArtStyleId | null | undefined, use: 'design' | 'direction' = 'design'): string | null {
   const resolved = resolveArtStyle(id)
   if (resolved === null) return null
   const phrases = ART_STYLE_AXIS_IDS.map((axis) => ART_STYLE_AXES[axis].options.find((o) => o.id === resolved.traits[axis])?.prompt)
-  return `STYLE CONCEPT: ${resolved.preset.prompt}. ${phrases.join('. ')}. Apply this concept to rendering only; the specified skeleton proportions, pose, logical grid, palette, lighting and outline take priority. Preserve the subject's identity, outfit, equipment and required details; add no costume or props for the mood.`
+  return `STYLE CONCEPT: ${resolved.preset.prompt}. ${phrases.join('. ')}. Apply this concept to rendering only; the specified skeleton proportions, pose, logical grid, palette, lighting and outline take priority. ${use === 'direction' ? 'Match the approved reference style and keep only details visible from this view.' : "Preserve the subject's identity, outfit, equipment and required details; add no costume or props for the mood."}`
 }

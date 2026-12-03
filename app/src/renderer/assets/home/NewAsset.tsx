@@ -190,6 +190,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   const [style, setStyle] = useState<Style>({ artStyle: null, palette: { file: null, colors: [] }, outline: 'darkest' })
   const [styleFrom, setStyleFrom] = useState('')
   /** 부위로 움직일 캐릭터 (characters; off for a new one) and 그림체 참고 (a registered asset of this game, or none). */
+  const [makeDirections, setMakeDirections] = useState(false)
   const [parts, setParts] = useState(false)
   const [weaponChoice, setWeaponChoice] = useState<WeaponMode | null>(null)
   /** 보는 방향 (characters); a character with parts is drawn from the side whatever this says. */
@@ -368,6 +369,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     setStyle({ artStyle: spec.criteria.artStyle ?? null, palette: spec.criteria.palette, outline: spec.criteria.outline })
     setStyleFrom('')
     if (!keepOptions) {
+      setMakeDirections('skeleton' in spec && spec.directions !== undefined)
       setParts('skeleton' in spec && wantsParts(spec))
       setWeaponChoice('skeleton' in spec ? spec.weapon ?? null : null)
       setCharView('skeleton' in spec ? spec.view ?? 'side' : null)
@@ -400,7 +402,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     return JSON.stringify(madeSkeleton.bones) !== JSON.stringify(start.bones)
   }, [madeSkeleton, template])
   // A character without parts ends at its pixel picture (requestSteps): 2 stages to decide instead of 4.
-  const stages = KIND_USER_STAGES[kind].filter((s) => s.id !== 'complete' && (s.id !== 'poses' || settings.item.madeFor !== undefined) && (kind !== 'character' || parts || (s.id !== 'joints' && s.id !== 'parts')))
+  const stages = KIND_USER_STAGES[kind].filter((s) => s.id !== 'complete' && (s.id !== 'directions' || (makeDirections && game.view !== 'side')) && (s.id !== 'poses' || settings.item.madeFor !== undefined) && (kind !== 'character' || parts || (s.id !== 'joints' && s.id !== 'parts')))
   const direction = (camera: CameraView): CharacterCameraView => parts ? 'side' : charView ?? (camera === 'quarter' ? 'three-quarter' : 'side')
   const shownView = direction(game.view)
   const equipment = made?.spec.criteria.equipment ?? []
@@ -411,7 +413,8 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     return heldObjectHint(words, equipment) ? 'part' : 'none'
   }
   const options = (camera = game.view, words = description): SpecOptions => kind === 'character'
-    ? { parts, view: direction(camera), styleRef, weapon: weaponFor(words) }
+    ? { parts, view: direction(camera), styleRef, weapon: weaponFor(words),
+      directions: makeDirections && camera !== 'side' ? { set: camera } : null }
     : { styleRef: kind === 'wall' ? null : styleRef }
   /** The batch lines that hold an entry, with their line number; a later line with an earlier line's name is marked. */
   const entries = useMemo(() => {
@@ -528,8 +531,9 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
       const nextOptions = options(game.view, entry.description)
       const weaponChanged = 'skeleton' in spec && spec.weapon !== nextOptions.weapon &&
         (spec.weapon === undefined || (weaponChoice !== null && changed('options')))
-      const otherOptionsChanged = changed('options') && ((kind === 'character' && 'skeleton' in spec &&
-        (wantsParts(spec) !== parts || characterView(spec) !== shownView)) || (spec.styleRef ?? null) !== nextOptions.styleRef)
+      const directionsChanged = 'skeleton' in spec && spec.directions?.set !== nextOptions.directions?.set
+      const otherOptionsChanged = (changed('options') || directionsChanged) && ((kind === 'character' && 'skeleton' in spec &&
+        (wantsParts(spec) !== parts || characterView(spec) !== shownView || directionsChanged)) || (spec.styleRef ?? null) !== nextOptions.styleRef)
       if (!view.job.started && (weaponChanged || otherOptionsChanged)) {
         const saved = await window.wb.makerSaveOptions(gameId, view.char, {
           ...(otherOptionsChanged ? nextOptions : {}), weapon: weaponChanged ? nextOptions.weapon : undefined
@@ -988,6 +992,12 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
           <span className="caption">{weaponChoice !== null ? '직접 고른 무기 방식을 씁니다.'
             : weaponHint && !batch ? `설명에 ‘${weaponHint}’ 낱말이 있어 무기를 따로 나눕니다.` : ' '}</span>
           {!swapAllowed && <span className="caption">바꿔 끼우는 무기는 가까운 팔이 있는 두 발 뼈대에서 고를 수 있습니다.</span>}
+        </div>}
+        {kind === 'character' && game.view !== 'side' && <div className="na-field">
+          <label className="na-check"><input type="checkbox" checked={makeDirections} disabled={busy || made?.job.started === true}
+            onChange={(e) => { edited.fields.add('options'); setMakeDirections(e.target.checked) }} />방향 세트 만들기</label>
+          <span className="caption">{game.view === 'quarter' ? '오른쪽 위 그림을 추가합니다.' :
+            shownView === 'three-quarter' ? '오른쪽·앞·뒤 그림을 추가합니다.' : '앞·뒤 그림을 추가합니다.'}</span>
         </div>}
         {kind === 'character' && !quarterCharacter && <div className="na-field" role="radiogroup" aria-label="보는 방향">
           <span className="na-label">보는 방향</span>

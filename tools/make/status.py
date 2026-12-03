@@ -51,7 +51,8 @@ from tileset_geometry import valid_settings as valid_tileset_settings, valid_fix
 RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/rules/workflowRules.json").read_text(encoding="utf-8"))
 KIND_STEPS = {kind: (tuple(order),) for kind, order in RULES["kindSteps"].items()}
 STEP_IDS = KIND_STEPS["character"][0]
-KIND_STEPS["character"] += (tuple(RULES["pictureSteps"]),)
+KIND_STEPS["character"] += tuple(tuple(RULES[key]) for key in ("pictureSteps", "partsDirectionSteps", "pictureDirectionSteps"))
+DIRECTION_STEP = "07-directions"
 KIND_STEPS["item"] += (tuple(RULES["weaponItemSteps"]),)
 WEAPON_POSE_ANGLES = {"held": -30, "raised": 110, "swing_a": 20, "swing_b": -70}
 KIND_STEPS["map"] += (tuple(RULES["roomSteps"]),)
@@ -252,6 +253,24 @@ def blank_record(attempt=1, handled=()):
             "outputs": [], "candidates": [], "checks": [], "message": None}
 
 
+def direction_ids(spec):
+    options = spec.get("directions")
+    view = options.get("set") if isinstance(options, dict) else None
+    if view == "quarter":
+        return ("ne",)
+    if view == "top-down":
+        return ("e", "s", "n") if spec.get("parts") is False and spec.get("view") == "three-quarter" else ("s", "n")
+    return ()
+
+
+def direction_pictures(spec):
+    return [f"{DIRECTION_STEP}/{direction}.{ext}" for direction in direction_ids(spec) for ext in ("png", "aseprite")]
+
+
+def direction_base(steps):
+    return "06-parts/recompose.png" if "06-parts" in steps else "04-touch/base.png"
+
+
 def load(d):
     """(manifest, spec, skeleton, status, decisions) in the agreed read order. status is new when the file is missing."""
     d = Path(d)
@@ -295,10 +314,19 @@ def load(d):
             raise Stop("무기 자세가 포함된 요청을 앱에서 다시 저장하세요.")
     if tuple(step_ids) not in KIND_STEPS.get(kind, ()):
         raise Stop("저장한 요청의 단계 목록을 읽을 수 없습니다.")
+    has_directions = DIRECTION_STEP in step_ids
+    if has_directions or kind == "character" and "directions" in spec:
+        if (not has_directions or not direction_ids(spec)
+                or ("06-parts" in step_ids) != (spec.get("parts") is not False)
+                or (manifest.get("view") == "quarter") != (spec["directions"]["set"] == "quarter")
+                or spec["directions"]["set"] == "quarter" and "06-parts" in step_ids):
+            raise Stop("방향 세트와 단계 목록이 맞지 않습니다. 앱에서 요청을 다시 저장하세요.")
     if kind in CAMERA_KINDS and not (d / "status.json").exists():
         game_file = d.parent / "_game.json"
         game = read_json(game_file) if game_file.exists() else {"view": "side"}
         view = game["view"]
+        if has_directions and spec["directions"]["set"] != view:
+            raise Stop("게임 시점에 맞는 방향 세트로 요청을 다시 저장하세요.")
         if kind in ("prop", "material", "tileset", "wall", "map"):
             view = spec[kind].get("view", view)
         if kind == "character" and view != "quarter":
@@ -383,6 +411,8 @@ def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False
     confirmed_roots = {d / output["file"] for output in rec["outputs"]
                        if output["file"] in ("map.json", "map-preview.png", "map-ground.png")} if map_attempt else set()
     keep = {paint}
+    if step == DIRECTION_STEP:
+        keep.update(f"ref-{direction}.png" for direction in direction_ids(spec))
     if step == "05-map" and paint:
         # Current, archived and confirmed layouts all refer to the same imported PNGs.
         keep.add("pictures")
@@ -444,6 +474,8 @@ def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False
 
 
 def has_pending_work(d, step):
+    if step == DIRECTION_STEP:
+        return any((Path(d) / step / name).exists() for name in ("sources", "review", "work"))
     if step == "06-poses":
         return (Path(d) / step / "poses-ref.png").exists()
     if step != "05-tileset":
@@ -707,6 +739,8 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
             if any(not c.get("ok") and c.get("id") != rule.get("reasonCheck")
                    and (gates == "all" or c.get("id") in gates) for c in rec["checks"]):
                 raise Stop(rule.get("gateMessage", "그림이 기준에 맞지 않습니다. 픽셀 그림을 다시 요청하세요."))
+            if dec["step"] == DIRECTION_STEP and not set(direction_pictures(spec) + [f"{DIRECTION_STEP}/review/directions.png"]).issubset(rec.get("inputs", {})):
+                raise Stop("방향 그림의 검사 기록이 없습니다. 방향 그림을 다시 검사하세요.")
             needs_reason = any(c.get("id") == rule.get("reasonCheck") and (c.get("severity") == "fail"
                                or rule.get("reasonLegacyFail") and not c.get("ok")) for c in rec["checks"])
             if needs_reason and not (dec.get("reason") or "").strip():
@@ -914,6 +948,10 @@ def next_step(status, kind="character"):
 def input_files(status, step, d=None):
     if step == "05-map" and tuple(status["steps"]) == tuple(RULES["roomSteps"]):
         return []
+    if step == DIRECTION_STEP and d is not None:
+        spec = read_json(Path(d) / "spec.json")
+        return [direction_base(status["steps"]), "requests/directions.json",
+                *(f"{DIRECTION_STEP}/ref-{direction}.png" for direction in direction_ids(spec))]
     selected = [o["file"] for o in status["steps"]["01-design"]["outputs"][:1]]
     guides = []
     if d is not None and selected and step in ("02-pixel", "04-touch"):
@@ -1110,6 +1148,8 @@ def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, n
                 rec["state"] == "done" and not (Path(d) / "02-pixel/terrain.json").exists()):
             return
         raise Stop("맵의 칸 색상표는 앱에서 확정하세요.")
+    if step == DIRECTION_STEP and state == "done":
+        raise Stop("방향 그림은 앱에서 확정하세요.")
     if state == "failed" and rec["state"] == "failed":
         # The agent annotating a failure a tool recorded (e.g. pixel.py's 02): what it does not give again stays.
         outputs, candidates, checks = outputs or rec["outputs"], candidates or rec["candidates"], checks or rec["checks"]

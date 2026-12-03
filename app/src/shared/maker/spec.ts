@@ -270,6 +270,10 @@ export function setOptions<T extends SpecFile>(spec: T, options: SpecOptions): R
   const problems: Problem[] = []
   if (options.parts !== undefined && kindOf(spec) !== 'character') problems.push({ field: 'parts', message: '부위로 움직일지는 캐릭터만 고릅니다.' })
   else if (options.parts !== undefined && typeof options.parts !== 'boolean') problems.push({ field: 'parts', message: '부위로 움직일지 고르세요.' })
+  if (options.directions !== undefined && (!('skeleton' in spec) ||
+    (options.directions !== null && options.directions.set !== 'top-down' && options.directions.set !== 'quarter'))) {
+    problems.push({ field: 'directions', message: '방향 세트는 위에서 보는 게임과 쿼터뷰 게임의 캐릭터에서 고릅니다.' })
+  }
   if (options.view !== undefined && kindOf(spec) !== 'character') problems.push({ field: 'view', message: '보는 방향은 캐릭터만 고릅니다.' })
   else if (options.view !== undefined && !CHARACTER_VIEWS.includes(options.view)) problems.push({ field: 'view', message: '보는 방향은 옆모습이나 3/4에서 고르세요.' })
   if (options.styleRef !== undefined && options.styleRef !== null && !isStyleRef(options.styleRef)) problems.push({ field: 'styleRef', message: '그림체 참고는 이 게임에 등록한 에셋에서 고르세요.' })
@@ -286,8 +290,14 @@ export function setOptions<T extends SpecFile>(spec: T, options: SpecOptions): R
     if (!reshaped.ok) return fail(reshaped.problems)
     next = { ...spec, ...reshaped.value }
   }
+  if (options.directions === null) {
+    const cleared = { ...next }
+    if ('skeleton' in cleared) delete cleared.directions
+    next = cleared
+  }
   return ok({
     ...next,
+    ...(options.directions ? { directions: options.directions } : {}),
     ...(options.weapon === undefined ? {} : { weapon: options.weapon }),
     ...(options.parts === undefined ? {} : { parts: options.parts }),
     ...(options.view === undefined ? {} : { view: options.view }),

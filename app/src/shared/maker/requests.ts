@@ -3,6 +3,7 @@ import type { RoomDoodleAttachment, RoomDoodleLegend } from './roomDoodle'
 // 01 carries the English image_gen prompt: the main sprite alone in the skeleton's saved pose,
 // the base picture. Size and detail are fixed later (02 and Aseprite in 04), never by asking image_gen again. 02–05 are
 // short Korean task texts.
+import { directionInfo, directionView, directionWeaponSide, type DrawDirection } from './directions'
 import { artStylePrompt, resolveArtStyle } from './artStyles'
 import type { ManifestFile, MustKeep, SpecByKind, SpecFile } from './files'
 import { DEFAULT_TILE_SIZE, kindOf, type CameraView, type ReadyAssetKind } from './kinds'
@@ -430,6 +431,15 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
         '부위 판단은 `--look`으로 다른 모델에게 두 번 따로 묻고, 두 번 다 짚은 지적과 움직이면 바로 보이는(visible) 지적을 고칩니다. 넘어가기로 한 지적은 `06-parts/look-accepted.json`에 이유와 함께 적습니다.', '',
         '확인 그림을 보고 검토 체크를 적은 뒤 `needs_review`로 멈춥니다.'
       ]
+    case '07-directions': {
+      const directions = directionInfo(spec)?.draw ?? []
+      return [
+        '## 할 일', '',
+        'tools/make/steps/07-directions.md를 따릅니다. 확정한 기준 그림을 바탕으로 방향마다 한 장을 만듭니다.', '',
+        ...bullets(directions.map(id => `${directionView(id).label} (${id}) · 참고 그림 \`07-directions/ref-${id}.png\``)),
+        '', '기준 그림과 결과를 나란히 보고 키·색·외곽선 검사를 확인한 뒤 앱에서 확정합니다.'
+      ]
+    }
     case '06-poses':
     case '05-item':
     case '05-prop':
@@ -458,6 +468,24 @@ export function renderRequestMarkdown(spec: CharacterSpec, skeleton: SideSkeleto
     ...body(spec, skeleton, step, steps.some((s) => s.id === '06-parts') ? '06' : null, camera, quarter),
     ''
   ].join('\n')
+}
+
+export function directionPrompt(spec: CharacterSpec, id: DrawDirection): { label: string; facing: string; weaponSide: string | null; prompt: string } {
+  const { label, words: facing } = directionView(id)
+  const weaponSide = directionWeaponSide(spec, id)
+  const style = artStylePrompt(spec.criteria.artStyle, 'direction')
+  const weapon = weaponSide === null ? [] : spec.weapon === 'item'
+    ? [`Keep the gripping hand empty on ${weaponSide}; the separate weapon is equipped in game.`]
+    : [`If the held weapon is visible, it stays in the same hand on ${weaponSide}. Keep parts hidden by the body hidden.`]
+  const prompt = [
+    'Draw one full-body pixel-art sprite on a truly transparent background, with clear transparent margin all around. No scene, shadow, text or extra objects.',
+    `VIEW: Draw the same character as Image 2 (the approved base sprite), ${facing}. Match its proportions, materials and identity. Match eyes and clothing where visible from this angle.`,
+    'POSE: Image 1 is the turned skeleton. Follow the posture, limb positions and direction marker. Leave out the guide marks, arrow, direction lettering, joint dots, bone lines and tile floor.',
+    ...(style ? [style] : []),
+    ...weapon,
+    ...(spec.criteria.outline === 'darkest' ? ['Use a continuous, one-pixel darkest outer outline with clean pixel clusters.'] : []),
+  ].join('\n')
+  return { label, facing, weaponSide: spec.weapon === 'item' ? null : weaponSide, prompt }
 }
 
 function characterRequests(spec: CharacterSpec, skeleton: SideSkeleton, steps: readonly StepDef[], camera: CameraView, quarter?: QuarterCharacterGeometry): RequestSet {

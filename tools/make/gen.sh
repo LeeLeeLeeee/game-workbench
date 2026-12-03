@@ -58,7 +58,7 @@ fi
 background="request a transparent background"
 edit=""
 if [[ $step != 01-design ]]; then
-  if [[ $step != 06-poses/sources ]]; then
+  if [[ $step != 06-poses/sources && $step != 07-directions/sources ]]; then
     edit=" The first reference image is the picture to edit; the others are for reference."
   fi
   if [[ ! -f $out/$name.prompt.txt ]]; then echo "gen.sh: $out/$name.prompt.txt가 없습니다" >&2; exit 1; fi

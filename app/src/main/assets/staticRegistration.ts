@@ -4,6 +4,8 @@ import { isDeepStrictEqual } from 'node:util'
 import { inflateSync } from 'node:zlib'
 import { PNG } from 'pngjs'
 import { ROOM_FIRST_PUBLISH_NOTICE } from '../../shared/contracts/maker'
+import { directionInfo } from '../../shared/maker/directions'
+import { parseStatus } from '../../shared/maker/files'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { readMapCompatibility } from '../maker/mapCompatibility'
 import { isMapPictureFile, readRoomMapOutput, mapRegistrationVersionProblem, unsupportedMapVersion, withV1MapDefaults, type EditableMap, type MapSettings } from '../../shared/maker/map'
@@ -371,13 +373,19 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         mapVersions.checks.get(maker + '/map.json') === null && !registrationPath(game, dir).stat) {
       return { preview: { ...preview, reason: ROOM_FIRST_PUBLISH_NOTICE, nextAction: 'publish-room-in-editor' } }
     }
-    const partsCharacter = kind === 'character' && final.id === '06-parts'
+    const directions = spec.kind === 'character' && final.id === '07-directions' ? directionInfo(spec) : null
+    const directionMotions = new Map(directions?.draw.map(direction => [`기준그림-${direction}`, direction]))
+    const partsCharacter = spec.kind === 'character' && (final.id === '06-parts' ||
+      final.id === '07-directions' && spec.parts !== false)
     const statusPath = maker + '/status.json'
-    const currentStatusHash = registrationHash(game, statusPath)
+    const statusBytes = directions ? registrationBytes(game, statusPath) : null
+    const currentStatusHash = statusBytes === null ? registrationHash(game, statusPath) : sha256(statusBytes)
     if (readStatusHash !== undefined && currentStatusHash !== readStatusHash) {
       throw new Error(`등록을 준비한 뒤 파일이 바뀌었습니다: ${statusPath}`)
     }
     const statusHash = readStatusHash ?? currentStatusHash
+    const status = statusBytes && parseStatus(JSON.parse(statusBytes.toString('utf8')))
+    const directionInputs = status && status.ok ? status.value.steps['07-directions']?.inputs : undefined
     const makerLayout = maker + '/asset.json'
     const makerLayoutBytes = registrationBytes(game, makerLayout)
     const makerLayoutHash = makerLayoutBytes === null ? null : sha256(makerLayoutBytes)
@@ -387,7 +395,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     const makerMotions = isRecord(makerManifest) && isRecord(makerManifest.motions) ? makerManifest.motions : {}
     const destination = state.state === 'removed' && !registrationPath(game, dir).stat ? 'absent'
       : state.state === 'removed' || state.state === 'none' ? 'empty' : 'existing'
-    const generatedMotions = kind === 'character' ? ['기준그림'] : kind === 'tileset' ? ['tiles', 'lower']
+    const generatedMotions = kind === 'character' ? ['기준그림', ...directionMotions.keys()] : kind === 'tileset' ? ['tiles', 'lower']
       : kind === 'wall' ? ['walls', 'walls-low'] : kind === 'material' ? ['tiles']
         : kind === 'map' ? ['map-ground', 'map-preview'] : [char]
     const layoutPath = dir + '/asset.json'
@@ -419,6 +427,10 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       const path = maker + '/' + source.source
       const bytes = registrationBytes(game, path)
       if (!bytes || sha256(bytes) !== source.sha256) throw new Error(`확정한 제작 파일을 다시 확인하세요: ${path}`)
+      if (directions && (source.path === '기준그림.png' || source.source.startsWith('07-directions/')) &&
+          directionInputs?.[source.source] !== source.sha256) {
+        throw new Error(`검사 뒤 방향 그림에 쓰는 파일이 바뀌었습니다. 다시 검사하세요: ${path}`)
+      }
       if (source.role === 'reference') PNG.sync.read(bytes)
       if (source.role === 'editor' && !validAseprite(bytes)) {
         throw new Error(`제작 편집본의 Aseprite 형식을 확인하세요: ${path}`)
@@ -440,7 +452,17 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     const imageAt = (name: string) => readImage(sources.get(name)?.bytes, maker + '/' + name)
     const jsonAt = (name: string): unknown => JSON.parse(sources.get(name)!.bytes.toString('utf8'))
     const images = new Map<string, { width: number; height: number }>()
-    if (kind === 'character') images.set('기준그림', imageAt('기준그림.png'))
+    if (kind === 'character') {
+      const base = imageAt('기준그림.png')
+      images.set('기준그림', base)
+      for (const motion of directionMotions.keys()) {
+        const image = imageAt(motion + '.png')
+        if (base.width !== image.width || base.height !== image.height) {
+          throw new Error(`${motion}.png의 크기가 기준 그림과 다릅니다.`)
+        }
+        images.set(motion, image)
+      }
+    }
     if (partsCharacter) validateCharacterRig(maker, path => sources.get(path)?.bytes)
     if (spec.kind === 'material') {
       const settings = spec.material
@@ -702,7 +724,8 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     const protectCharacterBasis = (current: string | null, installed: string | null, next: string | null) => {
       if (kind !== 'character' || next === installed || (installed === null && next === current)) return
       basisMotionSheets = characterMotionSheets(game, dir)
-      const problem = characterBasisProblem(existingCharacterMotions(basisMotionSheets))
+      const problem = characterBasisProblem(existingCharacterMotions(basisMotionSheets).filter(motion =>
+        !directionMotions.has(motion) || previous?.files[motion + '.png']?.writer !== 'make'))
       if (problem) {
         preview.nextAction = 'restore-character-basis'
         throw new Error(problem)
@@ -752,7 +775,8 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       const motions: Record<string, unknown> = {}
       const excludedPoses = new Set<string>()
       for (const [motion, image] of images) {
-        let configured = makerMotions[motion]
+        const direction = directionMotions.get(motion)
+        let configured = direction ? undefined : makerMotions[motion]
         if (kind === 'wall' && isRecord(configured) && isRecord(configured.keyPoses) &&
             typeof configured.keyPoses.file === 'string' && !sources.has(configured.keyPoses.file)) {
           excludedPoses.add(configured.keyPoses.file)
@@ -762,12 +786,14 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         const values = autoValues(image)
         if (configured === undefined) record.assetJsonFields.push(...autoFields(motion, values))
         validateFrames(motion, configured ?? values, image, makerLayout)
-        motions[motion] = motion === '기준그림' && sourceRigHand
-          ? { ...values, ...(isRecord(configured) ? configured : {}), hand: sourceRigHand }
-          : configured ?? values
+        motions[motion] = direction ? { ...values, of: '기준그림', dir: direction }
+          : motion === '기준그림' && sourceRigHand
+            ? { ...values, ...(isRecord(configured) ? configured : {}), hand: sourceRigHand }
+            : configured ?? values
       }
       const manifest = { version: 1, kind, displayName: makeDisplayName(game, char), palette: spec.criteria.palette,
-        ...(swapWeapon ? { swapWeapon: true } : {}), motions } satisfies Omit<AssetManifest, 'motions'> & { motions: Record<string, unknown> }
+        ...(swapWeapon ? { swapWeapon: true } : {}), ...(directions ? { directions: directions.layout } : {}),
+        motions } satisfies Omit<AssetManifest, 'motions'> & { motions: Record<string, unknown> }
       for (const path of posePaths(manifest)) {
         if (!sources.has(path)) throw new Error(`선택 자세의 원본이 없습니다: ${path}`)
         const conflict = kind === 'wall' && referenceMotionConflict(game, maker, dir, path, motionPaths)
@@ -1280,9 +1306,23 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       let changesManualFrames = false
       for (const [motion, image] of images) {
         const frames = targetMotions[motion]
-        if (!isRecord(frames)) throw new Error(`게임의 프레임 설정을 확인하세요: ${layoutPath} · motions.${motion}`)
         const path = motion + '.png'
         const installing = adoptions.has(path) || writes.some(file => file.path === path)
+        const direction = directionMotions.get(motion)
+        if (direction && frames === undefined && installing) {
+          const values = autoValues(image)
+          record.assetJsonFields.push(...autoFields(motion, values))
+          changedMotions[motion] = { ...values, of: '기준그림', dir: direction }
+          continue
+        }
+        if (!isRecord(frames)) throw new Error(`게임의 프레임 설정을 확인하세요: ${layoutPath} · motions.${motion}`)
+        if (direction && publishing) {
+          const base = readImage(publishedBytes('기준그림.png'), dir + '/기준그림.png')
+          const drawn = readImage(publishedBytes(path), dir + '/' + path)
+          if (base.width !== drawn.width || base.height !== drawn.height) {
+            throw new Error(`${path}의 크기가 기준 그림과 다릅니다.`)
+          }
+        }
         let frameFields = record.assetJsonFields.filter(field => field.motion === motion)
         const replacedPicture = usesOutputChoices && replacements.has(path)
         if (replacedPicture && !frameFields.length) {
@@ -1328,13 +1368,16 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         handChanged = !!hand && !isDeepStrictEqual(basisFrames.hand, hand)
         if (handChanged) changedMotions['기준그림'] = { ...basisFrames, hand }
       }
-      if (weaponChanged || Object.keys(changedMotions).length) {
-        const nextLayout = { ...targetLayout, motions: { ...targetMotions, ...changedMotions } }
+      const directionsChanged = directions && !isDeepStrictEqual(targetLayout.directions, directions.layout)
+      if (weaponChanged || directionsChanged || Object.keys(changedMotions).length) {
+        const nextLayout = { ...targetLayout, ...(directionsChanged ? { directions: directions.layout } : {}),
+          motions: { ...targetMotions, ...changedMotions } }
         if (weaponChanged) Object.assign(nextLayout, { swapWeapon: swapWeapon ? true : undefined })
         write('asset.json', checked.get(layoutPath)!, registrationJsonBytes(nextLayout))
         const frameDetail = `${changesManualFrames ? '프레임 설정 변경' : '자동 프레임 설정 갱신'} · ${frameChanges.join(', ')}`
         const updates = [
           weaponChanged || handChanged ? '무기 방식과 기준 그림의 손 정보 갱신' : '',
+          directionsChanged ? '방향 세트 갱신' : '',
           frameChanges.length ? frameDetail : '',
         ]
         preview.files.push({ path: 'asset.json', detail: updates.filter(Boolean).join(' · ') })

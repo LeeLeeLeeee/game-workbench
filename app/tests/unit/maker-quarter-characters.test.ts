@@ -6,9 +6,10 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { stickFigurePng } from '../../src/main/maker/stickFigurePng'
 import { createMakeStore } from '../../src/main/maker/store'
 import { createAsset, getMake, previewRequests, saveCriteria, saveGameMake, saveOptions, saveSkeleton, sendToAgent } from '../../src/main/maker/usecases'
+import { directionGuide } from '../../src/shared/maker/directions'
 import { magnification } from '../../src/shared/maker/requests'
 import type { CharacterSpecFile } from '../../src/shared/maker/files'
-import { addBone, aimBone, applyPosePreset, attachWeapon, MAX_RADIUS, setBoneMeta } from '../../src/shared/maker/skeleton3d'
+import { addBone, aimBone, applyPosePreset, attachWeapon, MAX_RADIUS, setBoneMeta, type Bone, type Skeleton } from '../../src/shared/maker/skeleton3d'
 import { generateSkeleton, type TemplateId } from '../../src/shared/maker/templates'
 import { groundGap, posedBones, projectSide, type Point } from '../../src/shared/maker/projection'
 import { characterView, sideOf } from '../../src/shared/maker/spec'
@@ -355,4 +356,52 @@ it.each([24, 26])('draws an exact %ipx tile and shows seams when the ground span
   const multi = previewRequests(store, CHAR)!.reference!.pixels
   const fill = new Set(multi.filter((p) => p.tone === 'ground_fill').map((p) => `${p.x},${p.y}`))
   expect(multi.some((p) => p.tone === 'ground_edge' && [-4, 4].every((dx) => fill.has(`${p.x + dx},${p.y}`)))).toBe(true)
+})
+
+
+it.each([
+  ['top-down', ['s', 'n']], ['quarter', ['ne']]
+] as const)('writes only the %s direction guides and stores their prompt templates', (camera, ids) => {
+  expect(saveGameMake(store, camera, 24)).toEqual({ ok: true })
+  draft('human', false)
+  expect(saveOptions(store, CHAR, { directions: { set: camera } })).toEqual({ ok: true })
+  expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
+  expect(store.readManifest(CHAR)?.steps.map(step => step.id)).toEqual(['01-design', '02-pixel', '03-clean', '04-touch', '07-directions'])
+  const spec = store.readSpec(CHAR) as CharacterSpecFile
+  const prompts = JSON.parse(readFileSync(assetFile('requests/directions.json'), 'utf8'))
+  expect(Object.keys(prompts)).toEqual(ids)
+  for (const id of ids) {
+    const ref = directionGuide(spec, id, 24)
+    expect(readFileSync(assetFile('07-directions/ref-' + id + '.png'))).toEqual(stickFigurePng(ref, magnification(spec.criteria.grid)))
+    if (id === 'ne') expect(ref.marker).toEqual({ text: 'NORTHEAST / REAR VIEW', arrow: [2, -1] })
+  }
+})
+
+it('refuses the direction route for a side game and clears it with the new-asset option', () => {
+  draft('human', false)
+  expect(saveOptions(store, CHAR, { directions: { set: 'top-down' } })).toEqual({ ok: true })
+  expect(sendToAgent(store, CHAR, NOW)).toMatchObject({ ok: false, problems: [{ field: 'directions' }] })
+  expect(saveOptions(store, CHAR, { directions: null })).toEqual({ ok: true })
+  expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
+  expect(store.readManifest(CHAR)?.steps.at(-1)?.id).toBe('04-touch')
+})
+
+it('uses quarter depth to hide a rear-view arm behind the torso', () => {
+  const base: Skeleton = { ...generateSkeleton('human'), pose: {}, bones: [
+    { name: 'torso', parent: null, head: [0, 12, 0], tail: [0, 24, 0], group: 'torso',
+      side: 'center', radius: 6, connected: false, partOf: null },
+    { name: 'leg', parent: 'torso', head: [0, 12, 0], tail: [0, 0, 0], group: 'leg',
+      side: 'center', radius: 2, connected: false, partOf: null }
+  ] }
+  const arm = (depth: number): Bone => ({
+    name: 'arm', parent: 'torso', head: [depth, 16 + depth * Math.SQRT2, depth],
+    tail: [depth, 20 + depth * Math.SQRT2, depth], group: 'arm',
+    side: 'near', radius: 2, connected: false, partOf: null
+  })
+  const draw = (bones: Bone[]) => {
+    const skeleton = { ...base, bones: [...base.bones, ...bones] }
+    return quarterCharacterReference(skeleton, projectSide(skeleton), 24, 'ne').figure.pixels
+  }
+  expect(draw([arm(-6)])).toEqual(draw([]))
+  expect(draw([arm(6)])).toContainEqual(expect.objectContaining({ tone: 'flesh_limb' }))
 })

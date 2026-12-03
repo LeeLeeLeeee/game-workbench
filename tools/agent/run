@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parents[2]
 PYTHON_TOOLS = {
     "tools/make/status.py": 1, "tools/make/aseprite_io.py": 1, "tools/animate/clip.py": 1, "tools/gym/gym.py": 1,
     "tools/make/pixel.py": 0, "tools/make/clean.py": 0, "tools/make/touch.py": 0, "tools/make/split.py": 0,
-    "tools/make/item.py": 0, "tools/make/poses.py": 0, "tools/make/prop.py": 0, "tools/make/material_tile.py": 0, "tools/make/tileset.py": 0,
+    "tools/make/item.py": 0, "tools/make/poses.py": 0, "tools/make/directions.py": 0, "tools/make/prop.py": 0, "tools/make/material_tile.py": 0, "tools/make/tileset.py": 0,
     "tools/make/tileset_edit.py": 0,
     "tools/make/map.py": 0, "tools/make/design_sheet.py": 0,
 }
