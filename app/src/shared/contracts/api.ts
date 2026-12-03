@@ -139,7 +139,8 @@ export interface MakerApi extends RoomDoodleApi {
   makerMapCompatibility(gameId: string): Promise<MapCompatibility>
   makerRoomOpen(gameId: string, room: string, draft?: string, choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice, edit?: boolean): Promise<RoomOpen>
   makerRoomCreate(gameId: string, source: string, room: string, size: Point, displayName?: string, copyPerimeter?: boolean): Promise<ActionResult>
-  makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement, confirm: boolean): Promise<RoomSave>
+  makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement,
+    confirm: boolean, restorePass?: RoomPlacement['passEdits']): Promise<RoomSave>
   makerRoomImportPicture(gameId: string, room: string): Promise<RoomPictureImport | null>
   makerRoomDraft(gameId: string, room: string, session: string, placement: RoomPlacement | null, base: RoomPlacement): RoomDraftResult
   makerRoomScene(gameId: string, room: string, revision: string): Promise<RoomSceneResult>

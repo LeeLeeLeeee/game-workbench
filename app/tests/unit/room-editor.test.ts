@@ -151,6 +151,26 @@ it('checks the sent picture again at save time and keeps the whole group out if 
   expect([fixture.workFile, fixture.installedMap].map(sha256File)).toEqual(before)
 })
 
+it('restores a doodle block only when the saved explicit pass matches the history edit', () => {
+  const fixture = createRoomWithSentDoodle(game, 'side')
+  const initial = openRoom(game, sentDoodleRoom)
+  const mark = { x: 1, y: 0 }
+  const session = randomUUID()
+  const applied = blockDoodleCells(initial, [mark])
+  const first = saveRoom(game, sentDoodleRoom, session, initial.revision, applied, false)
+  if (!first.ok) throw new Error(first.message)
+  const walk = { ...mark, pass: 'walk' as const }
+  const painted: RoomPlacement = { ...applied, passEdits: [walk], doodleApplied: { ...applied.doodleApplied!, pass: [] } }
+  const second = saveRoom(game, sentDoodleRoom, session, first.revision, painted, false)
+  if (!second.ok) throw new Error(second.message)
+  const before = sha256File(fixture.workFile)
+  expect(saveRoom(game, sentDoodleRoom, session, second.revision, applied, false).ok).toBe(false)
+  expect(saveRoom(game, sentDoodleRoom, session, second.revision, applied, false, [{ ...mark, pass: 'platform' }]).ok).toBe(false)
+  expect(sha256File(fixture.workFile)).toBe(before)
+  expect(saveRoom(game, sentDoodleRoom, session, second.revision, applied, false, [walk]).ok).toBe(true)
+  expect(openRoom(game, sentDoodleRoom).placement).toMatchObject({ passEdits: [{ ...mark, pass: 'block' }], doodleApplied: { pass: [mark] } })
+})
+
 it('keeps doodle provenance only in the working placement through confirmation and all three exports', () => {
   const fixture = createRoomWithSentDoodle(game, 'top-down')
   const room = openRoom(game, sentDoodleRoom)
@@ -251,6 +271,16 @@ it('does not offer a sent doodle for an old room or a room copied from a sent do
   createRoomWithSentDoodle(game, 'top-down')
   expect(createRoom(game, sentDoodleRoom, 'copied_doodle_room', [32, 16]).ok).toBe(true)
   expect(openRoom(game, 'copied_doodle_room').doodleImport).toBeUndefined()
+})
+
+it('ignores unrelated request manifest errors when no doodle was sent', () => {
+  const fixture = createRoomWithSentDoodle(game, 'side')
+  const { roomDoodle, ...manifest } = JSON.parse(readFileSync(fixture.manifestFile, 'utf8'))
+  manifest.steps[0].gate = 'broken'
+  writeJsonAtomic(fixture.manifestFile, manifest)
+  expect(openRoom(game, sentDoodleRoom).doodleImport).toBeUndefined()
+  writeJsonAtomic(fixture.manifestFile, { ...manifest, roomDoodle })
+  expect(openRoom(game, sentDoodleRoom).doodleImport).toMatchObject({ reason: expect.stringContaining('요청 목록 파일') })
 })
 
 it.each(['work', 'maker', 'game'] as const)('preserves a version 4 room in the %s file', (source) => {

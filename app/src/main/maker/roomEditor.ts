@@ -1158,7 +1158,8 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   return recoveredRoom
 }
 
-export function saveRoom(game: string, name: string, session: string, revision: string, placement: RoomPlacement, confirm: boolean): RoomSave {
+export function saveRoom(game: string, name: string, session: string, revision: string, placement: RoomPlacement,
+  confirm: boolean, restorePass?: RoomPlacement['passEdits']): RoomSave {
   const draft = roomDraftPath(name, session)
   const draftFile = resolveInside(game, draft)
   try {
@@ -1198,7 +1199,7 @@ export function saveRoom(game: string, name: string, session: string, revision: 
         if (problem) throw new Error(problem)
       }
       const addedDoodlePass = checkRoomDoodleApplication(game, createMakeStore(game), name, files.maker, previous, next,
-        () => roomFootprints(roomResources(game, settings, previous, previous.unusedTilesets ?? []).props), resized)
+        () => roomFootprints(roomResources(game, settings, previous, previous.unusedTilesets ?? []).props), resized, restorePass)
       const needsPassCheck = addedDoodlePass || ((previous.passCheck === 'needed' || resized) && !confirm)
       if ((addedDoodlePass && confirm) || needsPassCheck !== (next.passCheck === 'needed')) {
         throw new Error('지형 도구의 통행 확인으로 확인 여부를 바꾸세요.')
