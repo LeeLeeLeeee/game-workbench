@@ -82,7 +82,7 @@ function textOf(root: unknown): string {
   return typeof root === 'string' || typeof root === 'number' ? String(root) : ''
 }
 function button(label: string): Element {
-  const found = elements(tree).find((e) => e.type === 'button' && textOf(e) === label)
+  const found = elements(tree).find((e) => e.type === 'button' && (e.props['aria-label'] ?? textOf(e)) === label)
   if (!found) throw new Error(`missing button: ${label}`)
   return found
 }
