@@ -11,6 +11,8 @@ import type { RoomDoodleDraft } from '../../../../shared/maker/roomDoodle'
 import { dataUrlSha256 } from '../mapBackdrop'
 import { quarterReviewCellPath, RoomDoodleOverlay } from '../RoomDoodleOverlay'
 
+const BOUNDARY_PROBLEM = "후보에서 낙서와 맞출 경계를 찾지 못했습니다. 다시 요청 이유에 '마름모 경계가 잘리지 않게'를 적어 보세요."
+
 export type Backdrop = 'dark' | 'light'
 export interface ImageDoodle { doodle: RoomDoodleDraft; shown: boolean }
 
@@ -32,11 +34,12 @@ interface ImageProps {
   actual?: boolean
   diagnose?: AlphaRule
   roomDoodle?: ImageDoodle
+  boundaryReview?: boolean
   mapBoundary?: CandidatePreview['mapBoundary']
 }
 
 /** A step output read over IPC, enlarged by a whole number (pixel art) or fitted when bigger than the box. */
-export function MakerImage({ gameId, char, file, version, box, boxHeight = box, caption, backdrop, actual = false, diagnose, roomDoodle, mapBoundary }: ImageProps) {
+export function MakerImage({ gameId, char, file, version, box, boxHeight = box, caption, backdrop, actual = false, diagnose, roomDoodle, boundaryReview, mapBoundary }: ImageProps) {
   const imageKey = JSON.stringify([gameId, char, file, version])
   const quarterDoodle = roomDoodle?.doodle.view === 'quarter' ? roomDoodle.doodle : null
   const [loaded, setLoaded] = useState<{ key: string; url: string | null } | null>(null)
@@ -105,7 +108,7 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
     const [x, y, w, h] = checkedBoundary.box
     quarterTransform = `translate(${x} ${y}) scale(${w / width} ${h / height})`
   }
-  const showOriginal = quarterDoodle && (roomDoodle?.shown || !checkedBoundary)
+  const boundaryNote = checkedBoundary?.method === 'front' ? '앞쪽 경계로 맞췄습니다' : showBoundaryProblem ? BOUNDARY_PROBLEM : null
   return (
     <figure className="mk-figure">
       <figcaption className="caption">
@@ -115,8 +118,9 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
       {stretched && <span className="caption" style={{ visibility: roomDoodle.shown ? 'visible' : 'hidden' }}>
         방 비율과 달라 낙서를 후보 전체에 맞춰 늘렸습니다.
       </span>}
-      {checkedBoundary?.method === 'front' && <p className="caption">앞쪽 경계로 맞췄습니다</p>}
-      {showBoundaryProblem && <p className="caption">후보에서 낙서와 맞출 경계를 찾지 못했습니다. 다시 요청 이유에 '마름모 경계가 잘리지 않게'를 적어 보세요.</p>}
+      {boundaryReview && <div className="caption mk-map-boundary-note" data-reserve={BOUNDARY_PROBLEM}>
+        {boundaryNote && <span>{boundaryNote}</span>}
+      </div>}
       <div
         ref={stage}
         className="mk-img-stage mk-image-fit"
@@ -132,7 +136,7 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
             width={size ? Math.round(size[0] * scale) : undefined}
             height={size ? Math.round(size[1] * scale) : undefined}
             // Until its size is known the image takes no room (a 1024 px design would push the layout around).
-            style={size ? showOriginal ? { filter: 'none' } : undefined : { position: 'absolute', visibility: 'hidden' }}
+            style={size ? undefined : { position: 'absolute', visibility: 'hidden' }}
             onLoad={(e) => setMeasured({ src, size: [e.currentTarget.naturalWidth, e.currentTarget.naturalHeight] })}
           />
         )}

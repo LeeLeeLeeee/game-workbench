@@ -356,6 +356,7 @@ describe('map resources and saved decisions', () => {
     expect(readFileSync(join(dir(), attachment.path))).toEqual(raw)
     const requested = readRoomDoodle(store, CHAR, 'request')
     if (!requested.ok || !requested.value) throw new Error('missing room doodle request')
+    expect(requested.value).toMatchObject({ design: { cells: draft.cells } })
     expect(compareRoomDoodle(requested.value.doodle, {
       size: SETTINGS.size,
       terrain: [],

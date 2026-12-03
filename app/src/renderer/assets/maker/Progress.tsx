@@ -711,9 +711,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     (displayImage !== undefined || quarterMap && rejected.length > 0))
   const requestedDoodle = useRequestedRoomDoodle(gameId, view.char, version,
     view.spec.kind === 'map' && Boolean(designDoodleView || terrainView || showFinal))
-  const roomDoodle = requestedDoodle?.ok ? requestedDoodle.value?.doodle : undefined
+  const doodleSnapshot = requestedDoodle?.ok ? requestedDoodle.value : null
+  const roomDoodle = doodleSnapshot?.doodle
   const [doodleOnDesign, setDoodleOnDesign] = useState(false)
-  const designDoodle = designDoodleView && roomDoodle ? { doodle: roomDoodle, shown: doodleOnDesign } : undefined
+  const designDoodle = designDoodleView && doodleSnapshot?.design ? { doodle: doodleSnapshot.design, shown: doodleOnDesign } : undefined
   const image = (file: string, caption: string, box: number, actual = false, boxHeight?: number, failed = step.state === 'failed', overlay?: ImageDoodle) => {
     const preview = overlay?.doodle.view === 'quarter' ? view.previews[file] : null
     return <MakerImage
@@ -728,6 +729,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       backdrop={backdrop}
       actual={actual}
       roomDoodle={overlay}
+      boundaryReview={quarterMap && designDoodleView && file.startsWith('01-design/')}
       mapBoundary={preview?.ok && preview.fits ? preview.mapBoundary : undefined}
       diagnose={failed ? job.kind === 'material' || job.kind === 'map' && step.id === '02-pixel' ? 'opaque' : 'binary' : undefined}
     />
@@ -884,7 +886,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         setDoodleOnDesign(!doodleOnDesign)
       }} />}
       {partsView?.views && <div role="group" aria-label="그림 보기" className="mk-part-views">{partsView.views}</div>}
-      <ResultViews candidates={!working && picking ? { view: candidateView, set: setCandidateView } : null} touch={!working && !picking && touchReview ? { view: touchView, set: setTouchView } : null}
+      <ResultViews candidates={!working && picking ? { view: candidateView, set: (next) => {
+        setCandidateView(next)
+        if (next === 'silhouette') setDoodleOnDesign(false)
+      } } : null} touch={!working && !picking && touchReview ? { view: touchView, set: setTouchView } : null}
         backdrop={narrow ? null : backdropViews} />
     </>}
     stage={<section aria-labelledby="mk-result-title" className="mk-result review-result" data-kind={job.kind} data-review={['joints', 'parts', 'finish', 'complete'].includes(stage.id)}>

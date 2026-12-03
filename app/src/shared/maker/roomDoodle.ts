@@ -36,7 +36,12 @@ export interface RoomDoodleRevision extends RoomDoodleDraft {
 
 export interface RoomDoodleRef { revision: number; sha256: string }
 export interface RoomDoodleSummary extends RoomDoodleRef { usable: boolean }
-export interface RoomDoodleSnapshot { ref: RoomDoodleRef; doodle: RoomDoodleRevision }
+export interface RoomDoodleSnapshot {
+  ref: RoomDoodleRef
+  doodle: RoomDoodleRevision
+  /** On request reads, the cells and terrain used for the 01 design reference. */
+  design?: RoomDoodleDraft | null
+}
 export type RoomDoodleSource = 'draft' | 'request'
 
 export const ROOM_DOODLE_MEANING_LIMIT = 200

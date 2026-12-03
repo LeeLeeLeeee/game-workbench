@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { RoomDoodleApi } from '../../../shared/contracts/api'
-import { mapCellPosition, type MapSettings } from '../../../shared/maker/map'
+import { mapCellAt, mapCellPosition, type MapSettings } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
 import type { Result } from '../../../shared/maker/result'
 import { ROOM_DOODLE_STRUCTURES, roomDoodleInBounds, type RoomDoodleDraft, type RoomDoodleSnapshot } from '../../../shared/maker/roomDoodle'
@@ -42,6 +42,21 @@ export function quarterReviewCellPath(settings: Pick<MapSettings, 'size' | 'view
   const [left, top] = mapCellPosition(settings, x, y)
   const halfWidth = settings.tileSize / 2, halfHeight = settings.tileSize / 4
   return `M${left + origin[0] + halfWidth} ${top + origin[1]}l${halfWidth} ${halfHeight}l${-halfWidth} ${halfHeight}l${-halfWidth} ${-halfHeight}z`
+}
+
+export function reviewMapCellAt(settings: Pick<MapSettings, 'size' | 'view' | 'tileSize'>, px: number, py: number): Point | null {
+  const cell = mapCellAt(settings, px, py)
+  if (settings.view !== 'quarter' || settings.tileSize % 4 === 0) return cell
+  const halfWidth = settings.tileSize / 2, halfHeight = settings.tileSize / 4
+  const contains = (at: Point | null): boolean => {
+    if (!at) return false
+    const [left, top] = mapCellPosition(settings, ...at)
+    return Math.abs(px - left - halfWidth) / halfWidth + Math.abs(py - top - halfHeight) / halfHeight <= 1
+  }
+  if (contains(cell)) return cell
+  // Odd rows of diamonds move down half a pixel when their tops are rounded.
+  const shifted = mapCellAt(settings, px, py - 0.5)
+  return contains(shifted) ? shifted : null
 }
 
 export function RoomDoodleOverlay({ doodle, showDoodle, comparison, transform, cellPath = squareCellPath }: {
