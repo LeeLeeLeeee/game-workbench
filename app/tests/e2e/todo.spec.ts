@@ -724,7 +724,7 @@ test('counts running agents in other games without counting their queued request
       ids.push(result.id)
       expect(result.autoRun?.state).toBe(i === AUTO_RUN_LIMIT ? 'queued' : 'started')
     }
-    await expect(page.locator('.topbar-actions').getByRole('status')).toHaveText(`에이전트 0건 작업 중 · 다른 게임 ${AUTO_RUN_LIMIT}건`)
+    await expect(page.locator('.topbar-actions').getByRole('status')).toHaveText(`다른 게임에서 에이전트 ${AUTO_RUN_LIMIT}건 작업 중`)
   } finally {
     for (const id of ids.reverse()) {
       await page.evaluate(async (id) => {
