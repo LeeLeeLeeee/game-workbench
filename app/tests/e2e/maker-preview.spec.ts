@@ -145,7 +145,8 @@ test('fits the complete preview inside its padded stage after candidate and wind
         expect(zoom).toBeCloseTo(Math.floor(zoom), 4)
       }
       await expect(img).toBeInViewport({ ratio: 1 })
-      await expect(page.getByRole('button', { name: `후보 ${i + 1}로 진행 (${i + 1})`, exact: true })).toBeInViewport({ ratio: 1 })
+      const proceed = ['후보 1로 진행 (1)', '후보 2로 진행 (2)', '후보 3으로 진행 (3)'][i]
+      await expect(page.getByRole('button', { name: proceed, exact: true })).toBeInViewport({ ratio: 1 })
     }
     await page.screenshot({ path: testInfo.outputPath(`preview-${width}-${height}.png`) })
   }
@@ -168,7 +169,7 @@ test('keeps failed candidates visible and aligns the alpha diagnostic with the s
   const third = page.locator('.mk-candidate').filter({ has: img })
   await expect(third.getByText('반투명 2픽셀', { exact: false })).toBeVisible()
   await expect(third.getByText('왼쪽 위 (0, 0) 기준: (1, 2) · (2, 2)', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: /^후보 \d+로 진행/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^후보 \d+(?:으로|로) 진행/ })).toHaveCount(0)
   const overlay = third.locator('.mk-diagnostic-overlay')
   await expect(overlay).toBeVisible()
   const bounds = await Promise.all([img.boundingBox(), overlay.boundingBox()])

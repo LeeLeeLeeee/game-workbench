@@ -259,15 +259,14 @@ test('동작 확인: 고칠 점 sits under its label, as wide as the side panel'
   expect(made.ok).toBe(true)
   await toMenu('할 일')
   await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /영웅 · wave/ }).click()
-  // 2026-11-25 (ux-redesign U1): 다시 요청 is the side panel's foot, under 고칠 점, across the panel.
-  const foot = page.locator('.review-screen .side-panel-foot')
-  const label = foot.locator('label')
-  const field = foot.locator('textarea')
+  const redo = page.getByRole('complementary', { name: '옆 패널' }).getByRole('region', { name: '다시 요청' })
+  const label = redo.locator('label')
+  const field = redo.getByRole('textbox', { name: '고칠 점', exact: true })
   await expect(field).toBeVisible()
-  const [labelBox, fieldBox, footBox] = [await label.boundingBox(), await field.boundingBox(), await foot.boundingBox()]
+  const [labelBox, fieldBox, redoBox] = [await label.boundingBox(), await field.boundingBox(), await redo.boundingBox()]
   expect(fieldBox!.y).toBeGreaterThan(labelBox!.y + 8)
   expect(fieldBox!.width).toBeGreaterThan(labelBox!.width - 4)
-  expect(fieldBox!.width).toBeGreaterThan(footBox!.width - 40)
+  expect(fieldBox!.width).toBeGreaterThan(redoBox!.width - 40)
   // The side panel itself is 360px on a wide window and 300px on a narrow one (Main.dc.html, Todo-Review-1100.dc.html).
   const panelWidth = (): Promise<number> => page.locator('.review-screen .side-panel').evaluate((el) => el.getBoundingClientRect().width)
   const size = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getContentSize())

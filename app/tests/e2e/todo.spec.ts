@@ -510,7 +510,7 @@ test('one asset\'s animation requests fold into one row that opens to decide the
   const jump = group('실행 기다림').getByRole('button', { name: /^실행 기다림 jump/ })
   const original = await jump.getAttribute('data-key')
   await page.getByLabel('고칠 점', { exact: true }).fill('착지 자세를 낮춰 주세요.')
-  await page.getByRole('region', { name: '다시 요청', exact: true }).getByRole('button', { name: '다시 요청' }).click()
+  await page.getByRole('complementary', { name: '옆 패널' }).getByRole('button', { name: /^다시 요청(?: R)?$/ }).click()
   await expect(title()).toHaveText('용사 · jump')
   await expect(head()).toContainText('2번째 요청')
   const selectedJump = jump.and(page.locator('[aria-current="true"]'))
