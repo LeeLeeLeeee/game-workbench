@@ -25,8 +25,10 @@ import { resolveInside, within } from '../infra/pathGuard'
 import { CHARACTER_RIG, registrationBytes, rigPartNames } from './registrationOutput'
 import { pendingRegistration } from './registrationState'
 import { withRegistrationLock } from './registrationTransaction'
-import { equipment, weaponItem } from './equipment'
+import { equippedWeapon, weaponItems } from './equipment'
 import { reviewedHand } from './hand'
+import type { WeaponItem } from '../../shared/contracts/assets'
+import type { MotionHand } from '../../shared/weapon'
 
 const hash = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
 const quote = (value: string): string => `'${value.replaceAll("'", "'\"'\"'")}'`
@@ -444,8 +446,7 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
             writeFileSync(join(dir, 'hand-reference.png'), image)
           }
         }
-        const held = equipment(game).held
-        const item = Object.hasOwn(held, asset) ? weaponItem(game, held[asset]) : null
+        const item = equippedWeapon(game, asset)
         if (item) {
           const bytes = registrationBytes(game, `${item.dir}/${item.poseSet.sheet}`)
           if (bytes) {
@@ -602,6 +603,7 @@ function output(game: string, dir: string, s: AnimationSpec) {
   if (unique.size < 2) throw new Error('모든 프레임이 같습니다. 실제 동작을 만들어 주세요.')
   return { sheet: { image: `data:image/png;base64,${bytes.toString('base64')}`, sheetWidth: png.width, sheetHeight: png.height,
     frameWidth: s.frameWidth, frameHeight: s.frameHeight, frameCount: s.frameCount },
+  hand: s.hand ? reviewedHand(dir, result.handSha256, s.frameCount, s.frameWidth, s.frameHeight) : undefined,
   path: savedPath && pathOnSheet(savedPath, png, s.frameWidth),
   reviewedSheetSha256: sha256, durations, checks: ['캔버스·프레임 수', '팔레트·투명도', '빈 그림·동일 프레임', 'Aseprite 내보내기 기록', ...extraChecks], review,
   facts: { ...reviewFacts(result, s.targetFrames), humanCheck: animationHumanCheck(dir, s.frameCount) } }
@@ -655,7 +657,7 @@ export function animationRunLaunch(game: string, asset: string, id: string, repo
   return animationLaunch(game, repo, dir)
 }
 
-type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | 'message' | 'stale' | 'superseded' | 'sheet' | 'path' | 'reviewedSheetSha256' | 'durations' | 'checks' | 'review'> & { facts: Facts }
+type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | 'message' | 'stale' | 'superseded' | 'sheet' | 'path' | 'reviewedSheetSha256' | 'durations' | 'checks' | 'review'> & { facts: Facts; hand?: MotionHand }
 
 /** One request's state from its own files; `source` reads the asset's current motion once per listing. */
 function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView | null, source: (motion: string) => Source | null): JobState {
@@ -735,7 +737,8 @@ function sharedShapes(dir: string, spec: AnimationSpec): number[][] | undefined 
   } catch { return undefined }
 }
 
-function animationView(game: string, asset: string, repo: string, id: string, run: AgentRunView | null, source: (motion: string) => Source | null): AnimationView {
+function animationView(game: string, asset: string, repo: string, id: string, run: AgentRunView | null, source: (motion: string) => Source | null,
+  reviewWeapon: () => WeaponItem | null): AnimationView {
   const dir = directory(game, asset, id)
   const s = ownedSpec(dir, asset, id)
   const job = jobState(game, dir, s, run, source)
@@ -753,7 +756,8 @@ function animationView(game: string, asset: string, repo: string, id: string, ru
     sheetWidth: s.frameWidth, sheetHeight: s.frameHeight, frameWidth: s.frameWidth, frameHeight: s.frameHeight, frameCount: 1 }
   // 할 일 (todo.ts animations): a run that ended, or 20 minutes without an update, means nobody is working on it.
   const running = run?.state === 'running' || (!job.stale && job.state === 'working' && run === null && !job.message.startsWith('20분'))
-  const { facts, ...rest } = job
+  const { facts, hand, ...rest } = job
+  const item = hand?.frames.some(Boolean) ? reviewWeapon() : null
   const attachmentView: Partial<AnimationView> = {}
   try {
     if (s.attachments?.userPoses) attachmentView.poseDraft = poseMap(savedAttachment<SavedPoses>(dir, attachmentJson.userPoses, s.attachments.userPoses.sha256))
@@ -771,6 +775,7 @@ function animationView(game: string, asset: string, repo: string, id: string, ru
     }
   } catch { /* A damaged attachment must not hide the request or the status message. */ }
   return { spec: s, dir: relative(game, dir), ...rest, facts: { ...facts, styleLine: s.style ? null : planStyle(dir) }, attempt, running, label, reference,
+    heldWeapon: item && hand ? { item, hand } : undefined,
     ...attachmentView, poseConflict: poseConflict(animationStatus(join(dir, 'status.json')), s),
     sharedShapes: job.state === 'review' ? sharedShapes(dir, s) : undefined,
     canPublish: job.state === 'review' && !job.stale,
@@ -779,12 +784,18 @@ function animationView(game: string, asset: string, repo: string, id: string, ru
 
 const requestIds = (folder: string): string[] => existsSync(folder) ? readdirSync(folder).filter((id) => uuid.test(id)) : []
 
+function animationReviewWeapon(game: string, asset: string): WeaponItem | null {
+  return equippedWeapon(game, asset) ?? weaponItems(game).find((item) => item.poseSet.madeFor === asset) ?? null
+}
+
 /** `runOf`: the app-launched agent run of a request, which decides 작업 중 over the 20-minute guess. */
 export function listAnimations(game: string, asset: string, repo: string, runOf: (id: string) => AgentRunView | null = () => null): AnimationView[] {
   const source = sources(game, asset)
+  let weapon: WeaponItem | null | undefined
+  const reviewWeapon = () => weapon === undefined ? (weapon = animationReviewWeapon(game, asset)) : weapon
   return requestIds(root(game, asset)).map((id) => {
     try {
-      return animationView(game, asset, repo, id, runOf(id), source)
+      return animationView(game, asset, repo, id, runOf(id), source, reviewWeapon)
     } catch (error) {
       // Keep an unreadable request visible through the caller's error, rather than allowing approval.
       throw new Error(`${id}: ${error instanceof Error ? error.message : String(error)}`)
@@ -794,7 +805,7 @@ export function listAnimations(game: string, asset: string, repo: string, runOf:
 
 /** One request for 할 일's decision screen: another request's broken files do not hide it. */
 export function getAnimation(game: string, asset: string, id: string, repo: string, run: AgentRunView | null): AnimationView {
-  return animationView(game, asset, repo, id, run, sources(game, asset))
+  return animationView(game, asset, repo, id, run, sources(game, asset), () => animationReviewWeapon(game, asset))
 }
 
 const pngUrl = (png: PNG): string => `data:image/png;base64,${PNG.sync.write(png).toString('base64')}`

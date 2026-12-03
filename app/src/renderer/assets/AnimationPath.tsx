@@ -182,13 +182,13 @@ function pathOptionLabel(path: { name: string; revision: number } | undefined) {
   return path ? path.name + ' · 저장한 차례 ' + path.revision : ''
 }
 
-export function AnimationOverlay({ job, frame, showPath, showPose }: {
-  job: AnimationView; frame: number; showPath: boolean; showPose: boolean
+export function AnimationOverlay({ job, frame, showPath, showPose, pad }: {
+  job: AnimationView; frame: number; showPath: boolean; showPose: boolean; pad: number
 }) {
   const path = showPath ? job.path : undefined
   const lines = showPose ? job.poseOverlay?.joints[frame] ?? [] : []
   const tips = showPath ? job.poseOverlay?.tips ?? {} : {}
-  return <svg className="animation-overlay" viewBox={'0 0 ' + job.spec.frameWidth + ' ' + job.spec.frameHeight} aria-hidden="true">
+  return <svg className="animation-overlay" viewBox={`${-pad} ${-pad} ${job.spec.frameWidth + 2 * pad} ${job.spec.frameHeight + 2 * pad}`} aria-hidden="true">
     {path && <AnimationPathMarks path={path} frame={frame} />}
     {lines.map(([a, b], i) => <line className="animation-overlay-joint" key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />)}
     {Object.entries(tips).flatMap(([cut, slots]) => Object.entries(slots).map(([slot, [x, y]]) =>

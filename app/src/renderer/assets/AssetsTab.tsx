@@ -154,8 +154,9 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, initialRe
   </div>
   if (list && list.characters.length === 0) return frame(<p className="caption">등록 에셋을 찾을 수 없습니다.</p>)
   if (error) return frame(<p role="alert">{error}</p>)
-  if (!character || character.name !== selected) return frame(<p className="caption" role="status"><Spinner />에셋을 불러오는 중…</p>, selected ?? '에셋')
-  return <AssetSheet key={JSON.stringify([gameId, character.name])} gameId={gameId} character={character} weapons={weapons} normalMaps={list?.normalMaps ?? false} initialLocation={initialLocation ?? null}
+  if (!list || !character || character.name !== selected) return frame(<p className="caption" role="status"><Spinner />에셋을 불러오는 중…</p>, selected ?? '에셋')
+  return <AssetSheet key={JSON.stringify([gameId, character.name])} gameId={gameId} character={character} weapons={weapons}
+    registeredAssets={list.characters} normalMaps={list.normalMaps ?? false} initialLocation={initialLocation ?? null}
     initialRequestMotion={requestMotion}
     registrationMigrated={registrationMigrated && character.name === initialCharacter}
     onCharacter={setCharacter} onReload={() => { setRevision((r) => r + 1); void loadList() }}
@@ -206,11 +207,12 @@ const EFFECT_HELP = [
  * not yet in the game) in the 목록 칸, the stage with its 보기 줄 and 읽는 줄, and checks and colours in the side panel.
  * 애니메이션 만들기 opens its form in the side panel (Asset-AnimNew); a request opens its review (Asset-MotionReview).
  */
-function AssetSheet({ gameId, character, weapons, normalMaps: gameNormalMaps, initialLocation, initialRequestMotion, registrationMigrated, onCharacter, onReload, onGym, onOpenSettings, onLibrary, backLabel, initialRoomTool, onNewRoomAsset, onMake, onNew }: {
+function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: gameNormalMaps, initialLocation, initialRequestMotion, registrationMigrated, onCharacter, onReload, onGym, onOpenSettings, onLibrary, backLabel, initialRoomTool, onNewRoomAsset, onMake, onNew }: {
   registrationMigrated?: boolean
   initialRequestMotion?: string
   gameId: string; character: CharacterView; normalMaps: boolean; initialLocation: AssetLocation | null
   weapons: WeaponItem[] | null
+  registeredAssets: CharacterListView['characters']
   onCharacter: (update: (view: CharacterView | null) => CharacterView | null) => void
   onReload: () => void
   onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onLibrary: () => void; backLabel: string; initialRoomTool?: RoomAssetRequest['tool']; onNewRoomAsset?: (request: RoomAssetRequest) => void; onMake?: (char: string, registered?: boolean) => void
@@ -642,7 +644,7 @@ function AssetSheet({ gameId, character, weapons, normalMaps: gameNormalMaps, in
   </div>
   const activeSide = sideTab === 'equipment' && hasEquipment ? 'equipment' : sideTab === 'light' && normalMaps ? 'light' : 'checks'
   const side = activeSide === 'equipment'
-    ? <EquipmentPanel equipment={equipment} frame={shown} count={count} onEdit={() => { setPlaying(false); equipment.start() }} />
+    ? <EquipmentPanel equipment={equipment} registeredAssets={registeredAssets} frame={shown} count={count} onEdit={() => { setPlaying(false); equipment.start() }} />
     : activeSide === 'light' ? <div className="review-side as-side"><LightCard motion={motion} lighting={lighting} /></div> : checksSide
   const sideHead = normalMaps || hasEquipment ? <>
     <button type="button" className="view-tab" aria-pressed={activeSide === 'checks'} onClick={() => setSideTab('checks')}>검사·색</button>

@@ -1,10 +1,11 @@
 import { _electron as electron, expect, test } from '@playwright/test'
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { IPC } from '../../src/shared/ipc'
-import type { AppConfig } from '../../src/shared/types'
+import type { AppConfig, WorkbenchApi } from '../../src/shared/types'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
 import { MANUAL_AGENTS } from './agents-off'
 
@@ -44,11 +45,13 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
     const sheet = `${name}.poses.png`
     const png = new PNG({ width: size * 4, height: size })
     const poses = Object.fromEntries(WEAPON_POSES.map((pose, cell) => {
-      png.data.set(color, (4 * png.width + cell * size + 3) * 4)
+      const gripPixel = (4 * png.width + cell * size + 3) * 4
+      png.data.set(color, gripPixel)
+      if (name === 'pick' && pose === 'raised') png.data.set(color, gripPixel + 4)
       return [pose, { cell, grip: [3, 4], tip: [7, 8], angle: WEAPON_POSE_ANGLES[pose] }]
     }))
-    put(join(dir, 'asset.json'), { version: 1, kind: 'item' })
-    put(join(dir, 'item.json'), { size, poseSet: { version: 1, sheet, poses, madeFor: name } })
+    put(join(dir, 'asset.json'), { version: 1, kind: 'item', ...(name === 'pick' ? { displayName: '광부 곡괭이' } : {}) })
+    put(join(dir, 'item.json'), { size, poseSet: { version: 1, sheet, poses, madeFor: name === 'pick' ? 'hero' : 'other' } })
     writeFileSync(join(dir, sheet), PNG.sync.write(png))
   }
   const config: AppConfig = {
@@ -84,8 +87,9 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
     await expect(side.getByRole('button', { name: '빛', exact: true })).toHaveCount(0)
     const weapon = side.getByRole('combobox', { name: '들 무기' })
     await expect(weapon).toBeEnabled()
-    await expect(weapon.locator('option')).toHaveText(['없음', 'pick', 'sword'])
+    await expect(weapon.locator('option')).toHaveText(['없음', '광부 곡괭이', 'sword'])
     const player = page.getByRole('main', { name: '그림 작업 공간' })
+    await player.getByRole('button', { name: /^프레임 1,/ }).click()
     const canvas = player.getByRole('img', { name: /번 프레임/ })
     await expect(player.locator('.as-actual canvas')).toHaveAttribute('width', '72')
     const boxes = async () => Promise.all([
@@ -102,7 +106,7 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
     await expect.poll(() => pixel(2, 3)).toEqual(body)
     const original = await boxes()
 
-    await weapon.selectOption('pick')
+    await weapon.selectOption({ label: '광부 곡괭이' })
     await expect.poll(() => pixel(2, 3)).toEqual(pick)
     expect(await boxes()).toEqual(original)
     await weapon.selectOption('sword')
@@ -142,6 +146,50 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
     await expect.poll(() => pixel(3, 4)).toEqual(body)
     expect(await boxes()).toEqual(original)
     expect(JSON.parse(readFileSync(equipmentFile, 'utf8'))).toEqual({ version: 1, held: {} })
+
+    const request = await page.evaluate(async () => {
+      const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+      const made = await wb.animationCreate('equipment', 'hero', {
+        motion: 'swing', sourceMotion: 'attack', sourceFrame: 0, frameCount: 3, durationMs: 100, loop: true,
+        route: 'sheet', direction: '기준 방향', brief: '들기, 젖히기, 놓기',
+      })
+      if (!made.ok) throw new Error(made.message)
+      return wb.animationGet('equipment', 'hero', made.id)
+    })
+    const dir = join(game, request.dir)
+    const made = new PNG({ width: 24, height: 8 })
+    for (const [frame, x] of [[0, 1], [1, 2], [2, 3]]) made.data.set(body, (3 * 24 + frame * 8 + x) * 4)
+    writeFileSync(join(dir, 'sheet.png'), PNG.sync.write(made))
+    writeFileSync(join(dir, 'draft.aseprite'), 'Synthetic review fixture')
+    put(join(dir, 'hand.json'), { version: 1, source: 'rig', frames: [
+      { at: [1, 3], pose: 'held', layer: 'front' }, { at: [2, 3], pose: 'raised', layer: 'back' }, null,
+    ] })
+    const sha = (file: string) => createHash('sha256').update(readFileSync(join(dir, file))).digest('hex')
+    put(join(dir, 'result.json'), {
+      version: 1, requestSha256: sha('request.json'), pngSha256: sha('sheet.png'), asepriteSha256: sha('draft.aseprite'),
+      handSha256: sha('hand.json'), durations: [100, 100, 100], review: '합성 프레임에서 무기 앞뒤 표시를 확인합니다.',
+    })
+    put(join(dir, 'status.json'), { version: 1, state: 'review' })
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
+    await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /내 차례 .*swing/ }).click()
+    const review = page.getByRole('img', { name: '만든 동작 미리보기' })
+    const actual = page.locator('.animation-actual canvas')
+    const reviewPixel = (x: number, y: number) => review.evaluate((element, point) => {
+      const image = element as HTMLCanvasElement
+      const scale = image.width / 40
+      return [...image.getContext('2d')!.getImageData((16 + point.x) * scale, (16 + point.y) * scale, 1, 1).data]
+    }, { x, y })
+    await page.getByRole('button', { name: '제작 프레임 1', exact: true }).click()
+    await expect.poll(() => reviewPixel(1, 3)).toEqual(pick)
+    await expect(actual).toHaveAttribute('width', '40')
+    const reviewBox = await review.boundingBox()
+    await page.getByRole('button', { name: '제작 프레임 2', exact: true }).click()
+    await expect.poll(() => reviewPixel(2, 3)).toEqual(body)
+    await expect.poll(() => reviewPixel(3, 3)).toEqual(pick)
+    await page.getByRole('button', { name: '제작 프레임 3', exact: true }).click()
+    await expect.poll(() => reviewPixel(3, 3)).toEqual(body)
+    await expect.poll(() => reviewPixel(4, 3)).toEqual([0, 0, 0, 0])
+    expect(await review.boundingBox()).toEqual(reviewBox)
   } finally {
     await app.close()
     rmSync(root, { recursive: true, force: true })
