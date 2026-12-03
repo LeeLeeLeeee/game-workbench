@@ -336,7 +336,7 @@ export function RangeView({ skill, set, attacker, item, gameId, target, state, s
           <button key={id} type="button" aria-pressed={state.tool === id} onClick={() => setState({ ...state, tool: id, note: '' })}>{label}</button>)}
       </div>
       <span className="sk-meta">← → 1px · Shift 4px</span>
-      <AgentBoxButton />
+      <AgentBoxButton outsideAttackSpan={outsideBoxes(skill, boxes).length > 0} />
     </div>
     <div className="sk-range-frames" role="group" aria-label="프레임">
       {Array.from({ length: count }, (_, f) => <button key={f} type="button" className="sk-range-frame" aria-current={f === frame} aria-label={`${f + 1}번 ${phase(f)}${f === skill.hitFrame ? ' 맞는 프레임' : ''}`}
