@@ -70,6 +70,7 @@ const assets: AssetsApi = {
   equipment: invoke('equipment'),
   saveEquipment: invoke('saveEquipment'),
   weaponItems: invoke('weaponItems'),
+  saveItemCombat: invoke('saveItemCombat'),
   saveHurtboxes: invoke('saveHurtboxes'),
   saveReactions: invoke('saveReactions'),
   listPlayAssets: invoke('listPlayAssets'),
