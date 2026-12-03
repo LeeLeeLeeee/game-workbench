@@ -6,7 +6,6 @@ import type { CharacterListView, CharacterView, MotionView, WeaponItem } from '.
 import { errorText, isEditableTarget, positiveInt } from '../input'
 import { Button, Keycap, ReviewLayout, ReviewListContext, ScreenHeader, Spinner, useHelp, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import { controlTarget, decisionKeyIgnored } from '../ui/decisionKeys'
-import { directionPictureLabel } from '../../shared/maker/directions'
 import { ASSET_KINDS } from '../../shared/maker/kinds'
 import { AsepriteButton } from './AsepriteButton'
 import { AnimationJobView, AnimationRequestForm, REQUEST_HELP, RequestRecord, useAnimationJobs, useAnimationRequest } from './AnimationPanel'
@@ -19,7 +18,7 @@ import { AutoChecks, visibleAssetChecks } from './player/AutoChecks'
 import { NONE, highlightPixels, type Highlight } from './player/highlight'
 import { LightCard } from './player/LightCard'
 import { PaletteCard } from './player/PaletteCard'
-import { PlayerReadBar, PlayerViewBar, SpriteStage, compareOptions, scaleOptions, type Compare } from './player/SpritePlayer'
+import { PlayerReadBar, PlayerViewBar, SpriteStage, characterMotionLabel, compareOptions, scaleOptions, type Compare } from './player/SpritePlayer'
 import { EquipmentPanel, useEquipment } from './equipment/EquipmentPanel'
 import { ItemCombatCard } from './equipment/ItemCombatCard'
 import { useNormalLighting } from './player/useNormalLighting'
@@ -508,8 +507,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       const meta = [isCharacter ? `${entry.sheet.frameCount}프레임` : fx > 0 ? null : `${entry.sheet.sheetWidth}×${entry.sheet.sheetHeight}`,
         entry.autoBadge.text !== '통과' ? entry.autoBadge.text : null, normalMaps && !entry.light ? '노멀맵 없음' : null, fx > 0 ? `효과 ${fx}` : null,
         effects.saveFailures.has(effectTargetKey(kind, entry.name)) ? '저장 실패' : null]
-      const pictureDirection = isCharacter ? directionPicture(entry) : undefined
-      const rowLabel = pictureDirection ? `기준 그림 · ${directionPictureLabel(pictureDirection)}` : entry.name
+      const rowLabel = isCharacter ? characterMotionLabel(entry) : entry.name
       const row = <button key={entry.name} type="button" className="as-row" aria-current={jobId === null && missing === null && entry.name === motion?.name ? 'true' : undefined}
         onClick={() => selectRow(index)} title={`${rowLabel} · 자동 검사 ${entry.autoBadge.text}`}>
         <span className="as-row-name">{rowLabel}</span>
@@ -585,14 +583,14 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     // 효과 탭 (AssetFx-*.dc.html): the same 목록 칸 and 화면 머리; the stage shows the effects, the side panel their order and values.
     // The motion or picture shown; null for a target whose picture is gone.
     const shownMotion = missing === null ? motion : null
-    const targetLabel = missing ?? shownMotion?.name ?? ''
+    const targetLabel = missing ?? (shownMotion ? (isCharacter ? characterMotionLabel(shownMotion) : shownMotion.name) : '')
     const list = effects.list(effectTarget)
     const picked = list.find((e) => e.id === effects.selected(effectTarget)) ?? null
     const ignoredGlows = selectShaderEffects(list).ignoredGlowIds
     const probeId = picked?.kind === 'glow' && picked.on && !ignoredGlows.includes(picked.id) ? picked.id : null
     const compareOn = effectCompare ?? kind !== 'map'
     const missingPath = missing !== null ? `${character.dir}/${effectTargetFile(kind, missing)}` : ''
-    const locked = !effects.loaded ? '불러오는 중' : effects.problem ?? (missing !== null ? '원본을 찾을 수 없음' : isReference ? '기준그림' : null)
+    const locked = !effects.loaded ? '불러오는 중' : effects.problem ?? (missing !== null ? '원본을 찾을 수 없음' : isReference ? '기준 그림' : null)
     // A target whose picture is gone keeps only × (빼기), to clear what is left in the file (lead, F1 answer 2).
     const removeOnly = effects.loaded && effects.problem === null && missing !== null
     // What the material is for (AssetFx-Export): 효과 없음, 없음, 만드는 중, 만들어짐, 다시 만들기 필요, 실패.
@@ -605,7 +603,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     const fxStatus: ScreenStatus = effects.problem ? { word: '효과 파일을 읽을 수 없음', rest: `다음: ${character.dir}/asset-effects.json 고치기` }
       : failed.length > 0 ? { word: '효과 저장 실패', rest: failed.map(([target]) => target).join(', ') }
       : missing !== null ? { word: '원본을 찾을 수 없음', rest: missingPath }
-      : isReference ? { word: '기준그림', rest: '다음: 동작 고르기' }
+      : isReference ? { word: '기준 그림', rest: '다음: 동작 고르기' }
       : fxMaterial.status
     const fxScales = shownMotion ? scaleOptions(shownMotion.sheet.frameWidth, shownMotion.sheet.frameHeight, effectRoom.width, effectRoom.height) : [1]
     const fxScale = fxScales.includes(scale) ? scale : fxScales[fxScales.length - 1]
@@ -670,7 +668,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       onPlaying={(play) => { if (play && motion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} />
   const combatItem = character.kind === 'item' ? weapons?.find((item) => item.name === character.name) : undefined
   const checksSide = <div className="review-side as-side">
-    <AutoChecks motion={motion} isCharacter={isCharacter} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
+    <AutoChecks motion={motion} label={isCharacter ? characterMotionLabel(motion) : motion.name} isCharacter={isCharacter} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
     {isCharacter && !motion.light && <p className="caption">{motion.name}_n.png(노멀맵)를 넣으면 빛 계산이 켜집니다.</p>}
     <PaletteCard character={character} motion={motion} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
     {staticView && <StaticProps view={staticView} />}

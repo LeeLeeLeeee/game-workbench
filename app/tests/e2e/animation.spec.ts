@@ -1437,6 +1437,8 @@ test('등록 에셋: 방향이 없는 동작에서 기준 그림과 컷별 시�
   const list = page.getByRole('navigation', { name: '동작' })
   await expect(page.locator('.screen-head-meta')).toContainText('동작 2개 · 방향 2개')
   await expect(list.getByRole('heading', { name: '동작 2개 · 방향 2개' })).toBeVisible()
+  await list.getByRole('button', { name: /^기준 그림 1프레임/ }).click()
+  await expect(page.locator('.as-stage-meta').first()).toHaveText(/^기준 그림 · \d+배$/)
   await expect(list.getByRole('button', { name: /^기준 그림 · 위 · 뒷모습/ })).toBeVisible()
   await expect(list.getByText('방향 2/3: 오른쪽, 아래 · 위 없음', { exact: true })).toBeVisible()
   await list.getByRole('button', { name: '위 방향 요청', exact: true }).click()

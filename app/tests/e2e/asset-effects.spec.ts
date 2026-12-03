@@ -148,9 +148,9 @@ test('a character motion keeps its own effects, saved as they change, and the pi
   await attackRows.nth(1).getByRole('button', { name: /빛 번짐/ }).first().click()
   await expect(screen.getByText('적용 안 됨 · 빛 번짐은 하나만')).toBeVisible()
 
-  // 기준그림 is not a motion the game plays.
-  await list.getByRole('button', { name: /^기준그림/ }).click()
-  await expect(status).toContainText('기준그림 · 다음: 동작 고르기')
+  // The base picture is not a motion the game plays.
+  await list.getByRole('button', { name: /^기준 그림/ }).click()
+  await expect(status).toContainText('기준 그림 · 다음: 동작 고르기')
   await expect(side.getByRole('button', { name: '떨기', exact: true })).toBeDisabled()
 
   expect(hash(join(chars, 'bat_cave/walk.png'))).toBe(before.png)
