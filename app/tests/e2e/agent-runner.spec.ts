@@ -126,7 +126,7 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   const statusFile = join(charDir(), 'status.json')
   script([
     init,
-    bash(`python3 tools/make/status.py prepare ${charDir()}`),
+    bash(`tools/agent/run python3 tools/make/status.py prepare ${charDir()}`),
     { write: [statusFile, status({ state: 'running' })] },
     { wait: go },
     { out: { type: 'assistant', message: { content: [{ type: 'text', text: '디자인 견본을 만들었습니다.' }] } } },
@@ -156,7 +156,7 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   await runButton().click()
   const state = handoff().getByRole('status', { name: '에이전트 실행 상태' })
   await expect(state).toContainText('Claude Code 작업 중')
-  await expect(state).toContainText('명령 실행: python3 tools/make/status.py prepare')
+  await expect(state).toContainText('단계 확인')
   await expect(state).toContainText('1분 미만')
   await expect(designRow()).toContainText('작업 중')
   await expect(nextTask()).toContainText('에이전트가 디자인을 만들고 있습니다')
@@ -211,6 +211,7 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   // (2026-11-17) The log floats in its own panel over the screen; it still sits inside this handoff.
   const panel = handoff().getByRole('dialog', { name: '에이전트 작업 기록' })
   const log = panel.getByRole('list', { name: '작업 기록' })
+  await expect(log).toContainText(`명령 실행: tools/agent/run python3 tools/make/status.py prepare ${charDir()}`)
   await expect(log).toContainText('에이전트: 디자인 견본을 만들었습니다.')
   await expect(log).toContainText('종료: 성공 (코드 0)')
   // Its close button is the same as toggling the log off, and the next tests use the screen under it.

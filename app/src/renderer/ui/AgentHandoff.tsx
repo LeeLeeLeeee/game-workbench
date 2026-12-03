@@ -122,8 +122,8 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
     let alive = true
     window.wb.agentRunLog(target).then((next) => { if (alive) setLog(next) }, () => undefined)
     return () => { alive = false }
-    // Re-read while the run writes new lines; the run id and activity change with each one.
-  }, [showLog, run?.id, run?.activity, run?.state])
+    // Re-read while the run writes new lines; distinct commands can share the same screen text.
+  }, [showLog, run])
 
   const act = async (call: () => Promise<{ ok: true } | { ok: false; message: string }>): Promise<void> => {
     setBusy(true)

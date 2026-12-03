@@ -3,6 +3,8 @@
 export interface LineEvent {
   /** One readable line for the screen. */
   activity?: string
+  /** Original work log line; null means an activity for the screen only. */
+  log?: string | null
   /** A tool call refused for lack of permission, described once. */
   denied?: string
   /** A tool call that failed while the process can still continue. */
@@ -45,16 +47,15 @@ function shortPath(path: string): string {
 }
 
 function claudeTool(name: string, input: Json): string {
-  const path = shortPath(text(input.file_path) || text(input.notebook_path) || text(input.path))
+  const path = text(input.file_path) || text(input.notebook_path) || text(input.path)
   switch (name) {
     case 'Read': return `파일 읽는 중: ${path}`
     case 'Write': return `파일 쓰는 중: ${path}`
     case 'Edit':
     case 'MultiEdit':
     case 'NotebookEdit': return `파일 고치는 중: ${path}`
-    case 'Bash': return `명령 실행: ${oneLine(text(input.command))}`
-    case 'Glob': return `파일 찾는 중: ${oneLine(text(input.pattern))}`
-    case 'Grep': return `내용 찾는 중: ${oneLine(text(input.pattern))}`
+    case 'Glob': return `파일 찾는 중: ${text(input.pattern)}`
+    case 'Grep': return `내용 찾는 중: ${text(input.pattern)}`
     case 'WebFetch': return `웹 읽는 중: ${oneLine(text(input.url))}`
     case 'WebSearch': return `웹 검색: ${oneLine(text(input.query))}`
     case 'TodoWrite': return '할 일 정리'
@@ -75,6 +76,21 @@ function deniedTool(name: string, input: unknown): string {
 function unwrapShell(command: string): string {
   const match = /^\S*\/(?:ba|z)?sh -l?c '([\s\S]*)'$/.exec(command)
   return match ? match[1].replaceAll("'\\''", "'") : command
+}
+
+function commandEvent(raw: string): LineEvent {
+  const command = unwrapShell(raw)
+  const tool = /^tools\/agent\/run\s+(?:(?:\S*\/)?(?:python3?|bash|sh)\s+)?tools\/(?:make|animate)\/([\w.-]+)(?=\s|$)/.exec(command)
+  let activity = '명령 실행 중'
+  if (tool && /(?:^|\s)--look(?=\s|=|$)/.test(command)) activity = '다른 모델에게 그림 보이는 중'
+  else if (tool && /(?:^|\s)--outline(?=\s|=|$)/.test(command)) activity = '외곽선 다듬는 중'
+  else if (tool?.[1] === 'gen.sh') activity = '그림 AI에 요청하는 중'
+  else if (tool?.[1] === 'pixel.py') activity = '그림을 칸에 맞추는 중'
+  else if (tool?.[1] === 'touch.py') activity = '픽셀 그림 손질하는 중'
+  else if (tool?.[1] === 'split.py') activity = '부위 나누는 중'
+  else if (tool?.[1] === 'status.py' && /^\s+prepare(?=\s|$)/.test(command.slice(tool[0].length))) activity = '단계 확인'
+  else if (/^(?:cat|rg|grep|head|tail|ls|find|sed)(?:\s|$)/.test(command)) activity = '자료 읽는 중'
+  return { activity, log: `명령 실행: ${command}` }
 }
 
 function toolBlock(output: string, command: string): string | undefined {
@@ -146,13 +162,19 @@ function agyStep(step: Json): LineEvent[] {
   const params = isObject(info.parameters) ? info.parameters : {}
   const cmd = text(params.CommandLine)
   const mcp = [text(params.ServerName), text(params.ToolName)].filter(Boolean).join('/')
-  if (step.state === 'ACTIVE') return [{ activity: cmd ? `명령 실행: ${oneLine(cmd)}` : `도구 사용: ${mcp || tool}` }]
+  if (step.state === 'ACTIVE') {
+    if (cmd) return [commandEvent(cmd)]
+    if (['view_file', 'grep_search', 'find_by_name', 'list_dir'].includes(tool)) {
+      return [{ activity: '자료 읽는 중', log: `도구 사용: ${tool} · ${JSON.stringify(params)}` }]
+    }
+    return [{ activity: `도구 사용: ${mcp || tool}` }]
+  }
   if (step.state === 'DONE' && cmd) {
     const output = text(info.output)
     const failure = toolBlock(output, cmd)
     if (failure) return [toolWarning(failure, failure)]
     const exit = /^Command exited with code (\d+)\./m.exec(output)?.[1]
-    if (exit && exit !== '0') return [{ activity: `명령 실패(${exit}): ${oneLine(cmd)}` }]
+    if (exit && exit !== '0') return [{ log: `명령 실패(${exit}): ${cmd}` }]
   }
   if (step.state !== 'ERROR') return []
   const error = isObject(info.error) ? text(info.error.message) : ''
@@ -202,11 +224,16 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
     if (e.type === 'assistant') {
       return content.flatMap((block): LineEvent[] => {
         if (block.type === 'text' && text(block.text).trim()) return [{ activity: `에이전트: ${oneLine(plainText(text(block.text)))}` }]
+        if (block.type === 'thinking') return [{ activity: '생각하는 중', log: null }]
         if (block.type !== 'tool_use') return []
         const name = text(block.name)
         const input = isObject(block.input) ? block.input : {}
         tools.set(text(block.id), deniedTool(name, input))
-        return [{ activity: claudeTool(name, input) }]
+        if (name === 'Bash') return [commandEvent(text(input.command))]
+        const log = claudeTool(name, input)
+        if (['Read', 'Glob', 'Grep'].includes(name)) return [{ activity: '자료 읽는 중', log }]
+        if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(name)) return [{ activity: '파일을 수정하는 중', log }]
+        return [{ activity: log }]
       })
     }
     if (e.type === 'user') {
@@ -219,11 +246,11 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
         if (block.is_error !== true) return []
         const output = Array.isArray(block.content) ? block.content.filter(isObject).map((part) => text(part.text)).join('\n') : text(block.content)
         if (/^Permission to use \S+ has been denied|haven't granted/.test(output)) return deny(id, description)
-        if (description.startsWith('mcp__')) return [mcpWarning(description, output)]
+        if (description.startsWith('mcp__')) return [{ ...mcpWarning(description, output), log: `주의: ${output || description}` }]
         const body = withoutExitCode(output)
         const blocker = toolBlock(body, description)
         const warning = isJsonOutput(body) ? '검사 결과에 실패가 있습니다' : oneLine(body) || `${description} 호출 실패`
-        return [toolWarning(blocker ?? warning, blocker)]
+        return [{ ...toolWarning(blocker ?? warning, blocker), log: `주의: ${output || warning}` }]
       })
     }
     if (e.type !== 'result') return []
@@ -251,10 +278,10 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
     }
     const item = isObject(e.item) ? e.item : null
     if (item === null) return []
-    if (e.type === 'item.started' && item.type === 'command_execution') return [{ activity: `명령 실행: ${oneLine(unwrapShell(text(item.command)))}` }]
+    if (e.type === 'item.started' && item.type === 'command_execution') return [commandEvent(text(item.command))]
     if (e.type === 'item.started' && item.type === 'file_change') {
-      const paths = Array.isArray(item.changes) ? item.changes.filter(isObject).map((c) => shortPath(text(c.path))) : []
-      return [{ activity: `파일 고치는 중: ${paths.join(', ')}` }]
+      const paths = Array.isArray(item.changes) ? item.changes.filter(isObject).map((c) => text(c.path)) : []
+      return [{ activity: '파일을 수정하는 중', log: `파일 고치는 중: ${paths.join(', ')}` }]
     }
     if (e.type === 'item.started' && item.type === 'mcp_tool_call') return [{ activity: `도구 사용: ${text(item.server)}.${text(item.tool)}` }]
     if (e.type !== 'item.completed') return []

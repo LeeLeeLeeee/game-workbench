@@ -281,7 +281,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
 
   /** `last` (the 종료 line) may use the reserve, so the log always ends with how the run ended. */
   const note = (l: Live, text: string, current = true, last = false): void => {
-    const line = { at: new Date().toISOString(), text: clip(text) }
+    const line = { at: new Date().toISOString(), text: clip(text.replace(/\r?\n/g, ' ')) }
     l.lines.push(line)
     if (l.lines.length > MEMORY_LINES) l.lines.shift()
     if (current) l.record.activity = line.text
@@ -469,11 +469,13 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
         for (const e of events) {
           if (e.end) l.end = e.end
           if (logOnly) {
-            const activity = e.activity ?? (e.denied ? `권한 없음: ${e.denied}` : e.blockCandidate)
+            const activity = e.log === null ? undefined : e.log ?? e.activity ?? (e.denied ? `권한 없음: ${e.denied}` : e.blockCandidate)
             if (activity) note(l, activity, false)
             continue
           }
-          if (e.activity) note(l, e.activity, !e.warning && !e.denied)
+          const log = e.log === undefined ? e.activity : e.log
+          if (log) note(l, log, false)
+          if (e.activity && !e.warning && !e.denied) l.record.activity = clip(e.activity)
           if (e.denied) l.record.denied.push(e.denied)
           if (e.warning) l.record.warning = e.warning
           if (e.blockCandidate) l.blockCandidate = e.blockCandidate
