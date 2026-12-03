@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { runCombat } from '../../src/main/gym/combat'
 import { DEFAULT_COMBAT, DEFAULT_SCENE } from '../../src/shared/combat'
-import { newSkill } from '../../src/shared/playAssets'
+import { newSkill, skillDefinition } from '../../src/shared/playAssets'
 
 const repo = join(__dirname, '../../..')
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
@@ -80,5 +80,56 @@ func check():
     const result = execFileSync(godot, ['--headless', '--path', game, '--script', 'res://check.gd'],
       { encoding: 'utf8', timeout: 20_000, killSignal: 'SIGKILL' })
     expect(result).toContain('HURTBOXES ["flinch","stagger","idle","stagger"]')
+  } finally { rmSync(game, { recursive: true, force: true }) }
+})
+
+it.skipIf(!existsSync(godot))('native combat loads item damage and keeps scene checks bare-handed', () => {
+  const game = mkdtempSync(join(tmpdir(), 'wb-combat-item-godot-'))
+  try {
+    cpSync(join(repo, 'godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
+    writeFileSync(join(game, 'project.godot'), 'config_version=5\n')
+    writeFileSync(join(game, 'asset.json'), JSON.stringify({ motions: { attack: { durations: [100, 100] } } }))
+    writeFileSync(join(game, 'skill.json'), JSON.stringify(skillDefinition({
+      ...newSkill('strike', '공격', 'hero', 'attack', 2, 0, 'melee'), version: 2, damage: 4,
+      hits: [{ group: 1, damage: 10 }],
+      hitboxes: [{ id: 'strike', from: 0, to: 0, group: 1, box: { x: 5, y: -30, width: 25, height: 30 } }],
+    })))
+    for (const [name, add] of [['bonus', 2], ['clamp', -20]] as const) {
+      writeFileSync(join(game, name + '.json'), JSON.stringify({ combat: { damage: { add, multiply: 1.5 }, skills: ['other'] } }))
+    }
+    writeFileSync(join(game, 'check.gd'), `extends SceneTree
+const Play = preload("res://addons/workbench_play/workbench_play.gd")
+const ASSET := "res://asset.json"
+func _initialize():
+	check.call_deferred()
+
+func check():
+	var play := Play.new()
+	var attacker := Node2D.new()
+	var target := Node2D.new()
+	target.position.x = 20
+	for node in [play, attacker, target]:
+		root.add_child(node)
+	var results := []
+	for setup in [
+		[{"item": "res://bonus.json"}, {}, false],
+		[{"item": "res://clamp.json"}, {}, false],
+		[{}, {}, false],
+		[{"item": "res://bonus.json"}, {"defense":"block","blockPercent":50}, false],
+		[{"item": "res://bonus.json"}, {}, true],
+	]:
+		if not play.configure(attacker, "res://skill.json", ASSET, setup[0]) or not play.add_target("target", target, ASSET, 30, setup[1]):
+			quit(1)
+			return
+		if setup[2]:
+			play.use_bare_hands_for_check()
+		play.step_check({"aimX":20,"aimY":0,"dx":0,"dy":0,"fire":true})
+		results.append([30 - play.state.targets[0].hp, play.state.targets[0].hits])
+	print("ITEM DAMAGE ", JSON.stringify(results))
+	quit()
+`)
+    const result = execFileSync(godot, ['--headless', '--path', game, '--script', 'res://check.gd'],
+      { encoding: 'utf8', timeout: 20_000, killSignal: 'SIGKILL' })
+    expect(result).toContain('ITEM DAMAGE [[17,1],[0,1],[10,1],[9,1],[10,1]]')
   } finally { rmSync(game, { recursive: true, force: true }) }
 })

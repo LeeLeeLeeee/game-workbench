@@ -20,6 +20,7 @@ import {
 import { freeBundle, profileToStaging, skillBundle, stagingToProfile, trialEffectRef, trialSkill } from './bundles'
 import { NumberInput } from './NumberInput'
 import { Playhead, useHitSound } from './playback'
+import { useAttackerItem } from './heldWeapon'
 import { StageView, type StagePlay } from './StageView'
 import { ignoreKey } from './keys'
 import './effects.css'
@@ -75,6 +76,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   const [reactionDraft, setReactionDraft] = useState<{ name: string; reactions: CombatScene['reactions'] } | null>(null)
   const [saved, setSaved] = useState<LabEntry[]>([])
   const [loadedEntry, setLoadedEntry] = useState<LabEntry | null>(null)
+  const [savedWeapon, setSavedWeapon] = useState<{ actor: string; item: string } | null>(null)
   const [labProblems, setLabProblems] = useState<string[]>([])
   const [migrationNotice, setMigrationNotice] = useState('')
   const [saving, setSaving] = useState(false)
@@ -218,6 +220,8 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   const skill = skillEntry?.skill ?? null
   // A skill decides the attacker, its motion and the hit frame; the user's target stays.
   const actor: ActorPick | null = skill ? { name: skill.character, motion: skill.motion, facesLeft: attacker?.facesLeft ?? false } : attacker
+  const savedWeaponName = savedWeapon?.actor === actor?.name ? savedWeapon?.item : undefined
+  const { item: heldItem, loading: equipmentLoading, error: equipmentError } = useAttackerItem(gameId, actor?.name ?? null, savedWeaponName)
 
   // Assets picked later (or named by a skill) are loaded on demand.
   const attackerName = actor?.name
@@ -289,6 +293,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   }
   const pickActor = (role: 'attacker' | 'target', next: ActorPick): void => {
     if (role === 'attacker') {
+      if (next.name !== actor?.name) setSavedWeapon(null)
       setHitChoice(null)
       setAttacker(next)
     } else setTarget(next)
@@ -296,7 +301,9 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
 
   const save = async (name: string, memo: string, pick: Slot): Promise<void> => {
     if (!actor || !target || !aMotion || !tMotion) throw new Error('캐릭터를 불러온 뒤 저장할 수 있습니다.')
-    const entry: LabDraft = { ...loadedEntry, name, memo: memo.trim(), pick, A: { ...lab.A }, B: { ...lab.B }, scene, seed, hitFrame,
+    if (equipmentLoading || equipmentError) throw new Error(equipmentError || '공격자의 장비를 불러오는 중입니다.')
+    const equipped = heldItem?.name ?? savedWeaponName
+    const entry: LabDraft = { ...loadedEntry, equip: equipped ? { attacker: equipped } : undefined, name, memo: memo.trim(), pick, A: { ...lab.A }, B: { ...lab.B }, scene, seed, hitFrame,
       attacker: { ...actor, motion: aMotion.name }, target: { ...target, motion: tMotion.name }, savedAt: new Date().toISOString(), effects: trialEffects }
     const result = await window.wb.labSave(gameId, entry)
     if (!result.ok) throw new Error(result.message)
@@ -304,6 +311,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   }
   const load = (item: LabEntry): void => {
     setLoadedEntry(item)
+    setSavedWeapon(item.equip?.attacker ? { actor: item.attacker.name, item: item.equip.attacker } : null)
     setSkillId(null)
     setEffectDraft(item.effects ?? [])
     setReactionDraft(null)
@@ -430,7 +438,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
     status={{ word: `${slot} 수정 중`, rest: [skill ? `스킬 ${skill.name}` : '', diffCount ? `A와 다른 값 ${diffCount}개` : 'A와 B가 같음', `시드 ${seed}`].filter(Boolean).join(' · ') }}
     actions={<Button onClick={() => experimentFrom(profile, skill ? `${skill.name} 개선` : `${aTitle} 연출`, null)}>이 장면으로 에이전트와 다듬기</Button>}
     more={more}
-    primary={<Button variant="primary" keycapAfter="Enter" onClick={savePrimary} disabled={!inSkill && (!libraryReady || saving)}>{inSkill && skill ? `${slot} 값을 스킬에 저장` : '값 저장'}</Button>} />
+    primary={<Button variant="primary" keycapAfter="Enter" onClick={savePrimary} disabled={!inSkill && (!libraryReady || saving || equipmentLoading)}>{inSkill && skill ? `${slot} 값을 스킬에 저장` : '값 저장'}</Button>} />
   const view = <>
     <div className="view-seg" role="group" aria-label="장면">
       <span className="view-seg-label">장면</span>
@@ -448,7 +456,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   </>
   const stage = <div className="sk-stage-col sk-stage-app fx-lab-stage">
     <StageView playhead={playhead}
-      cast={{ attacker: actor && aMotion ? { title: aTitle, motion: aMotion, facesLeft: actor.facesLeft } : null,
+      cast={{ attacker: actor && aMotion ? { title: aTitle, motion: aMotion, facesLeft: actor.facesLeft, item: heldItem, gameId } : null,
         target: target && tMotion ? { title: tTitle, motion: tMotion, facesLeft: target.facesLeft } : null, waiting, hitFrame, reaction: { motion: reactionMotion, hold: showDeath } }}
       show={{ scene, seed, profile, play, seekKey: `${actor?.name}|${aMotion?.name}|${hitFrame}|${loadNonce}|${reactionMotion?.name}|${showDeath}`, showHitbox: skill !== null }}
       sound={{ on: soundOn, onSound: sound.play }}

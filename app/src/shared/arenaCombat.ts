@@ -22,13 +22,13 @@ export function singleCast(aim: ArenaPoint): ArenaInput[] {
   return [input, { ...input, time: 1, fire: false }]
 }
 
-export function arenaRules(view: CombatView, scene: CombatScene, target?: { motions: { name: string; durations?: number[]; fps: number; sheet: { frameCount: number }; hurtboxes?: ArenaMotion['hurtboxes']; loop?: boolean }[] } | null): ArenaRules {
+export function arenaRules(view: CombatView, scene: CombatScene, target?: { motions: { name: string; durations?: number[]; fps: number; sheet: { frameCount: number }; hurtboxes?: ArenaMotion['hurtboxes']; loop?: boolean }[] } | null, damage?: ArenaRules['itemDamage']): ArenaRules {
   const motions = target?.motions ?? []
   const data = (m: (typeof motions)[number] | undefined): ArenaMotion | undefined => m && ({
     durations: m.durations ?? Array.from({ length: m.sheet.frameCount }, () => Math.round(1000 / (m.fps || 10))),
     hurtboxes: m.hurtboxes, loop: m.loop
   })
-  return { view, hurtbox: scene.hurtbox ?? DEFAULT_SCENE.hurtbox, floorY: COMBAT_FLOOR,
+  return { view, hurtbox: scene.hurtbox ?? DEFAULT_SCENE.hurtbox, floorY: COMBAT_FLOOR, ...(damage && { itemDamage: damage }),
     idle: data(motions.find((m) => m.name === 'idle') ?? motions[0]),
     reactions: { light: data(motions.find((m) => m.name === scene.reactions.light)),
       heavy: data(motions.find((m) => m.name === scene.reactions.heavy)), down: data(motions.find((m) => m.name === scene.reactions.down)),
@@ -52,6 +52,10 @@ export function groundAt(skill: SkillFile, frame: number, anchor = 'ground'): Ar
 export function effectPosition(event: CombatEvent, ref: SkillEffect): ArenaPoint | null {
   const anchor = ref.attach === 'contact' ? event.contact : event.anchors[ref.attach]
   return anchor && place(anchor, { x: ref.offsetX, y: ref.offsetY }, event.direction, event.view)
+}
+
+export function itemDamage(amount: number, damage?: ArenaRules['itemDamage']): number {
+  return damage ? Math.min(Number.MAX_VALUE, Math.max(0, Math.round(amount * damage.multiply + damage.add))) : amount
 }
 
 export const damageForGroup = (skill: SkillFile, group: number): number =>
@@ -213,7 +217,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
       record(cast, 'spawn', d.kind === 'area' ? '장판 생성' : '투사체 생성')
     }
     const apply = (group: number, shapes: { id: string; shape: ArenaShape }[]): boolean => {
-      const damage = damageForGroup(skill, group)
+      const damage = itemDamage(damageForGroup(skill, group), rules.itemDamage)
       for (const attack of shapes) {
         for (const { t, shapes: hurtBoxes } of hurt) {
           if (t.hp <= 0) continue

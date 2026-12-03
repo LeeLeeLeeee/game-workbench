@@ -64,6 +64,7 @@ export const IPC = {
   equipment: 'wb:equipment',
   saveEquipment: 'wb:save-equipment',
   weaponItems: 'wb:weapon-items',
+  saveItemCombat: 'wb:save-item-combat',
   saveHurtboxes: 'wb:save-hurtboxes',
   saveReactions: 'wb:save-reactions',
   saveSkillChecks: 'wb:save-skill-checks',

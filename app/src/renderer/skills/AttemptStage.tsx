@@ -10,6 +10,7 @@ import { Button } from '../ui'
 import { stagingToProfile } from '../gym/bundles'
 import { CombatReplay } from '../gym/CombatReplay'
 import type { PlayLocation } from '../gym/EffectsLab'
+import { useAttackerItem } from '../gym/heldWeapon'
 import { Playhead, usePlayhead, useHitSound } from '../gym/playback'
 import { StageView, type StagePlay } from '../gym/StageView'
 import '../gym/experiments.css'
@@ -165,6 +166,7 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
   const sound = useHitSound()
   const other = compare === 'input' ? input?.bundle ?? null : others.find((item) => item.record.id === compare)?.result?.bundle ?? null
   const bundle = side === 'mine' && mine ? mine : other
+  const { item } = useAttackerItem(gameId, bundle?.skill.character ?? null)
   const attachedAudio = useSoundAudio(gameId, input?.conditions.combat ? [] : (bundle?.skill.sounds ?? []).map((item) => item.sound))
   const conditions = input?.conditions
   const assetNames = [bundle?.skill.character ?? '', conditions?.target.name ?? '', conditions?.combat?.map ?? '', conditions?.combat?.prop ?? '']
@@ -180,6 +182,9 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
   if (conditions.combat && assetNames.some((name) => name && !(name in views))) return alone(<p className="caption" role="status">전투 장면에 쓸 에셋을 불러오는 중입니다.</p>)
   const aView = bundle ? views[bundle.skill.character] ?? null : null
   const tView = views[conditions.target.name] ?? null
+  const weaponLabel = conditions.combat && item
+    ? <span className="caption">{aView?.displayName ?? bundle?.skill.character} · 들고 있는 무기: {item.displayName ?? item.name}</span>
+    : null
   const aMotion: MotionView | null = bundle ? aView?.motions.find((m) => m.name === bundle.skill.motion) ?? null : null
   const tMotion: MotionView | null = tView?.motions.find((m) => m.name === conditions.target.motion) ?? null
   const diff = mine && other ? bundleDiff(other, mine) : []
@@ -213,12 +218,12 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
       </div>
     </section>
     // A combat scene (from 스킬·피격 실험): its replay hands out the same parts (V4).
-    if (conditions.combat && bundle) return <CombatReplay gameId={gameId} bundle={bundle} scene={conditions.combat} attacker={aView} target={tView} map={views[conditions.combat.map ?? ''] ?? null}
+    if (conditions.combat && bundle) return <CombatReplay gameId={gameId} bundle={bundle} scene={conditions.combat} item={item} attacker={aView} target={tView} map={views[conditions.combat.map ?? ''] ?? null}
       prop={views[conditions.combat.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets} control={control}
-      layout={(parts) => layout({ view: <>{choices}{parts.view}</>, stage: <div key={stageKey} className="sk-stage-col combat-stage-col">{parts.stage}</div>, read: parts.read, under: under(parts.events, '사건') })} />
+      layout={(parts) => layout({ view: <>{choices}{weaponLabel}{parts.view}</>, stage: <div key={stageKey} className="sk-stage-col combat-stage-col">{parts.stage}</div>, read: parts.read, under: under(parts.events, '사건') })} />
     // As on 자유 실험 (FX-Lab): the timeline's legend is in its tab bar, the sentence it replaces in "?".
     return layout({ view: choices, stage: <div key={stageKey} className="sk-stage-col sk-stage-app fx-lab-stage"><StageView playhead={playhead}
-      cast={{ attacker: aMotion && bundle ? { title: aView?.displayName ?? bundle.skill.character, motion: aMotion, facesLeft: conditions.attackerFacesLeft } : null,
+      cast={{ attacker: aMotion && bundle ? { title: aView?.displayName ?? bundle.skill.character, motion: aMotion, facesLeft: conditions.attackerFacesLeft, item, gameId } : null,
         target: tMotion ? { title: tView?.displayName ?? conditions.target.name, motion: tMotion, facesLeft: conditions.target.facesLeft } : null,
         waiting: missing, hitFrame: bundle?.skill.hitFrame ?? 0 }}
       show={{ scene: conditions.scene, seed: conditions.seed, profile: stagingToProfile(bundle?.skill.staging ?? input.bundle.skill.staging), play,
@@ -244,9 +249,10 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
     </div>
     {attempt.changedFiles.length > 0 && <p className="caption fx-problem" role="alert">결과가 쓰던 그림이 바뀌었습니다: {attempt.changedFiles.join(', ')}. 지금 화면은 결과를 만들 때와 다를 수 있어 확정할 수 없습니다. 다시 요청하세요.</p>}
     {!mine && <p className="caption">아직 결과가 없어 요청하기 전 값을 재생합니다.</p>}
-    {conditions.combat && bundle ? <CombatReplay gameId={gameId} bundle={bundle} scene={conditions.combat} attacker={aView} target={tView} map={views[conditions.combat.map ?? ''] ?? null} prop={views[conditions.combat.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets}
+    {weaponLabel}
+    {conditions.combat && bundle ? <CombatReplay gameId={gameId} bundle={bundle} scene={conditions.combat} item={item} attacker={aView} target={tView} map={views[conditions.combat.map ?? ''] ?? null} prop={views[conditions.combat.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets}
       control={{ gameId, experimentId: view.experiment.id, attemptId: attempt.record.id, show: side === 'mine' && mine ? 'result' : compare === 'input' ? 'input' : 'attempt', compareAttempt: side === 'mine' && mine ? null : compare === 'input' ? null : compare }} /> : <StageView playhead={playhead}
-      cast={{ attacker: aMotion && bundle ? { title: aView?.displayName ?? bundle.skill.character, motion: aMotion, facesLeft: conditions.attackerFacesLeft } : null,
+      cast={{ attacker: aMotion && bundle ? { title: aView?.displayName ?? bundle.skill.character, motion: aMotion, facesLeft: conditions.attackerFacesLeft, item, gameId } : null,
         target: tMotion ? { title: tView?.displayName ?? conditions.target.name, motion: tMotion, facesLeft: conditions.target.facesLeft } : null,
         waiting: missing, hitFrame: bundle?.skill.hitFrame ?? 0 }}
       show={{ scene: conditions.scene, seed: conditions.seed, profile: stagingToProfile(bundle?.skill.staging ?? input.bundle.skill.staging), play,

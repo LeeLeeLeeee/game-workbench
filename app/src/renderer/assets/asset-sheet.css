@@ -92,6 +92,7 @@
 .as-request-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .as-request-title { margin: 0; font-size: 13px; font-weight: 600; }
 .as-field { display: flex; flex-direction: column; gap: 6px; color: var(--fog); font-size: 12px; }
+.as-combat-validation { min-height: 1lh; margin: 0; }
 .as-field-head { display: flex; justify-content: space-between; gap: 8px; color: var(--fog); font-size: 12px; }
 .as-field .input, .as-field-row .input { color: var(--white); font-size: 13px; }
 .as-source { display: flex; align-items: center; gap: 12px; color: var(--white); font-size: 13px; }

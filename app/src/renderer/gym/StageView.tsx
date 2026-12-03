@@ -1,9 +1,10 @@
 import { DEFAULT_COMBAT, type CombatView } from '../../shared/combat'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { isSkillGuidePath, pathPointAt, placePathPoint, skillPathRange, type SkillPathLink } from '../../shared/paths'
-import type { MotionView, StageTarget } from '../../shared/types'
+import type { MotionView, StageTarget, WeaponItem } from '../../shared/types'
 import { playWindows, type EffectPalettes, soundWindows, type EffectFile, type PlayWindow, type SkillFile, type SoundWindow } from '../../shared/playAssets'
 import type { SoundAudio } from '../assets/sound/useSoundAudio'
+import { actorSprite, useHeldWeapon } from './heldWeapon'
 import { useSheetBitmap } from '../assets/sprite'
 import { Spinner } from '../ui'
 import { ignoreKey } from './keys'
@@ -70,7 +71,7 @@ const subscribeResize = (listener: () => void): (() => void) => {
   return () => window.removeEventListener('resize', listener)
 }
 
-export interface StageActor { title: string; motion: MotionView; facesLeft: boolean }
+export interface StageActor { title: string; motion: MotionView; facesLeft: boolean; item?: WeaponItem | null; gameId?: string }
 
 /** A skill to play: its timing, phases, hitbox and effect references with the definitions and sheet images they use. */
 export interface StagePlay {
@@ -180,6 +181,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
 
   const aMotion = attacker?.motion ?? null
   const tMotion = target?.motion ?? null
+  const weapon = useHeldWeapon(attacker?.gameId, attacker?.item)
   const aBitmap = useSheetBitmap(aMotion?.sheet.image ?? null)
   const tBitmap = useSheetBitmap(tMotion?.sheet.image ?? null)
   const reactionBitmap = useSheetBitmap(reaction?.motion?.sheet.image ?? null)
@@ -293,7 +295,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
       input, windows, play, drawPathGuide: pathGuidePaint(input, show.pathGuide), bitmaps, reduced, scale, speed, loop: playbackLoop,
       soundOn: sound.on, alternate: extras.alternate ?? false, showHitbox: show.showHitbox ?? false, hurtboxes: tMotion.hurtboxes, palettes: show.palettes, radiusView, circle,
       sounds, attachedAudio: sound.attachedAudio, attachedOn: sound.attachedOn ?? false,
-      attacker: { bitmap: aBitmap, frameWidth: aMotion.sheet.frameWidth, frameHeight: aMotion.sheet.frameHeight },
+      attacker: actorSprite(aBitmap, aMotion, weapon),
       target: { bitmap: tBitmap, frameWidth: tMotion.sheet.frameWidth, frameHeight: tMotion.sheet.frameHeight },
       reaction: reactionBitmap && reactionMotion && reactionDurations ? {
         sprite: { bitmap: reactionBitmap, frameWidth: reactionMotion.sheet.frameWidth, frameHeight: reactionMotion.sheet.frameHeight },
@@ -308,7 +310,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
       return `${frameAt(tl, t)}|${frozenAt(tl, t) ? 1 : 0}|${activeEvents(tl, profile, t).join(',')}|${names}|${t <= 0 || t >= tl.total - 0.5 ? 1 : 0}`
     }
     playhead.request()
-  }, [tl, layout, aBitmap, tBitmap, aMotion, tMotion, tInfo, targetDurations, profile, scene, seed, windows, play, bitmaps, reduced, scale, speed, playbackLoop, reactionBitmap, reactionMotion, reactionDurations, reactionHold,
+  }, [tl, layout, aBitmap, tBitmap, weapon, aMotion, tMotion, tInfo, targetDurations, profile, scene, seed, windows, play, bitmaps, reduced, scale, speed, playbackLoop, reactionBitmap, reactionMotion, reactionDurations, reactionHold,
     sound.on, extras.alternate, show.showHitbox, show.pathGuide, show.palettes, radiusView, circle, sounds, sound.attachedAudio, sound.attachedOn, playhead])
 
   // One rAF loop: moves the clock while playing, paints, then stops when paused (no idle redraws).
@@ -374,7 +376,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   return <>
     <section className={`fx-stage-card${under ? ' fx-stage-fill' : ''}`} aria-label="무대" data-stage={stageId}>
       <div className="fx-stage-bar">
-        <span className="fx-cast">공격자 <b>{aTitle}</b> {aMotion?.name ?? ''} <span aria-hidden="true">→</span> 피격자 <b>{tTitle}</b> {tMotion?.name ?? ''}</span>
+        <span className="fx-cast">공격자 <b>{aTitle}</b> {aMotion?.name ?? ''}{attacker?.item && <span> · 들고 있는 무기: {attacker.item.displayName ?? attacker.item.name}</span>} <span aria-hidden="true">→</span> 피격자 <b>{tTitle}</b> {tMotion?.name ?? ''}</span>
         {play && !under && <span className="fx-skill-tag">스킬 <b>{play.skill.name}</b></span>}
         <span className="fx-grow" />
         {/* 스킬 화면 says this in its "?" help (Skill-Sheet.dc.html: the stage head names who stands there only). */}

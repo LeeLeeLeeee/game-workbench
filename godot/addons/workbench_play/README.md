@@ -25,6 +25,8 @@ func bind_combat(attacker: Node2D, target: Node2D, hp: int,
 
 `configure`에 저장한 v2 `skill.json`과 공격자 `asset.json`의 `res://` 경로를 넘깁니다. `options`의 `view`는 `side` 또는 `top`입니다. `fps`는 동작에 프레임별 시간이 없을 때 사용합니다. 옆보기 바닥 높이는 `floorY`로 지정할 수 있습니다. `hurtbox`는 캐릭터의 맞는 범위가 비어 있을 때 쓰는 사각형입니다.
 
+무기를 든 상태로 공격하려면 `options.item`에 등록된 무기의 `item.json` 경로(예: `res://assets/items/pickaxe/item.json`)를 넘깁니다. 타격 그룹의 피해에 `max(0, round(피해 × multiply + add))`를 적용한 뒤 방어를 계산합니다. 무기 경로나 피해 보정 값이 없으면 스킬의 피해를 씁니다. 무기별 스킬을 제한하려면 게임 코드에서 `combat.skills`의 게임 이름을 확인하세요. 앱의 Godot 자동 검사는 맨손 피해로 실행합니다.
+
 - 공격 입력에서 `play.cast(aim_global_position)`을 부릅니다. `attack_frame(motion, frame, facing)`을 게임 애니메이터에 이어 0부터 세는 프레임을 표시합니다. 공격이나 타격 정지 중에는 `play.can_act()`가 `false`입니다.
 - 피격자를 `add_target`으로 등록합니다. 각 캐릭터의 `asset.json`에서 동작별 맞는 범위를 읽습니다. 기본 동작은 `motion`, 프레임 속도는 `fps` 또는 동작별 `motionFps`, 가벼운 피격·강한 피격·쓰러짐·사망 동작은 캐릭터의 `asset.json`에서 `reactions`의 `light`, `heavy`, `down`, `death`를 읽습니다. `options.reactions`에 같은 항목을 넘기면 해당 동작을 바꾸고, `null`을 넘기면 그 동작 연결을 끕니다. 게임이 피격자의 동작과 프레임을 직접 바꿀 때는 `target_pose(id, motion, frame, facing)`을 호출합니다.
 - `hit_received(target, event)`를 받으면 피격자의 게임 HP를 `event.hpAfter`로 갱신합니다. `event.kind`로 `hit`, `block`, `invincible`을 구분합니다. 회복처럼 외부에서 HP를 바꿀 때는 `set_target_hp(id, hp)`도 호출합니다. `can_act(id)`가 `false`인 동안에는 그 캐릭터의 이동 입력과 AI 행동을 멈춥니다. 밀림은 애드온이 적용합니다. 캐릭터를 씬에서 제거할 때는 `remove_target(id)`를 호출합니다.

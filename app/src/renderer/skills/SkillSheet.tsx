@@ -23,6 +23,7 @@ import { NumberInput } from '../gym/NumberInput'
 import { PlayAddonUpdate } from '../gym/PlayAddonUpdate'
 import { Playhead, useHitSound } from '../gym/playback'
 import { StageView, type StagePlay } from '../gym/StageView'
+import { useAttackerItem } from '../gym/heldWeapon'
 import { errorText } from '../input'
 import { Button, FloatingPanel, Icon, ReviewLayout, ScreenHeader, Spinner, useHelp, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import { useAgentRun } from '../ui/useAgentRun'
@@ -272,7 +273,17 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const confirmFor = attempt?.record.id ?? ''
   useEffect(() => setConfirmProblem(''), [confirmFor])
 
-  if (!draft) {
+  const current = draft ? bundleOf(draft, effects) : null
+  // The stage shows the result of confirming, retaining edits the proposal did not change.
+  const proposal = offered && from && current ? mergeBundles(from, current, offered) : offered
+  const mode: Compare = proposal ? compare : 'current'
+  const side: Side = mode === 'alternate' ? slot : mode === 'proposal' ? 'proposal' : 'current'
+  const shown = side === 'proposal' && proposal ? proposal : current
+  const { item } = useAttackerItem(gameId, (view === 'range' ? draft?.character : shown?.skill.character) ?? null)
+  const itemSkills = item?.combat?.skills ?? []
+  const missingItemSkill = itemSkills.length > 0 && !entry.gameNames?.some((name) => itemSkills.includes(name))
+
+  if (!draft || !current || !shown) {
     return <main className="sk-sheet" aria-label="스킬 화면">
       {onClose && <Button variant="text" icon={<Icon name="chevronLeft" />} onClick={onClose}>스킬·이펙트 목록</Button>}
       <h1 className="sk-title">{entry.id}</h1>
@@ -283,10 +294,6 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     </main>
   }
 
-  const current = bundleOf(draft, effects)
-  // 확정 keeps a value edited by hand after the proposal unless the agent changed it too: the stage and 바뀐 곳 show
-  // what 확정 would write, and the values it would set back are listed before it.
-  const proposal = offered && from ? mergeBundles(from, current, offered) : offered
   const reverts = offered && from ? bundleDiff(current, mergeBundles(from, current, offered, true)) : []
   // What the header's 이 값으로 확정 writes: the latest attempt's result (a proposal; one whose write failed is still one,
   // V3 review P1), whichever past result is being compared (U2·U3 re-review P1). Its conflict is warned of.
@@ -295,9 +302,6 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     : known ? proposalBase(known.experiment, (id) => known.attempts.find((item) => item.record.id === id)?.input?.staging?.bundle ?? null, attempt.record.id).bundle : null
   const confirmReverts = confirmBundle && confirmFrom ? bundleDiff(current, mergeBundles(confirmFrom, current, confirmBundle, true)) : []
   const handEdited = offered !== null && from !== null && entry.skill !== null && !sameBundle(from, bundleOf(entry.skill, effects))
-  const mode: Compare = proposal ? compare : 'current'
-  const side: Side = mode === 'alternate' ? slot : mode === 'proposal' ? 'proposal' : 'current'
-  const shown = side === 'proposal' && proposal ? proposal : current
   const aView = views[shown.skill.character] ?? null
   const aMotion = aView?.motions.find((m) => m.name === shown.skill.motion) ?? null
   const tView = views[shownStage.target] ?? null
@@ -422,7 +426,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     setFocusTarget((was) => ({ field, nonce: (was?.nonce ?? 0) + 1 }))
   }
   const stageView = (under?: (timeline: ReactNode, result: PreviewResult) => ReactNode) => <StageView playhead={playhead}
-    cast={{ attacker: aMotion ? { title: attacker, motion: aMotion, facesLeft: conditions?.attackerFacesLeft ?? false } : null,
+    cast={{ attacker: aMotion ? { title: attacker, motion: aMotion, facesLeft: conditions?.attackerFacesLeft ?? false, item, gameId } : null,
       target: tMotion ? { title: tView?.displayName ?? shownStage.target, motion: tMotion, facesLeft: shownStage.facesLeft } : null,
       waiting, hitFrame: Math.min(shown.skill.hitFrame, (aMotion?.sheet.frameCount ?? 1) - 1), targetGap: gap, view: combatView }}
     show={{ scene: shownStage.scene, result: shownResult, seed: conditions?.seed ?? SEED, profile: stagingToProfile({ ...shown.skill.staging, ...previewAudio }), play,
@@ -438,7 +442,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
         editable={side === 'current' && draft.version === 2}
         lockedReason={side !== 'current' ? '에이전트 제안을 보는 중 · 고치려면 지금 값으로 바꾸세요' : '옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다'}
         options={{ effects: plays.effects.flatMap((item) => item.effect ? [{ id: item.id, name: item.effect.name }] : []),
-          sounds: (plays.sounds ?? []).flatMap((item) => item.sound ? [{ id: item.id, name: item.sound.name }] : []), targetName: tView?.displayName ?? shownStage.target }}
+          sounds: (plays.sounds ?? []).flatMap((item) => item.sound ? [{ id: item.id, name: item.sound.name }] : []), targetName: tView?.displayName ?? shownStage.target, item }}
         onChange={set} onEditDefault={decision ? undefined : editDefault} detailHost={decision ? null : detailHost} onDetail={decision ? undefined : showValues} /> }} />
   const targetPick = <label className="sk-inline"><span className="sk-meta">피격자</span><select className="input" aria-label="피격자" value={shownStage.target} onChange={(e) => { setGap(null); setStage({ ...shownStage, target: e.target.value }) }}>
     {!actors.some((row) => row.name === shownStage.target) && shownStage.target && <option value={shownStage.target}>{shownStage.target}</option>}
@@ -458,11 +462,11 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   </>
   const sweep = <SweepTable skill={shown.skill} durations={aMotion ? durationsOf(aMotion) : null} target={tView} targetTitle={tView?.displayName ?? shownStage.target}
     view={combatView} picked={gap} onPick={(distance, cell) => { setGap(distance); setStage({ ...shownStage, scene: cell.outcome === 'miss' ? 'miss' : 'hit' }); playhead.play(0) }} />
-  const godotView = <GodotView gameId={gameId} bundle={withCombat(shown)} attacker={aView} target={tView} targetName={shownStage.target} scene={conditions?.combat && !conditions.combat.arena ? conditions.combat : { ...DEFAULT_SCENE, targetX: 120 }}
+  const godotView = <><p className="sk-meta">검사는 맨손 기준입니다</p><GodotView gameId={gameId} bundle={withCombat(shown)} attacker={aView} target={tView} targetName={shownStage.target} scene={conditions?.combat && !conditions.combat.arena ? conditions.combat : { ...DEFAULT_SCENE, targetX: 120 }}
     playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={sideLabel} onCombat={onCombat ? () => onCombat(entry.id) : undefined}
     characters={characters} saved={!dirty && save.kind === 'saved'} onOpenExperiment={onOpenExperiment}
-    primary={decision ? undefined : { pending: godotPending, onTaken: () => setGodotPending(false), onState: setGodotState }} />
-  const mapView = <MapView gameId={gameId} bundle={withCombat(shown)} attacker={aView} target={tView} targetName={shownStage.target} map={views[mapName] ?? null}
+    primary={decision ? undefined : { pending: godotPending, onTaken: () => setGodotPending(false), onState: setGodotState }} /></>
+  const mapView = <MapView gameId={gameId} item={item} bundle={withCombat(shown)} attacker={aView} target={tView} targetName={shownStage.target} map={views[mapName] ?? null}
     scene={mapScene} playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={sideLabel} onCombat={onCombat ? () => onCombat(entry.id) : undefined} />
   // The basis that only says "from the values now" is in the help; one that names a result or a hand edit stays.
   const basis = basisOf(plan())
@@ -630,7 +634,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const which = confirmState !== null && pastAttempt !== null && attempt !== null && (pastOther || pastAttempt.record.id !== attempt.record.id)
   // 할 일: a result made with pictures that changed since cannot be confirmed; why is said here (V3 review P2).
   const blocked = decision && attempt?.state === 'review' ? attempt.adoptBlock : null
-  const sideNotice = notice || confirmProblem || conflict || deliveryConflict || which || blocked ? <>
+  const sideNotice = notice || confirmProblem || conflict || deliveryConflict || which || blocked || missingItemSkill ? <>
+    {missingItemSkill && <p>이 무기의 스킬 목록에 없음</p>}
     {blocked && <p>{blocked}</p>}
     {notice && <p className="sk-side-notice"><span>{notice}</span>
       <Button variant="icon" aria-label="알림 닫기" icon={<Icon name="close" size={14} />} onClick={() => setNotice('')} /></p>}
@@ -681,7 +686,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
         {experiment.problem && <p role="alert" className="sk-problem">실험 기록을 읽지 못했습니다: {experiment.problem}</p>}
         {mcpReplay}
         {!mcpAttempt && view === 'app' && stageView(underTabs)}
-        {!mcpAttempt && view === 'range' && <RangeView skill={draft} set={set} attacker={draftMotion} target={rangeTarget} gap={gap} state={range} setState={setRange} view={combatView} />}
+        {!mcpAttempt && view === 'range' && <RangeView skill={draft} set={set} attacker={draftMotion} item={item} gameId={gameId} target={rangeTarget} gap={gap} state={range} setState={setRange} view={combatView} />}
         {!mcpAttempt && view === 'godot' && godotView}
         {!mcpAttempt && view === 'map' && mapView}
       </div>} />

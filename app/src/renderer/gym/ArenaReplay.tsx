@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import type { CharacterView, MotionView, StageTarget } from '../../shared/types'
+import type { CharacterView, MotionView, StageTarget, WeaponItem } from '../../shared/types'
 import { ARENA_H, ARENA_STEP, ARENA_W, createArena, deliveryOf, legacyArenaDelivery, simulateArena, stepArena, type ArenaInput, type ArenaScene, type ArenaState, type CombatEvent } from '../../shared/arena'
 import { activeHurtboxes, arenaRules } from '../../shared/arenaCombat'
 import { effectMirrored } from '../../shared/effectPixels'
@@ -7,6 +7,7 @@ import { rectangle } from '../../shared/arenaGeometry'
 import { COMBAT_FLOOR, DEFAULT_COMBAT, frameAt, type CombatCheck, type CombatScene, type CombatView } from '../../shared/combat'
 import type { PlayBundle } from '../../shared/playAssets'
 import type { SkillLookCapture } from '../../shared/skillAgentTools'
+import { actorSprite, useHeldWeapon } from './heldWeapon'
 import { useSheetBitmap } from '../assets/sprite'
 import { registerStage, type PlaybackChange } from '../control/appControl'
 import { Button } from '../ui'
@@ -26,6 +27,7 @@ export interface ReplayParts { view: ReactNode; stage: ReactNode; read: ReactNod
 export interface ArenaReplayProps {
   layout?: (parts: ReplayParts) => ReactNode
   gameId?: string; bundle: PlayBundle; scene: CombatScene; attacker: CharacterView | null; target: CharacterView | null
+  item?: WeaponItem | null
   map?: CharacterView | null; prop?: CharacterView | null; playhead: Playhead
   effectSheets?: ReadonlyMap<string, string>; control?: StageTarget | null
   /** 스킬 화면: the event lines keep no guide sentences (they are in its "?" help). */
@@ -41,12 +43,14 @@ type ArenaPose = Pick<ArenaState, 'time' | 'x' | 'y' | 'aimX' | 'clock' | 'castA
   targets: Pick<ArenaState['targets'][number], 'id' | 'x' | 'y'>[]
   shots: Pick<ArenaState['shots'][number], 'id' | 'x' | 'y'>[]
 }
-export function ArenaReplay({ gameId, bundle, scene, attacker, target, map = null, prop = null, playhead, effectSheets = EMPTY, control, onRecord, onCell, inspect, caseView, placementOnly, comparison, focus, onLookFrames, quiet, layout }: ArenaReplayProps & { scene: CombatScene & { arena: ArenaScene } }) {
+export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map = null, prop = null, playhead, effectSheets = EMPTY, control, onRecord, onCell, inspect, caseView, placementOnly, comparison, focus, onLookFrames, quiet, layout }: ArenaReplayProps & { scene: CombatScene & { arena: ArenaScene } }) {
   const arena = scene.arena, skill = bundle.skill, c = skill.combat ?? DEFAULT_COMBAT, d = legacyArenaDelivery(skill)
   const gameView = useCombatView(gameId)
   const view = caseView ?? gameView
   const exact = !!inspect && !!deliveryOf(skill)
-  const rules = useMemo(() => arenaRules(view, scene, target), [view, scene, target])
+  const damage = item?.combat?.damage
+  const rules = useMemo(() => arenaRules(view, scene, target, damage), [view, scene, target, damage])
+  const weapon = useHeldWeapon(gameId, item)
   const attack = attacker?.motions.find((m) => m.name === skill.motion) ?? null
   const idle = attacker?.motions.find((m) => m.name === 'idle') ?? attack
   const victim = target?.motions.find((m) => m.name === 'idle') ?? target?.motions[0] ?? null
@@ -206,10 +210,10 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, map = nul
         label(b.kind === 'prop' ? '프롭' : '지형', b.x, b.y, 3, 13)
       }
     }
-    const actor = (image: ImageBitmap | null, m: MotionView | null, x: number, y: number, clock: number, flip: boolean, flash: { strength: number; color: string }, alpha = 1, frame?: number): void => {
+    const actor = (image: ImageBitmap | null, m: MotionView | null, x: number, y: number, clock: number, flip: boolean, flash: { strength: number; color: string }, alpha = 1, frame?: number, equipped = false): void => {
       if (!image || !m) return
       ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale(0.5, 0.5)
-      sprite(ctx, { bitmap: image, frameWidth: m.sheet.frameWidth, frameHeight: m.sheet.frameHeight }, frame ?? frameAt(clock, durationsOf(m)), -m.sheet.frameWidth / 2, -m.sheet.frameHeight, flip, flash.strength, alpha, flashRgb(flash.color))
+      sprite(ctx, actorSprite(image, m, equipped ? weapon : undefined), frame ?? frameAt(clock, durationsOf(m)), -m.sheet.frameWidth / 2, -m.sheet.frameHeight, flip, flash.strength, alpha, flashRgb(flash.color))
       ctx.restore()
     }
     const palettes = { game: attacker?.gamePalette?.swatches, attacker: attacker?.paletteSwatches, target: target?.paletteSwatches }
@@ -230,7 +234,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, map = nul
       const casting = clock < attackDuration
       const motion = casting ? attack : idle, bitmap = casting ? attackImage : idleImage
       if (!motion || !bitmap) return null
-      const actor = { bitmap, frameWidth: motion.sheet.frameWidth, frameHeight: motion.sheet.frameHeight }
+      const actor = actorSprite(bitmap, motion, weapon)
       return { actor, frame: casting ? frameAt(clock, durations) : frameAt(pose.time % idleDuration, idleDurations),
         x: Math.round(pose.x) - actor.frameWidth / 4, y: Math.round(pose.y) - actor.frameHeight / 2,
         flip: (pose.facing?.x ?? pose.aimX - pose.x) < 0, scale: 0.5 }
@@ -310,7 +314,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, map = nul
     const showAttack = casting || picturedFrame !== undefined
     actor(showAttack ? attackImage : idleImage, showAttack ? attack : idle, source.x, source.y, casting ? castClock : state.time % idleDuration,
       (selected?.direction.x ?? state.facing?.x ?? state.aimX - state.x) < 0,
-      feedbackFlash(log, state.time, null, 0, 0, c.flashColor), 1, picturedFrame)
+      feedbackFlash(log, state.time, null, 0, 0, c.flashColor), 1, picturedFrame, true)
     if (annotations) {
       drawCombatCross(annotations, source, '', overlay)
       label('공격자', source.x, source.y, -29, 27)

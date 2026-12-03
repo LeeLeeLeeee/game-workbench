@@ -43,6 +43,7 @@ func run():
 		fail("전투 장면의 스킬, 시점 또는 공격 동작 시간이 검사에 쓴 파일과 다릅니다.")
 		return
 	play.set_physics_process(false)
+	play.use_bare_hands_for_check()
 	var events := []
 	play.combat_event.connect(func(event): events.append(event))
 	await physics_frame
