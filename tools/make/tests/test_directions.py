@@ -1,8 +1,13 @@
+import subprocess
+import sys
+
 import numpy as np
 from PIL import Image
 import pytest
 
 import directions
+import quality
+from clean import stair_double
 import status
 from _common import vlm_review
 from conftest import read, write
@@ -82,11 +87,18 @@ def test_direction_preparation_checks_and_confirmation(ready, monkeypatch, mutat
         return directions.load_rgba(file)
 
     monkeypatch.setattr(directions, 'roundtrip_aseprite', roundtrip)
+    templates_file = d / 'requests/directions.json'
+    templates = read(templates_file)
+    templates['n']['prompt'] += '\nPOSE: Image 1 is the turned skeleton. Follow the posture, limb positions and direction marker.'
+    write(templates_file, templates)
     assert directions.run(d, prepare=True) == 0
     prompt = read(folder / 'prompts.json')['n']
     assert prompt['references'] == [f'{STEP}/ref-n.png', '04-touch/base.png']
     assert '#16130a, #e8cb87' in prompt['prompt']
     assert '15 pixels tall' in prompt['prompt']
+    assert 'Copy the pose from Image 2' in prompt['prompt']
+    assert 'Use Image 1 only for the facing direction' in prompt['prompt']
+    assert 'Follow the posture, limb positions' not in prompt['prompt']
 
     source = d / 'candidate.png'
     candidate = sprite()
@@ -117,9 +129,11 @@ def test_direction_preparation_checks_and_confirmation(ready, monkeypatch, mutat
         side = {'s': 'screen left', 'n': 'screen right'}[direction]
         assert side in question
         assert schema['properties']['weaponSide']['enum'] == ['matches', 'opposite', 'occluded', 'unclear']
+        assert '기준 그림과 같은 자세' in question
+        assert schema['properties']['samePose'] == {'type': 'boolean'}
         seen.append(direction)
         answer = {'sameCharacter': True, 'directionMatches': True,
-                  'weaponSide': 'opposite' if direction == 'n' else 'matches',
+                  'weaponSide': 'matches', 'samePose': direction == 's',
                   'observations': '등이 보입니다.' if direction == 'n' else ''}
         vlm_review.validate_review_answer(answer, schema)
         return answer, 'review-model'
@@ -131,8 +145,8 @@ def test_direction_preparation_checks_and_confirmation(ready, monkeypatch, mutat
         saved = folder / 'review/n-look.json'
         assert read(saved)['expectedWeaponSide'] == 'screen right'
         expected = {
-            f'{STEP}/s.png': ('pass', '같은 캐릭터 · 방향 맞음 · 무기 든 쪽 맞음'),
-            f'{STEP}/n.png': ('warning', '같은 캐릭터 · 방향 맞음 · 무기 든 쪽 반대 · 등이 보입니다.'),
+            f'{STEP}/s.png': ('pass', '같은 캐릭터 · 방향 맞음 · 무기 든 쪽 맞음 · 자세 같음'),
+            f'{STEP}/n.png': ('warning', '같은 캐릭터 · 방향 맞음 · 무기 든 쪽 맞음 · 자세 다름 · 등이 보입니다.'),
         }
         reviewed = status.load(d)[3]['steps'][STEP]
         assert reviewed['state'] == 'needs_review'
@@ -163,3 +177,79 @@ def test_reports_bad_height_palette_outline_and_ground():
     off[5, 8] = (250, 0, 0, 255)
     result = directions.picture_checks(off, base, directions.palette(base), (22, 19, 10))
     assert {c['id'] for c in result if not c['ok']} >= {'height', 'ground', 'palette', 'outlineGaps'}
+
+
+def test_direction_outline_accept_updates_only_that_direction_on_the_same_attempt(ready, monkeypatch):
+    d = ready
+    folder = d / STEP
+    candidate, clean = d / 'candidate.png', d / 'clean.png'
+    img = sprite()
+    img[5, 8] = (232, 203, 135, 255)
+    img[14, 8] = (22, 19, 10, 255)
+    Image.fromarray(img).save(candidate)
+    Image.fromarray(sprite()).save(clean)
+
+    def roundtrip(file, pixels, _colors):
+        Image.fromarray(pixels).save(file, format='PNG')
+        return pixels
+
+    monkeypatch.setattr(directions, 'roundtrip_aseprite', roundtrip)
+    assert directions.run(d, 's', clean) == 0
+    assert directions.run(d, 'n', candidate) == 1
+    step = status.load(d)[3]['steps'][STEP]
+    assert {c['id'] for c in step['checks'] if not c['ok']} == {'n.outline2px', 'n.outlineGaps'}
+    work_hash = status.sha256(folder / 'work/n.png')
+    south_hash = status.sha256(folder / 's.png')
+    patch = folder / 'patches/n/patches.json'
+
+    def cli(*args, ok=True):
+        result = subprocess.run([sys.executable, directions.__file__, str(d), 'n', *args],
+                                text=True, capture_output=True)
+        assert (result.returncode == 0) == ok, result.stderr
+        return result.stdout if ok else result.stderr
+
+    assert '8,5 #e8cb87' in cli('--read', '8,5')
+    assert '상자 x 7–9, y 4–6' in cli('--box', '7', '4', '3', '3')
+    cli('--outline')
+    assert not patch.exists()
+    assert (folder / 'review/n-outline-4x.png').is_file()
+    assert '8,5 #e8cb87' in cli('--read', '8,5')
+
+    # A manual change made after proposing an outline must survive acceptance.
+    manual = {'x': 16, 'y': 10, 'before': '#16130a', 'after': '#e8cb87'}
+    write(patch, {'patches': [manual]})
+    assert '그림이 바뀌었습니다' in cli('--outline-accept', ok=False)
+    assert read(patch)['patches'] == [manual]
+    patch.unlink()
+
+    cli('--outline-accept')
+    assert '8,5 #16130a' in cli('--read', '8,5')
+    assert '8,14 #e8cb87' in cli('--read', '8,14')
+    assert {(p['x'], p['y']) for p in read(patch)['patches']} == {(8, 5), (8, 14)}
+    assert status.load(d)[3]['steps'][STEP]['state'] != 'needs_review'
+    assert directions.run(d) == 0
+    checked = status.load(d)[3]['steps'][STEP]
+    assert checked['attempt'] == step['attempt']
+    assert checked['state'] == 'needs_review'
+    assert status.sha256(folder / 'work/n.png') == work_hash
+    assert status.sha256(folder / 's.png') == south_hash
+    assert np.array_equal(directions.load_rgba(folder / 'n.png'), sprite())
+
+
+def test_approved_base_passes_direction_checks_with_the_same_outline_advice(ready):
+    line = (22, 19, 10)
+    img = sprite()
+    img[8:10, 5:7] = (*line, 255)
+    img[2, 6:8] = img[3, 6] = img[4, 7] = (*line, 255)
+    assert any(stair_double(img, y, x, line) for y, x in np.argwhere(img[..., 3]))
+    assert quality.outline_clumps(img, line) > 0
+    file = ready / '04-touch/base.png'
+    Image.fromarray(img).save(file)
+    base = directions.load_rgba(file)
+    checks = directions.picture_checks(base, base, directions.palette(base), line)
+    assert all(c['ok'] for c in checks), checks
+    assert {c['id'] for c in checks if c['id'].startswith('outline')} == {
+        'outline2px', 'outlineGaps', 'outlineMix', 'outlineClumps',
+    }
+    expected = {c['id']: c for c in quality.touch_checks(base, line, read(ready / 'spec.json'))}
+    assert all(c == expected[c['id']] for c in checks if c['id'] in ('outlineMix', 'outlineClumps'))

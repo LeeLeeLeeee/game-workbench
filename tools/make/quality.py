@@ -308,29 +308,40 @@ def pixel_checks(placed, spec, recovered, skeleton=None):
     return out + [clusters_check(placed, recovered["clusters"]), must_keep_check(placed, spec)] + ([feet] if feet else [])
 
 
-def touch_checks(img, line, spec):
-    """04's warnings. line: the outline colour (touch.py's rule), None without one."""
+def outline_checks(img, line):
+    """04 and 07's advisory checks for outline colour use and 2×2 clusters."""
     inside, total = outline_mix(img, line)
     mix = inside / total if total else 0.0
+    clumps = clump_cells(img, line)
+    count = int(clumps.sum())
+    return [
+        check("outlineMix", mix > OUTLINE_MIX_MAX,
+              f"외곽선 색 {total}칸 중 안쪽 {mix:.0%}" if line is not None else "외곽선 색 규칙 없음"),
+        check("outlineClumps", count > CLUMPS_MAX,
+              f"2×2 외곽선 뭉침 {count}곳" if line is not None else "외곽선 색 규칙 없음",
+              cellCount=count, cells=cells_of(clumps)),
+    ]
+
+
+def touch_checks(img, line, spec):
+    """04's warnings. line: the outline colour (touch.py's rule), None without one."""
+    mix_check, clumps_check = outline_checks(img, line)
     values = value_range(img, line)
-    thin, clumps, strays, near = thin_parts(img), clump_cells(img, line), stray_cells(img, line), near_colours(img)
+    thin, strays, near = thin_parts(img), stray_cells(img, line), near_colours(img)
     k = colour_keys(img)
     # cells of the less used colour of each near pair: where the picture uses the one that could be the other
     rare = np.zeros(k.shape, bool)
     for a, b, _ in near:
         ka, kb = int(a[1:], 16), int(b[1:], 16)
         rare |= k == (ka if (k == ka).sum() <= (k == kb).sum() else kb)
-    clump_count, stray_count = int(clumps.sum()), int(strays.sum())
+    stray_count = int(strays.sum())
     return [
         clusters_check(img),
-        check("outlineMix", mix > OUTLINE_MIX_MAX,
-              f"외곽선 색 {total}칸 중 안쪽 {mix:.0%}" if line is not None else "외곽선 색 규칙 없음"),
+        mix_check,
         check("valueRange", values is not None and values[1] - values[0] < VALUE_SPAN_MIN,
               f"밝기 폭 {values[0]:.2f}–{values[1]:.2f}" if values else "외곽선 밖 칸 없음"),
         check("thinParts", thin > THIN_MAX, f"한 칸 두께로 튀어나온 칸 {thin:.1%}"),
-        check("outlineClumps", clump_count > CLUMPS_MAX,
-              f"2×2 외곽선 뭉침 {clump_count}곳" if line is not None else "외곽선 색 규칙 없음",
-              cellCount=clump_count, cells=cells_of(clumps)),
+        clumps_check,
         check("strayPixels", stray_count > STRAYS_MAX, f"둘레 8칸과 색이 다른 칸 {stray_count}개",
               cellCount=stray_count, cells=cells_of(strays)),
         check("nearColours", bool(near),

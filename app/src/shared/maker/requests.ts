@@ -14,7 +14,7 @@ import { propCanvas } from './prop'
 import type { MapAssets, MapSettings } from './map'
 import { WALL_ROLES, wallSlots } from './wall'
 import { tilesetSampleCanvas } from './tileset'
-import { requestSteps, STEPS, type StepDef, type StepId } from './steps'
+import { requestSteps, STEPS, wantsParts, type StepDef, type StepId } from './steps'
 import { QUARTER_CHARACTER_ELEVATION, quarterCharacterReference, type QuarterCharacterGeometry } from './stickFigure'
 import { isLimblessSkeleton } from './templates'
 
@@ -480,7 +480,10 @@ export function directionPrompt(spec: CharacterSpec, id: DrawDirection): { label
   const prompt = [
     'Draw one full-body pixel-art sprite on a truly transparent background, with clear transparent margin all around. No scene, shadow, text or extra objects.',
     `VIEW: Draw the same character as Image 2 (the approved base sprite), ${facing}. Match its proportions, materials and identity. Match eyes and clothing where visible from this angle.`,
-    'POSE: Image 1 is the turned skeleton. Follow the posture, limb positions and direction marker. Leave out the guide marks, arrow, direction lettering, joint dots, bone lines and tile floor.',
+    wantsParts(spec)
+      ? 'POSE: Image 1 is the turned skeleton. Follow the posture, limb positions and direction marker.'
+      : 'POSE: Copy the pose from Image 2 (the approved base sprite), including its stance and limb positions. Use Image 1 only for the facing direction.',
+    'Leave out the guide marks, arrow, direction lettering, joint dots, bone lines and tile floor.',
     ...(style ? [style] : []),
     ...weapon,
     ...(spec.criteria.outline === 'darkest' ? ['Use a continuous, one-pixel darkest outer outline with clean pixel clusters.'] : []),

@@ -458,6 +458,14 @@ def outline_tidy(img, line, protected):
     return img, done
 
 
+def outline_pixel_checks(img, line):
+    doubles, gaps = (len(inner_doubles(img, line)), len(outline_gaps(img, line))) if line is not None else (0, 0)
+    return [
+        {"id": "outline2px", "ok": doubles == 0, "detail": f"2px 외곽선 {doubles}곳"},
+        {"id": "outlineGaps", "ok": gaps == 0, "detail": f"외곽선 빠진 곳 {gaps}칸"},
+    ]
+
+
 def outline_measure(img, line):
     op = img[..., 3] > 0
     rows = np.nonzero(op.any(1))[0]
@@ -643,12 +651,12 @@ def run(d, others=(), reflect_attempt=None):
     if kind in quality.QUALITY_KINDS:
         quality_sheets(saved, out / "review")
     bad, dots = off_palette(saved, colors), len(floating_dots(saved))
-    doubles, gaps = (len(inner_doubles(saved, line)), len(outline_gaps(saved, line))) if line else (0, 0)
+    doubles_check, gaps_check = outline_pixel_checks(saved, line)
     checks = [
         {"id": "palette", "ok": bad == 0, "detail": f"팔레트 밖 색 {bad}개"},
-        {"id": "outline2px", "ok": doubles == 0, "detail": f"2px 외곽선 {doubles}곳"},
+        doubles_check,
         {"id": "orphans", "ok": dots == 0, "detail": f"외톨이 점 {dots}개"},
-        {"id": "outlineGaps", "ok": gaps == 0, "detail": f"외곽선 빠진 곳 {gaps}칸"},
+        gaps_check,
         {"id": "patches", "ok": True,
          "detail": f"고친 칸 {patch_count(patches)}개" + (f" (이번에 Aseprite에서 {len(edited)}개)" if edited else "")},
         {"id": "hints", "ok": True, "detail": f"살펴볼 곳 {len(found)}곳 (04-touch/hints.json)"},

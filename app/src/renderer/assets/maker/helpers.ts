@@ -137,6 +137,8 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   recompose: '합친 그림 = 기준 그림',
   hidden: '가려진 곳',
   height: '키',
+  canvas: '캔버스와 여백',
+  ground: '발 줄',
   fits: '크기와 여백',
   grip: '잡는 점',
   anchor: '바닥 기준점',
@@ -309,12 +311,14 @@ export function issueGroups(issues: readonly CheckIssue[]): IssueGroup[] {
 
 /** A short summary stays beside the result; raw check details live behind 자세히. */
 export function checkSummary(checks: readonly StepCheck[], kind?: ReadyAssetKind): string | null {
-  const automatic = checks.filter((c) => c.id !== 'review')
+  const automatic = checks.filter(({ id, detail }) =>
+    id !== 'review' && !(id === 'directionLook' && detail === '다른 모델 검사 안 함'))
   if (automatic.length === 0) return null
   const failed = automatic.filter((c) => !c.ok || c.severity === 'warning')
   if (failed.length === 0) return `자동 검사 ${automatic.length}개 모두 통과`
   const labels = [...new Set(failed.map(({ id }) => {
     if (/^(held|raised|swing_[ab])\.outline(Gaps|Clumps)$/.test(id)) return '외곽선'
+    if (/^(e|s|n|ne)\.outline(2px|Gaps|Mix|Clumps|Thickness|Stairs)$/.test(id)) return '외곽선'
     return Object.hasOwn(CHECK_LABELS, id) ? checkLabel(id, kind) : '기타 검사'
   }))]
   if (failed.every((c) => c.ok)) return `자동 검사 ${automatic.length}개 중 주의: ${labels.join(', ')}`

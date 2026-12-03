@@ -145,6 +145,20 @@ describe('main result messages', () => {
     ], 'item')).toBe('자동 검사 3개 중 2개 안 맞음: 외곽선')
   })
 
+  it('summarizes direction outlines and skips model checks that have not run', () => {
+    const skipped = { id: 'directionLook', ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' } as const
+    expect(checkSummary([skipped])).toBeNull()
+    expect(checkSummary([
+      { id: 'n.outline2px', ok: false, detail: '' },
+      { id: 's.outlineGaps', ok: false, detail: '' },
+      skipped,
+    ])).toBe('자동 검사 2개 중 2개 안 맞음: 외곽선')
+    expect(checkSummary([
+      { id: 'ne.outlineClumps', ok: true, severity: 'warning', detail: '' },
+      skipped,
+    ])).toBe('자동 검사 1개 중 주의: 외곽선')
+  })
+
   it('uses user stages and hides protocol paths in relayed messages', () => {
     const shown = userMessage('04-touch/base.png: 04 손질 확인. 01을 다시 합니다. 06-parts')
     expect(shown).toBe('결과 파일: 픽셀 그림 확인. 디자인을 다시 합니다. 부위')

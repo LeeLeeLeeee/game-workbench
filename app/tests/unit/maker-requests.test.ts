@@ -107,6 +107,11 @@ describe('buildRequests', () => {
       prompt: expect.stringContaining('Image 2 (the approved base sprite)') })
     expect(directionPrompt(topDown, 'n').prompt).toContain('guide marks, arrow, direction lettering')
     expect(directionPrompt(topDown, 's').weaponSide).toBe('screen left')
+    expect(directionPrompt({ ...topDown, parts: true }, 'n').prompt).toContain('Follow the posture, limb positions')
+    const pictureOnly = directionPrompt({ ...topDown, parts: false }, 'n').prompt
+    expect(pictureOnly).toContain('Copy the pose from Image 2')
+    expect(pictureOnly).toContain('Use Image 1 only for the facing direction')
+    expect(pictureOnly).not.toContain('Follow the posture, limb positions')
   })
 
   it.each<[string, SpecStart]>([

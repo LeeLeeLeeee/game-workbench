@@ -1,5 +1,6 @@
 """07-directions: fit candidates to the confirmed sprite and prepare them for review in the app."""
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -8,15 +9,20 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import quality
 import status
-from clean import inner_doubles, stair_double
+from clean import inner_doubles
 from aseprite_io import AsepriteError
 from kinds.finalize import roundtrip_aseprite
-from pixel import ALPHA, darkest, detect_grid, fits, load_rgba, off_palette, place, resize_character, to_palette
-from touch import apply_patches, edits, outline_measure, sheet
+from pixel import ALPHA, darkest, detect_grid, fits, load_rgba, off_palette, outline_gaps, place, resize_character, to_palette
+from touch import (LIGHT, OUTLINE_FILE, apply_patches, cell_coordinates, edits, format_cells,
+                   outline_measure, outline_pixel_checks, outline_protected, outline_tidy, sheet)
 
 STEP = status.DIRECTION_STEP
 LOOK_CHECK = "directionLook"
+SKELETON_POSE = "POSE: Image 1 is the turned skeleton. Follow the posture, limb positions and direction marker."
+BASE_POSE = ("POSE: Copy the pose from Image 2 (the approved base sprite), including its stance and limb positions. "
+             "Use Image 1 only for the facing direction.")
 WEAPON_SIDE = {
     "matches": "무기 든 쪽 맞음",
     "opposite": "무기 든 쪽 반대",
@@ -75,15 +81,7 @@ def picture_checks(img, base, colors, line):
         {"id": "alpha", "ok": bool(np.isin(img[..., 3], (0, 255)).all()), "detail": "칸의 알파는 0 또는 255"},
     ]
     if line is not None:
-        outline = outline_measure(img, line)
-        doubles = len(inner_doubles(img, line))
-        stairs = sum(stair_double(img, y, x, line) for y, x in np.argwhere(img[..., 3]))
-        checks += [
-            {"id": "outlineThickness", "ok": doubles == 0, "detail": f"두꺼운 외곽선 {doubles}칸"},
-            {"id": "outlineStairs", "ok": stairs == 0, "detail": f"겹친 계단 {stairs}곳"},
-            {"id": "outlineGaps", "ok": outline["outlineGaps"] == 0, "detail": f"외곽선 빠짐 {outline['outlineGaps']}칸"},
-            {"id": "outlineClumps", "ok": outline["outlineClumps"] == 0, "detail": f"2×2 외곽선 {outline['outlineClumps']}곳"},
-        ]
+        checks += outline_pixel_checks(img, line) + quality.outline_checks(img, line)
     return checks
 
 
@@ -93,19 +91,22 @@ def read_templates(d, spec, base_path):
     colors = palette(base)
     templates = json.loads((d / "requests/directions.json").read_text(encoding="utf-8"))
     prepared = {}
+    compare_pose = spec.get("parts") is False
     for direction in status.direction_ids(spec):
         ref = f"{STEP}/ref-{direction}.png"
         if not (d / ref).is_file():
             raise ValueError(f"방향 참고 그림이 없습니다. 앱에서 요청을 다시 저장하세요. {ref}")
         entry = templates[direction]
+        # Requests saved before picture-only characters got their own pose instruction can still be prepared.
+        instruction = entry["prompt"].replace(SKELETON_POSE, BASE_POSE) if compare_pose else entry["prompt"]
         prompt = "\n".join([
-            entry["prompt"],
+            instruction,
             f"Author on the approved sprite's {base.shape[1]}×{base.shape[0]} logical pixel grid. "
             f"The figure should be {bottom - top} pixels tall and its lowest pixel on row {bottom - 1} (zero-indexed). "
             "Use flat square pixels at an integer nearest-neighbor magnification.",
             "Use only the colors actually present in the approved sprite: " + ", ".join(colors) + ".",
         ])
-        prepared[direction] = {**entry, "prompt": prompt, "references": [ref, base_path]}
+        prepared[direction] = {**entry, "prompt": prompt, "references": [ref, base_path], "comparePose": compare_pose}
     return base, colors, prepared
 
 
@@ -127,12 +128,17 @@ def look_check(d, direction, template):
         return row
     if side and (not isinstance(weapon, str) or weapon not in WEAPON_SIDE):
         return row
+    pose = answer.get("samePose")
+    if template["comparePose"] and not isinstance(pose, bool):
+        return row
     details = ["같은 캐릭터" if same else "다른 캐릭터", "방향 맞음" if matches else "방향 다름"]
     if side:
         details.append(WEAPON_SIDE[weapon])
+    if template["comparePose"]:
+        details.append("자세 같음" if pose else "자세 다름")
     if notes.strip():
         details.append(notes.strip())
-    fine = same and matches and (not side or weapon == "matches")
+    fine = same and matches and (not side or weapon == "matches") and (not template["comparePose"] or pose)
     return {**row, "severity": "pass" if fine else "warning", "detail": " · ".join(details)}
 
 
@@ -170,6 +176,9 @@ def look(d, templates, by, checked):
             fields["weaponSide"] = {"type": "string", "enum": list(WEAPON_SIDE)}
             prompt += (f" 무기가 보이면 쥔 손은 {side}여야 합니다. 무기를 쥔 쪽이 맞는지, 반대인지, "
                        "몸에 가려져 보이지 않는지, 그림만으로 판단하기 어려운지 답하세요.")
+        if template["comparePose"]:
+            fields["samePose"] = {"type": "boolean"}
+            prompt += " 보는 각도가 달라지는 점을 고려해, 서 있는 모양과 팔다리 자세가 기준 그림과 같은 자세인지 답하세요."
         schema = {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
         stem = folder / f"{direction}-look"
         schema_file = stem.with_name(stem.name + "-schema.json")
@@ -187,22 +196,83 @@ def look(d, templates, by, checked):
         print(direction, json.dumps(answer, ensure_ascii=False))
 
 
+def working_picture(folder, direction):
+    path = folder / "work" / f"{direction}.png"
+    if not path.is_file():
+        raise ValueError(f"{direction}: 먼저 --from으로 후보를 맞춥니다.")
+    img = load_rgba(path)
+    patch = folder / "patches" / direction / "patches.json"
+    patches = json.loads(patch.read_text(encoding="utf-8"))["patches"] if patch.is_file() else []
+    try:
+        return apply_patches(img, patches), patches
+    except SystemExit as error:
+        raise ValueError(f"{direction}: {error}") from error
+
+
+def outline_proposal(img, line, spec):
+    protected = outline_protected(img, spec)
+    after, done = outline_tidy(img, line, protected)
+    reasons = {(y, x): reason for y, x, reason in done}
+    for y, x in outline_gaps(after, line):
+        if tuple(after[y, x, :3]) not in protected:
+            after[y, x] = (*line, 255)
+            reasons[y, x] = "밝은 가장자리 칸을 외곽선 색으로"
+    for _ in range(3):
+        doubles = [(y, x, fill) for y, x, fill in inner_doubles(after, line)
+                   if line not in protected and fill not in protected]
+        if not doubles:
+            break
+        for y, x, fill in doubles:
+            after[y, x] = (*fill, 255)
+            reasons[y, x] = "두꺼운 외곽선의 안쪽 칸을 몸 색으로"
+    return after, [{**p, "reason": reasons[p["y"], p["x"]]} for p in edits(after, img)]
+
+
+def direction_outline(d, direction, line, spec, accept):
+    if line is None:
+        raise ValueError("외곽선 자동 다듬기는 '외곽선 1px'(가장 어두운 색)에서만 씁니다.")
+    folder = d / STEP
+    now, patches = working_picture(folder, direction)
+    patch_dir = folder / "patches" / direction
+    candidate = patch_dir / OUTLINE_FILE
+    image_hash = hashlib.sha256(now.tobytes()).hexdigest()
+    if accept:
+        if not candidate.is_file():
+            raise ValueError("먼저 --outline으로 후보를 만듭니다.")
+        proposed = json.loads(candidate.read_text(encoding="utf-8"))
+        take = proposed["patches"]
+        if proposed["imageSha256"] != image_hash:
+            raise ValueError("그림이 바뀌었습니다. --outline을 다시 돌립니다.")
+        if take:
+            # A review of the old pixels must not be confirmed between acceptance and --check.
+            status.start(d, STEP)
+            status.write_json_atomic(patch_dir / "patches.json", {"patches": patches + take})
+        candidate.unlink()
+        return {"added": len(take)}
+
+    after, changes = outline_proposal(now, line, spec)
+    marks = after.copy()
+    for p in changes:
+        marks[p["y"], p["x"]] = (255, 0, 200, 255)
+    review = f"{STEP}/review/{direction}-outline-4x.png"
+    sheet([now, after, marks], 4, LIGHT).save(d / review)
+
+    def measures(img):
+        return {**outline_measure(img, line), "outline2px": len(inner_doubles(img, line))}
+
+    result = {"before": measures(now), "after": measures(after), "review": review, "candidates": len(changes)}
+    patch_dir.mkdir(parents=True, exist_ok=True)
+    status.write_json_atomic(candidate, {**result, "imageSha256": image_hash, "patches": changes})
+    return result
+
+
 def check_all(d, base, colors, templates, line):
     folder = d / STEP
     missing = [direction for direction in templates if not (folder / "work" / f"{direction}.png").is_file()]
     if missing:
         print("후보가 필요한 방향: " + ", ".join(missing))
         return 0
-    frames = {}
-    for direction in templates:
-        img = load_rgba(folder / "work" / f"{direction}.png")
-        patch = folder / "patches" / direction / "patches.json"
-        if patch.is_file():
-            try:
-                img = apply_patches(img, json.loads(patch.read_text(encoding="utf-8"))["patches"])
-            except SystemExit as error:
-                raise ValueError(f"{direction}: {error}") from error
-        frames[direction] = img
+    frames = {direction: working_picture(folder, direction)[0] for direction in templates}
 
     status.start(d, STEP)
     checks, outputs = [], []
@@ -236,7 +306,8 @@ def check_all(d, base, colors, templates, line):
     return 0 if ok else 1
 
 
-def run(d, direction=None, source=None, *, prepare=False, review_by=None):
+def run(d, direction=None, source=None, *, prepare=False, review_by=None,
+        cells=(), box=None, outline=False, outline_accept=False):
     d = d.resolve()
     queue = status.prepare(d)
     _, spec, _, progress, decisions = status.load(d)
@@ -262,9 +333,16 @@ def run(d, direction=None, source=None, *, prepare=False, review_by=None):
         look(d, templates, review_by, record)
         return 0
     line = darkest(colors) if spec["criteria"]["outline"] == "darkest" else None
+    if direction is not None and direction not in templates:
+        raise ValueError("이번 요청에서 그리는 방향: " + ", ".join(templates))
+    if outline or outline_accept:
+        print(json.dumps(direction_outline(d, direction, line, spec, outline_accept), ensure_ascii=False, indent=1))
+        return 0
+    if cells or box:
+        img, _ = working_picture(folder, direction)
+        print("\n".join(format_cells(direction, img, cells, box)))
+        return 0
     if source is not None:
-        if direction not in templates:
-            raise ValueError("이번 요청에서 그리는 방향: " + ", ".join(templates))
         img = normalize(load_rgba(source), base, colors, line)
         work = folder / "work"
         work.mkdir(exist_ok=True)
@@ -281,10 +359,16 @@ if __name__ == "__main__":
     mode.add_argument("--from", dest="source", type=Path)
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--look", choices=("codex", "claude"))
+    mode.add_argument("--read", nargs="+", metavar="X,Y", help="해당 방향의 현재 칸 색")
+    mode.add_argument("--box", nargs=4, type=int, metavar=("X", "Y", "W", "H"), help="해당 방향의 현재 색 격자")
+    mode.add_argument("--outline", action="store_true", help="해당 방향의 외곽선 손질 후보")
+    mode.add_argument("--outline-accept", action="store_true", help="해당 방향의 외곽선 후보 적용")
     args = parser.parse_args()
-    if (args.source is None) != (args.direction is None):
-        parser.error("--from <후보>와 <방향>을 함께 적으세요.")
+    if bool(args.direction) != bool(args.source or args.read or args.box or args.outline or args.outline_accept):
+        parser.error("<방향>은 --from, --read, --box, --outline, --outline-accept 중 하나와 함께 적으세요.")
     try:
-        sys.exit(run(args.asset, args.direction, args.source, prepare=args.prepare, review_by=args.look))
+        cells = [cell_coordinates(value) for value in args.read or ()]
+        sys.exit(run(args.asset, args.direction, args.source, prepare=args.prepare, review_by=args.look,
+                     cells=cells, box=args.box, outline=args.outline, outline_accept=args.outline_accept))
     except (status.Stop, IndexError, KeyError, TypeError, OSError, ValueError, subprocess.TimeoutExpired) as error:
         sys.exit(str(error))
