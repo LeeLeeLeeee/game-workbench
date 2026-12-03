@@ -43,3 +43,26 @@ describe('animation activity', () => {
     }))).toEqual([{ activity, log: `도구 사용: partrig/${tool}` }])
   })
 })
+
+describe('tool preparation and maker activity', () => {
+  it.each([
+    ['ToolSearch', {}, '도구 준비하는 중', '도구 사용: ToolSearch'],
+    ['Skill', { skill: 'clear-writing' }, '글 다듬는 중', '스킬 실행: clear-writing'],
+    ['Skill', { skill: 'imagegen' }, '지침 확인하는 중', '스킬 실행: imagegen']
+  ])('shows a short activity for %s and keeps the detailed log', (name, input, activity, log) => {
+    const read = createLineReader('claude')
+    const event = { type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } }
+    expect(read(JSON.stringify(event))).toEqual([{ activity, log }])
+  })
+
+  it.each([
+    ['python3 tools/make/human_check.py /tmp/asset', '사람이 볼 것 정리하는 중'],
+    ['tools/agent/run python3 tools/make/human_check.py /tmp/asset', '사람이 볼 것 정리하는 중'],
+    ['python3 tools/make/status.py prepare /tmp/asset', '단계 확인'],
+    ['tools/make/gen.sh /tmp/asset design-v1', '그림 AI에 요청하는 중']
+  ])('shows the activity for %s and logs the command', (command, activity) => {
+    const read = createLineReader('codex')
+    const event = { type: 'item.started', item: { type: 'command_execution', command: `/bin/zsh -lc '${command}'` } }
+    expect(read(JSON.stringify(event))).toEqual([{ activity, log: `명령 실행: ${command}` }])
+  })
+})

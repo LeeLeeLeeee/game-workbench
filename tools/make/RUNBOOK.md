@@ -49,6 +49,8 @@ python3 tools/make/aseprite_io.py check D
 
 ## 3. 단계 공통
 
+작업 중 사용자에게 보이는 짧은 글은 한국어로 씁니다.
+
 실행할 단계와 순서는 `requests/manifest.json`이 정합니다. 매니페스트에 없는 단계는 하지 않습니다.
 
 - 캐릭터: 01-design → 02-pixel → 03-clean → 04-touch. **부위로 움직일 캐릭터**(`spec.json`의 `parts`가 true, 또는 이 필드가 없는 옛 요청)만 이어서 05-joints → 06-parts가 있습니다. 방향 세트를 켠 캐릭터는 기준 그림을 확정한 뒤 [07 방향 그림](steps/07-directions.md)을 진행합니다.

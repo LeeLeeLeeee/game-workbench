@@ -102,9 +102,10 @@ function commandEvent(raw: string): LineEvent {
   if (clip === 'heartbeat') return { log }
   const clipActivity = clip && clipActivities.get(clip)
   if (clipActivity) return { activity: clipActivity, log }
-  const tool = /^tools\/agent\/run\s+(?:(?:\S*\/)?(?:python3?|bash|sh)\s+)?tools\/(?:make|animate)\/([\w.-]+)(?=\s|$)/.exec(command)
+  const tool = /^(?:tools\/agent\/run\s+)?(?:(?:\S*\/)?(?:python3?|bash|sh)\s+)?tools\/(?:make|animate)\/([\w.-]+)(?=\s|$)/.exec(command)
   let activity = '명령 실행 중'
-  if (tool && /(?:^|\s)--look(?=\s|=|$)/.test(command)) activity = '다른 모델에게 그림 보이는 중'
+  if (tool?.[1] === 'human_check.py') activity = '사람이 볼 것 정리하는 중'
+  else if (tool && /(?:^|\s)--look(?=\s|=|$)/.test(command)) activity = '다른 모델에게 그림 보이는 중'
   else if (tool && /(?:^|\s)--outline(?=\s|=|$)/.test(command)) activity = '외곽선 다듬는 중'
   else if (tool?.[1] === 'gen.sh') activity = '그림 AI에 요청하는 중'
   else if (tool?.[1] === 'pixel.py') activity = '그림을 칸에 맞추는 중'
@@ -254,6 +255,11 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
         tools.set(text(block.id), deniedTool(name, input))
         if (name === 'Bash') return [commandEvent(text(input.command))]
         const log = claudeTool(name, input)
+        if (name === 'ToolSearch') return [{ activity: '도구 준비하는 중', log }]
+        if (name === 'Skill') {
+          const skill = text(input.skill) || text(input.command)
+          return [{ activity: skill === 'clear-writing' ? '글 다듬는 중' : '지침 확인하는 중', log }]
+        }
         if (['Read', 'Glob', 'Grep'].includes(name)) return [{ activity: '자료 읽는 중', log }]
         if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(name)) return [{ activity: '파일을 수정하는 중', log }]
         const partrigPrefix = 'mcp__partrig__'
