@@ -637,18 +637,20 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       draft={poseEdit ?? job.poseDraft ?? null} initialPoses={job.initialPoses} onDraft={setPoseEdit} onClose={() => setEditingPose(null)} />}
     {poseChanged && <p className="caption" role="status">고정 자세 변경을 다시 요청에 담습니다.</p>}
     {pathTimesConflict && <p className="caption" role="status">컷 시간이 바뀌었습니다. 경로 대응을 다시 확인해 주세요.</p>}
-    <div className="review-redo-actions"><Button keycapAfter="R" disabled={busy || !!pathTimesConflict || (!retryTool && !reason.trim() && !hasAttachment)} onClick={() => retry()}>
+  </div>
+  const redoActions = <div className="review-redo-actions">
+    <Button keycapAfter="R" disabled={busy || !!pathTimesConflict || (!retryTool && !reason.trim() && !hasAttachment)} onClick={() => retry()}>
       {retryTool && !reason.trim() ? '현재 작업으로 재시도' : '다시 요청'}
     </Button>
-      {marked.length > 0 && <Button disabled={!canMark || missingMarks.length > 0 || markedPathTimesConflict} onClick={() => {
-        const times = timeChanges.filter(({ frame }) => selected.includes(frame))
-        const note = timingAttached && times.length
-          ? `프레임 시간 조정: ${times.map(({ frame, time }) => `${frame}번 ${time}ms`).join(', ')}` : ''
-        const markedReason = [manualReason.trimEnd(), note].filter(Boolean).join('\n')
-        retry(withHumanCheckReason(markedReason, oddChecks, 4000), selected, marked)
-      }}>표시대로 다시 요청</Button>}
-    </div>
+    {marked.length > 0 && <Button disabled={!canMark || missingMarks.length > 0 || markedPathTimesConflict} onClick={() => {
+      const times = timeChanges.filter(({ frame }) => selected.includes(frame))
+      const note = timingAttached && times.length
+        ? `프레임 시간 조정: ${times.map(({ frame, time }) => `${frame}번 ${time}ms`).join(', ')}` : ''
+      const markedReason = [manualReason.trimEnd(), note].filter(Boolean).join('\n')
+      retry(withHumanCheckReason(markedReason, oddChecks, 4000), selected, marked)
+    }}>표시대로 다시 요청</Button>}
   </div>
+  const canRedo = job.state !== 'published' && !job.superseded
   return <><AnimationReview gameId={gameId} job={job} handoff={handoff} rootLabel={decision.rootLabel}
     emptyStage={conflict && <ScopeBaseline gameId={gameId} asset={asset} id={job.spec.id} frames={conflict.affectedFrames} />}
     humanCheck={humanCheck && <AnimationHumanCheck review={humanCheck} choices={checkChoices}
@@ -689,12 +691,13 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       {job.state === 'review' && job.spec.targetFrames && <p className="caption">{revisionSummary(job, job.spec.targetFrames)}</p>}
       {job.stale && job.sheet && <p className="animation-error">{job.message}</p>}
     </>}
-    foot={job.state !== 'published' && !job.superseded ? <section aria-label="다시 요청">
+    redo={canRedo ? <section aria-label="다시 요청">
       {job.state === 'review' ? <details key={job.spec.id} ref={redoDetails} className="review-fold">
         <summary>고칠 점 적기</summary>
         {redoFields}
       </details> : redoFields}
-    </section> : undefined} />
+    </section> : undefined}
+    foot={canRedo ? redoActions : undefined} />
     {markupDialog && reviewedSheet && <AnimationMarkupDialog gameId={gameId} asset={asset} id={job.spec.id} sheet={reviewedSheet}
       {...markupDialog} onClose={() => setMarkupDialog(null)} onSaved={hasMarks => {
         if (hasMarks && selection[markupDialog.frame] === false) {
@@ -747,8 +750,8 @@ function ScopeBaseline({ gameId, asset, id, frames }: { gameId: string; asset: s
  * 할 일 › 애니메이션 확인 (Todo-Anim.dc.html): the clip on the stage with its frames, play and position in the 읽는 줄, and
  * what is left (남은 문제, the picked frame's 기준 그림과 다른 점, checks, the agent's notes) in the side panel.
  */
-function AnimationReview({ gameId, job, head, notes, notice, foot, handoff, rootLabel, reference, frames, emptyStage, humanCheck }: {
-  gameId: string; job: AnimationView; head: ReactNode; notes: ReactNode; notice?: ReactNode; foot: ReactNode; handoff: ReactNode
+function AnimationReview({ gameId, job, head, notes, notice, redo, foot, handoff, rootLabel, reference, frames, emptyStage, humanCheck }: {
+  gameId: string; job: AnimationView; head: ReactNode; notes: ReactNode; notice?: ReactNode; redo?: ReactNode; foot: ReactNode; handoff: ReactNode
   rootLabel?: string; reference: ReactNode; frames: FrameControls; emptyStage?: ReactNode; humanCheck?: ReactNode
 }) {
   const side = <div className="review-side animation-side">
@@ -771,6 +774,7 @@ function AnimationReview({ gameId, job, head, notes, notice, foot, handoff, root
     {handoff && job.state !== 'published' && !job.stale && (job.sheet ? <details className="review-fold"><summary>에이전트에게 준 지시</summary>{handoff}</details> : handoff)}
     {job.review && <details className="review-fold animation-review-notes"><summary>에이전트가 확인한 점 · 남은 한계</summary><p>{job.review}</p></details>}
     {humanCheck}
+    {redo}
   </div>
   if (!job.sheet) {
     return <ReviewLayout rootLabel={rootLabel} head={head} stage={emptyStage || <div className="mk-empty"><p className={job.stale ? 'animation-error' : 'secondary'}>{job.message}</p></div>} read={null} side={side} notice={notice} foot={foot} />
