@@ -411,11 +411,11 @@ test.describe('쿼터뷰 방 배치 낙서', () => {
     }
   })
 
-  test('128×128에서 맞춤과 스크롤 끝을 확인하고 01에서 보기를 바꿔도 획을 유지한다', async () => {
+  test('128×128 확대 미리보기가 커서 칸을 따라가고 01에서 보기를 바꿔도 획을 유지한다', async () => {
     const { app, dir, read, close } = await openDoodleGame(false, 'quarter')
     try {
       const page = await app.firstWindow()
-      const { form, drawing } = await openQuarterDrawing(page, 128, 128)
+      const { form, drawing, preview } = await openQuarterDrawing(page, 128, 128)
       const viewport = form.locator('.room-doodle-viewport')
       const overflow = () => viewport.evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight])
       await expect.poll(overflow).toEqual([0, 0])
@@ -430,6 +430,24 @@ test.describe('쿼터뷰 방 배치 낙서', () => {
       expect(Math.min(...scrolled)).toBeGreaterThan(0)
       const last = await cellCenter(drawing, 128, 128, 127, 127)
       await page.mouse.click(last.x, last.y)
+      const highlight = preview.locator('.room-doodle-projection-highlight')
+      await expect(highlight).toHaveAttribute('data-cell', '127,127')
+      const previewViewport = form.locator('.room-doodle-projection-viewport')
+      const focused = (await highlight.boundingBox())!
+      expect(focused.width).toBeGreaterThanOrEqual(12)
+      await expect.poll(() => previewViewport.evaluate((el) => {
+        const { x, y } = el.getBoundingClientRect()
+        const active = el.querySelector('.room-doodle-projection-highlight')!.getBoundingClientRect()
+        return Math.abs(active.x + active.width / 2 - (x + el.clientWidth / 2)) <= 1 &&
+          active.bottom <= y + el.clientHeight + 1
+      })).toBe(true)
+      await previewViewport.scrollIntoViewIfNeeded()
+      const diamond = (await preview.boundingBox())!
+      await page.mouse.move(diamond.x + diamond.width / 2, diamond.y + diamond.height * 253 / 256)
+      await expect(highlight).toHaveAttribute('data-cell', '126,126')
+      expect(await previewViewport.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+      await form.getByRole('button', { name: '맞춤', exact: true }).click()
+      await expect.poll(async () => (await preview.boundingBox())!.width).toBeLessThan(512)
       const previewBytes = await requestPreview(page, form)
       await form.getByRole('button', { name: '만들기 시작', exact: true }).click()
       await expect.poll(() => existsSync(join(dir, 'requests/manifest.json'))).toBe(true)
@@ -457,6 +475,8 @@ test.describe('쿼터뷰 방 배치 낙서', () => {
       const bounds = (await retryPreview.boundingBox())!
       expect(bounds.width / bounds.height).toBeCloseTo(2, 1)
       await retryPreview.click({ position: { x: bounds.width / 2, y: bounds.height / 2 } })
+      await panel.getByRole('button', { name: '확대', exact: true }).click()
+      await expect.poll(async () => (await retryPreview.boundingBox())!.width).toBeGreaterThan(bounds.width)
       await edit.click()
       await expect(retryDrawing).toBeVisible()
       await panel.getByRole('button', { name: '한 획 되돌리기', exact: true }).click()

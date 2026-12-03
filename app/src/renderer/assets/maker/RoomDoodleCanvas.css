@@ -76,7 +76,8 @@
   overflow-wrap: anywhere;
 }
 
-.room-doodle-viewport {
+.room-doodle-viewport,
+.room-doodle-projection-viewport {
   max-width: 100%;
   max-height: min(50vh, 400px);
   min-width: 0;

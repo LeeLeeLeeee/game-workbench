@@ -349,7 +349,12 @@ export function previewSummary(preview: CandidatePreview | null): { line: string
     ...(preview.height === null ? [] : [`키 ${preview.height}px${preview.targetHeight === null ? '' : `(목표 ${preview.targetHeight}px)`}`]),
     preview.fits ? '정한 크기에 들어감' : '정한 크기에 안 들어감'
   ]
-  return { line: parts.join(' · '), problems: preview.problems }
+  // Candidate reports also serve the production CLI. Adapt its hint at the display boundary.
+  const problems = preview.problems.map((problem) => problem
+    .replace('마름모를 채워 디자인을 다시 요청하거나 --box X Y W H로 원본의 마름모 영역을 지정하세요.',
+      '바닥 마름모가 잘리지 않고 빈 곳 없이 보이도록 다시 요청하세요.')
+    .replace('컨셉에 맵 영역이 없습니다.', '후보 그림에서 맵 바닥을 찾지 못했습니다.'))
+  return { line: parts.join(' · '), problems }
 }
 
 /**

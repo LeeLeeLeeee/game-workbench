@@ -113,7 +113,10 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
     status.steps['01-design'].candidates.push('01-design/c.png', '01-design/d.png')
     if (options.rejectedDesign) {
       status.steps['01-design'].candidates = []
-      write(join(dir, '01-design/b.preview.json'), JSON.stringify({ ...preview, ok: false, fits: false }))
+      write(join(dir, '01-design/b.preview.json'), JSON.stringify({
+        ...preview, ok: false, fits: false,
+        problems: ['컨셉에 맵 영역이 없습니다. 마름모를 채워 디자인을 다시 요청하거나 --box X Y W H로 원본의 마름모 영역을 지정하세요.']
+      }))
     }
   }
   if (step !== '01-design') {
@@ -488,6 +491,8 @@ test('quarter 01 explains the missing edge even when the only picture failed its
   await expect(failed.getByText(BOUNDARY_PROBLEM, { exact: true })).toBeVisible({ timeout: 3_000 })
   await expect(failed.getByRole('img')).toBeVisible()
   await expect(failed.locator('.mk-room-doodle-overlay')).toHaveCount(0)
+  await expect(page.getByText('후보 그림에서 맵 바닥을 찾지 못했습니다. 바닥 마름모가 잘리지 않고 빈 곳 없이 보이도록 다시 요청하세요.', { exact: true })).toBeVisible()
+  await expect(page.getByText('--box X Y W H', { exact: false })).toHaveCount(0)
 })
 
 test('quarter 02 paints and undoes logical cells with highlights on the same rounded diamonds as the terrain', async () => {
