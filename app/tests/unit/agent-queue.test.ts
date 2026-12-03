@@ -104,9 +104,14 @@ describe('automatic runs over the limit wait in line', () => {
 
   it('멈추기 on a waiting target takes it out of line; 자동 이어서 실행 turned off drops the line', async () => {
     for (let n = 0; n < AUTO_RUN_LIMIT + 2; n++) await continueAgent(target(n))
+    const otherGame = { ...target(AUTO_RUN_LIMIT + 1), gameId: 'other' }
+    await continueAgent(otherGame)
+    h.emitted = []
     expect(await h.handles.get('agentRunStop')?.(target(AUTO_RUN_LIMIT))).toEqual({ ok: true })
     expect(queuedOf(target(AUTO_RUN_LIMIT))).toBeNull()
     expect(queuedOf(target(AUTO_RUN_LIMIT + 1))).toBe(0)
+    expect(queuedOf(otherGame)).toBe(1)
+    expect(h.emitted).toContainEqual({ gameId: 'other', scope: 'maker' })
     h.settings = { ...h.settings, autoContinue: false }
     end(target(0))
     await settle()

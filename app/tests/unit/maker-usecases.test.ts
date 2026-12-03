@@ -640,6 +640,16 @@ describe('getMake / makeThumb', () => {
     }
   })
 
+  it('shows the clean picture during touch-up', () => {
+    sent('gate1', 1)
+    const status = mem.statuses.get(CHAR)!
+    Object.assign(status.steps['04-touch']!, { state: 'running', outputs: [] })
+    mem.files.set(`${CHAR}/03-clean/clean.png`, 'png')
+    expect(getMake(mem.store, CHAR, AT)?.workingStage?.picture).toEqual({
+      file: '03-clean/clean.png', caption: '진행 중 · 손질 전'
+    })
+  })
+
   it('shows the newly confirmed picture at a following stage even if the following stage has an archive', () => {
     sent('gate2', 5)
     const status = mem.statuses.get(CHAR)!

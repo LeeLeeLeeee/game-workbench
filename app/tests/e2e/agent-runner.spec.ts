@@ -157,7 +157,12 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   const state = handoff().getByRole('status', { name: '에이전트 실행 상태' })
   await expect(state).toContainText('Claude Code 작업 중')
   await expect(state).toContainText('단계 확인')
-  await expect(state).toContainText('1분 미만')
+  await expect(state).toContainText('디자인 · 1분 미만')
+  const note = page.locator('.mk-working-note')
+  await expect(note).toContainText('다른 에셋을 작업해도 됩니다.')
+  await note.getByRole('button', { name: '알림 켜기' }).click()
+  await expect(note).toContainText('끝나면 할 일에 올라오고 알림이 뜹니다.')
+  await expect(note.getByRole('button', { name: '알림 켜기' })).toBeHidden()
   await expect(designRow()).toContainText('작업 중')
   await expect(nextTask()).toContainText('에이전트가 디자인을 만들고 있습니다')
 

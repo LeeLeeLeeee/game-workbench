@@ -2233,6 +2233,14 @@
 .mk-redo-from { display: flex; flex-wrap: wrap; gap: 2px; }
 .mk-redo-from .btn { padding-inline: 7px; }
 
+.mk-working-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
 .mk-picture[data-working] .mk-figure figcaption { order: 1; text-align: center; }
 
 /* U2-2: where a failed check points, in words; the colour's own square beside its hex code is data, not a state mark. */

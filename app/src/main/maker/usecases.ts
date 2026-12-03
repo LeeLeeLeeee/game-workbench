@@ -864,6 +864,9 @@ function workingStage(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, job
   if (!stage.step || !['running', 'agent_turn', 'before_run', 'stale'].includes(stage.state)) return null
   const index = stages.indexOf(stage)
   const label = `${index + 1} ${stage.label}`
+  const beforeTouch = '03-clean/clean.png'
+  const touchPicture = stage.step.id === '04-touch' && stage.step.state === 'running' && store.listFiles(char, '03-clean').includes(beforeTouch)
+    ? { file: beforeTouch, caption: '진행 중 · 손질 전' } : null
   const decision = job.decisions.at(-1)
   const requested = job.steps.find((s) => s.id === decision?.step && stage.steps.includes(s.id))
   if (requested && decision && (decision.kind === 'redo' || decision.kind === 'fix')) {
@@ -877,13 +880,13 @@ function workingStage(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, job
     const attempt = source.attempt - (pending ? 0 : 1)
     const currentPicture = touch ? '04-touch/base.png' : source.outputs.find((output) => /\.png$/i.test(output.file))?.file ?? source.candidates[0]
     const file = pending ? currentPicture : archivedPicture(store, char, job, source.id, attempt)
-    return { step: stage.step.id, redo: { label, reason: decision.reason }, picture: file ? { file, caption: `지난 시도 · ${label} ${attempt}번째 · ${touch ? '고치기 전 손질본' : '고치기 전 그림'}` } : null }
+    return { step: stage.step.id, redo: { label, reason: decision.reason }, picture: touchPicture ?? (file ? { file, caption: `지난 시도 · ${label} ${attempt}번째 · ${touch ? '고치기 전 손질본' : '고치기 전 그림'}` } : null) }
   }
   const previous = stages[index - 1]
   const prior = previous?.step
   const picked = previous?.id === 'design' ? job.decisions.findLast((d) => d.kind === 'pick' && d.step === '01-design')?.choice : null
   const file = picked ?? prior?.outputs.find((o) => /\.png$/i.test(o.file))?.file
-  return { step: stage.step.id, redo: null, picture: file ? { file, caption: `앞 단계에서 확정한 그림 · ${index} ${previous.label}` } : null }
+  return { step: stage.step.id, redo: null, picture: touchPicture ?? (file ? { file, caption: `앞 단계에서 확정한 그림 · ${index} ${previous.label}` } : null) }
 }
 
 function archivedPicture(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, job: Job.MakeJob, step: StepId, attempt: number): string | undefined {

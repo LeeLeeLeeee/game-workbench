@@ -122,7 +122,7 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     return blocked(registration.reason, '제작 화면에서 배치 복구를 시작하세요')
   }
   const working = (): MakeEntry => at(item(target, 'running', title,
-    `${stage.label} · ${activity(run, '에이전트가 작업 중입니다')}`, run, updatedAt))
+    `${active ? run.stage ?? stage.label : stage.label} · ${activity(run, '에이전트가 작업 중입니다')}`, run, updatedAt))
   if (stage.state === 'done') {
     // Opening an older room creates a placement draft without a finalized export.
     if (registeredRoom && view.job.steps.length === 1 && !view.job.steps[0].outputs.length) return needsMaterials
@@ -227,7 +227,10 @@ export const makeTarget: AgentTargetAdapter<'make'> = {
     const view = viewOf(target)
     if (view === null) return undefined
     const stage = currentStage(makerStages(view.job, new Date().toISOString(), 'alive'))
-    return { step: stage.step?.id ?? stage.id, at: latestStepCompletion(view.job.steps), result: latestStepResult(view.job.steps) }
+    return {
+      step: stage.step?.id ?? stage.id, at: latestStepCompletion(view.job.steps), result: latestStepResult(view.job.steps),
+      stage: stage.label, assetKind: kindOf(view.spec)
+    }
   },
   // The app handles a map's terrain confirmation itself, so its queued continuation has no unhandled decision.
   wantsAgent: (target) => {

@@ -1,3 +1,4 @@
+import type { ReadyAssetKind } from './maker/kinds'
 import type { MakeJob } from './maker/job'
 import type { AgentLiveness } from './maker/stages'
 
@@ -53,6 +54,9 @@ export interface AgentRunView {
   blockedStep?: string
   /** Whether the make step completed or changed during this run, when status could be read at exit. */
   advanced?: boolean
+  stage?: string
+  assetKind?: ReadyAssetKind
+  typicalMinutes?: number
   /**
    * A make run's last saved decision when it started (decisions.json id and time; null: none yet), 2026-11-15: tells
    * whether a waiting decision came before the run without comparing clocks. Missing on older records and other targets.
@@ -66,6 +70,8 @@ export interface DecisionMark { id: string; at: string }
 export interface AgentStepProgress {
   step: string
   at: string | null
+  stage?: string
+  assetKind?: ReadyAssetKind
   result?: { at: string; state: 'succeeded' | 'failed'; reason: string | null }
 }
 

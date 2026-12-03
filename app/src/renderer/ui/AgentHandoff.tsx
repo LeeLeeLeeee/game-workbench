@@ -155,7 +155,7 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
   return <section className={compact ? 'agent-handoff compact' : 'agent-handoff'} aria-label="에이전트 실행">
     {!compact && <div className="handoff-head"><h2 className="h-card">에이전트 실행</h2><span className="caption">{running ? <><Spinner />에이전트 작업 중</> : run ? `지난 실행 · ${resultOf(run, progressed).text}` : '요청 저장됨 · 아직 실행 안 함'}</span></div>}
     {running ? <div className="handoff-run" role="status" aria-label="에이전트 실행 상태">
-      <p><Spinner /><strong>{AGENT_LABELS[run.agent]} 작업 중</strong><span className="caption"> · {minutes < 1 ? '1분 미만' : `${minutes}분째`}{run.stopping ? ' · 멈추는 중' : ''}</span></p>
+      <p><Spinner /><strong>{AGENT_LABELS[run.agent]} 작업 중</strong><span className="caption">{run.stage ? ` · ${run.stage}` : ''} · {minutes < 1 ? '1분 미만' : `${minutes}분째`}{run.typicalMinutes ? ` · 보통 ${run.typicalMinutes}분` : ''}{run.stopping ? ' · 멈추는 중' : ''}</span></p>
       <p className="handoff-activity">{run.activity}</p>
       <div className="handoff-actions">
         {logButton}

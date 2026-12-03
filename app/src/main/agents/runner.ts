@@ -6,6 +6,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { AGENT_IDS, agentTargetKey, type AgentActivityLine, type AgentId, type AgentRunLog, type AgentRunState, type AgentRunView, type AgentStartResult, type AgentStepProgress, type AgentTarget, type DecisionMark, START_FAILED } from '../../shared/agents'
+import { isReadyAssetKind } from '../../shared/maker/kinds'
 import type { ActionResult } from '../../shared/types'
 import { isRecord, writeJsonAtomic } from '../workbench'
 import { oneLine, type LineEvent } from './activity'
@@ -130,6 +131,9 @@ const view = (r: RunRecord): AgentRunView => ({
   ...(r.report !== undefined ? { report: r.report } : {}),
   ...(r.warning !== undefined ? { warning: r.warning } : {}),
   ...(r.advanced !== undefined ? { advanced: r.advanced } : {}),
+  ...(r.stage !== undefined ? { stage: r.stage } : {}),
+  ...(r.assetKind !== undefined ? { assetKind: r.assetKind } : {}),
+  ...(r.typicalMinutes !== undefined ? { typicalMinutes: r.typicalMinutes } : {}),
   ...(r.decision !== undefined ? { decision: r.decision } : {})
 })
 
@@ -137,14 +141,14 @@ const str = (v: unknown): v is string => typeof v === 'string'
 const strOrNull = (v: unknown): boolean => v === null || typeof v === 'string'
 
 /** A record of this target with every field the screen uses; anything else is skipped. */
-function readRecord(folder: string, key: string): RunRecord | null {
+function readRecord(folder: string, key?: string): RunRecord | null {
   let v: unknown
   try {
     v = JSON.parse(readFileSync(join(folder, 'run.json'), 'utf8'))
   } catch {
     return null
   }
-  if (!isRecord(v) || v.version !== 1 || !str(v.id) || v.key !== key || !isRecord(v.target) || !str(v.target.kind)) return null
+  if (!isRecord(v) || v.version !== 1 || !str(v.id) || !str(v.key) || (key !== undefined && v.key !== key) || !isRecord(v.target) || !str(v.target.kind)) return null
   if (!AGENT_IDS.includes(v.agent as AgentId) || !STATES.includes(v.state as AgentRunState) || typeof v.stopping !== 'boolean') return null
   if (!str(v.startedAt) || !strOrNull(v.endedAt) || !(v.exitCode === null || typeof v.exitCode === 'number') || !str(v.activity) || !strOrNull(v.reason)) return null
   if (!Array.isArray(v.denied) || !v.denied.every(str)) return null
@@ -154,6 +158,9 @@ function readRecord(folder: string, key: string): RunRecord | null {
   if (v.report !== undefined && !str(v.report)) return null
   if (v.warning !== undefined && !str(v.warning)) return null
   if (v.advanced !== undefined && typeof v.advanced !== 'boolean') return null
+  if (v.stage !== undefined && !str(v.stage)) return null
+  if (v.assetKind !== undefined && !isReadyAssetKind(v.assetKind)) return null
+  if (v.typicalMinutes !== undefined && (typeof v.typicalMinutes !== 'number' || !Number.isInteger(v.typicalMinutes) || v.typicalMinutes < 1)) return null
   if (v.decision !== undefined && v.decision !== null && !(isRecord(v.decision) && str(v.decision.id) && str(v.decision.at))) return null
   return v as unknown as RunRecord
 }
@@ -239,6 +246,41 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
   const recent = new Map<string, Finished>()
   /** Runs an earlier app session left running whose process group still exists: they block a new run. */
   const orphans = new Map<string, RunRecord>()
+
+  type Timing = { bucket: string; ms: number }
+  let timings: Map<string, Timing> | undefined
+  const bucketOf = (progress: Pick<AgentStepProgress, 'stage' | 'assetKind'>): string | null =>
+    progress.stage && progress.assetKind ? `${progress.assetKind}/${progress.stage}` : null
+
+  const rememberTiming = (folder: string, record: RunRecord | null): void => {
+    if (!timings || record?.target.kind !== 'make' || record.state === 'running' || !record.advanced || record.endedAt === null) return
+    const bucket = bucketOf(record)
+    const ms = Date.parse(record.endedAt) - Date.parse(record.startedAt)
+    if (bucket !== null && ms >= 0) timings.set(folder, { bucket, ms })
+  }
+
+  // Snapshot the estimate at launch. Only this first estimate needs to walk the archive.
+  const estimate = (progress: AgentStepProgress): number | undefined => {
+    const bucket = bucketOf(progress)
+    if (bucket === null) return undefined
+    if (!timings) {
+      timings = new Map()
+      for (const hash of readdirSync(dir, { withFileTypes: true })) {
+        if (!hash.isDirectory() || !/^[a-f0-9]{16}$/.test(hash.name)) continue
+        const targetDir = join(dir, hash.name)
+        for (const run of readdirSync(targetDir, { withFileTypes: true })) {
+          if (!run.isDirectory()) continue
+          const folder = join(targetDir, run.name)
+          rememberTiming(folder, readRecord(folder))
+        }
+      }
+    }
+    const values = [...timings.values()].filter((timing) => timing.bucket === bucket).map((timing) => timing.ms).sort((a, b) => a - b)
+    if (values.length < 2) return undefined
+    const middle = Math.floor(values.length / 2)
+    const median = values.length % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2
+    return Math.max(1, Math.round(median / 60_000))
+  }
 
   const signalGroup = (l: Live, signal: NodeJS.Signals): void => {
     const pid = l.child.pid
@@ -338,6 +380,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
       { succeeded: '성공', failed: '실패', stopped: '멈춤', running: '' }[state]
     note(l, `종료: ${outcome}${code === null ? '' : ` (코드 ${code})`}${reason ? ` · ${oneLine(reason)}` : ''}`, false, true)
     save(l)
+    rememberTiming(l.folder, l.record)
     // Only the record and its lines stay in memory; the process, its streams and listeners go.
     live.delete(l.record.key)
     recent.delete(l.record.key)
@@ -356,7 +399,11 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
 
   const prune = (targetDir: string): void => {
     const old = readdirSync(targetDir).sort().reverse().slice(KEEP_RUNS - 1)
-    for (const name of old) rmSync(join(targetDir, name), { recursive: true, force: true })
+    for (const name of old) {
+      const folder = join(targetDir, name)
+      rmSync(folder, { recursive: true, force: true })
+      timings?.delete(folder)
+    }
   }
 
   const close = (r: RunRecord, state: AgentRunState, reason: string): RunRecord => {
@@ -437,6 +484,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
       const folder = join(targetDir, id)
       mkdirSync(folder)
       const initialProgress = spec.progress?.()
+      const typicalMinutes = spec.target.kind === 'make' && initialProgress !== undefined ? estimate(initialProgress) : undefined
       const startedAt = new Date().toISOString()
       const child = spawn(spec.executable, spec.args, { cwd: spec.cwd, env: spec.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
       let resolveExited = (): void => undefined
@@ -447,6 +495,9 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
           endedAt: null, exitCode: null, activity: '시작하는 중', reason: null, denied: [],
           executable: spec.executable, args: spec.args, cwd: spec.cwd, pid: child.pid ?? null,
           pidStart: child.pid === undefined ? null : processStart(child.pid),
+          ...(initialProgress?.stage !== undefined ? { stage: initialProgress.stage } : {}),
+          ...(initialProgress?.assetKind !== undefined ? { assetKind: initialProgress.assetKind } : {}),
+          ...(typicalMinutes !== undefined ? { typicalMinutes } : {}),
           ...(spec.decision !== undefined ? { decision: spec.decision } : {})
         },
         child, folder, lines: [], outputBytes: 0, outputFull: false, activityBytes: 0, activityFull: false, stopReason: null, spawnError: null,

@@ -670,7 +670,7 @@ test('uses a single neutral chip for a bundle with both working and queued reque
   }, FAKE)
   const targets: AgentTarget[] = []
   try {
-    for (let i = 0; i <= AUTO_RUN_LIMIT; i++) {
+    for (let i = 0; i < AUTO_RUN_LIMIT + 2; i++) {
       const result = await page.evaluate(async (motion) => {
         const { wb } = globalThis as unknown as { wb: WorkbenchApi }
         return wb.animationCreate('todo-game', 'hero', { motion, sourceMotion: 'base', sourceFrame: 0, frameCount: 2, durationMs: 100, loop: true, route: 'sheet', direction: '기준 방향', brief: '제자리 동작' })
@@ -682,7 +682,7 @@ test('uses a single neutral chip for a bundle with both working and queued reque
     await expect(bundle.locator('.todo-chip')).toHaveText('여러 상태')
     await bundle.click()
     await expect(group('에이전트가 작업 중').locator('.todo-row.child .todo-chip')).toHaveText([
-      ...Array.from({ length: AUTO_RUN_LIMIT }, () => '작업 중'), '대기'
+      ...Array.from({ length: AUTO_RUN_LIMIT }, () => '작업 중'), '대기 1번째', '대기 2번째'
     ])
   } finally {
     for (const target of targets.reverse()) {
