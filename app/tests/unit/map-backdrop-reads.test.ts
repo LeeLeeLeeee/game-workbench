@@ -1,6 +1,6 @@
 // T7 re-review P3-3: one 바탕 재질 빼기 reads each prop's files once, however often the map places it.
 import { afterEach, expect, it, vi } from 'vitest'
-import { previewWithoutBackground, readPropMetadata } from '../../src/renderer/assets/maker/mapBackdrop'
+import { previewWithoutBackground, readPropMetadata, readProps } from '../../src/renderer/assets/maker/mapBackdrop'
 
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -11,10 +11,21 @@ it('reads each valid footprint without reading pictures or requiring an anchor',
   })
   const makerImage = vi.fn()
   vi.stubGlobal('window', { wb: { makerJson, makerImage } })
-  const props = await readPropMetadata('g', ['cart', 'bad', 'missing', 'cart'])
+  const props = await readPropMetadata('g', ['cart', 'bad', 'missing', 'cart'], ['cart', 'bad', 'missing'])
   expect([...props]).toEqual([['cart', { footprint: [2, 1], anchor: null }]])
   expect(makerJson).toHaveBeenCalledTimes(3)
   expect(makerImage).not.toHaveBeenCalled()
+})
+
+it('reads the registered prop files for an unselected placement', async () => {
+  const png = 'data:image/png;base64,AAAA'
+  const makerJson = vi.fn(async () => ({ footprint: [2, 1], anchor: [1, 2] }))
+  const makerImage = vi.fn(async () => png)
+  vi.stubGlobal('window', { wb: { makerJson, makerImage } })
+  const props = await readProps('g', ['cart', 'cart'], [])
+  expect([...props]).toEqual([['cart', { footprint: [2, 1], anchor: [1, 2], url: png }]])
+  expect(makerJson.mock.calls).toEqual([['g', 'cart', 'prop.json', 'registered-prop']])
+  expect(makerImage.mock.calls).toEqual([['g', 'cart', 'cart.png', 'registered-prop']])
 })
 
 it('reads a prop placed many times once', async () => {

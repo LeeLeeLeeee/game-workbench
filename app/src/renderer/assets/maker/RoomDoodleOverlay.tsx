@@ -8,18 +8,18 @@ import { Button } from '../../ui'
 export const ROOM_DOODLE_READ_PROBLEM = '보낸 방 배치 낙서를 읽을 수 없습니다.'
 
 export function useRequestedRoomDoodle(gameId: string, char: string, version: string | null, enabled: boolean) {
-  const [loaded, setLoaded] = useState<{ gameId: string; char: string; result: Result<RoomDoodleSnapshot | null> } | null>(null)
+  const [loaded, setLoaded] = useState<{ gameId: string; char: string; version: string | null; result: Result<RoomDoodleSnapshot | null> } | null>(null)
   useEffect(() => {
     const api: typeof window.wb & Partial<RoomDoodleApi> = window.wb
     if (!enabled || !api.makerReadRoomDoodle) return
     let alive = true
     void api.makerReadRoomDoodle(gameId, char, 'request').then(
-      (result) => { if (alive) setLoaded({ gameId, char, result }) },
-      () => { if (alive) setLoaded({ gameId, char, result: { ok: false, problems: [] } }) }
+      (result) => { if (alive) setLoaded({ gameId, char, version, result }) },
+      () => { if (alive) setLoaded({ gameId, char, version, result: { ok: false, problems: [] } }) }
     )
     return () => { alive = false }
   }, [gameId, char, version, enabled])
-  return enabled && loaded?.gameId === gameId && loaded.char === char ? loaded.result : null
+  return enabled && loaded?.gameId === gameId && loaded.char === char && loaded.version === version ? loaded.result : null
 }
 
 export function RoomDoodleToggles({ drawing, onDrawing, differences }: {

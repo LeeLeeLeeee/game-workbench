@@ -685,7 +685,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   // 할 일: a main picture (640) takes the height the window gives it (todo.css), not the asset screen's 640×340 box.
   // `failed`: mark alpha problems on it (a candidate offered again after a failed 02 is not the failed picture).
   const showFinal = !working && !picking && (stage.id === 'parts' || stage.id === 'finish' || (stage.id === 'complete' && stage.state === 'done'))
-  const designDoodleView = !working && step.id === '01-design' && (picking || displayImage !== undefined)
+  const designDoodleView = !working && (picking ? pickStep.id === '01-design' : step.id === '01-design' && displayImage !== undefined)
   const requestedDoodle = useRequestedRoomDoodle(gameId, view.char, version,
     view.spec.kind === 'map' && view.spec.map.view !== 'quarter' && Boolean(designDoodleView || terrainView || showFinal))
   const roomDoodle = requestedDoodle?.ok ? requestedDoodle.value?.doodle : undefined
@@ -841,7 +841,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       <StagePills layout="tabs" page={page} narrow={narrow} stages={stages} active={active} shown={stage} waiting={waiting} onSelect={select} />
       <span className="view-gap" />
       <div className="mk-output-controls" ref={setOutputControls} />
-      {designDoodle && <RoomDoodleToggles drawing={doodleOnDesign} onDrawing={() => setDoodleOnDesign((shown) => !shown)} />}
+      {designDoodle && <RoomDoodleToggles drawing={doodleOnDesign} onDrawing={() => {
+        if (!doodleOnDesign && picking) setCandidateView('original')
+        setDoodleOnDesign(!doodleOnDesign)
+      }} />}
       {partsView?.views && <div role="group" aria-label="그림 보기" className="mk-part-views">{partsView.views}</div>}
       <ResultViews candidates={!working && picking ? { view: candidateView, set: setCandidateView } : null} touch={!working && !picking && touchReview ? { view: touchView, set: setTouchView } : null}
         backdrop={narrow ? null : backdropViews} />

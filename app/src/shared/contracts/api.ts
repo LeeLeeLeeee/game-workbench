@@ -225,10 +225,10 @@ export interface MakerApi {
   makerPoses(gameId: string): Promise<PoseFile[]>
   /** 내 자세로 저장 → art/make/_presets/poses/pose_<hash of the label>.json (the same label replaces it). */
   makerSavePose(gameId: string, pose: Omit<PoseFile, 'version' | 'name'>): Promise<MakerActionResult>
-  /** A file under art/make/<char>/ (step output, skeleton-ref.png) as a data URL; null when missing. */
-  makerImage(gameId: string, char: string, relPath: string): Promise<string | null>
-  /** A path-checked .json inside this character folder; the caller validates its shape. */
-  makerJson(gameId: string, char: string, relPath: string): Promise<unknown>
+  /** A maker image, or a registered prop's own PNG when requested, as a data URL. */
+  makerImage(gameId: string, char: string, relPath: string, source?: 'registered-prop'): Promise<string | null>
+  /** Path-checked maker JSON or a registered prop's prop.json. The caller validates its shape. */
+  makerJson(gameId: string, char: string, relPath: string, source?: 'registered-prop'): Promise<unknown>
   /** A .gpl (a row named `transparent` skipped) or a text file of #rrggbb, relative to the game folder; never outside it. */
   makerReadPalette(gameId: string, file: string): Promise<PaletteReadResult>
   /** 팔레트 파일 고르기: an open dialog (.gpl, .hex, .txt) from <game>/palettes/; null when cancelled (importPaletteFile). */

@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { isMapFix, mapCanvas, mapCellAt, mapCellPosition, mapLine, mergeTerrainCells, mapTerrainName, mapTileHeight, readMapOutput, type MapFix, type MapOutput as MapData } from '../../../shared/maker/map'
+import { reconcileRoomDoodle } from '../../../shared/maker/roomDoodle'
 import { compareRoomDoodle } from '../../../shared/maker/roomDoodleComparison'
 import { isRecord } from '../../../shared/validators'
 import type { Point } from '../../../shared/maker/projection'
@@ -32,6 +33,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   const [announcement, setAnnouncement] = useState('')
   const [showDoodle, setShowDoodle] = useState(false)
   const [showDifferences, setShowDifferences] = useState(true)
+  const [bulkUndo, setBulkUndo] = useState<{ session: string; draft: MapFix | null } | null>(null)
   const [propMetadata, setPropMetadata] = useState<{ gameId: string; data: MapData; props: Map<string, PropMetadata> } | null>(null)
   // 바탕 재질 빼기 (G-112): the preview over a grey backdrop without its tilesets' lower tiles, as the game lays it.
   const [clear, setClear] = useState(false)
@@ -41,8 +43,11 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   const id = useId()
   const settings = view.spec.map
   const draft = isMapFix(edits) ? edits : null
-  const doodle = roomDoodle?.view === settings.view && roomDoodle.size.every((n, i) => n === settings.size[i]) ? roomDoodle : undefined
-  const needPropMetadata = !reviewingTerrain && (doodle !== undefined || settings.tilesets.length === 1)
+  const session = JSON.stringify([gameId, view.char, version])
+  const undoBulk = bulkUndo?.session === session ? bulkUndo : null
+  const doodle = useMemo(() => roomDoodle && data && settings.view !== 'quarter'
+    ? reconcileRoomDoodle(roomDoodle, settings, data.terrains) : null, [roomDoodle, settings, data])
+  const needPropMetadata = !reviewingTerrain && (doodle !== null || settings.tilesets.length === 1)
   const metadata = propMetadata?.gameId === gameId && propMetadata.data === data ? propMetadata.props : null
   const positions = useMemo(() => data?.props.map((p, index) => ({ ...p, ...draft?.props.find((move) => move.index === index) })) ?? [],
     [data, draft?.props])
@@ -52,7 +57,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
       const footprint = metadata?.get(p.name)?.footprint
       return footprint ? [{ ...p, footprint }] : []
     })
-    return compareRoomDoodle(doodle, { ...data, props }, draft?.terrain)
+    return compareRoomDoodle(doodle.draft, { ...data, props }, draft?.terrain)
   }, [data, doodle, draft?.terrain, metadata, positions])
   const unreadProps = metadata !== null && positions.some((p) => !metadata.has(p.name))
   const latest = useRef<MapFix | null>(draft)
@@ -119,11 +124,11 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   useEffect(() => {
     if (!needPropMetadata || !data) return
     let alive = true
-    void readPropMetadata(gameId, data.props.map((p) => p.name)).then((props) => {
+    void readPropMetadata(gameId, data.props.map((p) => p.name), settings.props).then((props) => {
       if (alive) setPropMetadata({ gameId, data, props })
     })
     return () => { alive = false }
-  }, [gameId, data, needPropMetadata])
+  }, [gameId, data, needPropMetadata, settings.props])
   useEffect(() => {
     setBackdropCheck(undefined)
     if (reviewingTerrain || !data || settings.tilesets.length === 0) return
@@ -132,7 +137,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
     if (metadata === null) return
     let alive = true
     const check = async (): Promise<{ reason: string | null; props: Map<string, PropFiles> }> => {
-      const props = await readProps(gameId, data.props.map((p) => p.name), metadata)
+      const props = await readProps(gameId, data.props.map((p) => p.name), settings.props, metadata)
       const hashes = new Map(await Promise.all([...props].map(async ([name, prop]) => [name, await dataUrlSha256(prop.url)] as const)))
       return { reason: backdropProblem(settings, changedProps(await window.wb.makerJson(gameId, view.char, 'status.json'), hashes)), props }
     }
@@ -165,8 +170,8 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
     const ox = px + data.preview.origin[0], oy = py + data.preview.origin[1]
     return settings.view === 'quarter' ? `M${ox + tw / 2} ${oy}l${tw / 2} ${th / 2}l${-tw / 2} ${th / 2}l${-tw / 2} ${-th / 2}z` : `M${ox} ${oy}h${tw}v${th}h${-tw}z`
   }
-  const update = (next: MapFix): void => {
-    latest.current = next.terrain.length + next.props.length ? next : null
+  const update = (next: MapFix | null): void => {
+    latest.current = next && (next.terrain.length || next.props.length) ? next : null
     onEdits(latest.current)
   }
   const paintTerrain = (cells: MapFix['terrain']): void => {
@@ -208,8 +213,14 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
     </>, controls)}
     {(editable || reviewingTerrain) && mode !== 'concept' && <div className="mk-map-tools">
       <label htmlFor={`${id}-terrain`}>칠할 지형</label><span className="mk-map-swatch" style={{ background: colors.get(selected) }} aria-hidden="true" /><select id={`${id}-terrain`} className="input" disabled={!editable} value={selected} onChange={(e) => setTerrain(e.target.value)}>{data.terrains.map((t, index) => <option key={t.id} value={t.id}>{mapTerrainName(t, index)}</option>)}</select>
-      {reviewingTerrain && comparison && <Button disabled={!editable || comparison.different === 0} onClick={() => paintTerrain(comparison.paintCells)}>낙서 재질로 다른 칸 칠하기</Button>}
-      {(draft || reviewingTerrain) && <Button disabled={!editable || !draft} onClick={() => { latest.current = null; onEdits(null) }}>수정 되돌리기</Button>}
+      {reviewingTerrain && comparison && <Button disabled={!editable || comparison.different === 0} onClick={() => {
+        setBulkUndo({ session, draft: latest.current })
+        paintTerrain(comparison.paintCells)
+      }}>낙서 재질로 다른 칸 칠하기</Button>}
+      {(draft || reviewingTerrain) && <Button disabled={!editable || (!draft && !undoBulk)} onClick={() => {
+        update(undoBulk?.draft ?? null)
+        setBulkUndo(null)
+      }}>수정 되돌리기</Button>}
     </div>}
     <div className={reviewingTerrain ? 'mk-map-compare' : 'mk-map-single'}>
     {reviewingTerrain && <figure className="mk-map-picture"><figcaption className="caption">고른 디자인</figcaption>
@@ -224,7 +235,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
           onPointerCancel={() => { lastCell.current = null }}>
           {mode === 'preview' && <image href={showClear && cleared !== null && 'url' in cleared ? cleared.url : preview ?? undefined} width={data.preview.size[0]} height={data.preview.size[1]} style={{ imageRendering: 'pixelated' }} />}
           {data.terrain.flatMap((row, y) => row.map((saved, x) => mode === 'terrain' || changed.has(`${x},${y}`) ? <path key={`${x},${y}`} d={path(x, y)} fill={colors.get(changed.get(`${x},${y}`) ?? saved)} stroke={mode === 'terrain' ? '#ffffff30' : '#ffe870'} strokeWidth={0.5} /> : null))}
-          {doodle && <RoomDoodleOverlay doodle={doodle} showDoodle={showDoodle} comparison={showDifferences ? comparison ?? undefined : undefined}
+          {doodle && <RoomDoodleOverlay doodle={doodle.request ?? doodle.draft} showDoodle={showDoodle && doodle.request !== null} comparison={showDifferences ? comparison ?? undefined : undefined}
             transform={`translate(${data.preview.origin.join(' ')}) scale(${tw} ${th})`} />}
           {editable && <path d={path(...active)} fill="transparent" stroke="#ffe870" strokeWidth={1.5} role="button" aria-label="지형 칸" aria-description={`현재 ${active.join(', ')}. 방향키로 칸을 고르고 Enter 또는 Space로 칠합니다.`} tabIndex={0}
             onKeyDown={(e) => {
