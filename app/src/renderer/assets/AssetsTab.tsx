@@ -253,6 +253,14 @@ function jobState(job: AnimationView): string {
   return more ? `${word} · ${more}` : word
 }
 
+function directionJobState(job: AnimationView): string {
+  if (job.running) return '만드는 중'
+  if (job.stale || job.state === 'failed' || job.state === 'working') return '요청 멈춤'
+  if (job.state === 'review') return '확인 대기'
+  if (job.state === 'edited') return '다시 검사 대기'
+  return '실행 대기'
+}
+
 const SHEET_HELP = [
   '자동 검사는 그림 파일을 저장하면 바로 다시 합니다. 실패한 팔레트·투명 배경 줄을 누르면 그 픽셀을 그림에 표시합니다.',
   '쓴 색을 누르면 그림에서 그 색이 쓰인 자리를 표시합니다. 비교 팔레트에 없는 색은 점선으로 보이고 ‘팔레트 밖’으로 셉니다.',
@@ -594,12 +602,19 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       </button>
       if (!directionLayout || entry.of || entry.sheet.frameCount < 2) return row
       const present = directionLayout.drawn.filter(dir => dir === directionLayout.base || variants.get(entry.name)?.some(m => m.dir === dir))
-      const absent = directionLayout.drawn.filter(dir => !present.includes(dir))
-      const summary = `만든 방향 ${present.length}/${directionLayout.drawn.length}: ${present.map(dir => DIRECTION_LABELS[dir]).join(', ')}`
+      const summary = [`만든 방향 ${present.length}/${directionLayout.drawn.length}: ${present.map(dir => DIRECTION_LABELS[dir]).join(', ')}`]
+      const unrequested = directionLayout.drawn.filter(dir => {
+        if (present.includes(dir)) return false
+        const request = pending.find(job => !job.superseded && job.spec.of === entry.name && job.spec.direction === dir)
+        if (!request) return true
+        summary.push(`${DIRECTION_LABELS[dir]} ${directionJobState(request)}`)
+        return false
+      })
+      if (unrequested.length) summary.push(`${unrequested.map(dir => DIRECTION_LABELS[dir]).join(', ')} 없음`)
       return <div key={entry.name}>
         {row}
-        <p className="caption as-list-keys">{summary + (absent.length ? ` · ${absent.map(dir => DIRECTION_LABELS[dir]).join(', ')} 없음` : '')}</p>
-        {entry.sheet.frameCount <= 16 && absent.filter(dir => directionReference(motions, directionLayout, dir)).map(dir =>
+        <p className="caption as-list-keys">{summary.join(' · ')}</p>
+        {entry.sheet.frameCount <= 16 && unrequested.filter(dir => directionReference(motions, directionLayout, dir)).map(dir =>
           <Button key={dir} variant="text" onClick={() => openDirection(entry.name, dir)}>{DIRECTION_LABELS[dir]} 방향 요청</Button>)}
       </div>
     })}

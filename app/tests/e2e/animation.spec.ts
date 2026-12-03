@@ -1637,6 +1637,26 @@ test('등록 에셋: 방향이 없는 동작에서 기준 그림과 컷별 시�
     motion: 'walk-n', of: 'walk', direction: 'n', sourceMotion: '기준그림-n', durations: [120, 210]
   })
 
+  const variant = requests.find(job => job.spec.motion === 'walk-n')!
+  const variantDir = join(game, variant.dir)
+  const directionRequest = list.getByRole('button', { name: '위 방향 요청', exact: true })
+  const summary = list.getByText(/^만든 방향 2\/3: 오른쪽, 아래/)
+  await expect(summary).toHaveText('만든 방향 2/3: 오른쪽, 아래 · 위 실행 대기')
+  await expect(directionRequest).toHaveCount(0)
+  writeFileSync(join(variantDir, 'status.json'), JSON.stringify({ version: 1, state: 'working', updatedAt: new Date().toISOString() }))
+  await expect(summary).toHaveText('만든 방향 2/3: 오른쪽, 아래 · 위 만드는 중')
+  await expect(directionRequest).toHaveCount(0)
+  const variantSource = join(variantDir, 'raw.png')
+  writeFileSync(variantSource, clipPng)
+  await clip(['import', variantDir, variantSource, '--columns', '2'])
+  writeFileSync(join(variantDir, 'review.md'), '방향 요청 상태를 검증하는 합성 프레임입니다.')
+  await clip(['review', variantDir, '--notes', 'review.md', '--verdict', 'draft', '--open', '그림 완성도는 확인하지 않았습니다.'])
+  await expect(summary).toHaveText('만든 방향 2/3: 오른쪽, 아래 · 위 확인 대기')
+  await expect(directionRequest).toHaveCount(0)
+  expect((await page.evaluate(id => window.wb.animationDelete('animation', 'directional', id), variant.spec.id)).ok).toBe(true)
+  await expect(summary).toHaveText('만든 방향 2/3: 오른쪽, 아래 · 위 없음')
+  await expect(directionRequest).toBeVisible()
+
   await list.getByRole('button', { name: /^walk\s/ }).click()
   await expect(page.getByText('walk_n.png(노멀맵)를 넣으면 빛 계산이 켜집니다.', { exact: true })).toBeVisible()
   await page.getByRole('main', { name: '그림 작업 공간' }).getByRole('group', { name: '프레임' }).getByRole('button', { name: /^프레임 2,/ }).click()
