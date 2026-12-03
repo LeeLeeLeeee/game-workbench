@@ -127,7 +127,9 @@ test('게임 설정 saves production settings and supplies a palette and a chara
     await expect(colors).toHaveCount(24)
     await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
     await expect(dialog).toHaveCount(0)
-    await expect(form.getByRole('button', { name: /24색 · 바꾸기/ })).toBeVisible()
+    const gamePalette = form.getByRole('group', { name: '제작 설정 요약' }).getByRole('button', { name: '게임 팔레트 24색 · 바꾸기' })
+    await expect(gamePalette).toBeVisible()
+    await expect(gamePalette).toHaveAttribute('title', 'palettes/workbench-24.gpl')
 
     await open.click()
     await expect(camera).toHaveValue('quarter')

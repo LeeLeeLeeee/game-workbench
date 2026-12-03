@@ -1144,7 +1144,7 @@ export function savePreset(store: Pick<MakeLibraryRepo, 'writePreset'>, preset: 
 export function newAssetDefaults(
   store: Pick<MakeAssetRepo, 'listChars' | 'readSpec'> & Pick<MakeLibraryRepo, 'readGame' | 'readPalette'>,
   gamePalette: string | null,
-  displayName: (char: string) => string
+  displayName: (char: string) => string | null
 ): NewAssetDefaults {
   const game = getGameMake(store)
   const base = {

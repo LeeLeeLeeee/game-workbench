@@ -36,7 +36,7 @@ import { withRegistrationLock } from '../assets/registrationTransaction'
 import { makerAsepriteFile } from '../assets/aseprite'
 import { registeredCharacterScales, registeredPropRooms } from '../assets/scan'
 import { registrationChoiceImages, registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
-import { deleteMake, makeDisplayName, renameMake } from './management'
+import { deleteMake, makeDisplayName, readMakeDisplayName, renameMake } from './management'
 import {
   confirmGate,
   changeSkeleton,
@@ -441,7 +441,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   handle('makerGameSettings', (gameId) => getGameMake(store(gameId)))
   handle('makerDefaults', (gameId) => {
     const game = getGame(gameId).path
-    const defaults = newAssetDefaults(store(gameId), readSettings(game).palette, (char) => makeDisplayName(game, char))
+    const defaults = newAssetDefaults(store(gameId), readSettings(game).palette, (char) => readMakeDisplayName(game, char))
     return { ...defaults, registeredCharacters: registeredCharacterScales(game) }
   })
   handle('makerSaveGameSettings', (gameId, view, tileSize, heightRatio) => saveGameMake(store(gameId), view, tileSize, heightRatio))

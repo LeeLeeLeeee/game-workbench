@@ -37,6 +37,16 @@ import './home.css'
 
 /** 새 에셋 makes the picture kinds; 이펙트 and 스킬 are made in 스킬·이펙트. */
 const KINDS = ASSET_KINDS.filter((k) => k.ready).map((k) => ({ id: k.id as ReadyAssetKind, label: k.label, examples: k.examples }))
+const NAME_EXAMPLES: Record<ReadyAssetKind, readonly [string, string]> = {
+  character: ['werewolf', '늑대인간'],
+  item: ['lamp_oil', '등불 기름병'],
+  prop: ['crate', '나무 상자'],
+  material: ['stone_floor', '돌바닥'],
+  tileset: ['forest_ground', '숲 바닥 타일'],
+  wall: ['archive_wall', '서고 벽'],
+  map: ['forest_room', '숲 속 쉼터']
+}
+const WALL_VIEW_HELP = '게임 설정에서 시점을 쿼터뷰로 바꾸면 벽 세트를 만들 수 있습니다.'
 const WEAPON_LABELS: Record<WeaponMode, string> = { none: '없음', part: '그림에 붙은 무기', item: '바꿔 끼우는 무기' }
 type StyleEditor = 'style' | 'palette' | 'outline'
 const OUTLINES: readonly { id: Outline; label: string; note: string }[] = [
@@ -136,7 +146,7 @@ const problemsOf = (result: MakerActionResult): string[] => result.ok ? [] : res
 
 
 function defaultsHint(from: NewAssetDefaults['from']): string {
-  if (from?.kind === 'make') return `같은 게임에서 지난번(${from.title})에 쓴 값을 그대로 가져왔습니다.`
+  if (from?.kind === 'make') return `같은 게임에서 ${from.title === null ? '지난번 에셋' : `지난번 ‘${from.title}’`}에 쓴 값을 가져왔습니다.`
   return from?.kind === 'game' ? '게임 설정의 팔레트를 가져왔습니다.' : '팔레트를 고르세요.'
 }
 
@@ -190,7 +200,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     map: { size: [32, 24], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' }
   })
   const [style, setStyle] = useState<Style>({ artStyle: null, palette: { file: null, colors: [] }, outline: 'darkest' })
-  const [styleFrom, setStyleFrom] = useState('')
+  const [styleFrom, setStyleFrom] = useState<NewAssetDefaults['from']>()
   /** 부위로 움직일 캐릭터 (characters; off for a new one) and 그림체 참고 (a registered asset of this game, or none). */
   const [makeDirections, setMakeDirections] = useState(false)
   const [parts, setParts] = useState(false)
@@ -300,7 +310,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
           palette: useDefaultPalette ? defaults.palette ?? { file: null, colors: [] } : current.palette,
           outline: defaults.outline
         }))
-        if (useDefaultPalette) setStyleFrom(defaultsHint(defaults.from))
+        if (useDefaultPalette) setStyleFrom(defaults.from)
       } catch (e) {
         if (alive) setProblems([errorText(e)])
       }
@@ -317,7 +327,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
       void window.wb.makerDefaults(gameId).then((defaults) => {
         if (!alive || read !== paletteUpdate.current || edited.fields.has('palette')) return
         setStyle((current) => ({ ...current, palette: defaults.palette ?? { file: null, colors: [] } }))
-        setStyleFrom(defaultsHint(defaults.from))
+        setStyleFrom(defaults.from)
       }, (e: unknown) => { if (alive && read === paletteUpdate.current) setProblems([errorText(e)]) })
     })
     return () => { alive = false; off() }
@@ -370,7 +380,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     setTitle(view.displayName ?? '')
     setDescription(spec.criteria.description)
     setStyle({ artStyle: spec.criteria.artStyle ?? null, palette: spec.criteria.palette, outline: spec.criteria.outline })
-    setStyleFrom('')
+    setStyleFrom(undefined)
     if (!keepOptions) {
       setMakeDirections('skeleton' in spec && spec.directions !== undefined)
       setParts('skeleton' in spec && wantsParts(spec))
@@ -720,7 +730,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
       changeStyle('palette', { palette: { file: picked.file, colors: picked.colors } })
       if (picked.copied && source === 'default') setFileNote(`기본 팔레트 ${picked.colors.length}색을 ${picked.file}로 만들었습니다.`)
       else setFileNote(`${picked.copied ? `게임 폴더 밖 파일이라 ${picked.file}로 복사했습니다. ` : ''}${picked.colors.length}색을 읽어 팔레트 색에 넣었습니다.`)
-      setStyleFrom('')
+      setStyleFrom(undefined)
     } catch (e) {
       setFileNote(errorText(e))
     } finally {
@@ -810,7 +820,10 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   }
   const locked = made !== null
   const styleLabel = ART_STYLES.find((s) => s.id === style.artStyle)?.label ?? '그림체 지정 안 함'
-  const paletteLabel = style.palette.colors.length < 2 ? '팔레트 없음' : `${style.palette.file ?? '팔레트'} ${style.palette.colors.length}색`
+  const paletteFile = style.palette.file
+  const paletteName = (styleFrom?.kind === 'game' || paletteFile === 'palettes/game.gpl') ? '게임 팔레트' : '팔레트'
+  const paletteLabel = style.palette.colors.length < 2 ? '팔레트 없음' : `${paletteName} ${style.palette.colors.length}색`
+  const [nameExample, titleExample] = doorFrame ? ['archive_door', '서고 문 닫힘'] : NAME_EXAMPLES[kind]
 
   const outlineLabel = outlined(kind) ? OUTLINES.find((o) => o.id === style.outline)?.label : undefined
   const pixelSize = kind === 'character' ? side.height : kind === 'item' ? settings.item.size : settings[kind].tileSize
@@ -869,16 +882,19 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
       <div className="na-column">
         {doorFrame && <p className="caption">닫힌 모습과 열린 모습을 따로 만듭니다.</p>}
         <div className="na-field" role="group" aria-label="에셋 종류"><span className="na-label">종류</span>
-          <div className="na-kinds">{KINDS.filter((k) => alternative ? k.id === alternative.kind : doorFrame ? k.id === 'prop' : k.id !== 'wall' || game.view === 'quarter' || kind === 'wall').map((k) => <button key={k.id} type="button" aria-label={k.label} aria-pressed={kind === k.id} disabled={locked || busy} onClick={() => setKind(k.id)}>{k.label}<small>{k.examples}</small></button>)}</div>
-          {!doorFrame && !made && game.view !== 'quarter' && <span className="caption">게임 설정에서 시점을 쿼터뷰로 바꾸면 벽 세트를 만들 수 있습니다.</span>}
+          <div className="na-kinds">{KINDS.filter((k) => alternative ? k.id === alternative.kind : !doorFrame || k.id === 'prop').map((k) => {
+            const wallDisabled = k.id === 'wall' && game.view !== 'quarter' && kind !== 'wall'
+            return <button key={k.id} type="button" aria-label={k.label} aria-pressed={kind === k.id} disabled={locked || busy || wallDisabled}
+              title={wallDisabled ? WALL_VIEW_HELP : undefined} onClick={() => setKind(k.id)}>{k.label}<small>{k.examples}</small></button>
+          })}</div>
         </div>
         {!batch && <div className="na-row">
           <label className="na-field"><span className="na-label">이름</span>
-            <input className="input mono" aria-label="이름" value={char} disabled={locked} placeholder={doorFrame ? 'archive_door' : kind === 'wall' ? 'archive_wall' : 'werewolf'} autoComplete="off" spellCheck={false} onChange={(e) => setChar(e.target.value.trim())} />
+            <input className="input mono" aria-label="이름" value={char} disabled={locked} placeholder={nameExample} autoComplete="off" spellCheck={false} onChange={(e) => setChar(e.target.value.trim())} />
             {badName && <span className="caption" data-bad="true">파일 이름은 영어 소문자로 시작하고 소문자·숫자·밑줄로 2–32자입니다</span>}
           </label>
           <label className="na-field"><span className="na-label">보이는 이름 (선택)</span>
-            <input className="input" aria-label="보이는 이름" value={title} placeholder={doorFrame ? '서고 문 닫힘' : kind === 'wall' ? '서고 벽' : '늑대인간'} onChange={(e) => setTitle(e.target.value)} />
+            <input className="input" value={title} placeholder={titleExample} onChange={(e) => setTitle(e.target.value)} />
           </label>
         </div>}
         {batch ? <div className="na-field">
@@ -898,7 +914,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
         </div> : descriptionField}
         <div className="na-summary" role="group" aria-label="제작 설정 요약">
           <button type="button" className="na-link" onClick={() => openSettings('kind-settings')}>{pixelSize}px</button>
-          <button type="button" className="na-link" onClick={() => openSettings('style-settings', 'palette')}>{paletteLabel} · 바꾸기</button>
+          <button type="button" className="na-link" title={paletteFile ?? undefined} onClick={() => openSettings('style-settings', 'palette')}>{paletteLabel} · 바꾸기</button>
           {outlineLabel && <button type="button" className="na-link" onClick={() => openSettings('style-settings', 'outline')}>{outlineLabel}</button>}
           {style.artStyle !== null && <button type="button" className="na-link" onClick={() => openSettings('style-settings', 'style')}>{styleLabel}</button>}
           {kind !== 'wall' && styleRef !== null && <button type="button" className="na-link" onClick={() => openSettings('style-reference')}>그림체 참고 있음</button>}
@@ -933,7 +949,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
           <span className="na-label">그림체와 색</span>
           <div className="na-style">
             <button type="button" className="na-choice" aria-expanded={editing === 'style'} onClick={() => setEditing(editing === 'style' ? null : 'style')}>{styleLabel} · 바꾸기</button>
-            <button type="button" className="na-choice" aria-expanded={editing === 'palette'} onClick={() => setEditing(editing === 'palette' ? null : 'palette')}>{paletteLabel} · 바꾸기</button>
+            <button type="button" className="na-choice" title={paletteFile ?? undefined} aria-expanded={editing === 'palette'} onClick={() => setEditing(editing === 'palette' ? null : 'palette')}>{paletteLabel} · 바꾸기</button>
             {outlined(kind) && <button type="button" className="na-choice" aria-expanded={editing === 'outline'} onClick={() => setEditing(editing === 'outline' ? null : 'outline')}>{OUTLINES.find((o) => o.id === style.outline)?.label} · 바꾸기</button>}
           </div>
           {style.palette.colors.length < 2 && <div>
@@ -950,7 +966,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
             <div className="mk-file-row">
               <Button id={`${id}-pick-palette`} icon={<Icon name="folder" />} disabled={paletteBusy} onClick={() => void applyPalette(() => window.wb.makerPickPalette(gameId))}>{style.palette.file === null ? '팔레트 파일 고르기' : '다른 파일 고르기'}</Button>
               {style.palette.file !== null && <>
-                <span className="mono mk-file-name" title={style.palette.file}>{style.palette.file}</span>
+                <span className="mk-file-name" title={paletteFile ?? undefined}>{paletteName}</span>
                 <Button variant="text" onClick={() => { changeStyle('palette', { palette: { ...style.palette, file: null } }); setFileNote(null) }}>파일 빼기</Button>
               </>}
             </div>
@@ -961,7 +977,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
             <input type="radio" name={`${id}-outline`} disabled={frozen} checked={style.outline === o.id} onChange={() => changeStyle('outline', { outline: o.id })} /><span className="mk-option-text"><span>{o.label}</span><span className="caption">{o.note}</span></span>
           </label>)}</div>}
           {fieldError('style', '그림체를')}{editing !== 'palette' && fieldError('palette', '팔레트를')}{fieldError('outline', '외곽선을')}
-          {styleFrom && <span className="caption">{styleFrom}</span>}
+          {styleFrom !== undefined && <span className="caption">{defaultsHint(styleFrom)}</span>}
         </div>
         {kind !== 'wall' && <div id={`${id}-style-reference`} tabIndex={-1} className="na-field"><label className="na-label" htmlFor={`${id}-style-ref`}>그림체 참고 (선택)</label>
           <Dropdown id={`${id}-style-ref`} aria-label="그림체 참고" value={styleRef ?? ''} disabled={busy || made?.job.started === true}

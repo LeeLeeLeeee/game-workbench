@@ -263,7 +263,7 @@ export interface NewAssetDefaults {
   palette: { file: string | null; colors: string[] } | null
   artStyle: ArtStyleId | null
   outline: Outline
-  from: { kind: 'make'; title: string } | { kind: 'game' } | null
+  from: { kind: 'make'; title: string | null } | { kind: 'game' } | null
   view: CameraView
   tileSize: number
   characterHeightRatio?: number
