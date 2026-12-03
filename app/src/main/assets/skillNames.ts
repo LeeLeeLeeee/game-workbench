@@ -12,6 +12,10 @@ const CONFLICT = '다른 곳에서 바뀌었습니다. 다시 읽은 뒤 누르�
 const pathFor = (id: string): string => `res://assets/skills/${id}/skill.json`
 const messageFor = (error: unknown): string => error instanceof Error ? error.message : String(error)
 
+function parseJson(bytes: string): unknown {
+  try { return JSON.parse(bytes) } catch { throw new Error('JSON 형식이 올바르지 않습니다.') }
+}
+
 function skillExists(game: string, id: string): boolean {
   if (!PLAY_ID.test(id)) return false
   try {
@@ -28,8 +32,7 @@ function readTable(game: string): SkillNamesRead & { raw: Record<string, unknown
     if (!lstatSync(file).isFile()) throw new Error('스킬 대응표가 일반 파일이 아닙니다.')
     const bytes = readFileSync(file)
     result.sha256 = sha256(bytes)
-    let data: unknown
-    try { data = JSON.parse(bytes.toString('utf8')) } catch { throw new Error('JSON 형식이 올바르지 않습니다.') }
+    const data = parseJson(bytes.toString('utf8'))
     if (!isRecord(data) || data.version !== 1 || !isRecord(data.skills)) {
       throw new Error('version이 1이고 skills가 객체여야 합니다.')
     }
@@ -57,12 +60,12 @@ export function skillNamesForDeletion(game: string, id: string): string[] {
   return Object.entries(raw ?? {}).filter(([, entry]) => isRecord(entry) && entry.skill === id).map(([name]) => name)
 }
 
-function writeTable(game: string, expected: string | null, update: (skills: Map<string, unknown>) => void): void {
+function writeTable(game: string, expected: string | null, update: (skills: Map<string, unknown>, valid: SkillNameTable['skills']) => void): void {
   const current = readTable(game)
   if (current.sha256 !== expected) throw new Error(CONFLICT)
   if (!current.raw) throw new Error(`스킬 대응표를 쓸 수 없습니다. ${current.problems[0]}`)
   const skills = new Map(Object.entries(current.raw))
-  update(skills)
+  update(skills, current.table.skills)
   writeJsonAtomic(resolveInside(game, TABLE, { label: '스킬 대응표' }), { version: 1, skills: Object.fromEntries(skills) }, false)
 }
 
@@ -72,9 +75,12 @@ export function setSkillNames(game: string, skill: string, names: string[], expe
     if (!Array.isArray(names) || names.some((name) => typeof name !== 'string' || !SKILL_GAME_NAME.test(name))) {
       throw new Error('이름은 영문 소문자로 시작하고 영문 소문자, 숫자, 밑줄을 써서 48자 이내로 적으세요.')
     }
-    writeTable(game, expected, (skills) => {
-      for (const [name, entry] of skills) {
-        if (isRecord(entry) && entry.skill === skill) skills.delete(name)
+    writeTable(game, expected, (skills, valid) => {
+      for (const name of names) {
+        if (skills.has(name) && !Object.hasOwn(valid, name)) throw new Error(`스킬 대응표에서 ${name} 항목을 먼저 고치세요.`)
+      }
+      for (const [name, entry] of Object.entries(valid)) {
+        if (entry.skill === skill) skills.delete(name)
       }
       for (const name of names) skills.set(name, { skill, path: pathFor(skill) })
     })
@@ -88,7 +94,7 @@ export function previewSkillNamesImport(game: string, source: string): SkillName
     const file = resolveInside(game, source, { label: '가져올 JSON 파일' })
     if (!source.toLowerCase().endsWith('.json')) throw new Error('JSON 파일을 고르세요.')
     if (!existsSync(file) || !lstatSync(file).isFile()) throw new Error('가져올 JSON 파일이 없습니다.')
-    const data: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    const data = parseJson(readFileSync(file, 'utf8'))
     if (!isRecord(data) || !isRecord(data.skills)) throw new Error('skills가 객체여야 합니다.')
     const entries = Object.entries(data.skills)
     const existing = readTable(game).raw ?? {}

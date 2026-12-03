@@ -278,7 +278,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       <h1 className="sk-title">{entry.id}</h1>
       <p role="alert" className="sk-problem">이 스킬 파일을 읽을 수 없습니다: {entry.problem}</p>
       <p className="sk-meta">파일을 자동으로 고치거나 기본값으로 덮어쓰지 않습니다.</p>
-      {!decision && <SkillGameNames gameId={gameId} id={entry.id} />}
+      {!decision && <SkillGameNames gameId={gameId} id={entry.id} skills={plays.skills} />}
       <Button onClick={() => void window.wb.revealInFinder(gameId, `${entry.dir}/skill.json`)}>파일 위치 열기</Button>
     </main>
   }
@@ -492,9 +492,19 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     {next && <><span className="screen-head-next">다음: {next}</span> · </>}
     <span title={summary}>{summary}</span><CombatCheckVenue gameId={gameId} skill={draft} />
   </> }
+  const removeSkill = async (): Promise<void> => {
+    try {
+      const allowed = await window.wb.deleteSkill(gameId, draft.id, true)
+      if (!allowed.ok) { tell(allowed.message); return }
+      if (!window.confirm(`스킬 “${draft.name}”을 지울까요? 붙인 이펙트는 지우지 않습니다.`)) return
+      const result = await window.wb.deleteSkill(gameId, draft.id)
+      if (result.ok) onDeleted?.()
+      else tell(result.message)
+    } catch (error) { tell(errorText(error)) }
+  }
   const more: MoreItem[] = [
     { label: '복제', onSelect: () => void window.wb.createSkill(gameId, { ...draft, name: `${draft.name} 복사`.slice(0, 40) }).then((result) => result.ok ? onDuplicated?.(result.id) : tell(result.message)) },
-    { label: '삭제', onSelect: () => { if (!window.confirm(`스킬 “${draft.name}”을 지울까요? 붙인 이펙트는 지우지 않습니다.`)) return; void window.wb.deleteSkill(gameId, draft.id).then((result) => result.ok ? onDeleted?.() : tell(result.message)) } },
+    { label: '삭제', onSelect: () => void removeSkill() },
     { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, `${entry.dir}/skill.json`) }]
   const godot = view === 'godot' && !mcpAttempt && godotState ? godotState
     : { label: 'Godot로 검사', disabled: godotReady !== true, reason: godotReady === false ? '게임 설정에서 Godot 실행 파일을 정하면 켜집니다' : null }
@@ -538,10 +548,11 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   }
   const combat = draft.combat ?? DEFAULT_COMBAT
   const staged = (key: keyof SkillFile['staging']): string => `${STAGING_SPECS.find((spec) => spec.key === key)?.label.split(' ')[0] ?? key} ${draft.staging[key]}`
+  const gameNamesSummary = entry.gameNames?.length ? `게임: ${entry.gameNames.join(', ')}` : '게임에서 안 씀'
   const groupRows: readonly { id: Group; title: string; summary: string; body: () => ReactNode }[] = [
-    { id: 'basic', title: '기본', summary: [views[draft.character]?.displayName ?? draft.character, draft.motion, way ? DELIVERY_WORDS[way].name : '공격 방식 미정'].join(' · '),
+    { id: 'basic', title: '기본', summary: [gameNamesSummary, views[draft.character]?.displayName ?? draft.character, draft.motion, way ? DELIVERY_WORDS[way].name : '공격 방식 미정'].join(' · '),
       body: () => <SkillBasicFields draft={draft} set={set} characters={actors} aView={views[draft.character]} aMotion={draftMotion} pickMotion={pickMotion} onRequestMotion={onRequestMotion} view={combatView} onWay={changeWay}
-        gameNames={!decision && <SkillGameNames gameId={gameId} id={entry.id} />} /> },
+        gameNames={!decision && <SkillGameNames gameId={gameId} id={entry.id} skills={plays.skills} />} /> },
     { id: 'timing', title: '발동', summary: `시작 ${draft.activeStart + 1}번 · 맞는 프레임 ${draft.hitFrame + 1}번 · 끝 ${draft.activeEnd + 1}번`,
       body: () => <SkillTimingFields draft={draft} set={set} aMotion={draftMotion} frameCount={frameCount} effects={plays.effects.flatMap((item) => item.effect ? [{ id: item.id, name: item.effect.name }] : [])} /> },
     { id: 'damage', title: '피해와 재사용', summary: `피해 ${draft.damage} · ${draft.cooldownMs}ms`, body: () => <SkillDamageFields draft={draft} set={set} /> },
@@ -793,7 +804,7 @@ function ValueRow({ id, inputRef, label, unit, value, min, max, onCommit }: { id
   return <label className="sk-value"><span>{label}</span><span className="sk-value-input"><NumberInput id={id} inputRef={inputRef} value={value} min={min} max={max} label={unit ? `${label} (${unit})` : label} onCommit={onCommit} />{unit && <span className="sk-meta">{unit}</span>}</span></label>
 }
 
-function SkillGameNames({ gameId, id }: { gameId: string; id: string }) {
+function SkillGameNames({ gameId, id, skills }: { gameId: string; id: string; skills: SkillEntry[] }) {
   const [read, setRead] = useState<SkillNamesRead | null>(null)
   const [name, setName] = useState('')
   const [move, setMove] = useState(false)
@@ -809,6 +820,7 @@ function SkillGameNames({ gameId, id }: { gameId: string; id: string }) {
   const table = read?.table.skills ?? {}
   const names = Object.entries(table).filter(([, entry]) => entry.skill === id).map(([key]) => key)
   const owner = Object.hasOwn(table, name) ? table[name].skill : null
+  const ownerName = skills.find((entry) => entry.id === owner)?.skill?.name ?? owner
   const badName = name !== '' && !SKILL_GAME_NAME.test(name)
   const save = async (next: string[], adding = false): Promise<void> => {
     if (!read || saving) return
@@ -823,6 +835,7 @@ function SkillGameNames({ gameId, id }: { gameId: string; id: string }) {
     } catch (error) { setProblem(errorText(error)) } finally { setSaving(false) }
   }
   return <section className="xp-field" aria-label="게임에서 부르는 이름">
+    <span className="fx-lbl">게임에서 부르는 이름</span>
     <div className="pa-row">{names.map((key) => <Button key={key} aria-label={`${key} 이름 빼기`} disabled={saving}
       onClick={() => void save(names.filter((item) => item !== key))}>{key} ×</Button>)}</div>
     <form className="pa-row" onSubmit={(event) => {
@@ -831,13 +844,12 @@ function SkillGameNames({ gameId, id }: { gameId: string; id: string }) {
       if (owner) setMove(true)
       else void save([...names, name], true)
     }}>
-      <label className="xp-field"><span className="fx-lbl">게임에서 부르는 이름</span>
-        <input className="input" value={name} disabled={saving} aria-invalid={badName || undefined}
-          onChange={(event) => { setName(event.target.value); setMove(false); setProblem('') }} /></label>
+      <input className="input" aria-label="게임에서 부르는 이름" value={name} disabled={saving} aria-invalid={badName || undefined}
+        onChange={(event) => { setName(event.target.value); setMove(false); setProblem('') }} />
       <Button type="submit" disabled={!read || !name || badName || owner === id || move || saving}>더하기</Button>
     </form>
     {badName && <p className="caption">영문 소문자로 시작하고 영문 소문자, 숫자, 밑줄을 써서 48자 이내로 적으세요.</p>}
-    {move && owner && <div className="pa-row"><span>{name}은 {owner}가 쓰는 중입니다.</span>
+    {move && ownerName && <div className="pa-row"><span>{name} · 쓰는 중: {ownerName}</span>
       <Button disabled={saving} onClick={() => void save([...names, name], true)}>이 스킬로 옮기기</Button></div>}
     {problem && <p role="alert">{problem}</p>}
   </section>

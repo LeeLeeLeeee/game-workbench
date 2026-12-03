@@ -347,12 +347,13 @@ function validateSkillReferences(game: string, skill: SkillFile): string[] {
     ...skillSoundIds(skill).filter((id) => !sounds.has(id)).map((id) => `소리 파일이 없습니다: ${id}`)]
 }
 
-export function deleteSkill(game: string, id: string): PlaySaveResult {
+export function deleteSkill(game: string, id: string, checkOnly = false): PlaySaveResult {
   try {
     const dir = entryDir(game, 'skills', id)
     if (!lstatSync(dir).isDirectory()) throw new Error(`${id} 폴더가 일반 폴더가 아닙니다.`)
     const names = skillNamesForDeletion(game, id)
     if (names.length) throw new Error(`게임에서 ${names.join(', ')}로 부르는 스킬입니다. 이름을 먼저 빼세요.`)
+    if (checkOnly) return { ok: true, id }
     deleteSkillPathLink(game, id)
     rmSync(dir, { recursive: true })
     return { ok: true, id }

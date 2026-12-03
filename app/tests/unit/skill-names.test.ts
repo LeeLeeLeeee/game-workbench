@@ -66,6 +66,22 @@ it('writes several names, rejects stale writes, and moves one name without editi
   expect(['skill-1', 'skill-2'].map((id) => hash(pathFor(id).slice(6)))).toEqual(original)
 })
 
+it('keeps invalid rows when names are edited and refuses to overwrite one', () => {
+  const invalid = { Hero_Attack: entry('skill-1'), wrong_path: { skill: 'skill-1', path: pathFor('skill-2') } }
+  json(table, { version: 1, skills: { ...invalid, old_attack: entry('skill-1') } })
+  expect(setSkillNames(game, 'skill-1', ['new_attack'], hash(table))).toEqual({ ok: true })
+  const before = hash(table)
+  expect(setSkillNames(game, 'skill-2', ['wrong_path'], before)).toMatchObject({ ok: false })
+  expect(hash(table)).toBe(before)
+  expect(JSON.parse(readFileSync(join(game, table), 'utf8'))).toEqual({ version: 1, skills: { ...invalid, new_attack: entry('skill-1') } })
+  expect(readSkillNames(game).problems).toHaveLength(2)
+})
+
+it('reports malformed import JSON in Korean', () => {
+  put(source, '{broken')
+  expect(previewSkillNamesImport(game, source)).toEqual({ skills: {}, problems: ['JSON 형식이 올바르지 않습니다.'] })
+})
+
 it('imports only valid new skill paths and reports script references without rewriting the source', () => {
   json(table, { version: 1, skills: { existing: entry('skill-2') } })
   json(source, { skills: { hero_attack_red: pathFor('skill-1'), existing: pathFor('skill-1'), INVALID: pathFor('skill-1'),
@@ -87,12 +103,16 @@ it('imports only valid new skill paths and reports script references without rew
   expect([source, ...references].map(hash)).toEqual(originals)
 })
 
-it('refuses to delete a referenced skill until its name is removed', () => {
+it('checks whether deletion is allowed without deleting the skill', () => {
   expect(setSkillNames(game, 'skill-1', ['hero_attack_red'], null)).toEqual({ ok: true })
-  expect(deleteSkill(game, 'skill-1')).toMatchObject({
+  const refused = {
     ok: false, message: '게임에서 hero_attack_red로 부르는 스킬입니다. 이름을 먼저 빼세요.'
-  })
+  }
+  expect(deleteSkill(game, 'skill-1', true)).toMatchObject(refused)
+  expect(deleteSkill(game, 'skill-1')).toMatchObject(refused)
   expect(existsSync(join(game, pathFor('skill-1').slice(6)))).toBe(true)
   expect(setSkillNames(game, 'skill-1', [], hash(table))).toEqual({ ok: true })
+  expect(deleteSkill(game, 'skill-1', true)).toEqual({ ok: true, id: 'skill-1' })
+  expect(existsSync(join(game, pathFor('skill-1').slice(6)))).toBe(true)
   expect(deleteSkill(game, 'skill-1')).toMatchObject({ ok: true })
 })

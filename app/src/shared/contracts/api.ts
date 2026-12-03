@@ -137,7 +137,8 @@ export interface AssetsApi {
   openEffectAseprite(gameId: string, id: string): Promise<ActionResult>
   createSkill(gameId: string, draft: SkillFile): Promise<PlaySaveResult>
   saveSkill(gameId: string, skill: SkillFile): Promise<PlaySaveResult>
-  deleteSkill(gameId: string, id: string): Promise<PlaySaveResult>
+  /** With checkOnly, return whether the skill can be deleted without changing files. */
+  deleteSkill(gameId: string, id: string, checkOnly?: boolean): Promise<PlaySaveResult>
   diagnoseExportExclusions(gameId: string): Promise<ExportExclusions>
 }
 

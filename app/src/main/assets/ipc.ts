@@ -149,7 +149,7 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   })
   handle('createSkill', (gameId, draft) => createSkill(getGame(gameId).path, draft))
   handle('saveSkill', (gameId, skill) => saveSkill(getGame(gameId).path, skill))
-  handle('deleteSkill', (gameId, id) => deleteSkill(getGame(gameId).path, id))
+  handle('deleteSkill', (gameId, id, checkOnly) => deleteSkill(getGame(gameId).path, id, checkOnly))
   handle('diagnoseExportExclusions', gameId => diagnoseExportExclusions(getGame(gameId).path))
   handle('listPaths', gameId => listPaths(getGame(gameId).path))
   handle('getPath', (gameId, ref) => getPath(getGame(gameId).path, ref))
