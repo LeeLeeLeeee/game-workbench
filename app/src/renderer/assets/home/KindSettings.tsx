@@ -13,6 +13,7 @@ import type { WallSettings } from '../../../shared/maker/wall'
 import { WallFields } from '../maker/WallSetup'
 import type { PresetView } from '../../../shared/types'
 import { Button } from '../../ui'
+import { MapAssetCards } from '../maker/MapAssetCards'
 import { MapGuide } from '../maker/MapSetup'
 import { PropGuide } from '../maker/PropSetup'
 import { TilesetGuide, TilesetMaterialInput } from '../maker/TilesetSetup'
@@ -199,13 +200,7 @@ function mapForm({ settings, update, mapAssets, mapDescription }: FormProps) {
       if (key === 'wallSets' && map.view !== 'quarter' && !selected.length) return null
       return <div className="na-field" role="group" aria-label={`쓸 ${label}`} key={key}>
         <span className="na-label">쓸 {label}</span>
-        <div className="na-options">{[...new Set([...available.map((asset) => asset.name), ...selected])].map((name) => {
-          const asset = available.find((entry) => entry.name === name)
-          return <label key={name}><input type="checkbox" checked={selected.includes(name)} onChange={(event) =>
-            update('map', { ...map, [key]: event.target.checked ? [...selected, name] : selected.filter((entry) => entry !== name) })} />
-            {label} · {name}{!asset ? ' · 선택을 해제하세요' : 'pending' in asset && asset.pending ? ' · 확정 전' : ''}
-          </label>
-        })}</div>
+        <MapAssetCards choices={available} selected={selected} onChange={(names) => update('map', { ...map, [key]: names })} />
         {available.length === 0 && <span className="caption">고를 에셋이 없습니다</span>}
       </div>
     })}</div>

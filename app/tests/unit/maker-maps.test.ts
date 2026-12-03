@@ -175,7 +175,7 @@ describe('map requests and stages', () => {
 
   it('uses three steps, describes chosen resources and promises only a Godot draft', () => {
     const s = spec({ ...SETTINGS, tilesets: ['grass_dirt'], props: ['tree'] })
-    const assets = { tilesets: [{ name: 'grass_dirt', settings: TILESET, description: '숲길 경계', upperDescription: '푸른 잔디', lowerDescription: '따뜻한 흙길' }], props: [{ name: 'tree', description: '둥근 소나무', tileSize: 16, view: 'side' as const }] }
+    const assets = { tilesets: [{ name: 'grass_dirt', displayName: '숲길', image: '', settings: TILESET, description: '숲길 경계', upperName: '잔디', lowerName: '흙길', upperDescription: '푸른 잔디', lowerDescription: '따뜻한 흙길' }], props: [{ name: 'tree', displayName: '나무', image: '', description: '둥근 소나무', tileSize: 16, view: 'side' as const, footprint: [1, 1] as [number, number] }] }
     const prompt = mapDesignPrompt(s, 'side', assets)
     for (const text of ['8x12', '푸른 잔디', '따뜻한 흙길', '둥근 소나무', '#205020', 'draft layout for Godot']) expect(prompt).toContain(text)
     expect(prompt).not.toContain('skeleton')
@@ -495,8 +495,12 @@ describe('map resources and saved decisions', () => {
     finished('tree', 'prop')
     finished('broken', 'prop')
     writeFileSync(join(dir('broken'), 'broken.png'), 'broken')
-    expect(listMapAssets(store).tilesets.map((a) => a.name)).toEqual(['grass_dirt'])
-    expect(listMapAssets(store).props.map((a) => a.name)).toEqual(['tree'])
+    writeFileSync(join(dir('tree'), '_display.json'), JSON.stringify({ name: '둥근 나무' }))
+    const assets = listMapAssets(store)
+    expect(assets.tilesets).toMatchObject([{ name: 'grass_dirt', displayName: 'grass_dirt' }])
+    const tile = PNG.sync.read(Buffer.from(assets.tilesets[0].image.split(',')[1], 'base64'))
+    expect([tile.width, tile.height]).toEqual([16, 16])
+    expect(assets.props).toMatchObject([{ name: 'tree', displayName: '둥근 나무', footprint: [1, 1] }])
     saveGameMake(store, 'side', 16)
     expect(createAsset(store, CHAR, { kind: 'map', map: { ...SETTINGS, tilesets: ['missing'] } }, NOW).ok).toBe(false)
     expect(createAsset(store, CHAR, { kind: 'map', map: { ...SETTINGS, props: ['tree'], tilesets: ['grass_dirt'] } }, NOW).ok).toBe(true)

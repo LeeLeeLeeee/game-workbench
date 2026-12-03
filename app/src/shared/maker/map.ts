@@ -7,11 +7,12 @@ import type { TilesetSettings } from './tileset'
 import { readMapHeight, withoutMapHeight, type MapHeight } from './roomHeight'
 
 export interface MapSettings { size: Point; tileSize: number; view: CameraView; tilesets: string[]; wallSets?: string[]; props: string[]; description: string }
-interface MapMaterialChoice { name: string; pending?: boolean }
+interface MapAssetChoice { name: string; displayName: string; description: string; image: string }
+interface MapMaterialChoice extends MapAssetChoice { pending?: boolean }
 export interface MapAssets {
-  tilesets: (MapMaterialChoice & { settings: TilesetSettings; description: string; upperDescription: string; lowerDescription: string; terrains?: MapTerrain[] })[]
-  wallSets?: (MapMaterialChoice & { description: string; tileSize: number; view: CameraView })[]
-  props: { name: string; description: string; tileSize: number; view: CameraView }[]
+  tilesets: (MapMaterialChoice & { settings: TilesetSettings; upperName: string; lowerName: string; upperDescription: string; lowerDescription: string; terrains?: MapTerrain[] })[]
+  wallSets?: (MapMaterialChoice & { tileSize: number; view: CameraView })[]
+  props: (MapAssetChoice & { tileSize: number; view: CameraView; footprint: Point })[]
 }
 export const MAP_ASSET_FIELDS = [
   { key: 'tilesets', label: '타일셋' }, { key: 'wallSets', label: '벽 세트' }, { key: 'props', label: '프롭' }

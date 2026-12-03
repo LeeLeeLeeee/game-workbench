@@ -3459,6 +3459,7 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
     const dir = join(game, 'art/make', spec.char)
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'spec.json'), JSON.stringify(spec))
+    writeFileSync(join(dir, '_display.json'), JSON.stringify({ name: spec.kind === 'tileset' ? '숲 바닥' : '숲 나무' }))
     const record: StepRecord = { state: 'done', attempt: 1, startedAt: now, endedAt: now, handled: [], candidates: [], outputs: [], checks: [], message: null }
     writeFileSync(join(dir, 'status.json'), JSON.stringify({ version: 1, char: spec.char, updatedAt: now, manifestSha256: '' /* status.json requires a string */, steps: { [`05-${spec.kind}`]: record } }))
     const meta = spec.kind === 'tileset'
@@ -3484,8 +3485,11 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   // 자세히 정하기's panel covers the right of the form: folded to choose, opened again for the draft.
   await foldDetail()
   const uses = form.getByRole('group', { name: '쓸 재료', exact: true })
-  await uses.getByRole('checkbox', { name: '타일셋 · map_ground', exact: true }).check()
-  await uses.getByRole('checkbox', { name: '프롭 · map_tree', exact: true }).check()
+  await expect(uses.getByText('위 갈색 흙 · 아래 초록 풀')).toBeVisible()
+  await expect(uses.getByText('1×1칸', { exact: true })).toBeVisible()
+  await expect(uses.locator('.mk-map-asset img')).toHaveCount(2)
+  await uses.getByRole('checkbox', { name: '숲 바닥', exact: true }).check()
+  await uses.getByRole('checkbox', { name: '숲 나무', exact: true }).check()
   await detail().getByRole('button', { name: '자세히 정하기', exact: true }).click()
   await saveDraft('forest_village')
   const setup = page.getByRole('region', { name: '맵 구성', exact: true })
@@ -3500,8 +3504,8 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await expect(previewRequest).toBeDisabled()
   await setup.getByLabel('가로 칸', { exact: true }).fill('8')
   await setup.getByLabel('세로 칸', { exact: true }).fill('8')
-  await expect(setup.getByRole('group', { name: '쓸 타일셋', exact: true }).getByRole('checkbox', { name: '타일셋 · map_ground', exact: true })).toBeChecked()
-  await expect(setup.getByRole('group', { name: '쓸 프롭', exact: true }).getByRole('checkbox', { name: '프롭 · map_tree', exact: true })).toBeChecked()
+  await expect(setup.getByRole('group', { name: '쓸 타일셋', exact: true }).getByRole('checkbox', { name: '숲 바닥', exact: true })).toBeChecked()
+  await expect(setup.getByRole('group', { name: '쓸 프롭', exact: true }).getByRole('checkbox', { name: '숲 나무', exact: true })).toBeChecked()
   await expect(page.getByRole('textbox', { name: '설명', exact: true })).toHaveValue('숲 가운데 작은 마을과 흙길')
   await expectHelp('그림과 Godot용 배치 초안')
   await expect(previewRequest).toBeEnabled()
