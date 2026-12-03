@@ -7,7 +7,7 @@ import type { AgentTargetAdapter } from '../agents/targetRegistry'
 import { getGame } from '../config'
 import { makeDir } from '../maker/store'
 import { item, runReason, stopped, type QueuedOf, type RunOf } from '../todoItems'
-import { animationRunLaunch, animationSealedAt, animationTodoRows } from './animation'
+import { ANIMATION_STOPPED_MESSAGE, animationRunLaunch, animationSealedAt, animationTodoRows } from './animation'
 import { readAssetInfo } from './layout'
 import { registeredDirectory } from './transfer'
 
@@ -62,6 +62,7 @@ export function animationTodoItems(gameId: string, game: string, runOf: RunOf, q
         if (row.state === 'requested' && waiting !== null) return { ...item(target, 'running', title, `새 동작 · 대기 · ${waiting === 0 ? '다음 차례입니다' : `앞에 ${waiting}건`}`, run, at), queued: waiting }
         if (row.state === 'requested' && run === null) return item(target, 'idle', title, '실행 전입니다 · 실행하세요', run, at)
         if (row.state === 'requested') return stopped(target, title, runReason(run) ?? '작업이 멈췄습니다', '실행하세요', run, at)
+        if (run?.state === 'stopped' && row.message === ANIMATION_STOPPED_MESSAGE) return item(target, 'stopped', title, row.message, run, at)
         const cut = run !== null || row.message.startsWith('20분')
         return cut ? stopped(target, title, row.message || '작업이 멈췄습니다', '작업 기록을 확인하고 다시 실행하세요', run, at)
           : item(target, 'running', title, row.message || '에이전트가 작업 중입니다', run, at)

@@ -516,7 +516,10 @@ it('decides an old working request by the app-launched agent run before the 20-m
   const message = (r: AgentRunView | null) => listAnimations(game, asset, '/repo', () => r).find((x) => x.spec.id === j.spec.id)!.message
   expect(message(null)).toContain('20분 동안 갱신이 없습니다')
   expect(message(run('running'))).toBe('손질 중')
-  expect(message(run('stopped'))).toBe('앱에서 실행한 에이전트가 끝났지만 제작 상태가 작업 중으로 남았습니다. 작업 기록을 확인하고 다시 실행하세요.')
+  const stopped = '멈췄습니다. 「실행」을 누르면 이어서 만듭니다.'
+  expect(message(run('stopped'))).toBe(stopped)
+  expect(animationTodoItems('g', game, () => run('stopped'), () => null)[0]).toMatchObject({ group: 'stopped', task: stopped })
+  expect(message(run('failed'))).toBe('앱에서 실행한 에이전트가 끝났지만 제작 상태가 작업 중으로 남았습니다. 작업 기록을 확인하고 다시 실행하세요.')
 })
 
 it('uses PNG for new and retried requests while preserving readable legacy GIF history', () => {
