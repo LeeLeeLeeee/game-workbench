@@ -37,8 +37,8 @@ export function registerRoomIpc(ctx: MainContext): void {
     if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
-  handle('makerRoomSave', (gameId, room, session, revision, placement, confirm) =>
-    saveRoom(getGame(gameId).path, room, session, revision, placement, confirm))
+  handle('makerRoomSave', (gameId, room, session, revision, placement, confirm, restorePass) =>
+    saveRoom(getGame(gameId).path, room, session, revision, placement, confirm, restorePass))
   handle('makerRoomImportPicture', async (gameId, room) => {
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
     const options = { title: '방에 놓을 그림(PNG) 고르기', filters: [{ name: 'PNG', extensions: ['png'] }], properties: ['openFile' as const] }

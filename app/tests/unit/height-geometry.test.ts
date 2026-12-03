@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { heightGrid, heightSortY, heightTileSurfaces, hitRoomHeight, projectHeight, unprojectHeight, unreachableWalkCells } from '../../src/shared/maker/heightGeometry'
 import { readMapOutput, type MapV3 } from '../../src/shared/maker/map'
 import type { Point } from '../../src/shared/maker/projection'
-import { roomFrame, roomPreview, roomSprites, type RoomPlacement } from '../../src/shared/maker/room'
+import { emptyRoom, roomFrame, roomPreview, roomSprites, type RoomPlacement } from '../../src/shared/maker/room'
 import { roomImage } from '../../src/shared/maker/roomGround'
 import { roomLitPreview } from '../../src/shared/maker/roomLight'
 import { shadowStamp } from '../../src/shared/maker/shadow'
@@ -39,6 +39,28 @@ describe('shared height fixtures', () => {
   it('keeps floors separated by blocked edges in a four-direction top-down room', () => {
     const flat = { size: [2, 2] as Point, pass: ['.#', '#.'] }
     expect(unreachableWalkCells(flat, [[0, 0]], undefined, false)).toEqual([[1, 1]])
+  })
+
+  it('hatches only unreachable square tiles in a top-down room', () => {
+    const room: RoomPlacement = {
+      ...emptyRoom({ ...map, view: 'top-down', tileSize: 16 }, [8, 8]),
+      pass: Array.from({ length: 8 }, () => '...#....')
+    }
+    const cells = unreachableWalkCells(room, [[0, 0]], undefined, false)
+    expect(cells).toHaveLength(32)
+    const ground = roomImage(...room.ground.size)
+    for (let i = 0; i < ground.data.length; i += 4) ground.data.set([115, 90, 70, 255], i)
+    const render = (opacity: number) => roomFrame(ground, room, {}, [], {}, cells, opacity).ground.data
+    const plain = render(0)
+    const hatched = render(1)
+    const pixel = (data: Uint8Array, x: number, y: number) => {
+      const i = (y * ground.width + x) * 4
+      return [...data.subarray(i, i + 4)]
+    }
+    expect(pixel(hatched, 64, 0)).not.toEqual(pixel(plain, 64, 0))
+    expect(pixel(hatched, 67, 0)).toEqual(pixel(plain, 67, 0))
+    expect(pixel(hatched, 32, 0)).toEqual(pixel(plain, 32, 0))
+    expect(pixel(hatched, 48, 0)).toEqual(pixel(plain, 48, 0))
   })
 
   it('hatches unreachable floor and raised tops under opaque props and actors', () => {

@@ -14,7 +14,9 @@ export function readRoomDoodleImport(game: string, store: MakeStore, name: strin
   try {
     const bytes = registrationBytes(game, `${maker}/requests/manifest.json`)
     if (!bytes) return
-    const parsed = parseManifest(JSON.parse(bytes.toString('utf8')))
+    const raw: unknown = JSON.parse(bytes.toString('utf8'))
+    if (isRecord(raw) && !Object.hasOwn(raw, 'roomDoodle')) return
+    const parsed = parseManifest(raw)
     if (!parsed.ok) return { reason: '보낸 낙서 판을 확인할 수 없습니다. 요청 목록 파일을 확인하세요.' }
     const manifest = parsed.value
     const attachment = manifest.roomDoodle
@@ -59,7 +61,8 @@ function readPixelEdits(game: string, maker: string, size: Point): RoomDoodlePro
 
 /** Check every new contribution immediately before writing the working placement. */
 export function checkRoomDoodleApplication(game: string, store: MakeStore, name: string, maker: string,
-  previous: RoomPlacement, next: RoomPlacement, readFootprints: () => Readonly<Record<string, Point>>, resized = false): boolean {
+  previous: RoomPlacement, next: RoomPlacement, readFootprints: () => Readonly<Record<string, Point>>, resized = false,
+  restorePass: RoomPlacement['passEdits'] = []): boolean {
   const applied = next.doodleApplied
   if (!applied) return false
   const old = previous.doodleApplied
@@ -76,15 +79,27 @@ export function checkRoomDoodleApplication(game: string, store: MakeStore, name:
   if (!source || !('snapshot' in source) || roomDoodleSourceID(roomDoodleApplied(source)) !== roomDoodleSourceID(applied) ||
       roomDoodleCoordinateProblem(resized ? next : previous, source.snapshot)) throw new Error(changed)
   const footprints = readFootprints()
-  const cells = new Map(roomDoodleImportCells(writeMapOutput(previous, footprints), source.snapshot, footprints, source).map((cell) => [mapCellKey(cell), cell]))
+  const expected = new Map(restorePass.map((cell) => [mapCellKey(cell), cell.pass]))
+  const saved = new Map(previous.passEdits.map((cell) => [mapCellKey(cell), cell.pass]))
+  const restored = new Set<string>()
+  for (const cell of pass) {
+    const at = mapCellKey(cell)
+    if (!expected.has(at)) continue
+    if (saved.get(at) !== expected.get(at)) throw new Error(changed)
+    restored.add(at)
+  }
+  // Only the explicit paint being undone is ignored when checking for protected cells.
+  const candidate = restored.size
+    ? { ...previous, passEdits: previous.passEdits.filter((cell) => !restored.has(mapCellKey(cell))) }
+    : previous
+  const cells = new Map(roomDoodleImportCells(writeMapOutput(candidate, footprints), source.snapshot, footprints, source).map((cell) => [mapCellKey(cell), cell]))
   const marks = new Map(source.snapshot.doodle.cells.map((cell) => [mapCellKey(cell), cell.key]))
   // A history entry can restore the attribution of a block the user repainted.
-  const blocked = new Set(previous.passEdits.filter(({ pass }) => pass === 'block').map(mapCellKey))
   let addedBlock = false
   for (const cell of pass) {
     const at = mapCellKey(cell)
     const key = marks.get(at)
-    if (resized || blocked.has(at)) {
+    if (resized || saved.get(at) === 'block') {
       if (key !== 'structure:wall' && !(key === 'structure:hole' && next.view === 'top-down')) throw new Error(changed)
     } else {
       if (cells.get(at)?.status !== 'available') throw new Error(changed)

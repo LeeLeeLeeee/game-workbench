@@ -1,3 +1,5 @@
+import type { RoomPlacement } from '../../../shared/maker/room'
+
 const groups = [
   { label: '그림', layers: [
     ['ground', '지형 바닥'], ['outside', '방 밖 바닥'], ['back', '방 그림 뒤'], ['wall', '벽'],
@@ -13,7 +15,7 @@ const groups = [
 export type RoomLayer = typeof groups[number]['layers'][number][0]
 export type RoomLayersState = Record<RoomLayer, { visible: boolean; opacity: number }>
 
-const quarterLayers = new Set<RoomLayer>(['outside', 'wall', 'light', 'hatch', 'height'])
+const quarterLayers = new Set<RoomLayer>(['outside', 'wall', 'light', 'height'])
 
 const defaultHidden = new Set<RoomLayer>(['pass', 'feet', 'collision', 'viewport'])
 
@@ -31,12 +33,12 @@ export function defaultRoomLayers(pass: boolean): RoomLayersState {
   }
 }
 
-export function RoomLayers({ layers, onChange, quarter, hasHeight, baked }: {
-  layers: RoomLayersState; onChange: (layers: RoomLayersState) => void; quarter: boolean; hasHeight: boolean; baked: boolean
+export function RoomLayers({ layers, onChange, view, hasHeight, baked }: {
+  layers: RoomLayersState; onChange: (layers: RoomLayersState) => void; view: RoomPlacement['view']; hasHeight: boolean; baked: boolean
 }) {
   const shownGroups = groups.map(({ label, layers }) => ({
     label, rows: layers.filter(([id]) =>
-      (quarter || !quarterLayers.has(id)) && (hasHeight || id !== 'height'))
+      (view === 'quarter' || !quarterLayers.has(id)) && (view !== 'side' || id !== 'hatch') && (hasHeight || id !== 'height'))
   })).filter(({ rows }) => rows.length > 0)
   const hidden = shownGroups.reduce((count, { rows }) => count + rows.filter(([id]) =>
     !defaultHidden.has(id) && !isRoomLayerLocked(id, baked) && (!layers[id].visible || layers[id].opacity === 0)).length, 0)

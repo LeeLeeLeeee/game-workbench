@@ -52,7 +52,7 @@ function roomGroundPixel(map: RoomPlacement, cell: Point, ground: Point): Point 
   const [x, y] = projectHeight(map, inside)
   return [Math.round(x), Math.round(y)]
 }
-type EditTask = { placement: RoomPlacement; confirm: boolean; boundary: boolean }
+type EditTask = { placement: RoomPlacement; confirm: boolean; boundary: boolean; restorePass?: RoomPlacement['passEdits'] }
 type HistoryEntry = { placement: RoomPlacement; keptPropCount: number }
 type SaveFailure = { message: string; draft: string }
 
@@ -478,7 +478,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     try {
       while (queue.pending.length > 0) {
         const task = queue.pending.shift()!
-        const result = await window.wb.makerRoomSave(gameId, name, session, queue.revision, task.placement, task.confirm)
+        const result = await window.wb.makerRoomSave(gameId, name, session, queue.revision, task.placement, task.confirm, task.restorePass)
         if (!result.ok) throw result
         queue.revision = result.revision
         queue.base = task.placement
@@ -493,7 +493,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
   }
 
-  function edit(placement: RoomPlacement, confirm = false, onAccept?: () => void, propsKept = 0): boolean {
+  function edit(placement: RoomPlacement, confirm = false, onAccept?: () => void, propsKept = 0,
+    restorePass?: RoomPlacement['passEdits']): boolean {
     const queue = save.current
     if (queue.blocked || duplicateExitCells(placement.exits).length) return false
     const current = latest.current
@@ -528,7 +529,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const { pending } = queue
     // Keep confirmations and changes to doodle attribution as separate writes.
     if (!boundary && pending.length > 0 && !pending.at(-1)?.boundary) pending.pop()
-    pending.push({ placement: next, confirm, boundary })
+    pending.push({ placement: next, confirm, boundary, restorePass })
     if (!queue.running) {
       window.wbFlushRoomSaves ??= flushRoomSaves
       const running = flush()
@@ -558,10 +559,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (!next) return
     const { passCheck: _passCheck, ...previous } = next.placement
     const current = latest.current
-    const blocked = new Set(current.passEdits.filter(({ pass }) => pass === 'block').map(mapCellKey))
-    const addsDoodleBlock = previous.doodleApplied?.pass.some((cell) => !blocked.has(mapCellKey(cell)))
-    const resized = JSON.stringify(current.resizeChanges) !== JSON.stringify(previous.resizeChanges)
-    const checksPass = !!current.passCheck || resized || current.size.join() !== previous.size.join() || addsDoodleBlock
+    const savedPass = new Map(current.passEdits.map((cell) => [mapCellKey(cell), cell.pass]))
+    const resized = current.size.join() !== previous.size.join() ||
+      JSON.stringify(current.resizeChanges) !== JSON.stringify(previous.resizeChanges)
+    const doodleBlocks = previous.doodleApplied?.pass ?? []
+    const addsDoodleBlock = !resized && doodleBlocks.some((cell) => savedPass.get(mapCellKey(cell)) !== 'block')
+    const restorePass = resized ? [] : doodleBlocks.flatMap((cell) => {
+      const pass = savedPass.get(mapCellKey(cell))
+      return pass && pass !== 'block' ? [{ ...cell, pass }] : []
+    })
+    const checksPass = !!current.passCheck || resized || addsDoodleBlock
     const confirmed = confirmedPass.current
     const restore = checksPass && !addsDoodleBlock && !!confirmed && previous.pass.length === confirmed.length &&
       previous.pass.every((row, index) => row === confirmed[index])
@@ -576,7 +583,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setDirectionCell(null)
       setKeyboardCell(null)
       setHover(null)
-    }, next.keptPropCount)
+    }, next.keptPropCount, restorePass)
   }
 
   function changeRoomSize(placement: RoomPlacement, propsKept: number) {
@@ -1690,7 +1697,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         <RoomLayers layers={layers} onChange={(next) => {
           if (next.pass.visible !== layers.pass.visible) passToggled.current = true
           setLayers(next)
-        }} quarter={map.view === 'quarter'} hasHeight={map.version === 3} baked={!!showOriginal} />
+        }} view={map.view} hasHeight={map.version === 3} baked={!!showOriginal} />
         {tool === 'place' ? <>
           <RoomAssetList room={initial} selected={asset} disabled={locked} onSelect={(next) => {
             if (asset?.kind !== next.kind || asset.name !== next.name) setPlaceScale(1)

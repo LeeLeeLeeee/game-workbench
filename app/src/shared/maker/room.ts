@@ -231,7 +231,7 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
 }
 
 function hatchUnreachableFloor(ground: RoomImage, map: RoomPlacement, cells: readonly Point[], opacity: number): RoomImage {
-  if (map.view !== 'quarter' || !cells.length || opacity === 0) return ground
+  if (map.view === 'side' || !cells.length || opacity === 0) return ground
   const data = ground.data.slice()
   const w = map.tileSize, h = mapTileHeight(map)
   const blend = 0.8 * opacity
@@ -241,7 +241,7 @@ function hatchUnreachableFloor(ground: RoomImage, map: RoomPlacement, cells: rea
     const [left, top] = mapCellPosition(map, ...cell)
     for (let y = top; y < top + h; y++) for (let x = left; x < left + w; x++) {
       const stripe = (x + y) % 8
-      if (stripe > 2 || !diamondPixel(x - left, y - top, w, h)) continue
+      if (stripe > 2 || (map.view === 'quarter' && !diamondPixel(x - left, y - top, w, h))) continue
       const i = (y * ground.width + x) * 4
       if (!data[i + 3]) continue
       const color = stripe === 0 ? dark : light
