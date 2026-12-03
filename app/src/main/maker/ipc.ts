@@ -457,8 +457,24 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   handle('makerSaveGameSettings', (gameId, view, tileSize, heightRatio) => saveGameMake(store(gameId), view, tileSize, heightRatio))
   handle('makerPoses', (gameId) => listPoses(store(gameId)))
   handle('makerSavePose', (gameId, pose) => savePose(store(gameId), pose))
-  handle('makerImage', (gameId, char, relPath) => readImage(store(gameId), char, relPath))
-  handle('makerJson', (gameId, char, relPath) => readJson(store(gameId), char, relPath))
+  handle('makerImage', (gameId, char, relPath, source) => {
+    const make = store(gameId)
+    if (source !== 'registered-prop') return readImage(make, char, relPath)
+    if (!ASSET_NAME.test(char) || relPath !== `${char}.png`) return null
+    try {
+      const bytes = make.readRegisteredMapMaterial(char, relPath)
+      return bytes ? `data:image/png;base64,${bytes.toString('base64')}` : null
+    } catch { return null }
+  })
+  handle('makerJson', (gameId, char, relPath, source) => {
+    const make = store(gameId)
+    if (source !== 'registered-prop') return readJson(make, char, relPath)
+    if (!ASSET_NAME.test(char) || relPath !== 'prop.json') return null
+    try {
+      const bytes = make.readRegisteredMapMaterial(char, relPath)
+      return bytes ? JSON.parse(bytes.toString('utf8')) as unknown : null
+    } catch { return null }
+  })
   handle('makerReadPalette', (gameId, file) => readPaletteFile(getGame(gameId).path, file))
   handle('makerCreateDefaultPalette', (gameId) => createDefaultPalette(getGame(gameId).path))
   handle('makerPickPalette', async (gameId, forGame = false) => {

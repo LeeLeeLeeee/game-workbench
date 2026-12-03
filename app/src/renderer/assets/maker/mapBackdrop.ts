@@ -127,10 +127,11 @@ const isPoint = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 &
 export interface PropMetadata { footprint: Point; anchor: Point | null }
 
 /** Footprints suffice for overlap checks, even if a prop's picture or anchor is unavailable. */
-export async function readPropMetadata(gameId: string, names: readonly string[]): Promise<Map<string, PropMetadata>> {
+export async function readPropMetadata(gameId: string, names: readonly string[], selected: readonly string[]): Promise<Map<string, PropMetadata>> {
   const props = new Map<string, PropMetadata>()
   for (const name of new Set(names)) {
-    const meta = await window.wb.makerJson(gameId, name, 'prop.json').catch(() => null)
+    const source = selected.includes(name) ? undefined : 'registered-prop'
+    const meta = await window.wb.makerJson(gameId, name, 'prop.json', source).catch(() => null)
     if (!isRecord(meta) || !isPoint(meta.footprint) || !meta.footprint.every((n) => Number.isInteger(n) && n >= 1 && n <= 8)) continue
     props.set(name, { footprint: meta.footprint, anchor: isPoint(meta.anchor) ? meta.anchor : null })
   }
@@ -141,12 +142,13 @@ export async function readPropMetadata(gameId: string, names: readonly string[])
 export interface PropFiles { footprint: Point; anchor: Point; url: string }
 
 /** Each prop the map places, read once however often it is placed (T7 re-review P3-3). */
-export async function readProps(gameId: string, names: readonly string[], metadata?: ReadonlyMap<string, PropMetadata>): Promise<Map<string, PropFiles>> {
-  const facts = metadata ?? await readPropMetadata(gameId, names)
+export async function readProps(gameId: string, names: readonly string[], selected: readonly string[], metadata?: ReadonlyMap<string, PropMetadata>): Promise<Map<string, PropFiles>> {
+  const facts = metadata ?? await readPropMetadata(gameId, names, selected)
   const props = new Map<string, PropFiles>()
   for (const name of new Set(names)) {
     const meta = facts.get(name)
-    const url = await window.wb.makerImage(gameId, name, `${name}.png`)
+    const source = selected.includes(name) ? undefined : 'registered-prop'
+    const url = await window.wb.makerImage(gameId, name, `${name}.png`, source)
     if (!meta?.anchor || !url) throw new Error(`${name}의 프롭 그림을 읽을 수 없습니다.`)
     props.set(name, { footprint: meta.footprint, anchor: meta.anchor, url })
   }
@@ -188,7 +190,7 @@ export async function previewWithoutBackground(gameId: string, settings: MapSett
     layers.push({ tile: await pixelsOf(image, source.rect), places: tilePlaces(settings, source.layout).map(([x, y]) => [x + origin[0], y + origin[1]]) })
   }
   // The props as map.py laid them over the terrain, back to front; each read and decoded once.
-  const props = read ?? await readProps(gameId, placements.map((p) => p.name))
+  const props = read ?? await readProps(gameId, placements.map((p) => p.name), settings.props)
   const pictures = new Map<string, Rgba>()
   const sprites: { depth: number; sprite: PropSprite }[] = []
   for (const placement of placements) {
