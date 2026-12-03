@@ -10,6 +10,7 @@ import { canonical } from '../../../shared/playAssets'
 import type { CharacterView, WeaponItem } from '../../../shared/contracts/assets'
 import { weaponTipTrack } from '../../../shared/tipTrack'
 import type { CharacterRow, SpriteSheet } from '../../../shared/types'
+import type { Equipment } from '../../../shared/weapon'
 import { motionDurations } from '../../gym/effects'
 import { decodeImage } from '../../gym/playDraw'
 import { errorText } from '../../input'
@@ -196,20 +197,52 @@ function SlashPreview({ plan, pose, left }: {
   </section>
 }
 
-export function WeaponTipButton({ gameId, characters, skill, disabled, onOpen }: {
-  gameId: string; characters: CharacterRow[]; skill?: { character: string; motion: string }; disabled?: boolean; onOpen: (path: PathRef) => void
+export type PathEditorInitial = PathRef & { startFrame?: number }
+
+export function WeaponTipButton({ gameId, characters, skill, disabled, className, onOpen }: {
+  gameId: string; characters: CharacterRow[]; skill?: { character: string; motion: string }; disabled?: boolean
+  className?: string; onOpen: (path: PathEditorInitial) => void
 }) {
   const { view, problem: viewProblem } = usePathGameView(gameId)
-  const [choices, setChoices] = useState<{ character: CharacterRow; item: WeaponItem }[]>([])
+  const [equipment, setEquipment] = useState<{ gameId: string; held: Equipment['held']; items: WeaponItem[] }>()
   const [character, setCharacter] = useState('')
   const [actor, setActor] = useState<{ name: string; view: CharacterView | null }>()
   const [motion, setMotion] = useState('')
   const [picking, setPicking] = useState(false)
   const [working, setWorking] = useState(false)
   const [problem, setProblem] = useState('')
+  const choices = equipment?.gameId === gameId ? characters.flatMap((row) => {
+    if ((skill && row.name !== skill.character) || !Object.hasOwn(equipment.held, row.name)) return []
+    const item = equipment.items.find(({ name }) => name === equipment.held[row.name])
+    return item ? [{ character: row, item }] : []
+  }) : []
   const selected = choices.find((choice) => choice.character.name === character)
   const motions = actor?.name === character ? actor.view?.motions.filter(({ hand }) => hand && hand.frames.filter(Boolean).length >= 2) ?? [] : []
   const motionName = motions.some(({ name }) => name === motion) ? motion : motions[0]?.name
+
+  useEffect(() => {
+    let active = true
+    let request = 0
+    async function read() {
+      const current = ++request
+      try {
+        const [{ held }, items] = await Promise.all([window.wb.equipment(gameId), window.wb.weaponItems(gameId)])
+        if (active && current === request) setEquipment({ gameId, held, items })
+      } catch {
+        if (active && current === request) setEquipment(undefined)
+      }
+    }
+    void read()
+    const off = window.wb.onChanged((event) => {
+      if (event.gameId === gameId && (event.scope === 'assets' || event.scope === 'settings')) void read()
+    })
+    window.addEventListener('focus', read)
+    return () => {
+      active = false
+      off()
+      window.removeEventListener('focus', read)
+    }
+  }, [gameId])
 
   useEffect(() => {
     if (!picking || !character) return
@@ -232,7 +265,11 @@ export function WeaponTipButton({ gameId, characters, skill, disabled, onOpen }:
     if (track.length < 2 || track.every(({ x, y }) => x === track[0].x && y === track[0].y))
       throw new Error('무기 끝이 서로 다른 두 위치를 지나야 경로를 만들 수 있습니다.')
     // The path format starts at zero. Keep the timing between visible weapon poses.
-    const points = track.map((point) => ({ ...point, tMs: point.tMs - track[0].tMs }))
+    const offset = track[0].tMs
+    const points = track.map((point) => ({ ...point, tMs: point.tMs - offset }))
+    const startFrame = offset > 0 ? motion.hand.frames.findIndex(Boolean) + 1 : undefined
+    const meaning = startFrame === undefined ? PATH_EXAMPLES.weaponTip.meaning
+      : `${PATH_EXAMPLES.weaponTip.meaning}. 끝 길은 ${startFrame}번 프레임부터입니다.`
     const pose = actor.motions.find(({ name }) => name === 'idle') ?? actor.motions[0]
     const heightPx = (await measurePose(pose.sheet))?.heightPx
     const name = [...`${item.name} ${motion.name}`].slice(0, 38).join('').trimEnd() + ' 끝'
@@ -241,10 +278,10 @@ export function WeaponTipButton({ gameId, characters, skill, disabled, onOpen }:
     const width = Math.min(4096, Math.max(NO_BACKDROP.width, sheet.frameWidth * 2, Math.ceil(halfWidth * 2 + 8)))
     const height = Math.min(4096, Math.max(NO_BACKDROP.height, sheet.frameHeight * 2, Math.ceil(neededHeight)))
     const result = await window.wb.savePath(gameId, null, { kind: 'timed', name, view, points, preset: 'weaponTip',
-      meaning: PATH_EXAMPLES.weaponTip.meaning, anchor: 'actorFeet', backdrop: { width, height, characterId: actor.name, heightPx } })
+      meaning, anchor: 'actorFeet', backdrop: { width, height, characterId: actor.name, heightPx } })
     if (!result.ok) throw new Error(result.message)
     setPicking(false)
-    onOpen({ id: result.value.path.id, revision: result.value.path.revision })
+    onOpen({ id: result.value.path.id, revision: result.value.path.revision, startFrame })
   }
 
   async function run(action: () => Promise<void>) {
@@ -257,26 +294,20 @@ export function WeaponTipButton({ gameId, characters, skill, disabled, onOpen }:
 
   async function start() {
     if (view !== 'side') throw new Error(viewProblem || PATH_VIEW_NOTICE)
-    const [{ held }, items] = await Promise.all([window.wb.equipment(gameId), window.wb.weaponItems(gameId)])
-    const available = characters.flatMap((row) => {
-      const item = items.find(({ name }) => Object.hasOwn(held, row.name) && held[row.name] === name)
-      return item ? [{ character: row, item }] : []
-    })
+    const choice = choices[0]
+    if (!choice) return
     if (skill) {
-      const equipped = available.find(({ character }) => character.name === skill.character)
-      if (!equipped) throw new Error('장비 칸에서 스킬 캐릭터에게 무기를 골라 주세요.')
-      await create(await window.wb.getCharacter(gameId, skill.character), skill.motion, equipped.item)
+      await create(await window.wb.getCharacter(gameId, skill.character), skill.motion, choice.item)
       return
     }
-    if (!available.length) throw new Error('장비 칸에서 캐릭터에게 무기를 골라 주세요.')
-    setChoices(available)
-    setCharacter(available[0].character.name)
+    setCharacter(choice.character.name)
     setActor(undefined)
     setMotion('')
     setPicking(true)
   }
 
-  return <>
+  if (!choices.length) return null
+  const controls = <>
     <Button disabled={disabled || working || picking} onClick={() => void run(start)}>무기 끝 길로 칼 베기</Button>
     {!picking && problem && <p className="caption" role="status">{problem}</p>}
     {picking && <FloatingPanel id="weapon-tip-source" title="무기 끝 길로 칼 베기" onClose={() => { if (!working) setPicking(false) }}
@@ -297,10 +328,11 @@ export function WeaponTipButton({ gameId, characters, skill, disabled, onOpen }:
       }}>경로 만들기</Button>
     </FloatingPanel>}
   </>
+  return className ? <div className={className}>{controls}</div> : controls
 }
 
 export function PathEditor({ gameId, characters, initialCharacter, initialAnchor, initialPath, onExported, onClose }: {
-  gameId: string; characters: CharacterRow[]; initialCharacter: string; initialAnchor?: PathAnchor; initialPath?: PathRef
+  gameId: string; characters: CharacterRow[]; initialCharacter: string; initialAnchor?: PathAnchor; initialPath?: PathEditorInitial
   onExported: (id: string) => void; onClose: () => void
 }) {
   const { listing, problem: listingProblem } = usePathListing(gameId)
@@ -557,9 +589,11 @@ export function PathEditor({ gameId, characters, initialCharacter, initialAnchor
   const tip = duration > 0 && !drawing ? transform(pathPointAt(timedPoints, time)) : null
   const options = source && !listing.revisions.some((item) => pathOption(item) === ref)
     ? [source.path, ...listing.revisions] : listing.revisions
+  const startFrame = source?.path.id === initialId && source?.path.revision === initialRevision ? initialPath?.startFrame : undefined
   return <FloatingPanel id="effect-path-editor" title="경로 그리기" onClose={() => requestLeave(null)}
     size={{ width: 690, height: Math.min(790, window.innerHeight - 80), y: 48 }}>
   <section className="path-editor" aria-label="경로 그리기">
+    {startFrame !== undefined && <p className="caption" role="status">끝 길은 {startFrame}번 프레임부터입니다. 이펙트를 {startFrame}번 프레임에 붙이세요</p>}
     <div className="path-fields">
       <label>경로 판<select disabled={working} value={ref} onChange={(e) => requestLeave(e.target.value)}>
         <option value="">새 경로</option>

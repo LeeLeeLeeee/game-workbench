@@ -1945,7 +1945,6 @@ test('saves an equipped weapon tip path and takes pixel bounds for its active fr
     version: 1, sheet: 'tip-pick.poses.png', madeFor: 'tip-hero', poses: Object.fromEntries(WEAPON_POSES.map((pose, cell) =>
       [pose, { cell, grip: grips[cell], tip: tips[cell], angle: WEAPON_POSE_ANGLES[pose] }]))
   } })
-  writeJson(join(game, '.workbench/equipment.json'), { version: 1, held: { 'tip-hero': 'tip-pick' } })
   cpSync(join(SOURCE, 'assets/effects/lava-impact'), effectDir, { recursive: true })
   const effectFile = join(effectDir, 'effect.json')
   writeJson(effectFile, { ...read<EffectFile>(effectFile), id: 'tip-effect', name: '무기 끝 이펙트' })
@@ -1959,7 +1958,17 @@ test('saves an equipped weapon tip path and takes pixel bounds for its active fr
 
   await menu('스킬·이펙트').click()
   const buttonName = '무기 끝 길로 칼 베기'
-  await page.getByRole('button', { name: buttonName }).click()
+  const weaponTip = page.getByRole('button', { name: buttonName })
+  const effect = page.getByRole('region', { name: '이펙트 화면' })
+  await expect(assetCard('무기 끝 이펙트')).toBeVisible()
+  await expect(weaponTip).toHaveCount(0)
+  await assetCard('무기 끝 이펙트').click()
+  await expect(effect.getByRole('button', { name: '경로 그리기', exact: true })).toBeVisible()
+  await expect(effect.getByRole('button', { name: buttonName })).toHaveCount(0)
+
+  writeJson(join(game, '.workbench/equipment.json'), { version: 1, held: { 'tip-hero': 'tip-pick' } })
+  await menu('스킬·이펙트').click()
+  await weaponTip.click()
   const picker = page.getByRole('dialog', { name: buttonName, exact: true })
   await expect(picker.getByLabel('캐릭터')).toHaveValue('tip-hero')
   await expect(picker.getByLabel('동작')).toHaveValue('attack')
@@ -1968,12 +1977,14 @@ test('saves an equipped weapon tip path and takes pixel bounds for its active fr
   const verifyPath = async () => {
     const pathChoice = draw.getByLabel('경로 판')
     await expect(pathChoice.locator('option:checked')).toHaveText('tip-pick attack 끝 · 1판')
+    await expect(draw.getByText('끝 길은 2번 프레임부터입니다. 이펙트를 2번 프레임에 붙이세요', { exact: true })).toBeVisible()
     await expect(draw.getByLabel('전체 길이(ms)')).toHaveValue('260')
     await expect(draw.getByRole('button', { name: '경로 판 저장' })).toBeDisabled()
     await expect(draw.getByRole('button', { name: '칼 베기 시트 내보내기' })).toBeEnabled()
     const [id] = (await pathChoice.inputValue()).split(':')
     const path = read<TimedPath>(join(game, 'art/make/.paths', id, 'v1.json'))
     expect(parsePath(path).ok).toBe(true)
+    expect(path.meaning).toContain('끝 길은 2번 프레임부터입니다.')
     expect(path).toMatchObject({ kind: 'timed', preset: 'weaponTip', anchor: 'actorFeet', backdrop: { characterId: 'tip-hero' }, points: [
       { x: 3.5, y: -1, tMs: 0 }, { x: -0.5, y: -10, tMs: 50 }, { x: 7.5, y: -7, tMs: 180 }, { x: 0.5, y: 5, tMs: 260 }
     ] })
@@ -1983,7 +1994,7 @@ test('saves an equipped weapon tip path and takes pixel bounds for its active fr
   const first = await verifyPath()
 
   await assetCard('무기 끝 이펙트').click()
-  await page.getByRole('region', { name: '이펙트 화면' }).getByRole('button', { name: buttonName }).click()
+  await effect.getByRole('button', { name: buttonName }).click()
   expect(await verifyPath()).not.toBe(first)
 
   await menu('스킬·이펙트').click()

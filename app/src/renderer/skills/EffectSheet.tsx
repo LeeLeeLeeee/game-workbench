@@ -3,8 +3,7 @@ import { allowedAttach, canonical, defaultAttach, effectLayers, effectPalettePro
 import { DISPLAY_EDGE } from '../../shared/display'
 import type { CharacterRow, EffectEntry, PlayAssetList } from '../../shared/types'
 import { EFFECT_PREVIEW_HELP, EffectPreview, LayerCurves, LayerFields, ParamsEditor, resizeSheet, sheetResolution, useEffectPreview } from '../assets/play/EffectFields'
-import type { PathRef } from '../../shared/paths'
-import { PathEditor, WeaponTipButton } from '../assets/play/PathEditor'
+import { PathEditor, WeaponTipButton, type PathEditorInitial } from '../assets/play/PathEditor'
 import { useUnsaved } from '../control/appControl'
 import { NumberInput } from '../gym/NumberInput'
 import { PlayAddonUpdate } from '../gym/PlayAddonUpdate'
@@ -58,7 +57,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   /** Counts sheets picked: two pictures of one size are still two versions to save. */
   const [picks, setPicks] = useState(0)
   const [expanded, setExpanded] = useState(false)
-  const [drawing, setDrawing] = useState<boolean | PathRef>(false)
+  const [drawing, setDrawing] = useState<boolean | PathEditorInitial>(false)
   const [importing, setImporting] = useState(false)
   const [importMessage, setImportMessage] = useState('')
   const [notice, setNotice] = useState('')
@@ -66,10 +65,10 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   const [dragged, setDragged] = useState<string | null>(null)
   const [addMaterial, setAddMaterial] = useState('ring')
   const [copied, setCopied] = useState<Record<string, string>>({})
-  const [plays, setPlays] = useState<PlayAssetList>({ effects: [], skills: [] })
+  const [plays, setPlays] = useState<PlayAssetList | null>(null)
   const [gameColors, setGameColors] = useState<string[]>([])
   const [skillId, setSkillId] = useState(entry.usedBy[0]?.id ?? '')
-  const skill = plays.skills.find((item) => item.id === skillId)?.skill ?? null
+  const skill = plays?.skills.find((item) => item.id === skillId)?.skill ?? null
   const actors = characters.filter((row) => !row.kind || row.kind === 'character')
   const attackerName = skill?.character ?? actors.find((row) => /spider|거미/i.test(row.name + row.displayName))?.name ?? actors[0]?.name ?? ''
   const targetName = actors.find((row) => row.name !== attackerName && /knight|기사/i.test(row.name + row.displayName))?.name ?? actors.find((row) => row.name !== attackerName)?.name ?? ''
@@ -198,7 +197,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
     while (layers.some((item) => item.id === `layer-${n}`)) n++
     const id = `layer-${n}`
     const style = styles.find((item) => item === addMaterial)
-    const source = plays.effects.find((item) => `copy:${item.id}` === addMaterial)?.effect
+    const source = plays?.effects.find((item) => `copy:${item.id}` === addMaterial)?.effect
     const sourceLayer = source && effectLayers(source)[0]
     if (!style && !sourceLayer) return
     const next = sourceLayer ? { ...structuredClone(sourceLayer), id } : newEffectLayer(id, material(style ?? 'ring'))
@@ -242,7 +241,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   const layerAdd = <div className="fx-layer-row">
     <select className="input" aria-label="추가할 층 재료" value={addMaterial} onChange={(event) => setAddMaterial(event.target.value)}>
       <optgroup label="기본 재료">{styles.map((style) => <option key={style} value={style}>{STYLE_LABEL[style]}</option>)}</optgroup>
-      <optgroup label="다른 이펙트의 첫 층에서 복사">{plays.effects.filter((item) => item.id !== draft.id && item.effect && effectLayers(item.effect)[0].style !== 'sheet').map((item) => <option key={item.id} value={`copy:${item.id}`}>{item.effect?.name}</option>)}</optgroup>
+      <optgroup label="다른 이펙트의 첫 층에서 복사">{plays?.effects.filter((item) => item.id !== draft.id && item.effect && effectLayers(item.effect)[0].style !== 'sheet').map((item) => <option key={item.id} value={`copy:${item.id}`}>{item.effect?.name}</option>)}</optgroup>
     </select><Button onClick={addLayer}>층 더하기</Button>
   </div>
   const sheetImport = layer.style === 'sheet' && <>
@@ -288,7 +287,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   const pathEditor = <>
     <div className="sk-row">
       <Button disabled={!!drawing} onClick={() => setDrawing(true)}>경로 그리기</Button>
-      <WeaponTipButton gameId={gameId} characters={actors} skill={skill ?? undefined} disabled={!!drawing} onOpen={setDrawing} />
+      {(!skillId || plays) && <WeaponTipButton gameId={gameId} characters={actors} skill={skill ?? undefined} disabled={!!drawing} onOpen={setDrawing} />}
     </div>
     {drawing && <PathEditor gameId={gameId} initialCharacter={attackerName} characters={actors}
       initialPath={typeof drawing === 'object' ? drawing : undefined} onClose={() => setDrawing(false)} onExported={onDuplicated} />}
