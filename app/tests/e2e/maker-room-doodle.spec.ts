@@ -315,6 +315,35 @@ test.describe('쿼터뷰 방 배치 낙서', () => {
     return Buffer.from(url.slice('data:image/png;base64,'.length), 'base64')
   }
 
+  test('16×32에서 미리보기로 드래그해도 편집판의 마지막 칸까지만 칠한다', async () => {
+    const { app, read, close } = await openDoodleGame(false, 'quarter')
+    try {
+      const page = await app.firstWindow()
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1660, 960))
+      const { form, drawing, preview } = await openQuarterDrawing(page, 16, 32)
+      await form.getByRole('button', { name: '벽', exact: true }).click()
+      await drawing.scrollIntoViewIfNeeded()
+      const start = await cellCenter(drawing, 16, 32, 15, 1)
+      const outside = await cellCenter(drawing, 16, 32, 15, 11)
+      const projected = (await preview.boundingBox())!
+      const previewX = projected.x + projected.width * 0.6
+      expect(projected.x).toBeGreaterThan(start.x)
+      expect(outside.y).toBeGreaterThan(projected.y)
+      expect(outside.y).toBeLessThan(projected.y + projected.height)
+
+      await page.mouse.move(start.x, start.y)
+      await page.mouse.down()
+      await page.mouse.move(previewX, start.y)
+      await page.mouse.move(previewX, outside.y)
+      await page.mouse.up()
+
+      await requestPreview(page, form)
+      expect(JSON.parse(read('.room-doodle/rev-1.json')).cells).toEqual([{ x: 15, y: 1, key: 'structure:wall' }])
+    } finally {
+      await close()
+    }
+  })
+
   test('32×16의 두 보기에서 같은 칸을 찾고 크기 입력 뒤에도 획을 되돌린다', async () => {
     const { app, dir, read, close } = await openDoodleGame(false, 'quarter')
     try {

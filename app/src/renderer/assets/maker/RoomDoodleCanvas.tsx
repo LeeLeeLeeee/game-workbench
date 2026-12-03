@@ -142,16 +142,19 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, compac
     setPreview(null)
   }, [width, height])
 
-  const pointAt = (event: PointerEvent<HTMLCanvasElement>): Point => {
-    const bounds = event.currentTarget.getBoundingClientRect()
-    return [
-      Math.max(0, Math.min(width - 1, Math.floor((event.clientX - bounds.left) * width / bounds.width))),
-      Math.max(0, Math.min(height - 1, Math.floor((event.clientY - bounds.top) * height / bounds.height)))
-    ]
+  const pointAt = ({ clientX, clientY, currentTarget }: PointerEvent<HTMLCanvasElement>): Point | null => {
+    const bounds = currentTarget.getBoundingClientRect()
+    const x = Math.floor((clientX - bounds.left) * width / bounds.width)
+    const y = Math.floor((clientY - bounds.top) * height / bounds.height)
+    if (x < 0 || x >= width || y < 0 || y >= height) return null
+    // A captured pointer can be over a clipped part of the canvas when zoomed in.
+    if (currentTarget.ownerDocument.elementFromPoint(clientX, clientY) !== currentTarget) return null
+    return [x, y]
   }
   const endStroke = (event: PointerEvent<HTMLCanvasElement>): void => {
-    if (!stroke.current) return
-    const cells = paintStroke(stroke.current, pointAt(event), draft.cells)
+    const active = stroke.current
+    if (!active) return
+    const cells = paintStroke(active, pointAt(event) ?? active.last, draft.cells)
     stroke.current = null
     setPreview(null)
     const before = new Map(draft.cells.map((cell) => [mapCellKey(cell), cell.key]))
@@ -202,6 +205,7 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, compac
             <canvas ref={canvas} width={width} height={height} aria-label="방 배치 낙서 캔버스" onPointerDown={(event) => {
                 if (disabled || event.button !== 0 || stroke.current) return
                 const start = pointAt(event)
+                if (!start) return
                 if (quarter) hover(start)
                 stroke.current = { start, last: start, tool, paint: paint.key, cells: new Map(draft.cells.map((cell) => [mapCellKey(cell), cell])) }
                 event.currentTarget.setPointerCapture(event.pointerId)
@@ -211,7 +215,7 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, compac
                 if (!quarter && !active) return
                 const point = pointAt(event)
                 if (quarter) hover(point)
-                if (active && event.currentTarget.hasPointerCapture(event.pointerId)) {
+                if (active && point && event.currentTarget.hasPointerCapture(event.pointerId)) {
                   setPreview(paintStroke(active, point, draft.cells))
                 }
               }} onPointerLeave={quarter ? () => hover(null) : undefined} onPointerUp={endStroke}
