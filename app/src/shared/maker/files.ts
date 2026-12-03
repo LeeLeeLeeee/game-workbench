@@ -293,6 +293,8 @@ export interface StepCheck {
   cells?: Point[]
   /** Number of locations before the 04 quality check caps the coordinate list. */
   cellCount?: number
+  /** Number of remaining flaws in a pose or direction check. */
+  count?: number
 }
 
 /** One place a check failed on (docs/design/app-update/notes/U-format.md). */
@@ -455,7 +457,8 @@ const VERSION = oneOf([1] as const)
  */
 const isStepCheck = shape<StepCheck>({ id: isStr, ok: isBool, detail: isStr, severity: optional(oneOf(['pass', 'warning', 'fail'] as const)),
   candidate: (_v): _v is string | undefined => true, issues: (_v): _v is CheckIssue[] | undefined => true,
-  cells: (_v): _v is Point[] | undefined => true, cellCount: (_v): _v is number | undefined => true })
+  cells: (_v): _v is Point[] | undefined => true, cellCount: (_v): _v is number | undefined => true,
+  count: (_v): _v is number | undefined => true })
 
 /** One issue's valid parts: no tile (from 0, or -1) leaves nothing; a wrong colour or material leaves the tile. */
 function cleanIssue(v: unknown): CheckIssue | null {
@@ -467,13 +470,14 @@ function cleanIssue(v: unknown): CheckIssue | null {
 /** A parsed check with only the valid parts of its optional fields. */
 function cleanCheck(check: StepCheck): StepCheck {
   // isStepCheck let these through unchecked: read them as the unknown JSON they are.
-  const { candidate, issues, cells, cellCount, ...rest } = check as Omit<StepCheck, 'candidate' | 'issues' | 'cells' | 'cellCount'>
-    & { candidate?: unknown; issues?: unknown; cells?: unknown; cellCount?: unknown }
+  const { candidate, issues, cells, cellCount, count, ...rest } = check as Omit<StepCheck, 'candidate' | 'issues' | 'cells' | 'cellCount' | 'count'>
+    & { candidate?: unknown; issues?: unknown; cells?: unknown; cellCount?: unknown; count?: unknown }
   const kept = Array.isArray(issues) ? issues.map(cleanIssue).filter((i): i is CheckIssue => i !== null) : []
   const points = Array.isArray(cells) ? cells.filter(isPoint).filter(([x, y]) => Number.isSafeInteger(x) && Number.isSafeInteger(y) && x >= 0 && y >= 0) : []
   return { ...rest, ...(isStr(candidate) ? { candidate } : {}), ...(kept.length > 0 ? { issues: kept } : {}),
     ...(points.length > 0 ? { cells: points } : {}),
-    ...(typeof cellCount === 'number' && Number.isSafeInteger(cellCount) && cellCount >= points.length ? { cellCount } : {}) }
+    ...(typeof cellCount === 'number' && Number.isSafeInteger(cellCount) && cellCount >= points.length ? { cellCount } : {}),
+    ...(typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? { count } : {}) }
 }
 const isArtStyleOverrides = (v: unknown): v is ArtStyleOverrides =>
   isRecord(v) && Object.entries(v).every(([key, value]) =>

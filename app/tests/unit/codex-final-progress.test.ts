@@ -190,10 +190,12 @@ describe('map colour table decisions', () => {
     const item = (char: string): TodoItem => ({ key: `make:${char}`, target: { kind: 'make', gameId: 'g', char }, group: 'review', title: char, task: '', updatedAt: '', run: null })
     const village = item('village'), forest = item('forest')
     const noop = () => undefined
-    const renderTodo = (items: TodoItem[]) => renderComponent(() => TodoTab({ gameId: 'g', todo: { gameId: 'g', items }, onOpenMake: noop, onLogic: noop, onPlayAsset: noop, onOpenSettings: noop, go: { assets: noop, skills: noop, newAsset: noop } }))
+    const renderTodo = (items: TodoItem[]) => renderComponent(() => TodoTab({ gameId: 'g', todo: { gameId: 'g', items }, onOpenMake: noop, onOpenAsset: noop, onRequestMotion: noop, onLogic: noop, onPlayAsset: noop, onOpenSettings: noop, go: { assets: noop, skills: noop, newAsset: noop } }))
     const decision = () => elements(tree).find((el) => typeof el.props.char === 'string')?.props as {
       char: string; onRequested: (key: string) => void
     }
+    renderTodo([{ ...village, group: 'stopped' }, { ...forest, group: 'running' }])
+    expect(decision()).toBeUndefined()
     renderTodo([village, forest])
     expect(decision().char).toBe('village')
     decision().onRequested(village.key)
@@ -249,9 +251,9 @@ describe('map colour table decisions', () => {
   it('keeps confirmation enabled after painting and sends the painted cells', () => {
     showMap()
     paintMap()
-    const button = elements(tree).find((element) => element.type === 'button' && textOf(element) === '02 칸 색상표 확정')
+    const button = elements(tree).find((element) => element.type === 'button' && textOf(element) === '확정')
     expect(button?.props.disabled).toBe(false)
-    click('02 칸 색상표 확정')
+    click('확정')
     expect(h.confirm).toHaveBeenCalledWith('g', 'village', '02-pixel', '', {
       revision: 'revision-1', cells: [{ x: 1, y: 2, terrain: 'dirt' }]
     })

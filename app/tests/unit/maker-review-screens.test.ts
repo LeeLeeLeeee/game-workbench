@@ -385,7 +385,7 @@ describe('픽셀 그림 확정', () => {
     expect(elements(tree).some((e) => e.type === PixelComparisonLoading)).toBe(true)
     expect(elements(tree).some((e) => e.type === TouchCompare)).toBe(false)
     expect(elements(tree).find((e) => e.type === TouchNotes)?.props.review).toBe(REVIEW)
-    expect(buttons()).toContain('픽셀 그림 확정')
+    expect(buttons()).toContain('확정')
     view = { ...view, touchReview: { ...REVIEW, base: null }, pixelDesign: REVIEW.design }
     render()
     expect(elements(tree).some((e) => e.type === PixelComparisonLoading)).toBe(false)

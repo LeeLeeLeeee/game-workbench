@@ -1,10 +1,14 @@
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AnimationView } from '../../shared/animation'
+import { ANIMATION_PRESETS, type AnimationView } from '../../shared/animation'
+import type { SpriteSheet } from '../../shared/contracts/assets'
+import type { ReadyAssetKind } from '../../shared/maker/kinds'
 import { agentTargetKey } from '../../shared/agents'
 import { TODO_GROUPS, nextReview, type TodoItem, type TodoView } from '../../shared/todo'
 import type { MakerRegistrationBackup } from '../../shared/contracts/maker'
 import type { MakerView } from '../../shared/types'
 import { AnimationJobView } from '../assets/AnimationPanel'
+import type { AssetLocation, RequestMotion } from '../assets/AssetsTab'
+import { fitScale, FrameCanvas, useSheetBitmap } from '../assets/sprite'
 import { useWorkbenchQuery } from '../wb/useWorkbenchQuery'
 import { DeleteDialog } from '../assets/maker/MakerActions'
 import { Progress } from '../assets/maker/Progress'
@@ -67,7 +71,7 @@ export function useTodo(gameId: string | null, open: boolean): TodoView | null {
 
 
 /** The list's own sentence, moved into "?" (Todo-Review.dc.html keeps only ↑↓ 옮기기). */
-const HELP: ScreenHelp = { items: ['결정하면 바로 다음 항목으로 넘어갑니다. 에셋 제작 항목에서 다시 요청하면 그 항목에 머뭅니다. 새 동작을 다시 요청하면 바로 그 동작의 새 요청을 엽니다. 위아래 화살표로 옮길 수 있습니다.'], topic: 'start' }
+const HELP: ScreenHelp = { items: ['게임에 넣으면 결과에서 다음 내 차례를 열 수 있습니다. 에셋 제작 항목에서 다시 요청하면 그 항목에 머뭅니다. 새 동작을 다시 요청하면 바로 그 동작의 새 요청을 엽니다. 위아래 화살표로 옮길 수 있습니다.'], topic: 'start' }
 
 /** The state word of a list group, for the 상태 한 줄. */
 const GROUP_WORDS: Record<TodoItem['group'], string> = { review: '내 차례', running: '에이전트 작업 중', idle: '실행 기다림', stopped: '멈춤', notice: '알림' }
@@ -162,34 +166,47 @@ function Row({ item, label, current, onSelect, onDelete, child = false }: {
   </div>
 }
 
+type Receipt = { char: string; title: string } & (
+  | { kind: 'migration' }
+  | { kind: 'asset'; assetKind: ReadyAssetKind; picture: string; backups: MakerRegistrationBackup[]; notice?: string }
+  | { kind: 'animation'; motion: string; motionLabel: string; sheet: SpriteSheet | null }
+)
+
 /**
  * 할 일 (Main.dc.html): what I decide, what agents are doing and what stopped, with the selected item's decision screen
  * beside it. Deciding moves to the next item; ↑/↓ move between items when no field has focus. One asset's animation
  * requests fold into one row that opens when chosen.
  */
-export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpenSettings, go }: {
+export function TodoTab({ gameId, todo, onOpenMake, onOpenAsset, onRequestMotion, onLogic, onPlayAsset, onOpenSettings, go }: {
   gameId: string; todo: TodoView | null; onOpenMake: (char: string) => void
+  onOpenAsset: (location: AssetLocation) => void; onRequestMotion: RequestMotion
   onLogic: (scene: string) => void; onPlayAsset: (location: PlayLocation) => void; onOpenSettings: () => void
   /** Where an empty 할 일 points (Todo-Empty.dc.html): 에셋, 스킬·이펙트, 새 에셋. */
   go: { assets: () => void; skills: () => void; newAsset: () => void }
 }) {
   const [retryItem, setRetryItem] = useState<TodoItem | null>(null)
+  const [published, setPublished] = useState<TodoItem>()
   const retryOrigin = useRef<string | null>(null)
   const retryListed = todo?.items.some((item) => item.key === retryItem?.key)
   // In the order the list shows them (a folded asset's requests together): deciding and ↑/↓ follow the list.
   const items = useMemo(() => {
-    const all = todo?.items ?? []
+    // Hide the published row from the old snapshot while the list reloads. Game-side edits can reuse its timestamp.
+    const all = (todo?.items ?? []).filter((item) => item !== published)
     const rows = retryItem?.target.gameId === gameId && !retryListed ? [...all, retryItem] : all
     return TODO_GROUPS.flatMap((group) => bundles(rows.filter((item) => item.group === group.id)).flatMap((bundle) => bundle.items))
-  }, [todo, gameId, retryItem, retryListed])
-  const [receipt, setReceipt] = useState<{ gameId: string; char: string; title: string } & (
-    { kind: 'migration' } | { kind: 'update'; backups: MakerRegistrationBackup[]; notice?: string }
-  )>()
+  }, [todo, gameId, retryItem, retryListed, published])
+  const [completed, setReceipt] = useState<Receipt>()
+  const nextAfterPublication = useRef<string | null>(null)
   const [deleteItem, setDeleteItem] = useState<TodoItem | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
-  const current = items.find((item) => item.key === selected) ?? items.find((item) => item.group === 'review') ?? items[0] ?? null
-  const completed = receipt?.gameId === gameId ? receipt : undefined
+  const current = items.find((item) => item.key === selected) ?? nextReview(items, null)
+  const recordPublication = (item: TodoItem, receipt: Receipt): void => {
+    nextAfterPublication.current = nextReview(items, item.key)?.key ?? null
+    setPublished(item)
+    setSelected(null)
+    setReceipt(receipt)
+  }
   const select = (key: string): void => {
     retryOrigin.current = null
     setRetryItem(null)
@@ -312,15 +329,9 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
     </aside>
 
   return <ReviewListContext.Provider value={listColumn}>
-    {completed ? <TodoFrame head={<ScreenHeader title={completed.title} status={completed.kind === 'migration'
-        ? { word: '등록 기록을 옮겼습니다', rest: '제작 화면을 열어 게임에 다시 넣을 변경이 있는지 확인하세요', live: true, wrap: true }
-        : { word: '게임에 다시 넣었습니다' }}
-        actions={<><Button onClick={() => onOpenMake(completed.char)}>제작 화면 열기</Button><Button onClick={() => setReceipt(undefined)}>닫기</Button></>} />}>
-        {completed.kind === 'update' && <>
-          {completed.notice && <p role="status">{completed.notice}</p>}
-          <RegistrationBackups gameId={gameId} backups={completed.backups} replacements={completed.backups} />
-        </>}
-      </TodoFrame> : current === null ? <TodoFrame head={<ScreenHeader title="할 일" status={{ word: '확인할 것 없음', rest: '에이전트가 결과를 올리면 여기에 나타남' }}
+    {completed ? <PublicationReceipt gameId={gameId} receipt={completed} next={items.find((item) => item.key === nextAfterPublication.current && item.group === 'review') ?? nextReview(items, null)}
+      onNext={(item) => select(item.key)} onClose={() => { setReceipt(undefined); setSelected(null) }}
+      onOpenMake={onOpenMake} onOpenAsset={onOpenAsset} onRequestMotion={onRequestMotion} /> : current === null ? <TodoFrame head={<ScreenHeader title="할 일" status={{ word: '확인할 것 없음', rest: '에이전트가 결과를 올리면 여기에 나타남' }}
         actions={<><Button onClick={go.assets}>에셋 보기</Button><Button onClick={go.skills}>스킬·이펙트 보기</Button></>}
         primary={<Button variant="primary" onClick={go.newAsset}>새 에셋</Button>} />}>
         <div className="todo-empty"><p className="caption">확인할 것 없음</p></div></TodoFrame>
@@ -328,11 +339,15 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
         ? <TodoFrame head={<ScreenHeader title={current.title} status={{ ...itemStatus(current), wrap: true }}
           actions={<Button onClick={() => current.target.kind === 'make' && onOpenMake(current.target.char)}>제작 화면 열기</Button>} />} />
         : <MakeDecision key={current.key} item={current} gameId={gameId} char={current.target.char} onDecided={decided} onRequested={setSelected}
-          onRegistrationReceipt={(char, backups, notice) => setReceipt({ gameId, char, title: current.title, kind: 'update', backups, notice })}
-          onRegistrationMigrated={(char) => setReceipt({ gameId, char, title: current.title, kind: 'migration' })}
+          onRegistrationReceipt={(view, backups, notice) => recordPublication(current, { char: view.char, title: view.displayName ?? view.char,
+            kind: 'asset', assetKind: view.job.kind, picture: receiptPictureFile(view), backups, notice })}
+          onRegistrationMigrated={(char) => setReceipt({ char, title: current.title, kind: 'migration' })}
           onOpen={() => current.target.kind === 'make' && onOpenMake(current.target.char)} onOpenMaterial={onOpenMake} onOpenSettings={onOpenSettings} />
       : current.target.kind === 'animation' ? <AnimationDecision key={current.key} item={current} gameId={gameId} asset={current.target.asset} id={current.target.id}
-        onDecided={decided} onRetryStarted={() => startAnimationRetry(current)} />
+        onPublished={(char, motion, sheet) => recordPublication(current, {
+          char, title: current.animation?.assetName ?? char, kind: 'animation', motion, sheet,
+          motionLabel: ANIMATION_PRESETS.find((preset) => preset.id === motion)?.label ?? motion
+        })} onRetryStarted={() => startAnimationRetry(current)} />
       : <ExperimentDecision key={current.key} item={current} gameId={gameId} experiment={current.target.experiment} attempt={current.target.attempt} onDecided={decided}
         onLogic={onLogic} onOpenSkill={(id) => onPlayAsset({ kind: 'skill', id })} onOpenSettings={onOpenSettings} />}
     {deleteItem && <DeleteDialog target={deleteItem.target} name={deleteItem.title} previousAttempt={deleteItem.previousAttempt}
@@ -353,6 +368,59 @@ function TodoFrame({ head, children }: { head: ReactNode; children?: ReactNode }
   </div>
 }
 
+function PublicationReceipt({ gameId, receipt, next, onNext, onClose, onOpenMake, onOpenAsset, onRequestMotion }: {
+  gameId: string; receipt: Receipt; next: TodoItem | null; onNext: (item: TodoItem) => void; onClose: () => void
+  onOpenMake: (char: string) => void; onOpenAsset: (location: AssetLocation) => void; onRequestMotion: RequestMotion
+}) {
+  if (receipt.kind === 'migration') return <TodoFrame head={<ScreenHeader title={receipt.title}
+    status={{ word: '등록 기록을 옮겼습니다', rest: '제작 화면을 열어 게임에 다시 넣을 변경이 있는지 확인하세요', live: true, wrap: true }}
+    actions={<><Button onClick={() => onOpenMake(receipt.char)}>제작 화면 열기</Button><Button onClick={onClose}>닫기</Button></>} />} />
+  const word = receipt.kind === 'animation' ? `${receipt.motionLabel} 동작을 게임에 넣었습니다`
+    : receipt.assetKind === 'material' ? '등록했습니다' : '게임에 넣었습니다'
+  return <TodoFrame head={<ScreenHeader title={receipt.title} status={{ word, live: true }}
+    primary={next && <Button variant="primary" onClick={() => onNext(next)}>다음 내 차례</Button>}
+    actions={<>
+      {receipt.kind === 'asset' && receipt.assetKind === 'character' && <Button onClick={() => onRequestMotion(receipt.char, 'idle')}>첫 동작 요청</Button>}
+      <Button onClick={() => onOpenAsset({ name: receipt.char, motion: receipt.kind === 'animation' ? receipt.motion : 'base', frame: 0 })}>에셋에서 보기</Button>
+      {receipt.kind === 'asset' && (receipt.backups.length > 0 || receipt.notice) && <Button onClick={() => onOpenMake(receipt.char)}>제작 화면 열기</Button>}
+      <Button onClick={onClose}>닫기</Button>
+    </>} />}>
+    <div className="todo-receipt-picture">
+      {receipt.kind === 'asset' ? <ReceiptPicture gameId={gameId} char={receipt.char} file={receipt.picture} />
+        : receipt.sheet && <MotionReceiptPicture sheet={receipt.sheet} />}
+    </div>
+    {receipt.kind === 'asset' && <>
+      {receipt.notice && <p role="status">{receipt.notice}</p>}
+      <RegistrationBackups gameId={gameId} backups={receipt.backups} replacements={receipt.backups} />
+    </>}
+  </TodoFrame>
+}
+
+function receiptPictureFile({ char, spec, job }: MakerView): string {
+  return {
+    character: spec?.kind === 'character' && spec.parts === false ? '04-touch/base.png' : '06-parts/recompose.png',
+    prop: `${char}.png`, item: `${char}.png`, wall: 'walls.png', tileset: 'tiles.png', material: 'tiles.png', map: 'map-preview.png'
+  }[job.kind]
+}
+
+function ReceiptPicture({ gameId, char, file }: { gameId: string; char: string; file: string }) {
+  const [image, setImage] = useState<string | null>(null)
+  useEffect(() => {
+    let alive = true
+    void window.wb.makerImage(gameId, char, file).then(
+      (src) => { if (alive) setImage(src) },
+      () => { if (alive) setImage(null) }
+    )
+    return () => { alive = false }
+  }, [gameId, char, file])
+  return image && <img src={image} alt="등록한 에셋 그림" />
+}
+
+function MotionReceiptPicture({ sheet }: { sheet: SpriteSheet }) {
+  const bitmap = useSheetBitmap(sheet.image)
+  return <FrameCanvas bitmap={bitmap} sheet={sheet} frame={0} scale={fitScale(sheet, 96)} label="등록한 동작 그림" />
+}
+
 function Head({ item }: { item: TodoItem }) {
   return <ScreenHeader title={item.title} status={itemStatus(item)} />
 }
@@ -361,7 +429,7 @@ function Head({ item }: { item: TodoItem }) {
 function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOpenMaterial, onOpenSettings, onRegistrationReceipt, onRegistrationMigrated }: { item: TodoItem; gameId: string; char: string; onDecided: () => void
   /** 다시 요청 keeps this item on screen (G-103): it leaves 내 차례, so the list's first review item would take its place.
    *  Its own key, not the one picked before, which may have left the list (T7 review P2-6). */
-  onRegistrationReceipt: (char: string, backups: MakerRegistrationBackup[], notice?: string) => void
+  onRegistrationReceipt: (view: MakerView, backups: MakerRegistrationBackup[], notice?: string) => void
   onRegistrationMigrated: (char: string) => void
   onRequested: (key: string) => void; onOpen: () => void; onOpenMaterial: (name: string) => void; onOpenSettings: () => void }) {
   const [view, setView] = useState<MakerView | null | undefined>(undefined)
@@ -385,20 +453,21 @@ function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOp
   // An unreadable spec.json: the asset screen cannot open it either, so the reason and the file are all there is.
   if (view === null) return <TodoFrame head={<Head item={item} />}><p className="caption">파일이 깨져 이 에셋을 열 수 없습니다. 위 제목에 적힌 파일을 고치면 다시 열립니다.</p></TodoFrame>
   return <Progress gameId={gameId} view={view} layout="decision" onChanged={() => void load()} onRequests={onOpen} onOpenAsset={onOpen} onOpenMaterial={onOpenMaterial} registered={false}
-    onRegistrationReceipt={(backups, notice) => onRegistrationReceipt(char, backups, notice)}
+    onRegistrationReceipt={(backups, notice) => onRegistrationReceipt(view, backups, notice)}
     onRegistered={async (name, completion) => { if (completion === 'migration') onRegistrationMigrated(name) }}
     onDecided={onDecided} onRequested={pinItem} onPlacementPaint={pinItem} run={{ autoContinue, queued: item.queued ?? null, onOpenSettings, blocked: item.blockedReason ? itemStatus(item) : null }} />
 }
 
 /** An animation request's playback review (애니메이션 만들기's AnimationJobView), read on its own. */
-function AnimationDecision({ item, gameId, asset, id, onDecided, onRetryStarted }: {
-  item: TodoItem; gameId: string; asset: string; id: string; onDecided: () => void; onRetryStarted: () => (id: string | null, frames?: number[]) => void
+function AnimationDecision({ item, gameId, asset, id, onPublished, onRetryStarted }: {
+  item: TodoItem; gameId: string; asset: string; id: string
+  onPublished: (asset: string, motion: string, sheet: SpriteSheet | null) => void; onRetryStarted: () => (id: string | null, frames?: number[]) => void
 }) {
   const { data: job, error, reload: load } = useWorkbenchQuery<AnimationView>((wb) => wb.animationGet(gameId, asset, id), [asset, id],
     { gameId, scopes: ['maker', 'assets'] })
   if (!job) return <TodoFrame head={<Head item={item} />}>{error ? <p role="alert">{error}</p> : <p className="caption" role="status"><Spinner />불러오는 중…</p>}</TodoFrame>
   return <AnimationJobView gameId={gameId} asset={asset} job={job} decision={{ title: item.title, status: itemStatus(item), error }} onChanged={() => void load()}
-    onPublished={onDecided} onRetryStarted={onRetryStarted} />
+    onPublished={(motion) => onPublished(asset, motion, job.sheet)} onRetryStarted={onRetryStarted} />
 }
 
 /**
