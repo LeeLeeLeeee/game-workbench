@@ -106,6 +106,9 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
   const run = useAgentRun(target)
   const running = run?.state === 'running'
   const minutes = useMinutesSince(running ? run.startedAt : null, running)
+  const quietMinutes = useMinutesSince(running ? run.movedAt ?? null : null, running && Boolean(run.movedAt))
+  const waitingForTool = running && (run.activity === '그림 AI에 요청하는 중' || run.activity === '다른 모델에게 그림 보이는 중')
+  const waitMinutes = useMinutesSince(waitingForTool ? run.activityAt ?? null : null, waitingForTool)
   const view = useDestination()
   const settingsHub = useAgentSettingsHub()
   const localSelection = useState<AgentId | null>(null)
@@ -156,7 +159,8 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
     {!compact && <div className="handoff-head"><h2 className="h-card">에이전트 실행</h2><span className="caption">{running ? <><Spinner />에이전트 작업 중</> : run ? `지난 실행 · ${resultOf(run, progressed).text}` : '요청 저장됨 · 아직 실행 안 함'}</span></div>}
     {running ? <div className="handoff-run" role="status" aria-label="에이전트 실행 상태">
       <p><Spinner /><strong>{AGENT_LABELS[run.agent]} 작업 중</strong><span className="caption">{run.stage ? ` · ${run.stage}` : ''} · {minutes < 1 ? '1분 미만' : `${minutes}분째`}{run.typicalMinutes ? ` · 보통 ${run.typicalMinutes}분` : ''}{run.stopping ? ' · 멈추는 중' : ''}</span></p>
-      <p className="handoff-activity">{run.activity}</p>
+      <p className="handoff-activity">{run.activity}{waitMinutes >= 1 ? ` · ${waitMinutes}분째` : ''}</p>
+      <p className="caption handoff-last-output">{quietMinutes >= 5 ? `마지막 출력 ${quietMinutes}분 전` : ''}</p>
       <div className="handoff-actions">
         {logButton}
         <Button disabled={busy || run.stopping} onClick={() => void act(() => window.wb.agentRunStop(target))}>멈추기</Button>

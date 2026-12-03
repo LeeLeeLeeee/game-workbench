@@ -49,6 +49,9 @@ export interface AgentRunView {
   exitCode: number | null
   /** The latest readable activity line, e.g. `명령 실행: python3 tools/make/status.py prepare …`. */
   activity: string
+  /** Latest stdout line and latest change in the activity text. */
+  movedAt?: string
+  activityAt?: string
   /** One Korean sentence (or the agent's own error) when failed or stopped; null otherwise. */
   reason: string | null
   /** Tool calls the agent was refused for lack of permission, e.g. `Bash: touch x`. */
