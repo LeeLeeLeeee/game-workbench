@@ -311,7 +311,7 @@ test('archives an edited publication and lets the user retry the first registrat
   expect(await page.evaluate(async () => (await window.wb.makerGet('registration', 'archive_floor'))?.registration))
     .toMatchObject({ state: 'new' })
 
-  await page.getByRole('button', { name: '게임에 넣기', exact: true }).click()
+  await page.getByRole('button', { name: '등록하기', exact: true }).click()
   await expect(page.getByRole('region', { name: '게임에 넣은 에셋' })).toBeVisible()
   expect(existsSync(record)).toBe(true)
   expect(readFileSync(target)).toEqual(readFileSync(join(maker, 'tiles.png')))
@@ -839,7 +839,7 @@ test('starts an unrecorded legacy collision under an unused name', async () => {
   await expect(preview).toContainText('같은 ID의 에셋이 이미 있습니다.')
   await preview.getByRole('button', { name: '새 에셋', exact: true }).click()
   const form = page.getByRole('main', { name: '새 에셋' })
-  await expect(form.getByRole('group', { name: '에셋 종류' }).getByRole('button')).toHaveText('재질')
+  await expect(form.getByRole('group', { name: '에셋 종류' }).getByRole('button')).toHaveAccessibleName('재질')
   const name = form.getByRole('textbox', { name: '이름', exact: true })
   const start = form.getByRole('button', { name: '만들기 시작', exact: true })
   await name.fill(occupied)
