@@ -136,7 +136,9 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   ])
   await openCard(`make:${CHAR}`)
   await expect(nextTask().locator('.screen-head-status')).toContainText('실행 기다림 · 실행을 눌러 다음 단계를 시작하세요')
-  await expect(handoff().getByRole('combobox', { name: '실행할 에이전트' })).toHaveValue('claude')
+  const destination = handoff().locator('.handoff-destination')
+  await expect(destination).toContainText('자동 실행 꺼짐')
+  await expect(destination.getByRole('combobox', { name: '실행할 에이전트' })).toHaveValue('claude')
   await expect(handoff().getByRole('button', { name: 'Codex 명령 복사' })).toBeHidden()
 
   await runButton().click()

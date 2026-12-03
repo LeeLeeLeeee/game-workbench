@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { AGENT_IDS, AGENT_LABELS, deniedText, startFailed, type AgentId, type AgentRunLog, type AgentRunView, type AgentTarget } from '../../shared/agents'
+import { AGENT_LABELS, deniedText, startFailed, type AgentId, type AgentRunLog, type AgentRunView, type AgentTarget } from '../../shared/agents'
 import { errorText } from '../input'
 import { TeamHandoff } from './TeamHandoff'
-import { Destination, useDestination } from './AgentDestination'
+import { AgentPicker, Destination, useDestination } from './AgentDestination'
 import { useAgentSettingsHub } from '../wb/AgentSettingsContext'
 import { Badge } from './Badge'
 import { Button } from './Button'
@@ -140,6 +140,7 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
     catch { setNotice(commands.prompt ? '클립보드에 복사하지 못했습니다. 상세 보기에서 직접 복사하세요.' : '클립보드에 복사하지 못했습니다.') }
   }
 
+  const picker = <AgentPicker agent={agent} busy={busy} onSelect={setAgent} />
   const logButton = <Button pressed={showLog} onClick={() => setShowLog((v) => !v)}>작업 기록 보기</Button>
 
   const { prompt } = commands
@@ -160,14 +161,12 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
     </div> : <div className="handoff-run">
       {run && <Ended run={run} progressed={progressed} onOpenSettings={onOpenSettings} />}
       {run && <Denied run={run} progressed={progressed} />}
-      {showDestination && view && <Destination view={view} manual={agent} onChange={settingsHub.openAgentSettings} />}
+      {showDestination && view && <Destination view={view} manual={agent} picker={picker} onChange={settingsHub.openAgentSettings} />}
       <div className="handoff-actions">
         {/* 실행 in the 화면 머리 is the screen's white button (U2 decision); here, beside the agent's choice, it is outlined
             so the screen keeps one white button (remeasure 29, U2-9). */}
         {!startInHead && <Button disabled={busy || agent === null} onClick={() => void act(() => window.wb.agentRunStart(target, agent ?? 'claude'))}>실행</Button>}
-        <select className="input" aria-label="실행할 에이전트" value={agent ?? ''} disabled={busy || agent === null} onChange={(e) => setAgent(e.target.value as AgentId)}>
-          {AGENT_IDS.map((id) => <option key={id} value={id}>{AGENT_LABELS[id]}</option>)}
-        </select>
+        {!view && picker}
         {run && logButton}
       </div>
     </div>}

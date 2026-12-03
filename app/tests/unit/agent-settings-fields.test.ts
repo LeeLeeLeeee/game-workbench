@@ -3,7 +3,7 @@
 import { cloneElement, createElement, isValidElement, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS, type AgentModelsView, type AgentSettings, type AgentSettingsView } from '../../src/shared/agents'
-import { Destination } from '../../src/renderer/ui/AgentDestination'
+import { AgentSettingsDescription, Destination } from '../../src/renderer/ui/AgentDestination'
 import { TeamHandoff } from '../../src/renderer/ui/TeamHandoff'
 import { AgentSettingsFields } from '../../src/renderer/settings/AgentSettingsFields'
 
@@ -169,11 +169,11 @@ it('names the explicit or inherited account in the destination and the account p
   api.getAgentSettings.mockResolvedValueOnce(view)
   render(); await settle()
   expect(options('Claude Code 계정')).toEqual(['claude-a (따로 고르지 않음)', 'claude-a', 'claude-b'])
-  expect(textOf(Destination({ view }))).toBe('확정하면 Claude Code가 자동으로 이어서 합니다 · 계정 claude-a (따로 고르지 않음) · 모델 opus · 깊이 high')
+  expect(textOf(AgentSettingsDescription({ view }))).toContain('확정하면 Claude Code가 자동으로 이어서 합니다 · 계정 claude-a (따로 고르지 않음) · 모델 opus · 깊이 high')
   view.settings.claudeAccount = 'claude-b'
-  expect(textOf(Destination({ view, manual: 'codex' }))).toBe('확정하면 Claude Code가 자동으로 이어서 합니다 · 계정 claude-b · 모델 opus · 깊이 high 실행을 누르면 Codex가 작업을 시작합니다 · 기본 계정 · 모델 기본값 · 깊이 기본값')
+  expect(textOf(Destination({ view, manual: 'codex' }))).toMatch(/자동 실행 켜짐.*Codex.*기본 계정.*모델 기본값.*깊이 기본값/)
   view.settings.autoContinue = false
-  expect(textOf(Destination({ view }))).toBe('자동 실행이 꺼져 있습니다. 실행을 누르면 Claude Code가 작업을 시작합니다 · 계정 claude-b · 모델 opus · 깊이 high')
+  expect(textOf(Destination({ view }))).toMatch(/자동 실행 꺼짐.*Claude Code.*계정 claude-b.*모델 opus.*깊이 high/)
 })
 
 it('shows team controls only when the roster has a team member', async () => {

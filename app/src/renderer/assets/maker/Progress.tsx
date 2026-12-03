@@ -1038,7 +1038,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </section>}
       {motionNotice?.assetKey === assetKey && <p role="status">{motionNotice.message}</p>}
       {notice && <p role="status" className="caption mk-notice">{notice}</p>}
-      {showDecisionDestination && <DecisionDestination manual={manualAgent[0]} />}
+      {showDecisionDestination && <DecisionDestination manual={manualAgent[0]} selection={showRun && !waiting && run?.state !== 'running' ? manualAgent : undefined} />}
       {showRun && <section aria-label="이어 가기" className="review-section mk-handoff">
         {/* Asked to give the agent the work by hand (자동 실행 off): its words are right here, not only under 직접 실행하기 (2026-11-22). */}
         {page && !autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt && <div>
