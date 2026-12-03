@@ -30,6 +30,7 @@ import {
   type FixEdits,
   type CharacterSpecFile,
   type ItemSettings,
+  type ManifestFile,
   type PoseFile,
   type PresetFile,
   type SpecFile,
@@ -50,7 +51,7 @@ import { WALL_SETTINGS_MESSAGE, type WallSettings } from '../../shared/maker/wal
 import { wallReferences } from './wallReference'
 import { isMapFix, MAP_ASSET_FIELDS, mapAssetChoices, mapFixProblem, readMapOutput, type MapSettings, type MapTerrain } from '../../shared/maker/map'
 import { currentStage, makerStages } from '../../shared/maker/stages'
-import { QUARTER_PARTS_MESSAGE, wantsParts, type StepId } from '../../shared/maker/steps'
+import { QUARTER_PARTS_MESSAGE, stepById, wantsParts, type StepId } from '../../shared/maker/steps'
 import { WEAPON_POSES } from '../../shared/weapon'
 import { directionGuide, directionInfo } from '../../shared/maker/directions'
 import { characterReference, quarterCharacterReference, referencePixels } from '../../shared/maker/stickFigure'
@@ -1224,4 +1225,34 @@ export function savePose(store: Pick<MakeLibraryRepo, 'listPoses' | 'writePose'>
     store.writePose(file.value)
     return OK
   })
+}
+
+export function directionAttachmentProblem(
+  store: Pick<MakeLibraryRepo, 'readGame'>, spec: CharacterSpecFile, manifest: ManifestFile
+): string | null {
+  if (spec.directions !== undefined) return '이미 방향 세트가 있습니다.'
+  const { view } = getGameMake(store)
+  if (view === 'side') return '옆모습 게임은 방향 세트를 쓰지 않습니다.'
+  if (view === 'quarter' && wantsParts(spec)) return '쿼터뷰의 부위 캐릭터는 방향 세트를 붙일 수 없습니다.'
+  if ((manifest.view ?? 'side') !== requestCamera(store, spec)) return '제작할 때와 게임 시점이 달라 방향 세트를 붙일 수 없습니다.'
+  return null
+}
+
+export function attachDirections(store: Pick<MakeLibraryRepo, 'readGame'>, spec: CharacterSpecFile, manifest: ManifestFile) {
+  const view = getGameMake(store).view
+  if (view === 'side') throw new Error('옆모습 게임은 방향 세트를 쓰지 않습니다.')
+  const next: CharacterSpecFile = { ...spec, directions: { set: view } }
+  const side = sideOf(next)
+  if (side === null) throw new Error('캐릭터 뼈대를 읽을 수 없습니다.')
+  const tile = manifest.tileSize ?? requestTileSize(store)
+  const quarter = view === 'quarter' ? quarterCharacterReference(next.skeleton, side, tile).geometry : undefined
+  const request = buildRequests(next, side, [stepById('07-directions')], manifest.view ?? 'side', undefined, quarter)
+  const draw = directionInfo(next)!.draw
+  return {
+    spec: next,
+    request,
+    prompts: Object.fromEntries(draw.map(id => [id, directionPrompt(next, id)])),
+    references: draw.map(id => ({ path: `07-directions/ref-${id}.png`, figure: directionGuide(next, id, tile) })),
+    scale: magnification(next.criteria.grid)
+  }
 }

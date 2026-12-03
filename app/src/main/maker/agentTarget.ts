@@ -232,10 +232,12 @@ export const makeTarget: AgentTargetAdapter<'make'> = {
       stage: stage.label, assetKind: kindOf(view.spec)
     }
   },
+  // Attached final stages have no confirm decision to consume before their first run.
   // The app handles a map's terrain confirmation itself, so its queued continuation has no unhandled decision.
   wantsAgent: (target) => {
     const view = viewOf(target)
-    return view !== null && view.job.sent && !view.stale && (!view.job.started || view.job.steps.some((s) => s.waiting !== null) || mapPlacementPending(view.job))
+    return view !== null && view.job.sent && !view.job.broken && !view.stale && (!view.job.started || view.job.steps.some((s) => s.waiting !== null) || mapPlacementPending(view.job) ||
+      view.job.steps.some(s => s.id === view.job.current && s.state === 'pending' && (s.id === '07-directions' || s.id === '06-poses')))
   },
   isStillAgentTurn: (target) => {
     const view = viewOf(target)
