@@ -47,7 +47,7 @@ export function RequestPreview({ gameId, view }: { gameId: string; view: MakerVi
   const steps = requests?.requests.steps ?? []
   const current = steps.find((s) => s.step === selected) ?? steps[0]
   const blocked = spec.kind === 'tileset' || spec.kind === 'map'
-    ? view.sendProblems[0]?.message
+    ? view.sendProblems[0]?.message ?? requests?.problems.find((problem) => problem.field === 'roomDoodle')?.message
     : (requests?.problems ?? view.sendProblems).find((problem) => problem.field === 'parts' || problem.field === 'sketch')?.message
   const colors = spec.criteria.palette.colors
 
@@ -85,7 +85,7 @@ export function RequestPreview({ gameId, view }: { gameId: string; view: MakerVi
                 {requestStepLabel(current.step, job.kind)}
               </h2>
             </div>
-            {current.step === '01-design' && (view.skeleton || spec.kind === 'tileset' || colors.length > 0) && (
+            {current.step === '01-design' && (view.skeleton || spec.kind === 'tileset' || requests?.roomDoodle || colors.length > 0) && (
               <div className="mk-attach">
                 <span className="eyebrow">함께 보내는 것</span>
                 <div className="mk-attach-row">
@@ -110,6 +110,16 @@ export function RequestPreview({ gameId, view }: { gameId: string; view: MakerVi
                     <img className="mk-sketch-reference" src={requests.sketchImage} alt="내 그림" />
                     <figcaption className="caption">내 그림</figcaption>
                   </figure>}
+                  {requests?.roomDoodle && <>
+                    <figure title={requests.roomDoodle.attachment.path}>
+                      <p className="caption mono">doodle.json</p>
+                      <figcaption className="caption">방 배치 낙서</figcaption>
+                    </figure>
+                    <figure title={requests.roomDoodle.attachment.layoutPath}>
+                      <img className="mk-sketch-reference" src={requests.roomDoodle.layoutImage} alt="배치 참고 그림" />
+                      <figcaption className="caption">배치 참고 그림 <span className="mono">layout-ref.png</span></figcaption>
+                    </figure>
+                  </>}
                   {colors.length > 0 && (
                     <figure>
                       <div className="mk-swatches" role="img" aria-label={`팔레트 ${colors.length}색`}>

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
-import { createAsset, getMake, listMapAssets, pickCandidate, redoRoomDoodle, requestFix, requestRedo, saveCriteria, saveGameMake, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
+import { createAsset, getMake, listMapAssets, pickCandidate, previewRequests, redoRoomDoodle, requestFix, requestRedo, saveCriteria, saveGameMake, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
 import { readRoomDoodle, saveRoomDoodle } from '../../src/main/maker/roomDoodle'
 import { makeEntries, makeTarget } from '../../src/main/maker/agentTarget'
 import { registeredDirectory, registerMake } from '../../src/main/assets/transfer'
@@ -246,6 +246,35 @@ describe('map resources and saved decisions', () => {
     expect(readFileSync(join(dir(), '.room-doodle/rev-1.json'))).toEqual(original)
     expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
     expect(store.readManifest(CHAR)?.roomDoodleDraft?.revision).toBe(2)
+  })
+
+  it('previews the actual layout reference and keeps showing the sent revision after editing the draft', () => {
+    store.writeSpec(CHAR, spec())
+    expect(previewRequests(store, CHAR)?.roomDoodle).toBeUndefined()
+    const save = (drawing: RoomDoodleDraft) => saveRoomDoodle(store, CHAR, drawing, () => listMapAssets(store))
+    expect(save(draft)).toMatchObject({ ok: true, value: { revision: 1 } })
+    const preview = previewRequests(store, CHAR)?.roomDoodle
+    expect(preview?.attachment).toMatchObject({ revision: 1 })
+    expect(existsSync(join(dir(), 'requests'))).toBe(false)
+
+    expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
+    const sent = store.readManifest(CHAR)!.roomDoodle!
+    const layout = readFileSync(join(dir(), sent.layoutPath))
+    expect(preview).toEqual({ attachment: sent, layoutImage: 'data:image/png;base64,' + layout.toString('base64') })
+
+    const status = reviewed()
+    status.manifestSha256 = hash(readFileSync(join(dir(), 'requests/manifest.json')))
+    status.steps['01-design'] = { ...status.steps['01-design'], state: 'needs_review' }
+    status.steps['02-pixel'].state = 'pending'
+    writeFileSync(join(dir(), 'status.json'), JSON.stringify(status))
+    expect(save({ ...draft, cells: [] })).toMatchObject({ ok: true, value: { revision: 2 } })
+    expect(previewRequests(store, CHAR)?.roomDoodle).toEqual(preview)
+
+    writeFileSync(join(dir(), sent.layoutPath), 'invalid layout')
+    expect(previewRequests(store, CHAR)).toMatchObject({
+      problems: [expect.objectContaining({ field: 'roomDoodle' })]
+    })
+    expect(previewRequests(store, CHAR)?.roomDoodle).toBeUndefined()
   })
 
   it('compares both draft revision and digest when publishing a redo', () => {

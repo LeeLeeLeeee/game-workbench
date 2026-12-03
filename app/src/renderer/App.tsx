@@ -3,6 +3,7 @@ import { readTab, type AddGameResult, type AppStateView, type StageTarget, type 
 import type { AssetLocation } from './assets/AssetsTab'
 import { AssetsMenu, type AssetsRoute } from './assets/home/AssetsMenu'
 import type { ListMemory } from './assets/home/AssetsHome'
+import type { NewAssetLeaveGuard } from './assets/home/NewAsset'
 import type { PlayOpen } from './assets/play/PlayLibrary'
 import { LogicTab, SkillsTab, type SkillsMode } from './gym/GymTab'
 import type { ExperimentFocus } from './skills/AttemptStage'
@@ -69,6 +70,13 @@ export function App() {
   const [addProblem, setAddProblem] = useState<string | null>(null)
   const hintId = useId()
   const stateRead = useRef(0)
+  const newAssetLeaveGuard: NewAssetLeaveGuard = useRef(null)
+
+  const leaveNewAsset = (action: () => void): void => {
+    const guard = newAssetLeaveGuard.current
+    if (guard) guard(action)
+    else action()
+  }
 
   const refresh = useCallback(async () => {
     const read = ++stateRead.current
@@ -157,14 +165,14 @@ export function App() {
   const navigation = useRef<Navigator>({ screen, open: () => undefined, closeGuide: () => undefined })
   navigation.current = {
     screen,
-    open: (target: StageTarget) => {
+    open: (target: StageTarget) => leaveNewAsset(() => {
       if (game?.id !== target.gameId || tab !== 'skills') {
         setGameId(target.gameId)
         toSkills('experiments', null)
         void window.wb.setLast({ gameId: target.gameId, tab: 'skills', item: null })
       }
       setExperimentFocus({ ...target, nonce: Date.now() })
-    },
+    }),
     // The help panel the guide was opened from closes with it: an attempt shown by the AI gets the whole width.
     closeGuide: () => { setGuideOpen(null); help.close() }
   }
@@ -186,7 +194,7 @@ export function App() {
         <nav aria-label="주 메뉴" className="tabs">
           {MENU.map((item) => (
             <button key={item.id} type="button" className="tab" aria-current={game && tab === item.id ? 'page' : undefined} disabled={!game}
-              onClick={() => game && go(game.id, item.id)}>
+              onClick={() => game && leaveNewAsset(() => go(game.id, item.id))}>
               {item.label}
               {item.id === 'todo' && reviewCount > 0 && <span className="tab-count" aria-label={`내가 확인할 것 ${reviewCount}건`}>{reviewCount}</span>}
             </button>
@@ -201,14 +209,14 @@ export function App() {
           {game && running + waiting > 0 && <span className="topbar-hint" role="status">{running > 0 && <Spinner />}에이전트 {running}건 작업 중{waiting > 0 ? ` · 대기 ${waiting}건` : ''}</span>}
           {game && <div className="project-switcher">
             <label htmlFor="project-select" className="caption">게임</label>
-            <Dropdown id="project-select" aria-label="게임" variant="game" value={game.id} onChange={(id) => go(id, tab)}
+            <Dropdown id="project-select" aria-label="게임" variant="game" value={game.id} onChange={(id) => leaveNewAsset(() => go(id, tab))}
               options={games.map((project) => ({
                 value: project.id, label: project.name,
                 detail: project.attention > 0 ? `확인할 것 ${project.attention}` : undefined
               }))} />
-            <Button variant="icon" aria-label="게임 추가" icon={<Icon name="plus" />} onClick={() => void addGame()} />
+            <Button variant="icon" aria-label="게임 추가" icon={<Icon name="plus" />} onClick={() => leaveNewAsset(() => void addGame())} />
           </div>}
-          <Button disabled={!game} aria-describedby={game ? undefined : hintId} icon={<Icon name="plus" size={14} />} onClick={() => game && toAssets(null, null, Date.now())}>새로 만들기</Button>
+          <Button disabled={!game} aria-describedby={game ? undefined : hintId} icon={<Icon name="plus" size={14} />} onClick={() => game && leaveNewAsset(() => toAssets(null, null, Date.now()))}>새로 만들기</Button>
           <Button variant="icon" aria-label="이 화면 도움말" pressed={help.open} icon={<Icon name="help" size={18} />}
             // Pressed with Enter or Space (no pointer): the focus goes into the help.
             onClick={(e) => help.toggle(e.detail === 0)}
@@ -230,7 +238,7 @@ export function App() {
         {!error && game && tab === 'todo' && <TodoTab key={game.id} gameId={game.id} todo={todo}
           onOpenMake={(char) => toAssets(null, char)} onLogic={toLogic} onPlayAsset={(location) => toSkills('library', location)} onOpenSettings={() => setSettingsOpen(true)}
           go={{ assets: () => toAssets(null), skills: () => toSkills('library', null), newAsset: () => toAssets(null, null, Date.now()) }} />}
-        {!error && game && tab === 'assets' && <AssetsMenu key={`${game.id}-${assetsRoute.key}`} gameId={game.id}
+        {!error && game && tab === 'assets' && <AssetsMenu key={`${game.id}-${assetsRoute.key}`} gameId={game.id} leaveGuard={newAssetLeaveGuard}
           // At launch 에셋 reopens the registered asset seen last (as the earlier asset screen did); later visits start at the list.
           route={assetsRoute.key === 0 && initialCharacter ? { view: 'registered', name: initialCharacter, location: null } : assetsRoute.route}
           onRoute={(route) => setAssetsRoute((r) => ({ key: r.key + 1, route }))} onGym={(location) => toSkills('effects', null, location)}

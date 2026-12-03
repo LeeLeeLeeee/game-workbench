@@ -2,7 +2,7 @@ import type { ReadyAssetKind } from '../../../shared/maker/kinds'
 import { AssetsTab, type AssetLocation } from '../AssetsTab'
 import { AssetPage } from './AssetPage'
 import { AssetsHome, type ListMemory } from './AssetsHome'
-import { NewAsset, type NewAssetSeed } from './NewAsset'
+import { NewAsset, type NewAssetLeaveGuard, type NewAssetSeed } from './NewAsset'
 import type { RoomAssetRequest } from '../maker/RoomEditor'
 import { SoundPage } from '../sound/SoundPage'
 
@@ -18,7 +18,8 @@ export type AssetsRoute =
   | { view: 'sound'; id: string; godotImportRequired?: boolean }
 
 /** 에셋 (2026-11-14): 에셋 목록 → 에셋 한 장 · 새 에셋 · 등록 에셋. */
-export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, memory }: {
+export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, memory, leaveGuard }: {
+  leaveGuard?: NewAssetLeaveGuard
   gameId: string; route: AssetsRoute; onRoute: (route: AssetsRoute) => void
   /** The list's search, filter and last card (kept by App across these screens). */
   memory: ListMemory
@@ -41,7 +42,7 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, memo
   if (route.view === 'new') {
     const alternative = route.alternative
     return <NewAsset gameId={gameId} draft={route.draft} seed={route.seed} alternative={alternative} initialKind={initialKind}
-      doorFrame={alternative ? undefined : doorFrame} backLabel={alternative ? '기존 에셋으로 돌아가기' : backLabel}
+      leaveGuard={leaveGuard} doorFrame={alternative ? undefined : doorFrame} backLabel={alternative ? '기존 에셋으로 돌아가기' : backLabel}
       onBack={alternative ? () => onRoute({ view: 'make', char: alternative.name, fromRoom }) : back}
       onOpen={(char, notice) => onRoute({ view: 'make', char, notice, fromRoom })} />
   }

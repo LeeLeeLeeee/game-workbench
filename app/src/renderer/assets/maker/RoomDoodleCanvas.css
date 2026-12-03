@@ -4,6 +4,7 @@
   margin: 8px 0 0;
   min-inline-size: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -13,7 +14,27 @@
   gap: 4px;
 }
 
+.room-doodle-controls .btn {
+  max-width: 100%;
+}
+
+.room-doodle-paint-name {
+  min-width: 0;
+  max-width: 14em;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.room-doodle-meaning-mark {
+  flex: none;
+  font-size: 0.8em;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  padding: 0 3px;
+}
+
 .room-doodle-swatch {
+  flex: none;
   display: inline-block;
   width: 0.85em;
   height: 0.85em;
@@ -23,7 +44,9 @@
 
 .room-doodle-meaning {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
+  overflow-wrap: anywhere;
 }
 
 .room-doodle-viewport {
@@ -33,17 +56,25 @@
   overflow: auto;
 }
 
+.room-doodle-surface {
+  position: relative;
+}
+
 .room-doodle-viewport canvas {
   display: block;
-  max-width: 100%;
+  width: 100%;
   height: auto;
   image-rendering: pixelated;
   touch-action: none;
   cursor: crosshair;
 }
 
-.room-doodle-viewport .room-doodle-expanded {
-  max-width: none;
+.room-doodle-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(to right, rgb(60 49 39 / 16%) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(60 49 39 / 16%) 1px, transparent 1px);
 }
 
 .room-doodle .caption {

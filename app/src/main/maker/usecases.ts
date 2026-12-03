@@ -56,7 +56,7 @@ import type { MakerActionResult, MakerDiagnosis, MakerRequestsView, MakerView, N
 import { listMapAssets, mapOutputMaterialBlockers, mapPureTiles, type MapAssetSources, type MapMaterialSources } from './mapAssetSources'
 import type { MakeAssetRepo, MakeLibraryRepo, MakeMediaPort, RoomDoodleFiles, StyleRefPort } from './ports'
 import {
-  canEditRoomDoodle, prepareRoomDoodle, readRoomDoodle, resizeRoomDoodleForRequest, roomDoodleJson, roomDoodleProblem, ROOM_DOODLE_MAP_SPEC,
+  canEditRoomDoodle, prepareRoomDoodle, readRoomDoodle, readRoomDoodleRequestFiles, resizeRoomDoodleForRequest, roomDoodleJson, roomDoodleProblem, ROOM_DOODLE_MAP_SPEC,
   writeRoomDoodleRequest
 } from './roomDoodle'
 import { reconcileRoomDoodle, roomDoodleTerrains } from '../../shared/maker/roomDoodle'
@@ -382,7 +382,7 @@ function verifiedSketch(store: Pick<MakeMediaPort, 'readSketch'>, char: string, 
   return png !== null && sha256(png) === digest ? png : null
 }
 
-const sketchDataUrl = (png: Buffer): string => `data:image/png;base64,${png.toString('base64')}`
+const pngDataUrl = (png: Buffer): string => `data:image/png;base64,${png.toString('base64')}`
 
 /** The preview uses saved attachments after the character has started. */
 export function previewRequests(store: RequestPreviewStore & Pick<MakeAssetRepo, 'readStatus' | 'readManifest' | 'readText'> & Pick<MakeMediaPort, 'readImage'>, char: string): MakerRequestsView | null {
@@ -408,14 +408,19 @@ export function previewRequests(store: RequestPreviewStore & Pick<MakeAssetRepo,
     : undefined)
   const assets = spec.kind === 'map' ? listMapAssets(store) : undefined
   let doodle: ReturnType<typeof prepareRoomDoodle> = null
+  let layout: Pick<NonNullable<ReturnType<typeof prepareRoomDoodle>>, 'attachment' | 'image'> | undefined
   try {
     const { readRoomDoodleFile } = store
     if (readRoomDoodleFile && spec.kind === 'map' && assets) {
       if (started) {
-        const sent = readRoomDoodle({ ...store, readRoomDoodleFile }, char, 'request')
-        if (!sent.ok) problems.push(...sent.problems)
+        const attachment = manifest?.roomDoodle
+        if (attachment) {
+          const { image } = readRoomDoodleRequestFiles({ readRoomDoodleFile }, char, attachment)
+          layout = { attachment, image }
+        }
       } else {
         doodle = prepareRoomDoodle({ readRoomDoodleFile }, char, spec, assets)
+        layout = doodle ?? undefined
       }
     }
   } catch (error) {
@@ -431,7 +436,8 @@ export function previewRequests(store: RequestPreviewStore & Pick<MakeAssetRepo,
   return {
     requests,
     problems,
-    ...(sketch === null ? {} : { sketchImage: sketchDataUrl(sketch) }),
+    ...(sketch === null ? {} : { sketchImage: pngDataUrl(sketch) }),
+    ...(layout === undefined ? {} : { roomDoodle: { attachment: layout.attachment, layoutImage: pngDataUrl(layout.image) } }),
     ...(reference === undefined ? {} : { reference }),
     ...(referenceImage === null ? {} : { referenceImage })
   }
@@ -941,7 +947,7 @@ function touchReview(store: Pick<MakeAssetRepo, 'listFiles' | 'readJson'> & Pick
   const sketch = verifiedSketch(store, char, sketchHash, true)
   return {
     design: comparisonDesign(job, files),
-    ...(sketch === null ? {} : { sketchImage: sketchDataUrl(sketch) }),
+    ...(sketch === null ? {} : { sketchImage: pngDataUrl(sketch) }),
     pixel: has('02-pixel/pixel.png'),
     ...(pixelHeight === undefined ? {} : { pixelHeight }),
     base: has('04-touch/base.png'),
