@@ -6,9 +6,9 @@ import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { IPC } from '../../src/shared/ipc'
 import { emptyDecisions, type StatusFile } from '../../src/shared/maker/files'
-import type { MapSettings, MapOutput } from '../../src/shared/maker/map'
+import { mapCanvas, type MapSettings, type MapOutput } from '../../src/shared/maker/map'
 import { buildManifest, buildRequests } from '../../src/shared/maker/requests'
-import type { RoomDoodleRevision } from '../../src/shared/maker/roomDoodle'
+import { roomDoodleAttachmentPaths, type RoomDoodleRevision } from '../../src/shared/maker/roomDoodle'
 import { newSpec } from '../../src/shared/maker/spec'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
@@ -20,7 +20,8 @@ const DIRT = 'color:#805030'
 const ABSENT = 'color:#c0a0a0'
 const TERRAINS = [{ id: GRASS, name: '풀', color: '#205020' }, { id: DIRT, name: '흙', color: '#805030' }]
 const STRETCHED_NOTE = '방 비율과 달라 낙서를 후보 전체에 맞춰 늘렸습니다.'
-const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
+const BOUNDARY_PROBLEM = "후보에서 낙서와 맞출 경계를 찾지 못했습니다. 다시 요청 이유에 '마름모 경계가 잘리지 않게'를 적어 보세요."
+const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
 
 let root: string | undefined
 let app: ElectronApplication | undefined
@@ -44,13 +45,14 @@ function image(file: string, width: number, height: number, rgba = 0xffffffff) {
 }
 
 async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: string[] = [],
-  options: { failedPixel?: boolean; terrainMatches?: boolean; registeredProp?: boolean; savedDoodleWider?: boolean } = {}) {
+  options: { failedPixel?: boolean; terrainMatches?: boolean; registeredProp?: boolean; savedDoodleWider?: boolean; quarter?: boolean; rejectedDesign?: boolean } = {}) {
   root = mkdtempSync(join(tmpdir(), 'wb-doodle-review-'))
   const game = join(root, 'game')
   const dir = join(game, 'art', 'make', CHAR)
   const terrainPath = join(dir, '02-pixel', 'terrain.json')
   const settings: MapSettings = {
-    size: [8, 8], tileSize: 16, view: 'side', tilesets,
+    size: options.quarter ? [12, 8] : [8, 8], tileSize: options.quarter ? 18 : 16,
+    view: options.quarter ? 'quarter' : 'side', tilesets,
     props: step === '05-map' && !options.registeredProp ? ['cart'] : [], description: '방 배치 낙서 시험'
   }
   const now = new Date().toISOString()
@@ -63,32 +65,72 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
   write(join(dir, 'decisions.json'), JSON.stringify(emptyDecisions(CHAR)))
   const requests = buildRequests(spec, null)
   for (const request of requests.steps) write(join(dir, request.file), request.markdown)
-  const manifest = JSON.stringify(buildManifest(requests, now, sha256(specText), 'side', 16))
+  const doodle: RoomDoodleRevision = {
+    version: 1, revision: 1, size: options.savedDoodleWider ? [9, 8] : settings.size, view: settings.view, tileSize: settings.tileSize, tilesets,
+    terrains: [...TERRAINS, { id: ABSENT, name: '사라진 재질', color: '#c0a0a0' }], meanings: {},
+    cells: [{ x: 0, y: 0, key: DIRT }, { x: 1, y: 0, key: GRASS }, { x: 2, y: 0, key: ABSENT },
+      { x: 2, y: 2, key: 'structure:wall' }, { x: 3, y: 2, key: 'structure:entrance' }]
+  }
+  if (options.savedDoodleWider) doodle.cells.push({ x: 8, y: 0, key: ABSENT })
+  const doodleText = JSON.stringify(doodle)
+  const ref = { revision: 1, sha256: sha256(doodleText) }
+  const manifestData = buildManifest(requests, now, sha256(specText), settings.view, settings.tileSize)
+  if (options.quarter) {
+    const paths = roomDoodleAttachmentPaths(ref)
+    write(join(dir, paths.path), doodleText)
+    image(join(dir, paths.layoutPath), 160, 80)
+    manifestData.roomDoodle = { ...ref, ...paths, layoutSha256: sha256(readFileSync(join(dir, paths.layoutPath))) }
+  }
+  const manifest = JSON.stringify(manifestData)
   write(join(dir, 'requests', 'manifest.json'), manifest)
 
   const status: StatusFile = { version: 1, char: CHAR, manifestSha256: sha256(manifest), updatedAt: now, steps: {} }
   for (const id of ['01-design', '02-pixel', '05-map'] as const) {
     status.steps[id] = {
-      state: id === step ? options.failedPixel ? 'failed' : 'needs_review' : id < step ? 'done' : 'pending',
+      state: id === step ? options.failedPixel || options.rejectedDesign ? 'failed' : 'needs_review' : id < step ? 'done' : 'pending',
       attempt: 1, startedAt: null, endedAt: null, handled: [], outputs: [], candidates: [], checks: [], message: null
     }
   }
   image(join(dir, '01-design/a.png'), 160, 80, 0x805030ff)
   image(join(dir, '01-design/b.png'), 128, 128)
   status.steps['01-design'].candidates = ['01-design/a.png', '01-design/b.png']
+  if (options.quarter && step === '01-design') {
+    const preview = { version: 1, ok: true, fits: true, height: null, targetHeight: null, block: null, problems: [] }
+    const boundary = (file: string, method: 'front' | 'manual', hash = sha256(readFileSync(join(dir, file)))) => ({
+      box: [20, 10, 120, 60], method, size: settings.size, source: { file, sha256: hash }
+    })
+    write(join(dir, '01-design/a.preview.json'), JSON.stringify({
+      ...preview, mapBoundary: boundary('01-design/a.png', 'front')
+    }))
+    image(join(dir, '01-design/c.png'), 160, 80)
+    write(join(dir, '01-design/c.preview.json'), JSON.stringify({
+      ...preview, mapBoundary: boundary('01-design/c.png', 'manual')
+    }))
+    image(join(dir, '01-design/d.png'), 160, 80)
+    write(join(dir, '01-design/d.preview.json'), JSON.stringify({
+      ...preview, mapBoundary: boundary('01-design/d.png', 'front', 'b'.repeat(64))
+    }))
+    status.steps['01-design'].candidates.push('01-design/c.png', '01-design/d.png')
+    if (options.rejectedDesign) {
+      status.steps['01-design'].candidates = []
+      write(join(dir, '01-design/b.preview.json'), JSON.stringify({ ...preview, ok: false, fits: false }))
+    }
+  }
   if (step !== '01-design') {
     status.steps['01-design'].outputs = [{ file: '01-design/a.png', label: '고른 디자인' }]
     status.steps['02-pixel'].outputs = [{ file: '02-pixel/pixel.png', label: '칸 색상표' }]
-    image(join(dir, '02-pixel/pixel.png'), 8, 8)
+    image(join(dir, '02-pixel/pixel.png'), ...settings.size)
   }
-  const terrain = Array.from({ length: 8 }, () => Array<string>(8).fill(GRASS))
+  const terrain = Array.from({ length: settings.size[1] }, () => Array<string>(settings.size[0]).fill(GRASS))
   if (options.terrainMatches) terrain[0][0] = DIRT
   write(terrainPath, JSON.stringify({ version: 1, terrains: TERRAINS, terrain }))
   if (step === '05-map') {
+    const [width, height] = mapCanvas(settings)
+    const prop = { name: 'cart', x: options.quarter ? 1 : 2, y: 2 }
     const map: MapOutput = {
-      version: 1, size: settings.size, tileSize: 16, view: 'side', terrains: TERRAINS, terrain,
-      props: [{ name: 'cart', x: 2, y: 2 }, { name: 'cart', x: 2, y: 2 }],
-      missingTilesets: [], junctions: 0, preview: { origin: [4, 8], size: [132, 136] }
+      version: 1, size: settings.size, tileSize: settings.tileSize, view: settings.view, terrains: TERRAINS, terrain,
+      props: options.quarter ? [prop] : [prop, prop],
+      missingTilesets: [], junctions: 0, preview: { origin: [4, 8], size: [width + 4, height + 8] }
     }
     write(join(dir, 'map.json'), JSON.stringify(options.registeredProp ? {
       ...map, version: 2, terrains: TERRAINS.map((entry) => ({ ...entry, pass: 'walk' })),
@@ -96,7 +138,7 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
       wallPieces: terrain.map((row) => row.map(() => -1)), exits: [], feet: {}, actors: [], passEdits: [],
       pass: terrain.map(() => '........'), seed: 0, ground: { file: 'map-ground.png', size: [128, 128] }
     } : map))
-    image(join(dir, 'map-preview.png'), 132, 136, 0x805030ff)
+    image(join(dir, 'map-preview.png'), ...map.preview.size, 0x805030ff)
     write(join(game, 'art/make/cart/prop.json'), JSON.stringify({ footprint: options.registeredProp ? [1, 1] : [2, 1], anchor: [16, 16] }))
     if (options.registeredProp) {
       write(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/registered' }))
@@ -108,15 +150,6 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
   }
   write(join(dir, 'status.json'), JSON.stringify(status))
 
-  const doodle: RoomDoodleRevision = {
-    version: 1, revision: 1, size: options.savedDoodleWider ? [9, 8] : settings.size, view: 'side', tileSize: 16, tilesets,
-    terrains: [...TERRAINS, { id: ABSENT, name: '사라진 재질', color: '#c0a0a0' }], meanings: {},
-    cells: [{ x: 0, y: 0, key: DIRT }, { x: 1, y: 0, key: GRASS }, { x: 2, y: 0, key: ABSENT },
-      { x: 2, y: 2, key: 'structure:wall' }, { x: 3, y: 2, key: 'structure:entrance' }]
-  }
-  if (options.savedDoodleWider) doodle.cells.push({ x: 8, y: 0, key: ABSENT })
-  const doodleText = JSON.stringify(doodle)
-  write(join(root, 'requested-doodle.json'), doodleText)
   const userData = join(root, 'userData')
   const config: AppConfig = {
     games: [{ id: 'doodle', path: game, name: 'Doodle Test', godotPath: null }],
@@ -124,19 +157,11 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
   }
   write(join(userData, 'config.json'), JSON.stringify(config))
 
-  // A0 declares the channel. Expose it in this copy of the preload until A1 wires the production preload.
   const testApp = join(root, 'app')
   cpSync(join(APP_DIR, 'out'), join(testApp, 'out'), { recursive: true })
   cpSync(join(APP_DIR, 'package.json'), join(testApp, 'package.json'))
   symlinkSync(join(APP_DIR, 'node_modules'), join(testApp, 'node_modules'), 'dir')
   symlinkSync(join(APP_DIR, '..', 'tools'), join(root, 'tools'), 'dir')
-  const preload = join(testApp, 'out/preload/index.js')
-  const source = readFileSync(preload, 'utf8')
-  if (!source.includes('makerReadRoomDoodle: invoke(')) {
-    const slot = 'makerGet: invoke("makerGet"),'
-    if (!source.includes(slot)) throw new Error('The copied preload no longer has the makerGet IPC entry.')
-    write(preload, source.replace(slot, slot + '\n\tmakerReadRoomDoodle: invoke("makerReadRoomDoodle"),'))
-  }
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
@@ -145,16 +170,14 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
   const page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   page.setDefaultTimeout(20_000)
-  await app.evaluate(({ BrowserWindow, ipcMain }, { channel, char, snapshot }) => {
+  await app.evaluate(({ BrowserWindow, ipcMain }, { channel, char, snapshot, useRequestFiles }) => {
     BrowserWindow.getAllWindows()[0].setBounds({ width: 1440, height: 980 })
+    if (useRequestFiles) return
     ipcMain.removeHandler(channel)
     ipcMain.handle(channel, (_event, gameId, asset, source) => ({
       ok: true, value: gameId === 'doodle' && asset === char && source === 'request' ? snapshot : null
     }))
-  }, { channel: IPC.makerReadRoomDoodle, char: CHAR, snapshot: {
-    ref: { revision: 1, sha256: sha256(doodleText) },
-    doodle: JSON.parse(readFileSync(join(root, 'requested-doodle.json'), 'utf8')) as RoomDoodleRevision
-  } })
+  }, { channel: IPC.makerReadRoomDoodle, char: CHAR, snapshot: { ref, doodle }, useRequestFiles: options.quarter ?? false })
   await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${CHAR}"]`).click()
   return { page, terrainPath, dir, app, doodle, fixtureRoot: root }
 }
@@ -377,4 +400,90 @@ test('05 measures the registered footprint when a placed prop was not selected i
   await review.getByRole('button', { name: '낙서 겹쳐 보기', exact: true }).click()
   const drawing = review.locator('[data-room-doodle-layer="drawing"]')
   await expect(drawing.locator('path[fill="none"][vector-effect="non-scaling-stroke"][d*="M0 0h1v1h-1z"]')).toHaveCount(2)
+})
+
+test('quarter 01 aligns to the checked box and leaves unchecked or replaced candidates in the original view', async () => {
+  const { page, dir } = await openReview('01-design', [], { quarter: true })
+  const candidate = (number: number) => page.locator('.mk-figure').filter({ has: page.getByRole('img', { name: `후보 ${number}`, exact: true }) })
+  const overlay = (number: number) => candidate(number).locator('.mk-room-doodle-overlay')
+  const frontNote = '앞쪽 경계로 맞췄습니다'
+  await expect(candidate(1).getByText(frontNote, { exact: true })).toBeVisible({ timeout: 3_000 })
+  await expect(candidate(2).getByText(BOUNDARY_PROBLEM, { exact: true })).toBeVisible()
+  await expect(candidate(4).getByText(BOUNDARY_PROBLEM, { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '원래 그림', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: '낙서 겹쳐 보기', exact: true }).click()
+  await expect(overlay(1)).toHaveAttribute('viewBox', '0 0 160 80')
+  await expect(overlay(1).locator(':scope > g')).toHaveAttribute('transform', 'translate(20 10) scale(3 3)')
+  await expect(overlay(1).locator('path[fill="#805030"]')).toHaveAttribute('d', 'M16 0l2 1l-2 1l-2 -1z')
+  await expect(overlay(3)).toHaveCount(1)
+  await expect(overlay(2)).toHaveCount(0)
+  await expect(overlay(4)).toHaveCount(0)
+  await expect(page.getByText(frontNote, { exact: true })).toHaveCount(1)
+  await expect(page.getByText(STRETCHED_NOTE, { exact: true })).toHaveCount(0)
+  const img = candidate(1).getByRole('img')
+  const oldSrc = await img.getAttribute('src')
+  if (!oldSrc) throw new Error('Candidate image did not load.')
+  image(join(dir, '01-design/a.png'), 160, 80, 0x905030ff)
+  const file = join(dir, 'status.json')
+  const status = JSON.parse(readFileSync(file, 'utf8')) as StatusFile
+  write(file, JSON.stringify({ ...status, updatedAt: new Date().toISOString() }))
+  await expect(img).not.toHaveAttribute('src', oldSrc)
+  await expect(candidate(1).getByText(BOUNDARY_PROBLEM, { exact: true })).toBeVisible()
+  await expect(overlay(1)).toHaveCount(0)
+  await expect(page.getByText(frontNote, { exact: true })).toHaveCount(0)
+})
+
+test('quarter 01 explains the missing edge even when the only picture failed its check', async () => {
+  const { page } = await openReview('01-design', [], { quarter: true, rejectedDesign: true })
+  const failed = page.locator('.mk-figure').filter({ has: page.getByRole('img', { name: '떨어진 후보 1', exact: true }) })
+  await expect(failed.getByText(BOUNDARY_PROBLEM, { exact: true })).toBeVisible({ timeout: 3_000 })
+  await expect(failed.getByRole('img')).toBeVisible()
+  await expect(failed.locator('.mk-room-doodle-overlay')).toHaveCount(0)
+})
+
+test('quarter 02 paints and undoes logical cells with highlights on the same rounded diamonds as the terrain', async () => {
+  const { page } = await openReview('02-pixel', [], { quarter: true })
+  const review = page.getByRole('region', { name: '칸 색상표 확인', exact: true })
+  const counts = review.locator('.mk-room-doodle-counts')
+  const canvas = review.getByLabel('맵 편집 그림', { exact: true })
+  await expect(counts).toContainText('비교한 재질 칸 2개', { timeout: 3_000 })
+  await expect(counts).toContainText('다른 재질 칸 1개')
+  await expect(counts).toContainText('현재 재질 목록에 없는 칸 1개')
+  await review.getByRole('button', { name: '낙서 겹쳐 보기', exact: true }).click()
+  const grass = 'M81 5l9 4.5l-9 4.5l-9 -4.5z'
+  await expect(canvas.locator(':scope > path[fill="#205020"]').nth(1)).toHaveAttribute('d', grass)
+  await expect(canvas.locator('[data-room-doodle-layer="drawing"] path[fill="#205020"]')).toHaveAttribute('d', grass)
+  const differences = canvas.locator('[data-room-doodle-layer="differences"]')
+  await expect(differences.locator('path[stroke="#ffe676"]')).toHaveAttribute('d', 'M72 0l9 4.5l-9 4.5l-9 -4.5z')
+  await expect(differences.locator('path[stroke-dasharray]')).toHaveAttribute('d', 'M90 9l9 4.5l-9 4.5l-9 -4.5z')
+  const cell = review.getByRole('status').filter({ hasText: /^지형 칸/ })
+  await expect(cell).toHaveText('지형 칸 0, 0 · 색 1')
+  await review.getByRole('button', { name: '낙서 재질로 다른 칸 칠하기', exact: true }).click()
+  await expect(counts).toContainText('다른 재질 칸 0개')
+  await expect(cell).toHaveText('지형 칸 0, 0 · 색 2')
+  await review.getByRole('button', { name: '수정 되돌리기', exact: true }).click()
+  await expect(counts).toContainText('다른 재질 칸 1개')
+  await expect(cell).toHaveText('지형 칸 0, 0 · 색 1')
+})
+
+test('quarter 05 aligns both displays to the preview origin and updates overlaps when the prop moves', async () => {
+  const { page } = await openReview('05-map', [], { quarter: true })
+  const review = page.getByRole('region', { name: '맵 배치 초안', exact: true })
+  const canvas = review.getByLabel('맵 편집 그림', { exact: true })
+  const counts = review.locator('.mk-room-doodle-counts')
+  await expect(counts).toContainText('프롭이 걸친 구조 칸 1개', { timeout: 3_000 })
+  await expect(counts).toContainText('다른 재질 칸 1개')
+  await review.getByRole('button', { name: '낙서 겹쳐 보기', exact: true }).click()
+  const paths = canvas.locator('[data-room-doodle-layer="differences"] path[stroke="#ff6985"]')
+  const wall = 'M76 26l9 4.5l-9 4.5l-9 -4.5z'
+  const entrance = 'M85 31l9 4.5l-9 4.5l-9 -4.5z'
+  await expect(canvas.locator(':scope > image')).toHaveAttribute('width', '184')
+  await expect(canvas.locator('[data-room-doodle-layer="drawing"] path[stroke][fill-opacity="0.25"][d]').nth(1)).toHaveAttribute('d', entrance)
+  await expect(paths).toHaveAttribute('d', wall)
+  await page.getByRole('button', { name: '칸 색상표', exact: true }).click()
+  await expect(canvas.locator(`:scope > path[fill="#205020"][d="${wall}"]`)).toHaveCount(1)
+  await expect(paths).toHaveAttribute('d', wall)
+  await review.getByRole('button', { name: '프롭 1 cart', exact: true }).press('ArrowDown')
+  await expect(counts).toContainText('프롭이 걸친 구조 칸 0개')
+  await expect(paths).toHaveAttribute('d', '')
 })

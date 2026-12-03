@@ -706,14 +706,17 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   // 할 일: a main picture (640) takes the height the window gives it (todo.css), not the asset screen's 640×340 box.
   // `failed`: mark alpha problems on it (a candidate offered again after a failed 02 is not the failed picture).
   const showFinal = !working && !picking && (stage.id === 'parts' || stage.id === 'finish' || (stage.id === 'complete' && stage.state === 'done'))
-  const designDoodleView = !working && (picking ? pickStep.id === '01-design' : step.id === '01-design' && displayImage !== undefined)
+  const quarterMap = view.spec.kind === 'map' && view.spec.map.view === 'quarter'
+  const designDoodleView = !working && (picking ? pickStep.id === '01-design' : step.id === '01-design' &&
+    (displayImage !== undefined || quarterMap && rejected.length > 0))
   const requestedDoodle = useRequestedRoomDoodle(gameId, view.char, version,
-    view.spec.kind === 'map' && view.spec.map.view !== 'quarter' && Boolean(designDoodleView || terrainView || showFinal))
+    view.spec.kind === 'map' && Boolean(designDoodleView || terrainView || showFinal))
   const roomDoodle = requestedDoodle?.ok ? requestedDoodle.value?.doodle : undefined
   const [doodleOnDesign, setDoodleOnDesign] = useState(false)
   const designDoodle = designDoodleView && roomDoodle ? { doodle: roomDoodle, shown: doodleOnDesign } : undefined
-  const image = (file: string, caption: string, box: number, actual = false, boxHeight?: number, failed = step.state === 'failed', overlay?: ImageDoodle) => (
-    <MakerImage
+  const image = (file: string, caption: string, box: number, actual = false, boxHeight?: number, failed = step.state === 'failed', overlay?: ImageDoodle) => {
+    const preview = overlay?.doodle.view === 'quarter' ? view.previews[file] : null
+    return <MakerImage
       key={file}
       gameId={gameId}
       char={view.char}
@@ -725,9 +728,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       backdrop={backdrop}
       actual={actual}
       roomDoodle={overlay}
+      mapBoundary={preview?.ok && preview.fits ? preview.mapBoundary : undefined}
       diagnose={failed ? job.kind === 'material' || job.kind === 'map' && step.id === '02-pixel' ? 'opaque' : 'binary' : undefined}
     />
-  )
+  }
 
   const stageNotes = { jointsReopened: stage.id === 'joints' && jointsReopened, unsent: hasUnsentEdits ? { id: `${reasonId}-unsent`, message: unsentMessage } : null,
     picking: picking && job.kind !== 'wall' && job.kind !== 'material' ? candidateView : null, touch: touchReview }
@@ -916,7 +920,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             {image(displayImage.file, stage.label, 640, false, undefined, earlierConversion ? false : undefined, designDoodle)}
             {editDesign && <Button onClick={() => editDesign(displayImage.file)}>고칠 곳 표시</Button>}
             {compareDesign && <Button onClick={() => compareDesign(displayImage.file)}>결과 위에 표시</Button>}
-          </> : rejected.length > 0 ? <RejectedDesigns view={view} files={rejected} image={image} />
+          </> : rejected.length > 0 ? <RejectedDesigns view={view} files={rejected} image={image} roomDoodle={designDoodle} />
             : <div className="mk-empty">아직 결과가 없습니다</div>
         )}
         </>}

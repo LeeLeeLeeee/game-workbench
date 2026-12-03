@@ -8,7 +8,7 @@ import type { Point } from '../../../shared/maker/projection'
 import { Button } from '../../ui'
 import type { FinalOutputProps } from './FinalOutput'
 import { backdropProblem, changedProps, dataUrlSha256, previewWithoutBackground, readPropMetadata, readProps, type PropFiles, type PropMetadata } from './mapBackdrop'
-import { RoomDoodleOverlay, RoomDoodleToggles } from './RoomDoodleOverlay'
+import { quarterReviewCellPath, RoomDoodleOverlay, RoomDoodleToggles } from './RoomDoodleOverlay'
 
 const MOVES: Readonly<Record<string, Point>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
@@ -45,7 +45,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   const draft = isMapFix(edits) ? edits : null
   const session = JSON.stringify([gameId, view.char, version])
   const undoBulk = bulkUndo?.session === session ? bulkUndo : null
-  const doodle = useMemo(() => roomDoodle && data && settings.view !== 'quarter'
+  const doodle = useMemo(() => roomDoodle && data
     ? reconcileRoomDoodle(roomDoodle, settings, data.terrains) : null, [roomDoodle, settings, data])
   const needPropMetadata = !reviewingTerrain && (doodle !== null || settings.tilesets.length === 1)
   const metadata = propMetadata?.gameId === gameId && propMetadata.data === data ? propMetadata.props : null
@@ -175,9 +175,10 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
     : null
   const clamp = ([x, y]: Point): Point => [Math.min(settings.size[0] - 1, Math.max(0, x)), Math.min(settings.size[1] - 1, Math.max(0, y))]
   const path = (x: number, y: number): string => {
+    if (settings.view === 'quarter') return quarterReviewCellPath(settings, x, y, data.preview.origin)
     const [px, py] = mapCellPosition(settings, x, y)
     const ox = px + data.preview.origin[0], oy = py + data.preview.origin[1]
-    return settings.view === 'quarter' ? `M${ox + tw / 2} ${oy}l${tw / 2} ${th / 2}l${-tw / 2} ${th / 2}l${-tw / 2} ${-th / 2}z` : `M${ox} ${oy}h${tw}v${th}h${-tw}z`
+    return `M${ox} ${oy}h${tw}v${th}h${-tw}z`
   }
   const update = (next: MapFix | null): void => {
     latest.current = next && (next.terrain.length || next.props.length) ? next : null
@@ -251,7 +252,8 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
           {mode === 'preview' && <image href={showClear && cleared !== null && 'url' in cleared ? cleared.url : preview ?? undefined} width={data.preview.size[0]} height={data.preview.size[1]} style={{ imageRendering: 'pixelated' }} />}
           {data.terrain.flatMap((row, y) => row.map((saved, x) => mode === 'terrain' || changed.has(`${x},${y}`) ? <path key={`${x},${y}`} d={path(x, y)} fill={colors.get(changed.get(`${x},${y}`) ?? saved)} stroke={mode === 'terrain' ? '#ffffff30' : '#ffe870'} strokeWidth={0.5} /> : null))}
           {doodle && <RoomDoodleOverlay doodle={doodle.request ?? doodle.draft} showDoodle={showDoodle && doodle.request !== null} comparison={showDifferences ? comparison ?? undefined : undefined}
-            transform={`translate(${data.preview.origin.join(' ')}) scale(${tw} ${th})`} />}
+            cellPath={settings.view === 'quarter' ? ({ x, y }) => path(x, y) : undefined}
+            transform={settings.view === 'quarter' ? undefined : `translate(${data.preview.origin.join(' ')}) scale(${tw} ${th})`} />}
           {editable && <path d={path(...active)} fill="transparent" stroke="#ffe870" strokeWidth={1.5} role="button" aria-label="지형 칸" aria-description={`현재 ${active.join(', ')}. 방향키로 칸을 고르고 Enter 또는 Space로 칠합니다.`} tabIndex={0}
             onKeyDown={(e) => {
               const move = MOVES[e.key]

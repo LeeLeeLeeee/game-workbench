@@ -48,7 +48,7 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
           {repick.on && pickStep.waiting === null && file === repick.lastChoice && <span className="caption">지난번에 고른 후보</span>}
         </div>
       })}
-      {rejected.map((file, i) => rejectedTry(view, file, i, image))}
+      {rejected.map((file, i) => rejectedTry(view, file, i, image, roomDoodle))}
       {pickStep.state === 'failed' && <p className="caption">실패한 후보입니다. 문제 위치와 검사 결과를 확인한 뒤 다시 요청하세요.</p>}
       {repick.on && pickStep.waiting === null && <p className="caption">이 디자인을 픽셀 그림으로 옮기지 못했습니다. 다른 후보를 고르면 픽셀 변환부터 다시 합니다. 지난 시도는 보관됩니다.</p>}
     </div>
@@ -59,10 +59,10 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
  * A failed 디자인's pictures the agent kept off the candidates (G-069): each with 검사에 떨어짐 and its dry run's reason in
  * words, so the stage shows what was drawn instead of 아직 결과가 없습니다. Nothing to pick; 디자인 다시 요청 is the way on.
  */
-export function RejectedDesigns({ view, files, image }: { view: MakerView; files: readonly string[]; image: ImageFn }) {
+export function RejectedDesigns({ view, files, image, roomDoodle }: { view: MakerView; files: readonly string[]; image: ImageFn; roomDoodle?: ImageDoodle }) {
   return (
     <div className="mk-candidates" data-layout="decision" data-count={files.length} style={{ gridTemplateColumns: `repeat(${files.length}, minmax(0, 1fr))` }}>
-      {files.map((file, i) => rejectedTry(view, file, i, image))}
+      {files.map((file, i) => rejectedTry(view, file, i, image, roomDoodle))}
       <p className="caption">검사에 떨어져 후보로 올라오지 않은 그림입니다. 이유를 보고 디자인을 다시 요청하세요.</p>
     </div>
   )
@@ -72,13 +72,13 @@ export function RejectedDesigns({ view, files, image }: { view: MakerView; files
  * One try a check kept off the candidates: its picture, 검사에 떨어짐 and why; nothing to pick. Why is its dry run's note,
  * and the failed checks 01-design/checks.json holds for it that the note does not already say (U2 last check).
  */
-function rejectedTry(view: MakerView, file: string, i: number, image: ImageFn) {
+function rejectedTry(view: MakerView, file: string, i: number, image: ImageFn, roomDoodle?: ImageDoodle) {
   const preview = view.previews[file] ?? null
   const said = (id: string, detail: string): boolean => (preview?.checks ?? []).some((c) => !c.ok && c.id === id) || (preview?.problems ?? []).includes(detail)
   const more = (view.rejectedChecks?.[file] ?? []).filter((c) => !said(c.id, c.detail))
   return <div key={file} className="mk-candidate">
     {/* No alpha marks: a drawing model's semi-transparent edges cover the whole picture; the reason is the dry run's. */}
-    {image(file, `떨어진 후보 ${i + 1}`, 640, false, undefined, false)}
+    {image(file, `떨어진 후보 ${i + 1}`, 640, false, undefined, false, roomDoodle?.doodle.view === 'quarter' ? roomDoodle : undefined)}
     <p className="mk-rejected-word">검사에 떨어짐</p>
     {preview && <CandidateNote preview={preview} oneLine kind={view.job.kind} />}
     <WallOutline file={preview?.wallOutline?.file} image={image} />

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { RoomDoodleApi } from '../../../shared/contracts/api'
+import { mapCellPosition, type MapSettings } from '../../../shared/maker/map'
+import type { Point } from '../../../shared/maker/projection'
 import type { Result } from '../../../shared/maker/result'
 import { ROOM_DOODLE_STRUCTURES, roomDoodleInBounds, type RoomDoodleDraft, type RoomDoodleSnapshot } from '../../../shared/maker/roomDoodle'
 import type { RoomDoodleComparison } from '../../../shared/maker/roomDoodleComparison'
@@ -33,13 +35,21 @@ export function RoomDoodleToggles({ drawing, onDrawing, differences }: {
   </div>
 }
 
-const cellPath = ({ x, y }: { x: number; y: number }): string => `M${x} ${y}h1v1h-1z`
+const squareCellPath = ({ x, y }: { x: number; y: number }): string => `M${x} ${y}h1v1h-1z`
 
-export function RoomDoodleOverlay({ doodle, showDoodle, comparison, transform }: {
+// 02 and 05 use the very same pixel rounding for the terrain and the review overlays.
+export function quarterReviewCellPath(settings: Pick<MapSettings, 'size' | 'view' | 'tileSize'>, x: number, y: number, origin: Point = [0, 0]): string {
+  const [left, top] = mapCellPosition(settings, x, y)
+  const halfWidth = settings.tileSize / 2, halfHeight = settings.tileSize / 4
+  return `M${left + origin[0] + halfWidth} ${top + origin[1]}l${halfWidth} ${halfHeight}l${-halfWidth} ${halfHeight}l${-halfWidth} ${-halfHeight}z`
+}
+
+export function RoomDoodleOverlay({ doodle, showDoodle, comparison, transform, cellPath = squareCellPath }: {
   doodle: RoomDoodleDraft
   showDoodle: boolean
   comparison?: RoomDoodleComparison
   transform?: string
+  cellPath?: typeof squareCellPath
 }) {
   const { layers, terrainOutline } = useMemo(() => {
     const paths = new Map<string, string[]>()
@@ -50,7 +60,7 @@ export function RoomDoodleOverlay({ doodle, showDoodle, comparison, transform }:
       paths.set(cell.key, cells)
     }
     return { layers: paths, terrainOutline: doodle.terrains.flatMap(({ id }) => paths.get(id) ?? []).join('') }
-  }, [doodle])
+  }, [doodle, cellPath])
   return <g transform={transform} pointerEvents="none" aria-hidden="true">
     {showDoodle && <g data-room-doodle-layer="drawing">
       {doodle.terrains.map(({ id, color }) => <path key={id} d={layers.get(id)?.join('')} fill={color} fillOpacity={0.42} />)}

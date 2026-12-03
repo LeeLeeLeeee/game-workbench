@@ -5,8 +5,11 @@ import { diagnoseAlpha, type AlphaRule } from './imageDiagnostics'
 import { Button } from '../../../ui'
 import { readPixels, useSheetBitmap } from '../../sprite'
 import { pixelScale } from '../helpers'
+import type { CandidatePreview } from '../../../../shared/maker/files'
+import { mapCanvas } from '../../../../shared/maker/map'
 import type { RoomDoodleDraft } from '../../../../shared/maker/roomDoodle'
-import { RoomDoodleOverlay } from '../RoomDoodleOverlay'
+import { dataUrlSha256 } from '../mapBackdrop'
+import { quarterReviewCellPath, RoomDoodleOverlay } from '../RoomDoodleOverlay'
 
 export type Backdrop = 'dark' | 'light'
 export interface ImageDoodle { doodle: RoomDoodleDraft; shown: boolean }
@@ -29,12 +32,21 @@ interface ImageProps {
   actual?: boolean
   diagnose?: AlphaRule
   roomDoodle?: ImageDoodle
+  mapBoundary?: CandidatePreview['mapBoundary']
 }
 
 /** A step output read over IPC, enlarged by a whole number (pixel art) or fitted when bigger than the box. */
-export function MakerImage({ gameId, char, file, version, box, boxHeight = box, caption, backdrop, actual = false, diagnose, roomDoodle }: ImageProps) {
-  const [src, setSrc] = useState<string | null>(null)
-  const [size, setSize] = useState<[number, number] | null>(null)
+export function MakerImage({ gameId, char, file, version, box, boxHeight = box, caption, backdrop, actual = false, diagnose, roomDoodle, mapBoundary }: ImageProps) {
+  const imageKey = JSON.stringify([gameId, char, file, version])
+  const quarterDoodle = roomDoodle?.doodle.view === 'quarter' ? roomDoodle.doodle : null
+  const [loaded, setLoaded] = useState<{ key: string; url: string | null } | null>(null)
+  const src = (quarterDoodle && loaded?.key !== imageKey ? null : loaded?.url) ?? null
+  const [measured, setMeasured] = useState<{ src: string; size: [number, number] } | null>(null)
+  const size = measured?.src === src ? measured.size : null
+  const [hashed, setHashed] = useState<{ src: string; sha256: string | null } | null>(null)
+  const boundary = quarterDoodle && mapBoundary?.source.file === file &&
+    mapBoundary.size[0] === quarterDoodle.size[0] && mapBoundary.size[1] === quarterDoodle.size[1] ? mapBoundary : null
+  const hashSource = boundary ? src : null
   const stage = useRef<HTMLDivElement>(null)
   const [space, setSpace] = useState<[number, number] | null>(null)
   const [showProblems, setShowProblems] = useState(true)
@@ -59,19 +71,41 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
     let alive = true
     window.wb.makerImage(gameId, char, file).then(
       (url) => {
-        if (alive) setSrc(url)
+        if (alive) setLoaded({ key: imageKey, url })
       },
       () => {
-        if (alive) setSrc(null)
+        if (alive) setLoaded({ key: imageKey, url: null })
       }
     )
     return () => {
       alive = false
     }
-  }, [gameId, char, file, version])
+  }, [gameId, char, file, imageKey])
+
+  useEffect(() => {
+    if (!hashSource) return
+    let alive = true
+    void dataUrlSha256(hashSource).then(
+      (sha256) => { if (alive) setHashed({ src: hashSource, sha256 }) },
+      () => { if (alive) setHashed({ src: hashSource, sha256: null }) }
+    )
+    return () => { alive = false }
+  }, [hashSource])
 
   const scale = size ? pixelScale(size[0], size[1], Math.min(box, space?.[0] ?? box), Math.min(boxHeight, space?.[1] ?? boxHeight)) : 1
-  const stretched = size && roomDoodle && size[0] * roomDoodle.doodle.size[1] !== size[1] * roomDoodle.doodle.size[0]
+  const stretched = size && roomDoodle && !quarterDoodle && size[0] * roomDoodle.doodle.size[1] !== size[1] * roomDoodle.doodle.size[0]
+  const checkedBoundary = size && boundary && hashed?.src === src && hashed.sha256 === boundary.source.sha256 &&
+    boundary.box[0] + boundary.box[2] <= size[0] + 2 && boundary.box[1] + boundary.box[3] <= size[1] + 2 ? boundary : null
+  const showBoundaryProblem = quarterDoodle && size && !checkedBoundary && (!boundary || hashed?.src === src)
+  // A 4px tile makes an integer 2:1 lattice, scaled to the 01 source box instead of rounding to output pixels.
+  const projection = quarterDoodle && checkedBoundary ? { size: quarterDoodle.size, view: 'quarter' as const, tileSize: 4 } : null
+  let quarterTransform: string | undefined
+  if (projection && checkedBoundary) {
+    const [width, height] = mapCanvas(projection)
+    const [x, y, w, h] = checkedBoundary.box
+    quarterTransform = `translate(${x} ${y}) scale(${w / width} ${h / height})`
+  }
+  const showOriginal = quarterDoodle && (roomDoodle?.shown || !checkedBoundary)
   return (
     <figure className="mk-figure">
       <figcaption className="caption">
@@ -81,6 +115,8 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
       {stretched && <span className="caption" style={{ visibility: roomDoodle.shown ? 'visible' : 'hidden' }}>
         방 비율과 달라 낙서를 후보 전체에 맞춰 늘렸습니다.
       </span>}
+      {checkedBoundary?.method === 'front' && <p className="caption">앞쪽 경계로 맞췄습니다</p>}
+      {showBoundaryProblem && <p className="caption">후보에서 낙서와 맞출 경계를 찾지 못했습니다. 다시 요청 이유에 '마름모 경계가 잘리지 않게'를 적어 보세요.</p>}
       <div
         ref={stage}
         className="mk-img-stage mk-image-fit"
@@ -96,13 +132,15 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
             width={size ? Math.round(size[0] * scale) : undefined}
             height={size ? Math.round(size[1] * scale) : undefined}
             // Until its size is known the image takes no room (a 1024 px design would push the layout around).
-            style={size ? undefined : { position: 'absolute', visibility: 'hidden' }}
-            onLoad={(e) => setSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])}
+            style={size ? showOriginal ? { filter: 'none' } : undefined : { position: 'absolute', visibility: 'hidden' }}
+            onLoad={(e) => setMeasured({ src, size: [e.currentTarget.naturalWidth, e.currentTarget.naturalHeight] })}
           />
         )}
-        {size && roomDoodle?.shown && <svg aria-hidden="true" className="mk-room-doodle-overlay" width={Math.round(size[0] * scale)}
-          height={Math.round(size[1] * scale)} viewBox={`0 0 ${roomDoodle.doodle.size.join(' ')}`} preserveAspectRatio="none">
-          <RoomDoodleOverlay doodle={roomDoodle.doodle} showDoodle />
+        {size && roomDoodle?.shown && (!quarterDoodle || projection) && <svg aria-hidden="true" className="mk-room-doodle-overlay"
+          width={Math.round(size[0] * scale)} height={Math.round(size[1] * scale)}
+          viewBox={`0 0 ${(projection ? size : roomDoodle.doodle.size).join(' ')}`} preserveAspectRatio="none">
+          <RoomDoodleOverlay doodle={roomDoodle.doodle} showDoodle transform={quarterTransform}
+            cellPath={projection ? ({ x, y }) => quarterReviewCellPath(projection, x, y) : undefined} />
         </svg>}
         {size && diagnostic && showProblems && <svg aria-label="알파 문제 위치" className="mk-diagnostic-overlay" width={Math.round(size[0] * scale)} height={Math.round(size[1] * scale)} viewBox={`0 0 ${size[0]} ${size[1]}`}><path d={diagnostic.path} fill="#ff5454" fillOpacity="0.85" /></svg>}
       </div>
