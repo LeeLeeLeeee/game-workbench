@@ -1,4 +1,5 @@
 import { isCharacter } from '../../shared/maker/kinds'
+import type { RequestMotion } from '../assets/AssetsTab'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CharacterRow, CharacterView, MotionView, NewExperiment, PlayAssetList } from '../../shared/types'
 import type { PlayBundle, SkillStaging } from '../../shared/playAssets'
@@ -50,9 +51,10 @@ interface SkillTrial { id: string; A: EffectProfile; B: EffectProfile; saved: st
  * stage with its play line and timeline, and the side panel's tabs 장면 (what used to be the left column), 연출 값, A/B and
  * 저장. `frame` gives the way back (스킬·이펙트), where it was opened from, and what setting up an experiment said.
  */
-export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPlayAsset, onExperiment, frame }: {
+export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPlayAsset, onExperiment, onRequestMotion, frame }: {
   gameId: string; assetLocation: AssetLocation | null; onAsset: (location: AssetLocation) => void
   playLocation: PlayLocation | null; onPlayAsset: (location: PlayLocation) => void; onExperiment: (start: ExperimentStart) => void
+  onRequestMotion: RequestMotion
   frame: { onList: () => void; returnTo: { label: string; onClick: () => void } | null; problem: string | null }
 }) {
   const labKey = `wb-effects-lab:${gameId}`
@@ -407,14 +409,16 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
         </select>
         {trialEntry && <span className="caption">이 이펙트만 재생 · <Button variant="text" className="fx-asset-link" onClick={() => onPlayAsset({ kind: 'effect', id: trialEntry.id })}>이펙트 편집</Button></span>}
       </label>}
-      {actor && !skill && <ActorFields role="attacker" title="공격자" rows={rows} pick={actor} view={aView} motion={aMotion} onPick={(next) => pickActor('attacker', next)}>
+      {actor && !skill && <ActorFields role="attacker" title="공격자" rows={rows} pick={actor} view={aView} motion={aMotion} onRequestMotion={onRequestMotion} onPick={(next) => pickActor('attacker', next)}>
         {aMotion && <label className="fx-field"><span className="fx-lbl">맞는 프레임</span>
           <select aria-label="맞는 프레임" className="input" value={hitFrame} onChange={(event) => setHitChoice(Number(event.target.value))}>
             {Array.from({ length: frameCount }, (_, index) => <option key={index} value={index}>프레임 {index + 1}{aMotion.frameIntents?.[index]?.intent ? ` · ${aMotion.frameIntents[index].intent}` : ''}</option>)}
           </select></label>}
       </ActorFields>}
-      {skill && <div className="fx-actor"><span className="fx-legend">공격자<FrameSize motion={aMotion} /></span><span className="caption">{aTitle} · {skill.motion} · 맞는 프레임 {skill.hitFrame + 1} (스킬에서 정함)</span></div>}
-      {target && <ActorFields role="target" title="피격자" rows={rows} pick={target} view={tView} motion={tMotion} onPick={(next) => pickActor('target', next)} />}
+      {skill && <div className="fx-actor"><span className="fx-legend">공격자<FrameSize motion={aMotion} /></span><span className="caption">{aTitle} · {skill.motion} · 맞는 프레임 {skill.hitFrame + 1} (스킬에서 정함)</span>
+        {aView && !aMotion && <Button variant="text" onClick={() => onRequestMotion(aView.name, skill.motion)}>이 캐릭터에 {skill.motion} 동작 요청</Button>}
+      </div>}
+      {target && <ActorFields role="target" title="피격자" rows={rows} pick={target} view={tView} motion={tMotion} onRequestMotion={onRequestMotion} onPick={(next) => pickActor('target', next)} />}
       <div className="fx-field">
         <label className="fx-lbl" htmlFor="fx-seed">시드</label>
         <div className="fx-seed">
@@ -444,10 +448,11 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
 
 // ───────────────────────── Setup ─────────────────────────
 
-function ActorFields({ role, title, rows, pick, view, motion, onPick, children }: {
+function ActorFields({ role, title, rows, pick, view, motion, onPick, onRequestMotion, children }: {
   role: 'attacker' | 'target'; title: string; rows: CharacterRow[]; pick: ActorPick; view: CharacterView | null; motion: MotionView | null
-  onPick: (next: ActorPick) => void; children?: ReactNode
+  onPick: (next: ActorPick) => void; onRequestMotion: RequestMotion; children?: ReactNode
 }) {
+  const missing = view && pick.motion && !view.motions.some((item) => item.name === pick.motion)
   return <fieldset className="fx-actor">
     <legend className="fx-legend">{title}<FrameSize motion={motion} /></legend>
     <label className="fx-field"><span className="fx-lbl">에셋</span>
@@ -455,10 +460,15 @@ function ActorFields({ role, title, rows, pick, view, motion, onPick, children }
         {rows.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}
       </select></label>
     <label className="fx-field"><span className="fx-lbl">동작{role === 'target' ? ' (서 있기 우선)' : ''}</span>
-      <select aria-label={`${title} 동작`} className="input" value={motion?.name ?? ''} disabled={!view} onChange={(event) => onPick({ ...pick, motion: event.target.value })}>
+      <select aria-label={`${title} 동작`} className="input" value={missing ? pick.motion : motion?.name ?? ''} disabled={!view} onChange={(event) => onPick({ ...pick, motion: event.target.value })}>
         {!view && <option value="">불러오는 중…</option>}
+        {missing && <option value={pick.motion}>{pick.motion} (없음)</option>}
         {view?.motions.map((item) => <option key={item.name} value={item.name}>{item.name} · {item.sheet.frameCount}프레임</option>)}
       </select></label>
+    <div className="fx-motion-fallback">
+      {view && missing && <Button variant="text" onClick={() => onRequestMotion(view.name, pick.motion)}>이 캐릭터에 {pick.motion} 동작 요청</Button>}
+      {missing && motion && <p className="caption" title={motion.name}>지금은 {motion.name}로 재생합니다</p>}
+    </div>
     {children}
     <label className="fx-check"><input type="checkbox" checked={pick.facesLeft} onChange={(event) => onPick({ ...pick, facesLeft: event.target.checked })} />원본 그림이 왼쪽을 봄</label>
   </fieldset>

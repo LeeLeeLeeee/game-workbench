@@ -22,11 +22,12 @@ import type {
   SpriteSheet,
   StyleRefOption,
 } from '../../shared/types'
-import { readJudgments, readSettings, updateJudgments } from '../workbench'
+import { isRecord, readJudgments, readSettings, updateJudgments } from '../workbench'
 import { parseSpec } from '../../shared/maker/files'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isPropLight, propLightSummary } from '../../shared/maker/prop'
 import { analyzeNormal, analyzeSheet, decodePng, parseGpl, unreadableNormal, type Rgba } from './checks'
+import { isWeaponSlot } from './animationAttachments'
 import { readAssetInfo, readAssetLayout, UNKNOWN_LAYOUT } from './layout'
 import { readRegistration } from './registrationState'
 import { readPresentation, readProductionPalette, type ProductionPalette } from './metadata'
@@ -348,18 +349,21 @@ export function getCharacter(gamePath: string, character: string): CharacterView
     gamePalette: { name: palette === null ? null : basename(palette), issue: ctx.paletteIssue, swatches: ctx.palette ?? [] },
     motions,
     badge: characterBadge(motions.map((m) => m.autoBadge)),
-    body: rigBody(dir)
+    ...rigFeatures(dir)
   }
 }
 
-/** 06-parts/rig.json's body (biped, quadruped, custom), null when the asset has no part rig or it cannot be read. */
-function rigBody(dir: string): CharacterView['body'] {
+function rigFeatures(dir: string): Pick<CharacterView, 'body' | 'weaponPart'> {
   try {
     const rig: unknown = JSON.parse(readFileSync(join(dir, '06-parts', 'rig.json'), 'utf8'))
-    if (typeof rig !== 'object' || rig === null || !('body' in rig)) return null
-    return rig.body === 'biped' || rig.body === 'quadruped' || rig.body === 'custom' ? rig.body : null
+    if (!isRecord(rig)) return { body: null, weaponPart: false }
+    const { body, slots } = rig
+    return {
+      body: body === 'biped' || body === 'quadruped' || body === 'custom' ? body : null,
+      weaponPart: Array.isArray(slots) && slots.some(isWeaponSlot)
+    }
   } catch {
-    return null
+    return { body: null, weaponPart: false }
   }
 }
 

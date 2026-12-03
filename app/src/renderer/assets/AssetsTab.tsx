@@ -45,9 +45,12 @@ function inRequestForm(target: EventTarget | null): boolean {
 }
 
 export interface AssetLocation { name: string; motion: string; frame: number }
+export type RequestMotion = (character: string, motionName: string) => void
 
 interface AssetsTabProps {
   initialLocation?: AssetLocation | null
+  initialRequestMotion?: string
+  onRequestOpened: () => void
   registrationMigrated?: boolean
   onGym: (location: AssetLocation) => void
   gameId: string
@@ -74,7 +77,7 @@ function patchMotion(view: CharacterView | null, name: string, patch: (m: Motion
 }
 
 /** A registered asset (에셋 › 게임에 들어간 것): loads it, then shows its sheet (AssetSheet). */
-export function AssetsTab({ gameId, initialCharacter, initialLocation, registrationMigrated, onGym, onOpenSettings, onLibrary, backLabel = '에셋', initialRoomTool, onNewRoomAsset, onMake, onNew }: AssetsTabProps) {
+export function AssetsTab({ gameId, initialCharacter, initialLocation, initialRequestMotion, onRequestOpened, registrationMigrated, onGym, onOpenSettings, onLibrary, backLabel = '에셋', initialRoomTool, onNewRoomAsset, onMake, onNew }: AssetsTabProps) {
   const [initial] = useState(initialCharacter)
   const [list, setList] = useState<CharacterListView | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -128,6 +131,12 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, registrat
     if (selected) void window.wb.setLast({ gameId, tab: 'assets', item: selected })
   }, [gameId, selected])
 
+  const requestMotion = character?.name === initialCharacter ? initialRequestMotion : undefined
+  const requestOpened = Boolean(requestMotion && character?.name === selected && !error)
+  useEffect(() => {
+    if (requestOpened) onRequestOpened()
+  }, [requestOpened, onRequestOpened])
+
   const frame = (children: ReactNode, title = '에셋'): ReactNode => <div className="review-screen" role="region" aria-label="게임에 넣은 에셋">
     <ScreenHeader back={{ label: backLabel, onClick: onLibrary }} title={title} />
     <div className="as-message">{children}</div>
@@ -136,6 +145,7 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, registrat
   if (error) return frame(<p role="alert">{error}</p>)
   if (!character || character.name !== selected) return frame(<p className="caption" role="status"><Spinner />에셋을 불러오는 중…</p>, selected ?? '에셋')
   return <AssetSheet key={character.name} gameId={gameId} character={character} normalMaps={list?.normalMaps ?? false} initialLocation={initialLocation ?? null}
+    initialRequestMotion={requestMotion}
     registrationMigrated={registrationMigrated && character.name === initialCharacter}
     onCharacter={setCharacter} onReload={() => { setRevision((r) => r + 1); void loadList() }}
     onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={onLibrary} backLabel={backLabel} initialRoomTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset} onMake={onMake} onNew={onNew} />
@@ -185,8 +195,9 @@ const EFFECT_HELP = [
  * not yet in the game) in the 목록 칸, the stage with its 보기 줄 and 읽는 줄, and checks and colours in the side panel.
  * 애니메이션 만들기 opens its form in the side panel (Asset-AnimNew); a request opens its review (Asset-MotionReview).
  */
-function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLocation, registrationMigrated, onCharacter, onReload, onGym, onOpenSettings, onLibrary, backLabel, initialRoomTool, onNewRoomAsset, onMake, onNew }: {
+function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLocation, initialRequestMotion, registrationMigrated, onCharacter, onReload, onGym, onOpenSettings, onLibrary, backLabel, initialRoomTool, onNewRoomAsset, onMake, onNew }: {
   registrationMigrated?: boolean
+  initialRequestMotion?: string
   gameId: string; character: CharacterView; normalMaps: boolean; initialLocation: AssetLocation | null
   onCharacter: (update: (view: CharacterView | null) => CharacterView | null) => void
   onReload: () => void
@@ -197,17 +208,17 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   const narrow = useNarrow()
   const [motionName, setMotionName] = useState<string | null>(initialLocation?.name === character.name ? initialLocation.motion : null)
   const [frame, setFrame] = useState(initialLocation?.name === character.name ? initialLocation.frame : 0)
-  const [playing, setPlaying] = useState(true)
+  const [playing, setPlaying] = useState(!initialRequestMotion)
   /** The request whose review is open (새 동작 확인); null shows the sheet. */
   const [jobId, setJobId] = useState<string | null>(null)
   /** 새 동작 요청 is open in the side panel. */
-  const [requesting, setRequesting] = useState(false)
+  const [requesting, setRequesting] = useState(Boolean(initialRequestMotion))
   /** Counts what is picked on the stage while the form is open (a frame, a step, a motion): picking the shown frame again
    *  still takes the 기준 back from a draft, and nothing else does (V1 re-review P2-1). */
   const [stagePick, setStagePick] = useState(0)
   const pickedOnStage = (): void => { if (requesting) setStagePick((n) => n + 1) }
   /** Where the focus goes once the request form opens or closes (V1 review P2-6). */
-  const focusAfter = useRef<'form' | 'opener' | null>(null)
+  const focusAfter = useRef<'form' | 'opener' | null>(initialRequestMotion ? 'form' : null)
   const makeButton = useRef<HTMLButtonElement>(null)
   /** What creating a request said about the agent run, shown on its review. */
   const [created, setCreated] = useState('')
@@ -328,7 +339,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   }
   // 애니메이션 만들기: the stage stays beside the form and pauses on the shown frame, which becomes the 기준 프레임. The form
   // is kept while this screen is open (looking at other rows keeps it); making the request or Esc drops it.
-  const form = useAnimationRequest({ gameId, character, sourceMotion: motion?.name ?? '', sourceFrame: shown, stagePick, jobs: animations.jobs,
+  const form = useAnimationRequest({ gameId, character, initialRequestMotion, sourceMotion: motion?.name ?? '', sourceFrame: shown, stagePick, jobs: animations.jobs,
     onReload: animations.reload, onCreated: (id, said) => { form.reset(); focusAfter.current = null; setRequesting(false); setJobId(id); setCreated(said) } })
   const closeHelp = useHelp()?.close
   const openRequest = (): void => {
@@ -505,9 +516,11 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     rest: isMap ? '방 편집을 열어 방을 고치고 다시 넣을 수 있습니다' : '이 화면에서 게임에 들어간 파일을 확인하세요', live: true, wrap: true }
     : isCharacter && toReview.length > 0 ? { word: '내 차례', rest: `다음: 새 동작 확인 · ${toReview.map((j) => j.spec.motion).join(', ')}` }
     : checkStatus(checks) ?? (isCharacter && motions.every((m) => m.sheet.frameCount === 1) ? { word: '기준 그림만', rest: '다음: 애니메이션 만들기' }
-      : { word: '게임에 넣음', rest: checks.every((c) => c.status === 'pass') ? '자동 검사 모두 통과' : '자동 검사 통과 · 확인할 줄 있음' })
+      : { word: kind === 'material' ? '등록함' : '게임에 넣음', rest: checks.every((c) => c.status === 'pass') ? '자동 검사 모두 통과' : '자동 검사 통과 · 확인할 줄 있음' })
+  const usage = kind === 'material' ? '타일셋의 위·아래 재질로 고를 수 있습니다'
+    : kind === 'prop' ? '맵 배치 초안과 방 편집에서 놓을 수 있습니다' : null
   const head = (override?: { status: ScreenStatus; primary: ReactNode }): ReactNode => <ScreenHeader back={back} title={title} meta={`${kindLabel} · ${character.summary}`}
-    status={override?.status ?? (mapGuide ? { ...status, wrap: true, rest: <>{status.rest} · <span>{mapGuide}</span></> } : status)} more={more}
+    status={override?.status ?? ((mapGuide ?? usage) ? { ...status, wrap: true, rest: <>{status.rest} · <span>{mapGuide ?? usage}</span></> } : status)} more={more}
     actions={<>
       {remakeButton}{newAssetAction}{createRoomButton}
       {isCharacter && motion && <Button onClick={() => onGym({ name: character.name, motion: motion.name, frame: shown })}>검사 장면에서 시험</Button>}

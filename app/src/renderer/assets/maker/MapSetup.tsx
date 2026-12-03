@@ -3,6 +3,7 @@ import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
 import { MAP_ASSET_FIELDS, isMapSettings, mapAssetChoices, mapCanvas, mapCellPosition, mapSizeProblem, mapTileHeight, type MapAssets, type MapSettings } from '../../../shared/maker/map'
 import { errorText } from '../../input'
 import { Button } from '../../ui'
+import { MapAssetCards } from './MapAssetCards'
 import { changedFields, settleKept, type KeptSetup, type SetupProps } from './ItemSetup'
 
 export function MapGuide({ settings }: { settings: MapSettings }) {
@@ -66,13 +67,7 @@ export function MapSetup({ gameId, view, onSaved, onNext, saving, kept }: SetupP
           const choices = available[key]
           if (key === 'wallSets' && settings.view !== 'quarter' && !selected.length) return null
           return <div className="mk-field" key={key} role="group" aria-label={`쓸 ${label}`}><span>쓸 {label}</span>
-            <div className="mk-map-assets">{[...new Set([...choices.map((asset) => asset.name), ...selected])].map((name) => {
-              const asset = choices.find((entry) => entry.name === name)
-              return <label className="mk-option" key={name}><input type="checkbox" checked={selected.includes(name)}
-                onChange={(event) => update({ ...settings, [key]: event.target.checked ? [...selected, name] : selected.filter((entry) => entry !== name) })} />
-                {name}{!asset ? ' · 찾을 수 없음' : 'pending' in asset && asset.pending ? ' · 확정 전' : ''}
-              </label>
-            })}</div>
+            <MapAssetCards choices={choices} selected={selected} onChange={(names) => update({ ...settings, [key]: names })} />
             <span className="caption">{choices.length ? '같은 크기와 시점의 에셋입니다. 안 골라도 됩니다.' : '고를 에셋이 없습니다. 그대로 시작해도 됩니다.'}</span>
           </div>
         })}

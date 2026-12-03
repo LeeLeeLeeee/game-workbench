@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AnimationPathAttachment, AnimationPathEdit, AnimationView } from '../../shared/animation'
 import { animationPathOrigin, placeAnimationPath } from '../../shared/animationPath'
 import { DEFAULT_PATH_PLACEMENT, isSkillGuidePath, parsePlacement, PATH_VIEW_NOTICE, type TimedPath } from '../../shared/paths'
-import type { SpriteSheet } from '../../shared/types'
+import type { CharacterRow, SpriteSheet } from '../../shared/types'
 import { errorText } from '../input'
 import { Button } from '../ui'
-import { pathOption, PathPlacementFields, usePathGameView, usePathListing } from './play/PathEditor'
+import { PathEditor, pathOption, PathPlacementFields, usePathGameView, usePathListing } from './play/PathEditor'
 import { dataUrlToBlob, readPixels } from './sprite'
 
 export interface PendingAnimationPath { edit: AnimationPathEdit; path: TimedPath; label: string }
@@ -58,13 +58,34 @@ export function usePendingPathMarks(pending?: PendingPathPreview): PathMarks | u
   }, [anchor, pending])
 }
 
-export function AnimationPathPicker({ gameId, durations, value, prior, onChange }: {
-  gameId: string; durations: number[]; value: PendingAnimationPath | null; prior?: AnimationPathAttachment
+export function AnimationPathPicker({ gameId, asset, weaponPart, durations, value, prior, onChange }: {
+  gameId: string; asset: string; weaponPart?: boolean; durations: number[]; value: PendingAnimationPath | null; prior?: AnimationPathAttachment
   onChange: (value: PendingAnimationPath | null) => void
 }) {
   const [open, setOpen] = useState(false)
+  const [drawing, setDrawing] = useState(false)
+  const [rows, setRows] = useState<CharacterRow[]>([])
+  const [hasWeapon, setHasWeapon] = useState<boolean>()
+  const editor = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open || weaponPart !== undefined) return
+    let current = true
+    void window.wb.getCharacter(gameId, asset).then((character) => {
+      if (current) setHasWeapon(character?.weaponPart)
+    }).catch(() => { if (current) setHasWeapon(undefined) })
+    return () => { current = false }
+  }, [gameId, asset, open, weaponPart])
+  useEffect(() => {
+    if (!drawing) return
+    editor.current?.querySelector<HTMLElement>('[role="dialog"]')?.focus()
+    let current = true
+    void window.wb.listCharacters(gameId).then(({ characters }) => {
+      if (current) setRows(characters.filter((row) => row.kind === 'character'))
+    }).catch(() => { if (current) setRows([]) })
+    return () => { current = false }
+  }, [drawing, gameId])
   const view = usePathGameView(gameId, open)
-  const { listing, problem } = usePathListing(gameId, open && view.view === 'side')
+  const { listing, problem, reading } = usePathListing(gameId, open && view.view === 'side')
   const [picked, setPicked] = useState<{ path: TimedPath; sha256: string } | null>(prior ?? null)
   const [editing, setEditing] = useState({
     startFrame: prior?.startFrame ?? 1, endFrame: prior?.endFrame,
@@ -92,19 +113,33 @@ export function AnimationPathPicker({ gameId, durations, value, prior, onChange 
     } catch (cause) { setError(errorText(cause)) }
     finally { setLoading(false) }
   }
-  return <details className="animation-path-form" onToggle={(event) => setOpen(event.currentTarget.open)}>
+  const listProblem = view.problem || problem
+  const readingList = !listProblem && (!view.view || reading)
+  const hasChoices = Boolean(savedCopy || listing.revisions.length)
+  return <><details className="animation-path-form" onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary>{value ? '첨부할 경로 · ' + value.label : prior ? '붙인 경로 · ' + pathOptionLabel(prior.path) : '경로 첨부 (선택)'}</summary>
-    {(view.problem || problem || error) && <p className="animation-error">{view.problem || problem || error}</p>}
+    <p className="caption">스킬·이펙트에서 그린 칼 궤적을 붙이면, 에이전트가 컷 사이 시간을 그 궤적에 맞춥니다.</p>
+    {(weaponPart ?? hasWeapon) === false && <p className="caption">무기 부위가 없어 궤적을 무기 끝과 맞춰 볼 수 없습니다</p>}
+    {error && <p className="animation-error">{error}</p>}
     {view.view && view.view !== 'side' && <p className="caption">{PATH_VIEW_NOTICE}</p>}
-    {view.view === 'side' && <>
-      <label className="as-field">경로와 판
-        <select className="input" value={picked ? pathOption(picked.path) : ''} disabled={loading}
+    {(!view.view || view.view === 'side') && <div className={`animation-path-list${listProblem && hasChoices ? ' animation-path-with-error' : ''}`}>
+      {listProblem && <p className="animation-error" role="alert" title={listProblem}>{listProblem}</p>}
+      {readingList && <p className="caption" role="status">경로 목록을 읽는 중…</p>}
+      {!readingList && hasChoices && <label className="as-field">
+        {!listProblem && <span>경로와 저장한 차례</span>}
+        <select aria-label="경로와 저장한 차례" className="input" value={picked ? pathOption(picked.path) : ''} disabled={loading}
           onChange={(event) => void choose(event.target.value)}>
           <option value="">경로 선택</option>
           {savedCopy && <option value={pathOption(prior.path)}>{pathOptionLabel(prior.path)} · 요청 사본</option>}
           {listing.revisions.map((ref) => <option key={pathOption(ref)} value={pathOption(ref)}>{pathOptionLabel(ref)}</option>)}
         </select>
-      </label>
+      </label>}
+      {!readingList && !listProblem && !hasChoices && <div className="as-field">
+        <p className="caption">저장한 경로가 없습니다.</p>
+        <Button onClick={() => setDrawing(true)} aria-expanded={drawing}>경로 그리기</Button>
+      </div>}
+    </div>}
+    {view.view === 'side' && <>
       {picked && <>
         <p className="caption">{picked.path.meaning}</p>
         <div className="as-field-row">
@@ -113,14 +148,22 @@ export function AnimationPathPicker({ gameId, durations, value, prior, onChange 
           <label>끝 컷<input className="input" type="number" min={2} max={durations.length} value={end}
             onChange={(event) => setEditing({ ...editing, endFrame: Number(event.target.value) })} /></label>
         </div>
-        <PathPlacementFields path={picked.path} placement={editing.placement} waitingForHeight={false}
-          blankHeightHelp="비워 두면 키에 따른 크기 조정 없이 추가 배율만 적용합니다."
-          onChange={(placement) => setEditing({ ...editing, placement })} />
-        <p className="caption">컷 사이 {timing}ms · 원본 경로 {originalMs}ms · 시작 컷 발 아래가 원점입니다.</p>
-        {timing !== originalMs && <label className="animation-check">
+        <p className="caption">컷 사이 {timing}ms · 원본 경로 {originalMs}ms</p>
+        <details className="review-fold as-fold">
+          <summary>자세히</summary>
+          <div className="as-fold-body">
+            <PathPlacementFields path={picked.path} placement={editing.placement} waitingForHeight={false}
+              blankHeightHelp="비워 두면 키에 따른 크기 조정 없이 추가 배율만 적용합니다."
+              onChange={(placement) => setEditing({ ...editing, placement })} />
+            <p className="caption">시작 컷 발 아래가 원점입니다.</p>
+          </div>
+        </details>
+        <label className="animation-check">
           <input type="checkbox" checked={editing.rescale} onChange={(event) => setEditing({ ...editing, rescale: event.target.checked })} />
           이 요청의 경로 시간만 {timing}ms에 맞추기
-        </label>}
+        </label>
+        <p className="caption animation-path-timing">{editing.rescale
+          ? '경로 시간을 컷 간격에 맞춰 첨부합니다.' : '시간이 다르면 위 항목을 켜야 첨부할 수 있습니다.'}</p>
         <Button disabled={!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || start >= end || end > durations.length ||
           !parsePlacement(editing.placement).ok || (timing !== originalMs && !editing.rescale)}
           onClick={() => onChange({ path: picked.path, label: pathOptionLabel(picked.path), edit: { ...editing, endFrame: end, ref: { id: picked.path.id, revision: picked.path.revision }, sha256: picked.sha256 } })}>
@@ -130,10 +173,13 @@ export function AnimationPathPicker({ gameId, durations, value, prior, onChange 
       {value && <Button variant="text" onClick={() => onChange(null)}>첨부 변경 취소</Button>}
     </>}
   </details>
+  {drawing && <div ref={editor}><PathEditor gameId={gameId} characters={rows} initialCharacter={asset} initialAnchor="actorFeet"
+    onClose={() => setDrawing(false)} onExported={() => setDrawing(false)} /></div>}
+  </>
 }
 
 function pathOptionLabel(path: { name: string; revision: number } | undefined) {
-  return path ? path.name + ' · ' + path.revision + '판' : ''
+  return path ? path.name + ' · 저장한 차례 ' + path.revision : ''
 }
 
 export function AnimationOverlay({ job, frame, showPath, showPose }: {

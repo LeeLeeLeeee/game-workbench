@@ -178,15 +178,16 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const keepChoiceLabel = onlyPictureChoices ? '게임 그림 그대로 두기(새 그림은 넣지 않음)'
     : onlyEditorChoices ? '게임 편집본 그대로 두기' : '선택한 게임 파일 그대로 두기(새 버전은 넣지 않음)'
   const pictureApproval = fileChoices?.token ?? registration?.approval ?? registration?.keepApproval
-  const registrationLabel = registered ? '게임에 넣은 에셋 보기' : registration?.state === 'migrate' ? '등록 기록 이전'
+  const registrationLabel = registered ? (job.kind === 'material' ? '등록한 재질 보기' : '게임에 넣은 에셋 보기') : registration?.state === 'migrate' ? '등록 기록 이전'
     : registration?.state === 'repair' ? '누락 파일 복구'
       : registration?.state === 'update'
         ? registration.replacesReferencedPose ? '선택 자세를 새 그림으로 교체하고 다시 넣기'
           : registration.replacesPreserved ? '게임 파일 보관하고 새 파일로 바꾸기'
             : registration.approval ? '인수하고 게임에 다시 넣기' : '게임에 다시 넣기'
-        : '게임에 넣기'
+        : job.kind === 'material' ? '등록하기' : '게임에 넣기'
   /** 에셋 한 장 (AssetRunning.dc.html): the same decision screen under numbered stages and one 지금 상태 box with the run. */
   const page = layout === 'page'
+  const registrationFailed = job.kind === 'material' ? '확정했지만 등록하지 못했습니다' : '확정했지만 게임에 넣지 못했습니다'
   const manualAgent = useState<AgentId | null>(null)
   const [notice, setNotice] = useState('')
   const assetKey = JSON.stringify([gameId, view.char])
@@ -565,7 +566,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         if (result.register.nextAction === 'migrate-registration') {
           setMigrationPrompt({ assetKey, message: `확정했습니다. ${result.register.message}` })
         } else if (result.register.nextAction !== 'restore-character-basis') {
-          setProblems([{ field: 'register', message: `확정했지만 게임에 넣지 못했습니다: ${result.register.message} 이유를 해결한 뒤 다시 넣을 수 있습니다.` }])
+          setProblems([{ field: 'register', message: `${registrationFailed}. ${result.register.message} 이유를 해결한 뒤 ${job.kind === 'material' ? '다시 등록할 수 있습니다.' : '다시 넣을 수 있습니다.'}` }])
         }
       }
       onChanged()
@@ -771,13 +772,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   // Picking for the first time says so; picking again after a failed 픽셀 그림 keeps 멈춤 and its reason first (U1 review).
   const offered = picking && pickStep.canPick && pickStep.waiting === null
   const choosing = offered && stage.id === active.id && !repick
-  const word = terrainView && !view.stale && !job.broken && !view.fileProblem ? (step.state === 'done' ? '확정됨' : '확인 대기') : choosing ? '다음' : view.fileProblem || job.broken || view.stale ? '멈춤' : active.id === 'complete' ? (registered ? '게임에 들어감' : '내 차례')
+  const word = terrainView && !view.stale && !job.broken && !view.fileProblem ? (step.state === 'done' ? '확정됨' : '확인 대기') : choosing ? '다음' : view.fileProblem || job.broken || view.stale ? '멈춤' : active.id === 'complete' ? (registered ? (job.kind === 'material' ? '등록함' : '게임에 들어감') : '내 차례')
     : active.state === 'running' ? '에이전트 작업 중' : waiting ? '대기' : finishing || startFailed(blocking) && needsRun ? '멈춤' : STAGE_STATES[active.state]
   // What comes after the agent's turn (Make-Progress.dc.html: 다음에 내가 할 일), on the same line as the state.
   const next = ['running', 'before_run', 'agent_turn', 'stale'].includes(active.state) && !finishing
     ? `다음에 내가 할 일: ${stageUserAction(upcoming.id, job.kind, stages[stages.indexOf(upcoming) + 1]?.id === 'complete' && !view.characterRegistration?.motions.length)}` : null
   const currentTask = active.state === 'running' && !view.stale && working?.redo ? `${working.redo.label} 다시 요청함` : task
-  const confirmLabel = lastGate ? (basis ? '확정(게임에는 넣지 못함)' : '확정하고 게임에 넣기') : `${terrainView ? step.label : active.label} 확정`
+  const confirmLabel = lastGate ? (basis ? (job.kind === 'material' ? '확정(등록하지 못함)' : '확정(게임에는 넣지 못함)') : job.kind === 'material' ? '확정하고 등록' : '확정하고 게임에 넣기') : `${terrainView ? step.label : active.label} 확정`
   const backdropViews = OUTPUT_BACKDROPS[job.kind] ? { value: backdrop, set: setBackdrop } : null
   const summary = checkSummary((earlierConversion && conversion ? conversion : step).checks, job.kind)
   const pixelWarnings = warnings.length > 0 ? <PixelWarnings flags={warnings} kind={job.kind} loading={comparisonLoading} selected={selectedWarning?.id}
@@ -790,7 +791,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const showRegistration = !terrainView && active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && !needsChoice && !fileChoices
   const showMigrationNotice = showRegistration && registration?.state === 'migrate'
   const status = basisBlocked && active.id === 'complete'
-    ? { word: '확정했지만 게임에 넣지 못했습니다', live: true, wrap: true }
+    ? { word: registrationFailed, live: true, wrap: true }
     : materialChanges.length ? { word: roomMaterialNotice(materialChanges), live: true, wrap: true }
     : fileChoices ? { word: '게임 파일을 경로마다 확인하세요.', live: true, wrap: true }
     : needsChoice && !registrationBlocked && migratedAsset === assetKey
@@ -868,7 +869,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {!terrainView && finishing && !view.stale && !frozen && (
           <><Button variant="primary" disabled={materialBlockers.length > 0 || !!view.mapRegistrationProblem}
             aria-describedby={[materialBlockers.length > 0 && `${reasonId}-materials`, publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
-            onClick={finish}>게임에 넣기</Button>{materialHint}{publishHint}</>
+            onClick={finish}>{job.kind === 'material' ? '등록' : '게임에 넣기'}</Button>{materialHint}{publishHint}</>
         )}
         {canTouchOutline && wallPixelFailure && <Button variant="primary" onClick={() => void act(
           () => window.wb.makerTouchWallOutline(gameId, view.char, wallPixelFailure.attempt), () => setSelected(null))}>이대로 손질로 넘기기</Button>}

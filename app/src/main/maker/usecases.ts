@@ -54,7 +54,7 @@ import { characterReference, quarterCharacterReference, referencePixels } from '
 import { isLimblessSkeleton } from '../../shared/maker/templates'
 import type { SideSkeleton } from '../../shared/maker/projection'
 import type { MakerActionResult, MakerDiagnosis, MakerRequestsView, MakerView, NewAssetDefaults, PresetView, SpriteSheet, StyleRefOption, TouchReview } from '../../shared/types'
-import { listMapAssets, mapOutputMaterialBlockers, mapPureTiles, type MapAssetSources, type MapMaterialSources } from './mapAssetSources'
+import { listMapAssets, mapOutputMaterialBlockers, mapPureTiles, readAssetDisplayName, type MapAssetSources, type MapMaterialSources } from './mapAssetSources'
 import type { MakeAssetRepo, MakeLibraryRepo, MakeMediaPort, RoomDoodleFiles, StyleRefPort } from './ports'
 import {
   canEditRoomDoodle, prepareRoomDoodle, readRoomDoodle, readRoomDoodleRequestFiles, resizeRoomDoodleForRequest, roomDoodleJson, roomDoodleProblem, ROOM_DOODLE_MAP_SPEC,
@@ -302,7 +302,7 @@ export function listFinishedMaterials(store: MaterialSources): FinishedMaterial[
       if (!readMaterialOutput(store.readJson(name, 'material.json'), spec.material)) return []
       const image = store.readMaterialTile(name, spec.material.tileSize)
       if (!image || spec.criteria.palette.colors.length < 2) return []
-      return [{ name, tileSize: spec.material.tileSize, colors: spec.criteria.palette.colors, image }]
+      return [{ name, displayName: readAssetDisplayName(store, name), tileSize: spec.material.tileSize, colors: spec.criteria.palette.colors, image }]
     } catch { return [] }
   })
 }

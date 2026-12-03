@@ -6,7 +6,7 @@ import { Button, Icon, Keycap, ReviewListContext, ScreenHeader, ViewBar, type Mo
 import { GymItemPage, type GymItemTab } from './GymItemPage'
 import { ignoreKey } from './keys'
 import { ConnectionSteps, useConnection } from './PlayConnection'
-import type { AssetLocation } from '../assets/AssetsTab'
+import type { AssetLocation, RequestMotion } from '../assets/AssetsTab'
 import { EffectsLab, type ExperimentStart, type PlayLocation } from './EffectsLab'
 import { ExperimentSheet } from '../skills/ExperimentSheet'
 import type { ExperimentFocus } from '../skills/AttemptStage'
@@ -25,7 +25,7 @@ export interface ExperimentPage { id: string; attempt: string | null; stage: Exp
  * (Workbench MCP's open_attempt, or an experiment set up in a lab), 자유 실험 (a registered motion's free trial, from
  * 에셋) and 스킬·피격 실험 (the full contact and map scene editor, from a skill sheet's Godot and map views).
  */
-export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onAsset, experimentFocus, onLogic, onOpenSettings }: {
+export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onAsset, onRequestMotion, experimentFocus, onLogic, onOpenSettings }: {
   gameId: string
   initialMode: SkillsMode
   /** Effect or skill to open in 목록 (id null: a new one), or the skill 스킬·피격 실험 starts from. */
@@ -33,6 +33,7 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onA
   /** A registered character motion opened in 자유 실험 from 에셋 (에셋으로 돌아가기). */
   assetLocation: AssetLocation | null
   onAsset: (location: AssetLocation) => void
+  onRequestMotion: RequestMotion
   /** Workbench MCP asked to show an attempt: its experiment page with that replay. */
   experimentFocus: ExperimentFocus | null
   onLogic: (scene: string) => void
@@ -66,19 +67,19 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onA
     }, (e: unknown) => setProblem(errorText(e)))
   }
   if (mode === 'library') return <main className="gym-workspace"><div className="skills-library">
-    <PlayLibrary key={library.key} gameId={gameId} initial={library.play} onOpenSettings={onOpenSettings} onCombat={combat} onFree={() => { setPlayLocation(null); setMode('effects') }} /></div></main>
+    <PlayLibrary key={library.key} gameId={gameId} initial={library.play} onRequestMotion={onRequestMotion} onOpenSettings={onOpenSettings} onCombat={combat} onFree={() => { setPlayLocation(null); setMode('effects') }} /></div></main>
   if (mode === 'experiments' && page) return <main className="gym-workspace"><div className="skills-library">
     <ExperimentSheet key={`${page.id}:${page.stage?.nonce ?? 0}`} gameId={gameId} experimentId={page.id} attemptId={page.attempt} layout="page" stage={page.stage}
-      onLogic={onLogic} onOpenSkill={(id) => openPlay({ kind: 'skill', id })} onOpenSettings={onOpenSettings} onClose={() => setMode('library')} onCombat={combat} /></div></main>
+      onLogic={onLogic} onRequestMotion={onRequestMotion} onOpenSkill={(id) => openPlay({ kind: 'skill', id })} onOpenSettings={onOpenSettings} onClose={() => setMode('library')} onCombat={combat} /></div></main>
   // 자유 실험 is a screen of its own (FX-Lab.dc.html): its 화면 머리 has the way back and where it was opened from.
   const returnTo = playLocation ? { label: playLocation.kind === 'skill' ? '스킬로 돌아가기' : '이펙트로 돌아가기', onClick: () => openPlay(playLocation) }
     : assetLocation ? { label: '에셋으로 돌아가기', onClick: () => onAsset(assetLocation) } : null
   if (mode === 'effects') return <main className="gym-workspace"><div className="skills-library">
-    <EffectsLab gameId={gameId} assetLocation={assetLocation} onAsset={onAsset} playLocation={playLocation} onPlayAsset={openPlay} onExperiment={experiment}
+    <EffectsLab gameId={gameId} assetLocation={assetLocation} onAsset={onAsset} onRequestMotion={onRequestMotion} playLocation={playLocation} onPlayAsset={openPlay} onExperiment={experiment}
       frame={{ onList: () => setMode('library'), returnTo, problem }} /></div></main>
   // 스킬·피격 실험 (V4) has the same frame as 자유 실험: its 화면 머리 has the way back and where it was opened from.
   if (mode === 'combat') return <main className="gym-workspace"><div className="skills-library">
-    <CombatLab gameId={gameId} playLocation={playLocation} onPlayAsset={openPlay} onExperiment={experiment}
+    <CombatLab gameId={gameId} onRequestMotion={onRequestMotion} playLocation={playLocation} onPlayAsset={openPlay} onExperiment={experiment}
       frame={{ onList: () => setMode('library'), returnTo, problem }} /></div></main>
   return <main className="gym-workspace">
     <header className="gym-workspace-head"><div><div className="eyebrow">스킬·이펙트</div><h1 className="h-page">스킬·피격 실험</h1></div>

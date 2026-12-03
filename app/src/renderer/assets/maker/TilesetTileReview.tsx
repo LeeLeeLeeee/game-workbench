@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MakerActionResult } from '../../../shared/contracts/maker'
 import type { RoomImage } from '../../../shared/maker/roomGround'
-import { tilesetMasks, type TilesetSettings, type TilesetInspection, type TileTransform, type TilesetFix } from '../../../shared/maker/tileset'
+import { tilesetConnectionLabel, tilesetMasks, type TilesetSettings, type TilesetInspection, type TileTransform, type TilesetFix } from '../../../shared/maker/tileset'
 import { Button } from '../../ui'
 import { MASK_GUIDE_LEGEND, TileMaskGuide } from './TileMaskGuide'
 import { drawRoomImage, joinedTiles, mismatchedEdgePixels, tileName, tileSeams, transformTile, type Seam } from './tilesetPreview'
@@ -80,7 +80,7 @@ export function TilesetTileReview({ tile, settings, inspection, pixels, loading,
       <h3 id={title}>{tileName(tile)} 검사·보정</h3>
       <Button onClick={closure} disabled={busy}>닫기</Button>
     </header>
-    <p className="caption">{mask === undefined ? '아래 재질' : `연결 값 ${mask} (${mask.toString(2).padStart(settings.layout === 16 ? 4 : 8, '0')})`}{verdict && ` · ${verdict}`}</p>
+    <p className="caption">{tilesetConnectionLabel(settings.layout, mask ?? null, settings.view)}{verdict && ` · ${verdict}`}</p>
     {confirmed && <p className="caption">확정한 타일셋은 마무리를 다시 요청한 뒤 보정할 수 있습니다.</p>}
     {!preview || !pixels || !inspection ? <p role="status">{loading ? '작업 PNG와 검사 결과를 읽는 중…' : '작업 PNG의 검사 위치를 읽을 수 없습니다.'}</p> : <>
       {active && <label className="mk-tile-neighbour">붙여 볼 이웃<select className="input" value={chosen ?? 0} onChange={(e) => setChosen(Number(e.target.value))}>
@@ -108,8 +108,8 @@ export function TilesetTileReview({ tile, settings, inspection, pixels, loading,
       </div>
       <p className="caption">붉은 선은 맞지 않는 이웃 경계 픽셀 · {overlay ? MASK_GUIDE_LEGEND : '분홍은 재질이 맞지 않은 픽셀'}</p>
       {editableWork && settings.view === 'quarter' && <p className="caption">쿼터뷰 타일은 가로가 세로의 두 배입니다. 90° 회전하면 칸 크기가 바뀌므로 반전만 할 수 있습니다.</p>}
-      {!inspection.masksOk && <p className="caption">재질 검사(masks)를 통과해야 확정할 수 있습니다.</p>}
-      {inspection.masksOk && inspection.mismatches.length > 0 && <p className="caption">이웃 경계 검사(neighbours)만 걸린 경우 사유를 적어 확정할 수 있습니다.</p>}
+      {!inspection.masksOk && <p className="caption">재질 검사를 통과해야 확정할 수 있습니다.</p>}
+      {inspection.masksOk && inspection.mismatches.length > 0 && <p className="caption">이웃 경계 검사만 걸린 경우 사유를 적어 확정할 수 있습니다.</p>}
       {editableWork && <div className="mk-tile-dialog-actions">
         <p className="caption">{marked ? '보정하려면 타일 모음의 수정 표시를 먼저 지우세요.' : '보정을 적용하면 타일셋 검사와 Aseprite 내보내기 검사를 다시 합니다.'}</p>
         <Button variant="primary" disabled={!changed || busy || marked} onClick={() => void apply()}>{busy ? '보정하고 다시 검사하는 중…' : '보정 적용·재검사'}</Button>

@@ -95,7 +95,7 @@ const { render, unmount, button, click, change, labeled, drain } = harness
 async function mount(kind: ReadyAssetKind, saved = true): Promise<void> {
   render(); await drain(); click(screenOf(kind).label)
   change(labeled('이름'), 'asset_test'); change(labeled('설명'), '처음 설명')
-  if (kind === 'tileset') { change(labeled('위 재질 설명'), '초록 풀'); change(labeled('아래 재질 설명'), '갈색 흙') }
+  if (kind === 'tileset') { change(labeled('위 재질(땅) 설명'), '초록 풀'); change(labeled('아래 재질(빈 곳) 설명'), '갈색 흙') }
   click('자세히 정하기')
   if (!saved) return
   click('초안으로 저장하고 자세히 정하기'); await drain()
@@ -217,19 +217,20 @@ describe('final draft adversarial saves with actual persistence', () => {
   })
   it('shows the selected material tile and blocks matching sides', async () => {
     vi.spyOn(api, 'makerMaterials').mockResolvedValueOnce([
-      { name: 'grass', tileSize: 16, image: 'grass-swatch.png', colors: [] },
-      { name: 'large', tileSize: 32, image: 'large-swatch.png', colors: [] }
+      { name: 'grass', displayName: '초록 풀', tileSize: 16, image: 'grass-swatch.png', colors: [] },
+      { name: 'large', displayName: '큰 바위', tileSize: 32, image: 'large-swatch.png', colors: [] }
     ])
     await mount('tileset', false)
-    expect(textOf(labeled('위 재질'))).not.toContain('large')
-    change(labeled('위 재질'), 'grass')
-    expect(elements(harness.tree).find((node) => node.props.alt === '위 재질 첫 타일')?.props.src).toBe('grass-swatch.png')
+    expect(textOf(labeled('위 재질(땅)'))).toContain('초록 풀')
+    expect(textOf(labeled('위 재질(땅)'))).not.toContain('큰 바위')
+    change(labeled('위 재질(땅)'), 'grass')
+    expect(elements(harness.tree).find((node) => node.props.alt === '위 재질(땅) 첫 타일')?.props.src).toBe('grass-swatch.png')
     expect(elements(harness.tree).some((node) => node.props['aria-label'] === '경계 견본')).toBe(true)
-    change(labeled('아래 재질'), 'grass')
+    change(labeled('아래 재질(빈 곳)'), 'grass')
     expect(textOf(harness.tree)).toContain('위와 아래에 서로 다른 재질')
     expect(button('만들기 시작').props.disabled).toBe(true)
-    change(labeled('아래 재질'), '')
-    change(labeled('아래 재질 설명'), '붉은 흙')
+    change(labeled('아래 재질(빈 곳)'), '')
+    change(labeled('아래 재질(빈 곳) 설명'), '붉은 흙')
     expect(button('만들기 시작').props.disabled).toBe(false)
   })
   it('draws the new map dimensions and blocks sizes below eight', async () => {

@@ -162,7 +162,7 @@ test('에셋 한 장: the stages, 지금 상태 and the same decision as 할 일
   await sheet.getByRole('button', { name: '후보 2로 진행 (2)' }).click()
   await expect.poll(() => decisions('alpha_item').at(-1)).toMatchObject({ step: '01-design', kind: 'pick', choice: '01-design/design-v2.png' })
   // 자동 이어서 실행 is off here: the 상태 한 줄 says to run and what I decide next.
-  await expect(sheet.locator('.screen-head-status')).toHaveText('실행 기다림 · 후보를 골랐습니다. 실행을 눌러 다음 단계를 시작하세요 · 다음에 내가 할 일: 픽셀 그림의 얼굴, 외곽선, 색을 보고 확정합니다')
+  await expect(sheet.locator('.screen-head-status')).toHaveText('실행 기다림 · 후보를 골랐습니다. 실행을 눌러 다음 단계를 시작하세요 · 다음에 내가 할 일: 픽셀 그림의 외곽선과 색을 보고 확정합니다')
   await expect(sheet.getByRole('button', { name: '실행', exact: true })).toBeVisible()
   await sheet.getByRole('button', { name: '에셋', exact: true }).click()
   await expect(home()).toBeVisible()

@@ -87,7 +87,7 @@ const { render, unmount, button, click, change, labeled, drain } = harness
 async function mount(kind: ReadyAssetKind, saved = true): Promise<void> {
   render(); await drain(); click(screenOf(kind).label)
   change(labeled('이름'), 'asset_test'); change(labeled('설명'), '처음 설명')
-  if (kind === 'tileset') { change(labeled('위 재질 설명'), '초록 풀'); change(labeled('아래 재질 설명'), '갈색 흙') }
+  if (kind === 'tileset') { change(labeled('위 재질(땅) 설명'), '초록 풀'); change(labeled('아래 재질(빈 곳) 설명'), '갈색 흙') }
   click('자세히 정하기')
   if (!saved) return
   click('초안으로 저장하고 자세히 정하기'); await drain()

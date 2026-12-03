@@ -36,7 +36,7 @@ import { useSessionSlot } from '../../wb/SessionMemoryContext'
 import './home.css'
 
 /** 새 에셋 makes the picture kinds; 이펙트 and 스킬 are made in 스킬·이펙트. */
-const KINDS = ASSET_KINDS.filter((k) => k.ready).map((k) => ({ id: k.id as ReadyAssetKind, label: k.label }))
+const KINDS = ASSET_KINDS.filter((k) => k.ready).map((k) => ({ id: k.id as ReadyAssetKind, label: k.label, examples: k.examples }))
 const OUTLINES: readonly { id: Outline; label: string; note: string }[] = [
   { id: 'darkest', label: '외곽선 1px', note: '가장 어두운 한 색으로 두릅니다' },
   { id: 'hue-dark', label: '색마다 어두운 외곽선', note: '재질마다 한 단계 어두운 색' },
@@ -835,7 +835,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
       <div className="na-column">
         {doorFrame && <p className="caption">닫힌 모습과 열린 모습을 따로 만듭니다.</p>}
         <div className="na-field" role="group" aria-label="에셋 종류"><span className="na-label">종류</span>
-          <div className="na-kinds">{KINDS.filter((k) => alternative ? k.id === alternative.kind : doorFrame ? k.id === 'prop' : k.id !== 'wall' || game.view === 'quarter' || kind === 'wall').map((k) => <button key={k.id} type="button" aria-pressed={kind === k.id} disabled={locked || busy} onClick={() => setKind(k.id)}>{k.label}</button>)}</div>
+          <div className="na-kinds">{KINDS.filter((k) => alternative ? k.id === alternative.kind : doorFrame ? k.id === 'prop' : k.id !== 'wall' || game.view === 'quarter' || kind === 'wall').map((k) => <button key={k.id} type="button" aria-label={k.label} aria-pressed={kind === k.id} disabled={locked || busy} onClick={() => setKind(k.id)}>{k.label}<small>{k.examples}</small></button>)}</div>
           {!doorFrame && !made && game.view !== 'quarter' && <span className="caption">게임 설정에서 시점을 쿼터뷰로 바꾸면 벽 세트를 만들 수 있습니다.</span>}
         </div>
         {!batch && <div className="na-row">

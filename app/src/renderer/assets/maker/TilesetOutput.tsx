@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { islandSize, maskAt, readTilesetOutput, TILESET_MASK_UNDECIDABLE, tileDimensions, tilePosition, tilesetCanvas, tilesetMasks, type TilesetInspection, type TileTransform, type TilesetOutput as Output, type TilesetSide } from '../../../shared/maker/tileset'
+import { islandSize, maskAt, readTilesetOutput, TILESET_MASK_UNDECIDABLE, tileDimensions, tilePosition, tilesetCanvas, tilesetConnectionLabel, tilesetMasks, type TilesetInspection, type TileTransform, type TilesetOutput as Output, type TilesetSide } from '../../../shared/maker/tileset'
 import { Button } from '../../ui'
 import type { FinalOutputProps } from './FinalOutput'
 import { NoTilesetVariants, TilesetVariantReview } from './TilesetVariantReview'
@@ -26,7 +26,7 @@ type TileSnapshot = { inspection: TilesetInspection; pixels: Record<number, Room
 function tileIssue(index: number, inspection: TilesetInspection | null, maskTiles: Set<number>, bad: Set<number>): string {
   const masks = inspection ? inspection.maskFailures.some((failure) => failure.tile === index) : maskTiles.has(index)
   const neighbours = inspection ? inspection.mismatches.some(({ a, b }) => a === index || b === index) : bad.has(index)
-  return [masks && '재질 검사(masks) 실패', neighbours && '이웃 경계 검사(neighbours) 실패'].filter(Boolean).join(' · ')
+  return [masks && '재질 검사 실패', neighbours && '이웃 경계 검사 실패'].filter(Boolean).join(' · ')
 }
 
 export function TilesetOutput({ gameId, view, version, editable, edits, onEdits }: FinalOutputProps<'tileset'>) {
@@ -142,7 +142,7 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
   const shown = hovered ?? focused
   const picture = showChanges ? harmonized : island
   const label = tileName
-  const tileLine = (index: number): string => `${label(index)} · 가로 ${cell(index) % columns} 세로 ${Math.floor(cell(index) / columns)}${index === -1 ? '' : ` · 연결 값 ${masks[index]} (${masks[index].toString(2).padStart(settings.layout === 16 ? 4 : 8, '0')})`}${issues(index) ? ` · ${issues(index)}` : ''}${tileIssues(index)}`
+  const tileLine = (index: number): string => `${label(index)} · 가로 ${cell(index) % columns} 세로 ${Math.floor(cell(index) / columns)}${index === -1 ? '' : ` · ${tilesetConnectionLabel(settings.layout, masks[index], settings.view)}`}${issues(index) ? ` · ${issues(index)}` : ''}${tileIssues(index)}`
   const tileIndices = [...masks.keys(), ...(settings.layout === 47 ? [-1] : [])]
   const [cols, islandRows] = islandSize(settings.layout)
   const indexAt = (x: number, y: number): number => {
@@ -206,7 +206,7 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
         {[...masks.map((mask, index) => ({ mask, index })), ...(settings.layout === 47 ? [{ mask: null, index: -1 }] : [])].map(({ mask, index }) => <rect key={index} ref={(el) => { if (el) handles.current.set(index, el); else handles.current.delete(index) }} x={cell(index) % columns * w} y={Math.floor(cell(index) / columns) * h} width={w} height={h}
           fill={selected.includes(index) ? '#ffd24d44' : 'transparent'} stroke={selected.includes(index) ? '#ffd24d' : bad.has(index) ? '#ff4747' : issues(index).includes('재질') ? '#ff3890' : '#667985'} strokeWidth={selected.includes(index) || issues(index) ? 2 : 0.5} vectorEffect="non-scaling-stroke"
           role="button" tabIndex={focused === index ? 0 : -1} aria-label={`${label(index)}, 가로 ${cell(index) % columns} 세로 ${Math.floor(cell(index) / columns)}`} aria-pressed={selected.includes(index)} aria-disabled={!choosingTile && (!marking || output === null)}
-          aria-description={`${mask === null ? '아래 재질' : `연결 값 ${mask.toString(2).padStart(settings.layout === 16 ? 4 : 8, '0')}`}. ${issues(index)}. 방향키로 이동하고 Enter로 ${choosingTile ? '이웃을 보거나 보정합니다' : '수정 표시합니다'}.`}
+          aria-description={`${tilesetConnectionLabel(settings.layout, mask, settings.view)}. ${issues(index)}. 방향키로 이동하고 Enter로 ${choosingTile ? '이웃을 보거나 보정합니다' : '수정 표시합니다'}.`}
           onPointerEnter={() => setHovered(index)} onFocus={() => { setFocused(index); setHovered(null) }} onClick={(e) => { setFocused(index); setHovered(null); activateTile(index, e.currentTarget) }} onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); activateTile(index, e.currentTarget); return }
             const move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[e.key]
@@ -215,12 +215,12 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
             const next = cell(index) + move
             if (next < 0 || next >= (settings.layout === 47 ? 48 : 16)) return
             handles.current.get(next === 47 ? -1 : next)?.focus()
-          }}><title>{mask === null ? '아래 재질' : `${label(index)} · 연결 값 ${mask} (${mask.toString(2).padStart(settings.layout === 16 ? 4 : 8, '0')})`}</title></rect>)}
+          }}><title>{mask === null ? '아래 재질' : `${label(index)} · ${tilesetConnectionLabel(settings.layout, mask, settings.view)}`}</title></rect>)}
       </svg>}
     </div>}
     <p role="status" className="caption">{!mismatches ? '검사 결과를 읽을 수 없습니다. 자세히를 확인하세요.'
-      : mismatches.length ? `이웃 경계 검사(neighbours) · 맞지 않는 경계 ${mismatches.length}쌍${mode === 'brush' ? '' : ' · 붉은 표시'}` : '이웃 경계 검사(neighbours) · 모든 이웃 타일의 경계가 이어집니다.'}
-      {masksOk !== undefined && (masksOk ? ' · 재질 검사(masks) 통과' : ' · 재질 검사(masks) 실패 · 확정하려면 재질을 고쳐야 합니다.')}
+      : mismatches.length ? `이웃 경계 검사 · 맞지 않는 경계 ${mismatches.length}쌍${mode === 'brush' ? '' : ' · 붉은 표시'}` : '이웃 경계 검사 · 모든 이웃 타일의 경계가 이어집니다.'}
+      {masksOk !== undefined && (masksOk ? ' · 재질 검사 통과' : ' · 재질 검사 실패 · 확정하려면 재질을 고쳐야 합니다.')}
     </p>
     {mode === 'sheet' && <p className="caption">분홍 테두리는 재질 검사 실패 · 노란 테두리는 수정 표시</p>}
     {mode === 'sheet' && guide && <p className="caption">{MASK_GUIDE_LEGEND}</p>}

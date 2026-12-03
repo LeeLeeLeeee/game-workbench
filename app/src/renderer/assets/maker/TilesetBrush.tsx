@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEven
 import { mapCanvas, mapCellAt, mapCellPosition, mapTileHeight, type MapSettings } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
 import { renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
-import { tilesetMasks, type TilesetSettings } from '../../../shared/maker/tileset'
+import { tilesetConnectionLabel, tilesetMasks, type TilesetSettings } from '../../../shared/maker/tileset'
 import { Button } from '../../ui'
 import { drawRoomImage, tileName } from './tilesetPreview'
 
@@ -155,7 +155,7 @@ export function TilesetBrush({ settings, tiles, loading, inspected, issue, maskP
       </div> : <p className="caption">{loading ? '타일 그림 읽는 중…' : '브러시에 쓸 타일 그림을 읽을 수 없습니다.'}</p>}
     </div>
     <output className="caption mk-brush-info" aria-label="브러시 칸 정보">
-      {info ? `${tileName(info.index)} · ${info.mask < 0 ? '연결 값 없음' : `연결 값 ${info.mask} (${info.mask.toString(2).padStart(settings.layout === 16 ? 4 : 8, '0')})`} · ${[issue(info.index), maskProblem].filter(Boolean).join(' · ') || (inspected ? '재질·경계 검사 통과' : '검사 결과 없음')}` : maskProblem ?? '칸에 포인터를 올리거나 방향키로 옮겨 타일을 확인하세요.'}
+      {info ? `${tileName(info.index)} · ${tilesetConnectionLabel(settings.layout, info.mask < 0 ? null : info.mask, settings.view)} · ${[issue(info.index), maskProblem].filter(Boolean).join(' · ') || (inspected ? '재질·경계 검사 통과' : '검사 결과 없음')}` : maskProblem ?? '칸에 포인터를 올리거나 방향키로 옮겨 타일을 확인하세요.'}
     </output>
   </div>
 }

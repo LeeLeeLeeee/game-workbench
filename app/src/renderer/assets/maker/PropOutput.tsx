@@ -1,9 +1,11 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useId, useState, type PointerEvent } from 'react'
+import type { CharacterSizeReference } from '../../../shared/contracts/maker'
 import { PROP_LIGHT_COLORS, PROP_LIGHT_COLOR_NAMES, PROP_LIGHT_RANGES, propLightRangeLabel, defaultPropPlacement, finishedPropSettings, isPropFix, isPropLight, propCanvas, propDiamond, propFixProblem, type PropGlowSettings, type PropPlacement } from '../../../shared/maker/prop'
 import type { Point } from '../../../shared/maker/projection'
 import { Button } from '../../ui'
 import type { FinalOutputProps } from './FinalOutput'
+import { PropGuide } from './PropSetup'
 
 type Handle = 'anchor' | 'light' | 'tl' | 'tr' | 'bl' | 'br'
 const HANDLES: readonly { id: Handle; label: string }[] = [
@@ -18,6 +20,7 @@ const clamp = (n: number, min: number, max: number): number => Math.max(min, Mat
 
 export function PropOutput({ gameId, view, version, controls, editable, backdrop, edits, onEdits, onFinishedPropLight }: FinalOutputProps<'prop'>) {
   const [src, setSrc] = useState<string | null>(null)
+  const [characters, setCharacters] = useState<CharacterSizeReference[]>([])
   const [saved, setSaved] = useState<Shown | null>(null)
   const [zoom, setZoom] = useState<number | 'fit' | null>(null)
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
@@ -56,6 +59,13 @@ export function PropOutput({ gameId, view, version, controls, editable, backdrop
     }
     return () => { alive = false }
   }, [gameId, view.char, prop, version])
+  useEffect(() => {
+    let alive = true
+    void window.wb.makerDefaults(gameId).then(({ registeredCharacters }) => {
+      if (alive) setCharacters(registeredCharacters ?? [])
+    }, () => { if (alive) setCharacters([]) })
+    return () => { alive = false }
+  }, [gameId])
   const draft = isPropFix(edits) ? edits : null
   const placement = saved && { ...saved, ...draft }
   const glowEdit = draft?.glow
@@ -103,6 +113,7 @@ export function PropOutput({ gameId, view, version, controls, editable, backdrop
         </svg>
       </div>
     </figure>
+    {characters.length > 0 && <PropGuide prop={prop} camera={prop.view ?? 'side'} characters={characters} image={src} ground={placement?.anchor[1]} />}
     {placement && placement.light && lit && <p className="caption">빨간 점은 바닥 기준점, 노란 점은 빛이 나오는 자리입니다.{editable && ' 불꽃이나 등잔 쪽으로 끌어 옮기세요.'}</p>}
     {placement ? <p className="caption">기준점 {placement.anchor.join(', ')} · 영역 왼쪽 {box.x} · 위 {box.y} · 크기 {box.width}×{box.height}{placement.light && <> · 빛 자리 {placement.light.join(', ')}</>}</p> : <p role="alert" className="caption">위치와 영역을 아직 정하지 못했습니다. 에이전트의 검사 결과를 확인하세요.</p>}
     {placement && prop.view === 'quarter' && <LightFields glow={placement.glow ?? null} savedGlow={saved?.glow} lit={lit} editable={editable || !!onFinishedPropLight} tileSize={prop.tileSize}
