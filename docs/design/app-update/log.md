@@ -312,4 +312,7 @@
 - 19-2-0 계약(codex-a) 리드 확인 → main(20c11447, 타입 검사 통과). codex-a 19-2a 시작. B0-b(빈 주먹) 통과(3539ef8f) → codex-b 19-2c 시작.
 - 19-2e agy 확인(리드 셸, `gemini-4-hydrogen-low`): A 통과(46번 실행, Gemini 주간 2%) → 19-2f는 19-2a 뒤 codex-b. B 실패(그림이 늘 JPEG, 재질·벽 세트 01 미리보기 실패, 투명 불가) → 19-2g 빼고 followups.
 - 19-2c(자유 실험과 피격 동작, codex-b): claude-a 최종 리뷰 꼭 0·좋음 6 → 리드 판단(1·2·3·5·6 고침, 3번 이름 추정 살림, 4번 followups). 리드 실제 앱 확인(사본 w19-2c-check): 이름 추정, 기본값 저장과 「저장한 값과 같음」, 쓰러짐 보기의 반복 체크, 「이펙트 2개」, gym/lab 저장 확인. 무대 아래 안내가 타임라인에 가려 잘림 → 3da6500a로 고침 → main 병합(0f706e0d, 타입 검사 통과).
-- 19-2a(게임 연결, codex-a): claude-a 최종 리뷰 꼭 1(실제 Godot 시험 없음)·좋음 4 → 모두 고치는 중. codex-a는 19-2a 위에 19-2b를 쌓아 진행.
+- 19-2a(게임 연결, codex-a): claude-a 최종 리뷰 꼭 1(실제 Godot 시험 없음)·좋음 4 → 모두 고침(9d8ff68f, 실제 Godot 시험 추가). 19-1b의 import 순환(scan → animationAttachments → pathStore → store)은 3b0b4077로 끊음.
+- 19-2a 리드 실제 앱 확인(사본 w192a·w19-2c-check): Gym 없는 게임 카드의 상태 글자, 설치 중 「가져오는 중」 글자, 설치 뒤 project.godot `Gym=`·plugin.cfg, 기존 자동 검사 headless 통과, 가짜 Godot 편집기를 연 동안 설치 거절(파일 그대로), 스킬 「Godot 검사」의 「내 게임의 전투 장면」 준비 칸(실행 애드온 넣음, main.tscn, 연결됨) → main 병합(타입 검사 통과).
+- 병합 뒤 import 순환 검사 1건 실패: 19-2c의 `reactions.ts`가 `makeDir` 때문에 `maker/store`를 불러와 scan → layout → reactions → store → scan 순환. 19-2c 병합 때 순환 검사를 돌리지 않아 놓침 → codex-b가 고침. 이후 병합마다 `architecture-cycles`도 돌림.
+- 19-2d(사람이 볼 것, codex-b 5175bbe2)와 19-2b(대응표와 애드온, codex-a 53064730) 완료 보고 → claude-a 최종 리뷰.
