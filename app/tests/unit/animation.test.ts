@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -559,9 +559,14 @@ it('preserves original clips and unrelated metadata while registering frame timi
 it('blocks approval after any source, palette, or output edit', () => {
   const j = result()
   const checked = jobs()[0]
+  const reviewedAt = new Date('2026-12-04T03:00:00Z')
+  utimesSync(join(j.dir, 'result.json'), reviewedAt, reviewedAt)
   writeFileSync(join(j.dir, 'draft.aseprite'), 'new hand edits')
   expect(jobs()[0]).toMatchObject({ state: 'edited', canPublish: false, sheet: checked.sheet,
     durations: checked.durations, checks: checked.checks, review: checked.review })
+  expect(animationTodoItems('g', game, () => null, () => null)).toMatchObject([
+    { group: 'review', task: '손으로 고친 뒤 아직 검사하지 않음', updatedAt: reviewedAt.toISOString() }
+  ])
   expect(publishAnimation(game, asset, j.spec.id, '/repo').ok).toBe(false)
   expect(retryAnimation(game, asset, j.spec.id, '그림 다시 요청').ok).toBe(false)
   expect(() => animationRunLaunch(game, asset, j.spec.id, '/repo')).toThrow('손으로 고친 그림')
