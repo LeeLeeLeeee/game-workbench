@@ -2,7 +2,7 @@ import { withHumanCheckReason, type HumanCheckChoices } from '../../shared/human
 import { HumanCheck, HumanCheckRedoNote } from './maker/HumanCheck'
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { autoRunNotice, type AgentId, type AutoRun } from '../../shared/agents'
-import { ANIMATION_PRESETS, BODY_MOVEMENT, DIRECTION_LABELS, MOVEMENT_LABELS, fixedDirectionReference, fittingStyle, isDirectionId, motionDurations, type AnimationMarkupRef, type AnimationRequest, type AnimationRetryOptions, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
+import { ANIMATION_PRESETS, BODY_MOVEMENT, DIRECTION_LABELS, MOVEMENT_LABELS, directionPicture, fixedDirectionReference, fittingStyle, isBasePicture, isDirectionId, motionDurations, type AnimationMarkupRef, type AnimationRequest, type AnimationRetryOptions, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
 import type { PoseEditorDraft } from '../../shared/animationPose'
 import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterView, SpriteSheet } from '../../shared/types'
@@ -75,6 +75,7 @@ export interface AnimationRequestState {
   directionNote: string
   directionTiming?: number[]
   fixedReference: boolean
+  hasPartRig: boolean
   canUseRig: boolean
   openDirection: (motion: string, direction: DirectionId) => void
   patch: (change: Partial<Omit<AnimationRequest, 'sourceMotion' | 'sourceFrame' | 'sourceJob'>>) => void
@@ -101,6 +102,7 @@ export interface AnimationRequestState {
   drafts: AnimationView[]
   draftSource: AnimationView | null
   source: { sheet: SpriteSheet } | undefined
+  sourceName: string
   busy: boolean
   error: string
   canCreate: boolean
@@ -165,9 +167,14 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
     : draft
     ? { ...requestFields, sourceMotion: draftSource?.spec.motion ?? sourceMotion, sourceFrame: draft.frame, sourceJob: draft.job }
     : { ...requestFields, sourceMotion, sourceFrame }
-  const source: { sheet: SpriteSheet } | undefined = reference ?? (draft
+  const registeredSource = reference ?? character.motions.find((m) => m.name === sourceMotion)
+  const source = !reference && draft
     ? (draftSource?.sheet ? { sheet: draftSource.sheet } : undefined)
-    : character.motions.find((m) => m.name === sourceMotion))
+    : registeredSource
+  const sourceDirection = directionPicture(registeredSource ?? { name: request.sourceMotion })
+  const sourceName = draftSource ? `아직 안 넣은 ${draftSource.spec.motion}`
+    : sourceDirection ? `기준 그림 · ${DIRECTION_LABELS[sourceDirection]}`
+    : isBasePicture(request.sourceMotion) ? '기준 그림' : request.sourceMotion
   const picked = preset.styles.find((st) => st.id === styleId) ?? null
   const patch = (change: Partial<RequestFields>): void => setFields((r) => ({ ...r, ...change }))
   // The stage stays beside the form: a motion or frame picked there takes the 기준 back from a draft picked in the form.
@@ -204,8 +211,8 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
       } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
     })()
   }
-  return { gameId, asset: character.name, weaponPart: character.weaponPart, swapWeapon: character.swapWeapon, poseDraft, setPoseDraft, poseProblem, path, setPath, pathTimes, pathProblem, request, patch, preset, custom, styleId, setStyleId, picked, movement, drafts, draftSource, source, busy, error, canCreate, create,
-    directions, directionNote, directionTiming, fixedReference: !!reference, canUseRig: !reference,
+  return { gameId, asset: character.name, weaponPart: character.weaponPart, swapWeapon: character.swapWeapon, poseDraft, setPoseDraft, poseProblem, path, setPath, pathTimes, pathProblem, request, patch, preset, custom, styleId, setStyleId, picked, movement, drafts, draftSource, source, sourceName, busy, error, canCreate, create,
+    directions, directionNote, directionTiming, fixedReference: !!reference, hasPartRig: !!character.hasPartRig, canUseRig: !!character.hasPartRig && !reference,
     openDirection: (motion, direction) => {
       const matching = ANIMATION_PRESETS.find(p => p.id === motion)
       const chosen = matching ?? first
@@ -265,14 +272,13 @@ export const REQUEST_HELP = [
 
 /** The request form in the side panel (Asset-AnimNew.dc.html). */
 export function AnimationRequestForm({ form, onClose }: { form: AnimationRequestState; onClose: () => void }) {
-  const { request, patch, preset, custom, styleId, picked, movement, drafts, draftSource, source } = form
+  const { request, patch, preset, custom, styleId, picked, movement, drafts, draftSource, source, sourceName } = form
   const nameId = useId()
   const [editingPose, setEditingPose] = useState(false)
   const bitmap = useSheetBitmap(source?.sheet.image ?? null)
   const canEditPose = form.canUseRig && source && !form.poseProblem && Number.isInteger(request.frameCount) && request.frameCount >= 2 && request.frameCount <= 16
   const lockedCuts = Object.keys(form.poseDraft?.poses ?? {}).length
   const canChooseStyle = !custom || !!form.directionTiming
-  const sourceName = draftSource ? `아직 안 넣은 ${draftSource.spec.motion}` : request.sourceMotion
   // Esc anywhere in the form closes it, as it closed the window it replaced; what was typed goes with it.
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>): void => {
     if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
@@ -311,6 +317,13 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
     </div>
     <div className="as-field">
       <div className="as-field-head"><span>동작 방식</span><span className="caption">{canChooseStyle && (picked ? picked.title : styleId === 'agent' ? '에이전트에게 맡김' : '고르지 않음')}</span></div>
+      <div className="as-style-detail">
+        {picked ? <p className="caption">{MOVEMENT_LABELS[picked.movement]}{picked.movement === movement ? ' · 이 캐릭터에 맞음' : ''} · {picked.flow.join(' → ')}</p>
+          : styleId === 'agent' ? <textarea className="input" aria-label="에이전트에게 줄 설명 (선택)" rows={2} maxLength={300} value={request.styleHint ?? ''}
+            placeholder="에이전트에게 줄 설명(선택). 예: 날개로 날아다니고 다리는 거의 안 씀"
+            onChange={(e) => patch({ styleHint: e.target.value })} />
+          : <p className="caption">설명에서 동작 방식을 고르지 못했습니다. 아래에서 고르세요</p>}
+      </div>
       <div className="as-style-choices" role={canChooseStyle ? 'radiogroup' : undefined} aria-label={canChooseStyle ? '동작 방식' : undefined}>
         {canChooseStyle ? <>
           {!custom && preset.styles.map((st) => <button key={st.id} type="button" role="radio" aria-checked={styleId === st.id} className="animation-style"
@@ -319,12 +332,6 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
           </button>)}
           <button type="button" role="radio" aria-checked={styleId === 'agent'} className="animation-style" onClick={() => form.setStyleId('agent')}>에이전트에게 맡기기</button>
         </> : <span className="caption">에이전트에게 맡기기</span>}
-      </div>
-      <div className="as-style-detail">
-        {picked ? <p className="caption">{MOVEMENT_LABELS[picked.movement]}{picked.movement === movement ? ' · 이 캐릭터에 맞음' : ''} · {picked.flow.join(' → ')}</p>
-          : styleId === 'agent' ? <textarea className="input" aria-label="에이전트에게 줄 설명 (선택)" rows={2} maxLength={300} value={request.styleHint ?? ''}
-            placeholder="에이전트에게 줄 설명(선택). 예: 날개로 날아다니고 다리는 거의 안 씀"
-            onChange={(e) => patch({ styleHint: e.target.value })} /> : null}
       </div>
     </div>
     <div className="as-field">
@@ -345,15 +352,16 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
     {form.swapWeapon && <label className="animation-check"><input type="checkbox" checked={request.hand === false}
       onChange={(e) => patch({ hand: !e.target.checked })} />이 동작은 무기를 들지 않음</label>}
     <label className="as-field">동작 목적<textarea className="input" rows={2} maxLength={300} value={request.purpose ?? ''} onChange={(e) => patch({ purpose: e.target.value })} /></label>
-    <div className="as-field">
+    {form.hasPartRig && <div className="as-field">
       <Button disabled={!canEditPose} onClick={() => setEditingPose(true)}>핵심 자세 잡기</Button>
+      <p className="caption">부위를 움직여 중요한 컷의 자세를 먼저 정합니다</p>
       {lockedCuts > 0 && <div className="as-fixed-pose">
         {form.poseProblem ? <>
           <p role="status" className="caption">{form.poseProblem}</p>
           <Button variant="text" onClick={() => form.setPoseDraft(null)}>고정 모두 풀기</Button>
         </> : <p className="caption">고정한 자세 {lockedCuts}컷 · 편집 창에서 미리 볼 수 있습니다.</p>}
       </div>}
-    </div>
+    </div>}
     {editingPose && canEditPose && <AnimationPoseEditor gameId={form.gameId} asset={form.asset}
       canvas={[source.sheet.frameWidth, source.sheet.frameHeight]}
       frames={Array.from({ length: request.frameCount }, (_, i) => i + 1)} durationMs={request.durationMs}

@@ -70,7 +70,7 @@ test.afterAll(async () => {
 
 test('request → real Aseprite import/export → playback review → additive registration', async ({}, info) => {
   await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:hero"]').click()
-  await expect(page.getByText('base_n.png(노멀맵)를 넣으면 빛 계산이 켜집니다.', { exact: true })).toBeVisible()
+  await expect(page.getByText('base_n.png(노멀맵)를 넣으면 빛 계산이 켜집니다.', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '빛', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
   // 2차 V1 (Asset-AnimNew): the request is a form in the side panel; the stage stays beside it and the 화면 머리 says
@@ -84,7 +84,8 @@ test('request → real Aseprite import/export → playback review → additive r
   await expect(workspacePlayer).toBeVisible()
   // The hero's base motion is one picture: the first frame is selected without a numeric frame picker.
   await expect(form.getByRole('spinbutton', { name: '기준 프레임', exact: true })).toHaveCount(0)
-  await expect(form.getByText('base · 1번 프레임', { exact: true })).toBeVisible()
+  await expect(form.getByText('기준 그림 · 1번 프레임', { exact: true })).toBeVisible()
+  await expect(form.getByRole('button', { name: '핵심 자세 잡기' })).toHaveCount(0)
   const create = head.getByRole('button', { name: '제작 요청 만들기', exact: true })
   const purpose = form.getByRole('textbox', { name: '동작 목적' })
   const attack = form.getByRole('button', { name: '공격', exact: true })
@@ -1123,15 +1124,10 @@ test('saves fixed cuts and the weapon tip, opens a conflicting cut, and closes t
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
     await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${asset}"]`).click()
     await page.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
+    await expect(form.getByText('부위를 움직여 중요한 컷의 자세를 먼저 정합니다', { exact: true })).toBeVisible()
     await form.getByRole('button', { name: '핵심 자세 잡기' }).click()
     await expect(dialog).toBeVisible()
   }
-
-  await openEditor('hero')
-  await expect(dialog.getByText('등록된 부위 리그가 없어 자세를 편집할 수 없습니다.')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
-  await expect(form).toBeVisible()
 
   await openEditor('pose_golem')
   const first = dialog.locator('svg[aria-label="1번 프레임 자세 미리보기"]')
@@ -1603,7 +1599,9 @@ test('등록 에셋: 방향이 없는 동작에서 기준 그림과 컷별 시�
   await expect(form.getByRole('combobox', { name: '바라보는 방향' })).toHaveValue('n')
   await expect(form.getByText('이 요청은 위 방향만 만듭니다.', { exact: true })).toBeVisible()
   await expect(form.getByText('2컷 · 120, 210ms · 반복', { exact: true })).toBeVisible()
-  await expect(form.getByRole('button', { name: '핵심 자세 잡기' })).toBeDisabled()
+  await expect(form.getByRole('button', { name: '핵심 자세 잡기' })).toHaveCount(0)
+  await expect(form.getByText('기준 그림 · 위 · 1번 프레임', { exact: true })).toBeVisible()
+  await expect(form.getByText('설명에서 동작 방식을 고르지 못했습니다. 아래에서 고르세요', { exact: true })).toBeVisible()
   await expect(form.getByLabel('아직 게임에 넣지 않은 동작에서 고르기')).toHaveCount(0)
   const create = page.getByRole('button', { name: '제작 요청 만들기', exact: true })
   const agentStyle = form.getByRole('radio', { name: '에이전트에게 맡기기', exact: true })
@@ -1621,6 +1619,7 @@ test('등록 에셋: 방향이 없는 동작에서 기준 그림과 컷별 시�
   })
 
   await list.getByRole('button', { name: /^walk\s/ }).click()
+  await expect(page.getByText('walk_n.png(노멀맵)를 넣으면 빛 계산이 켜집니다.', { exact: true })).toBeVisible()
   await page.getByRole('main', { name: '그림 작업 공간' }).getByRole('group', { name: '프레임' }).getByRole('button', { name: /^프레임 2,/ }).click()
   await page.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
   await expect(form.getByRole('combobox', { name: '바라보는 방향' })).toHaveValue('e')

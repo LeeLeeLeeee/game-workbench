@@ -236,6 +236,7 @@ export interface CharacterView {
   /** The body of its part rig (06-parts/rig.json), which picks 애니메이션 만들기's fitting motion style; null without one. */
   body?: 'biped' | 'quadruped' | 'custom' | null
   weaponPart: boolean
+  hasPartRig?: boolean
 }
 
 export interface EffectEntry {

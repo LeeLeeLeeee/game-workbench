@@ -59,15 +59,15 @@ it('reads 24 bytes only for asset rows that show picture dimensions', () => {
 it('reads a weapon part from a registered rig slot', () => {
   makeAsset('hero', 'character')
   const dir = join(h.root, 'assets/hero/06-parts')
-  expect(getCharacter(h.root, 'hero')).toMatchObject({ body: null, weaponPart: false })
+  expect(getCharacter(h.root, 'hero')).toMatchObject({ body: null, weaponPart: false, hasPartRig: false })
   mkdirSync(dir)
   const rig = join(dir, 'rig.json')
   writeFileSync(rig, JSON.stringify({ body: 'biped', slots: [
     { name: 'sword-flash', part: 'flash', fx: true }, { name: 'shield', part: null }, { name: 'hand', part: 'glove' }
   ] }))
-  expect(getCharacter(h.root, 'hero')).toMatchObject({ body: 'biped', weaponPart: false })
+  expect(getCharacter(h.root, 'hero')).toMatchObject({ body: 'biped', weaponPart: false, hasPartRig: true })
   writeFileSync(rig, JSON.stringify({ slots: [{ name: 'right-hand', part: 'long-sword' }] }))
-  expect(getCharacter(h.root, 'hero')).toMatchObject({ body: null, weaponPart: true })
+  expect(getCharacter(h.root, 'hero')).toMatchObject({ body: null, weaponPart: true, hasPartRig: true })
 })
 
 it('accepts only integer FPS from 1 through 60 through the main IPC handler', () => {
