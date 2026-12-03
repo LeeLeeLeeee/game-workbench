@@ -583,6 +583,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   // and the 상태 한 줄 says so with how long and what it is doing. It also waits for the first read of the run.
   const { run, known } = useAgentRunKnown(target, RECHECK_MS)
   const running = job.running || run?.state === 'running'
+  const canRedo = !running && job.state !== 'published' && !job.superseded
   const finishing = hasReview && run?.state === 'running'
   const minutes = useMinutesSince(finishing ? run.startedAt : null, finishing)
   const canMark = reviewedSheet !== undefined && !busy && !finishing && known
@@ -601,7 +602,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       if (markupDialog || decisionKeyIgnored(e)) return
       if (e.key === 'Enter' && canPublish) { e.preventDefault(); publish() }
       // R retries a tool failure or a written correction. Otherwise it focuses 고칠 점.
-      if (e.code !== 'KeyR' || edited || job.state === 'published' || job.superseded) return
+      if (e.code !== 'KeyR' || edited || !canRedo) return
       e.preventDefault()
       if ((retryTool || reason.trim() !== '' || hasAttachment) && !busy && !pathTimesConflict && editingPose === null) {
         retry()
@@ -634,6 +635,12 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     : job.state === 'review' ? { word: decision.status.word, rest: next } : conflict || poseConflict ? { word: '멈춤' } : decision.status
   const direction = isDirectionId(job.spec.direction) ? `${DIRECTION_LABELS[job.spec.direction]} · ` : ''
   const meta = `새 동작 · ${direction}${job.spec.frameCount}프레임 · ${job.spec.frameWidth}×${job.spec.frameHeight} · ${job.spec.loop ? '반복' : '마지막 자세 유지'}${job.attempt > 1 ? ` · ${job.attempt}번째 요청` : ''}`
+  const preset = ANIMATION_PRESETS.find(({ id }) => id === (job.spec.of ?? job.spec.motion))
+  const motionPart = ` · ${job.spec.motion}`
+  const motionAt = decision.title.lastIndexOf(motionPart)
+  const title = preset && motionAt >= 0
+    ? `${decision.title.slice(0, motionAt)} · ${preset.label} (${job.spec.motion})${decision.title.slice(motionAt + motionPart.length)}`
+    : decision.title
   const openable = job.state !== 'published' && !job.stale
   const problem = error || decision.error
   const shownNotice = typeof notice === 'string' ? notice : autoRunNotice(notice ?? decision.autoRun, run?.state === 'running')
@@ -706,7 +713,6 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       }}>표시대로 다시 요청</Button>
     </div>}
   </>
-  const canRedo = job.state !== 'published' && !job.superseded
   return <><AnimationReview gameId={gameId} job={job} handoff={handoff} rootLabel={decision.rootLabel}
     emptyStage={running && !job.stale ? <AnimationWorkingStage sheet={job.reference} />
       : conflict && <ScopeBaseline gameId={gameId} asset={asset} id={job.spec.id} frames={conflict.affectedFrames} />}
@@ -721,7 +727,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       openMarkup: canMark ? frame => setMarkupDialog({ frame, comparing: false }) : undefined,
       compareMarkup: reviewedSheet ? frame => setMarkupDialog({ frame, comparing: true }) : undefined,
     }}
-    head={<ScreenHeader back={decision.back} title={decision.title} meta={meta} status={status}
+    head={<ScreenHeader back={decision.back} title={title} meta={meta} status={status}
       more={onDeleted ? [{ label: '요청 삭제', onSelect: () => setDeleting(true), disabled: busy || job.running }] : undefined}
       actions={<>
         {openable && <Button disabled={busy} onClick={() => void perform(async () => { const r = await window.wb.animationOpen(gameId, asset, job.spec.id); if (!r.ok) throw new Error(r.message) })}>Aseprite로 열기</Button>}
