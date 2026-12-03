@@ -6,6 +6,9 @@ import { z } from 'zod'
 import { parseSkill, type SkillFile } from '../../shared/playAssets'
 import type { SkillBoxParts, SkillBoxPartsResult, SkillBoxProposalInput, SkillBoxProposalResult } from '../../shared/skillAgentTools'
 import type { CombatBox } from '../../shared/combat'
+import type { MotionView } from '../../shared/contracts/assets'
+import { weaponItem } from '../assets/equipment'
+import { registrationBytes } from '../assets/registrationOutput'
 import { getCharacter } from '../assets/scan'
 import { assetFile } from '../assets/transfer'
 import { makeDir } from '../maker/store'
@@ -50,15 +53,21 @@ function publishedRig(game: string, skill: SkillFile, png: Buffer, size: { frame
   return null
 }
 
-function source(game: string, skill: SkillFile) {
+function registeredMotion(game: string, skill: SkillFile) {
   const parsed = parseSkill(skill)
   if (!parsed.ok) throw new Error(parsed.problems.join(' · '))
   const motion = getCharacter(game, parsed.value.character)?.motions.find((m) => m.name === parsed.value.motion)
-  const file = motion && assetFile(game, motion.file)
-  if (!motion || !file) throw new Error('스킬의 등록 동작을 찾지 못했습니다.')
-  const png = readFileSync(file)
+  if (!motion) throw new Error('스킬의 등록 동작을 찾지 못했습니다.')
   if (motion.sheet.frameCount > 256) throw new Error('256프레임 이하의 동작에서 상자를 제안할 수 있습니다.')
-  const rig = publishedRig(game, parsed.value, png, motion.sheet)
+  return { skill: parsed.value, motion }
+}
+
+function source(game: string, skill: SkillFile) {
+  const { skill: parsed, motion } = registeredMotion(game, skill)
+  const file = assetFile(game, motion.file)
+  if (!file) throw new Error('스킬의 등록 동작을 찾지 못했습니다.')
+  const png = readFileSync(file)
+  const rig = publishedRig(game, parsed, png, motion.sheet)
   const names = [...new Set(rig?.poses.flatMap(({ parts }) => parts.map(({ part }) => part)))].sort()
   const parts = names.map((id) => ({ id, label: id === 'torso' ? '몸통' : id }))
   const front = names.filter((id) => /^leg1_(near|far)_lo$/.test(id))
@@ -77,7 +86,8 @@ export function skillBoxParts(game: string, skill: SkillFile): SkillBoxPartsResu
 
 function bounds(points: Point[], width: number, height: number): CombatBox | null {
   if (!points.length) return null
-  let x = width, y = height, right = 0, bottom = 0
+  let [x, y] = points[0]
+  let right = x + 1, bottom = y + 1
   for (const [px, py] of points) {
     x = Math.min(x, px); y = Math.min(y, py); right = Math.max(right, px + 1); bottom = Math.max(bottom, py + 1)
   }
@@ -99,8 +109,35 @@ function framePixels(png: PNG, frame: number, width: number, height: number, com
   return out
 }
 
+function weaponBoxes(game: string, skill: SkillFile, motion: MotionView, itemName: string): SkillBoxProposalResult {
+  const { hand, sheet } = motion
+  if (!hand) throw new Error('이 동작에 무기를 붙일 손 정보가 없습니다.')
+  const item = weaponItem(game, itemName)
+  if (!item) throw new Error('자세 그림이 등록된 무기를 골라 주세요.')
+  const bytes = registrationBytes(game, item.dir + '/' + item.poseSet.sheet)
+  if (!bytes) throw new Error('무기 자세 그림을 읽지 못했습니다.')
+  const png = PNG.sync.read(bytes)
+  const cells = new Map<number, Point[]>()
+  const frames = hand.frames.map((grip, frame) => {
+    let attack = null
+    if (grip && frame >= skill.activeStart && frame <= skill.activeEnd) {
+      const pose = item.poseSet.poses[grip.pose]
+      const pixels = cells.get(pose.cell) ?? framePixels(png, pose.cell, item.size, item.size)
+      cells.set(pose.cell, pixels)
+      const x = grip.at[0] - pose.grip[0], y = grip.at[1] - pose.grip[1]
+      attack = bounds(pixels.map(([px, py]) => [x + px, y + py]), sheet.frameWidth, sheet.frameHeight)
+    }
+    return { frame, attack, hurt: null, ground: { frame, x: 0, y: 0 } }
+  })
+  return { ok: true, frames }
+}
+
 export function proposeSkillBoxes(game: string, { skill, attackPart, hurtPart }: SkillBoxProposalInput): SkillBoxProposalResult {
   try {
+    if (typeof attackPart === 'object' && attackPart !== null) {
+      const { skill: parsed, motion } = registeredMotion(game, skill)
+      return weaponBoxes(game, parsed, motion, attackPart.item)
+    }
     const { png, rig, front, options, sheet } = source(game, skill)
     const { frameWidth: width, frameHeight: height, frameCount: count } = sheet
     const attackId = attackPart ?? options.attackPart

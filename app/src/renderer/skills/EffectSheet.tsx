@@ -3,7 +3,8 @@ import { allowedAttach, canonical, defaultAttach, effectLayers, effectPalettePro
 import { DISPLAY_EDGE } from '../../shared/display'
 import type { CharacterRow, EffectEntry, PlayAssetList } from '../../shared/types'
 import { EFFECT_PREVIEW_HELP, EffectPreview, LayerCurves, LayerFields, ParamsEditor, resizeSheet, sheetResolution, useEffectPreview } from '../assets/play/EffectFields'
-import { PathEditor } from '../assets/play/PathEditor'
+import type { PathRef } from '../../shared/paths'
+import { PathEditor, WeaponTipButton } from '../assets/play/PathEditor'
 import { useUnsaved } from '../control/appControl'
 import { NumberInput } from '../gym/NumberInput'
 import { PlayAddonUpdate } from '../gym/PlayAddonUpdate'
@@ -57,7 +58,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   /** Counts sheets picked: two pictures of one size are still two versions to save. */
   const [picks, setPicks] = useState(0)
   const [expanded, setExpanded] = useState(false)
-  const [drawing, setDrawing] = useState(false)
+  const [drawing, setDrawing] = useState<boolean | PathRef>(false)
   const [importing, setImporting] = useState(false)
   const [importMessage, setImportMessage] = useState('')
   const [notice, setNotice] = useState('')
@@ -285,9 +286,12 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   </div>
 
   const pathEditor = <>
-    <Button onClick={() => setDrawing(true)}>경로 그리기</Button>
+    <div className="sk-row">
+      <Button disabled={!!drawing} onClick={() => setDrawing(true)}>경로 그리기</Button>
+      <WeaponTipButton gameId={gameId} characters={actors} skill={skill ?? undefined} disabled={!!drawing} onOpen={setDrawing} />
+    </div>
     {drawing && <PathEditor gameId={gameId} initialCharacter={attackerName} characters={actors}
-      onClose={() => setDrawing(false)} onExported={onDuplicated} />}
+      initialPath={typeof drawing === 'object' ? drawing : undefined} onClose={() => setDrawing(false)} onExported={onDuplicated} />}
   </>
 
   if (embedded) return <section className="sk-sheet sk-embedded" aria-label="이펙트 화면">

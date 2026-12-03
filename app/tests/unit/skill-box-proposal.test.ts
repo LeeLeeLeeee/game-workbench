@@ -1,0 +1,57 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { expect, it } from 'vitest'
+import { proposeSkillBoxes } from '../../src/main/gym/skillBoxProposal'
+import { writeSettings } from '../../src/main/workbench'
+import { newSkill } from '../../src/shared/playAssets'
+import { WEAPON_POSES, WEAPON_POSE_ANGLES, type MotionHand } from '../../src/shared/weapon'
+
+it('covers every nontransparent weapon pixel in the active frames without needing a rig', () => {
+  const game = mkdtempSync(join(tmpdir(), 'wb-weapon-boxes-'))
+  try {
+    writeSettings(game, { characterDir: 'assets/characters', palette: null })
+    const hero = join(game, 'assets/characters/hero')
+    const item = join(game, 'assets/characters/pick')
+    mkdirSync(hero, { recursive: true })
+    mkdirSync(item)
+    const hand: MotionHand = { version: 1, source: 'marked', frames: [
+      { at: [0, 0], pose: 'held', layer: 'front' },
+      { at: [1, 1], pose: 'raised', layer: 'back' },
+      null,
+      { at: [6, 2], pose: 'swing_a', layer: 'front' },
+      { at: [5, 7], pose: 'swing_b', layer: 'front' },
+      { at: [6, 7], pose: 'swing_b', layer: 'front' }
+    ] }
+    writeFileSync(join(hero, 'attack.png'), PNG.sync.write(new PNG({ width: 42, height: 8 })))
+    writeFileSync(join(hero, 'asset.json'), JSON.stringify({ version: 1, kind: 'character',
+      motions: { attack: { frameWidth: 7, frameHeight: 8, frameCount: 6, hand } } }))
+    const png = new PNG({ width: 64, height: 16 })
+    const pixel = (cell: number, x: number, y: number, alpha: number) => {
+      const i = (y * png.width + cell * 16 + x) * 4
+      png.data[i] = 255
+      png.data[i + 3] = alpha
+    }
+    pixel(1, 0, 0, 1)
+    pixel(1, 4, 3, 255)
+    pixel(1, 15, 15, 0)
+    pixel(2, 5, 1, 255)
+    pixel(2, 7, 4, 255)
+    pixel(3, 4, 5, 255)
+    writeFileSync(join(item, 'pick.poses.png'), PNG.sync.write(png))
+    writeFileSync(join(item, 'asset.json'), JSON.stringify({ version: 1, kind: 'item' }))
+    writeFileSync(join(item, 'item.json'), JSON.stringify({ size: 16, poseSet: {
+      version: 1, sheet: 'pick.poses.png', madeFor: 'hero', poses: Object.fromEntries(WEAPON_POSES.map((pose, cell) =>
+        [pose, { cell, angle: WEAPON_POSE_ANGLES[pose], grip: [3, 5], tip: [4, 5] }]))
+    } }))
+    const skill = { ...newSkill('strike', 'Strike', 'hero', 'attack', 6, 1, 'melee'), activeEnd: 4 }
+    const result = proposeSkillBoxes(game, { skill, attackPart: { item: 'pick' } })
+    expect(result).toEqual({ ok: true, frames: [
+      null, { x: -5, y: -12, width: 5, height: 4 }, null, { x: 5, y: -10, width: 3, height: 4 },
+      { x: 3, y: -1, width: 1, height: 1 }, null
+    ].map((attack, frame) => ({ frame, attack, hurt: null, ground: { frame, x: 0, y: 0 } })) })
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})
