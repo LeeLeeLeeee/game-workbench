@@ -16,6 +16,8 @@ import { manualCommands } from '../agents/providers'
 import { skillSoundIds } from '../../shared/skillFeedback'
 import { sha256 } from '../infra/jsonStore'
 import { within } from '../infra/pathGuard'
+import type { WiringCheck, WiringInput } from '../../shared/contracts/gym'
+import { isRecord } from '../workbench'
 
 // <game>/gym/experiments/<id>/experiment.json + attempts/<aN>/{request.json,request.md,input.json} (app) and
 // attempts/<aN>/{agent.json,result.json} (agent, tools/gym/gym.py). gym/*.tscn discovery only reads the top level.
@@ -106,6 +108,49 @@ function stagingFiles(game: string, bundle: PlayBundle, target: { name: string; 
   return [...new Set(paths)].flatMap((path) => fileRef(game, path) ?? [])
 }
 
+export function snapshotWiringFiles(game: string): FileRef[] {
+  const files: FileRef[] = []
+  const skip = new Set(['addons', '.godot', '.git', 'gym', '.workbench'])
+  function visit(dir: string): void {
+    for (const entry of readdirSync(join(game, dir), { withFileTypes: true })) {
+      if (!dir && skip.has(entry.name)) continue
+      const path = dir ? `${dir}/${entry.name}` : entry.name
+      if (entry.isDirectory()) visit(path)
+      if (entry.isFile() && (path === 'project.godot' || /\.(gd|tscn)$/.test(path))) {
+        const ref = fileRef(game, path)
+        if (ref) files.push(ref)
+      }
+    }
+  }
+  visit('')
+  return files.sort((a, b) => a.path.localeCompare(b.path))
+}
+
+function wiringChanges(before: FileRef[], after: FileRef[]): NonNullable<AttemptView['wiringFiles']> {
+  const remaining = new Map(before.map((file) => [file.path, file.sha256]))
+  const changes: NonNullable<AttemptView['wiringFiles']> = []
+  for (const file of after) {
+    const hash = remaining.get(file.path)
+    if (hash !== file.sha256) changes.push({ path: file.path, change: hash === undefined ? 'added' : 'changed' })
+    remaining.delete(file.path)
+  }
+  for (const path of remaining.keys()) changes.push({ path, change: 'deleted' })
+  return changes.sort((a, b) => a.path.localeCompare(b.path))
+}
+
+function readWiringCheck(dir: string): WiringCheck | null {
+  try {
+    const value = readJson(join(dir, 'wiring-check.json'))
+    if (isRecord(value) && value.version === 1 && typeof value.at === 'string' && Number.isFinite(Date.parse(value.at)) &&
+      (value.scene === null || typeof value.scene === 'string') && (value.sceneProblem === null || typeof value.sceneProblem === 'string') &&
+      (value.runId === null || typeof value.runId === 'string') && typeof value.passed === 'boolean' && typeof value.detail === 'string') {
+      const { at, scene, sceneProblem, runId, passed, detail } = value
+      return { version: 1, at, scene, sceneProblem, runId, passed, detail }
+    }
+  } catch { /* A missing or unreadable check must be run again. */ }
+  return null
+}
+
 function changedFiles(game: string, files: FileRef[]): string[] {
   return files.filter((ref) => fileRef(game, ref.path)?.sha256 !== ref.sha256).map((ref) => ref.path)
 }
@@ -127,9 +172,18 @@ function requestMd(game: string, repo: string, experiment: ExperimentFile, input
   const d = quote(dir)
   const lines = [
     `# Gym 실험 작업: ${experiment.name} · 시도 ${input.attempt.slice(1)}`, '',
-    `저장소: ${repo}`, `게임: ${game}`, `시도 폴더: ${dir}`, `종류: ${experiment.kind === 'staging' ? '연출 실험' : '로직 검사'} · 대상: ${experiment.target.label}`, '',
+    `저장소: ${repo}`, `게임: ${game}`, `시도 폴더: ${dir}`, `종류: ${experiment.kind === 'staging' ? '연출 실험' : experiment.kind === 'wiring' ? '전투 잇기' : '로직 검사'} · 대상: ${experiment.target.label}`, '',
     '먼저 저장소의 `tools/gym/RUNBOOK.md`를 읽고 따르세요. 이 파일과 `input.json`이 이번 작업의 전부입니다.', '',
-    '## 요청', `- 원하는 결과: ${input.request.want || '(없음)'}`, `- 현재 문제: ${input.request.problem || '(없음)'}`, `- 유지할 부분: ${input.request.keep || '(없음)'}`
+    '## 요청',
+    ...(input.wiring ? [
+      '- 게임 전투에서 앱 스킬 파일대로 공격이 맞고, HP가 줄고, 소리와 이펙트가 나게 합니다. 전투 장면 루트에 workbench_combat_case 함수를 둡니다.',
+      ...(input.request.want ? [`- 원하는 결과: ${input.request.want}`] : []),
+      ...(input.request.problem ? [`- 현재 문제: ${input.request.problem}`] : []),
+      ...(input.request.keep ? [`- 유지할 부분: ${input.request.keep}`] : []),
+      `- 검사에 쓸 스킬: ${input.wiring.skill} · 피격자: ${input.wiring.target}`,
+      `- 장면: ${input.wiring.scene ?? '게임의 주 전투 장면을 고르세요.'}`,
+      '- godot/addons/workbench_play/README.md의 「공격 시작과 피격 처리」와 「앱에 전투 장면 등록」을 읽으세요.'
+    ] : [`- 원하는 결과: ${input.request.want || '(없음)'}`, `- 현재 문제: ${input.request.problem || '(없음)'}`, `- 유지할 부분: ${input.request.keep || '(없음)'}`])
   ]
   if (input.logic?.bug) {
     const bug = input.logic.bug
@@ -158,6 +212,12 @@ function requestMd(game: string, repo: string, experiment: ExperimentFile, input
       `3. \`python3 tools/gym/gym.py check ${d} --bundle ${quote(join(dir, 'work', 'bundle.json'))}\`로 형식과 참조를 확인합니다.`,
       `4. \`python3 tools/gym/gym.py result ${d} --bundle ${quote(join(dir, 'work', 'bundle.json'))} --summary '바꾼 점 한 줄' --change '5:맞는 프레임의 변화' ...\``,
       '', '## 지킬 것', '- `assets/`의 이펙트·스킬·캐릭터 파일과 Godot 장면을 수정하지 않습니다. 결과는 이 시도 폴더에만 저장합니다.')
+  } else if (input.wiring) {
+    lines.push('2. 게임의 전투 장면과 스크립트를 잇습니다.',
+      `3. \`python3 tools/gym/gym.py result ${d} --summary '바꾼 점 한 줄' --file '바꾼 게임 상대 경로' --scene '전투 장면.tscn'\``,
+      '', '## 지킬 것', '- addons/, assets/, .workbench/, gym/은 고치지 않습니다.',
+      '- 기존 조작과 AI를 유지하고, 검사 중에는 장면의 일반 조작과 AI를 끕니다.',
+      '- Godot 실행 결과를 꾸며 쓰지 않습니다. 앱이 실행 뒤 자동으로 검사합니다.')
   } else {
     lines.push(
       `2. 대상 장면 \`gym/${experiment.target.scene ?? ''}.tscn\`과 요청에 필요한 게임 스크립트만 고칩니다. \`.workbench/\`의 입력·실행 기록은 지우거나 고치지 않습니다.`,
@@ -172,7 +232,7 @@ function requestMd(game: string, repo: string, experiment: ExperimentFile, input
 /** Logic attempts change the game's gym scene and scripts; staging attempts write only their own folder. */
 function attemptLaunch(repo: string, game: string, experiment: ExperimentFile, dir: string): AgentLaunch {
   const prompt = `${dir}/request.md를 읽고 tools/gym/RUNBOOK.md에 따라 이 Gym 실험 시도를 진행하세요. 결과를 저장한 뒤 사용자 검토에서 멈추세요.`
-  const write = experiment.kind === 'logic' ? game : dir
+  const write = experiment.kind === 'staging' ? dir : game
   return { cwd: repo, prompt, dirs: [write], edit: [write], bash: GYM_COMMANDS }
 }
 
@@ -201,7 +261,7 @@ function readable(bundle: PlayBundle): PlayBundle {
   return 'bundle' in parsed ? parsed.bundle : bundle
 }
 
-function readAttempt(game: string, repo: string, experiment: ExperimentFile, record: ExperimentFile['attempts'][number]): AttemptView {
+function readAttempt(game: string, repo: string, experiment: ExperimentFile, record: ExperimentFile['attempts'][number], withWiringFiles = true): AttemptView {
   const dir = attemptDir(game, experiment.id, record.id)
   let input: AttemptInput | null = null
   let inputProblem: string | null = null
@@ -237,15 +297,31 @@ function readAttempt(game: string, repo: string, experiment: ExperimentFile, rec
   if (inputProblem && !resultProblem) resultProblem = inputProblem
   const changed = result ? changedFiles(game, experiment.kind === 'staging' ? result.files : []) : []
   const runs = experiment.kind === 'logic' && result ? runsAfter(game, experiment.target.scene, result.savedAt) : []
+  const wiringCheck = experiment.kind === 'wiring' ? readWiringCheck(dir) : null
+  const wiringFiles = withWiringFiles && input?.wiring ? wiringChanges(input.wiring.files, snapshotWiringFiles(game)) : undefined
   const prompt = existsSync(join(dir, 'request.md')) ? readFileSync(join(dir, 'request.md'), 'utf8') : ''
   const shown = input?.staging ? { ...input, staging: { ...input.staging, bundle: readable(input.staging.bundle) } } : input
   return {
     record, input: shown, agent, result, resultProblem, changedFiles: changed, runsAfter: runs,
     state: attemptState(experiment, record, agent, result, resultProblem),
-    adoptBlock: adoptBlock(experiment.kind, result, resultProblem, changed, runs.length),
+    adoptBlock: adoptBlock(experiment.kind, result, resultProblem, changed, runs.length, wiringCheck),
+    ...(experiment.kind === 'wiring' ? { wiringCheck, wiringFiles } : {}),
     dir: relative(game, dir).split(sep).join('/'),
     commands: commands(repo, game, experiment, dir, prompt)
   }
+}
+
+export function openWiringExperiment(game: string): ExperimentFile | null {
+  const root = experimentsRoot(game, false)
+  if (!root) return null
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !EXPERIMENT_ID.test(entry.name)) continue
+    try {
+      const experiment = readExperiment(game, entry.name)
+      if (experiment.kind === 'wiring' && !experiment.adopted) return experiment
+    } catch { /* Unreadable experiments are reported by the list. */ }
+  }
+  return null
 }
 
 export function listExperiments(game: string): ExperimentRow[] {
@@ -254,7 +330,7 @@ export function listExperiments(game: string): ExperimentRow[] {
   return readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory() && EXPERIMENT_ID.test(entry.name)).map((entry): ExperimentRow => {
     try {
       const experiment = readExperiment(game, entry.name)
-      const states = experiment.attempts.map((record) => readAttempt(game, '', experiment, record).state)
+      const states = experiment.attempts.map((record) => readAttempt(game, '', experiment, record, false).state)
       const adopted = experiment.attempts.find((record) => record.id === experiment.adopted)
       return { id: experiment.id, name: experiment.name, kind: experiment.kind, target: experiment.target.label, archived: experiment.archived,
         state: experimentState(states), attempts: experiment.attempts.length, adopted: adopted?.n ?? null, updatedAt: experiment.updatedAt, problem: null, skill: experiment.target.skill }
@@ -344,6 +420,7 @@ export function createExperiment(game: string, draft: NewExperiment): PlaySaveRe
     const name = draft.name.trim().slice(0, 60)
     if (!name) return { ok: false, message: '실험 이름을 입력하세요.' }
     if (draft.kind === 'staging' && !draft.staging) return { ok: false, message: '연출 실험은 시작 조건(스킬과 배우)이 필요합니다.' }
+    if (draft.kind === 'wiring' && (!draft.wiring || openWiringExperiment(game))) return fail('전투 잇기의 시작 조건이 없거나 진행 중인 잇기 실험이 있습니다.')
     if (draft.kind === 'logic' && !draft.scene) return { ok: false, message: '로직 실험은 Gym 장면을 골라야 합니다.' }
     if (draft.kind === 'staging' && draft.staging) {
       const bundle = parseBundle(draft.staging.bundle)
@@ -357,8 +434,8 @@ export function createExperiment(game: string, draft: NewExperiment): PlaySaveRe
     const logic = draft.kind === 'logic' && draft.scene ? { scene: draft.scene, ...(draft.bug ? { bug: draft.bug } : {}), files: [`gym/${draft.scene}.tscn`, `gym/${draft.scene}.gd`, ...(draft.bug?.input ? [`gym/inputs/${draft.bug.input}.json`] : [])].flatMap((path) => fileRef(game, path) ?? []) } : null
     const experiment: ExperimentFile = {
       version: 1, id, name, kind: draft.kind,
-      target: { skill: draft.kind === 'staging' ? draft.staging?.bundle.skill.id ?? null : null, scene: draft.scene, label: draft.targetLabel },
-      archived: false, createdAt: now(), updatedAt: now(), start: { staging, logic }, adopted: null, adoptions: [], importedFrom: draft.importedFrom, attempts: []
+      target: { skill: draft.kind === 'staging' ? draft.staging?.bundle.skill.id ?? null : draft.wiring?.skill ?? null, scene: draft.scene, label: draft.targetLabel },
+      archived: false, createdAt: now(), updatedAt: now(), start: { staging, logic, ...(draft.wiring ? { wiring: draft.wiring } : {}) }, adopted: null, adoptions: [], importedFrom: draft.importedFrom, attempts: []
     }
     writeJsonAtomic(join(experimentDir(game, id), 'experiment.json'), experiment)
     return { ok: true, id }
@@ -369,14 +446,17 @@ export function createExperiment(game: string, draft: NewExperiment): PlaySaveRe
  * Saves a request as a new attempt (request.json, input.json, request.md). Never runs anything. `from` revises an earlier
  * attempt: its result (or input) becomes the new input with its feedback; the earlier attempt is not changed.
  */
-export function saveRequest(game: string, repo: string, id: string, request: ExperimentRequest, from: string | null, run?: import('../../shared/types').GymFailure | null): PlaySaveResult {
+export function saveRequest(game: string, repo: string, id: string, request: ExperimentRequest, from: string | null, run?: import('../../shared/types').GymFailure | null, wiring?: WiringInput): PlaySaveResult {
   try {
-    if (!request.want.trim() && !request.problem.trim()) return { ok: false, message: '원하는 결과나 현재 문제를 한 줄 이상 적으세요.' }
     const experiment = readExperiment(game, id)
+    if (experiment.kind !== 'wiring' && !request.want.trim() && !request.problem.trim()) return { ok: false, message: '원하는 결과나 현재 문제를 한 줄 이상 적으세요.' }
     if (run && experiment.start.logic?.scene !== run.item) return fail('고른 실패 실행과 요청의 장면이 다릅니다.')
     const base = from ? experiment.attempts.find((record) => record.id === from) : undefined
     if (from && !base) return { ok: false, message: `시도 ${from}이 없습니다.` }
     const baseView = base ? readAttempt(game, repo, experiment, base) : null
+    const wiringBase = wiring ?? baseView?.input?.wiring
+    if (experiment.kind === 'wiring' && !wiringBase) return fail('이 시도의 스킬과 피격자를 고르세요.')
+    const wiringInput = wiringBase ? { ...wiringBase, files: snapshotWiringFiles(game) } : undefined
     const failure = run ?? baseView?.input?.logic?.run
     let staging = experiment.start.staging
     if (staging && baseView?.input?.staging) {
@@ -390,7 +470,7 @@ export function saveRequest(game: string, repo: string, id: string, request: Exp
     realDir(game, join(experimentDir(game, id), 'attempts'))
     mkdirSync(dir)
     const body: Omit<AttemptInput, 'inputHash'> = { version: 1, experiment: id, attempt, kind: experiment.kind, request, feedback: base?.feedback ?? [], base: base?.id ?? null,
-      staging, logic: experiment.start.logic ? { ...experiment.start.logic, ...(failure ? { run: failure } : {}), files: experiment.start.logic.files.flatMap((ref) => fileRef(game, ref.path) ?? []) } : null }
+      staging, ...(wiringInput ? { wiring: wiringInput } : {}), logic: experiment.start.logic ? { ...experiment.start.logic, ...(failure ? { run: failure } : {}), files: experiment.start.logic.files.flatMap((ref) => fileRef(game, ref.path) ?? []) } : null }
     const input: AttemptInput = { ...body, inputHash: sha(inputHashSource(body)) }
     writeJsonAtomic(join(dir, 'request.json'), { version: 1, experiment: id, attempt, request, from: input.base, createdAt: now() })
     writeJsonAtomic(join(dir, 'input.json'), input)
@@ -456,6 +536,7 @@ export function updateExperiment(game: string, id: string, patch: { name?: strin
 export function duplicateExperiment(game: string, id: string): PlaySaveResult {
   try {
     const source = readExperiment(game, id)
+    if (source.kind === 'wiring') return fail('전투 잇기는 기존 실험에서 다시 요청하세요.')
     const copy = newId(game, source.name)
     writeJsonAtomic(join(experimentDir(game, copy), 'experiment.json'), { ...source, id: copy, name: `${source.name} 복사`.slice(0, 60), archived: false,
       createdAt: now(), updatedAt: now(), adopted: null, adoptions: [], attempts: [] })
@@ -539,7 +620,7 @@ export function adoptAttempt(game: string, repo: string, id: string, attempt: st
     if (!record) return { ok: false, message: `시도 ${attempt}이 없습니다.` }
     const view = readAttempt(game, repo, experiment, record)
     if (view.adoptBlock) return { ok: false, message: view.adoptBlock }
-    const applied = apply ? applyAttempt(game, repo, id, attempt, 'skill', '') : null
+    const applied = apply && experiment.kind === 'staging' ? applyAttempt(game, repo, id, attempt, 'skill', '') : null
     if (applied && !applied.ok) return { ok: false, message: `스킬 파일에 반영하지 못해 확정하지 않았습니다: ${applied.message} 고친 뒤 다시 확정하세요.` }
     const adopted = setVerdict(game, repo, id, attempt, { kind: 'adopt' })
     if (!adopted.ok) return { ok: false, message: applied ? `스킬 파일에는 반영했지만 확정을 기록하지 못했습니다: ${adopted.message} 다시 확정하면 기록합니다.` : adopted.message }

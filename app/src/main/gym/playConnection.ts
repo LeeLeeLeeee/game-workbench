@@ -1,27 +1,66 @@
-import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import type { GymPlayConnection, GymPlayConnectionAction, GymPlayConnectionResult } from '../../shared/gymPlayConnection'
+import type { GymEnableResult } from '../../shared/contracts/gym'
+import type { GymPlayConnection, GymPlayConnectionResult, PlayVerified } from '../../shared/gymPlayConnection'
+import type { CombatRunResult } from '../../shared/combat'
 import { isRecord, writeJsonAtomic } from '../workbench'
-import { runHeadless } from './arenaRuntime'
-import { gymAddonFilesPresent } from './item'
-import { hasEnabledGym } from './tscn'
-import type { GymGame } from './service'
+import { reimportGodot } from '../infra/godotRunner'
 import { within } from '../infra/pathGuard'
+import { runHeadless } from './arenaRuntime'
+import { openWiringExperiment } from './experiments'
+import { gymAddonFilesPresent } from './item'
+import { checkGame, gameDir, readPlayAddon, updateAddonFiles, withAddonLock } from './playAddon'
+import { enableGymInProject, hasEnabledGym } from './tscn'
+import type { GymGame } from './service'
 
 const runtime = 'addons/workbench_play'
 const runtimeScripts = ['assets.gd', 'baked_effects.gd', 'check.gd', 'combat.gd', 'judgment_draw.gd', 'workbench_play.gd']
 export const playConnectionConfig = '.workbench/play-connection.json'
 export const playRuntimeFiles = runtimeScripts.map((name) => `${runtime}/${name}`)
 
-interface Setup { wiringConfirmed: boolean; scene: string | null }
+interface Setup { scene: string | null; verified: PlayVerified | null; legacyWired?: boolean }
+const message = (error: unknown) => error instanceof Error ? error.message : String(error)
+
+function isVerified(value: unknown): value is PlayVerified {
+  return isRecord(value) && typeof value.runId === 'string' && typeof value.skillId === 'string' &&
+    typeof value.caseId === 'string' && typeof value.at === 'string'
+}
+
+function latestVerified(root: string, scene: string): PlayVerified | null {
+  const reports = join(root, '.workbench/combat-runs')
+  if (!existsSync(reports)) return null
+  let latest: PlayVerified | null = null
+  for (const entry of readdirSync(reports, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    try {
+      const report: unknown = JSON.parse(readFileSync(join(reports, entry.name, 'report.json'), 'utf8'))
+      if (!isRecord(report) || report.venue !== 'game' || report.scenePath !== scene ||
+          typeof report.finishedAt !== 'string' || !Array.isArray(report.checks)) continue
+      const check: unknown = report.checks.find((row: unknown) => isRecord(row) && row.scope === 'skill' && row.passed === true)
+      if (!isRecord(check) || typeof check.skillId !== 'string' || typeof check.caseId !== 'string') continue
+      const found = { runId: entry.name, skillId: check.skillId, caseId: check.caseId, at: report.finishedAt }
+      if (!latest || latest.at < found.at) latest = found
+    } catch { /* An incomplete report cannot verify the scene. */ }
+  }
+  return latest
+}
 
 function readSetup(root: string): Setup {
   const file = join(root, playConnectionConfig)
-  if (!existsSync(file)) return { wiringConfirmed: false, scene: null }
-  const data: unknown = JSON.parse(readFileSync(file, 'utf8'))
-  if (!isRecord(data) || data.version !== 1 || typeof data.wiringConfirmed !== 'boolean' ||
-      !(data.scene === null || typeof data.scene === 'string')) throw new Error('전투 장면 연결 기록을 읽을 수 없습니다.')
-  return { wiringConfirmed: data.wiringConfirmed, scene: data.scene }
+  if (!existsSync(file)) return { scene: null, verified: null }
+  try {
+    const data: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    if (isRecord(data) && (data.scene === null || typeof data.scene === 'string')) {
+      if (data.version === 2 && (data.verified === null || isVerified(data.verified))) return { scene: data.scene, verified: data.verified }
+      if (data.version === 1 && typeof data.wiringConfirmed === 'boolean') {
+        const verified = data.scene ? latestVerified(root, data.scene) : null
+        return { scene: data.scene, verified, legacyWired: !!data.scene && data.wiringConfirmed && !verified }
+      }
+    }
+  } catch { /* Report a single problem for a malformed connection record. */ }
+  throw new Error('전투 장면 연결 기록을 읽을 수 없습니다.')
 }
 
 export function gameResource(root: string, file: string): string {
@@ -30,30 +69,48 @@ export function gameResource(root: string, file: string): string {
   return relative(base, real).split(sep).join('/')
 }
 
-export function readPlayConnection(game: GymGame): GymPlayConnection {
-  const { path } = game
-  const project = join(path, 'project.godot')
-  const gymCopied = gymAddonFilesPresent(path)
-  const gymInstalled = gymCopied && existsSync(project) && hasEnabledGym(readFileSync(project, 'utf8'))
-  const runtimeInstalled = playRuntimeFiles.every((file) => existsSync(join(path, file)))
-  let setup: Setup
-  try { setup = readSetup(path) } catch (error) {
-    return { gymCopied, gymInstalled, runtimeInstalled, wiringConfirmed: false, scene: null, ready: false,
-      step: 3, problem: error instanceof Error ? error.message : String(error) }
-  }
-  const base = { gymCopied, gymInstalled, runtimeInstalled, ...setup, ready: false }
-  if (!existsSync(project)) return { ...base, step: 1, problem: '게임 폴더에 project.godot가 없습니다.' }
-  if (!gymInstalled) return { ...base, step: 1, problem: gymCopied ? 'Godot의 프로젝트 설정 → 플러그인에서 Gym을 켜세요.' : undefined }
-  if (!runtimeInstalled) return { ...base, step: 2 }
-  if (!setup.wiringConfirmed) return { ...base, step: 3 }
-  if (!game.godot || !existsSync(game.godot)) return { ...base, step: 4, problem: '게임 설정에서 Godot 실행 파일을 지정하세요.' }
-  if (!setup.scene) return { ...base, step: 4 }
+export function readPlayConnection(game: GymGame, gymSource?: string): GymPlayConnection {
+  const project = join(game.path, 'project.godot')
+  const copied = gymAddonFilesPresent(game.path)
+  const gym = { copied, enabled: copied && existsSync(project) && hasEnabledGym(readFileSync(project, 'utf8')), old: false }
+  const runtimeInstalled = playRuntimeFiles.every((file) => existsSync(join(game.path, file)))
+  const base = { gym, runtimeInstalled, scene: null, verified: null, wiring: null, ready: false }
   try {
-    if (!setup.scene.endsWith('.tscn') || setup.scene !== gameResource(path, join(path, setup.scene))) throw new Error()
-    return { ...base, ready: true }
-  } catch {
-    return { ...base, step: 4, problem: '선택한 전투 장면을 찾을 수 없습니다. 다시 고르세요.' }
+    if (gymSource) {
+      const addon = readPlayAddon(game.path, gymSource, 'gym')
+      gym.old = addon.installed && !!addon.old.length
+    }
+    const open = openWiringExperiment(game.path)
+    const state = { ...base, ...readSetup(game.path), wiring: open && !open.archived ? { experiment: open.id } : null }
+    if (!state.scene || !runtimeInstalled) return state
+    if (!game.godot || !existsSync(game.godot)) return { ...state, problem: '게임 설정에서 Godot 실행 파일을 지정하세요.' }
+    try {
+      if (!state.scene.endsWith('.tscn') || state.scene !== gameResource(game.path, join(game.path, state.scene))) throw new Error()
+      return { ...state, ready: true }
+    } catch {
+      return { ...state, problem: '선택한 전투 장면을 찾을 수 없습니다. 다시 고르세요.' }
+    }
+  } catch (error) {
+    return { ...base, problem: message(error) }
   }
+}
+
+export function savePlayScene(root: string, scene: string): void {
+  const setup = readSetup(root)
+  gameDir(root, '.workbench', true)
+  writeJsonAtomic(join(root, playConnectionConfig), { version: 2, scene, verified: setup.scene === scene ? setup.verified : null })
+}
+
+export function recordPlayVerified(root: string, scene: string, report: CombatRunResult & { runId?: string }): boolean {
+  if (!report.ok || !report.runId || !/^[0-9a-z-]+$/i.test(report.runId)) return false
+  const saved: unknown = JSON.parse(readFileSync(join(root, '.workbench/combat-runs', report.runId, 'report.json'), 'utf8'))
+  if (!isRecord(saved) || saved.venue !== 'game' || saved.scenePath !== scene || typeof saved.finishedAt !== 'string') return false
+  const check = report.checks.find((row) => row.scope === 'skill' && row.passed && row.skillId && row.caseId)
+  if (!check?.skillId || !check.caseId || readSetup(root).scene !== scene) return false
+  const verified: PlayVerified = { runId: report.runId, skillId: check.skillId, caseId: check.caseId, at: saved.finishedAt }
+  gameDir(root, '.workbench', true)
+  writeJsonAtomic(join(root, playConnectionConfig), { version: 2, scene, verified })
+  return true
 }
 
 export function runPlayScene(game: GymGame, scene: string, args: string[], signal?: AbortSignal) {
@@ -61,7 +118,11 @@ export function runPlayScene(game: GymGame, scene: string, args: string[], signa
   return runHeadless(game.godot, game.path, ['--path', game.path, '--script', `res://${runtime}/check.gd`, '--', `--scene=res://${scene}`, ...args], signal)
 }
 
-async function checkScene(game: GymGame, scene: string): Promise<string | undefined> {
+export async function checkScene(game: GymGame, scene: string): Promise<string | undefined> {
+  try {
+    if (!scene.endsWith('.tscn') || scene !== gameResource(game.path, join(game.path, scene))) throw new Error()
+  } catch { return '선택한 전투 장면을 찾을 수 없습니다. 다시 고르세요.' }
+  if (!game.godot || !existsSync(game.godot)) return '게임 설정에서 Godot 실행 파일을 지정하세요.'
   const { code, log } = await runPlayScene(game, scene, ['--validate'])
   const problem = /^WORKBENCH_PLAY: (.+)$/m.exec(log)?.[1] ?? /^SCRIPT ERROR: (.+)$/m.exec(log)?.[1]
   if (code === 0 && !problem) return
@@ -71,53 +132,103 @@ async function checkScene(game: GymGame, scene: string): Promise<string | undefi
 Godot 편집기에서 이 게임을 열고 새 애드온과 소리 가져오기가 끝나면 장면 검사를 다시 실행하세요.` : reason
 }
 
-export async function validatePlayConnection(game: GymGame): Promise<GymPlayConnection> {
-  const connection = readPlayConnection(game)
+export async function validatePlayConnection(game: GymGame, gymSource?: string): Promise<GymPlayConnection> {
+  const connection = readPlayConnection(game, gymSource)
   if (!connection.ready || !connection.scene) return connection
   const problem = await checkScene(game, connection.scene)
-  return problem ? { ...connection, ready: false, step: 4, problem } : connection
+  return problem ? { ...connection, ready: false, problem } : connection
 }
 
-function copyAddonFiles(source: string, target: string): void {
-  mkdirSync(target, { recursive: true })
-  if (!lstatSync(target).isDirectory()) throw new Error('게임 안의 실제 addons 폴더가 필요합니다.')
-  for (const file of readdirSync(source, { withFileTypes: true })) {
-    if (file.name.startsWith('.')) continue
-    if (file.isDirectory()) copyAddonFiles(join(source, file.name), join(target, file.name))
-    if (!file.isFile()) continue
-    try { copyFileSync(join(source, file.name), join(target, file.name), constants.COPYFILE_EXCL) }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error }
+export async function connectPlay(game: GymGame, gymSource: string, chosen?: string): Promise<GymPlayConnectionResult> {
+  try {
+    if (chosen) {
+      if (!readPlayConnection(game).runtimeInstalled) throw new Error('먼저 실행 애드온을 넣으세요.')
+      const scene = gameResource(game.path, chosen)
+      const problem = await checkScene(game, scene)
+      if (problem) throw new Error(problem)
+      savePlayScene(game.path, scene)
+    }
+    return { ok: true, connection: readPlayConnection(game, gymSource) }
+  } catch (error) {
+    return { ok: false, message: message(error) }
   }
 }
 
-function copyAddon(game: string, repo: string, name: string): void {
-  const addons = join(game, 'addons')
-  mkdirSync(addons, { recursive: true })
-  if (!lstatSync(addons).isDirectory()) throw new Error('게임 안의 실제 addons 폴더가 필요합니다.')
-  copyAddonFiles(join(repo, 'godot/addons', name), join(addons, name))
+export function godotEditorOpen(commands: string, game: string): boolean {
+  return commands.split('\n').some((line) => {
+    if (!/^\s*\d+\s+.*?godot/i.test(line) || !/(?:^|\s)(?:-e|--editor)(?:\s|$)/.test(line)) return false
+    const path = line.match(/(?:^|\s)--path\s+(?:"([^"]+)"|'([^']+)'|(.+?))(?=\s+-|\s*$)/)
+    return (path?.[1] ?? path?.[2] ?? path?.[3]) === game
+  })
 }
 
-export async function connectPlay(game: GymGame, repo: string, action: Exclude<GymPlayConnectionAction, 'open-guide'>, chosen?: string): Promise<GymPlayConnectionResult> {
+function checkEditor(game: string): void {
+  const commands = execFileSync('ps', ['-axo', 'pid=,args='], { encoding: 'utf8' })
+  if (godotEditorOpen(commands, realpathSync(game))) throw new Error('Godot 편집기를 닫은 뒤 다시 누르세요.')
+}
+
+const sha = (file: Buffer) => createHash('sha256').update(file).digest('hex')
+
+export function writeGymProject(game: string, original: Buffer, text: string): void {
+  const project = join(game, 'project.godot')
+  const mode = lstatSync(project).mode
+  const temp = join(game, `.project-godot-${randomUUID()}.tmp`)
   try {
-    const current = readPlayConnection(game)
-    const config = join(game.path, playConnectionConfig)
-    if (action === 'install-gym' || action === 'install-runtime') {
-      if (!existsSync(join(game.path, 'project.godot'))) throw new Error('게임 폴더에 project.godot가 없습니다.')
-      if (action === 'install-runtime' && !current.gymInstalled) throw new Error('먼저 검사 애드온을 켜세요.')
-      copyAddon(game.path, repo, action === 'install-gym' ? 'gym' : 'workbench_play')
-    } else if (action === 'confirm-wiring') {
-      if (!current.gymInstalled || !current.runtimeInstalled) throw new Error('먼저 두 애드온을 넣으세요.')
-      writeJsonAtomic(config, { version: 1, ...readSetup(game.path), wiringConfirmed: true })
-    } else if (chosen) {
-      if (!current.gymInstalled || !current.runtimeInstalled || !current.wiringConfirmed) throw new Error('03 잇기까지 마치세요.')
-      const scene = gameResource(game.path, chosen)
-      if (!scene.endsWith('.tscn')) throw new Error('Godot 전투 장면(.tscn)을 고르세요.')
-      const problem = await checkScene(game, scene)
-      if (problem) throw new Error(problem)
-      writeJsonAtomic(config, { version: 1, wiringConfirmed: true, scene })
+    writeFileSync(temp, text, { flag: 'wx', mode })
+    const backups = gameDir(game, '.workbench/project-godot-backups', true)!
+    checkEditor(game)
+    if (!lstatSync(project).isFile() || sha(readFileSync(project)) !== sha(original)) {
+      throw new Error('project.godot가 바뀌었습니다. 다시 누르세요.')
     }
-    return { ok: true, connection: readPlayConnection(game) }
+    writeFileSync(join(backups, `${new Date().toISOString().replace(/[:.]/g, '-')}.godot`), original, { flag: 'wx' })
+    if (!lstatSync(project).isFile() || sha(readFileSync(project)) !== sha(original)) {
+      throw new Error('project.godot가 바뀌었습니다. 다시 누르세요.')
+    }
+    renameSync(temp, project)
+  } finally {
+    rmSync(temp, { force: true })
+  }
+}
+
+export async function importAddon(game: GymGame, addon: 'gym' | 'workbench_play'): Promise<{ problem?: string; log?: string; warning?: string }> {
+  if (!game.godot) return { warning: '게임 설정에서 Godot 실행 파일을 지정하면 가져오기까지 합니다.' }
+  const result = await reimportGodot(game.godot, game.path)
+  const scriptError = result.combinedTail.split('SCRIPT ERROR:').slice(1).some((error) => error.includes(`addons/${addon}/`))
+  if (result.code === 0 && !scriptError) return {}
+  return { problem: result.timedOut ? 'Godot 가져오기가 120초 안에 끝나지 않았습니다.' :
+    result.spawnError?.message ?? 'Godot에서 애드온을 가져오지 못했습니다.', log: result.combinedTail.trim().slice(-700) }
+}
+
+export async function enableGym(game: GymGame, source: string, token?: string,
+  progress?: (stage: 'files' | 'enable' | 'import') => void): Promise<GymEnableResult> {
+  let stage: 'check' | 'files' | 'enable' | 'import' = 'check'
+  try {
+    checkGame(game.path)
+    checkEditor(game.path)
+    const failure = withAddonLock(game.path, (): GymEnableResult | undefined => {
+      const original = readFileSync(join(game.path, 'project.godot'))
+      stage = 'files'
+      progress?.(stage)
+      const state = readPlayAddon(game.path, source, 'gym')
+      if (state.interrupted) return { ok: false, stage, problem: state.interrupted.problem ?? '애드온 바꾸기가 중간에 멈췄습니다. 먼저 되돌리세요.' }
+      if (state.edited.length && token !== state.token) return { ok: false, stage, edited: state.edited, token: state.token }
+      const result = updateAddonFiles(game.path, source, token ?? state.token, 'gym')
+      if (!result.ok) return { ok: false, stage, problem: result.message }
+      stage = 'enable'
+      progress?.(stage)
+      const enabled = enableGymInProject(original.toString('utf8'))
+      if ('problem' in enabled) return { ok: false, stage, problem: enabled.problem }
+      if (!hasEnabledGym(enabled.text)) return { ok: false, stage, problem: 'project.godot에서 Gym을 켤 수 없습니다.' }
+      if (enabled.changed) writeGymProject(game.path, original, enabled.text)
+      return undefined
+    })
+    if (failure) return failure
+    stage = 'import'
+    progress?.(stage)
+    const imported = await importAddon(game, 'gym')
+    if (imported.problem) return { ok: false, stage, problem: imported.problem, log: imported.log }
+    return { ok: true, connection: readPlayConnection(game, source), warning: imported.warning }
   } catch (error) {
-    return { ok: false, message: error instanceof Error ? error.message : String(error) }
+    return { ok: false, stage, problem: message(error) }
   }
 }

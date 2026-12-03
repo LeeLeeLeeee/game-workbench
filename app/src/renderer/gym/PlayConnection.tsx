@@ -1,5 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import type { GymPlayConnection, GymPlayConnectionAction } from '../../shared/gymPlayConnection'
+import { ATTEMPT_LABEL } from '../../shared/experiments'
+import type { AttemptView } from '../../shared/contracts/gym'
+import type { CharacterRow } from '../../shared/types'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { GymPlayConnection, GymPlayConnectionAction, PlayAddonState } from '../../shared/gymPlayConnection'
 import { errorText } from '../input'
 import { Button } from '../ui'
 import { PlayAddonUpdate, usePlayAddon } from './PlayAddonUpdate'
@@ -27,136 +30,203 @@ export function usePlayConnection(gameId: string, revision = 0) {
   return loaded?.gameId === gameId ? loaded : null
 }
 
-type ConnectionAction = GymPlayConnectionAction | 'editor'
-export interface ConnectionStep { title: string; detail?: string | null; done?: boolean; pending?: string; complete: string }
+const stages = { files: '파일 넣는 중', enable: '켜는 중', import: '가져오는 중' }
 
-/**
- * 게임과 연결's state and actions, shared by the side panel's steps (Logic-Scene) and 로직 검사's first screen
- * (Logic-Setup), whose 주 버튼 is the next step (`next`).
- */
-export function useConnection(gameId: string) {
-  const [revision, setRevision] = useState(0)
+export function useGymAddon(gameId: string) {
+  const [read, setRead] = useState<{ gameId: string; state?: PlayAddonState; error?: string }>()
   const [busy, setBusy] = useState(false)
-  const [runtimeCopiedFor, setRuntimeCopiedFor] = useState<string>()
-  const [notice, setNotice] = useState<{ action: ConnectionAction; message: string }>()
-  const data = usePlayConnection(gameId, revision)
-  const connection = data?.connection
-  const act = async (action: ConnectionAction): Promise<void> => {
-    setBusy(true)
-    setNotice(undefined)
+  const [stage, setStage] = useState('')
+  const [notice, setNotice] = useState('')
+  const [log, setLog] = useState('')
+  const [importFailed, setImportFailed] = useState(false)
+  const [edited, setEdited] = useState<{ files: string[]; token: string }>()
+  const serial = useRef(0)
+  const refresh = useCallback((): void => {
+    const request = ++serial.current
+    void window.wb.gymAddon(gameId).then(
+      (state) => { if (serial.current === request) setRead({ gameId, state }) },
+      (error) => { if (serial.current === request) setRead({ gameId, error: errorText(error) }) })
+  }, [gameId])
+  useEffect(() => {
+    refresh()
+    window.addEventListener('focus', refresh)
+    const off = window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'gym') refresh() })
+    return () => { serial.current++; off(); window.removeEventListener('focus', refresh) }
+  }, [gameId, refresh])
+  return { ...(read?.gameId === gameId ? read : undefined), refresh,
+    busy, stage, notice, log, importFailed, edited, setBusy, setStage, setNotice, setLog, setImportFailed, setEdited }
+}
+
+export function GymAddonCard({ gameId, addon, mode, enabled = mode === 'old', onChanged }: {
+  gameId: string; addon: ReturnType<typeof useGymAddon>; mode: 'setup' | 'old' | 'settings'; enabled?: boolean; onChanged?: () => void
+}) {
+  const { busy, stage, notice, log, importFailed, edited, setBusy, setStage, setNotice, setLog, setImportFailed, setEdited } = addon
+  const state = addon.state
+  useEffect(() => window.wb.onGymProgress((event) => {
+    if (event.gameId === gameId && event.addonStage) setStage(stages[event.addonStage])
+  }), [gameId])
+
+  async function enable(token?: string): Promise<void> {
+    setBusy(true); setStage('확인 중'); setNotice(''); setLog(''); setEdited(undefined); setImportFailed(false)
     try {
-      const result = action === 'editor' ? await window.wb.openGodotEditor(gameId) : await window.wb.gymPlayConnect(gameId, action)
-      if (!result.ok) setNotice({ action, message: result.message })
-      else if (action !== 'open-guide') {
-        if (action === 'install-runtime') setRuntimeCopiedFor(gameId)
-        if (action === 'confirm-wiring') setRuntimeCopiedFor(undefined)
-        setRevision((value) => value + 1)
+      const result = await window.wb.gymEnable(gameId, token)
+      if (result.ok) setNotice(result.warning ?? '')
+      else if (result.edited) setEdited({ files: result.edited, token: result.token })
+      else {
+        setNotice(result.problem)
+        setLog(result.log ?? '')
+        setImportFailed(result.stage === 'import')
       }
-    } catch (error) { setNotice({ action, message: errorText(error) }) }
+      addon.refresh()
+      onChanged?.()
+    } catch (error) { setNotice(errorText(error)) }
     finally { setBusy(false) }
   }
-  const current = connection?.step
-  const runtimeImport = runtimeCopiedFor === gameId && connection?.runtimeInstalled && !connection.wiringConfirmed
-  const steps: ConnectionStep[] = [
-    { title: '검사 애드온 넣기', detail: 'addons/gym', done: connection?.gymInstalled,
-      pending: connection?.gymCopied ? '파일 넣음 · Gym 꺼짐' : undefined, complete: '파일 넣음 · Gym 켜짐' },
-    { title: '실행 애드온 넣기', detail: 'addons/workbench_play', done: connection?.runtimeInstalled, complete: '넣음' },
-    { title: '공격·피격·HP 잇기', detail: '게임 코드', done: connection?.wiringConfirmed, complete: '이었음' },
-    { title: '내 게임 전투 장면 고르기', detail: connection?.scene, done: connection?.ready, complete: '연결됨' }
-  ]
-  const next: { label: string; action: ConnectionAction } | null = !connection || connection.ready ? null
-    : current === 1 ? (connection.gymCopied ? { label: 'Godot 편집기 열기', action: 'editor' } : { label: '검사 애드온 넣기', action: 'install-gym' })
-      : current === 2 ? { label: '실행 애드온 넣기', action: 'install-runtime' }
-        : current === 3 && connection.runtimeInstalled ? { label: '공격·피격·HP를 이었음', action: 'confirm-wiring' }
-          : current === 4 ? { label: '전투 장면 고르기', action: 'pick-scene' } : null
-  const run = (action: ConnectionAction): void => void act(action)
-  const recheck = (): void => setRevision((value) => value + 1)
-  /** A step's own buttons (outlined; the screen's 주 버튼 is the next step): on the stage's rows and in the side panel. */
-  const stepActions = (step: number): ReactNode => {
-    if (!connection) return null
-    if (step === 1 && current === 1) {
-      return connection.gymCopied ? <>
-        <Button variant="ghost" disabled={busy} onClick={() => run('editor')}>Godot 편집기 열기</Button>
-        <Button disabled={busy} onClick={recheck}>다시 확인</Button>
-      </> : <Button disabled={busy} onClick={() => run('install-gym')}>검사 애드온 넣기</Button>
-    }
-    if (step === 2 && current === 2) return <Button disabled={busy} onClick={() => run('install-runtime')}>실행 애드온 넣기</Button>
-    if (step === 2 && runtimeImport) return <Button variant="ghost" disabled={busy} onClick={() => run('editor')}>Godot 편집기 열기</Button>
-    if (step === 3 && connection.runtimeInstalled) return <>
-      <Button variant="text" disabled={busy} onClick={() => run('open-guide')}>잇기 안내 보기 ›</Button>
-      {current === 3 && <Button disabled={busy} onClick={() => run('confirm-wiring')}>공격·피격·HP를 이었음</Button>}
-    </>
-    if (step === 4 && (current === 4 || connection.ready)) return <Button variant={connection.ready ? 'text' : 'ghost'} disabled={busy}
-      onClick={() => run('pick-scene')}>{connection.scene ? '전투 장면 다시 고르기' : '전투 장면 고르기'}</Button>
-    return null
+  async function restore(): Promise<void> {
+    setBusy(true)
+    try {
+      const result = await window.wb.playAddonRestore(gameId, 'gym')
+      setNotice(result.ok ? '바꾸기 전 검사 애드온으로 되돌렸습니다.' : result.message)
+      addon.refresh()
+    } catch (error) { setNotice(errorText(error)) }
+    finally { setBusy(false) }
   }
-  return { gameId, data, connection, busy, notice, current, steps, next, runtimeImport, done: steps.filter((step) => step.done).length, act: run, recheck, stepActions }
-}
-export type Connection = ReturnType<typeof useConnection>
-
-function RuntimeImportNotice() {
-  return <p role="status" className="caption gym-play-reason">Godot 편집기에서 이 게임을 열고 새 애드온과 소리 가져오기를 마치세요.</p>
-}
-
-/** The four steps as rows (Logic-Setup's stage): number, step, where, and its state word. */
-export function ConnectionSteps({ conn }: { conn: Connection }) {
-  const { connection, current, notice } = conn
-  return <div className="logic-connect">
-    {!conn.data && <p className="caption">연결 상태를 읽는 중</p>}
-    {conn.data?.error && <p role="alert" className="caption">{conn.data.error}</p>}
-    {connection && <ol aria-label="게임과 연결">{conn.steps.map((entry, index) => {
-      const step = index + 1
-      const pickProblem = step === 4 && notice?.action === 'pick-scene' ? notice.message : undefined
-      const reason = pickProblem ?? (current === step ? connection.problem : undefined)
-      return <li key={entry.title} aria-current={current === step ? 'step' : undefined}>
-        <span className="logic-connect-n">{String(step).padStart(2, '0')}</span>
-        <span className="logic-connect-title">{entry.title}</span>
-        {entry.detail && <span className="caption">{entry.detail}</span>}
-        <span className="logic-connect-gap" />
-        <span>{entry.done ? entry.complete : entry.pending ?? (reason ? '막힘' : current === step ? '다음' : '아직')}</span>
-        {/* Each step keeps its own button here too (V4b review P2: with no scene the 주 버튼 is 새 검사 장면). */}
-        <span className="gym-play-actions">{conn.stepActions(step)}</span>
-        {reason && <p role={pickProblem ? 'alert' : undefined} className="caption gym-play-reason logic-connect-reason">{reason}</p>}
-        {step === 2 && conn.runtimeImport && <RuntimeImportNotice />}
-        {step === 2 && <PlayAddonUpdate gameId={conn.gameId} outside />}
-      </li>
-    })}</ol>}
+  async function openEditor(): Promise<void> {
+    try {
+      const result = await window.wb.openGodotEditor(gameId)
+      if (!result.ok) setNotice(result.message)
+    } catch (error) { setNotice(errorText(error)) }
+  }
+  const old = !!state?.installed && !!state.old.length
+  const stopped = state?.interrupted
+  if (mode === 'old' && !old && !stopped && !notice && !busy) return null
+  const status = enabled ? old ? '옛 판' : '켜짐' : state?.installed ? '파일만 있음 · 꺼짐' : state ? '없음' : '읽는 중'
+  const label = importFailed ? '다시 가져오기' : old && (mode !== 'setup' || enabled) ? '앱 것으로 바꾸기'
+    : state?.installed ? '다시 켜기' : mode === 'settings' ? '넣기' : '검사 애드온 넣기'
+  return <div className="play-connection-card" aria-label="로직 검사 애드온">
+    {mode === 'settings' && <div className="sk-row"><strong>로직 검사 애드온</strong><span>{status}</span></div>}
+    {mode === 'setup' && <p>로직 검사에는 게임에 검사 애드온(addons/gym)이 필요합니다. 앱이 파일을 넣고 project.godot에서 켭니다.</p>}
+    {mode === 'old' && old && <span className="caption">검사 애드온이 옛 판입니다</span>}
+    {stopped ? <>
+      <p role="alert">{stopped.problem ?? '애드온 바꾸기가 중간에 멈췄습니다.'}</p>
+      {stopped.restorable && <Button disabled={busy} onClick={() => void restore()}>되돌리기</Button>}
+    </> : edited ? <>
+      <p role="alert">게임에서 고친 파일 {edited.files.join(', ')}도 앱 것으로 바꿉니다. 기존 애드온은 게임의 .workbench/addon-backups에 남깁니다.</p>
+      <Button disabled={busy} onClick={() => void enable(edited.token)}>백업하고 바꾸기</Button>
+      <Button onClick={() => setEdited(undefined)}>취소</Button>
+    </> : (mode === 'setup' || old || importFailed || (mode === 'settings' && state && !enabled)) &&
+      <Button variant={mode === 'setup' ? 'primary' : undefined} disabled={busy || !state} onClick={() => void enable()}>{label}</Button>}
+    {busy && <span role="status">{stage}</span>}
+    {importFailed && <Button onClick={() => void openEditor()}>Godot 편집기 열기</Button>}
+    {(notice || addon.error) && <p role="status" className="caption">{notice || addon.error}</p>}
+    {log && <pre className="gym-play-reason">{log}</pre>}
   </div>
 }
 
-/** 게임과 연결 folded in the side panel (Logic-Scene): N / 4 and the next step in its line, the steps with their buttons inside. */
-export function PlayConnection({ gameId }: { gameId: string }) {
-  const conn = useConnection(gameId)
-  const { connection, notice, current } = conn
-  const [addon] = usePlayAddon(gameId)
-  const addonOld = Boolean(addon?.interrupted || (connection?.runtimeInstalled && addon && (addon.old.length > 0 || !addon.outsideFloor)))
-  const [updated, setUpdated] = useState<{ gameId: string; note: string } | null>(null)
-  return <><details className="gym-play-connection" open={!connection?.ready || addonOld}>
-    <summary>게임과 연결<span className="caption"> · {connection?.ready ? '연결됨' : `${conn.done} / 4${conn.next ? ` · 다음: ${conn.next.label}` : ''}`}
-      {addonOld && (addon?.interrupted ? ' · 애드온 바꾸기가 멈춤' : ' · 실행 애드온이 옛 판')}</span></summary>
-    {!conn.data && <p className="caption">연결 상태를 읽는 중</p>}
-    {conn.data?.error && <p role="alert" className="caption">{conn.data.error}</p>}
-    {connection && <ol>
-      {conn.steps.map((entry, index) => {
-        const step = index + 1
-        const pickProblem = step === 4 && notice?.action === 'pick-scene' ? notice.message : undefined
-        const reason = pickProblem ?? (current === step ? connection.problem : undefined)
-        return <li key={entry.title}>
-          <div><strong>{String(step).padStart(2, '0')} · {entry.title}</strong>
-            {entry.detail && <div className="caption">{entry.detail}</div>}
-            {reason && <p role={pickProblem ? 'alert' : undefined} className="caption gym-play-reason">{reason}</p>}
-            {step === 2 && conn.runtimeImport && <RuntimeImportNotice />}
-            {step === 2 && <PlayAddonUpdate gameId={gameId} outside onUpdated={(note) => setUpdated({ gameId, note })} />}
-          </div>
-          <div className="gym-play-actions">
-            <span className="caption">{entry.done ? entry.complete : entry.pending ?? (reason ? '막힘' : '아직')}</span>
-            {conn.stepActions(step)}
-          </div>
-        </li>
-      })}
-    </ol>}
-    {notice && notice.action !== 'pick-scene' && <p role="alert" className="gym-play-reason">{notice.message}</p>}
-  </details>
-    {updated?.gameId === gameId && <p role="status" className="caption gym-play-reason">{updated.note}</p>}
-  </>
+function sceneStatus(connection?: GymPlayConnection): string {
+  if (!connection) return '읽는 중'
+  if (!connection.scene) return '장면 없음'
+  if (!connection.verified || !connection.ready) return '장면 있음 · 검사 통과 전'
+  return `연결됨 · ${connection.verified.at.slice(0, 10)} · ${connection.verified.skillId}`
+}
+
+export function GameConnectionSettings({ gameId }: { gameId: string }) {
+  const data = usePlayConnection(gameId)
+  const runtime = usePlayAddon(gameId)
+  const addon = useGymAddon(gameId)
+  const [state] = runtime
+  return <section className="field wide" aria-label="게임 연결">
+    <h3>게임 연결</h3>
+    <GymAddonCard gameId={gameId} addon={addon} mode="settings" enabled={data?.connection?.gym.enabled} />
+    <div className="play-connection-card">
+      <div className="sk-row"><strong>실행 애드온</strong><span>{state ? state.installed ? state.old.length ? '옛 판' : '넣음' : '없음' : '읽는 중'}</span></div>
+      <PlayAddonUpdate gameId={gameId} addon={runtime} install compact installLabel="넣기" />
+    </div>
+    <div className="sk-row"><strong>내 게임 전투 장면</strong><span>{sceneStatus(data?.connection)}</span></div>
+    {(data?.error || data?.connection?.problem) && <p className="caption">{data?.error || data?.connection?.problem}</p>}
+    {data?.connection?.legacyWired && !data.connection.verified && <p className="caption">예전에 「이었음」으로 표시한 장면입니다. 이제는 내 게임에서 검사 1건이 통과해야 연결됨으로 봅니다.</p>}
+  </section>
+}
+
+export function SkillGamePreparation({ gameId, connection, error, skill, attacker, characters, saved, onOpenExperiment }: {
+  gameId: string; connection?: GymPlayConnection; error?: string; skill: string; attacker: string
+  characters: CharacterRow[]; saved: boolean; onOpenExperiment?: (experiment: string, attempt: string | null) => void
+}) {
+  const [want, setWant] = useState('')
+  const [target, setTarget] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [latest, setLatest] = useState<{ experiment: string; attempt: AttemptView | null }>()
+  const experiment = connection?.wiring?.experiment
+  useEffect(() => {
+    if (!experiment) return
+    let serial = 0
+    const read = (): void => {
+      const request = ++serial
+      void window.wb.getExperiment(gameId, experiment).then(
+        (view) => { if (serial === request) setLatest({ experiment, attempt: view.attempts.at(-1) ?? null }) },
+        () => { if (serial === request) setLatest({ experiment, attempt: null }) })
+    }
+    read()
+    const off = window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'gym') read() })
+    return () => { serial++; off() }
+  }, [gameId, experiment])
+  const cast = characters.filter((row) => row.kind === 'character')
+  const selected = cast.find((row) => row.name === target) ?? cast.find((row) => row.name !== attacker) ?? cast[0]
+  const attempt = latest?.experiment === experiment ? latest?.attempt : null
+  const working = attempt?.state === 'waiting' || attempt?.state === 'working'
+  const open = experiment && onOpenExperiment
+    ? <Button onClick={() => onOpenExperiment(experiment, attempt?.record.id ?? null)}>실험 열기</Button> : null
+
+  async function connect(action: GymPlayConnectionAction): Promise<void> {
+    setBusy(true); setNotice('')
+    try {
+      const result = await window.wb.gymPlayConnect(gameId, action)
+      if (!result.ok) setNotice(result.message)
+    } catch (error) { setNotice(errorText(error)) }
+    finally { setBusy(false) }
+  }
+  async function request(): Promise<void> {
+    if (!saved || !selected) return
+    setBusy(true); setNotice('')
+    try {
+      const result = await window.wb.gymWiringRequest(gameId, { skill, scene: connection?.scene ?? null, target: selected.name, want })
+      if (!result.ok) setNotice(result.message)
+      else {
+        setWant('')
+        if (result.experiment) onOpenExperiment?.(result.experiment, null)
+      }
+    } catch (error) { setNotice(errorText(error)) }
+    finally { setBusy(false) }
+  }
+  if (error) return <p role="alert" className="sk-problem">{error}</p>
+  if (!connection) return <p role="status" className="caption">게임 연결 상태를 읽는 중</p>
+  return <section className="play-connection-card" aria-label="내 게임 검사 준비">
+    <div className="sk-row">
+      <strong>실행 애드온</strong>
+      {connection.runtimeInstalled && <span>넣음</span>}
+      <PlayAddonUpdate gameId={gameId} install compact installLabel="실행 애드온 넣기" />
+    </div>
+    <div className="sk-row">
+      <strong>게임 코드</strong>
+      {working && attempt ? <>
+        <span>에이전트가 잇는 중 · 시도 {attempt.record.id} · {ATTEMPT_LABEL[attempt.state]}</span>{open}
+      </> : <>
+        <span>{connection.ready ? connection.scene : '게임의 전투 코드가 실행 애드온을 쓰도록 이어야 합니다.'}</span>
+        {connection.runtimeInstalled && !connection.ready && <>
+          <label>피격자 <select value={selected?.name ?? ''} onChange={(event) => setTarget(event.target.value)}>
+            {cast.map((row) => <option key={row.name} value={row.name}>{row.displayName || row.name}</option>)}
+          </select></label>
+          <input className="input" aria-label="잇기 요청" placeholder="잇기 요청 (선택)" value={want} maxLength={2000} onChange={(event) => setWant(event.target.value)} />
+          <Button disabled={busy || !saved || !selected} disabledReason={saved ? null : '스킬을 먼저 저장하세요'} onClick={() => void request()}>에이전트에게 잇기 맡기기</Button>
+        </>}
+        <Button disabled={busy || !connection.runtimeInstalled} onClick={() => void connect('pick-scene')}>{connection.ready ? '전투 장면 다시 고르기' : '이미 이은 장면 고르기'}</Button>
+        <Button variant="text" disabled={busy} onClick={() => void connect('open-guide')}>잇기 안내 보기</Button>
+        {open}
+      </>}
+    </div>
+    <div className="sk-row"><strong>확인</strong><span>{connection.verified && connection.ready ? sceneStatus(connection)
+      : '이 스킬로 내 게임에서 검사 1건이 통과하면 연결됨으로 표시합니다.'}</span></div>
+    {(notice || connection.problem) && <p role="alert" className="caption">{notice || connection.problem}</p>}
+  </section>
 }

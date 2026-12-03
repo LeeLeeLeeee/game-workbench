@@ -1,3 +1,4 @@
+import type { CharacterRow } from '../../shared/types'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CombatCheck, CombatPrepareResult, CombatRunInput, CombatRunResult, CombatScene, Expectation, SkillCase } from '../../shared/combat'
 import type { SkillAgentReport } from '../../shared/gymAgent'
@@ -8,7 +9,7 @@ import { errorText } from '../input'
 import { Button, Spinner } from '../ui'
 import { ArenaReplay } from './ArenaReplay'
 import { eventName } from './combatPlayback'
-import { usePlayConnection } from './PlayConnection'
+import { SkillGamePreparation, usePlayConnection } from './PlayConnection'
 import { useSessionSlot } from '../wb/SessionMemoryContext'
 import './gym.css'
 import { Playhead } from './playback'
@@ -120,18 +121,21 @@ function CaseReplay({ gameId, selection, attacker, target, targetName, sheets }:
 }
 
 /** Godot에서 맞는지 검사: saved expectations and native results use the same case definitions. */
-export function GodotView({ gameId, bundle, attacker, target, targetName, scene, sheets, ready, onOpenSettings, onCombat, primary }: ViewProps & {
+export function GodotView({ gameId, bundle, attacker, target, targetName, scene, sheets, ready, onOpenSettings, onCombat, primary, characters = [], saved = true, onOpenExperiment }: ViewProps & {
+  characters?: CharacterRow[]; saved?: boolean; onOpenExperiment?: (experiment: string, attempt: string | null) => void
   /**
    * The run button lives in the screen's 화면 머리 (Skill-Godot.dc.html): this view says what it shows, and runs once
    * when `pending` (asked from the header, maybe before the plan was read).
    */
   primary?: { pending: boolean; onTaken: () => void; onState: (state: GodotPrimary) => void }
 }) {
-  const connection = usePlayConnection(gameId)?.connection
+  const connectionData = usePlayConnection(gameId)
+  const connection = connectionData?.connection
   const { reports, listeners: reportListeners } = useReports()
   const [requestedVenue, setRequestedVenue] = useState<'workbench' | 'game'>('workbench')
-  const gameAllowed = !!connection?.ready && bundle.skill.version === 2
+  const gameAllowed = bundle.skill.version === 2
   const venue = gameAllowed ? requestedVenue : 'workbench'
+  const needsSetup = venue === 'game' && !connection?.ready
   const scope = `${gameId}/${bundle.skill.id}/${venue}`
   const input: CombatRunInput = { bundle, scene, target: targetName, venue }
   const inputKey = canonical({ ...input, scenePath: venue === 'game' ? connection?.scene : undefined })
@@ -169,6 +173,7 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
     return () => { active = false; off() }
   }, [gameId, skillId])
   useEffect(() => {
+    if (needsSetup) return
     let active = true, serial = 0
     const prepare = (): void => {
       const revision = ++serial
@@ -182,7 +187,7 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
       if (event.gameId === gameId && ['settings', 'assets', 'effects', 'gym'].includes(event.scope)) prepare()
     })
     return () => { active = false; clearTimeout(timer); unsubscribe() }
-  }, [gameId, inputKey, refresh])
+  }, [gameId, inputKey, refresh, needsSetup])
   useEffect(() => window.wb.onGymCombatProgress((event) => {
     if (event.gameId !== gameId || event.requestId !== request.current) return
     setRunning((run) => run && { ...run, done: event.done, total: event.total, checks: [...run.checks, event.check] })
@@ -193,7 +198,7 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
     prepared.skillSha256 !== agentReport.checks.skillSha256)
   const outdated = report && (report.outdated || report.key !== inputKey || plan?.ok === false || (prepared && report.fingerprint !== prepared.fingerprint))
   const run = async (): Promise<void> => {
-    if (!prepared || request.current) return
+    if (needsSetup || !prepared || request.current) return
     const id = crypto.randomUUID()
     request.current = id
     setMessage('')
@@ -218,15 +223,15 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
   }
   const runLabel = running ? running.total ? `Godot 실행 중 ${running.done}/${running.total}` : 'Godot에서 공통 규칙 실행 중' :
     prepared && !prepared.cases.length ? '공통 규칙만 Godot로 검사' : 'Godot로 검사'
-  const runOff = !!running || saving || ready !== true || !prepared
-  const runReason = ready === false ? '게임 설정에서 Godot 실행 파일을 정하면 켜집니다' : plan?.ok === false ? '검사 배치를 읽을 수 없습니다' : null
+  const runOff = needsSetup || !!running || saving || ready !== true || !prepared
+  const runReason = needsSetup ? '내 게임 검사 준비를 마치면 켜집니다' : ready === false ? '게임 설정에서 Godot 실행 파일을 정하면 켜집니다' : plan?.ok === false ? '검사 배치를 읽을 수 없습니다' : null
   const onState = primary?.onState
   useEffect(() => { onState?.({ label: runLabel, disabled: runOff, reason: runReason }) }, [onState, runLabel, runOff, runReason])
   const pending = primary?.pending ?? false
   const taken = primary?.onTaken
   useEffect(() => {
     if (!pending || !taken) return
-    if (ready === false || plan?.ok === false) { taken(); return }
+    if (needsSetup || ready === false || plan?.ok === false) { taken(); return }
     if (runOff) return
     taken()
     void run()
@@ -284,11 +289,10 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
       <option value="game" disabled={!gameAllowed}>내 게임의 전투 장면</option>
     </select>
     {venue === 'game' && <span className="sk-meta">{connection?.scene}</span>}
-    {/* Why 내 게임의 전투 장면 is off, in words on the screen (U3 review); the long form is in the "?" help. */}
-    {!gameAllowed && <span id="combat-check-venue-guide" className="sk-meta">{primary
-      ? connection?.ready ? '내 게임: 새 형식 스킬만' : '내 게임: 게임 연결 필요'
-      : connection?.ready ? 'v2 스킬을 저장하면 내 게임에서 검사할 수 있습니다.' : '로직 검사의 게임과 연결을 마치면 켜집니다.'}</span>}
+    {!gameAllowed && <span id="combat-check-venue-guide" className="sk-meta">판정 스킬을 저장하면 내 게임에서 검사할 수 있습니다.</span>}
   </div>
+  const preparation = venue === 'game' && <SkillGamePreparation gameId={gameId} connection={connection} error={connectionData?.error}
+    skill={bundle.skill.id} attacker={bundle.skill.character} characters={characters} saved={saved} onOpenExperiment={onOpenExperiment} />
   const runRow = ready === false ? <GodotGuide onOpenSettings={onOpenSettings} />
     : (!primary || running || (report && !outdated)) && <div className="sk-row">
       {!primary && <Button disabled={runOff} icon={running ? <Spinner /> : undefined} onClick={() => void run()}>{runLabel}</Button>}
@@ -298,11 +302,16 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
         ? report.passed ? '내 게임에서 통과' : '내 게임 · 결과 확인 필요'
         : report.passed ? '기본 장면에서 통과' : '기본 장면 · 결과 확인 필요'}</b>}
     </div>
+  if (needsSetup) return <div className="sk-view combat-check-view">
+    {preparation}
+    {primary ? <div className="sk-row combat-check-foot">{venueRow}</div> : venueRow}
+  </div>
   return <div className="sk-view combat-check-view">
     {!primary && <div className="sk-row">
       <strong>이 스킬로 검사 · {bundle.skill.name}</strong>
     </div>}
     {!primary && venueRow}
+    {preparation}
     {runRow}
     {/* Rule 1 (U3 review): the 상황 and 배치 tables scroll in their own box; the replay and the rows of buttons stay in view. */}
     <div className="combat-check-tables">

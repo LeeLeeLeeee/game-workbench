@@ -56,7 +56,7 @@ export async function captureLogicRun(game: GymGame, item: string, runId: string
     const addon = await readFile(join(game.path, 'addons/gym/gym.gd'), 'utf8').catch(() => '')
     const version = snapshot ? (await readAddonInfo(game.path)).version : null
     if (!addon.includes('"gym-capture"') || (snapshot && (!version || /^0\.[01]\./.test(version)))) {
-      return missing('앱 저장소의 godot/addons/gym이 새 검사 애드온입니다. 게임의 addons/gym을 교체한 뒤 다시 검사하세요.', 'addon')
+      return missing('로직 검사에서 [앱 것으로 바꾸기]를 누른 뒤 다시 검사하세요.', 'addon')
     }
     if (snapshot && !codeSha256) return missing('이 실행에는 코드 기록이 없습니다. 다시 검사하세요.', 'check')
     const readInput = () => inputName ? getInput(game.path, item, inputName) : Promise.resolve(null)

@@ -10,7 +10,6 @@ import { LogicAgentCard } from './item/LogicAgentCard'
 import { LogicRequest, type AskState } from './item/LogicRequest'
 import { ResultCard } from './item/ResultCard'
 import { ignoreKey } from './keys'
-import { PlayConnection } from './PlayConnection'
 
 export type GymItemTab = 'input' | 'result' | 'bugs'
 
@@ -221,7 +220,6 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab
         selectRun(runId)
         inputCard.current?.scrollIntoView({ block: 'nearest' })
       }} />
-    <PlayConnection gameId={gameId} />
   </div>
   return <>
     <ReviewLayout rootLabel={`${view.name} 검사 장면`} label="검사 장면 무대" wide head={head} view={viewBar} stage={stage}

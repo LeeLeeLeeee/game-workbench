@@ -280,6 +280,19 @@ export function createAgentOrchestrator(deps: {
     }
     drainQueue()
     notifyQueue(run.target)
+    if (run.state === 'succeeded') {
+      try {
+        const check = withAdapter(targets, run.target, (adapter, target) => adapter.afterRun?.(target, repoDir))
+        if (check) {
+          const done = (): void => {
+            ctx.emit(EVENTS.changed, { gameId: run.target.gameId, scope: 'gym' })
+            notifyDecision(run)
+          }
+          void check.then(done, done)
+          return
+        }
+      } catch { /* The target may have been removed while the agent ran. */ }
+    }
     notifyDecision(run)
   }
 

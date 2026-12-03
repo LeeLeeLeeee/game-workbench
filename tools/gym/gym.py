@@ -242,6 +242,7 @@ def main(argv):
     parser.add_argument('--summary', default='')
     parser.add_argument('--change', action='append', default=[])
     parser.add_argument('--bundle')
+    parser.add_argument('--scene', help='잇기 결과의 게임 폴더 기준 전투 장면 경로')
     parser.add_argument('--file', action='append', default=[])
     args = parser.parse_args(argv)
     try:
@@ -276,9 +277,17 @@ def main(argv):
                 files = staging_files(game, data, bundle)
             else:
                 files = [file_ref(game, rel) for rel in args.file]
+            scene = {}
+            if data['kind'] == 'wiring':
+                rel = args.scene or ''
+                if (not rel.endswith('.tscn') or ':' in rel or chr(92) in rel
+                        or any(part in ('', '.', '..') for part in rel.split('/'))):
+                    raise Fail('--scene에 게임 폴더 기준 .tscn 경로가 필요합니다.')
+                file_ref(game, rel)
+                scene = {'scene': rel}
             write_json(os.path.join(folder, 'result.json'), {
                 'version': 1, 'experiment': data['experiment'], 'attempt': data['attempt'], 'inputHash': data['inputHash'],
-                'summary': args.summary.strip(), 'changes': [change(text) for text in args.change], 'bundle': bundle, 'files': files, 'savedAt': now()})
+                'summary': args.summary.strip(), 'changes': [change(text) for text in args.change], 'bundle': bundle, 'files': files, 'savedAt': now(), **scene})
             status(folder, data, 'done')
             print('결과를 저장했습니다. 사용자가 앱에서 재생·검토하고 채택합니다. 여기서 멈추세요.')
     except (Fail, OSError, ValueError, KeyError) as error:

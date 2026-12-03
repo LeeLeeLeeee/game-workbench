@@ -3,6 +3,7 @@ import type { RequestMotion } from '../assets/AssetsTab'
 import { runBadge } from '../../shared/gymStatus'
 import type { CharacterRow, ExperimentView, PlayAssetList, RunOutcome } from '../../shared/types'
 import { Playhead } from '../gym/playback'
+import { errorText } from '../input'
 import { Button, ReviewLayout, ScreenHeader, Spinner } from '../ui'
 import { useAgentRun } from '../ui/useAgentRun'
 import { useQueued } from '../todo/TodoContext'
@@ -120,6 +121,21 @@ function OtherExperiment({ gameId, view, attemptId, stage, title, back, onChange
   const inLine = useQueued(target)
   const queued = running ? null : inLine
   const logic = experiment.kind === 'logic'
+  const wiring = experiment.kind === 'wiring'
+  const staging = experiment.kind === 'staging'
+  const [checking, setChecking] = useState(false)
+  const check = attempt?.wiringCheck
+  async function recheck(): Promise<void> {
+    if (!attempt || checking) return
+    setChecking(true)
+    setNotice('')
+    try {
+      const result = await window.wb.gymWiringCheck(gameId, experiment.id, attempt.record.id)
+      setNotice(result.passed ? '' : result.detail)
+      onChanged()
+    } catch (error) { setNotice(errorText(error)) }
+    finally { setChecking(false) }
+  }
   const changes = attempt?.result?.changes ?? []
   const working = attempt !== null && (running || (attempt.state === 'working' && !runEnded(attempt, run)) || queued !== null)
   const scene = experiment.target.scene
@@ -130,22 +146,22 @@ function OtherExperiment({ gameId, view, attemptId, stage, title, back, onChange
     setMessage(result.ok ? `새 스킬로 저장했습니다.${result.message ? ` ${result.message}` : ''}` : result.message)
   }
 
-  const confirmButton = (primary: boolean) => <Button variant={primary ? 'primary' : 'ghost'} keycapAfter="Enter" disabled={!confirmState || confirmState.disabled || blocked}
+  const confirmButton = (primary: boolean) => <Button variant={primary ? 'primary' : 'ghost'} keycapAfter="Enter" disabled={!confirmState || confirmState.disabled || blocked || checking}
     title={blocked ? attempt?.adoptBlock ?? undefined : working ? '에이전트 결과가 오면 켜집니다' : undefined} onClick={() => confirmState?.confirm()}>이 값으로 확정</Button>
   const logicButton = (primary: boolean) => scene ? <Button variant={primary ? 'primary' : 'ghost'} onClick={() => onLogic(scene)}>로직 검사에서 열기</Button> : null
   const runButton = runState && <Button variant="primary" disabled={runState.disabled} onClick={runState.start}>실행</Button>
   // One white button: 실행 for a request not run, 확정 once it can be decided, else (logic) 로직 검사에서 열기.
-  const canDecide = confirmState !== null && !blocked
+  const canDecide = confirmState !== null && !blocked && !checking
   // Before the first request (V3 lead decision, audit-r2 68): 요청, off until something is written in the foot's field.
   const requestButton = requestState && <Button variant="primary" disabled={requestState.disabled} onClick={requestState.send}>요청</Button>
   const primary = requestButton ?? runButton ?? (canDecide ? confirmButton(true) : logic ? logicButton(true) : working ? confirmButton(true) : undefined)
   const actions = logic ? <>{(runButton || canDecide) && logicButton(false)}{!runButton && !canDecide && (confirmState || working) && confirmButton(false)}</> : undefined
   const n = attempt?.record.n
   const head = <ScreenHeader back={back ? { label: '스킬·이펙트', onClick: back } : undefined} title={title}
-    meta={`${logic ? '로직 실험' : '연출 실험'}${n ? ` · 결과 ${n}` : ''}`}
+    meta={`${logic ? '로직 실험' : wiring ? '전투 잇기' : '연출 실험'}${n ? ` · 결과 ${n}` : ''}`}
     status={experimentStatus({ view, attempt, run, queued, changes: changes.length })} actions={actions} primary={primary} />
 
-  const label = <span className="view-seg-label">{logic ? '실제 검사 기록' : '에이전트 결과'}</span>
+  const label = <span className="view-seg-label">{logic ? '실제 검사 기록' : wiring ? '전투 잇기 결과' : '에이전트 결과'}</span>
   const record = (label: string, value: ReactNode) => <div className="xp-record-row"><span className="xp-record-key">{label}</span><span>{value}</span></div>
   const logicStage = <div className="xp-record" role="region" aria-label="실제 Godot 검사">
     {record('장면', scene ?? '—')}
@@ -156,16 +172,16 @@ function OtherExperiment({ gameId, view, attemptId, stage, title, back, onChange
   </div>
 
   const side = <div className="review-side sk-decision-side">
-    {!logic && changes.length > 0 && <section className="review-section sk-diff-list" aria-label="바뀐 곳">
+    {staging && changes.length > 0 && <section className="review-section sk-diff-list" aria-label="바뀐 곳">
       <div className="as-section-head"><h2 className="side-panel-title">바뀐 곳 {changes.length}</h2><span className="caption">에이전트가 적은 것</span></div>
       <ul>{changes.map((change, index) => <li key={index}>{change.frame !== null ? `프레임 ${change.frame} · ` : ''}{change.text}</li>)}</ul>
     </section>}
-    {!logic && attempt?.result?.bundle && <section className="review-section" aria-label="새 스킬로 저장">
+    {staging && attempt?.result?.bundle && <section className="review-section" aria-label="새 스킬로 저장">
       <div className="as-section-head"><h2 className="side-panel-title">새 스킬로 저장</h2><span className="caption">대상 스킬 없음 · 결과를 쓰려면</span></div>
       <div className="sk-row"><input className="input" aria-label="새 스킬 이름" placeholder="새 스킬 이름" value={name} onChange={(e) => setName(e.target.value)} />
         <Button onClick={() => void saveAsSkill()}>새 스킬로 저장</Button></div>
     </section>}
-    {!logic && attempt && <section className="review-section" aria-label="피드백"><FeedbackBox gameId={gameId} experiment={experiment.id} attempt={attempt} playhead={playhead} onSaved={onChanged} onMessage={setMessage} /></section>}
+    {staging && attempt && <section className="review-section" aria-label="피드백"><FeedbackBox gameId={gameId} experiment={experiment.id} attempt={attempt} playhead={playhead} onSaved={onChanged} onMessage={setMessage} /></section>}
     {message && <p role="status" className="caption">{message}</p>}
     <RefinePanel gameId={gameId} view={view} attemptId={attemptId} plan={() => ({ experiment: experiment.id, from: attemptId || null })} apply={false} decision={decision}
       quiet onPrimary={setConfirmState} onFailure={setNotice} onRun={setRunState} footHost={footHost} onRequest={setRequestState} onChanged={onChanged} onDecided={onDecided} onLogic={onLogic} />
@@ -177,6 +193,18 @@ function OtherExperiment({ gameId, view, attemptId, stage, title, back, onChange
     view={<>{label}{parts.view}</>} stage={parts.stage} read={parts.read} under={parts.under} side={side}
     foot={<div ref={setFootHost} className="sk-decision-foot" />} notice={notices.length ? <>{notices.map((text) => <p key={text}>{text}</p>)}</> : undefined} />
   if (logic) return frame({ view: null, stage: logicStage })
+  if (wiring) return frame({ view: null, stage: <div className="xp-record" role="region" aria-label="전투 잇기 검사">
+    {record('장면', attempt?.result?.scene ?? attempt?.input?.wiring?.scene ?? '—')}
+    {record('에이전트가 한 일', attempt?.result?.summary ?? '아직 결과 없음')}
+    {record('Godot 검사', checking ? '검사 중' : check ? `${check.passed ? '통과' : '실패'} · ${check.detail}` : '아직 안 함')}
+    {attempt?.wiringFiles && record('바뀐 게임 파일', attempt.wiringFiles.length ? <ul className="sk-links">
+      {attempt.wiringFiles.map(({ path, change }) => <li key={path}>{change === 'added' ? '새 파일' : change === 'deleted' ? '지움' : '바뀜'} · {path}</li>)}
+    </ul> : '없음')}
+    {attempt && <div className="sk-row">
+      {attempt.result?.scene && <Button disabled={working || checking} onClick={() => void recheck()}>다시 검사</Button>}
+      <Button variant="text" onClick={() => void window.wb.revealInFinder(gameId, attempt.dir)}>Finder에서 보기</Button>
+    </div>}
+  </div> })
   // 59, 60, 68 (V3 lead decision): the result's choices in the 보기 줄, the stage, its timeline and 바뀐 점 as tabs under it.
   if (!attempt) return frame({ view: null, stage: <p className="caption xp-empty">{experiment.target.label || experiment.name} · 아직 요청 없음</p> })
   // Not keyed by the result: StagingReview keys its stage only, so what is being written in the side panel stays.

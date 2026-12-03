@@ -1,3 +1,4 @@
+import { GameConnectionSettings } from '../gym/PlayConnection'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { AgentTarget } from '../../shared/agents'
 import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, MAX_HUMAN_HEIGHT, SMALL_CHARACTER_HEIGHT_NOTICE, TEMPLATE_HUMAN_HEIGHT, characterHeightProblem, evenCharacterHeight, formatHeightRatio, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validHumanHeight, validTileSize, type CameraView } from '../../shared/maker/kinds'
@@ -282,6 +283,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
 
       {view && form && (
         <div className="settings-grid" hidden={help || tab !== 'game'} inert={gameBusy}>
+          {!help && tab === 'game' && <GameConnectionSettings key={gameId} gameId={gameId} />}
           <div className="field wide">
             <label htmlFor={`${id}-folder`} className="field-label">
               게임 폴더 <span className="field-required">필수</span>

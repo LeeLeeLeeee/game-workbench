@@ -388,6 +388,8 @@ export interface AttemptView {
   changedFiles: string[]
   /** Real Godot runs of the target scene after the result (logic). */
   runsAfter: RunAfter[]
+  wiringCheck?: WiringCheck | null
+  wiringFiles?: { path: string; change: 'added' | 'changed' | 'deleted' }[]
   state: AttemptState
   /** Why 채택 is refused; null when allowed. */
   adoptBlock: string | null
@@ -467,12 +469,14 @@ export interface NewExperiment {
   staging: { bundle: PlayBundle; conditions: StagingConditions } | null
   importedFrom: { local: string; savedAt: string } | null
   bug?: { id: string; input: string | null }
+  wiring?: WiringStart
 }
 
 export type ExperimentVerdict = { kind: 'adopt' } | { kind: 'reject'; reason: string } | { kind: 'clear' }
 
 export interface GymProgressEvent {
   gameId: string
+  addonStage?: 'files' | 'enable' | 'import'
   /** null for Shift+R as a whole. */
   item: string | null
   activity: GymActivity

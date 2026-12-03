@@ -192,8 +192,15 @@ test('the list opens one sheet; 값 직접 고치기 saves by itself; without Go
   await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: 'Godot 검사' }).click()
   // The screen's one white button runs the check; without Godot it stays off.
   await expect(sheet().getByRole('button', { name: 'Godot로 검사' })).toBeDisabled()
-  // Why 내 게임 is off, and whether the 배치 is saved, in words (U3 review).
-  await expect(sheet().getByText('내 게임: 게임 연결 필요', { exact: true })).toBeVisible()
+  const venue = sheet().getByLabel('실행할 곳')
+  await venue.selectOption('game')
+  const prepare = sheet().getByRole('region', { name: '내 게임 검사 준비' })
+  await expect(prepare).toContainText('실행 애드온')
+  await expect(prepare).toContainText('게임 코드')
+  await expect(prepare).toContainText('이 스킬로 내 게임에서 검사 1건이 통과하면 연결됨으로 표시합니다.')
+  await expect(prepare.getByRole('button', { name: '실행 애드온 넣기' })).toBeEnabled()
+  await expect(prepare.getByRole('button', { name: '이미 이은 장면 고르기' })).toBeDisabled()
+  await venue.selectOption('workbench')
   await expect(sheet().getByRole('status').filter({ hasText: '기본 배치 · 이번 실행에만' })).toBeVisible()
   await sheet().getByRole('button', { name: '이 배치와 기대 저장', exact: true }).click()
   await expect(sheet().getByRole('status').filter({ hasText: /^저장한 배치$/ })).toBeVisible()

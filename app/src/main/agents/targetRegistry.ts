@@ -21,6 +21,7 @@ export interface AgentTargetAdapter<K extends AgentTarget['kind']> {
   wantsAgent(target: TargetOf<K>): boolean
   /** A decision made during the last run still waits for the agent. Never throws. */
   isStillAgentTurn(target: TargetOf<K>): boolean
+  afterRun?(target: TargetOf<K>, repoDir: string): Promise<void> | undefined
   collectTodoItems(gameId: string, gamePath: string, query: TodoQuery): TodoItem[]
 }
 

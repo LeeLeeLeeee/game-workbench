@@ -3,6 +3,9 @@ import type { AgentTarget } from '../../shared/agents'
 import { experimentShowsInTodo, type TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter } from '../agents/targetRegistry'
 import { item, messageOf, runReason, stopped, type QueuedOf, type RunOf } from '../todoItems'
+import { getGame, godotPathFor } from '../config'
+import { readSettings } from '../workbench'
+import { checkWiring } from './wiring'
 import { attemptRunLaunch, getExperiment, listExperiments } from './experiments'
 
 /** Only an experiment's latest attempt, as its own state is (experimentState): an older result was replaced by it. */
@@ -45,5 +48,13 @@ export const experimentTarget: AgentTargetAdapter<'experiment'> = {
   wantsAgent: () => true,
   // A decision on an attempt makes a new attempt (a new target), so a run never continues after one.
   isStillAgentTurn: () => false,
+  afterRun: (target, repo) => {
+    const game = getGame(target.gameId)
+    const view = getExperiment(game.path, repo, target.experiment)
+    if (view.experiment.kind !== 'wiring') return
+    const attempt = view.attempts.find((row) => row.record.id === target.attempt)
+    if (!attempt?.result?.scene || attempt.resultProblem || attempt.wiringCheck) return
+    return checkWiring({ ...game, godot: godotPathFor(game), view: readSettings(game.path).view }, repo, target.experiment, target.attempt).then(() => {})
+  },
   collectTodoItems: (gameId, gamePath, q) => experiments(gameId, gamePath, q.repo, q.runOf, q.queued)
 }
