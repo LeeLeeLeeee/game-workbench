@@ -192,6 +192,7 @@ export interface CharacterView {
   gamePalette?: { name: string | null; issue: string | null; swatches: string[] }
   motions: MotionView[]
   reactions?: CharacterReactions
+  reactionWarnings?: string[]
   badge: BadgeView
   /** The body of its part rig (06-parts/rig.json), which picks 애니메이션 만들기's fitting motion style; null without one. */
   body?: 'biped' | 'quadruped' | 'custom' | null

@@ -3,6 +3,7 @@ import type { RequestMotion } from '../assets/AssetsTab'
 import type { CharacterView, PlayAssetList } from '../../shared/types'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, combatPlacementProblems, combatSceneProblems, type CombatScene, type CombatSettings, type CombatRunResult } from '../../shared/combat'
 import { attackBoxes, skillEffectIds, withDelivery, type PlayBundle, type SkillFile } from '../../shared/playAssets'
+import { REACTION_LABELS, targetReactions, type ReactionKey } from '../../shared/play/types'
 import { errorText } from '../input'
 import { Button, ReviewLayout, ScreenHeader, Spinner, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import type { ExperimentStart, PlayLocation } from './EffectsLab'
@@ -71,10 +72,51 @@ function RunChecks({ gameId, report, passed }: { gameId: string; report: RunRepo
     <Button variant="text" onClick={() => void window.wb.revealInFinder(gameId, report.dir)}>검사 파일 보기</Button></div>
 }
 
-function targetReactions(target: CharacterView | undefined): CombatScene['reactions'] {
-  const hurt = target?.motions.some((motion) => motion.name === 'hurt') ? 'hurt' : null
-  const die = target?.motions.some((motion) => motion.name === 'die') ? 'die' : null
-  return { light: hurt, heavy: hurt, down: hurt, death: die }
+export function ReactionFields({ gameId, target, reactions, reaction, onChange, onSaved, onRequestMotion }: {
+  gameId: string; target: CharacterView | null; reaction: Exclude<ReactionKey, 'death'>
+  reactions: CombatScene['reactions']; onChange: (value: CombatScene['reactions']) => void
+  onSaved: (name: string, value: CombatScene['reactions']) => void; onRequestMotion: RequestMotion
+}) {
+  const [saving, setSaving] = useState(false)
+  const [problem, setProblem] = useState('')
+  const defaults = { ...DEFAULT_SCENE.reactions, ...target?.reactions }
+  const changed = Object.keys(REACTION_LABELS).some((key) => defaults[key as ReactionKey] !== reactions[key as ReactionKey])
+  const save = async (): Promise<void> => {
+    if (!target || !changed || saving) return
+    setSaving(true)
+    setProblem('')
+    try {
+      const result = await window.wb.saveReactions(gameId, target.name, reactions)
+      if (!result.ok) throw new Error(result.message)
+      onSaved(target.name, reactions)
+    } catch (error) {
+      setProblem(errorText(error))
+    } finally {
+      setSaving(false)
+    }
+  }
+  return <>
+    {([reaction, 'death'] as const).map((key) => {
+      const death = key === 'death'
+      const linked = reactions[key]
+      const requestName = death ? 'die' : 'hurt'
+      const canRequest = target && !linked && !target.motions.some((motion) => motion.name === requestName)
+      return <div key={key}>
+        <label>{REACTION_LABELS[key]}<select className="input" aria-label={death ? '사망 동작' : '피격 동작'} value={linked ?? ''}
+          disabled={saving} onChange={(event) => onChange({ ...reactions, [key]: event.target.value || null })}>
+          <option value="">미연결 · 원래 그림 유지</option>
+          {target?.motions.map((motion) => <option key={motion.name} value={motion.name}>{motion.name}</option>)}
+        </select></label>
+        <div className="combat-reaction-request">{canRequest && <Button variant="text" onClick={() => onRequestMotion(target.name, requestName)}>이 캐릭터에 {death ? '쓰러짐' : '피격'} 동작 요청</Button>}</div>
+      </div>
+    })}
+    {target?.reactionWarnings?.map((warning) => <p key={warning} className="caption fx-problem">{warning}</p>)}
+    {problem && <p className="caption fx-problem" role="alert">{problem}</p>}
+    <div className="combat-reaction-save">
+      <Button disabled={!target || !changed || saving} onClick={() => void save()}>이 캐릭터 기본으로 저장</Button>
+      <p className="caption" role="status">{target && !changed ? '저장한 값과 같음' : ''}</p>
+    </div>
+  </>
 }
 
 /**
@@ -137,7 +179,7 @@ export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment, onR
   const patchScene = (patch: Partial<CombatScene>): void => { playhead.seek(0); stale(); setScene((s) => ({ ...s, ...patch })) }
   const patchSkill = (patch: Partial<SkillFile>): void => { playhead.seek(0); stale(); setSkill((s) => s ? { ...s, ...patch } : null) }
   const chooseSkill = (id: string): void => { const s = plays.skills.find((row) => row.id === id)?.skill; if (s) { stale(); setSkill({ ...s, combat: s.combat ?? { ...DEFAULT_COMBAT } }); playhead.seek(0) } }
-  const chooseTarget = (name: string): void => { stale(); setTargetName(name) }
+  const chooseTarget = (name: string): void => { setTargetName(name); patchScene({ reactions: targetReactions(assets[name]) }) }
   // Godot에서 판정 검사 / 기록 검사, or (맵 전투) 직접 조작: the scene as it is when pressed.
   const godot = (play: boolean): void => {
     const run = kind
@@ -158,7 +200,8 @@ export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment, onR
     })()
   }
   const common: LabCommon = { gameId, frame, skill, bundle, plays, assets, target, targetName, setTargetName: chooseTarget, scene, patchScene, patchSkill, chooseSkill, sheets, playhead,
-    message, onPlayAsset, onRequestMotion, playLocation, run: runs[kind], godot,
+    message, onPlayAsset, onRequestMotion, playLocation,
+    onReactionsSaved: (name, reactions) => setAssets((current) => ({ ...current, [name]: { ...current[name], reactions, reactionWarnings: [] } })), run: runs[kind], godot,
     experiment: () => onExperiment({ name: `${skill.name} · 피격`, kind: 'staging', targetLabel: skill.name,
       staging: { bundle, conditions: { target: { name: targetName, motion: target?.motions.find((m) => m.name === 'idle')?.name ?? target?.motions[0]?.name ?? '', facesLeft: false }, attackerFacesLeft: false, scene: 'hit', seed: 42, combat: scene } }, importedFrom: null }),
     modes: <div className="view-tabs" role="group" aria-label="장면 종류">
@@ -174,6 +217,7 @@ interface LabCommon {
   patchScene: (patch: Partial<CombatScene>) => void; patchSkill: (patch: Partial<SkillFile>) => void; chooseSkill: (id: string) => void
   sheets: ReadonlyMap<string, string>; playhead: Playhead; message: string; onPlayAsset: (value: PlayLocation) => void; playLocation: PlayLocation | null
   onRequestMotion: RequestMotion
+  onReactionsSaved: (name: string, reactions: CombatScene['reactions']) => void
   experiment: () => void
   /** 한 번 맞히기 / 맵 전투, the 보기 줄's left. */
   modes: ReactNode
@@ -249,26 +293,15 @@ function OnceScreen(common: LabCommon) {
     scene: <div className="combat-panel">
       <label>스킬<select className="input" aria-label="판정 스킬" value={skill.id} onChange={(e) => common.chooseSkill(e.target.value)}>{plays.skills.filter((s) => s.skill).map((s) => <option key={s.id} value={s.id}>{s.skill?.name}</option>)}</select></label>
       <label>공격 방식<select className="input" value={selectedDelivery?.kind ?? ''} onChange={(e) => patchSkill(withDelivery(skill, e.target.value as Delivery['kind']))}><option value="" disabled>미정</option><option value="melee">근접</option><option value="dash">돌진</option><option value="projectile">투사체</option><option value="area">범위</option></select></label>
-      <label>피격자<select className="input" aria-label="판정 피격자" value={targetName} onChange={(e) => { common.setTargetName(e.target.value); patchScene({ reactions: targetReactions(assets[e.target.value]) }) }}>{characters.map((v) => <option key={v.name} value={v.name}>{v.displayName ?? v.name}</option>)}</select></label>
+      <label>피격자<select className="input" aria-label="판정 피격자" value={targetName} onChange={(e) => common.setTargetName(e.target.value)}>{characters.map((v) => <option key={v.name} value={v.name}>{v.displayName ?? v.name}</option>)}</select></label>
       <label>등록 맵<select className="input" aria-label="등록 맵" value={scene.map ?? ''} onChange={(e) => patchScene({ map: e.target.value || null })}><option value="">기본 통로</option>{Object.values(assets).filter((v) => v.kind === 'map').map((v) => <option key={v.name} value={v.name}>{v.displayName ?? v.name}</option>)}</select></label>
       <label>충돌 프롭<select className="input" aria-label="충돌 프롭" value={scene.prop ?? ''} onChange={(e) => patchScene({ prop: e.target.value || null })}><option value="">없음</option>{Object.values(assets).filter((v) => v.kind === 'prop').map((v) => <option key={v.name} value={v.name}>{v.displayName ?? v.name}</option>)}</select></label>
       <div className="combat-fields">{(['attackerX', 'targetX', 'wallX', 'propX'] as const).map((key, i) => (key !== 'propX' || scene.prop) && <NumberField key={key} label={['공격자 위치 (px)', '피격자 위치 (px)', '벽 위치 (px)', '프롭 위치 (px)'][i]} value={scene[key]} min={8} max={312} onChange={(n) => patchScene({ [key]: n })} />)}
       <NumberField label="피격자 HP" value={scene.targetHp} min={1} max={9999} onChange={(n) => patchScene({ targetHp: n })} /><NumberField label="밀림 저항 (%)" value={scene.resistance} max={100} onChange={(n) => patchScene({ resistance: n })} /></div>
       <h3>피격 영역 (px · 발밑 가운데 기준)</h3><div className="combat-fields">{(['x', 'y', 'width', 'height'] as const).map((key) => <NumberField key={key} label={`피격 영역 ${AXIS[key]}`} value={scene.hurtbox[key]} min={key === 'x' || key === 'y' ? -256 : 1} max={256} onChange={(n) => patchScene({ hurtbox: { ...scene.hurtbox, [key]: n } })} />)}</div>
       <h3>맞았을 때 재생할 동작</h3>
-      {([c.reaction, 'death'] as const).map((key) => {
-        const death = key === 'death'
-        const linked = scene.reactions[key]
-        const requestName = death ? 'die' : 'hurt'
-        const canRequest = target && !linked && !target.motions.some((motion) => motion.name === requestName)
-        return <div key={key}>
-          <label>{death ? '사망' : '피격'}<select className="input" aria-label={`${death ? '사망' : '피격'} 동작`} value={linked ?? ''} onChange={(e) => patchScene({ reactions: { ...scene.reactions, [key]: e.target.value || null } })}>
-            <option value="">미연결 · 원래 그림 유지</option>
-            {target?.motions.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
-          </select></label>
-          <div className="combat-reaction-request">{canRequest && <Button variant="text" onClick={() => common.onRequestMotion(target.name, requestName)}>이 캐릭터에 {death ? '쓰러짐' : '피격'} 동작 요청</Button>}</div>
-        </div>
-      })}
+      <ReactionFields key={targetName} gameId={gameId} target={target} reactions={scene.reactions} reaction={c.reaction}
+        onChange={(reactions) => patchScene({ reactions })} onSaved={common.onReactionsSaved} onRequestMotion={common.onRequestMotion} />
     </div>,
     motion: <div className="combat-panel"><CombatSettingsFields value={c} onChange={(combat) => patchSkill({ combat })} /></div>,
     hit: <div className="combat-panel">

@@ -63,6 +63,9 @@ test.beforeAll(async () => {
   const source = join(REPO, 'examples/sprite-lab/assets')
   for (const name of ['knight', 'slime_lava', 'draft_cave_arena', 'draft_cave_rock']) cpSync(join(source, 'characters', name), join(game, 'assets/characters', name), { recursive: true })
   for (const kind of ['effects', 'skills']) cpSync(join(source, kind), join(game, 'assets', kind), { recursive: true })
+  const target = join(game, 'assets/characters/slime_lava/asset.json')
+  const targetManifest = JSON.parse(readFileSync(target, 'utf8'))
+  writeFileSync(target, JSON.stringify({ ...targetManifest, reactions: { light: 'walk', death: 'attack' } }))
   const file = join(game, 'assets/skills/skill-1/skill.json')
   const skill = JSON.parse(readFileSync(file, 'utf8')) as PlayBundle['skill']
   writeFileSync(file, JSON.stringify(skillDefinition(withDelivery({ ...skill, name: '기사 돌진', activeStart: 1, activeEnd: 3, hitFrame: 2, hitbox: { x: 4, y: -30, width: 28, height: 28 } }, 'dash'))))
@@ -91,6 +94,11 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   // settings are the side panel's tabs 장면 · 이동과 피격 · 판정 · 피해·연출.
   const tab = (name: string): Promise<void> => lab.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name, exact: true }).click()
   await expect(lab.getByLabel('판정 스킬')).toHaveValue('skill-1')
+  await tab('장면')
+  await expect(lab.getByLabel('피격 동작', { exact: true })).toHaveValue('walk')
+  await expect(lab.getByLabel('사망 동작', { exact: true })).toHaveValue('attack')
+  await expect(lab.getByRole('button', { name: '이 캐릭터 기본으로 저장' })).toBeDisabled()
+  await expect(lab.getByText('저장한 값과 같음', { exact: true })).toBeVisible()
   const replay = lab.getByRole('region', { name: '스킬 판정 재생' })
   const readout = lab.locator('.combat-readout')
   await expect(readout).toContainText(/접촉 \d+ms/)
@@ -139,7 +147,12 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   await number(lab, '피격자 HP', 5)
   await seek(lab, 1200)
   await expect(readout).toContainText('사망 · 행동 불가')
+  await expect(readout).not.toContainText('피격 동작 미연결')
+  const deathMotion = lab.getByLabel('사망 동작', { exact: true })
+  await deathMotion.selectOption('')
+  await seek(lab, 1200)
   await expect(readout).toContainText('피격 동작 미연결')
+  await deathMotion.selectOption('attack')
   await number(lab, '피격자 HP', 30)
   // The Godot check is the 화면 머리's; its result is the 상태 줄's and the 무대 아래 칸's Godot 검사 tab. Switching to
   // 맵 전투 and back while it runs keeps it (V4a review P2).

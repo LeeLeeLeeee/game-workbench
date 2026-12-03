@@ -1,3 +1,4 @@
+import type { EffectProfile, LabDraft } from '../../shared/lab'
 /**
  * 연출 실험 model: an app-side preview of one attack between two registered sprites.
  * Pure (no DOM): time line with hit-stop, preview stage layout, seeded effects and saved lab state.
@@ -10,33 +11,7 @@ export type Slot = 'A' | 'B'
 export type Scene = 'hit' | 'miss'
 export type GroupId = 'hit' | 'fx' | 'screen' | 'sound'
 
-export interface EffectProfile {
-  /** Both actors' animation time stops at contact (ms). */
-  hitstop: number
-  /** Target slides away after the hit-stop (px). */
-  knockback: number
-  /** Target only, from contact (ms). */
-  flash: number
-  /** Sparks from the contact point after the hit-stop. */
-  particles: number
-  ring: boolean
-  /** Shock ring radius at the contact point (px). */
-  ringSize: number
-  trail: boolean
-  /** Attacker after-images while it moves in. */
-  trailCount: number
-  dust: boolean
-  /** Puffs at the target's feet after the hit-stop. */
-  dustCount: number
-  /** Whole stage, from contact (px). */
-  shake: number
-  shakeMs: number
-  /** White over the whole stage at contact (%). */
-  screenFlash: number
-  /** Synthesized hit sound relative to contact (ms). */
-  soundOffset: number
-  volume: number
-}
+export type { EffectProfile } from '../../shared/lab'
 
 type NumberKey = { [K in keyof EffectProfile]: EffectProfile[K] extends number ? K : never }[keyof EffectProfile]
 type ToggleKey = { [K in keyof EffectProfile]: EffectProfile[K] extends boolean ? K : never }[keyof EffectProfile]
@@ -111,33 +86,19 @@ export interface ActorPick {
   facesLeft: boolean
 }
 
-export interface SavedExperiment {
-  name: string
-  memo: string
-  pick: Slot
-  A: EffectProfile
-  B: EffectProfile
-  scene: Scene
-  attacker: ActorPick
-  target: ActorPick
-  hitFrame: number
-  seed: number
-  savedAt: string
-}
-
 export interface LabState {
   version: 1
   A: EffectProfile
   B: EffectProfile
-  saved: SavedExperiment[]
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-function parse(text: string | null): unknown {
+export function parseLabStorage(text: string | null): Record<string, unknown> | null {
   if (!text) return null
   try {
-    return JSON.parse(text)
+    const value: unknown = JSON.parse(text)
+    return isRecord(value) ? value : null
   } catch {
     return null
   }
@@ -161,13 +122,14 @@ function readActor(value: unknown): ActorPick | null {
   return { name: value.name, motion: value.motion, facesLeft: value.facesLeft === true }
 }
 
-function readSaved(value: unknown): SavedExperiment | null {
+function readSaved(value: unknown): LabDraft | null {
   if (!isRecord(value) || typeof value.name !== 'string' || !value.name.trim()) return null
   const attacker = readActor(value.attacker)
   const target = readActor(value.target)
   if (!attacker || !target) return null
   const whole = (n: unknown, fallback: number): number => typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.round(n)) : fallback
   return {
+    ...value,
     name: value.name.trim().slice(0, 40),
     memo: typeof value.memo === 'string' ? value.memo : '',
     pick: value.pick === 'A' ? 'A' : 'B',
@@ -186,13 +148,21 @@ function readSaved(value: unknown): SavedExperiment | null {
  * Lab state for a game. Without the new key, the old 5-value `wb-effects:<game>` profile becomes B
  * (A starts light) so earlier saved values are kept.
  */
-export function readLab(stored: string | null, legacy: string | null): LabState {
-  const value = parse(stored)
-  if (isRecord(value) && value.version === 1) {
-    const saved = Array.isArray(value.saved) ? value.saved.map(readSaved).filter((item): item is SavedExperiment => item !== null) : []
-    return { version: 1, A: readProfile(value.A, DEFAULT_A), B: readProfile(value.B, DEFAULT_B), saved }
-  }
-  return { version: 1, A: { ...DEFAULT_A }, B: readProfile(parse(legacy), DEFAULT_B), saved: [] }
+export function readLab(stored: string | null, legacy: string | null): LabState & { saved: LabDraft[] } {
+  const current = parseLabStorage(stored)
+  const old = parseLabStorage(legacy)
+  const value = current?.version === 1 ? current : old
+  const saved = [current, old].flatMap((record) => Array.isArray(record?.saved)
+    ? record.saved.map(readSaved).filter((item): item is LabDraft => item !== null) : [])
+  return { version: 1, A: readProfile(value?.A, DEFAULT_A), B: readProfile(value?.B ?? value, DEFAULT_B), saved }
+}
+
+export function readLegacySaved(saved: unknown[]): LabDraft[] {
+  return saved.map((raw) => {
+    const item = readSaved(raw)
+    if (!item) throw new Error('브라우저에 저장한 실험의 이름과 캐릭터를 확인하세요.')
+    return item
+  })
 }
 
 // ───────────────────────── Time line ─────────────────────────

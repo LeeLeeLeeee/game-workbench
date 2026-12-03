@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import type { AssetManifest, FrameIntent, KeyPoseLayout, SheetLayout } from '../../shared/types'
 import { ASSET_KINDS, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
+import { readReactions } from './reactions'
+import type { CharacterReactions } from '../../shared/contracts/assets'
 import type { FrameBox } from '../../shared/combat'
 
 export const UNKNOWN_LAYOUT: SheetLayout = { frameWidth: null, frameHeight: null, frameCount: null }
@@ -26,6 +28,8 @@ export function readAssetInfo(dir: string): { displayName?: string; kind?: Ready
 interface LayoutFile {
   motions: AssetManifest['motions']
   issue: string | null
+  reactions?: CharacterReactions
+  reactionWarnings: string[]
 }
 
 function positiveInt(value: unknown): value is number {
@@ -97,14 +101,14 @@ export function parseMotionLayout(name: string, value: unknown) {
 /** Missing metadata keeps the whole PNG visible; malformed metadata is reported, never guessed. */
 export function readAssetLayout(dir: string, bytes?: Buffer | null): LayoutFile {
   const file = join(dir, 'asset.json')
-  if (bytes === null || (bytes === undefined && !existsSync(file))) return { motions: {}, issue: null }
+  if (bytes === null || (bytes === undefined && !existsSync(file))) return { motions: {}, issue: null, reactionWarnings: [] }
   try {
     const raw: unknown = JSON.parse(bytes?.toString('utf8') ?? readFileSync(file, 'utf8'))
     if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.motions)) throw new Error('invalid manifest')
     const motions: AssetManifest['motions'] = Object.create(null)
     for (const [name, value] of Object.entries(raw.motions)) motions[name] = parseMotionLayout(name, value)
-    return { motions, issue: null }
+    return { motions, issue: null, ...readReactions(raw.reactions, motions) }
   } catch {
-    return { motions: {}, issue: '프레임 정보를 읽을 수 없어 PNG 전체를 한 장으로 표시합니다. asset.json의 크기·프레임 수·시간·반복 여부를 확인해 주세요.' }
+    return { motions: {}, reactionWarnings: [], issue: '프레임 정보를 읽을 수 없어 PNG 전체를 한 장으로 표시합니다. asset.json의 크기·프레임 수·시간·반복 여부를 확인해 주세요.' }
   }
 }

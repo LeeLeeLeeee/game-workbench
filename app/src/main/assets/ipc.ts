@@ -1,4 +1,6 @@
 import { getSound, importSound, saveSound } from './sounds'
+import { labDelete, labList, labSave } from '../gym/lab'
+import { saveReactions } from './reactions'
 import { saveHurtboxes } from './hurtboxes'
 import { bakeEffect, effectBakeStatus } from './effectBake'
 import type { AgentOrchestrator } from '../agents/orchestrator'
@@ -123,6 +125,10 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('saveEffect', (gameId, effect, useImported) => saveEffect(getGame(gameId).path, effect, useImported))
   handle('effectBakeStatus', (gameId, input) => effectBakeStatus(getGame(gameId).path, input))
   handle('bakeEffect', (gameId, input) => bakeEffect(getGame(gameId).path, input))
+  handle('labList', (gameId) => labList(getGame(gameId).path))
+  handle('labSave', (gameId, draft) => labSave(getGame(gameId).path, draft))
+  handle('labDelete', (gameId, id) => labDelete(getGame(gameId).path, id, (path) => shell.trashItem(path)))
+  handle('saveReactions', (gameId, character, reactions) => saveReactions(getGame(gameId).path, character, reactions))
   handle('saveHurtboxes', (gameId, character, motion, hurtboxes) => saveHurtboxes(getGame(gameId).path, character, motion, hurtboxes))
   handle('importEffectSheet', async (gameId, id) => {
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]

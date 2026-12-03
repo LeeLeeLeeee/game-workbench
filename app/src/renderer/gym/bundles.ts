@@ -20,8 +20,11 @@ const ref = (effect: string, at: SkillEffect['at'], when: SkillEffect['when'], a
  * The free lab's fixed effects as a bundle (so an experiment can start from them): ring/sparks at the contact, dust at
  * the target's feet, the trail on the attacker. These are snapshot definitions, not effect assets.
  */
-export function freeBundle(profile: EffectProfile, character: string, motion: string, frameCount: number, hitFrame: number, name: string, trial?: EffectFile): PlayBundle {
-  if (trial) return { skill: trialSkill(trial, character, motion, frameCount, hitFrame, profileToStaging(profile)), effects: [trial] }
+export function freeBundle(profile: EffectProfile, character: string, motion: string, frameCount: number, hitFrame: number, name: string, trial: SkillEffect[] | EffectFile = [], assets: ReadonlyMap<string, EffectFile> = new Map()): PlayBundle {
+  if (!Array.isArray(trial)) {
+    return { skill: trialSkill([trialEffectRef(trial, hitFrame)], character, motion, frameCount, hitFrame, profileToStaging(profile), name), effects: [trial] }
+  }
+  if (trial.length) return bundleOf(trialSkill(trial, character, motion, frameCount, hitFrame, profileToStaging(profile), name), assets)
   const effects: EffectFile[] = []
   const refs: SkillEffect[] = []
   const add = (effect: EffectFile, item: SkillEffect): void => { effects.push(effect); refs.push(item) }
@@ -39,9 +42,12 @@ export function skillBundle(skill: SkillFile, effects: ReadonlyMap<string, Effec
   return bundleOf(skill, effects)
 }
 
-/** A one-effect trial on the current attacker: the effect at its natural place and moment. */
-export function trialSkill(effect: EffectFile, character: string, motion: string, frameCount: number, hitFrame: number, staging: SkillStaging): SkillFile {
+/** A trial opened from an effect uses that effect's default placement. */
+export function trialEffectRef(effect: EffectFile, hitFrame: number): SkillEffect {
   const trail = effect.style === 'trail'
-  return { ...newSkill('effect-trial', `${effect.name} 시험`.slice(0, 40), character, motion, frameCount, hitFrame), staging,
-    effects: [ref(effect.id, trail ? 'start' : 'hit', trail ? 'always' : 'hit', defaultAttach(effect.style))] }
+  return { ...ref(effect.id, trail ? 'start' : 'hit', trail ? 'always' : 'hit', defaultAttach(effect.style)), frame: hitFrame }
+}
+
+export function trialSkill(refs: SkillEffect[], character: string, motion: string, frameCount: number, hitFrame: number, staging: SkillStaging, name = '이펙트 시험'): SkillFile {
+  return { ...newSkill('effect-trial', name.slice(0, 40), character, motion, frameCount, hitFrame), staging, effects: refs }
 }

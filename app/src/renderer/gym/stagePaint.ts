@@ -19,6 +19,7 @@ export interface Live {
   bitmaps: ReadonlyMap<string, ImageBitmap>
   attacker: ActorSprite
   target: ActorSprite
+  reaction?: { sprite: ActorSprite; durations: number[]; hold: boolean; hurtboxes?: FrameBox[] }
   sparks: string[]
   reduced: boolean
   scale: number
@@ -47,6 +48,20 @@ export function activeWindows(windows: PlayWindow[], t: number): PlayWindow[] {
 export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number): void {
   const { tl, layout: lay, scene: sc, seed: sd } = current.input
   const frame = sceneAt(current.input, t)
+  const age = t - tl.hitAt - tl.hitstop
+  const reaction = current.reaction
+  const reacting = tl.contact && reaction && age >= 0 &&
+    (reaction.hold || age < reaction.durations.reduce((total, ms) => total + ms, 0)) ? reaction : undefined
+  const target = reacting?.sprite ?? current.target
+  const targetPose = reacting ? {
+    ...lay.target, width: target.frameWidth, height: target.frameHeight,
+    y: lay.target.y + lay.target.height - target.frameHeight
+  } : lay.target
+  const targetFrame = reacting ? {
+    ...frame.target, x: frame.target.x + Math.round((lay.target.width - target.frameWidth) / 2),
+    frame: frameAtBase(reacting.durations, age)
+  } : frame.target
+  const hurtboxes = reacting ? reacting.hurtboxes : current.hurtboxes
   const base = baseAt(tl, t)
   const active = activeWindows(current.windows, t)
   const pointAt = (attach: EffectAttach, time: number): { x: number; y: number } => {
@@ -88,7 +103,7 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
   }
   const v1Trail = (w: PlayWindow): boolean => w.effect.version === 1 && w.effect.style === 'trail'
   drawStage(ctx, current.scale * (window.devicePixelRatio || 1), {
-    layout: lay, attacker: current.attacker, target: current.target, frame, sparks: current.sparks, reduced: current.reduced, top: current.radiusView === 'top',
+    layout: { ...lay, target: targetPose }, attacker: current.attacker, target, frame: { ...frame, target: targetFrame }, sparks: current.sparks, reduced: current.reduced, top: current.radiusView === 'top',
     under: (c) => {
       for (const w of active) if (!v1Trail(w)) layered(c, w, 'behind')
       for (const w of active) {
@@ -133,10 +148,10 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
           outline(left, lay.floor + b.box.y, b.box.width, b.box.height, '#ffffff', `공격 ${b.group} · 상자 ${index + 1}`, false)
         })
         const tFoot = frame.target.x + lay.target.width / 2
-        const hurt = current.hurtboxes ? current.hurtboxes.filter((b) => frame.target.frame >= b.from && frame.target.frame <= b.to).map((b) => b.box) : [defaultHurtbox(current.radiusView)]
+        const hurt = hurtboxes ? hurtboxes.filter((b) => targetFrame.frame >= b.from && targetFrame.frame <= b.to).map((b) => b.box) : [defaultHurtbox(current.radiusView)]
         for (const b of hurt) {
           const turned = facingBack(b, tFoot, current.radiusView)
-          outline(turned.x, lay.floor + turned.y, b.width, b.height, '#d4d4d5', current.hurtboxes ? '몸' : '몸 · 기본값', true)
+          outline(turned.x, lay.floor + turned.y, b.width, b.height, '#d4d4d5', hurtboxes ? '몸' : '몸 · 기본값', true)
         }
         let ground: { x: number; y: number } | null = null
         for (const key of skill.anchors?.ground ?? []) if (key.frame <= f) ground = key

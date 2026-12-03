@@ -163,28 +163,48 @@ export function SkillEffectFields({ draft, set, plays, effects, aMotion, frameCo
   /** A timeline lane asked for one of these placements: it opens and takes the focus. */
   focus?: FocusTarget | null
 }) {
+  return <EffectList refs={draft.effects} onChange={(refs) => set({ effects: refs })} hitFrame={draft.hitFrame}
+    plays={plays} effects={effects} aMotion={aMotion} frameCount={frameCount} onOpenEffect={onOpenEffect} focus={focus} />
+}
+
+interface EffectListProps {
+  refs: SkillEffect[]
+  onChange: (refs: SkillEffect[]) => void
+  hitFrame: number
+  plays: PlayAssetList
+  effects: ReadonlyMap<string, EffectFile>
+  aMotion: MotionView | null
+  frameCount: number | null
+  onOpenEffect: (id: string) => void
+}
+
+export function EffectListFields(props: EffectListProps) {
+  return <EffectList {...props} />
+}
+
+function EffectList({ refs, onChange, hitFrame, plays, effects, aMotion, frameCount, onOpenEffect, focus }: EffectListProps & { focus?: FocusTarget | null }) {
   const [picked, setPicked] = useState(0)
   const heads = useRef(new Map<number, HTMLButtonElement>())
   const asked = focus?.field.kind === 'effect' ? focus.field.index : null
   useEffect(() => { if (asked !== null) setPicked(asked) }, [focus?.nonce])
   useFocusTarget(focus, (field) => field.kind === 'effect', () => asked === null ? null : heads.current.get(asked))
   const [adding, setAdding] = useState('')
-  const setItem = (index: number, patch: Partial<SkillEffect>): void => set({ effects: draft.effects.map((item, i) => i === index ? { ...item, ...patch } : item) })
+  const setItem = (index: number, patch: Partial<SkillEffect>): void => onChange(refs.map((item, i) => i === index ? { ...item, ...patch } : item))
   const options = (count: number | null) => frameOptions(count, aMotion)
   return <>
         <section className="fx-panel" aria-label="이펙트 참조">
           <div className="fx-panel-head"><h2 className="h-card">이펙트 추가 및 편집</h2></div>
           <div className="pa-row"><select className="input" aria-label="추가할 이펙트" value={adding} onChange={(event) => setAdding(event.target.value)}>
             <option value="">이펙트 고르기</option>{plays.effects.filter((item) => item.effect).map((item) => <option key={item.id} value={item.id}>{item.effect?.name} · {item.effect ? STYLE_LABEL[item.effect.style] : ''}</option>)}</select>
-            <Button disabled={!adding} onClick={() => {
+            <Button disabled={!adding || refs.length >= 16} onClick={() => {
               const effect = effects.get(adding)
               if (!effect) return
               const trail = effect.style === 'trail'
-              set({ effects: [...draft.effects, { effect: adding, at: trail ? 'start' : 'hit', frame: draft.hitFrame, when: trail ? 'always' : 'hit', attach: defaultAttach(effect.style), offsetX: 0, offsetY: 0, scale: 1, flip: false }] })
-              setPicked(draft.effects.length)
+              onChange([...refs, { effect: adding, at: trail ? 'start' : 'hit', frame: hitFrame, when: trail ? 'always' : 'hit', attach: defaultAttach(effect.style), offsetX: 0, offsetY: 0, scale: 1, flip: false }])
+              setPicked(refs.length)
               setAdding('')
             }}>이펙트 붙이기</Button></div>
-          <ol className="pa-refs">{draft.effects.map((item, index) => {
+          <ol className="pa-refs">{refs.map((item, index) => {
             const effect = effects.get(item.effect)
             const open = picked === index
             return <li key={index} className={`pa-ref${open ? ' open' : ''}`}>
@@ -214,7 +234,7 @@ export function SkillEffectFields({ draft, set, plays, effects, aMotion, frameCo
                   {effect && effectLayers(effect).some((layer) => layer.style === 'sheet') && <label className="fx-check pa-flip"><input type="checkbox" checked={item.flip} onChange={(event) => setItem(index, { flip: event.target.checked })} />왼쪽을 볼 때 뒤집기</label>}
                 </div>
                 <div className="pa-row">{effect && <Button variant="text" onClick={() => onOpenEffect(item.effect)}>이펙트 원본 편집</Button>}
-                  <Button variant="text" onClick={() => { set({ effects: draft.effects.filter((_, i) => i !== index) }); setPicked(-1) }}>이펙트 빼기</Button></div>
+                  <Button variant="text" onClick={() => { onChange(refs.filter((_, i) => i !== index)); setPicked(-1) }}>이펙트 빼기</Button></div>
               </div>}
             </li>
           })}</ol>
