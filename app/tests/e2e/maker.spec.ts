@@ -2536,6 +2536,7 @@ test('아이템 마무리: one icon with view switches fits the window; grip edi
   await expect(stageList().getByRole('button')).toHaveCount(4)
   await expect(finish).toContainText('내 차례')
   await finish.click()
+  await expect(page.locator('.mk-result > .mk-finish-note')).toHaveText('아이콘 크기와 잡는 점을 정했습니다. 손에 쥘 점이 맞는지 보세요.')
   const output = page.getByRole('region', { name: '아이템 마무리' })
   await expect(output.locator('svg')).toHaveCount(1)
   for (const bg of ['밝은', '어두운']) for (const scale of [1, 2, 4]) {
@@ -2630,6 +2631,7 @@ test('아이템: a non-held icon has only a required reason and no grip controls
   writeFileSync(join(dir, 'item.json'), JSON.stringify({ size: 24, grip: [8, 18] }))
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   await openMade('potion')
+  await expect(page.locator('.mk-result > .mk-finish-note')).toHaveText('아이콘 크기를 정했습니다. 이 크기에서 물건이 잘 보이는지 보세요.')
   const output = page.getByRole('region', { name: '아이템 마무리' })
   await expectCompactReview(output.locator('svg'), '확정하고 게임에 넣기')
   await expect(output.locator('circle')).toHaveCount(0)
@@ -2778,6 +2780,7 @@ test('프롭 마무리: review placement, then request light from the finished p
   await expect(stageList().getByRole('button')).toHaveCount(4)
   await expect(finish).toContainText('내 차례')
   await finish.click()
+  await expect(page.locator('.mk-result > .mk-finish-note')).toHaveText('바닥 기준점과 부딪히는 영역을 정했습니다. 놓일 자리와 영역이 맞는지 보세요.')
   const output = page.getByRole('region', { name: '프롭 마무리', exact: true })
   const picture = output.getByLabel('타일 격자 위 프롭', { exact: true })
   await expectPropHandlesFit(output, 6)

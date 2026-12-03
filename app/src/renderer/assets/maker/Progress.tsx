@@ -7,7 +7,7 @@ import { AUTO_RUN_LIMIT, autoRunNotice, makerAgentLiveness, runProgressed, runSi
 import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages, type RegistrationFileChoices, type RegistrationSearchAction, type RegistrationSearchResult } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
-import { currentStage, failureRedoStep, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
+import { currentStage, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
 import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage } from '../../../shared/maker/map'
 import { PROP_LIGHT_FIX_LABEL, stepById, type StepId } from '../../../shared/maker/steps'
@@ -946,6 +946,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       <h2 id="mk-result-title" className="sr-only">{stage.label}</h2>
       {stage.id === active.id && stage.state === 'running' && <WorkingStageNote task={step.id === '04-touch'
         ? '에이전트가 픽셀 그림을 손질하는 중입니다.' : `에이전트가 ‘${stage.label}’ 단계에서 작업 중입니다.`} />}
+      {stage.id === 'finish' && stage.state === 'review' && (view.spec.kind === 'item' || view.spec.kind === 'prop') &&
+        <p className="caption mk-finish-note">{finishReviewNote(view.spec.kind, view.spec.kind === 'item' && view.spec.item.held)}</p>}
       <div className="mk-picture" data-working={working && !earlierConversion ? true : undefined}>
         {working && !earlierConversion ? (working.picture && image(working.picture.file, working.picture.caption, 640)) : <>
         {wallOutline && stage.id === active.id && <details className="mk-wall-outline" open>

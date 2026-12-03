@@ -1375,6 +1375,8 @@
   gap: 10px;
 }
 
+.mk-finish-note { margin: 0; }
+
 .light-views.mk-view-switch {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
