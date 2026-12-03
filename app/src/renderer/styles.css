@@ -69,6 +69,24 @@ body {
   line-height: 1.5;
 }
 
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-pill);
+  background: #626262;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #757575;
+}
+
 button,
 input,
 textarea,
