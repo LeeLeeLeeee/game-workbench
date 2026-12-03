@@ -1,6 +1,6 @@
 // 다시 요청: why the step should be done again (and, where the step takes fixes, the fix itself), from that step on.
 import type { ReactNode, RefObject } from 'react'
-import { canRetryTouch, TOUCH_RETRY_LABEL, type JobStep } from '../../../../shared/maker/job'
+import { canRetryTouch, type JobStep } from '../../../../shared/maker/job'
 import type { ReadyAssetKind } from '../../../../shared/maker/kinds'
 import { requestStepLabel, type MakerStage } from '../../../../shared/maker/stages'
 import { stepById } from '../../../../shared/maker/steps'
@@ -40,7 +40,7 @@ export function RedoRequest({ id, kind, steps, withFix, hasFix, fixLabel, dropsT
   const later = from?.stages.slice(index + 1).map((stage) => stage.label).join(', ')
   const changesBase = kind === 'character' && (chosen?.id === 'design' || chosen?.id === 'pixel')
   const retryTouch = canRetryTouch(steps.redo)
-  const note = retryTouch ? 'Aseprite에서 손질한 내용과 패치를 그대로 사용합니다.' : from && chosen ? <>
+  const note = retryTouch ? '같은 손질 파일로 다시 시도하면 같은 이유로 멈출 수 있습니다.' : from && chosen ? <>
     {chosen.label}부터 다시 합니다. {later && `뒤 단계인 ${later}도 다시 확인합니다. `}
     {from.registered && (changesBase ? '기준 그림이 바뀌면 등록한 동작과 맞지 않아 게임에 다시 넣을 수 없습니다. 게임에는 지난 그림과 동작이 남습니다.' : '다시 확정해 넣을 때까지 게임에는 지난 에셋이 남습니다.')}
   </> : <>
@@ -60,14 +60,14 @@ export function RedoRequest({ id, kind, steps, withFix, hasFix, fixLabel, dropsT
         {steps.shown.id !== '04-touch' && <p className="caption">{TOUCH_MARK_HELP}</p>}
       </>}
       {beforeReason}
-      <label htmlFor={id} className="side-panel-title">{(withFix || retryTouch) ? '고칠 점 (선택)' : '고칠 점'}</label>
+      <label htmlFor={id} className="side-panel-title">{withFix ? '고칠 점 (선택)' : '고칠 점'}</label>
       <textarea id={id} ref={reason.input} className="input" rows={3} placeholder={kind === 'wall' ? '예. 뒤 모서리 윗면을 옆 조각과 같은 밝기로' : '예. 칼날을 조금 더 길게'} value={reason.value} onChange={(e) => reason.set(e.target.value)} />
       {afterReason}
       <span id={`${id}-note`} className="caption">{note}{dropsTouch && ' 손질한 내용은 새 그림에 들어가지 않습니다. 이전 시도에 보관됩니다.'}
         {steps.redo.id === '06-parts' && ' 다른 부위도 다시 자르므로 지난 손질이 새 결과에서 빠질 수 있습니다. 지난 손질은 이전 시도에 보관됩니다.'}</span>
       <div className="review-redo-actions">
         {withFix && <Button disabled={frozen || !hasFix} onClick={onFix}>{fixLabel ?? stepById(steps.shown.id, kind).fixLabel ?? '이대로 다시 요청'}</Button>}
-        <Button keycapAfter="R" aria-describedby={`${id}-note`} disabled={frozen || requestBlocked || (!retryTouch && !hasReason && reason.value.trim() === '')} onClick={onRedo}>{retryTouch ? TOUCH_RETRY_LABEL : withFix ? '이유만 적고 다시 요청' : '다시 요청'}</Button>
+        <Button keycapAfter={retryTouch ? undefined : "R"} aria-describedby={`${id}-note`} disabled={frozen || requestBlocked || (!hasReason && reason.value.trim() === '')} onClick={onRedo}>{retryTouch ? '픽셀 그림 처음부터 다시 요청' : withFix ? '이유만 적고 다시 요청' : '다시 요청'}</Button>
       </div>
     </section>
   )

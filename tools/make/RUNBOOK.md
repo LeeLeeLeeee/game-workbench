@@ -58,7 +58,7 @@ python3 tools/make/aseprite_io.py check D
 
 모든 단계: 먼저 `python3 tools/make/status.py start D <step>`, 결과 파일을 다 쓴 뒤 마지막에 `python3 tools/make/status.py finish D <step> <state> ...`(원자적 쓰기, 결과 파일이 없으면 거절). start/finish를 도구가 직접 하는 단계는 단계 지침에 적혀 있습니다. 단계 지침의 `start …`, `finish …`는 이 두 명령을 줄인 것이고, `--output`·`--candidate`·`--diagnosis` 경로는 `D` 기준입니다.
 
-**실패로 끝낼 때:** `finish D <step> failed --message "<사용자에게 할 말>" [--cause design|size|tool] [--diagnosis <단계>/diagnosis.md]`. 원인은 `design`(그림 자체: 빈 그림, 불투명 배경, 격자 없음, 틀린 비율·시점), `size`(그림은 맞지만 캔버스·키 기준과 맞지 않음), `tool`(도구·Aseprite·배치 규칙의 문제)입니다. 앱은 `design`이면 디자인, `size`·`tool`이면 픽셀 그림을 다시 요청할 단계로 보여 주며, 원인이 없으면 디자인으로 봅니다. 진단 파일은 사용자가 앱에서 읽으므로 한국어로 결과·원인·판단·사용자가 할 수 있는 것을 짧게 씁니다.
+**실패로 끝낼 때:** `finish D <step> failed --message "<사용자에게 할 말>" [--cause design|size|tool] [--diagnosis <단계>/diagnosis.md]`. 원인은 `design`(그림 자체: 빈 그림, 불투명 배경, 격자 없음, 틀린 비율·시점), `size`(그림은 맞지만 캔버스·키 기준과 맞지 않음), `tool`(도구·Aseprite·배치 규칙의 문제)입니다. 앱은 `design`이면 디자인, `size`·`tool`이면 픽셀 그림을 다시 요청할 단계로 보여 주며, 원인이 없으면 디자인으로 봅니다. 진단 파일은 사용자가 앱에서 읽으므로 한국어로 결과·원인·판단·사용자가 할 수 있는 것을 짧게 씁니다. `--message`와 진단 파일에는 앱에서 할 수 있는 일만 권합니다(고칠 점을 적어 다시 요청, 이유를 적어 그대로 확정할 수 있을 때 확정, 지우기). 도구나 검사 기준을 바꿔야 하면 “도구를 고쳐야 합니다”라고 씁니다.
 
 **heartbeat:** 앱의 “실행”으로 시작한 에이전트는 앱이 살아 있는지 직접 알므로 필요 없습니다. 복사한 명령으로 터미널·대화에서 실행할 때만 긴 생성·손질·검토 중 5–10분마다 `python3 tools/make/status.py heartbeat D`를 부릅니다(상태 시각만 갱신. 작업 중 `prepare`로 대신하지 않습니다). 이때 앱은 20분 넘게 갱신이 없으면 멈춘 것 같다고 보여 주므로, 이어서 실행하기 전에 기존 에이전트가 아직 작업 중인지 확인합니다.
 

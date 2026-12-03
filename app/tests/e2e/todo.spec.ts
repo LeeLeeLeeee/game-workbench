@@ -615,6 +615,25 @@ test('retries an Aseprite tool failure with the current touch files from Todo', 
   expect(readFileSync(join(touch, 'base.aseprite'))).toEqual(edited)
 })
 
+test('can restart the pixel work after a tool failure in touch', async () => {
+  const char = 'touch_restart_item'
+  await makeItem(char)
+  writeFileSync(join(dir(char), 'status.json'), status(char, '04-touch', 'failed', '2026-12-01T00:00:00Z', {
+    cause: 'tool', message: 'Aseprite에서 내보내기에 실패했습니다.'
+  }))
+  await group('멈춘 것').getByRole('button', { name: /touch_restart_item/ }).click()
+  await opened()
+  const redo = page.getByRole('region', { name: '다시 요청', exact: true })
+  const restart = redo.getByRole('button', { name: '픽셀 그림 처음부터 다시 요청', exact: true })
+  await expect(restart).toBeVisible({ timeout: 3000 })
+  await expect(restart).toBeDisabled()
+  await expect(redo).toContainText('같은 손질 파일로 다시 시도하면 같은 이유로 멈출 수 있습니다')
+  await redo.getByRole('textbox').fill('팔레트부터 다시 맞춰 주세요.')
+  await restart.click()
+  await expect.poll(() => decisions(char)).toMatchObject([{ step: '02-pixel', kind: 'redo', reason: '팔레트부터 다시 맞춰 주세요.' }])
+  expect(decisions(char).at(-1)).not.toHaveProperty('resumeTouch')
+})
+
 test('opens the same deletion menu by keyboard and right click, then focuses the next visible row', async () => {
   const first = 'delete_first'
   const next = 'delete_next'
