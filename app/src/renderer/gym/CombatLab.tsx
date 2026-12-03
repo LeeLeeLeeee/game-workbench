@@ -257,7 +257,10 @@ function labFrame({ common, arena, problems, problemAction, passedWord, extraMor
   ]
   const head = <ScreenHeader back={{ label: '스킬·이펙트', onClick: frame.onList }} title="스킬·피격 실험"
     meta={<>스킬 {skill.name} <span aria-hidden="true">→</span> 피격자 {target?.displayName ?? common.targetName}{common.item && <> · {common.assets[skill.character]?.displayName ?? skill.character} · 들고 있는 무기: {common.item.name}</>}</>} status={status} more={more}
-    actions={<Button disabled={busy || !target || problems.length > 0} icon={busy ? <Spinner /> : undefined} onClick={check}>{busy ? 'Godot 실행 중…' : arena ? 'Godot에서 기록 검사' : 'Godot에서 판정 검사'}</Button>}
+    actions={<div className="combat-check-action">
+      <Button disabled={busy || !target || problems.length > 0} icon={busy ? <Spinner /> : undefined} onClick={check}>{busy ? 'Godot 실행 중…' : arena ? 'Godot에서 기록 검사' : 'Godot에서 판정 검사'}</Button>
+      <span className="caption">검사는 맨손 기준입니다</span>
+    </div>}
     primary={<Button variant="primary" disabled={problems.length > 0 || !target} onClick={common.experiment}>실험으로 남기기</Button>} />
   const underStrip = (events: ReactNode): ReactNode => <section className="sk-under" aria-label="무대 아래">
     <div className="sk-under-bar"><TabBar tabs={[{ id: 'events', label: arena ? '상태' : '사건' }, { id: 'godot', label: 'Godot 검사' }] as const} tab={under.tab} onTab={under.onTab} label="무대 아래 탭" /></div>
