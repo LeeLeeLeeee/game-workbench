@@ -30,6 +30,9 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
       {/* Picked (the agent has not taken it up yet): no pick buttons, only 고름 on the chosen one. */}
       {pickStep.candidates.map((file, i) => {
         const preview = view.previews[file] ?? null
+        const number = i + 1
+        const particle = [0, 3, 6].includes(number % 10) ? '으로' : '로'
+        const proceed = `후보 ${number}${particle} ${repick.on ? '다시 ' : ''}진행`
         return <div key={file} className="mk-candidate">
           {image(file, `후보 ${i + 1}`, 640, false, undefined, pickStep.state === 'failed', roomDoodle)}
           <CandidateNote preview={preview} oneLine kind={view.job.kind} />
@@ -41,8 +44,8 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
           {pickStep.state !== 'failed' && (pickStep.waiting?.kind === 'pick'
             ? pickStep.waiting.choice === file && <Badge text="고름" tier="done" />
             // A candidate is picked with one click or its number; the white button is the screen's own (Rules.dc.html).
-            : <Button keycapAfter={String(i + 1)} aria-label={`후보 ${i + 1}로 ${repick.on ? '다시 ' : ''}진행 (${i + 1})`} disabled={frozen || !pickStep.canPick} onClick={() => onPick(file)}>
-              후보 {i + 1}로 {repick.on ? '다시 ' : ''}진행</Button>)}
+            : <Button keycapAfter={String(number)} aria-label={`${proceed} (${number})`} disabled={frozen || !pickStep.canPick} onClick={() => onPick(file)}>
+              {proceed}</Button>)}
           {onMarkup && <Button aria-label={`후보 ${i + 1} 고칠 곳 표시`} onClick={() => onMarkup(file)}>고칠 곳 표시</Button>}
           {onCompareMarkup && <Button aria-label={`후보 ${i + 1} 결과 위에 표시`} onClick={() => onCompareMarkup(file)}>결과 위에 표시</Button>}
           {repick.on && pickStep.waiting === null && file === repick.lastChoice && <span className="caption">지난번에 고른 후보</span>}

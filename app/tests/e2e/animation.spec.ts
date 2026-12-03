@@ -306,7 +306,7 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
       writeHumanCheck(dir, [[3, 4], [4, 5], [5, 6]])
       const result = join(dir, 'result.json')
       const existing = JSON.parse(readFileSync(result, 'utf8')) as Record<string, unknown>
-      writeFileSync(result, JSON.stringify({ ...existing, warnings: [
+      writeFileSync(result, JSON.stringify({ ...existing, open: ['3번: 외곽선 기준 위치 2곳 — 칸(x,y): (41,46), (52,55)'], warnings: [
         { frame: 3, text: '왼발이 뜹니다.' }, { frame: 3, text: '손이 바뀝니다.' }, { frame: 6, text: '칼끝이 움직입니다.' },
         { frame: 16, text: '마지막 자세를 확인하세요.' }
       ] }))
@@ -434,20 +434,42 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   const workspace = page.getByRole('main', { name: '결정' })
   const strip = workspace.getByRole('group', { name: '제작 프레임' })
   const side = page.getByRole('complementary', { name: '옆 패널' })
+  const remaining = side.getByRole('region', { name: '남은 문제' })
+  await expect(remaining.getByText('3번: 외곽선 기준 위치 2곳', { exact: true })).toBeVisible()
+  const coordinates = remaining.getByText('칸(x,y): (41,46), (52,55)', { exact: true })
+  await expect(coordinates).toBeHidden()
+  await remaining.getByText('좌표 보기', { exact: true }).click()
+  await expect(coordinates).toBeVisible()
+  await remaining.getByText('좌표 보기', { exact: true }).click()
   const third = strip.getByRole('button', { name: '제작 프레임 3', exact: true })
   const sixth = strip.getByRole('button', { name: '제작 프레임 6', exact: true })
   const editThird = strip.getByRole('checkbox', { name: '3번 프레임 수정', exact: true })
   const editSixth = strip.getByRole('checkbox', { name: '6번 프레임 수정', exact: true })
   const stage = workspace.getByLabel('만든 동작 미리보기')
   const redo = side.getByRole('region', { name: '다시 요청' })
+  const reason = redo.getByLabel('고칠 점', { exact: true })
+  const redoToggle = redo.getByText('고칠 점 적기', { exact: true })
+  const body = side.locator('.side-panel-body:visible')
+  const footer = side.locator('.side-panel-foot')
   const layout = async () => Promise.all([
     stage.boundingBox(),
     workspace.getByLabel('이전 프레임 겹쳐 보기').boundingBox(),
-    redo.evaluate((el) => {
-      const rect = el.getBoundingClientRect()
-      return [rect.height, el.querySelector('.review-redo-actions')!.getBoundingClientRect().top - rect.top]
-    })
+    body.boundingBox(),
+    footer.boundingBox()
   ])
+  await expect(reason).toBeHidden()
+  await expect(checked).toBeVisible()
+  await expect(footer.getByRole('button', { name: '다시 요청', exact: true })).toBeDisabled()
+  await redoToggle.scrollIntoViewIfNeeded()
+  const beforeFold = await layout()
+  const aboveFold = await remaining.boundingBox()
+  const toggleBox = await redoToggle.boundingBox()
+  await redoToggle.click()
+  await expect(reason).toBeVisible()
+  expect(await layout()).toEqual(beforeFold)
+  expect(await remaining.boundingBox()).toEqual(aboveFold)
+  expect(await redoToggle.boundingBox()).toMatchObject({ y: toggleBox!.y })
+  expect((await reason.boundingBox())!.y).toBeGreaterThan(toggleBox!.y)
   await third.click()
   await expect(third).toContainText('고름')
   await expect(third).toHaveAccessibleDescription('경고 2개')
@@ -507,11 +529,12 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   }
 
   // R with an empty reason focuses 고칠 점; after adding preview timing, it saves the selected cuts.
-  const reason = page.getByLabel('고칠 점', { exact: true })
+  await redoToggle.click()
+  await expect(reason).toBeHidden()
   await row('hit').focus()
   await page.keyboard.press('r')
   await expect(reason).toBeFocused()
-  const humanCheck = side.getByRole('region', { name: '사람이 볼 것', exact: true })
+  const humanCheck = side.getByRole('region', { name: '사람이 볼 것 (선택)', exact: true })
   const footCheck = humanCheck.getByRole('listitem').filter({ hasText: '디딘 발' })
   await expect(footCheck).toContainText('프레임 3–4')
   await workspace.getByRole('button', { name: '재생', exact: true }).click()
@@ -795,7 +818,7 @@ sprite:saveAs(app.params.file)
   await row.click()
   const retry = page.getByRole('region', { name: '다시 요청', exact: true })
   await expect(retry.getByLabel('고칠 점 (선택)', { exact: true })).toHaveValue('')
-  await retry.getByRole('button', { name: '현재 작업으로 재시도', exact: true }).click()
+  await page.locator('.side-panel-foot').getByRole('button', { name: '현재 작업으로 재시도', exact: true }).click()
 
   const superseded = join(failed, 'superseded.json')
   await expect.poll(() => existsSync(superseded)).toBe(true)
@@ -909,6 +932,7 @@ sprite:saveAs(app.params.file)
   await expect(mark.getByText('표시를 저장했습니다.')).toBeVisible()
   await mark.getByRole('button', { name: '닫기', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: '2번 프레임 수정' })).toBeChecked()
+  await page.getByText('고칠 점 적기', { exact: true }).click()
   await page.getByRole('button', { name: '핵심 자세 편집', exact: true }).click()
   const pose = page.getByRole('dialog', { name: '핵심 자세 잡기' })
   await expect(pose.locator('svg[aria-label="2번 프레임 자세 미리보기"]')).toBeVisible()
@@ -1208,6 +1232,7 @@ test('결과 프레임 표시를 저장하고 표시한 프레임만 다시 요�
   await expect(editor.getByText('표시를 저장했습니다.')).toBeVisible()
   await editor.getByRole('button', { name: '닫기', exact: true }).click()
 
+  await page.getByText('고칠 점 적기', { exact: true }).click()
   const send = page.getByRole('button', { name: '표시대로 다시 요청', exact: true })
   await expect(page.getByText('저장한 표시 2번 · 표시대로 다시 요청할 범위 2번')).toBeVisible()
   await expect(page.getByRole('button', { name: '제작 프레임 2', exact: true })).toContainText('표시')

@@ -51,6 +51,7 @@ export function ReviewCanvas({ gameId, char, skeleton, version, showJoints = tru
   const fitSize: Point = [w * scale, h * scale]
   const { view, zoom, aim, startPan, movePan, endPan } = useStageCamera(stage, fitSize, room, true)
   const shown = scale * zoom
+  const zoomPercent = Math.round(shown * 100)
   // The joints with the ones added or removed here (the saved ones are already in `skeleton`).
   const shape = useMemo(() => {
     const after = applyBoneOps(skeleton, ops)
@@ -188,7 +189,7 @@ export function ReviewCanvas({ gameId, char, skeleton, version, showJoints = tru
       <div ref={setStage} className="mk-img-stage" data-backdrop={backdrop} data-pan="true" style={{ height: Math.round(fitSize[1]) + room.padY }}
         onPointerDown={(e) => { if (!onJoint(e.target)) startPan(e) }} onPointerMove={movePan} onPointerUp={() => endPan()} onPointerCancel={() => endPan()}
         onDoubleClick={(e) => { if (!onJoint(e.target)) aim(null) }}>
-        <span className="mk-zoom-badge" aria-label={`확대 ${Math.round(zoom * 100)}%`}>{Math.round(zoom * 100)}%</span>
+        <span className="mk-zoom-badge" aria-label={`확대 ${zoomPercent}%`}>{zoomPercent}%</span>
         <svg
           width={w * shown} height={h * shown} viewBox={`0 0 ${w} ${h}`} style={{ '--mk-unzoom': 1 / zoom, position: 'absolute', left: 0, top: 0, margin: 0, transform: `translate(${view.at[0]}px, ${view.at[1]}px)` } as CSSProperties}
           role="group" aria-label={jointsVisible ? '그림 위 관절' : '픽셀 그림 보기'} aria-describedby={hintId}

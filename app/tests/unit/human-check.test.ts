@@ -35,8 +35,11 @@ describe('human review list', () => {
     expect(withHumanCheckReason('', [])).toBe('')
   })
 
-  test('shows the short picture name on screen and saves its full path in the reason', () => {
-    expect(humanCheckLocation(items[0].where[0])).toBe('base · (1, 2)부터 3×4')
+  test('shows picture names and the displayed candidate order, and saves full locations in the reason', () => {
+    expect(humanCheckLocation(items[0].where[0])).toBe('픽셀 그림')
+    const candidates = ['01-design/design-v2.main.png', '01-design/design-v1.main.png']
+    expect(humanCheckLocation({ image: candidates[1], box: [2, 3, 4, 5] }, { candidates })).toBe('후보 2')
+    expect(humanCheckLocation({ frames: [5, 3, 4] })).toBe('프레임 3–5')
     expect(withHumanCheckReason('', items.slice(0, 1))).toBe(
       '사람이 볼 것 · 이상함: 손과 어깨 (04-touch/base.png · (1, 2)부터 3×4)'
     )

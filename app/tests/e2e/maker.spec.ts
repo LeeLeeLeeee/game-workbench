@@ -231,7 +231,7 @@ function writeManifest(manifest: ManifestFile): string {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
-function writeNewProgress(step: '05-joints' | '06-parts', severity: 'warning' | 'fail' = 'warning', options?: { weaponAdjacentSuspects: boolean }): SkeletonFile {
+function writeNewProgress(step: '05-joints' | '06-parts', severity: 'warning' | 'fail' = 'warning', options?: { weaponAdjacentSuspects?: boolean; jointReview?: string }): SkeletonFile {
   const skeleton = JSON.parse(readFileSync(join(charDir(), 'skeleton.json'), 'utf8')) as SkeletonFile
   const [width, height] = skeleton.canvas
   const png = new PNG({ width, height })
@@ -286,7 +286,7 @@ function writeNewProgress(step: '05-joints' | '06-parts', severity: 'warning' | 
   status.steps['05-joints'].outputs = [{ file: '05-joints/fit.json', label: '관절 위치' }]
   status.steps['05-joints'].checks = [
     { id: 'bounds', ok: true, detail: '모든 관절이 그림 안에 있습니다.' },
-    { id: 'review', ok: true, detail: '머리와 손목, 발목이 그림에 맞고 무기 끝이 빠지지 않았습니다.' }
+    { id: 'review', ok: true, detail: options?.jointReview ?? '머리와 손목, 발목이 그림에 맞고 무기 끝이 빠지지 않았습니다.' }
   ]
   if (step === '06-parts') status.steps[step].outputs = [
     { file: '06-parts/recompose.png', label: '합친 그림' },
@@ -1295,8 +1295,18 @@ test('pixel conversion failure sends a redo to 디자인', async () => {
 
 test('design candidate pick waits for an agent; final confirm becomes complete only when handled', async () => {
   const status = progressFixture('01-pick')
+  status.steps['01-design'].candidates.push('01-design/design-v3.png')
   mkdirSync(join(charDir(), '01-design'), { recursive: true })
   for (const file of status.steps['01-design'].candidates) cpSync(join(game, 'art', 'review', 'palette-compare-4x.png'), join(charDir(), file))
+  const candidates = status.steps['01-design'].candidates
+  writeFileSync(join(charDir(), '01-design', 'human-check.json'), JSON.stringify({
+    version: 1, stage: '01-design',
+    subject: [...candidates].reverse().map(path => ({ path, sha256: createHash('sha256').update(readFileSync(join(charDir(), path))).digest('hex') })),
+    items: ['모자 챙', '등짐 끈', '신발 끝'].map((what, index) => ({
+      id: `design-${index}`, what, why: '밝은 배경에서도 모양이 읽히는지',
+      where: [{ image: candidates[index === 0 ? 1 : 0], box: [2, 2, 3, 3] }]
+    }))
+  }))
   // The agent's dry run of 02 on each candidate (pixel.py --preview) is shown under it in plain words.
   writeFileSync(join(charDir(), '01-design', 'design-v1.preview.json'), JSON.stringify({ version: 1, ok: true, height: 44, targetHeight: 44, block: [7, 7], fits: true, problems: [] }))
   writeFileSync(join(charDir(), '01-design', 'design-v2.preview.json'), JSON.stringify({ version: 1, ok: false, height: 30, targetHeight: 44, block: [6.9, 7.2], fits: false, problems: ['키가 30px로 줄어 기준 키에 모자랍니다.'] }))
@@ -1304,15 +1314,23 @@ test('design candidate pick waits for an agent; final confirm becomes complete o
   const design = stage('디자인')
   await expect(design).toContainText('내 차례')
   await design.click()
-  await expect(nextTask()).toContainText('후보 하나 고르기 (1–2)')
-  // Both candidates side by side, each with its own pick.
-  await expect(page.getByRole('img', { name: /^후보 [12]$/ })).toHaveCount(2)
+  await expect(nextTask()).toContainText('후보 하나 고르기 (1–3)')
+  const review = page.getByRole('region', { name: '사람이 볼 것 (선택)', exact: true })
+  const hatCheck = review.getByRole('listitem').filter({ hasText: '모자 챙' })
+  await expect(hatCheck).toContainText('후보 2')
+  await expect(hatCheck).not.toContainText('(2, 2)')
+  await expect(review.getByRole('button', { name: '위치 보기', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('img', { name: /^후보 [123]$/ })).toHaveCount(3)
+  await expect(page.getByRole('button', { name: '후보 3으로 진행 (3)', exact: true })).toContainText('후보 3으로 진행')
   // Silhouettes first (2026-11-18): a figure that reads only in colour is caught before it is picked.
   const looks = page.getByRole('group', { name: '후보 보기', exact: true })
   await expect(looks.getByRole('button', { name: '실루엣', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.mk-candidates')).toHaveAttribute('data-view', 'silhouette')
   await expectHelp('먼저 실루엣으로 보세요')
   await looks.getByRole('button', { name: '원래 그림', exact: true }).click()
+  await openMade(CHAR)
+  await design.click()
+  await expect(looks.getByRole('button', { name: '원래 그림', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.mk-candidates')).toHaveAttribute('data-view', 'original')
   await expect(candidate(1)).toContainText('미리보기: 한 칸 7px · 키 44px(목표 44px) · 정한 크기에 들어감')
   await expect(candidate(2)).toContainText('미리보기: 한 칸 6.9×7.2px · 키 30px(목표 44px) · 정한 크기에 안 들어감')
@@ -1416,7 +1434,9 @@ test('픽셀 그림 확정: split comparison, with 고친 칸, 꼭 남길 디테
   }))
   for (const name of ['1x-light', '1x-dark', '4x-light', '4x-dark']) writeFileSync(join(charDir(), `04-touch/review/base-${name}.png`), picture([40, 40, 40]))
   const patch = (x: number, reason: string): Record<string, unknown> => ({ x, y: 4, before: '#52964d', after: '#ffffff', reason })
-  writeFileSync(join(charDir(), '04-touch/patches.json'), JSON.stringify({ patches: [patch(3, '눈: 주황 눈을 2px로'), patch(4, '눈: 주황 눈을 2px로'), patch(9, '칼날 끝 정리')] }))
+  writeFileSync(join(charDir(), '04-touch/patches.json'), JSON.stringify({ patches: [
+    patch(9, '칼날 끝 정리'), patch(3, '눈: 주황 눈을 2px로'), patch(4, '눈: 주황 눈을 2px로'), patch(12, '손잡이'), patch(15, '옷자락')
+  ] }))
   writeProgress(progressFixture('gate1'), 1)
   const pixel = stage('픽셀 그림')
   await expect(pixel).toContainText('내 차례')
@@ -1446,6 +1466,13 @@ test('픽셀 그림 확정: split comparison, with 고친 칸, 꼭 남길 디테
   await views.getByRole('button', { name: '원래', exact: true }).click()
   expect(await filterOf('손질한 픽셀 그림')).toBe('none')
   const notes = page.getByRole('region', { name: '손질 확인', exact: true })
+  const summary = notes.locator('.mk-touch-summary')
+  await expect(summary.getByRole('button').first()).toHaveText('눈 2칸')
+  await expect(summary.getByRole('button', { name: '옷자락 1칸', exact: true })).toHaveCount(0)
+  const moreReasons = summary.getByRole('button', { name: '외 1가지 · 모두 보기', exact: true })
+  await moreReasons.click()
+  await expect(summary.getByRole('button', { name: '옷자락 1칸', exact: true })).toBeVisible()
+  await summary.getByRole('button', { name: '접기', exact: true }).click()
   const paint = notes.getByRole('button', { name: '고친 칸 보기', exact: true })
   const eyes = notes.getByRole('button', { name: '눈 2칸', exact: true })
   const marks = compare.getByRole('img', { name: '고친 칸 표시', exact: true })
@@ -1458,7 +1485,7 @@ test('픽셀 그림 확정: split comparison, with 고친 칸, 꼭 남길 디테
   await paint.click()
   await expect(paint).toHaveAttribute('aria-pressed', 'true')
   await expect(path).toHaveCSS('fill', 'rgba(255, 0, 170, 0.82)')
-  await expect(path).toHaveAttribute('d', 'M3 4h2v1h-2zM9 4h1v1h-1z')
+  await expect(path).toHaveAttribute('d', 'M9 4h1v1h-1zM3 4h2v1h-2zM12 4h1v1h-1zM15 4h1v1h-1z')
   await expect(compare.locator('.mk-split-layer').filter({ has: page.getByRole('img', { name: '손질한 픽셀 그림', exact: true }) })
     .getByRole('img', { name: '고친 칸 표시' })).toBeVisible()
   await eyes.click()
@@ -1490,16 +1517,20 @@ test('픽셀 그림 확정: split comparison, with 고친 칸, 꼭 남길 디테
   await expect(sheets).toHaveCount(0)
   // Looking decides nothing: only the pick the fixture had.
   expect((JSON.parse(readFileSync(join(charDir(), 'decisions.json'), 'utf8')) as DecisionsFile).decisions).toHaveLength(1)
-  const review = page.getByRole('region', { name: '사람이 볼 것', exact: true })
+  const review = page.getByRole('region', { name: '사람이 볼 것 (선택)', exact: true })
+  await expect(review).toContainText('답하지 않아도 확정할 수 있습니다. 이상함을 고르면 다시 요청의 고칠 점에 들어갑니다.')
+  await expect(page.getByRole('button', { name: '확정', exact: true })).toBeEnabled()
   const firstCheck = review.getByRole('listitem').filter({ hasText: '손잡이와 손' })
   await expect(review.getByRole('listitem')).toHaveCount(3)
   await paint.click()
   await eyes.click()
   await expect(marks).toHaveCount(1)
+  await expect(firstCheck).toContainText('픽셀 그림')
+  await expect(firstCheck).not.toContainText('(2, 2)')
   await firstCheck.getByRole('button', { name: '위치 보기', exact: true }).click()
   await expect(marks).toHaveCount(0)
   await expect(compare.getByRole('img', { name: '사람이 볼 위치', exact: true })).toBeVisible()
-  await expect(firstCheck).toContainText('아직 고르지 않음')
+  await expect(firstCheck).not.toContainText('아직 고르지 않음')
   const checkHeight = (await firstCheck.boundingBox())?.height
   const redo = page.getByRole('region', { name: '다시 요청', exact: true })
   const notice = redo.locator('.mk-human-check-redo-note')
@@ -1522,7 +1553,9 @@ test('픽셀 그림 확정: split comparison, with 고친 칸, 꼭 남길 디테
 })
 
 test('관절: dragging snaps to picture pixels and saves a fix without changing the confirmed picture', async () => {
-  const skeleton = writeNewProgress('05-joints')
+  const skeleton = writeNewProgress('05-joints', 'warning', {
+    jointReview: ['어깨를 그림에 맞췄습니다.', '손목을 손잡이에 붙였습니다.', '두 발목이 그림 안에 있습니다.', '먼 발이 살짝 가려집니다.'].join('\n')
+  })
   const row = stage('관절')
   await expect(row).toContainText('내 차례')
   await row.click()
@@ -1530,7 +1563,15 @@ test('관절: dragging snaps to picture pixels and saves a fix without changing 
   await expectCompactReview(canvas, '확정')
   await expect(page.getByRole('button', { name: '전체 회전 점검', exact: true })).toHaveCount(0)
   await expect(page.locator('output')).toHaveCount(0)
-  await expect(page.locator('.review-side')).toContainText('검토 의견:')
+  const opinion = page.getByText(/^에이전트의 검토 의견:/)
+  await expect(opinion).toContainText('두 발목이 그림 안에 있습니다.')
+  await expect(opinion).toHaveCSS('white-space', 'pre-wrap')
+  const remainingOpinion = page.getByText('먼 발이 살짝 가려집니다.', { exact: true })
+  await expect(remainingOpinion).toBeHidden()
+  const moreOpinion = page.locator('.review-side').getByText('더 보기', { exact: true })
+  await moreOpinion.click()
+  await expect(remainingOpinion).toBeVisible()
+  await moreOpinion.click()
   const redoPanel = page.getByRole('region', { name: '다시 요청', exact: true })
   const sendJoints = redoPanel.getByRole('button', { name: '옮긴 관절 위치로 다시 요청', exact: true })
   await expect(redoPanel.getByPlaceholder('예. 손목 관절을 한 칸 아래로')).toHaveValue('')
@@ -1613,7 +1654,7 @@ test('관절: dragging snaps to picture pixels and saves a fix without changing 
 })
 
 test('관절: the wheel zooms around the pointer, empty space pans at any zoom, a name shows under the pointer, and joints are added and removed', async () => {
-  writeNewProgress('05-joints')
+  const { canvas: [pixelWidth] } = writeNewProgress('05-joints')
   const specBefore = readFileSync(join(charDir(), 'spec.json'))
   const skeletonBefore = readFileSync(join(charDir(), 'skeleton.json'))
   await stage('관절').click()
@@ -1629,12 +1670,13 @@ test('관절: the wheel zooms around the pointer, empty space pans at any zoom, 
   await expect(names).toHaveText('머리 끝')
   await page.mouse.move(0, 0)
   await expect(names).toHaveCount(0)
-  // Empty space pans the picture even at 1×; the badge shows the zoom.
+  // Empty space pans the fitted picture; the badge shows its scale in screen pixels per picture pixel.
   const badge = picture.locator('.mk-zoom-badge')
-  await expect(badge).toHaveText('100%')
   const fitted = await canvas.boundingBox()
   const frame = await picture.boundingBox()
   if (fitted === null || frame === null) throw new Error('관절 그림이 없습니다')
+  const fitPercent = `${Math.round(fitted.width / pixelWidth * 100)}%`
+  await expect(badge).toHaveText(fitPercent)
   const box = async (): Promise<{ x: number; y: number; width: number; height: number }> => {
     const b = await canvas.boundingBox()
     if (b === null) throw new Error('관절 그림이 없습니다')
@@ -1662,14 +1704,14 @@ test('관절: the wheel zooms around the pointer, empty space pans at any zoom, 
   expect(Math.abs((still?.x ?? 0) + (still?.width ?? 0) / 2 - at.x)).toBeLessThan(4)
   expect(Math.abs((still?.y ?? 0) + (still?.height ?? 0) / 2 - at.y)).toBeLessThan(4)
   expect(Math.round((await picture.boundingBox())?.height ?? 0)).toBe(Math.round(frame.height))
-  await expect(badge).toHaveText(`${Math.round((await box()).width / fitted.width * 100)}%`)
+  await expect(badge).toHaveText(`${Math.round((await box()).width / pixelWidth * 100)}%`)
   const zoomed = await box()
   await panBy(-30, 20)
   await expect.poll(async () => { const b = await box(); return [Math.round(b.x - zoomed.x), Math.round(b.y - zoomed.y)] }).toEqual([-30, 20])
   // A double click fits and centres it again.
   await page.mouse.dblclick(empty.x, empty.y)
   await expect.poll(async () => { const b = await box(); return [Math.round(b.x), Math.round(b.y), Math.round(b.width)] }).toEqual([Math.round(fitted.x), Math.round(fitted.y), Math.round(fitted.width)])
-  await expect(badge).toHaveText('100%')
+  await expect(badge).toHaveText(fitPercent)
   // Picking a joint with a hand that jiggles a pixel moves nothing, so the confirm button stays enabled.
   const pick = await canvas.getByRole('button', { name: '머리 끝', exact: true }).boundingBox()
   if (pick === null) throw new Error('머리 끝이 없습니다')
@@ -1773,7 +1815,7 @@ test('부위 고치기: painted cells show at once in the receiving part, undo a
 })
 
 test('부위: hovering a part lights it on the whole picture; a pinned part or a suggestion opens the paint; rotation notes stay in 자세히', async ({}, testInfo) => {
-  writeNewProgress('06-parts', 'warning', { weaponAdjacentSuspects: true })
+  const skeleton = writeNewProgress('06-parts', 'warning', { weaponAdjacentSuspects: true })
   mkdirSync(join(charDir(), '02-pixel'), { recursive: true })
   writeFileSync(join(charDir(), '02-pixel/resample.json'), JSON.stringify({ actualHeight: 54 }))
   const row = stage('부위')
@@ -1885,13 +1927,14 @@ test('부위: hovering a part lights it on the whole picture; a pinned part or a
 
   // As on 관절: the wheel zooms around the pointer, a drag pans without pinning, and a double click fits the picture again.
   const badge = picture.locator('.mk-zoom-badge')
-  await expect(badge).toHaveText('100%')
+  const fitPercent = `${Math.round(box.width / skeleton.canvas[0] * 100)}%`
+  await expect(badge).toHaveText(fitPercent)
   const middle: [number, number] = [box.x + box.width / 2, box.y + box.height / 2]
   await page.mouse.move(...middle)
   await page.mouse.wheel(0, -400)
-  await expect(badge).not.toHaveText('100%')
   await expect.poll(async () => (await map.boundingBox())!.width).toBeGreaterThan(box.width * 1.5)
   const zoomed = (await map.boundingBox())!
+  await expect(badge).toHaveText(`${Math.round(zoomed.width / skeleton.canvas[0] * 100)}%`)
   // The picture point under the pointer stays under it.
   expect(Math.abs((middle[0] - zoomed.x) / zoomed.width - (middle[0] - box.x) / box.width)).toBeLessThan(0.02)
   await page.mouse.down()
@@ -1902,7 +1945,7 @@ test('부위: hovering a part lights it on the whole picture; a pinned part or a
   expect(Math.abs(panned.y - zoomed.y - 20)).toBeLessThanOrEqual(1)
   await expect(legend.getByRole('button', { pressed: true })).toHaveCount(0)
   await page.mouse.dblclick(...middle)
-  await expect(badge).toHaveText('100%')
+  await expect(badge).toHaveText(fitPercent)
   await expect.poll(async () => Math.abs((await map.boundingBox())!.x - box.x)).toBeLessThanOrEqual(1)
   await page.mouse.move(0, 0)
 
@@ -2506,6 +2549,7 @@ test('아이템 마무리: one icon with view switches fits the window; grip edi
   await expect(stageList().getByRole('button')).toHaveCount(4)
   await expect(finish).toContainText('내 차례')
   await finish.click()
+  await expect(page.locator('.mk-result > .mk-finish-note')).toHaveText('아이콘 크기와 잡는 점을 정했습니다. 손에 쥘 점이 맞는지 보세요.')
   const output = page.getByRole('region', { name: '아이템 마무리' })
   await expect(output.locator('svg')).toHaveCount(1)
   for (const bg of ['밝은', '어두운']) for (const scale of [1, 2, 4]) {
@@ -2600,6 +2644,7 @@ test('아이템: a non-held icon has only a required reason and no grip controls
   writeFileSync(join(dir, 'item.json'), JSON.stringify({ size: 24, grip: [8, 18] }))
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   await openMade('potion')
+  await expect(page.locator('.mk-result > .mk-finish-note')).toHaveText('아이콘 크기를 정했습니다. 이 크기에서 물건이 잘 보이는지 보세요.')
   const output = page.getByRole('region', { name: '아이템 마무리' })
   await expectCompactReview(output.locator('svg'), '확정하고 게임에 넣기')
   await expect(output.locator('circle')).toHaveCount(0)
@@ -2748,6 +2793,7 @@ test('프롭 마무리: review placement, then request light from the finished p
   await expect(stageList().getByRole('button')).toHaveCount(4)
   await expect(finish).toContainText('내 차례')
   await finish.click()
+  await expect(page.locator('.mk-result > .mk-finish-note')).toHaveText('바닥 기준점과 부딪히는 영역을 정했습니다. 놓일 자리와 영역이 맞는지 보세요.')
   const output = page.getByRole('region', { name: '프롭 마무리', exact: true })
   const picture = output.getByLabel('타일 격자 위 프롭', { exact: true })
   await expectPropHandlesFit(output, 6)

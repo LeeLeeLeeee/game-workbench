@@ -1375,6 +1375,8 @@
   gap: 10px;
 }
 
+.mk-finish-note { margin: 0; }
+
 .light-views.mk-view-switch {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1437,6 +1439,9 @@
   gap: 10px;
   min-width: 0;
 }
+
+.mk-review-opinion { white-space: pre-wrap; }
+.mk-review-opinion summary { cursor: pointer; }
 
 .mk-work-notes {
   font-size: 12px;
@@ -2185,6 +2190,7 @@
 .mk-touch-sheets { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
 .mk-touch-sheets .mk-img-stage { height: 160px; min-width: 0; }
 .mk-touch-patches[open] > :not(summary) { margin-top: var(--space-2); }
+.mk-touch-summary { display: flex; flex-wrap: wrap; column-gap: var(--space-1); }
 .mk-touch-summary button {
   padding: 0;
   background: transparent;
@@ -2427,7 +2433,7 @@
   gap: 4px 8px;
   margin-top: 4px;
 }
-.mk-human-check-actions > .caption { flex-basis: 100%; }
+.mk-human-check-actions > .caption { flex-basis: 100%; min-height: 1lh; }
 .mk-human-check-location > .mk-human-check-frame { padding-inline: 8px; }
 .mk-human-check-redo-note { display: grid; }
 .mk-human-check-redo-note > p { grid-area: 1 / 1; }

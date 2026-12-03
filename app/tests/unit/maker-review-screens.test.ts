@@ -213,7 +213,8 @@ describe('notes', () => {
       return TouchNotes({ review: REVIEW, image, onMarks, details: '자동 검사 2개' }) as Element
     }
     const summary = elements(notes()).find((e) => e.props.className === 'mk-touch-summary')!
-    expect(textOf(summary)).toBe('눈 2칸, 가나다라마바사아자차카타… 1칸')
+    expect(elements(summary).filter((e) => e.type === 'span').map(textOf))
+      .toEqual(['눈 2칸,', '가나다라마바사아자차카타… 1칸'])
     ;(elements(summary).find((e) => e.type === 'button')!.props.onClick as () => void)()
     expect(onMarks).toHaveBeenCalledWith({ reason: '눈: 주황 눈을 2px로' })
     expect(textOf(notes())).toContain('꼭 남길 디테일 (0/1)')
@@ -262,6 +263,42 @@ describe('a failed conversion on 픽셀 그림', () => {
     expect(elements(tree).filter((e) => e.type === 'span' && e.props.text === '고름')).toHaveLength(1)
     press('2', 'Digit2')
     expect(h.pick).not.toHaveBeenCalled()
+  })
+})
+
+describe('candidate views', () => {
+  it('keeps separate candidate views for characters and maps', () => {
+    const character = viewOf(load('status.01-pick.json', parseStatus), 0)
+    const spec = newSpec('forest_map', { kind: 'map', map: { size: [8, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: '숲' } }, NOW, [])
+    if (!spec.ok) throw new Error('invalid map fixture')
+    const map: MakerView = {
+      ...character, char: 'forest_map', dir: 'art/make/forest_map', spec: spec.value,
+      job: { ...character.job, kind: 'map', steps: [character.job.steps[0]] }
+    }
+    const button = (name: string) => elements(tree).find((e) => e.type === 'button' && textOf(e) === name)
+    const choose = (name: string) => {
+      const click = button(name)?.props.onClick
+      if (typeof click !== 'function') throw new Error(`missing candidate view: ${name}`)
+      click()
+    }
+
+    view = character
+    render('decision')
+    expect(button('실루엣')?.props.pressed).toBe(true)
+    choose('실루엣')
+    view = map
+    render('decision')
+    expect(button('원래 그림')?.props.pressed).toBe(true)
+    choose('실루엣')
+    view = character
+    render('decision')
+    choose('원래 그림')
+    view = map
+    render('decision')
+    expect(button('실루엣')?.props.pressed).toBe(true)
+    view = character
+    render('decision')
+    expect(button('원래 그림')?.props.pressed).toBe(true)
   })
 })
 

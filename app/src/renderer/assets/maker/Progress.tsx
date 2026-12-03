@@ -7,7 +7,7 @@ import { AUTO_RUN_LIMIT, autoRunNotice, makerAgentLiveness, runProgressed, runSi
 import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages, type RegistrationFileChoices, type RegistrationSearchAction, type RegistrationSearchResult } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
-import { currentStage, failureRedoStep, finishing as finishingStage, makerStages, mapPlacementPending, remainingFlawCount, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
+import { currentStage, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, remainingFlawCount, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
 import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage } from '../../../shared/maker/map'
 import { PROP_LIGHT_FIX_LABEL, stepById, type StepId } from '../../../shared/maker/steps'
@@ -242,8 +242,12 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [patchTarget, setPatchTarget] = useState<(TouchMarks & { key: string }) | null>(null)
   const [selectedConversion, setSelectedConversion] = useState<string | null>(null)
   const [warningTarget, setWarningTarget] = useState<{ key: string; id: string; regions: Rect[] } | null>(null)
-  const defaultCandidateView = job.kind === 'wall' || job.kind === 'material' || job.kind === 'map' ? 'original' : 'silhouette'
-  const [candidateView, setCandidateView] = useState<'silhouette' | 'original'>(defaultCandidateView)
+  const surfaceCandidates = job.kind === 'wall' || job.kind === 'material' || job.kind === 'map'
+  const defaultCandidateView = surfaceCandidates ? 'original' : 'silhouette'
+  const candidateViewMemory = useSessionSlot<{ view: 'silhouette' | 'original' | null }>(
+    surfaceCandidates ? 'maker-candidate-view-surfaces' : 'maker-candidate-view-objects', () => ({ view: null })
+  )
+  const [candidateView, setCandidateView] = useState(candidateViewMemory.view ?? defaultCandidateView)
   const [reason, setReason] = useState('')
   const [checksByAttempt, setChecksByAttempt] = useState<Record<string, HumanCheckChoices>>({})
   const [confirmReason, setConfirmReason] = useState('')
@@ -509,10 +513,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     setJointView('joints')
     setPictureView(null)
     parts.reset()
-    setCandidateView(defaultCandidateView)
+    setCandidateView(candidateViewMemory.view ?? defaultCandidateView)
     setJointCheck(null)
     if (job.kind !== 'map') setFix(null)
-  }, [view.char, held?.id, held?.attempt, defaultCandidateView])
+  }, [view.char, held?.id, held?.attempt, defaultCandidateView, candidateViewMemory])
 
   useEffect(() => {
     if (job.kind !== 'map') setFix(null)
@@ -943,6 +947,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       }} />}
       {partsView?.views && <div role="group" aria-label="그림 보기" className="mk-part-views">{partsView.views}</div>}
       <ResultViews candidates={!working && picking ? { view: candidateView, set: (next) => {
+        candidateViewMemory.view = next
         setCandidateView(next)
         if (next === 'silhouette') setDoodleOnDesign(false)
       } } : null} touch={!working && !picking && touchReview ? { view: touchView, set: setTouchView } : null}
@@ -952,6 +957,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       <h2 id="mk-result-title" className="sr-only">{stage.label}</h2>
       {stage.id === active.id && stage.state === 'running' && <WorkingStageNote task={step.id === '04-touch'
         ? '에이전트가 픽셀 그림을 손질하는 중입니다.' : `에이전트가 ‘${stage.label}’ 단계에서 작업 중입니다.`} />}
+      {stage.id === 'finish' && stage.state === 'review' && (view.spec.kind === 'item' || view.spec.kind === 'prop') &&
+        <p className="caption mk-finish-note">{finishReviewNote(view.spec.kind, view.spec.kind === 'item' && view.spec.item.held)}</p>}
       <div className="mk-picture" data-working={working && !earlierConversion ? true : undefined}>
         {working && !earlierConversion ? (working.picture && image(working.picture.file, working.picture.caption, 640)) : <>
         {wallOutline && stage.id === active.id && <details className="mk-wall-outline" open>
@@ -1113,6 +1120,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           ...previous, [checkKey]: { ...previous[checkKey], [id]: choice }
         }))}
         locationSelected={selectedWarning?.id}
+        candidates={design?.candidates}
         onBox={touchFile && comparisonView ? (id, location) => {
           if (!location.box) return
           const [x, y, width, height] = location.box
