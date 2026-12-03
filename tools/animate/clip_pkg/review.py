@@ -310,7 +310,10 @@ def motion_warnings(spec, images, base_box, base_px, reference, held=()):
 
 
 class FixedPosePixelsChanged(ValueError):
-    pass
+    def __init__(self, frames):
+        self.frames = frames
+        cuts = ", ".join(map(str, frames))
+        super().__init__(f"고정 컷 {cuts}번의 픽셀이 부위 재조립과 다릅니다. 부위 모양을 손질하고 rigbuild를 다시 실행하세요.")
 
 
 def review_fixed_poses(folder, spec, images, record, rig_frames, masks=None):
@@ -340,7 +343,7 @@ def review_fixed_poses(folder, spec, images, record, rig_frames, masks=None):
         changed = [n for n in fixed if not compare_fixed_frame(
             images[n - 1], assembled.render(assembled.compose(built_frames[n - 1])), (masks or {}).get(n))]
         if changed:
-            raise FixedPosePixelsChanged(f"고정 컷 {', '.join(map(str, changed))}번의 픽셀이 부위 재조립과 다릅니다. 부위 모양을 손질하고 rigbuild를 다시 실행하세요.")
+            raise FixedPosePixelsChanged(changed)
         proof = {"fixedPoses": {"sha256": spec["attachments"]["userPoses"]["sha256"], "planSha256": digest(plan_file)}}
     else:
         fixed = {}
@@ -410,7 +413,8 @@ def _review_export(folder, spec, text, verdict, open_items, *, previous=None):
         raise ValueError(changed)
     durations, images = split_export(spec, sheet, data)
     if previous is not None and durations != previous["durations"]:
-        raise ValueError("컷 시간은 앱의 컷별 시간에서 바꾸세요.")
+        raise ValueError("컷 시간이 지난 검사와 다릅니다. Aseprite에서 시간을 되돌리고 다시 검사하세요. "
+                         "시간은 그다음 앱의 컷별 시간에서 바꾸세요.")
     revision = verify_outside(folder, spec, durations, images)
     validate_path(folder, spec, durations)
     if any(type(ms) is not int or not 20 <= ms <= 60000 for ms in durations):
@@ -440,7 +444,9 @@ def _review_export(folder, spec, text, verdict, open_items, *, previous=None):
     except FixedPosePixelsChanged as error:
         if previous is None:
             raise
-        raise ValueError("고정한 자세 컷이 바뀌었습니다. 그 컷은 핵심 자세 편집에서 고치세요.") from error
+        cuts = ", ".join(map(str, error.frames))
+        raise ValueError(f"고정한 자세 {cuts}번 컷이 바뀌었습니다. Aseprite에서 그 컷을 되돌리고 다시 검사하세요. "
+                         "자세는 그다음 핵심 자세 편집에서 고치세요.") from error
     if rig_frames and (folder / RIG_ROOT).is_dir():
         # a part-rig body is held to the 외곽선 기준 (2026-11-24), not to the original's count of clumps; effect layers
         # are not part of the rig, so an effect's own outline is not counted against the body

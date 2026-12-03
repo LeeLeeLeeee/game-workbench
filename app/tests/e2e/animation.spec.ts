@@ -257,7 +257,9 @@ sprite:saveAs(app.params.file)
   await expect(head.getByRole('button', { name: '실행', exact: true })).toHaveCount(0)
   const recheck = head.getByRole('button', { name: '고친 그림 다시 검사', exact: true })
   await recheck.click()
-  await expect(page.getByRole('status', { name: '고친 그림 검사' })).toContainText('컷 시간은 앱의 컷별 시간에서 바꾸세요')
+  await expect(page.getByRole('status', { name: '고친 그림 검사' })).toContainText(
+    '컷 시간이 지난 검사와 다릅니다. Aseprite에서 시간을 되돌리고 다시 검사하세요. 시간은 그다음 앱의 컷별 시간에서 바꾸세요.'
+  )
   expect(readFileSync(sealPath)).toEqual(previousSeal)
   expect(readFileSync(sheetPath)).toEqual(previousSheet)
   await manualSave(dir, `

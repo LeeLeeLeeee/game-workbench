@@ -370,7 +370,9 @@ class ClipTests(unittest.TestCase):
             data["frames"][1]["duration"] = 120
             with patch("sys.stdout", new_callable=StringIO) as output, self.assertRaisesRegex(SystemExit, "1"):
                 clip.main("animation")
-            self.assertIn("컷 시간은 앱의 컷별 시간에서 바꾸세요", output.getvalue())
+            self.assertEqual(json.loads(output.getvalue())["error"],
+                             "컷 시간이 지난 검사와 다릅니다. Aseprite에서 시간을 되돌리고 다시 검사하세요. "
+                             "시간은 그다음 앱의 컷별 시간에서 바꾸세요.")
             self.assertEqual([file.read_bytes() for file in (result, sheet_file, state)], previous)
             self.assertEqual(draft.read_bytes(), b"hand edit")
             data["frames"][1]["duration"] = 160
@@ -1059,8 +1061,11 @@ sprite:saveAs(app.params.file)
             review()
         protected = [draft, self.folder / "sheet.png", self.folder / "result.json"]
         before_recheck = [clip.digest(path) for path in protected]
-        with self.assertRaisesRegex(ValueError, "고정.*자세 편집"):
+        with self.assertRaises(ValueError) as error:
             clip_review.recheck(self.folder, spec)
+        self.assertEqual(str(error.exception),
+                         "고정한 자세 2번 컷이 바뀌었습니다. Aseprite에서 그 컷을 되돌리고 다시 검사하세요. "
+                         "자세는 그다음 핵심 자세 편집에서 고치세요.")
         self.assertEqual([clip.digest(path) for path in protected], before_recheck)
 
         spec["attachments"]["markup"] = [markup]
