@@ -58,8 +58,13 @@ const PICKING = {
 export function StageNotes({ gameId, view, stage, step, image, partsShown, notes, touchControls, saved, humanCheck }: NotesProps) {
   const { job } = view
   const review = step.checks.find((c) => c.id === 'review')
-  const checks = <>
-    {review && <p className="mk-message">에이전트의 검토 의견: {userMessage(review.detail, job.steps, job.kind)}</p>}
+  const opinion = review ? userMessage(review.detail, job.steps, job.kind).trim().split(/\r?\n/) : []
+  const checks = review && <>
+    <p className="mk-message mk-review-opinion">에이전트의 검토 의견: {opinion.slice(0, 3).join('\n')}</p>
+    {opinion.length > 3 && <details className="mk-review-opinion">
+      <summary>더 보기</summary>
+      <p>{opinion.slice(3).join('\n')}</p>
+    </details>}
   </>
   return (
     <div className="mk-review-notes">

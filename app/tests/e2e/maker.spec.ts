@@ -231,7 +231,7 @@ function writeManifest(manifest: ManifestFile): string {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
-function writeNewProgress(step: '05-joints' | '06-parts', severity: 'warning' | 'fail' = 'warning', options?: { weaponAdjacentSuspects: boolean }): SkeletonFile {
+function writeNewProgress(step: '05-joints' | '06-parts', severity: 'warning' | 'fail' = 'warning', options?: { weaponAdjacentSuspects?: boolean; jointReview?: string }): SkeletonFile {
   const skeleton = JSON.parse(readFileSync(join(charDir(), 'skeleton.json'), 'utf8')) as SkeletonFile
   const [width, height] = skeleton.canvas
   const png = new PNG({ width, height })
@@ -286,7 +286,7 @@ function writeNewProgress(step: '05-joints' | '06-parts', severity: 'warning' | 
   status.steps['05-joints'].outputs = [{ file: '05-joints/fit.json', label: '관절 위치' }]
   status.steps['05-joints'].checks = [
     { id: 'bounds', ok: true, detail: '모든 관절이 그림 안에 있습니다.' },
-    { id: 'review', ok: true, detail: '머리와 손목, 발목이 그림에 맞고 무기 끝이 빠지지 않았습니다.' }
+    { id: 'review', ok: true, detail: options?.jointReview ?? '머리와 손목, 발목이 그림에 맞고 무기 끝이 빠지지 않았습니다.' }
   ]
   if (step === '06-parts') status.steps[step].outputs = [
     { file: '06-parts/recompose.png', label: '합친 그림' },
@@ -1549,7 +1549,9 @@ test('픽셀 그림 확정: split comparison, with 고친 칸, 꼭 남길 디테
 })
 
 test('관절: dragging snaps to picture pixels and saves a fix without changing the confirmed picture', async () => {
-  const skeleton = writeNewProgress('05-joints')
+  const skeleton = writeNewProgress('05-joints', 'warning', {
+    jointReview: ['어깨를 그림에 맞췄습니다.', '손목을 손잡이에 붙였습니다.', '두 발목이 그림 안에 있습니다.', '먼 발이 살짝 가려집니다.'].join('\n')
+  })
   const row = stage('관절')
   await expect(row).toContainText('내 차례')
   await row.click()
@@ -1557,7 +1559,15 @@ test('관절: dragging snaps to picture pixels and saves a fix without changing 
   await expectCompactReview(canvas, '관절 확정')
   await expect(page.getByRole('button', { name: '전체 회전 점검', exact: true })).toHaveCount(0)
   await expect(page.locator('output')).toHaveCount(0)
-  await expect(page.locator('.review-side')).toContainText('검토 의견:')
+  const opinion = page.getByText(/^에이전트의 검토 의견:/)
+  await expect(opinion).toContainText('두 발목이 그림 안에 있습니다.')
+  await expect(opinion).toHaveCSS('white-space', 'pre-wrap')
+  const remainingOpinion = page.getByText('먼 발이 살짝 가려집니다.', { exact: true })
+  await expect(remainingOpinion).toBeHidden()
+  const moreOpinion = page.locator('.review-side').getByText('더 보기', { exact: true })
+  await moreOpinion.click()
+  await expect(remainingOpinion).toBeVisible()
+  await moreOpinion.click()
   await expect(page.getByRole('region', { name: '다시 요청', exact: true }).getByRole('textbox')).toHaveValue('')
   const before = readFileSync(join(charDir(), '04-touch/base.png'))
   const joint = canvas.getByRole('button', { name: '머리 관절', exact: true })
