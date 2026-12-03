@@ -696,7 +696,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
         {hasReview && !job.stale && <label className="animation-check review-confirm"><input type="checkbox" checked={!edited && confirmed} disabled={edited} onChange={(e) => setConfirmed(e.target.checked)} />재생·정지하며 확인함</label>}
       </>}
       primary={job.state === 'published' ? <Button variant="primary" onClick={() => onPublished(job.spec.motion)}>게임에 넣은 동작 보기</Button>
-        : edited && !job.stale ? <Button variant="primary" disabled={busy || !known || job.running} onClick={() => void recheck()}>고친 그림 다시 검사</Button>
+        : edited && !job.stale && !job.running && !finishing && known ? <Button variant="primary" disabled={busy} onClick={() => void recheck()}>고친 그림 다시 검사</Button>
         : job.state === 'review' && !job.stale ? <Button variant="primary" keycapAfter="Enter" disabled={!canPublish} title={finishing ? '에이전트가 마무리하는 중입니다. 끝나면 넣을 수 있습니다.' : !known ? '에이전트 실행 상태를 확인하는 중입니다.' : timeChanges.length > 0 ? '저장된 원래 시간으로 게임에 넣습니다.' : undefined} onClick={publish}>게임에 넣기</Button>
         : runInHead ? <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void perform(async () => { const why = await startRun.start(); if (why !== null) throw new Error(why) })}>실행</Button> : null} />}
     notice={problem || deleting ? <>

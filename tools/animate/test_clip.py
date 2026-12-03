@@ -346,8 +346,11 @@ class ClipTests(unittest.TestCase):
         draft, result, sheet_file, state = (self.folder / name for name in
                                            ("draft.aseprite", "result.json", "sheet.png", "status.json"))
         draft.write_bytes(b"first export")
+        self.spec["hand"] = True
         clip.write_json(self.folder / "request.json", {**self.spec, "version": 1, "id": self.folder.name})
         notes = "두 컷의 디딘 발과 팔의 움직임을 확인했습니다."
+        problems = ["1번: 디딘 발이 미끄러집니다.", "2번: 팔이 몸에 가립니다."]
+        reminder = "손으로 고친 그림을 재생해서 확인하세요."
         (self.folder / "review.md").write_text(notes)
         self.frame(1).save(self.folder / "reference.png")
         sheet = Image.new("RGBA", (8, 4))
@@ -356,7 +359,9 @@ class ClipTests(unittest.TestCase):
         data = {"frames": [{"frame": {"x": i * 4, "y": 0, "w": 4, "h": 4}, "duration": ms}
                            for i, ms in enumerate([80, 160])]}
         with patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, data)):
-            clip.review(self.folder, self.spec, Path("review.md"), "ready", [])
+            clip.review(self.folder, self.spec, Path("review.md"), "draft", problems)
+        previous_open = json.loads(result.read_bytes())["open"]
+        self.assertEqual(previous_open[-3:], [*problems, "손 정보(hand.json)가 없거나 프레임 수·좌표·자세가 맞지 않습니다."])
         previous = [file.read_bytes() for file in (result, sheet_file, state)]
         (self.folder / "review.md").unlink()
         draft.write_bytes(b"hand edit")
@@ -397,11 +402,16 @@ class ClipTests(unittest.TestCase):
             clip.main("animation")
         checked = json.loads(result.read_bytes())
         self.assertEqual((checked["review"], checked["verdict"], checked["look"]), (notes, "draft", None))
+        self.assertEqual(checked["open"], [*previous_open, reminder])
         self.assertEqual(checked["durations"], [80, 160])
         self.assertEqual(checked["asepriteSha256"], clip.digest(draft))
         self.assertEqual(checked["pngSha256"], clip.digest(sheet_file))
         self.assertNotEqual(sheet_file.read_bytes(), previous[1])
         self.assertEqual(draft.read_bytes(), b"new save")
+        draft.write_bytes(b"another hand edit")
+        with patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, data)):
+            clip_review.recheck(self.folder, self.spec)
+        self.assertEqual(json.loads(result.read_bytes())["open"], [*previous_open, reminder])
 
     def test_failed_frames_look_records_tool_failure(self):
         (self.folder / "draft.aseprite").write_bytes(b"draft")

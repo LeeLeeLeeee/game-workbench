@@ -395,8 +395,12 @@ def recheck(folder, spec):
         raise ValueError("지난 검사 결과를 확인할 수 없습니다.")
     if digest(draft) == previous["asepriteSha256"]:
         raise ValueError("Aseprite에서 새로 저장한 그림이 없습니다.")
-    return _review_export(folder, spec, previous["review"], "draft",
-                          ["손으로 고친 그림을 재생해서 확인하세요."], previous=previous)
+    previous_open = previous.get("open")
+    open_items = [item for item in previous_open if isinstance(item, str)] if isinstance(previous_open, list) else []
+    reminder = "손으로 고친 그림을 재생해서 확인하세요."
+    if reminder not in open_items:
+        open_items.append(reminder)
+    return _review_export(folder, spec, previous["review"], "draft", open_items, previous=previous)
 
 
 def _review_export(folder, spec, text, verdict, open_items, *, previous=None):
@@ -476,7 +480,7 @@ def _review_export(folder, spec, text, verdict, open_items, *, previous=None):
         if found or not seen["natural"]:
             verdict, open_items = "draft", [*found, *open_items]
     hand_record, hand_problem = reviewed_hand(folder, spec)
-    if hand_problem:
+    if hand_problem and (previous is None or hand_problem not in open_items):
         verdict, open_items = "draft", [*open_items, hand_problem]
     measured = metrics(folder, spec)
     result = {"version": 1, "requestSha256": digest(folder / "request.json"), "asepriteSha256": before,
