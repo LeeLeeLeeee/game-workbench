@@ -2,7 +2,7 @@ import { withHumanCheckReason, type HumanCheckChoices } from '../../shared/human
 import { HumanCheck, HumanCheckRedoNote } from './maker/HumanCheck'
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { autoRunNotice, type AgentId, type AutoRun } from '../../shared/agents'
-import { ANIMATION_PRESETS, BODY_MOVEMENT, DIRECTION_LABELS, MOVEMENT_LABELS, fixedDirectionReference, fittingStyle, motionDurations, type AnimationMarkupRef, type AnimationRequest, type AnimationRetryOptions, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
+import { ANIMATION_PRESETS, BODY_MOVEMENT, DIRECTION_LABELS, MOVEMENT_LABELS, directionPicture, fixedDirectionReference, fittingStyle, isBasePicture, isDirectionId, motionDurations, type AnimationMarkupRef, type AnimationRequest, type AnimationRetryOptions, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
 import type { PoseEditorDraft } from '../../shared/animationPose'
 import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterView, SpriteSheet } from '../../shared/types'
@@ -72,8 +72,10 @@ export interface AnimationRequestState {
   /** The request as it will be sent: the 기준 is the draft picked in the form, or else the stage's motion and frame. */
   request: AnimationRequest
   directions?: DirectionId[]
+  directionNote: string
   directionTiming?: number[]
   fixedReference: boolean
+  hasPartRig: boolean
   canUseRig: boolean
   openDirection: (motion: string, direction: DirectionId) => void
   patch: (change: Partial<Omit<AnimationRequest, 'sourceMotion' | 'sourceFrame' | 'sourceJob'>>) => void
@@ -100,6 +102,7 @@ export interface AnimationRequestState {
   drafts: AnimationView[]
   draftSource: AnimationView | null
   source: { sheet: SpriteSheet } | undefined
+  sourceName: string
   busy: boolean
   error: string
   canCreate: boolean
@@ -149,6 +152,10 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
   const directions = layout?.drawn.filter(dir => (base ? dir !== layout.base : dir === layout.base) &&
     (dir === layout.base || !!fixedDirectionReference(character.motions, layout, dir)) && !character.motions.some(m => m.of === name && m.dir === dir))
   const direction = directions?.find(dir => dir === fields.direction) ?? directions?.[0]
+  const remainingDirections = layout?.drawn.filter(dir => dir !== direction && !(base && dir === layout.base) &&
+    !character.motions.some(m => m.of === name && m.dir === dir)) ?? []
+  const directionNote = direction ? `이 요청은 ${DIRECTION_LABELS[direction]} 방향만 만듭니다.` +
+    (remainingDirections.length ? ` 게임에 넣은 뒤 목록에서 ${remainingDirections.map(dir => DIRECTION_LABELS[dir]).join(', ')} 방향을 요청하세요.` : '') : ''
   const reference = direction && layout ? fixedDirectionReference(character.motions, layout, direction) : undefined
   const directionTiming = base && direction ? motionDurations(base) : undefined
   const drafts = reference ? [] : jobs.filter((j) => j.sheet !== null && j.state === 'review' && !j.stale)
@@ -160,9 +167,14 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
     : draft
     ? { ...requestFields, sourceMotion: draftSource?.spec.motion ?? sourceMotion, sourceFrame: draft.frame, sourceJob: draft.job }
     : { ...requestFields, sourceMotion, sourceFrame }
-  const source: { sheet: SpriteSheet } | undefined = reference ?? (draft
+  const registeredSource = reference ?? character.motions.find((m) => m.name === sourceMotion)
+  const source = !reference && draft
     ? (draftSource?.sheet ? { sheet: draftSource.sheet } : undefined)
-    : character.motions.find((m) => m.name === sourceMotion))
+    : registeredSource
+  const sourceDirection = directionPicture(registeredSource ?? { name: request.sourceMotion })
+  const sourceName = draftSource ? `아직 안 넣은 ${draftSource.spec.motion}`
+    : sourceDirection ? `기준 그림 · ${DIRECTION_LABELS[sourceDirection]}`
+    : isBasePicture(request.sourceMotion) ? '기준 그림' : request.sourceMotion
   const picked = preset.styles.find((st) => st.id === styleId) ?? null
   const patch = (change: Partial<RequestFields>): void => setFields((r) => ({ ...r, ...change }))
   // The stage stays beside the form: a motion or frame picked there takes the 기준 back from a draft picked in the form.
@@ -199,16 +211,21 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
       } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
     })()
   }
-  return { gameId, asset: character.name, weaponPart: character.weaponPart, swapWeapon: character.swapWeapon, poseDraft, setPoseDraft, poseProblem, path, setPath, pathTimes, pathProblem, request, patch, preset, custom, styleId, setStyleId, picked, movement, drafts, draftSource, source, busy, error, canCreate, create,
-    directions, directionTiming, fixedReference: !!reference, canUseRig: !reference,
+  return { gameId, asset: character.name, weaponPart: character.weaponPart, swapWeapon: character.swapWeapon, poseDraft, setPoseDraft, poseProblem, path, setPath, pathTimes, pathProblem, request, patch, preset, custom, styleId, setStyleId, picked, movement, drafts, draftSource, source, sourceName, busy, error, canCreate, create,
+    directions, directionNote, directionTiming, fixedReference: !!reference, hasPartRig: !!character.hasPartRig, canUseRig: !!character.hasPartRig && !reference,
     openDirection: (motion, direction) => {
       const matching = ANIMATION_PRESETS.find(p => p.id === motion)
       const chosen = matching ?? first
-      setFields({ ...blank(), motion, direction, purpose: matching?.purpose ?? '' })
+      const published = jobs.find(job => job.state === 'published' && job.spec.motion === motion)?.spec
+      const style = published?.style
+      const savedStyle = matching?.styles.find(option => option.title === style?.title &&
+        option.flow.join('\n') === style.flow.join('\n'))
+      setFields({ ...blank(), motion, direction, purpose: published?.purpose ?? matching?.purpose ?? '',
+        styleHint: style === null ? published?.styleHint : undefined })
       setNamed(true)
       setPreset(chosen)
       setCustom(!matching)
-      setStyleId(matching ? fittingStyle(matching, movement)?.id ?? 'agent' : 'agent')
+      setStyleId(style === null ? 'agent' : savedStyle?.id ?? null)
       setSavedPose(null)
       setPath(null)
       setDraft(null)
@@ -255,13 +272,13 @@ export const REQUEST_HELP = [
 
 /** The request form in the side panel (Asset-AnimNew.dc.html). */
 export function AnimationRequestForm({ form, onClose }: { form: AnimationRequestState; onClose: () => void }) {
-  const { request, patch, preset, custom, styleId, picked, movement, drafts, draftSource, source } = form
+  const { request, patch, preset, custom, styleId, picked, movement, drafts, draftSource, source, sourceName } = form
   const nameId = useId()
   const [editingPose, setEditingPose] = useState(false)
   const bitmap = useSheetBitmap(source?.sheet.image ?? null)
   const canEditPose = form.canUseRig && source && !form.poseProblem && Number.isInteger(request.frameCount) && request.frameCount >= 2 && request.frameCount <= 16
   const lockedCuts = Object.keys(form.poseDraft?.poses ?? {}).length
-  const sourceName = draftSource ? `아직 안 넣은 ${draftSource.spec.motion}` : request.sourceMotion
+  const canChooseStyle = !custom || !!form.directionTiming
   // Esc anywhere in the form closes it, as it closed the window it replaced; what was typed goes with it.
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>): void => {
     if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
@@ -299,21 +316,22 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
       </div>
     </div>
     <div className="as-field">
-      <div className="as-field-head"><span>동작 방식</span><span className="caption">{!custom && (picked ? picked.title : styleId === 'agent' ? '에이전트에게 맡김' : '고르지 않음')}</span></div>
-      <div className="as-style-choices" role={custom ? undefined : 'radiogroup'} aria-label={custom ? undefined : '동작 방식'}>
-        {custom ? <span className="caption">에이전트에게 맡기기</span> : <>
-          {preset.styles.map((st) => <button key={st.id} type="button" role="radio" aria-checked={styleId === st.id} className="animation-style"
-            title={`${MOVEMENT_LABELS[st.movement]} · ${st.flow.join(' → ')}`} onClick={() => form.setStyleId(st.id)}>
-            {st.title}{st.movement === movement && <span className="animation-style-fit">맞음</span>}
-          </button>)}
-          <button type="button" role="radio" aria-checked={styleId === 'agent'} className="animation-style" onClick={() => form.setStyleId('agent')}>에이전트에게 맡기기</button>
-        </>}
-      </div>
+      <div className="as-field-head"><span>동작 방식</span><span className="caption">{canChooseStyle && (picked ? picked.title : styleId === 'agent' ? '에이전트에게 맡김' : '고르지 않음')}</span></div>
       <div className="as-style-detail">
         {picked ? <p className="caption">{MOVEMENT_LABELS[picked.movement]}{picked.movement === movement ? ' · 이 캐릭터에 맞음' : ''} · {picked.flow.join(' → ')}</p>
           : styleId === 'agent' ? <textarea className="input" aria-label="에이전트에게 줄 설명 (선택)" rows={2} maxLength={300} value={request.styleHint ?? ''}
             placeholder="에이전트에게 줄 설명(선택). 예: 날개로 날아다니고 다리는 거의 안 씀"
-            onChange={(e) => patch({ styleHint: e.target.value })} /> : null}
+            onChange={(e) => patch({ styleHint: e.target.value })} />
+          : <p className="caption">설명에서 동작 방식을 고르지 못했습니다. 아래에서 고르세요</p>}
+      </div>
+      <div className="as-style-choices" role={canChooseStyle ? 'radiogroup' : undefined} aria-label={canChooseStyle ? '동작 방식' : undefined}>
+        {canChooseStyle ? <>
+          {!custom && preset.styles.map((st) => <button key={st.id} type="button" role="radio" aria-checked={styleId === st.id} className="animation-style"
+            title={`${MOVEMENT_LABELS[st.movement]} · ${st.flow.join(' → ')}`} onClick={() => form.setStyleId(st.id)}>
+            {st.title}{st.movement === movement && <span className="animation-style-fit">맞음</span>}
+          </button>)}
+          <button type="button" role="radio" aria-checked={styleId === 'agent'} className="animation-style" onClick={() => form.setStyleId('agent')}>에이전트에게 맡기기</button>
+        </> : <span className="caption">에이전트에게 맡기기</span>}
       </div>
     </div>
     <div className="as-field">
@@ -334,15 +352,16 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
     {form.swapWeapon && <label className="animation-check"><input type="checkbox" checked={request.hand === false}
       onChange={(e) => patch({ hand: !e.target.checked })} />이 동작은 무기를 들지 않음</label>}
     <label className="as-field">동작 목적<textarea className="input" rows={2} maxLength={300} value={request.purpose ?? ''} onChange={(e) => patch({ purpose: e.target.value })} /></label>
-    <div className="as-field">
+    {form.hasPartRig && <div className="as-field">
       <Button disabled={!canEditPose} onClick={() => setEditingPose(true)}>핵심 자세 잡기</Button>
+      <p className="caption">부위를 움직여 중요한 컷의 자세를 먼저 정합니다</p>
       {lockedCuts > 0 && <div className="as-fixed-pose">
         {form.poseProblem ? <>
           <p role="status" className="caption">{form.poseProblem}</p>
           <Button variant="text" onClick={() => form.setPoseDraft(null)}>고정 모두 풀기</Button>
         </> : <p className="caption">고정한 자세 {lockedCuts}컷 · 편집 창에서 미리 볼 수 있습니다.</p>}
       </div>}
-    </div>
+    </div>}
     {editingPose && canEditPose && <AnimationPoseEditor gameId={form.gameId} asset={form.asset}
       canvas={[source.sheet.frameWidth, source.sheet.frameHeight]}
       frames={Array.from({ length: request.frameCount }, (_, i) => i + 1)} durationMs={request.durationMs}
@@ -351,12 +370,14 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
       draft={form.poseDraft} onDraft={form.setPoseDraft} onClose={() => setEditingPose(false)} />}
     {form.pathTimes.length >= 2 && <AnimationPathPicker gameId={form.gameId} asset={form.asset} weaponPart={form.weaponPart} durations={form.pathTimes} value={form.path} onChange={form.setPath} />}
     {form.path && <p role="status" className="caption as-path-warning">{form.pathProblem ? '컷 수나 시간이 바뀌었습니다. 경로를 다시 맞춰 주세요.' : ''}</p>}
-    <label className="as-field">바라보는 방향{form.directions
+    <div className="as-field"><label className="as-field">바라보는 방향{form.directions
       ? <select className="input" value={form.directions.length ? request.direction : ''} disabled={!form.directions.length} onChange={(e) => patch({ direction: e.target.value })}>
         {!form.directions.length && <option value="">요청할 방향 없음</option>}
         {form.directions.map(direction => <option key={direction} value={direction}>{DIRECTION_LABELS[direction]}</option>)}
       </select>
       : <input className="input" value={request.direction} onChange={(e) => patch({ direction: e.target.value })} />}</label>
+      {form.directions && <p className="caption as-direction-note">{form.directionNote}</p>}
+    </div>
     <label className="as-field">추가로 바라는 점 (선택)<textarea className="input" rows={2} value={request.brief} placeholder="예: 공격 끝에 숨을 고르듯 어깨가 들썩이게" onChange={(e) => patch({ brief: e.target.value })} /></label>
   </section>
 }
@@ -561,6 +582,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   // The result is up for review while the agent still writes its last notes (G-071): 게임에 넣기 waits for it to end,
   // and the 상태 한 줄 says so with how long and what it is doing. It also waits for the first read of the run.
   const { run, known } = useAgentRunKnown(target, RECHECK_MS)
+  const running = job.running || run?.state === 'running'
+  const canRedo = !running && job.state !== 'published' && !job.superseded
   const finishing = hasReview && run?.state === 'running'
   const minutes = useMinutesSince(finishing ? run.startedAt : null, finishing)
   const canMark = reviewedSheet !== undefined && !busy && !finishing && known
@@ -579,7 +602,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       if (markupDialog || decisionKeyIgnored(e)) return
       if (e.key === 'Enter' && canPublish) { e.preventDefault(); publish() }
       // R retries a tool failure or a written correction. Otherwise it focuses 고칠 점.
-      if (e.code !== 'KeyR' || edited || job.state === 'published' || job.superseded) return
+      if (e.code !== 'KeyR' || edited || !canRedo) return
       e.preventDefault()
       if ((retryTool || reason.trim() !== '' || hasAttachment) && !busy && !pathTimesConflict && editingPose === null) {
         retry()
@@ -592,7 +615,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     return () => window.removeEventListener('keydown', onKey)
   })
   // 할 일 keeps the run to one line; only a result to review means refused commands were merely skipped.
-  const runInHead = !job.scopeFailure && !job.poseConflict && !job.running && !job.stale && !hasReview && job.state !== 'published'
+  const runInHead = !job.scopeFailure && !job.poseConflict && !running && !job.stale && !hasReview && job.state !== 'published'
   const handoff = edited || ((job.scopeFailure || job.poseConflict) && !job.running) ? null : <AgentHandoff selection={agentPick} startInHead={runInHead} commands={job.commands} target={target} compact
     progressed={hasReview || job.state === 'published'} returnTo="에이전트가 그림을 저장하면 이 화면에서 재생해 보며 확인하세요." />
   const draft = job.facts.verdict === 'draft' && job.state === 'review'
@@ -610,7 +633,14 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     : edited ? { word: '손으로 고친 뒤 아직 검사하지 않음' }
     : draft ? { word: '초안', rest: [`남은 문제 ${job.facts.open.length}개`, next].filter(Boolean).join(' · ') }
     : job.state === 'review' ? { word: decision.status.word, rest: next } : conflict || poseConflict ? { word: '멈춤' } : decision.status
-  const meta = `새 동작 · ${job.spec.frameCount}프레임 · ${job.spec.frameWidth}×${job.spec.frameHeight} · ${job.spec.loop ? '반복' : '마지막 자세 유지'}${job.attempt > 1 ? ` · ${job.attempt}번째 요청` : ''}`
+  const direction = isDirectionId(job.spec.direction) ? `${DIRECTION_LABELS[job.spec.direction]} · ` : ''
+  const meta = `새 동작 · ${direction}${job.spec.frameCount}프레임 · ${job.spec.frameWidth}×${job.spec.frameHeight} · ${job.spec.loop ? '반복' : '마지막 자세 유지'}${job.attempt > 1 ? ` · ${job.attempt}번째 요청` : ''}`
+  const preset = ANIMATION_PRESETS.find(({ id }) => id === (job.spec.of ?? job.spec.motion))
+  const motionPart = ` · ${job.spec.motion}`
+  const motionAt = decision.title.lastIndexOf(motionPart)
+  const title = preset && motionAt >= 0
+    ? `${decision.title.slice(0, motionAt)} · ${preset.label} (${job.spec.motion})${decision.title.slice(motionAt + motionPart.length)}`
+    : decision.title
   const openable = job.state !== 'published' && !job.stale
   const problem = error || decision.error
   const shownNotice = typeof notice === 'string' ? notice : autoRunNotice(notice ?? decision.autoRun, run?.state === 'running')
@@ -630,10 +660,6 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     <textarea id={`retry-${job.spec.id}`} ref={reasonInput} className="input" rows={3} value={manualReason} onChange={(e) => setManualReason(e.target.value)} placeholder="예: 3~4프레임에서 검을 잡은 손이 바뀝니다." />
     {humanCheck && !humanCheck.problem && <HumanCheckRedoNote count={oddChecks.length} />}
     {job.state === 'review' && <>
-      <div className="animation-scope">
-        <p className="caption">수정 대상 · {targetFrames ? `${targetFrames.length}개 (${targetFrames.join(', ')}번)` : `전체 ${job.spec.frameCount}개`}</p>
-        <span className={selected.length ? '' : 'animation-slot-hidden'}><Button variant="text" onClick={() => setSelection(Object.fromEntries(markedFrames.map(frame => [frame, false])))}>선택 해제</Button></span>
-      </div>
       {job.sharedShapes && <p className="caption animation-shared">{shared && shared.length > 0 && `${shared.join(', ')}번 컷에서도 같은 부위 모양을 씁니다.`}</p>}
       <div className={scopedTimeChanges.length ? '' : 'animation-slot-hidden'}>
         <Button variant="text" onClick={() => setTimingAttached((attached) => !attached)}>
@@ -646,8 +672,6 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
         {markedFixedFrames.length > 0 && <p className="caption" role="status">
           {markedFixedFrames.join(', ')}번 컷에 표시와 고정 자세가 함께 있습니다. 표시 바깥은 고정 자세와 같아야 합니다.
         </p>}
-        {missingMarks.length > 0 && <p className="caption">{missingMarks.join(', ')}번 표시도 수정 대상에 넣으세요.</p>}
-        {markedPathTimesConflict && !pathTimesConflict && <p className="caption" role="status">경로에 맞춘 시간을 바꿀 컷도 수정 대상에 넣으세요.</p>}
       </div>}
     </>}
     {!job.running && !job.stale && job.state === 'review' && <>
@@ -661,23 +685,37 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
         sourceFrame: pathEdit.edit.startFrame - 1, direction: job.spec.direction } : undefined}
       draft={poseEdit ?? job.poseDraft ?? null} initialPoses={job.initialPoses} onDraft={setPoseEdit} onClose={() => setEditingPose(null)} />}
     {poseChanged && <p className="caption" role="status">고정 자세 변경을 다시 요청에 담습니다.</p>}
-    {pathTimesConflict && <p className="caption" role="status">컷 시간이 바뀌었습니다. 경로 대응을 다시 확인해 주세요.</p>}
   </div>
-  const redoActions = <div className="review-redo-actions">
-    <Button keycapAfter="R" disabled={edited || busy || !!pathTimesConflict || (!retryTool && !reason.trim() && !hasAttachment)} onClick={() => retry()}>
-      {retryTool && !reason.trim() ? '현재 작업으로 재시도' : '다시 요청'}
-    </Button>
-    {marked.length > 0 && <Button disabled={!canMark || missingMarks.length > 0 || markedPathTimesConflict} onClick={() => {
-      const times = timeChanges.filter(({ frame }) => selected.includes(frame))
-      const note = timingAttached && times.length
-        ? `프레임 시간 조정: ${times.map(({ frame, time }) => `${frame}번 ${time}ms`).join(', ')}` : ''
-      const markedReason = [manualReason.trimEnd(), note].filter(Boolean).join('\n')
-      retry(withHumanCheckReason(markedReason, oddChecks, 4000), selected, marked)
-    }}>표시대로 다시 요청</Button>}
-  </div>
-  const canRedo = job.state !== 'published' && !job.superseded
+  const needsReason = !retryTool && !reason.trim() && !hasAttachment
+  const retryLabel = retryTool && !reason.trim() ? '현재 작업으로 재시도'
+    : targetFrames ? targetFrames.length <= 3 ? `${targetFrames.join(', ')}번만 다시 요청` : `고른 ${targetFrames.length}개만 다시 요청`
+    : selected.length ? `전체 ${job.spec.frameCount}개 다시 요청` : '다시 요청'
+  const pathBlock = '컷 시간이 바뀌었습니다. 경로 대응을 다시 확인해 주세요.'
+  const markBlock = missingMarks.length ? `${missingMarks.join(', ')}번 표시도 수정 대상에 넣으세요.`
+    : markedPathTimesConflict ? '경로에 맞춘 시간을 바꿀 컷도 수정 대상에 넣으세요.' : ''
+  const waiting = busy ? '요청을 처리하고 있습니다.' : ''
+  const retryBlock = edited ? '고친 그림을 다시 검사하세요.' : pathTimesConflict ? pathBlock : waiting
+    || (needsReason ? markBlock || '고칠 점을 적으면 누를 수 있습니다.' : '')
+  const markedRetryBlock = edited ? retryBlock : !canMark ? waiting || '확인할 그림과 실행 상태를 읽는 중입니다.' : markBlock
+  const redoActions = <>
+    <div className="animation-retry-action">
+      <p className="caption" role="status">{retryBlock}</p>
+      <Button keycapAfter="R" disabled={!!retryBlock} onClick={() => retry()}>{retryLabel}</Button>
+    </div>
+    {marked.length > 0 && <div className="animation-retry-action">
+      <p className="caption" role="status">{markedRetryBlock === retryBlock ? '' : markedRetryBlock}</p>
+      <Button disabled={!!markedRetryBlock} onClick={() => {
+        const times = timeChanges.filter(({ frame }) => selected.includes(frame))
+        const note = timingAttached && times.length
+          ? `프레임 시간 조정: ${times.map(({ frame, time }) => `${frame}번 ${time}ms`).join(', ')}` : ''
+        const markedReason = [manualReason.trimEnd(), note].filter(Boolean).join('\n')
+        retry(withHumanCheckReason(markedReason, oddChecks, 4000), selected, marked)
+      }}>표시대로 다시 요청</Button>
+    </div>}
+  </>
   return <><AnimationReview gameId={gameId} job={job} handoff={handoff} rootLabel={decision.rootLabel}
-    emptyStage={conflict && <ScopeBaseline gameId={gameId} asset={asset} id={job.spec.id} frames={conflict.affectedFrames} />}
+    emptyStage={running && !job.stale ? <AnimationWorkingStage sheet={job.reference} />
+      : conflict && <ScopeBaseline gameId={gameId} asset={asset} id={job.spec.id} frames={conflict.affectedFrames} />}
     humanCheck={humanCheck && <AnimationHumanCheck review={humanCheck} choices={checkChoices}
       onChoose={(id, choice) => setChecks({ key: checkKey, choices: { ...checkChoices, [id]: choice } })} />}
     reference={<ClipReference gameId={gameId} asset={asset} id={job.spec.id} sheet={job.sheet?.image} />}
@@ -689,7 +727,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       openMarkup: canMark ? frame => setMarkupDialog({ frame, comparing: false }) : undefined,
       compareMarkup: reviewedSheet ? frame => setMarkupDialog({ frame, comparing: true }) : undefined,
     }}
-    head={<ScreenHeader back={decision.back} title={decision.title} meta={meta} status={status}
+    head={<ScreenHeader back={decision.back} title={title} meta={meta} status={status}
       more={onDeleted ? [{ label: '요청 삭제', onSelect: () => setDeleting(true), disabled: busy || job.running }] : undefined}
       actions={<>
         {openable && <Button disabled={busy} onClick={() => void perform(async () => { const r = await window.wb.animationOpen(gameId, asset, job.spec.id); if (!r.ok) throw new Error(r.message) })}>Aseprite로 열기</Button>}
@@ -724,6 +762,10 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       {job.stale && job.sheet && <p className="animation-error">{job.message}</p>}
     </>}
     redo={canRedo ? <section aria-label="다시 요청">
+      {job.state === 'review' && <div className="animation-scope">
+        <p className="caption">수정 대상 · {targetFrames ? `${targetFrames.length}개 (${targetFrames.join(', ')}번)` : `전체 ${job.spec.frameCount}개`}</p>
+        <span className={selected.length ? '' : 'animation-slot-hidden'}><Button variant="text" onClick={() => setSelection(Object.fromEntries(markedFrames.map(frame => [frame, false])))}>선택 해제</Button></span>
+      </div>}
       {hasReview ? <details key={job.spec.id} ref={redoDetails} className="review-fold" inert={edited}>
         <summary>고칠 점 적기</summary>
         {redoFields}
@@ -742,6 +784,16 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
         refreshMarkup(n => n + 1)
       }} />}
   </>
+}
+
+function AnimationWorkingStage({ sheet }: { sheet: SpriteSheet }) {
+  const bitmap = useSheetBitmap(sheet.image)
+  return <div className="animation-stage">
+    <div className="animation-reference">
+      <FrameCanvas bitmap={bitmap} sheet={sheet} frame={0} scale={fitScale(sheet, 160)} label="요청 당시 기준 그림" />
+      <p className="caption" role="status">에이전트가 동작을 만드는 중입니다. 다른 에셋을 작업해도 됩니다.</p>
+    </div>
+  </div>
 }
 
 function revisionSummary({ spec, facts }: AnimationView, selected: number[]): string {

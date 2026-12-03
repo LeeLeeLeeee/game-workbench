@@ -59,15 +59,15 @@ it('reads 24 bytes only for asset rows that show picture dimensions', () => {
 it('reads a weapon part from a registered rig slot', () => {
   makeAsset('hero', 'character')
   const dir = join(h.root, 'assets/hero/06-parts')
-  expect(getCharacter(h.root, 'hero')).toMatchObject({ body: null, weaponPart: false })
+  expect(getCharacter(h.root, 'hero')).toMatchObject({ body: null, weaponPart: false, hasPartRig: false })
   mkdirSync(dir)
   const rig = join(dir, 'rig.json')
   writeFileSync(rig, JSON.stringify({ body: 'biped', slots: [
     { name: 'sword-flash', part: 'flash', fx: true }, { name: 'shield', part: null }, { name: 'hand', part: 'glove' }
   ] }))
-  expect(getCharacter(h.root, 'hero')).toMatchObject({ body: 'biped', weaponPart: false })
+  expect(getCharacter(h.root, 'hero')).toMatchObject({ body: 'biped', weaponPart: false, hasPartRig: true })
   writeFileSync(rig, JSON.stringify({ slots: [{ name: 'right-hand', part: 'long-sword' }] }))
-  expect(getCharacter(h.root, 'hero')).toMatchObject({ body: null, weaponPart: true })
+  expect(getCharacter(h.root, 'hero')).toMatchObject({ body: null, weaponPart: true, hasPartRig: true })
 })
 
 it('accepts only integer FPS from 1 through 60 through the main IPC handler', () => {
@@ -107,7 +107,7 @@ it('keeps direction references and variants in the character view and counts onl
     expect.objectContaining({ name: 'idle-s', of: 'idle', dir: 's' }),
     expect.objectContaining({ name: '기준그림-s', of: '기준그림', dir: 's' })
   ]) })
-  expect(getCharacter(h.root, 'hero')?.summary).toContain('동작 2개 · 방향 1개')
+  expect(getCharacter(h.root, 'hero')?.summary).toContain('동작 2개 · 방향 그림 1개')
   expect(registeredAssets(h.root).assets).toMatchObject([{ name: 'hero', detail: '동작 2개' }])
 
   writeFileSync(file, JSON.stringify({ ...manifest, directions: { ...directions, flip: { w: 'ne' } } }))

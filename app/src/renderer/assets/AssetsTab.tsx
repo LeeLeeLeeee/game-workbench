@@ -595,7 +595,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       if (!directionLayout || entry.of || entry.sheet.frameCount < 2) return row
       const present = directionLayout.drawn.filter(dir => dir === directionLayout.base || variants.get(entry.name)?.some(m => m.dir === dir))
       const absent = directionLayout.drawn.filter(dir => !present.includes(dir))
-      const summary = `방향 ${present.length}/${directionLayout.drawn.length}: ${present.map(dir => DIRECTION_LABELS[dir]).join(', ')}`
+      const summary = `만든 방향 ${present.length}/${directionLayout.drawn.length}: ${present.map(dir => DIRECTION_LABELS[dir]).join(', ')}`
       return <div key={entry.name}>
         {row}
         <p className="caption as-list-keys">{summary + (absent.length ? ` · ${absent.map(dir => DIRECTION_LABELS[dir]).join(', ')} 없음` : '')}</p>
@@ -750,7 +750,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const combatItem = character.kind === 'item' ? weapons?.find((item) => item.name === character.name) : undefined
   const checksSide = <div className="review-side as-side">
     <AutoChecks motion={motion} label={isCharacter ? characterMotionLabel(motion) : motion.name} isCharacter={isCharacter} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
-    {isCharacter && !motion.light && <p className="caption">{motion.name}_n.png(노멀맵)를 넣으면 빛 계산이 켜집니다.</p>}
+    {isCharacter && !motion.light && !isBasePicture(motion.name) && !directionPicture(motion) &&
+      <p className="caption">{motion.name}_n.png(노멀맵)를 넣으면 빛 계산이 켜집니다.</p>}
     <PaletteCard character={character} motion={motion} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
     {staticView && <StaticProps view={staticView} />}
     {combatItem && <ItemCombatCard gameId={gameId} item={combatItem} />}

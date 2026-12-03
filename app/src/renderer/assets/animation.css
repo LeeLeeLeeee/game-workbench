@@ -12,8 +12,10 @@
 .animation-frame-warning { position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: #f3ad60; }
 .animation-preview-times, .animation-scope { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; }
 .animation-preview-times { padding: 2px 16px; }
-.animation-scope p { margin: 0; }
+.animation-scope p { height: 2lh; margin: 0; overflow: auto; align-content: center; }
 .animation-scope button { white-space: nowrap; }
+.animation-retry-action { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.animation-retry-action p { height: 2lh; margin: 0; overflow: auto; align-content: center; }
 .animation-shared { min-height: 2lh; margin: 0; }
 .animation-timing-note { height: 2lh; margin: 0; overflow: auto; }
 .animation-slot-hidden { visibility: hidden; }

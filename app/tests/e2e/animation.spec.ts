@@ -9,6 +9,7 @@ import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
 import type { AppConfig } from '../../src/shared/types'
 import { agentTargetKey, type AgentRunView } from '../../src/shared/agents'
+import { ANIMATION_PRESETS } from '../../src/shared/animation'
 import type { WorkbenchApi } from '../../src/shared/contracts/api'
 import { IPC } from '../../src/shared/ipc'
 import { newSkill, skillDefinition } from '../../src/shared/playAssets'
@@ -69,7 +70,7 @@ test.afterAll(async () => {
 
 test('request → real Aseprite import/export → playback review → additive registration', async ({}, info) => {
   await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:hero"]').click()
-  await expect(page.getByText('base_n.png(노멀맵)를 넣으면 빛 계산이 켜집니다.', { exact: true })).toBeVisible()
+  await expect(page.getByText('base_n.png(노멀맵)를 넣으면 빛 계산이 켜집니다.', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '빛', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
   // 2차 V1 (Asset-AnimNew): the request is a form in the side panel; the stage stays beside it and the 화면 머리 says
@@ -83,7 +84,8 @@ test('request → real Aseprite import/export → playback review → additive r
   await expect(workspacePlayer).toBeVisible()
   // The hero's base motion is one picture: the first frame is selected without a numeric frame picker.
   await expect(form.getByRole('spinbutton', { name: '기준 프레임', exact: true })).toHaveCount(0)
-  await expect(form.getByText('base · 1번 프레임', { exact: true })).toBeVisible()
+  await expect(form.getByText('기준 그림 · 1번 프레임', { exact: true })).toBeVisible()
+  await expect(form.getByRole('button', { name: '핵심 자세 잡기' })).toHaveCount(0)
   const create = head.getByRole('button', { name: '제작 요청 만들기', exact: true })
   const purpose = form.getByRole('textbox', { name: '동작 목적' })
   const attack = form.getByRole('button', { name: '공격', exact: true })
@@ -152,10 +154,28 @@ test('request → real Aseprite import/export → playback review → additive r
   // The new request opens as the asset's 새 동작 확인 screen (Asset-MotionReview): not run yet, 실행 is its 주 버튼.
   const list = page.getByRole('navigation', { name: '동작' })
   await expect(list.getByRole('button', { name: /^attack/ })).toHaveAttribute('aria-current', 'true')
-  await expect(head.locator('h1')).toHaveText(/ · attack$/)
+  await expect(head.locator('h1')).toHaveText(/ · 공격 \(attack\)$/)
   await expect(head.locator('.screen-head-status')).toContainText('실행 전')
   await expect(page.getByText('요청을 저장했습니다. 실행을 누르면 에이전트가 시작합니다.', { exact: true })).toBeVisible()
   await expect(head.getByRole('button', { name: '실행', exact: true })).toBeVisible()
+  const runningTarget = await page.evaluate(async () => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    const [job] = await wb.animationList('animation', 'hero')
+    return { kind: 'animation' as const, gameId: 'animation', asset: 'hero', id: job.spec.id }
+  })
+  const runningPreview: AgentRunView = {
+    id: 'run-preview', key: agentTargetKey(runningTarget), target: runningTarget, agent: 'claude', state: 'running',
+    stopping: false, startedAt: new Date().toISOString(), endedAt: null, exitCode: null, activity: '', reason: null, denied: []
+  }
+  await app.evaluate(({ BrowserWindow }, value) => {
+    BrowserWindow.getAllWindows()[0].webContents.send('wb:agent-run', value)
+  }, runningPreview)
+  await expect(page.getByRole('img', { name: '요청 당시 기준 그림', exact: true })).toBeVisible()
+  await expect(page.getByText('에이전트가 동작을 만드는 중입니다. 다른 에셋을 작업해도 됩니다.', { exact: true })).toBeVisible()
+  await app.evaluate(({ BrowserWindow }, value) => {
+    BrowserWindow.getAllWindows()[0].webContents.send('wb:agent-run', value)
+  }, { ...runningPreview, state: 'succeeded', endedAt: new Date().toISOString(), exitCode: 0 })
+  await expect(page.getByText('요청을 저장했습니다. 실행을 누르면 에이전트가 시작합니다.', { exact: true })).toBeVisible()
   const panel = page.getByRole('complementary', { name: '옆 패널' })
   await panel.getByText('직접 실행하기', { exact: true }).click()
   await expect(panel.getByRole('button', { name: 'Codex 명령 복사' })).toBeHidden()
@@ -266,6 +286,7 @@ sprite:saveAs(app.params.file)
   await sendRun({ ...run, state: 'succeeded', endedAt: new Date().toISOString(), exitCode: 0 })
   await expect(head).toContainText('손으로 고친 뒤 아직 검사하지 않음')
   await expect(list.getByRole('button', { name: /^attack/ })).toContainText('고친 뒤 검사 전')
+  await expect(page.getByText(/^수정 대상 · /)).toHaveCount(0)
   await expect(stagePart.getByLabel('만든 동작 미리보기')).toBeVisible()
   await expect(time).toHaveValue('90')
   await expect(publish).toHaveCount(0)
@@ -439,14 +460,14 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await expect(folded).toBeVisible()
   if (await folded.getAttribute('aria-expanded') === 'false') await folded.click()
   const head = page.locator('.review-screen .screen-head')
-  await expect(head.locator('h1')).toHaveText('테스트 기사 · walk')
+  await expect(head.locator('h1')).toHaveText('테스트 기사 · 걷기 (walk)')
   const publish = head.getByRole('button', { name: '게임에 넣기', exact: true })
   const checked = head.getByRole('checkbox', { name: '재생·정지하며 확인함' })
   // Bundle children omit the asset name after the status chip. A lone request includes it.
   const row = (motion: string) => list.getByRole('button', { name: new RegExp(`^내 차례 (테스트 기사 · )?${motion}`) })
   const open = async (motion: string): Promise<void> => {
     await row(motion).click()
-    await expect(head.locator('h1')).toHaveText(`테스트 기사 · ${motion}`)
+    await expect(head.locator('h1')).toHaveText(`테스트 기사 · ${motion === 'walk' ? '걷기 (walk)' : motion}`)
     await expect(page.getByLabel('만든 동작 미리보기')).toBeVisible()
   }
 
@@ -472,7 +493,14 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await publish.click()
   await expect.poll(motions).toContain('jump')
   await expect(head.locator('.screen-head-status')).toHaveText('jump 동작을 게임에 넣었습니다')
-  await expect(page.getByRole('img', { name: '등록한 동작 그림' })).toBeVisible()
+  const receipt = page.locator('canvas[aria-label="등록한 동작 그림"]')
+  await expect(receipt).toBeVisible()
+  // The later middle frame spans x=30 through x=53.
+  await expect.poll(() => receipt.evaluate((canvas: HTMLCanvasElement) => {
+    const y = Math.floor(30.5 * canvas.height / 96)
+    const ctx = canvas.getContext('2d')!
+    return [30.5, 53.5].map(x => ctx.getImageData(Math.floor(x * canvas.width / 80), y, 1, 1).data[3])
+  })).toEqual([255, 255])
   await expect(head.getByRole('button', { name: '에셋에서 보기' })).toBeVisible()
   await expect(head.getByRole('button', { name: '다음 내 차례' })).toBeVisible()
 
@@ -543,17 +571,35 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   const run = (state: AgentRunView['state']): Promise<void> => app.evaluate(({ BrowserWindow }, next) => {
     for (const window of BrowserWindow.getAllWindows()) window.webContents.send('wb:agent-run', next)
   }, view(state))
+  const side = page.getByRole('complementary', { name: '옆 패널' })
+  const redo = side.getByRole('region', { name: '다시 요청' })
+  const reason = redo.getByLabel('고칠 점', { exact: true })
+  const redoToggle = redo.getByText('고칠 점 적기', { exact: true })
+  const footer = side.locator('.side-panel-foot')
+  const assetRoot = join(animations, readdirSync(animations)[0])
+  const requestCount = () => readdirSync(assetRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory()).length
+  const beforeRunning = requestCount()
+  await redoToggle.click()
+  await reason.fill('마무리 중에는 보내지 않을 고칠 점')
   await run('running')
   await checked.check()
   await expect(head.locator('.screen-head-status')).toHaveText(/^에이전트 마무리 중 · 1분 미만 · 결과 정리 중 · 끝나면 게임에 넣을 수 있음$/)
   await expect(publish).toBeDisabled()
+  await expect(redoToggle).toHaveCount(0)
+  await expect(footer.getByRole('button', { name: '다시 요청' })).toHaveCount(0)
+  await row('hit').focus()
+  await page.keyboard.press('r')
   await run('succeeded')
   await expect(publish).toBeEnabled()
+  await redoToggle.click()
+  await expect(reason).toHaveValue('마무리 중에는 보내지 않을 고칠 점')
+  await reason.clear()
+  await redoToggle.click()
+  expect(requestCount()).toBe(beforeRunning)
   await checked.uncheck()
 
   const workspace = page.getByRole('main', { name: '결정' })
   const strip = workspace.getByRole('group', { name: '제작 프레임' })
-  const side = page.getByRole('complementary', { name: '옆 패널' })
   const remaining = side.getByRole('region', { name: '남은 문제' })
   await expect(remaining.getByText('3번: 외곽선 기준 위치 2곳', { exact: true })).toBeVisible()
   const coordinates = remaining.getByText('칸(x,y): (41,46), (52,55)', { exact: true })
@@ -566,11 +612,7 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   const editThird = strip.getByRole('checkbox', { name: '3번 프레임 수정', exact: true })
   const editSixth = strip.getByRole('checkbox', { name: '6번 프레임 수정', exact: true })
   const stage = workspace.getByLabel('만든 동작 미리보기')
-  const redo = side.getByRole('region', { name: '다시 요청' })
-  const reason = redo.getByLabel('고칠 점', { exact: true })
-  const redoToggle = redo.getByText('고칠 점 적기', { exact: true })
   const body = side.locator('.side-panel-body:visible')
-  const footer = side.locator('.side-panel-foot')
   const layout = async () => Promise.all([
     stage.boundingBox(),
     workspace.getByLabel('이전 프레임 겹쳐 보기').boundingBox(),
@@ -580,6 +622,8 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await expect(reason).toBeHidden()
   await expect(checked).toBeVisible()
   await expect(footer.getByRole('button', { name: '다시 요청', exact: true })).toBeDisabled()
+  await expect(footer.getByText('고칠 점을 적으면 누를 수 있습니다.')).toBeVisible()
+  await expect(redo.getByText('수정 대상 · 전체 16개', { exact: true })).toBeVisible()
   await redoToggle.scrollIntoViewIfNeeded()
   const beforeFold = await layout()
   const aboveFold = await remaining.boundingBox()
@@ -614,6 +658,7 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await expect(third).toHaveAttribute('aria-pressed', 'true')
   await expect(side.getByRole('img', { name: '3번 생성 원본 컷', exact: true })).toBeVisible()
   await expect(side.getByText('수정 대상 · 1개 (6번)', { exact: true })).toBeVisible()
+  await expect(footer.getByRole('button', { name: '6번만 다시 요청', exact: true })).toBeDisabled()
   await side.getByRole('button', { name: '선택 해제', exact: true }).click()
   await expect(editSixth).not.toBeChecked()
   await expect(side.getByText('수정 대상 · 전체 16개', { exact: true })).toBeVisible()
@@ -651,6 +696,8 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   // R with an empty reason focuses 고칠 점; after adding preview timing, it saves the selected cuts.
   await redoToggle.click()
   await expect(reason).toBeHidden()
+  await expect(redo.getByText('수정 대상 · 2개 (3, 6번)', { exact: true })).toBeVisible()
+  await expect(footer.getByRole('button', { name: '3, 6번만 다시 요청', exact: true })).toBeDisabled()
   await row('hit').focus()
   await page.keyboard.press('r')
   await expect(reason).toBeFocused()
@@ -690,8 +737,6 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await editSeventh.uncheck()
   await expect(attached).toHaveText('프레임 시간 조정: 3번 150ms, 6번 120ms')
   await row('hit').focus()
-  const assetRoot = join(animations, readdirSync(animations)[0])
-  const requestCount = () => readdirSync(assetRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory()).length
   const before = requestCount()
   await page.keyboard.press('r')
   await expect.poll(requestCount).toBe(before + 1)
@@ -864,7 +909,7 @@ test('등록 에셋: the request form keeps its 기준, its words and the focus;
   // P2-7: a focused row takes Space (it opens), not the screen's play key.
   await list.getByRole('button', { name: /^dash/ }).focus()
   await page.keyboard.press('Space')
-  await expect(head.locator('h1')).toHaveText(/ · dash$/)
+  await expect(head.locator('h1')).toHaveText(/ · 돌진 \(dash\)$/)
   await list.getByRole('button', { name: /^attack/ }).click()
   await head.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
   await expect(form.getByText('아직 안 넣은 dash · 2번 프레임', { exact: true })).toBeVisible()
@@ -881,7 +926,7 @@ test('등록 에셋: the request form keeps its 기준, its words and the focus;
   const made2 = (await requests()).find((spec) => spec.motion === 'idle')
   expect(made2).toMatchObject({ sourceMotion: 'attack', sourceFrame: 3 })
   expect(made2?.sourceJob).toBeUndefined()
-  await expect(head.locator('h1')).toHaveText(/ · idle$/)
+  await expect(head.locator('h1')).toHaveText(/ · 대기 \(idle\)$/)
 
   // Re-review P2-3: idle made and put in the game, the next form's own name is idle_2; a name the asset has keeps 만들기 off.
   const idleDir = dirOf(made2!.id)
@@ -1098,15 +1143,10 @@ test('saves fixed cuts and the weapon tip, opens a conflicting cut, and closes t
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
     await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${asset}"]`).click()
     await page.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
+    await expect(form.getByText('부위를 움직여 중요한 컷의 자세를 먼저 정합니다', { exact: true })).toBeVisible()
     await form.getByRole('button', { name: '핵심 자세 잡기' }).click()
     await expect(dialog).toBeVisible()
   }
-
-  await openEditor('hero')
-  await expect(dialog.getByText('등록된 부위 리그가 없어 자세를 편집할 수 없습니다.')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
-  await expect(form).toBeVisible()
 
   await openEditor('pose_golem')
   const first = dialog.locator('svg[aria-label="1번 프레임 자세 미리보기"]')
@@ -1290,7 +1330,7 @@ test('saves fixed cuts and the weapon tip, opens a conflicting cut, and closes t
   await lock.click()
   await dialog.getByRole('button', { name: '자세 편집 닫기' }).click()
   await page.getByRole('button', { name: '제작 요청 만들기', exact: true }).click()
-  await expect(page.getByRole('heading', { name: / · attack$/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: / · 공격 \(attack\)$/ })).toBeVisible()
 
   const jobs = join(game, 'art/make/.animations')
   const dir = readdirSync(jobs).flatMap((asset) => readdirSync(join(jobs, asset)).map((id) => join(jobs, asset, id)))
@@ -1548,11 +1588,13 @@ test('등록 에셋: 방향이 없는 동작에서 기준 그림과 컷별 시�
     motions: { 기준그림: one, '기준그림-s': { ...one, of: '기준그림', dir: 's' }, '기준그림-n': { ...one, of: '기준그림', dir: 'n' },
       walk, 'walk-s': { ...walk, of: 'walk', dir: 's' } }
   }))
-  const draft = await page.evaluate(async () => {
+  const dashStyle = ANIMATION_PRESETS.find(preset => preset.id === 'dash')!.styles[0]
+  const draft = await page.evaluate(async (style) => {
     const { wb } = globalThis as unknown as { wb: WorkbenchApi }
     return wb.animationCreate('animation', 'directional', { motion: 'dash', sourceMotion: 'walk', sourceFrame: 0,
-      frameCount: 2, durationMs: 100, loop: false, route: 'sheet', direction: 'e', brief: '앞으로 돌진' })
-  })
+      frameCount: 2, durationMs: 100, loop: false, route: 'sheet', direction: 'e', brief: '앞으로 돌진',
+      style: { title: style.title, flow: [...style.flow] } })
+  }, dashStyle)
   if (!draft.ok) throw new Error(draft.message)
   const animations = join(game, 'art/make/.animations')
   const draftDir = join(animations, readdirSync(animations).find(hash => existsSync(join(animations, hash, draft.id)))!, draft.id)
@@ -1564,20 +1606,29 @@ test('등록 에셋: 방향이 없는 동작에서 기준 그림과 컷별 시�
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
   await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:directional"]').click()
   const list = page.getByRole('navigation', { name: '동작' })
-  await expect(page.locator('.screen-head-meta')).toContainText('동작 2개 · 방향 2개')
-  await expect(list.getByRole('heading', { name: '동작 2개 · 방향 2개' })).toBeVisible()
+  await expect(page.locator('.screen-head-meta')).toContainText('동작 2개 · 방향 그림 2개')
+  await expect(list.getByRole('heading', { name: '동작 2개 · 방향 그림 2개' })).toBeVisible()
   await list.getByRole('button', { name: /^기준 그림 1프레임/ }).click()
   await expect(page.locator('.as-stage-meta').first()).toHaveText(/^기준 그림 · \d+배$/)
   await expect(list.getByRole('button', { name: /^기준 그림 · 위 · 뒷모습/ })).toBeVisible()
-  await expect(list.getByText('방향 2/3: 오른쪽, 아래 · 위 없음', { exact: true })).toBeVisible()
+  await expect(list.getByText('만든 방향 2/3: 오른쪽, 아래 · 위 없음', { exact: true })).toBeVisible()
   await list.getByRole('button', { name: '위 방향 요청', exact: true }).click()
   const form = page.getByRole('region', { name: '새 동작 요청' })
   await expect(form.getByRole('textbox', { name: '게임에서 쓰는 이름' })).toHaveValue('walk')
   await expect(form.getByRole('combobox', { name: '바라보는 방향' })).toHaveValue('n')
+  await expect(form.getByText('이 요청은 위 방향만 만듭니다.', { exact: true })).toBeVisible()
   await expect(form.getByText('2컷 · 120, 210ms · 반복', { exact: true })).toBeVisible()
-  await expect(form.getByRole('button', { name: '핵심 자세 잡기' })).toBeDisabled()
+  await expect(form.getByRole('button', { name: '핵심 자세 잡기' })).toHaveCount(0)
+  await expect(form.getByText('기준 그림 · 위 · 1번 프레임', { exact: true })).toBeVisible()
+  await expect(form.getByText('설명에서 동작 방식을 고르지 못했습니다. 아래에서 고르세요', { exact: true })).toBeVisible()
   await expect(form.getByLabel('아직 게임에 넣지 않은 동작에서 고르기')).toHaveCount(0)
-  await page.getByRole('button', { name: '제작 요청 만들기', exact: true }).click()
+  const create = page.getByRole('button', { name: '제작 요청 만들기', exact: true })
+  const agentStyle = form.getByRole('radio', { name: '에이전트에게 맡기기', exact: true })
+  await expect(agentStyle).toHaveAttribute('aria-checked', 'false')
+  await expect(create).toBeDisabled()
+  await agentStyle.click()
+  await create.click()
+  await expect(page.locator('.screen-head-meta')).toHaveText('새 동작 · 위 · 2프레임 · 80×96 · 반복')
   const requests = await page.evaluate(async () => {
     const { wb } = globalThis as unknown as { wb: WorkbenchApi }
     return wb.animationList('animation', 'directional')
@@ -1587,11 +1638,18 @@ test('등록 에셋: 방향이 없는 동작에서 기준 그림과 컷별 시�
   })
 
   await list.getByRole('button', { name: /^walk\s/ }).click()
+  await expect(page.getByText('walk_n.png(노멀맵)를 넣으면 빛 계산이 켜집니다.', { exact: true })).toBeVisible()
   await page.getByRole('main', { name: '그림 작업 공간' }).getByRole('group', { name: '프레임' }).getByRole('button', { name: /^프레임 2,/ }).click()
   await page.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
   await expect(form.getByRole('combobox', { name: '바라보는 방향' })).toHaveValue('e')
+  await expect(form.getByText('이 요청은 오른쪽 방향만 만듭니다. 게임에 넣은 뒤 목록에서 아래, 위 방향을 요청하세요.', { exact: true })).toBeVisible()
   await expect(form.getByText('walk · 2번 프레임', { exact: true })).toBeVisible()
   await form.getByLabel('아직 게임에 넣지 않은 동작에서 고르기').selectOption({ label: 'dash (초안)' })
   await form.getByRole('button', { name: 'dash 2번 프레임', exact: true }).click()
   await expect(form.getByText('아직 안 넣은 dash · 2번 프레임', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '새 동작 요청 닫기', exact: true }).click()
+  const published = await page.evaluate(id => window.wb.animationPublish('animation', 'directional', id), draft.id)
+  expect(published.ok).toBe(true)
+  await list.getByRole('button', { name: '아래 방향 요청', exact: true }).click()
+  await expect(form.getByRole('radio', { name: dashStyle.title })).toHaveAttribute('aria-checked', 'true')
 })

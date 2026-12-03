@@ -440,7 +440,7 @@ function ReceiptPicture({ gameId, char, file, scaleFor }: { gameId: string; char
 
 function MotionReceiptPicture({ sheet, scale }: { sheet: SpriteSheet; scale: number }) {
   const bitmap = useSheetBitmap(sheet.image)
-  return <FrameCanvas bitmap={bitmap} sheet={sheet} frame={0} scale={scale} label="등록한 동작 그림" />
+  return <FrameCanvas bitmap={bitmap} sheet={sheet} frame={Math.floor(sheet.frameCount / 2)} scale={scale} label="등록한 동작 그림" />
 }
 
 function Head({ item }: { item: TodoItem }) {
