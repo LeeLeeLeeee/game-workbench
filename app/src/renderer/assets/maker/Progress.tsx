@@ -243,7 +243,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [selectedConversion, setSelectedConversion] = useState<string | null>(null)
   const [warningTarget, setWarningTarget] = useState<{ key: string; id: string; regions: Rect[] } | null>(null)
   const defaultCandidateView = job.kind === 'wall' || job.kind === 'material' || job.kind === 'map' ? 'original' : 'silhouette'
-  const [candidateView, setCandidateView] = useState<'silhouette' | 'original'>(defaultCandidateView)
+  const candidateViewMemory = useSessionSlot<{ view: 'silhouette' | 'original' | null }>('maker-candidate-view', () => ({ view: null }))
+  const [candidateView, setCandidateView] = useState(candidateViewMemory.view ?? defaultCandidateView)
   const [reason, setReason] = useState('')
   const [checksByAttempt, setChecksByAttempt] = useState<Record<string, HumanCheckChoices>>({})
   const [confirmReason, setConfirmReason] = useState('')
@@ -508,10 +509,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     setJointView('joints')
     setPictureView(null)
     parts.reset()
-    setCandidateView(defaultCandidateView)
+    setCandidateView(candidateViewMemory.view ?? defaultCandidateView)
     setJointCheck(null)
     if (job.kind !== 'map') setFix(null)
-  }, [view.char, held?.id, held?.attempt, defaultCandidateView])
+  }, [view.char, held?.id, held?.attempt, defaultCandidateView, candidateViewMemory])
 
   useEffect(() => {
     if (job.kind !== 'map') setFix(null)
@@ -937,6 +938,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       }} />}
       {partsView?.views && <div role="group" aria-label="그림 보기" className="mk-part-views">{partsView.views}</div>}
       <ResultViews candidates={!working && picking ? { view: candidateView, set: (next) => {
+        candidateViewMemory.view = next
         setCandidateView(next)
         if (next === 'silhouette') setDoodleOnDesign(false)
       } } : null} touch={!working && !picking && touchReview ? { view: touchView, set: setTouchView } : null}

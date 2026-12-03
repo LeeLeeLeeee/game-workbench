@@ -1295,6 +1295,7 @@ test('pixel conversion failure sends a redo to 디자인', async () => {
 
 test('design candidate pick waits for an agent; final confirm becomes complete only when handled', async () => {
   const status = progressFixture('01-pick')
+  status.steps['01-design'].candidates.push('01-design/design-v3.png')
   mkdirSync(join(charDir(), '01-design'), { recursive: true })
   for (const file of status.steps['01-design'].candidates) cpSync(join(game, 'art', 'review', 'palette-compare-4x.png'), join(charDir(), file))
   const candidates = status.steps['01-design'].candidates
@@ -1313,20 +1314,23 @@ test('design candidate pick waits for an agent; final confirm becomes complete o
   const design = stage('디자인')
   await expect(design).toContainText('내 차례')
   await design.click()
-  await expect(nextTask()).toContainText('후보 하나 고르기 (1–2)')
+  await expect(nextTask()).toContainText('후보 하나 고르기 (1–3)')
   const review = page.getByRole('region', { name: '사람이 볼 것 (선택)', exact: true })
   const hatCheck = review.getByRole('listitem').filter({ hasText: '모자 챙' })
   await expect(hatCheck).toContainText('후보 2')
   await expect(hatCheck).not.toContainText('(2, 2)')
   await expect(review.getByRole('button', { name: '위치 보기', exact: true })).toHaveCount(0)
-  // Both candidates side by side, each with its own pick.
-  await expect(page.getByRole('img', { name: /^후보 [12]$/ })).toHaveCount(2)
+  await expect(page.getByRole('img', { name: /^후보 [123]$/ })).toHaveCount(3)
+  await expect(page.getByRole('button', { name: '후보 3으로 진행 (3)', exact: true })).toContainText('후보 3으로 진행')
   // Silhouettes first (2026-11-18): a figure that reads only in colour is caught before it is picked.
   const looks = page.getByRole('group', { name: '후보 보기', exact: true })
   await expect(looks.getByRole('button', { name: '실루엣', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.mk-candidates')).toHaveAttribute('data-view', 'silhouette')
   await expectHelp('먼저 실루엣으로 보세요')
   await looks.getByRole('button', { name: '원래 그림', exact: true }).click()
+  await openMade(CHAR)
+  await design.click()
+  await expect(looks.getByRole('button', { name: '원래 그림', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.mk-candidates')).toHaveAttribute('data-view', 'original')
   await expect(candidate(1)).toContainText('미리보기: 한 칸 7px · 키 44px(목표 44px) · 정한 크기에 들어감')
   await expect(candidate(2)).toContainText('미리보기: 한 칸 6.9×7.2px · 키 30px(목표 44px) · 정한 크기에 안 들어감')
