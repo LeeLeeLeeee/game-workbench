@@ -34,6 +34,7 @@ function sceneForTarget(scene: CombatRunInput['scene'], target: ReturnType<typeo
   return { ...scene, reactions: targetReactions(target) }
 }
 
+// Checks and their fingerprint use the skill’s base damage independently of the loaded equipment.
 function combatInput(game: GymGame, input: CombatRunInput, selection: CheckSelection = {}) {
   const parsed = parseBundle(input.bundle)
   if ('problem' in parsed) throw new Error(parsed.problem)

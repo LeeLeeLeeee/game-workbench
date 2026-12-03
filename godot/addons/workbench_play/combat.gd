@@ -185,12 +185,15 @@ func apply_group(cast: Dictionary, group: int, attacks: Array, victims: Array) -
 	var c: Dictionary = runtime.combat
 	var d: Dictionary = runtime.delivery
 	var skill: Dictionary = runtime.skill
-	var amount: int = skill.damage
+	var amount: float = skill.damage
 	if skill.version == 2:
 		for hit in skill.get("hits", []):
 			if hit.group != group: continue
 			amount = hit.get("damage", amount)
 			break
+	if rules.has("itemDamage"):
+		var modifier: Dictionary = rules.itemDamage
+		amount = maxf(0, roundf(amount * modifier.multiply + modifier.add))
 	for attack in attacks:
 		for victim in victims:
 			var t: Dictionary = victim.target
@@ -208,7 +211,8 @@ func apply_group(cast: Dictionary, group: int, attacks: Array, victims: Array) -
 				var block: bool = t.defense == "block"
 				var hp: int = t.hp
 				var kind: String = "invincible" if invincible else "block" if block else "hit"
-				var damage: int = 0 if invincible else roundi(amount * (1 - t.blockPercent / 100.0)) if block else amount
+				var rate: float = 1.0 - t.blockPercent / 100.0 if block else 1.0
+				var damage := 0 if invincible or rate == 0.0 else roundi(minf(hp, amount * rate))
 				t.hp = maxi(0, hp - damage)
 				var replaces: Array = []
 				if not invincible and skill.version == 2:

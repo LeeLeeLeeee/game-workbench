@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { RequestMotion } from '../assets/AssetsTab'
-import type { CharacterView, PlayAssetList } from '../../shared/types'
+import type { CharacterView, PlayAssetList, WeaponItem } from '../../shared/types'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, combatPlacementProblems, combatSceneProblems, type CombatScene, type CombatSettings, type CombatRunResult } from '../../shared/combat'
 import { attackBoxes, skillEffectIds, withDelivery, type PlayBundle, type SkillFile } from '../../shared/playAssets'
 import { REACTION_LABELS, targetReactions, type ReactionKey } from '../../shared/play/types'
@@ -13,6 +13,7 @@ import { CombatReplay, propCollider } from './CombatReplay'
 import './combat.css'
 import { DEFAULT_ARENA, deliveryOf, type ArenaScene, type Delivery } from '../../shared/arena'
 import { useArenaLab } from './ArenaLab'
+import { useAttackerItem } from './heldWeapon'
 import type { ReplayParts } from './ArenaReplay'
 
 /** Box fields in words (the labels showed width and height). */
@@ -160,6 +161,7 @@ export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment, onR
     return () => { alive = false }
   }, [gameId, playLocation?.kind, playLocation?.id])
   const sheets = useMemo(() => new Map(plays?.effects.flatMap((e) => e.sheetImage ? [[e.id, e.sheetImage] as const] : []) ?? []), [plays])
+  const { item } = useAttackerItem(gameId, skill?.character ?? null)
   const bundle: PlayBundle | null = useMemo(() => skill ? { skill, effects: plays?.effects.flatMap((e) => e.effect && skillEffectIds(skill).includes(e.id) ? [e.effect] : []) ?? [] } : null, [skill, plays])
 
   const back = { label: '스킬·이펙트', onClick: frame.onList }
@@ -199,7 +201,7 @@ export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment, onR
       } catch (e) { done({ ...EMPTY_RUN, message: errorText(e) }) }
     })()
   }
-  const common: LabCommon = { gameId, frame, skill, bundle, plays, assets, target, targetName, setTargetName: chooseTarget, scene, patchScene, patchSkill, chooseSkill, sheets, playhead,
+  const common: LabCommon = { gameId, frame, skill, item, bundle, plays, assets, target, targetName, setTargetName: chooseTarget, scene, patchScene, patchSkill, chooseSkill, sheets, playhead,
     message, onPlayAsset, onRequestMotion, playLocation,
     onReactionsSaved: (name, reactions) => setAssets((current) => ({ ...current, [name]: { ...current[name], reactions, reactionWarnings: [] } })), run: runs[kind], godot,
     experiment: () => onExperiment({ name: `${skill.name} · 피격`, kind: 'staging', targetLabel: skill.name,
@@ -213,6 +215,7 @@ export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment, onR
 
 interface LabCommon {
   gameId: string; frame: CombatFrame; skill: SkillFile; bundle: PlayBundle; plays: PlayAssetList; assets: Record<string, CharacterView>
+  item: WeaponItem | null
   target: CharacterView | null; targetName: string; setTargetName: (name: string) => void; scene: CombatScene
   patchScene: (patch: Partial<CombatScene>) => void; patchSkill: (patch: Partial<SkillFile>) => void; chooseSkill: (id: string) => void
   sheets: ReadonlyMap<string, string>; playhead: Playhead; message: string; onPlayAsset: (value: PlayLocation) => void; playLocation: PlayLocation | null
@@ -253,8 +256,11 @@ function labFrame({ common, arena, problems, problemAction, passedWord, extraMor
     ...(frame.returnTo ? [{ label: frame.returnTo.label, onSelect: frame.returnTo.onClick }] : [])
   ]
   const head = <ScreenHeader back={{ label: '스킬·이펙트', onClick: frame.onList }} title="스킬·피격 실험"
-    meta={<>스킬 {skill.name} <span aria-hidden="true">→</span> 피격자 {target?.displayName ?? common.targetName}</>} status={status} more={more}
-    actions={<Button disabled={busy || !target || problems.length > 0} icon={busy ? <Spinner /> : undefined} onClick={check}>{busy ? 'Godot 실행 중…' : arena ? 'Godot에서 기록 검사' : 'Godot에서 판정 검사'}</Button>}
+    meta={<>스킬 {skill.name} <span aria-hidden="true">→</span> 피격자 {target?.displayName ?? common.targetName}{common.item && <> · {common.assets[skill.character]?.displayName ?? skill.character} · 들고 있는 무기: {common.item.name}</>}</>} status={status} more={more}
+    actions={<div className="combat-check-action">
+      <Button disabled={busy || !target || problems.length > 0} icon={busy ? <Spinner /> : undefined} onClick={check}>{busy ? 'Godot 실행 중…' : arena ? 'Godot에서 기록 검사' : 'Godot에서 판정 검사'}</Button>
+      <span className="caption">검사는 맨손 기준입니다</span>
+    </div>}
     primary={<Button variant="primary" disabled={problems.length > 0 || !target} onClick={common.experiment}>실험으로 남기기</Button>} />
   const underStrip = (events: ReactNode): ReactNode => <section className="sk-under" aria-label="무대 아래">
     <div className="sk-under-bar"><TabBar tabs={[{ id: 'events', label: arena ? '상태' : '사건' }, { id: 'godot', label: 'Godot 검사' }] as const} tab={under.tab} onTab={under.onTab} label="무대 아래 탭" /></div>
@@ -316,7 +322,7 @@ function OnceScreen(common: LabCommon) {
   const layout = labFrame({ common, arena: false, problems, passedWord: 'Godot 검사 통과', extraMore: [], viewRight: null,
     side, sideHead: <TabBar tabs={ONCE_TABS} tab={tab} onTab={setTab} label="옆 패널 탭" />, notices: [], under: underTab })
   if (problems.length) return layout(null)
-  return <CombatReplay gameId={gameId} bundle={bundle} scene={scene} attacker={assets[skill.character] ?? null} target={target} map={assets[scene.map ?? ''] ?? null}
+  return <CombatReplay gameId={gameId} bundle={bundle} scene={scene} item={common.item} attacker={assets[skill.character] ?? null} target={target} map={assets[scene.map ?? ''] ?? null}
     prop={assets[scene.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets} layout={layout} />
 }
 
@@ -324,7 +330,7 @@ function ArenaScreen(props: LabCommon & { scene: CombatScene & { arena: ArenaSce
   const { gameId, bundle, scene, assets, plays, targetName, setTargetName, patchScene, patchSkill, chooseSkill, sheets, playhead } = props
   const [tab, setTab] = useState<ArenaTab>('scene')
   const underTab = useUnderTab(props.run.report)
-  const lab = useArenaLab({ gameId, bundle, scene, assets, plays, targetName, setTarget: setTargetName, patchScene, patchSkill, chooseSkill, sheets, playhead })
+  const lab = useArenaLab({ gameId, bundle, scene, item: props.item, assets, plays, targetName, setTarget: setTargetName, patchScene, patchSkill, chooseSkill, sheets, playhead })
   const busyOrBad = props.run.busy || lab.problems.length > 0
   const layout = labFrame({ common: props, arena: true, problems: lab.problems, passedWord: '앱 ↔ Godot 재생 일치',
     problemAction: <Button onClick={lab.reset} title="대상, 장애물, 기록한 조작을 모두 기본값으로 돌립니다">배치 초기화 (대상·장애물·기록 모두 기본값)</Button>,

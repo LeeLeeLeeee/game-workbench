@@ -1,10 +1,11 @@
-import { stepCombatArena } from './arenaCombat'
+import { itemDamage, stepCombatArena } from './arenaCombat'
 import { blocked, deliveryOf, moveArena } from './play/combatPrimitives'
 import { ARENA_STEP, DEFAULT_DELIVERY } from './play/types'
 import type { ArenaInput, ArenaPoint, ArenaScene, ArenaTarget, CombatBox, CombatSettings, CombatView, Delivery, FrameBox, SkillFile } from './play/types'
 import type { DefaultRole, Feedback } from './skillFeedback'
 import { DELIVERY_KINDS } from './rules/playRules'
 import { isRecord } from './validators'
+import type { ItemCombat } from './weapon'
 
 export { blocked, deliveryOf, moveArena } from './play/combatPrimitives'
 export { ARENA_H, ARENA_STEP, ARENA_W, DEFAULT_DELIVERY } from './play/types'
@@ -17,6 +18,7 @@ export interface ArenaRules {
   view: CombatView
   hurtbox: CombatBox
   floorY: number
+  itemDamage?: ItemCombat['damage']
   idle?: ArenaMotion
   reactions?: Partial<Record<'light' | 'heavy' | 'down' | 'death', ArenaMotion>>
 }
@@ -74,6 +76,7 @@ export function stepArena(s: ArenaState, scene: ArenaScene, skill: SkillFile, c:
     return
   }
   const d = legacyArenaDelivery(skill), dt = ARENA_STEP / 1000
+  const amount = itemDamage(skill.damage, rules?.itemDamage)
   const start = durations.slice(0, skill.activeStart).reduce((a, b) => a + b, 0)
   const end = durations.slice(0, skill.activeEnd + 1).reduce((a, b) => a + b, 0)
   s.aimX = input.aimX; s.aimY = input.aimY
@@ -124,7 +127,7 @@ export function stepArena(s: ArenaState, scene: ArenaScene, skill: SkillFile, c:
       if (last && (last.count >= d.maxHits || s.time - last.time < d.intervalMs)) continue
       shot.hits[t.id] = { time: s.time, count: (last?.count ?? 0) + 1 }
       const invincible = t.defense === 'invincible' && s.time < t.invincibleMs
-      const damage = invincible ? 0 : t.defense === 'block' ? Math.round(skill.damage * (1 - t.blockPercent / 100)) : skill.damage
+      const damage = invincible ? 0 : t.defense === 'block' ? Math.round(amount * (1 - t.blockPercent / 100)) : amount
       const kind = invincible ? 'invincible' : t.defense === 'block' ? 'block' : 'hit'
       t.hp = Math.max(0, t.hp - damage); t.hits++; t.lastHit = s.time
       s.events.push({ time: s.time, label: `${t.id} · ${invincible ? '무적' : kind === 'block' ? '방어' : '명중'} −${damage}${t.hp === 0 ? ' · 사망' : ''}`, target: t.id, damage, kind, x: t.x, y: t.y })

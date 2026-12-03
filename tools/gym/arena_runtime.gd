@@ -30,7 +30,9 @@ func reset(p: Dictionary) -> bool:
 		push_error("Arena requires " + COMBAT_SCRIPT)
 		return false
 	if not script.validate_host(self): return false
-	core = script.new(self, p.rules)
+	var rules: Dictionary = p.rules.duplicate()
+	if checking: rules.erase("itemDamage")
+	core = script.new(self, rules)
 	if not checking: judgment = runtime_script(JUDGMENT_SCRIPT)
 	return true
 

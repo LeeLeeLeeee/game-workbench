@@ -1,5 +1,5 @@
 import { arenaProblems, deliveryProblems, simulateArena, type ArenaRules, type ArenaShape, type CombatEvent } from './arena'
-import { arenaRules, feedbackTimeBudget, laneArena } from './arenaCombat'
+import { arenaRules, feedbackTimeBudget, itemDamage, laneArena } from './arenaCombat'
 import { attackBoxes, deliveryOf, frameAt } from './play/combatPrimitives'
 import { COMBAT_FLOOR, DEFAULT_COMBAT, type ArenaPoint, type ArenaScene, type CombatBox, type CombatScene, type CombatView, type SkillFile } from './play/types'
 import { HEX_COLOR, isRecord } from './validators'
@@ -123,7 +123,7 @@ export function simulateCombat(skill: SkillFile, scene: CombatScene, durations: 
     const hitbox = worldBox(skill.hitbox, ax, facing)
     let hurtbox = worldBox(scene.hurtbox, tx)
     if (active && hitAt === null && hp > 0 && overlaps(hitbox, hurtbox)) {
-      hitAt = t; knockOrigin = tx; contactClock = tt; hp = Math.max(0, hp - skill.damage)
+      hitAt = t; knockOrigin = tx; contactClock = tt; hp = Math.max(0, hp - itemDamage(skill.damage, rules?.itemDamage))
       events.push({ time: t, label: hp === 0 ? '접촉 · 사망' : '접촉 · 피해' })
     }
     const reactionTime = hitAt === null ? 0 : tt - contactClock
