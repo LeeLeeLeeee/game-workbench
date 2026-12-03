@@ -20,6 +20,7 @@ import { paintRoomTerrain, roomCellFoot, roomPropFoot, type RoomPlacement } from
 import type { AppConfig } from '../../src/shared/types'
 import { copyRoomExample, copyWallRoom, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles,
   wallActorColor, wallRoom } from '../fixtures/rooms'
+import { createRoomWithSentDoodle, sentDoodleRoom } from '../fixtures/room-doodle-room'
 import { copyRegistrationSnapshot, copyV1RegistrationGame, missingRegistrationGame } from '../fixtures/registration-game'
 import { MANUAL_AGENTS } from './agents-off'
 
@@ -97,6 +98,41 @@ async function openLegacy() {
   await page.getByRole('tab', { name: '방 편집', exact: true }).click()
   await expect(room().getByLabel('방 칸 편집')).toBeVisible()
 }
+
+for (const view of ['side', 'top-down'] as const) {
+  test(`sent room doodle overlays the exact corners in a ${view} room without editing`, async () => {
+    const fixture = createRoomWithSentDoodle(game, view)
+    const paths = [fixture.workFile, fixture.installedMap, fixture.snapshotFile, fixture.layoutFile]
+    const hashes = paths.map(sha256File)
+    await restart()
+    await card('registered', sentDoodleRoom).click()
+    await page.getByRole('tab', { name: '방 편집', exact: true }).click()
+    await room().getByRole('button', { name: '통행', exact: true }).click()
+    const toggle = room().getByRole('button', { name: '낙서에서 가져오기' })
+    await toggle.click()
+    const panel = room().getByRole('region', { name: '보낸 방 배치 낙서' })
+    await expect(panel).toContainText('보낸 낙서 1판 · 4칸')
+    const canvas = roomCanvas()
+    const dims = await canvas.evaluate((node) => ({ width: node.clientWidth, height: node.clientHeight }))
+    await canvas.click({ position: { x: 1.5 * dims.width / 32, y: 0.5 * dims.height / 16 } })
+    await expect(panel).toContainText('(1, 0) · 벽')
+    await expect(panel).toContainText('오른쪽으로 못 지나감')
+    await canvas.click({ position: { x: 0.5 * dims.width / 32, y: 15.5 * dims.height / 16 } })
+    await expect(panel).toContainText('(0, 15) · 옛 보라색')
+    await expect(panel).toContainText('현재 재질 없음')
+    await expect(panel).toContainText('희미한 빛')
+    await expect(room().locator('.room-doodle-overlay')).toBeVisible()
+    await toggle.click()
+    await expect(room().locator('.room-doodle-overlay')).toHaveCount(0)
+    expect(paths.map(sha256File)).toEqual(hashes)
+  })
+}
+
+test('sent room doodle gives a quarter-view notice in the room editor', async () => {
+  await openLegacy()
+  await expect(room().getByText('쿼터뷰 방은 낙서를 그림과 배치 초안의 참고로만 씁니다.', { exact: false })).toBeVisible()
+  await expect(room().getByRole('button', { name: '낙서에서 가져오기' })).toHaveCount(0)
+})
 
 async function cell(setting: Pick<MapSettings, 'size' | 'tileSize' | 'view'>, point: Point): Promise<Point> {
   const box = await room().getByLabel('방 칸 편집').boundingBox()
