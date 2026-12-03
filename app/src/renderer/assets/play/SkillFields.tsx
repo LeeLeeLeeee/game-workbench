@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { RequestMotion } from '../AssetsTab'
 import type { CharacterRow, CharacterView, MotionView, PlayAssetList } from '../../../shared/types'
 import {
   allowedAttach, AT_LABEL, ATTACH_LABEL, defaultAttach, effectLayers, STAGING_SPECS, STYLE_LABEL, WHEN_LABEL,
@@ -75,9 +76,10 @@ function frameOptions(count: number | null, motion: MotionView | null) {
 }
 
 /** 기본: 이름 · 설명 · 캐릭터 · 동작 · 공격 방식. */
-export function SkillBasicFields({ draft, set, characters, aView, aMotion, pickMotion, view = 'side', onWay }: {
+export function SkillBasicFields({ draft, set, characters, aView, aMotion, pickMotion, view = 'side', onWay, onRequestMotion }: {
   draft: SkillFile; set: Patch; characters: CharacterRow[]; aView: CharacterView | null | undefined; aMotion: MotionView | null
   pickMotion: (character: string, view: CharacterView | null | undefined, motion: string) => void
+  onRequestMotion?: RequestMotion
   /** The game's combat view: a top view's first attack box sits at the feet (W8-H0). */
   view?: CombatView
   /** Changes the way of attacking for the sheet, which keeps the attack boxes a projectile drops (W8-H1 close check P1-2). */
@@ -94,6 +96,7 @@ export function SkillBasicFields({ draft, set, characters, aView, aMotion, pickM
     <label className="xp-field"><span className="fx-lbl">동작</span><select className="input" aria-label="스킬 동작" value={draft.motion} disabled={!aView} onChange={(event) => pickMotion(draft.character, aView, event.target.value)}>
       {aView && !aMotion && <option value={draft.motion}>{draft.motion} (없음)</option>}
       {aView?.motions.map((m) => <option key={m.name} value={m.name}>{m.name} · {m.sheet.frameCount}프레임</option>)}</select></label>
+    {aView && !aMotion && draft.motion && onRequestMotion && <Button variant="text" onClick={() => onRequestMotion(aView.name, draft.motion)}>이 캐릭터에 {draft.motion} 동작 요청</Button>}
     {legacyMulti ? <p className="caption">기존 반복 타격은 v2 편집에서 옮길 수 없습니다.</p> :
       <DeliverySelect value={draft.version === 2 ? delivery?.kind ?? '' : ''} onChange={(kind) => onWay ? onWay(kind) : set(withDelivery(draft, kind, view))} />}
     {draft.version === 2 && draft.combat && <SkillDeliveryFields key={delivery?.kind} combat={draft.combat} onChange={(combat) => set({ combat })} />}

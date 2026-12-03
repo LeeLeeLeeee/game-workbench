@@ -118,6 +118,10 @@ export function App() {
     setAssetsRoute((r) => ({ key: r.key + 1, route }))
     setTab('assets')
   }
+  const onRequestMotion = (character: string, motionName: string): void => {
+    setAssetsRoute((r) => ({ key: r.key + 1, route: { view: 'registered', name: character, location: null, requestMotion: motionName } }))
+    setTab('assets')
+  }
   const toSkills = (mode: SkillsMode, play: PlayOpen | null, asset: AssetLocation | null = null): void => {
     setSkillsEntry((e) => ({ key: e.key + 1, mode, play, asset }))
     setTab('skills')
@@ -245,7 +249,7 @@ export function App() {
           onOpenSettings={(tab) => setSettingsOpen(tab ?? true)} memory={memoryOf(game.id)} />}
         {!error && game && tab === 'skills' && <SkillsTab key={`${game.id}-${skillsEntry.key}`} gameId={game.id}
           initialMode={skillsEntry.mode} initialPlay={skillsEntry.play} assetLocation={skillsEntry.asset} experimentFocus={experimentFocus}
-          onAsset={(location) => toAssets(location)} onLogic={toLogic} onOpenSettings={() => setSettingsOpen(true)} />}
+          onAsset={(location) => toAssets(location)} onRequestMotion={onRequestMotion} onLogic={toLogic} onOpenSettings={() => setSettingsOpen(true)} />}
         {!error && game && tab === 'logic' && <LogicTab key={`${game.id}-${logicFocus.key}`} gameId={game.id} focus={logicFocus.scene} />}
         {!error && game && tab === 'cleanup' && <CleanupTab key={game.id} gameId={game.id} />}
         {help.open && help.hosts === 0 && <HelpPanel />}

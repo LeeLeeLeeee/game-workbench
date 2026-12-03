@@ -11,6 +11,7 @@ import type { AppConfig } from '../../src/shared/types'
 import { agentTargetKey, type AgentRunView } from '../../src/shared/agents'
 import type { WorkbenchApi } from '../../src/shared/contracts/api'
 import { IPC } from '../../src/shared/ipc'
+import { newSkill, skillDefinition } from '../../src/shared/playAssets'
 
 const APP = join(__dirname, '../..')
 const REPO = join(APP, '..')
@@ -1230,4 +1231,52 @@ test('결과 프레임 표시를 저장하고 표시한 프레임만 다시 요�
   writeFileSync(base, PNG.sync.write(changedBase))
   await expect(latest).toContainText('옛 그림 기준')
   await expect(page.getByText('요청을 저장한 뒤 기준 그림, 프레임 정보 또는 팔레트가 바뀌었습니다. 새 기준으로 다시 요청하세요.', { exact: true })).toBeVisible()
+})
+
+test('다른 화면에서 기본 동작과 직접 적는 동작의 요청을 연다', async () => {
+  const character = join(game, 'assets/characters/scout')
+  const hero = join(game, 'assets/characters/hero')
+  mkdirSync(character, { recursive: true })
+  cpSync(join(hero, 'base.png'), join(character, 'walk.png'))
+  writeFileSync(join(character, 'asset.json'), JSON.stringify({ version: 1, displayName: '테스트 정찰병',
+    motions: { walk: { frameWidth: 80, frameHeight: 96, frameCount: 1 } } }))
+  const skill = join(game, 'assets/skills/skill-shortcut')
+  mkdirSync(skill, { recursive: true })
+  writeFileSync(join(skill, 'skill.json'), JSON.stringify(skillDefinition(newSkill('skill-shortcut', '동작 연결 시험', 'hero', 'base', 1, 0, 'melee'))))
+
+  const skills = page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true })
+  await skills.click()
+  await page.getByRole('button', { name: /동작 연결 시험/ }).first().click()
+  const sheet = page.getByRole('region', { name: '스킬 화면' })
+  await sheet.getByRole('button', { name: 'Godot 검사', exact: true }).click()
+  await sheet.getByRole('button', { name: /^장면 자세히 고치기/ }).click()
+  const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
+  await lab.getByLabel('판정 피격자').selectOption('scout')
+  await expect(lab.getByRole('button', { name: '이 캐릭터에 쓰러짐 동작 요청', exact: true })).toBeVisible()
+  await lab.getByRole('button', { name: '이 캐릭터에 피격 동작 요청', exact: true }).click()
+
+  const request = page.getByRole('region', { name: '새 동작 요청' })
+  const name = request.getByRole('textbox', { name: '동작 이름' })
+  const purpose = request.getByRole('textbox', { name: '동작 목적' })
+  await expect(page.locator('.review-screen .screen-head h1')).toContainText('테스트 정찰병')
+  await expect(request.getByRole('button', { name: '피격', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(name).toHaveValue('hurt')
+  await expect(purpose).not.toHaveValue('')
+
+  await skills.click()
+  await page.getByRole('button', { name: '새 스킬', exact: true }).click()
+  const form = page.getByRole('main', { name: '새 스킬' })
+  await form.getByLabel('새 스킬 캐릭터').selectOption('hero')
+  await form.getByLabel('새 스킬 동작').selectOption('base')
+  await form.getByLabel('새 스킬 캐릭터').selectOption('scout')
+  await form.getByRole('button', { name: '이 캐릭터에 base 동작 요청', exact: true }).click()
+  await expect(page.locator('.review-screen .screen-head h1')).toContainText('테스트 정찰병')
+  await expect(request.getByRole('button', { name: '직접 적기', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(name).toHaveValue('base')
+  await expect(purpose).toHaveValue('')
+  const create = page.getByRole('button', { name: '제작 요청 만들기', exact: true })
+  await expect(create).toBeDisabled()
+  await purpose.fill('한 발 내딛고 멈추는 동작')
+  await create.click()
+  await expect.poll(async () => (await page.evaluate(() => window.wb.animationList('animation', 'scout'))).map((job) => job.spec.motion)).toContain('base')
 })

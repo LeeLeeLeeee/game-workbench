@@ -1,4 +1,5 @@
 import { isCharacter } from '../../shared/maker/kinds'
+import type { RequestMotion } from '../assets/AssetsTab'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { deliveryOf, type Delivery } from '../../shared/arena'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, type FrameBox } from '../../shared/combat'
@@ -123,7 +124,7 @@ function useGodotReady(gameId: string): boolean | null {
  * 에이전트와 다듬기 and 값 직접 고치기 (saved by itself). 할 일 shows the same sheet in its decision layout for one
  * experiment attempt (no 값 직접 고치기 there; Enter 확정, R 다시 요청).
  */
-export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', focus = null, title, onClose, onOpenSettings, onOpenSkill, onCombat, onDecided, onDuplicated, onDeleted }: {
+export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', focus = null, title, onClose, onOpenSettings, onOpenSkill, onCombat, onDecided, onDuplicated, onDeleted, onRequestMotion }: {
   gameId: string; entry: SkillEntry; plays: PlayAssetList; characters: CharacterRow[]
   layout?: 'page' | 'decision'
   /** 할 일's line for the experiment (실험 · …): the decision screen's title. */
@@ -133,6 +134,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   focus?: { experiment: string; attempt: string; stage?: ExperimentFocus | null } | null
   /** 스킬·피격 실험: the contact and map scenes edited in full (placement, hurt box, reactions, targets, terrain). */
   onCombat?: (id: string) => void
+  onRequestMotion?: RequestMotion
   onClose?: () => void
   onOpenSettings: () => void
   /** 할 일: open this skill's own sheet. */
@@ -534,7 +536,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const staged = (key: keyof SkillFile['staging']): string => `${STAGING_SPECS.find((spec) => spec.key === key)?.label.split(' ')[0] ?? key} ${draft.staging[key]}`
   const groupRows: readonly { id: Group; title: string; summary: string; body: () => ReactNode }[] = [
     { id: 'basic', title: '기본', summary: [views[draft.character]?.displayName ?? draft.character, draft.motion, way ? DELIVERY_WORDS[way].name : '공격 방식 미정'].join(' · '),
-      body: () => <SkillBasicFields draft={draft} set={set} characters={actors} aView={views[draft.character]} aMotion={draftMotion} pickMotion={pickMotion} view={combatView} onWay={changeWay} /> },
+      body: () => <SkillBasicFields draft={draft} set={set} characters={actors} aView={views[draft.character]} aMotion={draftMotion} pickMotion={pickMotion} onRequestMotion={onRequestMotion} view={combatView} onWay={changeWay} /> },
     { id: 'timing', title: '발동', summary: `시작 ${draft.activeStart + 1}번 · 맞는 프레임 ${draft.hitFrame + 1}번 · 끝 ${draft.activeEnd + 1}번`,
       body: () => <SkillTimingFields draft={draft} set={set} aMotion={draftMotion} frameCount={frameCount} effects={plays.effects.flatMap((item) => item.effect ? [{ id: item.id, name: item.effect.name }] : [])} /> },
     { id: 'damage', title: '피해와 재사용', summary: `피해 ${draft.damage} · ${draft.cooldownMs}ms`, body: () => <SkillDamageFields draft={draft} set={set} /> },

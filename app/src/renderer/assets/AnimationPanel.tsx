@@ -109,24 +109,29 @@ type RequestFields = Omit<AnimationRequest, 'sourceMotion' | 'sourceFrame' | 'so
  * re-review P2-1). The asset screen holds this while it is open, so looking at other rows keeps what was written (V1
  * review P2-3). `onCreated` gets the new request and what the app's auto run said.
  */
-export function useAnimationRequest({ gameId, character, sourceMotion, sourceFrame, stagePick, jobs, onReload, onCreated }: {
-  gameId: string; character: CharacterView; sourceMotion: string; sourceFrame: number; stagePick: number
+export function useAnimationRequest({ gameId, character, initialRequestMotion, sourceMotion, sourceFrame, stagePick, jobs, onReload, onCreated }: {
+  gameId: string; character: CharacterView; initialRequestMotion?: string; sourceMotion: string; sourceFrame: number; stagePick: number
   jobs: AnimationView[]; onReload: () => Promise<void>; onCreated: (id: string, notice: string) => void
 }): AnimationRequestState {
   const first = ANIMATION_PRESETS[0]
   const movement = character.body ? BODY_MOVEMENT[character.body] : null
   const blank = (): RequestFields => ({ motion: freeName(character, first.id), frameCount: first.frames, durationMs: first.ms, loop: first.loop,
     direction: '기준 그림과 같은 방향', purpose: first.purpose, brief: '', route: 'sheet' })
-  const [fields, setFields] = useState<RequestFields>(blank)
+  const initialPreset = ANIMATION_PRESETS.find((p) => p.id === initialRequestMotion)
+  const initialCustom = Boolean(initialRequestMotion && !initialPreset)
+  const [fields, setFields] = useState<RequestFields>(() => initialRequestMotion
+    ? { ...blank(), motion: initialRequestMotion, purpose: initialPreset?.purpose ?? '',
+      frameCount: (initialPreset ?? first).frames, durationMs: (initialPreset ?? first).ms, loop: (initialPreset ?? first).loop }
+    : blank())
   /** The person typed the name: it is theirs, not the preset's default. */
-  const [named, setNamed] = useState(false)
+  const [named, setNamed] = useState(Boolean(initialRequestMotion))
   const [savedPose, setSavedPose] = useState<{ draft: PoseEditorDraft; source: string } | null>(null)
   const [path, setPath] = useState<PendingAnimationPath | null>(null)
   const poseDraft = savedPose?.draft ?? null
   const [draft, setDraft] = useState<{ job: string; frame: number } | null>(null)
-  const [preset, setPreset] = useState<MotionPreset>(first)
-  const [custom, setCustom] = useState(false)
-  const [styleId, setStyleId] = useState<string | null>(() => fittingStyle(first, movement)?.id ?? null)
+  const [preset, setPreset] = useState<MotionPreset>(initialPreset ?? first)
+  const [custom, setCustom] = useState(initialCustom)
+  const [styleId, setStyleId] = useState<string | null>(() => initialCustom ? 'agent' : fittingStyle(initialPreset ?? first, movement)?.id ?? null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const drafts = jobs.filter((j) => j.sheet !== null && j.state === 'review' && !j.stale)

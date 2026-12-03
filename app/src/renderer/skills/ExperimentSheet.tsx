@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import type { RequestMotion } from '../assets/AssetsTab'
 import { runBadge } from '../../shared/gymStatus'
 import type { CharacterRow, ExperimentView, PlayAssetList, RunOutcome } from '../../shared/types'
 import { Playhead } from '../gym/playback'
@@ -49,7 +50,7 @@ function usePlayData(gameId: string): { plays: PlayAssetList | null; characters:
  * 스킬·이펙트 opens it as a page for Workbench MCP's open_attempt (`stage`) and for an experiment set up in 스킬·피격
  * 실험 or 자유 실험.
  */
-export function ExperimentSheet({ gameId, experimentId, attemptId, layout = 'decision', stage = null, title, shell, onDecided, onLogic, onOpenSkill, onOpenSettings, onClose, onCombat }: {
+export function ExperimentSheet({ gameId, experimentId, attemptId, layout = 'decision', stage = null, title, shell, onDecided, onLogic, onOpenSkill, onOpenSettings, onClose, onCombat, onRequestMotion }: {
   gameId: string; experimentId: string
   /** null: the latest attempt. */
   attemptId: string | null
@@ -61,6 +62,7 @@ export function ExperimentSheet({ gameId, experimentId, attemptId, layout = 'dec
   /** What holds the loading line or a read error (할 일: its frame with the item's head). */
   shell?: (body: ReactNode) => ReactNode
   onDecided?: () => void
+  onRequestMotion?: RequestMotion
   onLogic: (scene: string) => void; onOpenSkill: (id: string) => void; onOpenSettings: () => void
   onClose?: () => void
   onCombat?: (id: string) => void
@@ -82,7 +84,7 @@ export function ExperimentSheet({ gameId, experimentId, attemptId, layout = 'dec
   </>)
   if (skill) return <SkillSheet key={skill.id} gameId={gameId} entry={skill} plays={data.plays} characters={data.characters} layout={layout} title={title}
     focus={{ experiment: experimentId, attempt, stage }} onOpenSettings={onOpenSettings} onOpenSkill={() => onOpenSkill(skill.id)} onDecided={onDecided}
-    onClose={onClose} onCombat={onCombat} />
+    onClose={onClose} onCombat={onCombat} onRequestMotion={onRequestMotion} />
   return <OtherExperiment gameId={gameId} view={view} attemptId={attempt} stage={stage} title={title ?? view.experiment.name}
     back={layout === 'page' ? onClose ?? null : null} onChanged={load} onDecided={onDecided} onLogic={onLogic} decision={layout === 'decision'} />
 }

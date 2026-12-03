@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { RequestMotion } from '../AssetsTab'
 import type { CharacterRow, CharacterView } from '../../../shared/types'
 import { newSkill, STYLE_HINT, STYLE_LABEL, TEMPLATES, type EffectFile, type EffectStyle } from '../../../shared/playAssets'
 import { Button, HelpSlot, ScreenHeader, SidePanel, useScreenHelp, type ScreenHelp } from '../../ui'
@@ -35,8 +36,8 @@ function draftEffect(style: EffectStyle, name: string): EffectFile {
 }
 
 /** 새 에셋 → 이펙트/스킬: creates the file right away (a new ID), then opens its editor. */
-export function PlayNew({ gameId, kind, characters, onCreated, onClose }: {
-  gameId: string; kind: 'effect' | 'skill'; characters: CharacterRow[]; onCreated: (id: string) => void; onClose: () => void
+export function PlayNew({ gameId, kind, characters, onCreated, onClose, onRequestMotion }: {
+  gameId: string; kind: 'effect' | 'skill'; characters: CharacterRow[]; onCreated: (id: string) => void; onClose: () => void; onRequestMotion: RequestMotion
 }) {
   const [style, setStyle] = useState<EffectStyle>('ring')
   const [name, setName] = useState('')
@@ -97,13 +98,15 @@ export function PlayNew({ gameId, kind, characters, onCreated, onClose }: {
       </div>}
       <h2 className="pa-step"><span>2</span>캐릭터 · 동작 · 이름</h2>
       <div className="pa-trio pa-trio-name">
-        <label className="xp-field"><span className="fx-lbl">캐릭터</span><select className="input" aria-label="새 스킬 캐릭터" value={character} onChange={(event) => { setCharacter(event.target.value); setMotion('') }}>
+        <label className="xp-field"><span className="fx-lbl">캐릭터</span><select className="input" aria-label="새 스킬 캐릭터" value={character} onChange={(event) => setCharacter(event.target.value)}>
           {characters.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}</select></label>
         <label className="xp-field"><span className="fx-lbl">동작</span><select className="input" aria-label="새 스킬 동작" value={motion} onChange={(event) => setMotion(event.target.value)}>
+          {view && motion && !picked && <option value={motion}>{motion} (없음)</option>}
           {view?.motions.map((m) => <option key={m.name} value={m.name}>{m.name} · {m.sheet.frameCount}프레임</option>)}</select></label>
         <label className="xp-field"><span className="fx-lbl">이름</span><input className="input" aria-label="새 스킬 이름" maxLength={40} value={name}
           placeholder="예: 용암 슬라임 내려찍기" onChange={(event) => setName(event.target.value)} /></label>
       </div>
+      {view && motion && !picked && <Button variant="text" onClick={() => onRequestMotion(view.name, motion)}>이 캐릭터에 {motion} 동작 요청</Button>}
       {characters.length === 0 && <p className="caption fx-problem">게임에 넣은 캐릭터가 없습니다 · ‘에셋’에서 캐릭터를 만들어 게임에 넣기</p>}
       {problem && <p className="caption fx-problem" role="alert">{problem}</p>}
       <section className="pa-preview" aria-label="처음 열리는 시험 배치">
