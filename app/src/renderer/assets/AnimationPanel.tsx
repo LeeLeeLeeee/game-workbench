@@ -493,6 +493,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   /** The delete asks once more in the same row before the folder goes to the trash. */
   const [deleting, setDeleting] = useState(false)
   const reasonInput = useRef<HTMLTextAreaElement>(null)
+  const redoDetails = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
     setConfirmed(false); setManualReason(''); setNotice(''); setDeleting(false)
     setSelection({}); setTimeInput({}); setTimingAttached(false)
@@ -555,11 +556,14 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       if (markupDialog || decisionKeyIgnored(e)) return
       if (e.key === 'Enter' && canPublish) { e.preventDefault(); publish() }
       // R retries a tool failure or a written correction. Otherwise it focuses 고칠 점.
-      if (e.code === 'KeyR' && job.state !== 'published' && !job.superseded) {
-        e.preventDefault()
-        if ((retryTool || reason.trim() !== '' || hasAttachment) && !busy && !pathTimesConflict && editingPose === null) retry()
-        else reasonInput.current?.focus()
+      if (e.code !== 'KeyR' || job.state === 'published' || job.superseded) return
+      e.preventDefault()
+      if ((retryTool || reason.trim() !== '' || hasAttachment) && !busy && !pathTimesConflict && editingPose === null) {
+        retry()
+        return
       }
+      if (redoDetails.current) redoDetails.current.open = true
+      reasonInput.current?.focus()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -585,6 +589,66 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const meta = `새 동작 · ${job.spec.frameCount}프레임 · ${job.spec.frameWidth}×${job.spec.frameHeight} · ${job.spec.loop ? '반복' : '마지막 자세 유지'}${job.attempt > 1 ? ` · ${job.attempt}번째 요청` : ''}`
   const openable = job.state !== 'published' && !job.stale
   const problem = error || decision.error
+  const redoFields = <div className="review-redo">
+    {conflict && <div>
+      <p className="caption">{conflict.affectedFrames.join(', ')}번 컷에도 변경이 생깁니다.</p>
+      <Button disabled={busy} onClick={() => retry('', conflict.suggestedTargetFrames)}>
+        {conflict.suggestedTargetFrames.join(', ')}번으로 넓혀 다시 요청
+      </Button>
+    </div>}
+    {poseConflict && <div>
+      <p>{poseConflict.reason}</p>
+      {poseConflict.frames.map((frame) => <Button key={frame} disabled={busy} onClick={() => openPose(frame)}>{frame}번 고정 자세 편집</Button>)}
+      {targetFrames && <p className="caption">다시 요청할 범위 · {targetFrames.join(', ')}번</p>}
+    </div>}
+    <label htmlFor={`retry-${job.spec.id}`} className="side-panel-title">{retryTool ? '고칠 점 (선택)' : '고칠 점'}</label>
+    <textarea id={`retry-${job.spec.id}`} ref={reasonInput} className="input" rows={3} value={manualReason} onChange={(e) => setManualReason(e.target.value)} placeholder="예: 3~4프레임에서 검을 잡은 손이 바뀝니다." />
+    {humanCheck && !humanCheck.problem && <HumanCheckRedoNote count={oddChecks.length} />}
+    {job.state === 'review' && <>
+      <div className="animation-scope">
+        <p className="caption">수정 대상 · {targetFrames ? `${targetFrames.length}개 (${targetFrames.join(', ')}번)` : `전체 ${job.spec.frameCount}개`}</p>
+        <span className={selected.length ? '' : 'animation-slot-hidden'}><Button variant="text" onClick={() => setSelection(Object.fromEntries(markedFrames.map(frame => [frame, false])))}>선택 해제</Button></span>
+      </div>
+      {job.sharedShapes && <p className="caption animation-shared">{shared && shared.length > 0 && `${shared.join(', ')}번 컷에서도 같은 부위 모양을 씁니다.`}</p>}
+      <div className={scopedTimeChanges.length ? '' : 'animation-slot-hidden'}>
+        <Button variant="text" onClick={() => setTimingAttached((attached) => !attached)}>
+          {timingAttached ? '첨부한 시간 빼기' : '바꾼 시간을 고칠 점에 넣기'}
+        </Button>
+      </div>
+      <p className="caption animation-timing-note" role="status" aria-label="첨부한 프레임 시간">{timingNote}</p>
+      {marked.length > 0 && <div>
+        <p className="caption">저장한 표시 {markedFrames.join(', ')}번 · 표시대로 다시 요청할 범위 {selected.length ? `${selected.join(', ')}번` : '없음'}</p>
+        {markedFixedFrames.length > 0 && <p className="caption" role="status">
+          {markedFixedFrames.join(', ')}번 컷에 표시와 고정 자세가 함께 있습니다. 표시 바깥은 고정 자세와 같아야 합니다.
+        </p>}
+        {missingMarks.length > 0 && <p className="caption">{missingMarks.join(', ')}번 표시도 수정 대상에 넣으세요.</p>}
+        {markedPathTimesConflict && !pathTimesConflict && <p className="caption" role="status">경로에 맞춘 시간을 바꿀 컷도 수정 대상에 넣으세요.</p>}
+      </div>}
+    </>}
+    {!job.running && !job.stale && job.state === 'review' && <>
+      {job.spec.rig && (!targetFrames || job.initialPoses) && <Button disabled={busy} onClick={() => openPose(poseFrames[0])}>핵심 자세 편집</Button>}
+      {job.spec.rig && targetFrames && !job.initialPoses && <p className="caption">이 컷을 만든 부위 계획이 없습니다. 전체 동작을 고를 때 자세를 편집할 수 있습니다.</p>}
+      <AnimationPathPicker key={job.spec.id} gameId={gameId} asset={asset} durations={wantedPathTimes} value={pathEdit} prior={job.path} onChange={setPathEdit} />
+    </>}
+    {editingPose !== null && <AnimationPoseEditor gameId={gameId} asset={asset} canvas={[job.spec.frameWidth, job.spec.frameHeight]}
+      frames={poseFrames} initialFrame={editingPose} durationMs={job.spec.durationMs} durations={wantedPathTimes}
+      path={path} pendingPath={pathEdit && job.sheet ? { selection: pathEdit, durations: wantedPathTimes, sheet: job.sheet,
+        sourceFrame: pathEdit.edit.startFrame - 1, direction: job.spec.direction } : undefined}
+      draft={poseEdit ?? job.poseDraft ?? null} initialPoses={job.initialPoses} onDraft={setPoseEdit} onClose={() => setEditingPose(null)} />}
+    {poseChanged && <p className="caption" role="status">고정 자세 변경을 다시 요청에 담습니다.</p>}
+    {pathTimesConflict && <p className="caption" role="status">컷 시간이 바뀌었습니다. 경로 대응을 다시 확인해 주세요.</p>}
+    <div className="review-redo-actions"><Button keycapAfter="R" disabled={busy || !!pathTimesConflict || (!retryTool && !reason.trim() && !hasAttachment)} onClick={() => retry()}>
+      {retryTool && !reason.trim() ? '현재 작업으로 재시도' : '다시 요청'}
+    </Button>
+      {marked.length > 0 && <Button disabled={!canMark || missingMarks.length > 0 || markedPathTimesConflict} onClick={() => {
+        const times = timeChanges.filter(({ frame }) => selected.includes(frame))
+        const note = timingAttached && times.length
+          ? `프레임 시간 조정: ${times.map(({ frame, time }) => `${frame}번 ${time}ms`).join(', ')}` : ''
+        const markedReason = [manualReason.trimEnd(), note].filter(Boolean).join('\n')
+        retry(withHumanCheckReason(markedReason, oddChecks, 4000), selected, marked)
+      }}>표시대로 다시 요청</Button>}
+    </div>
+  </div>
   return <><AnimationReview gameId={gameId} job={job} handoff={handoff} rootLabel={decision.rootLabel}
     emptyStage={conflict && <ScopeBaseline gameId={gameId} asset={asset} id={job.spec.id} frames={conflict.affectedFrames} />}
     humanCheck={humanCheck && <AnimationHumanCheck review={humanCheck} choices={checkChoices}
@@ -625,65 +689,11 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       {job.state === 'review' && job.spec.targetFrames && <p className="caption">{revisionSummary(job, job.spec.targetFrames)}</p>}
       {job.stale && job.sheet && <p className="animation-error">{job.message}</p>}
     </>}
-    foot={job.state !== 'published' && !job.superseded ? <section aria-label="다시 요청" className="review-redo">
-      {conflict && <div>
-        <p className="caption">{conflict.affectedFrames.join(', ')}번 컷에도 변경이 생깁니다.</p>
-        <Button disabled={busy} onClick={() => retry('', conflict.suggestedTargetFrames)}>
-          {conflict.suggestedTargetFrames.join(', ')}번으로 넓혀 다시 요청
-        </Button>
-      </div>}
-      {poseConflict && <div>
-        <p>{poseConflict.reason}</p>
-        {poseConflict.frames.map((frame) => <Button key={frame} disabled={busy} onClick={() => openPose(frame)}>{frame}번 고정 자세 편집</Button>)}
-        {targetFrames && <p className="caption">다시 요청할 범위 · {targetFrames.join(', ')}번</p>}
-      </div>}
-      <label htmlFor={`retry-${job.spec.id}`} className="side-panel-title">{retryTool ? '고칠 점 (선택)' : '고칠 점'}</label>
-      <textarea id={`retry-${job.spec.id}`} ref={reasonInput} className="input" rows={3} value={manualReason} onChange={(e) => setManualReason(e.target.value)} placeholder="예: 3~4프레임에서 검을 잡은 손이 바뀝니다." />
-      {humanCheck && !humanCheck.problem && <HumanCheckRedoNote count={oddChecks.length} />}
-      {job.state === 'review' && <>
-        <div className="animation-scope">
-          <p className="caption">수정 대상 · {targetFrames ? `${targetFrames.length}개 (${targetFrames.join(', ')}번)` : `전체 ${job.spec.frameCount}개`}</p>
-          <span className={selected.length ? '' : 'animation-slot-hidden'}><Button variant="text" onClick={() => setSelection(Object.fromEntries(markedFrames.map(frame => [frame, false])))}>선택 해제</Button></span>
-        </div>
-        {job.sharedShapes && <p className="caption animation-shared">{shared && shared.length > 0 && `${shared.join(', ')}번 컷에서도 같은 부위 모양을 씁니다.`}</p>}
-        <div className={scopedTimeChanges.length ? '' : 'animation-slot-hidden'}>
-          <Button variant="text" onClick={() => setTimingAttached((attached) => !attached)}>
-            {timingAttached ? '첨부한 시간 빼기' : '바꾼 시간을 고칠 점에 넣기'}
-          </Button>
-        </div>
-        <p className="caption animation-timing-note" role="status" aria-label="첨부한 프레임 시간">{timingNote}</p>
-        {marked.length > 0 && <div>
-          <p className="caption">저장한 표시 {markedFrames.join(', ')}번 · 표시대로 다시 요청할 범위 {selected.length ? `${selected.join(', ')}번` : '없음'}</p>
-          {markedFixedFrames.length > 0 && <p className="caption" role="status">
-            {markedFixedFrames.join(', ')}번 컷에 표시와 고정 자세가 함께 있습니다. 표시 바깥은 고정 자세와 같아야 합니다.
-          </p>}
-          {missingMarks.length > 0 && <p className="caption">{missingMarks.join(', ')}번 표시도 수정 대상에 넣으세요.</p>}
-          {markedPathTimesConflict && !pathTimesConflict && <p className="caption" role="status">경로에 맞춘 시간을 바꿀 컷도 수정 대상에 넣으세요.</p>}
-        </div>}
-      </>}
-      {!job.running && !job.stale && job.state === 'review' && <>
-        {job.spec.rig && (!targetFrames || job.initialPoses) && <Button disabled={busy} onClick={() => openPose(poseFrames[0])}>핵심 자세 편집</Button>}
-        {job.spec.rig && targetFrames && !job.initialPoses && <p className="caption">이 컷을 만든 부위 계획이 없습니다. 전체 동작을 고를 때 자세를 편집할 수 있습니다.</p>}
-        <AnimationPathPicker key={job.spec.id} gameId={gameId} asset={asset} durations={wantedPathTimes} value={pathEdit} prior={job.path} onChange={setPathEdit} />
-      </>}
-      {editingPose !== null && <AnimationPoseEditor gameId={gameId} asset={asset} canvas={[job.spec.frameWidth, job.spec.frameHeight]}
-        frames={poseFrames} initialFrame={editingPose} durationMs={job.spec.durationMs} durations={wantedPathTimes}
-        path={path} pendingPath={pathEdit && job.sheet ? { selection: pathEdit, durations: wantedPathTimes, sheet: job.sheet,
-          sourceFrame: pathEdit.edit.startFrame - 1, direction: job.spec.direction } : undefined}
-        draft={poseEdit ?? job.poseDraft ?? null} initialPoses={job.initialPoses} onDraft={setPoseEdit} onClose={() => setEditingPose(null)} />}
-      {poseChanged && <p className="caption" role="status">고정 자세 변경을 다시 요청에 담습니다.</p>}
-      {pathTimesConflict && <p className="caption" role="status">컷 시간이 바뀌었습니다. 경로 대응을 다시 확인해 주세요.</p>}
-      <div className="review-redo-actions"><Button keycapAfter="R" disabled={busy || !!pathTimesConflict || (!retryTool && !reason.trim() && !hasAttachment)} onClick={() => retry()}>
-        {retryTool && !reason.trim() ? '현재 작업으로 재시도' : '다시 요청'}
-      </Button>
-        {marked.length > 0 && <Button disabled={!canMark || missingMarks.length > 0 || markedPathTimesConflict} onClick={() => {
-          const times = timeChanges.filter(({ frame }) => selected.includes(frame))
-          const note = timingAttached && times.length
-            ? `프레임 시간 조정: ${times.map(({ frame, time }) => `${frame}번 ${time}ms`).join(', ')}` : ''
-          const markedReason = [manualReason.trimEnd(), note].filter(Boolean).join('\n')
-          retry(withHumanCheckReason(markedReason, oddChecks, 4000), selected, marked)
-        }}>표시대로 다시 요청</Button>}
-      </div>
+    foot={job.state !== 'published' && !job.superseded ? <section aria-label="다시 요청">
+      {job.state === 'review' ? <details key={job.spec.id} ref={redoDetails} className="review-fold">
+        <summary>고칠 점 적기</summary>
+        {redoFields}
+      </details> : redoFields}
     </section> : undefined} />
     {markupDialog && reviewedSheet && <AnimationMarkupDialog gameId={gameId} asset={asset} id={job.spec.id} sheet={reviewedSheet}
       {...markupDialog} onClose={() => setMarkupDialog(null)} onSaved={hasMarks => {

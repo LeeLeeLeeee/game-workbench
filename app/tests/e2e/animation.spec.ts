@@ -442,6 +442,12 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   const editSixth = strip.getByRole('checkbox', { name: '6번 프레임 수정', exact: true })
   const stage = workspace.getByLabel('만든 동작 미리보기')
   const redo = side.getByRole('region', { name: '다시 요청' })
+  const reason = redo.getByLabel('고칠 점', { exact: true })
+  const redoToggle = redo.getByText('고칠 점 적기', { exact: true })
+  await expect(reason).toBeHidden()
+  await expect(checked).toBeVisible()
+  await redoToggle.click()
+  await expect(reason).toBeVisible()
   const layout = async () => Promise.all([
     stage.boundingBox(),
     workspace.getByLabel('이전 프레임 겹쳐 보기').boundingBox(),
@@ -509,7 +515,8 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   }
 
   // R with an empty reason focuses 고칠 점; after adding preview timing, it saves the selected cuts.
-  const reason = page.getByLabel('고칠 점', { exact: true })
+  await redoToggle.click()
+  await expect(reason).toBeHidden()
   await row('hit').focus()
   await page.keyboard.press('r')
   await expect(reason).toBeFocused()
@@ -911,6 +918,7 @@ sprite:saveAs(app.params.file)
   await expect(mark.getByText('표시를 저장했습니다.')).toBeVisible()
   await mark.getByRole('button', { name: '닫기', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: '2번 프레임 수정' })).toBeChecked()
+  await page.getByText('고칠 점 적기', { exact: true }).click()
   await page.getByRole('button', { name: '핵심 자세 편집', exact: true }).click()
   const pose = page.getByRole('dialog', { name: '핵심 자세 잡기' })
   await expect(pose.locator('svg[aria-label="2번 프레임 자세 미리보기"]')).toBeVisible()
@@ -1210,6 +1218,7 @@ test('결과 프레임 표시를 저장하고 표시한 프레임만 다시 요�
   await expect(editor.getByText('표시를 저장했습니다.')).toBeVisible()
   await editor.getByRole('button', { name: '닫기', exact: true }).click()
 
+  await page.getByText('고칠 점 적기', { exact: true }).click()
   const send = page.getByRole('button', { name: '표시대로 다시 요청', exact: true })
   await expect(page.getByText('저장한 표시 2번 · 표시대로 다시 요청할 범위 2번')).toBeVisible()
   await expect(page.getByRole('button', { name: '제작 프레임 2', exact: true })).toContainText('표시')
