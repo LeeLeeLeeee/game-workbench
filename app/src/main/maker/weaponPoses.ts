@@ -5,20 +5,24 @@ import { registrationBytes, registrationJson, registrationPath } from '../assets
 import { writeBytesAtomic } from './store'
 import { isRecord } from '../workbench'
 
-export function writeWeaponPoseReferences(game: string, char: string, size: number) {
-  const root = `art/make/${char}`
-  const metadata = registrationJson(game, root + '/item.json')
+export function itemGrip(metadata: unknown, size: number): [number, number] | null {
   const grip: unknown = isRecord(metadata) ? metadata.grip : null
+  return Array.isArray(grip) && grip.length === 2 && grip.every(n => Number.isInteger(n) && n >= 0 && n < size)
+    ? [grip[0], grip[1]] : null
+}
+
+export function weaponPoseReferenceFiles(game: string, char: string, size: number) {
+  const root = `art/make/${char}`
+  const grip = itemGrip(registrationJson(game, root + '/item.json'), size)
   const bytes = registrationBytes(game, root + '/04-touch/base.png')
-  if (!bytes || !Array.isArray(grip) || grip.length !== 2 || !grip.every(n => Number.isInteger(n) && n >= 0 && n < size)) {
+  if (!bytes || !grip) {
     throw new Error('확정할 아이콘과 잡는 점을 읽을 수 없습니다.')
   }
   const icon = PNG.sync.read(bytes)
   if (icon.width !== size || icon.height !== size) throw new Error('아이콘 크기가 요청과 다릅니다.')
-  const references = weaponPoseReferences(size, icon.data, [grip[0], grip[1]])
+  const references = weaponPoseReferences(size, icon.data, grip)
   const sheet = new PNG({ width: size * references.length, height: size })
-  const folder = root + '/06-poses'
-  mkdirSync(registrationPath(game, folder).path, { recursive: true })
+  const files: Record<string, Buffer> = {}
   for (const [cell, { pose, start, end }] of references.entries()) {
     const image = new PNG({ width: size, height: size })
     const dot = (x: number, y: number, rgb: readonly number[]) => image.data.set([...rgb, 255], (Math.round(y) * size + Math.round(x)) * 4)
@@ -29,7 +33,17 @@ export function writeWeaponPoseReferences(game: string, char: string, size: numb
     dot(...start, [246, 62, 118])
     dot(...end, [245, 184, 68])
     PNG.bitblt(image, sheet, 0, 0, size, size, cell * size, 0)
-    writeBytesAtomic(registrationPath(game, `${folder}/ref-${pose}.png`).path, PNG.sync.write(image))
+    files[`06-poses/ref-${pose}.png`] = PNG.sync.write(image)
   }
-  writeBytesAtomic(registrationPath(game, folder + '/poses-ref.png').path, PNG.sync.write(sheet))
+  files['06-poses/poses-ref.png'] = PNG.sync.write(sheet)
+  return files
+}
+
+export function writeWeaponPoseReferences(game: string, char: string, size: number) {
+  const root = `art/make/${char}`
+  const files = weaponPoseReferenceFiles(game, char, size)
+  mkdirSync(registrationPath(game, root + '/06-poses').path, { recursive: true })
+  for (const [file, bytes] of Object.entries(files)) {
+    writeBytesAtomic(registrationPath(game, root + '/' + file).path, bytes)
+  }
 }

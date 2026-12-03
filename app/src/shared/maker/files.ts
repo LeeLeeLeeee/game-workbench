@@ -313,6 +313,8 @@ export interface StepRecord {
   attempt: number
   startedAt: string | null
   endedAt: string | null
+  /** The app appended this step to a completed, registered job. */
+  attached?: boolean
   /** Decision ids this step processed. */
   handled: string[]
   outputs: StepOutput[]
@@ -537,6 +539,7 @@ const isStepRecord = shape<StepRecord>({
   attempt: isInt,
   startedAt: nullable(isStr),
   endedAt: nullable(isStr),
+  attached: optional(isBool),
   handled: arrayOf(isStr),
   outputs: arrayOf(shape<StepOutput>({ file: isStr, label: isStr })),
   candidates: arrayOf(isStr),

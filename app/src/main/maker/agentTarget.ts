@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentStepProgress, type AgentTarget } from '../../shared/agents'
 import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
-import { currentStage, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
+import { attachedStepPending, currentStage, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import type { JobStep } from '../../shared/maker/job'
 import { CHAR_NAME } from '../../shared/maker/spec'
@@ -232,10 +232,12 @@ export const makeTarget: AgentTargetAdapter<'make'> = {
       stage: stage.label, assetKind: kindOf(view.spec)
     }
   },
+  // Attached final stages have no confirm decision to consume before their first run.
   // The app handles a map's terrain confirmation itself, so its queued continuation has no unhandled decision.
   wantsAgent: (target) => {
     const view = viewOf(target)
-    return view !== null && view.job.sent && !view.stale && (!view.job.started || view.job.steps.some((s) => s.waiting !== null) || mapPlacementPending(view.job))
+    return view !== null && view.job.sent && !view.job.broken && !view.stale && (!view.job.started || view.job.steps.some((s) => s.waiting !== null) || mapPlacementPending(view.job) ||
+      view.job.steps.some(s => s.id === view.job.current && attachedStepPending(s)))
   },
   isStillAgentTurn: (target) => {
     const view = viewOf(target)

@@ -366,7 +366,8 @@ export function registerMake(gamePath: string, char: string, options?: {
         }
         executeRegistration(gamePath, transaction, options?.checkpoint)
         const backups = registrationBackups(transaction.record, transaction.record.transactionId)
-        return { ok: true, ...(backups.length ? { backups } : {}), ...(preview.partMotionNotice ? { notice: preview.partMotionNotice } : {}) }
+        const notice = [preview.partMotionNotice, preview.directionMotionNotice].filter(Boolean).join(' ')
+        return { ok: true, ...(backups.length ? { backups } : {}), ...(notice ? { notice } : {}) }
       })
     }
     if (options?.approval !== undefined) throw new Error(stalePreview)

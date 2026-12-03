@@ -17,6 +17,7 @@ import { getGame } from '../config'
 import { readSettings } from '../workbench'
 import { handle, type MainContext } from '../context'
 import { compareMakerMarkup, openMakerMarkup, redoMakerMarkup, saveMakerMarkup, TOUCH_SOURCE } from './makerMarkup'
+import { attachRegisteredDirections, attachRegisteredWeaponPoses, registeredAttachment } from './registrationAttachment'
 import { writeWeaponPoseReferences } from './weaponPoses'
 import { makeRunCommands } from './commands'
 import { createDefaultPalette, importPaletteFile, readPaletteFile } from './palette'
@@ -528,5 +529,25 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       pixelSaves.delete(path)
       ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     }
+  })
+  handle('makerAttachment', (gameId, char) => {
+    const game = getGame(gameId).path
+    const busy = pixelBusy(gameId, char)
+    const attachment = registeredAttachment(game, char, now(), makerAgentBusy(gameId, char))
+    return attachment && busy?.ok === false ? { ...attachment, reason: busy.problems[0].message } : attachment
+  })
+  handle('makerAttach', (gameId, char, madeFor) => {
+    const busy = pixelBusy(gameId, char)
+    if (busy !== null) return busy
+    const game = getGame(gameId).path
+    if (madeFor !== undefined && (typeof madeFor !== 'string' || !madeFor)) {
+      return { ok: false, problems: [{ field: 'madeFor', message: '무기를 들 캐릭터를 고르세요.' }] }
+    }
+    const agentBusy = () => makerAgentBusy(gameId, char)
+    const result = madeFor === undefined
+      ? attachRegisteredDirections(game, char, now(), agentBusy)
+      : attachRegisteredWeaponPoses(game, char, madeFor, now(), agentBusy)
+    if (result.ok) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return thenAgent(gameId, char, result)
   })
 }

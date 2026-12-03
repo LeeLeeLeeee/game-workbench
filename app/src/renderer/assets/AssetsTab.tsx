@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isAssetFps } from '../../shared/assetsStatus'
-import { DIRECTION_LABELS, characterMotionSummary, directionPicture, directionReference, isBasePicture, type AnimationView } from '../../shared/animation'
+import { DIRECTION_LABELS, characterMotionSummary, directionPicture, directionReference, isBasePicture, missingMotionDirectionsNotice, type AnimationView } from '../../shared/animation'
+import type { MakerAttachment } from '../../shared/contracts/maker'
 import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterListView, CharacterView, MotionView, WeaponItem } from '../../shared/types'
 import { errorText, isEditableTarget, positiveInt } from '../input'
@@ -77,6 +78,77 @@ function pickCharacter(list: CharacterListView, wanted: string | null): string |
 function patchMotion(view: CharacterView | null, name: string, patch: (m: MotionView) => MotionView): CharacterView | null {
   if (!view) return view
   return { ...view, motions: view.motions.map((m) => (m.name === name ? patch(m) : m)) }
+}
+
+function AttachmentAction({ gameId, asset, onOpen }: { gameId: string; asset: string; onOpen: () => void }) {
+  const [attachment, setAttachment] = useState<MakerAttachment | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [selected, setSelected] = useState('')
+  useEffect(() => {
+    let revision = 0
+    let lastRun = ''
+    let alive = true
+    const load = async () => {
+      const request = ++revision
+      try {
+        const next = await window.wb.makerAttachment(gameId, asset)
+        if (alive && request === revision) setAttachment(next)
+      } catch {
+        if (alive && request === revision) {
+          setAttachment(null)
+          setError('붙일 수 있는지 확인하지 못했습니다.')
+        }
+      }
+    }
+    const unwatch = window.wb.onChanged(event => {
+      if (event.gameId === gameId && ['maker', 'assets', 'settings'].includes(event.scope)) void load()
+    })
+    const unwatchRun = window.wb.onAgentRun(run => {
+      const { target } = run
+      if (target.kind !== 'make' || target.gameId !== gameId || target.char !== asset) return
+      const state = run.id + run.state
+      if (state === lastRun) return
+      lastRun = state
+      void load()
+    })
+    void load()
+    return () => { alive = false; unwatch(); unwatchRun() }
+  }, [gameId, asset])
+
+  const poses = attachment?.kind === 'poses' ? attachment : null
+  const madeFor = poses?.characters.some(character => character.name === selected) ? selected : ''
+
+  async function attach() {
+    setSaving(true)
+    setError(null)
+    try {
+      const result = await window.wb.makerAttach(gameId, asset, poses ? madeFor : undefined)
+      if (result.ok) onOpen()
+      else setError(result.problems[0]?.message ?? '제작 단계를 붙이지 못했습니다.')
+    } catch {
+      setError('제작 단계를 붙이지 못했습니다.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const message = attachment?.reason ?? error
+  return <>
+    {attachment && !attachment.reason && <>
+      {poses && <label className="caption">
+        들 캐릭터{' '}
+        <select value={madeFor} disabled={saving} onChange={event => setSelected(event.target.value)}>
+          <option value="">고르기</option>
+          {poses.characters.map(character => <option key={character.name} value={character.name}>{character.title}</option>)}
+        </select>
+      </label>}
+      <Button disabled={saving || (poses !== null && !madeFor)} onClick={() => void attach()}>
+        {poses ? '무기 자세 붙이기' : '방향 세트 붙이기'}
+      </Button>
+    </>}
+    {message && <span className="caption" role="status">{message}</span>}
+  </>
 }
 
 function supportsEquipment(view: CharacterView): boolean {
@@ -500,8 +572,13 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
         else setNewRoom(name)
       }} /> : undefined} />
 
+  const directionNotice = directionLayout && missingMotionDirectionsNotice(
+    motions.map(({ name, of, dir, sheet }) => ({ name, of, dir, frameCount: sheet.frameCount })),
+    directionLayout
+  )
   const listColumn = <nav aria-label={isCharacter ? '동작' : '이미지 파일'} className="workspace-list as-list">
     <h2 className="as-list-head">{isCharacter ? <span>{characterMotionSummary(motions)}</span> : <><span>이미지 파일</span><span>{motions.length}</span></>}</h2>
+    {directionNotice && <p className="caption as-list-keys">{directionNotice}</p>}
     {groupedMotions.map((entry, index) => {
       // `8프레임 · 효과 2` on both tabs; a picture with effects drops its size, which the 화면 머리 says (AssetFx-Map).
       const fx = effectKinds.length > 0 ? effectCount(entry.name) : 0
@@ -571,7 +648,9 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const head = (override?: { status: ScreenStatus; primary: ReactNode }): ReactNode => <ScreenHeader back={back} title={title} meta={`${kindLabel} · ${character.summary}`}
     status={override?.status ?? ((mapGuide ?? usage) ? { ...status, wrap: true, rest: <>{status.rest} · <span>{mapGuide ?? usage}</span></> } : status)} more={more}
     actions={<>
-      {remakeButton}{newAssetAction}{createRoomButton}
+      {remakeButton}
+      {onMake && registered?.made && (isCharacter || kind === 'item') && <AttachmentAction key={character.name} gameId={gameId} asset={character.name} onOpen={() => onMake(character.name)} />}
+      {newAssetAction}{createRoomButton}
       {isCharacter && motion && <Button onClick={() => onGym({ name: character.name, motion: motion.name, frame: shown })}>검사 장면에서 시험</Button>}
       <AsepriteButton key={character.name} gameId={gameId} name={character.name} source="registered" motion={motion?.name} />
       {isCharacter && toReview.length > 0 && !requesting && <Button ref={makeButton} disabled={!motion} onClick={openRequest}>애니메이션 만들기</Button>}

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { inflateSync } from 'node:zlib'
 import { PNG } from 'pngjs'
+import { missingMotionDirectionsNotice } from '../../shared/animation'
 import { ROOM_FIRST_PUBLISH_NOTICE } from '../../shared/contracts/maker'
 import { directionInfo } from '../../shared/maker/directions'
 import { parseStatus } from '../../shared/maker/files'
@@ -1369,6 +1370,14 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         if (handChanged) changedMotions['기준그림'] = { ...basisFrames, hand }
       }
       const directionsChanged = directions && !isDeepStrictEqual(targetLayout.directions, directions.layout)
+      if (directionsChanged) {
+        const installedMotions = readAssetLayout(registrationPath(game, dir).path).motions
+        const sheets = new Set(characterMotionSheets(game, dir))
+        preview.directionMotionNotice = missingMotionDirectionsNotice(
+          Object.entries(installedMotions).filter(([name]) => sheets.has(name)).map(([name, motion]) => ({ name, ...motion })),
+          directions.layout
+        )
+      }
       if (weaponChanged || directionsChanged || Object.keys(changedMotions).length) {
         const nextLayout = { ...targetLayout, ...(directionsChanged ? { directions: directions.layout } : {}),
           motions: { ...targetMotions, ...changedMotions } }

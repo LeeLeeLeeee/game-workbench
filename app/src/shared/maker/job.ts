@@ -17,6 +17,7 @@ export interface JobStep {
   attempt: number
   startedAt?: string | null
   endedAt?: string | null
+  attached?: boolean
   outputs: StepOutput[]
   candidates: string[]
   checks: StepCheck[]
@@ -148,6 +149,7 @@ export function mergeJob(manifest: ManifestFile | null, status: StatusFile | nul
       attempt: r?.attempt ?? 0,
       startedAt: r?.startedAt ?? null,
       endedAt: r?.endedAt ?? null,
+      ...(r?.attached && { attached: true }),
       outputs: r?.outputs ?? [],
       candidates: r?.candidates ?? [],
       checks: r?.checks ?? [],
