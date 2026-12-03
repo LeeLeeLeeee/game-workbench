@@ -140,6 +140,19 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   await expect(destination).toContainText('자동 실행 꺼짐')
   await expect(destination.getByRole('combobox', { name: '실행할 에이전트' })).toHaveValue('claude')
   await expect(handoff().getByRole('button', { name: 'Codex 명령 복사' })).toBeHidden()
+  const sidePanel = page.locator('.side-panel').filter({ has: handoff() })
+  await expect(sidePanel).toHaveCSS('width', '360px')
+  const manual = handoff().getByText('직접 실행하기', { exact: true })
+  await manual.click()
+  const details = handoff().getByText('상세 보기', { exact: true })
+  await details.click()
+  await expect(handoff().getByRole('button', { name: 'Codex 명령 복사' })).toBeVisible()
+  for (const section of [sidePanel, handoff().locator('.handoff-details')]) {
+    const { scrollWidth, clientWidth } = await section.evaluate((element) => ({ scrollWidth: element.scrollWidth, clientWidth: element.clientWidth }))
+    expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
+  }
+  await details.click()
+  await manual.click()
 
   await runButton().click()
   const state = handoff().getByRole('status', { name: '에이전트 실행 상태' })
