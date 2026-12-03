@@ -285,7 +285,7 @@ static func skill_path(name: String) -> String
 
 - **열쇠:** 스킬·피격 실험의 `CombatScene.reactions`(`shared/play/types.ts:37`)와 같은 네 개입니다. 애드온도 같은 이름을 씁니다(`godot/addons/workbench_play/combat.gd:233`). 스킬의 `combat.reaction`(light, heavy, down)이 어느 동작을 쓸지 고르고, HP가 0이면 `death`를 씁니다.
 - **화면 이름:** 피격(가벼움), 피격(무거움), 넘어짐, 쓰러짐.
-- **값:** 같은 파일 `motions`에 있는 동작 이름이나 `null`입니다. 열쇠가 없으면 `null`로 봅니다.
+- **값:** 같은 파일 `motions`에 있는 동작 이름이나 `null`입니다. 빠진 동작 값은 `null`로 봅니다. `reactions` 자체가 없는 캐릭터는 `hurt`가 있으면 가벼운 피격, `die`가 있으면 쓰러짐으로 연결합니다. 고르기 칸과 Godot 검사에서 같은 이름 추정을 씁니다.
 
 **저장.** 새 `main/assets/reactions.ts`의 `saveReactions(gamePath, character, reactions)`입니다. 맞는 범위 저장(`main/assets/hurtboxes.ts:14-70`)과 같은 방식입니다.
 - 등록 잠금(`withRegistrationLock`) 안에서 하고, 중단된 등록이 있으면 거절합니다.
@@ -299,14 +299,14 @@ static func skill_path(name: String) -> String
 - 다시 등록해도 맨 위 필드는 남습니다(`main/assets/staticRegistration.ts:1283`의 `{ ...targetLayout, motions }`). 이 동작은 시험으로 확인합니다.
 
 **고치는 곳.**
-- 스킬·피격 실험의 기존 동작 고르기(`renderer/gym/CombatLab.tsx:247`): 처음 값을 캐릭터 `reactions`에서 읽고, 캐릭터 값과 다르면 [이 캐릭터 기본으로 저장]을 보입니다.
+- 스킬·피격 실험의 기존 동작 고르기(`renderer/gym/CombatLab.tsx:247`): 처음 값으로 캐릭터의 저장 값이나 이름으로 연결한 동작을 보여 줍니다. [이 캐릭터 기본으로 저장]은 늘 두고, 저장한 값과 같으면 끈 뒤 「저장한 값과 같음」을 표시합니다. 이름으로 연결한 동작은 단추를 눌러 저장할 수 있습니다.
 - 자유 실험의 피격자 칸: 같은 고르기 두 개와 같은 저장 단추를 둡니다. 「피격」은 지금 스킬의 `combat.reaction`이 가리키는 열쇠(스킬을 고르지 않았으면 `light`) 하나를 고치고, 「쓰러짐」은 `death`를 고칩니다. 스킬·피격 실험이 `[c.reaction, 'death']` 두 칸만 보이는 것과 같습니다(`CombatLab.tsx:247`).
 
 ### 3-3. 같은 값을 읽는 곳
 
 | 곳 | 지금 | 바꿀 것 |
 |---|---|---|
-| 자유 실험 | 피격자는 정해진 동작 하나만 재생(`EffectsLab.tsx:194, 379`) | 「맞음」 장면에서 맞는 프레임 뒤 `reactions.light`(스킬을 골랐으면 그 스킬의 `combat.reaction`)를 한 번 재생하고 원래 동작으로 돌아갑니다. 「쓰러짐 보기」를 켜면 `death`를 재생하고 마지막 프레임에 멈춥니다. 값이 없으면 지금처럼 두고 "피격 동작 없음"을 글자로 보입니다. |
+| 자유 실험 | 피격자는 정해진 동작 하나만 재생(`EffectsLab.tsx:194, 379`) | 「맞음」 장면에서 맞는 프레임 뒤 `reactions.light`(스킬을 골랐으면 그 스킬의 `combat.reaction`)를 한 번 재생하고 원래 동작으로 돌아갑니다. 「쓰러짐 보기」를 켜면 `death`를 재생하고 마지막 프레임에 멈춥니다. 연결한 동작이 없으면 무대 아래에 「피격 동작 없음」 또는 「쓰러짐 동작 없음」을 표시합니다. 안내가 없어도 한 줄을 남깁니다. 쓰러짐을 보는 동안 「반복」을 끄고 이유를 표시합니다. |
 | 스킬·피격 실험 | 고른 값이 장면 안에만 있고 저장되지 않음(`CombatLab.tsx:38, 86`). 피격자를 바꾸면 비움(`:241`) | 처음 값과 피격자를 바꿀 때의 값을 캐릭터 `reactions`로 둡니다. |
 | 스킬 화면의 Godot 검사 | 실험 밖에서는 `{ ...DEFAULT_SCENE, targetX: 120 }`이라 모두 `null`(`SkillSheet.tsx:456`) | main에서 채웁니다. `combatInput`(`combat.ts:31`)이 장면의 `reactions`가 모두 `null`이면 피격자 `asset.json`의 `reactions`를 씁니다. 내 게임 검사는 이 값을 검사 상황에 넘기고(`combat.ts:144`), 기본 장면은 `arenaRules`로 넘깁니다(`:142`). 스킬 화면 코드는 고치지 않습니다. |
 | 게임 애드온 `add_target` | `options.reactions`만 읽음(`workbench_play.gd:103-107`) | `asset.json`의 `reactions`를 먼저 읽고 `options.reactions`로 덮습니다. 게임이 넘긴 값이 이깁니다. `null`은 지금처럼 건너뜁니다(`name is String`). |

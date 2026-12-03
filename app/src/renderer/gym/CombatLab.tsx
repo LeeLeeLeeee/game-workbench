@@ -3,7 +3,7 @@ import type { RequestMotion } from '../assets/AssetsTab'
 import type { CharacterView, PlayAssetList } from '../../shared/types'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, combatPlacementProblems, combatSceneProblems, type CombatScene, type CombatSettings, type CombatRunResult } from '../../shared/combat'
 import { attackBoxes, skillEffectIds, withDelivery, type PlayBundle, type SkillFile } from '../../shared/playAssets'
-import { REACTION_LABELS, type ReactionKey } from '../../shared/play/types'
+import { REACTION_LABELS, targetReactions, type ReactionKey } from '../../shared/play/types'
 import { errorText } from '../input'
 import { Button, ReviewLayout, ScreenHeader, Spinner, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import type { ExperimentStart, PlayLocation } from './EffectsLab'
@@ -72,10 +72,6 @@ function RunChecks({ gameId, report, passed }: { gameId: string; report: RunRepo
     <Button variant="text" onClick={() => void window.wb.revealInFinder(gameId, report.dir)}>검사 파일 보기</Button></div>
 }
 
-export function targetReactions(target: CharacterView | null | undefined): CombatScene['reactions'] {
-  return { ...DEFAULT_SCENE.reactions, ...target?.reactions }
-}
-
 export function ReactionFields({ gameId, target, reactions, reaction, onChange, onSaved, onRequestMotion }: {
   gameId: string; target: CharacterView | null; reaction: Exclude<ReactionKey, 'death'>
   reactions: CombatScene['reactions']; onChange: (value: CombatScene['reactions']) => void
@@ -83,10 +79,10 @@ export function ReactionFields({ gameId, target, reactions, reaction, onChange, 
 }) {
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState('')
-  const defaults = targetReactions(target)
+  const defaults = { ...DEFAULT_SCENE.reactions, ...target?.reactions }
   const changed = Object.keys(REACTION_LABELS).some((key) => defaults[key as ReactionKey] !== reactions[key as ReactionKey])
   const save = async (): Promise<void> => {
-    if (!target || saving) return
+    if (!target || !changed || saving) return
     setSaving(true)
     setProblem('')
     try {
@@ -116,7 +112,10 @@ export function ReactionFields({ gameId, target, reactions, reaction, onChange, 
     })}
     {target?.reactionWarnings?.map((warning) => <p key={warning} className="caption fx-problem">{warning}</p>)}
     {problem && <p className="caption fx-problem" role="alert">{problem}</p>}
-    {target && changed && <Button disabled={saving} onClick={() => void save()}>이 캐릭터 기본으로 저장</Button>}
+    <div className="combat-reaction-save">
+      <Button disabled={!target || !changed || saving} onClick={() => void save()}>이 캐릭터 기본으로 저장</Button>
+      <p className="caption" role="status">{target && !changed ? '저장한 값과 같음' : ''}</p>
+    </div>
   </>
 }
 

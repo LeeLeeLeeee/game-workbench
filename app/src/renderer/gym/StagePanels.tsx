@@ -7,10 +7,10 @@ import { activeEvents, frameAt, frozenAt, type EffectProfile, type Timeline } fr
 import { usePlayhead, type Playhead } from './playback'
 import { activeWindows } from './stagePaint'
 
-export function Transport({ stageId, playhead, tl, readoutRef, speed, loop, onSpeed, onLoop, onToggle, onRestart, onStep }: {
+export function Transport({ stageId, playhead, tl, readoutRef, speed, loop, loopDisabled, onSpeed, onLoop, onToggle, onRestart, onStep }: {
   /** The stage these controls play (StageView's keys: Space on its play button is that stage's only). */
   stageId?: string
-  playhead: Playhead; tl: Timeline; readoutRef: RefObject<HTMLSpanElement | null>; speed: number; loop: boolean
+  playhead: Playhead; tl: Timeline; readoutRef: RefObject<HTMLSpanElement | null>; speed: number; loop: boolean; loopDisabled?: boolean
   onSpeed: (value: number) => void; onLoop: (value: boolean) => void; onToggle: () => void; onRestart: () => void; onStep: (direction: number) => void
 }) {
   const t = usePlayhead(playhead)
@@ -27,7 +27,8 @@ export function Transport({ stageId, playhead, tl, readoutRef, speed, loop, onSp
     <div className="fx-seg" role="group" aria-label="속도">
       {[0.25, 0.5, 1].map((value) => <Button key={value} variant="segment" pressed={speed === value} onClick={() => onSpeed(value)}>{value}×</Button>)}
     </div>
-    <label className="fx-check"><input type="checkbox" checked={loop} onChange={(event) => onLoop(event.target.checked)} />반복</label>
+    <label className="fx-check"><input type="checkbox" checked={loop} disabled={loopDisabled} onChange={(event) => onLoop(event.target.checked)} />반복</label>
+    {loopDisabled && <span className="caption">쓰러짐 보기 중에는 반복하지 않음</span>}
   </div>
 }
 

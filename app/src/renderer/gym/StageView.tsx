@@ -88,7 +88,7 @@ export interface StageViewProps {
     /** Shown instead of the stage while actors load or are missing. */
     waiting: string | null
     hitFrame: number
-    reaction?: { motion: MotionView; hold: boolean }
+    reaction?: { motion?: MotionView; hold: boolean }
     /** S5 조건 반복표의 거리(px): 피격자 발밑 가운데를 공격자 발밑 가운데(맞는 순간 자리)에서 이만큼 앞에 둔다. */
     targetGap?: number | null
     /** The skill sheet uses combat judgement for attack objects. */
@@ -182,7 +182,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const tMotion = target?.motion ?? null
   const aBitmap = useSheetBitmap(aMotion?.sheet.image ?? null)
   const tBitmap = useSheetBitmap(tMotion?.sheet.image ?? null)
-  const reactionBitmap = useSheetBitmap(reaction?.motion.sheet.image ?? null)
+  const reactionBitmap = useSheetBitmap(reaction?.motion?.sheet.image ?? null)
   const reactionMotion = reaction?.motion
   const reactionDurations = useMemo(() => reactionMotion ? motionDurations({ ...reactionMotion, frameCount: reactionMotion.sheet.frameCount }) : null, [reactionMotion])
   const aInfo = useSheetInfo(aBitmap, aMotion)
@@ -394,10 +394,10 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
         <span>공격자 · {aTitle} {aMotion && `${aMotion.name} ${aMotion.sheet.frameWidth}×${aMotion.sheet.frameHeight}`}</span>
         <span>피격자 · {tTitle} {tMotion && `${tMotion.name} ${tMotion.sheet.frameWidth}×${tMotion.sheet.frameHeight}`}</span>
       </div>}
-      {tl && !under && <Transport stageId={stageId} playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={playbackLoop} onSpeed={setSpeed} onLoop={setLoop}
+      {tl && !under && <Transport stageId={stageId} playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={playbackLoop} loopDisabled={reactionHold} onSpeed={setSpeed} onLoop={setLoop}
         onToggle={togglePlay} onRestart={() => playhead.seek(0)} onStep={step} />}
     </section>
-    {tl && under && <Transport stageId={stageId} playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={playbackLoop} onSpeed={setSpeed} onLoop={setLoop}
+    {tl && under && <Transport stageId={stageId} playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={playbackLoop} loopDisabled={reactionHold} onSpeed={setSpeed} onLoop={setLoop}
       onToggle={togglePlay} onRestart={() => playhead.seek(0)} onStep={step} />}
     {tl && under && <IntentLine playhead={playhead} tl={tl} profile={profile} motion={aMotion} windows={windows} phase={phase} />}
     {sound.attachedOn && sound.attachedAudio?.loading && <p className="caption" role="status"><Spinner />소리를 불러오는 중</p>}

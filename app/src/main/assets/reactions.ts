@@ -14,7 +14,7 @@ export function readReactions(value: unknown, motions: Record<string, unknown>):
   reactionWarnings: string[]
 } {
   if (value === undefined) return { reactionWarnings: [] }
-  if (!isRecord(value)) return { reactionWarnings: ['피격 동작 연결(reactions)은 객체여야 합니다.'] }
+  if (!isRecord(value)) return { reactions: {}, reactionWarnings: ['피격 동작 연결(reactions)은 객체여야 합니다.'] }
   const reactions: CharacterReactions = {}
   const reactionWarnings: string[] = []
   for (const key of Object.keys(REACTION_LABELS) as ReactionKey[]) {

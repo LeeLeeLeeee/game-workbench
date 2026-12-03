@@ -2,6 +2,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { targetReactions } from '../../src/shared/play/types'
 import { readAssetLayout } from '../../src/main/assets/layout'
 import { saveReactions } from '../../src/main/assets/reactions'
 import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
@@ -41,6 +42,16 @@ it('collects reaction warnings without discarding valid motion layouts', () => {
   })
   writeFileSync(file, JSON.stringify({ ...manifest, reactions: [] }))
   expect(readAssetLayout(join(game, dest))).toMatchObject({ motions: manifest.motions, reactionWarnings: [expect.any(String)] })
+})
+
+it.each([
+  [{}, { light: 'hurt', heavy: null, down: null, death: 'die' }],
+  [{ reactions: { light: null } }, { light: null, heavy: null, down: null, death: null }],
+  [{ reactions: null }, { light: null, heavy: null, down: null, death: null }]
+])('infers hurt and die only when the manifest omits reactions (%j)', (fields, expected) => {
+  writeFileSync(file, JSON.stringify({ ...manifest, motions: { ...manifest.motions, die: motion }, ...fields }))
+  const layout = readAssetLayout(join(game, dest))
+  expect(targetReactions({ reactions: layout.reactions, motions: Object.keys(layout.motions).map((name) => ({ name })) })).toEqual(expected)
 })
 
 it('does not write through an active registration lock', () => {

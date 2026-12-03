@@ -40,6 +40,15 @@ export interface CombatScene {
   /** Actual registered motion names; null means no drawing is linked. */
   reactions: Record<ReactionKey, string | null>
 }
+export function targetReactions(target: { motions: { name: string }[]; reactions?: Partial<CombatScene['reactions']> } | null | undefined): CombatScene['reactions'] {
+  if (!target || target.reactions !== undefined) return { ...DEFAULT_SCENE.reactions, ...target?.reactions }
+  return {
+    ...DEFAULT_SCENE.reactions,
+    light: target.motions.some((motion) => motion.name === 'hurt') ? 'hurt' : null,
+    death: target.motions.some((motion) => motion.name === 'die') ? 'die' : null
+  }
+}
+
 export const DEFAULT_SCENE: CombatScene = {
   attackerX: 60, targetX: 150, targetHp: 30, resistance: 0,
   hurtbox: { x: -12, y: -30, width: 24, height: 30 }, wallX: 280,

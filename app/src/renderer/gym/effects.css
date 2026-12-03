@@ -44,6 +44,7 @@
 .fx-stage-wait { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--fog); font-size:12px; }
 .fx-cast-row { display:flex; justify-content:space-between; gap:12px; padding:4px 10px; border-bottom:1px solid var(--graphite); color:var(--fog); font-size:12px; background:#05070a; }
 .fx-transport { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; padding:6px 10px; }
+.fx-reaction-note { min-height: 1lh; }
 .fx-transport .btn-icon { width:28px; }
 .fx-play.btn-icon { border-color:var(--white); background:var(--white); color:var(--obsidian); }
 .fx-readout { display:inline-flex; flex-wrap:wrap; align-items:baseline; gap:2px 6px; margin-left:4px; font-size:12px; font-variant-numeric:tabular-nums; }

@@ -12,6 +12,21 @@ const ID = /^lab-[a-f0-9]{12}$/
 const folder = 'gym/lab'
 const message = (error: unknown): string => error instanceof Error ? error.message : String(error)
 
+function checkEffects(effects: unknown): void {
+  if (effects === undefined) return
+  if (!Array.isArray(effects) || effects.length > 16) throw new Error('이펙트는 16개까지 넣을 수 있습니다.')
+  const problems: string[] = []
+  effects.forEach((entry, index) => readSkillEffect(entry, index, problems))
+  if (problems.length) throw new Error(problems.join(' · '))
+}
+
+function ensureIgnored(game: string): void {
+  const ignore = resolveInside(game, join(folder, '.gdignore'))
+  if (existsSync(ignore)) return
+  try { writeFileSync(ignore, '', { flag: 'wx' }) }
+  catch (error) { if (!isRecord(error) || error.code !== 'EEXIST') throw error }
+}
+
 function readDraft(value: unknown): LabDraft {
   const actor = (ref: unknown): boolean => isRecord(ref) && typeof ref.name === 'string' && !!ref.name.trim() &&
     typeof ref.motion === 'string' && !!ref.motion.trim() && typeof ref.facesLeft === 'boolean'
@@ -27,12 +42,7 @@ function readDraft(value: unknown): LabDraft {
           .every((key) => Number.isSafeInteger(profile[key])) ||
         !['ring', 'trail', 'dust'].every((key) => typeof profile[key] === 'boolean')) throw new Error('A/B 연출 값을 확인하세요.')
   }
-  if (value.effects !== undefined) {
-    if (!Array.isArray(value.effects) || value.effects.length > 16) throw new Error('이펙트는 16개까지 넣을 수 있습니다.')
-    const problems: string[] = []
-    value.effects.forEach((entry, index) => readSkillEffect(entry, index, problems))
-    if (problems.length) throw new Error(problems.join(' · '))
-  }
+  checkEffects(value.effects)
   if (value.equip !== undefined && (!isRecord(value.equip) ||
       (value.equip.attacker !== undefined && typeof value.equip.attacker !== 'string'))) throw new Error('공격자 장비 ID를 확인하세요.')
   return value as unknown as LabDraft
@@ -71,16 +81,11 @@ export function labSave(game: string, draft: LabDraft): PlaySaveResult {
     const id = 'lab-' + sha256(entry.name + entry.savedAt).slice(0, 12)
     const dir = resolveInside(game, folder)
     mkdirSync(dir, { recursive: true })
-    const ignore = resolveInside(game, join(folder, '.gdignore'))
-    if (!existsSync(ignore)) {
-      try { writeFileSync(ignore, '', { flag: 'wx' }) }
-      catch (error) { if (!isRecord(error) || error.code !== 'EEXIST') throw error }
-    }
+    ensureIgnored(game)
     const file = labFile(game, id)
-    if (existsSync(file)) {
-      if (!statSync(file).isFile()) throw new Error('같은 ID의 자유 실험 경로가 일반 파일이 아닙니다.')
-      return { ok: true, id }
-    }
+    const exists = existsSync(file)
+    if (exists && !statSync(file).isFile()) throw new Error('같은 ID의 자유 실험 경로가 일반 파일이 아닙니다.')
+    if (exists) return { ok: true, id }
     // Publish the complete JSON only if no other app instance has saved this ID.
     const temporary = join(dir, '.' + randomUUID() + '.tmp')
     try {

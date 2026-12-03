@@ -7,6 +7,7 @@ import { DEFAULT_COMBAT, DEFAULT_SCENE, combatSceneProblems, type CaseActual, ty
 import { parseBundle } from '../../shared/experiments'
 import type { SkillCheckMutation } from '../../shared/gymAgent'
 import { canonical, newSkill, parseSkill, skillIssues, type SkillFile } from '../../shared/playAssets'
+import { targetReactions } from '../../shared/play/types'
 import type { ActionResult } from '../../shared/types'
 import { getCharacter } from '../assets/scan'
 import { installArenaRuntime, runHeadless, runtimeSkill, sha256, snapshotFiles } from './arenaRuntime'
@@ -30,7 +31,7 @@ interface CheckSelection {
 
 function sceneForTarget(scene: CombatRunInput['scene'], target: ReturnType<typeof getCharacter> | undefined): CombatRunInput['scene'] {
   if (Object.values(scene.reactions).some((motion) => motion !== null)) return scene
-  return { ...scene, reactions: { ...DEFAULT_SCENE.reactions, ...target?.reactions } }
+  return { ...scene, reactions: targetReactions(target) }
 }
 
 function combatInput(game: GymGame, input: CombatRunInput, selection: CheckSelection = {}) {
