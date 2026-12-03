@@ -108,6 +108,20 @@ export function characterMotionSummary(motions: readonly MotionView[]): string {
   return (count > 0 ? `동작 ${count}개` : '기준 그림') + (directions > 0 ? ` · 방향 ${directions}개` : '')
 }
 
+export function missingMotionDirectionsNotice(
+  motions: readonly (Pick<MotionView, 'name' | 'of' | 'dir'> & { frameCount: number | null })[],
+  directions: CharacterDirections
+): string | undefined {
+  const missing = motions.filter(motion => !motion.of && !isBasePicture(motion.name) && !directionPicture(motion) &&
+    (motion.frameCount ?? 0) >= 2 && directions.drawn.some(dir => dir !== directions.base &&
+      !motions.some(variant => variant.of === motion.name && variant.dir === dir)))
+  if (!missing.length) return undefined
+  const guide = missing.some(motion => (motion.frameCount ?? 0) <= 16)
+    ? '2–16프레임 동작은 동작 목록에서 빠진 방향을 요청할 수 있습니다.'
+    : '방향을 요청하려면 기준 동작이 2–16프레임이어야 합니다.'
+  return `기존 동작 ${missing.length}개는 새 방향 그림이 없습니다. 게임은 기준 방향을 뒤집어 씁니다. ${guide}`
+}
+
 export function directionReference(motions: readonly MotionView[], directions: CharacterDirections, direction: DirectionId): MotionView | undefined {
   const tagged = motions.find(m => m.of === '기준그림' && m.dir === direction && m.sheet.frameCount === 1)
   if (tagged || direction !== directions.base) return tagged

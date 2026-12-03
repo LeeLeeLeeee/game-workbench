@@ -117,3 +117,37 @@ it('checks the saved camera and uses the registered quarter-view basis', () => {
   expect(readdirSync(join(quarter.maker, '07-directions'))).toEqual(['ref-ne.png'])
   expect(quarter.store.readManifest(quarter.char)).toMatchObject({ view: 'quarter', tileSize: 32 })
 })
+
+it('registers attached directions, preserves an existing motion, and returns the receipt notice', () => {
+  const { game, char, maker, destination, attach, load, save } = fixture()
+  const layoutPath = join(destination, 'asset.json')
+  const layout = JSON.parse(readFileSync(layoutPath, 'utf8'))
+  layout.motions.walk = { frameWidth: 16, frameHeight: 16, frameCount: 2 }
+  writeFileSync(layoutPath, JSON.stringify(layout))
+  const walk = PNG.sync.write(new PNG({ width: 32, height: 16 }))
+  writeFileSync(join(destination, 'walk.png'), walk)
+  expect(attach()).toEqual({ ok: true })
+  const files = ['04-touch/base.png', '04-touch/base.aseprite']
+  for (const direction of ['n', 's']) {
+    for (const extension of ['png', 'aseprite']) {
+      const file = `07-directions/${direction}.${extension}`
+      writeFileSync(join(maker, file), load(`04-touch/base.${extension}`))
+      files.push(file)
+    }
+  }
+  const status = JSON.parse(load('status.json').toString())
+  status.steps['07-directions'] = {
+    ...status.steps['07-directions'], state: 'done',
+    inputs: Object.fromEntries(files.map(file => [file, sha256(load(file))])),
+    outputs: files.slice(2).map(file => ({ file, label: file }))
+  }
+  save('status.json', status)
+  expect(registerMake(game, char)).toEqual({
+    ok: true,
+    notice: '기존 동작 1개는 새 방향 그림이 없습니다. 게임은 기준 방향을 뒤집어 씁니다. 2–16프레임 동작은 동작 목록에서 빠진 방향을 요청할 수 있습니다.'
+  })
+  expect(readFileSync(join(destination, 'walk.png'))).toEqual(walk)
+  expect(JSON.parse(readFileSync(layoutPath, 'utf8'))).toMatchObject({
+    directions: { drawn: ['e', 's', 'n'] }, motions: { walk: { frameCount: 2 }, '기준그림-n': { of: '기준그림', dir: 'n' } }
+  })
+})

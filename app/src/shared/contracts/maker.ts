@@ -86,6 +86,7 @@ export interface RegistrationFileChoices {
 export interface MaterialRegistrationPreview {
   characterMotions?: string[]
   partMotionNotice?: string
+  directionMotionNotice?: string
   state: 'new' | 'reinstall' | 'migrate' | 'update' | 'repair' | 'current' | 'blocked' | 'recovery-needed'
   dir: string
   files: { path: string; detail: string }[]

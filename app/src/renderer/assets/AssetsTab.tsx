@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isAssetFps } from '../../shared/assetsStatus'
-import { DIRECTION_LABELS, characterMotionSummary, directionPicture, directionReference, isBasePicture, type AnimationView } from '../../shared/animation'
+import { DIRECTION_LABELS, characterMotionSummary, directionPicture, directionReference, isBasePicture, missingMotionDirectionsNotice, type AnimationView } from '../../shared/animation'
 import type { MakerAttachment } from '../../shared/contracts/maker'
 import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterListView, CharacterView, MotionView, WeaponItem } from '../../shared/types'
@@ -556,8 +556,13 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
         else setNewRoom(name)
       }} /> : undefined} />
 
+  const directionNotice = directionLayout && missingMotionDirectionsNotice(
+    motions.map(({ name, of, dir, sheet }) => ({ name, of, dir, frameCount: sheet.frameCount })),
+    directionLayout
+  )
   const listColumn = <nav aria-label={isCharacter ? '동작' : '이미지 파일'} className="workspace-list as-list">
     <h2 className="as-list-head">{isCharacter ? <span>{characterMotionSummary(motions)}</span> : <><span>이미지 파일</span><span>{motions.length}</span></>}</h2>
+    {directionNotice && <p className="caption as-list-keys">{directionNotice}</p>}
     {groupedMotions.map((entry, index) => {
       // `8프레임 · 효과 2` on both tabs; a picture with effects drops its size, which the 화면 머리 says (AssetFx-Map).
       const fx = effectKinds.length > 0 ? effectCount(entry.name) : 0
