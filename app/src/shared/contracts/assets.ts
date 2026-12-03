@@ -75,6 +75,7 @@ export interface ItemManifest {
 
 export interface WeaponItem {
   name: string
+  displayName?: string
   /** Registered item folder relative to the game root. */
   dir: string
   size: number

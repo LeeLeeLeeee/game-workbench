@@ -279,7 +279,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const mode: Compare = proposal ? compare : 'current'
   const side: Side = mode === 'alternate' ? slot : mode === 'proposal' ? 'proposal' : 'current'
   const shown = side === 'proposal' && proposal ? proposal : current
-  const { item } = useAttackerItem(gameId, shown?.skill.character ?? null)
+  const { item } = useAttackerItem(gameId, (view === 'range' ? draft?.character : shown?.skill.character) ?? null)
   const itemSkills = item?.combat?.skills ?? []
   const missingItemSkill = itemSkills.length > 0 && !entry.gameNames?.some((name) => itemSkills.includes(name))
 
@@ -442,7 +442,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
         editable={side === 'current' && draft.version === 2}
         lockedReason={side !== 'current' ? '에이전트 제안을 보는 중 · 고치려면 지금 값으로 바꾸세요' : '옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다'}
         options={{ effects: plays.effects.flatMap((item) => item.effect ? [{ id: item.id, name: item.effect.name }] : []),
-          sounds: (plays.sounds ?? []).flatMap((item) => item.sound ? [{ id: item.id, name: item.sound.name }] : []), targetName: tView?.displayName ?? shownStage.target }}
+          sounds: (plays.sounds ?? []).flatMap((item) => item.sound ? [{ id: item.id, name: item.sound.name }] : []), targetName: tView?.displayName ?? shownStage.target, item }}
         onChange={set} onEditDefault={decision ? undefined : editDefault} detailHost={decision ? null : detailHost} onDetail={decision ? undefined : showValues} /> }} />
   const targetPick = <label className="sk-inline"><span className="sk-meta">피격자</span><select className="input" aria-label="피격자" value={shownStage.target} onChange={(e) => { setGap(null); setStage({ ...shownStage, target: e.target.value }) }}>
     {!actors.some((row) => row.name === shownStage.target) && shownStage.target && <option value={shownStage.target}>{shownStage.target}</option>}
@@ -686,7 +686,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
         {experiment.problem && <p role="alert" className="sk-problem">실험 기록을 읽지 못했습니다: {experiment.problem}</p>}
         {mcpReplay}
         {!mcpAttempt && view === 'app' && stageView(underTabs)}
-        {!mcpAttempt && view === 'range' && <RangeView skill={draft} set={set} attacker={draftMotion} target={rangeTarget} gap={gap} state={range} setState={setRange} view={combatView} />}
+        {!mcpAttempt && view === 'range' && <RangeView skill={draft} set={set} attacker={draftMotion} item={item} gameId={gameId} target={rangeTarget} gap={gap} state={range} setState={setRange} view={combatView} />}
         {!mcpAttempt && view === 'godot' && godotView}
         {!mcpAttempt && view === 'map' && mapView}
       </div>} />

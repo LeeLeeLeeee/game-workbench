@@ -90,8 +90,9 @@ class UnsupportedMapVersion(Stop):
 def registered_root(d):
     game = d.resolve().parents[2]
     settings_path = game / ".workbench/settings.json"
-    settings = read_json(settings_path) if settings_path.exists() else {}
-    registered = (game / settings.get("characterDir", "assets/characters")).resolve()
+    settings = json.loads(settings_path.read_text(encoding="utf-8")) if settings_path.exists() else {}
+    character_dir = settings.get("characterDir") if isinstance(settings, dict) else None
+    registered = (game / (character_dir.strip() if isinstance(character_dir, str) and character_dir.strip() else "assets/characters")).resolve()
     registered.relative_to(game)
     return registered
 
@@ -914,6 +915,8 @@ def next_step(status, kind="character"):
         if rec["state"] == "pending":
             return sid, None
         if rec["state"] == "needs_review":
+            if sid == "06-poses" and any(not c["ok"] for c in rec["checks"]):
+                return sid, None  # The agent can repair the four poses and check them in the same attempt.
             if kind == "map" and sid == "02-pixel":
                 return None, "칸 색상표 단계가 확인을 기다립니다. 앱에서 지형을 확인하고 칸 색상표를 확정하세요."
             if sid == "05-tileset" and {c["id"] for c in rec["checks"] if not c["ok"]} == {"aseprite"}:

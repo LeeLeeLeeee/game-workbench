@@ -405,3 +405,54 @@ def test_weapon_length_is_checked_before_05_confirmation(item_dir, monkeypatch):
     assert "약 16.0px" in checks(item_dir)["poseLength"]["detail"]
     assert item.run(item_dir, [4, 11]) == 0
     assert checks(item_dir)["poseLength"]["ok"]
+
+
+def test_05_reports_character_scale_and_shows_unscaled_weapon_on_top(tmp_path, monkeypatch):
+    d = tmp_path / "art/make/iron_sword"
+    shutil.copytree(ITEM_FIXTURE, d)
+    spec = read(d / "spec.json")
+    spec["item"]["madeFor"] = "knight"
+    spec["criteria"]["outline"] = "none"
+    status.write_json_atomic(d / "spec.json", spec)
+    manifest = read(d / "requests/manifest.json")
+    manifest["specSha256"] = status.sha256(d / "spec.json")
+    manifest["steps"].append({"id": "06-poses", "file": "requests/06-poses.md", "gate": True, "outDir": "06-poses"})
+    status.write_json_atomic(d / "requests/manifest.json", manifest)
+
+    (tmp_path / ".workbench").mkdir()
+    status.write_json_atomic(tmp_path / ".workbench/settings.json", {"characterDir": "actors"})
+    character = tmp_path / "actors/knight"
+    character.mkdir(parents=True)
+    canvas = np.zeros((20, 20, 4), np.uint8)
+    canvas[4:16, 2:9] = (16, 16, 16, 255)
+    Image.fromarray(canvas).save(character / "기준그림.png")
+    status.write_json_atomic(character / "asset.json", {"motions": {"기준그림": {"frameCount": 1,
+        "hand": {"version": 1, "source": "rig", "frames": [{"at": [8, 11], "pose": "held", "layer": "front"}]}}}})
+    icon = np.zeros((16, 16, 4), np.uint8)
+    icon[6:9, 2:14] = (160, 48, 48, 255)
+    fake_cli(monkeypatch, base(d, icon))
+    assert item.run(d, [3, 7]) == 0
+    assert checks(d)["weaponScale"] == {"id": "weaponScale", "ok": True,
+        "detail": "캐릭터 키 12px · 무기 길이 10.0px (0.84) · 자루 두께 약 3px"}
+    assert status.read_status(d)["steps"]["05-item"]["state"] == "needs_review"
+    with Image.open(d / "05-item/review/held-character.png") as preview:
+        assert preview.getpixel((8, 11)) == (160, 48, 48, 255)
+        assert preview.getpixel((18, 11)) == (160, 48, 48, 255)
+
+
+def test_weapon_placement_uses_the_01_length_without_filling_the_cell(tmp_path):
+    spec = {"kind": "item", "item": {"size": 32, "madeFor": "knight"}}
+    manifest = {"weaponTargetLength": 19}
+    assert pixel.weapon_target_length(tmp_path, spec, manifest) == 19
+    (tmp_path / "01-design").mkdir()
+    status.write_json_atomic(tmp_path / pixel.WEAPON_LENGTH_FILE, {"length": 17})
+    target = pixel.weapon_target_length(tmp_path, spec, manifest)
+    assert target == 17
+    source = np.zeros((24, 60, 4), np.uint8)
+    source[11:14, 6:54] = (160, 48, 48, 255)
+    placed = pixel.place_item(source, 32, target_length=target)
+    assert placed.shape == (32, 32, 4)
+    left, _, right, _ = Image.fromarray(placed).getbbox()
+    assert right - left == target + 3
+    assert left == (32 - (right - left)) // 2
+    assert pixel.weapon_target_length(tmp_path, {"kind": "item", "item": {"size": 32}}, manifest) is None

@@ -989,8 +989,8 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
               onChange={() => { edited.fields.add('options'); setWeaponChoice(mode) }} />
             {{ none: '없음', part: '그림에 붙은 무기', item: '바꿔 끼우는 무기' }[mode]}
           </label>)}</div>
-          <span className="caption">{weaponChoice !== null ? '직접 고른 무기 방식을 씁니다.'
-            : weaponHint && !batch ? `설명에 ‘${weaponHint}’ 낱말이 있어 무기를 따로 나눕니다.` : ' '}</span>
+          <span className="caption na-weapon-reason">{weaponChoice !== null ? '직접 고른 무기 방식을 씁니다.'
+            : weaponHint && !batch ? `설명에 ‘${weaponHint}’ 낱말이 있어 무기를 따로 나눕니다.` : ''}</span>
           {!swapAllowed && <span className="caption">바꿔 끼우는 무기는 가까운 팔이 있는 두 발 뼈대에서 고를 수 있습니다.</span>}
         </div>}
         {kind === 'character' && game.view !== 'side' && <div className="na-field">
@@ -1015,7 +1015,9 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
         <h2 className="side-panel-title">진행 순서 <span>내가 할 일 {stages.length}번</span></h2>
         <ol>{stages.map((s, i) => {
           const [agent, mine] = (s.id === 'design' && (kind === 'character' || kind === 'item') ? ['디자인 세 안을 한 장에 그립니다.', '하나를 고릅니다.'] : s.id === 'design' && kind === 'tileset' ? ['경계 타일 견본 한 장을 그립니다.', '견본을 확인합니다.'] : kind === 'wall' && s.id === 'design' ? ['벽 조각 견본 한 장을 그립니다.', '견본을 확인합니다.'] : kind === 'wall' && s.id === 'finish' ? ['높은 벽과 낮은 벽을 만들어 견본 방을 조립합니다.', '이음과 가림을 확인합니다.'] : kind === 'map' ? MAP_LINES[s.id] : undefined) ?? STEP_LINES[s.id] ?? [`${s.label}${s.objectParticle} 만듭니다.`, '확정합니다.']
-          return <li key={s.id}><span className="na-who">{agent}<span>에이전트</span></span><b className="na-who">{i === stages.length - 1 ? LAST_LINE : mine}<span>나</span></b></li>
+          const action = i === stages.length - 1 ? LAST_LINE
+            : kind === 'item' && s.id === 'finish' ? '아이콘의 잡는 점을 확정합니다.' : mine
+          return <li key={s.id}><span className="na-who">{agent}<span>에이전트</span></span><b className="na-who">{action}<span>나</span></b></li>
         })}</ol>
       </section>
       {skeletonIssues.length > 0 && <div role="alert" className="na-blocked">

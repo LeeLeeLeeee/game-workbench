@@ -256,7 +256,7 @@ function labFrame({ common, arena, problems, problemAction, passedWord, extraMor
     ...(frame.returnTo ? [{ label: frame.returnTo.label, onSelect: frame.returnTo.onClick }] : [])
   ]
   const head = <ScreenHeader back={{ label: '스킬·이펙트', onClick: frame.onList }} title="스킬·피격 실험"
-    meta={<>스킬 {skill.name} <span aria-hidden="true">→</span> 피격자 {target?.displayName ?? common.targetName}{common.item && <> · {common.assets[skill.character]?.displayName ?? skill.character} · 들고 있는 무기: {common.item.name}</>}</>} status={status} more={more}
+    meta={<>스킬 {skill.name} <span aria-hidden="true">→</span> 피격자 {target?.displayName ?? common.targetName}{common.item && <> · {common.assets[skill.character]?.displayName ?? skill.character} · 들고 있는 무기: {common.item.displayName ?? common.item.name}</>}</>} status={status} more={more}
     actions={<div className="combat-check-action">
       <Button disabled={busy || !target || problems.length > 0} icon={busy ? <Spinner /> : undefined} onClick={check}>{busy ? 'Godot 실행 중…' : arena ? 'Godot에서 기록 검사' : 'Godot에서 판정 검사'}</Button>
       <span className="caption">검사는 맨손 기준입니다</span>

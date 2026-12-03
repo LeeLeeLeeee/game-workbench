@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, typ
 import { createPortal } from 'react-dom'
 import { DEFAULT_COMBAT } from '../../shared/combat'
 import { deliveryOf } from '../../shared/arena'
+import { damageForGroup, itemDamage } from '../../shared/arenaCombat'
+import type { WeaponItem } from '../../shared/types'
 import { AT_LABEL, ATTACH_LABEL, attackBoxes, WHEN_LABEL, type SkillFile } from '../../shared/playAssets'
 import {
   DEFAULT_ROLE_LABEL, EVENT_NAME_MAX, eventIdFor, eventWord, FEEDBACK_KINDS, FEEDBACK_LABEL, fires, MOTION_WORDS, newFeedback, nextPieceId, pieceLength, RESULT_LABEL, replacedDefaults,
@@ -45,6 +47,7 @@ export interface TrackOptions {
   sounds: { id: string; name: string }[]
   /** 이 장면의 피격자 이름(명중 줄 글자). */
   targetName: string
+  item?: WeaponItem | null
 }
 
 const CONTACT_TRIGGER: Record<PreviewResult, FeedbackTrigger> = { hit: { kind: 'hit' }, kill: { kind: 'hit' }, block: { kind: 'block' }, miss: { kind: 'miss' } }
@@ -86,7 +89,6 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
   const [adding, setAdding] = useState<Adding | null>(null)
   const events = skill.motionEvents ?? []
   const pieces = skill.feedbacks ?? []
-  const hits = skill.hits ?? []
   const contact = result !== 'miss'
   const pct = (ms: number): string => `${((Math.max(0, ms) / tl.total) * 100).toFixed(3)}%`
   const startOf = (frame: number): number => tl.durations.slice(0, Math.max(0, Math.min(frame, tl.durations.length))).reduce((a, b) => a + b, 0)
@@ -180,16 +182,24 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
   // 명중: 공격 번호마다. 앱 미리 보기는 맞는 프레임 시작에 맞힘을 그린다.
   const delivery = deliveryOf(skill)
   const groups = [...new Set(attackBoxes(skill).map((box) => box.group))].sort((a, b) => a - b)
-  const damageOf = (group: number): number => hits.find((hit) => hit.group === group)?.damage ?? skill.damage
+  const damageOf = (group: number): number => damageForGroup(skill, group)
+  const hitDamage = (group: number): string => {
+    const base = damageOf(group)
+    if (!options.item) return `피해 ${base}`
+    const modifier = options.item.combat?.damage
+    const { multiply = 1, add = 0 } = modifier ?? {}
+    const formula = `${base} × ${multiply} ${add < 0 ? '−' : '+'} ${Math.abs(add)}`
+    return `피해 ${itemDamage(base, modifier)} · ${base === skill.damage ? '스킬' : '이 공격'} ${formula}`
+  }
   const verb = result === 'block' ? '막음' : result === 'kill' ? '죽음' : '맞음'
   lane({ name: '명중', title: '명중 시각은 앱 미리보기 · 실제 명중은 Godot·맵 검사에서', content: !contact ? none('명중 없음') : delivery?.kind === 'projectile' || delivery?.kind === 'area' || !groups.length
-    ? <button type="button" className="fx-mark tr-mark" style={{ left: pct(tl.hitAt) }} aria-pressed={pick?.kind === 'hit' && pick.group === 1} onClick={() => choose({ kind: 'hit', group: 1 })}>
-      <i>{options.targetName} {verb} · 공격 물체 · 피해 {damageOf(1)}</i></button>
+    ? <button type="button" className="fx-mark tr-mark" style={{ left: pct(tl.hitAt) }} title={hitDamage(1)} aria-pressed={pick?.kind === 'hit' && pick.group === 1} onClick={() => choose({ kind: 'hit', group: 1 })}>
+      <i>{options.targetName} {verb} · 공격 물체 · {hitDamage(1)}</i></button>
     : groups.map((group) => {
       const first = Math.max(skill.activeStart, Math.min(...attackBoxes(skill).filter((box) => box.group === group).map((box) => box.from)))
       const at = first === skill.hitFrame ? tl.hitAt : real(startOf(first))
-      return <button key={group} type="button" className="fx-mark tr-mark" style={{ left: pct(at) }} aria-pressed={pick?.kind === 'hit' && pick.group === group} onClick={() => choose({ kind: 'hit', group })}>
-        <i>{options.targetName} {verb} · 공격 {group} · 피해 {damageOf(group)}{groups.length > 1 ? ` · ${first + 1}번부터` : ''}</i></button>
+      return <button key={group} type="button" className="fx-mark tr-mark" style={{ left: pct(at) }} title={hitDamage(group)} aria-pressed={pick?.kind === 'hit' && pick.group === group} onClick={() => choose({ kind: 'hit', group })}>
+        <i>{options.targetName} {verb} · 공격 {group} · {hitDamage(group)}{groups.length > 1 ? ` · ${first + 1}번부터` : ''}</i></button>
     }) })
 
   // 2. 여기서 고침: 동작 사건과 연출 조각. 더하는 버튼은 그 줄 오른쪽 끝에 (Skill-Sheet.dc.html).

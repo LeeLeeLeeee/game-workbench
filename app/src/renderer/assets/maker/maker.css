@@ -2029,9 +2029,32 @@
 
 .mk-item-output { display: grid; gap: 8px; width: 100%; min-width: 0; }
 .mk-item-output svg { overflow: visible; flex-shrink: 0; }
+.mk-weapon-output { overflow-y: auto; }
+.mk-weapon-output > * { flex-shrink: 0; }
 .mk-weapon-poses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .mk-weapon-poses svg { max-width: 100%; height: auto; overflow: hidden; }
-.mk-weapon-poses .mk-img-stage { min-height: 0; }
+.review-result .mk-picture .mk-weapon-output .mk-img-stage {
+  flex: none;
+  min-width: 0;
+  min-height: 96px;
+  overflow: hidden;
+}
+.review-result .mk-picture .mk-weapon-output > .mk-figure { flex: none; }
+.review-result .mk-picture .mk-weapon-output > .mk-figure > .mk-img-stage { padding: 8px; }
+.mk-weapon-grip { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mk-weapon-grip > p { margin: 0; }
+.mk-weapon-grip > .btn { flex-shrink: 0; }
+.mk-weapon-edit-slot { min-height: 40px; }
+.mk-weapon-scale { display: grid; gap: 8px; }
+.mk-weapon-scale > p, .mk-weapon-scale-note { margin: 0; }
+.mk-weapon-scale-views { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 8px; }
+.review-result .mk-picture .mk-weapon-output .mk-weapon-scale .mk-img-stage {
+  flex: 1 0 auto;
+  padding: 8px;
+}
+.mk-weapon-scale img { display: block; max-width: none; margin-inline: auto; image-rendering: pixelated; }
+.mk-weapon-scale-empty { display: block; text-align: center; color: #dedee8; }
+.mk-img-stage[data-backdrop='light'] .mk-weapon-scale-empty { color: #454551; }
 .mk-item-output [role="button"]:focus { outline: 1px solid currentColor; }
 
 .panel.mk-material-setup { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; }

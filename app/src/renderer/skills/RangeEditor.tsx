@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react'
 import type { CombatBox, CombatView, FrameBox } from '../../shared/combat'
 import { attackBoxToFeet, drawnAtBodyHeight, hurtBoxToFeet, type AttackBox, type SkillFile } from '../../shared/playAssets'
-import type { MotionView } from '../../shared/types'
+import type { MotionView, WeaponItem } from '../../shared/types'
+import { useSheetBitmap } from '../assets/sprite'
 import { Button, Spinner } from '../ui'
 import { AgentBoxButton, AgentBoxOverlay } from './AgentBoxProposal'
 import {
@@ -12,6 +13,8 @@ import { firstHitFrame, radiusJudgement, radiusPreview, type RadiusCircle } from
 import { drawCombatShapes } from '../gym/combatPlayback'
 import { deliveryOf } from '../../shared/arena'
 import { motionDurations } from '../gym/effects'
+import { sprite } from '../gym/effectsDraw'
+import { actorSprite, useHeldWeapon } from '../gym/heldWeapon'
 
 // S2 공격 범위: 그림 위에서 프레임별 공격 상자, 피격자의 맞는 범위, 바닥점을 고친다. 공격 = 흰 실선, 맞는 범위 = pearl 실선,
 // 바닥점 = 흰 십자, 늘 글자를 붙인다 (design.md 2-5 결정 1). 위보기(쿼터뷰) 게임에서는 상자가 몸 높이가 아니라 발밑 바닥 자리다:
@@ -76,11 +79,25 @@ interface Layout { width: number; height: number; floor: number; ax: number; tx:
  * `above` and `below`: how far boxes reach over and under the feet line (a top view's floor boxes reach both ways), so the
  * stage keeps room for them beside the pictures (W8-H1 review P3-3).
  */
-function layoutOf(a: MotionView, t: MotionView | null, distance: number, above: number, below: number, circle?: RadiusCircle | null): Layout {
+function layoutOf(a: MotionView, t: MotionView | null, distance: number, above: number, below: number, circle: RadiusCircle | null | undefined, item: WeaponItem | null): Layout {
+  const half = a.sheet.frameWidth / 2
+  let left = half, right = half
+  if (item && a.hand) {
+    for (const hand of a.hand.frames) {
+      if (!hand) continue
+      const [gx, gy] = item.poseSet.poses[hand.pose].grip
+      const x = hand.at[0] - gx - half
+      const y = hand.at[1] - gy - a.sheet.frameHeight
+      left = Math.max(left, -x)
+      right = Math.max(right, x + item.size)
+      above = Math.max(above, -y)
+      below = Math.max(below, y + item.size)
+    }
+  }
   const h = Math.max(a.sheet.frameHeight, t?.sheet.frameHeight ?? 0, Math.ceil(above), circle ? Math.ceil(circle.radius - circle.y) : 0)
-  const ax = MARGIN + Math.max(Math.ceil(a.sheet.frameWidth / 2), circle ? Math.ceil(circle.radius - circle.x) : 0)
+  const ax = MARGIN + Math.max(Math.ceil(left), circle ? Math.ceil(circle.radius - circle.x) : 0)
   const tx = ax + distance
-  const width = Math.max(ax + Math.ceil(a.sheet.frameWidth / 2), tx + Math.ceil((t?.sheet.frameWidth ?? 0) / 2),
+  const width = Math.max(ax + Math.ceil(right), tx + Math.ceil((t?.sheet.frameWidth ?? 0) / 2),
     circle ? ax + Math.ceil(circle.x + circle.radius) : 0) + MARGIN
   if (circle) below = Math.max(below, circle.y + circle.radius)
   return { width, height: h + Math.max(BAND, Math.ceil(below) + 6) + 6, floor: h + 6, ax, tx }
@@ -90,15 +107,17 @@ type Drag = { kind: 'box'; id: string; mode: 'move' | 'resize' | 'new'; x: numbe
   { kind: 'hurt'; id: string; mode: 'move' | 'resize'; x: number; y: number; start: CombatBox }
 
 /** 공격 범위 보기 (무대 열). */
-export function RangeView({ skill, set, attacker, target, state, setState, gap, view = 'side' }: {
-  skill: SkillFile; set: Patch; attacker: MotionView | null; target: RangeTarget; state: RangeState; setState: (next: RangeState) => void; gap: number | null; view?: CombatView
+export function RangeView({ skill, set, attacker, item, gameId, target, state, setState, gap, view = 'side' }: {
+  skill: SkillFile; set: Patch; attacker: MotionView | null; item: WeaponItem | null; gameId: string
+  target: RangeTarget; state: RangeState; setState: (next: RangeState) => void; gap: number | null; view?: CombatView
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   const viewport = useSyncExternalStore((fn) => { window.addEventListener('resize', fn); return () => window.removeEventListener('resize', fn) }, () => window.innerHeight)
   const drag = useRef<Drag | null>(null)
-  const aImage = useImage(attacker?.sheet.image ?? null)
+  const aImage = useSheetBitmap(attacker?.sheet.image ?? null)
+  const weapon = useHeldWeapon(gameId, attacker?.hand ? item : null)
   const tImage = useImage(target.motion?.sheet.image ?? null)
   const way = wayOf(skill)
   const legacy = skill.version === 1
@@ -118,7 +137,7 @@ export function RangeView({ skill, set, attacker, target, state, setState, gap, 
   // Screen extents from the feet line: attack boxes as drawn, hurt boxes turned round (up and down swap from above).
   const ups = [...boxes.map((b) => -b.box.y), ...hurtNow.map((b) => top ? b.box.y + b.box.height : -b.box.y)]
   const downs = [...boxes.map((b) => b.box.y + b.box.height), ...hurtNow.map((b) => top ? -b.box.y : b.box.y + b.box.height)]
-  const lay = attacker ? layoutOf(attacker, target.motion, distance, Math.max(0, ...ups), top ? Math.max(0, ...downs) : 0, circle) : null
+  const lay = attacker ? layoutOf(attacker, target.motion, distance, Math.max(0, ...ups), top ? Math.max(0, ...downs) : 0, circle, item) : null
   const scale = lay ? Math.max(1, Math.min(6, Math.floor(Math.min((width - 2) / lay.width, Math.max(180, viewport * 0.4) / lay.height)))) : 1
 
   useLayoutEffect(() => {
@@ -151,15 +170,15 @@ export function RangeView({ skill, set, attacker, target, state, setState, gap, 
     // From the side the floor is below the feet; from above all of it is floor and the line through both feet is the aim.
     ctx.fillStyle = '#1a202a'; ctx.fillRect(0, top ? 0 : lay.floor * s, lay.width * s, (top ? lay.height : lay.height - lay.floor) * s)
     ctx.fillStyle = '#2b323d'; ctx.fillRect(0, lay.floor * s, lay.width * s, 1)
-    const fw = attacker.sheet.frameWidth, fh = attacker.sheet.frameHeight
-    const drawAttacker = (f: number, alpha: number): void => {
-      if (!aImage) return
-      ctx.globalAlpha = alpha
-      ctx.drawImage(aImage, f * fw, 0, fw, fh, (lay.ax - fw / 2) * s, (lay.floor - fh) * s, fw * s, fh * s)
-      ctx.globalAlpha = 1
+    if (aImage) {
+      const actor = actorSprite(aImage, attacker, weapon)
+      const x = lay.ax - actor.frameWidth / 2, y = lay.floor - actor.frameHeight
+      ctx.save()
+      ctx.scale(s, s)
+      if (state.onion && frame > 0) sprite(ctx, actor, frame - 1, x, y, false, 0, 0.3)
+      sprite(ctx, actor, frame, x, y, false, 0)
+      ctx.restore()
     }
-    if (state.onion && frame > 0) drawAttacker(frame - 1, 0.3)
-    drawAttacker(frame, 1)
     const tm = target.motion
     if (tImage && tm) {
       const w = tm.sheet.frameWidth, h = tm.sheet.frameHeight

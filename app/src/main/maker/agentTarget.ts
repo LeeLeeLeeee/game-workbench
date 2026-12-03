@@ -1,7 +1,7 @@
 // 만들기 as an agent target: how a run of it starts and what 할 일 and 에셋 목록 say about each made asset.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { deniedText, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentTarget } from '../../shared/agents'
+import { deniedText, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentStepProgress, type AgentTarget } from '../../shared/agents'
 import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
 import { currentStage, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
@@ -37,6 +37,16 @@ function latestStepCompletion(steps: readonly JobStep[]): string | null {
   const times = steps.filter((step) => step.state === 'done' || step.state === 'needs_review')
     .map((step) => step.endedAt).filter((at): at is string => !!at)
   return times.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null
+}
+
+function latestStepResult(steps: readonly JobStep[]): AgentStepProgress['result'] {
+  const latest = steps.filter((step) => step.endedAt &&
+    (step.state === 'done' || step.state === 'needs_review' || step.state === 'failed'))
+    .sort((a, b) => Date.parse(b.endedAt!) - Date.parse(a.endedAt!))[0]
+  if (!latest?.endedAt) return undefined
+  const at = latest.endedAt
+  if (steps.some((step) => step.state === 'running' && step.startedAt && Date.parse(step.startedAt) >= Date.parse(at))) return undefined
+  return latest.state === 'failed' ? { at, state: 'failed', reason: latest.message } : { at, state: 'succeeded', reason: null }
 }
 
 function makeEntry(gameId: string, game: string, store: MakeStore, char: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf): MakeEntry | null {
@@ -220,7 +230,7 @@ export const makeTarget: AgentTargetAdapter<'make'> = {
     const view = viewOf(target)
     if (view === null) return undefined
     const stage = currentStage(makerStages(view.job, new Date().toISOString(), 'alive'))
-    return { step: stage.step?.id ?? stage.id, at: latestStepCompletion(view.job.steps) }
+    return { step: stage.step?.id ?? stage.id, at: latestStepCompletion(view.job.steps), result: latestStepResult(view.job.steps) }
   },
   // The app handles a map's terrain confirmation itself, so its queued continuation has no unhandled decision.
   wantsAgent: (target) => {

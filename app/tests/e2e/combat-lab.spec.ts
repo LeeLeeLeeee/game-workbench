@@ -74,7 +74,7 @@ test.beforeEach(async () => {
   const knight = join(game, 'assets/characters/knight/asset.json')
   const character = JSON.parse(readFileSync(knight, 'utf8'))
   character.swapWeapon = true
-  character.motions.attack.hand = { version: 1, source: 'marked', frames: Array.from({ length: 6 }, () => ({ at: [50, 30], pose: 'held', layer: 'front' })) }
+  character.motions.attack.hand = { version: 1, source: 'marked', frames: Array.from({ length: 6 }, () => ({ at: [24, 20], pose: 'held', layer: 'front' })) }
   writeFileSync(knight, JSON.stringify(character))
   const pick = join(game, 'assets/characters/pick')
   mkdirSync(pick)
@@ -84,7 +84,7 @@ test.beforeEach(async () => {
     png.data.set([0, 252, 213, 255], (4 * png.width + cell * 16 + 8) * 4)
     return [pose, { cell, grip: [3, 4], tip: [8, 4], angle: WEAPON_POSE_ANGLES[pose] }]
   }))
-  writeFileSync(join(pick, 'asset.json'), JSON.stringify({ version: 1, kind: 'item' }))
+  writeFileSync(join(pick, 'asset.json'), JSON.stringify({ version: 1, kind: 'item', displayName: '광부 곡괭이' }))
   writeFileSync(join(pick, 'item.json'), JSON.stringify({ size: 16, poseSet: { version: 1, sheet: 'pick.poses.png', poses, madeFor: 'pick' } }))
   writeFileSync(join(pick, 'pick.poses.png'), PNG.sync.write(png))
   const other = join(game, 'assets/skills/skill-other')
@@ -294,13 +294,23 @@ test('registered weapon damage, mirrored grip and saved free-lab equipment', asy
   await skills()
   await page.getByRole('button', { name: /기사 돌진/ }).first().click()
   const sheet = page.getByRole('region', { name: '스킬 화면' })
-  await expect(sheet.getByText('들고 있는 무기: pick')).toBeVisible()
+  await expect(sheet.getByText('들고 있는 무기: 광부 곡괭이')).toBeVisible()
   await expect(sheet.getByText('이 무기의 스킬 목록에 없음')).toBeVisible()
+  await expect(sheet.getByRole('button', { name: /피해 17 · 스킬 10 × 1\.5 \+ 2/ })).toBeVisible()
+  await sheet.getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
+  const range = sheet.getByRole('img', { name: /공격 범위 편집 무대/ })
+  await expect.poll(() => range.evaluate((canvas: HTMLCanvasElement) => {
+    const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] === 0 && pixels[i + 1] === 252 && pixels[i + 2] === 213 && pixels[i + 3] === 255) return true
+    }
+    return false
+  })).toBe(true)
   await sheet.getByRole('button', { name: 'Godot 검사', exact: true }).click()
   await expect(sheet.getByText('검사는 맨손 기준입니다')).toBeVisible()
   await sheet.getByRole('button', { name: /^장면 자세히 고치기/ }).click()
   const combat = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
-  await expect(combat.getByText(/들고 있는 무기: pick/)).toBeVisible()
+  await expect(combat.getByText(/들고 있는 무기: 광부 곡괭이/)).toBeVisible()
   await seek(combat, 1200)
   await expect(combat.locator('.combat-readout')).toContainText('HP 13/30')
 
@@ -346,6 +356,6 @@ test('registered weapon damage, mirrored grip and saved free-lab equipment', asy
   lab = await free()
   await tab('저장')
   await lab.getByRole('button', { name: '무기 든 공격 불러오기' }).click()
-  await expect(lab.getByText('들고 있는 무기: pick')).toBeVisible()
+  await expect(lab.getByText('들고 있는 무기: 광부 곡괭이')).toBeVisible()
   await expect.poll(weaponPixels).toBeLessThan(0)
 })

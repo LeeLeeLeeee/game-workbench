@@ -129,6 +129,10 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   outline2px: '2px 외곽선',
   orphans: '외톨이 칸',
   outlineGaps: '외곽선 빈 곳',
+  points: '잡는 점과 끝점',
+  length: '무기 길이',
+  weaponScale: '캐릭터 기준 크기',
+  angle: '무기 각도',
   review: '검토',
   recompose: '합친 그림 = 기준 그림',
   hidden: '가려진 곳',
@@ -309,7 +313,10 @@ export function checkSummary(checks: readonly StepCheck[], kind?: ReadyAssetKind
   if (automatic.length === 0) return null
   const failed = automatic.filter((c) => !c.ok || c.severity === 'warning')
   if (failed.length === 0) return `자동 검사 ${automatic.length}개 모두 통과`
-  const labels = [...new Set(failed.map((c) => Object.hasOwn(CHECK_LABELS, c.id) ? checkLabel(c.id, kind) : '기타 검사'))]
+  const labels = [...new Set(failed.map(({ id }) => {
+    if (/^(held|raised|swing_[ab])\.outline(Gaps|Clumps)$/.test(id)) return '외곽선'
+    return Object.hasOwn(CHECK_LABELS, id) ? checkLabel(id, kind) : '기타 검사'
+  }))]
   if (failed.every((c) => c.ok)) return `자동 검사 ${automatic.length}개 중 주의: ${labels.join(', ')}`
   return `자동 검사 ${automatic.length}개 중 ${failed.length}개 안 맞음: ${labels.join(', ')}`
 }

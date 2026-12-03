@@ -509,11 +509,25 @@ const ITEM_CAMERA: Record<CameraView, string> = {
   quarter: 'isometric 2:1 projection'
 }
 
-export function itemDesignPrompt(spec: ItemSpec, camera: CameraView): string {
+export interface WeaponScale { height: number; fistWidth: number | null }
+
+export function weaponTargetLength(spec: ItemSpec, scale: WeaponScale): number {
+  return Math.max(2, Math.min(spec.item.size - 5, Math.round(scale.height * 0.4)))
+}
+
+function weaponScalePrompt(spec: ItemSpec, scale?: WeaponScale): string {
+  const height = scale ? `${scale.height}px` : 'unavailable'
+  const fist = scale?.fistWidth == null ? 'unavailable' : `about ${scale.fistWidth}px across`
+  const length = scale ? `${weaponTargetLength(spec, scale)}px suggested` : 'choose a length in px from the character reference'
+  return `WEAPON SCALE for ${spec.item.madeFor}: character height ${height}, closed fist ${fist}, grip-to-tip target ${length}. Keep the shaft about 3px thick including its outline. Keep the weapon small within the ${spec.item.size}×${spec.item.size}px cell with transparent space around it.`
+}
+
+export function itemDesignPrompt(spec: ItemSpec, camera: CameraView, scale?: WeaponScale): string {
   const style = artStylePrompt(spec.criteria.artStyle)
   return [
     ...variantsLines(spec, 'icon'), subjectLine(spec), ...(style === null ? [] : [style]), ...styleRefLine(spec),
     `VIEW: ${ITEM_CAMERA[camera]}. Each column holds exactly one complete item, centered in its frame with at least a 1-pixel transparent margin. No character, hand or skeleton reference.`,
+    ...(spec.item.madeFor ? [weaponScalePrompt(spec, scale)] : []),
     keepLine(spec), paletteLine(spec)
   ].join('\n')
 }
@@ -521,16 +535,19 @@ export function itemDesignPrompt(spec: ItemSpec, camera: CameraView): string {
 /** Each kind owns its 01 prompt and task texts; later kinds register here alongside their manifest steps. */
 export const DESIGN_PROMPTS = { character: designPrompt, item: itemDesignPrompt, prop: propDesignPrompt, material: materialDesignPrompt, tileset: tilesetDesignPrompt, wall: wallDesignPrompt, map: mapDesignPrompt } satisfies Record<ReadyAssetKind, (...args: never[]) => string>
 
-const ITEM_TASKS: Partial<Record<StepId, (spec: ItemSpec, camera: CameraView) => string[]>> = {
-  '01-design': (spec, camera) => [
+const ITEM_TASKS: Partial<Record<StepId, (spec: ItemSpec, camera: CameraView, scale?: WeaponScale) => string[]>> = {
+  '01-design': (spec, camera, scale) => [
     `같은 아이템의 서로 다른 안 ${SHEET_VARIANTS}개를 한 장에 나란히 받습니다(초안). 뼈대 참조는 없습니다.`,
     `내장 image_gen에 프롬프트 파일 전체를 보내 투명 PNG 한 장(\`01-design/sheet-v1.png\`)을 만듭니다. PNG와 같은 이름의 .prompt.txt, .json 기록을 RUNBOOK대로 남깁니다. 안마다 \`python3 tools/make/design_sheet.py <에셋 폴더> design-v1 --sheet sheet-v1 --box X Y W H\`로 잘라 낸 \`design-v1.main.png\`–\`design-v${SHEET_VARIANTS}.main.png\`를 candidates에 적고 needs_review로 멈춥니다.`,
     '제작 규칙과 기록 형식: `docs/asset-rules.md`, `tools/make/RUNBOOK.md`, `tools/make/gen.sh` (기록 필드 참고, 다른 Codex 실행 금지).',
     ...styleRefTask(spec),
-    '', '## 프롬프트', '', '```text', DESIGN_PROMPTS.item(spec, camera), '```'
+    ...(spec.item.madeFor ? [`캐릭터 키와 무기 종류를 보고 잡는 점에서 끝까지의 목표 길이를 2–${spec.item.size - 5}px에서 정합니다. 아래 프롬프트의 목표 길이에 고른 값을 써서 생성하고, 같은 숫자를 \`01-design/weapon-length.json\`의 \`{"length": 숫자}\`에 기록합니다.`] : []),
+    '', '## 프롬프트', '', '```text', DESIGN_PROMPTS.item(spec, camera, scale), '```'
   ],
-  '02-pixel': (spec) => [
+  '02-pixel': (spec, _camera, scale) => [
     `고른 디자인을 논리 픽셀로 되돌리고 팔레트에 맞춥니다. ${spec.item.size}×${spec.item.size} 캔버스 안에서 1px 여백을 남겨 비율을 유지해 맞추고 가운데 놓습니다. 키 대신 fits를 검사합니다.`,
+    ...(spec.item.madeFor ? [weaponScalePrompt(spec, scale),
+      '01에서 정한 목표 길이(px)는 `01-design/weapon-length.json`에서 읽습니다. 복원한 그림이 짧으면 늘리지 않습니다. 픽셀 그림에서 자루 두께와 잡는 점에서 끝까지의 길이를 살펴봅니다.'] : []),
     '명령: `python3 tools/make/pixel.py <에셋 폴더>`', '결과: `02-pixel/pixel.png`'
   ],
   '03-clean': () => ['팔레트·알파·외곽선·부스러기를 자동 정리합니다. 뼈대는 쓰지 않습니다.', CLEAN_COMMAND, '결과: `03-clean/clean.png`'],
@@ -557,11 +574,11 @@ const ITEM_TASKS: Partial<Record<StepId, (spec: ItemSpec, camera: CameraView) =>
   ]
 }
 
-function itemRequests(spec: ItemSpec, steps: readonly StepDef[], camera: CameraView): RequestSet {
+function itemRequests(spec: ItemSpec, steps: readonly StepDef[], camera: CameraView, scale?: WeaponScale): RequestSet {
   return { char: spec.char, steps: steps.map((s) => ({
     step: s.id, title: s.label, file: s.file, outDir: s.outDir, gate: s.gate !== null,
     markdown: [`# ${s.label} · ${spec.char}`, '', `에셋 폴더: \`art/make/${spec.char}/\`. 결과 폴더: \`${s.outDir}/\`.`,
-      `확인: ${s.gate ?? (s.pick ? '디자인 후보 선택' : '검사를 통과하면 다음 단계')}`, PRODUCTION_RULES, '', ...(ITEM_TASKS[s.id]?.(spec, camera) ?? []), ''].join('\n')
+      `확인: ${s.gate ?? (s.pick ? '디자인 후보 선택' : '검사를 통과하면 다음 단계')}`, PRODUCTION_RULES, '', ...(ITEM_TASKS[s.id]?.(spec, camera, scale) ?? []), ''].join('\n')
   })) }
 }
 
@@ -814,7 +831,8 @@ export const REQUEST_BUILDERS: { [K in ReadyAssetKind]: (spec: SpecByKind[K], sk
 }
 
 /** `steps`: the spec's own (requestSteps: a character without parts stops after 04) unless given. */
-export function buildRequests(spec: SpecFile, skeleton: SideSkeleton | null, steps?: readonly StepDef[], camera: CameraView = 'side', assets?: MapAssets, quarter?: QuarterCharacterGeometry, roomDoodle?: { attachment: RoomDoodleAttachment; legend: RoomDoodleLegend }): RequestSet {
+export function buildRequests(spec: SpecFile, skeleton: SideSkeleton | null, steps?: readonly StepDef[], camera: CameraView = 'side', assets?: MapAssets, quarter?: QuarterCharacterGeometry, roomDoodle?: { attachment: RoomDoodleAttachment; legend: RoomDoodleLegend }, scale?: WeaponScale): RequestSet {
+  if (spec.kind === 'item' && scale) return itemRequests(spec, steps ?? requestSteps(spec), camera, scale)
   if (spec.kind === 'map' && roomDoodle) return mapRequests(spec, steps ?? requestSteps(spec), camera, assets, roomDoodle)
   const kind = kindOf(spec)
   // The discriminator selects the builder for this spec, including legacy characters.

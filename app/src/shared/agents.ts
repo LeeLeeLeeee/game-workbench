@@ -61,7 +61,11 @@ export interface AgentRunView {
 /** A decision as a run remembers it. */
 export interface DecisionMark { id: string; at: string }
 
-export interface AgentStepProgress { step: string; at: string | null }
+export interface AgentStepProgress {
+  step: string
+  at: string | null
+  result?: { at: string; state: 'succeeded' | 'failed'; reason: string | null }
+}
 
 export interface AgentActivityLine { at: string; text: string }
 

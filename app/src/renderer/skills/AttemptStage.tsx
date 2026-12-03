@@ -183,7 +183,7 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
   const aView = bundle ? views[bundle.skill.character] ?? null : null
   const tView = views[conditions.target.name] ?? null
   const weaponLabel = conditions.combat && item
-    ? <span className="caption">{aView?.displayName ?? bundle?.skill.character} · 들고 있는 무기: {item.name}</span>
+    ? <span className="caption">{aView?.displayName ?? bundle?.skill.character} · 들고 있는 무기: {item.displayName ?? item.name}</span>
     : null
   const aMotion: MotionView | null = bundle ? aView?.motions.find((m) => m.name === bundle.skill.motion) ?? null : null
   const tMotion: MotionView | null = tView?.motions.find((m) => m.name === conditions.target.motion) ?? null
