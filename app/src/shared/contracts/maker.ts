@@ -189,6 +189,13 @@ export interface MakerDiagnosis {
   truncated: boolean
 }
 
+export interface TouchPatchRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 /**
  * 픽셀 그림 확정's comparison: pictures as paths relative to the asset folder (read with makerImage), each null when the
  * file is not there.
@@ -207,7 +214,7 @@ export interface TouchReview {
   /** `04-touch/review/base-*.png` (1×/4×, light/dark backgrounds), sorted. */
   comparisons: string[]
   /** Cells changed by hand (`04-touch/patches.json`): how many, and each reason with its count, in first-seen order. */
-  patches: { count: number; reasons: { reason: string; count: number }[] }
+  patches: { count: number; reasons: { reason: string; count: number; regions: TouchPatchRect[] }[] }
   /** Details that must survive: 02's `resample.json` mustReview, else the request's mustKeep (`yellow eyes (#e8c45a)`). */
   mustKeep: string[]
 }

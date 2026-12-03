@@ -9,7 +9,7 @@ import { currentStage, failureRedoStep, finishing as finishingStage, makerStages
 import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
 import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage } from '../../../shared/maker/map'
 import { PROP_LIGHT_FIX_LABEL, stepById, type StepId } from '../../../shared/maker/steps'
-import type { MakerActionResult, MakerView, MaterialRecoveryChoice } from '../../../shared/types'
+import type { MakerActionResult, MakerView, MaterialRecoveryChoice, TouchPatchRect } from '../../../shared/types'
 import { errorText } from '../../input'
 import { AsepriteButton } from '../AsepriteButton'
 import { Button, ReviewLayout, ScreenHeader, useHelp, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../../ui'
@@ -26,7 +26,7 @@ import { isMapFix, type MapFix } from '../../../shared/maker/map'
 import type { MakerViewOf } from '../../../shared/types'
 import { PART_CONTROLS_HELP, PartReviewControls, usePartReview } from './PartReview'
 import { WallRoomReview } from './WallOutput'
-import { TouchCompare, type TouchView } from './TouchReview'
+import { TouchCompare, type TouchMarks, type TouchView } from './TouchReview'
 import { PixelComparison, PixelComparisonLoading, PixelWarnings } from './PixelComparison'
 import { alignDesign, isComparisonDesign, useComparisonImages, warningRegions, type Rect } from './comparisonImages'
 import { supportsDesignMarkup } from '../../../shared/markup'
@@ -210,6 +210,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [outputControls, setOutputControls] = useState<HTMLDivElement | null>(null)
   const [backdrop, setBackdrop] = useState<Backdrop>('dark')
   const [touchView, setTouchView] = useState<TouchView>('original')
+  const [patchTarget, setPatchTarget] = useState<(TouchMarks & { key: string }) | null>(null)
   const [selectedConversion, setSelectedConversion] = useState<string | null>(null)
   const [warningTarget, setWarningTarget] = useState<{ key: string; id: string; regions: Rect[] } | null>(null)
   const defaultCandidateView = job.kind === 'wall' || job.kind === 'material' || job.kind === 'map' ? 'original' : 'silhouette'
@@ -406,11 +407,16 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const comparison = useComparisonImages(gameId, view.char, comparisonVersion, designSource, pixelFile, baseFile)
   const comparisonLoading = pixelFile !== null && comparison === null
   const alignedDesign = comparison?.design && comparison.pixel ? alignDesign(comparison.design, comparison.pixel) : null
+  const touchMarks = touchFile && patchTarget?.key === comparisonKey ? patchTarget : null
+  const touchedRegions = touchMarks && touchReview
+    ? touchReview.patches.reasons.flatMap(({ reason, regions }) => touchMarks.reason === null || touchMarks.reason === reason ? regions : [])
+    : null
+  const selectedWarning = !touchMarks && warningTarget?.key === comparisonKey ? warningTarget : null
   const comparisonView = comparisonLoading ? <PixelComparisonLoading backdrop={backdrop} />
     : comparison?.pixel && (touchReview ? comparison.base !== null : alignedDesign !== null)
     ? <PixelComparison key={comparisonKey} pixel={comparison.pixel} base={comparison.base}
       design={alignedDesign && comparison.design ? { ...alignedDesign, source: comparison.design } : null}
-      backdrop={backdrop} view={touchReview ? touchView : 'original'} selection={warningTarget?.key === comparisonKey ? warningTarget : null} />
+      backdrop={backdrop} view={touchReview ? touchView : 'original'} selection={selectedWarning} patches={touchedRegions} />
     : null
   const warnings = pixelReview ? comparisonStep.checks.filter((check) => check.severity === 'warning')
     .map((check) => ({ check, regions: warningRegions(check, comparisonView ? comparison?.base ?? null : null) })) : []
@@ -715,7 +721,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const roomDoodle = doodleSnapshot?.doodle
   const [doodleOnDesign, setDoodleOnDesign] = useState(false)
   const designDoodle = designDoodleView && doodleSnapshot?.design ? { doodle: doodleSnapshot.design, shown: doodleOnDesign } : undefined
-  const image = (file: string, caption: string, box: number, actual = false, boxHeight?: number, failed = step.state === 'failed', overlay?: ImageDoodle) => {
+  const image = (file: string, caption: string, box: number, actual = false, boxHeight?: number, failed = step.state === 'failed', overlay?: ImageDoodle, patches?: readonly TouchPatchRect[] | null) => {
     const preview = overlay?.doodle.view === 'quarter' ? view.previews[file] : null
     return <MakerImage
       key={file}
@@ -729,6 +735,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       backdrop={backdrop}
       actual={actual}
       roomDoodle={overlay}
+      patches={patches}
       boundaryReview={quarterMap && designDoodleView && file.startsWith('01-design/')}
       mapBoundary={preview?.ok && preview.fits ? preview.mapBoundary : undefined}
       diagnose={failed ? job.kind === 'material' || job.kind === 'map' && step.id === '02-pixel' ? 'opaque' : 'binary' : undefined}
@@ -746,7 +753,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const partsListed = !working && (stage.id === 'parts' || stage.id === 'complete') && partReview !== null
   const fixable = stage.id === 'parts' && step.canFix && !frozen
   const helpItems = [
-    ...stageHelp(stageNotes),
+    ...stageHelp(stageNotes, touchReview ? { kind: job.kind, canMark: Boolean(canMarkTouch) } : undefined),
     ...(showFinal && job.kind === 'map' ? ['배치 보기는 타일과 프롭으로 그린 초안입니다. 칸 색상표는 지형마다 다른 색을 씁니다.', '그림과 Godot용 배치 초안을 받습니다. Godot에서 직접 배치하세요.'] : []),
     ...(showFinal && job.kind === 'prop' ? ['빨간 점은 프롭을 놓을 바닥 기준점이고 초록 상자는 부딪히는 영역입니다. 마무리 단계에서 점을 끌거나 방향키로 옮길 수 있습니다.'] : []),
     ...(partsView?.note ? [partsView.note] : []),
@@ -773,6 +780,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const confirmLabel = lastGate ? (basis ? '확정(게임에는 넣지 못함)' : '확정하고 게임에 넣기') : `${terrainView ? step.label : active.label} 확정`
   const backdropViews = OUTPUT_BACKDROPS[job.kind] ? { value: backdrop, set: setBackdrop } : null
   const summary = checkSummary((earlierConversion && conversion ? conversion : step).checks, job.kind)
+  const pixelWarnings = warnings.length > 0 ? <PixelWarnings flags={warnings} kind={job.kind} loading={comparisonLoading} selected={selectedWarning?.id}
+    onSelect={(id, regions) => {
+      setPatchTarget(null)
+      setWarningTarget(selectedWarning?.id === id ? null : { key: comparisonKey, id, regions })
+    }} /> : null
+  const touchDetails = { marks: touchMarks, onMarks: (marks: TouchMarks | null) => setPatchTarget(marks ? { ...marks, key: comparisonKey } : null),
+    details: summary || pixelWarnings ? <>{summary && <p className="caption">{summary}</p>}{pixelWarnings}</> : null }
   const showRegistration = !terrainView && active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && !needsChoice && !fileChoices
   const showMigrationNotice = showRegistration && registration?.state === 'migrate'
   const status = basisBlocked && active.id === 'complete'
@@ -916,7 +930,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           } : undefined}>
           {partsView && <>{partsView.editBar}{partsView.picture}</>}</FinalOutput>}
         {!picking && comparisonView}
-        {!picking && touchReview && !comparisonView && <TouchCompare review={touchReview} image={image} view={touchView}
+        {!picking && touchReview && !comparisonView && <TouchCompare review={touchReview} image={image} view={touchView} patches={touchedRegions ?? undefined}
           room={touchReview.room && <WallRoomReview gameId={gameId} char={view.char} file={touchReview.room} version={version} />} />}
         {terrainView && <MapOutput controls={outputControls} gameId={gameId} view={terrainView} version={version}
           editable={canConfirmNow} backdrop={backdrop} edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} roomDoodle={roomDoodle} />}
@@ -937,7 +951,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {working && <span className="secondary">아직 결과가 없습니다</span>}
       {partsView?.readPart}
       {partsView?.same}
-      {!working && summary && <span className="secondary read-shrink" title={summary}>{summary}</span>}
+      {!working && !touchReview && summary && <span className="secondary read-shrink" title={summary}>{summary}</span>}
       {page && run?.state === 'running' && <span className="secondary read-shrink">끝나면 할 일에 올라옵니다 · 이 화면을 닫아도 계속 진행됩니다</span>}
       <span className="read-gap" />
       {narrow && backdropViews && <ResultViews candidates={null} touch={null} backdrop={backdropViews} />}
@@ -1048,12 +1062,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </section>}
       {touchReview && view.touchAsepriteUnexported && <p role="status">Aseprite에서 저장한 내용이 그림에 반영되지 않았습니다.</p>}
       {canViewConversion && <Button pressed={earlierConversion} onClick={() => setSelectedConversion(earlierConversion ? null : conversionKey)}>변환 결과 보기</Button>}
-      {warnings.length > 0 && <PixelWarnings flags={warnings} kind={job.kind} loading={comparisonLoading} selected={warningTarget?.key === comparisonKey ? warningTarget.id : undefined}
-        onSelect={(id, regions) => setWarningTarget((target) => target?.key === comparisonKey && target.id === id
-          ? null : { key: comparisonKey, id, regions })} />}
+      {!touchReview && pixelWarnings}
       {canMarkTouch && (!canRedo || redoStep.id !== '04-touch') && <Button onClick={() => openTouchMarkup(touchFile, false)}>고칠 곳 표시</Button>}
       {canCompareTouch && <Button onClick={() => openTouchMarkup(touchFile, true)}>보낸 표시와 비교</Button>}
-      <StageNotes gameId={gameId} view={view} stage={stage} step={step} image={image} partsShown={partsListed} notes={stageNotes}
+      <StageNotes gameId={gameId} view={view} stage={stage} step={step} image={image} partsShown={partsListed} notes={stageNotes} touchControls={touchDetails}
         saved={{ finishing, running: run?.state === 'running', queued: waiting, startFailed: startFailed(blocking) }} />
       {partsListed && <PartReviewControls changes={view.characterRegistration?.partChanges} data={partReview} pinned={parts.pinned} onHover={parts.setHovered} onPin={parts.pin}
         onFixPart={fixable ? parts.fixPart : null} onSuggest={fixable ? parts.suggest : null} onSuspect={parts.setHoverSuspect} edit={parts.editing} />}

@@ -1,13 +1,16 @@
 // Beside the result: what this stage needs said (joints reopened, an unsent fix, why it failed, how to look at the
 // candidates, 손질 notes), the agent's checks and review, and the decision saved and not yet taken up.
+import type { ReactNode } from 'react'
 import type { DecisionKind } from '../../../../shared/maker/files'
 import type { JobStep } from '../../../../shared/maker/job'
+import type { ReadyAssetKind } from '../../../../shared/maker/kinds'
 import type { MakerStage } from '../../../../shared/maker/stages'
 import type { MakerView } from '../../../../shared/types'
 import { Spinner } from '../../../ui'
 import { userMessage } from '../helpers'
 import { FailureNote } from '../ReviewNotes'
-import { TouchNotes } from '../TouchReview'
+import { TouchNotes, type TouchMarks } from '../TouchReview'
+import { TOUCH_MARK_HELP } from './RedoRequest'
 import type { ImageFn } from './MakerImage'
 
 const DECISION_NAMES: Record<DecisionKind, string> = { confirm: '확정', redo: '다시 요청', pick: '고르기', fix: '수정 요청' }
@@ -29,26 +32,30 @@ interface NotesProps {
     picking: 'silhouette' | 'original' | null
     touch: MakerView['touchReview'] | null
   }
+  touchControls?: { marks: TouchMarks | null; onMarks: (marks: TouchMarks | null) => void; details: ReactNode }
   /** How the saved decision goes on. */
   saved: { finishing: boolean; running: boolean; queued: boolean; startFailed: boolean }
 }
 
 /** StageNotes' how-to sentences, for the review screen's "?". */
-export function stageHelp(notes: NotesProps['notes']): string[] {
+export function stageHelp(notes: NotesProps['notes'], touch?: { kind: ReadyAssetKind; canMark: boolean }): string[] {
   return [
     ...(notes.jointsReopened ? [JOINTS_REOPENED] : []),
-    ...(notes.picking ? [PICKING[notes.picking]] : [])
+    ...(notes.picking ? [PICKING[notes.picking]] : []),
+    ...(touch ? touch.kind === 'wall' ? WALL_QUESTIONS : TOUCH_QUESTIONS : []),
+    ...(touch?.canMark ? [TOUCH_MARK_HELP] : [])
   ]
 }
+const TOUCH_QUESTIONS = ['실루엣만으로 무엇인지 읽히나요?', '흑백에서 얼굴이 몸과 갈리나요?', '빛이 한쪽에서 오나요?']
+const WALL_QUESTIONS = ['조각 사이 돌 줄눈이 이어지나요?', '윗면 색이 고른가요?']
 const JOINTS_REOPENED = '부위를 확인하는 중에도 관절을 고칠 수 있습니다. 관절을 옮기거나 부위를 합친 뒤 다시 요청하면, 에이전트가 관절을 다시 확인하고 부위를 다시 자릅니다.'
 const PICKING = {
   silhouette: '먼저 실루엣으로 보세요: 무엇인지 읽히나요? 머리·귀·다리·꼬리가 몸과 떨어져 보이나요? 그다음 원래 그림으로 색과 얼굴을 봅니다.',
   original: '실루엣으로 다시 보려면 위의 실루엣을 누르세요.'
 } as const
 
-export function StageNotes({ gameId, view, stage, step, image, partsShown, notes, saved }: NotesProps) {
+export function StageNotes({ gameId, view, stage, step, image, partsShown, notes, touchControls, saved }: NotesProps) {
   const { job } = view
-  // The check summary is the 읽는 줄's (Todo-Review.dc.html); here only the agent's review.
   const review = step.checks.find((c) => c.id === 'review')
   const checks = <>
     {review && <p className="mk-message">에이전트의 검토 의견: {userMessage(review.detail, job.steps, job.kind)}</p>}
@@ -59,7 +66,7 @@ export function StageNotes({ gameId, view, stage, step, image, partsShown, notes
     {stage.state === 'failed' && <p role="alert" className="mk-message">실패: {userMessage(stage.reason ?? '이유가 기록되지 않았습니다.', job.steps, job.kind)}</p>}
     {stage.state === 'failed' && stage.step && <FailureNote step={stage.step} diagnosis={view.diagnoses[stage.step.id] ?? null}
       onReveal={(file) => void window.wb.revealInFinder(gameId, `${view.dir}/${file}`)} />}
-    {notes.touch && <TouchNotes key={`${view.char}-${step.attempt}`} review={notes.touch} image={image} kind={job.kind} />}
+    {notes.touch && <TouchNotes key={`${view.char}-${step.attempt}`} review={notes.touch} image={image} {...touchControls} />}
     {partsShown ? <details className="mk-work-notes">
       <summary>작업 메모와 자동 검사</summary>
       {checks}

@@ -7,7 +7,7 @@ import { checkDetail, checkLabel, pixelScale } from './helpers'
 import { boundsOf, type ComparisonImage, type Rect } from './comparisonImages'
 import type { Backdrop } from './progress/MakerImage'
 import { useStageCamera } from './stageCamera'
-import type { TouchView } from './TouchReview'
+import { TouchPatchOverlay, type TouchView } from './TouchReview'
 
 interface ComparisonProps {
   design: { source: ComparisonImage; image: ComparisonImage; silhouette: Rect } | null
@@ -16,9 +16,10 @@ interface ComparisonProps {
   backdrop: Backdrop
   view: TouchView
   selection: { regions: Rect[] } | null
+  patches?: readonly Rect[] | null
 }
 
-export function PixelComparison({ design, pixel, base, backdrop, view, selection }: ComparisonProps) {
+export function PixelComparison({ design, pixel, base, backdrop, view, selection, patches = null }: ComparisonProps) {
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
   const [room, setRoom] = useState({ width: 0, height: 0 })
   const [split, setSplit] = useState(50)
@@ -107,10 +108,12 @@ export function PixelComparison({ design, pixel, base, backdrop, view, selection
         </div>
         <div className="mk-split-layer" style={{ clipPath: `inset(0 0 0 ${split}%)` }}>
           <img src={right.src} alt={rightLabel} style={place(right)} data-pixel="true" draggable={false} />
+          {base && patches && <TouchPatchOverlay regions={patches} width={base.width} height={base.height}
+            className="mk-split-patches" style={place(base)} />}
         </div>
         <span className="mk-split-label">{leftLabel}</span>
         <span className="mk-split-label mk-split-label-right">{rightLabel}</span>
-        {selection && <svg className="mk-split-marks" role="img" aria-label="경고 위치">
+        {patches === null && selection && <svg className="mk-split-marks" role="img" aria-label="경고 위치">
           {selection.regions.map((region, index) => <rect key={`${region.x},${region.y},${index}`} x={origin[0] + region.x * zoom} y={origin[1] + region.y * zoom}
             width={region.width * zoom} height={region.height * zoom} />)}
         </svg>}
