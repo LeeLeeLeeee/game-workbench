@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isAssetFps } from '../../shared/assetsStatus'
-import { DIRECTION_LABELS, directionReference, type AnimationView } from '../../shared/animation'
+import { DIRECTION_LABELS, characterMotionSummary, directionPicture, directionReference, isBasePicture, type AnimationView } from '../../shared/animation'
 import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterListView, CharacterView, MotionView, WeaponItem } from '../../shared/types'
 import { errorText, isEditableTarget, positiveInt } from '../input'
 import { Button, Keycap, ReviewLayout, ReviewListContext, ScreenHeader, Spinner, useHelp, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import { controlTarget, decisionKeyIgnored } from '../ui/decisionKeys'
+import { directionPictureLabel } from '../../shared/maker/directions'
 import { ASSET_KINDS } from '../../shared/maker/kinds'
 import { AsepriteButton } from './AsepriteButton'
 import { AnimationJobView, AnimationRequestForm, REQUEST_HELP, RequestRecord, useAnimationJobs, useAnimationRequest } from './AnimationPanel'
@@ -316,7 +317,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const directionLayout = character.directions
   const directedReference = motion && directionLayout && motion.sheet.frameCount > 1
     ? directionReference(motions, directionLayout, motion.dir ?? directionLayout.base) : undefined
-  const reference = directedReference ?? motions.find((entry) => entry.sheet.frameCount === 1 && ['기준그림', 'base'].includes(entry.name.toLowerCase())) ?? null
+  const reference = directedReference ?? motions.find((entry) => entry.sheet.frameCount === 1 && isBasePicture(entry.name)) ?? null
   const compares = motion ? compareOptions(motion, reference) : []
   const shownCompare = compares.includes(compare) ? compare : compares[0] ?? null
   const widest = motion ? Math.max(motion.sheet.frameWidth, shownCompare === 'base' ? reference?.sheet.frameWidth ?? 0 : 0) : 1
@@ -500,16 +501,18 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       }} /> : undefined} />
 
   const listColumn = <nav aria-label={isCharacter ? '동작' : '이미지 파일'} className="workspace-list as-list">
-    <h2 className="as-list-head"><span>{isCharacter ? '동작' : '이미지 파일'}</span><span>{motions.length}</span></h2>
+    <h2 className="as-list-head">{isCharacter ? <span>{characterMotionSummary(motions)}</span> : <><span>이미지 파일</span><span>{motions.length}</span></>}</h2>
     {groupedMotions.map((entry, index) => {
       // `8프레임 · 효과 2` on both tabs; a picture with effects drops its size, which the 화면 머리 says (AssetFx-Map).
       const fx = effectKinds.length > 0 ? effectCount(entry.name) : 0
       const meta = [isCharacter ? `${entry.sheet.frameCount}프레임` : fx > 0 ? null : `${entry.sheet.sheetWidth}×${entry.sheet.sheetHeight}`,
         entry.autoBadge.text !== '통과' ? entry.autoBadge.text : null, normalMaps && !entry.light ? '노멀맵 없음' : null, fx > 0 ? `효과 ${fx}` : null,
         effects.saveFailures.has(effectTargetKey(kind, entry.name)) ? '저장 실패' : null]
+      const pictureDirection = isCharacter ? directionPicture(entry) : undefined
+      const rowLabel = pictureDirection ? `기준 그림 · ${directionPictureLabel(pictureDirection)}` : entry.name
       const row = <button key={entry.name} type="button" className="as-row" aria-current={jobId === null && missing === null && entry.name === motion?.name ? 'true' : undefined}
-        onClick={() => selectRow(index)} title={`${entry.name} · 자동 검사 ${entry.autoBadge.text}`}>
-        <span className="as-row-name">{entry.name}</span>
+        onClick={() => selectRow(index)} title={`${rowLabel} · 자동 검사 ${entry.autoBadge.text}`}>
+        <span className="as-row-name">{rowLabel}</span>
         <span className="as-row-meta">{meta.filter(Boolean).join(' · ')}</span>
       </button>
       if (!directionLayout || entry.of || entry.sheet.frameCount < 2) return row

@@ -1,4 +1,5 @@
-import type { CharacterDirections } from '../contracts/assets'
+import { DIRECTION_LABELS } from '../animation'
+import type { CharacterDirections, DirectionId } from '../contracts/assets'
 import type { CharacterSpecFile } from './files'
 import { projectSide, turnedSkeleton, type Point } from './projection'
 import { characterReference, quarterCharacterReference } from './stickFigure'
@@ -50,3 +51,7 @@ export function directionWeaponSide(spec: CharacterSpecFile, id: DrawDirection):
 }
 
 export const directionView = (id: DrawDirection) => VIEWS[id]
+
+export function directionPictureLabel(id: DirectionId): string {
+  return id === 'e' || id === 's' || id === 'n' || id === 'ne' ? VIEWS[id].label : DIRECTION_LABELS[id]
+}

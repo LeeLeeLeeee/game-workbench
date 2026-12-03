@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
+import { characterMotionSummary } from '../../shared/animation'
 import { isMotionHand } from '../../shared/weapon'
 import type { CharacterSizeReference, MakerView } from '../../shared/contracts/maker'
 import { within } from '../infra/pathGuard'
@@ -329,7 +330,7 @@ export function getCharacter(gamePath: string, character: string): CharacterView
     ? `${sheet.frameWidth}×${sheet.frameHeight}` : `${sheet.sheetWidth}×${sheet.sheetHeight}`))]
   const summary = [
     sizes.length === 1 ? sizes[0] : sizes.length > 1 ? `${kind === 'character' ? '동작' : '파일'}별 크기 ${sizes.join(' / ')}` : null,
-    `${kind === 'character' ? '동작' : '이미지'} ${motions.length}개`,
+    kind === 'character' ? characterMotionSummary(motions) : `이미지 ${motions.length}개`,
     production ? `제작 팔레트 ${paletteName ?? `${production.palette.colors.length}색`}` : paletteLabel(ctx),
     kind === 'prop' ? propLightLabel(dir) : null
   ]
