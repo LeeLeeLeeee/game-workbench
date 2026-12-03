@@ -75,7 +75,7 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
 
   const repo = dirname(app.getAppPath())
   const game = (gameId: string): string => getGame(gameId).path
-  handle('skillNames', (gameId) => readSkillNames(game(gameId)))
+  handle('skillNames', (gameId, includeImports) => readSkillNames(game(gameId), includeImports))
   handle('setSkillNames', (gameId, id, names, sha256) => {
     const result = setSkillNames(game(gameId), id, names, sha256)
     if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'effects' })

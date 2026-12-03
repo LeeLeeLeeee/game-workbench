@@ -9,7 +9,7 @@ const appDir = join(__dirname, '../..')
 const example = join(appDir, '../examples/sprite-lab')
 const pathFor = (id: string) => `res://assets/skills/${id}/skill.json`
 
-test('imports and edits skill names, then requests wiring from an already connected game', async () => {
+test('keeps import wiring available in a connected game and requires a current addon', async () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-skill-names-e2e-'))
   const game = join(root, 'game')
   const data = join(game, 'data/assets.json')
@@ -17,6 +17,11 @@ test('imports and edits skill names, then requests wiring from an already connec
   const soundScript = join(game, 'scripts/mine_hud.gd')
   const table = join(game, 'workbench-skills.json')
   const scene = 'main.tscn'
+  const addon = join(game, 'addons/workbench_play')
+  const assetsScript = join(addon, 'assets.gd')
+  const experiments = join(game, 'gym/experiments')
+  const oldAddon = '실행 애드온이 옛 판이라 `Assets.skill_path`가 없습니다. 앱 것으로 바꾼 뒤 맡기세요.'
+  const sourceNotice = 'data/assets.json을 읽는 게임 코드 (scripts/attacks.gd, scripts/mine_hud.gd)'
   const originals = { data: JSON.stringify({ skills: { hero_attack_red: pathFor('skill-1'), enemy_attack: pathFor('missing') },
     sounds: { dig: 'res://sounds/dig.ogg' } }), script: 'const ASSETS = "res://data/assets.json"\n',
     soundScript: 'var sounds = JSON.parse_string(FileAccess.get_file_as_string("res://data/assets.json")).sounds\n' }
@@ -32,7 +37,9 @@ test('imports and edits skill names, then requests wiring from an already connec
     writeFileSync(data, originals.data)
     writeFileSync(script, originals.script)
     writeFileSync(soundScript, originals.soundScript)
-    cpSync(join(appDir, '../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
+    cpSync(join(appDir, '../godot/addons/workbench_play'), addon, { recursive: true })
+    const appAssets = readFileSync(assetsScript, 'utf8')
+    writeFileSync(assetsScript, appAssets.replace('static func skill_path(', 'static func legacy_skill_path('))
     writeFileSync(join(game, 'project.godot'), 'config_version=5\n')
     writeFileSync(join(game, scene), '[gd_scene format=3]\n\n[node name="Main" type="Node2D"]\n')
     writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
@@ -46,10 +53,16 @@ test('imports and edits skill names, then requests wiring from an already connec
     writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
     const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
       entry[1] !== undefined && entry[0] !== 'ELECTRON_RENDERER_URL'))
-    app = await electron.launch({ args: ['.'], cwd: appDir, env: { ...env, WB_USER_DATA: userData } })
-    const page = await app.firstWindow()
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))
-    const library = page.getByRole('main', { name: '스킬·이펙트 목록' })
+    async function launch() {
+      app = await electron.launch({ args: ['.'], cwd: appDir, env: { ...env, WB_USER_DATA: userData } })
+      const window = await app.firstWindow()
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))
+      return window
+    }
+    let page = await launch()
+    const libraryOf = () => page.getByRole('main', { name: '스킬·이펙트 목록' })
+    let library = libraryOf()
+    const menu = (name: string) => page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name, exact: true })
     await expect(library.getByText('data/assets.json에 게임 행동 이름 2개가 있습니다')).toBeVisible()
     expect(await page.evaluate(() => window.wb.gymPlayConnection('fixture'))).toMatchObject({ scene, ready: true })
     const card = (name: string) => library.locator('.al-card').filter({ has: page.locator('.al-name').getByText(name, { exact: true }) })
@@ -63,7 +76,28 @@ test('imports and edits skill names, then requests wiring from an already connec
     expect(existsSync(table)).toBe(false)
     await dialog.getByRole('button', { name: '가져오기', exact: true }).click()
     await expect(dialog).toHaveCount(0)
-    await expect(library.getByText('data/assets.json을 읽는 게임 코드 (scripts/attacks.gd, scripts/mine_hud.gd)')).toBeVisible()
+    await expect(library.getByText(sourceNotice)).toBeVisible()
+    await expect(library.getByText(oldAddon, { exact: true })).toBeVisible()
+    await expect(library.getByRole('button', { name: '앱 것으로 바꾸기' })).toBeVisible()
+    await expect(library.getByRole('button', { name: '에이전트에게 잇기 맡기기' })).toHaveCount(0)
+    expect(await page.evaluate((scene) => window.wb.gymWiringRequest('fixture', { scene, skill: 'skill-1', want: '' }), scene))
+      .toEqual({ ok: false, message: oldAddon })
+    expect(existsSync(experiments)).toBe(false)
+
+    await menu('에셋').click()
+    await expect(library).toHaveCount(0)
+    await menu('스킬·이펙트').click()
+    await expect(library.getByText(sourceNotice)).toBeVisible()
+    await expect(library.getByText(oldAddon, { exact: true })).toBeVisible()
+    await app?.close()
+    app = undefined
+    page = await launch()
+    library = libraryOf()
+    await expect(library.getByText(sourceNotice)).toBeVisible()
+    await expect(library.getByText(oldAddon, { exact: true })).toBeVisible()
+    await library.getByRole('button', { name: '앱 것으로 바꾸기' }).click()
+    await expect(library.getByRole('button', { name: '에이전트에게 잇기 맡기기' })).toBeEnabled()
+    expect(readFileSync(assetsScript, 'utf8')).toBe(appAssets)
     await expect(card('붉은 불꽃')).toContainText('게임: hero_attack_red')
     await library.getByRole('button', { name: '목록', exact: true }).click()
     await expect(library.getByText('게임 이름', { exact: true })).toBeVisible()
@@ -114,7 +148,6 @@ test('imports and edits skill names, then requests wiring from an already connec
     await sheet.getByRole('button', { name: '스킬·이펙트', exact: true }).click()
     await library.getByRole('button', { name: '에이전트에게 잇기 맡기기' }).click()
     await expect(page.getByRole('region', { name: '전투 잇기 검사' })).toContainText(scene)
-    const experiments = join(game, 'gym/experiments')
     const ids = readdirSync(experiments, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
     expect(ids).toHaveLength(1)
     const attempt = join(experiments, ids[0], 'attempts/a1')

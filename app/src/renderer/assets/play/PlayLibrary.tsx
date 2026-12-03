@@ -1,10 +1,12 @@
 import { isCharacter } from '../../../shared/maker/kinds'
 import type { RequestMotion } from '../AssetsTab'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { SkillNamesImportPreview } from '../../../shared/skillNames'
+import { skillNamesAddonProblem } from '../../../shared/gymPlayConnection'
+import type { SkillNamesImportPreview, SkillNamesImportSource } from '../../../shared/skillNames'
 import type { CharacterListView, PlayAssetList } from '../../../shared/types'
 import { errorText } from '../../input'
 import { Button, Icon, Spinner } from '../../ui'
+import { PlayAddonUpdate, usePlayAddon } from '../../gym/PlayAddonUpdate'
 import { AssetLibrary } from '../AssetLibrary'
 import { PathEditor } from './PathEditor'
 import { PlayNew } from './PlayNew'
@@ -14,6 +16,25 @@ import { SkillSheet } from '../../skills/SkillSheet'
 
 /** An effect or skill to open; id null = a new one of that kind. */
 export type PlayOpen = { kind: 'effect' | 'skill'; id: string | null }
+
+function SkillImportNotices({ gameId, imports, working, onRequest }: {
+  gameId: string; imports: SkillNamesImportSource[]; working: boolean; onRequest: (source: SkillNamesImportSource) => void
+}) {
+  const [readError, setReadError] = useState('')
+  const addon = usePlayAddon(gameId, setReadError)
+  const [state] = addon
+  const problem = state ? skillNamesAddonProblem(state) : readError
+  return <>
+    {imports.map((entry, index) => <div className="al-notice" key={entry.source}>
+      <div>
+        <span role="status">{entry.source}을 읽는 게임 코드 ({entry.references.join(', ')})</span>
+        {index === 0 && problem && <p role="status" className="caption">{problem}</p>}
+        {index === 0 && <PlayAddonUpdate gameId={gameId} addon={addon} install compact />}
+      </div>
+      {state && !problem && <Button disabled={working} onClick={() => onRequest(entry)}>에이전트에게 잇기 맡기기</Button>}
+    </div>)}
+  </>
+}
 
 /** 스킬·이펙트 › 목록: the effect and skill library, each opened as one sheet (스킬 한 장 · 이펙트 한 장, 2026-11-15). */
 export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenExperiment, onFree, onRequestMotion }: {
@@ -34,7 +55,8 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
   const [nameProblems, setNameProblems] = useState<string[]>([])
   const [defaultCount, setDefaultCount] = useState<number | null>(null)
   const [preview, setPreview] = useState<{ file: SkillNamesImportPreview; sha256: string | null } | null>(null)
-  const [imported, setImported] = useState<{ source: string; references: string[]; names: string[] } | null>(null)
+  const [imports, setImports] = useState<SkillNamesImportSource[]>([])
+  const [importMessage, setImportMessage] = useState('')
   const [importProblem, setImportProblem] = useState('')
   const [working, setWorking] = useState(false)
   const confirm = useRef<HTMLDialogElement>(null)
@@ -51,13 +73,14 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
   }, [gameId])
   const loadNames = useCallback(async () => {
     try {
-      const view = await window.wb.skillNames(gameId)
+      const view = await window.wb.skillNames(gameId, true)
       setNameProblems(view.problems)
+      setImports(view.imports ?? [])
       const file = view.sha256 === null && !view.problems.length
         ? await window.wb.skillNamesImportPreview(gameId, 'data/assets.json')
         : null
       setDefaultCount(file?.count ?? null)
-    } catch (error) { setNameProblems([errorText(error)]); setDefaultCount(null) }
+    } catch (error) { setNameProblems([errorText(error)]); setDefaultCount(null); setImports([]) }
   }, [gameId])
   useEffect(() => {
     void loadPlays()
@@ -76,6 +99,7 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
   const openImport = async (source: string): Promise<void> => {
     setWorking(true)
     setImportProblem('')
+    setImportMessage('')
     try {
       const [file, view] = await Promise.all([window.wb.skillNamesImportPreview(gameId, source), window.wb.skillNames(gameId)])
       if (file.source || file.problems.length) setPreview({ file, sha256: view.sha256 })
@@ -92,17 +116,22 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
       const result = await window.wb.importSkillNames(gameId, source, preview.sha256)
       if (!result.ok) { setImportProblem(result.message); return }
       setDefaultCount(null)
-      setImported({ source, references: result.references, names: Object.keys(preview.file.skills) })
+      if (!result.references.length) setImportMessage(`${source}에서 게임 이름을 가져왔습니다.`)
       closeImport()
+      void loadNames()
     } catch (error) { setImportProblem(errorText(error)) } finally { setWorking(false) }
   }
 
-  const requestImportWiring = async (): Promise<void> => {
-    if (!imported || working) return
+  const requestImportWiring = async (imported: SkillNamesImportSource): Promise<void> => {
+    if (working) return
     setWorking(true)
     setImportProblem('')
     try {
       const assets = await window.wb.listPlayAssets(gameId)
+      if (!assets.skills.some((entry) => entry.gameNames?.length)) {
+        setImportProblem('스킬 대응표에 게임 이름을 먼저 저장하세요.')
+        return
+      }
       const usable = assets.skills.filter((entry) => entry.skill?.version === 2)
       const skill = usable.find((entry) => entry.gameNames?.some((name) => imported.names.includes(name))) ?? usable[0]
       if (!skill) { setImportProblem('전투 잇기에 쓸 판정 스킬을 먼저 저장하세요.'); return }
@@ -125,12 +154,9 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
       {nameProblems.length > 0 && <p className="al-notice" role="alert">스킬 대응표 · {nameProblems.join(' · ')}</p>}
       {defaultCount !== null && <div className="al-notice"><span>data/assets.json에 게임 행동 이름 {defaultCount}개가 있습니다</span>
         <Button disabled={working} onClick={() => void openImport('data/assets.json')}>대응표로 가져오기</Button></div>}
-      {imported && <div className="al-notice">
-        <span role="status">{imported.references.length
-          ? `${imported.source}을 읽는 게임 코드 (${imported.references.join(', ')})`
-          : `${imported.source}에서 게임 이름을 가져왔습니다.`}</span>
-        {imported.references.length > 0 && <Button disabled={working} onClick={() => void requestImportWiring()}>에이전트에게 잇기 맡기기</Button>}
-      </div>}
+      {imports.length > 0 && <SkillImportNotices key={gameId} gameId={gameId} imports={imports} working={working}
+        onRequest={(entry) => void requestImportWiring(entry)} />}
+      {importMessage && <p className="al-notice" role="status">{importMessage}</p>}
       {!preview && importProblem && <p className="al-notice" role="alert">{importProblem}</p>}
     </>}
     plays={plays} onEffect={(id) => setPlay({ kind: 'effect', id })} onSkill={(id) => setPlay({ kind: 'skill', id })} onFree={onFree}

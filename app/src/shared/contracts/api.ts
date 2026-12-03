@@ -115,7 +115,7 @@ export interface AssetsApi {
   saveReactions(gameId: string, character: string, reactions: CharacterReactions): Promise<ActionResult>
 
   listPlayAssets(gameId: string): Promise<PlayAssetList>
-  skillNames(gameId: string): Promise<SkillNamesRead>
+  skillNames(gameId: string, includeImports?: boolean): Promise<SkillNamesRead>
   setSkillNames(gameId: string, skillId: string, names: string[], sha256: string | null): Promise<ActionResult>
   /** An empty source opens a file picker; otherwise source is a game-relative JSON path. */
   skillNamesImportPreview(gameId: string, source: string): Promise<SkillNamesImportPreview>

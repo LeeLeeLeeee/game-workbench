@@ -1,12 +1,13 @@
-import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import { SKILL_GAME_NAME, type SkillNameTable, type SkillNamesImportPreview, type SkillNamesImportResult, type SkillNamesRead } from '../../shared/skillNames'
+import { SKILL_GAME_NAME, type SkillNameTable, type SkillNamesImportPreview, type SkillNamesImportResult, type SkillNamesImportSource, type SkillNamesRead } from '../../shared/skillNames'
 import { isRecord, PLAY_ID } from '../../shared/validators'
 import type { ActionResult } from '../../shared/types'
-import { sha256, writeJsonAtomic } from '../infra/jsonStore'
+import { readJsonOptional, sha256, writeJsonAtomic } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 
 const TABLE = 'workbench-skills.json'
+const IMPORTS = '.workbench/skill-name-imports.json'
 const SKILL_PATH = /^res:\/\/assets\/skills\/([^/]+)\/skill\.json$/
 const CONFLICT = '다른 곳에서 바뀌었습니다. 다시 읽은 뒤 누르세요.'
 const pathFor = (id: string): string => `res://assets/skills/${id}/skill.json`
@@ -50,9 +51,19 @@ function readTable(game: string): SkillNamesRead & { raw: Record<string, unknown
   }
 }
 
-export function readSkillNames(game: string): SkillNamesRead {
-  const { table, sha256, problems } = readTable(game)
-  return { table, sha256, problems }
+export function readSkillNames(game: string, includeImports = false): SkillNamesRead {
+  const { table, sha256, problems, raw } = readTable(game)
+  const result = { table, sha256, problems }
+  if (!includeImports || sha256 === null || !raw) return result
+  const imports: SkillNamesImportSource[] = []
+  try {
+    const file = resolveInside(game, IMPORTS, { label: '스킬 이름 가져오기 기록' })
+    for (const entry of readImportSources(file) ?? []) {
+      const references = sourceReferences(game, entry.source).sort()
+      if (references.length) imports.push({ ...entry, references })
+    }
+  } catch (error) { problems.push(messageFor(error)) }
+  return { ...result, imports }
 }
 
 export function skillNamesForDeletion(game: string, id: string): string[] {
@@ -113,13 +124,29 @@ export function previewSkillNamesImport(game: string, source: string): SkillName
   } catch (error) { return { ...preview, problems: [messageFor(error)] } }
 }
 
+type ImportSource = Pick<SkillNamesImportSource, 'source' | 'names'>
+
+function readImportSources(file: string): ImportSource[] | undefined {
+  const data = readJsonOptional(file)
+  if (data === undefined) return undefined
+  if (!Array.isArray(data) || !data.every((entry): entry is ImportSource =>
+    isRecord(entry) && typeof entry.source === 'string' &&
+    Array.isArray(entry.names) && entry.names.every((name) => typeof name === 'string' && SKILL_GAME_NAME.test(name)))) {
+    throw new Error('스킬 이름 가져오기 기록의 형식이 올바르지 않습니다.')
+  }
+  return data
+}
+
 function sourceReferences(game: string, source: string, folder = game): string[] {
   const references: string[] = []
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
     const path = join(folder, entry.name)
     if (entry.isDirectory() && !entry.name.startsWith('.')) references.push(...sourceReferences(game, source, path))
     if (!entry.isFile() || !entry.name.endsWith('.gd')) continue
-    if (readFileSync(path, 'utf8').includes(`res://${source}`)) references.push(relative(game, path).split(sep).join('/'))
+    const script = readFileSync(path, 'utf8')
+    if (script.includes(`"res://${source}"`) || script.includes(`'res://${source}'`)) {
+      references.push(relative(game, path).split(sep).join('/'))
+    }
   }
   return references
 }
@@ -130,10 +157,26 @@ export function importSkillNames(game: string, source: string, expected: string 
     const preview = previewSkillNamesImport(game, source)
     const entries = Object.entries(preview.skills)
     if (!preview.source || !entries.length) throw new Error(preview.problems[0] ?? '가져올 이름이 없습니다.')
-    const references = sourceReferences(game, preview.source).sort()
-    writeTable(game, expected, (skills) => {
-      for (const [name, entry] of entries) skills.set(name, entry)
-    })
+    const normalized = preview.source
+    const references = sourceReferences(game, normalized).sort()
+    const file = resolveInside(game, IMPORTS, { label: '스킬 이름 가져오기 기록' })
+    const before = readImportSources(file)
+    const imports = new Map(before?.map((entry) => [entry.source, entry]))
+    const names = [...new Set([...(imports.get(normalized)?.names ?? []), ...entries.map(([name]) => name)])]
+    imports.set(normalized, { source: normalized, names })
+    // Record the source before publishing the table, and restore the record if the table write fails.
+    let recorded = false
+    try {
+      writeTable(game, expected, (skills) => {
+        for (const [name, entry] of entries) skills.set(name, entry)
+        writeJsonAtomic(file, [...imports.values()])
+        recorded = true
+      })
+    } catch (error) {
+      if (recorded && before) writeJsonAtomic(file, before)
+      if (recorded && !before) rmSync(file, { force: true })
+      throw error
+    }
     return { ok: true, references }
   } catch (error) { return { ok: false, message: messageFor(error) } }
 }

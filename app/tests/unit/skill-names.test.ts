@@ -101,6 +101,35 @@ it('imports only valid new skill paths and reports script references without rew
     version: 1, skills: { existing: entry('skill-2'), hero_attack_red: entry('skill-1') }
   })
   expect([source, ...references].map(hash)).toEqual(originals)
+  expect(readSkillNames(game, true).imports).toEqual([{ source, names: ['hero_attack_red'], references }])
+})
+
+it('remembers all imported paths, and shows only paths the game still reads while the table exists', () => {
+  const custom = 'data/actions.json'
+  const script = 'scripts/attacks.gd'
+  const another = 'scripts/enemy.gd'
+  json(source, { skills: { hero_attack: pathFor('skill-1') } })
+  json(custom, { skills: { enemy_attack: pathFor('skill-2') } })
+  put(script, 'const ASSETS = "res://data/assets.json"\n')
+  expect(importSkillNames(game, './' + source, null)).toEqual({ ok: true, references: [script] })
+  expect(importSkillNames(game, custom, hash(table))).toEqual({ ok: true, references: [] })
+  expect(readSkillNames(game, true).imports).toEqual([{ source, names: ['hero_attack'], references: [script] }])
+
+  put(script, 'const ASSETS = "res://data/assets.json.copy"\n')
+  put(another, "const ASSETS = 'res://data/actions.json'\n")
+  expect(readSkillNames(game, true).imports).toEqual([{ source: custom, names: ['enemy_attack'], references: [another] }])
+  expect(JSON.parse(readFileSync(join(game, '.workbench/skill-name-imports.json'), 'utf8'))).toEqual([
+    { source, names: ['hero_attack'] }, { source: custom, names: ['enemy_attack'] }
+  ])
+  rmSync(join(game, table))
+  expect(readSkillNames(game, true).imports ?? []).toEqual([])
+})
+
+it('leaves the table unwritten if the import record cannot be read', () => {
+  json(source, { skills: { hero_attack: pathFor('skill-1') } })
+  put('.workbench/skill-name-imports.json', '{broken')
+  expect(importSkillNames(game, source, null)).toMatchObject({ ok: false })
+  expect(existsSync(join(game, table))).toBe(false)
 })
 
 it('checks whether deletion is allowed without deleting the skill', () => {

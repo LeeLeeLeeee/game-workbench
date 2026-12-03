@@ -2,13 +2,16 @@ import { join } from 'node:path'
 import { DEFAULT_SCENE } from '../../shared/combat'
 import type { WiringCheck, WiringRequest } from '../../shared/contracts/gym'
 import { validWiringScene } from '../../shared/experiments'
+import { skillNamesAddonProblem } from '../../shared/gymPlayConnection'
 import { bundleOf, skillEffectIds, type EffectFile } from '../../shared/playAssets'
 import type { PlaySaveResult } from '../../shared/types'
 import { listPlayAssets } from '../assets/playAssets'
 import { listCharacters } from '../assets/scan'
+import { readSkillNames } from '../assets/skillNames'
 import { writeJsonAtomic } from '../workbench'
 import { runCombat } from './combat'
 import { attemptDir, createExperiment, getExperiment, openWiringExperiment, saveRequest, updateExperiment } from './experiments'
+import { readPlayAddon } from './playAddon'
 import { checkScene, gameResource, recordPlayVerified, savePlayScene } from './playConnection'
 import type { GymGame } from './service'
 
@@ -25,6 +28,10 @@ export function requestWiring(game: GymGame, repo: string, request: WiringReques
     if (!target || !cast.some((entry) => entry.name === target)) throw new Error('등록된 피격자를 고르세요.')
     if (scene !== null && (!validWiringScene(scene) || scene !== gameResource(game.path, join(game.path, scene)))) {
       throw new Error('게임 폴더 안의 전투 장면(.tscn)을 고르세요.')
+    }
+    if (Object.keys(readSkillNames(game.path).table.skills).length) {
+      const problem = skillNamesAddonProblem(readPlayAddon(game.path, join(repo, 'godot/addons/workbench_play')))
+      if (problem) throw new Error(problem)
     }
     const open = openWiringExperiment(game.path)
     const draft = open ? { ok: true as const, id: open.id } : createExperiment(game.path, {
