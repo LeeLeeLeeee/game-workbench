@@ -19,7 +19,7 @@ export type GymPlayConnectionResult = { ok: true; connection: GymPlayConnection 
  * `backup`: the newest folder in the game holding an add-on an update replaced.
  */
 export interface PlayAddonState {
-  installed: boolean; outsideFloor: boolean; roomPictures: boolean; old: string[]; edited: string[]; token: string; backup?: string
+  installed: boolean; skillPath: boolean; outsideFloor: boolean; roomPictures: boolean; old: string[]; edited: string[]; token: string; backup?: string
   /**
    * An update that stopped between moving the old add-on out and the full check of the new one. `restorable`: the
    * journal and its folders can be trusted and the user can press 되돌리기; otherwise `problem` says why and how to put
@@ -27,6 +27,13 @@ export interface PlayAddonState {
    */
   interrupted?: { backup?: string; restorable: boolean; problem?: string }
 }
+export function skillNamesAddonProblem(state: PlayAddonState): string | undefined {
+  if (state.interrupted) return '애드온 바꾸기가 중간에 멈췄습니다. 되돌린 뒤 맡기세요.'
+  if (!state.installed) return '게임에 실행 애드온이 없습니다. 앱의 애드온을 넣은 뒤 맡기세요.'
+  if (!state.skillPath) return '실행 애드온이 옛 판이라 `Assets.skill_path`가 없습니다. 앱 것으로 바꾼 뒤 맡기세요.'
+  if (state.old.length) return '실행 애드온이 옛 판입니다. 앱 것으로 바꾼 뒤 맡기세요.'
+}
+
 /**
  * `backup`: the folder in the game that now holds the replaced add-on (its `workbench_play` folder), when there was one.
  * A failure carries `state` when the files changed since they were shown or still differ afterwards.

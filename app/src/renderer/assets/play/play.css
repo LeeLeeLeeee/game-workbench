@@ -66,8 +66,8 @@
 .st-table tbody tr { cursor: pointer; }
 .st-table tbody tr:hover td { background: #0d0d0d; }
 .st-table .fx-num { width: 100%; max-width: 64px; height: 26px; padding: 0 6px; text-align: right; }
-.st-c-char { width: 11%; } .st-c-name { width: 17%; } .st-c-way { width: 10%; } .st-c-meter { width: 11%; } .st-c-reach { width: 10%; }
-.st-c-dmg { width: 7%; } .st-c-ready { width: 11%; } .st-c-cd { width: 8%; } .st-c-dps { width: 6%; } .st-c-fx { width: 9%; }
+.st-c-char { width: 10%; } .st-c-name { width: 14%; } .st-c-game { width: 12%; } .st-c-way { width: 9%; } .st-c-meter { width: 11%; } .st-c-reach { width: 8%; }
+.st-c-dmg { width: 7%; } .st-c-ready { width: 9%; } .st-c-cd { width: 8%; } .st-c-dps { width: 6%; } .st-c-fx { width: 6%; }
 .st-sort { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .st-sort:hover { color: var(--white); }
 .st-name-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }

@@ -4,6 +4,27 @@ static func read(path: String) -> Dictionary:
 	var value = JSON.parse_string(FileAccess.get_file_as_string(path))
 	return value if value is Dictionary else {}
 
+## 대응표(res://workbench-skills.json)에서 skill.json 경로를 읽습니다. 없거나 틀리면 "".
+static func skill_path(name: String) -> String:
+	if RegEx.create_from_string("^[a-z][a-z0-9_]{0,47}$").search(name) == null: return ""
+	var file := FileAccess.open("res://workbench-skills.json", FileAccess.READ)
+	if file == null: return ""
+	var json := JSON.new()
+	if json.parse(file.get_as_text()) != OK: return ""
+	var table: Variant = json.data
+	if not table is Dictionary: return ""
+	var version: Variant = table.get("version")
+	if not (version is int or version is float) or version != 1: return ""
+	var skills: Variant = table.get("skills")
+	if not skills is Dictionary: return ""
+	var entry: Variant = skills.get(name)
+	if not entry is Dictionary: return ""
+	var skill: Variant = entry.get("skill")
+	if not skill is String or RegEx.create_from_string("^[a-z][a-z0-9-]{0,47}$").search(skill) == null: return ""
+	var path := "res://assets/skills/%s/skill.json" % skill
+	var stored_path: Variant = entry.get("path")
+	return path if stored_path is String and stored_path == path and FileAccess.file_exists(path) else ""
+
 static func motion(asset: Dictionary, name: String, fps: float) -> Dictionary:
 	var entry: Dictionary = asset.get("motions", {}).get(name, {})
 	var frames := int(entry.get("frameCount", 0))

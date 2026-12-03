@@ -26,7 +26,7 @@ func bind_combat(attacker: Node2D, target: Node2D, hp: int,
 `configure`에 저장한 v2 `skill.json`과 공격자 `asset.json`의 `res://` 경로를 넘깁니다. `options`의 `view`는 `side` 또는 `top`입니다. `fps`는 동작에 프레임별 시간이 없을 때 사용합니다. 옆보기 바닥 높이는 `floorY`로 지정할 수 있습니다. `hurtbox`는 캐릭터의 맞는 범위가 비어 있을 때 쓰는 사각형입니다.
 
 - 공격 입력에서 `play.cast(aim_global_position)`을 부릅니다. `attack_frame(motion, frame, facing)`을 게임 애니메이터에 이어 0부터 세는 프레임을 표시합니다. 공격이나 타격 정지 중에는 `play.can_act()`가 `false`입니다.
-- 피격자를 `add_target`으로 등록합니다. 각 캐릭터의 `asset.json`에서 동작별 맞는 범위를 읽습니다. 기본 동작은 `motion`, 프레임 속도는 `fps` 또는 동작별 `motionFps`, 피격·막기·밀림·사망 동작 이름은 `reactions`로 넘길 수 있습니다. 게임이 피격자의 동작과 프레임을 직접 바꿀 때는 `target_pose(id, motion, frame, facing)`을 호출합니다.
+- 피격자를 `add_target`으로 등록합니다. 각 캐릭터의 `asset.json`에서 동작별 맞는 범위를 읽습니다. 기본 동작은 `motion`, 프레임 속도는 `fps` 또는 동작별 `motionFps`, 가벼운 피격·강한 피격·쓰러짐·사망 동작은 캐릭터의 `asset.json`에서 `reactions`의 `light`, `heavy`, `down`, `death`를 읽습니다. `options.reactions`에 같은 항목을 넘기면 해당 동작을 바꾸고, `null`을 넘기면 그 동작 연결을 끕니다. 게임이 피격자의 동작과 프레임을 직접 바꿀 때는 `target_pose(id, motion, frame, facing)`을 호출합니다.
 - `hit_received(target, event)`를 받으면 피격자의 게임 HP를 `event.hpAfter`로 갱신합니다. `event.kind`로 `hit`, `block`, `invincible`을 구분합니다. 회복처럼 외부에서 HP를 바꿀 때는 `set_target_hp(id, hp)`도 호출합니다. `can_act(id)`가 `false`인 동안에는 그 캐릭터의 이동 입력과 AI 행동을 멈춥니다. 밀림은 애드온이 적용합니다. 캐릭터를 씬에서 제거할 때는 `remove_target(id)`를 호출합니다.
 
 공격 상자는 `Area2D`로 현재 공격 프레임을 따라갑니다. 직접 때림, 돌진, 투사체, 장판은 맵 검사와 같은 판정 코드로 맞는 범위·방어·공격 그룹을 처리합니다. `combat_event`를 연결하면 전투 기록을 받을 수 있습니다. `draw_judgment`를 켜면 공격·피격 범위와 접촉점이 무채색으로 그려집니다.
@@ -38,6 +38,20 @@ func bind_combat(attacker: Node2D, target: Node2D, hp: int,
 이름을 붙인 동작 사건은 `combat_event`에 `kind: "motion"`과 `motionId`로 들어옵니다. 연출 조각은 실행할 때 `kind: "feedback"`으로 오며 `feedback`에 조각의 설정, `causeSeq`에 원인 사건 번호가 들어갑니다. 애드온은 타격 정지·소리·구운 이펙트를 적용합니다. 게임은 이 신호에 카메라 흔들림과 캐릭터 번쩍임을 연결하고, `hit`이나 `block`의 `replaces`에 해당 종류가 있으면 게임의 기본 연출을 건너뜁니다.
 
 게임을 내보낼 때 동적으로 읽는 `assets/effects`의 PNG와 SpriteFrames도 내보낼 리소스에 포함합니다. 이 기능이 추가되기 전에 설치한 애드온을 갱신할 때는 게임에서 손본 코드를 보존할 수 있도록 두 버전을 비교해 합칩니다.
+
+## 게임 행동 이름으로 스킬 찾기
+
+스킬 화면의 **게임에서 부르는 이름**에 등록한 이름은 게임 폴더의 `workbench-skills.json`에 저장됩니다. 공격을 설정할 때 `Assets.skill_path`에 이름을 넘겨 스킬 경로를 읽습니다.
+
+```gdscript
+const Assets = preload("res://addons/workbench_play/assets.gd")
+
+func configure_attack(play, hero, hero_asset, options):
+    var path := Assets.skill_path("hero_attack_red")
+    return not path.is_empty() and play.configure(hero, path, hero_asset, options)
+```
+
+이름이 없거나 경로가 잘못됐으면 빈 문자열을 돌려줍니다. 내보내기 프리셋의 `*.json` 필터에는 `workbench-skills.json`과 스킬 파일도 포함됩니다.
 
 ## 앱에 전투 장면 등록
 

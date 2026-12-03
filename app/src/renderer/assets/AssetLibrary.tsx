@@ -3,7 +3,7 @@ import type { BadgeView, EffectEntry, MakeListState, PlayAssetList, SkillEntry }
 import { STYLE_LABEL } from '../../shared/playAssets'
 import { skillEffectsSummary } from '../skills/skillRange'
 import { EffectThumb } from './play/EffectThumb'
-import { Badge, Button, HelpSlot, Icon, ScreenHeader, useScreenHelp, type ScreenHelp } from '../ui'
+import { Badge, Button, HelpSlot, Icon, ScreenHeader, useScreenHelp, type MoreItem, type ScreenHelp } from '../ui'
 import './asset-library.css'
 
 const STATES: readonly { id: MakeListState; label: string }[] = [
@@ -29,6 +29,8 @@ interface Props {
   /** 자유 실험, a hit-feel trial on any registered actors without a skill file. */
   onFree?: () => void
   notice: string | null
+  skillNotice?: ReactNode
+  more?: readonly MoreItem[]
   onOpenSettings: () => void
   /** Effect and skill assets (assets/effects, assets/skills); separate from the image-making kinds. */
   plays: PlayAssetList | null
@@ -42,7 +44,7 @@ interface Props {
 }
 
 /** 스킬·이펙트 › 목록: the effect and skill assets with search, kind and state filters, as cards or rows. */
-export function AssetLibrary({ onNew, onDrawPath, drawingPath, notice, onOpenSettings, plays, onEffect, onSkill, onFree, skillTable }: Props) {
+export function AssetLibrary({ onNew, onDrawPath, drawingPath, notice, onOpenSettings, plays, onEffect, onSkill, onFree, skillTable, skillNotice, more }: Props) {
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('all')
   const [state, setState] = useState('all')
@@ -68,7 +70,7 @@ export function AssetLibrary({ onNew, onDrawPath, drawingPath, notice, onOpenSet
         actions={<>{onFree && <Button variant="text" onClick={onFree}>자유 실험</Button>}
           <Button onClick={onDrawPath}>새 경로로 칼 베기</Button>
           <Button icon={<Icon name="plus" size={14} />} onClick={() => onNew('effect')}>새 이펙트</Button></>}
-        primary={<Button variant="primary" icon={<Icon name="plus" size={14} />} onClick={() => onNew('skill')}>새 스킬</Button>} />
+        more={more} primary={<Button variant="primary" icon={<Icon name="plus" size={14} />} onClick={() => onNew('skill')}>새 스킬</Button>} />
       <div className="al-workspace">
       <aside className="al-sidebar" aria-label="작업별 에셋">
         <button type="button" className="side-row" aria-current={state === 'all' ? 'true' : undefined} onClick={() => setState('all')}>전체 <span>{total}</span></button>
@@ -96,6 +98,7 @@ export function AssetLibrary({ onNew, onDrawPath, drawingPath, notice, onOpenSet
         </div>
       </div>
       {notice && <div className="al-notice" role="status"><p>{notice}</p><Button onClick={onOpenSettings}>게임 설정에서 에셋 폴더 정하기</Button></div>}
+      {skillNotice}
       <div className={`al-scroll al-${view}`}>
         {visibleSkills.length > 0 && <>
           <h3 className="al-group">스킬 <span>{visibleSkills.length}</span></h3>
@@ -105,6 +108,7 @@ export function AssetLibrary({ onNew, onDrawPath, drawingPath, notice, onOpenSet
               const badge: BadgeView | null = entry.problem ? { text: '읽기 오류', tier: 'attention' } : entry.missing.length ? { text: '붙인 이펙트 파일 없음', tier: 'attention' } : entry.missingSounds?.length ? { text: '소리 파일이 없습니다', tier: 'attention' } : null
               return <PlayCard key={entry.id} name={entry.skill?.name ?? entry.id} kindLabel="스킬" badge={badge} onSelect={() => onSkill(entry.id)}
                 subtitle={entry.skill ? `이펙트 ${skillEffectsSummary(entry.skill, (id) => effectNames.get(id))} · ${entry.skill.description || `${entry.skill.character} ${entry.skill.motion}`}` : entry.problem ?? ''}
+                gameNames={entry.gameNames?.join(', ') ?? ''}
                 thumb={<span className="al-placeholder">스</span>} />
             })}
           </div>}
@@ -133,8 +137,8 @@ export function AssetLibrary({ onNew, onDrawPath, drawingPath, notice, onOpenSet
   )
 }
 
-function PlayCard({ name, kindLabel, subtitle, badge, thumb, onSelect }: {
-  name: string; kindLabel: string; subtitle: string; badge: BadgeView | null; thumb: ReactNode; onSelect: () => void
+function PlayCard({ name, kindLabel, subtitle, badge, thumb, onSelect, gameNames }: {
+  name: string; kindLabel: string; subtitle: string; badge: BadgeView | null; thumb: ReactNode; onSelect: () => void; gameNames?: string
 }) {
   return (
     <button type="button" className="al-card" title={`${name} · ${kindLabel} · ${subtitle}`} onClick={onSelect}>
@@ -143,6 +147,7 @@ function PlayCard({ name, kindLabel, subtitle, badge, thumb, onSelect }: {
       <span className="al-kind">{kindLabel}</span>
       <span className="al-status">{badge && <Badge {...badge} />}</span>
       <span className="al-subtitle">{subtitle}</span>
+      {gameNames !== undefined && <span className="al-subtitle" title={gameNames}>{gameNames ? `게임: ${gameNames}` : '게임에서 안 씀'}</span>}
     </button>
   )
 }

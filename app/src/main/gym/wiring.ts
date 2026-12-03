@@ -2,13 +2,16 @@ import { join } from 'node:path'
 import { DEFAULT_SCENE } from '../../shared/combat'
 import type { WiringCheck, WiringRequest } from '../../shared/contracts/gym'
 import { validWiringScene } from '../../shared/experiments'
+import { skillNamesAddonProblem } from '../../shared/gymPlayConnection'
 import { bundleOf, skillEffectIds, type EffectFile } from '../../shared/playAssets'
 import type { PlaySaveResult } from '../../shared/types'
 import { listPlayAssets } from '../assets/playAssets'
 import { listCharacters } from '../assets/scan'
+import { readSkillNames } from '../assets/skillNames'
 import { writeJsonAtomic } from '../workbench'
 import { runCombat } from './combat'
 import { attemptDir, createExperiment, getExperiment, openWiringExperiment, saveRequest, updateExperiment } from './experiments'
+import { readPlayAddon } from './playAddon'
 import { checkScene, gameResource, recordPlayVerified, savePlayScene } from './playConnection'
 import type { GymGame } from './service'
 
@@ -26,6 +29,10 @@ export function requestWiring(game: GymGame, repo: string, request: WiringReques
     if (scene !== null && (!validWiringScene(scene) || scene !== gameResource(game.path, join(game.path, scene)))) {
       throw new Error('게임 폴더 안의 전투 장면(.tscn)을 고르세요.')
     }
+    if (Object.keys(readSkillNames(game.path).table.skills).length) {
+      const problem = skillNamesAddonProblem(readPlayAddon(game.path, join(repo, 'godot/addons/workbench_play')))
+      if (problem) throw new Error(problem)
+    }
     const open = openWiringExperiment(game.path)
     const draft = open ? { ok: true as const, id: open.id } : createExperiment(game.path, {
       name: '내 게임 전투 잇기', kind: 'wiring', targetLabel: skill.name, scene: null,
@@ -33,7 +40,7 @@ export function requestWiring(game: GymGame, repo: string, request: WiringReques
     })
     if (!draft.ok) return draft
     const result = saveRequest(game.path, repo, draft.id, { want, problem: '', keep: '' }, open?.attempts.at(-1)?.id ?? null,
-      undefined, { skill: id, scene, target, names: {}, files: [] })
+      undefined, { skill: id, scene, target })
     if (result.ok && open?.archived) updateExperiment(game.path, open.id, { archived: false })
     return { ...result, experiment: draft.id }
   } catch (error) { return { ok: false, message: message(error) } }

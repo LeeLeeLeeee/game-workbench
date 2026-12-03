@@ -115,9 +115,9 @@ export interface AssetsApi {
   saveReactions(gameId: string, character: string, reactions: CharacterReactions): Promise<ActionResult>
 
   listPlayAssets(gameId: string): Promise<PlayAssetList>
-  skillNames(gameId: string): Promise<SkillNamesRead>
+  skillNames(gameId: string, includeImports?: boolean): Promise<SkillNamesRead>
   setSkillNames(gameId: string, skillId: string, names: string[], sha256: string | null): Promise<ActionResult>
-  /** Source is a JSON path relative to the game folder. */
+  /** An empty source opens a file picker; otherwise source is a game-relative JSON path. */
   skillNamesImportPreview(gameId: string, source: string): Promise<SkillNamesImportPreview>
   importSkillNames(gameId: string, source: string, sha256: string | null): Promise<SkillNamesImportResult>
   importSound(gameId: string): Promise<SoundImport>
@@ -137,7 +137,8 @@ export interface AssetsApi {
   openEffectAseprite(gameId: string, id: string): Promise<ActionResult>
   createSkill(gameId: string, draft: SkillFile): Promise<PlaySaveResult>
   saveSkill(gameId: string, skill: SkillFile): Promise<PlaySaveResult>
-  deleteSkill(gameId: string, id: string): Promise<PlaySaveResult>
+  /** With checkOnly, return whether the skill can be deleted without changing files. */
+  deleteSkill(gameId: string, id: string, checkOnly?: boolean): Promise<PlaySaveResult>
   diagnoseExportExclusions(gameId: string): Promise<ExportExclusions>
 }
 

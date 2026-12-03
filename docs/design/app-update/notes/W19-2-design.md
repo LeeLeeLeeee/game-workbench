@@ -210,7 +210,7 @@
 - **스킬 화면의 「게임에서 부르는 이름」**(`renderer/skills/SkillSheet.tsx`): 스킬 이름과 설명 가까이에 둡니다. 정확한 칸 위치는 구현자가 고릅니다.
   - 이름 칩, 입력칸, [더하기]를 둡니다.
   - 형식이 틀리면 규칙을 한 줄로 보입니다.
-  - 다른 스킬이 쓰는 이름이면 "crab_slam은 skill-4가 쓰는 중입니다 [이 스킬로 옮기기]"를 보입니다.
+  - 다른 스킬이 쓰는 이름이면 "crab_slam · 쓰는 중: 집게 내려치기 [이 스킬로 옮기기]"를 보입니다.
 - **스킬 목록**(`renderer/assets/play/PlayLibrary.tsx`, `SkillTable.tsx`): 카드에는 "게임: hero_attack_red" 또는 "게임에서 안 씀"을 글자로 보입니다. 표 보기에는 「게임 이름」 열을 둡니다. 값은 `SkillEntry`의 새 필드 `gameNames: string[]`이고, `listPlayAssets`(`playAssets.ts:121-135`)가 채웁니다.
 - **표 자체의 문제**(JSON 오류, 모르는 version, 없는 스킬): 스킬 목록 맨 위에 한 줄로 보입니다.
 - **스킬 삭제**(`deleteSkill`, `playAssets.ts:343`): 이름이 걸린 스킬은 지우지 않습니다. "게임에서 hero_attack_red로 부르는 스킬입니다. 이름을 먼저 빼세요."를 보입니다. 지우면 게임이 없는 스킬 경로를 읽게 되기 때문입니다.

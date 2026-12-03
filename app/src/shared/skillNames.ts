@@ -17,9 +17,18 @@ export interface SkillNamesRead {
   /** The file hash used when saving; null if the file has not been created. */
   sha256: string | null
   problems: string[]
+  imports?: SkillNamesImportSource[]
+}
+
+export interface SkillNamesImportSource {
+  source: string
+  names: string[]
+  references: string[]
 }
 
 export interface SkillNamesImportPreview {
+  source?: string
+  count?: number
   skills: SkillNameTable['skills']
   problems: string[]
 }

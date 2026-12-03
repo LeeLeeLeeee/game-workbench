@@ -163,6 +163,8 @@ function readStop(game: string, addon: AddonName): Stop | null {
   return problem ? { backup, problem } : { journal: { staging, backup: backup ?? null, before }, backup }
 }
 
+const hasSkillPath = (script: string): boolean => /^static[ \t]+func[ \t]+skill_path[ \t]*\(/m.test(script)
+
 /** How the game's addons/workbench_play compares with the app's (`source`). Reading never moves or removes a file. */
 export function readPlayAddon(game: string, source: string, addon: AddonName = 'workbench_play'): PlayAddonState {
   const stop = readStop(game, addon)
@@ -172,6 +174,8 @@ export function readPlayAddon(game: string, source: string, addon: AddonName = '
   const tree = target ? gameTree(target) : null
   const old: string[] = []
   const edited: string[] = []
+  const skillPath = addon === 'workbench_play' && !!target && !!tree?.['assets.gd'] &&
+    hasSkillPath(readFileSync(join(target, 'assets.gd'), 'utf8'))
   for (const file of files) {
     const hash = tree?.[file]
     const app = readFileSync(join(source, file))
@@ -182,12 +186,14 @@ export function readPlayAddon(game: string, source: string, addon: AddonName = '
       continue
     }
     edited.push(file)
-    if (olderMarkers(readFileSync(join(target!, file), 'utf8'), app.toString('utf8'))) old.push(file)
+    const appScript = app.toString('utf8')
+    const missingSkillPath = addon === 'workbench_play' && file === 'assets.gd' && !skillPath && hasSkillPath(appScript)
+    if (missingSkillPath || olderMarkers(readFileSync(join(target!, file), 'utf8'), appScript)) old.push(file)
   }
   // What the user is shown, files only the game has included, so the update can tell when it changed (review 2 P2-3).
   const loader = target && tree?.['map.gd'] ? readFileSync(join(target, 'map.gd'), 'utf8') : ''
   const state: PlayAddonState = {
-    installed: !!target, outsideFloor: supportsOutsideFloor(loader), roomPictures: supportsRoomPictures(loader),
+    installed: !!target, skillPath, outsideFloor: supportsOutsideFloor(loader), roomPictures: supportsRoomPictures(loader),
     old: ordered(old), edited: ordered(edited), token: treeToken(tree), backup: latestBackup(game, addon)
   }
   if (!stop) return state
