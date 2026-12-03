@@ -473,7 +473,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
             if (activity) note(l, activity, false)
             continue
           }
-          if (e.activity) note(l, e.activity)
+          if (e.activity) note(l, e.activity, !e.warning && !e.denied)
           if (e.denied) l.record.denied.push(e.denied)
           if (e.warning) l.record.warning = e.warning
           if (e.blockCandidate) l.blockCandidate = e.blockCandidate

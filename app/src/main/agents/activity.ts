@@ -98,8 +98,25 @@ function toolWarning(message: string, blockCandidate?: string, activity?: string
   return { activity: activity ?? `주의: ${message}`, warning: message, blockCandidate }
 }
 
+function withoutExitCode(output: string): string {
+  return output.trim().replace(/^Exit code \d+:?[^\S\r\n]*(?:\r?\n|$)/, '').trim()
+}
+
+function isJsonOutput(output: string): boolean {
+  if (!/^[{\[]/.test(output)) return false
+  try {
+    JSON.parse(output)
+    return true
+  } catch {
+    return false
+  }
+}
+
 function mcpWarning(tool: string, output: string): LineEvent {
-  const warning = `${tool}: ${oneLine(output) || '도구 호출 실패'}`
+  output = withoutExitCode(output)
+  const body = output.startsWith(`${tool}:`) ? output.slice(tool.length + 1).trim() : output
+  if (isJsonOutput(body)) return toolWarning('검사 결과에 실패가 있습니다')
+  const warning = `${tool}: ${oneLine(body) || '도구 호출 실패'}`
   const unavailable = /\bunknown (?:mcp )?(?:tool|server)\b|\bpermission denied\b/i.test(output) ||
     /\b(?:tool|server)(?: ['"`][^'"`]+['"`])? (?:is )?(?:unavailable|not found)\b/i.test(output)
   return toolWarning(warning, unavailable ? warning : undefined)
@@ -203,8 +220,10 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
         const output = Array.isArray(block.content) ? block.content.filter(isObject).map((part) => text(part.text)).join('\n') : text(block.content)
         if (/^Permission to use \S+ has been denied|haven't granted/.test(output)) return deny(id, description)
         if (description.startsWith('mcp__')) return [mcpWarning(description, output)]
-        const blocker = toolBlock(output, description)
-        return [toolWarning(blocker ?? (oneLine(output) || `${description} 호출 실패`), blocker)]
+        const body = withoutExitCode(output)
+        const blocker = toolBlock(body, description)
+        const warning = isJsonOutput(body) ? '검사 결과에 실패가 있습니다' : oneLine(body) || `${description} 호출 실패`
+        return [toolWarning(blocker ?? warning, blocker)]
       })
     }
     if (e.type !== 'result') return []
