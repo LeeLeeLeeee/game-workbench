@@ -212,6 +212,7 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
 
   const claude = (e: Json): LineEvent[] => {
     if (e.type === 'system' && e.subtype === 'init') return [{ activity: `시작했습니다${text(e.model) ? ` · ${text(e.model)}` : ''}` }]
+    if (e.type === 'system' && e.subtype === 'thinking_tokens') return [{ activity: '생각하는 중', log: null }]
     const content = isObject(e.message) && Array.isArray(e.message.content) ? e.message.content.filter(isObject) : []
     if (e.type === 'assistant') {
       return content.flatMap((block): LineEvent[] => {

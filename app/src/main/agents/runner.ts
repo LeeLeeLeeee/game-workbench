@@ -510,6 +510,8 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
         if (cut) return
         const events = read(line)
         if (events.length === 0) return
+        const previousActivity = l.record.activity
+        const previousLog = l.lines.at(-1)
         const previousWarning = l.record.warning
         const previousDenials = l.record.denied.length
         const result = events.some((e) => e.blockCandidate || e.denied) ? l.progress?.()?.result : undefined
@@ -537,8 +539,9 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
             terminate(l)
           }
         }
-        if (l.record.warning !== previousWarning || l.record.denied.length !== previousDenials) save(l)
-        if (l.record.state === 'running') emit(l)
+        const noticeChanged = l.record.warning !== previousWarning || l.record.denied.length !== previousDenials
+        if (noticeChanged) save(l)
+        if (l.record.state === 'running' && (noticeChanged || l.record.activity !== previousActivity || l.lines.at(-1) !== previousLog)) emit(l)
       })
       lines(child.stderr!, (line, cut) => {
         writeOutput(l, `[stderr] ${line}`, cut)
