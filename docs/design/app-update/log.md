@@ -326,3 +326,4 @@
 - 19-3a 앞당김(리드): 결정 11(「19-2가 모두 들어간 뒤 시작」)을 고침. 남은 19-2f 수정은 에이전트 실행 코드만 건드려 19-3a 계약 커밋과 겹치지 않으므로, codex-a가 main 56459ce8에서 19-3a를 시작. 계약 커밋은 19-2f 병합 뒤 main에 넣고, codex-b는 그 main에서 19-3b 시작.
 - 19-2f 수정(5f5ab89f: `--print-timeout` 제거, `clip.py look --by claude` 안내) → main 병합(타입 검사, architecture-cycles·agy 정책 시험 23/23). 19-2 다섯 묶음(a–d, f) 모두 main. 19-2g는 확인 B 실패로 뺌.
 - 19-3a S1 계약 커밋(codex-a 70816d44: `shared/weapon.ts`, 계약 타입, IPC `saveHand`·`equipment`·`saveEquipment`·`weaponItems`) 리드 확인 → main 병합(타입 검사, architecture-cycles 3/3). codex-b 19-3b 시작.
+- 19-3b(손 정보와 장비 칸, codex-b 0a4de839) 완료 → claude-a 최종 리뷰. 리드 앱 확인은 19-3a 뒤 S1 전체로. codex-b는 19-3d를 19-3b 위에 쌓아 시작.
