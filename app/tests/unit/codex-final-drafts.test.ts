@@ -108,6 +108,7 @@ beforeEach(() => {
   game = mkdtempSync(join(tmpdir(), 'codex-final-')); draft = null
   hooks.instances.clear(); hooks.effects = []; hooks.dirty = false; vi.clearAllMocks()
   vi.stubGlobal('window', { wb: api, setTimeout, clearTimeout })
+  vi.stubGlobal('requestAnimationFrame', () => 1)
 })
 afterEach(async () => { unmount(); for (let n = 0; n < 30; n++) await Promise.resolve(); vi.unstubAllGlobals(); rmSync(game, { recursive: true, force: true }) })
 
@@ -176,11 +177,11 @@ describe('final draft adversarial saves with actual persistence', () => {
   it('persists edits made on a reopened draft even when the form immediately unmounts', async () => {
     await mount('item'); unmount(); draft = 'asset_test'; render(); await drain()
     change(labeled('설명'), '다시 연 뒤 고친 설명')
-    click('그림체 지정 안 함 · 바꾸기'); change(labeled('그림체'), ART_STYLES[0].id)
-    click('외곽선 1px · 바꾸기'); change(labeled('외곽선 없음'), 'none')
     click('팔레트 4색 · 바꾸기')
     const swatches = elements(harness.tree).find((node) => Array.isArray(node.props.colors) && 'onChange' in node.props)!
     ;(swatches.props.onChange as (colors: string[]) => void)(['#112233', '#445566']); render()
+    click('그림체 지정 안 함 · 바꾸기'); change(labeled('그림체'), ART_STYLES[0].id)
+    click('외곽선 1px · 바꾸기'); change(labeled('외곽선 없음'), 'none')
     change(labeled('48px'), '48')
     unmount()
     for (let n = 0; n < 40; n++) await Promise.resolve()
