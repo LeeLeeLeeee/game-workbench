@@ -273,7 +273,7 @@ class ClipTests(unittest.TestCase):
             "items": [{"id": f"item-{i}", "what": "디딘 발", "why": "바닥에 닿는지", "where": [{"frames": [3]}]}
                       for i in range(3)],
         }
-        with patch.object(clip.aseprite_io, "export_animation", side_effect=[OSError("export interrupted"), (sheet, data)]) as export:
+        with patch.object(clip.aseprite_io, "export_animation", side_effect=[OSError("export interrupted"), (sheet, data), (sheet, data), (sheet, data)]) as export:
             with self.assertRaisesRegex(ValueError, "남은 문제"):
                 clip.review(self.folder, self.spec, Path("review.md"), "draft", [])
             clip.write_json(check_path, check)
@@ -293,7 +293,23 @@ class ClipTests(unittest.TestCase):
             clip.write_json(check_path, check)
             clip.review(self.folder, self.spec, Path("review.md"), "ready", [])
             self.assertEqual(export.call_count, 2)
-        result = json.loads((self.folder / "result.json").read_text())
+            result = json.loads((self.folder / "result.json").read_text())
+            self.assertNotIn("handSha256", result)
+            with_hand = {**self.spec, "hand": True}
+            clip.write_json(self.folder / "request.json", with_hand)
+            clip.review(self.folder, with_hand, Path("review.md"), "ready", [])
+            draft = json.loads((self.folder / "result.json").read_text())
+            self.assertEqual(draft["verdict"], "draft")
+            self.assertIn("hand.json", draft["open"][0])
+            self.assertNotIn("handSha256", draft)
+            hand_path = self.folder / "hand.json"
+            clip.write_json(hand_path, {
+                "version": 1, "source": "marked",
+                "frames": [{"at": [1, 2], "pose": "held", "layer": "back"}, None],
+            })
+            clip.review(self.folder, with_hand, Path("review.md"), "ready", [])
+            result = json.loads((self.folder / "result.json").read_text())
+            self.assertEqual(result["handSha256"], clip.digest(hand_path))
         self.assertEqual((result["verdict"], result["open"]), ("ready", []))
         self.assertEqual(result["durations"], [80, 160])
         self.assertEqual(result["pngSha256"], clip.digest(self.folder / "sheet.png"))
@@ -665,6 +681,26 @@ sprite:saveAs(app.params.file)
         with self.assertRaisesRegex(ValueError, "팔레트"):
             self.hold(spec, [{}, {"recolor": {"#a03030": "#ffffff"}}, {}], restart=True)
         self.assertEqual((self.folder / "draft.aseprite").read_bytes(), b"hand-edited")
+
+    def test_hold_reports_how_to_mark_the_hand_when_the_reference_has_no_grip(self):
+        spec, _ = self.hold_setup()
+        stderr = StringIO()
+        with redirect_stderr(stderr):
+            self.hold({**spec, "hand": True}, [{}, {"rows": [[1, 4, -1]]}, {}])
+        self.assertFalse((self.folder / "hand.json").exists())
+        self.assertIn("기준 그림에 손 정보가 없고", stderr.getvalue())
+        self.assertIn("clip.py hand --set", stderr.getvalue())
+
+    def test_hold_uses_registered_hand_for_original_and_moves_it_with_the_row_band(self):
+        spec, _ = self.hold_setup()
+        spec["hand"] = True
+        base = {"at": [4, 2], "pose": "held", "layer": "front"}
+        clip.write_json(self.folder / "hand-reference.json", {"version": 1, "source": "rig", "frames": [base]})
+        self.hold(spec, [{}, {"rows": [[1, 4, -1]]}, {"rows": [[0, 4, 1]]}])
+        result = json.loads((self.folder / "hand.json").read_text())
+        self.assertEqual(result, {"version": 1, "source": "hold", "frames": [
+            base, {**base, "at": [4, 1]}, {**base, "at": [4, 3]},
+        ]})
 
     def test_hold_protects_all_registered_pixels_at_their_moved_positions(self):
         spec, original = self.hold_setup()

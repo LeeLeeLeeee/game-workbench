@@ -97,6 +97,7 @@ export interface AnimationRequest {
   styleHint?: string
   /** Anything else the user asks for (may be empty when purpose or style says enough). */
   brief: string
+  hand?: boolean
   route: 'sheet' | 'gif' // Keep legacy GIF requests readable; new requests use sheet.
 }
 

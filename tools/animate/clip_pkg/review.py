@@ -11,6 +11,7 @@ from _common.vlm_review import (
     same_part_kind,
     strongest_severity,
 )
+from .hand import reviewed_hand
 from .scope import split_export, verify_outside
 from .dependencies import darkest, figure_height, HEIGHT_TOL, Image, np, quality
 from model_review import run_review_command
@@ -426,13 +427,16 @@ def review(folder, spec, notes, verdict, open_items):
             found.insert(0, f"다른 모델: 요청과 다른 동작으로 보임 — {seen['readsAs']}")
         if found or not seen["natural"]:
             verdict, open_items = "draft", [*found, *open_items]
+    hand_record, hand_problem = reviewed_hand(folder, spec)
+    if hand_problem:
+        verdict, open_items = "draft", [*open_items, hand_problem]
     measured = metrics(folder, spec)
     sheet.save(folder / "sheet.png")
     write_json(folder / "result.json", {"version": 1, "requestSha256": digest(folder / "request.json"),
         "pngSha256": digest(folder / "sheet.png"), "asepriteSha256": before,
         "durations": durations, "review": text, "verdict": verdict, "open": open_items,
         "warnings": warnings, "metrics": measured, "frameQuality": frames,
-        **pose_review, **({"revision": revision} if revision is not None else {}),
+        **hand_record, **pose_review, **({"revision": revision} if revision is not None else {}),
         "look": {k: seen[k] for k in ("by", "model", "readsAs", "matchesRequest", "natural", "problems")} if seen else None})
     status(folder, "review", "앱에서 재생 검토 후 등록하세요." if verdict == "ready"
            else f"초안입니다: 남은 문제 {len(open_items)}개. 앱에서 보고 다시 요청하거나 등록하세요.")

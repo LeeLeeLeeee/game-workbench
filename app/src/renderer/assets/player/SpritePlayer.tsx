@@ -2,10 +2,11 @@
 // 실제 크기), one frame row (a thin band of play times over the frame pictures), and the 보기 줄 and 읽는 줄 around it.
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { MotionView, PixelPos } from '../../../shared/types'
+import type { WeaponPoint } from '../../../shared/weapon'
 import { blurOnEscape } from '../../input'
 import { Button, Icon, Keycap } from '../../ui'
 import type { Light } from '../light'
-import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
+import { FrameCanvas, fitScale, useSheetBitmap, type HeldFrame } from '../sprite'
 import { highlightName, type Highlight } from './highlight'
 import { LightOverlay } from './LightOverlay'
 
@@ -26,13 +27,14 @@ export function compareOptions(motion: MotionView, reference: MotionView | null)
   return [...(motion.keyPoses ? ['poses' as const] : []), ...(reference && reference.name !== motion.name ? ['base' as const] : [])]
 }
 
-/** Scales whose frame (with its 1px pad) fits `room` CSS px wide and `height` high; at least 1배. */
-export function scaleOptions(frameWidth: number, frameHeight: number, room: number, height: number): number[] {
-  const fits = SCALE_STEPS.filter((s) => (frameWidth + 2) * s <= room && (frameHeight + 2) * s <= height).slice(-3)
+/** Scales whose padded frame fits the available room. */
+export function scaleOptions(frameWidth: number, frameHeight: number, room: number, height: number, pad = 1): number[] {
+  const fits = SCALE_STEPS.filter((s) => (frameWidth + 2 * pad) * s <= room && (frameHeight + 2 * pad) * s <= height).slice(-3)
   return fits.length > 0 ? fits : [1]
 }
 
-export function SpriteStage({ asset, frame, scale, compare, onRoom, lighting, overlay, stripPlace, narrow, durations, onFrame }: {
+export function SpriteStage({ asset, frame, scale, compare, onRoom, lighting, overlay, stripPlace, narrow, durations, onFrame,
+  pad = 1, held, handPoint, onHandPick }: {
   asset: PlayerAsset
   /** 0-based frame on the stage. */
   frame: number
@@ -58,6 +60,10 @@ export function SpriteStage({ asset, frame, scale, compare, onRoom, lighting, ov
   /** Each frame's play time in ms. */
   durations: number[]
   onFrame: (index: number) => void
+  pad?: number
+  held?: HeldFrame
+  handPoint?: WeaponPoint
+  onHandPick?: (point: WeaponPoint) => void
 }) {
   const { characterName, motion, reference, bitmap } = asset
   const count = motion.sheet.frameCount
@@ -113,7 +119,7 @@ export function SpriteStage({ asset, frame, scale, compare, onRoom, lighting, ov
     return () => observer.disconnect()
   }, [hasReference])
   // A new 배율 moves the sprite box: measured again in the same commit, so the light circles are right before the paint.
-  useLayoutEffect(() => measureSprite.current(), [scale])
+  useLayoutEffect(() => measureSprite.current(), [scale, pad])
   const lights = lighting.lights
   const stageLabel =
     `${characterName} ${motion.name} ${frame + 1}번 프레임` +
@@ -123,9 +129,10 @@ export function SpriteStage({ asset, frame, scale, compare, onRoom, lighting, ov
     <div ref={stageRef} className="as-stage" tabIndex={-1}>
       <figure className="as-picture">
         <div ref={spriteRef} className="as-sprite">
-          <FrameCanvas bitmap={lighting.stageImage} sheet={motion.sheet} frame={lighting.stageFrame} scale={scale} pad={1} outline={overlay.stageOutline} label={stageLabel} />
+          <FrameCanvas bitmap={lighting.stageImage} sheet={motion.sheet} frame={lighting.stageFrame} scale={scale} pad={pad}
+            outline={overlay.stageOutline} label={stageLabel} held={held} handPoint={handPoint} onPick={onHandPick} />
           {/* The circles are placed in the sprite box's px and kept inside the stage (LightOverlay). */}
-          {lights && <LightOverlay lights={lights} scale={scale} box={{ spriteAt, stageSize }} refs={{ stage: stageRef, sprite: spriteRef }}
+          {lights && !onHandPick && <LightOverlay lights={lights} scale={scale} pad={pad} box={{ spriteAt, stageSize }} refs={{ stage: stageRef, sprite: spriteRef }}
             onSelect={lighting.onLightSelect} onMove={lighting.onLightMove} />}
         </div>
         <figcaption className="caption as-stage-meta">{count > 1 ? '동작 그림' : motion.name} · {scale}배{lights ? ` · 빛 계산${motion.light ? '' : ' · 노멀맵 없음 · 굴곡 없이 계산'}` : ''}</figcaption>
@@ -137,7 +144,7 @@ export function SpriteStage({ asset, frame, scale, compare, onRoom, lighting, ov
           : `기준 그림 · ${shownReference!.sheet.frameWidth}×${shownReference!.sheet.frameHeight}`}</figcaption>
       </figure>}
       <figure ref={actualRef} className="as-picture as-actual">
-        <FrameCanvas bitmap={lighting.stageImage} sheet={motion.sheet} frame={lighting.stageFrame} scale={1} />
+        <FrameCanvas bitmap={lighting.stageImage} sheet={motion.sheet} frame={lighting.stageFrame} scale={1} pad={pad === 1 ? 0 : pad} held={held} />
         <figcaption className="caption">실제 크기</figcaption>
       </figure>
     </div>
