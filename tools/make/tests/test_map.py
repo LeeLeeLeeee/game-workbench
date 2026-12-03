@@ -836,6 +836,91 @@ def test_pixel_accepts_a_manual_quarter_box(map_dir):
     assert classify(Image.open(map_dir / "02-pixel/pixel.png"), TERRAINS) == expected
 
 
+def quarter_checker_with_wall(s, wall_cells, wall_height):
+    cols, rows = s["size"]
+    width, height = canvas(s)
+    image = Image.new("RGBA", (width + 16, height + 192))
+    mask = tile_mask(s)
+    tiles = []
+    for color in [*(t["color"] for t in TERRAINS), "#707070"]:
+        tile = Image.new("RGBA", mask.shape[::-1], color)
+        tile.putalpha(Image.fromarray(mask.astype(np.uint8) * 255))
+        tiles.append(tile)
+
+    for x, y in wall_cells:
+        px, py = position(s, x, y)
+        for rise in range(1, wall_height + 1):
+            image.alpha_composite(tiles[2], (8 + px, 96 + py - rise))
+    expected = []
+    for y in range(rows):
+        expected.append([])
+        for x in range(cols):
+            px, py = position(s, x, y)
+            index = (x + y) % 2
+            image.alpha_composite(tiles[index], (8 + px, 96 + py))
+            expected[y].append(TERRAINS[index]["id"])
+    return image, expected
+
+
+def test_quarter_preview_refuses_a_clipped_floor_without_a_doodle(map_dir):
+    s = {**SETTINGS, "view": "quarter", "size": [32, 16], "tileSize": 32}
+    settings(map_dir, s)
+    status.prepare(map_dir)
+    assert "roomDoodle" not in read(map_dir / "requests/manifest.json")
+    image, _ = quarter_checker_with_wall(s, [(x, 1) for x in range(2, 30)], 32)
+    floor_bottom = 96 + canvas(s)[1]
+    image.paste((0, 0, 0, 0), (0, floor_bottom - 8, image.width, floor_bottom))
+    candidate = "01-design/picked.png"
+    path = map_dir / candidate
+    path.parent.mkdir()
+    image.save(path)
+
+    assert pixel.preview(map_dir, candidate) == 0
+    report = read(path.with_suffix(".preview.json"))
+    assert not report["ok"], report
+    assert "mapBoundary" not in report
+    assert "--box" in report["problems"][0]
+
+
+@pytest.mark.parametrize("size,wall_height", [([128, 8], 16), ([128, 8], 24), ([16, 32], 8)])
+def test_quarter_rectangular_floor_survives_a_rear_wall(map_dir, size, wall_height):
+    s = {**SETTINGS, "view": "quarter", "size": size}
+    cols, rows = size
+    wall_cells = [(x, 1) for x in range(2, cols - 2)] if cols > rows else [(0, y) for y in range(rows)]
+    image, expected = quarter_checker_with_wall(s, wall_cells, wall_height)
+    settings(map_dir, s)
+    status.prepare(map_dir)
+    candidate = "01-design/picked.png"
+    path = map_dir / candidate
+    path.parent.mkdir()
+    image.save(path)
+
+    assert pixel.preview(map_dir, candidate) == 0
+    report = read(path.with_suffix(".preview.json"))
+    assert report["ok"], report
+    assert report["mapBoundary"]["method"] == "front"
+    status.finish(map_dir, "01-design", "done", [{"file": candidate, "label": "컨셉"}])
+    assert pixel.run(map_dir) == 0
+    assert classify(Image.open(map_dir / "02-pixel/pixel.png"), TERRAINS) == expected
+
+
+def test_quarter_uses_front_when_the_rim_leaves_a_cell_empty():
+    image, s, expected, _ = quarter_concept()
+    rim = [8, 260, 1008, 504]
+    # Clear one interior cell's rim sample points without touching the outline or the front samples.
+    for dy in (.2, .4, .6, .8):
+        for dx in (.2, .4, .6, .8):
+            x = int(rim[0] + (3 + dx - 4 - dy + 8) * rim[2] / 16)
+            y = int(rim[1] + (3 + dx + 4 + dy) * rim[3] / 16)
+            image.putpixel((x, y), (0, 0, 0, 0))
+    colors = [t["color"] for t in TERRAINS]
+    with pytest.raises(ValueError, match="빈 영역"):
+        colour_map(np.array(image), s, colors, rim)
+    result, boundary = colour_map(np.array(image), s, colors)
+    assert boundary == {"method": "front", "box": [8, 264, 1008, 504]}
+    assert classify(result, TERRAINS) == expected
+
+
 @pytest.mark.parametrize("fixture,method,box", [
     ("wall-1-mask.png", "front", [4, 3.5, 1767, 883.5]),
     ("wall-2-mask.png", "front", [0, 0, 1774, 887]),
