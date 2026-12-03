@@ -42,6 +42,8 @@ export interface AgentRunView {
   reason: string | null
   /** Tool calls the agent was refused for lack of permission, e.g. `Bash: touch x`. */
   denied: string[]
+  /** The final report from the agent. */
+  report?: string
   /** Most recent tool error or refusal during the run. */
   warning?: string
   /** The run exited without completing or moving to another step after a refusal or unavailable tool. */

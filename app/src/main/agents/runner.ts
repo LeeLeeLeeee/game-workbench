@@ -127,6 +127,7 @@ const view = (r: RunRecord): AgentRunView => ({
   ...(r.blockedReason !== undefined ? { blockedReason: r.blockedReason } : {}),
   ...(r.blockedAt !== undefined ? { blockedAt: r.blockedAt } : {}),
   ...(r.blockedStep !== undefined ? { blockedStep: r.blockedStep } : {}),
+  ...(r.report !== undefined ? { report: r.report } : {}),
   ...(r.warning !== undefined ? { warning: r.warning } : {}),
   ...(r.advanced !== undefined ? { advanced: r.advanced } : {}),
   ...(r.decision !== undefined ? { decision: r.decision } : {})
@@ -150,6 +151,7 @@ function readRecord(folder: string, key: string): RunRecord | null {
   if (v.blockedReason !== undefined && !str(v.blockedReason)) return null
   if (v.blockedAt !== undefined && !str(v.blockedAt)) return null
   if (v.blockedStep !== undefined && !str(v.blockedStep)) return null
+  if (v.report !== undefined && !str(v.report)) return null
   if (v.warning !== undefined && !str(v.warning)) return null
   if (v.advanced !== undefined && typeof v.advanced !== 'boolean') return null
   if (v.decision !== undefined && v.decision !== null && !(isRecord(v.decision) && str(v.decision.id) && str(v.decision.at))) return null
@@ -330,7 +332,8 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
     }
     else if (code === 0 && (l.end?.ok !== false || l.end.blocked && l.record.advanced)) state = 'succeeded'
     else reason = (l.end && !l.end.ok ? l.end.message : null) ?? l.lastError ?? l.lastStderr ?? fallback
-    l.record = { ...l.record, state, stopping: false, endedAt: new Date().toISOString(), exitCode: code, reason }
+    l.record = { ...l.record, state, stopping: false, endedAt: new Date().toISOString(), exitCode: code, reason,
+      ...(l.end?.report?.trim() ? { report: l.end.report } : {}) }
     const outcome = state === 'failed' && reason === l.record.blockedReason ? '막힘' :
       { succeeded: '성공', failed: '실패', stopped: '멈춤', running: '' }[state]
     note(l, `종료: ${outcome}${code === null ? '' : ` (코드 ${code})`}${reason ? ` · ${oneLine(reason)}` : ''}`, false, true)

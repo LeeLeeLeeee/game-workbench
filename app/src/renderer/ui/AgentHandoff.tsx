@@ -15,37 +15,40 @@ import './agent-handoff.css'
 export type AgentSelection = [AgentId | null, (id: AgentId) => void]
 export type HandoffCommands = AgentCommands & { prompt?: string }
 
-const RESULT: Record<Exclude<AgentRunView['state'], 'running'>, { text: string; tier: 'done' | 'attention' | 'review' }> = {
-  succeeded: { text: '성공', tier: 'done' },
-  failed: { text: '실패', tier: 'attention' },
-  stopped: { text: '멈춤', tier: 'review' }
-}
-
 const clock = (iso: string): string => new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
 
-/** Refused commands: a problem when they blocked the work, otherwise a note (the same words as 할 일). */
-function Denied({ run, progressed }: { run: AgentRunView; progressed: boolean }) {
-  if (run.denied.length === 0) return null
-  return <p className={progressed ? 'caption' : 'caption handoff-problem'}>{deniedText(run.denied.length, progressed)}: {run.denied.slice(0, 3).join(' · ')}{run.denied.length > 3 ? ' …' : ''}</p>
-}
+const readyText = { make: '제작 결과', animation: '동작 결과', experiment: '실험 결과' } as const
 
-/** A run that ended successfully but was refused what it needed did not do the work: 막힘, as 할 일 lists it. */
-const resultOf = (run: AgentRunView, progressed: boolean): { text: string; tier: 'done' | 'attention' | 'review' } | null =>
-  run.state === 'running' ? null : run.state === 'succeeded' && run.denied.length > 0 && !progressed ? { text: '막힘', tier: 'attention' } : RESULT[run.state]
+function resultOf(run: AgentRunView, progressed: boolean): { text: string; tier: 'done' | 'attention' } {
+  if (progressed) return { text: '끝남', tier: 'done' }
+  const blocked = Boolean(run.blockedReason) || (run.denied.length > 0 && (run.state === 'succeeded' || run.reason === run.warning))
+  return { text: blocked ? '막힘' : '진행 없음', tier: 'attention' }
+}
 
 function Ended({ run, progressed, onOpenSettings }: { run: AgentRunView; progressed: boolean; onOpenSettings?: () => void }) {
   const result = resultOf(run, progressed)
-  if (result === null) return null
   const minutes = run.endedAt ? Math.max(0, Math.round((Date.parse(run.endedAt) - Date.parse(run.startedAt)) / 60_000)) : 0
+  const denial = run.denied.length > 0 ? deniedText(run.denied.length, progressed) : null
+  const reason = result.text === '막힘' && denial ? denial
+    : run.reason === run.warning || /^종료 코드 /.test(run.reason ?? '') ? '작업 중 오류가 났습니다.'
+      : run.reason ?? (run.warning ? '작업 중 오류가 났습니다.' : '실행을 눌러 다시 시작하세요.')
+  const report = run.report ?? (/^(끝|실패): /.test(run.activity) ? run.activity : null)
   return <div className="handoff-result">
     <span className="caption">지난 실행</span>
     <Badge text={result.text} tier={result.tier} />
-    <span className="caption">{AGENT_LABELS[run.agent]} · {run.endedAt ? `${clock(run.endedAt)} 끝` : ''} · {minutes < 1 ? '1분 미만' : `${minutes}분`}{run.exitCode !== null && run.exitCode !== 0 ? ` · 종료 코드 ${run.exitCode}` : ''}</span>
-    {/* A failed start fails the same way again until 설정 (the agent's path) is fixed: 설정 열기 beside its reason. */}
-    {run.reason && (onOpenSettings && startFailed(run)
-      ? <div className="handoff-reason-row"><p className="handoff-reason">{run.reason}</p><Button onClick={onOpenSettings}>설정 열기</Button></div>
-      : <p className="handoff-reason">{run.reason}</p>)}
-    {run.state !== 'failed' && <p className="handoff-activity">{run.activity}</p>}
+    <div className="handoff-reason-row">
+      <p className="handoff-reason">{progressed ? `${readyText[run.target.kind]}가 준비됐습니다 · 확인하세요` : `단계가 끝나지 않았습니다 · ${reason}`}</p>
+      {!progressed && onOpenSettings && startFailed(run) && <Button onClick={onOpenSettings}>설정 열기</Button>}
+    </div>
+    <details className="handoff-result-details">
+      <summary>자세히</summary>
+      <p className="caption">{AGENT_LABELS[run.agent]} · {run.endedAt ? `${clock(run.endedAt)} 끝 · ` : ''}{minutes < 1 ? '1분 미만' : `${minutes}분`}</p>
+      {run.exitCode !== null && <p className="caption">종료 코드 {run.exitCode}</p>}
+      {denial && <p className="handoff-activity">{denial}. {run.denied.join(' · ')}</p>}
+      {run.warning && <p className="handoff-activity">도구 오류 · {run.warning}</p>}
+      {run.reason && run.reason !== run.warning && (progressed || reason !== run.reason) && <p className="handoff-activity">{run.reason}</p>}
+      {report && <p className="handoff-activity handoff-report">{report}</p>}
+    </details>
   </div>
 }
 
@@ -150,18 +153,16 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
   </div>
 
   return <section className={compact ? 'agent-handoff compact' : 'agent-handoff'} aria-label="에이전트 실행">
-    {!compact && <div className="handoff-head"><h2 className="h-card">에이전트 실행</h2><span className="caption">{running ? <><Spinner />에이전트 작업 중</> : run ? `지난 실행 · ${resultOf(run, progressed)?.text ?? ''}` : '요청 저장됨 · 아직 실행 안 함'}</span></div>}
+    {!compact && <div className="handoff-head"><h2 className="h-card">에이전트 실행</h2><span className="caption">{running ? <><Spinner />에이전트 작업 중</> : run ? `지난 실행 · ${resultOf(run, progressed).text}` : '요청 저장됨 · 아직 실행 안 함'}</span></div>}
     {running ? <div className="handoff-run" role="status" aria-label="에이전트 실행 상태">
       <p><Spinner /><strong>{AGENT_LABELS[run.agent]} 작업 중</strong><span className="caption"> · {minutes < 1 ? '1분 미만' : `${minutes}분째`}{run.stopping ? ' · 멈추는 중' : ''}</span></p>
       <p className="handoff-activity">{run.activity}</p>
-      <Denied run={run} progressed />
       <div className="handoff-actions">
         {logButton}
         <Button disabled={busy || run.stopping} onClick={() => void act(() => window.wb.agentRunStop(target))}>멈추기</Button>
       </div>
     </div> : <div className="handoff-run">
       {run && <Ended run={run} progressed={progressed} onOpenSettings={onOpenSettings} />}
-      {run && <Denied run={run} progressed={progressed} />}
       {showDestination && view && <Destination view={view} manual={agent} picker={picker} onChange={settingsHub.openAgentSettings} />}
       <div className="handoff-actions">
         {/* 실행 in the 화면 머리 is the screen's white button (U2 decision); here, beside the agent's choice, it is outlined

@@ -14,7 +14,7 @@ export interface LineEvent {
   /** An invalid stream that requires terminating the agent. */
   fatal?: string
   /** The agent's own end of the session. */
-  end?: { ok: boolean; message: string | null; blocked?: true }
+  end?: { ok: boolean; message: string | null; report?: string; blocked?: true }
 }
 
 type Json = Record<string, unknown>
@@ -112,7 +112,7 @@ function blockedEnding(value: string): LineEvent | undefined {
     const result: unknown = JSON.parse(message)
     if (!isObject(result) || result.outcome !== 'blocked') return undefined
     const reason = oneLine(text(result.reason), 300)
-    if (reason) return { ...toolWarning(reason, reason), end: { ok: false, message: reason, blocked: true } }
+    if (reason) return { ...toolWarning(reason, reason), end: { ok: false, message: reason, report: value, blocked: true } }
   } catch { /* ordinary response text */ }
   return undefined
 }
@@ -162,7 +162,7 @@ function agyResult(result: Json): LineEvent[] {
   const blocked = ok ? blockedEnding(response) : undefined
   if (blocked) return [blocked]
   const message = plainText(response).trim() || (ok ? null : 'agy 실행이 실패했습니다.')
-  return [{ activity: `${ok ? '끝' : '실패'}: ${message ? oneLine(message) : '완료'}`, end: { ok, message } }]
+  return [{ activity: `${ok ? '끝' : '실패'}: ${message ? oneLine(message) : '완료'}`, end: { ok, message, report: response } }]
 }
 
 /** One reader per run: Claude refusals refer back to the tool call by id. */
@@ -214,7 +214,7 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
     if (blocked) return [...refusals, blocked]
     const ok = e.subtype === 'success' && e.is_error !== true
     const message = plainText(text(e.result)).trim() || (e.subtype === 'error_max_turns' ? '최대 턴 수에 도달해 멈췄습니다.' : ok ? '' : '실행 중 오류로 멈췄습니다.')
-    return [...refusals, { activity: `${ok ? '끝' : '실패'}: ${oneLine(message) || '완료'}`, end: { ok, message: message || null } }]
+    return [...refusals, { activity: `${ok ? '끝' : '실패'}: ${oneLine(message) || '완료'}`, end: { ok, message: message || null, report: text(e.result) } }]
   }
 
   const codex = (e: Json): LineEvent[] => {
@@ -222,13 +222,13 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
     if (e.type === 'error') return [{ activity: `오류: ${oneLine(text(e.message))}`, error: text(e.message) }]
     if (e.type === 'turn.failed') {
       const message = isObject(e.error) ? text(e.error.message) : ''
-      return [{ activity: `실패: ${oneLine(message) || '작업이 실패했습니다.'}`, end: { ok: false, message: message || null } }]
+      return [{ activity: `실패: ${oneLine(message) || '작업이 실패했습니다.'}`, end: { ok: false, message: message || null, report: message } }]
     }
     if (e.type === 'turn.completed') {
       const blocked = blockedEnding(lastMessage ?? '')
       if (blocked) return [blocked]
       const message = lastMessage === null ? null : plainText(lastMessage).trim()
-      return [{ activity: `끝: ${message ? oneLine(message) : '완료'}`, end: { ok: true, message } }]
+      return [{ activity: `끝: ${message ? oneLine(message) : '완료'}`, end: { ok: true, message, report: lastMessage ?? undefined } }]
     }
     const item = isObject(e.item) ? e.item : null
     if (item === null) return []
