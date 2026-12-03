@@ -561,6 +561,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   // The result is up for review while the agent still writes its last notes (G-071): 게임에 넣기 waits for it to end,
   // and the 상태 한 줄 says so with how long and what it is doing. It also waits for the first read of the run.
   const { run, known } = useAgentRunKnown(target, RECHECK_MS)
+  const running = job.running || run?.state === 'running'
   const finishing = hasReview && run?.state === 'running'
   const minutes = useMinutesSince(finishing ? run.startedAt : null, finishing)
   const canMark = reviewedSheet !== undefined && !busy && !finishing && known
@@ -592,7 +593,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     return () => window.removeEventListener('keydown', onKey)
   })
   // 할 일 keeps the run to one line; only a result to review means refused commands were merely skipped.
-  const runInHead = !job.scopeFailure && !job.poseConflict && !job.running && !job.stale && !hasReview && job.state !== 'published'
+  const runInHead = !job.scopeFailure && !job.poseConflict && !running && !job.stale && !hasReview && job.state !== 'published'
   const handoff = edited || ((job.scopeFailure || job.poseConflict) && !job.running) ? null : <AgentHandoff selection={agentPick} startInHead={runInHead} commands={job.commands} target={target} compact
     progressed={hasReview || job.state === 'published'} returnTo="에이전트가 그림을 저장하면 이 화면에서 재생해 보며 확인하세요." />
   const draft = job.facts.verdict === 'draft' && job.state === 'review'
@@ -677,7 +678,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   </div>
   const canRedo = job.state !== 'published' && !job.superseded
   return <><AnimationReview gameId={gameId} job={job} handoff={handoff} rootLabel={decision.rootLabel}
-    emptyStage={conflict && <ScopeBaseline gameId={gameId} asset={asset} id={job.spec.id} frames={conflict.affectedFrames} />}
+    emptyStage={running && !job.stale ? <AnimationWorkingStage sheet={job.reference} />
+      : conflict && <ScopeBaseline gameId={gameId} asset={asset} id={job.spec.id} frames={conflict.affectedFrames} />}
     humanCheck={humanCheck && <AnimationHumanCheck review={humanCheck} choices={checkChoices}
       onChoose={(id, choice) => setChecks({ key: checkKey, choices: { ...checkChoices, [id]: choice } })} />}
     reference={<ClipReference gameId={gameId} asset={asset} id={job.spec.id} sheet={job.sheet?.image} />}
@@ -742,6 +744,16 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
         refreshMarkup(n => n + 1)
       }} />}
   </>
+}
+
+function AnimationWorkingStage({ sheet }: { sheet: SpriteSheet }) {
+  const bitmap = useSheetBitmap(sheet.image)
+  return <div className="animation-stage">
+    <div className="animation-reference">
+      <FrameCanvas bitmap={bitmap} sheet={sheet} frame={0} scale={fitScale(sheet, 160)} label="요청 당시 기준 그림" />
+      <p className="caption" role="status">에이전트가 동작을 만드는 중입니다. 다른 에셋을 작업해도 됩니다.</p>
+    </div>
+  </div>
 }
 
 function revisionSummary({ spec, facts }: AnimationView, selected: number[]): string {

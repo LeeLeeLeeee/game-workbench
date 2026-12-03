@@ -156,6 +156,24 @@ test('request → real Aseprite import/export → playback review → additive r
   await expect(head.locator('.screen-head-status')).toContainText('실행 전')
   await expect(page.getByText('요청을 저장했습니다. 실행을 누르면 에이전트가 시작합니다.', { exact: true })).toBeVisible()
   await expect(head.getByRole('button', { name: '실행', exact: true })).toBeVisible()
+  const runningTarget = await page.evaluate(async () => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    const [job] = await wb.animationList('animation', 'hero')
+    return { kind: 'animation' as const, gameId: 'animation', asset: 'hero', id: job.spec.id }
+  })
+  const runningPreview: AgentRunView = {
+    id: 'run-preview', key: agentTargetKey(runningTarget), target: runningTarget, agent: 'claude', state: 'running',
+    stopping: false, startedAt: new Date().toISOString(), endedAt: null, exitCode: null, activity: '', reason: null, denied: []
+  }
+  await app.evaluate(({ BrowserWindow }, value) => {
+    BrowserWindow.getAllWindows()[0].webContents.send('wb:agent-run', value)
+  }, runningPreview)
+  await expect(page.getByRole('img', { name: '요청 당시 기준 그림', exact: true })).toBeVisible()
+  await expect(page.getByText('에이전트가 동작을 만드는 중입니다. 다른 에셋을 작업해도 됩니다.', { exact: true })).toBeVisible()
+  await app.evaluate(({ BrowserWindow }, value) => {
+    BrowserWindow.getAllWindows()[0].webContents.send('wb:agent-run', value)
+  }, { ...runningPreview, state: 'succeeded', endedAt: new Date().toISOString(), exitCode: 0 })
+  await expect(page.getByText('요청을 저장했습니다. 실행을 누르면 에이전트가 시작합니다.', { exact: true })).toBeVisible()
   const panel = page.getByRole('complementary', { name: '옆 패널' })
   await panel.getByText('직접 실행하기', { exact: true }).click()
   await expect(panel.getByRole('button', { name: 'Codex 명령 복사' })).toBeHidden()
