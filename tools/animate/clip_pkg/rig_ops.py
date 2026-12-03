@@ -9,6 +9,7 @@ from pathlib import Path
 import aseprite_io
 from _common.animation_scope import BASELINE, target_frames
 
+from .hand import hand_update, rig_hand
 from . import TOOLS
 from .dependencies import Image, np, quality
 from .request import digest, fresh_draft, made_spec, registered_original, status, verify_attachment_approval, write_json
@@ -123,7 +124,7 @@ def rig_plan_file(folder, spec, file):
         original = baseline_rig(folder, spec)
         saved = read_json(folder / BASELINE / "rig-plan.json")
         def pose_keys(p):
-            return (*pose_geometry(p), p.get("ms", spec["durationMs"]))
+            return (*pose_geometry(p), p.get("ms", spec["durationMs"]), p.get("hand", {}))
 
         old = {p["frame"]: pose_keys(p) for p in saved["poses"]}
         require_frames(spec, [p["frame"] for p in poses if pose_keys(p) != old[p["frame"]]])
@@ -197,6 +198,14 @@ def _rig_build(folder, spec, path, restart, root, original=None, pinned=None):
     plan_check = check_rig_plan(folder, spec, path, fixed)
     if not plan_check["pass"]:
         raise ValueError("계획 검사의 꼭 고칠 곳부터 고치세요: " + " / ".join(plan_check["fails"][:6]))
+    plan = read_json(path)
+    poses = sorted(plan["poses"], key=lambda p: p["frame"])
+    hand = None
+    if spec.get("hand") is True:
+        rig = read_json(folder / "rig" / "rig.json")
+        if rig.get("ik", {}).get("arm_near"):
+            hand = hand_update(folder, spec, "rig", (
+                (p["frame"], rig_hand(rig, p)) for p in poses if selected is None or p["frame"] in selected))
     draft, record = folder / "draft.aseprite", folder / "import.json"
     if selected is None and draft.exists() and not restart:
         last = json.loads(record.read_text(encoding="utf-8")) if record.is_file() else {}
@@ -214,8 +223,6 @@ def _rig_build(folder, spec, path, restart, root, original=None, pinned=None):
         check_rig_scope(folder, spec, original, root / char)
     if not preview["ok"]:
         raise ValueError(f"부위 리그를 그리지 못했습니다: {preview['error']['message']}")
-    plan = json.loads(path.read_text(encoding="utf-8"))
-    poses = sorted(plan["poses"], key=lambda p: p["frame"])
     shown = root / preview["frames_dir"]
     allowed = {c.lower() for c in spec["source"]["palette"]}
     used = set()
@@ -278,6 +285,8 @@ def _rig_build(folder, spec, path, restart, root, original=None, pinned=None):
                             "frameSources": {str(i): source for i in range(1, len(poses) + 1)}})
     # An agent may edit poses.json again. Inheritance needs the exact plan that produced the installed rig.
     aseprite_io.copy_atomic(path, folder / "rig-plan.json")
+    if hand is not None:
+        write_json(folder / "hand.json", hand)
     status(folder, "working", "부위 리그로 초안을 만들었습니다. 모양 파일을 손질하면 rigbuild를 다시, 끝나면 review 하세요.")
     return {"plan": plan_check, "frames": frames_check, "variants": {"kept": len(made["kept"]), "new": made["new"]},
             "parts": f"{RIG_ROOT}/{char}/parts"}

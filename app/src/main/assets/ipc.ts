@@ -2,6 +2,8 @@ import { getSound, importSound, saveSound } from './sounds'
 import { labDelete, labList, labSave } from '../gym/lab'
 import { saveReactions } from './reactions'
 import { saveHurtboxes } from './hurtboxes'
+import { saveHand } from './hand'
+import { equipment, saveEquipment, weaponItems } from './equipment'
 import { bakeEffect, effectBakeStatus } from './effectBake'
 import type { AgentOrchestrator } from '../agents/orchestrator'
 import type { AnimationResult } from '../../shared/animation'
@@ -96,6 +98,10 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
     const game = getGame(gameId).path
     return source === 'registered' ? registeredThumb(game, name) : makeThumb(createMakeStore(game), name, new Date().toISOString())
   })
+  handle('saveHand', (gameId, character, motion, hand) => saveHand(getGame(gameId).path, character, motion, hand))
+  handle('equipment', (gameId) => equipment(getGame(gameId).path))
+  handle('saveEquipment', (gameId, character, item) => saveEquipment(getGame(gameId).path, character, item))
+  handle('weaponItems', (gameId) => weaponItems(getGame(gameId).path))
   handle('getCharacter', (gameId, character) => getCharacter(getGame(gameId).path, character))
   handle('openAssetInAseprite', (gameId, name, source, motion) => openAssetInAseprite(getGame(gameId).path, name, source, motion))
   handle('setFps', (gameId, character, motion, fps) => setFps(getGame(gameId).path, character, motion, fps))

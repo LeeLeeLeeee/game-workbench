@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from _common.animation_scope import target_frames
 
 from .frame_import import clean_frames, summary
+from .hand import hand_update, held_base, rig_hand, row_hand
 from .request import digest, fresh_draft, registered_original, status, write_json
 from .scope import apply_frames, reject_restart
 
@@ -89,7 +90,8 @@ def hold(folder, spec, file, restart):
         old_drawings = []
         new_drawings = numbered
 
-    registered = registered_original(folder, spec["asset"])
+    base_snapshot = folder / "hand-reference.png"
+    registered = base_snapshot if spec.get("hand") is True and base_snapshot.is_file() else registered_original(folder, spec["asset"])
     original = registered or folder / "reference.png"
     base = np.array(Image.open(original).convert("RGBA"))
     if base.shape[:2] != (h, w):
@@ -107,6 +109,16 @@ def hold(folder, spec, file, restart):
         differ = int((rig2d.compose(rig, parts, rig2d.SETUP)[0] != base).any(-1).sum())
         if differ:
             raise ValueError(f"부위를 합친 그림이 {original.name}와 {differ}칸 다릅니다. move 대신 rows로 줄을 옮기세요.")
+    hand = None
+    if spec.get("hand") is True:
+        base_hand = held_base(folder, spec)
+        rig_file = folder / "rig" / "rig.json"
+        hand_rig = json.loads(rig_file.read_bytes()) if rig_file.is_file() else {}
+        has_move = any("move" in p for _, p in numbered) and hand_rig.get("ik", {}).get("arm_near")
+        if base_hand is not None or has_move:
+            hand = hand_update(folder, spec, "hold", (
+                (n, rig_hand(hand_rig, p) if "move" in p else row_hand(base_hand, p.get("rows", [])))
+                for n, p in numbered))
     frames, filled, masks = [], [], []
     for i, p in drawings:
         if "move" in p:
@@ -144,8 +156,11 @@ def hold(folder, spec, file, restart):
                 if duration(p) != duration(prior[n - 1]):
                     replacements[n] = replacements.get(n, (None, None))[0], duration(p)
                 prior[n - 1] = p
-            return apply_frames(folder, spec, replacements, None, {"kind": "hold"}, {"hold": prior},
-                                expected=expected, expected_record=prior_record)
+            result = apply_frames(folder, spec, replacements, None, {"kind": "hold"}, {"hold": prior},
+                                  expected=expected, expected_record=prior_record)
+            if hand is not None:
+                write_json(folder / "hand.json", hand)
+            return result
     if len({f.tobytes() for f in frames}) < 2:
         raise ValueError("모든 프레임이 같습니다. 움직일 부위나 줄을 적으세요.")
     durations = [duration(p) for p in plan]
@@ -159,5 +174,7 @@ def hold(folder, spec, file, restart):
                                         "frameSources": {str(i): {"kind": "hold"} for i in range(1, count + 1)}})
     status(folder, "working", "등록 원본을 움직여 Aseprite 초안을 만드는 중입니다.")
     aseprite_io.build_animation(folder / "draft.aseprite", paths, spec["source"]["palette"], durations)
+    if hand is not None:
+        write_json(folder / "hand.json", hand)
     status(folder, "working", "초안을 만들었습니다. partrig anim_* 도구로 손질한 뒤 review 하세요.")
     return {"base": original.name, "seamFilled": filled, "clean": summary(cleaned)}

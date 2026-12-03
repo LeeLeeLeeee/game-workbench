@@ -1,0 +1,101 @@
+import { spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { expect, it } from 'vitest'
+
+const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+
+it.skipIf(!existsSync(godot))('attaches the pose to Sprite2D and AnimatedSprite2D through frame, flip and item changes', () => {
+  const game = mkdtempSync(join(tmpdir(), 'wb-held-'))
+  const run = (...args: string[]) => {
+    const result = spawnSync(godot, ['--headless', '--path', game, ...args], { encoding: 'utf8', timeout: 20000 })
+    const log = result.stdout + result.stderr
+    expect(result.status, log).toBe(0)
+    expect(log).not.toMatch(/(?:SCRIPT )?ERROR/)
+    return log
+  }
+  try {
+    cpSync(join(__dirname, '../../../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
+    writeFileSync(join(game, 'project.godot'), 'config_version=5\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
+    const hand = { version: 1, source: 'marked', frames: [{ at: [2, 3], pose: 'swing_a', layer: 'back' }, null] }
+    writeFileSync(join(game, 'asset.json'), JSON.stringify({ version: 1, motions: { attack: { hand } } }))
+    for (const [name, size, grip] of [['pick', 16, [4, 5]], ['sword', 32, [5, 7]]] as const) {
+      mkdirSync(join(game, name))
+      writeFileSync(join(game, name, 'item.json'), JSON.stringify({
+        size, poseSet: { version: 1, sheet: 'tool.poses.png', poses: { swing_a: { cell: 2, grip } } }
+      }))
+      writeFileSync(join(game, name, 'tool.poses.png'), PNG.sync.write(new PNG({ width: 4 * size, height: size })))
+    }
+    writeFileSync(join(game, 'plain.json'), '{"size":16,"grip":[4,5]}')
+    writeFileSync(join(game, 'check.gd'), `extends SceneTree
+const Held = preload("res://addons/workbench_play/held.gd")
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	for width in [8, 9]:
+		for animated in [false, true]:
+			var actor := Node2D.new()
+			root.add_child(actor)
+			var image := Image.create_empty(width * (1 if animated else 2), 8, false, Image.FORMAT_RGBA8)
+			var texture := ImageTexture.create_from_image(image)
+			var sprite: Node2D
+			if animated:
+				var pictures := SpriteFrames.new()
+				pictures.add_animation("swing")
+				pictures.add_frame("swing", texture)
+				pictures.add_frame("swing", texture)
+				sprite = AnimatedSprite2D.new()
+				sprite.sprite_frames = pictures
+				sprite.animation = "swing"
+			else:
+				sprite = Sprite2D.new()
+				sprite.texture = texture
+				sprite.hframes = 2
+			actor.add_child(sprite)
+			sprite.position = Vector2(30, 40)
+			sprite.scale = Vector2(2, 3)
+			sprite.offset = Vector2(5, -6)
+			var held := Held.new()
+			actor.add_child(held)
+			held.motions = {"swing": "attack", "기준그림": "attack"}
+			held.setup(sprite, "res://asset.json", "res://pick/item.json")
+			var weapon := sprite.get_child(0) as Sprite2D
+			var origin := Vector2(1, -10)
+			assert(weapon.position == origin + Vector2(-2, -2))
+			assert(weapon.global_position == sprite.position + weapon.position * sprite.scale)
+			assert(weapon.region_rect == Rect2(32, 0, 16, 16) and weapon.visible and weapon.show_behind_parent)
+			sprite.flip_h = true
+			await process_frame
+			await process_frame
+			assert(weapon.position == origin + Vector2(width - 16 - 2 + 4, -2))
+			assert(weapon.flip_h)
+			sprite.centered = false
+			held.set_item("res://sword/item.json")
+			assert(weapon.position == Vector2(5 + width - 32 - 2 + 5, -6 + 3 - 7))
+			assert(weapon.region_rect == Rect2(64, 0, 32, 32))
+			sprite.frame = 1
+			await process_frame
+			await process_frame
+			assert(not weapon.visible)
+			sprite.frame = 0
+			held.set_item("")
+			assert(not weapon.visible)
+			held.set_item("res://plain.json")
+			held.set_item("res://plain.json")
+			assert(not weapon.visible)
+			actor.free()
+	print("held cases passed")
+	quit()
+`)
+    run('--editor', '--import')
+    const log = run('--script', 'res://check.gd')
+    expect(log).toContain('held cases passed')
+    expect(log.match(/무기 자세가 없습니다/g)).toHaveLength(4)
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+}, 45000)

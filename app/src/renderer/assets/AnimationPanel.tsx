@@ -60,6 +60,7 @@ export interface AnimationRequestState {
   gameId: string
   asset: string
   weaponPart: boolean
+  swapWeapon?: true
   poseDraft: PoseEditorDraft | null
   setPoseDraft: (draft: PoseEditorDraft | null) => void
   poseProblem: string | null
@@ -178,7 +179,7 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
       } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
     })()
   }
-  return { gameId, asset: character.name, weaponPart: character.weaponPart, poseDraft, setPoseDraft, poseProblem, path, setPath, pathTimes, pathProblem, request, patch, preset, custom, styleId, setStyleId, picked, movement, drafts, draftSource, source, busy, error, canCreate, create,
+  return { gameId, asset: character.name, weaponPart: character.weaponPart, swapWeapon: character.swapWeapon, poseDraft, setPoseDraft, poseProblem, path, setPath, pathTimes, pathProblem, request, patch, preset, custom, styleId, setStyleId, picked, movement, drafts, draftSource, source, busy, error, canCreate, create,
     next: poseProblem ? '고정 컷 확인하기' : pathProblem ? '경로와 컷 시간 다시 맞추기' : styleId === null ? '동작 방식 고르기' : !inRange ? '기준 프레임 고르기'
       : !name ? '동작 이름 쓰기' : taken ? `다른 동작 이름 쓰기 (${name}는 이미 있음)` : needsPurpose ? '동작 목적 쓰기' : null,
     setName: (name) => { setNamed(true); patch({ motion: name }) },
@@ -289,6 +290,8 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
         <label className="animation-check"><input type="checkbox" checked={request.loop} onChange={(e) => patch({ loop: e.target.checked })} />반복 재생</label>
       </>}
     </div>
+    {form.swapWeapon && <label className="animation-check"><input type="checkbox" checked={request.hand === false}
+      onChange={(e) => patch({ hand: !e.target.checked })} />이 동작은 무기를 들지 않음</label>}
     <label className="as-field">동작 목적<textarea className="input" rows={2} maxLength={300} value={request.purpose ?? ''} onChange={(e) => patch({ purpose: e.target.value })} /></label>
     <div className="as-field">
       <Button disabled={!canEditPose} onClick={() => setEditingPose(true)}>핵심 자세 잡기</Button>

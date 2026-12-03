@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
+import { isMotionHand } from '../../shared/weapon'
 import type { CharacterSizeReference, MakerView } from '../../shared/contracts/maker'
 import { within } from '../infra/pathGuard'
 import { pngThumbnail } from '../infra/pngThumb'
@@ -239,6 +240,7 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
     durations: layout.durations,
     hurtboxes: layout.hurtboxes,
     hurtboxProblem: layout.hurtboxProblem,
+    hand: isMotionHand(layout.hand, analysis.frameCount, analysis.frameWidth, analysis.frameHeight) ? layout.hand : undefined,
     loop: layout.loop,
     frameIntents: layout.frameIntents?.length === analysis.frameCount ? layout.frameIntents : undefined,
     keyPoses: normalImage && layout.frameCount === analysis.frameCount ? readKeyPoses(dirname(file), layout) : undefined,
@@ -350,6 +352,7 @@ export function getCharacter(gamePath: string, character: string): CharacterView
     gamePalette: { name: palette === null ? null : basename(palette), issue: ctx.paletteIssue, swatches: ctx.palette ?? [] },
     motions,
     reactions: layout.reactions,
+    swapWeapon: layout.swapWeapon,
     reactionWarnings: layout.reactionWarnings,
     badge: characterBadge(motions.map((m) => m.autoBadge)),
     ...rigFeatures(dir)

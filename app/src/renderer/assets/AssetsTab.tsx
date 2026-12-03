@@ -18,6 +18,7 @@ import { NONE, highlightPixels, type Highlight } from './player/highlight'
 import { LightCard } from './player/LightCard'
 import { PaletteCard } from './player/PaletteCard'
 import { PlayerReadBar, PlayerViewBar, SpriteStage, compareOptions, scaleOptions, type Compare } from './player/SpritePlayer'
+import { EquipmentPanel, useEquipment } from './equipment/EquipmentPanel'
 import { useNormalLighting } from './player/useNormalLighting'
 import { effectKindsFor, effectTargetFile, effectTargetKey } from '../../shared/assetEffects'
 import { selectShaderEffects } from '../../shared/effectShader'
@@ -144,7 +145,7 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, initialRe
   if (list && list.characters.length === 0) return frame(<p className="caption">등록 에셋을 찾을 수 없습니다.</p>)
   if (error) return frame(<p role="alert">{error}</p>)
   if (!character || character.name !== selected) return frame(<p className="caption" role="status"><Spinner />에셋을 불러오는 중…</p>, selected ?? '에셋')
-  return <AssetSheet key={character.name} gameId={gameId} character={character} normalMaps={list?.normalMaps ?? false} initialLocation={initialLocation ?? null}
+  return <AssetSheet key={JSON.stringify([gameId, character.name])} gameId={gameId} character={character} normalMaps={list?.normalMaps ?? false} initialLocation={initialLocation ?? null}
     initialRequestMotion={requestMotion}
     registrationMigrated={registrationMigrated && character.name === initialCharacter}
     onCharacter={setCharacter} onReload={() => { setRevision((r) => r + 1); void loadList() }}
@@ -226,7 +227,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   const [scale, setScale] = useState(0)
   const [room, setRoom] = useState({ width: 0, height: 0 })
   const [effectRoom, setEffectRoom] = useState({ width: 0, height: 0 })
-  const [sideTab, setSideTab] = useState<'checks' | 'light'>('checks')
+  const [sideTab, setSideTab] = useState<'checks' | 'light' | 'equipment'>('checks')
   const [highlight, setHighlight] = useState<Highlight>(null)
   const [fpsDraft, setFpsDraft] = useState('')
   const staticState = useStaticState()
@@ -293,13 +294,16 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   const normalMaps = isCharacter && gameNormalMaps
   const lighting = useNormalLighting({ gameId, motion, bitmap, shown, normalMaps, frameOutline })
   const { lit, litFrame, lightsShown } = lighting
+  const hasEquipment = isCharacter && (character.swapWeapon === true || motions.some((entry) => entry.hand !== undefined))
+  const equipment = useEquipment(gameId, hasEquipment ? character.name : null, motion, shown,
+    (name, hand) => onCharacter((view) => patchMotion(view, name, (entry) => ({ ...entry, hand }))))
 
   const reference = motions.find((entry) => entry.sheet.frameCount === 1 && ['기준그림', 'base'].includes(entry.name.toLowerCase())) ?? null
   const compares = motion ? compareOptions(motion, reference) : []
   const shownCompare = compares.includes(compare) ? compare : compares[0] ?? null
   const widest = motion ? Math.max(motion.sheet.frameWidth, shownCompare === 'base' ? reference?.sheet.frameWidth ?? 0 : 0) : 1
   const tallest = motion ? Math.max(motion.sheet.frameHeight, shownCompare === 'base' ? reference?.sheet.frameHeight ?? 0 : 0) : 1
-  const scales = scaleOptions(widest, tallest, room.width, room.height)
+  const scales = scaleOptions(widest, tallest, room.width, room.height, equipment.pad)
   // The largest 배율 that fits unless one that fits was picked (Asset-Sheet: 3배 at 1440, 2배 at 1100).
   const shownScale = scales.includes(scale) ? scale : scales[scales.length - 1]
 
@@ -603,6 +607,9 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
       light={normalMaps ? { lit, onView: lighting.setView } : null} /></>
   const stage = staticView ? <StaticStage view={staticView} pixels={pixels} />
     : <SpriteStage asset={{ characterName: character.name, motion, reference, bitmap }} frame={shown} scale={shownScale} compare={shownCompare} onRoom={setRoom}
+      pad={equipment.pad} held={equipment.held}
+      handPoint={!requesting && sideTab === 'equipment' && equipment.editing ? equipment.hand?.at : undefined}
+      onHandPick={!requesting && sideTab === 'equipment' && equipment.editing ? equipment.pick : undefined}
       stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow} durations={durations} onFrame={(i) => { showFrame(i); pickedOnStage() }}
       lighting={{
         stageImage: litFrame ?? bitmap,
@@ -622,10 +629,14 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     {/* Keyed by the request: a 삭제 confirmation never moves on to another motion's request (V1 review P2-1). */}
     {record && <RequestRecord key={record.spec.id} gameId={gameId} asset={character.name} job={record} onDeleted={() => void animations.reload()} />}
   </div>
-  const side = normalMaps && sideTab === 'light' ? <div className="review-side as-side"><LightCard motion={motion} lighting={lighting} /></div> : checksSide
-  const sideHead = normalMaps ? <>
-    <button type="button" className="view-tab" aria-pressed={sideTab === 'checks'} onClick={() => setSideTab('checks')}>검사·색</button>
-    <button type="button" className="view-tab" aria-pressed={sideTab === 'light'} onClick={() => setSideTab('light')}>빛</button>
+  const activeSide = sideTab === 'equipment' && hasEquipment ? 'equipment' : sideTab === 'light' && normalMaps ? 'light' : 'checks'
+  const side = activeSide === 'equipment'
+    ? <EquipmentPanel equipment={equipment} frame={shown} count={count} onEdit={() => { setPlaying(false); equipment.start() }} />
+    : activeSide === 'light' ? <div className="review-side as-side"><LightCard motion={motion} lighting={lighting} /></div> : checksSide
+  const sideHead = normalMaps || hasEquipment ? <>
+    <button type="button" className="view-tab" aria-pressed={activeSide === 'checks'} onClick={() => setSideTab('checks')}>검사·색</button>
+    {normalMaps && <button type="button" className="view-tab" aria-pressed={activeSide === 'light'} onClick={() => setSideTab('light')}>빛</button>}
+    {hasEquipment && <button type="button" className="view-tab" aria-pressed={activeSide === 'equipment'} onClick={() => setSideTab('equipment')}>장비</button>}
   </> : undefined
   const notice = animations.error ? <p className="animation-error">{animations.error}</p> : undefined
 

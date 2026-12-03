@@ -16,6 +16,7 @@ const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRigh
 interface OverlayProps {
   lights: { lights: Light[]; selected: number }
   scale: number
+  pad: number
   /** The sprite box's top-left in the stage, and the stage's size (CSS px). */
   box: { spriteAt: { x: number; y: number }; stageSize: { width: number; height: number } }
   /** The stage (focused after a drag or Esc) and the sprite box (pointer positions are read against it). */
@@ -25,7 +26,7 @@ interface OverlayProps {
   onMove: (index: number, x: number, y: number) => void
 }
 
-export function LightOverlay({ lights, scale, box, refs, onSelect, onMove }: OverlayProps) {
+export function LightOverlay({ lights, scale, pad, box, refs, onSelect, onMove }: OverlayProps) {
   const { spriteAt, stageSize } = box
   /** Light being dragged with the pointer. */
   const dragging = useRef<number | null>(null)
@@ -34,11 +35,11 @@ export function LightOverlay({ lights, scale, box, refs, onSelect, onMove }: Ove
 
   /**
    * Moves a light to sprite pixel (x, y), kept where its whole circle is inside the stage (lights may leave the
-   * frame). The canvas has a 1px pad.
+   * frame).
    */
   const moveLight = (index: number, x: number, y: number): void => {
     const clamp = (v: number, at: number, size: number): number =>
-      Math.min(Math.floor((size - HANDLE_RADIUS - at) / scale - 1), Math.max(Math.ceil((HANDLE_RADIUS - at) / scale - 1), Math.round(v)))
+      Math.min(Math.floor((size - HANDLE_RADIUS - at) / scale - pad), Math.max(Math.ceil((HANDLE_RADIUS - at) / scale - pad), Math.round(v)))
     onMove(index, clamp(x, spriteAt.x, stageSize.width), clamp(y, spriteAt.y, stageSize.height))
   }
 
@@ -46,7 +47,7 @@ export function LightOverlay({ lights, scale, box, refs, onSelect, onMove }: Ove
   const dragLight = (index: number, e: ReactPointerEvent<HTMLButtonElement>): void => {
     const sprite = refs.sprite.current?.getBoundingClientRect()
     if (dragging.current !== index || (e.buttons & 1) === 0 || !sprite) return
-    moveLight(index, (e.clientX - sprite.left) / scale - 1, (e.clientY - sprite.top) / scale - 1)
+    moveLight(index, (e.clientX - sprite.left) / scale - pad, (e.clientY - sprite.top) / scale - pad)
   }
 
   /**
@@ -70,7 +71,7 @@ export function LightOverlay({ lights, scale, box, refs, onSelect, onMove }: Ove
   return (
     <>
       {lights.lights.map((light, i) => {
-        const [cx, cy] = [(1 + light.x) * scale, (1 + light.y) * scale]
+        const [cx, cy] = [(pad + light.x) * scale, (pad + light.y) * scale]
         const [hx, hy] = [inStage(cx, spriteAt.x, stageSize.width), inStage(cy, spriteAt.y, stageSize.height)]
         // The tag sits up and right of the circle unless that crosses the stage's right edge or top padding.
         const tagLeft = spriteAt.x + hx + 16 + TAG_ROOM > stageSize.width - STAGE_PAD

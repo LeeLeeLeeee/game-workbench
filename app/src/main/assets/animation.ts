@@ -25,6 +25,8 @@ import { resolveInside, within } from '../infra/pathGuard'
 import { CHARACTER_RIG, registrationBytes, rigPartNames } from './registrationOutput'
 import { pendingRegistration } from './registrationState'
 import { withRegistrationLock } from './registrationTransaction'
+import { equipment, weaponItem } from './equipment'
+import { reviewedHand } from './hand'
 
 const hash = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
 const quote = (value: string): string => `'${value.replaceAll("'", "'\"'\"'")}'`
@@ -76,6 +78,7 @@ function specAt(dir: string): AnimationSpec {
       !Number.isSafeInteger(s.sourceFrame) || typeof s.sourceFrame !== 'number' || s.sourceFrame < 0 ||
       typeof s.direction !== 'string' || typeof s.brief !== 'string' || typeof s.createdAt !== 'string' ||
       (s.parent !== null && typeof s.parent !== 'string') || typeof s.loop !== 'boolean' || (s.route !== 'sheet' && s.route !== 'gif') ||
+      (s.hand !== undefined && typeof s.hand !== 'boolean') ||
       !validNumber(s.frameWidth, 1, 1024) || !validNumber(s.frameHeight, 1, 1024) ||
       !validNumber(s.frameCount, 2, 16) || !validNumber(s.durationMs, 20, 60000) ||
       (s.targetFrames !== undefined && !validTargetFrames(s.targetFrames, s.frameCount)) ||
@@ -387,6 +390,7 @@ tools/animate/RUNBOOK.md를 읽고 그 순서대로 진행하세요. 다른 문�
 - 방향: ${s.direction}
 - 설명: ${s.brief.trim() || '없음'}
 - 기준 그림: reference.png (${s.sourceJob ? '등록 전 ' : ''}${s.sourceMotion} ${s.sourceFrame + 1}번 프레임${s.sourceJob ? ', 아직 등록하지 않은 동작에서 고름' : ''})${s.rig ? ' · 부위: rig/ (자세가 바뀌는 동작은 RUNBOOK의 rig 갈래로 부위를 움직여 만듭니다)' : ''}
+${s.hand ? '- 손 정보: RUNBOOK의 손 정보 절을 따라 hand.json을 채우고 hand-check.png에서 무기 자세를 확인하세요.\n' : ''}
 
 ## 시작
 tools/agent/run python3 tools/animate/clip.py start ${d}
@@ -402,6 +406,7 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
     if (!/^[a-z][a-z0-9_-]{0,47}$/.test(request.motion) || !validNumber(request.frameCount, 2, 16) ||
         !validNumber(request.durationMs, 20, 60000) || !validNumber(request.sourceFrame, 0, 100000) ||
         typeof request.loop !== 'boolean' || !['sheet', 'gif'].includes(request.route) ||
+        (request.hand !== undefined && typeof request.hand !== 'boolean') ||
         typeof request.direction !== 'string' || !request.direction.trim() || request.direction.length > 120 ||
         typeof request.brief !== 'string' || request.brief.length > 6000 || !validPurpose(request.purpose) || !validStyle(request.style) || !validPurpose(request.styleHint) ||
         !(request.brief.trim() || request.purpose?.trim())) throw new Error('동작 이름·설명·프레임 수·시간을 확인해 주세요.')
@@ -426,7 +431,29 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
       // Only a validated retry scope may enter the spec, even if an IPC caller sends extra fields.
       delete spec.targetFrames
       if (targetFrames !== undefined) spec.targetFrames = targetFrames
+      delete spec.hand
+      const hand = parent ? parent.hand : layout.swapWeapon ? request.hand !== false : undefined
+      if (hand !== undefined) spec.hand = hand
       mkdirSync(dir, { recursive: true })
+      if (spec.hand) {
+        const base = layout.motions['기준그림']
+        if (base?.hand && base.frameCount === 1 && base.frameWidth === spec.frameWidth && base.frameHeight === spec.frameHeight) {
+          const image = registrationBytes(game, `${registered}/기준그림.png`)
+          if (image) {
+            writeJsonAtomic(join(dir, 'hand-reference.json'), base.hand)
+            writeFileSync(join(dir, 'hand-reference.png'), image)
+          }
+        }
+        const held = equipment(game).held
+        const item = Object.hasOwn(held, asset) ? weaponItem(game, held[asset]) : null
+        if (item) {
+          const bytes = registrationBytes(game, `${item.dir}/${item.poseSet.sheet}`)
+          if (bytes) {
+            writeJsonAtomic(join(dir, 'hand-weapon.json'), item)
+            writeFileSync(join(dir, 'hand-weapon.png'), bytes)
+          }
+        }
+      }
       const sourceId = parent?.id ?? request.sourceJob
       const sourceDir = sourceId && directory(game, asset, sourceId)
       const rigBytes = registrationBytes(game, `${registered}/${CHARACTER_RIG}`)
@@ -952,6 +979,8 @@ function inheritWork(game: string, oldDir: string, from: string, nextDir: string
   output = nextDir, sourceFallback?: string): void {
   // The request root already has its own snapshots. A recovered baseline keeps the older snapshots.
   if (output !== nextDir) inheritAttachments(from, output)
+  const hand = assetFile(game, join(from, 'hand.json'))
+  if (hand) copyFileSync(hand, join(output, 'hand.json'), constants.COPYFILE_EXCL)
   const recordFile = assetFile(game, join(from, 'import.json')) ??
     (sourceFallback && assetFile(game, join(sourceFallback, 'import.json')))
   const record = recordFile && animationStatus(recordFile)
@@ -1019,7 +1048,7 @@ function saveBaseline(dir: string, source: string): void {
   for (const name of Object.values(attachmentJson)) {
     if (existsSync(join(source, name))) copyAttachment(source, destination, name)
   }
-  for (const name of ['draft.aseprite', 'import.json', 'rig-plan.json', 'parts-rig']) {
+  for (const name of ['draft.aseprite', 'import.json', 'rig-plan.json', 'parts-rig', 'hand.json']) {
     const file = join(dir, name)
     if (existsSync(file)) cpSync(file, join(destination, name), { recursive: true })
   }
@@ -1279,10 +1308,11 @@ function installAnimation(game: string, asset: string, view: AnimationView, dir:
       if (motions[motion.name]) continue
       motions[motion.name] = { frameWidth: motion.sheet.frameWidth, frameHeight: motion.sheet.frameHeight, frameCount: motion.sheet.frameCount }
     }
-    motions[view.spec.motion] = { frameWidth: view.spec.frameWidth, frameHeight: view.spec.frameHeight,
-      frameCount: view.spec.frameCount, durations: view.durations, loop: view.spec.loop }
     const sealed = json(join(dir, 'result.json'))
     if (!isRecord(sealed)) throw new Error('검토 기록을 읽을 수 없습니다.')
+    const { frameWidth, frameHeight, frameCount, loop } = view.spec
+    const hand = view.spec.hand ? reviewedHand(dir, sealed.handSha256, frameCount, frameWidth, frameHeight) : undefined
+    motions[view.spec.motion] = { frameWidth, frameHeight, frameCount, durations: view.durations, loop, ...(hand ? { hand } : {}) }
     for (const [source, ext, key] of [['sheet.png', '.png', 'pngSha256'], ['draft.aseprite', '.aseprite', 'asepriteSha256']] as const) {
       const to = join(destination, view.spec.motion + ext)
       // Exclusive copy closes the overwrite race with an editor or another job.
