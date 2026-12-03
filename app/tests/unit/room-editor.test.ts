@@ -26,6 +26,8 @@ import wallRules from '../../src/shared/maker/wallRules.json'
 import { createMakeStore } from '../../src/main/maker/store'
 import { getMake } from '../../src/main/maker/usecases'
 import { sha256File, writeJsonAtomic } from '../../src/main/infra/jsonStore'
+import { roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../src/shared/maker/roomDoodleImport'
+import { createRoomWithSentDoodle, sentDoodleRoom } from '../fixtures/room-doodle-room'
 import { copyFinishedRoomTiles, copyRoomExample, copyWallRoom, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles, wallRoom } from '../fixtures/rooms'
 
 vi.mock('electron', () => ({ app: { getAppPath: () => resolve('.') } }))
@@ -60,6 +62,49 @@ beforeEach(() => {
   copyRoomExample(resolve('.'), game)
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+it.each(['side', 'top-down'] as const)('reads the exact sent doodle for a 32×16 %s room without changing files', (view) => {
+  const fixture = createRoomWithSentDoodle(game, view)
+  const paths = [fixture.workFile, fixture.installedMap, fixture.snapshotFile, fixture.layoutFile, fixture.draftFile]
+  const hashes = paths.map(sha256File)
+  const opened = openRoom(game, sentDoodleRoom)
+  const sent = opened.doodleImport
+  if (!sent || !('snapshot' in sent)) throw new Error(JSON.stringify(sent))
+  expect(sent.snapshot.doodle).toEqual(fixture.doodle)
+  const cells = roomDoodleImportCells(opened.placement, sent.snapshot, {})
+  expect(cells).toMatchObject([
+    { x: 1, y: 0, status: 'available', meaning: '오른쪽으로 못 지나감' },
+    { x: 30, y: 15, status: view === 'side' ? 'review' : 'available' },
+    { x: 31, y: 0, status: 'review', name: '출입구' },
+    { x: 0, y: 15, status: 'review', name: '옛 보라색', reason: '현재 재질 없음' }
+  ])
+  expect(roomDoodleCoordinateProblem({ ...opened.placement, size: [16, 32] }, sent.snapshot)).toContain('칸 수')
+  expect(roomDoodleCoordinateProblem({ ...opened.placement, view: view === 'side' ? 'top-down' : 'side' }, sent.snapshot)).toContain('시점')
+  expect(roomDoodleCoordinateProblem({ ...opened.placement, tileSize: 32 }, sent.snapshot)).toContain('픽셀')
+  expect(paths.map(sha256File)).toEqual(hashes)
+})
+
+it.each(['manifestFile', 'snapshotFile', 'layoutFile', 'statusFile'] as const)('opens the room even when the sent doodle cannot be verified (%s)', (file) => {
+  const fixture = createRoomWithSentDoodle(game, 'side')
+  if (file === 'statusFile') {
+    const status: StatusFile = JSON.parse(readFileSync(fixture.statusFile, 'utf8'))
+    status.steps['05-map'].state = 'needs_review'
+    writeJsonAtomic(fixture.statusFile, status)
+  } else if (file === 'layoutFile') {
+    rmSync(fixture.layoutFile)
+  } else {
+    writeFileSync(fixture[file], '\n', { flag: 'a' })
+  }
+  const reasons = { manifestFile: '요청과 다릅니다', statusFile: '확정한 뒤', snapshotFile: '내용과 다릅니다', layoutFile: '파일이 없거나' }
+  expect(openRoom(game, sentDoodleRoom).doodleImport).toMatchObject({ revision: 1, reason: expect.stringContaining(reasons[file]) })
+})
+
+it('does not offer a sent doodle for an old room or a room copied from a sent doodle room', () => {
+  expect(openRoom(game, legacyRoom).doodleImport).toBeUndefined()
+  createRoomWithSentDoodle(game, 'top-down')
+  expect(createRoom(game, sentDoodleRoom, 'copied_doodle_room', [32, 16]).ok).toBe(true)
+  expect(openRoom(game, 'copied_doodle_room').doodleImport).toBeUndefined()
+})
 
 it.each(['work', 'maker', 'game'] as const)('preserves a version 4 room in the %s file', (source) => {
   const original = openRoom(game, legacyRoom)

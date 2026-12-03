@@ -3,6 +3,7 @@ import { roomHeightImages } from './heightImage'
 import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2, type EditableMap } from './map'
 import type { CollisionBox, PropLight } from './prop'
 import type { Point } from './projection'
+import type { RoomDoodleImport } from './roomDoodleImport'
 import type { RoomResizeChange, RoomResizeReceipt } from './roomResize'
 import { compositeRoomImage, roomImage, type RegisteredRoomGround, type RoomImage, type RoomTiles } from './roomGround'
 import { heightLevel, withoutMapHeight } from './roomHeight'
@@ -57,6 +58,7 @@ export type RoomOpen = RoomSnapshot | RoomEditRequired | { readOnly: string; ori
   { layoutChoice: { revision: string; madeVersion: number; installedVersion: number; madeSize?: Point; installedSize?: Point; installedProblem?: string } }
 
 export interface RoomSnapshot {
+  doodleImport?: RoomDoodleImport
   mapCompatibility?: import('./mapCompatibility').MapCompatibility
   revision: string
   settings: MapSettings

@@ -32,6 +32,7 @@ import { mapMaterialBlockers } from './mapAssetSources'
 import { readMapCompatibility } from './mapCompatibility'
 import { installedRoomMaterialChanges, roomMaterialsChangedMessage, roomPropNames, usedRoomMaterialRevisions, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { checkedMakeDisplayName, makeDisplayName } from './management'
+import { readRoomDoodleImport } from './roomDoodleImport'
 import { roomResources } from './roomResources'
 import { createMakeStore } from './store'
 import { getGameMake, getMake } from './usecases'
@@ -401,6 +402,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     revision: openedRevision, settings, placement, registered: hasRoomRegistration(game, name),
     registrationMigration,
     mapCompatibility: readMapCompatibility(game),
+    doodleImport: readRoomDoodleImport(game, store, name, files.maker),
     outsideFloor: placement.view === 'quarter' && installedOutsideFloor(game),
     characterReferenceHeight: roomCharacterReferenceHeight(game),
     changedMaterials: installedRoomMaterialChanges(game, name, settings),

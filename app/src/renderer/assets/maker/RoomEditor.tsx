@@ -6,6 +6,7 @@ import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, proje
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomFrame, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { quarterDoodleNotice, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
@@ -16,6 +17,7 @@ import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, useHelp, ViewBar } from '../../ui'
 import { RoomAssetList, RoomExitFields, RoomItemFields, RoomScale, roomAssetDrag, type RoomAsset } from './RoomPlacementPanel'
 import { defaultRoomLayers, isRoomLayerLocked, RoomLayers } from './RoomLayers'
+import { RoomDoodleImportOverlay, RoomDoodleImportPanel } from './RoomDoodleImportPanel'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
 import { RoomPictureBitmap, RoomPictureFields, roomPictureRect } from './RoomPictures'
 import { RegistrationFileChoiceForm, RegistrationFinder } from './Progress'
@@ -286,6 +288,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [gameId, compatibilityAttempt])
   const [map, setMap] = useState(initial.placement)
   const [tool, setTool] = useState<RoomTool>(initialTool ?? 'place')
+  const [showDoodle, setShowDoodle] = useState(false)
+  const [doodleCell, setDoodleCell] = useState<Point | null>(null)
+  const doodlePanelId = useId()
+  const doodleImport = initial.doodleImport
+  const doodleSnapshot = doodleImport && 'snapshot' in doodleImport ? doodleImport.snapshot : undefined
+  const doodleProblem = doodleSnapshot ? roomDoodleCoordinateProblem(map, doodleSnapshot)
+    : doodleImport && 'reason' in doodleImport ? doodleImport.reason : undefined
+  const inspectingDoodle = showDoodle && !!doodleSnapshot && !doodleProblem
+  const doodleCells = useMemo(() => inspectingDoodle && doodleSnapshot
+    ? roomDoodleImportCells(map, doodleSnapshot, roomFootprints(initial.props)) : [], [inspectingDoodle, doodleSnapshot, map, initial.props])
   const [activePicture, setActivePicture] = useState<string | null>(null)
   const [pictureSources, setPictureSources] = useState<Record<string, RoomPictureImage>>(() => initial.pictures ?? {})
   const [pictureError, setPictureError] = useState('')
@@ -851,6 +863,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (event.button !== 0 || locked || stroke.current || draggingItem.current) return
     event.currentTarget.focus({ preventScroll: true })
     setKeyboardCell(null)
+    if (inspectingDoodle) {
+      setDoodleCell(stageHit(mapPoint(event))?.cell ?? null)
+      return
+    }
     if (tool === 'picture') {
       setActivePicture(null)
       return
@@ -938,6 +954,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
   function chooseTool(next: RoomTool) {
     cancelPointerEdit()
+    setShowDoodle(false)
+    setDoodleCell(null)
     setWallSkipped([])
     setHeightNotice('')
     setDirectionCell(null)
@@ -1013,8 +1031,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
 
   function stageKeys(event: ReactKeyboardEvent<HTMLCanvasElement>) {
-    shortcuts(event)
-    if (tool === 'picture' || shortcutsDisabled(event) || event.metaKey || event.ctrlKey || stroke.current || draggingItem.current) return
+    if (inspectingDoodle && event.key === 'Escape') {
+      setShowDoodle(false)
+      setDoodleCell(null)
+      return
+    }
+    if (!inspectingDoodle) shortcuts(event)
+    if ((!inspectingDoodle && tool === 'picture') || shortcutsDisabled(event) || event.metaKey || event.ctrlKey || stroke.current || draggingItem.current) return
     const [x, y] = keyboardCell ?? hover ?? [0, 0]
     const maxX = map.size[0] - 1
     const maxY = map.size[1] - 1
@@ -1028,7 +1051,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       case 'Enter': {
         event.preventDefault()
         if (event.repeat) return
-        if (tool === 'exit') putExit([x, y])
+        if (inspectingDoodle) setDoodleCell([x, y])
+        else if (tool === 'exit') putExit([x, y])
         else if (tool === 'place') {
           const [left, top] = mapCellPosition(settings, x, y)
           const at: Point = [left + settings.tileSize / 2, top + mapTileHeight(settings) / 2]
@@ -1561,6 +1585,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     </ViewBar>
     <div className="room-workspace">
       <aside className="room-tools" aria-label="도구 설정">
+        {map.view === 'quarter' ? <p className="room-tool-hint">{quarterDoodleNotice}</p> : doodleImport && <>
+          <Button aria-expanded={showDoodle} aria-controls={showDoodle ? doodlePanelId : undefined} onClick={() => {
+            cancelPointerEdit()
+            setCameraPreview(false)
+            setDoodleCell(null)
+            setShowDoodle(!showDoodle)
+          }}>낙서에서 가져오기</Button>
+          {showDoodle && <RoomDoodleImportPanel id={doodlePanelId} problem={doodleProblem}
+            revision={doodleSnapshot?.ref.revision ?? ('revision' in doodleImport ? doodleImport.revision : undefined)}
+            count={doodleSnapshot?.doodle.cells.length} cells={doodleCells} selected={doodleCell} />}
+        </>}
         <RoomLayers layers={layers} onChange={(next) => {
           if (next.pass.visible !== layers.pass.visible) passToggled.current = true
           setLayers(next)
@@ -1765,6 +1800,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 style={{ left: guideAt[0] * zoom, top: (guideAt[1] - referenceHeight) * zoom, height: referenceHeight * zoom }}>
                 <span className="room-height-guide-label">기준 키 {referenceHeight}px</span>
               </span>}
+              {inspectingDoodle && <RoomDoodleImportOverlay cells={doodleCells} selected={doodleCell} tileSize={map.tileSize * zoom} />}
               <RoomOverlay map={stageMap} zoom={zoom} above={above} passOpacity={layerOpacity('pass')} heightLabels={tool === 'height' ? map : null}
                 heightTiles={heightTiles} closedEdges={closedEdges} tabIndex={0}
                 aria-describedby={stageHintId} onKeyDown={stageKeys}
@@ -1773,18 +1809,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 onPointerDown={down} onPointerMove={move} onPointerUp={end} onLostPointerCapture={end}
                 onPointerLeave={() => { setHover(null); setTarget(null) }}
                 onDragOver={(event) => {
-                  if (locked || !event.dataTransfer.types.includes(roomAssetDrag)) return
+                  if (locked || inspectingDoodle || !event.dataTransfer.types.includes(roomAssetDrag)) return
                   event.preventDefault()
                   event.dataTransfer.dropEffect = 'copy'
                   const at = mapPoint(event)
                   setHover(stageHit(at)?.cell ?? null)
                   setTarget(at)
                 }} onDragLeave={() => { setHover(null); setTarget(null) }} onDrop={(event) => {
-                  if (locked || !event.dataTransfer.types.includes(roomAssetDrag)) return
+                  if (locked || inspectingDoodle || !event.dataTransfer.types.includes(roomAssetDrag)) return
                   event.preventDefault()
                   dropAsset(mapPoint(event))
                 }} />
-              {tool === 'picture' && (['back', 'front'] as const).flatMap((layer) =>
+              {!inspectingDoodle && tool === 'picture' && (['back', 'front'] as const).flatMap((layer) =>
                 stagePictures.filter((picture) => picture.layer === layer && layerOpacity(layer) > 0).map((picture) => {
                   const image = pictureSources[picture.id]?.image
                   if (!image) return null
@@ -1799,7 +1835,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </div>
           </div>}
         </div>
-        <p id={stageHintId} className="room-stage-hint">{stageInstruction()} {tool !== 'picture' && <span>무대에 초점을 두고 방향키와 Enter로 작업할 수 있습니다.</span>}
+        <p id={stageHintId} className="room-stage-hint">{inspectingDoodle ? '칸을 누르거나 방향키로 이동한 뒤 Enter를 눌러 보낸 표시를 확인하세요.' : <>
+          {stageInstruction()} {tool !== 'picture' && <span>무대에 초점을 두고 방향키와 Enter로 작업할 수 있습니다.</span>}
+        </>}
           <Button variant="text" aria-expanded={showShortcuts} aria-controls={shortcutsId}
             onClick={() => setShowShortcuts(!showShortcuts)}>단축키</Button>
           {referenceHeight !== undefined && <>
