@@ -51,7 +51,8 @@ export function weaponItem(game: string, name: string): WeaponItem | null {
     const sheetPath = dir + '/' + item.poseSet.sheet
     const sheet = readImage(registrationBytes(game, sheetPath), sheetPath)
     if (sheet.width !== item.size * 4 || sheet.height !== item.size) return null
-    return { name, dir, size: item.size, poseSet: item.poseSet,
+    const displayName = typeof manifest.displayName === 'string' && manifest.displayName.trim() ? manifest.displayName : undefined
+    return { name, dir, size: item.size, poseSet: item.poseSet, ...(displayName && { displayName }),
       ...(isItemCombat(item.combat) ? { combat: item.combat } : {}) }
   } catch {
     return null

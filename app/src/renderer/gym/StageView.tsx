@@ -376,7 +376,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   return <>
     <section className={`fx-stage-card${under ? ' fx-stage-fill' : ''}`} aria-label="무대" data-stage={stageId}>
       <div className="fx-stage-bar">
-        <span className="fx-cast">공격자 <b>{aTitle}</b> {aMotion?.name ?? ''}{attacker?.item && <span> · 들고 있는 무기: {attacker.item.name}</span>} <span aria-hidden="true">→</span> 피격자 <b>{tTitle}</b> {tMotion?.name ?? ''}</span>
+        <span className="fx-cast">공격자 <b>{aTitle}</b> {aMotion?.name ?? ''}{attacker?.item && <span> · 들고 있는 무기: {attacker.item.displayName ?? attacker.item.name}</span>} <span aria-hidden="true">→</span> 피격자 <b>{tTitle}</b> {tMotion?.name ?? ''}</span>
         {play && !under && <span className="fx-skill-tag">스킬 <b>{play.skill.name}</b></span>}
         <span className="fx-grow" />
         {/* 스킬 화면 says this in its "?" help (Skill-Sheet.dc.html: the stage head names who stands there only). */}

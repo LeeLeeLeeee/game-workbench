@@ -30,7 +30,10 @@ it('lists only registered pose sheets and keeps equipment choices per character'
     writeFileSync(join(plain, 'item.json'), JSON.stringify({ size: 32, grip: [2, 3] }))
     register('hero', 'character')
     register('other', 'character')
-    expect(weaponItems(game)).toEqual([{ name: 'pick', dir: 'assets/registered/pick', size: 32, poseSet, combat }])
+    const pick = { name: 'pick', dir: 'assets/registered/pick', size: 32, poseSet, combat }
+    expect(weaponItems(game)).toEqual([pick])
+    writeFileSync(join(game, pick.dir, 'asset.json'), JSON.stringify({ version: 1, kind: 'item', displayName: '광부 곡괭이' }))
+    expect(weaponItems(game)).toEqual([{ ...pick, displayName: '광부 곡괭이' }])
     writeSettings(game, { characterDir: join(game, 'assets/registered'), palette: null })
     expect(weaponItems(game).map(({ name }) => name)).toEqual(['pick'])
     expect(equipment(game)).toEqual({ version: 1, held: {} })
