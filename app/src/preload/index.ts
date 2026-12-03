@@ -201,6 +201,7 @@ const gym: GymApi = {
   gymLog: invoke('gymLog'),
   listExperiments: invoke('listExperiments'),
   getExperiment: invoke('getExperiment'),
+  deleteExperimentAttempt: invoke('deleteExperimentAttempt'),
   createExperiment: invoke('createExperiment'),
   saveExperimentRequest: invoke('saveExperimentRequest'),
   addExperimentFeedback: invoke('addExperimentFeedback'),

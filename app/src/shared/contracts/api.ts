@@ -307,6 +307,7 @@ export interface GymApi {
 
   listExperiments(gameId: string): Promise<ExperimentRow[]>
   getExperiment(gameId: string, id: string): Promise<ExperimentView>
+  deleteExperimentAttempt(gameId: string, experiment: string, attempt: string): Promise<ActionResult>
   createExperiment(gameId: string, draft: NewExperiment): Promise<PlaySaveResult>
   /** Saves a request as a new attempt; never runs an agent or Godot. `from` revises that attempt. */
   saveExperimentRequest(gameId: string, id: string, request: ExperimentRequest, from: string | null, evidence?: import('./gym').GymRunSelection): Promise<PlaySaveResult>

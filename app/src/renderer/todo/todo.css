@@ -16,6 +16,12 @@
 .todo-chip[data-status='실행 기다림'] { background: var(--todo-idle); }
 .todo-row-title { flex: 0 1 auto; max-width: 62%; font-size: var(--text-md); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .todo-row-task { flex: 1 1 0; min-width: 0; font-size: var(--text-sm); color: var(--fog); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.todo-row-wrap { display: flex; align-items: center; position: relative; }
+.todo-row-wrap .todo-row { padding-right: 28px; }
+.todo-row-wrap .todo-more { position: absolute; right: 2px; width: 26px; height: 26px; min-width: 0; opacity: 0; }
+.todo-row-wrap:is(:hover, :focus-within) .todo-more, .todo-more[aria-expanded='true'] { opacity: 1; }
+.todo-row-wrap .todo-actions-popover { position: fixed; inset: auto; margin: 0; min-width: 168px; }
+.todo-actions-popover:not(:popover-open) { display: none; }
 .todo-bundle { display: flex; flex-direction: column; gap: 2px; }
 .todo-bundle-head::before { content: '▸'; flex: none; width: 10px; color: var(--fog); font-size: var(--text-xs); }
 .todo-bundle-head[aria-expanded='true']::before { content: '▾'; }

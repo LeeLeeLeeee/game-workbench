@@ -52,6 +52,18 @@ export interface AgentOrchestrator {
   killAll(): void
 }
 
+/**
+ * Why the folder cannot go to the trash now: an agent writes in it (running, being started) or will (대기). 이름 변경
+ * only writes _display.json, which no agent touches, so it is not refused.
+ */
+export function deleteRefusal(agents: AgentOrchestrator, target: AgentTarget): string | null {
+  if (agents.runOf(target)?.state === 'running') return '작업 중에는 지울 수 없습니다. 먼저 멈춰 주세요.'
+  const waiting = agents.waiting(target)
+  if (waiting === 'starting') return '작업을 시작하는 중이라 지울 수 없습니다. 먼저 멈춰 주세요.'
+  if (waiting === 'queued') return '대기 중에는 지울 수 없습니다. 먼저 대기를 취소해 주세요.'
+  return null
+}
+
 const STOPPED_BEFORE_START = '실행하기 전에 멈췄습니다.'
 
 /** 에셋 목록 of one game (assets/overview), handed in by main/index.ts. */

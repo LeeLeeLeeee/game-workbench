@@ -6,8 +6,8 @@ import { playArena } from './arena'
 import { cancelCombat, prepareCombat, runCombat } from './combat'
 import { saveSkillChecks } from './checks'
 import { dirname, join } from 'node:path'
-import { addFeedback, applyAttempt, adoptAttempt, createExperiment, duplicateExperiment, getExperiment, listExperiments, saveRequest, setVerdict, updateExperiment } from './experiments'
-import type { AgentOrchestrator } from '../agents/orchestrator'
+import { addFeedback, applyAttempt, adoptAttempt, createExperiment, deleteExperimentAttempt, duplicateExperiment, getExperiment, listExperiments, saveRequest, setVerdict, updateExperiment } from './experiments'
+import { deleteRefusal, type AgentOrchestrator } from '../agents/orchestrator'
 import { getGame, godotPathFor } from '../config'
 import type { MainContext } from '../context'
 import { handle } from '../context'
@@ -154,6 +154,17 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
   })
   handle('listExperiments', (gameId) => listExperiments(game(gameId)))
   handle('getExperiment', (gameId, id) => getExperiment(game(gameId), repo, id))
+  handle('deleteExperimentAttempt', async (gameId, experiment, attempt) => {
+    const targets = attempt === '' ? agents.activeTargets(gameId).filter((target) => target.kind === 'experiment' && target.experiment === experiment)
+      : [{ kind: 'experiment' as const, gameId, experiment, attempt }]
+    for (const target of targets) {
+      const refusal = deleteRefusal(agents, target)
+      if (refusal !== null) return { ok: false as const, message: refusal }
+    }
+    const result = await deleteExperimentAttempt(game(gameId), repo, experiment, attempt, (path) => shell.trashItem(path))
+    if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
+    return result
+  })
   handle('createExperiment', (gameId, draft) => createExperiment(game(gameId), draft))
   // A saved request is a new attempt, the agent's turn: 확정하면 자동으로 이어서 실행.
   handle('saveExperimentRequest', async (gameId, id, request, from, evidence) => {
