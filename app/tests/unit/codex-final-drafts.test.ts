@@ -71,7 +71,7 @@ let game = '', draft: string | null = null
 const opened = vi.fn(), back = vi.fn()
 const NOW = '2026-11-15T00:00:00Z'
 const store = () => createMakeStore(game)
-const view = (): MakerView => ({ ...getMake(store(), 'asset_test', NOW)!, runCommands: { claude: '', codex: '' } })
+const view = (): MakerView => ({ ...getMake(store(), 'asset_test', NOW)!, runCommands: { claude: '', codex: '', agy: '' } })
 let onChanged: ((event: ChangedEvent) => void) | null = null
 const api = {
   onChanged: (fn: (event: ChangedEvent) => void) => {

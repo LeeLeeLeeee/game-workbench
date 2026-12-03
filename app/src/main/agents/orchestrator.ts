@@ -13,6 +13,7 @@ import { agentEnv, findAgent } from './executable'
 import { agentScopeEnv, choiceText, type AgentLaunch } from './launch'
 import { NO_MODEL_LISTS, readModelLists, refreshModelLists } from './models'
 import { providerOf } from './providers'
+import type { PreparedRun } from './providers/types'
 import { createAgentRunner } from './runner'
 import { withAdapter, type TargetRegistry } from './targetRegistry'
 
@@ -132,22 +133,32 @@ export function createAgentOrchestrator(deps: {
     starting.set(key, start)
     // Like the 대기 line, being started changes no file: the screens ask again (삭제 is off meanwhile).
     notifyQueue(target)
+    let prepared: PreparedRun | undefined
     try {
       const settings = agentSettings()
       const found = await findAgent(agent, agentPathOf(settings, agent))
       if (found.path === null) return { ok: false, message: found.problem ?? '실행 파일을 찾지 못했습니다.' }
-      const env = await runAccountEnv(agent, settings, await agentEnv(found.path))
+      const env = { ...await runAccountEnv(agent, settings, await agentEnv(found.path)), ...agentScopeEnv(launch) }
       if (start.cancelled) return { ok: false, message: STOPPED_BEFORE_START }
       if (!wanted()) return { ok: false, message: '자동 실행이 꺼져 실행하지 않았습니다.' }
       // 설정's model as it is now: the copied commands read the same (config modelChoice).
       const choice = modelChoiceOf(settings, agent)
-      const args = provider.buildRunArgs(launch, choice)
-      return runner.start({
-        target, agent, executable: found.path, args, cwd: launch.cwd, env: { ...env, ...agentScopeEnv(launch) },
+      prepared = provider.prepareRun
+        ? await provider.prepareRun(launch, choice, { executable: found.path, env })
+        : { args: provider.buildRunArgs(launch, choice) }
+      if (start.cancelled) return { ok: false, message: STOPPED_BEFORE_START }
+      if (!wanted()) return { ok: false, message: '자동 실행이 꺼져 실행하지 않았습니다.' }
+      const result = runner.start({
+        target, agent, executable: found.path, ...prepared, cwd: launch.cwd, env,
         choice: choiceText(choice), decision: lastDecision(target),
         progress: () => withAdapter(targets, target, (adapter, concrete) => adapter.progress?.(concrete))
       })
+      if (result.ok) prepared = undefined // The runner owns the temporary files now.
+      return result
+    } catch (error) {
+      return { ok: false, message: start.cancelled ? STOPPED_BEFORE_START : error instanceof Error ? error.message : String(error) }
     } finally {
+      prepared?.cleanup?.()
       starting.delete(key)
       notifyQueue(target)
     }
@@ -302,8 +313,10 @@ export function createAgentOrchestrator(deps: {
 
   async function settingsView(): Promise<AgentSettingsView> {
     const settings = agentSettings()
-    const [claude, codex, accounts] = await Promise.all([findAgent('claude', settings.claudePath), findAgent('codex', settings.codexPath), teamAccounts()])
-    return { settings, accounts: accounts.map(({ name, kind, standard, inherited }) => ({ name, kind, standard, inherited })), found: { claude, codex } }
+    const [claude, codex, agy, accounts] = await Promise.all([
+      findAgent('claude', settings.claudePath), findAgent('codex', settings.codexPath), findAgent('agy', agentPathOf(settings, 'agy')), teamAccounts()
+    ])
+    return { settings, accounts: accounts.map(({ name, kind, standard, inherited }) => ({ name, kind, standard, inherited })), found: { claude, codex, agy } }
   }
 
   const modelListsFile = join(deps.userDataDir, 'agent-models.json')
@@ -358,7 +371,10 @@ export function createAgentOrchestrator(deps: {
       return refreshingModels
     },
     running: () => runner.running().length,
-    shutdown: () => runner.stopAll('앱을 종료하며 멈췄습니다.'),
+    shutdown: () => {
+      for (const start of starting.values()) start.cancelled = true
+      return runner.stopAll('앱을 종료하며 멈췄습니다.')
+    },
     killAll: () => runner.killAll()
   }
 }

@@ -161,6 +161,45 @@ describe('agent runner', () => {
     expect(runner.get(agentTargetKey(MAKE))?.blockedReason).toBeUndefined()
   })
 
+  const agyInit = { out: { event: 'init', init: { permission_mode: 'request-review', model: 'gemini-test' } } }
+  const agyResult = (denied_actions: { action: string }[] = []) =>
+    ({ out: { event: 'result', result: { status: 'SUCCESS', response: '완료했습니다.', denied_actions } } })
+
+  it('reads agy command and MCP progress and ends with its result', async () => {
+    start([
+      agyInit,
+      { out: { event: 'step_update', step_update: { step_type: 'tool', tool_name: 'run_command', state: 'ACTIVE',
+        tool_info: { parameters: { CommandLine: 'tools/agent/run python3 tools/make/status.py prepare /asset' } } } } },
+      { out: { event: 'step_update', step_update: { step_type: 'tool', tool_name: 'mcp_tool', state: 'ACTIVE',
+        tool_info: { parameters: { ServerName: 'partrig', ToolName: 'anim_read' } } } } },
+      agyResult()
+    ], MAKE, 'agy')
+    expect(await ended()).toMatchObject({ state: 'succeeded', exitCode: 0, activity: '끝: 완료했습니다.' })
+    expect(activities()).toEqual(expect.arrayContaining([
+      '시작했습니다 · gemini-test',
+      '명령 실행: tools/agent/run python3 tools/make/status.py prepare /asset',
+      '도구 사용: partrig/anim_read'
+    ]))
+  })
+
+  it.each([
+    { steps: [agyInit, agyResult([{ action: 'write_file' }])], denied: ['write_file'],
+      reason: 'agy가 허용되지 않은 일(write_file)을 하려다 멈췄습니다.' },
+    { steps: [agyInit], denied: [], reason: 'agy의 실행 결과 줄을 받지 못했습니다.' }
+  ])('fails agy despite exit code zero when $reason', async ({ steps, denied, reason }) => {
+    start(steps, MAKE, 'agy')
+    expect(await ended()).toMatchObject({ state: 'failed', exitCode: 0, denied, reason })
+  })
+
+  it('stops agy on the wrong permission mode before it can return a result', async () => {
+    start([
+      { out: { event: 'init', init: { permission_mode: 'always-allow' } } },
+      { wait: join(root, 'never') },
+      agyResult()
+    ], MAKE, 'agy')
+    expect(await ended()).toMatchObject({ state: 'failed', reason: 'agy 실행의 권한 모드가 request-review인지 확인할 수 없어 멈췄습니다.' })
+  })
+
   it('ignores lines it does not understand and fails with the last stderr line', async () => {
     start([{ out: 'not json at all' }, { out: { type: 'brand_new_event', x: 1 } }, { out: [1, 2] }, { err: 'Error: credit exhausted' }, { exit: 3 }])
     const run = await ended()

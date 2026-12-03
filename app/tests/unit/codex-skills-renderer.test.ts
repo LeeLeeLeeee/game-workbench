@@ -117,7 +117,7 @@ function enter(composing = false): void { (input().props.onKeyDown as (event: un
 function attempt(id: string, bundle: PlayBundle, state: AttemptView['state'] = 'review'): AttemptView {
   return { record: { id, n: Number(id.slice(1)), createdAt: '2026-11-15T00:00:00Z', from: null, summary: `request-${id}`, rejected: null, feedback: [] },
     input: null, agent: null, result: { version: 1, experiment: 'exp-1', attempt: id, inputHash: 'hash', summary: `result-${id}`, changes: [], bundle, files: [], savedAt: '2026-11-15T00:00:00Z' },
-    resultProblem: null, changedFiles: [], runsAfter: [], state, adoptBlock: null, dir: '', commands: { codex: '', claude: '', prompt: '' } }
+    resultProblem: null, changedFiles: [], runsAfter: [], state, adoptBlock: null, dir: '', commands: { codex: '', claude: '', agy: '', prompt: '' } }
 }
 function refine(): void { component = () => RefinePanel({ gameId: 'g', view, plan: () => ({ experiment: 'exp-1', from: 'a1' }), onChanged: vi.fn(), decision: true }); render() }
 async function sheet(): Promise<void> {

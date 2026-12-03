@@ -7,14 +7,14 @@ import { canonical, parseSkill, PLAY_ID, skillDefinition } from '../../shared/pl
 import type { SkillLookInput, SkillLookReport, SkillLookResult } from '../../shared/skillAgentTools'
 import { runReview, type Reviewer } from '../agents/review'
 import { providerOf } from '../agents/providers'
-import { AGENT_IDS } from '../../shared/agents'
+import { AGENT_IDS, REVIEW_AGENTS } from '../../shared/agents'
 import { assetFile } from '../assets/transfer'
 import { agentSettings } from '../config'
 import { workbenchDir, writeJsonAtomic } from '../workbench'
 import { within } from '../infra/pathGuard'
 
 const deliveries = ['melee', 'dash', 'projectile', 'area', 'unknown'] as const
-const agent = z.enum(['codex', 'claude'])
+const agent = z.enum(AGENT_IDS)
 const capture = z.object({
   timeMs: z.number().int().min(0).max(15000),
   frame: z.number().int().min(0).max(255).nullable(),
@@ -24,7 +24,7 @@ const captures = z.array(capture).min(2).max(8)
 const answer = z.object({ description: z.string().trim().min(1).max(800), delivery: z.enum(deliveries), shot: z.number().int().min(1).max(8).nullable() })
 const match = z.enum(['same', 'different', 'unclear'])
 const reportSchema = z.object({
-  at: z.iso.datetime(), reviewer: agent, basis: z.string(), read: answer, captures,
+  at: z.iso.datetime(), reviewer: z.enum(REVIEW_AGENTS), basis: z.string(), read: answer, captures,
   comparison: z.object({ delivery: match, timing: match }),
   expected: z.object({ description: z.string(), delivery: z.enum(deliveries), frame: z.number().int() })
 })
@@ -59,9 +59,9 @@ export async function checkSkillLook(game: string, input: SkillLookInput, review
       return { ok: false, message: '시각 순서대로 찍은 맵 재생 PNG 2~8장이 필요합니다.' }
     }
     const author = agent.safeParse(input.author)
-    // The other agent than the author reads the pictures, with its provider's review model.
+    // The first eligible reviewer who did not author the skill reads the pictures.
     const by = author.success ? author.data : agentSettings().defaultAgent
-    const reviewer = AGENT_IDS.find((id) => id !== by) ?? by
+    const reviewer = REVIEW_AGENTS.find((id) => id !== by) ?? REVIEW_AGENTS[0]
     const { model, effort } = providerOf(reviewer).reviewModel
     dir = mkdtempSync(join(tmpdir(), 'workbench-skill-look-'))
     const captureDir = dir

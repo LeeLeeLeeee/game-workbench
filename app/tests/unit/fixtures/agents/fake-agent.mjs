@@ -24,6 +24,22 @@ if (asked === 'debug models') {
   process.exit(0)
 }
 
+if (asked === 'models') {
+  console.log('gemini-fake\tGemini Fake')
+  process.exit(0)
+}
+if (process.argv[2] === '-p' && process.argv[3] === '/permissions') {
+  const args = process.argv.slice(2)
+  const file = args[args.indexOf('--settings') + 1]
+  const settings = JSON.parse(readFileSync(file, 'utf8'))
+  if (process.env.FAKE_AGY_PREFLIGHT) {
+    writeFileSync(process.env.FAKE_AGY_PREFLIGHT, JSON.stringify({ args, cwd: process.cwd(), settings }))
+  }
+  for (const rule of settings.permissions.allow) console.log(`global\tallow\t${rule}`)
+  if (process.env.FAKE_AGY_EXTRA_RULE) console.log(`project\tallow\t${process.env.FAKE_AGY_EXTRA_RULE}`)
+  process.exit(0)
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const parentPid = process.ppid
 const children = new Set()

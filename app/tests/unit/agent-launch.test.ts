@@ -35,7 +35,7 @@ const PROMPT = `tools/make/RUNBOOK.md를 읽고 에셋 폴더 ${JSON.stringify(C
 
 describe('agent launch arguments', () => {
   it('spawns Claude Code headless with only the permissions the make RUNBOOK needs, tools through tools/agent/run', () => {
-    expect(claudeRunArgs(makeLaunch(REPO, CHAR), PROGRAM_DEFAULT)).toEqual([
+    expect(claudeRunArgs(makeLaunch(REPO, CHAR, '/games/my game'), PROGRAM_DEFAULT)).toEqual([
       '-p', PROMPT,
       '--output-format', 'stream-json', '--verbose',
       '--permission-mode', 'dontAsk',
@@ -46,7 +46,7 @@ describe('agent launch arguments', () => {
       'Bash(tools/agent/run tools/make/gen.sh *)',
       '--add-dir', CHAR, '--add-dir', '/games/my game/art/make/.aseprite-bridge'
     ])
-    expect(agentScopeEnv(makeLaunch(REPO, CHAR))).toEqual({ WB_AGENT_SCOPE: JSON.stringify({ dirs: [CHAR] }) })
+    expect(agentScopeEnv(makeLaunch(REPO, CHAR, '/games/my game'))).toEqual({ WB_AGENT_SCOPE: JSON.stringify({ dirs: [CHAR] }) })
   })
 
   it('escapes * and [] in Edit rules and refuses folders a rule cannot name exactly', () => {
@@ -58,7 +58,7 @@ describe('agent launch arguments', () => {
   })
 
   it('spawns Codex with the copied command\'s sandbox and folders, printing JSON', () => {
-    const launch = makeLaunch(REPO, CHAR)
+    const launch = makeLaunch(REPO, CHAR, '/games/my game')
     expect(codexRunArgs(launch, PROGRAM_DEFAULT)).toEqual(['exec', '--json', '--skip-git-repo-check', '-s', 'workspace-write', '-C', REPO,
       '--add-dir', CHAR, '--add-dir', '/games/my game/art/make/.aseprite-bridge', PROMPT])
     expect(words(codexCommand(launch, PROGRAM_DEFAULT))).toEqual(['codex', ...codexArgs(launch, PROGRAM_DEFAULT)])

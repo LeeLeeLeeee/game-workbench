@@ -44,14 +44,18 @@ afterEach(async () => {
 })
 
 describe('independent fake CLI output stress', () => {
-  it.each(['claude', 'codex'] as const)('reassembles split UTF-8 JSON for %s and ignores junk and truncated JSON', async (agent) => {
-    const result = agent === 'claude'
-      ? { type: 'result', subtype: 'success', result: '한글 완료' }
-      : { type: 'item.completed', item: { type: 'agent_message', text: '한글 완료' } }
+  it.each(['claude', 'codex', 'agy'] as const)('reassembles split UTF-8 JSON for %s and ignores junk and truncated JSON', async (agent) => {
+    const results = {
+      claude: { type: 'result', subtype: 'success', result: '한글 완료' },
+      codex: { type: 'item.completed', item: { type: 'agent_message', text: '한글 완료' } },
+      agy: { event: 'result', result: { status: 'SUCCESS', response: '한글 완료', denied_actions: [] } }
+    }
+    const init = agent === 'agy' ? JSON.stringify({ event: 'init', init: { permission_mode: 'request-review' } }) + '\n' : ''
     await run(`
       import { once } from 'node:events';
-      const row = Buffer.from(${JSON.stringify(JSON.stringify(result) + '\n')});
+      const row = Buffer.from(${JSON.stringify(JSON.stringify(results[agent]) + '\n')});
       const split = row.indexOf(Buffer.from('한')) + 1;
+      process.stdout.write(${JSON.stringify(init)});
       process.stdout.write('not JSON\\n{"type":\\n');
       process.stdout.write(row.subarray(0, split));
       await new Promise((r) => setTimeout(r, 30));

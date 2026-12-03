@@ -43,7 +43,7 @@ let game = ''
 const store = () => createMakeStore(game)
 const view = (char: string): MakerView | null => {
   const made = getMake(store(), char, NOW)
-  return made === null ? null : { ...made, runCommands: { claude: '', codex: '' } }
+  return made === null ? null : { ...made, runCommands: { claude: '', codex: '', agy: '' } }
 }
 const api = {
   onChanged: vi.fn(() => () => undefined),

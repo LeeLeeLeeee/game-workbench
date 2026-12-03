@@ -9,7 +9,8 @@ import { AGENT_IDS, readModel, type AgentId, type AgentLocation, type AgentModel
 import { writeJsonAtomic } from '../workbench'
 import { agentEnv } from './executable'
 
-export const NO_MODEL_LISTS: AgentModelsView = { fetchedAt: null, lists: { claude: { models: [], problem: null }, codex: { models: [], problem: null } } }
+const EMPTY_LIST: AgentModelList = { models: [], problem: null }
+export const NO_MODEL_LISTS: AgentModelsView = { fetchedAt: null, lists: { claude: EMPTY_LIST, codex: EMPTY_LIST, agy: EMPTY_LIST } }
 
 /** Offered when `claude --help` quotes no alias. */
 export const CLAUDE_FALLBACK = ['opus', 'sonnet']
@@ -101,6 +102,26 @@ export async function listCodexModels(found: AgentLocation, codexCache: string =
   return { models: [], problem: `Codex 목록을 불러오지 못했습니다: ${why}` }
 }
 
+/** agy models prints the model id and display name as TSV, in catalog order. */
+export function parseAgyModels(stdout: string): AgentModelOption[] {
+  const models = new Map<string, AgentModelOption>()
+  for (const row of stdout.split(/\r?\n/)) {
+    const [id, name] = row.split('\t')
+    const value = modelName(id)
+    if (value === null || !name?.trim() || models.has(value)) continue
+    const label = name.trim()
+    models.set(value, { value, label: label === value ? value : `${label} (${value})` })
+  }
+  return [...models.values()]
+}
+
+export async function listAgyModels(found: AgentLocation): Promise<AgentModelList> {
+  const ran = await runFound(found, ['models'])
+  if (ran.problem !== null) return { models: [], problem: `agy 목록을 불러오지 못했습니다: ${ran.problem}` }
+  const models = parseAgyModels(ran.stdout)
+  return { models, problem: models.length === 0 ? 'agy에서 모델 목록을 읽지 못했습니다.' : null }
+}
+
 const isOption = (value: unknown): value is AgentModelOption =>
   typeof value === 'object' && value !== null && typeof (value as AgentModelOption).value === 'string' && typeof (value as AgentModelOption).label === 'string'
 
@@ -117,16 +138,17 @@ export function readModelLists(file: string): AgentModelsView | null {
   const lists = { ...NO_MODEL_LISTS.lists }
   for (const agent of AGENT_IDS) {
     const list: Partial<AgentModelList> | undefined = saved.lists[agent]
+    if (agent === 'agy' && list === undefined) continue // Caches from before agy.
     if (!Array.isArray(list?.models) || !list.models.every(isOption)) return null
     lists[agent] = { models: list.models, problem: typeof list.problem === 'string' ? list.problem : null }
   }
   return { fetchedAt: saved.fetchedAt, lists }
 }
 
-/** Both agents' lists read now (side by side) and kept in `file`. */
+/** Agent lists read in parallel and kept in `file`. */
 export async function refreshModelLists(file: string, list: (agent: AgentId) => Promise<AgentModelList>): Promise<AgentModelsView> {
-  const [claude, codex] = await Promise.all([list('claude'), list('codex')])
-  const view: AgentModelsView = { fetchedAt: new Date().toISOString(), lists: { claude, codex } }
+  const [claude, codex, agy] = await Promise.all([list('claude'), list('codex'), list('agy')])
+  const view: AgentModelsView = { fetchedAt: new Date().toISOString(), lists: { claude, codex, agy } }
   writeJsonAtomic(file, view)
   return view
 }

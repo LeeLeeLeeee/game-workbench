@@ -94,19 +94,24 @@ function readSavedConfig(file: string, defaults: AppConfig): AppConfig {
     }
   } else if (last !== undefined) invalid.push('last')
   if (isRecord(agents)) {
-    const { defaultAgent, autoContinue, notify, claudeAccount, codexAccount } = agents
+    const { defaultAgent, autoContinue, notify, claudeAccount, codexAccount, agyAccount } = agents
     if (autoContinue !== undefined && typeof autoContinue !== 'boolean') invalid.push('agents.autoContinue')
     if (notify !== undefined && typeof notify !== 'boolean') invalid.push('agents.notify')
-    if (defaultAgent !== undefined && defaultAgent !== 'claude' && defaultAgent !== 'codex') invalid.push('agents.defaultAgent')
+    const knownAgent = AGENT_IDS.find((id) => id === defaultAgent)
+    if (defaultAgent !== undefined && knownAgent === undefined) invalid.push('agents.defaultAgent')
     repaired.agents = {
       ...agents,
-      defaultAgent: defaultAgent === 'codex' ? 'codex' : DEFAULT_AGENT_SETTINGS.defaultAgent,
+      defaultAgent: knownAgent ?? DEFAULT_AGENT_SETTINGS.defaultAgent,
       autoContinue: typeof autoContinue === 'boolean' ? autoContinue : DEFAULT_AGENT_SETTINGS.autoContinue,
       notify: typeof notify === 'boolean' ? notify : DEFAULT_AGENT_SETTINGS.notify,
       claudePath: nullableText('agents.claudePath', agents.claudePath, null),
       codexPath: nullableText('agents.codexPath', agents.codexPath, null),
+      agyPath: nullableText('agents.agyPath', agents.agyPath, null),
       ...(claudeAccount === undefined ? {} : { claudeAccount: nullableText('agents.claudeAccount', claudeAccount, null) }),
       ...(codexAccount === undefined ? {} : { codexAccount: nullableText('agents.codexAccount', codexAccount, null) }),
+      ...(agyAccount === undefined ? {} : { agyAccount: nullableText('agents.agyAccount', agyAccount, null) }),
+      agyModel: nullableText('agents.agyModel', agents.agyModel, null),
+      agyEffort: nullableText('agents.agyEffort', agents.agyEffort, null),
       claudeModel: nullableText('agents.claudeModel', agents.claudeModel, null),
       codexModel: nullableText('agents.codexModel', agents.codexModel, null),
       claudeEffort: nullableText('agents.claudeEffort', agents.claudeEffort, null),
@@ -164,7 +169,7 @@ const savedModel = (value: unknown): string | null => (typeof value === 'string'
 /** App-wide agent runner settings; missing fields (an older config.json) take the defaults, a model not text none. */
 export function agentSettings(): AgentSettings {
   const settings = { ...DEFAULT_AGENT_SETTINGS, ...loadConfig().agents }
-  return { ...settings, claudeModel: savedModel(settings.claudeModel), codexModel: savedModel(settings.codexModel) }
+  return { ...settings, claudeModel: savedModel(settings.claudeModel), codexModel: savedModel(settings.codexModel), agyModel: savedModel(settings.agyModel) }
 }
 
 /**
@@ -183,14 +188,18 @@ export function setAgentSettings(settings: AgentSettings): void {
     defaultAgent: AGENT_IDS.includes(settings.defaultAgent) ? settings.defaultAgent : DEFAULT_AGENT_SETTINGS.defaultAgent,
     claudePath: settings.claudePath?.trim() || null,
     codexPath: settings.codexPath?.trim() || null,
+    agyPath: settings.agyPath?.trim() || null,
     claudeAccount: settings.claudeAccount || null,
     codexAccount: settings.codexAccount || null,
+    agyAccount: settings.agyAccount || null,
     autoContinue: settings.autoContinue !== false,
     notify: settings.notify !== false,
     claudeModel: model(settings.claudeModel, before.claudeModel),
     claudeEffort: readEffort('claude', settings.claudeEffort),
     codexModel: model(settings.codexModel, before.codexModel),
-    codexEffort: readEffort('codex', settings.codexEffort)
+    codexEffort: readEffort('codex', settings.codexEffort),
+    agyModel: model(settings.agyModel, before.agyModel),
+    agyEffort: readEffort('agy', settings.agyEffort)
   }
   saveConfig({ ...current, agents })
 }

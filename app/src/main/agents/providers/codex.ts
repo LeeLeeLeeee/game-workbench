@@ -4,9 +4,9 @@ import { AGENT_EFFORTS, AGENT_LABELS } from '../../../shared/agents'
 import { createLineReader } from '../activity'
 import { codexCommand, codexRunArgs } from '../launch'
 import { listCodexModels } from '../models'
-import type { AgentProvider } from './types'
+import type { ReviewProvider } from './types'
 
-export const codexProvider: AgentProvider = {
+export const codexProvider: ReviewProvider = {
   id: 'codex',
   label: AGENT_LABELS.codex,
   program: 'codex',

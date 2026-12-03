@@ -4,7 +4,9 @@
 export interface AgentLaunch {
   /** Working directory: the workbench repository (tools/ and the RUNBOOKs live there). */
   cwd: string
-  /** The instruction both agents get. */
+  /** Game root readable by an agent with scoped reads. */
+  gameDir?: string
+  /** The instruction the agent gets. */
   prompt: string
   /** Extra folders given with --add-dir (game folders can be outside the repository). */
   dirs: string[]
@@ -16,7 +18,7 @@ export interface AgentLaunch {
   mcp?: McpLaunch
 }
 
-/** A stdio MCP server for one run: both agents get it, and a headless Claude Code may call `tools` only. */
+/** A stdio MCP server for one run. Headless Claude Code and agy may call `tools` only. */
 export interface McpLaunch { name: string; command: string; args: string[]; env: Record<string, string>; tools: string[] }
 
 /**
@@ -46,13 +48,13 @@ export const MAKE_COMMANDS = through([...MAKE_TOOLS, 'tools/make/gen.sh'])
 export const ANIMATE_COMMANDS = through(['tools/animate/clip.py', 'tools/make/aseprite_io.py', 'tools/make/gen.sh'])
 export const GYM_COMMANDS = through(['tools/gym/gym.py'])
 
-/** Told to the headless Claude Code only: the copied commands and the prompt stay the RUNBOOK's. */
-const CLAUDE_HEADLESS = 'Workbench 앱이 비대화형으로 실행한 세션입니다. 질문할 사람이 없으니 막히면 이유를 남기고 끝냅니다. ' +
+/** The additional RUNBOOK instructions for scoped headless launches. */
+export const SCOPED_HEADLESS_PROMPT = 'Workbench 앱이 비대화형으로 실행한 세션입니다. 질문할 사람이 없으니 막히면 이유를 남기고 끝냅니다. ' +
   `셸 명령은 RUNBOOK의 도구 명령 앞에 \`${AGENT_RUN}\`를 붙여서만 실행할 수 있습니다(예: \`${AGENT_RUN} python3 tools/make/status.py prepare "<폴더>"\`, ` +
   `\`${AGENT_RUN} tools/make/gen.sh "<폴더>" design-v1\`). 대상 폴더는 첫 인수(하위 명령이 있으면 그 다음)에 둡니다. ` +
   '환경 변수 접두어·cd·파이프·다른 명령은 거절됩니다. 거절되면 우회하지 말고 무엇이 막혔는지 알리고 끝냅니다.'
 
-/** The app's folders for tools/agent/run; given to both agents' environment. */
+/** The app's folders for tools/agent/run; given to the agent's environment. */
 export const agentScopeEnv = (l: AgentLaunch): Record<string, string> => ({ WB_AGENT_SCOPE: JSON.stringify({ dirs: l.edit }) })
 
 /** `*`, `[`, `]` are escaped in Edit rules (checked with Claude Code 2.1.325); `?`, `\\` and control characters cannot be. */
@@ -74,7 +76,7 @@ export function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\"'\"'")}'`
 }
 
-const command = (program: string, args: readonly string[]): string => [program, ...args].map(shellQuote).join(' ')
+export const command = (program: string, args: readonly string[]): string => [program, ...args].map(shellQuote).join(' ')
 
 /**
  * 설정's model and thinking depth of one agent; null = the program's own default (no argument). Every argument list and
@@ -93,7 +95,7 @@ const codexChoice = (c: ModelChoice): string[] => [...(c.model ? ['-m', c.model]
 export function choiceText({ model, effort }: ModelChoice): string {
   return [model && `모델 ${model}`, effort && `생각하는 깊이 ${effort}`].filter(Boolean).join(' · ')
 }
-const addDirs = (dirs: readonly string[]): string[] => dirs.flatMap((dir) => ['--add-dir', dir])
+export const addDirs = (dirs: readonly string[]): string[] => dirs.flatMap((dir) => ['--add-dir', dir])
 
 /** `codex exec` with the workspace-write sandbox in the repository and write access to the target folders. */
 export const codexArgs = (l: AgentLaunch, c: ModelChoice): string[] => ['exec', ...codexChoice(c), ...codexMcp(l), '-s', 'workspace-write', '-C', l.cwd, ...addDirs(l.dirs), l.prompt]
@@ -115,7 +117,7 @@ export const claudeRunArgs = (l: AgentLaunch, c: ModelChoice): string[] => [
   ...claudeChoice(c),
   ...claudeMcp(l),
   '--permission-mode', 'dontAsk',
-  '--append-system-prompt', CLAUDE_HEADLESS,
+  '--append-system-prompt', SCOPED_HEADLESS_PROMPT,
   '--allowedTools', ...claudeRules(l),
   ...addDirs(l.dirs)
 ]

@@ -74,7 +74,7 @@ function viewOf(status: StatusFile, decisions: number, extra: Partial<MakerView>
   const all = load('decisions.json', parseDecisions)
   const job = mergeJob(load('requests/manifest.json', parseManifest), { ...status, updatedAt: NOW }, { ...all, decisions: all.decisions.slice(0, decisions) }, NOW)
   return { char: 'goblin_sword', dir: 'art/make/goblin_sword', spec: spec.value, skeleton: null, locked: true, stale: false, sendProblems: [], command: '',
-    runCommands: { claude: '', codex: '' }, fileProblem: null, previews: {}, diagnoses: {}, touchReview: null, job, ...extra }
+    runCommands: { claude: '', codex: '', agy: '' }, fileProblem: null, previews: {}, diagnoses: {}, touchReview: null, job, ...extra }
 }
 function render(layout: 'page' | 'decision' = 'page', run?: Parameters<typeof Progress>[0]['run']): void {
   for (let n = 0; n < 10; n++) {

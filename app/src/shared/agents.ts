@@ -1,13 +1,16 @@
 import type { MakeJob } from './maker/job'
 import type { AgentLiveness } from './maker/stages'
 
-// Agent runner (2026-11-14): the app can start the user's installed `claude` or `codex` CLI for one target and show
-// what it is doing. Saving a request still never starts one; the user presses 실행 or copies the manual command.
+// The app can start a supported CLI for one target and show what it is doing. The user presses 실행 or copies the
+// terminal command to start a run by hand.
 
-export type AgentId = 'claude' | 'codex'
+export const REVIEW_AGENTS = ['claude', 'codex'] as const
+export type ReviewAgentId = typeof REVIEW_AGENTS[number]
 
-export const AGENT_IDS: readonly AgentId[] = ['claude', 'codex']
-export const AGENT_LABELS: Record<AgentId, string> = { claude: 'Claude Code', codex: 'Codex' }
+export const AGENT_IDS = [...REVIEW_AGENTS, 'agy'] as const
+export type AgentId = typeof AGENT_IDS[number]
+export type AgentCommands = Record<AgentId, string>
+export const AGENT_LABELS: Record<AgentId, string> = { claude: 'Claude Code', codex: 'Codex', agy: 'agy' }
 
 /** One thing an agent works on. At most one run per target at a time; different targets run side by side. */
 export type AgentTarget =
@@ -73,6 +76,7 @@ export interface AgentSettings {
   /** Empty → found automatically (PATH, login shell PATH, usual install folders). */
   claudePath: string | null
   codexPath: string | null
+  agyPath?: string | null
   /** 확정하면 자동으로 이어서 실행: a decision or a saved request that is the agent's turn starts the default agent. */
   autoContinue: boolean
   /** An OS notification when a run ends with something to decide while the app is in the background. */
@@ -83,14 +87,17 @@ export interface AgentSettings {
    */
   claudeAccount?: string | null
   codexAccount?: string | null
+  agyAccount?: string | null
   claudeModel?: string | null
   claudeEffort?: string | null
   codexModel?: string | null
   codexEffort?: string | null
+  agyModel?: string | null
+  agyEffort?: string | null
 }
 
 export const DEFAULT_AGENT_SETTINGS: AgentSettings = { defaultAgent: 'claude', claudePath: null, codexPath: null, autoContinue: true, notify: true,
-  claudeModel: null, claudeEffort: null, codexModel: null, codexEffort: null }
+  agyPath: null, claudeModel: null, claudeEffort: null, codexModel: null, codexEffort: null, agyModel: null, agyEffort: null }
 
 /**
  * The thinking depths each CLI takes. Claude Code 2.1.325 `--effort <level>` lists these; Codex 0.168 takes any value
@@ -98,7 +105,8 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = { defaultAgent: 'claude', c
  */
 export const AGENT_EFFORTS: Record<AgentId, readonly string[]> = {
   claude: ['low', 'medium', 'high', 'xhigh', 'max'],
-  codex: ['low', 'medium', 'high', 'xhigh', 'max']
+  codex: ['low', 'medium', 'high', 'xhigh', 'max'],
+  agy: ['low', 'medium', 'high', 'xhigh', 'max']
 }
 
 /** A typed model name as one CLI argument: trimmed, empty = the program's default (null), or why it cannot be used. */
@@ -117,17 +125,14 @@ export const readEffort = (agent: AgentId, value: unknown): string | null =>
   typeof value === 'string' && AGENT_EFFORTS[agent].includes(value) ? value : null
 
 /** The settings keep one field per agent (older config.json files have them so). */
-const PATH_FIELD: Record<AgentId, (s: AgentSettings) => string | null> = { claude: (s) => s.claudePath, codex: (s) => s.codexPath }
-const MODEL_FIELD: Record<AgentId, (s: AgentSettings) => string | null | undefined> = { claude: (s) => s.claudeModel, codex: (s) => s.codexModel }
-const EFFORT_FIELD: Record<AgentId, (s: AgentSettings) => string | null | undefined> = { claude: (s) => s.claudeEffort, codex: (s) => s.codexEffort }
 
 /** 설정's executable path of one agent (null: look it up). */
-export const agentPathOf = (settings: AgentSettings, agent: AgentId): string | null => PATH_FIELD[agent](settings)
+export const agentPathOf = (settings: AgentSettings, agent: AgentId): string | null => settings[`${agent}Path`] ?? null
 
 /** 설정's model and thinking depth of one agent for its commands; a hand-edited bad one is left out (null = default). */
 export function modelChoiceOf(settings: AgentSettings, agent: AgentId): { model: string | null; effort: string | null } {
-  const read = readModel(MODEL_FIELD[agent](settings))
-  return { model: 'model' in read ? read.model : null, effort: readEffort(agent, EFFORT_FIELD[agent](settings)) }
+  const read = readModel(settings[`${agent}Model`])
+  return { model: 'model' in read ? read.model : null, effort: readEffort(agent, settings[`${agent}Effort`]) }
 }
 
 export interface AgentLocation { path: string | null; problem: string | null }

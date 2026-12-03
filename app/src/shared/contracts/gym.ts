@@ -1,3 +1,4 @@
+import type { AgentCommands } from '../agents'
 import type { AgentStatus, AttemptInput, AttemptResult, AttemptState, ExperimentFile, ExperimentKind, ExperimentState, FileRef, StagingConditions } from '../experiments'
 import type { GymPlayConnection } from '../gymPlayConnection'
 import type { LabEntry } from '../lab'
@@ -400,7 +401,7 @@ export interface AttemptView {
    */
   mergeBase?: PlayBundle | null
   dir: string
-  commands: { codex: string; claude: string; prompt: string }
+  commands: AgentCommands & { prompt: string }
 }
 
 export type GymEnableResult =

@@ -233,7 +233,7 @@ function requestMd(game: string, repo: string, experiment: ExperimentFile, input
 function attemptLaunch(repo: string, game: string, experiment: ExperimentFile, dir: string): AgentLaunch {
   const prompt = `${dir}/request.md를 읽고 tools/gym/RUNBOOK.md에 따라 이 Gym 실험 시도를 진행하세요. 결과를 저장한 뒤 사용자 검토에서 멈추세요.`
   const write = experiment.kind === 'staging' ? dir : game
-  return { cwd: repo, prompt, dirs: [write], edit: [write], bash: GYM_COMMANDS }
+  return { cwd: repo, gameDir: game, prompt, dirs: [write], edit: [write], bash: GYM_COMMANDS }
 }
 
 function commands(repo: string, game: string, experiment: ExperimentFile, dir: string, prompt: string): AttemptView['commands'] {

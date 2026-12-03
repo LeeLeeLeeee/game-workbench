@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentTargetKey, type AgentId, type AgentTarget } from '../../src/shared/agents'
 import { agentScopeEnv, ANIMATE_COMMANDS, claudeRules, claudeRunArgs, codexRunArgs, GYM_COMMANDS, MAKE_COMMANDS, type AgentLaunch, PROGRAM_DEFAULT } from '../../src/main/agents/launch'
+import { agyProvider, agyPermissionsMatch } from '../../src/main/agents/providers/agy'
 import { makeLaunch } from '../../src/main/maker/commands'
 import { createAgentRunner, type AgentRunner } from '../../src/main/agents/runner'
 
@@ -44,7 +45,7 @@ describe('independent argument and permission audit', () => {
       expect(args).toContain(value)
       expect(existsSync(join(root, 'injection-marker'))).toBe(false)
     }
-    const launch = makeLaunch(repo, join(root, value))
+    const launch = makeLaunch(repo, join(root, value), root)
     expect(launch.prompt).toContain(JSON.stringify(join(root, value)))
   })
 
@@ -63,7 +64,7 @@ describe('independent argument and permission audit', () => {
   it('escapes glob metacharacters in a literal target folder', () => {
     const dir = join(root, 'game*', 'asset[1]')
     const escaped = dir.replace(/([*?\[\]\\])/g, '\\$1')
-    expect(claudeRules(makeLaunch(repo, dir))).toContain(`Edit(/${escaped}/**)`)
+    expect(claudeRules(makeLaunch(repo, dir, root))).toContain(`Edit(/${escaped}/**)`)
   })
 
   it.each([
@@ -87,13 +88,80 @@ describe('independent argument and permission audit', () => {
     // tools/agent/run, which refuses a target outside this run's folders (WB_AGENT_SCOPE from the launch).
     expect(MAKE_COMMANDS.some((pattern) => wildcardMatch(pattern, command))).toBe(false)
     expect(MAKE_COMMANDS.some((pattern) => wildcardMatch(pattern, `tools/agent/run ${command}`))).toBe(true)
-    expect(makeLaunch(repo, selected).edit).not.toContain(outside)
+    expect(makeLaunch(repo, selected, root).edit).not.toContain(outside)
     const script = join(root, 'fake-claude.mjs')
     writeFileSync(script, `import { spawnSync } from 'node:child_process'; const r = spawnSync('tools/agent/run', ['python3', 'tools/make/status.py', 'heartbeat', ${JSON.stringify(outside)}], { stdio: 'inherit', timeout: 30_000, killSignal: 'SIGKILL' }); process.exit(r.status ?? 1)`)
     const target: AgentTarget = { kind: 'make', gameId: 'g', char: 'selected' }
-    runner.start({ target, agent: 'claude', executable: process.execPath, args: [script], cwd: repo, env: { ...process.env, ...agentScopeEnv(makeLaunch(repo, selected)) } })
+    runner.start({ target, agent: 'claude', executable: process.execPath, args: [script], cwd: repo, env: { ...process.env, ...agentScopeEnv(makeLaunch(repo, selected, root)) } })
     await vi.waitFor(() => expect(runner.get(agentTargetKey(target))?.state).toBe('failed'))
     // The fake executes a command matching the generated Bash glob; it does not emulate Claude itself.
     expect(JSON.parse(readFileSync(stateFile, 'utf8')).updatedAt).toBe('untouched')
+  })
+})
+
+describe('agy permission preflight', () => {
+  const executable = join(__dirname, 'fixtures', 'agents', 'fake-agent.mjs')
+  const choice = { model: 'gemini-test', effort: 'high' }
+
+  function context(extraRule?: string) {
+    chmodSync(executable, 0o755)
+    const report = join(root, 'preflight.json')
+    const env = { ...process.env, FAKE_AGY_PREFLIGHT: report, FAKE_AGY_EXTRA_RULE: extraRule }
+    const recorded = (): { args: string[]; cwd: string; settings: unknown } => JSON.parse(readFileSync(report, 'utf8'))
+    return { executable, env, recorded }
+  }
+
+  it.each([
+    ['make', MAKE_COMMANDS], ['animation', ANIMATE_COMMANDS], ['experiment', GYM_COMMANDS]
+  ] as const)('reuses exactly the checked rules and appends the temporary MCP workspace for %s when needed', async (kind, bash) => {
+    const gameDir = join(root, '게임 copy')
+    const dir = join(gameDir, 'asset')
+    const mcp = kind === 'animation' ? { name: 'partrig', command: '/bin/python3', args: ['mcp.py'],
+      env: { RIG: dir }, tools: ['anim_read', 'anim_render'] } : undefined
+    const launch: AgentLaunch = { cwd: repo, gameDir, prompt: 'work', dirs: [dir], edit: [dir], bash, mcp }
+    const run = context()
+    const prepared = await agyProvider.prepareRun(launch, choice, run)
+    const recorded = run.recorded()
+    const file = recorded.args[recorded.args.indexOf('--settings') + 1]
+    try {
+      expect(recorded.cwd).toBe(repo)
+      expect(recorded.settings).toEqual({
+        agentMode: '', toolPermission: 'request-review', allowNonWorkspaceAccess: false,
+        permissions: { allow: [
+          `write_file(${dir})`, `read_file(${gameDir})`,
+          ...bash.map((rule) => `command(${rule.slice(0, -2)})`),
+          ...(mcp?.tools.map((tool) => `mcp(partrig/${tool})`) ?? [])
+        ] }
+      })
+      expect(prepared.args.slice(2, 2 + recorded.args.length - 2)).toEqual(recorded.args.slice(2))
+      expect(prepared.args).not.toContain('--sandbox')
+      expect(prepared.args).toEqual(expect.arrayContaining(['--model', 'gemini-test', '--effort', 'high', '--disable-slash-commands', '--output-format', 'stream-json']))
+      const added = prepared.args.flatMap((arg, index) => arg === '--add-dir' ? [prepared.args[index + 1]] : [])
+      expect(added[0]).toBe(dir)
+      expect(added).toHaveLength(mcp ? 2 : 1)
+      if (mcp) {
+        expect(JSON.parse(readFileSync(join(added[1], '.agents', 'mcp_config.json'), 'utf8'))).toEqual({
+          mcpServers: { partrig: { command: mcp.command, args: mcp.args, env: mcp.env } }
+        })
+      }
+    } finally {
+      prepared.cleanup?.()
+    }
+    expect(existsSync(file)).toBe(false)
+  })
+
+  it('refuses additional project rules and removes the temporary settings', async () => {
+    const run = context('command(ls)')
+    const launch = makeLaunch(repo, join(root, 'asset'), root)
+    await expect(agyProvider.prepareRun(launch, PROGRAM_DEFAULT, run)).rejects.toThrow('agy의 현재 권한이 앱이 지정한 권한과 달라')
+    const { args } = run.recorded()
+    expect(existsSync(args[args.indexOf('--settings') + 1])).toBe(false)
+    expect(agyPermissionsMatch('', ['read_file(/game)'])).toBe(false)
+  })
+
+  it('refuses to encode a path that could change the rule', () => {
+    const launch = makeLaunch(repo, join(root, 'asset*'), root)
+    expect(agyProvider.runProblem(launch)).toContain('정확히 지정할 수 없는')
+    expect(agyProvider.buildManualCommand(launch, PROGRAM_DEFAULT)).toBe('')
   })
 })

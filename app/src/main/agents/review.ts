@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { agentPathOf, type AgentId } from '../../shared/agents'
+import { agentPathOf, type ReviewAgentId } from '../../shared/agents'
 import { agentSettings } from '../config'
 import { runAccountEnv } from './accounts'
 import { agentEnv, findAgent } from './executable'
@@ -9,7 +9,7 @@ import { providerOf } from './providers'
  * One review the bridge was asked for (2026-11-24): a Codex run's commands have no network (workspace-write sandbox),
  * so tools/make/model_review.py leaves the review to the app. `pictures` are files in `dir`, checked by the bridge.
  */
-export interface ReviewJob { by: AgentId; model: string; effort: string | null; prompt: string; schema: unknown; dir: string; pictures: string[]; picturesOnly?: boolean }
+export interface ReviewJob { by: ReviewAgentId; model: string; effort: string | null; prompt: string; schema: unknown; dir: string; pictures: string[]; picturesOnly?: boolean }
 export interface ReviewOutput { text: string; log: string; returncode: number | null }
 export type Reviewer = (job: ReviewJob) => Promise<ReviewOutput>
 

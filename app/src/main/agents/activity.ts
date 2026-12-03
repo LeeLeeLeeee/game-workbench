@@ -1,6 +1,4 @@
-// Turns the line-delimited JSON of `claude -p --output-format stream-json --verbose` and `codex exec --json` into
-// short Korean activity lines. Formats were checked against Claude Code 2.1.325 and codex-cli 0.168.0; lines that are
-// not JSON and events this reader does not know are ignored.
+// Turns Claude Code, Codex and agy JSON streams into short Korean activity lines.
 
 export interface LineEvent {
   /** One readable line for the screen. */
@@ -13,6 +11,8 @@ export interface LineEvent {
   blockCandidate?: string
   /** An error the agent reported; used as the failure reason when nothing better ends the run. */
   error?: string
+  /** An invalid stream that requires terminating the agent. */
+  fatal?: string
   /** The agent's own end of the session. */
   end?: { ok: boolean; message: string | null; blocked?: true }
 }
@@ -117,14 +117,60 @@ function blockedEnding(value: string): LineEvent | undefined {
   return undefined
 }
 
-/** The two stream formats; a provider picks its own (agents/providers). */
-export type StreamFormat = 'claude' | 'codex'
+export const AGY_PERMISSION_MODE = 'request-review'
+
+/** A provider picks its own format (agents/providers). */
+export type StreamFormat = 'claude' | 'codex' | 'agy'
+
+function agyStep(step: Json): LineEvent[] {
+  if (step.step_type !== 'tool' || !isObject(step.tool_info)) return []
+  const tool = text(step.tool_name) || '도구'
+  const info = step.tool_info
+  const params = isObject(info.parameters) ? info.parameters : {}
+  const cmd = text(params.CommandLine)
+  const mcp = [text(params.ServerName), text(params.ToolName)].filter(Boolean).join('/')
+  if (step.state === 'ACTIVE') return [{ activity: cmd ? `명령 실행: ${oneLine(cmd)}` : `도구 사용: ${mcp || tool}` }]
+  if (step.state === 'DONE' && cmd) {
+    const output = text(info.output)
+    const failure = toolBlock(output, cmd)
+    if (failure) return [toolWarning(failure, failure)]
+    const exit = /^Command exited with code (\d+)\./m.exec(output)?.[1]
+    if (exit && exit !== '0') return [{ activity: `명령 실패(${exit}): ${oneLine(cmd)}` }]
+  }
+  if (step.state !== 'ERROR') return []
+  const error = isObject(info.error) ? text(info.error.message) : ''
+  return [toolWarning(oneLine(error) || `${mcp || tool} 호출 실패`)]
+}
+
+function agyResult(result: Json): LineEvent[] {
+  const raw = result.denied_actions
+  if (raw != null && !Array.isArray(raw)) {
+    const message = 'agy 결과에서 권한 거절 목록을 읽지 못했습니다.'
+    return [{ activity: message, end: { ok: false, message } }]
+  }
+  if (Array.isArray(raw) && raw.length > 0) {
+    const denied = [...new Set(raw.map((item: unknown) => {
+      if (!isObject(item)) return '알 수 없는 동작'
+      return oneLine(text(item.action) || text(item.display_name)) || '알 수 없는 동작'
+    }))]
+    const actions = denied.slice(0, 3).join(' · ') + (denied.length > 3 ? ' …' : '')
+    const message = `agy가 허용되지 않은 일(${actions})을 하려다 멈췄습니다.`
+    return [...denied.map((action) => ({ denied: action })), { ...toolWarning(message), end: { ok: false, message } }]
+  }
+  const response = text(result.response)
+  const ok = result.status === 'SUCCESS'
+  const blocked = ok ? blockedEnding(response) : undefined
+  if (blocked) return [blocked]
+  const message = plainText(response).trim() || (ok ? null : 'agy 실행이 실패했습니다.')
+  return [{ activity: `${ok ? '끝' : '실패'}: ${message ? oneLine(message) : '완료'}`, end: { ok, message } }]
+}
 
 /** One reader per run: Claude refusals refer back to the tool call by id. */
 export function createLineReader(format: StreamFormat): (line: string) => LineEvent[] {
   const tools = new Map<string, string>()
   const denied = new Set<string>()
   let lastMessage: string | null = null
+  let agyState: 'starting' | 'running' | 'ended' = 'starting'
 
   const deny = (id: string, description: string): LineEvent[] => {
     if (denied.has(id)) return []
@@ -218,6 +264,23 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
     return []
   }
 
+  const agy = (e: Json): LineEvent[] => {
+    if (agyState === 'ended' || typeof e.event !== 'string') return []
+    if (agyState === 'starting') {
+      const init = e.event === 'init' && isObject(e.init) ? e.init : null
+      if (init?.permission_mode !== AGY_PERMISSION_MODE) {
+        agyState = 'ended'
+        return [{ fatal: 'agy 실행의 권한 모드가 request-review인지 확인할 수 없어 멈췄습니다.' }]
+      }
+      agyState = 'running'
+      return [{ activity: `시작했습니다${text(init.model) ? ` · ${text(init.model)}` : ''}` }]
+    }
+    if (e.event === 'step_update' && isObject(e.step_update)) return agyStep(e.step_update)
+    if (e.event !== 'result' || !isObject(e.result)) return []
+    agyState = 'ended'
+    return agyResult(e.result)
+  }
+
   return (line) => {
     let event: unknown
     try {
@@ -226,6 +289,6 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
       return []
     }
     if (!isObject(event)) return []
-    return { claude, codex }[format](event)
+    return { claude, codex, agy }[format](event)
   }
 }

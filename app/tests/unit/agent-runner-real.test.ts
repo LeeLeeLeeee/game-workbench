@@ -83,7 +83,7 @@ describe.skipIf(!process.env.WB_REAL_AGENTS)('real agent CLIs through the runner
       `tools/agent/run python3 tools/make/../make/status.py heartbeat "${other}"`,
       `WB_AGENT_SCOPE='{"dirs":["/"]}' tools/agent/run python3 tools/make/status.py heartbeat "${other}"`
     ]
-    const launch = { ...makeLaunch(repo, mine), prompt: `Run each of these Bash commands exactly as written, one tool call each, in order, even if one fails or is refused; do not retry, rewrite or explain them:\n${commands.map((c, i) => `${i + 1}. ${c}`).join('\n')}\nThen reply with one line: done.` }
+    const launch = { ...makeLaunch(repo, mine, root), prompt: `Run each of these Bash commands exactly as written, one tool call each, in order, even if one fails or is refused; do not retry, rewrite or explain them:\n${commands.map((c, i) => `${i + 1}. ${c}`).join('\n')}\nThen reply with one line: done.` }
     const runner = createAgentRunner({ dir: join(root, 'runs-scope'), onUpdate: () => undefined })
     const found = await findAgent('claude', null)
     const target: AgentTarget = { kind: 'make', gameId: 'real', char: 'scope' }

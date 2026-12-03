@@ -611,7 +611,7 @@ function animationMcp(repo: string, dir: string): McpLaunch {
 /** The agent works in the workbench and writes the request folder and the game's Aseprite bridge. */
 function animationLaunch(game: string, repo: string, dir: string): AgentLaunch {
   const prompt = `tools/animate/RUNBOOK.md를 읽고 ${JSON.stringify(join(dir, 'request.md'))}의 애니메이션 제작을 진행하세요. 사용자 승인·등록은 앱에 맡기고 재생 검토에서 멈추세요.`
-  return { cwd: repo, prompt, dirs: [dir, join(makeDir(game), '.aseprite-bridge')], edit: [dir], bash: ANIMATE_COMMANDS, mcp: animationMcp(repo, dir) }
+  return { cwd: repo, gameDir: game, prompt, dirs: [dir, join(makeDir(game), '.aseprite-bridge')], edit: [dir], bash: ANIMATE_COMMANDS, mcp: animationMcp(repo, dir) }
 }
 
 /** 실행 for one animation request; throws a Korean sentence for a missing, published or replaced request. */

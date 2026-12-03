@@ -3,9 +3,9 @@ import { isRecord } from '../../workbench'
 import { createLineReader } from '../activity'
 import { claudeCommand, claudeRuleProblem, claudeRunArgs } from '../launch'
 import { listClaudeModels } from '../models'
-import type { AgentProvider } from './types'
+import type { ReviewProvider } from './types'
 
-export const claudeProvider: AgentProvider = {
+export const claudeProvider: ReviewProvider = {
   id: 'claude',
   label: AGENT_LABELS.claude,
   program: 'claude',

@@ -151,6 +151,6 @@ describe('5. the asset header', () => {
     const view = m.usecases.getMake(m.store.createMakeStore(game), 'potion', new Date().toISOString())
     if (view === null) throw new Error('missing fixture')
     const screen = screenOf('item')
-    expect(`${screen.label} · ${screen.summary({ ...view, runCommands: { claude: '', codex: '' } } as MakerView & { spec: Extract<MakerView['spec'], { kind: 'item' }> })}`).toBe('아이템 · 24px')
+    expect(`${screen.label} · ${screen.summary({ ...view, runCommands: { claude: '', codex: '', agy: '' } } as MakerView & { spec: Extract<MakerView['spec'], { kind: 'item' }> })}`).toBe('아이템 · 24px')
   })
 })

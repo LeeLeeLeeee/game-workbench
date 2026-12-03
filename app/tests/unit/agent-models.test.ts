@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentModelList } from '../../src/shared/agents'
-import { CLAUDE_FALLBACK, listClaudeModels, listCodexModels, NO_MODEL_LISTS, parseClaudeAliases, parseCodexModels, readModelLists, refreshModelLists } from '../../src/main/agents/models'
+import { CLAUDE_FALLBACK, listAgyModels, listClaudeModels, listCodexModels, NO_MODEL_LISTS, parseClaudeAliases, parseCodexModels, readModelLists, refreshModelLists } from '../../src/main/agents/models'
 
 // The login shell is not asked in tests.
 vi.mock('../../src/main/agents/executable', () => ({ agentEnv: async () => ({ ...process.env }) }))
@@ -85,6 +85,16 @@ describe('one agent\'s list', () => {
     expect(listed.models.map((m) => m.value)).toEqual(['gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-plain'])
   })
 
+  it('reads the agy TSV catalog in order and reports unreadable output', async () => {
+    const agy = program('agy', 'gemini-4\tGemini 4\ninvalid row\ngemini-4\tduplicate\nclaude-test\tClaude Test')
+    expect(await listAgyModels({ path: agy, problem: null })).toEqual({ models: [
+      { value: 'gemini-4', label: 'Gemini 4 (gemini-4)' },
+      { value: 'claude-test', label: 'Claude Test (claude-test)' }
+    ], problem: null })
+    const garbled = program('agy2', 'not TSV')
+    expect(await listAgyModels({ path: garbled, problem: null })).toEqual({ models: [], problem: 'agy에서 모델 목록을 읽지 못했습니다.' })
+  })
+
   it('Claude Code: opus and sonnet with why, when the help names no alias or it cannot run', async () => {
     const quiet = program('claude', 'Options:\n  --model <model>  Model for the current session.')
     const fallback = CLAUDE_FALLBACK.map((value) => ({ value, label: value }))
@@ -112,7 +122,8 @@ describe('the kept lists', () => {
     expect(readModelLists(file)).toBeNull()
     const lists: Record<string, AgentModelList> = {
       claude: { models: [{ value: 'opus', label: 'opus' }], problem: null },
-      codex: { models: [], problem: 'Codex 목록을 불러오지 못했습니다: x' }
+      codex: { models: [], problem: 'Codex 목록을 불러오지 못했습니다: x' },
+      agy: { models: [], problem: null }
     }
     const view = await refreshModelLists(file, async (agent) => lists[agent])
     expect(view).toEqual({ fetchedAt: expect.any(String), lists })
