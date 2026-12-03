@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isAssetFps } from '../../shared/assetsStatus'
 import type { AutoRun } from '../../shared/agents'
-import { DIRECTION_LABELS, characterMotionSummary, directionPicture, directionReference, isBasePicture, missingMotionDirectionsNotice, type AnimationView } from '../../shared/animation'
+import { DIRECTION_LABELS, animationMotionTitle, characterMotionSummary, directionPicture, directionReference, isBasePicture, missingMotionDirectionsNotice, type AnimationView } from '../../shared/animation'
 import type { MakerAttachment } from '../../shared/contracts/maker'
 import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterListView, CharacterView, MotionView, WeaponItem } from '../../shared/types'
@@ -251,6 +251,14 @@ function jobState(job: AnimationView): string {
     : job.state === 'edited' && !job.stale ? '고친 뒤 검사 전' : '멈춤'
   const more = job.superseded ? '이전 요청' : job.stale ? '옛 그림 기준' : job.state === 'review' && job.facts.verdict === 'draft' ? '초안' : job.state === 'failed' ? '실패' : job.state === 'requested' && !job.running ? '실행 전' : ''
   return more ? `${word} · ${more}` : word
+}
+
+function directionJobState(job: AnimationView): string {
+  if (job.running) return '만드는 중'
+  if (job.stale || job.state === 'failed' || job.state === 'working') return '요청 멈춤'
+  if (job.state === 'review') return '확인 대기'
+  if (job.state === 'edited') return '다시 검사 대기'
+  return '실행 대기'
 }
 
 const SHEET_HELP = [
@@ -594,12 +602,19 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       </button>
       if (!directionLayout || entry.of || entry.sheet.frameCount < 2) return row
       const present = directionLayout.drawn.filter(dir => dir === directionLayout.base || variants.get(entry.name)?.some(m => m.dir === dir))
-      const absent = directionLayout.drawn.filter(dir => !present.includes(dir))
-      const summary = `만든 방향 ${present.length}/${directionLayout.drawn.length}: ${present.map(dir => DIRECTION_LABELS[dir]).join(', ')}`
+      const summary = [`만든 방향 ${present.length}/${directionLayout.drawn.length}: ${present.map(dir => DIRECTION_LABELS[dir]).join(', ')}`]
+      const unrequested = directionLayout.drawn.filter(dir => {
+        if (present.includes(dir)) return false
+        const request = pending.find(job => !job.superseded && job.spec.of === entry.name && job.spec.direction === dir)
+        if (!request) return true
+        summary.push(`${DIRECTION_LABELS[dir]} ${directionJobState(request)}`)
+        return false
+      })
+      if (unrequested.length) summary.push(`${unrequested.map(dir => DIRECTION_LABELS[dir]).join(', ')} 없음`)
       return <div key={entry.name}>
         {row}
-        <p className="caption as-list-keys">{summary + (absent.length ? ` · ${absent.map(dir => DIRECTION_LABELS[dir]).join(', ')} 없음` : '')}</p>
-        {entry.sheet.frameCount <= 16 && absent.filter(dir => directionReference(motions, directionLayout, dir)).map(dir =>
+        <p className="caption as-list-keys">{summary.join(' · ')}</p>
+        {entry.sheet.frameCount <= 16 && unrequested.filter(dir => directionReference(motions, directionLayout, dir)).map(dir =>
           <Button key={dir} variant="text" onClick={() => openDirection(entry.name, dir)}>{DIRECTION_LABELS[dir]} 방향 요청</Button>)}
       </div>
     })}
@@ -630,7 +645,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   if (job) {
     return <ReviewListContext.Provider value={listColumn}>
       <AnimationJobView key={job.spec.id} gameId={gameId} asset={character.name} job={job}
-        decision={{ title: `${title} · ${job.spec.motion}${job.spec.targetFrames ? ` · ${job.spec.targetFrames.join(', ')}번만 고침` : ''}`, status: { word: jobState(job), rest: job.message }, error: animations.error || null, back, autoRun: created?.id === job.spec.id ? created.autoRun : undefined, rootLabel: '게임에 넣은 에셋' }}
+        decision={{ title: `${title} · ${animationMotionTitle(job.spec.motion, job.spec.of)}${job.spec.targetFrames ? ` · ${job.spec.targetFrames.join(', ')}번만 고침` : ''}`, status: { word: jobState(job), rest: job.message }, error: animations.error || null, back, autoRun: created?.id === job.spec.id ? created.autoRun : undefined, rootLabel: '게임에 넣은 에셋' }}
         onChanged={() => void animations.reload()}
         onPublished={(name) => { setJobId(null); setMotionName(name); setFrame(0); setPlaying(true); setCreated(undefined); onReload() }}
         onRetried={(id) => { setJobId(id); setCreated(undefined); void animations.reload() }}

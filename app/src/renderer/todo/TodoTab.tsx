@@ -113,7 +113,7 @@ function bundles(rows: readonly TodoItem[]): Bundle[] {
 }
 
 const animationRowTitle = (animation: NonNullable<TodoItem['animation']>): string =>
-  animation.targetFrames ? `${animation.motionName} · ${animation.targetFrames.join(', ')}번만 고침` : animation.motionName
+  animation.targetFrames ? `${animation.motionTitle} · ${animation.targetFrames.join(', ')}번만 고침` : animation.motionTitle
 
 const bundleOf = (items: readonly TodoItem[], item: TodoItem | null): string | null =>
   item === null ? null : bundles(items.filter((i) => i.group === item.group)).find((b) => b.items.includes(item))?.id ?? null

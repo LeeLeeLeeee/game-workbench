@@ -516,7 +516,10 @@ it('decides an old working request by the app-launched agent run before the 20-m
   const message = (r: AgentRunView | null) => listAnimations(game, asset, '/repo', () => r).find((x) => x.spec.id === j.spec.id)!.message
   expect(message(null)).toContain('20분 동안 갱신이 없습니다')
   expect(message(run('running'))).toBe('손질 중')
-  expect(message(run('stopped'))).toBe('앱에서 실행한 에이전트가 끝났지만 제작 상태가 작업 중으로 남았습니다. 작업 기록을 확인하고 다시 실행하세요.')
+  const stopped = '멈췄습니다. 「실행」을 누르면 이어서 만듭니다.'
+  expect(message(run('stopped'))).toBe(stopped)
+  expect(animationTodoItems('g', game, () => run('stopped'), () => null)[0]).toMatchObject({ group: 'stopped', task: stopped })
+  expect(message(run('failed'))).toBe('앱에서 실행한 에이전트가 끝났지만 제작 상태가 작업 중으로 남았습니다. 작업 기록을 확인하고 다시 실행하세요.')
 })
 
 it('uses PNG for new and retried requests while preserving readable legacy GIF history', () => {
@@ -703,12 +706,13 @@ it('takes the asset and motion name as the same animation: every other request f
   expect(sameMotionRequests(game, asset, walk.id)).toEqual([])
 })
 
-it('names a 할 일 line by the asset\'s shown name, the folder name when it has none (G-064)', () => {
-  make()
-  const titles = () => animationTodoItems('g', game, () => null, () => null).map((item) => item.title)
-  expect(titles()).toEqual(['기사 · attack'])
+it('names a 할 일 line using the shown asset name and the animation preset title', () => {
+  const created = createAnimation(game, asset, { ...base, motion: 'run' })
+  if (!created.ok) throw new Error(created.message)
+  const items = () => animationTodoItems('g', game, () => null, () => null)
+  expect(items()).toMatchObject([{ title: '기사 · 달리기 (run)', animation: { motionTitle: '달리기 (run)' } }])
   writeFileSync(join(registered(), 'asset.json'), JSON.stringify({ version: 1, motions: { base: { frameWidth: 4, frameHeight: 4, frameCount: 1 } } }))
-  expect(titles()).toEqual(['hero · attack'])
+  expect(items()[0].title).toBe('hero · 달리기 (run)')
 })
 
 it('does not register a review while the agent that made it still runs (T7 review P2-2)', () => {

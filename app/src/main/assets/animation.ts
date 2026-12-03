@@ -721,6 +721,8 @@ export function animationRunLaunch(game: string, asset: string, id: string, repo
   return animationLaunch(game, repo, dir)
 }
 
+export const ANIMATION_STOPPED_MESSAGE = '멈췄습니다. 「실행」을 누르면 이어서 만듭니다.'
+
 type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | 'message' | 'stale' | 'superseded' | 'sheet' | 'path' | 'reviewedSheetSha256' | 'durations' | 'checks' | 'review'> & { facts: Facts; hand?: MotionHand }
 
 /** One request's state from its own files; `source` reads the asset's current motion once per listing. */
@@ -745,7 +747,8 @@ function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView
         job.message = 'Aseprite 저장 또는 내보내기에 실패했습니다'
       }
       const agent = job.state === 'working' ? agentLiveness(run, typeof status.updatedAt === 'string' ? status.updatedAt : null) : null
-      if (agent === 'gone') job.message = '앱에서 실행한 에이전트가 끝났지만 제작 상태가 작업 중으로 남았습니다. 작업 기록을 확인하고 다시 실행하세요.'
+      if (agent === 'gone') job.message = run?.state === 'stopped' ? ANIMATION_STOPPED_MESSAGE
+        : '앱에서 실행한 에이전트가 끝났지만 제작 상태가 작업 중으로 남았습니다. 작업 기록을 확인하고 다시 실행하세요.'
       else if (agent === null && job.state === 'working' && (typeof status.updatedAt !== 'string' || Date.now() - Date.parse(status.updatedAt) > 20 * 60_000)) job.message = '20분 동안 갱신이 없습니다. 기존 에이전트가 실행 중인지 확인하세요.'
     }
   }
@@ -1002,7 +1005,7 @@ export function getAnimationReviewReference(game: string, asset: string, id: str
 
 /** 할 일's light line of one request: no pictures or commands; `motion` null when request.json cannot be read. */
 export interface AnimationTodoRow extends Pick<AnimationView, 'state' | 'stale' | 'message' | 'toolFailure' | 'scopeFailure'> {
-  id: string; motion: string | null; createdAt: string; reviewedAt?: string; superseded: boolean; targetFrames?: number[]
+  id: string; motion: string | null; of?: string; createdAt: string; reviewedAt?: string; superseded: boolean; targetFrames?: number[]
 }
 
 export function animationTodoRows(game: string, asset: string, runOf: (id: string) => AgentRunView | null): AnimationTodoRow[] {
@@ -1012,7 +1015,7 @@ export function animationTodoRows(game: string, asset: string, runOf: (id: strin
     const dir = join(folder, id)
     try {
       const s = ownedSpec(dir, asset, id)
-      const row = { id, motion: s.motion, createdAt: s.createdAt, stale: false, message: '', targetFrames: s.targetFrames }
+      const row = { id, motion: s.motion, of: s.of, createdAt: s.createdAt, stale: false, message: '', targetFrames: s.targetFrames }
       // Registered or replaced requests leave 할 일 without reading their pictures again.
       if (existsSync(join(dir, 'published.json'))) return { ...row, state: 'published', superseded: false }
       if (existsSync(join(dir, 'superseded.json'))) return { ...row, state: 'requested', superseded: true }

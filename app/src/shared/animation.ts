@@ -73,6 +73,12 @@ export const ANIMATION_PRESETS: readonly MotionPreset[] = [
   ] }
 ]
 
+/** A request title keeps the game's motion name alongside its preset label. */
+export function animationMotionTitle(motion: string, baseMotion = motion): string {
+  const preset = ANIMATION_PRESETS.find(({ id }) => id === baseMotion)
+  return preset ? `${preset.label} (${motion})` : motion
+}
+
 /** The style of a preset that fits this movement, if any. */
 export const fittingStyle = (preset: MotionPreset, movement: Movement | null): MotionStyle | null =>
   movement === null ? null : preset.styles.find((s) => s.movement === movement) ?? null

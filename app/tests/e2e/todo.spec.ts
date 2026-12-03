@@ -495,6 +495,9 @@ test('one asset\'s animation requests fold into one row that opens to decide the
       return wb.animationCreate('todo-game', 'hero', { motion: name, sourceMotion: 'base', sourceFrame: 0, frameCount: 2, durationMs: 100, loop: true, route: 'sheet', direction: '기준 방향', brief: '제자리 동작' })
     }, motion)
     expect(made.ok).toBe(true)
+    if (motion === 'walk') {
+      await expect(group('실행 기다림').getByRole('button', { name: /^실행 기다림 용사 · 걷기 \(walk\)/ })).toBeVisible()
+    }
   }
   const folded = group('실행 기다림').getByRole('button', { name: /용사 · 새 동작 2개/ })
   await expect(folded).toHaveAttribute('aria-expanded', 'false')
@@ -503,7 +506,7 @@ test('one asset\'s animation requests fold into one row that opens to decide the
   await expect(folded).toHaveAttribute('aria-expanded', 'true')
   await expect(title()).toHaveText(/^용사 · (걷기 \(walk\)|jump)$/)
   await expect(stateLine()).toHaveText('실행 기다림 · 실행 전입니다 · 실행하세요')
-  await group('실행 기다림').getByRole('button', { name: /^실행 기다림 walk/ }).click()
+  await group('실행 기다림').getByRole('button', { name: /^실행 기다림 걷기 \(walk\)/ }).click()
   await expect(title()).toHaveText('용사 · 걷기 (walk)')
   await group('실행 기다림').getByRole('button', { name: /^실행 기다림 jump/ }).click()
   await expect(title()).toHaveText('용사 · jump')
