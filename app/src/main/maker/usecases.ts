@@ -764,7 +764,7 @@ export function getMake(store: MakeViewStore, char: string, now: string): Omit<M
     const hint = cameraChanged ? '시점이 바뀌었습니다. 요청을 다시 저장하세요.'
       : tileChanged ? '한 칸 크기가 바뀌었습니다. 요청을 다시 저장하세요.' : specFacts(spec).staleHint
     if (stale) job = { ...job, hint }
-    if (spec.kind === 'map' && spec.map.view !== 'quarter') {
+    if (spec.kind === 'map') {
       roomDoodleEditable = canEditRoomDoodle(manifest, store.readStatus(char), store.readDecisions(char))
     }
     if (job.started && isCharacterSpec(spec)) sketchHash = manifest?.sketchRefSha256

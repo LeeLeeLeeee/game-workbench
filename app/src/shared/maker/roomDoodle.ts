@@ -167,8 +167,6 @@ export function isRoomDoodleAttachment(value: unknown): value is RoomDoodleAttac
   return value.path === paths.path && value.layoutPath === paths.layoutPath
 }
 
-export const ROOM_DOODLE_QUARTER = '쿼터뷰는 사각 낙서와 마름모 타일의 칸이 달라 이번 요청에는 낙서를 붙이지 않습니다.'
-
 export interface RoomDoodleLegend {
   paints: { color: string; name: string; meaning?: string }[]
   structures: { color: string; name: string; meaning?: string }[]

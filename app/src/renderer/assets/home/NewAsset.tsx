@@ -8,7 +8,7 @@ import { artStylePrompt, ART_STYLES, type ArtStyleId } from '../../../shared/mak
 import { CHARACTER_VIEWS, type CharacterCameraView, type CriteriaPatch, type Outline, type SpecOptions } from '../../../shared/maker/files'
 import { ASSET_KINDS, DEFAULT_TILE_SIZE, KIND_POLICY, kindOf, usesGameTileSize, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
 import { MAP_ASSET_FIELDS, isMapSettings, mapAssetChoices, mapSizeProblem, type MapAssets } from '../../../shared/maker/map'
-import { reconcileRoomDoodle, roomDoodleInBounds, roomDoodleTerrains, ROOM_DOODLE_QUARTER, type RoomDoodleDraft } from '../../../shared/maker/roomDoodle'
+import { reconcileRoomDoodle, roomDoodleInBounds, roomDoodleTerrains, type RoomDoodleDraft } from '../../../shared/maker/roomDoodle'
 import { isPropSettings } from '../../../shared/maker/prop'
 import { projectSide } from '../../../shared/maker/projection'
 import { groundJoints, validateSkeleton, type CheckProblem, type Skeleton } from '../../../shared/maker/skeleton3d'
@@ -253,7 +253,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   const currentDoodle = doodleChange ?? savedDoodle.draft
   const mapValid = isMapSettings(map)
   const doodle = useMemo(() => {
-    if (kind !== 'map' || !mapValid || map.view === 'quarter') return null
+    if (kind !== 'map' || !mapValid) return null
     const initial: RoomDoodleDraft = { size: map.size, view: map.view, tileSize: map.tileSize, tilesets: map.tilesets,
       terrains: doodleTerrains, cells: [], meanings: {} }
     return reconcileRoomDoodle(currentDoodle ?? initial, map, doodleTerrains)
@@ -938,7 +938,6 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
         </fieldset>
         {kind === 'map' && !batch && (draft === null || made !== null) && <details className="na-field" open={made?.roomDoodle !== undefined}>
           <summary className="na-label">방 배치 낙서 (선택)</summary>
-          {map.view === 'quarter' && <p className="caption">{ROOM_DOODLE_QUARTER}</p>}
           {savedDoodle.error && <p role="alert">{savedDoodle.error}</p>}
           {doodle && !savedDoodle.loading && <RoomDoodleCanvas draft={doodle.draft} terrains={doodleTerrains}
             clipped={doodle.clipped} missing={doodle.missing} disabled={frozen || !assetsLoaded || made?.job.started === true}
@@ -949,7 +948,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
               const previous = doodleUndo.take()
               if (previous) setDoodleChange({ ...previous, meanings: doodle.draft.meanings })
             }} />}
-          {map.view !== 'quarter' && !mapValid && <p className="caption">맵 크기를 정하면 낙서를 그릴 수 있습니다.</p>}
+          {!mapValid && <p className="caption">맵 크기를 정하면 낙서를 그릴 수 있습니다.</p>}
           {doodleChange !== undefined && <Button disabled={frozen || !draftable || made?.job.started === true}
             onClick={() => void prepareDraft()}>낙서 저장</Button>}
         </details>}

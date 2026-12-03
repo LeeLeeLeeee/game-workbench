@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type Page } from '@playwright/test'
+import { _electron as electron, expect, test, type Locator, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -33,7 +33,7 @@ function addMineTileset(game: string): void {
   writeFileSync(join(dir, 'tiles.png'), PNG.sync.write(atlas))
 }
 
-async function openDoodleGame(withTileset = false) {
+async function openDoodleGame(withTileset = false, view: 'side' | 'quarter' = 'side') {
   const root = mkdtempSync(join(tmpdir(), 'wb-room-doodle-'))
   const game = join(root, 'game')
   const dir = join(game, 'art/make/doodle_map')
@@ -41,7 +41,7 @@ async function openDoodleGame(withTileset = false) {
   mkdirSync(join(game, 'art/make'), { recursive: true })
   mkdirSync(userData)
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Doodle Test"\n')
-  writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'side', tileSize: 16 }))
+  writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view, tileSize: 16 }))
   if (withTileset) addMineTileset(game)
   const config: AppConfig = {
     games: [{ id: 'doodle', path: game, name: 'Doodle Test', godotPath: null }],
@@ -67,6 +67,24 @@ async function openMapForm(page: Page) {
   await form.getByRole('textbox', { name: '설명', exact: true }).fill('숲 안의 작은 마을')
   await form.getByRole('button', { name: '기본 팔레트 만들기 (24색)', exact: true }).click()
   return form
+}
+
+function seedDesignCandidate(dir: string, manifest: string): string {
+  const now = new Date().toISOString()
+  const record = { state: 'pending', attempt: 0, startedAt: null, endedAt: null, handled: [], candidates: [], outputs: [], checks: [], message: null }
+  const candidate = '01-design/design-v1.png'
+  mkdirSync(join(dir, '01-design'))
+  const image = new PNG({ width: 64, height: 64 })
+  image.data.fill(255)
+  writeFileSync(join(dir, candidate), PNG.sync.write(image))
+  writeFileSync(join(dir, 'status.json'), JSON.stringify({
+    version: 1, char: 'doodle_map', updatedAt: now, manifestSha256: createHash('sha256').update(manifest).digest('hex'),
+    steps: {
+      '01-design': { ...record, state: 'needs_review', attempt: 1, startedAt: now, endedAt: now, candidates: [candidate] },
+      '02-pixel': record, '05-map': record
+    }
+  }))
+  return candidate
 }
 
 test('크기를 타이핑하는 동안 칸을 보관하고 저장한 낙서를 최종 맵 크기로 보낸다', async () => {
@@ -199,20 +217,7 @@ for (const action of ['redo', 'pick'] as const) test(action === 'redo'
     expect(read('requests/01-design.md')).toContain('낮은 돌담')
     expect(read('requests/05-map.md')).toContain('프롭의 발판 전체')
 
-    const now = new Date().toISOString()
-    const record = { state: 'pending', attempt: 0, startedAt: null, endedAt: null, handled: [], candidates: [], outputs: [], checks: [], message: null }
-    const candidate = '01-design/design-v1.png'
-    mkdirSync(join(dir, '01-design'))
-    const image = new PNG({ width: 64, height: 64 })
-    image.data.fill(255)
-    writeFileSync(join(dir, candidate), PNG.sync.write(image))
-    writeFileSync(join(dir, 'status.json'), JSON.stringify({
-      version: 1, char: 'doodle_map', updatedAt: now, manifestSha256: createHash('sha256').update(first).digest('hex'),
-      steps: {
-        '01-design': { ...record, state: 'needs_review', attempt: 1, startedAt: now, endedAt: now, candidates: [candidate] },
-        '02-pixel': record, '05-map': record
-      }
-    }))
+    const candidate = seedDesignCandidate(dir, first)
     const panel = page.getByRole('region', { name: '다시 요청', exact: true })
     await panel.getByText('방 배치 낙서 고치기', { exact: true }).click()
     const retryDrawing = panel.getByLabel('방 배치 낙서 캔버스', { exact: true })
@@ -280,4 +285,164 @@ for (const action of ['redo', 'pick'] as const) test(action === 'redo'
   } finally {
     await close()
   }
+})
+
+test.describe('쿼터뷰 방 배치 낙서', () => {
+  const drawingName = '방 배치 낙서 캔버스'
+  const previewName = '쿼터뷰 방 배치 낙서 미리보기'
+
+  async function openQuarterDrawing(page: Page, cols: number, rows: number) {
+    const form = await openMapForm(page)
+    await form.getByLabel('가로 칸', { exact: true }).fill(String(cols))
+    await form.getByLabel('세로 칸', { exact: true }).fill(String(rows))
+    await form.getByText('방 배치 낙서 (선택)', { exact: true }).click()
+    const drawing = form.getByLabel(drawingName, { exact: true })
+    await expect(drawing).toBeVisible({ timeout: 5000 })
+    return { form, drawing, preview: form.getByRole('img', { name: previewName }) }
+  }
+
+  async function cellCenter(drawing: Locator, cols: number, rows: number, x: number, y: number) {
+    const bounds = (await drawing.boundingBox())!
+    return { x: bounds.x + (x + 0.5) * bounds.width / cols, y: bounds.y + (y + 0.5) * bounds.height / rows }
+  }
+
+  async function requestPreview(page: Page, form: Locator) {
+    await form.getByRole('button', { name: '요청문 보기', exact: true }).click()
+    const attachment = page.getByRole('img', { name: '배치 참고 그림', exact: true })
+    await expect(attachment).toHaveAttribute('src', /^data:image\/png;base64,/)
+    const url = (await attachment.getAttribute('src'))!
+    await form.getByRole('button', { name: '요청문 닫기', exact: true }).click()
+    return Buffer.from(url.slice('data:image/png;base64,'.length), 'base64')
+  }
+
+  test('32×16의 두 보기에서 같은 칸을 찾고 크기 입력 뒤에도 획을 되돌린다', async () => {
+    const { app, dir, read, close } = await openDoodleGame(false, 'quarter')
+    try {
+      const page = await app.firstWindow()
+      const resize = (width: number) => app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setSize(w, 960), width)
+      await resize(1660)
+      const { form, drawing, preview } = await openQuarterDrawing(page, 32, 16)
+      await expect(preview).toBeVisible({ timeout: 5000 })
+      await drawing.scrollIntoViewIfNeeded()
+      const beside = async () => (await preview.boundingBox())!.x > (await drawing.boundingBox())!.x
+      await expect.poll(beside).toBe(true)
+      const projected = (await preview.boundingBox())!
+      expect(projected.width / projected.height).toBeCloseTo(2, 1)
+      await resize(1100)
+      await expect.poll(beside).toBe(false)
+      await expect.poll(async () => (await preview.boundingBox())!.y).toBeGreaterThan((await drawing.boundingBox())!.y)
+      await resize(1660)
+      await expect.poll(beside).toBe(true)
+
+      await form.getByRole('button', { name: '벽', exact: true }).click()
+      await drawing.scrollIntoViewIfNeeded()
+      const at = (x: number, y: number) => cellCenter(drawing, 32, 16, x, y)
+      const first = await at(25, 2)
+      await page.mouse.move(first.x, first.y)
+      await expect(form.locator('.room-doodle-highlight')).toHaveAttribute('data-cell', '25,2')
+      await expect(preview.locator('.room-doodle-projection-highlight')).toHaveAttribute('data-cell', '25,2')
+      await page.mouse.click(first.x, first.y)
+      const diamond = (await preview.boundingBox())!
+      await page.mouse.move(diamond.x + diamond.width * 11 / 48, diamond.y + diamond.height * 16 / 48)
+      await expect(form.locator('.room-doodle-highlight')).toHaveAttribute('data-cell', '5,10')
+      const erase = form.getByRole('button', { name: '지우개', exact: true })
+      await erase.click()
+      const eraseAt = await at(25, 2)
+      await page.mouse.click(eraseAt.x, eraseAt.y)
+      const undo = form.getByRole('button', { name: '한 획 되돌리기', exact: true })
+      await undo.click()
+      await form.getByRole('button', { name: '네모 채우기', exact: true }).click()
+      const from = await at(1, 1), to = await at(3, 2)
+      await page.mouse.move(from.x, from.y)
+      await page.mouse.down()
+      await page.mouse.move(to.x, to.y)
+      await page.mouse.up()
+      const width = form.getByLabel('가로 칸', { exact: true })
+      await width.fill('')
+      await expect(drawing).toBeHidden()
+      await width.pressSequentially('32', { delay: 100 })
+      await undo.click()
+
+      const png = PNG.sync.read(await requestPreview(page, form))
+      expect([png.width, png.height, png.data[3]]).toEqual([384, 192, 0])
+      expect(JSON.parse(read('.room-doodle/rev-1.json')).cells).toEqual([{ x: 25, y: 2, key: 'structure:wall' }])
+
+      await drawing.click({ position: { x: 2, y: 2 } })
+      await form.getByRole('button', { name: '에셋', exact: true }).click()
+      const leave = page.getByRole('dialog', { name: '저장하지 않은 낙서가 있습니다' })
+      await expect(leave).toBeVisible()
+      await leave.getByRole('button', { name: '편집 계속' }).click()
+      await expect(form.getByRole('button', { name: '낙서 저장', exact: true })).toBeEnabled()
+      await form.getByRole('button', { name: '에셋', exact: true }).click()
+      await leave.getByRole('button', { name: '버리고 진행' }).click()
+      await expect(page.getByRole('main', { name: '에셋 목록' })).toBeVisible()
+      expect(existsSync(join(dir, '.room-doodle/rev-2.json'))).toBe(false)
+    } finally {
+      await close()
+    }
+  })
+
+  test('128×128에서 맞춤과 스크롤 끝을 확인하고 01에서 보기를 바꿔도 획을 유지한다', async () => {
+    const { app, dir, read, close } = await openDoodleGame(false, 'quarter')
+    try {
+      const page = await app.firstWindow()
+      const { form, drawing } = await openQuarterDrawing(page, 128, 128)
+      const viewport = form.locator('.room-doodle-viewport')
+      const overflow = () => viewport.evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight])
+      await expect.poll(overflow).toEqual([0, 0])
+      await expect(form.locator('.room-doodle-grid')).toBeHidden()
+      await form.getByRole('button', { name: '벽', exact: true }).click()
+      await form.getByRole('button', { name: '확대', exact: true }).click()
+      await viewport.scrollIntoViewIfNeeded()
+      const scrolled = await viewport.evaluate((el) => {
+        el.scrollTo(el.scrollWidth, el.scrollHeight)
+        return [el.scrollLeft, el.scrollTop]
+      })
+      expect(Math.min(...scrolled)).toBeGreaterThan(0)
+      const last = await cellCenter(drawing, 128, 128, 127, 127)
+      await page.mouse.click(last.x, last.y)
+      const previewBytes = await requestPreview(page, form)
+      await form.getByRole('button', { name: '만들기 시작', exact: true }).click()
+      await expect.poll(() => existsSync(join(dir, 'requests/manifest.json'))).toBe(true)
+      const first = read('requests/manifest.json')
+      const { roomDoodle } = JSON.parse(first)
+      const lastWall = { x: 127, y: 127, key: 'structure:wall' }
+      expect(JSON.parse(read(roomDoodle.path)).cells).toEqual([lastWall])
+      expect(readFileSync(join(dir, roomDoodle.layoutPath)).equals(previewBytes)).toBe(true)
+      seedDesignCandidate(dir, first)
+
+      const panel = page.getByRole('region', { name: '다시 요청', exact: true })
+      await panel.getByText('방 배치 낙서 고치기', { exact: true }).click()
+      const retryDrawing = panel.getByLabel(drawingName, { exact: true })
+      const retryPreview = panel.getByRole('img', { name: previewName })
+      const edit = panel.getByRole('button', { name: '칸 편집', exact: true })
+      const show = panel.getByRole('button', { name: '쿼터뷰 미리보기', exact: true })
+      await expect(edit).toHaveAttribute('aria-pressed', 'true')
+      await expect(retryPreview).toBeHidden()
+      await panel.getByRole('button', { name: '출입구', exact: true }).click()
+      await retryDrawing.scrollIntoViewIfNeeded()
+      const entrance = await cellCenter(retryDrawing, 128, 128, 0, 0)
+      await page.mouse.click(entrance.x, entrance.y)
+      await show.click()
+      await expect(retryDrawing).toBeHidden()
+      const bounds = (await retryPreview.boundingBox())!
+      expect(bounds.width / bounds.height).toBeCloseTo(2, 1)
+      await retryPreview.click({ position: { x: bounds.width / 2, y: bounds.height / 2 } })
+      await edit.click()
+      await expect(retryDrawing).toBeVisible()
+      await panel.getByRole('button', { name: '한 획 되돌리기', exact: true }).click()
+      await panel.getByRole('button', { name: '낙서 저장', exact: true }).click()
+      await expect(panel.getByText(/낙서를 저장했습니다/)).toBeVisible()
+      expect(JSON.parse(read('.room-doodle/rev-2.json')).cells).toEqual([lastWall])
+      expect(read('requests/manifest.json')).toBe(first)
+      await panel.getByLabel('고칠 점', { exact: true }).fill('벽 옆에 길을 그려요.')
+      await panel.getByRole('button', { name: '다시 요청', exact: true }).click()
+      await expect.poll(() => JSON.parse(read('requests/manifest.json')).roomDoodle.revision).toBe(2)
+      const { roomDoodle: retried } = JSON.parse(read('requests/manifest.json'))
+      expect(JSON.parse(read(retried.path)).cells).toEqual([lastWall])
+      expect(readFileSync(join(dir, retried.layoutPath)).equals(previewBytes)).toBe(true)
+    } finally {
+      await close()
+    }
+  })
 })
