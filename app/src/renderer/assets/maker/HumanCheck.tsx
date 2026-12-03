@@ -10,9 +10,10 @@ export function HumanCheck({ review, choices, onChoose, onFrame, onBox, location
   onBox?: (id: string, location: Extract<HumanCheckLocation, { image: string }>) => void
   locationSelected?: string
 }) {
-  return <section className="review-section mk-human-check" aria-label="사람이 볼 것">
-    <h2 className="side-panel-title">사람이 볼 것</h2>
+  return <section className="review-section mk-human-check" aria-label="사람이 볼 것 (선택)">
+    <h2 className="side-panel-title">사람이 볼 것 (선택)</h2>
     {review.problem ? <p className="caption">사람이 볼 것을 읽을 수 없음: {review.problem}</p> : <>
+      <p className="caption">답하지 않아도 확정할 수 있습니다. 이상함을 고르면 다시 요청의 고칠 점에 들어갑니다.</p>
       {review.stale && <p className="caption">이 목록을 쓴 뒤 그림이 바뀌었습니다</p>}
       <ul>{review.items.map(item => <li key={item.id}>
         <strong>{item.what}</strong>
@@ -32,7 +33,7 @@ export function HumanCheck({ review, choices, onChoose, onFrame, onBox, location
           <Button pressed={choices[item.id] === 'ok'} onClick={() => onChoose(item.id, 'ok')}>괜찮음</Button>
           <Button pressed={choices[item.id] === 'odd'} onClick={() => onChoose(item.id, 'odd')}>이상함</Button>
           <span className="caption">{choices[item.id] === 'ok' ? '괜찮음으로 표시함'
-            : choices[item.id] === 'odd' ? '이상함으로 표시함' : '아직 고르지 않음'}</span>
+            : choices[item.id] === 'odd' ? '이상함으로 표시함' : ''}</span>
         </div>
       </li>)}</ul>
     </>}

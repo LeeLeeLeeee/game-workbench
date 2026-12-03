@@ -1490,7 +1490,9 @@ test('픽셀 그림 확정: split comparison, with 고친 칸, 꼭 남길 디테
   await expect(sheets).toHaveCount(0)
   // Looking decides nothing: only the pick the fixture had.
   expect((JSON.parse(readFileSync(join(charDir(), 'decisions.json'), 'utf8')) as DecisionsFile).decisions).toHaveLength(1)
-  const review = page.getByRole('region', { name: '사람이 볼 것', exact: true })
+  const review = page.getByRole('region', { name: '사람이 볼 것 (선택)', exact: true })
+  await expect(review).toContainText('답하지 않아도 확정할 수 있습니다. 이상함을 고르면 다시 요청의 고칠 점에 들어갑니다.')
+  await expect(page.getByRole('button', { name: '픽셀 그림 확정', exact: true })).toBeEnabled()
   const firstCheck = review.getByRole('listitem').filter({ hasText: '손잡이와 손' })
   await expect(review.getByRole('listitem')).toHaveCount(3)
   await paint.click()
@@ -1499,7 +1501,7 @@ test('픽셀 그림 확정: split comparison, with 고친 칸, 꼭 남길 디테
   await firstCheck.getByRole('button', { name: '위치 보기', exact: true }).click()
   await expect(marks).toHaveCount(0)
   await expect(compare.getByRole('img', { name: '사람이 볼 위치', exact: true })).toBeVisible()
-  await expect(firstCheck).toContainText('아직 고르지 않음')
+  await expect(firstCheck).not.toContainText('아직 고르지 않음')
   const checkHeight = (await firstCheck.boundingBox())?.height
   const redo = page.getByRole('region', { name: '다시 요청', exact: true })
   const notice = redo.locator('.mk-human-check-redo-note')

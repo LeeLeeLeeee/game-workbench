@@ -2427,7 +2427,7 @@
   gap: 4px 8px;
   margin-top: 4px;
 }
-.mk-human-check-actions > .caption { flex-basis: 100%; }
+.mk-human-check-actions > .caption { flex-basis: 100%; min-height: 1lh; }
 .mk-human-check-location > .mk-human-check-frame { padding-inline: 8px; }
 .mk-human-check-redo-note { display: grid; }
 .mk-human-check-redo-note > p { grid-area: 1 / 1; }

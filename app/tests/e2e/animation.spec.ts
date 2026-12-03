@@ -506,7 +506,7 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await row('hit').focus()
   await page.keyboard.press('r')
   await expect(reason).toBeFocused()
-  const humanCheck = side.getByRole('region', { name: '사람이 볼 것', exact: true })
+  const humanCheck = side.getByRole('region', { name: '사람이 볼 것 (선택)', exact: true })
   const footCheck = humanCheck.getByRole('listitem').filter({ hasText: '디딘 발' })
   await expect(footCheck).toContainText('프레임 3–4')
   await workspace.getByRole('button', { name: '재생', exact: true }).click()
