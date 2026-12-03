@@ -154,7 +154,7 @@ export function RegistrationFileChoiceForm({ review, disabled, onApprove }: {
   </fieldset>
 }
 
-function WorkingStageNote({ task }: { task: string }) {
+function WorkingStageNote({ task, progress }: { task: string; progress?: string }) {
   const view = useAgentSettings()
   const settingsHub = useAgentSettingsHub()
   const [saving, setSaving] = useState(false)
@@ -176,6 +176,7 @@ function WorkingStageNote({ task }: { task: string }) {
       ? '끝나면 할 일에 올라오고 알림이 뜹니다.' : '끝나면 할 일에 올라옵니다.'}</span>
     {view?.settings.notify === false && <Button disabled={saving} onClick={() => void enable()}>알림 켜기</Button>}
     {problem && <span role="alert">{problem}</span>}
+    {progress !== undefined && <span className="caption" style={{ flexBasis: '100%' }}>{progress}</span>}
   </div>
 }
 
@@ -955,7 +956,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     </>}
     stage={<section aria-labelledby="mk-result-title" className="mk-result review-result" data-kind={job.kind} data-review={['joints', 'parts', 'finish', 'poses', 'directions', 'complete'].includes(stage.id)}>
       <h2 id="mk-result-title" className="sr-only">{stage.label}</h2>
-      {stage.id === active.id && stage.state === 'running' && <WorkingStageNote task={step.id === '04-touch'
+      {stage.id === active.id && stage.state === 'running' && <WorkingStageNote progress={view.workingStage?.progress} task={step.id === '04-touch'
         ? '에이전트가 픽셀 그림을 손질하는 중입니다.' : `에이전트가 ‘${stage.label}’ 단계에서 작업 중입니다.`} />}
       {stage.id === 'finish' && stage.state === 'review' && (view.spec.kind === 'item' || view.spec.kind === 'prop') &&
         <p className="caption mk-finish-note">{finishReviewNote(view.spec.kind, view.spec.kind === 'item' && view.spec.item.held)}</p>}

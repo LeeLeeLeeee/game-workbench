@@ -673,6 +673,38 @@ describe('getMake / makeThumb', () => {
       picture: { file: '05-joints/review/joints-8x.png', caption: '앞 단계에서 확정한 그림 · 3 관절' } })
   })
 
+  it.each([
+    { step: '06-poses', kind: 'item', label: '자세', total: 4, first: 'held', second: 'raised', unrelated: 'n' },
+    { step: '07-directions', kind: 'character', label: '방향', total: 2, first: 's', second: 'n', unrelated: 'ne' }
+  ] as const)('counts unique requested pictures from $step source records', ({ step, kind, label, total, first, second, unrelated }) => {
+    sent('gate2', 0)
+    const spec = characterSpec(CHAR)
+    if (kind === 'item') {
+      const created = createAsset(mem.store, 'weapon', { kind: 'item', item: { size: 24, held: true, madeFor: 'goblin_sword' } }, AT)
+      expect(created.ok).toBe(true)
+      mem.specs.set(CHAR, { ...mem.specs.get('weapon')!, char: CHAR })
+    } else {
+      mem.specs.set(CHAR, { ...spec, directions: { set: 'top-down' } })
+      mem.files.set(`${CHAR}/requests/directions.json`, JSON.stringify({ s: 'south', n: 'north' }))
+    }
+    const manifest = mem.store.readManifest(CHAR)!
+    const record = mem.statuses.get(CHAR)!
+    const previousIds = kind === 'item'
+      ? [...manifest.steps.slice(0, 4).map(s => s.id), '05-item' as const] : manifest.steps.map(s => s.id)
+    const steps = [...previousIds, step]
+    mem.store.writeRequests(CHAR, { ...manifest, steps: steps.map(id => ({ id, gate: true, file: `requests/${id}.md`, outDir: id })) }, {})
+    const empty = { ...record.steps['04-touch']!, outputs: [], candidates: [], checks: [], handled: [] }
+    record.steps = Object.fromEntries(steps.map(id => [id, { ...empty, state: id === step ? 'running' : 'done' }]))
+    const dir = `${CHAR}/${step}`
+    const progress = () => getMake(mem.store, CHAR, AT)?.workingStage?.progress
+    expect(progress()).toBe(`${label} ${total}개 중 0개`)
+    for (const file of [`sources/${first}-v1.json`, `sources/${first}-v2.json`, `sources/${second}-v1.png`,
+      `sources/${unrelated}-v1.json`, `_attempt-1/sources/${second}-v1.json`]) mem.files.set(`${dir}/${file}`, '{}')
+    expect(progress()).toBe(`${label} ${total}개 중 1개`)
+    mem.files.set(`${dir}/sources/${second}-v1.json`, '{}')
+    expect(progress()).toBe(`${label} ${total}개 중 2개`)
+  })
+
   it('leaves the first stage empty on its first run and removes the working picture at a review gate', () => {
     sent(null, 0)
     expect(getMake(mem.store, CHAR, AT)?.workingStage?.picture).toBeNull()

@@ -71,6 +71,7 @@ test('shows direction model judgments and leaves confirmation enabled', async ()
   const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
   const write = (file: string, data: unknown) => writeFileSync(join(dir, file), JSON.stringify(data))
   const step = '07-directions'
+  write('requests/directions.json', { s: 'south', n: 'north' })
   const file = `${step}/review/directions.png`
   const spec = JSON.parse(read('spec.json').toString()) as CharacterSpecFile
   write('spec.json', { ...spec, char, view: 'side', directions: { set: 'top-down' } })
@@ -89,11 +90,26 @@ test('shows direction model judgments and leaves confirmation enabled', async ()
     { id: 'directionLook', candidate: `${step}/s.png`, ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' },
     { id: 'directionLook', candidate: `${step}/n.png`, ok: true, severity: 'warning', detail },
   ] }
-  write('status.json', { ...status, char, manifestSha256: digest(read('requests/manifest.json')), updatedAt: new Date().toISOString() })
+  const reviewed = status.steps[step]
+  const saveStatus = () => write('status.json', { ...status, char, manifestSha256: digest(read('requests/manifest.json')), updatedAt: new Date().toISOString() })
+  status.steps[step] = { ...reviewed, state: 'running', startedAt: new Date().toISOString(), endedAt: null, outputs: [], checks: [] }
+  saveStatus()
   const back = page.getByRole('button', { name: '에셋', exact: true }).and(page.locator('.screen-back'))
   if (await back.isVisible()) await back.click()
   await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${char}"]`).click()
   await page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /방향 그림/ }).click()
+  const note = page.locator('.mk-working-note')
+  await expect(note).toContainText('방향 2개 중 0개')
+  const height = (await note.boundingBox())?.height
+  mkdirSync(join(dir, step, 'sources'), { recursive: true })
+  await expect.poll(async () => {
+    write(`${step}/sources/n-v1.json`, {})
+    return note.textContent()
+  }, { timeout: 15_000 }).toContain('방향 2개 중 1개')
+  expect((await note.boundingBox())?.height).toBe(height)
+
+  status.steps[step] = reviewed
+  saveStatus()
   const verdicts = page.getByRole('list', { name: '방향별 다른 모델 검사' })
   await expect(verdicts.getByRole('listitem').filter({ hasText: '아래 · 앞모습' })).toContainText('다른 모델 검사 안 함')
   await expect(verdicts.getByRole('listitem').filter({ hasText: '위 · 뒷모습' })).toContainText(detail)

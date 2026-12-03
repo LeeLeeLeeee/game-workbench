@@ -51,6 +51,7 @@ import { wallReferences } from './wallReference'
 import { isMapFix, MAP_ASSET_FIELDS, mapAssetChoices, mapFixProblem, readMapOutput, type MapSettings, type MapTerrain } from '../../shared/maker/map'
 import { currentStage, makerStages } from '../../shared/maker/stages'
 import { QUARTER_PARTS_MESSAGE, wantsParts, type StepId } from '../../shared/maker/steps'
+import { WEAPON_POSES } from '../../shared/weapon'
 import { directionGuide, directionInfo } from '../../shared/maker/directions'
 import { characterReference, quarterCharacterReference, referencePixels } from '../../shared/maker/stickFigure'
 import { isLimblessSkeleton } from '../../shared/maker/templates'
@@ -858,10 +859,19 @@ function makerHumanChecks(store: MakeViewStore, char: string, job: Job.MakeJob):
 }
 
 /** status.py archives the contents of a step under its old attempt number, including its review/ folder. */
-function workingStage(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, job: Job.MakeJob, now: string): MakerView['workingStage'] {
+function workingStage(store: Pick<MakeAssetRepo, 'listFiles' | 'readJson'>, char: string, job: Job.MakeJob, now: string): MakerView['workingStage'] {
   const stages = makerStages(job, now)
   const stage = currentStage(stages)
   if (!stage.step || !['running', 'agent_turn', 'before_run', 'stale'].includes(stage.state)) return null
+  const step = stage.step.id
+  const directions = step === '07-directions' ? readJson(store, char, 'requests/directions.json') : null
+  const expected = step === '06-poses' ? WEAPON_POSES : isRecord(directions) ? Object.keys(directions) : []
+  const base: { step: StepId; progress?: string } = { step }
+  if (expected.length > 0) {
+    const generated = new Set(store.listFiles(char, `${step}/sources`).map(file => /\/([^/]+)-v\d+\.json$/.exec(file)?.[1]))
+    const count = expected.filter(id => generated.has(id)).length
+    base.progress = `${step === '06-poses' ? '자세' : '방향'} ${expected.length}개 중 ${count}개`
+  }
   const index = stages.indexOf(stage)
   const label = `${index + 1} ${stage.label}`
   const decision = job.decisions.at(-1)
@@ -880,17 +890,17 @@ function workingStage(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, job
     const currentPicture = keptTouch ? store.listFiles(char, '04-touch').find((f) => f === '04-touch/base.png')
       : source.outputs.find((output) => /\.png$/i.test(output.file))?.file ?? source.candidates[0]
     const file = sameAttempt ? currentPicture : archivedPicture(store, char, job, source.id, attempt)
-    return { step: stage.step.id, redo: { label, reason: decision.reason }, picture: file ? { file, caption: `지난 시도 · ${label} ${attempt}번째 · ${keptTouch ? '고치기 전 손질본' : '고치기 전 그림'}` } : null }
+    return { ...base, redo: { label, reason: decision.reason }, picture: file ? { file, caption: `지난 시도 · ${label} ${attempt}번째 · ${keptTouch ? '고치기 전 손질본' : '고치기 전 그림'}` } : null }
   }
   const beforeTouch = '03-clean/clean.png'
   if (stage.step.id === '04-touch' && stage.step.state === 'running' && stage.step.attempt === 1 && store.listFiles(char, '03-clean').includes(beforeTouch)) {
-    return { step: stage.step.id, redo: null, picture: { file: beforeTouch, caption: '진행 중 · 손질 전' } }
+    return { ...base, redo: null, picture: { file: beforeTouch, caption: '진행 중 · 손질 전' } }
   }
   const previous = stages[index - 1]
   const prior = previous?.step
   const picked = previous?.id === 'design' ? job.decisions.findLast((d) => d.kind === 'pick' && d.step === '01-design')?.choice : null
   const file = picked ?? prior?.outputs.find((o) => /\.png$/i.test(o.file))?.file
-  return { step: stage.step.id, redo: null, picture: file ? { file, caption: `앞 단계에서 확정한 그림 · ${index} ${previous.label}` } : null }
+  return { ...base, redo: null, picture: file ? { file, caption: `앞 단계에서 확정한 그림 · ${index} ${previous.label}` } : null }
 }
 
 function archivedPicture(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, job: Job.MakeJob, step: StepId, attempt: number): string | undefined {
