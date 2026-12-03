@@ -7,6 +7,7 @@ import type { PropPlacement } from '../maker/prop'
 import type { TilesetOutput } from '../maker/tileset'
 import type { EffectFile, SkillFile } from '../playAssets'
 import type { ReactionKey } from '../play/types'
+import type { ItemCombat, MotionHand, WeaponPoint, WeaponPoseSet } from '../weapon'
 import type { BadgeView, Verdict } from './shell'
 
 /** Motion names from the same character. Missing keys and null both mean no default motion. */
@@ -31,6 +32,7 @@ export interface SheetLayout {
   frameHeight: number | null
   frameCount: number | null
   durations?: number[]
+  hand?: MotionHand
   hurtboxes?: FrameBox[]
   hurtboxProblem?: string
   loop?: boolean
@@ -47,6 +49,24 @@ export interface AssetManifest {
   palette?: { file: string | null; colors: string[] }
   motions: Record<string, SheetLayout>
   reactions?: CharacterReactions
+  swapWeapon?: true
+}
+
+/** Registered item.json; grip refers to its icon, independently of the four pose cells. */
+export interface ItemManifest {
+  size: number
+  grip: WeaponPoint | null
+  poseSet?: WeaponPoseSet
+  combat?: ItemCombat
+}
+
+export interface WeaponItem {
+  name: string
+  /** Registered item folder relative to the game root. */
+  dir: string
+  size: number
+  poseSet: WeaponPoseSet
+  combat?: ItemCombat
 }
 
 export type AssetPresentation =
@@ -146,6 +166,7 @@ export interface MotionView {
   /** Remembered FPS, else 12. */
   fps: number
   durations?: number[]
+  hand?: MotionHand
   hurtboxes?: FrameBox[]
   hurtboxProblem?: string
   loop?: boolean
@@ -192,6 +213,7 @@ export interface CharacterView {
   gamePalette?: { name: string | null; issue: string | null; swatches: string[] }
   motions: MotionView[]
   reactions?: CharacterReactions
+  swapWeapon?: true
   reactionWarnings?: string[]
   badge: BadgeView
   /** The body of its part rig (06-parts/rig.json), which picks 애니메이션 만들기's fitting motion style; null without one. */

@@ -29,7 +29,8 @@ import type { EffectFile, SkillFile } from '../playAssets'
 import type { SkillNamesImportPreview, SkillNamesImportResult, SkillNamesRead } from '../skillNames'
 import type { SoundDetail, SoundFile, SoundImport } from '../sounds'
 import type { TodoView } from '../todo'
-import type { CharacterListView, CharacterReactions, CharacterView, PlayAssetList, PlaySaveResult, SheetImport, SpriteSheet } from './assets'
+import type { Equipment, MotionHand } from '../weapon'
+import type { CharacterListView, CharacterReactions, CharacterView, PlayAssetList, PlaySaveResult, SheetImport, SpriteSheet, WeaponItem } from './assets'
 import type { ExperimentRow, ExperimentVerdict, ExperimentView, GymEnableResult, GymItemView, GymListView, GymPlayEndedEvent, GymProgressEvent, InputPress, LabList, NewExperiment, NewItemResult, WiringCheck, WiringRequest } from './gym'
 import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, PaletteReadResult, PresetView, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, StyleRefOption } from './maker'
 import type { AppControlReply, AppControlRequest, McpInfo } from './mcp'
@@ -113,6 +114,11 @@ export interface AssetsApi {
   /** S2: replaces motions.<motion>.hurtboxes in a registered character's asset.json (main/assets/hurtboxes.ts). */
   saveHurtboxes(gameId: string, character: string, motion: string, hurtboxes: FrameBox[]): Promise<ActionResult>
   saveReactions(gameId: string, character: string, reactions: CharacterReactions): Promise<ActionResult>
+
+  saveHand(gameId: string, character: string, motion: string, hand: MotionHand): Promise<ActionResult>
+  equipment(gameId: string): Promise<Equipment>
+  saveEquipment(gameId: string, character: string, item: string | null): Promise<ActionResult>
+  weaponItems(gameId: string): Promise<WeaponItem[]>
 
   listPlayAssets(gameId: string): Promise<PlayAssetList>
   skillNames(gameId: string, includeImports?: boolean): Promise<SkillNamesRead>
