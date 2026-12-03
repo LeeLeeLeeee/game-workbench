@@ -35,7 +35,6 @@ export function RoomDoodleRetry({ gameId, char, spec, disabled, onDirty, onSaved
 
   useEffect(() => () => onDirty(false), [onDirty])
 
-  if (map.view === 'quarter') return null
   const initial: RoomDoodleDraft = { size: map.size, view: map.view, tileSize: map.tileSize, tilesets: map.tilesets,
     terrains, cells: [], meanings: {} }
   const drawing = reconcileRoomDoodle(changed ?? saved ?? initial, map, terrains)
@@ -69,7 +68,7 @@ export function RoomDoodleRetry({ gameId, char, spec, disabled, onDirty, onSaved
     <summary>방 배치 낙서 고치기</summary>
     {open && <>
       {error && <p role="alert">{error}</p>}
-      {assets && !loading && <RoomDoodleCanvas draft={drawing.draft} terrains={terrains} missing={drawing.missing}
+      {assets && !loading && <RoomDoodleCanvas draft={drawing.draft} terrains={terrains} missing={drawing.missing} compact
         disabled={disabled || busy} onChange={change} onStroke={(draft) => {
           undo.remember(drawing.draft)
           change(draft)

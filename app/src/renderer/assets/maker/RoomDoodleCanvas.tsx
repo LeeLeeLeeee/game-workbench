@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { mapCellKey, mapLine } from '../../../shared/maker/map'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { mapCanvas, mapCellAt, mapCellKey, mapLine, mapTileHeight } from '../../../shared/maker/map'
 import {
   normalizeRoomDoodleMeaning, ROOM_DOODLE_MEANING_LIMIT, ROOM_DOODLE_STRUCTURES,
   type RoomDoodleCell, type RoomDoodleDraft, type RoomDoodleTerrain
@@ -15,6 +15,9 @@ const TOOLS = [
 ] as const
 
 type Tool = typeof TOOLS[number]['id']
+const EMPTY_COLOR = '#f1ede0'
+const MISSING_COLOR = '#787d8c'
+
 interface Stroke {
   start: Point
   last: Point
@@ -42,11 +45,47 @@ function paintStroke(stroke: Stroke, end: Point, previous: RoomDoodleCell[]): Ro
   return [...cells.values()]
 }
 
-export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, disabled, onChange, onStroke, canUndo, onUndo }: {
+function QuarterPreview({ size, cells, colors, highlight, onHover }: {
+  size: Point
+  cells: readonly RoomDoodleCell[]
+  colors: ReadonlyMap<string, string>
+  highlight: Point | null
+  onHover: (cell: Point | null) => void
+}) {
+  const projection = { size, view: 'quarter', tileSize: 4 } as const
+  const [width, height] = mapCanvas(projection)
+  const halfTile = projection.tileSize / 2
+  const halfHeight = mapTileHeight(projection) / 2
+  const paths = useMemo(() => {
+    const byColor = new Map<string, string>()
+    for (const { x, y, key } of cells) {
+      const color = colors.get(key) ?? MISSING_COLOR
+      byColor.set(color, (byColor.get(color) ?? '') + `M${x},${y}h1v1h-1z`)
+    }
+    return [...byColor]
+  }, [cells, colors])
+
+  return <svg className="room-doodle-projection" viewBox={`0 0 ${width} ${height}`} role="img"
+    aria-label="쿼터뷰 방 배치 낙서 미리보기" onPointerMove={(event) => {
+      const bounds = event.currentTarget.getBoundingClientRect()
+      onHover(mapCellAt(projection, (event.clientX - bounds.left) * width / bounds.width,
+        (event.clientY - bounds.top) * height / bounds.height))
+    }} onPointerLeave={() => onHover(null)}>
+    <g transform={`matrix(${halfTile} ${halfHeight} ${-halfTile} ${halfHeight} ${size[1] * halfTile} 0)`}>
+      <rect width={size[0]} height={size[1]} fill={EMPTY_COLOR} />
+      {paths.map(([color, path]) => <path key={color} fill={color} d={path} />)}
+      {highlight && <rect className="room-doodle-projection-highlight" data-cell={highlight.join()}
+        x={highlight[0]} y={highlight[1]} width="1" height="1" fill="none" vectorEffect="non-scaling-stroke" />}
+    </g>
+  </svg>
+}
+
+export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, compact = false, disabled, onChange, onStroke, canUndo, onUndo }: {
   draft: RoomDoodleDraft
   terrains: readonly RoomDoodleTerrain[]
   missing: number
   clipped?: number
+  compact?: boolean
   disabled: boolean
   onChange: (draft: RoomDoodleDraft) => void
   onStroke: (draft: RoomDoodleDraft) => void
@@ -60,9 +99,21 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, disabl
   const [expanded, setExpanded] = useState(false)
   const [selected, setSelected] = useState('')
   const [showGrid, setShowGrid] = useState(false)
+  const [showProjection, setShowProjection] = useState(false)
+  const [hovered, setHovered] = useState<Point | null>(null)
   const [width, height] = draft.size
-  const maxFitScale = Math.min(12, 400 / height)
+  const quarter = draft.view === 'quarter'
+  const toggleViews = quarter && compact
+  const projectionOnly = toggleViews && showProjection
+  const maxFitScale = quarter ? 400 / height : Math.min(12, 400 / height)
   const scale = expanded ? Math.max(8, 1.5 * maxFitScale) : maxFitScale
+  const cells = preview ?? draft.cells
+  const highlight = hovered && hovered[0] < width && hovered[1] < height ? hovered : null
+  const hover = (cell: Point | null): void => {
+    setHovered((previous) => previous?.[0] === cell?.[0] && previous?.[1] === cell?.[1] ? previous : cell)
+  }
+  const colors = useMemo(() => new Map([...terrains.map(({ id, color }) => [id, color] as const),
+    ...ROOM_DOODLE_STRUCTURES.map(({ key, color }) => [key, color] as const)]), [terrains])
   const paints = [...terrains.map(({ id, name, color }) => ({ key: id, name, color })), ...ROOM_DOODLE_STRUCTURES]
   const paint = paints.find(({ key }) => key === selected) ?? paints[0]
   const shortName = (name: string) => name.split(/[:：]/, 1)[0].trim() || name
@@ -78,15 +129,13 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, disabl
   useEffect(() => {
     const ctx = canvas.current?.getContext('2d')
     if (!ctx) return
-    const colors = new Map([...terrains.map(({ id, color }) => [id, color] as const),
-      ...ROOM_DOODLE_STRUCTURES.map(({ key, color }) => [key, color] as const)])
-    ctx.fillStyle = '#f1ede0'
+    ctx.fillStyle = EMPTY_COLOR
     ctx.fillRect(0, 0, width, height)
-    for (const { x, y, key } of preview ?? draft.cells) {
-      ctx.fillStyle = colors.get(key) ?? '#787d8c'
+    for (const { x, y, key } of cells) {
+      ctx.fillStyle = colors.get(key) ?? MISSING_COLOR
       ctx.fillRect(x, y, 1, 1)
     }
-  }, [draft.cells, height, preview, terrains, width])
+  }, [cells, colors, height, width])
 
   useEffect(() => {
     stroke.current = null
@@ -109,14 +158,18 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, disabl
     if (cells.length === before.size && cells.every((cell) => before.get(mapCellKey(cell)) === cell.key)) return
     onStroke({ ...draft, cells })
   }
-  return <fieldset className="room-doodle" disabled={disabled}>
-    <div className="room-doodle-controls" role="group" aria-label="낙서 도구">
+  return <fieldset className={quarter ? 'room-doodle room-doodle--quarter' : 'room-doodle'} disabled={disabled}>
+    {toggleViews && <div className="room-doodle-controls" role="group" aria-label="낙서 보기">
+      <Button pressed={!showProjection} onClick={() => setShowProjection(false)}>칸 편집</Button>
+      <Button pressed={showProjection} onClick={() => setShowProjection(true)}>쿼터뷰 미리보기</Button>
+    </div>}
+    <div className="room-doodle-controls" role="group" aria-label="낙서 도구" hidden={projectionOnly}>
       {TOOLS.map(({ id, label }) => <Button key={id} pressed={tool === id} onClick={() => setTool(id)}>{label}</Button>)}
       <Button disabled={!canUndo || preview !== null} onClick={onUndo}>한 획 되돌리기</Button>
       <Button pressed={!expanded} onClick={() => setExpanded(false)}>맞춤</Button>
       <Button pressed={expanded} onClick={() => setExpanded(true)}>확대</Button>
     </div>
-    <div className="room-doodle-controls" role="group" aria-label="낙서 재질과 구조">
+    <div className="room-doodle-controls" role="group" aria-label="낙서 재질과 구조" hidden={projectionOnly}>
       {paints.map(({ key, color, name }) => {
         const meaning = draft.meanings[key]
         return <Button key={key} pressed={paint.key === key}
@@ -131,7 +184,7 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, disabl
         </Button>
       })}
     </div>
-    <label className="room-doodle-meaning" key={paint.key}>{shortName(paint.name)} 색 뜻 (선택)
+    <label className="room-doodle-meaning" key={paint.key} hidden={projectionOnly}>{shortName(paint.name)} 색 뜻 (선택)
       <input className="input" ref={(input) => { if (input && document.activeElement !== input) input.value = draft.meanings[paint.key] ?? '' }}
         maxLength={ROOM_DOODLE_MEANING_LIMIT} defaultValue={draft.meanings[paint.key] ?? ''}
         onBlur={(event) => { event.currentTarget.value = normalizeRoomDoodleMeaning(event.currentTarget.value) }} onChange={(event) => {
@@ -140,22 +193,41 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, disabl
           onChange({ ...draft, meanings: { ...draft.meanings, [paint.key]: meaning } })
         }} />
     </label>
-    <div className="room-doodle-viewport">
-      <div className="room-doodle-surface" style={{ width: scale * width, maxWidth: expanded ? undefined : `min(100%, ${50 * width / height}vh)` }}>
-        <canvas ref={canvas} width={width} height={height} aria-label="방 배치 낙서 캔버스" onPointerDown={(event) => {
-            if (disabled || event.button !== 0 || stroke.current) return
-            const start = pointAt(event)
-            stroke.current = { start, last: start, tool, paint: paint.key, cells: new Map(draft.cells.map((cell) => [mapCellKey(cell), cell])) }
-            event.currentTarget.setPointerCapture(event.pointerId)
-            setPreview(paintStroke(stroke.current, start, draft.cells))
-          }} onPointerMove={(event) => {
-            if (stroke.current && event.currentTarget.hasPointerCapture(event.pointerId)) {
-              setPreview(paintStroke(stroke.current, pointAt(event), draft.cells))
-            }
-          }} onPointerUp={endStroke} onLostPointerCapture={() => { stroke.current = null; setPreview(null) }} />
-        {showGrid && <div className="room-doodle-grid" aria-hidden="true"
-          style={{ backgroundSize: `${100 / width}% ${100 / height}%` }} />}
+    {quarter && <p className="caption">{highlight ? `칸 (${highlight[0]}, ${highlight[1]})` : '칸 (x, y)'}</p>}
+    <div className={quarter && !toggleViews ? 'room-doodle-boards room-doodle-boards--paired' : 'room-doodle-boards'}>
+      <div hidden={projectionOnly}>
+        {quarter && <p className="caption room-doodle-axis">칸 편집 · x → · y ↓</p>}
+        <div className="room-doodle-viewport">
+          <div className="room-doodle-surface" style={{ width: scale * width, maxWidth: expanded ? undefined : `min(100%, ${50 * width / height}vh)` }}>
+            <canvas ref={canvas} width={width} height={height} aria-label="방 배치 낙서 캔버스" onPointerDown={(event) => {
+                if (disabled || event.button !== 0 || stroke.current) return
+                const start = pointAt(event)
+                if (quarter) hover(start)
+                stroke.current = { start, last: start, tool, paint: paint.key, cells: new Map(draft.cells.map((cell) => [mapCellKey(cell), cell])) }
+                event.currentTarget.setPointerCapture(event.pointerId)
+                setPreview(paintStroke(stroke.current, start, draft.cells))
+              }} onPointerMove={(event) => {
+                const active = stroke.current
+                if (!quarter && !active) return
+                const point = pointAt(event)
+                if (quarter) hover(point)
+                if (active && event.currentTarget.hasPointerCapture(event.pointerId)) {
+                  setPreview(paintStroke(active, point, draft.cells))
+                }
+              }} onPointerLeave={quarter ? () => hover(null) : undefined} onPointerUp={endStroke}
+              onLostPointerCapture={() => { stroke.current = null; setPreview(null) }} />
+            {showGrid && <div className="room-doodle-grid" aria-hidden="true"
+              style={{ backgroundSize: `${100 / width}% ${100 / height}%` }} />}
+            {quarter && highlight && <div className="room-doodle-highlight" data-cell={highlight.join()} aria-hidden="true"
+              style={{ left: `${100 * highlight[0] / width}%`, top: `${100 * highlight[1] / height}%`,
+                width: `${100 / width}%`, height: `${100 / height}%` }} />}
+          </div>
+        </div>
       </div>
+      {quarter && (!toggleViews || showProjection) && <div>
+        <p className="caption room-doodle-axis">쿼터뷰 미리보기 · x ↘ · y ↙</p>
+        <QuarterPreview size={draft.size} cells={cells} colors={colors} highlight={highlight} onHover={hover} />
+      </div>}
     </div>
     <p className="caption">구조는 그림과 프롭 자리의 참고입니다. 실제 벽, 문, 통행은 배치 초안과 방 편집에서 정합니다.</p>
     {missing > 0 && <p className="caption" role="status">지금 재질 목록에 없는 칸 {missing}개는 회색으로 표시하고 요청에서 뺍니다.</p>}
