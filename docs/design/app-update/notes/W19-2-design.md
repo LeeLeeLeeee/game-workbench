@@ -713,3 +713,9 @@ agy 검토(`reviews/W19-2-agy.md`: 틀린 곳 8, 빠진 것 12, 겹침 7, 제안
 - **확인 A에 더할 것:** `--settings`로 이 실행에만 `partrig` MCP를 붙일 수 있는지, `-i`(대화형 시작)와 `--disable-slash-commands`, `--json-schema`. MCP를 붙일 수 없으면 agy는 애니메이션 7단계 손질을 맡지 않고 `runProblem`으로 이유를 보입니다.
 - **검토자와 작성자 분리:** `reviewBridge.ts:20`은 `isAgentId`가 아니라 `by === 'claude' || by === 'codex'`로 검사합니다. `skillLook.ts`는 작성자 스키마(agy 포함)와 검토자 스키마·목록(`['claude', 'codex']`)을 나눕니다. `AgentProvider`의 검토 항목 넷(`reviewModel`, `prepareReview`, `buildReviewArgs`, `readReviewOutput`)은 선택 항목으로 바꾸고, agy는 채우지 않습니다. `split.py:3`은 코드가 아니라 머리 주석이니 고칠 대상이 아닙니다.
 - **19-2f 설정 화면:** `AgentSettingsFields.tsx`에서 끝냅니다. `SettingsDialog.tsx`를 고쳐야 하면 리드에게 알립니다.
+
+### 확인 단계 0 결과 (2026-12-03, 리드)
+
+결과 전문은 `notes/W19-2-godot-check.md`(Godot 4.7 mono, 불씨 광부 사본)입니다. **편집기가 덮습니다.** 열린 편집기는 바깥에서 적은 줄을 다시 읽지 않고, 프로젝트 설정 값을 바꾸면 약 3초 뒤 자기 기억으로 `project.godot`를 다시 써서 `[autoload]`의 Gym 줄과 `[editor_plugins]` 구역이 사라졌습니다. 기다리기, 장면 저장, 편집기 닫기에서는 그대로였습니다. 편집기는 열릴 때도 약 3초 뒤 파일을 한 번 다시 씁니다.
+
+그래서 1-4 표의 "한 경우라도 덮음" 설계로 갑니다. 이 게임을 연 편집기가 있으면 `project.godot`를 쓰지 않고 "Godot 편집기를 닫은 뒤 다시 누르세요"를 보입니다. 판별은 두 여는 방법 모두 가능합니다. 앱의 [Godot에서 열기]는 `--path <게임> -e`, 프로젝트 관리자에서 연 편집기는 `--path <게임> --editor`로 명령 줄에 나옵니다. 그러므로 `ps` 명령 줄에 게임 폴더의 실제 경로와 `-e`나 `--editor`가 함께 있으면 열린 것으로 봅니다. 판별할 수 없는 경우를 위한 경고 문구는 두지 않습니다.
