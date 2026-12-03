@@ -122,12 +122,16 @@ test.afterAll(async () => {
 })
 
 test('제작: 실행 starts the default agent, follows status.json while it works, and shows how it ended', async () => {
+  const showLongActivity = join(root, 'long-activity')
+  const longActivity = '디자인 견본의 색과 실루엣을 나란히 비교하고 있습니다. '.repeat(5).trim()
   const go = join(root, 'go-1')
   const statusFile = join(charDir(), 'status.json')
   script([
     init,
     bash(`tools/agent/run python3 tools/make/status.py prepare ${charDir()}`),
     { write: [statusFile, status({ state: 'running' })] },
+    { wait: showLongActivity },
+    { out: { type: 'assistant', message: { content: [{ type: 'text', text: longActivity }] } } },
     { wait: go },
     { out: { type: 'assistant', message: { content: [{ type: 'text', text: '디자인 견본을 만들었습니다.' }] } } },
     { write: [statusFile, status({ state: 'needs_review', endedAt: new Date().toISOString(), candidates: ['01-design/design-v1.png'] })] },
@@ -158,6 +162,14 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   await expect(state).toContainText('Claude Code 작업 중')
   await expect(state).toContainText('단계 확인')
   await expect(state).toContainText('디자인 · 1분 미만')
+  const activity = state.locator('.handoff-activity')
+  const stop = state.getByRole('button', { name: '멈추기', exact: true })
+  const initialActivity = await activity.boundingBox()
+  const initialStop = await stop.boundingBox()
+  writeFileSync(showLongActivity, '')
+  await expect(activity).toHaveText(`에이전트: ${longActivity}`)
+  expect((await activity.boundingBox())?.height).toBe(initialActivity?.height)
+  expect((await stop.boundingBox())?.y).toBe(initialStop?.y)
   const note = page.locator('.mk-working-note')
   await expect(note).toContainText('다른 에셋을 작업해도 됩니다.')
   await note.getByRole('button', { name: '알림 켜기' }).click()
@@ -218,6 +230,7 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   const panel = handoff().getByRole('dialog', { name: '에이전트 작업 기록' })
   const log = panel.getByRole('list', { name: '작업 기록' })
   await expect(log).toContainText(`명령 실행: tools/agent/run python3 tools/make/status.py prepare ${charDir()}`)
+  await expect(log).toContainText(`에이전트: ${longActivity}`)
   await expect(log).toContainText('에이전트: 디자인 견본을 만들었습니다.')
   await expect(log).toContainText('종료: 성공 (코드 0)')
   // Its close button is the same as toggling the log off, and the next tests use the screen under it.
