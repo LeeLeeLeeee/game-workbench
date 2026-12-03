@@ -177,6 +177,7 @@ test('새 에셋: one screen, and 만들기 시작 saves the request and starts 
   await form.getByRole('textbox', { name: '이름', exact: true }).fill('potion_item')
   await form.getByRole('textbox', { name: '보이는 이름' }).fill('빨간 물약')
   await form.getByRole('textbox', { name: '설명' }).fill('A small red potion in a round glass bottle.')
+  await form.getByRole('button', { name: '세부 설정', exact: true }).click()
   await form.getByRole('radiogroup', { name: '아이콘 크기' }).getByLabel('16px').check()
   // The last asset's palette comes along (같은 게임에서 지난번에 쓴 값).
   await expect(form).toContainText('같은 게임에서 지난번')
@@ -199,6 +200,7 @@ test('여러 개 한꺼번에: one line each; over the agent limit they wait, th
   await home().getByRole('button', { name: '새 에셋' }).click()
   const form = page.getByRole('main', { name: '새 에셋' })
   await form.getByRole('group', { name: '에셋 종류' }).getByRole('button', { name: '아이템' }).click()
+  await form.getByRole('button', { name: '세부 설정', exact: true }).click()
   await form.getByRole('button', { name: /여러 개 한꺼번에/ }).click()
   const names = ['herb_item', 'key_item', 'gem_item', 'scroll_item']
   await form.getByRole('textbox', { name: '한 줄에 하나씩' }).fill(['herb_item (약초): A green healing herb.', 'key_item (열쇠): An old iron key.', 'Bad Line', 'gem_item: A blue gem.', 'scroll_item (두루마리): A rolled paper scroll.'].join('\n'))

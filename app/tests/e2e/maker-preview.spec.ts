@@ -328,6 +328,7 @@ test('saves a drawn sketch, shows it in the design request and reopens the saved
   await expect(back.or(card)).toBeVisible()
   if (await back.isVisible()) await back.click()
   await card.click()
+  await page.getByRole('button', { name: '세부 설정', exact: true }).click()
   await expect(canvas).toBeHidden()
   await sketchSummary.click()
   const blank = await imageOfCanvas()
@@ -345,6 +346,7 @@ test('saves a drawn sketch, shows it in the design request and reopens the saved
 
   await back.click()
   await card.click()
+  await page.getByRole('button', { name: '세부 설정', exact: true }).click()
   await expect(canvas).toBeVisible()
   await expect.poll(imageOfCanvas).toBe(first)
   await page.getByRole('button', { name: '요청문 보기' }).click()
@@ -363,6 +365,7 @@ test('saves a drawn sketch, shows it in the design request and reopens the saved
   await page.getByRole('button', { name: '제작 기준 편집' }).click()
   expect(file('sketch-ref.png')).toEqual(bytesOf(first))
 
+  await page.getByRole('button', { name: '세부 설정', exact: true }).click()
   await expect(canvas).toBeVisible()
   await expect.poll(imageOfCanvas).toBe(first)
   await draw(0.6)

@@ -43,7 +43,13 @@
 .na-kinds button[aria-pressed='true'] { background: var(--graphite); border-color: var(--graphite); color: var(--white); }
 /* 새 에셋 (Asset-New.dc.html): 화면 머리, then two columns of fields on one screen and 진행 순서 in the side panel. */
 .new-asset.review-screen { padding: 0; gap: 0; overflow: hidden; }
-.na-form { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; gap: var(--space-6) 32px; padding: var(--space-5) var(--space-6); }
+.na-form { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: var(--space-5); padding: var(--space-5) var(--space-6); }
+.na-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); }
+.na-settings[hidden] { display: none; }
+.na-settings-toggle { align-self: flex-start; }
+.na-summary { display: flex; align-items: baseline; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; }
+.na-summary > button { flex: none; white-space: nowrap; }
+.na-summary > button + button::before { content: '·'; display: inline-block; margin-right: var(--space-2); color: var(--fog); }
 .na-column { min-width: 0; display: flex; flex-direction: column; gap: var(--space-5); }
 .na-links { display: flex; gap: var(--space-5); align-items: center; flex-wrap: wrap; }
 .na-order ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); counter-reset: step; }

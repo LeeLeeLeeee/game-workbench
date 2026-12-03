@@ -58,6 +58,7 @@ test('쿼터뷰 벽 세트를 요청하고 높은 벽과 낮은 벽을 견본 �
     await expect(form.getByRole('button', { name: '벽 세트', exact: true })).toHaveCount(0)
     await expect(form.getByText('게임 설정에서 시점을 쿼터뷰로 바꾸면 벽 세트를 만들 수 있습니다.')).toBeVisible()
     await form.getByRole('button', { name: '타일셋', exact: true }).click()
+    await form.getByRole('button', { name: '세부 설정', exact: true }).click()
     await page.getByRole('button', { name: '자세히 정하기', exact: true }).click()
     const detail = page.getByRole('dialog', { name: '자세히 정하기', exact: true })
     await detail.getByRole('radio', { name: /^쿼터뷰/ }).check()

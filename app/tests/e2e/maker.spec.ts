@@ -122,6 +122,7 @@ async function newAsset(kind?: string): Promise<Locator> {
   const form = page.getByRole('main', { name: '새 에셋' })
   await expect(form.getByRole('heading', { name: '새 에셋', exact: true })).toBeVisible()
   if (kind) await form.getByRole('group', { name: '에셋 종류' }).getByRole('button', { name: kind, exact: true }).click()
+  await form.getByRole('button', { name: '세부 설정', exact: true }).click()
   await detail().getByRole('button', { name: '자세히 정하기', exact: true }).click()
   await expect(page.getByRole('dialog', { name: '자세히 정하기', exact: true })).toBeVisible()
   return form
@@ -2938,6 +2939,7 @@ test('프롭: a large canvas warns without capping; fit keeps all handles visibl
   expect(created.ok).toBe(true)
   // Made through the API, it is still a draft: its card opens the existing draft in 새 에셋.
   await openMade('large_prop')
+  await page.getByRole('button', { name: '세부 설정', exact: true }).click()
   await detail().getByRole('button', { name: '자세히 정하기', exact: true }).click()
   const setup = page.getByRole('region', { name: '프롭 크기', exact: true })
   await expect(setup).toContainText('512×1024px')

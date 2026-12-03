@@ -128,6 +128,7 @@ test('centers bone tab text, persists a display name, cancels deletion and remov
   const list = page.getByRole('main', { name: '에셋 목록' })
   await list.locator('[data-card="make:test_hero"]').click()
   // The skeleton editor of a draft is under 자세히 정하기.
+  await page.getByRole('button', { name: '세부 설정', exact: true }).click()
   await page.getByRole('region', { name: '자세히 정하기' }).getByRole('button', { name: /^자세히 정하기/ }).click()
   const tabs = page.getByRole('group', { name: '오른쪽 칸' })
   // 에셋 관리 (2026-11-25, ux-redesign U2): 이름 변경, 삭제 and 파일 위치 열기 are one menu in the 화면 머리.

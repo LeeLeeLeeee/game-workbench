@@ -891,6 +891,7 @@ test('a past result compares with the current values (read only); 새 에셋 ›
   const form = page.getByRole('main', { name: '새 에셋' })
   await form.getByRole('textbox', { name: '이름', exact: true }).fill('detail_bat')
   await form.getByRole('textbox', { name: '설명' }).fill('A small purple bat with wide wings.')
+  await form.getByRole('button', { name: '세부 설정', exact: true }).click()
   // 2026-11-25 (ux-redesign U2): the toggle stays in the form; the editors open in the side panel.
   const detail = page.locator('section.na-detail, section.na-detail-panel')
   await detail.getByRole('button', { name: /자세히 정하기/ }).click()
