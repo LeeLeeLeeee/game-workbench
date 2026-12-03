@@ -1,3 +1,5 @@
+import { withHumanCheckReason, type HumanCheckChoices } from '../../../shared/humanCheck'
+import { HumanCheck, HumanCheckRedoNote } from './HumanCheck'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { FixEdits } from '../../../shared/maker/files'
 import { canRetryTouch, confirmationReason, TOUCH_RETRY_LABEL } from '../../../shared/maker/job'
@@ -217,6 +219,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const defaultCandidateView = job.kind === 'wall' || job.kind === 'material' || job.kind === 'map' ? 'original' : 'silhouette'
   const [candidateView, setCandidateView] = useState<'silhouette' | 'original'>(defaultCandidateView)
   const [reason, setReason] = useState('')
+  const [checksByAttempt, setChecksByAttempt] = useState<Record<string, HumanCheckChoices>>({})
   const [confirmReason, setConfirmReason] = useState('')
   const [jointView, setJointView] = useState<'joints' | 'base'>('joints')
   const [pictureView, setPictureView] = useState<string | null>(null)
@@ -260,6 +263,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     ?? recoveryStage ?? stages.find((s) => s.step?.terrainRecovery && ['needs_review', 'done'].includes(s.step.state)) ?? active
   const stageSteps = job.steps.filter((s) => stage.steps.includes(s.id))
   const step = stage.step ?? job.steps[job.steps.length - 1]
+  const humanCheck = view.humanCheck?.[step.id]
+  const checkKey = JSON.stringify([assetKey, step.id, step.attempt])
+  const checkChoices = checksByAttempt[checkKey] ?? {}
+  const oddChecks = humanCheck?.items.filter(item => checkChoices[item.id] === 'odd') ?? []
   const editingPlacement = step.id === '05-map'
   const localPlacement = editingPlacement && placementDraft?.gameId === gameId && placementDraft.char === view.char ? placementDraft : null
   const rebasedCells = localPlacement?.edits && localPlacement.attempt !== step.attempt ? localPlacement.edits.terrain : null
@@ -582,7 +589,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   }
 
   // A redo that went through keeps the stage it asked for selected (1차 behavior; from 완성 the stage chosen in 어디부터 다시).
-  const redo = (target = redoStep.id, why = reason): void => {
+  const redo = (target = redoStep.id, why = withHumanCheckReason(reason, oddChecks)): void => {
     if (target === '01-design' && unsavedRoomDoodle) return
     void act(() => window.wb.makerRedo(gameId, view.char, target, why), () => {
       if (target === '05-map') setPlacementDraft(null)
@@ -701,7 +708,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     if (e.key === 'Enter' && enterAction) { e.preventDefault(); enterAction(); return }
     if (e.code !== 'KeyR' || !canRedo) return
     e.preventDefault()
-    if (retryTouch || reason.trim() !== '') redo()
+    if (retryTouch || reason.trim() !== '' || oddChecks.length > 0) redo()
     else focusReason()
   }
   useEffect(() => {
@@ -1066,7 +1073,17 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {!touchReview && pixelWarnings}
       {canMarkTouch && (!canRedo || redoStep.id !== '04-touch') && <Button onClick={() => openTouchMarkup(touchFile, false)}>고칠 곳 표시</Button>}
       {canCompareTouch && <Button onClick={() => openTouchMarkup(touchFile, true)}>보낸 표시와 비교</Button>}
-      <StageNotes gameId={gameId} view={view} stage={stage} step={step} image={image} partsShown={partsListed} notes={stageNotes} touchControls={touchDetails}
+      <StageNotes gameId={gameId} view={view} stage={stage} step={step} image={image} partsShown={partsListed} notes={stageNotes} touchControls={touchDetails} humanCheck={humanCheck && <HumanCheck review={humanCheck} choices={checkChoices}
+        onChoose={(id, choice) => setChecksByAttempt(previous => ({
+          ...previous, [checkKey]: { ...previous[checkKey], [id]: choice }
+        }))}
+        locationSelected={selectedWarning?.id}
+        onBox={touchFile && comparisonView ? (id, location) => {
+          if (!location.box) return
+          const [x, y, width, height] = location.box
+          setPatchTarget(null)
+          setWarningTarget(selectedWarning?.id === id ? null : { key: comparisonKey, id, regions: [{ x, y, width, height }] })
+        } : undefined} />}
         saved={{ finishing, running: run?.state === 'running', queued: waiting, startFailed: startFailed(blocking) }} />
       {partsListed && <PartReviewControls changes={view.characterRegistration?.partChanges} data={partReview} pinned={parts.pinned} onHover={parts.setHovered} onPin={parts.pin}
         onFixPart={fixable ? parts.fixPart : null} onSuggest={fixable ? parts.suggest : null} onSuspect={parts.setHoverSuspect} edit={parts.editing} />}
@@ -1087,9 +1104,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           onDirty={onRoomDoodleDirty} onSaved={onChanged} />
         : redoStep.id === '01-design' && view.roomDoodle?.usable && view.job.started
           ? <p className="caption">디자인 후보가 확정된 뒤에는 다시 요청에도 보낸 낙서 판을 씁니다.</p> : undefined}
-      requestBlocked={unsavedRoomDoodle}
+      requestBlocked={unsavedRoomDoodle} hasReason={oddChecks.length > 0}
+      afterReason={humanCheck && !humanCheck.problem && <HumanCheckRedoNote count={oddChecks.length} />}
       dropsTouch={dropsTouch} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen} actions={{
-        onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, reason),
+        onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, withHumanCheckReason(reason, oddChecks)),
           editingPlacement ? () => setPlacementDraft(null) : undefined, true) },
         onRedo: () => redo() }} /> : undefined}
   />

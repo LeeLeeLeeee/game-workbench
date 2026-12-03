@@ -32,6 +32,7 @@ interface NotesProps {
     picking: 'silhouette' | 'original' | null
     touch: MakerView['touchReview'] | null
   }
+  humanCheck?: ReactNode
   touchControls?: { marks: TouchMarks | null; onMarks: (marks: TouchMarks | null) => void; details: ReactNode }
   /** How the saved decision goes on. */
   saved: { finishing: boolean; running: boolean; queued: boolean; startFailed: boolean }
@@ -54,7 +55,7 @@ const PICKING = {
   original: '실루엣으로 다시 보려면 위의 실루엣을 누르세요.'
 } as const
 
-export function StageNotes({ gameId, view, stage, step, image, partsShown, notes, touchControls, saved }: NotesProps) {
+export function StageNotes({ gameId, view, stage, step, image, partsShown, notes, touchControls, saved, humanCheck }: NotesProps) {
   const { job } = view
   const review = step.checks.find((c) => c.id === 'review')
   const checks = <>
@@ -66,14 +67,15 @@ export function StageNotes({ gameId, view, stage, step, image, partsShown, notes
     {stage.state === 'failed' && <p role="alert" className="mk-message">실패: {userMessage(stage.reason ?? '이유가 기록되지 않았습니다.', job.steps, job.kind)}</p>}
     {stage.state === 'failed' && stage.step && <FailureNote step={stage.step} diagnosis={view.diagnoses[stage.step.id] ?? null}
       onReveal={(file) => void window.wb.revealInFinder(gameId, `${view.dir}/${file}`)} />}
-    {notes.touch && <TouchNotes key={`${view.char}-${step.attempt}`} review={notes.touch} image={image} {...touchControls} />}
     {partsShown ? <details className="mk-work-notes">
       <summary>작업 메모와 자동 검사</summary>
       {checks}
     </details> : checks}
+    {notes.touch && <TouchNotes key={`${view.char}-${step.attempt}`} review={notes.touch} image={image} {...touchControls} />}
+    {humanCheck}
 
     {step.waiting && (
-      <p role="status" className="secondary">
+      <p role="status" className="secondary mk-saved-decision">
         {!saved.finishing && saved.running && <Spinner />}저장한 결정: {DECISION_NAMES[step.waiting.kind]}
         {step.waiting.reason && ` (${userMessage(step.waiting.reason, job.steps, job.kind)})`}. {saved.finishing ? '게임에 넣기를 다시 누르세요.' : saved.running ? '에이전트가 이어서 하고 있습니다.' : saved.queued ? '차례가 되면 에이전트가 이어서 합니다.' : saved.startFailed ? '설정을 확인한 뒤 실행을 누르세요.' : '실행을 눌러 다음 단계를 시작하세요.'}
       </p>

@@ -1,3 +1,5 @@
+import { withHumanCheckReason, type HumanCheckChoices } from '../../shared/humanCheck'
+import { HumanCheck, HumanCheckRedoNote } from './maker/HumanCheck'
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { autoRunNotice } from '../../shared/agents'
 import { ANIMATION_PRESETS, BODY_MOVEMENT, MOVEMENT_LABELS, fittingStyle, type AnimationMarkupRef, type AnimationRequest, type AnimationRetryOptions, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
@@ -380,6 +382,11 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [manualReason, setManualReason] = useState('')
+  const checkKey = JSON.stringify([gameId, asset, job.spec.id, job.attempt])
+  const [checks, setChecks] = useState<{ key: string; choices: HumanCheckChoices }>()
+  const checkChoices = checks?.key === checkKey ? checks.choices : {}
+  const humanCheck = job.facts.humanCheck
+  const oddChecks = humanCheck?.items.filter(item => checkChoices[item.id] === 'odd') ?? []
   const [selection, setSelection] = useState<Record<number, boolean>>({})
   const [timeInput, setTimeInput] = useState<Record<number, string>>({})
   const [timingAttached, setTimingAttached] = useState(false)
@@ -429,7 +436,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const wantedPathTimes = timesForScope(targetFrames)
   const pathTimesConflict = pathConflicts(wantedPathTimes)
   const markedPathTimesConflict = marked.length > 0 && pathConflicts(timesForScope(selected))
-  const reason = timingNote ? [manualReason.trimEnd(), timingNote].filter(Boolean).join('\n') : manualReason
+  const writtenReason = timingNote ? [manualReason.trimEnd(), timingNote].filter(Boolean).join('\n') : manualReason
+  const reason = withHumanCheckReason(writtenReason, oddChecks, 4000)
   const selectFrame = (frame: number, checked: boolean): void => {
     setSelection(previous => ({ ...previous, [frame]: checked }))
   }
@@ -533,6 +541,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const problem = error || decision.error
   return <><AnimationReview job={job} handoff={handoff} rootLabel={decision.rootLabel}
     emptyStage={conflict && <ScopeBaseline gameId={gameId} asset={asset} id={job.spec.id} frames={conflict.affectedFrames} />}
+    humanCheck={humanCheck && <AnimationHumanCheck review={humanCheck} choices={checkChoices}
+      onChoose={(id, choice) => setChecks({ key: checkKey, choices: { ...checkChoices, [id]: choice } })} />}
     reference={<ClipReference gameId={gameId} asset={asset} id={job.spec.id} sheet={job.sheet?.image} />}
     frames={{
       selected: job.state === 'review' && !job.superseded ? selected : undefined, markedFrames, selectFrame, timeInput,
@@ -583,6 +593,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       </div>}
       <label htmlFor={`retry-${job.spec.id}`} className="side-panel-title">{retryTool ? '고칠 점 (선택)' : '고칠 점'}</label>
       <textarea id={`retry-${job.spec.id}`} ref={reasonInput} className="input" rows={3} value={manualReason} onChange={(e) => setManualReason(e.target.value)} placeholder="예: 3~4프레임에서 검을 잡은 손이 바뀝니다." />
+      {humanCheck && !humanCheck.problem && <HumanCheckRedoNote count={oddChecks.length} />}
       {job.state === 'review' && <>
         <div className="animation-scope">
           <p className="caption">수정 대상 · {targetFrames ? `${targetFrames.length}개 (${targetFrames.join(', ')}번)` : `전체 ${job.spec.frameCount}개`}</p>
@@ -623,7 +634,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
           const times = timeChanges.filter(({ frame }) => selected.includes(frame))
           const note = timingAttached && times.length
             ? `프레임 시간 조정: ${times.map(({ frame, time }) => `${frame}번 ${time}ms`).join(', ')}` : ''
-          retry([manualReason.trimEnd(), note].filter(Boolean).join('\n'), selected, marked)
+          const markedReason = [manualReason.trimEnd(), note].filter(Boolean).join('\n')
+          retry(withHumanCheckReason(markedReason, oddChecks, 4000), selected, marked)
         }}>표시대로 다시 요청</Button>}
       </div>
     </section> : undefined} />
@@ -679,9 +691,9 @@ function ScopeBaseline({ gameId, asset, id, frames }: { gameId: string; asset: s
  * 할 일 › 애니메이션 확인 (Todo-Anim.dc.html): the clip on the stage with its frames, play and position in the 읽는 줄, and
  * what is left (남은 문제, the picked frame's 기준 그림과 다른 점, checks, the agent's notes) in the side panel.
  */
-function AnimationReview({ job, head, notes, notice, foot, handoff, rootLabel, reference, frames, emptyStage }: {
+function AnimationReview({ job, head, notes, notice, foot, handoff, rootLabel, reference, frames, emptyStage, humanCheck }: {
   job: AnimationView; head: ReactNode; notes: ReactNode; notice?: ReactNode; foot: ReactNode; handoff: ReactNode
-  rootLabel?: string; reference: ReactNode; frames: FrameControls; emptyStage?: ReactNode
+  rootLabel?: string; reference: ReactNode; frames: FrameControls; emptyStage?: ReactNode; humanCheck?: ReactNode
 }) {
   const side = <div className="review-side animation-side">
     {job.sheet && reference}
@@ -696,6 +708,7 @@ function AnimationReview({ job, head, notes, notice, foot, handoff, rootLabel, r
     {job.state === 'review' && <p className="review-row"><span>자동 검사</span><b>통과</b></p>}
     {handoff && job.state !== 'published' && !job.stale && (job.sheet ? <details className="review-fold"><summary>에이전트에게 준 지시</summary>{handoff}</details> : handoff)}
     {job.review && <details className="review-fold animation-review-notes"><summary>에이전트가 확인한 점 · 남은 한계</summary><p>{job.review}</p></details>}
+    {humanCheck}
   </div>
   if (!job.sheet) {
     return <ReviewLayout rootLabel={rootLabel} head={head} stage={emptyStage || <div className="mk-empty"><p className={job.stale ? 'animation-error' : 'secondary'}>{job.message}</p></div>} read={null} side={side} notice={notice} foot={foot} />
@@ -705,7 +718,7 @@ function AnimationReview({ job, head, notes, notice, foot, handoff, rootLabel, r
 
 /** The picked frame's notes against the reference, plus those about the whole clip; they stay while it plays. */
 function PickedWarnings({ job }: { job: AnimationView }) {
-  const picked = useContext(PickedFrame)
+  const { frame: picked } = useContext(PickedFrame)
   const shown = job.facts.warnings.filter((w) => w.frame === 0 || w.frame === picked + 1)
   if (job.facts.warnings.length === 0) return null
   return <section aria-label="기준 그림과 다른 점" className="review-section">
@@ -714,7 +727,12 @@ function PickedWarnings({ job }: { job: AnimationView }) {
   </section>
 }
 
-const PickedFrame = createContext(0)
+const PickedFrame = createContext<{ frame: number; pick?: (frame: number) => void }>({ frame: 0 })
+
+function AnimationHumanCheck(props: Pick<Parameters<typeof HumanCheck>[0], 'review' | 'choices' | 'onChoose'>) {
+  const { pick } = useContext(PickedFrame)
+  return <HumanCheck {...props} onFrame={pick ? frame => pick(frame - 1) : undefined} />
+}
 
 function ReferencePicture({ image, label, caption }: { image: string; label: string; caption: string }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -738,7 +756,7 @@ function ReferencePicture({ image, label, caption }: { image: string; label: str
 }
 
 function ClipReference({ gameId, asset, id, sheet }: { gameId: string; asset: string; id: string; sheet?: string }) {
-  const picked = useContext(PickedFrame) + 1
+  const picked = useContext(PickedFrame).frame + 1
   const [open, setOpen] = useState(true)
   const [loaded, setLoaded] = useState<{ gameId: string; asset: string; id: string; frame: number; sheet?: string; picture: AnimationReviewReference } | null>(null)
   useEffect(() => {
@@ -785,7 +803,7 @@ function AnimationClipReview({ job, sheet, head, side, notice, foot, rootLabel, 
   const clip = useClip(job, sheet, frames.previewTimes)
   const [showPose, setShowPose] = useState(false)
   const [showPath, setShowPath] = useState(false)
-  return <PickedFrame.Provider value={clip.picked}><ReviewLayout rootLabel={rootLabel} head={head}
+  return <PickedFrame.Provider value={{ frame: clip.picked, pick: clip.pick }}><ReviewLayout rootLabel={rootLabel} head={head}
     stage={<ClipStage clip={clip} showPose={showPose} showPath={showPath} />}
     read={<>
       <ClipPlay clip={clip} />

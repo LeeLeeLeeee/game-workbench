@@ -1,3 +1,4 @@
+import type { HumanCheckView } from './humanCheck'
 import type { AnimationPose, PoseEditorDraft, PosePoint, WeaponTips } from './animationPose'
 import type { PathPlacement, PathPoint, PathRef, TimedPath } from './paths'
 import type { AutoRun } from './agents'
@@ -170,6 +171,7 @@ export interface AnimationSpec extends AnimationRequest {
 
 /** What clip.py review left in result.json beyond the checks (2026-11-18); null fields for older results. */
 export interface AnimationReviewFacts {
+  humanCheck?: HumanCheckView
   /** ready = finished as far as the agent can tell; draft = not touched up, or open problems remain. */
   verdict: 'ready' | 'draft' | null
   /** Problems the agent could not fix, with their frames. */

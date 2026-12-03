@@ -15,7 +15,7 @@ interface ComparisonProps {
   base: ComparisonImage | null
   backdrop: Backdrop
   view: TouchView
-  selection: { regions: Rect[] } | null
+  selection: { id?: string; regions: Rect[] } | null
   patches?: readonly Rect[] | null
 }
 
@@ -113,7 +113,7 @@ export function PixelComparison({ design, pixel, base, backdrop, view, selection
         </div>
         <span className="mk-split-label">{leftLabel}</span>
         <span className="mk-split-label mk-split-label-right">{rightLabel}</span>
-        {patches === null && selection && <svg className="mk-split-marks" role="img" aria-label="경고 위치">
+        {patches === null && selection && <svg className="mk-split-marks" role="img" aria-label={selection.id?.startsWith('human-check/') ? '사람이 볼 위치' : '경고 위치'}>
           {selection.regions.map((region, index) => <rect key={`${region.x},${region.y},${index}`} x={origin[0] + region.x * zoom} y={origin[1] + region.y * zoom}
             width={region.width * zoom} height={region.height * zoom} />)}
         </svg>}

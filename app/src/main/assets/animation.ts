@@ -1,3 +1,4 @@
+import { HUMAN_CHECK_FILE, readHumanCheck, type HumanCheckView } from '../../shared/humanCheck'
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -576,7 +577,24 @@ function output(game: string, dir: string, s: AnimationSpec) {
     frameWidth: s.frameWidth, frameHeight: s.frameHeight, frameCount: s.frameCount },
   path: savedPath && pathOnSheet(savedPath, png, s.frameWidth),
   reviewedSheetSha256: sha256, durations, checks: ['캔버스·프레임 수', '팔레트·투명도', '빈 그림·동일 프레임', 'Aseprite 내보내기 기록', ...extraChecks], review,
-  facts: reviewFacts(result, s.targetFrames) }
+  facts: { ...reviewFacts(result, s.targetFrames), humanCheck: animationHumanCheck(dir, s.frameCount) } }
+}
+
+function animationHumanCheck(dir: string, frameCount: number): HumanCheckView | undefined {
+  try {
+    const file = resolveInside(dir, HUMAN_CHECK_FILE)
+    if (!existsSync(file)) return undefined
+    const raw: unknown = json(file)
+    return readHumanCheck(raw, 'animation', path => {
+      try {
+        const bytes = readFileSync(resolveInside(dir, path, { mustBeFile: true, allowSymlink: true }))
+        const { width, height } = PNG.sync.read(bytes)
+        return { sha256: hash(bytes), width, height }
+      } catch { return undefined }
+    }, { frameCount })
+  } catch {
+    return { items: [], stale: false, problem: 'JSON으로 읽을 수 없습니다.' }
+  }
 }
 
 /** partrig's anim_* tools: the agent looks at and fixes draft.aseprite through them (2026-11-18). */

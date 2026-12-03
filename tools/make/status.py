@@ -28,6 +28,7 @@ job's while it is not handled (skeleton_changed()); like any first-step redo it 
 confirmation, new characters must request the pixel stage again instead of changing the locked base in 05/06.
 """
 import design_markup
+import human_check
 from map_height import RULES as HEIGHT_RULES
 
 import argparse
@@ -1030,6 +1031,22 @@ def start(d, step, now=None):
     save(d, status, now)
 
 
+def _check_human_list(d, step, state, candidates):
+    if state != "needs_review" or step not in human_check.MAKER_STAGES:
+        return
+    spec_path = Path(d) / "spec.json"
+    spec = read_json(spec_path) if spec_path.is_file() else {}
+    if spec.get("kind", "character") != "character":
+        return
+    check = Path(d) / step / human_check.FILE
+    if not check.exists():
+        print(f"주의: {step}/{human_check.FILE}이 없습니다.", file=sys.stderr)
+        return
+    problems = human_check.validate(check, stage=step, candidates=candidates)
+    if problems:
+        raise Stop(f"{human_check.FILE}: " + " ".join(problems))
+
+
 def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, now=None, extra_inputs=(),
            cause=None, diagnosis=None, input_hashes=None, work_png_hashes=None, tile_transform_decision=None):
     """Last write of a step: its files must already exist. cause and diagnosis (a .md in the folder) are for failed."""
@@ -1046,6 +1063,7 @@ def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, n
                if not (Path(d) / f).exists()]
     if missing:
         raise FileNotFoundError(f"write the step's files before its status: {missing}")
+    _check_human_list(d, step, state, candidates)
     status = read_status(d)
     now = now or now_iso()
     rec = status["steps"][step]

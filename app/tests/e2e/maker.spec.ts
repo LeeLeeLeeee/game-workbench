@@ -1402,6 +1402,14 @@ test('픽셀 그림 확정: split comparison, with 고친 칸, 꼭 남길 디테
   writeFileSync(join(charDir(), '02-pixel/pixel.png'), picture([82, 150, 77]))
   writeFileSync(join(charDir(), '02-pixel/resample.json'), JSON.stringify({ mustReview: ['orange eyes', 'rusty sword'] }))
   writeFileSync(join(charDir(), '04-touch/base.png'), picture([90, 160, 80]))
+  const basePath = '04-touch/base.png'
+  writeFileSync(join(charDir(), '04-touch/human-check.json'), JSON.stringify({
+    version: 1, stage: '04-touch',
+    subject: [{ path: basePath, sha256: createHash('sha256').update(readFileSync(join(charDir(), basePath))).digest('hex') }],
+    items: ['손잡이와 손', '칼끝', '팔꿈치'].map((what, index) => ({
+      id: `check-${index}`, what, why: '손목을 굽힐 자리가 보이는지', where: [{ image: basePath, box: [2, 2, 3, 3] }]
+    }))
+  }))
   for (const name of ['1x-light', '1x-dark', '4x-light', '4x-dark']) writeFileSync(join(charDir(), `04-touch/review/base-${name}.png`), picture([40, 40, 40]))
   const patch = (x: number, reason: string): Record<string, unknown> => ({ x, y: 4, before: '#52964d', after: '#ffffff', reason })
   writeFileSync(join(charDir(), '04-touch/patches.json'), JSON.stringify({ patches: [patch(3, '눈: 주황 눈을 2px로'), patch(4, '눈: 주황 눈을 2px로'), patch(9, '칼날 끝 정리')] }))
@@ -1478,6 +1486,35 @@ test('픽셀 그림 확정: split comparison, with 고친 칸, 꼭 남길 디테
   await expect(sheets).toHaveCount(0)
   // Looking decides nothing: only the pick the fixture had.
   expect((JSON.parse(readFileSync(join(charDir(), 'decisions.json'), 'utf8')) as DecisionsFile).decisions).toHaveLength(1)
+  const review = page.getByRole('region', { name: '사람이 볼 것', exact: true })
+  const firstCheck = review.getByRole('listitem').filter({ hasText: '손잡이와 손' })
+  await expect(review.getByRole('listitem')).toHaveCount(3)
+  await paint.click()
+  await eyes.click()
+  await expect(marks).toHaveCount(1)
+  await firstCheck.getByRole('button', { name: '위치 보기', exact: true }).click()
+  await expect(marks).toHaveCount(0)
+  await expect(compare.getByRole('img', { name: '사람이 볼 위치', exact: true })).toBeVisible()
+  await expect(firstCheck).toContainText('아직 고르지 않음')
+  const checkHeight = (await firstCheck.boundingBox())?.height
+  const redo = page.getByRole('region', { name: '다시 요청', exact: true })
+  const notice = redo.locator('.mk-human-check-redo-note')
+  await expect(notice.getByText('이상함으로 표시한 항목 없음', { exact: true })).toBeVisible()
+  const noticeHeight = (await notice.boundingBox())?.height
+  await firstCheck.getByRole('button', { name: '이상함', exact: true }).click()
+  await expect(firstCheck).toContainText('이상함으로 표시함')
+  expect((await firstCheck.boundingBox())?.height).toBe(checkHeight)
+  expect((await notice.boundingBox())?.height).toBe(noticeHeight)
+  await expect(page.getByRole('button', { name: '픽셀 그림 확정', exact: true })).toBeEnabled()
+  await expect(notice.getByText('이상함 1개가 다시 요청 이유에 함께 들어갑니다', { exact: true })).toBeVisible()
+  await redo.getByRole('textbox').fill('손잡이를 조금 더 밝게')
+  await redo.getByRole('button', { name: /^(이유만 적고 )?다시 요청$/ }).click()
+  await expect.poll(() => (JSON.parse(readFileSync(join(charDir(), 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)).toMatchObject({
+    step: '04-touch', kind: 'redo', reason: '손잡이를 조금 더 밝게\n사람이 볼 것 · 이상함: 손잡이와 손 (04-touch/base.png · (2, 2)부터 3×3)'
+  })
+  const saved = page.getByRole('status').filter({ hasText: '저장한 결정' })
+  await expect(saved).toHaveCSS('white-space', 'pre-wrap')
+  expect(await saved.textContent()).toContain('손잡이를 조금 더 밝게\n사람이 볼 것')
 })
 
 test('관절: dragging snaps to picture pixels and saves a fix without changing the confirmed picture', async () => {
