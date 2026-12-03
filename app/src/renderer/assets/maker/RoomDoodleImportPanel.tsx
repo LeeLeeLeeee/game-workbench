@@ -36,7 +36,7 @@ export function RoomDoodleImportPanel({ id, revision, count, problem, cells, sel
         {action && <Button disabled={disabled} onClick={() => onAction(action, [active.x, active.y])}>
           {action === 'exit' ? '이 칸에 출구 준비' : '통행 도구에서 확인'}
         </Button>}
-      </div> : selected && <p role="status">({selected[0]}, {selected[1]})에 보낸 표시가 없습니다.</p>}
+      </div> : selected && <p role="status">({selected[0]}, {selected[1]})에는 가져오기 표시가 없습니다.</p>}
     </>}
   </section>
 }
