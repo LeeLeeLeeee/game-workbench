@@ -1,0 +1,17 @@
+# 06-poses · 무기 자세
+
+`status.py prepare D`가 이 단계를 반환하면, 05에서 확정한 아이콘과 잡는 점을 기준으로 네 자세를 만듭니다. 05를 확정하면 앱이 `06-poses/poses-ref.png`와 자세별 `ref-<자세>.png`를 씁니다. 참고 그림에서 분홍은 잡는 점, 노랑은 끝점, 파랑은 두 점을 이은 선입니다.
+
+| 자세 | 각도 | 방향 |
+| --- | --- | --- |
+| `held` | −30° | 앞으로 내린 채 듦 |
+| `raised` | 110° | 머리 위 뒤쪽으로 치켜듦 |
+| `swing_a` | 20° | 내리치는 중간, 앞쪽 위 |
+| `swing_b` | −70° | 내리친 끝, 앞쪽 아래 |
+
+1. `requests/06-poses.md`를 읽고 **자세마다 한 장씩** 받습니다. 첫 참조는 그 자세의 `ref-<자세>.png`, 둘째는 확정 아이콘 `04-touch/base.png`입니다. 참고 그림의 선과 점은 위치 안내입니다. 투명 바탕 위에 아이콘과 같은 무기 하나만 그리도록 요청합니다. RUNBOOK 4절 방식으로 프롬프트·PNG·기록을 `06-poses/sources/<자세>-v1.{prompt.txt,png,json}`에 남깁니다. Claude Code는 예를 들어 `tools/make/gen.sh D 06-poses/sources/held-v1 D/06-poses/ref-held.png D/04-touch/base.png`를 쓰고, Codex는 내장 그림 도구를 씁니다. 다시 요청 이유가 있으면 프롬프트에 반영합니다. 도구를 쓸 수 없거나 생성이 실패하면 `status.py finish D 06-poses failed --message "<이유>"`로 남깁니다.
+2. `python3 tools/make/poses.py D --prepare`로 네 원본을 해당 아이템 크기와 팔레트로 변환합니다. `06-poses/review/<자세>.png`에서 칸 색을 읽고 `<자세>-grid.png`에서 좌표를 봅니다. 끊긴 외곽선과 길이는 [04 손질](04-touch.md)과 같은 `{x, y, before, after, reason}` 형식으로 `06-poses/patches/<자세>/patches.json`에 `{"patches": […]}`로 적습니다. `--prepare`를 다시 실행하면 손질한 그림과 좌표 눈금이 갱신됩니다. 05에서 확정한 아이콘은 그대로 둡니다.
+3. 손질한 그림의 잡는 점과 끝점을 `06-poses/poses.json`의 `poses.<자세>.grip`과 `poses.<자세>.tip`에 각각 `[x, y]`로 적습니다. 좌표는 왼쪽 위부터 셉니다. `python3 tools/make/poses.py D --look claude`(지금 Claude Code라면 `--look codex`)로 내보냅니다. 원본 이름에 다른 판 번호를 썼다면 두 실행 모두에 같은 `--version N`을 붙입니다. 자동 검사는 1px 투명 여백, 팔레트와 외곽선, 두 점의 불투명 여부, 길이의 아이콘 대비 및 자세 사이 차이 2px 이내, 각도 차이 10° 이내를 봅니다. 검사 결과는 `06-poses/checks.json`에 남습니다. 통과하면 가로 네 칸 PNG, 네 프레임 Aseprite 파일, 자세 정보가 든 `06-poses/item.json`이 등록 후보가 됩니다.
+4. 자동 검사를 통과하면 위 명령이 다른 모델에 그림을 보냅니다. 네 자세가 같은 물건인지, 이름과 맞는 방향인지 봅니다. 대상 캐릭터에 기준 그림의 손 정보가 있으면 합성 그림도 봅니다. 모델의 판단은 `06-poses/review/look.json`에 남기고, 사용자가 볼 지적이 있으면 함께 알립니다. 앱에서 네 자세, 잡는 점과 끝점, 손에 붙인 길이를 확인하라고 알리고 멈춥니다. 사용자가 최종 확정과 등록을 합니다.
+
+앱에서 잡는 점만 고쳐 다시 요청하면 `prepare`가 `grips.json`에 바뀐 자세만 기록합니다. 이 점은 `poses.json`보다 우선합니다. 보관된 원본과 손질을 이어받으므로 3–4만 다시 합니다. 일반 다시 요청에서는 각 자세를 새로 만들고, 05를 다시 확정하면 새 아이콘과 잡는 점을 기준으로 참고 그림을 만듭니다.

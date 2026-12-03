@@ -14,6 +14,7 @@ import lightRules from '../../shared/maker/roomLightRules.json'
 import { readTilesetOutput } from '../../shared/maker/tileset'
 import { wallOutputSizes } from '../../shared/maker/wall'
 import type { AssetManifest, MakerView, MaterialRegistrationPreview, RegistrationFileChoices } from '../../shared/types'
+import { isWeaponPoseSet, restRigHand, WEAPON_POSES } from '../../shared/weapon'
 import { sha256 } from '../infra/jsonStore'
 import { makeDisplayName } from '../maker/management'
 import { isRecord } from '../workbench'
@@ -127,6 +128,21 @@ function validItemOutput(output: unknown, settings: { size: number; held: boolea
   const { grip } = output
   return Array.isArray(grip) && grip.length === 2 && grip.every(value =>
     Number.isInteger(value) && value >= 0 && value < settings.size)
+}
+
+function shouldWriteRestRigHand(frames: unknown, rigReplaced: boolean) {
+  if (!isRecord(frames)) return false
+  const { hand } = frames
+  return hand === undefined || (rigReplaced && isRecord(hand) && hand.source === 'rig')
+}
+
+function validItemPoses(output: Record<string, unknown>, asset: string, size: number, imageAt: (name: string) => { width: number; height: number }, madeFor?: string) {
+  if (output.poseSet === undefined) return madeFor === undefined
+  const { poseSet } = output
+  if (!isWeaponPoseSet(poseSet, size) || poseSet.sheet !== `${asset}.poses.png` || output.grip === null ||
+      (madeFor !== undefined && poseSet.madeFor !== madeFor)) return false
+  const { width, height } = imageAt(poseSet.sheet)
+  return width === size * WEAPON_POSES.length && height === size
 }
 
 function validPropOutput(output: Record<string, unknown>, settings: FinishedPropSettings) {
@@ -464,6 +480,10 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         images.set(motion, image)
       }
     }
+    const swapWeapon = kind === 'character' && 'weapon' in spec && spec.weapon === 'item'
+    const basisImage = images.get('기준그림')
+    const sourceRigHand = partsCharacter && swapWeapon && basisImage
+      ? restRigHand(jsonAt(CHARACTER_RIG), basisImage.width, basisImage.height) : undefined
     const sprite = spec.kind === 'item' || spec.kind === 'prop' ? spec : undefined
     let propSettings: FinishedPropSettings | undefined = sprite?.kind === 'prop' ? sprite.prop : undefined
     if (propSettings) {
@@ -481,7 +501,11 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
     const spriteName = char + '.png'
     const spriteInfo = sprite && sprite.kind + '.json'
     const spriteOutputProblem = (output: unknown): string | undefined => {
-      if (sprite?.kind === 'item' && validItemOutput(output, sprite.item)) return
+      if (sprite?.kind === 'item') {
+        if (!isRecord(output) || !validItemOutput(output, sprite.item)) return '제작 설정에 맞춰 주세요.'
+        if (!validItemPoses(output, char, sprite.item.size, imageAt, sprite.item.madeFor)) return '네 자세 그림의 크기와 자세 정보를 확인하세요.'
+        return
+      }
       if (propSettings && isRecord(output) && validPropOutput(output, propSettings)) {
         return propLightProblem(output.light, propSettings)
       }
@@ -564,6 +588,17 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       }
       checked.set(fullPath, hash)
       return bytes
+    }
+    const validatePublishedItem = () => {
+      const bytes = publishedBytes('item.json')
+      const metadata: unknown = bytes && JSON.parse(bytes.toString('utf8'))
+      const image = readImage(publishedBytes(spriteName), dir + '/' + spriteName)
+      const readPose = (path: string) => readImage(publishedBytes(path), dir + '/' + path)
+      if (!isRecord(metadata) || image.width !== image.height ||
+          !validItemOutput(metadata, { size: image.width, held: metadata.grip !== null }) ||
+          !validItemPoses(metadata, char, image.width, readPose)) {
+        throw new Error(`게임에 남길 아이템 PNG와 설정이 맞지 않습니다: ${dir}/item.json`)
+      }
     }
     const validatePublishedRig = () => validateCharacterRig(dir, publishedBytes)
     const validatePublishedProp = (settings?: FinishedPropSettings) => {
@@ -727,10 +762,12 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         const values = autoValues(image)
         if (configured === undefined) record.assetJsonFields.push(...autoFields(motion, values))
         validateFrames(motion, configured ?? values, image, makerLayout)
-        motions[motion] = configured ?? values
+        motions[motion] = motion === '기준그림' && sourceRigHand
+          ? { ...values, ...(isRecord(configured) ? configured : {}), hand: sourceRigHand }
+          : configured ?? values
       }
       const manifest = { version: 1, kind, displayName: makeDisplayName(game, char), palette: spec.criteria.palette,
-        motions } satisfies Omit<AssetManifest, 'motions'> & { motions: Record<string, unknown> }
+        ...(swapWeapon ? { swapWeapon: true } : {}), motions } satisfies Omit<AssetManifest, 'motions'> & { motions: Record<string, unknown> }
       for (const path of posePaths(manifest)) {
         if (!sources.has(path)) throw new Error(`선택 자세의 원본이 없습니다: ${path}`)
         const conflict = kind === 'wall' && referenceMotionConflict(game, maker, dir, path, motionPaths)
@@ -963,6 +1000,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
             sha256(bytes) !== sources.get('prop.json')?.file.sha256
           validatePublishedProp(restoresOlderOutput ? undefined : propSettings)
         }
+        if (sprite?.kind === 'item') validatePublishedItem()
         preview.state = 'repair'
         preview.reason = '마지막으로 설치한 제작 원본으로 비어 있는 경로를 복원합니다.'
         preview.files = writes.map(file => ({ path: file.path, detail: '마지막 설치본으로 복구' }))
@@ -1032,7 +1070,16 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           const next = nextFrameSettings(motion, frames, image, usesOutputChoices && replacing, fields).frames
           return AUTO_FRAME_FIELDS.some(field => frames[field] !== next[field]) ? [path] : []
         })
-        if (frameUpdates.length) {
+        const targetBasis = targetMotions?.['기준그림']
+        const weaponUpdate = kind === 'character' && isRecord(targetLayout) &&
+          ((targetLayout.swapWeapon === true) !== swapWeapon ||
+            (sourceRigHand !== undefined && shouldWriteRestRigHand(targetBasis,
+              Boolean(fileChoices.get(CHARACTER_RIG)?.replace || reviewedWrites.has(CHARACTER_RIG)))))
+        if (weaponUpdate) {
+          reviewedWrites.add('asset.json')
+          preview.files.push({ path: 'asset.json', detail: '무기 방식과 기준 그림의 손 정보 갱신' })
+        }
+        if (frameUpdates.length && !weaponUpdate) {
           reviewedWrites.add('asset.json')
           preview.files.push({ path: 'asset.json', detail: `PNG 반영 시 프레임 설정 갱신 · ${frameUpdates.join(', ')}` })
         }
@@ -1214,15 +1261,8 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           return next ? readImage(next.bytes, path) : readImage(registrationBytes(game, path), path)
         })
       }
-      if (spec.kind === 'item' && retained.has(spriteName)) {
-        const path = dir + '/' + spriteName
-        const installed = readImage(registrationBytes(game, path), path)
-        const metadata = writes.some(file => file.path === 'item.json') ? jsonAt('item.json') : registrationJson(game, dir + '/item.json')
-        if (installed.width !== installed.height || !isRecord(metadata) ||
-            !validItemOutput(metadata, { size: installed.width, held: metadata.grip !== null })) {
-          throw new Error(`게임에 남길 PNG와 아이템 설정의 크기나 손잡이가 맞지 않습니다: ${dir}/item.json`)
-        }
-      } else if (spriteInfo) {
+      if (sprite?.kind === 'item' && publishing) validatePublishedItem()
+      if (spriteInfo && sprite?.kind !== 'item') {
         for (const file of keptOutputs) {
           const path = dir + '/' + file.path
           if (file.path === spriteInfo) {
@@ -1279,9 +1319,19 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         }
         validateFrames('tiles', changedMotions.tiles ?? targetMotions.tiles, image, layoutPath)
       }
-      if (Object.keys(changedMotions).length) {
-        write('asset.json', checked.get(layoutPath)!, registrationJsonBytes({ ...targetLayout, motions: { ...targetMotions, ...changedMotions } }))
-        preview.files.push({ path: 'asset.json', detail: `${changesManualFrames ? '프레임 설정 변경' : '자동 프레임 설정 갱신'} · ${frameChanges.join(', ')}` })
+      const weaponChanged = kind === 'character' && (targetLayout.swapWeapon === true) !== swapWeapon
+      const basisFrames = changedMotions['기준그림'] ?? targetMotions['기준그림']
+      if (sourceRigHand && isRecord(basisFrames) && shouldWriteRestRigHand(basisFrames, writes.some(file => file.path === CHARACTER_RIG))) {
+        const bytes = publishedBytes(CHARACTER_RIG)
+        const hand = bytes && restRigHand(JSON.parse(bytes.toString('utf8')), Number(basisFrames.frameWidth), Number(basisFrames.frameHeight))
+        if (hand && !isDeepStrictEqual(basisFrames.hand, hand)) changedMotions['기준그림'] = { ...basisFrames, hand }
+      }
+      if (weaponChanged || Object.keys(changedMotions).length) {
+        const nextLayout = { ...targetLayout, motions: { ...targetMotions, ...changedMotions } }
+        if (weaponChanged) Object.assign(nextLayout, { swapWeapon: swapWeapon ? true : undefined })
+        write('asset.json', checked.get(layoutPath)!, registrationJsonBytes(nextLayout))
+        const frameDetail = `${changesManualFrames ? '프레임 설정 변경' : '자동 프레임 설정 갱신'} · ${frameChanges.join(', ')}`
+        preview.files.push({ path: 'asset.json', detail: frameChanges.length ? frameDetail : '무기 방식과 기준 그림의 손 정보 갱신' })
       }
       if (selectedFiles) for (const { path, bytes } of writes) {
         const selection = preview.fileChoices!.files.find(file => file.path === path)
@@ -1293,7 +1343,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
         if (writes.length === 0 && gameChanges.length && !choosingKeep) {
           throw new Error(gameChanges.map(file => `${detail[file.state]}: ${dir}/${file.path}`).join('\n'))
         }
-        const changes = publishing || record.assetJsonFields.length !== previous.assetJsonFields.length
+        const changes = publishing || writes.length > 0 || record.assetJsonFields.length !== previous.assetJsonFields.length
         preview.state = changes ? 'update' : 'current'
         showMissingCharacterPoses()
         if (!changes) return { preview }

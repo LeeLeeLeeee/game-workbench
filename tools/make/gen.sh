@@ -58,7 +58,9 @@ fi
 background="request a transparent background"
 edit=""
 if [[ $step != 01-design ]]; then
-  edit=" The first reference image is the picture to edit; the others are for reference."
+  if [[ $step != 06-poses/sources ]]; then
+    edit=" The first reference image is the picture to edit; the others are for reference."
+  fi
   if [[ ! -f $out/$name.prompt.txt ]]; then echo "gen.sh: $out/$name.prompt.txt가 없습니다" >&2; exit 1; fi
 elif [[ $kind == material ]]; then
   background="request an opaque picture: the pattern fills the whole image edge to edge, with no transparent or empty margin"

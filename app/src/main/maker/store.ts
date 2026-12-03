@@ -62,7 +62,7 @@ function subfolders(dir: string, entries: (dir: string) => Dirent[]): string[] {
     .sort()
 }
 
-function writeBytesAtomic(file: string, png: Buffer): void {
+export function writeBytesAtomic(file: string, png: Buffer): void {
   const tmp = `${file}.${randomBytes(12).toString('hex')}.tmp`
   try {
     writeFileSync(tmp, png, { flag: 'wx' })

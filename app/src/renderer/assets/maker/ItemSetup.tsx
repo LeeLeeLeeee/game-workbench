@@ -1,4 +1,5 @@
-import { useId, useRef, useState, type MutableRefObject } from 'react'
+import { useEffect, useId, useRef, useState, type MutableRefObject } from 'react'
+import type { CharacterSizeReference } from '../../../shared/contracts/maker'
 import type { ItemSettings } from '../../../shared/maker/files'
 import { ITEM_SIZES } from '../../../shared/maker/kinds'
 import type { ReadyAssetKind } from '../../../shared/maker/kinds'
@@ -48,11 +49,37 @@ export interface SetupProps<K extends ReadyAssetKind = ReadyAssetKind> {
   pickAsk?: { bone: string; n: number } | null
 }
 
+export function WeaponCharacterSelect({ item, characters, onChange }: {
+  item: ItemSettings
+  characters: readonly CharacterSizeReference[]
+  onChange: (item: ItemSettings) => void
+}) {
+  if (!item.held) return null
+  return <label className="mk-field">
+    <span>무기를 들 캐릭터</span>
+    <select className="input" value={item.madeFor ?? ''} onChange={(e) => onChange({ ...item, madeFor: e.target.value || undefined })}>
+      <option value="">일반 아이템</option>
+      {item.madeFor && !characters.some((character) => character.name === item.madeFor) &&
+        <option value={item.madeFor}>{item.madeFor}</option>}
+      {characters.map(({ name, title }) => <option key={name} value={name}>{title}</option>)}
+    </select>
+    <span className="caption">캐릭터를 고르면 이 아이템을 무기 네 자세로 만듭니다.</span>
+  </label>
+}
+
 /** One square icon; existing drafts save each change before a tab can leave this screen. */
 export function ItemSetup({ gameId, view, onSaved, onNext, saving, kept }: SetupProps<'item'>) {
   const restored = kept.current?.kind === 'item' ? kept.current : null
   const [item, setItem] = useState<ItemSettings>({ ...view.spec.item, ...restored?.changes })
   const [problems, setProblems] = useState<string[]>(restored?.problems ?? [])
+  const [characters, setCharacters] = useState<CharacterSizeReference[]>([])
+  useEffect(() => {
+    let alive = true
+    void window.wb.makerDefaults(gameId).then(({ registeredCharacters }) => {
+      if (alive) setCharacters(registeredCharacters ?? [])
+    }, (e: unknown) => { if (alive) setProblems([errorText(e)]) })
+    return () => { alive = false }
+  }, [gameId])
   const saved = useRef(!restored?.problems.length)
   const id = useId()
   const locked = view.locked ?? false
@@ -87,10 +114,11 @@ export function ItemSetup({ gameId, view, onSaved, onNext, saving, kept }: Setup
         </div>
         <div className="mk-field" role="radiogroup" aria-label="손에 드는 물건">
           <span>손에 드는 물건</span><div className="mk-options">{[true, false].map((held) => <label className="mk-option" key={String(held)}>
-            <input type="radio" name={`${id}-held`} checked={item.held === held} onChange={() => update({ ...item, held })} />{held ? '예' : '아니요'}
+            <input type="radio" name={`${id}-held`} checked={item.held === held} onChange={() => update({ ...item, held, madeFor: held ? item.madeFor : undefined })} />{held ? '예' : '아니요'}
           </label>)}</div>
           <span className="caption">칼과 도구는 ‘예’를 고릅니다. 마무리할 때 잡는 점(손이 쥐는 자리)을 맞춥니다.</span>
         </div>
+        <WeaponCharacterSelect item={item} characters={characters} onChange={update} />
       </fieldset>
     </section>
   </>

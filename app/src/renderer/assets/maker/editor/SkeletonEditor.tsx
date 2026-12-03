@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { heldObjectHint } from '../../../../shared/maker/spec'
 import { wantsParts } from '../../../../shared/maker/steps'
 import { projectSide } from '../../../../shared/maker/projection'
 import { groundJoints, moveJoint, pairsAgree, setParent, validateSkeleton, type CheckProblem } from '../../../../shared/maker/skeleton3d'
@@ -275,6 +276,8 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext, changeAs
         fix={{ problems: fixes, open: () => setTab('check'), goTo, groundAll }}
       />
       <SkeletonToolbar
+        weapon={view.spec.weapon}
+        weaponHint={heldObjectHint(view.spec.criteria.description, view.spec.criteria.equipment)}
         hist={{ ...hist, undo }}
         pick={{
           bone,

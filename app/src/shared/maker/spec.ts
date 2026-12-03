@@ -2,7 +2,7 @@ import { isWallSettings, wallCanvas, WALL_SETTINGS_MESSAGE, type WallSettings } 
 // CharacterSpec aggregate = spec.json (architecture §1-4). The 3D skeleton lives inside it and changes only through
 // replaceSkeleton; the side view the agent gets is computed from it (sideOf).
 import { ASSET_NAME, HEX_COLOR } from '../validators'
-import { CHARACTER_VIEWS, forSpec, isStyleRef, type CharacterSpecFile, type CharacterCameraView, type Criteria, type ItemSettings, type MustKeep, type ItemSpecFile, type PropSpecFile, type MaterialSpecFile, type TilesetSpecFile, type WallSpecFile, type MapSpecFile, type PresetFile, type SpecByKind, type SpecFile, type SpecOptions } from './files'
+import { CHARACTER_VIEWS, WEAPON_MODES, forSpec, isStyleRef, type CharacterSpecFile, type CharacterCameraView, type Criteria, type ItemSettings, type MustKeep, type ItemSpecFile, type PropSpecFile, type MaterialSpecFile, type TilesetSpecFile, type WallSpecFile, type MapSpecFile, type PresetFile, type SpecByKind, type SpecFile, type SpecOptions } from './files'
 import { isMapSettings, mapSizeProblem, type MapSettings } from './map'
 import { isTilesetSettings, tilesetSampleCanvas, tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type TilesetSettings } from './tileset'
 import { isMaterialSettings, type MaterialSettings } from './material'
@@ -10,9 +10,23 @@ import { isPropSettings, propCanvas, type PropSettings } from './prop'
 import { ITEM_SIZES, KIND_POLICY, kindOf, type ReadyAssetKind } from './kinds'
 import { projectSide, type SideSkeleton } from './projection'
 import { fail, ok, type Problem, type Result } from './result'
-import { validateSkeleton, type Skeleton } from './skeleton3d'
+import { detachWeapon, validateSkeleton, type Skeleton } from './skeleton3d'
 import { wantsParts } from './steps'
 import { generateSkeletonAtHeight, templateById, type TemplateId } from './templates'
+
+const heldObjectPattern = /대검|단검|도끼|곡괭이|석궁|지팡이|마법봉|망치|철퇴|몽둥이|방패|(?:^|[^가-힣])(?:칼|검|창|활|총|낫|삽)(?=$|[^가-힣]|[은는이가을를과와로]|으로)|\b(?:weapon|sword|blade|dagger|axe|spear|staff|bow|club|hammer|mace|gun|rifle|shield|pickaxe|sickle|shovel|wand|crossbow)(?:s|es)?\b/i
+
+export function heldObjectHint(description: string, equipment: readonly string[]): string | null {
+  return [description, ...equipment].join('\n').match(heldObjectPattern)?.[0].trimStart().replace(/^[^가-힣a-z]+/i, '') ?? null
+}
+
+export function canSwapWeapon(skeleton: Skeleton): boolean {
+  return skeleton.body === 'biped' && skeleton.bones.some((bone) => bone.group === 'arm' && bone.side === 'near')
+}
+
+const WEAPON_BODY_PROBLEM: Problem = { field: 'weapon', message: '바꿔 끼우는 무기는 가까운 쪽 팔이 있는 두 발 뼈대에서 고를 수 있습니다.' }
+const WEAPON_BONE_PROBLEM: Problem = { field: 'weapon', message: '바꿔 끼우는 무기를 쓰려면 뼈대에서 무기를 떼세요.' }
+const MADE_FOR_PROBLEM: Problem = { field: 'item.madeFor', message: '무기를 들 캐릭터를 고르고 손에 드는 물건으로 정하세요.' }
 
 export type CharacterSpec = CharacterSpecFile
 export type ItemSpec = ItemSpecFile
@@ -103,6 +117,7 @@ export const SPEC_STARTERS: { [K in ReadyAssetKind]: (char: string, start: Start
   character: characterSpec,
   item: (char, { item }, createdAt) => {
     if (!ITEM_SIZES.includes(item.size) || typeof item.held !== 'boolean') return fail([{ field: 'item', message: '아이템 크기와 손에 드는지 정하세요.' }])
+    if (item.madeFor !== undefined && (!item.held || !isStyleRef(item.madeFor))) return fail([MADE_FOR_PROBLEM])
     return ok({ version: 1, kind: 'item', char, createdAt, item, criteria: defaultCriteria(item.size, item.size) })
   },
   prop: (char, { prop }, createdAt) => {
@@ -148,6 +163,7 @@ function defaultCriteria(cols: number, rows: number): Criteria {
 export function replaceItem(spec: ItemSpec, item: ItemSettings): Result<ItemSpec> {
   if (!ITEM_SIZES.includes(item.size)) return fail([{ field: 'item.size', message: '크기는 16, 24, 32, 48 중에서 고르세요.' }])
   if (typeof item.held !== 'boolean') return fail([{ field: 'item.held', message: '손에 드는 물건인지 고르세요.' }])
+  if (item.madeFor !== undefined && (!item.held || !isStyleRef(item.madeFor))) return fail([MADE_FOR_PROBLEM])
   const followsSize = spec.criteria.grid.cols === spec.item.size && spec.criteria.grid.rows === spec.item.size
   return ok({ ...spec, item, criteria: followsSize ? { ...spec.criteria, grid: { cols: item.size, rows: item.size } } : spec.criteria })
 }
@@ -196,6 +212,8 @@ export function replaceMap(spec: MapSpec, settings: MapSettings): Result<MapSpec
 
 /** A new 3D skeleton. A grid still at the old canvas (the default) follows the new canvas. */
 export function replaceSkeleton(spec: CharacterSpec, skeleton: Skeleton): Result<CharacterSpec> {
+  if (spec.weapon === 'item' && !canSwapWeapon(skeleton)) return fail([WEAPON_BODY_PROBLEM])
+  if (spec.weapon === 'item' && skeleton.bones.some((bone) => bone.group === 'weapon')) return fail([WEAPON_BONE_PROBLEM])
   const { broken } = validateSkeleton(skeleton)
   if (broken.length > 0) return fail(broken)
   const before = sideOf(spec).canvas
@@ -256,10 +274,21 @@ export function setOptions<T extends SpecFile>(spec: T, options: SpecOptions): R
   else if (options.view !== undefined && !CHARACTER_VIEWS.includes(options.view)) problems.push({ field: 'view', message: '보는 방향은 옆모습이나 3/4에서 고르세요.' })
   if (options.styleRef !== undefined && options.styleRef !== null && !isStyleRef(options.styleRef)) problems.push({ field: 'styleRef', message: '그림체 참고는 이 게임에 등록한 에셋에서 고르세요.' })
   if (options.styleRef != null && spec.kind === 'wall') problems.push({ field: 'styleRef', message: '벽 세트는 회색 조각 틀과 조립 그림을 참고합니다.' })
+  if (options.weapon !== undefined && (!('skeleton' in spec) || !WEAPON_MODES.includes(options.weapon))) problems.push({ field: 'weapon', message: '무기 방식은 캐릭터에서 고릅니다.' })
+  if (options.weapon === 'item' && 'skeleton' in spec && !canSwapWeapon(spec.skeleton)) problems.push(WEAPON_BODY_PROBLEM)
   if (viewLocked(spec, options)) problems.push({ field: 'view', message: '부위로 움직일 캐릭터는 옆모습 뼈대로 움직이므로 옆모습으로 그립니다.' })
   if (problems.length > 0) return fail(problems)
+  let next = spec
+  if (options.weapon === 'item' && 'skeleton' in spec && spec.skeleton.bones.some((bone) => bone.group === 'weapon')) {
+    const detached = detachWeapon(spec.skeleton)
+    if (!detached.ok) return fail(detached.problems)
+    const reshaped = replaceSkeleton(spec, detached.value)
+    if (!reshaped.ok) return fail(reshaped.problems)
+    next = { ...spec, ...reshaped.value }
+  }
   return ok({
-    ...spec,
+    ...next,
+    ...(options.weapon === undefined ? {} : { weapon: options.weapon }),
     ...(options.parts === undefined ? {} : { parts: options.parts }),
     ...(options.view === undefined ? {} : { view: options.view }),
     ...(options.styleRef === undefined ? {} : { styleRef: options.styleRef })
@@ -308,7 +337,9 @@ export function setCriteria<T extends SpecFile>(spec: T, criteria: Criteria): Re
 /** What blocks 요청 저장. Empty = can save. */
 function characterProblems(spec: CharacterSpec): Problem[] {
   const validation = validateSkeleton(spec.skeleton)
-  return [...validation.broken, ...validation.notReady]
+  return [...validation.broken, ...validation.notReady,
+    ...(spec.weapon === 'item' && !canSwapWeapon(spec.skeleton) ? [WEAPON_BODY_PROBLEM] : []),
+    ...(spec.weapon === 'item' && spec.skeleton.bones.some((bone) => bone.group === 'weapon') ? [WEAPON_BONE_PROBLEM] : [])]
 }
 
 interface SpecFacts {

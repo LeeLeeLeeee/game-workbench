@@ -52,6 +52,8 @@ RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/rules/
 KIND_STEPS = {kind: (tuple(order),) for kind, order in RULES["kindSteps"].items()}
 STEP_IDS = KIND_STEPS["character"][0]
 KIND_STEPS["character"] += (tuple(RULES["pictureSteps"]),)
+KIND_STEPS["item"] += (tuple(RULES["weaponItemSteps"]),)
+WEAPON_POSE_ANGLES = {"held": -30, "raised": 110, "swing_a": 20, "swing_b": -70}
 KIND_STEPS["map"] += (tuple(RULES["roomSteps"]),)
 CAMERA_KINDS = frozenset(RULES["cameraKinds"])
 RETIRED_STEPS = tuple(RULES["retiredSteps"])
@@ -73,7 +75,7 @@ PICK_LABEL = "고른 디자인"
 STEP_INPUTS = {"05-map": ("02-pixel/pixel.png", "02-pixel/terrain.json"), "03-clean": ("02-pixel/pixel.png",), "04-touch": ("03-clean/clean.png",),
                "05-joints": ("04-touch/base.png", "skeleton.json"),
                "06-parts": ("04-touch/base.png", "skeleton.json", "05-joints/fit.json"),
-               "05-item": ("04-touch/base.png",), "05-prop": ("04-touch/base.png",), "05-material": ("04-touch/base.png",), "05-wall": ("04-touch/base.png",), "05-tileset": ("04-touch/base.png",)}
+               "05-item": ("04-touch/base.png",), "06-poses": ("04-touch/base.png", "item.json"), "05-prop": ("04-touch/base.png",), "05-material": ("04-touch/base.png",), "05-wall": ("04-touch/base.png",), "05-tileset": ("04-touch/base.png",)}
 
 
 class Stop(Exception):
@@ -282,6 +284,15 @@ def load(d):
 
         if not valid_map_settings(spec.get("map")):
             raise Stop("맵은 가로·세로 8–128칸이며 쿼터뷰 한 칸 크기는 짝수여야 합니다. 앱에서 구성을 다시 정하세요.")
+    if kind == "item":
+        item = spec.get("item", {})
+        made_for = item.get("madeFor")
+        if "madeFor" in item and (item.get("held") is not True or not isinstance(made_for, str)
+                                  or not 0 < len(made_for) <= 128 or made_for in (".", "..")
+                                  or any(c in made_for for c in ("/", "\\", "\0"))):
+            raise Stop("무기를 들 캐릭터를 앱에서 다시 정하세요.")
+        if bool(made_for) != ("06-poses" in step_ids):
+            raise Stop("무기 자세가 포함된 요청을 앱에서 다시 저장하세요.")
     if tuple(step_ids) not in KIND_STEPS.get(kind, ()):
         raise Stop("저장한 요청의 단계 목록을 읽을 수 없습니다.")
     if kind in CAMERA_KINDS and not (d / "status.json").exists():
@@ -432,7 +443,9 @@ def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False
     return note
 
 
-def has_pending_tileset_work(d, step):
+def has_pending_work(d, step):
+    if step == "06-poses":
+        return (Path(d) / step / "poses-ref.png").exists()
     if step != "05-tileset":
         return False
     rule = STEP_RULES[step]
@@ -441,6 +454,10 @@ def has_pending_tileset_work(d, step):
 
 def decision_number(dec):
     return int(dec["id"][1:])
+
+
+def item_point(p, size):
+    return isinstance(p, list) and len(p) == 2 and all(type(v) is int and 0 <= v < size for v in p)
 
 
 def fix_edits(d, dec, rec):
@@ -486,12 +503,21 @@ def fix_edits(d, dec, rec):
         if spec.get("kind") == "prop" and valid_prop_settings(spec.get("prop")) and valid_prop_fix(finished_prop_settings(Path(d), spec["prop"]), edits):
             return edits
         raise Stop("기준점이나 부딪히는 영역을 읽을 수 없습니다. 앱에서 다시 요청하세요.")
+    if fix == "poses":
+        spec = read_json(Path(d) / "spec.json")
+        item = spec.get("item", {})
+        poses = edits.get("poses") if isinstance(edits, dict) else None
+        if (spec.get("kind") == "item" and item.get("madeFor") and set(edits) == {"poses"}
+                and isinstance(poses, dict) and poses and poses.keys() <= WEAPON_POSE_ANGLES.keys()
+                and all(item_point(p, item["size"]) for p in poses.values())):
+            return edits
+        raise Stop("자세별 잡는 점을 읽을 수 없습니다. 앱에서 다시 요청하세요.")
     if fix == "grip":
         spec = read_json(Path(d) / "spec.json")
         item = spec.get("item", {})
         p = edits.get("grip") if isinstance(edits, dict) else None
         if (spec.get("kind") == "item" and item.get("held") and isinstance(edits, dict) and set(edits) == {"grip"}
-                and isinstance(p, list) and len(p) == 2 and all(type(v) is int and 0 <= v < item["size"] for v in p)):
+                and item_point(p, item["size"])):
             return edits
         raise Stop("잡는 점의 위치를 읽을 수 없습니다. 앱에서 다시 요청하세요.")
     sk = read_json(Path(d) / "skeleton.json")
@@ -703,7 +729,7 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
             # choice; their results go to _attempt-<n> as a redo leaves them.
             step_ids = list(steps)
             for sid in step_ids[step_ids.index(dec["step"]) + 1:]:
-                if steps[sid]["state"] == "pending" and not has_pending_tileset_work(d, sid):
+                if steps[sid]["state"] == "pending" and not has_pending_work(d, sid):
                     continue
                 old = steps[sid]
                 note = archive(d, sid, old, spec)
@@ -722,14 +748,14 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
             step_ids = list(steps)
             local = dec["kind"] == "fix" or rule.get("local", False)
             later = rule.get("reset", ()) if local else step_ids[step_ids.index(dec["step"]) + 1:]
-            reset = (dec["step"], *later)
+            reset = (dec["step"], *(sid for sid in later if sid in steps))
             if "05-map" in later:
                 reset = ("05-map", *(sid for sid in reset if sid != "05-map"))
             for sid in reset:
                 old = steps[sid]
                 step_rule = STEP_RULES[sid]
                 # A local tileset retry or an interrupted run may leave work for the old sample.
-                if sid != dec["step"] and old["state"] == "pending" and not has_pending_tileset_work(d, sid):
+                if sid != dec["step"] and old["state"] == "pending" and not has_pending_work(d, sid):
                     continue
                 if (sid == dec["step"] == "04-touch" and dec["kind"] == "redo" and dec.get("resumeTouch") is True
                         and marked is None and old["state"] == "failed" and old.get("cause") == "tool"):
@@ -748,8 +774,10 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
                     # A part whose joint was removed on the 관절 stage is gone; its claimed cells cannot be carried.
                     parts = {s["part"] for s in read_json(Path(d) / "skeleton.json")["slots"] if s["part"]}
                     carry = [e for e in carry if isinstance(e, dict) and e.get("part") in parts and e.get("from", e.get("part")) in parts]
-                if fix == "grip" and dec["kind"] != "fix":
+                if fix in ("grip", "poses") and (dec["kind"] != "fix" or sid != dec["step"]):
                     carry = None
+                if fix == "poses" and sid != dec["step"]:
+                    images = {}
                 if fix == "tileset" and dec["kind"] != "fix":
                     carry = None
                 if fix == "prop" and carry:
@@ -806,6 +834,16 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
                 if fix != "map" and dec["kind"] == "fix" and sid == dec["step"]:
                     if fix == "joints":
                         carry = moved_fit(read_json(Path(d) / "skeleton.json"), carry or {}, dec["edits"]["joints"])
+                    elif fix == "poses":
+                        folder = Path(d) / sid
+                        archive_dir = folder / f"_attempt-{old['attempt']}"
+                        for name in ("sources", "patches", "poses.json"):
+                            source = archive_dir / name
+                            if source.is_dir():
+                                shutil.copytree(source, folder / name)
+                            elif source.is_file():
+                                shutil.copyfile(source, folder / name)
+                        carry = {"source": "app", "poses": {**(carry or {}).get("poses", {}), **dec["edits"]["poses"]}}
                     elif fix in ("grip", "material", "tileset"):
                         carry = {**dec["edits"], "source": "app"}
                     elif fix == "prop":

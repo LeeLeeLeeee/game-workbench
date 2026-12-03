@@ -538,6 +538,9 @@
   margin-left: auto;
 }
 
+.mk-tools-with-suggestion { flex-wrap: wrap; }
+.mk-weapon-suggestion { flex: 0 0 100%; margin: 0; }
+
 .mk-segments {
   display: inline-flex;
   align-items: center;
@@ -2026,6 +2029,9 @@
 
 .mk-item-output { display: grid; gap: 8px; width: 100%; min-width: 0; }
 .mk-item-output svg { overflow: visible; flex-shrink: 0; }
+.mk-weapon-poses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mk-weapon-poses svg { max-width: 100%; height: auto; overflow: hidden; }
+.mk-weapon-poses .mk-img-stage { min-height: 0; }
 .mk-item-output [role="button"]:focus { outline: 1px solid currentColor; }
 
 .panel.mk-material-setup { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; }
