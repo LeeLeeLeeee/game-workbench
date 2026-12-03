@@ -8,7 +8,7 @@ import { artStylePrompt, ART_STYLES, type ArtStyleId } from '../../../shared/mak
 import { CHARACTER_VIEWS, type CharacterCameraView, type CriteriaPatch, type Outline, type SpecOptions } from '../../../shared/maker/files'
 import { ASSET_KINDS, DEFAULT_TILE_SIZE, KIND_POLICY, kindOf, usesGameTileSize, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
 import { MAP_ASSET_FIELDS, isMapSettings, mapAssetChoices, mapSizeProblem, type MapAssets } from '../../../shared/maker/map'
-import { reconcileRoomDoodle, roomDoodleTerrains, ROOM_DOODLE_QUARTER, type RoomDoodleDraft } from '../../../shared/maker/roomDoodle'
+import { reconcileRoomDoodle, roomDoodleInBounds, roomDoodleTerrains, ROOM_DOODLE_QUARTER, type RoomDoodleDraft } from '../../../shared/maker/roomDoodle'
 import { isPropSettings } from '../../../shared/maker/prop'
 import { projectSide } from '../../../shared/maker/projection'
 import { groundJoints, validateSkeleton, type CheckProblem, type Skeleton } from '../../../shared/maker/skeleton3d'
@@ -192,7 +192,6 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel =
   const [styleRef, setStyleRef] = useState<string | null>(null)
   const [sketchChange, setSketchChange] = useState<string | null>()
   const [doodleChange, setDoodleChange] = useState<RoomDoodleDraft>()
-  const [doodleClipped, setDoodleClipped] = useState(0)
   const [styleRefs, setStyleRefs] = useState<StyleRefOption[]>([])
   const [editing, setEditing] = useState<'style' | 'palette' | 'outline' | null>(null)
   const [presets, setPresets] = useState<PresetView[]>([])
@@ -237,11 +236,18 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel =
       terrains: doodleTerrains, cells: [], meanings: {} }
     return reconcileRoomDoodle(currentDoodle ?? initial, map, doodleTerrains)
   }, [kind, mapValid, map, doodleTerrains, currentDoodle])
-  useEffect(() => {
-    if (!doodle?.clipped) return
-    setDoodleClipped((count) => count + doodle.clipped)
-    setDoodleChange(doodle.draft)
-  }, [doodle])
+  const changeDoodle = (edited: RoomDoodleDraft): void => {
+    if (!doodle?.clipped || !currentDoodle) {
+      setDoodleChange(edited)
+      return
+    }
+    // A size field can pass through a smaller valid number. Keep the hidden cells until the draft is saved.
+    setDoodleChange({
+      ...edited,
+      size: [Math.max(edited.size[0], currentDoodle.size[0]), Math.max(edited.size[1], currentDoodle.size[1])],
+      cells: [...edited.cells, ...currentDoodle.cells.filter((cell) => !roomDoodleInBounds(cell, edited.size))]
+    })
+  }
 
   // The starting 그림체와 색 (the latest asset's, else the game palette), the game's view and tile size, and the lists.
   useEffect(() => {
@@ -514,7 +520,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel =
     if (kind === 'map' && !batch) {
       if (savedDoodle.loading) return { problems: ['저장한 낙서를 읽는 중입니다.'], view }
       if (doodleChange !== undefined) {
-        const result = await window.wb.makerSaveRoomDoodle(gameId, entry.char, doodle?.draft ?? doodleChange)
+        const result = await window.wb.makerSaveRoomDoodle(gameId, entry.char, doodleChange)
         if (!result.ok) return { problems: result.problems.map(({ message }) => message), view }
         view = (await window.wb.makerGet(gameId, entry.char)) ?? view
         setDoodleChange(undefined)
@@ -898,8 +904,8 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel =
           {map.view === 'quarter' && <p className="caption">{ROOM_DOODLE_QUARTER}</p>}
           {savedDoodle.error && <p role="alert">{savedDoodle.error}</p>}
           {doodle && !savedDoodle.loading && <RoomDoodleCanvas draft={doodle.draft} terrains={doodleTerrains}
-            clipped={doodleClipped} missing={doodle.missing} disabled={frozen || !assetsLoaded || made?.job.started === true}
-            onChange={setDoodleChange} />}
+            clipped={doodle.clipped} missing={doodle.missing} disabled={frozen || !assetsLoaded || made?.job.started === true}
+            onChange={changeDoodle} />}
           {map.view !== 'quarter' && !mapValid && <p className="caption">맵 크기를 정하면 낙서를 그릴 수 있습니다.</p>}
           {doodleChange !== undefined && <Button disabled={frozen || !draftable || made?.job.started === true}
             onClick={() => void prepareDraft()}>낙서 저장</Button>}

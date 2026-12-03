@@ -56,7 +56,7 @@ import type { MakerActionResult, MakerDiagnosis, MakerRequestsView, MakerView, N
 import { listMapAssets, mapOutputMaterialBlockers, mapPureTiles, type MapAssetSources, type MapMaterialSources } from './mapAssetSources'
 import type { MakeAssetRepo, MakeLibraryRepo, MakeMediaPort, RoomDoodleFiles, StyleRefPort } from './ports'
 import {
-  canEditRoomDoodle, prepareRoomDoodle, readRoomDoodle, roomDoodleJson, roomDoodleProblem, ROOM_DOODLE_MAP_SPEC,
+  canEditRoomDoodle, prepareRoomDoodle, readRoomDoodle, resizeRoomDoodleForRequest, roomDoodleJson, roomDoodleProblem, ROOM_DOODLE_MAP_SPEC,
   writeRoomDoodleRequest
 } from './roomDoodle'
 import { reconcileRoomDoodle, roomDoodleTerrains } from '../../shared/maker/roomDoodle'
@@ -514,14 +514,17 @@ function writeRequestFiles(
     ? quarterCharacterReference(spec.skeleton, side, tile)
     : undefined
   const assets = spec.kind === 'map' ? listMapAssets(store) : undefined
-  const { readRoomDoodleFile, writeRoomDoodleFile } = store
-  const editable = spec.kind === 'map' && camera !== 'quarter' && readRoomDoodleFile && writeRoomDoodleFile
-  const doodle = editable && spec.kind === 'map' && assets
-    ? prepareRoomDoodle({ readRoomDoodleFile }, char, spec, assets) : null
-  const set = buildRequests(spec, side, undefined, camera, assets, quarter?.geometry, doodle ?? undefined)
   const styleName = spec.kind === 'wall' ? null : spec.styleRef
   const styleImage = styleName ? store.readStyleRef(styleName) : null
   if (styleName && styleImage === null) return refuse([{ field: 'styleRef', message: `그림체 참고로 고른 에셋(${styleName})의 확정 그림을 읽을 수 없습니다. 다시 고르거나 비우세요.` }])
+  const { readRoomDoodleFile, writeRoomDoodleFile, nextRoomDoodleRevision } = store
+  const editable = spec.kind === 'map' && camera !== 'quarter' && readRoomDoodleFile && writeRoomDoodleFile
+  if (editable && spec.kind === 'map' && assets && nextRoomDoodleRevision) {
+    spec = resizeRoomDoodleForRequest({ readRoomDoodleFile, writeRoomDoodleFile, nextRoomDoodleRevision }, char, spec, assets)
+  }
+  const doodle = editable && spec.kind === 'map' && assets
+    ? prepareRoomDoodle({ readRoomDoodleFile }, char, spec, assets) : null
+  const set = buildRequests(spec, side, undefined, camera, assets, quarter?.geometry, doodle ?? undefined)
   if (side !== null && 'skeleton' in spec) {
     const reference = quarter?.figure ?? characterReference(spec.skeleton, side, camera, tile)
     store.writeSkeleton(char, toSkeletonFile(char, side, quarter?.geometry), reference, magnification(spec.criteria.grid))
@@ -631,7 +634,8 @@ export function redoRoomDoodle(
     const status = manifest?.roomDoodleEditable ? store.readStatus(char) : null
     if (spec?.kind !== 'map' || !manifest?.roomDoodleEditable ||
         !canEditRoomDoodle(manifest, status, store.readDecisions(char)) ||
-        spec.roomDoodle?.sha256 === manifest.roomDoodleDraft?.sha256) {
+        (spec.roomDoodle?.revision === manifest.roomDoodleDraft?.revision &&
+         spec.roomDoodle?.sha256 === manifest.roomDoodleDraft?.sha256)) {
       return requestRedo(store, char, step, reason, now, discardPlacement)
     }
     if (agentBusy) return refuse([roomDoodleProblem('에이전트 작업이 끝나거나 대기를 취소한 뒤 다시 요청하세요.')])

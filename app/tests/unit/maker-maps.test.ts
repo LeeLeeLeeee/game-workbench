@@ -223,6 +223,50 @@ describe('map resources and saved decisions', () => {
     meanings: { 'structure:wall': '성벽 안쪽' }
   }
 
+  it.each([[9, 12], [8, 10]] as const)('saves a new sent drawing when the map becomes %i×%i', (width, height) => {
+    const s = spec()
+    store.writeSpec(CHAR, s)
+    const edge = { x: 7, y: 11, key: 'structure:wall' }
+    expect(saveRoomDoodle(store, CHAR, { ...draft, cells: [...draft.cells, edge] }, () => listMapAssets(store)).ok).toBe(true)
+    const original = readFileSync(join(dir(), '.room-doodle/rev-1.json'))
+    expect(saveSetup(store, CHAR, { kind: 'map', map: { ...s.map, size: [width, height] } }).ok).toBe(true)
+    expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
+    const manifest = store.readManifest(CHAR)!
+    const attachment = manifest.roomDoodle!
+    const png = PNG.sync.read(readFileSync(join(dir(), attachment.layoutPath)))
+    const scale = Math.floor(1024 / Math.max(width, height))
+    expect([png.width, png.height]).toEqual([width * scale, height * scale])
+    const revision = readRoomDoodle(store, CHAR, 'request')
+    expect(revision).toMatchObject({ ok: true, value: {
+      ref: { revision: 2, sha256: attachment.sha256 },
+      doodle: { size: [width, height], cells: height === 12 ? [...draft.cells, edge] : draft.cells }
+    } })
+    expect(manifest.roomDoodleDraft).toEqual({ revision: 2, sha256: attachment.sha256 })
+    expect(readFileSync(join(dir(), attachment.path))).toEqual(readFileSync(join(dir(), '.room-doodle/rev-2.json')))
+    expect(readFileSync(join(dir(), '.room-doodle/rev-1.json'))).toEqual(original)
+    expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
+    expect(store.readManifest(CHAR)?.roomDoodleDraft?.revision).toBe(2)
+  })
+
+  it('compares both draft revision and digest when publishing a redo', () => {
+    store.writeSpec(CHAR, spec())
+    expect(saveRoomDoodle(store, CHAR, draft, () => listMapAssets(store)).ok).toBe(true)
+    expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
+    const manifestPath = join(dir(), 'requests/manifest.json')
+    const manifest = store.readManifest(CHAR)!
+    const previous = { ...manifest, roomDoodleDraft: { ...manifest.roomDoodleDraft!, revision: 2 } }
+    writeFileSync(manifestPath, JSON.stringify(previous))
+    const status = reviewed()
+    status.manifestSha256 = hash(readFileSync(manifestPath))
+    status.steps['01-design'] = { ...status.steps['01-design'], state: 'needs_review', candidates: ['01-design/design-v1.png'] }
+    status.steps['02-pixel'].state = 'pending'
+    status.steps['05-map'].state = 'pending'
+    writeFileSync(join(dir(), 'status.json'), JSON.stringify(status))
+    expect(redoRoomDoodle(store, CHAR, '01-design', '낙서 기준 확인', NOW)).toEqual({ ok: true })
+    expect(store.readManifest(CHAR)?.roomDoodleDraft).toEqual(manifest.roomDoodleDraft)
+    expect(store.readDecisions(CHAR).decisions.at(-1)?.roomDoodleManifestSha256).toBe(hash(readFileSync(manifestPath)))
+  })
+
   it('freezes the sent drawing until an eligible redo, then locks the snapshot after the pick', () => {
     store.writeSpec(CHAR, spec())
     const save = (drawing: RoomDoodleDraft) => saveRoomDoodle(store, CHAR, drawing, () => listMapAssets(store))

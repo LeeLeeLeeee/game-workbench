@@ -299,6 +299,25 @@ def test_gen_sh_verifies_the_map_drawing_and_attaches_it_first(char_dir, tmp_pat
         path.write_bytes(original)
 
 
+@pytest.mark.parametrize("field,value", [("version", True), ("version", 1.0), ("revision", True), ("revision", 1.0)])
+def test_frozen_room_doodle_requires_integer_version_and_revision(tmp_path, field, value):
+    drawing = tmp_path / "doodle.json"
+    content = {"version": 1, "revision": 1, field: value}
+    status.write_json_atomic(drawing, content)
+    digest = status.sha256(drawing)
+    folder = tmp_path / f"requests/room-doodle/rev-1-{digest}"
+    folder.mkdir(parents=True)
+    shutil.move(drawing, folder / drawing.name)
+    layout = folder / "layout-ref.png"
+    Image.new("RGBA", (4, 4), "white").save(layout)
+    manifest = {"roomDoodle": {
+        "revision": 1, "sha256": digest, "path": (folder / drawing.name).relative_to(tmp_path).as_posix(),
+        "layoutPath": layout.relative_to(tmp_path).as_posix(), "layoutSha256": status.sha256(layout),
+    }}
+    with pytest.raises(status.Stop, match="낙서 첨부"):
+        status.verified_room_doodle(tmp_path, manifest)
+
+
 @pytest.mark.skipif(not shutil.which("zsh"), reason="gen.sh is a zsh script")
 def test_gen_sh_for_a_part_drawing_attaches_only_the_given_pictures(char_dir, tmp_path):
     """06-parts/draw (2026-11-23): the part to edit first, the whole sprite next; no skeleton or style reference."""

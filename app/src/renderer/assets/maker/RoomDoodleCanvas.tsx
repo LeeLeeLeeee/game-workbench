@@ -58,6 +58,8 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, disabl
   const [selected, setSelected] = useState('')
   const [undo, setUndo] = useState<RoomDoodleCell[][]>([])
   const [width, height] = draft.size
+  const maxFitScale = Math.min(12, 400 / height)
+  const scale = expanded ? Math.max(8, 1.5 * maxFitScale) : maxFitScale
   const paints = [...terrains.map(({ id, name, color }) => ({ key: id, name, color })), ...ROOM_DOODLE_STRUCTURES]
   const paint = paints.find(({ key }) => key === selected) ?? paints[0]
 
@@ -126,7 +128,7 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, disabl
     </label>
     <div className="room-doodle-viewport">
       <canvas ref={canvas} width={width} height={height} aria-label="방 배치 낙서 캔버스" className={expanded ? 'room-doodle-expanded' : ''}
-        style={{ width: (expanded ? 8 : 12) * width, maxWidth: expanded ? undefined : `min(100%, ${50 * width / height}vh, ${400 * width / height}px)` }} onPointerDown={(event) => {
+        style={{ width: scale * width, maxWidth: expanded ? undefined : `min(100%, ${50 * width / height}vh)` }} onPointerDown={(event) => {
           if (disabled || event.button !== 0 || stroke.current) return
           const start = pointAt(event)
           stroke.current = { start, last: start, tool, paint: paint.key, cells: new Map(draft.cells.map((cell) => [mapCellKey(cell), cell])) }
@@ -140,7 +142,7 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, disabl
     </div>
     <p className="caption">구조는 그림과 프롭 자리의 참고입니다. 실제 벽, 문, 통행은 배치 초안과 방 편집에서 정합니다.</p>
     {missing > 0 && <p className="caption" role="status">지금 재질 목록에 없는 칸 {missing}개는 회색으로 표시하고 요청에서 뺍니다.</p>}
-    {clipped > 0 && <p className="caption" role="status">맵 크기를 바꿔 범위 밖의 칸 {clipped}개를 잘랐습니다.</p>}
+    {clipped > 0 && <p className="caption" role="status">이 크기로 저장하면 범위 밖의 칸 {clipped}개가 잘립니다.</p>}
   </fieldset>
 }
 

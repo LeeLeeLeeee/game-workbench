@@ -192,6 +192,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const assetKey = JSON.stringify([gameId, view.char])
   const [markupDialog, setMarkupDialog] = useState<{ assetKey: string; file: string; comparing: boolean; touch?: boolean } | null>(null)
   const [motionNotice, setMotionNotice] = useState<{ assetKey: string; message: string }>()
+  const doodlePickDialog = useRef<HTMLDialogElement>(null)
+  const pendingDoodlePick = useRef<{ assetKey: string; file: string } | null>(null)
   const copyDialog = useRef<HTMLDialogElement>(null)
   const [copyName, setCopyName] = useState('')
   const [copyProblem, setCopyProblem] = useState('')
@@ -342,10 +344,18 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   /** The last pick (the design 02 failed on), marked among the candidates offered again. */
   const lastChoice = job.decisions.filter((d) => d.step === '01-design' && d.kind === 'pick').at(-1)?.choice ?? null
   // The screen follows the pick to 디자인 (it holds the saved pick), also when it was made from the failed 픽셀 그림.
-  const pick = (file: string): void => {
-    if (pickStep === null) return
+  const savePick = (file: string): void => {
+    if (!pickStep?.canPick || frozen || !pickStep.candidates.includes(file)) return
     setSelected(null)
     void act(() => window.wb.makerPick(gameId, view.char, pickStep.id, file))
+  }
+  const pick = (file: string): void => {
+    if (doodleDirtyKey === doodleKey) {
+      pendingDoodlePick.current = { assetKey, file }
+      doodlePickDialog.current?.showModal()
+      return
+    }
+    savePick(file)
   }
   // 다시 on 04 or a step before it moves the whole 04-touch folder (base.aseprite with the user's own edits) to _attempt-<n>.
   const touch = job.steps.find((s) => s.id === '04-touch')
@@ -786,6 +796,19 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           setMarkupDialog(null)
           void act(() => Promise.resolve(result), () => setSelected(stages.find(stage => stage.steps.includes(markupDialog.touch ? '04-touch' : '01-design'))?.id ?? null), true)
         }} />}
+      <dialog ref={doodlePickDialog} className="mk-manage-dialog" aria-labelledby={reasonId + '-doodle-pick-title'}
+        aria-describedby={reasonId + '-doodle-pick-note'} onKeyDown={event => event.stopPropagation()}>
+        <h2 id={reasonId + '-doodle-pick-title'}>저장하지 않은 낙서가 있습니다</h2>
+        <p id={reasonId + '-doodle-pick-note'}>이 후보로 진행하면 저장하지 않은 수정이 사라집니다.</p>
+        <div className="mk-basis-actions">
+          <Button autoFocus onClick={() => doodlePickDialog.current?.close()}>편집 계속</Button>
+          <Button onClick={() => {
+            const pending = pendingDoodlePick.current
+            doodlePickDialog.current?.close()
+            if (pending?.assetKey === assetKey) savePick(pending.file)
+          }}>버리고 진행</Button>
+        </div>
+      </dialog>
       <dialog ref={copyDialog} className="mk-manage-dialog" aria-labelledby={reasonId + '-copy-title'}
         onCancel={event => { if (copyBusy) event.preventDefault() }} onKeyDown={event => event.stopPropagation()}>
         <form onSubmit={event => { event.preventDefault(); void copyCharacter() }}>

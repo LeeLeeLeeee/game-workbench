@@ -74,14 +74,28 @@ export function saveRoomDoodle(store: DoodleWriter, char: string, draft: RoomDoo
       return null
     }
     if (!isRoomDoodleDraft(draft)) throw new Error('낙서의 칸, 재질, 색 뜻을 확인하세요.')
-    const { draft: revised } = reconcileRoomDoodle(draft, spec.map, terrainsFor(spec, assets()))
-    const revision = store.nextRoomDoodleRevision(char)
-    const bytes = roomDoodleJson({ ...revised, version: 1, revision } satisfies RoomDoodleRevision)
-    const ref = { revision, sha256: sha256(bytes) }
-    store.writeRoomDoodleFile(char, roomDoodleRevisionPath(revision), bytes)
+    const ref = writeDraftRevision(store, char, spec, draft, assets())
     store.writeSpec(char, { ...rest, roomDoodle: ref })
     return ref
   })
+}
+
+function writeDraftRevision(store: Pick<RoomDoodleFiles, 'nextRoomDoodleRevision' | 'writeRoomDoodleFile'>, char: string,
+  spec: MapSpecFile, draft: RoomDoodleDraft, assets: MapAssets): RoomDoodleRef {
+  const { draft: revised } = reconcileRoomDoodle(draft, spec.map, terrainsFor(spec, assets))
+  const revision = store.nextRoomDoodleRevision(char)
+  const bytes = roomDoodleJson({ ...revised, version: 1, revision } satisfies RoomDoodleRevision)
+  store.writeRoomDoodleFile(char, roomDoodleRevisionPath(revision), bytes)
+  return { revision, sha256: sha256(bytes) }
+}
+
+export function resizeRoomDoodleForRequest(store: RoomDoodleFiles, char: string, spec: MapSpecFile, assets: MapAssets): MapSpecFile {
+  const ref = spec.roomDoodle
+  if (!ref) return spec
+  const { doodle } = parseSnapshot(store.readRoomDoodleFile(char, roomDoodleRevisionPath(ref.revision)), ref)
+  const [width, height] = spec.map.size
+  if (doodle.size[0] === width && doodle.size[1] === height) return spec
+  return { ...spec, roomDoodle: writeDraftRevision(store, char, spec, doodle, assets) }
 }
 
 const terrainsFor = (spec: MapSpecFile, assets: MapAssets) =>

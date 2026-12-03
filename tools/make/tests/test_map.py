@@ -74,20 +74,75 @@ def decide(d, kind, edits=None, step="05-map", **extra):
     status.write_json_atomic(d / "decisions.json", decisions)
 
 
-def test_map_redo_accepts_only_the_pinned_manifest_and_draft_pointer_change(map_dir):
-    d = map_dir
+def start_doodle_editable_map(d):
     manifest_path = d / "requests/manifest.json"
     manifest = read(manifest_path)
     manifest["roomDoodleEditable"] = True
     shutil.copy(d / "spec.json", d / "requests/map-spec.json")
     status.write_json_atomic(manifest_path, manifest)
     status.prepare(d, now=NOW)
+    return manifest
+
+
+@pytest.mark.parametrize("with_draft", [False, True])
+def test_map_unchanged_draft_pointer_still_requires_the_original_spec_bytes(map_dir, with_draft):
+    d = map_dir
+    path = d / "spec.json"
+    spec = read(path)
+    if with_draft:
+        spec["roomDoodle"] = write_draft_revision(d)
+        status.write_json_atomic(path, spec)
+        manifest = read(d / "requests/manifest.json")
+        manifest["specSha256"] = status.sha256(path)
+        status.write_json_atomic(d / "requests/manifest.json", manifest)
+    manifest = start_doodle_editable_map(d)
+    path.write_text(json.dumps(spec), encoding="utf-8")
+    assert not status.spec_matches(d, spec, manifest)
+    if with_draft:
+        spec.pop("roomDoodle")
+        status.write_json_atomic(path, spec)
+        assert status.spec_matches(d, spec, manifest)
+        (d / ".room-doodle/rev-2.json").unlink()
+        assert not status.spec_matches(d, spec, manifest)
+
+
+def write_draft_revision(d):
+    draft_path = d / ".room-doodle/rev-2.json"
+    draft_path.parent.mkdir(exist_ok=True)
+    status.write_json_atomic(draft_path, {"version": 1, "revision": 2, "cells": []})
+    return {"revision": 2, "sha256": status.sha256(draft_path)}
+
+
+def test_map_changed_draft_pointer_requires_a_matching_revision_file(map_dir):
+    d = map_dir
+    manifest = start_doodle_editable_map(d)
+    spec = read(d / "spec.json")
+    draft = write_draft_revision(d)
+    for invalid in (None, {"revision": 0, "sha256": "bad"},
+                    {**draft, "sha256": "1" * 64}, {**draft, "revision": 3}):
+        changed = {**spec, "roomDoodle": invalid}
+        status.write_json_atomic(d / "spec.json", changed)
+        assert not status.spec_matches(d, changed, manifest)
+    changed = {**spec, "roomDoodle": draft}
+    status.write_json_atomic(d / "spec.json", changed)
+    assert status.spec_matches(d, changed, manifest)
+    status.write_json_atomic(d / ".room-doodle/rev-2.json", {"version": 1, "revision": 1})
+    assert not status.spec_matches(d, changed, manifest)
+    changed["roomDoodle"]["sha256"] = status.sha256(d / ".room-doodle/rev-2.json")
+    status.write_json_atomic(d / "spec.json", changed)
+    assert not status.spec_matches(d, changed, manifest)
+
+
+def test_map_redo_accepts_only_the_pinned_manifest_and_draft_pointer_change(map_dir):
+    d = map_dir
+    manifest_path = d / "requests/manifest.json"
+    manifest = start_doodle_editable_map(d)
     st = status.read_status(d)
     st["steps"]["01-design"].update(state="needs_review", candidates=["01-design/design-v1.png"])
     status.save(d, st, NOW)
 
     spec = read(d / "spec.json")
-    draft = {"revision": 2, "sha256": "1" * 64}
+    draft = write_draft_revision(d)
     status.write_json_atomic(d / "spec.json", {**spec, "roomDoodle": draft})
     manifest["roomDoodleDraft"] = draft
     status.write_json_atomic(manifest_path, manifest)

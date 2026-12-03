@@ -160,6 +160,29 @@ def verified_sketch(d, manifest, spec):
     return path
 
 
+def valid_room_doodle_ref(ref):
+    if not isinstance(ref, dict):
+        return False
+    revision, digest = ref.get("revision"), ref.get("sha256")
+    return (type(revision) is int and 0 < revision <= 2**53 - 1 and
+            isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest) is not None)
+
+
+def valid_room_doodle_revision(base, path, ref):
+    try:
+        if path.is_symlink() or not path.resolve().is_relative_to(base) or not path.is_file():
+            return False
+        content = path.read_bytes()
+        if hashlib.sha256(content).hexdigest() != ref["sha256"]:
+            return False
+        doodle = json.loads(content.decode("utf-8"))
+        return (isinstance(doodle, dict) and
+                type(doodle.get("version")) is int and doodle["version"] == 1 and
+                type(doodle.get("revision")) is int and doodle["revision"] == ref["revision"])
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
 def verified_room_doodle(d, manifest):
     """Verify the frozen JSON and PNG without loading the image pipeline."""
     if not isinstance(manifest, dict):
@@ -168,27 +191,22 @@ def verified_room_doodle(d, manifest):
         return None
     attachment = manifest["roomDoodle"]
     message = "낙서 첨부를 읽을 수 없거나 파일 내용이 바뀌었습니다. requests/manifest.json이 가리키는 두 파일을 확인하세요."
-    if not isinstance(attachment, dict):
-        raise Stop(message)
-    revision, digest = attachment.get("revision"), attachment.get("sha256")
-    if type(revision) is not int or not 0 < revision <= 2**53 - 1 or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+    if not valid_room_doodle_ref(attachment):
         raise Stop(message)
     base = Path(d).resolve()
-    folder = f"requests/room-doodle/rev-{revision}-{digest}"
-    paths = [(f"{folder}/doodle.json", "path", digest), (f"{folder}/layout-ref.png", "layoutPath", attachment.get("layoutSha256"))]
+    folder = f"requests/room-doodle/rev-{attachment['revision']}-{attachment['sha256']}"
+    drawing, layout = f"{folder}/doodle.json", f"{folder}/layout-ref.png"
+    if attachment.get("path") != drawing or not valid_room_doodle_revision(base, base / drawing, attachment):
+        raise Stop(message)
+    path = base / layout
     try:
-        for rel, key, expected in paths:
-            path = base / rel
-            if attachment.get(key) != rel or path.is_symlink() or not path.resolve().is_relative_to(base) or not path.is_file():
-                raise Stop(message)
-            if sha256(path) != expected:
-                raise Stop(message)
-        doodle = read_json(base / paths[0][0])
-        if not isinstance(doodle, dict) or doodle.get("version") != 1 or doodle.get("revision") != revision:
+        if attachment.get("layoutPath") != layout or path.is_symlink() or not path.resolve().is_relative_to(base) or not path.is_file():
+            raise Stop(message)
+        if sha256(path) != attachment.get("layoutSha256"):
             raise Stop(message)
     except (OSError, ValueError, RuntimeError) as error:
         raise Stop(message) from error
-    return base / paths[1][0]
+    return path
 
 
 def spec_matches(d, spec, manifest):
@@ -200,10 +218,20 @@ def spec_matches(d, spec, manifest):
     if not saved.is_file() or sha256(saved) != manifest["specSha256"]:
         return False
     from_request = read_json(saved)
-    # Only the app's saved draft pointer can diverge from the original request.
+    # Without a pointer change, only the original bytes can satisfy this request.
+    previous, current = from_request.get("roomDoodle"), spec.get("roomDoodle")
+    if previous == current:
+        return False
+    # A cleared draft removes the pointer. Its original revision remains on disk.
+    ref = current if "roomDoodle" in spec else previous
+    if not valid_room_doodle_ref(ref):
+        return False
+    base = d.resolve()
+    if not valid_room_doodle_revision(base, base / f".room-doodle/rev-{ref['revision']}.json", ref):
+        return False
     from_request.pop("roomDoodle", None)
-    current = {key: value for key, value in spec.items() if key != "roomDoodle"}
-    return json.dumps(from_request, sort_keys=True) == json.dumps(current, sort_keys=True)
+    without_draft = {key: value for key, value in spec.items() if key != "roomDoodle"}
+    return json.dumps(from_request, sort_keys=True) == json.dumps(without_draft, sort_keys=True)
 
 
 def write_json_atomic(path, obj):
