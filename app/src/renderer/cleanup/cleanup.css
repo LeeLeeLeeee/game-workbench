@@ -13,3 +13,4 @@
 .cleanup-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cleanup-subhead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); height: 32px; border-bottom: 1px solid var(--graphite); }
 .cleanup-empty { margin: var(--space-4) 0; color: var(--fog); }
+.cleanup-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 28px; }

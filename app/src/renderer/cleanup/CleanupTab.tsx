@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { bridgeFolders, CLEANUP_GROUPS, formatBytes, localDay, type CleanupItem, type CleanupView } from '../../shared/cleanup'
+import { CLEANUP_GROUPS, formatBytes, localDay, type CleanupItem, type CleanupView } from '../../shared/cleanup'
 type CleanupGroupId = (typeof CLEANUP_GROUPS)[number]['id']
 import { errorText } from '../input'
 import { Button, ScreenHeader, Spinner, useScreenHelp, ViewBar } from '../ui'
@@ -31,25 +31,18 @@ export function CleanupTab({ gameId }: { gameId: string }) {
   const [notice, setNotice] = useState('')
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState(false)
-  // Items seen before keep the user's choice across reloads; new ones start as suggested. Each one's suggestion when last
-  // read: one that stops being suggested (its step is asked again, T7 review P2-1) is unticked.
+  const [confirming, setConfirming] = useState(false)
+  // Keep explicit picks across reloads. Clear picks when a step is asked again and its old attempt stops being suggested.
   const seen = useRef<Map<string, boolean>>(new Map())
-  // Aseprite jobs the user unticked (V4b re-review P2): the jobs shown together get a new id when one more finishes, and
-  // stay unticked while they hold one of these, so a newly finished job never takes them to the trash.
-  const declined = useRef<Set<string>>(new Set())
-  const suggested = (item: CleanupItem): boolean => item.suggested && !bridgeFolders(item.id).some((job) => declined.current.has(job))
 
   const load = useCallback(async () => {
     try {
       const next = await window.wb.cleanupList(gameId)
       // What was seen before this read (the updater may run after seen.current below is replaced).
       const before = seen.current
-      const keep = (item: CleanupItem, current: ReadonlySet<string>): boolean => {
-        const was = before.get(item.id)
-        if (was === undefined) return suggested(item)
-        return current.has(item.id) && !(was && !item.suggested)
-      }
-      setPicked((current) => new Set(next.items.filter((item) => keep(item, current)).map((item) => item.id)))
+      setPicked((current) => new Set(next.items
+        .filter((item) => current.has(item.id) && !(before.get(item.id) && !item.suggested))
+        .map((item) => item.id)))
       seen.current = new Map(next.items.map((item) => [item.id, item.suggested]))
       setView(next)
       setError(null)
@@ -68,10 +61,14 @@ export function CleanupTab({ gameId }: { gameId: string }) {
   }, [gameId, load])
 
   const [kind, setKind] = useState<CleanupGroupId | null>(null)
+  const chooseKind = (group: CleanupGroupId | null): void => {
+    setConfirming(false)
+    setKind(group)
+  }
   // Only what the kind shown lists counts and goes (V4b review P2): ticks in another kind stay ticked for when it is shown.
   const chosen = useMemo(() => view?.items.filter((item) => picked.has(item.id) && (kind === null || item.group === kind)) ?? [], [view, picked, kind])
   const pick = (ids: string[], on: boolean): void => {
-    for (const job of ids.flatMap(bridgeFolders)) if (on) declined.current.delete(job); else declined.current.add(job)
+    setConfirming(false)
     setPicked((current) => {
       const next = new Set(current)
       for (const id of ids) if (on) next.add(id); else next.delete(id)
@@ -79,6 +76,7 @@ export function CleanupTab({ gameId }: { gameId: string }) {
     })
   }
   const trash = async (): Promise<void> => {
+    setConfirming(false)
     setBusy(true)
     setNotice('')
     try {
@@ -97,10 +95,15 @@ export function CleanupTab({ gameId }: { gameId: string }) {
     '정리는 에이전트 작업이 남긴 폴더 중 다시 쓰이지 않는 것입니다. 지우면 Mac 휴지통으로 가서 되살릴 수 있습니다. 에이전트가 작업 중인 것은 보이지 않습니다.',
     ...CLEANUP_GROUPS.map((group) => `${group.label}: ${group.note}`)
   ] }), []))
+  const chosenSize = formatBytes(total(chosen))
   const head = <ScreenHeader title="정리" meta={`에이전트 작업이 남긴 폴더 중 다시 쓰이지 않는 것 · ${items.length}개`}
-    status={{ word: `${chosen.length}개 고름`, rest: formatBytes(total(chosen)), live: true }}
-    primary={<Button variant="primary" disabled={busy || chosen.length === 0} title={busy ? '옮기는 중입니다' : chosen.length === 0 ? '지울 것을 고르세요' : undefined}
-      onClick={() => void trash()}>{busy ? '옮기는 중…' : '고른 것 휴지통으로'}</Button>} />
+    status={{ word: `${chosen.length}개 고름`, rest: chosenSize, live: true }}
+    primary={confirming && chosen.length > 0 ? <div className="cleanup-confirm">
+      <span>{chosen.length}개({chosenSize})를 휴지통으로 옮길까요?</span>
+      <Button onClick={() => void trash()}>휴지통으로 옮기기</Button>
+      <Button variant="text" onClick={() => setConfirming(false)}>취소</Button>
+    </div> : <Button variant="primary" disabled={busy || chosen.length === 0} title={busy ? '옮기는 중입니다' : chosen.length === 0 ? '지울 것을 고르세요' : undefined}
+      onClick={() => setConfirming(true)}>{busy ? '옮기는 중…' : '고른 것 휴지통으로'}</Button>} />
   if (view === null && error === null) return <div className="review-screen" role="region" aria-label="정리">{head}
     <p className="caption cleanup-loading" role="status"><Spinner />작업 파일을 살펴보는 중…</p></div>
 
@@ -110,21 +113,19 @@ export function CleanupTab({ gameId }: { gameId: string }) {
   const shown = groups.filter((group) => (kind === null || group.id === kind) && group.rows.length > 0)
   const shownRows = shown.flatMap((group) => group.rows)
   const single = kind !== null ? groups.find((group) => group.id === kind) ?? null : shown.length === 1 ? shown[0] : null
-  // 전체's box takes only what nothing reads again (G-082), also when one kind is left (T7 review P2-1): a step still
-  // checked is ticked in its own kind.
-  const bulk = kind === null ? shownRows.filter((item) => item.suggested) : single?.rows ?? []
-  const bulkLabel = kind === null ? '다시 쓰이지 않는 것' : single?.label ?? ''
+  const suggested = shownRows.filter((item) => item.suggested)
   const list = <nav aria-label="종류" className="workspace-list cleanup-kinds">
-    <button type="button" className="todo-row" aria-current={kind === null ? 'true' : undefined} onClick={() => setKind(null)}>
+    <button type="button" className="todo-row" aria-current={kind === null ? 'true' : undefined} onClick={() => chooseKind(null)}>
       <span className="todo-row-title">전체</span><span className="todo-row-task">{items.length}</span></button>
-    {groups.map((group) => <button key={group.id} type="button" className="todo-row" aria-current={kind === group.id ? 'true' : undefined} onClick={() => setKind(group.id)}>
+    {groups.map((group) => <button key={group.id} type="button" className="todo-row" aria-current={kind === group.id ? 'true' : undefined} onClick={() => chooseKind(group.id)}>
       <span className="todo-row-title">{group.label}</span><span className="todo-row-task">{group.rows.length}</span></button>)}
   </nav>
   const viewBar = <>
-    <label className="cleanup-check">
-      <GroupBox label={bulkLabel} items={bulk} picked={picked} onPick={pick} />
-      <b>{bulkLabel}</b>
-    </label>
+    <Button disabled={suggested.length === 0} onClick={() => pick(suggested.map((item) => item.id), true)}>쓰지 않는 것 {suggested.length}개 고르기</Button>
+    {kind !== null && single && <label className="cleanup-check">
+      <GroupBox label={single.label} items={single.rows} picked={picked} onPick={pick} />
+      <b>{single.label}</b>
+    </label>}
     <span className="caption">{(single?.rows ?? shownRows).length}개 · {formatBytes(total(single?.rows ?? shownRows))}</span>
     <span className="view-gap" />
     {notice && <span role="status" className="caption">{notice}</span>}
