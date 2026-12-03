@@ -12,10 +12,14 @@ import type { AgentProvider } from './types'
 
 const run = promisify(execFile)
 function instruction(launch: AgentLaunch): string {
-  const review = launch.bash.some((rule) => rule === `${AGENT_RUN} python3 tools/make/split.py *`)
-    ? '\n06-parts 그림 검토는 split.py의 --look claude로 요청합니다.'
-    : ''
-  return `${launch.prompt}${review}`
+  const lines = [launch.prompt]
+  if (launch.bash.includes(`${AGENT_RUN} python3 tools/make/split.py *`)) {
+    lines.push('06-parts 그림 검토는 split.py의 --look claude로 요청합니다.')
+  }
+  if (launch.bash.includes(`${AGENT_RUN} python3 tools/animate/clip.py *`)) {
+    lines.push('clip.py look은 --by claude로 요청합니다.')
+  }
+  return lines.join('\n')
 }
 
 function ruleProblem(launch: AgentLaunch): string | null {
@@ -109,7 +113,7 @@ export const agyProvider = {
         throw new Error('agy의 현재 권한이 앱이 지정한 권한과 달라 실행하지 않았습니다. agy의 프로젝트·공유 권한을 확인해 주세요.')
       }
       const prompt = `${SCOPED_HEADLESS_PROMPT}\n\n${instruction(launch)}`
-      return { args: ['-p', prompt, ...common, ...flags(choice), '--disable-slash-commands', '--output-format', 'stream-json', '--print-timeout', '150s'], cleanup }
+      return { args: ['-p', prompt, ...common, ...flags(choice), '--disable-slash-commands', '--output-format', 'stream-json'], cleanup }
     } catch (error) {
       cleanup()
       throw error

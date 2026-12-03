@@ -135,10 +135,15 @@ describe('agy permission preflight', () => {
       })
       expect(prepared.args.slice(2, 2 + recorded.args.length - 2)).toEqual(recorded.args.slice(2))
       expect(prepared.args).not.toContain('--sandbox')
+      expect(prepared.args).not.toContain('--print-timeout')
       expect(prepared.args).toEqual(expect.arrayContaining(['--model', 'gemini-test', '--effort', 'high', '--disable-slash-commands', '--output-format', 'stream-json']))
       const added = prepared.args.flatMap((arg, index) => arg === '--add-dir' ? [prepared.args[index + 1]] : [])
       expect(added[0]).toBe(dir)
       expect(added).toHaveLength(mcp ? 2 : 1)
+      if (kind === 'animation') {
+        expect(prepared.args[1]).toContain('clip.py look은 --by claude로 요청합니다.')
+        expect(agyProvider.buildManualCommand(launch, choice)).toContain('clip.py look은 --by claude로 요청합니다.')
+      }
       if (mcp) {
         expect(JSON.parse(readFileSync(join(added[1], '.agents', 'mcp_config.json'), 'utf8'))).toEqual({
           mcpServers: { partrig: { command: mcp.command, args: mcp.args, env: mcp.env } }
