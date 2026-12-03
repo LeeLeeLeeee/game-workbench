@@ -248,7 +248,7 @@ describe('부위로 움직일 캐릭터 and 그림체 참고 (2026-11-17)', () =
     expect(steps()).toEqual(['디자인 세 안을 한 장에 그립니다. 하나를 고릅니다.', '픽셀 그림으로 옮깁니다. 확정하면 게임에 들어갑니다.'])
     expect(textOf(tree)).toContain('내가 할 일 2번')
     await start()
-    expect(api.makerCreate.mock.calls[0][3]).toEqual({ parts: false, view: 'side', styleRef: null })
+    expect(api.makerCreate.mock.calls[0][3]).toEqual({ parts: false, view: 'side', styleRef: null, weapon: 'none', directions: null })
     expect(manifest('hero')).toEqual(['01-design', '02-pixel', '03-clean', '04-touch'])
   })
   it('sends the chosen 보는 방향, keeps a moving character to 옆모습, and warns when the description names another view', async () => {
@@ -264,7 +264,7 @@ describe('부위로 움직일 캐릭터 and 그림체 참고 (2026-11-17)', () =
     expect(help.items).toContain('부위로 움직일 캐릭터는 옆모습 뼈대로 움직이므로 옆모습으로 그립니다.')
     ;(moving().props.onChange as (e: { target: { checked: boolean } }) => void)({ target: { checked: false } }); render()
     await start()
-    expect(api.makerCreate.mock.calls[0][3]).toEqual({ parts: false, view: 'three-quarter', styleRef: null })
+    expect(api.makerCreate.mock.calls[0][3]).toEqual({ parts: false, view: 'three-quarter', styleRef: null, weapon: 'none', directions: null })
   })
   it('on, it adds 관절 and 부위 (four stages) and requests them', async () => {
     await character()
@@ -352,7 +352,7 @@ describe('부위로 움직일 캐릭터 and 그림체 참고 (2026-11-17)', () =
     ;(elements(tree).find((e) => typeof e.props.onPrepare !== 'undefined')!.props.onSaved as () => Promise<void>)(); await flush()
     expect(moving().props.checked).toBe(true)
     await start()
-    expect(api.makerSaveOptions).toHaveBeenCalledWith('g', 'hero', { parts: true, view: 'side', styleRef: null })
+    expect(api.makerSaveOptions).toHaveBeenCalledWith('g', 'hero', { parts: true, view: 'side', styleRef: null, weapon: undefined, directions: null })
     expect(manifest('hero')).toHaveLength(6)
   })
 })

@@ -852,8 +852,8 @@ def test_overlapping_design_previews_keep_both_candidates_in_checks(tileset_dir,
     write_json = status.write_json_atomic
     convert = pixel.convert
 
-    def convert_then_signal(*args):
-        result = convert(*args)
+    def convert_then_signal(*args, **kwargs):
+        result = convert(*args, **kwargs)
         if a_ready.is_set():
             b_ready.set()
         return result
