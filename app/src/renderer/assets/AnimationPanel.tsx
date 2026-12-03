@@ -2,8 +2,9 @@ import { withHumanCheckReason, type HumanCheckChoices } from '../../shared/human
 import { HumanCheck, HumanCheckRedoNote } from './maker/HumanCheck'
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { autoRunNotice } from '../../shared/agents'
-import { ANIMATION_PRESETS, BODY_MOVEMENT, MOVEMENT_LABELS, fittingStyle, type AnimationMarkupRef, type AnimationRequest, type AnimationRetryOptions, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
+import { ANIMATION_PRESETS, BODY_MOVEMENT, DIRECTION_LABELS, MOVEMENT_LABELS, fixedDirectionReference, fittingStyle, motionDurations, type AnimationMarkupRef, type AnimationRequest, type AnimationRetryOptions, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
 import type { PoseEditorDraft } from '../../shared/animationPose'
+import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterView, SpriteSheet } from '../../shared/types'
 import { blurOnEscape, errorText } from '../input'
 import { Button, Icon, ReviewLayout, ScreenHeader, useScreenHelp, type ScreenHelp, type ScreenStatus } from '../ui'
@@ -71,6 +72,11 @@ export interface AnimationRequestState {
   pathProblem: boolean
   /** The request as it will be sent: the 기준 is the draft picked in the form, or else the stage's motion and frame. */
   request: AnimationRequest
+  directions?: DirectionId[]
+  directionTiming?: number[]
+  fixedReference: boolean
+  canUseRig: boolean
+  openDirection: (motion: string, direction: DirectionId) => void
   patch: (change: Partial<Omit<AnimationRequest, 'sourceMotion' | 'sourceFrame' | 'sourceJob'>>) => void
   /** A draft still in review as the 기준 (its first frame), or null to go back to what the stage shows now. */
   chooseDraft: (id: string | null) => void
@@ -138,14 +144,26 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
   const [styleId, setStyleId] = useState<string | null>(() => initialCustom ? 'agent' : fittingStyle(initialPreset ?? first, movement)?.id ?? null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const drafts = jobs.filter((j) => j.sheet !== null && j.state === 'review' && !j.stale)
+  const name = fields.motion.trim()
+  const layout = character.directions
+  const base = character.motions.find(m => m.name === name && !m.of && m.sheet.frameCount >= 2 && m.sheet.frameCount <= 16)
+  const directions = layout?.drawn.filter(dir => (base ? dir !== layout.base : dir === layout.base) &&
+    (dir === layout.base || !!fixedDirectionReference(character.motions, layout, dir)) && !character.motions.some(m => m.of === name && m.dir === dir))
+  const direction = directions?.find(dir => dir === fields.direction) ?? directions?.[0]
+  const reference = direction && layout ? fixedDirectionReference(character.motions, layout, direction) : undefined
+  const directionTiming = base && direction ? motionDurations(base) : undefined
+  const drafts = reference ? [] : jobs.filter((j) => j.sheet !== null && j.state === 'review' && !j.stale)
   const draftSource = draft ? drafts.find((j) => j.spec.id === draft.job) ?? null : null
-  const request: AnimationRequest = draft
-    ? { ...fields, sourceMotion: draftSource?.spec.motion ?? sourceMotion, sourceFrame: draft.frame, sourceJob: draft.job }
-    : { ...fields, sourceMotion, sourceFrame }
-  const source: { sheet: SpriteSheet } | undefined = draft
+  const requestFields = { ...fields, motion: layout ? name : fields.motion, direction: direction ?? fields.direction }
+  const request: AnimationRequest = reference
+    ? { ...requestFields, sourceMotion: reference.name, sourceFrame: 0,
+      ...(directionTiming && base ? { frameCount: directionTiming.length, durationMs: directionTiming[0], loop: base.loop ?? fields.loop } : {}) }
+    : draft
+    ? { ...requestFields, sourceMotion: draftSource?.spec.motion ?? sourceMotion, sourceFrame: draft.frame, sourceJob: draft.job }
+    : { ...requestFields, sourceMotion, sourceFrame }
+  const source: { sheet: SpriteSheet } | undefined = reference ?? (draft
     ? (draftSource?.sheet ? { sheet: draftSource.sheet } : undefined)
-    : character.motions.find((m) => m.name === sourceMotion)
+    : character.motions.find((m) => m.name === sourceMotion))
   const picked = preset.styles.find((st) => st.id === styleId) ?? null
   const patch = (change: Partial<RequestFields>): void => setFields((r) => ({ ...r, ...change }))
   // The stage stays beside the form: a motion or frame picked there takes the 기준 back from a draft picked in the form.
@@ -154,8 +172,10 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
   // A 기준 frame the picture does not have (a stale pick) never turns 만들기 on.
   const inRange = source !== undefined && request.sourceFrame >= 0 && request.sourceFrame < source.sheet.frameCount
   // A name the asset already has is refused by the app (animation.ts): 만들기 stays off and says why.
-  const name = fields.motion.trim()
-  const taken = character.motions.some((m) => m.name === name)
+  const targetName = directionTiming ? `${name}-${direction}` : name
+  const taken = character.motions.some(m => m.name.toLowerCase() === targetName.toLowerCase())
+  const missingDirection = !!layout && !direction
+  const nameTooLong = targetName.length > 48
   const needsPurpose = !fields.purpose?.trim() && (custom || !fields.brief.trim())
   const poseSource = JSON.stringify([request.sourceJob, request.sourceMotion, request.sourceFrame])
   const setPoseDraft = (draft: PoseEditorDraft | null) => setSavedPose(draft ? { draft, source: poseSource } : null)
@@ -163,9 +183,9 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
   const poseProblem = poseDraft && Object.keys(poseDraft.poses).length && savedPose?.source !== poseSource
     ? '기준 프레임이 바뀌었습니다. 다시 고정하려면 기존 고정을 먼저 풀어 주세요.'
     : outOfRange.length ? '프레임 범위 밖 고정 컷 · ' + outOfRange.join(', ') + '번. 컷 수를 다시 늘리거나 고정을 풀어 주세요.' : null
-  const pathTimes = Array.from({ length: Math.min(16, Math.max(0, request.frameCount)) }, () => request.durationMs)
+  const pathTimes = directionTiming ?? Array.from({ length: Math.min(16, Math.max(0, request.frameCount)) }, () => request.durationMs)
   const pathProblem = !!path && !pathFits(path, pathTimes)
-  const canCreate = !busy && inRange && styleId !== null && !!name && !taken && !needsPurpose && !poseProblem && !pathProblem
+  const canCreate = !busy && inRange && styleId !== null && !!name && !taken && !missingDirection && !nameTooLong && !needsPurpose && !poseProblem && !pathProblem
   const create = (): void => {
     if (!canCreate) return
     setBusy(true); setError('')
@@ -181,8 +201,23 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
     })()
   }
   return { gameId, asset: character.name, weaponPart: character.weaponPart, swapWeapon: character.swapWeapon, poseDraft, setPoseDraft, poseProblem, path, setPath, pathTimes, pathProblem, request, patch, preset, custom, styleId, setStyleId, picked, movement, drafts, draftSource, source, busy, error, canCreate, create,
+    directions, directionTiming, fixedReference: !!reference, canUseRig: !reference,
+    openDirection: (motion, direction) => {
+      const matching = ANIMATION_PRESETS.find(p => p.id === motion)
+      const chosen = matching ?? first
+      setFields({ ...blank(), motion, direction, purpose: matching?.purpose ?? '' })
+      setNamed(true)
+      setPreset(chosen)
+      setCustom(!matching)
+      setStyleId(matching ? fittingStyle(matching, movement)?.id ?? 'agent' : 'agent')
+      setSavedPose(null)
+      setPath(null)
+      setDraft(null)
+      setError('')
+    },
     next: poseProblem ? '고정 컷 확인하기' : pathProblem ? '경로와 컷 시간 다시 맞추기' : styleId === null ? '동작 방식 고르기' : !inRange ? '기준 프레임 고르기'
-      : !name ? '동작 이름 쓰기' : taken ? `다른 동작 이름 쓰기 (${name}는 이미 있음)` : needsPurpose ? '동작 목적 쓰기' : null,
+      : !name ? '동작 이름 쓰기' : missingDirection ? '요청할 방향의 기준 그림과 등록 동작 확인하기'
+        : nameTooLong ? '방향을 붙인 동작 이름을 48자 이내로 쓰기' : taken ? `다른 동작 이름 쓰기 (${targetName}는 이미 있음)` : needsPurpose ? '동작 목적 쓰기' : null,
     setName: (name) => { setNamed(true); patch({ motion: name }) },
     refreshName: () => { if (!named && !custom) patch({ motion: freeName(character, preset.id) }) },
     chooseDraft: (id) => setDraft(id ? { job: id, frame: 0 } : null),
@@ -224,7 +259,7 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
   const { request, patch, preset, custom, styleId, picked, movement, drafts, draftSource, source } = form
   const [editingPose, setEditingPose] = useState(false)
   const bitmap = useSheetBitmap(source?.sheet.image ?? null)
-  const canEditPose = source && !form.poseProblem && Number.isInteger(request.frameCount) && request.frameCount >= 2 && request.frameCount <= 16
+  const canEditPose = form.canUseRig && source && !form.poseProblem && Number.isInteger(request.frameCount) && request.frameCount >= 2 && request.frameCount <= 16
   const lockedCuts = Object.keys(form.poseDraft?.poses ?? {}).length
   const sourceName = draftSource ? `아직 안 넣은 ${draftSource.spec.motion}` : request.sourceMotion
   // Esc anywhere in the form closes it, as it closed the window it replaced; what was typed goes with it.
@@ -239,7 +274,7 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
       <Button variant="icon" aria-label="새 동작 요청 닫기" title="닫기" icon={<Icon name="close" />} onClick={onClose} />
     </div>
     <div className="as-field">
-      <div className="as-field-head"><span>기준 프레임</span><span className="caption">{draftSource ? '아직 안 넣은 동작' : '무대에서 고른 것'}</span></div>
+      <div className="as-field-head"><span>기준 프레임</span><span className="caption">{form.fixedReference ? '방향별 기준 그림' : draftSource ? '아직 안 넣은 동작' : '무대에서 고른 것'}</span></div>
       <div className="as-source">
         {source && <FrameCanvas bitmap={bitmap} sheet={source.sheet} frame={request.sourceFrame} scale={fitScale(source.sheet, 64)} label="기준 프레임" />}
         <div><b>{sourceName} · {request.sourceFrame + 1}번 프레임</b><p className="caption">{source?.sheet.frameWidth}×{source?.sheet.frameHeight} · 기준 그림의 색 유지</p></div>
@@ -283,7 +318,9 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
     </div>
     <label className="as-field">동작 이름<input className="input" value={request.motion} maxLength={48} onChange={(e) => form.setName(e.target.value)} placeholder="idle" /></label>
     <div className="as-request-timing">
-      {custom ? <div className="as-field"><span>프레임 수 · 시간 · 반복</span>
+      {form.directionTiming ? <div className="as-field"><span>기준 동작의 컷 수와 시간</span>
+        <p className="caption as-timing-readout">{request.frameCount}컷 · {form.directionTiming.join(', ')}ms · {request.loop ? '반복' : '반복 안 함'}</p>
+      </div> : custom ? <div className="as-field"><span>프레임 수 · 시간 · 반복</span>
         <p className="caption as-timing-readout">{request.frameCount}컷 · {request.durationMs}ms · {request.loop ? '반복' : '반복 안 함'} ({preset.label}에서 시작)</p>
       </div> : <>
         <label>프레임 수<input className="input" type="number" min={2} max={16} value={request.frameCount} onChange={(e) => patch({ frameCount: Number(e.target.value) })} /></label>
@@ -311,7 +348,12 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
       draft={form.poseDraft} onDraft={form.setPoseDraft} onClose={() => setEditingPose(false)} />}
     {form.pathTimes.length >= 2 && <AnimationPathPicker gameId={form.gameId} asset={form.asset} weaponPart={form.weaponPart} durations={form.pathTimes} value={form.path} onChange={form.setPath} />}
     {form.path && <p role="status" className="caption as-path-warning">{form.pathProblem ? '컷 수나 시간이 바뀌었습니다. 경로를 다시 맞춰 주세요.' : ''}</p>}
-    <label className="as-field">바라보는 방향<input className="input" value={request.direction} onChange={(e) => patch({ direction: e.target.value })} /></label>
+    <label className="as-field">바라보는 방향{form.directions
+      ? <select className="input" value={form.directions.length ? request.direction : ''} disabled={!form.directions.length} onChange={(e) => patch({ direction: e.target.value })}>
+        {!form.directions.length && <option value="">요청할 방향 없음</option>}
+        {form.directions.map(direction => <option key={direction} value={direction}>{DIRECTION_LABELS[direction]}</option>)}
+      </select>
+      : <input className="input" value={request.direction} onChange={(e) => patch({ direction: e.target.value })} />}</label>
     <label className="as-field">추가로 바라는 점 (선택)<textarea className="input" rows={2} value={request.brief} placeholder="예: 공격 끝에 숨을 고르듯 어깨가 들썩이게" onChange={(e) => patch({ brief: e.target.value })} /></label>
   </section>
 }

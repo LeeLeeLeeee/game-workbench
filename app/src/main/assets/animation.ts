@@ -7,6 +7,7 @@ import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path
 import { isDeepStrictEqual } from 'node:util'
 import { PNG } from 'pngjs'
 import { agentLiveness, type AgentRunView } from '../../shared/agents'
+import { DIRECTION_LABELS, fixedDirectionReference, isDirectionId, motionDurations } from '../../shared/animation'
 import type { AnimationAttachmentFiles, AnimationAttachments, AnimationCreateRequest, AnimationMarkupRef, AnimationPathAttachment,
   AnimationResult, AnimationRetryOptions, AnimationReviewFacts, AnimationReviewReference, AnimationSpec, AnimationView } from '../../shared/animation'
 import { isMarkupHash, type DesignMarkupComparison, type DesignMarkupView, type MarkupBase, type MarkupSource } from '../../shared/markup'
@@ -83,6 +84,9 @@ function specAt(dir: string): AnimationSpec {
       (s.hand !== undefined && typeof s.hand !== 'boolean') ||
       !validNumber(s.frameWidth, 1, 1024) || !validNumber(s.frameHeight, 1, 1024) ||
       !validNumber(s.frameCount, 2, 16) || !validNumber(s.durationMs, 20, 60000) ||
+      (s.of !== undefined && (typeof s.of !== 'string' || !isDirectionId(s.direction) || s.motion !== `${s.of}-${s.direction}` ||
+        !Array.isArray(s.durations) || s.durations.length !== s.frameCount || !s.durations.every((ms: unknown) => validNumber(ms, 20, 60000)))) ||
+      (s.of === undefined && s.durations !== undefined) ||
       (s.targetFrames !== undefined && !validTargetFrames(s.targetFrames, s.frameCount)) ||
       (s.attachmentsApproved !== undefined && s.attachmentsApproved !== true) ||
       (s.attachments !== undefined && !validAttachmentFiles(s.attachments, s.frameCount)) ||
@@ -258,7 +262,7 @@ function saveAttachments(game: string, dir: string, spec: AnimationSpec, source:
       ? savedAttachment<AnimationPathAttachment>(source, attachmentJson.path, inherited.path.sha256) : undefined
     const approved = parent && source ? matchingOutput(source, parent) : null
     const plan = source && parent ? appliedPosePlan(source, spec.frameCount) : undefined
-    const durations = approved?.durations ?? Array.from({ length: spec.frameCount }, (_, i) => plan?.durations[i] ?? spec.durationMs)
+    const durations = approved?.durations ?? Array.from({ length: spec.frameCount }, (_, i) => plan?.durations[i] ?? spec.durations?.[i] ?? spec.durationMs)
     const path = pathInput(game, spec, input.path, durations, reference, approved?.png ?? null, tips, rig?.hash, priorPath)
     const file = join(dir, attachmentJson.path)
     writeJsonAtomic(file, path)
@@ -389,8 +393,8 @@ tools/animate/RUNBOOK.md를 읽고 그 순서대로 진행하세요. 다른 문�
 - 이름 ${s.motion} · ${s.frameCount}프레임 · 기본 ${s.durationMs}ms · ${s.loop ? '반복' : '한 번 재생 후 마지막 자세 유지'} · 캔버스 ${s.frameWidth}×${s.frameHeight}
 - 목적: ${s.purpose?.trim() || '아래 설명을 따릅니다.'}
 - 방식: ${how}
-- 방향: ${s.direction}
-- 설명: ${s.brief.trim() || '없음'}
+- 방향: ${isDirectionId(s.direction) ? DIRECTION_LABELS[s.direction] : s.direction}
+${s.of ? `- 기준 동작 ${s.of}의 컷별 시간: ${s.durations?.join(', ')}ms. 컷 수와 컷별 시간을 유지하세요.\n` : ''}- 설명: ${s.brief.trim() || '없음'}
 - 기준 그림: reference.png (${s.sourceJob ? '등록 전 ' : ''}${s.sourceMotion} ${s.sourceFrame + 1}번 프레임${s.sourceJob ? ', 아직 등록하지 않은 동작에서 고름' : ''})${s.rig ? ' · 부위: rig/ (자세가 바뀌는 동작은 RUNBOOK의 rig 갈래로 부위를 움직여 만듭니다)' : ''}
 ${s.hand ? '- 손 정보: RUNBOOK의 손 정보 절을 따라 hand.json을 채우고 hand-check.png에서 무기 자세를 확인하세요.\n' : ''}
 
@@ -420,6 +424,38 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
       if (pendingRegistration(game, maker, registered)) throw new Error('중단된 에셋 등록을 먼저 복구하세요.')
       const layout = readAssetLayout(destination)
       if (layout.issue) throw new Error(layout.issue)
+      let of: string | undefined
+      let durations: number[] | undefined
+      let fixedReference: ReturnType<typeof fixedDirectionReference>
+      const directions = layout.directions
+      if (directions && !parent && !isDirectionId(request.direction)) throw new Error('그림을 등록한 방향을 골라 주세요.')
+      if (directions && isDirectionId(request.direction)) {
+        const { direction } = request
+        if (!directions.drawn.includes(direction)) throw new Error('그림을 등록한 방향을 골라 주세요.')
+        const motions = getCharacter(game, asset)?.motions ?? []
+        fixedReference = fixedDirectionReference(motions, directions, direction)
+        if (direction !== directions.base && !fixedReference) throw new Error('이 방향의 기준 그림을 먼저 등록해 주세요.')
+        if (direction !== directions.base) {
+          of = parent?.of ?? request.motion
+          const base = motions.find(m => m.name === of && !m.of)
+          if (!base || !validNumber(base.sheet.frameCount, 2, 16)) throw new Error('기준 방향의 동작(2~16프레임)을 먼저 등록해 주세요.')
+          if (motions.some(m => m.of === of && m.dir === direction)) throw new Error('이 방향 동작이 이미 등록되어 있습니다.')
+          const name = `${of}-${direction}`
+          if (name.length > 48) throw new Error('방향을 붙인 동작 이름은 48자 이하여야 합니다.')
+          durations = parent?.durations ?? motionDurations(base)
+          request.motion = name
+          request.frameCount = durations.length
+          request.durationMs = durations[0]
+          request.loop = parent?.loop ?? base.loop ?? request.loop
+        }
+      } else if (parent?.of) {
+        throw new Error('기준 동작의 방향 정보를 읽을 수 없습니다.')
+      }
+      if (fixedReference) {
+        request.sourceMotion = fixedReference.name
+        request.sourceFrame = 0
+        delete request.sourceJob
+      }
       targetFree(game, asset, request.motion)
       if (request.sourceJob !== undefined && !uuid.test(request.sourceJob)) throw new Error('기준으로 고른 요청을 찾을 수 없습니다.')
       const info = request.sourceJob ? jobSourceInfo(game, asset, request.sourceJob) : sourceInfo(game, asset, request.sourceMotion)
@@ -431,6 +467,12 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
         frameWidth: sheet.frameWidth, frameHeight: sheet.frameHeight,
         source: { file: info.motion.file, sha256: hash(info.bytes), layout: info.layout, palette: info.palette, paletteSha256: hash(JSON.stringify(info.palette)) } }
       // Only a validated retry scope may enter the spec, even if an IPC caller sends extra fields.
+      delete spec.of
+      delete spec.durations
+      if (of && durations) {
+        spec.of = of
+        spec.durations = durations
+      }
       delete spec.targetFrames
       if (targetFrames !== undefined) spec.targetFrames = targetFrames
       delete spec.hand
@@ -438,9 +480,10 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
       if (hand !== undefined) spec.hand = hand
       mkdirSync(dir, { recursive: true })
       if (spec.hand) {
-        const base = layout.motions['기준그림']
+        const basis = fixedReference?.name ?? '기준그림'
+        const base = layout.motions[basis]
         if (base?.hand && base.frameCount === 1 && base.frameWidth === spec.frameWidth && base.frameHeight === spec.frameHeight) {
-          const image = registrationBytes(game, `${registered}/기준그림.png`)
+          const image = registrationBytes(game, `${registered}/${basis}.png`)
           if (image) {
             writeJsonAtomic(join(dir, 'hand-reference.json'), base.hand)
             writeFileSync(join(dir, 'hand-reference.png'), image)
@@ -458,10 +501,10 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
       const sourceId = parent?.id ?? request.sourceJob
       const sourceDir = sourceId && directory(game, asset, sourceId)
       const rigBytes = registrationBytes(game, `${registered}/${CHARACTER_RIG}`)
-      spec.rig = rigBytes !== null
-      spec.body = null
-      if (rigBytes) {
-        const rig: unknown = JSON.parse(rigBytes.toString('utf8'))
+      spec.rig = !fixedReference && rigBytes !== null
+      const rig: unknown = rigBytes && JSON.parse(rigBytes.toString('utf8'))
+      spec.body = isRecord(rig) && (rig.body === 'biped' || rig.body === 'quadruped' || rig.body === 'custom') ? rig.body : null
+      if (spec.rig && rigBytes) {
         const parts = rigPartNames(rig)
         mkdirSync(join(dir, 'rig', 'parts'), { recursive: true })
         for (const part of parts) {
@@ -471,7 +514,6 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
           writeFileSync(join(dir, 'rig', 'parts', part + '.json'), bytes)
         }
         writeFileSync(join(dir, 'rig', 'rig.json'), rigBytes)
-        if (isRecord(rig) && (rig.body === 'biped' || rig.body === 'quadruped' || rig.body === 'custom')) spec.body = rig.body
       }
       const reference = new PNG({ width: sheet.frameWidth, height: sheet.frameHeight })
       PNG.bitblt(PNG.sync.read(info.bytes), reference, request.sourceFrame * sheet.frameWidth, 0, sheet.frameWidth, sheet.frameHeight, 0, 0)
@@ -688,6 +730,13 @@ function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView
   if (job.state === 'review') {
     try {
       Object.assign(job, output(game, dir, s))
+      if (s.of) {
+        const count = source(s.of)?.motion.sheet.frameCount
+        const text = count === undefined ? `기준 동작 ${s.of}을 읽을 수 없습니다.`
+          : count !== s.frameCount ? `기준 동작 ${s.of}은 ${count}컷이고 이 방향은 ${s.frameCount}컷입니다.`
+          : s.durations?.some((ms, i) => ms !== job.durations[i]) ? `기준 동작 ${s.of}에서 가져온 컷별 시간과 다릅니다.` : null
+        if (text) job.facts.warnings = [...job.facts.warnings, { frame: 0, text }]
+      }
       job.message = job.facts.verdict === 'draft'
         ? `초안입니다. 남은 문제 ${job.facts.open.length}개를 보고 다시 요청하거나, 이대로 쓸 만하면 등록하세요.`
         : '재생·프레임 정지로 동작을 확인한 뒤 등록하세요.'
@@ -810,12 +859,16 @@ export function getAnimation(game: string, asset: string, id: string, repo: stri
 
 const pngUrl = (png: PNG): string => `data:image/png;base64,${PNG.sync.write(png).toString('base64')}`
 
-function registeredReference(game: string, asset: string, dir: string): AnimationReviewReference['base'] {
+function registeredReference(game: string, asset: string, dir: string, spec: AnimationSpec): AnimationReviewReference['base'] {
   const folder = registeredDirectory(game, asset)
   const layout = readAssetLayout(folder)
+  const selected = layout.motions[spec.sourceMotion]
+  const directed = selected?.of === '기준그림' && selected.dir === spec.direction && selected.frameCount === 1
+  if (spec.of && !directed) return { kind: 'missing' }
   const name = readdirSync(folder).find((file) => {
     if (extname(file).toLowerCase() !== '.png') return false
     const motion = file.slice(0, -4)
+    if (directed) return motion === spec.sourceMotion
     return ['기준그림', 'base'].includes(motion.toLowerCase()) && (layout.motions[motion]?.frameCount ?? 1) === 1
   })
   const file = name && assetFile(game, join(folder, name))
@@ -917,7 +970,7 @@ export function getAnimationReviewReference(game: string, asset: string, id: str
   if (!validNumber(frame, 1, spec.frameCount)) throw new Error('참고 프레임 번호를 확인해 주세요.')
   let base: AnimationReviewReference['base'] = { kind: 'missing' }
   let cut: AnimationReviewReference['cut'] = null
-  try { base = registeredReference(game, asset, dir) } catch { /* Optional registered picture. */ }
+  try { base = registeredReference(game, asset, dir, spec) } catch { /* Optional registered picture. */ }
   try { cut = referenceCut(game, dir, spec, frame - 1) } catch { /* Old or unavailable source art. */ }
   return { base, cut }
 }
@@ -1321,9 +1374,14 @@ function installAnimation(game: string, asset: string, view: AnimationView, dir:
     }
     const sealed = json(join(dir, 'result.json'))
     if (!isRecord(sealed)) throw new Error('검토 기록을 읽을 수 없습니다.')
-    const { frameWidth, frameHeight, frameCount, loop } = view.spec
+    const { frameWidth, frameHeight, frameCount, loop, of, direction } = view.spec
+    if (of && (!info.directions || !isDirectionId(direction) || direction === info.directions.base ||
+        !info.directions.drawn.includes(direction) || !info.motions.some(m => m.name === of && !m.of) ||
+        info.motions.some(m => m.of === of && m.dir === direction))) {
+      throw new Error('기준 동작 또는 방향 정보가 바뀌었습니다. 등록된 동작을 확인해 주세요.')
+    }
     const hand = view.spec.hand ? reviewedHand(dir, sealed.handSha256, frameCount, frameWidth, frameHeight) : undefined
-    motions[view.spec.motion] = { frameWidth, frameHeight, frameCount, durations: view.durations, loop, ...(hand ? { hand } : {}) }
+    motions[view.spec.motion] = { frameWidth, frameHeight, frameCount, durations: view.durations, loop, ...(of ? { of, dir: direction } : {}), ...(hand ? { hand } : {}) }
     for (const [source, ext, key] of [['sheet.png', '.png', 'pngSha256'], ['draft.aseprite', '.aseprite', 'asepriteSha256']] as const) {
       const to = join(destination, view.spec.motion + ext)
       // Exclusive copy closes the overwrite race with an editor or another job.

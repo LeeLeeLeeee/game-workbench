@@ -2,7 +2,7 @@ import type { HumanCheckView } from './humanCheck'
 import type { AnimationPose, PoseEditorDraft, PosePoint, WeaponTips } from './animationPose'
 import type { PathPlacement, PathPoint, PathRef, TimedPath } from './paths'
 import type { AgentCommands, AutoRun } from './agents'
-import type { SpriteSheet, WeaponItem } from './contracts/assets'
+import type { CharacterDirections, DirectionId, MotionView, SpriteSheet, WeaponItem } from './contracts/assets'
 import type { BodyKind } from './maker/skeleton3d'
 import type { MotionHand } from './weapon'
 
@@ -79,6 +79,32 @@ export const fittingStyle = (preset: MotionPreset, movement: Movement | null): M
 
 /** The motion sent to the agent: a style's title and flow, or null when the agent picks one for the character. */
 export interface ChosenStyle { title: string; flow: string[] }
+
+export const DIRECTION_LABELS: Record<DirectionId, string> = {
+  e: '오른쪽', s: '아래', n: '위', w: '왼쪽', se: '오른쪽 아래', ne: '오른쪽 위', sw: '왼쪽 아래', nw: '왼쪽 위'
+}
+
+export function isDirectionId(value: unknown): value is DirectionId {
+  return typeof value === 'string' && Object.hasOwn(DIRECTION_LABELS, value)
+}
+
+export function directionReference(motions: readonly MotionView[], directions: CharacterDirections, direction: DirectionId): MotionView | undefined {
+  const tagged = motions.find(m => m.of === '기준그림' && m.dir === direction && m.sheet.frameCount === 1)
+  if (tagged || direction !== directions.base) return tagged
+  return motions.find(m => ['기준그림', 'base'].includes(m.name.toLowerCase()) && m.sheet.frameCount === 1)
+}
+
+export function fixedDirectionReference(motions: readonly MotionView[], directions: CharacterDirections, direction: DirectionId): MotionView | undefined {
+  const reference = directionReference(motions, directions, direction)
+  // A top-down character drawn in three-quarter view has a separate east picture even for its base direction.
+  if (direction !== directions.base || (direction === 'e' && reference?.name === '기준그림-e')) return reference
+  return undefined
+}
+
+export function motionDurations(motion: MotionView): number[] {
+  const count = motion.sheet.frameCount
+  return motion.durations?.length === count ? motion.durations : Array<number>(count).fill(Math.max(20, Math.round(1000 / motion.fps)))
+}
 
 export interface AnimationRequest {
   motion: string
@@ -163,6 +189,9 @@ export interface AnimationSpec extends AnimationRequest {
   frameHeight: number
   /** The only frames to revise, numbered from 1. Omitted for a whole motion. */
   targetFrames?: number[]
+  /** The registered motion this direction follows, and its timing at the time of the request. */
+  of?: string
+  durations?: number[]
   attachments?: AnimationAttachmentFiles
   /** This request has an app-owned attachment record beside its working directory. */
   attachmentsApproved?: true

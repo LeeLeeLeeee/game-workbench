@@ -81,6 +81,10 @@ def load(folder):
         raise ValueError("request.json의 버전·ID가 작업 폴더와 다릅니다.")
     if not 2 <= spec["frameCount"] <= 16 or not spec["source"]["palette"]:
         raise ValueError("프레임 수 또는 팔레트가 잘못됐습니다.")
+    durations = spec.get("durations")
+    if durations is not None and (not isinstance(durations, list) or len(durations) != spec["frameCount"]
+                                  or not all(type(ms) is int and 20 <= ms <= 60000 for ms in durations)):
+        raise ValueError("기준 동작의 컷별 시간이 요청과 다릅니다.")
     target_frames(spec)
     return folder, spec
 
@@ -111,7 +115,7 @@ def branch(spec, has_rig=False, has_user_poses=False):
         if not has_rig:
             raise ValueError("사용자가 잡은 자세를 쓰려면 부위 리그가 필요합니다.")
         return {"branch": "rig", "why": "사용자가 잡은 자세(user-poses.json)를 부위 리그에 적용합니다."}
-    if spec["motion"] == "idle" and spec.get("body") in ("biped", "quadruped"):
+    if spec.get("of", spec["motion"]) == "idle" and spec.get("body") in ("biped", "quadruped"):
         return {"branch": "hold", "why": "두 발·네 발 대기: 등록 원본의 부위나 줄을 1~3칸 옮겨 만듭니다(clip.py hold)."}
     if has_rig:
         return {"branch": "rig", "why": "부위 리그가 있어 계획한 자세를 부위로 짓습니다(계획 → 다른 모델이 보기 look → rigplan → rigbuild → 모양 손질)."}
@@ -322,8 +326,19 @@ def made_spec(folder, asset):
     return None, None
 
 
-def registered_original(folder, asset):
-    """The asset's confirmed picture (<game>/assets/<kind>/<asset>/기준그림.png), None when it has none."""
+def frame_duration(spec, index):
+    return spec["durations"][index] if "durations" in spec else spec["durationMs"]
+
+
+def has_direction_reference(spec):
+    direction = spec.get("direction")
+    return direction in ("e", "s", "n", "ne", "se") and spec.get("sourceMotion") == f"기준그림-{direction}"
+
+
+def registered_original(folder, asset, spec=None):
+    """Use the approved direction snapshot when the request picked a direction picture."""
+    if spec and has_direction_reference(spec):
+        return folder / "reference.png"
     return next((folder.parents[4] / "assets").glob(f"*/{asset}/기준그림.png"), None)
 
 

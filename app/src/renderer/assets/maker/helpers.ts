@@ -137,6 +137,8 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   recompose: '합친 그림 = 기준 그림',
   hidden: '가려진 곳',
   height: '키',
+  canvas: '캔버스와 여백',
+  ground: '발 줄',
   fits: '크기와 여백',
   grip: '잡는 점',
   anchor: '바닥 기준점',
@@ -160,6 +162,7 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   stand: '기본 자세로 돌려 보는 점검',
   whole: '부위 온전함',
   look: '다른 AI가 본 부위',
+  directionLook: '다른 모델이 본 방향 그림',
   hints: '살펴볼 칸',
   inputs: '만든 뒤 바뀐 설정',
   confirmedPicture: '확정한 그림',
@@ -224,6 +227,7 @@ const CHECK_NOTES: Readonly<Record<string, string>> = {
   stand: '부위를 기본 자세로 돌려 봤을 때 한 덩어리로 캔버스 안에 들어오는지 봅니다.',
   whole: '부위마다 모양이 온전한지(잘려 나간 곳이 없는지) 봅니다.',
   look: '부위 이름만 아는 다른 AI가 그림을 보고 이상한 부위를 짚었는지 알려 줍니다.',
+  directionLook: '다른 모델이 같은 캐릭터인지, 방향과 무기 든 쪽이 맞는지 봅니다. 확정은 사람이 결정합니다.',
   hints: '손질할 때 살펴볼 곳의 수를 알려 줍니다.',
   inputs: '만든 뒤에 에셋 설정이 바뀌었는지 봅니다. 바뀌었으면 다시 요청하세요.',
   confirmedPicture: '앞 단계에서 확정한 그림을 그대로 썼는지 봅니다.',
@@ -307,12 +311,14 @@ export function issueGroups(issues: readonly CheckIssue[]): IssueGroup[] {
 
 /** A short summary stays beside the result; raw check details live behind 자세히. */
 export function checkSummary(checks: readonly StepCheck[], kind?: ReadyAssetKind): string | null {
-  const automatic = checks.filter((c) => c.id !== 'review')
+  const automatic = checks.filter(({ id, detail }) =>
+    id !== 'review' && !(id === 'directionLook' && detail === '다른 모델 검사 안 함'))
   if (automatic.length === 0) return null
   const failed = automatic.filter((c) => !c.ok || c.severity === 'warning')
   if (failed.length === 0) return `자동 검사 ${automatic.length}개 모두 통과`
   const labels = [...new Set(failed.map(({ id }) => {
     if (/^(held|raised|swing_[ab])\.outline(Gaps|Clumps)$/.test(id)) return '외곽선'
+    if (/^(e|s|n|ne)\.outline(2px|Gaps|Mix|Clumps|Thickness|Stairs)$/.test(id)) return '외곽선'
     return Object.hasOwn(CHECK_LABELS, id) ? checkLabel(id, kind) : '기타 검사'
   }))]
   if (failed.every((c) => c.ok)) return `자동 검사 ${automatic.length}개 중 주의: ${labels.join(', ')}`

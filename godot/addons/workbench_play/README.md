@@ -93,6 +93,21 @@ func equip_weapon(sprite: AnimatedSprite2D):
 
 스프라이트의 너비나 높이가 홀수면 `centered = false`로 두거나 왼쪽 위 모서리가 정수 픽셀 좌표에 오도록 배치하세요.
 
+## 보는 방향에 맞춰 동작 재생
+
+`directions.gd`의 `pick`에 읽어 둔 `asset.json`, 기준 동작 이름, 화면 좌표의 방향 벡터를 넘깁니다. 위에서 보는 게임은 상하좌우, 쿼터뷰 게임은 대각선 네 방향 중 가까운 쪽을 고릅니다. `SpriteFrames`에는 등록 이름으로 동작을 넣습니다.
+
+```gdscript
+const Directions = preload("res://addons/workbench_play/directions.gd")
+
+func play_facing(asset: Dictionary, motion: String, facing: Vector2) -> void:
+	var choice := Directions.pick(asset, motion, facing)
+	$AnimatedSprite2D.flip_h = choice.flip
+	$AnimatedSprite2D.play(choice.motion)
+```
+
+해당 방향 동작이 없으면 기준 동작으로 돌아가고, 왼쪽을 향하면 좌우로 뒤집습니다. 같은 에셋·동작·방향의 누락 경고는 한 번만 냅니다. 방향 벡터가 0이면 기준 동작을 뒤집기 없이 씁니다.
+
 ## 맵 로더
 
 `map.gd`의 `open(방 폴더, 옵션)`에 `map.json`이 있는 폴더를 넘깁니다. 모든 위치는 바닥 PNG의 왼쪽 위가 원점인 방 좌표입니다. 옵션 `collision_layer`는 Godot 레이어 번호(기본 1), `side_boundaries`는 옆모습 방의 좌우 벽을 켜는 값(기본 false)입니다. 1판에는 바닥과 통행 정보가 없으므로 경고를 남기고 `cell_at`과 `cell_center`를 제공합니다.

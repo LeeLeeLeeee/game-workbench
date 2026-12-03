@@ -18,6 +18,10 @@ it('shared/maker/*.ts import only sibling files, pure shared contracts and workf
   for (const f of files) {
     for (const s of specifiersOf(join(DIR, f))) {
       if (s === '../validators' || s === '../weapon' || s === '../rules/workflowRules.json') continue
+      if (s === '../contracts/assets') {
+        expect(readFileSync(join(DIR, f), 'utf8')).toMatch(/^import type \{[^}]+\} from '\.\.\/contracts\/assets'$/m)
+        continue
+      }
       expect(s, f).toMatch(/^\.\/[^/]+$/)
     }
   }

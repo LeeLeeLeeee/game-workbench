@@ -3,7 +3,7 @@ import type { CharacterSpecFile, SpecFile } from './files'
 import rules from '../rules/workflowRules.json'
 import { kindOf, type ReadyAssetKind } from './kinds'
 
-export type StepId = '01-design' | '02-pixel' | '03-clean' | '04-touch' | '05-joints' | '06-parts' | '05-item' | '06-poses' | '05-prop' | '05-material' | '05-tileset' | '05-wall' | '05-map'
+export type StepId = '01-design' | '02-pixel' | '03-clean' | '04-touch' | '05-joints' | '06-parts' | '05-item' | '06-poses' | '07-directions' | '05-prop' | '05-material' | '05-tileset' | '05-wall' | '05-map'
 export type StepState = 'pending' | 'running' | 'needs_review' | 'done' | 'failed'
 export type FixType = 'joints' | 'cells' | 'grip' | 'poses' | 'prop' | 'material' | 'tileset' | 'map'
 /**
@@ -114,6 +114,10 @@ const STEP_DEFS: Readonly<Record<StepId, StepDef>> = {
     ...step('06-poses', '무기 자세', '무기 자세', false, '확정한 아이콘을 보존하고 네 자세를 다시 만듭니다.'),
     confirmMessage: rules.stepRules['06-poses'].gateMessage
   },
+  '07-directions': {
+    ...step('07-directions', '방향 만들기', '방향 그림', false, '확정한 기준 그림을 보존하고 방향 그림을 다시 만듭니다.'),
+    confirmMessage: rules.stepRules['07-directions'].gateMessage
+  },
   '05-prop': { ...step('05-prop', '프롭 저장', '마무리', false, '마무리를 다시 합니다.'), failureRedo: pictureRedo('05-prop') },
   '05-material': {
     ...step('05-material', '재질 저장', '마무리', false, '확정한 픽셀 그림을 보존하고 이음새와 변형을 다시 만듭니다.'),
@@ -163,6 +167,8 @@ function stepsFor(kind: ReadyAssetKind): readonly StepDef[] {
 export const STEPS = stepsFor('character')
 /** A character not requested as 부위로 움직일 캐릭터 (spec.parts false): it is finished once its pixel picture is confirmed. */
 export const PICTURE_STEPS: readonly StepDef[] = (rules.pictureSteps as readonly StepId[]).map((id) => STEP_DEFS[id])
+const PARTS_DIRECTION_STEPS = (rules.partsDirectionSteps as readonly StepId[]).map(id => STEP_DEFS[id])
+const PICTURE_DIRECTION_STEPS = (rules.pictureDirectionSteps as readonly StepId[]).map(id => STEP_DEFS[id])
 export const ITEM_STEPS = stepsFor('item')
 export const WEAPON_ITEM_STEPS = (rules.weaponItemSteps as readonly StepId[]).map((id) => STEP_DEFS[id])
 export const PROP_STEPS = stepsFor('prop')
@@ -173,7 +179,7 @@ export const MAP_STEPS = stepsFor('map')
 /** Rooms created in the editor begin directly at placement. */
 export const ROOM_STEPS: readonly StepDef[] = (rules.roomSteps as readonly StepId[]).map((id) => STEP_DEFS[id])
 export const KIND_STEPS: Readonly<Record<ReadyAssetKind, readonly StepDef[]>> = { character: STEPS, item: ITEM_STEPS, prop: PROP_STEPS, material: MATERIAL_STEPS, tileset: TILESET_STEPS, wall: WALL_STEPS, map: MAP_STEPS }
-export const SUPPORTED_STEP_ORDERS = [...Object.values(KIND_STEPS), PICTURE_STEPS, WEAPON_ITEM_STEPS, ROOM_STEPS]
+export const SUPPORTED_STEP_ORDERS = [...Object.values(KIND_STEPS), PICTURE_STEPS, PARTS_DIRECTION_STEPS, PICTURE_DIRECTION_STEPS, WEAPON_ITEM_STEPS, ROOM_STEPS]
 
 /** The old one-step joints-and-parts request (05-split): its files are refused with OLD_REQUEST, never read as steps. */
 export const OLD_SPLIT_STEP = rules.retiredSteps[0]
@@ -186,7 +192,10 @@ export const QUARTER_PARTS_MESSAGE = '쿼터뷰 캐릭터는 그림까지만 만
 
 /** The steps a new request for this spec lists in its manifest. */
 export function requestSteps(spec: SpecFile): readonly StepDef[] {
-  if ((spec.kind === undefined || spec.kind === 'character') && !wantsParts(spec)) return PICTURE_STEPS
+  if ('skeleton' in spec) {
+    if (spec.directions) return wantsParts(spec) ? PARTS_DIRECTION_STEPS : PICTURE_DIRECTION_STEPS
+    if (!wantsParts(spec)) return PICTURE_STEPS
+  }
   if (spec.kind === 'item' && spec.item.madeFor !== undefined) return WEAPON_ITEM_STEPS
   return KIND_STEPS[kindOf(spec)]
 }

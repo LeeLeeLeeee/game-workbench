@@ -679,3 +679,82 @@ it('does not register while the request\'s agent is being started or waits in li
   expect(existsSync(join(registered(), 'attack.png'))).toBe(false)
   expect(publishAnimation(game, asset, j.spec.id, '/repo', null, null)).toEqual({ ok: true, id: j.spec.id })
 })
+
+it('keeps the selected registered or draft frame for a new motion in the side-view base direction', () => {
+  const manifestFile = join(registered(), 'asset.json')
+  const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'))
+  manifest.directions = { set: 'top-down', base: 'e', drawn: ['e', 's', 'n'], flip: { w: 'e' } }
+  manifest.motions.walk = { ...manifest.motions.base, frameCount: 2 }
+  writeFileSync(manifestFile, JSON.stringify(manifest))
+
+  const draftRequest = createAnimation(game, asset, { ...base, motion: 'dash', direction: 'e' })
+  if (!draftRequest.ok) throw new Error(draftRequest.message)
+  const draft = result(jobs().find(j => j.spec.id === draftRequest.id)!)
+  writeFileSync(join(registered(), 'walk.png'), readFileSync(join(draft.dir, 'sheet.png')))
+
+  const stage = createAnimation(game, asset, { ...base, direction: 'e', sourceMotion: 'walk', sourceFrame: 1 })
+  const unregistered = createAnimation(game, asset, { ...base, motion: 'idle', direction: 'e',
+    sourceMotion: 'dash', sourceFrame: 1, sourceJob: draft.spec.id })
+  if (!stage.ok) throw new Error(stage.message)
+  if (!unregistered.ok) throw new Error(unregistered.message)
+  const saved = jobs()
+  expect(saved.find(j => j.spec.id === stage.id)?.spec).toMatchObject({ sourceMotion: 'walk', sourceFrame: 1 })
+  expect(saved.find(j => j.spec.id === unregistered.id)?.spec).toMatchObject({ sourceMotion: 'dash', sourceFrame: 1, sourceJob: draft.spec.id })
+})
+
+it('uses registered direction art and base timing, then registers the variant and its hand together', () => {
+  const hand = swapWeapon()
+  const manifestFile = join(registered(), 'asset.json')
+  const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'))
+  const cell = manifest.motions.base
+  const picture = new PNG({ width: 4, height: 4 })
+  picture.data.set([48, 64, 80, 255], 0)
+  const directionPng = PNG.sync.write(picture)
+  for (const dir of ['e', 's'] as const) {
+    manifest.motions[`기준그림-${dir}`] = { ...cell, of: '기준그림', dir, hand }
+    writeFileSync(join(registered(), `기준그림-${dir}.png`), directionPng)
+  }
+  manifest.directions = { set: 'top-down', base: 'e', drawn: ['e', 's', 'n'], flip: { w: 'e' } }
+  const baseClip = new PNG({ width: 8, height: 4 })
+  baseClip.data.set([48, 64, 80, 255], 0)
+  baseClip.data.set([48, 64, 80, 255], 4 * 4)
+  writeFileSync(join(registered(), 'idle.png'), PNG.sync.write(baseClip))
+  manifest.motions.idle = { ...cell, frameCount: 2, durations: [80, 160], loop: true }
+  writeFileSync(manifestFile, JSON.stringify(manifest))
+
+  expect(createAnimation(game, asset, { ...base, direction: '모르는 방향' }).ok).toBe(false)
+  const east = createAnimation(game, asset, { ...base, direction: 'e' })
+  const south = createAnimation(game, asset, { ...base, motion: 'idle', direction: 's', frameCount: 4 })
+  if (!east.ok) throw new Error(east.message)
+  if (!south.ok) throw new Error(south.message)
+  expect(jobs().find(j => j.spec.id === east.id)?.spec).toMatchObject({ motion: 'attack', sourceMotion: '기준그림-e' })
+  const requested = jobs().find(j => j.spec.id === south.id)!
+  expect(requested.spec).toMatchObject({ motion: 'idle-s', sourceMotion: '기준그림-s', sourceFrame: 0,
+    of: 'idle', direction: 's', frameCount: 2, durationMs: 80, durations: [80, 160], loop: true, hand: true, rig: false })
+  expect(readFileSync(join(game, requested.dir, 'reference.png'))).toEqual(directionPng)
+  expect(readFileSync(join(game, requested.dir, 'request.md'), 'utf8')).toContain('80, 160ms')
+
+  const retried = retryAnimation(game, asset, south.id, '손을 기준 그림에 맞춰 주세요.')
+  if (!retried.ok) throw new Error(retried.message)
+  const retry = jobs().find(j => j.spec.id === retried.id)!
+  expect(retry.spec).toMatchObject({ motion: 'idle-s', of: 'idle', direction: 's', durations: [80, 160] })
+  const draft = result(retry)
+  const handBytes = Buffer.from(JSON.stringify({ ...hand, frames: [hand.frames[0], null] }))
+  writeFileSync(join(draft.dir, 'hand.json'), handBytes)
+  seal(draft.dir, sha(handBytes))
+  expect(getAnimationReviewReference(game, asset, retry.spec.id, 1).base.kind).toBe('same')
+
+  const changed = new PNG({ width: 12, height: 4 })
+  changed.data.set(baseClip.data)
+  writeFileSync(join(registered(), 'idle.png'), PNG.sync.write(changed))
+  manifest.motions.idle = { ...cell, frameCount: 3, durations: [80, 160, 200], loop: true }
+  writeFileSync(manifestFile, JSON.stringify(manifest))
+  const viewed = jobs().find(j => j.spec.id === retry.spec.id)!
+  expect(viewed).toMatchObject({ state: 'review', canPublish: true, facts: { warnings: expect.arrayContaining([
+    expect.objectContaining({ text: expect.stringContaining('3컷이고 이 방향은 2컷') })
+  ]) } })
+  expect(publishAnimation(game, asset, retry.spec.id, '/repo')).toEqual({ ok: true, id: retry.spec.id })
+  expect(readAssetLayout(registered()).motions['idle-s']).toMatchObject({
+    of: 'idle', dir: 's', durations: [80, 160], hand: { ...hand, frames: [hand.frames[0], null] }
+  })
+})

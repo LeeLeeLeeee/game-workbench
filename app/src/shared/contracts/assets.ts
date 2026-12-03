@@ -13,6 +13,16 @@ import type { BadgeView, Verdict } from './shell'
 /** Motion names from the same character. Missing keys and null both mean no default motion. */
 export type CharacterReactions = Partial<Record<ReactionKey, string | null>>
 
+export type DirectionSet = 'top-down' | 'quarter'
+export type DirectionId = 'e' | 's' | 'n' | 'w' | 'se' | 'ne' | 'sw' | 'nw'
+
+export interface CharacterDirections {
+  set: DirectionSet
+  base: 'e' | 'se'
+  drawn: DirectionId[]
+  flip: Partial<Record<DirectionId, DirectionId>>
+}
+
 /** What this frame should show and how it should lead into the next pose. */
 export interface FrameIntent {
   intent: string
@@ -38,6 +48,8 @@ export interface SheetLayout {
   loop?: boolean
   frameIntents?: FrameIntent[]
   keyPoses?: KeyPoseLayout
+  of?: string
+  dir?: DirectionId
 }
 
 /** `<characterDir>/<asset>/asset.json`; each motion can have a different canvas and frame count. */
@@ -50,6 +62,7 @@ export interface AssetManifest {
   motions: Record<string, SheetLayout>
   reactions?: CharacterReactions
   swapWeapon?: true
+  directions?: CharacterDirections
 }
 
 /** Registered item.json; grip refers to its icon, independently of the four pose cells. */
@@ -173,6 +186,8 @@ export interface MotionView {
   loop?: boolean
   frameIntents?: FrameIntent[]
   keyPoses?: KeyPoseLayout & { image: string }
+  of?: string
+  dir?: DirectionId
   checks: AutoCheck[]
   /** 자동 검사 cell: 통과 / 실패 n / 기준 없음. */
   autoBadge: BadgeView
@@ -216,6 +231,7 @@ export interface CharacterView {
   reactions?: CharacterReactions
   swapWeapon?: true
   reactionWarnings?: string[]
+  directions?: CharacterDirections
   badge: BadgeView
   /** The body of its part rig (06-parts/rig.json), which picks 애니메이션 만들기's fitting motion style; null without one. */
   body?: 'biped' | 'quadruped' | 'custom' | null

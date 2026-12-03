@@ -12,6 +12,7 @@ import { TilesetOutput } from './TilesetOutput'
 import { WallOutput } from './WallOutput'
 import { MapOutput } from './MapOutput'
 import { GripMarker } from './GripMarker'
+import { DirectionsOutput } from './DirectionsOutput'
 import { PosesOutput } from './PosesOutput'
 import { WeaponScalePreview } from './WeaponScalePreview'
 
@@ -21,6 +22,7 @@ export interface FinalOutputProps<K extends ReadyAssetKind = ReadyAssetKind> {
   version: string | null
   controls: HTMLElement | null
   showPoses?: boolean
+  showDirections?: boolean
   children: ReactNode
   editable: boolean
   backdrop: 'light' | 'dark'
@@ -90,7 +92,7 @@ function ItemOutput({ gameId, view, version, editable, backdrop, edits, onEdits 
 
 /** Final presentations are registered by kind; character review keeps its existing controls. */
 export const FINAL_OUTPUTS: { [K in ReadyAssetKind]: ComponentType<FinalOutputProps<K>> } = {
-  character: ({ children }) => <>{children}</>,
+  character: (props) => props.showDirections ? <DirectionsOutput {...props} /> : <>{props.children}</>,
   item: (props) => props.showPoses ? <PosesOutput {...props} /> : <ItemOutput {...props} />,
   prop: PropOutput,
   material: MaterialOutput,

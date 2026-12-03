@@ -1,6 +1,8 @@
 import { lstatSync, readFileSync, readdirSync, realpathSync, type Dirent } from 'node:fs'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
+import { directionInfo } from '../../shared/maker/directions'
+import { parseSpec } from '../../shared/maker/files'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { readMapPictures } from '../../shared/maker/map'
 import { sha256 } from '../infra/jsonStore'
@@ -10,9 +12,9 @@ export const OUTPUT_CONTRACT_VERSION = 1
 const staticRegistrationKinds = ['material', 'map', 'tileset', 'item', 'prop', 'wall'] as const satisfies readonly ReadyAssetKind[]
 export const hasStaticRegistration = (kind: ReadyAssetKind | undefined): kind is typeof staticRegistrationKinds[number] =>
   staticRegistrationKinds.some(registered => registered === kind)
-export const isStaticRegistrationStep = (step: string) => step === '06-poses' || staticRegistrationKinds.some(kind => KIND_POLICY[kind].finishStepId === step)
+export const isStaticRegistrationStep = (step: string) => step === '06-poses' || step === '07-directions' || staticRegistrationKinds.some(kind => KIND_POLICY[kind].finishStepId === step)
 export const hasV2Registration = (kind: ReadyAssetKind | undefined, step?: string): kind is ReadyAssetKind =>
-  hasStaticRegistration(kind) || (kind === 'character' && (step === '04-touch' || step === '06-parts'))
+  hasStaticRegistration(kind) || (kind === 'character' && (step === '04-touch' || step === '06-parts' || step === '07-directions'))
 export const WALL_EXPORTS: readonly string[] = ['walls.png', 'walls-low.png', 'wall.json']
 export const TILESET_VARIANTS = 'variants.png'
 export const MAP_EXPORTS = ['map.json', 'map-ground.png', 'map-preview.png'] as const
@@ -257,10 +259,28 @@ export function outputContract(
   const { id } = final
   if (final.state !== 'done' || !final.outputs.length) issues.push(`확정한 출력 목록이 없습니다: ${id}`)
   try {
-    if (kind === 'character' && id === '04-touch') {
+    let characterStep = id
+    if (kind === 'character' && id === '07-directions') {
+      const parsed = parseSpec(registrationJson(game, maker + '/spec.json'))
+      const spec = parsed.ok && parsed.value.kind === 'character' ? parsed.value : null
+      const directions = spec && directionInfo(spec)
+      if (!spec || !directions) throw new Error('방향 그림 제작 설정을 확인하세요.')
+      characterStep = spec.parts === false ? '04-touch' : '06-parts'
+      const confirmed = new Set(final.outputs.map(output => output.file))
+      for (const dir of directions.draw) {
+        const png = `07-directions/${dir}.png`
+        const editor = `07-directions/${dir}.aseprite`
+        for (const file of [png, editor]) {
+          if (!confirmed.has(file)) issues.push(`${id}에서 다시 확정할 파일: ${file}`)
+        }
+        add(`기준그림-${dir}.png`, 'output', png)
+        add(editor, 'editor')
+      }
+    }
+    if (kind === 'character' && characterStep === '04-touch') {
       add('기준그림.png', 'output', '04-touch/base.png')
       add('04-touch/base.aseprite', 'editor')
-    } else if (kind === 'character' && id === '06-parts') {
+    } else if (kind === 'character' && characterStep === '06-parts') {
       add('기준그림.png', 'output', '06-parts/recompose.png')
       add(CHARACTER_RIG, 'rig')
       add(`06-parts/${asset}.aseprite`, 'editor')
@@ -322,7 +342,8 @@ export function outputContract(
       hash = readHash(file.source)
       if (hash !== null) return { ...file, sha256: hash }
       if (kind === 'character' && file.role === 'editor') {
-        const instruction = id === '06-parts' ? '‘부위’ 단계에서 편집본을 다시 내보낸' : '‘픽셀 그림’ 단계에서 편집본을 다시 저장한'
+        const instruction = file.source.startsWith('07-directions/') ? '‘방향 그림’ 단계에서 그림을 다시 검사한'
+          : file.source.startsWith('06-parts/') ? '‘부위’ 단계에서 편집본을 다시 내보낸' : '‘픽셀 그림’ 단계에서 편집본을 다시 저장한'
         issues.push(`Aseprite 편집본이 없습니다 (${file.source}). ${instruction} 뒤 게임에 넣으세요.`)
       } else {
         issues.push(`제작 파일이 없습니다: ${file.source}`)

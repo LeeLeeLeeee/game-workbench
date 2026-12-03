@@ -4,10 +4,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ART_STYLES, type ArtStyleId } from '../../src/shared/maker/artStyles'
+import { directionInfo } from '../../src/shared/maker/directions'
 import { parseSpec } from '../../src/shared/maker/files'
-import { buildManifest, buildRequests, designPrompt, imageCanvas, imageRequestTooLarge, magnification } from '../../src/shared/maker/requests'
+import { buildManifest, buildRequests, designPrompt, directionPrompt, imageCanvas, imageRequestTooLarge, magnification } from '../../src/shared/maker/requests'
 import { projectSide, type SideSkeleton } from '../../src/shared/maker/projection'
-import { applyPosePreset, detachWeapon, rotateBone, setBoneMeta } from '../../src/shared/maker/skeleton3d'
+import { applyPosePreset, attachWeapon, detachWeapon, rotateBone, setBoneMeta } from '../../src/shared/maker/skeleton3d'
 import { newSpec, sideOf, type CharacterSpec, type SpecStart } from '../../src/shared/maker/spec'
 import { KIND_STEPS, PICTURE_STEPS, ROOM_STEPS, requestSteps } from '../../src/shared/maker/steps'
 import { generateSkeleton } from '../../src/shared/maker/templates'
@@ -89,6 +90,28 @@ describe('buildRequests', () => {
     const pictureOnly = buildRequests({ ...spec, parts: false }, skeleton)
     expect(pictureOnly.steps.map((s) => [s.step, s.gate])).toEqual([['01-design', false], ['02-pixel', false], ['03-clean', false], ['04-touch', true]])
     expect(Object.keys(pictureOnly)).toEqual(['char', 'steps'])
+  })
+
+  it('chooses only the new drawings and describes the same gripping hand in both axial views', () => {
+    const opts = { set: 'top-down' } as const
+    const skeleton = attachWeapon(generateSkeleton('human'))
+    if (!skeleton.ok) throw new Error('weapon fixture')
+    const topDown: CharacterSpec = { ...spec, skeleton: skeleton.value, weapon: 'part', directions: opts }
+    expect(directionInfo(topDown)).toEqual({
+      draw: ['s', 'n'], layout: { set: 'top-down', base: 'e', drawn: ['e', 's', 'n'], flip: { w: 'e' } }
+    })
+    expect(directionInfo({ ...topDown, parts: false, view: 'three-quarter' })?.draw).toEqual(['e', 's', 'n'])
+    expect(directionInfo({ ...topDown, parts: false, directions: { set: 'quarter' } })?.draw).toEqual(['ne'])
+    expect(buildRequests(topDown, sideOf(topDown)).steps.at(-1)).toMatchObject({ step: '07-directions', gate: true })
+    expect(directionPrompt(topDown, 'n')).toMatchObject({ weaponSide: 'screen right',
+      prompt: expect.stringContaining('Image 2 (the approved base sprite)') })
+    expect(directionPrompt(topDown, 'n').prompt).toContain('guide marks, arrow, direction lettering')
+    expect(directionPrompt(topDown, 's').weaponSide).toBe('screen left')
+    expect(directionPrompt({ ...topDown, parts: true }, 'n').prompt).toContain('Follow the posture, limb positions')
+    const pictureOnly = directionPrompt({ ...topDown, parts: false }, 'n').prompt
+    expect(pictureOnly).toContain('Copy the pose from Image 2')
+    expect(pictureOnly).toContain('Use Image 1 only for the facing direction')
+    expect(pictureOnly).not.toContain('Follow the posture, limb positions')
   })
 
   it.each<[string, SpecStart]>([

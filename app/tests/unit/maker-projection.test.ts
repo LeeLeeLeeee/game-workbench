@@ -1,6 +1,6 @@
 // Side view and reference picture (architecture §3-6, §6-1).
 import { describe, expect, it } from 'vitest'
-import { projectSide } from '../../src/shared/maker/projection'
+import { posedBones, projectSide, turnedSkeleton } from '../../src/shared/maker/projection'
 import { applyPosePreset, attachWeapon, moveJoint, rotateBone, setBoneMeta, type Skeleton } from '../../src/shared/maker/skeleton3d'
 import type { Result } from '../../src/shared/maker/result'
 import { REF_COLORS, referencePixels } from '../../src/shared/maker/stickFigure'
@@ -184,5 +184,21 @@ describe('referencePixels', () => {
   it('lists each pixel once, sorted', () => {
     const keys = fig.pixels.map((p) => p.y * fig.width + p.x)
     expect(keys).toEqual([...new Set(keys)].sort((a, b) => a - b))
+  })
+})
+
+
+it('turns the quarter front to the upper right while preserving the posed limb lengths', () => {
+  const skeleton = generateSkeleton('human')
+  const before = posedBones(skeleton)
+  const after = turnedSkeleton(skeleton, 90)
+  const toe = after.bones.find(bone => bone.name === 'foot_near')!
+  const dx = toe.tail[0] - toe.head[0]
+  const dz = toe.tail[2] - toe.head[2]
+  expect((dx - dz) / Math.SQRT2).toBeGreaterThan(0)
+  expect((dx + dz) / Math.SQRT2).toBeLessThan(0)
+  after.bones.forEach((bone, index) => {
+    const length = ({ head, tail }: Skeleton['bones'][number]) => Math.hypot(...tail.map((value, axis) => value - head[axis]))
+    expect(Math.abs(length(bone) - length(before[index]))).toBeLessThan(0.02)
   })
 })

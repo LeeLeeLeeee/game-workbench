@@ -229,7 +229,7 @@ def frame_quality(folder, spec, images):
     line = darkest(spec["source"]["palette"])
     _, made = made_spec(folder, spec["asset"])
     keep = quality.keep_colours(made["criteria"]["mustKeep"]) if made else []
-    original = registered_original(folder, spec["asset"])
+    original = registered_original(folder, spec["asset"], spec)
     label = "등록 원본" if original else "기준"
 
     def measure(img):

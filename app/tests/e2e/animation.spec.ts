@@ -1364,3 +1364,65 @@ test('경로 목록을 읽는 중과 실패했을 때 안내 높이가 같다', 
   await expect(list.getByText('저장한 경로가 없습니다.')).toHaveCount(0)
   expect(await list.evaluate((element) => element.getBoundingClientRect().height)).toBe(height)
 })
+
+test('등록 에셋: 방향이 없는 동작에서 기준 그림과 컷별 시간을 채운 요청을 연다', async () => {
+  const dir = join(game, 'assets/characters/directional')
+  mkdirSync(dir)
+  const picture = new PNG({ width: 80, height: 96 })
+  for (let y = 16; y < 88; y++) for (let x = 28; x < 52; x++) picture.data.set([48, 64, 80, 255], (80 * y + x) * 4)
+  const png = PNG.sync.write(picture)
+  for (const name of ['기준그림', '기준그림-s', '기준그림-n']) writeFileSync(join(dir, `${name}.png`), png)
+  const sheet = new PNG({ width: 160, height: 96 })
+  PNG.bitblt(picture, sheet, 0, 0, 80, 96, 0, 0)
+  PNG.bitblt(picture, sheet, 0, 0, 78, 96, 82, 0)
+  const clipPng = PNG.sync.write(sheet)
+  for (const name of ['walk', 'walk-s']) writeFileSync(join(dir, `${name}.png`), clipPng)
+  const one = { frameWidth: 80, frameHeight: 96, frameCount: 1 }
+  const walk = { ...one, frameCount: 2, durations: [120, 210], loop: true }
+  writeFileSync(join(dir, 'asset.json'), JSON.stringify({
+    version: 1, displayName: '방향 확인', directions: { set: 'top-down', base: 'e', drawn: ['e', 's', 'n'], flip: { w: 'e' } },
+    motions: { 기준그림: one, '기준그림-s': { ...one, of: '기준그림', dir: 's' }, '기준그림-n': { ...one, of: '기준그림', dir: 'n' },
+      walk, 'walk-s': { ...walk, of: 'walk', dir: 's' } }
+  }))
+  const draft = await page.evaluate(async () => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    return wb.animationCreate('animation', 'directional', { motion: 'dash', sourceMotion: 'walk', sourceFrame: 0,
+      frameCount: 2, durationMs: 100, loop: false, route: 'sheet', direction: 'e', brief: '앞으로 돌진' })
+  })
+  if (!draft.ok) throw new Error(draft.message)
+  const animations = join(game, 'art/make/.animations')
+  const draftDir = join(animations, readdirSync(animations).find(hash => existsSync(join(animations, hash, draft.id)))!, draft.id)
+  const raw = join(draftDir, 'raw.png')
+  writeFileSync(raw, clipPng)
+  await clip(['import', draftDir, raw, '--columns', '2'])
+  writeFileSync(join(draftDir, 'review.md'), '동작 원본 선택을 검증하는 합성 프레임입니다.')
+  await clip(['review', draftDir, '--notes', 'review.md', '--verdict', 'draft', '--open', '그림 완성도는 확인하지 않았습니다.'])
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:directional"]').click()
+  const list = page.getByRole('navigation', { name: '동작' })
+  await expect(list.getByText('방향 2/3: 오른쪽, 아래 · 위 없음', { exact: true })).toBeVisible()
+  await list.getByRole('button', { name: '위 방향 요청', exact: true }).click()
+  const form = page.getByRole('region', { name: '새 동작 요청' })
+  await expect(form.getByRole('textbox', { name: '동작 이름' })).toHaveValue('walk')
+  await expect(form.getByRole('combobox', { name: '바라보는 방향' })).toHaveValue('n')
+  await expect(form.getByText('2컷 · 120, 210ms · 반복', { exact: true })).toBeVisible()
+  await expect(form.getByRole('button', { name: '핵심 자세 잡기' })).toBeDisabled()
+  await expect(form.getByLabel('아직 게임에 넣지 않은 동작에서 고르기')).toHaveCount(0)
+  await page.getByRole('button', { name: '제작 요청 만들기', exact: true }).click()
+  const requests = await page.evaluate(async () => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    return wb.animationList('animation', 'directional')
+  })
+  expect(requests.find(job => job.spec.motion === 'walk-n')?.spec).toMatchObject({
+    motion: 'walk-n', of: 'walk', direction: 'n', sourceMotion: '기준그림-n', durations: [120, 210]
+  })
+
+  await list.getByRole('button', { name: /^walk\s/ }).click()
+  await page.getByRole('main', { name: '그림 작업 공간' }).getByRole('group', { name: '프레임' }).getByRole('button', { name: /^프레임 2,/ }).click()
+  await page.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
+  await expect(form.getByRole('combobox', { name: '바라보는 방향' })).toHaveValue('e')
+  await expect(form.getByText('walk · 2번 프레임', { exact: true })).toBeVisible()
+  await form.getByLabel('아직 게임에 넣지 않은 동작에서 고르기').selectOption({ label: 'dash (초안)' })
+  await form.getByRole('button', { name: 'dash 2번 프레임', exact: true }).click()
+  await expect(form.getByText('아직 안 넣은 dash · 2번 프레임', { exact: true })).toBeVisible()
+})

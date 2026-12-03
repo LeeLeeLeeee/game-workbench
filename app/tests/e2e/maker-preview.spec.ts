@@ -63,6 +63,49 @@ test.afterAll(async () => {
   if (root) rmSync(root, { recursive: true, force: true })
 })
 
+test('shows direction model judgments and leaves confirmation enabled', async () => {
+  const char = 'direction_review'
+  const dir = join(root, 'game/art/make', char)
+  cpSync(FIXTURE, dir, { recursive: true })
+  const read = (file: string) => readFileSync(join(dir, file))
+  const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+  const write = (file: string, data: unknown) => writeFileSync(join(dir, file), JSON.stringify(data))
+  const step = '07-directions'
+  const file = `${step}/review/directions.png`
+  const spec = JSON.parse(read('spec.json').toString()) as CharacterSpecFile
+  write('spec.json', { ...spec, char, view: 'side', directions: { set: 'top-down' } })
+  const manifest = JSON.parse(read('requests/manifest.json').toString()) as ManifestFile
+  write('requests/manifest.json', { ...manifest, char, specSha256: digest(read('spec.json')),
+    steps: [...manifest.steps, { id: step, gate: true, file: `requests/${step}.md`, outDir: step }] })
+  write('decisions.json', { version: 1, char, decisions: [] })
+  mkdirSync(join(dir, step, 'review'), { recursive: true })
+  writeFileSync(join(dir, file), PNG.sync.write(new PNG({ width: 96, height: 32 })))
+
+  const status = JSON.parse(read('status.gate1.json').toString()) as StatusFile
+  for (const record of Object.values(status.steps)) record.state = 'done'
+  const detail = '같은 캐릭터 · 방향 맞음 · 무기 든 쪽 반대 · 자세 다름'
+  status.steps[step] = { ...status.steps['04-touch'], state: 'needs_review', outputs: [{ file, label: '방향 비교' }], checks: [
+    { id: 's.outlineGaps', ok: true, detail: '아래 · 외곽선 빠진 곳 0칸' },
+    { id: 'directionLook', candidate: `${step}/s.png`, ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' },
+    { id: 'directionLook', candidate: `${step}/n.png`, ok: true, severity: 'warning', detail },
+  ] }
+  write('status.json', { ...status, char, manifestSha256: digest(read('requests/manifest.json')), updatedAt: new Date().toISOString() })
+  const back = page.getByRole('button', { name: '에셋', exact: true }).and(page.locator('.screen-back'))
+  if (await back.isVisible()) await back.click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${char}"]`).click()
+  await page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /방향 그림/ }).click()
+  const verdicts = page.getByRole('list', { name: '방향별 다른 모델 검사' })
+  await expect(verdicts.getByRole('listitem').filter({ hasText: '아래 · 앞모습' })).toContainText('다른 모델 검사 안 함')
+  await expect(verdicts.getByRole('listitem').filter({ hasText: '위 · 뒷모습' })).toContainText(detail)
+  await expect(page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })).toBeEnabled()
+  await expect(page.getByText('자동 검사 2개 중 주의: 다른 모델이 본 방향 그림', { exact: true })).toBeVisible()
+  await page.getByText('방향 그림 자세히', { exact: true }).click()
+  const checks = page.getByRole('region', { name: '방향 그림 자세히', exact: true })
+  await expect(checks.getByText('다른 모델이 본 방향 그림 · n')).toBeVisible()
+  await expect(checks.getByText(detail, { exact: true })).toBeVisible()
+  await back.click()
+})
+
 test('fits the complete preview inside its padded stage after candidate and window changes', async ({}, testInfo) => {
   // 에셋 한 장 shows every candidate side by side (as 할 일 does), each with its own pick.
   await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="make:goblin_sword"]').click()
