@@ -689,10 +689,15 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const notice = animations.error ? <p className="animation-error">{animations.error}</p> : undefined
 
   if (requesting) {
+    const sourceName = form.request.sourceMotion
+    const sourceMotion = character.motions.find((entry) => entry.name === sourceName)
+    const fromPicture = !form.draftSource && (isBasePicture(sourceName) || directionPicture(sourceMotion ?? { name: sourceName }))
+    const basis = fromPicture ? '기준 그림에서 시작'
+      : `기준 ${form.draftSource ? `아직 안 넣은 ${form.draftSource.spec.motion}` : sourceName} ${form.request.sourceFrame + 1}번 프레임`
     return <ReviewListContext.Provider value={listColumn}>
       <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" view={view} stage={stage} read={read} sideHead={sideHead}
         head={head({
-          status: { word: '새 동작 요청', rest: `다음: ${form.next ?? '제작 요청 만들기'} · 기준 ${form.draftSource ? `아직 안 넣은 ${form.draftSource.spec.motion}` : form.request.sourceMotion} ${form.request.sourceFrame + 1}번 프레임` },
+          status: { word: '새 동작 요청', rest: `다음: ${form.next ?? '제작 요청 만들기'} · ${basis}` },
           primary: <Button variant="primary" keycapAfter="Enter" disabled={!form.canCreate} onClick={form.create}>제작 요청 만들기</Button>
         })}
         notice={form.error || animations.error ? <p className="animation-error">{form.error || animations.error}</p> : undefined}
