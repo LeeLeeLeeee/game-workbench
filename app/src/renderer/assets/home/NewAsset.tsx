@@ -421,10 +421,8 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   const equipment = made?.spec.criteria.equipment ?? []
   const weaponHint = heldObjectHint(description, equipment)
   const swapAllowed = canSwapWeapon(skeleton)
-  const weaponFor = (words: string): WeaponMode => {
-    if (weaponChoice !== null && (weaponChoice !== 'item' || swapAllowed)) return weaponChoice
-    return heldObjectHint(words, equipment) ? 'part' : 'none'
-  }
+  const explicitWeapon = weaponChoice === 'item' && !swapAllowed ? null : weaponChoice
+  const weaponFor = (words: string): WeaponMode => explicitWeapon ?? (heldObjectHint(words, equipment) ? 'part' : 'none')
   const options = (camera = game.view, words = description): SpecOptions => kind === 'character'
     ? { parts, view: direction(camera), styleRef, weapon: weaponFor(words),
       directions: makeDirections && camera !== 'side' ? { set: camera } : null }
@@ -828,12 +826,19 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   const outlineLabel = outlined(kind) ? OUTLINES.find((o) => o.id === style.outline)?.label : undefined
   const pixelSize = kind === 'character' ? side.height : kind === 'item' ? settings.item.size : settings[kind].tileSize
   const selectedWeapon = kind === 'character' ? weaponFor(description) : 'none'
+  const weaponFromDescription = explicitWeapon === null && heldObjectHint(description, []) !== null
   const openSettings = (field: string, editor?: StyleEditor): void => {
-    setSettingsOpen(true)
+    if (kind === 'character' || field !== 'kind-settings') setSettingsOpen(true)
     if (editor !== undefined) setEditing(editor)
     requestAnimationFrame(() => document.getElementById(`${id}-${field}`)?.focus({ preventScroll: true }))
   }
 
+  const kindSettings = <fieldset id={`${id}-kind-settings`} tabIndex={-1} className="mk-fieldset" disabled={frozen || (!assetsLoaded && (kind === 'prop' || kind === 'map' || kind === 'tileset'))}>
+    <KindSettings kind={kind} settings={{ ...settings, template }} update={update} presets={presets} materials={materials} mapAssets={mapAssets} camera={game.view} side={side} locked={locked} reference={reference} quarterCharacter={quarterCharacter}
+      tileSize={doorFrame?.tileSize ?? game.tileSize} humanHeight={madeSkeleton ? madeSkeleton.from.humanHeight : humanHeight} registeredCharacters={game.registeredCharacters}
+      reshaped={reshaped} onEditSkeleton={batch ? null : () => void editSkeleton()}
+      editReason={made !== null ? null : busy ? '초안을 저장하는 중입니다.' : nameReason !== null ? `${nameReason} 뼈대 편집이 열립니다.` : draftReason} />
+  </fieldset>
   const descriptionField = <label className="na-field"><span className="na-label">{kind === 'character' ? '어떤 캐릭터인가요?' : `어떤 ${screen.label}인가요?`}</span>
     <textarea className="input" aria-label="설명" rows={3} disabled={frozen} maxLength={kind === 'map' ? 2000 : undefined} value={description} placeholder={screen.criteria.placeholder} onChange={(e) => { setDescription(e.target.value); saveCriteriaField('description', { description: e.target.value }) }} />
     {fieldError('description', '설명을')}
@@ -922,12 +927,15 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
           {kind === 'character' && parts && <button type="button" className="na-link" onClick={() => openSettings('parts')}>부위로 움직임</button>}
           {kind === 'character' && makeDirections && game.view !== 'side' && <button type="button" className="na-link" onClick={() => openSettings('directions')}>방향 세트 켜짐</button>}
           {!batch && kind === 'character' && (selectedWeapon !== 'none' || weaponChoice !== null) &&
-            <button type="button" className="na-link" onClick={() => openSettings('weapon')}>무기 {WEAPON_LABELS[selectedWeapon]}</button>}
+            <button type="button" className="na-link" onClick={() => openSettings('weapon')}>무기 {WEAPON_LABELS[selectedWeapon]}{weaponFromDescription && ' · 설명에서 고름'}</button>}
           {kind === 'character' && charView !== null && !parts && !quarterCharacter &&
             <button type="button" className="na-link" onClick={() => openSettings('view')}>{CHARACTER_VIEW_LABELS[shownView]}</button>}
           {kind === 'item' && settings.item.held && <button type="button" className="na-link" onClick={() => openSettings('kind-settings')}>{settings.item.madeFor ? '캐릭터용 무기' : '손에 드는 물건'}</button>}
           {batch && <button type="button" className="na-link" onClick={() => openSettings('batch')}>여러 개 만들기</button>}
         </div>
+        {setupProblem && <p role="alert" className="na-problems">{setupProblem}</p>}
+        {fieldError('setup', '종류별 설정을')}
+        {kind !== 'character' && kindSettings}
         <Button className="na-settings-toggle" aria-expanded={settingsOpen} aria-controls={`${id}-settings`}
           onClick={() => setSettingsOpen((current) => !current)}>세부 설정</Button>
       </div>
@@ -1001,12 +1009,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
       </div>
 
       <div className="na-column">
-        <fieldset id={`${id}-kind-settings`} tabIndex={-1} className="mk-fieldset" disabled={frozen || (!assetsLoaded && (kind === 'prop' || kind === 'map' || kind === 'tileset'))}>
-          <KindSettings kind={kind} settings={{ ...settings, template }} update={update} presets={presets} materials={materials} mapAssets={mapAssets} camera={game.view} side={side} locked={locked} reference={reference} quarterCharacter={quarterCharacter}
-          tileSize={doorFrame?.tileSize ?? game.tileSize} humanHeight={madeSkeleton ? madeSkeleton.from.humanHeight : humanHeight} registeredCharacters={game.registeredCharacters}
-          reshaped={reshaped} onEditSkeleton={batch ? null : () => void editSkeleton()}
-          editReason={made !== null ? null : busy ? '초안을 저장하는 중입니다.' : nameReason !== null ? `${nameReason} 뼈대 편집이 열립니다.` : draftReason} />
-        </fieldset>
+        {kind === 'character' && kindSettings}
         {kind === 'map' && !batch && (draft === null || made !== null) && <details className="na-field" open={made?.roomDoodle !== undefined}>
           <summary className="na-label">방 배치 낙서 (선택)</summary>
           {savedDoodle.error && <p role="alert">{savedDoodle.error}</p>}
@@ -1023,8 +1026,6 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
           {doodleChange !== undefined && <Button disabled={frozen || !draftable || made?.job.started === true}
             onClick={() => void prepareDraft()}>낙서 저장</Button>}
         </details>}
-        {setupProblem && <p role="alert" className="na-problems">{setupProblem}</p>}
-        {fieldError('setup', '종류별 설정을')}
         {kind === 'character' && <div className="na-field">
           <label className="na-check"><input id={`${id}-parts`} type="checkbox" checked={parts} disabled={busy || made?.job.started === true || (quarterCharacter && !parts)}
             onChange={(e) => { edited.fields.add('options'); setParts(e.target.checked) }} />팔다리를 따로 움직일 캐릭터 (관절·부위까지 만들기)</label>
@@ -1038,7 +1039,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
               onChange={() => { edited.fields.add('options'); setWeaponChoice(mode) }} />
             {WEAPON_LABELS[mode]}
           </label>)}</div>
-          <span className="caption na-weapon-reason">{weaponChoice !== null ? '직접 고른 무기 방식을 씁니다.'
+          <span className="caption na-weapon-reason">{explicitWeapon !== null ? '직접 고른 무기 방식을 씁니다.'
             : weaponHint && !batch ? `설명에 ‘${weaponHint}’ 낱말이 있어 무기를 따로 나눕니다.` : ''}</span>
           {!swapAllowed && <span className="caption">바꿔 끼우는 무기는 가까운 팔이 있는 두 발 뼈대에서 고를 수 있습니다.</span>}
         </div>}

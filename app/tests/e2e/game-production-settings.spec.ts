@@ -66,7 +66,7 @@ test('게임 설정 saves production settings and supplies a palette and a chara
     await expect(details).toHaveAttribute('aria-expanded', 'false')
     await expect(comparison).toBeHidden()
     await description.fill('검을 든 기사')
-    await expect(form.getByRole('button', { name: '무기 그림에 붙은 무기' })).toBeVisible()
+    await expect(form.getByRole('button', { name: /무기 그림에 붙은 무기 · 설명에서 고름$/ })).toBeVisible()
     const descriptionTop = (await description.boundingBox())?.y
     await form.getByRole('button', { name: '팔레트 없음 · 바꾸기' }).click()
     await expect(palette).toBeVisible()

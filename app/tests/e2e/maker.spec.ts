@@ -3307,6 +3307,23 @@ test('재질: one-axis repeats show only that direction and a single variant has
   }
 })
 
+test('새 타일셋: 세부 설정을 펼치지 않고 재질을 정해 만들기 시작', async () => {
+  await (await library()).getByRole('button', { name: '새 에셋', exact: true }).click()
+  const form = await describeAsset('타일셋', 'new_terrain', '풀과 흙의 경계.')
+  const details = form.getByRole('button', { name: '세부 설정', exact: true })
+  const problem = form.getByRole('alert').filter({ hasText: '위와 아래에 쓸 재질을 고르거나 설명을 적으세요.' })
+  const start = form.getByRole('button', { name: '만들기 시작', exact: true })
+  await expect(details).toHaveAttribute('aria-expanded', 'false')
+  await expect(problem).toBeVisible()
+  await expect(start).toBeDisabled()
+  await form.getByRole('textbox', { name: '위 재질(땅) 설명', exact: true }).fill('밝은 풀')
+  await form.getByRole('textbox', { name: '아래 재질(빈 곳) 설명', exact: true }).fill('어두운 흙')
+  await expect(problem).toHaveCount(0)
+  await expect(details).toHaveAttribute('aria-expanded', 'false')
+  await start.click()
+  await expect(sheetPage()).toBeVisible()
+})
+
 test('타일셋: finished material references, 47 corners and the game camera snapshot lead to five requests', async () => {
   const materialDir = join(game, 'art/make/stone_floor')
   const materialStatus = JSON.parse(readFileSync(join(materialDir, 'status.json'), 'utf8')) as StatusFile

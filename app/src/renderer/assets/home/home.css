@@ -48,8 +48,8 @@
 .na-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); }
 .na-settings[hidden] { display: none; }
 .na-settings-toggle { align-self: flex-start; }
-.na-summary { display: flex; align-items: baseline; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; }
-.na-summary > button { flex: none; white-space: nowrap; }
+.na-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+.na-summary > button { flex: none; max-width: 100%; text-align: start; }
 .na-summary > button + button::before { content: '·'; display: inline-block; margin-right: var(--space-2); color: var(--fog); }
 .na-column { min-width: 0; display: flex; flex-direction: column; gap: var(--space-5); }
 .na-links { display: flex; gap: var(--space-5); align-items: center; flex-wrap: wrap; }
