@@ -2,7 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { MANUAL_AGENTS } from './agents-off'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -366,6 +366,9 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
       ] }))
     }
   }
+  // The middle request finished last.
+  const completed = new Date(Date.now() + 60_000)
+  utimesSync(join(dirOf(ids.get('walk')!), 'result.json'), completed, completed)
   const motions = (): string[] => Object.keys((JSON.parse(readFileSync(join(game, 'assets/characters/hero/asset.json'), 'utf8')) as { motions: Record<string, unknown> }).motions)
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
   const list = page.getByRole('complementary', { name: '할 일 목록' })
@@ -374,6 +377,7 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await expect(folded).toBeVisible()
   if (await folded.getAttribute('aria-expanded') === 'false') await folded.click()
   const head = page.locator('.review-screen .screen-head')
+  await expect(head.locator('h1')).toHaveText('테스트 기사 · walk')
   const publish = head.getByRole('button', { name: '게임에 넣기', exact: true })
   const checked = head.getByRole('checkbox', { name: '재생·정지하며 확인함' })
   // Bundle children omit the asset name after the status chip. A lone request includes it.

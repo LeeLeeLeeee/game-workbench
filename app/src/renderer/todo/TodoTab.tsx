@@ -200,7 +200,10 @@ export function TodoTab({ gameId, todo, onOpenMake, onOpenAsset, onRequestMotion
   const [deleteItem, setDeleteItem] = useState<TodoItem | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
-  const current = items.find((item) => item.key === selected) ?? nextReview(items, null)
+  const current = items.find((item) => item.key === selected) ?? items.reduce<TodoItem | null>((latest, item) => {
+    if (item.group !== 'review') return latest
+    return latest === null || item.updatedAt > latest.updatedAt ? item : latest
+  }, null)
   const recordPublication = (item: TodoItem, receipt: Receipt): void => {
     nextAfterPublication.current = nextReview(items, item.key)?.key ?? null
     setPublished(item)

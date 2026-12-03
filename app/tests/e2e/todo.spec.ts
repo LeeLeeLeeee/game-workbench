@@ -183,7 +183,9 @@ test('할 일 lists what I decide, what agents do and what stopped, with the top
   await expect(group('멈춘 것')).toContainText('디자인 실패: 후보를 만들지 못했습니다 · 이유를 보고 다시 요청하세요')
   await expect(group('에이전트가 작업 중').getByRole('button')).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByLabel('내가 확인할 것 2건')).toHaveText('2')
-  // The oldest decision first, on the right with one line of what to decide and the stage pills.
+  // The latest review opens first. Select alpha to check its candidate layout.
+  await expect(title()).toHaveText('beta_item')
+  await group('내가 확인할 것').getByRole('button', { name: /alpha_item/ }).click()
   await expect(title()).toHaveText('alpha_item')
   // Picking a candidate: the 상태 한 줄 says what to do and its keys (U1 review); no white button on the candidates.
   await expect(stateLine()).toHaveText('다음 · 후보 하나 고르기 (1–3)')
