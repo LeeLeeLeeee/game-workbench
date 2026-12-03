@@ -32,6 +32,10 @@ export function poseRigHash(rig: Buffer, parts: { name: string; bytes: Buffer }[
 
 type RigSnapshot = NonNullable<ReturnType<typeof readRegisteredPoseRig>>
 const weaponPattern = /(^|[_.-])(weapon|sword|blade|dagger|axe|spear|staff|bow|club|hammer|mace|gun|rifle|shield)([_.-]|$)/i
+export const isWeaponSlot = (slot: unknown): slot is { name: string; part: string } =>
+  isRecord(slot) && typeof slot.name === 'string' && typeof slot.part === 'string' && !!slot.part && !slot.fx &&
+  [slot.name, slot.bone, slot.part].some((name) => typeof name === 'string' && weaponPattern.test(name))
+
 const numberIn = (value: unknown, limit: number): value is number => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= limit
 const pointIn = (value: unknown, limit: number): value is PosePoint => Array.isArray(value) &&
   value.length === 2 && value.every((n) => numberIn(n, limit))
@@ -43,8 +47,7 @@ export function registeredTips(game: string, snapshot: RigSnapshot): WeaponTips 
   if (!isRecord(data) || data.version !== 1 || data.rigSha256 !== snapshot.hash || !isRecord(data.tips)) return {}
   const tips = data.tips
   return Object.fromEntries(snapshot.rig.slots.flatMap((slot: unknown) => {
-    if (!isRecord(slot) || typeof slot.name !== 'string' || typeof slot.part !== 'string' || slot.fx ||
-        ![slot.name, slot.bone, slot.part].some((n) => typeof n === 'string' && weaponPattern.test(n))) return []
+    if (!isWeaponSlot(slot)) return []
     const raw = snapshot.parts[slot.part]
     const at = tips[slot.name]
     if (!isRecord(raw) || !Array.isArray(raw.rows) || !pointIn(at, 4096)) return []
