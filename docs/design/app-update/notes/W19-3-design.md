@@ -341,3 +341,50 @@ held.motions = {"swing": "attack"}  # 게임 애니메이션 이름 → 동작 �
 10. **부위가 없는 캐릭터도 찍은 손 정보로 무기를 바꿔 끼울 수 있게 합니다.**
 11. **19-3은 19-2가 모두 main에 들어간 뒤 시작합니다.** 앞당기지 않습니다.
 12. **구현 전 실험(B0-a, B0-b, B0-c)은 19-2 구현과 나란히 돌립니다.** 원본은 고치지 않고 `~/agent-lab/games/.wb-overnight/` 아래 사본으로 합니다. 누가 돌릴지는 19-2를 나눠 줄 때 리드가 정합니다. B-dir은 S2가 끝난 뒤 합니다.
+
+## agy 검증 반영 (2026-12-03, 리드)
+
+agy 검토(`reviews/W19-3-agy.md`: 틀린 곳 9, 빠진 것 11, 겹침 7, 제안 6)를 받아 리드가 정했습니다. **이 절이 앞 절과 다르면 이 절을 따릅니다.** 19-3은 19-2가 합쳐진 main에서 시작하므로, 구현자는 시작할 때 줄 번호를 그 main에서 다시 찾습니다.
+
+### 손 정보 계산 (19-3b, B0-c)
+
+- **각도 비교:** 가장 가까운 무기 자세는 원형 거리 `abs(((a - b + 180) % 360) - 180)`로 고릅니다. `rig2d.solve`의 각도는 `[-180, 180)`로 정규화돼 있지 않습니다(`rig2d.py:172`).
+- **뼈와 슬롯 이름:** 아래팔은 `"arm_near_lo"`로 고정하지 않고 `rig["ik"]["arm_near"]["bones"][1]`에서 읽습니다. `layer`는 그 뼈가 속한 슬롯과 몸통 슬롯의 그리는 순서(`poses[].order`의 키는 슬롯 이름)로 정합니다.
+- **렌더와의 차이:** `rig_partrig`는 관절 좌표를 반올림하고 각도를 2.5° 단위로 묶어 그립니다. B0-c에서 `solve` 값과 실제로 그려진 주먹의 차이가 1px 안인지 먼저 봅니다.
+- **`hold`의 빈 프레임:** `move`도 `rows`도 없는 프레임(`{}`, 등록 원본 그대로)은 기준 그림의 손을 씁니다.
+- **부분 수정:** `rig_ops.py`의 `pose_keys` 비교에 `hand`를 넣어, 고르지 않은 프레임의 `hand`를 바꾸면 범위 검사에 걸리게 합니다.
+- `rig_check`는 `rig_ops.py:38`이고, `poses[].hand`는 계획 검사가 무시하므로 거절되지 않습니다(`motion_check.py:266`, `user_poses.py:59-91`).
+
+### 등록과 저장
+
+- **새 마지막 단계 등록:** `registrationOutput.ts`의 `isStaticRegistrationStep`과 `outputContract`가 무기 아이템의 `06-poses`를, `hasV2Registration`이 캐릭터의 `07-directions`를 받게 합니다. 지금은 둘 다 거절되거나 옛 등록 경로로 빠집니다.
+- **아이템 등록 검사:** `validItemOutput`이 `poseSet`과 `<아이템>.poses.png` 크기(`size × 4` × `size`)를 검사합니다. 자세별 잡는 점 고치기는 새 `FixType` `'poses'`이고, `status.py`의 `fix_edits`와 `STEP_INPUTS`(`06-poses` 입력: `04-touch/base.png`, `item.json`)에 넣습니다.
+- **`07-directions`의 입력:** 부위 캐릭터는 `06-parts/recompose.png`, 아닌 캐릭터는 `04-touch/base.png`라 `STEP_INPUTS` 고정값이 아니라 `input_files()`에서 나눕니다.
+- **동작 등록:** `installAnimation`이 동작 항목을 쓸 때 `hand`(19-3b)와 `of`, `dir`(19-3f)을 함께 씁니다. 그 밖의 옛 필드는 지금처럼 새로 씁니다. 앞 절 '남는 위험'의 "맞는 범위는 19-2와 함께 본다"는 틀린 문장입니다. 19-2는 이 함수를 고치지 않습니다.
+- **위에서 보는 게임의 3/4 기준 그림:** `e`, `s`, `n`을 새로 그리면 `directions.base`는 `e`이고, `e` 방향 동작은 `기준그림-e.png`를 원본으로 씁니다. `기준그림.png`(3/4)는 대표 그림으로만 남습니다.
+
+### 장비 칸과 Godot (19-3b)
+
+- **무대 여백:** `pad`는 고를 때 바뀌지 않는 값으로, 게임에 등록된 무기 아이템(`poseSet` 있음) 중 가장 큰 크기입니다(없으면 16). `SpritePlayer.tsx`의 `scaleOptions`는 `frameWidth + pad * 2`로 배율을 고르고, `LightOverlay`와 실제 크기 칸도 같은 `pad`를 씁니다.
+- **탭 표시:** 옆 칸 탭 줄(`AssetsTab.tsx`의 `sideHead`)은 `normalMaps || 장비 탭이 보이는 캐릭터`일 때 그립니다. 노멀맵이 없는 게임에서도 「장비」가 보여야 합니다.
+- **무기 아이템 목록:** 새 IPC `weaponItems(gameId)`가 `poseSet`이 있는 등록 아이템의 이름, 크기, `poseSet`, `combat`을 돌려줍니다. 장비 칸, 아이템 「전투」 카드(19-3c), 「무기에서 제안」(19-3d)이 같이 씁니다.
+- **`held.gd` 좌표:** 따라갈 스프라이트(`Sprite2D`와 `AnimatedSprite2D` 둘 다)의 실제 왼쪽 위를 기준으로 합니다: `position`, `offset`, `centered`, `scale`, `flip_h`를 읽습니다. 뒤집을 때 x는 `frameWidth - size - at.x + grip.x`입니다(0부터 세는 칸이라 `-1`이 서로 지워짐). `poseSet`이 없는 아이템을 받으면 무기를 숨기고 `push_warning`을 한 번 냅니다. `poseSet.sheet`는 `item.json` 폴더 기준 상대 경로로 풉니다.
+
+### 전투 (19-3c, 19-3d)
+
+- **피해 보정이 지나가는 곳:** 19-3c 파일 목록에 `shared/arena.ts`(`ArenaRules`, `simulateArena`), `main/gym/combat.ts`(`combatInput`, `fingerprint`, 검사 상황 만들기), `tools/gym/arena_runtime.gd`, `godot/addons/workbench_play/check.gd`를 더합니다. `check.gd`를 고치면 `npm run addon-versions`를 다시 돌립니다.
+- **스킬 화면의 Godot 검사는 맨손 기준입니다.** 장비 칸에서 무기를 바꿔도 저장된 `checks.json` 기대값이 깨지지 않게 하려는 것입니다. 화면에는 "검사는 맨손 기준입니다" 한 줄을 둡니다. 무기 피해 보정은 스킬·피격 실험과 Godot 단위 시험(`tests/godot/combat.test.ts`)에서 확인합니다.
+- **번쩍임과 잔상:** 무기는 캐릭터 그림의 일부로 다룹니다. 맞았을 때 번쩍임(`flash`)과 잔상 그리기에도 같이 들어갑니다.
+- **「무기에서 제안」:** `proposeSkillBoxes`의 `{ item }` 입력은 리그 유무와 부위 목록 검사(`skillBoxProposal.ts:108`)와 상관없이 `motion.hand`와 `<아이템>.poses.png`로 상자를 계산하는 따로 된 갈래입니다. 입력 타입은 `shared/skillAgentTools.ts`의 `SkillBoxProposalInput`입니다. `AgentBoxProposal`이 장착 무기를 `weaponItems`와 장비 기록에서 직접 읽으므로 19-3d는 `SkillSheet.tsx`를 고치지 않습니다(19-3c만 고침).
+- 19-3c 파일 목록에 `renderer/skills/SkillSheet.tsx`와 `shared/ipc.ts`를 더합니다.
+
+### 방향 (19-3e)
+
+- **쿼터뷰 `ne` 참고 그림:** yaw +90 부호는 맞습니다. 다만 `turnedSkeleton`은 옆 투영 깊이로 `side`를 매겨, 돌린 뼈대를 그대로 넘기면 `poseQuarterBiped`, `aimQuarterWeapons`, `drawQuarterBody`의 `se` 전제가 깨집니다. `quarterCharacterReference`에 `facing: 'se' | 'ne'`을 두고, `ne`에서는 `side`를 쿼터 깊이 `(x + z)/√2`로 매기고, `se` 전용 보정을 끄고, 깊이 순서로 그립니다. 단위 시험으로 `ne` 그림의 등 가림과 팔다리 방향을 확인합니다.
+
+### 묶음과 파일
+
+- **먼저 넣는 계약 커밋을 단계마다 둡니다.** S1은 `shared/weapon.ts`에 더해 `shared/contracts/assets.ts`(`swapWeapon`, `hand`, 아이템 `poseSet`과 `combat` 타입), `shared/ipc.ts`, `shared/contracts/api.ts`, `preload/index.ts`의 S1 IPC 선언(`saveHand`, 장비 기록 읽기·쓰기, `weaponItems`)을 19-3a 첫 커밋에 담고 리드가 바로 main에 넣습니다. S2는 `saveItemCombat` 선언, S3는 `directions`, `of`, `dir` 타입을 같은 방식으로 먼저 넣습니다.
+- **명령 허용:** 새 도구 `tools/make/poses.py`(19-3a)와 `tools/make/directions.py`(19-3e)를 `tools/agent/run`의 `PYTHON_TOOLS`와 `main/agents/launch.ts`의 `MAKE_TOOLS`에 넣습니다. 넣지 않으면 앱이 띄운 Claude Code가 종료 코드 126으로 거절됩니다.
+- **파일 목록에 더할 것:** 19-3b에 `main/assets/layout.ts`, `main/assets/scan.ts`, `shared/ipc.ts`. 19-3f에 `main/assets/scan.ts`.
+- 줄 번호 바로잡기: 공격 상자 좌표 기준은 `shared/play/types.ts:175-176`입니다.
