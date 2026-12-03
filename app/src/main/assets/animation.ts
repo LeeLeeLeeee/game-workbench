@@ -7,7 +7,7 @@ import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path
 import { isDeepStrictEqual } from 'node:util'
 import { PNG } from 'pngjs'
 import { agentLiveness, type AgentRunView } from '../../shared/agents'
-import { DIRECTION_LABELS, directionReference, isDirectionId, motionDurations } from '../../shared/animation'
+import { DIRECTION_LABELS, fixedDirectionReference, isDirectionId, motionDurations } from '../../shared/animation'
 import type { AnimationAttachmentFiles, AnimationAttachments, AnimationCreateRequest, AnimationMarkupRef, AnimationPathAttachment,
   AnimationResult, AnimationRetryOptions, AnimationReviewFacts, AnimationReviewReference, AnimationSpec, AnimationView } from '../../shared/animation'
 import { isMarkupHash, type DesignMarkupComparison, type DesignMarkupView, type MarkupBase, type MarkupSource } from '../../shared/markup'
@@ -426,16 +426,15 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
       if (layout.issue) throw new Error(layout.issue)
       let of: string | undefined
       let durations: number[] | undefined
-      let separatePicture = false
+      let fixedReference: ReturnType<typeof fixedDirectionReference>
       const directions = layout.directions
       if (directions && !parent && !isDirectionId(request.direction)) throw new Error('그림을 등록한 방향을 골라 주세요.')
       if (directions && isDirectionId(request.direction)) {
         const { direction } = request
         if (!directions.drawn.includes(direction)) throw new Error('그림을 등록한 방향을 골라 주세요.')
         const motions = getCharacter(game, asset)?.motions ?? []
-        const reference = directionReference(motions, directions, direction)
-        if (!reference) throw new Error('이 방향의 기준 그림을 먼저 등록해 주세요.')
-        separatePicture = reference.of === '기준그림'
+        fixedReference = fixedDirectionReference(motions, directions, direction)
+        if (direction !== directions.base && !fixedReference) throw new Error('이 방향의 기준 그림을 먼저 등록해 주세요.')
         if (direction !== directions.base) {
           of = parent?.of ?? request.motion
           const base = motions.find(m => m.name === of && !m.of)
@@ -449,11 +448,13 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
           request.durationMs = durations[0]
           request.loop = parent?.loop ?? base.loop ?? request.loop
         }
-        request.sourceMotion = reference.name
-        request.sourceFrame = 0
-        delete request.sourceJob
       } else if (parent?.of) {
         throw new Error('기준 동작의 방향 정보를 읽을 수 없습니다.')
+      }
+      if (fixedReference) {
+        request.sourceMotion = fixedReference.name
+        request.sourceFrame = 0
+        delete request.sourceJob
       }
       targetFree(game, asset, request.motion)
       if (request.sourceJob !== undefined && !uuid.test(request.sourceJob)) throw new Error('기준으로 고른 요청을 찾을 수 없습니다.')
@@ -479,7 +480,7 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
       if (hand !== undefined) spec.hand = hand
       mkdirSync(dir, { recursive: true })
       if (spec.hand) {
-        const basis = separatePicture ? request.sourceMotion : '기준그림'
+        const basis = fixedReference?.name ?? '기준그림'
         const base = layout.motions[basis]
         if (base?.hand && base.frameCount === 1 && base.frameWidth === spec.frameWidth && base.frameHeight === spec.frameHeight) {
           const image = registrationBytes(game, `${registered}/${basis}.png`)
@@ -500,7 +501,7 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
       const sourceId = parent?.id ?? request.sourceJob
       const sourceDir = sourceId && directory(game, asset, sourceId)
       const rigBytes = registrationBytes(game, `${registered}/${CHARACTER_RIG}`)
-      spec.rig = !separatePicture && rigBytes !== null
+      spec.rig = !fixedReference && rigBytes !== null
       const rig: unknown = rigBytes && JSON.parse(rigBytes.toString('utf8'))
       spec.body = isRecord(rig) && (rig.body === 'biped' || rig.body === 'quadruped' || rig.body === 'custom') ? rig.body : null
       if (spec.rig && rigBytes) {

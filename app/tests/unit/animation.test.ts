@@ -680,6 +680,28 @@ it('does not register while the request\'s agent is being started or waits in li
   expect(publishAnimation(game, asset, j.spec.id, '/repo', null, null)).toEqual({ ok: true, id: j.spec.id })
 })
 
+it('keeps the selected registered or draft frame for a new motion in the side-view base direction', () => {
+  const manifestFile = join(registered(), 'asset.json')
+  const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'))
+  manifest.directions = { set: 'top-down', base: 'e', drawn: ['e', 's', 'n'], flip: { w: 'e' } }
+  manifest.motions.walk = { ...manifest.motions.base, frameCount: 2 }
+  writeFileSync(manifestFile, JSON.stringify(manifest))
+
+  const draftRequest = createAnimation(game, asset, { ...base, motion: 'dash', direction: 'e' })
+  if (!draftRequest.ok) throw new Error(draftRequest.message)
+  const draft = result(jobs().find(j => j.spec.id === draftRequest.id)!)
+  writeFileSync(join(registered(), 'walk.png'), readFileSync(join(draft.dir, 'sheet.png')))
+
+  const stage = createAnimation(game, asset, { ...base, direction: 'e', sourceMotion: 'walk', sourceFrame: 1 })
+  const unregistered = createAnimation(game, asset, { ...base, motion: 'idle', direction: 'e',
+    sourceMotion: 'dash', sourceFrame: 1, sourceJob: draft.spec.id })
+  if (!stage.ok) throw new Error(stage.message)
+  if (!unregistered.ok) throw new Error(unregistered.message)
+  const saved = jobs()
+  expect(saved.find(j => j.spec.id === stage.id)?.spec).toMatchObject({ sourceMotion: 'walk', sourceFrame: 1 })
+  expect(saved.find(j => j.spec.id === unregistered.id)?.spec).toMatchObject({ sourceMotion: 'dash', sourceFrame: 1, sourceJob: draft.spec.id })
+})
+
 it('uses registered direction art and base timing, then registers the variant and its hand together', () => {
   const hand = swapWeapon()
   const manifestFile = join(registered(), 'asset.json')

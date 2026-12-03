@@ -2,7 +2,7 @@ import { withHumanCheckReason, type HumanCheckChoices } from '../../shared/human
 import { HumanCheck, HumanCheckRedoNote } from './maker/HumanCheck'
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { autoRunNotice } from '../../shared/agents'
-import { ANIMATION_PRESETS, BODY_MOVEMENT, DIRECTION_LABELS, MOVEMENT_LABELS, directionReference, fittingStyle, motionDurations, type AnimationMarkupRef, type AnimationRequest, type AnimationRetryOptions, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
+import { ANIMATION_PRESETS, BODY_MOVEMENT, DIRECTION_LABELS, MOVEMENT_LABELS, fixedDirectionReference, fittingStyle, motionDurations, type AnimationMarkupRef, type AnimationRequest, type AnimationRetryOptions, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
 import type { PoseEditorDraft } from '../../shared/animationPose'
 import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterView, SpriteSheet } from '../../shared/types'
@@ -148,18 +148,19 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
   const layout = character.directions
   const base = character.motions.find(m => m.name === name && !m.of && m.sheet.frameCount >= 2 && m.sheet.frameCount <= 16)
   const directions = layout?.drawn.filter(dir => (base ? dir !== layout.base : dir === layout.base) &&
-    !!directionReference(character.motions, layout, dir) && !character.motions.some(m => m.of === name && m.dir === dir))
+    (dir === layout.base || !!fixedDirectionReference(character.motions, layout, dir)) && !character.motions.some(m => m.of === name && m.dir === dir))
   const direction = directions?.find(dir => dir === fields.direction) ?? directions?.[0]
-  const reference = direction && layout ? directionReference(character.motions, layout, direction) : undefined
+  const reference = direction && layout ? fixedDirectionReference(character.motions, layout, direction) : undefined
   const directionTiming = base && direction ? motionDurations(base) : undefined
-  const drafts = layout ? [] : jobs.filter((j) => j.sheet !== null && j.state === 'review' && !j.stale)
+  const drafts = reference ? [] : jobs.filter((j) => j.sheet !== null && j.state === 'review' && !j.stale)
   const draftSource = draft ? drafts.find((j) => j.spec.id === draft.job) ?? null : null
+  const requestFields = { ...fields, motion: layout ? name : fields.motion, direction: direction ?? fields.direction }
   const request: AnimationRequest = reference
-    ? { ...fields, motion: name, direction: direction ?? fields.direction, sourceMotion: reference.name, sourceFrame: 0,
+    ? { ...requestFields, sourceMotion: reference.name, sourceFrame: 0,
       ...(directionTiming && base ? { frameCount: directionTiming.length, durationMs: directionTiming[0], loop: base.loop ?? fields.loop } : {}) }
     : draft
-    ? { ...fields, sourceMotion: draftSource?.spec.motion ?? sourceMotion, sourceFrame: draft.frame, sourceJob: draft.job }
-    : { ...fields, sourceMotion, sourceFrame }
+    ? { ...requestFields, sourceMotion: draftSource?.spec.motion ?? sourceMotion, sourceFrame: draft.frame, sourceJob: draft.job }
+    : { ...requestFields, sourceMotion, sourceFrame }
   const source: { sheet: SpriteSheet } | undefined = reference ?? (draft
     ? (draftSource?.sheet ? { sheet: draftSource.sheet } : undefined)
     : character.motions.find((m) => m.name === sourceMotion))
@@ -200,7 +201,7 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
     })()
   }
   return { gameId, asset: character.name, weaponPart: character.weaponPart, swapWeapon: character.swapWeapon, poseDraft, setPoseDraft, poseProblem, path, setPath, pathTimes, pathProblem, request, patch, preset, custom, styleId, setStyleId, picked, movement, drafts, draftSource, source, busy, error, canCreate, create,
-    directions, directionTiming, fixedReference: !!layout, canUseRig: reference?.of !== '기준그림',
+    directions, directionTiming, fixedReference: !!reference, canUseRig: !reference,
     openDirection: (motion, direction) => {
       const matching = ANIMATION_PRESETS.find(p => p.id === motion)
       const chosen = matching ?? first

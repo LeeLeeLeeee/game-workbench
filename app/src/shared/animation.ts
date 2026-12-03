@@ -94,6 +94,13 @@ export function directionReference(motions: readonly MotionView[], directions: C
   return motions.find(m => ['기준그림', 'base'].includes(m.name.toLowerCase()) && m.sheet.frameCount === 1)
 }
 
+export function fixedDirectionReference(motions: readonly MotionView[], directions: CharacterDirections, direction: DirectionId): MotionView | undefined {
+  const reference = directionReference(motions, directions, direction)
+  // A top-down character drawn in three-quarter view has a separate east picture even for its base direction.
+  if (direction !== directions.base || (direction === 'e' && reference?.name === '기준그림-e')) return reference
+  return undefined
+}
+
 export function motionDurations(motion: MotionView): number[] {
   const count = motion.sheet.frameCount
   return motion.durations?.length === count ? motion.durations : Array<number>(count).fill(Math.max(20, Math.round(1000 / motion.fps)))
