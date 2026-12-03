@@ -49,3 +49,9 @@ agy 도움말은 이 옵션을 "print 모드의 시간 제한. 0이면 턴이 �
 - 계정: `team.json`의 `kind: "antigravity"`를 `agy`로 읽고, 표준 폴더(`~/.gemini/antigravity-cli`)인 계정만 받습니다. 계정 환경 변수는 바꾸지 않습니다.
 - 설정: `defaultAgent`에 `agy`를 받고, `agyPath`, `agyModel`, `agyEffort`를 읽고 씁니다. agy 이전에 만든 모델 목록 캐시도 읽힙니다.
 - 공통: 추가된 TS 줄에 `any`와 중첩 if는 없습니다.
+
+## 리드 판단과 앱 확인 (2026-12-03, claude-b)
+
+1, 2번 모두 고칩니다. 1번은 리드 확인에서도 같은 것을 찾았습니다. 150s는 리드의 19-2e 확인 노트(`W19-2-agy-check.md` 32줄)의 시험 조건이 실제 실행에 옮겨진 값입니다. 빼고, 인수에 `--print-timeout`이 없음을 단위 시험에 더합니다.
+
+리드 실제 앱 확인(6051aa6b, 사본 `w19-2d-check`): 설정의 기본 에이전트에 agy, agy 계정과 남은 한도, 모델 20개, 깊이 칸이 보입니다. agy(`gemini-4-hydrogen-low`)를 고르고 스킬 「곡괭이 내려찍기」의 에이전트 탭에서 "타격 정지만 70→80ms"를 실행했습니다. 권한 사전 점검을 지나 약 55초 만에 결과 1이 도착했고(`result.json`의 `staging.hitstop` 80, 나머지 그대로, `agent.json` 상태 done), 임시 설정 폴더(`workbench-agy-*`)는 남지 않았습니다. 짧은 실행이라 150초 제한에는 걸리지 않았습니다.
