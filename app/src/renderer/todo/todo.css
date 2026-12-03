@@ -33,8 +33,8 @@
 .todo-row[data-group='notice'] .todo-row-task { grid-column: 1 / -1; white-space: normal; }
 .todo-keys { margin-top: auto; padding: var(--space-3) var(--space-2) 0; display: flex; align-items: center; gap: var(--space-2); }
 .todo-decision { flex: 1; min-width: 0; overflow-y: auto; padding: var(--space-4) var(--space-5) var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
-.todo-receipt-picture { display: grid; place-items: center; width: 96px; height: 96px; flex: none; }
-.todo-receipt-picture img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.todo-receipt-picture { display: grid; place-items: center; flex: 1 1 0; min-height: 12rem; padding: var(--space-4); overflow: hidden; }
+.todo-receipt-picture img { image-rendering: pixelated; }
 .todo-empty { margin: auto; text-align: center; display: grid; gap: var(--space-2); }
 
 /* 후보: side by side with their own pick under each (the columns are set on the element: one per candidate). */

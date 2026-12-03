@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ANIMATION_PRESETS, type AnimationView } from '../../shared/animation'
 import type { SpriteSheet } from '../../shared/contracts/assets'
 import type { ReadyAssetKind } from '../../shared/maker/kinds'
@@ -8,7 +8,7 @@ import type { MakerRegistrationBackup } from '../../shared/contracts/maker'
 import type { MakerView } from '../../shared/types'
 import { AnimationJobView } from '../assets/AnimationPanel'
 import type { AssetLocation, RequestMotion } from '../assets/AssetsTab'
-import { fitScale, FrameCanvas, useSheetBitmap } from '../assets/sprite'
+import { FrameCanvas, useSheetBitmap } from '../assets/sprite'
 import { useWorkbenchQuery } from '../wb/useWorkbenchQuery'
 import { DeleteDialog } from '../assets/maker/MakerActions'
 import { Progress } from '../assets/maker/Progress'
@@ -385,10 +385,7 @@ function PublicationReceipt({ gameId, receipt, next, onNext, onClose, onOpenMake
       {receipt.kind === 'asset' && (receipt.backups.length > 0 || receipt.notice) && <Button onClick={() => onOpenMake(receipt.char)}>제작 화면 열기</Button>}
       <Button onClick={onClose}>닫기</Button>
     </>} />}>
-    <div className="todo-receipt-picture">
-      {receipt.kind === 'asset' ? <ReceiptPicture gameId={gameId} char={receipt.char} file={receipt.picture} />
-        : receipt.sheet && <MotionReceiptPicture sheet={receipt.sheet} />}
-    </div>
+    <ReceiptStage gameId={gameId} receipt={receipt} />
     {receipt.kind === 'asset' && <>
       {receipt.notice && <p role="status">{receipt.notice}</p>}
       <RegistrationBackups gameId={gameId} backups={receipt.backups} replacements={receipt.backups} />
@@ -403,7 +400,26 @@ function receiptPictureFile({ char, spec, job }: MakerView): string {
   }[job.kind]
 }
 
-function ReceiptPicture({ gameId, char, file }: { gameId: string; char: string; file: string }) {
+function ReceiptStage({ gameId, receipt }: { gameId: string; receipt: Exclude<Receipt, { kind: 'migration' }> }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [space, setSpace] = useState([0, 0])
+  useLayoutEffect(() => {
+    if (!box.current) return
+    const observer = new ResizeObserver(([entry]) => setSpace([entry.contentRect.width, entry.contentRect.height]))
+    observer.observe(box.current)
+    return () => observer.disconnect()
+  }, [])
+  const scaleFor = (width: number, height: number): number => {
+    const fit = Math.min(space[0] / width, space[1] / height)
+    return fit >= 1 ? Math.floor(fit) : fit
+  }
+  return <div className="todo-receipt-picture" ref={box}>
+    {receipt.kind === 'asset' ? <ReceiptPicture key={receipt.picture} gameId={gameId} char={receipt.char} file={receipt.picture} scaleFor={scaleFor} />
+      : receipt.sheet && <MotionReceiptPicture sheet={receipt.sheet} scale={scaleFor(receipt.sheet.frameWidth, receipt.sheet.frameHeight)} />}
+  </div>
+}
+
+function ReceiptPicture({ gameId, char, file, scaleFor }: { gameId: string; char: string; file: string; scaleFor: (width: number, height: number) => number }) {
   const [image, setImage] = useState<string | null>(null)
   useEffect(() => {
     let alive = true
@@ -413,12 +429,15 @@ function ReceiptPicture({ gameId, char, file }: { gameId: string; char: string; 
     )
     return () => { alive = false }
   }, [gameId, char, file])
-  return image && <img src={image} alt="등록한 에셋 그림" />
+  const [size, setSize] = useState<{ src: string; width: number; height: number } | null>(null)
+  const scale = size?.src === image ? scaleFor(size.width, size.height) : 0
+  return image && <img src={image} alt="등록한 에셋 그림" style={{ width: (size?.width ?? 0) * scale, height: (size?.height ?? 0) * scale }}
+    onLoad={({ currentTarget: img }) => setSize({ src: image, width: img.naturalWidth, height: img.naturalHeight })} />
 }
 
-function MotionReceiptPicture({ sheet }: { sheet: SpriteSheet }) {
+function MotionReceiptPicture({ sheet, scale }: { sheet: SpriteSheet; scale: number }) {
   const bitmap = useSheetBitmap(sheet.image)
-  return <FrameCanvas bitmap={bitmap} sheet={sheet} frame={0} scale={fitScale(sheet, 96)} label="등록한 동작 그림" />
+  return <FrameCanvas bitmap={bitmap} sheet={sheet} frame={0} scale={scale} label="등록한 동작 그림" />
 }
 
 function Head({ item }: { item: TodoItem }) {
