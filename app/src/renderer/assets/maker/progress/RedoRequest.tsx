@@ -90,9 +90,9 @@ export function RedoRequest({ id, kind, weapon, steps, withFix, hasFix, fixLabel
       {afterReason}
       <span id={`${id}-note`} className="caption">{note}{dropsTouch && ' 손질한 내용은 새 그림에 들어가지 않습니다. 이전 시도에 보관됩니다.'}
         {steps.redo.id === '06-parts' && ' 다른 부위도 다시 자르므로 지난 손질이 새 결과에서 빠질 수 있습니다. 지난 손질은 이전 시도에 보관됩니다.'}</span>
-      {jointFix && <span id={`${id}-joint`} className="caption">관절을 끌어 옮기면 켜집니다</span>}
+      {jointFix && <span id={`${id}-joint`} className="caption review-redo-joint-hint">{!hasFix && '관절을 끌어 옮기면 켜집니다'}</span>}
       <div className="review-redo-actions">
-        {withFix && <Button aria-describedby={jointFix ? `${id}-joint` : undefined} disabled={frozen || !hasFix} onClick={onFix}>{fixLabel ?? stepById(steps.shown.id, kind).fixLabel ?? '이대로 다시 요청'}</Button>}
+        {withFix && <Button aria-describedby={jointFix && !hasFix ? `${id}-joint` : undefined} disabled={frozen || !hasFix} onClick={onFix}>{fixLabel ?? stepById(steps.shown.id, kind).fixLabel ?? '이대로 다시 요청'}</Button>}
         <Button keycapAfter={retryTouch ? undefined : "R"} aria-describedby={`${id}-note`} disabled={frozen || requestBlocked || (!hasReason && reason.value.trim() === '')} onClick={onRedo}>{redoLabel}</Button>
       </div>
     </section>

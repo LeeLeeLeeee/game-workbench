@@ -57,6 +57,8 @@ export function stageUserAction(id: StageId, kind?: ReadyAssetKind, last = false
   if (id === 'design') return '디자인 후보를 보고 하나를 고릅니다'
   if (id === 'pixel' && kind === 'wall') return '벽 조각의 윤곽과 색을 보고 픽셀 그림을 확정합니다'
   if (id === 'pixel' && kind === 'map') return '칸 색상표를 보고 확정합니다'
+  if (id === 'pixel' && kind === 'tileset') return '타일의 이음과 색을 보고 확정합니다'
+  if (id === 'pixel' && kind === 'material') return '재질의 무늬와 색을 보고 확정합니다'
   if (id === 'pixel') {
     const details = kind === 'character' || kind === undefined ? '얼굴, 외곽선, 색' : '외곽선과 색'
     return `픽셀 그림의 ${details}을 보고 확정${last ? '하면 게임에 들어갑니다' : '합니다'}`

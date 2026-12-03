@@ -251,12 +251,13 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
 export const REQUEST_HELP = [
   '기준 프레임은 무대에서 고른 동작과 프레임입니다. 원래 그림은 바뀌지 않고, 새 동작은 기준 그림의 크기와 색을 따릅니다.',
   '몸 종류를 알 수 없는 캐릭터(박쥐, 슬라임 등)는 동작 방식을 자동으로 고르지 않습니다. 방식을 하나 고르거나 에이전트에게 맡기세요.',
-  '동작 이름은 영문 소문자, 숫자, _, - 로 씁니다. 기존 동작과 같은 이름은 쓸 수 없습니다.'
+  '게임에서 쓰는 이름은 영문 소문자, 숫자, _, - 로 씁니다. 기존 동작과 같은 이름은 쓸 수 없습니다.'
 ]
 
 /** The request form in the side panel (Asset-AnimNew.dc.html). */
 export function AnimationRequestForm({ form, onClose }: { form: AnimationRequestState; onClose: () => void }) {
   const { request, patch, preset, custom, styleId, picked, movement, drafts, draftSource, source } = form
+  const nameId = useId()
   const [editingPose, setEditingPose] = useState(false)
   const bitmap = useSheetBitmap(source?.sheet.image ?? null)
   const canEditPose = form.canUseRig && source && !form.poseProblem && Number.isInteger(request.frameCount) && request.frameCount >= 2 && request.frameCount <= 16
@@ -316,7 +317,10 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
             onChange={(e) => patch({ styleHint: e.target.value })} /> : null}
       </div>
     </div>
-    <label className="as-field">동작 이름<input className="input" value={request.motion} maxLength={48} onChange={(e) => form.setName(e.target.value)} placeholder="idle" /></label>
+    <div className="as-field">
+      <div className="as-field-head"><label htmlFor={nameId}>게임에서 쓰는 이름</label><span className="caption">{!custom && `${preset.label} · ${preset.id}`}</span></div>
+      <input id={nameId} className="input" value={request.motion} maxLength={48} onChange={(e) => form.setName(e.target.value)} placeholder="idle" />
+    </div>
     <div className="as-request-timing">
       {form.directionTiming ? <div className="as-field"><span>기준 동작의 컷 수와 시간</span>
         <p className="caption as-timing-readout">{request.frameCount}컷 · {form.directionTiming.join(', ')}ms · {request.loop ? '반복' : '반복 안 함'}</p>

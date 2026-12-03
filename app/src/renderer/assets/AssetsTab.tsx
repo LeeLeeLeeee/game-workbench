@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isAssetFps } from '../../shared/assetsStatus'
-import { DIRECTION_LABELS, directionReference, type AnimationView } from '../../shared/animation'
+import { DIRECTION_LABELS, characterMotionSummary, directionPicture, directionReference, isBasePicture, type AnimationView } from '../../shared/animation'
 import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterListView, CharacterView, MotionView, WeaponItem } from '../../shared/types'
 import { errorText, isEditableTarget, positiveInt } from '../input'
@@ -18,7 +18,7 @@ import { AutoChecks, visibleAssetChecks } from './player/AutoChecks'
 import { NONE, highlightPixels, type Highlight } from './player/highlight'
 import { LightCard } from './player/LightCard'
 import { PaletteCard } from './player/PaletteCard'
-import { PlayerReadBar, PlayerViewBar, SpriteStage, compareOptions, scaleOptions, type Compare } from './player/SpritePlayer'
+import { PlayerReadBar, PlayerViewBar, SpriteStage, characterMotionLabel, compareOptions, scaleOptions, type Compare } from './player/SpritePlayer'
 import { EquipmentPanel, useEquipment } from './equipment/EquipmentPanel'
 import { ItemCombatCard } from './equipment/ItemCombatCard'
 import { useNormalLighting } from './player/useNormalLighting'
@@ -316,7 +316,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const directionLayout = character.directions
   const directedReference = motion && directionLayout && motion.sheet.frameCount > 1
     ? directionReference(motions, directionLayout, motion.dir ?? directionLayout.base) : undefined
-  const reference = directedReference ?? motions.find((entry) => entry.sheet.frameCount === 1 && ['기준그림', 'base'].includes(entry.name.toLowerCase())) ?? null
+  const reference = directedReference ?? motions.find((entry) => entry.sheet.frameCount === 1 && isBasePicture(entry.name)) ?? null
   const compares = motion ? compareOptions(motion, reference) : []
   const shownCompare = compares.includes(compare) ? compare : compares[0] ?? null
   const widest = motion ? Math.max(motion.sheet.frameWidth, shownCompare === 'base' ? reference?.sheet.frameWidth ?? 0 : 0) : 1
@@ -500,16 +500,17 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       }} /> : undefined} />
 
   const listColumn = <nav aria-label={isCharacter ? '동작' : '이미지 파일'} className="workspace-list as-list">
-    <h2 className="as-list-head"><span>{isCharacter ? '동작' : '이미지 파일'}</span><span>{motions.length}</span></h2>
+    <h2 className="as-list-head">{isCharacter ? <span>{characterMotionSummary(motions)}</span> : <><span>이미지 파일</span><span>{motions.length}</span></>}</h2>
     {groupedMotions.map((entry, index) => {
       // `8프레임 · 효과 2` on both tabs; a picture with effects drops its size, which the 화면 머리 says (AssetFx-Map).
       const fx = effectKinds.length > 0 ? effectCount(entry.name) : 0
       const meta = [isCharacter ? `${entry.sheet.frameCount}프레임` : fx > 0 ? null : `${entry.sheet.sheetWidth}×${entry.sheet.sheetHeight}`,
         entry.autoBadge.text !== '통과' ? entry.autoBadge.text : null, normalMaps && !entry.light ? '노멀맵 없음' : null, fx > 0 ? `효과 ${fx}` : null,
         effects.saveFailures.has(effectTargetKey(kind, entry.name)) ? '저장 실패' : null]
+      const rowLabel = isCharacter ? characterMotionLabel(entry) : entry.name
       const row = <button key={entry.name} type="button" className="as-row" aria-current={jobId === null && missing === null && entry.name === motion?.name ? 'true' : undefined}
-        onClick={() => selectRow(index)} title={`${entry.name} · 자동 검사 ${entry.autoBadge.text}`}>
-        <span className="as-row-name">{entry.name}</span>
+        onClick={() => selectRow(index)} title={`${rowLabel} · 자동 검사 ${entry.autoBadge.text}`}>
+        <span className="as-row-name">{rowLabel}</span>
         <span className="as-row-meta">{meta.filter(Boolean).join(' · ')}</span>
       </button>
       if (!directionLayout || entry.of || entry.sheet.frameCount < 2) return row
@@ -582,14 +583,14 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     // 효과 탭 (AssetFx-*.dc.html): the same 목록 칸 and 화면 머리; the stage shows the effects, the side panel their order and values.
     // The motion or picture shown; null for a target whose picture is gone.
     const shownMotion = missing === null ? motion : null
-    const targetLabel = missing ?? shownMotion?.name ?? ''
+    const targetLabel = missing ?? (shownMotion ? (isCharacter ? characterMotionLabel(shownMotion) : shownMotion.name) : '')
     const list = effects.list(effectTarget)
     const picked = list.find((e) => e.id === effects.selected(effectTarget)) ?? null
     const ignoredGlows = selectShaderEffects(list).ignoredGlowIds
     const probeId = picked?.kind === 'glow' && picked.on && !ignoredGlows.includes(picked.id) ? picked.id : null
     const compareOn = effectCompare ?? kind !== 'map'
     const missingPath = missing !== null ? `${character.dir}/${effectTargetFile(kind, missing)}` : ''
-    const locked = !effects.loaded ? '불러오는 중' : effects.problem ?? (missing !== null ? '원본을 찾을 수 없음' : isReference ? '기준그림' : null)
+    const locked = !effects.loaded ? '불러오는 중' : effects.problem ?? (missing !== null ? '원본을 찾을 수 없음' : isReference ? '기준 그림' : null)
     // A target whose picture is gone keeps only × (빼기), to clear what is left in the file (lead, F1 answer 2).
     const removeOnly = effects.loaded && effects.problem === null && missing !== null
     // What the material is for (AssetFx-Export): 효과 없음, 없음, 만드는 중, 만들어짐, 다시 만들기 필요, 실패.
@@ -602,7 +603,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     const fxStatus: ScreenStatus = effects.problem ? { word: '효과 파일을 읽을 수 없음', rest: `다음: ${character.dir}/asset-effects.json 고치기` }
       : failed.length > 0 ? { word: '효과 저장 실패', rest: failed.map(([target]) => target).join(', ') }
       : missing !== null ? { word: '원본을 찾을 수 없음', rest: missingPath }
-      : isReference ? { word: '기준그림', rest: '다음: 동작 고르기' }
+      : isReference ? { word: '기준 그림', rest: '다음: 동작 고르기' }
       : fxMaterial.status
     const fxScales = shownMotion ? scaleOptions(shownMotion.sheet.frameWidth, shownMotion.sheet.frameHeight, effectRoom.width, effectRoom.height) : [1]
     const fxScale = fxScales.includes(scale) ? scale : fxScales[fxScales.length - 1]
@@ -667,7 +668,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       onPlaying={(play) => { if (play && motion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} />
   const combatItem = character.kind === 'item' ? weapons?.find((item) => item.name === character.name) : undefined
   const checksSide = <div className="review-side as-side">
-    <AutoChecks motion={motion} isCharacter={isCharacter} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
+    <AutoChecks motion={motion} label={isCharacter ? characterMotionLabel(motion) : motion.name} isCharacter={isCharacter} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
+    {isCharacter && !motion.light && <p className="caption">{motion.name}_n.png(노멀맵)를 넣으면 빛 계산이 켜집니다.</p>}
     <PaletteCard character={character} motion={motion} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
     {staticView && <StaticProps view={staticView} />}
     {combatItem && <ItemCombatCard gameId={gameId} item={combatItem} />}
@@ -686,10 +688,15 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const notice = animations.error ? <p className="animation-error">{animations.error}</p> : undefined
 
   if (requesting) {
+    const sourceName = form.request.sourceMotion
+    const sourceMotion = character.motions.find((entry) => entry.name === sourceName)
+    const fromPicture = !form.draftSource && (isBasePicture(sourceName) || directionPicture(sourceMotion ?? { name: sourceName }))
+    const basis = fromPicture ? '기준 그림에서 시작'
+      : `기준 ${form.draftSource ? `아직 안 넣은 ${form.draftSource.spec.motion}` : sourceName} ${form.request.sourceFrame + 1}번 프레임`
     return <ReviewListContext.Provider value={listColumn}>
       <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" view={view} stage={stage} read={read} sideHead={sideHead}
         head={head({
-          status: { word: '새 동작 요청', rest: `다음: ${form.next ?? '제작 요청 만들기'} · 기준 ${form.draftSource ? `아직 안 넣은 ${form.draftSource.spec.motion}` : form.request.sourceMotion} ${form.request.sourceFrame + 1}번 프레임` },
+          status: { word: '새 동작 요청', rest: `다음: ${form.next ?? '제작 요청 만들기'} · ${basis}` },
           primary: <Button variant="primary" keycapAfter="Enter" disabled={!form.canCreate} onClick={form.create}>제작 요청 만들기</Button>
         })}
         notice={form.error || animations.error ? <p className="animation-error">{form.error || animations.error}</p> : undefined}

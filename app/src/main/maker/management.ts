@@ -19,15 +19,19 @@ function assetDirectory(gamePath: string, char: string): string {
 }
 
 /** UI metadata is separate from spec.json, whose bytes fingerprint the saved production request. */
-export function makeDisplayName(gamePath: string, char: string): string {
+export function readMakeDisplayName(gamePath: string, char: string): string | null {
   try {
     const file = join(assetDirectory(gamePath, char), '_display.json')
-    if (lstatSync(file).isSymbolicLink()) return char
+    if (lstatSync(file).isSymbolicLink()) return null
     const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
-    return isRecord(raw) && typeof raw.name === 'string' && raw.name.trim() !== '' ? raw.name : char
+    return isRecord(raw) && typeof raw.name === 'string' && raw.name.trim() !== '' ? raw.name : null
   } catch {
-    return char
+    return null
   }
+}
+
+export function makeDisplayName(gamePath: string, char: string): string {
+  return readMakeDisplayName(gamePath, char) ?? char
 }
 
 const failure = (e: unknown): MakerActionResult => ({ ok: false, problems: [{ field: 'name', message: e instanceof Error ? e.message : String(e) }] })

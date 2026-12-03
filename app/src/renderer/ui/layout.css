@@ -14,6 +14,7 @@
 .screen-head-status[data-wrap] { white-space: normal; }
 .screen-head-status b { font-weight: 600; }
 .screen-head-status span { color: var(--fog); }
+.screen-head-notice { min-width: 0; height: 18px; }
 .screen-head-actions { flex: none; display: flex; align-items: center; gap: 8px; }
 .screen-head-actions .btn-primary { padding: 0 14px; font-weight: 600; }
 
@@ -91,5 +92,6 @@
 .review-fold[open] > summary { margin-bottom: 8px; }
 .review-redo { display: flex; flex-direction: column; gap: 8px; }
 .review-redo textarea { height: 64px; resize: none; }
+.review-redo-joint-hint { min-block-size: 1lh; }
 .review-redo-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .review-confirm { white-space: nowrap; }

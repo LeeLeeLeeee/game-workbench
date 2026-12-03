@@ -6,7 +6,7 @@ import { effectMargin, fogShift, shakeOffset } from '../../../shared/effectShade
 import type { MotionView, SpriteSheet } from '../../../shared/types'
 import { Button, Icon, Keycap } from '../../ui'
 import { FrameCanvas } from '../sprite'
-import { FrameStrip } from '../player/SpritePlayer'
+import { FrameStrip, characterMotionLabel } from '../player/SpritePlayer'
 import { useBrightPixels, useClockTime, type EffectClock } from './effectClock'
 import { EffectCanvas } from './EffectCanvas'
 import './asset-effects.css'
@@ -94,7 +94,7 @@ export function EffectSpriteStage({ characterName, motion, bitmap, frame, scale,
     if (actual) observer.observe(actual)
     return () => observer.disconnect()
   }, [showOriginal])
-  const at = `${characterName} ${motion.name} ${frame + 1}번 프레임`
+  const at = `${characterName} ${characterMotionLabel(motion)} ${frame + 1}번 프레임`
   return <>
     <div ref={stageRef} className="as-stage" tabIndex={-1}>
       {showOriginal && <figure className="as-picture">

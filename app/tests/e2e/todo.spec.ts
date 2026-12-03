@@ -452,7 +452,21 @@ test('확정하고 게임에 넣기 registers the asset; when it cannot, the rea
   await expect(list()).not.toContainText('delta_item')
   await expect(stateLine()).toHaveText('게임에 넣었습니다', { timeout: 3000 })
   await expect(title()).toHaveText('delta_item')
-  await expect(page.getByRole('img', { name: '등록한 에셋 그림' })).toBeVisible()
+  const picture = page.getByRole('img', { name: '등록한 에셋 그림' })
+  await expect(picture).toBeVisible()
+  await expect.poll(() => picture.evaluate((img: HTMLImageElement) => {
+    const drawing = img.getBoundingClientRect()
+    const workspace = img.closest('.todo-receipt-picture')!.getBoundingClientRect()
+    const main = img.closest('main')!.getBoundingClientRect()
+    return {
+      fillsWorkspace: workspace.height > main.height * 0.8 && workspace.width > main.width * 0.8,
+      enlarged: drawing.width > img.naturalWidth,
+      wholePixels: drawing.width % img.naturalWidth === 0 && drawing.height / img.naturalHeight === drawing.width / img.naturalWidth,
+      centered: Math.abs(drawing.left + drawing.width / 2 - (workspace.left + workspace.width / 2)) < 1 &&
+        Math.abs(drawing.top + drawing.height / 2 - (workspace.top + workspace.height / 2)) < 2,
+      rendering: getComputedStyle(img).imageRendering
+    }
+  })).toEqual({ fillsWorkspace: true, enlarged: true, wholePixels: true, centered: true, rendering: 'pixelated' })
   await expect(head().getByRole('button', { name: '에셋에서 보기' })).toBeVisible()
   await expect(head().getByRole('button', { name: '첫 동작 요청' })).toHaveCount(0)
   await head().getByRole('button', { name: '다음 내 차례', exact: true }).click()
@@ -496,7 +510,7 @@ test('one asset\'s animation requests fold into one row that opens to decide the
   const jump = group('실행 기다림').getByRole('button', { name: /^실행 기다림 jump/ })
   const original = await jump.getAttribute('data-key')
   await page.getByLabel('고칠 점', { exact: true }).fill('착지 자세를 낮춰 주세요.')
-  await page.getByRole('region', { name: '다시 요청', exact: true }).getByRole('button', { name: '다시 요청' }).click()
+  await page.getByRole('complementary', { name: '옆 패널' }).getByRole('button', { name: /^다시 요청(?: R)?$/ }).click()
   await expect(title()).toHaveText('용사 · jump')
   await expect(head()).toContainText('2번째 요청')
   const selectedJump = jump.and(page.locator('[aria-current="true"]'))

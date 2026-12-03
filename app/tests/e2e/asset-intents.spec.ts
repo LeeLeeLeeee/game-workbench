@@ -188,7 +188,7 @@ test('reference, per-frame intent and transitions stay in sync without clipping 
   await expect(intent).toContainText('→ 마지막 자세 유지')
   await expect(player.getByRole('img', { name: 'bat_cave attack 핵심 자세 8, 프레임 8 기준', exact: true })).toBeVisible()
 
-  await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^기준그림/ }).click()
+  await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^기준 그림/ }).click()
   await expect(reference).toHaveCount(0)
   await expect(intent).not.toContainText('→')
   await page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()

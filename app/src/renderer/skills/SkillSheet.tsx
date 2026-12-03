@@ -168,6 +168,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const [groups, setGroups] = useState<ReadonlySet<Group>>(() => new Set())
   /** 화면 머리의 "Godot로 검사": asked (runs once the Godot view has read its plan), and the view's words for it. */
   const [godotPending, setGodotPending] = useState(false)
+  const [showsPreparation, setShowsPreparation] = useState(false)
   const [godotState, setGodotState] = useState<GodotPrimary | null>(null)
   /** 이 값으로 확정, handed up by the 에이전트 tab while a proposal waits (then it is the white button). */
   const [confirmState, setConfirmState] = useState<{ disabled: boolean; confirm: () => void } | null>(null)
@@ -464,7 +465,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     view={combatView} picked={gap} onPick={(distance, cell) => { setGap(distance); setStage({ ...shownStage, scene: cell.outcome === 'miss' ? 'miss' : 'hit' }); playhead.play(0) }} />
   const godotView = <><p className="sk-meta">검사는 맨손 기준입니다</p><GodotView gameId={gameId} bundle={withCombat(shown)} attacker={aView} target={tView} targetName={shownStage.target} scene={conditions?.combat && !conditions.combat.arena ? conditions.combat : { ...DEFAULT_SCENE, targetX: 120 }}
     playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={sideLabel} onCombat={onCombat ? () => onCombat(entry.id) : undefined}
-    characters={characters} saved={!dirty && save.kind === 'saved'} onOpenExperiment={onOpenExperiment}
+    characters={characters} saved={!dirty && save.kind === 'saved'} onOpenExperiment={onOpenExperiment} onPreparation={setShowsPreparation}
     primary={decision ? undefined : { pending: godotPending, onTaken: () => setGodotPending(false), onState: setGodotState }} /></>
   const mapView = <MapView gameId={gameId} item={item} bundle={withCombat(shown)} attacker={aView} target={tView} targetName={shownStage.target} map={views[mapName] ?? null}
     scene={mapScene} playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={sideLabel} onCombat={onCombat ? () => onCombat(entry.id) : undefined} />
@@ -514,8 +515,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     : { label: 'Godot로 검사', disabled: godotReady !== true, reason: godotReady === false ? '게임 설정에서 Godot 실행 파일을 정하면 켜집니다' : null }
   const godotButton = <Button variant={confirmState ? 'ghost' : 'primary'} disabled={godot.disabled} title={godot.reason ?? undefined}
     onClick={() => { pickView('godot'); setGodotPending(true) }}>{godot.label}</Button>
+  const addonNotice = <div hidden={view === 'godot' && !mcpAttempt && showsPreparation}><PlayAddonUpdate gameId={gameId} feature="effects" inline /></div>
   const head = <ScreenHeader back={onClose ? { label: '스킬·이펙트', onClick: onClose } : undefined} title={draft.name}
-    meta={`스킬 · ${way ? DELIVERY_WORDS[way].name : '공격 방식 미정'}`} status={status} more={more}
+    meta={`스킬 · ${way ? DELIVERY_WORDS[way].name : '공격 방식 미정'}`} status={status} notice={addonNotice} more={more}
     actions={confirmState ? godotButton : undefined}
     primary={confirmState ? <Button variant="primary" keycapAfter="Enter" disabled={confirmState.disabled} onClick={confirmState.confirm}>이 값으로 확정</Button> : godotButton} />
   const viewBar = <>
@@ -586,7 +588,6 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   // Anything done in the side panel before the request list is first read keeps its tab, a scroll included (re-review P2).
   const touched = (): void => { tabChosen.current = true }
   const panel = <>
-    <PlayAddonUpdate gameId={gameId} feature="effects" />
     <div className="sk-tab" hidden={sideTab !== 'values'}>
       <div ref={setDetailHost} className="sk-detail-host" />
       {wayCard}

@@ -470,6 +470,7 @@ test('offers a wall set awaiting approval in a quarter-view map request', async 
   await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: '새 에셋', exact: true }).first().click()
   const form = page.getByRole('main', { name: '새 에셋' })
   await form.getByRole('group', { name: '에셋 종류' }).getByRole('button', { name: '맵', exact: true }).click()
+  await form.getByRole('button', { name: '세부 설정', exact: true }).click()
   const walls = form.getByRole('group', { name: '쓸 벽 세트' })
   const choice = walls.getByRole('checkbox', { name: 'archive_wall', exact: true })
   await expect(walls.getByText('확정 전', { exact: true })).toBeVisible()
@@ -2300,6 +2301,7 @@ test('starts a 1×1 frame request and returns to the original exit tool', async 
   await expect(form.getByRole('heading', { name: '문틀용 프롭 만들기' })).toBeVisible()
   await expect(form.getByText('닫힌 모습과 열린 모습을 따로 만듭니다.')).toBeVisible()
   await expect(form.getByRole('textbox', { name: '설명' })).toHaveValue('닫힌 나무 문틀')
+  await form.getByRole('button', { name: '세부 설정', exact: true }).click()
   for (const name of ['차지하는 칸 (가로)', '차지하는 칸 (세로)']) {
     const size = form.getByRole('spinbutton', { name })
     await expect(size).toHaveValue('1')

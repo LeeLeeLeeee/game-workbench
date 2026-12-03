@@ -65,6 +65,7 @@ async function openMapForm(page: Page) {
   await form.getByRole('group', { name: '에셋 종류' }).getByRole('button', { name: '맵', exact: true }).click()
   await form.getByRole('textbox', { name: '이름', exact: true }).fill('doodle_map')
   await form.getByRole('textbox', { name: '설명', exact: true }).fill('숲 안의 작은 마을')
+  await form.getByRole('button', { name: '세부 설정', exact: true }).click()
   await form.getByRole('button', { name: '기본 팔레트 만들기 (24색)', exact: true }).click()
   return form
 }

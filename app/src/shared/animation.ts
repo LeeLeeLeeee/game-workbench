@@ -88,10 +88,30 @@ export function isDirectionId(value: unknown): value is DirectionId {
   return typeof value === 'string' && Object.hasOwn(DIRECTION_LABELS, value)
 }
 
+export function isBasePicture(name: string): boolean {
+  return ['기준그림', 'base'].includes(name.toLowerCase())
+}
+
+export function directionPicture({ name, of, dir }: Pick<MotionView, 'name' | 'of' | 'dir'>): DirectionId | undefined {
+  if (of === '기준그림' && dir) return dir
+  const suffix = name.startsWith('기준그림-') ? name.slice('기준그림-'.length) : undefined
+  return isDirectionId(suffix) ? suffix : undefined
+}
+
+export function characterMotionSummary(motions: readonly MotionView[]): string {
+  let count = 0
+  let directions = 0
+  for (const motion of motions) {
+    if (directionPicture(motion)) directions++
+    else if (!isBasePicture(motion.name)) count++
+  }
+  return (count > 0 ? `동작 ${count}개` : '기준 그림') + (directions > 0 ? ` · 방향 ${directions}개` : '')
+}
+
 export function directionReference(motions: readonly MotionView[], directions: CharacterDirections, direction: DirectionId): MotionView | undefined {
   const tagged = motions.find(m => m.of === '기준그림' && m.dir === direction && m.sheet.frameCount === 1)
   if (tagged || direction !== directions.base) return tagged
-  return motions.find(m => ['기준그림', 'base'].includes(m.name.toLowerCase()) && m.sheet.frameCount === 1)
+  return motions.find(m => isBasePicture(m.name) && m.sheet.frameCount === 1)
 }
 
 export function fixedDirectionReference(motions: readonly MotionView[], directions: CharacterDirections, direction: DirectionId): MotionView | undefined {

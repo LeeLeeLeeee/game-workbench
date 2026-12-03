@@ -1,6 +1,8 @@
 // 재생 on a registered character (Asset-Sheet.dc.html): the stage (the motion, the 핵심 자세 or 기준 그림 beside it, and
 // 실제 크기), one frame row (a thin band of play times over the frame pictures), and the 보기 줄 and 읽는 줄 around it.
 import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { DIRECTION_LABELS, directionPicture, isBasePicture } from '../../../shared/animation'
+import { directionView } from '../../../shared/maker/directions'
 import type { MotionView, PixelPos } from '../../../shared/types'
 import type { WeaponPoint } from '../../../shared/weapon'
 import { blurOnEscape } from '../../input'
@@ -21,6 +23,13 @@ export type Compare = 'poses' | 'base'
 
 /** The motion, the one-frame 기준그림 / base beside it, and the bitmap of the motion's sheet. */
 export interface PlayerAsset { characterName: string; motion: MotionView; reference: MotionView | null; bitmap: ImageBitmap | null }
+
+export function characterMotionLabel(motion: MotionView): string {
+  const direction = directionPicture(motion)
+  if (!direction) return isBasePicture(motion.name) ? '기준 그림' : motion.name
+  const label = direction === 'e' || direction === 's' || direction === 'n' || direction === 'ne' ? directionView(direction).label : DIRECTION_LABELS[direction]
+  return `기준 그림 · ${label}`
+}
 
 /** What can be compared for this motion: both (the 보기 줄 offers 비교), one, or none. */
 export function compareOptions(motion: MotionView, reference: MotionView | null): Compare[] {
@@ -121,8 +130,9 @@ export function SpriteStage({ asset, frame, scale, compare, onRoom, lighting, ov
   // A new 배율 moves the sprite box: measured again in the same commit, so the light circles are right before the paint.
   useLayoutEffect(() => measureSprite.current(), [scale, pad])
   const lights = lighting.lights
+  const motionLabel = characterMotionLabel(motion)
   const stageLabel =
-    `${characterName} ${motion.name} ${frame + 1}번 프레임` +
+    `${characterName} ${motionLabel} ${frame + 1}번 프레임` +
     (lights ? `. 그린 그림에 ${motion.light ? '노멀맵으로 ' : ''}빛 ${lights.lights.length}개를 계산한 모습` : '') +
     (overlay.highlight ? `. ${highlightName(overlay.highlight)} 픽셀에 테두리 표시` : '')
   return <>
@@ -135,7 +145,7 @@ export function SpriteStage({ asset, frame, scale, compare, onRoom, lighting, ov
           {lights && !onHandPick && <LightOverlay lights={lights} scale={scale} pad={pad} box={{ spriteAt, stageSize }} refs={{ stage: stageRef, sprite: spriteRef }}
             onSelect={lighting.onLightSelect} onMove={lighting.onLightMove} />}
         </div>
-        <figcaption className="caption as-stage-meta">{count > 1 ? '동작 그림' : motion.name} · {scale}배{lights ? ` · 빛 계산${motion.light ? '' : ' · 노멀맵 없음 · 굴곡 없이 계산'}` : ''}</figcaption>
+        <figcaption className="caption as-stage-meta">{count > 1 ? '동작 그림' : motionLabel} · {scale}배{lights ? ` · 빛 계산${motion.light ? '' : ' · 노멀맵 없음 · 굴곡 없이 계산'}` : ''}</figcaption>
       </figure>
       {hasReference && <figure className="as-picture as-reference">
         <FrameCanvas bitmap={referenceBitmap} sheet={showPoses ? motion.sheet : shownReference!.sheet} frame={0} scale={scale} pad={1} sourceRect={sourceRect}
@@ -220,7 +230,7 @@ export function PlayerReadBar({ motion, frame, playing, durations, fps, narrow, 
 }) {
   const fpsId = useId()
   const count = motion.sheet.frameCount
-  if (count < 2) return <><b>{motion.name}</b><span className="secondary">1프레임 · {motion.sheet.frameWidth}×{motion.sheet.frameHeight}</span></>
+  if (count < 2) return <><b>{characterMotionLabel(motion)}</b><span className="secondary">1프레임 · {motion.sheet.frameWidth}×{motion.sheet.frameHeight}</span></>
   const intent = intents ? motion.frameIntents?.[frame] : undefined
   const total = durations.reduce((sum, ms) => sum + ms, 0)
   const loop = motion.loop === false ? '한 번' : '반복'

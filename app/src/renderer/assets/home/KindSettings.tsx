@@ -49,7 +49,6 @@ type FormProps = {
   onEditSkeleton: (() => void) | null
   /** Why 뼈대 편집 is off (no draft yet and no usable name); null = on. */
   editReason: string | null
-  mapDescription: ReactNode
 } & { id: string }
 
 /**
@@ -189,7 +188,7 @@ function tilesetForm({ settings, update, materials, id, camera }: FormProps) {
   </section>
 }
 
-function mapForm({ settings, update, mapAssets, mapDescription }: FormProps) {
+function mapForm({ settings, update, mapAssets }: FormProps) {
   const map = settings.map
   const choices = mapAssetChoices(mapAssets, map)
   return <section className="na-field" aria-label="맵 구성">
@@ -209,7 +208,6 @@ function mapForm({ settings, update, mapAssets, mapDescription }: FormProps) {
     })}</div>
     {(choices.tilesets.some((asset) => asset.pending) || choices.wallSets.some((asset) => asset.pending)) &&
       <p className="caption">확정 전 재료로 맵을 시작할 수 있습니다. 배치 초안을 확정하려면 먼저 재료를 확정하세요.</p>}
-    {mapDescription}
     <div className="mk-map-guide"><MapGuide settings={map} /></div>
   </section>
 }

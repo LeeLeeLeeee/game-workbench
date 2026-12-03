@@ -122,6 +122,7 @@ async function newAsset(kind?: string): Promise<Locator> {
   const form = page.getByRole('main', { name: '새 에셋' })
   await expect(form.getByRole('heading', { name: '새 에셋', exact: true })).toBeVisible()
   if (kind) await form.getByRole('group', { name: '에셋 종류' }).getByRole('button', { name: kind, exact: true }).click()
+  await form.getByRole('button', { name: '세부 설정', exact: true }).click()
   await detail().getByRole('button', { name: '자세히 정하기', exact: true }).click()
   await expect(page.getByRole('dialog', { name: '자세히 정하기', exact: true })).toBeVisible()
   return form
@@ -1578,6 +1579,7 @@ test('관절: dragging snaps to picture pixels and saves a fix without changing 
   await expect(redoPanel.getByText('관절을 끌어 옮기면 켜집니다', { exact: true })).toBeVisible()
   await expect(sendJoints).toBeDisabled()
   await expect(redoPanel.getByRole('button', { name: '글로만 다시 요청', exact: true })).toBeDisabled()
+  const sendTop = await sendJoints.evaluate((button) => button.getBoundingClientRect().top - button.closest('.review-redo')!.getBoundingClientRect().top)
   const before = readFileSync(join(charDir(), '04-touch/base.png'))
   const joint = canvas.getByRole('button', { name: '머리 관절', exact: true })
   const dragJoint = async (name: string, dx: number, dy: number, grab = 0): Promise<void> => {
@@ -1599,6 +1601,8 @@ test('관절: dragging snaps to picture pixels and saves a fix without changing 
   await expect(canvas.getByRole('button', { name: '먼 어깨 관절', exact: true })).toHaveCount(0)
   await dragJoint('머리 관절', 2.2, 1.2, 0.7)
   await expect(sendJoints).toBeEnabled()
+  await expect(redoPanel.getByText('관절을 끌어 옮기면 켜집니다', { exact: true })).toHaveCount(0)
+  expect(await sendJoints.evaluate((button) => button.getBoundingClientRect().top - button.closest('.review-redo')!.getBoundingClientRect().top)).toBe(sendTop)
   await expect(page.locator('output')).toContainText(`위치 ${x + 2}, ${y + 1}`)
   await expect(page.getByRole('button', { name: '확정', exact: true })).toBeDisabled()
   await expect(page.getByRole('alert')).toContainText('바꾼 관절을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.')
@@ -2938,6 +2942,7 @@ test('프롭: a large canvas warns without capping; fit keeps all handles visibl
   expect(created.ok).toBe(true)
   // Made through the API, it is still a draft: its card opens the existing draft in 새 에셋.
   await openMade('large_prop')
+  await page.getByRole('button', { name: '세부 설정', exact: true }).click()
   await detail().getByRole('button', { name: '자세히 정하기', exact: true }).click()
   const setup = page.getByRole('region', { name: '프롭 크기', exact: true })
   await expect(setup).toContainText('512×1024px')
@@ -3300,6 +3305,23 @@ test('재질: one-axis repeats show only that direction and a single variant has
     await expect(output.getByRole('button', { name: '변형 나란히', exact: true })).toHaveCount(0)
     await expectCompactReview(picture, '확정하고 등록')
   }
+})
+
+test('새 타일셋: 세부 설정을 펼치지 않고 재질을 정해 만들기 시작', async () => {
+  await (await library()).getByRole('button', { name: '새 에셋', exact: true }).click()
+  const form = await describeAsset('타일셋', 'new_terrain', '풀과 흙의 경계.')
+  const details = form.getByRole('button', { name: '세부 설정', exact: true })
+  const problem = form.getByRole('alert').filter({ hasText: '위와 아래에 쓸 재질을 고르거나 설명을 적으세요.' })
+  const start = form.getByRole('button', { name: '만들기 시작', exact: true })
+  await expect(details).toHaveAttribute('aria-expanded', 'false')
+  await expect(problem).toBeVisible()
+  await expect(start).toBeDisabled()
+  await form.getByRole('textbox', { name: '위 재질(땅) 설명', exact: true }).fill('밝은 풀')
+  await form.getByRole('textbox', { name: '아래 재질(빈 곳) 설명', exact: true }).fill('어두운 흙')
+  await expect(problem).toHaveCount(0)
+  await expect(details).toHaveAttribute('aria-expanded', 'false')
+  await start.click()
+  await expect(sheetPage()).toBeVisible()
 })
 
 test('타일셋: finished material references, 47 corners and the game camera snapshot lead to five requests', async () => {
@@ -3785,9 +3807,11 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await saveDraft('forest_village')
   const setup = page.getByRole('region', { name: '맵 구성', exact: true })
   await expectNoPageScroll()
+  const descriptionField = form.getByRole('textbox', { name: '설명', exact: true })
+  await descriptionField.scrollIntoViewIfNeeded()
+  await expect(descriptionField).toBeInViewport({ ratio: 1 })
   await setup.scrollIntoViewIfNeeded()
   await expect(setup.getByRole('group', { name: '쓸 프롭', exact: true })).toBeInViewport({ ratio: 1 })
-  await expect(page.getByRole('textbox', { name: '설명', exact: true })).toBeInViewport({ ratio: 1 })
   expect(await setup.locator('xpath=ancestor::fieldset[1]').evaluate((el) => (el as unknown as { scrollTop: number }).scrollTop)).toBe(0)
   const previewRequest = form.getByRole('button', { name: '요청문 보기', exact: true })
   await setup.getByLabel('가로 칸', { exact: true }).fill('7')

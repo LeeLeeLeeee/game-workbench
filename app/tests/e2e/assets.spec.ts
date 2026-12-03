@@ -175,11 +175,15 @@ test('새 에셋: one screen, and 만들기 시작 saves the request and starts 
   const form = page.getByRole('main', { name: '새 에셋' })
   await form.getByRole('group', { name: '에셋 종류' }).getByRole('button', { name: '아이템' }).click()
   await form.getByRole('textbox', { name: '이름', exact: true }).fill('potion_item')
-  await form.getByRole('textbox', { name: '보이는 이름' }).fill('빨간 물약')
+  await expect(form.getByRole('textbox', { name: '이름', exact: true })).toHaveAttribute('placeholder', 'lamp_oil')
+  const title = form.getByRole('textbox', { name: '보이는 이름 (선택)', exact: true })
+  await expect(title).toHaveAttribute('placeholder', '등불 기름병')
+  await title.fill('빨간 물약')
   await form.getByRole('textbox', { name: '설명' }).fill('A small red potion in a round glass bottle.')
+  await form.getByRole('button', { name: '세부 설정', exact: true }).click()
   await form.getByRole('radiogroup', { name: '아이콘 크기' }).getByLabel('16px').check()
   // The last asset's palette comes along (같은 게임에서 지난번에 쓴 값).
-  await expect(form).toContainText('같은 게임에서 지난번')
+  await expect(form.getByText('같은 게임에서 지난번 에셋에 쓴 값을 가져왔습니다.', { exact: true })).toBeVisible()
   await expect(form.getByRole('complementary', { name: '진행 순서' }).getByRole('listitem')).toHaveCount(3)
   await page.screenshot({ path: join(SHOTS, '1440-new-asset.png') })
   await form.getByRole('button', { name: '만들기 시작' }).click()
@@ -199,6 +203,7 @@ test('여러 개 한꺼번에: one line each; over the agent limit they wait, th
   await home().getByRole('button', { name: '새 에셋' }).click()
   const form = page.getByRole('main', { name: '새 에셋' })
   await form.getByRole('group', { name: '에셋 종류' }).getByRole('button', { name: '아이템' }).click()
+  await form.getByRole('button', { name: '세부 설정', exact: true }).click()
   await form.getByRole('button', { name: /여러 개 한꺼번에/ }).click()
   const names = ['herb_item', 'key_item', 'gem_item', 'scroll_item']
   await form.getByRole('textbox', { name: '한 줄에 하나씩' }).fill(['herb_item (약초): A green healing herb.', 'key_item (열쇠): An old iron key.', 'Bad Line', 'gem_item: A blue gem.', 'scroll_item (두루마리): A rolled paper scroll.'].join('\n'))
@@ -254,15 +259,14 @@ test('동작 확인: 고칠 점 sits under its label, as wide as the side panel'
   expect(made.ok).toBe(true)
   await toMenu('할 일')
   await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /영웅 · wave/ }).click()
-  // 2026-11-25 (ux-redesign U1): 다시 요청 is the side panel's foot, under 고칠 점, across the panel.
-  const foot = page.locator('.review-screen .side-panel-foot')
-  const label = foot.locator('label')
-  const field = foot.locator('textarea')
+  const redo = page.getByRole('complementary', { name: '옆 패널' }).getByRole('region', { name: '다시 요청' })
+  const label = redo.locator('label')
+  const field = redo.getByRole('textbox', { name: '고칠 점', exact: true })
   await expect(field).toBeVisible()
-  const [labelBox, fieldBox, footBox] = [await label.boundingBox(), await field.boundingBox(), await foot.boundingBox()]
+  const [labelBox, fieldBox, redoBox] = [await label.boundingBox(), await field.boundingBox(), await redo.boundingBox()]
   expect(fieldBox!.y).toBeGreaterThan(labelBox!.y + 8)
   expect(fieldBox!.width).toBeGreaterThan(labelBox!.width - 4)
-  expect(fieldBox!.width).toBeGreaterThan(footBox!.width - 40)
+  expect(fieldBox!.width).toBeGreaterThan(redoBox!.width - 40)
   // The side panel itself is 360px on a wide window and 300px on a narrow one (Main.dc.html, Todo-Review-1100.dc.html).
   const panelWidth = (): Promise<number> => page.locator('.review-screen .side-panel').evaluate((el) => el.getBoundingClientRect().width)
   const size = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getContentSize())
