@@ -6,53 +6,32 @@ import { PNG } from 'pngjs'
 import { afterEach, expect, it } from 'vitest'
 import { registerMake } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
-import { attachRegisteredDirections, directionAttachment } from '../../src/main/maker/registrationAttachment'
-import { createMakeStore } from '../../src/main/maker/store'
-import { createAsset, getMake, saveCriteria, saveGameMake, sendToAgent } from '../../src/main/maker/usecases'
+import { attachRegisteredDirections, attachRegisteredWeaponPoses, directionAttachment, registeredAttachment } from '../../src/main/maker/registrationAttachment'
+import { getMake, saveGameMake } from '../../src/main/maker/usecases'
 import type { CameraView } from '../../src/shared/maker/kinds'
+import { currentStage, makerStages } from '../../src/shared/maker/stages'
 import { emptyAseprite } from '../fixtures/aseprite'
-import { newStatus } from './fixtures/maker/v3'
+import { WEAPON_POSE_ANGLES, WEAPON_POSES } from '../../src/shared/weapon'
+import { addAttachmentWalk, attachmentTime as now, finishAttachedDirections, finishAttachedStage,
+  makeRegisteredCharacter, makeRegisteredItem } from '../fixtures/maker-attachment'
 
 const copies: string[] = []
-const now = '2026-12-04T10:00:00.000Z'
 
 afterEach(() => {
   for (const game of copies.splice(0)) rmSync(game, { recursive: true, force: true })
 })
 
-function fixture(view: CameraView = 'top-down') {
+function gameCopy() {
   const game = mkdtempSync(join(tmpdir(), 'wb-maker-attachment-'))
   copies.push(game)
-  const store = createMakeStore(game)
-  const char = 'direction_actor'
-  const maker = join(game, 'art/make', char)
-  const destination = join(game, 'assets/characters', char)
-  const load = (file: string) => readFileSync(join(maker, file))
-  const save = (file: string, data: unknown) => writeFileSync(join(maker, file), JSON.stringify(data))
-  expect(saveGameMake(store, view, 32)).toEqual({ ok: true })
-  expect(createAsset(store, char, { kind: 'template', template: 'human' }, now, { parts: false })).toEqual({ ok: true })
-  expect(saveCriteria(store, char, { description: 'A keeper.', palette: { file: null, colors: ['#221e31', '#e8cb87'] } })).toEqual({ ok: true })
-  expect(sendToAgent(store, char, now)).toEqual({ ok: true })
-  mkdirSync(join(maker, '04-touch'))
-  const image = new PNG({ width: 16, height: 16 })
-  image.data.set([34, 30, 49, 255], 4 * 17)
-  writeFileSync(join(maker, '04-touch/base.png'), PNG.sync.write(image))
-  writeFileSync(join(maker, '04-touch/base.aseprite'), emptyAseprite())
-  const status = newStatus('04-touch')
-  const done = { ...status.steps['04-touch']!, state: 'done' as const }
-  const manifest = store.readManifest(char)!
-  const previousStatus = {
-    ...status, char, manifestSha256: sha256(load('requests/manifest.json')),
-    steps: Object.fromEntries(manifest.steps.map(({ id }) => [id, {
-      ...done,
-      outputs: id === '04-touch' ? ['04-touch/base.png', '04-touch/base.aseprite'].map(file => ({ file, label: '기준 그림' })) : [],
-      original: 'preserve untouched step metadata'
-    }]))
-  }
-  save('status.json', previousStatus)
-  expect(registerMake(game, char)).toEqual({ ok: true })
+  return game
+}
+
+function fixture(view: CameraView = 'top-down') {
+  const source = makeRegisteredCharacter(gameCopy(), view)
+  const { game, char } = source
   return {
-    game, store, char, maker, destination, load, save, manifest, previousStatus,
+    ...source,
     problem: (busy = false) => directionAttachment(game, char, now, busy),
     attach: (busy = false) => attachRegisteredDirections(game, char, now, () => busy)
   }
@@ -83,7 +62,10 @@ it('adds the final direction stage to a registered job and leaves its original i
   expect(files.map(load)).toEqual(original)
   expect(listInstalled()).toEqual(installedFiles)
   expect(installedFiles.map(file => readFileSync(file))).toEqual(installed)
-  expect(getMake(store, char, now)?.job).toMatchObject({ broken: null, current: '07-directions' })
+  const job = getMake(store, char, now)!.job
+  expect(job).toMatchObject({ broken: null, current: '07-directions' })
+  expect(currentStage(makerStages(job, now)).state).toBe('agent_turn')
+  expect(currentStage(makerStages(job, now, 'alive')).state).toBe('running')
   expect(attach()).toMatchObject({ ok: false })
   const prepared = spawnSync('python3', [resolve('../tools/make/status.py'), 'prepare', maker], { encoding: 'utf8' })
   expect(prepared.status, prepared.stderr).toBe(0)
@@ -119,29 +101,11 @@ it('checks the saved camera and uses the registered quarter-view basis', () => {
 })
 
 it('registers attached directions, preserves an existing motion, and returns the receipt notice', () => {
-  const { game, char, maker, destination, attach, load, save } = fixture()
+  const { game, char, maker, destination, attach } = fixture()
   const layoutPath = join(destination, 'asset.json')
-  const layout = JSON.parse(readFileSync(layoutPath, 'utf8'))
-  layout.motions.walk = { frameWidth: 16, frameHeight: 16, frameCount: 2 }
-  writeFileSync(layoutPath, JSON.stringify(layout))
-  const walk = PNG.sync.write(new PNG({ width: 32, height: 16 }))
-  writeFileSync(join(destination, 'walk.png'), walk)
+  const walk = addAttachmentWalk(destination)
   expect(attach()).toEqual({ ok: true })
-  const files = ['04-touch/base.png', '04-touch/base.aseprite']
-  for (const direction of ['n', 's']) {
-    for (const extension of ['png', 'aseprite']) {
-      const file = `07-directions/${direction}.${extension}`
-      writeFileSync(join(maker, file), load(`04-touch/base.${extension}`))
-      files.push(file)
-    }
-  }
-  const status = JSON.parse(load('status.json').toString())
-  status.steps['07-directions'] = {
-    ...status.steps['07-directions'], state: 'done',
-    inputs: Object.fromEntries(files.map(file => [file, sha256(load(file))])),
-    outputs: files.slice(2).map(file => ({ file, label: file }))
-  }
-  save('status.json', status)
+  finishAttachedDirections(maker)
   expect(registerMake(game, char)).toEqual({
     ok: true,
     notice: '기존 동작 1개는 새 방향 그림이 없습니다. 게임은 기준 방향을 뒤집어 씁니다. 2–16프레임 동작은 동작 목록에서 빠진 방향을 요청할 수 있습니다.'
@@ -150,4 +114,64 @@ it('registers attached directions, preserves an existing motion, and returns the
   expect(JSON.parse(readFileSync(layoutPath, 'utf8'))).toMatchObject({
     directions: { drawn: ['e', 's', 'n'] }, motions: { walk: { frameCount: 2 }, '기준그림-n': { of: '기준그림', dir: 'n' } }
   })
+})
+
+it('attaches and registers weapon poses without changing the confirmed icon or grip', () => {
+  const game = gameCopy()
+  const { char: actor } = makeRegisteredCharacter(game)
+  const { char, maker, store, destination, manifest, load, save, previousStatus } = makeRegisteredItem(game)
+  const oldFiles = ['04-touch/base.png', char + '.png', char + '.aseprite', 'item.json', ...manifest.steps.map(step => step.file)]
+  const original = oldFiles.map(load)
+  const attach = (name: string) => attachRegisteredWeaponPoses(game, char, name, now, () => false)
+  expect(registeredAttachment(game, char, now, false)).toEqual({
+    kind: 'poses', reason: null, characters: [{ name: actor, title: '숲의 기사' }]
+  })
+  expect(attach(char)).toMatchObject({ ok: false })
+  expect(attach(actor)).toEqual({ ok: true })
+  expect(store.readSpec(char)).toMatchObject({ item: { size: 16, held: true, madeFor: actor } })
+  expect(store.readManifest(char)).toMatchObject({
+    ...manifest, specSha256: sha256(load('spec.json')), weaponTargetLength: 5,
+    steps: [...manifest.steps, { id: '06-poses', gate: true }]
+  })
+  expect(JSON.parse(load('status.json').toString())).toMatchObject({
+    manifestSha256: sha256(load('requests/manifest.json')),
+    steps: { ...previousStatus.steps, '06-poses': { state: 'pending', attempt: 1 } }
+  })
+  expect(readdirSync(join(maker, '06-poses')).sort()).toEqual([
+    'poses-ref.png', ...WEAPON_POSES.map(pose => 'ref-' + pose + '.png')
+  ].sort())
+  expect(oldFiles.map(load)).toEqual(original)
+  expect(readFileSync(join(destination, 'item.json'))).toEqual(load('item.json'))
+  const prepared = spawnSync('python3', [resolve('../tools/make/status.py'), 'prepare', maker], { encoding: 'utf8' })
+  expect(prepared.status, prepared.stderr).toBe(0)
+  expect(prepared.stderr + prepared.stdout).toContain('06-poses')
+
+  const sheet = char + '.poses.png'
+  const poseSet = {
+    version: 1, sheet, madeFor: actor,
+    poses: Object.fromEntries(WEAPON_POSES.map((pose, cell) => [pose, { cell, grip: [3, 8], tip: [8, 8], angle: WEAPON_POSE_ANGLES[pose] }]))
+  }
+  writeFileSync(join(maker, '06-poses', sheet), PNG.sync.write(new PNG({ width: 64, height: 16 })))
+  writeFileSync(join(maker, '06-poses', char + '-poses.aseprite'), emptyAseprite())
+  save('06-poses/item.json', { ...JSON.parse(load('item.json').toString()), poseSet })
+  finishAttachedStage(maker, '06-poses', ['04-touch/base.png', 'item.json'],
+    ['06-poses/item.json', '06-poses/' + sheet, '06-poses/' + char + '-poses.aseprite'])
+  expect(registerMake(game, char)).toEqual({ ok: true })
+  expect(readFileSync(join(destination, char + '.png'))).toEqual(load(char + '.png'))
+  expect(readFileSync(join(destination, char + '.aseprite'))).toEqual(load(char + '.aseprite'))
+  expect(readFileSync(join(destination, sheet))).toEqual(load('06-poses/' + sheet))
+  expect(JSON.parse(readFileSync(join(destination, 'item.json'), 'utf8'))).toEqual({ size: 16, grip: [3, 8], poseSet })
+  expect(oldFiles.map(load)).toEqual(original)
+})
+
+it('explains why a registered item without a grip has no attachment button', () => {
+  const game = gameCopy()
+  const { char, load } = makeRegisteredItem(game, false)
+  const spec = load('spec.json')
+  const reason = '잡는 점이 없는 아이템입니다. 고쳐서 다시 만들기에서 손에 드는 아이템으로 만드세요.'
+  expect(registeredAttachment(game, char, now, false)).toEqual({ kind: 'poses', characters: [], reason })
+  expect(attachRegisteredWeaponPoses(game, char, 'direction_actor', now, () => false)).toMatchObject({
+    ok: false, problems: [{ message: reason }]
+  })
+  expect(load('spec.json')).toEqual(spec)
 })

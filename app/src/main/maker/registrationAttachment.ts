@@ -1,32 +1,37 @@
 import { linkSync, mkdirSync, mkdtempSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import type { MakerActionResult } from '../../shared/contracts/maker'
-import { emptyDecisions, parseDecisions, parseManifest, parseSpec, parseStatus, type StepRecord } from '../../shared/maker/files'
+import type { MakerActionResult, MakerAttachment } from '../../shared/contracts/maker'
+import { emptyDecisions, parseDecisions, parseManifest, parseSpec, parseStatus, type SpecFile, type StepRecord } from '../../shared/maker/files'
 import { mergeJob } from '../../shared/maker/job'
-import { buildManifest } from '../../shared/maker/requests'
+import { buildManifest, buildRequests, weaponTargetLength, type RequestSet } from '../../shared/maker/requests'
+import { stepById } from '../../shared/maker/steps'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import { isRecord } from '../../shared/validators'
 import { registeredDirectoryForWrite } from '../assets/registeredDirectory'
 import { registrationBytes, registrationJson, registrationPath } from '../assets/registrationOutput'
 import { readRegistration } from '../assets/registrationState'
 import { registrationJsonBytes as json, withRegistrationLock } from '../assets/registrationTransaction'
-import { registeredAsset } from '../assets/scan'
+import { registeredAsset, registeredAssets } from '../assets/scan'
 import { sha256 } from '../infra/jsonStore'
 import { stickFigurePng } from './stickFigurePng'
 import { createMakeStore } from './store'
 import { attachDirections, directionAttachmentProblem } from './usecases'
+import { itemGrip, weaponPoseReferenceFiles } from './weaponPoses'
+import { readWeaponScale } from './weaponScale'
 
 const busyMessage = '에이전트가 작업 중입니다.'
 const incomplete = '제작 단계와 확인을 모두 마친 뒤 붙일 수 있습니다.'
 const missing = '이 에셋의 제작 등록 기록을 확인할 수 없습니다.'
 const damaged = '제작 기록을 읽을 수 없어 붙일 수 없습니다.'
+const noGrip = '잡는 점이 없는 아이템입니다. 고쳐서 다시 만들기에서 손에 드는 아이템으로 만드세요.'
+const noCharacters = '무기를 들 캐릭터를 먼저 게임에 넣으세요.'
 const occupied = '붙이려는 단계에 이미 작업 파일이 있습니다.'
 class AttachmentRefusal extends Error {}
 
 const pathOf = (char: string) => 'art/make/' + char
 
 const pending: StepRecord = {
-  state: 'pending', attempt: 1, startedAt: null, endedAt: null, handled: [], outputs: [],
+  state: 'pending', attempt: 1, attached: true, startedAt: null, endedAt: null, handled: [], outputs: [],
   candidates: [], checks: [], message: null
 }
 
@@ -81,6 +86,40 @@ function directionSources(game: string, char: string, dir: string, now: string, 
   if (isRecord(layout) && layout.directions !== undefined) throw new AttachmentRefusal('이미 방향 세트가 있습니다.')
   checkNewFiles(game, pathOf(char), '07-directions', ['requests/07-directions.md', 'requests/directions.json'])
   return { ...source, spec: source.spec, store }
+}
+
+function weaponSources(game: string, char: string, dir: string, now: string, busy: boolean) {
+  const registered = checkRegistration(game, char, dir)
+  if (registered.kind !== 'item') throw new AttachmentRefusal('손에 드는 아이템에만 무기 자세를 붙일 수 있습니다.')
+  if (busy) throw new AttachmentRefusal(busyMessage)
+  const source = readCompleted(game, char, now)
+  const { spec } = source
+  if (spec.kind !== 'item') throw new AttachmentRefusal(damaged)
+  const installed = registrationJson(game, dir + '/item.json')
+  const production = registrationJson(game, pathOf(char) + '/item.json')
+  if (spec.item.madeFor || [installed, production].some(item => isRecord(item) && item.poseSet !== undefined)) {
+    throw new AttachmentRefusal('이미 무기 자세가 있습니다.')
+  }
+  if (!spec.item.held || !itemGrip(installed, spec.item.size) || !itemGrip(production, spec.item.size)) {
+    throw new AttachmentRefusal(noGrip)
+  }
+  checkNewFiles(game, pathOf(char), '06-poses', ['requests/06-poses.md'])
+  return { ...source, spec }
+}
+
+export function registeredAttachment(game: string, char: string, now: string, busy: boolean): MakerAttachment | null {
+  if (!CHAR_NAME.test(char)) return null
+  const registered = registeredAsset(game, char)
+  if (registered?.kind === 'character') return { kind: 'directions', reason: directionAttachment(game, char, now, busy) }
+  if (registered?.kind !== 'item') return null
+  try {
+    weaponSources(game, char, relative(game, registeredDirectoryForWrite(game, char)), now, busy)
+    const characters = registeredAssets(game).assets.flatMap(({ kind, name, title }) =>
+      kind === 'character' && readWeaponScale(game, name) ? [{ name, title }] : [])
+    return { kind: 'poses', characters, reason: characters.length ? null : noCharacters }
+  } catch (error) {
+    return { kind: 'poses', characters: [], reason: attachmentMessage(error) }
+  }
 }
 
 function checkNewFiles(game: string, maker: string, step: string, requests: readonly string[]) {
@@ -141,29 +180,58 @@ function attachmentMessage(error: unknown) {
   return error instanceof AttachmentRefusal ? error.message : damaged
 }
 
+function appendStep(
+  game: string, maker: string, now: string, source: ReturnType<typeof readCompleted>,
+  spec: SpecFile, request: RequestSet, files: Record<string, Buffer | string>, length?: number
+) {
+  const specBytes = json(spec)
+  const specSha256 = sha256(specBytes)
+  const step = buildManifest(request, now, specSha256).steps[0]
+  const manifestBytes = json({ ...source.manifest, specSha256, steps: [...source.manifest.steps, step],
+    ...(length === undefined ? {} : { weaponTargetLength: length }) })
+  publish(game, maker, step.id, {
+    ...files,
+    [step.file]: request.steps[0].markdown,
+    'spec.json': specBytes,
+    'requests/manifest.json': manifestBytes,
+    'status.json': json({ ...source.status, manifestSha256: sha256(manifestBytes), updatedAt: now,
+      steps: { ...source.status.steps, [step.id]: pending } })
+  })
+}
+
 export function attachRegisteredDirections(game: string, char: string, now: string, busy: () => boolean): MakerActionResult {
+  return attachRegisteredStep(game, char, 'directions', (maker, dir) => {
+    const source = directionSources(game, char, dir, now, busy())
+    const next = attachDirections(source.store, source.spec, source.manifest)
+    appendStep(game, maker, now, source, next.spec, next.request, {
+      ...Object.fromEntries(next.references.map(ref => [ref.path, stickFigurePng(ref.figure, next.scale)])),
+      'requests/directions.json': json(next.prompts),
+    })
+  })
+}
+
+export function attachRegisteredWeaponPoses(game: string, char: string, madeFor: string, now: string, busy: () => boolean): MakerActionResult {
+  return attachRegisteredStep(game, char, 'madeFor', (maker, dir) => {
+    const source = weaponSources(game, char, dir, now, busy())
+    const scale = CHAR_NAME.test(madeFor) && registeredAsset(game, madeFor)?.kind === 'character' && readWeaponScale(game, madeFor)
+    if (!scale) throw new AttachmentRefusal('무기를 들 캐릭터의 기준 그림을 읽을 수 없습니다.')
+    const spec = { ...source.spec, item: { ...source.spec.item, madeFor } }
+    const request = buildRequests(spec, null, [stepById('06-poses')], source.manifest.view ?? 'side', undefined, undefined, undefined, scale)
+    appendStep(game, maker, now, source, spec, request, weaponPoseReferenceFiles(game, char, spec.item.size), weaponTargetLength(spec, scale))
+  })
+}
+
+function attachRegisteredStep(game: string, char: string, field: string, attach: (maker: string, dir: string) => void): MakerActionResult {
   try {
     if (!CHAR_NAME.test(char)) throw new AttachmentRefusal(missing)
     const maker = pathOf(char)
     const dir = relative(game, registeredDirectoryForWrite(game, char))
     return withRegistrationLock(game, maker, dir, () => {
       if (relative(game, registeredDirectoryForWrite(game, char)) !== dir) throw new AttachmentRefusal('등록 폴더 설정이 바뀌었습니다.')
-      const { spec, manifest, status, store } = directionSources(game, char, dir, now, busy())
-      const next = attachDirections(store, spec, manifest)
-      const specBytes = json(next.spec)
-      const step = buildManifest(next.request, now, sha256(specBytes)).steps[0]
-      const manifestBytes = json({ ...manifest, specSha256: sha256(specBytes), steps: [...manifest.steps, step] })
-      publish(game, maker, step.id, {
-        ...Object.fromEntries(next.references.map(ref => [ref.path, stickFigurePng(ref.figure, next.scale)])),
-        [step.file]: next.request.steps[0].markdown,
-        'requests/directions.json': json(next.prompts),
-        'spec.json': specBytes,
-        'requests/manifest.json': manifestBytes,
-        'status.json': json({ ...status, manifestSha256: sha256(manifestBytes), updatedAt: now, steps: { ...status.steps, [step.id]: pending } })
-      })
+      attach(maker, dir)
       return { ok: true }
     })
   } catch (error) {
-    return { ok: false, problems: [{ field: 'directions', message: attachmentMessage(error) }] }
+    return { ok: false, problems: [{ field, message: attachmentMessage(error) }] }
   }
 }

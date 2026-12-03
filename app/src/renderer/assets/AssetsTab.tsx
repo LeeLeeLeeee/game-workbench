@@ -84,6 +84,7 @@ function AttachmentAction({ gameId, asset, onOpen }: { gameId: string; asset: st
   const [attachment, setAttachment] = useState<MakerAttachment | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [selected, setSelected] = useState('')
   useEffect(() => {
     let revision = 0
     let lastRun = ''
@@ -115,11 +116,14 @@ function AttachmentAction({ gameId, asset, onOpen }: { gameId: string; asset: st
     return () => { alive = false; unwatch(); unwatchRun() }
   }, [gameId, asset])
 
+  const poses = attachment?.kind === 'poses' ? attachment : null
+  const madeFor = poses?.characters.some(character => character.name === selected) ? selected : ''
+
   async function attach() {
     setSaving(true)
     setError(null)
     try {
-      const result = await window.wb.makerAttach(gameId, asset)
+      const result = await window.wb.makerAttach(gameId, asset, poses ? madeFor : undefined)
       if (result.ok) onOpen()
       else setError(result.problems[0]?.message ?? '제작 단계를 붙이지 못했습니다.')
     } catch {
@@ -131,7 +135,18 @@ function AttachmentAction({ gameId, asset, onOpen }: { gameId: string; asset: st
 
   const message = attachment?.reason ?? error
   return <>
-    {attachment && !attachment.reason && <Button disabled={saving} onClick={() => void attach()}>방향 세트 붙이기</Button>}
+    {attachment && !attachment.reason && <>
+      {poses && <label className="caption">
+        들 캐릭터{' '}
+        <select value={madeFor} disabled={saving} onChange={event => setSelected(event.target.value)}>
+          <option value="">고르기</option>
+          {poses.characters.map(character => <option key={character.name} value={character.name}>{character.title}</option>)}
+        </select>
+      </label>}
+      <Button disabled={saving || (poses !== null && !madeFor)} onClick={() => void attach()}>
+        {poses ? '무기 자세 붙이기' : '방향 세트 붙이기'}
+      </Button>
+    </>}
     {message && <span className="caption" role="status">{message}</span>}
   </>
 }
@@ -633,7 +648,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     status={override?.status ?? ((mapGuide ?? usage) ? { ...status, wrap: true, rest: <>{status.rest} · <span>{mapGuide ?? usage}</span></> } : status)} more={more}
     actions={<>
       {remakeButton}
-      {onMake && registered?.made && isCharacter && <AttachmentAction gameId={gameId} asset={character.name} onOpen={() => onMake(character.name)} />}
+      {onMake && registered?.made && (isCharacter || kind === 'item') && <AttachmentAction key={character.name} gameId={gameId} asset={character.name} onOpen={() => onMake(character.name)} />}
       {newAssetAction}{createRoomButton}
       {isCharacter && motion && <Button onClick={() => onGym({ name: character.name, motion: motion.name, frame: shown })}>검사 장면에서 시험</Button>}
       <AsepriteButton key={character.name} gameId={gameId} name={character.name} source="registered" motion={motion?.name} />

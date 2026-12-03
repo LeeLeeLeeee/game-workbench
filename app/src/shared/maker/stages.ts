@@ -107,6 +107,10 @@ export function mapPlacementPending(job: MakeJob): boolean {
     && job.steps.some((step) => step.id === '05-map' && step.state === 'pending')
 }
 
+export function attachedStepPending(step: JobStep | null): boolean {
+  return step?.attached === true && step.state === 'pending' && step.startedAt === null
+}
+
 /** A short pause after prepare or between steps is still agent work. */
 export const PENDING_GRACE_MS = 3 * 60 * 1000
 
@@ -180,7 +184,7 @@ export function makerStages(job: MakeJob, now: string, agent: AgentLiveness = nu
     if (step?.state === 'needs_review') return { ...stage, state: 'review' }
     if (step?.state === 'failed') return { ...stage, state: 'failed' }
     // The grace guesses at a manual run between steps; an app-launched process that ended is known to be gone.
-    if (alive || (agent !== 'gone' && !mapPlacementPending(job) && job.updatedAt !== null && Date.parse(now) - Date.parse(job.updatedAt) <= PENDING_GRACE_MS)) return { ...stage, state: 'running' }
+    if (alive || (agent !== 'gone' && !mapPlacementPending(job) && !attachedStepPending(step) && job.updatedAt !== null && Date.parse(now) - Date.parse(job.updatedAt) <= PENDING_GRACE_MS)) return { ...stage, state: 'running' }
     return { ...stage, state: 'agent_turn' }
   })
 }
