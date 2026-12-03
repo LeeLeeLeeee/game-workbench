@@ -87,8 +87,7 @@ export function rowTask(item: TodoItem): string {
   return task.startsWith(status) && /^[\s·:]/.test(rest) ? rest.replace(/^[\s·:]+/, '') : task
 }
 
-function StatusChip({ item }: { item: TodoItem }) {
-  const status = rowStatus(item)
+function StatusChip({ status }: { status: string }) {
   return <span className="todo-chip" data-status={status}>{status}</span>
 }
 
@@ -140,7 +139,7 @@ function Row({ item, label, current, onSelect, onDelete, child = false }: {
   }
   const row = <button type="button" data-key={item.key} data-focus-key={item.key} data-group={item.group} className={child ? 'todo-row child' : 'todo-row'}
     title={`${item.title} · ${item.task}`} aria-current={current ? 'true' : undefined} data-decision-keys={current ? 'true' : undefined} onClick={onSelect}>
-    <StatusChip item={item} />
+    <StatusChip status={rowStatus(item)} />
     <span className="todo-row-title">{label}</span>
     <RowMeta item={item} />
   </button>
@@ -291,12 +290,14 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
             if (first.target.kind !== 'animation') return null
             const asset = first.animation?.assetName ?? first.target.asset
             const expanded = open.has(bundle.id)
+            const status = rowStatus(first)
+            const sameStatus = bundle.items.every((item) => rowStatus(item) === status)
             const task = rowTask(first)
             const same = bundle.items.every((item) => rowTask(item) === task)
             return <div key={bundle.id} className="todo-bundle">
               <button type="button" className="todo-row todo-bundle-head" data-focus-key={bundle.id} data-group={group.id} aria-expanded={expanded} onClick={() => toggle(bundle)}
                 title={`${asset} · 새 동작 ${bundle.items.length}개`}>
-                <StatusChip item={first} />
+                <StatusChip status={sameStatus ? status : '여러 상태'} />
                 <span className="todo-row-title">{asset} · 새 동작 {bundle.items.length}개</span>
                 <span className="todo-row-task">{same ? task : '펼쳐서 하나씩 보세요'}</span>
               </button>

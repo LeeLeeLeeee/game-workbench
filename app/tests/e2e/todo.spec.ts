@@ -6,6 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
+import { AUTO_RUN_LIMIT, type AgentTarget } from '../../src/shared/agents'
 import type { CheckIssue, DecisionsFile, ManifestFile, StatusFile, StepRecord } from '../../src/shared/maker/files'
 import { tileDimensions, tileEntries, tilesetCanvas, type TilesetOutput, type TilesetSettings } from '../../src/shared/maker/tileset'
 import type { AppConfig, WorkbenchApi } from '../../src/shared/types'
@@ -444,6 +445,7 @@ test('one asset\'s animation requests fold into one row that opens to decide the
   }
   const folded = group('실행 기다림').getByRole('button', { name: /용사 · 새 동작 2개/ })
   await expect(folded).toHaveAttribute('aria-expanded', 'false')
+  await expect(folded.locator('.todo-chip')).toHaveText('실행 기다림')
   await folded.click()
   await expect(folded).toHaveAttribute('aria-expanded', 'true')
   await expect(title()).toHaveText(/^용사 · (walk|jump)$/)
@@ -619,4 +621,36 @@ test('opens the same deletion menu by keyboard and right click, then focuses the
   await expect(nextRow).toBeFocused()
   expect(existsSync(dir(first))).toBe(false)
   expect(existsSync(dir(next))).toBe(true)
+})
+
+test('uses a single neutral chip for a bundle with both working and queued requests', async () => {
+  script([{ wait: join(root, 'keep-mixed-bundle-working') }])
+  await page.evaluate(async (fake) => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    await wb.saveAgentSettings({ defaultAgent: 'claude', claudePath: fake, codexPath: fake, autoContinue: true, notify: false })
+  }, FAKE)
+  const targets: AgentTarget[] = []
+  try {
+    for (let i = 0; i <= AUTO_RUN_LIMIT; i++) {
+      const result = await page.evaluate(async (motion) => {
+        const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+        return wb.animationCreate('todo-game', 'hero', { motion, sourceMotion: 'base', sourceFrame: 0, frameCount: 2, durationMs: 100, loop: true, route: 'sheet', direction: '기준 방향', brief: '제자리 동작' })
+      }, `mix_${i}`)
+      if (!result.ok) throw new Error(result.message)
+      targets.push({ kind: 'animation', gameId: 'todo-game', asset: 'hero', id: result.id })
+    }
+    const bundle = group('에이전트가 작업 중').getByRole('button', { name: new RegExp(`용사 · 새 동작 ${targets.length}개`) })
+    await expect(bundle.locator('.todo-chip')).toHaveText('여러 상태')
+    await bundle.click()
+    await expect(group('에이전트가 작업 중').locator('.todo-row.child .todo-chip')).toHaveText([
+      ...Array.from({ length: AUTO_RUN_LIMIT }, () => '작업 중'), '대기'
+    ])
+  } finally {
+    for (const target of targets.reverse()) {
+      await page.evaluate(async (target) => {
+        const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+        await wb.agentRunStop(target)
+      }, target)
+    }
+  }
 })
