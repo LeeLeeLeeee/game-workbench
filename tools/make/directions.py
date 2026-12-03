@@ -81,7 +81,14 @@ def picture_checks(img, base, colors, line):
         {"id": "alpha", "ok": bool(np.isin(img[..., 3], (0, 255)).all()), "detail": "칸의 알파는 0 또는 255"},
     ]
     if line is not None:
-        checks += outline_pixel_checks(img, line) + quality.outline_checks(img, line)
+        outline = outline_pixel_checks(img, line) + quality.outline_checks(img, line)
+        counts = {"outline2px": len(inner_doubles(img, line)), "outlineGaps": len(outline_gaps(img, line)),
+                  "outlineMix": quality.outline_mix(img, line)[0]}
+        for check in outline:
+            if not check["ok"] or check.get("severity") == "warning":
+                count = check["cellCount"] if check["id"] == "outlineClumps" else counts[check["id"]]
+                check.update(ok=True, severity="warning", detail=f"남은 흠 {count}칸", count=count)
+        checks += outline
     return checks
 
 

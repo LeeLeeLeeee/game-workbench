@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { emptyDecisions, parseDecisions, parseManifest, parseStatus, type ManifestFile, type StatusFile } from '../../src/shared/maker/files'
 import { confirmGate, mergeJob, pickCandidate, requestRedo, type MakeJob } from '../../src/shared/maker/job'
 import type { Result } from '../../src/shared/maker/result'
-import { currentStage, failureRedoStep, failureRoute, makerStages, PENDING_GRACE_MS, requestStepLabel, STAGE_NOTES, STAGE_STATES, STAGE_TIERS, stageTask, USER_STAGES } from '../../src/shared/maker/stages'
+import { currentStage, failureRedoStep, failureRoute, makerStages, PENDING_GRACE_MS, remainingFlawCount, requestStepLabel, STAGE_NOTES, STAGE_STATES, STAGE_TIERS, stageTask, USER_STAGES } from '../../src/shared/maker/stages'
 import { STEPS } from '../../src/shared/maker/steps'
 import { agentLiveness, makerAgentLiveness, type AgentRunView } from '../../src/shared/agents'
 
@@ -23,6 +23,18 @@ const status = (name: string): StatusFile => value(parseStatus(json(`status.${na
 const job = (s: StatusFile | null, n = 0): MakeJob => mergeJob(manifest, s, { ...decisions, decisions: decisions.decisions.slice(0, n) }, NOW)
 const stages = (j: MakeJob, now = NOW) => makerStages(j, now)
 const active = (j: MakeJob, now = NOW) => currentStage(stages(j, now))
+
+it('adds only counted warnings from the pose and direction stages', () => {
+  const checks = [
+    { id: 'held.outlineGaps', detail: '남은 흠 2칸', ok: true, severity: 'warning', count: 2 },
+    { id: 'raised.outlineClumps', detail: '남은 흠 3칸', ok: true, severity: 'warning', count: 3 },
+    { id: 'directionLook', detail: '다른 모델 검사 안 함', ok: true, severity: 'warning' },
+    { id: 'palette', detail: '팔레트 밖 색', ok: false, count: 4 },
+  ] as const
+  expect(remainingFlawCount({ id: '06-poses', checks: [...checks] })).toBe(5)
+  expect(remainingFlawCount({ id: '07-directions', checks: [...checks] })).toBe(5)
+  expect(remainingFlawCount({ id: '04-touch', checks: [...checks] })).toBe(0)
+})
 
 describe('user stages over the make protocol', () => {
   it('maps every step once, joints and parts as their own stages', () => {

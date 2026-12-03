@@ -176,7 +176,9 @@ def test_reports_bad_height_palette_outline_and_ground():
     off[18:] = 0
     off[5, 8] = (250, 0, 0, 255)
     result = directions.picture_checks(off, base, directions.palette(base), (22, 19, 10))
-    assert {c['id'] for c in result if not c['ok']} >= {'height', 'ground', 'palette', 'outlineGaps'}
+    assert {c['id'] for c in result if not c['ok']} == {'height', 'ground', 'palette'}
+    gap = next(c for c in result if c['id'] == 'outlineGaps')
+    assert gap['ok'] and gap['severity'] == 'warning' and gap['count'] > 0
 
 
 def test_direction_outline_accept_updates_only_that_direction_on_the_same_attempt(ready, monkeypatch):
@@ -195,9 +197,15 @@ def test_direction_outline_accept_updates_only_that_direction_on_the_same_attemp
 
     monkeypatch.setattr(directions, 'roundtrip_aseprite', roundtrip)
     assert directions.run(d, 's', clean) == 0
-    assert directions.run(d, 'n', candidate) == 1
+    assert directions.run(d, 'n', candidate) == 0
     step = status.load(d)[3]['steps'][STEP]
-    assert {c['id'] for c in step['checks'] if not c['ok']} == {'n.outline2px', 'n.outlineGaps'}
+    assert all(c['ok'] for c in step['checks'])
+    assert {c['id']: c['count'] for c in step['checks'] if 'count' in c} == {
+        'n.outline2px': 1, 'n.outlineGaps': 1,
+    }
+    assert (folder / 'n.aseprite').is_file()
+    assert f'{STEP}/n.aseprite' in step['inputs']
+    assert status.prepare(d)['next'] is None
     work_hash = status.sha256(folder / 'work/n.png')
     south_hash = status.sha256(folder / 's.png')
     patch = folder / 'patches/n/patches.json'
