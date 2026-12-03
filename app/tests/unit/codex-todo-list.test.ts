@@ -177,12 +177,19 @@ describe('independent todo filesystem integration', () => {
   })
   // Changed in the 2026-11-14 review: 할 일 lists an experiment by its latest attempt, the same basis as the experiment's
   // own state (shared/experiments.ts experimentState). A new attempt made from a1 replaces it; a1 stays in the 실험 screen.
-  it('lists only the latest attempt when a new attempt replaced an older review', () => {
+  it.each(['review', 'rejected', 'adopted'] as const)('lists the latest attempt with the previous attempt in state %s', (state) => {
     const e = experiment()
     writeFileSync(join(e.dir, 'result.json'), JSON.stringify({ version: 1, experiment: e.id, attempt: 'a1', inputHash: e.input.inputHash, summary: '늦게 완성된 결과', files: [], savedAt: NOW }))
     expect(saveRequest(game, '/repo', e.id, { want: '다른 시도', problem: '', keep: '' }, 'a1').ok).toBe(true)
+    if (state !== 'review') {
+      const file = join(dirname(dirname(e.dir)), 'experiment.json')
+      const data = JSON.parse(readFileSync(file, 'utf8')) as ExperimentFile
+      if (state === 'adopted') data.adopted = 'a1'
+      else data.attempts[0].rejected = { reason: '사용 안 함', at: NOW }
+      writeFileSync(file, JSON.stringify(data))
+    }
     expect(list()).toHaveLength(1)
-    expect(list()[0]).toMatchObject({ group: 'idle', target: { attempt: 'a2' } })
+    expect(list()[0]).toMatchObject({ group: 'idle', target: { attempt: 'a2' }, previousAttempt: { n: 1, state } })
   })
   it('keeps a completed maker visible after a name collision', () => {
     maker('collision', '05-item', 'done')

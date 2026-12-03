@@ -1,26 +1,28 @@
 // An experiment attempt as an agent target: how its run starts and its line on 할 일.
 import type { AgentTarget } from '../../shared/agents'
-import type { TodoItem } from '../../shared/todo'
+import { experimentShowsInTodo, type TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter } from '../agents/targetRegistry'
 import { item, messageOf, runReason, stopped, type QueuedOf, type RunOf } from '../todoItems'
 import { attemptRunLaunch, getExperiment, listExperiments } from './experiments'
 
 /** Only an experiment's latest attempt, as its own state is (experimentState): an older result was replaced by it. */
 function experiments(gameId: string, game: string, repo: string, runOf: RunOf, queued: QueuedOf): TodoItem[] {
-  return listExperiments(game).filter((row) => !row.archived && (row.problem !== null || ['review', 'working', 'waiting', 'failed', 'invalid'].includes(row.state))).flatMap((row): TodoItem[] => {
+  return listExperiments(game).filter((row) => !row.archived && (row.problem !== null || experimentShowsInTodo(row.state))).flatMap((row): TodoItem[] => {
     const title = `실험 · ${row.name}`
-    let attempt
+    let attempts
     try {
       if (row.problem !== null) throw new Error(row.problem)
-      attempt = getExperiment(game, repo, row.id).attempts.at(-1)
+      attempts = getExperiment(game, repo, row.id).attempts
     } catch (error) {
       const target: AgentTarget = { kind: 'experiment', gameId, experiment: row.id, attempt: '' }
       return [{ ...stopped(target, title, `실험 기록(experiment.json)을 읽을 수 없습니다: ${messageOf(error)}`, `gym/experiments/${row.id}을 확인하세요`, runOf(target), row.updatedAt), short: '읽을 수 없음' }]
     }
+    const attempt = attempts.at(-1)
     if (!attempt) return []
     const target: AgentTarget = { kind: 'experiment', gameId, experiment: row.id, attempt: attempt.record.id }
     const run = runOf(target)
-    const previousAttempt = row.attempts > 1
+    const previous = attempts.at(-2)
+    const previousAttempt = previous && { n: previous.record.n, state: previous.state }
     const n = `결과 ${attempt.record.n}`
     // The list row's second words are short (design-notes-r2: `결과 1`, `실패`, `실행 전`); `task` stays whole for its title and notices.
     if (run?.state === 'running') return [{ ...item(target, 'running', title, `${n} · ${run.activity}`, run, row.updatedAt), short: n, previousAttempt }]

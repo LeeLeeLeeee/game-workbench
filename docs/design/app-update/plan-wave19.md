@@ -68,7 +68,7 @@ agy 검증(`reviews/W19-1-agy.md`: 틀린 곳 6, 빠진 것 10, 겹침 6, 제안
 - 애니메이션 요청: 기존 `animationDelete`를 씁니다. 같은 캐릭터의 요청이 묶인 머리 줄(`todo-bundle-head`)에는 「⋯」를 두지 않고, 펼친 요청 줄에만 둡니다.
 - 실험 시도(새로 만듦): 할 일에 보이는 줄은 그 실험의 최신 시도입니다(`experimentTarget.ts:8-15`).
   - 에이전트가 그 시도를 돌리는 중이거나 기다리는 중이면(`agents.waiting`의 `starting`, `queued`) 거절합니다. 기준은 에셋 삭제와 같습니다.
-  - 시도가 둘 이상이면 `experiment.json`의 `attempts`에서 그 시도를 빼고, `adopted`가 그 시도면 비운 뒤, 시도 폴더를 휴지통으로 옮깁니다. 확인 창에 "이전 시도가 목록에 다시 나타납니다"를 적습니다. 최신 시도는 다른 시도의 `base`가 될 수 없으므로 `base`는 따로 다루지 않습니다.
+  - 시도가 둘 이상이면 `experiment.json`의 `attempts`에서 그 시도를 빼고, `adopted`가 그 시도면 비운 뒤, 시도 폴더를 휴지통으로 옮깁니다. 이전 시도가 할 일에 표시될 상태(review, working, waiting, failed, invalid)면 확인 창에 "이전 시도(결과 N)가 목록에 다시 나타납니다"를 적고, 그 밖에는 "이전 시도(결과 N)로 돌아갑니다. 할 일 목록에는 나오지 않습니다."를 적습니다. 최신 시도는 다른 시도의 `base`가 될 수 없으므로 `base`는 따로 다루지 않습니다.
   - 시도가 하나뿐이거나 `experiment.json`을 읽을 수 없는 줄(`attempt: ''`)이면 실험 폴더째 휴지통으로 옮깁니다.
 - 알림(`notice`) 줄에는 「⋯」를 두지 않습니다.
 - 새 IPC는 `shared/contracts/api.ts`, `shared/ipc.ts`, `preload/index.ts`, `main/gym/ipc.ts`에 함께 넣습니다.

@@ -6,6 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
+import { createExperiment, saveRequest, setVerdict } from '../../src/main/gym/experiments'
 import { AUTO_RUN_LIMIT, type AgentTarget } from '../../src/shared/agents'
 import type { CheckIssue, DecisionsFile, ManifestFile, StatusFile, StepRecord } from '../../src/shared/maker/files'
 import { tileDimensions, tileEntries, tilesetCanvas, type TilesetOutput, type TilesetSettings } from '../../src/shared/maker/tileset'
@@ -621,6 +622,27 @@ test('opens the same deletion menu by keyboard and right click, then focuses the
   await expect(nextRow).toBeFocused()
   expect(existsSync(dir(first))).toBe(false)
   expect(existsSync(dir(next))).toBe(true)
+})
+
+test('describes whether the previous experiment attempt returns to the list', async () => {
+  const repo = join(APP_DIR, '..')
+  const request = { want: '피격 검사', problem: '', keep: '' }
+  for (const [state, message] of [
+    ['waiting', '이전 시도(결과 1)가 목록에 다시 나타납니다'],
+    ['rejected', '이전 시도(결과 1)로 돌아갑니다. 할 일 목록에는 나오지 않습니다.']
+  ]) {
+    const name = `이전 시도 ${state}`
+    const created = createExperiment(game, { name, kind: 'logic', targetLabel: '피격', scene: 'hit', staging: null, importedFrom: null })
+    if (!created.ok) throw new Error(created.message)
+    expect(saveRequest(game, repo, created.id, request, null).ok).toBe(true)
+    if (state === 'rejected') expect(setVerdict(game, repo, created.id, 'a1', { kind: 'reject', reason: '사용 안 함' }).ok).toBe(true)
+    expect(saveRequest(game, repo, created.id, request, 'a1').ok).toBe(true)
+    await list().getByRole('button', { name: new RegExp(name) }).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '삭제', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '실험 시도 삭제' })
+    await expect(dialog.getByText(message, { exact: true })).toBeVisible()
+    await dialog.getByRole('button', { name: '취소', exact: true }).click()
+  }
 })
 
 test('uses a single neutral chip for a bundle with both working and queued requests', async () => {

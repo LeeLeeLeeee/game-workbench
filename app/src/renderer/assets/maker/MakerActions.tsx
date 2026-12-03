@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { AgentTarget } from '../../../shared/agents'
+import { experimentShowsInTodo, type TodoItem } from '../../../shared/todo'
 import type { MakerView } from '../../../shared/types'
 import { errorText } from '../../input'
 import { Button, Spinner, type MoreItem } from '../../ui'
@@ -98,7 +99,7 @@ interface DeleteDialogProps {
   target: AgentTarget
   name: string
   dir?: string
-  previousAttempt?: boolean
+  previousAttempt?: TodoItem['previousAttempt']
   beforeAction?: () => Promise<void>
   onClose: () => void
   onDeleted: () => void
@@ -156,14 +157,19 @@ export function DeleteDialog({ target, name, dir, previousAttempt, beforeAction,
     }
   }
 
-  return <dialog ref={dialog} className="mk-manage-dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`}
+  return <dialog ref={dialog} className="mk-manage-dialog" aria-labelledby={`${id}-title`}
+    aria-describedby={previousAttempt ? `${id}-description ${id}-previous-attempt` : `${id}-description`}
     onClose={onClose} onCancel={(e) => { if (busy) e.preventDefault() }} onKeyDown={(e) => e.stopPropagation()}>
     <form onSubmit={(e) => { e.preventDefault(); void submit() }}>
       <h2 id={`${id}-title`} className="h-card">{title}</h2>
       <p id={`${id}-description`} className="caption">“{name}”의 {subject} 휴지통으로 옮깁니다.</p>
       {dir && <code className="caption">{dir}</code>}
       {target.kind === 'make' && <p className="caption">이미 게임에 넣은 파일은 지우지 않습니다.</p>}
-      {previousAttempt && <p className="caption">이전 시도가 목록에 다시 나타납니다.</p>}
+      {previousAttempt && <p id={`${id}-previous-attempt`} className="caption">
+        이전 시도(결과 {previousAttempt.n}){experimentShowsInTodo(previousAttempt.state)
+          ? '가 목록에 다시 나타납니다'
+          : '로 돌아갑니다. 할 일 목록에는 나오지 않습니다.'}
+      </p>}
       {(error || blocked) && <p role="alert">{error || blocked}</p>}
       <div className="mk-manage-footer">
         <Button disabled={busy} onClick={() => dialog.current?.close()}>취소</Button>
