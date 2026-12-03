@@ -8,8 +8,8 @@ import { getMake } from '../maker/usecases'
 import { readAssetInfo } from './layout'
 import { assetFile, registeredDirectory } from './transfer'
 
-export function makerAsepriteFile(gamePath: string, view: Pick<MakerView, 'job' | 'dir'>): string | null {
-  const candidates = view.job.steps.slice().reverse().flatMap((step) => {
+export function makerAsepriteFile(gamePath: string, view: Pick<MakerView, 'job' | 'dir'>, step?: '04-touch'): string | null {
+  const candidates = step === '04-touch' ? ['04-touch/base.aseprite'] : view.job.steps.slice().reverse().flatMap((step) => {
     const outputs = [...step.outputs.map((o) => o.file), ...step.candidates].filter((file) => !file.includes('/review/'))
     return [
       ...outputs.filter((file) => /\.(aseprite|ase)$/i.test(file)),
@@ -31,7 +31,7 @@ export function asepriteAssetFile(gamePath: string, name: string, source: 'maker
   if (source === 'maker') {
     const view = getMake(createMakeStore(gamePath), name, new Date().toISOString())
     if (!view) throw new Error('없는 제작 에셋입니다.')
-    const file = makerAsepriteFile(gamePath, view)
+    const file = makerAsepriteFile(gamePath, view, motion === '04-touch' ? motion : undefined)
     if (file) return file
     throw new Error('아직 열 수 있는 작업 파일이나 그림이 없습니다.')
   }

@@ -219,6 +219,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const manualAgent = useState<AgentId | null>(null)
   const [notice, setNotice] = useState('')
   const assetKey = JSON.stringify([gameId, view.char])
+  const [touchReflection, setTouchReflection] = useState<{ key: string; error?: string } | null>(null)
   const [markupDialog, setMarkupDialog] = useState<{ assetKey: string; file: string; comparing: boolean; touch?: boolean } | null>(null)
   const [motionNotice, setMotionNotice] = useState<{ assetKey: string; message: string }>()
   const doodlePickDialog = useRef<HTMLDialogElement>(null)
@@ -425,6 +426,25 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   /** A failed 04 keeps its own picture when it is selected. */
   const touchReview = !earlierConversion && stage.id === 'pixel' && step.id === '04-touch' && step.state !== 'failed' ? view.touchReview : null
   const touchFile = touchReview?.base
+  const touchReflectionKey = JSON.stringify([assetKey, step.attempt])
+  const reflection = touchReflection?.key === touchReflectionKey ? touchReflection : null
+  const reflectTouch = async (): Promise<void> => {
+    setBusy(true)
+    setTouchReflection(null)
+    try {
+      const result = await window.wb.makerReflectTouchAseprite(gameId, view.char, step.attempt)
+      if (!result.ok) {
+        setTouchReflection({ key: touchReflectionKey, error: result.problems.map(problem => problem.message).join(' ') })
+        return
+      }
+      await onChanged()
+      setTouchReflection({ key: touchReflectionKey })
+    } catch (error) {
+      setTouchReflection({ key: touchReflectionKey, error: errorText(error) })
+    } finally {
+      setBusy(false)
+    }
+  }
   const canMarkTouch = touchFile && job.kind !== 'map' && step.canRedo && ['done', 'needs_review'].includes(step.state)
     && !frozen && !waiting && run?.state !== 'running'
   const canCompareTouch = touchFile && job.decisions.some(dec => dec.step === '04-touch'
@@ -854,7 +874,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={<>{frame?.overlay}
       {markupDialog?.assetKey === assetKey && <DesignMarkup key={JSON.stringify(markupDialog)} gameId={gameId} char={view.char}
         file={markupDialog.file} comparing={markupDialog.comparing} touch={markupDialog.touch} confirmsLaterSteps={!markupDialog.touch && confirmsDesignRedo}
-        onReflected={onChanged} onClose={() => setMarkupDialog(null)}
+        onClose={() => setMarkupDialog(null)}
         onSent={result => {
           setMarkupDialog(null)
           void act(() => Promise.resolve(result), () => setSelected(stages.find(stage => stage.steps.includes(markupDialog.touch ? '04-touch' : '01-design'))?.id ?? null), true)
@@ -1110,7 +1130,15 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         </div>}
         {waiting ? queueLine : <RunPanel hidePromptCopy={Boolean(page && !autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt)} selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} onOpenSettings={onOpenSettings} startInHead={runInHead} />}
       </section>}
-      {touchReview && view.touchAsepriteUnexported && <p role="status">Aseprite에서 저장한 내용이 그림에 반영되지 않았습니다.</p>}
+      {touchFile && <>
+        <p role="status" className="caption">{reflection?.error ?? (view.touchAsepriteUnexported
+          ? 'Aseprite에서 저장한 내용이 그림에 반영되지 않았습니다.'
+          : reflection ? `다시 검사했습니다 · 안 맞음 ${step.checks.filter(check => !check.ok && check.severity !== 'warning').length} · 주의 ${step.checks.filter(check => check.severity === 'warning').length}` : '\u00a0')}</p>
+        <AsepriteButton gameId={gameId} name={view.char} source="maker" motion="04-touch" />
+        {step.state === 'needs_review' && job.kind !== 'map' &&
+          <Button disabled={!view.touchAsepriteUnexported || frozen || Boolean(waiting) || run?.state === 'running'}
+            onClick={() => void reflectTouch()}>Aseprite에서 고친 것 반영</Button>}
+      </>}
       {canViewConversion && <Button pressed={earlierConversion} onClick={() => setSelectedConversion(earlierConversion ? null : conversionKey)}>변환 결과 보기</Button>}
       {!touchReview && pixelWarnings}
       {canMarkTouch && (!canRedo || redoStep.id !== '04-touch') && <Button onClick={() => openTouchMarkup(touchFile, false)}>고칠 곳 표시 · 손질 유지</Button>}

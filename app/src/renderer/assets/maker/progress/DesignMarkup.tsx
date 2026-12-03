@@ -10,12 +10,11 @@ interface DesignMarkupProps {
   comparing: boolean
   touch?: boolean
   confirmsLaterSteps?: boolean
-  onReflected: () => void | Promise<void>
   onClose: () => void
   onSent: (result: MakerActionResult) => void
 }
 
-export function DesignMarkup({ gameId, char, file, comparing, touch = false, confirmsLaterSteps = false, onReflected, onClose, onSent }: DesignMarkupProps) {
+export function DesignMarkup({ gameId, char, file, comparing, touch = false, confirmsLaterSteps = false, onClose, onSent }: DesignMarkupProps) {
   const unsavedTexts = useRef<string[]>([])
   const dialog = useRef<HTMLDialogElement>(null)
   const [loaded, setLoaded] = useState<DesignMarkupView | null>(null)
@@ -95,22 +94,6 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
     setRevision(n => n + 1)
   }
 
-  async function reflect(attempt: number) {
-    setBusy(true)
-    setProblem('')
-    try {
-      const result = await window.wb.makerReflectTouchAseprite(gameId, char, attempt)
-      if (result.ok) {
-        reopen()
-        await onReflected()
-      } else setProblem(result.problems[0].message)
-    } catch (error) {
-      setProblem(String(error))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const reflectAttempt = loaded?.reflectAttempt
   const sendEnabled = loaded !== null && canSaveMarkup(marks, loaded.picture)
   const saveEnabled = dirty && (sendEnabled || (marks.length === 0 && loaded?.ref != null))
@@ -120,7 +103,7 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
     onKeyDown={event => event.stopPropagation()}>
     <h2 id="design-markup-title">{comparing ? '보낸 표시와 결과' : touch ? '손질 고칠 곳 표시' : '디자인 고칠 곳 표시'}</h2>
     {!comparing && <>
-      {reflectAttempt ? <p role="status">Aseprite에서 저장한 픽셀을 그림에 반영한 뒤 표시할 수 있습니다.</p> : loaded ? <>
+      {reflectAttempt ? <p role="status">픽셀 그림 확인 화면에서 「Aseprite에서 고친 것 반영」을 누른 뒤 표시하세요.</p> : loaded ? <>
         <MarkupEditor key={revision} picture={loaded.picture} marks={marks} onChange={edit} disabled={busy} screenBrush={!touch} />
         {loaded.staleTexts.length > 0 && <div>
           <p>이전 글을 가져온 뒤 현재 그림에서 영역을 다시 그릴 수 있습니다.</p>
@@ -144,8 +127,7 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
       <button type="button" disabled={busy} onClick={onClose}>닫기</button>
       {!comparing && <>
         {problem && <button type="button" disabled={busy} onClick={reopen}>원본 다시 열기</button>}
-        {reflectAttempt ? <button type="button" disabled={busy}
-          onClick={() => void reflect(reflectAttempt)}>Aseprite 저장 반영</button> : loaded && <>
+        {!reflectAttempt && loaded && <>
           <button type="button" disabled={busy || !saveEnabled} onClick={() => void saveOrSend(false)}>표시 저장</button>
           {confirmingRedo ? <>
             <button type="button" disabled={busy} onClick={() => setConfirmingRedo(false)}>취소</button>
