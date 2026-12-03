@@ -187,6 +187,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         : job.kind === 'material' ? '등록하기' : '게임에 넣기'
   /** 에셋 한 장 (AssetRunning.dc.html): the same decision screen under numbered stages and one 지금 상태 box with the run. */
   const page = layout === 'page'
+  const registrationFailed = job.kind === 'material' ? '확정했지만 등록하지 못했습니다' : '확정했지만 게임에 넣지 못했습니다'
   const manualAgent = useState<AgentId | null>(null)
   const [notice, setNotice] = useState('')
   const assetKey = JSON.stringify([gameId, view.char])
@@ -565,7 +566,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         if (result.register.nextAction === 'migrate-registration') {
           setMigrationPrompt({ assetKey, message: `확정했습니다. ${result.register.message}` })
         } else if (result.register.nextAction !== 'restore-character-basis') {
-          setProblems([{ field: 'register', message: `확정했지만 게임에 넣지 못했습니다: ${result.register.message} 이유를 해결한 뒤 다시 넣을 수 있습니다.` }])
+          setProblems([{ field: 'register', message: `${registrationFailed}. ${result.register.message} 이유를 해결한 뒤 ${job.kind === 'material' ? '다시 등록할 수 있습니다.' : '다시 넣을 수 있습니다.'}` }])
         }
       }
       onChanged()
@@ -790,7 +791,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const showRegistration = !terrainView && active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && !needsChoice && !fileChoices
   const showMigrationNotice = showRegistration && registration?.state === 'migrate'
   const status = basisBlocked && active.id === 'complete'
-    ? { word: '확정했지만 게임에 넣지 못했습니다', live: true, wrap: true }
+    ? { word: registrationFailed, live: true, wrap: true }
     : materialChanges.length ? { word: roomMaterialNotice(materialChanges), live: true, wrap: true }
     : fileChoices ? { word: '게임 파일을 경로마다 확인하세요.', live: true, wrap: true }
     : needsChoice && !registrationBlocked && migratedAsset === assetKey
@@ -868,7 +869,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {!terrainView && finishing && !view.stale && !frozen && (
           <><Button variant="primary" disabled={materialBlockers.length > 0 || !!view.mapRegistrationProblem}
             aria-describedby={[materialBlockers.length > 0 && `${reasonId}-materials`, publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
-            onClick={finish}>게임에 넣기</Button>{materialHint}{publishHint}</>
+            onClick={finish}>{job.kind === 'material' ? '등록' : '게임에 넣기'}</Button>{materialHint}{publishHint}</>
         )}
         {canTouchOutline && wallPixelFailure && <Button variant="primary" onClick={() => void act(
           () => window.wb.makerTouchWallOutline(gameId, view.char, wallPixelFailure.attempt), () => setSelected(null))}>이대로 손질로 넘기기</Button>}

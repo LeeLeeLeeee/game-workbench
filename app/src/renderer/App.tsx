@@ -245,7 +245,10 @@ export function App() {
         {!error && game && tab === 'assets' && <AssetsMenu key={`${game.id}-${assetsRoute.key}`} gameId={game.id} leaveGuard={newAssetLeaveGuard}
           // At launch 에셋 reopens the registered asset seen last (as the earlier asset screen did); later visits start at the list.
           route={assetsRoute.key === 0 && initialCharacter ? { view: 'registered', name: initialCharacter, location: null } : assetsRoute.route}
-          onRoute={(route) => setAssetsRoute((r) => ({ key: r.key + 1, route }))} onGym={(location) => toSkills('effects', null, location)}
+          onRoute={(route) => setAssetsRoute((r) => ({ key: r.key + 1, route }))}
+          onRequestOpened={() => setAssetsRoute((r) => r.key === assetsRoute.key && r.route.view === 'registered' && r.route.requestMotion
+            ? { ...r, route: { ...r.route, requestMotion: undefined } } : r)}
+          onGym={(location) => toSkills('effects', null, location)}
           onOpenSettings={(tab) => setSettingsOpen(tab ?? true)} memory={memoryOf(game.id)} />}
         {!error && game && tab === 'skills' && <SkillsTab key={`${game.id}-${skillsEntry.key}`} gameId={game.id}
           initialMode={skillsEntry.mode} initialPlay={skillsEntry.play} assetLocation={skillsEntry.asset} experimentFocus={experimentFocus}

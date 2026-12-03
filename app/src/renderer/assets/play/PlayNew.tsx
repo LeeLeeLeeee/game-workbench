@@ -98,7 +98,7 @@ export function PlayNew({ gameId, kind, characters, onCreated, onClose, onReques
       </div>}
       <h2 className="pa-step"><span>2</span>캐릭터 · 동작 · 이름</h2>
       <div className="pa-trio pa-trio-name">
-        <label className="xp-field"><span className="fx-lbl">캐릭터</span><select className="input" aria-label="새 스킬 캐릭터" value={character} onChange={(event) => setCharacter(event.target.value)}>
+        <label className="xp-field"><span className="fx-lbl">캐릭터</span><select className="input" aria-label="새 스킬 캐릭터" value={character} onChange={(event) => { setCharacter(event.target.value); setMotion('') }}>
           {characters.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}</select></label>
         <label className="xp-field"><span className="fx-lbl">동작</span><select className="input" aria-label="새 스킬 동작" value={motion} onChange={(event) => setMotion(event.target.value)}>
           {view && motion && !picked && <option value={motion}>{motion} (없음)</option>}

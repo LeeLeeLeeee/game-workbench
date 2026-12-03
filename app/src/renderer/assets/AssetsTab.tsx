@@ -50,6 +50,7 @@ export type RequestMotion = (character: string, motionName: string) => void
 interface AssetsTabProps {
   initialLocation?: AssetLocation | null
   initialRequestMotion?: string
+  onRequestOpened: () => void
   registrationMigrated?: boolean
   onGym: (location: AssetLocation) => void
   gameId: string
@@ -76,7 +77,7 @@ function patchMotion(view: CharacterView | null, name: string, patch: (m: Motion
 }
 
 /** A registered asset (에셋 › 게임에 들어간 것): loads it, then shows its sheet (AssetSheet). */
-export function AssetsTab({ gameId, initialCharacter, initialLocation, initialRequestMotion, registrationMigrated, onGym, onOpenSettings, onLibrary, backLabel = '에셋', initialRoomTool, onNewRoomAsset, onMake, onNew }: AssetsTabProps) {
+export function AssetsTab({ gameId, initialCharacter, initialLocation, initialRequestMotion, onRequestOpened, registrationMigrated, onGym, onOpenSettings, onLibrary, backLabel = '에셋', initialRoomTool, onNewRoomAsset, onMake, onNew }: AssetsTabProps) {
   const [initial] = useState(initialCharacter)
   const [list, setList] = useState<CharacterListView | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -130,6 +131,12 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, initialRe
     if (selected) void window.wb.setLast({ gameId, tab: 'assets', item: selected })
   }, [gameId, selected])
 
+  const requestMotion = character?.name === initialCharacter ? initialRequestMotion : undefined
+  const requestOpened = Boolean(requestMotion && character?.name === selected && !error)
+  useEffect(() => {
+    if (requestOpened) onRequestOpened()
+  }, [requestOpened, onRequestOpened])
+
   const frame = (children: ReactNode, title = '에셋'): ReactNode => <div className="review-screen" role="region" aria-label="게임에 넣은 에셋">
     <ScreenHeader back={{ label: backLabel, onClick: onLibrary }} title={title} />
     <div className="as-message">{children}</div>
@@ -138,7 +145,7 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, initialRe
   if (error) return frame(<p role="alert">{error}</p>)
   if (!character || character.name !== selected) return frame(<p className="caption" role="status"><Spinner />에셋을 불러오는 중…</p>, selected ?? '에셋')
   return <AssetSheet key={character.name} gameId={gameId} character={character} normalMaps={list?.normalMaps ?? false} initialLocation={initialLocation ?? null}
-    initialRequestMotion={character.name === initialCharacter ? initialRequestMotion : undefined}
+    initialRequestMotion={requestMotion}
     registrationMigrated={registrationMigrated && character.name === initialCharacter}
     onCharacter={setCharacter} onReload={() => { setRevision((r) => r + 1); void loadList() }}
     onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={onLibrary} backLabel={backLabel} initialRoomTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset} onMake={onMake} onNew={onNew} />

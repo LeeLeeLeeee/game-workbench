@@ -260,14 +260,16 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
       </div>
     </div>
     <div className="as-field">
-      <div className="as-field-head"><span>동작 방식</span><span className="caption">{picked ? picked.title : styleId === 'agent' ? (custom ? '에이전트에게 맡기기' : '에이전트에게 맡김') : '고르지 않음'}</span></div>
-      {!custom && <div className="as-chips" role="radiogroup" aria-label="동작 방식">
-        {preset.styles.map((st) => <button key={st.id} type="button" role="radio" aria-checked={styleId === st.id} className="animation-style"
-          title={`${MOVEMENT_LABELS[st.movement]} · ${st.flow.join(' → ')}`} onClick={() => form.setStyleId(st.id)}>
-          {st.title}{st.movement === movement && <span className="animation-style-fit">맞음</span>}
-        </button>)}
-        <button type="button" role="radio" aria-checked={styleId === 'agent'} className="animation-style" onClick={() => form.setStyleId('agent')}>에이전트에게 맡기기</button>
-      </div>}
+      <div className="as-field-head"><span>동작 방식</span><span className="caption">{!custom && (picked ? picked.title : styleId === 'agent' ? '에이전트에게 맡김' : '고르지 않음')}</span></div>
+      <div className="as-style-choices" role={custom ? undefined : 'radiogroup'} aria-label={custom ? undefined : '동작 방식'}>
+        {custom ? <span className="caption">에이전트에게 맡기기</span> : <>
+          {preset.styles.map((st) => <button key={st.id} type="button" role="radio" aria-checked={styleId === st.id} className="animation-style"
+            title={`${MOVEMENT_LABELS[st.movement]} · ${st.flow.join(' → ')}`} onClick={() => form.setStyleId(st.id)}>
+            {st.title}{st.movement === movement && <span className="animation-style-fit">맞음</span>}
+          </button>)}
+          <button type="button" role="radio" aria-checked={styleId === 'agent'} className="animation-style" onClick={() => form.setStyleId('agent')}>에이전트에게 맡기기</button>
+        </>}
+      </div>
       <div className="as-style-detail">
         {picked ? <p className="caption">{MOVEMENT_LABELS[picked.movement]}{picked.movement === movement ? ' · 이 캐릭터에 맞음' : ''} · {picked.flow.join(' → ')}</p>
           : styleId === 'agent' ? <textarea className="input" aria-label="에이전트에게 줄 설명 (선택)" rows={2} maxLength={300} value={request.styleHint ?? ''}
@@ -275,17 +277,25 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
             onChange={(e) => patch({ styleHint: e.target.value })} /> : null}
       </div>
     </div>
-    <div className="as-field-row">
-      <label className="as-name">동작 이름<input className="input" value={request.motion} maxLength={48} onChange={(e) => form.setName(e.target.value)} placeholder="idle" /></label>
-      {!custom && <><label>프레임 수<input className="input" type="number" min={2} max={16} value={request.frameCount} onChange={(e) => patch({ frameCount: Number(e.target.value) })} /></label>
-      <label>한 프레임 시간<span className="as-unit"><input className="input" type="number" min={20} max={60000} step={10} value={request.durationMs} aria-label="한 프레임 기본 시간(ms)" onChange={(e) => patch({ durationMs: Number(e.target.value) })} />ms</span></label></>}
+    <label className="as-field">동작 이름<input className="input" value={request.motion} maxLength={48} onChange={(e) => form.setName(e.target.value)} placeholder="idle" /></label>
+    <div className="as-request-timing">
+      {custom ? <div className="as-field"><span>프레임 수 · 시간 · 반복</span>
+        <p className="caption as-timing-readout">{request.frameCount}컷 · {request.durationMs}ms · {request.loop ? '반복' : '반복 안 함'} ({preset.label}에서 시작)</p>
+      </div> : <>
+        <label>프레임 수<input className="input" type="number" min={2} max={16} value={request.frameCount} onChange={(e) => patch({ frameCount: Number(e.target.value) })} /></label>
+        <label>한 프레임 시간<span className="as-unit"><input className="input" type="number" min={20} max={60000} step={10} value={request.durationMs} aria-label="한 프레임 기본 시간(ms)" onChange={(e) => patch({ durationMs: Number(e.target.value) })} />ms</span></label>
+        <label className="animation-check"><input type="checkbox" checked={request.loop} onChange={(e) => patch({ loop: e.target.checked })} />반복 재생</label>
+      </>}
     </div>
     <label className="as-field">동작 목적<textarea className="input" rows={2} maxLength={300} value={request.purpose ?? ''} onChange={(e) => patch({ purpose: e.target.value })} /></label>
-    {custom && <p className="caption">프레임 수와 시간은 {preset.label}에서 시작합니다.</p>}
     <div className="as-field">
       <Button disabled={!canEditPose} onClick={() => setEditingPose(true)}>핵심 자세 잡기</Button>
-      {form.poseProblem && <p role="status" className="caption">{form.poseProblem} <Button variant="text" onClick={() => form.setPoseDraft(null)}>고정 모두 풀기</Button></p>}
-      {lockedCuts > 0 && !form.poseProblem && <span className="caption">고정한 자세 {lockedCuts}컷 · 편집 창에서 미리 볼 수 있습니다.</span>}
+      {lockedCuts > 0 && <div className="as-fixed-pose">
+        {form.poseProblem ? <>
+          <p role="status" className="caption">{form.poseProblem}</p>
+          <Button variant="text" onClick={() => form.setPoseDraft(null)}>고정 모두 풀기</Button>
+        </> : <p className="caption">고정한 자세 {lockedCuts}컷 · 편집 창에서 미리 볼 수 있습니다.</p>}
+      </div>}
     </div>
     {editingPose && canEditPose && <AnimationPoseEditor gameId={form.gameId} asset={form.asset}
       canvas={[source.sheet.frameWidth, source.sheet.frameHeight]}
@@ -294,8 +304,7 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
         sourceFrame: request.sourceFrame, direction: request.direction } : undefined}
       draft={form.poseDraft} onDraft={form.setPoseDraft} onClose={() => setEditingPose(false)} />}
     {form.pathTimes.length >= 2 && <AnimationPathPicker gameId={form.gameId} asset={form.asset} weaponPart={form.weaponPart} durations={form.pathTimes} value={form.path} onChange={form.setPath} />}
-    {form.pathProblem && <p role="status" className="caption">컷 수나 시간이 바뀌었습니다. 경로를 다시 맞춰 주세요.</p>}
-    {!custom && <label className="animation-check"><input type="checkbox" checked={request.loop} onChange={(e) => patch({ loop: e.target.checked })} />반복 재생</label>}
+    {form.path && <p role="status" className="caption as-path-warning">{form.pathProblem ? '컷 수나 시간이 바뀌었습니다. 경로를 다시 맞춰 주세요.' : ''}</p>}
     <label className="as-field">바라보는 방향<input className="input" value={request.direction} onChange={(e) => patch({ direction: e.target.value })} /></label>
     <label className="as-field">추가로 바라는 점 (선택)<textarea className="input" rows={2} value={request.brief} placeholder="예: 공격 끝에 숨을 고르듯 어깨가 들썩이게" onChange={(e) => patch({ brief: e.target.value })} /></label>
   </section>

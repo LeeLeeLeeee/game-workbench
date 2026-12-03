@@ -51,6 +51,12 @@ describe('tileset masks, atlas order and reference island', () => {
     expect(maskAt(47, 0, 0, ['010', '111', '010'])).toBeNull()
   })
 
+  it('describes quarter-view corners and neighbours in screen directions', () => {
+    expect(tilesetConnectionLabel(16, 5, 'quarter')).toBe('위, 아래 귀퉁이가 땅')
+    expect(tilesetConnectionLabel(16, 10, 'quarter')).toBe('오른쪽, 왼쪽 귀퉁이가 땅')
+    expect(tilesetConnectionLabel(47, 255, 'quarter')).toBe('오른쪽 위, 오른쪽, 오른쪽 아래, 아래, 왼쪽 아래, 왼쪽, 왼쪽 위, 위에 땅')
+  })
+
   it.each([16, 47] as const)('covers every %i mask once in the atlas, with real source cells', (layout) => {
     const settings = { ...SETTINGS, layout }
     const entries = tileEntries(settings)

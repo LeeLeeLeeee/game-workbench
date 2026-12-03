@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MakerActionResult } from '../../../shared/contracts/maker'
 import type { RoomImage } from '../../../shared/maker/roomGround'
-import { tilesetMasks, type TilesetSettings, type TilesetInspection, type TileTransform, type TilesetFix } from '../../../shared/maker/tileset'
+import { tilesetConnectionLabel, tilesetMasks, type TilesetSettings, type TilesetInspection, type TileTransform, type TilesetFix } from '../../../shared/maker/tileset'
 import { Button } from '../../ui'
 import { MASK_GUIDE_LEGEND, TileMaskGuide } from './TileMaskGuide'
 import { drawRoomImage, joinedTiles, mismatchedEdgePixels, tileName, tileSeams, transformTile, type Seam } from './tilesetPreview'
@@ -80,7 +80,7 @@ export function TilesetTileReview({ tile, settings, inspection, pixels, loading,
       <h3 id={title}>{tileName(tile)} 검사·보정</h3>
       <Button onClick={closure} disabled={busy}>닫기</Button>
     </header>
-    <p className="caption">{mask === undefined ? '아래 재질' : `연결 값 ${mask} (${mask.toString(2).padStart(settings.layout === 16 ? 4 : 8, '0')})`}{verdict && ` · ${verdict}`}</p>
+    <p className="caption">{tilesetConnectionLabel(settings.layout, mask ?? null, settings.view)}{verdict && ` · ${verdict}`}</p>
     {confirmed && <p className="caption">확정한 타일셋은 마무리를 다시 요청한 뒤 보정할 수 있습니다.</p>}
     {!preview || !pixels || !inspection ? <p role="status">{loading ? '작업 PNG와 검사 결과를 읽는 중…' : '작업 PNG의 검사 위치를 읽을 수 없습니다.'}</p> : <>
       {active && <label className="mk-tile-neighbour">붙여 볼 이웃<select className="input" value={chosen ?? 0} onChange={(e) => setChosen(Number(e.target.value))}>

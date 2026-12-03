@@ -142,7 +142,7 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
   const shown = hovered ?? focused
   const picture = showChanges ? harmonized : island
   const label = tileName
-  const tileLine = (index: number): string => `${label(index)} · 가로 ${cell(index) % columns} 세로 ${Math.floor(cell(index) / columns)}${index === -1 ? '' : ` · ${tilesetConnectionLabel(settings.layout, masks[index])}`}${issues(index) ? ` · ${issues(index)}` : ''}${tileIssues(index)}`
+  const tileLine = (index: number): string => `${label(index)} · 가로 ${cell(index) % columns} 세로 ${Math.floor(cell(index) / columns)}${index === -1 ? '' : ` · ${tilesetConnectionLabel(settings.layout, masks[index], settings.view)}`}${issues(index) ? ` · ${issues(index)}` : ''}${tileIssues(index)}`
   const tileIndices = [...masks.keys(), ...(settings.layout === 47 ? [-1] : [])]
   const [cols, islandRows] = islandSize(settings.layout)
   const indexAt = (x: number, y: number): number => {
@@ -206,7 +206,7 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
         {[...masks.map((mask, index) => ({ mask, index })), ...(settings.layout === 47 ? [{ mask: null, index: -1 }] : [])].map(({ mask, index }) => <rect key={index} ref={(el) => { if (el) handles.current.set(index, el); else handles.current.delete(index) }} x={cell(index) % columns * w} y={Math.floor(cell(index) / columns) * h} width={w} height={h}
           fill={selected.includes(index) ? '#ffd24d44' : 'transparent'} stroke={selected.includes(index) ? '#ffd24d' : bad.has(index) ? '#ff4747' : issues(index).includes('재질') ? '#ff3890' : '#667985'} strokeWidth={selected.includes(index) || issues(index) ? 2 : 0.5} vectorEffect="non-scaling-stroke"
           role="button" tabIndex={focused === index ? 0 : -1} aria-label={`${label(index)}, 가로 ${cell(index) % columns} 세로 ${Math.floor(cell(index) / columns)}`} aria-pressed={selected.includes(index)} aria-disabled={!choosingTile && (!marking || output === null)}
-          aria-description={`${tilesetConnectionLabel(settings.layout, mask)}. ${issues(index)}. 방향키로 이동하고 Enter로 ${choosingTile ? '이웃을 보거나 보정합니다' : '수정 표시합니다'}.`}
+          aria-description={`${tilesetConnectionLabel(settings.layout, mask, settings.view)}. ${issues(index)}. 방향키로 이동하고 Enter로 ${choosingTile ? '이웃을 보거나 보정합니다' : '수정 표시합니다'}.`}
           onPointerEnter={() => setHovered(index)} onFocus={() => { setFocused(index); setHovered(null) }} onClick={(e) => { setFocused(index); setHovered(null); activateTile(index, e.currentTarget) }} onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); activateTile(index, e.currentTarget); return }
             const move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[e.key]
@@ -215,7 +215,7 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
             const next = cell(index) + move
             if (next < 0 || next >= (settings.layout === 47 ? 48 : 16)) return
             handles.current.get(next === 47 ? -1 : next)?.focus()
-          }}><title>{mask === null ? '아래 재질' : `${label(index)} · ${tilesetConnectionLabel(settings.layout, mask)}`}</title></rect>)}
+          }}><title>{mask === null ? '아래 재질' : `${label(index)} · ${tilesetConnectionLabel(settings.layout, mask, settings.view)}`}</title></rect>)}
       </svg>}
     </div>}
     <p role="status" className="caption">{!mismatches ? '검사 결과를 읽을 수 없습니다. 자세히를 확인하세요.'

@@ -465,7 +465,10 @@ function ActorFields({ role, title, rows, pick, view, motion, onPick, onRequestM
         {missing && <option value={pick.motion}>{pick.motion} (없음)</option>}
         {view?.motions.map((item) => <option key={item.name} value={item.name}>{item.name} · {item.sheet.frameCount}프레임</option>)}
       </select></label>
-    {view && missing && <Button variant="text" onClick={() => onRequestMotion(view.name, pick.motion)}>이 캐릭터에 {pick.motion} 동작 요청</Button>}
+    <div className="fx-motion-fallback">
+      {view && missing && <Button variant="text" onClick={() => onRequestMotion(view.name, pick.motion)}>이 캐릭터에 {pick.motion} 동작 요청</Button>}
+      {missing && motion && <p className="caption" title={motion.name}>지금은 {motion.name}로 재생합니다</p>}
+    </div>
     {children}
     <label className="fx-check"><input type="checkbox" checked={pick.facesLeft} onChange={(event) => onPick({ ...pick, facesLeft: event.target.checked })} />원본 그림이 왼쪽을 봄</label>
   </fieldset>

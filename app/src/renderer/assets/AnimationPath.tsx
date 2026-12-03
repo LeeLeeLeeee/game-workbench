@@ -85,7 +85,7 @@ export function AnimationPathPicker({ gameId, asset, weaponPart, durations, valu
     return () => { current = false }
   }, [drawing, gameId])
   const view = usePathGameView(gameId, open)
-  const { listing, problem } = usePathListing(gameId, open && view.view === 'side')
+  const { listing, problem, reading } = usePathListing(gameId, open && view.view === 'side')
   const [picked, setPicked] = useState<{ path: TimedPath; sha256: string } | null>(prior ?? null)
   const [editing, setEditing] = useState({
     startFrame: prior?.startFrame ?? 1, endFrame: prior?.endFrame,
@@ -113,24 +113,33 @@ export function AnimationPathPicker({ gameId, asset, weaponPart, durations, valu
     } catch (cause) { setError(errorText(cause)) }
     finally { setLoading(false) }
   }
+  const listProblem = view.problem || problem
+  const readingList = !listProblem && (!view.view || reading)
+  const hasChoices = Boolean(savedCopy || listing.revisions.length)
   return <><details className="animation-path-form" onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary>{value ? '첨부할 경로 · ' + value.label : prior ? '붙인 경로 · ' + pathOptionLabel(prior.path) : '경로 첨부 (선택)'}</summary>
     <p className="caption">스킬·이펙트에서 그린 칼 궤적을 붙이면, 에이전트가 컷 사이 시간을 그 궤적에 맞춥니다.</p>
     {(weaponPart ?? hasWeapon) === false && <p className="caption">무기 부위가 없어 궤적을 무기 끝과 맞춰 볼 수 없습니다</p>}
-    {(view.problem || problem || error) && <p className="animation-error">{view.problem || problem || error}</p>}
+    {error && <p className="animation-error">{error}</p>}
     {view.view && view.view !== 'side' && <p className="caption">{PATH_VIEW_NOTICE}</p>}
-    {view.view === 'side' && <>
-      {!savedCopy && listing.revisions.length === 0 ? <div className="as-field">
-        <p className="caption">저장한 경로가 없습니다.</p>
-        <Button onClick={() => setDrawing(true)} aria-expanded={drawing}>경로 그리기</Button>
-      </div> : <label className="as-field">경로와 저장한 차례
-        <select className="input" value={picked ? pathOption(picked.path) : ''} disabled={loading}
+    {(!view.view || view.view === 'side') && <div className={`animation-path-list${listProblem && hasChoices ? ' animation-path-with-error' : ''}`}>
+      {listProblem && <p className="animation-error" role="alert" title={listProblem}>{listProblem}</p>}
+      {readingList && <p className="caption" role="status">경로 목록을 읽는 중…</p>}
+      {!readingList && hasChoices && <label className="as-field">
+        {!listProblem && <span>경로와 저장한 차례</span>}
+        <select aria-label="경로와 저장한 차례" className="input" value={picked ? pathOption(picked.path) : ''} disabled={loading}
           onChange={(event) => void choose(event.target.value)}>
           <option value="">경로 선택</option>
           {savedCopy && <option value={pathOption(prior.path)}>{pathOptionLabel(prior.path)} · 요청 사본</option>}
           {listing.revisions.map((ref) => <option key={pathOption(ref)} value={pathOption(ref)}>{pathOptionLabel(ref)}</option>)}
         </select>
       </label>}
+      {!readingList && !listProblem && !hasChoices && <div className="as-field">
+        <p className="caption">저장한 경로가 없습니다.</p>
+        <Button onClick={() => setDrawing(true)} aria-expanded={drawing}>경로 그리기</Button>
+      </div>}
+    </div>}
+    {view.view === 'side' && <>
       {picked && <>
         <p className="caption">{picked.path.meaning}</p>
         <div className="as-field-row">
@@ -149,11 +158,12 @@ export function AnimationPathPicker({ gameId, asset, weaponPart, durations, valu
             <p className="caption">시작 컷 발 아래가 원점입니다.</p>
           </div>
         </details>
-        {timing !== originalMs && <label className="animation-check">
+        <label className="animation-check">
           <input type="checkbox" checked={editing.rescale} onChange={(event) => setEditing({ ...editing, rescale: event.target.checked })} />
           이 요청의 경로 시간만 {timing}ms에 맞추기
-        </label>}
-        {timing !== originalMs && !editing.rescale && <p className="caption">시간이 다르면 위 항목을 켜야 첨부할 수 있습니다.</p>}
+        </label>
+        <p className="caption animation-path-timing">{editing.rescale
+          ? '경로 시간을 컷 간격에 맞춰 첨부합니다.' : '시간이 다르면 위 항목을 켜야 첨부할 수 있습니다.'}</p>
         <Button disabled={!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || start >= end || end > durations.length ||
           !parsePlacement(editing.placement).ok || (timing !== originalMs && !editing.rescale)}
           onClick={() => onChange({ path: picked.path, label: pathOptionLabel(picked.path), edit: { ...editing, endFrame: end, ref: { id: picked.path.id, revision: picked.path.revision }, sha256: picked.sha256 } })}>

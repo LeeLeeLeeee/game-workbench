@@ -46,21 +46,23 @@ export function usePathGameView(gameId: string, enabled = true) {
 }
 
 export function usePathListing(gameId: string, enabled = true) {
-  const [listing, setListing] = useState(EMPTY)
-  const [problem, setProblem] = useState('')
+  const [loaded, setLoaded] = useState<{ gameId: string; listing: typeof EMPTY; problem: string }>()
   useEffect(() => {
     if (!enabled) return
     let active = true
     let request = 0
+    const fail = (current: number, problem: string): void => {
+      if (active && current === request) {
+        setLoaded((previous) => ({ gameId, listing: previous?.gameId === gameId ? previous.listing : EMPTY, problem }))
+      }
+    }
     const refresh = async () => {
       const current = ++request
       try {
         const result = await window.wb.listPaths(gameId)
-        if (active && current === request) {
-          if (result.ok) setListing(result.value)
-          setProblem(result.ok ? '' : result.message)
-        }
-      } catch (error) { if (active && current === request) setProblem(errorText(error)) }
+        if (!result.ok) return fail(current, result.message)
+        if (active && current === request) setLoaded({ gameId, listing: result.value, problem: '' })
+      } catch (error) { fail(current, errorText(error)) }
     }
     void refresh()
     const off = window.wb.onChanged((event) => {
@@ -68,7 +70,8 @@ export function usePathListing(gameId: string, enabled = true) {
     })
     return () => { active = false; off() }
   }, [enabled, gameId])
-  return { listing, problem }
+  const current = loaded?.gameId === gameId ? loaded : undefined
+  return { listing: current?.listing ?? EMPTY, problem: current?.problem ?? '', reading: !current }
 }
 
 /** Frame 1 of the basic pose, with height measured from nontransparent pixels. */

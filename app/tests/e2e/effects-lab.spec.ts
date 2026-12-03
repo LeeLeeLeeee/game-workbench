@@ -290,9 +290,27 @@ test('A/B are both editable, keep the paused moment, and an experiment saves and
   // Leaving the mode keeps the saved list and current values (stored in this app only).
   // 2026-11-15: 자유 실험 opens from the 스킬·이펙트 list; leaving to the list and back keeps them.
   await lab.getByRole('button', { name: '스킬·이펙트', exact: true }).first().click()
+  await page.evaluate(() => {
+    const key = 'wb-effects-lab:sprite-lab'
+    const state = JSON.parse(localStorage.getItem(key)!) as { saved: { name: string; attacker: { motion: string } }[] }
+    const saved = state.saved.find((item) => item.name === '묵직한 물기')!
+    saved.attacker.motion = 'removed_motion'
+    localStorage.setItem(key, JSON.stringify(state))
+  })
   await page.getByRole('button', { name: '자유 실험', exact: true }).click()
+  await tab(lab, '장면')
+  const motion = lab.getByLabel('공격자 동작', { exact: true })
+  await expect(motion).toHaveValue('attack')
+  const actor = lab.getByRole('group', { name: /^공격자/ })
+  const height = () => actor.evaluate((element) => element.getBoundingClientRect().height)
+  const beforeLoad = await height()
   await tab(lab, '저장')
   await expect(lab.getByRole('button', { name: '묵직한 물기 불러오기' })).toBeVisible()
+  await lab.getByRole('button', { name: '묵직한 물기 불러오기' }).click()
+  await tab(lab, '장면')
+  await expect(motion).toHaveValue('removed_motion')
+  await expect(actor.getByText('지금은 attack로 재생합니다', { exact: true })).toBeVisible()
+  expect(await height()).toBe(beforeLoad)
   await tab(lab, '연출 값')
   for (const [file, hash] of hashes) expect(sha(file)).toBe(hash)
 })
