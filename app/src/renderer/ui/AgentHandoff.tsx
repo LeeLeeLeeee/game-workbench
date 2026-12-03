@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AGENT_LABELS, deniedText, startFailed, type AgentCommands, type AgentId, type AgentRunLog, type AgentRunView, type AgentTarget } from '../../shared/agents'
+import { AGENT_LABELS, deniedText, plainText, startFailed, type AgentCommands, type AgentId, type AgentRunLog, type AgentRunView, type AgentTarget } from '../../shared/agents'
 import { errorText } from '../input'
 import { TeamHandoff } from './TeamHandoff'
 import { AgentPicker, Destination, useDestination } from './AgentDestination'
@@ -47,7 +47,7 @@ function Ended({ run, progressed, onOpenSettings }: { run: AgentRunView; progres
       {denial && <p className="handoff-activity">{denial}. {run.denied.join(' · ')}</p>}
       {run.warning && (progressed || reason !== run.warning) && <p className="handoff-activity">도구 오류 · {run.warning}</p>}
       {run.reason && run.reason !== run.warning && (progressed || reason !== run.reason) && <p className="handoff-activity">{run.reason}</p>}
-      {report && <p className="handoff-activity handoff-report">{report}</p>}
+      {report && <p className="handoff-activity handoff-report">{plainText(report)}</p>}
     </details>
   </div>
 }

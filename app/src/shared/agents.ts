@@ -13,6 +13,16 @@ export type AgentId = typeof AGENT_IDS[number]
 export type AgentCommands = Record<AgentId, string>
 export const AGENT_LABELS: Record<AgentId, string> = { claude: 'Claude Code', codex: 'Codex', agy: 'agy' }
 
+/** Agent prose without Markdown marks (**굵게**, > 인용, # 제목, `코드`, [글](주소)): the app shows plain text. */
+export function plainText(value: string): string {
+  return value
+    .replace(/^[ \t]*(?:>[ \t]?)+/gm, '')
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, '')
+    .replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replaceAll('**', '')
+}
+
 /** One thing an agent works on. At most one run per target at a time; different targets run side by side. */
 export type AgentTarget =
   | { kind: 'make'; gameId: string; char: string }

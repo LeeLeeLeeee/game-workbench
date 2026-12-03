@@ -1,5 +1,7 @@
 // Turns Claude Code, Codex and agy JSON streams into short Korean activity lines.
 
+import { plainText } from '../../shared/agents'
+
 export interface LineEvent {
   /** One readable line for the screen. */
   activity?: string
@@ -28,16 +30,6 @@ const text = (v: unknown): string => (typeof v === 'string' ? v : '')
 export function oneLine(value: string, max = 160): string {
   const flat = value.replace(/\s+/g, ' ').trim()
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
-}
-
-/** Agent prose without Markdown marks (**굵게**, > 인용, # 제목, `코드`, [글](주소)): the app shows plain text. */
-export function plainText(value: string): string {
-  return value
-    .replace(/^[ \t]*(?:>[ \t]?)+/gm, '')
-    .replace(/^[ \t]*#{1,6}[ \t]+/gm, '')
-    .replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1')
-    .replace(/`([^`\n]+)`/g, '$1')
-    .replaceAll('**', '')
 }
 
 /** Long absolute paths keep their last three parts: `…/goblin/04-touch/base.png`. */

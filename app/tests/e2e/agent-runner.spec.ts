@@ -131,7 +131,7 @@ test('제작: 실행 starts the default agent, follows status.json while it work
     { wait: go },
     { out: { type: 'assistant', message: { content: [{ type: 'text', text: '디자인 견본을 만들었습니다.' }] } } },
     { write: [statusFile, status({ state: 'needs_review', endedAt: new Date().toISOString(), candidates: ['01-design/design-v1.png'] })] },
-    { out: { type: 'result', subtype: 'success', is_error: false, result: '확인 지점에서 멈췄습니다.', permission_denials: [] } }
+    { out: { type: 'result', subtype: 'success', is_error: false, result: '확인 지점에서 **멈췄습니다**. `status.py` 확인을 마쳤습니다.', permission_denials: [] } }
   ])
   await openCard(`make:${CHAR}`)
   await expect(nextTask().locator('.screen-head-status')).toContainText('실행 기다림 · 실행을 눌러 다음 단계를 시작하세요')
@@ -199,10 +199,11 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   const result = handoff().locator('.handoff-result')
   await expect(result.getByText('끝남', { exact: true })).toBeVisible()
   await expect(result.getByText('제작 결과가 준비됐습니다 · 확인하세요')).toBeVisible()
-  const report = result.getByText('확인 지점에서 멈췄습니다.', { exact: true })
+  const report = result.locator('.handoff-report')
   await expect(report).toBeHidden()
   await result.getByText('자세히', { exact: true }).click()
   await expect(report).toBeVisible()
+  await expect(report).toHaveText('확인 지점에서 멈췄습니다. status.py 확인을 마쳤습니다.')
   // The run is done and the next step is the person's: 실행 beside the agent's choice is outlined, so the screen has at
   // most one white button and it is in the 화면 머리 (remeasure 29, U2-9).
   await expect(handoff().getByRole('button', { name: '실행', exact: true })).toBeVisible()
