@@ -607,6 +607,19 @@ function reviewedSource(game: string, dir: string, s: AnimationSpec, allowEdited
   return { bytes, png, sha256, draftSha256, edited: result.asepriteSha256 !== draftSha256, result, durations: result.durations as number[], review: result.review }
 }
 
+/** The time a valid review result was sealed. Status updates and heartbeats are not seals. */
+export function animationSealedAt(game: string, asset: string, id: string): string | null {
+  try {
+    const dir = directory(game, asset, id)
+    const file = assetFile(game, join(dir, 'result.json'))
+    if (!file) return null
+    reviewedSource(game, dir, ownedSpec(dir, asset, id))
+    return statSync(file).mtime.toISOString()
+  } catch {
+    return null
+  }
+}
+
 function output(game: string, dir: string, s: AnimationSpec) {
   const { bytes, png, sha256, result, durations, review, edited } = reviewedSource(game, dir, s, true)
   const extraChecks: string[] = []

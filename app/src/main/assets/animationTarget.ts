@@ -4,9 +4,10 @@ import { join } from 'node:path'
 import type { AgentTarget } from '../../shared/agents'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter } from '../agents/targetRegistry'
+import { getGame } from '../config'
 import { makeDir } from '../maker/store'
 import { item, runReason, stopped, type QueuedOf, type RunOf } from '../todoItems'
-import { animationRunLaunch, animationTodoRows } from './animation'
+import { animationRunLaunch, animationSealedAt, animationTodoRows } from './animation'
 import { readAssetInfo } from './layout'
 import { registeredDirectory } from './transfer'
 
@@ -73,6 +74,14 @@ export function animationTodoItems(gameId: string, game: string, runOf: RunOf, q
 export const animationTarget: AgentTargetAdapter<'animation'> = {
   kind: 'animation',
   buildLaunch: (target, gamePath, repoDir) => animationRunLaunch(gamePath, target.asset, target.id, repoDir),
+  progress: (target) => {
+    try {
+      const at = animationSealedAt(getGame(target.gameId).path, target.asset, target.id)
+      return at === null ? undefined : { step: 'review', at }
+    } catch {
+      return undefined
+    }
+  },
   wantsAgent: () => true,
   // A decision on an animation makes a new request (a new target), so a run never continues after one.
   isStillAgentTurn: () => false,
