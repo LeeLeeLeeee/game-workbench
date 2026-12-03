@@ -47,7 +47,9 @@ describe('room doodle v1', () => {
       { x: 0.5, y: 0, key: rock.id }, { x: 0, y: 0, key: 'structure:door' },
       { x: 0, y: 0, key: 'words:  ' }, { x: 0, y: 0, key: rock.id, color: rock.color }
     ]) expect(isRoomDoodleRevision({ ...revision, cells: [...draft.cells, extra] }), JSON.stringify(extra)).toBe(false)
-    expect(isRoomDoodleRevision({ ...revision, view: 'quarter' })).toBe(false)
+    expect(isRoomDoodleRevision({ ...revision, view: 'quarter' })).toBe(true)
+    expect(isRoomDoodleRevision({ ...revision, view: 'quarter', tileSize: 15 })).toBe(false)
+    expect(isRoomDoodleRevision({ ...revision, view: 'unknown' })).toBe(false)
     expect(isRoomDoodleRevision({ ...revision, size: [129, 8] })).toBe(false)
     expect(isRoomDoodleRevision({ ...revision, terrains: [rock, rock] })).toBe(false)
   })
@@ -106,9 +108,11 @@ describe('room doodle materials and settings', () => {
     expect(draft.cells).toHaveLength(3)
   })
 
-  it('keeps the original for quarter view and attaches only if at least one cell can be sent', () => {
-    expect(reconcileRoomDoodle(draft, { ...settings, view: 'quarter', size: [8, 8] }, [])).toEqual({
-      draft, request: null, clipped: 0, missing: 0, quarter: true
+  it('keeps logical cell positions in quarter view and attaches only if at least one cell can be sent', () => {
+    expect(reconcileRoomDoodle(draft, { ...settings, view: 'quarter' }, [rock, water])).toMatchObject({
+      draft: { view: 'quarter', cells: draft.cells },
+      request: { view: 'quarter', cells: draft.cells },
+      clipped: 0, missing: 0, quarter: true
     })
     expect(reconcileRoomDoodle({ ...draft, cells: [draft.cells[0]] }, settings, []).request).toBeNull()
     expect(reconcileRoomDoodle({ ...draft, cells: [draft.cells[2]] }, settings, []).request?.cells).toEqual([draft.cells[2]])

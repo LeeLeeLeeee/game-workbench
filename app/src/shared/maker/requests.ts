@@ -10,7 +10,7 @@ import { partNames, type SideSkeleton } from './projection'
 import { exactPosePreset, matchingPosePreset, POSE_PRESETS, type BodyKind, type PosePreset } from './skeleton3d'
 import { characterView, type CharacterSpec, type ItemSpec, type MaterialSpec, type PropSpec, type TilesetSpec, type MapSpec, type WallSpec } from './spec'
 import { propCanvas } from './prop'
-import type { MapAssets } from './map'
+import type { MapAssets, MapSettings } from './map'
 import { WALL_ROLES, wallSlots } from './wall'
 import { tilesetSampleCanvas } from './tileset'
 import { requestSteps, STEPS, type StepDef, type StepId } from './steps'
@@ -699,11 +699,16 @@ function wallRequests(spec: WallSpec, steps: readonly StepDef[]): RequestSet {
   })) }
 }
 
-function roomDoodlePrompt(legend: RoomDoodleLegend): string[] {
+function roomDoodlePrompt(legend: RoomDoodleLegend, { size: [w, h], view }: MapSettings): string[] {
   const names = (entries: RoomDoodleLegend['paints']) => entries.map(({ color, name, meaning }) =>
     `${color} = ${name}${meaning ? ` (${meaning})` : ''}`).join('; ')
+  const ratio = (cells: number): string => `${cells}/${w + h} (${Number((100 * cells / (w + h)).toFixed(2))}%)`
+  const high = ratio(h), wide = ratio(w)
+  const boundary = view === 'quarter'
+    ? `In the tight rectangle around the 2:1 projected floor, the top tip is at ${high} of the width from the left, the right tip is at ${wide} of the height from the top, the bottom tip is at ${wide} of the width from the left, and the left tip is at ${high} of the height from the top. Keep walls and decorations from obscuring the boundary of the diamond floor. Place tall rear walls on back cells inside the diamond floor so the rear floor edges remain visible. Keep the whole floor opaque and the exterior transparent. Uniform scaling and transparent padding are allowed.`
+    : 'The entire image, edge to edge, is the map boundary.'
   return [
-    'LAYOUT REFERENCE: Image 1, layout-ref.png, shows the user’s plan. The entire image, edge to edge, is the map boundary. Keep the aspect ratio, camera, terrain regions and the positions of the annotated features.',
+    `LAYOUT REFERENCE: Image 1, layout-ref.png, shows the user’s plan. ${boundary} Keep the aspect ratio, camera, terrain regions and the positions of the annotated features.`,
     ...(legend.paints.length ? [`LAYOUT TERRAIN COLOURS: ${names(legend.paints)}.`] : []),
     `LAYOUT ANNOTATIONS: ${names(legend.structures)}; ${legend.blank} = unspecified, continue the surrounding terrain or follow the description. These colours only mark positions in the reference. Paint the result in the output PALETTE; do not reproduce the annotation colours, labels or grid lines.`
   ]
@@ -725,7 +730,7 @@ export function mapDesignPrompt(spec: MapSpec, camera: CameraView, assets?: MapA
   return [
     `Create ONE overview concept of a complete map on a ${s.size[0]}x${s.size[1]} tile grid. Each logical cell is one terrain area, not one sprite pixel. Show readable paths, clear terrain regions and the requested props at their intended locations. No labels, text, grid lines, UI or border.`,
     `VIEW: ${s.view ?? camera}; ${s.view === 'quarter' ? 'exact 2:1 isometric diamond grid, fully opaque diamond field with transparent exterior' : 'the complete rectangular tile field filling an entirely opaque canvas'}. Preserve grid geometry and the complete map bounds. One tile is ${s.tileSize}px wide in the eventual draft.`,
-    ...(legend ? roomDoodlePrompt(legend) : []),
+    ...(legend ? roomDoodlePrompt(legend, s) : []),
     subjectLine(spec), ...(style === null ? [] : [style]), ...styleRefLine(spec),
     `TERRAINS: ${tilesets.join('; ') || 'Choose clear terrain regions matching the description; no finished tilesets are selected.'}`,
     ...(!terrains.size ? [] : [`TERRAIN COLOURS: ${[...terrains.values()].map((t) => `${t.name}: ${t.color}`).join('; ')}. Use these representative colours for their terrain regions. The attached terrain strip shows one pure tile per terrain in this order.`]),
@@ -745,7 +750,7 @@ function mapRequests(spec: MapSpec, steps: readonly StepDef[], camera: CameraVie
   ] : []
   const tasks: Partial<Record<StepId, string[]>> = {
     '01-design': ['게임 시점과 타일 격자에 맞춘 맵 전체 컨셉 후보 2장을 만듭니다. 고른 타일셋이 있으면 terrain-ref.png의 순수 재질 타일 띠를 붙이고, 재질과 프롭은 아래 설명으로 사용합니다. 뼈대는 없습니다. 내장 image_gen에 프롬프트 전체를 보내고 PNG와 같은 이름의 .prompt.txt·.json을 RUNBOOK 형식으로 남깁니다. candidates에 적고 needs_review로 멈춥니다.', ...styleRefTask(spec), ...layout, '', '## 프롬프트', '', '```text', mapDesignPrompt(spec, camera, assets, roomDoodle?.legend), '```'],
-    '02-pixel': [`명령: \`python3 tools/make/pixel.py <에셋 폴더>\`. 선택한 컨셉을 ${spec.map.size.join('×')} 색상표로 줄입니다. 타일 한 칸이 픽셀 하나이며 팔레트에 맞춥니다. 쿼터뷰는 투명 여백·단색 배경을 제외한 마름모 테두리로 격자를 찾습니다. 자동 판독이 안 되면 컨셉 픽셀 기준 마름모 경계 상자를 \`--box X Y W H\`로 지정합니다. 스프라이트가 아니므로 03-clean·04-touch와 외곽선·부스러기 정리를 건너뜁니다. 색상표에서 가까운 재질을 골라 지형 칸을 함께 저장합니다. 타일셋이 없으면 팔레트 색을 지형으로 씁니다. needs_review로 멈추고 앱에서 사용자가 지형 칸을 확인하고 확정할 때까지 기다립니다.`],
+    '02-pixel': [`명령: \`python3 tools/make/pixel.py <에셋 폴더>\`. 선택한 컨셉을 ${spec.map.size.join('×')} 색상표로 줄입니다. 타일 한 칸이 픽셀 하나이며 팔레트에 맞춥니다. 쿼터뷰는 후보의 해시가 같으면 01 검사에서 찾은 마름모 상자를 다시 씁니다. 다시 찾을 때는 전체 테두리부터 보고, 뒤쪽이 가려졌으면 앞쪽 세 꼭짓점으로 맞춥니다. 자동 판독이 안 되면 컨셉 픽셀 기준 마름모 경계 상자를 \`--box X Y W H\`로 지정합니다. 스프라이트가 아니므로 03-clean·04-touch와 외곽선·부스러기 정리를 건너뜁니다. 색상표에서 가까운 재질을 골라 지형 칸을 함께 저장합니다. 타일셋이 없으면 팔레트 색을 지형으로 씁니다. needs_review로 멈추고 앱에서 사용자가 지형 칸을 확인하고 확정할 때까지 기다립니다.`],
     '05-map': ['명령: `python3 tools/make/map.py <에셋 폴더>`. 02에서 확정한 지형 칸을 바탕으로 쓰고 배치에서 고친 칸을 그 위에 적용합니다.',
       ...placement,
       ...((spec.map.wallSets?.length ?? 0) ? [`고른 벽 세트는 ${spec.map.wallSets?.join(', ')}입니다. 벽을 배치할 때 이 목록의 벽 세트를 사용합니다.`] : []),

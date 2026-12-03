@@ -267,7 +267,7 @@ def test_colour_map_has_exactly_one_opaque_palette_pixel_per_tile(view):
     for y in range(8):
         for x in range(8):
             image.alpha_composite(Image.fromarray(tile), position(s, x, y))
-    result = colour_map(np.array(image), s, [t["color"] for t in TERRAINS])
+    result, _ = colour_map(np.array(image), s, [t["color"] for t in TERRAINS])
     assert result.size == (8, 8) and result.getextrema()[3] == (255, 255)
     assert result.getpixel((0, 0)) == (32, 80, 32, 255)
 
@@ -491,7 +491,7 @@ def test_rectangular_quarter_colour_map_keeps_each_logical_cell():
             color = next(t["color"] for t in TERRAINS if t["id"] == id)
             tile[tile_mask(s)] = (*tuple(int(color[i:i + 2], 16) for i in (1, 3, 5)), 255)
             image.alpha_composite(Image.fromarray(tile), position(s, x, y))
-    result = colour_map(np.array(image), s, [t["color"] for t in TERRAINS])
+    result, _ = colour_map(np.array(image), s, [t["color"] for t in TERRAINS])
     assert result.size == (8, 10) and classify(result, TERRAINS) == expected
 
 
@@ -793,20 +793,20 @@ def quarter_concept(size=(1024, 1024), background=None, pole=0, blur=0):
 @pytest.mark.parametrize("background", [None, "#dddddd", "#181818"])
 def test_quarter_rim_ignores_transparent_or_flat_opaque_padding(size, background):
     image, s, expected, _ = quarter_concept(size, background)
-    result = colour_map(np.array(image), s, [t["color"] for t in TERRAINS])
+    result, _ = colour_map(np.array(image), s, [t["color"] for t in TERRAINS])
     assert classify(result, TERRAINS) == expected
 
 
 @pytest.mark.parametrize("pole", [8, 24, 60])
 def test_quarter_rim_ignores_a_pole_above_the_top_vertex(pole):
     image, s, expected, _ = quarter_concept(pole=pole)
-    result = colour_map(np.array(image), s, [t["color"] for t in TERRAINS])
+    result, _ = colour_map(np.array(image), s, [t["color"] for t in TERRAINS])
     assert classify(result, TERRAINS) == expected
 
 
 def test_quarter_rim_survives_three_pixel_gaussian_blur():
     image, s, expected, _ = quarter_concept(blur=3)
-    assert classify(colour_map(np.array(image), s, [t["color"] for t in TERRAINS]), TERRAINS) == expected
+    assert classify(colour_map(np.array(image), s, [t["color"] for t in TERRAINS])[0], TERRAINS) == expected
 
 
 def test_quarter_box_override_and_actionable_failure_causes():
@@ -817,7 +817,7 @@ def test_quarter_box_override_and_actionable_failure_causes():
     colors = [t["color"] for t in TERRAINS]
     with pytest.raises(ValueError, match="불투명 배경.*--box"):
         colour_map(np.array(background), s, colors)
-    assert classify(colour_map(np.array(background), s, colors, box), TERRAINS) == expected
+    assert classify(colour_map(np.array(background), s, colors, box)[0], TERRAINS) == expected
     with pytest.raises(ValueError, match="2:1.*--box"):
         colour_map(np.array(image.resize((1024, 1536))), s, colors)
     ImageDraw.Draw(image).rectangle((450, 450, 575, 575), fill=(0, 0, 0, 0))
@@ -834,6 +834,100 @@ def test_pixel_accepts_a_manual_quarter_box(map_dir):
     status.finish(map_dir, "01-design", "done", [{"file": "01-design/picked.png", "label": "컨셉"}])
     assert pixel.run(map_dir, box=box) == 0
     assert classify(Image.open(map_dir / "02-pixel/pixel.png"), TERRAINS) == expected
+
+
+@pytest.mark.parametrize("fixture,method,box", [
+    ("wall-1-mask.png", "front", [4, 3.5, 1767, 883.5]),
+    ("wall-2-mask.png", "front", [0, 0, 1774, 887]),
+    ("control.png", "rim", [1, .5, 638, 319]),
+])
+def test_wave18_quarter_boundary_preview_and_conversion(map_dir, fixture, method, box):
+    fixtures = Path(__file__).parent / "fixtures/w18-b0"
+    settings(map_dir, {**SETTINGS, "view": "quarter", "size": [24, 16]})
+    candidate = "01-design/picked.png"
+    path = map_dir / candidate
+    path.parent.mkdir()
+    with Image.open(fixtures / fixture) as original:
+        if method == "front":
+            image = Image.new("RGBA", original.size, "#205020")
+            image.putalpha(original.convert("L"))
+        else:
+            image = original
+        image.save(path)
+    if method == "rim":
+        spec = read(map_dir / "spec.json")
+        with Image.open(fixtures / "control-auto-pixel.png") as original:
+            baseline = original.resize((24, 16), Image.Resampling.NEAREST)
+        # The palette used for the B0 conversion, before adding the front-edge fallback.
+        spec["criteria"]["palette"]["colors"] = [
+            "#0d0f1a", "#1c2233", "#2e3a55", "#46597d", "#7b8fb3", "#f2e8cf", "#d9c79e", "#b39a6b",
+            "#7d6544", "#5a3b24", "#8a5a34", "#b98252", "#e0b27a", "#3b2a1e", "#a8323a", "#d65a4f",
+            "#f0c75e", "#fff4d6", "#3e6b5a", "#6fa38a", "#5b3f6e", "#2a1d2e", "#c7d2e8", "#ffffff",
+            "#7c5132", "#191e2f",
+        ]
+        status.write_json_atomic(map_dir / "spec.json", spec)
+        settings(map_dir, spec["map"])
+    status.prepare(map_dir)
+    assert pixel.preview(map_dir, candidate) == 0
+    report = read(path.with_suffix(".preview.json"))
+    assert report["ok"] and report["fits"], report
+    assert report["mapBoundary"] == {
+        "box": box, "method": method, "size": [24, 16],
+        "source": {"file": candidate, "sha256": status.sha256(path)},
+    }
+    status.finish(map_dir, "01-design", "done", [{"file": candidate, "label": "컨셉"}])
+    assert pixel.run(map_dir) == 0
+    result = Image.open(map_dir / "02-pixel/pixel.png").convert("RGBA")
+    assert result.size == (24, 16)
+    if method == "rim":
+        assert result.tobytes() == baseline.tobytes()
+
+
+@pytest.mark.parametrize("case", ["matching", "new-content", "wrong-size", "broken-json", "old-report", "invalid-box", "override"])
+def test_quarter_conversion_uses_only_a_matching_preview_box(map_dir, monkeypatch, case):
+    import map_geometry
+
+    settings(map_dir, {**SETTINGS, "view": "quarter"})
+    status.prepare(map_dir)
+    candidate = "01-design/picked.png"
+    path = map_dir / candidate
+    path.parent.mkdir()
+    image, _, _, manual = quarter_concept()
+    image.save(path)
+    assert pixel.preview(map_dir, candidate, box=manual) == 0
+    report_path = path.with_suffix(".preview.json")
+    report = read(report_path)
+    assert report["mapBoundary"]["method"] == "manual"
+    if case == "new-content":
+        image.putpixel((0, 0), (1, 1, 1, 1))
+        image.save(path)
+    elif case == "wrong-size":
+        report["mapBoundary"]["size"] = [16, 8]
+        status.write_json_atomic(report_path, report)
+    elif case == "broken-json":
+        report_path.write_text("{")
+    elif case == "old-report":
+        status.write_json_atomic(report_path, {**report, "version": 0})
+    elif case == "invalid-box":
+        report["mapBoundary"]["box"][2] = 0
+        status.write_json_atomic(report_path, report)
+    calls = []
+    colour_map = map_geometry.colour_map
+
+    def sample(source, settings, colors, box=None):
+        calls.append(box)
+        return colour_map(source, settings, colors, box)
+
+    monkeypatch.setattr(map_geometry, "colour_map", sample)
+    status.finish(map_dir, "01-design", "done", [{"file": candidate, "label": "컨셉"}])
+    override = [manual[0], manual[1] + 1, *manual[2:]]
+    assert pixel.run(map_dir, box=override if case == "override" else None) == 0
+    if case == "override":
+        assert calls == [override]
+    elif case == "matching":
+        assert calls == [manual]
+    else:
+        assert calls[-1] is None
 
 
 @pytest.mark.parametrize("view", ["side", "top-down", "quarter"])
