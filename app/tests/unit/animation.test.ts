@@ -15,6 +15,7 @@ import { writeSettings } from '../../src/main/workbench'
 import type { AnimationPathEdit, AnimationRequest } from '../../src/shared/animation'
 import type { PoseEditorDraft } from '../../src/shared/animationPose'
 import type { AgentRunView } from '../../src/shared/agents'
+import type { MotionHand } from '../../src/shared/weapon'
 
 let game = ''
 const asset = 'hero'
@@ -38,10 +39,10 @@ function result(job = make()) {
   seal(dir)
   return { ...job, dir }
 }
-function seal(dir: string) {
+function seal(dir: string, handSha256?: string) {
   writeFileSync(join(dir, 'result.json'), JSON.stringify({ version: 1, requestSha256: sha(readFileSync(join(dir, 'request.json'))),
     pngSha256: sha(readFileSync(join(dir, 'sheet.png'))), asepriteSha256: sha(readFileSync(join(dir, 'draft.aseprite'))),
-    durations: [80, 160], review: '두 프레임에서 얼굴과 손, 접지 및 회수 동작을 실제로 확인했습니다.' }))
+    durations: [80, 160], handSha256, review: '두 프레임에서 얼굴과 손, 접지 및 회수 동작을 실제로 확인했습니다.' }))
   writeFileSync(join(dir, 'status.json'), JSON.stringify({ version: 1, state: 'review' }))
 }
 beforeEach(() => {
@@ -71,6 +72,47 @@ it('snapshots the exact reference and exposes both agent commands without starti
   expect(j.commands.claude).toContain(' && claude ')
   expect(j.commands.prompt).toContain('tools/animate/RUNBOOK.md')
   expect(existsSync(join(game, j.dir, 'draft.aseprite'))).toBe(false)
+  expect(j.spec).not.toHaveProperty('hand')
+})
+
+function swapWeapon() {
+  const file = join(registered(), 'asset.json')
+  const raw = JSON.parse(readFileSync(file, 'utf8'))
+  const at: MotionHand = { version: 1, source: 'rig', frames: [{ at: [1, 2], pose: 'held', layer: 'front' }] }
+  raw.motions['기준그림'] = { ...raw.motions.base, hand: at }
+  writeFileSync(file, JSON.stringify({ ...raw, swapWeapon: true }))
+  writeFileSync(join(registered(), '기준그림.png'), readFileSync(join(registered(), 'base.png')))
+  return at
+}
+
+it('enables hand tracking for a new weapon user and snapshots the registered base', () => {
+  const at = swapWeapon()
+  const job = make()
+  expect(job.spec.hand).toBe(true)
+  expect(job.commands.prompt).toContain('hand-check.png')
+  expect(JSON.parse(readFileSync(join(game, job.dir, 'hand-reference.json'), 'utf8'))).toEqual(at)
+  expect(readFileSync(join(game, job.dir, 'hand-reference.png'))).toEqual(readFileSync(join(registered(), '기준그림.png')))
+})
+
+it('carries the no-weapon choice through a retry', () => {
+  swapWeapon()
+  const made = createAnimation(game, asset, { ...base, hand: false })
+  if (!made.ok) throw new Error(made.message)
+  const retry = retryAnimation(game, asset, made.id, '동작을 다시 그려 주세요.')
+  if (!retry.ok) throw new Error(retry.message)
+  expect(jobs().find((job) => job.spec.id === retry.id)?.spec.hand).toBe(false)
+})
+
+it.each(['reviewed', 'edited', 'missing'])('registers hand information only from the reviewed bytes (%s)', (state) => {
+  swapWeapon()
+  const job = result()
+  const hand: MotionHand = { version: 1, source: 'hold', frames: [{ at: [1, 2], pose: 'held', layer: 'front' }, null] }
+  const bytes = Buffer.from(JSON.stringify(hand))
+  if (state !== 'missing') writeFileSync(join(job.dir, 'hand.json'), state === 'edited' ? Buffer.concat([bytes, Buffer.from('\n')]) : bytes)
+  seal(job.dir, sha(bytes))
+  expect(publishAnimation(game, asset, job.spec.id, '/repo')).toEqual({ ok: true, id: job.spec.id })
+  const motion = readAssetLayout(registered()).motions.attack
+  expect(motion.hand).toEqual(state === 'reviewed' ? hand : undefined)
 })
 
 it('keeps empty attachment options equivalent to older requests', () => {
@@ -398,6 +440,7 @@ it('runs the agent on the request folder with the same instruction as the copied
   const launch = animationRunLaunch(game, asset, j.spec.id, '/repo')
   expect(launch).toEqual({
     cwd: '/repo',
+    gameDir: game,
     prompt: expect.stringContaining(JSON.stringify(join(dir, 'request.md'))),
     dirs: [dir, join(game, 'art/make/.aseprite-bridge')],
     edit: [dir],

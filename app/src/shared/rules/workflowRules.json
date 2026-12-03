@@ -10,6 +10,7 @@
     "map": ["01-design", "02-pixel", "05-map"]
   },
   "pictureSteps": ["01-design", "02-pixel", "03-clean", "04-touch"],
+  "weaponItemSteps": ["01-design", "02-pixel", "03-clean", "04-touch", "05-item", "06-poses"],
   "roomSteps": ["05-map"],
   "cameraKinds": ["character", "item", "prop", "material", "tileset", "wall", "map"],
   "retiredSteps": ["05-split"],
@@ -55,7 +56,18 @@
       "local": true,
       "carry": "grip.json",
       "fix": "grip",
-      "pictureChecks": "picture"
+      "reset": ["06-poses"],
+      "pictureChecks": "picture",
+      "gateChecks": ["fits", "poseLength"]
+    },
+    "06-poses": {
+      "label": "무기 자세",
+      "local": true,
+      "carry": "grips.json",
+      "carryImages": ["poses-ref.png", "ref-held.png", "ref-raised.png", "ref-swing_a.png", "ref-swing_b.png"],
+      "fix": "poses",
+      "gateChecks": "all",
+      "gateMessage": "네 자세 검사를 통과한 뒤 확정하세요."
     },
     "05-prop": {
       "label": "마무리",

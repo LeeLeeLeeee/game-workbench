@@ -13,6 +13,7 @@ from pathlib import Path
 from .frame_import import guide, import_frames
 from .gait import gait
 from .hold import hold
+from .hand import hand_command
 from .request import elapsed, load, start, status
 from .review import look, review
 from .scope import patch_import
@@ -22,7 +23,7 @@ from .rig_ops import pose, rig_build, rig_outline, rig_plan, rig_where
 def main(description):
     parser = argparse.ArgumentParser(description=description)
     sub = parser.add_subparsers(dest="command", required=True)
-    for command in ("start", "heartbeat", "fail", "import", "patch-frames", "hold", "review", "guide", "pose", "gait", "rigplan", "rigbuild", "rigwhere", "rigoutline", "look"):
+    for command in ("start", "heartbeat", "fail", "import", "patch-frames", "hold", "hand", "review", "guide", "pose", "gait", "rigplan", "rigbuild", "rigwhere", "rigoutline", "look"):
         p = sub.add_parser(command)
         p.add_argument("folder", type=Path)
         if command in ("rigplan", "rigbuild"):
@@ -67,6 +68,8 @@ def main(description):
         if command == "hold":
             p.add_argument("plan", type=Path, help="hold.json (작업 폴더 기준)")
             p.add_argument("--restart", action="store_true", help="수정 요청에서 이어받은 draft를 draft-previous-N으로 두고 새로 만듦")
+        if command == "hand":
+            p.add_argument("--set", nargs=5, metavar=("FRAME", "X", "Y", "POSE", "LAYER"))
         if command == "guide":
             p.add_argument("--columns", type=int, required=True)
             p.add_argument("--cell", type=int, default=512)
@@ -99,6 +102,8 @@ def main(description):
             extra = patch_import(folder, spec, args.out)
         elif args.command == "hold":
             extra = hold(folder, spec, args.plan, args.restart)
+        elif args.command == "hand":
+            extra = hand_command(folder, spec, args.set)
         elif args.command == "guide":
             extra = guide(folder, spec, args.columns, args.cell, args.poses)
         elif args.command == "pose":
@@ -128,7 +133,7 @@ def main(description):
         # A guide, a pose, a hold plan or a replacement frame that fails leaves the job as it was: the agent tries again.
         if folder and isinstance(error, aseprite_io.AsepriteError):
             status(folder, "failed", str(error), cause="tool")
-        elif folder and args.command not in ("guide", "pose", "hold", "patch-frames", "gait", "rigplan", "rigbuild", "rigwhere", "rigoutline", "look") and not getattr(args, "only", None):
+        elif folder and args.command not in ("guide", "pose", "hold", "hand", "patch-frames", "gait", "rigplan", "rigbuild", "rigwhere", "rigoutline", "look") and not getattr(args, "only", None):
             status(folder, "failed", str(error))
         print(json.dumps({"ok": False, "error": str(error)}, ensure_ascii=False))
         raise SystemExit(1)

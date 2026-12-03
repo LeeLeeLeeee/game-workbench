@@ -1,3 +1,4 @@
+import { WeaponCharacterSelect } from '../maker/ItemSetup'
 import { useId, useState, type ReactNode } from 'react'
 import type { CharacterSizeReference } from '../../../shared/contracts/maker'
 import type { ItemSettings } from '../../../shared/maker/files'
@@ -117,15 +118,16 @@ function CharacterSizeComparison({ side, tileSize, characters }: { side: SideSke
   </figure>
 }
 
-function itemForm({ settings, update, id }: FormProps) {
+function itemForm({ settings, update, id, registeredCharacters }: FormProps) {
   const item = settings.item
   return <section aria-label="아이템 크기" className="na-row">
     <div className="na-field" role="radiogroup" aria-label="아이콘 크기"><span className="na-label">아이콘 크기</span>
       <div className="na-options">{ITEM_SIZES.map((size) => <label key={size}><input type="radio" name={`${id}-size`} checked={item.size === size} onChange={() => update('item', { ...item, size })} />{size}px</label>)}</div>
     </div>
     <div className="na-field" role="radiogroup" aria-label="손에 드는 물건"><span className="na-label">손에 드는 물건</span>
-      <div className="na-options">{[true, false].map((held) => <label key={String(held)}><input type="radio" name={`${id}-held`} checked={item.held === held} onChange={() => update('item', { ...item, held })} />{held ? '예' : '아니요'}</label>)}</div>
+      <div className="na-options">{[true, false].map((held) => <label key={String(held)}><input type="radio" name={`${id}-held`} checked={item.held === held} onChange={() => update('item', { ...item, held, madeFor: held ? item.madeFor : undefined })} />{held ? '예' : '아니요'}</label>)}</div>
     </div>
+    <WeaponCharacterSelect item={item} characters={registeredCharacters ?? []} onChange={(next) => update('item', next)} />
   </section>
 }
 

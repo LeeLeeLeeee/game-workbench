@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PixelPos, SpriteSheet } from '../../shared/types'
+import type { HandFrame, WeaponPoint, WeaponPoseCell } from '../../shared/weapon'
 
 const NONE: PixelPos[] = []
 
@@ -78,6 +79,13 @@ function strokeOutlines(ctx: CanvasRenderingContext2D, pixels: PixelPos[], pad: 
   }
 }
 
+export interface HeldFrame {
+  bitmap: ImageBitmap
+  size: number
+  cell: WeaponPoseCell
+  hand: HandFrame
+}
+
 interface FrameCanvasProps {
   /** The sheet, or one computed frame (then `frame` is 0). */
   bitmap: CanvasImageSource | null
@@ -94,10 +102,13 @@ interface FrameCanvasProps {
   label?: string
   /** Generated source cell, fitted uniformly into the frame canvas; never fit its opaque bounds. */
   sourceRect?: { x: number; y: number; width: number; height: number }
+  held?: HeldFrame
+  handPoint?: WeaponPoint
+  onPick?: (point: WeaponPoint) => void
 }
 
 /** One sprite frame on a canvas, crisp at any devicePixelRatio. */
-export function FrameCanvas({ bitmap, sheet, frame, scale, pad = 0, outline = NONE, label, sourceRect }: FrameCanvasProps) {
+export function FrameCanvas({ bitmap, sheet, frame, scale, pad = 0, outline = NONE, label, sourceRect, held, handPoint, onPick }: FrameCanvasProps) {
   const ref = useRef<HTMLCanvasElement>(null)
   const width = Math.round((sheet.frameWidth + pad * 2) * scale)
   const height = Math.round((sheet.frameHeight + pad * 2) * scale)
@@ -121,14 +132,44 @@ export function FrameCanvas({ bitmap, sheet, frame, scale, pad = 0, outline = NO
         (pad + (fw - w) / 2) * scale, (pad + (fh - h) / 2) * scale, w * scale, h * scale)
       return
     }
+    const drawHeld = () => {
+      if (!held) return
+      const { size, cell, hand } = held
+      const [x, y] = hand.at
+      ctx.drawImage(held.bitmap, cell.cell * size, 0, size, size,
+        (pad + x - cell.grip[0]) * scale, (pad + y - cell.grip[1]) * scale, size * scale, size * scale)
+    }
+    if (held?.hand.layer === 'back') drawHeld()
     ctx.drawImage(bitmap, frame * fw, 0, fw, fh, pad * scale, pad * scale, fw * scale, fh * scale)
+    if (held?.hand.layer === 'front') drawHeld()
     strokeOutlines(ctx, outline, pad, scale)
-  }, [bitmap, sheet, frame, scale, pad, outline, width, height, sourceRect])
+    if (handPoint) {
+      const x = (pad + handPoint[0] + 0.5) * scale
+      const y = (pad + handPoint[1] + 0.5) * scale
+      ctx.beginPath()
+      ctx.moveTo(x - 4, y)
+      ctx.lineTo(x + 4, y)
+      ctx.moveTo(x, y - 4)
+      ctx.lineTo(x, y + 4)
+      ctx.strokeStyle = '#191722'
+      ctx.lineWidth = 3
+      ctx.stroke()
+      ctx.strokeStyle = '#ff80ac'
+      ctx.lineWidth = 1
+      ctx.stroke()
+    }
+  }, [bitmap, sheet, frame, scale, pad, outline, width, height, sourceRect, held, handPoint])
 
   return (
     <canvas
       ref={ref}
-      style={{ display: 'block', flex: 'none', width, height }}
+      style={{ display: 'block', flex: 'none', width, height, cursor: onPick ? 'crosshair' : undefined }}
+      onClick={onPick && ((event) => {
+        const rect = event.currentTarget.getBoundingClientRect()
+        const x = Math.floor((event.clientX - rect.left) / scale) - pad
+        const y = Math.floor((event.clientY - rect.top) / scale) - pad
+        if (x >= 0 && x < sheet.frameWidth && y >= 0 && y < sheet.frameHeight) onPick([x, y])
+      })}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}

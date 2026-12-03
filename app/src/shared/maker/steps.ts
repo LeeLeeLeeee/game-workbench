@@ -3,9 +3,9 @@ import type { CharacterSpecFile, SpecFile } from './files'
 import rules from '../rules/workflowRules.json'
 import { kindOf, type ReadyAssetKind } from './kinds'
 
-export type StepId = '01-design' | '02-pixel' | '03-clean' | '04-touch' | '05-joints' | '06-parts' | '05-item' | '05-prop' | '05-material' | '05-tileset' | '05-wall' | '05-map'
+export type StepId = '01-design' | '02-pixel' | '03-clean' | '04-touch' | '05-joints' | '06-parts' | '05-item' | '06-poses' | '05-prop' | '05-material' | '05-tileset' | '05-wall' | '05-map'
 export type StepState = 'pending' | 'running' | 'needs_review' | 'done' | 'failed'
-export type FixType = 'joints' | 'cells' | 'grip' | 'prop' | 'material' | 'tileset' | 'map'
+export type FixType = 'joints' | 'cells' | 'grip' | 'poses' | 'prop' | 'material' | 'tileset' | 'map'
 /**
  * Why a step failed (status.json `cause`, written by the agent's tools): design = the picture cannot be converted (blank,
  * opaque background, no grid, bad ratio); size = it does not fit the canvas at the requested height; tool = a tool broke.
@@ -52,6 +52,7 @@ const FIX_TEXT: Record<FixType, { fixLabel: string | null; unsentMessage: string
   joints: { fixLabel: '이 위치로 다시 요청', unsentMessage: '바꾼 관절을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.' },
   cells: { fixLabel: null, unsentMessage: null },
   grip: { fixLabel: '이 잡는 점으로 다시 요청', unsentMessage: '옮긴 잡는 점을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.' },
+  poses: { fixLabel: '옮긴 잡는 점으로 다시 요청', unsentMessage: '옮긴 잡는 점을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.' },
   prop: { fixLabel: '이 위치와 영역으로 다시 요청', unsentMessage: '옮긴 위치와 영역을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.' },
   tileset: { fixLabel: '표시한 타일 다시 요청', unsentMessage: '표시한 타일을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.' },
   material: { fixLabel: '표시한 이음새 다시 요청', unsentMessage: '표시한 이음새를 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.' },
@@ -109,6 +110,10 @@ const STEP_DEFS: Readonly<Record<StepId, StepDef>> = {
     confirmMessage: '나눈 부위를 합친 그림이 기준 그림과 다릅니다. 부위를 다시 요청하세요.'
   },
   '05-item': { ...step('05-item', '아이템 저장', '마무리', false, '마무리를 다시 합니다.'), failureRedo: pictureRedo('05-item') },
+  '06-poses': {
+    ...step('06-poses', '무기 자세', '무기 자세', false, '확정한 아이콘을 보존하고 네 자세를 다시 만듭니다.'),
+    confirmMessage: rules.stepRules['06-poses'].gateMessage
+  },
   '05-prop': { ...step('05-prop', '프롭 저장', '마무리', false, '마무리를 다시 합니다.'), failureRedo: pictureRedo('05-prop') },
   '05-material': {
     ...step('05-material', '재질 저장', '마무리', false, '확정한 픽셀 그림을 보존하고 이음새와 변형을 다시 만듭니다.'),
@@ -159,6 +164,7 @@ export const STEPS = stepsFor('character')
 /** A character not requested as 부위로 움직일 캐릭터 (spec.parts false): it is finished once its pixel picture is confirmed. */
 export const PICTURE_STEPS: readonly StepDef[] = (rules.pictureSteps as readonly StepId[]).map((id) => STEP_DEFS[id])
 export const ITEM_STEPS = stepsFor('item')
+export const WEAPON_ITEM_STEPS = (rules.weaponItemSteps as readonly StepId[]).map((id) => STEP_DEFS[id])
 export const PROP_STEPS = stepsFor('prop')
 export const MATERIAL_STEPS = stepsFor('material')
 export const TILESET_STEPS = stepsFor('tileset')
@@ -167,7 +173,7 @@ export const MAP_STEPS = stepsFor('map')
 /** Rooms created in the editor begin directly at placement. */
 export const ROOM_STEPS: readonly StepDef[] = (rules.roomSteps as readonly StepId[]).map((id) => STEP_DEFS[id])
 export const KIND_STEPS: Readonly<Record<ReadyAssetKind, readonly StepDef[]>> = { character: STEPS, item: ITEM_STEPS, prop: PROP_STEPS, material: MATERIAL_STEPS, tileset: TILESET_STEPS, wall: WALL_STEPS, map: MAP_STEPS }
-export const SUPPORTED_STEP_ORDERS = [...Object.values(KIND_STEPS), PICTURE_STEPS, ROOM_STEPS]
+export const SUPPORTED_STEP_ORDERS = [...Object.values(KIND_STEPS), PICTURE_STEPS, WEAPON_ITEM_STEPS, ROOM_STEPS]
 
 /** The old one-step joints-and-parts request (05-split): its files are refused with OLD_REQUEST, never read as steps. */
 export const OLD_SPLIT_STEP = rules.retiredSteps[0]
@@ -181,6 +187,7 @@ export const QUARTER_PARTS_MESSAGE = '쿼터뷰 캐릭터는 그림까지만 만
 /** The steps a new request for this spec lists in its manifest. */
 export function requestSteps(spec: SpecFile): readonly StepDef[] {
   if ((spec.kind === undefined || spec.kind === 'character') && !wantsParts(spec)) return PICTURE_STEPS
+  if (spec.kind === 'item' && spec.item.madeFor !== undefined) return WEAPON_ITEM_STEPS
   return KIND_STEPS[kindOf(spec)]
 }
 

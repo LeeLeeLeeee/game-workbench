@@ -266,6 +266,31 @@ function motionRequest(game: string, motion: string) {
 }
 
 describe.skipIf(skipUnlessRegistrationGames('ember-miner'))('wick_hero character registration', () => {
+  it('writes the resting rig hand and preserves a hand marked in the game on re-registration', () => {
+    const f = wick()
+    f.migrate()
+    const specPath = join(f.production, 'spec.json')
+    const manifestPath = join(f.dest, 'asset.json')
+    const layout = () => JSON.parse(readFileSync(manifestPath, 'utf8'))
+    writeJson(specPath, { ...JSON.parse(readFileSync(specPath, 'utf8')), weapon: 'item' })
+    expect(f.preview()).toMatchObject({ state: 'update', files: expect.arrayContaining([expect.objectContaining({ path: 'asset.json' })]) })
+    expect(f.register(f.preview()?.approval)).toMatchObject({ ok: true })
+    expect(layout()).toMatchObject({ swapWeapon: true, motions: { '기준그림': {
+      hand: { version: 1, source: 'rig', frames: [{ at: [42, 44], pose: 'held', layer: 'front' }] },
+    } } })
+
+    const marked = { version: 1, source: 'marked', frames: [{ at: [40, 44], pose: 'held', layer: 'front' }] }
+    const manifest = layout()
+    manifest.motions['기준그림'].hand = marked
+    writeJson(manifestPath, manifest)
+    const rigPath = join(f.production, rigFile)
+    const rig = JSON.parse(readFileSync(rigPath, 'utf8'))
+    rig.ik.arm_near.end = [43, 44]
+    writeJson(rigPath, rig)
+    expect(f.register(f.preview()?.approval)).toMatchObject({ ok: true })
+    expect(layout().motions['기준그림'].hand).toEqual(marked)
+  })
+
   it('migrates in place, republishes changed parts, and preserves nested motion poses and effects', () => {
     const f = wick()
     mkdirSync(join(f.dest, 'references/run'), { recursive: true })

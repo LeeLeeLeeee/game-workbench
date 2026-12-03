@@ -17,6 +17,7 @@ import { getGame } from '../config'
 import { readSettings } from '../workbench'
 import { handle, type MainContext } from '../context'
 import { compareMakerMarkup, openMakerMarkup, redoMakerMarkup, saveMakerMarkup, TOUCH_SOURCE } from './makerMarkup'
+import { writeWeaponPoseReferences } from './weaponPoses'
 import { makeRunCommands } from './commands'
 import { createDefaultPalette, importPaletteFile, readPaletteFile } from './palette'
 import { roomReadOnlyReason } from './roomEditor'
@@ -318,7 +319,9 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
         }
       }
     }
-    const result = confirmGate(store(gameId), char, step, now(), reason)
+    const weapon = step === '05-item' && view?.spec.kind === 'item' && view.spec.item.madeFor ? view.spec.item : null
+    const prepare = weapon ? () => writeWeaponPoseReferences(getGame(gameId).path, char, weapon.size) : undefined
+    const result = confirmGate(store(gameId), char, step, now(), reason, prepare)
     if (!result.ok || !last) return thenAgent(gameId, char, result)
     // 확정하고 게임에 넣기: the last confirm also registers; if it could not even be recorded, the agent records it.
     const register = await finish(gameId, char)

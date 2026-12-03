@@ -613,7 +613,7 @@ function decide(store: MakeDecisionWriter, char: string, now: string, make: (job
   })
 }
 
-export function confirmGate(store: MakeDecisionWriter & MapMaterialSources, char: string, step: StepId, now: string, reason = ''): MakerActionResult {
+export function confirmGate(store: MakeDecisionWriter & MapMaterialSources, char: string, step: StepId, now: string, reason = '', prepare?: () => void): MakerActionResult {
   return decide(store, char, now, (job) => {
     if (step === '05-map') {
       const spec = store.readSpec(char)
@@ -622,7 +622,9 @@ export function confirmGate(store: MakeDecisionWriter & MapMaterialSources, char
         if (blockers.length) return refuse(blockers.map(({ message }) => ({ field: step, message })))
       }
     }
-    return Job.confirmGate(job, step, now, reason)
+    const next = Job.confirmGate(job, step, now, reason)
+    if (next.ok) prepare?.()
+    return next
   })
 }
 
@@ -729,9 +731,14 @@ const FIX_PROBLEMS: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => (store: Pi
     const current = currentSide(sideOf(spec), store.readDecisions(spec.char).decisions)
     const sk = 'joints' in edits && edits.bones !== undefined ? applyBoneOps(current, edits.bones) : current
     if (typeof sk === 'string') return sk
+    if (spec.weapon === 'item' && sk.bones.some((bone) => bone.group === 'weapon')) return '바꿔 끼우는 무기에는 무기 뼈를 붙이지 않습니다.'
     return fixProblem(edits, sk.canvas, jointKeys(sk), readRigParts(store.readJson(spec.char, '06-parts/rig.json')) ?? [])
   },
   item: (spec) => (_store, edits) => {
+    if ('poses' in edits) {
+      return spec.item.madeFor && Object.values(edits.poses).every((point) => point?.every((n) => n >= 0 && n < spec.item.size))
+        ? null : '잡는 점을 각 자세 그림 안에 놓아 주세요.'
+    }
     if (!spec.item.held || !('grip' in edits)) return '손에 드는 아이템만 잡는 점을 고칠 수 있습니다.'
     return edits.grip.every((n) => n >= 0 && n < spec.item.size) ? null : '잡는 점을 그림 안에 놓아 주세요.'
   },
@@ -877,7 +884,7 @@ function archivedPicture(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, 
   }
   const names = {
     '02-pixel': 'pixel.png', '03-clean': 'clean.png', '04-touch': 'base.png', '06-parts': 'recompose.png',
-    '05-item': `${char}.png`, '05-prop': `${char}.png`, '05-map': 'map-preview.png', '05-material': 'tiles.png', '05-tileset': 'tiles.png'
+    '06-poses': `${char}.poses.png`, '05-item': `${char}.png`, '05-prop': `${char}.png`, '05-map': 'map-preview.png', '05-material': 'tiles.png', '05-tileset': 'tiles.png'
   }
   return files.find((f) => f === `${dir}/${names[step]}`)
 }

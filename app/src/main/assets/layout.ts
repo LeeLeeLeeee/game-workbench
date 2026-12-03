@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { AssetManifest, FrameIntent, KeyPoseLayout, SheetLayout } from '../../shared/types'
 import { ASSET_KINDS, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
+import { isMotionHand } from '../../shared/weapon'
 import { readReactions } from './readReactions'
 import type { CharacterReactions } from '../../shared/contracts/assets'
 import type { FrameBox } from '../../shared/combat'
@@ -30,6 +31,7 @@ interface LayoutFile {
   issue: string | null
   reactions?: CharacterReactions
   reactionWarnings: string[]
+  swapWeapon?: true
 }
 
 function positiveInt(value: unknown): value is number {
@@ -92,6 +94,7 @@ export function parseMotionLayout(name: string, value: unknown) {
   const poses = keyPoses(value.keyPoses, value.frameCount)
   return { frameWidth: value.frameWidth, frameHeight: value.frameHeight, frameCount: value.frameCount,
     ...hurtboxes(value.hurtboxes, value.frameCount, `motions.${name}.hurtboxes`),
+    ...(isMotionHand(value.hand, value.frameCount, value.frameWidth, value.frameHeight) ? { hand: value.hand } : {}),
     ...(value.durations === undefined ? {} : { durations: value.durations as number[] }),
     ...(value.loop === undefined ? {} : { loop: value.loop }),
     ...(notes === undefined ? {} : { frameIntents: notes }),
@@ -107,7 +110,7 @@ export function readAssetLayout(dir: string, bytes?: Buffer | null): LayoutFile 
     if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.motions)) throw new Error('invalid manifest')
     const motions: AssetManifest['motions'] = Object.create(null)
     for (const [name, value] of Object.entries(raw.motions)) motions[name] = parseMotionLayout(name, value)
-    return { motions, issue: null, ...readReactions(raw.reactions, motions) }
+    return { motions, issue: null, ...readReactions(raw.reactions, motions), ...(raw.swapWeapon === true ? { swapWeapon: true } : {}) }
   } catch {
     return { motions: {}, reactionWarnings: [], issue: '프레임 정보를 읽을 수 없어 PNG 전체를 한 장으로 표시합니다. asset.json의 크기·프레임 수·시간·반복 여부를 확인해 주세요.' }
   }

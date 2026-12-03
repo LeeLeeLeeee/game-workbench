@@ -1,0 +1,125 @@
+extends Node
+
+const Assets = preload("res://addons/workbench_play/assets.gd")
+
+## Game animation name -> asset.json motion name. Sprite2D uses "기준그림" as its key.
+var motions: Dictionary = {}
+var _target: Node2D
+var _weapon: Sprite2D
+var _character: Dictionary
+var _poses: Dictionary
+var _size := 0
+var _warned_items: Dictionary = {}
+
+func setup(sprite: Node2D, character_path: String, item_path: String) -> void:
+	if is_instance_valid(_weapon):
+		_weapon.free()
+	_target = sprite
+	if not (sprite is Sprite2D or sprite is AnimatedSprite2D):
+		return
+	_character = Assets.read(character_path) if FileAccess.file_exists(character_path) else {}
+	_weapon = Sprite2D.new()
+	_weapon.centered = false
+	_weapon.region_enabled = true
+	_weapon.region_filter_clip_enabled = true
+	_weapon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_weapon.hide()
+	sprite.add_child(_weapon)
+	set_item(item_path)
+
+func set_item(path: String) -> void:
+	if not is_instance_valid(_weapon):
+		return
+	_weapon.hide()
+	_weapon.texture = null
+	_poses = {}
+	if path.is_empty():
+		return
+	var item := Assets.read(path) if FileAccess.file_exists(path) else {}
+	var pose_set: Variant = item.get("poseSet")
+	if not pose_set is Dictionary:
+		if not _warned_items.has(path):
+			_warned_items[path] = true
+			push_warning("무기 자세가 없습니다: " + path)
+		return
+	var sheet: Variant = pose_set.get("sheet")
+	var size: Variant = item.get("size")
+	var poses: Variant = pose_set.get("poses")
+	if pose_set.get("version") != 1 or not poses is Dictionary or not _integer(size) or size <= 0:
+		return
+	if not sheet is String or sheet.get_file() != sheet or not sheet.to_lower().ends_with(".poses.png"):
+		return
+	var texture_path := path.get_base_dir().path_join(sheet)
+	var texture := load(texture_path) as Texture2D if ResourceLoader.exists(texture_path) else null
+	if texture == null or texture.get_width() != 4 * int(size) or texture.get_height() != int(size):
+		return
+	_weapon.texture = texture
+	_size = int(size)
+	_poses = poses
+	_process(0.0)
+
+func _process(_delta: float) -> void:
+	if not is_instance_valid(_weapon) or _weapon.texture == null:
+		return
+	_weapon.hide()
+	if _target is Sprite2D:
+		if _target.texture != null:
+			_place("기준그림", _target.frame, _target.get_rect(), _target.flip_h, _target.flip_v)
+	elif _target is AnimatedSprite2D:
+		var sprite := _target as AnimatedSprite2D
+		if sprite.sprite_frames == null or not sprite.sprite_frames.has_animation(sprite.animation):
+			return
+		var texture := sprite.sprite_frames.get_frame_texture(sprite.animation, sprite.frame)
+		if texture == null:
+			return
+		var size := texture.get_size()
+		var origin := sprite.offset - size * 0.5 if sprite.centered else sprite.offset
+		_place(sprite.animation, sprite.frame, Rect2(origin, size), sprite.flip_h, sprite.flip_v)
+
+func _place(animation: String, frame: int, rect: Rect2, flip_h: bool, flip_v: bool) -> void:
+	var entries: Variant = _character.get("motions")
+	if not entries is Dictionary:
+		return
+	var motion: Variant = entries.get(motions.get(animation, animation))
+	if not motion is Dictionary:
+		return
+	var hand: Variant = motion.get("hand")
+	if not hand is Dictionary or hand.get("version") != 1:
+		return
+	var frames: Variant = hand.get("frames")
+	if not frames is Array or frame >= frames.size():
+		return
+	var point: Variant = frames[frame]
+	if not point is Dictionary:
+		return
+	var pose: Variant = _poses.get(point.get("pose"))
+	if not pose is Dictionary:
+		return
+	var at: Variant = point.get("at")
+	var grip: Variant = pose.get("grip")
+	var cell: Variant = pose.get("cell")
+	var layer: Variant = point.get("layer")
+	if not _pixel(at, rect.size) or not _pixel(grip, Vector2(_size, _size)):
+		return
+	if not _integer(cell) or cell < 0 or cell >= 4 or layer not in ["front", "back"]:
+		return
+	var x: float = at[0] - grip[0]
+	var y: float = at[1] - grip[1]
+	if flip_h:
+		x = rect.size.x - _size - x
+	if flip_v:
+		y = rect.size.y - _size - y
+	# The child uses the same local transform as the character canvas item.
+	_weapon.position = (rect.position + Vector2(x + 0.5, y + 0.5)).floor()
+	_weapon.region_rect = Rect2(int(cell) * _size, 0, _size, _size)
+	_weapon.flip_h = flip_h
+	_weapon.flip_v = flip_v
+	_weapon.show_behind_parent = layer == "back"
+	_weapon.show()
+
+func _pixel(value: Variant, bounds: Vector2) -> bool:
+	return value is Array and value.size() == 2 and _integer(value[0]) and _integer(value[1]) \
+		and value[0] >= 0 and value[0] < bounds.x and value[1] >= 0 and value[1] < bounds.y
+
+func _integer(value: Variant) -> bool:
+	return (value is int or value is float) and is_finite(value) and floor(value) == value

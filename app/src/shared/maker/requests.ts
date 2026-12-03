@@ -274,6 +274,7 @@ export function designPrompt(spec: CharacterSpec, skeleton: SideSkeleton, camera
     ...(style === null ? [] : [style]),
     ...(spec.sketchSha256 === undefined ? styleRefLine(spec) : []),
     ...poseLines,
+    ...(spec.weapon === 'item' ? ["EMPTY HANDS: leave out all held items and weapons, even if mentioned in the description or references. Show the near hand as a visible closed fist, shaped as if it grips a handle."] : []),
     ...(spec.sketchSha256 === undefined ? [] : [
       'SHAPE REFERENCE: Image 2 is sketch-ref.png, drawn by the user. Preserve its recognizable silhouette, clothing, equipment, colour placement and required details. Fit those features to the pose, joint positions, proportions, camera and ground line in Image 1. Leave out the sketch background, scribbles and guide marks. If an earlier candidate is attached after Image 2, use it for continuity in details the sketch does not specify.'
     ]),
@@ -429,6 +430,7 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
         '부위 판단은 `--look`으로 다른 모델에게 두 번 따로 묻고, 두 번 다 짚은 지적과 움직이면 바로 보이는(visible) 지적을 고칩니다. 넘어가기로 한 지적은 `06-parts/look-accepted.json`에 이유와 함께 적습니다.', '',
         '확인 그림을 보고 검토 체크를 적은 뒤 `needs_review`로 멈춥니다.'
       ]
+    case '06-poses':
     case '05-item':
     case '05-prop':
     case '05-material':
@@ -517,6 +519,13 @@ const ITEM_TASKS: Partial<Record<StepId, (spec: ItemSpec, camera: CameraView) =>
     `결과: \`${spec.char}.png\` (1배), \`${spec.char}.aseprite\` (한 레이어), \`item.json\` { size, grip: [x, y] | null }, \`05-item/review/\`.`,
     '검사: 1px 여백 안에 들어감, 팔레트 밖 색 0개, 외곽선 끊김 없음. 1배·4배로 밝고 어두운 바탕에서 검토합니다.',
     'needs_review로 쓰고 마무리 확정을 기다립니다.'
+  ],
+  '06-poses': (spec) => [
+    `이 무기를 들 캐릭터: \`${spec.item.madeFor}\`. 06-poses 단계 지침을 따릅니다.`,
+    '자세마다 확정 아이콘(04-touch/base.png)과 해당 자세의 ref-<자세>.png를 참고해 별도로 그립니다. 순서와 각도는 held −30°, raised 110°, swing_a 20°, swing_b −70°입니다.',
+    '명령: \`python3 tools/make/poses.py <에셋 폴더> --prepare\`. 변환한 칸을 보고 자세별 patches.json으로 손질하고, poses.json에 잡는 점과 끝점을 적습니다.',
+    '같은 명령에서 --prepare를 빼고 실행해 검사합니다. --look으로 다른 모델의 시각 검토에 넘길 그림을 확인합니다. 잡는 점만 다시 요청받았다면 기존 원본과 손질을 사용합니다.',
+    '검사를 마치면 needs_review에서 멈추고 네 자세 확정을 기다립니다.'
   ]
 }
 

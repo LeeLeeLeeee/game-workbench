@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { parseSpec, type Criteria, type PresetFile } from '../../src/shared/maker/files'
 import type { Result } from '../../src/shared/maker/result'
 import { addBone, moveJoint, scaleHeight, type Skeleton } from '../../src/shared/maker/skeleton3d'
-import { characterView, mustKeepProblem, newSpec, replaceSkeleton, sendProblems, setCriteria, setOptions, sideOf, viewConflict, type CharacterSpec } from '../../src/shared/maker/spec'
+import { characterView, heldObjectHint, mustKeepProblem, newSpec, replaceSkeleton, sendProblems, setCriteria, setOptions, sideOf, viewConflict, type CharacterSpec } from '../../src/shared/maker/spec'
 import { generateSkeleton } from '../../src/shared/maker/templates'
 
 const AT = '2026-11-03T05:00:00.000Z'
@@ -190,5 +190,16 @@ describe('sendProblems', () => {
     const blob = value(addBone(generateSkeleton('empty'), 'root'))
     const lifted = value(moveJoint(blob, 'root', 'head', [0, 4, 0], false))
     expect(sendProblems({ ...filled(), skeleton: lifted })).toEqual([])
+  })
+})
+
+describe('heldObjectHint', () => {
+  it.each(['검은 망토', '긴 검은 머리', '창가에 앉은 고양이', '검정 모자', '창문을 연 마법사'])('skips %s', (description) => {
+    expect(heldObjectHint(description, [])).toBeNull()
+  })
+
+  it('still finds a weapon later in the description', () => {
+    expect(heldObjectHint('검은 망토를 두르고 칼을 든 광부', [])).toBe('칼')
+    expect(heldObjectHint('곡괭이를 든 광부', [])).toBe('곡괭이')
   })
 })

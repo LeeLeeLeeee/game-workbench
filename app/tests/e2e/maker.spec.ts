@@ -21,6 +21,7 @@ import { magnification } from '../../src/shared/maker/requests'
 import { newSpec } from '../../src/shared/maker/spec'
 import { islandSize, maskAt, tileDimensions, tileEntries, tilesetCanvas, tilesetMasks, tilesetReference, tilesetScale, type TilesetOutput } from '../../src/shared/maker/tileset'
 import type { AppConfig, WorkbenchApi } from '../../src/shared/types'
+import { WEAPON_POSE_ANGLES, WEAPON_POSES } from '../../src/shared/weapon'
 import { emptyAseprite } from '../fixtures/aseprite'
 import { newManifest, newStatus } from '../unit/fixtures/maker/v3'
 
@@ -615,9 +616,12 @@ test('뼈대: 소인 → moving a joint changes the side picture, 키 grows its 
   // 소인 has no weapon until 무기 붙이기; 무기 떼기 takes it off and 되돌리기 puts it back.
   expect(savedBones()).not.toContain('weapon')
   const tools = page.getByRole('toolbar', { name: '뼈대 도구' })
-  await tools.locator('.mk-advanced-tools > summary').click()
-  await tools.getByRole('button', { name: '무기 붙이기' }).click()
+  const moreTools = tools.locator('.mk-advanced-tools')
+  await expect(moreTools).not.toHaveAttribute('open', '')
+  await expect(tools).toContainText('무기 뼈가 없어 ‘sword’ 그림이 팔 부위에 섞입니다.')
+  await tools.getByRole('button', { name: '무기 붙이기', exact: true }).click()
   await expect.poll(savedBones).toContain('weapon')
+  await moreTools.locator('summary').click()
   await tools.getByRole('button', { name: '무기 떼기' }).click()
   await expect.poll(savedBones).not.toContain('weapon')
   await tools.getByRole('button', { name: '되돌리기' }).click()
@@ -2192,6 +2196,110 @@ test('부위 없는 캐릭터: 그림체 참고, two stages, and the pixel-pictu
   const previous = page.getByRole('img', { name: '지난 시도 · 2 픽셀 그림 3번째 · 고치기 전 손질본', exact: true })
   await expect(previous).toHaveAttribute('src', `data:image/png;base64,${archive.toString('base64')}`)
   rmSync(registered, { recursive: true, force: true })
+})
+
+test('새 에셋 무기: 설명에서 붙은 무기를 제안하고 직접 고른 방식을 요청에 씁니다', async () => {
+  const form = await newAsset('캐릭터')
+  await foldDetail()
+  await describeAsset('캐릭터', 'pickaxe_hero', '곡괭이를 든 광부')
+  const weapons = form.getByRole('radiogroup', { name: '무기', exact: true })
+  await expect(weapons.getByRole('radio', { name: '그림에 붙은 무기', exact: true })).toBeChecked()
+  await expect(weapons).toContainText('설명에 ‘곡괭이’')
+  const detail = weapons.locator('.caption').first()
+  const before = await weapons.boundingBox()
+  await weapons.getByRole('radio', { name: '바꿔 끼우는 무기', exact: true }).check()
+  await expect(detail).toHaveText('직접 고른 무기 방식을 씁니다.')
+  expect((await weapons.boundingBox())?.height).toBe(before?.height)
+  await form.getByRole('checkbox', { name: '팔다리를 따로 움직일 캐릭터 (관절·부위까지 만들기)', exact: true }).check()
+  await startMaking()
+  const dir = join(game, 'art', 'make', 'pickaxe_hero')
+  expect(JSON.parse(readFileSync(join(dir, 'spec.json'), 'utf8'))).toMatchObject({ weapon: 'item', parts: true })
+  expect(readFileSync(join(dir, 'requests/01-design.md'), 'utf8')).toContain('visible closed fist')
+})
+
+test('새 에셋 무기: 손에 들 아이템에 캐릭터를 고르면 무기 자세 단계를 추가합니다', async () => {
+  const form = await newAsset('아이템')
+  await foldDetail()
+  await describeAsset('아이템', 'miner_pickaxe', 'A small iron pickaxe.')
+  await form.getByRole('radiogroup', { name: '손에 드는 물건' }).getByRole('radio', { name: '예', exact: true }).check()
+  await form.getByRole('combobox', { name: /무기를 들 캐릭터/ }).selectOption('knight')
+  await startMaking()
+  const dir = join(game, 'art', 'make', 'miner_pickaxe')
+  const manifest = JSON.parse(readFileSync(join(dir, 'requests/manifest.json'), 'utf8')) as ManifestFile
+  expect(manifest.steps.map((s) => s.id)).toEqual(['01-design', '02-pixel', '03-clean', '04-touch', '05-item', '06-poses'])
+  expect(readFileSync(join(dir, 'requests/06-poses.md'), 'utf8')).toContain('knight')
+
+  const { item: { size } } = JSON.parse(readFileSync(join(dir, 'spec.json'), 'utf8')) as ItemSpecFile
+  const icon = new PNG({ width: size, height: size })
+  for (let x = 4; x <= 10; x++) icon.data.set([128, 128, 128, 255], (7 * size + x) * 4)
+  const iconBytes = PNG.sync.write(icon)
+  mkdirSync(join(dir, '04-touch'), { recursive: true })
+  writeFileSync(join(dir, '04-touch/base.png'), iconBytes)
+  writeFileSync(join(dir, 'miner_pickaxe.png'), iconBytes)
+  writeFileSync(join(dir, 'miner_pickaxe.aseprite'), emptyAseprite())
+  const grip = [4, 7]
+  writeFileSync(join(dir, 'item.json'), JSON.stringify({ size, grip }))
+
+  const now = new Date().toISOString()
+  const passed = [{ id: 'fits', ok: true, detail: '1px 여백' }]
+  const status: StatusFile = {
+    version: 1, char: 'miner_pickaxe', updatedAt: now,
+    manifestSha256: createHash('sha256').update(readFileSync(join(dir, 'requests/manifest.json'))).digest('hex'),
+    steps: Object.fromEntries(manifest.steps.map(({ id }): [string, StepRecord] => [id, {
+      state: id === '05-item' ? 'needs_review' : id === '06-poses' ? 'pending' : 'done',
+      attempt: 1, startedAt: now, endedAt: now, handled: [], candidates: [],
+      outputs: id === '05-item' ? [{ file: 'miner_pickaxe.png', label: '아이콘' }, { file: 'item.json', label: '잡는 점' }] : [],
+      checks: id === '05-item' ? passed : [], message: null
+    }]))
+  }
+  const statusFile = join(dir, 'status.json')
+  writeFileSync(statusFile, JSON.stringify(status))
+  await stage('마무리').click()
+  await page.getByRole('button', { name: '마무리 확정', exact: true }).click()
+
+  const poseDir = join(dir, '06-poses')
+  const ref = join(poseDir, 'poses-ref.png')
+  await expect.poll(() => existsSync(ref)).toBe(true)
+  const { width: refWidth, height: refHeight } = PNG.sync.read(readFileSync(ref))
+  expect(refWidth / refHeight).toBe(4)
+  for (const pose of WEAPON_POSES) expect(existsSync(join(poseDir, `ref-${pose}.png`))).toBe(true)
+
+  const tool = join(APP_DIR, '..', 'tools/make/status.py')
+  execFileSync('python3', [tool, 'prepare', dir], { timeout: 60_000, killSignal: 'SIGKILL' })
+  const reviewed = JSON.parse(readFileSync(statusFile, 'utf8')) as StatusFile
+  expect(reviewed.steps['05-item'].state).toBe('done')
+  const sheet = new PNG({ width: size * 4, height: size })
+  WEAPON_POSES.forEach((_, cell) => PNG.bitblt(icon, sheet, 0, 0, size, size, cell * size, 0))
+  const sheetBytes = PNG.sync.write(sheet)
+  const sheetName = 'miner_pickaxe.poses.png'
+  const aseName = 'miner_pickaxe-poses.aseprite'
+  const poses = Object.fromEntries(WEAPON_POSES.map((pose, cell) => [pose, { cell, angle: WEAPON_POSE_ANGLES[pose], grip, tip: [10, 7] }]))
+  const item = { size, grip, poseSet: { version: 1, sheet: sheetName, poses, madeFor: 'knight' } }
+  writeFileSync(join(poseDir, sheetName), sheetBytes)
+  writeFileSync(join(poseDir, aseName), emptyAseprite())
+  writeFileSync(join(poseDir, 'item.json'), JSON.stringify(item))
+  Object.assign(reviewed.steps['06-poses'], {
+    state: 'needs_review', endedAt: new Date().toISOString(), checks: passed,
+    outputs: [sheetName, aseName, 'item.json'].map((file) => ({ file: `06-poses/${file}`, label: file }))
+  })
+  writeFileSync(statusFile, JSON.stringify(reviewed))
+  await stage('무기 자세').click()
+  const output = page.getByRole('region', { name: '무기 자세', exact: true })
+  await expect(output.locator('svg')).toHaveCount(4)
+  await output.getByRole('button', { name: '1배', exact: true }).click()
+  await expect(output.locator('svg').first()).toHaveAttribute('width', String(size))
+  const marker = output.getByRole('button', { name: '들기 잡는 점', exact: true })
+  await marker.press('ArrowRight')
+  const confirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
+  await expect(confirm).toBeDisabled()
+  await output.getByRole('button', { name: '잡는 점 되돌리기', exact: true }).click()
+  await confirm.click()
+
+  const registered = join(game, 'assets/characters/miner_pickaxe')
+  await expect.poll(() => existsSync(join(registered, sheetName))).toBe(true)
+  expect(readFileSync(join(registered, sheetName))).toEqual(sheetBytes)
+  expect(JSON.parse(readFileSync(join(registered, 'item.json'), 'utf8'))).toEqual(item)
+  expect(readFileSync(join(registered, 'miner_pickaxe.png'))).toEqual(iconBytes)
 })
 
 test('아이템: 새 에셋 → 크기 → 기준 → 요청 저장 writes an item request without skeleton files', async () => {

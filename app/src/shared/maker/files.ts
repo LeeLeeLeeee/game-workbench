@@ -2,6 +2,7 @@ import { isMarkupRef, type MarkupRef } from './markupRef'
 import { isWallSettings, type WallSettings } from './wall'
 // File contract under <game>/art/make/ (architecture §4). Each file has one writer; the agent's tools read the same
 // shapes (fixtures in tests/unit/fixtures/maker). parse* take what JSON.parse returned and give the shape or Problems.
+import { WEAPON_POSES, type WeaponPose } from '../weapon'
 import { isRecord } from '../validators'
 import { ART_STYLE_AXES, ART_STYLE_AXIS_IDS, ART_STYLE_IDS, type ArtStyleAxis, type ArtStyleId, type ArtStyleOverrides } from './artStyles'
 import type { IkChain, Point, SideBone, SideRest, SideSkeleton, Slot } from './projection'
@@ -97,11 +98,16 @@ export interface CharacterSpecFile extends SpecBase {
   parts?: boolean
   /** 보는 방향 of the 01 design. Missing (files from before it) = side; a character with parts is always drawn from the side. */
   view?: CharacterCameraView
+  weapon?: WeaponMode
   sketchSha256?: string
 }
 
 /** The request options outside 기준 that the UI sets (spec.json top level); a field left out keeps its saved value. */
+export const WEAPON_MODES = ['none', 'part', 'item'] as const
+export type WeaponMode = typeof WEAPON_MODES[number]
+
 export interface SpecOptions {
+  weapon?: WeaponMode
   /** Characters only. */
   parts?: boolean
   /** Characters only. */
@@ -114,6 +120,7 @@ export interface SpecOptions {
 export interface ItemSettings {
   size: ItemSize
   held: boolean
+  madeFor?: string
 }
 
 export interface ItemSpecFile extends SpecBase {
@@ -227,7 +234,7 @@ export type BoneOp = { op: 'add'; name: string; parent: string; pivot: Point; en
   | { op: 'join'; name: string; into: string | null }
 /** 부위 고치기 (2026-11-18): cells handed to one part; several parts go in one fix. */
 export interface PartMove { part: string; cells: Point[] }
-export type FixEdits = { joints: Record<string, Point>; bones?: BoneOp[] } | { cells: Point[]; part: string } | { moves: PartMove[] } | { grip: Point } | PropFix | MaterialFix | TilesetFix | MapFix
+export type FixEdits = { joints: Record<string, Point>; bones?: BoneOp[] } | { cells: Point[]; part: string } | { moves: PartMove[] } | { grip: Point } | { poses: Partial<Record<WeaponPose, Point>> } | PropFix | MaterialFix | TilesetFix | MapFix
 
 export interface Decision {
   /** 'd1', 'd2' … */
@@ -556,6 +563,8 @@ const FIX_PARSERS: Record<FixType, (v: Record<string, unknown>) => boolean> = {
     ? Object.keys(v).length === 1 && Array.isArray(v.moves) && v.moves.length > 0 && v.moves.every((m: unknown) => isRecord(m) && Object.keys(m).length === 2 && isPartMove(m))
     : Object.keys(v).length === 2 && isPartMove(v),
   grip: (v) => Object.keys(v).length === 1 && isPoint(v.grip),
+  poses: (v) => Object.keys(v).length === 1 && isRecord(v.poses) && Object.keys(v.poses).length > 0
+    && Object.entries(v.poses).every(([pose, point]) => WEAPON_POSES.some((name) => name === pose) && isPoint(point)),
   prop: isPropFix,
   material: isMaterialFix,
   tileset: isTilesetFix,
@@ -614,10 +623,10 @@ const specFields = { version: VERSION, char: isStr, createdAt: isStr, criteria: 
 export const SPEC_PARSERS: { [K in ReadyAssetKind]: (v: unknown) => Result<SpecByKind[K]> } = {
   character: (v: unknown): Result<CharacterSpecFile> => withSkeleton(parseFile<Stored<CharacterSpecFile>>(upgradeMustKeep(v), {
     ...specFields, kind: optional(oneOf(['character'] as const)), skeleton: isSkeleton, parts: optional(isBool), view: optional(oneOf(CHARACTER_VIEWS)),
-    sketchSha256: optional(isSketchHash)
+    weapon: optional(oneOf(WEAPON_MODES)), sketchSha256: optional(isSketchHash)
   })),
   item: (v: unknown): Result<ItemSpecFile> => parseFile<ItemSpecFile>(upgradeMustKeep(v), {
-    ...specFields, kind: oneOf(['item'] as const), item: shape<ItemSettings>({ size: oneOf(ITEM_SIZES), held: isBool })
+    ...specFields, kind: oneOf(['item'] as const), item: shape<ItemSettings>({ size: oneOf(ITEM_SIZES), held: isBool, madeFor: optional(isStyleRef) })
   }),
   prop: (v: unknown): Result<PropSpecFile> => parseFile<PropSpecFile>(upgradeMustKeep(v), {
     ...specFields, kind: oneOf(['prop'] as const), prop: isPropSettings

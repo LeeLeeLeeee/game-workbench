@@ -4,7 +4,7 @@ import { canRetryTouch, confirmCheckRefusal, STALL_MS, type JobStep, type MakeJo
 import { stepById, type FailureRoute, type StepId } from './steps'
 import type { ReadyAssetKind } from './kinds'
 
-export type StageId = 'design' | 'pixel' | 'joints' | 'parts' | 'finish' | 'complete'
+export type StageId = 'design' | 'pixel' | 'joints' | 'parts' | 'finish' | 'poses' | 'complete'
 export type MakerStageState = 'before_run' | 'agent_turn' | 'running' | 'stale' | 'review' | 'done' | 'failed' | 'waiting'
 
 export const USER_STAGES: readonly { id: StageId; label: string; objectParticle: '을' | '를'; steps: readonly StepId[] }[] = [
@@ -18,6 +18,7 @@ export const USER_STAGES: readonly { id: StageId; label: string; objectParticle:
 export const ITEM_USER_STAGES = [
   ...USER_STAGES.slice(0, 2),
   { id: 'finish' as const, label: '마무리', objectParticle: '를' as const, steps: ['05-item'] as const },
+  { id: 'poses' as const, label: '무기 자세', objectParticle: '를' as const, steps: ['06-poses'] as const },
   USER_STAGES[USER_STAGES.length - 1]
 ]
 export const PROP_USER_STAGES = [...ITEM_USER_STAGES.slice(0, 2), { id: 'finish' as const, label: '마무리', objectParticle: '를' as const, steps: ['05-prop'] as const }, USER_STAGES[USER_STAGES.length - 1]]
@@ -64,6 +65,8 @@ export function stageUserAction(id: StageId, kind?: ReadyAssetKind, last = false
   if (kind === 'material' && id === 'finish') return '이음새를 보고 확정하면 등록합니다'
   if (kind === 'material' && id === 'complete') return '재질을 등록합니다'
   if (id === 'finish' && kind === 'wall') return '견본 방에서 벽 이음과 인물 가림을 확인합니다. 확정하면 게임에 들어갑니다'
+  if (id === 'poses') return '네 자세의 잡는 점과 끝점을 확인합니다. 확정하면 게임에 들어갑니다'
+  if (id === 'finish' && kind === 'item' && !last) return '아이콘의 잡는 점을 보고 확정합니다'
   if (id === 'finish') return kind === 'map' ? '배치 초안을 보고 확정하면 게임에 들어갑니다' : '마무리한 그림을 보고 확정하면 게임에 들어갑니다'
   return '게임에 넣습니다'
 }
