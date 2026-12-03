@@ -112,6 +112,7 @@ beforeEach(() => {
   game = mkdtempSync(join(tmpdir(), 'codex-final-')); draft = null
   hooks.instances.clear(); hooks.effects = []; hooks.dirty = false; vi.clearAllMocks()
   vi.stubGlobal('window', { wb: api, setTimeout, clearTimeout })
+  vi.stubGlobal('requestAnimationFrame', () => 1)
 })
 afterEach(async () => { vi.useRealTimers(); unmount(); for (let n = 0; n < 30; n++) await Promise.resolve(); vi.unstubAllGlobals(); rmSync(game, { recursive: true, force: true }) })
 
@@ -253,13 +254,13 @@ it('refreshes the game palette on a fresh open form and preserves a manually pic
   const settingsChanged = () => changeListeners.forEach((fn) => fn({ gameId: 'g', scope: 'settings' }))
   settingsChanged()
   await drain()
-  expect(button('팔레트 4색 · 바꾸기')).toBeDefined()
+  expect(button('게임 팔레트 4색 · 바꾸기')).toBeDefined()
   expect(button('만들기 시작').props.disabled).toBe(false)
 
-  click('팔레트 4색 · 바꾸기')
+  click('게임 팔레트 4색 · 바꾸기')
   click('팔레트 파일 고르기')
   await drain()
   settingsChanged()
   await drain()
-  expect(button('mine.gpl 2색 · 바꾸기')).toBeDefined()
+  expect(button('팔레트 2색 · 바꾸기').props.title).toBe('mine.gpl')
 })

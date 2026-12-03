@@ -658,34 +658,47 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   expect(readFileSync(join(expanded, 'draft.aseprite'))).toEqual(readFileSync(join(old, 'draft.aseprite')))
 })
 
-// V1 review P2-1, P2-2, P2-3, P2-5, P2-6, P2-7, P2-8 on the asset screen of the hero the tests above made motions for.
+// V1 review P2-1, P2-2, P2-3, P2-5, P2-6, P2-7, P2-8 on the asset screen.
 test('등록 에셋: the request form keeps its 기준, its words and the focus; keys and 삭제 stay with what was picked', async () => {
-  const cli = (args: string[]) => promisify(execFile)(process.env.WB_TEST_PYTHON ?? 'python3', [join(REPO, 'tools/animate/clip.py'), ...args], { cwd: REPO, timeout: 150_000 })
+  const asset = 'request_form_hero'
+  const assetDir = join(game, 'assets/characters', asset)
+  mkdirSync(assetDir)
+  cpSync(join(game, 'assets/characters/hero/base.png'), join(assetDir, 'base.png'))
+  writeFileSync(join(assetDir, 'asset.json'), JSON.stringify({ version: 1, displayName: '요청 확인 기사', motions: { base: { frameWidth: 80, frameHeight: 96, frameCount: 1 } } }))
   const animations = join(game, 'art/make/.animations')
   const dirOf = (id: string): string => join(animations, readdirSync(animations).find((hash) => existsSync(join(animations, hash, id)))!, id)
-  // A draft still in review (dash, 4 frames), made the way an agent does it.
-  const made = await page.evaluate(async () => {
-    const { wb } = globalThis as unknown as { wb: { animationCreate: (...args: unknown[]) => Promise<{ ok: boolean; id?: string }> } }
-    return wb.animationCreate('animation', 'hero', { motion: 'dash', sourceMotion: 'base', sourceFrame: 0, frameCount: 4, durationMs: 100, loop: true, route: 'sheet', direction: '기준 방향', brief: '제자리 동작' })
-  })
-  expect(made.ok).toBe(true)
-  const dir = dirOf(made.id!)
   const png = new PNG({ width: 80 * 4, height: 96 })
   for (let i = 0; i < 4; i++) for (let y = 16; y < 88; y++) for (let x = 28 + i; x < 52 + i; x++) png.data.set([48, 64, 80, 255], (y * png.width + i * 80 + x) * 4)
-  writeFileSync(join(dir, 'raw.png'), PNG.sync.write(png))
-  await cli(['import', dir, join(dir, 'raw.png'), '--columns', '4'])
-  writeFileSync(join(dir, 'review.md'), '전송 검사용 합성 프레임입니다. 실제 Aseprite 저장·내보내기와 시간만 확인하며 그림 완성도 검증은 아닙니다.')
-  await cli(['review', dir, '--notes', 'review.md', '--verdict', 'draft', '--open', '합성 프레임의 동작 완성도는 확인하지 않았습니다.'])
+  const raw = PNG.sync.write(png)
+  // The registered motions need request history. Leave dash in review as a selectable draft.
+  for (const motion of ['jump', 'walk', 'attack', 'dash']) {
+    const made = await page.evaluate(({ asset, motion }) => {
+      const { wb } = window as unknown as { wb: WorkbenchApi }
+      return wb.animationCreate('animation', asset, { motion, sourceMotion: 'base', sourceFrame: 0, frameCount: 4, durationMs: 100, loop: true, route: 'sheet', direction: '기준 방향', brief: '제자리 동작' })
+    }, { asset, motion })
+    if (!made.ok) throw new Error(made.message)
+    const dir = dirOf(made.id)
+    writeFileSync(join(dir, 'raw.png'), raw)
+    await clip(['import', dir, join(dir, 'raw.png'), '--columns', '4'])
+    writeFileSync(join(dir, 'review.md'), '전송 검사용 합성 프레임입니다. 실제 Aseprite 저장·내보내기와 시간만 확인하며 그림 완성도 검증은 아닙니다.')
+    await clip(['review', dir, '--notes', 'review.md', '--verdict', 'draft', '--open', '합성 프레임의 동작 완성도는 확인하지 않았습니다.'])
+    if (motion === 'dash') continue
+    const published = await page.evaluate(({ asset, id }) => {
+      const { wb } = window as unknown as { wb: WorkbenchApi }
+      return wb.animationPublish('animation', asset, id)
+    }, { asset, id: made.id })
+    if (!published.ok) throw new Error(published.message)
+  }
 
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
-  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:hero"]').click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${asset}"]`).click()
   const list = page.getByRole('navigation', { name: '동작' })
   const head = page.locator('.review-screen .screen-head')
   const side = page.getByRole('complementary', { name: '옆 패널' })
-  const requests = async (): Promise<{ id: string; motion: string; sourceMotion: string; sourceFrame: number; sourceJob?: string }[]> => page.evaluate(async () => {
-    const { wb } = globalThis as unknown as { wb: { animationList: (...args: unknown[]) => Promise<{ spec: { id: string; motion: string; sourceMotion: string; sourceFrame: number; sourceJob?: string } }[]> } }
-    return (await wb.animationList('animation', 'hero')).map((job) => job.spec)
-  })
+  const requests = () => page.evaluate(async (asset) => {
+    const { wb } = window as unknown as { wb: WorkbenchApi }
+    return (await wb.animationList('animation', asset)).map((job) => job.spec)
+  }, asset)
 
   // P2-1: a 삭제 confirmation is for the request it was opened on; picking another motion drops it, nothing is deleted.
   await list.getByRole('button', { name: /^jump/ }).click()
@@ -759,9 +772,9 @@ test('등록 에셋: the request form keeps its 기준, its words and the focus;
   const frames = new PNG({ width: 80 * 6, height: 96 })
   for (let i = 0; i < 6; i++) for (let y = 16; y < 88; y++) for (let x = 28 + i; x < 52 + i; x++) frames.data.set([48, 64, 80, 255], (y * frames.width + i * 80 + x) * 4)
   writeFileSync(join(idleDir, 'raw.png'), PNG.sync.write(frames))
-  await cli(['import', idleDir, join(idleDir, 'raw.png'), '--columns', '6'])
+  await clip(['import', idleDir, join(idleDir, 'raw.png'), '--columns', '6'])
   writeFileSync(join(idleDir, 'review.md'), '전송 검사용 합성 프레임입니다. 실제 Aseprite 저장·내보내기와 시간만 확인하며 그림 완성도 검증은 아닙니다.')
-  await cli(['review', idleDir, '--notes', 'review.md', '--verdict', 'draft', '--open', '합성 프레임의 동작 완성도는 확인하지 않았습니다.'])
+  await clip(['review', idleDir, '--notes', 'review.md', '--verdict', 'draft', '--open', '합성 프레임의 동작 완성도는 확인하지 않았습니다.'])
   await head.getByRole('checkbox', { name: '재생·정지하며 확인함' }).check()
   await head.getByRole('button', { name: '게임에 넣기', exact: true }).click()
   await expect(list.getByRole('button', { name: /^idle/ })).toHaveAttribute('aria-current', 'true')
