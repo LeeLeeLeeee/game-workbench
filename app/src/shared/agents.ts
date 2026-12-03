@@ -191,9 +191,9 @@ export type AutoRun = { state: 'started' } | { state: 'pending' } | { state: 'qu
  */
 export const AUTO_RUN_LIMIT = 3
 
-export function autoRunNotice(auto: AutoRun | undefined): string | null {
+export function autoRunNotice(auto: AutoRun | undefined, showStarted = true): string | null {
   if (auto?.state === 'failed') return `에이전트를 실행하지 못했습니다: ${auto.message} 직접 실행하기에서 명령을 복사해 실행할 수 있습니다.`
-  if (auto?.state === 'started') return '에이전트가 이어서 작업합니다. 끝나면 할 일에 올라옵니다.'
+  if (auto?.state === 'started' && showStarted) return '에이전트가 이어서 작업합니다. 끝나면 할 일에 올라옵니다.'
   if (auto?.state === 'pending') return '실행 중인 에이전트가 끝나면 이어서 실행합니다.'
   if (auto?.state === 'queued') return `에이전트 ${AUTO_RUN_LIMIT}건이 작업 중이라 대기합니다${auto.ahead > 0 ? ` (앞에 ${auto.ahead}건)` : ''}. 앞의 작업이 끝나면 이어서 실행합니다.`
   return null
