@@ -25,7 +25,7 @@ export interface TodoItem {
   /** 늑대인간 · 기사 · 돌진 · 실험 · 내려치기. */
   title: string
   previousAttempt?: { n: number; state: AttemptState }
-  animation?: { assetName: string; motionName: string; targetFrames?: number[] }
+  animation?: { assetName: string; motionTitle: string; targetFrames?: number[] }
   /** One line: what to decide, what the agent is doing, or why it stopped. */
   task: string
   /** The app-launched run of this target, if any. */

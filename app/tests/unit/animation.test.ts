@@ -706,12 +706,13 @@ it('takes the asset and motion name as the same animation: every other request f
   expect(sameMotionRequests(game, asset, walk.id)).toEqual([])
 })
 
-it('names a 할 일 line by the asset\'s shown name, the folder name when it has none (G-064)', () => {
-  make()
-  const titles = () => animationTodoItems('g', game, () => null, () => null).map((item) => item.title)
-  expect(titles()).toEqual(['기사 · attack'])
+it('names a 할 일 line using the shown asset name and the animation preset title', () => {
+  const created = createAnimation(game, asset, { ...base, motion: 'run' })
+  if (!created.ok) throw new Error(created.message)
+  const items = () => animationTodoItems('g', game, () => null, () => null)
+  expect(items()).toMatchObject([{ title: '기사 · 달리기 (run)', animation: { motionTitle: '달리기 (run)' } }])
   writeFileSync(join(registered(), 'asset.json'), JSON.stringify({ version: 1, motions: { base: { frameWidth: 4, frameHeight: 4, frameCount: 1 } } }))
-  expect(titles()).toEqual(['hero · attack'])
+  expect(items()[0].title).toBe('hero · 달리기 (run)')
 })
 
 it('does not register a review while the agent that made it still runs (T7 review P2-2)', () => {

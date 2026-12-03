@@ -2,6 +2,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentTarget } from '../../shared/agents'
+import { animationMotionTitle } from '../../shared/animation'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter } from '../agents/targetRegistry'
 import { getGame } from '../config'
@@ -44,9 +45,9 @@ export function animationTodoItems(gameId: string, game: string, runOf: RunOf, q
     return rows.flatMap((row): TodoItem[] => {
       if (row.state === 'published' || row.superseded) return []
       const target: AgentTarget = { kind: 'animation', gameId, asset, id: row.id }
-      const motionName = row.motion ?? row.id.slice(0, 8)
+      const motionTitle = row.motion === null ? row.id.slice(0, 8) : animationMotionTitle(row.motion, row.of)
       const scope = row.targetFrames ? ` · ${row.targetFrames.join(', ')}번만 고침` : ''
-      const title = `${name} · ${motionName}${scope}`
+      const title = `${name} · ${motionTitle}${scope}`
       const run = runOf(target)
       const at = row.createdAt
       const toItem = (): TodoItem => {
@@ -67,7 +68,7 @@ export function animationTodoItems(gameId: string, game: string, runOf: RunOf, q
         return cut ? stopped(target, title, row.message || '작업이 멈췄습니다', '작업 기록을 확인하고 다시 실행하세요', run, at)
           : item(target, 'running', title, row.message || '에이전트가 작업 중입니다', run, at)
       }
-      return [{ ...toItem(), animation: { assetName: name, motionName, targetFrames: row.targetFrames } }]
+      return [{ ...toItem(), animation: { assetName: name, motionTitle, targetFrames: row.targetFrames } }]
     })
   })
 }

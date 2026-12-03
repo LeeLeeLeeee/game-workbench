@@ -464,7 +464,7 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   const publish = head.getByRole('button', { name: '게임에 넣기', exact: true })
   const checked = head.getByRole('checkbox', { name: '재생·정지하며 확인함' })
   // Bundle children omit the asset name after the status chip. A lone request includes it.
-  const row = (motion: string) => list.getByRole('button', { name: new RegExp(`^내 차례 (테스트 기사 · )?${motion}`) })
+  const row = (motion: string) => list.getByRole('button', { name: new RegExp(`^내 차례 (테스트 기사 · )?${motion === 'walk' ? '걷기 \\(walk\\)' : motion}`) })
   const open = async (motion: string): Promise<void> => {
     await row(motion).click()
     await expect(head.locator('h1')).toHaveText(`테스트 기사 · ${motion === 'walk' ? '걷기 (walk)' : motion}`)

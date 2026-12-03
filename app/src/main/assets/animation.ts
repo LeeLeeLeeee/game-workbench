@@ -1005,7 +1005,7 @@ export function getAnimationReviewReference(game: string, asset: string, id: str
 
 /** 할 일's light line of one request: no pictures or commands; `motion` null when request.json cannot be read. */
 export interface AnimationTodoRow extends Pick<AnimationView, 'state' | 'stale' | 'message' | 'toolFailure' | 'scopeFailure'> {
-  id: string; motion: string | null; createdAt: string; reviewedAt?: string; superseded: boolean; targetFrames?: number[]
+  id: string; motion: string | null; of?: string; createdAt: string; reviewedAt?: string; superseded: boolean; targetFrames?: number[]
 }
 
 export function animationTodoRows(game: string, asset: string, runOf: (id: string) => AgentRunView | null): AnimationTodoRow[] {
@@ -1015,7 +1015,7 @@ export function animationTodoRows(game: string, asset: string, runOf: (id: strin
     const dir = join(folder, id)
     try {
       const s = ownedSpec(dir, asset, id)
-      const row = { id, motion: s.motion, createdAt: s.createdAt, stale: false, message: '', targetFrames: s.targetFrames }
+      const row = { id, motion: s.motion, of: s.of, createdAt: s.createdAt, stale: false, message: '', targetFrames: s.targetFrames }
       // Registered or replaced requests leave 할 일 without reading their pictures again.
       if (existsSync(join(dir, 'published.json'))) return { ...row, state: 'published', superseded: false }
       if (existsSync(join(dir, 'superseded.json'))) return { ...row, state: 'requested', superseded: true }
