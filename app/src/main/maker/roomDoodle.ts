@@ -8,6 +8,7 @@ import {
   type RoomDoodleLegend, type RoomDoodleRevision, type RoomDoodleSnapshot, type RoomDoodleSource
 } from '../../shared/maker/roomDoodle'
 import { sha256 } from '../infra/jsonStore'
+import { listMapAssets, type MapAssetSources } from './mapAssetSources'
 import type { MakeStore, RoomDoodleFiles } from './ports'
 
 export const ROOM_DOODLE_MAP_SPEC = 'requests/map-spec.json'
@@ -51,7 +52,7 @@ export function readRoomDoodleRequestFiles(store: Pick<RoomDoodleFiles, 'readRoo
   return { snapshot, image }
 }
 
-export function readRoomDoodle(store: DoodleReader, char: string, source: RoomDoodleSource = 'draft'): Result<RoomDoodleSnapshot | null> {
+export function readRoomDoodle(store: DoodleReader & MapAssetSources, char: string, source: RoomDoodleSource = 'draft'): Result<RoomDoodleSnapshot | null> {
   return protect(() => {
     if (source !== 'draft' && source !== 'request') throw new Error('읽을 낙서 종류를 확인하세요.')
     const spec = store.readSpec(char)
@@ -62,7 +63,11 @@ export function readRoomDoodle(store: DoodleReader, char: string, source: RoomDo
     }
     const ref = store.readManifest(char)?.roomDoodle
     if (!ref) return null
-    return readRoomDoodleRequestFiles(store, char, ref).snapshot
+    const { snapshot } = readRoomDoodleRequestFiles(store, char, ref)
+    // Map settings and palette are locked once production starts.
+    const assets = listMapAssets(store, spec.map.tilesets)
+    const { request } = reconcileRoomDoodle(snapshot.doodle, spec.map, terrainsFor(spec, assets))
+    return { ...snapshot, design: request }
   })
 }
 

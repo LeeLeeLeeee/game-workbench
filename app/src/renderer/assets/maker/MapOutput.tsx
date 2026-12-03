@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { isMapFix, mapCanvas, mapCellAt, mapCellPosition, mapLine, mergeTerrainCells, mapTerrainName, mapTileHeight, readMapOutput, type MapFix, type MapOutput as MapData } from '../../../shared/maker/map'
+import { isMapFix, mapCanvas, mapCellPosition, mapLine, mergeTerrainCells, mapTerrainName, mapTileHeight, readMapOutput, type MapFix, type MapOutput as MapData } from '../../../shared/maker/map'
 import { reconcileRoomDoodle } from '../../../shared/maker/roomDoodle'
 import { compareRoomDoodle } from '../../../shared/maker/roomDoodleComparison'
 import { isRecord } from '../../../shared/validators'
@@ -8,7 +8,7 @@ import type { Point } from '../../../shared/maker/projection'
 import { Button } from '../../ui'
 import type { FinalOutputProps } from './FinalOutput'
 import { backdropProblem, changedProps, dataUrlSha256, previewWithoutBackground, readPropMetadata, readProps, type PropFiles, type PropMetadata } from './mapBackdrop'
-import { quarterReviewCellPath, RoomDoodleOverlay, RoomDoodleToggles } from './RoomDoodleOverlay'
+import { quarterReviewCellPath, reviewMapCellAt, RoomDoodleOverlay, RoomDoodleToggles } from './RoomDoodleOverlay'
 
 const MOVES: Readonly<Record<string, Point>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
@@ -217,7 +217,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
     const point = svg.createSVGPoint()
     point.x = event.clientX; point.y = event.clientY
     const local = point.matrixTransform(matrix.inverse())
-    return mapCellAt(settings, local.x - data.preview.origin[0], local.y - data.preview.origin[1])
+    return reviewMapCellAt(settings, local.x - data.preview.origin[0], local.y - data.preview.origin[1])
   }
   return <section aria-label={reviewingTerrain ? "칸 색상표 확인" : "맵 배치 초안"} className="mk-map-output">
     {reviewingTerrain && recoveryMessage && <p role="status" className="caption mk-notice">{recoveryMessage}</p>}

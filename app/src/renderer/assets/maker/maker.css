@@ -1640,6 +1640,22 @@
   height: var(--mk-preview-height);
 }
 
+.mk-map-boundary-note {
+  display: grid;
+  flex: none;
+  overflow-wrap: anywhere;
+}
+
+.mk-map-boundary-note::before {
+  content: attr(data-reserve);
+  visibility: hidden;
+}
+
+.mk-map-boundary-note::before,
+.mk-map-boundary-note > span {
+  grid-area: 1 / 1;
+}
+
 .mk-img-stage.mk-image-fit {
   overflow: hidden;
 }

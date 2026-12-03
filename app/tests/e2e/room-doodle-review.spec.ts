@@ -45,7 +45,7 @@ function image(file: string, width: number, height: number, rgba = 0xffffffff) {
 }
 
 async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: string[] = [],
-  options: { failedPixel?: boolean; terrainMatches?: boolean; registeredProp?: boolean; savedDoodleWider?: boolean; quarter?: boolean; rejectedDesign?: boolean } = {}) {
+  options: { failedPixel?: boolean; terrainMatches?: boolean; registeredProp?: boolean; savedDoodleWider?: boolean; quarter?: boolean; rejectedDesign?: boolean; delayCandidateHash?: boolean } = {}) {
   root = mkdtempSync(join(tmpdir(), 'wb-doodle-review-'))
   const game = join(root, 'game')
   const dir = join(game, 'art', 'make', CHAR)
@@ -170,6 +170,16 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
   const page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   page.setDefaultTimeout(20_000)
+  if (options.delayCandidateHash) await page.evaluate(() => {
+    const digest = crypto.subtle.digest.bind(crypto.subtle)
+    const released = new Promise<void>((resolve) => {
+      document.addEventListener('release-candidate-hash', () => resolve(), { once: true })
+    })
+    crypto.subtle.digest = async (algorithm, data) => {
+      await released
+      return digest(algorithm, data)
+    }
+  })
   await app.evaluate(({ BrowserWindow, ipcMain }, { channel, char, snapshot, useRequestFiles }) => {
     BrowserWindow.getAllWindows()[0].setBounds({ width: 1440, height: 980 })
     if (useRequestFiles) return
@@ -177,7 +187,7 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
     ipcMain.handle(channel, (_event, gameId, asset, source) => ({
       ok: true, value: gameId === 'doodle' && asset === char && source === 'request' ? snapshot : null
     }))
-  }, { channel: IPC.makerReadRoomDoodle, char: CHAR, snapshot: { ref, doodle }, useRequestFiles: options.quarter ?? false })
+  }, { channel: IPC.makerReadRoomDoodle, char: CHAR, snapshot: { ref, doodle, design: doodle }, useRequestFiles: options.quarter ?? false })
   await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${CHAR}"]`).click()
   return { page, terrainPath, dir, app, doodle, fixtureRoot: root }
 }
@@ -239,7 +249,7 @@ test('01 never overlays the prior request on new candidates while the next doodl
     ipcMain.removeHandler(channel)
     ipcMain.handle(channel, async () => {
       while (!fs.existsSync(release)) await new Promise((resolve) => setTimeout(resolve, 25))
-      return { ok: true, value: { ref: { revision: 2, sha256: 'a'.repeat(64) }, doodle } }
+      return { ok: true, value: { ref: { revision: 2, sha256: 'a'.repeat(64) }, doodle, design: doodle } }
     })
   }, { channel: IPC.makerReadRoomDoodle, release, doodle: nextDoodle })
   const file = join(dir, 'status.json')
@@ -415,6 +425,8 @@ test('quarter 01 aligns to the checked box and leaves unchecked or replaced cand
   await expect(overlay(1)).toHaveAttribute('viewBox', '0 0 160 80')
   await expect(overlay(1).locator(':scope > g')).toHaveAttribute('transform', 'translate(20 10) scale(3 3)')
   await expect(overlay(1).locator('path[fill="#805030"]')).toHaveAttribute('d', 'M16 0l2 1l-2 1l-2 -1z')
+  await expect(overlay(1).locator('path[fill="#c0a0a0"][d]')).toHaveCount(0)
+  await expect(overlay(1).locator('path[stroke][fill-opacity="0.25"][d]')).toHaveCount(2)
   await expect(overlay(3)).toHaveCount(1)
   await expect(overlay(2)).toHaveCount(0)
   await expect(overlay(4)).toHaveCount(0)
@@ -431,6 +443,43 @@ test('quarter 01 aligns to the checked box and leaves unchecked or replaced cand
   await expect(candidate(1).getByText(BOUNDARY_PROBLEM, { exact: true })).toBeVisible()
   await expect(overlay(1)).toHaveCount(0)
   await expect(page.getByText(frontNote, { exact: true })).toHaveCount(0)
+})
+
+test('quarter 01 switches from the doodle overlay to silhouettes', async () => {
+  const { page } = await openReview('01-design', [], { quarter: true })
+  const drawing = page.getByRole('button', { name: '낙서 겹쳐 보기', exact: true })
+  const silhouette = page.getByRole('button', { name: '실루엣', exact: true })
+  const original = page.getByRole('button', { name: '원래 그림', exact: true })
+  const overlays = page.locator('.mk-room-doodle-overlay')
+  const checked = page.getByRole('img', { name: '후보 1', exact: true })
+  const missing = page.getByRole('img', { name: '후보 2', exact: true })
+  await drawing.click()
+  await expect(overlays).toHaveCount(2)
+  await silhouette.click()
+  await expect(silhouette).toHaveAttribute('aria-pressed', 'true')
+  await expect(drawing).toHaveAttribute('aria-pressed', 'false')
+  await expect(overlays).toHaveCount(0)
+  await expect(checked).toHaveCSS('filter', /brightness\(0\)/)
+  await expect(missing).toHaveCSS('filter', /brightness\(0\)/)
+  await drawing.click()
+  await expect(original).toHaveAttribute('aria-pressed', 'true')
+  await expect(overlays).toHaveCount(2)
+})
+
+test('quarter 01 keeps candidate bounds while checking the boundary hash', async () => {
+  const { page } = await openReview('01-design', [], { quarter: true, delayCandidateHash: true })
+  const img = page.getByRole('img', { name: '후보 1', exact: true })
+  const candidate = page.locator('.mk-figure').filter({ has: img })
+  const stage = candidate.locator('.mk-img-stage')
+  const frontNote = candidate.getByText('앞쪽 경계로 맞췄습니다', { exact: true })
+  await expect(img).toBeVisible()
+  await expect(frontNote).toHaveCount(0)
+  const stageBefore = await stage.boundingBox()
+  const imgBefore = await img.boundingBox()
+  await page.evaluate(() => document.dispatchEvent(new Event('release-candidate-hash')))
+  await expect(frontNote).toBeVisible()
+  expect(await stage.boundingBox()).toEqual(stageBefore)
+  expect(await img.boundingBox()).toEqual(imgBefore)
 })
 
 test('quarter 01 explains the missing edge even when the only picture failed its check', async () => {
@@ -487,3 +536,26 @@ test('quarter 05 aligns both displays to the preview origin and updates overlaps
   await expect(counts).toContainText('프롭이 걸친 구조 칸 0개')
   await expect(paths).toHaveAttribute('d', '')
 })
+
+for (const step of ['02-pixel', '05-map'] as const) {
+  test(`quarter ${step} picks the rounded 18px diamond near its lower edge`, async () => {
+    const { page } = await openReview(step, [], { quarter: true })
+    const review = page.getByRole('region', { name: step === '02-pixel' ? '칸 색상표 확인' : '맵 배치 초안', exact: true })
+    const canvas = review.getByLabel('맵 편집 그림', { exact: true })
+    await page.getByRole('button', { name: '4배', exact: true }).click()
+    await review.getByLabel('칠할 지형', { exact: true }).selectOption(DIRT)
+    const [x, y] = step === '02-pixel' ? [5, 38.75] : [9, 46.75]
+    await canvas.scrollIntoViewIfNeeded()
+    const click = await canvas.evaluate((element, [x, y]) => {
+      const svg = element as SVGSVGElement
+      const matrix = svg.getScreenCTM()
+      if (!matrix) throw new Error('Missing screen coordinates.')
+      const at = new DOMPoint(x, y).matrixTransform(matrix)
+      return { x: at.x, y: at.y }
+    }, [x, y])
+    await page.mouse.click(click.x, click.y)
+    await expect(review.getByRole('button', { name: '지형 칸', exact: true })).toHaveAttribute('aria-description', /^현재 0, 7\./)
+    const painted = step === '02-pixel' ? 'M9 32l9 4.5l-9 4.5l-9 -4.5z' : 'M13 40l9 4.5l-9 4.5l-9 -4.5z'
+    await expect(canvas.locator(`:scope > path[fill="#805030"][d="${painted}"]`)).toHaveCount(1)
+  })
+}
