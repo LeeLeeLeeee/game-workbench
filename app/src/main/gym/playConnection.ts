@@ -5,6 +5,7 @@ import { join, relative, sep } from 'node:path'
 import type { GymEnableResult } from '../../shared/contracts/gym'
 import type { GymPlayConnection, GymPlayConnectionResult, PlayVerified } from '../../shared/gymPlayConnection'
 import type { CombatRunResult } from '../../shared/combat'
+import { readSkill } from '../assets/playAssets'
 import { isRecord, writeJsonAtomic } from '../workbench'
 import { reimportGodot } from '../infra/godotRunner'
 import { within } from '../infra/pathGuard'
@@ -50,17 +51,19 @@ function latestVerified(root: string, scene: string): PlayVerified | null {
 function readSetup(root: string): Setup {
   const file = join(root, playConnectionConfig)
   if (!existsSync(file)) return { scene: null, verified: null }
-  try {
-    const data: unknown = JSON.parse(readFileSync(file, 'utf8'))
-    if (isRecord(data) && (data.scene === null || typeof data.scene === 'string')) {
-      if (data.version === 2 && (data.verified === null || isVerified(data.verified))) return { scene: data.scene, verified: data.verified }
-      if (data.version === 1 && typeof data.wiringConfirmed === 'boolean') {
-        const verified = data.scene ? latestVerified(root, data.scene) : null
-        return { scene: data.scene, verified, legacyWired: !!data.scene && data.wiringConfirmed && !verified }
-      }
-    }
-  } catch { /* Report a single problem for a malformed connection record. */ }
-  throw new Error('전투 장면 연결 기록을 읽을 수 없습니다.')
+  const problem = new Error('전투 장면 연결 기록을 읽을 수 없습니다.')
+  let data: unknown
+  try { data = JSON.parse(readFileSync(file, 'utf8')) } catch { throw problem }
+  if (!isRecord(data) || (data.scene !== null && typeof data.scene !== 'string')) throw problem
+  if (data.version === 2 && (data.verified === null || isVerified(data.verified))) return { scene: data.scene, verified: data.verified }
+  if (data.version !== 1 || typeof data.wiringConfirmed !== 'boolean') throw problem
+  let verified: PlayVerified | null
+  try { verified = data.scene ? latestVerified(root, data.scene) : null } catch { throw problem }
+  return { scene: data.scene, verified, legacyWired: !!data.scene && data.wiringConfirmed && !verified }
+}
+
+function verifiedSkillName(game: string, id: string): string | null {
+  try { return readSkill(game, id).skill?.name ?? null } catch { return null }
 }
 
 export function gameResource(root: string, file: string): string {
@@ -81,7 +84,9 @@ export function readPlayConnection(game: GymGame, gymSource?: string): GymPlayCo
       gym.old = addon.installed && !!addon.old.length
     }
     const open = openWiringExperiment(game.path)
-    const state = { ...base, ...readSetup(game.path), wiring: open && !open.archived ? { experiment: open.id } : null }
+    const setup = readSetup(game.path)
+    const verified = setup.verified ? { ...setup.verified, skillName: verifiedSkillName(game.path, setup.verified.skillId) } : null
+    const state = { ...base, ...setup, verified, wiring: open && !open.archived ? { experiment: open.id } : null }
     if (!state.scene || !runtimeInstalled) return state
     if (!game.godot || !existsSync(game.godot)) return { ...state, problem: '게임 설정에서 Godot 실행 파일을 지정하세요.' }
     try {
@@ -154,17 +159,23 @@ export async function connectPlay(game: GymGame, gymSource: string, chosen?: str
   }
 }
 
+function realpathOrOriginal(path: string): string {
+  try { return realpathSync(path) } catch { return path }
+}
+
 export function godotEditorOpen(commands: string, game: string): boolean {
+  const project = realpathOrOriginal(game)
   return commands.split('\n').some((line) => {
     if (!/^\s*\d+\s+.*?godot/i.test(line) || !/(?:^|\s)(?:-e|--editor)(?:\s|$)/.test(line)) return false
     const path = line.match(/(?:^|\s)--path\s+(?:"([^"]+)"|'([^']+)'|(.+?))(?=\s+-|\s*$)/)
-    return (path?.[1] ?? path?.[2] ?? path?.[3]) === game
+    const argument = path?.[1] ?? path?.[2] ?? path?.[3]
+    return !!argument && realpathOrOriginal(argument) === project
   })
 }
 
 function checkEditor(game: string): void {
   const commands = execFileSync('ps', ['-axo', 'pid=,args='], { encoding: 'utf8' })
-  if (godotEditorOpen(commands, realpathSync(game))) throw new Error('Godot 편집기를 닫은 뒤 다시 누르세요.')
+  if (godotEditorOpen(commands, game)) throw new Error('Godot 편집기를 닫은 뒤 다시 누르세요.')
 }
 
 const sha = (file: Buffer) => createHash('sha256').update(file).digest('hex')

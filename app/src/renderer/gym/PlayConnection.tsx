@@ -23,7 +23,7 @@ export function usePlayConnection(gameId: string, revision = 0) {
     read()
     window.addEventListener('focus', read)
     const off = window.wb.onChanged((event) => {
-      if (event.gameId === gameId && ['gym', 'settings'].includes(event.scope)) read()
+      if (event.gameId === gameId && ['gym', 'settings', 'effects'].includes(event.scope)) read()
     })
     return () => { active = false; off(); window.removeEventListener('focus', read) }
   }, [gameId, revision])
@@ -127,7 +127,7 @@ function sceneStatus(connection?: GymPlayConnection): string {
   if (!connection) return '읽는 중'
   if (!connection.scene) return '장면 없음'
   if (!connection.verified || !connection.ready) return '장면 있음 · 검사 통과 전'
-  return `연결됨 · ${connection.verified.at.slice(0, 10)} · ${connection.verified.skillId}`
+  return `연결됨 · ${connection.verified.at.slice(0, 10)} · ${connection.verified.skillName ?? '지운 스킬'}`
 }
 
 export function GameConnectionSettings({ gameId }: { gameId: string }) {

@@ -271,6 +271,23 @@ export function createAgentOrchestrator(deps: {
     new Notification({ title: 'Workbench · 내가 확인할 것', body: `${item.title} · ${item.task}` }).show()
   }
 
+  function notifyAfterRunCheck(run: AgentRunView): boolean {
+    if (run.state !== 'succeeded') return false
+    try {
+      const check = withAdapter(targets, run.target, (adapter, target) => adapter.afterRun?.(target, repoDir))
+      if (!check) return false
+      const done = (): void => {
+        ctx.emit(EVENTS.changed, { gameId: run.target.gameId, scope: 'gym' })
+        notifyDecision(run)
+      }
+      void check.then(done, done)
+      return true
+    } catch {
+      // The target may have been removed while the agent ran.
+      return false
+    }
+  }
+
   /** A run ended: continue a decision made meanwhile (not after 멈추기), and tell the user when it is their turn. */
   function runEnded(run: AgentRunView): void {
     if (run.state === 'running') return
@@ -280,20 +297,7 @@ export function createAgentOrchestrator(deps: {
     }
     drainQueue()
     notifyQueue(run.target)
-    if (run.state === 'succeeded') {
-      try {
-        const check = withAdapter(targets, run.target, (adapter, target) => adapter.afterRun?.(target, repoDir))
-        if (check) {
-          const done = (): void => {
-            ctx.emit(EVENTS.changed, { gameId: run.target.gameId, scope: 'gym' })
-            notifyDecision(run)
-          }
-          void check.then(done, done)
-          return
-        }
-      } catch { /* The target may have been removed while the agent ran. */ }
-    }
-    notifyDecision(run)
+    if (!notifyAfterRunCheck(run)) notifyDecision(run)
   }
 
   async function settingsView(): Promise<AgentSettingsView> {

@@ -4,7 +4,7 @@ export interface GymPlayConnection {
   gym: { copied: boolean; enabled: boolean; old: boolean }
   runtimeInstalled: boolean
   scene: string | null
-  verified: PlayVerified | null
+  verified: (PlayVerified & { skillName: string | null }) | null
   legacyWired?: boolean
   wiring: { experiment: string } | null
   ready: boolean

@@ -2,6 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { newSkill } from '../../src/shared/playAssets'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
 
@@ -86,4 +87,23 @@ test('asks before replacing a hand-edited check add-on', async () => {
   expect(readFileSync(script, 'utf8')).toBe(readFileSync(join(GYM, 'gym.gd'), 'utf8'))
   const saves = join(game, '.workbench/addon-backups')
   expect(readFileSync(join(saves, readdirSync(saves)[0], 'gym/gym.gd'), 'utf8')).toBe(edited)
+})
+
+test('shows the verified skill name and identifies a deleted skill', async () => {
+  cpSync(join(APP_DIR, '..', 'godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
+  writeFileSync(join(game, 'arena.tscn'), '[gd_scene format=3]\n')
+  mkdirSync(join(game, '.workbench'), { recursive: true })
+  writeFileSync(join(game, '.workbench/play-connection.json'), JSON.stringify({
+    version: 2, scene: 'arena.tscn', verified: { runId: 'run-1', skillId: 'strike', caseId: 'hit', at: '2026-12-03T00:00:00Z' }
+  }))
+  const skill = join(game, 'assets/skills/strike')
+  mkdirSync(skill, { recursive: true })
+  writeFileSync(join(skill, 'skill.json'), JSON.stringify(newSkill('strike', '기사 돌진', 'knight', 'attack', 4, 1, 'melee')))
+
+  await page.getByRole('button', { name: '게임 설정', exact: true }).click()
+  const connection = page.getByRole('region', { name: '게임 연결' })
+  await expect(connection.getByText('연결됨 · 2026-12-03 · 기사 돌진')).toBeVisible()
+  rmSync(skill, { recursive: true })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(connection.getByText('연결됨 · 2026-12-03 · 지운 스킬')).toBeVisible()
 })

@@ -218,31 +218,32 @@ export function enableGymInProject(original: string): { text: string; changed: b
   let text = original
   const insert = (name: string, line: string): void => {
     const section = projectSection(text, name)
-    if (section) {
-      const after = section.index + section[1].length
-      const tail = text.slice(after)
-      text = text.slice(0, after) + eol + line + (tail.startsWith(eol) ? tail : eol + tail)
-    } else {
+    if (!section) {
       text += (text && !text.endsWith('\n') ? eol : '') + (text ? eol : '') + `[${name}]${eol}${line}${eol}`
+      return
     }
+    const trailingBlankLines = section[0].search(/\r?\n[ \t\r\n]*$/)
+    const after = section.index + (trailingBlankLines === -1 ? section[0].length : trailingBlankLines)
+    const tail = text.slice(after)
+    text = text.slice(0, after) + eol + line + (tail.startsWith(eol) ? tail : eol + tail)
   }
   const autoload = projectSection(text, 'autoload')?.[2] ?? ''
-  if (gymEntry.test(autoload) && !hasGymAutoload(text)) return { problem: 'project.godot의 Gym 자동 로드가 다른 파일을 가리킵니다.' }
-  if (!hasGymAutoload(text)) insert('autoload', gymAutoload)
+  const hasAutoload = hasGymAutoload(text)
+  if (gymEntry.test(autoload) && !hasAutoload) return { problem: 'project.godot의 Gym 자동 로드가 다른 파일을 가리킵니다.' }
+  if (!hasAutoload) insert('autoload', gymAutoload)
   const plugins = projectSection(text, 'editor_plugins')
-  if (!hasGymPlugin(plugins?.[2] ?? '')) {
-    const enabled = enabledPlugins.exec(plugins?.[2] ?? '')
-    if (plugins && enabled) {
-      const value = enabled[2]
-      const trimmed = value.trimEnd()
-      const index = plugins.index + plugins[1].length + enabled.index + enabled[1].length + trimmed.length
-      text = text.slice(0, index) + (trimmed.endsWith(',') ? ' ' : trimmed ? ', ' : '') + gymPlugin + text.slice(index)
-    } else {
-      if (/^[ \t]*enabled[ \t]*=/m.test(plugins?.[2] ?? '')) return { problem: 'project.godot의 플러그인 목록을 읽을 수 없습니다.' }
-      insert('editor_plugins', `enabled=PackedStringArray(${gymPlugin})`)
-    }
+  const section = plugins?.[2] ?? ''
+  if (hasGymPlugin(section)) return { text, changed: text !== original }
+  const enabled = enabledPlugins.exec(section)
+  if (plugins && enabled) {
+    const trimmed = enabled[2].trimEnd()
+    const index = plugins.index + plugins[1].length + enabled.index + enabled[1].length + trimmed.length
+    text = text.slice(0, index) + (trimmed.endsWith(',') ? ' ' : trimmed ? ', ' : '') + gymPlugin + text.slice(index)
+    return { text, changed: true }
   }
-  return { text, changed: text !== original }
+  if (/^[ \t]*enabled[ \t]*=/m.test(section)) return { problem: 'project.godot의 플러그인 목록을 읽을 수 없습니다.' }
+  insert('editor_plugins', `enabled=PackedStringArray(${gymPlugin})`)
+  return { text, changed: true }
 }
 
 /** `const VERSION := "0.1.0"` in addons/gym/gym.gd. */

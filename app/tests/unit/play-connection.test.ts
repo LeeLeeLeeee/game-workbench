@@ -1,10 +1,11 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { enableGym, godotEditorOpen, playConnectionConfig, readPlayConnection, savePlayScene, writeGymProject } from '../../src/main/gym/playConnection'
 import { enableGymInProject, hasEnabledGym } from '../../src/main/gym/tscn'
 import { reimportGodot } from '../../src/main/infra/godotRunner'
+import { newSkill } from '../../src/shared/playAssets'
 
 let game = ''
 beforeEach(() => { game = realpathSync(mkdtempSync(join(tmpdir(), 'wb-play-connect-'))) })
@@ -33,7 +34,11 @@ it('reads v1 without writing and verifies only a passing skill check from the se
   report('wrong-scope', '2026-05-01T00:00:00Z', { checks: [{ scope: 'lab', passed: true, skillId: 'strike', caseId: 'hit' }] })
   report('failed', '2026-06-01T00:00:00Z', { checks: [{ scope: 'skill', passed: false, skillId: 'strike', caseId: 'hit' }] })
   const verified = { runId: 'latest', skillId: 'strike', caseId: 'hit', at: '2026-02-01T00:00:00Z' }
-  expect(readPlayConnection(entry)).toMatchObject({ scene, verified, legacyWired: false })
+  expect(readPlayConnection(entry)).toMatchObject({ scene, verified: { ...verified, skillName: null }, legacyWired: false })
+  const skill = join(game, 'assets/skills/strike')
+  mkdirSync(skill, { recursive: true })
+  writeFileSync(join(skill, 'skill.json'), JSON.stringify(newSkill('strike', '기사 돌진', 'knight', 'attack', 4, 1, 'melee')))
+  expect(readPlayConnection(entry)).toMatchObject({ scene, verified: { ...verified, skillName: '기사 돌진' } })
   expect(readFileSync(file, 'utf8')).toBe(legacy)
   savePlayScene(game, scene)
   expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ version: 2, scene, verified })
@@ -53,11 +58,11 @@ it('preserves CRLF, the existing autoload, the multiline list and line-end comme
 })
 
 it('adds the plugin to an empty list without a leading comma and refuses a foreign Gym autoload', () => {
-  const original = '[autoload]\nOther="*res://other.gd"\n[editor_plugins]\nenabled=PackedStringArray() ; keep\n'
+  const original = '[autoload]\nFirst="*res://first.gd"\nOther="*res://other.gd"\n\n[editor_plugins]\nenabled=PackedStringArray() ; keep\n'
   const result = enableGymInProject(original)
   if ('problem' in result) throw new Error(result.problem)
   expect(result.text).toContain('enabled=PackedStringArray("res://addons/gym/plugin.cfg") ; keep')
-  expect(result.text).toContain('Other="*res://other.gd"')
+  expect(result.text).toContain('First="*res://first.gd"\nOther="*res://other.gd"\nGym="*res://addons/gym/gym.gd"\n\n[editor_plugins]')
   const foreign = result.text.replace('*res://addons/gym/gym.gd', '*res://other/gym.gd')
   expect(hasEnabledGym(foreign)).toBe(false)
   expect(enableGymInProject(foreign)).toEqual({ problem: expect.stringContaining('다른 파일을 가리킵니다') })
@@ -76,6 +81,14 @@ it('detects both editor launch forms for the same real path', () => {
   expect(godotEditorOpen(` 101 ${bin} --path ${path} -e\n`, path)).toBe(true)
   expect(godotEditorOpen(` 102 ${bin} --editor --path "${path}" --some-flag\n`, path)).toBe(true)
   expect(godotEditorOpen(` 103 ${bin} --headless --path ${path} --import\n 104 ${bin} --path "${path}-other" -e\n`, path)).toBe(false)
+})
+
+it('detects the editor when its --path and the registered game use different paths to the same directory', () => {
+  const alias = join(game, 'registered game')
+  symlinkSync(game, alias, 'dir')
+  const bin = '/Applications/Godot.app/Contents/MacOS/Godot'
+  expect(godotEditorOpen(` 105 ${bin} --path "${alias}" -e\n`, game)).toBe(true)
+  expect(godotEditorOpen(` 106 ${bin} --path ${game} -e\n`, alias)).toBe(true)
 })
 
 it('forces one Godot import even with a cache and joins callers while it runs', async () => {
