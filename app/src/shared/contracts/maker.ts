@@ -1,3 +1,4 @@
+import type { HumanCheckView } from '../humanCheck'
 import type { AutoRun } from '../agents'
 import type { ArtStyleId } from '../maker/artStyles'
 import type { CandidatePreview, CharacterSpecFile, Outline, SpecByKind, SpecFile, StepCheck } from '../maker/files'
@@ -110,6 +111,7 @@ export interface MaterialRegistrationPreview {
 
 /** The detail pane for an asset being made: 종류별 설정 → 기준 → 요청 → 제작. Re-read on a `maker` change event. */
 export interface MakerView {
+  humanCheck?: Partial<Record<StepId, HumanCheckView>>
   characterRegistration?: {
     motions: string[]
     basis?: { reason: string; canRestore: boolean; restoreProblem?: string }

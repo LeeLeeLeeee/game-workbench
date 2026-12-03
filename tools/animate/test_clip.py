@@ -1,4 +1,6 @@
 import argparse
+from contextlib import redirect_stderr
+from io import StringIO
 import json
 import re
 import shutil
@@ -264,10 +266,24 @@ class ClipTests(unittest.TestCase):
         data = {"frames": [{"frame": {"x": i*4, "y": 0, "w": 4, "h": 4}, "duration": ms}
                            for i, ms in enumerate([80, 160])]}
         self.seen(natural=True)
+        check_path = self.folder / "human-check.json"
+        check = {
+            "version": 1, "stage": "animation",
+            "subject": [{"path": "reference.png", "sha256": clip.digest(self.folder / "reference.png")}],
+            "items": [{"id": f"item-{i}", "what": "디딘 발", "why": "바닥에 닿는지", "where": [{"frames": [3]}]}
+                      for i in range(3)],
+        }
         with patch.object(clip.aseprite_io, "export_animation", side_effect=[OSError("export interrupted"), (sheet, data)]) as export:
             with self.assertRaisesRegex(ValueError, "남은 문제"):
                 clip.review(self.folder, self.spec, Path("review.md"), "draft", [])
+            clip.write_json(check_path, check)
+            with self.assertRaisesRegex(ValueError, "human-check.json.+where.frames"):
+                clip.review(self.folder, self.spec, Path("review.md"), "ready", [])
             export.assert_not_called()
+            self.assertFalse((self.folder / "result.json").exists())
+            for item in check["items"]:
+                item["where"] = [{"frames": [1, 2]}]
+            clip.write_json(check_path, check)
             clip.review(self.folder, self.spec, Path("review.md"), "ready", [])
             self.assertEqual(export.call_count, 2)
         result = json.loads((self.folder / "result.json").read_text())
@@ -275,11 +291,13 @@ class ClipTests(unittest.TestCase):
         self.assertEqual(result["durations"], [80, 160])
         self.assertEqual(result["pngSha256"], clip.digest(self.folder / "sheet.png"))
         self.assertEqual([f["warnings"] for f in result["frameQuality"]["frames"]], [[], []])
+        check_path.unlink()
         sheet.paste(self.frame(1), (4, 0))
-        with patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, data)) as export:
+        with patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, data)) as export, redirect_stderr(StringIO()) as stderr:
             with self.assertRaisesRegex(ValueError, "모든 프레임"):
                 clip.review(self.folder, self.spec, Path("review.md"), "ready", [])
             export.assert_called_once()
+        self.assertIn("human-check.json이 없습니다", stderr.getvalue())
 
     def test_failed_frames_look_records_tool_failure(self):
         (self.folder / "draft.aseprite").write_bytes(b"draft")

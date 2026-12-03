@@ -1,5 +1,6 @@
 // Character maker use cases (architecture §2-1): one function per button. Read through the maker ports → call shared/maker →
 // write through the ports. No electron, no node:fs, so the tests run these on an in-memory store.
+import { HUMAN_CHECK_FILE, MAKER_HUMAN_CHECK_STAGES, readHumanCheck } from '../../shared/humanCheck'
 import { PNG } from 'pngjs'
 import { sha256 } from '../infra/jsonStore'
 import { pngThumbnail } from '../infra/pngThumb'
@@ -801,10 +802,37 @@ export function getMake(store: MakeViewStore, char: string, now: string): Omit<M
     ...designTries(store, char, job),
     workingStage: workingStage(store, char, job, now),
     diagnoses: stepDiagnoses(store, char, job),
+    humanCheck: isCharacterSpec(spec) ? makerHumanChecks(store, char, job) : undefined,
     pixelDesign: (pixel?.state === 'needs_review' || pixel?.state === 'done') && singlePixelArt(job.kind)
       ? comparisonDesign(job, (dir) => assetFiles(store, char, dir)) : null,
     touchReview: touchReview(store, char, spec, job, sketchHash)
   }
+}
+
+function makerHumanChecks(store: MakeViewStore, char: string, job: Job.MakeJob): MakerView['humanCheck'] {
+  const checks: NonNullable<MakerView['humanCheck']> = {}
+  for (const stage of MAKER_HUMAN_CHECK_STAGES) {
+    const step = job.steps.find(s => s.id === stage)
+    if (step?.state !== 'needs_review' && step?.state !== 'done') continue
+    const file = `${stage}/${HUMAN_CHECK_FILE}`
+    try {
+      if (!store.listFiles(char, stage).includes(file)) continue
+      const raw = store.readJson(char, file)
+      checks[stage] = raw === null ? { items: [], stale: false, problem: 'JSON으로 읽을 수 없습니다.' }
+        : readHumanCheck(raw, stage, path => {
+          try {
+            const data = store.readImage(char, path)
+            if (data === null) return undefined
+            const bytes = Buffer.from(data.slice(data.indexOf(',') + 1), 'base64')
+            const { width, height } = PNG.sync.read(bytes)
+            return { sha256: sha256(bytes), width, height }
+          } catch { return undefined }
+        }, { candidates: step.candidates })
+    } catch (error) {
+      checks[stage] = { items: [], stale: false, problem: messageOf(error) }
+    }
+  }
+  return checks
 }
 
 /** status.py archives the contents of a step under its old attempt number, including its review/ folder. */

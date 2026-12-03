@@ -587,6 +587,7 @@ export function bodySliders(sk: Skeleton): BodySlider[]
     registered-v2.json           앱 (등록에 성공한 세대와 파일별 소유권, 기존 registered.json은 v1)
     01-design/ … 04-touch/       에이전트 (04 확정 전에는 사용자도 Aseprite에서 손질)
     01-design/<후보>.preview.json 에이전트 (후보마다 02 미리보기, 상태와 02-pixel/은 그대로)
+    <단계>/human-check.json      에이전트 (캐릭터 01·04·05-joints·06에서 사람이 볼 그림과 위치)
     <단계>/diagnosis.md          에이전트 (실패 진단, status.json의 diagnosis가 가리킴)
     05-joints/fit.json           에이전트 (관절 맞춤, review/joints-8x.png)
     06-parts/                   에이전트 (rig.json, edits.json, parts/, layers/, review/, recompose.png, checks.json, draw/ 가려진 곳 그리기)

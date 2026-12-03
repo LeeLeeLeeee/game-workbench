@@ -73,7 +73,7 @@
 | 5 | 생성과 컷 검수 | `raw-v1.prompt.txt` 작성 → `tools/make/gen.sh "$D" ./raw-v1 "$D/reference.png" "$D/guide.png"` (Codex는 내장 image_gen에 같은 프롬프트·참조) | 모든 컷을 시간 순서로 | 동작 단계와 캐릭터 구성이 읽힘(크기·배치는 6단계가 맞춤) |
 | 6 | 가져오기 | `python3 tools/animate/clip.py import "$D" raw-vN.png --columns <열> --fit [--ground]` | 결과의 `fit`(`step`, `clippedPx`)·`clean`, `anim_read` 그림 | 모든 프레임이 기준과 같은 크기·바닥 |
 | 7 | 손질 | partrig `anim_*` | 가져오기 그림, 경고가 날 만한 프레임부터 | 고칠 것을 고쳤거나, 못 고친 것을 남은 문제로 적음 |
-| 8 | 검토 | `python3 tools/animate/clip.py look "$D" frames --by <다른 쪽>`([보기](#보기-다른-모델이-먼저-봄)) → `review.md` 작성 → `python3 tools/animate/clip.py review "$D" --notes review.md --verdict ready\|draft [--open "…"]…` | 다른 모델의 `problems`, 출력의 `warnings` | 끝. 멈추고 앱 재생 검토를 사용자에게 넘김 |
+| 8 | 검토 | `python3 tools/animate/clip.py look "$D" frames --by <다른 쪽>`([보기](#보기-다른-모델이-먼저-봄)) → `review.md`와 `human-check.json` 작성 → `python3 tools/animate/clip.py review "$D" --notes review.md --verdict ready\|draft [--open "…"]…` | 다른 모델의 `problems`, 출력의 `warnings` | 끝. 멈추고 앱 재생 검토를 사용자에게 넘김 |
 
 `branch`가 `hold`이면 3~6단계 대신 `python3 tools/animate/clip.py hold "$D" hold.json`으로 작업본을 만들고 7단계로 갑니다([hold](#hold-등록-원본-움직이기)). `rig`이면 3~7단계 대신 [rig](#rig-부위-리그로-짓기)를 하고 8단계로 갑니다.
 
@@ -252,6 +252,8 @@
 - `프레임 | 의도 | 실제로 보이는 것 | 한 일` 표. 의도와 다른 곳만 씁니다.
 - 다시 받은 이유
 - 남은 한계
+
+요청 폴더에 [`human-check.json`](../make/RUNBOOK.md#3-단계-공통)도 씁니다. 사람 눈으로 확인할 항목을 3–5개 고릅니다. 예를 들어 발이 땅에 닿을 때 밀리는지, 방패가 넘어가는 프레임에서 팔에 가려지는지 짚습니다. `stage`는 `animation`, `subject`는 실제로 본 PNG(예: `look/frames-1/strip.png`)의 요청 폴더 기준 경로와 SHA-256입니다. `where`에는 프레임 번호를 1부터 세어 `[{"frames": [2, 3]}]`처럼 씁니다. `review`는 목록이 없으면 경고하고 형식이 틀리면 중단합니다.
 
 **`--verdict`**
 - `ready`: 고칠 것을 고쳤습니다.

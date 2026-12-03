@@ -23,6 +23,16 @@ const python = process.env.WB_TEST_PYTHON ?? 'python3'
 const clip = (args: string[]) => promisify(execFile)(python, [join(REPO, 'tools/animate/clip.py'), ...args], { cwd: REPO, timeout: 150_000 })
   .catch((e: { stdout?: string; stderr?: string }) => { throw new Error(`${e.stdout ?? ''}\n${e.stderr ?? ''}`) })
 
+function writeHumanCheck(dir: string, frameSets: number[][]): void {
+  writeFileSync(join(dir, 'human-check.json'), JSON.stringify({
+    version: 1, stage: 'animation',
+    subject: [{ path: 'sheet.png', sha256: createHash('sha256').update(readFileSync(join(dir, 'sheet.png'))).digest('hex') }],
+    items: ['디딘 발', '어깨의 높이', '팔의 무게'].map((what, index) => ({
+      id: `check-${index}`, what, why: '무게가 실린 자리를 확인', where: [{ frames: frameSets[index] }]
+    }))
+  }))
+}
+
 function manualSave(dir: string, lua: string) {
   const script = join(dir, 'manual.lua')
   writeFileSync(script, lua)
@@ -292,6 +302,7 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
     writeFileSync(join(dir, 'review.md'), '전송 검사용 합성 프레임입니다. 실제 Aseprite 저장·내보내기와 시간만 확인하며 그림 완성도 검증은 아닙니다.')
     await cli(['review', dir, '--notes', 'review.md', '--verdict', 'draft', '--open', '합성 프레임의 동작 완성도는 확인하지 않았습니다.'])
     if (motion === 'hit') {
+      writeHumanCheck(dir, [[3, 4], [4, 5], [5, 6]])
       const result = join(dir, 'result.json')
       const existing = JSON.parse(readFileSync(result, 'utf8')) as Record<string, unknown>
       writeFileSync(result, JSON.stringify({ ...existing, warnings: [
@@ -494,6 +505,15 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await row('hit').focus()
   await page.keyboard.press('r')
   await expect(reason).toBeFocused()
+  const humanCheck = side.getByRole('region', { name: '사람이 볼 것', exact: true })
+  const footCheck = humanCheck.getByRole('listitem').filter({ hasText: '디딘 발' })
+  await expect(footCheck).toContainText('프레임 3–4')
+  await workspace.getByRole('button', { name: '재생', exact: true }).click()
+  await footCheck.getByRole('button', { name: '3번 프레임 보기', exact: true }).click()
+  await expect(third).toHaveAttribute('aria-pressed', 'true')
+  await expect(workspace.getByRole('button', { name: '재생', exact: true })).toBeVisible()
+  await footCheck.getByRole('button', { name: '이상함', exact: true }).click()
+  await expect(side).toContainText('이상함 1개가 다시 요청 이유에 함께 들어갑니다')
   await reason.fill('팔이 더 크게 움직이게')
   await editSixth.uncheck()
   const beforeTiming = await layout()
@@ -532,6 +552,7 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
     targetFrames: [3, 6], brief: expect.stringContaining('팔이 더 크게 움직이게\nKeep the arm slow.\n프레임 시간 조정: 3번 150ms, 6번 120ms')
   })
   expect(readFileSync(join(dirOf(next), 'request.json'), 'utf8')).not.toContain('7번 190ms')
+  expect(readFileSync(join(dirOf(next), 'request.json'), 'utf8')).toContain('사람이 볼 것 · 이상함: 디딘 발 (프레임 3–4)')
   expect(readFileSync(join(dirOf(next), 'draft.aseprite'))).toEqual(readFileSync(join(old, 'draft.aseprite')))
   expect(readFileSync(join(dirOf(next), '.baseline/draft.aseprite'))).toEqual(readFileSync(join(old, 'draft.aseprite')))
   const sibling = await page.evaluate(() => {
@@ -1157,6 +1178,7 @@ test('결과 프레임 표시를 저장하고 표시한 프레임만 다시 요�
   await clip(['import', originalDir, join(originalDir, 'raw.png'), '--columns', '2'])
   notes(originalDir)
   await clip(['review', originalDir, '--notes', 'review.md', '--verdict', 'draft', '--open', '합성 프레임입니다.'])
+  writeHumanCheck(originalDir, [[2], [1], [1, 2]])
 
   const menu = page.getByRole('navigation', { name: '주 메뉴' })
   await menu.getByRole('button', { name: '에셋', exact: true }).click()
@@ -1190,6 +1212,7 @@ test('결과 프레임 표시를 저장하고 표시한 프레임만 다시 요�
   await expect(page.getByText('2번 표시도 수정 대상에 넣으세요.')).toBeVisible()
   await second.check()
   await first.uncheck()
+  await page.getByRole('listitem').filter({ hasText: '디딘 발' }).getByRole('button', { name: '이상함', exact: true }).click()
   await send.click()
 
   const parent = join(originalDir, '..')
@@ -1220,7 +1243,9 @@ test('결과 프레임 표시를 저장하고 표시한 프레임만 다시 요�
   PNG.bitblt(sheet, secondCut, 80, 0, 80, 96, 0, 0)
   expect(source.data.equals(secondCut.data)).toBe(true)
   expect(source.data.equals(firstCut.data)).toBe(false)
-  expect(readFileSync(join(dir, 'request.md'), 'utf8')).toContain('손을 파란색으로 바꿔 주세요.')
+  const request = readFileSync(join(dir, 'request.md'), 'utf8')
+  expect(request).toContain('손을 파란색으로 바꿔 주세요.')
+  expect(request).toContain('사람이 볼 것 · 이상함: 디딘 발 (프레임 2)')
 
   await clip(['start', dir])
   notes(dir)

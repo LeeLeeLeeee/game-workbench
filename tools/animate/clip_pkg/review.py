@@ -1,6 +1,8 @@
 """Review and export the animation draft."""
 import aseprite_io
+import human_check
 import json
+import sys
 from _common.vlm_review import (
     ask_review,
     ask_two_round,
@@ -353,6 +355,13 @@ def review(folder, spec, notes, verdict, open_items):
     open_items = [t.strip() for t in open_items or [] if t.strip()]
     if verdict == "draft" and not open_items:
         raise ValueError("초안(--verdict draft)이면 남은 문제를 --open \"3번: …\"으로 하나 이상 적으세요.")
+    check = folder / human_check.FILE
+    if check.exists():
+        problems = human_check.validate(check, stage="animation", frame_count=spec["frameCount"])
+        if problems:
+            raise ValueError(f"{human_check.FILE}: " + " ".join(problems))
+    else:
+        print(f"주의: {human_check.FILE}이 없습니다.", file=sys.stderr)
     masks = read_markup_masks(folder, spec)
     draft = folder / "draft.aseprite"
     before = digest(draft)

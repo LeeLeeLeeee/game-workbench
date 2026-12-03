@@ -28,6 +28,7 @@ job's while it is not handled (skeleton_changed()); like any first-step redo it 
 confirmation, new characters must request the pixel stage again instead of changing the locked base in 05/06.
 """
 import design_markup
+import human_check
 from map_height import RULES as HEIGHT_RULES
 
 import argparse
@@ -1046,6 +1047,17 @@ def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, n
                if not (Path(d) / f).exists()]
     if missing:
         raise FileNotFoundError(f"write the step's files before its status: {missing}")
+    if state == "needs_review" and step in human_check.MAKER_STAGES:
+        spec_path = Path(d) / "spec.json"
+        spec = read_json(spec_path) if spec_path.is_file() else {}
+        if spec.get("kind", "character") == "character":
+            check = Path(d) / step / human_check.FILE
+            if check.exists():
+                problems = human_check.validate(check, stage=step, candidates=candidates)
+                if problems:
+                    raise Stop(f"{human_check.FILE}: " + " ".join(problems))
+            else:
+                print(f"주의: {step}/{human_check.FILE}이 없습니다.", file=sys.stderr)
     status = read_status(d)
     now = now or now_iso()
     rec = status["steps"][step]
