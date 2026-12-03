@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { AssetManifest, FrameIntent, KeyPoseLayout, SheetLayout } from '../../shared/types'
 import { ASSET_KINDS, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
-import { readReactions } from './reactions'
+import { readReactions } from './readReactions'
 import type { CharacterReactions } from '../../shared/contracts/assets'
 import type { FrameBox } from '../../shared/combat'
 
