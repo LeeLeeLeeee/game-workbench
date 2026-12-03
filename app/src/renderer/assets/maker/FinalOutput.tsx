@@ -13,6 +13,7 @@ import { WallOutput } from './WallOutput'
 import { MapOutput } from './MapOutput'
 import { GripMarker } from './GripMarker'
 import { PosesOutput } from './PosesOutput'
+import { WeaponScalePreview } from './WeaponScalePreview'
 
 export interface FinalOutputProps<K extends ReadyAssetKind = ReadyAssetKind> {
   gameId: string
@@ -42,7 +43,10 @@ function ItemOutput({ gameId, view, version, editable, backdrop, edits, onEdits 
   const [scale, setScale] = useState(4)
   const draft = edits !== null && 'grip' in edits ? edits.grip : null
   const onGrip = (point: Point | null) => onEdits(point === null ? null : { grip: point })
-  const { size, held } = view.spec.item
+  const { size, held, madeFor } = view.spec.item
+  const step = view.job.steps.find((step) => step.id === '05-item')
+  const scaleCheck = step?.checks.find((check) => check.id === 'weaponScale')
+  const heldPreview = step?.outputs.find(({ file }) => file === '05-item/review/held-character.png')?.file
   useEffect(() => {
     let alive = true
     void Promise.all([window.wb.makerImage(gameId, view.char, `${view.char}.png`), window.wb.makerJson(gameId, view.char, 'item.json')]).then(([url, json]) => {
@@ -55,7 +59,7 @@ function ItemOutput({ gameId, view, version, editable, backdrop, edits, onEdits 
   const grip = held ? draft ?? savedGrip : null
   const interactive = editable && held
   if (src === null) return <div className="mk-empty">아직 결과가 없습니다</div>
-  return <section aria-label="아이템 마무리" className="mk-item-output">
+  return <section aria-label="아이템 마무리" className={madeFor ? 'mk-item-output mk-weapon-output' : 'mk-item-output'}>
     <div className="light-views mk-view-switch" role="group" aria-label="아이콘 배율">
       {[1, 2, 4].map((value) => <Button key={value} pressed={scale === value} onClick={() => setScale(value)}>{value}배</Button>)}
     </div>
@@ -69,7 +73,14 @@ function ItemOutput({ gameId, view, version, editable, backdrop, edits, onEdits 
       </div>
     </figure>
     {held && <p className="caption">{grip ? `잡는 점 ${grip[0]}, ${grip[1]}` : '잡는 점이 없습니다.'}{editable && ' · 그림에서 끌거나 방향키로 옮기세요.'}</p>}
-    {held && draft && <Button onClick={() => onGrip(null)}>잡는 점 되돌리기</Button>}
+    {held && (madeFor ? <div className="mk-weapon-edit-slot">
+      {draft && <Button onClick={() => onGrip(null)}>잡는 점 되돌리기</Button>}
+    </div> : draft && <Button onClick={() => onGrip(null)}>잡는 점 되돌리기</Button>)}
+    {madeFor && <>
+      <p className="caption mk-weapon-scale-note">{scaleCheck?.detail ?? '크기 측정값이 없습니다.'}</p>
+      <WeaponScalePreview key={`${gameId}/${view.char}`} gameId={gameId} char={view.char} madeFor={madeFor}
+        file={heldPreview} version={version} backdrop={backdrop} />
+    </>}
   </section>
 }
 

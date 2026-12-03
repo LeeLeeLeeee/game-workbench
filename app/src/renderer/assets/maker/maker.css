@@ -2039,7 +2039,21 @@
   min-height: 96px;
   overflow: hidden;
 }
-.mk-weapon-output .mk-img-stage > img { max-width: 100%; height: auto; }
+.mk-weapon-edit-slot { min-height: 40px; }
+.mk-weapon-scale { display: grid; gap: 8px; }
+.mk-weapon-scale > p, .mk-weapon-scale-note { margin: 0; }
+.mk-weapon-scale-note { min-height: 2lh; }
+.mk-weapon-scale-views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.review-result .mk-picture .mk-weapon-output .mk-weapon-scale .mk-img-stage {
+  display: block;
+  align-content: safe center;
+  height: 240px;
+  overflow: auto;
+  padding: 8px;
+}
+.mk-weapon-scale img { display: block; max-width: none; margin-inline: auto; image-rendering: pixelated; }
+.mk-weapon-scale-empty { display: block; text-align: center; color: #dedee8; }
+.mk-img-stage[data-backdrop='light'] .mk-weapon-scale-empty { color: #454551; }
 .mk-item-output [role="button"]:focus { outline: 1px solid currentColor; }
 
 .panel.mk-material-setup { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; }

@@ -2246,6 +2246,19 @@ test('새 에셋 무기: 손에 들 아이템에 캐릭터를 고르면 무기 �
   const icon = new PNG({ width: size, height: size })
   for (let x = 4; x <= 10; x++) icon.data.set([128, 128, 128, 255], (7 * size + x) * 4)
   const iconBytes = PNG.sync.write(icon)
+  const heldPicture = new PNG({ width: 48, height: 48 })
+  for (let y = 6; y < 42; y++) heldPicture.data.set([128, 128, 128, 255], (y * 48 + 24) * 4)
+  PNG.bitblt(icon, heldPicture, 4, 7, 7, 1, 24, 19)
+  const heldBytes = PNG.sync.write(heldPicture)
+  const assertHeldPreview = async () => {
+    const preview = page.getByRole('region', { name: '캐릭터가 무기를 쥔 모습' })
+    for (const scale of [1, 4]) {
+      const image = preview.getByRole('img', { name: `knight 손에 쥔 무기 · ${scale}배` })
+      await expect.poll(async () => (await image.boundingBox())?.width).toBe(48 * scale)
+      expect((await image.boundingBox())?.height).toBe(48 * scale)
+    }
+    return preview
+  }
   mkdirSync(join(dir, '04-touch'), { recursive: true })
   writeFileSync(join(dir, '04-touch/base.png'), iconBytes)
   writeFileSync(join(dir, 'miner_pickaxe.png'), iconBytes)
@@ -2255,19 +2268,31 @@ test('새 에셋 무기: 손에 들 아이템에 캐릭터를 고르면 무기 �
 
   const now = new Date().toISOString()
   const passed = [{ id: 'fits', ok: true, detail: '1px 여백' }]
+  const scaleNote = '캐릭터 키 36px · 무기 길이 6.0px (0.17) · 자루 두께 약 1px'
+  const output05 = '05-item/review/held-character.png'
+  mkdirSync(join(dir, '05-item/review'), { recursive: true })
+  writeFileSync(join(dir, output05), heldBytes)
   const status: StatusFile = {
     version: 1, char: 'miner_pickaxe', updatedAt: now,
     manifestSha256: createHash('sha256').update(readFileSync(join(dir, 'requests/manifest.json'))).digest('hex'),
     steps: Object.fromEntries(manifest.steps.map(({ id }): [string, StepRecord] => [id, {
       state: id === '05-item' ? 'needs_review' : id === '06-poses' ? 'pending' : 'done',
       attempt: 1, startedAt: now, endedAt: now, handled: [], candidates: [],
-      outputs: id === '05-item' ? [{ file: 'miner_pickaxe.png', label: '아이콘' }, { file: 'item.json', label: '잡는 점' }] : [],
-      checks: id === '05-item' ? passed : [], message: null
+      outputs: id === '05-item' ? [{ file: 'miner_pickaxe.png', label: '아이콘' }, { file: 'item.json', label: '잡는 점' }, { file: output05, label: '쥔 모습' }] : [],
+      checks: id === '05-item' ? [...passed, { id: 'weaponScale', ok: true, detail: scaleNote }] : [], message: null
     }]))
   }
   const statusFile = join(dir, 'status.json')
   writeFileSync(statusFile, JSON.stringify(status))
   await stage('마무리').click()
+  const preview05 = await assertHeldPreview()
+  const preview05Top = await preview05.evaluate((node) => node.getBoundingClientRect().top - node.parentElement!.getBoundingClientRect().top)
+  const note = page.getByRole('region', { name: '아이템 마무리' }).getByText(scaleNote, { exact: true })
+  await expect(note).toBeVisible()
+  await page.getByRole('region', { name: '아이템 마무리' }).getByRole('button', { name: '잡는 점', exact: true }).press('ArrowRight')
+  await expect(page.getByRole('button', { name: '잡는 점 되돌리기', exact: true })).toBeVisible()
+  expect(await preview05.evaluate((node) => node.getBoundingClientRect().top - node.parentElement!.getBoundingClientRect().top)).toBe(preview05Top)
+  await page.getByRole('button', { name: '잡는 점 되돌리기', exact: true }).click()
   await page.getByRole('button', { name: '마무리 확정', exact: true }).click()
 
   const poseDir = join(dir, '06-poses')
@@ -2291,9 +2316,11 @@ test('새 에셋 무기: 손에 들 아이템에 캐릭터를 고르면 무기 �
   writeFileSync(join(poseDir, sheetName), sheetBytes)
   writeFileSync(join(poseDir, aseName), emptyAseprite())
   writeFileSync(join(poseDir, 'item.json'), JSON.stringify(item))
+  mkdirSync(join(poseDir, 'review'), { recursive: true })
+  writeFileSync(join(poseDir, 'review/held-character.png'), heldBytes)
   Object.assign(reviewed.steps['06-poses'], {
     state: 'needs_review', endedAt: new Date().toISOString(), checks: passed,
-    outputs: [sheetName, aseName, 'item.json'].map((file) => ({ file: `06-poses/${file}`, label: file }))
+    outputs: [sheetName, aseName, 'item.json', 'review/held-character.png'].map((file) => ({ file: `06-poses/${file}`, label: file }))
   })
   writeFileSync(statusFile, JSON.stringify(reviewed))
   await stage('무기 자세').click()
@@ -2314,6 +2341,8 @@ test('새 에셋 무기: 손에 들 아이템에 캐릭터를 고르면 무기 �
   }
   await assertUnclipped(1)
   await assertUnclipped(4)
+  const preview06 = await assertHeldPreview()
+  const preview06Top = await preview06.evaluate((node) => node.getBoundingClientRect().top - node.parentElement!.getBoundingClientRect().top)
   const marker = output.getByRole('button', { name: '들기 잡는 점', exact: true })
   await marker.scrollIntoViewIfNeeded()
   const point = (await marker.boundingBox())!
@@ -2326,6 +2355,7 @@ test('새 에셋 무기: 손에 들 아이템에 캐릭터를 고르면 무기 �
   await expect(marker).toHaveAttribute('cx', String(grip[0] + 1.5))
   const confirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
   await expect(confirm).toBeDisabled()
+  expect(await preview06.evaluate((node) => node.getBoundingClientRect().top - node.parentElement!.getBoundingClientRect().top)).toBe(preview06Top)
   await output.getByRole('button', { name: '잡는 점 되돌리기', exact: true }).click()
   await confirm.click()
 

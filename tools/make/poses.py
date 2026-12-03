@@ -13,7 +13,7 @@ from PIL import Image
 import status
 from aseprite_io import AsepriteError, build_animation, export_animation, retry_aseprite
 from clean import darkest
-from item_preview import grip_sheet, icon_length
+from item_preview import character_basis, grip_sheet, icon_length, save_held_review
 from kinds.finalize import begin, load_confirmed_picture, picture_checks, record_checks
 from pixel import convert, fits_check, load_rgba, outline_gaps
 from touch import (LIGHT, OUTLINE_FILE, apply_patches, cell_coordinates, colour, edits, format_cells,
@@ -117,29 +117,6 @@ def pose_outline(d, pose, version, accept=False):
     return result
 
 
-def composed_preview(d, made_for, frame, grip):
-    try:
-        root = status.registered_root(d)
-        folder = (root / made_for).resolve()
-        folder.relative_to(root)
-        meta, png = [(folder / file).resolve() for file in ("asset.json", "기준그림.png")]
-        meta.relative_to(folder)
-        png.relative_to(folder)
-        hand = json.loads(meta.read_text(encoding="utf-8"))["motions"]["기준그림"]["hand"]["frames"][0]["at"]
-        with Image.open(png) as image:
-            canvas = image.convert("RGBA")
-        if not (isinstance(hand, list) and len(hand) == 2 and all(type(v) is int for v in hand)
-                and 0 <= hand[0] < canvas.width and 0 <= hand[1] < canvas.height):
-            return None
-    except (status.Stop, OSError, ValueError, TypeError, KeyError, IndexError):
-        return None
-    pad = frame.shape[0]
-    result = Image.new("RGBA", (canvas.width + pad * 2, canvas.height + pad * 2))
-    result.alpha_composite(canvas, (pad, pad))
-    result.alpha_composite(Image.fromarray(frame), (pad + hand[0] - grip[0], pad + hand[1] - grip[1]))
-    return result
-
-
 def run(d, version=1, prepare=False, review_by=None):
     d = Path(d)
     require_pose_step(d)
@@ -188,10 +165,10 @@ def run(d, version=1, prepare=False, review_by=None):
         })
         outputs.extend([{"file": f"{STEP}/{sheet_file}", "label": "무기 네 자세"},
                         {"file": f"{STEP}/item.json", "label": "무기 자세 정보"}])
-        preview = composed_preview(d, made_for, frames["held"], cells["held"]["grip"])
-        if preview is not None:
-            preview.save(folder / "review/held-character.png")
-            outputs.append({"file": f"{STEP}/review/held-character.png", "label": f"{made_for} 손에 붙인 모습"})
+        canvas, hand = character_basis(d, made_for)
+        if hand:
+            pose = hand["pose"]
+            save_held_review(d, STEP, canvas, hand, frames[pose], cells[pose]["grip"], outputs)
 
         if all(c["ok"] for c in checks):
             ase = folder / f"{char}-poses.aseprite"

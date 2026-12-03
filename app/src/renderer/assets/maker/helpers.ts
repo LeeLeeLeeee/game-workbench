@@ -131,6 +131,7 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   outlineGaps: '외곽선 빈 곳',
   points: '잡는 점과 끝점',
   length: '무기 길이',
+  weaponScale: '캐릭터 기준 크기',
   angle: '무기 각도',
   review: '검토',
   recompose: '합친 그림 = 기준 그림',

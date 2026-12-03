@@ -1,3 +1,4 @@
+import type { WeaponScale } from '../../shared/maker/requests'
 import type { DecisionsFile, ManifestFile, PoseFile, PresetFile, SkeletonFile, SpecFile, StatusFile } from '../../shared/maker/files'
 import type { GameMakeFile } from '../../shared/maker/kinds'
 import type { ReferenceFigure } from '../../shared/maker/stickFigure'
@@ -27,6 +28,7 @@ export interface MakeAssetRepo {
 }
 
 export interface MakeMediaPort {
+  readWeaponScale?(name: string): WeaponScale | undefined
   /** The content-addressed drawing is published before spec.json can name it. */
   writeSketch(char: string, sha256: string, png: Buffer): void
   /** Reads the saved request attachment when no draft hash is supplied. */

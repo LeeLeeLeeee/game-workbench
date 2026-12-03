@@ -5,30 +5,28 @@ import { isWeaponPoseSet, WEAPON_POSES, type WeaponPose, type WeaponPoseSet } fr
 import { Button } from '../../ui'
 import type { FinalOutputProps } from './FinalOutput'
 import { GripMarker } from './GripMarker'
+import { WeaponScalePreview } from './WeaponScalePreview'
 
 const labels: Record<WeaponPose, string> = { held: '들기', raised: '치켜들기', swing_a: '휘두르기', swing_b: '내리치기' }
-const previewFile = '06-poses/review/held-character.png'
 
 export function PosesOutput({ gameId, view, version, editable, backdrop, edits, onEdits }: FinalOutputProps<'item'>) {
-  const [result, setResult] = useState<{ poses: WeaponPoseSet; sheet: string; preview: string | null } | null>(null)
+  const [result, setResult] = useState<{ poses: WeaponPoseSet; sheet: string } | null>(null)
   const [scale, setScale] = useState(4)
   const { char } = view
   const { size } = view.spec.item
-  const showPreview = view.job.steps.find((step) => step.id === '06-poses')?.outputs.some((output) => output.file === previewFile) ?? false
+  const heldPreview = view.job.steps.find((step) => step.id === '06-poses')
+    ?.outputs.find(({ file }) => file === '06-poses/review/held-character.png')?.file
   useEffect(() => {
     let alive = true
     const read = async () => {
       const json = await window.wb.makerJson(gameId, char, '06-poses/item.json')
       if (!isRecord(json) || !isWeaponPoseSet(json.poseSet, size)) return null
-      const [sheet, preview] = await Promise.all([
-        window.wb.makerImage(gameId, char, `06-poses/${json.poseSet.sheet}`),
-        showPreview ? window.wb.makerImage(gameId, char, previewFile).catch(() => null) : null
-      ])
-      return sheet === null ? null : { poses: json.poseSet, sheet, preview }
+      const sheet = await window.wb.makerImage(gameId, char, `06-poses/${json.poseSet.sheet}`)
+      return sheet === null ? null : { poses: json.poseSet, sheet }
     }
     void read().then((next) => { if (alive) setResult(next) }, () => { if (alive) setResult(null) })
     return () => { alive = false }
-  }, [gameId, char, version, showPreview, size])
+  }, [gameId, char, version, size])
 
   if (result === null) return <div className="mk-empty">아직 자세 결과가 없습니다</div>
   const draft = edits !== null && 'poses' in edits ? edits.poses : {}
@@ -59,12 +57,10 @@ export function PosesOutput({ gameId, view, version, editable, backdrop, edits, 
         </figure>
       })}
     </div>
-    {editable && Object.keys(draft).length > 0 && <Button onClick={() => onEdits(null)}>잡는 점 되돌리기</Button>}
-    {result.preview && <figure className="mk-figure">
-      <figcaption className="caption">{result.poses.madeFor} 손에 붙인 모습</figcaption>
-      <div className="mk-img-stage" data-backdrop={backdrop}>
-        <img src={result.preview} alt={`${result.poses.madeFor}의 기준 그림에 붙인 무기`} style={{ imageRendering: 'pixelated' }} />
-      </div>
-    </figure>}
+    {editable && <div className="mk-weapon-edit-slot">
+      {Object.keys(draft).length > 0 && <Button onClick={() => onEdits(null)}>잡는 점 되돌리기</Button>}
+    </div>}
+    <WeaponScalePreview key={`${gameId}/${char}`} gameId={gameId} char={char} madeFor={result.poses.madeFor}
+      file={heldPreview} version={version} backdrop={backdrop} />
   </section>
 }

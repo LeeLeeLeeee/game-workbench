@@ -29,6 +29,7 @@ import { registeredBasePicture, styleRefOptions } from '../assets/scan'
 import { registeredDirectory } from '../assets/registeredDirectory'
 import { readPaletteFile } from './palette'
 import { stickFigurePng } from './stickFigurePng'
+import { readWeaponScale } from './weaponScale'
 import type { MakeStore } from './ports'
 import { realInside, resolveInside, within } from '../infra/pathGuard'
 import { sha256 } from '../infra/jsonStore'
@@ -338,6 +339,7 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
         closeSync(fd)
       }
     },
+    readWeaponScale: (name) => readWeaponScale(gamePath, name),
     listStyleRefs: () => styleRefOptions(gamePath),
     readStyleRef(name) {
       const file = registeredBasePicture(gamePath, name)

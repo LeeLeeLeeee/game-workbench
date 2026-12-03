@@ -89,8 +89,9 @@ class UnsupportedMapVersion(Stop):
 def registered_root(d):
     game = d.resolve().parents[2]
     settings_path = game / ".workbench/settings.json"
-    settings = read_json(settings_path) if settings_path.exists() else {}
-    registered = (game / settings.get("characterDir", "assets/characters")).resolve()
+    settings = json.loads(settings_path.read_text(encoding="utf-8")) if settings_path.exists() else {}
+    character_dir = settings.get("characterDir") if isinstance(settings, dict) else None
+    registered = (game / (character_dir.strip() if isinstance(character_dir, str) and character_dir.strip() else "assets/characters")).resolve()
     registered.relative_to(game)
     return registered
 

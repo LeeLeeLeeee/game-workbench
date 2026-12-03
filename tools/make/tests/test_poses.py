@@ -79,8 +79,11 @@ def test_pose_export_and_local_grip_fix(tmp_path, monkeypatch):
     ]})
     character = status.registered_root(d) / "knight"
     character.mkdir(parents=True)
-    shutil.copyfile(d / "04-touch/base.png", character / "기준그림.png")
-    write(character / "asset.json", {"motions": {"기준그림": {"hand": {"frames": [{"at": [4, 7]}]}}}})
+    canvas = Image.new("RGBA", (16, 16))
+    ImageDraw.Draw(canvas).rectangle((4, 7, 10, 7), fill=(16, 16, 16, 255))
+    canvas.save(character / "기준그림.png")
+    write(character / "asset.json", {"motions": {"기준그림": {"frameCount": 1,
+        "hand": {"version": 1, "source": "marked", "frames": [{"at": [4, 7], "pose": "raised", "layer": "back"}]}}}})
     if not aseprite_io.available(folder):
         pytest.skip("Aseprite is required for the pose export round trip")
     original = (d / "04-touch/base.png").read_bytes()
@@ -102,7 +105,15 @@ def test_pose_export_and_local_grip_fix(tmp_path, monkeypatch):
         assert sheet.size == (64, 16)
         assert sheet.getpixel((px, py)) == (16, 16, 16, 255)
     assert (folder / "iron_sword-poses.aseprite").exists()
-    assert (folder / "review/held-character.png").exists()
+    with Image.open(folder / "review/held-character.png") as preview:
+        # The raised pose extends above and left of the base canvas. The base still
+        # covers the grip on the contact pixel instead of hiding behind the weapon.
+        grip = points["raised"]["grip"]
+        tip = points["raised"]["tip"]
+        dx, dy = 4 - grip[0], 7 - grip[1]
+        left, top = min(0, dx), min(0, dy)
+        assert preview.getpixel((dx + tip[0] - left, dy + tip[1] - top)) == color
+        assert preview.getpixel((4 - left, 7 - top)) == (16, 16, 16, 255)
     assert status.read_status(d)["steps"]["06-poses"]["state"] == "needs_review"
 
     with Image.open(folder / "review/held.png") as held:

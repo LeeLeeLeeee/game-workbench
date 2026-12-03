@@ -221,6 +221,7 @@ export interface ManifestFile {
   /** The camera used for this request; absent on old requests. */
   view?: CameraView
   tileSize?: number
+  weaponTargetLength?: number
   steps: ManifestStep[]
 }
 
@@ -694,6 +695,7 @@ export function parseManifest(v: unknown): Result<ManifestFile> {
     roomDoodle: optional(isRoomDoodleAttachment),
     view: optional(oneOf(CAMERA_VIEW_IDS)),
     tileSize: optional(validTileSize),
+    weaponTargetLength: optional(isInt),
     steps: arrayOf(shape<ManifestStep>({ id: isStepId, file: isStr, gate: isBool, outDir: isStr }))
   })
   if (!result.ok) return result
