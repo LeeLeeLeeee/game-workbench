@@ -62,3 +62,17 @@
   - `playAddonVersions.json`에 더한 해시 셋이 브랜치의 `assets.gd`, `workbench_play.gd`, `README.md`의 SHA-256과 같습니다.
 - 시험: 설계 6절의 표대로 단위(`skill-names.test.ts`), E2E(`skill-names.spec.ts`), Godot(`skill-names.test.ts`의 맞는 경우 하나와 틀린 경우 넷, `combat.test.ts`의 `asset.json` `reactions` 한 건)가 모두 들어갔습니다.
 - 공통: 추가된 TS 줄에 `any`와 중첩 if는 없습니다. GDScript는 조건마다 바로 돌아옵니다.
+
+## 리드 판단 (2026-12-03, claude-b)
+
+1–3번 모두 고칩니다. 2번은 가져오기 확인 창과 「쓰는 중」 문구 모두 스킬의 보이는 이름을 앞에 둡니다(예: 「hero_attack_red → 곡괭이 내려찍기(skill-1)」, 「쓰는 중: 곡괭이 내려찍기」). 설계 2-2 예문도 같이 고칩니다.
+
+리드 실제 앱 확인(사본 `w19-2b-check`, 불씨 광부)에서 더한 것:
+
+4. **(꼭 고칠 것)** 이미 이어진 게임에서는 안내대로 할 길이 없습니다. 가져오기 뒤 목록 맨 위 안내는 「전투 잇기를 맡기면 에이전트가 새 대응표를 읽게 바꿉니다」인데, 「에이전트에게 잇기 맡기기」는 게임이 아직 연결되지 않았을 때만 보입니다(`PlayConnection.tsx:216`, `connection.ready`면 숨김). 불씨 광부는 이미 연결돼 있어(「Godot 검사」의 게임 코드 줄이 `main.tscn`) 사용자가 맡길 곳이 없습니다. 연결된 게임에서도 원본 파일(`data/assets.json`)을 읽는 코드가 남아 있으면 안내에서 바로 맡길 수 있게 합니다. 예를 들어 안내 줄에 「에이전트에게 맡기기」 단추를 두고, 요청 글에 "스킬 경로를 data/assets.json 대신 `Assets.skill_path`로 찾게 바꾸기"를 미리 채웁니다. 방법은 구현자가 고르되, 안내에서 한 번에 맡길 수 있어야 합니다.
+5. 안내 문구가 `scripts/mine_hud.gd`도 「스킬을 찾습니다」에 넣습니다. 이 파일은 `sounds`만 읽습니다. 「data/assets.json을 읽는 게임 코드: scripts/attacks.gd, scripts/enemy.gd, scripts/mine_hud.gd」처럼 사실만 적습니다.
+6. 이름이 걸린 스킬을 지우면 「지울까요?」 확인 창이 먼저 나오고, 수락한 뒤에야 「이름을 먼저 빼세요」로 거절합니다. 이름이 있으면 확인 창 없이 거절 문구를 바로 보입니다.
+7. 스킬 화면의 이름 칩이 「게임에서 부르는 이름」 글자보다 위에 있어 무엇의 칩인지 늦게 읽힙니다. 글자를 위로 올립니다. 「기본」 묶음은 접혀 있으므로 묶음 요약 줄에도 「게임: crab_slam」을 넣습니다(없으면 「게임에서 안 씀」).
+8. 가져오기 확인 창에 무엇을 쓰는지 한 줄을 더합니다: 「workbench-skills.json을 새로 만듭니다. data/assets.json과 게임 코드는 그대로 둡니다.」
+
+확인한 것: 「대응표로 가져오기」 줄과 확인 창, 가져오기 뒤 `workbench-skills.json` 6줄과 원본 `data/assets.json`, `attacks.gd`, `enemy.gd` 해시 그대로, 카드 「게임: …」, 표 보기 「게임 이름」 열, 다른 스킬의 이름을 넣으면 「이 스킬로 옮기기」, 형식 규칙 한 줄, 새 이름 저장, 이름이 걸린 스킬 삭제 거절(파일 그대로).
