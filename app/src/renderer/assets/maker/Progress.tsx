@@ -1042,9 +1042,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {showRun && <section aria-label="이어 가기" className="review-section mk-handoff">
         {/* Asked to give the agent the work by hand (자동 실행 off): its words are right here, not only under 직접 실행하기 (2026-11-22). */}
         {page && !autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt && <div>
-          <Button onClick={() => void navigator.clipboard.writeText(view.runCommands.prompt ?? '').then(() => setNotice('작업 지시를 복사했습니다. 에이전트에게 붙여 넣으세요.'), () => setNotice('클립보드에 복사하지 못했습니다. 아래 ‘직접 실행하기’에서 직접 복사하세요.'))}>작업 지시 복사</Button>
+          <Button onClick={() => void navigator.clipboard.writeText(view.runCommands.prompt ?? '').then(() => setNotice('작업 지시를 복사했습니다. 에이전트에게 붙여 넣으세요.'), () => setNotice('클립보드에 복사하지 못했습니다. ‘직접 실행하기’의 상세 보기에서 직접 복사하세요.'))}>작업 지시 복사</Button>
         </div>}
-        {waiting ? queueLine : <RunPanel selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} onOpenSettings={onOpenSettings} startInHead={runInHead} />}
+        {waiting ? queueLine : <RunPanel hidePromptCopy={Boolean(page && !autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt)} selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} onOpenSettings={onOpenSettings} startInHead={runInHead} />}
       </section>}
       {touchReview && view.touchAsepriteUnexported && <p role="status">Aseprite에서 저장한 내용이 그림에 반영되지 않았습니다.</p>}
       {canViewConversion && <Button pressed={earlierConversion} onClick={() => setSelectedConversion(earlierConversion ? null : conversionKey)}>변환 결과 보기</Button>}

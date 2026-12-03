@@ -176,22 +176,18 @@ it('names the explicit or inherited account in the destination and the account p
   expect(textOf(Destination({ view }))).toBe('자동 실행이 꺼져 있습니다. 실행을 누르면 Claude Code가 작업을 시작합니다 · 계정 claude-b · 모델 opus · 깊이 high')
 })
 
-it('reserves a disabled team selector while loading and removes it when the team CLI is unavailable', async () => {
+it('shows team controls only when the roster has a team member', async () => {
   showTeam = true
-  api.getTeamRoster.mockResolvedValueOnce(null)
+  api.getTeamRoster.mockResolvedValueOnce({ members: [{ team: 'maker', name: 'reviewer' }] })
   render()
-  expect(field('작업 지시를 받을 팀원')?.props.disabled).toBe(true)
-  expect(textOf(tree)).toContain('팀 목록 읽는 중')
-  await settle()
   expect(tree).toBeNull()
+  await settle()
+  expect(field('작업 지시를 받을 팀원')?.props.disabled).toBe(false)
 })
 
-it('shows the team roster failure in Korean and keeps the IPC error in its title', async () => {
+it('hides team controls when the roster is empty', async () => {
   showTeam = true
-  const detail = 'Error invoking remote method wb:get-team-roster: No handler registered'
-  api.getTeamRoster.mockRejectedValueOnce(new Error(detail))
+  api.getTeamRoster.mockResolvedValueOnce({ members: [] })
   render(); await settle()
-  const status = elements(tree).find((node) => node.props.role === 'status')
-  expect(textOf(status)).toBe('팀 목록을 읽지 못했습니다.')
-  expect(status?.props.title).toBe(detail)
+  expect(tree).toBeNull()
 })

@@ -10,15 +10,12 @@ export function TeamHandoff({ prompt }: { prompt: string }) {
   const [status, setStatus] = useState('')
   useEffect(() => {
     let alive = true
-    window.wb.getTeamRoster().then((r) => { if (alive) setRoster(r) }, (e) => { if (alive) setRoster({ members: [], problem: errorText(e) }) })
+    window.wb.getTeamRoster().then((r) => { if (alive) setRoster(r) }, (e) => { if (alive) { console.warn('팀 목록을 읽지 못했습니다.', errorText(e)); setRoster(null) } })
     return () => { alive = false }
   }, [])
-  if (roster === null) return null
-  const members = roster?.members ?? []
+  if (!roster?.members.length) return null
+  const { members } = roster
   const member = members.find((m) => JSON.stringify([m.team, m.name]) === selection)
-  const message = roster
-    ? status || (roster.problem && '팀 목록을 읽지 못했습니다.') || (!members.length && '실행 중인 팀이 없습니다.')
-    : '팀 목록 읽는 중'
   const send = async (): Promise<void> => {
     if (!member || sending) return
     setSending(true)
@@ -33,10 +30,10 @@ export function TeamHandoff({ prompt }: { prompt: string }) {
     finally { setSending(false) }
   }
   return <div className="handoff-team"><div className="handoff-actions">
-    <select className="input" style={{ fieldSizing: 'content' }} aria-label="작업 지시를 받을 팀원" disabled={sending || !members.length} value={selection} onChange={(e) => { setSelection(e.target.value); setStatus('') }}>
+    <select className="input" style={{ fieldSizing: 'content' }} aria-label="작업 지시를 받을 팀원" disabled={sending} value={selection} onChange={(e) => { setSelection(e.target.value); setStatus('') }}>
       <option value="">팀원 선택</option>
       {members.map((m) => { const id = JSON.stringify([m.team, m.name]); return <option key={id} value={id}>{m.team} · {m.name}</option> })}
     </select>
     <Button disabled={!member || sending} onClick={() => void send()}>팀원에게 보내기</Button>
-  </div><p role="status" className="caption" title={roster?.problem}>{message}</p></div>
+  </div><p role="status" className="caption">{status}</p></div>
 }
