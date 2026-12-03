@@ -10,13 +10,13 @@ const words = (command: string): string[] => execFileSync('/bin/sh', ['-c', `set
 describe('make run commands', () => {
   it('points at the real RUNBOOK from the command working directory', () => {
     const repo = join(__dirname, '..', '..', '..')
-    const args = words(makeRunCommands(repo, '/games/demo/art/make/goblin', 'goblin').codex)
+    const args = words(makeRunCommands(repo, '/games/demo/art/make/goblin', 'goblin', '/games/demo').codex)
     expect(args.at(-1)).toContain('tools/make/RUNBOOK.md')
     expect(existsSync(join(args[5], 'tools/make/RUNBOOK.md'))).toBe(true)
   })
 
   it('keeps Claude and runs Codex in the workbench with an absolute external character folder', () => {
-    const commands = makeRunCommands('/work/game-workbench', '/games/my game/art/make/goblin', 'goblin')
+    const commands = makeRunCommands('/work/game-workbench', '/games/my game/art/make/goblin', 'goblin', '/games/my game')
     expect(commands.claude).toBe('/make goblin')
     expect(commands.codex).not.toContain('\n')
     expect(words(commands.codex)).toEqual([
@@ -29,7 +29,7 @@ describe('make run commands', () => {
   it('quotes spaces, apostrophes and shell substitutions as literal arguments', () => {
     const repo = '/work/it\'s a repo; $(exit 77)'
     const charDir = '/games/a "quote"/it\'s `exit 88`/art/make/goblin'
-    const args = words(makeRunCommands(repo, charDir, 'goblin').codex)
+    const args = words(makeRunCommands(repo, charDir, 'goblin', '/games/demo').codex)
     expect(args[5]).toBe(repo)
     expect(args[7]).toBe(charDir)
     expect(args[9]).toBe(join(charDir, '..', '.aseprite-bridge'))

@@ -3,11 +3,10 @@ import { AGENT_EFFORTS, AGENT_IDS, AGENT_LABELS, readModel, type AgentId, type A
 import { AgentSettingsDescription, inheritedAccountLabel } from '../ui/AgentDestination'
 import { Button, Spinner } from '../ui'
 
-const pathKey = (agent: AgentId): 'claudePath' | 'codexPath' => (agent === 'claude' ? 'claudePath' : 'codexPath')
-const modelKey = (agent: AgentId): 'claudeModel' | 'codexModel' => (agent === 'claude' ? 'claudeModel' : 'codexModel')
-const effortKey = (agent: AgentId): 'claudeEffort' | 'codexEffort' => (agent === 'claude' ? 'claudeEffort' : 'codexEffort')
-/** Examples only: Claude Code's --help names these aliases; the Codex one is from its model list. */
-const MODEL_EXAMPLES: Record<AgentId, string> = { claude: '예: opus, sonnet', codex: '예: gpt-6.1-sol' }
+const pathKey = (agent: AgentId): `${AgentId}Path` => `${agent}Path`
+const modelKey = (agent: AgentId): `${AgentId}Model` => `${agent}Model`
+const effortKey = (agent: AgentId): `${AgentId}Effort` => `${agent}Effort`
+const MODEL_EXAMPLES: Record<AgentId, string> = { claude: '예: opus, sonnet', codex: '예: gpt-6.1-sol', agy: '예: gemini-4-hydrogen-low' }
 /** The 직접 입력… option's value: it has a space, so it is never a saved model (readModel refuses one). */
 const CUSTOM = '직접 입력'
 
@@ -19,7 +18,7 @@ function listTime(iso: string): string {
 }
 
 /**
- * 기본 에이전트, the two CLI paths and each agent's model and thinking depth (app-wide). Paths are saved on blur, like
+ * 기본 에이전트, CLI paths and each agent's model and thinking depth (app-wide). Paths are saved on blur, like
  * the Godot path. A model is picked from the list its CLI gave (최신화) and saved at once, or typed under 직접 입력… and
  * saved on blur; a typed model that would not be one argument is refused with why.
  */
@@ -28,10 +27,10 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
   const [usage, setUsage] = useState<AgentUsage | null | undefined>(undefined)
   const id = useId()
   const [view, setView] = useState<AgentSettingsView | null>(null)
-  const [paths, setPaths] = useState<Record<AgentId, string>>({ claude: '', codex: '' })
-  const [models, setModels] = useState<Record<AgentId, string>>({ claude: '', codex: '' })
-  const [modelProblems, setModelProblems] = useState<Record<AgentId, string | null>>({ claude: null, codex: null })
-  const [custom, setCustom] = useState<Record<AgentId, boolean>>({ claude: false, codex: false })
+  const [paths, setPaths] = useState<Record<AgentId, string>>({ claude: '', codex: '', agy: '' })
+  const [models, setModels] = useState<Record<AgentId, string>>({ claude: '', codex: '', agy: '' })
+  const [modelProblems, setModelProblems] = useState<Record<AgentId, string | null>>({ claude: null, codex: null, agy: null })
+  const [custom, setCustom] = useState<Record<AgentId, boolean>>({ claude: false, codex: false, agy: false })
   const [lists, setLists] = useState<AgentModelsView | null>(null)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -46,8 +45,9 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
     window.wb.getAgentSettings().then((next) => {
       if (!alive) return
       setView(next)
-      setPaths({ claude: next.settings.claudePath ?? '', codex: next.settings.codexPath ?? '' })
-      setModels({ claude: next.settings.claudeModel ?? '', codex: next.settings.codexModel ?? '' })
+      const settings = next.settings
+      setPaths({ claude: settings.claudePath ?? '', codex: settings.codexPath ?? '', agy: settings.agyPath ?? '' })
+      setModels({ claude: settings.claudeModel ?? '', codex: settings.codexModel ?? '', agy: settings.agyModel ?? '' })
     }, () => undefined)
     // Opening 설정 runs nothing, except once when no list was ever read.
     window.wb.agentModels().then((kept) => {

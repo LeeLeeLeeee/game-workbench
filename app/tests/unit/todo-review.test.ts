@@ -75,7 +75,7 @@ beforeEach(() => {
 afterEach(() => rmSync(game, { recursive: true, force: true }))
 
 describe('refused commands', () => {
-  it.each(['claude', 'codex'] as const)('shows an actual wrapper refusal in the next todo update from %s', async (agent) => {
+  it.each(['claude', 'codex', 'agy'] as const)('shows an actual wrapper refusal in the next todo update from %s', async (agent) => {
     const char = 'blocked'
     maker(char, '04-touch', 'running', new Date().toISOString())
     const target: AgentTarget = { kind: 'make', gameId: 'g', char }
@@ -87,12 +87,19 @@ describe('refused commands', () => {
       cwd: repo, encoding: 'utf8', env: { ...process.env, WB_AGENT_SCOPE: JSON.stringify({ dirs: [makerDir(char)] }) }
     })
     expect(refused.status).toBe(126)
-    const event = agent === 'claude'
-      ? { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'x', is_error: true, content: refused.stderr }] } }
-      : { type: 'item.completed', item: { type: 'command_execution', command, exit_code: refused.status, aggregated_output: refused.stderr } }
+    const events = {
+      claude: [{ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'x', is_error: true, content: refused.stderr }] } }],
+      codex: [{ type: 'item.completed', item: { type: 'command_execution', command, exit_code: refused.status, aggregated_output: refused.stderr } }],
+      agy: [
+        { event: 'init', init: { permission_mode: 'request-review' } },
+        { event: 'step_update', step_update: { step_type: 'tool', tool_name: 'run_command', state: 'DONE',
+          tool_info: { parameters: { CommandLine: command }, output: `Command exited with code 126.\n\nCommand output:\n${refused.stderr}` } } }
+      ]
+    }
     const gate = join(game, 'agent-exit')
     const script = join(game, 'agent-script.json')
-    writeFileSync(script, JSON.stringify([{ out: event }, { wait: gate }]))
+    const result = { event: 'result', result: { status: 'SUCCESS', response: '', denied_actions: [] } }
+    writeFileSync(script, JSON.stringify([...events[agent].map((out) => ({ out })), { wait: gate }, ...(agent === 'agy' ? [{ out: result }] : [])]))
     const runner = createAgentRunner({ dir: join(game, 'runs'), stopGraceMs: 50, onUpdate: (update) => runs.set(key, update) })
     const startTime = Date.now()
     try {

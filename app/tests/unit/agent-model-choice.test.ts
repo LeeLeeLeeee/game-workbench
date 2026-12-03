@@ -65,6 +65,19 @@ describe('a chosen model and effort', () => {
     expect(again.l.claudeRunArgs(launch, again.config.modelChoice('claude')).slice(5, 9)).toEqual(['--model', 'opus', '--effort', 'high'])
   })
 
+  it('keeps the selected agy model and effort for app runs and the interactive command', async () => {
+    const { config } = await load({ games: [] })
+    const { agyProvider } = await import('../../src/main/agents/providers/agy')
+    config.setAgentSettings({ ...config.agentSettings(), defaultAgent: 'agy', agyPath: '/custom/agy', agyModel: 'gemini-test', agyEffort: 'xhigh' })
+    expect(config.modelChoice('agy')).toEqual({ model: 'gemini-test', effort: 'xhigh' })
+    const manual = agyProvider.buildManualCommand({ ...launch, gameDir: '/game' }, config.modelChoice('agy'))
+    expect(manual).toContain("agy -i '")
+    expect(manual).toContain('--model gemini-test --effort xhigh --settings')
+    vi.resetModules()
+    const again = await load()
+    expect(again.config.agentSettings()).toMatchObject({ defaultAgent: 'agy', agyPath: '/custom/agy', agyModel: 'gemini-test', agyEffort: 'xhigh' })
+  })
+
   it('emptied again, leave no argument', async () => {
     const { l, config } = await load({ games: [], agents: { claudeModel: 'opus', claudeEffort: 'max' } })
     expect(l.claudeArgs(launch, config.modelChoice('claude'))).toEqual([launch.prompt, '--model', 'opus', '--effort', 'max', '--add-dir', '/game/art/make/potion'])

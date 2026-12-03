@@ -11,16 +11,21 @@ export async function teamAccounts(home = homedir(), env = process.env): Promise
     const team = JSON.parse(await readFile(join(home, '.agent-team/team.json'), 'utf8'))
     if (!Array.isArray(team?.members)) return []
     return team.members.flatMap((m: { name?: unknown; kind?: unknown; home?: unknown } | null) => {
-      if (!m || typeof m.name !== 'string' || !isAgentId(m.kind) || typeof m.home !== 'string') return []
+      if (!m || typeof m.name !== 'string' || typeof m.home !== 'string') return []
+      const kind = m.kind === 'antigravity' ? 'agy' : m.kind
+      if (!isAgentId(kind)) return []
       const dir = normalize(m.home.startsWith('~/') ? join(home, m.home.slice(2)) : m.home)
       if (!isAbsolute(dir)) return []
-      const standard = join(home, '.' + m.kind)
-      return [{ name: m.name, kind: m.kind, home: dir, standard: dir === standard, inherited: dir === (env[accountEnv[m.kind]] || standard) }]
+      const standard = kind === 'agy' ? join(home, '.gemini', 'antigravity-cli') : join(home, '.' + kind)
+      // agy has one account in its standard directory; agent-team does not switch its home.
+      if (kind === 'agy') return dir === standard ? [{ name: m.name, kind, home: dir, standard: true, inherited: true }] : []
+      return [{ name: m.name, kind, home: dir, standard: dir === standard, inherited: dir === (env[accountEnv[kind]] || standard) }]
     })
   } catch { return [] }
 }
 
 export async function runAccountEnv(agent: AgentId, settings: AgentSettings, base: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
+  if (agent === 'agy') return base
   const name = settings[`${agent}Account`]
   if (!name) return base
   const account = (await teamAccounts()).find((a) => a.kind === agent && a.name === name)

@@ -116,7 +116,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       && (final?.state === 'done' || final?.state === 'needs_review') ? registeredPropRooms(game, char) : undefined
     return { ...view, ...materials, mapCompatibilityWarning: compatibilityWarning, mapRegistrationProblem, propRooms, canOpenAseprite, touchAsepriteUnexported, registration: registrationPreview(game, char, view),
       characterRegistration: characterRegistrationReview(game, view),
-      displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char) }
+      displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char, game) }
   })
   handle('makerCreate', (gameId, char, start, options) => createAsset(store(gameId), char, start, now(), options))
   handle('makerSearchRegistration', (gameId, char, action) => searchRegistration(getGame(gameId).path, char, action))

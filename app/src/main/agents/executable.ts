@@ -6,7 +6,7 @@ import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import { AGENT_LABELS, type AgentId, type AgentLocation } from '../../shared/agents'
 
-const PROGRAMS: Record<AgentId, string> = { claude: 'claude', codex: 'codex' }
+const PROGRAMS: Record<AgentId, string> = { claude: 'claude', codex: 'codex', agy: 'agy' }
 const MARK = '__WB_PATH__'
 
 function executable(path: string): boolean {

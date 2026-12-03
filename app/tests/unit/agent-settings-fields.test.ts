@@ -78,9 +78,10 @@ const type = (label: string, value: string): void => { choose(label, value); (fi
 const FETCHED = new Date(2026, 10, 17, 23, 51).toISOString()
 const KEPT: AgentModelsView = { fetchedAt: FETCHED, lists: {
   claude: { models: ['fable', 'opus', 'sonnet'].map((value) => ({ value, label: value })), problem: null },
-  codex: { models: [], problem: 'Codex 목록을 불러오지 못했습니다: 30초 안에 끝나지 않았습니다.' }
+  codex: { models: [], problem: 'Codex 목록을 불러오지 못했습니다: 30초 안에 끝나지 않았습니다.' },
+  agy: { models: [{ value: 'gemini-4-hydrogen-low', label: 'Gemini 4' }], problem: null }
 } }
-const FOUND = { claude: { path: '/bin/claude', problem: null }, codex: { path: '/bin/codex', problem: null } }
+const FOUND = { claude: { path: '/bin/claude', problem: null }, codex: { path: '/bin/codex', problem: null }, agy: { path: '/bin/agy', problem: null } }
 let settings: AgentSettings
 let kept: AgentModelsView
 let refreshed: { resolve: (view: AgentModelsView) => void }[]
@@ -124,6 +125,14 @@ describe('the model select', () => {
     expect(field('Claude Code 모델')!.props.value).toBe('')
   })
 
+  it('keeps the agy executable and saves its model and effort', async () => {
+    render(); await settle()
+    expect(options('agy 모델')).toContain('Gemini 4')
+    choose('agy 모델', 'gemini-4-hydrogen-low'); await settle()
+    choose('agy 생각하는 깊이(effort)', 'xhigh'); await settle()
+    expect(api.saveAgentSettings).toHaveBeenLastCalledWith(expect.objectContaining({ agyModel: 'gemini-4-hydrogen-low', agyEffort: 'xhigh' }))
+  })
+
   it('직접 입력… shows the text field: a name that is not one argument is refused, another saved on blur', async () => {
     render(); await settle()
     choose('Claude Code 모델', '직접 입력')
@@ -143,7 +152,7 @@ describe('the model select', () => {
 
 describe('목록 새로 받기', () => {
   it('runs once by itself when no list was ever read, and again when pressed', async () => {
-    kept = { fetchedAt: null, lists: { claude: { models: [], problem: null }, codex: { models: [], problem: null } } }
+    kept = { fetchedAt: null, lists: { claude: { models: [], problem: null }, codex: { models: [], problem: null }, agy: { models: [], problem: null } } }
     render(); await settle()
     expect(api.agentModelsRefresh).toHaveBeenCalledTimes(1)
     expect(textOf(button())).toBe('불러오는 중…')

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AGENT_LABELS, deniedText, startFailed, type AgentId, type AgentRunLog, type AgentRunView, type AgentTarget } from '../../shared/agents'
+import { AGENT_LABELS, deniedText, startFailed, type AgentCommands, type AgentId, type AgentRunLog, type AgentRunView, type AgentTarget } from '../../shared/agents'
 import { errorText } from '../input'
 import { TeamHandoff } from './TeamHandoff'
 import { AgentPicker, Destination, useDestination } from './AgentDestination'
@@ -13,7 +13,7 @@ import { useAgentRun, useMinutesSince } from './useAgentRun'
 import './agent-handoff.css'
 
 export type AgentSelection = [AgentId | null, (id: AgentId) => void]
-export interface HandoffCommands { codex: string; claude: string; prompt?: string }
+export type HandoffCommands = AgentCommands & { prompt?: string }
 
 const RESULT: Record<Exclude<AgentRunView['state'], 'running'>, { text: string; tier: 'done' | 'attention' | 'review' }> = {
   succeeded: { text: '성공', tier: 'done' },
@@ -144,8 +144,9 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
   const logButton = <Button pressed={showLog} onClick={() => setShowLog((v) => !v)}>작업 기록 보기</Button>
 
   const { prompt } = commands
+  const availableCommands = (['codex', 'claude', 'agy'] as const).filter((id) => commands[id])
   const terminalCopies = <div className="handoff-actions">
-    {(['codex', 'claude'] as const).map((id) => <Button key={id} onClick={() => void copy(commands[id])}>{id === 'codex' ? 'Codex' : 'Claude'} 명령 복사</Button>)}
+    {availableCommands.map((id) => <Button key={id} onClick={() => void copy(commands[id])}>{id === 'claude' ? 'Claude' : AGENT_LABELS[id]} 명령 복사</Button>)}
   </div>
 
   return <section className={compact ? 'agent-handoff compact' : 'agent-handoff'} aria-label="에이전트 실행">
@@ -185,7 +186,9 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
           {prompt && <div><span className="handoff-number">B</span><strong>터미널에서 실행</strong>{terminalCopies}</div>}
           <div><span className="handoff-number">↳</span><strong>실행 후 돌아오기</strong><p className="caption">{returnTo}</p><p className="caption">저장·복사만으로 에이전트가 실행되지는 않습니다.</p></div>
         </div>
-        {prompt && <div className="handoff-text"><pre>{prompt}</pre><p className="caption">Codex</p><pre>{commands.codex}</pre><p className="caption">Claude Code</p><pre>{commands.claude}</pre></div>}
+        {prompt && <div className="handoff-text"><pre>{prompt}</pre>{availableCommands.map((id) => (
+          <div key={id}><p className="caption">{AGENT_LABELS[id]}</p><pre>{commands[id]}</pre></div>
+        ))}</div>}
       </details>
       {notice && <p role="status" className="caption">{notice}</p>}
     </details>

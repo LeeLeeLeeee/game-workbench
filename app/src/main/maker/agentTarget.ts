@@ -206,7 +206,7 @@ export const makeTarget: AgentTargetAdapter<'make'> = {
     if (!CHAR_NAME.test(target.char)) throw new Error('에셋 이름이 올바르지 않습니다.')
     const charDir = join(makeDir(gamePath), target.char)
     if (!existsSync(join(charDir, 'requests', 'manifest.json'))) throw new Error('아직 시작하지 않았습니다. ‘만들기 시작’을 누르세요.')
-    return makeLaunch(repoDir, charDir)
+    return makeLaunch(repoDir, charDir, gamePath)
   },
   lastDecision: (target) => {
     try {

@@ -1,5 +1,5 @@
 import type { HumanCheckView } from '../humanCheck'
-import type { AutoRun } from '../agents'
+import type { AgentCommands, AutoRun } from '../agents'
 import type { ArtStyleId } from '../maker/artStyles'
 import type { CandidatePreview, CharacterSpecFile, Outline, SpecByKind, SpecFile, StepCheck } from '../maker/files'
 import type { MakeJob } from '../maker/job'
@@ -147,7 +147,7 @@ export interface MakerView {
   /** `/make goblin_sword`. */
   command: string
   /** Commands to run manually after saving a request or a decision. Saving never launches an agent. */
-  runCommands: { claude: string; codex: string; prompt?: string }
+  runCommands: AgentCommands & { prompt?: string }
   /** status.json + decisions.json merged: step states, outputs, checks, waiting decisions, can* flags, hint. */
   job: MakeJob
   /** A file the app could not read, e.g. `status.json: 이 앱보다 새 형식입니다. …`; null when all read. Buttons are off when set. */

@@ -1,4 +1,4 @@
-import type { AgentId } from './agents'
+import type { AgentId, ReviewAgentId } from './agents'
 import type { AnchorKey, SkillFile } from './playAssets'
 import type { CombatBox, FrameBox } from './combat'
 
@@ -19,7 +19,7 @@ export interface SkillLookCapture { timeMs: number; frame: number | null; image:
 export interface SkillLookInput { skill: SkillFile; captures: SkillLookCapture[]; author?: AgentId }
 export interface SkillLookReport {
   at: string
-  reviewer: AgentId
+  reviewer: ReviewAgentId
   basis: string
   expected: { description: string; delivery: SkillLookDelivery; frame: number }
   read: { description: string; delivery: SkillLookDelivery; shot: number | null }

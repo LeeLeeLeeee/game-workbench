@@ -25,6 +25,8 @@ export interface RunSpec {
   decision?: DecisionMark | null
   /** Current make step and last completion time, when status can be read. */
   progress?: () => AgentStepProgress | undefined
+  /** Removes temporary provider files after the process group ends. */
+  cleanup?: () => void
 }
 
 export interface RunnerOptions {
@@ -98,6 +100,8 @@ interface Live {
   stopReason: string | null
   spawnError: string | null
   end: LineEvent['end']
+  protocolError?: string
+  cleanup?: () => void
   blockCandidate?: string
   initialProgress?: AgentStepProgress
   progress: RunSpec['progress']
@@ -243,6 +247,17 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
     }
   }
 
+  const terminate = (l: Live): void => {
+    signalGroup(l, 'SIGTERM')
+    l.killTimer ??= setTimeout(() => signalGroup(l, 'SIGKILL'), stopGraceMs)
+  }
+
+  const release = (l: Live): void => {
+    const cleanup = l.cleanup
+    l.cleanup = undefined
+    cleanup?.()
+  }
+
   const save = (l: Live): void => writeJsonAtomic(join(l.folder, 'run.json'), l.record)
   const emit = (l: Live): void => onUpdate(view(l.record))
 
@@ -286,6 +301,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
   const finish = (l: Live): void => {
     if (l.record.state !== 'running') return
     if (l.killTimer) clearTimeout(l.killTimer)
+    release(l)
     const code = l.exit?.code ?? null
     const signal = l.exit?.signal ?? null
     const fallback = signal ? `신호 ${signal}로 끝났습니다.` : `종료 코드 ${code ?? '없음'}로 끝났습니다.`
@@ -298,8 +314,10 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
     }
     let state: AgentRunView['state'] = 'failed'
     let reason: string | null = null
-    if (l.stopReason !== null) [state, reason] = ['stopped', l.stopReason]
+    if (l.protocolError) reason = l.protocolError
+    else if (l.stopReason !== null) [state, reason] = ['stopped', l.stopReason]
     else if (l.spawnError !== null) reason = l.spawnError
+    else if (providerOf(l.record.agent).requiresResult && !l.end) reason = 'agy의 실행 결과 줄을 받지 못했습니다.'
     else if (l.blockCandidate && !l.record.advanced && (l.end?.blocked || l.end?.ok !== false && code !== null)) {
       reason = l.record.blockedReason = l.blockCandidate
       note(l, `막힘: ${reason}`)
@@ -391,8 +409,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
     l.stopReason ??= reason
     l.record = { ...l.record, stopping: true }
     emit(l)
-    signalGroup(l, 'SIGTERM')
-    l.killTimer ??= setTimeout(() => signalGroup(l, 'SIGKILL'), stopGraceMs)
+    terminate(l)
     await l.exited
     return { ok: true }
   }
@@ -424,7 +441,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
           ...(spec.decision !== undefined ? { decision: spec.decision } : {})
         },
         child, folder, lines: [], outputBytes: 0, outputFull: false, activityBytes: 0, activityFull: false, stopReason: null, spawnError: null,
-        end: undefined, progress: spec.progress, initialProgress, lastError: null, lastStderr: null, exit: null, killTimer: null, exited, resolveExited
+        end: undefined, cleanup: spec.cleanup, progress: spec.progress, initialProgress, lastError: null, lastStderr: null, exit: null, killTimer: null, exited, resolveExited
       }
       live.set(key, l)
       const read = providerOf(spec.agent).createActivityParser()
@@ -442,6 +459,11 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
           if (e.blockCandidate) l.blockCandidate = e.blockCandidate
           if (e.error) l.lastError = e.error
           if (e.end) l.end = e.end
+          if (e.fatal && l.stopReason === null) {
+            l.protocolError = e.fatal
+            note(l, e.fatal)
+            terminate(l)
+          }
         }
         if (l.record.warning !== previousWarning || l.record.denied.length !== previousDenials) save(l)
         if (l.record.state === 'running') emit(l)
@@ -457,8 +479,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
       child.on('exit', (code, signal) => {
         l.exit = { code, signal }
         // Anything the agent left running in its group would keep the output pipes open.
-        signalGroup(l, 'SIGTERM')
-        l.killTimer ??= setTimeout(() => signalGroup(l, 'SIGKILL'), stopGraceMs)
+        terminate(l)
       })
       child.on('close', () => void settle(l))
       note(l, `${providerOf(spec.agent).label}를 시작합니다.${spec.choice ? ` (${spec.choice})` : ''}`)
@@ -523,7 +544,10 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
     },
 
     killAll() {
-      for (const l of live.values()) signalGroup(l, 'SIGKILL')
+      for (const l of live.values()) {
+        signalGroup(l, 'SIGKILL')
+        release(l)
+      }
     }
   }
 }

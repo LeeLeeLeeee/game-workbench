@@ -1,5 +1,4 @@
-// 실행 in the app (agent runner) with a fake agent (tests/unit/fixtures/agents/fake-agent.mjs) set as both CLI paths:
-// no real claude / codex runs. The fake agent writes status.json like /make would.
+// 실행 in the app (agent runner) with fake-agent.mjs configured for all CLI paths. The fake writes status.json like /make would.
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -66,7 +65,7 @@ test.beforeAll(async () => {
     games: [{ id: 'sprite-lab', path: game, name: 'Sprite Lab', godotPath: null }],
     godotPath: null,
     last: { gameId: 'sprite-lab', tab: 'assets', item: null },
-    agents: { defaultAgent: 'claude', claudePath: FAKE, codexPath: FAKE, autoContinue: false, notify: false }
+    agents: { defaultAgent: 'claude', claudePath: FAKE, codexPath: FAKE, agyPath: FAKE, autoContinue: false, notify: false }
   }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config, null, 2))
   script([])
@@ -244,7 +243,7 @@ test('제작: a failed agent and a missing CLI are explained in one line', async
 
   await page.evaluate(async (fake) => {
     const { wb } = globalThis as unknown as { wb: WorkbenchApi }
-    await wb.saveAgentSettings({ defaultAgent: 'claude', claudePath: `${fake}-missing`, codexPath: fake, autoContinue: false, notify: false })
+    await wb.saveAgentSettings({ defaultAgent: 'claude', claudePath: `${fake}-missing`, codexPath: fake, agyPath: fake, autoContinue: false, notify: false })
   }, FAKE)
   await handoff().getByRole('combobox', { name: '실행할 에이전트' }).selectOption('claude')
   // With "?" open over the side panel, the failed start closes it so its reason shows (U2 re-review P2).
@@ -256,7 +255,7 @@ test('제작: a failed agent and a missing CLI are explained in one line', async
   await expect(nextTask().getByRole('alert').filter({ hasText: '경로에 실행 파일이 없습니다' })).toHaveText(`설정한 Claude Code 경로에 실행 파일이 없습니다: ${FAKE}-missing`)
   await page.evaluate(async (fake) => {
     const { wb } = globalThis as unknown as { wb: WorkbenchApi }
-    await wb.saveAgentSettings({ defaultAgent: 'claude', claudePath: fake, codexPath: fake, autoContinue: false, notify: false })
+    await wb.saveAgentSettings({ defaultAgent: 'claude', claudePath: fake, codexPath: fake, agyPath: fake, autoContinue: false, notify: false })
   }, FAKE)
 })
 
@@ -299,10 +298,11 @@ test('설정: each agent\'s model is picked from its CLI\'s list or typed, kept 
   // No list kept yet: opening 설정 asks both CLIs once (the fake answers like `claude --help` / `codex debug models`).
   await expect(model().locator('option')).toHaveText(['기본값 (비워 두면 프로그램 기본)', 'fable', 'opus', 'sonnet', '직접 입력…'])
   await expect(dialog.getByLabel('Codex 모델', { exact: true }).locator('option')).toHaveText(['기본값 (비워 두면 프로그램 기본)', 'GPT Fake (gpt-fake)', '직접 입력…'])
+  await expect(dialog.getByLabel('agy 모델', { exact: true }).locator('option')).toHaveText(['기본값 (비워 두면 프로그램 기본)', 'Gemini Fake (gemini-fake)', '직접 입력…'])
   await expect(dialog.getByText(/^목록: \d+월 \d+일 \d\d:\d\d · 3개$/)).toBeVisible()
   expect(existsSync(join(root, 'userData', 'agent-models.json'))).toBe(true)
   await dialog.getByRole('button', { name: '모델 목록 새로 받기', exact: true }).click()
-  await expect(dialog.getByText(/^목록: \d+월 \d+일 \d\d:\d\d · 1개$/)).toBeVisible()
+  await expect(dialog.getByText(/^목록: \d+월 \d+일 \d\d:\d\d · 1개$/).first()).toBeVisible()
 
   await model().selectOption('직접 입력')
   await typed().fill('opus --permission-mode')
@@ -331,10 +331,33 @@ test('설정: each agent\'s model is picked from its CLI\'s list or typed, kept 
   await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
 })
 
+test('제작: agy passes the permission preflight and shows a denied action as a failure with exit code zero', async () => {
+  script([
+    { out: { event: 'init', init: { permission_mode: 'request-review', model: 'gemini-fake' } } },
+    { out: { event: 'result', result: { status: 'SUCCESS', response: '', denied_actions: [{ action: 'write_file' }] } } }
+  ])
+  await page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await openCard(`make:${CHAR}`)
+  const picker = handoff().getByRole('combobox', { name: '실행할 에이전트' })
+  await picker.selectOption('agy')
+  await handoff().getByText('직접 실행하기', { exact: true }).click()
+  await handoff().getByText('상세 보기', { exact: true }).click()
+  await expect(handoff().getByRole('button', { name: 'agy 명령 복사' })).toBeVisible()
+  await runButton().click()
+  const result = handoff().locator('.handoff-result')
+  await expect(result).toContainText('실패')
+  await expect(result).toContainText('agy ·')
+  await expect(result).toContainText('agy가 허용되지 않은 일(write_file)을 하려다 멈췄습니다.')
+  const { args } = JSON.parse(readFileSync(argsFile(), 'utf8')) as { args: string[] }
+  expect(args).toContain('stream-json')
+  expect(existsSync(args[args.indexOf('--settings') + 1])).toBe(false)
+  await picker.selectOption('claude')
+})
+
 test('앱 종료: quitting stops a running agent and what it started, and records why', async () => {
   const pidFile = join(root, 'grandchild.pid')
   script([init, { child: pidFile }, { wait: join(root, 'never') }])
-  await page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
   await openCard(`make:${CHAR}`)
   await runButton().click()
   await expect.poll(() => existsSync(pidFile) && existsSync(argsFile())).toBe(true)

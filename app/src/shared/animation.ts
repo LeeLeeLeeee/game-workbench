@@ -1,7 +1,7 @@
 import type { HumanCheckView } from './humanCheck'
 import type { AnimationPose, PoseEditorDraft, PosePoint, WeaponTips } from './animationPose'
 import type { PathPlacement, PathPoint, PathRef, TimedPath } from './paths'
-import type { AutoRun } from './agents'
+import type { AgentCommands, AutoRun } from './agents'
 import type { SpriteSheet } from './contracts/assets'
 import type { BodyKind } from './maker/skeleton3d'
 
@@ -214,7 +214,7 @@ export interface AnimationView {
   /** 1 for a first request, 2 for its first 다시 요청, … */
   attempt: number
   canPublish: boolean
-  commands: { codex: string; claude: string; prompt: string }
+  commands: AgentCommands & { prompt: string }
 }
 
 export interface AnimationReviewReference {

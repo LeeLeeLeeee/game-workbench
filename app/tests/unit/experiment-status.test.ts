@@ -6,7 +6,7 @@ import { experimentStatus, runEnded } from '../../src/renderer/skills/experiment
 
 const attempt = (patch: Partial<AttemptView>): AttemptView => ({
   record: { id: 'a1', n: 1, summary: '', createdAt: '', feedback: [], rejected: null }, input: null, agent: null, result: null, resultProblem: null,
-  changedFiles: [], runsAfter: [], state: 'review', adoptBlock: null, dir: '', commands: { codex: '', claude: '', prompt: '' }, ...patch
+  changedFiles: [], runsAfter: [], state: 'review', adoptBlock: null, dir: '', commands: { codex: '', claude: '', agy: '', prompt: '' }, ...patch
 } as AttemptView)
 const view = { experiment: { kind: 'staging' } } as ExperimentView
 const run = (state: AgentRunView['state'], reason: string | null = null): AgentRunView => ({
