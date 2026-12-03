@@ -1579,6 +1579,7 @@ test('관절: dragging snaps to picture pixels and saves a fix without changing 
   await expect(redoPanel.getByText('관절을 끌어 옮기면 켜집니다', { exact: true })).toBeVisible()
   await expect(sendJoints).toBeDisabled()
   await expect(redoPanel.getByRole('button', { name: '글로만 다시 요청', exact: true })).toBeDisabled()
+  const sendTop = await sendJoints.evaluate((button) => button.getBoundingClientRect().top - button.closest('.review-redo')!.getBoundingClientRect().top)
   const before = readFileSync(join(charDir(), '04-touch/base.png'))
   const joint = canvas.getByRole('button', { name: '머리 관절', exact: true })
   const dragJoint = async (name: string, dx: number, dy: number, grab = 0): Promise<void> => {
@@ -1600,6 +1601,8 @@ test('관절: dragging snaps to picture pixels and saves a fix without changing 
   await expect(canvas.getByRole('button', { name: '먼 어깨 관절', exact: true })).toHaveCount(0)
   await dragJoint('머리 관절', 2.2, 1.2, 0.7)
   await expect(sendJoints).toBeEnabled()
+  await expect(redoPanel.getByText('관절을 끌어 옮기면 켜집니다', { exact: true })).toHaveCount(0)
+  expect(await sendJoints.evaluate((button) => button.getBoundingClientRect().top - button.closest('.review-redo')!.getBoundingClientRect().top)).toBe(sendTop)
   await expect(page.locator('output')).toContainText(`위치 ${x + 2}, ${y + 1}`)
   await expect(page.getByRole('button', { name: '확정', exact: true })).toBeDisabled()
   await expect(page.getByRole('alert')).toContainText('바꾼 관절을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.')

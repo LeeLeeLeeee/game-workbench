@@ -91,5 +91,6 @@
 .review-fold[open] > summary { margin-bottom: 8px; }
 .review-redo { display: flex; flex-direction: column; gap: 8px; }
 .review-redo textarea { height: 64px; resize: none; }
+.review-redo-joint-hint { min-block-size: 1lh; }
 .review-redo-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .review-confirm { white-space: nowrap; }
