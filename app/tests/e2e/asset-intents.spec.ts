@@ -1,9 +1,10 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
+import type { LabEntry } from '../../src/shared/lab'
 import type { AppConfig, AssetManifest } from '../../src/shared/types'
 
 const APP_DIR = join(__dirname, '..', '..')
@@ -64,7 +65,7 @@ test.afterAll(async () => {
   if (root) rmSync(root, { recursive: true, force: true })
 })
 
-test('Gym keeps the selected asset, motion and impact frame, saves only the local profile and returns to that frame', async () => {
+test('Gym keeps the selected asset, motion and impact frame, saves the game-local profile and returns to that frame', async () => {
   const asset = join(root, 'game/assets/characters/bat_cave')
   const original = readFileSync(join(asset, 'walk.png'))
   const manifest = readFileSync(join(asset, 'asset.json'))
@@ -87,7 +88,13 @@ test('Gym keeps the selected asset, motion and impact frame, saves only the loca
   await tabs.getByRole('button', { name: '저장', exact: true }).click()
   await lab.getByRole('textbox', { name: '실험 이름' }).fill('walk 6 강하게')
   await lab.getByRole('button', { name: '값 저장', exact: true }).click()
-  await expect(lab.getByRole('status').filter({ hasText: '게임 파일은 바뀌지 않았습니다' })).toBeVisible()
+  await expect(lab.getByRole('status').filter({ hasText: '“walk 6 강하게”을 게임 폴더(gym/lab)에 저장했습니다.' })).toBeVisible()
+  const labDir = join(root, 'game/gym/lab')
+  const files = readdirSync(labDir).filter((file) => file.endsWith('.json'))
+  expect(files).toHaveLength(1)
+  expect(existsSync(join(labDir, '.gdignore'))).toBe(true)
+  const stored: LabEntry = JSON.parse(readFileSync(join(labDir, files[0]), 'utf8'))
+  expect(stored).toMatchObject({ name: 'walk 6 강하게', attacker: { name: 'bat_cave', motion: 'walk' }, hitFrame: 5, B: { hitstop: 120 } })
   // 2026-11-15: leaving 자유 실험 for the 스킬·이펙트 list and coming back (its button there) keeps the values.
   await lab.getByRole('button', { name: '스킬·이펙트', exact: true }).first().click()
   await page.getByRole('button', { name: '자유 실험', exact: true }).click()

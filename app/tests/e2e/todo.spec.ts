@@ -119,7 +119,7 @@ test.beforeAll(async () => {
     games: [{ id: 'todo-game', path: game, name: 'Todo Test', godotPath: null }],
     godotPath: null,
     last: { gameId: 'todo-game', tab: 'todo', item: null },
-    agents: { defaultAgent: 'claude', claudePath: FAKE, codexPath: FAKE, autoContinue: true, notify: false }
+    agents: { defaultAgent: 'claude', claudePath: FAKE, codexPath: FAKE, autoContinue: false, notify: false }
   }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config, null, 2))
   script([])
@@ -152,6 +152,12 @@ test.beforeAll(async () => {
       problems: ['견본 면에 빈 칸이 있거나 마름모 밖에 색이 있습니다.'] }))
   }
   writeFileSync(join(dir('gamma_item'), 'status.json'), status('gamma_item', '01-design', 'failed', '2026-11-14T03:00:00.000Z', { message: '후보를 만들지 못했습니다.' }))
+
+  // Seed the review items before enabling auto-continue so their requests cannot consume the test's agent script.
+  await page.evaluate(async (fake) => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    await wb.saveAgentSettings({ defaultAgent: 'claude', claudePath: fake, codexPath: fake, autoContinue: true, notify: false })
+  }, FAKE)
 })
 
 test.afterAll(async () => {
@@ -297,6 +303,8 @@ test('a decision starts the agent and moves to the next item; keys 1/2, Enter an
   ])
   mkdirSync(join(dir('alpha_item'), '04-touch'), { recursive: true })
   writeFileSync(join(dir('alpha_item'), '04-touch/base.png'), picture())
+  await expect(title()).toHaveText('alpha_item')
+  await opened()
   await page.keyboard.press('2')
   await expect.poll(() => decisions('alpha_item').at(-1)).toMatchObject({ step: '01-design', kind: 'pick', choice: '01-design/design-v2.png' })
   // 자동 이어서 실행: the default agent started on alpha with the RUNBOOK instruction.
@@ -347,8 +355,17 @@ test('a decision starts the agent and moves to the next item; keys 1/2, Enter an
 
   // alpha's run ends with a refused tool after writing its new review: the review is mine, the refusal only a note.
   writeFileSync(go, '')
-  await expect(group('내가 확인할 것')).toContainText('alpha_item')
-  await expect(group('내가 확인할 것')).toContainText('허용되지 않아 건너뛴 명령 1개')
+  await expect.poll(() => page.evaluate(async () => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    const log = await wb.agentRunLog({ kind: 'make', gameId: 'todo-game', char: 'alpha_item' })
+    return log?.lines.map(({ text }) => text)
+  })).toEqual(expect.arrayContaining([
+    '권한 없음: Bash: rm -rf /tmp/x',
+    '종료: 성공 (코드 0)'
+  ]))
+  const review = group('내가 확인할 것').getByRole('button', { name: /alpha_item/ })
+  await expect(review).toBeVisible()
+  await expect(review).not.toContainText('허용되지 않아 건너뛴 명령')
   await expect(group('멈춘 것')).not.toContainText('alpha_item')
 })
 
