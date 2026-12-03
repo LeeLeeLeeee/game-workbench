@@ -1,10 +1,10 @@
 import { PNG } from 'pngjs'
 import type { ManifestFile, MapSpecFile, StatusFile, DecisionsFile } from '../../shared/maker/files'
-import type { MapAssets } from '../../shared/maker/map'
+import { mapCanvas, mapCellAt, type MapAssets } from '../../shared/maker/map'
 import type { Result } from '../../shared/maker/result'
 import {
   isRoomDoodleDraft, isRoomDoodleRevision, reconcileRoomDoodle, roomDoodleAttachmentPaths, roomDoodleRevisionPath,
-  roomDoodleTerrains, ROOM_DOODLE_STRUCTURES, type RoomDoodleAttachment, type RoomDoodleDraft, type RoomDoodleRef,
+  roomDoodleQuarterReferenceTileSize, roomDoodleTerrains, ROOM_DOODLE_STRUCTURES, type RoomDoodleAttachment, type RoomDoodleDraft, type RoomDoodleRef,
   type RoomDoodleLegend, type RoomDoodleRevision, type RoomDoodleSnapshot, type RoomDoodleSource
 } from '../../shared/maker/roomDoodle'
 import { sha256 } from '../infra/jsonStore'
@@ -99,7 +99,7 @@ export function resizeRoomDoodleForRequest(store: RoomDoodleFiles, char: string,
   if (!ref) return spec
   const { doodle } = parseSnapshot(store.readRoomDoodleFile(char, roomDoodleRevisionPath(ref.revision)), ref)
   const [width, height] = spec.map.size
-  if (doodle.size[0] === width && doodle.size[1] === height) return spec
+  if (doodle.size[0] === width && doodle.size[1] === height && doodle.view === spec.map.view) return spec
   return { ...spec, roomDoodle: writeDraftRevision(store, char, spec, doodle, assets) }
 }
 
@@ -136,26 +136,30 @@ function annotationColors(terrains: string[], palette: readonly string[]): strin
 
 export function roomDoodlePreview(doodle: RoomDoodleDraft, palette: readonly string[]): { image: Buffer; legend: RoomDoodleLegend } {
   const [w, h] = doodle.size
-  const scale = Math.max(1, Math.floor(1024 / Math.max(w, h)))
-  const png = new PNG({ width: w * scale, height: h * scale })
+  const tileSize = doodle.view === 'quarter'
+    ? roomDoodleQuarterReferenceTileSize(doodle)
+    : Math.floor(1024 / Math.max(w, h))
+  const projection = { size: doodle.size, view: doodle.view, tileSize }
+  const [width, height] = mapCanvas(projection)
+  const png = new PNG({ width, height })
   const annotation = annotationColors(doodle.terrains.map(({ color }) => color), palette)
   const structureColors = ROOM_DOODLE_STRUCTURES.map(({ key }, i) => [key, annotation[i]] as const)
   const blank = annotation[ROOM_DOODLE_STRUCTURES.length]
   const colors = new Map<string, string>([...doodle.terrains.map(({ id, color }) => [id, color] as const), ...structureColors])
-  const cells = new Map(doodle.cells.map(({ x, y, key }) => [y * w + x, key]))
-  for (let y = 0; y < h; y += 1) {
-    for (let x = 0; x < w; x += 1) {
-      const key = cells.get(y * w + x)
-      const [r, g, b] = rgb((key === undefined ? undefined : colors.get(key)) ?? blank)
-      for (let row = 0; row < scale; row += 1) {
-        let offset = ((y * scale + row) * png.width + x * scale) * 4
-        for (let col = 0; col < scale; col += 1) {
-          png.data[offset++] = r
-          png.data[offset++] = g
-          png.data[offset++] = b
-          png.data[offset++] = 255
-        }
-      }
+  const blankRgb = rgb(blank)
+  const cells = Array<[number, number, number]>(w * h).fill(blankRgb)
+  for (const { x, y, key } of doodle.cells) cells[y * w + x] = rgb(colors.get(key) ?? blank)
+  for (let py = 0; py < height; py += 1) {
+    for (let px = 0; px < width; px += 1) {
+      const cell = mapCellAt(projection, px + 0.5, py + 0.5)
+      if (!cell) continue
+      const [x, y] = cell
+      const [r, g, b] = cells[y * w + x]
+      const offset = (py * width + px) * 4
+      png.data[offset] = r
+      png.data[offset + 1] = g
+      png.data[offset + 2] = b
+      png.data[offset + 3] = 255
     }
   }
   return {
@@ -170,7 +174,7 @@ export function roomDoodlePreview(doodle: RoomDoodleDraft, palette: readonly str
 
 export function prepareRoomDoodle(store: Pick<RoomDoodleFiles, 'readRoomDoodleFile'>, char: string, spec: MapSpecFile, assets: MapAssets) {
   const ref = spec.roomDoodle
-  if (!ref || spec.map.view === 'quarter') return null
+  if (!ref) return null
   const bytes = store.readRoomDoodleFile(char, roomDoodleRevisionPath(ref.revision))
   const { doodle } = parseSnapshot(bytes, ref)
   const { request } = reconcileRoomDoodle(doodle, spec.map, terrainsFor(spec, assets))

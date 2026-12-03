@@ -250,6 +250,21 @@ describe('parse*', () => {
     }
   })
 
+  it('reads the quarter map preview boundary and validates its source and geometry', () => {
+    const preview = { version: 1, ok: true, height: null, targetHeight: null, block: null, fits: true, problems: [] }
+    const mapBoundary = {
+      box: [4, 3.5, 1767, 883.5], method: 'front', size: [24, 16],
+      source: { file: '01-design/design-v1.png', sha256: 'a'.repeat(64) }
+    }
+    for (const method of ['rim', 'front', 'manual']) {
+      const value = { ...preview, mapBoundary: { ...mapBoundary, method } }
+      expect(parseCandidatePreview(value)).toEqual(value)
+    }
+    for (const bad of [{ box: [4, 3.5, 10] }, { box: [4, 3.5, 0, 50] }, { method: 'unknown' }, { size: [0, 8] }, { source: { file: 'design-v1.png', sha256: 'bad' } }]) {
+      expect(parseCandidatePreview({ ...preview, mapBoundary: { ...mapBoundary, ...bad } })).toBeNull()
+    }
+  })
+
   it('accepts a preset and refuses one with a broken skeleton', () => {
     const preset = { version: 1, name: 'tall_goblin', label: '키 큰 고블린', skeleton: fixture('spec.json').skeleton }
     expect(parsePreset(preset)).toEqual({ ok: true, value: preset })

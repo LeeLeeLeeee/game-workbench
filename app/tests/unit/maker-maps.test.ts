@@ -6,7 +6,7 @@ import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
 import { createAsset, getMake, listMapAssets, pickCandidate, previewRequests, redoRoomDoodle, requestFix, requestRedo, saveCriteria, saveGameMake, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
-import { readRoomDoodle, saveRoomDoodle } from '../../src/main/maker/roomDoodle'
+import { readRoomDoodle, roomDoodlePreview, saveRoomDoodle } from '../../src/main/maker/roomDoodle'
 import { makeEntries, makeTarget } from '../../src/main/maker/agentTarget'
 import { registeredDirectory, registerMake } from '../../src/main/assets/transfer'
 import { checkLabel, gateName, reviewEditKey, userMessage } from '../../src/renderer/assets/maker/helpers'
@@ -372,14 +372,53 @@ describe('map resources and saved decisions', () => {
     expect(prompt).not.toMatch(/#805030|빠진 흙길/)
   })
 
-  it('keeps a draft when the map switches to quarter view and omits the attachment', () => {
-    // The editor can change the game's camera until the asset is created and its settings are fixed.
-    store.writeSpec(CHAR, spec({ ...SETTINGS, view: 'quarter' }))
-    expect(saveRoomDoodle(store, CHAR, draft, () => listMapAssets(store)).ok).toBe(true)
+  it('keeps logical cells when switching to quarter view and sends a projected reference', () => {
+    const hole = { x: 0, y: 1, key: 'structure:hole' }
+    const cells = [...draft.cells, hole, { x: 7, y: 11, key: 'structure:entrance' }]
+    const s = spec()
+    store.writeSpec(CHAR, s)
+    expect(saveRoomDoodle(store, CHAR, { ...draft, cells }, () => listMapAssets(store)).ok).toBe(true)
+    const ref = store.readSpec(CHAR)
+    const quarterMap: MapSettings = { ...s.map, view: 'quarter' }
+    store.writeSpec(CHAR, { ...s, roomDoodle: ref?.kind === 'map' ? ref.roomDoodle : undefined, map: quarterMap })
+
+    const preview = previewRequests(store, CHAR)?.roomDoodle
+    expect(preview?.layoutImage).toMatch(/^data:image\/png;base64,/)
     expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
-    expect(readRoomDoodle(store, CHAR, 'draft')).toMatchObject({ ok: true, value: { doodle: { cells: draft.cells } } })
-    expect(readRoomDoodle(store, CHAR, 'request')).toEqual({ ok: true, value: null })
+    const sent = store.readManifest(CHAR)!.roomDoodle!
+    const bytes = readFileSync(join(dir(), sent.layoutPath))
+    expect(sent.layoutSha256).toBe(hash(bytes))
+    expect(bytes.toString('base64')).toBe(preview?.layoutImage.split(',')[1])
+    expect(readRoomDoodle(store, CHAR, 'request')).toMatchObject({
+      ok: true, value: { doodle: { view: 'quarter', cells }, ref: { revision: 2 } }
+    })
+
+    const png = PNG.sync.read(bytes)
+    const pixel = (x: number, y: number) => png.data.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 4)
+    expect([png.width, png.height]).toEqual([160, 80])
+    expect([pixel(0, 0)[3], pixel(159, 0)[3], pixel(0, 79)[3], pixel(159, 79)[3]]).toEqual([0, 0, 0, 0])
+    expect([pixel(96, 0)[3], pixel(1, 48)[3], pixel(158, 31)[3], pixel(64, 79)[3]]).toEqual([255, 255, 255, 255])
+    expect(pixel(96, 4)).toEqual(Buffer.from([32, 80, 32, 255]))
+    expect(new Set([pixel(104, 8), pixel(88, 8), pixel(96, 12), pixel(64, 76)].map((rgba) => rgba.toString('hex'))).size).toBe(4)
+    const prompt = readFileSync(join(dir(), 'requests/01-design.md'), 'utf8')
+    expect(prompt).toMatch(/top tip is at .*60%.*right tip is at .*40%.*bottom tip is at .*40%.*left tip is at .*60%/)
+    expect(prompt).toContain('Keep walls and decorations from obscuring the boundary of the diamond floor.')
+    expect(prompt).toContain('Place tall rear walls on back cells inside the diamond floor')
+    expect(prompt).toContain('Image 1, layout-ref.png')
+    expect(readFileSync(join(dir(), 'requests/05-map.md'), 'utf8')).toContain(sent.path)
+    expect(store.readManifest(CHAR)?.roomDoodleEditable).toBe(true)
   })
+
+  it.each([[8, 8, 8, 128], [22, 24, 16, 400], [64, 128, 128, 2048]] as const)(
+    'renders a quarter reference with tile size %i and board %i×%i', (tileSize, w, h, width) => {
+      const preview = roomDoodlePreview({ ...draft, view: 'quarter', size: [w, h], tileSize }, [])
+      const png = PNG.sync.read(preview.image)
+      expect([png.width, png.height]).toEqual([width, width / 2])
+      const tileWidth = 2 * png.width / (w + h)
+      expect(tileWidth).toBeGreaterThanOrEqual(16)
+      expect(tileWidth % 4).toBe(0)
+    }
+  )
 
   it('keeps terrain cells written to a map decision after the app read the file', () => {
     store.writeSpec(CHAR, spec())

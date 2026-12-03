@@ -524,7 +524,7 @@ function writeRequestFiles(
   const styleImage = styleName ? store.readStyleRef(styleName) : null
   if (styleName && styleImage === null) return refuse([{ field: 'styleRef', message: `그림체 참고로 고른 에셋(${styleName})의 확정 그림을 읽을 수 없습니다. 다시 고르거나 비우세요.` }])
   const { readRoomDoodleFile, writeRoomDoodleFile, nextRoomDoodleRevision } = store
-  const editable = spec.kind === 'map' && camera !== 'quarter' && readRoomDoodleFile && writeRoomDoodleFile
+  const editable = spec.kind === 'map' && readRoomDoodleFile && writeRoomDoodleFile
   if (editable && spec.kind === 'map' && assets && nextRoomDoodleRevision) {
     spec = resizeRoomDoodleForRequest({ readRoomDoodleFile, writeRoomDoodleFile, nextRoomDoodleRevision }, char, spec, assets)
   }
@@ -774,7 +774,7 @@ export function getMake(store: MakeViewStore, char: string, now: string): Omit<M
   }
   let roomDoodleUsable = false
   const { readRoomDoodleFile } = store
-  if (spec.kind === 'map' && spec.roomDoodle && spec.map.view !== 'quarter' && readRoomDoodleFile) {
+  if (spec.kind === 'map' && spec.roomDoodle && readRoomDoodleFile) {
     const draft = readRoomDoodle({ ...store, readRoomDoodleFile }, char, 'draft')
     if (draft.ok && draft.value) {
       const terrains = roomDoodleTerrains(spec.map.tilesets, listMapAssets(store).tilesets, spec.criteria.palette.colors)

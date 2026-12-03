@@ -163,12 +163,69 @@ def classify(image, terrains):
     return [[terrains[i]["id"] for i in row] for row in closest]
 
 
+def rim_box(lefts, rights, cols, rows):
+    spans = rights - lefts + 1
+    widest = np.flatnonzero(spans >= spans.max() - 6)
+    left, right = int(lefts[widest].min()), int(rights[widest].max()) + 1
+    width = right - left
+    height = width / 2
+    top = (widest[0] + widest[-1] + 1) / 2 - height / 2
+    # Check the rim away from the tips, where overhanging poles cannot obscure it.
+    for fraction in (.25, .75):
+        row = round(top + height * fraction)
+        u = (cols + rows) * fraction
+        lo, hi = max(0, u - rows), min(cols, u)
+        expected = (hi - lo) * 2 / (cols + rows) * width
+        if not 0 <= row < len(spans) or abs(spans[row] - expected) > max(6, width * .07):
+            return None
+    return [left, float(top), width, height]
+
+
+def front_box(lefts, rights, cols, rows):
+    # When a rear wall extends over the rim, the side and bottom tips should still be visible.
+    left, right = int(lefts.min()), int(rights.max()) + 1
+    bottom = int(np.flatnonzero(rights >= 0)[-1]) + 1
+    width = right - left
+    height = width / 2
+    top = bottom - height
+    bottom_x = left + width * cols / (cols + rows)
+    tolerance = max(6, width * .035)
+    right_edges = rights + 1
+    if max(abs(lefts[bottom - 1] - bottom_x), abs(right_edges[bottom - 1] - bottom_x)) > tolerance:
+        return None
+
+    for edges, x, y, slope in (
+        (lefts, left, top + height * rows / (cols + rows), 2),
+        (right_edges, right, top + height * cols / (cols + rows), -2),
+    ):
+        tips = np.flatnonzero(edges == x)
+        if np.min(np.abs(tips + .5 - y)) > tolerance / 2:
+            return None
+        # Both front edges must follow the projection, even on a long, narrow map.
+        for fraction in (.25, .5, .75):
+            row = math.floor(y + (bottom - y) * fraction)
+            expected = x + slope * (row + .5 - y)
+            if not 0 <= row < len(edges) or abs(edges[row] - expected) > tolerance:
+                return None
+    return [left, top, width, height]
+
+
+def valid_quarter_box(box, width, height):
+    if (not isinstance(box, (list, tuple)) or len(box) != 4
+            or not all(type(v) in (int, float) and -math.inf < v < math.inf for v in box)):
+        return False
+    x, y, w, h = box
+    return (w > 0 and h > 0 and x >= 0 and y >= -2 and x + w <= width + 2 and y + h <= height + 2
+            and abs(w / h / 2 - 1) <= .1)
+
+
 def colour_map(source, s, colors, box=None):
-    """Area sampling in logical tile coordinates; quarter view unprojects the diamond field."""
+    """Return the sampled colour map and the source boundary used for a quarter-view map."""
     import numpy as np
     from PIL import Image
     image = Image.fromarray(source).convert("RGBA")
     cols, rows = s["size"]
+    boundary = None
     if s["view"] != "quarter":
         if box is not None:
             raise ValueError("사각 맵은 전체 그림을 씁니다. --box는 쿼터뷰 마름모에만 쓰세요.")
@@ -178,35 +235,23 @@ def colour_map(source, s, colors, box=None):
         from pixel import sample_foreground
         foreground, flat = sample_foreground(a)
         help = "마름모를 채워 디자인을 다시 요청하거나 --box X Y W H로 원본의 마름모 영역을 지정하세요."
+        method = "manual"
         if box is None:
             if not flat:
                 raise ValueError("불투명 배경이 한 가지 색이 아니어서 맵 경계를 찾을 수 없습니다. " + help)
-            widths = foreground.sum(1)
-            if not widths.any():
+            if not foreground.any():
                 raise ValueError("컨셉에 맵 영역이 없습니다. " + help)
-            # A pole above the top tip never changes the widest rim rows.
             lefts = np.where(foreground, np.arange(image.width), image.width).min(1)
             rights = np.where(foreground, np.arange(image.width), -1).max(1)
-            spans = rights - lefts + 1
-            widest = np.flatnonzero(spans >= spans.max() - 6)
-            left, right = int(lefts[widest].min()), int(rights[widest].max()) + 1
-            width = right - left
-            height = width / 2
-            middle = (widest[0] + widest[-1] + 1) / 2
-            box = [left, middle - height / 2, width, height]
-            # Check the rim away from the tips, where overhanging poles cannot obscure it.
-            for fraction in (.25, .75):
-                row = round(box[1] + height * fraction)
-                u = (cols + rows) * fraction
-                lo, hi = max(0, u - rows), min(cols, u)
-                expected = (hi - lo) * 2 / (cols + rows) * width
-                if not 0 <= row < image.height or abs(spans[row] - expected) > max(6, width * .07):
-                    raise ValueError("맵 가장자리의 비율이 2:1 마름모와 다릅니다. " + help)
-        if len(box) != 4 or any(not isinstance(v, (int, float)) for v in box):
-            raise ValueError("마름모 상자는 X Y W H 네 원본 픽셀 값이어야 합니다. " + help)
-        bx, by, bw, bh = box
-        if bw <= 0 or bh <= 0 or bx < 0 or by < -2 or bx + bw > image.width + 2 or by + bh > image.height + 2 or abs(bw / bh / 2 - 1) > .1:
+            method, box = "rim", rim_box(lefts, rights, cols, rows)
+            if not valid_quarter_box(box, image.width, image.height):
+                method, box = "front", front_box(lefts, rights, cols, rows)
+            if box is None:
+                raise ValueError("맵 가장자리의 비율이 2:1 마름모와 다릅니다. " + help)
+        if not valid_quarter_box(box, image.width, image.height):
             raise ValueError("마름모 상자가 그림 밖이거나 비율이 2:1이 아닙니다. " + help)
+        boundary = {"box": list(box), "method": method}
+        bx, by, bw, bh = box
         # Sample sixteen interior points per diamond. Prop detail is averaged into the tile colour.
         y, x = np.mgrid[:rows, :cols]
         samples, masks = [], []
@@ -226,7 +271,8 @@ def colour_map(source, s, colors, box=None):
         raise ValueError("맵 안에 빈 칸이 있습니다. 전체 지형을 채워 디자인을 다시 요청하세요.")
     classes = [{"id": c, "color": c} for c in colors]
     terrain = classify(Image.fromarray(sampled), classes)
-    return Image.fromarray(np.array([[(*rgb(c), 255) for c in row] for row in terrain], dtype=np.uint8))
+    result = Image.fromarray(np.array([[(*rgb(c), 255) for c in row] for row in terrain], dtype=np.uint8))
+    return result, boundary
 
 
 def canvas(s):

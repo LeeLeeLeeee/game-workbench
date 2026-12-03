@@ -951,6 +951,21 @@ def save_tileset_postprocess(d, path, source_size, source_hash, postprocess, com
     return record, metadata
 
 
+def preview_map_box(d, path, source_hash, size):
+    try:
+        report = json.loads((d / path.with_suffix(".preview.json")).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(report, dict) or report.get("version") != 1 or report.get("ok") is not True or report.get("fits") is not True:
+        return None
+    boundary = report.get("mapBoundary")
+    if (not isinstance(boundary, dict) or boundary.get("size") != size
+            or boundary.get("source") != {"file": path.as_posix(), "sha256": source_hash}
+            or boundary.get("method") not in ("rim", "front", "manual")):
+        return None
+    return boundary.get("box")
+
+
 def run(d, offset=None, box=None, touch_outline=None):
     d = Path(d)
     _, spec, skeleton, st, decisions = status.load(d)
@@ -982,7 +997,14 @@ def run(d, offset=None, box=None, touch_outline=None):
         previous_message = st["steps"][STEP]["message"] or ""
         previous_notice = previous_message if previous_message.startswith("먼저 저장한 지형을 덮어쓴 ") else None
         try:
-            image = colour_map(source, spec["map"], colors, box)
+            saved_box = preview_map_box(d, path, source_hash, spec["map"]["size"]) if box is None and spec["map"]["view"] == "quarter" else None
+            if saved_box is not None:
+                try:
+                    image, _ = colour_map(source, spec["map"], colors, saved_box)
+                except ValueError:
+                    saved_box = None
+            if saved_box is None:
+                image, _ = colour_map(source, spec["map"], colors, box)
             data = classified(d, spec, image=image, tile_hashes=tile_hashes)
         except (ValueError, OSError) as e:
             status.finish(d, STEP, "failed", checks=[{"id": "grid", "ok": False, "detail": str(e)}], message=str(e), cause="design")
@@ -1076,8 +1098,11 @@ def preview(d, candidate, box=None):
     if spec.get("kind") == "map":
         from map_geometry import colour_map
         try:
-            colour_map(source, spec["map"], spec["criteria"]["palette"]["colors"], box)
+            _, boundary = colour_map(source, spec["map"], spec["criteria"]["palette"]["colors"], box)
             report.update(ok=True, fits=True)
+            if boundary is not None:
+                report["mapBoundary"] = {**boundary, "size": spec["map"]["size"],
+                                         "source": {"file": path.as_posix(), "sha256": source_hash}}
         except ValueError as e:
             report["problems"] = [str(e)]
     else:

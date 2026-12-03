@@ -1,5 +1,5 @@
 import { ASSET_NAME, HEX_COLOR, isRecord } from '../validators'
-import { validTileSize, type CameraView } from './kinds'
+import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validTileSize, type CameraView } from './kinds'
 import { isRoomSize, mapCellKey, type MapAssets, type MapSettings, type MapTerrain } from './map'
 import type { Point } from './projection'
 import { tilesetMaterialDescriptionRemaining } from './tileset'
@@ -11,7 +11,7 @@ export const ROOM_DOODLE_STRUCTURES = [
 ] as const
 
 export type RoomDoodleStructure = typeof ROOM_DOODLE_STRUCTURES[number]['key']
-export type RoomDoodleView = Exclude<CameraView, 'quarter'>
+export type RoomDoodleView = CameraView
 export type RoomDoodleTerrain = Pick<MapTerrain, 'id' | 'name' | 'color'>
 
 export interface RoomDoodleCell { x: number; y: number; key: string }
@@ -83,7 +83,7 @@ function isTerrain(value: unknown): value is RoomDoodleTerrain {
 
 export function isRoomDoodleDraft(value: unknown): value is RoomDoodleDraft {
   if (!isRecord(value) || !isRoomSize(value.size) || !validTileSize(value.tileSize) ||
-      (value.view !== 'side' && value.view !== 'top-down') ||
+      !CAMERA_VIEW_IDS.some((view) => view === value.view) || hasOddQuarterTileSize(value.view, value.tileSize) ||
       !Array.isArray(value.tilesets) || !value.tilesets.every((name: unknown) => typeof name === 'string' && ASSET_NAME.test(name)) ||
       new Set(value.tilesets).size !== value.tilesets.length ||
       !Array.isArray(value.terrains) || !value.terrains.every(isTerrain) ||
@@ -126,7 +126,6 @@ export function reconcileRoomDoodle(draft: RoomDoodleDraft, settings: Pick<MapSe
     draft: RoomDoodleDraft; request: RoomDoodleDraft | null; clipped: number; missing: number; quarter: boolean
   } {
   const { size, view, tileSize, tilesets } = settings
-  if (view === 'quarter') return { draft, request: null, clipped: 0, missing: 0, quarter: true }
 
   const ids = new Set(terrains.map(({ id }) => id))
   const available = (key: string): boolean => isRoomDoodleStructure(key) || ids.has(key)
@@ -142,7 +141,12 @@ export function reconcileRoomDoodle(draft: RoomDoodleDraft, settings: Pick<MapSe
     ...revised, terrains: [...terrains], cells: usableCells,
     meanings: Object.fromEntries(Object.entries(draft.meanings).filter(([key]) => available(key)))
   } : null
-  return { draft: revised, request, clipped: draft.cells.length - cells.length, missing: cells.length - usableCells.length, quarter: false }
+  return { draft: revised, request, clipped: draft.cells.length - cells.length, missing: cells.length - usableCells.length, quarter: view === 'quarter' }
+}
+
+/** A 2:1 projection with integer half-widths and quarter-widths, capped at 2048px across. */
+export function roomDoodleQuarterReferenceTileSize({ size: [w, h], tileSize }: Pick<RoomDoodleDraft, 'size' | 'tileSize'>): number {
+  return Math.min(Math.max(16, Math.floor(tileSize / 4) * 4), Math.floor(1024 / (w + h)) * 4)
 }
 
 /** A frozen request can outlive its draft. Both files are addressed by the sent JSON's digest. */

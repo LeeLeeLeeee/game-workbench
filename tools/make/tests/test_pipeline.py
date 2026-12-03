@@ -260,18 +260,22 @@ def test_gen_sh_follows_the_kind_and_attaches_the_style_reference_last(char_dir,
 
 
 @pytest.mark.skipif(not shutil.which("zsh"), reason="gen.sh is a zsh script")
-def test_gen_sh_verifies_the_map_drawing_and_attaches_it_first(char_dir, tmp_path):
+@pytest.mark.parametrize("view", ["side", "quarter"])
+def test_gen_sh_verifies_the_map_drawing_and_attaches_it_first(char_dir, tmp_path, view):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     codex = bin_dir / "codex"
     codex.write_text('#!/bin/sh\ncp "$GEN_IMAGE" design-v1.png\n')
     codex.chmod(0o755)
     spec = read(char_dir / "spec.json")
-    status.write_json_atomic(char_dir / "spec.json", {**spec, "kind": "map"})
+    status.write_json_atomic(char_dir / "spec.json", {**spec, "kind": "map", "map": {"view": view}})
     manifest_path = char_dir / "requests/manifest.json"
     manifest = read(manifest_path)
     source = tmp_path / "doodle.json"
-    status.write_json_atomic(source, {"version": 1, "revision": 1, "cells": [{"x": 0, "y": 0, "key": "structure:wall"}]})
+    status.write_json_atomic(source, {
+        "version": 1, "revision": 1, "view": view, "size": [24, 16], "tileSize": 16,
+        "cells": [{"x": 0, "y": 0, "key": "structure:wall"}],
+    })
     digest = status.sha256(source)
     folder = char_dir / "requests" / "room-doodle" / f"rev-1-{digest}"
     folder.mkdir(parents=True)

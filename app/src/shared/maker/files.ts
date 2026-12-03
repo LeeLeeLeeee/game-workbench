@@ -25,7 +25,7 @@ import { CAMERA_VIEW_IDS, DEFAULT_TILE_SIZE, ITEM_SIZES, characterHeightProblem,
 import { isPropFix, isPropSettings, type PropFix, type PropSettings } from './prop'
 import { isMaterialFix, isMaterialSettings, type MaterialFix, type MaterialSettings } from './material'
 import { isTilesetFix, isTilesetSettings, type TilesetFix, type TilesetSettings } from './tileset'
-import { isMapFix, isMapSettings, type MapFix, type MapSettings } from './map'
+import { isMapFix, isMapSettings, isRoomSize, type MapFix, type MapSettings } from './map'
 import { isRoomDoodleAttachment, isRoomDoodleRef, type RoomDoodleAttachment, type RoomDoodleRef } from './roomDoodle'
 import { ALL_STEP_IDS, FAILURE_CAUSES, OLD_REQUEST, OLD_SPLIT_STEP, SUPPORTED_STEP_ORDERS, STEP_STATES, stepById, type FailureCause, type FixType, type StepId, type StepState } from './steps'
 import type { QuarterCharacterGeometry } from './stickFigure'
@@ -349,6 +349,13 @@ export interface CandidatePreview {
   /** The dry run's checks with where they failed (U-format); missing in old previews. */
   checks?: StepCheck[]
   wallOutline?: { file?: string; repairable: boolean }
+  /** Source pixel rectangle (x, y, width, height) used to sample the quarter-view floor. */
+  mapBoundary?: {
+    box: [number, number, number, number]
+    method: 'rim' | 'front' | 'manual'
+    size: Point
+    source: { file: string; sha256: string }
+  }
 }
 
 /** 그림체 참고 copied in by 요청 저장 (spec.styleRef), relative to the asset folder; gen.sh attaches it after the kind's reference. */
@@ -703,6 +710,13 @@ export function parseStatus(v: unknown): Result<StatusFile> {
   return { ok: true, value: { ...r.value, steps } }
 }
 
+type MapBoundary = NonNullable<CandidatePreview['mapBoundary']>
+const isMapBoundaryBox = (v: unknown): v is MapBoundary['box'] => {
+  if (!Array.isArray(v) || v.length !== 4 || !v.every(isNum)) return false
+  const [x, y, w, h] = v
+  return x >= 0 && y >= -2 && w > 0 && h > 0 && Math.abs(w / h / 2 - 1) <= .1
+}
+
 const isCandidatePreview = shape<CandidatePreview>({
   version: VERSION,
   ok: isBool,
@@ -714,7 +728,13 @@ const isCandidatePreview = shape<CandidatePreview>({
   density: optional(nullable(shape<NonNullable<CandidatePreview['density']>>({ target: isNum, recovered: isNum, ratio: isNum, warning: isBool }))),
   clusters: optional(nullable(shape<NonNullable<CandidatePreview['clusters']>>({ isolated: isNum, mean: isNum, warning: isBool }))),
   checks: optional(arrayOf(isStepCheck)),
-  wallOutline: optional(shape<NonNullable<CandidatePreview['wallOutline']>>({ file: optional(isStr), repairable: isBool }))
+  wallOutline: optional(shape<NonNullable<CandidatePreview['wallOutline']>>({ file: optional(isStr), repairable: isBool })),
+  mapBoundary: optional(shape<MapBoundary>({
+    box: isMapBoundaryBox,
+    method: oneOf(['rim', 'front', 'manual']),
+    size: isRoomSize,
+    source: shape<MapBoundary['source']>({ file: isStr, sha256: isSketchHash })
+  }))
 })
 
 /** A candidate's preview.json as JSON.parse returned it; null when it is missing, newer or of another shape. */
