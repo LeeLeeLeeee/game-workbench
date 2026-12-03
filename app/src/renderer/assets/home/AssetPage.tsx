@@ -108,7 +108,8 @@ function MadeAsset({ gameId, view, reload, notice, onBack, backLabel, onEdit, on
   const frame: AssetFrame = {
     back: { label: backLabel, onClick: onBack },
     meta: `${screen.label} · ${screen.summary(view)}`,
-    actions: <>{editable && <Button onClick={onEdit}>제작 기준 편집</Button>}{manage.aseprite}</>,
+    actions: editable && <Button onClick={onEdit}>제작 기준 편집</Button>,
+    aseprite: manage.aseprite,
     more,
     sideTop: notice && <p role="status" className="caption ap-notice">{notice}</p>,
     sideEnd: beforeDesign && <DetailSettings kind={kindOf(view.spec)} hideLink={kindOf(view.spec) === 'character' && view.job.started} gameId={gameId} view={view} onSaved={reload} onPrepare={null} openTo={skeletonOpen} change skeletonOnly />,

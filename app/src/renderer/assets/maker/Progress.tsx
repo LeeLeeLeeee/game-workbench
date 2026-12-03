@@ -93,8 +93,9 @@ export interface AssetFrame {
   back: { label: string; onClick: () => void }
   /** 종류 · what the kind fixed (screenOf(kind).summary). */
   meta: string
-  /** Buttons beside 에셋 관리 (Aseprite로 열기). */
+  /** Buttons beside 에셋 관리. */
   actions: ReactNode
+  aseprite: ReactNode
   /** 에셋 관리: 뼈대 고치기, 이름 변경, 삭제, 파일 위치 열기 … */
   more: MoreItem[]
   /** Above the side panel's notes (a notice on arrival), and below them (자세히 정하기). */
@@ -426,6 +427,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   /** A failed 04 keeps its own picture when it is selected. */
   const touchReview = !earlierConversion && stage.id === 'pixel' && step.id === '04-touch' && step.state !== 'failed' ? view.touchReview : null
   const touchFile = touchReview?.base
+  const reviewAseprite = step.state !== 'needs_review' ? null
+    : step.id === '05-joints' ? { motion: '04-touch', note: '여기서 고치면 관절과 부위를 다시 만들어야 합니다.' }
+    : step.id === '06-parts' ? { motion: '06-parts', note: '여기서 고친 것은 부위에 들어가지 않습니다. 「부위 고치기」를 쓰세요.' } : null
   const touchReflectionKey = JSON.stringify([assetKey, step.attempt])
   const reflection = touchReflection?.key === touchReflectionKey ? touchReflection : null
   const reflectTouch = async (): Promise<void> => {
@@ -908,7 +912,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </dialog>
     </>}
     head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={status}
-      actions={<>{frame?.actions}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
+      actions={<>{frame?.actions}{reviewAseprite ? <AsepriteButton key={reviewAseprite.motion} gameId={gameId} name={view.char} source="maker" {...reviewAseprite} />
+        : !touchFile && frame?.aseprite}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
         {view.stale && <Button variant="primary" onClick={onRequests}>요청 다시 저장</Button>}
         {!terrainView && active.state === 'review' && stage.id !== active.id && !view.stale && (
