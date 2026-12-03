@@ -32,6 +32,10 @@ describe('experiment 상태 줄', () => {
     expect(experimentStatus({ view, attempt: blocked, run: null, queued: null, changes: 2 }))
       .toMatchObject({ word: '확정할 수 없음', rest: '다음: 지금 그림으로 다시 요청' })
   })
+  it('says 실행 전 for a saved experiment request that has not started', () => {
+    expect(experimentStatus({ view, attempt: attempt({ state: 'waiting' }), run: null, queued: null, changes: 0 }))
+      .toMatchObject({ word: '실행 전', rest: '다음: 실행' })
+  })
   it('asks for something to be written before the first request (68)', () => {
     expect(experimentStatus({ view, attempt: null, run: null, queued: null, changes: 0 })).toMatchObject({ word: '요청 없음', rest: '다음: 부탁할 것 적기' })
   })

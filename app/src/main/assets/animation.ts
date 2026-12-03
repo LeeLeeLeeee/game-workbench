@@ -703,7 +703,7 @@ type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | '
 
 /** One request's state from its own files; `source` reads the asset's current motion once per listing. */
 function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView | null, source: (motion: string) => Source | null): JobState {
-  const job: JobState = { state: 'requested', message: '요청을 저장했습니다. 실행 명령을 에이전트에게 전달하세요.', stale: false, sheet: null, durations: [], checks: [], review: '', facts: NO_FACTS }
+  const job: JobState = { state: 'requested', message: run?.state === 'running' ? '요청을 저장했습니다.' : '요청을 저장했습니다. 실행을 누르면 에이전트가 시작합니다.', stale: false, sheet: null, durations: [], checks: [], review: '', facts: NO_FACTS }
   // A frame of another request is stale once that request's reviewed sheet changes.
   const current = source(s.sourceJob ? `job:${s.sourceJob}` : s.sourceMotion)
   job.stale = current === null || hash(current.bytes) !== s.source.sha256 || current.layout !== s.source.layout || hash(JSON.stringify(current.palette)) !== s.source.paletteSha256

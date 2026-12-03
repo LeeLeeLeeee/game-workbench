@@ -43,6 +43,6 @@ export function experimentStatus({ view, attempt, run, queued, changes }: {
   }
   if (attempt.state === 'failed') return { word: '멈춤', rest: `다음: 실행 · ${attempt.agent?.reason || '에이전트가 실패했습니다'}`, live: true }
   if (attempt.state === 'invalid') return { word: '멈춤', rest: `다음: 다시 요청 · ${attempt.resultProblem ?? '결과를 읽을 수 없음'}`, live: true }
-  if (attempt.state === 'waiting') return { word: '멈춤', rest: '다음: 실행 · 실행 전', live: true }
+  if (attempt.state === 'waiting') return { word: '실행 전', rest: '다음: 실행', live: true }
   return { word: ATTEMPT_LABEL[attempt.state], live: true }
 }

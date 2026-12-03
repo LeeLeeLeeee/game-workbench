@@ -685,6 +685,13 @@ test('uses a single neutral chip for a bundle with both working and queued reque
       if (!result.ok) throw new Error(result.message)
       targets.push({ kind: 'animation', gameId: 'todo-game', asset: 'hero', id: result.id })
     }
+    const notices = await page.evaluate(async () => {
+      const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+      const jobs = (await wb.animationList('todo-game', 'hero')).filter(({ spec }) => spec.motion.startsWith('mix_'))
+      return Object.fromEntries(jobs.map(({ spec, message }) => [spec.motion, message]))
+    })
+    expect(notices.mix_0).toBe('요청을 저장했습니다.')
+    expect(notices[`mix_${AUTO_RUN_LIMIT}`]).toBe('요청을 저장했습니다. 앞 작업이 끝나면 시작합니다.')
     const bundle = group('에이전트가 작업 중').getByRole('button', { name: new RegExp(`용사 · 새 동작 ${targets.length}개`) })
     await expect(bundle.locator('.todo-chip')).toHaveText('여러 상태')
     await bundle.click()

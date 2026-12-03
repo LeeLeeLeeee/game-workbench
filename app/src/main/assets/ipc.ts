@@ -7,7 +7,7 @@ import { saveItemCombat } from './itemCombat'
 import { equipment, saveEquipment, weaponItems } from './equipment'
 import { bakeEffect, effectBakeStatus } from './effectBake'
 import type { AgentOrchestrator } from '../agents/orchestrator'
-import type { AnimationResult } from '../../shared/animation'
+import type { AnimationResult, AnimationView } from '../../shared/animation'
 import { getGame } from '../config'
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import { dirname, join } from 'node:path'
@@ -35,8 +35,16 @@ const busy = (agents: AgentOrchestrator, target: AgentTarget): boolean => agents
 /** Assets tab methods: listCharacters, getCharacter, setFps. */
 export function registerAssetsIpc(agents: AgentOrchestrator): void {
   const repo = dirname(app.getAppPath())
-  handle('animationList', (gameId, asset) => listAnimations(getGame(gameId).path, asset, repo, (id) => agents.runOf({ kind: 'animation', gameId, asset, id })))
-  handle('animationGet', (gameId, asset, id) => getAnimation(getGame(gameId).path, asset, id, repo, agents.runOf({ kind: 'animation', gameId, asset, id })))
+  function animationNotice(gameId: string, asset: string, view: AnimationView): AnimationView {
+    if (view.state !== 'requested' || view.stale || view.superseded || view.running) return view
+    const waiting = agents.waiting({ kind: 'animation', gameId, asset, id: view.spec.id })
+    if (waiting === null) return view
+    return { ...view, message: waiting === 'queued' ? '요청을 저장했습니다. 앞 작업이 끝나면 시작합니다.' : '요청을 저장했습니다.' }
+  }
+  handle('animationList', (gameId, asset) => listAnimations(getGame(gameId).path, asset, repo, (id) => agents.runOf({ kind: 'animation', gameId, asset, id }))
+    .map((view) => animationNotice(gameId, asset, view)))
+  handle('animationGet', (gameId, asset, id) => animationNotice(gameId, asset,
+    getAnimation(getGame(gameId).path, asset, id, repo, agents.runOf({ kind: 'animation', gameId, asset, id }))))
   handle('animationScopeBaseline', (gameId, asset, id) => getAnimationScopeBaseline(getGame(gameId).path, asset, id))
   handle('animationReviewReference', (gameId, asset, id, frame) => getAnimationReviewReference(getGame(gameId).path, asset, id, frame))
   // A new request (or 다시 요청) is the agent's turn: 확정하면 자동으로 이어서 실행.
