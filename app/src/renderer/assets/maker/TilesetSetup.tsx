@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
 import { REF_COLORS } from '../../../shared/maker/stickFigure'
-import { TILESET_LAYOUT_NOTES, limitTilesetMaterialDescription, tilesetMaterialDescriptionRemaining, tilesetMaterialProblem, tilesetMaterialsReady, tilesetReference, tilesetSizeProblem, type FinishedMaterial, type TilesetMaterial, type TilesetSettings } from '../../../shared/maker/tileset'
+import { TILESET_LAYOUT_NOTES, TILESET_MATERIAL_LABELS, TILESET_SIDE_47_WARNING, limitTilesetMaterialDescription, tilesetMaterialDescriptionRemaining, tilesetMaterialProblem, tilesetMaterialsReady, tilesetReference, tilesetSizeProblem, type FinishedMaterial, type TilesetMaterial, type TilesetSettings } from '../../../shared/maker/tileset'
 import { errorText } from '../../input'
 import { Button } from '../../ui'
 import { changedFields, settleKept, type KeptSetup, type SetupProps } from './ItemSetup'
@@ -69,6 +69,7 @@ export function TilesetSetup({ gameId, view, onSaved, onNext, saving, kept }: Se
   const restored = kept.current?.kind === 'tileset' ? kept.current : null
   const [settings, setSettings] = useState<TilesetSettings>({ ...view.spec.tileset, ...restored?.changes })
   const [materials, setMaterials] = useState<FinishedMaterial[]>([])
+  const [camera, setCamera] = useState(settings.view)
   const [loaded, setLoaded] = useState(false)
   const [problems, setProblems] = useState<string[]>(restored?.problems ?? [])
   const saved = useRef(!restored?.problems.length)
@@ -78,6 +79,7 @@ export function TilesetSetup({ gameId, view, onSaved, onNext, saving, kept }: Se
     void Promise.all([window.wb.makerGameSettings(gameId), window.wb.makerMaterials(gameId)]).then(([game, finished]) => {
       if (!alive) return
       setMaterials(finished)
+      setCamera(game.view)
       setLoaded(true)
     }).catch((e: unknown) => { if (alive) setProblems([errorText(e)]) })
     return () => { alive = false }
@@ -105,7 +107,7 @@ export function TilesetSetup({ gameId, view, onSaved, onNext, saving, kept }: Se
     return <div className="mk-field" key={key}>
       <label htmlFor={`${id}-${key}`}>{label}</label>
       <select id={`${id}-${key}`} className="input" value={current.source === 'asset' ? current.name : ''} onChange={(e) => set(e.target.value ? { source: 'asset', name: e.target.value } : { source: 'words', description: '' })}>
-        <option value="">글로 적기</option>{available.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
+        <option value="">글로 적기</option>{available.map((m) => <option key={m.name} value={m.name}>{m.displayName}</option>)}
         {current.source === 'asset' && !available.some((m) => m.name === current.name) && <option value={current.name}>{current.name} · 찾을 수 없음</option>}
       </select>
       {current.source === 'words' ? <>
@@ -123,7 +125,8 @@ export function TilesetSetup({ gameId, view, onSaved, onNext, saving, kept }: Se
       <fieldset disabled={!loaded || view.locked} className="mk-fieldset">
         <div className="mk-field"><label htmlFor={`${id}-tile`}>한 칸 크기 (px)</label><input id={`${id}-tile`} className="input" type="number" value={settings.tileSize} readOnly /><span className="caption">게임에서 정한 크기 · {CAMERA_VIEWS.find((v) => v.id === settings.view)?.label}{settings.view === 'quarter' ? ' · 마름모' : settings.view === 'side' ? ' · 지면과 그 경계' : ''}</span></div>
         <div className="mk-field mk-tileset-wide" role="radiogroup" aria-label="경계 타일 수"><span>경계 타일 수</span><div className="mk-options">{([16, 47] as const).map((layout) => <label key={layout} className="mk-option"><input type="radio" name={`${id}-layout`} checked={settings.layout === layout} onChange={() => update({ ...settings, layout })} />{layout}장 · {TILESET_LAYOUT_NOTES[layout]}</label>)}</div></div>
-        {field('upper', '위 재질')}{field('lower', '아래 재질')}
+        {camera === 'side' && settings.layout === 47 && <p role="status" className="mk-message mk-tileset-wide">{TILESET_SIDE_47_WARNING}</p>}
+        {field('upper', TILESET_MATERIAL_LABELS.upper)}{field('lower', TILESET_MATERIAL_LABELS.lower)}
         <p className="caption mk-tileset-wide">마무리한 같은 크기의 재질을 고르거나 ‘글로 적기’로 설명하세요.</p>
       </fieldset>
       <div className="mk-tileset-guide"><TilesetGuide settings={settings} /><p className="caption">아래 재질 위에 섬을 그려 모든 경계를 만듭니다.</p></div>

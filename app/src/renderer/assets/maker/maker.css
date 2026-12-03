@@ -2056,6 +2056,7 @@
 .mk-prop-setup .mk-fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .mk-prop-setup .mk-fieldset > :first-child, .mk-prop-setup .mk-fieldset > .mk-options { grid-column: 1 / -1; }
 .mk-prop-preview svg { align-self: center; max-width: 100%; }
+.mk-prop-preview image { image-rendering: pixelated; }
 @media (max-width: 1099px) {
   .panel.mk-material-setup { grid-template-columns: 1fr; }
   .panel.mk-prop-setup { grid-template-columns: 1fr; }

@@ -61,7 +61,7 @@ export function createDraftHarness(renderRoot: () => ReactElement, expand: Reado
   }
 
   function button(label: string): Element {
-    const found = elements(tree).find((node) => node.type === 'button' && textOf(node) === label)
+    const found = elements(tree).find((node) => node.type === 'button' && (node.props['aria-label'] === label || textOf(node) === label))
     if (!found) throw new Error(`missing button ${label}`)
     return found
   }

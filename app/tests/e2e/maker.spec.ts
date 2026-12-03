@@ -56,7 +56,7 @@ async function expectHelp(text: string): Promise<void> {
 /** 에셋 한 장's stage pills (`2 픽셀 그림 · 내 차례`); each opens that stage. */
 const stageList = (): Locator => page.getByRole('list', { name: '제작 단계', exact: true })
 /** A stage tab's button by its label (`2 픽셀 그림 · 내 차례`); 게임에 들어감 is the last tab, 완성 (2026-11-25). */
-const stageButton = (label: string): Locator => label === '게임에 들어감'
+const stageButton = (label: string): Locator => label === '완성' || label === '게임에 들어감'
   ? page.getByRole('button', { name: '완성', exact: true })
   : page.getByRole('button', { name: new RegExp(`^\\d+ ${label}(?: ·|$)`) })
 const stage = (label: string): Locator => stageList().locator(stageButton(label))
@@ -185,18 +185,18 @@ async function startMaking(): Promise<void> {
  * 2026-11-14: the last confirm is 확정하고 게임에 넣기. status.py prepare records it (no agent session) and the asset is
  * registered. The test takes the registered copy out again and reopens the made asset, so later steps see the fixture.
  */
-async function confirmIntoGame(char: string): Promise<void> {
-  await expectEnterKeepsReview(join(game, 'art', 'make', char))
-  await page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true }).click()
+async function confirmIntoGame(char: string, confirmLabel = '확정하고 게임에 넣기'): Promise<void> {
+  await expectEnterKeepsReview(join(game, 'art', 'make', char), confirmLabel)
+  await page.getByRole('button', { name: confirmLabel, exact: true }).click()
   await takeOutOfGame(char)
 }
 
-async function expectEnterKeepsReview(dir: string): Promise<void> {
+async function expectEnterKeepsReview(dir: string, confirmLabel = '확정하고 게임에 넣기'): Promise<void> {
   const decisions = join(dir, 'decisions.json')
   const before = readFileSync(decisions, 'utf8')
   await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur() })
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: confirmLabel, exact: true })).toBeEnabled()
   expect(readFileSync(decisions, 'utf8')).toBe(before)
 }
 
@@ -2841,7 +2841,7 @@ test('재질 마무리: nine tiles, variant switcher, pointer and keyboard edge 
   await expect(picture.locator('image')).toHaveCount(9)
   await expect(picture.locator('line')).toHaveCount(4)
   await expect(picture.locator('g[data-failed="true"]')).toHaveCount(2)
-  await expect(page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '확정하고 등록', exact: true })).toBeDisabled()
   await expect(nextTask()).toContainText('이음새만 실패했다면 이유를 적고 확정')
   await expect(page.getByRole('group', { name: '바탕', exact: true })).toHaveCount(0)
   for (const line of await picture.locator('line').all()) {
@@ -2907,16 +2907,16 @@ test('재질 마무리: nine tiles, variant switcher, pointer and keyboard edge 
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   await expect(finish).toContainText('내 차례')
   await expect(output).toContainText('모든 변형의 이음새가 이어집니다.')
-  await expectCompactReview(picture, '확정하고 게임에 넣기')
-  await confirmIntoGame('stone_floor')
+  await expectCompactReview(picture, '확정하고 등록')
+  await confirmIntoGame('stone_floor', '확정하고 등록')
   await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)).toMatchObject({ step: '05-material', kind: 'confirm' })
   const confirm = (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)!
   status.steps['05-material'].handled.push(confirm.id)
   status.steps['05-material'].state = 'done'
   status.updatedAt = new Date().toISOString()
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
-  const complete = stage('게임에 들어감')
-  await expect(stageItem('게임에 들어감')).toHaveAttribute('data-state', 'current')
+  const complete = stage('완성')
+  await expect(stageItem('완성')).toHaveAttribute('data-state', 'current')
   await complete.click()
   await expectCompactReview(picture, '에셋 관리')
   await expect(picture.getByRole('button')).toHaveCount(0)
@@ -2935,19 +2935,19 @@ test('재질: seam-only failure needs a typed reason to confirm and keeps the co
   const finish = stage('마무리')
   await expect(finish).toContainText('내 차례')
   await finish.click()
-  const confirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
+  const confirm = page.getByRole('button', { name: '확정하고 등록', exact: true })
   const reason = page.getByLabel('그대로 확정할 이유', { exact: true })
   await expect(confirm).toBeDisabled()
   await reason.fill('   ')
   await expect(confirm).toBeDisabled()
   await reason.fill('  이어 붙인 무늬를 눈으로 확인했습니다.  ')
   await expect(confirm).toBeEnabled()
-  await expectCompactReview(page.getByLabel('재질 3×3 반복 보기', { exact: true }), '확정하고 게임에 넣기')
+  await expectCompactReview(page.getByLabel('재질 3×3 반복 보기', { exact: true }), '확정하고 등록')
   await confirm.click()
   await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)).toMatchObject({ step: '05-material', kind: 'confirm', reason: '이어 붙인 무늬를 눈으로 확인했습니다.' })
   expect(readFileSync(join(dir, '04-touch/base.png'))).toEqual(before)
   await page.getByRole('button', { name: '이동한 등록본 찾기', exact: true }).click()
-  await page.getByRole('button', { name: '게임에 넣기', exact: true }).click()
+  await page.getByRole('button', { name: '등록하기', exact: true }).click()
   await takeOutOfGame('stone_floor')
 })
 
@@ -3007,7 +3007,7 @@ test('재질: one-axis repeats show only that direction and a single variant has
     await expect(picture.getByRole('button')).toHaveCount(2)
     await expect(output.getByRole('combobox')).toHaveCount(0)
     await expect(output.getByRole('button', { name: '변형 나란히', exact: true })).toHaveCount(0)
-    await expectCompactReview(picture, '확정하고 게임에 넣기')
+    await expectCompactReview(picture, '확정하고 등록')
   }
 })
 
@@ -3025,8 +3025,8 @@ test('타일셋: finished material references, 47 corners and the game camera sn
   await expect.poll(() => JSON.parse(readFileSync(join(game, 'art/make/_game.json'), 'utf8'))).toMatchObject({ tileSize: 24, view: 'quarter' })
   await describeAsset('타일셋', 'grass_dirt', '회색 돌바닥 섬과 갈색 흙이 이어지는 경계.')
   // Choose both materials and the corner count on 새 에셋.
-  await form.getByRole('combobox', { name: '위 재질', exact: true }).selectOption('stone_floor')
-  await form.getByRole('textbox', { name: '아래 재질 설명', exact: true }).fill('작은 돌이 섞인 갈색 흙')
+  await form.getByRole('combobox', { name: '위 재질(땅)', exact: true }).selectOption('stone_floor')
+  await form.getByRole('textbox', { name: '아래 재질(빈 곳) 설명', exact: true }).fill('작은 돌이 섞인 갈색 흙')
   await form.getByRole('radiogroup', { name: '경계 타일 수', exact: true }).getByRole('radio', { name: '47장 (이웃 8칸으로 맞추고 Godot에서 칸마다 칠함)', exact: true }).check()
   await saveDraft('grass_dirt')
   const setup = page.getByRole('region', { name: '타일셋 구성', exact: true })
@@ -3038,9 +3038,9 @@ test('타일셋: finished material references, 47 corners and the game camera sn
   await expect(setup).toContainText('47장 (이웃 8칸으로 맞추고 Godot에서 칸마다 칠함)')
   await expect(detail().getByText(/^이 초안의 시점 · /)).toHaveText(/한 칸 크기 · 24px$/)
   await expect(detail().getByLabel('한 칸 크기 (px)', { exact: true })).toHaveCount(0)
-  await expect(setup.getByLabel('위 재질', { exact: true })).toHaveValue('stone_floor')
-  await expect(setup.getByRole('img', { name: '위 재질 첫 타일', exact: true })).toBeVisible()
-  await expect(setup.getByLabel('아래 재질 설명', { exact: true })).toHaveValue('작은 돌이 섞인 갈색 흙')
+  await expect(setup.getByLabel('위 재질(땅)', { exact: true })).toHaveValue('stone_floor')
+  await expect(setup.getByRole('img', { name: '위 재질(땅) 첫 타일', exact: true })).toBeVisible()
+  await expect(setup.getByLabel('아래 재질(빈 곳) 설명', { exact: true })).toHaveValue('작은 돌이 섞인 갈색 흙')
   await expect(setup.getByRole('radio', { name: '47장 (이웃 8칸으로 맞추고 Godot에서 칸마다 칠함)', exact: true })).toBeChecked()
   await expectNoPageScroll()
   await page.evaluate(async () => {
@@ -3206,11 +3206,11 @@ test('타일셋 마무리: island seams, bitmask hover, pointer and keyboard fix
   await expect(sheet.getByRole('button')).toHaveCount(48)
   const first = sheet.getByRole('button', { name: '타일 1, 가로 0 세로 0', exact: true })
   const second = sheet.getByRole('button', { name: '타일 2, 가로 1 세로 0', exact: true })
-  await expect(first.locator('title')).toHaveText('타일 1 · 연결 값 0 (00000000)')
+  await expect(first.locator('title')).toHaveText('타일 1 · 이웃에 땅 없음')
   await first.hover()
   const bitmask = result.getByLabel('타일 연결 값', { exact: true })
   await expect(bitmask).toBeVisible()
-  await expect(bitmask).toHaveText('타일 1 · 가로 0 세로 0 · 연결 값 0 (00000000)')
+  await expect(bitmask).toHaveText('타일 1 · 가로 0 세로 0 · 이웃에 땅 없음')
   await first.focus()
   await first.press('ArrowRight')
   await expect(second).toBeFocused()
@@ -3364,7 +3364,7 @@ test('타일셋: 16 corner tiles can describe both materials in words with side-
   await describeAsset('타일셋', 'wall_edge', '벽돌 면과 흙의 경계.')
   await expect(form.getByRole('radiogroup', { name: '경계 타일 수', exact: true }).getByRole('radio', { name: '16장 (귀퉁이 4점으로 맞추고 반 칸 옮긴 레이어로 그림)', exact: true })).toBeChecked()
   const material = '🧱'.repeat(199) + '끝'
-  const initialMaterial = form.getByRole('textbox', { name: '위 재질 설명', exact: true })
+  const initialMaterial = form.getByRole('textbox', { name: '위 재질(땅) 설명', exact: true })
   await expect(initialMaterial).toHaveAccessibleDescription('200자 남음')
   await initialMaterial.fill(material + '흙')
   await expect(initialMaterial).toHaveValue(material)
@@ -3373,7 +3373,7 @@ test('타일셋: 16 corner tiles can describe both materials in words with side-
   await page.keyboard.insertText('새')
   await expect(initialMaterial).toHaveValue(material)
   await expect(initialMaterial).toHaveJSProperty('selectionStart', 2)
-  await form.getByRole('textbox', { name: '아래 재질 설명', exact: true }).fill('어두운 흙')
+  await form.getByRole('textbox', { name: '아래 재질(빈 곳) 설명', exact: true }).fill('어두운 흙')
   await expectNoPageScroll()
   await saveDraft('wall_edge')
   const setup = page.getByRole('region', { name: '타일셋 구성', exact: true })
@@ -3383,7 +3383,7 @@ test('타일셋: 16 corner tiles can describe both materials in words with side-
   await setup.scrollIntoViewIfNeeded()
   await expect(setup.getByRole('radiogroup', { name: '경계 타일 수', exact: true })).toBeInViewport({ ratio: 1 })
   await expect(detail().getByText(/^이 초안의 시점 · /)).toBeInViewport({ ratio: 1 })
-  const savedMaterial = setup.getByLabel('위 재질 설명', { exact: true })
+  const savedMaterial = setup.getByLabel('위 재질(땅) 설명', { exact: true })
   await expect(savedMaterial).toHaveValue(material)
   await expect(savedMaterial).toHaveAccessibleDescription(/^0자 남음/)
   const beforeReplacement = '🍃'.repeat(199) + '끝'
@@ -3399,7 +3399,7 @@ test('타일셋: 16 corner tiles can describe both materials in words with side-
   await expect(savedMaterial).toHaveAccessibleDescription('1자 남음')
   await page.keyboard.insertText('🍃')
   await expect(savedMaterial).toHaveValue(updated)
-  await expect(setup.getByLabel('아래 재질 설명', { exact: true })).toHaveValue('어두운 흙')
+  await expect(setup.getByLabel('아래 재질(빈 곳) 설명', { exact: true })).toHaveValue('어두운 흙')
   await page.getByRole('textbox', { name: '설명', exact: true }).fill('벽돌 면과 흙의 경계.')
   await openPalette()
   const palette = page.getByRole('group', { name: '팔레트', exact: true })
@@ -3427,8 +3427,8 @@ test('타일셋: odd quarter sizes explain how to choose an even game size befor
   writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: 15 }))
   await newAsset('타일셋')
   const form = await describeAsset('타일셋', 'odd_terrain', '풀과 흙의 경계.')
-  await form.getByRole('textbox', { name: '위 재질 설명', exact: true }).fill('초록 풀')
-  await form.getByRole('textbox', { name: '아래 재질 설명', exact: true }).fill('갈색 흙')
+  await form.getByRole('textbox', { name: '위 재질(땅) 설명', exact: true }).fill('초록 풀')
+  await form.getByRole('textbox', { name: '아래 재질(빈 곳) 설명', exact: true }).fill('갈색 흙')
   // Before anything is made, the reason says how to choose an even size in the game's view, and nothing can start.
   await expect(form.getByRole('alert')).toContainText('짝수')
   await expect(form.getByRole('alert')).toContainText('게임 시점 옆의 한 칸 크기')
@@ -3654,10 +3654,10 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
     await expectNoPageScroll()
   }
   await zoom.getByRole('button', { name: '맞춤', exact: true }).click()
-  // 바탕 재질 빼기 (G-112): the white base goes away, with a 16×16 brown corner and the 32×64 white prop still visible.
+  // 아래 재질 빼기 (G-112): the white base goes away, with a 16×16 brown corner and the 32×64 white prop still visible.
   const backdrop = page.locator('.view-bar').getByRole('group', { name: '맵 바탕', exact: true })
-  await backdrop.getByRole('button', { name: '바탕 재질 빼기', exact: true }).click()
-  await expect(result.getByRole('status').first()).toContainText('바탕 재질과 같은 픽셀 63,232개를 빼고 회색 위에 보임')
+  await backdrop.getByRole('button', { name: '아래 재질 빼기', exact: true }).click()
+  await expect(result.getByRole('status').first()).toContainText('아래 재질과 같은 픽셀 63,232개를 빼고 회색 위에 보임')
   await expect(result.locator('.mk-map-stage')).toHaveAttribute('data-clear', 'true')
   await expectNoPageScroll()
   await backdrop.getByRole('button', { name: '그림 그대로', exact: true }).click()
@@ -3669,17 +3669,17 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   writeFileSync(treeFile, PNG.sync.write(redrawn))
   await stage('칸 색상표').click()
   await finish.click()
-  await expect(backdrop.getByRole('button', { name: '바탕 재질 빼기', exact: true })).toBeDisabled()
-  await expect(result).toContainText('바탕 재질 빼기 꺼짐: 맵을 만든 뒤 프롭 그림(map_tree)이 바뀌어')
+  await expect(backdrop.getByRole('button', { name: '아래 재질 빼기', exact: true })).toBeDisabled()
+  await expect(result).toContainText('아래 재질 빼기 꺼짐: 맵을 만든 뒤 프롭 그림(map_tree)이 바뀌어')
   // Read out as a status, and as the button's description (T7 last P3).
-  await expect(result.getByRole('status').filter({ hasText: '바탕 재질 빼기 꺼짐' })).toHaveCount(1)
-  await expect(backdrop.getByRole('button', { name: '바탕 재질 빼기', exact: true })).toHaveAccessibleDescription(/맵을 만든 뒤 프롭 그림\(map_tree\)이 바뀌어/)
+  await expect(result.getByRole('status').filter({ hasText: '아래 재질 빼기 꺼짐' })).toHaveCount(1)
+  await expect(backdrop.getByRole('button', { name: '아래 재질 빼기', exact: true })).toHaveAccessibleDescription(/맵을 만든 뒤 프롭 그림\(map_tree\)이 바뀌어/)
   // Moving over the cells says where the cursor is; why the view is off stays (T7 final P3-3).
   const offCell = result.getByRole('button', { name: '지형 칸', exact: true })
   await offCell.focus()
   await offCell.press('ArrowRight')
   await expect(result.getByRole('status').first()).toContainText('지형 칸 현재 1, 0')
-  await expect(result).toContainText('바탕 재질 빼기 꺼짐: 맵을 만든 뒤 프롭 그림(map_tree)이 바뀌어')
+  await expect(result).toContainText('아래 재질 빼기 꺼짐: 맵을 만든 뒤 프롭 그림(map_tree)이 바뀌어')
   await offCell.press('ArrowLeft')
   writeFileSync(treeFile, treeBytes)
   await expect(result).toContainText('초록 풀')
@@ -3937,7 +3937,7 @@ test.describe('Wave 14 타일셋 재질 입력', () => {
       await cdp.send('Input.imeSetComposition', { text, selectionStart: caret, selectionEnd: caret })
     }
     const original = '가'.repeat(199) + '끝'
-    const initial = form.getByRole('textbox', { name: '위 재질 설명', exact: true })
+    const initial = form.getByRole('textbox', { name: '위 재질(땅) 설명', exact: true })
     for (const start of [4, 0]) {
       await edit(initial, original, start)
       for (const syllable of ['ㅎ', '하', '한']) {
@@ -3965,11 +3965,11 @@ test.describe('Wave 14 타일셋 재질 입력', () => {
     await compose('', 0)
     await expect(initial).toHaveValue(original)
     await expect(initial).toHaveAccessibleDescription('0자 남음')
-    await form.getByRole('textbox', { name: '아래 재질 설명', exact: true }).fill('갈색 흙')
+    await form.getByRole('textbox', { name: '아래 재질(빈 곳) 설명', exact: true }).fill('갈색 흙')
     await saveDraft('ime_terrain')
 
     const setup = page.getByRole('region', { name: '타일셋 구성', exact: true })
-    const saved = setup.getByLabel('위 재질 설명', { exact: true })
+    const saved = setup.getByLabel('위 재질(땅) 설명', { exact: true })
     await expect(saved).toHaveValue(original)
     // Replacing one selected character gives the same capacity as inserting into a 199-character description.
     await edit(saved, original, 198, 199)

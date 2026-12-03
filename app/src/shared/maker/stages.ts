@@ -54,10 +54,15 @@ export const STAGE_NOTES: Partial<Record<MakerStageState, string>> = {
 export function stageUserAction(id: StageId, kind?: ReadyAssetKind, last = false): string {
   if (id === 'design') return '디자인 후보를 보고 하나를 고릅니다'
   if (id === 'pixel' && kind === 'wall') return '벽 조각의 윤곽과 색을 보고 픽셀 그림을 확정합니다'
-  if (id === 'pixel' && last && kind !== 'map') return '픽셀 그림의 얼굴, 외곽선, 색을 보고 확정하면 게임에 들어갑니다'
-  if (id === 'pixel') return kind === 'map' ? '칸 색상표를 보고 확정합니다' : '픽셀 그림의 얼굴, 외곽선, 색을 보고 확정합니다'
+  if (id === 'pixel' && kind === 'map') return '칸 색상표를 보고 확정합니다'
+  if (id === 'pixel') {
+    const details = kind === 'character' || kind === undefined ? '얼굴, 외곽선, 색' : '외곽선과 색'
+    return `픽셀 그림의 ${details}을 보고 확정${last ? '하면 게임에 들어갑니다' : '합니다'}`
+  }
   if (id === 'joints') return '관절 위치를 보고 확정합니다'
   if (id === 'parts') return last ? '나눈 부위를 보고 확정하면 게임에 들어갑니다' : '나눈 부위를 보고 확정합니다'
+  if (kind === 'material' && id === 'finish') return '이음새를 보고 확정하면 등록합니다'
+  if (kind === 'material' && id === 'complete') return '재질을 등록합니다'
   if (id === 'finish' && kind === 'wall') return '견본 방에서 벽 이음과 인물 가림을 확인합니다. 확정하면 게임에 들어갑니다'
   if (id === 'finish') return kind === 'map' ? '배치 초안을 보고 확정하면 게임에 들어갑니다' : '마무리한 그림을 보고 확정하면 게임에 들어갑니다'
   return '게임에 넣습니다'

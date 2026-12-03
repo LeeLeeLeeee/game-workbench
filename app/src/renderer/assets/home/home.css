@@ -39,6 +39,7 @@
 /* 새 에셋 */
 .na-kinds { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .na-kinds button, .na-choice { border: 1px solid var(--graphite); border-radius: var(--radius-pill); background: transparent; color: var(--white); padding: var(--space-1) var(--space-3); font: inherit; cursor: pointer; }
+.na-kinds button small { display: block; color: var(--fog); }
 .na-kinds button[aria-pressed='true'] { background: var(--graphite); border-color: var(--graphite); color: var(--white); }
 /* 새 에셋 (Asset-New.dc.html): 화면 머리, then two columns of fields on one screen and 진행 순서 in the side panel. */
 .new-asset.review-screen { padding: 0; gap: 0; overflow: hidden; }

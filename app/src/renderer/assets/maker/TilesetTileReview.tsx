@@ -108,8 +108,8 @@ export function TilesetTileReview({ tile, settings, inspection, pixels, loading,
       </div>
       <p className="caption">붉은 선은 맞지 않는 이웃 경계 픽셀 · {overlay ? MASK_GUIDE_LEGEND : '분홍은 재질이 맞지 않은 픽셀'}</p>
       {editableWork && settings.view === 'quarter' && <p className="caption">쿼터뷰 타일은 가로가 세로의 두 배입니다. 90° 회전하면 칸 크기가 바뀌므로 반전만 할 수 있습니다.</p>}
-      {!inspection.masksOk && <p className="caption">재질 검사(masks)를 통과해야 확정할 수 있습니다.</p>}
-      {inspection.masksOk && inspection.mismatches.length > 0 && <p className="caption">이웃 경계 검사(neighbours)만 걸린 경우 사유를 적어 확정할 수 있습니다.</p>}
+      {!inspection.masksOk && <p className="caption">재질 검사를 통과해야 확정할 수 있습니다.</p>}
+      {inspection.masksOk && inspection.mismatches.length > 0 && <p className="caption">이웃 경계 검사만 걸린 경우 사유를 적어 확정할 수 있습니다.</p>}
       {editableWork && <div className="mk-tile-dialog-actions">
         <p className="caption">{marked ? '보정하려면 타일 모음의 수정 표시를 먼저 지우세요.' : '보정을 적용하면 타일셋 검사와 Aseprite 내보내기 검사를 다시 합니다.'}</p>
         <Button variant="primary" disabled={!changed || busy || marked} onClick={() => void apply()}>{busy ? '보정하고 다시 검사하는 중…' : '보정 적용·재검사'}</Button>

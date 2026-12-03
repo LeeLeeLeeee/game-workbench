@@ -148,6 +148,11 @@ export function mapPureTiles(store: Pick<MakeMediaPort, 'readImage'>, name: stri
   })
 }
 
+export function readAssetDisplayName(store: Pick<MapAssetSources, 'readJson'>, name: string): string {
+  const raw = store.readJson(name, '_display.json')
+  return isRecord(raw) && typeof raw.name === 'string' && raw.name.trim() ? raw.name : name
+}
+
 /** Same-game resources with readable final output. Props still need approval before selection. */
 export function listMapAssets(store: MapAssetSources, names = store.listChars()): MapAssets {
   const wallSets: NonNullable<MapAssets['wallSets']> = []
@@ -155,10 +160,6 @@ export function listMapAssets(store: MapAssetSources, names = store.listChars())
   const readImage = (name: string, file: string): PNG | null => {
     const image = store.readImage(name, file)
     return image ? PNG.sync.read(Buffer.from(image.split(',')[1], 'base64')) : null
-  }
-  const displayName = (name: string): string => {
-    const raw = store.readJson(name, '_display.json')
-    return isRecord(raw) && typeof raw.name === 'string' && raw.name.trim() ? raw.name : name
   }
   for (const name of names) {
     try {
@@ -172,7 +173,7 @@ export function listMapAssets(store: MapAssetSources, names = store.listChars())
           const asset = mapWallChoice(store.readJson(name, 'wall.json'), (file) => readImage(name, file))
           if (!asset) continue
           const { tileSize, view, atlas, pieceHeight } = asset
-          wallSets.push({ name, displayName: displayName(name), description, tileSize, view,
+          wallSets.push({ name, displayName: readAssetDisplayName(store, name), description, tileSize, view,
             image: pngThumbnail(atlas, tileSize, pieceHeight).image, ...(step.state === 'needs_review' ? { pending: true } : {}) })
         }
         continue
@@ -190,11 +191,11 @@ export function listMapAssets(store: MapAssetSources, names = store.listChars())
         }
         const materialName = (key: 'upper' | 'lower'): string => {
           const choice = spec.tileset[key]
-          return choice.source === 'asset' ? displayName(choice.name) : choice.description
+          return choice.source === 'asset' ? readAssetDisplayName(store, choice.name) : choice.description
         }
         const pure = mapPureTiles(store, name, spec.tileset)
         const { tile } = pure[0]
-        result.tilesets.push({ name, displayName: displayName(name), settings: spec.tileset, description: spec.criteria.description,
+        result.tilesets.push({ name, displayName: readAssetDisplayName(store, name), settings: spec.tileset, description: spec.criteria.description,
           upperName: materialName('upper'), lowerName: materialName('lower'),
           upperDescription: describe('upper'), lowerDescription: describe('lower'), terrains: pure.map((entry) => entry.terrain),
           image: pngThumbnail(tile, tile.width, tile.height).image, ...(tileState === 'needs_review' ? { pending: true } : {}) })
@@ -207,7 +208,7 @@ export function listMapAssets(store: MapAssetSources, names = store.listChars())
       if (typeof data !== 'object' || data === null || !('anchor' in data) || !('collision' in data) || !('tileSize' in data) || data.tileSize !== spec.prop.tileSize || !('footprint' in data) || !Array.isArray(data.footprint) || data.footprint.join() !== spec.prop.footprint.join()) continue
       const placement = { anchor: data.anchor, collision: data.collision }
       if (!isPropFix(placement) || propFixProblem(spec.prop, placement)) continue
-      result.props.push({ name, displayName: displayName(name), description: spec.criteria.description, tileSize: spec.prop.tileSize,
+      result.props.push({ name, displayName: readAssetDisplayName(store, name), description: spec.criteria.description, tileSize: spec.prop.tileSize,
         view: spec.prop.view ?? 'side', footprint: spec.prop.footprint, image: pngThumbnail(sprite, width, height).image })
     } catch { /* Broken resources cannot be selected. */ }
   }

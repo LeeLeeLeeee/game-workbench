@@ -35,7 +35,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   const [showDifferences, setShowDifferences] = useState(true)
   const [bulkUndo, setBulkUndo] = useState<{ session: string; draft: MapFix | null } | null>(null)
   const [propMetadata, setPropMetadata] = useState<{ gameId: string; data: MapData; props: Map<string, PropMetadata> } | null>(null)
-  // 바탕 재질 빼기 (G-112): the preview over a grey backdrop without its tilesets' lower tiles, as the game lays it.
+  // 아래 재질 빼기 (G-112): the preview over a grey backdrop without its tilesets' lower tiles, as the game lays it.
   const [clear, setClear] = useState(false)
   const [cleared, setCleared] = useState<{ url: string; count: number } | { problem: string } | null>(null)
   // Off where it cannot show the game's picture, with why (T7 re-review P2-4, P2-5); undefined while that is checked.
@@ -157,9 +157,9 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   }, [clear, gameId, settings, preview, data, usable])
   if (!data || (!reviewingTerrain && !preview)) return <div className="mk-empty">{loadProblem ?? (reviewingTerrain ? '칸 색상표를 읽는 중' : '아직 배치 초안이 없습니다')}</div>
   const showClear = clear && mode === 'preview' && usable !== null
-  const offNote = mode === 'preview' && backdropCheck?.reason ? `바탕 재질 빼기 꺼짐: ${backdropCheck.reason}` : null
-  const clearNote = cleared === null ? '바탕 재질을 빼는 중' : 'problem' in cleared ? cleared.problem
-    : `바탕 재질과 같은 픽셀 ${cleared.count.toLocaleString()}개를 빼고 회색 위에 보임. 남은 점은 게임 배경 위에도 보입니다`
+  const offNote = mode === 'preview' && backdropCheck?.reason ? `아래 재질 빼기 꺼짐: ${backdropCheck.reason}` : null
+  const clearNote = cleared === null ? '아래 재질을 빼는 중' : 'problem' in cleared ? cleared.problem
+    : `아래 재질과 같은 픽셀 ${cleared.count.toLocaleString()}개를 빼고 회색 위에 보임. 남은 점은 게임 배경 위에도 보입니다`
   const tw = settings.tileSize, th = mapTileHeight(settings)
   const selected = data.terrains.some((t) => t.id === terrain) ? terrain : data.terrains[0].id
   const colors = new Map(data.terrains.map((t) => [t.id, t.color]))
@@ -223,7 +223,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
     {reviewingTerrain && recoveryMessage && <p role="status" className="caption mk-notice">{recoveryMessage}</p>}
     {controls && createPortal(<>
       {!reviewingTerrain && <div className="light-views" role="group" aria-label="맵 보기"><Button variant="segment" pressed={mode === 'preview'} onClick={() => setMode('preview')}>배치 보기</Button><Button variant="segment" pressed={mode === 'concept'} onClick={() => setMode('concept')}>디자인</Button><Button variant="segment" pressed={mode === 'terrain'} onClick={() => setMode('terrain')}>칸 색상표</Button></div>}
-      {mode === 'preview' && settings.tilesets.length > 0 && <div className="light-views" role="group" aria-label="맵 바탕"><Button variant="segment" pressed={!showClear} onClick={() => setClear(false)}>그림 그대로</Button><Button variant="segment" pressed={showClear} disabled={usable === null} aria-describedby={offNote ? `${id}-off` : undefined} onClick={() => setClear(true)}>바탕 재질 빼기</Button></div>}
+      {mode === 'preview' && settings.tilesets.length > 0 && <div className="light-views" role="group" aria-label="맵 바탕"><Button variant="segment" pressed={!showClear} onClick={() => setClear(false)}>그림 그대로</Button><Button variant="segment" pressed={showClear} disabled={usable === null} aria-describedby={offNote ? `${id}-off` : undefined} onClick={() => setClear(true)}>아래 재질 빼기</Button></div>}
       {mode !== 'concept' && <div className="light-views" role="group" aria-label="맵 배율">{[1, 2, 4].map((value) => <Button variant="segment" key={value} pressed={scale === value} onClick={() => setZoom(value)}>{value}배</Button>)}<Button variant="segment" pressed={zoom === 'fit' || (zoom === null && initial < 1)} onClick={() => setZoom('fit')}>맞춤</Button></div>}
     </>, controls)}
     {(editable || reviewingTerrain) && mode !== 'concept' && <div className="mk-map-tools">
@@ -291,7 +291,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
         {!reviewingTerrain && <span>프롭이 걸친 구조 칸 {metadata === null && positions.length ? '세는 중' : `${comparison.propOverlap.toLocaleString()}개`}{unreadProps && ' (발판을 읽은 프롭 기준)'}</span>}
       </p>
     </div>}
-    {/* Why 바탕 재질 빼기 is off stays on its own line while the cell line changes (T7 final P3-3), read out as a status
+    {/* Why 아래 재질 빼기 is off stays on its own line while the cell line changes (T7 final P3-3), read out as a status
         and as the button's description (T7 last P3). */}
     {offNote && <p id={`${id}-off`} className="caption" role="status" aria-live="polite">{offNote}</p>}
     {settings.tilesets.length === 0 ? <p className="caption">타일셋 없이 색 블록으로 그립니다.</p> : (data.missingTilesets.length > 0 || data.junctions > 0) && <details><summary>자세히 · 색 블록으로 남은 곳</summary>{data.missingTilesets.map((pair) => <p className="caption" key={`${pair.a},${pair.b}`}>이어 줄 타일셋 없음: {data.terrains.find((t) => t.id === pair.a)?.name} / {data.terrains.find((t) => t.id === pair.b)?.name}</p>)}{data.junctions > 0 && <p className="caption">세 지형 이상이 만나는 곳 {data.junctions}개는 색 블록으로 표시했습니다.</p>}</details>}

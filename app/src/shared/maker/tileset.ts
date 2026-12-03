@@ -14,6 +14,9 @@ export const TILESET_LAYOUT_NOTES: Readonly<Record<TilesetLayout, string>> = {
   16: '귀퉁이 4점으로 맞추고 반 칸 옮긴 레이어로 그림',
   47: '이웃 8칸으로 맞추고 Godot에서 칸마다 칠함'
 }
+export const TILESET_MATERIAL_LABELS = { upper: '위 재질(땅)', lower: '아래 재질(빈 곳)' } as const
+export const TILESET_SIDE_47_WARNING = '옆모습 게임에서는 47장 타일셋이 경계 검사를 통과하지 못해 확정할 수 없습니다.'
+
 const TILESET_MATERIAL_DESCRIPTION_LIMIT = 200
 
 export const tilesetMaterialDescriptionRemaining = (description: string): number => TILESET_MATERIAL_DESCRIPTION_LIMIT - [...description].length
@@ -30,7 +33,7 @@ export function limitTilesetMaterialDescription(description: string, caret: numb
 
 export type TilesetMaterial = { source: 'words'; description: string } | { source: 'asset'; name: string }
 export interface TilesetSettings { tileSize: number; view: CameraView; layout: TilesetLayout; upper: TilesetMaterial; lower: TilesetMaterial; variantPatch?: true }
-export interface FinishedMaterial { name: string; tileSize: number; colors: string[]; image: string }
+export interface FinishedMaterial { name: string; displayName: string; tileSize: number; colors: string[]; image: string }
 export interface TileTransform { tile: number; rotate: 0 | 90 | 180 | 270; flipX: boolean; flipY: boolean }
 export interface TilesetFix { tiles: number[]; transforms?: [TileTransform]; atlasSha256?: string; lowerSha256?: string }
 export interface TilesetInspection {
@@ -84,6 +87,20 @@ export const tilesetMaterialProblem = ({ upper, lower }: TilesetSettings): strin
 export const tilesetMaterialsReady = (settings: TilesetSettings): boolean => [settings.upper, settings.lower].every((m) => m.source === 'asset' || m.description.trim() !== '') && tilesetMaterialProblem(settings) === null
 export const tilesetMasks = (layout: TilesetLayout): readonly number[] => rules.layouts[layout]
 export const ISLAND = rules.island
+
+const DIRECTION_LABELS: Readonly<Record<string, string>> = {
+  N: '위', NE: '오른쪽 위', E: '오른쪽', SE: '오른쪽 아래',
+  S: '아래', SW: '왼쪽 아래', W: '왼쪽', NW: '왼쪽 위'
+}
+
+export function tilesetConnectionLabel(layout: TilesetLayout, mask: number | null): string {
+  if (mask === null) return TILESET_MATERIAL_LABELS.lower
+  const directions = (layout === 16 ? rules.corners : rules.neighbors)
+    .filter(({ bit }) => (mask & bit) !== 0)
+    .map(({ name }) => DIRECTION_LABELS[name])
+  if (directions.length === 0) return layout === 16 ? '네 귀퉁이가 빈 곳' : '이웃에 땅 없음'
+  return `${directions.join(', ')}${layout === 16 ? ' 귀퉁이가 땅' : '에 땅'}`
+}
 
 export function normalizeBlob(mask: number): number {
   let result = mask & 255

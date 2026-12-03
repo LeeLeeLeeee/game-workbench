@@ -14,7 +14,7 @@ import { buildManifest, buildRequests, tilesetDesignPrompt } from '../../src/sha
 import { newSpec, replaceTileset, sendProblems, setCriteria } from '../../src/shared/maker/spec'
 import { currentStage, failureRedoStep, makerStages, stageTask } from '../../src/shared/maker/stages'
 import { TILESET_STEPS } from '../../src/shared/maker/steps'
-import { diamondPixel, islandSize, isTilesetFix, isTilesetSettings, maskAt, normalizeBlob, readTilesetOutput, tileDimensions, tileEntries, tilePosition, tilesetCanvas, tilesetMasks, tilesetReference, tilesetScale, tilesetSizeProblem, type TilesetOutput, type TilesetSettings } from '../../src/shared/maker/tileset'
+import { diamondPixel, islandSize, isTilesetFix, isTilesetSettings, maskAt, normalizeBlob, readTilesetOutput, tileDimensions, tileEntries, tilePosition, tilesetCanvas, tilesetConnectionLabel, tilesetMasks, tilesetReference, tilesetScale, tilesetSizeProblem, type TilesetOutput, type TilesetSettings } from '../../src/shared/maker/tileset'
 
 const NOW = '2026-11-05T12:00:00.000Z'
 const CHAR = 'grass_dirt'
@@ -43,6 +43,10 @@ describe('tileset masks, atlas order and reference island', () => {
     expect(normalizeBlob(1 | 2 | 4)).toBe(7)
     expect(normalizeBlob(255)).toBe(255)
     expect(maskAt(16, 0, 0, ['10', '01'])).toBe(5)
+    expect(tilesetConnectionLabel(16, 5)).toBe('왼쪽 위, 오른쪽 아래 귀퉁이가 땅')
+    expect(tilesetConnectionLabel(47, 5)).toBe('위, 오른쪽에 땅')
+    expect(tilesetConnectionLabel(47, 0)).toBe('이웃에 땅 없음')
+    expect(tilesetConnectionLabel(47, null)).toBe('아래 재질(빈 곳)')
     expect(maskAt(47, 1, 1, ['010', '111', '010'])).toBe(85)
     expect(maskAt(47, 0, 0, ['010', '111', '010'])).toBeNull()
   })
@@ -218,7 +222,8 @@ describe('finished material references and tileset use cases', () => {
     finished('grass')
     finished('broken')
     writeFileSync(join(dir('broken'), 'tiles.png'), 'broken')
-    expect(listFinishedMaterials(store).map((m) => m.name)).toEqual(['grass'])
+    writeFileSync(join(dir('grass'), '_display.json'), JSON.stringify({ name: '풀밭' }))
+    expect(listFinishedMaterials(store).map(({ name, displayName }) => ({ name, displayName }))).toEqual([{ name: 'grass', displayName: '풀밭' }])
     const first = PNG.sync.read(Buffer.from(listFinishedMaterials(store)[0].image.split(',')[1], 'base64'))
     expect([first.width, first.height]).toEqual([16, 16])
     expect([...first.data.subarray(first.data.length - 4)]).toEqual([82, 150, 77, 255])

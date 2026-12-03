@@ -8,7 +8,7 @@ import type { SideSkeleton } from '../../../shared/maker/projection'
 import { PROP_LIGHT_COLORS, PROP_LIGHT_COLOR_NAMES, PROP_LIGHT_RANGES, propLightRangeLabel, type PropSettings } from '../../../shared/maker/prop'
 import type { ReferenceFigure } from '../../../shared/maker/stickFigure'
 import { TEMPLATE_CARDS, templateById, type TemplateId } from '../../../shared/maker/templates'
-import { TILESET_LAYOUT_NOTES, type FinishedMaterial, type TilesetMaterial, type TilesetSettings } from '../../../shared/maker/tileset'
+import { TILESET_LAYOUT_NOTES, TILESET_MATERIAL_LABELS, TILESET_SIDE_47_WARNING, type FinishedMaterial, type TilesetMaterial, type TilesetSettings } from '../../../shared/maker/tileset'
 import type { WallSettings } from '../../../shared/maker/wall'
 import { WallFields } from '../maker/WallSetup'
 import type { PresetView } from '../../../shared/types'
@@ -129,7 +129,7 @@ function itemForm({ settings, update, id }: FormProps) {
   </section>
 }
 
-function propForm({ settings, update, camera }: FormProps) {
+function propForm({ settings, update, camera, registeredCharacters }: FormProps) {
   const prop = settings.prop
   const { light, ...unlit } = prop
   return <section aria-label="프롭 크기"><div className="na-row">
@@ -147,7 +147,7 @@ function propForm({ settings, update, camera }: FormProps) {
         onChange={(e) => update('prop', { ...prop, light: { ...light, range: PROP_LIGHT_RANGES.find((range) => range === e.target.value) ?? light.range } })}>
         {PROP_LIGHT_RANGES.map((range) => <option key={range} value={range}>{propLightRangeLabel(range, prop.tileSize)}</option>)}</select></label>
     </>}
-  </div><PropGuide prop={prop} camera={camera} /></section>
+  </div><PropGuide prop={prop} camera={camera} characters={registeredCharacters} /></section>
 }
 
 function materialForm({ settings, update, id }: FormProps) {
@@ -160,7 +160,7 @@ function materialForm({ settings, update, id }: FormProps) {
   </section>
 }
 
-function tilesetForm({ settings, update, materials, id }: FormProps) {
+function tilesetForm({ settings, update, materials, id, camera }: FormProps) {
   const tileset = settings.tileset
   const available = materials.filter((material) => material.tileSize === tileset.tileSize)
   const side = (key: 'upper' | 'lower', label: string) => {
@@ -169,7 +169,7 @@ function tilesetForm({ settings, update, materials, id }: FormProps) {
     const set = (next: TilesetMaterial): void => update('tileset', { ...tileset, [key]: next })
     return <div className="na-field"><span className="na-label">{label}</span>
       <select className="input" aria-label={label} value={value.source === 'asset' ? value.name : ''} onChange={(e) => set(e.target.value === '' ? { source: 'words', description: '' } : { source: 'asset', name: e.target.value })}>
-        <option value="">글로 적기</option>{value.source === 'asset' && !available.some((m) => m.name === value.name) && <option disabled value={value.name}>{value.name} · 다시 고르세요</option>}{available.map((m) => <option key={m.name} value={m.name}>완성한 재질 · {m.name}</option>)}
+        <option value="">글로 적기</option>{value.source === 'asset' && !available.some((m) => m.name === value.name) && <option disabled value={value.name}>{value.name} · 다시 고르세요</option>}{available.map((m) => <option key={m.name} value={m.name}>{m.displayName}</option>)}
       </select>
       {value.source === 'words' && <TilesetMaterialInput id={`${id}-${key}-words`} label={`${label} 설명`} side={key} description={value.description} onChange={(description) => set({ source: 'words', description })} />}
       {selected && <img className="mk-tileset-material" src={selected.image} alt={`${label} 첫 타일`} />}
@@ -179,9 +179,10 @@ function tilesetForm({ settings, update, materials, id }: FormProps) {
     <div className="na-field" role="radiogroup" aria-label="경계 타일 수"><span className="na-label">경계 타일 수</span>
       <div className="na-options">{([16, 47] as const).map((n) => <label key={n}><input type="radio" name={`${id}-layout`} checked={tileset.layout === n} onChange={() => update('tileset', { ...tileset, layout: n })} />{n}장 ({TILESET_LAYOUT_NOTES[n]})</label>)}</div>
     </div>
-    {side('upper', '위 재질')}
-    {side('lower', '아래 재질')}
+    {side('upper', TILESET_MATERIAL_LABELS.upper)}
+    {side('lower', TILESET_MATERIAL_LABELS.lower)}
   </div>
+  {camera === 'side' && tileset.layout === 47 && <p role="status" className="mk-message">{TILESET_SIDE_47_WARNING}</p>}
   <div className="mk-tileset-guide"><TilesetGuide settings={tileset} /></div>
   </section>
 }

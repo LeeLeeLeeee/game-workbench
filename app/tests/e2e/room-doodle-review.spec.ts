@@ -389,7 +389,7 @@ for (const tilesets of [[], ['ground_a', 'ground_b']]) {
     await expect(counts).toContainText('프롭이 걸친 구조 칸 2개')
     await expect(counts).toContainText('다른 재질 칸 1개')
     await expect(counts).not.toContainText('발판을 읽은 프롭 기준')
-    if (tilesets.length > 1) await expect(page.getByRole('button', { name: '바탕 재질 빼기', exact: true })).toBeDisabled()
+    if (tilesets.length > 1) await expect(page.getByRole('button', { name: '아래 재질 빼기', exact: true })).toBeDisabled()
     const before = await canvas.boundingBox()
     const differences = canvas.locator('[data-room-doodle-layer="differences"]')
     await expect(differences.locator('path[stroke="#ff6985"]')).toHaveAttribute('d', 'M2 2h1v1h-1zM3 2h1v1h-1z')
