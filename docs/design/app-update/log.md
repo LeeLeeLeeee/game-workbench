@@ -324,3 +324,5 @@
 - 19-2b 3차(5c1d8657) 리드 확인(사본 w19-2b-check3): 옛 애드온이면 맡기기 대신 이유와 「앱 것으로 바꾸기」, 바꾼 뒤 「에이전트에게 잇기 맡기기」, 탭 이동과 앱 재시작 뒤에도 안내 남음, 누르면 전투 잇기 요청 열림 → main 병합(타입 검사, architecture-cycles 3/3 통과).
 - 19-2f(agy 실행, codex-b 6051aa6b): claude-a 꼭 1(`--print-timeout 150s`가 실행을 2분 30초에서 끊음)·좋음 1. 리드 앱 확인: 설정에 agy와 모델 20개, 실제 agy 실행(스킬 값 하나 바꾸기) 약 55초에 성공, 임시 설정 폴더 정리. 150s는 리드 19-2e 확인 노트의 시험 조건이 옮겨진 것 → codex-b가 고침.
 - 19-3a 앞당김(리드): 결정 11(「19-2가 모두 들어간 뒤 시작」)을 고침. 남은 19-2f 수정은 에이전트 실행 코드만 건드려 19-3a 계약 커밋과 겹치지 않으므로, codex-a가 main 56459ce8에서 19-3a를 시작. 계약 커밋은 19-2f 병합 뒤 main에 넣고, codex-b는 그 main에서 19-3b 시작.
+- 19-2f 수정(5f5ab89f: `--print-timeout` 제거, `clip.py look --by claude` 안내) → main 병합(타입 검사, architecture-cycles·agy 정책 시험 23/23). 19-2 다섯 묶음(a–d, f) 모두 main. 19-2g는 확인 B 실패로 뺌.
+- 19-3a S1 계약 커밋(codex-a 70816d44: `shared/weapon.ts`, 계약 타입, IPC `saveHand`·`equipment`·`saveEquipment`·`weaponItems`) 리드 확인 → main 병합(타입 검사, architecture-cycles 3/3). codex-b 19-3b 시작.
