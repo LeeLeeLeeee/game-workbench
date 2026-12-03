@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentTargetKey, type AgentId, type AgentRunView, type AgentStepProgress, type AgentTarget } from '../../src/shared/agents'
 import { createAgentRunner, type AgentRunner, type RunSpec } from '../../src/main/agents/runner'
 
@@ -19,6 +19,7 @@ let updates: AgentRunView[] = []
 const claudeOk = [
   { out: { type: 'system', subtype: 'init', model: 'claude-test', tools: [] } },
   { out: { type: 'system', subtype: 'thinking_tokens', estimated_tokens: 50 } },
+  { out: { type: 'system', subtype: 'thinking_tokens', estimated_tokens: 60 } },
   { out: { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'tools/agent/run python3 tools/make/status.py prepare /games/a/art/make/goblin' } }] } } },
   { out: { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: '{"next": "01-design"}' }] } } },
   { out: { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't2', name: 'Read', input: { file_path: '/games/a/art/make/goblin/requests/01-design.md' } }] } } },
@@ -111,7 +112,40 @@ describe('agent runner', () => {
     ])
     expect(updates[0].state).toBe('running')
     expect(updates.at(-1)?.state).toBe('succeeded')
-    expect(updates.map((u) => u.activity)).toEqual(expect.arrayContaining(['단계 확인', '자료 읽는 중', '생각하는 중']))
+    expect(updates.filter((u) => u.state === 'running').map((u) => u.activity)).toEqual([
+      'Claude Code를 시작합니다.', '시작했습니다 · claude-test', '생각하는 중', '단계 확인', '자료 읽는 중',
+      '생각하는 중', '에이전트: 디자인 후보 두 장을 만들었습니다. 앱에서 고르세요.', '끝: 확인 지점에서 멈췄습니다.'
+    ])
+  })
+
+  it('tracks all stdout movement and throttles updates while the activity stays the same', async () => {
+    const key = agentTargetKey(MAKE)
+    const repeat = join(root, 'repeat')
+    const raw = join(root, 'raw')
+    const finish = join(root, 'finish')
+    const thinking = claudeOk[1]
+    let now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      start([thinking, { wait: repeat }, thinking, { wait: raw }, { out: 'raw output' }, { wait: finish }, claudeOk[3]])
+      const began = new Date(now).toISOString()
+      await vi.waitFor(() => expect(updates.at(-1)).toMatchObject({ activity: '생각하는 중', movedAt: began, activityAt: began }))
+      const n = updates.length
+      now += 15_000
+      writeFileSync(repeat, '')
+      await vi.waitFor(() => expect(runner.get(key)).toMatchObject({ movedAt: new Date(now).toISOString(), activityAt: began }))
+      expect(updates.length).toBe(n)
+      now += 15_000
+      writeFileSync(raw, '')
+      await vi.waitFor(() => expect(updates.at(-1)).toMatchObject({ activity: '생각하는 중', movedAt: new Date(now).toISOString(), activityAt: began }))
+      expect(updates.length).toBe(n + 1)
+      now += 1000
+      writeFileSync(finish, '')
+      await ended()
+      expect(updates.at(-2)).toMatchObject({ activity: '단계 확인', activityAt: new Date(now).toISOString() })
+    } finally {
+      clock.mockRestore()
+    }
   })
 
   it('reads Codex JSON events, unwrapping the shell command', async () => {

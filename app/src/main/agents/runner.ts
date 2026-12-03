@@ -66,6 +66,7 @@ const ACTIVITY_MAX = 1024 * 1024
 const ACTIVITY_RESERVE = 8 * 1024
 const TEXT_MAX = 300
 const MEMORY_LINES = 500
+const MOVEMENT_UPDATE_MS = 30_000
 /** Older run folders of the same target are removed when a new run starts. */
 const KEEP_RUNS = 20
 /** Finished runs kept in memory (with their activity lines); older ones are read back from disk. */
@@ -91,6 +92,7 @@ interface RunRecord extends AgentRunView {
 
 interface Live {
   record: RunRecord
+  lastEmittedAt: number
   child: ChildProcess
   folder: string
   lines: AgentActivityLine[]
@@ -125,6 +127,8 @@ const clip = (text: string): string => (text.length > TEXT_MAX ? `${text.slice(0
 const view = (r: RunRecord): AgentRunView => ({
   id: r.id, key: r.key, target: r.target, agent: r.agent, state: r.state, stopping: r.stopping, startedAt: r.startedAt,
   endedAt: r.endedAt, exitCode: r.exitCode, activity: r.activity, reason: r.reason, denied: [...r.denied],
+  ...(r.movedAt !== undefined ? { movedAt: r.movedAt } : {}),
+  ...(r.activityAt !== undefined ? { activityAt: r.activityAt } : {}),
   ...(r.blockedReason !== undefined ? { blockedReason: r.blockedReason } : {}),
   ...(r.blockedAt !== undefined ? { blockedAt: r.blockedAt } : {}),
   ...(r.blockedStep !== undefined ? { blockedStep: r.blockedStep } : {}),
@@ -152,6 +156,8 @@ function readRecord(folder: string, key?: string): RunRecord | null {
   if (!AGENT_IDS.includes(v.agent as AgentId) || !STATES.includes(v.state as AgentRunState) || typeof v.stopping !== 'boolean') return null
   if (!str(v.startedAt) || !strOrNull(v.endedAt) || !(v.exitCode === null || typeof v.exitCode === 'number') || !str(v.activity) || !strOrNull(v.reason)) return null
   if (!Array.isArray(v.denied) || !v.denied.every(str)) return null
+  if (v.movedAt !== undefined && !str(v.movedAt)) return null
+  if (v.activityAt !== undefined && !str(v.activityAt)) return null
   if (v.blockedReason !== undefined && !str(v.blockedReason)) return null
   if (v.blockedAt !== undefined && !str(v.blockedAt)) return null
   if (v.blockedStep !== undefined && !str(v.blockedStep)) return null
@@ -304,7 +310,10 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
   }
 
   const save = (l: Live): void => writeJsonAtomic(join(l.folder, 'run.json'), l.record)
-  const emit = (l: Live): void => onUpdate(view(l.record))
+  const emit = (l: Live, at = Date.now()): void => {
+    l.lastEmittedAt = at
+    onUpdate(view(l.record))
+  }
 
   const writeOutput = (l: Live, line: string, cut: boolean): void => {
     if (l.outputFull) return
@@ -432,7 +441,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
       if (record === null) continue
       if (record.state !== 'running') return record
       if (!orphanAlive(record)) return close(record, 'failed', LOST)
-      const orphan = { ...record, stopping: false, activity: ORPHAN }
+      const orphan = { ...record, stopping: false, activity: ORPHAN, movedAt: undefined, activityAt: undefined }
       orphans.set(key, orphan)
       return orphan
     }
@@ -492,7 +501,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
       const l: Live = {
         record: {
           version: 1, id, key, target: spec.target, agent: spec.agent, state: 'running', stopping: false, startedAt,
-          endedAt: null, exitCode: null, activity: '시작하는 중', reason: null, denied: [],
+          endedAt: null, exitCode: null, activity: '시작하는 중', activityAt: startedAt, movedAt: startedAt, reason: null, denied: [],
           executable: spec.executable, args: spec.args, cwd: spec.cwd, pid: child.pid ?? null,
           pidStart: child.pid === undefined ? null : processStart(child.pid),
           ...(initialProgress?.stage !== undefined ? { stage: initialProgress.stage } : {}),
@@ -500,16 +509,19 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
           ...(typicalMinutes !== undefined ? { typicalMinutes } : {}),
           ...(spec.decision !== undefined ? { decision: spec.decision } : {})
         },
-        child, folder, lines: [], outputBytes: 0, outputFull: false, activityBytes: 0, activityFull: false, stopReason: null, spawnError: null,
+        lastEmittedAt: 0, child, folder, lines: [], outputBytes: 0, outputFull: false, activityBytes: 0, activityFull: false, stopReason: null, spawnError: null,
         end: undefined, cleanup: spec.cleanup, progress: spec.progress, initialProgress, lastError: null, lastStderr: null, exit: null, killTimer: null, exited, resolveExited
       }
       live.set(key, l)
       const read = providerOf(spec.agent).createActivityParser()
       lines(child.stdout!, (line, cut) => {
+        const now = Date.now()
+        const at = new Date(now).toISOString()
+        l.record.movedAt = at
         writeOutput(l, line, cut)
-        if (cut) return
-        const events = read(line)
-        if (events.length === 0) return
+        const events = cut ? [] : read(line)
+        const previousActivity = l.record.activity
+        const previousLog = l.lines.at(-1)
         const previousWarning = l.record.warning
         const previousDenials = l.record.denied.length
         const result = events.some((e) => e.blockCandidate || e.denied) ? l.progress?.()?.result : undefined
@@ -537,8 +549,12 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
             terminate(l)
           }
         }
-        if (l.record.warning !== previousWarning || l.record.denied.length !== previousDenials) save(l)
-        if (l.record.state === 'running') emit(l)
+        const noticeChanged = l.record.warning !== previousWarning || l.record.denied.length !== previousDenials
+        if (noticeChanged) save(l)
+        const activityChanged = l.record.activity !== previousActivity
+        if (activityChanged) l.record.activityAt = at
+        const visibleChange = noticeChanged || activityChanged || l.lines.at(-1) !== previousLog
+        if (l.record.state === 'running' && (visibleChange || now - l.lastEmittedAt >= MOVEMENT_UPDATE_MS)) emit(l, now)
       })
       lines(child.stderr!, (line, cut) => {
         writeOutput(l, `[stderr] ${line}`, cut)

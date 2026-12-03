@@ -176,6 +176,7 @@ export interface MakerView {
   /** Picture to keep on stage while the agent works, with its source and the reason sent for a direct redo. */
   workingStage?: {
     step: StepId
+    progress?: string
     picture: { file: string; caption: string } | null
     redo: { label: string; reason: string | null } | null
   } | null
