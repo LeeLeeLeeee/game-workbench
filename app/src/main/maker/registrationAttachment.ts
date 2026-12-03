@@ -15,7 +15,7 @@ import { registeredAsset, registeredAssets } from '../assets/scan'
 import { sha256 } from '../infra/jsonStore'
 import { stickFigurePng } from './stickFigurePng'
 import { createMakeStore } from './store'
-import { attachDirections, directionAttachmentProblem } from './usecases'
+import { attachDirections, directionAttachmentProblem, getGameMake } from './usecases'
 import { itemGrip, weaponPoseReferenceFiles } from './weaponPoses'
 import { readWeaponScale } from './weaponScale'
 
@@ -114,6 +114,7 @@ export function registeredAttachment(game: string, char: string, now: string, bu
   const registered = registeredAsset(game, char)
   if (registered?.kind !== 'character' && registered?.kind !== 'item') return null
   try {
+    if (registered.kind === 'character' && getGameMake(createMakeStore(game)).view === 'side') return null
     const maker = pathOf(char)
     const dir = relative(game, registered.dir)
     const parsed = parseSpec(registrationJson(game, maker + '/spec.json'))

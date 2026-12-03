@@ -91,13 +91,17 @@ it('refuses to attach while working, waiting for a decision, or when the new sta
 
 it('checks the saved camera and uses the registered quarter-view basis', () => {
   const side = fixture('side')
-  expect(registeredAttachment(side.game, side.char, now, false)).toEqual({
-    kind: 'directions', reason: '옆모습 게임은 방향 세트를 쓰지 않습니다.'
-  })
+  expect(registeredAttachment(side.game, side.char, now, false)).toBeNull()
+  expect(registeredAttachment(side.game, side.char, now, true)).toBeNull()
   expect(saveGameMake(side.store, 'quarter', 32)).toEqual({ ok: true })
   expect(side.problem()).toBe('제작할 때와 게임 시점이 달라 방향 세트를 붙일 수 없습니다.')
   expect(side.attach()).toMatchObject({ ok: false })
   const quarter = fixture('quarter')
+  expect(saveGameMake(quarter.store, 'top-down', 32)).toEqual({ ok: true })
+  expect(registeredAttachment(quarter.game, quarter.char, now, false)).toEqual({
+    kind: 'directions', reason: '제작할 때와 게임 시점이 달라 방향 세트를 붙일 수 없습니다.'
+  })
+  expect(saveGameMake(quarter.store, 'quarter', 32)).toEqual({ ok: true })
   expect(quarter.attach()).toEqual({ ok: true })
   expect(readdirSync(join(quarter.maker, '07-directions'))).toEqual(['ref-ne.png'])
   expect(quarter.store.readManifest(quarter.char)).toMatchObject({ view: 'quarter', tileSize: 32 })
