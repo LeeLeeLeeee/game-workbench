@@ -16,7 +16,9 @@
 |---|---|---|---|
 | 부위 없는 캐릭터 `04-touch` | `04-touch/base.png` → `기준그림.png`<br>`04-touch/base.aseprite` → `04-touch/base.aseprite` | 확정 기준 그림, 편집본 | 단계 안의 중복 `base.png`, `checks.json`, `defects.md`, `hints.json`, `patches.json`, `outline-patches.json`, `references.json`, `touch.json` |
 | 부위 있는 캐릭터 `06-parts` | `06-parts/recompose.png` → `기준그림.png`<br>`06-parts/rig.json`, `06-parts/parts/<부위>.json`, `06-parts/layers/<부위>.png`, `06-parts/<이름>.aseprite` → 각각 같은 경로 | 확정 기준 그림, 리그, 현재 슬롯의 부위와 레이어, 편집본 | 단계 안의 중복 `recompose.png`, `draw/`, `look/`, `edits.json`, `look.json`, `look-accepted.json`, 검토 그림 |
+| 방향 세트를 붙인 캐릭터 `07-directions` | `07-directions/<방향>.png` → `기준그림-<방향>.png`<br>`07-directions/<방향>.aseprite` → 같은 경로<br>기준 방향 그림과 편집본, 부위 자료는 위 캐릭터 줄의 경로를 따른다. | 직접 그린 방향의 기준 그림과 편집본 | `ref-*.png`, 검사 기록, 검토 그림, 지난 시도 |
 | 아이템 `05-item` | 루트 `<이름>.png`, `item.json`, `<이름>.aseprite` → 게임 루트의 같은 파일명 | 완성 그림, 아이템 정보, 편집본 | 단계 검사 기록 |
+| 무기 자세를 붙인 아이템 `06-poses` | 루트 `<이름>.png`, `<이름>.aseprite` → 게임 루트의 같은 파일명<br>`06-poses/item.json`, `06-poses/<이름>.poses.png`, `06-poses/<이름>-poses.aseprite` → 게임 루트의 같은 파일명 | 확정 아이콘과 편집본, 잡는 점과 자세 정보, 네 자세 시트와 편집본 | 자세 참고 그림, 검사 기록, 지난 시도 |
 | 소품 `05-prop` | 루트 `<이름>.png`, `prop.json`, `<이름>.aseprite` → 게임 루트의 같은 파일명 | 완성 그림, 기준점·충돌 정보, 편집본 | 단계 검사 기록 |
 | 재질 `05-material` | 루트 `tiles.png`, `material.json` → 게임 루트의 같은 파일명 | 완성 타일, 재질 정보 | `05-material/review/`의 검토 그림, 단계 안의 중복 타일, 검사 기록, 지난 시도 |
 | 타일셋 `05-tileset` | 루트 `tiles.png`, `lower.png`, `tileset.json`, `tiles.aseprite`와 변형 타일이 있을 때 `variants.png` → 게임 루트의 같은 파일명 | 완성 타일과 하단 그림, 타일셋 정보, 편집본 | `05-tileset/tiles.png`, `05-tileset/lower.png`, `harmonize.json`, `_stale-0054/` |

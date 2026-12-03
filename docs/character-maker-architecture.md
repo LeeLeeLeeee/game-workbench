@@ -614,7 +614,7 @@ export function bodySliders(sk: Skeleton): BodySlider[]
 ### 4-2. 형식
 
 ```ts
-export type StepId = '01-design' | '02-pixel' | '03-clean' | '04-touch' | '05-joints' | '06-parts' | '05-item' | '05-prop' | '05-material' | '05-tileset' | '05-wall' | '05-map'
+export type StepId = '01-design' | '02-pixel' | '03-clean' | '04-touch' | '05-joints' | '06-parts' | '07-directions' | '05-item' | '06-poses' | '05-prop' | '05-material' | '05-tileset' | '05-wall' | '05-map'
 export type StepState = 'pending' | 'running' | 'needs_review' | 'done' | 'failed'
 type Point = [number, number]
 
