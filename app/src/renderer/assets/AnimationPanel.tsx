@@ -2,7 +2,7 @@ import { withHumanCheckReason, type HumanCheckChoices } from '../../shared/human
 import { HumanCheck, HumanCheckRedoNote } from './maker/HumanCheck'
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { autoRunNotice, type AgentId, type AutoRun } from '../../shared/agents'
-import { ANIMATION_PRESETS, BODY_MOVEMENT, DIRECTION_LABELS, MOVEMENT_LABELS, fixedDirectionReference, fittingStyle, motionDurations, type AnimationMarkupRef, type AnimationRequest, type AnimationRetryOptions, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
+import { ANIMATION_PRESETS, BODY_MOVEMENT, DIRECTION_LABELS, MOVEMENT_LABELS, fixedDirectionReference, fittingStyle, isDirectionId, motionDurations, type AnimationMarkupRef, type AnimationRequest, type AnimationRetryOptions, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
 import type { PoseEditorDraft } from '../../shared/animationPose'
 import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterView, SpriteSheet } from '../../shared/types'
@@ -72,6 +72,7 @@ export interface AnimationRequestState {
   /** The request as it will be sent: the 기준 is the draft picked in the form, or else the stage's motion and frame. */
   request: AnimationRequest
   directions?: DirectionId[]
+  directionNote: string
   directionTiming?: number[]
   fixedReference: boolean
   canUseRig: boolean
@@ -149,6 +150,10 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
   const directions = layout?.drawn.filter(dir => (base ? dir !== layout.base : dir === layout.base) &&
     (dir === layout.base || !!fixedDirectionReference(character.motions, layout, dir)) && !character.motions.some(m => m.of === name && m.dir === dir))
   const direction = directions?.find(dir => dir === fields.direction) ?? directions?.[0]
+  const remainingDirections = layout?.drawn.filter(dir => dir !== direction && !(base && dir === layout.base) &&
+    !character.motions.some(m => m.of === name && m.dir === dir)) ?? []
+  const directionNote = direction ? `이 요청은 ${DIRECTION_LABELS[direction]} 방향만 만듭니다.` +
+    (remainingDirections.length ? ` 게임에 넣은 뒤 목록에서 ${remainingDirections.map(dir => DIRECTION_LABELS[dir]).join(', ')} 방향을 요청하세요.` : '') : ''
   const reference = direction && layout ? fixedDirectionReference(character.motions, layout, direction) : undefined
   const directionTiming = base && direction ? motionDurations(base) : undefined
   const drafts = reference ? [] : jobs.filter((j) => j.sheet !== null && j.state === 'review' && !j.stale)
@@ -200,15 +205,20 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
     })()
   }
   return { gameId, asset: character.name, weaponPart: character.weaponPart, swapWeapon: character.swapWeapon, poseDraft, setPoseDraft, poseProblem, path, setPath, pathTimes, pathProblem, request, patch, preset, custom, styleId, setStyleId, picked, movement, drafts, draftSource, source, busy, error, canCreate, create,
-    directions, directionTiming, fixedReference: !!reference, canUseRig: !reference,
+    directions, directionNote, directionTiming, fixedReference: !!reference, canUseRig: !reference,
     openDirection: (motion, direction) => {
       const matching = ANIMATION_PRESETS.find(p => p.id === motion)
       const chosen = matching ?? first
-      setFields({ ...blank(), motion, direction, purpose: matching?.purpose ?? '' })
+      const published = jobs.find(job => job.state === 'published' && job.spec.motion === motion)?.spec
+      const style = published?.style
+      const savedStyle = matching?.styles.find(option => option.title === style?.title &&
+        option.flow.join('\n') === style.flow.join('\n'))
+      setFields({ ...blank(), motion, direction, purpose: published?.purpose ?? matching?.purpose ?? '',
+        styleHint: style === null ? published?.styleHint : undefined })
       setNamed(true)
       setPreset(chosen)
       setCustom(!matching)
-      setStyleId(matching ? fittingStyle(matching, movement)?.id ?? 'agent' : 'agent')
+      setStyleId(style === null ? 'agent' : savedStyle?.id ?? null)
       setSavedPose(null)
       setPath(null)
       setDraft(null)
@@ -261,6 +271,7 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
   const bitmap = useSheetBitmap(source?.sheet.image ?? null)
   const canEditPose = form.canUseRig && source && !form.poseProblem && Number.isInteger(request.frameCount) && request.frameCount >= 2 && request.frameCount <= 16
   const lockedCuts = Object.keys(form.poseDraft?.poses ?? {}).length
+  const canChooseStyle = !custom || !!form.directionTiming
   const sourceName = draftSource ? `아직 안 넣은 ${draftSource.spec.motion}` : request.sourceMotion
   // Esc anywhere in the form closes it, as it closed the window it replaced; what was typed goes with it.
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>): void => {
@@ -299,15 +310,15 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
       </div>
     </div>
     <div className="as-field">
-      <div className="as-field-head"><span>동작 방식</span><span className="caption">{!custom && (picked ? picked.title : styleId === 'agent' ? '에이전트에게 맡김' : '고르지 않음')}</span></div>
-      <div className="as-style-choices" role={custom ? undefined : 'radiogroup'} aria-label={custom ? undefined : '동작 방식'}>
-        {custom ? <span className="caption">에이전트에게 맡기기</span> : <>
-          {preset.styles.map((st) => <button key={st.id} type="button" role="radio" aria-checked={styleId === st.id} className="animation-style"
+      <div className="as-field-head"><span>동작 방식</span><span className="caption">{canChooseStyle && (picked ? picked.title : styleId === 'agent' ? '에이전트에게 맡김' : '고르지 않음')}</span></div>
+      <div className="as-style-choices" role={canChooseStyle ? 'radiogroup' : undefined} aria-label={canChooseStyle ? '동작 방식' : undefined}>
+        {canChooseStyle ? <>
+          {!custom && preset.styles.map((st) => <button key={st.id} type="button" role="radio" aria-checked={styleId === st.id} className="animation-style"
             title={`${MOVEMENT_LABELS[st.movement]} · ${st.flow.join(' → ')}`} onClick={() => form.setStyleId(st.id)}>
             {st.title}{st.movement === movement && <span className="animation-style-fit">맞음</span>}
           </button>)}
           <button type="button" role="radio" aria-checked={styleId === 'agent'} className="animation-style" onClick={() => form.setStyleId('agent')}>에이전트에게 맡기기</button>
-        </>}
+        </> : <span className="caption">에이전트에게 맡기기</span>}
       </div>
       <div className="as-style-detail">
         {picked ? <p className="caption">{MOVEMENT_LABELS[picked.movement]}{picked.movement === movement ? ' · 이 캐릭터에 맞음' : ''} · {picked.flow.join(' → ')}</p>
@@ -351,12 +362,14 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
       draft={form.poseDraft} onDraft={form.setPoseDraft} onClose={() => setEditingPose(false)} />}
     {form.pathTimes.length >= 2 && <AnimationPathPicker gameId={form.gameId} asset={form.asset} weaponPart={form.weaponPart} durations={form.pathTimes} value={form.path} onChange={form.setPath} />}
     {form.path && <p role="status" className="caption as-path-warning">{form.pathProblem ? '컷 수나 시간이 바뀌었습니다. 경로를 다시 맞춰 주세요.' : ''}</p>}
-    <label className="as-field">바라보는 방향{form.directions
+    <div className="as-field"><label className="as-field">바라보는 방향{form.directions
       ? <select className="input" value={form.directions.length ? request.direction : ''} disabled={!form.directions.length} onChange={(e) => patch({ direction: e.target.value })}>
         {!form.directions.length && <option value="">요청할 방향 없음</option>}
         {form.directions.map(direction => <option key={direction} value={direction}>{DIRECTION_LABELS[direction]}</option>)}
       </select>
       : <input className="input" value={request.direction} onChange={(e) => patch({ direction: e.target.value })} />}</label>
+      {form.directions && <p className="caption as-direction-note">{form.directionNote}</p>}
+    </div>
     <label className="as-field">추가로 바라는 점 (선택)<textarea className="input" rows={2} value={request.brief} placeholder="예: 공격 끝에 숨을 고르듯 어깨가 들썩이게" onChange={(e) => patch({ brief: e.target.value })} /></label>
   </section>
 }
@@ -611,7 +624,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     : edited ? { word: '손으로 고친 뒤 아직 검사하지 않음' }
     : draft ? { word: '초안', rest: [`남은 문제 ${job.facts.open.length}개`, next].filter(Boolean).join(' · ') }
     : job.state === 'review' ? { word: decision.status.word, rest: next } : conflict || poseConflict ? { word: '멈춤' } : decision.status
-  const meta = `새 동작 · ${job.spec.frameCount}프레임 · ${job.spec.frameWidth}×${job.spec.frameHeight} · ${job.spec.loop ? '반복' : '마지막 자세 유지'}${job.attempt > 1 ? ` · ${job.attempt}번째 요청` : ''}`
+  const direction = isDirectionId(job.spec.direction) ? `${DIRECTION_LABELS[job.spec.direction]} · ` : ''
+  const meta = `새 동작 · ${direction}${job.spec.frameCount}프레임 · ${job.spec.frameWidth}×${job.spec.frameHeight} · ${job.spec.loop ? '반복' : '마지막 자세 유지'}${job.attempt > 1 ? ` · ${job.attempt}번째 요청` : ''}`
   const openable = job.state !== 'published' && !job.stale
   const problem = error || decision.error
   const shownNotice = typeof notice === 'string' ? notice : autoRunNotice(notice ?? decision.autoRun, run?.state === 'running')

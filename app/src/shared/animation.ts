@@ -105,7 +105,7 @@ export function characterMotionSummary(motions: readonly MotionView[]): string {
     if (directionPicture(motion)) directions++
     else if (!isBasePicture(motion.name)) count++
   }
-  return (count > 0 ? `동작 ${count}개` : '기준 그림') + (directions > 0 ? ` · 방향 ${directions}개` : '')
+  return (count > 0 ? `동작 ${count}개` : '기준 그림') + (directions > 0 ? ` · 방향 그림 ${directions}개` : '')
 }
 
 export function missingMotionDirectionsNotice(

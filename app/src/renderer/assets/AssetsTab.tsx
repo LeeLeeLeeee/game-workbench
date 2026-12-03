@@ -595,7 +595,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       if (!directionLayout || entry.of || entry.sheet.frameCount < 2) return row
       const present = directionLayout.drawn.filter(dir => dir === directionLayout.base || variants.get(entry.name)?.some(m => m.dir === dir))
       const absent = directionLayout.drawn.filter(dir => !present.includes(dir))
-      const summary = `방향 ${present.length}/${directionLayout.drawn.length}: ${present.map(dir => DIRECTION_LABELS[dir]).join(', ')}`
+      const summary = `만든 방향 ${present.length}/${directionLayout.drawn.length}: ${present.map(dir => DIRECTION_LABELS[dir]).join(', ')}`
       return <div key={entry.name}>
         {row}
         <p className="caption as-list-keys">{summary + (absent.length ? ` · ${absent.map(dir => DIRECTION_LABELS[dir]).join(', ')} 없음` : '')}</p>

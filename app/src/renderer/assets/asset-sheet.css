@@ -95,6 +95,7 @@
 .as-combat-validation { min-height: 1lh; margin: 0; }
 .as-field-head { display: flex; justify-content: space-between; gap: 8px; color: var(--fog); font-size: 12px; }
 .as-field .input, .as-field-row .input { color: var(--white); font-size: 13px; }
+.as-direction-note { margin: 0; line-height: 1.5; height: 4lh; overflow: auto; }
 .as-source { display: flex; align-items: center; gap: 12px; color: var(--white); font-size: 13px; }
 .as-source canvas { flex: none; border-radius: 6px; background: var(--midnight); image-rendering: pixelated; }
 .as-source p { margin: 2px 0 0; }
