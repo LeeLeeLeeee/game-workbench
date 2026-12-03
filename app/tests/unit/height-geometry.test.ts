@@ -36,6 +36,11 @@ describe('shared height fixtures', () => {
     expect(heightGrid({ ...map, ...flat, heights: ['00', '00'], stairs: [] }).unreachable([[0, 0]])).toEqual([[1, 1]])
   })
 
+  it('keeps floors separated by blocked edges in a four-direction top-down room', () => {
+    const flat = { size: [2, 2] as Point, pass: ['.#', '#.'] }
+    expect(unreachableWalkCells(flat, [[0, 0]], undefined, false)).toEqual([[1, 1]])
+  })
+
   it('hatches unreachable floor and raised tops under opaque props and actors', () => {
     const room: RoomPlacement = { ...map, shadowPalette: [],
       props: [{ name: 'table', x: 8, y: 5, pass: 'block', order: 0 }],

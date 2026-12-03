@@ -7,6 +7,7 @@ import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
 import { duplicateExitCells, isMapFix, isMapSettings, isRoomSize, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapOutput, type MapPicture, type MapProp, type MapSettings } from '../../shared/maker/map'
+import { cleanRoomDoodleApplied, roomDoodleSourceID } from '../../shared/maker/roomDoodleImport'
 import type { RoomResizeReceipt } from '../../shared/maker/roomResize'
 import type { Point } from '../../shared/maker/projection'
 import { MAX_RESOLUTION } from '../../shared/display'
@@ -32,7 +33,7 @@ import { mapMaterialBlockers } from './mapAssetSources'
 import { readMapCompatibility } from './mapCompatibility'
 import { installedRoomMaterialChanges, roomMaterialsChangedMessage, roomPropNames, usedRoomMaterialRevisions, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { checkedMakeDisplayName, makeDisplayName } from './management'
-import { readRoomDoodleImport } from './roomDoodleImport'
+import { checkRoomDoodleApplication, readRoomDoodleImport } from './roomDoodleImport'
 import { roomResources } from './roomResources'
 import { createMakeStore } from './store'
 import { getGameMake, getMake } from './usecases'
@@ -84,7 +85,7 @@ function roomFiles(game: string, name: string) {
     ]))
   }
   const resizeHistory = () => resolveInside(game, roomResizeHistoryPath(name))
-  return { maker, registered, inGame, inMaker, placement, revision, sourcePicture, installedPicture, resizeHistory }
+  return { name, maker, registered, inGame, inMaker, placement, revision, sourcePicture, installedPicture, resizeHistory }
 }
 type RoomFiles = ReturnType<typeof roomFiles>
 type ReadLegacyPaint = (maker: string) => unknown
@@ -337,6 +338,11 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     ? { ...map, props: map.props.map(({ pass, ...prop }) => pass === 'walk' ? prop : { ...prop, pass }) }
     : map
   let placement: RoomPlacement = writeMapOutput(layoutForPassage, roomFootprints(resources.props), resources.inferred)
+  if (placement.doodleApplied !== undefined) {
+    const applied = cleanRoomDoodleApplied(placement, placement.doodleApplied)
+    if (work !== undefined && applied) placement.doodleApplied = applied
+    else delete placement.doodleApplied
+  }
   if (placement.view === 'quarter') {
     const requested = createMakeStore(game).readSpec(name)?.criteria.palette.colors
     if (requested?.length) placement.shadowPalette = requested
@@ -565,6 +571,12 @@ function checkPlacement(value: unknown, settings: MapSettings, options?: { allow
   }
   checkResizeChanges(value.resizeChanges)
   readUnusedTilesets(value, output.tilesets)
+  const placement: RoomPlacement = output
+  if (value.doodleApplied !== undefined) {
+    const applied = cleanRoomDoodleApplied(placement, value.doodleApplied)
+    if (!applied) throw new Error('낙서에서 가져온 칸의 기록을 읽을 수 없습니다.')
+    placement.doodleApplied = applied
+  }
   return output.version === 3 && !output.stairs.length && output.heights.every((row) => /^0+$/u.test(row)) ? withoutMapHeight(output) : output
 }
 
@@ -705,6 +717,26 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     return mine
   }))
 
+  const oldDoodle = base.doodleApplied
+  const savedDoodle = current.doodleApplied
+  const draftDoodle = placement.doodleApplied
+  const oldDoodleID = roomDoodleSourceID(oldDoodle)
+  const savedDoodleID = roomDoodleSourceID(savedDoodle)
+  const draftDoodleID = roomDoodleSourceID(draftDoodle)
+  if (savedDoodleID !== draftDoodleID && savedDoodleID !== oldDoodleID && draftDoodleID !== oldDoodleID) {
+    throw new Error('저장한 방과 초안이 다른 낙서 판을 사용합니다. 방을 다시 열어 확인하세요.')
+  }
+  const doodle = savedDoodleID === oldDoodleID ? draftDoodle : savedDoodle
+  const doodleID = roomDoodleSourceID(doodle)
+  const doodlePass = cellMap(savedDoodleID === doodleID ? savedDoodle?.pass ?? [] : [])
+  const doodleExits = new Map(savedDoodleID === doodleID ? savedDoodle?.exits.map((exit) => [exit.id, exit]) : [])
+  const savedDoodlePass = cellMap(savedDoodle?.pass ?? [])
+  const savedDoodleExits = new Set(savedDoodle?.exits.map(({ id }) => id))
+  const oldDoodlePass = cellMap(oldDoodle?.pass ?? [])
+  const draftDoodlePass = cellMap(draftDoodle?.pass ?? [])
+  const oldDoodleExits = new Map(oldDoodle?.exits.map(({ id }) => [id, oldDoodleID]))
+  const draftDoodleExits = new Map(draftDoodle?.exits.map((exit) => [exit.id, exit]))
+
   const oldPass = cellMap(base.passEdits)
   const draftPass = cellMap(placement.passEdits)
   const passEdits = cellMap(current.passEdits)
@@ -712,9 +744,15 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     const before = oldPass.get(key)?.pass ?? null
     const saved = passEdits.get(key)?.pass ?? null
     const mine = draftPass.get(key)?.pass ?? null
-    if (before === mine || !apply({ kind: 'pass', id: `pass:${key}`, x, y, saved, mine }, before !== saved)) continue
+    const beforeSource = oldDoodlePass.has(key) ? oldDoodleID : undefined
+    const savedSource = savedDoodlePass.has(key) ? savedDoodleID : undefined
+    const mineSource = draftDoodlePass.has(key) ? draftDoodleID : undefined
+    if ((before === mine && beforeSource === mineSource) || (saved === mine && savedSource === mineSource) ||
+        !apply({ kind: 'pass', id: `pass:${key}`, x, y, saved, mine }, before !== saved || beforeSource !== savedSource)) continue
     if (mine === null) passEdits.delete(key)
     else passEdits.set(key, { x, y, pass: mine })
+    if (mineSource && mineSource === doodleID) doodlePass.set(key, { x, y })
+    else doodlePass.delete(key)
   }
 
   const props = [...current.props]
@@ -845,10 +883,14 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     const before = oldExits.get(id)
     const mine = draftExits.get(id)
     const saved = exits.get(id)
-    if (recovered.has(`exit:${id}`) || equal(before, mine) || equal(saved, mine)) continue
+    const beforeSource = oldDoodleExits.get(id)
+    const savedSource = savedDoodleExits.has(id) ? savedDoodleID : undefined
+    const mineSource = draftDoodleExits.has(id) ? draftDoodleID : undefined
+    if (recovered.has(`exit:${id}`) || (equal(before, mine) && beforeSource === mineSource) ||
+        (equal(saved, mine) && savedSource === mineSource)) continue
     const wall = mine && current.walls[mine.cell[1]][mine.cell[0]]
     const changedWall = mine && wall && wall !== base.walls[mine.cell[1]][mine.cell[0]] ? `벽 ${wall}` : null
-    if (changedWall || !equal(before, saved)) {
+    if (changedWall || !equal(before, saved) || beforeSource !== savedSource) {
       exitConflicts.set(id, { kind: 'placement', id: `exit:${id}`, name: id,
         saved: [saved && describeExit(saved, mine), changedWall].filter(Boolean).join(' · ') || '빠짐',
         mine: mine ? describeExit(mine, saved) : '빠짐' })
@@ -882,6 +924,9 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     if (blocker) exits.delete(blocker)
     if (mine) exits.set(id, mine)
     else exits.delete(id)
+    const source = draftDoodleExits.get(id)
+    if (source && draftDoodleID === doodleID) doodleExits.set(id, source)
+    else doodleExits.delete(id)
   }
 
   const wallPieces = current.wallPieces.map((row) => row.slice())
@@ -940,6 +985,8 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     walls, wallPieces, wallSets: [...wallSets.values()],
     ...(current.terrainEdits || paint.size > 0 ? { terrainEdits: [...paint.values()] } : {})
   }
+  if (doodle) next.doodleApplied = { ...doodle, pass: [...doodlePass.values()], exits: [...doodleExits.values()] }
+  else delete next.doodleApplied
   if (pictures.size) next.pictures = [...pictures.values()]
   else delete next.pictures
   if (brightness !== level(current)) {
@@ -998,7 +1045,12 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     const selected = selectedResources
       ? checkPlacement(writeMapOutput(placement, roomFootprints(selectedResources.props)), selectedSettings) : current
     if (selectedResources) {
-      const problem = roomHeightProblem(selected, roomFootprints(selectedResources.props), selectedResources.wallSets,
+      const footprints = roomFootprints(selectedResources.props)
+      const resized = !equal(current.size, selected.size) || !equal(current.resizeChanges, selected.resizeChanges)
+      if (checkRoomDoodleApplication(game, createMakeStore(game), files.name, files.maker, current, selected, () => footprints, resized)) {
+        selected.passCheck = 'needed'
+      }
+      const problem = roomHeightProblem(selected, footprints, selectedResources.wallSets,
         !isLoweringHeight(base, selected))
       if (problem) throw new Error(problem)
     }
@@ -1037,8 +1089,9 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     use === 'mine' || use === 'saved' ? [[id, use] as const] : []))
   const decision = (id: string) => choice?.id === id ? choice.use : decisions.get(id)
   const { next, recovered, conflicts, chosen } = mergeRoomDraft(base, current, placement, recoveredIDs, decision, choice?.id)
-  // Keep the work file intact until all choices for a raised room are valid.
-  const atomic = [base, current, placement].some(({ version }) => version === 3)
+  // Resolve every conflicting choice before recovering height or doodle edits.
+  const atomic = [base, current, placement].some(({ version }) => version === 3) ||
+    !equal(base.doodleApplied, placement.doodleApplied)
   const pending = (entries: RoomConflict[]): RoomSnapshot => {
     if (atomic && choice && chosen) {
       decisions.set(choice.id, choice.use)
@@ -1059,6 +1112,9 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   }
   const footprints = roomFootprints(resources.props)
   const validated = checkPlacement(keepRoomOrder(current, writeMapOutput(resolved, footprints)), settings)
+  if (checkRoomDoodleApplication(game, createMakeStore(game), files.name, files.maker, current, validated, () => footprints)) {
+    validated.passCheck = 'needed'
+  }
   const differentHeights = !equal(savedHeight, draftHeight)
   const competingHeights = differentHeights && draftChangedHeight && !equal(oldHeight, savedHeight)
   let heightProblem = roomHeightProblem(validated, footprints, resources.wallSets, !isLoweringHeight(current, validated))
@@ -1141,7 +1197,10 @@ export function saveRoom(game: string, name: string, session: string, revision: 
         const problem = roomHeightProblem(next, roomFootprints(props), wallSets, !isLoweringHeight(previous, next))
         if (problem) throw new Error(problem)
       }
-      if (((previous.passCheck === 'needed' || resized) && !confirm) !== (next.passCheck === 'needed')) {
+      const addedDoodlePass = checkRoomDoodleApplication(game, createMakeStore(game), name, files.maker, previous, next,
+        () => roomFootprints(roomResources(game, settings, previous, previous.unusedTilesets ?? []).props), resized)
+      const needsPassCheck = addedDoodlePass || ((previous.passCheck === 'needed' || resized) && !confirm)
+      if ((addedDoodlePass && confirm) || needsPassCheck !== (next.passCheck === 'needed')) {
         throw new Error('지형 도구의 통행 확인으로 확인 여부를 바꾸세요.')
       }
       const remaining: RoomDraft | null = stagedDraft(staged)
@@ -1195,7 +1254,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     const state = readRegistration(game, files.maker, name, files.registered)
     const existing = registrationPreview(game, name)
     if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
-    const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, resizeChanges, ...data } = room.placement
+    const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, resizeChanges, doodleApplied, ...data } = room.placement
     if (passCheck) throw new Error('지형의 통행을 먼저 확인하세요.')
     if ('reason' in state || existing?.state === 'recovery-needed' || existing?.nextAction === 'find-registration') {
       return roomRegistrationReview(existing, 'existing', revision)
@@ -1437,7 +1496,7 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
     return inRoom(game, files, () => {
       const { room } = openRoomLocked(game, name, files, undefined, undefined, revision)
       if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
-      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, resizeChanges, ...map } = room.placement
+      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, resizeChanges, doodleApplied, ...map } = room.placement
       const usedWalls = usedWallNames(map.walls)
       if (map.version === 3) usedWalls.add(map.heightFaces)
       const heightProblem = roomHeightProblem(map, roomFootprints(room.props), room.wallSets)
