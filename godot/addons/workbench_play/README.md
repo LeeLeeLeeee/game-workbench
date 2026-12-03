@@ -89,6 +89,8 @@ func equip_weapon(sprite: AnimatedSprite2D):
 
 `held.set_item(item_path)`로 무기를 바꾸고 `held.set_item("")`으로 뺍니다. 시작할 때 들 무기는 게임 코드가 고릅니다. 손 정보가 비어 있는 프레임에서는 무기가 숨겨집니다. 내보낼 때 무기의 `item.json`과 그 옆의 자세 시트 PNG를 포함합니다.
 
+스프라이트의 너비나 높이가 홀수면 `centered = false`로 두거나 왼쪽 위 모서리가 정수 픽셀 좌표에 오도록 배치하세요.
+
 ## 맵 로더
 
 `map.gd`의 `open(방 폴더, 옵션)`에 `map.json`이 있는 폴더를 넘깁니다. 모든 위치는 바닥 PNG의 왼쪽 위가 원점인 방 좌표입니다. 옵션 `collision_layer`는 Godot 레이어 번호(기본 1), `side_boundaries`는 옆모습 방의 좌우 벽을 켜는 값(기본 false)입니다. 1판에는 바닥과 통행 정보가 없으므로 경고를 남기고 `cell_at`과 `cell_center`를 제공합니다.

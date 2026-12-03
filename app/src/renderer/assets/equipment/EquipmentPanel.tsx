@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import type { MotionView, WeaponItem } from '../../../shared/types'
+import type { CharacterListView, MotionView, WeaponItem } from '../../../shared/types'
 import { WEAPON_POSES, type HandFrame, type MotionHand, type WeaponPoint } from '../../../shared/weapon'
 import { Button } from '../../ui'
-import { useSheetBitmap, type HeldFrame } from '../sprite'
+import { heldFrame, useWeaponSheet } from './weaponPreview'
 
 const poseLabel = { held: '들기', raised: '치켜들기', swing_a: '휘두르기 A', swing_b: '휘두르기 B' }
 const layerLabel = { front: '몸 앞', back: '몸 뒤' }
@@ -12,7 +12,6 @@ export function useEquipment(gameId: string, character: string | null, weapons: 
   onSaved: (motion: string, hand: MotionHand) => void) {
   const items = weapons ?? []
   const [selection, setSelection] = useState<string | null>(null)
-  const [sheet, setSheet] = useState<{ item: string; image: string } | null>(null)
   const [draft, setDraft] = useState<{ motion: string; frames: MotionHand['frames'] } | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -30,23 +29,11 @@ export function useEquipment(gameId: string, character: string | null, weapons: 
   }, [gameId, character])
 
   const item = items.find((candidate) => candidate.name === selection)
-  useEffect(() => {
-    if (!item) return
-    let active = true
-    void window.wb.getCharacter(gameId, item.name).then((view) => {
-      if (!active) return
-      const image = view?.motions.find((entry) => entry.file === `${item.dir}/${item.poseSet.sheet}`)?.sheet.image
-      if (image) setSheet({ item: item.name, image })
-      else setError('무기 자세 그림을 읽을 수 없습니다.')
-    }, () => { if (active) setError('무기 자세 그림을 읽을 수 없습니다.') })
-    return () => { active = false }
-  }, [gameId, item])
-  const bitmap = useSheetBitmap(sheet && sheet.item === item?.name ? sheet.image : null)
+  const { bitmap, failed } = useWeaponSheet(gameId, item)
   const editing = draft !== null && draft.motion === motion?.name
   const frames = editing ? draft.frames : motion?.hand?.frames
   const hand = frames?.[frame] ?? null
-  const held: HeldFrame | undefined = item && bitmap && hand
-    ? { bitmap, size: item.size, cell: item.poseSet.poses[hand.pose], hand } : undefined
+  const held = heldFrame(item, bitmap, hand)
   const pad = character === null ? 1 : items.length ? Math.max(...items.map(({ size }) => size)) : 16
 
   const choose = async (name: string | null) => {
@@ -88,12 +75,13 @@ export function useEquipment(gameId: string, character: string | null, weapons: 
       setBusy(false)
     }
   }
-  const message = weapons === null ? '등록된 무기 목록을 읽을 수 없습니다.' : error
+  const message = weapons === null ? '등록된 무기 목록을 읽을 수 없습니다.' : error || (failed ? '무기 자세 그림을 읽을 수 없습니다.' : '')
   return { items, item, held, pad, loading: loading || weapons === null, busy, error: message, hand, frames, editing, choose, start, pick, setFrame, save, cancel: () => setDraft(null) }
 }
 
-export function EquipmentPanel({ equipment, frame, count, onEdit }: {
+export function EquipmentPanel({ equipment, registeredAssets, frame, count, onEdit }: {
   equipment: ReturnType<typeof useEquipment>; frame: number; count: number; onEdit: () => void
+  registeredAssets: CharacterListView['characters']
 }) {
   const { items, item, loading, busy, error, hand, frames, editing, choose, setFrame, save, cancel } = equipment
   return <div className="review-side as-side">
@@ -101,7 +89,7 @@ export function EquipmentPanel({ equipment, frame, count, onEdit }: {
       <label className="as-field">들 무기<select className="input" value={item?.name ?? ''} disabled={busy || loading}
         onChange={(event) => void choose(event.target.value || null)}>
         <option value="">없음</option>
-        {items.map(({ name }) => <option key={name} value={name}>{name}</option>)}
+        {items.map(({ name }) => <option key={name} value={name}>{registeredAssets.find((asset) => asset.name === name)?.displayName ?? name}</option>)}
       </select></label>
       <p aria-live="polite" className="caption as-color-line">{frame + 1}번 프레임 · {hand ? `${poseLabel[hand.pose]}, ${layerLabel[hand.layer]}` : '손 정보 없음'}</p>
       <p className="caption as-color-line">손 정보 {frames?.filter(Boolean).length ?? 0}/{count}</p>

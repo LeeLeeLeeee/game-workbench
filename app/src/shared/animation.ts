@@ -2,8 +2,9 @@ import type { HumanCheckView } from './humanCheck'
 import type { AnimationPose, PoseEditorDraft, PosePoint, WeaponTips } from './animationPose'
 import type { PathPlacement, PathPoint, PathRef, TimedPath } from './paths'
 import type { AgentCommands, AutoRun } from './agents'
-import type { SpriteSheet } from './contracts/assets'
+import type { SpriteSheet, WeaponItem } from './contracts/assets'
 import type { BodyKind } from './maker/skeleton3d'
+import type { MotionHand } from './weapon'
 
 /**
  * How a character moves (2026-11-18): a motion's styles are written per movement, so a bat's 걷기 is flying and a
@@ -207,6 +208,7 @@ export interface AnimationView {
   superseded?: true
   reference: SpriteSheet
   reviewedSheetSha256?: string
+  heldWeapon?: { item: WeaponItem; hand: MotionHand }
   sheet: SpriteSheet | null
   durations: number[]
   checks: string[]

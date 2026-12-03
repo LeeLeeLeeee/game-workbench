@@ -12,6 +12,7 @@ import { useAgentRunKnown, useMinutesSince } from '../ui/useAgentRun'
 import type { AgentId } from '../../shared/agents'
 import { decisionKeyIgnored } from '../ui/decisionKeys'
 import { FrameCanvas, fitScale, useSheetBitmap } from './sprite'
+import { heldFrame, useWeaponSheet } from './equipment/weaponPreview'
 import { AnimationMarkupDialog } from './AnimationMarkupDialog'
 import { AnimationPoseEditor } from './AnimationPoseEditor'
 import { AnimationOverlay, AnimationOverlayReadout, AnimationPathPicker, pathFits, type PendingAnimationPath } from './AnimationPath'
@@ -542,7 +543,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const meta = `새 동작 · ${job.spec.frameCount}프레임 · ${job.spec.frameWidth}×${job.spec.frameHeight} · ${job.spec.loop ? '반복' : '마지막 자세 유지'}${job.attempt > 1 ? ` · ${job.attempt}번째 요청` : ''}`
   const openable = job.state !== 'published' && !job.stale
   const problem = error || decision.error
-  return <><AnimationReview job={job} handoff={handoff} rootLabel={decision.rootLabel}
+  return <><AnimationReview gameId={gameId} job={job} handoff={handoff} rootLabel={decision.rootLabel}
     emptyStage={conflict && <ScopeBaseline gameId={gameId} asset={asset} id={job.spec.id} frames={conflict.affectedFrames} />}
     humanCheck={humanCheck && <AnimationHumanCheck review={humanCheck} choices={checkChoices}
       onChoose={(id, choice) => setChecks({ key: checkKey, choices: { ...checkChoices, [id]: choice } })} />}
@@ -694,8 +695,8 @@ function ScopeBaseline({ gameId, asset, id, frames }: { gameId: string; asset: s
  * 할 일 › 애니메이션 확인 (Todo-Anim.dc.html): the clip on the stage with its frames, play and position in the 읽는 줄, and
  * what is left (남은 문제, the picked frame's 기준 그림과 다른 점, checks, the agent's notes) in the side panel.
  */
-function AnimationReview({ job, head, notes, notice, foot, handoff, rootLabel, reference, frames, emptyStage, humanCheck }: {
-  job: AnimationView; head: ReactNode; notes: ReactNode; notice?: ReactNode; foot: ReactNode; handoff: ReactNode
+function AnimationReview({ gameId, job, head, notes, notice, foot, handoff, rootLabel, reference, frames, emptyStage, humanCheck }: {
+  gameId: string; job: AnimationView; head: ReactNode; notes: ReactNode; notice?: ReactNode; foot: ReactNode; handoff: ReactNode
   rootLabel?: string; reference: ReactNode; frames: FrameControls; emptyStage?: ReactNode; humanCheck?: ReactNode
 }) {
   const side = <div className="review-side animation-side">
@@ -716,7 +717,7 @@ function AnimationReview({ job, head, notes, notice, foot, handoff, rootLabel, r
   if (!job.sheet) {
     return <ReviewLayout rootLabel={rootLabel} head={head} stage={emptyStage || <div className="mk-empty"><p className={job.stale ? 'animation-error' : 'secondary'}>{job.message}</p></div>} read={null} side={side} notice={notice} foot={foot} />
   }
-  return <AnimationClipReview key={job.spec.id} job={job} sheet={job.sheet} head={head} side={side} notice={notice} foot={foot} rootLabel={rootLabel} frames={frames} />
+  return <AnimationClipReview key={job.spec.id} gameId={gameId} job={job} sheet={job.sheet} head={head} side={side} notice={notice} foot={foot} rootLabel={rootLabel} frames={frames} />
 }
 
 /** The picked frame's notes against the reference, plus those about the whole clip; they stay while it plays. */
@@ -799,15 +800,15 @@ interface FrameControls {
   compareMarkup?: (frame: number) => void
 }
 
-function AnimationClipReview({ job, sheet, head, side, notice, foot, rootLabel, frames }: {
-  job: AnimationView; sheet: SpriteSheet; head: ReactNode; side: ReactNode; notice?: ReactNode; foot: ReactNode
+function AnimationClipReview({ gameId, job, sheet, head, side, notice, foot, rootLabel, frames }: {
+  gameId: string; job: AnimationView; sheet: SpriteSheet; head: ReactNode; side: ReactNode; notice?: ReactNode; foot: ReactNode
   rootLabel?: string; frames: FrameControls
 }) {
   const clip = useClip(job, sheet, frames.previewTimes)
   const [showPose, setShowPose] = useState(false)
   const [showPath, setShowPath] = useState(false)
   return <PickedFrame.Provider value={{ frame: clip.picked, pick: clip.pick }}><ReviewLayout rootLabel={rootLabel} head={head}
-    stage={<ClipStage clip={clip} showPose={showPose} showPath={showPath} />}
+    stage={<ClipStage gameId={gameId} clip={clip} showPose={showPose} showPath={showPath} />}
     read={<>
       <ClipPlay clip={clip} />
       <b className="animation-read-frame">{clip.frame + 1} / {sheet.frameCount}</b>
@@ -864,17 +865,23 @@ const CAPTION = 24
  * The largest scale at which 기준 그림 and the made motion fit side by side (with 실제 크기) in the stage's own box
  * (G-064: a 72×64 character filled a sixth of it at a fixed 200px). Whole numbers keep pixels square.
  */
-export function stageScale([width, height]: readonly [number, number], sheet: SpriteSheet, reference: SpriteSheet): number {
-  const actual = sheet.frameWidth <= 200 && sheet.frameHeight <= 200 ? sheet.frameWidth + STAGE_GAP : 0
-  const across = (width - STAGE_GAP - actual) / (sheet.frameWidth + reference.frameWidth)
-  const down = (height - CAPTION) / Math.max(sheet.frameHeight, reference.frameHeight)
+export function stageScale([width, height]: readonly [number, number], sheet: SpriteSheet, reference: SpriteSheet, pad = 0): number {
+  const actual = sheet.frameWidth <= 200 && sheet.frameHeight <= 200 ? sheet.frameWidth + 2 * pad + STAGE_GAP : 0
+  const across = (width - STAGE_GAP - actual) / (sheet.frameWidth + 2 * pad + reference.frameWidth)
+  const down = (height - CAPTION) / Math.max(sheet.frameHeight + 2 * pad, reference.frameHeight)
   const fit = Math.min(across, down, 12)
   return fit >= 1 ? Math.floor(fit) : Math.max(0.01, fit)
 }
 
 /** 기준 그림, the made motion (with the onion skin) and 실제 크기, side by side at one scale. */
-function ClipStage({ clip, showPose, showPath }: { clip: Clip; showPose: boolean; showPath: boolean }) {
+function ClipStage({ gameId, clip, showPose, showPath }: { gameId: string; clip: Clip; showPose: boolean; showPath: boolean }) {
   const { job, sheet, bitmap, reference, frame, onion } = clip
+  const item = job.heldWeapon?.item
+  const hands = job.heldWeapon?.hand.frames
+  const { bitmap: weapon } = useWeaponSheet(gameId, item)
+  const pad = item?.size ?? 0
+  const held = heldFrame(item, weapon, hands?.[frame])
+  const previous = (frame + sheet.frameCount - 1) % sheet.frameCount
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
   const [space, setSpace] = useState<[number, number] | null>(null)
   useEffect(() => {
@@ -886,18 +893,20 @@ function ClipStage({ clip, showPose, showPath }: { clip: Clip; showPose: boolean
     observer.observe(stage)
     return () => observer.disconnect()
   }, [stage])
-  const scale = space ? stageScale(space, sheet, job.reference) : fitScale(sheet, 200)
+  const scale = space ? stageScale(space, sheet, job.reference, pad)
+    : fitScale({ ...sheet, frameWidth: sheet.frameWidth + 2 * pad, frameHeight: sheet.frameHeight + 2 * pad }, 200)
   return <div ref={setStage} className="animation-stage">
       <div className="animation-reference"><FrameCanvas bitmap={reference} sheet={job.reference} frame={0} scale={scale} label="요청 당시 기준 그림" /><span className="caption">기준 그림 · 같은 배율</span></div>
       <div className="animation-output">
         <div className="animation-canvas-stack">
-          {onion && <div className="animation-onion"><FrameCanvas bitmap={bitmap} sheet={sheet} frame={(frame+sheet.frameCount-1)%sheet.frameCount} scale={scale} /></div>}
-          <FrameCanvas bitmap={bitmap} sheet={sheet} frame={frame} scale={scale} label="만든 동작 미리보기" />
-          {(showPose || showPath) && <AnimationOverlay job={job} frame={frame + 1} showPath={showPath} showPose={showPose} />}
+          {onion && <div className="animation-onion"><FrameCanvas bitmap={bitmap} sheet={sheet} frame={previous} scale={scale} pad={pad}
+            held={heldFrame(item, weapon, hands?.[previous])} /></div>}
+          <FrameCanvas bitmap={bitmap} sheet={sheet} frame={frame} scale={scale} pad={pad} held={held} label="만든 동작 미리보기" />
+          {(showPose || showPath) && <AnimationOverlay job={job} frame={frame + 1} showPath={showPath} showPose={showPose} pad={pad} />}
         </div>
         <span className="caption">만든 동작 · 같은 배율</span>
       </div>
-      {sheet.frameWidth <= 200 && sheet.frameHeight <= 200 && <div className="animation-actual"><FrameCanvas bitmap={bitmap} sheet={sheet} frame={frame} scale={1} /><span className="caption">실제 크기</span></div>}
+      {sheet.frameWidth <= 200 && sheet.frameHeight <= 200 && <div className="animation-actual"><FrameCanvas bitmap={bitmap} sheet={sheet} frame={frame} scale={1} pad={pad} held={held} /><span className="caption">실제 크기</span></div>}
     </div>
 }
 

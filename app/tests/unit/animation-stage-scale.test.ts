@@ -14,3 +14,8 @@ it('keeps whole numbers, is bounded by the height, and shrinks below 1× only wh
   expect(stageScale([4000, 4000], sheet(16, 16), sheet(16, 16))).toBe(12)
   expect(stageScale([300, 300], sheet(400, 400), sheet(400, 400))).toBeCloseTo((300 - 28) / 800)
 })
+
+it('fits the weapon margins around the output and the actual-size view', () => {
+  expect(stageScale([806, 655], sheet(72, 64), sheet(72, 64), 32)).toBe(2)
+  expect(stageScale([2000, 200], sheet(72, 64), sheet(72, 64), 32)).toBe(1)
+})

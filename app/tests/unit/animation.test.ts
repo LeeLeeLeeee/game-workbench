@@ -15,7 +15,7 @@ import { writeSettings } from '../../src/main/workbench'
 import type { AnimationPathEdit, AnimationRequest } from '../../src/shared/animation'
 import type { PoseEditorDraft } from '../../src/shared/animationPose'
 import type { AgentRunView } from '../../src/shared/agents'
-import type { MotionHand } from '../../src/shared/weapon'
+import { WEAPON_POSES, WEAPON_POSE_ANGLES, type MotionHand } from '../../src/shared/weapon'
 
 let game = ''
 const asset = 'hero'
@@ -110,6 +110,19 @@ it.each(['reviewed', 'edited', 'missing'])('registers hand information only from
   const bytes = Buffer.from(JSON.stringify(hand))
   if (state !== 'missing') writeFileSync(join(job.dir, 'hand.json'), state === 'edited' ? Buffer.concat([bytes, Buffer.from('\n')]) : bytes)
   seal(job.dir, sha(bytes))
+  const poses = Object.fromEntries(WEAPON_POSES.map((pose, cell) =>
+    [pose, { cell, angle: WEAPON_POSE_ANGLES[pose], grip: [0, 0], tip: [1, 1] }]))
+  for (const [name, madeFor] of [['pick', asset], ['sword', 'other']]) {
+    const dir = join(registered(), '..', name)
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'asset.json'), JSON.stringify({ version: 1, kind: 'item' }))
+    writeFileSync(join(dir, 'item.json'), JSON.stringify({ size: 16, poseSet: { version: 1, sheet: 'weapon.poses.png', poses, madeFor } }))
+    writeFileSync(join(dir, 'weapon.poses.png'), PNG.sync.write(new PNG({ width: 64, height: 16 })))
+  }
+  const preview = () => jobs().find((view) => view.spec.id === job.spec.id)?.heldWeapon
+  expect(preview()).toEqual(state === 'reviewed' ? { hand, item: expect.objectContaining({ name: 'pick' }) } : undefined)
+  writeFileSync(join(game, '.workbench/equipment.json'), JSON.stringify({ version: 1, held: { [asset]: 'sword' } }))
+  expect(preview()).toEqual(state === 'reviewed' ? { hand, item: expect.objectContaining({ name: 'sword' }) } : undefined)
   expect(publishAnimation(game, asset, job.spec.id, '/repo')).toEqual({ ok: true, id: job.spec.id })
   const motion = readAssetLayout(registered()).motions.attack
   expect(motion.hand).toEqual(state === 'reviewed' ? hand : undefined)
