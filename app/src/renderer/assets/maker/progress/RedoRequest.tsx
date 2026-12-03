@@ -3,14 +3,33 @@ import type { ReactNode, RefObject } from 'react'
 import { canRetryTouch, type JobStep } from '../../../../shared/maker/job'
 import type { ReadyAssetKind } from '../../../../shared/maker/kinds'
 import { requestStepLabel, type MakerStage } from '../../../../shared/maker/stages'
-import { stepById } from '../../../../shared/maker/steps'
+import { stepById, type StepId } from '../../../../shared/maker/steps'
 import { Button } from '../../../ui'
 
-export const TOUCH_MARK_HELP = '표시를 붙여 요청하면 지금 손질한 그림에서 이어서 고칩니다. 아래에 글만 써서 다시 요청하면 04 손질을 처음부터 합니다.'
+export const TOUCH_MARK_HELP = '표시 창에서 고칠 칸과 이유를 보냅니다.'
+
+const KIND_EXAMPLES: Record<ReadyAssetKind, string> = {
+  character: '예. 모자 테두리를 조금 더 밝게',
+  item: '예. 병마개와 병 몸통의 색을 다르게',
+  prop: '예. 상자 뚜껑을 조금 더 밝게',
+  material: '예. 돌바닥의 점을 줄여 주세요',
+  tileset: '예. 흙과 풀이 만나는 경계를 더 완만하게',
+  wall: '예. 뒤 모서리 윗면을 옆 조각과 같은 밝기로',
+  map: '예. 입구로 이어지는 길을 한 칸 넓게'
+}
+
+const STEP_EXAMPLES: Partial<Record<StepId, string>> = {
+  '04-touch': '예. 오른쪽 가장자리의 밝은 점을 지워 주세요',
+  '05-joints': '예. 손목 관절을 한 칸 아래로',
+  '06-parts': '예. 소매 끝까지 팔 부위에 넣어 주세요',
+  '06-poses': '예. 휘두르는 자세에서 손잡이를 더 또렷하게',
+  '07-directions': '예. 뒷모습에서 모자 끝이 보이게'
+}
 
 interface RedoProps {
   id: string
   kind: ReadyAssetKind
+  weapon: boolean
   /** The step asked again, and the step on screen (its fix goes with 이대로 다시 요청). */
   steps: { redo: JobStep; shown: JobStep }
   /** The step takes a fix in the request (not 부위, whose cells move on its picture). */
@@ -33,13 +52,19 @@ interface RedoProps {
 }
 
 /** The review screen's side-panel foot (Todo-Review.dc.html): always there, 고칠 점 and 다시 요청 R. */
-export function RedoRequest({ id, kind, steps, withFix, hasFix, fixLabel, dropsTouch, onMarkTouch, reason, frozen, beforeReason, afterReason, hasReason, requestBlocked, from, actions }: RedoProps) {
+export function RedoRequest({ id, kind, weapon, steps, withFix, hasFix, fixLabel, dropsTouch, onMarkTouch, reason, frozen, beforeReason, afterReason, hasReason, requestBlocked, from, actions }: RedoProps) {
   const { onFix, onRedo } = actions
   const index = from?.stages.findIndex((stage) => stage.steps.includes(steps.redo.id)) ?? -1
   const chosen = from?.stages[index]
   const later = from?.stages.slice(index + 1).map((stage) => stage.label).join(', ')
   const changesBase = kind === 'character' && (chosen?.id === 'design' || chosen?.id === 'pixel')
   const retryTouch = canRetryTouch(steps.redo)
+  const jointFix = withFix && steps.shown.id === '05-joints'
+  const redoLabel = retryTouch ? '픽셀 그림 처음부터 다시 요청'
+    : steps.redo.id === '04-touch' ? '글로 다시 요청 · 손질 처음부터'
+    : steps.redo.id === '05-joints' ? '글로만 다시 요청'
+    : withFix ? '이유만 적고 다시 요청' : '다시 요청'
+  const placeholder = STEP_EXAMPLES[steps.redo.id] ?? (weapon ? '예. 칼날을 조금 더 길게' : KIND_EXAMPLES[kind])
   const note = retryTouch ? '같은 손질 파일로 다시 시도하면 같은 이유로 멈출 수 있습니다.' : from && chosen ? <>
     {chosen.label}부터 다시 합니다. {later && `뒤 단계인 ${later}도 다시 확인합니다. `}
     {from.registered && (changesBase ? '기준 그림이 바뀌면 등록한 동작과 맞지 않아 게임에 다시 넣을 수 없습니다. 게임에는 지난 그림과 동작이 남습니다.' : '다시 확정해 넣을 때까지 게임에는 지난 에셋이 남습니다.')}
@@ -56,18 +81,19 @@ export function RedoRequest({ id, kind, steps, withFix, hasFix, fixLabel, dropsT
         </div>
       </>}
       {onMarkTouch && <>
-        <Button disabled={frozen} onClick={onMarkTouch}>고칠 곳 표시</Button>
+        <Button disabled={frozen} onClick={onMarkTouch}>고칠 곳 표시 · 손질 유지</Button>
         {steps.shown.id !== '04-touch' && <p className="caption">{TOUCH_MARK_HELP}</p>}
       </>}
       {beforeReason}
       <label htmlFor={id} className="side-panel-title">{withFix ? '고칠 점 (선택)' : '고칠 점'}</label>
-      <textarea id={id} ref={reason.input} className="input" rows={3} placeholder={kind === 'wall' ? '예. 뒤 모서리 윗면을 옆 조각과 같은 밝기로' : '예. 칼날을 조금 더 길게'} value={reason.value} onChange={(e) => reason.set(e.target.value)} />
+      <textarea id={id} ref={reason.input} className="input" rows={3} placeholder={placeholder} value={reason.value} onChange={(e) => reason.set(e.target.value)} />
       {afterReason}
       <span id={`${id}-note`} className="caption">{note}{dropsTouch && ' 손질한 내용은 새 그림에 들어가지 않습니다. 이전 시도에 보관됩니다.'}
         {steps.redo.id === '06-parts' && ' 다른 부위도 다시 자르므로 지난 손질이 새 결과에서 빠질 수 있습니다. 지난 손질은 이전 시도에 보관됩니다.'}</span>
+      {jointFix && <span id={`${id}-joint`} className="caption">관절을 끌어 옮기면 켜집니다</span>}
       <div className="review-redo-actions">
-        {withFix && <Button disabled={frozen || !hasFix} onClick={onFix}>{fixLabel ?? stepById(steps.shown.id, kind).fixLabel ?? '이대로 다시 요청'}</Button>}
-        <Button keycapAfter={retryTouch ? undefined : "R"} aria-describedby={`${id}-note`} disabled={frozen || requestBlocked || (!hasReason && reason.value.trim() === '')} onClick={onRedo}>{retryTouch ? '픽셀 그림 처음부터 다시 요청' : withFix ? '이유만 적고 다시 요청' : '다시 요청'}</Button>
+        {withFix && <Button aria-describedby={jointFix ? `${id}-joint` : undefined} disabled={frozen || !hasFix} onClick={onFix}>{fixLabel ?? stepById(steps.shown.id, kind).fixLabel ?? '이대로 다시 요청'}</Button>}
+        <Button keycapAfter={retryTouch ? undefined : "R"} aria-describedby={`${id}-note`} disabled={frozen || requestBlocked || (!hasReason && reason.value.trim() === '')} onClick={onRedo}>{redoLabel}</Button>
       </div>
     </section>
   )
