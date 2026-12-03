@@ -10,6 +10,7 @@ import { isRecord } from '../workbench'
 import { getPath, readPathGameView } from './pathStore'
 import { registeredDirectory } from './registeredDirectory'
 import { CHARACTER_RIG, registrationBytes, rigPartNames } from './registrationOutput'
+import { isWeaponSlot } from './weaponSlot'
 
 export function readRegisteredPoseRig(game: string, asset: string) {
   const folder = relative(game, registeredDirectory(game, asset))
@@ -31,10 +32,6 @@ export function poseRigHash(rig: Buffer, parts: { name: string; bytes: Buffer }[
 }
 
 type RigSnapshot = NonNullable<ReturnType<typeof readRegisteredPoseRig>>
-const weaponPattern = /(^|[_.-])(weapon|sword|blade|dagger|axe|spear|staff|bow|club|hammer|mace|gun|rifle|shield)([_.-]|$)/i
-export const isWeaponSlot = (slot: unknown): slot is { name: string; part: string } =>
-  isRecord(slot) && typeof slot.name === 'string' && typeof slot.part === 'string' && !!slot.part && !slot.fx &&
-  [slot.name, slot.bone, slot.part].some((name) => typeof name === 'string' && weaponPattern.test(name))
 
 const numberIn = (value: unknown, limit: number): value is number => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= limit
 const pointIn = (value: unknown, limit: number): value is PosePoint => Array.isArray(value) &&
