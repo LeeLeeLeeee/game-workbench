@@ -37,9 +37,9 @@ function write(file: string, content: string | Buffer) {
   writeFileSync(file, content)
 }
 
-function image(file: string, width: number, height: number) {
+function image(file: string, width: number, height: number, rgba = 0xffffffff) {
   const png = new PNG({ width, height })
-  png.data.fill(255)
+  for (let offset = 0; offset < png.data.length; offset += 4) png.data.writeUInt32BE(rgba, offset)
   write(file, PNG.sync.write(png))
 }
 
@@ -73,7 +73,7 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
       attempt: 1, startedAt: null, endedAt: null, handled: [], outputs: [], candidates: [], checks: [], message: null
     }
   }
-  image(join(dir, '01-design/a.png'), 160, 80)
+  image(join(dir, '01-design/a.png'), 160, 80, 0x805030ff)
   image(join(dir, '01-design/b.png'), 128, 128)
   status.steps['01-design'].candidates = ['01-design/a.png', '01-design/b.png']
   if (step !== '01-design') {
@@ -96,7 +96,7 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
       wallPieces: terrain.map((row) => row.map(() => -1)), exits: [], feet: {}, actors: [], passEdits: [],
       pass: terrain.map(() => '........'), seed: 0, ground: { file: 'map-ground.png', size: [128, 128] }
     } : map))
-    image(join(dir, 'map-preview.png'), 132, 136)
+    image(join(dir, 'map-preview.png'), 132, 136, 0x805030ff)
     write(join(game, 'art/make/cart/prop.json'), JSON.stringify({ footprint: options.registeredProp ? [1, 1] : [2, 1], anchor: [16, 16] }))
     if (options.registeredProp) {
       write(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/registered' }))
@@ -159,7 +159,7 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
   return { page, terrainPath, dir, app, doodle, fixtureRoot: root }
 }
 
-test('01 overlays each candidate and discloses stretching without moving the image', async () => {
+test('01 starts with the original picture and outlines doodle cells without moving the image', async () => {
   const { page } = await openReview('01-design')
   const first = page.getByRole('img', { name: '후보 1', exact: true })
   const second = page.getByRole('img', { name: '후보 2', exact: true })
@@ -167,7 +167,7 @@ test('01 overlays each candidate and discloses stretching without moving the ima
   await expect(second).toBeVisible()
   const toggle = page.getByRole('button', { name: '낙서 겹쳐 보기', exact: true })
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
-  await expect(page.getByRole('button', { name: '실루엣', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: '원래 그림', exact: true })).toHaveAttribute('aria-pressed', 'true')
   const before = await first.boundingBox()
   await toggle.click()
   await expect(page.getByRole('button', { name: '원래 그림', exact: true })).toHaveAttribute('aria-pressed', 'true')
@@ -175,7 +175,10 @@ test('01 overlays each candidate and discloses stretching without moving the ima
   await expect(page.getByText(STRETCHED_NOTE, { exact: true })).toBeVisible()
   const overlays = page.locator('.mk-room-doodle-overlay')
   await expect(overlays).toHaveCount(2)
-  await expect(overlays.first().locator('path[stroke][d]')).toHaveCount(2)
+  await expect(overlays.first().locator('path[stroke][fill-opacity="0.25"][d]')).toHaveCount(2)
+  const material = overlays.first().locator('path[fill="#805030"][d]')
+  await expect(material).toHaveAttribute('d', 'M0 0h1v1h-1z')
+  await expect(overlays.first().locator('path[fill="none"][vector-effect="non-scaling-stroke"][d*="M0 0h1v1h-1z"]')).toHaveCount(2)
   expect(await first.boundingBox()).toEqual(before)
   for (const [index, img] of [first, second].entries()) {
     const bounds = await img.boundingBox()
@@ -228,7 +231,7 @@ test('01 never overlays the prior request on new candidates while the next doodl
   } finally {
     write(release, '')
   }
-  await expect(overlays.locator('path[d="M4 0h1v1h-1z"]')).toHaveCount(1)
+  await expect(overlays.locator('path[fill="#205020"][d="M4 0h1v1h-1z"]')).toHaveCount(1)
 })
 
 test('02 counts materials and adds bulk paint to the existing draft until confirmed', async () => {
@@ -298,6 +301,49 @@ test('02 can undo bulk paint even when it leaves no draft cells', async () => {
   expect(JSON.parse(readFileSync(terrainPath, 'utf8')).terrain[0][1]).toBe(GRASS)
 })
 
+test('02 undo keeps later hand paint and shows the active cell material after each undo', async () => {
+  const { page } = await openReview('02-pixel')
+  const review = page.getByRole('region', { name: '칸 색상표 확인', exact: true })
+  const active = review.getByRole('button', { name: '지형 칸', exact: true })
+  const cell = review.getByRole('status').filter({ hasText: /^지형 칸/ })
+  const undo = review.getByRole('button', { name: '수정 되돌리기', exact: true })
+  const painted = review.getByLabel('맵 편집 그림', { exact: true }).locator(':scope > path[fill="#805030"]')
+  const resetNote = '모든 수정을 되돌려 처음 칸 색상표로 돌아갑니다.'
+  await review.getByLabel('칠할 지형', { exact: true }).selectOption(DIRT)
+  await active.press('ArrowRight')
+  await active.press('Enter')
+  await expect(undo).toHaveAccessibleDescription(resetNote)
+  await review.getByRole('button', { name: '낙서 재질로 다른 칸 칠하기', exact: true }).click()
+  await expect(cell).toHaveText('지형 칸 1, 0 · 색 1')
+  await expect(undo).toHaveAccessibleDescription('마지막 일괄 칠하기를 되돌립니다. 손으로 칠한 칸은 남습니다.')
+  await active.press('ArrowLeft')
+  await active.press('Enter') // Manually keep the bulk material on this cell.
+  await active.press('ArrowDown')
+  await active.press('Enter') // Paint a cell that the bulk action did not touch.
+  await active.press('ArrowRight')
+  await active.press('ArrowUp')
+  await undo.click()
+  await expect(painted).toHaveCount(3)
+  await expect(cell).toHaveText('지형 칸 1, 0 · 색 2')
+  await expect(undo).toHaveAccessibleDescription(resetNote)
+  await undo.click()
+  await expect(painted).toHaveCount(0)
+  await expect(cell).toHaveText('지형 칸 1, 0 · 색 1')
+  await expect(undo).toBeDisabled()
+})
+
+test('02 gives the design and terrain grid room to compare at 2x', async () => {
+  const { page } = await openReview('02-pixel')
+  const review = page.getByRole('region', { name: '칸 색상표 확인', exact: true })
+  await page.getByRole('button', { name: '2배', exact: true }).click()
+  const panels = review.locator('.mk-map-stage')
+  await expect(panels).toHaveCount(2)
+  const heights = await panels.evaluateAll((panels) => panels.map((panel) => panel.clientHeight))
+  expect(heights[0]).toBeGreaterThanOrEqual(300)
+  expect(heights[1]).toBe(heights[0])
+  await expect(review.getByLabel('맵 편집 그림', { exact: true })).toBeInViewport({ ratio: 1 })
+})
+
 for (const tilesets of [[], ['ground_a', 'ground_b']]) {
   test(`05 counts unique occupied structure cells with ${tilesets.length} tilesets and no prop PNG`, async () => {
     const { page } = await openReview('05-map', tilesets)
@@ -327,4 +373,8 @@ test('05 measures the registered footprint when a placed prop was not selected i
   await expect(counts).toContainText('프롭이 걸친 구조 칸 2개', { timeout: 4_000 })
   await expect(counts).toContainText('현재 재질 목록에 없는 칸 1개')
   await expect(counts).not.toContainText('발판을 읽은 프롭 기준')
+  await review.getByRole('button', { name: '차이 강조', exact: true }).click()
+  await review.getByRole('button', { name: '낙서 겹쳐 보기', exact: true }).click()
+  const drawing = review.locator('[data-room-doodle-layer="drawing"]')
+  await expect(drawing.locator('path[fill="none"][vector-effect="non-scaling-stroke"][d*="M0 0h1v1h-1z"]')).toHaveCount(2)
 })

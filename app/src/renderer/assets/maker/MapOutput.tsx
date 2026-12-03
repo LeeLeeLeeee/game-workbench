@@ -164,6 +164,15 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   const selected = data.terrains.some((t) => t.id === terrain) ? terrain : data.terrains[0].id
   const colors = new Map(data.terrains.map((t) => [t.id, t.color]))
   const changed = new Map(draft?.terrain.map((t) => [`${t.x},${t.y}`, t.terrain]))
+  const [activeX, activeY] = active
+  const activeTerrain = changed.get(`${activeX},${activeY}`) ?? data.terrain[activeY]?.[activeX]
+  const activeIndex = data.terrains.findIndex((t) => t.id === activeTerrain)
+  const cellInfo = reviewingTerrain && activeIndex >= 0
+    ? `지형 칸 ${activeX}, ${activeY} · ${mapTerrainName(data.terrains[activeIndex], activeIndex)}` : null
+  const canUndo = editable && (draft !== null || undoBulk !== null)
+  const undoNote = reviewingTerrain && canUndo
+    ? (undoBulk ? '마지막 일괄 칠하기를 되돌립니다. 손으로 칠한 칸은 남습니다.' : '모든 수정을 되돌려 처음 칸 색상표로 돌아갑니다.')
+    : null
   const clamp = ([x, y]: Point): Point => [Math.min(settings.size[0] - 1, Math.max(0, x)), Math.min(settings.size[1] - 1, Math.max(0, y))]
   const path = (x: number, y: number): string => {
     const [px, py] = mapCellPosition(settings, x, y)
@@ -174,15 +183,20 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
     latest.current = next && (next.terrain.length || next.props.length) ? next : null
     onEdits(latest.current)
   }
-  const paintTerrain = (cells: MapFix['terrain']): void => {
-    const current = latest.current ?? { terrain: [], props: [] }
-    const terrain = mergeTerrainCells(current.terrain, cells).filter((cell) => data.terrain[cell.y]?.[cell.x] !== cell.terrain)
-    update({ ...current, terrain })
+  const paintTerrain = (current: MapFix | null, cells: MapFix['terrain']): MapFix => {
+    const terrain = mergeTerrainCells(current?.terrain ?? [], cells).filter((cell) => data.terrain[cell.y]?.[cell.x] !== cell.terrain)
+    return { terrain, props: current?.props ?? [] }
   }
   const paint = ([x, y]: Point, from: Point = [x, y]): void => {
     if (!editable) return
     setActive([x, y])
-    paintTerrain(mapLine(from, [x, y]).map(([cx, cy]) => ({ x: cx, y: cy, terrain: selected })))
+    const cells = mapLine(from, [x, y]).map(([cx, cy]) => ({ x: cx, y: cy, terrain: selected }))
+    update(paintTerrain(latest.current, cells))
+    if (undoBulk) {
+      // A hand stroke still counts when it paints the same color as the bulk action.
+      setBulkUndo((undo) => undo?.session === session ? { session, draft: paintTerrain(undo.draft, cells) } : undo)
+    }
+    if (reviewingTerrain) return
     const index = data.terrains.findIndex((t) => t.id === selected)
     setAnnouncement(`지형 칸 ${x}, ${y} · ${mapTerrainName(data.terrains[index], index)}`)
   }
@@ -215,13 +229,14 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
       <label htmlFor={`${id}-terrain`}>칠할 지형</label><span className="mk-map-swatch" style={{ background: colors.get(selected) }} aria-hidden="true" /><select id={`${id}-terrain`} className="input" disabled={!editable} value={selected} onChange={(e) => setTerrain(e.target.value)}>{data.terrains.map((t, index) => <option key={t.id} value={t.id}>{mapTerrainName(t, index)}</option>)}</select>
       {reviewingTerrain && comparison && <Button disabled={!editable || comparison.different === 0} onClick={() => {
         setBulkUndo({ session, draft: latest.current })
-        paintTerrain(comparison.paintCells)
+        update(paintTerrain(latest.current, comparison.paintCells))
       }}>낙서 재질로 다른 칸 칠하기</Button>}
-      {(draft || reviewingTerrain) && <Button disabled={!editable || (!draft && !undoBulk)} onClick={() => {
+      {(draft || reviewingTerrain) && <Button disabled={!canUndo} aria-describedby={undoNote ? `${id}-undo` : undefined} onClick={() => {
         update(undoBulk?.draft ?? null)
         setBulkUndo(null)
       }}>수정 되돌리기</Button>}
     </div>}
+    {reviewingTerrain && editable && <p id={`${id}-undo`} className="caption mk-map-undo-note">{undoNote}</p>}
     <div className={reviewingTerrain ? 'mk-map-compare' : 'mk-map-single'}>
     {reviewingTerrain && <figure className="mk-map-picture"><figcaption className="caption">고른 디자인</figcaption>
       <div className="mk-img-stage mk-map-stage" data-backdrop={backdrop}>{concept ? <img className="mk-map-concept" src={concept} alt="고른 맵 디자인" /> : <p className="caption">디자인 그림이 없습니다.</p>}</div>
@@ -240,7 +255,13 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
           {editable && <path d={path(...active)} fill="transparent" stroke="#ffe870" strokeWidth={1.5} role="button" aria-label="지형 칸" aria-description={`현재 ${active.join(', ')}. 방향키로 칸을 고르고 Enter 또는 Space로 칠합니다.`} tabIndex={0}
             onKeyDown={(e) => {
               const move = MOVES[e.key]
-              if (move) { e.preventDefault(); const next = clamp([active[0] + move[0], active[1] + move[1]]); setActive(next); setAnnouncement(`지형 칸 현재 ${next.join(', ')}`); return }
+              if (move) {
+                e.preventDefault()
+                const next = clamp([activeX + move[0], activeY + move[1]])
+                setActive(next)
+                if (!reviewingTerrain) setAnnouncement(`지형 칸 현재 ${next.join(', ')}`)
+                return
+              }
               if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); paint(active) }
             }} />}
           {positions.map((p, index) => {
@@ -257,7 +278,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
     </figure>
     </div>
     {editable && <p className="caption">칸을 끌어 칠하거나 노란 칸에서 방향키와 Enter를 쓰세요. {reviewingTerrain ? '칸 색상표를 확정하면 수정한 칸이 저장됩니다.' : '빨간 점은 프롭입니다. 수정 요청 뒤 새 초안을 확인하세요.'}</p>}
-    <span className="caption" role="status" aria-live="polite">{announcement || [`맵 ${settings.size.join('×')}칸`, showClear ? clearNote : null].filter(Boolean).join(' · ')}</span>
+    <span className="caption" role="status" aria-live="polite">{(reviewingTerrain ? cellInfo : announcement) || [`맵 ${settings.size.join('×')}칸`, showClear ? clearNote : null].filter(Boolean).join(' · ')}</span>
     {comparison && mode !== 'concept' && <div className="mk-room-doodle-read">
       <RoomDoodleToggles drawing={showDoodle} onDrawing={() => setShowDoodle((shown) => !shown)}
         differences={{ shown: showDifferences, toggle: () => setShowDifferences((shown) => !shown) }} />

@@ -66,6 +66,7 @@ test.afterAll(async () => {
 test('fits the complete preview inside its padded stage after candidate and window changes', async ({}, testInfo) => {
   // 에셋 한 장 shows every candidate side by side (as 할 일 does), each with its own pick.
   await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="make:goblin_sword"]').click()
+  await expect(page.getByRole('button', { name: '실루엣', exact: true })).toHaveAttribute('aria-pressed', 'true')
   for (const [width, height] of [[1440, 960], [1100, 800], [1440, 1100]]) {
     await app.evaluate(({ BrowserWindow }, bounds) => BrowserWindow.getAllWindows()[0].setBounds(bounds), { width, height })
     for (let i = 0; i < sizes.length; i++) {

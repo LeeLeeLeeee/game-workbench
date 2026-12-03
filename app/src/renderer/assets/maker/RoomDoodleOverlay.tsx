@@ -41,7 +41,7 @@ export function RoomDoodleOverlay({ doodle, showDoodle, comparison, transform }:
   comparison?: RoomDoodleComparison
   transform?: string
 }) {
-  const layers = useMemo(() => {
+  const { layers, terrainOutline } = useMemo(() => {
     const paths = new Map<string, string[]>()
     for (const cell of doodle.cells) {
       if (!roomDoodleInBounds(cell, doodle.size)) continue
@@ -49,11 +49,15 @@ export function RoomDoodleOverlay({ doodle, showDoodle, comparison, transform }:
       cells.push(cellPath(cell))
       paths.set(cell.key, cells)
     }
-    return paths
+    return { layers: paths, terrainOutline: doodle.terrains.flatMap(({ id }) => paths.get(id) ?? []).join('') }
   }, [doodle])
   return <g transform={transform} pointerEvents="none" aria-hidden="true">
     {showDoodle && <g data-room-doodle-layer="drawing">
       {doodle.terrains.map(({ id, color }) => <path key={id} d={layers.get(id)?.join('')} fill={color} fillOpacity={0.42} />)}
+      {terrainOutline && <>
+        <path d={terrainOutline} fill="none" stroke="#101017" strokeWidth={3} vectorEffect="non-scaling-stroke" />
+        <path d={terrainOutline} fill="none" stroke="#f8f5ff" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+      </>}
       {ROOM_DOODLE_STRUCTURES.map(({ key, color }) => <path key={key} d={layers.get(key)?.join('')}
         fill={color} fillOpacity={0.25} stroke={color} strokeWidth={2} vectorEffect="non-scaling-stroke" />)}
     </g>}

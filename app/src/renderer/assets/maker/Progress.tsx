@@ -212,7 +212,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [touchView, setTouchView] = useState<TouchView>('original')
   const [selectedConversion, setSelectedConversion] = useState<string | null>(null)
   const [warningTarget, setWarningTarget] = useState<{ key: string; id: string; regions: Rect[] } | null>(null)
-  const defaultCandidateView = job.kind === 'wall' || job.kind === 'material' ? 'original' : 'silhouette'
+  const defaultCandidateView = job.kind === 'wall' || job.kind === 'material' || job.kind === 'map' ? 'original' : 'silhouette'
   const [candidateView, setCandidateView] = useState<'silhouette' | 'original'>(defaultCandidateView)
   const [reason, setReason] = useState('')
   const [confirmReason, setConfirmReason] = useState('')
