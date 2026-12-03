@@ -315,4 +315,5 @@
 - 19-2a(게임 연결, codex-a): claude-a 최종 리뷰 꼭 1(실제 Godot 시험 없음)·좋음 4 → 모두 고침(9d8ff68f, 실제 Godot 시험 추가). 19-1b의 import 순환(scan → animationAttachments → pathStore → store)은 3b0b4077로 끊음.
 - 19-2a 리드 실제 앱 확인(사본 w192a·w19-2c-check): Gym 없는 게임 카드의 상태 글자, 설치 중 「가져오는 중」 글자, 설치 뒤 project.godot `Gym=`·plugin.cfg, 기존 자동 검사 headless 통과, 가짜 Godot 편집기를 연 동안 설치 거절(파일 그대로), 스킬 「Godot 검사」의 「내 게임의 전투 장면」 준비 칸(실행 애드온 넣음, main.tscn, 연결됨) → main 병합(타입 검사 통과).
 - 병합 뒤 import 순환 검사 1건 실패: 19-2c의 `reactions.ts`가 `makeDir` 때문에 `maker/store`를 불러와 scan → layout → reactions → store → scan 순환. 19-2c 병합 때 순환 검사를 돌리지 않아 놓침 → codex-b가 고침. 이후 병합마다 `architecture-cycles`도 돌림.
-- 19-2d(사람이 볼 것, codex-b 5175bbe2)와 19-2b(대응표와 애드온, codex-a 53064730) 완료 보고 → claude-a 최종 리뷰.
+- 순환 수정(codex-b, app/w19-2c-cycle c804ae9a: `readReactions`를 `readReactions.ts`로 분리) → main 병합, architecture-cycles 3/3·타입 검사 통과.
+- 19-2d(사람이 볼 것, codex-b 5175bbe2)와 19-2b(대응표와 애드온, codex-a 9afeb27b, main 539d51fd 위로 리베이스) 완료 보고 → claude-a 최종 리뷰. codex-b는 19-2f 시작.
