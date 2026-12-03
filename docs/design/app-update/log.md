@@ -339,3 +339,8 @@
 - S3 리드 앱 확인(사본 w19-3-s3 잉크 서고 쿼터뷰, 새 캐릭터 s3_scribe): 07 외곽선 손질 도구 없음·관절 없는 캐릭터 자세 다름·07 기준이 04보다 엄격 등 꼭 3·좋음 2 → codex-b 5cf41ae0(main 병합 e272ddea 위). 다시 요청 → 11/11 통과, 같은 자세, 등록에 directions·`기준그림-ne`. 사용자 지시 「완벽보다 어느 정도까지만, UI/UX·제작 흐름 개선에 집중」으로 방향 동작 생성과 Godot 재생은 시험으로 갈음.
 - main 병합: 19-3f(19-3e 포함). 타입 검사, architecture-cycles 3/3. 이어서 test:all 한 번, claude-a에게 Wave 20 준비 「제작 흐름 걸어 보기」(brief-w20-walk.md).
 - Wave 19 끝 test:all(main 887d46ca, 27분): 단위 2649/19 실패/9 건너뜀, Godot 21/0, E2E 343/3/10, Python 1134/2. 모두 새 필드·도구·단계 순서를 모르는 낡은 기대값과 시험용 래퍼 → codex-a app/w19-tests 27f050b6(단위 5파일 87/87, Python 154/154), codex-b app/w19-e2e 3642038f(3/3). 둘 다 main에 병합.
+
+## 2026-12-04 · Wave 20 계획과 20-2 병합
+
+- 걷기(`reviews/W20-walk.md`), agy 아이디어, 리드 목록을 합쳐 `plan-wave20.md`를 쓰고 agy 검증(틀린 곳 10, 빠진 것 7, 겹침 6, 줄일 것 5)을 반영했습니다(495e2be5).
+- 20-2 실행 보이기(codex-b): 최종 리뷰 막을 것 0, 고칠 것 1, 넘길 것 2. 리드 앱 확인에서 둘을 더 찾아 함께 고쳤습니다(b58340f8). main 병합 e5e6cb25, 타입 검사와 `architecture-cycles` 통과.
