@@ -103,6 +103,7 @@ interface Live {
   protocolError?: string
   cleanup?: () => void
   blockCandidate?: string
+  lateBlockAt?: string
   initialProgress?: AgentStepProgress
   progress: RunSpec['progress']
   lastError: string | null
@@ -312,12 +313,17 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
       l.record.advanced = (initial !== undefined && finalProgress.step !== initial.step) ||
         (finalProgress.at !== null && (previousTime === null || Date.parse(finalProgress.at) > Date.parse(previousTime)))
     }
+    const recorded = finalProgress?.result
     let state: AgentRunView['state'] = 'failed'
     let reason: string | null = null
     if (l.protocolError) reason = l.protocolError
     else if (l.stopReason !== null) [state, reason] = ['stopped', l.stopReason]
     else if (l.spawnError !== null) reason = l.spawnError
-    else if (providerOf(l.record.agent).requiresResult && !l.end) reason = 'agy의 실행 결과 줄을 받지 못했습니다.'
+    else if (recorded !== undefined && recorded.at === l.lateBlockAt) {
+      state = recorded.state
+      reason = recorded.reason ?? (state === 'failed' ? '제작 단계가 실패했습니다.' : null)
+      l.record.activity = reason ?? '제작 단계 결과를 기록했습니다.'
+    } else if (providerOf(l.record.agent).requiresResult && !l.end) reason = 'agy의 실행 결과 줄을 받지 못했습니다.'
     else if (l.blockCandidate && !l.record.advanced && (l.end?.blocked || l.end?.ok !== false && code !== null)) {
       reason = l.record.blockedReason = l.blockCandidate
       note(l, `막힘: ${reason}`)
@@ -452,13 +458,23 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
         if (events.length === 0) return
         const previousWarning = l.record.warning
         const previousDenials = l.record.denied.length
+        const result = events.some((e) => e.blockCandidate || e.denied) ? l.progress?.()?.result : undefined
+        // A refusal after a new stage result belongs in the log, including the provider's final summary.
+        const logOnly = result !== undefined && result.at !== l.initialProgress?.result?.at &&
+          Date.parse(result.at) >= Date.parse(l.record.startedAt)
+        if (logOnly) l.lateBlockAt = result.at
         for (const e of events) {
+          if (e.end) l.end = e.end
+          if (logOnly) {
+            const activity = e.activity ?? (e.denied ? `권한 없음: ${e.denied}` : e.blockCandidate)
+            if (activity) note(l, activity, false)
+            continue
+          }
           if (e.activity) note(l, e.activity)
           if (e.denied) l.record.denied.push(e.denied)
           if (e.warning) l.record.warning = e.warning
           if (e.blockCandidate) l.blockCandidate = e.blockCandidate
           if (e.error) l.lastError = e.error
-          if (e.end) l.end = e.end
           if (e.fatal && l.stopReason === null) {
             l.protocolError = e.fatal
             note(l, e.fatal)

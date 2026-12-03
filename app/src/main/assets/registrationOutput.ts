@@ -10,7 +10,7 @@ export const OUTPUT_CONTRACT_VERSION = 1
 const staticRegistrationKinds = ['material', 'map', 'tileset', 'item', 'prop', 'wall'] as const satisfies readonly ReadyAssetKind[]
 export const hasStaticRegistration = (kind: ReadyAssetKind | undefined): kind is typeof staticRegistrationKinds[number] =>
   staticRegistrationKinds.some(registered => registered === kind)
-export const isStaticRegistrationStep = (step: string) => staticRegistrationKinds.some(kind => KIND_POLICY[kind].finishStepId === step)
+export const isStaticRegistrationStep = (step: string) => step === '06-poses' || staticRegistrationKinds.some(kind => KIND_POLICY[kind].finishStepId === step)
 export const hasV2Registration = (kind: ReadyAssetKind | undefined, step?: string): kind is ReadyAssetKind =>
   hasStaticRegistration(kind) || (kind === 'character' && (step === '04-touch' || step === '06-parts'))
 export const WALL_EXPORTS: readonly string[] = ['walls.png', 'walls-low.png', 'wall.json']
@@ -267,6 +267,14 @@ export function outputContract(
       for (const part of rigPartNames(readRig())) {
         add(`06-parts/parts/${part}.json`, 'part')
         add(`06-parts/layers/${part}.png`, 'layer')
+      }
+    } else if (kind === 'item' && id === '06-poses') {
+      add(`${asset}.png`)
+      add(`${asset}.aseprite`, 'editor')
+      for (const file of ['item.json', `${asset}.poses.png`, `${asset}-poses.aseprite`]) {
+        const source = `06-poses/${file}`
+        if (!final.outputs.some(output => output.file === source)) issues.push(`${id}에서 다시 확정할 파일: ${source}`)
+        add(file, file.endsWith('.aseprite') ? 'editor' : 'output', source)
       }
     } else if (kind === 'character' || id !== KIND_POLICY[kind].finishStepId) {
       throw new Error(`종류와 마지막 제작 단계가 일치하지 않습니다: ${kind}, ${id}`)

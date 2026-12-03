@@ -70,6 +70,7 @@ b.na-who { color: var(--white); }
 .na-height-figures > img { image-rendering: pixelated; object-fit: fill; }
 .na-height-comparison figcaption { display: grid; margin-top: var(--space-1); }
 .na-field .caption[data-bad='true'] { color: var(--white); }
+.na-weapon-reason { min-height: 1lh; }
 .na-style { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
 .na-style button[aria-expanded='true'] { border-color: var(--white); }
 .na-style-edit { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; padding: var(--space-3); border: 1px solid var(--graphite); border-radius: var(--radius-card); }

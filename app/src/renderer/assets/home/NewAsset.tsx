@@ -5,14 +5,14 @@ import { ArtStylePicker } from '../maker/ArtStylePicker'
 import { PaletteSwatches } from '../maker/CriteriaForm'
 import { materialStylePrompt } from '../../../shared/maker/requests'
 import { artStylePrompt, ART_STYLES, type ArtStyleId } from '../../../shared/maker/artStyles'
-import { CHARACTER_VIEWS, type CharacterCameraView, type CriteriaPatch, type Outline, type SpecOptions } from '../../../shared/maker/files'
+import { CHARACTER_VIEWS, WEAPON_MODES, type WeaponMode, type CharacterCameraView, type CriteriaPatch, type Outline, type SpecOptions } from '../../../shared/maker/files'
 import { ASSET_KINDS, DEFAULT_TILE_SIZE, KIND_POLICY, kindOf, usesGameTileSize, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
 import { MAP_ASSET_FIELDS, isMapSettings, mapAssetChoices, mapSizeProblem, type MapAssets } from '../../../shared/maker/map'
 import { reconcileRoomDoodle, roomDoodleInBounds, roomDoodleTerrains, type RoomDoodleDraft } from '../../../shared/maker/roomDoodle'
 import { isPropSettings } from '../../../shared/maker/prop'
 import { projectSide } from '../../../shared/maker/projection'
 import { groundJoints, validateSkeleton, type CheckProblem, type Skeleton } from '../../../shared/maker/skeleton3d'
-import { ASSET_NAME, CHARACTER_VIEW_LABELS, characterView, viewConflict, type AssetSetup, type CharacterStart, type SpecStart } from '../../../shared/maker/spec'
+import { ASSET_NAME, CHARACTER_VIEW_LABELS, canSwapWeapon, characterView, heldObjectHint, viewConflict, type AssetSetup, type CharacterStart, type SpecStart } from '../../../shared/maker/spec'
 import { KIND_USER_STAGES } from '../../../shared/maker/stages'
 import { QUARTER_PARTS_MESSAGE, wantsParts } from '../../../shared/maker/steps'
 import { characterReference } from '../../../shared/maker/stickFigure'
@@ -48,7 +48,8 @@ const STEP_LINES: Record<string, [string, string]> = {
   pixel: ['픽셀 그림으로 옮깁니다.', '그림을 확정합니다.'],
   joints: ['관절을 찾습니다.', '위치를 확정합니다.'],
   parts: ['부위로 나눕니다.', '확정하면 게임에 들어갑니다.'],
-  finish: ['마무리합니다.', '확정하면 게임에 들어갑니다.']
+  finish: ['마무리합니다.', '확정하면 게임에 들어갑니다.'],
+  poses: ['무기 자세 네 가지를 만듭니다.', '잡는 점과 끝점을 확정합니다.']
 }
 const MAP_LINES: Record<string, [string, string]> = { pixel: ['칸 색상표로 줄입니다.', '색상표를 확정합니다.'], finish: ['배치 초안을 만듭니다.', '확정하면 게임에 들어갑니다.'] }
 /** The last stage's confirm puts the asset in the game (a character without parts: its pixel picture). */
@@ -190,6 +191,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   const [styleFrom, setStyleFrom] = useState('')
   /** 부위로 움직일 캐릭터 (characters; off for a new one) and 그림체 참고 (a registered asset of this game, or none). */
   const [parts, setParts] = useState(false)
+  const [weaponChoice, setWeaponChoice] = useState<WeaponMode | null>(null)
   /** 보는 방향 (characters); a character with parts is drawn from the side whatever this says. */
   const [charView, setCharView] = useState<CharacterCameraView | null>(null)
   const [styleRef, setStyleRef] = useState<string | null>(null)
@@ -367,6 +369,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     setStyleFrom('')
     if (!keepOptions) {
       setParts('skeleton' in spec && wantsParts(spec))
+      setWeaponChoice('skeleton' in spec ? spec.weapon ?? null : null)
       setCharView('skeleton' in spec ? spec.view ?? 'side' : null)
       setStyleRef(spec.styleRef ?? null)
     }
@@ -397,10 +400,19 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     return JSON.stringify(madeSkeleton.bones) !== JSON.stringify(start.bones)
   }, [madeSkeleton, template])
   // A character without parts ends at its pixel picture (requestSteps): 2 stages to decide instead of 4.
-  const stages = KIND_USER_STAGES[kind].filter((s) => s.id !== 'complete' && (kind !== 'character' || parts || (s.id !== 'joints' && s.id !== 'parts')))
+  const stages = KIND_USER_STAGES[kind].filter((s) => s.id !== 'complete' && (s.id !== 'poses' || settings.item.madeFor !== undefined) && (kind !== 'character' || parts || (s.id !== 'joints' && s.id !== 'parts')))
   const direction = (camera: CameraView): CharacterCameraView => parts ? 'side' : charView ?? (camera === 'quarter' ? 'three-quarter' : 'side')
   const shownView = direction(game.view)
-  const options = (camera = game.view): SpecOptions => kind === 'character' ? { parts, view: direction(camera), styleRef } : { styleRef: kind === 'wall' ? null : styleRef }
+  const equipment = made?.spec.criteria.equipment ?? []
+  const weaponHint = heldObjectHint(description, equipment)
+  const swapAllowed = canSwapWeapon(skeleton)
+  const weaponFor = (words: string): WeaponMode => {
+    if (weaponChoice !== null && (weaponChoice !== 'item' || swapAllowed)) return weaponChoice
+    return heldObjectHint(words, equipment) ? 'part' : 'none'
+  }
+  const options = (camera = game.view, words = description): SpecOptions => kind === 'character'
+    ? { parts, view: direction(camera), styleRef, weapon: weaponFor(words) }
+    : { styleRef: kind === 'wall' ? null : styleRef }
   /** The batch lines that hold an entry, with their line number; a later line with an earlier line's name is marked. */
   const entries = useMemo(() => {
     const seen = new Set<string>()
@@ -501,8 +513,8 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
       const setup = gameNow.current
       const start = startOf(kind, setup ? withGame(settings, setup.view, doorFrame?.tileSize ?? setup.tileSize) : settings, entry.description)
       const created = alternative
-        ? await window.wb.makerCreateAlternative(gameId, alternative.name, entry.char, start, options(setup?.view))
-        : await window.wb.makerCreate(gameId, entry.char, start, options(setup?.view))
+        ? await window.wb.makerCreateAlternative(gameId, alternative.name, entry.char, start, options(setup?.view, entry.description))
+        : await window.wb.makerCreate(gameId, entry.char, start, options(setup?.view, entry.description))
       if (!created.ok) return { problems: problemsOf(created), view: null }
       memory.created.add(entry.char)
     } else {
@@ -513,9 +525,15 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
       }
       // Only a choice made here and different from the draft's: an unchanged one is not sent.
       const spec = view.spec
-      const differs = (kind === 'character' && 'skeleton' in spec && (wantsParts(spec) !== parts || characterView(spec) !== shownView)) || (spec.styleRef ?? null) !== options().styleRef
-      if (!view.job.started && changed('options') && differs) {
-        const saved = await window.wb.makerSaveOptions(gameId, view.char, options())
+      const nextOptions = options(game.view, entry.description)
+      const weaponChanged = 'skeleton' in spec && spec.weapon !== nextOptions.weapon &&
+        (spec.weapon === undefined || (weaponChoice !== null && changed('options')))
+      const otherOptionsChanged = changed('options') && ((kind === 'character' && 'skeleton' in spec &&
+        (wantsParts(spec) !== parts || characterView(spec) !== shownView)) || (spec.styleRef ?? null) !== nextOptions.styleRef)
+      if (!view.job.started && (weaponChanged || otherOptionsChanged)) {
+        const saved = await window.wb.makerSaveOptions(gameId, view.char, {
+          ...(otherOptionsChanged ? nextOptions : {}), weapon: weaponChanged ? nextOptions.weapon : undefined
+        })
         if (!saved.ok) return { problems: problemsOf(saved), view }
       }
     }
@@ -959,6 +977,18 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
             onChange={(e) => { edited.fields.add('options'); setParts(e.target.checked) }} />팔다리를 따로 움직일 캐릭터 (관절·부위까지 만들기)</label>
           {quarterCharacter && <span className="caption">게임 설정의 쿼터뷰로 그립니다. 관절·부위 만들기는 옆모습에서 지원합니다.</span>}
         </div>}
+        {kind === 'character' && <div className="na-field" role="radiogroup" aria-label="무기">
+          <span className="na-label">무기</span>
+          <div className="na-options">{WEAPON_MODES.map((mode) => <label key={mode}>
+            <input type="radio" name={`${id}-weapon`} checked={weaponFor(description) === mode}
+              disabled={busy || made?.job.started === true || (mode === 'item' && !swapAllowed)}
+              onChange={() => { edited.fields.add('options'); setWeaponChoice(mode) }} />
+            {{ none: '없음', part: '그림에 붙은 무기', item: '바꿔 끼우는 무기' }[mode]}
+          </label>)}</div>
+          <span className="caption na-weapon-reason">{weaponChoice !== null ? '직접 고른 무기 방식을 씁니다.'
+            : weaponHint && !batch ? `설명에 ‘${weaponHint}’ 낱말이 있어 무기를 따로 나눕니다.` : ''}</span>
+          {!swapAllowed && <span className="caption">바꿔 끼우는 무기는 가까운 팔이 있는 두 발 뼈대에서 고를 수 있습니다.</span>}
+        </div>}
         {kind === 'character' && !quarterCharacter && <div className="na-field" role="radiogroup" aria-label="보는 방향">
           <span className="na-label">보는 방향</span>
           <div className="na-options">{CHARACTER_VIEWS.map((v) => <label key={v}>
@@ -975,7 +1005,9 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
         <h2 className="side-panel-title">진행 순서 <span>내가 할 일 {stages.length}번</span></h2>
         <ol>{stages.map((s, i) => {
           const [agent, mine] = (s.id === 'design' && (kind === 'character' || kind === 'item') ? ['디자인 세 안을 한 장에 그립니다.', '하나를 고릅니다.'] : s.id === 'design' && kind === 'tileset' ? ['경계 타일 견본 한 장을 그립니다.', '견본을 확인합니다.'] : kind === 'wall' && s.id === 'design' ? ['벽 조각 견본 한 장을 그립니다.', '견본을 확인합니다.'] : kind === 'wall' && s.id === 'finish' ? ['높은 벽과 낮은 벽을 만들어 견본 방을 조립합니다.', '이음과 가림을 확인합니다.'] : kind === 'map' ? MAP_LINES[s.id] : undefined) ?? STEP_LINES[s.id] ?? [`${s.label}${s.objectParticle} 만듭니다.`, '확정합니다.']
-          return <li key={s.id}><span className="na-who">{agent}<span>에이전트</span></span><b className="na-who">{i === stages.length - 1 ? LAST_LINE : mine}<span>나</span></b></li>
+          const action = i === stages.length - 1 ? LAST_LINE
+            : kind === 'item' && s.id === 'finish' ? '아이콘의 잡는 점을 확정합니다.' : mine
+          return <li key={s.id}><span className="na-who">{agent}<span>에이전트</span></span><b className="na-who">{action}<span>나</span></b></li>
         })}</ol>
       </section>
       {skeletonIssues.length > 0 && <div role="alert" className="na-blocked">

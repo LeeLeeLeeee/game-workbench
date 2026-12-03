@@ -259,6 +259,36 @@ test('제작: a failed agent and a missing CLI are explained in one line', async
   }, FAKE)
 })
 
+test('제작: a command refused after recording failure only appears in the log', async () => {
+  const go = join(root, 'go-after-failure')
+  const command = 'tools/agent/run ls -la'
+  const reason = '무기 길이가 아이콘보다 깁니다.'
+  const statusFile = join(charDir(), 'status.json')
+  const previousStatus = readFileSync(statusFile)
+  script([
+    init,
+    { wait: go },
+    bash(command),
+    { out: { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: `t${command.length}`,
+      is_error: true, content: 'Permission to use Bash has been denied' }] } } },
+    { out: { type: 'result', subtype: 'success', result: `Unable to run ${command}` } }
+  ])
+  await runButton().click()
+  await expect(handoff().getByRole('status', { name: '에이전트 실행 상태' })).toContainText('시작했습니다 · fake-model')
+  writeFileSync(statusFile, status({ state: 'failed', attempt: 2, handled: ['d1'], endedAt: new Date().toISOString(), message: reason }))
+  writeFileSync(go, '')
+
+  const result = handoff().locator('.handoff-result')
+  await expect(result).toContainText('실패')
+  await expect(result).toContainText(reason)
+  await expect(handoff()).not.toContainText(command)
+  await handoff().getByRole('button', { name: '작업 기록 보기' }).click()
+  const panel = handoff().getByRole('dialog', { name: '에이전트 작업 기록' })
+  await expect(panel.getByRole('list', { name: '작업 기록' })).toContainText(`권한 없음: Bash: ${command}`)
+  await panel.getByRole('button', { name: '에이전트 작업 기록 닫기' }).click()
+  writeFileSync(statusFile, previousStatus)
+})
+
 test('애니메이션: 실행 gives the agent the request folder, the animate tools and nothing else to write', async () => {
   script([init, { out: { type: 'result', subtype: 'success', is_error: false, result: '재생 검토에서 멈췄습니다.' } }])
   await page.getByRole('region', { name: '에셋 한 장' }).locator('.screen-head').getByRole('button', { name: '에셋', exact: true }).click()

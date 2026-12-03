@@ -8,14 +8,16 @@ const DIR = join(SRC, 'shared', 'maker')
 const specifiersOf = (file: string): string[] =>
   [...readFileSync(file, 'utf8').matchAll(/(?:^|\s)(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/gm)].map((m) => m[1])
 
-it('shared/maker/*.ts import only sibling files, shared validators and workflow rules', () => {
+it('shared/maker/*.ts import only sibling files, pure shared contracts and workflow rules', () => {
   const validatorImports = specifiersOf(join(DIR, '..', 'validators.ts'))
   expect(validatorImports.filter((s) => s !== './rules/playRules.json')).toEqual([])
+  const weaponImports = specifiersOf(join(DIR, '..', 'weapon.ts'))
+  expect(weaponImports.filter((s) => s !== './validators')).toEqual([])
   const files = readdirSync(DIR).filter((f) => f.endsWith('.ts'))
   expect(files.length).toBeGreaterThan(0)
   for (const f of files) {
     for (const s of specifiersOf(join(DIR, f))) {
-      if (s === '../validators' || s === '../rules/workflowRules.json') continue
+      if (s === '../validators' || s === '../weapon' || s === '../rules/workflowRules.json') continue
       expect(s, f).toMatch(/^\.\/[^/]+$/)
     }
   }

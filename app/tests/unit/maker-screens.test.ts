@@ -137,6 +137,14 @@ describe('main result messages', () => {
     ])).toBe('자동 검사 3개 중 2개 안 맞음: 외곽선 빈 곳, 기타 검사')
   })
 
+  it('groups outline failures across weapon poses', () => {
+    expect(checkSummary([
+      { id: 'held.outlineGaps', ok: false, detail: '' },
+      { id: 'raised.outlineClumps', ok: false, detail: '' },
+      { id: 'swing_a.outlineGaps', ok: true, detail: '' }
+    ], 'item')).toBe('자동 검사 3개 중 2개 안 맞음: 외곽선')
+  })
+
   it('uses user stages and hides protocol paths in relayed messages', () => {
     const shown = userMessage('04-touch/base.png: 04 손질 확인. 01을 다시 합니다. 06-parts')
     expect(shown).toBe('결과 파일: 픽셀 그림 확인. 디자인을 다시 합니다. 부위')

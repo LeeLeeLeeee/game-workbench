@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { agentTargetKey, type AgentId, type AgentRunView, type AgentTarget } from '../../src/shared/agents'
+import { agentTargetKey, type AgentId, type AgentRunView, type AgentStepProgress, type AgentTarget } from '../../src/shared/agents'
 import { createAgentRunner, type AgentRunner, type RunSpec } from '../../src/main/agents/runner'
 
 const FAKE = join(__dirname, 'fixtures', 'agents', 'fake-agent.mjs')
@@ -149,6 +149,30 @@ describe('agent runner', () => {
     expect(activities()).toContain('주의: 도구를 실행할 수 없습니다.')
     expect(createAgentRunner({ dir: join(root, 'runs'), onUpdate: () => undefined }).get(key)?.warning)
       .toBe('도구를 실행할 수 없습니다.')
+  })
+
+  it.each([
+    { state: 'failed', reason: '무기 길이가 아이콘보다 깁니다.' },
+    { state: 'succeeded', reason: null }
+  ] as const)('keeps the recorded $state result when a later tool is refused', async ({ state, reason }) => {
+    const gate = join(root, 'recorded')
+    const command = 'tools/agent/run ls -la'
+    const progress: AgentStepProgress = { step: '06-poses', at: null }
+    start([
+      { wait: gate },
+      { out: { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'late', name: 'Bash', input: { command } }] } } },
+      { out: { type: 'result', subtype: 'success', result: `Unable to run ${command}`,
+        permission_denials: [{ tool_use_id: 'late', tool_name: 'Bash', tool_input: { command } }] } }
+    ], MAKE, 'claude', FAKE, () => ({ ...progress }))
+    progress.result = { at: new Date().toISOString(), state, reason }
+    writeFileSync(gate, '')
+
+    const run = await ended()
+    expect(run).toMatchObject({ state, reason, denied: [] })
+    expect(run.warning).toBeUndefined()
+    expect(run.blockedReason).toBeUndefined()
+    expect(run.activity).not.toContain(command)
+    expect(activities()).toContain(`권한 없음: Bash: ${command}`)
   })
 
   it('keeps an MCP result error as a warning even when no stage advanced', async () => {

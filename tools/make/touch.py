@@ -344,6 +344,10 @@ def undo_replace(d):
 def read_cells(d, cells=(), box=None, source="now"):
     """Lines of text: "x,y #rrggbb" (or "." transparent) per cell, or the box's rows as letters with a legend."""
     name, img = picture_now(Path(d), source)
+    return format_cells(name, img, cells, box)
+
+
+def format_cells(name, img, cells=(), box=None):
     h, w = img.shape[:2]
     out = [f"{name}, {w}×{h}"]
     for x, y in cells:
@@ -365,6 +369,14 @@ def read_cells(d, cells=(), box=None, source="now"):
                 f"     {''.join(str((x0 + i) % 10) for i in range(bw))}  (x 끝자리)", *rows,
                 *(f"{v} {c}" for c, v in legend.items())]
     return out
+
+
+def cell_coordinates(value):
+    try:
+        x, y = (int(v) for v in value.split(","))
+    except ValueError as error:
+        raise ValueError("칸은 X,Y로 적습니다(예: --read 30,41 31,41).") from error
+    return x, y
 
 
 # ------------------------------------------- outline tidy-up (--outline) ---
@@ -708,11 +720,7 @@ if __name__ == "__main__":
         sys.exit(0)
     if a.read or a.box:
         try:
-            cells = [tuple(int(v) for v in c.split(",")) for c in a.read or []]
-            assert all(len(c) == 2 for c in cells)
-        except (ValueError, AssertionError):
-            sys.exit("칸은 X,Y로 적습니다(예: --read 30,41 31,41).")
-        try:
+            cells = [cell_coordinates(c) for c in a.read or []]
             print("\n".join(read_cells(a.char_dir, cells, a.box, a.source)))
         except (ValueError, OSError) as e:
             sys.exit(str(e))

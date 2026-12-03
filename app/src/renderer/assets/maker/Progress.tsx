@@ -719,7 +719,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
 
   // 할 일: a main picture (640) takes the height the window gives it (todo.css), not the asset screen's 640×340 box.
   // `failed`: mark alpha problems on it (a candidate offered again after a failed 02 is not the failed picture).
-  const showFinal = !working && !picking && (stage.id === 'parts' || stage.id === 'finish' || (stage.id === 'complete' && stage.state === 'done'))
+  const showPoses = stage.id === 'poses' || stage.id === 'complete' && view.spec.kind === 'item' && Boolean(view.spec.item.madeFor)
+  const showFinal = !working && !picking && (stage.id === 'parts' || stage.id === 'finish' || stage.id === 'poses' || (stage.id === 'complete' && stage.state === 'done'))
   const quarterMap = view.spec.kind === 'map' && view.spec.map.view === 'quarter'
   const designDoodleView = !working && (picking ? pickStep.id === '01-design' : step.id === '01-design' &&
     (displayImage !== undefined || quarterMap && rejected.length > 0))
@@ -914,7 +915,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       } } : null} touch={!working && !picking && touchReview ? { view: touchView, set: setTouchView } : null}
         backdrop={narrow ? null : backdropViews} />
     </>}
-    stage={<section aria-labelledby="mk-result-title" className="mk-result review-result" data-kind={job.kind} data-review={['joints', 'parts', 'finish', 'complete'].includes(stage.id)}>
+    stage={<section aria-labelledby="mk-result-title" className="mk-result review-result" data-kind={job.kind} data-review={['joints', 'parts', 'finish', 'poses', 'complete'].includes(stage.id)}>
       <h2 id="mk-result-title" className="sr-only">{stage.label}</h2>
       <div className="mk-picture" data-working={working && !earlierConversion ? true : undefined}>
         {working && !earlierConversion ? (working.picture && image(working.picture.file, working.picture.caption, 640)) : <>
@@ -931,7 +932,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {stage.id === 'joints' && step.outputs.length > 0 && <JointsReview gameId={gameId} view={view} version={reviewVersion} waitingId={step.waiting?.id ?? ''}
           jointView={jointView} onJointView={setJointView} editable={!frozen && step.canFix} backdrop={backdrop} onChange={setFix} />}
         {stage.id === 'joints' && step.outputs.length === 0 && <div className="mk-empty">아직 결과가 없습니다</div>}
-        {showFinal && <FinalOutput controls={outputControls} gameId={gameId} view={view} version={reviewVersion} editable={stage.id === 'finish' && step.canFix && !frozen} backdrop={backdrop} edits={fix} roomDoodle={roomDoodle}
+        {showFinal && <FinalOutput showPoses={showPoses} controls={outputControls} gameId={gameId} view={view} version={reviewVersion} editable={(stage.id === 'finish' || stage.id === 'poses') && step.canFix && !frozen} backdrop={backdrop} edits={fix} roomDoodle={roomDoodle}
           onEdits={editingPlacement ? editPlacement : setFix}
           onFinishedPropLight={editFinishedPropLight ? (glow) => {
             void act(() => window.wb.makerFix(gameId, view.char, '05-prop', { glow }, ''), () => setSelected('finish'), true)
@@ -942,7 +943,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           room={touchReview.room && <WallRoomReview gameId={gameId} char={view.char} file={touchReview.room} version={version} />} />}
         {terrainView && <MapOutput controls={outputControls} gameId={gameId} view={terrainView} version={version}
           editable={canConfirmNow} backdrop={backdrop} edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} roomDoodle={roomDoodle} />}
-        {!terrainView && !picking && !touchReview && !comparisonView && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'complete' && (
+        {!terrainView && !picking && !touchReview && !comparisonView && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'poses' && stage.id !== 'complete' && (
           displayImage ? <>
             {image(displayImage.file, stage.label, 640, false, undefined, earlierConversion ? false : undefined, designDoodle)}
             {editDesign && <Button onClick={() => editDesign(displayImage.file)}>고칠 곳 표시</Button>}

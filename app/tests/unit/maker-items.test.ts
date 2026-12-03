@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
 import { confirmGate, createAsset, getMake, previewRequests, requestFix, saveCriteria, saveGameMake, saveItem, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
@@ -176,6 +177,38 @@ describe('item file use cases', () => {
     expect(store.readManifest(CHAR)?.steps.map((s) => s.id)).toEqual(ITEM_STEPS.map((s) => s.id))
     expect(getMake(store, CHAR, NOW)?.skeleton).toBeNull()
     expect(existsSync(join(dir(), 'status.json'))).toBe(false)
+  })
+
+  it('uses real character and hand pixels in both weapon requests', () => {
+    const settings = join(game, '.workbench')
+    const folder = join(game, 'actors', 'knight')
+    mkdirSync(settings)
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(settings, 'settings.json'), JSON.stringify({ characterDir: 'actors' }))
+    const png = new PNG({ width: 128, height: 64 })
+    for (let y = 8; y < 56; y++) {
+      for (let x = 18; x < 24; x++) png.data[(y * png.width + x) * 4 + 3] = 255
+    }
+    for (let y = 39; y < 42; y++) {
+      for (let x = 24; x < 28; x++) png.data[(y * png.width + x) * 4 + 3] = 255
+    }
+    png.data[(70 * 4) + 3] = 255 // Next frame must not affect the measured height.
+    writeFileSync(join(folder, '기준그림.png'), PNG.sync.write(png))
+    writeFileSync(join(folder, 'asset.json'), JSON.stringify({
+      version: 1, kind: 'character', motions: { 기준그림: { frameWidth: 64, frameHeight: 64, frameCount: 2,
+        hand: { version: 1, source: 'rig', frames: [{ at: [26, 40], pose: 'held', layer: 'front' }, null] } } }
+    }))
+    const spec = itemSpec()
+    store.writeSpec(CHAR, { ...spec, item: { ...spec.item, madeFor: 'knight' } })
+    expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
+    expect(store.readManifest(CHAR)?.weaponTargetLength).toBe(19)
+    for (const file of ['01-design', '02-pixel']) {
+      const prompt = readFileSync(join(dir(), 'requests', file + '.md'), 'utf8')
+      expect(prompt).toContain('character height 48px, closed fist about 3px across, grip-to-tip target 19px')
+      expect(prompt).toContain('shaft about 3px thick including its outline')
+      expect(prompt).toContain('32×32px cell')
+      expect(prompt).toContain('01-design/weapon-length.json')
+    }
   })
 
   it('appends a held item grip fix and keeps every agent file unchanged', () => {

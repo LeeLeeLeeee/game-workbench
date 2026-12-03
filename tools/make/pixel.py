@@ -385,18 +385,51 @@ def fits_check(img, size):
     return {"id": "fits", "ok": img.shape[:2] == (size, size) and fits(img), "detail": detail}
 
 
-def place_item(fig, size, line=None):
+WEAPON_LENGTH_FILE = "01-design/weapon-length.json"
+
+
+def weapon_target_length(d, spec, manifest):
+    if spec.get("kind") != "item" or not spec["item"].get("madeFor"):
+        return None
+    max_length = spec["item"]["size"] - 5
+    chosen = d / WEAPON_LENGTH_FILE
+    try:
+        length = json.loads(chosen.read_text(encoding="utf-8")).get("length")
+    except (OSError, ValueError, AttributeError):
+        length = None
+    if type(length) is int and 2 <= length <= max_length:
+        return length
+    suggested = manifest.get("weaponTargetLength")
+    return suggested if type(suggested) is int and 2 <= suggested <= max_length else None
+
+
+def projected_span(fig, angle):
+    ys, xs = np.nonzero(fig[..., 3])
+    radians = math.radians(angle)
+    return float(np.ptp(xs * math.cos(radians) - ys * math.sin(radians)))
+
+
+def place_item(fig, size, line=None, target_length=None, pose_angle=None):
     """Drop specks, remove low-cost lines on the long axis, then center without enlarging."""
     fig = drop_specks(fig)
     ys, xs = np.nonzero(fig[..., 3])
     if len(ys) == 0:
         return None
     crop = fig[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
-    while max(crop.shape[:2]) > size - 2:
+    # The handle can extend a few pixels behind the grip. The exact grip-to-tip
+    # distance is measured in 05, once there is a grip.
+    limit = size - 2 if target_length is None else int(target_length) + 3
+    if pose_angle is not None and target_length is not None:
+        span = projected_span(crop, pose_angle)
+        longest = max(crop.shape[:2])
+        # Scale along the pose direction before thinning rows and columns in the same ratio.
+        want = 1 + round((longest - 1) * target_length / span) if span > target_length + 1 else longest
+        limit = min(size - 2, max(2, want))
+    while max(crop.shape[:2]) > limit:
         landscape = crop.shape[1] > crop.shape[0]
         upright = crop.transpose(1, 0, 2) if landscape else crop
         # choose_lines never removes neighbours: reduce very large designs in several passes.
-        want = max(size - 2, (upright.shape[0] + 1) // 2 + 1)
+        want = max(limit, (upright.shape[0] + 1) // 2 + 1)
         thinned = shrink(upright, want, line, keep_width=True)
         crop = thinned.transpose(1, 0, 2) if landscape else thinned
     crop = drop_specks(crop)
@@ -436,6 +469,8 @@ class PlacementContext:
     skeleton: dict | None
     line: tuple[int, int, int] | None
     offset: Sequence[int] | None = None
+    weapon_length: float | None = None
+    pose_angle: float | None = None
 
 
 def character_height(skeleton):
@@ -506,7 +541,7 @@ def character_candidate(fig, spec, skeleton, line, method="area"):
 
 def item_pixels(ctx: PlacementContext):
     size = ctx.spec["item"]["size"]
-    placed = place_item(ctx.figure, size, ctx.line)
+    placed = place_item(ctx.figure, size, ctx.line, ctx.weapon_length, ctx.pose_angle)
     return placed, (size, size), fits_check(placed, size) if placed is not None else None, None
 
 
@@ -798,7 +833,7 @@ def tileset_alpha_issues(missing, settings):
     return [{"tile": index} for index in sorted(affected)]
 
 
-def convert(spec, skeleton, source, offset=None):
+def convert(spec, skeleton, source, offset=None, *, weapon_length=None, pose_angle=None):
     """02 on one design picture without writing anything; run and --preview share it. Always "grid", "logical" (the
     diagnostics) and "failure" ({"message", "cause", "checks"} when 02 stops before its checks, else None); characters
     that reach the palette also get "resample" and "candidates" ({method: picture}); characters, items and props that
@@ -864,7 +899,7 @@ def convert(spec, skeleton, source, offset=None):
             candidate, _ = character_candidate(fig, spec, skeleton, line, method)
             if candidate is not None:
                 result["candidates"][method] = candidate
-    placement = PlacementContext(fig, spec, skeleton, line, offset)
+    placement = PlacementContext(fig, spec, skeleton, line, offset, weapon_length, pose_angle)
     placed, (w, h), shape_check, problem = KIND_PIXELS[kind](placement)
     if problem:
         # Only a material --offset outside a large enough swatch is the tool's input; the rest is the picture.
@@ -968,7 +1003,7 @@ def preview_map_box(d, path, source_hash, size):
 
 def run(d, offset=None, box=None, touch_outline=None):
     d = Path(d)
-    _, spec, skeleton, st, decisions = status.load(d)
+    manifest, spec, skeleton, st, decisions = status.load(d)
     if touch_outline is not None:
         rec = st["steps"]["02-pixel"]
         pending = {decision["id"] for decision in decisions} - {i for step in st["steps"].values() for i in step["handled"]}
@@ -1030,7 +1065,8 @@ def run(d, offset=None, box=None, touch_outline=None):
                       checks=[{"id": "fits", "ok": True, "detail": f"{image.width}×{image.height} · 타일 한 칸당 색 하나"},
                               {"id": "palette", "ok": True, "detail": "팔레트 색으로 변환 · 빈 칸 없음"}])
         return 0
-    r = convert(spec, skeleton, source, offset)
+    weapon_length = weapon_target_length(d, spec, manifest)
+    r = convert(spec, skeleton, source, offset, weapon_length=weapon_length)
     if touch_outline is not None and not r.get("repairable"):
         raise status.Stop("손질로 넘길 수 없는 문제가 있습니다. 디자인을 다시 요청하세요.")
     out = d / STEP
@@ -1042,6 +1078,8 @@ def run(d, offset=None, box=None, touch_outline=None):
             fcntl.flock(lock, fcntl.LOCK_EX)
             _, metadata = save_tileset_postprocess(d, path, source.shape[1::-1], source_hash, r["postprocess"], args)
         r["grid"]["postprocess"] = metadata
+    if weapon_length is not None:
+        r["grid"]["weaponTargetLength"] = weapon_length
     status.write_json_atomic(out / "grid.json", r["grid"])
     Image.fromarray(r["logical"]).save(out / "recovered.png")
     if "resample" in r:
@@ -1070,7 +1108,9 @@ def run(d, offset=None, box=None, touch_outline=None):
     completed = r["ok"] or touch_outline is not None
     status.finish(d, STEP, "done" if completed else "failed", outputs, [], checks,
                   "사용자가 조각 손질을 선택했습니다. " + note if touch_outline is not None else r["message"],
-                  cause=None if completed else r["cause"], input_hashes={str(path): source_hash} if spec.get("kind") == "wall" else None)
+                  cause=None if completed else r["cause"],
+                  extra_inputs=[WEAPON_LENGTH_FILE] if weapon_length is not None else [],
+                  input_hashes={str(path): source_hash} if spec.get("kind") == "wall" else None)
     if not completed:
         return 1
     if "03-clean" not in st["steps"]:
@@ -1087,7 +1127,7 @@ def preview(d, candidate, box=None):
         print(f"후보는 에셋 폴더 안의 PNG를 상대 경로로 적습니다: {candidate}")
         return 1
     try:
-        _, spec, skeleton, _, _ = status.load(d)
+        manifest, spec, skeleton, _, _ = status.load(d)
     except status.Stop as e:
         print(e)
         return 1
@@ -1106,7 +1146,7 @@ def preview(d, candidate, box=None):
         except ValueError as e:
             report["problems"] = [str(e)]
     else:
-        r = convert(spec, skeleton, source)
+        r = convert(spec, skeleton, source, weapon_length=weapon_target_length(d, spec, manifest))
         report["block"] = [round(float(v), 2) for v in r["grid"]["blockSize"]]
         if "quality" in r:
             report.update(r["quality"])

@@ -39,7 +39,7 @@ import {
 import * as Job from '../../shared/maker/job'
 import { applyBoneOps, fixProblem, jointBoneOps, jointKeys, readRigParts } from '../../shared/maker/review'
 import { DEFAULT_GAME_MAKE, DEFAULT_TILE_SIZE, hasOddQuarterTileSize, kindOf, QUARTER_TILE_SIZE_MESSAGE, singlePixelArt, type CameraView, type GameMakeFile, type ReadyAssetKind } from '../../shared/maker/kinds'
-import { buildManifest, buildRequests, magnification, mustKeepText } from '../../shared/maker/requests'
+import { buildManifest, buildRequests, magnification, mustKeepText, weaponTargetLength } from '../../shared/maker/requests'
 import type { Problem, Result } from '../../shared/maker/result'
 import { validateSkeleton, type Skeleton } from '../../shared/maker/skeleton3d'
 import { CHAR_NAME, mustKeepProblem, newSpec, replaceItem, replaceMaterial, replaceTileset, replaceWall, replaceMap, replaceProp, replaceSkeleton, sendProblems, setCriteria, setOptions, sideOf, specFacts, type AssetSetup, type SpecStart } from '../../shared/maker/spec'
@@ -71,7 +71,7 @@ type MakeProgressReader = Pick<MakeAssetRepo, 'readSpec' | 'readManifest' | 'rea
 type MakeDecisionWriter = MakeProgressReader & Pick<MakeAssetRepo, 'writeDecisions'>
 type MaterialSources = Pick<MakeAssetRepo, 'listChars' | 'readSpec' | 'readStatus' | 'readJson'> & Pick<MakeMediaPort, 'readMaterialTile'>
 type AssetSources = MapAssetSources & MaterialSources
-type RequestChecks = AssetSources & Pick<MakeLibraryRepo, 'readPalette'> & Pick<StyleRefPort, 'listStyleRefs'>
+type RequestChecks = AssetSources & Pick<MakeLibraryRepo, 'readPalette'> & Pick<StyleRefPort, 'listStyleRefs'> & Pick<MakeMediaPort, 'readWeaponScale'>
 type RequestPreviewStore = RequestChecks & Pick<MakeLibraryRepo, 'readGame'> & Pick<MakeMediaPort, 'readSketch'>
   & Partial<Pick<RoomDoodleFiles, 'readRoomDoodleFile'>>
 type RequestReferenceWriter = MaterialSources & Pick<MakeLibraryRepo, 'readGame'>
@@ -390,7 +390,8 @@ const pngDataUrl = (png: Buffer): string => `data:image/png;base64,${png.toStrin
 export function previewRequests(store: RequestPreviewStore & Pick<MakeAssetRepo, 'readStatus' | 'readManifest' | 'readText'> & Pick<MakeMediaPort, 'readImage'>, char: string): MakerRequestsView | null {
   const spec = specOrNull(store, char)
   if (spec === null) return null
-  const started = ('skeleton' in spec || spec.kind === 'map') && store.readStatus(char) !== null
+  const weapon = spec.kind === 'item' ? spec.item.madeFor : undefined
+  const started = ('skeleton' in spec || spec.kind === 'map' || weapon !== undefined) && store.readStatus(char) !== null
   const manifest = started ? store.readManifest(char) : null
   const camera = started ? manifest?.view ?? 'side' : requestCamera(store, spec)
   const { side } = specFacts(spec)
@@ -428,8 +429,9 @@ export function previewRequests(store: RequestPreviewStore & Pick<MakeAssetRepo,
   } catch (error) {
     problems.push(roomDoodleProblem(messageOf(error)))
   }
-  const requests = buildRequests(spec, side, undefined, camera, assets, savedGeometry ?? quarter?.geometry, doodle ?? undefined)
-  if (started && (camera === 'quarter' || spec.kind === 'map')) {
+  const scale = !started && weapon ? store.readWeaponScale?.(weapon) : undefined
+  const requests = buildRequests(spec, side, undefined, camera, assets, savedGeometry ?? quarter?.geometry, doodle ?? undefined, scale)
+  if (started && (camera === 'quarter' || spec.kind === 'map' || weapon !== undefined)) {
     for (const step of requests.steps) {
       const saved = store.readText(char, step.file, 64_000)
       if (saved !== null) step.markdown = saved.text
@@ -532,7 +534,8 @@ function writeRequestFiles(
   }
   const doodle = editable && spec.kind === 'map' && assets
     ? prepareRoomDoodle({ readRoomDoodleFile }, char, spec, assets) : null
-  const set = buildRequests(spec, side, undefined, camera, assets, quarter?.geometry, doodle ?? undefined)
+  const scale = spec.kind === 'item' && spec.item.madeFor ? store.readWeaponScale?.(spec.item.madeFor) : undefined
+  const set = buildRequests(spec, side, undefined, camera, assets, quarter?.geometry, doodle ?? undefined, scale)
   if (side !== null && 'skeleton' in spec) {
     const reference = quarter?.figure ?? characterReference(spec.skeleton, side, camera, tile)
     store.writeSkeleton(char, toSkeletonFile(char, side, quarter?.geometry), reference, magnification(spec.criteria.grid))
@@ -547,6 +550,7 @@ function writeRequestFiles(
   const markdown = Object.fromEntries(set.steps.map((s) => [s.file, s.markdown]))
   const view = 'skeleton' in spec && camera === 'side' ? undefined : camera
   const manifest = buildManifest(set, now, store.specSha256(char), view, quarter?.geometry.tileSize, sketchHash)
+  if (spec.kind === 'item' && scale) manifest.weaponTargetLength = weaponTargetLength(spec, scale)
   if (editable && spec.kind === 'map') {
     writeRoomDoodleFile(char, ROOM_DOODLE_MAP_SPEC, readRoomDoodleFile(char, 'spec.json'))
     manifest.roomDoodleEditable = true
@@ -613,7 +617,7 @@ function decide(store: MakeDecisionWriter, char: string, now: string, make: (job
   })
 }
 
-export function confirmGate(store: MakeDecisionWriter & MapMaterialSources, char: string, step: StepId, now: string, reason = ''): MakerActionResult {
+export function confirmGate(store: MakeDecisionWriter & MapMaterialSources, char: string, step: StepId, now: string, reason = '', prepare?: () => void): MakerActionResult {
   return decide(store, char, now, (job) => {
     if (step === '05-map') {
       const spec = store.readSpec(char)
@@ -622,7 +626,9 @@ export function confirmGate(store: MakeDecisionWriter & MapMaterialSources, char
         if (blockers.length) return refuse(blockers.map(({ message }) => ({ field: step, message })))
       }
     }
-    return Job.confirmGate(job, step, now, reason)
+    const next = Job.confirmGate(job, step, now, reason)
+    if (next.ok) prepare?.()
+    return next
   })
 }
 
@@ -729,9 +735,14 @@ const FIX_PROBLEMS: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => (store: Pi
     const current = currentSide(sideOf(spec), store.readDecisions(spec.char).decisions)
     const sk = 'joints' in edits && edits.bones !== undefined ? applyBoneOps(current, edits.bones) : current
     if (typeof sk === 'string') return sk
+    if (spec.weapon === 'item' && sk.bones.some((bone) => bone.group === 'weapon')) return '바꿔 끼우는 무기에는 무기 뼈를 붙이지 않습니다.'
     return fixProblem(edits, sk.canvas, jointKeys(sk), readRigParts(store.readJson(spec.char, '06-parts/rig.json')) ?? [])
   },
   item: (spec) => (_store, edits) => {
+    if ('poses' in edits) {
+      return spec.item.madeFor && Object.values(edits.poses).every((point) => point?.every((n) => n >= 0 && n < spec.item.size))
+        ? null : '잡는 점을 각 자세 그림 안에 놓아 주세요.'
+    }
     if (!spec.item.held || !('grip' in edits)) return '손에 드는 아이템만 잡는 점을 고칠 수 있습니다.'
     return edits.grip.every((n) => n >= 0 && n < spec.item.size) ? null : '잡는 점을 그림 안에 놓아 주세요.'
   },
@@ -877,7 +888,7 @@ function archivedPicture(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, 
   }
   const names = {
     '02-pixel': 'pixel.png', '03-clean': 'clean.png', '04-touch': 'base.png', '06-parts': 'recompose.png',
-    '05-item': `${char}.png`, '05-prop': `${char}.png`, '05-map': 'map-preview.png', '05-material': 'tiles.png', '05-tileset': 'tiles.png'
+    '06-poses': `${char}.poses.png`, '05-item': `${char}.png`, '05-prop': `${char}.png`, '05-map': 'map-preview.png', '05-material': 'tiles.png', '05-tileset': 'tiles.png'
   }
   return files.find((f) => f === `${dir}/${names[step]}`)
 }

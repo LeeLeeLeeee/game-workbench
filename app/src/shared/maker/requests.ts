@@ -274,6 +274,7 @@ export function designPrompt(spec: CharacterSpec, skeleton: SideSkeleton, camera
     ...(style === null ? [] : [style]),
     ...(spec.sketchSha256 === undefined ? styleRefLine(spec) : []),
     ...poseLines,
+    ...(spec.weapon === 'item' ? ["EMPTY HANDS: leave out all held items and weapons, even if mentioned in the description or references. Show the near hand as a visible closed fist, shaped as if it grips a handle."] : []),
     ...(spec.sketchSha256 === undefined ? [] : [
       'SHAPE REFERENCE: Image 2 is sketch-ref.png, drawn by the user. Preserve its recognizable silhouette, clothing, equipment, colour placement and required details. Fit those features to the pose, joint positions, proportions, camera and ground line in Image 1. Leave out the sketch background, scribbles and guide marks. If an earlier candidate is attached after Image 2, use it for continuity in details the sketch does not specify.'
     ]),
@@ -429,6 +430,7 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
         '부위 판단은 `--look`으로 다른 모델에게 두 번 따로 묻고, 두 번 다 짚은 지적과 움직이면 바로 보이는(visible) 지적을 고칩니다. 넘어가기로 한 지적은 `06-parts/look-accepted.json`에 이유와 함께 적습니다.', '',
         '확인 그림을 보고 검토 체크를 적은 뒤 `needs_review`로 멈춥니다.'
       ]
+    case '06-poses':
     case '05-item':
     case '05-prop':
     case '05-material':
@@ -479,11 +481,25 @@ const ITEM_CAMERA: Record<CameraView, string> = {
   quarter: 'isometric 2:1 projection'
 }
 
-export function itemDesignPrompt(spec: ItemSpec, camera: CameraView): string {
+export interface WeaponScale { height: number; fistWidth: number | null }
+
+export function weaponTargetLength(spec: ItemSpec, scale: WeaponScale): number {
+  return Math.max(2, Math.min(spec.item.size - 5, Math.round(scale.height * 0.4)))
+}
+
+function weaponScalePrompt(spec: ItemSpec, scale?: WeaponScale): string {
+  const height = scale ? `${scale.height}px` : 'unavailable'
+  const fist = scale?.fistWidth == null ? 'unavailable' : `about ${scale.fistWidth}px across`
+  const length = scale ? `${weaponTargetLength(spec, scale)}px suggested` : 'choose a length in px from the character reference'
+  return `WEAPON SCALE for ${spec.item.madeFor}: character height ${height}, closed fist ${fist}, grip-to-tip target ${length}. Keep the shaft about 3px thick including its outline. Keep the weapon small within the ${spec.item.size}×${spec.item.size}px cell with transparent space around it.`
+}
+
+export function itemDesignPrompt(spec: ItemSpec, camera: CameraView, scale?: WeaponScale): string {
   const style = artStylePrompt(spec.criteria.artStyle)
   return [
     ...variantsLines(spec, 'icon'), subjectLine(spec), ...(style === null ? [] : [style]), ...styleRefLine(spec),
     `VIEW: ${ITEM_CAMERA[camera]}. Each column holds exactly one complete item, centered in its frame with at least a 1-pixel transparent margin. No character, hand or skeleton reference.`,
+    ...(spec.item.madeFor ? [weaponScalePrompt(spec, scale)] : []),
     keepLine(spec), paletteLine(spec)
   ].join('\n')
 }
@@ -491,16 +507,19 @@ export function itemDesignPrompt(spec: ItemSpec, camera: CameraView): string {
 /** Each kind owns its 01 prompt and task texts; later kinds register here alongside their manifest steps. */
 export const DESIGN_PROMPTS = { character: designPrompt, item: itemDesignPrompt, prop: propDesignPrompt, material: materialDesignPrompt, tileset: tilesetDesignPrompt, wall: wallDesignPrompt, map: mapDesignPrompt } satisfies Record<ReadyAssetKind, (...args: never[]) => string>
 
-const ITEM_TASKS: Partial<Record<StepId, (spec: ItemSpec, camera: CameraView) => string[]>> = {
-  '01-design': (spec, camera) => [
+const ITEM_TASKS: Partial<Record<StepId, (spec: ItemSpec, camera: CameraView, scale?: WeaponScale) => string[]>> = {
+  '01-design': (spec, camera, scale) => [
     `같은 아이템의 서로 다른 안 ${SHEET_VARIANTS}개를 한 장에 나란히 받습니다(초안). 뼈대 참조는 없습니다.`,
     `내장 image_gen에 프롬프트 파일 전체를 보내 투명 PNG 한 장(\`01-design/sheet-v1.png\`)을 만듭니다. PNG와 같은 이름의 .prompt.txt, .json 기록을 RUNBOOK대로 남깁니다. 안마다 \`python3 tools/make/design_sheet.py <에셋 폴더> design-v1 --sheet sheet-v1 --box X Y W H\`로 잘라 낸 \`design-v1.main.png\`–\`design-v${SHEET_VARIANTS}.main.png\`를 candidates에 적고 needs_review로 멈춥니다.`,
     '제작 규칙과 기록 형식: `docs/asset-rules.md`, `tools/make/RUNBOOK.md`, `tools/make/gen.sh` (기록 필드 참고, 다른 Codex 실행 금지).',
     ...styleRefTask(spec),
-    '', '## 프롬프트', '', '```text', DESIGN_PROMPTS.item(spec, camera), '```'
+    ...(spec.item.madeFor ? [`캐릭터 키와 무기 종류를 보고 잡는 점에서 끝까지의 목표 길이를 2–${spec.item.size - 5}px에서 정합니다. 아래 프롬프트의 목표 길이에 고른 값을 써서 생성하고, 같은 숫자를 \`01-design/weapon-length.json\`의 \`{"length": 숫자}\`에 기록합니다.`] : []),
+    '', '## 프롬프트', '', '```text', DESIGN_PROMPTS.item(spec, camera, scale), '```'
   ],
-  '02-pixel': (spec) => [
+  '02-pixel': (spec, _camera, scale) => [
     `고른 디자인을 논리 픽셀로 되돌리고 팔레트에 맞춥니다. ${spec.item.size}×${spec.item.size} 캔버스 안에서 1px 여백을 남겨 비율을 유지해 맞추고 가운데 놓습니다. 키 대신 fits를 검사합니다.`,
+    ...(spec.item.madeFor ? [weaponScalePrompt(spec, scale),
+      '01에서 정한 목표 길이(px)는 `01-design/weapon-length.json`에서 읽습니다. 복원한 그림이 짧으면 늘리지 않습니다. 픽셀 그림에서 자루 두께와 잡는 점에서 끝까지의 길이를 살펴봅니다.'] : []),
     '명령: `python3 tools/make/pixel.py <에셋 폴더>`', '결과: `02-pixel/pixel.png`'
   ],
   '03-clean': () => ['팔레트·알파·외곽선·부스러기를 자동 정리합니다. 뼈대는 쓰지 않습니다.', CLEAN_COMMAND, '결과: `03-clean/clean.png`'],
@@ -517,14 +536,21 @@ const ITEM_TASKS: Partial<Record<StepId, (spec: ItemSpec, camera: CameraView) =>
     `결과: \`${spec.char}.png\` (1배), \`${spec.char}.aseprite\` (한 레이어), \`item.json\` { size, grip: [x, y] | null }, \`05-item/review/\`.`,
     '검사: 1px 여백 안에 들어감, 팔레트 밖 색 0개, 외곽선 끊김 없음. 1배·4배로 밝고 어두운 바탕에서 검토합니다.',
     'needs_review로 쓰고 마무리 확정을 기다립니다.'
+  ],
+  '06-poses': (spec) => [
+    `이 무기를 들 캐릭터: \`${spec.item.madeFor}\`. 06-poses 단계 지침을 따릅니다.`,
+    '자세마다 확정 아이콘(04-touch/base.png)과 해당 자세의 ref-<자세>.png를 참고해 별도로 그립니다. 순서와 각도는 held −30°, raised 110°, swing_a 20°, swing_b −70°입니다.',
+    '명령: \`python3 tools/make/poses.py <에셋 폴더> --prepare\`. 변환한 칸을 보고 자세별 patches.json으로 손질하고, poses.json에 잡는 점과 끝점을 적습니다.',
+    '같은 명령에서 --prepare를 빼고 실행해 검사합니다. --look으로 다른 모델의 시각 검토에 넘길 그림을 확인합니다. 잡는 점만 다시 요청받았다면 기존 원본과 손질을 사용합니다.',
+    '검사를 마치면 needs_review에서 멈추고 네 자세 확정을 기다립니다.'
   ]
 }
 
-function itemRequests(spec: ItemSpec, steps: readonly StepDef[], camera: CameraView): RequestSet {
+function itemRequests(spec: ItemSpec, steps: readonly StepDef[], camera: CameraView, scale?: WeaponScale): RequestSet {
   return { char: spec.char, steps: steps.map((s) => ({
     step: s.id, title: s.label, file: s.file, outDir: s.outDir, gate: s.gate !== null,
     markdown: [`# ${s.label} · ${spec.char}`, '', `에셋 폴더: \`art/make/${spec.char}/\`. 결과 폴더: \`${s.outDir}/\`.`,
-      `확인: ${s.gate ?? (s.pick ? '디자인 후보 선택' : '검사를 통과하면 다음 단계')}`, PRODUCTION_RULES, '', ...(ITEM_TASKS[s.id]?.(spec, camera) ?? []), ''].join('\n')
+      `확인: ${s.gate ?? (s.pick ? '디자인 후보 선택' : '검사를 통과하면 다음 단계')}`, PRODUCTION_RULES, '', ...(ITEM_TASKS[s.id]?.(spec, camera, scale) ?? []), ''].join('\n')
   })) }
 }
 
@@ -777,7 +803,8 @@ export const REQUEST_BUILDERS: { [K in ReadyAssetKind]: (spec: SpecByKind[K], sk
 }
 
 /** `steps`: the spec's own (requestSteps: a character without parts stops after 04) unless given. */
-export function buildRequests(spec: SpecFile, skeleton: SideSkeleton | null, steps?: readonly StepDef[], camera: CameraView = 'side', assets?: MapAssets, quarter?: QuarterCharacterGeometry, roomDoodle?: { attachment: RoomDoodleAttachment; legend: RoomDoodleLegend }): RequestSet {
+export function buildRequests(spec: SpecFile, skeleton: SideSkeleton | null, steps?: readonly StepDef[], camera: CameraView = 'side', assets?: MapAssets, quarter?: QuarterCharacterGeometry, roomDoodle?: { attachment: RoomDoodleAttachment; legend: RoomDoodleLegend }, scale?: WeaponScale): RequestSet {
+  if (spec.kind === 'item' && scale) return itemRequests(spec, steps ?? requestSteps(spec), camera, scale)
   if (spec.kind === 'map' && roomDoodle) return mapRequests(spec, steps ?? requestSteps(spec), camera, assets, roomDoodle)
   const kind = kindOf(spec)
   // The discriminator selects the builder for this spec, including legacy characters.

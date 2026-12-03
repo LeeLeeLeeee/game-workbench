@@ -14,6 +14,7 @@ import {
   type Bone,
   type Skeleton
 } from '../../../../shared/maker/skeleton3d'
+import type { WeaponMode } from '../../../../shared/maker/files'
 import { Button, Icon } from '../../../ui'
 import { partLabel, type EditMode, type JointRef } from '../helpers'
 import { NumField } from '../SkeletonFields'
@@ -32,11 +33,13 @@ interface ToolbarProps {
   placing: { on: boolean; toggle: () => void }
   /** 짝도 같이 (off at the start when the pairs differ, said until pressed) and 아래로 이어진 뼈도 이동. */
   moving: { mirror: boolean; mirrorOffSaid: boolean; toggleMirror: () => void; branch: boolean; toggleBranch: () => void }
+  weapon?: WeaponMode
+  weaponHint: string | null
   poses: PoseMenuModel
   height: { value: number; show: () => void }
 }
 
-export function SkeletonToolbar({ hist, pick, mode, setMode, placing, moving, poses, height }: ToolbarProps) {
+export function SkeletonToolbar({ hist, pick, mode, setMode, placing, moving, weapon, weaponHint, poses, height }: ToolbarProps) {
   const { present, locked, apply } = hist
   const { bone, selected } = pick
   /** 반대쪽으로 복사's 뒤로 돌리기 px (the foot's): where the bone's pair says (mirrorBack), until a number is typed for this bone. */
@@ -55,8 +58,8 @@ export function SkeletonToolbar({ hist, pick, mode, setMode, placing, moving, po
   const armed = present.bones.find((b) => b.group === 'weapon')
   const weaponEdit = armed === undefined ? attachWeapon(present) : detachWeapon(present)
   const full = present.bones.length >= MAX_BONES
-  /** A body without arms (거미) has nothing to hold a weapon with: no 무기 button. */
-  const hasArms = armed !== undefined || present.bones.some((b) => b.group === 'arm')
+  const showWeapon = armed !== undefined || weapon !== 'item' && present.bones.some((b) => b.group === 'arm')
+  const suggestWeapon = showWeapon && armed === undefined && (weapon === 'part' || weapon === undefined && weaponHint !== null)
 
   /** 삭제 takes the bone with every bone under it; 이 뼈만 빼기 (whole = false) hangs them on the bone above. */
   const remove = (whole: boolean): void => {
@@ -111,12 +114,12 @@ export function SkeletonToolbar({ hist, pick, mode, setMode, placing, moving, po
     if (mode === 'build' && copyRefusal !== null) off.push(`반대쪽으로 복사: ${copyRefusal}`)
     else if (mode === 'build' && back === null) off.push('복사한 발끝이 뒤로 가는 거리: 다리 중간 뼈를 복사하면 복사본은 윗뼈의 짝에 붙습니다. 뒤로 보내려면 다리 뿌리 뼈를 골라 복사하세요')
     if (mode === 'build' && moving.mirrorOffSaid && !moving.mirror) off.push('짝도 같이: 좌우 짝의 모양이 서로 달라 꺼 두었습니다. 켜면 한쪽을 옮긴 만큼 반대쪽도 움직입니다')
-    if (hasArms && !weaponEdit.ok) off.push(`${armed === undefined ? '무기 붙이기' : '무기 떼기'}: ${weaponEdit.problems[0].message}`)
+    if (showWeapon && !weaponEdit.ok) off.push(`${armed === undefined ? '무기 붙이기' : '무기 떼기'}: ${weaponEdit.problems[0].message}`)
     return off.join(' · ')
   })()
 
   return (
-    <div role="toolbar" aria-label="뼈대 도구" className="mk-tools">
+    <div role="toolbar" aria-label="뼈대 도구" className={suggestWeapon ? 'mk-tools mk-tools-with-suggestion' : 'mk-tools'}>
       <details className="mk-more mk-advanced-tools">
         <summary>더 보기 · 뼈 추가와 자세 편집</summary>
         <div className="mk-toolbar">
@@ -187,7 +190,7 @@ export function SkeletonToolbar({ hist, pick, mode, setMode, placing, moving, po
           ) : (
             <PoseMenu menu={poses} locked={locked} />
           )}
-          {hasArms && (
+          {showWeapon && !suggestWeapon && (
             <>
               <span aria-hidden="true" className="mk-toolbar-sep" />
               <Button disabled={locked || !weaponEdit.ok} onClick={toggleWeapon}>
@@ -201,6 +204,7 @@ export function SkeletonToolbar({ hist, pick, mode, setMode, placing, moving, po
         </p>
       </details>
       <div className="mk-toolbar-end">
+        {suggestWeapon && <Button disabled={locked || !weaponEdit.ok} onClick={toggleWeapon}>무기 붙이기</Button>}
         <Button onClick={height.show}>키 확인 · {height.value}px</Button>
         <Button variant="icon" aria-label="되돌리기" title="되돌리기 (⌘Z)" disabled={!hist.canUndo} onClick={hist.undo}>
           <Icon name="undo" size={18} />
@@ -209,6 +213,9 @@ export function SkeletonToolbar({ hist, pick, mode, setMode, placing, moving, po
           <Icon name="redo" size={18} />
         </Button>
       </div>
+      {suggestWeapon && <p className="caption mk-tool-said mk-weapon-suggestion">{weaponEdit.ok
+        ? `무기 뼈가 없어 ${weaponHint === null ? '무기가' : `‘${weaponHint}’ 그림이`} 팔 부위에 섞입니다.`
+        : weaponEdit.problems[0].message}</p>}
     </div>
   )
 }
