@@ -44,6 +44,13 @@ function parseSnapshot(bytes: Buffer, ref: RoomDoodleRef): RoomDoodleSnapshot {
   return { ref: { revision: ref.revision, sha256: ref.sha256 }, doodle: raw }
 }
 
+export function readRoomDoodleRequestFiles(store: Pick<RoomDoodleFiles, 'readRoomDoodleFile'>, char: string, attachment: RoomDoodleAttachment) {
+  const snapshot = parseSnapshot(store.readRoomDoodleFile(char, attachment.path), attachment)
+  const image = store.readRoomDoodleFile(char, attachment.layoutPath)
+  if (sha256(image) !== attachment.layoutSha256) throw new Error(ROOM_DOODLE_BROKEN)
+  return { snapshot, image }
+}
+
 export function readRoomDoodle(store: DoodleReader, char: string, source: RoomDoodleSource = 'draft'): Result<RoomDoodleSnapshot | null> {
   return protect(() => {
     if (source !== 'draft' && source !== 'request') throw new Error('읽을 낙서 종류를 확인하세요.')
@@ -55,9 +62,7 @@ export function readRoomDoodle(store: DoodleReader, char: string, source: RoomDo
     }
     const ref = store.readManifest(char)?.roomDoodle
     if (!ref) return null
-    const snapshot = parseSnapshot(store.readRoomDoodleFile(char, ref.path), ref)
-    if (sha256(store.readRoomDoodleFile(char, ref.layoutPath)) !== ref.layoutSha256) throw new Error(ROOM_DOODLE_BROKEN)
-    return snapshot
+    return readRoomDoodleRequestFiles(store, char, ref).snapshot
   })
 }
 

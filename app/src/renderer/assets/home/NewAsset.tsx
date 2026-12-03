@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { AUTO_RUN_LIMIT, type AutoRun } from '../../../shared/agents'
 import type { PalettePickResult } from '../../../shared/contracts/maker'
 import { ArtStylePicker } from '../maker/ArtStylePicker'
@@ -27,7 +27,7 @@ import { useAutoContinue } from '../../ui/useAutoContinue'
 import { screenOf } from '../maker/kindScreens'
 import { useMakerActions } from '../maker/MakerActions'
 import { RequestPreview } from '../maker/RequestPreview'
-import { RoomDoodleCanvas, useSavedRoomDoodle } from '../maker/RoomDoodleCanvas'
+import { RoomDoodleCanvas, useRoomDoodleUndo, useSavedRoomDoodle } from '../maker/RoomDoodleCanvas'
 import { SketchCanvas } from '../maker/SketchCanvas'
 import { partLabel } from '../maker/helpers'
 import { DetailSettings } from './DetailSettings'
@@ -148,9 +148,12 @@ export interface NewAssetSeed {
  * request and starts the agent (확정하면 자동으로 이어서 실행). Also 여러 개 한꺼번에 (name and description per line) and a
  * draft whose request was not saved yet (`draft`).
  */
-export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel = '에셋', onOpen, initialKind = 'character', detail = false, doorFrame }: {
+export type NewAssetLeaveGuard = RefObject<((leave: () => void) => void) | null>
+
+export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard, backLabel = '에셋', onOpen, initialKind = 'character', detail = false, doorFrame }: {
   gameId: string; draft: string | null; onBack: () => void
   backLabel?: string
+  leaveGuard?: NewAssetLeaveGuard
   doorFrame?: { tileSize: number }
   seed?: NewAssetSeed
   alternative?: { name: string; kind: ReadyAssetKind }
@@ -192,6 +195,25 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel =
   const [styleRef, setStyleRef] = useState<string | null>(null)
   const [sketchChange, setSketchChange] = useState<string | null>()
   const [doodleChange, setDoodleChange] = useState<RoomDoodleDraft>()
+  const doodleUndo = useRoomDoodleUndo()
+  const doodleLeaveDialog = useRef<HTMLDialogElement>(null)
+  const pendingLeave = useRef<(() => void) | null>(null)
+  const doodleDirty = doodleChange !== undefined
+  const leave = useCallback((action: () => void): void => {
+    if (!doodleDirty) {
+      action()
+      return
+    }
+    const dialog = doodleLeaveDialog.current
+    if (!dialog || dialog.open) return
+    pendingLeave.current = action
+    dialog.showModal()
+  }, [doodleDirty])
+  useEffect(() => {
+    if (!leaveGuard || !doodleDirty) return
+    leaveGuard.current = leave
+    return () => { leaveGuard.current = null }
+  }, [doodleDirty, leave, leaveGuard])
   const [styleRefs, setStyleRefs] = useState<StyleRefOption[]>([])
   const [editing, setEditing] = useState<'style' | 'palette' | 'outline' | null>(null)
   const [presets, setPresets] = useState<PresetView[]>([])
@@ -524,6 +546,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel =
         if (!result.ok) return { problems: result.problems.map(({ message }) => message), view }
         view = (await window.wb.makerGet(gameId, entry.char)) ?? view
         setDoodleChange(undefined)
+        doodleUndo.reset()
       }
     }
     return { problems: [], view }
@@ -786,12 +809,26 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel =
 
   // 자세히 정하기 opens in the side panel (SideSlotHost), over 진행 순서 while it is open (2026-11-25).
   return <SideSlotHost><main className="new-asset review-screen" aria-label="새 에셋">
-    <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={locked ? `${made.displayName ?? made.char} · 이어서 만들기` : doorFrame ? '문틀용 프롭 만들기' : '새 에셋'} meta={screen.label}
+    <ScreenHeader back={{ label: backLabel, onClick: () => leave(onBack) }} title={locked ? `${made.displayName ?? made.char} · 이어서 만들기` : doorFrame ? '문틀용 프롭 만들기' : '새 에셋'} meta={screen.label}
       status={busy ? { word: '시작하는 중' } : blocker !== null ? { word: '다음', rest: blocker } : null}
       actions={<>{!batch && <Button variant="text" disabled={busy || !valid} onClick={() => void showRequests()}>요청문 보기</Button>}{manage.aseprite}</>}
       more={manage.items} moreLabel="에셋 관리"
       primary={<Button variant="primary" disabled={!ready} icon={busy ? <Spinner /> : undefined} onClick={() => void (batch ? startMany() : startOne())}>{busy ? '시작하는 중…' : batch && runnable.length > 0 ? `${runnable.length}개 만들기 시작` : '만들기 시작'}</Button>} />
     {manage.dialog}
+    <dialog ref={doodleLeaveDialog} className="mk-manage-dialog" aria-labelledby={id + '-doodle-leave-title'}
+      aria-describedby={id + '-doodle-leave-note'} onClose={() => { pendingLeave.current = null }}
+      onKeyDown={(event) => event.stopPropagation()}>
+      <h2 id={id + '-doodle-leave-title'}>저장하지 않은 낙서가 있습니다</h2>
+      <p id={id + '-doodle-leave-note'}>이 화면을 나가면 저장하지 않은 수정이 사라집니다.</p>
+      <div className="mk-basis-actions">
+        <Button autoFocus onClick={() => doodleLeaveDialog.current?.close()}>편집 계속</Button>
+        <Button onClick={() => {
+          const action = pendingLeave.current
+          doodleLeaveDialog.current?.close()
+          action?.()
+        }}>버리고 진행</Button>
+      </div>
+    </dialog>
 
     <div className="workspace">
     <section className="na-form" aria-label="만들 것">
@@ -905,7 +942,13 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel =
           {savedDoodle.error && <p role="alert">{savedDoodle.error}</p>}
           {doodle && !savedDoodle.loading && <RoomDoodleCanvas draft={doodle.draft} terrains={doodleTerrains}
             clipped={doodle.clipped} missing={doodle.missing} disabled={frozen || !assetsLoaded || made?.job.started === true}
-            onChange={changeDoodle} />}
+            onChange={changeDoodle} onStroke={(edited) => {
+              doodleUndo.remember(currentDoodle ?? doodle.draft)
+              changeDoodle(edited)
+            }} canUndo={doodleUndo.canUndo} onUndo={() => {
+              const previous = doodleUndo.take()
+              if (previous) setDoodleChange({ ...previous, meanings: doodle.draft.meanings })
+            }} />}
           {map.view !== 'quarter' && !mapValid && <p className="caption">맵 크기를 정하면 낙서를 그릴 수 있습니다.</p>}
           {doodleChange !== undefined && <Button disabled={frozen || !draftable || made?.job.started === true}
             onClick={() => void prepareDraft()}>낙서 저장</Button>}

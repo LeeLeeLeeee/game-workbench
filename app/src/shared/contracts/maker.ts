@@ -6,7 +6,7 @@ import type { CameraView, ReadyAssetKind } from '../maker/kinds'
 import type { SideSkeleton } from '../maker/projection'
 import type { RequestSet } from '../maker/requests'
 import type { MapMaterialBlocker, RoomMaterialChange, RoomSnapshot } from '../maker/room'
-import type { RoomDoodleSummary } from '../maker/roomDoodle'
+import type { RoomDoodleAttachment, RoomDoodleSummary } from '../maker/roomDoodle'
 import type { Problem } from '../maker/result'
 import type { BodyKind, Skeleton } from '../maker/skeleton3d'
 import type { StepId } from '../maker/steps'
@@ -239,6 +239,7 @@ export interface MakerRequestsView {
   reference?: ReferenceFigure
   referenceImage?: string
   sketchImage?: string
+  roomDoodle?: { attachment: RoomDoodleAttachment; layoutImage: string }
   /** Same as MakerView.sendProblems. */
   problems: Problem[]
 }

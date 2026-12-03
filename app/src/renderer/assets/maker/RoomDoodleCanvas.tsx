@@ -42,13 +42,16 @@ function paintStroke(stroke: Stroke, end: Point, previous: RoomDoodleCell[]): Ro
   return [...cells.values()]
 }
 
-export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, disabled, onChange }: {
+export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, disabled, onChange, onStroke, canUndo, onUndo }: {
   draft: RoomDoodleDraft
   terrains: readonly RoomDoodleTerrain[]
   missing: number
   clipped?: number
   disabled: boolean
   onChange: (draft: RoomDoodleDraft) => void
+  onStroke: (draft: RoomDoodleDraft) => void
+  canUndo: boolean
+  onUndo: () => void
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const stroke = useRef<Stroke | null>(null)
@@ -56,12 +59,21 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, disabl
   const [tool, setTool] = useState<Tool>('brush')
   const [expanded, setExpanded] = useState(false)
   const [selected, setSelected] = useState('')
-  const [undo, setUndo] = useState<RoomDoodleCell[][]>([])
+  const [showGrid, setShowGrid] = useState(false)
   const [width, height] = draft.size
   const maxFitScale = Math.min(12, 400 / height)
   const scale = expanded ? Math.max(8, 1.5 * maxFitScale) : maxFitScale
   const paints = [...terrains.map(({ id, name, color }) => ({ key: id, name, color })), ...ROOM_DOODLE_STRUCTURES]
   const paint = paints.find(({ key }) => key === selected) ?? paints[0]
+  const shortName = (name: string) => name.split(/[:：]/, 1)[0].trim() || name
+
+  useEffect(() => {
+    const element = canvas.current
+    if (!element) return
+    const observer = new ResizeObserver(([entry]) => setShowGrid(entry.contentRect.width / width >= 10))
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [width])
 
   useEffect(() => {
     const ctx = canvas.current?.getContext('2d')
@@ -79,7 +91,6 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, disabl
   useEffect(() => {
     stroke.current = null
     setPreview(null)
-    setUndo([])
   }, [width, height])
 
   const pointAt = (event: PointerEvent<HTMLCanvasElement>): Point => {
@@ -96,28 +107,31 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, disabl
     setPreview(null)
     const before = new Map(draft.cells.map((cell) => [mapCellKey(cell), cell.key]))
     if (cells.length === before.size && cells.every((cell) => before.get(mapCellKey(cell)) === cell.key)) return
-    setUndo((past) => [...past.slice(-19), draft.cells])
-    onChange({ ...draft, cells })
+    onStroke({ ...draft, cells })
   }
   return <fieldset className="room-doodle" disabled={disabled}>
     <div className="room-doodle-controls" role="group" aria-label="낙서 도구">
       {TOOLS.map(({ id, label }) => <Button key={id} pressed={tool === id} onClick={() => setTool(id)}>{label}</Button>)}
-      <Button disabled={undo.length === 0 || preview !== null} onClick={() => {
-        const cells = undo.at(-1)
-        if (!cells) return
-        setUndo(undo.slice(0, -1))
-        onChange({ ...draft, cells })
-      }}>한 획 되돌리기</Button>
+      <Button disabled={!canUndo || preview !== null} onClick={onUndo}>한 획 되돌리기</Button>
       <Button pressed={!expanded} onClick={() => setExpanded(false)}>맞춤</Button>
       <Button pressed={expanded} onClick={() => setExpanded(true)}>확대</Button>
     </div>
     <div className="room-doodle-controls" role="group" aria-label="낙서 재질과 구조">
-      {paints.map(({ key, color, name }) => <Button key={key} pressed={paint.key === key} onClick={() => {
-        setSelected(key)
-        if (tool === 'erase') setTool('brush')
-      }}><span className="room-doodle-swatch" style={{ backgroundColor: color }} aria-hidden="true" />{name}</Button>)}
+      {paints.map(({ key, color, name }) => {
+        const meaning = draft.meanings[key]
+        return <Button key={key} pressed={paint.key === key}
+          title={key.startsWith('color:') ? `${name} (${color})` : name}
+          aria-description={meaning ? `색 뜻: ${meaning}` : undefined} onClick={() => {
+            setSelected(key)
+            if (tool === 'erase') setTool('brush')
+          }}>
+          <span className="room-doodle-swatch" style={{ backgroundColor: color }} aria-hidden="true" />
+          <span className="room-doodle-paint-name">{shortName(name)}</span>
+          {meaning && <span className="room-doodle-meaning-mark" aria-hidden="true">뜻</span>}
+        </Button>
+      })}
     </div>
-    <label className="room-doodle-meaning" key={paint.key}>{paint.name} 색 뜻 (선택)
+    <label className="room-doodle-meaning" key={paint.key}>{shortName(paint.name)} 색 뜻 (선택)
       <input className="input" ref={(input) => { if (input && document.activeElement !== input) input.value = draft.meanings[paint.key] ?? '' }}
         maxLength={ROOM_DOODLE_MEANING_LIMIT} defaultValue={draft.meanings[paint.key] ?? ''}
         onBlur={(event) => { event.currentTarget.value = normalizeRoomDoodleMeaning(event.currentTarget.value) }} onChange={(event) => {
@@ -127,23 +141,41 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, disabl
         }} />
     </label>
     <div className="room-doodle-viewport">
-      <canvas ref={canvas} width={width} height={height} aria-label="방 배치 낙서 캔버스" className={expanded ? 'room-doodle-expanded' : ''}
-        style={{ width: scale * width, maxWidth: expanded ? undefined : `min(100%, ${50 * width / height}vh)` }} onPointerDown={(event) => {
-          if (disabled || event.button !== 0 || stroke.current) return
-          const start = pointAt(event)
-          stroke.current = { start, last: start, tool, paint: paint.key, cells: new Map(draft.cells.map((cell) => [mapCellKey(cell), cell])) }
-          event.currentTarget.setPointerCapture(event.pointerId)
-          setPreview(paintStroke(stroke.current, start, draft.cells))
-        }} onPointerMove={(event) => {
-          if (stroke.current && event.currentTarget.hasPointerCapture(event.pointerId)) {
-            setPreview(paintStroke(stroke.current, pointAt(event), draft.cells))
-          }
-        }} onPointerUp={endStroke} onLostPointerCapture={() => { stroke.current = null; setPreview(null) }} />
+      <div className="room-doodle-surface" style={{ width: scale * width, maxWidth: expanded ? undefined : `min(100%, ${50 * width / height}vh)` }}>
+        <canvas ref={canvas} width={width} height={height} aria-label="방 배치 낙서 캔버스" onPointerDown={(event) => {
+            if (disabled || event.button !== 0 || stroke.current) return
+            const start = pointAt(event)
+            stroke.current = { start, last: start, tool, paint: paint.key, cells: new Map(draft.cells.map((cell) => [mapCellKey(cell), cell])) }
+            event.currentTarget.setPointerCapture(event.pointerId)
+            setPreview(paintStroke(stroke.current, start, draft.cells))
+          }} onPointerMove={(event) => {
+            if (stroke.current && event.currentTarget.hasPointerCapture(event.pointerId)) {
+              setPreview(paintStroke(stroke.current, pointAt(event), draft.cells))
+            }
+          }} onPointerUp={endStroke} onLostPointerCapture={() => { stroke.current = null; setPreview(null) }} />
+        {showGrid && <div className="room-doodle-grid" aria-hidden="true"
+          style={{ backgroundSize: `${100 / width}% ${100 / height}%` }} />}
+      </div>
     </div>
     <p className="caption">구조는 그림과 프롭 자리의 참고입니다. 실제 벽, 문, 통행은 배치 초안과 방 편집에서 정합니다.</p>
     {missing > 0 && <p className="caption" role="status">지금 재질 목록에 없는 칸 {missing}개는 회색으로 표시하고 요청에서 뺍니다.</p>}
     {clipped > 0 && <p className="caption" role="status">이 크기로 저장하면 범위 밖의 칸 {clipped}개가 잘립니다.</p>}
   </fieldset>
+}
+
+// A size field can unmount the canvas while a number is being typed.
+export function useRoomDoodleUndo() {
+  const [past, setPast] = useState<RoomDoodleDraft[]>([])
+  return {
+    canUndo: past.length > 0,
+    remember: (draft: RoomDoodleDraft) => setPast((history) => [...history.slice(-19), draft]),
+    take: () => {
+      const draft = past.at(-1)
+      if (draft) setPast(past.slice(0, -1))
+      return draft
+    },
+    reset: () => setPast([])
+  }
 }
 
 export function useSavedRoomDoodle(gameId: string, char: string | undefined, sha256: string | undefined) {
