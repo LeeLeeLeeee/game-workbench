@@ -2217,6 +2217,19 @@ test('새 에셋 무기: 설명에서 붙은 무기를 제안하고 직접 고�
   expect(readFileSync(join(dir, 'requests/01-design.md'), 'utf8')).toContain('visible closed fist')
 })
 
+test('새 에셋 무기: 설명에 무기 낱말이 없어도 이유 줄 높이를 유지합니다', async () => {
+  const form = await newAsset('캐릭터')
+  await foldDetail()
+  await describeAsset('캐릭터', 'cave_miner', '어두운 동굴을 탐험하는 광부')
+  const weapons = form.getByRole('radiogroup', { name: '무기', exact: true })
+  const detail = weapons.locator('.caption').first()
+  const before = await detail.boundingBox()
+  expect(before?.height).toBeGreaterThan(0)
+  await weapons.getByRole('radio', { name: '그림에 붙은 무기', exact: true }).check()
+  await expect(detail).toHaveText('직접 고른 무기 방식을 씁니다.')
+  expect((await detail.boundingBox())?.height).toBe(before?.height)
+})
+
 test('새 에셋 무기: 손에 들 아이템에 캐릭터를 고르면 무기 자세 단계를 추가합니다', async () => {
   const form = await newAsset('아이템')
   await foldDetail()
@@ -2285,11 +2298,32 @@ test('새 에셋 무기: 손에 들 아이템에 캐릭터를 고르면 무기 �
   writeFileSync(statusFile, JSON.stringify(reviewed))
   await stage('무기 자세').click()
   const output = page.getByRole('region', { name: '무기 자세', exact: true })
-  await expect(output.locator('svg')).toHaveCount(4)
-  await output.getByRole('button', { name: '1배', exact: true }).click()
-  await expect(output.locator('svg').first()).toHaveAttribute('width', String(size))
+  const stages = output.locator('.mk-weapon-poses .mk-img-stage')
+  await expect(stages).toHaveCount(4)
+  const assertUnclipped = async (scale: number) => {
+    await output.getByRole('button', { name: `${scale}배`, exact: true }).click()
+    for (const stage of await stages.all()) {
+      const svg = stage.locator('svg')
+      await expect(svg).toHaveAttribute('width', String(size * scale))
+      const box = await stage.boundingBox()
+      const picture = await svg.boundingBox()
+      expect(picture!.height).toBe(size * scale)
+      expect(picture!.y).toBeGreaterThanOrEqual(box!.y)
+      expect(picture!.y + picture!.height).toBeLessThanOrEqual(box!.y + box!.height)
+    }
+  }
+  await assertUnclipped(1)
+  await assertUnclipped(4)
   const marker = output.getByRole('button', { name: '들기 잡는 점', exact: true })
-  await marker.press('ArrowRight')
+  await marker.scrollIntoViewIfNeeded()
+  const point = (await marker.boundingBox())!
+  const x = point.x + point.width / 2
+  const y = point.y + point.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 4, y)
+  await page.mouse.up()
+  await expect(marker).toHaveAttribute('cx', String(grip[0] + 1.5))
   const confirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
   await expect(confirm).toBeDisabled()
   await output.getByRole('button', { name: '잡는 점 되돌리기', exact: true }).click()

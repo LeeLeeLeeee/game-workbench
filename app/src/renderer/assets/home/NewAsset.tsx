@@ -985,8 +985,8 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
               onChange={() => { edited.fields.add('options'); setWeaponChoice(mode) }} />
             {{ none: '없음', part: '그림에 붙은 무기', item: '바꿔 끼우는 무기' }[mode]}
           </label>)}</div>
-          <span className="caption">{weaponChoice !== null ? '직접 고른 무기 방식을 씁니다.'
-            : weaponHint && !batch ? `설명에 ‘${weaponHint}’ 낱말이 있어 무기를 따로 나눕니다.` : ' '}</span>
+          <span className="caption na-weapon-reason">{weaponChoice !== null ? '직접 고른 무기 방식을 씁니다.'
+            : weaponHint && !batch ? `설명에 ‘${weaponHint}’ 낱말이 있어 무기를 따로 나눕니다.` : ''}</span>
           {!swapAllowed && <span className="caption">바꿔 끼우는 무기는 가까운 팔이 있는 두 발 뼈대에서 고를 수 있습니다.</span>}
         </div>}
         {kind === 'character' && !quarterCharacter && <div className="na-field" role="radiogroup" aria-label="보는 방향">

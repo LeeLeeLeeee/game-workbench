@@ -880,6 +880,8 @@ def next_step(status, kind="character"):
         if rec["state"] == "pending":
             return sid, None
         if rec["state"] == "needs_review":
+            if sid == "06-poses" and any(not c["ok"] for c in rec["checks"]):
+                return sid, None  # The agent can repair the four poses and check them in the same attempt.
             if kind == "map" and sid == "02-pixel":
                 return None, "칸 색상표 단계가 확인을 기다립니다. 앱에서 지형을 확인하고 칸 색상표를 확정하세요."
             if sid == "05-tileset" and {c["id"] for c in rec["checks"] if not c["ok"]} == {"aseprite"}:

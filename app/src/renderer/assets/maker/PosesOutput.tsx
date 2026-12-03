@@ -39,7 +39,7 @@ export function PosesOutput({ gameId, view, version, editable, backdrop, edits, 
     onEdits(Object.keys(next).length ? { poses: next } : null)
   }
 
-  return <section aria-label="무기 자세" className="mk-item-output">
+  return <section aria-label="무기 자세" className="mk-item-output mk-weapon-output">
     <div className="light-views mk-view-switch" role="group" aria-label="자세 배율">
       {[1, 4].map((value) => <Button key={value} pressed={scale === value} onClick={() => setScale(value)}>{value}배</Button>)}
     </div>

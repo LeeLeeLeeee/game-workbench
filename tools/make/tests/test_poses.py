@@ -1,5 +1,9 @@
 """Weapon poses use the same pixel conversion as icons and preserve the 05 icon."""
+import json
 import shutil
+import subprocess
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,12 +17,12 @@ from conftest import ITEM_FIXTURE, read, write
 from test_item import base, decision
 
 
-def test_pose_export_and_local_grip_fix(tmp_path, monkeypatch):
+def pose_job(tmp_path, outline):
     d = tmp_path / "art" / "make" / "iron_sword"
     shutil.copytree(ITEM_FIXTURE, d)
     spec = read(d / "spec.json")
     spec["item"]["madeFor"] = "knight"
-    spec["criteria"]["outline"] = "none"
+    spec["criteria"]["outline"] = outline
     write(d / "spec.json", spec)
     manifest_path = d / "requests/manifest.json"
     manifest = read(manifest_path)
@@ -41,8 +45,13 @@ def test_pose_export_and_local_grip_fix(tmp_path, monkeypatch):
     for pose, tip in endpoints.items():
         image = Image.new("RGBA", (16, 16))
         draw = ImageDraw.Draw(image)
-        draw.line([start, tip], fill=(16, 16, 16, 255), width=3)
-        draw.line([start, tip], fill=color)
+        if outline == "darkest":
+            # A long break in an otherwise 1px outline, wider than 04's automatic gap repair.
+            draw.rectangle((3, 1, 13, 13), fill=color, outline=(16, 16, 16, 255))
+            draw.line([(5, 1), (11, 1)], fill=color)
+        else:
+            draw.line([start, tip], fill=(16, 16, 16, 255), width=3)
+            draw.line([start, tip], fill=color)
         bounds[pose] = image.getbbox()
         image.resize((144, 144), Image.Resampling.NEAREST).save(folder / "sources" / f"{pose}-v1.png")
 
@@ -56,6 +65,12 @@ def test_pose_export_and_local_grip_fix(tmp_path, monkeypatch):
         points[pose] = {"grip": [start[0] + dx, start[1] + dy], "tip": [tip[0] + dx, tip[1] + dy]}
         assert (folder / "review" / f"{pose}-grid.png").exists()
     write(folder / "poses.json", {"poses": points})
+    return d, points, color
+
+
+def test_pose_export_and_local_grip_fix(tmp_path, monkeypatch):
+    d, points, color = pose_job(tmp_path, "none")
+    folder = d / "06-poses"
     px, py = points["held"]["grip"]
     patches = folder / "patches/held"
     patches.mkdir(parents=True)
@@ -64,7 +79,7 @@ def test_pose_export_and_local_grip_fix(tmp_path, monkeypatch):
     ]})
     character = status.registered_root(d) / "knight"
     character.mkdir(parents=True)
-    Image.fromarray(icon).save(character / "기준그림.png")
+    shutil.copyfile(d / "04-touch/base.png", character / "기준그림.png")
     write(character / "asset.json", {"motions": {"기준그림": {"hand": {"frames": [{"at": [4, 7]}]}}}})
     if not aseprite_io.available(folder):
         pytest.skip("Aseprite is required for the pose export round trip")
@@ -98,6 +113,49 @@ def test_pose_export_and_local_grip_fix(tmp_path, monkeypatch):
     assert changed == {**ledger["poses"], "held": {**ledger["poses"]["held"], "grip": new_grip}}
     assert (d / "04-touch/base.png").read_bytes() == original
     assert read(d / "item.json") == {"size": 16, "grip": [4, 7]}
+
+
+def test_pose_outline_cli_reads_accepts_and_rechecks_without_a_new_attempt(tmp_path):
+    d, points, _ = pose_job(tmp_path, "darkest")
+    folder = d / "06-poses"
+    if not aseprite_io.available(folder):
+        pytest.skip("Aseprite is required for the pose export round trip")
+    status_file = d / "status.json"
+    assert poses.run(d) == 1
+    failed = status.read_status(d)["steps"]["06-poses"]
+    assert any(c["id"] == "held.outlineGaps" and not c["ok"] for c in failed["checks"])
+    assert status.prepare(d)["next"] == "06-poses"
+
+    def cli(*args):
+        result = subprocess.run([sys.executable, str(Path(poses.__file__)), str(d), *args],
+                                check=True, capture_output=True, text=True)
+        return result.stdout
+
+    snapshot = status_file.read_bytes()
+    x, y = points["held"]["grip"]
+    assert f"{x},{y} #a03030" in cli("--pose", "held", "--read", f"{x},{y}")
+    assert "a #a03030" in cli("--pose", "held", "--box", str(x), str(y), "1", "1")
+    assert status_file.read_bytes() == snapshot
+    for pose in poses.ANGLES:
+        original = (folder / "sources" / f"{pose}-v1.png").read_bytes()
+        proposal = json.loads(cli("--pose", pose, "--outline"))
+        assert proposal["before"]["outlineGaps"] > 0 and proposal["after"]["outlineGaps"] == 0
+        assert (d / proposal["review"]).is_file()
+        patch_dir = folder / "patches" / pose
+        patch_file = patch_dir / "patches.json"
+        assert not patch_file.exists()
+        assert json.loads(cli("--pose", pose, "--outline-accept"))["added"] == proposal["before"]["outlineGaps"]
+        patch = read(patch_file)["patches"][0]
+        cell = f"{patch['x']},{patch['y']}"
+        assert f"{cell} #101010" in cli("--pose", pose, "--read", cell)
+        assert (folder / "sources" / f"{pose}-v1.png").read_bytes() == original
+    assert poses.run(d) == 0
+    checked = status.read_status(d)["steps"]["06-poses"]
+    assert checked["state"] == "needs_review" and checked["attempt"] == failed["attempt"]
+    assert all(c["ok"] for c in checked["checks"])
+    assert status.prepare(d)["next"] is None
+    with pytest.raises(status.Stop, match="확인을 기다립니다"):
+        poses.run(d, prepare=True)
 
 
 def test_pose_geometry_flags_length_angle_and_transparent_grip():
