@@ -1,8 +1,10 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { watch, type FSWatcher } from 'chokidar'
 import { PNG } from 'pngjs'
 import type { GameEntry } from '../../shared/types'
@@ -113,20 +115,45 @@ export function asepriteBinary(): string {
   return binary
 }
 
-function execute(args: string[]): Promise<void> {
+function execute(args: string[], signal?: AbortSignal): Promise<void> {
   return new Promise((success, failure) => {
     let binary: string
     try { binary = asepriteBinary() } catch (error) { failure(error); return }
-    execFile(binary, args, { timeout: 120_000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(binary, args, { timeout: 120_000, maxBuffer: 1024 * 1024, signal, killSignal: signal ? 'SIGKILL' : undefined }, (error, stdout, stderr) => {
       if (!error) { success(); return }
       failure(Object.assign(new Error(`Aseprite: ${error.message}`), { stdout, stderr, code: error.code, signal: error.signal }))
     })
   })
 }
 
-/** The shared horizontal canvas used by animation review. */
-export function exportAnimationSheet(source: string, png: string): Promise<void> {
-  return execute(['-b', source, '--sheet-type', 'horizontal', '--sheet', png])
+/** Export to a fresh temporary path. Aseprite on macOS can hang after writing the complete PNG. */
+export async function exportAnimationSheet(source: string, png: string): Promise<{ bytes: Buffer; width: number; height: number } | null> {
+  const controller = new AbortController()
+  const { signal } = controller
+  const readSheet = async () => {
+    try {
+      const bytes = await readFile(png)
+      const { width, height } = PNG.sync.read(bytes)
+      return { bytes, width, height }
+    } catch {
+      return null
+    }
+  }
+  const waitForSheet = async () => {
+    for (;;) {
+      await delay(500, undefined, { signal })
+      const sheet = await readSheet()
+      if (sheet) return sheet
+    }
+  }
+  try {
+    return await Promise.race([
+      execute(['-b', source, '--sheet-type', 'horizontal', '--sheet', png], signal).then(readSheet),
+      waitForSheet()
+    ])
+  } finally {
+    controller.abort()
+  }
 }
 
 /**

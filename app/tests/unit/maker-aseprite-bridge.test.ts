@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { PNG } from 'pngjs'
-import { processAsepriteJob, sweepAsepriteJobs } from '../../src/main/maker/asepriteBridge'
+import { exportAnimationSheet, processAsepriteJob, sweepAsepriteJobs } from '../../src/main/maker/asepriteBridge'
 
 let root: string
 let job: string
@@ -13,7 +13,10 @@ beforeEach(() => {
   job = join(root, randomUUID())
   mkdirSync(job)
 })
-afterEach(() => rmSync(root, { recursive: true, force: true }))
+afterEach(() => {
+  vi.unstubAllEnvs()
+  rmSync(root, { recursive: true, force: true })
+})
 const result = (): unknown => JSON.parse(readFileSync(join(job, 'result.json'), 'utf8')) as unknown
 const request = (value: object): string => {
   const path = join(job, 'request.json')
@@ -124,6 +127,27 @@ it('exports horizontal animation pixels and timing metadata together', async () 
   await processAsepriteJob(root, request({ operation: 'animation-export' }), 'live', '/repo/parts.lua', run)
   expect(result()).toEqual({ ok: true })
   expect(run).toHaveBeenCalledWith(['-b', join(job, 'source.aseprite'), '--sheet-type', 'horizontal', '--format', 'json-array', '--sheet', join(job, 'output.png'), '--data', join(job, 'output.json')])
+})
+
+it('reads a complete baseline PNG when Aseprite writes it but hangs before exiting', async () => {
+  const source = join(job, 'saved.aseprite')
+  const output = join(job, 'sheet.png')
+  const png = PNG.sync.write(new PNG({ width: 2, height: 1 }))
+  writeFileSync(source, png)
+  writeFileSync(join(job, 'aseprite'), `#!${process.execPath}
+const { readFileSync, writeFileSync, appendFileSync } = require('node:fs')
+const [, , , source, , , , output] = process.argv
+const bytes = readFileSync(source)
+writeFileSync(output, bytes.subarray(0, -12))
+setTimeout(() => appendFileSync(output, bytes.subarray(-12)), 650)
+setTimeout(() => writeFileSync(output + '.exited', ''), 2200)
+`, { mode: 0o755 })
+  vi.stubEnv('PATH', `${job}:${process.env.PATH ?? ''}`)
+
+  const sheet = await exportAnimationSheet(source, output)
+
+  expect(existsSync(`${output}.exited`)).toBe(false)
+  expect(sheet).toEqual({ bytes: png, width: 2, height: 1 })
 })
 
 it('sweeps job folders: done ones after 10 minutes, failed ones after 7 days, never finished ones after a day', () => {
