@@ -52,6 +52,13 @@ describe('user stages over the make protocol', () => {
     const j = mergeJob({ ...manifest, steps: [...manifest.steps, direction] }, s, emptyDecisions(manifest.char), NOW)
     expect(active(j)).toMatchObject({ state: 'review', label: '방향 그림', step: { id: direction.id } })
     expect(confirmGate(j, direction.id, NOW)).toMatchObject({ ok: false })
+    s.steps['07-directions'].checks = [
+      { id: 'n.outlineGaps', ok: true, detail: '외곽선 빠짐 0칸' },
+      { id: 'directionLook', candidate: '07-directions/n.png', ok: true, severity: 'warning', detail: '무기 든 쪽 반대' },
+      { id: 'directionLook', candidate: '07-directions/s.png', ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' },
+    ]
+    const advisory = mergeJob({ ...manifest, steps: [...manifest.steps, direction] }, s, emptyDecisions(manifest.char), NOW)
+    expect(confirmGate(advisory, direction.id, NOW)).toMatchObject({ ok: true })
   })
 
   it('waits until requests are saved, then distinguishes saving from starting', () => {

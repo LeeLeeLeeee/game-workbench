@@ -16,6 +16,13 @@ from pixel import ALPHA, darkest, detect_grid, fits, load_rgba, off_palette, pla
 from touch import apply_patches, edits, outline_measure, sheet
 
 STEP = status.DIRECTION_STEP
+LOOK_CHECK = "directionLook"
+WEAPON_SIDE = {
+    "matches": "무기 든 쪽 맞음",
+    "opposite": "무기 든 쪽 반대",
+    "occluded": "무기가 가려짐",
+    "unclear": "무기 든 쪽 판단 어려움",
+}
 
 
 def bounds(img):
@@ -102,7 +109,49 @@ def read_templates(d, spec, base_path):
     return base, colors, prepared
 
 
-def look(d, templates, by):
+def look_check(d, direction, template):
+    file = f"{STEP}/{direction}.png"
+    row = {"id": LOOK_CHECK, "candidate": file, "ok": True, "severity": "warning", "detail": "다른 모델 검사 안 함"}
+    try:
+        answer = json.loads((d / STEP / "review" / f"{direction}-look.json").read_text(encoding="utf-8"))
+        side = template["weaponSide"]
+        if (not isinstance(answer, dict) or answer.get("expectedWeaponSide") != side or
+                answer.get("baseSha256") != status.sha256(d / template["references"][1]) or
+                answer.get("pngSha256") != status.sha256(d / file)):
+            return row
+    except (OSError, ValueError):
+        return row
+    same, matches = answer.get("sameCharacter"), answer.get("directionMatches")
+    weapon, notes = answer.get("weaponSide"), answer.get("observations")
+    if not isinstance(same, bool) or not isinstance(matches, bool) or not isinstance(notes, str):
+        return row
+    if side and (not isinstance(weapon, str) or weapon not in WEAPON_SIDE):
+        return row
+    details = ["같은 캐릭터" if same else "다른 캐릭터", "방향 맞음" if matches else "방향 다름"]
+    if side:
+        details.append(WEAPON_SIDE[weapon])
+    if notes.strip():
+        details.append(notes.strip())
+    fine = same and matches and (not side or weapon == "matches")
+    return {**row, "severity": "pass" if fine else "warning", "detail": " · ".join(details)}
+
+
+def update_look_checks(d, templates, checked):
+    _, _, _, progress, decisions = status.load(d)
+    steps = progress["steps"]
+    record = steps[STEP]
+    if (record["state"] != "needs_review" or record["attempt"] != checked["attempt"] or
+            record.get("inputs") != checked.get("inputs") or status.changed_inputs(d, record) or
+            status.aseprite_edited(d) or any(dec["id"] not in steps[dec["step"]]["handled"] for dec in decisions)):
+        raise ValueError("검사 도중 요청이나 그림이 바뀌었습니다. 방향 그림을 확인한 뒤 --look을 다시 실행하세요.")
+    checks = [c for c in record["checks"] if c["id"] != LOOK_CHECK]
+    checks.extend(look_check(d, direction, template) for direction, template in templates.items())
+    status.write_json_atomic(d / STEP / "checks.json", checks)
+    record["checks"] = checks
+    status.save(d, progress)
+
+
+def look(d, templates, by, checked):
     from _common.vlm_review import ask_review
     from model_review import run_review_command
 
@@ -115,10 +164,10 @@ def look(d, templates, by):
                   "observations": {"type": "string"}}
         prompt = (f"첫 그림은 기준 그림이고 두 번째 그림은 {direction} ({template['facing']}) 후보입니다. "
                   "보이는 얼굴과 눈, 옷, 장비, 키를 보고 같은 캐릭터인지, 후보가 이름대로 향하는지 답하세요. "
-                  "시점 때문에 자연스럽게 가려지는 부분을 고려하세요.")
+                  "시점 때문에 자연스럽게 가려지는 부분을 고려하고, 관찰 내용을 한국어로 짧게 적으세요.")
         side = template["weaponSide"]
         if side:
-            fields["weaponSide"] = {"enum": ["matches", "opposite", "occluded", "unclear"]}
+            fields["weaponSide"] = {"type": "string", "enum": list(WEAPON_SIDE)}
             prompt += (f" 무기가 보이면 쥔 손은 {side}여야 합니다. 무기를 쥔 쪽이 맞는지, 반대인지, "
                        "몸에 가려져 보이지 않는지, 그림만으로 판단하기 어려운지 답하세요.")
         schema = {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
@@ -134,6 +183,7 @@ def look(d, templates, by):
             raise ValueError(f"{direction}: 확인 도중 그림이 바뀌었습니다. --look을 다시 실행하세요.")
         status.write_json_atomic(stem.with_suffix(".json"),
                                  {"model": model, "baseSha256": base_hash, "pngSha256": result_hash, "expectedWeaponSide": side, **answer})
+        update_look_checks(d, templates, checked)
         print(direction, json.dumps(answer, ensure_ascii=False))
 
 
@@ -177,6 +227,7 @@ def check_all(d, base, colors, templates, line):
     sheet([base, *frames.values()], 4, (0, 0, 0, 0)).save(d / review)
     outputs.append({"file": review, "label": "기준 그림과 방향별 그림 · 4배"})
     ok = all(c["ok"] for c in checks)
+    checks.extend(look_check(d, direction, template) for direction, template in templates.items())
     status.write_json_atomic(folder / "checks.json", checks)
     status.finish(d, STEP, "needs_review", outputs, checks=checks,
                   message=None if ok else "후보나 손질을 고친 뒤 방향 그림을 다시 검사하세요.",
@@ -208,7 +259,7 @@ def run(d, direction=None, source=None, *, prepare=False, review_by=None):
     if review_by:
         if record.get("state") != "needs_review" or not record.get("checks") or any(not c["ok"] for c in record["checks"]):
             raise ValueError("모든 방향이 자동 검사를 통과한 뒤 --look을 실행하세요.")
-        look(d, templates, review_by)
+        look(d, templates, review_by, record)
         return 0
     line = darkest(colors) if spec["criteria"]["outline"] == "darkest" else None
     if source is not None:

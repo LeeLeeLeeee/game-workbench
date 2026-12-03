@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { directionInfo, directionView } from '../../../shared/maker/directions'
+import { Badge } from '../../ui'
 import type { FinalOutputProps } from './FinalOutput'
 
 const comparisonFile = '07-directions/review/directions.png'
@@ -7,7 +8,8 @@ const comparisonFile = '07-directions/review/directions.png'
 export function DirectionsOutput({ gameId, view, version, backdrop }: FinalOutputProps<'character'>) {
   const { char, spec, job } = view
   const info = directionInfo(spec)
-  const checked = job.steps.find(step => step.id === '07-directions')?.outputs.some(output => output.file === comparisonFile) ?? false
+  const step = job.steps.find(entry => entry.id === '07-directions')
+  const checked = step?.outputs.some(output => output.file === comparisonFile) ?? false
   const [picture, setPicture] = useState<string | null>(null)
 
   useEffect(() => {
@@ -28,5 +30,16 @@ export function DirectionsOutput({ gameId, view, version, backdrop }: FinalOutpu
     <div className="mk-img-stage" data-backdrop={backdrop}>
       <img src={picture} alt={labels.join(', ')} style={{ maxWidth: '100%', imageRendering: 'pixelated' }} />
     </div>
+    <ul className="mk-checks" aria-label="방향별 다른 모델 검사">
+      {info.draw.map(id => {
+        const result = step?.checks.find(check => check.id === 'directionLook' && check.candidate === `07-directions/${id}.png`)
+        const passed = result?.severity === 'pass'
+        return <li key={id}>
+          <span className="check-label">{directionView(id).label}</span>
+          <Badge text={passed ? '통과' : '주의'} tier={passed ? 'done' : 'attention'} />
+          <span className="check-detail">{result?.detail ?? '다른 모델 검사 안 함'}</span>
+        </li>
+      })}
+    </ul>
   </figure>
 }

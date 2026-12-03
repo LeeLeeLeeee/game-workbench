@@ -71,8 +71,8 @@ def test_rechecks_direction_patches_before_confirmation(ready, monkeypatch):
     assert directions.run(d) == 0
 
 
-@pytest.mark.parametrize('mutate', [False, True])
-def test_direction_preparation_checks_and_confirmation(ready, monkeypatch, mutate):
+@pytest.mark.parametrize('mutate, review', [(False, False), (False, True), (True, True)])
+def test_direction_preparation_checks_and_confirmation(ready, monkeypatch, mutate, review):
     d = ready
     folder = d / STEP
 
@@ -97,8 +97,13 @@ def test_direction_preparation_checks_and_confirmation(ready, monkeypatch, mutat
     assert directions.run(d, 'n', source) == 0
     checked = status.load(d)[3]['steps'][STEP]
     assert checked['state'] == 'needs_review'
-    assert len(checked['checks']) == 20
+    assert len(checked['checks']) == 22
     assert all(check['ok'] for check in checked['checks'])
+    def look_rows(checks):
+        return {row['candidate']: (row['severity'], row['detail']) for row in checks if row['id'] == directions.LOOK_CHECK}
+
+    missing = ('warning', '다른 모델 검사 안 함')
+    assert look_rows(checked['checks']) == {f'{STEP}/s.png': missing, f'{STEP}/n.png': missing}
     assert checked['inputs'][f'{STEP}/n.png'] == status.sha256(folder / 'n.png')
     assert np.array_equal(directions.load_rgba(folder / 'n.png'), sprite())
     assert Image.open(folder / 'review/directions.png').size == (320, 96)
@@ -113,12 +118,33 @@ def test_direction_preparation_checks_and_confirmation(ready, monkeypatch, mutat
         assert side in question
         assert schema['properties']['weaponSide']['enum'] == ['matches', 'opposite', 'occluded', 'unclear']
         seen.append(direction)
-        return {'sameCharacter': True, 'directionMatches': True, 'weaponSide': 'matches', 'observations': ''}, 'review-model'
+        answer = {'sameCharacter': True, 'directionMatches': True,
+                  'weaponSide': 'opposite' if direction == 'n' else 'matches',
+                  'observations': '등이 보입니다.' if direction == 'n' else ''}
+        vlm_review.validate_review_answer(answer, schema)
+        return answer, 'review-model'
 
-    monkeypatch.setattr(vlm_review, 'ask_review', ask_review)
-    assert directions.run(d, review_by='claude') == 0
-    assert seen == ['s', 'n']
-    assert read(folder / 'review/n-look.json')['expectedWeaponSide'] == 'screen right'
+    if review:
+        monkeypatch.setattr(vlm_review, 'ask_review', ask_review)
+        assert directions.run(d, review_by='claude') == 0
+        assert seen == ['s', 'n']
+        saved = folder / 'review/n-look.json'
+        assert read(saved)['expectedWeaponSide'] == 'screen right'
+        expected = {
+            f'{STEP}/s.png': ('pass', '같은 캐릭터 · 방향 맞음 · 무기 든 쪽 맞음'),
+            f'{STEP}/n.png': ('warning', '같은 캐릭터 · 방향 맞음 · 무기 든 쪽 반대 · 등이 보입니다.'),
+        }
+        reviewed = status.load(d)[3]['steps'][STEP]
+        assert reviewed['state'] == 'needs_review'
+        assert all(check['ok'] for check in reviewed['checks'])
+        assert look_rows(reviewed['checks']) == expected
+        assert read(folder / 'checks.json') == reviewed['checks']
+        assert directions.run(d) == 0
+        assert look_rows(status.load(d)[3]['steps'][STEP]['checks']) == expected
+        if mutate:
+            write(saved, {**read(saved), 'pngSha256': 'stale'})
+            assert directions.run(d) == 0
+            assert look_rows(status.load(d)[3]['steps'][STEP]['checks']) == {**expected, f'{STEP}/n.png': missing}
 
     write(d / 'decisions.json', {'version': 1, 'char': 'goblin_sword', 'decisions': [
         {'id': 'd1', 'step': STEP, 'kind': 'confirm', 'reason': None, 'choice': None, 'at': AT}
