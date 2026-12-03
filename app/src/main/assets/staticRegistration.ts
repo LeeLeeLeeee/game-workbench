@@ -1075,13 +1075,13 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           ((targetLayout.swapWeapon === true) !== swapWeapon ||
             (sourceRigHand !== undefined && shouldWriteRestRigHand(targetBasis,
               Boolean(fileChoices.get(CHARACTER_RIG)?.replace || reviewedWrites.has(CHARACTER_RIG)))))
-        if (weaponUpdate) {
+        if (weaponUpdate || frameUpdates.length) {
           reviewedWrites.add('asset.json')
-          preview.files.push({ path: 'asset.json', detail: '무기 방식과 기준 그림의 손 정보 갱신' })
-        }
-        if (frameUpdates.length && !weaponUpdate) {
-          reviewedWrites.add('asset.json')
-          preview.files.push({ path: 'asset.json', detail: `PNG 반영 시 프레임 설정 갱신 · ${frameUpdates.join(', ')}` })
+          const updates = [
+            weaponUpdate ? '무기 방식과 기준 그림의 손 정보 갱신' : '',
+            frameUpdates.length ? `PNG 반영 시 프레임 설정 갱신 · ${frameUpdates.join(', ')}` : '',
+          ]
+          preview.files.push({ path: 'asset.json', detail: updates.filter(Boolean).join(' · ') })
         }
         const token = sha256(registrationJsonBytes([maker, dir, settingsHash, statusHash, previousHash,
           [...checked], comparison.files, files, preview.files]))
@@ -1321,17 +1321,23 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       }
       const weaponChanged = kind === 'character' && (targetLayout.swapWeapon === true) !== swapWeapon
       const basisFrames = changedMotions['기준그림'] ?? targetMotions['기준그림']
+      let handChanged = false
       if (sourceRigHand && isRecord(basisFrames) && shouldWriteRestRigHand(basisFrames, writes.some(file => file.path === CHARACTER_RIG))) {
         const bytes = publishedBytes(CHARACTER_RIG)
         const hand = bytes && restRigHand(JSON.parse(bytes.toString('utf8')), Number(basisFrames.frameWidth), Number(basisFrames.frameHeight))
-        if (hand && !isDeepStrictEqual(basisFrames.hand, hand)) changedMotions['기준그림'] = { ...basisFrames, hand }
+        handChanged = !!hand && !isDeepStrictEqual(basisFrames.hand, hand)
+        if (handChanged) changedMotions['기준그림'] = { ...basisFrames, hand }
       }
       if (weaponChanged || Object.keys(changedMotions).length) {
         const nextLayout = { ...targetLayout, motions: { ...targetMotions, ...changedMotions } }
         if (weaponChanged) Object.assign(nextLayout, { swapWeapon: swapWeapon ? true : undefined })
         write('asset.json', checked.get(layoutPath)!, registrationJsonBytes(nextLayout))
         const frameDetail = `${changesManualFrames ? '프레임 설정 변경' : '자동 프레임 설정 갱신'} · ${frameChanges.join(', ')}`
-        preview.files.push({ path: 'asset.json', detail: frameChanges.length ? frameDetail : '무기 방식과 기준 그림의 손 정보 갱신' })
+        const updates = [
+          weaponChanged || handChanged ? '무기 방식과 기준 그림의 손 정보 갱신' : '',
+          frameChanges.length ? frameDetail : '',
+        ]
+        preview.files.push({ path: 'asset.json', detail: updates.filter(Boolean).join(' · ') })
       }
       if (selectedFiles) for (const { path, bytes } of writes) {
         const selection = preview.fileChoices!.files.find(file => file.path === path)

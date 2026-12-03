@@ -57,7 +57,8 @@
       "carry": "grip.json",
       "fix": "grip",
       "reset": ["06-poses"],
-      "pictureChecks": "picture"
+      "pictureChecks": "picture",
+      "gateChecks": ["fits", "poseLength"]
     },
     "06-poses": {
       "label": "무기 자세",

@@ -1,5 +1,13 @@
 """A coordinate guide for choosing and checking an item's grip on its actual pixels."""
+import numpy as np
 from PIL import Image, ImageDraw
+
+
+def icon_length(icon, grip):
+    ys, xs = np.where(icon[..., 3] == 255)
+    if not len(xs):
+        raise ValueError("확정한 아이콘이 비어 있습니다.")
+    return float(np.hypot(xs - grip[0], ys - grip[1]).max())
 
 
 def grip_sheet(img, grip=None):

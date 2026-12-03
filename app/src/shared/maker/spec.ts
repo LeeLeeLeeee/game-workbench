@@ -14,7 +14,7 @@ import { detachWeapon, validateSkeleton, type Skeleton } from './skeleton3d'
 import { wantsParts } from './steps'
 import { generateSkeletonAtHeight, templateById, type TemplateId } from './templates'
 
-const heldObjectPattern = /대검|단검|도끼|곡괭이|석궁|지팡이|마법봉|망치|철퇴|몽둥이|방패|(?:^|[^가-힣])(?:칼|검|창|활|총|낫|삽)(?=$|[^가-힣]|[은는이가을를과와로]|으로)|\b(?:weapon|sword|blade|dagger|axe|spear|staff|bow|club|hammer|mace|gun|rifle|shield|pickaxe|sickle|shovel|wand|crossbow)(?:s|es)?\b/i
+const heldObjectPattern = /대검|단검|도끼|곡괭이|석궁|지팡이|마법봉|망치|철퇴|몽둥이|방패|(?:^|[^가-힣])(?!(?:검은|검정|창가|창문))(?:칼|검|창|활|총|낫|삽)(?=$|[^가-힣]|[은는이가을를과와로]|으로)|\b(?:weapon|sword|blade|dagger|axe|spear|staff|bow|club|hammer|mace|gun|rifle|shield|pickaxe|sickle|shovel|wand|crossbow)(?:s|es)?\b/i
 
 export function heldObjectHint(description: string, equipment: readonly string[]): string | null {
   return [description, ...equipment].join('\n').match(heldObjectPattern)?.[0].trimStart().replace(/^[^가-힣a-z]+/i, '') ?? null

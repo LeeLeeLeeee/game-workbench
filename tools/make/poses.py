@@ -13,20 +13,13 @@ from PIL import Image
 import status
 from aseprite_io import AsepriteError, build_animation, export_animation, retry_aseprite
 from clean import darkest
-from item_preview import grip_sheet
+from item_preview import grip_sheet, icon_length
 from kinds.finalize import begin, load_confirmed_picture, picture_checks, record_checks
 from pixel import convert, fits_check, load_rgba
 from touch import apply_patches, edits, outline_measure
 
 STEP = "06-poses"
 ANGLES = status.WEAPON_POSE_ANGLES
-
-
-def icon_length(icon, grip):
-    ys, xs = np.where(icon[..., 3] == 255)
-    if not len(xs):
-        raise ValueError("확정한 아이콘이 비어 있습니다.")
-    return float(np.hypot(xs - grip[0], ys - grip[1]).max())
 
 
 def pose_checks(img, spec, pose, grip, tip, length):

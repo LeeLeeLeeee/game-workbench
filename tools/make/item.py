@@ -7,11 +7,12 @@ The confirmed 04 picture is read only. Aseprite CLI is required for the final ed
 """
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
 import status
-from item_preview import grip_sheet
+from item_preview import grip_sheet, icon_length
 from kinds.finalize import aseprite_check, begin, final_picture, picture_checks, review_sheets, save_checks_and_finish
 from pixel import fits_check
 from touch import sheet
@@ -43,6 +44,17 @@ def run(d, grip=None):
         *picture_checks(img, spec),
         {"id": "grip", "ok": valid_grip, "detail": "잡는 점을 저장함" if settings["held"] and valid_grip else "손에 들지 않음" if valid_grip else "--grip X Y로 잡는 점을 정하세요."},
     ]
+    if settings.get("madeFor") and valid_grip:
+        angles = [math.radians(angle) for angle in status.WEAPON_POSE_ANGLES.values()]
+        limit = (size - 1) / max(max(abs(math.cos(a)), abs(math.sin(a))) for a in angles)
+        try:
+            length = icon_length(img, grip)
+            detail = f"무기 길이 {length:.1f}px · 자세 칸 한도 {limit:.1f}px"
+            if length > limit:
+                detail = f"세운 자세에서 무기 길이가 약 {limit:.1f}px을 넘어 칸에 들어가지 않습니다. 아이콘 크기를 키우거나 무기를 짧게 그리세요."
+            checks.append({"id": "poseLength", "ok": 0 < length <= limit, "detail": detail})
+        except ValueError as exc:
+            checks.append({"id": "poseLength", "ok": False, "detail": str(exc)})
     checks.append(aseprite_check(ase, img, colors, outputs))
     review_sheets(d, STEP, "icon", lambda scale, bg: sheet([img], scale, bg), "", outputs)
     if settings["held"]:

@@ -383,3 +383,25 @@ def test_real_item_aseprite_is_one_layer_and_exports_identical_pixels(item_dir):
     layers = subprocess.run(["aseprite", "-b", "--list-layers", str(ase)], capture_output=True, text=True, check=True)
     assert layers.stdout.strip().splitlines() == ["base"]
     assert (finalize.export(ase) == img).all()
+
+
+def test_weapon_length_is_checked_before_05_confirmation(item_dir, monkeypatch):
+    spec_path = item_dir / "spec.json"
+    spec = read(spec_path)
+    spec["item"]["madeFor"] = "knight"
+    spec["criteria"]["outline"] = "none"
+    status.write_json_atomic(spec_path, spec)
+    manifest_path = item_dir / "requests/manifest.json"
+    manifest = read(manifest_path)
+    manifest["specSha256"] = status.sha256(spec_path)
+    manifest["steps"].append({"id": "06-poses", "file": "requests/06-poses.md", "gate": True, "outDir": "06-poses"})
+    status.write_json_atomic(manifest_path, manifest)
+    img = np.zeros((16, 16, 4), np.uint8)
+    for x in range(1, 15):
+        img[15 - x, x] = (160, 48, 48, 255)
+    fake_cli(monkeypatch, base(item_dir, img))
+    assert item.run(item_dir, [1, 14]) == 1
+    assert not checks(item_dir)["poseLength"]["ok"]
+    assert "약 16.0px" in checks(item_dir)["poseLength"]["detail"]
+    assert item.run(item_dir, [4, 11]) == 0
+    assert checks(item_dir)["poseLength"]["ok"]
