@@ -421,6 +421,8 @@ test('확정하고 게임에 넣기 registers the asset; when it cannot, the rea
   // epsilon: a record from another request, so its last confirm cannot be recorded and the asset is not put in the game.
   finished('epsilon_item', '2026-11-14T04:00:00.000Z', '0'.repeat(64))
   finished('delta_item', '2026-11-14T05:00:00.000Z')
+  await makeItem('next_item')
+  finished('next_item', '2026-11-14T05:01:00.000Z')
   await group('내가 확인할 것').getByRole('button', { name: /epsilon_item/ }).click()
   await expect(title()).toContainText('epsilon_item')
   await opened()
@@ -440,6 +442,15 @@ test('확정하고 게임에 넣기 registers the asset; when it cannot, the rea
   await head().getByRole('button', { name: '확정하고 게임에 넣기', exact: true }).click()
   await expect.poll(() => existsSync(join(game, 'assets/characters/delta_item/delta_item.png'))).toBe(true)
   await expect(list()).not.toContainText('delta_item')
+  await expect(stateLine()).toHaveText('게임에 넣었습니다', { timeout: 3000 })
+  await expect(title()).toHaveText('delta_item')
+  await expect(page.getByRole('img', { name: '등록한 에셋 그림' })).toBeVisible()
+  await expect(head().getByRole('button', { name: '에셋에서 보기' })).toBeVisible()
+  await expect(head().getByRole('button', { name: '첫 동작 요청' })).toHaveCount(0)
+  await head().getByRole('button', { name: '다음 내 차례', exact: true }).click()
+  await expect(title()).toHaveText('next_item')
+  await expect(stateLine()).toContainText('내 차례')
+  rmSync(dir('next_item'), { force: true, recursive: true })
 })
 
 test('one asset\'s animation requests fold into one row that opens to decide them one by one', async () => {

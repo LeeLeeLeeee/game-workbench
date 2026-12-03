@@ -548,8 +548,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     if (focusTarget.field === 'reason') reasonInput.current?.focus({ preventScroll: true })
   }, [focusTarget])
 
-  const showRegistrationReceipt = (backups: MakerRegistrationBackup[] = [], message?: string): boolean => {
-    if (!backups.length && !message) return false
+  const showRegistrationReceipt = (backups: MakerRegistrationBackup[] = [], message?: string, migrated = false): boolean => {
+    if (!backups.length && !message && (!onRegistrationReceipt || migrated)) return false
     if (backups.length) setReceipt({ assetKey, backups })
     if (message) setMotionNotice({ assetKey, message })
     onRegistrationReceipt?.(backups, message)
@@ -622,7 +622,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       }
     }
     setMigratedAsset(undefined)
-    if (!showRegistrationReceipt(result.backups, result.notice)) await onRegistered(view.char, migration ? 'migration' : undefined)
+    if (!showRegistrationReceipt(result.backups, result.notice, migration)) await onRegistered(view.char, migration ? 'migration' : undefined)
     return { ok: true }
   }) }
   const copyCharacter = async (): Promise<void> => {

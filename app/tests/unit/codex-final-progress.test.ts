@@ -190,10 +190,12 @@ describe('map colour table decisions', () => {
     const item = (char: string): TodoItem => ({ key: `make:${char}`, target: { kind: 'make', gameId: 'g', char }, group: 'review', title: char, task: '', updatedAt: '', run: null })
     const village = item('village'), forest = item('forest')
     const noop = () => undefined
-    const renderTodo = (items: TodoItem[]) => renderComponent(() => TodoTab({ gameId: 'g', todo: { gameId: 'g', items }, onOpenMake: noop, onLogic: noop, onPlayAsset: noop, onOpenSettings: noop, go: { assets: noop, skills: noop, newAsset: noop } }))
+    const renderTodo = (items: TodoItem[]) => renderComponent(() => TodoTab({ gameId: 'g', todo: { gameId: 'g', items }, onOpenMake: noop, onOpenAsset: noop, onRequestMotion: noop, onLogic: noop, onPlayAsset: noop, onOpenSettings: noop, go: { assets: noop, skills: noop, newAsset: noop } }))
     const decision = () => elements(tree).find((el) => typeof el.props.char === 'string')?.props as {
       char: string; onRequested: (key: string) => void
     }
+    renderTodo([{ ...village, group: 'stopped' }, { ...forest, group: 'running' }])
+    expect(decision()).toBeUndefined()
     renderTodo([village, forest])
     expect(decision().char).toBe('village')
     decision().onRequested(village.key)

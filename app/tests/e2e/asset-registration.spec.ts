@@ -689,6 +689,8 @@ test('restores or copies a changed character basis from the registration screen'
   const task = page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /검증용 탐험가/ })
   await expect(task).toContainText(reason)
   await expect(task).toHaveAttribute('title', `검증용 탐험가 · ${reason.slice(0, -1)} · ${next}`)
+  await expect(page.getByRole('main', { name: '결정' })).toHaveText('확인할 것 없음')
+  await task.click()
   await expect(preview.getByText(next, { exact: false })).toBeVisible()
 
   await preview.getByRole('button', { name: copyName, exact: true }).click()
