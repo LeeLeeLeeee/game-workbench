@@ -2,37 +2,12 @@ import { readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import type { CharacterReactions } from '../../shared/contracts/assets'
 import type { ActionResult } from '../../shared/types'
-import { REACTION_LABELS, type ReactionKey } from '../../shared/play/types'
 import { resolveInside } from '../infra/pathGuard'
 import { makeDir } from '../maker/store'
 import { isRecord, readSettings, writeJsonAtomic } from '../workbench'
+import { readReactions } from './readReactions'
 import { pendingRegistration } from './registrationState'
 import { withRegistrationLock } from './registrationTransaction'
-
-export function readReactions(value: unknown, motions: Record<string, unknown>): {
-  reactions?: CharacterReactions
-  reactionWarnings: string[]
-} {
-  if (value === undefined) return { reactionWarnings: [] }
-  if (!isRecord(value)) return { reactions: {}, reactionWarnings: ['피격 동작 연결(reactions)은 객체여야 합니다.'] }
-  const reactions: CharacterReactions = {}
-  const reactionWarnings: string[] = []
-  for (const key of Object.keys(REACTION_LABELS) as ReactionKey[]) {
-    if (!Object.hasOwn(value, key)) continue
-    const motion = value[key]
-    if (motion === null) {
-      reactions[key] = null
-    } else if (typeof motion === 'string' && Object.hasOwn(motions, motion)) {
-      reactions[key] = motion
-    } else {
-      reactions[key] = null
-      reactionWarnings.push(typeof motion === 'string'
-        ? `${REACTION_LABELS[key]} 동작 ${motion}가 없습니다.`
-        : `${REACTION_LABELS[key]} 동작 이름을 확인하세요.`)
-    }
-  }
-  return { reactions, reactionWarnings }
-}
 
 export function saveReactions(game: string, character: string, reactions: CharacterReactions): ActionResult {
   try {
