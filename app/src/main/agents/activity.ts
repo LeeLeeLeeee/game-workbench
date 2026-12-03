@@ -70,8 +70,38 @@ function unwrapShell(command: string): string {
   return match ? match[1].replaceAll("'\\''", "'") : command
 }
 
+const clipActivities = new Map([
+  ['look', '다른 모델에게 그림 보이는 중'],
+  ['review', '검사하고 검토 글 쓰는 중'],
+  ['rigplan', '동작 계획 세우는 중'],
+  ['rigbuild', '부위로 프레임 만드는 중'],
+  ['rigwhere', '부위 위치 확인하는 중'],
+  ['rigoutline', '외곽선 정리하는 중'],
+  ['import', '프레임 가져오는 중'],
+  ['patch-frames', '프레임 고치는 중'],
+  ...['pose', 'gait', 'hold', 'hand', 'guide'].map((name): [string, string] => [name, '자세 잡는 중']),
+  ['start', '작업 준비하는 중'],
+  ['fail', '막힌 이유 적는 중']
+])
+
+const partrigActivities = new Map([
+  ...['anim_read', 'anim_render', 'anim_pixels'].map((name): [string, string] => [name, '프레임 살펴보는 중']),
+  ...['anim_patch', 'anim_shift', 'anim_copy', 'anim_undo'].map((name): [string, string] => [name, '프레임 손질하는 중']),
+  ['anim_timing', '컷 시간 맞추는 중']
+])
+
+function mcpActivity(server: string, tool: string, log: string): LineEvent {
+  const activity = server === 'partrig' ? partrigActivities.get(tool) : undefined
+  return activity ? { activity, log } : { activity: log }
+}
+
 function commandEvent(raw: string): LineEvent {
   const command = unwrapShell(raw)
+  const log = `명령 실행: ${command}`
+  const clip = /^(?:tools\/agent\/run\s+)?(?:(?:\S*\/)?python3?\s+)?tools\/animate\/clip\.py\s+([\w-]+)(?=\s|$)/.exec(command)?.[1]
+  if (clip === 'heartbeat') return { log }
+  const clipActivity = clip && clipActivities.get(clip)
+  if (clipActivity) return { activity: clipActivity, log }
   const tool = /^tools\/agent\/run\s+(?:(?:\S*\/)?(?:python3?|bash|sh)\s+)?tools\/(?:make|animate)\/([\w.-]+)(?=\s|$)/.exec(command)
   let activity = '명령 실행 중'
   if (tool && /(?:^|\s)--look(?=\s|=|$)/.test(command)) activity = '다른 모델에게 그림 보이는 중'
@@ -82,7 +112,7 @@ function commandEvent(raw: string): LineEvent {
   else if (tool?.[1] === 'split.py') activity = '부위 나누는 중'
   else if (tool?.[1] === 'status.py' && /^\s+prepare(?=\s|$)/.test(command.slice(tool[0].length))) activity = '단계 확인'
   else if (/^(?:cat|rg|grep|head|tail|ls|find|sed)(?:\s|$)/.test(command)) activity = '자료 읽는 중'
-  return { activity, log: `명령 실행: ${command}` }
+  return { activity, log }
 }
 
 function toolBlock(output: string, command: string): string | undefined {
@@ -159,7 +189,7 @@ function agyStep(step: Json): LineEvent[] {
     if (['view_file', 'grep_search', 'find_by_name', 'list_dir'].includes(tool)) {
       return [{ activity: '자료 읽는 중', log: `도구 사용: ${tool} · ${JSON.stringify(params)}` }]
     }
-    return [{ activity: `도구 사용: ${mcp || tool}` }]
+    return [mcpActivity(text(params.ServerName), text(params.ToolName), `도구 사용: ${mcp || tool}`)]
   }
   if (step.state === 'DONE' && cmd) {
     const output = text(info.output)
@@ -226,6 +256,8 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
         const log = claudeTool(name, input)
         if (['Read', 'Glob', 'Grep'].includes(name)) return [{ activity: '자료 읽는 중', log }]
         if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(name)) return [{ activity: '파일을 수정하는 중', log }]
+        const partrigPrefix = 'mcp__partrig__'
+        if (name.startsWith(partrigPrefix)) return [mcpActivity('partrig', name.slice(partrigPrefix.length), log)]
         return [{ activity: log }]
       })
     }
@@ -276,7 +308,11 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
       const paths = Array.isArray(item.changes) ? item.changes.filter(isObject).map((c) => text(c.path)) : []
       return [{ activity: '파일을 수정하는 중', log: `파일 고치는 중: ${paths.join(', ')}` }]
     }
-    if (e.type === 'item.started' && item.type === 'mcp_tool_call') return [{ activity: `도구 사용: ${text(item.server)}.${text(item.tool)}` }]
+    if (e.type === 'item.started' && item.type === 'mcp_tool_call') {
+      const server = text(item.server)
+      const tool = text(item.tool)
+      return [mcpActivity(server, tool, `도구 사용: ${server}.${tool}`)]
+    }
     if (e.type !== 'item.completed') return []
     if (item.type === 'agent_message' && text(item.text).trim()) {
       lastMessage = text(item.text).trim()
