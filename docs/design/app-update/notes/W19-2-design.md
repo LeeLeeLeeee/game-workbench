@@ -667,3 +667,49 @@ agy도 이만큼 좁힐 수 있어야 합니다. 걱정은 두 가지입니다. 
 - **19-2는 19-1a와 19-1b가 main에 합쳐진 뒤 main에서 시작합니다.** 이 노트의 기준은 `bad646b4`이고, 19-1이 같은 파일을 고칩니다: `main/gym/experiments.ts`, `experimentTarget.ts`, `main/gym/ipc.ts`, `shared/ipc.ts`, `preload/index.ts`, `shared/contracts/api.ts`(19-1a의 실험 시도 삭제), `shared/contracts/maker.ts`, `Progress.tsx`, `StageNotes.tsx`, `PixelComparison.tsx`, `maker.css`(19-1a의 손질 그림), `AnimationPanel.tsx`, `CombatLab.tsx`, `SkillFields.tsx`, `EffectsLab.tsx`, `shared/contracts/assets.ts`(19-1b의 동작 바로가기와 `weaponPart`). 구현자는 시작할 때 이 노트의 줄 번호를 그 main에서 다시 찾습니다.
 - **19-2c의 피격·쓰러짐 고르기**에서 캐릭터에 그 동작이 없으면 19-1b E11의 「이 캐릭터에 ○○ 동작 요청」(`onRequestMotion`)을 그대로 씁니다. 새 길을 만들지 않습니다.
 - **19-3은 19-2c가 main에 들어간 뒤 `EffectsLab.tsx`와 `StageView.tsx`를 고칩니다**(3-5절).
+
+## agy 검증 반영 (2026-12-03, 리드)
+
+agy 검토(`reviews/W19-2-agy.md`: 틀린 곳 8, 빠진 것 12, 겹침 7, 제안 6)를 받아 리드가 정했습니다. **이 절이 앞 절과 다르면 이 절을 따릅니다.** 리드가 코드에서 다시 확인한 것: `saveRequest`는 `want`와 `problem`이 둘 다 비면 거절합니다(`main/gym/experiments.ts:338`). `runEnded`는 동기 함수이고 끝에서 `notifyDecision`을 부릅니다(`main/agents/orchestrator.ts:263-273`). `checkResult`는 정해진 필드만 옮깁니다(`shared/experiments.ts:144-161`). 19-1b는 이미 `GymTab.tsx`에서 `EffectsLab`에 `onRequestMotion`을 넘깁니다(app/w19-1b의 `GymTab.tsx:78`).
+
+### 1. 게임 연결과 잇기 (19-2a)
+
+- **잇기 요청의 빈 `want`:** `wiring` 실험에서만 `want`와 `problem`이 둘 다 비어도 저장합니다. 이때 `request.md`의 목표 줄은 1-6의 기본 목표만 씁니다. `createExperiment`, `saveRequest`, `listExperiments`가 `wiring`을 `staging`으로 떨어뜨리지 않게 고치고, `start.wiring`과 `input.wiring`을 읽고 씁니다.
+- **피격자 고정:** `requestWiring`이 피격자 캐릭터를 정해 `input.json`의 `wiring.target`에 적습니다. 준비 칸에서 고르고, 기본값은 공격자가 아닌 첫 등록 캐릭터, 캐릭터가 하나뿐이면 그 캐릭터입니다. `request.md`의 피격자와 `checkWiring`이 쓰는 피격자는 이 값 하나입니다.
+- **`result.json`의 `scene`:** `AttemptResult`에 `scene?: string`을 더하고 `checkResult`가 검사해 남깁니다.
+- **실험 화면:** `ExperimentSheet.tsx`는 `staging`, `logic`, `wiring` 세 갈래로 나눕니다. `wiring`에는 「새 스킬로 저장」도 「로직 검사에서 열기」도 없고, 1-6의 바뀐 파일 목록, 에이전트 요약, 검사 결과 한 줄, [다시 검사], [Finder에서 보기]가 있습니다. `readAttempt`가 `wiring-check.json`을 읽고 `input.wiring.files`와 비교해 바뀐 파일, 새 파일, 지운 파일을 셉니다. `adoptBlock`은 잇기 검사 결과를 인자로 받습니다.
+- **실행 뒤 검사(`afterRun`):** `runEnded`는 그대로 동기로 두고, 실험 어댑터의 `afterRun`이 있으면 `run.state`가 정상 종료(멈추기나 실패가 아님)이고 결과가 저장된 때만 비동기로 예약합니다. 검사가 끝나면 `changed`(scope `gym`)를 보내고 그 뒤에 `notifyDecision`을 부릅니다. 잇기 시도는 검사가 끝나기 전에 "내 차례" 알림을 보내지 않습니다.
+- **`checkWiring`의 전투 검사:** 기존 `runCombat` 시그니처(`combat.ts:116`)만 씁니다. `selection.defaultOnly: true`로 기본 검사 상황만 돌리고, 피격자는 `wiring.target`, 스킬 묶음(`bundle`)은 스킬 화면이 `gymCombatRun`에 넘기는 것과 같은 함수로 main에서 만듭니다. 그 함수가 renderer에만 있으면 shared로 옮깁니다. 같은 게임에서 다른 전투 검사가 돌고 있으면(`combat.ts:119`) 기다리지 않고 `wiring-check.json`에 `passed: false`, "다른 전투 검사가 돌고 있어 검사하지 못했습니다"를 남깁니다. 스킬이 가리키는 이펙트가 없을 때도 같은 파일에 이유를 남깁니다. `main/gym/combat.ts`는 19-2c(codex-b)가 고치므로 19-2a는 이 파일을 고치지 않습니다. 고쳐야 하면 리드에게 알립니다.
+- **[실험 열기]:** `GymTab.tsx` → `PlayLibrary.tsx` → `SkillSheet.tsx` → `SkillViews.tsx`로 `onOpenExperiment`를 내립니다. 19-2a 파일 목록에 `PlayLibrary.tsx`와 `SkillSheet.tsx`를 더합니다(둘 다 codex-a, 19-2b보다 먼저).
+- **애드온 바꾸기 저널:** 애드온마다 파일을 나눕니다. 실행 애드온은 지금의 `.workbench/addon-update.json`을 그대로 쓰고, 검사 애드온은 `.workbench/addon-update-gym.json`을 씁니다. 잠금 파일은 하나를 같이 씁니다. 앞 절의 `addon` 필드는 두지 않습니다.
+- **손수정한 검사 애드온:** `gymEnable(gameId, token?)`으로 바꿉니다. 게임의 `addons/gym`에 앱 것과 다른 파일이 있으면 첫 호출은 `{ ok: false, stage: 'files', edited: [...], token }`을 돌려주고, 화면이 지금의 실행 애드온 바꾸기처럼 확인을 받은 뒤 `token`과 함께 다시 부릅니다(`playAddon.ts:228-235`와 같은 흐름).
+- **`project.godot` 경계:** `enableGymInProject`의 단위 시험에 다음을 넣습니다: 빈 `PackedStringArray()`에 넣을 때 앞 쉼표 없음, 이미 있는 `plugin.cfg`를 두 번 넣지 않음, 줄 끝 `;` 주석, 여러 줄 `PackedStringArray(...)`, CRLF. 켜짐 판정은 `Gym=` 줄의 값이 `*res://addons/gym/gym.gd`이고 플러그인이 켜져 있을 때만 참입니다. 값이 다르면 「다른 파일을 가리킴」 문제로 보입니다(`hasGymAutoload`가 값을 보지 않는 것을 고침).
+- **옛 기록 안내:** v1에서 「이었음」을 눌렀지만 통과 기록이 없는 게임은 게임 설정의 「내 게임 전투 장면」 줄에 "예전에 「이었음」으로 표시한 장면입니다. 이제는 내 게임에서 검사 1건이 통과해야 연결됨으로 봅니다." 한 줄을 둡니다.
+
+### 2. 묶음 19-2-0
+
+- `shared/gymPlayConnection.ts`는 19-2-0에서 빼고 19-2a가 구현과 함께 바꿉니다. 19-2-0만으로 타입 검사가 통과해야 하기 때문입니다.
+- 19-2-0에 `CharacterView.reactions`(`shared/contracts/assets.ts`)를 더합니다. 자유 실험과 스킬·피격 실험은 `AssetManifest`가 아니라 `getCharacter`의 `CharacterView`를 읽습니다(`EffectsLab.tsx:61, 115`, `CombatLab.tsx:82`).
+
+### 3. 자유 실험과 피격 동작 (19-2c)
+
+- **읽기:** `asset.json`을 읽는 곳은 `readAssetLayout`(`main/assets/layout.ts:98-110`)입니다. `reactions`가 깨졌거나 없는 동작을 가리켜도 예외를 던지지 않고 경고로 따로 모읍니다. 지금은 예외가 나면 캐릭터 동작 전체가 1프레임으로 떨어지기 때문입니다(`:108`). `getCharacter`(`main/assets/scan.ts`)가 `reactions`를 `CharacterView`에 싣습니다.
+- **피격·쓰러짐 재생:** 19-2c 파일 목록에 `renderer/gym/stagePaint.ts`를 더합니다. 피격 동작과 쓰러짐 동작의 그림과 시간을 `StageView`가 읽어 `stagePaint`에 넘깁니다. 「쓰러짐 보기」는 장면 값(`Scene = 'hit' | 'miss'`)을 늘리지 않고, 「맞음」에서만 켤 수 있는 따로 된 체크입니다.
+- **이펙트 목록:** `SkillEffectFields`는 `SkillFile`에 묶여 있어 그대로 쓰지 않습니다. `SkillFields.tsx`에서 `SkillEffect[]`와 `onChange`, `hitFrame`, `plays`, `effects`, `aMotion`, `frameCount`, `onOpenEffect`만 받는 목록 컴포넌트를 뽑아 스킬 화면과 자유 실험이 같이 씁니다. 이펙트 목록은 A와 B가 같이 씁니다(A/B는 이펙트 값 비교). `onOpenEffect`는 지금처럼 `onPlayAsset`으로 그 이펙트를 엽니다.
+- **없는 피격 동작:** 19-1b가 이미 `EffectsLab`에 `onRequestMotion`을 넘기므로 19-2c는 `GymTab.tsx`를 고치지 않습니다.
+- **19-3 자리:** `labSave`와 `labList`가 모르는 필드와 `equip`을 그대로 다시 쓰는지 단위 시험으로 확인합니다.
+
+### 4. 사람이 볼 것 (19-2d)
+
+- **화면 자료:** `MakerView.humanCheck`는 단계별 맵 `Partial<Record<StepId, HumanCheckView>>`입니다(`diagnoses`와 같은 꼴). 이미 확정한 단계 탭을 볼 때도 그 단계 목록이 맞게 나옵니다.
+- **04 위치 보기:** 그림에 상자를 그리는 곳은 `PixelComparison`의 `selection`과 `.mk-split-marks`입니다(`PixelWarnings` 목록이 아님). [위치 보기]를 누르면 「고친 칸 보기」(19-1a E5)를 끄고 `selection`을 세웁니다.
+- **애니메이션 프레임:** `PickedFrame` 컨텍스트가 번호와 `pick(frame)`을 같이 내리게 넓혀, 프레임 번호를 누르면 재생 칸이 그 프레임에 멈춥니다. 「이상함」 상태는 `AnimationJobView`로 끌어올려 다시 요청 이유(`AnimationPanel.tsx:402` 근처)에 붙입니다.
+- **`status.py finish`:** `human-check.json` 검사는 `needs_review`로 끝낼 때만 합니다. `failed`와 `done`(후보 1장)은 검사하지 않습니다.
+- **`clip_pkg`:** `review.py`가 이미 `tools/make` 모듈을 불러오므로(`clip_pkg/review.py:13-14`) `human_check.py`를 복제하지 않고 그대로 불러옵니다.
+- **01 후보 여러 장:** `subject`에 남은 후보를 모두 넣습니다. `where.image`는 `subject`에 있는 경로여야 하고, `box`는 그 그림 크기 안이어야 합니다. `human_check.py`가 둘 다 검사합니다.
+
+### 5. agy (19-2e는 리드, 19-2f는 codex-b)
+
+- **확인 A에 더할 것:** `--settings`로 이 실행에만 `partrig` MCP를 붙일 수 있는지, `-i`(대화형 시작)와 `--disable-slash-commands`, `--json-schema`. MCP를 붙일 수 없으면 agy는 애니메이션 7단계 손질을 맡지 않고 `runProblem`으로 이유를 보입니다.
+- **검토자와 작성자 분리:** `reviewBridge.ts:20`은 `isAgentId`가 아니라 `by === 'claude' || by === 'codex'`로 검사합니다. `skillLook.ts`는 작성자 스키마(agy 포함)와 검토자 스키마·목록(`['claude', 'codex']`)을 나눕니다. `AgentProvider`의 검토 항목 넷(`reviewModel`, `prepareReview`, `buildReviewArgs`, `readReviewOutput`)은 선택 항목으로 바꾸고, agy는 채우지 않습니다. `split.py:3`은 코드가 아니라 머리 주석이니 고칠 대상이 아닙니다.
+- **19-2f 설정 화면:** `AgentSettingsFields.tsx`에서 끝냅니다. `SettingsDialog.tsx`를 고쳐야 하면 리드에게 알립니다.
