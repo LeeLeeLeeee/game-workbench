@@ -8,7 +8,7 @@ import { errorText } from '../../input'
 import { Button, Icon, Spinner } from '../../ui'
 import { PlayAddonUpdate, usePlayAddon } from '../../gym/PlayAddonUpdate'
 import { AssetLibrary } from '../AssetLibrary'
-import { PathEditor } from './PathEditor'
+import { PathEditor, WeaponTipButton, type PathEditorInitial } from './PathEditor'
 import { PlayNew } from './PlayNew'
 import { SkillTable } from './SkillTable'
 import { EffectSheet } from '../../skills/EffectSheet'
@@ -48,7 +48,7 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
   onFree: () => void
 }) {
   const [play, setPlay] = useState<PlayOpen | null>(initial)
-  const [drawing, setDrawing] = useState(false)
+  const [drawing, setDrawing] = useState<boolean | PathEditorInitial>(false)
   const [plays, setPlays] = useState<PlayAssetList | null>(null)
   const [list, setList] = useState<CharacterListView | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -148,9 +148,10 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
   const open = (next: { kind: 'effect' | 'skill'; id: string }): void => { setPlay(next); void loadPlays() }
 
   if (play === null) return <><AssetLibrary notice={error} onOpenSettings={onOpenSettings} onNew={(kind) => setPlay({ kind, id: null })}
-    onDrawPath={() => setDrawing(true)} drawingPath={drawing}
+    onDrawPath={() => setDrawing(true)} drawingPath={!!drawing}
     more={[{ label: '다른 파일에서 이름 가져오기…', onSelect: () => void openImport(''), disabled: working }]}
     skillNotice={<>
+      <WeaponTipButton className="al-notice" gameId={gameId} characters={rows.filter(isCharacter)} onOpen={setDrawing} />
       {nameProblems.length > 0 && <p className="al-notice" role="alert">스킬 대응표 · {nameProblems.join(' · ')}</p>}
       {defaultCount !== null && <div className="al-notice"><span>data/assets.json에 게임 행동 이름 {defaultCount}개가 있습니다</span>
         <Button disabled={working} onClick={() => void openImport('data/assets.json')}>대응표로 가져오기</Button></div>}
@@ -180,6 +181,7 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
       </div>
     </dialog>}
     {drawing && <PathEditor gameId={gameId} characters={rows} initialCharacter="" initialAnchor="actorFeet"
+      initialPath={typeof drawing === 'object' ? drawing : undefined}
       onClose={() => setDrawing(false)} onExported={(id) => { setDrawing(false); open({ kind: 'effect', id }) }} />}
   </>
   if (play.id === null) return <PlayNew gameId={gameId} kind={play.kind} characters={rows.filter(isCharacter)} onRequestMotion={onRequestMotion} onClose={back} onCreated={(id) => open({ kind: play.kind, id })} />

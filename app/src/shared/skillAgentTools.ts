@@ -10,7 +10,7 @@ export interface SkillBoxParts {
   currentHurtboxes: FrameBox[]
 }
 export type SkillBoxPartsResult = { ok: true; parts: SkillBoxParts } | { ok: false; message: string }
-export interface SkillBoxProposalInput { skill: SkillFile; attackPart?: string; hurtPart?: string }
+export interface SkillBoxProposalInput { skill: SkillFile; attackPart?: string | { item: string }; hurtPart?: string }
 export interface SkillBoxFrame { frame: number; attack: CombatBox | null; hurt: CombatBox | null; ground: AnchorKey }
 export type SkillBoxProposalResult = { ok: true; frames: SkillBoxFrame[] } | { ok: false; message: string }
 

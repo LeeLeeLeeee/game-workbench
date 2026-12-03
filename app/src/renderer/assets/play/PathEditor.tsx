@@ -1,13 +1,17 @@
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
   DEFAULT_PATH_PLACEMENT, normalizeMeaning, parsePath, parsePlacement, PATH_EXAMPLES, PATH_MAX_MS,
   PATH_VIEW_NOTICE, pathApplies, pathGameView, pathPointAt, pathScale, placePathPoint, retimePath, reversePath, simplifyStroke,
-  type PathAnchor, type PathDraft, type PathListing, type PathPlacement, type PathPreset, type PathRevision,
+  type PathAnchor, type PathDraft, type PathListing, type PathPlacement, type PathPreset, type PathRef, type PathRevision,
   type PathSnapshot, type PathView, type TimedPoint
 } from '../../../shared/paths'
 import { pathEffectPixels, planPathEffect, type PathEffectPlan } from '../../../shared/pathEffectPixels'
 import { canonical } from '../../../shared/playAssets'
+import type { CharacterView, WeaponItem } from '../../../shared/contracts/assets'
+import { weaponTipTrack } from '../../../shared/tipTrack'
 import type { CharacterRow, SpriteSheet } from '../../../shared/types'
+import type { Equipment } from '../../../shared/weapon'
+import { motionDurations } from '../../gym/effects'
 import { decodeImage } from '../../gym/playDraw'
 import { errorText } from '../../input'
 import { Button, FloatingPanel } from '../../ui'
@@ -193,8 +197,142 @@ function SlashPreview({ plan, pose, left }: {
   </section>
 }
 
-export function PathEditor({ gameId, characters, initialCharacter, initialAnchor, onExported, onClose }: {
-  gameId: string; characters: CharacterRow[]; initialCharacter: string; initialAnchor?: PathAnchor
+export type PathEditorInitial = PathRef & { startFrame?: number }
+
+export function WeaponTipButton({ gameId, characters, skill, disabled, className, onOpen }: {
+  gameId: string; characters: CharacterRow[]; skill?: { character: string; motion: string }; disabled?: boolean
+  className?: string; onOpen: (path: PathEditorInitial) => void
+}) {
+  const { view, problem: viewProblem } = usePathGameView(gameId)
+  const [equipment, setEquipment] = useState<{ gameId: string; held: Equipment['held']; items: WeaponItem[] }>()
+  const [character, setCharacter] = useState('')
+  const [actor, setActor] = useState<{ name: string; view: CharacterView | null }>()
+  const [motion, setMotion] = useState('')
+  const [picking, setPicking] = useState(false)
+  const [working, setWorking] = useState(false)
+  const [problem, setProblem] = useState('')
+  const choices = equipment?.gameId === gameId ? characters.flatMap((row) => {
+    if ((skill && row.name !== skill.character) || !Object.hasOwn(equipment.held, row.name)) return []
+    const item = equipment.items.find(({ name }) => name === equipment.held[row.name])
+    return item ? [{ character: row, item }] : []
+  }) : []
+  const selected = choices.find((choice) => choice.character.name === character)
+  const motions = actor?.name === character ? actor.view?.motions.filter(({ hand }) => hand && hand.frames.filter(Boolean).length >= 2) ?? [] : []
+  const motionName = motions.some(({ name }) => name === motion) ? motion : motions[0]?.name
+
+  useEffect(() => {
+    let active = true
+    let request = 0
+    async function read() {
+      const current = ++request
+      try {
+        const [{ held }, items] = await Promise.all([window.wb.equipment(gameId), window.wb.weaponItems(gameId)])
+        if (active && current === request) setEquipment({ gameId, held, items })
+      } catch {
+        if (active && current === request) setEquipment(undefined)
+      }
+    }
+    void read()
+    const off = window.wb.onChanged((event) => {
+      if (event.gameId === gameId && (event.scope === 'assets' || event.scope === 'settings')) void read()
+    })
+    window.addEventListener('focus', read)
+    return () => {
+      active = false
+      off()
+      window.removeEventListener('focus', read)
+    }
+  }, [gameId])
+
+  useEffect(() => {
+    if (!picking || !character) return
+    let active = true
+    void window.wb.getCharacter(gameId, character).then((view) => {
+      if (active) setActor({ name: character, view })
+    }).catch((error) => {
+      if (active) { setActor({ name: character, view: null }); setProblem(errorText(error)) }
+    })
+    return () => { active = false }
+  }, [gameId, picking, character])
+
+  async function create(actor: CharacterView | null, motionName: string, item: WeaponItem) {
+    if (view !== 'side') throw new Error(viewProblem || PATH_VIEW_NOTICE)
+    const motion = actor?.motions.find(({ name }) => name === motionName)
+    if (!actor || !motion?.hand) throw new Error('이 동작에 무기를 붙일 손 정보가 없습니다.')
+    const { sheet } = motion
+    const durations = motionDurations({ ...motion, frameCount: sheet.frameCount })
+    const track = weaponTipTrack(motion.hand, item.poseSet, sheet, durations)
+    if (track.length < 2 || track.every(({ x, y }) => x === track[0].x && y === track[0].y))
+      throw new Error('무기 끝이 서로 다른 두 위치를 지나야 경로를 만들 수 있습니다.')
+    // The path format starts at zero. Keep the timing between visible weapon poses.
+    const offset = track[0].tMs
+    const points = track.map((point) => ({ ...point, tMs: point.tMs - offset }))
+    const startFrame = offset > 0 ? motion.hand.frames.findIndex(Boolean) + 1 : undefined
+    const meaning = startFrame === undefined ? PATH_EXAMPLES.weaponTip.meaning
+      : `${PATH_EXAMPLES.weaponTip.meaning}. 끝 길은 ${startFrame}번 프레임부터입니다.`
+    const pose = actor.motions.find(({ name }) => name === 'idle') ?? actor.motions[0]
+    const heightPx = (await measurePose(pose.sheet))?.heightPx
+    const name = [...`${item.name} ${motion.name}`].slice(0, 38).join('').trimEnd() + ' 끝'
+    const halfWidth = Math.max(...points.map(({ x }) => Math.abs(x)))
+    const neededHeight = Math.max(...points.map(({ y }) => y < 0 ? (-y + 4) / 0.75 : (y + 4) / 0.25))
+    const width = Math.min(4096, Math.max(NO_BACKDROP.width, sheet.frameWidth * 2, Math.ceil(halfWidth * 2 + 8)))
+    const height = Math.min(4096, Math.max(NO_BACKDROP.height, sheet.frameHeight * 2, Math.ceil(neededHeight)))
+    const result = await window.wb.savePath(gameId, null, { kind: 'timed', name, view, points, preset: 'weaponTip',
+      meaning, anchor: 'actorFeet', backdrop: { width, height, characterId: actor.name, heightPx } })
+    if (!result.ok) throw new Error(result.message)
+    setPicking(false)
+    onOpen({ id: result.value.path.id, revision: result.value.path.revision, startFrame })
+  }
+
+  async function run(action: () => Promise<void>) {
+    setProblem('')
+    setWorking(true)
+    try { await action() }
+    catch (error) { setProblem(errorText(error)) }
+    finally { setWorking(false) }
+  }
+
+  async function start() {
+    if (view !== 'side') throw new Error(viewProblem || PATH_VIEW_NOTICE)
+    const choice = choices[0]
+    if (!choice) return
+    if (skill) {
+      await create(await window.wb.getCharacter(gameId, skill.character), skill.motion, choice.item)
+      return
+    }
+    setCharacter(choice.character.name)
+    setActor(undefined)
+    setMotion('')
+    setPicking(true)
+  }
+
+  if (!choices.length) return null
+  const controls = <>
+    <Button disabled={disabled || working || picking} onClick={() => void run(start)}>무기 끝 길로 칼 베기</Button>
+    {!picking && problem && <p className="caption" role="status">{problem}</p>}
+    {picking && <FloatingPanel id="weapon-tip-source" title="무기 끝 길로 칼 베기" onClose={() => { if (!working) setPicking(false) }}
+      size={{ width: 420, height: 300 }}>
+      <div className="path-fields">
+        <label>캐릭터<select value={character} disabled={working} onChange={(e) => {
+          setCharacter(e.target.value); setMotion(''); setProblem('')
+        }}>{choices.map(({ character, item }) =>
+          <option key={character.name} value={character.name}>{character.displayName ?? character.name} · {item.name}</option>)}</select></label>
+        <label>동작<select value={motionName ?? ''} disabled={working || !motions.length} onChange={(e) => setMotion(e.target.value)}>
+          {!motions.length && <option value="">{actor?.name === character ? '무기를 든 프레임이 두 개 이상인 동작 없음' : '불러오는 중…'}</option>}
+          {motions.map(({ name }) => <option key={name}>{name}</option>)}
+        </select></label>
+      </div>
+      {problem && <p className="caption" role="status">{problem}</p>}
+      <Button disabled={working || !actor || !motionName || !selected} onClick={() => {
+        if (actor && motionName && selected) void run(() => create(actor.view, motionName, selected.item))
+      }}>경로 만들기</Button>
+    </FloatingPanel>}
+  </>
+  return className ? <div className={className}>{controls}</div> : controls
+}
+
+export function PathEditor({ gameId, characters, initialCharacter, initialAnchor, initialPath, onExported, onClose }: {
+  gameId: string; characters: CharacterRow[]; initialCharacter: string; initialAnchor?: PathAnchor; initialPath?: PathEditorInitial
   onExported: (id: string) => void; onClose: () => void
 }) {
   const { listing, problem: listingProblem } = usePathListing(gameId)
@@ -210,7 +348,7 @@ export function PathEditor({ gameId, characters, initialCharacter, initialAnchor
   const [points, setPoints] = useState<TimedPoint[]>([])
   const [length, setLength] = useState(DEFAULT_DURATION)
   const [inProgress, setInProgress] = useState<TimedPoint[]>([])
-  const [working, setWorking] = useState(false)
+  const [working, setWorking] = useState(!!initialPath)
   // A string selects a revision ('' opens a new draft), while null closes the panel.
   const [pending, setPending] = useState<string | null>()
   const confirm = useRef<HTMLDialogElement>(null)
@@ -300,7 +438,7 @@ export function PathEditor({ gameId, characters, initialCharacter, initialAnchor
     return () => cancelAnimationFrame(frame)
   }, [duration, playing])
 
-  function useRevision(snapshot: PathSnapshot | null, latest = 0) {
+  const installRevision = useCallback((snapshot: PathSnapshot | null, latest: number, fallbackCharacter = '') => {
     const path = snapshot?.path
     setSource(snapshot)
     setLatestRevision(latest)
@@ -308,7 +446,7 @@ export function PathEditor({ gameId, characters, initialCharacter, initialAnchor
     setMeaning(path?.meaning ?? '')
     setPreset(path?.preset)
     setChosenAnchor(path?.anchor)
-    setCharacter(path?.backdrop.characterId ?? (path ? '' : initialCharacter))
+    setCharacter(path?.backdrop.characterId ?? (path ? '' : fallbackCharacter))
     setHeight(undefined)
     setPoints(path?.kind === 'timed' ? path.points : [])
     setLength(path?.kind === 'timed' ? String(path.points.at(-1)!.tMs) : DEFAULT_DURATION)
@@ -316,12 +454,30 @@ export function PathEditor({ gameId, characters, initialCharacter, initialAnchor
     setPlacement(DEFAULT_PATH_PLACEMENT)
     setTime(0)
     setPlaying(false)
-  }
+  }, [])
+
+  const initialId = initialPath?.id
+  const initialRevision = initialPath?.revision
+  useEffect(() => {
+    if (initialId === undefined || initialRevision === undefined) return
+    let active = true
+    setWorking(true)
+    void window.wb.getPath(gameId, { id: initialId, revision: initialRevision }).then((result) => {
+      if (!active) return
+      if (result.ok) installRevision(result.value, initialRevision)
+      else setNotice(result.message)
+    }).catch((error) => {
+      if (active) setNotice(errorText(error))
+    }).finally(() => {
+      if (active) setWorking(false)
+    })
+    return () => { active = false }
+  }, [gameId, initialId, initialRevision, installRevision])
 
   async function open(value: string) {
     setExported(undefined)
     setNotice('')
-    if (!value) { useRevision(null); return }
+    if (!value) { installRevision(null, 0, initialCharacter); return }
     const [id, number] = value.split(':')
     const revision = Number(number)
     const latest = Math.max(revision, listing.revisions.find((item) => item.id === id)?.revision ?? 0,
@@ -329,7 +485,7 @@ export function PathEditor({ gameId, characters, initialCharacter, initialAnchor
     setWorking(true)
     try {
       const result = await window.wb.getPath(gameId, { id, revision })
-      if (result.ok) useRevision(result.value, latest)
+      if (result.ok) installRevision(result.value, latest)
       else setNotice(result.message)
     } catch (error) { setNotice(errorText(error)) } finally { setWorking(false) }
   }
@@ -433,9 +589,11 @@ export function PathEditor({ gameId, characters, initialCharacter, initialAnchor
   const tip = duration > 0 && !drawing ? transform(pathPointAt(timedPoints, time)) : null
   const options = source && !listing.revisions.some((item) => pathOption(item) === ref)
     ? [source.path, ...listing.revisions] : listing.revisions
+  const startFrame = source?.path.id === initialId && source?.path.revision === initialRevision ? initialPath?.startFrame : undefined
   return <FloatingPanel id="effect-path-editor" title="경로 그리기" onClose={() => requestLeave(null)}
     size={{ width: 690, height: Math.min(790, window.innerHeight - 80), y: 48 }}>
   <section className="path-editor" aria-label="경로 그리기">
+    {startFrame !== undefined && <p className="caption" role="status">끝 길은 {startFrame}번 프레임부터입니다. 이펙트를 {startFrame}번 프레임에 붙이세요</p>}
     <div className="path-fields">
       <label>경로 판<select disabled={working} value={ref} onChange={(e) => requestLeave(e.target.value)}>
         <option value="">새 경로</option>

@@ -1,4 +1,4 @@
-import { effectDefinition, effectLayers, parseEffect, skillDefinition, skillEffectIds, withDelivery, withEffectLayers, type EffectFile, type SkillFile } from '../../src/shared/playAssets'
+import { effectDefinition, effectLayers, newSkill, parseEffect, skillDefinition, skillEffectIds, withDelivery, withEffectLayers, type EffectFile, type SkillFile } from '../../src/shared/playAssets'
 import { createExperiment, saveRequest, setVerdict } from '../../src/main/gym/experiments'
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
@@ -6,7 +6,8 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import type { SkillPathLink, TimedPath } from '../../src/shared/paths'
+import { parsePath, type SkillPathLink, type TimedPath } from '../../src/shared/paths'
+import { WEAPON_POSES, WEAPON_POSE_ANGLES, type MotionHand } from '../../src/shared/weapon'
 import type { EffectBakeRecord } from '../../src/shared/effectBake'
 import type { AppConfig } from '../../src/shared/types'
 import { DEFAULT_SCENE, type CombatScene } from '../../src/shared/combat'
@@ -1909,4 +1910,105 @@ test('draws a timed slash, exports its sheet and keeps the selected skill guide'
   await expect(guide.getByText('원본 없음 · 저장된 사본')).toBeVisible()
   await expect(guideChoice).toHaveValue(selected)
   expect(readFileSync(skillFile)).toEqual(skillBefore)
+})
+
+test('saves an equipped weapon tip path and takes pixel bounds for its active frames', async () => {
+  const writeJson = (file: string, value: object) => writeFileSync(file, JSON.stringify(value))
+  const hero = join(game, 'assets/characters/tip-hero')
+  const weapon = join(game, 'assets/characters/tip-pick')
+  const skillDir = join(game, 'assets/skills/tip-strike')
+  const effectDir = join(game, 'assets/effects/tip-effect')
+  for (const dir of [hero, weapon, skillDir]) mkdirSync(dir)
+  const hand: MotionHand = { version: 1, source: 'marked', frames: [
+    null, { at: [3, 5], pose: 'held', layer: 'front' }, { at: [4, 4], pose: 'raised', layer: 'back' },
+    null, { at: [5, 3], pose: 'swing_a', layer: 'front' }, { at: [3, 6], pose: 'swing_b', layer: 'front' }
+  ] }
+  const hurtboxes = [{ id: 'body', from: 0, to: 5, box: { x: -2, y: -6, width: 4, height: 6 } }]
+  const manifest = join(hero, 'asset.json')
+  writeJson(manifest, { version: 1, kind: 'character', displayName: '무기 끝 시험', swapWeapon: true, motions: {
+    attack: { frameWidth: 7, frameHeight: 8, frameCount: 6, durations: [40, 50, 60, 70, 80, 90], hand, hurtboxes }
+  } })
+  const animation = new PNG({ width: 42, height: 8 })
+  animation.data.fill(255)
+  writeFileSync(join(hero, 'attack.png'), PNG.sync.write(animation))
+  const poses = new PNG({ width: 64, height: 16 })
+  const tips = [[6, 5], [1, 1], [9, 2], [3, 10]]
+  const grips = [[2, 3], [2, 7], [3, 4], [2, 3]]
+  for (const [cell, [x, y]] of tips.entries()) {
+    poses.data.set([255, 64, 0, 255], (y * poses.width + cell * 16 + x) * 4)
+    const [gx, gy] = grips[cell]
+    poses.data.set([255, 64, 0, 255], (gy * poses.width + cell * 16 + gx) * 4)
+  }
+  writeFileSync(join(weapon, 'tip-pick.poses.png'), PNG.sync.write(poses))
+  writeJson(join(weapon, 'asset.json'), { version: 1, kind: 'item' })
+  writeJson(join(weapon, 'item.json'), { size: 16, poseSet: {
+    version: 1, sheet: 'tip-pick.poses.png', madeFor: 'tip-hero', poses: Object.fromEntries(WEAPON_POSES.map((pose, cell) =>
+      [pose, { cell, grip: grips[cell], tip: tips[cell], angle: WEAPON_POSE_ANGLES[pose] }]))
+  } })
+  cpSync(join(SOURCE, 'assets/effects/lava-impact'), effectDir, { recursive: true })
+  const effectFile = join(effectDir, 'effect.json')
+  writeJson(effectFile, { ...read<EffectFile>(effectFile), id: 'tip-effect', name: '무기 끝 이펙트' })
+  const anchors = { ground: [{ frame: 1, x: 1, y: 0 }] }
+  const skillFile = join(skillDir, 'skill.json')
+  const definition = newSkill('tip-strike', '무기 끝 베기', 'tip-hero', 'attack', 6, 1, 'melee')
+  writeJson(skillFile, skillDefinition({
+    ...definition, activeEnd: 4, anchors, effects: [{ effect: 'tip-effect', at: 'frame', frame: 1, when: 'always', attach: 'attacker',
+      offsetX: 0, offsetY: 0, scale: 1, flip: false }]
+  }))
+
+  await menu('스킬·이펙트').click()
+  const buttonName = '무기 끝 길로 칼 베기'
+  const weaponTip = page.getByRole('button', { name: buttonName })
+  const effect = page.getByRole('region', { name: '이펙트 화면' })
+  await expect(assetCard('무기 끝 이펙트')).toBeVisible()
+  await expect(weaponTip).toHaveCount(0)
+  await assetCard('무기 끝 이펙트').click()
+  await expect(effect.getByRole('button', { name: '경로 그리기', exact: true })).toBeVisible()
+  await expect(effect.getByRole('button', { name: buttonName })).toHaveCount(0)
+
+  writeJson(join(game, '.workbench/equipment.json'), { version: 1, held: { 'tip-hero': 'tip-pick' } })
+  await menu('스킬·이펙트').click()
+  await weaponTip.click()
+  const picker = page.getByRole('dialog', { name: buttonName, exact: true })
+  await expect(picker.getByLabel('캐릭터')).toHaveValue('tip-hero')
+  await expect(picker.getByLabel('동작')).toHaveValue('attack')
+  await picker.getByRole('button', { name: '경로 만들기' }).click()
+  const draw = page.getByRole('dialog', { name: '경로 그리기', exact: true })
+  const verifyPath = async () => {
+    const pathChoice = draw.getByLabel('경로 판')
+    await expect(pathChoice.locator('option:checked')).toHaveText('tip-pick attack 끝 · 1판')
+    await expect(draw.getByText('끝 길은 2번 프레임부터입니다. 이펙트를 2번 프레임에 붙이세요', { exact: true })).toBeVisible()
+    await expect(draw.getByLabel('전체 길이(ms)')).toHaveValue('260')
+    await expect(draw.getByRole('button', { name: '경로 판 저장' })).toBeDisabled()
+    await expect(draw.getByRole('button', { name: '칼 베기 시트 내보내기' })).toBeEnabled()
+    const [id] = (await pathChoice.inputValue()).split(':')
+    const path = read<TimedPath>(join(game, 'art/make/.paths', id, 'v1.json'))
+    expect(parsePath(path).ok).toBe(true)
+    expect(path.meaning).toContain('끝 길은 2번 프레임부터입니다.')
+    expect(path).toMatchObject({ kind: 'timed', preset: 'weaponTip', anchor: 'actorFeet', backdrop: { characterId: 'tip-hero' }, points: [
+      { x: 3.5, y: -1, tMs: 0 }, { x: -0.5, y: -10, tMs: 50 }, { x: 7.5, y: -7, tMs: 180 }, { x: 0.5, y: 5, tMs: 260 }
+    ] })
+    await draw.getByRole('button', { name: '경로 그리기 닫기' }).click()
+    return id
+  }
+  const first = await verifyPath()
+
+  await assetCard('무기 끝 이펙트').click()
+  await effect.getByRole('button', { name: buttonName }).click()
+  expect(await verifyPath()).not.toBe(first)
+
+  await menu('스킬·이펙트').click()
+  await assetCard('무기 끝 베기').click()
+  await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
+  await expect(sheet().getByRole('button', { name: '부위에서 제안' })).toBeVisible()
+  await sheet().getByRole('button', { name: '무기에서 제안', exact: true }).click()
+  await expect(sheet().getByRole('heading', { name: '바뀐 곳 · 무기에서 제안' })).toBeVisible()
+  await sheet().getByRole('button', { name: '제안 받기' }).click()
+  await expect.poll(() => read<SkillFile>(skillFile).hitboxes?.map(({ from, to, box }) => ({ from, to, box }))).toEqual([
+    { from: 1, to: 1, box: { x: 0, y: -3, width: 5, height: 3 } },
+    { from: 2, to: 2, box: { x: 0, y: -10, width: 2, height: 7 } },
+    { from: 4, to: 4, box: { x: 2, y: -7, width: 7, height: 3 } }
+  ])
+  expect(read<SkillFile>(skillFile).anchors).toEqual(anchors)
+  expect(read<{ motions: { attack: { hurtboxes: unknown } } }>(manifest).motions.attack.hurtboxes).toEqual(hurtboxes)
 })
