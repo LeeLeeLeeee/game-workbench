@@ -177,7 +177,7 @@ describe('gym experiments', () => {
     expect(view.attempts[0].adoptBlock).toContain('결과가 아직 없습니다')
     expect(setVerdict(game, REPO, id, 'a1', { kind: 'adopt' }).ok).toBe(false)
     expect(view.attempts[0].commands.claude).toContain(dir('a1'))
-    expect(attemptRunLaunch(game, REPO, id, 'a1')).toEqual({ cwd: REPO, prompt: expect.stringContaining(`${dir('a1')}/request.md`), dirs: [dir('a1')], edit: [dir('a1')], bash: ['tools/agent/run python3 tools/gym/gym.py *'] })
+    expect(attemptRunLaunch(game, REPO, id, 'a1')).toEqual({ cwd: REPO, gameDir: game, prompt: expect.stringContaining(`${dir('a1')}/request.md`), dirs: [dir('a1')], edit: [dir('a1')], bash: ['tools/agent/run python3 tools/gym/gym.py *'] })
     expect(() => attemptRunLaunch(game, REPO, id, 'a9')).toThrow('없는 시도입니다.')
     expect(readFileSync(join(dir('a1'), 'request.md'), 'utf8')).toContain('tools/gym/gym.py start')
 

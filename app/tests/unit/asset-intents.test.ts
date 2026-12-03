@@ -31,7 +31,7 @@ afterEach(() => rmSync(game, { recursive: true, force: true }))
 
 it('carries frame intentions and transitions from the manifest to the registered asset view', () => {
   manifest(notes)
-  expect(readAssetLayout(dir)).toEqual({ issue: null, motions: { walk: { ...layout, frameIntents: notes } } })
+  expect(readAssetLayout(dir)).toEqual({ issue: null, reactionWarnings: [], motions: { walk: { ...layout, frameIntents: notes } } })
   expect(getCharacter(game, 'bat')?.motions[0]).toMatchObject({
     frameIntents: notes, durations: [80, 120], loop: true,
     sheet: { frameWidth: 4, frameHeight: 4, frameCount: 2 }
@@ -41,7 +41,7 @@ it('carries frame intentions and transitions from the manifest to the registered
 it.each([undefined, [], [notes[0]], [{ intent: '접음', next: '' }, notes[1]], [null, notes[1]]])(
   'keeps existing geometry and playback intact when optional intentions are absent or invalid: %j', (value) => {
     manifest(value)
-    expect(readAssetLayout(dir)).toEqual({ issue: null, motions: { walk: layout } })
+    expect(readAssetLayout(dir)).toEqual({ issue: null, reactionWarnings: [], motions: { walk: layout } })
     expect(getCharacter(game, 'bat')?.motions[0]).toMatchObject({
       durations: [80, 120], loop: true, sheet: { frameWidth: 4, frameHeight: 4, frameCount: 2 }
     })
@@ -77,7 +77,7 @@ it.each([
   { ...poses, frames: [1, 3] }, { ...poses, frames: [] }
 ])('ignores invalid optional key poses without discarding geometry: %j', (value) => {
   manifest(notes, value)
-  expect(readAssetLayout(dir)).toEqual({ issue: null, motions: { walk: { ...layout, frameIntents: notes } } })
+  expect(readAssetLayout(dir)).toEqual({ issue: null, reactionWarnings: [], motions: { walk: { ...layout, frameIntents: notes } } })
 })
 
 it('keeps the animation available when a reference is missing, unreadable or leaves the asset folder', () => {
