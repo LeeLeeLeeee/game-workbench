@@ -122,8 +122,9 @@ function CaseReplay({ gameId, selection, attacker, target, targetName, sheets }:
 }
 
 /** Godot에서 맞는지 검사: saved expectations and native results use the same case definitions. */
-export function GodotView({ gameId, bundle, attacker, target, targetName, scene, sheets, ready, onOpenSettings, onCombat, primary, characters = [], saved = true, onOpenExperiment }: ViewProps & {
+export function GodotView({ gameId, bundle, attacker, target, targetName, scene, sheets, ready, onOpenSettings, onCombat, primary, characters = [], saved = true, onOpenExperiment, onPreparation }: ViewProps & {
   characters?: CharacterRow[]; saved?: boolean; onOpenExperiment?: (experiment: string, attempt: string | null) => void
+  onPreparation?: (shown: boolean) => void
   /**
    * The run button lives in the screen's 화면 머리 (Skill-Godot.dc.html): this view says what it shows, and runs once
    * when `pending` (asked from the header, maybe before the plan was read).
@@ -137,6 +138,11 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
   const gameAllowed = bundle.skill.version === 2
   const venue = gameAllowed ? requestedVenue : 'workbench'
   const needsSetup = venue === 'game' && !connection?.ready
+  const showsPreparation = venue === 'game' && !!connection && !connectionData?.error
+  useEffect(() => {
+    onPreparation?.(showsPreparation)
+    return () => onPreparation?.(false)
+  }, [showsPreparation, onPreparation])
   const scope = `${gameId}/${bundle.skill.id}/${venue}`
   const input: CombatRunInput = { bundle, scene, target: targetName, venue }
   const inputKey = canonical({ ...input, scenePath: venue === 'game' ? connection?.scene : undefined })

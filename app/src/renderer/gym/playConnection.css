@@ -26,3 +26,7 @@
   flex-wrap: wrap;
   flex-basis: 100%;
 }
+
+.play-addon-update[data-inline] { height: 18px; flex-wrap: nowrap; gap: 8px; }
+.play-addon-update[data-inline] .gym-play-reason { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.play-addon-update[data-inline] .btn { flex: none; padding: 0 4px; height: 18px; min-height: 0; font-size: 12px; text-decoration: underline; }

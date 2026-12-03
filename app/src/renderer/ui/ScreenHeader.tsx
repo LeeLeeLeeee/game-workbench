@@ -17,11 +17,12 @@ export interface ScreenStatus { word: string; rest?: ReactNode
  * 화면 머리 (Main.dc.html, 72px): 돌아가기 (the tab's name), 제목 with 종류·크기, 상태 한 줄; on the right 보조 버튼,
  * 더 보기, and the screen's one white 주 버튼, always last.
  */
-export function ScreenHeader({ back, title, meta, status, actions, more, moreLabel, primary }: {
+export function ScreenHeader({ back, title, meta, status, notice, actions, more, moreLabel, primary }: {
   back?: { label: string; onClick: () => void }
   title: ReactNode
   meta?: ReactNode
   status?: ScreenStatus | null
+  notice?: ReactNode
   actions?: ReactNode
   more?: readonly MoreItem[]
   /** The menu's name (Make-*.dc.html: 에셋 관리); 더 보기 by default. */
@@ -36,6 +37,7 @@ export function ScreenHeader({ back, title, meta, status, actions, more, moreLab
     <div className="screen-head-main">
       <div className="screen-head-title"><h1>{title}</h1>{meta && <span className="screen-head-meta">{meta}</span>}</div>
       {status && <p className="screen-head-status" role={status.live ? 'status' : undefined} data-wrap={status.wrap || undefined}><b>{status.word}</b>{status.rest && <span> · {status.rest}</span>}</p>}
+      {notice && <div className="screen-head-notice">{notice}</div>}
     </div>
     <div className="screen-head-actions">
       {actions}

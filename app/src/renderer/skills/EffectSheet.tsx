@@ -293,14 +293,14 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
       initialPath={typeof drawing === 'object' ? drawing : undefined} onClose={() => setDrawing(false)} onExported={onDuplicated} />}
   </>
 
+  const addonNotice = <PlayAddonUpdate gameId={gameId} feature="effects" inline />
   if (embedded) return <section className="sk-sheet sk-embedded" aria-label="이펙트 화면">
-    <header className="sk-head"><div><p className="sk-sub">이펙트 · 층 {layers.length}개{canEdit ? '' : ' · 옛 형식'} · 쓰는 스킬 {entry.usedBy.length}개</p></div></header>
+    <header className="sk-head"><div className="screen-head-main"><p className="sk-sub">이펙트 · 층 {layers.length}개{canEdit ? '' : ' · 옛 형식'} · 쓰는 스킬 {entry.usedBy.length}개</p><div className="screen-head-notice">{addonNotice}</div></div></header>
     <div className="sk-body">
       <section className="sk-stage" aria-label="무대"><EffectPreview effect={draft} sheet={sheet} palettes={palettes}
         attacker={attacker ?? null} target={target ?? null} map={map ?? null} mapName={mapName} skill={skill}
         skills={entry.usedBy} skillId={skillId} onSkill={setSkillId} /></section>
       <aside className="sk-side" aria-label="다듬기">
-        <PlayAddonUpdate gameId={gameId} feature="effects" />
         {pathEditor}
         <section className="sk-card" aria-label="층">
           <div className="sk-card-head"><h2 className="sk-card-title">층 {layers.length}개{canEdit ? '' : ' · 옛 형식'}</h2><span className="sk-meta" role="status">{canEdit && saveText(save)}</span></div>
@@ -344,7 +344,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   const status: ScreenStatus = !canEdit ? { word: '옛 형식', rest: '다음: 복제해서 편집 · 이 파일은 고칠 수 없음' }
     : problems.length > 0 ? { word: `고칠 값 ${problems.length}`, rest: problems[0] }
       : { word: bake.state, rest: bake.state === '지금 값과 같음' ? saveText(save) || undefined : bake.canBake ? '다음: Godot용 시트 굽기' : saveText(save) || undefined }
-  const head = <ScreenHeader back={{ label: '스킬·이펙트', onClick: () => onClose?.() }} title={draft.name} status={status}
+  const head = <ScreenHeader back={{ label: '스킬·이펙트', onClick: () => onClose?.() }} title={draft.name} status={status} notice={addonNotice}
     meta={`이펙트 · 층 ${layers.length}개 · 쓰는 스킬 ${entry.usedBy.length}개`} more={more}
     actions={!canEdit ? bakeButton(false) : undefined}
     primary={canEdit ? bakeButton(true) : <Button variant="primary" onClick={duplicate}>복제해서 편집</Button>} />
@@ -354,7 +354,6 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
       onClick={() => setTab(item.id)}>{item.label}</button>)}
   </div>
   const side = <div className="review-side fx-sheet-side">
-    <PlayAddonUpdate gameId={gameId} feature="effects" />
     {pathEditor}
     {/* All four tabs stay mounted (as on 스킬 한 장): a name or a value being typed survives a switch. */}
     <div className="sk-tab" hidden={tab !== 'layers'}>

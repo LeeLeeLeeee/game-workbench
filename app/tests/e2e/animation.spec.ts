@@ -69,6 +69,8 @@ test.afterAll(async () => {
 
 test('request → real Aseprite import/export → playback review → additive registration', async ({}, info) => {
   await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:hero"]').click()
+  await expect(page.getByText('base_n.png(노멀맵)를 넣으면 빛 계산이 켜집니다.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '빛', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
   // 2차 V1 (Asset-AnimNew): the request is a form in the side panel; the stage stays beside it and the 화면 머리 says
   // what is written, with 제작 요청 만들기 as its 주 버튼.
