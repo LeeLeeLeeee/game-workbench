@@ -317,3 +317,5 @@
 - 병합 뒤 import 순환 검사 1건 실패: 19-2c의 `reactions.ts`가 `makeDir` 때문에 `maker/store`를 불러와 scan → layout → reactions → store → scan 순환. 19-2c 병합 때 순환 검사를 돌리지 않아 놓침 → codex-b가 고침. 이후 병합마다 `architecture-cycles`도 돌림.
 - 순환 수정(codex-b, app/w19-2c-cycle c804ae9a: `readReactions`를 `readReactions.ts`로 분리) → main 병합, architecture-cycles 3/3·타입 검사 통과.
 - 19-2d(사람이 볼 것, codex-b 5175bbe2)와 19-2b(대응표와 애드온, codex-a 9afeb27b, main 539d51fd 위로 리베이스) 완료 보고 → claude-a 최종 리뷰. codex-b는 19-2f 시작.
+- 19-2d: claude-a 꼭 1(지침에 무엇을 쓸지 빠짐)·좋음 4, 리드 앱 확인(사본 w19-2d-check: 04·06 목록, 위치 보기, 「이상함」 → 다시 요청 이유, 애니메이션 프레임 보기)에서 3건 더함 → 8건 모두 codex-b가 고침(2e2ae675).
+- 19-2b: claude-a 꼭 0·좋음 3, 리드 앱 확인(사본 w19-2b-check: 가져오기, 이름 칸, 삭제 거절, 원본 해시 그대로)에서 5건 더함. 이미 연결된 게임은 「에이전트에게 잇기 맡기기」가 숨겨져 가져오기 뒤 안내대로 할 곳이 없음 → 꼭 고칠 것. 8건 모두 codex-a가 고침(0c7db640).
