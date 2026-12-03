@@ -59,6 +59,7 @@ function ItemOutput({ gameId, view, version, editable, backdrop, edits, onEdits 
   const grip = held ? draft ?? savedGrip : null
   const interactive = editable && held
   if (src === null) return <div className="mk-empty">아직 결과가 없습니다</div>
+  const gripCaption = <p className="caption">{grip ? `잡는 점 ${grip[0]}, ${grip[1]}` : '잡는 점이 없습니다.'}{editable && ' · 그림에서 끌거나 방향키로 옮기세요.'}</p>
   return <section aria-label="아이템 마무리" className={madeFor ? 'mk-item-output mk-weapon-output' : 'mk-item-output'}>
     <div className="light-views mk-view-switch" role="group" aria-label="아이콘 배율">
       {[1, 2, 4].map((value) => <Button key={value} pressed={scale === value} onClick={() => setScale(value)}>{value}배</Button>)}
@@ -72,10 +73,13 @@ function ItemOutput({ gameId, view, version, editable, backdrop, edits, onEdits 
         </svg>
       </div>
     </figure>
-    {held && <p className="caption">{grip ? `잡는 점 ${grip[0]}, ${grip[1]}` : '잡는 점이 없습니다.'}{editable && ' · 그림에서 끌거나 방향키로 옮기세요.'}</p>}
-    {held && (madeFor ? <div className="mk-weapon-edit-slot">
+    {held && (madeFor ? <div className="mk-weapon-grip">
+      {gripCaption}
+      <Button disabled={!draft} style={{ visibility: draft ? 'visible' : 'hidden' }} onClick={() => onGrip(null)}>잡는 점 되돌리기</Button>
+    </div> : <>
+      {gripCaption}
       {draft && <Button onClick={() => onGrip(null)}>잡는 점 되돌리기</Button>}
-    </div> : draft && <Button onClick={() => onGrip(null)}>잡는 점 되돌리기</Button>)}
+    </>)}
     {madeFor && <>
       <p className="caption mk-weapon-scale-note">{scaleCheck?.detail ?? '크기 측정값이 없습니다.'}</p>
       <WeaponScalePreview key={`${gameId}/${view.char}`} gameId={gameId} char={view.char} madeFor={madeFor}

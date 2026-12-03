@@ -2235,7 +2235,13 @@ test('새 에셋 무기: 손에 들 아이템에 캐릭터를 고르면 무기 �
   await foldDetail()
   await describeAsset('아이템', 'miner_pickaxe', 'A small iron pickaxe.')
   await form.getByRole('radiogroup', { name: '손에 드는 물건' }).getByRole('radio', { name: '예', exact: true }).check()
+  const order = page.getByRole('complementary', { name: '진행 순서' }).getByRole('listitem')
+  await expect(order.last()).toContainText('확정하면 게임에 들어갑니다.')
   await form.getByRole('combobox', { name: /무기를 들 캐릭터/ }).selectOption('knight')
+  await expect(order).toHaveCount(4)
+  await expect(order.nth(2)).toContainText('아이콘의 잡는 점을 확정합니다.')
+  await expect(order.filter({ hasText: '확정하면 게임에 들어갑니다.' })).toHaveCount(1)
+  await expect(order.last()).toContainText('확정하면 게임에 들어갑니다.')
   await startMaking()
   const dir = join(game, 'art', 'make', 'miner_pickaxe')
   const manifest = JSON.parse(readFileSync(join(dir, 'requests/manifest.json'), 'utf8')) as ManifestFile
@@ -2246,19 +2252,38 @@ test('새 에셋 무기: 손에 들 아이템에 캐릭터를 고르면 무기 �
   const icon = new PNG({ width: size, height: size })
   for (let x = 4; x <= 10; x++) icon.data.set([128, 128, 128, 255], (7 * size + x) * 4)
   const iconBytes = PNG.sync.write(icon)
-  const heldPicture = new PNG({ width: 48, height: 48 })
-  for (let y = 6; y < 42; y++) heldPicture.data.set([128, 128, 128, 255], (y * 48 + 24) * 4)
+  const heldPicture = new PNG({ width: 64, height: 68 })
+  for (let y = 6; y < heldPicture.height - 1; y++) {
+    heldPicture.data.set([128, 128, 128, 255], (y * heldPicture.width + 24) * 4)
+  }
   PNG.bitblt(icon, heldPicture, 4, 7, 7, 1, 24, 19)
   const heldBytes = PNG.sync.write(heldPicture)
   const assertHeldPreview = async () => {
     const preview = page.getByRole('region', { name: '캐릭터가 무기를 쥔 모습' })
     for (const scale of [1, 4]) {
-      const image = preview.getByRole('img', { name: `knight 손에 쥔 무기 · ${scale}배` })
-      await expect.poll(async () => (await image.boundingBox())?.width).toBe(48 * scale)
-      expect((await image.boundingBox())?.height).toBe(48 * scale)
+      const held = page.getByRole('img', { name: `knight 손에 쥔 무기 · ${scale}배` })
+      const image = preview.locator(held)
+      await expect.poll(async () => (await image.boundingBox())?.width).toBe(heldPicture.width * scale)
+      expect((await image.boundingBox())?.height).toBe(heldPicture.height * scale)
+      const tile = preview.locator('.mk-img-stage').filter({ has: held })
+      const frame = (await tile.boundingBox())!
+      const picture = (await image.boundingBox())!
+      expect(picture.x).toBeGreaterThanOrEqual(frame.x)
+      expect(picture.x + picture.width).toBeLessThanOrEqual(frame.x + frame.width)
+      expect(picture.y).toBeGreaterThanOrEqual(frame.y)
+      expect(picture.y + picture.height).toBeLessThanOrEqual(frame.y + frame.height)
+      expect(await tile.evaluate((node) => ({
+        x: node.scrollWidth - node.clientWidth,
+        y: node.scrollHeight - node.clientHeight
+      }))).toEqual({ x: 0, y: 0 })
     }
     return preview
   }
+  // Focusing the grip may scroll the review. Compare its layout position within the scrollable content.
+  const previewTop = (preview: Locator) => preview.evaluate((node) => {
+    const container = node.parentElement!
+    return node.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop
+  })
   mkdirSync(join(dir, '04-touch'), { recursive: true })
   writeFileSync(join(dir, '04-touch/base.png'), iconBytes)
   writeFileSync(join(dir, 'miner_pickaxe.png'), iconBytes)
@@ -2284,14 +2309,18 @@ test('새 에셋 무기: 손에 들 아이템에 캐릭터를 고르면 무기 �
   }
   const statusFile = join(dir, 'status.json')
   writeFileSync(statusFile, JSON.stringify(status))
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1100, height: 720 }))
   await stage('마무리').click()
   const preview05 = await assertHeldPreview()
-  const preview05Top = await preview05.evaluate((node) => node.getBoundingClientRect().top - node.parentElement!.getBoundingClientRect().top)
+  const zoomed05 = preview05.getByRole('img', { name: /4배$/ })
+  await zoomed05.scrollIntoViewIfNeeded()
+  await expect(zoomed05).toBeInViewport({ ratio: 1 })
+  const preview05Top = await previewTop(preview05)
   const note = page.getByRole('region', { name: '아이템 마무리' }).getByText(scaleNote, { exact: true })
   await expect(note).toBeVisible()
   await page.getByRole('region', { name: '아이템 마무리' }).getByRole('button', { name: '잡는 점', exact: true }).press('ArrowRight')
   await expect(page.getByRole('button', { name: '잡는 점 되돌리기', exact: true })).toBeVisible()
-  expect(await preview05.evaluate((node) => node.getBoundingClientRect().top - node.parentElement!.getBoundingClientRect().top)).toBe(preview05Top)
+  expect(await previewTop(preview05)).toBe(preview05Top)
   await page.getByRole('button', { name: '잡는 점 되돌리기', exact: true }).click()
   await page.getByRole('button', { name: '마무리 확정', exact: true }).click()
 
@@ -2342,7 +2371,7 @@ test('새 에셋 무기: 손에 들 아이템에 캐릭터를 고르면 무기 �
   await assertUnclipped(1)
   await assertUnclipped(4)
   const preview06 = await assertHeldPreview()
-  const preview06Top = await preview06.evaluate((node) => node.getBoundingClientRect().top - node.parentElement!.getBoundingClientRect().top)
+  const preview06Top = await previewTop(preview06)
   const marker = output.getByRole('button', { name: '들기 잡는 점', exact: true })
   await marker.scrollIntoViewIfNeeded()
   const point = (await marker.boundingBox())!
@@ -2355,7 +2384,7 @@ test('새 에셋 무기: 손에 들 아이템에 캐릭터를 고르면 무기 �
   await expect(marker).toHaveAttribute('cx', String(grip[0] + 1.5))
   const confirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
   await expect(confirm).toBeDisabled()
-  expect(await preview06.evaluate((node) => node.getBoundingClientRect().top - node.parentElement!.getBoundingClientRect().top)).toBe(preview06Top)
+  expect(await previewTop(preview06)).toBe(preview06Top)
   await output.getByRole('button', { name: '잡는 점 되돌리기', exact: true }).click()
   await confirm.click()
 
