@@ -682,6 +682,15 @@ sprite:saveAs(app.params.file)
             self.hold(spec, [{}, {"recolor": {"#a03030": "#ffffff"}}, {}], restart=True)
         self.assertEqual((self.folder / "draft.aseprite").read_bytes(), b"hand-edited")
 
+    def test_hold_reports_how_to_mark_the_hand_when_the_reference_has_no_grip(self):
+        spec, _ = self.hold_setup()
+        stderr = StringIO()
+        with redirect_stderr(stderr):
+            self.hold({**spec, "hand": True}, [{}, {"rows": [[1, 4, -1]]}, {}])
+        self.assertFalse((self.folder / "hand.json").exists())
+        self.assertIn("기준 그림에 손 정보가 없고", stderr.getvalue())
+        self.assertIn("clip.py hand --set", stderr.getvalue())
+
     def test_hold_uses_registered_hand_for_original_and_moves_it_with_the_row_band(self):
         spec, _ = self.hold_setup()
         spec["hand"] = True

@@ -1,6 +1,7 @@
 """Build a held animation using the registered drawing."""
 import aseprite_io
 import json
+import sys
 from .dependencies import Image, np
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -119,6 +120,8 @@ def hold(folder, spec, file, restart):
             hand = hand_update(folder, spec, "hold", (
                 (n, rig_hand(hand_rig, p) if "move" in p else row_hand(base_hand, p.get("rows", [])))
                 for n, p in numbered))
+        else:
+            print("기준 그림에 손 정보가 없고 리그에서 계산할 수도 없어 hand.json을 쓰지 않습니다. clip.py hand --set으로 손을 찍으세요.", file=sys.stderr)
     frames, filled, masks = [], [], []
     for i, p in drawings:
         if "move" in p:

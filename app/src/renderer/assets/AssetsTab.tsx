@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isAssetFps } from '../../shared/assetsStatus'
 import type { AnimationView } from '../../shared/animation'
-import type { CharacterListView, CharacterView, MotionView } from '../../shared/types'
+import type { CharacterListView, CharacterView, MotionView, WeaponItem } from '../../shared/types'
 import { errorText, isEditableTarget, positiveInt } from '../input'
 import { Button, Keycap, ReviewLayout, ReviewListContext, ScreenHeader, Spinner, useHelp, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import { controlTarget, decisionKeyIgnored } from '../ui/decisionKeys'
@@ -77,12 +77,18 @@ function patchMotion(view: CharacterView | null, name: string, patch: (m: Motion
   return { ...view, motions: view.motions.map((m) => (m.name === name ? patch(m) : m)) }
 }
 
+function supportsEquipment(view: CharacterView): boolean {
+  return (view.kind ?? 'character') === 'character' &&
+    (view.swapWeapon === true || view.motions.some((motion) => motion.hand !== undefined))
+}
+
 /** A registered asset (에셋 › 게임에 들어간 것): loads it, then shows its sheet (AssetSheet). */
 export function AssetsTab({ gameId, initialCharacter, initialLocation, initialRequestMotion, onRequestOpened, registrationMigrated, onGym, onOpenSettings, onLibrary, backLabel = '에셋', initialRoomTool, onNewRoomAsset, onMake, onNew }: AssetsTabProps) {
   const [initial] = useState(initialCharacter)
   const [list, setList] = useState<CharacterListView | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [character, setCharacter] = useState<CharacterView | null>(null)
+  const [weapons, setWeapons] = useState<WeaponItem[] | null>(null)
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
@@ -116,8 +122,12 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, initialRe
     if (!selected) return
     let alive = true
     window.wb.getCharacter(gameId, selected).then(
-      (view) => {
-        if (alive) setCharacter(view)
+      async (view) => {
+        const items = view && supportsEquipment(view)
+          ? await window.wb.weaponItems(gameId).catch(() => null) : []
+        if (!alive) return
+        setWeapons(items)
+        setCharacter(view)
       },
       (e: unknown) => {
         if (alive) setError(errorText(e))
@@ -145,7 +155,7 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, initialRe
   if (list && list.characters.length === 0) return frame(<p className="caption">등록 에셋을 찾을 수 없습니다.</p>)
   if (error) return frame(<p role="alert">{error}</p>)
   if (!character || character.name !== selected) return frame(<p className="caption" role="status"><Spinner />에셋을 불러오는 중…</p>, selected ?? '에셋')
-  return <AssetSheet key={JSON.stringify([gameId, character.name])} gameId={gameId} character={character} normalMaps={list?.normalMaps ?? false} initialLocation={initialLocation ?? null}
+  return <AssetSheet key={JSON.stringify([gameId, character.name])} gameId={gameId} character={character} weapons={weapons} normalMaps={list?.normalMaps ?? false} initialLocation={initialLocation ?? null}
     initialRequestMotion={requestMotion}
     registrationMigrated={registrationMigrated && character.name === initialCharacter}
     onCharacter={setCharacter} onReload={() => { setRevision((r) => r + 1); void loadList() }}
@@ -196,10 +206,11 @@ const EFFECT_HELP = [
  * not yet in the game) in the 목록 칸, the stage with its 보기 줄 and 읽는 줄, and checks and colours in the side panel.
  * 애니메이션 만들기 opens its form in the side panel (Asset-AnimNew); a request opens its review (Asset-MotionReview).
  */
-function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLocation, initialRequestMotion, registrationMigrated, onCharacter, onReload, onGym, onOpenSettings, onLibrary, backLabel, initialRoomTool, onNewRoomAsset, onMake, onNew }: {
+function AssetSheet({ gameId, character, weapons, normalMaps: gameNormalMaps, initialLocation, initialRequestMotion, registrationMigrated, onCharacter, onReload, onGym, onOpenSettings, onLibrary, backLabel, initialRoomTool, onNewRoomAsset, onMake, onNew }: {
   registrationMigrated?: boolean
   initialRequestMotion?: string
   gameId: string; character: CharacterView; normalMaps: boolean; initialLocation: AssetLocation | null
+  weapons: WeaponItem[] | null
   onCharacter: (update: (view: CharacterView | null) => CharacterView | null) => void
   onReload: () => void
   onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onLibrary: () => void; backLabel: string; initialRoomTool?: RoomAssetRequest['tool']; onNewRoomAsset?: (request: RoomAssetRequest) => void; onMake?: (char: string, registered?: boolean) => void
@@ -294,8 +305,8 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   const normalMaps = isCharacter && gameNormalMaps
   const lighting = useNormalLighting({ gameId, motion, bitmap, shown, normalMaps, frameOutline })
   const { lit, litFrame, lightsShown } = lighting
-  const hasEquipment = isCharacter && (character.swapWeapon === true || motions.some((entry) => entry.hand !== undefined))
-  const equipment = useEquipment(gameId, hasEquipment ? character.name : null, motion, shown,
+  const hasEquipment = supportsEquipment(character)
+  const equipment = useEquipment(gameId, hasEquipment ? character.name : null, weapons, motion, shown,
     (name, hand) => onCharacter((view) => patchMotion(view, name, (entry) => ({ ...entry, hand }))))
 
   const reference = motions.find((entry) => entry.sheet.frameCount === 1 && ['기준그림', 'base'].includes(entry.name.toLowerCase())) ?? null

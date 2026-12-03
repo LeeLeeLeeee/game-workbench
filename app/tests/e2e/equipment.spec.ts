@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
+import { IPC } from '../../src/shared/ipc'
 import type { AppConfig } from '../../src/shared/types'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
 import { MANUAL_AGENTS } from './agents-off'
@@ -61,6 +62,23 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
   try {
     const page = await app.firstWindow()
     await page.setViewportSize({ width: 1440, height: 960 })
+    const releaseWeapons = await app.evaluateHandle(({ ipcMain }, channel) => {
+      type Handler = (...args: unknown[]) => unknown
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })._invokeHandlers
+      const original = handlers.get(channel)!
+      const ready = new Promise<void>((resolve) => ipcMain.once('test:release-weapons', () => resolve()))
+      ipcMain.removeHandler(channel)
+      ipcMain.handle(channel, async (...args) => {
+        await ready
+        return original(...args)
+      })
+      return () => ipcMain.emit('test:release-weapons')
+    }, IPC.weaponItems)
+    await page.reload()
+    await expect(page.getByText('에셋을 불러오는 중…')).toBeVisible()
+    await expect(page.locator('.as-stage')).toHaveCount(0)
+    await releaseWeapons.evaluate((release) => release())
+
     const side = page.getByRole('complementary', { name: '옆 패널' })
     await side.getByRole('button', { name: '장비', exact: true }).click()
     await expect(side.getByRole('button', { name: '빛', exact: true })).toHaveCount(0)
@@ -69,6 +87,7 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
     await expect(weapon.locator('option')).toHaveText(['없음', 'pick', 'sword'])
     const player = page.getByRole('main', { name: '그림 작업 공간' })
     const canvas = player.getByRole('img', { name: /번 프레임/ })
+    await expect(player.locator('.as-actual canvas')).toHaveAttribute('width', '72')
     const boxes = async () => Promise.all([
       player.locator('.as-stage').boundingBox(),
       canvas.boundingBox(),

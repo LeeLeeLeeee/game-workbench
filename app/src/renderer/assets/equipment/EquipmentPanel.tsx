@@ -8,9 +8,9 @@ const poseLabel = { held: '들기', raised: '치켜들기', swing_a: '휘두르�
 const layerLabel = { front: '몸 앞', back: '몸 뒤' }
 const layers = ['front', 'back'] as const
 
-export function useEquipment(gameId: string, character: string | null, motion: MotionView | null, frame: number,
+export function useEquipment(gameId: string, character: string | null, weapons: WeaponItem[] | null, motion: MotionView | null, frame: number,
   onSaved: (motion: string, hand: MotionHand) => void) {
-  const [items, setItems] = useState<WeaponItem[]>([])
+  const items = weapons ?? []
   const [selection, setSelection] = useState<string | null>(null)
   const [sheet, setSheet] = useState<{ item: string; image: string } | null>(null)
   const [draft, setDraft] = useState<{ motion: string; frames: MotionHand['frames'] } | null>(null)
@@ -21,12 +21,11 @@ export function useEquipment(gameId: string, character: string | null, motion: M
   useEffect(() => {
     if (character === null) return
     let active = true
-    void Promise.all([window.wb.weaponItems(gameId), window.wb.equipment(gameId)]).then(([available, equipment]) => {
+    void window.wb.equipment(gameId).then((equipment) => {
       if (!active) return
-      setItems(available)
       setSelection(Object.hasOwn(equipment.held, character) ? equipment.held[character] : null)
       setLoading(false)
-    }, () => { if (active) setError('등록된 무기 목록을 읽을 수 없습니다.') })
+    }, () => { if (active) setError('저장한 장비를 읽을 수 없습니다.') })
     return () => { active = false }
   }, [gameId, character])
 
@@ -89,7 +88,8 @@ export function useEquipment(gameId: string, character: string | null, motion: M
       setBusy(false)
     }
   }
-  return { items, item, held, pad, loading, busy, error, hand, frames, editing, choose, start, pick, setFrame, save, cancel: () => setDraft(null) }
+  const message = weapons === null ? '등록된 무기 목록을 읽을 수 없습니다.' : error
+  return { items, item, held, pad, loading: loading || weapons === null, busy, error: message, hand, frames, editing, choose, start, pick, setFrame, save, cancel: () => setDraft(null) }
 }
 
 export function EquipmentPanel({ equipment, frame, count, onEdit }: {
