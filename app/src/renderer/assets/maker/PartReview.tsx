@@ -192,6 +192,7 @@ export function PartPicture({ data, tint, active, suspect, backdrop, onHover, on
   const scale = Math.min(area[0] / (x1 - x0), area[1] / (y1 - y0))
   const { view, zoom, aim, startPan, movePan, endPan } = useStageCamera(stage, [w * scale, h * scale], room, true, [(x0 + x1) / 2 * scale, (y0 + y1) / 2 * scale])
   const shown = scale * zoom
+  const zoomPercent = Math.round(shown * 100)
   const moves = edit?.cells ?? null
   const target = edit?.target ?? null
   const litName = edit !== null ? target : suspect?.part ?? active
@@ -307,7 +308,7 @@ export function PartPicture({ data, tint, active, suspect, backdrop, onHover, on
       }}
       onContextMenu={(e) => { if (edit !== null) e.preventDefault() }}
       onDoubleClick={() => aim(null)}>
-      <span className="mk-zoom-badge" aria-label={`확대 ${Math.round(zoom * 100)}%`}>{Math.round(zoom * 100)}%</span>
+      <span className="mk-zoom-badge" aria-label={`확대 ${zoomPercent}%`}>{zoomPercent}%</span>
       <svg ref={picture} role="img" aria-label={label} width={w * shown} height={h * shown} viewBox={`0 0 ${w} ${h}`}
         style={{ position: 'absolute', left: 0, top: 0, margin: 0, transform: `translate(${view.at[0]}px, ${view.at[1]}px)` }}>
         <defs>

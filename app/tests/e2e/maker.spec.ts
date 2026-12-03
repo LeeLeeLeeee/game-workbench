@@ -1643,7 +1643,7 @@ test('관절: dragging snaps to picture pixels and saves a fix without changing 
 })
 
 test('관절: the wheel zooms around the pointer, empty space pans at any zoom, a name shows under the pointer, and joints are added and removed', async () => {
-  writeNewProgress('05-joints')
+  const { canvas: [pixelWidth] } = writeNewProgress('05-joints')
   const specBefore = readFileSync(join(charDir(), 'spec.json'))
   const skeletonBefore = readFileSync(join(charDir(), 'skeleton.json'))
   await stage('관절').click()
@@ -1659,12 +1659,13 @@ test('관절: the wheel zooms around the pointer, empty space pans at any zoom, 
   await expect(names).toHaveText('머리 끝')
   await page.mouse.move(0, 0)
   await expect(names).toHaveCount(0)
-  // Empty space pans the picture even at 1×; the badge shows the zoom.
+  // Empty space pans the fitted picture; the badge shows its scale in screen pixels per picture pixel.
   const badge = picture.locator('.mk-zoom-badge')
-  await expect(badge).toHaveText('100%')
   const fitted = await canvas.boundingBox()
   const frame = await picture.boundingBox()
   if (fitted === null || frame === null) throw new Error('관절 그림이 없습니다')
+  const fitPercent = `${Math.round(fitted.width / pixelWidth * 100)}%`
+  await expect(badge).toHaveText(fitPercent)
   const box = async (): Promise<{ x: number; y: number; width: number; height: number }> => {
     const b = await canvas.boundingBox()
     if (b === null) throw new Error('관절 그림이 없습니다')
@@ -1692,14 +1693,14 @@ test('관절: the wheel zooms around the pointer, empty space pans at any zoom, 
   expect(Math.abs((still?.x ?? 0) + (still?.width ?? 0) / 2 - at.x)).toBeLessThan(4)
   expect(Math.abs((still?.y ?? 0) + (still?.height ?? 0) / 2 - at.y)).toBeLessThan(4)
   expect(Math.round((await picture.boundingBox())?.height ?? 0)).toBe(Math.round(frame.height))
-  await expect(badge).toHaveText(`${Math.round((await box()).width / fitted.width * 100)}%`)
+  await expect(badge).toHaveText(`${Math.round((await box()).width / pixelWidth * 100)}%`)
   const zoomed = await box()
   await panBy(-30, 20)
   await expect.poll(async () => { const b = await box(); return [Math.round(b.x - zoomed.x), Math.round(b.y - zoomed.y)] }).toEqual([-30, 20])
   // A double click fits and centres it again.
   await page.mouse.dblclick(empty.x, empty.y)
   await expect.poll(async () => { const b = await box(); return [Math.round(b.x), Math.round(b.y), Math.round(b.width)] }).toEqual([Math.round(fitted.x), Math.round(fitted.y), Math.round(fitted.width)])
-  await expect(badge).toHaveText('100%')
+  await expect(badge).toHaveText(fitPercent)
   // Picking a joint with a hand that jiggles a pixel moves nothing, so 관절 확정 stays open.
   const pick = await canvas.getByRole('button', { name: '머리 끝', exact: true }).boundingBox()
   if (pick === null) throw new Error('머리 끝이 없습니다')
@@ -1803,7 +1804,7 @@ test('부위 고치기: painted cells show at once in the receiving part, undo a
 })
 
 test('부위: hovering a part lights it on the whole picture; a pinned part or a suggestion opens the paint; rotation notes stay in 자세히', async ({}, testInfo) => {
-  writeNewProgress('06-parts', 'warning', { weaponAdjacentSuspects: true })
+  const skeleton = writeNewProgress('06-parts', 'warning', { weaponAdjacentSuspects: true })
   mkdirSync(join(charDir(), '02-pixel'), { recursive: true })
   writeFileSync(join(charDir(), '02-pixel/resample.json'), JSON.stringify({ actualHeight: 54 }))
   const row = stage('부위')
@@ -1915,13 +1916,14 @@ test('부위: hovering a part lights it on the whole picture; a pinned part or a
 
   // As on 관절: the wheel zooms around the pointer, a drag pans without pinning, and a double click fits the picture again.
   const badge = picture.locator('.mk-zoom-badge')
-  await expect(badge).toHaveText('100%')
+  const fitPercent = `${Math.round(box.width / skeleton.canvas[0] * 100)}%`
+  await expect(badge).toHaveText(fitPercent)
   const middle: [number, number] = [box.x + box.width / 2, box.y + box.height / 2]
   await page.mouse.move(...middle)
   await page.mouse.wheel(0, -400)
-  await expect(badge).not.toHaveText('100%')
   await expect.poll(async () => (await map.boundingBox())!.width).toBeGreaterThan(box.width * 1.5)
   const zoomed = (await map.boundingBox())!
+  await expect(badge).toHaveText(`${Math.round(zoomed.width / skeleton.canvas[0] * 100)}%`)
   // The picture point under the pointer stays under it.
   expect(Math.abs((middle[0] - zoomed.x) / zoomed.width - (middle[0] - box.x) / box.width)).toBeLessThan(0.02)
   await page.mouse.down()
@@ -1932,7 +1934,7 @@ test('부위: hovering a part lights it on the whole picture; a pinned part or a
   expect(Math.abs(panned.y - zoomed.y - 20)).toBeLessThanOrEqual(1)
   await expect(legend.getByRole('button', { pressed: true })).toHaveCount(0)
   await page.mouse.dblclick(...middle)
-  await expect(badge).toHaveText('100%')
+  await expect(badge).toHaveText(fitPercent)
   await expect.poll(async () => Math.abs((await map.boundingBox())!.x - box.x)).toBeLessThanOrEqual(1)
   await page.mouse.move(0, 0)
 
