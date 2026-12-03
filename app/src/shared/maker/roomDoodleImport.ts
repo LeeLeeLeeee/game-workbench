@@ -2,7 +2,7 @@ import { isRecord } from '../validators'
 import { mapCellAt, mapCellKey } from './map'
 import type { Point } from './projection'
 import type { RoomPlacement } from './room'
-import { isRoomDoodleRef, ROOM_DOODLE_STRUCTURES, roomDoodleInBounds, type RoomDoodleCell, type RoomDoodleRef, type RoomDoodleSnapshot } from './roomDoodle'
+import { isRoomDoodleRef, isRoomDoodleStructure, ROOM_DOODLE_STRUCTURES, roomDoodleInBounds, type RoomDoodleCell, type RoomDoodleRef, type RoomDoodleSnapshot } from './roomDoodle'
 
 type DoodlePoint = Pick<RoomDoodleCell, 'x' | 'y'>
 
@@ -60,7 +60,8 @@ export const DOODLE_CELL_LABELS = {
   available: '적용 가능',
   review: '확인 필요',
   kept: '기존 값 유지',
-  applied: '낙서에서 적용함'
+  applied: '낙서에서 적용함',
+  reference: '재질 참고'
 } as const
 
 export interface RoomDoodleImportCell extends RoomDoodleCell {
@@ -124,26 +125,24 @@ export function roomDoodleImportCells(map: RoomPlacement, snapshot: RoomDoodleSn
     ...ROOM_DOODLE_STRUCTURES,
     ...doodle.terrains.map(({ id, name, color }) => ({ key: id, name, color }))
   ].map(({ key, name, color }) => [key, { name, color }]))
-  return doodle.cells.map((cell) => {
+  const marked = doodle.cells.filter(({ x, y, key }) => isRoomDoodleStructure(key) || key !== map.terrain[y][x])
+  return marked.map((cell) => {
     const { x, y, key } = cell
     const { name, color } = palette.get(key) ?? { name: key, color: '#cccccc' }
     const entry = { ...cell, name, color, meaning: doodle.meanings[key], terrain: materials.get(map.terrain[y][x]) ?? map.terrain[y][x] }
+    if (!isRoomDoodleStructure(key)) return { ...entry, status: 'reference',
+      reason: materials.has(key) ? '보낸 재질과 현재 재질이 다릅니다.' : '현재 재질 없음' }
     const at = mapCellKey(cell)
     const kept = protectedCells.get(at)
     if (appliedPass.has(at) || appliedExits.has(at)) return { ...entry, status: 'applied', reason: '이 판에서 가져온 칸' }
-    if (kept) return { ...entry, status: 'kept', reason: !key.startsWith('structure:') && !materials.has(key) ? `${kept} · 현재 재질 없음` : kept }
-    if (key === 'structure:entrance' || key === 'structure:wall' || key === 'structure:hole') {
-      const problem = protection.protectionProblem ?? (unknownProp ? '배치한 프롭의 발판 크기를 확인할 수 없음' : undefined)
-      if (problem) return { ...entry, status: 'review', reason: problem }
-    }
+    if (kept) return { ...entry, status: 'kept', reason: kept }
+    const problem = protection.protectionProblem ?? (unknownProp ? '배치한 프롭의 발판 크기를 확인할 수 없음' : undefined)
+    if (problem) return { ...entry, status: 'review', reason: problem }
     if (key === 'structure:entrance') return map.pass[y][x] === '.'
       ? { ...entry, status: 'review', reason: '출구를 놓을 위치', action: 'exit' }
       : { ...entry, status: 'review', reason: '현재 통행이 열려 있지 않은 출입구' }
     if (key === 'structure:hole' && map.view === 'side') return { ...entry, status: 'review', reason: '옆모습 구멍의 통행 방식 확인', action: 'side-pass' }
-    if (key === 'structure:wall' || key === 'structure:hole') {
-      return map.pass[y][x] === '.' ? { ...entry, status: 'available', reason: '통행을 막을 수 있는 빈 칸' }
-        : { ...entry, status: 'kept', reason: map.pass[y][x] === '=' ? '기존 발판' : '통행이 이미 막힘' }
-    }
-    return { ...entry, status: 'review', reason: materials.has(key) ? '보낸 재질과 현재 재질 비교' : '현재 재질 없음' }
+    return map.pass[y][x] === '.' ? { ...entry, status: 'available', reason: '통행을 막을 수 있는 빈 칸' }
+      : { ...entry, status: 'kept', reason: map.pass[y][x] === '=' ? '기존 발판' : '통행이 이미 막힘' }
   })
 }

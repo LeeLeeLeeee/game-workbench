@@ -76,8 +76,12 @@ it.each(['side', 'top-down'] as const)('reads the exact sent doodle for a 32×16
     { x: 1, y: 0, status: 'available', meaning: '오른쪽으로 못 지나감' },
     { x: 30, y: 15, status: view === 'side' ? 'review' : 'available' },
     { x: 31, y: 0, status: 'review', name: '출입구' },
-    { x: 0, y: 15, status: 'review', name: '옛 보라색', reason: '현재 재질 없음' }
+    { x: 0, y: 15, status: 'reference', name: '옛 보라색', reason: '현재 재질 없음' }
   ])
+  const { placement } = opened
+  const withPurple = { ...placement, terrains: [...placement.terrains, sent.snapshot.doodle.terrains[0]] }
+  expect(roomDoodleImportCells(withPurple, sent.snapshot, {}).find(({ x, y }) => x === 0 && y === 15))
+    .toMatchObject({ status: 'reference', reason: '보낸 재질과 현재 재질이 다릅니다.', terrain: '풀밭' })
   expect(roomDoodleCoordinateProblem({ ...opened.placement, size: [16, 32] }, sent.snapshot)).toContain('칸 수')
   expect(roomDoodleCoordinateProblem({ ...opened.placement, view: view === 'side' ? 'top-down' : 'side' }, sent.snapshot)).toContain('시점')
   expect(roomDoodleCoordinateProblem({ ...opened.placement, tileSize: 32 }, sent.snapshot)).toContain('픽셀')

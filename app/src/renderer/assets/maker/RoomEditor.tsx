@@ -448,6 +448,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const wallFallbacks = useMemo(() => roomWallFallbacks({ walls: map.walls, wallPieces: map.wallPieces, exits: map.exits },
     initial.wallSets), [initial.wallSets, map.walls, map.wallPieces, map.exits])
   const wallCount = useMemo(() => map.walls.reduce((count, row) => count + row.filter(Boolean).length, 0), [map.walls])
+  const doodleBlockCount = map.doodleApplied?.pass.length ?? 0
   const actorTags = useMemo(() => map.actors.flatMap(({ asset, tag }) => tag ? [`${asset} (${tag})`] : []).join(', '), [map.actors])
   const tallestWall = Math.max(0, ...Object.values(initial.wallSets).map((set) => set.height))
   const sprites = useMemo(() => roomSprites(stageMap, initial.props, initial.actors, openExits, wallSprites),
@@ -1473,6 +1474,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const publishCopyId = useId()
   const publishCompatibilityId = useId()
   const publishPassId = useId()
+  const reloadHintId = useId()
+  const reloadHint = '다른 창에서 방을 저장했거나 방 파일을 직접 고친 뒤 누르세요.'
   const compatibilityId = useId()
   const heightRegistrationProblem = mapRegistrationVersionProblem(map, compatibility)
   const compatibilityNotice = heightRegistrationProblem
@@ -1562,6 +1565,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             <li><strong className="room-publish-warning">출구 없음</strong></li>}
           <li>캐릭터 꼬리표 {actorTags || '없음'}</li>
           <li>벽 {wallCount}칸</li>
+          {doodleBlockCount > 0 && <li>낙서로 막은 통행 {doodleBlockCount}칸</li>}
           <li>그림 {map.pictures?.length ?? 0}장</li>
         </ul>
         {map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
@@ -1584,7 +1588,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       <h2>등록 미리보기</h2>
       <p role="status">{registrationReview.message}</p>
       {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} addon={addon} outside={map.view === 'quarter'} install onUpdated={(note, addon) => { updateRoomAddon(note, addon.outsideFloor); void publish(undefined, true) }} />}
-      {registrationReview.conflict && <Button onClick={() => onReload()}>최신 방 다시 읽기</Button>}
+      {registrationReview.conflict && <>
+        <Button aria-describedby={`${reloadHintId}-registration`} onClick={() => onReload()}>최신 방 다시 읽기</Button>
+        <p className="caption" id={`${reloadHintId}-registration`}>{reloadHint}</p>
+      </>}
       {registration?.dir && <p><code>{registration.dir}</code></p>}
       {registration?.nextAction === 'find-registration' && <RegistrationFinder gameId={gameId} char={name}
         previous={registration.registrationSearchPath} onChanged={() => setRegistrationReview(null)} />}
@@ -2023,7 +2030,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {initial.warnings.map((warning) => <p key={warning}>{warning}</p>)}
           {initial.tilesetReviews.map((tile) => <p key={tile}>{tile} · 제작 쪽은 재검수 중</p>)}
           {failure && <p role="alert">{failure.message}</p>}
-          {(failure || notice) && <Button onClick={() => onReload()}>최신 방 다시 읽기</Button>}
+          {(failure || notice) && <>
+            <Button aria-describedby={reloadHintId} onClick={() => onReload()}>최신 방 다시 읽기</Button>
+            <p className="caption" id={reloadHintId}>{reloadHint}</p>
+          </>}
           {!recovery && drafts.map((draft, i) => <Button key={draft} disabled={recovering || publishing || saving || hasDuplicateExits} onClick={() => void recover(draft)}>
             작업 초안 복구{drafts.length > 1 ? ` ${i + 1}` : ''}
           </Button>)}

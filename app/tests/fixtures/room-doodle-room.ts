@@ -41,9 +41,9 @@ export function createRoomWithSentDoodle(game: string, view: RoomDoodleRevision[
   const spec: MapSpecFile = JSON.parse(readFileSync(specFile, 'utf8'))
   const onlyInDoodle = { id: 'color:#5b6499', color: '#5b6499', name: '옛 보라색' }
   const doodle: RoomDoodleRevision = {
-    version: 1, revision: 1, view, tileSize: 16, size: [32, 16], tilesets: [], terrains: [onlyInDoodle],
+    version: 1, revision: 1, view, tileSize: 16, size: [32, 16], tilesets: [], terrains: [onlyInDoodle, terrain],
     cells: [{ x: 1, y: 0, key: 'structure:wall' }, { x: 30, y: 15, key: 'structure:hole' },
-      { x: 31, y: 0, key: 'structure:entrance' }, { x: 0, y: 15, key: onlyInDoodle.id }],
+      { x: 31, y: 0, key: 'structure:entrance' }, { x: 0, y: 15, key: onlyInDoodle.id }, { x: 1, y: 15, key: terrain.id }],
     meanings: { 'structure:wall': '오른쪽으로 못 지나감', [onlyInDoodle.id]: '희미한 빛' }
   }
   const draftFile = join(maker, roomDoodleRevisionPath(2))
