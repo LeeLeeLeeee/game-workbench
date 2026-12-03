@@ -6,7 +6,11 @@ import type { MaterialOutput } from '../maker/material'
 import type { PropPlacement } from '../maker/prop'
 import type { TilesetOutput } from '../maker/tileset'
 import type { EffectFile, SkillFile } from '../playAssets'
+import type { ReactionKey } from '../play/types'
 import type { BadgeView, Verdict } from './shell'
+
+/** Motion names from the same character. Missing keys and null both mean no default motion. */
+export type CharacterReactions = Partial<Record<ReactionKey, string | null>>
 
 /** What this frame should show and how it should lead into the next pose. */
 export interface FrameIntent {
@@ -42,6 +46,7 @@ export interface AssetManifest {
   /** Snapshot of the palette actually used in production, independent of game settings. */
   palette?: { file: string | null; colors: string[] }
   motions: Record<string, SheetLayout>
+  reactions?: CharacterReactions
 }
 
 export type AssetPresentation =
@@ -186,6 +191,7 @@ export interface CharacterView {
   paletteOrigin?: string
   gamePalette?: { name: string | null; issue: string | null; swatches: string[] }
   motions: MotionView[]
+  reactions?: CharacterReactions
   badge: BadgeView
   /** The body of its part rig (06-parts/rig.json), which picks 애니메이션 만들기's fitting motion style; null without one. */
   body?: 'biped' | 'quadruped' | 'custom' | null
@@ -213,6 +219,8 @@ export interface SkillEntry {
   /** Referenced effect ids without an effect asset. */
   missing: string[]
   missingSounds?: string[]
+  /** Names from workbench-skills.json. Optional until the list reader supplies them. */
+  gameNames?: string[]
 }
 
 export interface PlayAssetList { effects: EffectEntry[]; skills: SkillEntry[]; sounds?: import('../sounds').SoundEntry[] }

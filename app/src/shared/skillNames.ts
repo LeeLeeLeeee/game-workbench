@@ -1,0 +1,29 @@
+export const SKILL_GAME_NAME = /^[a-z][a-z0-9_]{0,47}$/
+
+export interface SkillNameEntry {
+  skill: string
+  /** res://assets/skills/<skill>/skill.json */
+  path: string
+}
+
+/** <game>/workbench-skills.json */
+export interface SkillNameTable {
+  version: 1
+  skills: Record<string, SkillNameEntry>
+}
+
+export interface SkillNamesRead {
+  table: SkillNameTable
+  /** The file hash used when saving; null if the file has not been created. */
+  sha256: string | null
+  problems: string[]
+}
+
+export interface SkillNamesImportPreview {
+  skills: SkillNameTable['skills']
+  problems: string[]
+}
+
+export type SkillNamesImportResult =
+  | { ok: true; references: string[] }
+  | { ok: false; message: string }

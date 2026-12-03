@@ -1,5 +1,8 @@
-import type { AgentStatus, AttemptInput, AttemptResult, AttemptState, ExperimentFile, ExperimentKind, ExperimentState, StagingConditions } from '../experiments'
+import type { AgentStatus, AttemptInput, AttemptResult, AttemptState, ExperimentFile, ExperimentKind, ExperimentState, FileRef, StagingConditions } from '../experiments'
+import type { GymPlayConnection } from '../gymPlayConnection'
+import type { LabEntry } from '../lab'
 import type { PlayBundle } from '../playAssets'
+import type { SkillNameTable } from '../skillNames'
 import type { BadgeView, RichText, Verdict } from './shell'
 
 /** One judgment of a gym play session (판단 (선택)), appended to `Judgments.gym[item]`. */
@@ -396,6 +399,45 @@ export interface AttemptView {
   mergeBase?: PlayBundle | null
   dir: string
   commands: { codex: string; claude: string; prompt: string }
+}
+
+export type GymEnableResult =
+  | { ok: true; connection: GymPlayConnection; warning?: string }
+  | { ok: false; stage: 'check' | 'files' | 'enable' | 'import'; problem: string; log?: string; edited?: never }
+  | { ok: false; stage: 'files'; edited: string[]; token: string }
+
+/** The first request's choice in experiment.json (start.wiring). */
+export interface WiringStart {
+  skill: string
+  scene: string | null
+}
+
+export interface WiringRequest extends WiringStart {
+  want: string
+  /** Pick a default registered character when omitted. */
+  target?: string | null
+}
+
+/** The frozen choices and file hashes for one attempt (input.json's wiring). */
+export interface WiringInput extends WiringStart {
+  target: string
+  names: SkillNameTable['skills']
+  files: FileRef[]
+}
+
+export interface WiringCheck {
+  version: 1
+  at: string
+  scene: string | null
+  sceneProblem: string | null
+  runId: string | null
+  passed: boolean
+  detail: string
+}
+
+export interface LabList {
+  entries: LabEntry[]
+  problems: string[]
 }
 
 export interface ExperimentView { experiment: ExperimentFile; attempts: AttemptView[] }
