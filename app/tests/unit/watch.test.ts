@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MainContext } from '../../src/main/context'
@@ -44,15 +44,19 @@ afterEach(() => {
 })
 
 describe('watchers', () => {
-  it.each(['goblin/01-design', 'goblin/04-touch', '.animations/asset-key/job-id'])
-  ('keeps a first %s markup save out of maker notifications even during startup', async (folder) => {
+  it.each([
+    ['goblin/01-design', '.markup/drafts/id/rev-1/markup.json'],
+    ['goblin/04-touch', '.markup/drafts/id/rev-1/markup.json'],
+    ['.animations/asset-key/job-id', '.markup/drafts/id/rev-1/markup.json'],
+    ['doodle-map', '.room-doodle/rev-1.json']
+  ])('keeps a first private drawing save in %s out of maker notifications during startup', async (folder, file) => {
     syncWatchers([])
     const step = join(game, 'art/make', folder)
     mkdirSync(step, { recursive: true })
     syncWatchers([{ id: 'g1', path: game, name: 'Game', godotPath: null }])
-    const draft = join(step, '.markup/drafts/id/rev-1')
-    mkdirSync(draft, { recursive: true })
-    writeFileSync(join(draft, 'markup.json'), '{}')
+    const path = join(step, file)
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, '{}')
     await new Promise(resolve => setTimeout(resolve, 1500))
     expect(events).toEqual([])
 

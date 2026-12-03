@@ -1,0 +1,51 @@
+.room-doodle {
+  border: 0;
+  padding: 0;
+  margin: 8px 0 0;
+  min-inline-size: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.room-doodle-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.room-doodle-swatch {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+}
+
+.room-doodle-meaning {
+  display: grid;
+  gap: 4px;
+}
+
+.room-doodle-viewport {
+  max-width: 100%;
+  max-height: min(50vh, 400px);
+  min-width: 0;
+  overflow: auto;
+}
+
+.room-doodle-viewport canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.room-doodle-viewport .room-doodle-expanded {
+  max-width: none;
+}
+
+.room-doodle .caption {
+  margin: 0;
+}

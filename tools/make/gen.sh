@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Usage: tools/make/gen.sh <char_dir> [<step>/]<name> [reference.png ...] [--mask mask.png]      e.g. gen.sh art/make/goblin_sword design-v1
 # Calls Codex built-in image_gen once in <char_dir>/<step>/ (default 01-design) with <name>.prompt.txt and
-# tileset or wall references, prop-ref.png, skeleton-ref.png or (maps) terrain-ref.png if present, then any other references,
+# tileset or wall references, prop-ref.png, skeleton-ref.png or (maps) the verified layout-ref.png and terrain-ref.png if present, then any other references,
 # For a character with a saved sketch, attaches the skeleton and sketch first, then one earlier candidate if supplied,
 # then the selection mask if supplied, then style-ref.png last if present (spec styleRef: a same-game style reference), and records the request next to the
 # PNG as <name>.json (items and materials have no kind reference, so their references may be empty).
@@ -64,6 +64,8 @@ elif [[ $kind == material ]]; then
   background="request an opaque picture: the pattern fills the whole image edge to edge, with no transparent or empty margin"
 elif [[ $kind == map ]]; then
   background="follow the prompt's map footprint and opacity rules"
+  layout=$(python3 "${0:A:h}/status.py" room-doodle-ref "$char_dir") || exit 1
+  if [[ -n $layout ]]; then refs+=("$layout"); fi
   if [[ -f "$char_dir/terrain-ref.png" ]]; then refs+=("$char_dir/terrain-ref.png"); fi
 fi
 if [[ $step != 01-design ]]; then
@@ -105,6 +107,15 @@ if [[ -n $sketch ]]; then
   if [[ -n $candidate ]]; then refs+=("$candidate"); fi
   if [[ -n $mask ]]; then refs+=("$mask"); fi
   if [[ -f $style && $style != "$skeleton" && $style != "$sketch" ]]; then refs+=("$style"); fi
+elif [[ $step == 01-design && $kind == map ]]; then
+  style=$char_dir/style-ref.png
+  style=${style:A}
+  for r in "$@"; do
+    r=${r:A}
+    if [[ $r != "$style" && ${refs[(Ie)$r]} -eq 0 ]]; then refs+=("$r"); fi
+  done
+  if [[ -n $mask ]]; then refs+=("$mask"); fi
+  if [[ -f $style ]]; then refs+=("$style"); fi
 else
   for r in "$@"; do refs+=("${r:A}"); done
   if [[ -n $mask ]]; then refs+=("$mask"); fi

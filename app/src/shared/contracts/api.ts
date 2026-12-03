@@ -133,7 +133,7 @@ export interface AssetsApi {
   diagnoseExportExclusions(gameId: string): Promise<ExportExclusions>
 }
 
-export interface MakerApi {
+export interface MakerApi extends RoomDoodleApi {
   /** The 만드는 중 group, sorted by name. */
   makerMapAssets(gameId: string): Promise<MapAssets>
   makerMapCompatibility(gameId: string): Promise<MapCompatibility>

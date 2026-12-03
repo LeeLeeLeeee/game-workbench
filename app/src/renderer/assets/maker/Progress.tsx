@@ -35,6 +35,7 @@ import { CandidateReview, RejectedDesigns } from './progress/CandidateReview'
 import { JointsReview } from './progress/JointsReview'
 import { MakerImage, type Backdrop, type ImageDoodle } from './progress/MakerImage'
 import { partsReviewParts } from './progress/PartsReview'
+import { RoomDoodleRetry } from './progress/RoomDoodleRetry'
 import { RedoRequest } from './progress/RedoRequest'
 import { StepDetails } from './progress/StepDetails'
 import { usePartEdit } from './progress/usePartEdit'
@@ -238,6 +239,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [busy, setBusy] = useState(false)
   const reasonId = useId()
   const reasonInput = useRef<HTMLTextAreaElement>(null)
+  const [doodleDirtyKey, setDoodleDirtyKey] = useState<string | null>(null)
   const requestPanel = useRef<HTMLElement>(null)
   const target = useMemo(() => ({ kind: 'make' as const, gameId, char: view.char }), [gameId, view.char])
   const run = useAgentRun(target)
@@ -285,6 +287,12 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const retryTouch = canRetryTouch(redoStep)
   const failedTouch = canRetryTouch(active.step)
   const canRedo = redoStep.canRedo && (stage.id !== 'complete' || complete)
+  const doodleKey = `${gameId}/${view.char}`
+  const onRoomDoodleDirty = useCallback((dirty: boolean) => {
+    setDoodleDirtyKey((current) => dirty ? doodleKey : current === doodleKey ? null : current)
+  }, [doodleKey])
+  const editRoomDoodle = canRedo && redoStep.id === '01-design' && view.spec.kind === 'map' && view.roomDoodleEditable === true
+  const unsavedRoomDoodle = editRoomDoodle && doodleDirtyKey === doodleKey
   const frozen = view.fileProblem !== null || job.broken !== null || busy || recovery !== null
   /**
    * The last confirm was recorded but the asset is not in the game yet (the app stopped, or prepare could not record it):
@@ -557,10 +565,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   }
 
   // A redo that went through keeps the stage it asked for selected (1차 behavior; from 완성 the stage chosen in 어디부터 다시).
-  const redo = (target = redoStep.id, why = reason): void => { void act(() => window.wb.makerRedo(gameId, view.char, target, why), () => {
-    if (target === '05-map') setPlacementDraft(null)
-    setSelected(stages.find((s) => s.steps.includes(target))?.id ?? null)
-  }, true) }
+  const redo = (target = redoStep.id, why = reason): void => {
+    if (target === '01-design' && unsavedRoomDoodle) return
+    void act(() => window.wb.makerRedo(gameId, view.char, target, why), () => {
+      if (target === '05-map') setPlacementDraft(null)
+      setSelected(stages.find((s) => s.steps.includes(target))?.id ?? null)
+    }, true)
+  }
   const startPlacementRecovery = (): void => {
     void act(() => window.wb.makerRedo(gameId, view.char, '05-map', '손상된 배치 파일 복구'),
       () => setSelected('finish'), true)
@@ -1023,6 +1034,12 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     foot={canRedo ? <RedoRequest id={reasonId} kind={job.kind} steps={{ redo: redoStep, shown: step }} withFix={!complete && fixInRequest && !retryTouch} hasFix={fix !== null} fixLabel={lightFix ? PROP_LIGHT_FIX_LABEL : undefined}
       from={complete ? { stages: redoStages, registered, select: (s) => setRedoTarget(job.steps.find((entry) => s.steps.includes(entry.id))?.id ?? null) } : undefined}
       onMarkTouch={canMarkTouch && redoStep.id === '04-touch' ? () => openTouchMarkup(touchFile, false) : undefined}
+      beforeReason={editRoomDoodle && view.spec.kind === 'map'
+        ? <RoomDoodleRetry key={doodleKey} gameId={gameId} char={view.char} spec={view.spec} disabled={frozen}
+          onDirty={onRoomDoodleDirty} onSaved={onChanged} />
+        : redoStep.id === '01-design' && view.roomDoodle?.usable && view.job.started
+          ? <p className="caption">디자인 후보가 확정된 뒤에는 다시 요청에도 보낸 낙서 판을 씁니다.</p> : undefined}
+      requestBlocked={unsavedRoomDoodle}
       dropsTouch={dropsTouch} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen} actions={{
         onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, reason),
           editingPlacement ? () => setPlacementDraft(null) : undefined, true) },

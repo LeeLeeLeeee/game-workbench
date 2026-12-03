@@ -26,7 +26,7 @@ import { isPropFix, isPropSettings, type PropFix, type PropSettings } from './pr
 import { isMaterialFix, isMaterialSettings, type MaterialFix, type MaterialSettings } from './material'
 import { isTilesetFix, isTilesetSettings, type TilesetFix, type TilesetSettings } from './tileset'
 import { isMapFix, isMapSettings, type MapFix, type MapSettings } from './map'
-import { isRoomDoodleRef, type RoomDoodleRef } from './roomDoodle'
+import { isRoomDoodleAttachment, isRoomDoodleRef, type RoomDoodleAttachment, type RoomDoodleRef } from './roomDoodle'
 import { ALL_STEP_IDS, FAILURE_CAUSES, OLD_REQUEST, OLD_SPLIT_STEP, SUPPORTED_STEP_ORDERS, STEP_STATES, stepById, type FailureCause, type FixType, type StepId, type StepState } from './steps'
 import type { QuarterCharacterGeometry } from './stickFigure'
 import { TEMPLATE_IDS } from './templates'
@@ -208,6 +208,9 @@ export interface ManifestFile {
   /** sha256 of spec.json as sent. */
   specSha256: string
   sketchRefSha256?: string
+  roomDoodleEditable?: boolean
+  roomDoodleDraft?: RoomDoodleRef
+  roomDoodle?: RoomDoodleAttachment
   /** The camera used for this request; absent on old requests. */
   view?: CameraView
   tileSize?: number
@@ -244,6 +247,7 @@ export interface Decision {
    * specSha256 is the manifest's, and the redo starts again from the design. Joint edits before it no longer apply.
    */
   skeletonChange?: { specSha256: string }
+  roomDoodleManifestSha256?: string
   discardPlacement?: boolean
   resumeTouch?: boolean
   markup?: MarkupRef
@@ -557,11 +561,13 @@ const isDecision: Guard<Decision> = (v): v is Decision => {
     reason: nullable(isStr), choice: nullable(isStr), at: isStr,
     edits: optional((edits): edits is FixEdits => isRecord(v) && isStepId(v.step) && isFixEdits(v.step, edits)),
     skeletonChange: optional(shape<NonNullable<Decision['skeletonChange']>>({ specSha256: isStr })),
+    roomDoodleManifestSha256: optional(isSketchHash),
     discardPlacement: optional(isBool), resumeTouch: optional(isBool), markup: optional(isMarkupRef)
   })(v)) return false
   if ((v.skeletonChange !== undefined || v.discardPlacement !== undefined) && v.kind !== 'redo') return false
   if (v.markup !== undefined && (v.kind !== 'redo' || !(v.step === '01-design' || v.step === '04-touch') ||
       v.skeletonChange !== undefined || v.resumeTouch !== undefined)) return false
+  if (v.roomDoodleManifestSha256 !== undefined && (v.kind !== 'redo' || v.step !== '01-design')) return false
   if (v.resumeTouch !== undefined && (v.kind !== 'redo' || v.step !== '04-touch')) return false
   return v.kind === 'fix' ? isFixEdits(v.step, v.edits) && v.choice === null : v.edits === undefined
 }
@@ -667,6 +673,9 @@ export function parseManifest(v: unknown): Result<ManifestFile> {
     createdAt: isStr,
     specSha256: isStr,
     sketchRefSha256: optional(isSketchHash),
+    roomDoodleEditable: optional(isBool),
+    roomDoodleDraft: optional(isRoomDoodleRef),
+    roomDoodle: optional(isRoomDoodleAttachment),
     view: optional(oneOf(CAMERA_VIEW_IDS)),
     tileSize: optional(validTileSize),
     steps: arrayOf(shape<ManifestStep>({ id: isStepId, file: isStr, gate: isBool, outDir: isStr }))

@@ -160,7 +160,7 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   const ignoredFile = (path: string): boolean =>
     path.endsWith('.import') || (isInside(path, make) && !path.endsWith('.json') && !isTouchEditor(path))
   const ignored = (path: string, stats?: Stats): boolean =>
-    path === bridge || isInside(path, bridge) || (isInside(path, make) && /(?:^|[\\/])\.markup(?:[\\/]|$)/.test(path)) ||
+    path === bridge || isInside(path, bridge) || (isInside(path, make) && /(?:^|[\\/])\.(?:markup|room-doodle)(?:[\\/]|$)/.test(path)) ||
     (stats?.isFile() === true && ignoredFile(path)) ||
     (path !== root && !list.some((t) => path === t.path || isInside(t.path, path) || isInside(path, t.path)))
   const outside = list.filter((t) => !isInside(t.path, root)).map((t) => t.path)
@@ -170,12 +170,13 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   // whole milliseconds against fractional mtimes reported untouched folders).
   // In-place writes can leave the containing folder's mtime unchanged.
   const initialFiles = new Map<string, string>()
-  const markupParentEntriesBefore = new Map<string, string>()
-  // Creating .markup also changes its parent's mtime. Compare the watched entries in that parent during startup.
-  const rememberMarkupParentEntries = (snapshot: Map<string, string>) => (dir: string, entries: Dirent[]): void => {
+  const privateDrawingParentEntriesBefore = new Map<string, string>()
+  // Creating a private drawing folder also changes its parent's mtime. Compare the watched entries in that parent during startup.
+  const rememberPrivateDrawingParentEntries = (snapshot: Map<string, string>) => (dir: string, entries: Dirent[]): void => {
     const grandparent = dirname(dirname(dir))
     const makerStep = grandparent === make && ['01-design', '04-touch'].includes(basename(dir))
-    if (!makerStep && grandparent !== animations) return
+    const makerAsset = dirname(dir) === make && !basename(dir).startsWith('.')
+    if (!makerAsset && !makerStep && grandparent !== animations) return
     const watchedEntries = entries.flatMap(entry => {
       const path = join(dir, entry.name)
       if (ignored(path)) return []
@@ -189,7 +190,7 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
     if (ignored(file) || ignoredFile(file) || scopeOf(file, list) === null) return
     const stamp = fileStamp(file)
     if (stamp !== null) initialFiles.set(file, stamp)
-  }, rememberMarkupParentEntries(markupParentEntriesBefore))
+  }, rememberPrivateDrawingParentEntries(privateDrawingParentEntriesBefore))
   // Folders whose change this watcher reported itself, with the mtime it saw then: not announced again by a rescan.
   const seen = new Map<string, number>()
   const seenFiles = new Map<string, string | null>()
@@ -246,10 +247,10 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   const rescanIfChanged = (last: boolean): void => {
     if (last) checking = false
     if (watches.get(game.id)?.watcher !== watcher || Date.now() - firstArmed >= RESCAN_WINDOW_MS) return
-    const markupParentEntriesNow = new Map<string, string>()
-    const changed = [...folders(scanRoots, ignored, undefined, rememberMarkupParentEntries(markupParentEntriesNow))]
+    const privateDrawingParentEntriesNow = new Map<string, string>()
+    const changed = [...folders(scanRoots, ignored, undefined, rememberPrivateDrawingParentEntries(privateDrawingParentEntriesNow))]
       .filter(([dir, mtime]) => before.get(dir) !== mtime && seen.get(dir) !== mtime &&
-        (!markupParentEntriesBefore.has(dir) || markupParentEntriesBefore.get(dir) !== markupParentEntriesNow.get(dir)))
+        (!privateDrawingParentEntriesBefore.has(dir) || privateDrawingParentEntriesBefore.get(dir) !== privateDrawingParentEntriesNow.get(dir)))
       .map(([dir]) => dir)
     if (changed.length === 0) return
     // Every part that changed is told (gym and art/make together, not only the first found).

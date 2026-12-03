@@ -1,3 +1,4 @@
+import { readRoomDoodle, roomDoodleProblem, saveRoomDoodle } from './roomDoodle'
 import { existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
@@ -51,7 +52,7 @@ import {
   readImage,
   readJson,
   requestFix,
-  requestRedo,
+  redoRoomDoodle,
   saveGameMake,
   saveCriteria,
   saveOptions,
@@ -175,6 +176,18 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const result = restoreAssetRegistration(getGame(gameId).path, char, choice)
     ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
+  })
+  const makerAgentBusy = (gameId: string, char: string): boolean => {
+    const target = { kind: 'make' as const, gameId, char }
+    return agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null
+  }
+  handle('makerReadRoomDoodle', (gameId, char, source) => readRoomDoodle(store(gameId), char, source))
+  handle('makerSaveRoomDoodle', (gameId, char, draft) => {
+    if (makerAgentBusy(gameId, char)) {
+      return { ok: false as const, problems: [roomDoodleProblem('에이전트 작업이 끝나거나 대기를 취소한 뒤 낙서를 저장하세요.')] }
+    }
+    const make = store(gameId)
+    return saveRoomDoodle(make, char, draft, () => listMapAssets(make))
   })
   handle('makerSaveSetup', (gameId, char, setup) => saveSetup(store(gameId), char, setup))
   handle('makerSaveSkeleton', (gameId, char, skeleton) => saveSkeleton(store(gameId), char, skeleton))
@@ -326,7 +339,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     return { ...result, register, ...(waiting ? { autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }) } : {}) }
   })
   handle('makerFinish', async (gameId, char): Promise<MakerActionResult> => pixelBusy(gameId, char) ?? { ok: true, register: await finish(gameId, char) })
-  handle('makerRedo', (gameId, char, step, reason, discardPlacement) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, requestRedo(store(gameId), char, step, reason, now(), discardPlacement)))
+  handle('makerRedo', (gameId, char, step, reason, discardPlacement) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, redoRoomDoodle(store(gameId), char, step, reason, now(), discardPlacement, makerAgentBusy(gameId, char))))
   handle('makerSaveTilesetWeights', async (gameId, char, edit): Promise<MakerActionResult> => {
     const field = '05-tileset'
     const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field, message }] })

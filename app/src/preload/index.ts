@@ -114,6 +114,8 @@ const maker: MakerApi = {
   makerRestoreRegistration: invoke('makerRestoreRegistration'),
   makerFinish: invoke('makerFinish'),
   makerSaveSetup: invoke('makerSaveSetup'),
+  makerReadRoomDoodle: invoke('makerReadRoomDoodle'),
+  makerSaveRoomDoodle: invoke('makerSaveRoomDoodle'),
   makerSaveSkeleton: invoke('makerSaveSkeleton'),
   makerChangeSkeleton: invoke('makerChangeSkeleton'),
   makerSaveCriteria: invoke('makerSaveCriteria'),

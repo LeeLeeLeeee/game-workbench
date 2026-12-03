@@ -260,6 +260,46 @@ def test_gen_sh_follows_the_kind_and_attaches_the_style_reference_last(char_dir,
 
 
 @pytest.mark.skipif(not shutil.which("zsh"), reason="gen.sh is a zsh script")
+def test_gen_sh_verifies_the_map_drawing_and_attaches_it_first(char_dir, tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    codex = bin_dir / "codex"
+    codex.write_text('#!/bin/sh\ncp "$GEN_IMAGE" design-v1.png\n')
+    codex.chmod(0o755)
+    spec = read(char_dir / "spec.json")
+    status.write_json_atomic(char_dir / "spec.json", {**spec, "kind": "map"})
+    manifest_path = char_dir / "requests/manifest.json"
+    manifest = read(manifest_path)
+    source = tmp_path / "doodle.json"
+    status.write_json_atomic(source, {"version": 1, "revision": 1, "cells": [{"x": 0, "y": 0, "key": "structure:wall"}]})
+    digest = status.sha256(source)
+    folder = char_dir / "requests" / "room-doodle" / f"rev-1-{digest}"
+    folder.mkdir(parents=True)
+    drawing = folder / "doodle.json"
+    shutil.copy(source, drawing)
+    layout, terrain, style = folder / "layout-ref.png", char_dir / "terrain-ref.png", char_dir / "style-ref.png"
+    for img in (layout, terrain, style):
+        Image.new("RGBA", (4, 4), "white").save(img)
+    manifest["roomDoodle"] = {
+        "revision": 1, "path": drawing.relative_to(char_dir).as_posix(), "sha256": digest,
+        "layoutPath": layout.relative_to(char_dir).as_posix(), "layoutSha256": status.sha256(layout),
+    }
+    status.write_json_atomic(manifest_path, manifest)
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "GEN_IMAGE": str(layout)}
+    cmd = ["zsh", str(MAKE / "gen.sh"), str(char_dir)]
+    out = subprocess.run(cmd + ["design-v1", str(style), str(layout)], env=env, capture_output=True, text=True)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert read(char_dir / "01-design/design-v1.json")["references"] == [str(p.resolve()) for p in (layout, terrain, style)]
+    for path in (drawing, layout):
+        original = path.read_bytes()
+        path.write_bytes(b"corrupted attachment")
+        out = subprocess.run(cmd + ["design-v2"], env=env, capture_output=True, text=True)
+        assert out.returncode != 0 and "낙서 첨부" in out.stderr
+        assert not (char_dir / "01-design/design-v2.prompt.txt").exists()
+        path.write_bytes(original)
+
+
+@pytest.mark.skipif(not shutil.which("zsh"), reason="gen.sh is a zsh script")
 def test_gen_sh_for_a_part_drawing_attaches_only_the_given_pictures(char_dir, tmp_path):
     """06-parts/draw (2026-11-23): the part to edit first, the whole sprite next; no skeleton or style reference."""
     bin_dir = tmp_path / "bin"

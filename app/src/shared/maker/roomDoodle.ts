@@ -144,3 +144,29 @@ export function reconcileRoomDoodle(draft: RoomDoodleDraft, settings: Pick<MapSe
   } : null
   return { draft: revised, request, clipped: draft.cells.length - cells.length, missing: cells.length - usableCells.length, quarter: false }
 }
+
+/** A frozen request can outlive its draft. Both files are addressed by the sent JSON's digest. */
+export interface RoomDoodleAttachment extends RoomDoodleRef {
+  path: string
+  layoutPath: string
+  layoutSha256: string
+}
+
+export function roomDoodleAttachmentPaths({ revision, sha256 }: RoomDoodleRef): Pick<RoomDoodleAttachment, 'path' | 'layoutPath'> {
+  const folder = `requests/room-doodle/rev-${revision}-${sha256}`
+  return { path: `${folder}/doodle.json`, layoutPath: `${folder}/layout-ref.png` }
+}
+
+export function isRoomDoodleAttachment(value: unknown): value is RoomDoodleAttachment {
+  if (!isRecord(value) || !isRevision(value.revision) || !isSha256(value.sha256) || !isSha256(value.layoutSha256)) return false
+  const paths = roomDoodleAttachmentPaths({ revision: value.revision, sha256: value.sha256 })
+  return value.path === paths.path && value.layoutPath === paths.layoutPath
+}
+
+export const ROOM_DOODLE_QUARTER = '쿼터뷰는 사각 낙서와 마름모 타일의 칸이 달라 이번 요청에는 낙서를 붙이지 않습니다.'
+
+export interface RoomDoodleLegend {
+  paints: { color: string; name: string; meaning?: string }[]
+  structures: { color: string; name: string; meaning?: string }[]
+  blank: string
+}

@@ -122,6 +122,7 @@ export interface MakerView {
   mapMaterialBlockers?: MapMaterialBlocker[]
   /** Saved draft reference and whether current settings allow at least one painted cell to be sent. */
   roomDoodle?: RoomDoodleSummary
+  roomDoodleEditable?: boolean
   mapCompatibilityWarning?: string
   mapRegistrationProblem?: string
   changedRoomMaterials?: RoomMaterialChange[]

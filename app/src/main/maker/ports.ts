@@ -68,4 +68,10 @@ export interface RegisteredMapMaterialReader {
   readRegisteredMapMaterial(name: string, file: string): Buffer | null
 }
 
-export type MakeStore = MakeAssetRepo & MakeMediaPort & MakeLibraryRepo & StyleRefPort & RegisteredMapMaterialReader
+export interface RoomDoodleFiles {
+  readRoomDoodleFile(char: string, file: string): Buffer
+  writeRoomDoodleFile(char: string, file: string, bytes: Buffer): void
+  nextRoomDoodleRevision(char: string): number
+}
+
+export type MakeStore = RoomDoodleFiles & MakeAssetRepo & MakeMediaPort & MakeLibraryRepo & StyleRefPort & RegisteredMapMaterialReader

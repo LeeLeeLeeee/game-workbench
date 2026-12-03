@@ -54,7 +54,12 @@ import { isLimblessSkeleton } from '../../shared/maker/templates'
 import type { SideSkeleton } from '../../shared/maker/projection'
 import type { MakerActionResult, MakerDiagnosis, MakerRequestsView, MakerView, NewAssetDefaults, PresetView, SpriteSheet, StyleRefOption, TouchReview } from '../../shared/types'
 import { listMapAssets, mapOutputMaterialBlockers, mapPureTiles, type MapAssetSources, type MapMaterialSources } from './mapAssetSources'
-import type { MakeAssetRepo, MakeLibraryRepo, MakeMediaPort, StyleRefPort } from './ports'
+import type { MakeAssetRepo, MakeLibraryRepo, MakeMediaPort, RoomDoodleFiles, StyleRefPort } from './ports'
+import {
+  canEditRoomDoodle, prepareRoomDoodle, readRoomDoodle, roomDoodleJson, roomDoodleProblem, ROOM_DOODLE_MAP_SPEC,
+  writeRoomDoodleRequest
+} from './roomDoodle'
+import { reconcileRoomDoodle, roomDoodleTerrains } from '../../shared/maker/roomDoodle'
 
 export { listMapAssets } from './mapAssetSources'
 export type { MakeStore } from './ports'
@@ -66,11 +71,12 @@ type MaterialSources = Pick<MakeAssetRepo, 'listChars' | 'readSpec' | 'readStatu
 type AssetSources = MapAssetSources & MaterialSources
 type RequestChecks = AssetSources & Pick<MakeLibraryRepo, 'readPalette'> & Pick<StyleRefPort, 'listStyleRefs'>
 type RequestPreviewStore = RequestChecks & Pick<MakeLibraryRepo, 'readGame'> & Pick<MakeMediaPort, 'readSketch'>
+  & Partial<Pick<RoomDoodleFiles, 'readRoomDoodleFile'>>
 type RequestReferenceWriter = MaterialSources & Pick<MakeLibraryRepo, 'readGame'>
   & Pick<MakeMediaPort, 'readImage' | 'writeSkeleton' | 'writeDirectionRefs' | 'writeTileReferences'>
 type RequestWriter = RequestPreviewStore & RequestReferenceWriter
   & Pick<MakeAssetRepo, 'writeSpec' | 'readDecisions' | 'writeDecisions' | 'specSha256' | 'writeRequests'>
-  & Pick<StyleRefPort, 'readStyleRef' | 'writeStyleRef'>
+  & Pick<StyleRefPort, 'readStyleRef' | 'writeStyleRef'> & Partial<RoomDoodleFiles>
 type MakeViewStore = MakeProgressReader & RequestPreviewStore
   & Pick<MakeAssetRepo, 'specSha256' | 'listFiles' | 'readText'>
 
@@ -382,7 +388,7 @@ const sketchDataUrl = (png: Buffer): string => `data:image/png;base64,${png.toSt
 export function previewRequests(store: RequestPreviewStore & Pick<MakeAssetRepo, 'readStatus' | 'readManifest' | 'readText'> & Pick<MakeMediaPort, 'readImage'>, char: string): MakerRequestsView | null {
   const spec = specOrNull(store, char)
   if (spec === null) return null
-  const started = 'skeleton' in spec && store.readStatus(char) !== null
+  const started = ('skeleton' in spec || spec.kind === 'map') && store.readStatus(char) !== null
   const manifest = started ? store.readManifest(char) : null
   const camera = started ? manifest?.view ?? 'side' : requestCamera(store, spec)
   const { side } = specFacts(spec)
@@ -400,8 +406,23 @@ export function previewRequests(store: RequestPreviewStore & Pick<MakeAssetRepo,
   const reference = (referenceImage === null ? quarter?.figure : undefined) ?? (side !== null && 'skeleton' in spec && camera !== 'quarter' && isLimblessSkeleton(spec.skeleton)
     ? characterReference(spec.skeleton, side, camera, tile)
     : undefined)
-  const requests = buildRequests(spec, side, undefined, camera, spec.kind === 'map' ? listMapAssets(store) : undefined, savedGeometry ?? quarter?.geometry)
-  if (started && camera === 'quarter') {
+  const assets = spec.kind === 'map' ? listMapAssets(store) : undefined
+  let doodle: ReturnType<typeof prepareRoomDoodle> = null
+  try {
+    const { readRoomDoodleFile } = store
+    if (readRoomDoodleFile && spec.kind === 'map' && assets) {
+      if (started) {
+        const sent = readRoomDoodle({ ...store, readRoomDoodleFile }, char, 'request')
+        if (!sent.ok) problems.push(...sent.problems)
+      } else {
+        doodle = prepareRoomDoodle({ readRoomDoodleFile }, char, spec, assets)
+      }
+    }
+  } catch (error) {
+    problems.push(roomDoodleProblem(messageOf(error)))
+  }
+  const requests = buildRequests(spec, side, undefined, camera, assets, savedGeometry ?? quarter?.geometry, doodle ?? undefined)
+  if (started && (camera === 'quarter' || spec.kind === 'map')) {
     for (const step of requests.steps) {
       const saved = store.readText(char, step.file, 64_000)
       if (saved !== null) step.markdown = saved.text
@@ -492,7 +513,12 @@ function writeRequestFiles(
   const quarter = side !== null && 'skeleton' in spec && camera === 'quarter'
     ? quarterCharacterReference(spec.skeleton, side, tile)
     : undefined
-  const set = buildRequests(spec, side, undefined, camera, spec.kind === 'map' ? listMapAssets(store) : undefined, quarter?.geometry)
+  const assets = spec.kind === 'map' ? listMapAssets(store) : undefined
+  const { readRoomDoodleFile, writeRoomDoodleFile } = store
+  const editable = spec.kind === 'map' && camera !== 'quarter' && readRoomDoodleFile && writeRoomDoodleFile
+  const doodle = editable && spec.kind === 'map' && assets
+    ? prepareRoomDoodle({ readRoomDoodleFile }, char, spec, assets) : null
+  const set = buildRequests(spec, side, undefined, camera, assets, quarter?.geometry, doodle ?? undefined)
   const styleName = spec.kind === 'wall' ? null : spec.styleRef
   const styleImage = styleName ? store.readStyleRef(styleName) : null
   if (styleName && styleImage === null) return refuse([{ field: 'styleRef', message: `그림체 참고로 고른 에셋(${styleName})의 확정 그림을 읽을 수 없습니다. 다시 고르거나 비우세요.` }])
@@ -510,6 +536,15 @@ function writeRequestFiles(
   const markdown = Object.fromEntries(set.steps.map((s) => [s.file, s.markdown]))
   const view = 'skeleton' in spec && camera === 'side' ? undefined : camera
   const manifest = buildManifest(set, now, store.specSha256(char), view, quarter?.geometry.tileSize, sketchHash)
+  if (editable && spec.kind === 'map') {
+    writeRoomDoodleFile(char, ROOM_DOODLE_MAP_SPEC, readRoomDoodleFile(char, 'spec.json'))
+    manifest.roomDoodleEditable = true
+    if (spec.roomDoodle) manifest.roomDoodleDraft = spec.roomDoodle
+    if (doodle) {
+      writeRoomDoodleRequest({ writeRoomDoodleFile }, char, doodle)
+      manifest.roomDoodle = doodle.attachment
+    }
+  }
   store.writeRequests(char, manifest, markdown, isCharacterSpec(spec) ? sketch : undefined)
   return OK
 }
@@ -584,6 +619,60 @@ export function requestRedo(store: MakeDecisionWriter, char: string, step: StepI
   return decide(store, char, now, (job) => Job.requestRedo(job, step, reason, now, discardPlacement, markup))
 }
 
+/** An explicit 01 redo can publish a new draft before any candidate has been picked. */
+export function redoRoomDoodle(
+  store: MakeDecisionWriter & RequestWriter & RoomDoodleFiles, char: string, step: StepId,
+  reason: string, now: string, discardPlacement?: boolean, agentBusy = false
+): MakerActionResult {
+  if (step !== '01-design') return requestRedo(store, char, step, reason, now, discardPlacement)
+  return guarded(() => {
+    const spec = store.readSpec(char)
+    const manifest = spec?.kind === 'map' ? store.readManifest(char) : null
+    const status = manifest?.roomDoodleEditable ? store.readStatus(char) : null
+    if (spec?.kind !== 'map' || !manifest?.roomDoodleEditable ||
+        !canEditRoomDoodle(manifest, status, store.readDecisions(char)) ||
+        spec.roomDoodle?.sha256 === manifest.roomDoodleDraft?.sha256) {
+      return requestRedo(store, char, step, reason, now, discardPlacement)
+    }
+    if (agentBusy) return refuse([roomDoodleProblem('에이전트 작업이 끝나거나 대기를 취소한 뒤 다시 요청하세요.')])
+    const next = Job.requestRedo(readProgress(store, char, now), step, reason, now, discardPlacement)
+    if (!next.ok) return next
+    const assets = listMapAssets(store)
+    const doodle = prepareRoomDoodle(store, char, spec, assets)
+    const { roomDoodle: oldAttachment, roomDoodleDraft: oldDraft, ...unchanged } = manifest
+    const updated = {
+      ...unchanged,
+      ...(spec.roomDoodle ? { roomDoodleDraft: spec.roomDoodle } : {}),
+      ...(doodle ? { roomDoodle: doodle.attachment } : {})
+    }
+    const updatedBytes = roomDoodleJson(updated)
+    const decision = next.value.decisions.at(-1)
+    if (!decision) throw new Error('다시 요청을 만들 수 없습니다.')
+    decision.roomDoodleManifestSha256 = sha256(updatedBytes)
+
+    const set = buildRequests(spec, null, undefined, spec.map.view, assets, undefined, doodle ?? undefined)
+    const paths = set.steps.filter(({ step }) => step === '01-design' || step === '05-map')
+    const previous = paths.map(({ file }) => ({ file, bytes: store.readRoomDoodleFile(char, file) }))
+    const manifestPath = 'requests/manifest.json'
+    const previousManifest = store.readRoomDoodleFile(char, manifestPath)
+    if (doodle) writeRoomDoodleRequest(store, char, doodle)
+    const written: typeof previous = []
+    try {
+      for (const [i, { file, markdown }] of paths.entries()) {
+        store.writeRoomDoodleFile(char, file, Buffer.from(markdown))
+        written.push(previous[i])
+      }
+      store.writeRoomDoodleFile(char, manifestPath, updatedBytes)
+      written.push({ file: manifestPath, bytes: previousManifest })
+      store.writeDecisions(char, next.value)
+    } catch (error) {
+      for (const { file, bytes } of written.reverse()) store.writeRoomDoodleFile(char, file, bytes)
+      throw error
+    }
+    return OK
+  })
+}
+
 export function requestFix(
   store: MakeDecisionWriter & Pick<MakeAssetRepo, 'readJson'> & Pick<MakeMediaPort, 'writeSkeleton'>,
   char: string,
@@ -654,6 +743,7 @@ export function getMake(store: MakeViewStore, char: string, now: string): Omit<M
   let stale = false
   let camera: CameraView = 'side'
   let sketchHash: string | undefined
+  let roomDoodleEditable = false
   try {
     job = readProgress(store, char, now)
     const manifest = store.readManifest(char)
@@ -664,10 +754,22 @@ export function getMake(store: MakeViewStore, char: string, now: string): Omit<M
     const hint = cameraChanged ? '시점이 바뀌었습니다. 요청을 다시 저장하세요.'
       : tileChanged ? '한 칸 크기가 바뀌었습니다. 요청을 다시 저장하세요.' : specFacts(spec).staleHint
     if (stale) job = { ...job, hint }
+    if (spec.kind === 'map' && spec.map.view !== 'quarter') {
+      roomDoodleEditable = canEditRoomDoodle(manifest, store.readStatus(char), store.readDecisions(char))
+    }
     if (job.started && isCharacterSpec(spec)) sketchHash = manifest?.sketchRefSha256
   } catch (e) {
     fileProblem = messageOf(e)
     job = Job.mergeJob(null, null, emptyDecisions(char), now, spec)
+  }
+  let roomDoodleUsable = false
+  const { readRoomDoodleFile } = store
+  if (spec.kind === 'map' && spec.roomDoodle && spec.map.view !== 'quarter' && readRoomDoodleFile) {
+    const draft = readRoomDoodle({ ...store, readRoomDoodleFile }, char, 'draft')
+    if (draft.ok && draft.value) {
+      const terrains = roomDoodleTerrains(spec.map.tilesets, listMapAssets(store).tilesets, spec.criteria.palette.colors)
+      roomDoodleUsable = reconcileRoomDoodle(draft.value.doodle, spec.map, terrains).request !== null
+    }
   }
   const side = specFacts(spec).side
   const pixel = job.steps.find((s) => s.id === '02-pixel')
@@ -683,6 +785,8 @@ export function getMake(store: MakeViewStore, char: string, now: string): Omit<M
     command: Job.makeCommand(char),
     job,
     fileProblem,
+    ...(spec.kind === 'map' && spec.roomDoodle ? { roomDoodle: { ...spec.roomDoodle, usable: roomDoodleUsable } } : {}),
+    ...(roomDoodleEditable ? { roomDoodleEditable } : {}),
     ...designTries(store, char, job),
     workingStage: workingStage(store, char, job, now),
     diagnoses: stepDiagnoses(store, char, job),

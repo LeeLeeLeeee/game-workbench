@@ -160,6 +160,52 @@ def verified_sketch(d, manifest, spec):
     return path
 
 
+def verified_room_doodle(d, manifest):
+    """Verify the frozen JSON and PNG without loading the image pipeline."""
+    if not isinstance(manifest, dict):
+        raise Stop("requests/manifest.json 형식을 확인하세요.")
+    if "roomDoodle" not in manifest:
+        return None
+    attachment = manifest["roomDoodle"]
+    message = "낙서 첨부를 읽을 수 없거나 파일 내용이 바뀌었습니다. requests/manifest.json이 가리키는 두 파일을 확인하세요."
+    if not isinstance(attachment, dict):
+        raise Stop(message)
+    revision, digest = attachment.get("revision"), attachment.get("sha256")
+    if type(revision) is not int or not 0 < revision <= 2**53 - 1 or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise Stop(message)
+    base = Path(d).resolve()
+    folder = f"requests/room-doodle/rev-{revision}-{digest}"
+    paths = [(f"{folder}/doodle.json", "path", digest), (f"{folder}/layout-ref.png", "layoutPath", attachment.get("layoutSha256"))]
+    try:
+        for rel, key, expected in paths:
+            path = base / rel
+            if attachment.get(key) != rel or path.is_symlink() or not path.resolve().is_relative_to(base) or not path.is_file():
+                raise Stop(message)
+            if sha256(path) != expected:
+                raise Stop(message)
+        doodle = read_json(base / paths[0][0])
+        if not isinstance(doodle, dict) or doodle.get("version") != 1 or doodle.get("revision") != revision:
+            raise Stop(message)
+    except (OSError, ValueError, RuntimeError) as error:
+        raise Stop(message) from error
+    return base / paths[1][0]
+
+
+def spec_matches(d, spec, manifest):
+    if sha256(d / "spec.json") == manifest["specSha256"]:
+        return True
+    if not (spec.get("kind") == "map" and manifest.get("roomDoodleEditable") is True and (d / "status.json").exists()):
+        return False
+    saved = d / "requests" / "map-spec.json"
+    if not saved.is_file() or sha256(saved) != manifest["specSha256"]:
+        return False
+    from_request = read_json(saved)
+    # Only the app's saved draft pointer can diverge from the original request.
+    from_request.pop("roomDoodle", None)
+    current = {key: value for key, value in spec.items() if key != "roomDoodle"}
+    return json.dumps(from_request, sort_keys=True) == json.dumps(current, sort_keys=True)
+
+
 def write_json_atomic(path, obj):
     """Same bytes as the app's writeJsonAtomic: 2-space indent, trailing newline."""
     path = Path(path)
@@ -184,9 +230,9 @@ def load(d):
     step_ids = [s["id"] for s in manifest["steps"]]
     if any(s in RETIRED_STEPS for s in step_ids):
         raise Stop(RETIRED_MESSAGE)
-    if sha256(d / "spec.json") != manifest["specSha256"]:
-        raise Stop("저장한 뒤 기준이 바뀌었습니다. 앱에서 요청을 다시 저장합니다.")
     spec = read_json(d / "spec.json")
+    if not spec_matches(d, spec, manifest):
+        raise Stop("저장한 뒤 기준이 바뀌었습니다. 앱에서 요청을 다시 저장합니다.")
     kind = spec.get("kind", "character")
     if kind == "prop" and not valid_prop_settings(spec.get("prop")):
         raise Stop("프롭 크기를 읽을 수 없습니다. 앱에서 크기를 다시 정하세요.")
@@ -227,7 +273,8 @@ def load(d):
     if (d / "status.json").exists():
         status = read_json(d / "status.json")
         if status["manifestSha256"] != manifest_sha:
-            if not skeleton_changed(status, decisions, manifest):
+            if not (skeleton_changed(status, decisions, manifest) or
+                    (kind == "map" and room_doodle_changed(status, decisions, manifest, manifest_sha))):
                 raise Stop("진행 기록(status.json)이 지금과 다른 요청으로 만들어졌습니다. 처음부터 다시 할지 사용자에게 묻습니다.")
             status["manifestSha256"] = manifest_sha
         if set(status["steps"]) != set(step_ids):
@@ -248,6 +295,18 @@ def skeleton_changed(status, decisions, manifest):
     return any(x.get("kind") == "redo" and x.get("step") == first and x["id"] not in handled
                and isinstance(x.get("skeletonChange"), dict)
                and x["skeletonChange"].get("specSha256") == manifest["specSha256"] for x in decisions)
+
+
+def room_doodle_changed(status, decisions, manifest, digest):
+    if manifest.get("roomDoodleEditable") is not True:
+        return False
+    design, pixel = status["steps"].get("01-design", {}), status["steps"].get("02-pixel", {})
+    if design.get("state") != "needs_review" or pixel.get("state") != "pending":
+        return False
+    if any(x.get("kind") == "pick" and x.get("step") == "01-design" for x in decisions):
+        return False
+    return any(x.get("kind") == "redo" and x.get("step") == "01-design" and x["id"] not in design["handled"]
+               and x.get("roomDoodleManifestSha256") == digest for x in decisions)
 
 
 def save(d, status, now=None):
@@ -847,12 +906,15 @@ def prepare_loaded(d, now, loaded, live_confirmation=None):
     try:
         if kind == "map":
             require_supported_map(d)
-        if kind == "character":
+        if kind in ("character", "map") and "01-design" in status["steps"]:
             design = status["steps"]["01-design"]
             redo = any(dec.get("step") == "01-design" and dec.get("kind") == "redo"
                        and dec["id"] not in design["handled"] for dec in decisions)
             if design["state"] == "pending" or redo:
-                verified_sketch(d, manifest, spec)
+                if kind == "map":
+                    verified_room_doodle(d, manifest)
+                else:
+                    verified_sketch(d, manifest, spec)
         applied = apply_decisions(d, status, decisions, notes, live_confirmation)
     except (Stop, design_markup.MarkupError) as e:
         return {"next": None, "attempt": None, "reasons": [], "stop": str(e), "handled": []}
@@ -988,6 +1050,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("prepare").add_argument("char_dir", type=Path)
     sub.add_parser("sketch-ref").add_argument("char_dir", type=Path)
+    sub.add_parser("room-doodle-ref").add_argument("char_dir", type=Path)
     m = sub.add_parser("markup-ref")
     m.add_argument("char_dir", type=Path)
     m.add_argument("--paths", action="store_true")
@@ -1032,6 +1095,16 @@ def main(argv=None):
                 print(markup["mask"])
             else:
                 print(json.dumps(markup, ensure_ascii=False, indent=2))
+        return 0
+    if a.cmd == "room-doodle-ref":
+        try:
+            manifest = read_json(a.char_dir / "requests" / "manifest.json")
+            path = verified_room_doodle(a.char_dir, manifest)
+        except (Stop, OSError, ValueError) as error:
+            print(str(error), file=sys.stderr)
+            return 1
+        if path is not None:
+            print(path)
         return 0
     if a.cmd == "sketch-ref":
         try:

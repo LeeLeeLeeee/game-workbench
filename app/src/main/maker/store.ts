@@ -62,7 +62,7 @@ function subfolders(dir: string, entries: (dir: string) => Dirent[]): string[] {
     .sort()
 }
 
-function writePngAtomic(file: string, png: Buffer): void {
+function writeBytesAtomic(file: string, png: Buffer): void {
   const tmp = `${file}.${randomBytes(12).toString('hex')}.tmp`
   try {
     writeFileSync(tmp, png, { flag: 'wx' })
@@ -89,7 +89,30 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
     return realInside(file, base) ? file : null
   }
 
+  const roomFile = (char: string, file: string, mustBeFile = false): string => {
+    const base = dir(char)
+    if (!realInside(base, gamePath)) throw new Error('낙서 파일은 게임 폴더 안에 있어야 합니다.')
+    return resolveInside(base, file, { mustBeFile, label: '낙서 파일' })
+  }
+
   const store: MakeStore = {
+    readRoomDoodleFile: (char, file) => readFileSync(roomFile(char, file, true)),
+    writeRoomDoodleFile(char, file, bytes) {
+      const path = roomFile(char, file)
+      mkdirSync(dirname(path), { recursive: true })
+      writeBytesAtomic(path, bytes)
+    },
+    nextRoomDoodleRevision(char) {
+      const folder = roomFile(char, '.room-doodle')
+      if (!existsSync(folder)) return 1
+      let revision = 0
+      for (const file of readdirSync(folder)) {
+        const match = /^rev-(\d+)\.json$/.exec(file)
+        if (match && Number.isSafeInteger(Number(match[1]))) revision = Math.max(revision, Number(match[1]))
+      }
+      if (revision === Number.MAX_SAFE_INTEGER) throw new Error('낙서 판 번호를 더 늘릴 수 없습니다.')
+      return revision + 1
+    },
     listChars: () => subfolders(root, entries),
     readRegisteredMapMaterial(name, file) {
       const source = join(registeredDirectory(gamePath, name), file)
@@ -105,7 +128,7 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
       const folder = resolveInside(base, '.sketch', { label: '내 그림 폴더' })
       mkdirSync(folder, { recursive: true })
       const file = resolveInside(base, sketchPath(sha256), { label: '내 그림 파일' })
-      writePngAtomic(file, png)
+      writeBytesAtomic(file, png)
     },
     readSketch(char, draftHash) {
       if (draftHash !== undefined && !isSketchHash(draftHash)) return null
@@ -158,7 +181,7 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
       let attached = false
       try {
         if (sketch !== null) {
-          writePngAtomic(file, sketch)
+          writeBytesAtomic(file, sketch)
           attached = true
         }
         writeJsonAtomic(manifestFile, manifest)

@@ -5,13 +5,16 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
-import { createAsset, getMake, listMapAssets, requestFix, requestRedo, saveCriteria, saveGameMake, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
+import { createAsset, getMake, listMapAssets, pickCandidate, redoRoomDoodle, requestFix, requestRedo, saveCriteria, saveGameMake, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
+import { readRoomDoodle, saveRoomDoodle } from '../../src/main/maker/roomDoodle'
 import { makeEntries, makeTarget } from '../../src/main/maker/agentTarget'
 import { registeredDirectory, registerMake } from '../../src/main/assets/transfer'
 import { checkLabel, gateName, reviewEditKey, userMessage } from '../../src/renderer/assets/maker/helpers'
 import { emptyDecisions, parseDecisions, parseSpec, type MapSpecFile, type StatusFile, type StepRecord } from '../../src/shared/maker/files'
 import { appendDecision, confirmGate, mergeJob, STALL_MS } from '../../src/shared/maker/job'
 import { isMapFix, isMapSettings, mapCanvas, mapCellAt, mapCellPosition, mapFixProblem, mapLine, mapSizeProblem, mapTerrainName, readMapOutput, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
+import { roomDoodleTerrains, type RoomDoodleDraft } from '../../src/shared/maker/roomDoodle'
+import { compareRoomDoodle } from '../../src/shared/maker/roomDoodleComparison'
 import { buildManifest, buildRequests, mapDesignPrompt } from '../../src/shared/maker/requests'
 import { newSpec, replaceMap, setCriteria } from '../../src/shared/maker/spec'
 import { currentStage, failureRedoStep, makerStages, requestStepLabel, stageLabel, stageTask } from '../../src/shared/maker/stages'
@@ -211,6 +214,99 @@ describe('map resources and saved decisions', () => {
   const dir = (name = CHAR) => join(game, 'art/make', name)
   beforeEach(() => { game = mkdtempSync(join(tmpdir(), 'wb-maps-')); store = createMakeStore(game) })
   afterEach(() => rmSync(game, { recursive: true, force: true }))
+
+  const hash = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
+  const draft: RoomDoodleDraft = {
+    size: SETTINGS.size, view: 'side', tileSize: 16, tilesets: [],
+    terrains: roomDoodleTerrains([], [], spec().criteria.palette.colors),
+    cells: [{ x: 0, y: 0, key: 'color:#205020' }, { x: 1, y: 0, key: 'structure:wall' }],
+    meanings: { 'structure:wall': '성벽 안쪽' }
+  }
+
+  it('freezes the sent drawing until an eligible redo, then locks the snapshot after the pick', () => {
+    store.writeSpec(CHAR, spec())
+    const save = (drawing: RoomDoodleDraft) => saveRoomDoodle(store, CHAR, drawing, () => listMapAssets(store))
+    expect(save(draft)).toMatchObject({ ok: true, value: { revision: 1 } })
+    expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
+    const first = store.readManifest(CHAR)!.roomDoodle!
+    const firstLayout = readFileSync(join(dir(), first.layoutPath))
+    const png = PNG.sync.read(firstLayout)
+    expect([png.width, png.height]).toEqual([680, 1020])
+    expect([...png.data.subarray(0, 4)]).toEqual([32, 80, 32, 255])
+    expect([...png.data.subarray(85 * 4, 86 * 4)]).not.toEqual([32, 80, 32, 255])
+    expect(hash(firstLayout)).toBe(first.layoutSha256)
+    expect(readFileSync(join(dir(), 'requests/01-design.md'), 'utf8')).toContain('성벽 안쪽')
+    expect(readFileSync(join(dir(), 'requests/05-map.md'), 'utf8')).toContain('프롭의 발판 전체가')
+
+    const status = reviewed()
+    status.manifestSha256 = hash(readFileSync(join(dir(), 'requests/manifest.json')))
+    status.steps['01-design'] = { ...status.steps['01-design'], state: 'needs_review', candidates: ['01-design/design-v1.png'] }
+    status.steps['02-pixel'].state = 'pending'
+    status.steps['05-map'].state = 'pending'
+    const writeStatus = () => writeFileSync(join(dir(), 'status.json'), JSON.stringify(status))
+    writeStatus()
+    expect(save({ ...draft, cells: [{ x: 0, y: 1, key: 'structure:entrance' }], meanings: {} })).toMatchObject({ ok: true, value: { revision: 2 } })
+    expect(readRoomDoodle(store, CHAR, 'request')).toMatchObject({ ok: true, value: { ref: { revision: 1 } } })
+    expect(redoRoomDoodle(store, CHAR, '01-design', '문을 아래로', NOW)).toEqual({ ok: true })
+    const manifestBytes = readFileSync(join(dir(), 'requests/manifest.json'))
+    const decision = store.readDecisions(CHAR).decisions.at(-1)!
+    expect(decision).toMatchObject({ kind: 'redo', roomDoodleManifestSha256: hash(manifestBytes) })
+    expect(readRoomDoodle(store, CHAR, 'request')).toMatchObject({ ok: true, value: { ref: { revision: 2 } } })
+    expect(readFileSync(join(dir(), first.layoutPath))).toEqual(firstLayout)
+    expect(save(draft).ok).toBe(false)
+    status.manifestSha256 = hash(manifestBytes)
+    status.steps['01-design'].handled = [decision.id]
+    writeStatus()
+    expect(pickCandidate(store, CHAR, '01-design', '01-design/design-v1.png', NOW)).toEqual({ ok: true })
+    expect(save(draft).ok).toBe(false)
+    expect(store.readManifest(CHAR)?.roomDoodle?.revision).toBe(2)
+  })
+
+  it('keeps the exact sent revision for comparison while excluding unavailable terrain from the AI reference', () => {
+    const s = spec()
+    store.writeSpec(CHAR, s)
+    const missing = { x: 2, y: 0, key: 'color:#805030' }
+    const saved = saveRoomDoodle(store, CHAR, {
+      ...draft,
+      cells: [...draft.cells, missing],
+      meanings: { ...draft.meanings, [missing.key]: '빠진 흙길' }
+    }, () => listMapAssets(store))
+    if (!saved.ok || !saved.value) throw new Error('room doodle fixture')
+    const raw = readFileSync(join(dir(), '.room-doodle/rev-1.json'))
+    store.writeSpec(CHAR, { ...s, roomDoodle: saved.value,
+      criteria: { ...s.criteria, palette: { file: null, colors: ['#205020', '#333333'] } }
+    })
+
+    expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
+    const attachment = store.readManifest(CHAR)!.roomDoodle!
+    expect(attachment.sha256).toBe(saved.value.sha256)
+    expect(readFileSync(join(dir(), attachment.path))).toEqual(raw)
+    const requested = readRoomDoodle(store, CHAR, 'request')
+    if (!requested.ok || !requested.value) throw new Error('missing room doodle request')
+    expect(compareRoomDoodle(requested.value.doodle, {
+      size: SETTINGS.size,
+      terrain: [],
+      terrains: [{ id: 'color:#205020' }]
+    })).toMatchObject({ missing: 1, missingCells: [missing] })
+
+    const png = PNG.sync.read(readFileSync(join(dir(), attachment.layoutPath)))
+    const scale = png.width / SETTINGS.size[0]
+    const pixel = (x: number) => png.data.subarray(x * scale * 4, x * scale * 4 + 4)
+    expect(pixel(2)).toEqual(pixel(3))
+    expect(pixel(0)).not.toEqual(pixel(3))
+    const prompt = readFileSync(join(dir(), 'requests/01-design.md'), 'utf8')
+    expect(prompt).toContain('성벽 안쪽')
+    expect(prompt).not.toMatch(/#805030|빠진 흙길/)
+  })
+
+  it('keeps a draft when the map switches to quarter view and omits the attachment', () => {
+    // The editor can change the game's camera until the asset is created and its settings are fixed.
+    store.writeSpec(CHAR, spec({ ...SETTINGS, view: 'quarter' }))
+    expect(saveRoomDoodle(store, CHAR, draft, () => listMapAssets(store)).ok).toBe(true)
+    expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
+    expect(readRoomDoodle(store, CHAR, 'draft')).toMatchObject({ ok: true, value: { doodle: { cells: draft.cells } } })
+    expect(readRoomDoodle(store, CHAR, 'request')).toEqual({ ok: true, value: null })
+  })
 
   it('keeps terrain cells written to a map decision after the app read the file', () => {
     store.writeSpec(CHAR, spec())

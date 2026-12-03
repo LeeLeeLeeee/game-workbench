@@ -1,3 +1,4 @@
+import type { RoomDoodleAttachment, RoomDoodleLegend } from './roomDoodle'
 // Request set = one markdown per step, written to requests/ when the user presses 요청 저장 (architecture §4).
 // 01 carries the English image_gen prompt: the main sprite alone in the skeleton's saved pose,
 // the base picture. Size and detail are fixed later (02 and Aseprite in 04), never by asking image_gen again. 02–05 are
@@ -698,7 +699,17 @@ function wallRequests(spec: WallSpec, steps: readonly StepDef[]): RequestSet {
   })) }
 }
 
-export function mapDesignPrompt(spec: MapSpec, camera: CameraView, assets?: MapAssets): string {
+function roomDoodlePrompt(legend: RoomDoodleLegend): string[] {
+  const names = (entries: RoomDoodleLegend['paints']) => entries.map(({ color, name, meaning }) =>
+    `${color} = ${name}${meaning ? ` (${meaning})` : ''}`).join('; ')
+  return [
+    'LAYOUT REFERENCE: Image 1, layout-ref.png, shows the user’s plan. The entire image, edge to edge, is the map boundary. Keep the aspect ratio, camera, terrain regions and the positions of the annotated features.',
+    ...(legend.paints.length ? [`LAYOUT TERRAIN COLOURS: ${names(legend.paints)}.`] : []),
+    `LAYOUT ANNOTATIONS: ${names(legend.structures)}; ${legend.blank} = unspecified, continue the surrounding terrain or follow the description. These colours only mark positions in the reference. Paint the result in the output PALETTE; do not reproduce the annotation colours, labels or grid lines.`
+  ]
+}
+
+export function mapDesignPrompt(spec: MapSpec, camera: CameraView, assets?: MapAssets, legend?: RoomDoodleLegend): string {
   const s = spec.map
   const style = artStylePrompt(spec.criteria.artStyle)
   const tilesets = s.tilesets.map((name) => {
@@ -714,6 +725,7 @@ export function mapDesignPrompt(spec: MapSpec, camera: CameraView, assets?: MapA
   return [
     `Create ONE overview concept of a complete map on a ${s.size[0]}x${s.size[1]} tile grid. Each logical cell is one terrain area, not one sprite pixel. Show readable paths, clear terrain regions and the requested props at their intended locations. No labels, text, grid lines, UI or border.`,
     `VIEW: ${s.view ?? camera}; ${s.view === 'quarter' ? 'exact 2:1 isometric diamond grid, fully opaque diamond field with transparent exterior' : 'the complete rectangular tile field filling an entirely opaque canvas'}. Preserve grid geometry and the complete map bounds. One tile is ${s.tileSize}px wide in the eventual draft.`,
+    ...(legend ? roomDoodlePrompt(legend) : []),
     subjectLine(spec), ...(style === null ? [] : [style]), ...styleRefLine(spec),
     `TERRAINS: ${tilesets.join('; ') || 'Choose clear terrain regions matching the description; no finished tilesets are selected.'}`,
     ...(!terrains.size ? [] : [`TERRAIN COLOURS: ${[...terrains.values()].map((t) => `${t.name}: ${t.color}`).join('; ')}. Use these representative colours for their terrain regions. The attached terrain strip shows one pure tile per terrain in this order.`]),
@@ -724,11 +736,18 @@ export function mapDesignPrompt(spec: MapSpec, camera: CameraView, assets?: MapA
   ].join('\n')
 }
 
-function mapRequests(spec: MapSpec, steps: readonly StepDef[], camera: CameraView, assets?: MapAssets): RequestSet {
+function mapRequests(spec: MapSpec, steps: readonly StepDef[], camera: CameraView, assets?: MapAssets, roomDoodle?: { attachment: RoomDoodleAttachment; legend: RoomDoodleLegend }): RequestSet {
+  const layout = roomDoodle ? [
+    '에셋 폴더를 넣어 `python3 tools/make/status.py room-doodle-ref "<에셋 폴더>"`를 실행합니다. 이 명령이 검사해 돌려준 layout-ref.png를 첫 장으로, terrain-ref.png(있을 때)를 그 다음으로, style-ref.png(있을 때)를 마지막으로 붙입니다.'
+  ] : []
+  const placement = roomDoodle ? [
+    `보낸 방 배치 낙서는 에셋 폴더의 \`${roomDoodle.attachment.path}\`입니다. 에셋 폴더를 넣어 \`python3 tools/make/status.py room-doodle-ref "<에셋 폴더>"\`를 실행해 보내 둔 두 파일을 검사한 뒤 JSON의 cells를 읽습니다. 프롭의 발판 전체가 structure:wall, structure:hole, structure:entrance 칸을 피하도록 배치합니다. 이 표시는 프롭 자리 참고이며 실제 벽, 문, 통행은 배치 초안과 방 편집에서 정합니다.`
+  ] : []
   const tasks: Partial<Record<StepId, string[]>> = {
-    '01-design': ['게임 시점과 타일 격자에 맞춘 맵 전체 컨셉 후보 2장을 만듭니다. 고른 타일셋이 있으면 terrain-ref.png의 순수 재질 타일 띠를 붙이고, 재질과 프롭은 아래 설명으로 사용합니다. 뼈대는 없습니다. 내장 image_gen에 프롬프트 전체를 보내고 PNG와 같은 이름의 .prompt.txt·.json을 RUNBOOK 형식으로 남깁니다. candidates에 적고 needs_review로 멈춥니다.', ...styleRefTask(spec), '', '## 프롬프트', '', '```text', mapDesignPrompt(spec, camera, assets), '```'],
+    '01-design': ['게임 시점과 타일 격자에 맞춘 맵 전체 컨셉 후보 2장을 만듭니다. 고른 타일셋이 있으면 terrain-ref.png의 순수 재질 타일 띠를 붙이고, 재질과 프롭은 아래 설명으로 사용합니다. 뼈대는 없습니다. 내장 image_gen에 프롬프트 전체를 보내고 PNG와 같은 이름의 .prompt.txt·.json을 RUNBOOK 형식으로 남깁니다. candidates에 적고 needs_review로 멈춥니다.', ...styleRefTask(spec), ...layout, '', '## 프롬프트', '', '```text', mapDesignPrompt(spec, camera, assets, roomDoodle?.legend), '```'],
     '02-pixel': [`명령: \`python3 tools/make/pixel.py <에셋 폴더>\`. 선택한 컨셉을 ${spec.map.size.join('×')} 색상표로 줄입니다. 타일 한 칸이 픽셀 하나이며 팔레트에 맞춥니다. 쿼터뷰는 투명 여백·단색 배경을 제외한 마름모 테두리로 격자를 찾습니다. 자동 판독이 안 되면 컨셉 픽셀 기준 마름모 경계 상자를 \`--box X Y W H\`로 지정합니다. 스프라이트가 아니므로 03-clean·04-touch와 외곽선·부스러기 정리를 건너뜁니다. 색상표에서 가까운 재질을 골라 지형 칸을 함께 저장합니다. 타일셋이 없으면 팔레트 색을 지형으로 씁니다. needs_review로 멈추고 앱에서 사용자가 지형 칸을 확인하고 확정할 때까지 기다립니다.`],
     '05-map': ['명령: `python3 tools/make/map.py <에셋 폴더>`. 02에서 확정한 지형 칸을 바탕으로 쓰고 배치에서 고친 칸을 그 위에 적용합니다.',
+      ...placement,
       ...((spec.map.wallSets?.length ?? 0) ? [`고른 벽 세트는 ${spec.map.wallSets?.join(', ')}입니다. 벽을 배치할 때 이 목록의 벽 세트를 사용합니다.`] : []),
       '첫 실행은 컨셉을 직접 보고 `--prop NAME X Y`를 필요한 수만큼 반복하거나 `--no-props`로 프롭이 없음을 명시합니다. 기존 배치에서 인자가 없으면 칠한 칸과 옮긴 프롭을 보존합니다. `--prop`은 프롭 목록 전체를 지정한 목록으로 교체하며 칸은 보존하고, `--no-props`는 모두 지웁니다. `--terrain X Y TERRAIN`을 반복해 지형 ID 또는 정확한 이름으로 칸을 바꿉니다. 각 실행은 추가·제거·유지한 프롭과 바꾼 칸 수를 알립니다. 이유만 있는 다시 요청도 이 명령으로 프롭이나 칸을 고칩니다. Python이 그림의 의미를 자동 인식하지 않습니다.',
       '모든 위치는 0부터 시작하는 타일 좌표입니다. 프롭 (X,Y)는 발판의 첫 칸이며 w×h 발판은 (X,Y)부터 (X+w-1,Y+h-1)까지 정확히 w×h칸을 덮습니다. 프롭의 기준점을 이 발판 투영 영역의 아래 중앙에 맞춥니다. 같은 규칙을 옆·탑다운·쿼터뷰에 씁니다.',
@@ -753,7 +772,8 @@ export const REQUEST_BUILDERS: { [K in ReadyAssetKind]: (spec: SpecByKind[K], sk
 }
 
 /** `steps`: the spec's own (requestSteps: a character without parts stops after 04) unless given. */
-export function buildRequests(spec: SpecFile, skeleton: SideSkeleton | null, steps?: readonly StepDef[], camera: CameraView = 'side', assets?: MapAssets, quarter?: QuarterCharacterGeometry): RequestSet {
+export function buildRequests(spec: SpecFile, skeleton: SideSkeleton | null, steps?: readonly StepDef[], camera: CameraView = 'side', assets?: MapAssets, quarter?: QuarterCharacterGeometry, roomDoodle?: { attachment: RoomDoodleAttachment; legend: RoomDoodleLegend }): RequestSet {
+  if (spec.kind === 'map' && roomDoodle) return mapRequests(spec, steps ?? requestSteps(spec), camera, assets, roomDoodle)
   const kind = kindOf(spec)
   // The discriminator selects the builder for this spec, including legacy characters.
   const build = REQUEST_BUILDERS[kind] as (spec: SpecFile, skeleton: SideSkeleton | null, steps: readonly StepDef[], camera: CameraView, assets?: MapAssets, quarter?: QuarterCharacterGeometry) => RequestSet

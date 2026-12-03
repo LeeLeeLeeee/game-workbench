@@ -8,6 +8,7 @@ import { artStylePrompt, ART_STYLES, type ArtStyleId } from '../../../shared/mak
 import { CHARACTER_VIEWS, type CharacterCameraView, type CriteriaPatch, type Outline, type SpecOptions } from '../../../shared/maker/files'
 import { ASSET_KINDS, DEFAULT_TILE_SIZE, KIND_POLICY, kindOf, usesGameTileSize, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
 import { MAP_ASSET_FIELDS, isMapSettings, mapAssetChoices, mapSizeProblem, type MapAssets } from '../../../shared/maker/map'
+import { reconcileRoomDoodle, roomDoodleTerrains, ROOM_DOODLE_QUARTER, type RoomDoodleDraft } from '../../../shared/maker/roomDoodle'
 import { isPropSettings } from '../../../shared/maker/prop'
 import { projectSide } from '../../../shared/maker/projection'
 import { groundJoints, validateSkeleton, type CheckProblem, type Skeleton } from '../../../shared/maker/skeleton3d'
@@ -26,6 +27,7 @@ import { useAutoContinue } from '../../ui/useAutoContinue'
 import { screenOf } from '../maker/kindScreens'
 import { useMakerActions } from '../maker/MakerActions'
 import { RequestPreview } from '../maker/RequestPreview'
+import { RoomDoodleCanvas, useSavedRoomDoodle } from '../maker/RoomDoodleCanvas'
 import { SketchCanvas } from '../maker/SketchCanvas'
 import { partLabel } from '../maker/helpers'
 import { DetailSettings } from './DetailSettings'
@@ -189,6 +191,8 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel =
   const [charView, setCharView] = useState<CharacterCameraView | null>(null)
   const [styleRef, setStyleRef] = useState<string | null>(null)
   const [sketchChange, setSketchChange] = useState<string | null>()
+  const [doodleChange, setDoodleChange] = useState<RoomDoodleDraft>()
+  const [doodleClipped, setDoodleClipped] = useState(0)
   const [styleRefs, setStyleRefs] = useState<StyleRefOption[]>([])
   const [editing, setEditing] = useState<'style' | 'palette' | 'outline' | null>(null)
   const [presets, setPresets] = useState<PresetView[]>([])
@@ -220,6 +224,24 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel =
   const [tileValid, setTileValid] = useState(true)
   /** 뼈대 편집: counts up to open 자세히 정하기 at the skeleton editor, with the bone to pick there (뼈대에 고칠 것). */
   const [detailOpen, setDetailOpen] = useState<{ n: number; bone: string | null }>({ n: 0, bone: null })
+
+  const savedDoodle = useSavedRoomDoodle(gameId, made?.char, made?.roomDoodle?.sha256)
+  const { map } = settings
+  const doodleTerrains = useMemo(() => roomDoodleTerrains(map.tilesets, mapAssets.tilesets, style.palette.colors),
+    [map.tilesets, mapAssets.tilesets, style.palette.colors])
+  const currentDoodle = doodleChange ?? savedDoodle.draft
+  const mapValid = isMapSettings(map)
+  const doodle = useMemo(() => {
+    if (kind !== 'map' || !mapValid || map.view === 'quarter') return null
+    const initial: RoomDoodleDraft = { size: map.size, view: map.view, tileSize: map.tileSize, tilesets: map.tilesets,
+      terrains: doodleTerrains, cells: [], meanings: {} }
+    return reconcileRoomDoodle(currentDoodle ?? initial, map, doodleTerrains)
+  }, [kind, mapValid, map, doodleTerrains, currentDoodle])
+  useEffect(() => {
+    if (!doodle?.clipped) return
+    setDoodleClipped((count) => count + doodle.clipped)
+    setDoodleChange(doodle.draft)
+  }, [doodle])
 
   // The starting 그림체와 색 (the latest asset's, else the game palette), the game's view and tile size, and the lists.
   useEffect(() => {
@@ -488,6 +510,15 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel =
       if (!sketched.ok) return { problems: problemsOf(sketched), view }
       setSketchChange(undefined)
       view = (await window.wb.makerGet(gameId, entry.char)) ?? view
+    }
+    if (kind === 'map' && !batch) {
+      if (savedDoodle.loading) return { problems: ['저장한 낙서를 읽는 중입니다.'], view }
+      if (doodleChange !== undefined) {
+        const result = await window.wb.makerSaveRoomDoodle(gameId, entry.char, doodle?.draft ?? doodleChange)
+        if (!result.ok) return { problems: result.problems.map(({ message }) => message), view }
+        view = (await window.wb.makerGet(gameId, entry.char)) ?? view
+        setDoodleChange(undefined)
+      }
     }
     return { problems: [], view }
   }
@@ -862,6 +893,17 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, backLabel =
           reshaped={reshaped} mapDescription={kind === 'map' && !batch ? descriptionField : null} onEditSkeleton={batch ? null : () => void editSkeleton()}
           editReason={made !== null ? null : busy ? '초안을 저장하는 중입니다.' : nameReason !== null ? `${nameReason} 뼈대 편집이 열립니다.` : draftReason} />
         </fieldset>
+        {kind === 'map' && !batch && (draft === null || made !== null) && <details className="na-field" open={made?.roomDoodle !== undefined}>
+          <summary className="na-label">방 배치 낙서 (선택)</summary>
+          {map.view === 'quarter' && <p className="caption">{ROOM_DOODLE_QUARTER}</p>}
+          {savedDoodle.error && <p role="alert">{savedDoodle.error}</p>}
+          {doodle && !savedDoodle.loading && <RoomDoodleCanvas draft={doodle.draft} terrains={doodleTerrains}
+            clipped={doodleClipped} missing={doodle.missing} disabled={frozen || !assetsLoaded || made?.job.started === true}
+            onChange={setDoodleChange} />}
+          {map.view !== 'quarter' && !mapValid && <p className="caption">맵 크기를 정하면 낙서를 그릴 수 있습니다.</p>}
+          {doodleChange !== undefined && <Button disabled={frozen || !draftable || made?.job.started === true}
+            onClick={() => void prepareDraft()}>낙서 저장</Button>}
+        </details>}
         {setupProblem && <p role="alert" className="na-problems">{setupProblem}</p>}
         {fieldError('setup', '종류별 설정을')}
         {kind === 'character' && <div className="na-field">

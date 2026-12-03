@@ -88,7 +88,15 @@ function memoryStore(): Memory {
   const check = (name: string) => {
     if (m.broken.has(name)) throw new Error(`${name}: 이 앱보다 새 형식입니다. 앱을 새로 받습니다.`)
   }
+  const doodleFiles = new Map<string, Buffer>()
   const store: MakeStore = {
+    readRoomDoodleFile: (char, file) => {
+      const bytes = doodleFiles.get(`${char}/${file}`)
+      if (!bytes) throw new Error('Missing file')
+      return bytes
+    },
+    writeRoomDoodleFile: (char, file, bytes) => { doodleFiles.set(`${char}/${file}`, bytes) },
+    nextRoomDoodleRevision: (char) => [...doodleFiles.keys()].filter((key) => key.startsWith(`${char}/.room-doodle/`)).length + 1,
     listChars: () => [...m.specs.keys()].sort(),
     readSpec: (char) => m.specs.get(char) ?? null,
     writeSpec: (char, spec) => {

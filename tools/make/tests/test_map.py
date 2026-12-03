@@ -74,6 +74,35 @@ def decide(d, kind, edits=None, step="05-map", **extra):
     status.write_json_atomic(d / "decisions.json", decisions)
 
 
+def test_map_redo_accepts_only_the_pinned_manifest_and_draft_pointer_change(map_dir):
+    d = map_dir
+    manifest_path = d / "requests/manifest.json"
+    manifest = read(manifest_path)
+    manifest["roomDoodleEditable"] = True
+    shutil.copy(d / "spec.json", d / "requests/map-spec.json")
+    status.write_json_atomic(manifest_path, manifest)
+    status.prepare(d, now=NOW)
+    st = status.read_status(d)
+    st["steps"]["01-design"].update(state="needs_review", candidates=["01-design/design-v1.png"])
+    status.save(d, st, NOW)
+
+    spec = read(d / "spec.json")
+    draft = {"revision": 2, "sha256": "1" * 64}
+    status.write_json_atomic(d / "spec.json", {**spec, "roomDoodle": draft})
+    manifest["roomDoodleDraft"] = draft
+    status.write_json_atomic(manifest_path, manifest)
+    assert "status.json" in status.prepare(d, now=NOW)["stop"]
+    decide(d, "redo", step="01-design", roomDoodleManifestSha256=status.sha256(manifest_path))
+    status.write_json_atomic(d / "spec.json", {**spec, "roomDoodle": draft, "styleRef": "other"})
+    assert "기준이 바뀌었습니다" in status.prepare(d, now=NOW)["stop"]
+    status.write_json_atomic(d / "spec.json", {**spec, "roomDoodle": draft})
+    status.prepare(d, now=NOW)
+    final = status.read_status(d)
+    assert final["manifestSha256"] == status.sha256(manifest_path)
+    assert final["steps"]["01-design"]["handled"] == ["d1"]
+    assert final["steps"]["02-pixel"]["state"] == "pending"
+
+
 def synthetic_set(layout=16, view="side", upper="grass", lower="dirt", size=16):
     s = {**SETTINGS, "view": view, "tileSize": size}
     w, h = tile_size(s)
