@@ -105,6 +105,7 @@ export interface AssetsApi {
   animationMarkupCompare(gameId: string, asset: string, id: string, frame: number, sheetSha256: string): Promise<DesignMarkupComparison>
   animationPublish(gameId: string, asset: string, id: string): Promise<AnimationResult>
   animationOpen(gameId: string, asset: string, id: string): Promise<ActionResult>
+  animationRecheck(gameId: string, asset: string, id: string): Promise<ActionResult>
   /** One request's folder to the trash (2026-11-18); refused while an agent works on it or waits to. */
   animationDelete(gameId: string, asset: string, id: string): Promise<ActionResult>
   /** 정리 (2026-11-24): folders the agents' work left that nothing reads again. */

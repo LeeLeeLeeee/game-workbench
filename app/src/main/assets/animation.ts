@@ -295,7 +295,9 @@ function poseConflict(status: unknown, spec: AnimationSpec): AnimationView['pose
 }
 
 function scopeFailure(status: unknown, spec: AnimationSpec): AnimationView['scopeFailure'] {
-  if (!spec.targetFrames || !isRecord(status) || status.state !== 'failed' || status.cause !== 'scope') return
+  if (!spec.targetFrames || !isRecord(status)) return
+  if (!(status.state === 'failed' && status.cause === 'scope') &&
+      !(status.state === 'review' && status.cause === 'recheck-scope')) return
   const { affectedFrames, suggestedTargetFrames } = status
   if (!validTargetFrames(affectedFrames, spec.frameCount) || !validTargetFrames(suggestedTargetFrames, spec.frameCount)) return
   const target = new Set(spec.targetFrames)
@@ -582,7 +584,13 @@ function planStyle(dir: string): string | null {
   }
 }
 
-function reviewedSource(game: string, dir: string, s: AnimationSpec) {
+function hasUnreviewedSave(game: string, dir: string): boolean {
+  const result = animationStatus(join(dir, 'result.json'))
+  const draft = assetFile(game, join(dir, 'draft.aseprite'))
+  return !!draft && isRecord(result) && digest(result.asepriteSha256) && hash(readFileSync(draft)) !== result.asepriteSha256
+}
+
+function reviewedSource(game: string, dir: string, s: AnimationSpec, allowEdited = false) {
   verifyAttachmentApproval(dir, s)
   const result = json(join(dir, 'result.json'))
   const pngFile = assetFile(game, join(dir, 'sheet.png'))
@@ -591,16 +599,16 @@ function reviewedSource(game: string, dir: string, s: AnimationSpec) {
   const sha256 = bytes && hash(bytes)
   const draftSha256 = aseFile && hash(readFileSync(aseFile))
   if (!bytes || !sha256 || !draftSha256 || !isRecord(result) || result.version !== 1 || result.requestSha256 !== hash(readFileSync(join(dir, 'request.json'))) ||
-      result.pngSha256 !== sha256 || result.asepriteSha256 !== draftSha256 ||
+      result.pngSha256 !== sha256 || !digest(result.asepriteSha256) || (!allowEdited && result.asepriteSha256 !== draftSha256) ||
       typeof result.review !== 'string' || !result.review.trim() || !Array.isArray(result.durations) ||
       result.durations.length !== s.frameCount || !result.durations.every((ms: unknown) => validNumber(ms, 20, 60000))) throw new Error('결과가 바뀌었거나 검토 기록이 없습니다. review 명령으로 다시 내보내고 검사해 주세요.')
   const png = PNG.sync.read(bytes)
   if (png.width !== s.frameWidth * s.frameCount || png.height !== s.frameHeight) throw new Error('결과 캔버스·프레임 수가 요청과 다릅니다.')
-  return { bytes, png, sha256, draftSha256, result, durations: result.durations as number[], review: result.review }
+  return { bytes, png, sha256, draftSha256, edited: result.asepriteSha256 !== draftSha256, result, durations: result.durations as number[], review: result.review }
 }
 
 function output(game: string, dir: string, s: AnimationSpec) {
-  const { bytes, png, sha256, result, durations, review } = reviewedSource(game, dir, s)
+  const { bytes, png, sha256, result, durations, review, edited } = reviewedSource(game, dir, s, true)
   const extraChecks: string[] = []
   if (s.attachments?.userPoses) {
     const entry = s.attachments.userPoses
@@ -643,7 +651,7 @@ function output(game: string, dir: string, s: AnimationSpec) {
     unique.add(hash(frame.data))
   }
   if (unique.size < 2) throw new Error('모든 프레임이 같습니다. 실제 동작을 만들어 주세요.')
-  return { sheet: { image: `data:image/png;base64,${bytes.toString('base64')}`, sheetWidth: png.width, sheetHeight: png.height,
+  return { edited, sheet: { image: `data:image/png;base64,${bytes.toString('base64')}`, sheetWidth: png.width, sheetHeight: png.height,
     frameWidth: s.frameWidth, frameHeight: s.frameHeight, frameCount: s.frameCount },
   hand: s.hand ? reviewedHand(dir, result.handSha256, s.frameCount, s.frameWidth, s.frameHeight) : undefined,
   path: savedPath && pathOnSheet(savedPath, png, s.frameWidth),
@@ -694,6 +702,7 @@ export function animationRunLaunch(game: string, asset: string, id: string, repo
   if (existsSync(join(dir, 'published.json'))) throw new Error('이미 등록한 동작입니다.')
   if (existsSync(join(dir, 'superseded.json'))) throw new Error('새 수정 요청으로 대체했습니다. 최신 요청을 실행하세요.')
   const status = animationStatus(join(dir, 'status.json'))
+  if (hasUnreviewedSave(game, dir)) throw new Error('앱에서 손으로 고친 그림을 다시 검사하세요.')
   if (poseConflict(status, spec)) throw new Error('앱에서 충돌한 고정 컷의 자세를 다시 확인해 주세요.')
   if (scopeFailure(status, spec)) throw new Error('앱에서 수정 범위를 확인해 다시 요청하세요.')
   return animationLaunch(game, repo, dir)
@@ -729,7 +738,10 @@ function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView
   }
   if (job.state === 'review') {
     try {
-      Object.assign(job, output(game, dir, s))
+      const { edited, ...checked } = output(game, dir, s)
+      Object.assign(job, checked)
+      if (edited) job.state = 'edited'
+      else job.scopeFailure = undefined
       if (s.of) {
         const count = source(s.of)?.motion.sheet.frameCount
         const text = count === undefined ? `기준 동작 ${s.of}을 읽을 수 없습니다.`
@@ -737,7 +749,7 @@ function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView
           : s.durations?.some((ms, i) => ms !== job.durations[i]) ? `기준 동작 ${s.of}에서 가져온 컷별 시간과 다릅니다.` : null
         if (text) job.facts.warnings = [...job.facts.warnings, { frame: 0, text }]
       }
-      job.message = job.facts.verdict === 'draft'
+      job.message = edited ? '손으로 고친 뒤 아직 검사하지 않음' : job.facts.verdict === 'draft'
         ? `초안입니다. 남은 문제 ${job.facts.open.length}개를 보고 다시 요청하거나, 이대로 쓸 만하면 등록하세요.`
         : '재생·프레임 정지로 동작을 확인한 뒤 등록하세요.'
     } catch (error) { job.state = 'failed'; job.message = error instanceof Error ? error.message : String(error) }
@@ -795,7 +807,7 @@ function animationView(game: string, asset: string, repo: string, id: string, ru
   const label = run?.state === 'running' && (job.state === 'requested' || job.state === 'working') ? '작업 중'
     : job.state === 'review' && job.facts.verdict === 'draft' ? '내 차례 · 초안'
     : job.state === 'failed' && job.toolFailure ? '멈춤 · Aseprite 확인'
-    : { requested: '멈춤 · 실행 전', working: '작업 중', review: '내 차례', failed: '멈춤 · 수정 필요', published: '완료' }[job.state]
+    : { requested: '멈춤 · 실행 전', working: '작업 중', review: '내 차례', edited: '손으로 고친 뒤 아직 검사하지 않음', failed: '멈춤 · 수정 필요', published: '완료' }[job.state]
   // 1 + the requests this one was asked again from (spec.parent), so the screen can say how many tries it took.
   let attempt = 1
   for (let parent = s.parent; parent !== null && attempt < 50; attempt++) {
@@ -811,13 +823,13 @@ function animationView(game: string, asset: string, repo: string, id: string, ru
   try {
     if (s.attachments?.userPoses) attachmentView.poseDraft = poseMap(savedAttachment<SavedPoses>(dir, attachmentJson.userPoses, s.attachments.userPoses.sha256))
     if (!job.path && s.attachments?.path) attachmentView.path = savedAttachment<AnimationPathAttachment>(dir, attachmentJson.path, s.attachments.path.sha256)
-    if (s.rig && (job.state === 'review' || job.state === 'failed')) {
+    if (s.rig && (job.state === 'review' || job.state === 'edited' || job.state === 'failed')) {
       const baseline = job.state === 'failed' && s.targetFrames ? preservedDraft(game, dir) : null
       const plan = appliedPosePlan(baseline?.from ?? dir, s.frameCount)
       attachmentView.initialPoses = plan?.poses
       attachmentView.poseDurations = plan?.durations.map((ms) => ms ?? s.durationMs)
     }
-    if (job.state === 'review') {
+    if (job.state === 'review' || job.state === 'edited') {
       const result = animationStatus(join(dir, 'result.json'))
       if (isRecord(result) && isRecord(result.poseOverlay) && isRecord(result.poseOverlay.joints) && isRecord(result.poseOverlay.tips))
         attachmentView.poseOverlay = result.poseOverlay as unknown as AnimationView['poseOverlay']
@@ -826,7 +838,7 @@ function animationView(game: string, asset: string, repo: string, id: string, ru
   return { spec: s, dir: relative(game, dir), ...rest, facts: { ...facts, styleLine: s.style ? null : planStyle(dir) }, attempt, running, label, reference,
     heldWeapon: item && hand ? { item, hand } : undefined,
     ...attachmentView, poseConflict: poseConflict(animationStatus(join(dir, 'status.json')), s),
-    sharedShapes: job.state === 'review' ? sharedShapes(dir, s) : undefined,
+    sharedShapes: job.state === 'review' || job.state === 'edited' ? sharedShapes(dir, s) : undefined,
     canPublish: job.state === 'review' && !job.stale,
     commands: { ...manualCommands(launch), prompt: readFileSync(join(dir, 'request.md'), 'utf8') } }
 }
@@ -1252,6 +1264,7 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
     const oldDir = directory(game, asset, id)
     const spec = ownedSpec(oldDir, asset, id)
     verifyAttachmentApproval(oldDir, spec)
+    if (hasUnreviewedSave(game, oldDir)) throw new Error('앱에서 손으로 고친 그림을 다시 검사하세요.')
     if (options !== undefined && (options === null || typeof options !== 'object')) throw new Error('수정할 프레임 번호를 확인해 주세요.')
     const requestedFrames = Array.isArray(options) ? options : options?.targetFrames
     const attachments = Array.isArray(options) ? undefined : options?.attachments
@@ -1411,7 +1424,10 @@ export function sameMotionRequests(game: string, asset: string, id: string): { i
   const folder = root(game, asset)
   return requestIds(folder).filter((other) => other !== id).flatMap((other) => {
     const dir = join(folder, other)
-    try { return ownedSpec(dir, asset, other).motion.toLowerCase() === motion ? [{ id: other, dir }] : [] } catch { return [] }
+    try {
+      return ownedSpec(dir, asset, other).motion.toLowerCase() === motion && !hasUnreviewedSave(game, dir)
+        ? [{ id: other, dir }] : []
+    } catch { return [] }
   })
 }
 

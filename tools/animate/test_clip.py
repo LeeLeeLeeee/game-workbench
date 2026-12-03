@@ -250,6 +250,17 @@ class ClipTests(unittest.TestCase):
         self.assertEqual(json.loads((self.folder / "result.json").read_text())["revision"],
                          {"redrawn": [3, 6], "retimed": [3, 6]})
         changed = self.folder / "edited.aseprite"
+        clip.aseprite_io.patch_frames(draft, changed, (4, 4), 6, {2: (original[0], after_ms[1])})
+        changed.replace(draft)
+        protected = [draft, self.folder / "sheet.png", self.folder / "result.json"]
+        before_recheck = [clip.digest(path) for path in protected]
+        with patch.object(sys, "argv", ["clip.py", "recheck", str(self.folder)]):
+            with self.assertRaisesRegex(SystemExit, "1"):
+                clip.main("animation")
+        state = json.loads((self.folder / "status.json").read_text())
+        self.assertEqual((state["state"], state["cause"], state["affectedFrames"]), ("review", "recheck-scope", [2]))
+        self.assertEqual([clip.digest(path) for path in protected], before_recheck)
+
         clip.aseprite_io.patch_frames(draft, changed, (4, 4), 6, {2: (original[0], 86)})
         changed.replace(draft)
         with patch.object(sys, "argv", ["clip.py", "review", str(self.folder), "--notes", "review.md", "--verdict", "ready"]):
@@ -330,6 +341,65 @@ class ClipTests(unittest.TestCase):
                 clip.review(self.folder, self.spec, Path("review.md"), "ready", [])
             export.assert_called_once()
         self.assertIn("human-check.json이 없습니다", stderr.getvalue())
+
+    def test_recheck_keeps_edits_and_durations_and_only_reseals_a_valid_sheet(self):
+        draft, result, sheet_file, state = (self.folder / name for name in
+                                           ("draft.aseprite", "result.json", "sheet.png", "status.json"))
+        draft.write_bytes(b"first export")
+        clip.write_json(self.folder / "request.json", {**self.spec, "version": 1, "id": self.folder.name})
+        notes = "두 컷의 디딘 발과 팔의 움직임을 확인했습니다."
+        (self.folder / "review.md").write_text(notes)
+        self.frame(1).save(self.folder / "reference.png")
+        sheet = Image.new("RGBA", (8, 4))
+        sheet.paste(self.frame(1), (0, 0))
+        sheet.paste(self.frame(2), (4, 0))
+        data = {"frames": [{"frame": {"x": i * 4, "y": 0, "w": 4, "h": 4}, "duration": ms}
+                           for i, ms in enumerate([80, 160])]}
+        with patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, data)):
+            clip.review(self.folder, self.spec, Path("review.md"), "ready", [])
+        previous = [file.read_bytes() for file in (result, sheet_file, state)]
+        (self.folder / "review.md").unlink()
+        draft.write_bytes(b"hand edit")
+        with self.assertRaisesRegex(clip_request.UnreviewedSave, "손질"):
+            clip_request.fresh_draft(self.folder, restart=True)
+        self.assertEqual(draft.read_bytes(), b"hand edit")
+        sheet.paste(self.frame(3), (4, 0))
+        with patch.object(sys, "argv", ["clip.py", "recheck", str(self.folder)]), \
+                patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, data)), \
+                patch.object(clip_review, "last_look", side_effect=AssertionError("model evidence must not be read")):
+            data["frames"][1]["duration"] = 120
+            with patch("sys.stdout", new_callable=StringIO) as output, self.assertRaisesRegex(SystemExit, "1"):
+                clip.main("animation")
+            self.assertIn("컷 시간은 앱의 컷별 시간에서 바꾸세요", output.getvalue())
+            self.assertEqual([file.read_bytes() for file in (result, sheet_file, state)], previous)
+            self.assertEqual(draft.read_bytes(), b"hand edit")
+            data["frames"][1]["duration"] = 160
+            def save_during_check(*args):
+                facts = clip.frame_quality(*args)
+                draft.write_bytes(b"new save")
+                return facts
+
+            with patch.object(clip_review, "frame_quality", side_effect=save_during_check):
+                with patch("sys.stdout", new_callable=StringIO) as output, self.assertRaisesRegex(SystemExit, "1"):
+                    clip.main("animation")
+            self.assertIn("검사하는 동안", output.getvalue())
+            self.assertEqual([file.read_bytes() for file in (result, sheet_file, state)], previous)
+            self.assertEqual(draft.read_bytes(), b"new save")
+            with patch.object(clip_review, "status", side_effect=OSError("write interrupted")), \
+                    patch("sys.stderr", new_callable=StringIO), patch("sys.stdout", new_callable=StringIO) as output, \
+                    self.assertRaisesRegex(SystemExit, "1"):
+                clip.main("animation")
+            self.assertIn("검사 결과를 저장하지 못했습니다", output.getvalue())
+            self.assertEqual([file.read_bytes() for file in (result, sheet_file, state)], previous)
+            self.assertEqual(draft.read_bytes(), b"new save")
+            clip.main("animation")
+        checked = json.loads(result.read_bytes())
+        self.assertEqual((checked["review"], checked["verdict"], checked["look"]), (notes, "draft", None))
+        self.assertEqual(checked["durations"], [80, 160])
+        self.assertEqual(checked["asepriteSha256"], clip.digest(draft))
+        self.assertEqual(checked["pngSha256"], clip.digest(sheet_file))
+        self.assertNotEqual(sheet_file.read_bytes(), previous[1])
+        self.assertEqual(draft.read_bytes(), b"new save")
 
     def test_failed_frames_look_records_tool_failure(self):
         (self.folder / "draft.aseprite").write_bytes(b"draft")
@@ -987,6 +1057,11 @@ sprite:saveAs(app.params.file)
         patch_pixel(2, (0, 0), color)
         with self.assertRaisesRegex(ValueError, "고정 컷 2번의 픽셀"):
             review()
+        protected = [draft, self.folder / "sheet.png", self.folder / "result.json"]
+        before_recheck = [clip.digest(path) for path in protected]
+        with self.assertRaisesRegex(ValueError, "고정.*자세 편집"):
+            clip_review.recheck(self.folder, spec)
+        self.assertEqual([clip.digest(path) for path in protected], before_recheck)
 
         spec["attachments"]["markup"] = [markup]
         clip.write_json(self.folder / "request.json", spec)

@@ -63,6 +63,7 @@ const assets: AssetsApi = {
   animationMarkupCompare: invoke('animationMarkupCompare'),
   animationPublish: invoke('animationPublish'),
   animationOpen: invoke('animationOpen'),
+  animationRecheck: invoke('animationRecheck'),
   animationDelete: invoke('animationDelete'),
   cleanupList: invoke('cleanupList'),
   cleanupTrash: invoke('cleanupTrash'),

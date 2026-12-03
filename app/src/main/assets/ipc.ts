@@ -1,3 +1,6 @@
+import { execFile } from 'node:child_process'
+import { toolEnv } from '../agents/executable'
+import { isRecord } from '../workbench'
 import { getSound, importSound, saveSound } from './sounds'
 import { labDelete, labList, labSave } from '../gym/lab'
 import { saveReactions } from './reactions'
@@ -17,7 +20,7 @@ import { getCharacter, listCharacters, registeredThumb, setFps } from './scan'
 import { readAssetEffects, saveAssetEffects } from './assetEffects'
 import { makeMaterial, materialView } from './effectMaterialView'
 import { getEffectMaterial } from './effectMaterial'
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { createMakeStore } from '../maker/store'
 import { makeThumb } from '../maker/usecases'
 import { launchAseprite, openAssetInAseprite } from './aseprite'
@@ -35,6 +38,9 @@ const busy = (agents: AgentOrchestrator, target: AgentTarget): boolean => agents
 /** Assets tab methods: listCharacters, getCharacter, setFps. */
 export function registerAssetsIpc(agents: AgentOrchestrator): void {
   const repo = dirname(app.getAppPath())
+  const rechecks = new Set<string>()
+  const assetKey = (path: string, asset: string): string => JSON.stringify([realpathSync(path), asset])
+  const checkingMessage = '고친 그림을 검사하고 있습니다. 잠시 뒤 다시 시도하세요.'
   function animationNotice(gameId: string, asset: string, view: AnimationView): AnimationView {
     if (view.state !== 'requested' || view.stale || view.superseded || view.running) return view
     const waiting = agents.waiting({ kind: 'animation', gameId, asset, id: view.spec.id })
@@ -71,6 +77,7 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('animationPublish', async (gameId, asset, id): Promise<AnimationResult> => {
     const game = getGame(gameId).path
     const target = { kind: 'animation' as const, gameId, asset, id }
+    if (rechecks.has(assetKey(game, asset))) return { ok: false, message: checkingMessage }
     const result = publishAnimation(game, asset, id, repo, agents.runOf(target), agents.waiting(target))
     if (!result.ok) return result
     // The registered request is the final one: the asset's other requests for the motion can never be registered, so
@@ -91,13 +98,47 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
       return { ok: true }
     } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) } }
   })
+  handle('animationRecheck', async (gameId, asset, id): Promise<ActionResult> => {
+    const target = { kind: 'animation' as const, gameId, asset, id }
+    const agentMessage = '에이전트가 작업 중이거나 기다리고 있습니다. 끝나거나 멈춘 뒤 다시 검사하세요.'
+    const generic = '고친 그림을 검사하지 못했습니다. 저장한 뒤 다시 시도하세요.'
+    let reserved: string | undefined
+    try {
+      const game = getGame(gameId).path
+      const key = assetKey(game, asset)
+      if (rechecks.has(key)) return { ok: false, message: checkingMessage }
+      if (busy(agents, target)) return { ok: false, message: agentMessage }
+      const view = getAnimation(game, asset, id, repo, agents.runOf(target))
+      if (view.state !== 'edited' || view.stale) return { ok: false, message: '손으로 고친 그림을 저장한 뒤 다시 검사하세요.' }
+      const folder = dirname(animationWorkFile(game, asset, id))
+      rechecks.add(key)
+      reserved = key
+      const env = await toolEnv()
+      if (busy(agents, target)) return { ok: false, message: agentMessage }
+      return await new Promise<ActionResult>((resolve) => {
+        execFile('python3', [join(repo, 'tools/animate/clip.py'), 'recheck', folder], { cwd: repo, env, timeout: 120_000 },
+          (error, stdout) => {
+            let result: unknown
+            try { result = JSON.parse(stdout) } catch { /* Process errors use the on-screen message. */ }
+            if (!error && isRecord(result) && result.ok === true) return resolve({ ok: true })
+            const message = isRecord(result) && typeof result.error === 'string' ? result.error.split('\n')[0] : generic
+            resolve({ ok: false, message })
+          })
+      })
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : generic }
+    } finally {
+      if (reserved !== undefined) rechecks.delete(reserved)
+    }
+  })
   handle('animationDelete', (gameId, asset, id): ActionResult | Promise<ActionResult> => {
     const target = { kind: 'animation' as const, gameId, asset, id }
+    if (rechecks.has(assetKey(getGame(gameId).path, asset))) return { ok: false, message: checkingMessage }
     if (busy(agents, target)) return { ok: false, message: '에이전트가 작업 중이거나 차례를 기다리는 요청은 지울 수 없습니다. 먼저 멈춰 주세요.' }
     return deleteAnimation(getGame(gameId).path, asset, id, (path) => shell.trashItem(path))
   })
   const busyOf = (gameId: string): CleanupBusy => ({
-    animation: (asset, id) => busy(agents, { kind: 'animation', gameId, asset, id }),
+    animation: (asset, id) => rechecks.has(assetKey(getGame(gameId).path, asset)) || busy(agents, { kind: 'animation', gameId, asset, id }),
     make: (char) => busy(agents, { kind: 'make', gameId, char })
   })
   handle('cleanupList', (gameId) => scanCleanup(getGame(gameId).path, busyOf(gameId)))

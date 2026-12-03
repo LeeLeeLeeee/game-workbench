@@ -239,7 +239,7 @@ export interface AnimationReviewFacts {
 export interface AnimationView {
   spec: AnimationSpec
   dir: string
-  state: 'requested' | 'working' | 'review' | 'failed' | 'published'
+  state: 'requested' | 'working' | 'review' | 'edited' | 'failed' | 'published'
   toolFailure?: true
   scopeFailure?: { affectedFrames: number[]; suggestedTargetFrames: number[] }
   poseDraft?: PoseEditorDraft

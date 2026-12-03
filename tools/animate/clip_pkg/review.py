@@ -3,6 +3,8 @@ import aseprite_io
 import human_check
 import json
 import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from _common.vlm_review import (
     ask_review,
     ask_two_round,
@@ -307,6 +309,10 @@ def motion_warnings(spec, images, base_box, base_px, reference, held=()):
     return out
 
 
+class FixedPosePixelsChanged(ValueError):
+    pass
+
+
 def review_fixed_poses(folder, spec, images, record, rig_frames, masks=None):
     poses = attachment(folder, spec, "userPoses", "user-poses.json")
     path = attachment(folder, spec, "path", "path.json")
@@ -334,7 +340,7 @@ def review_fixed_poses(folder, spec, images, record, rig_frames, masks=None):
         changed = [n for n in fixed if not compare_fixed_frame(
             images[n - 1], assembled.render(assembled.compose(built_frames[n - 1])), (masks or {}).get(n))]
         if changed:
-            raise ValueError(f"고정 컷 {', '.join(map(str, changed))}번의 픽셀이 부위 재조립과 다릅니다. 부위 모양을 손질하고 rigbuild를 다시 실행하세요.")
+            raise FixedPosePixelsChanged(f"고정 컷 {', '.join(map(str, changed))}번의 픽셀이 부위 재조립과 다릅니다. 부위 모양을 손질하고 rigbuild를 다시 실행하세요.")
         proof = {"fixedPoses": {"sha256": spec["attachments"]["userPoses"]["sha256"], "planSha256": digest(plan_file)}}
     else:
         fixed = {}
@@ -358,7 +364,6 @@ def _check_human_list(folder, frame_count):
 
 
 def review(folder, spec, notes, verdict, open_items):
-    verify_attachment_approval(folder, spec)
     note_file = notes if notes.is_absolute() else folder / notes
     text = note_file.read_text(encoding="utf-8").strip()
     if len(text) < 20:
@@ -366,14 +371,46 @@ def review(folder, spec, notes, verdict, open_items):
     open_items = [t.strip() for t in open_items or [] if t.strip()]
     if verdict == "draft" and not open_items:
         raise ValueError("초안(--verdict draft)이면 남은 문제를 --open \"3번: …\"으로 하나 이상 적으세요.")
-    _check_human_list(folder, spec["frameCount"])
+    return _review_export(folder, spec, text, verdict, open_items)
+
+
+def recheck(folder, spec):
+    state = json.loads((folder / "status.json").read_bytes())
+    if not isinstance(state, dict) or state.get("state") != "review":
+        raise ValueError("검토 중인 동작에서만 고친 그림을 다시 검사할 수 있습니다.")
+    result_file, sheet_file, draft = (folder / name for name in ("result.json", "sheet.png", "draft.aseprite"))
+    if any(file.is_symlink() for file in (result_file, sheet_file, draft)):
+        raise ValueError("지난 검사 결과와 작업 그림을 확인할 수 없습니다.")
+    previous = json.loads(result_file.read_bytes())
+    if (not isinstance(previous, dict) or previous.get("version") != 1
+            or previous.get("requestSha256") != digest(folder / "request.json")
+            or previous.get("pngSha256") != digest(sheet_file)
+            or not isinstance(previous.get("review"), str) or not previous["review"].strip()
+            or not isinstance(previous.get("durations"), list) or len(previous["durations"]) != spec["frameCount"]
+            or not all(type(ms) is int and 20 <= ms <= 60000 for ms in previous["durations"])
+            or not isinstance(previous.get("asepriteSha256"), str) or len(previous["asepriteSha256"]) != 64):
+        raise ValueError("지난 검사 결과를 확인할 수 없습니다.")
+    if digest(draft) == previous["asepriteSha256"]:
+        raise ValueError("Aseprite에서 새로 저장한 그림이 없습니다.")
+    return _review_export(folder, spec, previous["review"], "draft",
+                          ["손으로 고친 그림을 재생해서 확인하세요."], previous=previous)
+
+
+def _review_export(folder, spec, text, verdict, open_items, *, previous=None):
+    verify_attachment_approval(folder, spec)
+    if previous is None:
+        _check_human_list(folder, spec["frameCount"])
     masks = read_markup_masks(folder, spec)
     draft = folder / "draft.aseprite"
     before = digest(draft)
+    changed = ("검사하는 동안 Aseprite 그림이 바뀌었습니다. 저장을 마치고 다시 검사하세요." if previous is not None
+               else "내보내는 동안 Aseprite가 바뀌었습니다. 저장 후 다시 review 하세요.")
     sheet, data = aseprite_io.retry_aseprite(aseprite_io.export_animation, draft)
     if digest(draft) != before:
-        raise ValueError("내보내는 동안 Aseprite가 바뀌었습니다. 저장 후 다시 review 하세요.")
+        raise ValueError(changed)
     durations, images = split_export(spec, sheet, data)
+    if previous is not None and durations != previous["durations"]:
+        raise ValueError("컷 시간은 앱의 컷별 시간에서 바꾸세요.")
     revision = verify_outside(folder, spec, durations, images)
     validate_path(folder, spec, durations)
     if any(type(ms) is not int or not 20 <= ms <= 60000 for ms in durations):
@@ -398,7 +435,12 @@ def review(folder, spec, notes, verdict, open_items):
     kinds = {i: (sources[str(i)] or {}).get("kind") if str(i) in sources else fallback
              for i in range(1, spec["frameCount"] + 1)}
     rig_frames = {i for i, kind in kinds.items() if kind == "rig"}
-    pose_review = review_fixed_poses(folder, spec, images, record, rig_frames, masks=masks)
+    try:
+        pose_review = review_fixed_poses(folder, spec, images, record, rig_frames, masks=masks)
+    except FixedPosePixelsChanged as error:
+        if previous is None:
+            raise
+        raise ValueError("고정한 자세 컷이 바뀌었습니다. 그 컷은 핵심 자세 편집에서 고치세요.") from error
     if rig_frames and (folder / RIG_ROOT).is_dir():
         # a part-rig body is held to the 외곽선 기준 (2026-11-24), not to the original's count of clumps; effect layers
         # are not part of the rig, so an effect's own outline is not counted against the body
@@ -409,10 +451,10 @@ def review(folder, spec, notes, verdict, open_items):
     # hold and rig frames start from the registered original's own cells: "the reference nudged" is no warning there
     held = {i for i, kind in kinds.items() if kind in {"hold", "rig"}}
     warnings += motion_warnings(spec, images, figure_box(ref), int((ref[..., 3] > 0).sum()), ref, held)
-    seen = last_look(folder, before)
-    if seen is None:
+    seen = None if previous is not None else last_look(folder, before)
+    if previous is None and seen is None:
         verdict, open_items = "draft", ["다른 모델이 이 작업본을 보지 않았습니다(clip.py look frames)", *open_items]
-    else:
+    if seen is not None:
         # the reviewer's words go to the app as they are; the agent cannot mark them fixed without a new look. What both
         # answers point at, or one answer calls visible, is a problem (a look from before 2026-11-22 has one answer: all).
         def said(q):
@@ -431,13 +473,40 @@ def review(folder, spec, notes, verdict, open_items):
     if hand_problem:
         verdict, open_items = "draft", [*open_items, hand_problem]
     measured = metrics(folder, spec)
-    sheet.save(folder / "sheet.png")
-    write_json(folder / "result.json", {"version": 1, "requestSha256": digest(folder / "request.json"),
-        "pngSha256": digest(folder / "sheet.png"), "asepriteSha256": before,
+    result = {"version": 1, "requestSha256": digest(folder / "request.json"), "asepriteSha256": before,
         "durations": durations, "review": text, "verdict": verdict, "open": open_items,
         "warnings": warnings, "metrics": measured, "frameQuality": frames,
         **hand_record, **pose_review, **({"revision": revision} if revision is not None else {}),
-        "look": {k: seen[k] for k in ("by", "model", "readsAs", "matchesRequest", "natural", "problems")} if seen else None})
-    status(folder, "review", "앱에서 재생 검토 후 등록하세요." if verdict == "ready"
-           else f"초안입니다: 남은 문제 {len(open_items)}개. 앱에서 보고 다시 요청하거나 등록하세요.")
+        "look": {k: seen[k] for k in ("by", "model", "readsAs", "matchesRequest", "natural", "problems")} if seen else None}
+    message = ("앱에서 재생 검토 후 등록하세요." if verdict == "ready"
+               else f"초안입니다: 남은 문제 {len(open_items)}개. 앱에서 보고 다시 요청하거나 등록하세요.")
+    if previous is None:
+        sheet.save(folder / "sheet.png")
+        write_json(folder / "result.json", {**result, "pngSha256": digest(folder / "sheet.png")})
+        status(folder, "review", message)
+    else:
+        # Stage both outputs before replacing either. The editor file is only read, including on failure.
+        with TemporaryDirectory(dir=folder) as temp:
+            stage = Path(temp)
+            old_sheet = folder / "sheet.png"
+            old_result = folder / "result.json"
+            staged_result = stage / "result.json"
+            aseprite_io.copy_atomic(old_sheet, stage / "old-sheet.png")
+            aseprite_io.copy_atomic(old_result, stage / "old-result.json")
+            sheet.save(stage / "sheet.png")
+            write_json(staged_result, {**result, "pngSha256": digest(stage / "sheet.png")})
+            if (result["requestSha256"] != previous["requestSha256"] or digest(old_sheet) != previous["pngSha256"]
+                    or json.loads(old_result.read_bytes()) != previous):
+                raise ValueError("지난 검사 결과가 바뀌었습니다. 다시 열고 검사하세요.")
+            if digest(draft) != before:
+                raise ValueError(changed)
+            (stage / "sheet.png").replace(old_sheet)
+            try:
+                staged_result.replace(old_result)
+                status(folder, "review", message)
+            except OSError:
+                if not staged_result.exists():
+                    (stage / "old-result.json").replace(old_result)
+                (stage / "old-sheet.png").replace(old_sheet)
+                raise
     return {"verdict": verdict, "warnings": warnings, "metrics": measured}
