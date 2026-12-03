@@ -106,7 +106,7 @@ export function readEffect(game: string, id: string): EffectEntry {
     aseprite: plainFile(join(dir, 'sheet.aseprite')) ? `${rel}/sheet.aseprite` : null }
 }
 
-function readSkill(game: string, id: string): SkillEntry {
+export function readSkill(game: string, id: string): SkillEntry {
   const dir = entryDir(game, 'skills', id)
   const base = { id, dir: relative(game, dir).split(sep).join('/'), skill: null, missing: [] }
   const read = readJson(join(dir, FILE.skills))

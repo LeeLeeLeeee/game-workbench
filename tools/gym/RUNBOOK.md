@@ -71,3 +71,10 @@ Workbench MCP(`tools/workbench-mcp/README.md`)가 연결돼 있으면 같은 단
 - 앱의 **Godot에서 직접 조작**은 게임 폴더의 `gym/workbench_arena/arena.tscn`을 준비한다. **Godot에서 기록 검사**는 앱과 Godot의 고정 간격 판정 결과를 대조하며 물리 서버 검사나 게임 본편 통합을 뜻하지 않는다.
 - 실행별 `.workbench/arena-runs/<id>/`에는 입력·그림·코드 복사본·해시·로그·검사 결과가 남는다. 보존하고 실패 시 해당 로그를 먼저 본다.
 - 등록 맵의 칸 색상표를 평면으로 표시하며 막힌 지형은 Gym에서 설정한다. 원본 맵·타일·프롭 파일을 수정하지 않는다.
+
+## 내 게임 전투 잇기
+
+1. 시도의 `request.md`를 읽고 `python3 tools/gym/gym.py start <시도 폴더>`로 시작합니다. 검사에 쓸 스킬과 피격자는 `input.json`의 `wiring.skill`과 `wiring.target`에 있습니다.
+2. 게임의 전투 장면과 스크립트를 실행 애드온에 연결합니다. 기존 조작과 AI를 유지하고 검사 중에는 그 조작과 AI를 끕니다. `addons/`, `assets/`, `.workbench/`, `gym/`은 고치지 않습니다.
+3. `python3 tools/gym/gym.py result <시도 폴더> --summary '바꾼 점' --file '바꾼 파일' --scene '장면.tscn'`으로 결과를 저장합니다. 파일과 장면은 게임 폴더 기준 경로로 적습니다.
+4. 결과를 저장하면 사용자 검토에서 멈춥니다. 앱은 에이전트가 정상 종료한 뒤 장면을 열고 지정된 스킬과 피격자로 검사합니다. 실험의 [다시 검사]로 같은 결과를 검사할 수 있습니다.

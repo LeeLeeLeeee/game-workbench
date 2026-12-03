@@ -53,7 +53,7 @@ func workbench_combat_case(case: Dictionary, skill_path: String,
 
 `case.scene`에는 공격자와 피격자의 위치, 조준점, 벽·프롭, 시작 HP와 방어 설정이 들어옵니다. `case.view`, `case.rules.floorY`, `case.rules.hurtbox`, `case.attackerFps`를 `configure`에 넘기고, `case.targetFps`는 피격자의 `motionFps`에, `case.reactions`는 `reactions`에 넘깁니다. 검사 중 앱이 입력과 시계를 담당하므로 장면의 일반 조작과 AI는 잠시 끕니다.
 
-로직 검사에서 두 애드온을 넣고 코드 연결을 확인한 뒤, 04에서 이 장면을 고릅니다. 스킬 화면에서 **Godot에서 맞는지 검사 → 실행할 곳 → 내 게임의 전투 장면**을 선택해 실행합니다.
+스킬 화면에서 **Godot에서 맞는지 검사 → 실행할 곳 → 내 게임의 전투 장면**을 고릅니다. 실행 애드온을 넣고 **이미 이은 장면 고르기**에서 이 장면을 선택합니다. 스킬 검사가 한 번 통과하면 앱에서 연결됨으로 표시합니다.
 
 ## 맵 로더
 

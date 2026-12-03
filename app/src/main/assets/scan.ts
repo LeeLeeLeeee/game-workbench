@@ -27,10 +27,10 @@ import { parseSpec } from '../../shared/maker/files'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isPropLight, propLightSummary } from '../../shared/maker/prop'
 import { analyzeNormal, analyzeSheet, decodePng, parseGpl, unreadableNormal, type Rgba } from './checks'
-import { isWeaponSlot } from './animationAttachments'
 import { readAssetInfo, readAssetLayout, UNKNOWN_LAYOUT } from './layout'
 import { readRegistration } from './registrationState'
 import { readPresentation, readProductionPalette, type ProductionPalette } from './metadata'
+import { isWeaponSlot } from './weaponSlot'
 
 // Asset discovery and view models (spec §3): <characterDir>/<char>/<motion>.png, plus an optional normal map
 // <motion>_n.png beside it (docs/asset-light-preview.md).

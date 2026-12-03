@@ -21,7 +21,8 @@ import { checkSkillLook, readSkillLook } from './skillLook'
 import { validItemName } from './inputs'
 import { loadItem } from './item'
 import { readSettings } from '../workbench'
-import { connectPlay, readPlayConnection, validatePlayConnection } from './playConnection'
+import { connectPlay, enableGym, importAddon, readPlayConnection, recordPlayVerified, validatePlayConnection } from './playConnection'
+import { checkWiring, requestWiring } from './wiring'
 import { readPlayAddon, restorePlayAddon, updatePlayAddon } from './playAddon'
 
 /** Game entry + effective Godot path (per-game override, else global). */
@@ -93,12 +94,13 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
     return gym.runAll(resolveGame(gameId), scenes)
   })
   handle('gymArenaPlay', (gameId, input) => playArena(resolveGame(gameId), repo, input))
-  handle('gymPlayConnection', (gameId) => validatePlayConnection(resolveGame(gameId)))
+  const gymSource = join(repo, 'godot/addons/gym')
+  handle('gymPlayConnection', (gameId) => validatePlayConnection(resolveGame(gameId), gymSource))
   handle('gymPlayConnect', async (gameId, action): Promise<GymPlayConnectionResult> => {
     const entry = resolveGame(gameId)
     if (action === 'open-guide') {
       const message = await shell.openPath(join(repo, 'godot/addons/workbench_play/README.md'))
-      return message ? { ok: false, message } : { ok: true, connection: readPlayConnection(entry) }
+      return message ? { ok: false, message } : { ok: true, connection: readPlayConnection(entry, gymSource) }
     }
     let chosen: string | undefined
     if (action === 'pick-scene') {
@@ -108,19 +110,41 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
       const result = await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options))
       if (!result.canceled) chosen = result.filePaths[0]
     }
-    const result = await connectPlay(entry, repo, action, chosen)
+    const result = await connectPlay(entry, gymSource, chosen)
     if (result.ok && (action !== 'pick-scene' || chosen)) ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
     return result
   })
   const addon = join(repo, 'godot/addons/workbench_play')
   handle('playAddon', (gameId) => readPlayAddon(resolveGame(gameId).path, addon))
-  handle('playAddonUpdate', (gameId, token): PlayAddonUpdateResult => {
-    const result = updatePlayAddon(resolveGame(gameId).path, addon, token)
+  handle('playAddonUpdate', async (gameId, token): Promise<PlayAddonUpdateResult> => {
+    const entry = resolveGame(gameId)
+    const result = updatePlayAddon(entry.path, addon, token)
+    ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
+    if (!result.ok) return result
+    const imported = await importAddon(entry, 'workbench_play')
+    return { ...result, warning: imported.problem ? [imported.problem, imported.log, 'Godot 편집기에서 이 게임을 열어 가져오기를 마치세요.'].filter(Boolean).join('\n') : imported.warning }
+  })
+  handle('playAddonRestore', (gameId, name = 'workbench_play'): PlayAddonUpdateResult => {
+    if (name !== 'gym' && name !== 'workbench_play') throw new Error('알 수 없는 애드온입니다.')
+    const result = restorePlayAddon(resolveGame(gameId).path, name === 'gym' ? gymSource : addon, name)
     ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
     return result
   })
-  handle('playAddonRestore', (gameId): PlayAddonUpdateResult => {
-    const result = restorePlayAddon(resolveGame(gameId).path, addon)
+  handle('gymAddon', (gameId) => readPlayAddon(game(gameId), gymSource, 'gym'))
+  handle('gymEnable', async (gameId, token) => {
+    const result = await enableGym(resolveGame(gameId), gymSource, token, (addonStage) =>
+      ctx.emit(EVENTS.gymProgress, { gameId, item: null, activity: 'auto', addonStage, done: 0, total: 0, finished: false }))
+    ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
+    return result
+  })
+  handle('gymWiringRequest', async (gameId, request) => {
+    const result = requestWiring(resolveGame(gameId), repo, request)
+    if (!result.ok || !result.experiment) return result
+    ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
+    return { ...result, autoRun: await agents.continueAfterDecision({ kind: 'experiment', gameId, experiment: result.experiment, attempt: result.id }) }
+  })
+  handle('gymWiringCheck', async (gameId, experiment, attempt) => {
+    const result = await checkWiring(resolveGame(gameId), repo, experiment, attempt)
     ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
     return result
   })
@@ -129,7 +153,13 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
   handle('gymSkillLook', (gameId, skillId) => readSkillLook(game(gameId), skillId))
   handle('gymReadSkillLook', (gameId, input) => checkSkillLook(game(gameId), input))
   handle('gymCombatPrepare', (gameId, input) => prepareCombat(resolveGame(gameId), input))
-  handle('gymCombatRun', (gameId, input) => runCombat(resolveGame(gameId), repo, input, (event) => ctx.emit(EVENTS.gymCombatProgress, event)))
+  handle('gymCombatRun', async (gameId, input) => {
+    const entry = resolveGame(gameId)
+    const scene = input.venue === 'game' ? readPlayConnection(entry).scene : null
+    const result = await runCombat(entry, repo, input, (event) => ctx.emit(EVENTS.gymCombatProgress, event))
+    if (scene && result.ok && recordPlayVerified(entry.path, scene, result)) ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
+    return result
+  })
   handle('gymCombatCancel', (gameId, requestId) => cancelCombat(gameId, requestId))
   handle('saveSkillChecks', (gameId, skillId, checks) => {
     const path = game(gameId)

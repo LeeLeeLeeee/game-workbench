@@ -124,7 +124,7 @@ function useGodotReady(gameId: string): boolean | null {
  * 에이전트와 다듬기 and 값 직접 고치기 (saved by itself). 할 일 shows the same sheet in its decision layout for one
  * experiment attempt (no 값 직접 고치기 there; Enter 확정, R 다시 요청).
  */
-export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', focus = null, title, onClose, onOpenSettings, onOpenSkill, onCombat, onDecided, onDuplicated, onDeleted, onRequestMotion }: {
+export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', focus = null, title, onClose, onOpenSettings, onOpenSkill, onCombat, onOpenExperiment, onDecided, onDuplicated, onDeleted, onRequestMotion }: {
   gameId: string; entry: SkillEntry; plays: PlayAssetList; characters: CharacterRow[]
   layout?: 'page' | 'decision'
   /** 할 일's line for the experiment (실험 · …): the decision screen's title. */
@@ -134,6 +134,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   focus?: { experiment: string; attempt: string; stage?: ExperimentFocus | null } | null
   /** 스킬·피격 실험: the contact and map scenes edited in full (placement, hurt box, reactions, targets, terrain). */
   onCombat?: (id: string) => void
+  onOpenExperiment?: (experiment: string, attempt: string | null) => void
   onRequestMotion?: RequestMotion
   onClose?: () => void
   onOpenSettings: () => void
@@ -457,6 +458,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     view={combatView} picked={gap} onPick={(distance, cell) => { setGap(distance); setStage({ ...shownStage, scene: cell.outcome === 'miss' ? 'miss' : 'hit' }); playhead.play(0) }} />
   const godotView = <GodotView gameId={gameId} bundle={withCombat(shown)} attacker={aView} target={tView} targetName={shownStage.target} scene={conditions?.combat && !conditions.combat.arena ? conditions.combat : { ...DEFAULT_SCENE, targetX: 120 }}
     playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={sideLabel} onCombat={onCombat ? () => onCombat(entry.id) : undefined}
+    characters={characters} saved={!dirty && save.kind === 'saved'} onOpenExperiment={onOpenExperiment}
     primary={decision ? undefined : { pending: godotPending, onTaken: () => setGodotPending(false), onState: setGodotState }} />
   const mapView = <MapView gameId={gameId} bundle={withCombat(shown)} attacker={aView} target={tView} targetName={shownStage.target} map={views[mapName] ?? null}
     scene={mapScene} playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={sideLabel} onCombat={onCombat ? () => onCombat(entry.id) : undefined} />

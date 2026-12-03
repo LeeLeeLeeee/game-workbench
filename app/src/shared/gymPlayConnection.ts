@@ -1,13 +1,14 @@
-export type GymPlayConnectionAction = 'install-gym' | 'install-runtime' | 'confirm-wiring' | 'pick-scene' | 'open-guide'
+export type GymPlayConnectionAction = 'pick-scene' | 'open-guide'
+export interface PlayVerified { runId: string; skillId: string; caseId: string; at: string }
 export interface GymPlayConnection {
-  gymCopied: boolean
-  gymInstalled: boolean
+  gym: { copied: boolean; enabled: boolean; old: boolean }
   runtimeInstalled: boolean
-  wiringConfirmed: boolean
   scene: string | null
+  verified: (PlayVerified & { skillName: string | null }) | null
+  legacyWired?: boolean
+  wiring: { experiment: string } | null
   ready: boolean
   problem?: string
-  step?: 1 | 2 | 3 | 4
 }
 export type GymPlayConnectionResult = { ok: true; connection: GymPlayConnection } | { ok: false; message: string }
 /**
@@ -30,4 +31,4 @@ export interface PlayAddonState {
  * `backup`: the folder in the game that now holds the replaced add-on (its `workbench_play` folder), when there was one.
  * A failure carries `state` when the files changed since they were shown or still differ afterwards.
  */
-export type PlayAddonUpdateResult = { ok: true; backup?: string; state: PlayAddonState } | { ok: false; message: string; state?: PlayAddonState }
+export type PlayAddonUpdateResult = { ok: true; backup?: string; state: PlayAddonState; warning?: string } | { ok: false; message: string; state?: PlayAddonState }

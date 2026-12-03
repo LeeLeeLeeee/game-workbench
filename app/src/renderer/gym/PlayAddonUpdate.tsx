@@ -46,8 +46,9 @@ function oldNote(state: PlayAddonState, legacyOutside: boolean): string {
 }
 
 /** Feature editors offer an update when the installed add-on lacks support. */
-export function PlayAddonUpdate({ gameId, feature, outside = false, install = !!feature, featureOnly = false, addon, onUpdated }: {
+export function PlayAddonUpdate({ gameId, feature, outside = false, install = !!feature, featureOnly = false, compact = false, installLabel, addon, onUpdated }: {
   gameId: string; feature?: keyof typeof featureAddons; outside?: boolean; install?: boolean; featureOnly?: boolean
+  compact?: boolean; installLabel?: string
   addon?: ReturnType<typeof usePlayAddon>; onUpdated?: (note: string, state: PlayAddonState) => void
 }) {
   const [busy, setBusy] = useState(false)
@@ -68,7 +69,7 @@ export function PlayAddonUpdate({ gameId, feature, outside = false, install = !!
         return
       }
       setState(result.state)
-      const note = `애드온을 앱 것으로 바꿨습니다.${result.backup ? ` ${addonBackupNote(result.backup)}` : ''}`
+      const note = `애드온을 앱 것으로 바꿨습니다.${result.backup ? ` ${addonBackupNote(result.backup)}` : ''}${result.warning ? ` ${result.warning}` : ''}`
       if (onUpdated && !result.state.old.length && !result.state.edited.length) onUpdated(note, result.state)
       else setMessage(note)
     } catch (error) { setMessage(errorText(error)) }
@@ -111,14 +112,14 @@ export function PlayAddonUpdate({ gameId, feature, outside = false, install = !!
     </>
   }
   return <div className="play-addon-update">
-    <p className="caption gym-play-reason">
+    {(!compact || state.edited.length > 0) && <p className="caption gym-play-reason">
       {state.installed ? `애드온이 옛 판입니다${state.old.length ? `: ${state.old.join(', ')}` : '.'}\n${oldNote(state, legacyOutside)}` : '게임에 실행 애드온이 없습니다.'}
       {outsideInstallNote && `\n${outsideInstallNote}`}
       {!state.installed && needed && ` ${needed.subject}${needed.particle} 게임에서 쓰려면 실행 애드온이 필요합니다.`}
       {state.edited.length > 0 && `\n게임에서 고친 파일 ${state.edited.join(', ')}도 앱 것으로 덮습니다.`}
       {state.installed && '\n바꾸기 전 애드온은 게임 안 .workbench/addon-backups 폴더에 통째로 남깁니다.'}
-    </p>
-    <Button disabled={busy} onClick={() => void update()}>{state.installed ? '앱 것으로 바꾸기' : '앱의 애드온 넣기'}</Button>
+    </p>}
+    <Button disabled={busy} onClick={() => void update()}>{state.installed ? '앱 것으로 바꾸기' : installLabel ?? '앱의 애드온 넣기'}</Button>
     {message && <p role="alert" className="caption gym-play-reason">{message}</p>}
   </div>
 }

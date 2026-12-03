@@ -183,7 +183,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
 
   const requestRef = useRef(request)
   requestRef.current = request
-  const firstAsk = onRequest !== undefined && !asked
+  const firstAsk = onRequest !== undefined && !asked && experiment?.kind !== 'wiring'
   const requestOff = busy || working || queued !== null || text.trim() === ''
   useEffect(() => { onRequest?.(firstAsk ? { disabled: requestOff, send: () => requestRef.current() } : null) }, [onRequest, firstAsk, requestOff])
   useEffect(() => () => onRequest?.(null), [onRequest])
@@ -216,7 +216,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
   })
 
   // 더 고칠 점 and 다시 요청: in the card, or in the side panel's foot (footHost).
-  const form: ReactNode = <>
+  const form: ReactNode = experiment?.kind === 'wiring' && !asked ? null : <>
     <label className="sk-label" htmlFor={`${id}-more`}>{asked ? '더 고칠 점이 있다면' : '에이전트에게 부탁할 것'}</label>
     {/* Before the first request on a page whose 화면 머리 has 요청 (V3 re-review P2), Enter in the field sends nothing. */}
     <input id={`${id}-more`} className="input" value={text} placeholder={asked ? '예: 흔들림은 원래대로' : '예: 맞는 순간이 가볍다. 묵직하게.'}
@@ -230,12 +230,12 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
     {basis && !footHost && <p className="sk-meta">{basis}</p>}
     {working && !quiet && <p className="sk-meta"><Spinner />에이전트가 작업 중입니다. 결과가 오면 비교하고 다시 요청할 수 있습니다.</p>}
     {message && <p role="status" className="sk-meta">{message}</p>}
-    {!quiet && <p className="sk-meta">{experiment?.kind === 'logic' ? '확정은 이 결과를 골랐다고 기록만 합니다. 게임 코드는 에이전트가 이미 바꿔 둔 그대로이고, 확정해도 더 바뀌지 않습니다.'
+    {!quiet && <p className="sk-meta">{(experiment?.kind === 'logic' || experiment?.kind === 'wiring') ? '확정은 이 결과를 골랐다고 기록만 합니다. 게임 코드는 에이전트가 이미 바꿔 둔 그대로이고, 확정해도 더 바뀌지 않습니다.'
       : recordsOnly ? '확정은 고른 기록만 남깁니다. 스킬 파일은 바뀌지 않습니다.' : '확정하면 스킬 파일에 바로 반영됩니다.'}</p>}
     {/* A logic result that cannot be confirmed yet: why, here (the 상태 줄 says what to do; V3 review P2). */}
     {footHost && experiment?.kind === 'logic' && attempt?.state === 'review' && attempt.adoptBlock && <p className="caption" role="note">{attempt.adoptBlock}</p>}
     {/* The side panel's foot (Todo-Experiment): what 확정 does and what a new request builds on, in one short line. */}
-    {footHost && <p className="caption">{[experiment?.kind === 'logic' ? '확정은 이 결과를 골랐다는 기록만 남김 · 게임 코드는 이미 바뀌어 있음'
+    {footHost && <p className="caption">{[(experiment?.kind === 'logic' || experiment?.kind === 'wiring') ? '확정은 이 결과를 골랐다는 기록만 남김 · 게임 코드는 이미 바뀌어 있음'
       : recordsOnly ? '확정은 고른 기록만 남김 · 스킬 파일은 그대로' : '확정하면 스킬 파일에 반영', proposal && attempt ? `다시 요청은 결과 ${attempt.record.n}을 바탕으로` : null].filter(Boolean).join(' · ')}</p>}
   </>
   const latest = (item: AttemptView): boolean => item.record.id === attempt?.record.id

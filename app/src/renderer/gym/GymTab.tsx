@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { GymItemView, GymListRow, GymListView } from '../../shared/types'
 import type { BugMemoEntry } from '../../shared/bugMemos'
 import { errorText } from '../input'
-import { Button, Icon, Keycap, ReviewListContext, ScreenHeader, ViewBar, type MoreItem, type ScreenStatus } from '../ui'
+import { Button, Icon, Keycap, ReviewListContext, ScreenHeader, type MoreItem, type ScreenStatus } from '../ui'
 import { GymItemPage, type GymItemTab } from './GymItemPage'
 import { ignoreKey } from './keys'
-import { ConnectionSteps, useConnection } from './PlayConnection'
+import { GymAddonCard, useGymAddon } from './PlayConnection'
 import type { AssetLocation, RequestMotion } from '../assets/AssetsTab'
 import { EffectsLab, type ExperimentStart, type PlayLocation } from './EffectsLab'
 import { ExperimentSheet } from '../skills/ExperimentSheet'
@@ -67,7 +67,7 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onA
     }, (e: unknown) => setProblem(errorText(e)))
   }
   if (mode === 'library') return <main className="gym-workspace"><div className="skills-library">
-    <PlayLibrary key={library.key} gameId={gameId} initial={library.play} onRequestMotion={onRequestMotion} onOpenSettings={onOpenSettings} onCombat={combat} onFree={() => { setPlayLocation(null); setMode('effects') }} /></div></main>
+    <PlayLibrary key={library.key} gameId={gameId} initial={library.play} onRequestMotion={onRequestMotion} onOpenSettings={onOpenSettings} onCombat={combat} onOpenExperiment={(id, attempt) => { setPage({ id, attempt, stage: null }); setMode('experiments') }} onFree={() => { setPlayLocation(null); setMode('effects') }} /></div></main>
   if (mode === 'experiments' && page) return <main className="gym-workspace"><div className="skills-library">
     <ExperimentSheet key={`${page.id}:${page.stage?.nonce ?? 0}`} gameId={gameId} experimentId={page.id} attemptId={page.attempt} layout="page" stage={page.stage}
       onLogic={onLogic} onRequestMotion={onRequestMotion} onOpenSkill={(id) => openPlay({ kind: 'skill', id })} onOpenSettings={onOpenSettings} onClose={() => setMode('library')} onCombat={combat} /></div></main>
@@ -113,55 +113,27 @@ function useGameName(gameId: string): string {
   return name
 }
 
-/** No add-on yet, or no scene yet (Logic-Setup.dc.html): 화면 머리, 목록 칸, and 게임과 연결's four steps on the stage. */
-function LogicSetup({ gameId, addonPresent, onAddonChange, word, next, primary, more, list }: {
-  gameId: string
-  addonPresent: boolean
-  onAddonChange: () => void
-  /** The 상태 줄's word when the add-on is already on. */
-  word?: string
-  /** The next step when it is not a connection step (새 검사 장면), with its 주 버튼. */
-  next?: string; primary?: ReactNode
-  more: MoreItem[]; list: ReactNode
+function LogicSetup({ gameId, word, next, primary, more, list, children }: {
+  gameId: string; word: string; next?: string; primary?: ReactNode
+  more: MoreItem[]; list: ReactNode; children?: ReactNode
 }) {
-  const conn = useConnection(gameId)
-  const addonEnabled = conn.connection?.gymInstalled
-  const showSceneStatus = addonEnabled ?? addonPresent
-  const step = (showSceneStatus ? next : undefined) ?? conn.next?.label
-  const addonWord = !conn.data ? '연결 상태를 읽는 중'
-    : conn.data.error ? '연결 상태를 읽을 수 없음'
-      : addonEnabled ? '검사 애드온 파일 넣음 · Gym 켜짐'
-        : conn.connection?.gymCopied ? '검사 애드온 파일 넣음 · Gym 꺼짐' : '검사 애드온 없음'
-  const status: ScreenStatus = { word: (showSceneStatus ? word : undefined) ?? addonWord, rest: [step ? `다음: ${step}` : '', `게임과 연결 ${conn.done} / 4`].filter(Boolean).join(' · '), live: true }
-  useEffect(() => {
-    if (addonEnabled !== undefined && addonEnabled !== addonPresent) onAddonChange()
-  }, [addonEnabled, addonPresent, onAddonChange])
+  const status: ScreenStatus = { word, rest: next ? `다음: ${next}` : '', live: true }
   const [message, setMessage] = useState<string | null>(null)
-  const connectMore: MoreItem[] = [
-    { label: '연결 상태 다시 확인', onSelect: conn.recheck },
-    ...(conn.connection?.runtimeInstalled ? [{ label: '잇기 안내 보기', onSelect: () => conn.act('open-guide') }] : []),
-    // Before the connection is done too (V4b review P2): an existing combat scene can be picked any time.
-    ...(conn.connection ? [{ label: conn.connection.scene ? '전투 장면 다시 고르기' : '전투 장면 고르기', onSelect: () => conn.act('pick-scene') }] : [])
-  ]
-  const head = <ScreenHeader title="로직 검사" meta={useGameName(gameId)} status={status} more={[...more, ...connectMore]}
-    actions={<Button onClick={() => void window.wb.openGodotEditor(gameId).then((r) => setMessage(r.ok ? null : r.message))}>Godot에서 열기</Button>}
-    primary={(showSceneStatus ? primary : undefined) ?? (conn.next && <Button variant="primary" disabled={conn.busy} onClick={() => conn.next && conn.act(conn.next.action)}>{conn.next.label}</Button>)} />
-  const problem = message ?? (conn.notice && conn.notice.action !== 'pick-scene' ? conn.notice.message : null)
   return <div className="review-screen" role="region" aria-label="로직 검사">
-    {head}
+    <ScreenHeader title="로직 검사" meta={useGameName(gameId)} status={status} more={more}
+      actions={<Button onClick={() => void window.wb.openGodotEditor(gameId).then((r) => setMessage(r.ok ? null : r.message))}>Godot에서 열기</Button>}
+      primary={primary} />
     <div className="workspace">
       {list}
-      <main className="workspace-stage" aria-label="게임과 연결">
-        <ViewBar><span className="view-seg-label">게임과 연결</span><span className="view-gap" /><span className="caption">{conn.done} / 4</span></ViewBar>
+      <main className="workspace-stage" aria-label="로직 검사 준비">
         <div className="stage-area gym-setup-stage">
-          {problem && <p role="alert" className="sk-problem">{problem}</p>}
-          <ConnectionSteps conn={conn} />
+          {message && <p role="alert" className="sk-problem">{message}</p>}
+          {children}
         </div>
       </main>
     </div>
   </div>
 }
-
 
 type ResultSelection =
   | { kind: 'input'; name: string }
@@ -185,6 +157,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
   const [fixedChecking, setFixedChecking] = useState(false)
   /** Created, but the editor did not open (e.g. no Godot path yet). */
   const [createdNotice, setCreatedNotice] = useState<string | null>(null)
+  const addon = useGymAddon(gameId)
   const runAllPending = useRef(false)
   const listReq = useRef(0)
   const itemReq = useRef(0)
@@ -208,6 +181,12 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
 
   const selectedInput = resultSelection?.kind === 'input' ? resultSelection.name : null
   const inputRunId = selectedInput === null ? null : list?.items.find((row) => row.name === selected)?.inputs.find((input) => input.name === selectedInput)?.runId ?? null
+  useEffect(() => {
+    const refresh = (): void => { void loadList() }
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [loadList])
+
   const requestedRunId = resultSelection?.kind === 'run' ? resultSelection.id : null
   const shownRunId = selectedInput === null ? requestedRunId : inputRunId
   const selection = useRef(selected)
@@ -268,7 +247,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
         if (e.gameId === gameId || e.gameId === null) again()
       }),
       window.wb.onGymProgress((e) => {
-        if (e.gameId === gameId) again()
+        if (e.gameId === gameId && !e.addonStage) again()
       }),
       window.wb.onGymPlayEnded((e) => {
         if (e.gameId === gameId) again()
@@ -343,6 +322,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
   // its foot.
   const listColumn = <section aria-label="검사 장면 목록" className="workspace-list logic-list">
     <h2 className="todo-group-head">검사 장면 <span>{list.items.length}</span></h2>
+    {list.addonPresent && <GymAddonCard gameId={gameId} addon={addon} mode="old" />}
     {list.items.map((row) => {
       const open = expanded[row.name] ?? row.name === selected
       return <div className="gym-tree-scene" key={row.name}>
@@ -383,11 +363,14 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
   </section>
 
   if (!list.addonPresent) {
-    return <LogicSetup gameId={gameId} addonPresent={list.addonPresent} onAddonChange={loadList} list={listColumn}
-      more={[{ label: '애드온 파일 위치 열기', onSelect: () => void window.wb.revealAddon() }]} />
+    return <LogicSetup gameId={gameId} list={listColumn}
+      word={addon.state?.installed ? '검사 애드온 파일만 있음 · 꺼짐' : '검사 애드온 없음'} next={addon.state?.installed ? '다시 켜기' : '검사 애드온 넣기'}
+      more={[{ label: '애드온 파일 위치 열기', onSelect: () => void window.wb.revealAddon() }]}>
+      <GymAddonCard gameId={gameId} addon={addon} mode="setup" onChanged={loadList} />
+    </LogicSetup>
   }
   if (list.items.length === 0) {
-    return <LogicSetup gameId={gameId} addonPresent={list.addonPresent} onAddonChange={loadList} word="검사 장면 없음" next="새 검사 장면" list={listColumn} more={[]}
+    return <LogicSetup gameId={gameId} word="검사 장면 없음" next="새 검사 장면" list={listColumn} more={[]}
       primary={<Button variant="primary" onClick={() => setCreating(true)}>새 검사 장면</Button>} />
   }
   const current = view?.name === selected && view ? view : null
@@ -405,7 +388,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
         if (selection.current === shown.name) setResultSelection({ kind: 'input', name })
       }} resultNotice={waitingForRun ? '결과를 읽는 중입니다.' : withoutRun ? '이 입력의 검사 결과가 아직 없습니다.' : null}
       refresh={() => refreshRef.current()} gymRevision={gymRevision} />
-      : <LogicSetup gameId={gameId} addonPresent={list.addonPresent} onAddonChange={loadList} word="불러오는 중" list={listColumn} more={[]} />}
+      : <LogicSetup gameId={gameId} word="불러오는 중" list={listColumn} more={[]} />}
   </ReviewListContext.Provider>
 }
 

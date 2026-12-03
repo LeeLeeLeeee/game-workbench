@@ -11,6 +11,8 @@ import type { AttemptInput } from '../../src/shared/experiments'
 import { DEFAULT_DELIVERY } from '../../src/shared/arena'
 import { DEFAULT_COMBAT, DEFAULT_SCENE } from '../../src/shared/combat'
 
+import { requestWiring } from '../../src/main/gym/wiring'
+
 const REPO = join(__dirname, '..', '..', '..')
 const CHARS = join(REPO, 'examples/sprite-lab/assets/characters')
 const tool = (...args: string[]): string => execFileSync('python3', [join(REPO, 'tools/gym/gym.py'), ...args], { timeout: 30_000, killSignal: 'SIGKILL', encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
@@ -359,4 +361,38 @@ it('preserves omitted sound references in Python results, hashes audio inputs an
   writeFileSync(join(next, 'bundle.json'), JSON.stringify({ ...bundle, skill: { ...bundle.skill, sounds: [] } }))
   tool('result', dir('a2'), '--bundle', join(next, 'bundle.json'), '--summary', '연결 제거')
   expect(getExperiment(game, REPO, id).attempts[1].result?.bundle?.skill.sounds).toEqual([])
+})
+
+it('saves an empty wiring request with its target, reports changes and requires a current passing check', () => {
+  const scene = 'battle.tscn'
+  writeFileSync(join(game, scene), '[gd_scene format=3]\n')
+  writeFileSync(join(game, 'old.gd'), 'extends Node\n')
+  const requested = requestWiring({ id: 'test', name: 'Test', path: game, godot: null }, REPO, { skill: bundle.skill.id, scene: null, want: '' })
+  if (!requested.ok || !requested.experiment) throw new Error(JSON.stringify(requested))
+  const id = requested.experiment
+  const dir = join(game, 'gym/experiments', id, 'attempts/a1')
+  const view = () => getExperiment(game, REPO, id).attempts[0]
+  expect(listExperiments(game)).toEqual([expect.objectContaining({ id, kind: 'wiring' })])
+  expect(view().input?.wiring).toMatchObject({ skill: bundle.skill.id, target: 'slime_lava', scene: null })
+  expect(attemptRunLaunch(game, REPO, id, 'a1')).toMatchObject({ edit: [game], dirs: [game] })
+
+  writeFileSync(join(game, scene), '[gd_scene format=3]\n[node name="Battle" type="Node2D"]\n')
+  writeFileSync(join(game, 'new.gd'), 'extends Node2D\n')
+  rmSync(join(game, 'old.gd'))
+  tool('result', dir, '--summary', 'Connected', '--scene', scene)
+  expect(view().result?.scene).toBe(scene)
+  expect(view().wiringFiles).toEqual(expect.arrayContaining([
+    { path: scene, change: 'changed' }, { path: 'new.gd', change: 'added' }, { path: 'old.gd', change: 'deleted' }
+  ]))
+  const adopt = () => setVerdict(game, REPO, id, 'a1', { kind: 'adopt' })
+  expect(adopt()).toMatchObject({ ok: false, message: expect.stringContaining('검사 기록이 없습니다') })
+  const check = { version: 1, scene, sceneProblem: null, runId: 'run-1', detail: '검사 실패' }
+  const writeCheck = (at: string, passed: boolean) => writeFileSync(join(dir, 'wiring-check.json'), JSON.stringify({ ...check, at, passed }))
+  writeCheck('2000-01-01T00:00:00.000Z', true)
+  expect(adopt()).toMatchObject({ ok: false, message: expect.stringContaining('결과가 바뀌었습니다') })
+  writeCheck('2099-01-01T00:00:00.000Z', false)
+  expect(adopt()).toMatchObject({ ok: false, message: expect.stringContaining('검사 실패') })
+  writeCheck('2099-01-01T00:00:00.000Z', true)
+  expect(view().wiringCheck).toMatchObject({ scene, passed: true })
+  expect(adopt()).toMatchObject({ ok: true })
 })

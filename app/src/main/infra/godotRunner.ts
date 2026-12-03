@@ -55,20 +55,21 @@ export async function runGodotHeadless(opts: HeadlessGodotOptions): Promise<Head
 }
 
 const IMPORT_TIMEOUT_MS = 120_000
-const importing = new Map<string, Promise<void>>()
+const importing = new Map<string, Promise<HeadlessGodotResult>>()
 
-/** `godot --headless --path <game> --import` once, when `<game>/.godot` is missing. */
-export function ensureGodotImported(executable: string, gamePath: string): Promise<void> {
-  // Before the .godot check: the import creates .godot long before it finishes.
+export function reimportGodot(executable: string, gamePath: string): Promise<HeadlessGodotResult> {
   const running = importing.get(gamePath)
   if (running) return running
-  if (existsSync(join(gamePath, '.godot'))) return Promise.resolve()
-  const done = new Promise<void>((resolve) => {
-    const child = spawn(executable, ['--headless', '--path', gamePath, '--import'], { stdio: 'ignore' })
-    const timer = setTimeout(() => child.kill('SIGKILL'), IMPORT_TIMEOUT_MS)
-    child.on('error', () => undefined)
-    child.on('close', () => { clearTimeout(timer); resolve() })
-  }).then(() => { importing.delete(gamePath) })
+  const done = runGodotHeadless({
+    executable, args: ['--headless', '--path', gamePath, '--import'], timeoutMs: IMPORT_TIMEOUT_MS
+  }).finally(() => { importing.delete(gamePath) })
   importing.set(gamePath, done)
   return done
+}
+
+/** `godot --headless --path <game> --import` once, when `<game>/.godot` is missing. */
+export async function ensureGodotImported(executable: string, gamePath: string): Promise<void> {
+  const running = importing.get(gamePath)
+  if (running) await running
+  else if (!existsSync(join(gamePath, '.godot'))) await reimportGodot(executable, gamePath)
 }

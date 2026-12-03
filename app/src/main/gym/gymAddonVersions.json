@@ -1,0 +1,45 @@
+{
+  "gym.gd": [
+    "1dc15ebef16f4aadac5a62c9a774974c2d6b4f708658f39ce9da82f0e03f4ab5",
+    "f15dac0977607ceeb67701443d727d261605afc55a5d6d51d49db7ed48e655db",
+    "f3cd41da560f1c48ca1e5c98d48d7e8c0d06a7b8f96585900800a733d115e6b9"
+  ],
+  "gym.gd.uid": [
+    "aaefe3750bd23a99026430d567ba7c8df88a393dd1a69149dd22a4a5be36a889"
+  ],
+  "gym_item.gd": [
+    "a912ebfdec1289388de2ef79d0a218cd3140124a046ea587d4bc215eb93dee56"
+  ],
+  "gym_item.gd.uid": [
+    "1677270f996ae0adfb8d55838f199ba0996fcda57c93f02f007dbb40082a342f"
+  ],
+  "gym_judge.gd": [
+    "4ead4dda950eda531c4334bfa5e0fd94198186341825a1c5511b2222f730281d",
+    "9fd4b2a465b9a589b61dd95e43e60ac09aefc8adc11dd135f2570a6195ab522e"
+  ],
+  "gym_judge.gd.uid": [
+    "fbb89c0d4ca310a007e3c60074438a2a62c01313a63eb0a869ae9da365a46892"
+  ],
+  "overlay.gd": [
+    "b42a83fc66732828d4dad8a1d0855bebbffe470ad477d7b73281b8a277d1bc78"
+  ],
+  "overlay.gd.uid": [
+    "3cd3316e8eb253c7c88587f6890c92a5c5cbcffafccbed85df9ef6be5d68e2c8"
+  ],
+  "plugin.cfg": [
+    "7c8c288212653af73e8bdb5dbb35e593f6a7d7dae42fbecd91b1d84f53981b61",
+    "f8f3a88ec1fb616bdef10f0265f2998f9532bdd75695b2c79f5eeba6d4e2f664"
+  ],
+  "plugin.gd": [
+    "b5cff99661bdb27b6399b2aa922ae05f335e8b21c0e29a45f42cf25722f570da"
+  ],
+  "plugin.gd.uid": [
+    "b81f1abaaca40186047cb483184182ebcfe83810b56e4628e79ef8c26eb001b1"
+  ],
+  "templates/item.gd.txt": [
+    "3dad3d53ede6c0d641fcbb54c2077df022a6a125b8e216d2838ebb767f06f08e"
+  ],
+  "templates/item.tscn.txt": [
+    "01288a046e45d2cfe7acc0c6c1d26c22e1295d91f2d809a85b7c4a4f1c49448c"
+  ]
+}

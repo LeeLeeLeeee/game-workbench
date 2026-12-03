@@ -6,11 +6,11 @@
  */
 import playRules from './rules/playRules.json'
 import { canonical, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillEffectIds, type PlayBundle } from './playAssets'
-import type { GymFailure } from './contracts/gym'
+import type { GymFailure, WiringCheck, WiringInput, WiringStart } from './contracts/gym'
 import type { CombatScene } from './combat'
 
-export type ExperimentKind = 'staging' | 'logic'
-export const KIND_LABEL: Record<ExperimentKind, string> = { staging: '연출', logic: '로직' }
+export type ExperimentKind = 'staging' | 'logic' | 'wiring'
+export const KIND_LABEL: Record<ExperimentKind, string> = { staging: '연출', logic: '로직', wiring: '전투 잇기' }
 
 export interface ExperimentRequest {
   /** 원하는 느낌 / 결과. */
@@ -65,7 +65,7 @@ export interface ExperimentFile {
   archived: boolean
   createdAt: string
   updatedAt: string
-  start: { staging: StagingStart | null; logic: LogicStart | null }
+  start: { staging: StagingStart | null; logic: LogicStart | null; wiring?: WiringStart }
   /** Attempt the user adopted; history keeps every adoption. */
   adopted: string | null
   adoptions: { attempt: string; at: string }[]
@@ -86,6 +86,7 @@ export interface AttemptInput {
   base: string | null
   staging: StagingStart | null
   logic: (LogicStart & { run?: GymFailure }) | null
+  wiring?: WiringInput
   /** sha256 of canonical(input without inputHash). Results must carry the same hash. */
   inputHash: string
 }
@@ -142,6 +143,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 export const EXPERIMENT_ID = PLAY_ID
 export const ATTEMPT_ID = new RegExp(playRules.attemptPattern)
 
+export function validWiringScene(value: unknown): value is string {
+  return typeof value === 'string' && value.endsWith('.tscn') && !/[:\\]/.test(value)
+    && value.split('/').every((part) => part && part !== '.' && part !== '..')
+}
+
 /** Agent status/result of one attempt as the app reads it: wrong experiment, attempt or input = not this attempt's. */
 export function checkResult(input: AttemptInput, value: unknown): { result: AttemptResult } | { problem: string } {
   if (!isRecord(value) || value.version !== 1) return { problem: 'result.json 형식(version 1)이 아닙니다.' }
@@ -158,8 +164,12 @@ export function checkResult(input: AttemptInput, value: unknown): { result: Atte
     bundle = parsed.bundle
     if (input.staging) bundle.skill = preserveSkillSounds(bundle.skill, input.staging.bundle.skill)
   }
+  const scene = input.kind === 'wiring' ? value.scene : undefined
+  if (input.kind === 'wiring' && (!validWiringScene(scene) || typeof value.savedAt !== 'string' || !Number.isFinite(Date.parse(value.savedAt)))) {
+    return { problem: '결과에 게임 폴더 기준 전투 장면 경로(.tscn)와 저장 시간이 필요합니다.' }
+  }
   return { result: { version: 1, experiment: input.experiment, attempt: input.attempt, inputHash: input.inputHash, summary: value.summary, changes, bundle, files,
-    savedAt: typeof value.savedAt === 'string' ? value.savedAt : '' } }
+    ...(typeof scene === 'string' ? { scene } : {}), savedAt: typeof value.savedAt === 'string' ? value.savedAt : '' } }
 }
 
 export function parseBundle(value: unknown): { bundle: PlayBundle } | { problem: string } {
@@ -189,10 +199,13 @@ export function attemptState(experiment: ExperimentFile, record: AttemptRecord, 
  * Adoption is the user's: the attempt needs a valid result, unchanged inputs (staging images) and, for logic, a real
  * Godot run after the result. Returns why it cannot be adopted, or null.
  */
-export function adoptBlock(kind: ExperimentKind, result: AttemptResult | null, resultProblem: string | null, changedFiles: string[], runsAfter: number): string | null {
+export function adoptBlock(kind: ExperimentKind, result: AttemptResult | null, resultProblem: string | null, changedFiles: string[], runsAfter: number, wiring?: WiringCheck | null): string | null {
   if (resultProblem) return resultProblem
   if (!result) return '에이전트 결과가 아직 없습니다. 결과가 저장된 뒤 재생해 보고 확정하세요.'
   if (kind === 'staging' && changedFiles.length) return `이 결과를 만든 뒤 그림이 바뀌었습니다: ${changedFiles.join(', ')}. 지금 그림으로 다시 요청하세요.`
+  if (kind === 'wiring' && (!wiring?.passed || wiring.scene !== result.scene || Date.parse(wiring.at) < Date.parse(result.savedAt))) {
+    return `자동 검사를 통과하지 않았습니다: ${wiring?.passed ? '결과가 바뀌었습니다. 다시 검사하세요.' : wiring?.detail ?? '검사 기록이 없습니다.'}`
+  }
   if (kind === 'logic' && runsAfter === 0) return '결과 저장 뒤 실제 Godot 검사 기록이 없습니다. 로직 검사에서 실행한 뒤 확정하세요.'
   return null
 }
@@ -210,8 +223,12 @@ export function parseExperiment(value: unknown): { experiment: ExperimentFile } 
   if (!isRecord(value) || value.version !== 1) return { problem: 'experiment.json 형식(version 1)이 아닙니다.' }
   if (typeof value.id !== 'string' || !EXPERIMENT_ID.test(value.id)) return { problem: 'id가 올바르지 않습니다.' }
   if (typeof value.name !== 'string' || !value.name.trim()) return { problem: '이름이 없습니다.' }
-  if (value.kind !== 'staging' && value.kind !== 'logic') return { problem: '종류가 연출/로직이 아닙니다.' }
+  if (value.kind !== 'staging' && value.kind !== 'logic' && value.kind !== 'wiring') return { problem: '실험 종류를 읽을 수 없습니다.' }
   if (!Array.isArray(value.attempts) || !isRecord(value.target) || !isRecord(value.start)) return { problem: '시도·대상 정보가 없습니다.' }
+  if (value.kind === 'wiring') {
+    const wiring = value.start.wiring
+    if (!isRecord(wiring) || typeof wiring.skill !== 'string' || (wiring.scene !== null && !validWiringScene(wiring.scene))) return { problem: '전투 잇기의 시작 조건이 없습니다.' }
+  }
   // Structure was written by the app; the checks above guard against hand edits that would break the screens.
   return { experiment: value as unknown as ExperimentFile }
 }

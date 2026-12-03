@@ -95,3 +95,18 @@ def test_legacy_bundle_keeps_sounds_from_previous_attempt(bundle):
         del skill[key]
     sounds = [{'sound': 'thud', 'at': 'hit', 'frame': 0, 'when': 'hit', 'volume': 50}]
     assert gym.check_bundle(bundle, {'skill': {'sounds': sounds}})['skill']['sounds'] == sounds
+
+
+def test_wiring_result_saves_an_existing_game_scene(tmp_path):
+    folder = make_attempt(tmp_path, 'a1', kind='wiring')
+    scene = tmp_path / 'battle.tscn'
+    scene.write_text('[gd_scene format=3]\n', encoding='utf-8')
+    args = ['result', str(folder), '--summary', 'Connected', '--file', scene.name]
+    for invalid in ('../battle.tscn', 'res://battle.tscn', './battle.tscn', 'absent.tscn', 'battle.gd'):
+        assert gym.main([*args, '--scene', invalid]) != 0
+        assert not (folder / 'result.json').exists()
+    assert gym.main(args) != 0
+    assert gym.main([*args, '--scene', scene.name]) == 0
+    result = gym.read_json(folder / 'result.json')
+    assert result['scene'] == scene.name
+    assert result['files'] == [gym.file_ref(tmp_path, scene.name)]
