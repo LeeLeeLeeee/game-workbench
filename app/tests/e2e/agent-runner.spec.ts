@@ -271,6 +271,18 @@ test('제작: a failed agent and a missing CLI are explained in one line', async
   }, FAKE)
 })
 
+test('제작: a blocked run shows its reason before opening details', async () => {
+  const reason = 'Aseprite를 찾을 수 없습니다.'
+  script([init, { out: { type: 'result', subtype: 'success', result: JSON.stringify({ outcome: 'blocked', reason }) } }])
+  await runButton().click()
+  const result = handoff().locator('.handoff-result')
+  await expect(result.getByText('막힘', { exact: true })).toBeVisible()
+  await expect(result.locator('.handoff-reason')).toHaveText(`단계가 끝나지 않았습니다 · ${reason}`)
+  await result.getByText('자세히', { exact: true }).click()
+  await expect(result.getByText('종료 코드 0', { exact: true })).toBeVisible()
+  await expect(result.getByText(`도구 오류 · ${reason}`, { exact: true })).toHaveCount(0)
+})
+
 test('제작: a command refused after recording failure only appears in the log', async () => {
   const go = join(root, 'go-after-failure')
   const command = 'tools/agent/run ls -la'

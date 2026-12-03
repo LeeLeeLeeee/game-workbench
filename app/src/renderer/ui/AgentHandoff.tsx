@@ -29,9 +29,9 @@ function Ended({ run, progressed, onOpenSettings }: { run: AgentRunView; progres
   const result = resultOf(run, progressed)
   const minutes = run.endedAt ? Math.max(0, Math.round((Date.parse(run.endedAt) - Date.parse(run.startedAt)) / 60_000)) : 0
   const denial = run.denied.length > 0 ? deniedText(run.denied.length, progressed) : null
-  const reason = result.text === '막힘' && denial ? denial
+  const reason = run.blockedReason ?? (result.text === '막힘' && denial ? denial
     : run.reason === run.warning || /^종료 코드 /.test(run.reason ?? '') ? '작업 중 오류가 났습니다.'
-      : run.reason ?? (run.warning ? '작업 중 오류가 났습니다.' : '실행을 눌러 다시 시작하세요.')
+      : run.reason ?? (run.warning ? '작업 중 오류가 났습니다.' : '실행을 눌러 다시 시작하세요.'))
   const report = run.report ?? (/^(끝|실패): /.test(run.activity) ? run.activity : null)
   return <div className="handoff-result">
     <span className="caption">지난 실행</span>
@@ -45,7 +45,7 @@ function Ended({ run, progressed, onOpenSettings }: { run: AgentRunView; progres
       <p className="caption">{AGENT_LABELS[run.agent]} · {run.endedAt ? `${clock(run.endedAt)} 끝 · ` : ''}{minutes < 1 ? '1분 미만' : `${minutes}분`}</p>
       {run.exitCode !== null && <p className="caption">종료 코드 {run.exitCode}</p>}
       {denial && <p className="handoff-activity">{denial}. {run.denied.join(' · ')}</p>}
-      {run.warning && <p className="handoff-activity">도구 오류 · {run.warning}</p>}
+      {run.warning && (progressed || reason !== run.warning) && <p className="handoff-activity">도구 오류 · {run.warning}</p>}
       {run.reason && run.reason !== run.warning && (progressed || reason !== run.reason) && <p className="handoff-activity">{run.reason}</p>}
       {report && <p className="handoff-activity handoff-report">{report}</p>}
     </details>
