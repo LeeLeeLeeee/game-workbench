@@ -747,7 +747,13 @@ function AnimationReview({ gameId, job, head, notes, notice, foot, handoff, root
     {job.sheet && <PickedWarnings job={job} />}
     {job.facts.open.length > 0 && <section aria-label="남은 문제" className="review-section">
       <h2 className="side-panel-title">남은 문제 <span>{job.facts.open.length}개</span></h2>
-      <ul>{job.facts.open.map((text) => <li key={text}>{text}</li>)}</ul>
+      <ul>{job.facts.open.map((text) => {
+        const coordinates = text.indexOf(' — 칸(x,y): ')
+        if (coordinates === -1) return <li key={text}>{text}</li>
+        return <li key={text}><span>{text.slice(0, coordinates)}</span>
+          <details><summary>좌표 보기</summary><p className="caption">{text.slice(coordinates + 3)}</p></details>
+        </li>
+      })}</ul>
     </section>}
     {(job.spec.style || job.facts.styleLine) && <p className="caption">동작 방식: {job.spec.style ? `${job.spec.style.title}: ${job.spec.style.flow.join(' → ')}` : `${job.facts.styleLine} (에이전트가 정함)`}</p>}
     {!job.spec.style && job.spec.styleHint?.trim() && <p className="caption">에이전트에게 준 설명: {job.spec.styleHint.trim()}</p>}

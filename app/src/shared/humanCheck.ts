@@ -90,7 +90,9 @@ export function readHumanCheck(raw: unknown, stage: HumanCheckStage, picture: (p
   return { items, stale }
 }
 
-export function humanCheckLocation(location: HumanCheckLocation, fullPath = false): string {
+export function humanCheckLocation(location: HumanCheckLocation, { candidates, forReason }: {
+  candidates?: readonly string[]; forReason?: boolean
+} = {}): string {
   if ('frames' in location) {
     const frames = [...new Set(location.frames)].sort((a, b) => a - b)
     const ranges: string[] = []
@@ -101,15 +103,24 @@ export function humanCheckLocation(location: HumanCheckLocation, fullPath = fals
     }
     return `프레임 ${ranges.join(', ')}`
   }
-  const name = fullPath ? location.image : (location.image.split('/').at(-1) ?? '').replace(/\.png$/i, '')
-  if (!location.box) return name
+  const { image } = location
+  if (!forReason) {
+    const candidate = candidates?.indexOf(image) ?? -1
+    if (candidate >= 0) return `후보 ${candidate + 1}`
+    if (image.startsWith('01-design/')) return '디자인 그림'
+    if (image.startsWith('05-joints/')) return '관절 그림'
+    if (image === '06-parts/recompose.png') return '다시 합친 그림'
+    if (image.startsWith('06-parts/')) return '부위 그림'
+    return '픽셀 그림'
+  }
+  if (!location.box) return image
   const [x, y, w, h] = location.box
-  return `${name} · (${x}, ${y})부터 ${w}×${h}`
+  return `${image} · (${x}, ${y})부터 ${w}×${h}`
 }
 
 export function withHumanCheckReason(reason: string, items: HumanCheckItem[], limit = Infinity): string {
   if (items.length === 0) return reason
-  const lines = items.map(item => `사람이 볼 것 · 이상함: ${item.what} (${item.where.map(location => humanCheckLocation(location, true)).join(', ')})`)
+  const lines = items.map(item => `사람이 볼 것 · 이상함: ${item.what} (${item.where.map(location => humanCheckLocation(location, { forReason: true })).join(', ')})`)
   for (let shown = lines.length; shown >= 0; shown--) {
     const omitted = lines.length - shown
     const result = [reason, ...lines.slice(0, shown), omitted ? `외 ${omitted}개` : ''].filter(Boolean).join('\n')

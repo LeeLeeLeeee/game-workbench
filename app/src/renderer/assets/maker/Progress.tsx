@@ -1107,6 +1107,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           ...previous, [checkKey]: { ...previous[checkKey], [id]: choice }
         }))}
         locationSelected={selectedWarning?.id}
+        candidates={design?.candidates}
         onBox={touchFile && comparisonView ? (id, location) => {
           if (!location.box) return
           const [x, y, width, height] = location.box

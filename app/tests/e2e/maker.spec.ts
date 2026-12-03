@@ -1297,6 +1297,15 @@ test('design candidate pick waits for an agent; final confirm becomes complete o
   const status = progressFixture('01-pick')
   mkdirSync(join(charDir(), '01-design'), { recursive: true })
   for (const file of status.steps['01-design'].candidates) cpSync(join(game, 'art', 'review', 'palette-compare-4x.png'), join(charDir(), file))
+  const candidates = status.steps['01-design'].candidates
+  writeFileSync(join(charDir(), '01-design', 'human-check.json'), JSON.stringify({
+    version: 1, stage: '01-design',
+    subject: [...candidates].reverse().map(path => ({ path, sha256: createHash('sha256').update(readFileSync(join(charDir(), path))).digest('hex') })),
+    items: ['모자 챙', '등짐 끈', '신발 끝'].map((what, index) => ({
+      id: `design-${index}`, what, why: '밝은 배경에서도 모양이 읽히는지',
+      where: [{ image: candidates[index === 0 ? 1 : 0], box: [2, 2, 3, 3] }]
+    }))
+  }))
   // The agent's dry run of 02 on each candidate (pixel.py --preview) is shown under it in plain words.
   writeFileSync(join(charDir(), '01-design', 'design-v1.preview.json'), JSON.stringify({ version: 1, ok: true, height: 44, targetHeight: 44, block: [7, 7], fits: true, problems: [] }))
   writeFileSync(join(charDir(), '01-design', 'design-v2.preview.json'), JSON.stringify({ version: 1, ok: false, height: 30, targetHeight: 44, block: [6.9, 7.2], fits: false, problems: ['키가 30px로 줄어 기준 키에 모자랍니다.'] }))
@@ -1305,6 +1314,11 @@ test('design candidate pick waits for an agent; final confirm becomes complete o
   await expect(design).toContainText('내 차례')
   await design.click()
   await expect(nextTask()).toContainText('후보 하나 고르기 (1–2)')
+  const review = page.getByRole('region', { name: '사람이 볼 것 (선택)', exact: true })
+  const hatCheck = review.getByRole('listitem').filter({ hasText: '모자 챙' })
+  await expect(hatCheck).toContainText('후보 2')
+  await expect(hatCheck).not.toContainText('(2, 2)')
+  await expect(review.getByRole('button', { name: '위치 보기', exact: true })).toHaveCount(0)
   // Both candidates side by side, each with its own pick.
   await expect(page.getByRole('img', { name: /^후보 [12]$/ })).toHaveCount(2)
   // Silhouettes first (2026-11-18): a figure that reads only in colour is caught before it is picked.
@@ -1498,6 +1512,8 @@ test('픽셀 그림 확정: split comparison, with 고친 칸, 꼭 남길 디테
   await paint.click()
   await eyes.click()
   await expect(marks).toHaveCount(1)
+  await expect(firstCheck).toContainText('픽셀 그림')
+  await expect(firstCheck).not.toContainText('(2, 2)')
   await firstCheck.getByRole('button', { name: '위치 보기', exact: true }).click()
   await expect(marks).toHaveCount(0)
   await expect(compare.getByRole('img', { name: '사람이 볼 위치', exact: true })).toBeVisible()

@@ -2,13 +2,14 @@ import { humanCheckLocation, type HumanCheckChoices, type HumanCheckLocation, ty
 import { Button } from '../../ui'
 import './maker.css'
 
-export function HumanCheck({ review, choices, onChoose, onFrame, onBox, locationSelected }: {
+export function HumanCheck({ review, choices, onChoose, onFrame, onBox, locationSelected, candidates }: {
   review: HumanCheckView
   choices: HumanCheckChoices
   onChoose: (id: string, choice: 'ok' | 'odd') => void
   onFrame?: (frame: number) => void
   onBox?: (id: string, location: Extract<HumanCheckLocation, { image: string }>) => void
   locationSelected?: string
+  candidates?: readonly string[]
 }) {
   return <section className="review-section mk-human-check" aria-label="사람이 볼 것 (선택)">
     <h2 className="side-panel-title">사람이 볼 것 (선택)</h2>
@@ -21,7 +22,7 @@ export function HumanCheck({ review, choices, onChoose, onFrame, onBox, location
         {item.where.map((location, index) => {
           const id = `human-check/${item.id}/${index}`
           return <div key={id} className="mk-human-check-location">
-            <span className="caption">{humanCheckLocation(location)}</span>
+            <span className="caption">{humanCheckLocation(location, { candidates })}</span>
             {'frames' in location
               ? onFrame && [...new Set(location.frames)].map(frame =>
                 <Button key={frame} className="mk-human-check-frame" aria-label={`${frame}번 프레임 보기`} onClick={() => onFrame(frame)}>{frame}</Button>)

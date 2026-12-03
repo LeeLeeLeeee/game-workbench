@@ -306,7 +306,7 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
       writeHumanCheck(dir, [[3, 4], [4, 5], [5, 6]])
       const result = join(dir, 'result.json')
       const existing = JSON.parse(readFileSync(result, 'utf8')) as Record<string, unknown>
-      writeFileSync(result, JSON.stringify({ ...existing, warnings: [
+      writeFileSync(result, JSON.stringify({ ...existing, open: ['3번: 외곽선 기준 위치 2곳 — 칸(x,y): (41,46), (52,55)'], warnings: [
         { frame: 3, text: '왼발이 뜹니다.' }, { frame: 3, text: '손이 바뀝니다.' }, { frame: 6, text: '칼끝이 움직입니다.' },
         { frame: 16, text: '마지막 자세를 확인하세요.' }
       ] }))
@@ -429,6 +429,13 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   const workspace = page.getByRole('main', { name: '결정' })
   const strip = workspace.getByRole('group', { name: '제작 프레임' })
   const side = page.getByRole('complementary', { name: '옆 패널' })
+  const remaining = side.getByRole('region', { name: '남은 문제' })
+  await expect(remaining.getByText('3번: 외곽선 기준 위치 2곳', { exact: true })).toBeVisible()
+  const coordinates = remaining.getByText('칸(x,y): (41,46), (52,55)', { exact: true })
+  await expect(coordinates).toBeHidden()
+  await remaining.getByText('좌표 보기', { exact: true }).click()
+  await expect(coordinates).toBeVisible()
+  await remaining.getByText('좌표 보기', { exact: true }).click()
   const third = strip.getByRole('button', { name: '제작 프레임 3', exact: true })
   const sixth = strip.getByRole('button', { name: '제작 프레임 6', exact: true })
   const editThird = strip.getByRole('checkbox', { name: '3번 프레임 수정', exact: true })
