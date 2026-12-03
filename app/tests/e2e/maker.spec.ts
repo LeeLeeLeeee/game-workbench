@@ -1495,15 +1495,26 @@ test('픽셀 그림 확정: split comparison, with 고친 칸, 꼭 남길 디테
   await firstCheck.getByRole('button', { name: '위치 보기', exact: true }).click()
   await expect(marks).toHaveCount(0)
   await expect(compare.getByRole('img', { name: '사람이 볼 위치', exact: true })).toBeVisible()
+  await expect(firstCheck).toContainText('아직 고르지 않음')
+  const checkHeight = (await firstCheck.boundingBox())?.height
+  const redo = page.getByRole('region', { name: '다시 요청', exact: true })
+  const notice = redo.locator('.mk-human-check-redo-note')
+  await expect(notice.getByText('이상함으로 표시한 항목 없음', { exact: true })).toBeVisible()
+  const noticeHeight = (await notice.boundingBox())?.height
   await firstCheck.getByRole('button', { name: '이상함', exact: true }).click()
   await expect(firstCheck).toContainText('이상함으로 표시함')
+  expect((await firstCheck.boundingBox())?.height).toBe(checkHeight)
+  expect((await notice.boundingBox())?.height).toBe(noticeHeight)
   await expect(page.getByRole('button', { name: '픽셀 그림 확정', exact: true })).toBeEnabled()
-  const redo = page.getByRole('region', { name: '다시 요청', exact: true })
-  await expect(redo).toContainText('이상함 1개가 다시 요청 이유에 함께 들어갑니다')
+  await expect(notice.getByText('이상함 1개가 다시 요청 이유에 함께 들어갑니다', { exact: true })).toBeVisible()
+  await redo.getByRole('textbox').fill('손잡이를 조금 더 밝게')
   await redo.getByRole('button', { name: /^(이유만 적고 )?다시 요청$/ }).click()
   await expect.poll(() => (JSON.parse(readFileSync(join(charDir(), 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)).toMatchObject({
-    step: '04-touch', kind: 'redo', reason: '사람이 볼 것 · 이상함: 손잡이와 손 (base · (2, 2)부터 3×3)'
+    step: '04-touch', kind: 'redo', reason: '손잡이를 조금 더 밝게\n사람이 볼 것 · 이상함: 손잡이와 손 (04-touch/base.png · (2, 2)부터 3×3)'
   })
+  const saved = page.getByRole('status').filter({ hasText: '저장한 결정' })
+  await expect(saved).toHaveCSS('white-space', 'pre-wrap')
+  expect(await saved.textContent()).toContain('손잡이를 조금 더 밝게\n사람이 볼 것')
 })
 
 test('관절: dragging snaps to picture pixels and saves a fix without changing the confirmed picture', async () => {

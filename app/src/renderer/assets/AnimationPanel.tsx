@@ -593,7 +593,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       </div>}
       <label htmlFor={`retry-${job.spec.id}`} className="side-panel-title">{retryTool ? '고칠 점 (선택)' : '고칠 점'}</label>
       <textarea id={`retry-${job.spec.id}`} ref={reasonInput} className="input" rows={3} value={manualReason} onChange={(e) => setManualReason(e.target.value)} placeholder="예: 3~4프레임에서 검을 잡은 손이 바뀝니다." />
-      <HumanCheckRedoNote count={oddChecks.length} />
+      {humanCheck && !humanCheck.problem && <HumanCheckRedoNote count={oddChecks.length} />}
       {job.state === 'review' && <>
         <div className="animation-scope">
           <p className="caption">수정 대상 · {targetFrames ? `${targetFrames.length}개 (${targetFrames.join(', ')}번)` : `전체 ${job.spec.frameCount}개`}</p>

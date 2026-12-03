@@ -1,6 +1,8 @@
 """Validate the human review list next to a maker stage or animation request."""
 
+import hashlib
 import json
+from io import BytesIO
 import re
 from pathlib import Path
 
@@ -47,12 +49,15 @@ def validate(path, *, stage=None, frame_count=None, candidates=()):
             image = (root / name).resolve()
             if not image.is_relative_to(root):
                 return [f"subject.path가 폴더를 벗어납니다. ({name})"]
-            with Image.open(image) as png:
+            data = image.read_bytes()
+            with Image.open(BytesIO(data)) as png:
                 if png.format != "PNG":
                     return [f"subject.path가 PNG가 아닙니다. ({name})"]
                 sizes[name] = png.size
         except (OSError, ValueError, RuntimeError, Image.DecompressionBombError):
             return [f"subject 그림을 읽을 수 없습니다. ({name})"]
+        if hashlib.sha256(data).hexdigest() != digest.lower():
+            return [f"subject의 SHA-256이 지금 그림과 다릅니다. ({name})"]
     if stage == "01-design" and not all(name in sizes for name in candidates):
         return ["subject에 남은 디자인 후보를 모두 넣으세요."]
 

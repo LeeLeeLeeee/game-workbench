@@ -283,6 +283,13 @@ class ClipTests(unittest.TestCase):
             self.assertFalse((self.folder / "result.json").exists())
             for item in check["items"]:
                 item["where"] = [{"frames": [1, 2]}]
+            valid_digest = check["subject"][0]["sha256"]
+            check["subject"][0]["sha256"] = "0" * 64
+            clip.write_json(check_path, check)
+            with self.assertRaisesRegex(ValueError, "subject의 SHA-256이 지금 그림과 다릅니다"):
+                clip.review(self.folder, self.spec, Path("review.md"), "ready", [])
+            export.assert_not_called()
+            check["subject"][0]["sha256"] = valid_digest
             clip.write_json(check_path, check)
             clip.review(self.folder, self.spec, Path("review.md"), "ready", [])
             self.assertEqual(export.call_count, 2)

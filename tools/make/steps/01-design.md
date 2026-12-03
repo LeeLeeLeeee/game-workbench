@@ -64,7 +64,7 @@
      가장자리에서 한 칸을 넘는 보정이 필요하면 빈 칸을 메우지 않고 투명도 검사에 실패 이유와 관련 타일을 남깁니다. 보정을 마친 경우에는 같은 검사에 채운 칸과 잘라낸 칸 수를 표시합니다.
    - **발 수(`feet`, 2026-11-22):** `problems`에 "바닥에 닿는 끝: 뼈대 N개, 그림 M덩어리"가 있으면 그림의 발 수가 뼈대와 다릅니다(거미 후보들이 무릎 8개에 발 6·9·7·7개였는데 관절 단계에서야 드러남). 바닥 끝이 5개 이상인 뼈대(거미)는 하나만 달라도, 4개 이하(두 발·네 발)는 둘 이상 다를 때 알립니다(먼 발이 가까운 발 뒤에 숨거나 발가락이 떨어져 하나 차이는 흔함). 그 후보의 바닥 쪽을 직접 세어 다리가 빠졌거나 더 있으면 순서 4대로 뺍니다.
 6. 끝내기:
-   - 캐릭터는 남은 후보를 모두 `subject`에 넣어 [`human-check.json`](../RUNBOOK.md#3-단계-공통)을 씁니다.
+   - 캐릭터는 끝내기 전에 `01-design/human-check.json`([RUNBOOK 3절 「사람이 볼 것」](../RUNBOOK.md#3-단계-공통))을 씁니다. 남은 후보 모두에 해당하는 몸의 논리를 고릅니다. 예를 들면 무기를 든 손과 어깨가 이어지는지, 갑옷 판이 몸통을 굽힐 자리를 막지 않는지입니다. `subject`에 남은 후보를 모두 넣고, `where`에는 후보마다 그 자리의 상자를 한 줄씩 적습니다.
    - 후보 2장 이상: `finish D 01-design needs_review --candidate 01-design/design-v1.main.png --candidate 01-design/design-v2.main.png --candidate 01-design/design-v3.main.png`(시트에서 자른 후보. 본체 한 장 요청은 `design-v<n>.png`). 사용자가 앱에서 고릅니다.
    - 타일셋 견본이 맞으면: `finish D 01-design needs_review --candidate 01-design/design-v1.png --checks D/01-design/checks.json`으로 견본 한 장의 확인을 기다립니다.
    - 벽 세트: `--preview 01-design/design-v1.png`로 조각 자리, 크기, 윤곽을 검사합니다. 검사를 통과했거나 미리보기 JSON의 `wallOutline.repairable`이 참이면 `finish D 01-design needs_review --candidate 01-design/design-v1.png`로 후보를 올리고 확인을 기다립니다. 손질로 넘길 수 있는 후자는 앱에 손질할 조각과 이유가 표시됩니다.

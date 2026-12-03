@@ -1105,7 +1105,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         : redoStep.id === '01-design' && view.roomDoodle?.usable && view.job.started
           ? <p className="caption">디자인 후보가 확정된 뒤에는 다시 요청에도 보낸 낙서 판을 씁니다.</p> : undefined}
       requestBlocked={unsavedRoomDoodle} hasReason={oddChecks.length > 0}
-      afterReason={<HumanCheckRedoNote count={oddChecks.length} />}
+      afterReason={humanCheck && !humanCheck.problem && <HumanCheckRedoNote count={oddChecks.length} />}
       dropsTouch={dropsTouch} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen} actions={{
         onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, withHumanCheckReason(reason, oddChecks)),
           editingPlacement ? () => setPlacementDraft(null) : undefined, true) },

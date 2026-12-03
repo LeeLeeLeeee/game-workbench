@@ -23,7 +23,7 @@ export function HumanCheck({ review, choices, onChoose, onFrame, onBox, location
             <span className="caption">{humanCheckLocation(location)}</span>
             {'frames' in location
               ? onFrame && [...new Set(location.frames)].map(frame =>
-                <Button key={frame} onClick={() => onFrame(frame)}>{frame}번 프레임 보기</Button>)
+                <Button key={frame} className="mk-human-check-frame" aria-label={`${frame}번 프레임 보기`} onClick={() => onFrame(frame)}>{frame}</Button>)
               : onBox && !review.stale && location.box && location.image === '04-touch/base.png' &&
                 <Button pressed={locationSelected === id} onClick={() => onBox(id, location)}>위치 보기</Button>}
           </div>
@@ -31,7 +31,8 @@ export function HumanCheck({ review, choices, onChoose, onFrame, onBox, location
         <div className="mk-human-check-actions">
           <Button pressed={choices[item.id] === 'ok'} onClick={() => onChoose(item.id, 'ok')}>괜찮음</Button>
           <Button pressed={choices[item.id] === 'odd'} onClick={() => onChoose(item.id, 'odd')}>이상함</Button>
-          {choices[item.id] && <span className="caption">{choices[item.id] === 'ok' ? '괜찮음으로 표시함' : '이상함으로 표시함'}</span>}
+          <span className="caption">{choices[item.id] === 'ok' ? '괜찮음으로 표시함'
+            : choices[item.id] === 'odd' ? '이상함으로 표시함' : '아직 고르지 않음'}</span>
         </div>
       </li>)}</ul>
     </>}
@@ -39,5 +40,8 @@ export function HumanCheck({ review, choices, onChoose, onFrame, onBox, location
 }
 
 export function HumanCheckRedoNote({ count }: { count: number }) {
-  return count > 0 ? <p className="caption">이상함 {count}개가 다시 요청 이유에 함께 들어갑니다</p> : null
+  return <div className="mk-human-check-redo-note">
+    <p className="caption" aria-hidden={count > 0}>이상함으로 표시한 항목 없음</p>
+    <p className="caption" aria-hidden={count === 0}>이상함 {count}개가 다시 요청 이유에 함께 들어갑니다</p>
+  </div>
 }

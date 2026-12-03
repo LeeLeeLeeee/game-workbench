@@ -40,6 +40,7 @@ def test_finish_accepts_valid_or_warns_when_missing(char_dir, review, capsys, pr
     ("box", "그림 크기를 벗어납니다"),
     ("image", "subject에 있는 그림"),
     ("candidate", "남은 디자인 후보"),
+    ("hash", "subject의 SHA-256이 지금 그림과 다릅니다"),
 ])
 def test_finish_rejects_invalid_list_without_changing_status(char_dir, review, problem, message):
     path, raw, candidates = review
@@ -52,6 +53,8 @@ def test_finish_rejects_invalid_list_without_changing_status(char_dir, review, p
         location["image"] = "01-design/another.png"
     elif problem == "candidate":
         raw["subject"].pop()
+    elif problem == "hash":
+        Image.new("RGB", (16, 16), "blue").save(char_dir / candidates[0])
     write(path, raw)
     before = (char_dir / "status.json").read_bytes()
     with pytest.raises(status.Stop, match=message):

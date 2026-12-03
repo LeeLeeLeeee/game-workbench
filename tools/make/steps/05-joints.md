@@ -30,5 +30,5 @@
    - 고친 뒤 `--joints`를 다시 돌립니다. 남은 알림은 이유와 함께 검토 체크에 적습니다.
 5. `fixes.joints`의 키는 뼈 이름(회전 중심), `<IK 이름>.end`(손목·발목), `<뼈 이름>.tip`(말단 끝)입니다. 요청한 위치를 기준으로 맞추고, 그림에 붙이는 편이 명백히 더 좋으면 가장 가까운 칸으로 조정한 뒤 바꾼 좌표와 이유를 검토 체크에 적습니다. `--joints`로 다시 보고 맞을 때까지 고칩니다. 기준 그림은 고치지 않습니다.
 6. 그림으로 관절을 맞출 수 없으면(예: 뼈대에 없는 팔다리) `finish D 05-joints failed --message "<무엇이 안 맞나>"`.
-7. 끝: 사람이 관절 위치를 확인할 그림을 골라 [`human-check.json`](../RUNBOOK.md#3-단계-공통)을 씁니다.
+7. 끝: 끝내기 전에 [`05-joints/human-check.json`](../RUNBOOK.md#3-단계-공통)을 씁니다. 관절 자리가 몸 구조에 맞는지 사람이 볼 곳을 `05-joints/review/joints-8x.png` 좌표로 적습니다. 예를 들면 어깨 관절이 갑옷 판 안쪽에 있는지, 무릎이 다리 길이의 어디쯤인지, 꼬리 뿌리가 엉덩이와 이어지는지입니다.
    `finish D 05-joints needs_review --output 05-joints/fit.json "관절 위치" --output 05-joints/review/joints-8x.png "그림에 맞춘 관절" --checks D/05-joints/checks.json --check review ok "<맞춘 관절, 요청 좌표와 달라진 점과 이유, 그림이 요청과 다른 점, 남은 관절 검사 알림과 이유>"`. 사용자에게 앱에서 관절을 확정하거나 다시 요청하라고 안내하고 멈춥니다.

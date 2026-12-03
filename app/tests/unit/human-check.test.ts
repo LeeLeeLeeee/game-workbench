@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { readHumanCheck, withHumanCheckReason, type HumanCheckItem } from '../../src/shared/humanCheck'
+import { humanCheckLocation, readHumanCheck, withHumanCheckReason, type HumanCheckItem } from '../../src/shared/humanCheck'
 
 const path = '04-touch/base.png'
 const digest = 'a'.repeat(64)
@@ -35,13 +35,26 @@ describe('human review list', () => {
     expect(withHumanCheckReason('', [])).toBe('')
   })
 
+  test('shows the short picture name on screen and saves its full path in the reason', () => {
+    expect(humanCheckLocation(items[0].where[0])).toBe('base · (1, 2)부터 3×4')
+    expect(withHumanCheckReason('', items.slice(0, 1))).toBe(
+      '사람이 볼 것 · 이상함: 손과 어깨 (04-touch/base.png · (1, 2)부터 3×4)'
+    )
+  })
+
   test('fits selected checks and the omitted count within 4000 characters', () => {
-    const reason = 'a'.repeat(3950)
+    const reason = 'a'.repeat(3930)
     const out = withHumanCheckReason(reason, items, 4000)
     expect(out.length).toBeLessThanOrEqual(4000)
-    expect(out).toMatch(/^a{3950}\n사람이 볼 것 · 이상함: .+\n외 2개$/)
-    const full = withHumanCheckReason('a'.repeat(4000), items, 4000)
-    expect(full).toHaveLength(4000)
-    expect(full).toMatch(/\n외 3개$/)
+    expect(out).toMatch(/^a{3930}\n사람이 볼 것 · 이상함: .+\n외 2개$/)
+  })
+
+  test('preserves the original reason and preview timing at and past the limit', () => {
+    const timing = '\n프레임 시간 조정: 3번 150ms'
+    const reason = 'a'.repeat(4000 - timing.length) + timing
+    for (const text of [reason.slice(1), reason, 'a' + reason]) {
+      expect(withHumanCheckReason(text, items, 4000)).toBe(text)
+    }
+    expect(withHumanCheckReason(reason.slice(6), items, 4000)).toBe(reason.slice(6) + '\n외 3개')
   })
 })

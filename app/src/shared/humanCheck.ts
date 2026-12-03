@@ -90,7 +90,7 @@ export function readHumanCheck(raw: unknown, stage: HumanCheckStage, picture: (p
   return { items, stale }
 }
 
-export function humanCheckLocation(location: HumanCheckLocation): string {
+export function humanCheckLocation(location: HumanCheckLocation, fullPath = false): string {
   if ('frames' in location) {
     const frames = [...new Set(location.frames)].sort((a, b) => a - b)
     const ranges: string[] = []
@@ -101,7 +101,7 @@ export function humanCheckLocation(location: HumanCheckLocation): string {
     }
     return `프레임 ${ranges.join(', ')}`
   }
-  const name = (location.image.split('/').at(-1) ?? '').replace(/\.png$/i, '')
+  const name = fullPath ? location.image : (location.image.split('/').at(-1) ?? '').replace(/\.png$/i, '')
   if (!location.box) return name
   const [x, y, w, h] = location.box
   return `${name} · (${x}, ${y})부터 ${w}×${h}`
@@ -109,13 +109,11 @@ export function humanCheckLocation(location: HumanCheckLocation): string {
 
 export function withHumanCheckReason(reason: string, items: HumanCheckItem[], limit = Infinity): string {
   if (items.length === 0) return reason
-  const lines = items.map(item => `사람이 볼 것 · 이상함: ${item.what} (${item.where.map(humanCheckLocation).join(', ')})`)
-  const prefix = reason.trimEnd()
+  const lines = items.map(item => `사람이 볼 것 · 이상함: ${item.what} (${item.where.map(location => humanCheckLocation(location, true)).join(', ')})`)
   for (let shown = lines.length; shown >= 0; shown--) {
     const omitted = lines.length - shown
-    const result = [prefix, ...lines.slice(0, shown), omitted ? `외 ${omitted}개` : ''].filter(Boolean).join('\n')
+    const result = [reason, ...lines.slice(0, shown), omitted ? `외 ${omitted}개` : ''].filter(Boolean).join('\n')
     if (result.length <= limit) return result
   }
-  const omitted = `외 ${lines.length}개`
-  return [prefix.slice(0, limit - omitted.length - 1).trimEnd(), omitted].filter(Boolean).join('\n')
+  return reason
 }

@@ -48,7 +48,7 @@ python3 tools/make/touch.py D --replace '#35302f' '#4f4743' --replace '#2a1e17' 
 
    새로 찾은 결함은 4로 고치고 이 목록을 다시 봅니다.
 6. 이유끼리 부딪쳐 고칠 수 없으면 `finish D 04-touch failed --message "<사용자에게 물을 것>"`.
-7. 끝: 캐릭터는 손질한 그림에서 사람이 확인할 곳을 골라 [`human-check.json`](../RUNBOOK.md#3-단계-공통)을 씁니다.
+7. 끝: 캐릭터는 자체 검토(5)를 마친 뒤 [`04-touch/human-check.json`](../RUNBOOK.md#3-단계-공통)을 씁니다. 1배 그림에서 사람이 볼 곳을 `04-touch/base.png` 좌표로 적습니다. 예를 들면 얼굴이 몸과 갈려 읽히는지, 장비가 몸 어디에 걸리는지, 실루엣에서 팔다리가 구분되는지입니다.
    `finish D 04-touch needs_review --output 04-touch/base.png "픽셀 그림" --output 04-touch/patches.json "고친 칸 목록" --checks D/04-touch/checks.json --check review ok "자체 검토: <무기 든 손(무기가 있을 때), 대비, 검토 한 줄>"`
 8. 앱에서 픽셀 그림을 확정한 뒤에는 `04-touch/base.*`가 잠깁니다. 뒤 단계와 그 다시 요청에서는 `touch.py`나 Aseprite로 기준 그림을 고치지 않습니다. 확정 뒤 편집이 발견되거나 그림 자체를 바꿔야 하면 앱에서 픽셀 그림을 다시 요청하도록 안내하고 멈춥니다.
 

@@ -75,7 +75,7 @@ export function StageNotes({ gameId, view, stage, step, image, partsShown, notes
     {humanCheck}
 
     {step.waiting && (
-      <p role="status" className="secondary">
+      <p role="status" className="secondary mk-saved-decision">
         {!saved.finishing && saved.running && <Spinner />}저장한 결정: {DECISION_NAMES[step.waiting.kind]}
         {step.waiting.reason && ` (${userMessage(step.waiting.reason, job.steps, job.kind)})`}. {saved.finishing ? '게임에 넣기를 다시 누르세요.' : saved.running ? '에이전트가 이어서 하고 있습니다.' : saved.queued ? '차례가 되면 에이전트가 이어서 합니다.' : saved.startFailed ? '설정을 확인한 뒤 실행을 누르세요.' : '실행을 눌러 다음 단계를 시작하세요.'}
       </p>
