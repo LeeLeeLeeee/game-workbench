@@ -78,7 +78,7 @@ type RequestWriter = RequestPreviewStore & RequestReferenceWriter
   & Pick<MakeAssetRepo, 'writeSpec' | 'readDecisions' | 'writeDecisions' | 'specSha256' | 'writeRequests'>
   & Pick<StyleRefPort, 'readStyleRef' | 'writeStyleRef'> & Partial<RoomDoodleFiles>
 type MakeViewStore = MakeProgressReader & RequestPreviewStore
-  & Pick<MakeAssetRepo, 'specSha256' | 'listFiles' | 'readText'>
+  & Pick<MakeAssetRepo, 'specSha256' | 'listFiles' | 'readText'> & Pick<MakeMediaPort, 'readImage'>
 
 const OK: MakerActionResult = { ok: true }
 const MISSING: Problem = { field: 'char', message: '없는 에셋입니다.' }
@@ -856,15 +856,25 @@ function archivedPicture(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, 
 /** Characters of a diagnosis the view carries; the file has the rest. */
 export const DIAGNOSIS_MAX = 4000
 
+function candidatePreview(store: Pick<MakeAssetRepo, 'readJson'> & Pick<MakeMediaPort, 'readImage'>, char: string, file: string): CandidatePreview | null {
+  const report = parseCandidatePreview(readJson(store, char, previewFile(file)))
+  if (!report?.mapBoundary) return report
+  const { mapBoundary, ...preview } = report
+  if (mapBoundary.source.file !== file) return preview
+  const image = readImage(store, char, file)
+  if (!image?.startsWith(PNG_DATA_PREFIX)) return preview
+  return sha256(Buffer.from(image.slice(PNG_DATA_PREFIX.length), 'base64')) === mapBoundary.source.sha256 ? report : preview
+}
+
 /**
  * 디자인 후보's dry runs, by candidate, also of the tries a check kept off the candidates (`rejected`), and the failed
  * checks 01-design/checks.json holds for those, so a try failed only there still shows why (U2 last check).
  */
-function designTries(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'>, char: string, job: Job.MakeJob): Pick<MakerView, 'previews' | 'rejected' | 'rejectedChecks'> {
+function designTries(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'> & Pick<MakeMediaPort, 'readImage'>, char: string, job: Job.MakeJob): Pick<MakerView, 'previews' | 'rejected' | 'rejectedChecks'> {
   const design = job.steps.find((s) => s.id === '01-design')
   const checks = parseChecks(readJson(store, char, '01-design/checks.json'))
   const rejected = rejectedDesigns(store, char, job, checks)
-  const previews = Object.fromEntries([...(design?.candidates ?? []), ...rejected].map((c) => [c, parseCandidatePreview(readJson(store, char, previewFile(c)))]))
+  const previews = Object.fromEntries([...(design?.candidates ?? []), ...rejected].map((c) => [c, candidatePreview(store, char, c)]))
   const rejectedChecks = Object.fromEntries(rejected.flatMap((file) => {
     const failed = checks.filter((c) => c.candidate === file && !c.ok)
     return failed.length > 0 ? [[file, failed]] : []

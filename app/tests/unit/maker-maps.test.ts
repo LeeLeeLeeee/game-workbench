@@ -407,6 +407,49 @@ describe('map resources and saved decisions', () => {
     expect(prompt).toContain('Image 1, layout-ref.png')
     expect(readFileSync(join(dir(), 'requests/05-map.md'), 'utf8')).toContain(sent.path)
     expect(store.readManifest(CHAR)?.roomDoodleEditable).toBe(true)
+
+    const status = reviewed()
+    status.manifestSha256 = hash(readFileSync(join(dir(), 'requests/manifest.json')))
+    status.steps['01-design'].state = 'needs_review'
+    status.steps['02-pixel'].state = 'pending'
+    status.steps['05-map'].state = 'pending'
+    writeFileSync(join(dir(), 'status.json'), JSON.stringify(status))
+    expect(getMake(store, CHAR, NOW)?.roomDoodleEditable).toBe(true)
+  })
+
+  it('returns a quarter boundary only for the current candidate PNG', () => {
+    store.writeSpec(CHAR, spec({ ...SETTINGS, view: 'quarter' }))
+    expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
+    const first = '01-design/design-v1.png'
+    const second = '01-design/design-v2.png'
+    const status = reviewed()
+    status.manifestSha256 = hash(readFileSync(join(dir(), 'requests/manifest.json')))
+    status.steps['01-design'] = { ...status.steps['01-design'], state: 'needs_review', candidates: [first, second] }
+    status.steps['02-pixel'].state = 'pending'
+    status.steps['05-map'].state = 'pending'
+    writeFileSync(join(dir(), 'status.json'), JSON.stringify(status))
+    mkdirSync(join(dir(), '01-design'))
+
+    const png = new PNG({ width: 160, height: 80 })
+    const bytes = PNG.sync.write(png)
+    const preview = { version: 1, ok: true, height: null, targetHeight: null, block: null, fits: true, problems: [] }
+    const mapBoundary = {
+      box: [0, 0, 160, 80], method: 'front', size: SETTINGS.size,
+      source: { file: first, sha256: hash(bytes) }
+    }
+    const report = { ...preview, mapBoundary }
+    writeFileSync(join(dir(), first), bytes)
+    writeFileSync(join(dir(), second), bytes)
+    writeFileSync(join(dir(), '01-design/design-v1.preview.json'), JSON.stringify(report))
+    writeFileSync(join(dir(), '01-design/design-v2.preview.json'), JSON.stringify(report))
+    const previews = () => getMake(store, CHAR, NOW)?.previews
+
+    expect(previews()).toEqual({ [first]: report, [second]: preview })
+    png.data[0] = 255
+    writeFileSync(join(dir(), first), PNG.sync.write(png))
+    expect(previews()?.[first]).toEqual(preview)
+    rmSync(join(dir(), first))
+    expect(previews()?.[first]).toEqual(preview)
   })
 
   it.each([[8, 8, 8, 128], [22, 24, 16, 400], [64, 128, 128, 2048]] as const)(

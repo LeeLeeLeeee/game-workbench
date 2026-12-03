@@ -178,7 +178,8 @@ def rim_box(lefts, rights, cols, rows):
         expected = (hi - lo) * 2 / (cols + rows) * width
         if not 0 <= row < len(spans) or abs(spans[row] - expected) > max(6, width * .07):
             return None
-    return [left, float(top), width, height]
+    box = [left, float(top), width, height]
+    return box if matches_front(lefts, rights, cols, rows, box) else None
 
 
 def front_box(lefts, rights, cols, rows):
@@ -187,27 +188,51 @@ def front_box(lefts, rights, cols, rows):
     bottom = int(np.flatnonzero(rights >= 0)[-1]) + 1
     width = right - left
     height = width / 2
-    top = bottom - height
-    bottom_x = left + width * cols / (cols + rows)
-    tolerance = max(6, width * .035)
-    right_edges = rights + 1
-    if max(abs(lefts[bottom - 1] - bottom_x), abs(right_edges[bottom - 1] - bottom_x)) > tolerance:
-        return None
+    box = [left, bottom - height, width, height]
+    return box if matches_front(lefts, rights, cols, rows, box) else None
 
+
+def matches_front(lefts, rights, cols, rows, box):
+    left, top, width, height = box
+    bottom = top + height
+    bottom_x = left + width * cols / (cols + rows)
+    last_row = int(np.flatnonzero(rights >= 0)[-1])
+    tile_width = 2 * width / (cols + rows)
+    # A clipped tip can look small against the full map while spanning much of a tile.
+    tip_tolerance = max(2, tile_width / 6)
+    last_left, last_right = lefts[last_row], rights[last_row] + 1
+    if abs(last_row + 1 - bottom) > tip_tolerance or last_right - last_left > max(6, tile_width / 2):
+        return False
+
+    tolerance = max(6, min(width * .035, tile_width * .75))
+    intercepts = []
     for edges, x, y, slope in (
         (lefts, left, top + height * rows / (cols + rows), 2),
-        (right_edges, right, top + height * cols / (cols + rows), -2),
+        (rights + 1, left + width, top + height * cols / (cols + rows), -2),
     ):
         tips = np.flatnonzero(edges == x)
-        if np.min(np.abs(tips + .5 - y)) > tolerance / 2:
-            return None
-        # Both front edges must follow the projection, even on a long, narrow map.
+        if not len(tips) or np.min(np.abs(tips + .5 - y)) > tolerance / 2:
+            return False
         for fraction in (.25, .5, .75):
             row = math.floor(y + (bottom - y) * fraction)
             expected = x + slope * (row + .5 - y)
             if not 0 <= row < len(edges) or abs(edges[row] - expected) > tolerance:
-                return None
-    return [left, top, width, height]
+                return False
+
+        # Extrapolate the edges near the bottom without using the last scanline itself.
+        start = max(0, math.floor(y + (bottom - y) * .8))
+        stop = min(last_row, math.ceil(y + (bottom - y) * .98))
+        if start >= stop:
+            return False
+        scanlines = np.arange(start, stop) + .5
+        intercepts.append(np.median(edges[start:stop] - slope * scanlines))
+
+    left_intercept, right_intercept = intercepts
+    cross_x = (right_intercept + left_intercept) / 2
+    cross_y = (right_intercept - left_intercept) / 4
+    return (abs(cross_y - (last_row + 1)) <= tip_tolerance
+            and abs(cross_x - bottom_x) <= tolerance
+            and last_left - tolerance <= cross_x <= last_right + tolerance)
 
 
 def valid_quarter_box(box, width, height):
@@ -219,9 +244,29 @@ def valid_quarter_box(box, width, height):
             and abs(w / h / 2 - 1) <= .1)
 
 
+def sample_quarter(a, foreground, cols, rows, box):
+    bx, by, bw, bh = box
+    height, width = foreground.shape
+    # Sample sixteen interior points per diamond. Prop detail is averaged into the tile colour.
+    y, x = np.mgrid[:rows, :cols]
+    samples, masks = [], []
+    for dy in (.2, .4, .6, .8):
+        for dx in (.2, .4, .6, .8):
+            px = np.clip((bx + (x + dx - y - dy + rows) / (cols + rows) * bw).astype(int), 0, width - 1)
+            py = np.clip((by + (x + dx + y + dy) / (cols + rows) * bh).astype(int), 0, height - 1)
+            samples.append(a[py, px])
+            masks.append(foreground[py, px])
+    weights = np.asarray(masks)
+    count = weights.sum(0)
+    if np.any(count <= 1):
+        return None
+    sampled = np.rint((np.asarray(samples) * weights[..., None]).sum(0) / count[..., None]).astype(np.uint8)
+    sampled[..., 3] = 255
+    return sampled
+
+
 def colour_map(source, s, colors, box=None):
     """Return the sampled colour map and the source boundary used for a quarter-view map."""
-    import numpy as np
     from PIL import Image
     image = Image.fromarray(source).convert("RGBA")
     cols, rows = s["size"]
@@ -235,38 +280,33 @@ def colour_map(source, s, colors, box=None):
         from pixel import sample_foreground
         foreground, flat = sample_foreground(a)
         help = "마름모를 채워 디자인을 다시 요청하거나 --box X Y W H로 원본의 마름모 영역을 지정하세요."
-        method = "manual"
-        if box is None:
+        if box is not None:
+            method = "manual"
+            if not valid_quarter_box(box, image.width, image.height):
+                raise ValueError("마름모 상자가 그림 밖이거나 비율이 2:1이 아닙니다. " + help)
+            sampled = sample_quarter(a, foreground, cols, rows, box)
+        else:
             if not flat:
                 raise ValueError("불투명 배경이 한 가지 색이 아니어서 맵 경계를 찾을 수 없습니다. " + help)
             if not foreground.any():
                 raise ValueError("컨셉에 맵 영역이 없습니다. " + help)
             lefts = np.where(foreground, np.arange(image.width), image.width).min(1)
             rights = np.where(foreground, np.arange(image.width), -1).max(1)
-            method, box = "rim", rim_box(lefts, rights, cols, rows)
-            if not valid_quarter_box(box, image.width, image.height):
-                method, box = "front", front_box(lefts, rights, cols, rows)
-            if box is None:
+            found_boundary = False
+            sampled = None
+            for method, find_box in (("rim", rim_box), ("front", front_box)):
+                box = find_box(lefts, rights, cols, rows)
+                if not valid_quarter_box(box, image.width, image.height):
+                    continue
+                found_boundary = True
+                sampled = sample_quarter(a, foreground, cols, rows, box)
+                if sampled is not None:
+                    break
+            if not found_boundary:
                 raise ValueError("맵 가장자리의 비율이 2:1 마름모와 다릅니다. " + help)
-        if not valid_quarter_box(box, image.width, image.height):
-            raise ValueError("마름모 상자가 그림 밖이거나 비율이 2:1이 아닙니다. " + help)
-        boundary = {"box": list(box), "method": method}
-        bx, by, bw, bh = box
-        # Sample sixteen interior points per diamond. Prop detail is averaged into the tile colour.
-        y, x = np.mgrid[:rows, :cols]
-        samples, masks = [], []
-        for dy in (.2, .4, .6, .8):
-            for dx in (.2, .4, .6, .8):
-                px = np.clip((bx + (x + dx - y - dy + rows) / (cols + rows) * bw).astype(int), 0, image.width - 1)
-                py = np.clip((by + (x + dx + y + dy) / (cols + rows) * bh).astype(int), 0, image.height - 1)
-                samples.append(a[py, px])
-                masks.append(foreground[py, px])
-        weights = np.asarray(masks)
-        count = weights.sum(0)
-        if np.any(count <= 1):
+        if sampled is None:
             raise ValueError("맵 안에 빈 영역이 있습니다. " + help)
-        sampled = np.rint((np.asarray(samples) * weights[..., None]).sum(0) / count[..., None]).astype(np.uint8)
-        sampled[..., 3] = 255
+        boundary = {"box": list(box), "method": method}
     if np.any(sampled[..., 3] < 250):
         raise ValueError("맵 안에 빈 칸이 있습니다. 전체 지형을 채워 디자인을 다시 요청하세요.")
     classes = [{"id": c, "color": c} for c in colors]
