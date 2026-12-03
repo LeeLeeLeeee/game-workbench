@@ -72,8 +72,24 @@ const HELP: ScreenHelp = { items: ['결정하면 바로 다음 항목으로 넘�
 const GROUP_WORDS: Record<TodoItem['group'], string> = { review: '내 차례', running: '에이전트 작업 중', idle: '실행 기다림', stopped: '멈춤', notice: '알림' }
 /** 상태 한 줄: an agent stopped for a missing tool or a refused command says 막힘 (U2-3, G-077); its task has the reason and what to do. */
 export const itemStatus = (item: TodoItem): ScreenStatus => ({ word: item.blockedReason ? item.short ?? '막힘' : GROUP_WORDS[item.group], rest: item.task })
-/** The list row's words: 막힘 with its reason (in the row, not only on the screen), else the short words or the task. */
-export const rowTask = (item: TodoItem): string => item.blockedReason ? `${item.short ?? '막힘'} · ${item.blockedReason}` : item.short ?? item.task
+export function rowStatus(item: TodoItem): string {
+  if (item.blockedReason) return '막힘'
+  if (item.queued !== undefined) return '대기'
+  return item.group === 'running' ? '작업 중' : GROUP_WORDS[item.group]
+}
+
+export function rowTask(item: TodoItem): string {
+  const task = item.blockedReason ? `${item.short ?? '막힘'} · ${item.blockedReason}` : item.short ?? item.task
+  const status = rowStatus(item)
+  if (task === status) return ''
+  const rest = task.slice(status.length)
+  return task.startsWith(status) && /^[\s·:]/.test(rest) ? rest.replace(/^[\s·:]+/, '') : task
+}
+
+function StatusChip({ item }: { item: TodoItem }) {
+  const status = rowStatus(item)
+  return <span className="todo-chip" data-status={status}>{status}</span>
+}
 
 /** Items shown as one row: one asset's animation requests in the same group ("slime_lava · 새 동작 15개"). */
 interface Bundle { id: string; items: TodoItem[] }
@@ -101,12 +117,15 @@ const bundleOf = (items: readonly TodoItem[], item: TodoItem | null): string | n
 function RowMeta({ item }: { item: TodoItem }) {
   const running = item.run?.state === 'running'
   const minutes = useMinutesSince(running ? item.run!.startedAt : null, running)
-  return <span className="todo-row-task">{running && <Spinner />}{rowTask(item)}{running ? ` · ${minutes < 1 ? '1분 미만' : `${minutes}분째`}` : ''}</span>
+  const task = rowTask(item)
+  const duration = minutes < 1 ? '1분 미만' : `${minutes}분째`
+  return <span className="todo-row-task">{running && <Spinner />}{task}{running && (task ? ` · ${duration}` : duration)}</span>
 }
 
 function Row({ item, label, current, onSelect, child = false }: { item: TodoItem; label: string; current: boolean; onSelect: () => void; child?: boolean }) {
   return <button type="button" data-key={item.key} data-group={item.group} className={child ? 'todo-row child' : 'todo-row'} title={`${item.title} · ${item.task}`}
     aria-current={current ? 'true' : undefined} data-decision-keys={current ? 'true' : undefined} onClick={onSelect}>
+    <StatusChip item={item} />
     <span className="todo-row-title">{label}</span>
     <RowMeta item={item} />
   </button>
@@ -222,12 +241,14 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
             if (first.target.kind !== 'animation') return null
             const asset = first.animation?.assetName ?? first.target.asset
             const expanded = open.has(bundle.id)
-            const same = bundle.items.every((item) => item.task === first.task)
+            const task = rowTask(first)
+            const same = bundle.items.every((item) => rowTask(item) === task)
             return <div key={bundle.id} className="todo-bundle">
               <button type="button" className="todo-row todo-bundle-head" data-group={group.id} aria-expanded={expanded} onClick={() => toggle(bundle)}
                 title={`${asset} · 새 동작 ${bundle.items.length}개`}>
+                <StatusChip item={first} />
                 <span className="todo-row-title">{asset} · 새 동작 {bundle.items.length}개</span>
-                <span className="todo-row-task">{same ? first.task : '펼쳐서 하나씩 보세요'}</span>
+                <span className="todo-row-task">{same ? task : '펼쳐서 하나씩 보세요'}</span>
               </button>
               {expanded && bundle.items.map((item) => <Row key={item.key} item={item} child current={item.key === current?.key} onSelect={() => select(item.key)}
                 label={item.animation ? animationRowTitle(item.animation) : item.title} />)}

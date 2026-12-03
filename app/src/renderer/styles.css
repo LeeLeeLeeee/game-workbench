@@ -1,5 +1,5 @@
 /* Design tokens from design-spec.md and Status.dc.html ("noir gallery at midnight"): fully achromatic UI.
-   The only color on screen is user content (sprites, palette swatches, the game). */
+   Color is reserved for user content and labeled sidebar status chips (2026-12-03). */
 :root {
   --obsidian: #000000; /* page */
   --midnight: #0b0f15; /* sprite / game stages, graph background */
@@ -11,6 +11,13 @@
   --fog: #a3a3a3; /* secondary text */
   --pearl: #d4d4d5; /* ghost outlines */
   --white: #ffffff; /* primary text, the single primary CTA */
+
+  --todo-stopped: #f1a6a0;
+  --todo-queued: #e9c277;
+  --todo-review: #a8d7b1;
+  --todo-running: #a4c9f2;
+  --todo-idle: #c5b5ef;
+  --todo-notice: #c6c6c6;
 
   --font-sans: Inter, 'Noto Sans KR', system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;

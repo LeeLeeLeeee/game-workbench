@@ -448,13 +448,13 @@ test('one asset\'s animation requests fold into one row that opens to decide the
   await expect(folded).toHaveAttribute('aria-expanded', 'true')
   await expect(title()).toHaveText(/^용사 · (walk|jump)$/)
   await expect(stateLine()).toHaveText('실행 기다림 · 실행 전입니다 · 실행하세요')
-  await group('실행 기다림').getByRole('button', { name: /^jump/ }).click()
+  await group('실행 기다림').getByRole('button', { name: /^실행 기다림 jump/ }).click()
   await expect(title()).toHaveText('용사 · jump')
   await expect(stateLine()).toHaveText('실행 기다림 · 실행 전입니다 · 실행하세요')
   // A request to run shows the one-line run strip, not the big box.
   await expect(page.locator('.review-screen .agent-handoff.compact')).toBeVisible()
   await expect(page.locator('.review-screen .agent-handoff:not(.compact)')).toHaveCount(0)
-  const jump = group('실행 기다림').getByRole('button', { name: /^jump/ })
+  const jump = group('실행 기다림').getByRole('button', { name: /^실행 기다림 jump/ })
   const original = await jump.getAttribute('data-key')
   await page.getByLabel('고칠 점', { exact: true }).fill('착지 자세를 낮춰 주세요.')
   await page.getByRole('region', { name: '다시 요청', exact: true }).getByRole('button', { name: '다시 요청' }).click()
@@ -586,7 +586,8 @@ test('retries an Aseprite tool failure with the current touch files from Todo', 
     cause: 'tool', message: 'Aseprite에서 내보내기에 실패했습니다.'
   }))
 
-  await expect(group('멈춘 것')).toContainText('막힘 · Aseprite에서 내보내기에 실패했습니다.')
+  await expect(group('멈춘 것').locator('.todo-chip').getByText('막힘', { exact: true })).toBeVisible()
+  await expect(group('멈춘 것')).toContainText('Aseprite에서 내보내기에 실패했습니다.')
   await group('멈춘 것').getByRole('button', { name: /touch_retry_item/ }).click()
   await opened()
   await head().getByRole('button', { name: '현재 손질 파일로 재시도', exact: true }).click()
