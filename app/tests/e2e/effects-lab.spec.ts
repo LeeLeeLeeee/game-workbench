@@ -1,9 +1,11 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DEFAULT_A, DEFAULT_B } from '../../src/renderer/gym/effects'
+import type { LabDraft, LabEntry } from '../../src/shared/lab'
 import type { AppConfig, AssetManifest } from '../../src/shared/types'
 
 const APP_DIR = join(__dirname, '..', '..')
@@ -31,6 +33,7 @@ test.beforeAll(async () => {
       hashes.set(join(to, file), sha(join(to, file)))
     }
   }
+  cpSync(join(SOURCE, '..', 'effects'), join(game, 'assets/effects'), { recursive: true })
   mkdirSync(join(game, '.workbench'))
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
   const userData = join(root, 'userData')
@@ -204,7 +207,7 @@ test('attacker attacks and only the target is hit: before → hit-stop → knock
   await lab.getByRole('button', { name: '맞음', exact: true }).click()
 })
 
-test('A/B are both editable, keep the paused moment, and an experiment saves and loads in the app only', async () => {
+test('A/B are both editable, keep the paused moment, and an experiment saves and loads from the game folder', async () => {
   const lab = page.getByRole('region', { name: '연출 실험', exact: true })
   const frames = lab.getByRole('region', { name: '타임라인' })
   const ab = lab.getByRole('group', { name: '보고 고칠 쪽' })
@@ -231,8 +234,14 @@ test('A/B are both editable, keep the paused moment, and an experiment saves and
   await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
   await lab.getByRole('button', { name: '값 저장', exact: true }).click()
   await expect(page.getByRole('region', { name: '이 화면 도움말' })).toHaveCount(0)
-  await expect(lab.getByRole('status').filter({ hasText: '게임 파일은 바뀌지 않았습니다' })).toBeVisible()
-  await expect(lab.locator('.side-panel-notice')).toContainText('“묵직한 물기”을 이 앱에 저장했습니다')
+  await expect(lab.locator('.side-panel-notice')).toContainText('“묵직한 물기”을 게임 폴더(gym/lab)에 저장했습니다')
+  const dir = join(root, 'game/gym/lab')
+  const files = readdirSync(dir).filter((file) => file.endsWith('.json'))
+  expect(files).toHaveLength(1)
+  expect(existsSync(join(dir, '.gdignore'))).toBe(true)
+  const file = join(dir, files[0])
+  const stored: LabEntry = JSON.parse(readFileSync(file, 'utf8'))
+  expect(stored).toMatchObject({ version: 1, id: files[0].slice(0, -5), name: '묵직한 물기', B: { hitstop: 110 } })
   // Enter is the 주 버튼 too (V2 review P2-4), not in a field: the empty name is said and the cursor goes to it.
   await lab.getByRole('textbox', { name: '실험 메모' }).press('Enter')
   await expect(lab.locator('.side-panel-notice')).not.toContainText('이름을 입력하세요')
@@ -245,20 +254,17 @@ test('A/B are both editable, keep the paused moment, and an experiment saves and
   await lab.getByRole('textbox', { name: '실험 이름' }).fill('가벼운 물기')
   await expect(lab.locator('.side-panel-notice')).toHaveCount(0)
   // A write the app cannot make is said alone: no success words, nothing added to the list (V2 re-review P2-1).
-  await page.evaluate(() => {
-    const store = Storage.prototype as Storage & { realSetItem?: Storage['setItem'] }
-    store.realSetItem = store.setItem
-    store.setItem = () => { throw new Error('quota') }
-  })
-  await lab.getByRole('button', { name: '값 저장', exact: true }).click()
-  await expect(lab.locator('.side-panel-notice')).toHaveText('이 앱에 저장하지 못했습니다. 목록에 넣지 않았습니다.')
-  await expect(lab.getByText('“가벼운 물기”을 이 앱에 저장했습니다', { exact: false })).toHaveCount(0)
-  await expect(lab.getByRole('button', { name: '가벼운 물기 불러오기' })).toHaveCount(0)
-  await expect(lab.getByRole('textbox', { name: '실험 이름' })).toHaveValue('가벼운 물기')
-  await page.evaluate(() => {
-    const store = Storage.prototype as Storage & { realSetItem?: Storage['setItem'] }
-    if (store.realSetItem) store.setItem = store.realSetItem
-  })
+  renameSync(dir, dir + '.aside')
+  writeFileSync(dir, 'blocks directory creation')
+  try {
+    await lab.getByRole('button', { name: '값 저장', exact: true }).click()
+    await expect(lab.locator('.side-panel-notice')).toContainText(/EEXIST|ENOTDIR/)
+    await expect(lab.getByRole('button', { name: '가벼운 물기 불러오기' })).toHaveCount(0)
+    await expect(lab.getByRole('textbox', { name: '실험 이름' })).toHaveValue('가벼운 물기')
+  } finally {
+    rmSync(dir)
+    renameSync(dir + '.aside', dir)
+  }
   await lab.getByRole('textbox', { name: '실험 이름' }).fill('')
 
   await tab(lab, '연출 값')
@@ -287,16 +293,10 @@ test('A/B are both editable, keep the paused moment, and an experiment saves and
   await expect(lab.getByRole('img', { name: /연출 미리보기/ })).toBeVisible()
   await sound.uncheck()
 
-  // Leaving the mode keeps the saved list and current values (stored in this app only).
+  // Reopen the lab after another window writes an experiment that references a removed motion.
   // 2026-11-15: 자유 실험 opens from the 스킬·이펙트 list; leaving to the list and back keeps them.
   await lab.getByRole('button', { name: '스킬·이펙트', exact: true }).first().click()
-  await page.evaluate(() => {
-    const key = 'wb-effects-lab:sprite-lab'
-    const state = JSON.parse(localStorage.getItem(key)!) as { saved: { name: string; attacker: { motion: string } }[] }
-    const saved = state.saved.find((item) => item.name === '묵직한 물기')!
-    saved.attacker.motion = 'removed_motion'
-    localStorage.setItem(key, JSON.stringify(state))
-  })
+  writeFileSync(file, JSON.stringify({ ...stored, attacker: { ...stored.attacker, motion: 'removed_motion' } }))
   await page.getByRole('button', { name: '자유 실험', exact: true }).click()
   await tab(lab, '장면')
   const motion = lab.getByLabel('공격자 동작', { exact: true })
@@ -423,4 +423,65 @@ test('an experiment page before its first request: 요청 is the 주 버튼, off
     return existsSync(dir) && readdirSync(dir).some((id) => existsSync(join(dir, id, 'attempts/a1/input.json')))
   }).toBe(true)
   await expect(sheet.locator('.screen-head').getByRole('button', { name: '요청', exact: true })).toHaveCount(0)
+})
+
+test('migrates both browser keys, saves two effect placements and sets target defaults', async () => {
+  const dir = join(root, 'game/gym/lab')
+  const base: LabDraft = {
+    name: '이전 실험', memo: '', pick: 'B', A: { ...DEFAULT_A, hitstop: 60 }, B: { ...DEFAULT_B, hitstop: 110 },
+    scene: 'hit', attacker: { name: 'bat_cave', motion: 'attack', facesLeft: false }, target: { name: 'slime_lava', motion: 'idle', facesLeft: false },
+    hitFrame: 4, seed: 1, savedAt: '2026-11-01T00:00:00.000Z'
+  }
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
+  await page.evaluate((entry) => {
+    for (const [prefix, name] of [['wb-effects-lab', '현재 키 실험'], ['wb-effects', '옛 키 실험']]) {
+      const key = prefix + ':sprite-lab'
+      localStorage.setItem(key, JSON.stringify({ version: 1, A: entry.A, B: entry.B, saved: [{ ...entry, name }] }))
+    }
+  }, base)
+  await page.getByRole('button', { name: '자유 실험', exact: true }).click()
+  const lab = page.getByRole('region', { name: '연출 실험', exact: true })
+  await expect(lab.locator('.side-panel-notice')).toContainText('값 2개를 게임 폴더(gym/lab)로 옮겼습니다.')
+  await tab(lab, '저장')
+  await expect(lab.getByRole('button', { name: '현재 키 실험 불러오기' })).toBeVisible()
+  await expect(lab.getByRole('button', { name: '옛 키 실험 불러오기' })).toBeVisible()
+  const browserValues = await page.evaluate(() => ['wb-effects-lab', 'wb-effects'].map((prefix) => JSON.parse(localStorage.getItem(prefix + ':sprite-lab')!)))
+  for (const values of browserValues) {
+    expect(values).toMatchObject({ A: base.A, B: base.B })
+    expect(values).not.toHaveProperty('saved')
+  }
+
+  await tab(lab, '장면')
+  for (const id of ['sparks-1', 'trail-1']) {
+    await lab.getByLabel('추가할 이펙트').selectOption(id)
+    await lab.getByRole('button', { name: '이펙트 붙이기' }).click()
+  }
+  await lab.getByLabel('항목 2 시점').selectOption('frame')
+  await lab.getByLabel('항목 2 프레임').selectOption('1')
+  const target = lab.getByLabel('피격자 에셋', { exact: true })
+  await target.selectOption('slime_lava')
+  await lab.getByLabel('피격 동작', { exact: true }).selectOption('walk')
+  await lab.getByLabel('사망 동작', { exact: true }).selectOption('attack')
+  await lab.getByRole('button', { name: '이 캐릭터 기본으로 저장' }).click()
+  const targetFile = join(root, 'game/assets/characters/slime_lava/asset.json')
+  await expect.poll(() => JSON.parse(readFileSync(targetFile, 'utf8'))).toMatchObject({ reactions: { light: 'walk', death: 'attack' } })
+  await lab.getByRole('checkbox', { name: '쓰러짐 보기' }).check()
+  await lab.getByRole('button', { name: '빗나감', exact: true }).click()
+  await expect(lab.getByRole('checkbox', { name: '쓰러짐 보기' })).not.toBeChecked()
+
+  await tab(lab, '저장')
+  await lab.getByRole('textbox', { name: '실험 이름' }).fill('이펙트 두 개')
+  await lab.getByRole('button', { name: '값 저장', exact: true }).click()
+  await expect(lab.getByRole('button', { name: '이펙트 두 개 불러오기' })).toBeVisible()
+  const entries = readdirSync(dir).filter((name) => name.endsWith('.json')).map((name) => JSON.parse(readFileSync(join(dir, name), 'utf8')) as LabEntry)
+  expect(entries.find((entry) => entry.name === '이펙트 두 개')?.effects).toMatchObject([
+    { effect: 'sparks-1', at: 'hit' }, { effect: 'trail-1', at: 'frame', frame: 1 }
+  ])
+  await lab.getByRole('button', { name: '옛 키 실험 불러오기' }).click()
+  await tab(lab, '장면')
+  await expect(lab.getByRole('region', { name: '이펙트 참조' }).locator('.pa-ref')).toHaveCount(0)
+  await tab(lab, '저장')
+  await lab.getByRole('button', { name: '이펙트 두 개 불러오기' }).click()
+  await tab(lab, '장면')
+  await expect(lab.getByRole('region', { name: '이펙트 참조' }).locator('.pa-ref')).toHaveCount(2)
 })

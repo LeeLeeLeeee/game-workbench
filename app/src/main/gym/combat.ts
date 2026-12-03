@@ -28,6 +28,11 @@ interface CheckSelection {
   mutations?: boolean
 }
 
+function sceneForTarget(scene: CombatRunInput['scene'], target: ReturnType<typeof getCharacter> | undefined): CombatRunInput['scene'] {
+  if (Object.values(scene.reactions).some((motion) => motion !== null)) return scene
+  return { ...scene, reactions: { ...DEFAULT_SCENE.reactions, ...target?.reactions } }
+}
+
 function combatInput(game: GymGame, input: CombatRunInput, selection: CheckSelection = {}) {
   const parsed = parseBundle(input.bundle)
   if ('problem' in parsed) throw new Error(parsed.problem)
@@ -53,8 +58,10 @@ function combatInput(game: GymGame, input: CombatRunInput, selection: CheckSelec
   const checkDir = canInspect ? skillChecksDir(game.path, skill.id) : null
   const skillCases = selection.scope !== 'common'
   const saved = skillCases && checkDir && !selection.defaultOnly && !selection.checks ? readSkillCases(join(checkDir, 'checks.json')) : null
-  const fallback = skillCases && canInspect && !saved && !selection.checks
-    ? defaultSkillCases(skill, input.target, durations, arenaRules(view, input.scene, targetOf(input.target)), selection.intent) : null
+  const fallback = skillCases && canInspect && !saved && !selection.checks ? (() => {
+    const target = targetOf(input.target)
+    return defaultSkillCases(skill, input.target, durations, arenaRules(view, sceneForTarget(input.scene, target), target), selection.intent)
+  })() : null
   const source = selection.checks ?? saved ?? fallback
   const cases = (source?.cases ?? []).filter((row) => !selection.caseIds || selection.caseIds.includes(row.id))
   const unavailable = (source?.unavailable ?? []).filter((row) => !selection.caseIds || selection.caseIds.includes(row.id))
@@ -137,11 +144,13 @@ export async function runCombat(game: GymGame, repo: string, input: CombatRunInp
     mkdirSync(own, { recursive: true }); mkdirSync(common, { recursive: true })
     const runtimeFiles = gameRun ? files.filter((file) => playRuntimeFiles.includes(file.path)) : installArenaRuntime(repo, own)
     const cases = entries.map((entry) => {
+      const asset = targets.get(entry.targetAsset)
+      const scene = sceneForTarget(input.scene, asset)
       const target = gameRun?.targets.get(entry.targetAsset)
       return { ...entry, caseId: entry.id, durations,
-        rules: arenaRules(entry.view, input.scene, targets.get(entry.targetAsset)),
+        rules: arenaRules(entry.view, scene, asset),
         ...(gameRun && target ? { targetAssetPath: target.path, targetFps: target.fps, attackerFps: gameRun.attackerFps,
-          skillFile: gameRun.skillFile, reactions: input.scene.reactions } : {}) }
+          skillFile: gameRun.skillFile, reactions: scene.reactions } : {}) }
     })
     if (!gameRun) {
       writeFileSync(join(own, 'project.godot'), project)

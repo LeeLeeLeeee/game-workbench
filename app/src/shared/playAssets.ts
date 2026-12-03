@@ -355,7 +355,7 @@ export function parseEffect(value: unknown): Parsed<EffectFile> {
   return problems.length ? { ok: false, problems } : { ok: true, value: { ...head, version: 1, ...body } }
 }
 
-function readSkillEffect(value: unknown, index: number, out: string[]): SkillEffect {
+export function readSkillEffect(value: unknown, index: number, out: string[]): SkillEffect {
   const r = new Reader(isRecord(value) ? value : {}, `effects[${index + 1}].`)
   const item: SkillEffect = {
     effect: r.id('effect'), at: r.oneOf('at', ['start', 'frame', 'hit'] as const), frame: r.int('frame', 0, 63), when: r.oneOf('when', ['always', 'hit'] as const),

@@ -261,9 +261,9 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
   }
 }
 
-function readMotions(ctx: AssetContext, character: string, normalImage = false): MotionView[] {
+function readMotions(ctx: AssetContext, character: string, normalImage = false, manifest?: ReturnType<typeof readAssetLayout>): MotionView[] {
   if (ctx.charRoot === null) return []
-  const layout = readAssetLayout(join(ctx.charRoot, character))
+  const layout = manifest ?? readAssetLayout(join(ctx.charRoot, character))
   const production = readProductionPalette(ctx.gamePath, join(ctx.charRoot, character), character)
   return motionNames(ctx, character, Object.keys(layout.motions)).flatMap((motion) => {
     const sheet = Object.hasOwn(layout.motions, motion) ? layout.motions[motion] : UNKNOWN_LAYOUT
@@ -314,7 +314,8 @@ export function getCharacter(gamePath: string, character: string): CharacterView
   if (ctx.charRoot === null) return null
   const dir = join(ctx.charRoot, character)
   if (!existsSync(dir)) return null
-  const motions = readMotions(ctx, character, true)
+  const layout = readAssetLayout(dir)
+  const motions = readMotions(ctx, character, true, layout)
   const info = readAssetInfo(dir)
   const kind = info.kind ?? assetKind(gamePath, character)
   const production = readProductionPalette(gamePath, dir, character)
@@ -348,6 +349,8 @@ export function getCharacter(gamePath: string, character: string): CharacterView
     paletteOrigin: production?.origin,
     gamePalette: { name: palette === null ? null : basename(palette), issue: ctx.paletteIssue, swatches: ctx.palette ?? [] },
     motions,
+    reactions: layout.reactions,
+    reactionWarnings: layout.reactionWarnings,
     badge: characterBadge(motions.map((m) => m.autoBadge)),
     ...rigFeatures(dir)
   }

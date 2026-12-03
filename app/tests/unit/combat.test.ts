@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import { proposeCombatCases } from '../../src/main/gym/combat'
+import * as combatCases from '../../src/main/gym/combatCases'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, combatSample, simulateCombat } from '../../src/shared/combat'
-import { newSkill, parseSkill } from '../../src/shared/playAssets'
+import { newSkill, parseSkill, withDelivery } from '../../src/shared/playAssets'
 
 const skill = { ...newSkill('dash', '돌진', 'knight', 'attack', 8, 2), activeStart: 1, activeEnd: 3, hitFrame: 2,
   hitbox: { x: 4, y: -30, width: 28, height: 28 }, damage: 10, cooldownMs: 1200,
@@ -54,4 +59,28 @@ describe('single-cast combat', () => {
     const old = parseSkill(legacy)
     expect(old.ok && old.value.combat).toBeUndefined()
   })
+})
+
+it('uses registered target reactions for default Godot cases and keeps a scene override', () => {
+  const game = mkdtempSync(join(tmpdir(), 'wb-combat-reactions-'))
+  const defaultSkillCases = vi.spyOn(combatCases, 'defaultSkillCases')
+  try {
+    const source = new URL('../../../examples/sprite-lab/assets/characters/', import.meta.url)
+    for (const actor of ['knight', 'slime_lava']) {
+      cpSync(new URL(actor, source), join(game, 'assets/characters', actor), { recursive: true })
+    }
+    mkdirSync(join(game, '.workbench'))
+    writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters' }))
+    const manifest = join(game, 'assets/characters/slime_lava/asset.json')
+    writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), reactions: { light: 'walk' } }))
+    const fixture = { id: 'g', name: '시험', path: game, godot: null }
+    const input = { bundle: { skill: withDelivery(skill, 'dash'), effects: [] }, target: 'slime_lava', scene: DEFAULT_SCENE }
+    proposeCombatCases(fixture, input)
+    expect(defaultSkillCases.mock.lastCall?.[3].reactions?.light?.durations?.[0]).toBe(130)
+    proposeCombatCases(fixture, { ...input, scene: { ...DEFAULT_SCENE, reactions: { ...DEFAULT_SCENE.reactions, light: 'attack' } } })
+    expect(defaultSkillCases.mock.lastCall?.[3].reactions?.light?.durations?.[0]).toBe(100)
+  } finally {
+    defaultSkillCases.mockRestore()
+    rmSync(game, { recursive: true, force: true })
+  }
 })

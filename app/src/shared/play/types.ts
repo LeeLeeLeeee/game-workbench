@@ -23,6 +23,9 @@ export interface CombatBox { x: number; y: number; width: number; height: number
 export type CombatView = 'side' | 'top'
 export interface FrameBox { id: string; from: number; to: number; box: CombatBox }
 export type ReactionKey = 'light' | 'heavy' | 'down' | 'death'
+export const REACTION_LABELS: Record<ReactionKey, string> = {
+  light: '피격(가벼움)', heavy: '피격(무거움)', down: '넘어짐', death: '쓰러짐'
+}
 export interface CombatScene {
   arena?: ArenaScene
   attackerX: number

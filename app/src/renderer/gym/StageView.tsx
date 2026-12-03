@@ -88,6 +88,7 @@ export interface StageViewProps {
     /** Shown instead of the stage while actors load or are missing. */
     waiting: string | null
     hitFrame: number
+    reaction?: { motion: MotionView; hold: boolean }
     /** S5 조건 반복표의 거리(px): 피격자 발밑 가운데를 공격자 발밑 가운데(맞는 순간 자리)에서 이만큼 앞에 둔다. */
     targetGap?: number | null
     /** The skill sheet uses combat judgement for attack objects. */
@@ -158,7 +159,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
       if (at >= 0) openStages.splice(at, 1)
     }
   }, [stageId])
-  const { attacker, target, hitFrame } = cast
+  const { attacker, target, hitFrame, reaction } = cast
   const { seed, play } = show
   const { targetGap, view } = cast
   const [speed, setSpeed] = useState(1)
@@ -181,6 +182,9 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const tMotion = target?.motion ?? null
   const aBitmap = useSheetBitmap(aMotion?.sheet.image ?? null)
   const tBitmap = useSheetBitmap(tMotion?.sheet.image ?? null)
+  const reactionBitmap = useSheetBitmap(reaction?.motion.sheet.image ?? null)
+  const reactionMotion = reaction?.motion
+  const reactionDurations = useMemo(() => reactionMotion ? motionDurations({ ...reactionMotion, frameCount: reactionMotion.sheet.frameCount }) : null, [reactionMotion])
   const aInfo = useSheetInfo(aBitmap, aMotion)
   const tInfo = useSheetInfo(tBitmap, tMotion)
   const bitmaps = useBitmaps(play?.sheets ?? EMPTY_SHEETS)
@@ -211,6 +215,8 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const { layout, circle } = placed
   const radiusView = radius ? view : undefined
   const contact = scene === 'hit'
+  const reactionHold = contact && (reaction?.hold ?? false)
+  const playbackLoop = loop && !reactionHold
   const windows = useMemo(() => play && durations ? [...playWindows(play.skill, play.effects, durations, profile.hitstop, contact),
     ...feedbackWindows(play.skill, play.effects, durations, profile.hitstop, result)] : [], [play, durations, profile.hitstop, contact, result])
   const sounds = useMemo(() => play && durations ? [...soundWindows(play.skill, durations, profile.hitstop, contact),
@@ -219,9 +225,13 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const knock = play ? play.skill.combat ?? DEFAULT_COMBAT : undefined
   const tl = useMemo(() => {
     const end = windows.reduce((end, w) => Math.max(end, w.t1), 0)
-    return durations ? buildTimeline(durations, hitFrame, profile, contact, sound.attachedAudio?.end(sounds, end) ?? end, knock) : null
-  }, [durations, hitFrame, profile, contact, windows, sounds, decoded, knock])
-  const soundKey = JSON.stringify([play?.skill, show.profile, extras.tag, extras.slot, show.seekKey, scene, result, speed, loop, sound.attachedOn])
+    if (!durations) return null
+    const reactionEnd = contact && reactionDurations
+      ? durations.slice(0, hitFrame).reduce((total, ms) => total + ms, profile.hitstop) + reactionDurations.reduce((total, ms) => total + ms, 0)
+      : 0
+    return buildTimeline(durations, hitFrame, profile, contact, Math.max(sound.attachedAudio?.end(sounds, end) ?? end, reactionEnd), knock)
+  }, [durations, hitFrame, profile, contact, windows, sounds, decoded, knock, reactionDurations])
+  const soundKey = JSON.stringify([play?.skill, show.profile, extras.tag, extras.slot, show.seekKey, scene, result, speed, playbackLoop, sound.attachedOn])
   useLayoutEffect(() => {
     const audio = sound.attachedAudio
     audio?.stop()
@@ -280,11 +290,15 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   useLayoutEffect(() => {
     const input = tl && layout && targetDurations ? { tl, profile, layout, scene, seed, targetDurations } : null
     live.current = input && tl && aBitmap && tBitmap && aMotion && tMotion && tInfo ? {
-      input, windows, play, drawPathGuide: pathGuidePaint(input, show.pathGuide), bitmaps, reduced, scale, speed, loop,
+      input, windows, play, drawPathGuide: pathGuidePaint(input, show.pathGuide), bitmaps, reduced, scale, speed, loop: playbackLoop,
       soundOn: sound.on, alternate: extras.alternate ?? false, showHitbox: show.showHitbox ?? false, hurtboxes: tMotion.hurtboxes, palettes: show.palettes, radiusView, circle,
       sounds, attachedAudio: sound.attachedAudio, attachedOn: sound.attachedOn ?? false,
       attacker: { bitmap: aBitmap, frameWidth: aMotion.sheet.frameWidth, frameHeight: aMotion.sheet.frameHeight },
       target: { bitmap: tBitmap, frameWidth: tMotion.sheet.frameWidth, frameHeight: tMotion.sheet.frameHeight },
+      reaction: reactionBitmap && reactionMotion && reactionDurations ? {
+        sprite: { bitmap: reactionBitmap, frameWidth: reactionMotion.sheet.frameWidth, frameHeight: reactionMotion.sheet.frameHeight },
+        durations: reactionDurations, hold: reactionHold, hurtboxes: reactionMotion.hurtboxes
+      } : undefined,
       sparks: tInfo.sparks,
       sound: effectWindows(tl.hitAt, tl.hitstop, profile, tl.contact, tl.knock).sound
     } : null
@@ -294,7 +308,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
       return `${frameAt(tl, t)}|${frozenAt(tl, t) ? 1 : 0}|${activeEvents(tl, profile, t).join(',')}|${names}|${t <= 0 || t >= tl.total - 0.5 ? 1 : 0}`
     }
     playhead.request()
-  }, [tl, layout, aBitmap, tBitmap, aMotion, tMotion, tInfo, targetDurations, profile, scene, seed, windows, play, bitmaps, reduced, scale, speed, loop,
+  }, [tl, layout, aBitmap, tBitmap, aMotion, tMotion, tInfo, targetDurations, profile, scene, seed, windows, play, bitmaps, reduced, scale, speed, playbackLoop, reactionBitmap, reactionMotion, reactionDurations, reactionHold,
     sound.on, extras.alternate, show.showHitbox, show.pathGuide, show.palettes, radiusView, circle, sounds, sound.attachedAudio, sound.attachedOn, playhead])
 
   // One rAF loop: moves the clock while playing, paints, then stops when paused (no idle redraws).
@@ -380,10 +394,10 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
         <span>공격자 · {aTitle} {aMotion && `${aMotion.name} ${aMotion.sheet.frameWidth}×${aMotion.sheet.frameHeight}`}</span>
         <span>피격자 · {tTitle} {tMotion && `${tMotion.name} ${tMotion.sheet.frameWidth}×${tMotion.sheet.frameHeight}`}</span>
       </div>}
-      {tl && !under && <Transport stageId={stageId} playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={loop} onSpeed={setSpeed} onLoop={setLoop}
+      {tl && !under && <Transport stageId={stageId} playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={playbackLoop} onSpeed={setSpeed} onLoop={setLoop}
         onToggle={togglePlay} onRestart={() => playhead.seek(0)} onStep={step} />}
     </section>
-    {tl && under && <Transport stageId={stageId} playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={loop} onSpeed={setSpeed} onLoop={setLoop}
+    {tl && under && <Transport stageId={stageId} playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={playbackLoop} onSpeed={setSpeed} onLoop={setLoop}
       onToggle={togglePlay} onRestart={() => playhead.seek(0)} onStep={step} />}
     {tl && under && <IntentLine playhead={playhead} tl={tl} profile={profile} motion={aMotion} windows={windows} phase={phase} />}
     {sound.attachedOn && sound.attachedAudio?.loading && <p className="caption" role="status"><Spinner />소리를 불러오는 중</p>}
