@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { addFeedback, applyAttempt, attemptRunLaunch, createExperiment, getExperiment, listExperiments, saveRequest, setVerdict } from '../../src/main/gym/experiments'
+import { addFeedback, applyAttempt, attemptRunLaunch, createExperiment, deleteExperimentAttempt, getExperiment, listExperiments, saveRequest, setVerdict } from '../../src/main/gym/experiments'
 import { createEffect, createSkill, listPlayAssets, saveSkill } from '../../src/main/assets/playAssets'
 import { effectDefinition, newSkill, skillDefinition, TEMPLATES, withDelivery, type PlayBundle } from '../../src/shared/playAssets'
 import type { GymFailure } from '../../src/shared/types'
@@ -55,6 +55,37 @@ function result(dir: string, hitstop: number, summary: string): void {
 }
 
 describe('gym experiments', () => {
+  it('trashes only the latest attempt, restoring the earlier attempt and clearing adoption', async () => {
+    const { id, dir } = start()
+    const trash = async (path: string): Promise<void> => rmSync(path, { recursive: true })
+    const request = { want: '더 늘리기', keep: '', problem: '' }
+    expect(saveRequest(game, REPO, id, request, null)).toMatchObject({ ok: true, id: 'a1' })
+    expect(saveRequest(game, REPO, id, request, null)).toMatchObject({ ok: true, id: 'a2' })
+    const metadata = join(game, 'gym/experiments', id, 'experiment.json')
+    writeFileSync(metadata, JSON.stringify({ ...getExperiment(game, REPO, id).experiment, adopted: 'a2' }))
+    expect(await deleteExperimentAttempt(game, REPO, id, 'a1', trash)).toMatchObject({ ok: false })
+    expect(await deleteExperimentAttempt(game, REPO, id, 'a2', async () => { throw new Error('휴지통 실패') })).toEqual({ ok: false, message: '휴지통 실패' })
+    expect(getExperiment(game, REPO, id).experiment.adopted).toBe('a2')
+    expect(existsSync(dir('a2'))).toBe(true)
+    expect(await deleteExperimentAttempt(game, REPO, id, 'a2', trash)).toEqual({ ok: true })
+    expect(getExperiment(game, REPO, id).experiment.adopted).toBeNull()
+    expect(getExperiment(game, REPO, id).attempts.map((a) => a.record.id)).toEqual(['a1'])
+    expect(existsSync(dir('a2'))).toBe(false)
+    expect(await deleteExperimentAttempt(game, REPO, id, 'a1', trash)).toEqual({ ok: true })
+    expect(existsSync(metadata)).toBe(false)
+  })
+
+  it('trashes an unreadable experiment only if it is still unreadable', async () => {
+    const { id } = start()
+    const metadata = join(game, 'gym/experiments', id, 'experiment.json')
+    const trash = async (path: string): Promise<void> => rmSync(path, { recursive: true })
+    expect(await deleteExperimentAttempt(game, REPO, id, '', trash)).toMatchObject({ ok: false })
+    expect(existsSync(metadata)).toBe(true)
+    writeFileSync(metadata, '{')
+    expect(await deleteExperimentAttempt(game, REPO, id, '', trash)).toEqual({ ok: true })
+    expect(existsSync(metadata)).toBe(false)
+  })
+
   it('carries verified failure evidence to a retry unless a new run is selected', () => {
     const created = createExperiment(game, { name: 'Fix jump', kind: 'logic', targetLabel: 'Jump', scene: 'coyote_time', importedFrom: null, staging: null })
     if (!created.ok) throw new Error(created.message)

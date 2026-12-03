@@ -6,6 +6,8 @@ import { requestStepLabel, type MakerStage } from '../../../../shared/maker/stag
 import { stepById } from '../../../../shared/maker/steps'
 import { Button } from '../../../ui'
 
+export const TOUCH_MARK_HELP = '표시를 붙여 요청하면 지금 손질한 그림에서 이어서 고칩니다. 아래에 글만 써서 다시 요청하면 04 손질을 처음부터 합니다.'
+
 interface RedoProps {
   id: string
   kind: ReadyAssetKind
@@ -53,7 +55,7 @@ export function RedoRequest({ id, kind, steps, withFix, hasFix, fixLabel, dropsT
       </>}
       {onMarkTouch && <>
         <Button disabled={frozen} onClick={onMarkTouch}>고칠 곳 표시</Button>
-        <p className="caption">표시를 붙여 요청하면 지금 손질한 그림에서 이어서 고칩니다. 아래에 글만 써서 다시 요청하면 04 손질을 처음부터 합니다.</p>
+        {steps.shown.id !== '04-touch' && <p className="caption">{TOUCH_MARK_HELP}</p>}
       </>}
       {beforeReason}
       <label htmlFor={id} className="side-panel-title">{(withFix || retryTouch) ? '고칠 점 (선택)' : '고칠 점'}</label>

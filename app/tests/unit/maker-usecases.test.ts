@@ -674,8 +674,8 @@ describe('getMake / makeThumb', () => {
     mem.files.set(`${CHAR}/04-touch/patches.json`, JSON.stringify({ patches: [
       { x: 1, y: 2, before: '#000000', after: '#ffffff', reason: '눈을 2px로' },
       { x: 2, y: 2, before: '#000000', after: '#ffffff', reason: '눈을 2px로' },
-      { x: 9, y: 9, before: '#000000', after: '.', reason: '' },
-      { region: [0, 0, 2, 2], mask: '4A==', count: 3, before: '#000000', after: '#ffffff', reason: '눈을 2px로' }
+      { x: 1, y: 2, before: '#000000', after: '.', reason: '' },
+      { region: [1, 1, 2, 2], mask: '7w==', count: 3, before: '#000000', after: '#ffffff', reason: '눈을 2px로' }
     ] }))
     mem.files.set(`${CHAR}/02-pixel/resample.json`, JSON.stringify({ mustReview: ['작은 주황 눈'] }))
     expect(getMake(mem.store, CHAR, AT)?.touchReview).toEqual({
@@ -683,7 +683,10 @@ describe('getMake / makeThumb', () => {
       pixel: '02-pixel/pixel.png',
       base: '04-touch/base.png',
       comparisons: ['04-touch/review/base-1x-dark.png', '04-touch/review/base-4x-light.png'],
-      patches: { count: 6, reasons: [{ reason: '눈을 2px로', count: 5 }, { reason: '이유 없음', count: 1 }] },
+      patches: { count: 4, reasons: [
+        { reason: '눈을 2px로', count: 4, regions: [{ x: 1, y: 1, width: 2, height: 1 }, { x: 1, y: 2, width: 2, height: 1 }] },
+        { reason: '이유 없음', count: 1, regions: [{ x: 1, y: 2, width: 1, height: 1 }] }
+      ] },
       mustKeep: ['작은 주황 눈']
     })
     // Without 02's record of them, the request's must-keep details; without files, nothing to show.

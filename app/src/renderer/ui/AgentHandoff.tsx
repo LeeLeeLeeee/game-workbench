@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { AGENT_IDS, AGENT_LABELS, deniedText, startFailed, type AgentId, type AgentRunLog, type AgentRunView, type AgentTarget } from '../../shared/agents'
+import { AGENT_LABELS, deniedText, startFailed, type AgentId, type AgentRunLog, type AgentRunView, type AgentTarget } from '../../shared/agents'
 import { errorText } from '../input'
 import { TeamHandoff } from './TeamHandoff'
-import { Destination, useDestination } from './AgentDestination'
+import { AgentPicker, Destination, useDestination } from './AgentDestination'
 import { useAgentSettingsHub } from '../wb/AgentSettingsContext'
 import { Badge } from './Badge'
 import { Button } from './Button'
@@ -88,8 +88,8 @@ export function useStartRun(target: AgentTarget, selection: AgentSelection): { a
  * 실행 starts the default (or chosen) agent in the app and follows it here; 직접 실행하기 keeps the copyable
  * commands for running it yourself. Saving a request never starts an agent.
  */
-export function AgentHandoff({ commands, target, returnTo = '결과가 저장되면 이 화면으로 돌아와 그림을 확인하세요.', compact = false, progressed = true, onOpenSettings, selection, showDestination = true, startInHead = false }: {
-  selection?: AgentSelection; showDestination?: boolean
+export function AgentHandoff({ commands, target, returnTo = '결과가 저장되면 이 화면으로 돌아와 그림을 확인하세요.', compact = false, progressed = true, onOpenSettings, selection, showDestination = true, startInHead = false, hidePromptCopy = false }: {
+  selection?: AgentSelection; showDestination?: boolean; hidePromptCopy?: boolean
   /** 실행 is the screen's 주 버튼 in its 화면 머리 (useStartRun): not repeated here. */
   startInHead?: boolean
   commands: HandoffCommands; target: AgentTarget; returnTo?: string
@@ -137,10 +137,16 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
 
   const copy = async (value: string): Promise<void> => {
     try { await navigator.clipboard.writeText(value); setNotice('복사했습니다. 에이전트에 전달해 실행하세요.') }
-    catch { setNotice('클립보드에 복사하지 못했습니다. 아래 내용을 직접 복사하세요.') }
+    catch { setNotice(commands.prompt ? '클립보드에 복사하지 못했습니다. 상세 보기에서 직접 복사하세요.' : '클립보드에 복사하지 못했습니다.') }
   }
 
+  const picker = <AgentPicker agent={agent} busy={busy} onSelect={setAgent} />
   const logButton = <Button pressed={showLog} onClick={() => setShowLog((v) => !v)}>작업 기록 보기</Button>
+
+  const { prompt } = commands
+  const terminalCopies = <div className="handoff-actions">
+    {(['codex', 'claude'] as const).map((id) => <Button key={id} onClick={() => void copy(commands[id])}>{id === 'codex' ? 'Codex' : 'Claude'} 명령 복사</Button>)}
+  </div>
 
   return <section className={compact ? 'agent-handoff compact' : 'agent-handoff'} aria-label="에이전트 실행">
     {!compact && <div className="handoff-head"><h2 className="h-card">에이전트 실행</h2><span className="caption">{running ? <><Spinner />에이전트 작업 중</> : run ? `지난 실행 · ${resultOf(run, progressed)?.text ?? ''}` : '요청 저장됨 · 아직 실행 안 함'}</span></div>}
@@ -155,14 +161,12 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
     </div> : <div className="handoff-run">
       {run && <Ended run={run} progressed={progressed} onOpenSettings={onOpenSettings} />}
       {run && <Denied run={run} progressed={progressed} />}
-      {showDestination && view && <Destination view={view} manual={agent} onChange={settingsHub.openAgentSettings} />}
+      {showDestination && view && <Destination view={view} manual={agent} picker={picker} onChange={settingsHub.openAgentSettings} />}
       <div className="handoff-actions">
         {/* 실행 in the 화면 머리 is the screen's white button (U2 decision); here, beside the agent's choice, it is outlined
             so the screen keeps one white button (remeasure 29, U2-9). */}
         {!startInHead && <Button disabled={busy || agent === null} onClick={() => void act(() => window.wb.agentRunStart(target, agent ?? 'claude'))}>실행</Button>}
-        <select className="input" aria-label="실행할 에이전트" value={agent ?? ''} disabled={busy || agent === null} onChange={(e) => setAgent(e.target.value as AgentId)}>
-          {AGENT_IDS.map((id) => <option key={id} value={id}>{AGENT_LABELS[id]}</option>)}
-        </select>
+        {!view && picker}
         {run && logButton}
       </div>
     </div>}
@@ -172,14 +176,18 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
       size={{ width: 560, height: 420, y: Math.max(64, window.innerHeight - 444) }}><Log log={log} /></FloatingPanel>}
     <div className="handoff-options"><details className="handoff-manual">
       <summary>직접 실행하기</summary>
-      <p className="caption">아래 실행 방법 중 하나를 선택하세요.</p>
-      <div className="handoff-grid">
-        {commands.prompt && <div><span className="handoff-number">A</span><strong>현재 대화에서 실행</strong><p className="caption">이미 열어 둔 Claude·Codex 대화에 붙여 넣으세요.</p><Button onClick={() => void copy(commands.prompt!)}>작업 지시 복사</Button></div>}
-        <div><span className="handoff-number">{commands.prompt ? 'B' : 'A'}</span><strong>터미널에서 실행</strong><p className="caption">사용하는 에이전트의 명령 하나를 실행하세요.</p><div className="handoff-actions">{(['codex', 'claude'] as const).map((id) => <Button key={id} onClick={() => void copy(commands[id])}>{id === 'codex' ? 'Codex' : 'Claude'} 명령 복사</Button>)}</div></div>
-        <div><span className="handoff-number">↳</span><strong>실행 후 돌아오기</strong><p className="caption">{returnTo}</p><p className="caption">저장·복사만으로 에이전트가 실행되지는 않습니다.</p></div>
-      </div>
+      {prompt
+        ? !hidePromptCopy && <div className="handoff-actions"><span className="handoff-number">A</span><Button onClick={() => void copy(prompt)}>작업 지시 복사</Button></div>
+        : <div className="handoff-actions"><span className="handoff-number">A</span>{terminalCopies}</div>}
+      <details className="handoff-details">
+        <summary>상세 보기</summary>
+        <div className="handoff-grid">
+          {prompt && <div><span className="handoff-number">B</span><strong>터미널에서 실행</strong>{terminalCopies}</div>}
+          <div><span className="handoff-number">↳</span><strong>실행 후 돌아오기</strong><p className="caption">{returnTo}</p><p className="caption">저장·복사만으로 에이전트가 실행되지는 않습니다.</p></div>
+        </div>
+        {prompt && <div className="handoff-text"><pre>{prompt}</pre><p className="caption">Codex</p><pre>{commands.codex}</pre><p className="caption">Claude Code</p><pre>{commands.claude}</pre></div>}
+      </details>
       {notice && <p role="status" className="caption">{notice}</p>}
-      <div className="handoff-text">{commands.prompt && <pre>{commands.prompt}</pre>}<p className="caption">Codex</p><pre>{commands.codex}</pre><p className="caption">Claude Code</p><pre>{commands.claude}</pre></div>
     </details>
     {commands.prompt && <TeamHandoff key={commands.prompt} prompt={commands.prompt} />}</div>
   </section>

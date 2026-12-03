@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { AGENT_EFFORTS, AGENT_IDS, AGENT_LABELS, readModel, type AgentId, type AgentUsage, type AgentModelsView, type AgentSettings, type AgentSettingsView } from '../../shared/agents'
-import { Destination, inheritedAccountLabel } from '../ui/AgentDestination'
+import { AgentSettingsDescription, inheritedAccountLabel } from '../ui/AgentDestination'
 import { Button, Spinner } from '../ui'
 
 const pathKey = (agent: AgentId): 'claudePath' | 'codexPath' => (agent === 'claude' ? 'claudePath' : 'codexPath')
@@ -103,7 +103,7 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
           <Button onClick={refreshLists} disabled={refreshing} icon={refreshing ? <Spinner /> : undefined}>{refreshing ? '불러오는 중…' : '모델 목록 새로 받기'}</Button>
         </div>
         <label className="settings-agent"><input type="checkbox" checked={view.settings.autoContinue} onChange={(e) => void save({ autoContinue: e.target.checked })} />확정하면 자동으로 이어서 실행</label>
-        <Destination view={view} />
+        <AgentSettingsDescription view={view} />
         <label className="settings-agent"><input type="checkbox" checked={view.settings.notify} onChange={(e) => void save({ notify: e.target.checked })} />확인할 것이 생기면 알림</label>
       </div>
       {AGENT_IDS.map((agent) => {

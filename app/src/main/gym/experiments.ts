@@ -7,7 +7,7 @@ import {
   type AgentStatus, type AttemptInput, type AttemptResult, type ExperimentFile, type ExperimentRequest, type ExperimentNote, type FileRef, type StagingStart
 } from '../../shared/experiments'
 import { canonical, mergeSkillChanges, sameValue, skillEffectIds, type EffectFile, type PlayBundle } from '../../shared/playAssets'
-import type { AttemptView, ExperimentRow, ExperimentView, NewExperiment, PlaySaveResult, RunAfter } from '../../shared/types'
+import type { ActionResult, AttemptView, ExperimentRow, ExperimentView, NewExperiment, PlaySaveResult, RunAfter } from '../../shared/types'
 import { createEffect, createSkill, deleteEffect, listPlayAssets, saveSkill } from '../assets/playAssets'
 import { soundFiles } from '../assets/sounds'
 import { readSettings, writeJsonAtomic } from '../workbench'
@@ -272,6 +272,42 @@ export function getExperiment(game: string, repo: string, id: string): Experimen
   const attempts = experiment.attempts.map((record) => readAttempt(game, repo, experiment, record))
   const inputOf = (attempt: string): PlayBundle | null => attempts.find((item) => item.record.id === attempt)?.input?.staging?.bundle ?? null
   return { experiment, attempts: attempts.map((item) => ({ ...item, mergeBase: mergeBase(game, experiment, inputOf, item.record.id) })) }
+}
+
+export async function deleteExperimentAttempt(game: string, repo: string, id: string, attempt: string, trash: (path: string) => Promise<void>): Promise<ActionResult> {
+  const stale = { ok: false as const, message: '실험 기록이 바뀌었습니다. 목록에서 다시 고르세요.' }
+  try {
+    const dir = experimentDir(game, id)
+    if (attempt === '') {
+      try {
+        getExperiment(game, repo, id)
+      } catch {
+        await trash(dir)
+        return { ok: true }
+      }
+      return stale
+    }
+    const experiment = readExperiment(game, id)
+    if (experiment.id !== id || experiment.attempts.at(-1)?.id !== attempt) return stale
+    if (experiment.attempts.length === 1) {
+      await trash(dir)
+      return { ok: true }
+    }
+    const path = attemptDir(game, id, attempt)
+    const file = join(dir, 'experiment.json')
+    const original = readJson(file)
+    writeJsonAtomic(file, { ...experiment, attempts: experiment.attempts.slice(0, -1),
+      adopted: experiment.adopted === attempt ? null : experiment.adopted, updatedAt: now() })
+    try {
+      await trash(path)
+    } catch (error) {
+      writeJsonAtomic(file, original)
+      return fail(error)
+    }
+    return { ok: true }
+  } catch (error) {
+    return fail(error)
+  }
 }
 
 /**

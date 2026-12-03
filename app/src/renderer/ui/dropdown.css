@@ -47,7 +47,6 @@
   font-size: 13px;
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 .wb-dropdown-list:popover-open { display: flex; flex-direction: column; gap: 1px; }
 .wb-dropdown-game + .wb-dropdown-list { min-width: min(200px, calc(100vw - 8px)); }

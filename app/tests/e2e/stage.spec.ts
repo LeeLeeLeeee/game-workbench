@@ -347,6 +347,7 @@ test('04 shares a pixel grid across the wipe and centres only warnings with vali
   const wider = new PNG({ width: base.width + 5, height: base.height + 1 })
   PNG.bitblt(base, wider, 0, 0, base.width, base.height, 0, 0)
   writeFileSync(join(dir, '04-touch/base.png'), PNG.sync.write(wider))
+  writeFileSync(join(dir, '04-touch/patches.json'), JSON.stringify({ patches: [{ x: 27, y: 13, reason: '외곽선' }] }))
   status.steps['04-touch'].checks = [
     { id: 'outlineClumps', ok: false, severity: 'warning', detail: '2×2 외곽선 덩어리 1곳 (cells = 덩어리 왼쪽 위 칸)', cells: [[27, 13], [-2, 5], [wider.width - 1, 0]] },
     { id: 'strayPixels', ok: false, severity: 'warning', detail: '둘레 8칸과 색이 다른 칸 59개',
@@ -386,6 +387,8 @@ test('04 shares a pixel grid across the wipe and centres only warnings with vali
   const locatedWarning = warnings.getByRole('listitem').filter({ hasText: '2×2 외곽선 뭉침 1곳' })
   await expect(compare).toHaveAttribute('aria-busy', 'true')
   await expect(stage).toBeVisible()
+  const notes = page.getByRole('region', { name: '손질 확인' })
+  await notes.getByText('상세 보기', { exact: true }).click()
   const openingStage = await box(stage)
   await expect(locatedWarning).toBeVisible()
   await expect(locatedWarning.getByText('그림 위치 없음')).toHaveCount(0)
@@ -470,6 +473,17 @@ test('04 shares a pixel grid across the wipe and centres only warnings with vali
   await expect(strayWarning).toHaveAttribute('aria-pressed', 'true')
   await expect(marks).toHaveCount(40)
   await expect(marks.first()).toHaveAttribute('width', String(scale))
+  const paint = notes.getByRole('button', { name: '고친 칸 보기' })
+  const stageHeight = (await box(stage)).height
+  await paint.click()
+  await expect(marks).toHaveCount(0)
+  const overlay = compare.getByRole('img', { name: '고친 칸 표시' })
+  expect(await box(overlay)).toEqual(await box(after))
+  expect((await box(stage)).height).toBe(stageHeight)
+  await paint.click()
+  await expect(marks).toHaveCount(40)
+  expect((await box(stage)).height).toBe(stageHeight)
+  await warnings.scrollIntoViewIfNeeded()
   await expect(stage).toBeInViewport({ ratio: 1 })
   await expect(warnings).toBeInViewport({ ratio: 1 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

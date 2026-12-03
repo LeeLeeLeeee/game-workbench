@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AnimationView } from '../../shared/animation'
 import { agentTargetKey } from '../../shared/agents'
 import { TODO_GROUPS, nextReview, type TodoItem, type TodoView } from '../../shared/todo'
@@ -6,12 +6,13 @@ import type { MakerRegistrationBackup } from '../../shared/contracts/maker'
 import type { MakerView } from '../../shared/types'
 import { AnimationJobView } from '../assets/AnimationPanel'
 import { useWorkbenchQuery } from '../wb/useWorkbenchQuery'
+import { DeleteDialog } from '../assets/maker/MakerActions'
 import { Progress } from '../assets/maker/Progress'
 import { RegistrationBackups } from '../assets/maker/progress/RegistrationBackups'
 import type { PlayLocation } from '../gym/EffectsLab'
 import { errorText, isEditableTarget } from '../input'
 import { ExperimentSheet } from '../skills/ExperimentSheet'
-import { Button, Keycap, ReviewListContext, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp, type ScreenStatus } from '../ui'
+import { Button, Icon, Keycap, ReviewListContext, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp, type ScreenStatus } from '../ui'
 import { useAutoContinue } from '../ui/useAutoContinue'
 import { useMinutesSince } from '../ui/useAgentRun'
 import './todo.css'
@@ -72,8 +73,23 @@ const HELP: ScreenHelp = { items: ['결정하면 바로 다음 항목으로 넘�
 const GROUP_WORDS: Record<TodoItem['group'], string> = { review: '내 차례', running: '에이전트 작업 중', idle: '실행 기다림', stopped: '멈춤', notice: '알림' }
 /** 상태 한 줄: an agent stopped for a missing tool or a refused command says 막힘 (U2-3, G-077); its task has the reason and what to do. */
 export const itemStatus = (item: TodoItem): ScreenStatus => ({ word: item.blockedReason ? item.short ?? '막힘' : GROUP_WORDS[item.group], rest: item.task })
-/** The list row's words: 막힘 with its reason (in the row, not only on the screen), else the short words or the task. */
-export const rowTask = (item: TodoItem): string => item.blockedReason ? `${item.short ?? '막힘'} · ${item.blockedReason}` : item.short ?? item.task
+export function rowStatus(item: TodoItem): string {
+  if (item.blockedReason) return '막힘'
+  if (item.queued !== undefined) return '대기'
+  return item.group === 'running' ? '작업 중' : GROUP_WORDS[item.group]
+}
+
+export function rowTask(item: TodoItem): string {
+  const task = item.blockedReason ? `${item.short ?? '막힘'} · ${item.blockedReason}` : item.short ?? item.task
+  const status = rowStatus(item)
+  if (task === status) return ''
+  const rest = task.slice(status.length)
+  return task.startsWith(status) && /^[\s·:]/.test(rest) ? rest.replace(/^[\s·:]+/, '') : task
+}
+
+function StatusChip({ status }: { status: string }) {
+  return <span className="todo-chip" data-status={status}>{status}</span>
+}
 
 /** Items shown as one row: one asset's animation requests in the same group ("slime_lava · 새 동작 15개"). */
 interface Bundle { id: string; items: TodoItem[] }
@@ -101,15 +117,48 @@ const bundleOf = (items: readonly TodoItem[], item: TodoItem | null): string | n
 function RowMeta({ item }: { item: TodoItem }) {
   const running = item.run?.state === 'running'
   const minutes = useMinutesSince(running ? item.run!.startedAt : null, running)
-  return <span className="todo-row-task">{running && <Spinner />}{rowTask(item)}{running ? ` · ${minutes < 1 ? '1분 미만' : `${minutes}분째`}` : ''}</span>
+  const task = rowTask(item)
+  const duration = minutes < 1 ? '1분 미만' : `${minutes}분째`
+  return <span className="todo-row-task">{running && <Spinner />}{task}{running && (task ? ` · ${duration}` : duration)}</span>
 }
 
-function Row({ item, label, current, onSelect, child = false }: { item: TodoItem; label: string; current: boolean; onSelect: () => void; child?: boolean }) {
-  return <button type="button" data-key={item.key} data-group={item.group} className={child ? 'todo-row child' : 'todo-row'} title={`${item.title} · ${item.task}`}
-    aria-current={current ? 'true' : undefined} data-decision-keys={current ? 'true' : undefined} onClick={onSelect}>
+function Row({ item, label, current, onSelect, onDelete, child = false }: {
+  item: TodoItem; label: string; current: boolean; onSelect: () => void; onDelete: () => void; child?: boolean
+}) {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  const menuId = useId()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const openMenu = (): void => {
+    if (!menu.current || !trigger.current || menu.current.matches(':popover-open')) return
+    const anchor = trigger.current.getBoundingClientRect()
+    menu.current.style.left = `${Math.max(4, anchor.right - 168)}px`
+    menu.current.style.top = `${anchor.bottom + 44 <= window.innerHeight ? anchor.bottom + 4 : anchor.top - 42}px`
+    menu.current.showPopover()
+    menu.current.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
+  }
+  const row = <button type="button" data-key={item.key} data-focus-key={item.key} data-group={item.group} className={child ? 'todo-row child' : 'todo-row'}
+    title={`${item.title} · ${item.task}`} aria-current={current ? 'true' : undefined} data-decision-keys={current ? 'true' : undefined} onClick={onSelect}>
+    <StatusChip status={rowStatus(item)} />
     <span className="todo-row-title">{label}</span>
     <RowMeta item={item} />
   </button>
+  if (item.group === 'notice') return row
+  return <div className="todo-row-wrap" onContextMenu={(event) => { event.preventDefault(); openMenu() }}>
+    {row}
+    <Button ref={trigger} variant="icon" className="todo-more" icon={<Icon name="more" />} aria-label="더 보기" aria-haspopup="menu"
+      aria-expanded={menuOpen} aria-controls={menuId} onClick={() => menuOpen ? menu.current?.hidePopover() : openMenu()} />
+    <div ref={menu} id={menuId} className="more-menu-list todo-actions-popover" role="menu" popover="auto" aria-label="할 일 메뉴"
+      onToggle={(event) => setMenuOpen(event.currentTarget.matches(':popover-open'))} onKeyDown={(event) => {
+        event.stopPropagation()
+        if (event.key !== 'Escape') return
+        event.preventDefault()
+        menu.current?.hidePopover()
+        trigger.current?.focus()
+      }}>
+      <button type="button" role="menuitem" onClick={() => { menu.current?.hidePopover(); trigger.current?.focus(); onDelete() }}>삭제</button>
+    </div>
+  </div>
 }
 
 /**
@@ -135,6 +184,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
   const [receipt, setReceipt] = useState<{ gameId: string; char: string; title: string } & (
     { kind: 'migration' } | { kind: 'update'; backups: MakerRegistrationBackup[]; notice?: string }
   )>()
+  const [deleteItem, setDeleteItem] = useState<TodoItem | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const current = items.find((item) => item.key === selected) ?? items.find((item) => item.group === 'review') ?? items[0] ?? null
@@ -163,6 +213,14 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
   }
   const list = useRef<HTMLElement>(null)
   const focusNext = useRef<string | null>(null)
+  const deletionFocus = useRef<{ deleted: string; next: string | undefined } | null>(null)
+  const afterDelete = (item: TodoItem): void => {
+    const rows = [...(list.current?.querySelectorAll<HTMLButtonElement>('[data-focus-key]') ?? [])]
+    const index = rows.findIndex((row) => row.dataset.focusKey === item.key)
+    if (index >= 0) deletionFocus.current = { deleted: item.key, next: (rows[index + 1] ?? rows[index - 1])?.dataset.focusKey }
+    if (retryItem?.key === item.key) setRetryItem(null)
+    setDeleteItem(null)
+  }
   const decided = useCallback(() => setSelected((key) => nextReview(items, key ?? current?.key ?? null)?.key ?? null), [items, current?.key])
   useScreenHelp(HELP)
   const currentBundle = bundleOf(items, current)
@@ -175,6 +233,16 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
   useEffect(() => {
     if (currentBundle !== null) setOpen((ids) => ids.has(currentBundle) ? ids : new Set([...ids, currentBundle]))
   }, [currentBundle])
+
+  useEffect(() => {
+    const pending = deletionFocus.current
+    if (!pending || items.some((item) => item.key === pending.deleted)) return
+    const next = pending.next === undefined ? null : list.current?.querySelector<HTMLButtonElement>(`[data-focus-key="${CSS.escape(pending.next)}"]`)
+    const fallback = list.current?.querySelector<HTMLButtonElement>('[data-focus-key]')
+    const row = next ?? fallback ?? list.current
+    row?.focus()
+    deletionFocus.current = null
+  }, [items])
 
   useEffect(() => {
     if (focusNext.current === null) return
@@ -210,7 +278,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
     if (opening && !bundle.items.some((item) => item.key === current?.key)) select(bundle.items[0].key)
   }
 
-  const listColumn = <aside ref={list} aria-label="할 일 목록" className="todo-list workspace-list">
+  const listColumn = <aside ref={list} aria-label="할 일 목록" tabIndex={-1} className="todo-list workspace-list">
       {TODO_GROUPS.map((group) => {
         const rows = items.filter((item) => item.group === group.id)
         if ((group.id === 'idle' || group.id === 'notice') && rows.length === 0) return null
@@ -218,18 +286,22 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
           <h2 className="todo-group-head">{group.label} <span>{rows.length}</span></h2>
           {bundles(rows).map((bundle) => {
             const [first] = bundle.items
-            if (bundle.items.length === 1) return <Row key={first.key} item={first} label={first.title} current={first.key === current?.key} onSelect={() => select(first.key)} />
+            if (bundle.items.length === 1) return <Row key={first.key} item={first} label={first.title} current={first.key === current?.key} onSelect={() => select(first.key)} onDelete={() => setDeleteItem(first)} />
             if (first.target.kind !== 'animation') return null
             const asset = first.animation?.assetName ?? first.target.asset
             const expanded = open.has(bundle.id)
-            const same = bundle.items.every((item) => item.task === first.task)
+            const status = rowStatus(first)
+            const sameStatus = bundle.items.every((item) => rowStatus(item) === status)
+            const task = rowTask(first)
+            const same = bundle.items.every((item) => rowTask(item) === task)
             return <div key={bundle.id} className="todo-bundle">
-              <button type="button" className="todo-row todo-bundle-head" data-group={group.id} aria-expanded={expanded} onClick={() => toggle(bundle)}
+              <button type="button" className="todo-row todo-bundle-head" data-focus-key={bundle.id} data-group={group.id} aria-expanded={expanded} onClick={() => toggle(bundle)}
                 title={`${asset} · 새 동작 ${bundle.items.length}개`}>
+                <StatusChip status={sameStatus ? status : '여러 상태'} />
                 <span className="todo-row-title">{asset} · 새 동작 {bundle.items.length}개</span>
-                <span className="todo-row-task">{same ? first.task : '펼쳐서 하나씩 보세요'}</span>
+                <span className="todo-row-task">{same ? task : '펼쳐서 하나씩 보세요'}</span>
               </button>
-              {expanded && bundle.items.map((item) => <Row key={item.key} item={item} child current={item.key === current?.key} onSelect={() => select(item.key)}
+              {expanded && bundle.items.map((item) => <Row key={item.key} item={item} child current={item.key === current?.key} onSelect={() => select(item.key)} onDelete={() => setDeleteItem(item)}
                 label={item.animation ? animationRowTitle(item.animation) : item.title} />)}
             </div>
           })}
@@ -262,6 +334,9 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
         onDecided={decided} onRetryStarted={() => startAnimationRetry(current)} />
       : <ExperimentDecision key={current.key} item={current} gameId={gameId} experiment={current.target.experiment} attempt={current.target.attempt} onDecided={decided}
         onLogic={onLogic} onOpenSkill={(id) => onPlayAsset({ kind: 'skill', id })} onOpenSettings={onOpenSettings} />}
+    {deleteItem && <DeleteDialog target={deleteItem.target} name={deleteItem.title} previousAttempt={deleteItem.previousAttempt}
+      dir={deleteItem.target.kind === 'make' ? `art/make/${deleteItem.target.char}` : undefined}
+      onClose={() => setDeleteItem(null)} onDeleted={() => afterDelete(deleteItem)} />}
   </ReviewListContext.Provider>
 }
 

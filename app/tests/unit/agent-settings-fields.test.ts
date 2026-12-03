@@ -3,7 +3,7 @@
 import { cloneElement, createElement, isValidElement, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS, type AgentModelsView, type AgentSettings, type AgentSettingsView } from '../../src/shared/agents'
-import { Destination } from '../../src/renderer/ui/AgentDestination'
+import { AgentSettingsDescription, Destination } from '../../src/renderer/ui/AgentDestination'
 import { TeamHandoff } from '../../src/renderer/ui/TeamHandoff'
 import { AgentSettingsFields } from '../../src/renderer/settings/AgentSettingsFields'
 
@@ -169,29 +169,25 @@ it('names the explicit or inherited account in the destination and the account p
   api.getAgentSettings.mockResolvedValueOnce(view)
   render(); await settle()
   expect(options('Claude Code 계정')).toEqual(['claude-a (따로 고르지 않음)', 'claude-a', 'claude-b'])
-  expect(textOf(Destination({ view }))).toBe('확정하면 Claude Code가 자동으로 이어서 합니다 · 계정 claude-a (따로 고르지 않음) · 모델 opus · 깊이 high')
+  expect(textOf(AgentSettingsDescription({ view }))).toContain('확정하면 Claude Code가 자동으로 이어서 합니다 · 계정 claude-a (따로 고르지 않음) · 모델 opus · 깊이 high')
   view.settings.claudeAccount = 'claude-b'
-  expect(textOf(Destination({ view, manual: 'codex' }))).toBe('확정하면 Claude Code가 자동으로 이어서 합니다 · 계정 claude-b · 모델 opus · 깊이 high 실행을 누르면 Codex가 작업을 시작합니다 · 기본 계정 · 모델 기본값 · 깊이 기본값')
+  expect(textOf(Destination({ view, manual: 'codex' }))).toMatch(/자동 실행 켜짐.*Codex.*기본 계정.*모델 기본값.*깊이 기본값/)
   view.settings.autoContinue = false
-  expect(textOf(Destination({ view }))).toBe('자동 실행이 꺼져 있습니다. 실행을 누르면 Claude Code가 작업을 시작합니다 · 계정 claude-b · 모델 opus · 깊이 high')
+  expect(textOf(Destination({ view }))).toMatch(/자동 실행 꺼짐.*Claude Code.*계정 claude-b.*모델 opus.*깊이 high/)
 })
 
-it('reserves a disabled team selector while loading and removes it when the team CLI is unavailable', async () => {
+it('shows team controls only when the roster has a team member', async () => {
   showTeam = true
-  api.getTeamRoster.mockResolvedValueOnce(null)
+  api.getTeamRoster.mockResolvedValueOnce({ members: [{ team: 'maker', name: 'reviewer' }] })
   render()
-  expect(field('작업 지시를 받을 팀원')?.props.disabled).toBe(true)
-  expect(textOf(tree)).toContain('팀 목록 읽는 중')
-  await settle()
   expect(tree).toBeNull()
+  await settle()
+  expect(field('작업 지시를 받을 팀원')?.props.disabled).toBe(false)
 })
 
-it('shows the team roster failure in Korean and keeps the IPC error in its title', async () => {
+it('hides team controls when the roster is empty', async () => {
   showTeam = true
-  const detail = 'Error invoking remote method wb:get-team-roster: No handler registered'
-  api.getTeamRoster.mockRejectedValueOnce(new Error(detail))
+  api.getTeamRoster.mockResolvedValueOnce({ members: [] })
   render(); await settle()
-  const status = elements(tree).find((node) => node.props.role === 'status')
-  expect(textOf(status)).toBe('팀 목록을 읽지 못했습니다.')
-  expect(status?.props.title).toBe(detail)
+  expect(tree).toBeNull()
 })

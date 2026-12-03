@@ -1,5 +1,10 @@
 // 할 일 (2026-11-14): one list per game of what waits for the user, what an agent is working on, and what stopped.
 import type { AgentRunView, AgentTarget } from './agents'
+import type { AttemptState, ExperimentState } from './experiments'
+
+export function experimentShowsInTodo(state: ExperimentState): boolean {
+  return ['review', 'working', 'waiting', 'failed', 'invalid'].includes(state)
+}
 
 /** review = 내가 확인할 것, running = 에이전트가 작업 중, idle = 실행 기다림, stopped = 멈춘 것. */
 export type TodoGroup = 'review' | 'running' | 'idle' | 'stopped' | 'notice'
@@ -19,6 +24,7 @@ export interface TodoItem {
   group: TodoGroup
   /** 늑대인간 · 기사 · 돌진 · 실험 · 내려치기. */
   title: string
+  previousAttempt?: { n: number; state: AttemptState }
   animation?: { assetName: string; motionName: string; targetFrames?: number[] }
   /** One line: what to decide, what the agent is doing, or why it stopped. */
   task: string

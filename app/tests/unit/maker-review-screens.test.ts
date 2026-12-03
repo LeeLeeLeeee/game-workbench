@@ -60,7 +60,10 @@ const SHRUNK: CandidatePreview = { version: 1, ok: false, height: 30, targetHeig
 const REVIEW: TouchReview = {
   design: '01-design/design-v2.main.png', pixel: '02-pixel/pixel.png', base: '04-touch/base.png',
   comparisons: ['04-touch/review/base-1x-dark.png', '04-touch/review/base-4x-light.png'],
-  patches: { count: 3, reasons: [{ reason: '눈을 2px로', count: 2 }, { reason: '칼날 끝', count: 1 }] }, mustKeep: ['orange eyes']
+  patches: { count: 3, reasons: [
+    { reason: '눈: 주황 눈을 2px로', count: 2, regions: [{ x: 1, y: 2, width: 2, height: 1 }] },
+    { reason: '가나다라마바사아자차카타파하', count: 1, regions: [{ x: 5, y: 3, width: 1, height: 1 }] }
+  ] }, mustKeep: ['orange eyes']
 }
 
 let view: MakerView
@@ -202,19 +205,28 @@ describe('notes', () => {
     expect(textOf(compare)).toContain('변환 결과그림이 아직 없습니다')
     expect(compare.props['data-view']).toBe('silhouette')
   })
-  it('counts the patched cells by reason, lists what must stay and opens the review sheets in a panel', () => {
+  it('summarizes patch reasons, preserves the checklist and shows the full details on demand', () => {
     const image = vi.fn((file: string, caption: string) => `${caption}:${file}`)
-    const notes = (): Element => { h.cursor = 0; return TouchNotes({ kind: 'character', review: REVIEW, image }) as Element }
-    expect(textOf(notes())).toContain('고친 칸 3개')
-    expect(textOf(notes())).toContain('눈을 2px로 · 2칸')
+    const onMarks = vi.fn()
+    const notes = (): Element => {
+      h.cursor = 0
+      return TouchNotes({ review: REVIEW, image, onMarks, details: '자동 검사 2개' }) as Element
+    }
+    const summary = elements(notes()).find((e) => e.props.className === 'mk-touch-summary')!
+    expect(textOf(summary)).toBe('눈 2칸, 가나다라마바사아자차카타… 1칸')
+    ;(elements(summary).find((e) => e.type === 'button')!.props.onClick as () => void)()
+    expect(onMarks).toHaveBeenCalledWith({ reason: '눈: 주황 눈을 2px로' })
     expect(textOf(notes())).toContain('꼭 남길 디테일 (0/1)')
     ;(elements(notes()).find((e) => e.type === 'input')!.props.onChange as (e: { target: { checked: boolean } }) => void)({ target: { checked: true } })
     expect(textOf(notes())).toContain('꼭 남길 디테일 (1/1)')
-    expect(elements(notes()).some((e) => e.type === 'floating-panel')).toBe(false)
-    ;(elements(notes()).find((e) => e.type === 'button')!.props.onClick as () => void)()
-    expect(elements(notes()).some((e) => e.type === 'floating-panel')).toBe(true)
+    const details = elements(notes()).find((e) => e.type === 'details')!
+    expect(textOf(details)).toContain('자동 검사 2개')
+    expect(textOf(details)).toContain('눈: 주황 눈을 2px로 · 2칸')
+    expect(image).not.toHaveBeenCalled()
+    ;(details.props.onToggle as (e: { currentTarget: { open: boolean } }) => void)({ currentTarget: { open: true } })
+    notes()
     expect(image.mock.calls.map(([, caption]) => caption)).toEqual(['1배 · 어두운 바탕', '4배 · 밝은 바탕'])
-    expect(textOf(TouchNotes({ kind: 'character', review: { ...REVIEW, patches: { count: 0, reasons: [] }, comparisons: [], mustKeep: [] }, image }))).toBe('실루엣만으로 무엇인지 읽히나요? · 흑백에서 얼굴이 몸과 갈리나요? · 빛이 한쪽에서 오나요?손질 단계에서 고친 칸 없음')
+    expect(textOf(TouchNotes({ review: { ...REVIEW, patches: { count: 0, reasons: [] }, comparisons: [], mustKeep: [] }, image }))).toBe('손질 단계에서 고친 칸 없음')
   })
 })
 

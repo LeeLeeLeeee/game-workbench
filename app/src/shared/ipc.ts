@@ -163,6 +163,7 @@ export const IPC = {
   deleteSkill: 'wb:delete-skill',
   listExperiments: 'wb:list-experiments',
   getExperiment: 'wb:get-experiment',
+  deleteExperimentAttempt: 'wb:delete-experiment-attempt',
   createExperiment: 'wb:create-experiment',
   saveExperimentRequest: 'wb:save-experiment-request',
   addExperimentFeedback: 'wb:add-experiment-feedback',

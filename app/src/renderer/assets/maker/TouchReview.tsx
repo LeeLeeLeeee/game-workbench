@@ -1,10 +1,23 @@
-import { useState, type ReactNode } from 'react'
-import type { ReadyAssetKind } from '../../../shared/maker/kinds'
-import type { TouchReview } from '../../../shared/types'
-import { Button, FloatingPanel } from '../../ui'
+import { useState, type CSSProperties, type ReactNode } from 'react'
+import type { TouchPatchRect, TouchReview } from '../../../shared/types'
+import { Button } from '../../ui'
 import { comparisonLabel } from './helpers'
+import type { ImageFn } from './progress/MakerImage'
 
-type ImageFn = (file: string, caption: string, box: number) => ReactNode
+export function TouchPatchOverlay({ regions, width, height, className, style }: {
+  regions: readonly TouchPatchRect[]; width: number; height: number; className: string; style?: CSSProperties
+}) {
+  const path = regions.map(({ x, y, width, height }) => `M${x} ${y}h${width}v${height}h-${width}z`).join('')
+  return <svg className={className} role="img" aria-label="고친 칸 표시" style={style}
+    viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
+    <path d={path} fill="rgba(255, 0, 170, 0.82)" />
+  </svg>
+}
+
+export interface TouchMarks {
+  /** null selects all reasons; a null TouchMarks object turns the overlay off. */
+  reason: string | null
+}
 
 /** 픽셀 그림 보기: as drawn, its silhouette (against the backdrop) or its values in grey. */
 export type TouchView = 'original' | 'silhouette' | 'gray'
@@ -14,10 +27,11 @@ export const TOUCH_VIEWS: readonly { id: TouchView; label: string }[] = [{ id: '
  * 픽셀 그림 확정: the chosen design, 02's conversion and 04's touched picture side by side, each fitted and pixelated. `view`
  * turns the two pixel pictures into their silhouette or grey values (maker.css); the design stays as drawn.
  */
-export function TouchCompare({ review, image, view, room }: { review: TouchReview; image: ImageFn; view: TouchView; room?: ReactNode }) {
+export function TouchCompare({ review, image, view, room, patches }: { review: TouchReview; image: ImageFn; view: TouchView; room?: ReactNode; patches?: TouchPatchRect[] }) {
   const shown: [string | null, string][] = [[review.design, '고른 디자인'], [review.pixel, '변환 결과'], [review.base, '손질한 픽셀 그림']]
   const compare = <div role="group" aria-label="픽셀 그림 비교" className="mk-touch-compare" data-view={view}>
-    {shown.map(([file, caption]) => file !== null ? image(file, caption, 640) : <figure key={caption} className="mk-figure">
+    {shown.map(([file, caption], index) => file !== null
+      ? index === 2 ? image(file, caption, 640, false, undefined, false, undefined, patches ?? null) : image(file, caption, 640) : <figure key={caption} className="mk-figure">
       <figcaption className="caption">{caption}</figcaption>
       <div className="mk-img-stage mk-image-fit"><span className="caption">그림이 아직 없습니다</span></div>
     </figure>)}
@@ -25,24 +39,38 @@ export function TouchCompare({ review, image, view, room }: { review: TouchRevie
   return room ? <>{room}<details className="mk-wall-pieces"><summary>디자인과 변환 결과 비교</summary>{compare}</details></> : compare
 }
 
-/**
- * Beside the comparison: how many cells were changed by hand and why, the details that must survive as a checklist (for
- * my own look, not saved), and 04's review sheets in a floating panel so the page stays one screen.
- */
-export function TouchNotes({ review, image, kind }: { review: TouchReview; image: ImageFn; kind: ReadyAssetKind }) {
+function shortReason(reason: string): string {
+  const colon = reason.indexOf(':')
+  if (colon >= 0) return reason.slice(0, colon).trim() || reason
+  const letters = [...reason]
+  return letters.length > 12 ? `${letters.slice(0, 12).join('')}…` : reason
+}
+
+export function TouchNotes({ review, image, marks, onMarks, details }: {
+  review: TouchReview; image: ImageFn; marks?: TouchMarks | null; onMarks?: (marks: TouchMarks | null) => void; details?: ReactNode
+}) {
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set())
-  const [sheets, setSheets] = useState(false)
+  const [showDetails, setShowDetails] = useState(false)
   const { count, reasons } = review.patches
+  const canMark = count > 0 && review.base !== null && onMarks !== undefined
   return <section aria-label="손질 확인" className="mk-touch-notes">
-    <p className="caption">{kind === 'wall' ? '조각 사이 돌 줄눈이 이어지나요? 윗면 색이 고른가요?' : '실루엣만으로 무엇인지 읽히나요? · 흑백에서 얼굴이 몸과 갈리나요? · 빛이 한쪽에서 오나요?'}</p>
     {review.sketchImage && <details className="mk-touch-sketch">
       <summary>내 그림</summary>
       <img className="mk-sketch-reference" src={review.sketchImage} alt="내 그림" />
     </details>}
-    {count === 0 ? <p className="caption">손질 단계에서 고친 칸 없음</p> : <details className="mk-touch-patches">
-      <summary>고친 칸 {count}개</summary>
-      <ul>{reasons.map((r) => <li key={r.reason}>{r.reason} <span className="caption">· {r.count}칸</span></li>)}</ul>
-    </details>}
+    {count === 0 ? <p className="caption">손질 단계에서 고친 칸 없음</p> : <p className="mk-touch-summary">
+      {reasons.map(({ reason, count }, index) => {
+        const label = `${shortReason(reason)} ${count}칸`
+        return <span key={reason}>{index > 0 && ', '}{canMark
+          ? <button type="button" aria-pressed={marks?.reason === reason} title={reason}
+            onClick={() => onMarks(marks?.reason === reason ? { reason: null } : { reason })}>{label}</button>
+          : label}</span>
+      })}
+    </p>}
+    {canMark && <div className="mk-touch-controls">
+      <Button pressed={marks != null} onClick={() => onMarks(marks ? null : { reason: null })}>고친 칸 보기</Button>
+      <span className="caption" role="status" title={marks?.reason ?? undefined}>보는 중: {marks?.reason ? shortReason(marks.reason) : '전체'}</span>
+    </div>}
     {review.mustKeep.length > 0 && <fieldset className="mk-keep">
       <legend>꼭 남길 디테일 ({checked.size}/{review.mustKeep.length})</legend>
       {review.mustKeep.map((detail) => <label key={detail}>
@@ -54,10 +82,14 @@ export function TouchNotes({ review, image, kind }: { review: TouchReview; image
         })} />{detail}
       </label>)}
     </fieldset>}
-    {review.comparisons.length > 0 && <Button pressed={sheets} onClick={() => setSheets(!sheets)}>비교 그림 {review.comparisons.length}장 {sheets ? '닫기' : '보기'}</Button>}
-    {sheets && <FloatingPanel id="touch-comparisons" title="비교 그림" onClose={() => setSheets(false)}>
-      <p className="caption">손질한 픽셀 그림을 같은 게임의 다른 에셋과 나란히 놓은 그림입니다.</p>
-      <div className="mk-touch-sheets">{review.comparisons.map((file) => image(file, comparisonLabel(file), 440))}</div>
-    </FloatingPanel>}
+    {(details || reasons.length > 0 || review.comparisons.length > 0) && <details className="mk-touch-patches"
+      onToggle={(event) => setShowDetails(event.currentTarget.open)}>
+      <summary>상세 보기</summary>
+      {details}
+      {reasons.length > 0 && <ul>{reasons.map((r) => <li key={r.reason}>{r.reason} <span className="caption">· {r.count}칸</span></li>)}</ul>}
+      {showDetails && review.comparisons.length > 0 && <div className="mk-touch-sheets">
+        {review.comparisons.map((file) => image(file, comparisonLabel(file), 440))}
+      </div>}
+    </details>}
   </section>
 }

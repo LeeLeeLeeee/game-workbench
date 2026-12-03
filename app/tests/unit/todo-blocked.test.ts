@@ -2,7 +2,7 @@
 // in the 할 일 row and the screen's 상태 한 줄. Sample items in the shape 구현 B's agentTarget makes (U4 notes).
 import { describe, expect, it } from 'vitest'
 import type { TodoItem } from '../../src/shared/todo'
-import { itemStatus, rowTask } from '../../src/renderer/todo/TodoTab'
+import { itemStatus, rowTask, rowStatus } from '../../src/renderer/todo/TodoTab'
 
 const base: TodoItem = { key: 'make:g:tiles', group: 'stopped', target: { kind: 'make', gameId: 'g', char: 'tiles' }, title: '갱도 타일',
   task: '실패: 이유를 보고 다시 요청하세요', run: null, updatedAt: '2026-11-27T03:00:00.000Z' }
@@ -15,7 +15,11 @@ describe('막힘 in 할 일', () => {
     expect(itemStatus({ ...base, group: 'review' }).word).toBe('내 차례')
   })
   it('puts 막힘 and its reason on the list row; other short words and tasks stay as they were', () => {
-    expect(rowTask(blocked)).toBe('막힘 · Aseprite를 찾을 수 없습니다.')
+    expect(rowStatus({ ...blocked, queued: 0 })).toBe('막힘')
+    expect(rowStatus({ ...base, queued: 0, short: '결과 1' })).toBe('대기')
+    expect(rowStatus({ ...base, group: 'running' })).toBe('작업 중')
+    expect(rowTask(blocked)).toBe('Aseprite를 찾을 수 없습니다.')
+    expect(rowTask({ ...base, group: 'idle', task: '실행 기다림 · 실행하세요' })).toBe('실행하세요')
     expect(rowTask({ ...base, short: '결과 1' })).toBe('결과 1')
     expect(rowTask(base)).toBe(base.task)
   })

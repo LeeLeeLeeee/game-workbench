@@ -3,6 +3,7 @@
 import { PNG } from 'pngjs'
 import { sha256 } from '../infra/jsonStore'
 import { pngThumbnail } from '../infra/pngThumb'
+import type { TouchPatchRect } from '../../shared/contracts/maker'
 import type { MarkupRef } from '../../shared/markup'
 import {
   emptyDecisions,
@@ -942,14 +943,19 @@ function touchReview(store: Pick<MakeAssetRepo, 'listFiles' | 'readJson'> & Pick
   const has = (file: string): string | null => existingPicture(file, files)
   const patchList = readJson(store, char, '04-touch/patches.json')
   const patches = isRecord(patchList) && Array.isArray(patchList.patches) ? patchList.patches : []
-  const reasons = new Map<string, number>()
-  let patchCount = 0
+  const reasons = new Map<string, Map<number, Set<number>>>()
+  const allCells = new Set<string>()
   for (const patch of patches) {
-    const reason = isRecord(patch) && typeof patch.reason === 'string' && patch.reason.trim() !== '' ? patch.reason.trim() : '이유 없음'
-    const count = isRecord(patch) && typeof patch.mask === 'string' && typeof patch.count === 'number'
-      && Number.isSafeInteger(patch.count) && patch.count > 0 ? patch.count : 1
-    reasons.set(reason, (reasons.get(reason) ?? 0) + count)
-    patchCount += count
+    if (!isRecord(patch)) continue
+    const reason = typeof patch.reason === 'string' && patch.reason.trim() !== '' ? patch.reason.trim() : '이유 없음'
+    touchPatchCells(patch, (x, y) => {
+      const rows = reasons.get(reason) ?? new Map<number, Set<number>>()
+      const row = rows.get(y) ?? new Set<number>()
+      row.add(x)
+      rows.set(y, row)
+      reasons.set(reason, rows)
+      allCells.add(`${x},${y}`)
+    })
   }
   const resample = readJson(store, char, '02-pixel/resample.json')
   const pixelHeight = isRecord(resample) && typeof resample.actualHeight === 'number' && resample.actualHeight > 0 ? resample.actualHeight : undefined
@@ -963,9 +969,43 @@ function touchReview(store: Pick<MakeAssetRepo, 'listFiles' | 'readJson'> & Pick
     base: has('04-touch/base.png'),
     ...(spec.kind === 'wall' && has('04-touch/review/room.png') !== null ? { room: '04-touch/review/room.png' } : {}),
     comparisons: files('04-touch/review').filter((f) => /^04-touch\/review\/base-[^/]*\.png$/i.test(f)),
-    patches: { count: patchCount, reasons: [...reasons].map(([reason, count]) => ({ reason, count })) },
+    patches: { count: allCells.size, reasons: [...reasons].map(([reason, rows]) => {
+      const regions = touchPatchRegions(rows)
+      return { reason, count: regions.reduce((count, region) => count + region.width, 0), regions }
+    }) },
     mustKeep: review.length > 0 ? review : spec.criteria.mustKeep.map(mustKeepText)
   }
+}
+
+function touchPatchCells(patch: Record<string, unknown>, add: (x: number, y: number) => void): void {
+  const isCoordinate = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+  const { x, y, region, mask } = patch
+  if (isCoordinate(x) && isCoordinate(y)) {
+    add(x, y)
+    return
+  }
+  if (!Array.isArray(region) || region.length !== 4 || typeof mask !== 'string') return
+  const [left, top, width, height]: unknown[] = region
+  if (!isCoordinate(left) || !isCoordinate(top) || !isCoordinate(width) || !isCoordinate(height) || width === 0 || height === 0) return
+  const area = width * height
+  const bytes = Buffer.from(mask, 'base64')
+  if (!Number.isSafeInteger(area) || bytes.length < Math.ceil(area / 8)) return
+  // touch.py uses np.packbits: each byte starts with its highest bit, and its last byte may be padded.
+  for (let bit = 0; bit < area; bit++) {
+    if (bytes[Math.floor(bit / 8)] & (0x80 >> (bit % 8))) add(left + bit % width, top + Math.floor(bit / width))
+  }
+}
+
+function touchPatchRegions(rows: Map<number, Set<number>>): TouchPatchRect[] {
+  const regions: TouchPatchRect[] = []
+  for (const [y, row] of [...rows].sort(([a], [b]) => a - b)) {
+    for (const x of [...row].sort((a, b) => a - b)) {
+      const last = regions.at(-1)
+      if (last?.y === y && last.x + last.width === x) last.width++
+      else regions.push({ x, y, width: 1, height: 1 })
+    }
+  }
+  return regions
 }
 
 /** Prefer the latest actual result over a design sheet; send at most 64×64 pixels over IPC. */

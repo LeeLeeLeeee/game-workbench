@@ -7,7 +7,9 @@ import { readPixels, useSheetBitmap } from '../../sprite'
 import { pixelScale } from '../helpers'
 import type { CandidatePreview } from '../../../../shared/maker/files'
 import { mapCanvas } from '../../../../shared/maker/map'
+import type { TouchPatchRect } from '../../../../shared/types'
 import type { RoomDoodleDraft } from '../../../../shared/maker/roomDoodle'
+import { TouchPatchOverlay } from '../TouchReview'
 import { dataUrlSha256 } from '../mapBackdrop'
 import { quarterReviewCellPath, RoomDoodleOverlay } from '../RoomDoodleOverlay'
 
@@ -17,7 +19,7 @@ export type Backdrop = 'dark' | 'light'
 export interface ImageDoodle { doodle: RoomDoodleDraft; shown: boolean }
 
 /** A step picture as the progress screen shows it (its own box, backdrop and failure marks). */
-export type ImageFn = (file: string, caption: string, box: number, actual?: boolean, boxHeight?: number, failed?: boolean, roomDoodle?: ImageDoodle) => ReactNode
+export type ImageFn = (file: string, caption: string, box: number, actual?: boolean, boxHeight?: number, failed?: boolean, roomDoodle?: ImageDoodle, patches?: readonly TouchPatchRect[] | null) => ReactNode
 
 interface ImageProps {
   gameId: string
@@ -34,12 +36,13 @@ interface ImageProps {
   actual?: boolean
   diagnose?: AlphaRule
   roomDoodle?: ImageDoodle
+  patches?: readonly TouchPatchRect[] | null
   boundaryReview?: boolean
   mapBoundary?: CandidatePreview['mapBoundary']
 }
 
 /** A step output read over IPC, enlarged by a whole number (pixel art) or fitted when bigger than the box. */
-export function MakerImage({ gameId, char, file, version, box, boxHeight = box, caption, backdrop, actual = false, diagnose, roomDoodle, boundaryReview, mapBoundary }: ImageProps) {
+export function MakerImage({ gameId, char, file, version, box, boxHeight = box, caption, backdrop, actual = false, diagnose, roomDoodle, patches, boundaryReview, mapBoundary }: ImageProps) {
   const imageKey = JSON.stringify([gameId, char, file, version])
   const quarterDoodle = roomDoodle?.doodle.view === 'quarter' ? roomDoodle.doodle : null
   const [loaded, setLoaded] = useState<{ key: string; url: string | null } | null>(null)
@@ -109,6 +112,16 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
     quarterTransform = `translate(${x} ${y}) scale(${w / width} ${h / height})`
   }
   const boundaryNote = checkedBoundary?.method === 'front' ? '앞쪽 경계로 맞췄습니다' : showBoundaryProblem ? BOUNDARY_PROBLEM : null
+  const picture = src !== null && <img
+    src={src}
+    alt={caption}
+    className="mk-px"
+    width={size ? Math.round(size[0] * scale) : undefined}
+    height={size ? Math.round(size[1] * scale) : undefined}
+    // Until its size is known the image takes no room (a 1024 px design would push the layout around).
+    style={size ? undefined : { position: 'absolute', visibility: 'hidden' }}
+    onLoad={(e) => setMeasured({ src, size: [e.currentTarget.naturalWidth, e.currentTarget.naturalHeight] })}
+  />
   return (
     <figure className="mk-figure">
       <figcaption className="caption">
@@ -128,18 +141,10 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
         style={{ '--mk-preview-height': `${boxHeight}px` } as CSSProperties}
       >
         {src === null && <span className="caption">그림이 아직 없습니다</span>}
-        {src !== null && (
-          <img
-            src={src}
-            alt={caption}
-            className="mk-px"
-            width={size ? Math.round(size[0] * scale) : undefined}
-            height={size ? Math.round(size[1] * scale) : undefined}
-            // Until its size is known the image takes no room (a 1024 px design would push the layout around).
-            style={size ? undefined : { position: 'absolute', visibility: 'hidden' }}
-            onLoad={(e) => setMeasured({ src, size: [e.currentTarget.naturalWidth, e.currentTarget.naturalHeight] })}
-          />
-        )}
+        {patches === undefined ? picture : <div className="mk-touch-image">
+          {picture}
+          {size && patches && <TouchPatchOverlay regions={patches} width={size[0]} height={size[1]} className="mk-touch-overlay" />}
+        </div>}
         {size && roomDoodle?.shown && (!quarterDoodle || projection) && <svg aria-hidden="true" className="mk-room-doodle-overlay"
           width={Math.round(size[0] * scale)} height={Math.round(size[1] * scale)}
           viewBox={`0 0 ${(projection ? size : roomDoodle.doodle.size).join(' ')}`} preserveAspectRatio="none">

@@ -6,6 +6,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
+import { createExperiment, saveRequest, setVerdict } from '../../src/main/gym/experiments'
+import { AUTO_RUN_LIMIT, type AgentTarget } from '../../src/shared/agents'
 import type { CheckIssue, DecisionsFile, ManifestFile, StatusFile, StepRecord } from '../../src/shared/maker/files'
 import { tileDimensions, tileEntries, tilesetCanvas, type TilesetOutput, type TilesetSettings } from '../../src/shared/maker/tileset'
 import type { AppConfig, WorkbenchApi } from '../../src/shared/types'
@@ -444,17 +446,18 @@ test('one asset\'s animation requests fold into one row that opens to decide the
   }
   const folded = group('실행 기다림').getByRole('button', { name: /용사 · 새 동작 2개/ })
   await expect(folded).toHaveAttribute('aria-expanded', 'false')
+  await expect(folded.locator('.todo-chip')).toHaveText('실행 기다림')
   await folded.click()
   await expect(folded).toHaveAttribute('aria-expanded', 'true')
   await expect(title()).toHaveText(/^용사 · (walk|jump)$/)
   await expect(stateLine()).toHaveText('실행 기다림 · 실행 전입니다 · 실행하세요')
-  await group('실행 기다림').getByRole('button', { name: /^jump/ }).click()
+  await group('실행 기다림').getByRole('button', { name: /^실행 기다림 jump/ }).click()
   await expect(title()).toHaveText('용사 · jump')
   await expect(stateLine()).toHaveText('실행 기다림 · 실행 전입니다 · 실행하세요')
   // A request to run shows the one-line run strip, not the big box.
   await expect(page.locator('.review-screen .agent-handoff.compact')).toBeVisible()
   await expect(page.locator('.review-screen .agent-handoff:not(.compact)')).toHaveCount(0)
-  const jump = group('실행 기다림').getByRole('button', { name: /^jump/ })
+  const jump = group('실행 기다림').getByRole('button', { name: /^실행 기다림 jump/ })
   const original = await jump.getAttribute('data-key')
   await page.getByLabel('고칠 점', { exact: true }).fill('착지 자세를 낮춰 주세요.')
   await page.getByRole('region', { name: '다시 요청', exact: true }).getByRole('button', { name: '다시 요청' }).click()
@@ -586,10 +589,90 @@ test('retries an Aseprite tool failure with the current touch files from Todo', 
     cause: 'tool', message: 'Aseprite에서 내보내기에 실패했습니다.'
   }))
 
-  await expect(group('멈춘 것')).toContainText('막힘 · Aseprite에서 내보내기에 실패했습니다.')
+  await expect(group('멈춘 것').locator('.todo-chip').getByText('막힘', { exact: true })).toBeVisible()
+  await expect(group('멈춘 것')).toContainText('Aseprite에서 내보내기에 실패했습니다.')
   await group('멈춘 것').getByRole('button', { name: /touch_retry_item/ }).click()
   await opened()
   await head().getByRole('button', { name: '현재 손질 파일로 재시도', exact: true }).click()
   await expect.poll(() => decisions(char)).toMatchObject([{ step: '04-touch', kind: 'redo', resumeTouch: true }])
   expect(readFileSync(join(touch, 'base.aseprite'))).toEqual(edited)
+})
+
+test('opens the same deletion menu by keyboard and right click, then focuses the next visible row', async () => {
+  const first = 'delete_first'
+  const next = 'delete_next'
+  await makeItem(first)
+  await makeItem(next)
+  const row = list().getByRole('button', { name: new RegExp(first) })
+  const nextRow = list().getByRole('button', { name: new RegExp(next) })
+  const more = row.locator('..').getByRole('button', { name: '더 보기', exact: true })
+  await row.focus()
+  await expect(more).toHaveCSS('opacity', '1')
+  await more.press('Enter')
+  const remove = page.getByRole('menuitem', { name: '삭제', exact: true })
+  await expect(remove).toBeFocused()
+  await remove.press('Escape')
+  await expect(more).toBeFocused()
+  await row.click({ button: 'right' })
+  await remove.click()
+  const dialog = page.getByRole('dialog', { name: '에셋 삭제' })
+  await expect(dialog).toContainText(first)
+  await dialog.getByRole('button', { name: '휴지통으로 이동' }).click()
+  await expect(row).toHaveCount(0)
+  await expect(nextRow).toBeFocused()
+  expect(existsSync(dir(first))).toBe(false)
+  expect(existsSync(dir(next))).toBe(true)
+})
+
+test('describes whether the previous experiment attempt returns to the list', async () => {
+  const repo = join(APP_DIR, '..')
+  const request = { want: '피격 검사', problem: '', keep: '' }
+  for (const [state, message] of [
+    ['waiting', '이전 시도(결과 1)가 목록에 다시 나타납니다'],
+    ['rejected', '이전 시도(결과 1)로 돌아갑니다. 할 일 목록에는 나오지 않습니다.']
+  ]) {
+    const name = `이전 시도 ${state}`
+    const created = createExperiment(game, { name, kind: 'logic', targetLabel: '피격', scene: 'hit', staging: null, importedFrom: null })
+    if (!created.ok) throw new Error(created.message)
+    expect(saveRequest(game, repo, created.id, request, null).ok).toBe(true)
+    if (state === 'rejected') expect(setVerdict(game, repo, created.id, 'a1', { kind: 'reject', reason: '사용 안 함' }).ok).toBe(true)
+    expect(saveRequest(game, repo, created.id, request, 'a1').ok).toBe(true)
+    await list().getByRole('button', { name: new RegExp(name) }).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '삭제', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '실험 시도 삭제' })
+    await expect(dialog.getByText(message, { exact: true })).toBeVisible()
+    await dialog.getByRole('button', { name: '취소', exact: true }).click()
+  }
+})
+
+test('uses a single neutral chip for a bundle with both working and queued requests', async () => {
+  script([{ wait: join(root, 'keep-mixed-bundle-working') }])
+  await page.evaluate(async (fake) => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    await wb.saveAgentSettings({ defaultAgent: 'claude', claudePath: fake, codexPath: fake, autoContinue: true, notify: false })
+  }, FAKE)
+  const targets: AgentTarget[] = []
+  try {
+    for (let i = 0; i <= AUTO_RUN_LIMIT; i++) {
+      const result = await page.evaluate(async (motion) => {
+        const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+        return wb.animationCreate('todo-game', 'hero', { motion, sourceMotion: 'base', sourceFrame: 0, frameCount: 2, durationMs: 100, loop: true, route: 'sheet', direction: '기준 방향', brief: '제자리 동작' })
+      }, `mix_${i}`)
+      if (!result.ok) throw new Error(result.message)
+      targets.push({ kind: 'animation', gameId: 'todo-game', asset: 'hero', id: result.id })
+    }
+    const bundle = group('에이전트가 작업 중').getByRole('button', { name: new RegExp(`용사 · 새 동작 ${targets.length}개`) })
+    await expect(bundle.locator('.todo-chip')).toHaveText('여러 상태')
+    await bundle.click()
+    await expect(group('에이전트가 작업 중').locator('.todo-row.child .todo-chip')).toHaveText([
+      ...Array.from({ length: AUTO_RUN_LIMIT }, () => '작업 중'), '대기'
+    ])
+  } finally {
+    for (const target of targets.reverse()) {
+      await page.evaluate(async (target) => {
+        const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+        await wb.agentRunStop(target)
+      }, target)
+    }
+  }
 })
