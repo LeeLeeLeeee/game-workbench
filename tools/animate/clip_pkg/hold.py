@@ -10,7 +10,7 @@ from _common.animation_scope import target_frames
 
 from .frame_import import clean_frames, summary
 from .hand import hand_update, held_base, rig_hand, row_hand
-from .request import digest, fresh_draft, registered_original, status, write_json
+from .request import digest, frame_duration, fresh_draft, registered_original, status, write_json
 from .scope import apply_frames, reject_restart
 
 
@@ -71,8 +71,8 @@ def hold(folder, spec, file, restart):
         if not (isinstance(p.get("ms", 20), int) and 20 <= p.get("ms", 20) <= 60000):
             raise ValueError(f"{i}번 ms는 20~60000 정수입니다.")
 
-    def duration(p):
-        return p.get("ms", spec["durationMs"])
+    def duration(n, p):
+        return p.get("ms", frame_duration(spec, n - 1))
 
     def drawing(p):
         return p.get("move"), p.get("rows", []), p.get("recolor", {})
@@ -92,7 +92,7 @@ def hold(folder, spec, file, restart):
         new_drawings = numbered
 
     base_snapshot = folder / "hand-reference.png"
-    registered = base_snapshot if spec.get("hand") is True and base_snapshot.is_file() else registered_original(folder, spec["asset"])
+    registered = base_snapshot if spec.get("hand") is True and base_snapshot.is_file() else registered_original(folder, spec["asset"], spec)
     original = registered or folder / "reference.png"
     base = np.array(Image.open(original).convert("RGBA"))
     if base.shape[:2] != (h, w):
@@ -156,8 +156,8 @@ def hold(folder, spec, file, restart):
                 replacements[n] = file, None
                 expected[n] = previous
             for n, p in numbered:
-                if duration(p) != duration(prior[n - 1]):
-                    replacements[n] = replacements.get(n, (None, None))[0], duration(p)
+                if duration(n, p) != duration(n, prior[n - 1]):
+                    replacements[n] = replacements.get(n, (None, None))[0], duration(n, p)
                 prior[n - 1] = p
             result = apply_frames(folder, spec, replacements, None, {"kind": "hold"}, {"hold": prior},
                                   expected=expected, expected_record=prior_record)
@@ -166,7 +166,7 @@ def hold(folder, spec, file, restart):
             return result
     if len({f.tobytes() for f in frames}) < 2:
         raise ValueError("모든 프레임이 같습니다. 움직일 부위나 줄을 적으세요.")
-    durations = [duration(p) for p in plan]
+    durations = [duration(n, p) for n, p in enumerate(plan, 1)]
     fresh_draft(folder, restart)
     paths = []
     for i, frame in enumerate(frames):

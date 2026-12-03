@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isAssetFps } from '../../shared/assetsStatus'
-import type { AnimationView } from '../../shared/animation'
+import { DIRECTION_LABELS, directionReference, type AnimationView } from '../../shared/animation'
+import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterListView, CharacterView, MotionView, WeaponItem } from '../../shared/types'
 import { errorText, isEditableTarget, positiveInt } from '../input'
 import { Button, Keycap, ReviewLayout, ReviewListContext, ScreenHeader, Spinner, useHelp, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
@@ -312,7 +313,10 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const equipment = useEquipment(gameId, hasEquipment ? character.name : null, weapons, motion, shown,
     (name, hand) => onCharacter((view) => patchMotion(view, name, (entry) => ({ ...entry, hand }))))
 
-  const reference = motions.find((entry) => entry.sheet.frameCount === 1 && ['기준그림', 'base'].includes(entry.name.toLowerCase())) ?? null
+  const directionLayout = character.directions
+  const directedReference = motion && directionLayout && motion.sheet.frameCount > 1
+    ? directionReference(motions, directionLayout, motion.dir ?? directionLayout.base) : undefined
+  const reference = directedReference ?? motions.find((entry) => entry.sheet.frameCount === 1 && ['기준그림', 'base'].includes(entry.name.toLowerCase())) ?? null
   const compares = motion ? compareOptions(motion, reference) : []
   const shownCompare = compares.includes(compare) ? compare : compares[0] ?? null
   const widest = motion ? Math.max(motion.sheet.frameWidth, shownCompare === 'base' ? reference?.sheet.frameWidth ?? 0 : 0) : 1
@@ -323,9 +327,20 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
 
   /** The 목록 칸's rows in order: the motions, then the requests not yet in the game. ↑↓ move through them. */
   type Row = { motion: string | null; job: string | null; missing: string | null }
-  const rows: Row[] = [...motions.map((m) => ({ motion: m.name, job: null, missing: null })), ...pending.map((j) => ({ motion: null, job: j.spec.id, missing: null })),
+  const variants = new Map<string, MotionView[]>()
+  for (const entry of motions) {
+    if (!entry.of || !motions.some(base => base.name === entry.of && !base.of)) continue
+    const group = variants.get(entry.of)
+    if (group) group.push(entry)
+    else variants.set(entry.of, [entry])
+  }
+  const groupedMotions = motions.flatMap(entry => {
+    if (entry.of && variants.get(entry.of)?.includes(entry)) return []
+    return [entry, ...(variants.get(entry.name) ?? [])]
+  })
+  const rows: Row[] = [...groupedMotions.map((m) => ({ motion: m.name, job: null, missing: null })), ...pending.map((j) => ({ motion: null, job: j.spec.id, missing: null })),
     ...(effectsTab ? missingTargets.map((key) => ({ motion: null, job: null, missing: key })) : [])]
-  const rowAt = jobId !== null ? rows.findIndex((r) => r.job === jobId) : missing !== null ? rows.findIndex((r) => r.missing === missing) : motionIndex
+  const rowAt = jobId !== null ? rows.findIndex((r) => r.job === jobId) : missing !== null ? rows.findIndex((r) => r.missing === missing) : rows.findIndex((r) => r.motion === motion?.name)
   const selectRow = (index: number): void => {
     const row = rows[index]
     if (!row) return
@@ -366,6 +381,10 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     form.refreshName()
     setPlaying(false); setJobId(null); setRequesting(true); setViewTab('picture')
     focusAfter.current = 'form'
+  }
+  const openDirection = (base: string, direction: DirectionId): void => {
+    openRequest()
+    form.openDirection(base, direction)
   }
   const closeRequest = (): void => { form.reset(); setRequesting(false); focusAfter.current = 'opener' }
   useEffect(() => {
@@ -427,7 +446,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   }, [])
 
   // The target's Godot material (F2): read on the effects tab for a motion or picture that is there (not 기준그림).
-  const isReference = isCharacter && reference !== null && motion !== null && motion.name === reference.name
+  const isReference = isCharacter && motion?.sheet.frameCount === 1 && (motion.of === '기준그림' || motion.name === reference?.name)
   const materialTarget = effectsTab && missing === null && !isReference ? effectTarget : null
   const material = useEffectMaterial(gameId, character.name, materialTarget, effects.savedVersion, materialTarget !== null && effects.unsaved(materialTarget),
     materialTarget === null ? '' : JSON.stringify(effects.list(materialTarget)), () => materialTarget === null ? Promise.resolve(false) : effects.whenSaved(materialTarget))
@@ -482,17 +501,27 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
 
   const listColumn = <nav aria-label={isCharacter ? '동작' : '이미지 파일'} className="workspace-list as-list">
     <h2 className="as-list-head"><span>{isCharacter ? '동작' : '이미지 파일'}</span><span>{motions.length}</span></h2>
-    {motions.map((entry, index) => {
+    {groupedMotions.map((entry, index) => {
       // `8프레임 · 효과 2` on both tabs; a picture with effects drops its size, which the 화면 머리 says (AssetFx-Map).
       const fx = effectKinds.length > 0 ? effectCount(entry.name) : 0
       const meta = [isCharacter ? `${entry.sheet.frameCount}프레임` : fx > 0 ? null : `${entry.sheet.sheetWidth}×${entry.sheet.sheetHeight}`,
         entry.autoBadge.text !== '통과' ? entry.autoBadge.text : null, normalMaps && !entry.light ? '노멀맵 없음' : null, fx > 0 ? `효과 ${fx}` : null,
         effects.saveFailures.has(effectTargetKey(kind, entry.name)) ? '저장 실패' : null]
-      return <button key={entry.name} type="button" className="as-row" aria-current={jobId === null && missing === null && index === motionIndex ? 'true' : undefined}
+      const row = <button key={entry.name} type="button" className="as-row" aria-current={jobId === null && missing === null && entry.name === motion?.name ? 'true' : undefined}
         onClick={() => selectRow(index)} title={`${entry.name} · 자동 검사 ${entry.autoBadge.text}`}>
         <span className="as-row-name">{entry.name}</span>
         <span className="as-row-meta">{meta.filter(Boolean).join(' · ')}</span>
       </button>
+      if (!directionLayout || entry.of || entry.sheet.frameCount < 2) return row
+      const present = directionLayout.drawn.filter(dir => dir === directionLayout.base || variants.get(entry.name)?.some(m => m.dir === dir))
+      const absent = directionLayout.drawn.filter(dir => !present.includes(dir))
+      const summary = `방향 ${present.length}/${directionLayout.drawn.length}: ${present.map(dir => DIRECTION_LABELS[dir]).join(', ')}`
+      return <div key={entry.name}>
+        {row}
+        <p className="caption as-list-keys">{summary + (absent.length ? ` · ${absent.map(dir => DIRECTION_LABELS[dir]).join(', ')} 없음` : '')}</p>
+        {entry.sheet.frameCount <= 16 && absent.filter(dir => directionReference(motions, directionLayout, dir)).map(dir =>
+          <Button key={dir} variant="text" onClick={() => openDirection(entry.name, dir)}>{DIRECTION_LABELS[dir]} 방향 요청</Button>)}
+      </div>
     })}
     {pending.length > 0 && <>
       <h2 className="as-list-head as-list-group"><span>새 동작</span><span>{pending.length}</span></h2>

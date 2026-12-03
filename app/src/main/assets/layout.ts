@@ -5,7 +5,8 @@ import { ASSET_KINDS, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
 import { isMotionHand } from '../../shared/weapon'
 import { readReactions } from './readReactions'
-import type { CharacterReactions } from '../../shared/contracts/assets'
+import { isDirectionId } from '../../shared/animation'
+import type { CharacterDirections, CharacterReactions, DirectionId } from '../../shared/contracts/assets'
 import type { FrameBox } from '../../shared/combat'
 
 export const UNKNOWN_LAYOUT: SheetLayout = { frameWidth: null, frameHeight: null, frameCount: null }
@@ -32,6 +33,7 @@ interface LayoutFile {
   reactions?: CharacterReactions
   reactionWarnings: string[]
   swapWeapon?: true
+  directions?: CharacterDirections
 }
 
 function positiveInt(value: unknown): value is number {
@@ -83,6 +85,26 @@ function hurtboxes(value: unknown, count: number, path: string): Pick<SheetLayou
   return { hurtboxes: result }
 }
 
+function readDirections(value: unknown): CharacterDirections | undefined {
+  if (!isRecord(value) || (value.set !== 'top-down' && value.set !== 'quarter') ||
+      (value.set === 'top-down' ? value.base !== 'e' : value.base !== 'se') ||
+      !Array.isArray(value.drawn) || !isRecord(value.flip)) return undefined
+  const base = value.set === 'top-down' ? 'e' : 'se'
+  const allowed: readonly DirectionId[] = value.set === 'top-down' ? ['e', 's', 'n', 'w'] : ['se', 'ne', 'sw', 'nw']
+  const drawn: DirectionId[] = []
+  for (const direction of value.drawn) {
+    if (!isDirectionId(direction) || !allowed.includes(direction) || drawn.includes(direction)) return undefined
+    drawn.push(direction)
+  }
+  if (!drawn.includes(base)) return undefined
+  const flip: CharacterDirections['flip'] = {}
+  for (const [key, target] of Object.entries(value.flip)) {
+    if (!isDirectionId(key) || !allowed.includes(key) || drawn.includes(key) || !isDirectionId(target) || !drawn.includes(target)) return undefined
+    flip[key] = target
+  }
+  return { set: value.set, base, drawn, flip }
+}
+
 export function parseMotionLayout(name: string, value: unknown) {
   if (!isRecord(value) || !positiveInt(value.frameWidth) || !positiveInt(value.frameHeight) || !positiveInt(value.frameCount)) {
     throw new Error('invalid frame layout')
@@ -96,6 +118,7 @@ export function parseMotionLayout(name: string, value: unknown) {
     ...hurtboxes(value.hurtboxes, value.frameCount, `motions.${name}.hurtboxes`),
     ...(isMotionHand(value.hand, value.frameCount, value.frameWidth, value.frameHeight) ? { hand: value.hand } : {}),
     ...(value.durations === undefined ? {} : { durations: value.durations as number[] }),
+    ...(typeof value.of === 'string' && value.of.trim() && value.of !== name && isDirectionId(value.dir) ? { of: value.of, dir: value.dir } : {}),
     ...(value.loop === undefined ? {} : { loop: value.loop }),
     ...(notes === undefined ? {} : { frameIntents: notes }),
     ...(poses === undefined ? {} : { keyPoses: poses }) }
@@ -110,7 +133,8 @@ export function readAssetLayout(dir: string, bytes?: Buffer | null): LayoutFile 
     if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.motions)) throw new Error('invalid manifest')
     const motions: AssetManifest['motions'] = Object.create(null)
     for (const [name, value] of Object.entries(raw.motions)) motions[name] = parseMotionLayout(name, value)
-    return { motions, issue: null, ...readReactions(raw.reactions, motions), ...(raw.swapWeapon === true ? { swapWeapon: true } : {}) }
+    const directions = readDirections(raw.directions)
+    return { motions, issue: null, ...(directions ? { directions } : {}), ...readReactions(raw.reactions, motions), ...(raw.swapWeapon === true ? { swapWeapon: true } : {}) }
   } catch {
     return { motions: {}, reactionWarnings: [], issue: '프레임 정보를 읽을 수 없어 PNG 전체를 한 장으로 표시합니다. asset.json의 크기·프레임 수·시간·반복 여부를 확인해 주세요.' }
   }

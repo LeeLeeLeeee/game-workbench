@@ -90,3 +90,26 @@ it('uses the default speed only for motions with invalid stored FPS', () => {
   expect(getCharacter(h.root, 'hero')?.motions.map(({ name, fps }) => [name, fps]))
     .toEqual([['idle', 12], ['walk', 50]])
 })
+
+it('keeps direction references and variants in the character view and counts only motions', () => {
+  makeAsset('hero', 'character')
+  const dir = join(h.root, 'assets/hero')
+  const directions = { set: 'top-down', base: 'e', drawn: ['e', 's', 'n'], flip: { w: 'e' } }
+  const frame = { frameWidth: 32, frameHeight: 16, frameCount: 1 }
+  const clip = { ...frame, frameWidth: 16, frameCount: 2 }
+  const manifest = { version: 1, directions, motions: {
+    idle: clip, 'idle-s': { ...clip, of: 'idle', dir: 's' }, '기준그림-s': { ...frame, of: '기준그림', dir: 's' }
+  } }
+  for (const name of Object.keys(manifest.motions)) writeFileSync(join(dir, `${name}.png`), png)
+  const file = join(dir, 'asset.json')
+  writeFileSync(file, JSON.stringify(manifest))
+  expect(getCharacter(h.root, 'hero')).toMatchObject({ directions, motions: expect.arrayContaining([
+    expect.objectContaining({ name: 'idle-s', of: 'idle', dir: 's' }),
+    expect.objectContaining({ name: '기준그림-s', of: '기준그림', dir: 's' })
+  ]) })
+  expect(registeredAssets(h.root).assets).toMatchObject([{ name: 'hero', detail: '동작 2개' }])
+
+  writeFileSync(file, JSON.stringify({ ...manifest, directions: { ...directions, flip: { w: 'ne' } } }))
+  expect(getCharacter(h.root, 'hero')).not.toHaveProperty('directions')
+  expect(getCharacter(h.root, 'hero')?.motions).toHaveLength(3)
+})

@@ -49,6 +49,15 @@ class ClipTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "칸 크기"):
             clip.extract(raw, self.spec, columns=2)
 
+    def test_png_starts_with_the_base_motion_timings(self):
+        raw = self.folder / "raw.png"
+        sheet = Image.new("RGBA", (8, 4))
+        sheet.paste(self.frame(1), (0, 0))
+        sheet.paste(self.frame(2), (4, 0))
+        sheet.save(raw)
+        _, ms, _ = clip.extract(raw, {**self.spec, "durations": [80, 160]}, columns=2)
+        self.assertEqual(ms, [80, 160])
+
     def test_gif_keeps_composited_frames_and_actual_timing(self):
         raw = self.folder / "raw.gif"
         images = [self.frame(1), self.frame(2)]
@@ -681,6 +690,27 @@ sprite:saveAs(app.params.file)
         with self.assertRaisesRegex(ValueError, "팔레트"):
             self.hold(spec, [{}, {"recolor": {"#a03030": "#ffffff"}}, {}], restart=True)
         self.assertEqual((self.folder / "draft.aseprite").read_bytes(), b"hand-edited")
+
+    def test_direction_hold_uses_its_snapshot_and_base_motion_timing(self):
+        spec, original = self.hold_setup()
+        south = np.flip(original, axis=1).copy()
+        south[3, 4] = (232, 196, 90, 255)
+        Image.fromarray(south).save(self.folder / "reference.png")
+        spec.update(motion="idle-s", of="idle", direction="s", sourceMotion="기준그림-s",
+                    durations=[75, 140, 225], hand=True)
+        home = Path(self.tmp.name) / "assets" / "characters" / "hero"
+        clip.write_json(home / "asset.json", {"motions": {"기준그림": {"hand": {
+            "version": 1, "source": "rig", "frames": [{"at": [4, 2], "pose": "held", "layer": "front"}],
+        }}}})
+        self.assertEqual(clip.branch(spec)["branch"], "hold")
+        stderr = StringIO()
+        with redirect_stderr(stderr):
+            _, frames = self.hold(spec, [{}, {"rows": [[1, 4, -1]]}, {}])
+        self.assertTrue(np.array_equal(frames[0], south))
+        self.assertFalse((self.folder / "hand.json").exists())
+        self.assertIn("clip.py hand --set", stderr.getvalue())
+        record = json.loads((self.folder / "import.json").read_text())
+        self.assertEqual((record["base"], record["durations"]), ("reference.png", [75, 140, 225]))
 
     def test_hold_reports_how_to_mark_the_hand_when_the_reference_has_no_grip(self):
         spec, _ = self.hold_setup()

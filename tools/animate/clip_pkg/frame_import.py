@@ -4,7 +4,7 @@ import math
 from shutil import copyfile
 from .dependencies import clean, figure_height, Image, ImageSequence, material, np, pixel, quality
 
-from .request import digest, fresh_draft, made_spec, status, write_json
+from .request import digest, frame_duration, fresh_draft, made_spec, status, write_json
 from .scope import reject_restart, require_frames, source_record
 from _common.animation_scope import target_frames
 
@@ -90,7 +90,7 @@ def extract(raw, spec, columns=None, box=None, pixel_scale=1, resize=False, fit_
             if image.format != "PNG" or not columns or not 1 <= columns <= count:
                 raise ValueError("PNG는 --columns 1..프레임 수를 명시하세요.")
             frames = cells(image.convert("RGBA"), count, columns, box)
-            durations = [spec["durationMs"]] * count
+            durations = [frame_duration(spec, i) for i in range(count)]
     if any(not 20 <= ms <= 60000 for ms in durations):
         raise ValueError("프레임 시간은 20..60000ms여야 합니다. 손질에서 타이밍을 조절하세요.")
     if fit_to is not None:

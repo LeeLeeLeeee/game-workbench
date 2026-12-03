@@ -1,0 +1,55 @@
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
+
+const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+
+it.skipIf(!existsSync(godot))('picks drawn and mirrored directions, and warns once about a missing motion', () => {
+  const game = mkdtempSync(join(tmpdir(), 'wb-directions-'))
+  try {
+    copyFileSync(join(__dirname, '../../../godot/addons/workbench_play/directions.gd'), join(game, 'directions.gd'))
+    writeFileSync(join(game, 'project.godot'), 'config_version=5\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
+    writeFileSync(join(game, 'check.gd'), `extends SceneTree
+
+const Directions = preload("res://directions.gd")
+
+func _initialize() -> void:
+	var top: Dictionary = {
+		"directions": {"set": "top-down", "base": "e", "flip": {"w": "e"}},
+		"motions": {
+			"other": {"of": "jump", "dir": "n"},
+			"walk-front": {"of": "walk", "dir": "s"},
+			"walk-back": {"of": "walk", "dir": "n"},
+		},
+	}
+	assert(Directions.pick(top, "walk", Vector2.RIGHT) == {"motion": "walk", "flip": false})
+	assert(Directions.pick(top, "walk", Vector2.LEFT) == {"motion": "walk", "flip": true})
+	assert(Directions.pick(top, "walk", Vector2(0.1, 1)) == {"motion": "walk-front", "flip": false})
+	assert(Directions.pick(top, "walk", Vector2.UP) == {"motion": "walk-back", "flip": false})
+	assert(Directions.pick(top, "walk", Vector2.ZERO) == {"motion": "walk", "flip": false})
+	var quarter: Dictionary = {
+		"directions": {"set": "quarter", "base": "se", "flip": {"sw": "se", "nw": "ne"}},
+		"motions": {"walk-far": {"of": "walk", "dir": "ne"}},
+	}
+	assert(Directions.pick(quarter, "walk", Vector2(2, 1)) == {"motion": "walk", "flip": false})
+	assert(Directions.pick(quarter, "walk", Vector2(-2, 1)) == {"motion": "walk", "flip": true})
+	assert(Directions.pick(quarter, "walk", Vector2(2, -1)) == {"motion": "walk-far", "flip": false})
+	assert(Directions.pick(quarter, "walk", Vector2(-2, -1)) == {"motion": "walk-far", "flip": true})
+	assert(Directions.pick({}, "walk", Vector2.LEFT) == {"motion": "walk", "flip": true})
+	for i in range(2):
+		assert(Directions.pick(quarter, "jump", Vector2(-1, -1)) == {"motion": "jump", "flip": true})
+	print("direction cases passed")
+	quit()
+`)
+    const result = spawnSync(godot, ['--headless', '--path', game, '--script', 'res://check.gd'], { encoding: 'utf8', timeout: 15000 })
+    const log = result.stdout + result.stderr
+    expect(result.status, log).toBe(0)
+    expect(log).not.toMatch(/(?:SCRIPT )?ERROR/)
+    expect(log).toContain('direction cases passed')
+    expect(log.match(/방향 동작이 없습니다/g)).toHaveLength(1)
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+}, 20000)

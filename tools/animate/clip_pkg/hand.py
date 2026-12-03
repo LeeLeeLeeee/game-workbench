@@ -7,7 +7,7 @@ import aseprite_io
 from _common.animation_scope import BASELINE, target_frames
 
 from .dependencies import Image
-from .request import registered_original, write_json
+from .request import has_direction_reference, registered_original, write_json
 from .scope import require_frames, split_export
 
 POSE_ANGLES = {"held": -30, "raised": 110, "swing_a": 20, "swing_b": -70}
@@ -86,6 +86,8 @@ def held_base(folder, spec):
     snapshot, _ = read_hand(folder / "hand-reference.json", 1, width, height)
     if snapshot is not None:
         return snapshot["frames"][0]
+    if has_direction_reference(spec):
+        return None
     original = registered_original(folder, spec["asset"])
     if original:
         try:

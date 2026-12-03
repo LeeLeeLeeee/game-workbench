@@ -238,6 +238,7 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
     framesLabel: analysis.framesLabel,
     fps: isAssetFps(ctx.judgments.fps[key]) ? ctx.judgments.fps[key] : DEFAULT_FPS,
     durations: layout.durations,
+    ...(layout.of && layout.dir ? { of: layout.of, dir: layout.dir } : {}),
     hurtboxes: layout.hurtboxes,
     hurtboxProblem: layout.hurtboxProblem,
     hand: isMotionHand(layout.hand, analysis.frameCount, analysis.frameWidth, analysis.frameHeight) ? layout.hand : undefined,
@@ -351,6 +352,7 @@ export function getCharacter(gamePath: string, character: string): CharacterView
     paletteOrigin: production?.origin,
     gamePalette: { name: palette === null ? null : basename(palette), issue: ctx.paletteIssue, swatches: ctx.palette ?? [] },
     motions,
+    ...(layout.directions ? { directions: layout.directions } : {}),
     reactions: layout.reactions,
     swapWeapon: layout.swapWeapon,
     reactionWarnings: layout.reactionWarnings,
@@ -412,7 +414,8 @@ export function registeredAssets(gamePath: string): { characterDir: string | nul
     const info = readAssetInfo(dir)
     const kind = info.kind ?? assetKind(gamePath, name)
     const pictures = pngNames(charRoot, name).filter((png) => !png.toLowerCase().endsWith('_n') && !png.toLowerCase().endsWith('_albedo'))
-    const motions = pictures.filter((png) => !REFERENCE_MOTIONS.includes(png))
+    const bases = kind === 'character' && pictures.some(png => png.startsWith('기준그림-')) ? readAssetLayout(dir).motions : {}
+    const motions = pictures.filter(png => !REFERENCE_MOTIONS.includes(png) && bases[png]?.of !== '기준그림')
     const size = kind !== 'character' && pictures.length > 0 ? pngSize(join(dir, `${pictures[0]}.png`)) : null
     const detail = kind === 'character' ? (motions.length > 0 ? `동작 ${motions.length}개` : '기준 그림') : size ? `${size[0]}×${size[1]}` : '그림 없음'
     return { name, title: info.displayName ?? name, kind, detail }
