@@ -313,7 +313,7 @@ test('02 counts materials and adds bulk paint to the existing draft until confir
   await expect(painted).toHaveCount(2)
   await expect(counts).toContainText('다른 재질 칸 2개')
   await apply.click()
-  await page.getByRole('button', { name: '02 칸 색상표 확정', exact: true }).click()
+  await page.getByRole('button', { name: '확정', exact: true }).click()
   await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')) as StatusFile).steps['02-pixel'].state).toBe('done')
   const saved = JSON.parse(readFileSync(terrainPath, 'utf8')).terrain
   expect(saved[0].slice(0, 3)).toEqual([DIRT, GRASS, GRASS])

@@ -316,6 +316,7 @@ test('a decision starts the agent and moves to the next item; keys 1/2, Enter an
   await expect(title()).toHaveText('beta_item')
   await expect(stateLine()).toHaveText('내 차례 · 픽셀 그림을 확인하고 확정하거나 다시 요청하세요')
   await opened()
+  await expect(head().getByRole('button', { name: '확정하고 이어서 실행', exact: true })).toBeEnabled()
 
   // R puts the cursor in 다시 요청 (the side panel's foot); typing there (R, Enter) is text, not a decision.
   await page.keyboard.press('r')

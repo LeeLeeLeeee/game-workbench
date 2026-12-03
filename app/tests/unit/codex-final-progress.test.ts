@@ -251,9 +251,9 @@ describe('map colour table decisions', () => {
   it('keeps confirmation enabled after painting and sends the painted cells', () => {
     showMap()
     paintMap()
-    const button = elements(tree).find((element) => element.type === 'button' && textOf(element) === '02 칸 색상표 확정')
+    const button = elements(tree).find((element) => element.type === 'button' && textOf(element) === '확정')
     expect(button?.props.disabled).toBe(false)
-    click('02 칸 색상표 확정')
+    click('확정')
     expect(h.confirm).toHaveBeenCalledWith('g', 'village', '02-pixel', '', {
       revision: 'revision-1', cells: [{ x: 1, y: 2, terrain: 'dirt' }]
     })

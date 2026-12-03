@@ -788,7 +788,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const next = ['running', 'before_run', 'agent_turn', 'stale'].includes(active.state) && !finishing
     ? `다음에 내가 할 일: ${stageUserAction(upcoming.id, job.kind, stages[stages.indexOf(upcoming) + 1]?.id === 'complete' && !view.characterRegistration?.motions.length)}` : null
   const currentTask = active.state === 'running' && !view.stale && working?.redo ? `${working.redo.label} 다시 요청함` : task
-  const confirmLabel = lastGate ? (basis ? (job.kind === 'material' ? '확정(등록하지 못함)' : '확정(게임에는 넣지 못함)') : job.kind === 'material' ? '확정하고 등록' : '확정하고 게임에 넣기') : `${terrainView ? step.label : active.label} 확정`
+  const confirmLabel = lastGate
+    ? (basis ? (job.kind === 'material' ? '확정(등록하지 못함)' : '확정(게임에는 넣지 못함)') : job.kind === 'material' ? '확정하고 등록' : '확정하고 게임에 넣기')
+    : autoContinue ? '확정하고 이어서 실행' : '확정'
   const backdropViews = OUTPUT_BACKDROPS[job.kind] ? { value: backdrop, set: setBackdrop } : null
   const summary = checkSummary((earlierConversion && conversion ? conversion : step).checks, job.kind)
   const pixelWarnings = warnings.length > 0 ? <PixelWarnings flags={warnings} kind={job.kind} loading={comparisonLoading} selected={selectedWarning?.id}
