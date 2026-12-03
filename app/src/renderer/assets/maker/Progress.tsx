@@ -3,7 +3,7 @@ import { HumanCheck, HumanCheckRedoNote } from './HumanCheck'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { FixEdits } from '../../../shared/maker/files'
 import { canRetryTouch, confirmationReason, TOUCH_RETRY_LABEL } from '../../../shared/maker/job'
-import { AUTO_RUN_LIMIT, autoRunNotice, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentId } from '../../../shared/agents'
+import { AUTO_RUN_LIMIT, autoRunNotice, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentId, type AutoRun } from '../../../shared/agents'
 import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages, type RegistrationFileChoices, type RegistrationSearchAction, type RegistrationSearchResult } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
@@ -219,7 +219,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const page = layout === 'page'
   const registrationFailed = job.kind === 'material' ? '확정했지만 등록하지 못했습니다' : '확정했지만 게임에 넣지 못했습니다'
   const manualAgent = useState<AgentId | null>(null)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<string | AutoRun>()
   const assetKey = JSON.stringify([gameId, view.char])
   const [touchReflection, setTouchReflection] = useState<{ key: string; error?: string } | null>(null)
   const [markupDialog, setMarkupDialog] = useState<{ assetKey: string; file: string; comparing: boolean; touch?: boolean } | null>(null)
@@ -283,6 +283,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const requestPanel = useRef<HTMLElement>(null)
   const target = useMemo(() => ({ kind: 'make' as const, gameId, char: view.char }), [gameId, view.char])
   const run = useAgentRun(target)
+  const shownNotice = typeof notice === 'string' ? notice : autoRunNotice(notice, run?.state === 'running')
   const startRun = useStartRun(target, manualAgent)
   const agent = makerAgentLiveness(run, job)
   const stages = makerStages(job, now, agent)
@@ -534,7 +535,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     setConfirmReason('')
     // A message about the last decision (e.g. 게임에 넣지 못했습니다) belongs to that step, not the next one.
     setProblems([])
-    setNotice('')
+    setNotice(undefined)
     setJointView('joints')
     setPictureView(null)
     parts.reset()
@@ -623,7 +624,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       setFix(null)
       onSaved?.()
       if (result.notice) setPaintNotice(result.notice)
-      setNotice(autoRunNotice(result.autoRun) ?? '')
+      setNotice(result.autoRun)
       const receiptShown = result.register?.ok && showRegistrationReceipt(result.register.backups, result.register.notice)
       if (result.register && !result.register.ok) {
         if (result.register.nextAction === 'migrate-registration') {
@@ -1127,7 +1128,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {working.redo.reason && <p>{working.redo.reason}</p>}
       </section>}
       {motionNotice?.assetKey === assetKey && <p role="status">{motionNotice.message}</p>}
-      {notice && <p role="status" className="caption mk-notice">{notice}</p>}
+      {shownNotice && <p role="status" className="caption mk-notice">{shownNotice}</p>}
       {showDecisionDestination && <DecisionDestination manual={manualAgent[0]} selection={showRun && !waiting && run?.state !== 'running' ? manualAgent : undefined} />}
       {showRun && <section aria-label="이어 가기" className="review-section mk-handoff">
         {/* Asked to give the agent the work by hand (자동 실행 off): its words are right here, not only under 직접 실행하기 (2026-11-22). */}

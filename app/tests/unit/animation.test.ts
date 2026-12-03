@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -9,13 +9,18 @@ import { readRegisteredPoseRig } from '../../src/main/assets/animationAttachment
 import { savePath } from '../../src/main/assets/pathStore'
 import { DEFAULT_PATH_PLACEMENT } from '../../src/shared/paths'
 import { readAssetLayout } from '../../src/main/assets/layout'
-import { animationTodoItems } from '../../src/main/assets/animationTarget'
+import { animationTarget, animationTodoItems } from '../../src/main/assets/animationTarget'
+import { createAgentRunner } from '../../src/main/agents/runner'
 import { getCharacter } from '../../src/main/assets/scan'
 import { writeSettings } from '../../src/main/workbench'
 import type { AnimationPathEdit, AnimationRequest } from '../../src/shared/animation'
 import type { PoseEditorDraft } from '../../src/shared/animationPose'
-import type { AgentRunView } from '../../src/shared/agents'
+import { agentTargetKey, type AgentRunView } from '../../src/shared/agents'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES, type MotionHand } from '../../src/shared/weapon'
+
+vi.mock('../../src/main/config', async (original) => ({
+  ...(await original<typeof import('../../src/main/config')>()), getGame: () => ({ path: game })
+}))
 
 let game = ''
 const asset = 'hero'
@@ -58,6 +63,40 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   rmSync(game, { recursive: true, force: true })
+})
+
+it.each(['new seal', 'old seal', 'no seal', 'invalid seal'] as const)('counts only a new, valid animation seal as progress after a refused command (%s)', async (state) => {
+  const job = result()
+  const target = { kind: 'animation', gameId: 'g', asset, id: job.spec.id } as const
+  const key = agentTargetKey(target)
+  const file = join(job.dir, 'result.json')
+  const saved = readFileSync(file, 'utf8')
+  if (state !== 'old seal') rmSync(file)
+  const reason = '대상 폴더가 이번 실행의 폴더가 아닙니다: --help'
+  const steps: unknown[] = [{
+    out: { type: 'item.completed', item: { type: 'command_execution', command: 'tools/agent/run tools/make/gen.sh --help',
+      exit_code: 1, aggregated_output: `tools/agent/run: ${reason}` } }
+  }, {
+    write: [join(job.dir, 'status.json'), JSON.stringify({ version: 1, state: 'review', updatedAt: new Date().toISOString() })]
+  }]
+  if (state === 'new seal' || state === 'invalid seal') steps.push({ write: [file, state === 'new seal' ? saved : '{}'] })
+  steps.push({ out: { type: 'turn.completed', usage: {} } })
+  const script = join(game, 'agent-script.json')
+  writeFileSync(script, JSON.stringify(steps))
+  const runner = createAgentRunner({ dir: join(game, 'agent-runs'), onUpdate: () => {} })
+  try {
+    await runner.start({ target, agent: 'codex', executable: join(__dirname, 'fixtures', 'agents', 'fake-agent.mjs'), args: [], cwd: game,
+      env: { ...process.env, FAKE_AGENT_SCRIPT: script }, progress: () => animationTarget.progress?.(target) })
+    await vi.waitFor(() => expect(runner.get(key)?.endedAt).toEqual(expect.any(String)))
+    const run = runner.get(key)
+    if (state === 'new seal') expect(run).toMatchObject({ state: 'succeeded', advanced: true })
+    else {
+      expect(run).toMatchObject({ state: 'failed', blockedReason: reason })
+      expect(run?.advanced).not.toBe(true)
+    }
+  } finally {
+    await runner.stopAll('test end')
+  }
 })
 
 it('snapshots the exact reference and exposes both agent commands without starting production', () => {
@@ -520,9 +559,14 @@ it('preserves original clips and unrelated metadata while registering frame timi
 it('blocks approval after any source, palette, or output edit', () => {
   const j = result()
   const checked = jobs()[0]
+  const reviewedAt = new Date('2026-12-04T03:00:00Z')
+  utimesSync(join(j.dir, 'result.json'), reviewedAt, reviewedAt)
   writeFileSync(join(j.dir, 'draft.aseprite'), 'new hand edits')
   expect(jobs()[0]).toMatchObject({ state: 'edited', canPublish: false, sheet: checked.sheet,
     durations: checked.durations, checks: checked.checks, review: checked.review })
+  expect(animationTodoItems('g', game, () => null, () => null)).toMatchObject([
+    { group: 'review', task: '손으로 고친 뒤 아직 검사하지 않음', updatedAt: reviewedAt.toISOString() }
+  ])
   expect(publishAnimation(game, asset, j.spec.id, '/repo').ok).toBe(false)
   expect(retryAnimation(game, asset, j.spec.id, '그림 다시 요청').ok).toBe(false)
   expect(() => animationRunLaunch(game, asset, j.spec.id, '/repo')).toThrow('손으로 고친 그림')

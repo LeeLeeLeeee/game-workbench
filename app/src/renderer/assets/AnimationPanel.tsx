@@ -1,7 +1,7 @@
 import { withHumanCheckReason, type HumanCheckChoices } from '../../shared/humanCheck'
 import { HumanCheck, HumanCheckRedoNote } from './maker/HumanCheck'
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { autoRunNotice } from '../../shared/agents'
+import { autoRunNotice, type AgentId, type AutoRun } from '../../shared/agents'
 import { ANIMATION_PRESETS, BODY_MOVEMENT, DIRECTION_LABELS, MOVEMENT_LABELS, fixedDirectionReference, fittingStyle, motionDurations, type AnimationMarkupRef, type AnimationRequest, type AnimationRetryOptions, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
 import type { PoseEditorDraft } from '../../shared/animationPose'
 import type { DirectionId } from '../../shared/contracts/assets'
@@ -10,7 +10,6 @@ import { blurOnEscape, errorText } from '../input'
 import { Button, Icon, ReviewLayout, ScreenHeader, useScreenHelp, type ScreenHelp, type ScreenStatus } from '../ui'
 import { AgentHandoff, useStartRun } from '../ui/AgentHandoff'
 import { useAgentRunKnown, useMinutesSince } from '../ui/useAgentRun'
-import type { AgentId } from '../../shared/agents'
 import { decisionKeyIgnored } from '../ui/decisionKeys'
 import { FrameCanvas, fitScale, useSheetBitmap } from './sprite'
 import { heldFrame, useWeaponSheet } from './equipment/weaponPreview'
@@ -121,7 +120,7 @@ type RequestFields = Omit<AnimationRequest, 'sourceMotion' | 'sourceFrame' | 'so
  */
 export function useAnimationRequest({ gameId, character, initialRequestMotion, sourceMotion, sourceFrame, stagePick, jobs, onReload, onCreated }: {
   gameId: string; character: CharacterView; initialRequestMotion?: string; sourceMotion: string; sourceFrame: number; stagePick: number
-  jobs: AnimationView[]; onReload: () => Promise<void>; onCreated: (id: string, notice: string) => void
+  jobs: AnimationView[]; onReload: () => Promise<void>; onCreated: (id: string, autoRun: AutoRun | undefined) => void
 }): AnimationRequestState {
   const first = ANIMATION_PRESETS[0]
   const movement = character.body ? BODY_MOVEMENT[character.body] : null
@@ -196,7 +195,7 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
             attachments: { userPoses: poseDraft && Object.keys(poseDraft.poses).length ? poseDraft : undefined, path: path?.edit } })
         if (!result.ok) throw new Error(result.message)
         await onReload()
-        onCreated(result.id, autoRunNotice(result.autoRun) ?? '')
+        onCreated(result.id, result.autoRun)
       } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
     })()
   }
@@ -421,16 +420,16 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   /** 요청 삭제 after moving to the archive or opening the asset’s 새 동작 확인. */
   onDeleted?: () => void
   /**
-   * The screen's title, list state and load error; `back` (the asset screen's 에셋) and `notice` (what creating the
+   * The screen's title, list state and load error; `back` (the asset screen's 에셋) and `autoRun` (what creating the
    * request said about the agent run) on the asset screen.
    */
-  decision: { title: string; status: ScreenStatus; error: string | null; back?: { label: string; onClick: () => void }; notice?: string
+  decision: { title: string; status: ScreenStatus; error: string | null; back?: { label: string; onClick: () => void }; autoRun?: AutoRun
     /** The whole screen's name: the asset screen's (게임에 넣은 에셋) when the review opens there; none inside 할 일. */
     rootLabel?: string }
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<string | AutoRun>()
   const [rechecking, setRechecking] = useState(false)
   const [recheckError, setRecheckError] = useState('')
   const edited = job.state === 'edited'
@@ -503,7 +502,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const reasonInput = useRef<HTMLTextAreaElement>(null)
   const redoDetails = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
-    setConfirmed(false); setManualReason(''); setNotice(''); setDeleting(false)
+    setConfirmed(false); setManualReason(''); setNotice(undefined); setDeleting(false)
     setSelection({}); setTimeInput({}); setTimingAttached(false)
     setPoseEdit(null); setEditingPose(null); setPathEdit(null)
   }, [job.spec.id, job.sheet?.image])
@@ -513,7 +512,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   }, [job.spec.id, edited])
   const perform = async (action: () => Promise<void>): Promise<void> => {
     if (busy) return
-    setBusy(true); setError(''); setNotice('')
+    setBusy(true); setError(''); setNotice(undefined)
     try { await action(); onChanged() }
     catch (e) { setError(errorText(e)) }
     finally { setBusy(false) }
@@ -548,7 +547,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       const r = await window.wb.animationRetry(gameId, asset, job.spec.id, correction, options)
       if (!r.ok) throw new Error(r.message)
       replacement = r.id
-      setNotice(autoRunNotice(r.autoRun) ?? '')
+      setNotice(r.autoRun)
       onRetried?.(r.id)
     } finally {
       const frames = scope ?? (!correction.trim() ? job.spec.targetFrames : undefined)
@@ -614,6 +613,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const meta = `새 동작 · ${job.spec.frameCount}프레임 · ${job.spec.frameWidth}×${job.spec.frameHeight} · ${job.spec.loop ? '반복' : '마지막 자세 유지'}${job.attempt > 1 ? ` · ${job.attempt}번째 요청` : ''}`
   const openable = job.state !== 'published' && !job.stale
   const problem = error || decision.error
+  const shownNotice = typeof notice === 'string' ? notice : autoRunNotice(notice ?? decision.autoRun, run?.state === 'running')
   const redoFields = <div className="review-redo">
     {conflict && <div>
       <p className="caption">{conflict.affectedFrames.join(', ')}번 컷에도 변경이 생깁니다.</p>
@@ -713,7 +713,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       </div>}
     </> : undefined}
     notes={<>
-      {(notice || decision.notice) && <p role="status" className="caption">{notice || decision.notice}</p>}
+      {shownNotice && <p role="status" className="caption">{shownNotice}</p>}
       {hasReview && <p role="status" aria-label="고친 그림 검사" className={`caption animation-timing-note${recheckError ? ' animation-error' : ''}`}>
         {rechecking ? '고친 그림을 검사하고 있습니다…' : recheckError ||
           (edited ? job.scopeFailure ? `수정 범위 밖의 ${job.scopeFailure.affectedFrames.join(', ')}번 컷을 되돌리고 다시 검사하세요.`

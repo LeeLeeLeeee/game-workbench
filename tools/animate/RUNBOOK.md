@@ -6,6 +6,8 @@
 
 ## 규칙
 
+작업 중 사용자에게 보이는 짧은 글은 한국어로 씁니다.
+
 1. `$D` 안에서만 작업합니다. 등록 원본과 다른 동작은 고치지 않습니다. 이미 있는 `draft.aseprite`와 손질은 덮지 않습니다. 사람이 Aseprite에서 고친 작업본은 `--restart`로 옮기지 않습니다. 앱의 「고친 그림 다시 검사」가 `clip.py recheck "$D"`를 실행합니다. 이 명령은 그림을 검사하고 내보내기만 하며 Aseprite 파일을 쓰거나 다른 모델을 부르지 않습니다.
 2. 질문할 사람이 없습니다. 막히면 `python3 tools/animate/clip.py fail "$D" "원인, 멈춘 곳, 다시 할 방법"`을 남기고 끝냅니다.
 3. 셸 명령은 저장소 루트에서 `tools/agent/run`을 붙인 `python3 tools/animate/clip.py`·`python3 tools/make/aseprite_io.py`·`tools/make/gen.sh`만 됩니다(아래 표의 명령은 그대로 앞에 붙이면 됩니다. 터미널에서는 붙이지 않습니다). 그림 손질은 partrig MCP의 `anim_*` 도구로 하고, `rig` 갈래의 모양 손질은 `$D/parts-rig/` 안 모양 파일(JSON)을 편집 도구로 고칩니다.

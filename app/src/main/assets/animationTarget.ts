@@ -4,9 +4,10 @@ import { join } from 'node:path'
 import type { AgentTarget } from '../../shared/agents'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter } from '../agents/targetRegistry'
+import { getGame } from '../config'
 import { makeDir } from '../maker/store'
 import { item, runReason, stopped, type QueuedOf, type RunOf } from '../todoItems'
-import { animationRunLaunch, animationTodoRows } from './animation'
+import { animationRunLaunch, animationSealedAt, animationTodoRows } from './animation'
 import { readAssetInfo } from './layout'
 import { registeredDirectory } from './transfer'
 
@@ -52,8 +53,8 @@ export function animationTodoItems(gameId: string, game: string, runOf: RunOf, q
         if (row.motion === null) return stopped(target, title, row.message, '에셋 화면에서 새 동작을 다시 요청하세요', run, at)
         if (run?.state === 'running') return item(target, 'running', title, `새 동작 · ${run.activity}`, run, at)
         if (row.stale) return item(target, 'stopped', title, row.message, run, at)
-        if (row.state === 'edited') return item(target, 'review', title, row.message, run, at)
-        if (row.state === 'review') return item(target, 'review', title, '새 동작을 재생해 보고 확정하세요', run, at)
+        if (row.state === 'edited') return item(target, 'review', title, row.message, run, row.reviewedAt ?? at)
+        if (row.state === 'review') return item(target, 'review', title, '새 동작을 재생해 보고 확정하세요', run, row.reviewedAt ?? at)
         if (row.state === 'failed' && row.scopeFailure) return item(target, 'stopped', title, '수정 범위 확인', run, at)
         if (row.state === 'failed' && row.toolFailure) return stopped(target, title, row.message, 'Aseprite를 확인한 뒤 다시 요청하세요', run, at)
         if (row.state === 'failed') return stopped(target, title, row.message || '에이전트가 이 단계를 마치지 못했습니다', '아래 이유를 보고 다시 요청하세요', run, at)
@@ -73,6 +74,14 @@ export function animationTodoItems(gameId: string, game: string, runOf: RunOf, q
 export const animationTarget: AgentTargetAdapter<'animation'> = {
   kind: 'animation',
   buildLaunch: (target, gamePath, repoDir) => animationRunLaunch(gamePath, target.asset, target.id, repoDir),
+  progress: (target) => {
+    try {
+      const at = animationSealedAt(getGame(target.gameId).path, target.asset, target.id)
+      return at === null ? undefined : { step: 'review', at }
+    } catch {
+      return undefined
+    }
+  },
   wantsAgent: () => true,
   // A decision on an animation makes a new request (a new target), so a run never continues after one.
   isStillAgentTurn: () => false,

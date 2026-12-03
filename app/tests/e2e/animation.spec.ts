@@ -2,7 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { MANUAL_AGENTS } from './agents-off'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -58,7 +58,7 @@ test.beforeAll(async () => {
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
   const env: Record<string, string> = {}
   for (const [key,value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
-  app = await electron.launch({ args: ['.'], cwd: APP, env: { ...env, WB_USER_DATA: userData } })
+  app = await electron.launch({ args: ['.'], cwd: APP, env: { ...env, WB_USER_DATA: userData, FAKE_AGENT_SCRIPT: join(root, 'agent-script.json') } })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
 })
@@ -335,6 +335,68 @@ sprite:saveAs(app.params.file)
   await expect(head.getByRole('button', { name: '애니메이션 만들기', exact: true })).toBeVisible()
 })
 
+test('자동 실행이 끝나면 동작 확인의 이어서 작업 안내가 사라진다', async () => {
+  const motion = 'auto_review'
+  const release = join(root, 'agent-finished')
+  const fake = join(APP, 'tests/unit/fixtures/agents/fake-agent.mjs')
+  writeFileSync(join(root, 'agent-script.json'), JSON.stringify([{ wait: release }]))
+  await page.evaluate(async (settings) => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    await wb.saveAgentSettings(settings)
+  }, { ...MANUAL_AGENTS, claudePath: fake, autoContinue: true })
+  try {
+    const createMotion = page.getByRole('button', { name: '애니메이션 만들기', exact: true })
+    if (!await createMotion.isVisible()) {
+      await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:hero"]').click()
+    }
+    await createMotion.click()
+    const form = page.getByRole('region', { name: '새 동작 요청' })
+    await form.getByRole('button', { name: '직접 적기', exact: true }).click()
+    await form.getByRole('textbox', { name: '게임에서 쓰는 이름' }).fill(motion)
+    await form.getByRole('textbox', { name: '동작 목적' }).fill('제자리 동작')
+    await page.getByRole('button', { name: '제작 요청 만들기', exact: true }).click()
+
+    const notice = page.getByRole('complementary', { name: '옆 패널' })
+      .getByText('에이전트가 이어서 작업합니다. 끝나면 할 일에 올라옵니다.', { exact: true })
+    await expect(notice).toBeVisible()
+
+    const job = await page.evaluate(async (name) => {
+      const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+      return (await wb.animationList('animation', 'hero')).find(job => job.spec.motion === name)
+    }, motion)
+    expect(job).toBeDefined()
+    const animations = join(game, 'art/make/.animations')
+    const { id, frameCount, frameWidth, frameHeight } = job!.spec
+    const dir = join(animations, readdirSync(animations).find(hash => existsSync(join(animations, hash, id)))!, id)
+    const frame = PNG.sync.read(readFileSync(join(game, 'assets/characters/hero/base.png')))
+    const sheet = new PNG({ width: frameWidth * frameCount, height: frameHeight })
+    for (let i = 0; i < frameCount; i++) PNG.bitblt(frame, sheet, 0, 0, frameWidth - i, frameHeight, i * frameWidth + i, 0)
+    const raw = join(dir, 'raw.png')
+    writeFileSync(raw, PNG.sync.write(sheet))
+    await clip(['import', dir, raw, '--columns', String(frameCount)])
+    writeFileSync(join(dir, 'review.md'), '자동 실행 확인용 합성 프레임입니다.')
+    await clip(['review', dir, '--notes', 'review.md', '--verdict', 'draft', '--open', '동작 완성도는 확인하지 않았습니다.'])
+
+    const head = page.locator('.review-screen .screen-head')
+    await expect(head.locator('.screen-head-status')).toContainText('에이전트 마무리 중')
+    await expect(notice).toBeVisible()
+    writeFileSync(release, '')
+    await expect(head.locator('.screen-head-status')).toContainText('초안')
+    await expect(notice).toHaveCount(0)
+    const deleted = await page.evaluate(async (id) => {
+      const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+      return wb.animationDelete('animation', 'hero', id)
+    }, id)
+    expect(deleted.ok).toBe(true)
+  } finally {
+    writeFileSync(release, '')
+    await page.evaluate(async (settings) => {
+      const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+      await wb.saveAgentSettings(settings)
+    }, MANUAL_AGENTS)
+  }
+})
+
 test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for 확인함, then each registers; R with a reason asks again', async ({}, info) => {
   const cli = clip
   const animations = join(game, 'art/make/.animations')
@@ -366,6 +428,9 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
       ] }))
     }
   }
+  // The middle request finished last.
+  const completed = new Date(Date.now() + 60_000)
+  utimesSync(join(dirOf(ids.get('walk')!), 'result.json'), completed, completed)
   const motions = (): string[] => Object.keys((JSON.parse(readFileSync(join(game, 'assets/characters/hero/asset.json'), 'utf8')) as { motions: Record<string, unknown> }).motions)
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
   const list = page.getByRole('complementary', { name: '할 일 목록' })
@@ -374,6 +439,7 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await expect(folded).toBeVisible()
   if (await folded.getAttribute('aria-expanded') === 'false') await folded.click()
   const head = page.locator('.review-screen .screen-head')
+  await expect(head.locator('h1')).toHaveText('테스트 기사 · walk')
   const publish = head.getByRole('button', { name: '게임에 넣기', exact: true })
   const checked = head.getByRole('checkbox', { name: '재생·정지하며 확인함' })
   // Bundle children omit the asset name after the status chip. A lone request includes it.

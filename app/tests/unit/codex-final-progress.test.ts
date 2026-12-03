@@ -4,6 +4,7 @@ import type { JobStep } from '../../src/shared/maker/job'
 import { newSpec } from '../../src/shared/maker/spec'
 import { ITEM_STEPS, MAP_STEPS } from '../../src/shared/maker/steps'
 import type { MapFix } from '../../src/shared/maker/map'
+import { agentTargetKey, type AgentRunView } from '../../src/shared/agents'
 import type { TodoItem } from '../../src/shared/todo'
 import type { MakerView } from '../../src/shared/types'
 import { createSessionMemory, SessionMemoryContext } from '../../src/renderer/wb/SessionMemoryContext'
@@ -122,14 +123,13 @@ describe('final asset page historical-stage decisions', () => {
     click('1 디자인'); press('r', 'KeyR'); reason('디자인을 다시 그려 주세요'); press('r', 'KeyR')
     expect(h.redo).toHaveBeenCalledWith('g', 'item', '01-design', '디자인을 다시 그려 주세요')
   })
-  it('right after a confirm shows that stage 확정함 and the next one the agent’s (대기 in line), keeping the notice until the agent records it', async () => {
+  it('shows the saved decision and only shows the auto-start notice while the agent runs', async () => {
     const pills = (): string[] => elements(tree).filter((e) => e.type === 'button' && /^\d /.test(textOf(e))).map(textOf)
     h.confirm.mockResolvedValue({ ok: true, autoRun: { state: 'started' } })
     press('Enter', 'Enter')
     for (let n = 0; n < 10; n++) await Promise.resolve()
     render()
     const notice = (): boolean => elements(tree).some((e) => e.props.className === 'caption mk-notice' && textOf(e).includes('에이전트가 이어서 작업합니다'))
-    expect(notice()).toBe(true)
     // decisions.json has the confirm; status.json still says 손질 needs review (the agent's to change).
     view.job.steps[3] = { ...view.job.steps[3], canConfirm: false, canRedo: false, waiting: { id: 'd1', step: '04-touch', kind: 'confirm', reason: null, choice: null, at: new Date().toISOString() } }
     render()
@@ -137,11 +137,22 @@ describe('final asset page historical-stage decisions', () => {
     // The picture just confirmed stays on screen with 저장한 결정 until the agent records it.
     expect(textOf(elements(tree).find((e) => e.props['aria-current'] === 'step'))).toBe('2 픽셀 그림 · 확정함')
     expect(textOf(tree)).toContain('저장한 결정: 확정')
-    expect(notice()).toBe(true)
     queued = 0; render()
     expect(pills()[2]).toBe('3 마무리 · 대기')
-    // The agent recorded it and made 마무리: the notice belonged to the confirm.
     queued = null
+    const target = { kind: 'make', gameId: 'g', char: 'item' } as const
+    const run: AgentRunView = { id: 'run-1', key: agentTargetKey(target), target, agent: 'claude', state: 'running',
+      stopping: false, startedAt: new Date().toISOString(), endedAt: null, exitCode: null, activity: '', reason: null, denied: [] }
+    h.run = run
+    render()
+    expect(notice()).toBe(true)
+    // The run can stop before recording the decision or advancing the job.
+    h.run = { ...run, state: 'stopped', endedAt: new Date().toISOString() } satisfies AgentRunView
+    render()
+    expect(notice()).toBe(false)
+    expect(textOf(tree)).toContain('저장한 결정: 확정')
+
+    h.run = null
     view.job.steps[3] = { ...view.job.steps[3], state: 'done', waiting: null }
     view.job.steps[4] = { ...view.job.steps[4], state: 'needs_review', canConfirm: true }
     render()

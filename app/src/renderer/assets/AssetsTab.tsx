@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isAssetFps } from '../../shared/assetsStatus'
+import type { AutoRun } from '../../shared/agents'
 import { DIRECTION_LABELS, characterMotionSummary, directionPicture, directionReference, isBasePicture, missingMotionDirectionsNotice, type AnimationView } from '../../shared/animation'
 import type { MakerAttachment } from '../../shared/contracts/maker'
 import type { DirectionId } from '../../shared/contracts/assets'
@@ -310,7 +311,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const focusAfter = useRef<'form' | 'opener' | null>(initialRequestMotion ? 'form' : null)
   const makeButton = useRef<HTMLButtonElement>(null)
   /** What creating a request said about the agent run, shown on its review. */
-  const [created, setCreated] = useState('')
+  const [created, setCreated] = useState<{ id: string; autoRun?: AutoRun }>()
   const [compare, setCompare] = useState<Compare>('poses')
   const [scale, setScale] = useState(0)
   const [room, setRoom] = useState({ width: 0, height: 0 })
@@ -446,7 +447,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   // 애니메이션 만들기: the stage stays beside the form and pauses on the shown frame, which becomes the 기준 프레임. The form
   // is kept while this screen is open (looking at other rows keeps it); making the request or Esc drops it.
   const form = useAnimationRequest({ gameId, character, initialRequestMotion, sourceMotion: motion?.name ?? '', sourceFrame: shown, stagePick, jobs: animations.jobs,
-    onReload: animations.reload, onCreated: (id, said) => { form.reset(); focusAfter.current = null; setRequesting(false); setJobId(id); setCreated(said) } })
+    onReload: animations.reload, onCreated: (id, autoRun) => { form.reset(); focusAfter.current = null; setRequesting(false); setJobId(id); setCreated({ id, autoRun }) } })
   const closeHelp = useHelp()?.close
   const openRequest = (): void => {
     // An editor opened into the side panel closes the help, which would hide it (1차 rule, V1 review P2-5).
@@ -629,11 +630,11 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   if (job) {
     return <ReviewListContext.Provider value={listColumn}>
       <AnimationJobView key={job.spec.id} gameId={gameId} asset={character.name} job={job}
-        decision={{ title: `${title} · ${job.spec.motion}${job.spec.targetFrames ? ` · ${job.spec.targetFrames.join(', ')}번만 고침` : ''}`, status: { word: jobState(job), rest: job.message }, error: animations.error || null, back, notice: created, rootLabel: '게임에 넣은 에셋' }}
+        decision={{ title: `${title} · ${job.spec.motion}${job.spec.targetFrames ? ` · ${job.spec.targetFrames.join(', ')}번만 고침` : ''}`, status: { word: jobState(job), rest: job.message }, error: animations.error || null, back, autoRun: created?.id === job.spec.id ? created.autoRun : undefined, rootLabel: '게임에 넣은 에셋' }}
         onChanged={() => void animations.reload()}
-        onPublished={(name) => { setJobId(null); setMotionName(name); setFrame(0); setPlaying(true); setCreated(''); onReload() }}
-        onRetried={(id) => { setJobId(id); setCreated(''); void animations.reload() }}
-        onDeleted={() => { setJobId(null); setCreated(''); void animations.reload() }} />
+        onPublished={(name) => { setJobId(null); setMotionName(name); setFrame(0); setPlaying(true); setCreated(undefined); onReload() }}
+        onRetried={(id) => { setJobId(id); setCreated(undefined); void animations.reload() }}
+        onDeleted={() => { setJobId(null); setCreated(undefined); void animations.reload() }} />
     </ReviewListContext.Provider>
   }
 

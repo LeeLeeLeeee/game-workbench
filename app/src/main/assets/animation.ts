@@ -607,6 +607,19 @@ function reviewedSource(game: string, dir: string, s: AnimationSpec, allowEdited
   return { bytes, png, sha256, draftSha256, edited: result.asepriteSha256 !== draftSha256, result, durations: result.durations as number[], review: result.review }
 }
 
+/** The time a valid review result was sealed. Status updates and heartbeats are not seals. */
+export function animationSealedAt(game: string, asset: string, id: string): string | null {
+  try {
+    const dir = directory(game, asset, id)
+    const file = assetFile(game, join(dir, 'result.json'))
+    if (!file) return null
+    reviewedSource(game, dir, ownedSpec(dir, asset, id))
+    return statSync(file).mtime.toISOString()
+  } catch {
+    return null
+  }
+}
+
 function output(game: string, dir: string, s: AnimationSpec) {
   const { bytes, png, sha256, result, durations, review, edited } = reviewedSource(game, dir, s, true)
   const extraChecks: string[] = []
@@ -989,7 +1002,7 @@ export function getAnimationReviewReference(game: string, asset: string, id: str
 
 /** 할 일's light line of one request: no pictures or commands; `motion` null when request.json cannot be read. */
 export interface AnimationTodoRow extends Pick<AnimationView, 'state' | 'stale' | 'message' | 'toolFailure' | 'scopeFailure'> {
-  id: string; motion: string | null; createdAt: string; superseded: boolean; targetFrames?: number[]
+  id: string; motion: string | null; createdAt: string; reviewedAt?: string; superseded: boolean; targetFrames?: number[]
 }
 
 export function animationTodoRows(game: string, asset: string, runOf: (id: string) => AgentRunView | null): AnimationTodoRow[] {
@@ -1004,7 +1017,11 @@ export function animationTodoRows(game: string, asset: string, runOf: (id: strin
       if (existsSync(join(dir, 'published.json'))) return { ...row, state: 'published', superseded: false }
       if (existsSync(join(dir, 'superseded.json'))) return { ...row, state: 'requested', superseded: true }
       const job = jobState(game, dir, s, runOf(id), source)
-      return { ...row, state: job.state, stale: job.stale, message: job.message, toolFailure: job.toolFailure, scopeFailure: job.scopeFailure, superseded: false }
+      const reviewedAt = job.state === 'review' || job.state === 'edited'
+        ? statSync(join(dir, 'result.json'), { throwIfNoEntry: false })?.mtime.toISOString()
+        : undefined
+      return { ...row, reviewedAt, state: job.state, stale: job.stale, message: job.message,
+        toolFailure: job.toolFailure, scopeFailure: job.scopeFailure, superseded: false }
     } catch (error) {
       let createdAt = ''
       try { createdAt = statSync(dir).mtime.toISOString() } catch { /* sorted first */ }
