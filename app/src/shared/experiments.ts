@@ -106,6 +106,8 @@ export interface AttemptResult {
   bundle: PlayBundle | null
   /** Staging: images the bundle draws, with hashes at result time. Logic: files the agent changed. */
   files: FileRef[]
+  /** Wiring: game-relative .tscn path selected by the agent. */
+  scene?: string
   savedAt: string
 }
 

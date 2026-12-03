@@ -11,6 +11,7 @@ import type { FrameBox, SkillChecksAdoptCommand, SkillChecksFile } from '../comb
 import type { ExportExclusions } from '../exportExclusions'
 import type { EffectBakeInput, EffectBakeResult, EffectBakeStatus } from '../effectBake'
 import type { ExperimentNote, ExperimentRequest } from '../experiments'
+import type { LabDraft } from '../lab'
 import type { CriteriaPatch, FixEdits, PartMove, PoseFile, PresetFile, SpecOptions } from '../maker/files'
 import type { CameraView, GameMakeFile } from '../maker/kinds'
 import type { MapAssets } from '../maker/map'
@@ -25,10 +26,11 @@ import type { StepId } from '../maker/steps'
 import type { FinishedMaterial, TilesetFix, TilesetInspection } from '../maker/tileset'
 import type { AssetOverview } from '../overview'
 import type { EffectFile, SkillFile } from '../playAssets'
+import type { SkillNamesImportPreview, SkillNamesImportResult, SkillNamesRead } from '../skillNames'
 import type { SoundDetail, SoundFile, SoundImport } from '../sounds'
 import type { TodoView } from '../todo'
-import type { CharacterListView, CharacterView, PlayAssetList, PlaySaveResult, SheetImport, SpriteSheet } from './assets'
-import type { ExperimentRow, ExperimentVerdict, ExperimentView, GymItemView, GymListView, GymPlayEndedEvent, GymProgressEvent, InputPress, NewExperiment, NewItemResult } from './gym'
+import type { CharacterListView, CharacterReactions, CharacterView, PlayAssetList, PlaySaveResult, SheetImport, SpriteSheet } from './assets'
+import type { ExperimentRow, ExperimentVerdict, ExperimentView, GymEnableResult, GymItemView, GymListView, GymPlayEndedEvent, GymProgressEvent, InputPress, LabList, NewExperiment, NewItemResult, WiringCheck, WiringRequest } from './gym'
 import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, PaletteReadResult, PresetView, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, StyleRefOption } from './maker'
 import type { AppControlReply, AppControlRequest, McpInfo } from './mcp'
 import type { ActionResult, AddGameResult, AppStateView, ChangedEvent, GameSettings, GameView, LastLocation, SettingsView, Verdict } from './shell'
@@ -110,8 +112,14 @@ export interface AssetsApi {
   cleanupTrash(gameId: string, picks: CleanupPick[]): Promise<CleanupResult>
   /** S2: replaces motions.<motion>.hurtboxes in a registered character's asset.json (main/assets/hurtboxes.ts). */
   saveHurtboxes(gameId: string, character: string, motion: string, hurtboxes: FrameBox[]): Promise<ActionResult>
+  saveReactions(gameId: string, character: string, reactions: CharacterReactions): Promise<ActionResult>
 
   listPlayAssets(gameId: string): Promise<PlayAssetList>
+  skillNames(gameId: string): Promise<SkillNamesRead>
+  setSkillNames(gameId: string, skillId: string, names: string[], sha256: string | null): Promise<ActionResult>
+  /** Source is a JSON path relative to the game folder. */
+  skillNamesImportPreview(gameId: string, source: string): Promise<SkillNamesImportPreview>
+  importSkillNames(gameId: string, source: string, sha256: string | null): Promise<SkillNamesImportResult>
   importSound(gameId: string): Promise<SoundImport>
   getSound(gameId: string, id: string): Promise<SoundDetail>
   saveSound(gameId: string, sound: SoundFile): Promise<PlaySaveResult>
@@ -281,8 +289,13 @@ export interface GymApi {
   /** The game's addons/workbench_play against the app's, and replacing it with the app's (old files kept in the game). */
   playAddon(gameId: string): Promise<import('../gymPlayConnection').PlayAddonState>
   playAddonUpdate(gameId: string, token: string): Promise<import('../gymPlayConnection').PlayAddonUpdateResult>
-  /** Puts back the old add-on of an update that stopped halfway, only when the user asks. */
-  playAddonRestore(gameId: string): Promise<import('../gymPlayConnection').PlayAddonUpdateResult>
+  /** Puts back an add-on whose update stopped halfway. Defaults to workbench_play. */
+  playAddonRestore(gameId: string, addon?: 'gym' | 'workbench_play'): Promise<import('../gymPlayConnection').PlayAddonUpdateResult>
+  gymAddon(gameId: string): Promise<import('../gymPlayConnection').PlayAddonState>
+  /** A token confirms replacement of edited add-on files from the last check. */
+  gymEnable(gameId: string, token?: string): Promise<GymEnableResult>
+  gymWiringRequest(gameId: string, request: WiringRequest): Promise<PlaySaveResult & { experiment?: string }>
+  gymWiringCheck(gameId: string, experiment: string, attempt: string): Promise<WiringCheck>
   /** A3: the latest agent case report for a skill (에이전트가 찾은 배치). Types in shared/gymAgent.ts. */
   gymSkillAgentReport(gameId: string, skillId: string): Promise<import('../gymAgent').SkillAgentReport | null>
   /** A4: the latest agent play report for a logic-check item (에이전트 보고). */
@@ -304,6 +317,10 @@ export interface GymApi {
   gymNewItem(gameId: string, name: string): Promise<NewItemResult>
   /** Last 20 stderr lines of a run (로그 보기). */
   gymLog(gameId: string, item: string, runId: string): Promise<string[]>
+
+  labList(gameId: string): Promise<LabList>
+  labSave(gameId: string, entry: LabDraft): Promise<PlaySaveResult>
+  labDelete(gameId: string, id: string): Promise<ActionResult>
 
   listExperiments(gameId: string): Promise<ExperimentRow[]>
   getExperiment(gameId: string, id: string): Promise<ExperimentView>

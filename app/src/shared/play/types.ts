@@ -22,6 +22,7 @@ export const DEFAULT_COMBAT: CombatSettings = {
 export interface CombatBox { x: number; y: number; width: number; height: number }
 export type CombatView = 'side' | 'top'
 export interface FrameBox { id: string; from: number; to: number; box: CombatBox }
+export type ReactionKey = 'light' | 'heavy' | 'down' | 'death'
 export interface CombatScene {
   arena?: ArenaScene
   attackerX: number
@@ -34,7 +35,7 @@ export interface CombatScene {
   prop: string | null
   propX: number
   /** Actual registered motion names; null means no drawing is linked. */
-  reactions: Record<'light' | 'heavy' | 'down' | 'death', string | null>
+  reactions: Record<ReactionKey, string | null>
 }
 export const DEFAULT_SCENE: CombatScene = {
   attackerX: 60, targetX: 150, targetHp: 30, resistance: 0,
