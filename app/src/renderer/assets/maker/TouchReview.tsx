@@ -67,7 +67,10 @@ export function TouchNotes({ review, image, marks, onMarks, details }: {
           : label}</span>
       })}
     </p>}
-    {canMark && <Button pressed={marks != null} onClick={() => onMarks(marks ? null : { reason: null })}>고친 칸 보기</Button>}
+    {canMark && <div className="mk-touch-controls">
+      <Button pressed={marks != null} onClick={() => onMarks(marks ? null : { reason: null })}>고친 칸 보기</Button>
+      <span className="caption" role="status" title={marks?.reason ?? undefined}>보는 중: {marks?.reason ? shortReason(marks.reason) : '전체'}</span>
+    </div>}
     {review.mustKeep.length > 0 && <fieldset className="mk-keep">
       <legend>꼭 남길 디테일 ({checked.size}/{review.mustKeep.length})</legend>
       {review.mustKeep.map((detail) => <label key={detail}>
