@@ -1,5 +1,6 @@
 """Weapon poses use the same pixel conversion as icons and preserve the 05 icon."""
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -17,7 +18,7 @@ from conftest import ITEM_FIXTURE, read, write
 from test_item import base, decision
 
 
-def pose_job(tmp_path, outline):
+def confirmed_job(tmp_path, outline, *, icon_span=(3, 11), grip=(4, 7)):
     d = tmp_path / "art" / "make" / "iron_sword"
     shutil.copytree(ITEM_FIXTURE, d)
     spec = read(d / "spec.json")
@@ -30,15 +31,26 @@ def pose_job(tmp_path, outline):
     manifest["steps"].append({"id": "06-poses", "file": "requests/06-poses.md", "gate": True, "outDir": "06-poses"})
     write(manifest_path, manifest)
     icon = np.zeros((16, 16, 4), np.uint8)
-    icon[7, 4:11] = (160, 48, 48, 255)
+    icon[7, icon_span[0]:icon_span[1]] = (160, 48, 48, 255)
     base(d, icon)
-    write(d / "item.json", {"size": 16, "grip": [4, 7]})
+    write(d / "item.json", {"size": 16, "grip": list(grip)})
     status.finish(d, "05-item", "needs_review", checks=[{"id": "fits", "ok": True, "detail": "fits"}])
     decision(d, "confirm")
     folder = d / "06-poses"
     (folder / "sources").mkdir(parents=True)
     (folder / "poses-ref.png").touch()
+    return d
+
+
+def pose_job(tmp_path, outline):
+    d = (confirmed_job(tmp_path, outline, icon_span=(1, 15), grip=(7, 7))
+         if outline == "darkest" else confirmed_job(tmp_path, outline))
+    folder = d / "06-poses"
     endpoints = {"held": (13, 10), "raised": (5, 1), "swing_a": (13, 5), "swing_b": (9, 13)}
+    if outline == "darkest":
+        endpoints["held"] = (12, 10)
+        endpoints["swing_a"] = (12, 5)
+        endpoints["swing_b"] = (9, 12)
     start = (7, 7)
     color = (160, 48, 48, 255)
     bounds = {}
@@ -47,7 +59,7 @@ def pose_job(tmp_path, outline):
         draw = ImageDraw.Draw(image)
         if outline == "darkest":
             # A long break in an otherwise 1px outline, wider than 04's automatic gap repair.
-            draw.rectangle((3, 1, 13, 13), fill=color, outline=(16, 16, 16, 255))
+            draw.rectangle((3, 1, 12, 12), fill=color, outline=(16, 16, 16, 255))
             draw.line([(5, 1), (11, 1)], fill=color)
         else:
             draw.line([start, tip], fill=(16, 16, 16, 255), width=3)
@@ -167,6 +179,38 @@ def test_pose_outline_cli_reads_accepts_and_rechecks_without_a_new_attempt(tmp_p
     assert status.prepare(d)["next"] is None
     with pytest.raises(status.Stop, match="확인을 기다립니다"):
         poses.run(d, prepare=True)
+
+
+def test_prepare_shrinks_oversized_poses_to_confirmed_icon_length(tmp_path):
+    d = confirmed_job(tmp_path, "none", icon_span=(2, 13), grip=(2, 7))
+    folder = d / "06-poses"
+    icon_length = 10
+    source_length = 1.5 * icon_length
+    for pose, angle in poses.ANGLES.items():
+        radians = math.radians(angle)
+        dx, dy = math.cos(radians), -math.sin(radians)
+        grip = (round(12 - source_length * dx / 2), round(12 - source_length * dy / 2))
+        tip = (round(12 + source_length * dx / 2), round(12 + source_length * dy / 2))
+        assert math.dist(grip, tip) > icon_length + 2
+        source = Image.new("RGBA", (24, 24))
+        draw = ImageDraw.Draw(source)
+        draw.line([grip, tip], fill=(16, 16, 16, 255), width=3)
+        draw.line([grip, tip], fill=(160, 48, 48, 255))
+        source.resize((144, 144), Image.Resampling.NEAREST).save(folder / "sources" / f"{pose}-v1.png")
+
+    assert poses.run(d, prepare=True) == 0
+    spec = read(d / "spec.json")
+    for pose, angle in poses.ANGLES.items():
+        with Image.open(folder / "review" / f"{pose}.png") as picture:
+            img = np.array(picture)
+        ys, xs = np.nonzero(img[..., 3])
+        radians = math.radians(angle)
+        along = xs * math.cos(radians) - ys * math.sin(radians)
+        first, last = along.argmin(), along.argmax()
+        grip = (xs[first], ys[first])
+        tip = (xs[last], ys[last])
+        checks = poses.pose_checks(img, spec, pose, grip, tip, icon_length)
+        assert all(check["ok"] for check in checks), checks
 
 
 def test_pose_geometry_flags_length_angle_and_transparent_grip():

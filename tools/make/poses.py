@@ -13,9 +13,9 @@ from PIL import Image
 import status
 from aseprite_io import AsepriteError, build_animation, export_animation, retry_aseprite
 from clean import darkest
-from item_preview import character_basis, grip_sheet, icon_length, save_held_review
+from item_preview import character_basis, grip_sheet, icon_length, icon_tip, save_held_review
 from kinds.finalize import begin, load_confirmed_picture, picture_checks, record_checks
-from pixel import convert, fits_check, load_rgba, outline_gaps
+from pixel import convert, fits_check, load_rgba, outline_gaps, projected_span
 from touch import (LIGHT, OUTLINE_FILE, apply_patches, cell_coordinates, colour, edits, format_cells,
                    outline_measure, outline_protected, outline_tidy, sheet)
 
@@ -41,9 +41,23 @@ def pose_checks(img, spec, pose, grip, tip, length):
     return [{**check, "id": f"{pose}.{check['id']}", "detail": f"{pose} · {check['detail']}"} for check in checks]
 
 
-def converted_pose(folder, spec, pose, version):
+def confirmed_item(d, spec):
+    item = json.loads((d / "item.json").read_text(encoding="utf-8"))
+    grip = item.get("grip")
+    if not status.item_point(grip, spec["item"]["size"]):
+        raise ValueError("05에서 확정한 아이콘의 잡는 점을 읽을 수 없습니다.")
+    icon = load_confirmed_picture(d)
+    length = icon_length(icon, grip)
+    x, y = icon_tip(icon, grip)
+    angle = math.degrees(math.atan2(grip[1] - y, x - grip[0]))
+    # The icon's span includes pixels behind the grip and beyond the marked direction.
+    # Allow the same room in a rotated pose while checking the actual grip-to-tip length.
+    return item, length, projected_span(icon, angle)
+
+
+def converted_pose(folder, spec, pose, version, span):
     source = folder / "sources" / f"{pose}-v{version}.png"
-    result = convert(spec, None, load_rgba(source))
+    result = convert(spec, None, load_rgba(source), weapon_length=span, pose_angle=ANGLES[pose])
     if result["failure"]:
         raise ValueError(f"{source.name}: {result['failure']['message']}")
     img = result["placed"]
@@ -53,8 +67,8 @@ def converted_pose(folder, spec, pose, version):
     return img
 
 
-def patched_pose(folder, spec, pose, version):
-    img = converted_pose(folder, spec, pose, version)
+def patched_pose(folder, spec, pose, version, span):
+    img = converted_pose(folder, spec, pose, version, span)
     patch_file = folder / "patches" / pose / "patches.json"
     patches = json.loads(patch_file.read_text(encoding="utf-8"))["patches"] if patch_file.is_file() else []
     try:
@@ -77,7 +91,8 @@ def pose_outline(d, pose, version, accept=False):
     folder = d / STEP
     patch_dir = folder / "patches" / pose
     candidate = patch_dir / OUTLINE_FILE
-    now, patches = patched_pose(folder, spec, pose, version)
+    _, _, span = confirmed_item(d, spec)
+    now, patches = patched_pose(folder, spec, pose, version, span)
     if accept:
         if not candidate.is_file():
             raise ValueError("먼저 --outline으로 후보를 만듭니다.")
@@ -124,7 +139,8 @@ def run(d, version=1, prepare=False, review_by=None):
     folder = d / STEP
     outputs = []
     try:
-        frames = {pose: patched_pose(folder, spec, pose, version)[0] for pose in ANGLES}
+        item, length, span = confirmed_item(d, spec)
+        frames = {pose: patched_pose(folder, spec, pose, version, span)[0] for pose in ANGLES}
         for pose, img in frames.items():
             grid_file = f"{STEP}/review/{pose}-grid.png"
             grip_sheet(img).save(d / grid_file)
@@ -135,14 +151,10 @@ def run(d, version=1, prepare=False, review_by=None):
             return 0
 
         settings = spec["item"]
-        item = json.loads((d / "item.json").read_text(encoding="utf-8"))
         points = json.loads((folder / "poses.json").read_text(encoding="utf-8"))["poses"]
         fixes = folder / "grips.json"
         override = json.loads(fixes.read_text(encoding="utf-8"))["poses"] if fixes.is_file() else {}
         size = settings["size"]
-        if not status.item_point(item["grip"], size):
-            raise ValueError("05에서 확정한 아이콘의 잡는 점을 읽을 수 없습니다.")
-        length = icon_length(load_confirmed_picture(d), item["grip"])
         checks, cells, lengths = [], {}, []
         for cell, (pose, img) in enumerate(frames.items()):
             grip = override.get(pose, points[pose]["grip"])
@@ -247,7 +259,8 @@ if __name__ == "__main__":
     try:
         if args.read or args.box:
             _, spec, _, _, _ = status.load(args.asset)
-            now, _ = patched_pose(args.asset / STEP, spec, args.pose, args.version)
+            _, _, span = confirmed_item(args.asset, spec)
+            now, _ = patched_pose(args.asset / STEP, spec, args.pose, args.version, span)
             cells = [cell_coordinates(c) for c in args.read or []]
             print("\n".join(format_cells(f"{args.pose}-v{args.version} + patches.json", now, cells, args.box)))
         elif args.outline or args.outline_accept:
