@@ -414,6 +414,8 @@ export interface MakerApi {
   makerRedoTouchMarkup(gameId: string, char: string, ref: MarkupRef): Promise<MakerActionResult>
   makerCompareTouchMarkup(gameId: string, char: string): Promise<Result<DesignMarkupComparison>>
   makerReflectTouchAseprite(gameId: string, char: string, attempt: number): Promise<MakerActionResult>
+  makerAttachment(gameId: string, char: string): Promise<import('./maker').MakerAttachment | null>
+  makerAttach(gameId: string, char: string): Promise<MakerActionResult>
 }
 
 export interface AssetsApi {

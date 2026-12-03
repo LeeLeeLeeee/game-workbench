@@ -17,6 +17,7 @@ import { getGame } from '../config'
 import { readSettings } from '../workbench'
 import { handle, type MainContext } from '../context'
 import { compareMakerMarkup, openMakerMarkup, redoMakerMarkup, saveMakerMarkup, TOUCH_SOURCE } from './makerMarkup'
+import { attachRegisteredDirections, directionAttachment } from './registrationAttachment'
 import { writeWeaponPoseReferences } from './weaponPoses'
 import { makeRunCommands } from './commands'
 import { createDefaultPalette, importPaletteFile, readPaletteFile } from './palette'
@@ -528,5 +529,18 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       pixelSaves.delete(path)
       ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     }
+  })
+  handle('makerAttachment', (gameId, char) => {
+    const game = getGame(gameId).path
+    const busy = pixelBusy(gameId, char)
+    const reason = busy?.ok === false ? busy.problems[0].message : directionAttachment(game, char, now(), makerAgentBusy(gameId, char))
+    return { kind: 'directions' as const, reason }
+  })
+  handle('makerAttach', (gameId, char) => {
+    const busy = pixelBusy(gameId, char)
+    if (busy !== null) return busy
+    const result = attachRegisteredDirections(getGame(gameId).path, char, now(), () => makerAgentBusy(gameId, char))
+    if (result.ok) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return thenAgent(gameId, char, result)
   })
 }

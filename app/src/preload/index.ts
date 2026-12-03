@@ -166,7 +166,9 @@ const maker: MakerApi = {
   makerSaveTouchMarkup: invoke('makerSaveTouchMarkup'),
   makerRedoTouchMarkup: invoke('makerRedoTouchMarkup'),
   makerCompareTouchMarkup: invoke('makerCompareTouchMarkup'),
-  makerReflectTouchAseprite: invoke('makerReflectTouchAseprite')
+  makerReflectTouchAseprite: invoke('makerReflectTouchAseprite'),
+  makerAttachment: invoke('makerAttachment'),
+  makerAttach: invoke('makerAttach')
 }
 
 const gym: GymApi = {

@@ -222,7 +222,9 @@ export const IPC = {
   makerSaveTouchMarkup: 'wb:maker-save-touch-markup',
   makerRedoTouchMarkup: 'wb:maker-redo-touch-markup',
   makerCompareTouchMarkup: 'wb:maker-compare-touch-markup',
-  makerReflectTouchAseprite: 'wb:maker-reflect-touch-aseprite'
+  makerReflectTouchAseprite: 'wb:maker-reflect-touch-aseprite',
+  makerAttachment: 'wb:maker-attachment',
+  makerAttach: 'wb:maker-attach'
 } as const satisfies Record<InvokeMethod, string>
 
 /** webContents.send / ipcRenderer.on channels (main → renderer). */
