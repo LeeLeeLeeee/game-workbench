@@ -1,6 +1,7 @@
 // The runner with a fake agent script (tests/unit/fixtures/agents/fake-agent.mjs): never the real claude / codex.
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -18,10 +19,11 @@ let updates: AgentRunView[] = []
 const claudeOk = [
   { out: { type: 'system', subtype: 'init', model: 'claude-test', tools: [] } },
   { out: { type: 'system', subtype: 'thinking_tokens', estimated_tokens: 50 } },
-  { out: { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'python3 tools/make/status.py prepare /games/a/art/make/goblin' } }] } } },
+  { out: { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'tools/agent/run python3 tools/make/status.py prepare /games/a/art/make/goblin' } }] } } },
   { out: { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: '{"next": "01-design"}' }] } } },
   { out: { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't2', name: 'Read', input: { file_path: '/games/a/art/make/goblin/requests/01-design.md' } }] } } },
-  { out: { type: 'assistant', message: { content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '디자인 후보 두 장을 만들었습니다.\n앱에서 고르세요.' }] } } },
+  { out: { type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'internal thoughts' }] } } },
+  { out: { type: 'assistant', message: { content: [{ type: 'text', text: '디자인 후보 두 장을 만들었습니다.\n앱에서 고르세요.' }] } } },
   { out: { type: 'rate_limit_event', rate_limit_info: {} } },
   { out: { type: 'result', subtype: 'success', is_error: false, result: '확인 지점에서 멈췄습니다.', permission_denials: [] } }
 ]
@@ -62,6 +64,37 @@ afterEach(async () => {
 })
 
 describe('agent runner', () => {
+  it('stores the display stage and estimates it from matching runs that advanced across games', async () => {
+    const seed = (n: number, minutes: number, extra: Partial<AgentRunView> = {}) => {
+      const target: AgentTarget = { kind: 'make', gameId: `g${n + 1}`, char: 'other' }
+      const key = agentTargetKey(target)
+      const folder = join(root, 'runs', createHash('sha256').update(key).digest('hex').slice(0, 16), 'past')
+      mkdirSync(folder, { recursive: true })
+      writeFileSync(join(folder, 'run.json'), JSON.stringify({
+        version: 1, id: 'past', key, target, agent: 'claude', state: 'succeeded', stopping: false,
+        startedAt: new Date(0).toISOString(), endedAt: new Date(minutes * 60_000).toISOString(),
+        exitCode: 0, activity: '', reason: null, denied: [], advanced: true, stage: '픽셀 그림', assetKind: 'character', ...extra
+      }))
+    }
+    seed(1, 10)
+    seed(2, 20)
+    seed(3, 80, { assetKind: 'prop' })
+    seed(4, 60, { stage: '관절' })
+    seed(5, 90, { advanced: false })
+    const started = start(claudeOk, MAKE, 'claude', FAKE,
+      () => ({ step: '04-touch', at: null, stage: '픽셀 그림', assetKind: 'character' }))
+    expect(started).toMatchObject({ ok: true, run: { stage: '픽셀 그림', assetKind: 'character', typicalMinutes: 15 } })
+    await ended()
+    const reopened = createAgentRunner({ dir: join(root, 'runs'), onUpdate: () => {} })
+    expect(reopened.get(agentTargetKey(MAKE))).toMatchObject({ stage: '픽셀 그림', assetKind: 'character' })
+
+    const joints = start(claudeOk, MAKE, 'claude', FAKE,
+      () => ({ step: '05-joints', at: null, stage: '관절', assetKind: 'character' }))
+    expect(joints).toMatchObject({ ok: true, run: { stage: '관절' } })
+    if (joints.ok) expect(joints.run.typicalMinutes).toBeUndefined()
+    await ended()
+  })
+
   it('runs a Claude Code stream to success and turns its events into readable lines', async () => {
     const started = start(claudeOk)
     expect(started).toMatchObject({ ok: true, run: { state: 'running', agent: 'claude', key: agentTargetKey(MAKE) } })
@@ -70,15 +103,15 @@ describe('agent runner', () => {
     expect(activities()).toEqual([
       'Claude Code를 시작합니다.',
       '시작했습니다 · claude-test',
-      '명령 실행: python3 tools/make/status.py prepare /games/a/art/make/goblin',
-      '파일 읽는 중: …/goblin/requests/01-design.md',
+      '명령 실행: tools/agent/run python3 tools/make/status.py prepare /games/a/art/make/goblin',
+      '파일 읽는 중: /games/a/art/make/goblin/requests/01-design.md',
       '에이전트: 디자인 후보 두 장을 만들었습니다. 앱에서 고르세요.',
       '끝: 확인 지점에서 멈췄습니다.',
       '종료: 성공 (코드 0)'
     ])
     expect(updates[0].state).toBe('running')
     expect(updates.at(-1)?.state).toBe('succeeded')
-    expect(updates.some((u) => u.activity.startsWith('명령 실행: python3 tools/make/status.py prepare'))).toBe(true)
+    expect(updates.map((u) => u.activity)).toEqual(expect.arrayContaining(['단계 확인', '자료 읽는 중', '생각하는 중']))
   })
 
   it('reads Codex JSON events, unwrapping the shell command', async () => {
@@ -99,7 +132,7 @@ describe('agent runner', () => {
       '시작했습니다',
       "명령 실행: python3 tools/make/status.py prepare '/games/my game/goblin'",
       '명령 실패(1): false',
-      '파일 고치는 중: …/goblin/01-design/design-v1.json',
+      '파일 고치는 중: /games/a/art/make/goblin/01-design/design-v1.json',
       '에이전트: 확인 지점입니다.',
       '끝: 확인 지점입니다.',
       '종료: 성공 (코드 0)'
@@ -199,11 +232,31 @@ describe('agent runner', () => {
       agyResult()
     ], MAKE, 'agy')
     expect(await ended()).toMatchObject({ state: 'succeeded', exitCode: 0, activity: '끝: 완료했습니다.' })
+    expect(updates.map((u) => u.activity)).toContain('단계 확인')
     expect(activities()).toEqual(expect.arrayContaining([
       '시작했습니다 · gemini-test',
       '명령 실행: tools/agent/run python3 tools/make/status.py prepare /asset',
       '도구 사용: partrig/anim_read'
     ]))
+  })
+
+  it.each([
+    ['tools/agent/run bash tools/make/gen.sh /asset', '그림 AI에 요청하는 중'],
+    ['tools/agent/run python3 tools/make/pixel.py /asset', '그림을 칸에 맞추는 중'],
+    ['tools/agent/run python3 tools/make/touch.py /asset', '픽셀 그림 손질하는 중'],
+    ['tools/agent/run python3 tools/make/touch.py /asset --outline', '외곽선 다듬는 중'],
+    ['tools/agent/run python3 tools/make/split.py /asset', '부위 나누는 중'],
+    ['tools/agent/run python3 tools/animate/clip.py /asset --look', '다른 모델에게 그림 보이는 중'],
+    ['rg "tools/agent/run python3 tools/make/split.py" /asset', '자료 읽는 중'],
+    ['echo done', '명령 실행 중']
+  ])('summarizes %s on screen and keeps the command in the log', async (command, activity) => {
+    start([
+      { out: { type: 'item.started', item: { type: 'command_execution', command } } },
+      { out: { type: 'turn.completed' } }
+    ], MAKE, 'codex')
+    await ended()
+    expect(updates.map((u) => u.activity)).toContain(activity)
+    expect(activities()).toContain(`명령 실행: ${command}`)
   })
 
   it.each([

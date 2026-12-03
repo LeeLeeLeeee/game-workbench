@@ -10,14 +10,13 @@ const sentence = (text: string): string => text.trim().replace(/[.。]$/, '')
 
 /**
  * One line. Refused commands of the last run block the item (멈춘 것) unless the target moved on after that run
- * (`progressed`): then they were only skipped and stay a note on the line.
+ * (`progressed`): then they remain in the run details.
  */
 export function item(target: AgentTarget, group: TodoGroup, title: string, task: string, run: AgentRunView | null, updatedAt: string, progressed = group !== 'stopped'): TodoItem {
   const key = agentTargetKey(target)
   const denied = run !== null && run.state !== 'running' ? run.denied.length : 0
-  if (denied === 0) return { key, target, group, title, task, run, updatedAt }
-  if (!progressed) return { key, target, group: 'stopped', title, task: `${deniedText(denied, false)} · ${task}`, run, updatedAt }
-  return { key, target, group, title, task: `${task} · ${deniedText(denied, true)}`, run, updatedAt }
+  if (denied === 0 || progressed || group === 'running') return { key, target, group, title, task, run, updatedAt }
+  return { key, target, group: 'stopped', title, task: `${deniedText(denied, false)} · ${task}`, run, updatedAt }
 }
 
 /** 멈춘 것: why it stopped, then what to do next. */

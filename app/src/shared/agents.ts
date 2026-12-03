@@ -1,3 +1,4 @@
+import type { ReadyAssetKind } from './maker/kinds'
 import type { MakeJob } from './maker/job'
 import type { AgentLiveness } from './maker/stages'
 
@@ -11,6 +12,16 @@ export const AGENT_IDS = [...REVIEW_AGENTS, 'agy'] as const
 export type AgentId = typeof AGENT_IDS[number]
 export type AgentCommands = Record<AgentId, string>
 export const AGENT_LABELS: Record<AgentId, string> = { claude: 'Claude Code', codex: 'Codex', agy: 'agy' }
+
+/** Agent prose without Markdown marks (**굵게**, > 인용, # 제목, `코드`, [글](주소)): the app shows plain text. */
+export function plainText(value: string): string {
+  return value
+    .replace(/^[ \t]*(?:>[ \t]?)+/gm, '')
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, '')
+    .replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replaceAll('**', '')
+}
 
 /** One thing an agent works on. At most one run per target at a time; different targets run side by side. */
 export type AgentTarget =
@@ -42,6 +53,8 @@ export interface AgentRunView {
   reason: string | null
   /** Tool calls the agent was refused for lack of permission, e.g. `Bash: touch x`. */
   denied: string[]
+  /** The final report from the agent. */
+  report?: string
   /** Most recent tool error or refusal during the run. */
   warning?: string
   /** The run exited without completing or moving to another step after a refusal or unavailable tool. */
@@ -51,6 +64,9 @@ export interface AgentRunView {
   blockedStep?: string
   /** Whether the make step completed or changed during this run, when status could be read at exit. */
   advanced?: boolean
+  stage?: string
+  assetKind?: ReadyAssetKind
+  typicalMinutes?: number
   /**
    * A make run's last saved decision when it started (decisions.json id and time; null: none yet), 2026-11-15: tells
    * whether a waiting decision came before the run without comparing clocks. Missing on older records and other targets.
@@ -64,6 +80,8 @@ export interface DecisionMark { id: string; at: string }
 export interface AgentStepProgress {
   step: string
   at: string | null
+  stage?: string
+  assetKind?: ReadyAssetKind
   result?: { at: string; state: 'succeeded' | 'failed'; reason: string | null }
 }
 

@@ -12,7 +12,8 @@
 /* Agent prose in the body font: a fixed-width font spread Korean words apart. */
 .handoff-activity { font-size: 12px; line-height: 1.5; color: var(--fog); overflow-wrap: anywhere; }
 .handoff-result { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
-.handoff-result > p { flex-basis: 100%; }
+.handoff-result-details { flex-basis: 100%; min-width: 0; }
+.handoff-report { white-space: pre-wrap; }
 .handoff-reason { font-size: 13px; overflow-wrap: anywhere; }
 .handoff-reason-row { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
 .handoff-reason-row > .handoff-reason { min-width: 0; }

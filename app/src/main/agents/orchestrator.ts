@@ -202,6 +202,14 @@ export function createAgentOrchestrator(deps: {
     return withAdapter(targets, target, (adapter, t) => adapter.wantsAgent(t))
   }
 
+  function removeQueued(index: number): AgentTarget {
+    const [removed] = queue.splice(index, 1)
+    const affected = new Map(queue.slice(index).map((target) => [target.gameId, target]))
+    affected.set(removed.gameId, removed)
+    for (const target of affected.values()) notifyQueue(target)
+    return removed
+  }
+
   /** Drops the whole line (자동 이어서 실행 turned off), telling the screens. */
   function dropQueue(): void {
     for (const dropped of queue.splice(0)) notifyQueue(dropped)
@@ -213,8 +221,7 @@ export function createAgentOrchestrator(deps: {
    */
   function drainQueue(): void {
     while (queue.length > 0 && busy() < AUTO_RUN_LIMIT) {
-      const next = queue.shift()!
-      notifyQueue(next)
+      const next = removeQueued(0)
       const settings = agentSettings()
       if (!settings.autoContinue) {
         dropQueue()
@@ -334,7 +341,7 @@ export function createAgentOrchestrator(deps: {
     },
     start: (target, agent) => {
       const ahead = queuedOf(target)
-      if (ahead !== null) queue.splice(ahead, 1)
+      if (ahead !== null) removeQueued(ahead)
       return startAgent(target, agent)
     },
     stop: (target) => {
@@ -342,8 +349,7 @@ export function createAgentOrchestrator(deps: {
       continueAfterRun.delete(key)
       const ahead = queuedOf(target)
       if (ahead !== null) {
-        queue.splice(ahead, 1)
-        notifyQueue(target)
+        removeQueued(ahead)
         return { ok: true }
       }
       const pending = starting.get(key)

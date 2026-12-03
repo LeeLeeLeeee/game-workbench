@@ -126,12 +126,12 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   const statusFile = join(charDir(), 'status.json')
   script([
     init,
-    bash(`python3 tools/make/status.py prepare ${charDir()}`),
+    bash(`tools/agent/run python3 tools/make/status.py prepare ${charDir()}`),
     { write: [statusFile, status({ state: 'running' })] },
     { wait: go },
     { out: { type: 'assistant', message: { content: [{ type: 'text', text: '디자인 견본을 만들었습니다.' }] } } },
-    { write: [statusFile, status({ state: 'needs_review', candidates: ['01-design/design-v1.png'] })] },
-    { out: { type: 'result', subtype: 'success', is_error: false, result: '확인 지점에서 멈췄습니다.', permission_denials: [] } }
+    { write: [statusFile, status({ state: 'needs_review', endedAt: new Date().toISOString(), candidates: ['01-design/design-v1.png'] })] },
+    { out: { type: 'result', subtype: 'success', is_error: false, result: '확인 지점에서 **멈췄습니다**. `status.py` 확인을 마쳤습니다.', permission_denials: [] } }
   ])
   await openCard(`make:${CHAR}`)
   await expect(nextTask().locator('.screen-head-status')).toContainText('실행 기다림 · 실행을 눌러 다음 단계를 시작하세요')
@@ -156,8 +156,13 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   await runButton().click()
   const state = handoff().getByRole('status', { name: '에이전트 실행 상태' })
   await expect(state).toContainText('Claude Code 작업 중')
-  await expect(state).toContainText('명령 실행: python3 tools/make/status.py prepare')
-  await expect(state).toContainText('1분 미만')
+  await expect(state).toContainText('단계 확인')
+  await expect(state).toContainText('디자인 · 1분 미만')
+  const note = page.locator('.mk-working-note')
+  await expect(note).toContainText('다른 에셋을 작업해도 됩니다.')
+  await note.getByRole('button', { name: '알림 켜기' }).click()
+  await expect(note).toContainText('끝나면 할 일에 올라오고 알림이 뜹니다.')
+  await expect(note.getByRole('button', { name: '알림 켜기' })).toBeHidden()
   await expect(designRow()).toContainText('작업 중')
   await expect(nextTask()).toContainText('에이전트가 디자인을 만들고 있습니다')
 
@@ -191,8 +196,14 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   await settings.getByRole('button', { name: '닫기', exact: true }).last().click()
   await expect(designRow()).toContainText('내 차례')
   await expect(handoff()).toContainText('지난 실행')
-  await expect(handoff()).toContainText('성공')
-  await expect(handoff()).toContainText('끝: 확인 지점에서 멈췄습니다.')
+  const result = handoff().locator('.handoff-result')
+  await expect(result.getByText('끝남', { exact: true })).toBeVisible()
+  await expect(result.getByText('제작 결과가 준비됐습니다 · 확인하세요')).toBeVisible()
+  const report = result.locator('.handoff-report')
+  await expect(report).toBeHidden()
+  await result.getByText('자세히', { exact: true }).click()
+  await expect(report).toBeVisible()
+  await expect(report).toHaveText('확인 지점에서 멈췄습니다. status.py 확인을 마쳤습니다.')
   // The run is done and the next step is the person's: 실행 beside the agent's choice is outlined, so the screen has at
   // most one white button and it is in the 화면 머리 (remeasure 29, U2-9).
   await expect(handoff().getByRole('button', { name: '실행', exact: true })).toBeVisible()
@@ -206,6 +217,7 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   // (2026-11-17) The log floats in its own panel over the screen; it still sits inside this handoff.
   const panel = handoff().getByRole('dialog', { name: '에이전트 작업 기록' })
   const log = panel.getByRole('list', { name: '작업 기록' })
+  await expect(log).toContainText(`명령 실행: tools/agent/run python3 tools/make/status.py prepare ${charDir()}`)
   await expect(log).toContainText('에이전트: 디자인 견본을 만들었습니다.')
   await expect(log).toContainText('종료: 성공 (코드 0)')
   // Its close button is the same as toggling the log off, and the next tests use the screen under it.
@@ -224,7 +236,7 @@ test('제작: 멈추기 stops the agent, and a step it left running is shown as 
   await expect(state).toContainText('시작했습니다 · fake-model')
   await expect(designRow()).toContainText('작업 중')
   await state.getByRole('button', { name: '멈추기' }).click()
-  await expect(handoff()).toContainText('멈춤')
+  await expect(handoff().locator('.handoff-result').getByText('진행 없음', { exact: true })).toBeVisible()
   await expect(handoff()).toContainText('사용자가 멈췄습니다.')
   await expect(designRow()).toContainText('응답 없음')
   await expect(nextTask()).toContainText('에이전트는 끝났는데 이 단계를 마쳤다는 기록이 없습니다')
@@ -236,10 +248,11 @@ test('제작: a failed agent and a missing CLI are explained in one line', async
   await handoff().getByRole('combobox', { name: '실행할 에이전트' }).selectOption('codex')
   await runButton().click()
   const result = handoff().locator('.handoff-result')
-  await expect(result).toContainText('실패')
-  await expect(result).toContainText('Codex ·')
-  await expect(result).toContainText('종료 코드 1')
-  await expect(result).toContainText('Not logged in · Please run codex login')
+  await expect(result.getByText('진행 없음', { exact: true })).toBeVisible()
+  await expect(result).toContainText('단계가 끝나지 않았습니다 · Not logged in · Please run codex login')
+  await expect(result.getByText('종료 코드 1', { exact: true })).toBeHidden()
+  await result.getByText('자세히', { exact: true }).click()
+  await expect(result.getByText('종료 코드 1', { exact: true })).toBeVisible()
 
   await page.evaluate(async (fake) => {
     const { wb } = globalThis as unknown as { wb: WorkbenchApi }
@@ -257,6 +270,18 @@ test('제작: a failed agent and a missing CLI are explained in one line', async
     const { wb } = globalThis as unknown as { wb: WorkbenchApi }
     await wb.saveAgentSettings({ defaultAgent: 'claude', claudePath: fake, codexPath: fake, agyPath: fake, autoContinue: false, notify: false })
   }, FAKE)
+})
+
+test('제작: a blocked run shows its reason before opening details', async () => {
+  const reason = 'Aseprite를 찾을 수 없습니다.'
+  script([init, { out: { type: 'result', subtype: 'success', result: JSON.stringify({ outcome: 'blocked', reason }) } }])
+  await runButton().click()
+  const result = handoff().locator('.handoff-result')
+  await expect(result.getByText('막힘', { exact: true })).toBeVisible()
+  await expect(result.locator('.handoff-reason')).toHaveText(`단계가 끝나지 않았습니다 · ${reason}`)
+  await result.getByText('자세히', { exact: true }).click()
+  await expect(result.getByText('종료 코드 0', { exact: true })).toBeVisible()
+  await expect(result.getByText(`도구 오류 · ${reason}`, { exact: true })).toHaveCount(0)
 })
 
 test('제작: a command refused after recording failure only appears in the log', async () => {
@@ -279,9 +304,9 @@ test('제작: a command refused after recording failure only appears in the log'
   writeFileSync(go, '')
 
   const result = handoff().locator('.handoff-result')
-  await expect(result).toContainText('실패')
+  await expect(result.getByText('진행 없음', { exact: true })).toBeVisible()
   await expect(result).toContainText(reason)
-  await expect(handoff()).not.toContainText(command)
+  await expect(result.getByText(`Unable to run ${command}`, { exact: true })).toBeHidden()
   await handoff().getByRole('button', { name: '작업 기록 보기' }).click()
   const panel = handoff().getByRole('dialog', { name: '에이전트 작업 기록' })
   await expect(panel.getByRole('list', { name: '작업 기록' })).toContainText(`권한 없음: Bash: ${command}`)
@@ -304,7 +329,10 @@ test('애니메이션: 실행 gives the agent the request folder, the animate to
   await head.getByRole('button', { name: '제작 요청 만들기', exact: true }).click()
   const box = page.getByRole('complementary', { name: '옆 패널' }).getByRole('region', { name: '에이전트 실행' })
   await head.getByRole('button', { name: '실행', exact: true }).click()
-  await expect(box).toContainText('끝: 재생 검토에서 멈췄습니다.')
+  const result = box.locator('.handoff-result')
+  await expect(result.getByText('진행 없음', { exact: true })).toBeVisible()
+  await result.locator('summary').click()
+  await expect(result.getByText('재생 검토에서 멈췄습니다.', { exact: true })).toBeVisible()
   const dir = requests().find((d) => !before.includes(d))!
   const { args, cwd } = JSON.parse(readFileSync(argsFile(), 'utf8')) as { args: string[]; cwd: string }
   expect(cwd).toBe(REPO)
@@ -375,9 +403,11 @@ test('제작: agy passes the permission preflight and shows a denied action as a
   await expect(handoff().getByRole('button', { name: 'agy 명령 복사' })).toBeVisible()
   await runButton().click()
   const result = handoff().locator('.handoff-result')
-  await expect(result).toContainText('실패')
-  await expect(result).toContainText('agy ·')
-  await expect(result).toContainText('agy가 허용되지 않은 일(write_file)을 하려다 멈췄습니다.')
+  await expect(result.getByText('막힘', { exact: true })).toBeVisible()
+  await expect(result.getByText(/write_file/).first()).toBeHidden()
+  await result.getByText('자세히', { exact: true }).click()
+  await expect(result.getByText('종료 코드 0', { exact: true })).toBeVisible()
+  await expect(result.getByText('도구 오류 · agy가 허용되지 않은 일(write_file)을 하려다 멈췄습니다.')).toBeVisible()
   const { args } = JSON.parse(readFileSync(argsFile(), 'utf8')) as { args: string[] }
   expect(args).toContain('stream-json')
   expect(existsSync(args[args.indexOf('--settings') + 1])).toBe(false)

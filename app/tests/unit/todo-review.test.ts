@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createLineReader, plainText } from '../../src/main/agents/activity'
+import { createLineReader } from '../../src/main/agents/activity'
 import { createAgentRunner } from '../../src/main/agents/runner'
 import { searchRegistration } from '../../src/main/assets/registrationSearch'
 import { registerMake } from '../../src/main/assets/transfer'
@@ -16,7 +16,7 @@ import { assetOverview } from '../../src/main/assets/overview'
 import { createTodo } from '../../src/main/todo'
 import { defaultTargets } from '../../src/main/targets'
 import { writeSettings } from '../../src/main/workbench'
-import { agentTargetKey, type AgentRunView, type AgentTarget } from '../../src/shared/agents'
+import { agentTargetKey, plainText, type AgentRunView, type AgentTarget } from '../../src/shared/agents'
 import type { StatusFile, StepRecord } from '../../src/shared/maker/files'
 import { newSpec } from '../../src/shared/maker/spec'
 import { currentStage, makerStages, stageNote, stageTask } from '../../src/shared/maker/stages'
@@ -75,7 +75,7 @@ beforeEach(() => {
 afterEach(() => rmSync(game, { recursive: true, force: true }))
 
 describe('refused commands', () => {
-  it.each(['claude', 'codex', 'agy'] as const)('shows an actual wrapper refusal in the next todo update from %s', async (agent) => {
+  it.each(['claude', 'codex', 'agy'] as const)('shows a wrapper refusal only after %s stops without progress', async (agent) => {
     const char = 'blocked'
     maker(char, '04-touch', 'running', new Date().toISOString())
     const target: AgentTarget = { kind: 'make', gameId: 'g', char }
@@ -106,7 +106,7 @@ describe('refused commands', () => {
       expect(runner.start({ target, agent, executable: join(__dirname, 'fixtures/agents/fake-agent.mjs'), args: [], cwd: game,
         env: { ...process.env, FAKE_AGENT_SCRIPT: script } }).ok).toBe(true)
       await expect.poll(() => list().find((item) => item.key === key), { timeout: 2000 }).toMatchObject({
-        group: 'running', task: expect.stringMatching(/주의: .*unavailable\.py/)
+        group: 'running', task: expect.not.stringMatching(/주의:|unavailable\.py/)
       })
       expect(Date.now() - startTime).toBeLessThan(60_000)
       writeFileSync(gate, '')
@@ -119,7 +119,7 @@ describe('refused commands', () => {
     }
   })
 
-  it('keeps a warning after a heartbeat and shows the stage’s own design failure', () => {
+  it('keeps a transient warning off the row and shows the stage’s own design failure', () => {
     const char = 'recovering'
     const target: AgentTarget = { kind: 'make', gameId: 'g', char }
     const blockedAt = '2026-11-14T08:30:00.000Z'
@@ -145,7 +145,7 @@ describe('refused commands', () => {
     })
     runs.set(agentTargetKey(target), { ...blockedRun, state: 'failed', endedAt: NOW })
     const failed = list().find((item) => item.title === char)
-    expect(failed?.task).toMatch(/실패: 픽셀 그림의 검사를 통과하지 못했습니다.*허용되지 않아 건너뛴 명령 1개/)
+    expect(failed?.task).toMatch(/실패: 픽셀 그림의 검사를 통과하지 못했습니다/)
     expect(failed?.blockedReason).toBeUndefined()
   })
 
@@ -159,7 +159,7 @@ describe('refused commands', () => {
     const missing: AgentTarget = { kind: 'make', gameId: 'g', char: 'missing' }
     runs.set(agentTargetKey(missing), { ...run(missing, []), state: 'running', endedAt: null })
     expect(list().find((item) => item.title === 'missing')).toMatchObject({
-      group: 'running', task: expect.stringContaining('주의: Aseprite를 찾을 수 없습니다.')
+      group: 'running', task: expect.not.stringContaining('Aseprite')
     })
     runs.delete(agentTargetKey(missing))
     expect(list().find((item) => item.title === 'missing')).toMatchObject({
@@ -170,6 +170,18 @@ describe('refused commands', () => {
     runs.set(agentTargetKey(target), { ...run(target, []), state: 'failed', endedAt: '2026-11-14T08:30:00.000Z',
       advanced: false, blockedReason: '허용된 도구가 아닙니다' })
     expect(list().find((item) => item.title === 'recovered')).toMatchObject({ group: 'review' })
+  })
+
+  it.each([
+    ['Bash', 'Exit code 1\nls: 01-design: No such file or directory', 'ls: 01-design: No such file or directory'],
+    ['Bash', 'Exit code 1\n{"checks":[]}', '검사 결과에 실패가 있습니다'],
+    ['mcp__check', 'Exit code 1\nmcp__check: {"checks":[]}', '검사 결과에 실패가 있습니다']
+  ])('shortens a failed %s call to the useful error', (name, content, warning) => {
+    const read = createLineReader('claude')
+    read(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'check', name, input: {} }] } }))
+    expect(read(JSON.stringify({
+      type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'check', is_error: true, content }] }
+    }))).toContainEqual(expect.objectContaining({ warning }))
   })
 
   it.each(['claude', 'codex'] as const)('reports a failed Aseprite preflight from %s', (agent) => {
@@ -199,10 +211,10 @@ describe('refused commands', () => {
     }
     const items = list()
     expect(items.filter((entry) => entry.group === 'review')).toHaveLength(42)
-    expect(items.filter((entry) => entry.task.includes('허용되지 않아 건너뛴 명령'))).toHaveLength(13)
+    expect(items.filter((entry) => entry.task.includes('허용되지 않아 건너뛴 명령'))).toHaveLength(0)
   })
 
-  it('stay a note when the job moved on after the run, and block it when nothing moved', () => {
+  it('omits refusals after the job moved on and blocks when nothing moved', () => {
     maker('moved', '04-touch', 'needs_review', NOW)
     maker('blocked', '04-touch', 'needs_review', OLD)
     for (const char of ['moved', 'blocked']) {
@@ -210,7 +222,7 @@ describe('refused commands', () => {
       runs.set(agentTargetKey(target), run(target, ['Bash: tools/agent/run tail -n 25 log.txt'], OLD))
     }
     const items = list()
-    expect(items.find((i) => i.title === 'moved')).toMatchObject({ group: 'review', task: expect.stringContaining('허용되지 않아 건너뛴 명령 1개') })
+    expect(items.find((i) => i.title === 'moved')).toMatchObject({ group: 'review', task: expect.not.stringContaining('건너뛴 명령') })
     expect(items.find((i) => i.title === 'blocked')).toMatchObject({ group: 'stopped', task: expect.stringMatching(/^에이전트가 허락되지 않은 명령을 쓰려다 못 한 작업 1개 · /) })
   })
 })

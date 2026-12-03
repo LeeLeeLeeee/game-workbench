@@ -874,10 +874,17 @@ function workingStage(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, job
       : previousDecision?.kind === 'confirm' && previousDecision.step === job.steps.at(-1)?.id
     const touch = requested.id === '02-pixel' && afterCompletion ? job.steps.find((s) => s.id === '04-touch') : undefined
     const source = touch ?? requested
-    const attempt = source.attempt - (pending ? 0 : 1)
-    const currentPicture = touch ? '04-touch/base.png' : source.outputs.find((output) => /\.png$/i.test(output.file))?.file ?? source.candidates[0]
-    const file = pending ? currentPicture : archivedPicture(store, char, job, source.id, attempt)
-    return { step: stage.step.id, redo: { label, reason: decision.reason }, picture: file ? { file, caption: `지난 시도 · ${label} ${attempt}번째 · ${touch ? '고치기 전 손질본' : '고치기 전 그림'}` } : null }
+    const keptTouch = Boolean(touch || (source.id === '04-touch' && (decision.markup || decision.resumeTouch)))
+    const sameAttempt = pending || decision.resumeTouch
+    const attempt = source.attempt - (sameAttempt ? 0 : 1)
+    const currentPicture = keptTouch ? store.listFiles(char, '04-touch').find((f) => f === '04-touch/base.png')
+      : source.outputs.find((output) => /\.png$/i.test(output.file))?.file ?? source.candidates[0]
+    const file = sameAttempt ? currentPicture : archivedPicture(store, char, job, source.id, attempt)
+    return { step: stage.step.id, redo: { label, reason: decision.reason }, picture: file ? { file, caption: `지난 시도 · ${label} ${attempt}번째 · ${keptTouch ? '고치기 전 손질본' : '고치기 전 그림'}` } : null }
+  }
+  const beforeTouch = '03-clean/clean.png'
+  if (stage.step.id === '04-touch' && stage.step.state === 'running' && stage.step.attempt === 1 && store.listFiles(char, '03-clean').includes(beforeTouch)) {
+    return { step: stage.step.id, redo: null, picture: { file: beforeTouch, caption: '진행 중 · 손질 전' } }
   }
   const previous = stages[index - 1]
   const prior = previous?.step

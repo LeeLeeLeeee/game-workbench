@@ -1,7 +1,7 @@
 // 만들기 as an agent target: how a run of it starts and what 할 일 and 에셋 목록 say about each made asset.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { deniedText, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentStepProgress, type AgentTarget } from '../../shared/agents'
+import { makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentStepProgress, type AgentTarget } from '../../shared/agents'
 import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
 import { currentStage, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
@@ -107,7 +107,8 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   const completedLater = completedAt !== null && run?.endedAt != null && Date.parse(completedAt) > Date.parse(run.endedAt)
   const progressed = run === null || completedLater || runProgressed(run, completedAt)
   const active = run?.state === 'running'
-  const at = (made: TodoItem, warning = run?.warning ?? (active ? run.blockedReason : undefined)): MakeEntry => {
+  const at = (made: TodoItem): MakeEntry => {
+    const warning = !active && !progressed && made.group !== 'running' ? run?.warning : undefined
     if (warning && !made.blockedReason && !made.task.includes(warning)) made = { ...made, task: `${made.task} · 주의: ${warning}` }
     if (materialNotice) made = { ...made, task: `${materialNotice} · ${made.task}` }
     return entry(made, kind, stage.id === 'complete' ? null : stage.label)
@@ -120,12 +121,8 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
       !view.job.steps.some((s) => s.waiting || s.state === 'running' || s.placementRecovery)) {
     return blocked(registration.reason, '제작 화면에서 배치 복구를 시작하세요')
   }
-  const working = (warning?: string): MakeEntry => {
-    const current = activity(run, '에이전트가 작업 중입니다')
-    const denials = run?.denied.length ?? 0
-    const note = denials ? ` · ${deniedText(denials, true)}` : ''
-    return at(item(target, 'running', title, `${stage.label} · ${current}${note}`, run, updatedAt), warning)
-  }
+  const working = (): MakeEntry => at(item(target, 'running', title,
+    `${active ? run.stage ?? stage.label : stage.label} · ${activity(run, '에이전트가 작업 중입니다')}`, run, updatedAt))
   if (stage.state === 'done') {
     // Opening an older room creates a placement draft without a finalized export.
     if (registeredRoom && view.job.steps.length === 1 && !view.job.steps[0].outputs.length) return needsMaterials
@@ -160,13 +157,13 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   if (stage.state === 'failed') {
     const action = failureRoute(stage.step, view.job.kind)?.task ?? '이유를 보고 다시 요청하세요'
     const reason = stage.reason ?? '이유가 기록되지 않았습니다'
-    if (stage.step?.cause === 'tool') return active ? working(reason) : blocked(reason, action)
+    if (stage.step?.cause === 'tool') return active ? working() : blocked(reason, action)
     return at(stopped(target, title, `${stage.label} 실패: ${reason}`, action, run, updatedAt, true))
   }
   if (stage.state === 'review') {
     const saveCheck = stage.step?.checks.find((check) => check.id === 'aseprite' && !check.ok)
     if (saveCheck && stage.step?.id === '05-tileset') {
-      return active ? working(saveCheck.detail) : blocked(saveCheck.detail, '편집 도구를 확인하고 마무리를 다시 요청하세요')
+      return active ? working() : blocked(saveCheck.detail, '편집 도구를 확인하고 마무리를 다시 요청하세요')
     }
   }
   if (blocker) {
@@ -230,7 +227,10 @@ export const makeTarget: AgentTargetAdapter<'make'> = {
     const view = viewOf(target)
     if (view === null) return undefined
     const stage = currentStage(makerStages(view.job, new Date().toISOString(), 'alive'))
-    return { step: stage.step?.id ?? stage.id, at: latestStepCompletion(view.job.steps), result: latestStepResult(view.job.steps) }
+    return {
+      step: stage.step?.id ?? stage.id, at: latestStepCompletion(view.job.steps), result: latestStepResult(view.job.steps),
+      stage: stage.label, assetKind: kindOf(view.spec)
+    }
   },
   // The app handles a map's terrain confirmation itself, so its queued continuation has no unhandled decision.
   wantsAgent: (target) => {

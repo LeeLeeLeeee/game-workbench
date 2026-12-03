@@ -150,6 +150,7 @@ test('request → real Aseprite import/export → playback review → additive r
   await expect(list.getByRole('button', { name: /^attack/ })).toHaveAttribute('aria-current', 'true')
   await expect(head.locator('h1')).toHaveText(/ · attack$/)
   await expect(head.locator('.screen-head-status')).toContainText('실행 전')
+  await expect(page.getByText('요청을 저장했습니다. 실행을 누르면 에이전트가 시작합니다.', { exact: true })).toBeVisible()
   await expect(head.getByRole('button', { name: '실행', exact: true })).toBeVisible()
   const panel = page.getByRole('complementary', { name: '옆 패널' })
   await panel.getByText('직접 실행하기', { exact: true }).click()

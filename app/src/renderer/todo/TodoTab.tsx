@@ -75,20 +75,20 @@ const GROUP_WORDS: Record<TodoItem['group'], string> = { review: '내 차례', r
 export const itemStatus = (item: TodoItem): ScreenStatus => ({ word: item.blockedReason ? item.short ?? '막힘' : GROUP_WORDS[item.group], rest: item.task })
 export function rowStatus(item: TodoItem): string {
   if (item.blockedReason) return '막힘'
-  if (item.queued !== undefined) return '대기'
+  if (item.queued !== undefined) return `대기 ${item.queued + 1}번째`
   return item.group === 'running' ? '작업 중' : GROUP_WORDS[item.group]
 }
 
 export function rowTask(item: TodoItem): string {
   const task = item.blockedReason ? `${item.short ?? '막힘'} · ${item.blockedReason}` : item.short ?? item.task
-  const status = rowStatus(item)
+  const status = item.queued !== undefined ? '대기' : rowStatus(item)
   if (task === status) return ''
   const rest = task.slice(status.length)
   return task.startsWith(status) && /^[\s·:]/.test(rest) ? rest.replace(/^[\s·:]+/, '') : task
 }
 
 function StatusChip({ status }: { status: string }) {
-  return <span className="todo-chip" data-status={status}>{status}</span>
+  return <span className="todo-chip" data-status={status.startsWith('대기 ') ? '대기' : status}>{status}</span>
 }
 
 /** Items shown as one row: one asset's animation requests in the same group ("slime_lava · 새 동작 15개"). */
@@ -115,11 +115,12 @@ const bundleOf = (items: readonly TodoItem[], item: TodoItem | null): string | n
   item === null ? null : bundles(items.filter((i) => i.group === item.group)).find((b) => b.items.includes(item))?.id ?? null
 
 function RowMeta({ item }: { item: TodoItem }) {
-  const running = item.run?.state === 'running'
-  const minutes = useMinutesSince(running ? item.run!.startedAt : null, running)
+  const run = item.run?.state === 'running' ? item.run : null
+  const minutes = useMinutesSince(run?.startedAt ?? null, run !== null)
   const task = rowTask(item)
   const duration = minutes < 1 ? '1분 미만' : `${minutes}분째`
-  return <span className="todo-row-task">{running && <Spinner />}{task}{running && (task ? ` · ${duration}` : duration)}</span>
+  return <span className="todo-row-task">{run && <Spinner />}{task}{run && (task ? ` · ${duration}` : duration)}
+    {run?.typicalMinutes ? ` · 보통 ${run.typicalMinutes}분` : ''}</span>
 }
 
 function Row({ item, label, current, onSelect, onDelete, child = false }: {

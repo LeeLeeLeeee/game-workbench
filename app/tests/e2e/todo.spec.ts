@@ -2,7 +2,7 @@
 // The game is minimal so the list holds only the items made here.
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -113,10 +113,17 @@ test.beforeAll(async () => {
   mkdirSync(join(game, '.workbench'), { recursive: true })
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Todo Test"\n')
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 10 }))
+  const other = join(root, 'other-game')
+  mkdirSync(other)
+  cpSync(join(game, 'project.godot'), join(other, 'project.godot'))
+  cpSync(join(game, '.workbench'), join(other, '.workbench'), { recursive: true })
   const userData = join(root, 'userData')
   mkdirSync(userData)
   const config: AppConfig = {
-    games: [{ id: 'todo-game', path: game, name: 'Todo Test', godotPath: null }],
+    games: [
+      { id: 'todo-game', path: game, name: 'Todo Test', godotPath: null },
+      { id: 'other-game', path: other, name: 'Other Game', godotPath: null }
+    ],
     godotPath: null,
     last: { gameId: 'todo-game', tab: 'todo', item: null },
     agents: { defaultAgent: 'claude', claudePath: FAKE, codexPath: FAKE, autoContinue: false, notify: false }
@@ -670,7 +677,7 @@ test('uses a single neutral chip for a bundle with both working and queued reque
   }, FAKE)
   const targets: AgentTarget[] = []
   try {
-    for (let i = 0; i <= AUTO_RUN_LIMIT; i++) {
+    for (let i = 0; i < AUTO_RUN_LIMIT + 2; i++) {
       const result = await page.evaluate(async (motion) => {
         const { wb } = globalThis as unknown as { wb: WorkbenchApi }
         return wb.animationCreate('todo-game', 'hero', { motion, sourceMotion: 'base', sourceFrame: 0, frameCount: 2, durationMs: 100, loop: true, route: 'sheet', direction: '기준 방향', brief: '제자리 동작' })
@@ -678,11 +685,18 @@ test('uses a single neutral chip for a bundle with both working and queued reque
       if (!result.ok) throw new Error(result.message)
       targets.push({ kind: 'animation', gameId: 'todo-game', asset: 'hero', id: result.id })
     }
+    const notices = await page.evaluate(async () => {
+      const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+      const jobs = (await wb.animationList('todo-game', 'hero')).filter(({ spec }) => spec.motion.startsWith('mix_'))
+      return Object.fromEntries(jobs.map(({ spec, message }) => [spec.motion, message]))
+    })
+    expect(notices.mix_0).toBe('요청을 저장했습니다.')
+    expect(notices[`mix_${AUTO_RUN_LIMIT}`]).toBe('요청을 저장했습니다. 앞 작업이 끝나면 시작합니다.')
     const bundle = group('에이전트가 작업 중').getByRole('button', { name: new RegExp(`용사 · 새 동작 ${targets.length}개`) })
     await expect(bundle.locator('.todo-chip')).toHaveText('여러 상태')
     await bundle.click()
     await expect(group('에이전트가 작업 중').locator('.todo-row.child .todo-chip')).toHaveText([
-      ...Array.from({ length: AUTO_RUN_LIMIT }, () => '작업 중'), '대기'
+      ...Array.from({ length: AUTO_RUN_LIMIT }, () => '작업 중'), '대기 1번째', '대기 2번째'
     ])
   } finally {
     for (const target of targets.reverse()) {
@@ -692,4 +706,32 @@ test('uses a single neutral chip for a bundle with both working and queued reque
       }, target)
     }
   }
+})
+
+test('counts running agents in other games without counting their queued requests', async () => {
+  const other = join(root, 'other-game', 'assets', 'characters')
+  mkdirSync(other, { recursive: true })
+  cpSync(join(game, 'assets', 'characters', 'hero'), join(other, 'hero'), { recursive: true })
+  script([{ wait: join(root, 'keep-other-game-working') }])
+  const ids: string[] = []
+  try {
+    for (let i = 0; i <= AUTO_RUN_LIMIT; i++) {
+      const result = await page.evaluate(async (motion) => {
+        const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+        return wb.animationCreate('other-game', 'hero', { motion, sourceMotion: 'base', sourceFrame: 0, frameCount: 2, durationMs: 100, loop: true, route: 'sheet', direction: '기준 방향', brief: '제자리 동작' })
+      }, `other_${i}`)
+      if (!result.ok) throw new Error(result.message)
+      ids.push(result.id)
+      expect(result.autoRun?.state).toBe(i === AUTO_RUN_LIMIT ? 'queued' : 'started')
+    }
+    await expect(page.locator('.topbar-actions').getByRole('status')).toHaveText(`다른 게임에서 에이전트 ${AUTO_RUN_LIMIT}건 작업 중`)
+  } finally {
+    for (const id of ids.reverse()) {
+      await page.evaluate(async (id) => {
+        const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+        await wb.agentRunStop({ kind: 'animation', gameId: 'other-game', asset: 'hero', id })
+      }, id)
+    }
+  }
+  await expect(page.locator('.topbar-actions').getByRole('status')).toHaveCount(0)
 })

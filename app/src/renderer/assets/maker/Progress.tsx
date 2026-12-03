@@ -44,6 +44,7 @@ import { usePartEdit } from './progress/usePartEdit'
 import { ResultViews, StagePills } from './progress/StagePills'
 import { RegistrationBackups } from './progress/RegistrationBackups'
 import { StageNotes, stageHelp } from './progress/StageNotes'
+import { useAgentSettings, useAgentSettingsHub } from '../../wb/AgentSettingsContext'
 import { useSessionSlot } from '../../wb/SessionMemoryContext'
 
 interface PlacementDraft {
@@ -151,6 +152,31 @@ export function RegistrationFileChoiceForm({ review, disabled, onApprove }: {
     <Button variant="primary" disabled={disabled || review.files.some(({ path }) => !files[path])}
       onClick={() => onApprove(JSON.stringify({ token: review.token, files }))}>선택대로 게임에 다시 넣기</Button>
   </fieldset>
+}
+
+function WorkingStageNote({ task }: { task: string }) {
+  const view = useAgentSettings()
+  const settingsHub = useAgentSettingsHub()
+  const [saving, setSaving] = useState(false)
+  const [problem, setProblem] = useState('')
+  const enable = async (): Promise<void> => {
+    if (!view) return
+    setSaving(true)
+    setProblem('')
+    try {
+      settingsHub.saved(await window.wb.saveAgentSettings({ ...view.settings, notify: true }))
+    } catch (error) {
+      setProblem(errorText(error))
+    } finally {
+      setSaving(false)
+    }
+  }
+  return <div className="mk-working-note">
+    <span role="status">{task} 다른 에셋을 작업해도 됩니다. {view?.settings.notify
+      ? '끝나면 할 일에 올라오고 알림이 뜹니다.' : '끝나면 할 일에 올라옵니다.'}</span>
+    {view?.settings.notify === false && <Button disabled={saving} onClick={() => void enable()}>알림 켜기</Button>}
+    {problem && <span role="alert">{problem}</span>}
+  </div>
 }
 
 export function Progress({ gameId, view, onChanged, onRequests, registered: alreadyRegistered, onRegistered, onRegistrationReceipt, layout, onDecided, onRequested, onOpenAsset, onNewAssetName, onOpenMaterial, onPlacementPaint, frame, run: runOptions = {} }: ProgressProps) {
@@ -918,6 +944,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     </>}
     stage={<section aria-labelledby="mk-result-title" className="mk-result review-result" data-kind={job.kind} data-review={['joints', 'parts', 'finish', 'poses', 'directions', 'complete'].includes(stage.id)}>
       <h2 id="mk-result-title" className="sr-only">{stage.label}</h2>
+      {stage.id === active.id && stage.state === 'running' && <WorkingStageNote task={step.id === '04-touch'
+        ? '에이전트가 픽셀 그림을 손질하는 중입니다.' : `에이전트가 ‘${stage.label}’ 단계에서 작업 중입니다.`} />}
       <div className="mk-picture" data-working={working && !earlierConversion ? true : undefined}>
         {working && !earlierConversion ? (working.picture && image(working.picture.file, working.picture.caption, 640)) : <>
         {wallOutline && stage.id === active.id && <details className="mk-wall-outline" open>
@@ -962,7 +990,6 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {partsView?.readPart}
       {partsView?.same}
       {!working && !touchReview && summary && <span className="secondary read-shrink" title={summary}>{summary}</span>}
-      {page && run?.state === 'running' && <span className="secondary read-shrink">끝나면 할 일에 올라옵니다 · 이 화면을 닫아도 계속 진행됩니다</span>}
       <span className="read-gap" />
       {narrow && backdropViews && <ResultViews candidates={null} touch={null} backdrop={backdropViews} />}
     </>}

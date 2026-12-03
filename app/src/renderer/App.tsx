@@ -187,6 +187,8 @@ export function App() {
 
   const running = todo?.items.filter((item) => item.group === 'running' && item.queued === undefined).length ?? 0
   const waiting = todo?.items.filter((item) => item.queued !== undefined).length ?? 0
+  const otherRunning = games.reduce((count, project) => count + (project.id === game?.id ? 0 : project.runningAgentCount), 0)
+  const onlyOtherRunning = running === 0 && otherRunning > 0
   const reviewCount = todo?.items.filter((item) => item.group === 'review').length ?? 0
   const openGuide = useCallback((topic: GuideTopic) => setGuideOpen({ topic }), [])
   const help = useHelpState(MENU_HELP[game ? tab : 'start'], openGuide)
@@ -210,7 +212,12 @@ export function App() {
               게임을 추가하면 켜집니다
             </span>
           )}
-          {game && running + waiting > 0 && <span className="topbar-hint" role="status">{running > 0 && <Spinner />}에이전트 {running}건 작업 중{waiting > 0 ? ` · 대기 ${waiting}건` : ''}</span>}
+          {game && running + waiting + otherRunning > 0 && <span className="topbar-hint" role="status">
+            {running + otherRunning > 0 && <Spinner />}
+            {onlyOtherRunning ? `다른 게임에서 에이전트 ${otherRunning}건 작업 중` : `에이전트 ${running}건 작업 중`}
+            {waiting > 0 ? ` · 대기 ${waiting}건` : ''}
+            {otherRunning > 0 && !onlyOtherRunning ? ` · 다른 게임 ${otherRunning}건` : ''}
+          </span>}
           {game && <div className="project-switcher">
             <label htmlFor="project-select" className="caption">게임</label>
             <Dropdown id="project-select" aria-label="게임" variant="game" value={game.id} onChange={(id) => leaveNewAsset(() => go(id, tab))}
