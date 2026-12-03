@@ -242,8 +242,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [patchTarget, setPatchTarget] = useState<(TouchMarks & { key: string }) | null>(null)
   const [selectedConversion, setSelectedConversion] = useState<string | null>(null)
   const [warningTarget, setWarningTarget] = useState<{ key: string; id: string; regions: Rect[] } | null>(null)
-  const defaultCandidateView = job.kind === 'wall' || job.kind === 'material' || job.kind === 'map' ? 'original' : 'silhouette'
-  const candidateViewMemory = useSessionSlot<{ view: 'silhouette' | 'original' | null }>('maker-candidate-view', () => ({ view: null }))
+  const surfaceCandidates = job.kind === 'wall' || job.kind === 'material' || job.kind === 'map'
+  const defaultCandidateView = surfaceCandidates ? 'original' : 'silhouette'
+  const candidateViewMemory = useSessionSlot<{ view: 'silhouette' | 'original' | null }>(
+    surfaceCandidates ? 'maker-candidate-view-surfaces' : 'maker-candidate-view-objects', () => ({ view: null })
+  )
   const [candidateView, setCandidateView] = useState(candidateViewMemory.view ?? defaultCandidateView)
   const [reason, setReason] = useState('')
   const [checksByAttempt, setChecksByAttempt] = useState<Record<string, HumanCheckChoices>>({})

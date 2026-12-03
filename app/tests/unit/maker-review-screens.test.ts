@@ -266,6 +266,42 @@ describe('a failed conversion on 픽셀 그림', () => {
   })
 })
 
+describe('candidate views', () => {
+  it('keeps separate candidate views for characters and maps', () => {
+    const character = viewOf(load('status.01-pick.json', parseStatus), 0)
+    const spec = newSpec('forest_map', { kind: 'map', map: { size: [8, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: '숲' } }, NOW, [])
+    if (!spec.ok) throw new Error('invalid map fixture')
+    const map: MakerView = {
+      ...character, char: 'forest_map', dir: 'art/make/forest_map', spec: spec.value,
+      job: { ...character.job, kind: 'map', steps: [character.job.steps[0]] }
+    }
+    const button = (name: string) => elements(tree).find((e) => e.type === 'button' && textOf(e) === name)
+    const choose = (name: string) => {
+      const click = button(name)?.props.onClick
+      if (typeof click !== 'function') throw new Error(`missing candidate view: ${name}`)
+      click()
+    }
+
+    view = character
+    render('decision')
+    expect(button('실루엣')?.props.pressed).toBe(true)
+    choose('실루엣')
+    view = map
+    render('decision')
+    expect(button('원래 그림')?.props.pressed).toBe(true)
+    choose('실루엣')
+    view = character
+    render('decision')
+    choose('원래 그림')
+    view = map
+    render('decision')
+    expect(button('실루엣')?.props.pressed).toBe(true)
+    view = character
+    render('decision')
+    expect(button('원래 그림')?.props.pressed).toBe(true)
+  })
+})
+
 describe('a failed 디자인 (G-069)', () => {
   /** status.01-pick with 01 failed: both tries failed their dry run, so the agent listed no candidate. */
   function failedDesign(): StatusFile {
