@@ -38,6 +38,10 @@ def pose_checks(img, spec, pose, grip, tip, length):
         outline = outline_measure(img, darkest(spec["criteria"]["palette"]["colors"]))
         checks.append({"id": "outlineClumps", "ok": outline["outlineClumps"] == 0,
                        "detail": f"2×2 외곽선 {outline['outlineClumps']}곳"})
+        for check in checks:
+            if check["id"] in ("outlineGaps", "outlineClumps") and not check["ok"]:
+                count = outline[check["id"]]
+                check.update(ok=True, severity="warning", detail=f"남은 흠 {count}칸", count=count)
     return [{**check, "id": f"{pose}.{check['id']}", "detail": f"{pose} · {check['detail']}"} for check in checks]
 
 

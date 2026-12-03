@@ -201,6 +201,11 @@ export function failureRoute(step: JobStep | null, kind?: ReadyAssetKind): Failu
 
 export const failureRedoStep = (step: JobStep | null, kind?: ReadyAssetKind): StepId | null => failureRoute(step, kind)?.step ?? null
 
+export function remainingFlawCount(step: Pick<JobStep, 'id' | 'checks'> | null | undefined): number {
+  if (step?.id !== '06-poses' && step?.id !== '07-directions') return 0
+  return step.checks.reduce((sum, check) => sum + (check.severity === 'warning' ? check.count ?? 0 : 0), 0)
+}
+
 /**
  * One next action, independent of which past stage the user is looking at. Both automatic execution settings
  * point to 실행 when the user needs to start the agent. A queued run waits for its turn. After a start failure the
@@ -231,5 +236,7 @@ export function stageTask(stage: MakerStage, agent: AgentLiveness = null, auto =
   const definition = stage.step && stepById(stage.step.id, stage.kind)
   if (definition?.reviewTask && stage.step?.checks.some((check) => (!definition.reviewTaskChecks || definition.reviewTaskChecks.includes(check.id)) && (!check.ok || check.severity === 'warning'))) return definition.reviewTask
   if (stage.step?.id === '05-wall') return stageUserAction('finish', 'wall')
-  return `${stage.label}${stage.objectParticle} 확인하고 확정하거나 다시 요청하세요`
+  const flaws = remainingFlawCount(stage.step)
+  const task = `${stage.label}${stage.objectParticle} 확인하고 확정하거나 다시 요청하세요`
+  return flaws > 0 ? `${task} · 남은 흠 ${flaws}칸` : task
 }

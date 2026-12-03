@@ -164,7 +164,7 @@ for i, (x, y) in enumerate(slots(settings)[1]):
     expect(await paint.boundingBox()).toEqual(await rawSheet.boundingBox())
     await page.getByText('디자인과 변환 결과 비교', { exact: true }).click()
     await capture('a08-touch-review')
-    await page.getByRole('button', { name: '픽셀 그림 확정', exact: true }).click()
+    await page.getByRole('button', { name: '확정', exact: true }).click()
     await run('status.py', 'prepare', dir)
     await run('wall.py', dir)
     await stages.getByRole('button', { name: /^\d+ 마무리(?: ·|$)/ }).click()

@@ -7,7 +7,7 @@ import { AUTO_RUN_LIMIT, autoRunNotice, makerAgentLiveness, runProgressed, runSi
 import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages, type RegistrationFileChoices, type RegistrationSearchAction, type RegistrationSearchResult } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
-import { currentStage, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
+import { currentStage, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, remainingFlawCount, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
 import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage } from '../../../shared/maker/map'
 import { PROP_LIGHT_FIX_LABEL, stepById, type StepId } from '../../../shared/maker/steps'
@@ -360,6 +360,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     ? view as MakerViewOf<'map'> : null
   const gateStep = terrainView ? (step.canConfirm ? step : null) : active.step?.canConfirm ? active.step : null
   const runInHead = showRun && needsRun && !finishing && !waiting && run?.state !== 'running' && (!terrainView || !gateStep)
+  const remainingFlaws = remainingFlawCount(gateStep)
   const requiredReason = confirmationReason(gateStep, job.kind)
   const design = job.steps.find((s) => s.id === '01-design')
   // A failed 02 lets the candidates be picked again (job.ts failedAfter): on 디자인, and on the failed 픽셀 그림 beside its
@@ -574,8 +575,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     if (focusTarget.field === 'reason') reasonInput.current?.focus({ preventScroll: true })
   }, [focusTarget])
 
-  const showRegistrationReceipt = (backups: MakerRegistrationBackup[] = [], message?: string): boolean => {
-    if (!backups.length && !message) return false
+  const showRegistrationReceipt = (backups: MakerRegistrationBackup[] = [], message?: string, migrated = false): boolean => {
+    if (!backups.length && !message && (!onRegistrationReceipt || migrated)) return false
     if (backups.length) setReceipt({ assetKey, backups })
     if (message) setMotionNotice({ assetKey, message })
     onRegistrationReceipt?.(backups, message)
@@ -648,7 +649,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       }
     }
     setMigratedAsset(undefined)
-    if (!showRegistrationReceipt(result.backups, result.notice)) await onRegistered(view.char, migration ? 'migration' : undefined)
+    if (!showRegistrationReceipt(result.backups, result.notice, migration)) await onRegistered(view.char, migration ? 'migration' : undefined)
     return { ok: true }
   }) }
   const copyCharacter = async (): Promise<void> => {
@@ -814,7 +815,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const next = ['running', 'before_run', 'agent_turn', 'stale'].includes(active.state) && !finishing
     ? `다음에 내가 할 일: ${stageUserAction(upcoming.id, job.kind, stages[stages.indexOf(upcoming) + 1]?.id === 'complete' && !view.characterRegistration?.motions.length)}` : null
   const currentTask = active.state === 'running' && !view.stale && working?.redo ? `${working.redo.label} 다시 요청함` : task
-  const confirmLabel = lastGate ? (basis ? (job.kind === 'material' ? '확정(등록하지 못함)' : '확정(게임에는 넣지 못함)') : job.kind === 'material' ? '확정하고 등록' : '확정하고 게임에 넣기') : `${terrainView ? step.label : active.label} 확정`
+  const confirmLabel = lastGate
+    ? (basis ? (job.kind === 'material' ? '확정(등록하지 못함)' : '확정(게임에는 넣지 못함)') : job.kind === 'material' ? '확정하고 등록' : '확정하고 게임에 넣기')
+    : autoContinue ? '확정하고 이어서 실행' : '확정'
   const backdropViews = OUTPUT_BACKDROPS[job.kind] ? { value: backdrop, set: setBackdrop } : null
   const summary = checkSummary((earlierConversion && conversion ? conversion : step).checks, job.kind)
   const pixelWarnings = warnings.length > 0 ? <PixelWarnings flags={warnings} kind={job.kind} loading={comparisonLoading} selected={selectedWarning?.id}
@@ -897,8 +900,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             {lastGate && gateStep.id === '06-parts' && partsNotice && <p id={`${reasonId}-parts`} className="caption">{partsNotice}</p>}
             <Button variant="primary" keycapAfter={lastGate ? undefined : 'Enter'} disabled={!canConfirmNow}
               aria-describedby={[materialBlockers.length > 0 && `${reasonId}-materials`, hasUnsentEdits && `${reasonId}-unsent`,
-                requiredReason && `${reasonId}-confirm`, lastGate && gateStep.id === '06-parts' && partsNotice && `${reasonId}-parts`, lastGate && publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
+                requiredReason && `${reasonId}-confirm`, remainingFlaws > 0 && `${reasonId}-flaws`, lastGate && gateStep.id === '06-parts' && partsNotice && `${reasonId}-parts`, lastGate && publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
               onClick={confirm}>{confirmLabel}</Button>
+            {remainingFlaws > 0 && <p id={`${reasonId}-flaws`} className="caption">
+              남은 흠 {remainingFlaws}칸 · 그림이 괜찮으면 그대로 확정하세요. 고치려면 고칠 점을 적어 다시 요청합니다.
+            </p>}
             {materialHint}{lastGate && publishHint}
           </div>
         )}
@@ -1104,7 +1110,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {touchReview && view.touchAsepriteUnexported && <p role="status">Aseprite에서 저장한 내용이 그림에 반영되지 않았습니다.</p>}
       {canViewConversion && <Button pressed={earlierConversion} onClick={() => setSelectedConversion(earlierConversion ? null : conversionKey)}>변환 결과 보기</Button>}
       {!touchReview && pixelWarnings}
-      {canMarkTouch && (!canRedo || redoStep.id !== '04-touch') && <Button onClick={() => openTouchMarkup(touchFile, false)}>고칠 곳 표시</Button>}
+      {canMarkTouch && (!canRedo || redoStep.id !== '04-touch') && <Button onClick={() => openTouchMarkup(touchFile, false)}>고칠 곳 표시 · 손질 유지</Button>}
       {canCompareTouch && <Button onClick={() => openTouchMarkup(touchFile, true)}>보낸 표시와 비교</Button>}
       <StageNotes gameId={gameId} view={view} stage={stage} step={step} image={image} partsShown={partsListed} notes={stageNotes} touchControls={touchDetails} humanCheck={humanCheck && <HumanCheck review={humanCheck} choices={checkChoices}
         onChoose={(id, choice) => setChecksByAttempt(previous => ({
@@ -1130,7 +1136,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </details>
       {frame?.sideEnd}
     </div>}
-    foot={canRedo ? <RedoRequest id={reasonId} kind={job.kind} steps={{ redo: redoStep, shown: step }} withFix={!complete && fixInRequest && !retryTouch} hasFix={fix !== null} fixLabel={lightFix ? PROP_LIGHT_FIX_LABEL : undefined}
+    foot={canRedo ? <RedoRequest id={reasonId} kind={job.kind} weapon={view.spec.kind === 'item' && view.spec.item.held} steps={{ redo: redoStep, shown: step }} withFix={!complete && fixInRequest && !retryTouch} hasFix={fix !== null} fixLabel={lightFix ? PROP_LIGHT_FIX_LABEL : undefined}
       from={complete ? { stages: redoStages, registered, select: (s) => setRedoTarget(job.steps.find((entry) => s.steps.includes(entry.id))?.id ?? null) } : undefined}
       onMarkTouch={canMarkTouch && redoStep.id === '04-touch' ? () => openTouchMarkup(touchFile, false) : undefined}
       beforeReason={editRoomDoodle && view.spec.kind === 'map'
@@ -1143,7 +1149,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       dropsTouch={dropsTouch} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen} actions={{
         onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, withHumanCheckReason(reason, oddChecks)),
           editingPlacement ? () => setPlacementDraft(null) : undefined, true) },
-        onRedo: () => redo() }} /> : undefined}
+        onRedo: () => redo(retryTouch ? '02-pixel' : redoStep.id) }} /> : undefined}
   />
 }
 

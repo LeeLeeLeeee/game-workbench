@@ -213,7 +213,8 @@ describe('notes', () => {
       return TouchNotes({ review: REVIEW, image, onMarks, details: '자동 검사 2개' }) as Element
     }
     const summary = elements(notes()).find((e) => e.props.className === 'mk-touch-summary')!
-    expect(textOf(summary)).toBe('눈 2칸, 가나다라마바사아자차카타… 1칸')
+    expect(elements(summary).filter((e) => e.type === 'span').map(textOf))
+      .toEqual(['눈 2칸,', '가나다라마바사아자차카타… 1칸'])
     ;(elements(summary).find((e) => e.type === 'button')!.props.onClick as () => void)()
     expect(onMarks).toHaveBeenCalledWith({ reason: '눈: 주황 눈을 2px로' })
     expect(textOf(notes())).toContain('꼭 남길 디테일 (0/1)')
@@ -385,7 +386,7 @@ describe('픽셀 그림 확정', () => {
     expect(elements(tree).some((e) => e.type === PixelComparisonLoading)).toBe(true)
     expect(elements(tree).some((e) => e.type === TouchCompare)).toBe(false)
     expect(elements(tree).find((e) => e.type === TouchNotes)?.props.review).toBe(REVIEW)
-    expect(buttons()).toContain('픽셀 그림 확정')
+    expect(buttons()).toContain('확정')
     view = { ...view, touchReview: { ...REVIEW, base: null }, pixelDesign: REVIEW.design }
     render()
     expect(elements(tree).some((e) => e.type === PixelComparisonLoading)).toBe(false)

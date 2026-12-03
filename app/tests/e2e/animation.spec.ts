@@ -351,6 +351,10 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await checked.check()
   await publish.click()
   await expect.poll(motions).toContain('jump')
+  await expect(head.locator('.screen-head-status')).toHaveText('jump 동작을 게임에 넣었습니다')
+  await expect(page.getByRole('img', { name: '등록한 동작 그림' })).toBeVisible()
+  await expect(head.getByRole('button', { name: '에셋에서 보기' })).toBeVisible()
+  await expect(head.getByRole('button', { name: '다음 내 차례' })).toBeVisible()
 
   // walk: after 확인함, Enter registers it.
   await open('walk')
@@ -362,6 +366,7 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await row('walk').focus()
   await page.keyboard.press('Enter')
   await expect.poll(motions).toContain('walk')
+  await expect(head.locator('.screen-head-status')).toHaveText('걷기 동작을 게임에 넣었습니다')
 
   // hit: while the agent still finishes its run after the review is up (G-071), 게임에 넣기 waits and the 상태 한 줄
   // says why; when the run ends it turns on. The app's own record of hit's run is replaced here (no run is launched in

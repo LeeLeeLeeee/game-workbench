@@ -138,16 +138,35 @@ def test_pose_export_and_local_grip_fix(tmp_path, monkeypatch):
     assert read(d / "item.json") == {"size": 16, "grip": [4, 7]}
 
 
+def test_pose_outline_warnings_allow_export_and_confirmation(tmp_path, monkeypatch):
+    d, _, _ = pose_job(tmp_path, "darkest")
+    folder = d / "06-poses"
+    if not aseprite_io.available(folder):
+        pytest.skip("Aseprite is required for the pose export round trip")
+    looked = []
+
+    def look(*args):
+        looked.append(args[-1])
+        write(folder / "review/look.json", {"observations": ""})
+
+    monkeypatch.setattr(poses, "look", look)
+    assert poses.run(d, review_by="claude") == 0
+    initial = status.read_status(d)["steps"]["06-poses"]
+    gap = next(c for c in initial["checks"] if c["id"] == "held.outlineGaps")
+    assert gap["ok"] and gap["severity"] == "warning" and gap["count"] > 0
+    assert (folder / "iron_sword-poses.aseprite").is_file()
+    assert looked == ["claude"]
+    assert status.prepare(d)["next"] is None
+
+
 def test_pose_outline_cli_reads_accepts_and_rechecks_without_a_new_attempt(tmp_path):
     d, points, _ = pose_job(tmp_path, "darkest")
     folder = d / "06-poses"
     if not aseprite_io.available(folder):
         pytest.skip("Aseprite is required for the pose export round trip")
     status_file = d / "status.json"
-    assert poses.run(d) == 1
-    failed = status.read_status(d)["steps"]["06-poses"]
-    assert any(c["id"] == "held.outlineGaps" and not c["ok"] for c in failed["checks"])
-    assert status.prepare(d)["next"] == "06-poses"
+    assert poses.run(d, prepare=True) == 0
+    initial = status.read_status(d)["steps"]["06-poses"]
 
     def cli(*args):
         result = subprocess.run([sys.executable, str(Path(poses.__file__)), str(d), *args],
@@ -174,7 +193,7 @@ def test_pose_outline_cli_reads_accepts_and_rechecks_without_a_new_attempt(tmp_p
         assert (folder / "sources" / f"{pose}-v1.png").read_bytes() == original
     assert poses.run(d) == 0
     checked = status.read_status(d)["steps"]["06-poses"]
-    assert checked["state"] == "needs_review" and checked["attempt"] == failed["attempt"]
+    assert checked["state"] == "needs_review" and checked["attempt"] == initial["attempt"]
     assert all(c["ok"] for c in checked["checks"])
     assert status.prepare(d)["next"] is None
     with pytest.raises(status.Stop, match="확인을 기다립니다"):

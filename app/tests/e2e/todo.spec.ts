@@ -323,6 +323,7 @@ test('a decision starts the agent and moves to the next item; keys 1/2, Enter an
   await expect(title()).toHaveText('beta_item')
   await expect(stateLine()).toHaveText('내 차례 · 픽셀 그림을 확인하고 확정하거나 다시 요청하세요')
   await opened()
+  await expect(head().getByRole('button', { name: '확정하고 이어서 실행', exact: true })).toBeEnabled()
 
   // R puts the cursor in 다시 요청 (the side panel's foot); typing there (R, Enter) is text, not a decision.
   await page.keyboard.press('r')
@@ -428,6 +429,8 @@ test('확정하고 게임에 넣기 registers the asset; when it cannot, the rea
   // epsilon: a record from another request, so its last confirm cannot be recorded and the asset is not put in the game.
   finished('epsilon_item', '2026-11-14T04:00:00.000Z', '0'.repeat(64))
   finished('delta_item', '2026-11-14T05:00:00.000Z')
+  await makeItem('next_item')
+  finished('next_item', '2026-11-14T05:01:00.000Z')
   await group('내가 확인할 것').getByRole('button', { name: /epsilon_item/ }).click()
   await expect(title()).toContainText('epsilon_item')
   await opened()
@@ -447,6 +450,15 @@ test('확정하고 게임에 넣기 registers the asset; when it cannot, the rea
   await head().getByRole('button', { name: '확정하고 게임에 넣기', exact: true }).click()
   await expect.poll(() => existsSync(join(game, 'assets/characters/delta_item/delta_item.png'))).toBe(true)
   await expect(list()).not.toContainText('delta_item')
+  await expect(stateLine()).toHaveText('게임에 넣었습니다', { timeout: 3000 })
+  await expect(title()).toHaveText('delta_item')
+  await expect(page.getByRole('img', { name: '등록한 에셋 그림' })).toBeVisible()
+  await expect(head().getByRole('button', { name: '에셋에서 보기' })).toBeVisible()
+  await expect(head().getByRole('button', { name: '첫 동작 요청' })).toHaveCount(0)
+  await head().getByRole('button', { name: '다음 내 차례', exact: true }).click()
+  await expect(title()).toHaveText('next_item')
+  await expect(stateLine()).toContainText('내 차례')
+  rmSync(dir('next_item'), { force: true, recursive: true })
 })
 
 test('one asset\'s animation requests fold into one row that opens to decide them one by one', async () => {
@@ -620,6 +632,25 @@ test('retries an Aseprite tool failure with the current touch files from Todo', 
   await head().getByRole('button', { name: '현재 손질 파일로 재시도', exact: true }).click()
   await expect.poll(() => decisions(char)).toMatchObject([{ step: '04-touch', kind: 'redo', resumeTouch: true }])
   expect(readFileSync(join(touch, 'base.aseprite'))).toEqual(edited)
+})
+
+test('can restart the pixel work after a tool failure in touch', async () => {
+  const char = 'touch_restart_item'
+  await makeItem(char)
+  writeFileSync(join(dir(char), 'status.json'), status(char, '04-touch', 'failed', '2026-12-01T00:00:00Z', {
+    cause: 'tool', message: 'Aseprite에서 내보내기에 실패했습니다.'
+  }))
+  await group('멈춘 것').getByRole('button', { name: /touch_restart_item/ }).click()
+  await opened()
+  const redo = page.getByRole('region', { name: '다시 요청', exact: true })
+  const restart = redo.getByRole('button', { name: '픽셀 그림 처음부터 다시 요청', exact: true })
+  await expect(restart).toBeVisible({ timeout: 3000 })
+  await expect(restart).toBeDisabled()
+  await expect(redo).toContainText('같은 손질 파일로 다시 시도하면 같은 이유로 멈출 수 있습니다')
+  await redo.getByRole('textbox').fill('팔레트부터 다시 맞춰 주세요.')
+  await restart.click()
+  await expect.poll(() => decisions(char)).toMatchObject([{ step: '02-pixel', kind: 'redo', reason: '팔레트부터 다시 맞춰 주세요.' }])
+  expect(decisions(char).at(-1)).not.toHaveProperty('resumeTouch')
 })
 
 test('opens the same deletion menu by keyboard and right click, then focuses the next visible row', async () => {
