@@ -19,6 +19,7 @@ import { LightCard } from './player/LightCard'
 import { PaletteCard } from './player/PaletteCard'
 import { PlayerReadBar, PlayerViewBar, SpriteStage, compareOptions, scaleOptions, type Compare } from './player/SpritePlayer'
 import { EquipmentPanel, useEquipment } from './equipment/EquipmentPanel'
+import { ItemCombatCard } from './equipment/ItemCombatCard'
 import { useNormalLighting } from './player/useNormalLighting'
 import { effectKindsFor, effectTargetFile, effectTargetKey } from '../../shared/assetEffects'
 import { selectShaderEffects } from '../../shared/effectShader'
@@ -123,7 +124,7 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, initialRe
     let alive = true
     window.wb.getCharacter(gameId, selected).then(
       async (view) => {
-        const items = view && supportsEquipment(view)
+        const items = view && (supportsEquipment(view) || view.kind === 'item')
           ? await window.wb.weaponItems(gameId).catch(() => null) : []
         if (!alive) return
         setWeapons(items)
@@ -633,10 +634,12 @@ function AssetSheet({ gameId, character, weapons, normalMaps: gameNormalMaps, in
   const read = staticView ? <StaticReadBar view={staticView} pixels={pixels} />
     : <PlayerReadBar motion={motion} frame={shown} playing={playing} durations={durations} narrow={narrow} fps={{ draft: fpsDraft, onChange: changeFps }}
       onPlaying={(play) => { if (play && motion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} />
+  const combatItem = character.kind === 'item' ? weapons?.find((item) => item.name === character.name) : undefined
   const checksSide = <div className="review-side as-side">
     <AutoChecks motion={motion} isCharacter={isCharacter} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
     <PaletteCard character={character} motion={motion} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
     {staticView && <StaticProps view={staticView} />}
+    {combatItem && <ItemCombatCard gameId={gameId} item={combatItem} />}
     {/* Keyed by the request: a 삭제 confirmation never moves on to another motion's request (V1 review P2-1). */}
     {record && <RequestRecord key={record.spec.id} gameId={gameId} asset={character.name} job={record} onDeleted={() => void animations.reload()} />}
   </div>

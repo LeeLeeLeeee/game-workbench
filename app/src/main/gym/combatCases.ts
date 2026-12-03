@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { ARENA_H, ARENA_W, arenaProblems, blocked, deliveryOf, simulateArena, type ArenaPoint, type ArenaRules, type ArenaScene, type ArenaShape, type ArenaTarget, type CombatEvent } from '../../shared/arena'
-import { activeHurtboxes, damageForGroup, feedbackTimeBudget, groundAt, objectHitGroups, singleCast } from '../../shared/arenaCombat'
+import { activeHurtboxes, damageForGroup, feedbackTimeBudget, groundAt, itemDamage, objectHitGroups, singleCast } from '../../shared/arenaCombat'
 import { contactPoint, forward, place, rectangle } from '../../shared/arenaGeometry'
 import { DEFAULT_COMBAT, frameAt, type CaseActual, type Expectation, type SkillCase, type SkillChecksFile, type TargetExpectation, type UnavailableCase } from '../../shared/combat'
 import { attackBoxes, type SkillFile } from '../../shared/playAssets'
@@ -161,9 +161,9 @@ export function defaultSkillCases(skill: SkillFile, targetAsset: string, duratio
     if (problems.length) { skip(id, name, problems.join(' · ')); return }
     cases.push({ id, name, view, targetAsset, scene: boundary, expect })
   }
-  const damageFor = (group: number): number => damageForGroup(skill, group)
+  const damageFor = (group: number): number => itemDamage(damageForGroup(skill, group), rules.itemDamage)
   const groups = [...new Set(boxes.map((entry) => entry.group))]
-  const maxDamage = legacyMulti ? skill.damage * d.maxHits : sum(groups.map(damageFor))
+  const maxDamage = legacyMulti ? damageFor(1) * d.maxHits : sum(groups.map(damageFor))
   const hp = Math.max(60, maxDamage + 1)
   const target = ({ x, y }: ArenaPoint): ArenaTarget => ({ x, y, id: 'A', hp, resistance: 0, defense: 'normal', blockPercent: 0, invincibleMs: 0, facing: targetFacing })
   const hurtAt = (at: number) => activeHurtboxes({ ...target(pointAt(0, 0)), clock: at, hits: 0, lastHit: -1, stunUntil: 0, stopUntil: 0, vx: 0, vy: 0 }, rules)

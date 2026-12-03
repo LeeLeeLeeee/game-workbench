@@ -38,6 +38,18 @@ var _baked := BakedEffects.new()
 var _debug_contact = null
 var _debug_time := -1
 
+func _item_damage(path: Variant) -> Dictionary:
+	if not path is String or path.is_empty(): return {}
+	var combat_data: Variant = Assets.read(path).get("combat")
+	if not combat_data is Dictionary: return {}
+	var damage: Variant = combat_data.get("damage")
+	if not damage is Dictionary: return {}
+	var add: Variant = damage.get("add")
+	var multiply: Variant = damage.get("multiply")
+	if not (add is float or add is int) or not (multiply is float or multiply is int): return {}
+	if not is_finite(add) or not is_finite(multiply) or multiply < 0: return {}
+	return {"add":add,"multiply":multiply}
+
 func configure(attacker: Node2D, skill_path: String, character_asset: String, options := {}) -> bool:
 	var data := Assets.read(skill_path)
 	var definition: Dictionary = data.get("combat", {})
@@ -67,6 +79,8 @@ func configure(attacker: Node2D, skill_path: String, character_asset: String, op
 		"readyAt":0,"stopUntil":0,"shots":[],"targets":[],"events":[],"serial":0,"casts":[],"facing":Vector2.RIGHT,"clock":0}
 	var rules := {"view":view,"hurtbox":options.get("hurtbox", DEFAULT_HURTBOX)}
 	if options.has("floorY"): rules.floorY = options.floorY
+	var item_damage := _item_damage(options.get("item"))
+	if not item_damage.is_empty(): rules.itemDamage = item_damage
 	if not Core.validate_host(self): return false
 	_core = Core.new(self, rules)
 	_attacker = attacker
@@ -161,6 +175,10 @@ func _physics_process(delta: float):
 		_step({"aimX":_pending_aim.x,"aimY":_pending_aim.y,"dx":0,"dy":0,"fire":_pending_fire})
 		_pending_fire = false
 	_sync_areas(state.get("attackShapes", []))
+
+## Scene checks compare saved expectations at the skill's base damage.
+func use_bare_hands_for_check():
+	_core.rules.erase("itemDamage")
 
 ## For the scene check runner, which owns the clock and sends recorded inputs.
 func step_check(input: Dictionary):

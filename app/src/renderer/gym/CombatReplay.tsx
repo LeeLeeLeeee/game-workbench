@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { CharacterView, MotionView, StageTarget, StageState } from '../../shared/types'
+import type { CharacterView, WeaponItem, MotionView, StageTarget, StageState } from '../../shared/types'
 import { COMBAT_FLOOR, COMBAT_WIDTH, DEFAULT_COMBAT, combatSample, frameAt, simulateCombat, type CombatBox, type CombatScene, type CombatView } from '../../shared/combat'
 import { deliveryOf, type CombatEvent } from '../../shared/arena'
 import { arenaRules, laneArena } from '../../shared/arenaCombat'
 import { effectLayers, effectLife, type PlayBundle } from '../../shared/playAssets'
+import { actorSprite, useHeldWeapon } from './heldWeapon'
 import { useSheetBitmap } from '../assets/sprite'
 import { registerStage, type PlaybackChange } from '../control/appControl'
 import { Button } from '../ui'
@@ -29,9 +30,10 @@ export function propCollider(scene: CombatScene, view: CharacterView | null): Co
   return { ...p.collision, x: scene.propX - p.anchor[0] + p.collision.x, y: COMBAT_FLOOR - p.anchor[1] + p.collision.y }
 }
 
-function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, map = null, prop = null, playhead, effectSheets = EMPTY_SHEETS, control = null, inspect, layout }: {
+function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item, map = null, prop = null, playhead, effectSheets = EMPTY_SHEETS, control = null, inspect, layout }: {
   /** 스킬·피격 실험 (V4): the frame lays the parts out (ArenaReplay's ReplayParts). */
   layout?: (parts: ReplayParts) => ReactNode
+  item?: WeaponItem | null
   gameId?: string; inspect?: boolean; view: CombatView; bundle: PlayBundle; scene: CombatScene; attacker: CharacterView | null; target: CharacterView | null
   map?: CharacterView | null; prop?: CharacterView | null; playhead: Playhead; effectSheets?: ReadonlyMap<string, string>; control?: StageTarget | null
 }) {
@@ -53,7 +55,8 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, map =
   const a = attacker?.motions.find((m) => m.name === bundle.skill.motion) ?? null
   const idle = target?.motions.find((m) => m.name === 'idle') ?? target?.motions[0] ?? null
   const obstacle = useMemo(() => propCollider(scene, prop), [scene, prop])
-  const rules = useMemo(() => arenaRules(view, scene, target), [view, scene, target])
+  const damage = item?.combat?.damage
+  const rules = useMemo(() => arenaRules(view, scene, target, damage), [view, scene, target, damage])
   const replay = useMemo(() => simulateCombat(bundle.skill, scene, a ? durationsOf(a) : [100], obstacle, 1, rules), [bundle.skill, scene, a, obstacle, rules])
   const effectCues = useMemo(() => [...bundle.skill.effects.map((ref) => {
     const cue = (triggers: { at: number; origin: { x: number; y: number } | null; event: CombatEvent | null }[]) => ({ ref, triggers })
@@ -75,6 +78,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, map =
   const reactionName = sample.targetState === 'dead' ? scene.reactions.death : sample.targetState === 'stunned' ? scene.reactions[c.reaction] : null
   const reaction = reactionName ? target?.motions.find((m) => m.name === reactionName) ?? null : null
   const tMotion = reaction ?? idle
+  const weapon = useHeldWeapon(gameId, item)
   const aBitmap = useSheetBitmap(a?.sheet.image ?? null)
   const mapMotion = map?.motions.find((m) => m.name === 'map-preview') ?? map?.motions[0]
   const mapBitmap = useSheetBitmap(mapMotion?.sheet.image ?? null)
@@ -153,9 +157,10 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, map =
       const p = prop.presentation.data
       ctx.drawImage(propBitmap, scene.propX - p.anchor[0], COMBAT_FLOOR - p.anchor[1])
     }
-    const drawActor = (bitmap: ImageBitmap | null, motion: MotionView | null, f: number, x: number, flip: boolean, flash: { strength: number; color: string }): void => {
-      if (!bitmap || !motion) return
-      sprite(ctx, { bitmap, frameWidth: motion.sheet.frameWidth, frameHeight: motion.sheet.frameHeight }, f, Math.round(x - motion.sheet.frameWidth / 2), COMBAT_FLOOR - motion.sheet.frameHeight, flip, effectsOn ? flash.strength : 0, 1, flashRgb(flash.color))
+    const armed = aBitmap && a ? actorSprite(aBitmap, a, weapon) : null
+    const drawActor = (actor: ReturnType<typeof actorSprite> | null, f: number, x: number, flip: boolean, flash: { strength: number; color: string }): void => {
+      if (!actor) return
+      sprite(ctx, actor, f, Math.round(x - actor.frameWidth / 2), COMBAT_FLOOR - actor.frameHeight, flip, effectsOn ? flash.strength : 0, 1, flashRgb(flash.color))
     }
     const tDurations = tMotion ? durationsOf(tMotion) : [100]
     const tTotal = tDurations.reduce((x, y) => x + y, 0)
@@ -163,14 +168,14 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, map =
     const tFrame = reaction ? frameAt(sample.targetTime, tDurations) : frameAt(sample.targetState === 'idle' ? targetClock % tTotal : 0, tDurations)
     const flash = replay.contacts ? feedbackFlash(replay.contacts, time, 'A', staging.flash, c.flashStrength / 100, c.flashColor) :
       { strength: sinceHit >= 0 && sinceHit < staging.flash ? c.flashStrength / 100 : 0, color: c.flashColor }
-    if (effectsOn && aBitmap && a) effectCues.forEach(({ ref, triggers }) => {
+    if (effectsOn && armed) effectCues.forEach(({ ref, triggers }) => {
       const effect = bundle.effects.find((e) => e.id === ref.effect)
       if (effect?.version !== 1 || effect.style !== 'trail') return
       for (const { at, origin } of triggers) {
         if (!origin || time < at || time - at >= effect.params.lifeMs) continue
         for (let j = effect.params.count; j > 0; j--) {
           const old = combatSample(replay, Math.max(at, time - j * effect.params.gapMs))
-          sprite(ctx, { bitmap: aBitmap, frameWidth: a.sheet.frameWidth, frameHeight: a.sheet.frameHeight }, old.frame, old.attackerX - a.sheet.frameWidth / 2, COMBAT_FLOOR - a.sheet.frameHeight, false, 0, effect.params.alpha / 100 / (j + 1))
+          sprite(ctx, armed, old.frame, old.attackerX - armed.frameWidth / 2, COMBAT_FLOOR - armed.frameHeight, false, 0, effect.params.alpha / 100 / (j + 1))
         }
       }
     })
@@ -180,10 +185,9 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, map =
       return { attacker: { x: old.attackerX, y: COMBAT_FLOOR }, target: { x: old.targetX, y: COMBAT_FLOOR }, frame: old.frame }
     }
     const trail = (at: number) => {
-      if (!a || !aBitmap) return null
+      if (!armed) return null
       const old = combatSample(replay, at)
-      const actor = { bitmap: aBitmap, frameWidth: a.sheet.frameWidth, frameHeight: a.sheet.frameHeight }
-      return { actor, frame: old.frame, x: old.attackerX - actor.frameWidth / 2, y: COMBAT_FLOOR - actor.frameHeight, flip: false }
+      return { actor: armed, frame: old.frame, x: old.attackerX - armed.frameWidth / 2, y: COMBAT_FLOOR - armed.frameHeight, flip: false }
     }
     const drawEffects = (pass: EffectDrawOptions['pass']): void => {
       if (!effectsOn) return
@@ -228,8 +232,8 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, map =
     drawShots('behind')
     const targetX = selected?.anchors.target?.x ?? sample.targetX
     const attackerX = selected?.anchors.attacker?.x ?? sample.attackerX
-    drawActor(tBitmap, tMotion, tFrame, targetX, true, flash)
-    drawActor(aBitmap, a, selected?.animFrame ?? sample.frame, attackerX, false, feedbackFlash(replay.contacts, time, null, 0, 0, c.flashColor))
+    drawActor(tBitmap && tMotion ? actorSprite(tBitmap, tMotion) : null, tFrame, targetX, true, flash)
+    drawActor(armed, selected?.animFrame ?? sample.frame, attackerX, false, feedbackFlash(replay.contacts, time, null, 0, 0, c.flashColor))
     drawCombatCross(ctx, { x: targetX, y: COMBAT_FLOOR }, 'A')
     drawCombatCross(ctx, { x: attackerX, y: COMBAT_FLOOR }, '공격자')
     drawEffects('front')
@@ -258,7 +262,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, map =
     return true
     }
     paintRef.current()
-  }, [aBitmap, mapBitmap, propBitmap, a, tMotion, sample, scene, bundle, c, time, replay, boxes, effectsOn, images, attacker, target, obstacle, prop, idle, playhead, effectCues, selected])
+  }, [aBitmap, weapon, mapBitmap, propBitmap, a, tMotion, sample, scene, bundle, c, time, replay, boxes, effectsOn, images, attacker, target, obstacle, prop, idle, playhead, effectCues, selected])
   useEffect(() => {
     if (!control) return
     const state = (): StageState => {

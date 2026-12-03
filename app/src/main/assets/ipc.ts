@@ -3,6 +3,7 @@ import { labDelete, labList, labSave } from '../gym/lab'
 import { saveReactions } from './reactions'
 import { saveHurtboxes } from './hurtboxes'
 import { saveHand } from './hand'
+import { saveItemCombat } from './itemCombat'
 import { equipment, saveEquipment, weaponItems } from './equipment'
 import { bakeEffect, effectBakeStatus } from './effectBake'
 import type { AgentOrchestrator } from '../agents/orchestrator'
@@ -102,6 +103,7 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('equipment', (gameId) => equipment(getGame(gameId).path))
   handle('saveEquipment', (gameId, character, item) => saveEquipment(getGame(gameId).path, character, item))
   handle('weaponItems', (gameId) => weaponItems(getGame(gameId).path))
+  handle('saveItemCombat', (gameId, item, combat) => saveItemCombat(getGame(gameId).path, item, combat))
   handle('getCharacter', (gameId, character) => getCharacter(getGame(gameId).path, character))
   handle('openAssetInAseprite', (gameId, name, source, motion) => openAssetInAseprite(getGame(gameId).path, name, source, motion))
   handle('setFps', (gameId, character, motion, fps) => setFps(getGame(gameId).path, character, motion, fps))

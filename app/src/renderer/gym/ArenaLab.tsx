@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { DEFAULT_ARENA, deliveryOf, legacyArenaDelivery, type ArenaScene, type ArenaTarget } from '../../shared/arena'
 import { DEFAULT_COMBAT, combatSceneProblems, type CombatScene } from '../../shared/combat'
 import { withDelivery, type PlayBundle, type SkillFile } from '../../shared/playAssets'
-import type { CharacterView, PlayAssetList } from '../../shared/types'
+import type { CharacterView, PlayAssetList, WeaponItem } from '../../shared/types'
 import { Button } from '../ui'
 import { ArenaReplay, type ReplayParts } from './ArenaReplay'
 import { NumberInput } from './NumberInput'
@@ -20,7 +20,8 @@ export interface ArenaLabParts {
   message: string
 }
 
-export function useArenaLab({ gameId, bundle, scene, assets, plays, targetName, setTarget, patchScene, patchSkill, chooseSkill, sheets, playhead }: {
+export function useArenaLab({ gameId, bundle, scene, assets, plays, targetName, setTarget, patchScene, patchSkill, chooseSkill, sheets, playhead, item }: {
+  item: WeaponItem | null
   gameId: string; bundle: PlayBundle; scene: CombatScene & { arena: ArenaScene }; assets: Record<string, CharacterView>; plays: PlayAssetList
   targetName: string; setTarget: (name: string) => void; patchScene: (value: Partial<CombatScene>) => void
   patchSkill: (value: Partial<SkillFile>) => void; chooseSkill: (id: string) => void; sheets: ReadonlyMap<string, string>; playhead: Playhead
@@ -70,7 +71,7 @@ export function useArenaLab({ gameId, bundle, scene, assets, plays, targetName, 
   return {
     tabs, problems, message, reset: () => change(structuredClone(DEFAULT_ARENA)),
     presets: <><Button onClick={() => { chooseSkill('lava-bolt'); change(structuredClone(DEFAULT_ARENA)) }}>용암탄 테스트</Button><Button onClick={() => { chooseSkill('lava-burst'); change({ ...structuredClone(DEFAULT_ARENA), aim: { x: 225, y: 115 }, inputs: [{ time: 0, dx: 0, dy: 0, fire: true, aimX: 225, aimY: 115 }] }) }}>폭발 · 방어 · 다단히트</Button></>,
-    replay: (layout) => <ArenaReplay layout={layout} gameId={gameId} bundle={bundle} scene={scene} attacker={assets[skill.character] ?? null} target={assets[targetName] ?? null} map={assets[scene.map ?? ''] ?? null} prop={assets[scene.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets} onRecord={(record) => change(record)} onCell={editTerrain ? (x, y) => {
+    replay: (layout) => <ArenaReplay layout={layout} item={item} gameId={gameId} bundle={bundle} scene={scene} attacker={assets[skill.character] ?? null} target={assets[targetName] ?? null} map={assets[scene.map ?? ''] ?? null} prop={assets[scene.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets} onRecord={(record) => change(record)} onCell={editTerrain ? (x, y) => {
         const cellX = Math.floor(x / 16) * 16, cellY = Math.floor(y / 16) * 16
         if ([arena.attacker, ...arena.targets].some((p) => p.x + 8 > cellX && p.x - 8 < cellX + 16 && p.y + 8 > cellY && p.y - 8 < cellY + 16)) { setMessage('캐릭터의 시작 위치에는 장애물을 놓을 수 없습니다.'); return }
         const exists = arena.obstacles.some((b) => b.kind === 'terrain' && b.x === cellX && b.y === cellY)

@@ -7,8 +7,10 @@ import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PNG } from 'pngjs'
 import type { AppConfig } from '../../src/shared/types'
 import type { PlayBundle } from '../../src/shared/playAssets'
+import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
 
 const APP = join(__dirname, '../..')
 const REPO = join(APP, '..')
@@ -57,7 +59,7 @@ const painted = async (scope: Locator): Promise<void> => {
 }
 const noOverflow = async (): Promise<void> => { expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true) }
 
-test.beforeAll(async () => {
+test.beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'wb-combat-'))
   game = join(root, 'game'); userData = join(root, 'userData')
   const source = join(REPO, 'examples/sprite-lab/assets')
@@ -69,6 +71,28 @@ test.beforeAll(async () => {
   const file = join(game, 'assets/skills/skill-1/skill.json')
   const skill = JSON.parse(readFileSync(file, 'utf8')) as PlayBundle['skill']
   writeFileSync(file, JSON.stringify(skillDefinition(withDelivery({ ...skill, name: '기사 돌진', activeStart: 1, activeEnd: 3, hitFrame: 2, hitbox: { x: 4, y: -30, width: 28, height: 28 } }, 'dash'))))
+  const knight = join(game, 'assets/characters/knight/asset.json')
+  const character = JSON.parse(readFileSync(knight, 'utf8'))
+  character.swapWeapon = true
+  character.motions.attack.hand = { version: 1, source: 'marked', frames: Array.from({ length: 6 }, () => ({ at: [50, 30], pose: 'held', layer: 'front' })) }
+  writeFileSync(knight, JSON.stringify(character))
+  const pick = join(game, 'assets/characters/pick')
+  mkdirSync(pick)
+  const png = new PNG({ width: 64, height: 16 })
+  const poses = Object.fromEntries(WEAPON_POSES.map((pose, cell) => {
+    png.data.set([252, 0, 213, 255], (4 * png.width + cell * 16 + 3) * 4)
+    png.data.set([0, 252, 213, 255], (4 * png.width + cell * 16 + 8) * 4)
+    return [pose, { cell, grip: [3, 4], tip: [8, 4], angle: WEAPON_POSE_ANGLES[pose] }]
+  }))
+  writeFileSync(join(pick, 'asset.json'), JSON.stringify({ version: 1, kind: 'item' }))
+  writeFileSync(join(pick, 'item.json'), JSON.stringify({ size: 16, poseSet: { version: 1, sheet: 'pick.poses.png', poses, madeFor: 'pick' } }))
+  writeFileSync(join(pick, 'pick.poses.png'), PNG.sync.write(png))
+  const other = join(game, 'assets/skills/skill-other')
+  mkdirSync(other)
+  writeFileSync(join(other, 'skill.json'), JSON.stringify({ ...skill, id: 'skill-other', name: '채굴' }))
+  writeFileSync(join(game, 'workbench-skills.json'), JSON.stringify({ version: 1, skills: {
+    mine: { skill: 'skill-other', path: 'res://assets/skills/skill-other/skill.json' },
+  } }))
   mkdirSync(join(game, '.workbench'))
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
   mkdirSync(userData)
@@ -78,7 +102,7 @@ test.beforeAll(async () => {
   mkdirSync(SHOTS, { recursive: true })
   await launch()
 })
-test.afterAll(async () => { await app?.close(); if (root) rmSync(root, { recursive: true, force: true }) })
+test.afterEach(async () => { await app?.close(); if (root) rmSync(root, { recursive: true, force: true }) })
 
 test('real contact, miss, collision, death and an immutable replay survive request/result/restart', async () => {
   const original = readFileSync(join(game, 'assets/skills/skill-1/skill.json'), 'utf8')
@@ -226,4 +250,79 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   await seek(reopened, 650)
   await expect(reopened.locator('.combat-readout')).toContainText('경직 · 행동 불가')
   await noOverflow()
+})
+
+test('registered weapon damage, mirrored grip and saved free-lab equipment', async () => {
+  const menu = page.getByRole('navigation', { name: '주 메뉴' })
+  await menu.getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:pick"]').click()
+  const card = page.getByRole('region', { name: '전투', exact: true })
+  await card.getByRole('spinbutton', { name: '피해 더하기' }).fill('2')
+  await card.getByRole('spinbutton', { name: '피해 곱하기' }).fill('1.5')
+  await expect(card.getByRole('checkbox')).toHaveCount(1)
+  await card.getByRole('checkbox', { name: 'mine' }).check()
+  await card.getByRole('button', { name: '전투 값 저장' }).click()
+  await expect(card.getByRole('status')).toHaveText('전투 값을 저장했습니다.')
+  const item = JSON.parse(readFileSync(join(game, 'assets/characters/pick/item.json'), 'utf8'))
+  expect(item.combat).toEqual({ damage: { add: 2, multiply: 1.5 }, skills: ['mine'] })
+  expect(await page.evaluate(() => window.wb.saveEquipment('sprite-lab', 'knight', 'pick'))).toEqual({ ok: true })
+
+  const skills = () => page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
+  await skills()
+  await page.getByRole('button', { name: /기사 돌진/ }).first().click()
+  const sheet = page.getByRole('region', { name: '스킬 화면' })
+  await expect(sheet.getByText('들고 있는 무기: pick')).toBeVisible()
+  await expect(sheet.getByText('이 무기의 스킬 목록에 없음')).toBeVisible()
+  await sheet.getByRole('button', { name: 'Godot 검사', exact: true }).click()
+  await expect(sheet.getByText('검사는 맨손 기준입니다')).toBeVisible()
+  await sheet.getByRole('button', { name: /^장면 자세히 고치기/ }).click()
+  const combat = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
+  await expect(combat.getByText(/들고 있는 무기: pick/)).toBeVisible()
+  await seek(combat, 1200)
+  await expect(combat.locator('.combat-readout')).toContainText('HP 13/30')
+
+  const free = async () => {
+    await skills()
+    const button = page.getByRole('button', { name: '자유 실험', exact: true })
+    const back = page.getByRole('main').getByRole('button', { name: '스킬·이펙트', exact: true })
+    const lab = page.getByRole('region', { name: '연출 실험', exact: true })
+    await expect(button.or(back).or(lab).first()).toBeVisible()
+    if (await back.isVisible()) await back.click()
+    if (!(await lab.isVisible())) await button.click()
+    return page.getByRole('region', { name: '연출 실험', exact: true })
+  }
+  let lab = await free()
+  const tab = (name: string) => lab.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name, exact: true }).click()
+  await tab('장면')
+  await lab.getByLabel('공격자 에셋', { exact: true }).selectOption('knight')
+  await lab.getByLabel('공격자 동작', { exact: true }).selectOption('attack')
+  const weaponPixels = () => lab.getByRole('img', { name: /연출 미리보기/ }).evaluate((el: HTMLCanvasElement) => {
+    if (!el.width || !el.height) return 0
+    const data = el.getContext('2d')!.getImageData(0, 0, el.width, el.height).data
+    let grip = -1, tip = -1
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 2] !== 213 || data[i + 3] !== 255) continue
+      if (data[i] === 252 && data[i + 1] === 0) grip = (i / 4) % el.width
+      if (data[i] === 0 && data[i + 1] === 252) tip = (i / 4) % el.width
+    }
+    return grip < 0 || tip < 0 ? 0 : tip - grip
+  })
+  await expect.poll(weaponPixels).toBeGreaterThan(0)
+  await lab.getByRole('checkbox', { name: '원본 그림이 왼쪽을 봄' }).first().check()
+  await expect.poll(weaponPixels).toBeLessThan(0)
+  await tab('저장')
+  await lab.getByRole('textbox', { name: '실험 이름' }).fill('무기 든 공격')
+  await lab.getByRole('button', { name: '값 저장', exact: true }).click()
+  await expect(lab.getByRole('button', { name: '무기 든 공격 불러오기' })).toBeVisible()
+  const dir = join(game, 'gym/lab')
+  const saved = JSON.parse(readFileSync(join(dir, readdirSync(dir).find((file) => file.endsWith('.json'))!), 'utf8'))
+  expect(saved.equip).toEqual({ attacker: 'pick' })
+  expect(await page.evaluate(() => window.wb.saveEquipment('sprite-lab', 'knight', null))).toEqual({ ok: true })
+  await app.close()
+  await launch()
+  lab = await free()
+  await tab('저장')
+  await lab.getByRole('button', { name: '무기 든 공격 불러오기' }).click()
+  await expect(lab.getByText('들고 있는 무기: pick')).toBeVisible()
+  await expect.poll(weaponPixels).toBeLessThan(0)
 })

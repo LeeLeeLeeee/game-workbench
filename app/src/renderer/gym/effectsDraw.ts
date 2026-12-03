@@ -1,3 +1,4 @@
+import type { MotionHand, WeaponPoseSet } from '../../shared/weapon'
 import { ringPixels } from '../../shared/effectPixels'
 import type { SceneFrame, StageLayout } from './effects'
 
@@ -5,6 +6,7 @@ export interface ActorSprite {
   bitmap: ImageBitmap
   frameWidth: number
   frameHeight: number
+  held?: { bitmap: ImageBitmap; poseSet: WeaponPoseSet; hand: MotionHand }
 }
 
 export interface StageDraw {
@@ -26,20 +28,38 @@ let tint: OffscreenCanvas | null = null
 
 /** One frame; `flash` 0–1 tints it with `color` (white = hit flash). */
 export function sprite(ctx: CanvasRenderingContext2D, s: ActorSprite, frame: number, x: number, y: number, flip: boolean, flash: number, alpha = 1, color = '255,255,255'): void {
-  const { frameWidth: w, frameHeight: h } = s
+  const { frameWidth: w, frameHeight: h, held } = s
+  const hand = held?.hand.frames[frame]
+  const cell = hand && held?.poseSet.poses[hand.pose]
+  const size = cell && held ? held.bitmap.height : 0
+  const dx = hand && cell ? hand.at[0] - cell.grip[0] : 0
+  const dy = hand && cell ? hand.at[1] - cell.grip[1] : 0
+  const left = Math.min(0, dx), top = Math.min(0, dy)
+  const width = Math.max(w, dx + size) - left, height = Math.max(h, dy + size) - top
+
   let source: CanvasImageSource = s.bitmap
   let sx = frame * w
-  if (flash > 0) {
-    if (!tint || tint.width < w || tint.height < h) tint = new OffscreenCanvas(Math.max(w, tint?.width ?? 0), Math.max(h, tint?.height ?? 0))
+  // Compose first so the body and the weapon share a single flash and trail opacity.
+  if (size || flash > 0) {
+    if (!tint || tint.width < width || tint.height < height) {
+      tint = new OffscreenCanvas(Math.max(width, tint?.width ?? 0), Math.max(height, tint?.height ?? 0))
+    }
     const t = tint.getContext('2d')
     if (t) {
-      t.clearRect(0, 0, tint.width, tint.height)
-      t.globalCompositeOperation = 'source-over'
-      t.drawImage(s.bitmap, sx, 0, w, h, 0, 0, w, h)
-      t.globalCompositeOperation = 'source-atop'
-      t.fillStyle = `rgba(${color},${flash})`
-      t.fillRect(0, 0, w, h)
-      t.globalCompositeOperation = 'source-over'
+      t.clearRect(0, 0, width, height)
+      const drawHeld = () => {
+        if (!held || !cell) return
+        t.drawImage(held.bitmap, cell.cell * size, 0, size, size, dx - left, dy - top, size, size)
+      }
+      if (hand?.layer === 'back') drawHeld()
+      t.drawImage(s.bitmap, sx, 0, w, h, -left, -top, w, h)
+      if (hand?.layer === 'front') drawHeld()
+      if (flash > 0) {
+        t.globalCompositeOperation = 'source-atop'
+        t.fillStyle = `rgba(${color},${flash})`
+        t.fillRect(0, 0, width, height)
+        t.globalCompositeOperation = 'source-over'
+      }
       source = tint
       sx = 0
     }
@@ -50,7 +70,8 @@ export function sprite(ctx: CanvasRenderingContext2D, s: ActorSprite, frame: num
     ctx.translate(x + w, y)
     ctx.scale(-1, 1)
   } else ctx.translate(x, y)
-  ctx.drawImage(source, sx, 0, w, h, 0, 0, w, h)
+  if (source === s.bitmap) ctx.drawImage(source, sx, 0, w, h, 0, 0, w, h)
+  else ctx.drawImage(source, sx, 0, width, height, left, top, width, height)
   ctx.restore()
 }
 
