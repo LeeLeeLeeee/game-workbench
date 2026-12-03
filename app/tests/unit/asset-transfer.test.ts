@@ -294,6 +294,17 @@ describe('opening in Aseprite', () => {
     expect(asepriteAssetFile(game, char, 'maker')).toBe(join(make(), '06-parts/recompose.png'))
   })
 
+  it('opens only the source belonging to the selected maker review', () => {
+    mkdirSync(join(make(), '04-touch'))
+    const base = join(make(), '04-touch/base.aseprite')
+    const parts = join(make(), '06-parts', `${char}.aseprite`)
+    writeFileSync(base, 'confirmed pixels')
+    expect(asepriteAssetFile(game, char, 'maker', '04-touch')).toBe(base)
+    expect(asepriteAssetFile(game, char, 'maker', '06-parts')).toBe(parts)
+    rmSync(parts)
+    expect(() => asepriteAssetFile(game, char, 'maker', '06-parts')).toThrow('아직 열 수 있는')
+  })
+
   it('falls back to the selected registered PNG and reports launch failures', async () => {
     mkdirSync(destination(), { recursive: true })
     writeFileSync(join(destination(), 'walk.png'), 'png')

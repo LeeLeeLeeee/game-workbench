@@ -52,6 +52,7 @@ export function animationTodoItems(gameId: string, game: string, runOf: RunOf, q
         if (row.motion === null) return stopped(target, title, row.message, '에셋 화면에서 새 동작을 다시 요청하세요', run, at)
         if (run?.state === 'running') return item(target, 'running', title, `새 동작 · ${run.activity}`, run, at)
         if (row.stale) return item(target, 'stopped', title, row.message, run, at)
+        if (row.state === 'edited') return item(target, 'review', title, row.message, run, at)
         if (row.state === 'review') return item(target, 'review', title, '새 동작을 재생해 보고 확정하세요', run, at)
         if (row.state === 'failed' && row.scopeFailure) return item(target, 'stopped', title, '수정 범위 확인', run, at)
         if (row.state === 'failed' && row.toolFailure) return stopped(target, title, row.message, 'Aseprite를 확인한 뒤 다시 요청하세요', run, at)

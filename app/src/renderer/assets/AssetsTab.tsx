@@ -174,7 +174,8 @@ function checkStatus(checks: MotionView['checks']): ScreenStatus | null {
 
 /** A request's state in the 목록 칸, in 할 일's words (Asset-Pending.dc.html: `내 차례 · 초안`). */
 function jobState(job: AnimationView): string {
-  const word = job.state === 'review' && !job.stale ? '내 차례' : job.running ? '에이전트 작업 중' : '멈춤'
+  const word = job.state === 'review' && !job.stale ? '내 차례' : job.running ? '에이전트 작업 중'
+    : job.state === 'edited' && !job.stale ? '고친 뒤 검사 전' : '멈춤'
   const more = job.superseded ? '이전 요청' : job.stale ? '옛 그림 기준' : job.state === 'review' && job.facts.verdict === 'draft' ? '초안' : job.state === 'failed' ? '실패' : job.state === 'requested' && !job.running ? '실행 전' : ''
   return more ? `${word} · ${more}` : word
 }

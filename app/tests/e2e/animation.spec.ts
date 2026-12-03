@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
 import type { AppConfig } from '../../src/shared/types'
@@ -238,9 +238,59 @@ test('request → real Aseprite import/export → playback review → additive r
     expect(referenceBox!.height).toBe(outputBox!.height)
     await page.screenshot({ path: info.outputPath(`review-${width}.png`) })
   }
+  const time = frames.getByRole('spinbutton', { name: '4번 프레임 미리 보기 시간(ms)', exact: true })
+  const sheetPath = join(dir, 'sheet.png')
+  const sealPath = join(dir, 'result.json')
+  const previousSheet = readFileSync(sheetPath)
+  const previousSeal = readFileSync(sealPath)
+  const target = { kind: 'animation' as const, gameId: 'animation', asset: 'hero', id: basename(dir) }
+  const run: AgentRunView = {
+    id: 'run-attack', key: agentTargetKey(target), target, agent: 'claude', state: 'running',
+    stopping: false, startedAt: new Date().toISOString(), endedAt: null, exitCode: null, activity: '결과 정리 중', reason: null, denied: []
+  }
+  const sendRun = (next: AgentRunView) => app.evaluate(({ BrowserWindow }, value) => {
+    BrowserWindow.getAllWindows()[0].webContents.send('wb:agent-run', value)
+  }, next)
+  await sendRun(run)
+  await manualSave(dir, `
+local sprite = app.open(app.params.file)
+local cel = sprite.layers[1]:cel(4)
+cel.position = Point(cel.position.x, cel.position.y + 1)
+sprite.frames[4].duration = 0.15
+sprite:saveAs(app.params.file)
+`)
+  const recheck = head.getByRole('button', { name: '고친 그림 다시 검사', exact: true })
+  await expect(head).toContainText('에이전트 마무리 중')
+  await expect(publish).toHaveCount(0)
+  await expect(recheck).toHaveCount(0)
+  await sendRun({ ...run, state: 'succeeded', endedAt: new Date().toISOString(), exitCode: 0 })
+  await expect(head).toContainText('손으로 고친 뒤 아직 검사하지 않음')
+  await expect(list.getByRole('button', { name: /^attack/ })).toContainText('고친 뒤 검사 전')
+  await expect(stagePart.getByLabel('만든 동작 미리보기')).toBeVisible()
+  await expect(time).toHaveValue('90')
+  await expect(publish).toHaveCount(0)
+  await expect(head.getByRole('button', { name: '실행', exact: true })).toHaveCount(0)
+  await recheck.click()
+  await expect(page.getByRole('status', { name: '고친 그림 검사' })).toContainText(
+    '컷 시간이 지난 검사와 다릅니다. Aseprite에서 시간을 되돌리고 다시 검사하세요. 시간은 그다음 앱의 컷별 시간에서 바꾸세요.'
+  )
+  expect(readFileSync(sealPath)).toEqual(previousSeal)
+  expect(readFileSync(sheetPath)).toEqual(previousSheet)
+  await manualSave(dir, `
+local sprite = app.open(app.params.file)
+sprite.frames[4].duration = 0.09
+sprite:saveAs(app.params.file)
+`)
+  const editedDraft = readFileSync(join(dir, 'draft.aseprite'))
+  await recheck.click()
+  await expect(publish).toBeDisabled()
+  expect(readFileSync(join(dir, 'draft.aseprite'))).toEqual(editedDraft)
+  expect(readFileSync(sheetPath)).not.toEqual(previousSheet)
+  expect(JSON.parse(readFileSync(sealPath, 'utf8'))).toMatchObject({
+    review: JSON.parse(previousSeal.toString('utf8')).review, verdict: 'draft', durations: Array(8).fill(90)
+  })
   await head.getByRole('checkbox', { name: '재생·정지하며 확인함' }).check()
   await expect(publish).toBeEnabled()
-  const time = frames.getByRole('spinbutton', { name: '4번 프레임 미리 보기 시간(ms)', exact: true })
   await frames.getByRole('button', { name: '제작 프레임 4', exact: true }).click()
   await time.fill('175')
   await expect(page.locator('.read-bar')).toContainText('175ms')

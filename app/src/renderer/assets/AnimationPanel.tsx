@@ -431,6 +431,10 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [rechecking, setRechecking] = useState(false)
+  const [recheckError, setRecheckError] = useState('')
+  const edited = job.state === 'edited'
+  const hasReview = edited || job.state === 'review'
   const [manualReason, setManualReason] = useState('')
   const checkKey = JSON.stringify([gameId, asset, job.spec.id, job.attempt])
   const [checks, setChecks] = useState<{ key: string; choices: HumanCheckChoices }>()
@@ -503,12 +507,28 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     setSelection({}); setTimeInput({}); setTimingAttached(false)
     setPoseEdit(null); setEditingPose(null); setPathEdit(null)
   }, [job.spec.id, job.sheet?.image])
+  useEffect(() => {
+    setConfirmed(false)
+    setRecheckError('')
+  }, [job.spec.id, edited])
   const perform = async (action: () => Promise<void>): Promise<void> => {
     if (busy) return
     setBusy(true); setError(''); setNotice('')
     try { await action(); onChanged() }
     catch (e) { setError(errorText(e)) }
     finally { setBusy(false) }
+  }
+  const recheck = async (): Promise<void> => {
+    if (busy) return
+    setBusy(true); setRechecking(true); setError(''); setRecheckError('')
+    try {
+      const result = await window.wb.animationRecheck(gameId, asset, job.spec.id)
+      if (!result.ok) setRecheckError(result.message)
+    } catch (e) { setRecheckError(errorText(e)) }
+    finally {
+      onChanged()
+      setRechecking(false); setBusy(false)
+    }
   }
   const publish = (): void => void perform(async () => {
     const r = await window.wb.animationPublish(gameId, asset, job.spec.id)
@@ -542,7 +562,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   // The result is up for review while the agent still writes its last notes (G-071): 게임에 넣기 waits for it to end,
   // and the 상태 한 줄 says so with how long and what it is doing. It also waits for the first read of the run.
   const { run, known } = useAgentRunKnown(target, RECHECK_MS)
-  const finishing = job.state === 'review' && run?.state === 'running'
+  const finishing = hasReview && run?.state === 'running'
   const minutes = useMinutesSince(finishing ? run.startedAt : null, finishing)
   const canMark = reviewedSheet !== undefined && !busy && !finishing && known
   const canPublish = job.state === 'review' && job.canPublish && confirmed && !busy && !finishing && known
@@ -560,7 +580,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       if (markupDialog || decisionKeyIgnored(e)) return
       if (e.key === 'Enter' && canPublish) { e.preventDefault(); publish() }
       // R retries a tool failure or a written correction. Otherwise it focuses 고칠 점.
-      if (e.code !== 'KeyR' || job.state === 'published' || job.superseded) return
+      if (e.code !== 'KeyR' || edited || job.state === 'published' || job.superseded) return
       e.preventDefault()
       if ((retryTool || reason.trim() !== '' || hasAttachment) && !busy && !pathTimesConflict && editingPose === null) {
         retry()
@@ -573,9 +593,9 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     return () => window.removeEventListener('keydown', onKey)
   })
   // 할 일 keeps the run to one line; only a result to review means refused commands were merely skipped.
-  const runInHead = !job.scopeFailure && !job.poseConflict && !job.running && !job.stale && job.state !== 'review' && job.state !== 'published'
-  const handoff = (job.scopeFailure || job.poseConflict) && !job.running ? null : <AgentHandoff selection={agentPick} startInHead={runInHead} commands={job.commands} target={target} compact
-    progressed={job.state === 'review' || job.state === 'published'} returnTo="에이전트가 그림을 저장하면 이 화면에서 재생해 보며 확인하세요." />
+  const runInHead = !job.scopeFailure && !job.poseConflict && !job.running && !job.stale && !hasReview && job.state !== 'published'
+  const handoff = edited || ((job.scopeFailure || job.poseConflict) && !job.running) ? null : <AgentHandoff selection={agentPick} startInHead={runInHead} commands={job.commands} target={target} compact
+    progressed={hasReview || job.state === 'published'} returnTo="에이전트가 그림을 저장하면 이 화면에서 재생해 보며 확인하세요." />
   const draft = job.facts.verdict === 'draft' && job.state === 'review'
   const help = useMemo<ScreenHelp>(() => ({ topic: 'motion', items: [
     ...(draft ? ['초안 · 에이전트가 끝까지 손질하지 못했습니다. 남은 문제를 보고 다시 요청하거나, 쓸 만하면 그대로 게임에 넣으세요.'] : []),
@@ -588,6 +608,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const status: ScreenStatus = finishing ? { word: '에이전트 마무리 중',
       rest: [minutes < 1 ? '1분 미만' : `${minutes}분째`, run.activity, '끝나면 게임에 넣을 수 있음'].filter(Boolean).join(' · ') }
     : job.stale ? { word: '멈춤', rest: job.superseded ? '이전 요청' : '옛 그림 기준' }
+    : edited ? { word: '손으로 고친 뒤 아직 검사하지 않음' }
     : draft ? { word: '초안', rest: [`남은 문제 ${job.facts.open.length}개`, next].filter(Boolean).join(' · ') }
     : job.state === 'review' ? { word: decision.status.word, rest: next } : conflict || poseConflict ? { word: '멈춤' } : decision.status
   const meta = `새 동작 · ${job.spec.frameCount}프레임 · ${job.spec.frameWidth}×${job.spec.frameHeight} · ${job.spec.loop ? '반복' : '마지막 자세 유지'}${job.attempt > 1 ? ` · ${job.attempt}번째 요청` : ''}`
@@ -643,7 +664,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     {pathTimesConflict && <p className="caption" role="status">컷 시간이 바뀌었습니다. 경로 대응을 다시 확인해 주세요.</p>}
   </div>
   const redoActions = <div className="review-redo-actions">
-    <Button keycapAfter="R" disabled={busy || !!pathTimesConflict || (!retryTool && !reason.trim() && !hasAttachment)} onClick={() => retry()}>
+    <Button keycapAfter="R" disabled={edited || busy || !!pathTimesConflict || (!retryTool && !reason.trim() && !hasAttachment)} onClick={() => retry()}>
       {retryTool && !reason.trim() ? '현재 작업으로 재시도' : '다시 요청'}
     </Button>
     {marked.length > 0 && <Button disabled={!canMark || missingMarks.length > 0 || markedPathTimesConflict} onClick={() => {
@@ -672,9 +693,10 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       more={onDeleted ? [{ label: '요청 삭제', onSelect: () => setDeleting(true), disabled: busy || job.running }] : undefined}
       actions={<>
         {openable && <Button disabled={busy} onClick={() => void perform(async () => { const r = await window.wb.animationOpen(gameId, asset, job.spec.id); if (!r.ok) throw new Error(r.message) })}>Aseprite로 열기</Button>}
-        {job.state === 'review' && !job.stale && <label className="animation-check review-confirm"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />재생·정지하며 확인함</label>}
+        {hasReview && !job.stale && <label className="animation-check review-confirm"><input type="checkbox" checked={!edited && confirmed} disabled={edited} onChange={(e) => setConfirmed(e.target.checked)} />재생·정지하며 확인함</label>}
       </>}
       primary={job.state === 'published' ? <Button variant="primary" onClick={() => onPublished(job.spec.motion)}>게임에 넣은 동작 보기</Button>
+        : edited && !job.stale && !job.running && !finishing && known ? <Button variant="primary" disabled={busy} onClick={() => void recheck()}>고친 그림 다시 검사</Button>
         : job.state === 'review' && !job.stale ? <Button variant="primary" keycapAfter="Enter" disabled={!canPublish} title={finishing ? '에이전트가 마무리하는 중입니다. 끝나면 넣을 수 있습니다.' : !known ? '에이전트 실행 상태를 확인하는 중입니다.' : timeChanges.length > 0 ? '저장된 원래 시간으로 게임에 넣습니다.' : undefined} onClick={publish}>게임에 넣기</Button>
         : runInHead ? <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void perform(async () => { const why = await startRun.start(); if (why !== null) throw new Error(why) })}>실행</Button> : null} />}
     notice={problem || deleting ? <>
@@ -692,11 +714,17 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     </> : undefined}
     notes={<>
       {(notice || decision.notice) && <p role="status" className="caption">{notice || decision.notice}</p>}
-      {job.state === 'review' && job.spec.targetFrames && <p className="caption">{revisionSummary(job, job.spec.targetFrames)}</p>}
+      {hasReview && <p role="status" aria-label="고친 그림 검사" className={`caption animation-timing-note${recheckError ? ' animation-error' : ''}`}>
+        {rechecking ? '고친 그림을 검사하고 있습니다…' : recheckError ||
+          (edited ? job.scopeFailure ? `수정 범위 밖의 ${job.scopeFailure.affectedFrames.join(', ')}번 컷을 되돌리고 다시 검사하세요.`
+            : '지난 검사에서 확인한 그림과 시간을 보여 주고 있습니다.' : '')}
+      </p>}
+      {hasReview && job.spec.targetFrames && <p className="caption">{revisionSummary(job, job.spec.targetFrames)}</p>}
+      {edited && job.scopeFailure && <ScopeBaseline gameId={gameId} asset={asset} id={job.spec.id} frames={job.scopeFailure.affectedFrames} />}
       {job.stale && job.sheet && <p className="animation-error">{job.message}</p>}
     </>}
     redo={canRedo ? <section aria-label="다시 요청">
-      {job.state === 'review' ? <details key={job.spec.id} ref={redoDetails} className="review-fold">
+      {hasReview ? <details key={job.spec.id} ref={redoDetails} className="review-fold" inert={edited}>
         <summary>고칠 점 적기</summary>
         {redoFields}
       </details> : redoFields}
@@ -774,7 +802,7 @@ function AnimationReview({ gameId, job, head, notes, notice, redo, foot, handoff
     </section>}
     {(job.spec.style || job.facts.styleLine) && <p className="caption">동작 방식: {job.spec.style ? `${job.spec.style.title}: ${job.spec.style.flow.join(' → ')}` : `${job.facts.styleLine} (에이전트가 정함)`}</p>}
     {!job.spec.style && job.spec.styleHint?.trim() && <p className="caption">에이전트에게 준 설명: {job.spec.styleHint.trim()}</p>}
-    {job.state === 'review' && <p className="review-row"><span>자동 검사</span><b>통과</b></p>}
+    {(job.state === 'review' || job.state === 'edited') && <p className="review-row"><span>{job.state === 'edited' ? '지난 자동 검사' : '자동 검사'}</span><b>통과</b></p>}
     {handoff && job.state !== 'published' && !job.stale && (job.sheet ? <details className="review-fold"><summary>에이전트에게 준 지시</summary>{handoff}</details> : handoff)}
     {job.review && <details className="review-fold animation-review-notes"><summary>에이전트가 확인한 점 · 남은 한계</summary><p>{job.review}</p></details>}
     {humanCheck}

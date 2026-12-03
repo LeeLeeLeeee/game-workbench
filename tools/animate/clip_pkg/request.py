@@ -93,6 +93,10 @@ def fresh_draft(folder, restart, hint=""):
     """draft.aseprite is made once: hand edits are never overwritten."""
     draft = folder / "draft.aseprite"
     if draft.exists() and restart:
+        # A save after review belongs to the person who made it. Recheck before restarting a reviewed draft.
+        record = folder / "result.json"
+        if record.is_file() and json.loads(record.read_bytes()).get("asepriteSha256") != digest(draft):
+            raise UnreviewedSave("저장된 그림에 손질이 있습니다. 앱에서 고친 그림을 확인하세요.")
         # A retry whose pose changes starts a new draft from a new image; the inherited one (and partrig's history of
         # it, which anim_undo would otherwise put back) is kept beside it (2026-11-18).
         n = 1
@@ -104,6 +108,10 @@ def fresh_draft(folder, restart, hint=""):
     if draft.exists():
         raise ValueError(f"draft.aseprite가 이미 있습니다. 손질한 파일을 덮지 않습니다. {hint}"
                          "자세가 바뀌는 수정 요청이면 --restart를 쓰세요.")
+
+
+class UnreviewedSave(ValueError):
+    pass
 
 
 def branch(spec, has_rig=False, has_user_poses=False):

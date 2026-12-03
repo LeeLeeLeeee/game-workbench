@@ -519,8 +519,14 @@ it('preserves original clips and unrelated metadata while registering frame timi
 
 it('blocks approval after any source, palette, or output edit', () => {
   const j = result()
+  const checked = jobs()[0]
   writeFileSync(join(j.dir, 'draft.aseprite'), 'new hand edits')
-  expect(jobs()[0]).toMatchObject({ state: 'failed', canPublish: false })
+  expect(jobs()[0]).toMatchObject({ state: 'edited', canPublish: false, sheet: checked.sheet,
+    durations: checked.durations, checks: checked.checks, review: checked.review })
+  expect(publishAnimation(game, asset, j.spec.id, '/repo').ok).toBe(false)
+  expect(retryAnimation(game, asset, j.spec.id, '그림 다시 요청').ok).toBe(false)
+  expect(() => animationRunLaunch(game, asset, j.spec.id, '/repo')).toThrow('손으로 고친 그림')
+  expect(readFileSync(join(j.dir, 'draft.aseprite'), 'utf8')).toBe('new hand edits')
   seal(j.dir)
   writeFileSync(join(registered(), 'base.png'), PNG.sync.write(new PNG({ width: 4, height: 4 })))
   expect(jobs()[0]).toMatchObject({ stale: true, canPublish: false })

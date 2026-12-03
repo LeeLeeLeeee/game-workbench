@@ -93,8 +93,9 @@ export interface AssetFrame {
   back: { label: string; onClick: () => void }
   /** 종류 · what the kind fixed (screenOf(kind).summary). */
   meta: string
-  /** Buttons beside 에셋 관리 (Aseprite로 열기). */
+  /** Buttons beside 에셋 관리. */
   actions: ReactNode
+  aseprite: ReactNode
   /** 에셋 관리: 뼈대 고치기, 이름 변경, 삭제, 파일 위치 열기 … */
   more: MoreItem[]
   /** Above the side panel's notes (a notice on arrival), and below them (자세히 정하기). */
@@ -220,6 +221,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const manualAgent = useState<AgentId | null>(null)
   const [notice, setNotice] = useState('')
   const assetKey = JSON.stringify([gameId, view.char])
+  const [touchReflection, setTouchReflection] = useState<{ key: string; error?: string } | null>(null)
   const [markupDialog, setMarkupDialog] = useState<{ assetKey: string; file: string; comparing: boolean; touch?: boolean } | null>(null)
   const [motionNotice, setMotionNotice] = useState<{ assetKey: string; message: string }>()
   const doodlePickDialog = useRef<HTMLDialogElement>(null)
@@ -426,6 +428,28 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   /** A failed 04 keeps its own picture when it is selected. */
   const touchReview = !earlierConversion && stage.id === 'pixel' && step.id === '04-touch' && step.state !== 'failed' ? view.touchReview : null
   const touchFile = touchReview?.base
+  const reviewAseprite = step.state !== 'needs_review' ? null
+    : step.id === '05-joints' ? { motion: '04-touch', note: '여기서 고치면 관절과 부위를 다시 만들어야 합니다.' }
+    : step.id === '06-parts' ? { motion: '06-parts', note: '여기서 고친 것은 부위에 들어가지 않습니다. 「부위 고치기」를 쓰세요.' } : null
+  const touchReflectionKey = JSON.stringify([assetKey, step.attempt])
+  const reflection = touchReflection?.key === touchReflectionKey ? touchReflection : null
+  const reflectTouch = async (): Promise<void> => {
+    setBusy(true)
+    setTouchReflection(null)
+    try {
+      const result = await window.wb.makerReflectTouchAseprite(gameId, view.char, step.attempt)
+      if (!result.ok) {
+        setTouchReflection({ key: touchReflectionKey, error: result.problems.map(problem => problem.message).join(' ') })
+        return
+      }
+      await onChanged()
+      setTouchReflection({ key: touchReflectionKey })
+    } catch (error) {
+      setTouchReflection({ key: touchReflectionKey, error: errorText(error) })
+    } finally {
+      setBusy(false)
+    }
+  }
   const canMarkTouch = touchFile && job.kind !== 'map' && step.canRedo && ['done', 'needs_review'].includes(step.state)
     && !frozen && !waiting && run?.state !== 'running'
   const canCompareTouch = touchFile && job.decisions.some(dec => dec.step === '04-touch'
@@ -855,7 +879,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={<>{frame?.overlay}
       {markupDialog?.assetKey === assetKey && <DesignMarkup key={JSON.stringify(markupDialog)} gameId={gameId} char={view.char}
         file={markupDialog.file} comparing={markupDialog.comparing} touch={markupDialog.touch} confirmsLaterSteps={!markupDialog.touch && confirmsDesignRedo}
-        onReflected={onChanged} onClose={() => setMarkupDialog(null)}
+        onClose={() => setMarkupDialog(null)}
         onSent={result => {
           setMarkupDialog(null)
           void act(() => Promise.resolve(result), () => setSelected(stages.find(stage => stage.steps.includes(markupDialog.touch ? '04-touch' : '01-design'))?.id ?? null), true)
@@ -889,7 +913,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </dialog>
     </>}
     head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={status}
-      actions={<>{frame?.actions}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
+      actions={<>{frame?.actions}{reviewAseprite ? <AsepriteButton key={reviewAseprite.motion} gameId={gameId} name={view.char} source="maker" {...reviewAseprite} />
+        : !touchFile && frame?.aseprite}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
         {view.stale && <Button variant="primary" onClick={onRequests}>요청 다시 저장</Button>}
         {!terrainView && active.state === 'review' && stage.id !== active.id && !view.stale && (
@@ -1111,7 +1136,15 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         </div>}
         {waiting ? queueLine : <RunPanel hidePromptCopy={Boolean(page && !autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt)} selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} onOpenSettings={onOpenSettings} startInHead={runInHead} />}
       </section>}
-      {touchReview && view.touchAsepriteUnexported && <p role="status">Aseprite에서 저장한 내용이 그림에 반영되지 않았습니다.</p>}
+      {touchFile && <>
+        <p role="status" className="caption">{reflection?.error ?? (view.touchAsepriteUnexported
+          ? 'Aseprite에서 저장한 내용이 그림에 반영되지 않았습니다.'
+          : reflection ? `다시 검사했습니다 · 안 맞음 ${step.checks.filter(check => !check.ok && check.severity !== 'warning').length} · 주의 ${step.checks.filter(check => check.severity === 'warning').length}` : '\u00a0')}</p>
+        <AsepriteButton gameId={gameId} name={view.char} source="maker" motion="04-touch" />
+        {step.state === 'needs_review' && job.kind !== 'map' &&
+          <Button disabled={!view.touchAsepriteUnexported || frozen || Boolean(waiting) || run?.state === 'running'}
+            onClick={() => void reflectTouch()}>Aseprite에서 고친 것 반영</Button>}
+      </>}
       {canViewConversion && <Button pressed={earlierConversion} onClick={() => setSelectedConversion(earlierConversion ? null : conversionKey)}>변환 결과 보기</Button>}
       {!touchReview && pixelWarnings}
       {canMarkTouch && (!canRedo || redoStep.id !== '04-touch') && <Button onClick={() => openTouchMarkup(touchFile, false)}>고칠 곳 표시 · 손질 유지</Button>}

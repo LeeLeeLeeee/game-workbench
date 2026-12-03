@@ -50,6 +50,7 @@ export const IPC = {
   animationMarkupCompare: 'wb:animation-markup-compare',
   animationPublish: 'wb:animation-publish',
   animationOpen: 'wb:animation-open',
+  animationRecheck: 'wb:animation-recheck',
   animationDelete: 'wb:animation-delete',
   cleanupList: 'wb:cleanup-list',
   cleanupTrash: 'wb:cleanup-trash',

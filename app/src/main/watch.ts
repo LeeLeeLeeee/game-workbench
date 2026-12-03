@@ -152,13 +152,17 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   const animations = resolve(make, '.animations')
   const bridge = resolve(make, '.aseprite-bridge')
   // Keep the file count low so Aseprite can start (spawn EBADF, 2026-11-24).
-  // The current 04 editor file is watched because its save changes the review notice.
+  // Saves of the current editor files change their review notices.
   const isTouchEditor = (path: string): boolean => {
     const step = dirname(path)
     return basename(path) === 'base.aseprite' && basename(step) === '04-touch' && dirname(dirname(step)) === make
   }
+  const isAnimationEditor = (path: string): boolean =>
+    basename(path) === 'draft.aseprite' && dirname(dirname(dirname(path))) === animations
+  const isMakerNotice = (path: string): boolean =>
+    path.endsWith('.json') || isTouchEditor(path) || isAnimationEditor(path)
   const ignoredFile = (path: string): boolean =>
-    path.endsWith('.import') || (isInside(path, make) && !path.endsWith('.json') && !isTouchEditor(path))
+    path.endsWith('.import') || (isInside(path, make) && !isMakerNotice(path))
   const ignored = (path: string, stats?: Stats): boolean =>
     path === bridge || isInside(path, bridge) || (isInside(path, make) && /(?:^|[\\/])\.(?:markup|room-doodle)(?:[\\/]|$)/.test(path)) ||
     (stats?.isFile() === true && ignoredFile(path)) ||
@@ -210,7 +214,7 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   const announce = (path: string): void => {
     const found = scopeOf(path, list)
     if (found === null) return
-    if (found === 'maker' && !path.endsWith('.json') && !isTouchEditor(path)) return
+    if (found === 'maker' && !isMakerNotice(path)) return
     // Saving effects (asset-effects.json and its temp file) is its own change: the asset screens do not read the pictures again.
     const scope = found === 'assets' && basename(path).startsWith(ASSET_EFFECTS_FILE) ? 'assetEffects' : found
     // settings.json may move characterDir: re-arm once the debounce fires.
