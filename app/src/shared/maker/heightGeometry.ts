@@ -89,9 +89,9 @@ export function heightGrid(map: HeightGrid) {
 }
 
 export function unreachableWalkCells(map: Pick<MapV3, 'size' | 'pass'>, start: Point[],
-  edge?: (a: Point, b: Point) => boolean): Point[] {
+  edge?: (a: Point, b: Point) => boolean, diagonal = !edge): Point[] {
   const walk = ([x, y]: Point) => map.pass[y]?.[x] === '.'
-  const moves = edge ? directions : flatDirections
+  const moves = diagonal ? flatDirections : directions
   const queue = start.filter(walk)
   const seen = new Set(queue.map((cell) => cell.join()))
   for (let i = 0; i < queue.length; i++) {

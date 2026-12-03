@@ -26,7 +26,7 @@ import wallRules from '../../src/shared/maker/wallRules.json'
 import { createMakeStore } from '../../src/main/maker/store'
 import { getMake } from '../../src/main/maker/usecases'
 import { sha256File, writeJsonAtomic } from '../../src/main/infra/jsonStore'
-import { roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../src/shared/maker/roomDoodleImport'
+import { quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells, type RoomDoodleImportSource } from '../../src/shared/maker/roomDoodleImport'
 import { createRoomWithSentDoodle, sentDoodleRoom } from '../fixtures/room-doodle-room'
 import { copyFinishedRoomTiles, copyRoomExample, copyWallRoom, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles, wallRoom } from '../fixtures/rooms'
 
@@ -82,6 +82,153 @@ it.each(['side', 'top-down'] as const)('reads the exact sent doodle for a 32×16
   expect(roomDoodleCoordinateProblem({ ...opened.placement, view: view === 'side' ? 'top-down' : 'side' }, sent.snapshot)).toContain('시점')
   expect(roomDoodleCoordinateProblem({ ...opened.placement, tileSize: 32 }, sent.snapshot)).toContain('픽셀')
   expect(paths.map(sha256File)).toEqual(hashes)
+})
+
+function sentSource(room: ReturnType<typeof openRoom>): RoomDoodleImportSource {
+  if (!room.doodleImport || !('snapshot' in room.doodleImport)) throw new Error(JSON.stringify(room.doodleImport))
+  return room.doodleImport
+}
+
+function blockDoodleCells(room: ReturnType<typeof openRoom>, pass: { x: number; y: number }[]): RoomPlacement {
+  const placement: RoomPlacement = {
+    ...room.placement, passCheck: 'needed',
+    passEdits: [...room.placement.passEdits, ...pass.map((cell) => ({ ...cell, pass: 'block' as const }))],
+    doodleApplied: { ...roomDoodleApplied(sentSource(room)), pass }
+  }
+  return writeMapOutput(placement, {})
+}
+
+it('reads the quarter-view sent draft byte for byte while keeping the E1 boundary', () => {
+  const fixture = createRoomWithSentDoodle(game, 'quarter')
+  const room = openRoom(game, sentDoodleRoom)
+  const sent = sentSource(room)
+  expect(sent.snapshot.doodle).toEqual(fixture.doodle)
+  expect(sent.snapshot.ref.sha256).toBe(sha256File(fixture.snapshotFile))
+  expect(roomDoodleCoordinateProblem(room.placement, sent.snapshot)).toBe(quarterDoodleNotice)
+  expect(roomDoodleImportCells(room.placement, sent.snapshot, {})).toEqual([])
+})
+
+it('keeps the current 02 and 05 terrain, explicit walk, prop footprint, exit, and character cells', () => {
+  const fixture = createRoomWithSentDoodle(game, 'top-down')
+  const original = openRoom(game, sentDoodleRoom)
+  const initial = original.placement
+  const color = initial.terrain[0][1]
+  const mark = { x: 1, y: 0 }
+  const terrainFile = join(fixture.maker, '02-pixel/terrain.json')
+  mkdirSync(dirname(terrainFile), { recursive: true })
+  writeJsonAtomic(terrainFile, { version: 1, terrain: initial.terrain, terrains: initial.terrains, edits: [{ ...mark, terrain: color }] })
+  const room = openRoom(game, sentDoodleRoom)
+  const sent = sentSource(room)
+  expect(roomDoodleImportCells(room.placement, sent.snapshot, {}, sent)[0]).toMatchObject({ status: 'kept', reason: '02에서 고친 지형' })
+  expect(saveRoom(game, sentDoodleRoom, randomUUID(), room.revision, blockDoodleCells(room, [mark]), false))
+    .toMatchObject({ ok: false, message: expect.stringContaining('적용할 칸이 달라졌습니다') })
+
+  const cases: [Partial<RoomPlacement>, string][] = [
+    [{ terrainEdits: [{ ...mark, terrain: color }] }, '05 또는 방 편집에서 고친 지형'],
+    [{ passEdits: [{ ...mark, pass: 'walk' }] }, '직접 지정한 통행'],
+    [{ props: [{ name: 'large_rock', x: 0, y: 0 }] }, '프롭 발판'],
+    [{ exits: [{ id: 'entry', cell: [1, 0] }] }, '출구가 이미 있음'],
+    [{ actors: [{ asset: 'knight', at: roomCellFoot(initial, [1, 0]), scale: 1, tag: 'player', order: 0 }] }, '캐릭터 자리']
+  ]
+  for (const [patch, reason] of cases) {
+    expect(roomDoodleImportCells({ ...initial, ...patch } as RoomPlacement, sent.snapshot, { large_rock: [2, 1] })[0])
+      .toMatchObject({ status: 'kept', reason })
+  }
+  writeJsonAtomic(terrainFile, { version: 1, edits: [{ x: 32, y: 0, terrain: color }] })
+  const unresolved = sentSource(openRoom(game, sentDoodleRoom))
+  expect(roomDoodleImportCells(initial, unresolved.snapshot, {}, unresolved)[0])
+    .toMatchObject({ status: 'review', reason: expect.stringContaining('02에서 고친 지형을 확인할 수 없습니다') })
+})
+
+it('checks the sent picture again at save time and keeps the whole group out if it changed', () => {
+  const fixture = createRoomWithSentDoodle(game, 'top-down')
+  const original = openRoom(game, sentDoodleRoom)
+  const next = blockDoodleCells(original, [{ x: 1, y: 0 }, { x: 30, y: 15 }])
+  const before = [fixture.workFile, fixture.installedMap].map(sha256File)
+  writeFileSync(fixture.layoutFile, 'changed', { flag: 'a' })
+  expect(saveRoom(game, sentDoodleRoom, randomUUID(), original.revision, next, false))
+    .toMatchObject({ ok: false, message: expect.stringContaining('보낸 낙서 또는 적용할 칸이 달라졌습니다') })
+  expect([fixture.workFile, fixture.installedMap].map(sha256File)).toEqual(before)
+})
+
+it('keeps doodle provenance only in the working placement through confirmation and all three exports', () => {
+  const fixture = createRoomWithSentDoodle(game, 'top-down')
+  const room = openRoom(game, sentDoodleRoom)
+  const pass = [{ x: 1, y: 0 }, { x: 30, y: 15 }]
+  const next = blockDoodleCells(room, pass)
+  const before = sha256File(fixture.installedMap)
+  const session = randomUUID()
+  const { passCheck: _pending, ...unchecked } = next
+  expect(saveRoom(game, sentDoodleRoom, session, room.revision, unchecked, true)).toMatchObject({ ok: false })
+  writeJsonAtomic(join(fixture.maker, '.map-output.json'), { sha256: 'old-output' })
+  const saved = saveRoom(game, sentDoodleRoom, session, room.revision, next, false)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(sha256File(fixture.installedMap)).toBe(before)
+  const reopened = openRoom(game, sentDoodleRoom)
+  expect(reopened.placement).toMatchObject({ passCheck: 'needed', doodleApplied: { ref: sentSource(room).snapshot.ref, pass } })
+  expect(publishRoom(game, sentDoodleRoom, saved.revision)).toMatchObject({ ok: false, message: '지형의 통행을 먼저 확인하세요.' })
+  const confirmed = saveRoom(game, sentDoodleRoom, session, saved.revision, unchecked, true)
+  if (!confirmed.ok) throw new Error(confirmed.message)
+  const scene = makeRoomScene(game, sentDoodleRoom, confirmed.revision, addonScripts)
+  if (!scene.ok) throw new Error(scene.message)
+  const review = publishRoom(game, sentDoodleRoom, confirmed.revision)
+  if (!review.ok && !review.approval) throw new Error(JSON.stringify(review))
+  const published = review.ok ? review : publishRoom(game, sentDoodleRoom, review.revision ?? confirmed.revision, undefined, review.approval)
+  if (!published.ok) throw new Error(JSON.stringify(published))
+  for (const path of [join(game, dirname(scene.scene.path), 'map.json'), join(fixture.maker, 'map.json'), fixture.installedMap]) {
+    const map = JSON.parse(readFileSync(path, 'utf8'))
+    expect(map.doodleApplied).toBeUndefined()
+    expect(map.pass[0][1]).toBe('#')
+    expect(map.pass[15][30]).toBe('#')
+  }
+  expect(openRoom(game, sentDoodleRoom).placement.doodleApplied?.pass).toEqual(pass)
+})
+
+it('clears old cell coordinates on resize and keeps the sent revision', () => {
+  createRoomWithSentDoodle(game, 'top-down')
+  const room = openRoom(game, sentDoodleRoom)
+  const before = blockDoodleCells(room, [{ x: 1, y: 0 }])
+  const placement = resizeRoom(before, [34, 16], { mode: 'middle' }, {}, {}).placement
+  expect(placement.doodleApplied).toEqual({ ...before.doodleApplied, pass: [], exits: [] })
+  expect(roomDoodleCoordinateProblem(placement, sentSource(room).snapshot)).toContain('칸 수')
+})
+
+it('recovers doodle provenance together with the pass edit and merges its same-value removal', () => {
+  createRoomWithSentDoodle(game, 'top-down')
+  const initial = openRoom(game, sentDoodleRoom)
+  const session = randomUUID()
+  const mark = { x: 1, y: 0 }
+  const staged = keepRoomDraft(game, sentDoodleRoom, session, blockDoodleCells(initial, [mark]), initial.placement)
+  const other = writeMapOutput({ ...initial.placement, passEdits: [{ x: 3, y: 3, pass: 'block' }] }, {})
+  expect(saveRoom(game, sentDoodleRoom, randomUUID(), initial.revision, other, false).ok).toBe(true)
+  const recovered = openRoom(game, sentDoodleRoom, staged)
+  expect(recovered.recovery).toBeUndefined()
+  expect(recovered.placement.passEdits).toEqual([{ x: 3, y: 3, pass: 'block' }, { ...mark, pass: 'block' }])
+  expect(recovered.placement).toMatchObject({ passCheck: 'needed', doodleApplied: { pass: [mark] } })
+  const doodleApplied = recovered.placement.doodleApplied!
+  const noSource = keepRoomDraft(game, sentDoodleRoom, session, { ...recovered.placement, doodleApplied: { ...doodleApplied, pass: [] } }, recovered.placement)
+  const manual = openRoom(game, sentDoodleRoom, noSource)
+  expect(manual.recovery).toBeUndefined()
+  expect(manual.placement.passEdits).toEqual(recovered.placement.passEdits)
+  expect(manual.placement.doodleApplied).toEqual({ ...doodleApplied, pass: [] })
+})
+
+it('leaves all doodle blocks in the draft until the conflicting pass cell is resolved', () => {
+  createRoomWithSentDoodle(game, 'top-down')
+  const initial = openRoom(game, sentDoodleRoom)
+  const first = { x: 1, y: 0 }, second = { x: 30, y: 15 }
+  const draft = keepRoomDraft(game, sentDoodleRoom, randomUUID(),
+    blockDoodleCells(initial, [first, second]), initial.placement)
+  const other = writeMapOutput({ ...initial.placement, passEdits: [{ ...first, pass: 'walk' }] }, {})
+  expect(saveRoom(game, sentDoodleRoom, randomUUID(), initial.revision, other, false).ok).toBe(true)
+  const before = sha256File(placementPath(game, sentDoodleRoom))
+  const conflict = openRoom(game, sentDoodleRoom, draft)
+  expect(conflict.recovery?.conflicts).toMatchObject([{ kind: 'pass', id: 'pass:1,0', saved: 'walk', mine: 'block' }])
+  expect(sha256File(placementPath(game, sentDoodleRoom))).toBe(before)
+  const recovered = openRoom(game, sentDoodleRoom, draft, undefined, { revision: conflict.revision, id: 'pass:1,0', use: 'saved' })
+  expect(recovered.recovery).toBeUndefined()
+  expect(recovered.placement.passEdits).toEqual([{ ...first, pass: 'walk' }, { ...second, pass: 'block' }])
+  expect(recovered.placement).toMatchObject({ passCheck: 'needed', doodleApplied: { pass: [second] } })
 })
 
 it.each(['manifestFile', 'snapshotFile', 'layoutFile', 'statusFile'] as const)('opens the room even when the sent doodle cannot be verified (%s)', (file) => {

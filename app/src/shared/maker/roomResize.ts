@@ -173,6 +173,7 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
   const next = {
     ...room, size, passCheck: 'needed' as const,
     resizeChanges: [...(room.resizeChanges ?? []), change],
+    ...(room.doodleApplied && { doodleApplied: { ...room.doodleApplied, pass: [], exits: [] } }),
     terrain: grid((x, y) => room.terrain[y]?.[x] ?? fill),
     walls: grid(wallAt),
     wallPieces: grid((x, y) => room.wallPieces[y]?.[x] ?? -1),

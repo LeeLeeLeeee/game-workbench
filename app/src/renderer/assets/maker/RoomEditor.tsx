@@ -1,12 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
-import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapRegistrationVersionProblem, mapLine, mapTerrainName, mapTileHeight, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
+import { duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, mapTerrainName, mapTileHeight, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomFrame, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
-import { quarterDoodleNotice, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
+import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
@@ -52,7 +52,7 @@ function roomGroundPixel(map: RoomPlacement, cell: Point, ground: Point): Point 
   const [x, y] = projectHeight(map, inside)
   return [Math.round(x), Math.round(y)]
 }
-type EditTask = { placement: RoomPlacement; confirm: boolean }
+type EditTask = { placement: RoomPlacement; confirm: boolean; boundary: boolean }
 type HistoryEntry = { placement: RoomPlacement; keptPropCount: number }
 type SaveFailure = { message: string; draft: string }
 
@@ -291,13 +291,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [showDoodle, setShowDoodle] = useState(false)
   const [doodleCell, setDoodleCell] = useState<Point | null>(null)
   const doodlePanelId = useId()
+  const [excludedDoodleCells, setExcludedDoodleCells] = useState<ReadonlySet<string>>(() => new Set())
+  const [doodleExit, setDoodleExit] = useState<Point | null>(null)
+  const [doodlePass, setDoodlePass] = useState<Point | null>(null)
   const doodleImport = initial.doodleImport
-  const doodleSnapshot = doodleImport && 'snapshot' in doodleImport ? doodleImport.snapshot : undefined
+  const doodleSource = doodleImport && 'snapshot' in doodleImport ? doodleImport : undefined
+  const doodleSnapshot = doodleSource?.snapshot
+  const footprints = useMemo(() => roomFootprints(initial.props), [initial.props])
   const doodleProblem = doodleSnapshot ? roomDoodleCoordinateProblem(map, doodleSnapshot)
     : doodleImport && 'reason' in doodleImport ? doodleImport.reason : undefined
   const inspectingDoodle = showDoodle && !!doodleSnapshot && !doodleProblem
-  const doodleCells = useMemo(() => inspectingDoodle && doodleSnapshot
-    ? roomDoodleImportCells(map, doodleSnapshot, roomFootprints(initial.props)) : [], [inspectingDoodle, doodleSnapshot, map, initial.props])
+  const doodleCells = useMemo(() => inspectingDoodle && doodleSource
+    ? roomDoodleImportCells(map, doodleSource.snapshot, footprints, doodleSource) : [], [inspectingDoodle, doodleSource, map, footprints])
   const [activePicture, setActivePicture] = useState<string | null>(null)
   const [pictureSources, setPictureSources] = useState<Record<string, RoomPictureImage>>(() => initial.pictures ?? {})
   const [pictureError, setPictureError] = useState('')
@@ -326,14 +331,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const heightTiles = useMemo(() => stageMap.version === 3 ? heightTileSurfaces(stageMap) : [], [stageMap])
   const passage = useMemo(() => map.version === 3 ? heightGrid(map) : null, [map])
   const reachability = useMemo(() => {
-    if (map.view !== 'quarter') return null
+    if (map.view === 'side') return null
     const players = map.actors.filter(({ tag }) => tag === 'player')
     const starts = players.flatMap(({ at }) => {
       const cell = mapCellAt(map, ...at)
       return cell ? [cell] : []
     })
     const sources = players.length ? starts : map.exits.map(({ cell }) => cell)
-    const cells = sources.length ? unreachableWalkCells(map, sources, passage?.edge) : []
+    const cells = sources.length ? unreachableWalkCells(map, sources, passage?.edge, map.view === 'quarter' && !passage) : []
     const start = players.length ? 'player 자리' : '출구'
     const warning = cells.length ? `${start}에서 갈 수 없는 걸음 칸 ${cells.length}개 · ${cells.slice(0, 8).map(cellLabel).join(', ')}${cells.length > 8 ? ' 외' : ''}` : ''
     const message = !sources.length ? '놓은 캐릭터의 꼬리표를 player로 바꾸거나 출구를 놓으세요. 그 자리에서 갈 수 없는 곳을 보여 줍니다.'
@@ -417,7 +422,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const stroke = useRef<{ pointer: number; point: Point | null; screen: Point; remembered: boolean } | null>(null)
   const latest = useRef(initial.placement)
   const save = useRef({ revision: initial.revision, base: initial.placement, pending: [] as EditTask[], running: false, blocked: false, draft: '' })
-  const footprints = useMemo(() => roomFootprints(initial.props), [initial.props])
   const settings = useMemo(() => ({ ...initial.settings, size: map.size }), [initial.settings, map.size])
   const setData = useMemo(() => map.tilesets.flatMap(({ name, upper, lower }) =>
     initial.tiles[name] ? [{ ...initial.tiles[name], upper, lower }] : []), [initial.tiles, map.tilesets])
@@ -494,6 +498,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (queue.blocked || duplicateExitCells(placement.exits).length) return false
     const current = latest.current
     const next = keepRoomOrder(current, writeMapOutput(placement, footprints))
+    if (next.doodleApplied) next.doodleApplied = cleanRoomDoodleApplied(next, next.doodleApplied)
+    const boundary = confirm || JSON.stringify(current.doodleApplied) !== JSON.stringify(next.doodleApplied)
     const problem = roomHeightProblem(next, footprints, initial.wallSets, !isLoweringHeight(current, next))
     if (problem) {
       setHeightNotice(problem)
@@ -520,9 +526,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setNotice('')
     setKeptPropCount(propsKept)
     const { pending } = queue
-    // The newest snapshot includes the preceding brush updates. Keep confirmation as its own write.
-    if (!confirm && pending.length > 0 && !pending.at(-1)?.confirm) pending.pop()
-    pending.push({ placement: next, confirm })
+    // Keep confirmations and changes to doodle attribution as separate writes.
+    if (!boundary && pending.length > 0 && !pending.at(-1)?.boundary) pending.pop()
+    pending.push({ placement: next, confirm, boundary })
     if (!queue.running) {
       window.wbFlushRoomSaves ??= flushRoomSaves
       const running = flush()
@@ -552,11 +558,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (!next) return
     const { passCheck: _passCheck, ...previous } = next.placement
     const current = latest.current
-    const checksPass = !!current.passCheck || current.size.join() !== previous.size.join()
+    const blocked = new Set(current.passEdits.filter(({ pass }) => pass === 'block').map(mapCellKey))
+    const addsDoodleBlock = previous.doodleApplied?.pass.some((cell) => !blocked.has(mapCellKey(cell)))
+    const resized = JSON.stringify(current.resizeChanges) !== JSON.stringify(previous.resizeChanges)
+    const checksPass = !!current.passCheck || resized || current.size.join() !== previous.size.join() || addsDoodleBlock
     const confirmed = confirmedPass.current
-    const restore = checksPass && !!confirmed && previous.pass.length === confirmed.length &&
+    const restore = checksPass && !addsDoodleBlock && !!confirmed && previous.pass.length === confirmed.length &&
       previous.pass.every((row, index) => row === confirmed[index])
     edit(checksPass && !restore ? { ...previous, passCheck: 'needed' } : previous, restore, () => {
+      setDoodleExit(null)
+      setDoodlePass(null)
       history.current[direction].pop()
       history.current[direction === 'undo' ? 'redo' : 'undo'].push({ placement: current, keptPropCount })
       setItem(null)
@@ -656,6 +667,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       if (next === current) return
       next = resolveRoomWalls(next, initial.wallSets, current)
     } else {
+      const editedCells = new Set(cells.map((cell) => cell.join()))
+      const applied = current.doodleApplied
+      const oldSources = applied?.pass.filter((cell) => !editedCells.has(mapCellKey(cell)))
       const edits = new Map(current.passEdits.map((entry) => [`${entry.x},${entry.y}`, entry]))
       let changed = false
       for (const [x, y] of cells) {
@@ -666,8 +680,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           changed = true
         }
       }
-      if (!changed) return
-      next = { ...current, passEdits: [...edits.values()] }
+      if (!changed && oldSources?.length === applied?.pass.length) return
+      next = { ...current, passEdits: [...edits.values()],
+        ...(applied && oldSources && { doodleApplied: { ...applied, pass: oldSources } }) }
     }
     edit(next, false, () => {
       if (stroke.current?.remembered) return
@@ -827,7 +842,51 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     return null
   }
 
-  function putExit(cell: Point) {
+  function applyDoodlePass() {
+    if (!doodleSource || locked) return
+    const current = latest.current
+    const cells = roomDoodleImportCells(current, doodleSource.snapshot, footprints, doodleSource)
+      .filter((cell) => cell.status === 'available' && !excludedDoodleCells.has(mapCellKey(cell)))
+      .map(({ x, y }) => ({ x, y }))
+    if (!cells.length) return
+    const previous = roomDoodleApplied(doodleSource, current.doodleApplied)
+    const next: RoomPlacement = {
+      ...current, passCheck: 'needed',
+      passEdits: [...current.passEdits, ...cells.map((cell) => ({ ...cell, pass: 'block' as const }))],
+      doodleApplied: { ...previous, pass: [...previous.pass, ...cells] }
+    }
+    if (edit(next, false, () => {
+      if (!current.passCheck) confirmedPass.current = current.pass
+      remember()
+    })) {
+      chooseTool('pass')
+      setLayers((layers) => ({ ...layers, pass: { visible: true, opacity: layers.pass.opacity || 100 } }))
+      setNotice(`낙서에서 통행 초안 ${cells.length}칸을 적용했습니다.`)
+    }
+  }
+
+  function nextExitID(current: RoomPlacement) {
+    let ordinal = 1
+    const ids = new Set(current.exits.map(({ id }) => id))
+    while (ids.has(`exit_${ordinal}`)) ordinal++
+    return `exit_${ordinal}`
+  }
+
+  function chooseDoodleAction(action: 'exit' | 'side-pass', cell: Point) {
+    chooseTool(action === 'exit' ? 'exit' : 'pass')
+    if (action === 'side-pass') {
+      setLayers((layers) => ({ ...layers, pass: { visible: true, opacity: layers.pass.opacity || 100 } }))
+      setDoodlePass(cell)
+      return
+    }
+    setExitIndex(null)
+    setExitMode('new')
+    setExitDraft({ id: nextExitID(latest.current), frame: '', openFrame: '' })
+    setDoodleExit(cell)
+  }
+
+  function putExit(cell: Point, fromDoodle = false) {
+    if (doodleExit && !fromDoodle) return
     const current = latest.current
     const existing = current.exits.findIndex(({ cell: [x, y] }) => x === cell[0] && y === cell[1])
     if (exitMode === 'move') {
@@ -845,15 +904,30 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setExitMode('select')
       return
     }
-    let ordinal = 1
-    while (current.exits.some(({ id }) => id === `exit_${ordinal}`)) ordinal++
     const { id, frame, openFrame } = exitDraft
+    const exitID = id || nextExitID(current)
     if (id && current.exits.some((exit) => exit.id === id)) {
       setNotice('같은 이름의 출구가 있습니다.')
       return
     }
-    if (updatePlacement({ ...current, exits: [...current.exits, { id: id || `exit_${ordinal}`, cell,
-      ...(frame ? { frame } : {}), ...(openFrame ? { openFrame } : {}) }] })) {
+    const next: RoomPlacement = { ...current, exits: [...current.exits, { id: exitID, cell,
+      ...(frame ? { frame } : {}), ...(openFrame ? { openFrame } : {}) }] }
+    if (fromDoodle && doodleSource) {
+      if (!id) {
+        setNotice('놓을 출구의 이름을 입력하세요.')
+        return
+      }
+      const [x, y] = cell
+      if (!roomDoodleImportCells(current, doodleSource.snapshot, footprints, doodleSource)
+        .some((mark) => mark.x === x && mark.y === y && mark.action === 'exit')) {
+        setNotice('낙서에서 출구를 놓을 칸이 달라졌습니다. 방을 다시 열어 확인하세요.')
+        return
+      }
+      const applied = roomDoodleApplied(doodleSource, current.doodleApplied)
+      next.doodleApplied = { ...applied, exits: [...applied.exits, { id: exitID, cell }] }
+    }
+    if (updatePlacement(next)) {
+      setDoodleExit(null)
       setExitIndex(current.exits.length)
       setExitMode('select')
     }
@@ -956,6 +1030,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     cancelPointerEdit()
     setShowDoodle(false)
     setDoodleCell(null)
+    setDoodleExit(null)
+    setDoodlePass(null)
     setWallSkipped([])
     setHeightNotice('')
     setDirectionCell(null)
@@ -1010,6 +1086,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       undoOrRedo(event.shiftKey ? 'redo' : 'undo')
     } else if (event.key === 'Escape') {
       cancelPointerEdit()
+      setDoodleExit(null)
+      setDoodlePass(null)
       if (tool === 'exit') {
         if (exitMode !== 'move') setExitIndex(null)
         setExitMode('select')
@@ -1346,7 +1424,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const next = { ...exit, ...patch }
     if (!next.frame) delete next.frame
     if (!next.openFrame) delete next.openFrame
-    updatePlacement({ ...map, exits: map.exits.map((entry) => entry === exit ? next : entry) })
+    const doodleApplied = patch.id !== undefined && map.doodleApplied ? {
+      ...map.doodleApplied, exits: map.doodleApplied.exits.map((entry) => entry.id === exit.id ? { ...entry, id: next.id } : entry)
+    } : map.doodleApplied
+    updatePlacement({ ...map, exits: map.exits.map((entry) => entry === exit ? next : entry), doodleApplied })
   }
 
   const needsPassCheck = !!map.passCheck
@@ -1590,11 +1671,21 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             cancelPointerEdit()
             setCameraPreview(false)
             setDoodleCell(null)
+            setDoodleExit(null)
+            setDoodlePass(null)
+            if (!showDoodle) setExcludedDoodleCells(new Set())
             setShowDoodle(!showDoodle)
           }}>낙서에서 가져오기</Button>
           {showDoodle && <RoomDoodleImportPanel id={doodlePanelId} problem={doodleProblem}
             revision={doodleSnapshot?.ref.revision ?? ('revision' in doodleImport ? doodleImport.revision : undefined)}
-            count={doodleSnapshot?.doodle.cells.length} cells={doodleCells} selected={doodleCell} />}
+            count={doodleSnapshot?.doodle.cells.length} cells={doodleCells} selected={doodleCell}
+            appliedRevision={map.doodleApplied?.ref.revision} excluded={excludedDoodleCells} disabled={locked}
+            onExclude={(cell, excluded) => setExcludedDoodleCells((previous) => {
+              const next = new Set(previous)
+              if (excluded) next.add(mapCellKey(cell))
+              else next.delete(mapCellKey(cell))
+              return next
+            })} onApply={applyDoodlePass} onAction={chooseDoodleAction} />}
         </>}
         <RoomLayers layers={layers} onChange={(next) => {
           if (next.pass.visible !== layers.pass.visible) passToggled.current = true
@@ -1611,7 +1702,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </>
           : tool === 'exit' ? <>
             <Button disabled={locked} aria-pressed={exitMode === 'new'} onClick={() => {
-              setExitIndex(null); setExitMode('new'); setExitDraft({ id: '', frame: '', openFrame: '' })
+              setDoodleExit(null); setExitIndex(null); setExitMode('new'); setExitDraft({ id: '', frame: '', openFrame: '' })
             }}>새 출구</Button>
             {exit && <Button disabled={locked} aria-pressed={exitMode === 'move'}
               onClick={() => setExitMode(exitMode === 'move' ? 'select' : 'move')}>출구 옮기기</Button>}
@@ -1622,6 +1713,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               displayName={(name) => initial.props[name]?.displayName}
               onNewProp={onNewRoomAsset ? () => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize })) : undefined}
               remove={exit ? removeExit : undefined} />
+            {doodleExit && <>
+              <p className="room-tool-hint">낙서 출입구 {cellLabel(doodleExit)}에 놓을 출구의 이름을 확인하세요.</p>
+              <Button disabled={locked} onClick={() => putExit(doodleExit, true)}>출구 놓기</Button>
+            </>}
           </> : tool === 'wall' ? <>
             <label className="room-material-select">벽 세트 <select aria-label="벽 세트" value={wall} disabled={locked || !wall} onChange={(event) => setWall(event.target.value)}>
               {!wall && <option value="">등록 벽 세트 없음</option>}
@@ -1731,6 +1826,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           }} />}
         </> : tool === 'pass' && <>
           <h2>통행 붓</h2>
+          {doodlePass && <p className="room-tool-hint">낙서 구멍 {cellLabel(doodlePass)}의 통행을 정한 뒤 칸을 칠하세요.</p>}
           {passOptions.map((option) => <Button key={option} ref={option === 'block' ? footingBrushButton : undefined}
             aria-pressed={pass === option} onClick={() => setPass(option)}>{passLabels[option]}</Button>)}
           <Button aria-pressed={pass === 'default'} onClick={() => setPass('default')}>기본 통행</Button>
@@ -1800,7 +1896,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 style={{ left: guideAt[0] * zoom, top: (guideAt[1] - referenceHeight) * zoom, height: referenceHeight * zoom }}>
                 <span className="room-height-guide-label">기준 키 {referenceHeight}px</span>
               </span>}
-              {inspectingDoodle && <RoomDoodleImportOverlay cells={doodleCells} selected={doodleCell} tileSize={map.tileSize * zoom} />}
+              {inspectingDoodle ? <RoomDoodleImportOverlay cells={doodleCells} excluded={excludedDoodleCells} selected={doodleCell} tileSize={map.tileSize * zoom} />
+                : map.view !== 'quarter' && ((layerOpacity('pass') > 0 && !!map.doodleApplied?.pass.length) || doodleExit || doodlePass) &&
+                  <RoomDoodleImportOverlay cells={layerOpacity('pass') > 0
+                    ? (map.doodleApplied?.pass ?? []).map((cell) => ({ ...cell, status: 'applied' })) : []}
+                    selected={doodleExit ?? doodlePass} tileSize={map.tileSize * zoom} />}
               <RoomOverlay map={stageMap} zoom={zoom} above={above} passOpacity={layerOpacity('pass')} heightLabels={tool === 'height' ? map : null}
                 heightTiles={heightTiles} closedEdges={closedEdges} tabIndex={0}
                 aria-describedby={stageHintId} onKeyDown={stageKeys}

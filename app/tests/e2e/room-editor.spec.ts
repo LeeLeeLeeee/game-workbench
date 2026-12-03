@@ -128,10 +128,111 @@ for (const view of ['side', 'top-down'] as const) {
   })
 }
 
-test('sent room doodle gives a quarter-view notice in the room editor', async () => {
-  await openLegacy()
+test('sent room doodle gives a quarter-view notice even with a quarter-view sent draft', async () => {
+  const fixture = createRoomWithSentDoodle(game, 'quarter')
+  const before = sha256File(fixture.snapshotFile)
+  await openSentDoodleRoom()
+  expect(sha256File(fixture.snapshotFile)).toBe(before)
   await expect(room().getByText('쿼터뷰 방은 낙서를 그림과 배치 초안의 참고로만 씁니다.', { exact: false })).toBeVisible()
   await expect(room().getByRole('button', { name: '낙서에서 가져오기' })).toHaveCount(0)
+})
+
+async function openSentDoodleRoom() {
+  await restart()
+  await list()
+  await card('registered', sentDoodleRoom).click()
+  await page.getByRole('tab', { name: '방 편집', exact: true }).click()
+  await expect(roomCanvas()).toBeVisible()
+}
+
+async function sentDoodleCell(x: number, y: number) {
+  const canvas = roomCanvas()
+  const dims = await canvas.evaluate((node) => ({ width: node.clientWidth, height: node.clientHeight }))
+  await canvas.click({ position: { x: (x + 0.5) * dims.width / 32, y: (y + 0.5) * dims.height / 16 } })
+}
+
+test('sent room doodle applies only the selected top-down blocks, then undoes and redoes the group', async () => {
+  const fixture = createRoomWithSentDoodle(game, 'top-down')
+  const initial = sha256File(fixture.installedMap)
+  await openSentDoodleRoom()
+  await openLayers()
+  const opacity = layerDock().getByRole('slider', { name: '통행 기호와 닫힌 경계 불투명도' })
+  if (await passLayer().getAttribute('aria-pressed') === 'false') await passLayer().click()
+  await opacity.press('Home')
+  await expect(opacity).toHaveValue('0')
+  await passLayer().click()
+
+  const toggle = room().getByRole('button', { name: '낙서에서 가져오기' })
+  await toggle.click()
+  const panel = room().getByRole('region', { name: '보낸 방 배치 낙서' })
+  await expect(panel.getByRole('button', { name: '통행 초안 적용 · 2칸' })).toBeVisible()
+  await sentDoodleCell(30, 15)
+  await panel.getByRole('checkbox', { name: '통행 초안에 포함' }).uncheck()
+  await expect(room().locator('.room-doodle-overlay path.excluded')).toBeVisible()
+  await panel.getByRole('button', { name: '통행 초안 적용 · 1칸' }).click()
+
+  const edits = () => readPlacement(game, sentDoodleRoom).passEdits
+  const applied = [{ x: 1, y: 0, pass: 'block' }]
+  await expect.poll(edits).toEqual(applied)
+  await expect(passLayer()).toHaveAttribute('aria-pressed', 'true')
+  await expect(room().locator('.room-doodle-overlay path.applied')).toBeVisible()
+  await expect(room().getByText('꼬리표를 player로 바꾸거나', { exact: false })).toBeVisible()
+  await expect(room().getByRole('button', { name: '통행 확인', exact: true })).toBeVisible()
+  expect(sha256File(fixture.installedMap)).toBe(initial)
+
+  await room().getByRole('button', { name: '되돌리기', exact: true }).click()
+  await expect.poll(edits).toEqual([])
+  expect(readPlacement(game, sentDoodleRoom).doodleApplied).toBeUndefined()
+  await room().getByRole('button', { name: '다시 하기', exact: true }).click()
+  await expect.poll(edits).toEqual(applied)
+  await expect(room().locator('.room-doodle-overlay path.applied')).toBeVisible()
+  await room().getByRole('button', { name: '통행 확인', exact: true }).click()
+  await expect.poll(() => readPlacement(game, sentDoodleRoom).passCheck).toBeUndefined()
+  // Repainting the same pass value should keep the value and retire the old attribution.
+  await room().getByRole('button', { name: '막힘', exact: true }).click()
+  await sentDoodleCell(1, 0)
+  await expect.poll(() => readPlacement(game, sentDoodleRoom).doodleApplied?.pass).toEqual([])
+  await room().getByRole('button', { name: '되돌리기', exact: true }).click()
+  await expect.poll(() => readPlacement(game, sentDoodleRoom).doodleApplied?.pass).toEqual([{ x: 1, y: 0 }])
+  expect(edits()).toEqual(applied)
+
+  await openSentDoodleRoom()
+  await room().getByRole('button', { name: '낙서에서 가져오기' }).click()
+  const reopened = room().getByRole('region', { name: '보낸 방 배치 낙서' })
+  await expect(reopened).toContainText('가져온 낙서 1판')
+  await expect(reopened).toContainText('낙서에서 적용함 1칸')
+  expect(sha256File(fixture.installedMap)).toBe(initial)
+})
+
+test('sent room doodle hands a side-view hole and an entrance to their own tools', async () => {
+  const fixture = createRoomWithSentDoodle(game, 'side')
+  const before = sha256File(fixture.workFile)
+  await openSentDoodleRoom()
+  const toggle = room().getByRole('button', { name: '낙서에서 가져오기' })
+  await toggle.click()
+  await sentDoodleCell(30, 15)
+  await room().getByRole('button', { name: '통행 도구에서 확인' }).click()
+  await expect(room().getByText('낙서 구멍', { exact: false })).toBeVisible()
+  await expect(room().locator('.room-doodle-overlay rect.selected')).toBeVisible()
+  await expect(room().getByText('꼬리표를 player로 바꾸거나', { exact: false })).toHaveCount(0)
+  expect(sha256File(fixture.workFile)).toBe(before)
+
+  await toggle.click()
+  await sentDoodleCell(31, 0)
+  await room().getByRole('button', { name: '이 칸에 출구 준비' }).click()
+  await expect(room().getByText('놓을 출구의 이름을 확인하세요.', { exact: false })).toBeVisible()
+  await sentDoodleCell(25, 5)
+  expect(sha256File(fixture.workFile)).toBe(before)
+  await setField('출구 이름', 'east')
+  await room().getByRole('button', { name: '출구 놓기', exact: true }).click()
+  await expect.poll(() => readPlacement(game, sentDoodleRoom).exits).toEqual([{ id: 'east', cell: [31, 0] }])
+  await expect.poll(() => readPlacement(game, sentDoodleRoom).doodleApplied?.exits).toEqual([{ id: 'east', cell: [31, 0] }])
+  await setField('출구 이름', 'north_east')
+  await expect.poll(() => readPlacement(game, sentDoodleRoom).doodleApplied?.exits).toEqual([{ id: 'north_east', cell: [31, 0] }])
+  await room().getByRole('button', { name: '출구 옮기기', exact: true }).click()
+  await sentDoodleCell(25, 5)
+  await expect.poll(() => readPlacement(game, sentDoodleRoom).doodleApplied?.exits).toEqual([])
+  expect(readPlacement(game, sentDoodleRoom).exits).toEqual([{ id: 'north_east', cell: [25, 5] }])
 })
 
 async function cell(setting: Pick<MapSettings, 'size' | 'tileSize' | 'view'>, point: Point): Promise<Point> {
