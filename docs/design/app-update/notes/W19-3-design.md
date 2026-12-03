@@ -388,3 +388,13 @@ agy 검토(`reviews/W19-3-agy.md`: 틀린 곳 9, 빠진 것 11, 겹침 7, 제안
 - **명령 허용:** 새 도구 `tools/make/poses.py`(19-3a)와 `tools/make/directions.py`(19-3e)를 `tools/agent/run`의 `PYTHON_TOOLS`와 `main/agents/launch.ts`의 `MAKE_TOOLS`에 넣습니다. 넣지 않으면 앱이 띄운 Claude Code가 종료 코드 126으로 거절됩니다.
 - **파일 목록에 더할 것:** 19-3b에 `main/assets/layout.ts`, `main/assets/scan.ts`, `shared/ipc.ts`. 19-3f에 `main/assets/scan.ts`.
 - 줄 번호 바로잡기: 공격 상자 좌표 기준은 `shared/play/types.ts:175-176`입니다.
+
+## B0 실험 뒤 리드 결정 (2026-12-03)
+
+결과는 `notes/W19-3-B0.md`입니다.
+
+1. **자세 그림은 안 C(자세마다 따로 그림)로 만듭니다.** 안 A(한 장에 네 칸)는 세 번 중 두 번이 배경과 칸 테두리 때문에 32px 변환에서 멈췄고, 안 C는 세 번 모두 변환됐습니다. 요청은 네 번이 되지만 사람이 막히는 일이 적습니다. RotSprite 안(B)은 쓰지 않습니다.
+2. **`06-poses`에 손질을 넣습니다.** 변환 뒤 에이전트가 04와 같은 `patches.json` 방식으로 외곽선 끊김과 길이를 고치고, 그 뒤에 2절 자동 검사를 합니다. 길이 기준은 칸 사이와 아이콘 대비 모두 2px 안으로 넓힙니다(32px 곡괭이에서 1px은 그림 AI 결과가 한 번도 맞추지 못함).
+3. **네 자세 각도는 제안값(−30, 110, 20, −70)으로 확정합니다.** 실제로 그린 각도가 16칸 중 14칸에서 10° 안이었습니다.
+4. **손 정보의 자동 자세는 시작값입니다(B0-c).** 치켜드는 프레임은 자동값이 틀리므로, 에이전트가 `hand-check.png`를 보고 계획의 `poses[].hand`로 고칩니다. `tools/animate/RUNBOOK.md` 손 정보 단락에 적습니다.
+5. **B0-b(빈 주먹 캐릭터)는 아직 하지 않았습니다.** S1 전에 합니다.
