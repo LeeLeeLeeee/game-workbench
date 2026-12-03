@@ -5,7 +5,7 @@ import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'elect
 import { playArena } from './arena'
 import { cancelCombat, prepareCombat, runCombat } from './combat'
 import { saveSkillChecks } from './checks'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { addFeedback, applyAttempt, adoptAttempt, createExperiment, deleteExperimentAttempt, duplicateExperiment, getExperiment, listExperiments, saveRequest, setVerdict, updateExperiment } from './experiments'
 import { deleteRefusal, type AgentOrchestrator } from '../agents/orchestrator'
 import { getGame, godotPathFor } from '../config'
@@ -24,6 +24,7 @@ import { readSettings } from '../workbench'
 import { connectPlay, enableGym, importAddon, readPlayConnection, recordPlayVerified, validatePlayConnection } from './playConnection'
 import { checkWiring, requestWiring } from './wiring'
 import { readPlayAddon, restorePlayAddon, updatePlayAddon } from './playAddon'
+import { importSkillNames, previewSkillNamesImport, readSkillNames, setSkillNames } from '../assets/skillNames'
 
 /** Game entry + effective Godot path (per-game override, else global). */
 function resolveGame(gameId: string): GymGame {
@@ -74,6 +75,30 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
 
   const repo = dirname(app.getAppPath())
   const game = (gameId: string): string => getGame(gameId).path
+  handle('skillNames', (gameId) => readSkillNames(game(gameId)))
+  handle('setSkillNames', (gameId, id, names, sha256) => {
+    const result = setSkillNames(game(gameId), id, names, sha256)
+    if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'effects' })
+    return result
+  })
+  handle('skillNamesImportPreview', async (gameId, source) => {
+    const path = game(gameId)
+    if (source === '') {
+      const window = BrowserWindow.getFocusedWindow()
+      const options: OpenDialogOptions = {
+        title: '게임 이름을 가져올 파일', defaultPath: path, properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }]
+      }
+      const picked = await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options))
+      if (picked.canceled || !picked.filePaths[0]) return { skills: {}, problems: [] }
+      source = relative(path, picked.filePaths[0])
+    }
+    return previewSkillNamesImport(path, source)
+  })
+  handle('importSkillNames', (gameId, source, sha256) => {
+    const result = importSkillNames(game(gameId), source, sha256)
+    if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'effects' })
+    return result
+  })
   handle('gymBugList', (gameId) => listBugMemos(game(gameId), repo))
   handle('gymBugSave', async (gameId, memo) => {
     const result = await saveBugMemo(game(gameId), repo, memo)

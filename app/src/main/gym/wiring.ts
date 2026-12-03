@@ -33,7 +33,7 @@ export function requestWiring(game: GymGame, repo: string, request: WiringReques
     })
     if (!draft.ok) return draft
     const result = saveRequest(game.path, repo, draft.id, { want, problem: '', keep: '' }, open?.attempts.at(-1)?.id ?? null,
-      undefined, { skill: id, scene, target, names: {}, files: [] })
+      undefined, { skill: id, scene, target })
     if (result.ok && open?.archived) updateExperiment(game.path, open.id, { archived: false })
     return { ...result, experiment: draft.id }
   } catch (error) { return { ok: false, message: message(error) } }

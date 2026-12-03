@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -35,5 +36,49 @@ it.skipIf(!existsSync(godot))('native physics agrees on hit, miss, wall, prop, s
     const input = JSON.parse(readFileSync(join(game, result.dir, 'skill/input.json'), 'utf8')) as { files: { path: string }[] }
     expect(input.files.some((f) => f.path.endsWith('knight/attack.png'))).toBe(true)
     expect(readFileSync(sprite)).toEqual(original)
+  } finally { rmSync(game, { recursive: true, force: true }) }
+})
+
+it.skipIf(!existsSync(godot))('native hurtboxes follow asset reactions with no options, and respect per-reaction overrides', () => {
+  const game = mkdtempSync(join(tmpdir(), 'wb-combat-reactions-godot-'))
+  try {
+    cpSync(join(repo, 'godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
+    writeFileSync(join(game, 'project.godot'), 'config_version=5\n')
+    writeFileSync(join(game, 'skill.json'), JSON.stringify(newSkill('attack', '공격', 'hero', 'attack', 2, 0, 'melee')))
+    const motion = (id: string) => ({ durations: [100, 100], hurtboxes: [{ id, from: 0, to: 1, box: { x: 0, y: -10, width: 10, height: 10 } }] })
+    writeFileSync(join(game, 'asset.json'), JSON.stringify({
+      motions: { attack: motion('attack'), idle: motion('idle'), flinch: motion('flinch'), stagger: motion('stagger') },
+      reactions: { light: 'flinch', heavy: 'stagger' }
+    }))
+    writeFileSync(join(game, 'check.gd'), `extends SceneTree
+const Play = preload("res://addons/workbench_play/workbench_play.gd")
+const ASSET := "res://asset.json"
+func _initialize():
+	check.call_deferred()
+
+func check():
+	var play := Play.new()
+	var attacker := Node2D.new()
+	var normal := Node2D.new()
+	var override_actor := Node2D.new()
+	for node in [play, attacker, normal, override_actor]:
+		root.add_child(node)
+	if not (play.configure(attacker, "res://skill.json", ASSET)
+		and play.add_target("normal", normal, ASSET, 100)
+		and play.add_target("overridden", override_actor, ASSET, 100, {"reactions":{"light":null}})):
+		quit(1)
+		return
+	var results := []
+	for target in play.state.targets:
+		for reaction in ["light", "heavy"]:
+			target.reaction = reaction
+			target.facing = Vector2.RIGHT
+			results.append(play._core.hurt_shapes(target)[0].id)
+	print("HURTBOXES ", JSON.stringify(results))
+	quit()
+`)
+    const result = execFileSync(godot, ['--headless', '--path', game, '--script', 'res://check.gd'],
+      { encoding: 'utf8', timeout: 20_000, killSignal: 'SIGKILL' })
+    expect(result).toContain('HURTBOXES ["flinch","stagger","idle","stagger"]')
   } finally { rmSync(game, { recursive: true, force: true }) }
 })

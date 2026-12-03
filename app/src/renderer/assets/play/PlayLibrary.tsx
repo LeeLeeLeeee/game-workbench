@@ -1,6 +1,7 @@
 import { isCharacter } from '../../../shared/maker/kinds'
 import type { RequestMotion } from '../AssetsTab'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { SkillNamesImportPreview } from '../../../shared/skillNames'
 import type { CharacterListView, PlayAssetList } from '../../../shared/types'
 import { errorText } from '../../input'
 import { Button, Icon, Spinner } from '../../ui'
@@ -30,6 +31,17 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
   const [plays, setPlays] = useState<PlayAssetList | null>(null)
   const [list, setList] = useState<CharacterListView | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [nameProblems, setNameProblems] = useState<string[]>([])
+  const [defaultCount, setDefaultCount] = useState<number | null>(null)
+  const [preview, setPreview] = useState<{ file: SkillNamesImportPreview; sha256: string | null } | null>(null)
+  const [imported, setImported] = useState<{ source: string; references: string[] } | null>(null)
+  const [importProblem, setImportProblem] = useState('')
+  const [working, setWorking] = useState(false)
+  const confirm = useRef<HTMLDialogElement>(null)
+
+  useEffect(() => {
+    if (preview && !confirm.current?.open) confirm.current?.showModal()
+  }, [preview])
 
   const loadPlays = useCallback(async () => {
     try { setPlays(await window.wb.listPlayAssets(gameId)) } catch { setPlays({ effects: [], skills: [] }) }
@@ -37,24 +49,84 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
   const loadList = useCallback(async () => {
     try { setList(await window.wb.listCharacters(gameId)); setError(null) } catch (e) { setError(errorText(e)) }
   }, [gameId])
+  const loadNames = useCallback(async () => {
+    try {
+      const view = await window.wb.skillNames(gameId)
+      setNameProblems(view.problems)
+      const file = view.sha256 === null && !view.problems.length
+        ? await window.wb.skillNamesImportPreview(gameId, 'data/assets.json')
+        : null
+      setDefaultCount(file?.count ?? null)
+    } catch (error) { setNameProblems([errorText(error)]); setDefaultCount(null) }
+  }, [gameId])
   useEffect(() => {
     void loadPlays()
+    void loadNames()
     void loadList()
-    return window.wb.onChanged((event) => {
+    const focus = (): void => { void loadPlays(); void loadNames() }
+    window.addEventListener('focus', focus)
+    const off = window.wb.onChanged((event) => {
       if (event.gameId !== gameId) return
-      if (event.scope === 'effects' || event.scope === 'assets' || event.scope === 'settings') void loadPlays()
+      if (event.scope === 'effects' || event.scope === 'assets' || event.scope === 'settings') focus()
       if (event.scope === 'assets' || event.scope === 'settings') void loadList()
     })
-  }, [gameId, loadPlays, loadList])
+    return () => { off(); window.removeEventListener('focus', focus) }
+  }, [gameId, loadPlays, loadList, loadNames])
+
+  const openImport = async (source: string): Promise<void> => {
+    setWorking(true)
+    setImportProblem('')
+    try {
+      const [file, view] = await Promise.all([window.wb.skillNamesImportPreview(gameId, source), window.wb.skillNames(gameId)])
+      if (file.source || file.problems.length) setPreview({ file, sha256: view.sha256 })
+    } catch (error) { setImportProblem(errorText(error)) } finally { setWorking(false) }
+  }
+
+  const closeImport = (): void => { setPreview(null); setImportProblem('') }
+  const applyImport = async (): Promise<void> => {
+    const source = preview?.file.source
+    if (!preview || !source || working) return
+    setWorking(true)
+    setImportProblem('')
+    try {
+      const result = await window.wb.importSkillNames(gameId, source, preview.sha256)
+      if (!result.ok) { setImportProblem(result.message); return }
+      setDefaultCount(null)
+      setImported({ source, references: result.references })
+      closeImport()
+    } catch (error) { setImportProblem(errorText(error)) } finally { setWorking(false) }
+  }
 
   const rows = list?.characters ?? []
-  const back = (): void => setPlay(null)
+  const back = (): void => { setPlay(null); void loadPlays(); void loadNames() }
   const open = (next: { kind: 'effect' | 'skill'; id: string }): void => { setPlay(next); void loadPlays() }
 
   if (play === null) return <><AssetLibrary notice={error} onOpenSettings={onOpenSettings} onNew={(kind) => setPlay({ kind, id: null })}
     onDrawPath={() => setDrawing(true)} drawingPath={drawing}
+    more={[{ label: '다른 파일에서 이름 가져오기…', onSelect: () => void openImport(''), disabled: working }]}
+    skillNotice={<>
+      {nameProblems.length > 0 && <p className="al-notice" role="alert">스킬 대응표 · {nameProblems.join(' · ')}</p>}
+      {defaultCount !== null && <div className="al-notice"><span>data/assets.json에 게임 행동 이름 {defaultCount}개가 있습니다</span>
+        <Button disabled={working} onClick={() => void openImport('data/assets.json')}>대응표로 가져오기</Button></div>}
+      {imported && <p className="al-notice" role="status">{imported.references.length
+        ? `게임 코드는 아직 ${imported.source}에서 스킬을 찾습니다 (${imported.references.join(', ')}). 전투 잇기를 맡기면 에이전트가 새 대응표를 읽게 바꿉니다.`
+        : `${imported.source}에서 게임 이름을 가져왔습니다.`}</p>}
+      {!preview && importProblem && <p className="al-notice" role="alert">{importProblem}</p>}
+    </>}
     plays={plays} onEffect={(id) => setPlay({ kind: 'effect', id })} onSkill={(id) => setPlay({ kind: 'skill', id })} onFree={onFree}
     skillTable={(skills, grouped) => <SkillTable gameId={gameId} skills={skills} grouped={grouped} effects={plays?.effects ?? []} characters={rows} onOpen={(id) => setPlay({ kind: 'skill', id })} onSaved={() => void loadPlays()} />} />
+    {preview && <dialog ref={confirm} className="al-skill-import" aria-label="게임 이름 가져오기"
+      onCancel={(event) => { event.preventDefault(); if (!working) closeImport() }}>
+      <h2>게임 이름 가져오기</h2>
+      {preview.file.source && <p className="caption">{preview.file.source}</p>}
+      <ul>{Object.entries(preview.file.skills).map(([name, { skill }]) => <li key={name}>{name} → {skill}</li>)}
+        {preview.file.problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>
+      {importProblem && <p role="alert">{importProblem}</p>}
+      <div className="pa-row">
+        <Button disabled={working} onClick={closeImport}>닫기</Button>
+        <Button variant="primary" disabled={working || Object.keys(preview.file.skills).length === 0} onClick={() => void applyImport()}>가져오기</Button>
+      </div>
+    </dialog>}
     {drawing && <PathEditor gameId={gameId} characters={rows} initialCharacter="" initialAnchor="actorFeet"
       onClose={() => setDrawing(false)} onExported={(id) => { setDrawing(false); open({ kind: 'effect', id }) }} />}
   </>

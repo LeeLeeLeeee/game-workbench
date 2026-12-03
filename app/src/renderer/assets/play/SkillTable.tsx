@@ -119,18 +119,19 @@ export function SkillTable({ gameId, skills, effects, characters, grouped, onOpe
 
   return <section className="st" aria-label="스킬 표">
     <table className="st-table">
-      <colgroup><col className="st-c-char" /><col className="st-c-name" /><col className="st-c-way" /><col className="st-c-meter" /><col className="st-c-reach" />
+      <colgroup><col className="st-c-char" /><col className="st-c-name" /><col className="st-c-game" /><col className="st-c-way" /><col className="st-c-meter" /><col className="st-c-reach" />
         <col className="st-c-dmg" /><col className="st-c-ready" /><col className="st-c-cd" /><col className="st-c-dps" /><col className="st-c-fx" /></colgroup>
       <thead><tr>
-        {head('character', '캐릭터')}{head('name', '스킬')}{head(null, '방식')}{head('prep', '준비/판정/회복')}{head('reach', '닿는 거리')}
+        {head('character', '캐릭터')}{head('name', '스킬')}{head(null, '게임 이름')}{head(null, '방식')}{head('prep', '준비/판정/회복')}{head('reach', '닿는 거리')}
         {head('damage', '피해', true)}{head('ready', '다음 공격까지')}{head('cooldown', '재사용 ms', true)}{head('dps', '초당 피해', true)}{head(null, '이펙트')}
       </tr></thead>
       <tbody>{sorted.map((row) => {
         const { entry, skill, timing } = row
+        const gameNames = entry.gameNames?.join(', ') || '게임에서 안 씀'
         const open = (): void => onOpen(entry.id)
         if (!skill) return <tr key={entry.id} onClick={open}>
           <td>—</td><td><button type="button" className="st-name" onClick={(event) => { event.stopPropagation(); open() }}>{entry.id}</button></td>
-          <td colSpan={8} className="st-problem">읽기 오류 · {entry.problem}</td></tr>
+          <td title={gameNames}>{gameNames}</td><td colSpan={8} className="st-problem">읽기 오류 · {entry.problem}</td></tr>
         const way = wayOf(skill)
         const editable = skill.version === 2
         const status = saving[skill.id]
@@ -143,6 +144,7 @@ export function SkillTable({ gameId, skills, effects, characters, grouped, onOpe
           <td><span className="st-name-cell"><button type="button" className="st-name" title={`${skill.name} · ${entry.id}`} onClick={(event) => { event.stopPropagation(); open() }}>{skill.name}</button>
             {!editable && <span className="st-old">· 옛 형식</span>}
             <span className="st-save" title={status?.state === 'failed' ? status.message : undefined}>{status?.state === 'saving' ? <><Spinner />저장 중</> : status?.state === 'saved' ? '저장됨' : status?.state === 'failed' ? '실패' : ''}</span></span></td>
+          <td title={gameNames}>{gameNames}</td>
           <td>{way ? DELIVERY_WORDS[way].name : '공격 방식 미정'}</td>
           <td className="st-mono" title="게임 프레임(60분의 1초)">{meter}</td>
           <td>{reachText(skill).text}</td>

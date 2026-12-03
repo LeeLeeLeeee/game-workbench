@@ -2,6 +2,7 @@ import { isCharacter } from '../../shared/maker/kinds'
 import type { RequestMotion } from '../assets/AssetsTab'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { deliveryOf, type Delivery } from '../../shared/arena'
+import { SKILL_GAME_NAME, type SkillNamesRead } from '../../shared/skillNames'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, type FrameBox } from '../../shared/combat'
 import { DEFAULT_PATH_PLACEMENT, isSkillGuidePath, parsePlacement, PATH_VIEW_NOTICE, type SkillPathLink, type SkillPathLinkEntry } from '../../shared/paths'
 import { pathOption, PATH_VIEW_LABEL, PathPlacementFields, usePathGameView, usePathListing, usePathPose } from '../assets/play/PathEditor'
@@ -277,6 +278,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       <h1 className="sk-title">{entry.id}</h1>
       <p role="alert" className="sk-problem">이 스킬 파일을 읽을 수 없습니다: {entry.problem}</p>
       <p className="sk-meta">파일을 자동으로 고치거나 기본값으로 덮어쓰지 않습니다.</p>
+      {!decision && <SkillGameNames gameId={gameId} id={entry.id} />}
       <Button onClick={() => void window.wb.revealInFinder(gameId, `${entry.dir}/skill.json`)}>파일 위치 열기</Button>
     </main>
   }
@@ -538,7 +540,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const staged = (key: keyof SkillFile['staging']): string => `${STAGING_SPECS.find((spec) => spec.key === key)?.label.split(' ')[0] ?? key} ${draft.staging[key]}`
   const groupRows: readonly { id: Group; title: string; summary: string; body: () => ReactNode }[] = [
     { id: 'basic', title: '기본', summary: [views[draft.character]?.displayName ?? draft.character, draft.motion, way ? DELIVERY_WORDS[way].name : '공격 방식 미정'].join(' · '),
-      body: () => <SkillBasicFields draft={draft} set={set} characters={actors} aView={views[draft.character]} aMotion={draftMotion} pickMotion={pickMotion} onRequestMotion={onRequestMotion} view={combatView} onWay={changeWay} /> },
+      body: () => <SkillBasicFields draft={draft} set={set} characters={actors} aView={views[draft.character]} aMotion={draftMotion} pickMotion={pickMotion} onRequestMotion={onRequestMotion} view={combatView} onWay={changeWay}
+        gameNames={!decision && <SkillGameNames gameId={gameId} id={entry.id} />} /> },
     { id: 'timing', title: '발동', summary: `시작 ${draft.activeStart + 1}번 · 맞는 프레임 ${draft.hitFrame + 1}번 · 끝 ${draft.activeEnd + 1}번`,
       body: () => <SkillTimingFields draft={draft} set={set} aMotion={draftMotion} frameCount={frameCount} effects={plays.effects.flatMap((item) => item.effect ? [{ id: item.id, name: item.effect.name }] : [])} /> },
     { id: 'damage', title: '피해와 재사용', summary: `피해 ${draft.damage} · ${draft.cooldownMs}ms`, body: () => <SkillDamageFields draft={draft} set={set} /> },
@@ -788,4 +791,54 @@ function useSkillPathGuide(gameId: string, skillId: string, visible: boolean, ch
 
 function ValueRow({ id, inputRef, label, unit, value, min, max, onCommit }: { id?: string; inputRef?: Ref<HTMLInputElement>; label: string; unit: string; value: number; min: number; max: number; onCommit: (value: number) => void }) {
   return <label className="sk-value"><span>{label}</span><span className="sk-value-input"><NumberInput id={id} inputRef={inputRef} value={value} min={min} max={max} label={unit ? `${label} (${unit})` : label} onCommit={onCommit} />{unit && <span className="sk-meta">{unit}</span>}</span></label>
+}
+
+function SkillGameNames({ gameId, id }: { gameId: string; id: string }) {
+  const [read, setRead] = useState<SkillNamesRead | null>(null)
+  const [name, setName] = useState('')
+  const [move, setMove] = useState(false)
+  const [problem, setProblem] = useState('')
+  const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    let active = true
+    void window.wb.skillNames(gameId).then((value) => { if (active) setRead(value) },
+      (error) => { if (active) setProblem(errorText(error)) })
+    return () => { active = false }
+  }, [gameId])
+
+  const table = read?.table.skills ?? {}
+  const names = Object.entries(table).filter(([, entry]) => entry.skill === id).map(([key]) => key)
+  const owner = Object.hasOwn(table, name) ? table[name].skill : null
+  const badName = name !== '' && !SKILL_GAME_NAME.test(name)
+  const save = async (next: string[], adding = false): Promise<void> => {
+    if (!read || saving) return
+    setSaving(true)
+    setProblem('')
+    try {
+      const result = await window.wb.setSkillNames(gameId, id, next, read.sha256)
+      setMove(false)
+      if (!result.ok) setProblem(result.message)
+      else if (adding) setName('')
+      setRead(await window.wb.skillNames(gameId))
+    } catch (error) { setProblem(errorText(error)) } finally { setSaving(false) }
+  }
+  return <section className="xp-field" aria-label="게임에서 부르는 이름">
+    <div className="pa-row">{names.map((key) => <Button key={key} aria-label={`${key} 이름 빼기`} disabled={saving}
+      onClick={() => void save(names.filter((item) => item !== key))}>{key} ×</Button>)}</div>
+    <form className="pa-row" onSubmit={(event) => {
+      event.preventDefault()
+      if (!name || badName || owner === id || saving) return
+      if (owner) setMove(true)
+      else void save([...names, name], true)
+    }}>
+      <label className="xp-field"><span className="fx-lbl">게임에서 부르는 이름</span>
+        <input className="input" value={name} disabled={saving} aria-invalid={badName || undefined}
+          onChange={(event) => { setName(event.target.value); setMove(false); setProblem('') }} /></label>
+      <Button type="submit" disabled={!read || !name || badName || owner === id || move || saving}>더하기</Button>
+    </form>
+    {badName && <p className="caption">영문 소문자로 시작하고 영문 소문자, 숫자, 밑줄을 써서 48자 이내로 적으세요.</p>}
+    {move && owner && <div className="pa-row"><span>{name}은 {owner}가 쓰는 중입니다.</span>
+      <Button disabled={saving} onClick={() => void save([...names, name], true)}>이 스킬로 옮기기</Button></div>}
+    {problem && <p role="alert">{problem}</p>}
+  </section>
 }

@@ -10,6 +10,7 @@ import { canonical, mergeSkillChanges, sameValue, skillEffectIds, type EffectFil
 import type { ActionResult, AttemptView, ExperimentRow, ExperimentView, NewExperiment, PlaySaveResult, RunAfter } from '../../shared/types'
 import { createEffect, createSkill, deleteEffect, listPlayAssets, saveSkill } from '../assets/playAssets'
 import { soundFiles } from '../assets/sounds'
+import { readSkillNames } from '../assets/skillNames'
 import { readSettings, writeJsonAtomic } from '../workbench'
 import { GYM_COMMANDS, type AgentLaunch } from '../agents/launch'
 import { manualCommands } from '../agents/providers'
@@ -170,6 +171,7 @@ function runsAfter(game: string, scene: string | null, after: string): RunAfter[
 
 function requestMd(game: string, repo: string, experiment: ExperimentFile, input: AttemptInput, dir: string, previous: AttemptResult | null): string {
   const d = quote(dir)
+  const gameNames = Object.entries(input.wiring?.names ?? {}).map(([name, entry]) => `${name} → ${entry.skill}`)
   const lines = [
     `# Gym 실험 작업: ${experiment.name} · 시도 ${input.attempt.slice(1)}`, '',
     `저장소: ${repo}`, `게임: ${game}`, `시도 폴더: ${dir}`, `종류: ${experiment.kind === 'staging' ? '연출 실험' : experiment.kind === 'wiring' ? '전투 잇기' : '로직 검사'} · 대상: ${experiment.target.label}`, '',
@@ -181,6 +183,8 @@ function requestMd(game: string, repo: string, experiment: ExperimentFile, input
       ...(input.request.problem ? [`- 현재 문제: ${input.request.problem}`] : []),
       ...(input.request.keep ? [`- 유지할 부분: ${input.request.keep}`] : []),
       `- 검사에 쓸 스킬: ${input.wiring.skill} · 피격자: ${input.wiring.target}`,
+      `- 게임에서 부르는 이름: ${gameNames.join(', ') || '(없음)'}`,
+      '- 이름이 있으면 godot/addons/workbench_play/README.md의 「게임 행동 이름으로 스킬 찾기」를 따라 `Assets.skill_path(이름)`으로 경로를 찾으세요.',
       `- 장면: ${input.wiring.scene ?? '게임의 주 전투 장면을 고르세요.'}`,
       '- godot/addons/workbench_play/README.md의 「공격 시작과 피격 처리」와 「앱에 전투 장면 등록」을 읽으세요.'
     ] : [`- 원하는 결과: ${input.request.want || '(없음)'}`, `- 현재 문제: ${input.request.problem || '(없음)'}`, `- 유지할 부분: ${input.request.keep || '(없음)'}`])
@@ -446,7 +450,7 @@ export function createExperiment(game: string, draft: NewExperiment): PlaySaveRe
  * Saves a request as a new attempt (request.json, input.json, request.md). Never runs anything. `from` revises an earlier
  * attempt: its result (or input) becomes the new input with its feedback; the earlier attempt is not changed.
  */
-export function saveRequest(game: string, repo: string, id: string, request: ExperimentRequest, from: string | null, run?: import('../../shared/types').GymFailure | null, wiring?: WiringInput): PlaySaveResult {
+export function saveRequest(game: string, repo: string, id: string, request: ExperimentRequest, from: string | null, run?: import('../../shared/types').GymFailure | null, wiring?: Omit<WiringInput, 'names' | 'files'>): PlaySaveResult {
   try {
     const experiment = readExperiment(game, id)
     if (experiment.kind !== 'wiring' && !request.want.trim() && !request.problem.trim()) return { ok: false, message: '원하는 결과나 현재 문제를 한 줄 이상 적으세요.' }
@@ -456,7 +460,7 @@ export function saveRequest(game: string, repo: string, id: string, request: Exp
     const baseView = base ? readAttempt(game, repo, experiment, base) : null
     const wiringBase = wiring ?? baseView?.input?.wiring
     if (experiment.kind === 'wiring' && !wiringBase) return fail('이 시도의 스킬과 피격자를 고르세요.')
-    const wiringInput = wiringBase ? { ...wiringBase, files: snapshotWiringFiles(game) } : undefined
+    const wiringInput = wiringBase ? { ...wiringBase, names: readSkillNames(game).table.skills, files: snapshotWiringFiles(game) } : undefined
     const failure = run ?? baseView?.input?.logic?.run
     let staging = experiment.start.staging
     if (staging && baseView?.input?.staging) {

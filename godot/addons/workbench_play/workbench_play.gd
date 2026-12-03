@@ -100,8 +100,12 @@ func add_target(id: String, actor: Node2D, character_asset: String, hp: int, opt
 		"invincibleMs":options.get("invincibleMs", 0),"stunUntil":0,"stopUntil":0,"hits":0,"lastHit":-10000,
 		"clock":0,"age":0,"motion":Assets.motion(asset, idle, motion_fps.get(idle, fps)),"reactions":{}}
 	if options.has("facing"): target.initialFacing = options.facing
-	for kind in options.get("reactions", {}):
-		var name = options.reactions[kind]
+	var defaults: Variant = asset.get("reactions")
+	var reactions: Dictionary = defaults.duplicate() if defaults is Dictionary else {}
+	var overrides: Variant = options.get("reactions")
+	if overrides is Dictionary: reactions.merge(overrides, true)
+	for kind in reactions:
+		var name = reactions[kind]
 		if name is String:
 			var motion := Assets.motion(asset, name, motion_fps.get(name, fps))
 			if not motion.is_empty(): target.reactions[kind] = motion

@@ -20,6 +20,8 @@ export interface SkillNamesRead {
 }
 
 export interface SkillNamesImportPreview {
+  source?: string
+  count?: number
   skills: SkillNameTable['skills']
   problems: string[]
 }

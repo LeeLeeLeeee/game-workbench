@@ -117,7 +117,7 @@ export interface AssetsApi {
   listPlayAssets(gameId: string): Promise<PlayAssetList>
   skillNames(gameId: string): Promise<SkillNamesRead>
   setSkillNames(gameId: string, skillId: string, names: string[], sha256: string | null): Promise<ActionResult>
-  /** Source is a JSON path relative to the game folder. */
+  /** An empty source opens a file picker; otherwise source is a game-relative JSON path. */
   skillNamesImportPreview(gameId: string, source: string): Promise<SkillNamesImportPreview>
   importSkillNames(gameId: string, source: string, sha256: string | null): Promise<SkillNamesImportResult>
   importSound(gameId: string): Promise<SoundImport>

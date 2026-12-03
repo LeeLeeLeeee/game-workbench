@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { RequestMotion } from '../AssetsTab'
 import type { CharacterRow, CharacterView, MotionView, PlayAssetList } from '../../../shared/types'
 import {
@@ -76,10 +76,11 @@ function frameOptions(count: number | null, motion: MotionView | null) {
 }
 
 /** 기본: 이름 · 설명 · 캐릭터 · 동작 · 공격 방식. */
-export function SkillBasicFields({ draft, set, characters, aView, aMotion, pickMotion, view = 'side', onWay, onRequestMotion }: {
+export function SkillBasicFields({ draft, set, characters, aView, aMotion, pickMotion, view = 'side', onWay, onRequestMotion, gameNames }: {
   draft: SkillFile; set: Patch; characters: CharacterRow[]; aView: CharacterView | null | undefined; aMotion: MotionView | null
   pickMotion: (character: string, view: CharacterView | null | undefined, motion: string) => void
   onRequestMotion?: RequestMotion
+  gameNames?: ReactNode
   /** The game's combat view: a top view's first attack box sits at the feet (W8-H0). */
   view?: CombatView
   /** Changes the way of attacking for the sheet, which keeps the attack boxes a projectile drops (W8-H1 close check P1-2). */
@@ -90,6 +91,7 @@ export function SkillBasicFields({ draft, set, characters, aView, aMotion, pickM
   return <>
     <label className="xp-field"><span className="fx-lbl">이름</span><input className="input" aria-label="스킬 이름" maxLength={40} value={draft.name} onChange={(event) => set({ name: event.target.value })} /></label>
     <label className="xp-field"><span className="fx-lbl">설명</span><textarea className="input" rows={2} aria-label="스킬 설명" maxLength={300} value={draft.description} onChange={(event) => set({ description: event.target.value })} /></label>
+    {gameNames}
     <label className="xp-field"><span className="fx-lbl">캐릭터</span><select className="input" aria-label="스킬 캐릭터" value={draft.character} onChange={(event) => pickMotion(event.target.value, null, draft.motion)}>
       {!characters.some((row) => row.name === draft.character) && <option value={draft.character}>{draft.character} (없음)</option>}
       {characters.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}</select></label>

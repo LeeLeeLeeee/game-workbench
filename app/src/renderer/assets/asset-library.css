@@ -58,3 +58,8 @@
 .al-row-state[data-problem] { color: var(--white); font-weight: 600; }
 @media (max-width: 1279px) { .al-row { grid-template-columns: 44px minmax(0, 1fr) 110px 70px; } .al-row-sub { display: none; } }
 @media(prefers-reduced-motion:reduce) { .al-card { transition: none; } }
+.al-skill-import { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto; padding: 20px; border: 1px solid var(--graphite); border-radius: 8px; background: var(--obsidian); color: var(--white); }
+.al-skill-import::backdrop { background: #0009; }
+.al-skill-import h2 { font-size: 16px; }
+.al-skill-import ul { padding-inline-start: 20px; overflow-wrap: anywhere; }
+.al-skill-import .pa-row { justify-content: flex-end; }

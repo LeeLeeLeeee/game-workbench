@@ -11,6 +11,7 @@ import { skillSoundIds } from '../../shared/skillFeedback'
 import { within } from '../infra/pathGuard'
 import { DISPLAY_EDGE } from '../../shared/display'
 import { deleteSkillPathLink } from './pathStore'
+import { readSkillNames, skillNamesForDeletion } from './skillNames'
 
 // <game>/assets/effects/<id>/effect.json (+ sheet.png) and <game>/assets/skills/<id>/skill.json.
 // Every path is checked to stay a real folder inside the game (no symlink escapes); writes are atomic.
@@ -120,7 +121,13 @@ export function readSkill(game: string, id: string): SkillEntry {
 /** One broken file is listed with its problem; it never empties the list or gets rewritten. */
 export function listPlayAssets(game: string): PlayAssetList {
   const effects = ids(game, 'effects').map((id) => readEffect(game, id))
-  const skills = ids(game, 'skills').map((id) => readSkill(game, id))
+  const names = new Map<string, string[]>()
+  for (const [name, entry] of Object.entries(readSkillNames(game).table.skills)) {
+    const list = names.get(entry.skill)
+    if (list) list.push(name)
+    else names.set(entry.skill, [name])
+  }
+  const skills = ids(game, 'skills').map((id) => ({ ...readSkill(game, id), gameNames: names.get(id) ?? [] }))
   const sounds = listSounds(game)
   const knownSounds = new Set(sounds.filter((entry) => entry.sound && !entry.problem).map((entry) => entry.id))
   const known = new Set(effects.map((entry) => entry.id))
@@ -344,6 +351,8 @@ export function deleteSkill(game: string, id: string): PlaySaveResult {
   try {
     const dir = entryDir(game, 'skills', id)
     if (!lstatSync(dir).isDirectory()) throw new Error(`${id} 폴더가 일반 폴더가 아닙니다.`)
+    const names = skillNamesForDeletion(game, id)
+    if (names.length) throw new Error(`게임에서 ${names.join(', ')}로 부르는 스킬입니다. 이름을 먼저 빼세요.`)
     deleteSkillPathLink(game, id)
     rmSync(dir, { recursive: true })
     return { ok: true, id }
