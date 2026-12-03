@@ -100,6 +100,7 @@ export interface GameView {
   /** Sidebar count chip (남은 일); 0 → no chip. */
   attention: number
   activeAgentTargets: AgentTarget[]
+  runningAgentCount: number
   /** `addons/gym/plugin.cfg` exists and project.godot has the `Gym` autoload. */
   addonPresent: boolean
   /** VERSION from the game's copy of addons/gym/gym.gd; null when absent. */

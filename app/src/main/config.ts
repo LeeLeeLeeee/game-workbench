@@ -245,17 +245,19 @@ function attentionCount(game: GameEntry, reviews: (gameId: string) => number): n
   }
 }
 
-type GameAgents = Pick<AgentOrchestrator, 'reviewCount' | 'activeTargets'>
+type GameAgents = Pick<AgentOrchestrator, 'reviewCount' | 'activeTargets' | 'waiting'>
 
 async function gameView(game: GameEntry, agents: GameAgents): Promise<GameView> {
   const addon = await readAddonInfo(game.path)
+  const activeAgentTargets = agents.activeTargets(game.id)
   return {
     id: game.id,
     name: game.displayName ?? game.name,
     path: game.path,
     pathExists: existsSync(game.path),
     attention: attentionCount(game, agents.reviewCount),
-    activeAgentTargets: agents.activeTargets(game.id),
+    activeAgentTargets,
+    runningAgentCount: activeAgentTargets.filter((target) => agents.waiting(target) === null).length,
     addonPresent: addon.present,
     addonVersion: addon.version
   }

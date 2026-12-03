@@ -25,7 +25,7 @@ it('announces the first game palette after saving it, without waiting for a sett
   const emit = vi.fn(() => expect(readSettings(dir).palette).toBe('palettes/pixel-knights-24.gpl'))
   try {
     writeJsonAtomic(join(dir, 'config.json'), { games: [{ id: 'g1', path: dir, name: 'Game', godotPath: null }] })
-    registerConfigIpc({ getWindow: () => null, emit }, { reviewCount: () => 0, activeTargets: () => [] }, () => undefined)
+    registerConfigIpc({ getWindow: () => null, emit }, { reviewCount: () => 0, activeTargets: () => [], waiting: () => null }, () => undefined)
     expect(ipc.saveSettings).not.toBeNull()
     const settings = { ...readSettings(dir), palette: 'palettes/pixel-knights-24.gpl' }
     ipc.saveSettings?.('g1', settings)
