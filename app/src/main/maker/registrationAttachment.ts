@@ -88,6 +88,8 @@ function directionSources(game: string, char: string, dir: string, now: string, 
   return { ...source, spec: source.spec, store }
 }
 
+const hasPoseSet = (item: unknown) => isRecord(item) && item.poseSet !== undefined
+
 function weaponSources(game: string, char: string, dir: string, now: string, busy: boolean) {
   const registered = checkRegistration(game, char, dir)
   if (registered.kind !== 'item') throw new AttachmentRefusal('손에 드는 아이템에만 무기 자세를 붙일 수 있습니다.')
@@ -97,7 +99,7 @@ function weaponSources(game: string, char: string, dir: string, now: string, bus
   if (spec.kind !== 'item') throw new AttachmentRefusal(damaged)
   const installed = registrationJson(game, dir + '/item.json')
   const production = registrationJson(game, pathOf(char) + '/item.json')
-  if (spec.item.madeFor || [installed, production].some(item => isRecord(item) && item.poseSet !== undefined)) {
+  if (spec.item.madeFor || [installed, production].some(hasPoseSet)) {
     throw new AttachmentRefusal('이미 무기 자세가 있습니다.')
   }
   if (!spec.item.held || !itemGrip(installed, spec.item.size) || !itemGrip(production, spec.item.size)) {
@@ -110,15 +112,28 @@ function weaponSources(game: string, char: string, dir: string, now: string, bus
 export function registeredAttachment(game: string, char: string, now: string, busy: boolean): MakerAttachment | null {
   if (!CHAR_NAME.test(char)) return null
   const registered = registeredAsset(game, char)
-  if (registered?.kind === 'character') return { kind: 'directions', reason: directionAttachment(game, char, now, busy) }
-  if (registered?.kind !== 'item') return null
+  if (registered?.kind !== 'character' && registered?.kind !== 'item') return null
   try {
+    const maker = pathOf(char)
+    const dir = relative(game, registered.dir)
+    const parsed = parseSpec(registrationJson(game, maker + '/spec.json'))
+    const spec = parsed.ok ? parsed.value : null
+    if (registered.kind === 'character') {
+      if (spec?.kind === 'character' && spec.directions !== undefined) return null
+      const layout = registrationJson(game, dir + '/asset.json')
+      if (isRecord(layout) && layout.directions !== undefined) return null
+      return { kind: 'directions', reason: directionAttachment(game, char, now, busy) }
+    }
+    if (spec?.kind === 'item' && (spec.item.held === false || spec.item.madeFor)) return null
+    if (hasPoseSet(registrationJson(game, dir + '/item.json')) ||
+        hasPoseSet(registrationJson(game, maker + '/item.json'))) return null
     weaponSources(game, char, relative(game, registeredDirectoryForWrite(game, char)), now, busy)
     const characters = registeredAssets(game).assets.flatMap(({ kind, name, title }) =>
       kind === 'character' && readWeaponScale(game, name) ? [{ name, title }] : [])
     return { kind: 'poses', characters, reason: characters.length ? null : noCharacters }
   } catch (error) {
-    return { kind: 'poses', characters: [], reason: attachmentMessage(error) }
+    const reason = attachmentMessage(error)
+    return registered.kind === 'character' ? { kind: 'directions', reason } : { kind: 'poses', characters: [], reason }
   }
 }
 

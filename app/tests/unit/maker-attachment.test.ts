@@ -38,7 +38,7 @@ function fixture(view: CameraView = 'top-down') {
 }
 
 it('adds the final direction stage to a registered job and leaves its original inputs and registration intact', () => {
-  const { store, char, maker, destination, load, manifest, previousStatus, problem, attach } = fixture()
+  const { game, store, char, maker, destination, load, manifest, previousStatus, problem, attach } = fixture()
   const files = ['skeleton.json', 'skeleton-ref.png', 'decisions.json', '04-touch/base.png', '04-touch/base.aseprite',
     ...manifest.steps.map(step => step.file)]
   const original = files.map(load)
@@ -48,6 +48,7 @@ it('adds the final direction stage to a registered job and leaves its original i
   const installed = installedFiles.map(file => readFileSync(file))
   expect(problem()).toBeNull()
   expect(attach()).toEqual({ ok: true })
+  expect(registeredAttachment(game, char, now, true)).toBeNull()
   expect(store.readSpec(char)).toMatchObject({ directions: { set: 'top-down' } })
   expect(store.readManifest(char)).toMatchObject({
     ...manifest, specSha256: sha256(load('spec.json')),
@@ -90,7 +91,9 @@ it('refuses to attach while working, waiting for a decision, or when the new sta
 
 it('checks the saved camera and uses the registered quarter-view basis', () => {
   const side = fixture('side')
-  expect(side.problem()).toBe('옆모습 게임은 방향 세트를 쓰지 않습니다.')
+  expect(registeredAttachment(side.game, side.char, now, false)).toEqual({
+    kind: 'directions', reason: '옆모습 게임은 방향 세트를 쓰지 않습니다.'
+  })
   expect(saveGameMake(side.store, 'quarter', 32)).toEqual({ ok: true })
   expect(side.problem()).toBe('제작할 때와 게임 시점이 달라 방향 세트를 붙일 수 없습니다.')
   expect(side.attach()).toMatchObject({ ok: false })
@@ -128,6 +131,7 @@ it('attaches and registers weapon poses without changing the confirmed icon or g
   })
   expect(attach(char)).toMatchObject({ ok: false })
   expect(attach(actor)).toEqual({ ok: true })
+  expect(registeredAttachment(game, char, now, true)).toBeNull()
   expect(store.readSpec(char)).toMatchObject({ item: { size: 16, held: true, madeFor: actor } })
   expect(store.readManifest(char)).toMatchObject({
     ...manifest, specSha256: sha256(load('spec.json')), weaponTargetLength: 5,
@@ -162,11 +166,13 @@ it('attaches and registers weapon poses without changing the confirmed icon or g
   expect(readFileSync(join(destination, sheet))).toEqual(load('06-poses/' + sheet))
   expect(JSON.parse(readFileSync(join(destination, 'item.json'), 'utf8'))).toEqual({ size: 16, grip: [3, 8], poseSet })
   expect(oldFiles.map(load)).toEqual(original)
+  expect(registeredAttachment(game, char, now, false)).toBeNull()
 })
 
 it('explains why a registered item without a grip has no attachment button', () => {
   const game = gameCopy()
-  const { char, load } = makeRegisteredItem(game, false)
+  const { char, destination, load } = makeRegisteredItem(game)
+  writeFileSync(join(destination, 'item.json'), JSON.stringify({ size: 16, grip: null }))
   const spec = load('spec.json')
   const reason = '잡는 점이 없는 아이템입니다. 고쳐서 다시 만들기에서 손에 드는 아이템으로 만드세요.'
   expect(registeredAttachment(game, char, now, false)).toEqual({ kind: 'poses', characters: [], reason })
@@ -174,4 +180,10 @@ it('explains why a registered item without a grip has no attachment button', () 
     ok: false, problems: [{ message: reason }]
   })
   expect(load('spec.json')).toEqual(spec)
+})
+
+it('omits attachment for a registered item that is not held', () => {
+  const game = gameCopy()
+  const { char } = makeRegisteredItem(game, false)
+  expect(registeredAttachment(game, char, now, false)).toBeNull()
 })
