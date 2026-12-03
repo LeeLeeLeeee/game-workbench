@@ -454,12 +454,14 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
       sound={{ on: soundOn, onSound: sound.play }}
       extras={{ slot, alternate, onWrap: switchSlot, onSwap: switchSlot,
         // The timeline is the strip under the play line (FX-Lab.dc.html): one tab, the legend at its right.
-        under: (timeline) => <section className="sk-under" aria-label="무대 아래">
-          <div className="sk-under-bar"><span className="view-tab" aria-current="true">타임라인</span><span className="view-gap" /><span className="caption">폭 = 실제 시간 · 빗금 = 타격 정지</span></div>
-          <div className="sk-under-panels"><div className="sk-under-body">{timeline}</div></div>
-        </section> }} />
-    <p className="caption fx-reaction-note" role="status">{scene === 'hit' && tView && !reactionMotion
-      ? (showDeath ? '쓰러짐 동작 없음' : '피격 동작 없음') : ''}</p>
+        under: (timeline) => <>
+          <p className="caption fx-reaction-note" role="status">{scene === 'hit' && tView && !reactionMotion
+            ? (showDeath ? '쓰러짐 동작 없음' : '피격 동작 없음') : ''}</p>
+          <section className="sk-under" aria-label="무대 아래">
+            <div className="sk-under-bar"><span className="view-tab" aria-current="true">타임라인</span><span className="view-gap" /><span className="caption">폭 = 실제 시간 · 빗금 = 타격 정지</span></div>
+            <div className="sk-under-panels"><div className="sk-under-body">{timeline}</div></div>
+          </section>
+        </> }} />
   </div>
   const sideHead = <div className="view-tabs" role="group" aria-label="옆 패널 탭">
     {LAB_TABS.map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={sideTab === item.id} onClick={() => setSideTab(item.id)}>{item.label}</button>)}

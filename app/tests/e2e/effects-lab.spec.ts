@@ -475,6 +475,13 @@ test('migrates both browser keys, saves two effect placements and sets target de
   const loop = lab.getByRole('checkbox', { name: '반복', exact: true })
   await death.check()
   await expect(note).toHaveText('쓰러짐 동작 없음')
+  await expect(note).toBeInViewport({ ratio: 1 })
+  expect(await note.evaluate((line) => {
+    const { left, top, bottom } = line.getBoundingClientRect()
+    const timeline = line.closest('.fx-lab-stage')?.querySelector('.sk-under')
+    return timeline && bottom <= timeline.getBoundingClientRect().top &&
+      [top + 1, bottom - 1].every((y) => document.elementFromPoint(left + 4, y) === line)
+  })).toBe(true)
   expect((await note.boundingBox())?.height).toBe(noteHeight)
   await expect(loop).toBeDisabled()
   await expect(loop).not.toBeChecked()
