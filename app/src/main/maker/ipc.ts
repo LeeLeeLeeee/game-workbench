@@ -118,11 +118,6 @@ function tileWorkHash(make: ReturnType<typeof store>, char: string, file: typeof
   return src ? createHash('sha256').update(Buffer.from(src.slice(src.indexOf(',') + 1), 'base64')).digest('hex') : null
 }
 
-/**
- * Character maker methods: makerGet, makerCreate, makerSaveSkeleton, makerSaveCriteria, makerPreviewRequests,
- * makerSend, makerConfirm, makerRedo, makerPick, makerPresets, makerSavePreset, makerPoses, makerSavePose, makerImage,
- * makerReadPalette, makerPickPalette, makerGameSettings, makerSaveGameSettings.
- */
 export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): void {
   handle('makerMapAssets', (gameId) => listMapAssets(store(gameId)))
   handle('makerMaterials', (gameId) => listFinishedMaterials(store(gameId)))

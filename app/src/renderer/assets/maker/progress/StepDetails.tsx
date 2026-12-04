@@ -63,7 +63,6 @@ interface DetailsProps {
   onRedoFrom: (step: StepId) => void
 }
 
-/** 자세히: the stage's steps folded in the review screen's side panel (Todo-Parts.dc.html; a floating panel until 2026-11-25). */
 export function StepDetails({ gameId, view, label, steps, image, parts, canRedo, frozen, onRedoFrom }: DetailsProps) {
   const { job, spec } = view
   return (
