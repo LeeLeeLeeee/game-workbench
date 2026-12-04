@@ -3,7 +3,7 @@ import { HumanCheck, HumanCheckRedoNote } from './HumanCheck'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { FixEdits } from '../../../shared/maker/files'
 import { canRetryTouch, confirmationReason, TOUCH_RETRY_LABEL } from '../../../shared/maker/job'
-import { AUTO_RUN_LIMIT, autoRunNotice, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentId, type AutoRun } from '../../../shared/agents'
+import { agentQueueNotice, autoRunNotice, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentId, type AutoRun } from '../../../shared/agents'
 import { CHARACTER_BASIS_NEXT_STEP, poseAsepriteUnexportedMessage, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
@@ -329,8 +329,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const upcoming = active.step?.waiting && ['pick', 'confirm'].includes(active.step.waiting.kind) ? stages[stages.indexOf(active) + 1] ?? active : active
   // 대기 (AUTO_RUN_LIMIT): no plain 실행 here, which would start it past the limit; the wait can be cancelled instead.
   const waiting = queued !== null && run?.state !== 'running'
-  const queueLine = <div className="mk-queue" role="status">
-    <p>대기 · {queued === 0 ? '다음 차례입니다' : `앞에 ${queued}건`}. 자동 실행은 동시에 {AUTO_RUN_LIMIT}개까지라 앞의 작업이 끝나면 시작합니다.</p>
+  const queueLine = queued !== null && <div className="mk-queue" role="status">
+    <p>{agentQueueNotice(queued)}</p>
     <Button disabled={busy} onClick={() => void window.wb.agentRunStop(target).catch((e: unknown) => setProblems([{ field: 'ipc', message: errorText(e) }]))}>대기 취소</Button>
   </div>
   const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint : stageTask(active, agent, autoContinue, waiting, startFailed(blocking))

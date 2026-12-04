@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { AUTO_RUN_LIMIT, autoRunNotice, type AgentTarget } from '../../shared/agents'
+import { agentQueueNotice, autoRunNotice, type AgentTarget } from '../../shared/agents'
 import { ATTEMPT_LABEL } from '../../shared/experiments'
 import type { AttemptView, ExperimentView, NewExperiment } from '../../shared/types'
 import { useUnsaved } from '../control/appControl'
@@ -268,7 +268,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
     {attempt?.resultProblem && <p role="alert" className="sk-problem">{attempt.resultProblem}</p>}
     {attempt?.changedFiles.length && !footHost ? <p role="alert" className="sk-problem">이 결과를 만든 뒤 캐릭터 그림이 바뀌었습니다: {attempt.changedFiles.join(', ')}. 지금 그림으로 다시 요청하세요.</p> : null}
     {queued !== null ? <div className="sk-queue" role="status">
-      <p className="sk-said">대기 · {queued === 0 ? '다음 차례입니다' : `앞에 ${queued}건`}. 자동 실행은 동시에 {AUTO_RUN_LIMIT}개까지라 앞의 작업이 끝나면 시작합니다.</p>
+      <p className="sk-said">{agentQueueNotice(queued)}</p>
       <Button disabled={busy} onClick={() => void window.wb.agentRunStop(target).then((result) => { if (!result.ok) setMessage(`대기를 취소하지 못했습니다: ${result.message}`) },
         (e: unknown) => setMessage(errorText(e)))}>대기 취소</Button>
     </div> : experiment && attempt && (working || ended || attempt.state === 'failed') && <AgentHandoff compact progressed={false} commands={attempt.commands}

@@ -16,7 +16,7 @@ import { getCharacter } from '../../src/main/assets/scan'
 import { writeSettings } from '../../src/main/workbench'
 import type { AnimationPathEdit, AnimationRequest } from '../../src/shared/animation'
 import type { PoseEditorDraft } from '../../src/shared/animationPose'
-import { agentTargetKey, type AgentRunView } from '../../src/shared/agents'
+import { START_FAILED, agentTargetKey, type AgentRunView } from '../../src/shared/agents'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES, type MotionHand } from '../../src/shared/weapon'
 
 vi.mock('../../src/main/config', async (original) => ({
@@ -524,7 +524,12 @@ it('decides an old working request by the app-launched agent run before the 20-m
   const stopped = '멈췄습니다. 「실행」을 누르면 이어서 만듭니다.'
   expect(message(run('stopped'))).toBe(stopped)
   expect(animationTodoItems('g', game, () => run('stopped'), () => null)[0]).toMatchObject({ group: 'stopped', task: stopped })
-  expect(message(run('failed'))).toBe('앱에서 실행한 에이전트가 끝났지만 제작 상태가 작업 중으로 남았습니다. 작업 기록을 확인하고 다시 실행하세요.')
+  const failed = { ...run('failed'), reason: '프로세스가 종료 코드 1을 반환했습니다' }
+  expect(message(failed)).toBe('실행 실패: 프로세스가 종료 코드 1을 반환했습니다 · 작업 기록을 확인하고 「실행」을 눌러 다시 시도하세요.')
+  writeFileSync(join(game, j.dir, 'status.json'), JSON.stringify({ version: 1, state: 'failed', updatedAt: old, message: '외곽선 검사에 걸렸습니다.' }))
+  expect(message(failed)).toBe('외곽선 검사에 걸렸습니다.')
+  writeFileSync(join(game, j.dir, 'status.json'), JSON.stringify({ version: 1, state: 'failed', updatedAt: old }))
+  expect(message(failed)).toBe('실행 실패: 프로세스가 종료 코드 1을 반환했습니다 · 작업 기록을 확인하고 「실행」을 눌러 다시 시도하세요.')
 })
 
 it('uses PNG for new and retried requests while preserving readable legacy GIF history', () => {
@@ -1058,10 +1063,15 @@ describe('animation request run state', () => {
     const job = make()
     expect(job.lastRun).toBeUndefined()
     const target = { kind: 'animation', gameId: 'g', asset, id: job.spec.id } as const
-    for (const state of ['stopped', 'failed'] as const) {
-      const run: AgentRunView = { id: 'r', key: agentTargetKey(target), target, agent: 'claude', state, stopping: false,
-        startedAt: '', endedAt: '', exitCode: null, activity: '', reason: null, denied: [] }
-      expect(listAnimations(game, asset, '/repo', () => run)[0]).toMatchObject({ state: 'requested', running: false, lastRun: state })
-    }
+    const stopped: AgentRunView = { id: 'r', key: agentTargetKey(target), target, agent: 'claude', state: 'stopped', stopping: false,
+      startedAt: '', endedAt: '', exitCode: null, activity: '', reason: null, denied: [] }
+    const read = (run: AgentRunView) => listAnimations(game, asset, '/repo', () => run)[0]
+    expect(read(stopped)).toMatchObject({ state: 'requested', running: false, lastRun: 'stopped',
+      message: '멈췄습니다. 「실행」을 누르면 이어서 만듭니다.' })
+    const failed = { ...stopped, state: 'failed' as const, reason: '종료 코드 1' }
+    expect(read(failed)).toMatchObject({ state: 'requested', running: false, lastRun: 'failed',
+      message: '실행 실패: 종료 코드 1 · 작업 기록을 확인하고 「실행」을 눌러 다시 시도하세요.' })
+    expect(read({ ...failed, activity: START_FAILED, reason: '에이전트를 시작하지 못했습니다: 실행 파일 없음' }).message)
+      .toBe('에이전트를 시작하지 못했습니다: 실행 파일 없음 · 이유를 확인한 뒤 「실행」을 눌러 다시 시도하세요.')
   })
 })

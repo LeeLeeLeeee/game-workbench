@@ -17,6 +17,7 @@ import type { PlayLocation } from '../gym/EffectsLab'
 import { errorText, isEditableTarget } from '../input'
 import { ExperimentSheet } from '../skills/ExperimentSheet'
 import { Button, Icon, Keycap, ReviewListContext, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp, type ScreenStatus } from '../ui'
+import { RunBatchAction, useRunBatch } from '../ui/RunBatch'
 import { useAutoContinue } from '../ui/useAutoContinue'
 import { useMinutesSince } from '../ui/useAgentRun'
 import './todo.css'
@@ -25,9 +26,9 @@ import './todo.css'
 const TODO_SCOPES = new Set(['maker', 'assets', 'gym', 'settings', 'games'])
 
 /** The game's 할 일, also used for the top-bar count. */
-export function useTodo(gameId: string | null, open: boolean): TodoView | null {
+export function useTodo(gameId: string | null, open: boolean) {
   const [todo, setTodo] = useState<TodoView | null>(null)
-  const reload = useRef<(() => void) | null>(null)
+  const reload = useRef<(() => Promise<void>) | null>(null)
   useEffect(() => {
     setTodo(null)
     if (gameId === null) return
@@ -36,11 +37,15 @@ export function useTodo(gameId: string | null, open: boolean): TodoView | null {
     // One query at a time: changes during it are read once more after it, not once each.
     let loading = false
     let again = false
+    const waiters: (() => void)[] = []
     const fetch = (): void => {
       if (loading) { again = true; return }
       loading = true
+      // Only a read started after refresh was called can settle that refresh.
+      const complete = waiters.splice(0)
       window.wb.todoList(gameId).then((next) => { if (alive) setTodo(next) }, () => undefined).finally(() => {
         loading = false
+        complete.forEach((done) => done())
         if (again && alive) { again = false; load() }
       })
     }
@@ -48,7 +53,10 @@ export function useTodo(gameId: string | null, open: boolean): TodoView | null {
       window.clearTimeout(timer)
       timer = window.setTimeout(fetch, 150)
     }
-    reload.current = load
+    reload.current = () => new Promise<void>((done) => {
+      waiters.push(done)
+      load()
+    })
     load()
     // A run's activity lines do not change the list; its start, stop and end do.
     const states = new Map<string, string>()
@@ -61,12 +69,14 @@ export function useTodo(gameId: string | null, open: boolean): TodoView | null {
       alive = false
       reload.current = null
       window.clearTimeout(timer)
+      waiters.forEach((done) => done())
       offs.forEach((off) => off())
     }
   }, [gameId])
   // Production images can change without a status.json write, so also read on entry.
-  useEffect(() => { if (open) reload.current?.() }, [open])
-  return todo
+  useEffect(() => { if (open) void reload.current?.() }, [open])
+  const refresh = useCallback(() => reload.current?.(), [])
+  return { todo, refresh }
 }
 
 
@@ -177,13 +187,15 @@ type Receipt = { char: string; title: string } & (
  * beside it. Deciding moves to the next item; ↑/↓ move between items when no field has focus. One asset's animation
  * requests fold into one row that opens when chosen.
  */
-export function TodoTab({ gameId, todo, onOpenMake, onOpenAsset, onRequestMotion, onLogic, onPlayAsset, onOpenSettings, go }: {
-  gameId: string; todo: TodoView | null; onOpenMake: (char: string) => void
+export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onRequestMotion, onLogic, onPlayAsset, onOpenSettings, go }: {
+  gameId: string; todo: TodoView | null; refresh: () => void | Promise<void>; onOpenMake: (char: string) => void
   onOpenAsset: (location: AssetLocation) => void; onRequestMotion: RequestMotion
   onLogic: (scene: string) => void; onPlayAsset: (location: PlayLocation) => void; onOpenSettings: () => void
   /** Where an empty 할 일 points (Todo-Empty.dc.html): 에셋, 스킬·이펙트, 새 에셋. */
   go: { assets: () => void; skills: () => void; newAsset: () => void }
 }) {
+  const targets = todo?.gameId === gameId ? todo.items.filter((item) => item.enqueueable).map((item) => item.target) : []
+  const batch = useRunBatch(gameId, targets, refresh)
   const [retryItem, setRetryItem] = useState<TodoItem | null>(null)
   const [published, setPublished] = useState<TodoItem>()
   const retryOrigin = useRef<string | null>(null)
@@ -302,9 +314,10 @@ export function TodoTab({ gameId, todo, onOpenMake, onOpenAsset, onRequestMotion
   const listColumn = <aside ref={list} aria-label="할 일 목록" tabIndex={-1} className="todo-list workspace-list">
       {TODO_GROUPS.map((group) => {
         const rows = items.filter((item) => item.group === group.id)
-        if ((group.id === 'idle' || group.id === 'notice') && rows.length === 0) return null
+        if (rows.length === 0 && (group.id === 'notice' || (group.id === 'idle' && !batch.notice && !batch.sending))) return null
         return <section key={group.id} aria-label={group.label} className="todo-group">
           <h2 className="todo-group-head">{group.label} <span>{rows.length}</span></h2>
+          {group.id === 'idle' && <RunBatchAction count={targets.length} {...batch} />}
           {bundles(rows).map((bundle) => {
             const [first] = bundle.items
             if (bundle.items.length === 1) return <Row key={first.key} item={first} label={first.title} current={first.key === current?.key} onSelect={() => select(first.key)} onDelete={() => setDeleteItem(first)} />
