@@ -420,7 +420,7 @@ class ClipTests(unittest.TestCase):
             clip_review.recheck(self.folder, self.spec)
         self.assertEqual(json.loads(result.read_bytes())["open"], [*previous_open, reminder])
 
-    def test_restore_cut_puts_one_redrawn_cut_back_on_every_layer_and_undo_returns_the_checked_draft(self):
+    def test_restore_cut_puts_one_redrawn_cut_back_on_every_layer_and_undo_returns_every_checked_file(self):
         spec = {**self.spec, "version": 1, "id": self.folder.name, "frameCount": 4, "targetFrames": [2, 3], "hand": True}
         clip.write_json(self.folder / "request.json", spec)
         draft = self.folder / "draft.aseprite"
@@ -473,7 +473,7 @@ class ClipTests(unittest.TestCase):
         protected = [draft, result_file, self.folder / "sheet.png", self.folder / "hand.json", self.folder / "status.json"]
         unchanged = [p.read_bytes() for p in protected]
         self.assertIn("새로 그린 컷이 아닙니다", run("restore-cut", str(self.folder), "1")["error"])
-        self.assertIn("취소할 컷 되돌리기가 없습니다", run("undo-restore", str(self.folder))["error"])
+        self.assertIn("취소할 컷 되돌리기가 없습니다", run("restore-cut", str(self.folder), "--undo")["error"])
         with patch("clip_pkg.restore._review_export", side_effect=ValueError("기준 팔레트 밖 색이 있습니다.")):
             self.assertEqual(run("restore-cut", str(self.folder), "3")["error"], "기준 팔레트 밖 색이 있습니다.")
         self.assertEqual([p.read_bytes() for p in protected], unchanged)
@@ -484,6 +484,12 @@ class ClipTests(unittest.TestCase):
         clip.aseprite_io.build_animation(mismatched, [self.folder / "reference.png"] * 4, spec["source"]["palette"], ms)
         with self.assertRaisesRegex(ValueError, "다시 요청하세요"):
             clip.aseprite_io.restore_frames(draft, mismatched, self.folder / "out.aseprite", (4, 4), 4, 3)
+        grouped, script = self.folder / "grouped.aseprite", self.folder / "group.lua"
+        script.write_text(f'local s = app.open("{draft}")\nlocal g = s:newGroup()\ng.name = "parts"\n'
+                          f's.layers[1].parent = g\ns:saveAs("{grouped}")\n')
+        clip.aseprite_io.run(["-b", "--script", str(script)])
+        with self.assertRaisesRegex(ValueError, "다시 요청하세요"):
+            clip.aseprite_io.restore_frames(grouped, grouped, self.folder / "out.aseprite", (4, 4), 4, 3)
         self.assertEqual([p.read_bytes() for p in protected[:-1]], unchanged[:-1])
 
         restored = run("restore-cut", str(self.folder), "3")
@@ -495,24 +501,36 @@ class ClipTests(unittest.TestCase):
             self.assertEqual(after[i].tobytes(), before[i].tobytes(), f"frame {i + 1}")
         result = json.loads(result_file.read_bytes())
         self.assertEqual(result["revision"], {"redrawn": [2], "retimed": []})
-        self.assertEqual(result["restoredCut"], {"frame": 3, "fromAsepriteSha256": checked_draft, "hand": raised})
+        self.assertEqual(result["restoredCut"], {"frame": 3, "fromAsepriteSha256": checked_draft})
         self.assertEqual((result["verdict"], result["open"][-1]), ("draft", "3번을 수정 전 그림으로 되돌렸습니다. 재생해서 확인하세요."))
         self.assertEqual(json.loads((self.folder / "hand.json").read_bytes())["frames"], [held, raised, held, held])
         self.assertEqual(json.loads((self.folder / "status.json").read_bytes())["state"], "review")
 
-        undone = run("undo-restore", str(self.folder))
+        undone = run("restore-cut", str(self.folder), "--undo")
         self.assertTrue(undone["ok"], undone)
-        self.assertEqual(clip.digest(draft), checked_draft)
-        result = json.loads(result_file.read_bytes())
-        self.assertEqual(result["revision"], {"redrawn": [2, 3], "retimed": []})
-        self.assertNotIn("restoredCut", result)
-        self.assertNotIn("3번을 수정 전 그림으로 되돌렸습니다. 재생해서 확인하세요.", result["open"])
-        self.assertEqual(json.loads((self.folder / "hand.json").read_bytes())["frames"], [held, raised, raised, held])
+        self.assertEqual([p.read_bytes() for p in protected], unchanged)
+        self.assertFalse((self.folder / ".restore-cut").exists())
+        self.assertIn("취소할 컷 되돌리기가 없습니다", run("restore-cut", str(self.folder), "--undo")["error"])
+        self.assertIn("하나만", run("restore-cut", str(self.folder), "3", "--undo")["error"])
+
+        self.assertTrue(run("restore-cut", str(self.folder), "3")["ok"])
+        restored_draft = draft.read_bytes()
+        draft.write_bytes(restored_draft + b"saved")
+        self.assertIn("저장한 그림이 있어 취소할 수 없습니다", run("restore-cut", str(self.folder), "--undo")["error"])
+        self.assertEqual(json.loads((self.folder / "status.json").read_bytes())["state"], "review")
+        draft.write_bytes(restored_draft)
+        self.assertTrue(run("restore-cut", str(self.folder), "--undo")["ok"])
+        self.assertEqual([p.read_bytes() for p in protected], unchanged)
+        self.assertTrue(run("restore-cut", str(self.folder), "3")["ok"])
+        clip.review(self.folder, spec, Path("review.md"), "draft", ["다시 확인합니다."])
+        self.assertFalse((self.folder / ".restore-cut").exists())
+        self.assertIn("취소할 컷 되돌리기가 없습니다", run("restore-cut", str(self.folder), "--undo")["error"])
 
         previous = json.loads((self.folder / "previous.json").read_bytes())
         clip.write_json(self.folder / "previous.json", {**previous, "asepriteSha256": "0" * 64})
-        self.assertIn("보존 사본을 확인할 수 없습니다", run("restore-cut", str(self.folder), "3")["error"])
-        self.assertEqual(clip.digest(draft), checked_draft)
+        kept = [p.read_bytes() for p in protected]
+        self.assertIn("보존 사본을 확인할 수 없습니다", run("restore-cut", str(self.folder), "2")["error"])
+        self.assertEqual([p.read_bytes() for p in protected], kept)
 
     def test_failed_frames_look_records_tool_failure(self):
         (self.folder / "draft.aseprite").write_bytes(b"draft")

@@ -2,6 +2,7 @@
 import aseprite_io
 import human_check
 import json
+import shutil
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -32,6 +33,9 @@ from .user_poses import attachment, check_built_poses, compare_fixed_frame, over
 # The same model is asked twice, apart (2026-11-22): small remarks change from one answer to the next, so only what both
 # answers point at (same kind, same body region, frames at most one apart) goes up as a problem; the rest is a note.
 LOOK_PARTS = ["머리", "몸통", "가까운 쪽 팔", "먼 쪽 팔", "가까운 쪽 다리", "먼 쪽 다리", "꼬리", "무기·장비", "몸 전체"]
+
+
+RESTORE_SNAPSHOT = ".restore-cut"   # clip.py restore-cut: the checked files before the last restored cut, for its undo
 
 
 LOOK_ACCEPTED = "look-accepted.json"   # [{part, kind, frames, reason}] in the work folder: remarks passed over, and why
@@ -544,4 +548,7 @@ def _review_export(folder, spec, text, verdict, open_items, *, previous=None, ex
                     (stage / "old-result.json").replace(old_result)
                 (stage / "old-sheet.png").replace(old_sheet)
                 raise
+    if not (extra and "restoredCut" in extra):
+        # Any other check replaces the restored result, so its undo is gone.
+        shutil.rmtree(folder / RESTORE_SNAPSHOT, ignore_errors=True)
     return {"verdict": verdict, "warnings": warnings, "metrics": measured}

@@ -22,13 +22,13 @@ from .rig_ops import pose, rig_build, rig_outline, rig_plan, rig_where
 
 
 # The app's own checks of a job in review: a failure leaves the job in review, as it was.
-CHECKS = ("recheck", "restore-cut", "undo-restore")
+CHECKS = ("recheck", "restore-cut")
 
 
 def main(description):
     parser = argparse.ArgumentParser(description=description)
     sub = parser.add_subparsers(dest="command", required=True)
-    for command in ("start", "heartbeat", "fail", "import", "patch-frames", "hold", "hand", "review", "recheck", "restore-cut", "undo-restore", "guide", "pose", "gait", "rigplan", "rigbuild", "rigwhere", "rigoutline", "look"):
+    for command in ("start", "heartbeat", "fail", "import", "patch-frames", "hold", "hand", "review", "recheck", "restore-cut", "guide", "pose", "gait", "rigplan", "rigbuild", "rigwhere", "rigoutline", "look"):
         p = sub.add_parser(command)
         p.add_argument("folder", type=Path)
         if command in ("rigplan", "rigbuild"):
@@ -52,7 +52,8 @@ def main(description):
         if command == "fail":
             p.add_argument("reason")
         if command == "restore-cut":
-            p.add_argument("frame", type=int, help="수정 전 그림으로 되돌릴 컷(1부터, 이 요청에서 새로 그린 컷)")
+            p.add_argument("frame", type=int, nargs="?", help="수정 전 그림으로 되돌릴 컷(1부터, 이 요청에서 새로 그린 컷)")
+            p.add_argument("--undo", action="store_true", help="마지막 컷 되돌리기를 취소하고 그 전 검사 결과로")
         if command == "review":
             p.add_argument("--notes", type=Path, required=True)
             p.add_argument("--verdict", choices=("ready", "draft"), required=True)
@@ -132,9 +133,9 @@ def main(description):
         elif args.command == "recheck":
             extra = recheck(folder, spec)
         elif args.command == "restore-cut":
-            extra = restore_cut(folder, spec, args.frame)
-        elif args.command == "undo-restore":
-            extra = undo_restore(folder, spec)
+            if (args.frame is None) == (not args.undo):
+                raise ValueError("restore-cut에는 컷 번호나 --undo 중 하나만 주세요.")
+            extra = undo_restore(folder, spec) if args.undo else restore_cut(folder, spec, args.frame)
         else:
             extra = review(folder, spec, args.notes, args.verdict, args.open)
         print(json.dumps({"ok": True, "command": args.command, **extra}, ensure_ascii=False))
