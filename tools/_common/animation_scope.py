@@ -1,10 +1,22 @@
 """The optional one-based frame scope shared by clip.py and the animation MCP."""
+import fcntl
 import json
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+
+from .files import replace_bytes
 
 BASELINE = ".baseline"
+
+
+@contextmanager
+def anim_lock(folder):
+    work = folder / ".partrig-anim"
+    work.mkdir(exist_ok=True)
+    with (work / "lock").open("a+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield work
 
 
 def recorded_conflict(folder):
@@ -26,9 +38,7 @@ class ScopeConflict(ValueError):
     def record(self, folder):
         value = {"version": 1, "state": "failed", "cause": "scope", "message": str(self),
                  "updatedAt": datetime.now(timezone.utc).isoformat(), **self.details}
-        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=folder, delete=False) as temp:
-            json.dump(value, temp, ensure_ascii=False, indent=2)
-        Path(temp.name).replace(folder / "status.json")
+        replace_bytes(folder / "status.json", json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8"))
 
 
 def target_frames(spec):

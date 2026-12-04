@@ -6,6 +6,7 @@ import pytest
 from PIL import Image
 
 import split
+import decisions as make_decisions
 import status
 from conftest import read
 from split_pkg import flex_review
@@ -227,7 +228,7 @@ def test_joint_request_invalidates_parts_until_recut_and_keeps_base(new_char, fa
     assert status.prepare(new_char)["attempt"] == 2
     assert "fixes" not in status.prepare(new_char)
     with pytest.raises(status.Stop, match="확정할 수 없습니다"):
-        status.apply_decisions(new_char, status.read_status(new_char), [{
+        make_decisions.apply_decisions(new_char, status.read_status(new_char), [{
             "id": "d99", "step": "06-parts", "kind": "confirm"}])
     split.run(new_char, joints=True)
     status.finish(new_char, "05-joints", "needs_review")

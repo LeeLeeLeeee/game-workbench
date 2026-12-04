@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw
 import aseprite_io
 import poses
 import status
+from request_check import registered_root
 from _common import vlm_review
 from conftest import ITEM_FIXTURE, read, write
 from test_item import base, decision
@@ -89,7 +90,7 @@ def test_pose_export_and_local_grip_fix(tmp_path, monkeypatch):
     write(patches / "patches.json", {"patches": [
         {"x": px, "y": py, "before": "#a03030", "after": "#101010", "reason": "손잡이"}
     ]})
-    character = status.registered_root(d) / "knight"
+    character = registered_root(d) / "knight"
     character.mkdir(parents=True)
     canvas = Image.new("RGBA", (16, 16))
     ImageDraw.Draw(canvas).rectangle((4, 7, 10, 7), fill=(16, 16, 16, 255))

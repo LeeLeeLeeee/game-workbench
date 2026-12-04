@@ -1,10 +1,12 @@
 """Fit, clean and import image frames and generate layout guides."""
 import aseprite_io
 import math
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from shutil import copyfile
 from .dependencies import clean, figure_height, Image, ImageSequence, material, np, pixel, quality
 
-from .request import digest, frame_duration, fresh_draft, made_spec, status, write_json
+from .request import digest, frame_duration, install_draft, made_spec, require_draft, status, write_json
 from .scope import reject_restart, require_frames, source_record
 from _common.animation_scope import target_frames
 
@@ -133,13 +135,12 @@ def normalize(frames, palette, threshold):
 def import_frames(folder, spec, args):
     """Frames from a generated sheet into draft.aseprite; with --only, just those frames into --out (draft untouched)
     for patch-frames: replacing wrong cuts keeps the right ones and the touch-up (2026-11-18)."""
-    draft = folder / "draft.aseprite"
     reject_restart(spec, args.restart)
     only = sorted(set(args.only or []))
     if target_frames(spec) is not None and not only:
         raise ValueError("부분 수정 요청은 import --only와 --out으로 후보를 만드세요.")
     if not only:
-        fresh_draft(folder, args.restart, "틀린 프레임만 바꾸려면 --only와 --out을, ")
+        before = require_draft(folder, args.restart, "틀린 프레임만 바꾸려면 --only와 --out을, ")
     if any(not 1 <= n <= spec["frameCount"] for n in only):
         raise ValueError(f"--only는 1..{spec['frameCount']} 프레임 번호입니다.")
     require_frames(spec, only)
@@ -172,15 +173,21 @@ def import_frames(folder, spec, args):
             frames[n - 1].save(out / f"frame-{n}.png")
         write_json(out / "import.json", {**record, "only": only})
         return {"frames": [f"{args.out}/frame-{n}.png" for n in only], "fit": fitted or None, "clean": summary(cleaned)}
-    paths = []
-    for i, frame in enumerate(frames):
-        file = folder / f"frame-{i}.png"
-        frame.save(file)
-        paths.append(file)
-    status(folder, "working", "프레임을 Aseprite로 가져오는 중입니다.")
-    aseprite_io.retry_aseprite(aseprite_io.build_animation, draft, paths, spec["source"]["palette"], durations)
     source = source_record(folder, raw, {"kind": "raw", "columns": args.columns, "box": args.box}) if args.columns else None
-    write_json(folder / "import.json", {**record, "frameSources": {str(i): source for i in range(1, len(frames) + 1)}})
+    provenance = {**record, "frameSources": {str(i): source for i in range(1, len(frames) + 1)}}
+    with TemporaryDirectory(dir=folder) as tmp:
+        stage = Path(tmp)
+        paths = []
+        for i, frame in enumerate(frames):
+            file = stage / f"frame-{i}.png"
+            frame.save(file)
+            paths.append(file)
+        status(folder, "working", "프레임을 Aseprite로 가져오는 중입니다.")
+        candidate = stage / "draft.aseprite"
+        aseprite_io.retry_aseprite(aseprite_io.build_animation, candidate, paths, spec["source"]["palette"], durations)
+        install_draft(folder, candidate, before, provenance, archive=args.restart)
+        for path in paths:
+            path.replace(folder / path.name)
     status(folder, "working", "프레임을 가져왔습니다. partrig anim_* 도구로 손질한 뒤 review 하세요.")
     return {"fit": fitted or None, "clean": summary(cleaned)}
 

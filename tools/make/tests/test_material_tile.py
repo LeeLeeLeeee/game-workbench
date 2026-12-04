@@ -3,7 +3,7 @@ import shutil
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, PngImagePlugin
 
 import clean
 import material_tile as material
@@ -323,6 +323,8 @@ def test_clean_preserves_every_texture_grain_including_wrapped_edge_pixels(mater
     tile = picture()
     tile[..., :3] = np.array([(40, 84, 40), (58, 112, 52), (84, 140, 70)])[np.random.default_rng(7).choice(3, (16, 16), p=[0.7, 0.2, 0.1])]
     Image.fromarray(tile).save(material_dir / "02-pixel/pixel.png")
+    for stage in ("01-design", "02-pixel"):
+        status.finish(material_dir, stage, "done")
     assert clean.run(material_dir) == 0
     assert np.array_equal(pixel.load_rgba(material_dir / "03-clean/clean.png"), tile)
 
@@ -336,6 +338,8 @@ def test_clean_and_touch_never_apply_outline_rules_even_for_legacy_criteria(mate
     Image.fromarray(picture()).save(material_dir / "02-pixel/pixel.png")
     monkeypatch.setattr(clean, "inner_doubles", lambda *_: pytest.fail("material has no outline"))
     monkeypatch.setattr(clean, "outline_gaps", lambda *_: pytest.fail("material has no outline"))
+    for stage in ("01-design", "02-pixel"):
+        status.finish(material_dir, stage, "done")
     assert clean.run(material_dir) == 0
     monkeypatch.setattr(touch, "inner_doubles", lambda *_: pytest.fail("material has no outline"))
     monkeypatch.setattr(touch, "outline_gaps", lambda *_: pytest.fail("material has no outline"))
@@ -527,3 +531,56 @@ def test_touch_checks_material_dimensions_and_full_opacity(shape, opaque):
     assert result == {"fits": shape in ((16, 16), (16, 48)), "alpha": opaque}
     assert fits_check(img, SETTINGS)["ok"] == result["fits"]
     assert f"그림 {shape[1]}×{shape[0]}px" in fits_check(img, SETTINGS)["detail"]
+
+
+def test_material_keeps_the_full_working_png_bytes(material_dir):
+    tile = base(material_dir)
+    working = material_dir / "05-material/tiles.png"
+    working.parent.mkdir()
+    metadata = PngImagePlugin.PngInfo()
+    metadata.add_text("Aseprite", "hand-edited")
+    Image.fromarray(np.tile(tile, (1, 3, 1))).save(working, pnginfo=metadata)
+    original = working.read_bytes()
+
+    assert material.run(material_dir) == 0
+    assert working.read_bytes() == original
+    assert (material_dir / "tiles.png").read_bytes() == original
+
+
+def test_material_preserves_a_save_during_checks(material_dir, monkeypatch):
+    tile = base(material_dir)
+    working = material_dir / "05-material/tiles.png"
+    working.parent.mkdir()
+    Image.fromarray(tile).save(working)
+    assert material.run(material_dir) == 0
+    exported = (material_dir / "tiles.png").read_bytes()
+    changed = np.tile(tile, (1, 3, 1))
+    changed[2, 2, :3] = (160, 48, 48)
+    check = material.picture_checks
+
+    def save_while_checking(img, settings, colors):
+        if img.shape[1] == 48:
+            Image.fromarray(changed).save(working)
+        return check(img, settings, colors)
+
+    monkeypatch.setattr(material, "picture_checks", save_while_checking)
+    assert material.run(material_dir) == 1
+    assert np.array_equal(pixel.load_rgba(working), changed)
+    assert (material_dir / "tiles.png").read_bytes() == exported
+
+
+def test_material_archive_keeps_both_working_and_exported_pngs(material_dir):
+    base(material_dir)
+    assert material.run(material_dir) == 0
+    working = material_dir / "05-material/tiles.png"
+    exported = (material_dir / "tiles.png").read_bytes()
+    pixels = pixel.load_rgba(working)
+    pixels[2, 2, :3] = (160, 48, 48)
+    Image.fromarray(pixels).save(working)
+    edited = working.read_bytes()
+
+    decision(material_dir, "redo", step="02-pixel")
+    assert status.prepare(material_dir)["handled"] == ["d1"]
+    archive = working.parent / "_attempt-1"
+    assert (archive / "tiles.png").read_bytes() == edited
+    assert (archive / "outputs/tiles.png").read_bytes() == exported

@@ -30,6 +30,7 @@ import clean  # noqa: E402
 import pixel  # noqa: E402
 import quality  # noqa: E402
 import rig2d  # noqa: E402
+from _common.files import replace_bytes  # noqa: E402
 from partrig.data import Data  # noqa: E402
 from partrig.errors import ToolError  # noqa: E402
 
@@ -109,7 +110,7 @@ class Rig:
     def save(self, key):
         s = self.shapes[key]
         s['raw']['rows'] = [''.join(r) for r in s['grid']]
-        s['path'].write_text(json.dumps(s['raw'], ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+        replace_bytes(s['path'], (json.dumps(s['raw'], ensure_ascii=False, indent=1) + '\n').encode('utf-8'))
 
     def frames(self):
         return [f['parts'] for f in self.motion['frames']]

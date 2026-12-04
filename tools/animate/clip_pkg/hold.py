@@ -10,7 +10,7 @@ from _common.animation_scope import target_frames
 
 from .frame_import import clean_frames, summary
 from .hand import hand_update, held_base, rig_hand, row_hand
-from .request import digest, frame_duration, fresh_draft, registered_original, status, write_json
+from .request import digest, frame_duration, install_draft, registered_original, require_draft, status, write_json
 from .scope import apply_frames, reject_restart
 
 
@@ -167,16 +167,21 @@ def hold(folder, spec, file, restart):
     if len({f.tobytes() for f in frames}) < 2:
         raise ValueError("모든 프레임이 같습니다. 움직일 부위나 줄을 적으세요.")
     durations = [duration(n, p) for n, p in enumerate(plan, 1)]
-    fresh_draft(folder, restart)
-    paths = []
-    for i, frame in enumerate(frames):
-        frame.save(folder / f"frame-{i}.png")
-        paths.append(folder / f"frame-{i}.png")
-    write_json(folder / "import.json", {"version": 1, "hold": plan, "holdSha256": digest(path), "base": original.name,
-                                        "seamFilled": filled, "durations": durations, "clean": cleaned,
-                                        "frameSources": {str(i): {"kind": "hold"} for i in range(1, count + 1)}})
-    status(folder, "working", "등록 원본을 움직여 Aseprite 초안을 만드는 중입니다.")
-    aseprite_io.build_animation(folder / "draft.aseprite", paths, spec["source"]["palette"], durations)
+    before = require_draft(folder, restart)
+    record = {"version": 1, "hold": plan, "holdSha256": digest(path), "base": original.name,
+              "seamFilled": filled, "durations": durations, "clean": cleaned,
+              "frameSources": {str(i): {"kind": "hold"} for i in range(1, count + 1)}}
+    with TemporaryDirectory(dir=folder) as tmp:
+        stage = Path(tmp)
+        paths = [stage / f"frame-{i}.png" for i in range(len(frames))]
+        for path, frame in zip(paths, frames):
+            frame.save(path)
+        status(folder, "working", "등록 원본을 움직여 Aseprite 초안을 만드는 중입니다.")
+        candidate = stage / "draft.aseprite"
+        aseprite_io.build_animation(candidate, paths, spec["source"]["palette"], durations)
+        install_draft(folder, candidate, before, record, archive=restart)
+        for path in paths:
+            path.replace(folder / path.name)
     if hand is not None:
         write_json(folder / "hand.json", hand)
     status(folder, "working", "초안을 만들었습니다. partrig anim_* 도구로 손질한 뒤 review 하세요.")

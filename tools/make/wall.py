@@ -1,7 +1,5 @@
 """05-wall: cut the confirmed wall sheet and inspect its assembled sample room."""
 import argparse
-import fcntl
-import os
 import sys
 from hashlib import sha256
 from io import BytesIO
@@ -11,6 +9,7 @@ import numpy as np
 from PIL import Image
 
 import status
+from _common.files import lock_dir
 from kinds import finalize, wall
 
 STEP = "05-wall"
@@ -66,13 +65,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("asset_dir", type=Path)
     asset_dir = parser.parse_args().asset_dir
-    directory = os.open(asset_dir, os.O_RDONLY)
     try:
-        fcntl.flock(directory, fcntl.LOCK_EX)
-        result = run(asset_dir)
+        with lock_dir(asset_dir):
+            result = run(asset_dir)
     except status.Stop as error:
         print(str(error), file=sys.stderr)
         result = 1
-    finally:
-        os.close(directory)
     sys.exit(result)

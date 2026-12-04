@@ -30,6 +30,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools/make'))
 sys.path.insert(0, str(REPO / 'tools/partrig'))
 import rig2d  # noqa: E402
+from _common.files import replace_bytes  # noqa: E402
 from partrig.rig_build import SYMBOLS as SYM  # noqa: E402
 
 
@@ -176,7 +177,7 @@ def build(rig_dir, plan_file, root, char, tag='attack', tol=2.5, ramps=None, pin
         v['rows'] = [r.ljust(W, '.') for r in v['rows']] + ['.' * W] * (H - len(v['rows']))
         v['tile_size'] = [W, H]
         v['ramps'] = sorted({ramp_of[ch] for r in v['rows'] for ch in r if ch in ramp_of and ramp_of[ch] != 'outline'})
-        f.write_text(json.dumps(v, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+        replace_bytes(f, (json.dumps(v, ensure_ascii=False, indent=1) + '\n').encode('utf-8'))
     by_part = {n: sorted(v['variant'] for v in files.values() if v['part'] == n) for n in order}
     part_ramps = {n: sorted({r for v in files.values() if v['part'] == n for r in v['ramps']}) for n in order}
     layers = [{'layer': i + 1, 'part': n, 'tile_size': size[n], 'parent': parent_part[n], 'attach': n if parent_part[n] else None,

@@ -1,12 +1,12 @@
 """Preserve the inherited animation outside the requested frames."""
-import fcntl
 import json
+from contextlib import nullcontext
 from pathlib import Path
 from shutil import copytree
 from tempfile import TemporaryDirectory
 
 import aseprite_io
-from _common.animation_scope import BASELINE, ScopeConflict, target_frames
+from _common.animation_scope import anim_lock, BASELINE, ScopeConflict, target_frames
 
 from .request import digest, status, write_json
 
@@ -132,16 +132,15 @@ def source_record(folder, file, metadata):
     return {**metadata, "path": target.relative_to(folder).as_posix(), "sha256": sha}
 
 
-def apply_frames(folder, spec, frames, reference, provenance, updates=None, *, expected=None, expected_record=None):
+def apply_frames(folder, spec, frames, reference, provenance, updates=None, *, expected=None, expected_record=None,
+                 publish_rig=nullcontext()):
     """Install a candidate on the current draft, and bind provenance to the same selected frames."""
     require_frames(spec, frames)
     draft = folder / "draft.aseprite"
     work = folder / ".partrig-anim"
-    work.mkdir(exist_ok=True)
     record_file = folder / "import.json"
     canvas = (spec["frameWidth"], spec["frameHeight"])
-    with open(work / "lock", "a+") as lock, TemporaryDirectory(dir=folder) as tmp:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with anim_lock(folder), TemporaryDirectory(dir=folder) as tmp:
         before = digest(draft)
         record_bytes = record_file.read_bytes() if record_file.is_file() else None
         if expected_record is not None and record_bytes != expected_record:
@@ -164,30 +163,31 @@ def apply_frames(folder, spec, frames, reference, provenance, updates=None, *, e
             record["mixed"] = True
         candidate_record = Path(tmp) / "import.json"
         write_json(candidate_record, record)
-        rollback = Path(tmp) / "previous.aseprite"
-        if frames:
-            rollback.hardlink_to(draft)
-        history = work / "history"
-        archived = None
-        if frames and history.exists():
-            n = 1
-            while (work / f"history-before-patch-{n}").exists():
-                n += 1
-            archived = history.rename(work / f"history-before-patch-{n}")
-        replaced = False
-        try:
-            if digest(draft) != before:
-                raise ValueError("적용 중 작업본이 바뀌었습니다. Aseprite 저장을 마친 뒤 다시 적용하세요.")
+        with publish_rig:
+            rollback = Path(tmp) / "previous.aseprite"
             if frames:
-                candidate.replace(draft)
-                replaced = True
-            candidate_record.replace(record_file)
-        except (OSError, ValueError):
-            if replaced:
-                rollback.replace(draft)
-            if archived:
-                archived.rename(history)
-            raise
+                rollback.hardlink_to(draft)
+            history = work / "history"
+            archived = None
+            if frames and history.exists():
+                n = 1
+                while (work / f"history-before-patch-{n}").exists():
+                    n += 1
+                archived = history.rename(work / f"history-before-patch-{n}")
+            replaced = False
+            try:
+                if digest(draft) != before:
+                    raise ValueError("적용 중 작업본이 바뀌었습니다. Aseprite 저장을 마친 뒤 다시 적용하세요.")
+                if frames:
+                    candidate.replace(draft)
+                    replaced = True
+                candidate_record.replace(record_file)
+            except (OSError, ValueError):
+                if replaced:
+                    rollback.replace(draft)
+                if archived:
+                    archived.rename(history)
+                raise
     status(folder, "working", "선택한 컷을 적용했습니다. 작업본을 확인한 뒤 review 하세요.")
     return {"frames": sorted(frames), "durations": durations}
 

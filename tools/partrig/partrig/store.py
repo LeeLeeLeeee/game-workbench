@@ -7,14 +7,17 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
-import hashlib
 import json
 import os
 import re
 import shutil
+import sys
 from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from _common.files import replace_bytes, sha256_file
 
 from .errors import ToolError, bad_args, not_found
 
@@ -25,14 +28,6 @@ _root_override: ContextVar[Path | None] = ContextVar("partrig_root", default=Non
 
 def now_iso() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
-
-
-def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 16), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def read_json(path: Path, default=None):
@@ -57,11 +52,8 @@ def pretty(x, width: int = 100, pad: str = "") -> str:
 
 def write_json(path: Path, data, indent: int | None = 1) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(pretty(data) if indent else json.dumps(data, ensure_ascii=False, separators=(",", ":")))
-        f.write("\n")
-    os.replace(tmp, path)
+    text = pretty(data) if indent else json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    replace_bytes(path, (text + "\n").encode("utf-8"))
 
 
 def root() -> Path:

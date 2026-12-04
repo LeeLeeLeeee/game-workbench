@@ -7,6 +7,7 @@ from pathlib import Path
 import material
 import rig2d
 import status
+from _common.files import replace_bytes
 from _common.vlm_review import LOOK_MODELS
 from pixel import darkest, load_rgba
 
@@ -23,7 +24,7 @@ def propose_joints(d, out, spec, sent, line):
         return 0
     out.mkdir(parents=True, exist_ok=True)
     fit = propose(load_rgba(d / "04-touch" / "base.png"), sent, line, material.load(d, spec))
-    (out / "fit.json").write_text(json.dumps(fit, indent=1) + "\n", encoding="utf-8")
+    replace_bytes(out / "fit.json", (json.dumps(fit, indent=1) + "\n").encode("utf-8"))
     print(out / "fit.json")
     return 0
 

@@ -39,6 +39,10 @@ def cleaned(char_dir):
     img[21:39, 31:49] = (*rgb(colors[1]), 255)
     (char_dir / "03-clean").mkdir()
     Image.fromarray(img).save(char_dir / "03-clean" / "clean.png")
+    progress = touch.status.load(char_dir)[3]
+    for step in ("01-design", "02-pixel", "03-clean"):
+        progress["steps"][step]["state"] = "done"
+    touch.status.save(char_dir, progress)
     return img
 
 
@@ -343,11 +347,22 @@ def test_missing_colours_read_colour_words_in_english_and_korean():
 
 EXAMPLES = REPO / "examples" / "sprite-lab" / "art" / "make"
 
+def reopen_outline_fixture(char):
+    _, _, _, progress, _ = touch.status.load(char)
+    progress["steps"][touch.STEP]["state"] = "pending"
+    touch.status.save(char, progress)
+    out = char / touch.STEP
+    aseprite = out / "base.aseprite"
+    if aseprite.exists():
+        write(out / "touch.json", {"aseprite": touch.status.sha256(aseprite)})
+
+
 
 @pytest.mark.parametrize("name", ["rock_golem", "mouse", "bat_cave", "slime_lava"])
 def test_outline_tidy_thins_clumps_and_keeps_the_silhouette_height_and_details(tmp_path, name):
     char = tmp_path / name
     shutil.copytree(EXAMPLES / name, char)          # the examples are only read
+    reopen_outline_fixture(char)
     spec = read(char / "spec.json")
     line = touch.darkest(spec["criteria"]["palette"]["colors"])
     _, now = touch.picture_now(char)
@@ -371,6 +386,7 @@ def test_outline_tidy_thins_clumps_and_keeps_the_silhouette_height_and_details(t
 def test_outline_accept_appends_the_candidates_but_the_skipped_and_stops_on_a_changed_cell(tmp_path):
     char = tmp_path / "slime_lava"
     shutil.copytree(EXAMPLES / "slime_lava", char)
+    reopen_outline_fixture(char)
     pf = char / "04-touch" / "patches.json"
     had = read(pf)["patches"]
     got = touch.outline_propose(char)
@@ -392,3 +408,35 @@ def test_outline_accept_appends_the_candidates_but_the_skipped_and_stops_on_a_ch
     (char / "04-touch" / touch.OUTLINE_FILE).unlink(missing_ok=True)
     with pytest.raises(ValueError, match="먼저 --outline"):
         touch.outline_accept(char)
+
+
+def test_outline_refuses_unrecorded_aseprite_save(tmp_path):
+    char = tmp_path / "slime_lava"
+    shutil.copytree(EXAMPLES / "slime_lava", char)
+    reopen_outline_fixture(char)
+    out = char / touch.STEP
+    aseprite = out / "base.aseprite"
+    touch.outline_propose(char)
+    candidate = out / touch.OUTLINE_FILE
+    patches = out / "patches.json"
+    before = {p: p.read_bytes() for p in (candidate, patches)}
+    aseprite.write_bytes(b"unrecorded save")
+    for action in (touch.outline_propose, touch.outline_accept):
+        with pytest.raises(ValueError, match="Aseprite 손질이 남아 있습니다"):
+            action(char)
+        assert {p: p.read_bytes() for p in before} == before
+
+
+def test_default_touch_refuses_a_confirmed_picture(char_dir):
+    cleaned(char_dir)
+    _, _, _, progress, _ = touch.status.load(char_dir)
+    for step in ("01-design", "02-pixel", "03-clean", touch.STEP):
+        progress["steps"][step]["state"] = "done"
+    touch.status.save(char_dir, progress)
+    before = (char_dir / "status.json").read_bytes()
+
+    with pytest.raises(touch.status.Stop):
+        touch.run(char_dir)
+
+    assert (char_dir / "status.json").read_bytes() == before
+    assert not (char_dir / touch.STEP).exists()
