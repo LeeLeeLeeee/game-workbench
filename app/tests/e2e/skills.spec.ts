@@ -1725,8 +1725,33 @@ test('draws a timed slash, exports its sheet and keeps the selected skill guide'
   await expect(savePath).toBeDisabled()
   expect(await stroke.getAttribute('points')).toBe(drawn)
   await length.fill('250')
-  await expect(folded).toHaveCount(0)
+  await expect(folded).toBeHidden()
   expect(await stroke.getAttribute('points')).toBe(drawn)
+  // A narrow window: both notes take the same room, so 「그린 순서 뒤집기」 stays put (review W26-1c-final 3).
+  const reverse = draw.getByRole('button', { name: '그린 순서 뒤집기', exact: true })
+  const offset = async (): Promise<number> => (await reverse.boundingBox())!.y
+    - await length.evaluate((input) => input.closest('.path-fields')!.getBoundingClientRect().top)
+  const resize = async (width: number): Promise<void> => {
+    // The window keeps 1100px at least (main/index.ts); the review measured a narrow editor, so the test lowers it.
+    await app.evaluate(({ BrowserWindow }, width) => {
+      const win = BrowserWindow.getAllWindows()[0]
+      win.setMinimumSize(Math.min(width, 1100), 600)
+      win.setContentSize(width, 960)
+    }, width)
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width)
+  }
+  // Widths where the two notes wrap to different line counts (found by scanning 360–1000px).
+  for (const width of [496, 384]) {
+    await resize(width)
+    const steady = await offset()
+    await length.fill('1')
+    await expect(folded).toBeVisible()
+    expect(await offset()).toBe(steady)
+    await length.fill('250')
+    await expect(folded).toBeHidden()
+    expect(await offset()).toBe(steady)
+  }
+  await resize(1440)
   await move(0.54, 0.63)
   await page.mouse.down()
   await move(0.59, 0.48, 4)
