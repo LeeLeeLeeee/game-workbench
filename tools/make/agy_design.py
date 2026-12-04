@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+from stat import S_ISREG
 import subprocess
 from tempfile import TemporaryDirectory
 import time
@@ -25,7 +26,7 @@ SHEET = "sheet-v2.png"
 SHEET_RECORD = "sheet-v2.json"
 RAW_FILES = ("sheet-agy-v1.jpg", "sheet-agy-v1.raw.png")
 SESSION_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
-CANDIDATE = re.compile(r"candidate[\w.-]*\.(?:jpe?g|png)", re.I)
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 CHANGED = "01 디자인이 멈췄거나 다른 시도로 바뀌었습니다."
 TIMED_OUT = "agy 그림을 300초 안에 받지 못했습니다."
 OCCUPIED = "01에 같은 이름의 시트나 기록이 있어 agy 그림을 가져오지 않았습니다."
@@ -173,9 +174,16 @@ def generation_inputs(asset, scratch, manifest, spec):
     return prompt, background, refs
 
 
-def reported_artifact(events, brain, scratch, launched, exited):
+def mentioned_artifact(text, files):
+    decoded = unquote(text)
+    matches = [path for path in files if re.search(re.escape(str(path)) + r"(?![\w./-])", decoded)]
+    return matches[0] if len(matches) == 1 else None
+
+
+def reported_artifact(events, brain, launched, exited):
     sessions = set()
     response = ""
+    command = ""
     for line in events.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
             event = json.loads(line)
@@ -183,43 +191,59 @@ def reported_artifact(events, brain, scratch, launched, exited):
             continue  # agy may still be writing the last line
         if event.get("event") == "init":
             sessions.add(event.get("conversation_id"))
-        subagents = ((event.get("step_update") or {}).get("subagent_info") or {}).get("subagents") or []
+        step = event.get("step_update") or {}
+        subagents = (step.get("subagent_info") or {}).get("subagents") or []
         sessions.update(agent.get("conversation_id") for agent in subagents if agent.get("type_name") == "image-generator")
+        if step.get("tool_name") == "run_command":
+            parameters = (step.get("tool_info") or {}).get("parameters") or {}
+            if parameters.get("CommandLine"):
+                command = parameters["CommandLine"]
         if event.get("event") == "result":
             result = event.get("result") or {}
             if result.get("status") != "SUCCESS":
                 raise Stop("agy 그림 작업이 실패했습니다. 실행 파일과 로그인 상태를 확인하세요.")
             response = result.get("response") or ""
-    folders = {scratch, *(
-        path for sid in sessions if isinstance(sid, str) and SESSION_ID.fullmatch(sid)
-        if not (path := brain / sid).is_symlink()
-    )}
-    files = {
-        path for folder in folders for path in folder.glob("candidate*")
-        if CANDIDATE.fullmatch(path.name) and not path.is_symlink()
-        and path.is_file() and path.stat().st_mtime >= launched
-    }
-    decoded = unquote(response)
-    reported = [path for path in files if re.search(re.escape(str(path)) + r"(?![\w.-])", decoded)]
-    if len(reported) == 1:
-        return reported[0], False
-    if exited:
-        copied = files.intersection((scratch / "candidate.jpg", scratch / "candidate.png"))
-        eligible = copied or set(reported) or files
-        if len(eligible) == 1:
-            source = next(iter(eligible))
-            if time.time() - source.stat().st_mtime >= 5:
-                return source, False
-    return None, len(files) > 1
+    files = {}
+    for sid in sessions:
+        if not isinstance(sid, str) or not SESSION_ID.fullmatch(sid):
+            continue
+        folder = brain / sid
+        if folder.is_symlink():
+            continue
+        for path in folder.glob("*"):
+            if path.suffix.lower() not in IMAGE_SUFFIXES:
+                continue
+            try:
+                info = path.lstat()
+            except FileNotFoundError:
+                continue
+            if S_ISREG(info.st_mode) and info.st_mtime >= launched:
+                files[path] = info.st_mtime_ns
+
+    source = mentioned_artifact(response, files)
+    if source is not None:
+        return source, False
+    if not exited or not files:
+        return None, False
+
+    source = mentioned_artifact(command, files)
+    if source is None:
+        latest = max(files.values())
+        newest = [path for path, written in files.items() if written == latest]
+        if len(newest) != 1:
+            return None, True
+        source = newest[0]
+    if time.time_ns() - files[source] < 5_000_000_000:
+        return None, False
+    return source, False
 
 
 def generate(executable, asset, scratch, started_at, prompt, refs, deadline):
     references = "\n".join(str(scratch / Path(ref["path"]).name) for ref in refs)
     instruction = (
         "Call the image-generator subagent exactly once, passing the IMAGE PROMPT verbatim and attaching these "
-        "reference images in this order. Wait for the subagent's final result, then copy the chosen artifact "
-        "into the working directory as candidate.jpg (use candidate.png for PNG). "
-        "If copying is unavailable, report just the final original absolute path. Make no other edits.\n\n"
+        "reference images in this order. Wait for the subagent's final result, then reply with only the absolute "
+        "path to the final image on one line. Leave the artifact in its original location. Make no other edits.\n\n"
         f"REFERENCES\n{references}\n\nIMAGE PROMPT\n{prompt}"
     )
     brain = (Path.home() / ".gemini" / "antigravity-cli" / "brain").resolve()
@@ -239,7 +263,7 @@ def generate(executable, asset, scratch, started_at, prompt, refs, deadline):
                 code = child.poll()
                 if code not in (None, 0):
                     raise Stop("agy를 실행하지 못했거나 그림 작업이 실패했습니다. 실행 파일과 로그인 상태를 확인하세요.")
-                source, ambiguous = reported_artifact(events, brain, scratch, launched, code == 0)
+                source, ambiguous = reported_artifact(events, brain, launched, code == 0)
                 if source is not None:
                     return source
                 time.sleep(1)
