@@ -525,7 +525,10 @@ it('decides an old working request by the app-launched agent run before the 20-m
   expect(message(run('stopped'))).toBe(stopped)
   expect(animationTodoItems('g', game, () => run('stopped'), () => null)[0]).toMatchObject({ group: 'stopped', task: stopped })
   const failed = { ...run('failed'), reason: '프로세스가 종료 코드 1을 반환했습니다' }
-  expect(message(failed)).toBe('실행 실패: 프로세스가 종료 코드 1을 반환했습니다 · 작업 기록을 확인하고 「실행」을 눌러 다시 시도하세요.')
+  const failureMessage = '실행 실패: 프로세스가 종료 코드 1을 반환했습니다 · 작업 기록을 확인하고 「실행」을 눌러 다시 시도하세요.'
+  expect(message(failed)).toBe(failureMessage)
+  expect(animationTodoItems('g', game, () => failed, () => null)[0]).toMatchObject({ group: 'stopped', task: failureMessage })
+  expect(listAnimations(game, asset, '/repo', () => failed)[0]).not.toHaveProperty('messageHasNextAction')
   writeFileSync(join(game, j.dir, 'status.json'), JSON.stringify({ version: 1, state: 'failed', updatedAt: old, message: '외곽선 검사에 걸렸습니다.' }))
   expect(message(failed)).toBe('외곽선 검사에 걸렸습니다.')
   writeFileSync(join(game, j.dir, 'status.json'), JSON.stringify({ version: 1, state: 'failed', updatedAt: old }))

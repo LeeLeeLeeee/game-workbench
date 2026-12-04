@@ -248,7 +248,8 @@ export function makerAgentLiveness(run: AgentRunView | null, job: MakeJob): Agen
 /** Why the last app run did not finish its step: null while it runs or when there was none (할 일 and the experiment screen). */
 export function runReason(run: AgentRunView | null): string | null {
   if (run === null || run.state === 'running') return null
-  if (run.state === 'stopped') return run.reason ?? '실행을 멈췄습니다'
-  if (run.state === 'failed') return `실행 실패: ${run.reason ?? '이유가 기록되지 않았습니다'}`
+  const reason = run.reason?.trim() ? run.reason : null
+  if (run.state === 'stopped') return reason ?? '실행을 멈췄습니다'
+  if (run.state === 'failed') return `실행 실패: ${reason ?? '이유가 기록되지 않았습니다'}`
   return '지난 실행은 끝났고, 이 단계는 아직 실행하지 않았습니다'
 }
