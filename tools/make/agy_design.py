@@ -1,0 +1,380 @@
+"""Run agy's first design in app-owned scratch space, then collect it for 01 review."""
+import argparse
+from collections import deque
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+from tempfile import TemporaryDirectory
+import time
+from urllib.parse import unquote
+
+from request_check import Stop, read_json, verified_sketch
+from status import load
+from step_state import sha256, write_json_atomic
+
+MODEL = "gemini-4-neon-high"
+STEP = "01-design"
+TIMEOUT = 300
+RUN_ID = re.compile(r"[0-9]{17}-[0-9a-f]{8}")
+SESSION_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+CANDIDATE = re.compile(r"candidate[\w.-]*\.(?:jpe?g|png)", re.I)
+CHANGED = "01 디자인이 멈췄거나 다른 시도로 바뀌었습니다."
+TIMED_OUT = "agy 그림을 300초 안에 받지 못했습니다."
+
+
+def rgb(code):
+    return tuple(bytes.fromhex(code.removeprefix("#")))
+
+
+def distance2(a, b):
+    return sum((x - y) ** 2 for x, y in zip(a, b))
+
+
+def background_for(spec):
+    palette = spec.get("criteria", {}).get("palette", {}).get("colors", [])
+    colors = [rgb(code) for code in palette if re.fullmatch(r"#?[a-fA-F0-9]{6}", code)]
+    magenta = "#ff00ff"
+    if not colors or min(distance2(rgb(magenta), color) for color in colors) > 50**2:
+        return magenta
+    return max(("#00ff00", "#00ffff"), key=lambda code: min(distance2(rgb(code), color) for color in colors))
+
+
+def remove_background(source, destination, background="#ff00ff"):
+    """Key only edge-connected color and a single ring of strongly tinted fringe."""
+    import numpy as np
+    from PIL import Image
+
+    with Image.open(source) as image:
+        rgba = np.array(image.convert("RGBA"))
+    pixels = rgba[:, :, :3].astype(np.int32)
+    height, width, _ = pixels.shape
+    if min(height, width) < 3:
+        raise Stop("받은 시트가 너무 작습니다.")
+    edge = np.concatenate((pixels[0], pixels[-1], pixels[1:-1, 0], pixels[1:-1, -1]))
+    key = np.array(rgb(background))
+    if np.any(np.sum((edge - key) ** 2, axis=1) > 50**2):
+        raise Stop("시트 네 변에 배경색이 아닌 칸이 있습니다.")
+    median = np.rint(np.median(edge, axis=0)).astype(np.int32)
+    close = np.sum((pixels - median) ** 2, axis=2) <= 50**2
+    if not (close[0].all() and close[-1].all() and close[:, 0].all() and close[:, -1].all()):
+        raise Stop("시트 끝에 배경색과 다른 칸이 남았습니다.")
+
+    # A padded row lets horizontal and vertical neighbors share the same four offsets.
+    stride = width + 2
+    remaining = bytearray(np.pad(close, 1).tobytes())
+    filled = bytearray(len(remaining))
+    queue = deque(range(stride + 1, stride + width + 1))
+    queue.extend(range(height * stride + 1, height * stride + width + 1))
+    queue.extend(y * stride + x for y in range(2, height) for x in (1, width))
+    for i in queue:
+        remaining[i] = 0
+        filled[i] = 1
+    while queue:
+        i = queue.popleft()
+        for j in (i - 1, i + 1, i - stride, i + stride):
+            if remaining[j]:
+                remaining[j] = 0
+                filled[j] = 1
+                queue.append(j)
+
+    mask = np.frombuffer(filled, dtype=np.uint8).reshape(height + 2, width + 2)
+    connected = mask[1:-1, 1:-1].astype(bool)
+    beside = mask[:-2, 1:-1] | mask[2:, 1:-1] | mask[1:-1, :-2] | mask[1:-1, 2:]
+    tint = pixels[:, :, key == 255].min(axis=2) - pixels[:, :, key == 0].max(axis=2)
+    fringe = beside.astype(bool) & ~connected & (tint >= 100) & (np.sum((pixels - median) ** 2, axis=2) <= 90**2)
+    rgba[connected | fringe, 3] = 0
+    if not rgba[:, :, 3].any():
+        raise Stop("배경을 지운 뒤 남은 그림이 없습니다.")
+    Image.fromarray(rgba).save(destination)
+    return {"key": background, "edgeMedian": median.tolist(), "distance": 50, "connectivity": 4,
+            "backgroundPixels": int(connected.sum()), "fringePixels": int(fringe.sum()),
+            "fringeDistance": 90, "fringeTint": 100, "size": [width, height]}
+
+
+def design_state(asset):
+    manifest, spec, _, status, decisions = load(asset)
+    design = status["steps"].get(STEP)
+    if spec.get("kind", "character") != "character" or spec.get("agyCandidates") is not True or not design:
+        raise Stop("첫 캐릭터 디자인에서 agy 후보를 선택한 요청만 받을 수 있습니다.")
+    if design["attempt"] != 1 or any(
+        dec["step"] == STEP and dec["kind"] in ("pick", "redo") and dec["id"] not in design["handled"]
+        for dec in decisions
+    ):
+        raise Stop(CHANGED)
+    return manifest, spec, design
+
+
+def require_running(asset, started_at):
+    _, _, design = design_state(asset)
+    if design["state"] != "running" or design["startedAt"] != started_at:
+        raise Stop(CHANGED)
+
+
+def generation_inputs(asset, scratch, manifest, spec):
+    request = (asset / "requests" / "01-design.md").read_text(encoding="utf-8")
+    block = re.search(r"^\x60{3}text\n(.*?)\n\x60{3}$", request, re.M | re.S)
+    if not block:
+        raise Stop("01 요청의 그림 프롬프트를 찾지 못했습니다.")
+    background = background_for(spec)
+    prompt = block[1]
+    for old, new in (
+        ("separated by wide transparent gaps", f"separated by wide solid {background} gaps"),
+        ("Truly transparent background", f"A flat, perfectly uniform solid {background} background"),
+    ):
+        if old not in prompt:
+            raise Stop("01 요청에서 단색으로 바꿀 배경 문구를 찾지 못했습니다.")
+        prompt = prompt.replace(old, new, 1)
+    inputs = [asset / "skeleton-ref.png", verified_sketch(asset, manifest, spec)]
+    if spec.get("styleRef"):
+        inputs.append(asset / "style-ref.png")
+    refs = []
+    for path in filter(None, inputs):
+        if path.is_symlink() or not path.is_file():
+            raise Stop(f"저장한 참조 그림이 없습니다. {path.name}")
+        copied = scratch / path.name
+        shutil.copyfile(path, copied)
+        refs.append({"path": str(path), "sha256": sha256(copied)})
+    return prompt, background, refs
+
+
+def reported_artifact(events, brain, scratch, launched, exited):
+    sessions = set()
+    response = ""
+    for line in events.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue  # agy may still be writing the last line
+        if event.get("event") == "init":
+            sessions.add(event.get("conversation_id"))
+        subagents = ((event.get("step_update") or {}).get("subagent_info") or {}).get("subagents") or []
+        sessions.update(agent.get("conversation_id") for agent in subagents if agent.get("type_name") == "image-generator")
+        if event.get("event") == "result":
+            result = event.get("result") or {}
+            if result.get("status") != "SUCCESS":
+                raise Stop("agy 그림 작업이 실패했습니다. 실행 파일과 로그인 상태를 확인하세요.")
+            response = result.get("response") or ""
+    folders = {scratch, *(
+        path for sid in sessions if isinstance(sid, str) and SESSION_ID.fullmatch(sid)
+        if not (path := brain / sid).is_symlink()
+    )}
+    files = {
+        path for folder in folders for path in folder.glob("candidate*")
+        if CANDIDATE.fullmatch(path.name) and not path.is_symlink()
+        and path.is_file() and path.stat().st_mtime >= launched
+    }
+    decoded = unquote(response)
+    reported = [path for path in files if re.search(re.escape(str(path)) + r"(?![\w.-])", decoded)]
+    if len(reported) == 1:
+        return reported[0], False
+    if exited:
+        copied = files.intersection((scratch / "candidate.jpg", scratch / "candidate.png"))
+        eligible = copied or set(reported) or files
+        if len(eligible) == 1:
+            source = next(iter(eligible))
+            if time.time() - source.stat().st_mtime >= 5:
+                return source, False
+    return None, len(files) > 1
+
+
+def generate(executable, asset, scratch, started_at, prompt, refs, deadline):
+    references = "\n".join(str(scratch / Path(ref["path"]).name) for ref in refs)
+    instruction = (
+        "Call the image-generator subagent exactly once, passing the IMAGE PROMPT verbatim and attaching these "
+        "reference images in this order. Wait for the subagent's final result, then copy the chosen artifact "
+        "into the working directory as candidate.jpg (use candidate.png for PNG). "
+        "If copying is unavailable, report just the final original absolute path. Make no other edits.\n\n"
+        f"REFERENCES\n{references}\n\nIMAGE PROMPT\n{prompt}"
+    )
+    brain = (Path.home() / ".gemini" / "antigravity-cli" / "brain").resolve()
+    events = scratch / "events.ndjson"
+    launched = time.time()
+    with events.open("x", encoding="utf-8") as output, (scratch / "stderr.txt").open("x", encoding="utf-8") as errors:
+        remaining = max(1, int(deadline - time.monotonic()))
+        child = subprocess.Popen(
+            [executable, "--mode", "accept-edits", "--print-timeout", f"{remaining}s", "--output-format",
+             "stream-json", "--model", MODEL, "-p", instruction],
+            cwd=scratch, stdin=subprocess.DEVNULL, stdout=output, stderr=errors,
+        )
+        try:
+            ambiguous = False
+            while time.monotonic() < deadline:
+                require_running(asset, started_at)
+                code = child.poll()
+                if code not in (None, 0):
+                    raise Stop("agy를 실행하지 못했거나 그림 작업이 실패했습니다. 실행 파일과 로그인 상태를 확인하세요.")
+                source, ambiguous = reported_artifact(events, brain, scratch, launched, code == 0)
+                if source is not None:
+                    return source
+                time.sleep(1)
+            raise Stop("agy가 여러 시트를 만들었지만 어느 것이 최종인지 확인하지 못했습니다." if ambiguous else TIMED_OUT)
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                try:
+                    child.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+
+
+def launch_time(run_id):
+    return datetime.strptime(run_id.split("-")[0], "%Y%m%d%H%M%S%f").replace(tzinfo=timezone.utc)
+
+
+def run(asset, run_id):
+    executable = os.environ.get("WB_AGY_DESIGN_EXECUTABLE")
+    app_started = os.environ.get("WB_AGY_DESIGN_STARTED_AT")
+    if not executable or not app_started or not Path(executable).is_absolute() or os.environ.get("WB_AGENT_SCOPE"):
+        raise Stop("agy 그림은 Workbench 앱이 실행합니다.")
+    root = asset / ".agy-design"
+    root.mkdir(mode=0o700, exist_ok=True)
+    if root.is_symlink():
+        raise Stop("agy 임시 폴더를 사용할 수 없습니다.")
+    scratch = root / run_id
+    scratch.mkdir(mode=0o700)
+    deadline = time.monotonic() + launch_time(run_id).timestamp() + TIMEOUT - time.time()
+    started_at = None
+    try:
+        manifest, spec, design = design_state(asset)
+        prompt, background, refs = generation_inputs(asset, scratch, manifest, spec)
+        while time.monotonic() < deadline:
+            _, _, design = design_state(asset)
+            if design["state"] == "running" and design["startedAt"] and design["startedAt"] >= app_started:
+                started_at = design["startedAt"]
+                break
+            if design["state"] != "pending":
+                raise Stop(CHANGED)
+            time.sleep(0.25)
+        if not started_at:
+            raise Stop(TIMED_OUT)
+        source = generate(executable, asset, scratch, started_at, prompt, refs, deadline)
+        suffix = ".raw.png" if source.suffix.lower() == ".png" else ".jpg"
+        raw = scratch / f"raw{suffix}"
+        shutil.copyfile(source, raw)
+        settings = remove_background(raw, scratch / "sheet.png", background)
+        write_json_atomic(scratch / "sheet.json", {
+            "tool": f"agy {MODEL}", "image": "sheet-v2.png", "prompt": prompt,
+            "references": [ref["path"] for ref in refs],
+            "referenceSha256": [ref["sha256"] for ref in refs],
+            "raw": f"sheet-agy-v1{suffix}", "rawSha256": sha256(raw),
+            "backgroundRemoval": settings, "at": datetime.now(timezone.utc).isoformat(),
+        })
+        require_running(asset, started_at)
+        result = {"ok": True, "attempt": 1, "startedAt": started_at, "suffix": suffix}
+    except (Stop, OSError, ValueError, ImportError) as error:
+        result = {"ok": False, "reason": str(error), "attempt": 1, "startedAt": started_at}
+    write_json_atomic(scratch / "result.json", result)
+    return result
+
+
+def publish(asset, scratch, result):
+    suffix = result["suffix"]
+    if suffix not in (".jpg", ".raw.png"):
+        raise Stop("agy 원본의 파일 형식을 확인하지 못했습니다.")
+    files = {"sheet-v2.png": "sheet.png", "sheet-v2.json": "sheet.json", f"sheet-agy-v1{suffix}": f"raw{suffix}"}
+    stage = asset / STEP
+    require_running(asset, result["startedAt"])
+    stage.mkdir(exist_ok=True)
+    fd = os.open(stage, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    # The directory handle also makes rollback safe if a redo moved the step away.
+    linked = {}
+    try:
+        require_running(asset, result["startedAt"])
+        if any(os.path.lexists(stage / name) for name in (*files, "sheet-agy-v1.jpg", "sheet-agy-v1.raw.png")):
+            raise Stop("01에 같은 이름의 시트나 기록이 있어 agy 그림을 가져오지 않았습니다.")
+        with TemporaryDirectory(dir=scratch) as copies:
+            for name, src in files.items():
+                source = scratch / src
+                if not stat.S_ISREG(source.lstat().st_mode):
+                    raise Stop("agy 임시 그림이나 기록을 읽지 못했습니다.")
+                copy = Path(copies) / name
+                shutil.copyfile(source, copy)
+                os.link(copy, name, dst_dir_fd=fd, follow_symlinks=False)
+                linked[name] = copy.stat()
+            require_running(asset, result["startedAt"])
+            if not os.path.samestat(stage.lstat(), os.fstat(fd)):
+                raise Stop(CHANGED)
+    except BaseException:
+        for name, identity in linked.items():
+            try:
+                if os.path.samestat(identity, os.stat(name, dir_fd=fd, follow_symlinks=False)):
+                    os.unlink(name, dir_fd=fd)
+            except FileNotFoundError:
+                pass
+        raise
+    finally:
+        os.close(fd)
+    return {"ok": True, "sheet": "01-design/sheet-v2.png"}
+
+
+def collect(asset):
+    scope = json.loads(os.environ.get("WB_AGENT_SCOPE", "{}"))
+    run_id = scope.get("agyDesignRun")
+    if run_id == "unavailable":
+        raise Stop("앱 설정에서 agy 실행 파일을 찾지 못했습니다.")
+    if run_id == "python-unavailable":
+        raise Stop("agy 그림의 배경을 지울 Python을 찾지 못했습니다. Python 3에 NumPy와 Pillow가 필요합니다.")
+    if not isinstance(run_id, str) or not RUN_ID.fullmatch(run_id) or str(asset) not in (
+        str(Path(folder).resolve()) for folder in scope.get("dirs", [])
+    ):
+        raise Stop("이 실행에 연결된 agy 그림 작업이 없습니다.")
+    _, _, design = design_state(asset)
+    started_at = design["startedAt"]
+    launch = launch_time(run_id)
+    if not started_at or datetime.fromisoformat(started_at.replace("Z", "+00:00")) < launch:
+        raise Stop(CHANGED)
+    scratch = asset / ".agy-design" / run_id
+    result_file = scratch / "result.json"
+    # A finished result may still be collected after the agent finishes its own drawing.
+    while True:
+        require_running(asset, started_at)
+        if scratch.resolve() != scratch:
+            raise Stop("agy 임시 폴더를 사용할 수 없습니다.")
+        if result_file.is_symlink():
+            raise Stop("agy 임시 기록을 사용할 수 없습니다.")
+        if result_file.is_file():
+            result = read_json(result_file)
+            if result.get("attempt") != 1 or result.get("startedAt") not in (started_at, None):
+                raise Stop(CHANGED)
+            if not result.get("ok"):
+                return {"ok": False, "reason": result["reason"]}
+            if result.get("startedAt") != started_at:
+                raise Stop(CHANGED)
+            return publish(asset, scratch, result)
+        if time.time() >= launch.timestamp() + TIMEOUT:
+            raise Stop(TIMED_OUT)
+        time.sleep(0.5)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("run", "collect"))
+    parser.add_argument("asset", type=Path)
+    parser.add_argument("--run")
+    args = parser.parse_args()
+    try:
+        asset = args.asset.resolve(strict=True)
+        if args.action == "run":
+            if not args.run or not RUN_ID.fullmatch(args.run):
+                raise Stop("앱 실행 ID를 확인하지 못했습니다.")
+            result = run(asset, args.run)
+        else:
+            result = collect(asset)
+    except (Stop, OSError, ValueError) as error:
+        result = {"ok": False, "reason": str(error)}
+    print(json.dumps(result, ensure_ascii=False))
+    return 0 if result["ok"] else 1
+
+
+if __name__ == "__main__":
+    def stopped(_signum, _frame):
+        raise Stop("agy 그림 작업을 멈췄습니다.")
+
+    signal.signal(signal.SIGTERM, stopped)
+    raise SystemExit(main())
