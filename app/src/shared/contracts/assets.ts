@@ -7,7 +7,7 @@ import type { PropPlacement } from '../maker/prop'
 import type { TilesetOutput } from '../maker/tileset'
 import type { EffectFile, SkillFile } from '../playAssets'
 import type { ReactionKey } from '../play/types'
-import type { ItemCombat, MotionHand, WeaponPoint, WeaponPoseSet } from '../weapon'
+import type { ItemCombat, MotionHand, WeaponPoseSet } from '../weapon'
 import type { BadgeView, Verdict } from './shell'
 
 /** Motion names from the same character. Missing keys and null both mean no default motion. */
@@ -63,14 +63,6 @@ export interface AssetManifest {
   reactions?: CharacterReactions
   swapWeapon?: true
   directions?: CharacterDirections
-}
-
-/** Registered item.json; grip refers to its icon, independently of the four pose cells. */
-export interface ItemManifest {
-  size: number
-  grip: WeaponPoint | null
-  poseSet?: WeaponPoseSet
-  combat?: ItemCombat
 }
 
 export interface WeaponItem {

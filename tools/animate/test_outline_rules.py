@@ -103,8 +103,7 @@ class OutlineRulesTests(unittest.TestCase):
     def test_tidy_creates_no_new_colour_contacts(self):
         rig = self.build()
         before = [outline_rules.colour_contacts(rig.compose(parts), rig.line) for parts in rig.frames()]
-        protected = outline_rules.restore_rest(rig.data, self.folder / "rig", "attack", rig.data)["protected"]
-        got = outline_rules.tidy(rig.data, self.folder / "rig", "attack", protect=protected)
+        got = outline_rules.tidy(rig.data, self.folder / "rig", "attack")
         self.assertGreater(got["cells"], 0)
         rig = self.rig()
         for contacts, parts in zip(before, rig.frames()):

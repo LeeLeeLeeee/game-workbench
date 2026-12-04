@@ -1,4 +1,4 @@
-"""colormath (numpy CIEDE2000 / OKLab), color_check A1-A8 / B1-B8 and the off-ramp remap plan."""
+"""colormath (numpy CIEDE2000 / OKLab) and color_check A1-A8 / B1-B8."""
 import sys
 
 sys.dont_write_bytecode = True
@@ -200,13 +200,6 @@ class Pictures(unittest.TestCase):
                          {("no_close_step", "outline", 27.8, False)})
         self.assertEqual(torso["data"]["off_ramp"], [[2, 5, "hair.1"], [3, 5, "hair.1"]])
 
-        plan = colour.remap_plan(rep)
-        self.assertEqual(sorted((e["part"], e["variant"], e["map"], e["px"]) for e in plan["auto"]),
-                         [("arm_near", "down", [{"from": "#d08a66", "to": "skin.1"}], 1),
-                          ("head", "side", [{"from": "#c47657", "to": "skin.1"}], 3)])
-        self.assertEqual([(a["part"], a["variant"], a["x"], a["y"], a["reason"]) for a in plan["ask"]],
-                         [("torso", "base", 2, 5, "no_close_step"), ("torso", "base", 3, 5, "no_close_step")])
-
     def test_wrong_part_is_reported_not_recoloured(self):
         d = fx.mini_desc()
         side = fx.variant(d, "head", "side")
@@ -216,7 +209,6 @@ class Pictures(unittest.TestCase):
         self.assertEqual(len(b4), 1)
         s = b4[0]["data"]["suggest"][0]
         self.assertEqual((s["reason"], s["part"], s["auto"]), ("wrong_part", "hair", False))
-        self.assertEqual(colour.remap_plan(rep)["auto"], [])
 
     def test_thick_outline_and_noise(self):
         d = fx.mini_desc()

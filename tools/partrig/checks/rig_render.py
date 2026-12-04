@@ -156,11 +156,6 @@ def render(rig, label) -> np.ndarray:
     return v.rgba(idx)
 
 
-def render_index(rig, label) -> np.ndarray:
-    """H x W palette indices of one frame (0 = transparent)."""
-    return _view(rig).compose(label)[0]
-
-
 def owner_map(rig, label) -> list[list[str | None]]:
     """Per pixel, the part that drew it last (None where nothing is drawn)."""
     v = _view(rig)

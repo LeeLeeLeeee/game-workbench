@@ -163,7 +163,7 @@ export interface NewAssetSeed {
  */
 export type NewAssetLeaveGuard = RefObject<((leave: () => void) => void) | null>
 
-export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard, backLabel = '에셋', onOpen, initialKind = 'character', detail = false, doorFrame }: {
+export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard, backLabel = '에셋', onOpen, initialKind = 'character', doorFrame }: {
   gameId: string; draft: string | null; onBack: () => void
   backLabel?: string
   leaveGuard?: NewAssetLeaveGuard
@@ -171,8 +171,6 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   seed?: NewAssetSeed
   alternative?: { name: string; kind: ReadyAssetKind }
   /** 이펙트·스킬 are made in 스킬·이펙트 (자세히 정하기 points there). */
-  /** Opens with 자세히 정하기 unfolded (에셋 한 장's 자세히 정하기). */
-  detail?: boolean
   initialKind?: ReadyAssetKind
   /** `notice`: what the asset's page should say on arrival (the agent could not start). */
   onOpen: (char: string, notice?: string | null) => void
@@ -767,10 +765,6 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   const draftable = !batch && ASSET_NAME.test(char) && sizeProblem === null && shapeProblem === null && !tileProblem
   const nameReason = char === '' ? '이름을 적으면' : badName ? '이름을 영어 소문자·숫자·밑줄로 고치면' : null
   const draftReason = nameReason !== null ? `${nameReason} 켜집니다.` : sizeProblem ?? shapeProblem ?? (tileProblem ? '한 칸 크기를 8–64px로 고치면 켜집니다.' : null)
-  /** Why 만들기 시작 is off when the name or the description is (palette, tile and size problems are said beside it). */
-  const formReason = batch
-    ? runnable.length === 0 ? '한 줄에 하나씩 ‘이름: 설명’을 적으면 켜집니다.' : entries.some((e) => 'problem' in e.parsed) ? '틀린 줄을 고치면 켜집니다.' : null
-    : char === '' ? '이름을 적으면 켜집니다.' : badName ? '이름을 영어 소문자·숫자·밑줄로 고치면 켜집니다.' : description.trim() === '' ? '설명을 적으면 켜집니다.' : null
   // 뼈대에 고칠 것: what 요청 저장 refuses (characterProblems), said before 만들기 시작 rather than after it.
   const check = kind === 'character' ? validateSkeleton(skeleton) : null
   const skeletonIssues: CheckProblem[] = check === null ? [] : [...check.broken, ...check.notReady]
@@ -997,7 +991,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
             ]} />
         </div>}
         <div className="na-links">
-          {!batch && <DetailSettings gameId={gameId} view={made} open={detail} openTo={detailOpen.n} openBone={detailOpen.bone} skeletonOnly kind={kind} saves={detailSaves} onGame={changeGame} onTileValid={setTileValid} onSaved={async () => {
+          {!batch && <DetailSettings gameId={gameId} view={made} openTo={detailOpen.n} openBone={detailOpen.bone} skeletonOnly kind={kind} saves={detailSaves} onGame={changeGame} onTileValid={setTileValid} onSaved={async () => {
             const view = await window.wb.makerGet(gameId, made?.char ?? char)
             if (view !== null) setMade(view)
           }} onPrepare={draftable && !busy ? () => void prepareDraft() : null}

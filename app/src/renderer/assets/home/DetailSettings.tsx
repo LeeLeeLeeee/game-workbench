@@ -2,13 +2,12 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MutableRefObject 
 import { createPortal } from 'react-dom'
 import type { CriteriaPatch } from '../../../shared/maker/files'
 import { type AssetKind, type CameraView } from '../../../shared/maker/kinds'
-import type { MakerView } from '../../../shared/types'
+import type { CharacterMakerView, MakerView } from '../../../shared/types'
 import { Button, FloatingPanel, Icon, useSideSlot } from '../../ui'
 import { focusWhenShown } from '../../ui/focusWhenShown'
 import { CriteriaForm } from '../maker/CriteriaForm'
-import type { KeptSetup } from '../maker/ItemSetup'
+import { SkeletonEditor } from '../maker/editor/SkeletonEditor'
 import { KindPicker, type GameEdit } from '../maker/KindPicker'
-import { screenOf } from '../maker/kindScreens'
 import '../maker/maker.css'
 
 /**
@@ -17,7 +16,7 @@ import '../maker/maker.css'
  * on 새 에셋 are enough to start. `view` null: the asset is saved as a draft first (`onPrepare`), as 요청문 보기 does.
  * Opened, they show in the screen's side panel (2026-11-25), or float over a screen that has none.
  */
-export function DetailSettings({ gameId, view, onSaved, onPrepare, kind, hideLink = false, onGame, onTileValid, saves, open: initiallyOpen = false, openTo = 0, change = false, openBone = null, skeletonOnly = false, prepareReason = null }: {
+export function DetailSettings({ gameId, view, onSaved, onPrepare, kind, hideLink = false, onGame, onTileValid, saves, openTo = 0, change = false, openBone = null, skeletonOnly = false, prepareReason = null }: {
   gameId: string
   view: MakerView | null
   onSaved: () => Promise<void>
@@ -36,7 +35,6 @@ export function DetailSettings({ gameId, view, onSaved, onPrepare, kind, hideLin
    * resolves false when one did not go through.
    */
   saves?: MutableRefObject<() => Promise<boolean>>
-  open?: boolean
   /** 뼈대 편집 (새 에셋, 에셋 페이지): a new number above 0 opens this at the skeleton editor. */
   openTo?: number
   /** With openTo: the skeleton editor opens in 뼈대 고치기 (a started asset's skeleton is locked otherwise). */
@@ -49,7 +47,7 @@ export function DetailSettings({ gameId, view, onSaved, onPrepare, kind, hideLin
    */
   skeletonOnly?: boolean
 }) {
-  const [open, setOpen] = useState(initiallyOpen)
+  const [open, setOpen] = useState(false)
   /** One line for the setup's saves and the 기준 form's: a 기준 save never puts an older grid over a new setup's. */
   const saving = useRef<Promise<boolean>>(Promise.resolve(true))
   const gameSave = useRef<() => Promise<boolean>>(() => Promise.resolve(true))
@@ -57,14 +55,13 @@ export function DetailSettings({ gameId, view, onSaved, onPrepare, kind, hideLin
   const criteriaSave = useRef<() => Promise<boolean>>(() => Promise.resolve(true))
   /** The 기준 form's changes not saved yet: kept here, so folding this away and opening it again loses none of them. */
   const criteriaEdits = useRef<CriteriaPatch>({})
-  /** Likewise the setup's change not saved or refused (KeptSetup) and the game's view and tile size (GameEdit). */
-  const setupEdit = useRef<KeptSetup | null>(null)
+  /** Likewise the game's view and tile size (GameEdit). */
   const gameEdit = useRef<GameEdit>({ unsaved: {}, failed: false, problem: null, typed: null, line: Promise.resolve(true), seq: 0 })
-  // Opened, the setup editors show what is saved, with a change not saved over it (setupEdit): only that one still
-  // stops a start (a refused skeleton save started over from what is saved). The 기준 form sends its changes again.
+  // Opened, the skeleton editor shows what is saved: a refused skeleton save started over from it, so it no longer stops
+  // a start. The 기준 form sends its changes again.
   useEffect(() => {
     if (!open) return
-    saving.current = saving.current.then((ok) => ok || setupEdit.current === null)
+    saving.current = saving.current.then(() => true)
   }, [open])
   /** Opened by a 뼈대 button with skeletonOnly: the rest is hidden (still there, so its saves are waited for as before). */
   const [only, setOnly] = useState(false)
@@ -94,8 +91,6 @@ export function DetailSettings({ gameId, view, onSaved, onPrepare, kind, hideLin
   const [revision, setRevision] = useState(0)
   const spec = view?.spec
   const fixed = spec?.kind === 'prop' ? spec.prop : spec?.kind === 'material' ? spec.material : spec?.kind === 'tileset' ? spec.tileset : spec?.kind === 'wall' ? spec.wall : spec?.kind === 'map' ? spec.map : null
-  const screen = screenOf(kind)
-  const Setup = kind === 'character' ? screen.setup : null
   const setupSaved = async (): Promise<void> => {
     await onSaved()
     // The form's last change (now behind this save in the line, put over the new grid) is saved before it is read again.
@@ -141,7 +136,8 @@ export function DetailSettings({ gameId, view, onSaved, onPrepare, kind, hideLin
       <div className="na-detail-body">
         {view === null ? <p className="caption">자세히 정하려면 지금 적은 내용을 먼저 초안으로 저장해야 합니다. 저장만 하고 에이전트는 시작하지 않습니다.
           {' '}<Button disabled={onPrepare === null} disabledReason={prepareReason} onClick={() => onPrepare?.()}>초안으로 저장하고 자세히 정하기</Button></p> : <>
-          {Setup && <div ref={setup}><Setup gameId={gameId} view={view} onSaved={setupSaved} saving={saving} kept={setupEdit} changeAsk={change ? openTo : 0} pickAsk={openBone === null ? null : { bone: openBone, n: openTo }} onNext={() => setOpen(false)} /></div>}
+          {/* kind is the view's own kind (새 에셋 locks it once the draft is saved; 에셋 한 장 reads it from the view). */}
+          {kind === 'character' && <div ref={setup}><SkeletonEditor gameId={gameId} view={view as CharacterMakerView} onSaved={setupSaved} saving={saving} changeAsk={change ? openTo : 0} pickAsk={openBone === null ? null : { bone: openBone, n: openTo }} onNext={() => setOpen(false)} /></div>}
           <div hidden={only}>
             <CriteriaForm key={revision} gameId={gameId} view={view} onSaved={onSaved} onNext={() => setOpen(false)} saves={criteriaSave} saving={saving} edits={criteriaEdits} />
           </div>

@@ -112,10 +112,6 @@ class HeightGrid:
         x, y = cell
         return int(self.layout["heights"][y][x]) if self.inside(cell) else 0
 
-    def walk(self, cell):
-        x, y = cell
-        return self.inside(cell) and self.layout["pass"][y][x] == "."
-
     def at(self, point):
         from math import floor
         u, v = unproject(self.layout, point)
@@ -123,50 +119,6 @@ class HeightGrid:
         up = self.stairs.get(cell)
         fraction = {"N": 1 - (v - cell[1]), "W": 1 - (u - cell[0])}.get(up, 0)
         return (self.level(cell) + fraction) * self.step
-
-    def edge(self, a, b):
-        dx, dy = b[0] - a[0], b[1] - a[1]
-        if abs(dx) + abs(dy) != 1 or not self.walk(a) or not self.walk(b):
-            return False
-        up_a, up_b = self.stairs.get(a), self.stairs.get(b)
-        ka, kb = self.level(a), self.level(b)
-        if not up_a and not up_b:
-            return ka == kb
-        if up_a and up_b:
-            return up_a == up_b and ka == kb and (dy == 0 if up_a == "N" else dx == 0)
-        axis = -dy if (up_a or up_b) == "N" else -dx
-        return axis != 0 and (kb == ka + (axis > 0) if up_a else ka == kb + (axis < 0))
-
-    def can_move(self, start, end):
-        from math import floor, inf, isfinite
-        ax, ay = unproject(self.layout, start)
-        bx, by = unproject(self.layout, end)
-        if not all(map(isfinite, (ax, ay, bx, by))):
-            return False
-        a, b = (floor(ax), floor(ay)), (floor(bx), floor(by))
-        if not self.walk(a) or not self.walk(b):
-            return False
-        sx, sy = (bx > ax) - (bx < ax), (by > ay) - (by < ay)
-        while a != b:
-            tx = inf if a[0] == b[0] else (a[0] + (sx > 0) - ax) / (bx - ax)
-            ty = inf if a[1] == b[1] else (a[1] + (sy > 0) - ay) / (by - ay)
-            horizontal, vertical = add(a, (sx, 0)), add(a, (0, sy))
-            if abs(tx - ty) < 1e-9:
-                diagonal = add(a, (sx, sy))
-                if not all(self.edge(p, q) for p, q in ((a, horizontal), (a, vertical), (horizontal, diagonal), (vertical, diagonal))):
-                    return False
-                a = diagonal
-                continue
-            following = horizontal if tx < ty else vertical
-            if not self.edge(a, following):
-                return False
-            a = following
-        return True
-
-    def closed_edges(self):
-        cols, rows = self.layout["size"]
-        return [(a, b) for y in range(rows) for x in range(cols) if self.walk(a := (x, y))
-                for delta in ((1, 0), (0, 1)) if self.walk(b := add(a, delta)) and not self.edge(a, b)]
 
 
 def tile_surfaces(layout, grid=None):

@@ -1,5 +1,5 @@
 import { lstat, readFile, readdir } from 'node:fs/promises'
-import { basename, dirname, extname, join, posix } from 'node:path'
+import { basename, extname, join, posix } from 'node:path'
 import type { ExportExclusionCandidate, ExportExclusions, ExportPresetExclusions } from '../../shared/exportExclusions'
 import { sha256 } from '../infra/jsonStore'
 import { ASSET_NAME, isRecord } from '../../shared/validators'

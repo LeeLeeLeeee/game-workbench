@@ -60,8 +60,7 @@ vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Icon: 'i', FloatingP
 vi.mock('../../src/renderer/assets/maker/MakerActions', () => ({ useMakerActions: () => ({ items: [], aseprite: null, dialog: null }) }))
 vi.mock('../../src/renderer/ui/useAutoContinue', () => ({ useAutoContinue: () => true }))
 
-const kinds = ['character', 'item', 'prop', 'material', 'tileset', 'map'] as const
-const expand = new Set<unknown>([NewAsset, KindSettings, DetailSettings, CriteriaForm, KindPicker, ...kinds.map((kind) => screenOf(kind).setup)])
+const expand = new Set<unknown>([NewAsset, KindSettings, DetailSettings, CriteriaForm, KindPicker])
 let game = '', draft: string | null = null
 const opened = vi.fn(), back = vi.fn()
 const NOW = '2026-11-15T00:00:00Z'

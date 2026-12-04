@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { partNames, type SideSkeleton } from '../../../shared/maker/projection'
+import type { SideSkeleton } from '../../../shared/maker/projection'
 import { REF_BACKGROUND, REF_COLORS, referencePixels, type ReferenceFigure } from '../../../shared/maker/stickFigure'
-import { partLabel, pixelScale } from './helpers'
+import { pixelScale } from './helpers'
 
 /** The ground line under the soles: shown here only, skeleton-ref.png has none (styles.css pearl). */
 const GROUND = '#d4d4d5'
@@ -35,37 +35,4 @@ export function StickCanvas({ skeleton, box, label, reference, displayScale }: {
   }, [figure, reference, skeleton.groundY, scale, width, height])
 
   return <canvas ref={ref} className="mk-stick" style={{ width, height }} role="img" aria-label={label} />
-}
-
-/** 캔버스, 바닥선, 키, 관절, 나눌 부위: what the skeleton fixes for the next steps. */
-export function SkeletonFacts({ skeleton }: { skeleton: SideSkeleton }) {
-  const parts = partNames(skeleton)
-  return (
-    <>
-      <dl className="mk-facts">
-        <div>
-          <dt>캔버스</dt>
-          <dd>
-            {skeleton.canvas[0]}×{skeleton.canvas[1]}
-          </dd>
-        </div>
-        <div>
-          <dt>바닥선</dt>
-          <dd>{skeleton.groundY}</dd>
-        </div>
-        <div>
-          <dt>키</dt>
-          <dd>{skeleton.height}px</dd>
-        </div>
-        <div>
-          <dt>뼈</dt>
-          <dd>{skeleton.bones.length}개</dd>
-        </div>
-      </dl>
-      <div className="mk-parts">
-        <span className="caption">나눌 부위 {parts.length}개</span>
-        <p className="secondary">{parts.map(partLabel).join(' · ')}</p>
-      </div>
-    </>
-  )
 }

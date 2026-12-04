@@ -32,8 +32,6 @@ function segmentDistance(p: Vector2, a: Vector2, b: Vector2): number {
   return p.distanceTo(a.clone().addScaledVector(d, t))
 }
 
-export type Pane = ReturnType<typeof createPane>
-
 /**
  * A pane on `host`: its 2D canvas shows what `gl` draws. `canPlace`: 뼈 추가 놓기 works here while it is on.
  * Nothing is drawn until `start()` (the caller's own parts are made by then).

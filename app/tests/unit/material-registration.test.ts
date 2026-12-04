@@ -8,7 +8,7 @@ import { rolldown } from 'rolldown'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { StatusFile } from '../../src/shared/maker/files'
 import type { AssetManifest } from '../../src/shared/types'
-import { materialRegistrationPreview, recoverMaterialRegistrations, registerMake, restoreMaterialRegistration } from '../../src/main/assets/transfer'
+import { recoverAssetRegistrations, registerMake, registrationPreview, restoreAssetRegistration } from '../../src/main/assets/transfer'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { readRegistration, readV2, REGISTRATION_MARKER } from '../../src/main/assets/registrationState'
@@ -123,7 +123,7 @@ function prepareNewWithPose(path: string, listOutput = false) {
 }
 
 function migrate(game: string, asset: string) {
-  const preview = materialRegistrationPreview(game, asset)!
+  const preview = registrationPreview(game, asset)!
   expect(preview.state, preview.reason).toBe('migrate')
   expect(registerMake(game, asset)).toMatchObject({ ok: false })
   expect(registerMake(game, asset, { approval: preview.approval })).toEqual({ ok: true })
@@ -148,7 +148,7 @@ for (const [name, asset] of registrationGameMaterials) {
     const restored = snapshot(copy)
     expect(Object.keys(restored).sort()).toEqual(Object.keys(v1).sort())
     expect(restored).toEqual(v1)
-    expect(materialRegistrationPreview(copy, asset)?.state).toBe('migrate')
+    expect(registrationPreview(copy, asset)?.state).toBe('migrate')
     expect(snapshot(game, true)).toEqual(migrated)
   })
 
@@ -165,13 +165,13 @@ for (const [name, asset] of registrationGameMaterials) {
     expect(Object.keys(after).filter(key => !(key in before))).toEqual(['.workbench-registration'])
     expect(Object.fromEntries(Object.entries(after).filter(([key]) => key in before))).toEqual(before)
     const recordPath = join(game, maker, 'registered-v2.json')
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
+    expect(registrationPreview(game, asset)?.state).toBe('current')
     expect(taskFor(game, asset)).toMatchObject({ place: 'registered', item: null })
     const noOp = snapshot(game, true)
     expect(registerMake(game, asset)).toEqual({ ok: true })
     expect(snapshot(game, true)).toEqual(noOp)
     changePixel(join(game, maker, 'tiles.png'))
-    expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'update' })
+    expect(registrationPreview(game, asset)).toMatchObject({ state: 'update' })
     expect(taskFor(game, asset)).toMatchObject({ place: 'todo', item: { group: 'review', task: expect.stringContaining('반영하세요') } })
     expect(registerMake(game, asset)).toEqual({ ok: true })
     const updated = snapshot(root, true)
@@ -179,7 +179,7 @@ for (const [name, asset] of registrationGameMaterials) {
     expect(readFileSync(join(root, 'tiles.png'))).toEqual(readFileSync(join(game, maker, 'tiles.png')))
     expect(readFileSync(join(game, maker, 'registered.json'))).toEqual(v1)
     expect(JSON.parse(readFileSync(recordPath, 'utf8')).revision).toBe(2)
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
+    expect(registrationPreview(game, asset)?.state).toBe('current')
   })
 }
 
@@ -202,16 +202,16 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     const { game, asset, maker, dest } = fixture()
     rmSync(join(game, dest), { recursive: true })
     unlinkSync(join(game, maker, 'registered.json'))
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('new')
+    expect(registrationPreview(game, asset)?.state).toBe('new')
     expect(registerMake(game, asset)).toEqual({ ok: true })
     expect(readdirSync(join(game, dest)).sort()).toEqual(['.workbench-registration', 'asset.json', 'material.json', 'tiles.png'])
     expect(existsSync(join(game, maker, 'registered.json'))).toBe(false)
     unlinkSync(join(game, dest, 'tiles.png'))
-    const preview = materialRegistrationPreview(game, asset)!
+    const preview = registrationPreview(game, asset)!
     expect(preview.state).toBe('repair')
     expect(registerMake(game, asset)).toMatchObject({ ok: false })
     expect(registerMake(game, asset, { approval: preview.approval })).toEqual({ ok: true })
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
+    expect(registrationPreview(game, asset)?.state).toBe('current')
   })
 
   it('keeps first-registration journals and claims out of Git status', () => {
@@ -227,9 +227,9 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     const workbenchIgnore = join(game, '.workbench/.gitignore')
     const rules = 'runs/\nattempts/\n# game rules\n'
     writeFileSync(workbenchIgnore, rules)
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('new')
+    expect(registrationPreview(game, asset)?.state).toBe('new')
     expect(registerMake(game, asset)).toEqual({ ok: true })
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
+    expect(registrationPreview(game, asset)?.state).toBe('current')
     expect(readFileSync(workbenchIgnore, 'utf8')).toBe(rules)
     const paths = ['.workbench/registration', '.workbench/registration-locks']
     expect(git('status', '--porcelain', '--', ...paths)).toBe('')
@@ -253,7 +253,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     await searchRegistration(game, asset, 'start')
 
     expect(readRegistration(game, maker, asset, dest).state).toBe('removed')
-    expect(materialRegistrationPreview(game, asset)).toMatchObject({
+    expect(registrationPreview(game, asset)).toMatchObject({
       state: 'reinstall', reason: expect.stringContaining('게임에서 빠졌습니다')
     })
     expect(taskFor(game, asset)).toMatchObject({
@@ -273,7 +273,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
       expect(bytes).toEqual(readFileSync(join(game, maker, name)))
       expect(next.files[name].sha256).toBe(sha256(bytes))
     }
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
+    expect(registrationPreview(game, asset)?.state).toBe('current')
   })
 
   it('blocks an occupied markerless folder and reinstalls into an empty one', async () => {
@@ -284,7 +284,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     const before = snapshot(join(game, dest), true)
     const record = readV2(game, maker, asset)
     expect(readRegistration(game, maker, asset, dest).state).toBe('link-check')
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('blocked')
+    expect(registrationPreview(game, asset)?.state).toBe('blocked')
     expect(registerMake(game, asset)).toMatchObject({ ok: false, message: expect.stringContaining('등록 표식') })
     expect(snapshot(join(game, dest), true)).toEqual(before)
     rmSync(join(game, dest), { recursive: true })
@@ -304,7 +304,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     const sibling = join(dirname(dest), asset + '_renamed')
     renameSync(join(game, dest), join(game, sibling))
     const before = snapshot(game, true)
-    expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason: expect.stringContaining(sibling) })
+    expect(registrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason: expect.stringContaining(sibling) })
     expect(registerMake(game, asset)).toMatchObject({ ok: false })
     expect(snapshot(game, true)).toEqual(before)
     expect(readV2(game, maker, asset)).toEqual(record)
@@ -321,12 +321,12 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
       if (point === 'after-publish') throw new Error('interrupted after publish')
     } })
     expect(result).toEqual({ ok: false, message: 'interrupted after publish' })
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('recovery-needed')
-    expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+    expect(registrationPreview(game, asset)?.state).toBe('recovery-needed')
+    expect(restoreAssetRegistration(game, asset)).toEqual({ ok: true })
     expect(existsSync(join(game, dest))).toBe(false)
     expect(readV2(game, maker, asset)).toEqual(previous)
     await searchRegistration(game, asset, 'start')
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('reinstall')
+    expect(registrationPreview(game, asset)?.state).toBe('reinstall')
     expect(registerMake(game, asset)).toEqual({ ok: true })
   })
 
@@ -341,11 +341,11 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
       if (point === 'before-publish') mkdirSync(join(game, dest))
     } })
     expect(result).toMatchObject({ ok: false, message: expect.stringContaining('같은 ID') })
-    expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+    expect(restoreAssetRegistration(game, asset)).toEqual({ ok: true })
     expect(readdirSync(join(game, dest))).toEqual([])
     expect(readV2(game, maker, asset)).toEqual(previous)
     await searchRegistration(game, asset, 'start')
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('reinstall')
+    expect(registrationPreview(game, asset)?.state).toBe('reinstall')
   })
 
   it('marks an edited game PNG as blocked without claiming or changing it', () => {
@@ -356,7 +356,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     const edited = readFileSync(target)
     const path = join(game, maker, 'registered-v2.json')
     const record = readFileSync(path)
-    expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason: expect.stringContaining('게임에서 변경') })
+    expect(registrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason: expect.stringContaining('게임에서 변경') })
     expect(taskFor(game, asset)).toMatchObject({ place: 'todo', item: { group: 'stopped' } })
     expect(registerMake(game, asset)).toMatchObject({ ok: false })
     expect(readFileSync(target)).toEqual(edited)
@@ -373,7 +373,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     const installed = JSON.parse(readFileSync(ledger, 'utf8')).files['material.json']
     const source = join(game, maker, 'tiles.png')
     changePixel(source)
-    const preview = materialRegistrationPreview(game, asset)
+    const preview = registrationPreview(game, asset)
     expect(preview).toMatchObject({ state: 'update' })
     expect(preview?.files).toContainEqual({ path: 'material.json', detail: '게임에서 변경' })
     expect(taskFor(game, asset)).toMatchObject({ place: 'todo', item: { group: 'review' } })
@@ -385,7 +385,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
 
   it('rejects stale migration approval when the game layout changes', () => {
     const { game, asset, maker, dest } = fixture()
-    const preview = materialRegistrationPreview(game, asset)!
+    const preview = registrationPreview(game, asset)!
     const layout = join(game, dest, 'asset.json')
     writeFileSync(layout, readFileSync(layout, 'utf8') + '\n')
     expect(registerMake(game, asset, { approval: preview.approval })).toMatchObject({ ok: false })
@@ -414,11 +414,11 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     writeFileSync(materialPath, JSON.stringify(material))
     const png = new PNG({ width: 64, height: 32 })
     writeFileSync(join(game, maker, 'tiles.png'), PNG.sync.write(png))
-    expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'update' })
+    expect(registrationPreview(game, asset)).toMatchObject({ state: 'update' })
     expect(registerMake(game, asset)).toEqual({ ok: true })
     layout.motions.tiles.frameWidth = 64
     expect(JSON.parse(readFileSync(layoutPath, 'utf8'))).toEqual(layout)
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
+    expect(registrationPreview(game, asset)?.state).toBe('current')
   })
 
   it.each([
@@ -436,7 +436,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
       env: { ...process.env, NODE_PATH: resolve('node_modules') }, encoding: 'utf8', timeout: 10000
     })
     expect(interrupted.signal, interrupted.stderr).toBe('SIGKILL')
-    const recovery = materialRegistrationPreview(game, asset)!
+    const recovery = registrationPreview(game, asset)!
     expect(recovery.state).toBe('recovery-needed')
     expect(taskFor(game, asset)).toMatchObject({ place: 'todo', item: { group: 'stopped' } })
     const backup = join(game, recovery.journal!, '../originals/0')
@@ -449,7 +449,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
       env: { ...process.env, NODE_PATH: resolve('node_modules') }, encoding: 'utf8', timeout: 10000
     })
     expect(restarted.status, restarted.stderr).toBe(0)
-    expect(materialRegistrationPreview(game, asset)?.state).toBe(committed ? 'current' : 'update')
+    expect(registrationPreview(game, asset)?.state).toBe(committed ? 'current' : 'update')
     expect(taskFor(game, asset)).toMatchObject(committed
       ? { place: 'registered', item: null }
       : { place: 'todo', item: { group: 'review' } })
@@ -471,10 +471,10 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     expect(interrupted.signal, interrupted.stderr).toBe('SIGKILL')
     const external = join(game, dest, 'my-tiles.aseprite')
     writeFileSync(external, 'independent editor file')
-    expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+    expect(restoreAssetRegistration(game, asset)).toEqual({ ok: true })
     expect(existsSync(join(game, maker, 'registered-v2.json'))).toBe(false)
     expect(readdirSync(join(game, dest))).toEqual(['my-tiles.aseprite'])
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('blocked')
+    expect(registrationPreview(game, asset)?.state).toBe('blocked')
     unlinkSync(external)
     // The folder remains after recovery because it held the user's file.
     rmdirSync(join(game, dest))
@@ -494,8 +494,8 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     const bytes = PNG.sync.write(edited)
     writeFileSync(target + '.save', bytes)
     renameSync(target + '.save', target)
-    recoverMaterialRegistrations([{ path: game }])
-    const first = materialRegistrationPreview(game, asset)!
+    recoverAssetRegistrations([{ path: game }])
+    const first = registrationPreview(game, asset)!
     expect(first).toMatchObject({ state: 'recovery-needed', conflict: { cancelRegistration: true, current: dest + '/tiles.png' } })
     expect(readFileSync(target)).toEqual(bytes)
 
@@ -503,14 +503,14 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     fault.linked = (_from, to) => {
       if (to.endsWith(`/originals/selected-0-${first.conflict!.token}`)) throw new Error('stop after linking the archived edit')
     }
-    expect(restoreMaterialRegistration(game, asset, { token: first.conflict!.token, use: 'archive' }))
+    expect(restoreAssetRegistration(game, asset, { token: first.conflict!.token, use: 'archive' }))
       .toEqual({ ok: false, message: 'stop after linking the archived edit' })
     expect(readFileSync(selected)).toEqual(bytes)
     expect(existsSync(target)).toBe(false)
     fault.linked = undefined
 
-    recoverMaterialRegistrations([{ path: game }])
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('new')
+    recoverAssetRegistrations([{ path: game }])
+    expect(registrationPreview(game, asset)?.state).toBe('new')
     expect(JSON.parse(readFileSync(join(game, first.journal!), 'utf8')).state).toBe('restored')
     expect(existsSync(join(game, dest))).toBe(false)
     expect(registerMake(game, asset)).toEqual({ ok: true })
@@ -527,13 +527,13 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     expect(registerMake(game, asset, { checkpoint: point => {
       if (point === 'after-originals') writeFileSync(target, 'external write')
     } })).toMatchObject({ ok: false })
-    const recovery = materialRegistrationPreview(game, asset)!
+    const recovery = registrationPreview(game, asset)!
     expect(recovery.state).toBe('recovery-needed')
     expect(readFileSync(join(game, recovery.journal!, '../originals/0'))).toEqual(original)
-    expect(restoreMaterialRegistration(game, asset)).toMatchObject({ ok: false })
+    expect(restoreAssetRegistration(game, asset)).toMatchObject({ ok: false })
     expect(readFileSync(target, 'utf8')).toBe('external write')
     unlinkSync(target)
-    expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+    expect(restoreAssetRegistration(game, asset)).toEqual({ ok: true })
     expect(readFileSync(target)).toEqual(original)
     expect(registerMake(game, asset)).toEqual({ ok: true })
   })
@@ -555,13 +555,13 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     const marker = join(game, dest, REGISTRATION_MARKER)
     const foreign = JSON.stringify({ version: 1, sourceId: randomUUID(), registrationId: randomUUID() })
     writeFileSync(marker, foreign)
-    const journal = materialRegistrationPreview(game, asset)!.journal!
+    const journal = registrationPreview(game, asset)!.journal!
     const backup = join(game, dirname(journal), 'originals/0')
-    recoverMaterialRegistrations([{ path: game }])
+    recoverAssetRegistrations([{ path: game }])
     expect(existsSync(target)).toBe(false)
     expect(readFileSync(marker, 'utf8')).toBe(foreign)
     expect(readFileSync(backup)).toEqual(original)
-    expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'recovery-needed', journal })
+    expect(registrationPreview(game, asset)).toMatchObject({ state: 'recovery-needed', journal })
   })
 
   it('keeps recovery open when a newly created destination moves with its published files', () => {
@@ -573,15 +573,15 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     expect(registerMake(game, asset, { checkpoint: point => {
       if (point === 'after-publish') throw new Error(point)
     } })).toEqual({ ok: false, message: 'after-publish' })
-    const journal = materialRegistrationPreview(game, asset)!.journal!
+    const journal = registrationPreview(game, asset)!.journal!
     renameSync(folder, moved)
-    recoverMaterialRegistrations([{ path: game }])
-    expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'recovery-needed', journal })
+    recoverAssetRegistrations([{ path: game }])
+    expect(registrationPreview(game, asset)).toMatchObject({ state: 'recovery-needed', journal })
     expect(existsSync(folder)).toBe(false)
     expect(readFileSync(join(moved, 'tiles.png'))).toEqual(readFileSync(join(game, maker, 'tiles.png')))
     expect(existsSync(join(moved, REGISTRATION_MARKER))).toBe(true)
     renameSync(moved, folder)
-    expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+    expect(restoreAssetRegistration(game, asset)).toEqual({ ok: true })
     expect(existsSync(folder)).toBe(false)
   })
 
@@ -592,11 +592,11 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     cpSync(record, temporary)
     const inode = statSync(temporary).ino
     expect(inode).not.toBe(statSync(record).ino)
-    recoverMaterialRegistrations([{ path: game }])
+    recoverAssetRegistrations([{ path: game }])
     expect(existsSync(temporary)).toBe(true)
     expect(statSync(temporary).ino).toBe(inode)
     expect(readFileSync(temporary)).toEqual(readFileSync(record))
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
+    expect(registrationPreview(game, asset)?.state).toBe('current')
   })
 
   it('offers to keep only the edited game file after a committed first registration', () => {
@@ -609,16 +609,16 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     const target = join(game, dest, 'tiles.png')
     changePixel(target)
     const current = readFileSync(target)
-    recoverMaterialRegistrations([{ path: game }])
-    const recovery = materialRegistrationPreview(game, asset)!
+    recoverAssetRegistrations([{ path: game }])
+    const recovery = registrationPreview(game, asset)!
     expect(recovery).toMatchObject({ state: 'recovery-needed', conflict: { current: dest + '/tiles.png' } })
     expect(recovery.conflict!.original).toBeUndefined()
-    expect(restoreMaterialRegistration(game, asset, { token: recovery.conflict!.token, use: 'original' }).ok).toBe(false)
-    expect(restoreMaterialRegistration(game, asset, { token: recovery.conflict!.token, use: 'current' })).toMatchObject({
+    expect(restoreAssetRegistration(game, asset, { token: recovery.conflict!.token, use: 'original' }).ok).toBe(false)
+    expect(restoreAssetRegistration(game, asset, { token: recovery.conflict!.token, use: 'current' })).toMatchObject({
       ok: true, message: expect.stringContaining('게임에서 변경한 파일을 유지했습니다.')
     })
     expect(readFileSync(target)).toEqual(current)
-    expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'update' })
+    expect(registrationPreview(game, asset)).toMatchObject({ state: 'update' })
     expect(registerMake(game, asset)).toEqual({ ok: true })
   })
 
@@ -637,14 +637,14 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     }
     fault.link = occupy
     fault.rename = (_from, to) => occupy(to)
-    const result = slot.includes('rollback') ? restoreMaterialRegistration(game, asset) : registerMake(game, asset)
+    const result = slot.includes('rollback') ? restoreAssetRegistration(game, asset) : registerMake(game, asset)
     expect(result).toMatchObject({ ok: false })
     expect(readFileSync(collision, 'utf8')).toBe('external file in originals')
-    expect(restoreMaterialRegistration(game, asset)).toMatchObject({ ok: false })
+    expect(restoreAssetRegistration(game, asset)).toMatchObject({ ok: false })
     expect(readFileSync(collision, 'utf8')).toBe('external file in originals')
     fault.link = fault.rename = undefined
     unlinkSync(collision)
-    expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+    expect(restoreAssetRegistration(game, asset)).toEqual({ ok: true })
   })
 
   it.each(['backup', 'capture'])('keeps both files if the %s name is replaced after linking', replaced => {
@@ -676,14 +676,14 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     fault.read = path => {
       if (path.endsWith('/' + destPath) && ++reads === 2) renameSync(editor, target)
     }
-    recoverMaterialRegistrations([{ path: game }])
+    recoverAssetRegistrations([{ path: game }])
     expect(readFileSync(target, 'utf8')).toBe('editor save')
     fault.read = undefined
-    recoverMaterialRegistrations([{ path: game }])
-    const conflict = materialRegistrationPreview(game, asset)?.conflict
+    recoverAssetRegistrations([{ path: game }])
+    const conflict = registrationPreview(game, asset)?.conflict
     expect(conflict).toBeDefined()
     expect(readFileSync(join(game, conflict!.original!))).toEqual(original)
-    expect(restoreMaterialRegistration(game, asset, { token: conflict!.token, use: 'current' }).ok).toBe(true)
+    expect(restoreAssetRegistration(game, asset, { token: conflict!.token, use: 'current' }).ok).toBe(true)
     expect(readFileSync(target, 'utf8')).toBe('editor save')
     expect(taskFor(game, asset)?.item?.task).not.toContain('등록 일지')
   })
@@ -701,17 +701,17 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
       retained = to
       throw new Error('interrupted rollback')
     }
-    expect(restoreMaterialRegistration(game, asset)).toMatchObject({ ok: false, message: 'interrupted rollback' })
+    expect(restoreAssetRegistration(game, asset)).toMatchObject({ ok: false, message: 'interrupted rollback' })
     expect(readFileSync(retained, 'utf8')).toBe('editor save')
     writeFileSync(target, 'another editor save', { flag: 'wx' })
-    expect(restoreMaterialRegistration(game, asset)).toMatchObject({ ok: false, message: expect.stringContaining('originals/') })
+    expect(restoreAssetRegistration(game, asset)).toMatchObject({ ok: false, message: expect.stringContaining('originals/') })
     expect(readFileSync(target, 'utf8')).toBe('another editor save')
     unlinkSync(target)
-    recoverMaterialRegistrations([{ path: game }])
-    const conflict = materialRegistrationPreview(game, asset)?.conflict
+    recoverAssetRegistrations([{ path: game }])
+    const conflict = registrationPreview(game, asset)?.conflict
     expect(conflict?.current).toContain('/originals/capture-rollback-0-')
     expect(statSync(join(game, conflict!.current)).ino).toBe(statSync(retained).ino)
-    expect(restoreMaterialRegistration(game, asset, { token: conflict!.token, use: 'original' })).toMatchObject({ ok: true })
+    expect(restoreAssetRegistration(game, asset, { token: conflict!.token, use: 'original' })).toMatchObject({ ok: true })
     expect(readFileSync(target)).toEqual(original)
     expect(readFileSync(retained, 'utf8')).toBe('editor save')
   })
@@ -739,9 +739,9 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     fault.rename = undefined
     if (interrupted) expect(existsSync(target)).toBe(false)
     else expect(readFileSync(target, 'utf8')).toBe('new game edit')
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('recovery-needed')
-    expect(restoreMaterialRegistration(game, asset)).toMatchObject({ ok: true })
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('blocked')
+    expect(registrationPreview(game, asset)?.state).toBe('recovery-needed')
+    expect(restoreAssetRegistration(game, asset)).toMatchObject({ ok: true })
+    expect(registrationPreview(game, asset)?.state).toBe('blocked')
     expect(readFileSync(target, 'utf8')).toBe('new game edit')
   })
 
@@ -758,7 +758,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
       version: 1, motions: { tiles: { ...raw.motions.tiles, keyPoses: { file: 'walk.png' } } }
     }))
     const before = readFileSync(join(game, dest, 'walk.png'))
-    const preview = materialRegistrationPreview(game, asset)!
+    const preview = registrationPreview(game, asset)!
     expect(preview).toMatchObject({ state: 'blocked', reason: expect.stringContaining('walk.png') })
     expect(registerMake(game, asset, { approval: preview.approval }).ok).toBe(false)
     expect(readFileSync(join(game, dest, 'walk.png'))).toEqual(before)
@@ -791,11 +791,11 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     const before = readFileSync(target)
     const modifiedAt = statSync(target).mtimeMs
     changePixel(join(game, maker, 'tiles.png'))
-    expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'update' })
+    expect(registrationPreview(game, asset)).toMatchObject({ state: 'update' })
     expect(registerMake(game, asset)).toEqual({ ok: true })
     expect(statSync(target).mtimeMs).toBe(modifiedAt)
     changePixel(makerFile)
-    expect(materialRegistrationPreview(game, asset)).toMatchObject({
+    expect(registrationPreview(game, asset)).toMatchObject({
       state: 'blocked', reason: `다른 동작의 PNG와 경로가 겹칩니다: ${dest}/${path}`
     })
     expect(registerMake(game, asset).ok).toBe(false)
@@ -921,13 +921,13 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     saveRegistrationSettings(game, { characterDir: 'other', palette: null })
     expect(JSON.parse(competing ?? '{}')).toMatchObject({ ok: false, message: expect.stringContaining('등록 작업을 진행 중') })
     expect(readFileSync(target)).toEqual(before)
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('blocked')
+    expect(registrationPreview(game, asset)?.state).toBe('blocked')
   })
 
   it.each(['settings', 'status'])('checks %s again after verifying the published game files', changed => {
     const { game, asset, maker, dest, target, original } = interruptedUpdate('after-originals')
     const changedPath = changed === 'settings' ? '.workbench/settings.json' : maker + '/status.json'
-    expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+    expect(restoreAssetRegistration(game, asset)).toEqual({ ok: true })
     const result = registerMake(game, asset, { checkpoint: point => {
       if (point !== 'before-commit') return
       fault.read = path => {
@@ -939,7 +939,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
       }
     } })
     expect(result).toMatchObject({ ok: false, message: expect.stringContaining(changedPath) })
-    expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+    expect(restoreAssetRegistration(game, asset)).toEqual({ ok: true })
     expect(readFileSync(target)).toEqual(original)
   })
 
@@ -951,7 +951,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     let journal: string | undefined
     const result = registerMake(game, asset, { checkpoint: point => {
       if (point !== 'before-commit') return
-      journal = materialRegistrationPreview(game, asset)?.journal
+      journal = registrationPreview(game, asset)?.journal
       competing = spawnSync(process.execPath, [runner, game, asset, 'restore'], {
         env: { ...process.env, NODE_PATH: resolve('node_modules') }, encoding: 'utf8', timeout: 10000
       }).stdout
@@ -973,7 +973,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     }
     expect(registerMake(game, asset)).toMatchObject({ ok: false, message: expect.stringContaining('하드 링크') })
     expect(readFileSync(target)).toEqual(original)
-    expect(materialRegistrationPreview(game, asset)?.journal).toBeUndefined()
+    expect(registrationPreview(game, asset)?.journal).toBeUndefined()
   })
 
   const probeFiles = (game: string) => Object.keys(snapshot(game))
@@ -993,7 +993,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
       const generation = readV2(game, maker, asset)
       changePixel(join(game, maker, 'tiles.png'))
       stopRegistration(game, asset, phase)
-      const preview = materialRegistrationPreview(game, asset)!
+      const preview = registrationPreview(game, asset)!
       expect(preview.state).toBe('recovery-needed')
       const path = join(game, preview.journal!)
       const isPrepared = phase === 'after-prepared'
@@ -1002,11 +1002,11 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
         expect(existsSync(join(dirname(path), 'staged/record'))).toBe(false)
         expect(probeFiles(game).some(path => !path.startsWith('.workbench/'))).toBe(true)
       }
-      expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+      expect(restoreAssetRegistration(game, asset)).toEqual({ ok: true })
       expect(probeFiles(game)).toEqual([])
       expect(snapshot(join(game, dest))).toEqual(installed)
       expect(readV2(game, maker, asset)).toEqual(generation)
-      expect(materialRegistrationPreview(game, asset)?.state).toBe('update')
+      expect(registrationPreview(game, asset)?.state).toBe('update')
       expect(registerMake(game, asset)).toEqual({ ok: true })
     }
   )
@@ -1024,7 +1024,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
       stopRegistration(game, asset, 'restore-after-probe-capture')
       expect(existsSync(target)).toBe(false)
       if (mode === 'occupied') writeFileSync(target, 'new arrival')
-      const restored = restoreMaterialRegistration(game, asset)
+      const restored = restoreAssetRegistration(game, asset)
       expect(restored.ok, restored.message).toBe(true)
       if (mode === 'occupied') {
         const [captured] = Object.entries(snapshot(game)).filter(([path]) => path.includes('/originals/capture-probe-'))
@@ -1038,9 +1038,9 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
         expect(existsSync(target)).toBe(false)
       }
       const after = snapshot(game)
-      expect(restoreMaterialRegistration(game, asset).ok).toBe(false)
+      expect(restoreAssetRegistration(game, asset).ok).toBe(false)
       expect(snapshot(game)).toEqual(after)
-      expect(materialRegistrationPreview(game, asset)?.state).toBe('new')
+      expect(registrationPreview(game, asset)?.state).toBe('new')
       expect(registerMake(game, asset)).toEqual({ ok: true })
     }
   )
@@ -1054,7 +1054,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     expect(probe).toMatch(/^\.registration-probe-/)
     expect(other).toMatch(maker + '/.registration-probe-')
     writeFileSync(join(game, probe), 'external editor save')
-    const result = restoreMaterialRegistration(game, asset)
+    const result = restoreAssetRegistration(game, asset)
     expect(result.ok, result.message).toBe(true)
     expect(readFileSync(join(game, probe), 'utf8')).toBe('external editor save')
     expect(publicProbes()).toEqual([probe])
@@ -1114,7 +1114,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     expect(probeFiles(game)).toEqual([])
     expect(snapshot(join(game, maker))).toEqual(before)
     expect(existsSync(join(game, dest))).toBe(false)
-    expect(materialRegistrationPreview(game, asset)?.journal).toBeUndefined()
+    expect(registrationPreview(game, asset)?.journal).toBeUndefined()
   })
 
   it.skipIf(process.platform !== 'darwin' || process.env.WB_REGISTRATION_DISKS !== '1').each(
@@ -1172,7 +1172,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
         expect(durable(snapshot(game))).toEqual(durable(before))
         expect(dirs()).toEqual(beforeDirs)
         expect(probeFiles(game)).toEqual([])
-        expect(materialRegistrationPreview(game, asset)?.journal).toBeUndefined()
+        expect(registrationPreview(game, asset)?.journal).toBeUndefined()
       } finally {
         makeImage('detach', mountPoint)
       }
@@ -1187,7 +1187,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
       if (path.endsWith('/' + dest)) throw new Error('interrupted after directory')
     }
     expect(registerMake(game, asset)).toMatchObject({ ok: false, message: 'interrupted after directory' })
-    expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+    expect(restoreAssetRegistration(game, asset)).toEqual({ ok: true })
     expect(readdirSync(join(game, dest))).toEqual([])
     fault.directory = undefined
     expect(registerMake(game, asset)).toEqual({ ok: true })
@@ -1213,7 +1213,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
       fault.directory = fault.opened = undefined
       const before = statSync(target).ino
       if (interruption === 'with an empty identity file') {
-        const journal = materialRegistrationPreview(game, asset)!.journal!
+        const journal = registrationPreview(game, asset)!.journal!
         expect(statSync(join(game, dirname(journal), identity)).size).toBe(0)
       }
       if (interruption === 'with an unreadable identity file') {
@@ -1221,12 +1221,12 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
           if (path.endsWith(identity)) throw Object.assign(new Error('unreadable pose directory identity'), { code: 'EACCES' })
         }
       }
-      expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+      expect(restoreAssetRegistration(game, asset)).toEqual({ ok: true })
       fault.read = undefined
       expect(statSync(target).ino).toBe(before)
       expect(readdirSync(target)).toEqual([])
-      expect(materialRegistrationPreview(game, asset)?.state).toBe('new')
-      expect(restoreMaterialRegistration(game, asset).ok).toBe(false)
+      expect(registrationPreview(game, asset)?.state).toBe('new')
+      expect(restoreAssetRegistration(game, asset).ok).toBe(false)
       expect(registerMake(game, asset)).toEqual({ ok: true })
       expect(readFileSync(join(game, dest, pose))).toEqual(readFileSync(source))
     }
@@ -1240,16 +1240,16 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     mkdirSync(nested, { recursive: true })
     const hidden = join(nested, '.external')
     writeFileSync(hidden, 'external')
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('blocked')
+    expect(registrationPreview(game, asset)?.state).toBe('blocked')
     expect(registerMake(game, asset).ok).toBe(false)
     expect(readFileSync(hidden, 'utf8')).toBe('external')
     unlinkSync(hidden)
     const link = join(nested, 'link')
     symlinkSync(join(game, maker), link)
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('blocked')
+    expect(registrationPreview(game, asset)?.state).toBe('blocked')
     expect(registerMake(game, asset).ok).toBe(false)
     unlinkSync(link)
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('new')
+    expect(registrationPreview(game, asset)?.state).toBe('new')
     expect(registerMake(game, asset)).toEqual({ ok: true })
     expect(readdirSync(nested)).toEqual([])
   })
@@ -1271,16 +1271,16 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
         if (change !== 'moved with published files') rmSync(moved, { recursive: true })
         throw new Error('interrupted with changed destination')
       } })).toMatchObject({ ok: false, message: 'interrupted with changed destination' })
-      expect(materialRegistrationPreview(game, asset)?.state).toBe('recovery-needed')
+      expect(registrationPreview(game, asset)?.state).toBe('recovery-needed')
       if (change === 'moved with published files') {
-        expect(restoreMaterialRegistration(game, asset).ok).toBe(false)
-        expect(materialRegistrationPreview(game, asset)?.state).toBe('recovery-needed')
+        expect(restoreAssetRegistration(game, asset).ok).toBe(false)
+        expect(registrationPreview(game, asset)?.state).toBe('recovery-needed')
         expect(readFileSync(join(moved, 'tiles.png'))).toEqual(readFileSync(join(game, maker, 'tiles.png')))
         rmSync(moved, { recursive: true })
       }
       const replacement = existsSync(target) ? statSync(target).ino : null
-      expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
-      expect(materialRegistrationPreview(game, asset)?.state).toBe('new')
+      expect(restoreAssetRegistration(game, asset)).toEqual({ ok: true })
+      expect(registrationPreview(game, asset)?.state).toBe('new')
       if (replacement !== null) expect(statSync(target).ino).toBe(replacement)
       expect(registerMake(game, asset)).toEqual({ ok: true })
     }
@@ -1296,7 +1296,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
       rmSync(join(game, dest), { recursive: true })
       unlinkSync(join(game, maker, 'registered.json'))
     }
-    const approval = materialRegistrationPreview(game, asset)?.approval
+    const approval = registrationPreview(game, asset)?.approval
     const path = '05-material/guide.png'
     cpSync(join(game, maker, 'tiles.png'), join(game, maker, path))
     const statusPath = join(game, maker, 'status.json')
@@ -1314,7 +1314,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
       ok: false, message: expect.stringContaining(maker + '/status.json')
     })
     expect(snapshotWithoutStatus()).toEqual(before)
-    expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason: expect.stringContaining(path) })
+    expect(registrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason: expect.stringContaining(path) })
   })
 
   it.each(['removed', 'replaced', 'removed after publication', 'moved with a published pose'])(
@@ -1332,18 +1332,18 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
         if (change !== 'moved with a published pose') rmSync(moved, { recursive: true })
         throw new Error('interrupted with changed pose folder')
       } })).toMatchObject({ ok: false, message: 'interrupted with changed pose folder' })
-      expect(materialRegistrationPreview(game, asset)?.state).toBe('recovery-needed')
+      expect(registrationPreview(game, asset)?.state).toBe('recovery-needed')
       if (change === 'moved with a published pose') {
-        expect(restoreMaterialRegistration(game, asset).ok).toBe(false)
-        expect(materialRegistrationPreview(game, asset)?.state).toBe('recovery-needed')
+        expect(restoreAssetRegistration(game, asset).ok).toBe(false)
+        expect(registrationPreview(game, asset)?.state).toBe('recovery-needed')
         expect(readFileSync(join(moved, 'front.png'))).toEqual(readFileSync(source))
         expect(existsSync(join(game, dest, 'tiles.png'))).toBe(true)
         rmSync(moved, { recursive: true })
       }
       const replacement = existsSync(folder) ? statSync(folder).ino : null
-      expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+      expect(restoreAssetRegistration(game, asset)).toEqual({ ok: true })
       expect(existsSync(join(game, dest, 'tiles.png'))).toBe(false)
-      expect(materialRegistrationPreview(game, asset)?.state).toBe('new')
+      expect(registrationPreview(game, asset)?.state).toBe('new')
       if (replacement !== null) expect(statSync(folder).ino).toBe(replacement)
       expect(registerMake(game, asset)).toEqual({ ok: true })
       expect(readFileSync(join(game, dest, pose))).toEqual(readFileSync(source))
@@ -1362,7 +1362,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     writeFileSync(expired, '')
     const before = snapshot(game, true)
     const reason = `앱 전용 이름이 등록 계약 경로에 있습니다: ${pose}`
-    expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason })
+    expect(registrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason })
     expect(registerMake(game, asset)).toEqual({ ok: false, message: reason })
     expect(snapshot(game, true)).toEqual(before)
     expect(existsSync(join(game, dest))).toBe(false)
@@ -1383,7 +1383,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     expect(registerMake(game, asset)).toMatchObject({ ok: false, message: expect.stringContaining(maker + '/asset.json') })
     expect(withoutLayout()).toEqual(before)
     expect(existsSync(join(game, dest))).toBe(false)
-    expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason: expect.stringContaining(pose) })
+    expect(registrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason: expect.stringContaining(pose) })
   })
 
   it('recovers at the recorded location when configuration points outside the game', () => {
@@ -1394,8 +1394,8 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     copies.push(outside)
     symlinkSync(outside, join(game, 'remote'))
     writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'remote' }))
-    expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'recovery-needed', dir: 'assets/characters/' + asset })
-    expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+    expect(registrationPreview(game, asset)).toMatchObject({ state: 'recovery-needed', dir: 'assets/characters/' + asset })
+    expect(restoreAssetRegistration(game, asset)).toEqual({ ok: true })
     expect(existsSync(ignore)).toBe(true)
     expect(readFileSync(target)).toEqual(original)
     expect(readdirSync(outside)).toEqual([])
@@ -1406,7 +1406,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     writeFileSync(target, 'external edit')
     const manual = target + '.manual'
     renameSync(target, manual)
-    expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+    expect(restoreAssetRegistration(game, asset)).toEqual({ ok: true })
     expect(readFileSync(target)).toEqual(original)
     expect(readFileSync(manual, 'utf8')).toBe('external edit')
   })
@@ -1436,12 +1436,12 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     writeFileSync(expired, '')
     const before = snapshot(game, true)
     const reason = `계약에 없는 추가 PNG가 있습니다: ${path}. 완료 목록에서 빼면 등록할 수 있습니다.`
-    expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason })
+    expect(registrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason })
     expect(taskFor(game, asset)).toMatchObject({ place: 'todo', item: { task: expect.stringContaining(reason.slice(0, -1)) } })
     expect(registerMake(game, asset)).toEqual({ ok: false, message: reason })
     expect(snapshot(game, true)).toEqual(before)
     writeFileSync(statusPath, clean)
-    expect(materialRegistrationPreview(game, asset)?.state).toBe(state === 'v1' ? 'migrate' : state === 'v2' ? 'current' : 'new')
+    expect(registrationPreview(game, asset)?.state).toBe(state === 'v1' ? 'migrate' : state === 'v2' ? 'current' : 'new')
     expect(existsSync(expired)).toBe(false)
   })
 
@@ -1495,12 +1495,12 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
       expect(child.signal, child.stderr).toBe('SIGKILL')
     }
     expect(existsSync(target)).toBe(false)
-    recoverMaterialRegistrations([{ path: game }])
+    recoverAssetRegistrations([{ path: game }])
     expect(readFileSync(target)).toEqual(original)
     expect(readV2(game, maker, asset)).toEqual(previous)
     expect(snapshot(oldWork, true)).toEqual(oldFiles)
     expect(readFileSync(join(game, dest, 'independent.aseprite'), 'utf8')).toBe('leave alone')
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('update')
+    expect(registrationPreview(game, asset)?.state).toBe('update')
   })
 
   it.each(['current', 'original'] as const)('preserves both files and closes recovery using the %s file', use => {
@@ -1509,19 +1509,19 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     save.data[1] ^= 2
     const external = PNG.sync.write(save)
     writeFileSync(target, external)
-    recoverMaterialRegistrations([{ path: game }])
-    const recovery = materialRegistrationPreview(game, asset)!
+    recoverAssetRegistrations([{ path: game }])
+    const recovery = registrationPreview(game, asset)!
     expect(recovery).toMatchObject({ state: 'recovery-needed', conflict: { current: dest + '/tiles.png' } })
     const backup = join(game, recovery.conflict!.original!)
-    const result = restoreMaterialRegistration(game, asset, { token: recovery.conflict!.token, use })
+    const result = restoreAssetRegistration(game, asset, { token: recovery.conflict!.token, use })
     expect(result.ok, result.message).toBe(true)
     const archived = result.message!.split(': ').at(-1)!
     expect(readFileSync(join(game, archived))).toEqual(external)
     expect(readFileSync(backup)).toEqual(original)
     expect(readFileSync(target)).toEqual(use === 'current' ? external : original)
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('update')
+    expect(registrationPreview(game, asset)?.state).toBe('update')
     expect(registerMake(game, asset)).toEqual({ ok: true })
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
+    expect(registrationPreview(game, asset)?.state).toBe('current')
     expect(taskFor(game, asset)?.item?.task).toBeUndefined()
   })
 
@@ -1529,8 +1529,8 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     const { game, asset, maker, target, original } = interruptedUpdate('after-commit')
     changePixel(target)
     const external = readFileSync(target)
-    recoverMaterialRegistrations([{ path: game }])
-    const conflict = materialRegistrationPreview(game, asset)!.conflict!
+    recoverAssetRegistrations([{ path: game }])
+    const conflict = registrationPreview(game, asset)!.conflict!
     const before = readV2(game, maker, asset)!
     fault.rename = (from, to) => {
       if (point === 'before record install' ? to.endsWith('/registered-v2.json')
@@ -1538,7 +1538,7 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
         throw new Error(point)
       }
     }
-    expect(restoreMaterialRegistration(game, asset, { token: conflict.token, use: 'original' })).toEqual({
+    expect(restoreAssetRegistration(game, asset, { token: conflict.token, use: 'original' })).toEqual({
       ok: false, message: point
     })
     expect(readFileSync(target)).toEqual(original)
@@ -1547,8 +1547,8 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     expect(readV2(game, maker, asset)!.files['tiles.png'].sha256 === before.files['tiles.png'].sha256)
       .toBe(point === 'before record install')
     fault.rename = undefined
-    recoverMaterialRegistrations([{ path: game }])
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('update')
+    recoverAssetRegistrations([{ path: game }])
+    expect(registrationPreview(game, asset)?.state).toBe('update')
     expect(readFileSync(target)).toEqual(original)
     expect(readFileSync(archive)).toEqual(external)
     expect(registerMake(game, asset)).toEqual({ ok: true })
@@ -1565,15 +1565,15 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     const tiles = join(game, dest, 'tiles.png')
     changePixel(tiles)
     const editedTiles = readFileSync(tiles)
-    recoverMaterialRegistrations([{ path: game }])
-    const first = materialRegistrationPreview(game, asset)!
+    recoverAssetRegistrations([{ path: game }])
+    const first = registrationPreview(game, asset)!
     fault.rename = (from, to) => {
       if (point === 'before record install' ? to.endsWith('/registered-v2.json')
         : to.endsWith('/journal') && JSON.parse(readFileSync(from, 'utf8')).state === 'complete') {
         throw new Error(point)
       }
     }
-    expect(restoreMaterialRegistration(game, asset, { token: first.conflict!.token, use: 'current' }))
+    expect(restoreAssetRegistration(game, asset, { token: first.conflict!.token, use: 'current' }))
       .toEqual({ ok: false, message: point })
     fault.rename = undefined
 
@@ -1582,13 +1582,13 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     const editedMaterial = before.trimEnd() + '\n\n'
     writeFileSync(join(game, material), editedMaterial)
     writeFileSync(join(game, maker, 'material.json'), before.trimEnd() + '\n\n\n')
-    recoverMaterialRegistrations([{ path: game }])
-    const second = materialRegistrationPreview(game, asset)!
+    recoverAssetRegistrations([{ path: game }])
+    const second = registrationPreview(game, asset)!
     expect(second).toMatchObject({ state: 'recovery-needed', journal: first.journal, conflict: { current: material } })
     expect(JSON.parse(readFileSync(join(game, first.journal!), 'utf8')).state).toBe('prepared')
     expect(readFileSync(tiles)).toEqual(editedTiles)
     expect(readFileSync(join(game, material), 'utf8')).toBe(editedMaterial)
-    const result = restoreMaterialRegistration(game, asset, { token: second.conflict!.token, use: 'current' })
+    const result = restoreAssetRegistration(game, asset, { token: second.conflict!.token, use: 'current' })
     expect(result.ok, result.message).toBe(true)
     const archives = result.message!.split(': ').at(-1)!.split(', ').map(path => readFileSync(join(game, path)))
     expect(archives).toEqual(expect.arrayContaining([editedTiles, Buffer.from(editedMaterial)]))
@@ -1597,27 +1597,27 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
       'material.json': { sha256: sha256(editedMaterial) }
     })
     expect(registerMake(game, asset)).toEqual({ ok: true })
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
+    expect(registrationPreview(game, asset)?.state).toBe('current')
   })
 
   it('requires a fresh choice after a new external save', () => {
     const { game, asset, target } = interruptedUpdate()
     writeFileSync(target, 'first external edit')
-    recoverMaterialRegistrations([{ path: game }])
-    const token = materialRegistrationPreview(game, asset)?.conflict?.token
+    recoverAssetRegistrations([{ path: game }])
+    const token = registrationPreview(game, asset)?.conflict?.token
     expect(token).toBeDefined()
     writeFileSync(target, 'second external edit')
-    expect(restoreMaterialRegistration(game, asset, { token: token!, use: 'original' }).ok).toBe(false)
+    expect(restoreAssetRegistration(game, asset, { token: token!, use: 'original' }).ok).toBe(false)
     expect(readFileSync(target, 'utf8')).toBe('second external edit')
-    expect(materialRegistrationPreview(game, asset)?.conflict?.token).not.toBe(token)
+    expect(registrationPreview(game, asset)?.conflict?.token).not.toBe(token)
   })
 
   it('finishes an approved restore after interruption and another save through the original handle', () => {
     const { game, asset, dest, target, original } = interruptedUpdate('after-commit')
     const external = Buffer.from('external edit to the published file')
     writeFileSync(target, external)
-    recoverMaterialRegistrations([{ path: game }])
-    const conflict = materialRegistrationPreview(game, asset)?.conflict
+    recoverAssetRegistrations([{ path: game }])
+    const conflict = registrationPreview(game, asset)?.conflict
     expect(conflict).toBeDefined()
     const fd = openSync(join(game, conflict!.original!), 'r+')
     const edited = PNG.sync.read(original)
@@ -1630,17 +1630,17 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
         writeFileSync(fd, lateSave)
         throw new Error('stop after restoring the original')
       }
-      expect(restoreMaterialRegistration(game, asset, { token: conflict!.token, use: 'original' })).toEqual({
+      expect(restoreAssetRegistration(game, asset, { token: conflict!.token, use: 'original' })).toEqual({
         ok: false, message: 'stop after restoring the original'
       })
     } finally { closeSync(fd) }
     fault.linked = undefined
-    recoverMaterialRegistrations([{ path: game }])
+    recoverAssetRegistrations([{ path: game }])
     expect(readFileSync(target)).toEqual(lateSave)
     expect(readFileSync(join(game, conflict!.original!))).toEqual(lateSave)
     const archive = join(game, dirname(conflict!.original!), `selected-0-${conflict!.token}`)
     expect(readFileSync(archive)).toEqual(external)
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('blocked')
+    expect(registrationPreview(game, asset)?.state).toBe('blocked')
   })
 
   it('preserves a late write through a handle opened before the original moved', () => {
@@ -1660,17 +1660,17 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
           throw new Error('stop after late save')
         }
       } })).toEqual({ ok: false, message: 'stop after late save' })
-      const recovery = materialRegistrationPreview(game, asset)!
-      recoverMaterialRegistrations([{ path: game }])
+      const recovery = registrationPreview(game, asset)!
+      recoverAssetRegistrations([{ path: game }])
       expect(readFileSync(target)).toEqual(bytes)
       expect(readFileSync(join(game, recovery.journal!, '../originals/0'))).toEqual(bytes)
-      expect(materialRegistrationPreview(game, asset)?.state).toBe('blocked')
+      expect(registrationPreview(game, asset)?.state).toBe('blocked')
     } finally { closeSync(fd) }
   })
 
   it.each(['current', 'original'] as const)('offers the %s choice after an editor saves into the archived published file', use => {
     const { game, asset, dest, target, original } = interruptedUpdate()
-    const journal = materialRegistrationPreview(game, asset)!.journal!
+    const journal = registrationPreview(game, asset)!.journal!
     const archive = join(game, dirname(journal), 'originals/rollback-0')
     const fd = openSync(target, 'r+')
     try {
@@ -1680,22 +1680,22 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
         writeFileSync(fd, 'late edit to the published file')
         throw new Error('stop after archiving the published file')
       }
-      expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: false, message: 'stop after archiving the published file' })
+      expect(restoreAssetRegistration(game, asset)).toEqual({ ok: false, message: 'stop after archiving the published file' })
     } finally { closeSync(fd) }
     fault.linked = undefined
-    recoverMaterialRegistrations([{ path: game }])
-    const recovery = materialRegistrationPreview(game, asset)!
+    recoverAssetRegistrations([{ path: game }])
+    const recovery = registrationPreview(game, asset)!
     expect(recovery).toMatchObject({ state: 'recovery-needed', conflict: {
       target: dest + '/tiles.png', current: join(dirname(journal), 'originals/rollback-0'), original: join(dirname(journal), 'originals/0')
     } })
     expect(existsSync(target)).toBe(false)
     const late = readFileSync(archive)
     expect(late.toString()).toBe('late edit to the published file')
-    expect(restoreMaterialRegistration(game, asset, { token: recovery.conflict!.token, use })).toMatchObject({ ok: true })
+    expect(restoreAssetRegistration(game, asset, { token: recovery.conflict!.token, use })).toMatchObject({ ok: true })
     expect(readFileSync(target)).toEqual(use === 'current' ? late : original)
     expect(readFileSync(archive)).toEqual(late)
     expect(readFileSync(join(game, recovery.conflict!.original!))).toEqual(original)
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('update')
+    expect(registrationPreview(game, asset)?.state).toBe('update')
   })
 
   it('finishes saving the default folder after the first registration is committed', () => {
@@ -1709,21 +1709,21 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     expect(readSettings(game).characterDir).toBeNull()
     const record = readV2(game, maker, asset)
     expect(record?.revision).toBe(1)
-    recoverMaterialRegistrations([{ path: game }])
+    recoverAssetRegistrations([{ path: game }])
     expect(readSettings(game).characterDir).toBe('assets/characters')
     expect(readV2(game, maker, asset)).toEqual(record)
     expect(readFileSync(join(game, dest, 'tiles.png'))).toEqual(readFileSync(join(game, maker, 'tiles.png')))
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
+    expect(registrationPreview(game, asset)?.state).toBe('current')
   })
 
   it('retains recovery and the external edit when a committed game file changed', () => {
     const { game, asset, dest, target, original } = interruptedUpdate('after-commit')
-    const recovery = materialRegistrationPreview(game, asset)!
+    const recovery = registrationPreview(game, asset)!
     const backup = recovery.journal!.replace(/\/journal$/, '/originals/0')
     writeFileSync(target, 'external edit after commit')
-    expect(restoreMaterialRegistration(game, asset)).toMatchObject({ ok: false,
+    expect(restoreAssetRegistration(game, asset)).toMatchObject({ ok: false,
       message: expect.stringContaining(`${dest}/tiles.png, ${backup}`) })
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('recovery-needed')
+    expect(registrationPreview(game, asset)?.state).toBe('recovery-needed')
     expect(readFileSync(target, 'utf8')).toBe('external edit after commit')
     expect(readFileSync(join(game, backup))).toEqual(original)
   })

@@ -17,15 +17,10 @@ def test_fractional_treads():
     assert tops == EXPECTED["treads18"]
 
 
-def test_room_walk_edges_and_height():
+def test_room_height():
     grid = HeightGrid(MAP)
-    assert [[list(a), list(b)] for a, b in grid.closed_edges()] == EXPECTED["closedEdges"]
     for sample in EXPECTED["heightSamples"]:
         assert grid.at(project(MAP, sample["at"])) == sample["height"]
-    for sample in EXPECTED["movements"]:
-        a, b = (project(MAP, sample[key]) for key in ("from", "to"))
-        assert grid.can_move(a, b) == sample["open"]
-        assert grid.can_move(b, a) == sample["open"]
 
 
 def test_actors_feet_shadows_and_order():

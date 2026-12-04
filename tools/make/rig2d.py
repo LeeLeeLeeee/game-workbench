@@ -1,7 +1,6 @@
 """2D bone rig for pixel-art sprites: parts on bones, a few key poses, eased in-betweens, RotSprite-style rotation.
 
   python3 tools/make/rig2d.py render <char_dir> [tag ...]   frames, previews and checks (JSON on stdout)
-  python3 tools/make/rig2d.py build <char_dir>              <char>.aseprite (RGB, layers body + fx.<slot>) and strips
 
 <char_dir>/rig.json
   char, canvas [w, h], ground_y, base (png the setup pose must equal), symbols {sym: "#rrggbb" | null}
@@ -30,8 +29,6 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-
-import aseprite_io
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 from _common.image_ops import connected_components, fill_holes
@@ -396,42 +393,9 @@ def render(d, tags):
     print(json.dumps(report, indent=1))
 
 
-def build(d):
-    rig, _ = load(d)
-    out = d / "build"
-    tags = [json.load(open(d / "anims" / f"{t}.json")) for t in ("idle", "walk", "attack") if (d / "anims" / f"{t}.json").exists()]
-    fx_names = [s["name"] for s in rig["slots"] if s.get("fx")]
-    frames, tag_rows, n = [], [], 0
-    strips = d.parent.parent / "assets" / "characters" / rig["char"]
-    strips.mkdir(parents=True, exist_ok=True)
-    for a in tags:
-        imgs = []
-        for i, fr in enumerate(a["frames"], 1):
-            body = out / f"{a['tag']}-{i}.png"
-            if not body.exists():
-                sys.exit(f"{body.name} missing: run render first")
-            frames.append({"ms": fr["ms"], "body": str(body),
-                           "fx": {k: str(out / f"{a['tag']}-{i}.fx.{k}.png") for k in fx_names if (out / f"{a['tag']}-{i}.fx.{k}.png").exists()}})
-            imgs.append(flat(np.array(Image.open(body)), {k: np.array(Image.open(p)) for k, p in frames[-1]["fx"].items()}))
-        tag_rows.append({"name": a["tag"], "from": n + 1, "to": n + len(a["frames"])})
-        n += len(a["frames"])
-        strip = Image.new("RGBA", (imgs[0].shape[1] * len(imgs), imgs[0].shape[0]))
-        for i, im in enumerate(imgs):
-            strip.paste(Image.fromarray(im), (i * im.shape[1], 0))
-        strip.save(strips / f"{a['tag']}.png")
-    palette = sorted({v for v in rig["symbols"].values() if v})
-    file = d / f"{rig['char']}.aseprite"
-    job = {"file": str(file), "canvas": rig["canvas"], "palette": palette, "frames": frames, "tags": tag_rows, "fx": fx_names}
-    (out / "build.json").write_text(json.dumps(job))
-    aseprite_io.build_rig(file, job)
-    print(json.dumps({"aseprite": str(file), "frames": n, "tags": tag_rows, "strips": str(strips)}))
-
-
 if __name__ == "__main__":
     cmd, d = sys.argv[1], Path(sys.argv[2]).resolve()
     if cmd == "render":
         render(d, sys.argv[3:])
-    elif cmd == "build":
-        build(d)
     else:
         sys.exit(__doc__)

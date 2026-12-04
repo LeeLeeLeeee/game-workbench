@@ -3,7 +3,6 @@
 /* 에셋 목록 (ux-redesign U0): 화면 머리 stays; only the list below it scrolls. */
 .assets-home:not(.placeholder) { padding: 0; gap: 0; overflow: hidden; }
 .ah-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-5) var(--space-6) var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); }
-.ah-title { margin: var(--space-1) 0 0; font-size: 20px; font-weight: 600; }
 .ah-controls { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: flex-end; justify-content: space-between; }
 .ah-search { display: flex; flex-direction: column; gap: var(--space-1); color: var(--fog); font-size: var(--text-sm); }
 .ah-search .input { width: 220px; }
@@ -29,7 +28,6 @@
 .ah-meta .caption { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ah-task { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ah-empty { padding: 60px 16px; color: var(--fog); text-align: center; display: grid; justify-items: center; gap: var(--space-3); }
-.ah-back { align-self: flex-start; }
 
 
 /* 에셋 한 장: a message in place of the review screen (loading, unreadable spec). */

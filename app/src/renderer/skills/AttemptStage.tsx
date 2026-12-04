@@ -21,12 +21,6 @@ import '../gym/experiments.css'
 /** Workbench MCP asked to show an attempt (the show/compare it named), with a nonce for each request. */
 export type ExperimentFocus = StageTarget & { nonce: number }
 
-const when = (iso: string): string => {
-  if (!iso) return ''
-  const date = new Date(iso)
-  return `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-}
-
 /** An app-control request to show one attempt (Workbench MCP open/capture); a new nonce re-applies it. */
 /** What differs between two bundles, in the words of the time line. */
 export function bundleDiff(before: PlayBundle, after: PlayBundle): string[] {

@@ -743,7 +743,6 @@ function recipePose(sk: Skeleton, r: PoseRecipe): Pose {
   for (const b of sk.bones) {
     const parent = byName.get(b.parent ?? '')
     const up = parent === undefined ? 0 : (world.get(parent.name) as number)
-    const grand = byName.get(parent?.parent ?? '')
     const limb = (deg: Turns | undefined): number => (deg === undefined ? 0 : b.side === 'near' ? deg[0] : b.side === 'far' ? deg[1] : 0)
     const four = sk.body === 'quadruped'
     const front = four && b.group === 'leg' && frontLeg(sk, b)

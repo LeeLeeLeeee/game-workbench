@@ -14,7 +14,7 @@ poses.json  {poses: [{frame, note?, ms?, rot?, world?, move?, ik?, attach?, orde
 --frames    drawn frames frame-0..N-1.png on the rig canvas. Without it only the plan is checked (step 1).
 
 Writes <out>/check.json, <out>/feedback.md (what to fix, plain Korean, frame by frame), <out>/sheet.png
-(plan | drawn | changed cells, 4x; blue = ground row and planned top, red = planned contacts) and <out>/play.gif.
+(plan | drawn | changed cells, 4x; blue = ground row and planned top, red = planned contacts).
 Exit 0 when no hard rule fails.
 
 Nothing here names a motion or a character: the rules come from the rig (bones, parts, ground row) and the plan.
@@ -861,15 +861,6 @@ def sheet(plan, frames, out):
     im.save(out / 'sheet.png')
 
 
-def gif(frames, ms, out, scale=4):
-    pics = []
-    for a in frames:
-        b = Image.new('RGBA', (a.shape[1], a.shape[0]), (232, 232, 232, 255))
-        b.alpha_composite(Image.fromarray(a))
-        pics.append(b.convert('RGB').resize((a.shape[1] * scale, a.shape[0] * scale), Image.NEAREST))
-    pics[0].save(out / 'play.gif', save_all=True, append_images=pics[1:], duration=ms, loop=0)
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--rig', required=True)
@@ -940,7 +931,6 @@ def main():
         for p in result['plan']]
     (out / 'feedback.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
     sheet(plan, frames, out)
-    gif(frames or [f['img'] for f in plan.frames], ms, out)
     print(json.dumps({'pass': not fails, 'fails': len(fails), 'warnings': len(warns), 'out': str(out)}, ensure_ascii=False))
     sys.exit(0 if not fails else 1)
 
