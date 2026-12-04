@@ -158,5 +158,3 @@ def spec_matches(d, spec, manifest):
     from_request.pop("roomDoodle", None)
     without_draft = {key: value for key, value in spec.items() if key != "roomDoodle"}
     return json.dumps(from_request, sort_keys=True) == json.dumps(without_draft, sort_keys=True)
-
-
