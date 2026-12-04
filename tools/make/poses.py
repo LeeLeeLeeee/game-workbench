@@ -11,6 +11,8 @@ import numpy as np
 from PIL import Image
 
 import status
+from step_state import WEAPON_POSE_ANGLES
+from _common.files import write_png_atomic
 from aseprite_io import AsepriteError, build_animation, export_animation, retry_aseprite
 from clean import darkest
 from item_preview import character_basis, grip_sheet, icon_length, icon_tip, save_held_review
@@ -21,7 +23,7 @@ from touch import (LIGHT, OUTLINE_FILE, apply_patches, cell_coordinates, colour,
                    outline_measure, outline_protected, outline_tidy, sheet)
 
 STEP = "06-poses"
-ANGLES = status.WEAPON_POSE_ANGLES
+ANGLES = WEAPON_POSE_ANGLES
 
 
 def pose_checks(img, spec, pose, grip, tip, length):
@@ -197,7 +199,7 @@ def check_poses(d, spec, version, item, length, frames, outputs, *, prepare=Fals
     char, made_for = spec["char"], settings["madeFor"]
     sheet_file = f"{char}.poses.png"
     pixels = np.concatenate(list(frames.values()), axis=1)
-    Image.fromarray(pixels).save(folder / sheet_file)
+    write_png_atomic(folder / sheet_file, Image.fromarray(pixels))
     # 05 owns the input item.json. The final output contract installs this version as item.json.
     status.write_json_atomic(folder / "item.json", {
         **item, "poseSet": {"version": 1, "sheet": sheet_file, "poses": cells, "madeFor": made_for},

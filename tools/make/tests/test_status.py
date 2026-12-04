@@ -5,6 +5,7 @@ import shutil
 
 import pytest
 
+import decisions as make_decisions
 import status
 from conftest import FIXTURE, REPO, decide, read
 
@@ -256,7 +257,7 @@ def test_character_archives_recorded_inputs_not_modified_current_inputs(new_char
     record = status.read_status(new_char)["steps"][step]
     assert record["inputs"]
     (new_char / status.STEP_INPUTS[step][0]).write_text("changed")
-    status.archive(new_char, step, record, spec)
+    make_decisions.archive(new_char, step, record, spec)
     archive = new_char / step / "_attempt-1"
     assert read(archive / "_attempt-character-inputs.json") == {"version": 1, "inputs": record["inputs"]}
     assert (archive / "result.png").read_bytes() == b"result"
@@ -275,7 +276,7 @@ def test_redo_stops_before_overwriting_a_character_attempt(new_char, conflict):
     record = status.read_status(new_char)["steps"][step]
     record["inputs"] = {"03-clean/clean.png": "old"}
     with pytest.raises(status.Stop, match=conflict):
-        status.archive(new_char, step, record, {})
+        make_decisions.archive(new_char, step, record, {})
     assert (attempt / conflict).read_bytes() == b"saved"
     assert (out / "base.aseprite").read_bytes() == b"current"
     assert (out / "base.png").read_bytes() == b"current PNG"
@@ -390,6 +391,7 @@ def test_a_failed_02_sends_the_redo_where_its_cause_is(char_dir, cause, target):
 
 def test_cause_and_diagnosis_belong_to_a_failed_step(char_dir):
     status.prepare(char_dir, now=NOW)
+    status.finish(char_dir, "01-design", "done")
     (char_dir / "02-pixel").mkdir()
     (char_dir / "02-pixel" / "diagnosis.md").write_text("x", encoding="utf-8")
     (char_dir / "02-pixel" / "notes.txt").write_text("x", encoding="utf-8")
@@ -434,6 +436,7 @@ def test_finishing_a_failed_02_again_annotates_it_and_keeps_what_pixel_stored(ch
     """The agent adds its cause and diagnosis after pixel.py failed 02: checks, outputs (and the message unless given)
     stay; a new run of the step (start) clears the annotation."""
     status.prepare(char_dir, now=NOW)
+    status.finish(char_dir, "01-design", "done")
     (char_dir / "02-pixel").mkdir()
     for f in ("pixel.png", "diagnosis.md"):
         (char_dir / "02-pixel" / f).write_bytes(b"x")
@@ -517,3 +520,56 @@ def test_quarter_tile_size_requires_new_requests_only_before_starting(char_dir):
     assert status.prepare(char_dir)["next"] == "01-design"
     status.write_json_atomic(game, {"version": 1, "view": "quarter", "tileSize": 24})
     assert status.prepare(char_dir)["next"] == "01-design"
+
+
+@pytest.mark.parametrize(("step", "state"), [("01-design", "done"), ("04-touch", "pending")])
+def test_start_refuses_confirmed_and_out_of_order_steps(char_dir, step, state):
+    status.prepare(char_dir, now=NOW)
+    if state == "done":
+        status.finish(char_dir, step, state, now=NOW)
+    original = (char_dir / "status.json").read_bytes()
+
+    with pytest.raises(status.Stop):
+        status.start(char_dir, step, now=NOW)
+    assert (char_dir / "status.json").read_bytes() == original
+
+
+def test_upstream_redo_archives_pending_touch_work(char_dir):
+    st = read(FIXTURE / "status.gate2.json")
+    st["steps"]["04-touch"].update(state="pending", outputs=[])
+    status.write_json_atomic(char_dir / "status.json", st)
+    out = char_dir / "04-touch"
+    out.mkdir(exist_ok=True)
+    (out / "base.aseprite").write_bytes(b"hand edits")
+    dec = read(FIXTURE / "decisions.json")
+    dec["decisions"] = dec["decisions"][:3]
+    status.write_json_atomic(char_dir / "decisions.json", dec)
+    dec["decisions"].append({"id": "d4", "step": "02-pixel", "kind": "redo", "reason": "다시", "choice": None, "at": NOW})
+    status.write_json_atomic(char_dir / "decisions.json", dec)
+
+    assert status.prepare(char_dir, now=NOW)["handled"] == ["d4"]
+    assert (out / "_attempt-3/base.aseprite").read_bytes() == b"hand edits"
+    assert not (out / "base.aseprite").exists()
+
+
+def test_redo_checks_later_archive_targets_before_moving_any_file(char_dir):
+    st = read(FIXTURE / "status.gate2.json")
+    status.write_json_atomic(char_dir / "status.json", st)
+    pixel = char_dir / "02-pixel/pixel.png"
+    touch = char_dir / "04-touch/base.aseprite"
+    archived = touch.parent / "_attempt-3" / touch.name
+    for file in (pixel, touch, archived):
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(str(file).encode())
+    dec = read(FIXTURE / "decisions.json")
+    dec["decisions"] = dec["decisions"][:3]
+    status.write_json_atomic(char_dir / "decisions.json", dec)
+    dec["decisions"].append({"id": "d4", "step": "02-pixel", "kind": "redo", "reason": "다시", "choice": None, "at": NOW})
+    status.write_json_atomic(char_dir / "decisions.json", dec)
+
+    result = status.prepare(char_dir, now=NOW)
+    assert result["handled"] == []
+    assert archived.name in result["stop"]
+    for file in (pixel, touch, archived):
+        assert file.read_bytes() == str(file).encode()
+    assert status.read_status(char_dir) == st

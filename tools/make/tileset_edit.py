@@ -12,6 +12,7 @@ from tempfile import NamedTemporaryFile
 import numpy as np
 from PIL import Image
 
+import decisions as make_decisions
 import status
 from _common.files import lock_dir as lock_asset
 import tileset
@@ -208,7 +209,7 @@ def edit(d, read):
     if not out.resolve().is_relative_to(d):
         raise status.Stop("마무리 작업 폴더는 이번 에셋 안에 있어야 합니다.")
     marks = json.loads((out / "edits.json").read_text(encoding="utf-8")) if (out / "edits.json").exists() else None
-    latest = max((dec for dec in decisions if dec["step"] == tileset.STEP), key=status.decision_number, default=None)
+    latest = max((dec for dec in decisions if dec["step"] == tileset.STEP), key=make_decisions.decision_number, default=None)
     if not latest or latest["kind"] != "fix" or not valid_fix(settings, latest.get("edits")) or marks != {**latest["edits"], "source": "app"}:
         raise status.Stop("앱에서 표시한 타일을 다시 요청하세요.")
     if "transforms" in latest["edits"]:

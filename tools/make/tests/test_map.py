@@ -11,10 +11,12 @@ import pytest
 from PIL import Image, ImageDraw, ImageFilter
 
 import clean
+import decisions as make_decisions
 import map as map_tool
 import map_terrain
 import pixel
 import status
+from request_check import spec_matches
 import touch
 from conftest import PROP_FIXTURE, read
 from map_geometry import apply_fix, blob_mask, canvas, classify, colour_map, corner_mask, corner_position, position, render, valid_fix, valid_layout, valid_settings
@@ -52,6 +54,15 @@ def settings(d, s):
     manifest = read(d / "requests/manifest.json")
     manifest.update(specSha256=status.sha256(d / "spec.json"), view=s["view"])
     status.write_json_atomic(d / "requests/manifest.json", manifest)
+
+
+def prepare_pixel_design(d):
+    status.prepare(d)
+    design = d / "01-design/design.png"
+    design.parent.mkdir(exist_ok=True)
+    Image.new("RGBA", (128, 128), "#205020").save(design)
+    status.finish(d, "01-design", "done", [{"file": "01-design/design.png", "label": "디자인"}])
+    return design
 
 
 def base(d):
@@ -97,13 +108,13 @@ def test_map_unchanged_draft_pointer_still_requires_the_original_spec_bytes(map_
         status.write_json_atomic(d / "requests/manifest.json", manifest)
     manifest = start_doodle_editable_map(d)
     path.write_text(json.dumps(spec), encoding="utf-8")
-    assert not status.spec_matches(d, spec, manifest)
+    assert not spec_matches(d, spec, manifest)
     if with_draft:
         spec.pop("roomDoodle")
         status.write_json_atomic(path, spec)
-        assert status.spec_matches(d, spec, manifest)
+        assert spec_matches(d, spec, manifest)
         (d / ".room-doodle/rev-2.json").unlink()
-        assert not status.spec_matches(d, spec, manifest)
+        assert not spec_matches(d, spec, manifest)
 
 
 def write_draft_revision(d):
@@ -122,15 +133,15 @@ def test_map_changed_draft_pointer_requires_a_matching_revision_file(map_dir):
                     {**draft, "sha256": "1" * 64}, {**draft, "revision": 3}):
         changed = {**spec, "roomDoodle": invalid}
         status.write_json_atomic(d / "spec.json", changed)
-        assert not status.spec_matches(d, changed, manifest)
+        assert not spec_matches(d, changed, manifest)
     changed = {**spec, "roomDoodle": draft}
     status.write_json_atomic(d / "spec.json", changed)
-    assert status.spec_matches(d, changed, manifest)
+    assert spec_matches(d, changed, manifest)
     status.write_json_atomic(d / ".room-doodle/rev-2.json", {"version": 1, "revision": 1})
-    assert not status.spec_matches(d, changed, manifest)
+    assert not spec_matches(d, changed, manifest)
     changed["roomDoodle"]["sha256"] = status.sha256(d / ".room-doodle/rev-2.json")
     status.write_json_atomic(d / "spec.json", changed)
-    assert not status.spec_matches(d, changed, manifest)
+    assert not spec_matches(d, changed, manifest)
 
 
 def test_map_redo_accepts_only_the_pinned_manifest_and_draft_pointer_change(map_dir):
@@ -420,11 +431,11 @@ def test_reconfirming_colour_map_merges_edits_and_keeps_the_placement(map_dir, l
     assert read(working) == old
     new_cell = {"x": 0, "y": 0, "terrain": dirt}
     if legacy is None:
-        # Lose the status update after both decisions wrote their files, as if the app closed.
+        # Lose the status update after the terrain file was written, as if the app closed.
         with monkeypatch.context() as interrupted:
             def lose_status(*args):
                 raise OSError("interrupted before writing status")
-            interrupted.setattr(status, "save", lose_status)
+            interrupted.setattr(make_decisions, "save", lose_status)
             with pytest.raises(OSError, match="interrupted"):
                 map_terrain.confirm(map_dir, draft["revision"], [new_cell])
         reopened = map_terrain.review(map_dir)
@@ -1208,11 +1219,7 @@ def test_live_colour_confirmation_merges_paint_saved_after_journaling(map_dir, m
 
 @pytest.mark.parametrize("change", ["pixel", "design", "missing-pixel"])
 def test_interrupted_confirmation_recovers_draft_when_review_changed(map_dir, monkeypatch, change):
-    base(map_dir)
-    design = map_dir / "01-design/design.png"
-    design.parent.mkdir(exist_ok=True)
-    Image.new("RGBA", (128, 128), "#205020").save(design)
-    status.finish(map_dir, "01-design", "done", [{"file": "01-design/design.png", "label": "디자인"}])
+    design = prepare_pixel_design(map_dir)
     assert pixel.run(map_dir) == 0
     draft = map_terrain.review(map_dir)
     cell = {"x": 1, "y": 0, "terrain": "color:#805030"}
@@ -1247,11 +1254,7 @@ def test_interrupted_confirmation_recovers_draft_when_review_changed(map_dir, mo
 def test_colour_confirmation_rejects_changed_tile_images(map_dir):
     finished_tileset(map_dir, "path_tiles", 47)
     settings(map_dir, {**SETTINGS, "tilesets": ["path_tiles"]})
-    base(map_dir)
-    design = map_dir / "01-design/design.png"
-    design.parent.mkdir(exist_ok=True)
-    Image.new("RGBA", (128, 128), "#205020").save(design)
-    status.finish(map_dir, "01-design", "done", [{"file": "01-design/design.png", "label": "디자인"}])
+    prepare_pixel_design(map_dir)
     assert pixel.run(map_dir) == 0
     draft = map_terrain.review(map_dir)
     rec = status.read_status(map_dir)["steps"]["02-pixel"]
@@ -1267,11 +1270,7 @@ def test_colour_confirmation_rejects_changed_tile_images(map_dir):
 def test_pixel_rerun_keeps_current_and_recent_attempt_paint(map_dir):
     finished_tileset(map_dir, "path_tiles", 47)
     settings(map_dir, {**SETTINGS, "tilesets": ["path_tiles"]})
-    base(map_dir)
-    design = map_dir / "01-design/design.png"
-    design.parent.mkdir(exist_ok=True)
-    Image.new("RGBA", (128, 128), "#205020").save(design)
-    status.finish(map_dir, "01-design", "done", [{"file": "01-design/design.png", "label": "디자인"}])
+    prepare_pixel_design(map_dir)
     assert pixel.run(map_dir) == 0
     path = map_dir / map_terrain.TERRAIN
     data = read(path)
@@ -1341,6 +1340,25 @@ def test_map_rereads_colour_table_before_write(map_dir, monkeypatch, existing_ta
     assert read(map_dir / "map.json")["terrain"][0][:3] == [dirt, "color:#205020", dirt]
     assert Image.open(map_dir / "map-ground.png").convert("RGBA").getpixel((40, 8)) == (128, 80, 48, 255)
     assert read(map_dir / "05-map/placement.json")["terrainEdits"] == [{"x": 0, "y": 0, "terrain": dirt}]
+
+
+def test_map_retries_after_result_write_is_interrupted(map_dir, monkeypatch):
+    base(map_dir)
+    result = map_dir / "map.json"
+    write = map_tool.write_png_atomic
+
+    def interrupt_after_result(path, data):
+        output = write(path, data)
+        if path == map_dir / "map-ground.png":
+            raise KeyboardInterrupt("interrupted after map.json")
+        return output
+
+    with monkeypatch.context() as patch:
+        patch.setattr(map_tool, "write_png_atomic", interrupt_after_result)
+        with pytest.raises(KeyboardInterrupt, match="interrupted after map.json"):
+            map_tool.run(map_dir, no_props=True)
+    assert result.exists()
+    assert map_tool.run(map_dir, no_props=True) == 0
 
 
 def test_map_preserves_an_output_edited_during_drawing(map_dir, monkeypatch):
@@ -1441,16 +1459,13 @@ def test_map_backs_up_each_new_output_edit_on_retry(map_dir, monkeypatch, previo
 @pytest.mark.parametrize("step, name, key", [
     ("02-pixel", "terrain.json", "edits"), ("05-map", "placement.json", "terrainEdits")])
 def test_redo_keeps_paint_from_current_and_previous_attempt(map_dir, step, name, key):
-    base(map_dir)
     path = map_dir / step / name
     dirt = "color:#805030"
     if step == "02-pixel":
-        design = map_dir / "01-design/design.png"
-        design.parent.mkdir(exist_ok=True)
-        Image.new("RGBA", (128, 128), "#205020").save(design)
-        status.finish(map_dir, "01-design", "done", [{"file": "01-design/design.png", "label": "디자인"}])
+        prepare_pixel_design(map_dir)
         assert pixel.run(map_dir) == 0
     else:
+        base(map_dir)
         assert map_tool.run(map_dir, no_props=True) == 0
     data = read(path)
     st = status.read_status(map_dir)

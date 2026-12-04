@@ -21,6 +21,9 @@ def review(char_dir, touch_roundtrip):
     cleaned(char_dir)
     shutil.copyfile(FIXTURE / "status.gate1.json", char_dir / "status.json")
     decide(char_dir, 1)
+    status.prepare(char_dir, now=NOW)
+    for stage in ("02-pixel", "03-clean"):
+        status.finish(char_dir, stage, "done")
     status.start(char_dir, STEP, now=NOW)
     folder = char_dir / STEP
     folder.mkdir()

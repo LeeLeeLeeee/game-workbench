@@ -49,6 +49,8 @@ def test_conversion_failures_leave_diagnostics(char_dir, monkeypatch, failure):
         monkeypatch.setattr(pixel, "detect_grid", lambda *args: (logical, grid))
         if failure == "fit":
             monkeypatch.setattr(pixel, "place", lambda *args: None)
+    else:
+        status.finish(char_dir, "01-design", "done")
     assert pixel.run(char_dir) == 1
     rec = status.read_status(char_dir)["steps"]["02-pixel"]
     assert rec["state"] == "failed"

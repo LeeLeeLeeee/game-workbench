@@ -10,6 +10,7 @@ from tempfile import mkdtemp
 
 from PIL import Image
 
+import decisions as make_decisions
 import status
 from map_height import RULES as HEIGHT_RULES, read_height
 from map_geometry import apply_fix, classify, valid_layout
@@ -155,12 +156,12 @@ def placement_sources(d):
                      for p in path.parent.glob("_attempt-*")
                      if p.name.removeprefix("_attempt-").isdigit() and (
                          (p / "_attempt-placement-discarded").is_file() or
-                         ((p / "placement-discarded").is_file() and not (p / status.MAP_ARCHIVE_RECORD).exists())
+                         ((p / "placement-discarded").is_file() and not (p / make_decisions.MAP_ARCHIVE_RECORD).exists())
                      )), default=-1)
     sources = recent_files(path, discarded)
     if sources or discarded >= 0:
         return sources
-    sources = recent_files(path.with_name("map.json"), archive_subfolder=status.MAP_ARCHIVE_OUTPUTS)
+    sources = recent_files(path.with_name("map.json"), archive_subfolder=make_decisions.MAP_ARCHIVE_OUTPUTS)
     # Old rooms can lack placement.json. A result that interrupted drawing is never a legacy placement.
     if any(path.parent.glob("_attempt-*/output-changed-*/map.json")):
         return sources
@@ -311,13 +312,13 @@ def review_step(spec, st):
 
 def pending_decisions(st, decisions):
     handled = {i for step in st["steps"].values() for i in step["handled"]}
-    return sorted((dec for dec in decisions if dec["id"] not in handled), key=status.decision_number)
+    return sorted((dec for dec in decisions if dec["id"] not in handled), key=make_decisions.decision_number)
 
 
 def linked_redo(confirm, redo):
     return redo["step"] == "05-map" and redo["kind"] == "redo" and (
         redo.get("afterTerrainConfirm") == confirm["id"] or (
-            status.decision_number(redo) == status.decision_number(confirm) + 1
+            make_decisions.decision_number(redo) == make_decisions.decision_number(confirm) + 1
             and redo["at"] == confirm["at"] and (redo.get("reason") or "").startswith("칸 색상표에서 ")))
 
 
@@ -427,7 +428,7 @@ def confirm(d, expected, cells):
             current = revision(d, rec, data)
             if not isinstance(expected, str) or expected.split(".")[0] != current.split(".")[0] or not cells_valid(spec["map"], cells, {t["id"] for t in data["terrains"]}):
                 raise status.Stop("칸 색상표가 바뀌었습니다. 다시 열어 확인하세요.")
-            first = max(map(status.decision_number, decisions), default=0) + 1
+            first = max(map(make_decisions.decision_number, decisions), default=0) + 1
             id = f"d{first}"
             at = status.now_iso()
             new = [{"id": id, "step": "02-pixel", "kind": "confirm", "reason": None, "choice": None,

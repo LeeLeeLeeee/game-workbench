@@ -141,3 +141,36 @@ def valid_fix(prop, edits):
             and ("light" not in edits or (glow is not None and valid_anchor(prop, edits["light"])))
             and ("anchor" not in edits or valid_anchor(prop, edits["anchor"]))
             and ("collision" not in edits or valid_collision(prop, edits["collision"])))
+
+
+def retry_light(settings, carry, current, state, edits):
+    """Keep app-owned fields and the confirmed light before archiving the result."""
+    if carry:
+        source = carry.get("source", {})
+        carry = {key: carry[key] for key in ("anchor", "collision", "light", "glow", "savedLight") if key in carry
+                 and (source == "app" or isinstance(source, dict) and source.get(key) == "app")}
+        carry = {**carry, "source": {key: "app" for key in carry}} if carry else None
+    if edits is None:
+        return carry
+    carry = carry or {"source": {}}
+    if isinstance(current, dict):
+        light = current.get("light")
+        if valid_light(light) or "light" in settings or carry.get("glow") or "savedLight" in carry:
+            carry["savedLight"] = light if valid_light(light) else None
+            carry["source"]["savedLight"] = "app"
+    saved_light = carry.get("savedLight")
+    if "glow" in edits:
+        carry.pop("savedLight", None)
+        carry["source"].pop("savedLight", None)
+        if edits["glow"] and valid_light(saved_light) and "light" not in edits:
+            carry["light"] = [int(v) for v in saved_light["at"]]
+            carry["source"]["light"] = "app"
+        if state == "done" and set(edits) == {"glow"}:
+            kept = {key: current.get(key) for key in ("anchor", "collision")} if isinstance(current, dict) else {}
+            if len(kept) != 2 or not valid_fix(settings, {**kept, **edits}):
+                raise ValueError("확정한 프롭의 위치를 읽을 수 없습니다. 마무리 결과를 확인하세요.")
+            carry.update(kept)
+            carry["source"].update({key: "app" for key in kept})
+    elif "light" in edits and valid_light(saved_light):
+        carry["savedLight"] = {**saved_light, "at": edits["light"]}
+    return carry if carry["source"] else None
