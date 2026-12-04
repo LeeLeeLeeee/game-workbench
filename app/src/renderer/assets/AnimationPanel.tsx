@@ -449,7 +449,6 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const [checking, setChecking] = useState('')
   const [checkedNote, setCheckedNote] = useState<{ key: string; text: string }>()
   const [recheckError, setRecheckError] = useState('')
-  const [revertedKey, setRevertedKey] = useState<string>()
   const edited = job.state === 'edited'
   const hasReview = edited || job.state === 'review'
   const [manualReason, setManualReason] = useState('')
@@ -527,7 +526,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   useEffect(() => {
     setConfirmed(false)
     setRecheckError('')
-    if (edited) { setRevertedKey(undefined); setCheckedNote(undefined) }
+    if (edited) setCheckedNote(undefined)
   }, [job.spec.id, edited])
   const perform = async (action: () => Promise<void>): Promise<void> => {
     if (busy) return
@@ -568,7 +567,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const revert = (): void => void perform(async () => {
     const result = await window.wb.animationRevert(gameId, asset, job.spec.id)
     if (!result.ok) throw new Error(result.message)
-    setRevertedKey(checkKey)
+    // One line for the last finished action: a later cut restore or undo writes over this one.
+    setCheckedNote({ key: checkKey, text: '고치기 전 그림으로 되돌렸습니다. Aseprite에 열어 둔 창은 저장하지 말고 닫으세요.' })
   })
   const publish = (): void => void perform(async () => {
     const r = await window.wb.animationPublish(gameId, asset, job.spec.id)
@@ -779,7 +779,6 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
         {checking || recheckError ||
           (edited ? job.scopeFailure ? `수정 범위 밖의 ${job.scopeFailure.affectedFrames.join(', ')}번 컷을 되돌리고 다시 검사하세요.`
             : '지난 검사에서 확인한 그림과 시간을 보여 주고 있습니다.'
-            : revertedKey === checkKey ? '고치기 전 그림으로 되돌렸습니다. Aseprite에 열어 둔 창은 저장하지 말고 닫으세요.'
             : checkedNote?.key === checkKey ? checkedNote.text : '')}
       </p>}
       {hasReview && job.spec.targetFrames && <p className="caption">{revisionSummary(job, job.spec.targetFrames)}</p>}

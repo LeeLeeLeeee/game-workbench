@@ -1023,6 +1023,32 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
     left: await box(reviewStage.getByRole('img', { name: '요청 당시 기준 그림', exact: true })),
     right: await box(reviewStage.getByRole('img', { name: '만든 동작 미리보기', exact: true })) }
   const checkedFiles = ['result.json', 'sheet.png', 'draft.aseprite'].map((name) => readFileSync(join(revision, name)))
+  // 고치기 전으로 first: the line then shows the last finished action, so the cut's own line comes after it.
+  writeFileSync(join(revision, 'draft.aseprite'), Buffer.concat([checkedFiles[2], Buffer.from('saved')]))
+  await head.getByRole('button', { name: '고치기 전으로', exact: true }).click()
+  await expect(checkLine).toHaveText('고치기 전 그림으로 되돌렸습니다. Aseprite에 열어 둔 창은 저장하지 말고 닫으세요.')
+  expect(readFileSync(join(revision, 'draft.aseprite'))).toEqual(checkedFiles[2])
+  // Every painted frame until the result has been read: 고칠 곳 표시 and the place never leave or move.
+  const watchRead = () => page.evaluate(() => {
+    const w = window as unknown as { readLog: string[]; readStop: boolean }
+    w.readLog = []
+    w.readStop = false
+    const tick = (): void => {
+      const mark = [...document.querySelectorAll('button')].find((button) => button.textContent === '고칠 곳 표시')
+      const slot = document.querySelector('.animation-cut-slot')
+      w.readLog.push(`${mark ? mark.getBoundingClientRect().x : 'none'} ${slot ? slot.getBoundingClientRect().x : 'none'}`)
+      if (!w.readStop) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+  const readPositions = async () => {
+    await page.waitForTimeout(600)
+    return page.evaluate(() => {
+      const w = window as unknown as { readLog: string[]; readStop: boolean }
+      w.readStop = true
+      return [...new Set(w.readLog)]
+    })
+  }
   await third.click()
   const restoreButton = cutSlot.getByRole('button', { name: '3번 수정 전으로', exact: true })
   await expect(restoreButton).toBeVisible()
@@ -1044,8 +1070,10 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await expect(markButton).toBeDisabled()
   expect(await box(markButton)).toEqual(fixed.mark)
   expect(await rect(cutSlot)).toEqual(fixed.slot)
+  await watchRead()
   await holdRestore.evaluate((release) => release())
   await expect(checkLine).toHaveText('3번을 수정 전 그림으로 되돌렸습니다. Aseprite에 열어 둔 창은 저장하지 말고 닫으세요.')
+  expect(await readPositions()).toEqual([`${fixed.mark.x} ${fixed.slot.x}`])
   await expect(side.getByText('6번을 새로 그림 · 나머지 15컷은 그대로', { exact: true })).toBeVisible()
   await expect(third.locator('.animation-frame-revision')).toBeEmpty()
   await expect(sixth.getByText('바뀜', { exact: true })).toBeVisible()
@@ -1064,8 +1092,10 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   expect(await rect(cutSlot)).toEqual(fixed.slot)
   for (const [locator, at] of [[markButton, fixed.mark], [publishButton, fixed.publish], [strip, fixed.strip]] as const)
     expect(await box(locator)).toEqual(at)
+  await watchRead()
   await undoButton.click()
   await expect(checkLine).toHaveText('3번 되돌리기를 취소했습니다. Aseprite에 열어 둔 창은 저장하지 말고 닫으세요.')
+  expect(await readPositions()).toEqual([`${fixed.mark.x} ${fixed.slot.x}`])
   await expect(side.getByText('3, 6번을 새로 그림 · 나머지 14컷은 그대로', { exact: true })).toBeVisible()
   await expect(third.getByText('바뀜', { exact: true })).toBeVisible()
   expect(['result.json', 'sheet.png', 'draft.aseprite'].map((name) => readFileSync(join(revision, name)))).toEqual(checkedFiles)
