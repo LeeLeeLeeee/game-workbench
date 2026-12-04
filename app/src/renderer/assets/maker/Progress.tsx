@@ -433,14 +433,16 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     : step.id === '05-joints' ? { motion: '04-touch', note: '여기서 고치면 관절과 부위를 다시 만들어야 합니다.' }
     : step.id === '06-parts' ? { motion: '06-parts', note: '여기서 고친 것은 부위에 들어가지 않습니다. 「부위 고치기」를 쓰세요.' } : null
   const directionReview = step.id === '07-directions' && step.state === 'needs_review'
-  const directionUnexported = view.asepriteUnexported?.step === '07-directions'
+  const poseReview = step.id === '06-poses' && step.state === 'needs_review'
+  const outputReview = directionReview || poseReview
+  const editorUnexported = view.asepriteUnexported?.step === step.id
   const editorReflectionKey = JSON.stringify([assetKey, step.id, step.attempt])
   const reflection = editorReflection?.key === editorReflectionKey ? editorReflection : null
   const reflectEditor = async (): Promise<void> => {
     setBusy(true)
     setEditorReflection(null)
     try {
-      const result = directionReview
+      const result = outputReview
         ? await window.wb.makerReflectAseprite(gameId, view.char, step.id, step.attempt)
         : await window.wb.makerReflectTouchAseprite(gameId, view.char, step.attempt)
       if (!result.ok) {
@@ -1152,16 +1154,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           <Button disabled={!view.touchAsepriteUnexported || reflectionBusy}
             onClick={() => void reflectEditor()}>Aseprite에서 고친 것 반영</Button>}
       </>}
-      {directionReview && <>
-        <p role="status" className="caption">{reflection?.error ?? (directionUnexported
-          ? 'Aseprite에서 저장한 방향 그림이 반영되지 않았습니다.' : reflectionSummary)}</p>
-        <Button disabled={!directionUnexported || reflectionBusy || view.stale} onClick={() => void reflectEditor()}>
+      {outputReview && <>
+        <p role="status" className="caption">{reflection?.error ?? (editorUnexported
+          ? (poseReview ? poseAsepriteUnexportedMessage : 'Aseprite에서 저장한 방향 그림이 반영되지 않았습니다.')
+          : reflectionSummary)}</p>
+        <Button disabled={!editorUnexported || reflectionBusy || view.stale} onClick={() => void reflectEditor()}>
           Aseprite에서 고친 것 반영
         </Button>
       </>}
-      {step.id === '06-poses' && step.state === 'needs_review' && <p role="status" className="caption">
-        {view.asepriteUnexported?.step === '06-poses' ? poseAsepriteUnexportedMessage : '\u00a0'}
-      </p>}
       {canViewConversion && <Button pressed={earlierConversion} onClick={() => setSelectedConversion(earlierConversion ? null : conversionKey)}>변환 결과 보기</Button>}
       {!touchReview && pixelWarnings}
       {canMarkTouch && (!canRedo || redoStep.id !== '04-touch') && <Button onClick={() => openTouchMarkup(touchFile, false)}>고칠 곳 표시 · 손질 유지</Button>}
