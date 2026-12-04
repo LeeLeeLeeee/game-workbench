@@ -53,9 +53,13 @@ function safe(game: string, path: string): string {
   return path
 }
 
+export function animationAssetHash(asset: string): string {
+  return hash(asset).slice(0, 16)
+}
+
 function root(game: string, asset: string): string {
   registeredDirectory(game, asset)
-  return safe(game, join(makeDir(game), '.animations', hash(asset).slice(0, 16)))
+  return safe(game, join(makeDir(game), '.animations', animationAssetHash(asset)))
 }
 
 function directory(game: string, asset: string, id: string): string {

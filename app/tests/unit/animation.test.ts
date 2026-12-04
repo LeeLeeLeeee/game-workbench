@@ -719,6 +719,19 @@ it('takes the asset and motion name as the same animation: every other request f
   expect(sameMotionRequests(game, asset, walk.id)).toEqual([])
 })
 
+it.each([{}, { asset: 'other-hero' }])('keeps valid Todo requests after a bad owner record: %j', (badRequest) => {
+  const valid = make()
+  const invalidId = '00000000-0000-0000-0000-000000000000'
+  const invalid = join(game, valid.dir, '..', invalidId)
+  mkdirSync(invalid)
+  writeFileSync(join(invalid, 'request.json'), JSON.stringify(badRequest))
+
+  expect(animationTodoItems('g', game, () => null, () => null)).toEqual(expect.arrayContaining([
+    expect.objectContaining({ target: { kind: 'animation', gameId: 'g', asset, id: invalidId }, group: 'stopped' }),
+    expect.objectContaining({ target: { kind: 'animation', gameId: 'g', asset, id: valid.spec.id }, group: 'idle', enqueueable: true })
+  ]))
+})
+
 it('names a 할 일 line using the shown asset name and the animation preset title', () => {
   const created = createAnimation(game, asset, { ...base, motion: 'run' })
   if (!created.ok) throw new Error(created.message)
