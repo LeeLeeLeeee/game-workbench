@@ -86,7 +86,7 @@ test('shows direction model judgments and leaves confirmation enabled', async ()
   for (const record of Object.values(status.steps)) record.state = 'done'
   const detail = '같은 캐릭터 · 방향 맞음 · 무기 든 쪽 반대 · 자세 다름'
   status.steps[step] = { ...status.steps['04-touch'], state: 'needs_review', outputs: [{ file, label: '방향 비교' }], checks: [
-    { id: 's.outlineGaps', ok: true, detail: '아래 · 외곽선 빠진 곳 0칸' },
+    { id: 's.outlineGaps', ok: true, severity: 'warning', detail: '아래 · 앞모습 · 남은 흠 1칸', count: 1 },
     { id: 'directionLook', candidate: `${step}/s.png`, ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' },
     { id: 'directionLook', candidate: `${step}/n.png`, ok: true, severity: 'warning', detail },
   ] }
@@ -116,8 +116,24 @@ test('shows direction model judgments and leaves confirmation enabled', async ()
   const verdicts = page.getByRole('list', { name: '방향별 검사' })
   await expect(verdicts.getByRole('listitem').filter({ hasText: '아래 · 앞모습' })).toContainText('다른 모델 검사 안 함')
   await expect(verdicts.getByRole('listitem').filter({ hasText: '위 · 뒷모습' })).toContainText(detail)
-  await expect(page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })).toBeEnabled()
+  const confirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
+  const stageImage = page.getByRole('img', { name: '기준 그림, 아래 · 앞모습, 위 · 뒷모습', exact: true })
+  const head = page.locator('.screen-head')
+  await expect(confirm).toBeEnabled()
+  await expect(page.getByText('자동 검사 2개 중 안 맞음 0 · 주의 2 · 아래 · 앞모습에서 외곽선 빠진 곳 1칸', { exact: true })).toBeVisible()
+  await expect(head.getByText(/남은 흠 1칸/)).toHaveCount(1)
+  await expect(head.locator('.screen-head-actions').getByText(/남은 흠/)).toHaveCount(0)
+  const confirmBox = await confirm.boundingBox()
+  const stageBox = await stageImage.boundingBox()
+  const headHeight = (await head.boundingBox())?.height
+
+  reviewed.checks[0] = { id: 's.outlineGaps', ok: true, detail: '아래 · 앞모습 · 외곽선 빠진 곳 0칸' }
+  saveStatus()
   await expect(page.getByText(`자동 검사 2개 중 안 맞음 0 · 주의 1 · ${detail}`, { exact: true })).toBeVisible()
+  await expect(head.getByText(/남은 흠/)).toHaveCount(0)
+  expect(await confirm.boundingBox()).toEqual(confirmBox)
+  expect(await stageImage.boundingBox()).toEqual(stageBox)
+  expect((await head.boundingBox())?.height).toBe(headHeight)
   await page.getByText('방향 그림 자세히', { exact: true }).click()
   const checks = page.getByRole('region', { name: '방향 그림 자세히', exact: true })
   await expect(checks.getByText('다른 모델이 본 방향 그림 · n')).toBeVisible()

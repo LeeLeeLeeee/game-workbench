@@ -7,7 +7,7 @@ import { AUTO_RUN_LIMIT, autoRunNotice, makerAgentLiveness, runProgressed, runSi
 import { CHARACTER_BASIS_NEXT_STEP, poseAsepriteUnexportedMessage, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
-import { currentStage, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, remainingFlawCount, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
+import { currentStage, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
 import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage } from '../../../shared/maker/map'
 import { PROP_LIGHT_FIX_LABEL, stepById, type StepId } from '../../../shared/maker/steps'
@@ -342,7 +342,6 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     ? view as MakerViewOf<'map'> : null
   const gateStep = terrainView ? (step.canConfirm ? step : null) : active.step?.canConfirm ? active.step : null
   const runInHead = showRun && needsRun && !finishing && !waiting && run?.state !== 'running' && (!terrainView || !gateStep)
-  const remainingFlaws = remainingFlawCount(gateStep)
   const requiredReason = confirmationReason(gateStep, job.kind)
   const design = job.steps.find((s) => s.id === '01-design')
   // A failed 02 lets the candidates be picked again (job.ts failedAfter): on 디자인, and on the failed 픽셀 그림 beside its
@@ -916,11 +915,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             {lastGate && gateStep.id === '06-parts' && partsNotice && <p id={`${reasonId}-parts`} className="caption">{partsNotice}</p>}
             <Button variant="primary" keycapAfter={lastGate ? undefined : 'Enter'} disabled={!canConfirmNow}
               aria-describedby={[materialBlockers.length > 0 && `${reasonId}-materials`, hasUnsentEdits && `${reasonId}-unsent`,
-                requiredReason && `${reasonId}-confirm`, remainingFlaws > 0 && `${reasonId}-flaws`, lastGate && gateStep.id === '06-parts' && partsNotice && `${reasonId}-parts`, lastGate && publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
+                requiredReason && `${reasonId}-confirm`, lastGate && gateStep.id === '06-parts' && partsNotice && `${reasonId}-parts`, lastGate && publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
               onClick={confirm}>{confirmLabel}</Button>
-            {remainingFlaws > 0 && <p id={`${reasonId}-flaws`} className="caption">
-              남은 흠 {remainingFlaws}칸 · 그림이 괜찮으면 그대로 확정하세요. 고치려면 고칠 점을 적어 다시 요청합니다.
-            </p>}
             {materialHint}{lastGate && publishHint}
           </div>
         )}
