@@ -310,7 +310,12 @@ def aseprite(file, canvas, colors, layers):
     import aseprite_io
     try:
         aseprite_io.build_layers(file, canvas, colors, layers)
-        return aseprite_io.export(file), None
+        sha256 = status.sha256(file)
+        flat = aseprite_io.export(file)
+        if status.sha256(file) != sha256:
+            return None, "내보내는 중 Aseprite 파일이 바뀌었습니다."
+        status.write_json_atomic(file.with_name("aseprite-sha256.json"), {"sha256": sha256})
+        return flat, None
     except (OSError, subprocess.SubprocessError) as e:
         return None, str(e)
 
