@@ -247,8 +247,7 @@ def reflection_basis(d, attempt):
     steps = progress["steps"]
     record = steps.get(STEP, {})
     if (record.get("state") != "needs_review" or record.get("attempt") != attempt
-            or any(r["state"] != "done" for key, r in steps.items() if key != STEP)
-            or any(dec["id"] not in steps[dec["step"]]["handled"] for dec in decisions)):
+            or not status.can_revisit_review(steps, STEP, decisions)):
         raise ValueError("현재 무기 자세 확인에서만 Aseprite 저장을 반영할 수 있습니다.")
     if status.aseprite_edited(d) or status.changed_inputs(d, record):
         raise ValueError("기준 아이콘이나 무기 자세의 검사 입력이 바뀌었습니다.")

@@ -244,8 +244,9 @@ def test_reflect_poses_refuses_legacy_record_or_invalid_export_without_changing_
     with pytest.raises(ValueError, match="다시 요청"):
         poses.reflect(d, attempt)
     write(folder / "export.json", snapshot)
-    with pytest.raises(ValueError, match="현재 무기 자세 확인"):
+    with pytest.raises(ValueError) as refusal:
         poses.reflect(d, attempt + 1)
+    assert str(refusal.value) == "현재 무기 자세 확인에서만 Aseprite 저장을 반영할 수 있습니다."
     metadata["frames"].reverse()
     with pytest.raises(ValueError, match="공통 캔버스 좌표"):
         poses.reflect(d, attempt)

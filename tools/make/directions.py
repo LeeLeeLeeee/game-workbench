@@ -330,8 +330,7 @@ def reflection_basis(d, attempt):
     steps = progress["steps"]
     record = steps.get(STEP, {})
     if (record.get("state") != "needs_review" or record.get("attempt") != attempt
-            or any(r["state"] != "done" for key, r in steps.items() if key != STEP)
-            or any(dec["id"] not in steps[dec["step"]]["handled"] for dec in decisions)):
+            or not status.can_revisit_review(steps, STEP, decisions)):
         raise ValueError("현재 방향 그림 확인에서만 Aseprite 저장을 반영할 수 있습니다.")
     files = {direction: f"{STEP}/{direction}.aseprite" for direction in status.direction_ids(spec)}
     inputs = record.get("inputs", {})
@@ -390,9 +389,7 @@ def run(d, direction=None, source=None, *, prepare=False, review_by=None,
     steps = progress["steps"]
     # --check and --look can revisit the current review before the app confirms it.
     record = steps.get(STEP, {})
-    revisiting = (record.get("state") == "needs_review" and
-                  all(r["state"] == "done" for key, r in steps.items() if key != STEP) and
-                  not any(dec["id"] not in steps[dec["step"]]["handled"] for dec in decisions) and
+    revisiting = (status.can_revisit_review(steps, STEP, decisions) and
                   not status.changed_inputs(d, record) and not status.aseprite_edited(d))
     if queue["next"] != STEP and not revisiting:
         raise status.Stop(queue["stop"] or "방향 그림 차례가 아닙니다.")

@@ -978,6 +978,13 @@ def tileset_work_matches(d, record):
         return False
 
 
+def can_revisit_review(steps, step, decisions):
+    """The step is still in review and no step or unhandled decision supersedes it."""
+    return (steps.get(step, {}).get("state") == "needs_review" and
+            all(record["state"] == "done" for key, record in steps.items() if key != step) and
+            not any(dec["id"] not in steps[dec["step"]]["handled"] for dec in decisions))
+
+
 def changed_inputs(d, rec):
     """Recorded input files that are gone or differ now."""
     return [f for f, h in rec.get("inputs", {}).items() if not (Path(d) / f).exists() or sha256(Path(d) / f) != h]
