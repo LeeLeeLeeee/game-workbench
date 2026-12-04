@@ -215,6 +215,7 @@ export const IPC = {
   getSkillPathLink: 'wb:get-skill-path-link',
   saveSkillPathLink: 'wb:save-skill-path-link',
   exportPathEffect: 'wb:export-path-effect',
+  animationLiveFrames: 'wb:animation-live-frames',
   makerOpenDesignMarkup: 'wb:maker-open-design-markup',
   makerSaveDesignMarkup: 'wb:maker-save-design-markup',
   makerRedoDesignMarkup: 'wb:maker-redo-design-markup',

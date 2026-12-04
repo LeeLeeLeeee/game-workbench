@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { PNG } from 'pngjs'
 import { agentLiveness, type AgentRunView } from '../../shared/agents'
 import { DIRECTION_LABELS, fixedDirectionReference, isDirectionId, motionDurations } from '../../shared/animation'
-import type { AnimationAttachmentFiles, AnimationAttachments, AnimationCreateRequest, AnimationMarkupRef, AnimationPathAttachment,
+import type { AnimationAttachmentFiles, AnimationAttachments, AnimationCreateRequest, AnimationLiveFrames, AnimationMarkupRef, AnimationPathAttachment,
   AnimationResult, AnimationRetryOptions, AnimationReviewFacts, AnimationReviewReference, AnimationSpec, AnimationView } from '../../shared/animation'
 import { isMarkupHash, type DesignMarkupComparison, type DesignMarkupView, type MarkupBase, type MarkupSource } from '../../shared/markup'
 import { latestMarkupRevision, markupDraftPath, markupPicture, outsideMarkupMask, readMarkup, saveMarkupDraft } from './markup'
@@ -814,6 +814,13 @@ function sharedShapes(dir: string, spec: AnimationSpec): number[][] | undefined 
   } catch { return undefined }
 }
 
+function animationLiveStamp(dir: string): string | undefined {
+  try {
+    const stat = lstatSync(join(dir, 'draft.aseprite'), { throwIfNoEntry: false })
+    return stat?.isFile() ? `${stat.ino},${stat.size},${stat.mtimeMs}` : undefined
+  } catch { return undefined }
+}
+
 function animationView(game: string, asset: string, repo: string, id: string, run: AgentRunView | null, source: (motion: string) => Source | null,
   reviewWeapon: () => WeaponItem | null): AnimationView {
   const dir = directory(game, asset, id)
@@ -833,6 +840,8 @@ function animationView(game: string, asset: string, repo: string, id: string, ru
     sheetWidth: s.frameWidth, sheetHeight: s.frameHeight, frameWidth: s.frameWidth, frameHeight: s.frameHeight, frameCount: 1 }
   // 할 일 (todo.ts animations): a run that ended, or 20 minutes without an update, means nobody is working on it.
   const running = run?.state === 'running' || (!job.stale && job.state === 'working' && run === null && !job.message.startsWith('20분'))
+  const liveStamp = running && !job.stale && !job.sheet && (job.state === 'requested' || job.state === 'working')
+    ? animationLiveStamp(dir) : undefined
   const { facts, hand, ...rest } = job
   const item = hand?.frames.some(Boolean) ? reviewWeapon() : null
   const attachmentView: Partial<AnimationView> = {}
@@ -851,7 +860,7 @@ function animationView(game: string, asset: string, repo: string, id: string, ru
         attachmentView.poseOverlay = result.poseOverlay as unknown as AnimationView['poseOverlay']
     }
   } catch { /* A damaged attachment must not hide the request or the status message. */ }
-  return { spec: s, dir: relative(game, dir), ...rest, facts: { ...facts, styleLine: s.style ? null : planStyle(dir) }, attempt, running, label, reference,
+  return { spec: s, dir: relative(game, dir), ...rest, facts: { ...facts, styleLine: s.style ? null : planStyle(dir) }, attempt, running, label, reference, liveStamp,
     heldWeapon: item && hand ? { item, hand } : undefined,
     ...attachmentView, poseConflict: poseConflict(animationStatus(join(dir, 'status.json')), s),
     sharedShapes: job.state === 'review' || job.state === 'edited' ? sharedShapes(dir, s) : undefined,
@@ -1201,10 +1210,9 @@ export async function getAnimationScopeBaseline(game: string, asset: string, id:
   } finally { await rm(tmp, { recursive: true, force: true }) }
 }
 
-type LiveFrames = { sheet: AnimationView['sheet']; inherited: boolean }
-const noLiveFrames: LiveFrames = { sheet: null, inherited: false }
-const liveExports = new Map<string, Promise<LiveFrames>>()
-const liveSheets = new Map<string, { sha: string; sheet: LiveFrames['sheet'] }>()
+const noLiveFrames: AnimationLiveFrames = { sheet: null, inherited: false }
+const liveExports = new Map<string, Promise<AnimationLiveFrames>>()
+const liveSheets = new Map<string, { sha: string; sheet: AnimationLiveFrames['sheet'] }>()
 
 async function readLiveDraft(dir: string): Promise<Buffer | null> {
   try {
@@ -1214,7 +1222,7 @@ async function readLiveDraft(dir: string): Promise<Buffer | null> {
   } catch { return null }
 }
 
-async function exportLiveDraft(dir: string, spec: AnimationSpec): Promise<LiveFrames> {
+async function exportLiveDraft(dir: string, spec: AnimationSpec): Promise<AnimationLiveFrames> {
   const bytes = await readLiveDraft(dir)
   if (!bytes) return noLiveFrames
   const sha = hash(bytes)
@@ -1240,7 +1248,7 @@ async function exportLiveDraft(dir: string, spec: AnimationSpec): Promise<LiveFr
   } finally { await rm(tmp, { recursive: true, force: true }) }
 }
 
-export async function getAnimationLiveFrames(game: string, asset: string, id: string): Promise<LiveFrames> {
+export async function getAnimationLiveFrames(game: string, asset: string, id: string): Promise<AnimationLiveFrames> {
   const dir = directory(game, asset, id)
   const spec = ownedSpec(dir, asset, id)
   const previous = liveExports.get(dir)

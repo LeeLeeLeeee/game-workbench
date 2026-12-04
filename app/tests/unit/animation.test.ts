@@ -824,6 +824,22 @@ describe('live animation frames', () => {
 
   beforeEach(() => exportSheet.mockReset())
 
+  it('lists only the draft stat while the request is running without a review sheet', () => {
+    const j = make()
+    const dir = join(game, j.dir)
+    const draft = join(dir, 'draft.aseprite')
+    writeFileSync(draft, 'working')
+    expect(jobs()[0].liveStamp).toBeUndefined()
+    writeFileSync(join(dir, 'status.json'), JSON.stringify({ version: 1, state: 'working', updatedAt: new Date().toISOString() }))
+    const first = jobs()[0]
+    expect(first).toMatchObject({ running: true, state: 'working', liveStamp: expect.stringMatching(/^\d+,\d+,[\d.]+$/), sheet: null })
+    writeFileSync(draft, 'new draft')
+    expect(jobs()[0].liveStamp).not.toBe(first.liveStamp)
+    result(j)
+    expect(jobs()[0]).toMatchObject({ state: 'review', liveStamp: undefined })
+    expect(exportSheet).not.toHaveBeenCalled()
+  })
+
   it('ignores frame PNGs and linked drafts', async () => {
     const j = make()
     const dir = join(game, j.dir)
@@ -842,18 +858,19 @@ describe('live animation frames', () => {
     writeFileSync(draft, 'previous')
     writeFileSync(join(dir, 'previous.json'), JSON.stringify({ asepriteSha256: sha(Buffer.from('previous')) }))
     const exported = { bytes: Buffer.from('png'), width: 8, height: 4 }
-    const gate = Promise.withResolvers<void>()
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
     exportSheet.mockImplementationOnce(async (source) => {
       expect(source).not.toBe(draft)
       expect(readFileSync(source, 'utf8')).toBe('previous')
-      await gate.promise
+      await gate
       return exported
     }).mockResolvedValue(exported)
     const first = preview(j)
     await vi.waitFor(() => expect(exportSheet).toHaveBeenCalledOnce())
     const second = preview(j)
     expect(exportSheet).toHaveBeenCalledOnce()
-    gate.resolve()
+    release()
     for (const response of await Promise.all([first, second])) {
       expect(response).toMatchObject({ inherited: true, sheet: { frameCount: 2, sheetWidth: 8, sheetHeight: 4 } })
     }

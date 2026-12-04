@@ -271,6 +271,7 @@ export interface AnimationView {
   sharedShapes?: number[][]
   /** An agent is making it now, by 할 일's rule: the app's run is going, or the agent's own working status is fresh. */
   running: boolean
+  liveStamp?: string
   label: string
   message: string
   stale: boolean
@@ -287,6 +288,11 @@ export interface AnimationView {
   attempt: number
   canPublish: boolean
   commands: AgentCommands & { prompt: string }
+}
+
+export interface AnimationLiveFrames {
+  sheet: SpriteSheet | null
+  inherited: boolean
 }
 
 export interface AnimationReviewReference {

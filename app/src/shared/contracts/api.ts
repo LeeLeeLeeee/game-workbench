@@ -3,7 +3,7 @@ import type { MarkupBase, DesignMarkupComparison, DesignMarkupView, MarkupMark, 
 import type { PosePoint, PoseRenderRequest, PoseRenderResult, PoseSession, WeaponTips } from '../animationPose'
 import type { PathDraft, PathListing, PathPlacement, PathRef, PathResult, PathSnapshot, SkillPathLinkEdit, SkillPathLinkEntry } from '../paths'
 import type { AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget } from '../agents'
-import type { AnimationCreateRequest, AnimationMarkupRef, AnimationResult, AnimationRetryOptions, AnimationReviewReference, AnimationView } from '../animation'
+import type { AnimationCreateRequest, AnimationLiveFrames, AnimationMarkupRef, AnimationResult, AnimationRetryOptions, AnimationReviewReference, AnimationView } from '../animation'
 import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
 import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
 import type { CleanupPick, CleanupResult, CleanupView } from '../cleanup'
@@ -426,4 +426,5 @@ export interface AssetsApi {
   getSkillPathLink(gameId: string, skillId: string): Promise<PathResult<SkillPathLinkEntry | null>>
   saveSkillPathLink(gameId: string, skillId: string, edit: SkillPathLinkEdit): Promise<PathResult<SkillPathLinkEntry>>
   exportPathEffect(gameId: string, ref: PathRef, sha256: string, placement: PathPlacement): Promise<PlaySaveResult>
+  animationLiveFrames(gameId: string, asset: string, id: string): Promise<AnimationLiveFrames>
 }
