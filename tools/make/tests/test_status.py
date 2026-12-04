@@ -573,3 +573,46 @@ def test_redo_checks_later_archive_targets_before_moving_any_file(char_dir):
     for file in (pixel, touch, archived):
         assert file.read_bytes() == str(file).encode()
     assert status.read_status(char_dir) == st
+
+
+class TestFailedPartsReview:
+    def test_finish_records_pictures_and_checks_until_redo(self, new_char):
+        step = "06-parts"
+        status.prepare(new_char, now=NOW)
+        current = status.read_status(new_char)
+        for earlier in list(current["steps"])[:5]:
+            current["steps"][earlier]["state"] = "done"
+        status.write_json_atomic(new_char / "status.json", current)
+        status.start(new_char, step, now=NOW)
+        outputs = [{"file": f"{step}/{file}", "label": label} for file, label in [
+            ("recompose.png", "다시 합친 그림"),
+            ("review/parts-sheet.png", "부위 하나씩"),
+            ("review/order.png", "겹침 순서"),
+        ]]
+        for output in outputs:
+            path = new_char / output["file"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"picture")
+        checks = [{"id": "crumbs", "ok": False, "detail": "부스러기 1칸"}]
+        checks_path = new_char / step / "checks.json"
+        status.write_json_atomic(checks_path, checks)
+
+        args = ["finish", str(new_char), step, "failed", "--cause", "tool",
+                "--message", "검사를 통과하지 못했습니다.", "--checks", str(checks_path)]
+        for output in outputs:
+            args.extend(["--output", output["file"], output["label"]])
+        assert status.main(args) == 0
+        failed = status.read_status(new_char)["steps"][step]
+        assert (failed["state"], failed["cause"], failed["outputs"], failed["checks"]) == ("failed", "tool", outputs, checks)
+
+        status.write_json_atomic(new_char / "decisions.json", {"version": 1, "decisions": [
+            {"id": "d1", "kind": "redo", "step": step, "choice": None,
+             "reason": "몸통 확인", "at": NOW},
+        ]})
+        assert status.prepare(new_char, now=NOW)["next"] == step
+        pending = status.read_status(new_char)["steps"][step]
+        assert (pending["state"], pending["attempt"], pending["outputs"], pending["checks"]) == ("pending", 2, [], [])
+        archive = new_char / step / "_attempt-1"
+        assert read(archive / "checks.json") == checks
+        for output in outputs:
+            assert (archive / output["file"].removeprefix(f"{step}/")).read_bytes() == b"picture"

@@ -40,6 +40,19 @@
 8. 끝: 마지막 `--look` 뒤 [`06-parts/human-check.json`](../RUNBOOK.md#3-단계-공통)을 씁니다. 부위끼리 어떻게 이어져 움직여야 하는지를 `review/flex-4x.png`나 `review/whole-4x.png` 좌표로 적습니다. 좌표를 적은 그림도 에셋 폴더 기준 경로(`06-parts/review/…`)로 `subject`에 넣습니다. 예를 들면 방패가 아래팔을 따라가는지, 망토가 목에서 갈라지는지입니다. `look-accepted.json`에 넘어간 지적이 있으면 그 자리를 먼저 올립니다.
    `finish D 06-parts needs_review --output 06-parts/recompose.png "다시 합친 그림" --output 06-parts/review/joints-4x.png "그림에 맞춘 관절" --output 06-parts/review/parts-sheet.png "부위 하나씩" --output 06-parts/review/order.png "겹침 순서" --output 06-parts/review/misassigned-4x.png "잘못 배정 의심" --output 06-parts/review/stand-4x.png "기본 자세 변환 점검" --output 06-parts/review/whole-4x.png "부위 하나씩(온전한 모양)" --output 06-parts/review/flex-4x.png "크게 꺾어 보기" --output 06-parts/<char>.aseprite "Aseprite 파일" --checks D/06-parts/checks.json --check review ok "<옮긴 칸, 남은 검사와 이유>"`. 앱에서 부위를 확정하거나 다시 요청하도록 안내하고 멈춥니다. 마지막 확인 지점이므로 확정하면 앱이 게임에 넣습니다.
 
+### 검사를 통과하지 못했을 때
+
+지금 시도의 마지막 검사가 아래 그림과 `checks.json`을 저장했다면 실패 이유와 함께 기록합니다. 앱에서 부위 그림과 검사 결과를 보고 다시 요청할 수 있습니다.
+
+```sh
+python3 tools/make/status.py finish D 06-parts failed --cause tool --message "<실패 이유>" \
+  --output 06-parts/recompose.png "다시 합친 그림" \
+  --output 06-parts/review/parts-sheet.png "부위 하나씩" \
+  --output 06-parts/review/order.png "겹침 순서" --checks D/06-parts/checks.json
+```
+
+마지막 검사가 파일을 쓰기 전에 끝났다면 실패 이유만 기록합니다. 이전 시도의 그림과 검사를 가져오지 않습니다.
+
 ## 부위 품질 검사
 
 `part_checks.py`의 `QUALITY_LIMITS`에서 교정 상수를 관리합니다. 관절마다의 결과는 `pass`·`warning`(주의)·`fail`(큰 틈) 세 가지로 남지만, `checks.json`의 `joints` 항목 자체는 알림(`ok: true`, 하나라도 주의·실패면 `severity: "warning"`)이며 확정을 막지 않고 이유도 묻지 않습니다. 앱은 자세히의 "회전 점검 (참고)"에서 관절별 그림을 보여 줍니다.
