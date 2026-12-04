@@ -20,6 +20,9 @@ from pathlib import Path
 from PIL import Image
 
 import status
+from request_check import UnsupportedMapVersion, registered_root, require_supported_map
+from step_state import json_bytes
+from _common.files import write_png_atomic
 from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, read_height
 from map_geometry import actor_sprites, asset_name, pass_rows, representative, render_ground, render_preview, valid_brightness, valid_layout
 from map_terrain import backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, table, update_painted
@@ -187,7 +190,7 @@ def registered_props(d, s, paths, maker_props, frames=()):
     extra = ({p["name"] for p in paths} - maker_props.keys()) | set(frames)
     if not extra:
         return maker_props
-    registered = status.registered_root(d)
+    registered = registered_root(d)
     result = maker_props.copy()
     for name in sorted(extra):
         meta_file = registered_file(registered, name, "prop.json")
@@ -210,7 +213,7 @@ def registered_actors(d, actors):
     names = {entry["asset"] for entry in actors}
     if not names:
         return {}
-    root = status.registered_root(d)
+    root = registered_root(d)
     result = {}
     for name in sorted(names):
         try:
@@ -366,7 +369,7 @@ def room_structure(d, s, layout, strokes, doors, height):
     names = {wall.split(":")[0] for row in walls for wall in row if wall is not None}
     sets = {}
     if names or height:
-        root = status.registered_root(d)
+        root = registered_root(d)
         sets = {name: read_wall(root, s, name) for name in sorted(names)}
         if height and height["heightFaces"] not in sets:
             name = height["heightFaces"]
@@ -423,14 +426,14 @@ def check_work_paths(d):
         link = next((path for path in step.glob("_attempt-*") if path.is_symlink()), None)
     if link is not None:
         raise UnsafeMapWork(f"방 작업 경로에 심볼릭 링크가 있습니다. 링크를 제거하고 다시 실행하세요. {link}")
-    status.require_supported_map(d)
+    require_supported_map(d)
 
 
 def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
     d = Path(os.path.abspath(d))
     try:
         check_work_paths(d)
-    except (UnsafeMapWork, status.UnsupportedMapVersion) as e:
+    except (UnsafeMapWork, UnsupportedMapVersion) as e:
         print(e)
         return 1
     _, spec, _, _, _ = status.load(d)
@@ -451,7 +454,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
         return 1
     try:
         check_work_paths(d)
-    except (UnsafeMapWork, status.UnsupportedMapVersion) as e:
+    except (UnsafeMapWork, UnsupportedMapVersion) as e:
         print(e)
         return 1
     prep = status.prepare(d)
@@ -466,6 +469,10 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
     try:
         check_work_paths(d)
         status.start(d, STEP)
+    except (UnsafeMapWork, status.Stop) as e:
+        print(e)
+        return 1
+    try:
         result_path = d / "map.json"
         result_record = d / ".map-output.json"
 
@@ -476,12 +483,16 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 return None
 
         initial_result = result_bytes()
+        initial_sha = hashlib.sha256(initial_result).hexdigest() if initial_result is not None else None
+        previous_output = None
         if result_record.exists():
-            last_output = status.read_json(result_record)["sha256"]
+            saved_output = status.read_json(result_record)
+            last_output = saved_output["sha256"]
+            previous_output = saved_output.get("previousSha256")
         elif any(working.parent.glob("_attempt-*/output-changed-*/map.json")):
             last_output = None
         else:
-            last_output = hashlib.sha256(initial_result).hexdigest() if initial_result is not None else None
+            last_output = initial_sha
 
         def stop_for_result(current_result, message):
             check_work_paths(d)
@@ -495,7 +506,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                     message += " 원본을 보관 위치에 복사할 수 없었습니다."
             raise status.Stop(message)
 
-        if initial_result is not None and hashlib.sha256(initial_result).hexdigest() != last_output:
+        if initial_result is not None and initial_sha not in (last_output, previous_output):
             stop_for_result(initial_result, "마지막으로 저장한 결과와 map.json이 달라 덮지 않았습니다. 현재 파일을 옮기거나 마지막 결과를 복원한 뒤 다시 요청하세요.")
         if resource_error:
             raise ValueError(resource_error)
@@ -514,11 +525,15 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
 
         def save_work(path, data):
             check_work_paths(d)
-            work_output, output = data
+            work_output, output, ground, preview = data
             check_result()
-            result = status.write_json_atomic(result_path, output)
-            status.write_json_atomic(result_record, {"version": 1, "sha256": hashlib.sha256(result).hexdigest()})
+            next_sha = hashlib.sha256(json_bytes(output)).hexdigest()
+            status.write_json_atomic(result_record, {"version": 1, "sha256": next_sha, "previousSha256": initial_sha})
+            status.write_json_atomic(result_path, output)
+            write_png_atomic(d / "map-ground.png", ground)
+            write_png_atomic(d / "map-preview.png", preview)
             status.write_json_atomic(path, work_output)
+            status.write_json_atomic(result_record, {"version": 1, "sha256": next_sha})
 
         original_layout = None
 
@@ -648,15 +663,12 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 work_output["propPassageMigrated"] = True
             if legacy or layout.get("passCheck") == "needed":
                 work_output["passCheck"] = "needed"
-            return (work_output, output), (ground, preview, missing, junctions, summary, layout, len(conflicts | overwritten), picture_outputs)
+            return (work_output, output, ground, preview), (missing, junctions, summary, layout, len(conflicts | overwritten), picture_outputs)
 
         check_work_paths(d)
         working.parent.mkdir(exist_ok=True)
-        ground, preview, missing, junctions, summary, layout, overwritten, picture_outputs = update_painted(
+        missing, junctions, summary, layout, overwritten, picture_outputs = update_painted(
             d, working, read, build, save_work)
-        check_work_paths(d)
-        ground.save(d / "map-ground.png")
-        preview.save(d / "map-preview.png")
         checks = [{"id": id, "ok": True, "detail": detail} for id, detail in (
             ("fits", f"{s['size'][0]}×{s['size'][1]}칸 · 한 칸 {s['tileSize']}px"),
             ("terrain", f"재질 {len(terrains)}종 · 모든 지형 칸 확인"), ("props", f"프롭 {len(layout['props'])}개 · 위치 확인"),
@@ -666,14 +678,14 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                       checks=checks, message=" · ".join(filter(None, (summary, migration_note(layout), prior_note, overwrite_note(overwritten)))) + ". 컨셉과 배치 초안을 확인하세요. Godot에서 실제 배치는 직접 합니다.", extra_inputs=inputs)
         print(" · ".join(filter(None, (summary, prior_note, overwrite_note(overwritten)))))
         return 0
-    except (UnsafeMapWork, status.UnsupportedMapVersion) as e:
+    except (UnsafeMapWork, UnsupportedMapVersion) as e:
         print(e)
         return 1
     except (ValueError, OSError, KeyError, TypeError, status.Stop) as e:
         message = str(e) if isinstance(e, (ValueError, status.Stop)) and not isinstance(e, json.JSONDecodeError) else "배치에 필요한 자료를 읽을 수 없습니다. 고른 에셋을 다시 완성한 뒤 다시 요청하세요."
         try:
             check_work_paths(d)
-        except (UnsafeMapWork, status.UnsupportedMapVersion) as unsafe:
+        except (UnsafeMapWork, UnsupportedMapVersion) as unsafe:
             print(unsafe)
             return 1
         status.finish(d, STEP, "failed", checks=[{"id": "layout", "ok": False, "detail": message}], message=message)

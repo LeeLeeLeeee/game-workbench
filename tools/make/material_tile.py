@@ -7,12 +7,14 @@ Edit 05-material/tiles.png to refine the result, then run again. The confirmed 0
 import argparse
 import json
 import sys
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
 import status
+from _common.files import png_bytes, replace_bytes
 from kinds import finalize
 from material_geometry import edges, fits_check, seam_scores, variant_difference, variant_minimum
 from pixel import load_rgba
@@ -68,6 +70,13 @@ def picture_checks(img, settings, colors):
             {"id": "alpha", "ok": empty == 0, "detail": f"빈 칸이나 반투명한 칸 {empty}개"}]
 
 
+def working_bytes(path):
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
 def run(d):
     d = Path(d)
     spec = finalize.begin(d, "material", STEP, "재질 요청에서만 마무리할 수 있습니다.")
@@ -82,29 +91,51 @@ def run(d):
         detail = " · ".join(check["detail"] for check in confirmed if not check["ok"])
         finalize.record_checks(d, STEP, "failed", [input_check, *confirmed], message=f"확정한 그림: {detail}. 픽셀 그림을 다시 요청하세요.")
         return 1
-    base = load_rgba(working) if working.exists() else confirmed_img
+    original = working_bytes(working)
+    base = load_rgba(BytesIO(original)) if original is not None else confirmed_img
     picture = picture_checks(base, settings, colors)
     if not all(c["ok"] for c in picture):
         detail = " · ".join(check["detail"] for check in picture if not check["ok"])
         finalize.record_checks(d, STEP, "failed", [input_check, *picture], message=f"작업 중인 재질: {detail}. 마무리를 다시 요청하세요.")
         return 1
     row = make_variants(base, count, colors) if base.shape[1] == size else base
-    Image.fromarray(row).save(working)
-    Image.fromarray(row).save(d / "tiles.png")
     tiles = [row[:, i * size:(i + 1) * size] for i in range(count)]
     seams = [seam_scores(tile, settings["repeat"]) for tile in tiles]
     meta = {"version": 1, **{k: settings[k] for k in ("tileSize", "repeat", "variants")}, "seams": seams}
-    status.write_json_atomic(d / "material.json", meta)
-    tiled = np.tile(tiles[0], (3, 3, 1))
-    Image.fromarray(tiled).resize((size * 12, size * 12), Image.Resampling.NEAREST).save(out / "review" / "tiled-3x3-4x.png")
-    for i, tile in enumerate(tiles[1:], 2):
-        Image.fromarray(np.tile(tile, (3, 3, 1))).resize((size * 12, size * 12), Image.Resampling.NEAREST).save(out / "review" / f"tiled-{i}-3x3-4x.png")
     severity = max((edge["severity"] for scores in seams for edge in scores), key=("pass", "warning", "fail").index)
     details = list(dict.fromkeys(edge["detail"] for scores in seams for edge in scores if edge["severity"] != "pass"))
     checks = [input_check, *picture_checks(row, settings, colors), variants_check(tiles),
               {"id": "edges", "ok": identical_edges(tiles, settings["repeat"]), "detail": "반복 방향의 가장자리가 모든 변형에서 같음"},
               {"id": "seams", "ok": severity != "fail", "severity": severity,
                "detail": " · ".join(details) if details else "반복 방향의 이음새 점수 1 이하"}]
+    def changed():
+        message = "검사하는 동안 작업 중인 재질 그림이 바뀌었습니다. 저장을 마치고 다시 검사하세요."
+        finalize.record_checks(d, STEP, "failed", [*checks, {"id": "workingChanged", "ok": False, "detail": message}], message=message)
+        return 1
+
+    if working_bytes(working) != original:
+        return changed()
+    published = original
+    if original is None or base.shape != row.shape:
+        published = png_bytes(Image.fromarray(row))
+        if original is None:
+            try:
+                with working.open("xb") as stream:
+                    stream.write(published)
+            except FileExistsError:
+                return changed()
+        else:
+            if working_bytes(working) != original:
+                return changed()
+            replace_bytes(working, published)
+    if working_bytes(working) != published:
+        return changed()
+    replace_bytes(d / "tiles.png", published)
+    status.write_json_atomic(d / "material.json", meta)
+    tiled = np.tile(tiles[0], (3, 3, 1))
+    Image.fromarray(tiled).resize((size * 12, size * 12), Image.Resampling.NEAREST).save(out / "review" / "tiled-3x3-4x.png")
+    for i, tile in enumerate(tiles[1:], 2):
+        Image.fromarray(np.tile(tile, (3, 3, 1))).resize((size * 12, size * 12), Image.Resampling.NEAREST).save(out / "review" / f"tiled-{i}-3x3-4x.png")
     outputs = [{"file": "tiles.png", "label": "재질 타일"}, {"file": "material.json", "label": "재질 정보"}]
     finalize.record_checks(d, STEP, "needs_review", checks, outputs)
     print(json.dumps({"checks": checks, "seams": seams}, ensure_ascii=False, indent=1))

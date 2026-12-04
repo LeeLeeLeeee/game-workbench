@@ -6,9 +6,10 @@ import numpy as np
 from PIL import Image
 
 import status
+from _common.files import replace_bytes
 from _common.image_ops import label_components as label, N4, N8
 
-from .geometry import along, half_thickness, HIDDEN_PX, joints_of, read, segments
+from .geometry import along, half_thickness, HIDDEN_PX, joints_of, part_text, read, segments
 from .segment import grow, held, line_mask, part_bones, small_pieces, surface
 
 
@@ -251,16 +252,6 @@ def continued(img, add, shown, line):
     return np.array(out, np.uint8)
 
 
-def part_text(img, sym):
-    """A part on the canvas as parts/<part>.json text."""
-    ys, xs = np.nonzero(img[..., 3])
-    part = {"at": [0, 0], "rows": ["."]}
-    if len(ys):
-        part = {"at": [int(xs.min()), int(ys.min())],
-                "rows": ["".join(sym["#%02x%02x%02x" % tuple(px[:3])] if px[3] else "." for px in row)
-                         for row in img[ys.min():ys.max() + 1, xs.min():xs.max() + 1]]}
-    return json.dumps(part, indent=1) + "\n"
-
 
 def complete(rig, slots, images, line, parts_dir):
     """After every cut and with --fill-hidden: caps() at the joints, then whole() painted into each part: the colours
@@ -283,7 +274,7 @@ def complete(rig, slots, images, line, parts_dir):
         f = parts_dir / f"{s['part']}.json"
         text = part_text(img, sym)
         if text != f.read_text(encoding="utf-8"):
-            f.write_text(text, encoding="utf-8")
+            replace_bytes(f, text.encode("utf-8"))
     return made
 
 
@@ -413,6 +404,6 @@ def take_drawn(out, rig, slots, images, name, line):
                 new[y, x, :3] = c
                 result["cells"] += 1
         sym = {v: k for k, v in rig["symbols"].items() if v}
-        (out / "parts" / f"{meta['part']}.json").write_text(part_text(new, sym), encoding="utf-8")
+        replace_bytes(out / "parts" / f"{meta['part']}.json", part_text(new, sym).encode("utf-8"))
     status.write_json_atomic(draw / f"{name}.take.json", result)
     return result

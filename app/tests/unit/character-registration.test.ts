@@ -882,8 +882,9 @@ describe.skipIf(skipUnlessRegistrationGames('ember-miner'))('restoring and copyi
     expect(existsSync(join(f.folder, '_attempt-2'))).toBe(false)
     expect(existsSync(join(f.game, '.workbench/character-edits/wick_hero'))).toBe(false)
     const redo = spawnSync('python3', ['-c', `import status, sys
+from decisions import archive
 d = sys.argv[1]
-status.archive(d, '06-parts', status.read_status(d)['steps']['06-parts'], {})`, f.production],
+archive(d, '06-parts', status.read_status(d)['steps']['06-parts'], {})`, f.production],
     { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(import.meta.dirname, '../../../tools/make'), encoding: 'utf8' })
     expect(redo.status, redo.stderr).toBe(0)
     expect(readFileSync(join(f.production, recovered))).toEqual(lateSave)

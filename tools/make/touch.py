@@ -273,6 +273,13 @@ def picture_now(d, source="now"):
     return f"03-clean/clean.png + {STEP}/patches.json ({patch_count(patches)}칸)", apply_patches(load_rgba(d / "03-clean" / "clean.png"), patches)
 
 
+def require_recorded_aseprite(out, progress):
+    status.require_step(progress, STEP)
+    ase, rec = out / "base.aseprite", out / "touch.json"
+    if ase.exists() and (not rec.exists() or status.sha256(ase) != json.loads(rec.read_text(encoding="utf-8"))["aseprite"]):
+        raise ValueError("Aseprite 손질이 남아 있습니다. 먼저 옵션 없이 touch.py를 실행해 기록합니다.")
+
+
 def replacement_inputs(d):
     _, spec, _, job, _ = status.load(d)
     if spec.get("kind") == "map":
@@ -280,9 +287,7 @@ def replacement_inputs(d):
     if job["steps"][STEP]["state"] not in ("pending", "running"):
         raise ValueError("색을 고치려면 앱에서 픽셀 그림 손질을 다시 요청하세요.")
     out = d / STEP
-    ase, rec = out / "base.aseprite", out / "touch.json"
-    if ase.exists() and (not rec.exists() or status.sha256(ase) != json.loads(rec.read_text(encoding="utf-8"))["aseprite"]):
-        raise ValueError("Aseprite 손질이 남아 있습니다. 먼저 옵션 없이 touch.py를 실행해 기록합니다.")
+    require_recorded_aseprite(out, job)
     pf = out / "patches.json"
     patches = json.loads(pf.read_text(encoding="utf-8"))["patches"] if pf.exists() else []
     return spec, pf, patches
@@ -478,14 +483,15 @@ def outline_propose(d):
     after) and review/outline-4x.png (now | proposed | changed cells). Nothing else changes: the agent looks and accepts
     them (--outline-accept), some left out with --skip."""
     d = Path(d)
-    spec = json.loads((d / "spec.json").read_text(encoding="utf-8"))
+    _, spec, _, progress, _ = status.load(d)
     if spec.get("kind") in ("material", "tileset", "map") or spec["criteria"]["outline"] != "darkest":
         raise ValueError("외곽선 자동 다듬기는 외곽선 규칙이 '외곽선 1px'(가장 어두운 색)인 캐릭터·아이템·프롭에만 씁니다.")
+    out = d / STEP
+    require_recorded_aseprite(out, progress)
     line = darkest(spec["criteria"]["palette"]["colors"])
     name, now = picture_now(d)
     after, done = outline_tidy(now, line, outline_protected(now, spec))
     patches = [{"x": int(x), "y": int(y), "before": colour(now[y, x]), "after": colour(after[y, x]), "reason": r} for y, x, r in done]
-    out = d / STEP
     (out / "review").mkdir(parents=True, exist_ok=True)
     marks = after.copy()
     for y, x, _ in done:
@@ -502,6 +508,7 @@ def outline_accept(d, skip=()):
     each before must still match the picture now (else it stops, like any patch)."""
     d = Path(d)
     out = d / STEP
+    require_recorded_aseprite(out, status.read_status(d))
     cand = out / OUTLINE_FILE
     if not cand.exists():
         raise ValueError("먼저 --outline으로 후보를 만듭니다.")
@@ -552,6 +559,8 @@ def run(d, others=(), reflect_attempt=None):
     if spec.get("kind") == "map":
         print("맵의 칸 색상표는 손질하지 않습니다. 배치 초안을 만드세요.")
         return 1
+    if reflect_attempt is None:
+        status.require_step(progress, STEP)
     out = d / STEP
     basis = reflection_basis(d, progress, decisions, reflect_attempt) if reflect_attempt is not None else None
     out.mkdir(parents=True, exist_ok=True)
@@ -720,7 +729,7 @@ if __name__ == "__main__":
             sys.exit("칸은 X,Y로 적습니다(예: --skip 30,41 31,41).")
         try:
             got = outline_accept(a.char_dir, skip) if a.outline_accept else outline_propose(a.char_dir)
-        except (ValueError, OSError) as e:
+        except (ValueError, OSError, status.Stop) as e:
             sys.exit(str(e))
         if a.outline:
             got = {k: v for k, v in got.items() if k != "patches"} | {"candidates": len(got["patches"])}
@@ -733,4 +742,7 @@ if __name__ == "__main__":
         except (ValueError, OSError) as e:
             sys.exit(str(e))
         sys.exit(0)
-    sys.exit(run(a.char_dir, a.others))
+    try:
+        sys.exit(run(a.char_dir, a.others))
+    except status.Stop as e:
+        sys.exit(str(e))

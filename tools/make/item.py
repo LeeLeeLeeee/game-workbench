@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 import status
+from step_state import WEAPON_POSE_ANGLES
 from item_preview import character_basis, grip_sheet, icon_length, save_held_review, shaft_width
 from kinds.finalize import aseprite_check, begin, final_picture, picture_checks, review_sheets, save_checks_and_finish
 from pixel import fits_check
@@ -46,7 +47,7 @@ def run(d, grip=None):
     ]
     made_for = settings.get("madeFor")
     if made_for and grip is not None and valid_grip:
-        angles = [math.radians(angle) for angle in status.WEAPON_POSE_ANGLES.values()]
+        angles = [math.radians(angle) for angle in WEAPON_POSE_ANGLES.values()]
         limit = (size - 1) / max(max(abs(math.cos(a)), abs(math.sin(a))) for a in angles)
         try:
             length = icon_length(img, grip)

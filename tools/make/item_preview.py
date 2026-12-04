@@ -3,6 +3,8 @@ import json
 import math
 
 import status
+from step_state import WEAPON_POSE_ANGLES
+from request_check import registered_root
 import numpy as np
 from PIL import Image, ImageDraw
 
@@ -44,7 +46,7 @@ def shaft_width(icon, grip):
 def character_basis(d, made_for):
     """First frame of the registered base picture and its recorded hand, when available."""
     try:
-        root = status.registered_root(d)
+        root = registered_root(d)
         folder = (root / made_for).resolve()
         folder.relative_to(root)
         meta = (folder / "asset.json").resolve()
@@ -73,7 +75,7 @@ def character_basis(d, made_for):
         at = frame.get("at")
         if (not isinstance(at, list) or len(at) != 2 or not all(type(v) is int for v in at)
                 or not (0 <= at[0] < width and 0 <= at[1] < height)
-                or frame.get("pose") not in status.WEAPON_POSE_ANGLES or frame.get("layer") not in ("front", "back")):
+                or frame.get("pose") not in WEAPON_POSE_ANGLES or frame.get("layer") not in ("front", "back")):
             return canvas, None
         return canvas, frame
     except (status.Stop, OSError, ValueError, TypeError, AttributeError, RuntimeError):

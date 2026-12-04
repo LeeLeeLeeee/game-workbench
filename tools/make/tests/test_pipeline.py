@@ -13,6 +13,7 @@ import clean
 import pixel
 import split
 import status
+from request_check import verified_room_doodle
 import touch
 from conftest import MAKE, read
 
@@ -319,7 +320,7 @@ def test_frozen_room_doodle_requires_integer_version_and_revision(tmp_path, fiel
         "layoutPath": layout.relative_to(tmp_path).as_posix(), "layoutSha256": status.sha256(layout),
     }}
     with pytest.raises(status.Stop, match="낙서 첨부"):
-        status.verified_room_doodle(tmp_path, manifest)
+        verified_room_doodle(tmp_path, manifest)
 
 
 @pytest.mark.skipif(not shutil.which("zsh"), reason="gen.sh is a zsh script")

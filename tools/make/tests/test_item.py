@@ -131,6 +131,8 @@ def test_clean_and_touch_accept_items_and_compare_only_same_size(item_dir, touch
     status.prepare(item_dir)
     (item_dir / "02-pixel").mkdir()
     Image.fromarray(picture()).save(item_dir / "02-pixel" / "pixel.png")
+    status.finish(item_dir, "01-design", "done")
+    status.finish(item_dir, "02-pixel", "done")
     assert clean.run(item_dir) == 0
     assert touch.run(item_dir) == 0
     assert Image.open(item_dir / "04-touch/review/base-1x-light.png").size == (16, 16)
@@ -337,10 +339,14 @@ def test_grip_guides_show_the_actual_picture_then_the_chosen_point(item_dir, mon
     status.prepare(item_dir)
     (item_dir / "03-clean").mkdir()
     Image.fromarray(picture()).save(item_dir / "03-clean/clean.png")
+    status.finish(item_dir, "01-design", "done")
+    status.finish(item_dir, "02-pixel", "done")
+    status.finish(item_dir, "03-clean", "done")
     assert touch.run(item_dir) == 0
     guide = np.array(Image.open(item_dir / "04-touch/review/grip.png"))
     assert tuple(guide[24 + 6 * 12 + 6, 24 + 6 * 12 + 6]) == (160, 48, 48, 255)
     assert not ((guide[..., :3] == (255, 59, 112)).all(2)).any()
+    status.finish(item_dir, "04-touch", "done")
     fake_cli(monkeypatch, picture())
     assert item.run(item_dir, [8, 10]) == 0
     marked = np.array(Image.open(item_dir / "05-item/review/grip.png"))

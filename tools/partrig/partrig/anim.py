@@ -9,8 +9,6 @@ request folder, so it is "draft.aseprite"). Each edit
 """
 from __future__ import annotations
 
-import contextlib
-import fcntl
 import json
 import os
 import shutil
@@ -19,7 +17,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from . import aseprite
-from _common.animation_scope import BASELINE, ScopeConflict, recorded_conflict, target_frames
+from _common.animation_scope import anim_lock, BASELINE, ScopeConflict, recorded_conflict, target_frames
 from .errors import ToolError, not_found
 from .store import now_iso, root, safe_path, sha256_file
 
@@ -76,18 +74,6 @@ def _edit_scope(path: Path, frames=None):
 
 def _rel(path: Path) -> str:
     return os.path.relpath(path, root())
-
-
-@contextlib.contextmanager
-def _locked(path: Path):
-    work = path.parent / WORK
-    work.mkdir(exist_ok=True)
-    with open(work / "lock", "a+") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
-        try:
-            yield work
-        finally:
-            fcntl.flock(f, fcntl.LOCK_UN)
 
 
 def _lua(path: Path, ops: list[dict], out: Path | None = None) -> dict:
@@ -176,7 +162,7 @@ def _undo_sha(work: Path, backup: Path) -> str | None:
 
 def t_read(a: dict) -> dict:
     path = _target(a)
-    with _locked(path) as work:
+    with anim_lock(path.parent) as work:
         info = _lua(path, [])
         frames = aseprite.export_all_frames(path)
         ref = _reference(path)
@@ -190,7 +176,7 @@ def t_read(a: dict) -> dict:
 
 def t_render(a: dict) -> dict:
     path = _target(a)
-    with _locked(path) as work:
+    with anim_lock(path.parent) as work:
         frames = aseprite.export_all_frames(path)
         picked = a.get("frames") or list(range(1, len(frames) + 1))
         if any(n > len(frames) for n in picked):
@@ -235,7 +221,7 @@ def t_pixels(a: dict) -> dict:
 
 def _edit(a: dict, ops: list[dict], what: str) -> dict:
     path = _target(a)
-    with _locked(path) as work:
+    with anim_lock(path.parent) as work:
         _edit_scope(path, [op["frame"] for op in ops])
         sha = sha256_file(path)
         if a["base_sha256"] != sha:
@@ -331,7 +317,7 @@ def t_timing(a: dict) -> dict:
 
 def t_undo(a: dict) -> dict:
     path = _target(a)
-    with _locked(path) as work:
+    with anim_lock(path.parent) as work:
         _edit_scope(path)
         sha = sha256_file(path)
         if a["base_sha256"] != sha:

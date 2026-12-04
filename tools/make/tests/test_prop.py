@@ -149,6 +149,8 @@ def test_clean_touch_and_comparisons_keep_prop_canvas_settings(prop_dir, touch_r
     status.prepare(prop_dir)
     (prop_dir / "02-pixel").mkdir()
     Image.fromarray(picture()).save(prop_dir / "02-pixel/pixel.png")
+    status.finish(prop_dir, "01-design", "done")
+    status.finish(prop_dir, "02-pixel", "done")
     assert clean.run(prop_dir) == 0
     assert touch.run(prop_dir) == 0
     assert "fits" in [c["id"] for c in read(prop_dir / "04-touch/checks.json")]

@@ -85,6 +85,17 @@ class ClipTests(unittest.TestCase):
                                      "resize": False, "fit": False, "ground": False, "alpha_threshold": 128, "out": None,
                                      "no_clean": False, **changes})
 
+    def test_failed_restart_keeps_draft_and_import_record(self):
+        draft = self.folder / "draft.aseprite"
+        imported = self.folder / "import.json"
+        draft.write_bytes(b"user pixels")
+        imported.write_text('{"version": 1}')
+        with self.assertRaisesRegex(ValueError, "생성 원본 파일이 없습니다"):
+            clip.import_frames(self.folder, self.spec, self.import_args(Path("missing.png"), restart=True))
+        self.assertEqual(draft.read_bytes(), b"user pixels")
+        self.assertEqual(imported.read_text(), '{"version": 1}')
+        self.assertEqual(list(self.folder.glob("draft-previous-*")), [])
+
     def test_import_cleans_each_frame_and_takes_the_raw_name_from_the_work_folder(self):
         spec = {**self.spec, "frameWidth": 8, "frameHeight": 8, "source": {"palette": ["#101010", "#a03030"]}}
         sheet = Image.new("RGBA", (16, 8))
@@ -95,7 +106,13 @@ class ClipTests(unittest.TestCase):
                     sheet.putpixel((x, y), (16, 16, 16, 255) if edge else (160, 48, 48, 255))
         sheet.putpixel((8 + 7, 0), (160, 48, 48, 255))     # a floating dot in frame 2
         sheet.save(self.folder / "raw-v1.png")
-        with patch.object(clip.aseprite_io, "build_animation", side_effect=[OSError("save interrupted"), None]) as build:
+        attempts = []
+        def save_candidate(output, frames, palette, durations):
+            attempts.append(output)
+            if len(attempts) == 1:
+                raise OSError("save interrupted")
+            output.write_bytes(b"candidate")
+        with patch.object(clip.aseprite_io, "build_animation", side_effect=save_candidate) as build:
             got = clip.import_frames(self.folder, spec, self.import_args(Path("raw-v1.png")))
         self.assertEqual(build.call_count, 2)
         self.assertEqual(Image.open(self.folder / "frame-1.png").getpixel((7, 0))[3], 0)
@@ -104,7 +121,7 @@ class ClipTests(unittest.TestCase):
         self.assertEqual((record["clean"]["outline"], record["clean"]["frames"][1]["dots"]), ("darkest", 1))
         self.assertEqual(got["clean"]["changedPx"][1], 1)
         (self.folder / "draft.aseprite").unlink(missing_ok=True)
-        with patch.object(clip.aseprite_io, "build_animation"):
+        with patch.object(clip.aseprite_io, "build_animation", side_effect=lambda output, *_: output.write_bytes(b"candidate")):
             clip.import_frames(self.folder, spec, self.import_args(self.folder / "raw-v1.png", no_clean=True))
         self.assertEqual(Image.open(self.folder / "frame-1.png").getpixel((7, 0))[3], 255)
         self.assertIsNone(json.loads((self.folder / "import.json").read_text())["clean"])
@@ -370,7 +387,7 @@ class ClipTests(unittest.TestCase):
         (self.folder / "review.md").unlink()
         draft.write_bytes(b"hand edit")
         with self.assertRaisesRegex(clip_request.UnreviewedSave, "손질"):
-            clip_request.fresh_draft(self.folder, restart=True)
+            clip_request.require_draft(self.folder, restart=True)
         self.assertEqual(draft.read_bytes(), b"hand edit")
         sheet.paste(self.frame(3), (4, 0))
         with patch.object(sys, "argv", ["clip.py", "recheck", str(self.folder)]), \
@@ -844,7 +861,7 @@ class ClipTests(unittest.TestCase):
 
     def hold(self, spec, frames, restart=False):
         (self.folder / "hold.json").write_text(json.dumps({"frames": frames}))
-        with patch.object(clip.aseprite_io, "build_animation") as build:
+        with patch.object(clip.aseprite_io, "build_animation", side_effect=lambda output, *_: output.write_bytes(b"candidate")) as build:
             got = clip.hold(self.folder, spec, Path("hold.json"), restart)
         build.assert_called_once()
         return got, [np.array(Image.open(self.folder / f"frame-{i}.png").convert("RGBA")) for i in range(len(frames))]
@@ -1055,7 +1072,7 @@ sprite:saveAs(app.params.file)
         _, rows = self.hold(spec, [{}, {"rows": [[1, 4, -1]]}, {}])
         with self.assertRaisesRegex(ValueError, "없는 뼈 arm"):
             self.hold(spec, [{}, {"move": {"arm": [0, -1]}}, {}])
-        _, moved = self.hold(spec, [{}, {"move": {"top": [0, -1]}}, {}])
+        _, moved = self.hold(spec, [{}, {"move": {"top": [0, -1]}}, {}], restart=True)
         self.assertTrue(np.array_equal(moved[1], rows[1]))
         for held in ((), range(1, len(moved) + 1)):
             texts = [w["text"] for w in clip.motion_warnings({"loop": False}, [Image.fromarray(f) for f in moved],
@@ -1290,7 +1307,16 @@ sprite:saveAs(app.params.file)
         self.assertEqual(durations, [90, 90, 110, 60, 120, 150, 110, 110])
         first = np.array(Image.open(self.folder / "frame-0.png").convert("RGBA"))
         self.assertTrue(np.array_equal(first, np.array(Image.open(original).convert("RGBA"))))   # starts as registered
-        self.assertIn("rig", json.loads((self.folder / "import.json").read_text()))
+        draft = self.folder / "draft.aseprite"
+        imported = self.folder / "import.json"
+        previous_import = imported.read_bytes()
+        self.assertIn("rig", json.loads(previous_import))
+        with patch.object(clip.aseprite_io, "build_animation", side_effect=OSError("save interrupted")):
+            with self.assertRaisesRegex(OSError, "save interrupted"):
+                clip.rig_build(self.folder, spec, "poses.json", True)
+        self.assertEqual(draft.read_bytes(), b"built")
+        self.assertEqual(imported.read_bytes(), previous_import)
+        self.assertEqual(list(self.folder.glob("draft-previous-*")), [])
 
         # A cell of the chest core is found in its variant file; a touch-up there shows in the next build.
         y, x = map(int, np.argwhere(np.all(first[..., :3] == (0xc0, 0x60, 0x2e), axis=-1) & (first[..., 3] > 0))[0])
@@ -1302,7 +1328,19 @@ sprite:saveAs(app.params.file)
         row = list(data["rows"][at["row"]])
         row[at["column"]] = "1"
         data["rows"][at["row"]] = "".join(row)
-        variant.write_text(json.dumps(data))
+        touch_up = json.dumps(data)
+
+        def save_shape_during_build(candidate, *_):
+            variant.write_text(touch_up)
+            candidate.write_bytes(b"new draft")
+
+        with patch.object(clip.aseprite_io, "build_animation", side_effect=save_shape_during_build):
+            with self.assertRaisesRegex(ValueError, "모양 파일.*다시 rigbuild"):
+                clip.rig_build(self.folder, spec, "poses.json", False)
+        self.assertEqual(variant.read_text(), touch_up)
+        self.assertEqual(draft.read_bytes(), b"built")
+        self.assertEqual(imported.read_bytes(), previous_import)
+
         got, _ = build()
         self.assertEqual((json.loads(variant.read_text())["rows"][at["row"]][at["column"]], got["variants"]["new"]), ("1", []))
         again = np.array(Image.open(self.folder / "frame-0.png").convert("RGBA"))
@@ -1321,7 +1359,6 @@ sprite:saveAs(app.params.file)
         self.assertLess(outline_faults(got["frames"]["fails"]), before)
 
         # A scoped rig rebuild patches an actual draft while keeping the untargeted rig poses and exported cuts.
-        draft = self.folder / "draft.aseprite"
         clip.aseprite_io.build_animation(draft, [self.folder / f"frame-{i}.png" for i in range(8)],
                                         spec["source"]["palette"], durations)
         hand_edits = {}
@@ -1347,6 +1384,23 @@ sprite:saveAs(app.params.file)
         plan["poses"][2]["ms"] = 130
         clip.write_json(self.folder / "poses.json", plan)
         before_ms, before_frames = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
+        previous_draft = draft.read_bytes()
+        previous_import = imported.read_bytes()
+        previous_shape = variant.read_bytes()
+        patch_frames = clip.aseprite_io.patch_frames
+
+        def remove_shape_during_patch(*args):
+            patch_frames(*args)
+            variant.unlink()
+
+        with patch.object(clip.aseprite_io, "patch_frames", side_effect=remove_shape_during_patch):
+            with self.assertRaisesRegex(ValueError, "모양 파일.*다시 rigbuild"):
+                clip.rig_build(self.folder, partial, "poses.json", False)
+        self.assertFalse(variant.exists())
+        self.assertEqual(draft.read_bytes(), previous_draft)
+        self.assertEqual(imported.read_bytes(), previous_import)
+        variant.write_bytes(previous_shape)
+
         clip.rig_build(self.folder, partial, "poses.json", False)
         after_ms, after_frames = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
         before_ms[2] = 130

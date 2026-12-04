@@ -10,7 +10,6 @@ import numpy as np
 import pytest
 from PIL import Image, ImageFilter
 
-import clean
 import material_tile
 import pixel
 import status
@@ -475,7 +474,6 @@ def test_pixel_recovers_full_grid_and_clean_keeps_grain_without_figure_detection
     saved = pixel.load_rgba(tileset_dir / "02-pixel/pixel.png")
     assert np.array_equal(saved, img)
     assert all(c["ok"] for c in status.read_status(tileset_dir)["steps"]["02-pixel"]["checks"])
-    assert clean.run(tileset_dir) == 0
     assert np.array_equal(pixel.load_rgba(tileset_dir / "03-clean/clean.png"), img)
 
 

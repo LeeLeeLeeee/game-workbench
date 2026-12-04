@@ -11,8 +11,11 @@ import numpy as np
 from PIL import Image
 
 import status
+from step_state import WEAPON_POSE_ANGLES
+from _common.files import write_png_atomic
 from aseprite_io import AsepriteError, build_animation, export_animation, retry_aseprite
 from clean import darkest
+from decisions import item_point
 from item_preview import character_basis, grip_sheet, icon_length, icon_tip, save_held_review
 from kinds.finalize import begin, load_confirmed_picture, picture_checks, record_checks
 from pixel import convert, fits_check, load_rgba, outline_gaps, projected_span
@@ -21,7 +24,7 @@ from touch import (LIGHT, OUTLINE_FILE, apply_patches, cell_coordinates, colour,
                    outline_measure, outline_protected, outline_tidy, sheet)
 
 STEP = "06-poses"
-ANGLES = status.WEAPON_POSE_ANGLES
+ANGLES = WEAPON_POSE_ANGLES
 
 
 def pose_checks(img, spec, pose, grip, tip, length):
@@ -49,7 +52,7 @@ def pose_checks(img, spec, pose, grip, tip, length):
 def confirmed_item(d, spec):
     item = json.loads((d / "item.json").read_text(encoding="utf-8"))
     grip = item.get("grip")
-    if not status.item_point(grip, spec["item"]["size"]):
+    if not item_point(grip, spec["item"]["size"]):
         raise ValueError("05에서 확정한 아이콘의 잡는 점을 읽을 수 없습니다.")
     icon = load_confirmed_picture(d)
     length = icon_length(icon, grip)
@@ -186,7 +189,7 @@ def check_poses(d, spec, version, item, length, frames, outputs, *, prepare=Fals
     for cell, (pose, img) in enumerate(frames.items()):
         grip = override.get(pose, points[pose]["grip"])
         tip = points[pose]["tip"]
-        if not all(status.item_point(p, size) for p in (grip, tip)):
+        if not all(item_point(p, size) for p in (grip, tip)):
             raise ValueError(f"{pose}: 잡는 점과 끝점을 {size}×{size} 칸 안에 적으세요.")
         cells[pose] = {"cell": cell, "grip": grip, "tip": tip, "angle": ANGLES[pose]}
         lengths.append(math.dist(grip, tip))
@@ -197,7 +200,7 @@ def check_poses(d, spec, version, item, length, frames, outputs, *, prepare=Fals
     char, made_for = spec["char"], settings["madeFor"]
     sheet_file = f"{char}.poses.png"
     pixels = np.concatenate(list(frames.values()), axis=1)
-    Image.fromarray(pixels).save(folder / sheet_file)
+    write_png_atomic(folder / sheet_file, Image.fromarray(pixels))
     # 05 owns the input item.json. The final output contract installs this version as item.json.
     status.write_json_atomic(folder / "item.json", {
         **item, "poseSet": {"version": 1, "sheet": sheet_file, "poses": cells, "madeFor": made_for},

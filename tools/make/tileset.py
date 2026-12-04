@@ -6,13 +6,11 @@ Refine 05-tileset/tiles.png (and lower.png for 47 tiles) in Aseprite, export bac
 The confirmed 04 picture is never changed. The shared rules table defines both languages' order.
 """
 import argparse
-import fcntl
 import hashlib
 from collections import Counter, defaultdict
 from io import BytesIO
 import json
 import math
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -21,6 +19,7 @@ import numpy as np
 from PIL import Image
 
 import status
+from _common.files import lock_dir
 from kinds import finalize
 from material_geometry import variant_difference, variant_minimum
 from pixel import load_rgba
@@ -540,20 +539,17 @@ if __name__ == "__main__":
     args = ap.parse_args()
     asset_dir = args.asset_dir
     # The patch tool takes the same directory lock before calling run().
-    directory = os.open(asset_dir, os.O_RDONLY)
     try:
-        fcntl.flock(directory, fcntl.LOCK_EX)
-        if args.save_weights:
-            edit = json.load(sys.stdin)
-            if not isinstance(edit, dict):
-                raise status.Stop("바닥 변형 비율을 읽을 수 없습니다.")
-            save_weights(asset_dir, edit)
-            result = 0
-        else:
-            result = run(asset_dir)
+        with lock_dir(asset_dir):
+            if args.save_weights:
+                edit = json.load(sys.stdin)
+                if not isinstance(edit, dict):
+                    raise status.Stop("바닥 변형 비율을 읽을 수 없습니다.")
+                save_weights(asset_dir, edit)
+                result = 0
+            else:
+                result = run(asset_dir)
     except (status.Stop, OSError, ValueError) as error:
         print(str(error), file=sys.stderr)
         result = 1
-    finally:
-        os.close(directory)
     sys.exit(result)

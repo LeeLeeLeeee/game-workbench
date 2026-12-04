@@ -3,14 +3,14 @@
 One image can hold several candidates (2026-11-18: three variants side by side, `sheet-v<n>.png`): each is cut out with
 `--sheet sheet-v<n> --box X Y W H` into its own `design-v<k>.main.png`."""
 import argparse
-import hashlib
 import json
 import re
+import sys
 from pathlib import Path
 
 
-def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from _common.files import sha256_file as digest
 
 
 def extract(d, name, box, sheet=None):

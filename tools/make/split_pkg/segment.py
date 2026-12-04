@@ -1,15 +1,15 @@
 """Assign visible pixels to rig parts."""
-import json
 import string
 import sys
 
 import numpy as np
 
 import status
+from _common.files import replace_bytes
 from _common.image_ops import dilate, label_components as label, N4, N8
 from pixel import load_rgba
 
-from .geometry import along, half_thickness, joints_of, segments
+from .geometry import along, half_thickness, joints_of, part_text, segments
 
 
 SYMBOLS = string.digits[1:] + string.ascii_lowercase + string.ascii_uppercase + "0+*"   # 64; '.' = transparent
@@ -268,21 +268,22 @@ def cut(d, out, skeleton, colors, line, mats, edits):
     slots = [s for s in skeleton["slots"] if s["part"]]
     owner = assign(base, skeleton, slots, line, mats, edits, out.name)
     extra = underfill(base, owner, skeleton, slots, line)
-    for sub, pattern in (("parts", "*.json"), ("layers", "*.png"), ("review", "*-4x.png")):
-        (out / sub).mkdir(parents=True, exist_ok=True)
-        for f in (out / sub).glob(pattern):
-            f.unlink()
-    for i, s in enumerate(slots):
+    parts = out / "parts"
+    parts.mkdir(parents=True, exist_ok=True)
+    stale = set(parts.glob("*.json"))
+    for i, slot in enumerate(slots):
         img = np.where((owner == i)[..., None], base, 0).astype(np.uint8)
-        for y, x, c in extra.get(i, []):
-            img[y, x] = (*c, 255)
-        ys, xs = np.nonzero(img[..., 3])
-        part = {"at": [0, 0], "rows": ["."]}
-        if len(ys):
-            box = img[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
-            rows = ["".join(sym[f"#{px[0]:02x}{px[1]:02x}{px[2]:02x}"] if px[3] else "." for px in r) for r in box]
-            part = {"at": [int(xs.min()), int(ys.min())], "rows": rows}
-        (out / "parts" / f"{s['part']}.json").write_text(json.dumps(part, indent=1) + "\n", encoding="utf-8")
+        for y, x, colour in extra.get(i, []):
+            img[y, x] = (*colour, 255)
+        target = parts / f"{slot['part']}.json"
+        replace_bytes(target, part_text(img, sym).encode("utf-8"))
+        stale.discard(target)
+    for file in stale:
+        file.unlink()
+    for sub, pattern in (("layers", "*.png"), ("review", "*-4x.png")):
+        (out / sub).mkdir(parents=True, exist_ok=True)
+        for file in (out / sub).glob(pattern):
+            file.unlink()
     rig = {**skeleton, "edits": edits, "base": "../04-touch/base.png",
            "symbols": {".": None, **{v: k for k, v in sym.items()}}}
     status.write_json_atomic(out / "rig.json", rig)

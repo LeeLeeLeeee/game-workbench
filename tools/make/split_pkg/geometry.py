@@ -140,3 +140,14 @@ def half_thickness(own, segs, fallback):
         d = np.minimum(d, np.where(inside, dist, np.inf))
     d = d[np.isfinite(d)]
     return float(np.percentile(d, EDGE_Q)) if len(d) >= HIDDEN_PX else float(fallback)
+
+
+def part_text(img, sym):
+    """A part on the canvas as parts/<part>.json text."""
+    ys, xs = np.nonzero(img[..., 3])
+    part = {"at": [0, 0], "rows": ["."]}
+    if len(ys):
+        part = {"at": [int(xs.min()), int(ys.min())],
+                "rows": ["".join(sym["#%02x%02x%02x" % tuple(px[:3])] if px[3] else "." for px in row)
+                         for row in img[ys.min():ys.max() + 1, xs.min():xs.max() + 1]]}
+    return json.dumps(part, indent=1) + "\n"

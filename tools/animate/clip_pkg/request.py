@@ -1,35 +1,23 @@
 """Animation request, draft and run bookkeeping."""
-import hashlib
 import importlib
 import json
 import re
-import tempfile
 import unicodedata
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
+from shutil import copyfile
 
 import aseprite_io
-from _common.animation_scope import target_frames
+from _common.animation_scope import anim_lock, target_frames
+from _common.files import replace_bytes, sha256_file as digest
 
 
 LIMIT_MINUTES = 15
 
 
-def digest(file):
-    return hashlib.sha256(Path(file).read_bytes()).hexdigest()
-
-
 def write_json(file, data):
-    temp = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=file.parent,
-                                         prefix=f".{file.name}-", suffix=".tmp", delete=False) as stream:
-            temp = Path(stream.name)
-            json.dump(data, stream, ensure_ascii=False, indent=2)
-        temp.replace(file)
-    finally:
-        if temp is not None:
-            temp.unlink(missing_ok=True)
+    replace_bytes(file, json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8"))
 
 
 def verify_attachment_approval(folder, spec):
@@ -89,25 +77,68 @@ def load(folder):
     return folder, spec
 
 
-def fresh_draft(folder, restart, hint=""):
-    """draft.aseprite is made once: hand edits are never overwritten."""
+def require_draft(folder, restart, hint="", *, rebuild=False):
     draft = folder / "draft.aseprite"
-    if draft.exists() and restart:
-        # A save after review belongs to the person who made it. Recheck before restarting a reviewed draft.
+    if not draft.is_file():
+        return None
+    before = digest(draft)
+    if restart:
         record = folder / "result.json"
-        if record.is_file() and json.loads(record.read_bytes()).get("asepriteSha256") != digest(draft):
+        if record.is_file() and json.loads(record.read_bytes()).get("asepriteSha256") != before:
             raise UnreviewedSave("저장된 그림에 손질이 있습니다. 앱에서 고친 그림을 확인하세요.")
-        # A retry whose pose changes starts a new draft from a new image; the inherited one (and partrig's history of
-        # it, which anim_undo would otherwise put back) is kept beside it (2026-11-18).
-        n = 1
-        while (folder / f"draft-previous-{n}.aseprite").exists():
-            n += 1
-        draft.replace(folder / f"draft-previous-{n}.aseprite")
-        if (folder / ".partrig-anim").exists():
-            (folder / ".partrig-anim").replace(folder / f".partrig-anim-previous-{n}")
-    if draft.exists():
+    elif not rebuild:
         raise ValueError(f"draft.aseprite가 이미 있습니다. 손질한 파일을 덮지 않습니다. {hint}"
                          "자세가 바뀌는 수정 요청이면 --restart를 쓰세요.")
+    return before
+
+
+def install_draft(folder, candidate, before, record, *, archive, publish_rig=nullcontext()):
+    """Publish a built draft and its provenance under the same lock used for frame edits."""
+    draft = folder / "draft.aseprite"
+    history = folder / ".partrig-anim"
+    if not candidate.is_file():
+        raise ValueError("새 작업본을 만들지 못했습니다.")
+    staged_record = candidate.parent / "import.json"
+    write_json(staged_record, record)
+    with anim_lock(folder), publish_rig:
+        if (digest(draft) if draft.is_file() else None) != before:
+            raise UnreviewedSave("저장된 그림에 손질이 있습니다. 앱에서 고친 그림을 확인하세요.")
+        backup = candidate.parent / "old-draft.aseprite"
+        old_history = None
+        moved = []
+        installed = False
+        try:
+            if before is not None:
+                if archive:
+                    n = 1
+                    while (folder / f"draft-previous-{n}.aseprite").exists() or (folder / f".partrig-anim-previous-{n}").exists():
+                        n += 1
+                    backup = folder / f"draft-previous-{n}.aseprite"
+                    old_history = folder / f".partrig-anim-previous-{n}"
+                copyfile(draft, backup)
+                if old_history is not None:
+                    entries = [p for p in history.iterdir() if p.name != "lock"]
+                    if entries:
+                        old_history.mkdir()
+                        for path in entries:
+                            path.replace(old_history / path.name)
+                            moved.append(path.name)
+            candidate.replace(draft)
+            installed = True
+            staged_record.replace(folder / "import.json")
+        except OSError:
+            if installed:
+                if before is not None:
+                    backup.replace(draft)
+                else:
+                    draft.unlink()
+            else:
+                backup.unlink(missing_ok=True)
+            if old_history is not None and old_history.is_dir():
+                for name in moved:
+                    (old_history / name).replace(history / name)
+                old_history.rmdir()
+            raise
 
 
 class UnreviewedSave(ValueError):

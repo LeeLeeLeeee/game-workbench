@@ -10,6 +10,7 @@ from PIL import Image
 
 import aseprite_io
 import pixel
+import decisions as make_decisions
 import status
 import tileset
 import tileset_edit
@@ -255,11 +256,11 @@ def test_rotation_preserves_manual_png_changed_after_preview(tileset_dir, monkey
     manual = pixel.load_rgba(working)
     manual[7, 7] = (16, 16, 16, 255) if manual[7, 7, 0] != 16 else (160, 48, 48, 255)
     if during_archive:
-        archive = status.archive
+        archive = make_decisions.archive
         def archive_then_save(*args, **kwargs):
             archive(*args, **kwargs)
             Image.fromarray(manual).save(working)
-        monkeypatch.setattr(status, "archive", archive_then_save)
+        monkeypatch.setattr(make_decisions, "archive", archive_then_save)
     else:
         Image.fromarray(manual).save(working)
     with pytest.raises(status.Stop, match="미리 보기 뒤 작업 PNG가 바뀌었습니다"):
