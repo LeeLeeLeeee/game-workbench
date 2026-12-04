@@ -26,7 +26,7 @@ import { createMakeStore } from '../maker/store'
 import { makeThumb } from '../maker/usecases'
 import { launchAseprite, openAssetInAseprite } from './aseprite'
 import { createEffect, createSkill, deleteEffect, deleteSkill, duplicateEffect, importEffectSheet, listPlayAssets, saveEffect, saveSkill, playRoot } from './playAssets'
-import { animationWorkFile, compareAnimationMarkup, createAnimation, deleteAnimation, getAnimation, getAnimationLiveFrames, getAnimationReviewReference, getAnimationScopeBaseline, listAnimationMarkup, listAnimations, openAnimationMarkup, publishAnimation, retryAnimation, revertAnimation, sameMotionRequests, saveAnimationMarkup } from './animation'
+import { animationWorkFile, compareAnimationMarkup, createAnimation, deleteAnimation, getAnimation, getAnimationLiveFrames, getAnimationReviewReference, getAnimationRevisionBaseline, getAnimationScopeBaseline, listAnimationMarkup, listAnimations, openAnimationMarkup, publishAnimation, retryAnimation, revertAnimation, sameMotionRequests, saveAnimationMarkup } from './animation'
 import { scanCleanup, trashCleanup, type CleanupBusy } from '../cleanup'
 import type { AgentTarget } from '../../shared/agents'
 import { diagnoseExportExclusions } from './exportExclusions'
@@ -55,6 +55,7 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('animationGet', (gameId, asset, id) => animationNotice(gameId, asset,
     getAnimation(getGame(gameId).path, asset, id, repo, agents.runOf({ kind: 'animation', gameId, asset, id }))))
   handle('animationScopeBaseline', (gameId, asset, id) => getAnimationScopeBaseline(getGame(gameId).path, asset, id))
+  handle('animationRevisionBaseline', (gameId, asset, id, sheetSha256) => getAnimationRevisionBaseline(getGame(gameId).path, asset, id, sheetSha256))
   handle('animationReviewReference', (gameId, asset, id, frame) => getAnimationReviewReference(getGame(gameId).path, asset, id, frame))
   // A new request (or 다시 요청) is the agent's turn: 확정하면 자동으로 이어서 실행.
   const thenAgent = async (gameId: string, asset: string, result: AnimationResult): Promise<AnimationResult> => {

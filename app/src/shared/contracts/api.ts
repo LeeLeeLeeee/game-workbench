@@ -96,6 +96,8 @@ export interface AssetsApi {
   /** One request (할 일): another request's unreadable files do not hide it. */
   animationGet(gameId: string, asset: string, id: string): Promise<AnimationView>
   animationScopeBaseline(gameId: string, asset: string, id: string): Promise<SpriteSheet | null>
+  /** The preserved draft before a partial request, for a redrawn cut of the checked sheet `sheetSha256`. Rejects otherwise. */
+  animationRevisionBaseline(gameId: string, asset: string, id: string, sheetSha256: string): Promise<SpriteSheet>
   animationReviewReference(gameId: string, asset: string, id: string, frame: number): Promise<AnimationReviewReference>
   animationCreate(gameId: string, asset: string, request: AnimationCreateRequest): Promise<AnimationResult>
   animationRetry(gameId: string, asset: string, id: string, reason: string, options?: AnimationRetryOptions | number[]): Promise<AnimationResult>

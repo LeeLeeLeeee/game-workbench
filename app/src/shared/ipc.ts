@@ -42,6 +42,7 @@ export const IPC = {
   animationGet: 'wb:animation-get',
   animationReviewReference: 'wb:animation-review-reference',
   animationScopeBaseline: 'wb:animation-scope-baseline',
+  animationRevisionBaseline: 'wb:animation-revision-baseline',
   animationCreate: 'wb:animation-create',
   animationRetry: 'wb:animation-retry',
   animationMarkupOpen: 'wb:animation-markup-open',

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { animationRunLaunch, compareAnimationMarkup, createAnimation, listAnimationMarkup, openAnimationMarkup, saveAnimationMarkup, getAnimationReviewReference, getAnimationLiveFrames, listAnimations, publishAnimation, retryAnimation, revertAnimation, sameMotionRequests } from '../../src/main/assets/animation'
+import { animationRunLaunch, compareAnimationMarkup, createAnimation, listAnimationMarkup, openAnimationMarkup, saveAnimationMarkup, getAnimationReviewReference, getAnimationLiveFrames, getAnimationRevisionBaseline, listAnimations, publishAnimation, retryAnimation, revertAnimation, sameMotionRequests } from '../../src/main/assets/animation'
 import { exportAnimationSheet } from '../../src/main/maker/asepriteBridge'
 import { readRegisteredPoseRig } from '../../src/main/assets/animationAttachments'
 import { savePath } from '../../src/main/assets/pathStore'
@@ -1050,6 +1050,58 @@ describe('live partial animation comparison', () => {
     else exportSheet.mockResolvedValueOnce(reason === 'broken PNG' ? { ...original, bytes: Buffer.from('broken PNG') } : original)
     expect(await preview()).not.toHaveProperty('changed')
     expect(exportSheet).toHaveBeenCalledOnce()
+  })
+})
+
+describe('revision baseline for the review stage', () => {
+  const exportSheet = vi.mocked(exportAnimationSheet)
+  beforeEach(() => { exportSheet.mockReset() })
+
+  function reviewed(baseline: string, revision: unknown = { redrawn: [1], retimed: [] }) {
+    const old = result()
+    writeFileSync(join(old.dir, 'draft.aseprite'), baseline)
+    seal(old.dir)
+    const original = { bytes: readFileSync(join(old.dir, 'sheet.png')), width: 8, height: 4 }
+    const next = retryAnimation(game, asset, old.spec.id, '첫 컷 수정', [1])
+    if (!next.ok) throw new Error(next.message)
+    const dir = join(game, jobs().find(job => job.spec.id === next.id)!.dir)
+    const png = PNG.sync.read(original.bytes)
+    png.data.set([48, 64, 80, 255], 2 * 4)
+    writeFileSync(join(dir, 'sheet.png'), PNG.sync.write(png))
+    writeFileSync(join(dir, 'draft.aseprite'), 'first cut redrawn')
+    seal(dir)
+    const sealed = JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8'))
+    writeFileSync(join(dir, 'result.json'), JSON.stringify({ ...sealed, revision }))
+    const sheet = sha(readFileSync(join(dir, 'sheet.png')))
+    return { old, dir, original, sheet, read: (sheetSha = sheet, id = next.id, owner = asset) => getAnimationRevisionBaseline(game, owner, id, sheetSha) }
+  }
+
+  it('exports the preserved draft once and reuses it while its hash stays the same', async () => {
+    const { original, read } = reviewed('baseline reused')
+    const sources: string[] = []
+    exportSheet.mockImplementation(async source => {
+      sources.push(readFileSync(source, 'utf8'))
+      return original
+    })
+    const first = await read()
+    expect(first).toMatchObject({ frameWidth: 4, frameHeight: 4, frameCount: 2, image: `data:image/png;base64,${original.bytes.toString('base64')}` })
+    await expect(read()).resolves.toEqual(first)
+    expect(sources).toEqual(['baseline reused'])
+  })
+
+  it.each([
+    ['another asset', 'no such file'], ['sheet changed', '검토 그림이 바뀌었습니다'], ['not partial', '부분 수정 요청이 아닙니다'],
+    ['no redrawn cut', '새로 그린 컷 기록이 없습니다'], ['baseline changed', '보존 사본이 없거나 기록과 다릅니다']
+  ])('refuses before exporting (%s)', async (reason, message) => {
+    const { old, dir, read } = reviewed(`refused: ${reason}`, reason === 'no redrawn cut' ? { redrawn: [], retimed: [1] } : undefined)
+    exportSheet.mockResolvedValue({ bytes: Buffer.from(''), width: 8, height: 4 })
+    if (reason === 'baseline changed') for (const folder of [join(dir, '.baseline'), old.dir]) writeFileSync(join(folder, 'draft.aseprite'), 'changed later')
+    const attempt = reason === 'another asset' ? read(undefined, undefined, 'villain')
+      : reason === 'sheet changed' ? read('0'.repeat(64))
+      : reason === 'not partial' ? read(sha(readFileSync(join(old.dir, 'sheet.png'))), old.spec.id)
+      : read()
+    await expect(attempt).rejects.toThrow(message)
+    expect(exportSheet).not.toHaveBeenCalled()
   })
 })
 
