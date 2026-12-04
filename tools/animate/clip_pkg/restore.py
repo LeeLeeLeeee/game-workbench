@@ -24,6 +24,10 @@ def reminder(frame):
     return f"{frame}번을 수정 전 그림으로 되돌렸습니다. 재생해서 확인하세요."
 
 
+def _move(source, target):
+    source.replace(target)
+
+
 def _replace_all(folder, staged, names):
     """Put the staged files in place, in this order. If one cannot be moved, the ones already moved go back."""
     names = [name for name in names if (staged / name).is_file()]

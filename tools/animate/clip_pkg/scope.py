@@ -135,6 +135,7 @@ def apply_frames(folder, spec, frames, reference, provenance, updates=None, *, e
     """Install a candidate on the current draft, and bind provenance to the same selected frames."""
     require_frames(spec, frames)
     draft = folder / "draft.aseprite"
+    work = folder / ".partrig-anim"
     record_file = folder / "import.json"
     canvas = (spec["frameWidth"], spec["frameHeight"])
     with anim_lock(folder), TemporaryDirectory(dir=folder) as tmp:

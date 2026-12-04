@@ -12,7 +12,7 @@ from _common.animation_scope import BASELINE, target_frames
 from .hand import hand_update, rig_hand
 from . import TOOLS
 from .dependencies import Image, np, quality
-from .request import digest, fresh_draft, made_spec, registered_original, status, verify_attachment_approval, write_json
+from .request import digest, install_draft, made_spec, require_draft, registered_original, status, verify_attachment_approval, write_json
 from .scope import apply_frames, baseline, reject_restart, require_frames, source_record
 from .user_poses import fixed_poses, record_conflict, validate_plan
 
@@ -173,7 +173,13 @@ def rig_build(folder, spec, file, restart):
     path = rig_plan_file(folder, spec, file)
     selected = target_frames(spec)
     if selected is None:
-        return _rig_build(folder, spec, path, restart, folder / RIG_ROOT)
+        with TemporaryDirectory(dir=folder) as tmp:
+            root = Path(tmp) / RIG_ROOT
+            if (folder / RIG_ROOT).is_dir():
+                copytree(folder / RIG_ROOT, root)
+            result = _rig_build(folder, spec, path, restart, root)
+            copytree(root, folder / RIG_ROOT, dirs_exist_ok=True, copy_function=aseprite_io.copy_atomic)
+        return result
     from outline_rules import Rig, variant_deg
     original = baseline_rig(folder, spec)
     applied = Rig(folder / RIG_ROOT / rig_char(spec), folder / "rig", rig_tag(spec))
@@ -187,7 +193,7 @@ def rig_build(folder, spec, file, restart):
         root = Path(tmp) / RIG_ROOT
         copytree(folder / RIG_ROOT, root)
         result = _rig_build(folder, spec, path, False, root, original, pinned)
-        copytree(root, folder / RIG_ROOT, dirs_exist_ok=True)
+        copytree(root, folder / RIG_ROOT, dirs_exist_ok=True, copy_function=aseprite_io.copy_atomic)
     return result
 
 
@@ -208,16 +214,16 @@ def _rig_build(folder, spec, path, restart, root, original=None, pinned=None):
             hand = hand_update(folder, spec, "rig", (
                 (p["frame"], rig_hand(rig, p)) for p in poses if selected is None or p["frame"] in selected))
     draft, record = folder / "draft.aseprite", folder / "import.json"
-    if selected is None and draft.exists() and not restart:
-        last = json.loads(record.read_text(encoding="utf-8")) if record.is_file() else {}
-        if not ("rig" in last and not last.get("mixed") and last.get("draftSha256") == digest(draft)):
-            fresh_draft(folder, False, "rigbuild가 만든 뒤 손으로 고친 초안입니다. 손질은 parts-rig의 모양 파일에 옮기거나, ")
-    # an untouched rigbuild draft is simply rebuilt; one with anim_* history (edited, then undone) is kept aside
-    history = folder / ".partrig-anim" / "history"
-    if selected is None and draft.exists() and (restart or (history.is_dir() and any(history.iterdir()))):
-        fresh_draft(folder, True)
     if selected is None:
-        draft.unlink(missing_ok=True)
+        last = json.loads(record.read_text(encoding="utf-8")) if not restart and draft.exists() and record.is_file() else {}
+        rebuild = "rig" in last and not last.get("mixed") and draft.is_file() and last.get("draftSha256") == digest(draft)
+        history = folder / ".partrig-anim" / "history"
+        archive = restart or (rebuild and history.is_dir() and any(history.iterdir()))
+        before = require_draft(folder, archive,
+                               "rigbuild가 만든 뒤 손으로 고친 초안입니다. 손질은 parts-rig의 모양 파일에 옮기거나, ",
+                               rebuild=rebuild)
+        if rebuild and not restart and before != last["draftSha256"]:
+            require_draft(folder, False)
     char, tag = rig_char(spec), rig_tag(spec)
     made, preview = rig_partrig.build_preview(folder / "rig", path, root, char, tag, pinned, fixed)
     if original is not None:
@@ -235,7 +241,7 @@ def _rig_build(folder, spec, path, restart, root, original=None, pinned=None):
         raise ValueError(f"부위 리그 색 {len(used - allowed)}개가 요청 팔레트에 없습니다({', '.join(sorted(used - allowed)[:6])}). "
                          "기준을 등록 원본으로 골라 다시 요청하거나 draw 갈래로 만드세요.")
     paths = []
-    build_dir = folder if selected is None else root.parent
+    build_dir = root.parent
     for i in range(spec["frameCount"]):
         target = build_dir / f"frame-{i}.png"
         target.write_bytes((shown / f"{tag}-{i + 1}.png").read_bytes())
@@ -280,10 +286,15 @@ def _rig_build(folder, spec, path, restart, root, original=None, pinned=None):
         aseprite_io.copy_atomic(pose_sheet, folder / "plan-poses.png")
     else:
         status(folder, "working", "부위 리그로 Aseprite 초안을 만드는 중입니다.")
-        aseprite_io.build_animation(draft, paths, spec["source"]["palette"], durations)
+        candidate = build_dir / "draft.aseprite"
+        aseprite_io.build_animation(candidate, paths, spec["source"]["palette"], durations)
         source = source_record(folder, pose_sheet, {"kind": "rig"})
-        write_json(record, {"version": 1, "rig": info, "draftSha256": digest(draft), "durations": durations,
-                            "frameSources": {str(i): source for i in range(1, len(poses) + 1)}})
+        install_draft(folder, candidate, before, {"version": 1, "rig": info, "draftSha256": digest(candidate),
+                      "durations": durations, "frameSources": {str(i): source for i in range(1, len(poses) + 1)}},
+                      archive=archive)
+        pose_sheet.replace(folder / "plan-poses.png")
+        for frame in paths:
+            frame.replace(folder / frame.name)
     # An agent may edit poses.json again. Inheritance needs the exact plan that produced the installed rig.
     aseprite_io.copy_atomic(path, folder / "rig-plan.json")
     if hand is not None:

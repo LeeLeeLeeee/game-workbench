@@ -6,6 +6,7 @@ import shutil
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from _common.files import write_png_atomic
 from _common.vlm_review import (
     ask_review,
     ask_two_round,
@@ -526,7 +527,7 @@ def _review_export(folder, spec, text, verdict, open_items, *, previous=None, ex
                else f"초안입니다: 남은 문제 {len(open_items)}개. 앱에서 보고 다시 요청하거나 등록하세요.")
     if previous is None:
         _seal_draft(draft, before, changed)
-        sheet.save(folder / "sheet.png")
+        write_png_atomic(folder / "sheet.png", sheet)
         write_json(folder / "result.json", {**result, "pngSha256": digest(folder / "sheet.png")})
         status(folder, "review", message)
     else:
