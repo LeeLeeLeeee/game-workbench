@@ -3,14 +3,14 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { startWatchers, syncWatchers } from '../../src/main/watch'
+import { startWatchers, watchGame } from '../../src/main/watch'
 import { writeSettings } from '../../src/main/workbench'
 import type { ChangedEvent } from '../../src/shared/types'
 
-const { watchers } = vi.hoisted(() => ({ watchers: [] as EventEmitter[] }))
+const { watchers } = vi.hoisted(() => ({ watchers: [] as (EventEmitter & { close: ReturnType<typeof vi.fn> })[] }))
 vi.mock('chokidar', () => ({
   watch: () => {
-    const watcher = Object.assign(new EventEmitter(), { close: async () => undefined })
+    const watcher = Object.assign(new EventEmitter(), { close: vi.fn(async () => undefined) })
     watchers.push(watcher)
     return watcher
   }
@@ -18,7 +18,7 @@ vi.mock('chokidar', () => ({
 
 let game = ''
 afterEach(() => {
-  syncWatchers([])
+  watchGame(null)
   vi.clearAllTimers()
   vi.useRealTimers()
   watchers.length = 0
@@ -35,7 +35,7 @@ it.each(['ready scan', 'file event'])('announces a write once when the replaceme
   writeFileSync(asset, '{}')
   writeSettings(game, { characterDir: 'assets/characters', palette: null })
   startWatchers({ getWindow: () => null, emit: (_channel, payload) => { events.push(payload as ChangedEvent) } })
-  syncWatchers([{ id: 'g', path: game, name: 'Game', godotPath: null }])
+  watchGame({ id: 'g', path: game, name: 'Game', godotPath: null })
 
   mkdirSync(join(game, 'gym/new'))
   utimesSync(join(game, 'gym'), 1, 1)
@@ -57,4 +57,35 @@ it.each(['ready scan', 'file event'])('announces a write once when the replaceme
   watchers[1].emit('all', 'change', asset)
   vi.advanceTimersByTime(200)
   expect(assetChanges()).toHaveLength(2)
+})
+
+it('closes both previous watchers on switching and drops their pending changes', () => {
+  vi.useFakeTimers()
+  const emit = vi.fn()
+  game = mkdtempSync(join(tmpdir(), 'wb-watch-switch-'))
+  const first = join(game, 'first')
+  const second = join(game, 'second')
+  for (const root of [first, second]) mkdirSync(join(root, 'gym'), { recursive: true })
+  const firstGame = { id: 'first', path: first, name: 'First', godotPath: null }
+  const secondGame = { id: 'second', path: second, name: 'Second', godotPath: null }
+  startWatchers({ getWindow: () => null, emit })
+
+  watchGame(firstGame)
+  mkdirSync(join(first, 'gym/new'))
+  utimesSync(join(first, 'gym'), 1, 1)
+  watchers[0].emit('ready')
+  expect(watchers).toHaveLength(2)
+
+  watchGame(secondGame)
+  expect(watchers[0].close).toHaveBeenCalledOnce()
+  expect(watchers[1].close).toHaveBeenCalledOnce()
+  watchers[1].emit('all', 'change', join(first, 'gym/new/scene.tscn'))
+  watchers[2].emit('all', 'change', join(second, 'gym/scene.tscn'))
+  vi.advanceTimersByTime(300)
+  expect(emit.mock.calls.map(([, event]) => event)).toEqual([{ gameId: 'second', scope: 'gym' }])
+
+  watchGame(secondGame)
+  expect(watchers).toHaveLength(3)
+  watchGame(null)
+  expect(watchers[2].close).toHaveBeenCalledOnce()
 })

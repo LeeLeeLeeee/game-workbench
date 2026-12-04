@@ -33,15 +33,15 @@ beforeEach(() => {
   for (const char of ['alpha_item', 'epsilon_item']) mkdirSync(join(game, 'art', 'make', char), { recursive: true })
 })
 afterEach(async () => {
-  const { syncWatchers } = await import('../../src/main/watch')
-  syncWatchers([])
+  const { watchGame } = await import('../../src/main/watch')
+  watchGame(null)
   rmSync(game, { recursive: true, force: true })
 })
 
 async function arm(): Promise<void> {
-  const { startWatchers, syncWatchers } = await import('../../src/main/watch')
+  const { startWatchers, watchGame } = await import('../../src/main/watch')
   startWatchers({ getWindow: () => null, emit: (_channel, payload) => { events.push(payload as ChangedEvent) } })
-  syncWatchers([{ id: 'g', path: game, name: 'G', godotPath: null }])
+  watchGame({ id: 'g', path: game, name: 'G', godotPath: null })
 }
 
 describe('a make folder the watcher missed', () => {

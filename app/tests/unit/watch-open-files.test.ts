@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
 import { configureAsepriteBridge, syncAsepriteHosts } from '../../src/main/maker/asepriteBridge'
-import { startWatchers, syncWatchers } from '../../src/main/watch'
+import { startWatchers, watchGame } from '../../src/main/watch'
 import { writeSettings } from '../../src/main/workbench'
 
 type Ignore = (path: string, stats?: Stats) => boolean
@@ -23,7 +23,7 @@ vi.mock('chokidar', async (real) => {
 let game = ''
 afterEach(() => {
   syncAsepriteHosts([])
-  syncWatchers([])
+  watchGame(null)
   rmSync(game, { recursive: true, force: true })
 })
 
@@ -92,14 +92,15 @@ it('watches live maker Aseprite saves and keeps other art/make watches limited t
     join(poses, 'spider-poses.aseprite'), join(poses, '_attempt-1/spider-poses.aseprite'),
     join(directions, 'n.aseprite'), join(directions, 'n.png'), join(directions, '_attempt-1/n.aseprite'),
     join(markup, 'markup.json'), join(job, 'request.json'), join(job, 'frame-0.png'),
-    join(game, 'assets/characters/spider/walk.png')]) writeFileSync(file, '{}')
+    join(game, 'assets/characters/spider/walk.png'), join(game, 'assets/characters/.DS_Store'),
+    join(game, 'gym/runtime.gd'), join(game, 'gym/runtime.gd.uid')]) writeFileSync(file, '{}')
   writeSettings(game, { characterDir: 'assets/characters', palette: null, defaultFps: null })
   configureAsepriteBridge(game)
   startWatchers({ getWindow: (): BrowserWindow | null => null, emit: () => undefined })
   // What main/index.ts does with the game list: the bridge hosts, then the watchers.
   const games = [{ id: 'g1', path: game, name: 'Game', godotPath: null }]
   syncAsepriteHosts(games)
-  syncWatchers(games)
+  watchGame(games[0])
 
   const of = (found: { ignored: unknown } | undefined): ((path: string) => boolean) => {
     const ignore = found?.ignored as Ignore
@@ -121,6 +122,9 @@ it('watches live maker Aseprite saves and keeps other art/make watches limited t
   expect(main(join(game, 'art/make/spider/01-design/.markup'))).toBe(true)
   expect(main(join(markup, 'markup.json'))).toBe(true)
   expect(main(join(game, 'assets/characters/spider/walk.png'))).toBe(false)
+  expect(main(join(game, 'assets/characters/.DS_Store'))).toBe(true)
+  expect(main(join(game, 'gym/runtime.gd'))).toBe(false)
+  expect(main(join(game, 'gym/runtime.gd.uid'))).toBe(true)
   expect(bridge(join(job, 'frame-0.png'))).toBe(true)
   expect(bridge(join(job, 'request.json'))).toBe(false)
   expect(bridge(job)).toBe(false)

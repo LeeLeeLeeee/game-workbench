@@ -793,6 +793,36 @@ test('counts running agents in other games without counting their queued request
   await expect(page.locator('.topbar-actions').getByRole('status')).toHaveCount(0)
 })
 
+test('reads another game on opening the chooser and follows external changes after switching', async () => {
+  const picker = page.getByRole('combobox', { name: '게임', exact: true })
+  const option = (name: string) => page.getByRole('listbox', { name: '게임' }).getByRole('option', { name: new RegExp(name) })
+  await picker.click()
+  await expect(option('Other Game')).not.toContainText('확인할 것')
+  await picker.press('Escape')
+
+  const folder = join(root, 'other-game', 'art', 'make', 'alpha_item')
+  cpSync(dir('alpha_item'), folder, { recursive: true })
+  rmSync(join(folder, 'decisions.json'), { force: true })
+  const file = join(folder, 'status.json')
+  const candidates = ['01-design/design-v1.png', '01-design/design-v2.png', '01-design/design-v3.png']
+  writeFileSync(file, status('alpha_item', '01-design', 'needs_review', new Date().toISOString(), { candidates }))
+
+  await picker.press('ArrowDown')
+  await expect(option('Other Game')).toContainText('확인할 것 1')
+  await option('Other Game').click()
+  await expect(picker).toHaveValue('Other Game · 확인할 것 1')
+  await expect(group('내가 확인할 것')).toContainText('alpha_item')
+
+  writeFileSync(file, status('alpha_item', '01-design', 'failed', new Date().toISOString(), { message: '후보를 만들지 못했습니다.' }))
+  await expect(group('멈춘 것')).toContainText('alpha_item')
+  await expect(picker).toHaveValue('Other Game')
+
+  await picker.click()
+  await option('Todo Test').click()
+  await expect(picker).toHaveValue(/^Todo Test/)
+  await expect(group('멈춘 것')).not.toContainText('alpha_item')
+})
+
 test('retries and partially accepts a batch of first runs across all three task kinds', async () => {
   const gameId = 'batch-game'
   const batchGame = join(root, gameId)

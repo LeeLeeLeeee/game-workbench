@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { readTab, type AddGameResult, type AppStateView, type StageTarget, type TabId } from '../shared/types'
 import type { AssetLocation } from './assets/AssetsTab'
 import { AssetsMenu, type AssetsRoute } from './assets/home/AssetsMenu'
@@ -101,7 +101,14 @@ export function App() {
   const tab = savedTab ?? 'todo'
   const games = state?.games ?? []
   const game = games.find((g) => g.id === gameId) ?? games[0] ?? null
-  const { todo, refresh: refreshTodo } = useTodo(game?.id ?? null, tab === 'todo')
+  const openGameId = game?.id ?? null
+  useLayoutEffect(() => {
+    void window.wb.setOpenGame(openGameId).catch((error: unknown) => console.warn('게임 파일을 감시하지 못했습니다.', error))
+  }, [openGameId])
+  useEffect(() => {
+    if (openGameId !== null) void refresh()
+  }, [openGameId, refresh])
+  const { todo, refresh: refreshTodo } = useTodo(openGameId, tab === 'todo')
 
   const go = (nextGameId: string, nextTab: TabId): void => {
     // A menu opens at its start (the asset or skill library), as the asset tab always did.
@@ -220,7 +227,7 @@ export function App() {
           </span>}
           {game && <div className="project-switcher">
             <label htmlFor="project-select" className="caption">게임</label>
-            <Dropdown id="project-select" aria-label="게임" variant="game" value={game.id} onChange={(id) => leaveNewAsset(() => go(id, tab))}
+            <Dropdown id="project-select" aria-label="게임" variant="game" value={game.id} onOpen={refresh} onChange={(id) => leaveNewAsset(() => go(id, tab))}
               options={games.map((project) => ({
                 value: project.id, label: project.name,
                 detail: project.attention > 0 ? `확인할 것 ${project.attention}` : undefined

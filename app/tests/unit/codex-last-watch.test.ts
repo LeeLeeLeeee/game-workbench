@@ -23,15 +23,15 @@ beforeEach(() => {
   mkdirSync(join(game, 'art/make/known'), { recursive: true })
 })
 afterEach(async () => {
-  const { syncWatchers } = await import('../../src/main/watch')
-  syncWatchers([])
+  const { watchGame } = await import('../../src/main/watch')
+  watchGame(null)
   await Promise.all(h.watchers.map((w) => w.close()))
   rmSync(game, { recursive: true, force: true })
 })
 async function arm(): Promise<FSWatcher> {
-  const { startWatchers, syncWatchers } = await import('../../src/main/watch')
+  const { startWatchers, watchGame } = await import('../../src/main/watch')
   startWatchers({ getWindow: () => null, emit: (_channel, payload) => events.push(payload as ChangedEvent) })
-  syncWatchers([{ id: 'g', path: game, name: 'G', godotPath: null }])
+  watchGame({ id: 'g', path: game, name: 'G', godotPath: null })
   const w = h.watchers[0]
   await new Promise<void>((done) => w.once('ready', done))
   // Avoid deliberately changing directories during the separate startup-rescan window.
@@ -80,8 +80,8 @@ describe('last: adding missed directories with real chokidar', () => {
     await vi.waitFor(() => expect(extra in watcher.getWatched()).toBe(true), { timeout: 3000 })
     events = []
     watcher.emit('all', 'change', join(game, 'art/make/known/status.json'))
-    const { syncWatchers } = await import('../../src/main/watch')
-    syncWatchers([]); await settle()
+    const { watchGame } = await import('../../src/main/watch')
+    watchGame(null); await settle()
     expect(events).toHaveLength(0)
     expect(watcher.closed).toBe(true)
   })

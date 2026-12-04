@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MainContext } from '../../src/main/context'
-import { startWatchers, syncWatchers } from '../../src/main/watch'
+import { startWatchers, watchGame } from '../../src/main/watch'
 import { writeSettings } from '../../src/main/workbench'
 import type { ChangedEvent } from '../../src/shared/types'
 
@@ -35,11 +35,11 @@ beforeEach(() => {
   mkdirSync(join(game, 'other'))
   writeSettings(game, settings('assets/characters'))
   startWatchers(ctx)
-  syncWatchers([{ id: 'g1', path: game, name: 'Game', godotPath: null }])
+  watchGame({ id: 'g1', path: game, name: 'Game', godotPath: null })
 })
 
 afterEach(() => {
-  syncWatchers([])
+  watchGame(null)
   rmSync(game, { recursive: true, force: true })
 })
 
@@ -50,10 +50,10 @@ describe('watchers', () => {
     ['.animations/asset-key/job-id', '.markup/drafts/id/rev-1/markup.json'],
     ['doodle-map', '.room-doodle/rev-1.json']
   ])('keeps a first private drawing save in %s out of maker notifications during startup', async (folder, file) => {
-    syncWatchers([])
+    watchGame(null)
     const step = join(game, 'art/make', folder)
     mkdirSync(step, { recursive: true })
-    syncWatchers([{ id: 'g1', path: game, name: 'Game', godotPath: null }])
+    watchGame({ id: 'g1', path: game, name: 'Game', godotPath: null })
     const path = join(step, file)
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, '{}')
@@ -133,7 +133,7 @@ describe('watchers', () => {
   })
 
   it.each(['a directory', 'a symlink'])('reports existing files overwritten during the first scan with characterDir as %s', async (kind) => {
-    syncWatchers([])
+    watchGame(null)
     const maker = join(game, 'art/make/goblin')
     const characters = join(game, 'assets/characters')
     if (kind === 'a symlink') {
@@ -150,7 +150,7 @@ describe('watchers', () => {
     ] as const
     for (const [file, before] of changes) writeFileSync(file, before)
     const before = [maker, assets].map((dir) => statSync(dir).mtimeMs)
-    syncWatchers([{ id: 'g1', path: game, name: 'Game', godotPath: null }])
+    watchGame({ id: 'g1', path: game, name: 'Game', godotPath: null })
     for (const [file, , after] of changes) writeFileSync(file, after)
     expect([maker, assets].map((dir) => statSync(dir).mtimeMs)).toEqual(before)
     await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'assets' }), { timeout: 2000 })
@@ -169,7 +169,7 @@ describe('watchers', () => {
       for (const file of ['spec.json', 'status.json', '01-design/a.png']) writeFileSync(join(big, `art/make/item_${n}`, file), '{}')
     }
     try {
-      syncWatchers([{ id: 'g1', path: game, name: 'Game', godotPath: null }, { id: 'g2', path: big, name: 'Big', godotPath: null }])
+      watchGame({ id: 'g2', path: big, name: 'Big', godotPath: null })
       // New folders over the first moments, so some appear while that scan runs.
       const made: string[] = []
       for (let n = 0; n < 6; n++) {
@@ -188,15 +188,15 @@ describe('watchers', () => {
         }, { timeout: 12_000, interval: 500 })
       }
     } finally {
-      syncWatchers([])
+      watchGame(null)
       rmSync(big, { recursive: true, force: true })
     }
   }, 90_000)
 
   it('emits a maker change for art/make/<char>/status.json and ignores its pictures', async () => {
-    syncWatchers([])
+    watchGame(null)
     mkdirSync(join(game, 'art/make/goblin/01-design'), { recursive: true })
-    syncWatchers([{ id: 'g1', path: game, name: 'Game', godotPath: null }])
+    watchGame({ id: 'g1', path: game, name: 'Game', godotPath: null })
     writeFileSync(join(game, 'art/make/goblin/01-design/design-v1.png'), 'x')
     await new Promise(resolve => setTimeout(resolve, 1500))
     expect(events).toEqual([])

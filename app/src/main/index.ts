@@ -16,7 +16,7 @@ import { registerMakerIpc } from './maker/ipc'
 import { registerRoomIpc } from './maker/roomIpc'
 import { configureAsepriteBridge, syncAsepriteHosts } from './maker/asepriteBridge'
 import { runReview } from './agents/review'
-import { startWatchers, syncWatchers } from './watch'
+import { startWatchers, watchGame } from './watch'
 import { startWorkbenchMcp } from './mcp'
 
 // Tests point userData at a temp folder so they never touch the real config.
@@ -24,6 +24,12 @@ if (process.env.WB_USER_DATA) app.setPath('userData', process.env.WB_USER_DATA)
 
 let mainWindow: BrowserWindow | null = null
 const ctx = createContext(() => mainWindow)
+let openGameId: string | null = null
+
+function setOpenGame(gameId: string | null): void {
+  openGameId = gameId
+  watchGame(gameId === null ? null : loadConfig().games.find((game) => game.id === gameId) ?? null)
+}
 
 /** How long closing waits for the saves the screen still has. */
 const FLUSH_BEFORE_CLOSE_MS = 3000
@@ -63,9 +69,11 @@ function createWindow(): BrowserWindow {
     event.preventDefault()
     void flushThen(win, () => { if (!win.isDestroyed()) win.close() })
   })
-  mainWindow.on('closed', () => {
+  win.on('closed', () => {
     mainWindow = null
+    setOpenGame(null)
   })
+  win.webContents.on('render-process-gone', () => setOpenGame(null))
 
   if (process.env.ELECTRON_RENDERER_URL) {
     void win.loadURL(process.env.ELECTRON_RENDERER_URL)
@@ -110,15 +118,18 @@ app.whenReady().then(() => {
     else void stop()
   })
   process.on('exit', () => agents.killAll())
-  // The game list at start and after each change: the Aseprite bridge hosts, then the file watchers.
+  startWatchers(ctx)
   const selectPoseGame = registerAnimationPoseIpc(dirname(app.getAppPath()))
-  registerConfigIpc(ctx, agents, (games) => { syncAsepriteHosts(games); syncWatchers(games) }, selectPoseGame)
+  registerConfigIpc(ctx, agents, (games) => {
+    // The bridge also serves agent runs in games that aren't open.
+    syncAsepriteHosts(games)
+    watchGame(games.find((game) => game.id === openGameId) ?? null)
+  }, selectPoseGame, setOpenGame)
   registerAssetsIpc(agents)
   registerGymIpc(ctx, agents)
   registerMakerIpc(agents, ctx)
   registerRoomIpc(ctx)
   registerAgentIpc(agents)
-  startWatchers(ctx)
   startWorkbenchMcp(ctx)
   const win = createWindow()
   const warning = configLoadWarning()
