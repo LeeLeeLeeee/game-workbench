@@ -212,10 +212,15 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onRequ
   const [deleteItem, setDeleteItem] = useState<TodoItem | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
-  const current = items.find((item) => item.key === selected) ?? items.reduce<TodoItem | null>((latest, item) => {
-    if (item.group !== 'review') return latest
-    return latest === null || item.updatedAt > latest.updatedAt ? item : latest
-  }, null)
+  // Without a pick the detail stays on the review row it showed last; a newer result arriving does not take over.
+  const shown = useRef<string | null>(null)
+  const current = items.find((item) => item.key === selected)
+    ?? items.find((item) => item.key === shown.current && item.group === 'review')
+    ?? items.reduce<TodoItem | null>((latest, item) => {
+      if (item.group !== 'review') return latest
+      return latest === null || item.updatedAt > latest.updatedAt ? item : latest
+    }, null)
+  useEffect(() => { shown.current = current?.key ?? null })
   const recordPublication = (item: TodoItem, receipt: Receipt): void => {
     nextAfterPublication.current = nextReview(items, item.key)?.key ?? null
     setPublished(item)
