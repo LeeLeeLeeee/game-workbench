@@ -1,12 +1,15 @@
 // 부위 review's pointer state and 부위 고치기 (끌어서 밀기, 2026-11-18): the part pinned by a click and the one under the
 // pointer, cells handed to other parts while editing (with one undo step per drag), and applying them.
 import { useState } from 'react'
+import type { PartMoveBasis } from '../../../../shared/contracts/maker'
 import type { PartMove } from '../../../../shared/maker/files'
 import type { Point } from '../../../../shared/maker/projection'
 import { dropIslands, giveBack, pushBorder, type SuspectCells } from './partReview'
 import { errorText } from '../../../input'
 import { partLabel } from '../helpers'
 import type { PartEdit, PartReviewData } from '../PartReview'
+
+export interface PartDraft { basis: PartMoveBasis; cells: Map<string, string> }
 
 interface PartEditArgs {
   gameId: string
@@ -31,6 +34,9 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
   const [editHistory, setEditHistory] = useState<Map<string, string>[]>([])
   const [editBusy, setEditBusy] = useState(false)
   const [editNote, setEditNote] = useState('')
+  const [basis, setBasis] = useState<PartMoveBasis | null>(null)
+  const basisChanged = basis !== null && (partReview?.basis?.fingerprint !== basis.fingerprint || partReview.basis.attempt !== basis.attempt)
+  const editProblem = basisChanged ? '부위 그림이 바뀌었습니다. 다시 읽고 고르세요' : partReview?.moveProblem
 
   // 부위 고치기 keeps the part being widened lit: hovering the list or the picture does not change it, and a click only picks another.
   const litPart = partEdit !== null ? pinned : hovered ?? pinned
@@ -38,6 +44,8 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
 
   /** 부위 고치기 on, widening `name`. */
   const fixPart = (name: string): void => {
+    if (!partReview?.basis || editProblem) return
+    setBasis(basis ?? partReview.basis)
     // The commands sit above the picture of parts (부위 색 or 원래 색), not above 합친 그림 or 확정한 원본.
     showParts()
     setPartEdit((was) => was ?? new Map())
@@ -49,7 +57,8 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
   }
   /** "○○ 부위로 고치기": the suspect cells go to the suggested part in 부위 고치기 (those cut off from it stay), applied by the user. */
   const suggest = (suspect: SuspectCells): void => {
-    if (partReview === null) return
+    if (!partReview?.basis || editProblem) return
+    setBasis(basis ?? partReview.basis)
     const [w, h] = partReview.rig.canvas
     const before = partEdit ?? new Map<string, string>()
     const placed = new Map(before)
@@ -69,7 +78,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
   }
   /** One drag over the picture: it pushes the widened part's border, or with Alt gives cells back (one undo step per drag). */
   const strokeParts = (cells: Point[], back: boolean, start: boolean): void => {
-    if (partReview === null) return
+    if (partReview === null || editProblem) return
     if (!back && pinned === null) { setEditNote('넓힐 부위를 목록에서 먼저 누르세요.'); return }
     const [w, h] = partReview.rig.canvas
     if (start) {
@@ -89,9 +98,8 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
   }
   const applyPartEdit = async (): Promise<void> => {
     if (partEdit === null || partEdit.size === 0) return
-    const basis = partReview?.basis
-    if (!basis || partReview?.moveProblem) {
-      setEditNote(partReview?.moveProblem ?? '부위 지도를 다시 확인하세요.')
+    if (!basis || editProblem) {
+      setEditNote(editProblem ?? '부위 지도를 다시 확인하세요.')
       return
     }
     setEditBusy(true)
@@ -101,6 +109,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
       if (!result.ok) { setEditNote(result.problems.map((p) => p.message).join(' ')); return }
       setPartEdit(null)
       setEditNote('')
+      setBasis(null)
       setNotice('옮긴 칸을 적용하고 부위를 다시 잘랐습니다.')
       await onChanged()
     } catch (e) {
@@ -114,7 +123,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
     onUndo: () => { setPartEdit(editHistory.at(-1) ?? new Map()); setEditHistory((hist) => hist.slice(0, -1)) },
     onClear: () => { setEditHistory((hist) => [...hist, partEdit]); setPartEdit(new Map()) },
     onApply: () => void applyPartEdit(),
-    onStop: () => { setPartEdit(null); setEditNote('') },
+    onStop: () => { setPartEdit(null); setBasis(null); setEditNote('') },
     onStroke: strokeParts
   } : null
 
@@ -134,16 +143,18 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
       setPinned(null)
       setHovered(null)
       setHoverSuspect(null)
+      setBasis(null)
       setPartEdit(null)
       setEditNote('')
     },
     /** Another stage picked: editing stops (the pin stays). */
-    stop: (): void => setPartEdit(null),
+    stop: (): void => { setPartEdit(null); setBasis(null) },
     /** Cells moved but not applied yet, to keep while another stage tab is open. */
-    unsent: (): PartMove[] | null => partEdit !== null && partEdit.size > 0 ? partMoves(partEdit) : null,
+    unsent: (): PartDraft | null => basis && partEdit?.size ? { basis, cells: partEdit } : null,
     /** Back on 부위 with the same attempt: 부위 고치기 opens again with the kept cells (the pin stayed). */
-    resume: (moves: PartMove[]): void => {
-      setPartEdit(new Map(moves.flatMap((move) => move.cells.map(([x, y]) => [`${x},${y}`, move.part] as const))))
+    resume: (draft: PartDraft): void => {
+      setBasis(draft.basis)
+      setPartEdit(draft.cells)
       setEditHistory([])
       setEditNote('')
     }

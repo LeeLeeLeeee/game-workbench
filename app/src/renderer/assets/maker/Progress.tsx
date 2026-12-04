@@ -43,7 +43,7 @@ import { partsReviewParts } from './progress/PartsReview'
 import { RoomDoodleRetry } from './progress/RoomDoodleRetry'
 import { RedoRequest } from './progress/RedoRequest'
 import { StepDetails } from './progress/StepDetails'
-import { usePartEdit } from './progress/usePartEdit'
+import { usePartEdit, type PartDraft } from './progress/usePartEdit'
 import { ResultViews, StagePills } from './progress/StagePills'
 import { RegistrationBackups } from './progress/RegistrationBackups'
 import { RegistrationFileChoiceForm, RegistrationFinder } from './progress/RegistrationControls'
@@ -63,7 +63,7 @@ interface PlacementDraft {
 interface StepDraft {
   stepId: string
   attempt: number
-  edits: FixEdits
+  edits: FixEdits | PartDraft
 }
 
 interface ProgressProps {
@@ -438,9 +438,12 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   // Only while the brought-back edits are still the ones in hand and the review is theirs (a new attempt opens empty).
   const jointStart = canvasStart?.version === reviewVersion && canvasStart.edits === stepFix ? stepFix : null
   const failedParts = partsStep?.state === 'failed'
+  const reviewableParts = failedParts || partsStep?.state === 'needs_review'
+  const directionsStep = job.steps.find((s) => s.id === '07-directions')
+  const directionsPending = directionsStep === undefined || directionsStep.state === 'pending'
   const { data: partReview, loading: partsLoading } = usePartReview(gameId, view.char, partsVersion, partsFolder, view.skeleton?.canvas ?? [1, 1],
-    ['parts', 'complete'].includes(stage.id) && partsStep !== undefined && partsStep.outputs.length > 0 && partsStep.state !== 'pending', failedParts)
-  const parts = usePartEdit({ gameId, char: view.char, partReview, onParts: stage.id === 'parts' && !failedParts, setNotice, onChanged,
+    ['parts', 'complete'].includes(stage.id) && partsStep !== undefined && (reviewableParts || partsStep.outputs.length > 0) && partsStep.state !== 'pending', reviewableParts, failedParts)
+  const parts = usePartEdit({ gameId, char: view.char, partReview, onParts: stage.id === 'parts' && reviewableParts && directionsPending && !frozen && !view.stale, setNotice, onChanged,
     showParts: () => setPictureView((was) => was === 'plain' ? was : 'map') })
   const resultSteps = stageSteps.slice(0, stageSteps.indexOf(step) + 1)
   const mainImage = resultSteps.flatMap((s) => s.outputs.filter((o) => isImage(o.file)).slice(0, 1)).at(-1)
@@ -620,8 +623,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   /** Another stage tab: 관절, 프롭 and 부위 edits not sent yet wait for this step (맵 keeps its own drafts). */
   const keepUnsent = (): void => {
     if (job.kind === 'map') return
-    const moves = parts.unsent()
-    const edits = moves ? { moves } : stepFix
+    const edits = parts.unsent() ?? stepFix
     if (edits) stepDrafts.current.set(unsentKey(step.id), { stepId: step.id, attempt: step.attempt, edits })
     else stepDrafts.current.delete(unsentKey(step.id))
   }
@@ -634,7 +636,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     // A new attempt (a redo here or a change from elsewhere) drops what was drawn on the old result.
     if (!draft || draft.attempt !== next.attempt || !next.canFix) return
     restoring.current = { stepId: next.id, attempt: next.attempt }
-    if ('moves' in draft.edits) { parts.resume(draft.edits.moves); return }
+    if ('basis' in draft.edits) { parts.resume(draft.edits); return }
     setFix(draft.edits)
     setCanvasStart({ version: reviewEditKey(next), edits: draft.edits })
   }
@@ -883,7 +885,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   // The review screen places 부위's pieces itself: views in the 보기 줄, the picture on the stage, 같음/다름 in the 읽는 줄.
   const partsView = showFinal && !showDirections && job.kind === 'character' ? partsReviewParts(partsProps) : null
   const partsListed = !working && (stage.id === 'parts' || stage.id === 'complete') && partReview !== null
-  const fixable = stage.id === 'parts' && !failedParts && step.canFix && !frozen
+  const partsFixRow = stage.id === 'parts' && reviewableParts
+  const partMoveNote = partReview?.moveProblem ?? (partReview?.basis ? '' : '칸을 옮기려면 부위 지도를 다시 읽으세요.')
+  const fixable = partsFixRow && directionsPending && step.canFix && !frozen && !view.stale && partMoveNote === ''
   const helpItems = [
     ...stageHelp(stageNotes, touchReview ? { kind: job.kind, canMark: Boolean(canMarkTouch) } : undefined),
     ...(showFinal && job.kind === 'map' ? ['배치 보기는 타일과 프롭으로 그린 초안입니다. 칸 색상표는 지형마다 다른 색을 씁니다.', '그림과 Godot용 배치 초안을 받습니다. Godot에서 직접 배치하세요.'] : []),
@@ -1255,7 +1259,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         } : undefined} />}
         saved={{ finishing, running: run?.state === 'running', queued: waiting, startFailed: startFailed(blocking) }} />
       {partsListed && <PartReviewControls changes={view.characterRegistration?.partChanges} data={partReview} pinned={parts.pinned} onHover={parts.setHovered} onPin={parts.pin}
-        onFixPart={fixable ? parts.fixPart : null} onSuggest={fixable ? parts.suggest : null} onSuspect={parts.setHoverSuspect} edit={parts.editing} />}
+        moveNote={partsFixRow ? partMoveNote : null} onFixPart={fixable ? parts.fixPart : null} onSuggest={fixable ? parts.suggest : null} onSuspect={parts.setHoverSuspect} edit={parts.editing} />}
       <details className="review-fold" open={detailsStage === stage.id} onToggle={(e) => setDetailsStage(e.currentTarget.open ? stage.id : null)}>
         <summary>{stage.label} 자세히</summary>
         {detailsStage === stage.id && <StepDetails gameId={gameId} view={view} label={stage.label} steps={stage.id === 'complete' ? [step] : stageSteps} image={image}

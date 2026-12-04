@@ -82,8 +82,8 @@ function cellsImage(cells: Uint8Array, [w, h]: Point, colour: string): string | 
   return canvas.toDataURL()
 }
 
-export function usePartReview(gameId: string, char: string, version: string, folder: string, canvas: Point, enabled: boolean, requireComplete: boolean) {
-  const identity = JSON.stringify([gameId, char, version, folder, canvas, enabled, requireComplete])
+export function usePartReview(gameId: string, char: string, version: string, folder: string, canvas: Point, enabled: boolean, reviewable: boolean, requireComplete: boolean) {
+  const identity = JSON.stringify([gameId, char, version, folder, canvas, enabled, reviewable, requireComplete])
   const [loaded, setLoaded] = useState<{ identity: string; data: PartReviewData | null } | null>(null)
   const [w, h] = canvas
   useEffect(() => {
@@ -93,7 +93,7 @@ export function usePartReview(gameId: string, char: string, version: string, fol
       if (alive) setLoaded({ identity, data })
     }
     void (async () => {
-      const snapshot = await window.wb.makerPartReview(gameId, char).catch(() => null)
+      const snapshot = reviewable ? await window.wb.makerPartReview?.(gameId, char).catch(() => null) ?? null : null
       const [json, checks] = snapshot === null ? await Promise.all([
         window.wb.makerJson(gameId, char, `${folder}/rig.json`).catch(() => null),
         window.wb.makerJson(gameId, char, `${folder}/checks.json`).catch(() => null)
@@ -109,16 +109,16 @@ export function usePartReview(gameId: string, char: string, version: string, fol
       }))
       if (!alive) return
       const drawn = read.filter((l): l is Omit<Layer, 'ring' | 'hidden'> => l !== null)
-      if (requireComplete && drawn.length !== read.length) return finish(null)
+      if ((requireComplete || snapshot !== null) && drawn.length !== read.length) return finish(null)
       const hidden = hiddenCells(drawn.map((l) => l.mask))
       const layers = drawn.map((l, i): Layer => ({ ...l, ring: cellsImage(partRing(l.mask, ...rig.canvas), rig.canvas, '#fff'), hidden: cellsImage(hidden[i], rig.canvas, '#fff') }))
       const masks = drawn.map((l) => l.mask)
-      const owner = Array.from({ length: w * h }, (_, k): string | null => drawn[topLayer(masks, k)]?.name ?? null)
+      const owner = Array.from({ length: rig.canvas[0] * rig.canvas[1] }, (_, k): string | null => drawn[topLayer(masks, k)]?.name ?? null)
       finish({ rig, layers, checks: readPartChecks(checks, rig), owner, basis: snapshot?.basis ?? null,
         moveProblem: snapshot?.problem ?? null })
     })().catch(() => finish(null))
     return () => { alive = false }
-  }, [gameId, char, folder, w, h, enabled, requireComplete, identity])
+  }, [gameId, char, folder, w, h, enabled, reviewable, requireComplete, identity])
   const current = loaded?.identity === identity ? loaded : null
   return { data: enabled ? current?.data ?? null : null, loading: enabled && current === null }
 }
@@ -396,6 +396,7 @@ export function PartEditBar({ edit, rig }: { edit: PartEdit; rig: PartRig }) {
 }
 
 interface ControlsProps {
+  moveNote: string | null
   changes?: Record<string, string>
   data: PartReviewData
   pinned: string | null
@@ -435,7 +436,7 @@ export const PART_CONTROLS_HELP = {
 } as const
 
 /** The parts list, 부위 고치기 and the suspect cells; their how-to sentences are in "?" (PART_CONTROLS_HELP). */
-export function PartReviewControls({ changes, data, pinned, onHover, onPin, onFixPart, onSuggest, onSuspect, edit }: ControlsProps) {
+export function PartReviewControls({ changes, data, pinned, onHover, onPin, onFixPart, onSuggest, onSuspect, edit, moveNote }: ControlsProps) {
   const suspectCells = (name: string): number => data.checks.suspects.filter((s) => s.part === name).reduce((n, s) => n + s.cells.length, 0)
   return <div className="mk-part-controls">
     <section aria-label="부위 목록">
@@ -457,12 +458,13 @@ export function PartReviewControls({ changes, data, pinned, onHover, onPin, onFi
       })}</ol>
     </section>
     {/* Always there while fixes can be sent (2026-11-18 부위 고치기), so pinning does not change the column's height. */}
-    {onFixPart && <section aria-label="부위 고치기">
+    {moveNote !== null && <section aria-label="부위 고치기">
       <h3 className="h-card">부위 고치기</h3>
       {edit === null ? <>
-        <Button disabled={pinned === null} disabledReason={pinned === null ? '목록이나 그림에서 부위를 먼저 누르세요' : null}
-          onClick={() => { if (pinned !== null) onFixPart(pinned) }}>{pinned === null ? '부위 영역 넓히기' : `${partLabel(pinned)} 영역 넓히기`}</Button>
+        <Button disabled={onFixPart === null || pinned === null} disabledReason={moveNote || (pinned === null ? '목록이나 그림에서 부위를 먼저 누르세요' : null)}
+          onClick={() => { if (pinned !== null) onFixPart?.(pinned) }}>{pinned === null ? '부위 영역 넓히기' : `${partLabel(pinned)} 영역 넓히기`}</Button>
       </> : <p className="caption">{edit.target === null ? '넓힐 부위를 목록에서 누르세요.' : `${partLabel(edit.target)} 영역을 넓히는 중입니다. 목록에서 다른 부위를 누르면 그 부위를 넓힙니다.`} 되돌리기와 적용하기는 그림 위에 있습니다.</p>}
+      <p className="caption mk-part-move-note" aria-live="polite">{moveNote}</p>
     </section>}
     <section aria-label="부위 배정 확인">
       <h3 className="h-card">다른 부위의 픽셀이 섞였나요?</h3>

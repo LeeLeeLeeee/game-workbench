@@ -1835,6 +1835,11 @@
   line-height: 1.6;
 }
 
+.mk-part-move-note {
+  block-size: 3.2em;
+  overflow: auto;
+}
+
 .mk-part-legend {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
