@@ -231,7 +231,7 @@ test('여러 개 한꺼번에: one line each; over the agent limit they wait, th
   // A waiting asset's page shows its place and 대기 취소, not a plain 실행 that would go past the limit.
   await card(section('작업 중'), '두루마리').click()
   const waitingPage = page.getByRole('region', { name: '에셋 한 장' })
-  await expect(waitingPage).toContainText('대기 · 앞에 1건')
+  await expect(waitingPage).toContainText('대기 2번째 · 에이전트는 한 번에 3건까지 돌고 나머지는 차례를 기다립니다.')
   await expect(waitingPage.getByRole('button', { name: '대기 취소' })).toBeVisible()
   await expect(waitingPage.getByRole('button', { name: '실행', exact: true })).toHaveCount(0)
   await waitingPage.getByRole('button', { name: '에셋', exact: true }).click()

@@ -605,7 +605,7 @@ test('past three running agents a request waits in line: 대기 with 대기 취�
     await expect(sheet().locator('.screen-head-status')).toContainText(name === '줄 d' ? '대기' : '에이전트 작업 중')
   }
   const refine = sheet().getByRole('region', { name: '에이전트와 다듬기' })
-  await expect(refine.getByRole('status').filter({ hasText: '대기 · 다음 차례입니다' })).toBeVisible()
+  await expect(refine.getByRole('status').filter({ hasText: '대기 1번째 · 에이전트는 한 번에 3건까지 돌고 나머지는 차례를 기다립니다.' })).toBeVisible()
   await expect(refine.getByRole('button', { name: '실행', exact: true })).toHaveCount(0)
   await refine.getByRole('button', { name: '대기 취소' }).click()
   await expect(refine.getByRole('button', { name: '대기 취소' })).toHaveCount(0)
