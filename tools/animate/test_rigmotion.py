@@ -7,12 +7,17 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 
 import numpy as np
 from PIL import Image
 
 import motion_check as mc
 import rig_partrig
+import rigmotion
+from clip_pkg import rig_ops
 
 REPO = Path(__file__).resolve().parents[2]
 FIXTURE = Path(__file__).resolve().parent / 'tests/fixtures/rock_golem'
@@ -43,6 +48,27 @@ def test_part_measurement_only_counts_explicit_landmark_colors():
     explicit = mc.pc.measure(*args, R=0, landmarks={'badge': badge, 'absent': (1, 2, 3)})['body']
     assert not any(key.startswith('want_') for key in default)
     assert explicit == {**default, 'want_badge': 1}
+
+
+@pytest.mark.parametrize("entrypoint", ["clip", "rigmotion"])
+def test_motion_check_crash_does_not_read_last_success(tmp_path, monkeypatch, entrypoint):
+    out = tmp_path / "plan-check"
+    out.mkdir()
+    report = out / "check.json"
+    report.write_text(json.dumps({"pass": True, "fails": [], "warnings": [], "travel": {}, "loop": {}}))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: subprocess.CompletedProcess(
+        a[0], 1, "", "KeyError: 'no_such_part'"))
+    if entrypoint == "clip":
+        monkeypatch.setattr(rig_ops, "registered_original", lambda *a: None)
+        monkeypatch.setattr(rig_ops, "rig_keep", lambda *a: [])
+        check = lambda: rig_ops.rig_check(tmp_path, {"asset": "golem", "durationMs": 200}, PLAN, out)
+    else:
+        args = SimpleNamespace(rig=str(RIG), plan=str(PLAN), original=str(ORIGINAL), keep="")
+        check = lambda: rigmotion.check(args, out)
+
+    with pytest.raises(ValueError, match="no_such_part"):
+        check()
+    assert not report.exists()
 
 
 class RigMotionTests(unittest.TestCase):
