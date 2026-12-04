@@ -13,18 +13,17 @@ from tempfile import TemporaryDirectory
 import time
 from urllib.parse import unquote
 
+from agy_design_run import FAILURE_FILE, RUN_ID, STEP, collection_failure, enabled_for, launch_time, scoped_run
 from request_check import Stop, read_json, verified_sketch
 from status import load
 from step_state import sha256, write_json_atomic
 
 MODEL = "gemini-4-neon-high"
-STEP = "01-design"
 TIMEOUT = 300
 COLLECT_WAIT = 20
 SHEET = "sheet-v2.png"
 SHEET_RECORD = "sheet-v2.json"
 RAW_FILES = ("sheet-agy-v1.jpg", "sheet-agy-v1.raw.png")
-RUN_ID = re.compile(r"[0-9]{17}-[0-9a-f]{8}")
 SESSION_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 CANDIDATE = re.compile(r"candidate[\w.-]*\.(?:jpe?g|png)", re.I)
 CHANGED = "01 디자인이 멈췄거나 다른 시도로 바뀌었습니다."
@@ -130,7 +129,7 @@ def remove_background(source, destination, background="#ff00ff"):
 def design_state(asset):
     manifest, spec, _, status, decisions = load(asset)
     design = status["steps"].get(STEP)
-    if spec.get("kind", "character") != "character" or spec.get("agyCandidates") is not True or not design:
+    if not enabled_for(spec) or not design:
         raise Stop("첫 캐릭터 디자인에서 agy 후보를 선택한 요청만 받을 수 있습니다.")
     if design["attempt"] != 1 or any(
         dec["step"] == STEP and dec["kind"] in ("pick", "redo") and dec["id"] not in design["handled"]
@@ -253,10 +252,6 @@ def generate(executable, asset, scratch, started_at, prompt, refs, deadline):
                 except subprocess.TimeoutExpired:
                     child.kill()
                     child.wait()
-
-
-def launch_time(run_id):
-    return datetime.strptime(run_id.split("-")[0], "%Y%m%d%H%M%S%f").replace(tzinfo=timezone.utc)
 
 
 def run(asset, run_id):
@@ -410,22 +405,40 @@ def publish(asset, scratch, run_id, started_at):
 
 
 def collect(asset, wait):
-    scope = json.loads(os.environ.get("WB_AGENT_SCOPE", "{}"))
-    run_id = scope.get("agyDesignRun")
+    run_id = scoped_run(asset)
     if run_id == "unavailable":
         raise Stop("앱 설정에서 agy 실행 파일을 찾지 못했습니다.")
     if run_id == "python-unavailable":
         raise Stop("agy 그림의 배경을 지울 Python을 찾지 못했습니다. Python 3에 NumPy와 Pillow가 필요합니다.")
-    if not isinstance(run_id, str) or not RUN_ID.fullmatch(run_id) or str(asset) not in (
-        str(Path(folder).resolve()) for folder in scope.get("dirs", [])
-    ):
+    if not run_id:
         raise Stop("이 실행에 연결된 agy 그림 작업이 없습니다.")
     _, _, design = design_state(asset)
     started_at = design["startedAt"]
     launch = launch_time(run_id)
-    if not started_at or datetime.fromisoformat(started_at.replace("Z", "+00:00")) < launch:
+    if design["state"] != "running" or not started_at or datetime.fromisoformat(started_at.replace("Z", "+00:00")) < launch:
         raise Stop(CHANGED)
     scratch = asset / ".agy-design" / run_id
+    if scratch.resolve() != scratch:
+        raise Stop("agy 임시 폴더를 사용할 수 없습니다.")
+    if reason := collection_failure(scratch, started_at):
+        return {"ok": False, "reason": reason}
+    try:
+        response = wait_for_result(asset, scratch, run_id, started_at, launch, wait)
+    except (Stop, OSError, ValueError) as error:
+        response = {"ok": False, "reason": str(error)}
+    if response.get("reason") and scratch.is_dir() and scratch.resolve() == scratch:
+        require_running(asset, started_at)
+        try:
+            write_json_atomic(scratch / FAILURE_FILE, {
+                "version": 1, "startedAt": started_at, "reason": response["reason"],
+            })
+        except FileNotFoundError:
+            if scratch.is_dir():
+                raise
+    return response
+
+
+def wait_for_result(asset, scratch, run_id, started_at, launch, wait):
     result_file = scratch / "result.json"
     deadline_file = scratch / "deadline.json"
     sheet = asset / STEP / SHEET

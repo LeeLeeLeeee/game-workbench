@@ -35,6 +35,7 @@ import json
 import sys
 from pathlib import Path
 
+from agy_design_run import STEP as AGY_DESIGN_STEP, require_collected
 from material_geometry import valid_settings as valid_material_settings
 from prop_geometry import valid_settings as valid_prop_settings
 from tileset_geometry import valid_settings as valid_tileset_settings
@@ -389,6 +390,8 @@ def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, n
     status = read_status(d)
     now = now or now_iso()
     rec = status["steps"][step]
+    if step == AGY_DESIGN_STEP:
+        require_collected(d, rec)
     if step == "02-pixel" and state == "done" and "05-map" in status["steps"]:
         if rec.get("terrainConfirmedAttempt") == rec["attempt"] or (
                 rec["state"] == "done" and not (Path(d) / "02-pixel/terrain.json").exists()):
