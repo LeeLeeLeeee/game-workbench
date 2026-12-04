@@ -30,6 +30,7 @@ interface GameWatch {
   /** Serialized targets; a change re-arms the watcher. */
   key: string
   watcher: FSWatcher
+  watchMissedMakerFolders: () => void
   /** The watcher this one replaces after a rescan: it keeps reporting until this one is ready, then closes. */
   retiring: FSWatcher | null
   /** File states already announced by either watcher while the current one is starting. */
@@ -90,6 +91,12 @@ function schedule(gameId: string, scope: Target['scope'], onFire: () => void): v
       context?.emit(EVENTS.changed, { gameId, scope })
     }, DEBOUNCE_MS)
   )
+}
+
+/** A saved request can be the first write in a folder chokidar missed entirely. */
+export function refreshMakerWatch(gameId: string): void {
+  if (!watches.has(gameId)) return
+  schedule(gameId, 'maker', () => watches.get(gameId)?.watchMissedMakerFolders())
 }
 
 /** Every watched folder with its mtime, walking only what `ignored` keeps. */
@@ -211,7 +218,7 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
    * After art/make changes, its folders that are not watched are added; the change event that follows has the screens
    * read what was written there meanwhile.
    */
-  const watchMissed = (): void => {
+  const watchMissedMakerFolders = (): void => {
     const watched = new Set(Object.keys(watcher.getWatched()))
     const missed = [...folders([make], ignored).keys()].filter((dir) => !watched.has(dir))
     if (missed.length > 0) watcher.add(missed)
@@ -219,13 +226,15 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   const announce = (path: string): void => {
     const found = scopeOf(path, list)
     if (found === null) return
-    if (found === 'maker' && !isMakerNotice(path)) return
+    if (found === 'maker') {
+      if (isMakerNotice(path)) refreshMakerWatch(game.id)
+      return
+    }
     // Saving effects (asset-effects.json and its temp file) is its own change: the asset screens do not read the pictures again.
     const scope = found === 'assets' && basename(path).startsWith(ASSET_EFFECTS_FILE) ? 'assetEffects' : found
     // settings.json may move characterDir: re-arm once the debounce fires.
     schedule(game.id, scope, () => {
       if (scope === 'settings' && watches.has(game.id)) arm(game)
-      if (scope === 'maker') watchMissed()
     })
   }
   const announceFile = (path: string, stamp: string | null, reported: Map<string, string | null>): void => {
@@ -283,7 +292,7 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
     rescanIfChanged(false)
     setTimeout(() => rescanIfChanged(true), RESCAN_SETTLE_MS)
   })
-  watches.set(game.id, { key, watcher, retiring, seenFiles })
+  watches.set(game.id, { key, watcher, watchMissedMakerFolders, retiring, seenFiles })
 }
 
 /** Arms watchers for the current games, closes the ones of removed games, re-arms moved folders. */

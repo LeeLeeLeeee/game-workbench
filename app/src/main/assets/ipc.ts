@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { toolEnv } from '../agents/executable'
 import { isRecord } from '../workbench'
+import { refreshMakerWatch } from '../watch'
 import { getSound, importSound, saveSound } from './sounds'
 import { labDelete, labList, labSave } from '../gym/lab'
 import { saveReactions } from './reactions'
@@ -54,8 +55,11 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('animationScopeBaseline', (gameId, asset, id) => getAnimationScopeBaseline(getGame(gameId).path, asset, id))
   handle('animationReviewReference', (gameId, asset, id, frame) => getAnimationReviewReference(getGame(gameId).path, asset, id, frame))
   // A new request (or 다시 요청) is the agent's turn: 확정하면 자동으로 이어서 실행.
-  const thenAgent = async (gameId: string, asset: string, result: AnimationResult): Promise<AnimationResult> =>
-    result.ok ? { ...result, autoRun: await agents.continueAfterDecision({ kind: 'animation', gameId, asset, id: result.id }) } : result
+  const thenAgent = async (gameId: string, asset: string, result: AnimationResult): Promise<AnimationResult> => {
+    if (!result.ok) return result
+    refreshMakerWatch(gameId)
+    return { ...result, autoRun: await agents.continueAfterDecision({ kind: 'animation', gameId, asset, id: result.id }) }
+  }
   handle('animationCreate', (gameId, asset, request) => thenAgent(gameId, asset, createAnimation(getGame(gameId).path, asset, request)))
   const markupBusy = (gameId: string, asset: string, id: string): void => {
     if (busy(agents, { kind: 'animation', gameId, asset, id })) throw new Error('에이전트 작업이 끝난 뒤 표시를 사용하세요.')
