@@ -44,6 +44,16 @@ describe('animation activity', () => {
   })
 })
 
+describe('MCP calls the program refused (Wave 27 D4)', () => {
+  it('makes a call that needed approval the block candidate, in words and with the tool name', () => {
+    const read = createLineReader('codex')
+    const reason = 'partrig.anim_read 도구를 쓸 허락을 받지 못해 멈췄습니다.'
+    expect(read(JSON.stringify({ type: 'item.completed', item: { type: 'mcp_tool_call', server: 'partrig', tool: 'anim_read', status: 'failed',
+      error: { message: 'user cancelled MCP tool call: MCP tool call requires approval, but approval policy is never' } } })))
+      .toEqual([{ activity: `주의: ${reason}`, warning: reason, blockCandidate: reason }])
+  })
+})
+
 describe('tool preparation and maker activity', () => {
   it.each([
     ['ToolSearch', {}, '도구 준비하는 중', '도구 사용: ToolSearch'],

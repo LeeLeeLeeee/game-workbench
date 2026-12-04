@@ -155,6 +155,11 @@ function mcpWarning(tool: string, output: string): LineEvent {
   output = withoutExitCode(output)
   const body = output.startsWith(`${tool}:`) ? output.slice(tool.length + 1).trim() : output
   if (isJsonOutput(body)) return toolWarning('검사 결과에 실패가 있습니다')
+  // The program refused the call before the tool ran (codex: `approval policy is never`); this is why the run stopped.
+  if (/\brequires approval\b/i.test(output)) {
+    const refused = `${tool} 도구를 쓸 허락을 받지 못해 멈췄습니다.`
+    return toolWarning(refused, refused)
+  }
   const warning = `${tool}: ${oneLine(body) || '도구 호출 실패'}`
   const unavailable = /\bunknown (?:mcp )?(?:tool|server)\b|\bpermission denied\b/i.test(output) ||
     /\b(?:tool|server)(?: ['"`][^'"`]+['"`])? (?:is )?(?:unavailable|not found)\b/i.test(output)

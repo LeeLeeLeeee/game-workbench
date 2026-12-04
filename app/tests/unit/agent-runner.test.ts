@@ -198,6 +198,19 @@ describe('agent runner', () => {
     expect(updates.filter((update) => update.state === 'running').every((update) => !update.blockedReason)).toBe(true)
   })
 
+  it('reports the refused MCP approval, not an earlier refused command, when Codex stops (Wave 27 D4)', async () => {
+    const reason = 'partrig.anim_read 도구를 쓸 허락을 받지 못해 멈췄습니다.'
+    const progress = { step: '04-touch', at: null }
+    start([
+      { out: { type: 'item.completed', item: { type: 'command_execution', command: 'tools/agent/run python3 tools/animate/clip.py start /a', exit_code: 2,
+        aggregated_output: 'tools/agent/run: WB_AGENT_SCOPE 없음' } } },
+      { out: { type: 'item.completed', item: { type: 'mcp_tool_call', server: 'partrig', tool: 'anim_read', status: 'failed',
+        error: { message: 'MCP tool call requires approval, but approval policy is never' } } } },
+      { out: { type: 'turn.completed' } }
+    ], MAKE, 'codex', FAKE, () => progress)
+    expect(await ended()).toMatchObject({ state: 'failed', advanced: false, blockedReason: reason, reason })
+  })
+
   it('keeps a refusal after the stage finished as a warning in a successful run', async () => {
     const reason = 'tools/agent/run: 도구를 실행할 수 없습니다.'
     const gate = join(root, 'proceed')
