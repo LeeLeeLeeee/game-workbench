@@ -9,12 +9,12 @@ import { agentSettings, getGame, setAgentSettings } from '../config'
 import type { MainContext } from '../context'
 import { createTodo, type QueuedOf, type RunOf } from '../todo'
 import { runAccountEnv, teamAccounts } from './accounts'
-import { agentEnv, findAgent } from './executable'
+import { agentEnv, findAgent, findPosePython } from './executable'
 import { agentScopeEnv, choiceText, type AgentLaunch } from './launch'
 import { NO_MODEL_LISTS, readModelLists, refreshModelLists } from './models'
 import { providerOf } from './providers'
 import type { PreparedRun } from './providers/types'
-import { createAgentRunner } from './runner'
+import { runId, type RunSpec, createAgentRunner } from './runner'
 import { withAdapter, type QueuedMakeDecision, type TargetRegistry } from './targetRegistry'
 
 /**
@@ -158,6 +158,18 @@ export function createAgentOrchestrator(deps: {
       const found = await findAgent(agent, agentPathOf(settings, agent))
       if (start.cancelled) return { ok: false, message: STOPPED_BEFORE_START }
       if (found.path === null) return { ok: false, message: found.problem ?? '실행 파일을 찾지 못했습니다.' }
+      let agyDesign: RunSpec['agyDesign']
+      if (launch.agyDesignDir) {
+        const agy = agent === 'agy' ? found : await findAgent('agy', agentPathOf(settings, 'agy'))
+        if (start.cancelled) return { ok: false, message: STOPPED_BEFORE_START }
+        launch.agyDesignRun = 'unavailable'
+        if (agy.path) {
+          const env = await agentEnv(agy.path)
+          const python = await findPosePython(env, launch.cwd).catch(() => null)
+          launch.agyDesignRun = python ? runId() : 'python-unavailable'
+          if (python) agyDesign = { id: launch.agyDesignRun, dir: launch.agyDesignDir, executable: agy.path, python, env }
+        }
+      }
       const env = { ...await runAccountEnv(agent, settings, await agentEnv(found.path)), ...agentScopeEnv(launch) }
       if (start.cancelled) return { ok: false, message: STOPPED_BEFORE_START }
       if (!wanted()) return { ok: false, message: '자동 실행이 꺼져 실행하지 않았습니다.' }
@@ -170,7 +182,7 @@ export function createAgentOrchestrator(deps: {
       if (!wanted()) return { ok: false, message: '자동 실행이 꺼져 실행하지 않았습니다.' }
       if (makeDecision && !sameMakeDecision(manualMakeRun(target), makeDecision)) return { ok: false, message: DECISION_CHANGED }
       const result = runner.start({
-        target, agent, executable: found.path, ...prepared, cwd: launch.cwd, env,
+        target, agent, executable: found.path, ...prepared, cwd: launch.cwd, env, agyDesign,
         choice: choiceText(choice), decision: makeDecision ? decisionMark(makeDecision) : lastDecision(target),
         progress: () => withAdapter(targets, target, (adapter, concrete) => adapter.progress?.(concrete))
       })

@@ -60,6 +60,8 @@ def main(argv: list[str]) -> None:
             refuse(f"이번 실행의 폴더 밖 경로입니다: {value}")
     if not inside(os.path.abspath(args[at]), dirs):
         refuse(f"대상 폴더가 이번 실행의 폴더가 아닙니다: {args[at]}")
+    if argv[:2] == ["python3", "tools/make/agy_design.py"] and args[0] != "collect":
+        refuse("agy 그림 실행은 Workbench 앱에서 시작합니다. 이 도구에는 collect를 쓰세요.")
     os.execvp(command[0], command + args)
 
 

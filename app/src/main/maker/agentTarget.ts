@@ -247,7 +247,15 @@ export const makeTarget: AgentTargetAdapter<'make'> = {
     if (!CHAR_NAME.test(target.char)) throw new Error('에셋 이름이 올바르지 않습니다.')
     const charDir = join(makeDir(gamePath), target.char)
     if (!existsSync(join(charDir, 'requests', 'manifest.json'))) throw new Error('아직 시작하지 않았습니다. ‘만들기 시작’을 누르세요.')
-    return makeLaunch(repoDir, charDir, gamePath)
+    const launch = makeLaunch(repoDir, charDir, gamePath)
+    const store = createMakeStore(gamePath)
+    const spec = store.readSpec(target.char)
+    if (!spec || (spec.kind !== undefined && spec.kind !== 'character') || !spec.agyCandidates) return launch
+    const design = store.readStatus(target.char)?.steps['01-design']
+    if (design && (design.state !== 'pending' || design.attempt !== 1 || design.startedAt !== null)) return launch
+    const superseded = store.readDecisions(target.char).decisions.some((decision) =>
+      decision.step === '01-design' && (decision.kind === 'pick' || decision.kind === 'redo') && !design?.handled.includes(decision.id))
+    return superseded ? launch : { ...launch, agyDesignDir: charDir }
   },
   lastDecision: (target) => {
     try {

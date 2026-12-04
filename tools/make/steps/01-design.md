@@ -43,6 +43,10 @@
 
 1. `D/requests/01-design.md`를 읽고 참조 그림을 도구로 봅니다.
 2. `prepare`가 `markup`을 줄 때는 아래 [표시대로 다시 요청](#표시대로-다시-요청)을 따릅니다. 그 외에는 **캐릭터·아이템(프롬프트가 `concept sheet`로 시작):** `sheet-v1` **한 장**을 만들고 3으로 잘라 냅니다. 프롭·재질·맵은 `design-v1`, `design-v2` 두 장, 타일셋은 `design-v1` 한 장입니다. 이번 시도에 `reasons`가 있으면 먼저 `D/01-design/<이름>.prompt.txt`에 요청문의 `text` 블록을 그대로 쓰고 끝에 `CHANGE FROM THE LAST TRY: <이유를 영어로>` 한 줄을 더합니다(없으면 `gen.sh`가 블록을 그대로 씁니다). 생성과 기록은 RUNBOOK 4절대로 합니다.
+   - 앱에서 실행한 캐릭터의 첫 시도(`prepare`의 `attempt: 1`)에서 `spec.json`의 `agyCandidates`가 켜져 있으면 앱이 agy 그림을 함께 시작합니다. 내 `sheet-v1`을 그린 뒤(그리기에 실패했어도) `tools/agent/run python3 tools/make/agy_design.py collect D`를 부릅니다. 터미널에 복사한 실행 명령으로 시작했거나 두 번째 이후 시도라면 `collect`를 건너뜁니다.
+   - `collect`는 한 번에 20초까지 기다립니다. 셸 도구에 시간 제한을 지정할 수 있으면 30초 이상으로 두세요. `{"ok":false,"pending":true}`가 나오면 다시 부릅니다. agy가 시작한 뒤 300초가 지나거나 실패하면 아래 경고를 남기고 Codex 후보로 진행합니다.
+   - 성공하면 투명 배경의 `sheet-v2.png`가 생깁니다. 이 시트에서 `design-v4`부터 최대 세 장을 자릅니다. 한 시트에 인물이 여섯이면 세 안만 남기거나 시트째 제외합니다. 내 시트가 실패했다면 agy에서 남은 후보로 진행합니다.
+   - 실패하면 `agy 그림을 받지 못했습니다. <이유>`를 경고로 남깁니다. 기존 검사를 보존하고 `01-design/checks.json` 배열에 `{"id":"agyDesign","ok":true,"severity":"warning","detail":"<경고 문구>"}` 한 건을 더합니다. 경고를 남겼으면 후보 수와 관계없이 `finish`에 `--checks D/01-design/checks.json`을 붙입니다. agy도 같은 후보 거르기와 미리보기를 거치고, 남은 후보는 모두 `human-check.json`에 넣습니다.
 3. **시트에서 후보 잘라 내기:** 시트에서 안마다 들어가는 원본 좌표 X Y W H를 정해(안끼리 겹치지 않게, 안의 투명 여백을 조금 포함) `python3 tools/make/design_sheet.py D design-v1 --sheet sheet-v1 --box X Y W H`, `design-v2`, `design-v3`을 같은 시트에서 잘라 냅니다. 후보와 02 입력은 `design-v<k>.main.png`입니다(`.main.json`에 시트 경로·좌표·해시). 이미 있는 `.main.png`는 덮지 않으므로 상자를 한 번에 정합니다. 안이 3개가 아니면 있는 만큼만 자릅니다.
    - 본체 한 장 요청(프롬프트가 `Create one pixel-art`로 시작, 2026-11-18 전): 후보는 생성한 그림 `design-v<n>.png` 그대로입니다.
    - 옛 요청만(프롬프트에 `SHEET LAYOUT`이 있음): 전체 PNG는 설정 시트입니다. 본체만 들어가는 원본 좌표로 `python3 tools/make/design_sheet.py D design-v1 --box X Y W H`를 실행합니다(v2도 동일). 원본과 생성 기록은 보존하고, 후보와 02 입력은 `design-v<n>.main.png`입니다(`.main.json`에 원본 경로·좌표·해시). 이미 있는 `.main.png`는 덮지 않으므로 상자를 한 번에 정합니다.
@@ -67,10 +71,10 @@
    - 캐릭터에서 그림 판단으로 뺀 후보는 `01-design/checks.json`에 후보별로 기록합니다. 예: `[{"id":"visualExclusion","ok":false,"candidate":"01-design/design-v1.main.png","detail":"망토가 팔을 가립니다."}]`. 기술 실패는 별도 검사로 경로와 이유를 기록합니다. 앱에서는 02 미리보기가 통과하고 크기가 맞는 그림 판단 제외 후보만 다시 고를 수 있습니다.
    - 제외한 그림은 `--candidate`나 `--output`에 넣지 않습니다. 캐릭터의 제외 기록을 썼다면 후보 수와 상관없이 `finish`에 `--checks D/01-design/checks.json`을 붙입니다. 자른 후보가 하나도 없으면 원본 `sheet-v<n>.png`를 그대로 두어 앱에서 볼 수 있게 합니다. 원본 시트는 02 입력에 넣지 않습니다.
    - 캐릭터는 끝내기 전에 `01-design/human-check.json`([RUNBOOK 3절 「사람이 볼 것」](../RUNBOOK.md#3-단계-공통))을 씁니다. 남은 후보 모두에 해당하는 몸의 논리를 고릅니다. 예를 들면 무기를 든 손과 어깨가 이어지는지, 갑옷 판이 몸통을 굽힐 자리를 막지 않는지입니다. `subject`에 남은 후보를 모두 넣고, `where`에는 후보마다 그 자리의 상자를 한 줄씩 적습니다.
-   - 후보 2장 이상: `finish D 01-design needs_review --candidate 01-design/design-v1.main.png --candidate 01-design/design-v2.main.png --candidate 01-design/design-v3.main.png`(시트에서 자른 후보. 본체 한 장 요청은 `design-v<n>.png`). 사용자가 앱에서 고릅니다.
+   - 후보 2장 이상: `finish D 01-design needs_review`에 남은 후보마다 `--candidate 01-design/<후보>.main.png`를 붙입니다(본체 한 장 요청은 `design-v<n>.png`). 사용자가 앱에서 고릅니다.
    - 타일셋 견본이 맞으면: `finish D 01-design needs_review --candidate 01-design/design-v1.png --checks D/01-design/checks.json`으로 견본 한 장의 확인을 기다립니다.
    - 벽 세트: `--preview 01-design/design-v1.png`로 조각 자리, 크기, 윤곽을 검사합니다. 검사를 통과했거나 미리보기 JSON의 `wallOutline.repairable`이 참이면 `finish D 01-design needs_review --candidate 01-design/design-v1.png`로 후보를 올리고 확인을 기다립니다. 손질로 넘길 수 있는 후자는 앱에 손질할 조각과 이유가 표시됩니다.
-   - 표시대로 고쳤거나 캐릭터의 다른 안을 제외해 후보가 1장만 남으면: `finish D 01-design needs_review --candidate 01-design/<후보>.main.png`로 올려 사용자가 고르게 합니다.
+   - 표시대로 고쳤거나 캐릭터 디자인의 다른 안을 받지 못했거나 제외해서 후보가 1장만 남으면: `finish D 01-design needs_review --candidate 01-design/<후보>.main.png`로 올려 사용자가 고르게 합니다.
    - 나머지 경우 후보가 1장만 남으면: `finish D 01-design done --output 01-design/<후보>.png 디자인`.
    - 0장: `finish D 01-design failed --message "<이유>"`. 타일셋 미리보기를 실행했다면 `--checks D/01-design/checks.json`도 붙입니다.
 

@@ -853,7 +853,7 @@ export function getMake(store: MakeViewStore, char: string, now: string): Omit<M
     fileProblem,
     ...(spec.kind === 'map' && spec.roomDoodle ? { roomDoodle: { ...spec.roomDoodle, usable: roomDoodleUsable } } : {}),
     ...(roomDoodleEditable ? { roomDoodleEditable } : {}),
-    ...designTries(store, char, job),
+    ...designTries(store, char, job, isCharacterSpec(spec) && spec.agyCandidates === true),
     workingStage: workingStage(store, char, job, now),
     diagnoses: stepDiagnoses(store, char, job),
     humanCheck: isCharacterSpec(spec) ? makerHumanChecks(store, char, job) : undefined,
@@ -981,14 +981,28 @@ function visualPickReason(preview: CandidatePreview | null, checks: readonly Ste
 }
 
 /** The review uses the current step folder. Earlier attempts live in their own subdirectories. */
-function designTries(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'> & Pick<MakeMediaPort, 'readImage'>, char: string, job: Job.MakeJob): Pick<MakerView, 'previews' | 'rejected' | 'rejectedChecks' | 'rejectedPickReasons' | 'designSheet'> {
+function designTries(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'> & Pick<MakeMediaPort, 'readImage'>, char: string, job: Job.MakeJob, agyCandidates: boolean): Pick<MakerView, 'previews' | 'rejected' | 'rejectedChecks' | 'rejectedPickReasons' | 'designSheet' | 'agyDesignSheet' | 'designSources'> {
   const design = job.steps.find((s) => s.id === '01-design')
   const candidates = design?.candidates ?? []
   const previews = Object.fromEntries(candidates.map(file => [file, candidatePreview(store, char, file)]))
   const rejected: string[] = []
   const rejectedChecks: Record<string, StepCheck[]> = {}
   const rejectedPickReasons: Record<string, string> = {}
-  if (design?.state !== 'failed' && design?.state !== 'needs_review') return { previews, rejected, rejectedChecks }
+  const designSources: MakerView['designSources'] = agyCandidates && design?.attempt === 1 ? {} : undefined
+  const sheetPattern = /^01-design\/sheet-v[1-9]\d*\.png$/
+  const sheetSource = (sheet: string): 'codex' | 'agy' => {
+    const record = readJson(store, char, sheet.replace(/\.png$/, '.json'))
+    return record !== null && typeof record === 'object' && 'tool' in record &&
+      typeof record.tool === 'string' && record.tool.startsWith('agy ') ? 'agy' : 'codex'
+  }
+  const recordSource = (file: string): void => {
+    if (!designSources) return
+    const crop = file.endsWith('.main.png') ? readJson(store, char, file.replace(/\.png$/, '.json')) : null
+    designSources[file] = crop !== null && typeof crop === 'object' && 'sheet' in crop &&
+      typeof crop.sheet === 'string' && sheetPattern.test(crop.sheet) ? sheetSource(crop.sheet) : 'codex'
+  }
+  candidates.forEach(recordSource)
+  if (design?.state !== 'failed' && design?.state !== 'needs_review') return { previews, rejected, rejectedChecks, designSources }
 
   const checks = designChecks(store, char)
   const files = store.listFiles(char, '01-design')
@@ -1000,15 +1014,18 @@ function designTries(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'> & Pick
     const preview = candidatePreview(store, char, file)
     if (preview?.ok !== false && failures.length === 0 && !(job.kind === 'character' && file.endsWith('.main.png'))) continue
     rejected.push(file)
+    recordSource(file)
     previews[file] = preview
     if (failures.length) rejectedChecks[file] = failures
     const reason = canPick ? visualPickReason(preview, failures) : null
     if (reason) rejectedPickReasons[file] = reason
   }
-  const designSheet = job.kind === 'character' && candidates.length + rejected.length === 0
-    ? files.filter(file => /^01-design\/sheet-v[1-9]\d*\.png$/.test(file)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1)
-    : undefined
-  return { previews, rejected, rejectedChecks, rejectedPickReasons, designSheet }
+  const sheets = job.kind === 'character' && candidates.length + rejected.length === 0
+    ? files.filter(file => sheetPattern.test(file)).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+    : []
+  const designSheet = designSources ? sheets.find(file => sheetSource(file) === 'codex') : sheets[0]
+  const agyDesignSheet = designSources ? sheets.find(file => sheetSource(file) === 'agy') : undefined
+  return { previews, rejected, rejectedChecks, rejectedPickReasons, designSheet, agyDesignSheet, designSources }
 }
 
 function stepDiagnoses(store: Pick<MakeAssetRepo, 'readText'>, char: string, job: Job.MakeJob): Partial<Record<StepId, MakerDiagnosis>> {

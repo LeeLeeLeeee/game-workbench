@@ -169,6 +169,8 @@ export interface MakerView {
   rejectedPickReasons?: Record<string, string>
   /** Read-only fallback while a character's current sheet has no cropped candidates. */
   designSheet?: string
+  agyDesignSheet?: string
+  designSources?: Record<string, 'codex' | 'agy'>
   /**
    * The diagnosis text of each step whose status names one (status.json `diagnosis`, normally a failed 02), by step id.
    * The step's `cause` is on job.steps; stages.ts failureRoute gives the redo target and the words for it.

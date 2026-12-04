@@ -20,6 +20,7 @@ export interface RunSpec {
   args: string[]
   cwd: string
   env: NodeJS.ProcessEnv
+  agyDesign?: { id: string; dir: string; executable: string; python: string; env: NodeJS.ProcessEnv }
   /** The model and thinking depth chosen in 설정, for the first activity line (empty: the program's defaults). */
   choice?: string
   /** A make target's last saved decision now (AgentRunView.decision); left out when unknown. */
@@ -94,6 +95,7 @@ interface Live {
   record: RunRecord
   lastEmittedAt: number
   child: ChildProcess
+  agyDesign?: ChildProcess
   folder: string
   lines: AgentActivityLine[]
   outputBytes: number
@@ -120,7 +122,7 @@ interface Live {
 interface Finished { record: RunRecord; lines: AgentActivityLine[]; folder: string }
 
 const hashKey = (key: string): string => createHash('sha256').update(key).digest('hex').slice(0, 16)
-const runId = (): string => `${new Date().toISOString().replace(/[-:.TZ]/g, '')}-${randomUUID().slice(0, 8)}`
+export const runId = (): string => `${new Date().toISOString().replace(/[-:.TZ]/g, '')}-${randomUUID().slice(0, 8)}`
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 const clip = (text: string): string => (text.length > TEXT_MAX ? `${text.slice(0, TEXT_MAX - 1)}…` : text)
 
@@ -289,12 +291,13 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
   }
 
   const signalGroup = (l: Live, signal: NodeJS.Signals): void => {
-    const pid = l.child.pid
-    if (pid === undefined) return
-    try {
-      process.kill(-pid, signal) // detached: the child leads its own process group (its tools and their children)
-    } catch {
-      try { l.child.kill(signal) } catch { /* already gone */ }
+    for (const child of [l.child, l.agyDesign]) {
+      if (child?.pid === undefined) continue
+      try {
+        process.kill(-child.pid, signal) // detached: the child leads its own process group
+      } catch {
+        try { child.kill(signal) } catch { /* already gone */ }
+      }
     }
   }
 
@@ -401,8 +404,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
 
   /** The leader exited and its pipes closed: end what it left in its group before the run counts as ended. */
   const settle = async (l: Live): Promise<void> => {
-    const pid = l.child.pid
-    if (pid !== undefined) await endGroup(pid, stopGraceMs)
+    await Promise.all([l.child.pid, l.agyDesign?.pid].map((pid) => pid === undefined ? undefined : endGroup(pid, stopGraceMs)))
     finish(l)
   }
 
@@ -489,7 +491,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
       const targetDir = join(dir, hashKey(key))
       mkdirSync(targetDir, { recursive: true })
       prune(targetDir)
-      const id = runId()
+      const id = spec.agyDesign?.id ?? runId()
       const folder = join(targetDir, id)
       mkdirSync(folder)
       const initialProgress = spec.progress?.()
@@ -569,6 +571,19 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
         // Anything the agent left running in its group would keep the output pipes open.
         terminate(l)
       })
+      const design = spec.agyDesign
+      if (child.pid !== undefined && design) {
+        const agy = spawn(design.python, ['tools/make/agy_design.py', 'run', design.dir, '--run', id], {
+          cwd: spec.cwd, detached: true, stdio: 'ignore',
+          env: { ...design.env, WB_AGENT_SCOPE: undefined, WB_AGY_DESIGN_EXECUTABLE: design.executable, WB_AGY_DESIGN_STARTED_AT: startedAt }
+        })
+        l.agyDesign = agy
+        agy.on('error', (error) => console.warn('agy 디자인 작업을 시작하지 못했습니다.', error))
+        agy.on('close', async () => {
+          if (agy.pid !== undefined) await endGroup(agy.pid, stopGraceMs)
+          l.agyDesign = undefined
+        })
+      }
       child.on('close', () => void settle(l))
       note(l, `${providerOf(spec.agent).label}를 시작합니다.${spec.choice ? ` (${spec.choice})` : ''}`)
       save(l)

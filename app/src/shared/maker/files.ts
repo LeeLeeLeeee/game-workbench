@@ -99,6 +99,7 @@ export interface CharacterSpecFile extends SpecBase {
    * picture (04-touch) is confirmed. Missing (files from before it) = true.
    */
   parts?: boolean
+  agyCandidates?: boolean
   /** 보는 방향 of the 01 design. Missing (files from before it) = side; a character with parts is always drawn from the side. */
   view?: CharacterCameraView
   weapon?: WeaponMode
@@ -114,6 +115,8 @@ export interface SpecOptions {
   weapon?: WeaponMode
   /** Characters only. */
   parts?: boolean
+  /** Characters only. */
+  agyCandidates?: boolean
   /** Characters only. */
   view?: CharacterCameraView
   directions?: DirectionOptions | null
@@ -638,7 +641,7 @@ export const isStyleRef = (v: unknown): v is string => isStr(v) && v.length > 0 
 const specFields = { version: VERSION, char: isStr, createdAt: isStr, criteria: isCriteria, styleRef: optional(nullable(isStyleRef)) }
 export const SPEC_PARSERS: { [K in ReadyAssetKind]: (v: unknown) => Result<SpecByKind[K]> } = {
   character: (v: unknown): Result<CharacterSpecFile> => withSkeleton(parseFile<Stored<CharacterSpecFile>>(upgradeMustKeep(v), {
-    ...specFields, kind: optional(oneOf(['character'] as const)), skeleton: isSkeleton, parts: optional(isBool), view: optional(oneOf(CHARACTER_VIEWS)),
+    ...specFields, kind: optional(oneOf(['character'] as const)), skeleton: isSkeleton, parts: optional(isBool), agyCandidates: optional(isBool), view: optional(oneOf(CHARACTER_VIEWS)),
     weapon: optional(oneOf(WEAPON_MODES)), directions: optional(shape<DirectionOptions>({ set: oneOf(DIRECTION_SETS) })), sketchSha256: optional(isSketchHash)
   })),
   item: (v: unknown): Result<ItemSpecFile> => parseFile<ItemSpecFile>(upgradeMustKeep(v), {

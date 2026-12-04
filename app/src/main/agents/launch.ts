@@ -8,6 +8,8 @@ export interface AgentLaunch {
   cwd: string
   /** Game root readable by an agent with scoped reads. */
   gameDir?: string
+  agyDesignDir?: string
+  agyDesignRun?: string
   /** The instruction the agent gets. */
   prompt: string
   /** Extra folders given with --add-dir (game folders can be outside the repository). */
@@ -62,7 +64,7 @@ export const SCOPED_HEADLESS_PROMPT = 'Workbench 앱이 비대화형으로 실�
   '환경 변수 접두어·cd·파이프·다른 명령은 거절됩니다. 거절되면 우회하지 말고 무엇이 막혔는지 알리고 끝냅니다.'
 
 /** The app's folders for tools/agent/run; given to the agent's environment. */
-export const agentScopeEnv = (l: AgentLaunch): Record<string, string> => ({ WB_AGENT_SCOPE: JSON.stringify({ dirs: l.edit }) })
+export const agentScopeEnv = (l: AgentLaunch): Record<string, string> => ({ WB_AGENT_SCOPE: JSON.stringify({ dirs: l.edit, agyDesignRun: l.agyDesignRun }) })
 
 /** `*`, `[`, `]` are escaped in Edit rules (checked with Claude Code 2.1.325); `?`, `\\` and control characters cannot be. */
 const RULE_UNSAFE = /[?\\\u0000-\u001f]/

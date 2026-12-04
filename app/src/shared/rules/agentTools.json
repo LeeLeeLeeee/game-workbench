@@ -14,7 +14,8 @@
     "tools/make/tileset_edit.py": 0,
     "tools/make/wall.py": 0,
     "tools/make/map.py": 0,
-    "tools/make/design_sheet.py": 0
+    "tools/make/design_sheet.py": 0,
+    "tools/make/agy_design.py": 1
   },
   "makeAndAnimate": {
     "tools/make/aseprite_io.py": 1,

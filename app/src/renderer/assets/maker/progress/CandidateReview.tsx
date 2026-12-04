@@ -1,4 +1,5 @@
 // 디자인 고르기: every candidate side by side, each with its own pick (a click or its number).
+import type { ReactNode } from 'react'
 import type { JobStep } from '../../../../shared/maker/job'
 import type { MakerView } from '../../../../shared/types'
 import { Badge, Button } from '../../../ui'
@@ -28,43 +29,71 @@ interface RejectedPick {
   onPick: (file: string, number: number, reason: string) => void
 }
 
+type CandidateCard = { file: string; content: ReactNode }
+
 export function CandidateReview({ view, pickStep, candidateView, repick, frozen, image, roomDoodle, onPick, onMarkup, onCompareMarkup, rejected = [], rejectedPick }: CandidateProps) {
-  const count = pickStep.candidates.length + rejected.length
+  const cards = pickStep.candidates.map((file, i) => {
+    const preview = view.previews[file] ?? null
+    const number = i + 1
+    const particle = [0, 3, 6].includes(number % 10) ? '으로' : '로'
+    const name = candidateName(view, file, number)
+    const proceed = `${name}${particle} ${repick.on ? '다시 ' : ''}진행`
+    const content = <div key={file} className="mk-candidate">
+      {image(file, name, 640, false, undefined, pickStep.state === 'failed', roomDoodle)}
+      <CandidateNote preview={preview} oneLine kind={view.job.kind} />
+      <WallOutline file={preview?.wallOutline?.file} image={image} />
+      {view.job.kind === 'wall' && preview?.ok === false && pickStep.canPick && <p className="mk-preview-problem">
+        이 후보는 픽셀 변환(02)에서 실패합니다. {preview.wallOutline?.repairable
+          ? '변환 뒤 표시된 조각을 손질할 수 있습니다.' : '다른 후보를 고르거나 디자인을 다시 요청하세요.'}
+      </p>}
+      {pickStep.state !== 'failed' && (pickStep.waiting?.kind === 'pick'
+        ? pickStep.waiting.choice === file && <Badge text="고름" tier="done" />
+        // A candidate is picked with one click or its number; the white button is the screen's own (Rules.dc.html).
+        : <Button keycapAfter={String(number)} aria-label={`${proceed} (${number})`} disabled={frozen || !pickStep.canPick} onClick={() => onPick(file)}>
+          {proceed}</Button>)}
+      {onMarkup && <Button aria-label={`${name} 고칠 곳 표시`} onClick={() => onMarkup(file)}>고칠 곳 표시</Button>}
+      {onCompareMarkup && <Button aria-label={`${name} 결과 위에 표시`} onClick={() => onCompareMarkup(file)}>결과 위에 표시</Button>}
+      {repick.on && pickStep.waiting === null && file === repick.lastChoice && <span className="caption">지난번에 고른 후보</span>}
+    </div>
+    return { file, content }
+  })
+  const rejectedCards = rejected.map((file, i) => ({
+    file, content: rejectedTry(view, file, i + 1, image, roomDoodle, rejectedPick, pickStep.candidates.length),
+  }))
   return (
-    // Side by side however narrow the window (Todo-Review-1100): stacked, three candidates left no room for their pictures.
-    <div className="mk-candidates" data-layout="decision" data-count={count} data-view={candidateView}
-      style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}>
-      {/* Picked (the agent has not taken it up yet): no pick buttons, only 고름 on the chosen one. */}
-      {pickStep.candidates.map((file, i) => {
-        const preview = view.previews[file] ?? null
-        const number = i + 1
-        const particle = [0, 3, 6].includes(number % 10) ? '으로' : '로'
-        const proceed = `후보 ${number}${particle} ${repick.on ? '다시 ' : ''}진행`
-        return <div key={file} className="mk-candidate">
-          {image(file, `후보 ${i + 1}`, 640, false, undefined, pickStep.state === 'failed', roomDoodle)}
-          <CandidateNote preview={preview} oneLine kind={view.job.kind} />
-          <WallOutline file={preview?.wallOutline?.file} image={image} />
-          {view.job.kind === 'wall' && preview?.ok === false && pickStep.canPick && <p className="mk-preview-problem">
-            이 후보는 픽셀 변환(02)에서 실패합니다. {preview.wallOutline?.repairable
-              ? '변환 뒤 표시된 조각을 손질할 수 있습니다.' : '다른 후보를 고르거나 디자인을 다시 요청하세요.'}
-          </p>}
-          {pickStep.state !== 'failed' && (pickStep.waiting?.kind === 'pick'
-            ? pickStep.waiting.choice === file && <Badge text="고름" tier="done" />
-            // A candidate is picked with one click or its number; the white button is the screen's own (Rules.dc.html).
-            : <Button keycapAfter={String(number)} aria-label={`${proceed} (${number})`} disabled={frozen || !pickStep.canPick} onClick={() => onPick(file)}>
-              {proceed}</Button>)}
-          {onMarkup && <Button aria-label={`후보 ${i + 1} 고칠 곳 표시`} onClick={() => onMarkup(file)}>고칠 곳 표시</Button>}
-          {onCompareMarkup && <Button aria-label={`후보 ${i + 1} 결과 위에 표시`} onClick={() => onCompareMarkup(file)}>결과 위에 표시</Button>}
-          {repick.on && pickStep.waiting === null && file === repick.lastChoice && <span className="caption">지난번에 고른 후보</span>}
-        </div>
-      })}
-      {rejected.map((file, i) => rejectedTry(view, file, i + 1, image, roomDoodle, rejectedPick, pickStep.candidates.length))}
+    <CandidateGrid view={view} candidateView={candidateView} cards={[...cards, ...rejectedCards]}>
       {qualityThreshold(view, [...pickStep.candidates, ...rejected])}
       {pickStep.state === 'failed' && <p className="caption">{hasVisualExclusion(view, rejected)
         ? '후보별로 제외 이유와 검사 결과를 확인하세요.' : '실패한 후보입니다. 문제 위치와 검사 결과를 확인한 뒤 다시 요청하세요.'}</p>}
       {repick.on && pickStep.waiting === null && <p className="caption">이 디자인을 픽셀 그림으로 옮기지 못했습니다. 다른 후보를 고르면 픽셀 변환부터 다시 합니다. 지난 시도는 보관됩니다.</p>}
-    </div>
+    </CandidateGrid>
   )
+}
+
+function candidateName(view: MakerView, file: string, number: number): string {
+  const label = `후보 ${number}`
+  return view.designSources ? `${view.designSources[file] === 'agy' ? 'agy' : 'Codex'} ${label}` : label
+}
+
+function CandidateGrid({ view, candidateView, cards, children }: {
+  view: MakerView; candidateView?: CandidateProps['candidateView']; cards: CandidateCard[]; children: ReactNode
+}) {
+  const row = (items: CandidateCard[], columns = items.length, notes?: ReactNode, key?: string) =>
+    <div key={key} className="mk-candidates" data-layout="decision" data-count={items.length} data-view={candidateView}
+      style={{ gridTemplateColumns: `repeat(${Math.max(1, columns)}, minmax(0, 1fr))` }}>
+      {items.map(({ content }) => content)}
+      {notes}
+    </div>
+  const { designSources } = view
+  if (!designSources) return row(cards, cards.length, children)
+
+  return <div className="mk-candidate-rows">
+    {(['codex', 'agy'] as const).map((source) => {
+      const group = cards.filter(({ file }) => (designSources[file] ?? 'codex') === source)
+      return group.length > 0 && row(group, Math.min(group.length, 3), undefined, source)
+    })}
+    <div className="mk-candidate-notes">{children}</div>
+  </div>
 }
 
 function qualityThreshold(view: MakerView, files: readonly string[]) {
@@ -80,17 +109,25 @@ function hasVisualExclusion(view: MakerView, files: readonly string[]): boolean 
 export function RejectedDesigns({ view, files, image, roomDoodle, rejectedPick }: {
   view: MakerView; files: readonly string[]; image: ImageFn; roomDoodle?: ImageDoodle; rejectedPick?: RejectedPick
 }) {
-  if (files.length === 0 && view.designSheet) return <>
-    {image(view.designSheet, '자르기 전 원본 시트', 640, false, undefined, false)}
-    <p className="caption">자른 후보가 없어 원본 시트를 보여 줍니다.</p>
+  if (files.length === 0 && (view.designSheet || view.agyDesignSheet)) return <>
+    {view.designSources ? <div className="mk-dual-sheets">
+      {view.designSheet && image(view.designSheet, 'Codex 원본 시트', 640, false, undefined, false)}
+      {view.agyDesignSheet && image(view.agyDesignSheet, 'agy 원본 시트', 640, false, undefined, false)}
+    </div> : view.designSheet && image(view.designSheet, '자르기 전 원본 시트', 640, false, undefined, false)}
+    <p className="caption">{view.designSources && !view.designSheet
+      ? '자른 후보가 없어 agy 원본 시트만 보여 줍니다.'
+      : view.designSources && !view.agyDesignSheet
+        ? '자른 후보가 없어 Codex 원본 시트만 보여 줍니다.'
+        : '자른 후보가 없어 원본 시트를 보여 줍니다.'}</p>
   </>
   return (
-    <div className="mk-candidates" data-layout="decision" data-count={files.length} style={{ gridTemplateColumns: `repeat(${files.length}, minmax(0, 1fr))` }}>
-      {files.map((file, i) => rejectedTry(view, file, i + 1, image, roomDoodle, rejectedPick))}
+    <CandidateGrid view={view} cards={files.map((file, i) => ({
+      file, content: rejectedTry(view, file, i + 1, image, roomDoodle, rejectedPick),
+    }))}>
       {qualityThreshold(view, files)}
       <p className="caption">{hasVisualExclusion(view, files) ? '후보별로 제외 이유와 검사 결과를 확인하세요.'
         : '검사에 떨어져 후보로 올라오지 않은 그림입니다. 이유를 보고 디자인을 다시 요청하세요.'}</p>
-    </div>
+    </CandidateGrid>
   )
 }
 
@@ -102,13 +139,14 @@ function rejectedTry(view: MakerView, file: string, number: number, image: Image
   const unreadable = !exclusion && checks.length === 0 && preview?.ok !== false && preview?.fits !== false
   const reason = view.rejectedPickReasons?.[file]
   const candidateNumber = accepted + number
+  const name = visualOnly || view.designSources ? candidateName(view, file, candidateNumber) : `떨어진 후보 ${number}`
   const saved = pick?.step.waiting
   const chosen = saved?.fromRejected && saved.choice === file
   const said = (id: string, detail: string): boolean => (preview?.checks ?? []).some((c) => !c.ok && c.id === id) || (preview?.problems ?? []).includes(detail)
   const more = checks.filter((c) => !said(c.id, c.detail))
   return <div key={file} className="mk-candidate">
     {/* No alpha marks: a drawing model's semi-transparent edges cover the whole picture; the reason is the dry run's. */}
-    {image(file, visualOnly ? `후보 ${candidateNumber}` : `떨어진 후보 ${number}`, 640, false, undefined, false, roomDoodle?.doodle.view === 'quarter' ? roomDoodle : undefined)}
+    {image(file, name, 640, false, undefined, false, roomDoodle?.doodle.view === 'quarter' ? roomDoodle : undefined)}
     <p className="mk-rejected-word">{visualOnly ? '그림 판단 제외' : unreadable ? '확인할 제외 기록 없음' : '검사에 떨어짐'}</p>
     {preview && <CandidateNote preview={preview} oneLine kind={view.job.kind} />}
     <WallOutline file={preview?.wallOutline?.file} image={image} />

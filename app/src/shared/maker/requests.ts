@@ -319,6 +319,9 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
           ? `2. Codex는 프롬프트 파일 전체와 \`skeleton-ref.png\`${spec.styleRef ? ', 그 뒤에 `style-ref.png`' : ''}를 자신의 내장 \`image_gen\`에 직접 전달합니다. Claude Code는 메인 세션에서 \`tools/make/gen.sh <캐릭터 폴더> sheet-v1\`을 한 번 부릅니다(참조는 스크립트가 붙임). Codex에서 \`gen.sh\`로 다른 Codex를 실행하지 않습니다. RUNBOOK 형식의 프롬프트·참조·시간·원본 기록을 남깁니다.`
           : '2. Codex는 프롬프트 전체와 그림을 내장 `image_gen`에 직접 전달합니다. 첨부 순서는 `skeleton-ref.png`(자세·비율), `sketch-ref.png`(외형·의상·장비·색 배치), 파생할 원본 후보(있을 때), `style-ref.png`(있을 때, 윤곽·명암)입니다. 실제 경로가 같은 그림은 한 번만 붙입니다. Claude Code는 메인 세션에서 `tools/make/gen.sh <캐릭터 폴더> sheet-v1`을 한 번 부릅니다. RUNBOOK 형식으로 프롬프트·실제 첨부 순서·시간·원본을 남깁니다.',
         `3. 시트에서 안마다 들어가는 원본 좌표 X Y W H를 정해 \`python3 tools/make/design_sheet.py <캐릭터 폴더> design-v1 --sheet sheet-v1 --box X Y W H\`로 하나씩 잘라 냅니다(design-v2, design-v3도 같은 시트에서). 후보는 \`01-design/design-v1.main.png\`–\`design-v${SHEET_VARIANTS}.main.png\`입니다.`,
+        ...(spec.agyCandidates === true ? [
+          '첫 시도에는 `tools/make/steps/01-design.md`대로 내 그림을 요청한 뒤(실패했어도) `agy_design.py collect`를 부릅니다. 받은 `sheet-v2`는 `design-v4`–`design-v6`으로 자르고, 두 시트에 같은 검사 기준을 적용합니다.'
+        ] : []),
         '4. 후보마다 미리보기를 만들고 `candidates`에 적은 뒤 `needs_review`로 멈춥니다.',
         ...styleRefTask(spec),
         '',
