@@ -914,9 +914,11 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
           </label>
         </div>}
         {batch ? <div className="na-field">
-          <label htmlFor={`${id}-lines`} className="na-label">한 줄에 하나씩: 이름 (보이는 이름): 설명</label>
-          {/* Kept in place while hidden, so the box does not move when a start begins or ends. */}
-          <p className="caption na-batch-lock" role="status" style={{ visibility: busy ? 'visible' : 'hidden' }}>만드는 중에는 목록을 고칠 수 없습니다</p>
+          {/* The lock note sits at the right of the label's line, hidden but kept in place, so nothing moves when a start begins or ends. */}
+          <div className="na-batch-head">
+            <label htmlFor={`${id}-lines`} className="na-label">한 줄에 하나씩: 이름 (보이는 이름): 설명</label>
+            <p className="caption na-batch-lock" role="status" style={{ visibility: busy ? 'visible' : 'hidden' }}>만드는 중에는 목록을 고칠 수 없습니다</p>
+          </div>
           <textarea id={`${id}-lines`} aria-label="한 줄에 하나씩" className="input mono" rows={6} value={lines} disabled={busy} onChange={(e) => setLines(e.target.value)}
             placeholder={'goblin_archer (고블린 궁수): 활을 든 초록 고블린\ngoblin_shield (고블린 방패병): 둥근 나무 방패를 든 고블린'} />
           {entries.length > 0 && <table className="na-batch" aria-label="만들 에셋">

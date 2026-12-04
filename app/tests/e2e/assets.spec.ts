@@ -205,6 +205,11 @@ test('여러 개 한꺼번에: one line each; over the agent limit they wait, th
   await form.getByRole('group', { name: '에셋 종류' }).getByRole('button', { name: '아이템' }).click()
   await form.getByRole('button', { name: '세부 설정', exact: true }).click()
   await form.getByRole('button', { name: /여러 개 한꺼번에/ }).click()
+  // The lock note keeps its room at the right of the label's line, not as an empty line above the box (lead's app check).
+  const label = (await form.getByText(/^한 줄에 하나씩: /).boundingBox())!
+  const lock = (await form.locator('.na-batch-lock').boundingBox())!
+  expect(lock.x).toBeGreaterThanOrEqual(label.x + label.width)
+  expect(Math.abs((lock.y + lock.height / 2) - (label.y + label.height / 2))).toBeLessThanOrEqual(4)
   const names = ['herb_item', 'key_item', 'gem_item', 'scroll_item']
   await form.getByRole('textbox', { name: '한 줄에 하나씩' }).fill(['herb_item (약초): A green healing herb.', 'key_item (열쇠): An old iron key.', 'Bad Line', 'gem_item: A blue gem.', 'scroll_item (두루마리): A rolled paper scroll.'].join('\n'))
   const table = form.getByRole('table', { name: '만들 에셋' })
