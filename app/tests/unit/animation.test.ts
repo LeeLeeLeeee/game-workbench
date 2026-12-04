@@ -528,6 +528,8 @@ it('decides an old working request by the app-launched agent run before the 20-m
   expect(message(failed)).toBe('실행 실패: 프로세스가 종료 코드 1을 반환했습니다 · 작업 기록을 확인하고 「실행」을 눌러 다시 시도하세요.')
   writeFileSync(join(game, j.dir, 'status.json'), JSON.stringify({ version: 1, state: 'failed', updatedAt: old, message: '외곽선 검사에 걸렸습니다.' }))
   expect(message(failed)).toBe('외곽선 검사에 걸렸습니다.')
+  writeFileSync(join(game, j.dir, 'status.json'), JSON.stringify({ version: 1, state: 'failed', updatedAt: old }))
+  expect(message(failed)).toBe('실행 실패: 프로세스가 종료 코드 1을 반환했습니다 · 작업 기록을 확인하고 「실행」을 눌러 다시 시도하세요.')
 })
 
 it('uses PNG for new and retried requests while preserving readable legacy GIF history', () => {
@@ -1070,6 +1072,6 @@ describe('animation request run state', () => {
     expect(read(failed)).toMatchObject({ state: 'requested', running: false, lastRun: 'failed',
       message: '실행 실패: 종료 코드 1 · 작업 기록을 확인하고 「실행」을 눌러 다시 시도하세요.' })
     expect(read({ ...failed, activity: START_FAILED, reason: '에이전트를 시작하지 못했습니다: 실행 파일 없음' }).message)
-      .toBe('에이전트를 시작하지 못했습니다: 실행 파일 없음 설정에서 에이전트 실행 경로를 확인하세요.')
+      .toBe('에이전트를 시작하지 못했습니다: 실행 파일 없음 · 이유를 확인한 뒤 「실행」을 눌러 다시 시도하세요.')
   })
 })

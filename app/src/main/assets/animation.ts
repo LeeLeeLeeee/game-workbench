@@ -796,7 +796,7 @@ export const ANIMATION_STOPPED_MESSAGE = '멈췄습니다. 「실행」을 누�
 function interruptedRunMessage(run: AgentRunView | null): string | null {
   if (run?.state === 'stopped') return ANIMATION_STOPPED_MESSAGE
   if (run?.state !== 'failed') return null
-  if (startFailed(run)) return `${run.reason ?? '에이전트를 시작하지 못했습니다.'} 설정에서 에이전트 실행 경로를 확인하세요.`
+  if (startFailed(run)) return `${run.reason ?? '에이전트를 시작하지 못했습니다'} · 이유를 확인한 뒤 「실행」을 눌러 다시 시도하세요.`
   return `${runReason(run)} · 작업 기록을 확인하고 「실행」을 눌러 다시 시도하세요.`
 }
 
@@ -819,6 +819,7 @@ function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView
     } else {
       job.state = status.state as 'working' | 'failed' | 'review'
       job.message = typeof status.message === 'string' ? status.message : ''
+      if (job.state === 'failed' && !job.message.trim()) job.message = interruptedRunMessage(run) ?? '제작이 멈췄습니다. 작업 기록을 확인하세요.'
       job.scopeFailure = scopeFailure(status, s)
       if (isToolFailure(status)) {
         job.toolFailure = true
