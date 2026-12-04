@@ -896,7 +896,10 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await cli(['import', revision, 'revision.png', '--columns', '16', '--only', '3', '6', '--out', 'fix'])
   await expect(live.getByText('이어받은 작업본 · 아직 바뀐 컷 없음', { exact: true })).toBeVisible()
   await cli(['patch-frames', revision, 'fix'])
-  await expect(live.getByText('지금까지 만든 프레임 16컷', { exact: true })).toBeVisible()
+  await expect(live.getByText('3, 6번을 새로 그림 · 나머지 14컷은 그대로', { exact: true })).toBeVisible()
+  await expect(liveStrip.getByText('3 · 바뀜', { exact: true })).toHaveAttribute('title', '3번 · 수정 대상 · 바뀜')
+  await expect(liveStrip.getByText('6 · 바뀜', { exact: true })).toBeVisible()
+  await expect(liveStrip.getByText('2', { exact: true })).toBeVisible()
   const bridge = join(game, 'art/make/.aseprite-bridge')
   const patched = readdirSync(bridge).find((entry) => {
     const request = join(bridge, entry, 'request.json')

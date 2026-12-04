@@ -2,7 +2,7 @@ import { withHumanCheckReason, type HumanCheckChoices } from '../../shared/human
 import { HumanCheck, HumanCheckRedoNote } from './maker/HumanCheck'
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { autoRunNotice, type AgentId, type AutoRun } from '../../shared/agents'
-import { ANIMATION_PRESETS, BODY_MOVEMENT, DIRECTION_LABELS, MOVEMENT_LABELS, directionPicture, fixedDirectionReference, fittingStyle, isBasePicture, isDirectionId, motionDurations, type AnimationMarkupRef, type AnimationRequest, type AnimationRetryOptions, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
+import { ANIMATION_PRESETS, BODY_MOVEMENT, DIRECTION_LABELS, MOVEMENT_LABELS, directionPicture, fixedDirectionReference, fittingStyle, isBasePicture, isDirectionId, motionDurations, type AnimationLiveFrames, type AnimationMarkupRef, type AnimationRequest, type AnimationRetryOptions, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
 import type { PoseEditorDraft } from '../../shared/animationPose'
 import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterView, SpriteSheet } from '../../shared/types'
@@ -787,14 +787,14 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
 
 function AnimationWorkingStage({ gameId, asset, job }: { gameId: string; asset: string; job: AnimationView }) {
   const { reference, liveStamp, spec: { id, frameCount, targetFrames } } = job
-  const [loaded, setLoaded] = useState<{ sheet: SpriteSheet; bitmap: ImageBitmap; inherited: boolean } | null>(null)
+  const [loaded, setLoaded] = useState<(Omit<AnimationLiveFrames, 'sheet'> & { sheet: SpriteSheet; bitmap: ImageBitmap }) | null>(null)
   useEffect(() => {
     if (liveStamp === undefined) return
     let active = true
-    void window.wb.animationLiveFrames(gameId, asset, id).then(async ({ sheet, inherited }) => {
+    void window.wb.animationLiveFrames(gameId, asset, id).then(async ({ sheet, inherited, changed }) => {
       if (!active || !sheet) return
       const bitmap = await createImageBitmap(dataUrlToBlob(sheet.image), { colorSpaceConversion: 'none' })
-      if (active) setLoaded({ sheet, bitmap, inherited })
+      if (active) setLoaded({ sheet, bitmap, inherited, changed })
       else bitmap.close()
     }).catch(() => {
       // Keep the last renderable sheet during a failed export or decode.
@@ -829,8 +829,11 @@ function AnimationWorkingStage({ gameId, asset, job }: { gameId: string; asset: 
     layout = { columns, scale, cellWidth: Math.max(Math.round(frameWidth * scale), Math.min(58, width)) }
   }
   const { columns, scale, cellWidth } = layout
-  const status = !loaded ? '아직 만든 프레임이 없습니다' : loaded.inherited
-    ? '이어받은 작업본 · 아직 바뀐 컷 없음' : `지금까지 만든 프레임 ${frameCount}컷`
+  const status = !loaded ? '아직 만든 프레임이 없습니다'
+    : loaded.inherited ? '이어받은 작업본 · 아직 바뀐 컷 없음'
+    : loaded.changed === undefined ? `지금까지 만든 프레임 ${frameCount}컷`
+    : loaded.changed.length ? frameChangeSummary(frameCount, loaded.changed)
+    : '아직 그림이 바뀐 컷 없음'
 
   return <div className="animation-stage animation-working-stage">
     <div className="animation-working-layout" ref={stripLayout}>
@@ -841,10 +844,14 @@ function AnimationWorkingStage({ gameId, asset, job }: { gameId: string; asset: 
       <div className="animation-working-strip" role="group" aria-label="작업 중 프레임"
         style={{ gridTemplateColumns: `repeat(${columns}, ${cellWidth}px)` }}>
         {Array.from({ length: frameCount }, (_, i) => {
-          const label = `${i + 1}${targetFrames?.includes(i + 1) ? ' · 수정 대상' : loaded ? '' : ' · 아직'}`
+          const frame = i + 1
+          const target = targetFrames?.includes(frame)
+          const changed = loaded?.changed?.includes(frame)
+          const label = `${frame}${changed ? ' · 바뀜' : target ? ' · 수정 대상' : loaded ? '' : ' · 아직'}`
+          const title = changed ? `${frame}번${target ? ' · 수정 대상' : ''} · 바뀜` : label
           return <div className="animation-working-cell" key={i}>
             <FrameCanvas bitmap={loaded?.bitmap ?? null} sheet={loaded?.sheet ?? reference} frame={i} scale={scale} />
-            <span className="caption" title={label}>{label}</span>
+            <span className="caption" title={title}>{label}</span>
           </div>
         })}
       </div>
@@ -857,13 +864,16 @@ function AnimationWorkingStage({ gameId, asset, job }: { gameId: string; asset: 
 function revisionSummary({ spec, facts }: AnimationView, selected: number[]): string {
   const revision = facts.revision
   if (!revision) return `${selected.join(', ')}번 수정 요청 · 나머지 ${spec.frameCount - selected.length}컷은 그대로`
-  const { redrawn, retimed } = revision
+  return frameChangeSummary(spec.frameCount, revision.redrawn, revision.retimed)
+}
+
+function frameChangeSummary(frameCount: number, redrawn: number[], retimed: number[] = []): string {
   const changed = new Set([...redrawn, ...retimed]).size
-  if (!changed) return `전체 ${spec.frameCount}컷 그대로`
+  if (!changed) return `전체 ${frameCount}컷 그대로`
   return [
     redrawn.length ? `${redrawn.join(', ')}번을 새로 그림` : '',
     retimed.length ? `${retimed.join(', ')}번 시간을 바꿈` : '',
-    `나머지 ${spec.frameCount - changed}컷은 그대로`
+    `나머지 ${frameCount - changed}컷은 그대로`
   ].filter(Boolean).join(' · ')
 }
 
