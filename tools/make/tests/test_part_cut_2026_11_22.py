@@ -68,6 +68,17 @@ def test_a_limb_in_front_takes_the_torso_round_its_hip_and_one_behind_does_not()
     assert owner[19, 15] == 1                          # the far leg behind the torso takes nothing
 
 
+def test_a_wide_piece_on_the_near_leg_does_not_give_it_the_middle_of_the_torso():
+    img, sk = figure()
+    sk["bones"].insert(1, {"name": "neck", "parent": "root", "pivot": [19, 6]})
+    img[29:34, 24:39] = (*GREY, 255)  # Attached sideways, far from the line used to measure the leg.
+    owner = split.nearest_bone(img, sk, sk["slots"])
+    assert owner[16, 22] == owner[19, 23] == 1
+    split.front_wins(img, owner, sk, sk["slots"])
+    assert owner[16, 22] == 1
+    assert owner[19, 23] == 2 and owner[31, 37] == 2
+
+
 def test_a_limb_cut_short_of_its_joint_is_a_stub():
     img, sk = figure()
     rig = {**sk, "ik": {}}

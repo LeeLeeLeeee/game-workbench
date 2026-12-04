@@ -3,6 +3,7 @@ import numpy as np
 from PIL import Image
 
 import part_checks as quality
+from split_pkg.flex_review import bone_line_warnings
 
 
 def image(box, colour=(120, 80, 40)):
@@ -147,3 +148,25 @@ def test_group_slot_can_name_the_lower_bone():
     sk["bones"].append({"name": "hand", "parent": "elbow", "pivot": [16, 10]})
     sk["slots"][1] = {"part": "arm", "bone": "hand", "bones": ["elbow", "hand"]}
     assert list(quality.moving_joints(sk)) == [{"joint": "hand", "part": "arm", "parent": "body", "pivot": [16, 10]}]
+
+
+def test_torso_bone_warning_names_the_other_part_covering_the_most_samples():
+    skeleton = {"bones": [{"name": "torso", "parent": None, "pivot": [10, 4]},
+                          {"name": "thigh", "parent": "torso", "pivot": [10, 14]},
+                          {"name": "arm", "parent": "torso", "pivot": [10, 12]}],
+                "ik": {}, "tips": {"thigh": [10, 18], "arm": [14, 12]}}
+    slots = [{"part": name, "bone": name} for name in ("torso", "thigh", "arm")]
+    torso, thigh, arm = image((10, 4, 11, 7)), image((10, 7, 11, 19)), image((10, 12, 15, 13))
+    images = [torso, thigh, arm]
+    top = np.full(torso.shape[:2], -1)
+    for i, layer in enumerate(images):
+        top[layer[..., 3] > 0] = i
+
+    assert bone_line_warnings(skeleton, slots, images, top) == ["torso 27% (몸통 뼈 선을 가장 많이 차지한 부위: thigh)"]
+    assert bone_line_warnings(skeleton, slots, images, np.full_like(top, -1)) == ["torso 27%"]
+    arm[4:7, 10] = arm[12, 10]
+    arm[11:14, 10] = arm[12, 10]
+    top[arm[..., 3] > 0] = 2
+    assert bone_line_warnings(skeleton, slots, images, top) == ["torso 27% (몸통 뼈 선을 가장 많이 차지한 부위: arm)"]
+    images[0] = image((10, 4, 11, 15))
+    assert bone_line_warnings(skeleton, slots, images, top) == []

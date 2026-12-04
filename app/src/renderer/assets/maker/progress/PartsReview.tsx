@@ -14,7 +14,7 @@ import type { Backdrop, ImageFn } from './MakerImage'
  * offered only when they differ; old records without layers keep their saved review pictures.
  */
 interface PartsReviewProps {
-  view: MakerView; step: JobStep; image: ImageFn; data: PartReviewData | null
+  view: MakerView; step: JobStep; image: ImageFn; data: PartReviewData | null; loading: boolean
   /** The picture shown (부위 색, 원래 색, 겹쳐 보기, a saved review picture). */
   picture: { selected: string | null; onSelect: (view: string) => void }
   /** The part lit, the suspect cells shown, pointing and pinning, and 부위 고치기 while it is on. */
@@ -37,10 +37,12 @@ export interface PartsReviewParts {
 
 const VIEW_BUTTONS = 3
 
-export function partsReviewParts({ view, step, image, data, picture, parts, backdrop }: PartsReviewProps): PartsReviewParts {
+export function partsReviewParts({ view, step, image, data, loading, picture, parts, backdrop }: PartsReviewProps): PartsReviewParts {
   const { selected, onSelect } = picture
   const { active, suspect, onHover, onPin, edit } = parts
   const visual = data !== null && data.layers.length > 0
+  const failed = step.id === '06-parts' && step.state === 'failed'
+  const waiting = failed && loading
   const readName = edit?.target ?? suspect?.part ?? active
   const base = baseImage(view.job.steps)
   const { recompose, review } = splitOutputs(step.outputs)
@@ -50,11 +52,11 @@ export function partsReviewParts({ view, step, image, data, picture, parts, back
     ...(base ? [{ id: 'base', file: base.file, label: '기준 그림', note: '부위를 나누기 전에 확정한 픽셀 그림입니다.' }] : [])
   ]
   const choices = [
-    ...(visual ? [
+    ...(visual || waiting ? [
       { id: 'map', label: '부위 색', note: '부위마다 색을 칠했습니다. 마우스를 올리면 그 부위가 밝게 보이고 누르면 고정됩니다. 휠로 확대, 끌어서 이동, 두 번 누르면 처음 크기입니다.' },
       { id: 'plain', label: '원래 색', note: '원래 색으로 봅니다. 마우스를 올리면 그 부위가 밝게 보이고, 휠로 확대하고 끌어서 옮깁니다.' },
       { id: 'layers', label: '겹쳐 보기', note: '부위마다 체크해서 켜고 끕니다. 켠 부위만 뒤에서 앞 순서로 겹쳐 그리므로, 앞 부위를 끄면 뒤 부위가 가려진 곳에 채운 칸이 드러납니다.' },
-      ...(same !== undefined && !same.ok ? files : [])
+      ...(visual && same !== undefined && !same.ok ? files : [])
     ] : [
       ...files,
       ...review.filter((r) => !/motion-|misassigned/.test(r.file)).map((r) => ({
@@ -74,19 +76,22 @@ export function partsReviewParts({ view, step, image, data, picture, parts, back
     ) }
   }
   return {
-    // A row with one button picks nothing, so it is left out (before 06 there is only 확정한 원본). The 보기 줄 is one line
-    // (U2 review): three buttons at most, the other views in a 보기 menu.
-    views: choices.length > 1 ? <div className="mk-view-tabs">
-      {choices.slice(0, VIEW_BUTTONS).map((c) => <Button key={c.id} variant="segment" pressed={shown.id === c.id} onClick={() => onSelect(c.id)}>{c.label}</Button>)}
+    // Keep the row in place when an older failed attempt falls back to its only picture.
+    views: choices.length > 1 || (failed && step.outputs.length > 0) ? <div className="mk-view-tabs">
+      {choices.slice(0, VIEW_BUTTONS).map((c) => <Button key={c.id} variant="segment" pressed={shown.id === c.id} disabled={waiting || choices.length === 1} onClick={() => onSelect(c.id)}>{c.label}</Button>)}
       {choices.length > VIEW_BUTTONS && <MoreMenu label="다른 보기" text={choices.indexOf(shown) >= VIEW_BUTTONS ? shown.label : '다른 보기'}
         items={choices.slice(VIEW_BUTTONS).map((c) => ({ label: c.label, checked: shown.id === c.id, onSelect: () => onSelect(c.id) }))} />}
     </div> : null,
     note: shown.note,
     editBar: edit !== null && data !== null && (shown.id === 'map' || shown.id === 'plain') ? <PartEditBar edit={edit} rig={data.rig} /> : null,
-    picture: <section aria-label="검토 그림">
-      {visual && (shown.id === 'map' || shown.id === 'plain') ? <PartPicture data={data} tint={shown.id === 'map'} active={active} suspect={suspect} backdrop={backdrop} onHover={onHover} onPin={onPin} edit={edit} />
-        : visual && shown.id === 'layers' ? <PartLayerView data={data} backdrop={backdrop} active={active} onHover={onHover} onPin={onPin} />
-        : shown.file && image(shown.file, shown.label, 640)}
+    picture: <section className={failed ? 'mk-failed-parts' : undefined} aria-label="검토 그림" aria-busy={waiting || undefined}>
+      {waiting ? <figure className="mk-figure mk-part-picture">
+        <div className="mk-img-stage" data-backdrop={backdrop} />
+        <figcaption className="caption">부위 그림을 읽고 있습니다.</figcaption>
+      </figure>
+        : visual && (shown.id === 'map' || shown.id === 'plain') ? <PartPicture data={data} tint={shown.id === 'map'} active={active} suspect={suspect} backdrop={backdrop} onHover={onHover} onPin={onPin} edit={edit} />
+        : visual && shown.id === 'layers' ? <PartLayerView data={data} backdrop={backdrop} active={active} onHover={onHover} onPin={onPin} failed={failed} />
+        : shown.file && image(shown.file, shown.label, 640, false, undefined, failed ? false : undefined)}
     </section>,
     readPart: visual && readName ? <PartName name={readName} read /> : null,
     same: same ? (

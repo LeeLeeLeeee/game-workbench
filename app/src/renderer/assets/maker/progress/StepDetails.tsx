@@ -11,7 +11,8 @@ import type { ImageFn } from './MakerImage'
 import { STEP_NOTES } from './stepNotes'
 
 export function CheckList({ step, kind }: { step: JobStep; kind: ReadyAssetKind }) {
-  if (step.checks.length === 0) return <p className="caption">이 단계는 자동 검사가 없습니다.</p>
+  if (step.checks.length === 0) return <p className="caption">{step.id === '06-parts' && step.state === 'failed'
+    ? '저장된 검사 결과가 없습니다.' : '이 단계는 자동 검사가 없습니다.'}</p>
   return (
     <ul className="mk-checks">
       {/* 01 checks each candidate (U-format `candidate`): its name tells the rows apart (U2 review P3-1). */}

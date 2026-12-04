@@ -77,35 +77,42 @@ function cellsImage(cells: Uint8Array, [w, h]: Point, colour: string): string | 
   return canvas.toDataURL()
 }
 
-export function usePartReview(gameId: string, char: string, version: string | null, folder: string, canvas: Point, enabled: boolean): PartReviewData | null {
-  const identity = `${gameId}/${char}/${folder}/${canvas.join(',')}/${enabled}`
-  const [loaded, setLoaded] = useState<{ identity: string; data: PartReviewData } | null>(null)
+export function usePartReview(gameId: string, char: string, version: string, folder: string, canvas: Point, enabled: boolean, requireComplete: boolean) {
+  const identity = JSON.stringify([gameId, char, version, folder, canvas, enabled, requireComplete])
+  const [loaded, setLoaded] = useState<{ identity: string; data: PartReviewData | null } | null>(null)
   const [w, h] = canvas
   useEffect(() => {
-    let alive = true
     if (!enabled) return
+    let alive = true
+    const finish = (data: PartReviewData | null) => {
+      if (alive) setLoaded({ identity, data })
+    }
     void Promise.all([
       window.wb.makerJson(gameId, char, `${folder}/rig.json`).catch(() => null),
       window.wb.makerJson(gameId, char, `${folder}/checks.json`).catch(() => null)
     ]).then(async ([json, checks]) => {
+      if (!alive) return
       const rig = readPartRig(json, [w, h])
-      if (rig === null) return
+      if (rig === null) return finish(null)
       const read = await Promise.all(rig.parts.map(async (part, i): Promise<Omit<Layer, 'ring' | 'hidden'> | null> => {
         const src = await layerImage(gameId, char, folder, part.name, rig)
         if (src === null) return null
         const tint = await tinted(src, partColour(i), rig.canvas)
         return tint === null ? null : { name: part.name, src, ...tint }
       }))
+      if (!alive) return
       const drawn = read.filter((l): l is Omit<Layer, 'ring' | 'hidden'> => l !== null)
+      if (requireComplete && drawn.length !== read.length) return finish(null)
       const hidden = hiddenCells(drawn.map((l) => l.mask))
       const layers = drawn.map((l, i): Layer => ({ ...l, ring: cellsImage(partRing(l.mask, ...rig.canvas), rig.canvas, '#fff'), hidden: cellsImage(hidden[i], rig.canvas, '#fff') }))
       const masks = drawn.map((l) => l.mask)
       const owner = Array.from({ length: w * h }, (_, k): string | null => drawn[topLayer(masks, k)]?.name ?? null)
-      if (alive) setLoaded({ identity, data: { rig, layers, checks: readPartChecks(checks, rig), owner } })
-    })
+      finish({ rig, layers, checks: readPartChecks(checks, rig), owner })
+    }).catch(() => finish(null))
     return () => { alive = false }
-  }, [gameId, char, version, folder, w, h, enabled, identity])
-  return enabled && loaded?.identity === identity ? loaded.data : null
+  }, [gameId, char, folder, w, h, enabled, requireComplete, identity])
+  const current = loaded?.identity === identity ? loaded : null
+  return { data: enabled ? current?.data ?? null : null, loading: enabled && current === null }
 }
 
 interface PictureProps {
@@ -468,7 +475,7 @@ const SIDE_LABEL: Record<LayerSide, string> = { body: '몸', near: '가까운 �
  * 겹쳐 보기 (2026-11-23, 사용자 요청): every part with a check box. Checked parts are drawn in order (back to front), so
  * turning off a part in front shows what the parts behind it filled there; 채운 칸 표시 marks those filled cells in pink.
  */
-export function PartLayerView({ data, backdrop, active, onHover, onPin }: Pick<PictureProps, 'data' | 'backdrop' | 'active' | 'onHover' | 'onPin'>) {
+export function PartLayerView({ data, backdrop, active, onHover, onPin, failed }: Pick<PictureProps, 'data' | 'backdrop' | 'active' | 'onHover' | 'onPin'> & { failed: boolean }) {
   const names = data.layers.map((l) => l.name)
   const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set(names))
   const [fills, setFills] = useState(false)
@@ -486,7 +493,7 @@ export function PartLayerView({ data, backdrop, active, onHover, onPin }: Pick<P
     else next.delete(name)
     return next
   })
-  return <div className="mk-layer-view">
+  const tools =
     <div role="toolbar" aria-label="겹쳐 볼 부위 고르기" className="mk-view-tabs">
       <Button onClick={() => only(() => true)}>모두 켜기</Button>
       <Button onClick={() => only(() => false)}>모두 끄기</Button>
@@ -494,21 +501,26 @@ export function PartLayerView({ data, backdrop, active, onHover, onPin }: Pick<P
       {sides.includes('near') && <Button onClick={() => only((n) => sideOf(n) !== 'near')}>가까운 쪽 빼고</Button>}
       <label className="mk-check mk-layer-fill"><input type="checkbox" checked={fills} onChange={(e) => setFills(e.target.checked)} />채운 칸 표시</label>
     </div>
+  return <div className="mk-layer-view">
+    {!failed && tools}
     <PartPicture data={data} tint={false} active={active && shown.has(active) ? active : null} suspect={null}
       backdrop={backdrop} onHover={onHover} onPin={onPin} shownParts={shown} fills={fills} />
-    <p className="caption">켠 부위 {shown.size}개 / {names.length}개{fills && ' · 분홍은 가려진 곳에 채운 칸'} · 목록은 뒤에서 앞으로 겹치는 순서입니다.</p>
-    <div className="mk-layer-groups">{sides.map((s) => <section key={s} aria-label={`${SIDE_LABEL[s]} 부위`}>
-      <h4 className="caption">{SIDE_LABEL[s]}</h4>
-      <ol className="mk-layer-list">{data.layers.map((l, i) => sideOf(l.name) !== s ? null : <li key={l.name}>
-        <label className="mk-check">
-          <input type="checkbox" checked={shown.has(l.name)} onChange={(e) => toggle(l.name, e.target.checked)} />
-          <span className="mk-part-swatch" style={{ background: partColour(i) }} aria-hidden="true" />
-          <span className="mk-layer-name">{partLabel(l.name)}</span>
-          <span className="caption mk-layer-count">보이는 {counts.get(l.name)?.visible ?? 0} · 채운 {counts.get(l.name)?.filled ?? 0}</span>
-        </label>
-        <Button variant="text" onClick={() => only((n) => n === l.name)}>이것만</Button>
-      </li>)}</ol>
-    </section>)}</div>
+    <div className="mk-layer-controls">
+      {failed && tools}
+      <p className="caption">켠 부위 {shown.size}개 / {names.length}개{fills && ' · 분홍은 가려진 곳에 채운 칸'} · 목록은 뒤에서 앞으로 겹치는 순서입니다.</p>
+      <div className="mk-layer-groups">{sides.map((s) => <section key={s} aria-label={`${SIDE_LABEL[s]} 부위`}>
+        <h4 className="caption">{SIDE_LABEL[s]}</h4>
+        <ol className="mk-layer-list">{data.layers.map((l, i) => sideOf(l.name) !== s ? null : <li key={l.name}>
+          <label className="mk-check">
+            <input type="checkbox" checked={shown.has(l.name)} onChange={(e) => toggle(l.name, e.target.checked)} />
+            <span className="mk-part-swatch" style={{ background: partColour(i) }} aria-hidden="true" />
+            <span className="mk-layer-name">{partLabel(l.name)}</span>
+            <span className="caption mk-layer-count">보이는 {counts.get(l.name)?.visible ?? 0} · 채운 {counts.get(l.name)?.filled ?? 0}</span>
+          </label>
+          <Button variant="text" onClick={() => only((n) => n === l.name)}>이것만</Button>
+        </li>)}</ol>
+      </section>)}</div>
+    </div>
   </div>
 }
 
