@@ -77,18 +77,21 @@ it('preserves an alternative draft saved while another request is being trashed'
   const art = new PNG({ width: 32, height: 16 })
   art.data.set([48, 64, 80, 255])
   makeAsset('hero', 'character', PNG.sync.write(art))
+  writeFileSync(join(h.root, 'assets/hero/asset.json'), JSON.stringify({
+    version: 1, kind: 'character', motions: { idle: { frameWidth: 32, frameHeight: 16, frameCount: 1 } }
+  }))
   const requests = Array.from({ length: 3 }, () => createAnimation(h.root, 'hero', {
     motion: 'attack', sourceMotion: 'idle', sourceFrame: 0, frameCount: 2, durationMs: 100,
     route: 'sheet', loop: false, direction: '기준 방향', brief: '회수 동작'
   }))
-  expect(requests.every(result => result.ok)).toBe(true)
+  for (const result of requests) if (!result.ok) throw new Error(result.message)
   const [job, first, second] = listAnimations(h.root, 'hero', '/workbench')
     .sort((a, b) => a.spec.id.localeCompare(b.spec.id))
   const dir = join(h.root, job.dir)
   const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
   const sheet = new PNG({ width: job.spec.frameWidth * 2, height: job.spec.frameHeight })
   sheet.data.set([48, 64, 80, 255])
-  sheet.data.set([48, 64, 80, 255], job.spec.frameWidth * 4)
+  sheet.data.set([48, 64, 80, 255], (job.spec.frameWidth + 1) * 4)
   const sheetBytes = PNG.sync.write(sheet)
   const draft = Buffer.from('reviewed editor file')
   writeFileSync(join(dir, 'sheet.png'), sheetBytes)
@@ -115,7 +118,9 @@ it('preserves an alternative draft saved while another request is being trashed'
   await Promise.race([moved, result])
   writeFileSync(secondDraft, 'saved by the user')
   release()
-  expect(await result).toMatchObject({ ok: true, trashed: 1 })
+  const published = await result
+  if (published && typeof published === 'object' && 'ok' in published && !published.ok && 'message' in published) throw new Error(String(published.message))
+  expect(published).toMatchObject({ ok: true, trashed: 1 })
   expect(h.trash.mock.calls).toEqual([[join(h.root, first.dir)]])
   expect(readFileSync(secondDraft, 'utf8')).toBe('saved by the user')
 })

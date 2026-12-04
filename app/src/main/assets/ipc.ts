@@ -92,7 +92,7 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
     let trashed = 0
     try {
       for (const other of sameMotionRequests(game, asset, id)) {
-        if (busy(agents, { kind: 'animation', gameId, asset, id: other.id })) continue
+        if (busy(agents, { kind: 'animation', gameId, asset, id: other.id }) || !other.unchanged()) continue
         await shell.trashItem(other.dir)
         trashed += 1
       }

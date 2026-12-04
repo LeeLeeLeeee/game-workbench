@@ -1672,16 +1672,31 @@ function installAnimation(game: string, asset: string, view: AnimationView, dir:
  * requests for the same motion name. The asset holds each motion name once, so once one is registered the others can
  * never be. Requests whose request.json cannot be read are left alone.
  */
-export function sameMotionRequests(game: string, asset: string, id: string): { id: string; dir: string }[] {
+export function sameMotionRequests(game: string, asset: string, id: string) {
   const motion = ownedSpec(directory(game, asset, id), asset, id).motion.toLowerCase()
   const folder = root(game, asset)
   return requestIds(folder).filter((other) => other !== id).flatMap((other) => {
     const dir = join(folder, other)
     try {
-      return ownedSpec(dir, asset, other).motion.toLowerCase() === motion && !hasUnreviewedSave(game, dir)
-        ? [{ id: other, dir }] : []
+      if (ownedSpec(dir, asset, other).motion.toLowerCase() !== motion || hasUnreviewedSave(game, dir)) return []
+      const draft = draftIdentity(game, dir)
+      const unchanged = () => {
+        try {
+          return ownedSpec(directory(game, asset, other), asset, other).motion.toLowerCase() === motion &&
+            draftIdentity(game, dir) === draft && !hasUnreviewedSave(game, dir)
+        } catch { return false }
+      }
+      return [{ id: other, dir, unchanged }]
     } catch { return [] }
   })
+}
+
+function draftIdentity(game: string, dir: string): string | null {
+  const path = join(dir, 'draft.aseprite')
+  const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false })
+  if (!stat) return null
+  if (!stat.isFile() || !assetFile(game, path)) throw new Error('일반 작업 파일만 비교할 수 있습니다.')
+  return `${stat.dev}:${stat.ino}:${stat.mtimeNs}:${stat.ctimeNs}:${hash(readFileSync(path))}`
 }
 
 export function animationWorkFile(game: string, asset: string, id: string): string {
