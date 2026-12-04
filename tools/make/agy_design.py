@@ -46,7 +46,7 @@ def background_for(spec):
 
 
 def remove_background(source, destination, background="#ff00ff"):
-    """Key only edge-connected color and a single ring of strongly tinted fringe."""
+    """Key edge-connected background, close matches in holes, and strongly tinted fringe."""
     import numpy as np
     from PIL import Image
 
@@ -61,7 +61,8 @@ def remove_background(source, destination, background="#ff00ff"):
     if np.any(np.sum((edge - key) ** 2, axis=1) > 50**2):
         raise Stop("시트 네 변에 배경색이 아닌 칸이 있습니다.")
     median = np.rint(np.median(edge, axis=0)).astype(np.int32)
-    close = np.sum((pixels - median) ** 2, axis=2) <= 50**2
+    distance_squared = np.sum((pixels - median) ** 2, axis=2)
+    close = distance_squared <= 50**2
     if not (close[0].all() and close[-1].all() and close[:, 0].all() and close[:, -1].all()):
         raise Stop("시트 끝에 배경색과 다른 칸이 남았습니다.")
 
@@ -85,15 +86,17 @@ def remove_background(source, destination, background="#ff00ff"):
 
     mask = np.frombuffer(filled, dtype=np.uint8).reshape(height + 2, width + 2)
     connected = mask[1:-1, 1:-1].astype(bool)
+    holes = ~connected & (distance_squared <= 30**2)
     beside = mask[:-2, 1:-1] | mask[2:, 1:-1] | mask[1:-1, :-2] | mask[1:-1, 2:]
     tint = pixels[:, :, key == 255].min(axis=2) - pixels[:, :, key == 0].max(axis=2)
-    fringe = beside.astype(bool) & ~connected & (tint >= 100) & (np.sum((pixels - median) ** 2, axis=2) <= 90**2)
-    rgba[connected | fringe, 3] = 0
+    fringe = beside.astype(bool) & ~connected & (tint >= 100) & (distance_squared <= 90**2)
+    rgba[connected | holes | fringe, 3] = 0
     if not rgba[:, :, 3].any():
         raise Stop("배경을 지운 뒤 남은 그림이 없습니다.")
     Image.fromarray(rgba).save(destination)
     return {"key": background, "edgeMedian": median.tolist(), "distance": 50, "connectivity": 4,
-            "backgroundPixels": int(connected.sum()), "fringePixels": int(fringe.sum()),
+            "backgroundPixels": int(connected.sum()), "holeDistance": 30, "holePixels": int(holes.sum()),
+            "fringePixels": int(fringe.sum()),
             "fringeDistance": 90, "fringeTint": 100, "size": [width, height]}
 
 
