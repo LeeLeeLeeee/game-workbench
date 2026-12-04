@@ -19,6 +19,7 @@ import { automaticChecks, checkSummary, isImage, reviewEditKey } from './helpers
 import { DecisionDestination } from '../../ui/AgentDestination'
 import { RunPanel } from './RunPanel'
 import { useAgentRun } from '../../ui/useAgentRun'
+import { useWorkbenchQuery } from '../../wb/useWorkbenchQuery'
 import { useStartRun } from '../../ui/AgentHandoff'
 import { decisionKeyIgnored } from '../../ui/decisionKeys'
 import { FinalOutput, OUTPUT_BACKDROPS } from './FinalOutput'
@@ -327,11 +328,15 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const progressed = blocking === null || (runProgressed(blocking, job.updatedAt) && STAGE_TIERS[active.state] !== 'stopped')
   // After a pick or a confirm the agent moves on: my next turn is the stage after this one.
   const upcoming = active.step?.waiting && ['pick', 'confirm'].includes(active.step.waiting.kind) ? stages[stages.indexOf(active) + 1] ?? active : active
-  // 대기 (AUTO_RUN_LIMIT): no plain 실행 here, which would start it past the limit; the wait can be cancelled instead.
-  const waiting = queued !== null && run?.state !== 'running'
-  const queueLine = queued !== null && <div className="mk-queue" role="status">
-    <p>{agentQueueNotice(queued)}</p>
-    <Button disabled={busy} onClick={() => void window.wb.agentRunStop(target).catch((e: unknown) => setProblems([{ field: 'ipc', message: errorText(e) }]))}>대기 취소</Button>
+  // The list drops the queue position before the process starts. Keep 실행 hidden while main is preparing it.
+  const { data: pendingRun } = useWorkbenchQuery(async wb => ({ target, state: await wb.agentWaiting(target) }),
+    [target], { gameId, scopes: ['maker'] })
+  const waitingState = pendingRun?.target === target ? pendingRun.state : null
+  const preparing = waitingState === 'starting'
+  const waiting = (queued !== null || waitingState !== null) && run?.state !== 'running'
+  const queueLine = <div className="mk-queue" role="status">
+    <p>{preparing ? '에이전트 실행을 준비하고 있습니다.' : queued !== null ? agentQueueNotice(queued) : '에이전트 실행 차례를 기다리고 있습니다.'}</p>
+    <Button disabled={busy} onClick={() => void window.wb.agentRunStop(target).catch((e: unknown) => setProblems([{ field: 'ipc', message: errorText(e) }]))}>{preparing ? '멈추기' : '대기 취소'}</Button>
   </div>
   const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint : stageTask(active, agent, autoContinue, waiting, startFailed(blocking))
   // 할 일 shows only the work in progress or the run to start, not a finished run's box; 에셋 한 장 keeps the last run.
