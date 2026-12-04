@@ -10,10 +10,11 @@ import { isRecord } from '../../shared/validators'
 /** One run of a repository tool (`tools/make/<script>`): its exit code (null when it could not run) and its output. */
 export type ToolRun = (script: string, args: string[]) => Promise<{ code: number | null; stdout: string; stderr: string }>
 
-/** The 06 pictures the agent's finish lists (06-parts.md step 7), relative to the asset folder. */
+/** The 06 pictures the 06-parts.md finish command lists, relative to the asset folder. */
 const OUTPUTS: readonly [string, string][] = [
   ['06-parts/recompose.png', '다시 합친 그림'], ['06-parts/review/joints-4x.png', '그림에 맞춘 관절'], ['06-parts/review/parts-sheet.png', '부위 하나씩'],
-  ['06-parts/review/order.png', '겹침 순서'], ['06-parts/review/misassigned-4x.png', '잘못 배정 의심'], ['06-parts/review/stand-4x.png', '기본 자세 변환 점검']
+  ['06-parts/review/order.png', '겹침 순서'], ['06-parts/review/misassigned-4x.png', '잘못 배정 의심'], ['06-parts/review/stand-4x.png', '기본 자세 변환 점검'],
+  ['06-parts/review/whole-4x.png', '부위 하나씩(온전한 모양)'], ['06-parts/review/flex-4x.png', '크게 꺾어 보기']
 ]
 
 const partsStep = '06-parts'
