@@ -591,3 +591,27 @@ describe('자세히', () => {
     expect(details()).toBeUndefined()
   })
 })
+
+describe('할 일의 에셋 이름 (Wave 27 D2)', () => {
+  it('names the asset on the confirm button and over the candidates only in 할 일', () => {
+    view = viewOf(load('status.gate1.json', parseStatus), 1, { touchReview: REVIEW, displayName: '이끼 괴물' })
+    render()
+    expect(buttons()).toContain('확정')
+    render('decision')
+    expect(buttons()).toContain('이끼 괴물 확정')
+    const confirm = elements(tree).find((e) => e.type === 'button' && e.props['aria-label'] === '이끼 괴물 확정')
+    expect(confirm?.props.title).toBe('이끼 괴물 확정')
+    view = viewOf(load('status.01-pick.json', parseStatus), 0, { displayName: '이끼 괴물' })
+    render()
+    expect(textOf(tree)).not.toContain('이끼 괴물 디자인 후보')
+    render('decision')
+    expect(textOf(tree)).toContain('이끼 괴물 디자인 후보')
+    expect(buttons()).toContain('후보 1로 진행 (1)')
+    // The tries a check kept off the candidates get the same line.
+    const status = load('status.01-pick.json', parseStatus)
+    status.steps['01-design'] = { ...status.steps['01-design'], state: 'failed', candidates: [] }
+    view = viewOf(status, 0, { displayName: '이끼 괴물', rejected: ['01-design/design-v1.png'], previews: { '01-design/design-v1.png': null } })
+    render('decision')
+    expect(textOf(tree)).toContain('이끼 괴물 디자인 후보')
+  })
+})

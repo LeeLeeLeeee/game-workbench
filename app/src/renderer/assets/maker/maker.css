@@ -1542,6 +1542,12 @@
   gap: 2px 8px;
 }
 
+.mk-confirm-name {
+  max-width: 10em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .mk-candidates {
   display: flex;
   flex-wrap: wrap;
