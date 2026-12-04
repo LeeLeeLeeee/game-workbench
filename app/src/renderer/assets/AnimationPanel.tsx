@@ -15,6 +15,7 @@ import { dataUrlToBlob, FrameCanvas, fitScale, useSheetBitmap } from './sprite'
 import { heldFrame, useWeaponSheet } from './equipment/weaponPreview'
 import { AnimationMarkupDialog } from './AnimationMarkupDialog'
 import { AnimationPoseEditor } from './AnimationPoseEditor'
+import { directionRequest } from './directionRequest'
 import { AnimationOverlay, AnimationOverlayReadout, AnimationPathPicker, pathFits, type PendingAnimationPath } from './AnimationPath'
 import './animation.css'
 
@@ -214,18 +215,12 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
   return { gameId, asset: character.name, weaponPart: character.weaponPart, swapWeapon: character.swapWeapon, poseDraft, setPoseDraft, poseProblem, path, setPath, pathTimes, pathProblem, request, patch, preset, custom, styleId, setStyleId, picked, movement, drafts, draftSource, source, sourceName, busy, error, canCreate, create,
     directions, directionNote, directionTiming, fixedReference: !!reference, hasPartRig: !!character.hasPartRig, canUseRig: !!character.hasPartRig && !reference,
     openDirection: (motion, direction) => {
-      const matching = ANIMATION_PRESETS.find(p => p.id === motion)
-      const chosen = matching ?? first
-      const published = jobs.find(job => job.state === 'published' && job.spec.motion === motion)?.spec
-      const style = published?.style
-      const savedStyle = matching?.styles.find(option => option.title === style?.title &&
-        option.flow.join('\n') === style.flow.join('\n'))
-      setFields({ ...blank(), motion, direction, purpose: published?.purpose ?? matching?.purpose ?? '',
-        styleHint: style === null ? published?.styleHint : undefined })
+      const { form } = directionRequest(character, jobs, motion, direction)
+      setFields({ ...blank(), motion, direction, purpose: form.purpose, styleHint: form.styleHint })
       setNamed(true)
-      setPreset(chosen)
-      setCustom(!matching)
-      setStyleId(style === null ? 'agent' : savedStyle?.id ?? null)
+      setPreset(form.preset)
+      setCustom(form.custom)
+      setStyleId(form.styleId)
       setSavedPose(null)
       setPath(null)
       setDraft(null)
