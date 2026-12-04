@@ -1262,16 +1262,17 @@
   min-width: 0;
 }
 
-/* All views of a failed split share the picture row and the space below it for the layer controls. */
-.review-result .mk-picture > .mk-failed-parts {
+/* All views of an editable or failed split share the picture row and the space below it for the layer controls. */
+.review-result .mk-picture > .mk-parts-fixed {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) min(25%, 160px);
   gap: 8px;
 }
 
-.mk-failed-parts > .mk-layer-view { display: contents; }
-.mk-failed-parts .mk-figure > figcaption {
+.mk-parts-fixed > .mk-layer-view,
+.mk-layer-view[data-layers='false'] { display: contents; }
+.mk-parts-fixed .mk-figure > figcaption {
   order: 1;
   flex: none;
   block-size: 2lh;
@@ -1924,7 +1925,7 @@
 }
 
 .mk-layer-controls { display: contents; }
-.mk-failed-parts .mk-layer-controls {
+.mk-parts-fixed .mk-layer-controls {
   display: flex;
   flex-direction: column;
   gap: 8px;

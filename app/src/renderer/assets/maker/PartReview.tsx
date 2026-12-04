@@ -83,14 +83,15 @@ function cellsImage(cells: Uint8Array, [w, h]: Point, colour: string): string | 
 }
 
 export function usePartReview(gameId: string, char: string, version: string, folder: string, canvas: Point, enabled: boolean, reviewable: boolean, requireComplete: boolean) {
-  const identity = JSON.stringify([gameId, char, version, folder, canvas, enabled, reviewable, requireComplete])
-  const [loaded, setLoaded] = useState<{ identity: string; data: PartReviewData | null } | null>(null)
+  const asset = JSON.stringify([gameId, char, folder, canvas])
+  const identity = JSON.stringify([asset, version, enabled, reviewable, requireComplete])
+  const [loaded, setLoaded] = useState<{ asset: string; identity: string; data: PartReviewData | null } | null>(null)
   const [w, h] = canvas
   useEffect(() => {
     if (!enabled) return
     let alive = true
     const finish = (data: PartReviewData | null) => {
-      if (alive) setLoaded({ identity, data })
+      if (alive) setLoaded({ asset, identity, data })
     }
     void (async () => {
       const snapshot = reviewable ? await window.wb.makerPartReview?.(gameId, char).catch(() => null) ?? null : null
@@ -118,9 +119,12 @@ export function usePartReview(gameId: string, char: string, version: string, fol
         moveProblem: snapshot?.problem ?? null })
     })().catch(() => finish(null))
     return () => { alive = false }
-  }, [gameId, char, folder, w, h, enabled, reviewable, requireComplete, identity])
+  }, [gameId, char, folder, w, h, enabled, reviewable, requireComplete, asset, identity])
   const current = loaded?.identity === identity ? loaded : null
-  return { data: enabled ? current?.data ?? null : null, loading: enabled && current === null }
+  // Keep the picture mounted while reading a new result for this asset. Only the current snapshot can be edited.
+  const data = enabled ? current?.data ?? null : null
+  const preview = enabled && loaded?.asset === asset ? loaded.data : null
+  return { data, preview, loading: enabled && current === null }
 }
 
 interface PictureProps {
@@ -382,7 +386,14 @@ export function PartPicture({ data, tint, active, suspect, crumb, backdrop, onHo
         if (!endPan() && edit === null) onPin(partAt(e.clientX, e.clientY))
       }}
       onKeyDown={(e) => {
-        if (!edit || !lasso || unavailable) return
+        if (!edit || !lasso) return
+        if (e.target === e.currentTarget && e.key === 'Enter') {
+          e.preventDefault()
+          e.stopPropagation()
+          if (!unavailable && selection && receiving !== '' && count > 0) edit.onMoveSelection(receiving)
+          return
+        }
+        if (unavailable) return
         if (e.key === 'Escape' && (selection || traceRef.current.length > 0)) {
           e.preventDefault()
           e.stopPropagation()
@@ -396,10 +407,6 @@ export function PartPicture({ data, tint, active, suspect, crumb, backdrop, onHo
           e.preventDefault()
           e.stopPropagation()
           edit.onSelect(null)
-        } else if (e.key === 'Enter' && receiving !== '' && count > 0) {
-          e.preventDefault()
-          e.stopPropagation()
-          edit.onMoveSelection(receiving)
         } else if (direction !== undefined) {
           e.preventDefault()
           e.stopPropagation()
@@ -631,7 +638,8 @@ const SIDE_LABEL: Record<LayerSide, string> = { body: '몸', near: '가까운 �
  * 겹쳐 보기 (2026-11-23, 사용자 요청): every part with a check box. Checked parts are drawn in order (back to front), so
  * turning off a part in front shows what the parts behind it filled there; 채운 칸 표시 marks those filled cells in pink.
  */
-export function PartLayerView({ data, backdrop, active, crumb, onHover, onPin, failed }: Pick<PictureProps, 'data' | 'backdrop' | 'active' | 'crumb' | 'onHover' | 'onPin'> & { failed: boolean }) {
+export function PartLayerView({ data, backdrop, active, suspect, crumb, onHover, onPin, shownInLayers, controlsBelow, tint, edit, editable }:
+  Omit<PictureProps, 'shownParts' | 'fills'> & { shownInLayers: boolean; controlsBelow: boolean }) {
   const names = data.layers.map((l) => l.name)
   const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set(names))
   const [fills, setFills] = useState(false)
@@ -657,12 +665,12 @@ export function PartLayerView({ data, backdrop, active, crumb, onHover, onPin, f
       {sides.includes('near') && <Button onClick={() => only((n) => sideOf(n) !== 'near')}>가까운 쪽 빼고</Button>}
       <label className="mk-check mk-layer-fill"><input type="checkbox" checked={fills} onChange={(e) => setFills(e.target.checked)} />채운 칸 표시</label>
     </div>
-  return <div className="mk-layer-view">
-    {!failed && tools}
-    <PartPicture data={data} tint={false} active={active && shown.has(active) ? active : null} suspect={null} crumb={crumb}
-      backdrop={backdrop} onHover={onHover} onPin={onPin} shownParts={shown} fills={fills} />
-    <div className="mk-layer-controls">
-      {failed && tools}
+  return <div className="mk-layer-view" data-layers={shownInLayers}>
+    {shownInLayers && !controlsBelow && tools}
+    <PartPicture data={data} tint={tint} active={active} suspect={suspect} crumb={crumb} edit={edit} editable={editable}
+      backdrop={backdrop} onHover={onHover} onPin={onPin} shownParts={shownInLayers ? shown : null} fills={shownInLayers && fills} />
+    {shownInLayers && <div className="mk-layer-controls">
+      {controlsBelow && tools}
       <p className="caption">켠 부위 {shown.size}개 / {names.length}개{fills && ' · 분홍은 가려진 곳에 채운 칸'} · 목록은 뒤에서 앞으로 겹치는 순서입니다.</p>
       <div className="mk-layer-groups">{sides.map((s) => <section key={s} aria-label={`${SIDE_LABEL[s]} 부위`}>
         <h4 className="caption">{SIDE_LABEL[s]}</h4>
@@ -676,7 +684,7 @@ export function PartLayerView({ data, backdrop, active, crumb, onHover, onPin, f
           <Button variant="text" onClick={() => only((n) => n === l.name)}>이것만</Button>
         </li>)}</ol>
       </section>)}</div>
-    </div>
+    </div>}
   </div>
 }
 

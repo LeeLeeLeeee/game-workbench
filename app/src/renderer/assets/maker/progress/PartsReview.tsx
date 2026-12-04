@@ -5,7 +5,7 @@ import type { JobStep } from '../../../../shared/maker/job'
 import type { MakerView } from '../../../../shared/types'
 import { Badge, Button, MoreMenu } from '../../../ui'
 import { baseImage, splitOutputs, userMessage } from '../helpers'
-import { PartEditBar, PartLayerView, PartName, PartPicture, type PartEdit, type PartReviewData } from '../PartReview'
+import { PartEditBar, PartLayerView, PartName, type PartEdit, type PartReviewData } from '../PartReview'
 import type { Backdrop, ImageFn } from './MakerImage'
 
 /**
@@ -42,7 +42,8 @@ export function partsReviewParts({ view, step, image, data, loading, picture, pa
   const { active, suspect, crumb, onHover, onPin, edit, editable } = parts
   const visual = data !== null && data.layers.length > 0
   const failed = step.id === '06-parts' && step.state === 'failed'
-  const waiting = failed && loading
+  const waiting = !visual && failed && loading
+  const controlsBelow = failed || editable
   const readName = edit?.target ?? suspect?.part ?? active
   const base = baseImage(view.job.steps)
   const { recompose, review } = splitOutputs(step.outputs)
@@ -84,13 +85,14 @@ export function partsReviewParts({ view, step, image, data, loading, picture, pa
     </div> : null,
     note: shown.note,
     editBar: editable ? <PartEditBar edit={shown.id === 'map' || shown.id === 'plain' ? edit : null} /> : null,
-    picture: <section className={failed ? 'mk-failed-parts' : undefined} aria-label="검토 그림" aria-busy={waiting || undefined}>
+    picture: <section className={controlsBelow ? 'mk-parts-fixed' : undefined} aria-label="검토 그림" aria-busy={loading || undefined}>
       {waiting ? <figure className="mk-figure mk-part-picture" data-editable={editable}>
         <div className="mk-img-stage" data-backdrop={backdrop} />
         <figcaption className="caption">부위 그림을 읽고 있습니다.</figcaption>
       </figure>
-        : visual && (shown.id === 'map' || shown.id === 'plain') ? <PartPicture data={data} tint={shown.id === 'map'} active={active} suspect={suspect} crumb={crumb} backdrop={backdrop} onHover={onHover} onPin={onPin} edit={edit} editable={editable} />
-        : visual && shown.id === 'layers' ? <PartLayerView data={data} backdrop={backdrop} active={active} crumb={crumb} onHover={onHover} onPin={onPin} failed={failed} />
+        : visual && !shown.file ? <PartLayerView data={data} tint={shown.id === 'map'} active={active} suspect={suspect} crumb={crumb}
+          backdrop={backdrop} onHover={onHover} onPin={onPin} edit={shown.id === 'layers' ? null : edit} editable={editable}
+          shownInLayers={shown.id === 'layers'} controlsBelow={controlsBelow} />
         : shown.file && image(shown.file, shown.label, 640, false, undefined, failed ? false : undefined)}
     </section>,
     readPart: visual && readName ? <PartName name={readName} read /> : null,
