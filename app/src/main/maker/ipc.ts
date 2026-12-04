@@ -439,7 +439,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const view = getMake(store(gameId), char, now())
     const step = view?.job.steps.find((step) => step.id === '06-parts')
     if (!view || !step) return null
-    try { return readPartReview(view.dir, char, step.attempt) } catch { return null }
+    try { return readPartReview(join(makeDir(getGame(gameId).path), char), char, step.attempt) } catch { return null }
   })
   async function editParts(gameId: string, char: string, basis: PartMoveBasis, moves?: PartMove[]): Promise<MakerActionResult> {
     if (!ASSET_NAME.test(char) || !isRecord(basis) || !Number.isSafeInteger(basis.attempt) || typeof basis.fingerprint !== 'string') {
