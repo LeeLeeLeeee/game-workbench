@@ -7,7 +7,8 @@ import type { SoundDetail } from '../../src/shared/sounds'
 
 type Slot = { deps?: readonly unknown[]; value?: unknown; cleanup?: void | (() => void) }
 const h = vi.hoisted(() => ({ cursor: 0, slots: [] as Slot[], pending: [] as (() => void)[], updated: false,
-  run: null as null | { state: string }, queued: null as number | null, characters: {}, startWhy: null as string | null }))
+  run: null as null | { state: string }, queued: null as number | null, characters: {}, startWhy: null as string | null,
+  owner: null as unknown, hooks: 0 }))
 vi.mock('react', async (original) => {
   const same = (a: readonly unknown[] | undefined, b: readonly unknown[] | undefined) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]))
   return { ...await original<typeof import('react')>(),
@@ -84,6 +85,9 @@ const wb = {
 function render(): ReactNode {
   for (let n = 0; n < 20; n++) {
     h.cursor = 0; h.pending = []; h.updated = false; tree = component()
+    // React throws when one component's hook count changes between renders; this fake React does the same.
+    if (h.owner === component && h.hooks !== h.cursor) throw new Error(`Rendered ${h.cursor > h.hooks ? 'more' : 'fewer'} hooks than during the previous render`)
+    h.owner = component; h.hooks = h.cursor
     for (const effect of h.pending) effect()
     if (!h.updated) return tree
   }
@@ -563,6 +567,19 @@ describe('the header Godot start', () => {
     expect(nodes().some((node) => node.type === GodotView)).toBe(false)
     click('Godot 검사'); render()
     expect(pending()).toBe(false)
+  })
+})
+
+describe('a skill file that could not be read', () => {
+  it('opens the editor once the file is fixed, without remounting the sheet', async () => {
+    const skill = plays.skills[0].skill
+    plays = { ...plays, skills: [{ ...plays.skills[0], skill: null, problem: 'JSON 오류' }] }
+    await sheet()
+    expect(text()).toContain('이 스킬 파일을 읽을 수 없습니다')
+    // PlayLibrary reads the list again after the file is fixed elsewhere; the sheet keeps its key.
+    plays = { ...plays, skills: [{ ...plays.skills[0], skill, problem: null }] }
+    render(); await flush()
+    expect(text()).not.toContain('이 스킬 파일을 읽을 수 없습니다')
   })
 })
 

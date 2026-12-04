@@ -283,6 +283,11 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const { item } = useAttackerItem(gameId, (view === 'range' ? draft?.character : shown?.skill.character) ?? null)
   const itemSkills = item?.combat?.skills ?? []
   const missingItemSkill = itemSkills.length > 0 && !entry.gameNames?.some((name) => itemSkills.includes(name))
+  // A projectile or an area attack has no attack boxes, and the file then drops them. This screen keeps the last ones
+  // until it closes, so turning the skill back into a melee or dash brings them back even after the draft was saved and
+  // read again (W8-H1 close check P1-2). The notice says so when they leave the file.
+  // Above the early return: a file fixed while the sheet is open must not change the hook count.
+  const keptBoxes = useRef<AttackBox[] | null>(null)
 
   if (!draft || !current || !shown) {
     return <main className="sk-sheet" aria-label="스킬 화면">
@@ -322,10 +327,6 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const sideLabel = side === 'proposal' ? '에이전트 제안' : '지금 값'
   const attacker = aView?.displayName ?? shown.skill.character
   const set = (patch: Partial<SkillFile>): void => setDraft({ ...draft, ...patch })
-  // A projectile or an area attack has no attack boxes, and the file then drops them. This screen keeps the last ones
-  // until it closes, so turning the skill back into a melee or dash brings them back even after the draft was saved and
-  // read again (W8-H1 close check P1-2). The notice says so when they leave the file.
-  const keptBoxes = useRef<AttackBox[] | null>(null)
   const changeWay = (kind: Delivery['kind']): void => {
     const boxes = draft.version === 2 ? draft.hitboxes ?? [] : []
     const objectWay = kind === 'projectile' || kind === 'area'
