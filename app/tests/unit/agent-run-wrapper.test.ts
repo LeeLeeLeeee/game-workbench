@@ -1,5 +1,5 @@
 // tools/agent/run: the only shell command a headless Claude Code started by the app may run.
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -35,10 +35,23 @@ describe('tools/agent/run', () => {
   })
 
   it('runs the documented wall tool on this run’s folder', () => {
+    const python = execFileSync('python3', ['-c', 'import sys; print(sys.executable)'], { encoding: 'utf8' }).trim()
     const bin = join(root, 'bin')
     mkdirSync(bin)
-    writeFileSync(join(bin, 'python3'), '#!/bin/sh\n[ "${1##*/}" = wall.py ] && [ "$3" = finish ]\n', { mode: 0o755 })
-    expect(run(['python3', 'tools/make/wall.py', mine, 'finish'], [mine], { ...process.env, PATH: `${bin}:${process.env.PATH}` }).code).toBe(0)
+    writeFileSync(join(bin, 'python3'), `#!/bin/sh
+if [ "\${1##*/}" = wall.py ]; then
+  [ "$2" = "$WB_TEST_ASSET" ]
+  exit
+fi
+exec "$WB_TEST_PYTHON" "$@"
+`, { mode: 0o755 })
+    const result = run(['python3', 'tools/make/wall.py', mine], [mine], {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+      WB_TEST_PYTHON: python,
+      WB_TEST_ASSET: mine,
+    })
+    expect(result.code, result.err).toBe(0)
   })
 
   it('refuses another asset, a symlink out of the folder, and paths outside it, leaving them unchanged', () => {
