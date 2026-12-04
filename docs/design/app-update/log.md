@@ -428,3 +428,4 @@
 
 - 사용자가 세 묶음을 모두 골랐습니다("모두 ㄱ"). 계획 `plan-wave26.md`(103389d0). agy는 쓰지 않고, 별도 계획 검증 대신 재현 시험 먼저와 비작성자 최종 리뷰로 갑니다. 동시에: codex-b 26-1a → 26-2a(tools), codex-a 26-1b → 26-2b(main), claude-a 26-1c → 26-2c(renderer, shared 1·2 포함), 리드의 Claude 하위 에이전트 26-3(죽은 코드, `~/agent-lab/game-workbench-w26-3`, `app/w26-3`).
 
+- 26-1b 합침(9dfefcab, 리뷰 `reviews/W26-1b-final.md`). 26-1a 합침(bee23d51, 리뷰 `reviews/W26-1a-final.md`). 둘 다 리드가 리뷰했습니다(만들지 않은 사람 가운데 비어 있던 사람).
