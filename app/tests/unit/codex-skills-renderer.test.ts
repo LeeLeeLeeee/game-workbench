@@ -350,6 +350,30 @@ describe('independent refine panel actions and keyboard', () => {
     await vi.advanceTimersByTimeAsync(400); await flush()
     expect(blocked()).toBe(false)
   })
+  it('holds 확정 while a save is under way, even after the value went back, until the save after it lands', async () => {
+    // Review W26-1c-final 1: changing back to the saved value before the reply said 저장됨 while the write was still out.
+    await sheet()
+    const blocked = () => nodes().find((node) => node.type === RefinePanel)!.props.confirmBlocked
+    click('피해와 재사용'); render()
+    const fields = () => nodes().find((node) => typeof node.props.set === 'function' && 'draft' in node.props)!
+    const set = (patch: unknown): void => { (fields().props.set as (patch: unknown) => void)(patch); render() }
+    const before = (fields().props.draft as { damage: number }).damage
+    const replies: ((value: unknown) => void)[] = []
+    wb.saveSkill.mockImplementation(() => new Promise((resolve) => { replies.push(resolve) }))
+    set({ damage: before + 4 })
+    await vi.advanceTimersByTimeAsync(400); render()
+    expect(replies).toHaveLength(1)
+    set({ damage: before })
+    expect(blocked()).toBe(true)
+    replies[0]({ ok: true, id: 'saved' }); await flush()
+    expect(blocked()).toBe(true)
+    await vi.advanceTimersByTimeAsync(400); render()
+    expect(replies).toHaveLength(2)
+    expect(wb.saveSkill).toHaveBeenLastCalledWith('g', expect.objectContaining({ damage: before }))
+    expect(blocked()).toBe(true)
+    replies[1]({ ok: true, id: 'saved' }); await flush()
+    expect(blocked()).toBe(false)
+  })
   it('submits one verdict for a double activation before rerender', async () => {
     refine(); const handler = find('이 값으로 확정').props.onClick as () => void
     handler(); handler(); await flush(); expect(wb.adoptExperimentAttempt).toHaveBeenCalledOnce()
