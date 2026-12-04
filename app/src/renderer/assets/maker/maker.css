@@ -1262,7 +1262,21 @@
   min-width: 0;
 }
 
-.mk-failed-parts > .mk-figure > figcaption { order: 1; }
+/* All views of a failed split share the picture row and the space below it for the layer controls. */
+.review-result .mk-picture > .mk-failed-parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) min(25%, 160px);
+  gap: 8px;
+}
+
+.mk-failed-parts > .mk-layer-view { display: contents; }
+.mk-failed-parts .mk-figure > figcaption {
+  order: 1;
+  flex: none;
+  block-size: 2lh;
+  overflow: auto;
+}
 
 .mk-attach-row .mk-swatches {
   max-width: 240px;
@@ -1852,7 +1866,15 @@
   min-width: 0;
 }
 
-.mk-layer-view > p {
+.mk-layer-controls { display: contents; }
+.mk-failed-parts .mk-layer-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+}
+
+.mk-layer-controls > p {
   margin: 0;
 }
 

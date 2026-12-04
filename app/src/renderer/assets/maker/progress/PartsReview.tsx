@@ -90,7 +90,7 @@ export function partsReviewParts({ view, step, image, data, loading, picture, pa
         <figcaption className="caption">부위 그림을 읽고 있습니다.</figcaption>
       </figure>
         : visual && (shown.id === 'map' || shown.id === 'plain') ? <PartPicture data={data} tint={shown.id === 'map'} active={active} suspect={suspect} backdrop={backdrop} onHover={onHover} onPin={onPin} edit={edit} />
-        : visual && shown.id === 'layers' ? <PartLayerView data={data} backdrop={backdrop} active={active} onHover={onHover} onPin={onPin} />
+        : visual && shown.id === 'layers' ? <PartLayerView data={data} backdrop={backdrop} active={active} onHover={onHover} onPin={onPin} failed={failed} />
         : shown.file && image(shown.file, shown.label, 640, false, undefined, failed ? false : undefined)}
     </section>,
     readPart: visual && readName ? <PartName name={readName} read /> : null,
