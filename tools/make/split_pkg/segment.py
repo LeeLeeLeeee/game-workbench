@@ -124,7 +124,11 @@ def front_wins(base, owner, skeleton, slots):
             half = half_thickness(own, lines, r) if own.any() else r
             for n in bones:
                 if parent[n] is not None and of.get(parent[n]) == trunk:
-                    cover |= (np.hypot(*(p - seg[n][0]).T) <= half) & (cur == trunk)
+                    # A distant attached mass can inflate the 90th-percentile width of the whole part.
+                    # Keep the usual joint overlap unless that width dwarfs the bone and its local depth.
+                    local_radius = max(r, radius[n])
+                    joint_radius = local_radius if half > 4 * local_radius else half
+                    cover |= (np.hypot(*(p - seg[n][0]).T) <= joint_radius) & (cur == trunk)
         cur = np.where(cover & (k > cur), k, cur)
     owner[ys, xs] = cur
 
