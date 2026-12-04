@@ -426,4 +426,5 @@ export interface AssetsApi {
   getSkillPathLink(gameId: string, skillId: string): Promise<PathResult<SkillPathLinkEntry | null>>
   saveSkillPathLink(gameId: string, skillId: string, edit: SkillPathLinkEdit): Promise<PathResult<SkillPathLinkEntry>>
   exportPathEffect(gameId: string, ref: PathRef, sha256: string, placement: PathPlacement): Promise<PlaySaveResult>
+  animationRevert(gameId: string, asset: string, id: string): Promise<ActionResult>
 }

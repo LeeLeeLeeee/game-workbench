@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { animationRunLaunch, compareAnimationMarkup, createAnimation, listAnimationMarkup, openAnimationMarkup, saveAnimationMarkup, getAnimationReviewReference, listAnimations, publishAnimation, retryAnimation, sameMotionRequests } from '../../src/main/assets/animation'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { animationRunLaunch, compareAnimationMarkup, createAnimation, listAnimationMarkup, openAnimationMarkup, saveAnimationMarkup, getAnimationReviewReference, listAnimations, publishAnimation, retryAnimation, revertAnimation, sameMotionRequests } from '../../src/main/assets/animation'
 import { readRegisteredPoseRig } from '../../src/main/assets/animationAttachments'
 import { savePath } from '../../src/main/assets/pathStore'
 import { DEFAULT_PATH_PLACEMENT } from '../../src/shared/paths'
@@ -810,5 +810,60 @@ it('uses registered direction art and base timing, then registers the variant an
   expect(publishAnimation(game, asset, retry.spec.id, '/repo')).toEqual({ ok: true, id: retry.spec.id })
   expect(readAssetLayout(registered()).motions['idle-s']).toMatchObject({
     of: 'idle', dir: 's', durations: [80, 160], hand: { ...hand, frames: [hand.frames[0], null] }
+  })
+})
+
+describe('reverting hand edits to the verified animation', () => {
+  it('restores the latest seal, archives the edit and keeps the sealed review', () => {
+    const job = result()
+    const draft = join(job.dir, 'draft.aseprite')
+    const sealed = join(job.dir, '.sealed')
+    const first = readFileSync(draft)
+    mkdirSync(sealed)
+    writeFileSync(join(sealed, sha(first) + '.aseprite'), first)
+    const last = Buffer.from('last successful recheck')
+    writeFileSync(draft, last)
+    seal(job.dir)
+    writeFileSync(join(sealed, sha(last) + '.aseprite'), last)
+    const files = ['result.json', 'sheet.png'].map(file => join(job.dir, file))
+    const before = files.map(file => readFileSync(file))
+    const status = join(job.dir, 'status.json')
+    writeFileSync(status, JSON.stringify({ version: 1, state: 'review', cause: 'recheck-scope',
+      affectedFrames: [2], suggestedTargetFrames: [1, 2], message: '수정 범위 밖의 컷이 바뀌었습니다.' }))
+
+    const edit = Buffer.from('new hand edit')
+    writeFileSync(draft, edit)
+    expect(jobs()[0]).toMatchObject({ state: 'edited', revertable: true, canPublish: false })
+    expect(revertAnimation(game, asset, job.spec.id)).toEqual({ ok: true })
+    expect(jobs()[0]).toMatchObject({ state: 'review', canPublish: true })
+    expect(readFileSync(draft)).toEqual(last)
+    expect(files.map(file => readFileSync(file))).toEqual(before)
+    const record = JSON.parse(readFileSync(status, 'utf8'))
+    expect(record.state).toBe('review')
+    for (const key of ['cause', 'affectedFrames', 'suggestedTargetFrames']) expect(record).not.toHaveProperty(key)
+    const undone = readdirSync(sealed).filter(file => file.startsWith('undone-'))
+    expect(undone).toHaveLength(1)
+    expect(readFileSync(join(sealed, undone[0]))).toEqual(edit)
+  })
+
+  it.each(['legacy', 'corrupted', 'stale', 'linked'])('leaves the edit alone when the restore is %s', (reason) => {
+    const job = result()
+    const draft = join(job.dir, 'draft.aseprite')
+    const content = readFileSync(draft)
+    const sealed = join(job.dir, '.sealed')
+    if (reason !== 'legacy') {
+      const folder = reason === 'linked' ? join(job.dir, 'linked') : sealed
+      mkdirSync(folder)
+      writeFileSync(join(folder, sha(content) + '.aseprite'), reason === 'corrupted' ? 'changed snapshot' : content)
+      if (reason === 'linked') symlinkSync(folder, sealed)
+    }
+    if (reason === 'stale') writeFileSync(join(registered(), 'base.png'), PNG.sync.write(new PNG({ width: 4, height: 4 })))
+    writeFileSync(draft, 'new hand edit')
+    const view = jobs()[0]
+    expect(view.state).toBe('edited')
+    if (reason === 'legacy' || reason === 'linked') expect(view.revertable).toBe(false)
+    expect(revertAnimation(game, asset, job.spec.id).ok).toBe(false)
+    expect(readFileSync(draft, 'utf8')).toBe('new hand edit')
+    if (reason !== 'legacy') expect(readdirSync(sealed).filter(file => file.startsWith('undone-'))).toHaveLength(0)
   })
 })

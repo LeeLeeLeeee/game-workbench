@@ -1,6 +1,6 @@
 import { HUMAN_CHECK_FILE, readHumanCheck, type HumanCheckView } from '../../shared/humanCheck'
 import { createHash, randomUUID } from 'node:crypto'
-import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { constants, copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -30,6 +30,7 @@ import { equippedWeapon, weaponItems } from './equipment'
 import { reviewedHand } from './hand'
 import type { WeaponItem } from '../../shared/contracts/assets'
 import type { MotionHand } from '../../shared/weapon'
+import type { ActionResult } from '../../shared/types'
 
 const hash = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
 const quote = (value: string): string => `'${value.replaceAll("'", "'\"'\"'")}'`
@@ -604,7 +605,63 @@ function reviewedSource(game: string, dir: string, s: AnimationSpec, allowEdited
       result.durations.length !== s.frameCount || !result.durations.every((ms: unknown) => validNumber(ms, 20, 60000))) throw new Error('결과가 바뀌었거나 검토 기록이 없습니다. review 명령으로 다시 내보내고 검사해 주세요.')
   const png = PNG.sync.read(bytes)
   if (png.width !== s.frameWidth * s.frameCount || png.height !== s.frameHeight) throw new Error('결과 캔버스·프레임 수가 요청과 다릅니다.')
-  return { bytes, png, sha256, draftSha256, edited: result.asepriteSha256 !== draftSha256, result, durations: result.durations as number[], review: result.review }
+  return { bytes, png, sha256, draftSha256, asepriteSha256: result.asepriteSha256, edited: result.asepriteSha256 !== draftSha256,
+    result, durations: result.durations as number[], review: result.review }
+}
+
+function sealedDraft(dir: string, sha256: string): string | null {
+  try {
+    const sealed = resolveInside(dir, '.sealed', { mustExist: true })
+    return resolveInside(sealed, sha256 + '.aseprite', { mustBeFile: true, label: '검사한 그림의 사본' })
+  } catch { return null }
+}
+
+/** Restores the reviewed draft while retaining the user's current edit. The sealed sheet and result already match. */
+export function revertAnimation(game: string, asset: string, id: string): ActionResult {
+  try {
+    const dir = directory(game, asset, id)
+    const spec = ownedSpec(dir, asset, id)
+    const job = jobState(game, dir, spec, null, sources(game, asset))
+    if (job.state !== 'edited' || job.stale) throw new Error('확인 중에 손으로 고친 그림만 되돌릴 수 있습니다.')
+    const checked = reviewedSource(game, dir, spec, true)
+    const snapshot = sealedDraft(dir, checked.asepriteSha256)
+    if (!snapshot) throw new Error('검사한 그림의 사본이 없습니다.')
+    const restored = readFileSync(snapshot)
+    if (hash(restored) !== checked.asepriteSha256) throw new Error('검사한 그림의 사본이 바뀌어 되돌릴 수 없습니다.')
+    const draft = resolveInside(dir, 'draft.aseprite', { mustBeFile: true })
+    const statusFile = resolveInside(dir, 'status.json', { mustBeFile: true })
+    const status = json(statusFile)
+    if (!isRecord(status) || status.state !== 'review') throw new Error('확인 중인 동작만 되돌릴 수 있습니다.')
+
+    const temp = mkdtempSync(join(dir, '.revert-'))
+    try {
+      const replacement = join(temp, 'draft.aseprite')
+      const edited = join(temp, 'undone.aseprite')
+      const archive = join(dirname(snapshot), `undone-${Date.now()}-${randomUUID()}.aseprite`)
+      writeFileSync(replacement, restored)
+      const edit = readFileSync(draft)
+      const changedMessage = '되돌리는 동안 그림이 바뀌었습니다. 저장을 마치고 다시 시도하세요.'
+      if (!checked.edited || hash(edit) !== checked.draftSha256) throw new Error(changedMessage)
+      writeFileSync(edited, edit)
+      linkSync(edited, archive)
+      if (hash(readFileSync(draft)) !== checked.draftSha256) throw new Error(changedMessage)
+      renameSync(replacement, draft)
+      if (status.cause !== 'recheck-scope') return { ok: true }
+      const { cause, affectedFrames, suggestedTargetFrames, ...previous } = status
+      try {
+        writeJsonAtomic(statusFile, { ...previous, message: '앱에서 재생 검토 후 등록하세요.', updatedAt: new Date().toISOString() })
+      } catch (error) {
+        // Restore the edit if the status update fails, unless Aseprite has already saved again.
+        if (hash(readFileSync(draft)) === checked.asepriteSha256) renameSync(edited, draft)
+        throw error
+      }
+    } finally {
+      rmSync(temp, { recursive: true, force: true })
+    }
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) }
+  }
 }
 
 /** The time a valid review result was sealed. Status updates and heartbeats are not seals. */
@@ -621,7 +678,7 @@ export function animationSealedAt(game: string, asset: string, id: string): stri
 }
 
 function output(game: string, dir: string, s: AnimationSpec) {
-  const { bytes, png, sha256, result, durations, review, edited } = reviewedSource(game, dir, s, true)
+  const { bytes, png, sha256, asepriteSha256, result, durations, review, edited } = reviewedSource(game, dir, s, true)
   const extraChecks: string[] = []
   if (s.attachments?.userPoses) {
     const entry = s.attachments.userPoses
@@ -664,7 +721,8 @@ function output(game: string, dir: string, s: AnimationSpec) {
     unique.add(hash(frame.data))
   }
   if (unique.size < 2) throw new Error('모든 프레임이 같습니다. 실제 동작을 만들어 주세요.')
-  return { edited, sheet: { image: `data:image/png;base64,${bytes.toString('base64')}`, sheetWidth: png.width, sheetHeight: png.height,
+  return { edited, revertable: edited && sealedDraft(dir, asepriteSha256) !== null,
+    sheet: { image: `data:image/png;base64,${bytes.toString('base64')}`, sheetWidth: png.width, sheetHeight: png.height,
     frameWidth: s.frameWidth, frameHeight: s.frameHeight, frameCount: s.frameCount },
   hand: s.hand ? reviewedHand(dir, result.handSha256, s.frameCount, s.frameWidth, s.frameHeight) : undefined,
   path: savedPath && pathOnSheet(savedPath, png, s.frameWidth),
@@ -723,7 +781,7 @@ export function animationRunLaunch(game: string, asset: string, id: string, repo
 
 export const ANIMATION_STOPPED_MESSAGE = '멈췄습니다. 「실행」을 누르면 이어서 만듭니다.'
 
-type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | 'message' | 'stale' | 'superseded' | 'sheet' | 'path' | 'reviewedSheetSha256' | 'durations' | 'checks' | 'review'> & { facts: Facts; hand?: MotionHand }
+type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | 'message' | 'stale' | 'superseded' | 'sheet' | 'path' | 'reviewedSheetSha256' | 'durations' | 'checks' | 'review' | 'revertable'> & { facts: Facts; hand?: MotionHand }
 
 /** One request's state from its own files; `source` reads the asset's current motion once per listing. */
 function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView | null, source: (motion: string) => Source | null): JobState {
