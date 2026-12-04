@@ -84,6 +84,15 @@ def patched_pose(folder, spec, pose, version, span):
 
 def require_pose_step(d):
     queue = status.prepare(d)
+    folder = d / STEP
+    export = folder / "export.json"
+    if export.is_file():
+        snapshot = json.loads(export.read_text(encoding="utf-8"))
+        expected = snapshot.get("asepriteSha256") if isinstance(snapshot, dict) else None
+        char = status.read_json(d / "spec.json")["char"]
+        editor = folder / f"{char}-poses.aseprite"
+        if expected and editor.is_file() and status.sha256(editor) != expected:
+            raise status.Stop("Aseprite에서 저장한 무기 자세를 먼저 반영하세요.")
     if queue["next"] != STEP:
         raise status.Stop(queue["stop"] or "무기 자세 차례가 아닙니다.")
 

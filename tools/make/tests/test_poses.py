@@ -174,6 +174,25 @@ def pose_review(tmp_path):
     return d, folder, points, color, step["attempt"]
 
 
+def test_unreflected_pose_save_blocks_run_and_outline_before_changing_review(pose_review):
+    d, folder, _, _, _ = pose_review
+    editor = folder / "iron_sword-poses.aseprite"
+    record = status.read_status(d)["steps"]["06-poses"]
+    status.finish(d, "06-poses", "needs_review", outputs=record["outputs"],
+                  checks=[{"id": "held.palette", "ok": False, "detail": "팔레트 밖 색"}])
+    assert status.prepare(d)["next"] == "06-poses"
+    editor.write_bytes(b"Aseprite save waiting to be reflected")
+    review = (d / "status.json").read_bytes()
+
+    with pytest.raises(status.Stop, match="무기 자세를 먼저 반영"):
+        poses.run(d, version=2)
+    with pytest.raises(status.Stop, match="무기 자세를 먼저 반영"):
+        poses.pose_outline(d, "held", 2, accept=True)
+
+    assert (d / "status.json").read_bytes() == review
+    assert editor.read_bytes() == b"Aseprite save waiting to be reflected"
+
+
 def test_reflect_poses_keeps_editor_and_records_hash_even_on_failed_checks(pose_review, monkeypatch):
     d, folder, points, color, attempt = pose_review
     ase = folder / "iron_sword-poses.aseprite"
