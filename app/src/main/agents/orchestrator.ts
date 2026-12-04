@@ -390,7 +390,7 @@ export function createAgentOrchestrator(deps: {
     continueAfterDecision,
     logOf: (target) => runner.log(agentTargetKey(target)),
     todoOf,
-    assetOverviewOf: (gameId) => deps.assetOverview(gameId, getGame(gameId).path, runOf, undefined, agentSettings().autoContinue, queuedOf, (target) => waiting(target) === 'starting'),
+    assetOverviewOf: (gameId) => deps.assetOverview(gameId, getGame(gameId).path, runOf, undefined, agentSettings().autoContinue, queuedOf),
     settingsView,
     saveSettings: (settings) => {
       setAgentSettings(settings)
