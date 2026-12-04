@@ -9,6 +9,7 @@ interface Props {
   value: string
   options: Option[]
   onChange: (value: string) => void
+  onOpen?: () => void
   variant?: 'field' | 'game'
   disabled?: boolean
 }
@@ -27,7 +28,7 @@ function place(list: HTMLDivElement, anchor: HTMLInputElement, field: boolean): 
   list.style.left = `${Math.max(gap, Math.min(rect.left, window.innerWidth - gap - list.offsetWidth))}px`
 }
 
-export function Dropdown({ id, 'aria-label': label, value, options, onChange, variant = 'field', disabled }: Props) {
+export function Dropdown({ id, 'aria-label': label, value, options, onChange, onOpen, variant = 'field', disabled }: Props) {
   const listId = useId()
   const trigger = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -80,6 +81,11 @@ export function Dropdown({ id, 'aria-label': label, value, options, onChange, va
     popup.scrollTop = Math.max(bottom, Math.min(top, popup.scrollTop))
   }, [open, index])
 
+  function openList(next = value): void {
+    setHighlight(next)
+    if (!open) onOpen?.()
+  }
+
   function choose(option: Option | undefined): void {
     if (!option) return
     setHighlight(null)
@@ -100,7 +106,7 @@ export function Dropdown({ id, 'aria-label': label, value, options, onChange, va
     }
     const match = previous && find(previous + part, Math.max(index, 0))
     query.current = { text: match ? previous + part : part, time: now }
-    setHighlight((match || find(part, index + 1))?.value ?? options[index]?.value ?? value)
+    openList((match || find(part, index + 1))?.value ?? options[index]?.value ?? value)
   }
 
   function keyDown(event: KeyboardEvent<HTMLInputElement>): void {
@@ -115,10 +121,10 @@ export function Dropdown({ id, 'aria-label': label, value, options, onChange, va
     if (key === 'Escape') { setHighlight(null); return }
     if (key === 'Enter' || key === ' ') {
       if (open) choose(options[index])
-      else setHighlight(value)
+      else openList()
       return
     }
-    if (!open) { setHighlight(value); return }
+    if (!open) { openList(); return }
     const next = key === 'Home' ? 0 : key === 'End' ? options.length - 1 : index + (key === 'ArrowUp' ? -1 : 1)
     if (options[next]) setHighlight(options[next].value)
   }
@@ -131,7 +137,7 @@ export function Dropdown({ id, 'aria-label': label, value, options, onChange, va
       <input ref={trigger} id={id} role="combobox" aria-label={label} aria-haspopup="listbox" aria-expanded={open}
         aria-controls={open ? listId : undefined} aria-activedescendant={open && index >= 0 ? `${listId}-${index}` : undefined}
         aria-autocomplete="none" autoComplete="off" spellCheck={false} disabled={disabled} defaultValue={display}
-        onClick={() => setHighlight(open ? null : value)} onKeyDown={keyDown} onBlur={() => setHighlight(null)}
+        onClick={() => { if (open) setHighlight(null); else openList() }} onKeyDown={keyDown} onBlur={() => setHighlight(null)}
         onCompositionEnd={event => {
           findText(event.data)
           event.currentTarget.value = display

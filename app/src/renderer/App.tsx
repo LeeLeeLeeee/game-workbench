@@ -105,6 +105,9 @@ export function App() {
   useLayoutEffect(() => {
     void window.wb.setOpenGame(openGameId).catch((error: unknown) => console.warn('게임 파일을 감시하지 못했습니다.', error))
   }, [openGameId])
+  useEffect(() => {
+    if (openGameId !== null) void refresh()
+  }, [openGameId, refresh])
   const todo = useTodo(openGameId, tab === 'todo')
 
   const go = (nextGameId: string, nextTab: TabId): void => {
@@ -224,7 +227,7 @@ export function App() {
           </span>}
           {game && <div className="project-switcher">
             <label htmlFor="project-select" className="caption">게임</label>
-            <Dropdown id="project-select" aria-label="게임" variant="game" value={game.id} onChange={(id) => leaveNewAsset(() => go(id, tab))}
+            <Dropdown id="project-select" aria-label="게임" variant="game" value={game.id} onOpen={refresh} onChange={(id) => leaveNewAsset(() => go(id, tab))}
               options={games.map((project) => ({
                 value: project.id, label: project.name,
                 detail: project.attention > 0 ? `확인할 것 ${project.attention}` : undefined
