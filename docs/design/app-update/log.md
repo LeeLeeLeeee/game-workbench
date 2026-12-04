@@ -433,3 +433,4 @@
 - 26-3 합침(9775edc3, 리뷰 `reviews/W26-3-final.md`, codex-b, 고칠 것 없음, 넘길 것 1: 제작 아키텍처 문서의 옛 설정 화면 설명). 26-2a와는 `status.py`의 `STEP_IDS` 한 줄이 겹칩니다.
 - 26-1c 합침(리뷰 `reviews/W26-1c-final.md`, codex-b): 합치기 전 고칠 것 3건과 리드 앱 확인 1건(잠금 안내 빈 줄)을 claude-a가 db9f5b1d까지 고침. 26-2a는 리뷰(codex-a)의 고칠 것 1건(전체 rigbuild가 빌드 중 저장한 모양 파일을 덮음)을 codex-b가 고치는 중.
 - 26-2a 합침(리뷰 `reviews/W26-2a-final.md`, codex-a): 고칠 것 1건을 codex-b가 1266efae에서 고침.
+- 26-2c 합침(리뷰 `reviews/W26-2c-final.md`, codex-a): 고칠 것 1건(새 관절 시도에 지난 초안 좌표가 남음)을 claude-a가 e59f5447에서 고침. Wave 26 일곱 묶음 모두 합침.
