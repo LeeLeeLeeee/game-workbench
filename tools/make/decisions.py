@@ -229,13 +229,15 @@ def validate_cells_fix(d, spec, edits, rec):
     rig_path = d / "06-parts" / "rig.json"
     rig = json.loads(rig_path.read_text(encoding="utf-8")) if rig_path.exists() else sk
     parts = {s["part"] for s in rig["slots"] if s["part"]}
-    def move(m):
+    def move(m, allow_erase=False):
         cells = m.get("cells") if isinstance(m, dict) else None
-        return (isinstance(cells, list) and cells and set(m) == {"cells", "part"} and all(point(p) for p in cells)
+        return (isinstance(cells, list) and cells and all(point(p) for p in cells)
+                and (set(m) == {"cells", "part"} or allow_erase and set(m) == {"cells", "part", "eraseHidden"}
+                     and m["eraseHidden"] is True)
                 and isinstance(m.get("part"), str) and m["part"] in parts)
     # {cells, part} (one part) or {moves: [{part, cells}, ...]} (부위 고치기, several parts in one fix)
     moves = edits.get("moves")
-    if (move(edits) or set(edits) == {"moves"} and isinstance(moves, list) and moves and all(move(m) for m in moves)):
+    if (move(edits) or set(edits) == {"moves"} and isinstance(moves, list) and moves and all(move(m, True) for m in moves)):
         return edits
     raise Stop("수정 요청의 위치나 부위를 읽을 수 없습니다. 앱에서 다시 요청하세요.")
 

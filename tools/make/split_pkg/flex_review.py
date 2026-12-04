@@ -51,6 +51,11 @@ def crumbs(images, line):
     return [fragments(stack(images, i), line) & ~whole for i in range(len(images))]
 
 
+def crumb_clusters(names, lost):
+    return [{"hidden": n, "cells": [[x, y] for y, x in np.argwhere(mask).tolist()]}
+            for n, mask in zip(names, lost) if mask.any()]
+
+
 def tile(img, box, k, marks=None):
     x0, y0, x1, y1 = box
     t = Image.new("RGBA", (x1 - x0, y1 - y0), LIGHT)
@@ -380,8 +385,7 @@ def review_parts(d, out, spec, sent, rig, parts, base, line, colors, by):
     lost = crumbs(images, line)
     parts_sheet(images, names, lost, out / "review" / "parts-sheet.png")
     lost_by = {n: int(m.sum()) for n, m in zip(names, lost) if m.any()}
-    clusters = [{"hidden": n, "cells": [[x, y] for y, x in np.argwhere(mask).tolist()]}
-                for n, mask in zip(names, lost) if n in lost_by]
+    clusters = crumb_clusters(names, lost)
     seen = [(int((top == i).sum()), int((top == i).any(1).sum())) for i in range(len(names))]
     tiny = [f"{n} {px}칸 {rows}줄" for n, (px, rows) in zip(names, seen) if px < TINY_PX or rows < TINY_ROWS]
     # A part with no cell at all lost them to its neighbour, e.g. a foot after the 관절 stage joined the bone above it

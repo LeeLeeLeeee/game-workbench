@@ -16,6 +16,7 @@ from .geometry import fitted, joint_points, on_canvas, read
 from .hidden_fill import DRAW_MATCH, DRAW_MIN, complete, draw_inputs, limbs, take_drawn
 from .joints import joint_checks, joints_image, propose
 from .moves import stage_moves
+from .prepare_review import prepare_review
 from .segment import cut
 
 
@@ -68,7 +69,7 @@ def import_hidden(out, rig, slots, images, take, line):
     return True
 
 
-def run(d, recut=False, joints=False, proposal=False, fill=False, by=None, draw=None, take=None, moves=None, staging=None):
+def run(d, recut=False, joints=False, proposal=False, fill=False, by=None, draw=None, take=None, moves=None, staging=None, prepare=False):
     d = Path(d)
     try:
         _, spec, sent, progress, _ = status.load(d)
@@ -95,11 +96,11 @@ def run(d, recut=False, joints=False, proposal=False, fill=False, by=None, draw=
         return review_joints(d, out, spec, sent, skeleton, line, joints)
     edits = read(out / "edits.json", [])
     cutting = recut or not (out / "rig.json").exists()
-    if moves is not None:
+    if moves is not None or prepare:
         state = progress["steps"]["06-parts"]["state"]
         directions = progress["steps"].get("07-directions", {})
         if state not in ("needs_review", "failed") or directions.get("state", "pending") != "pending":
-            sys.exit("확인 대기 중이거나 실패한 부위 그림에서만 칸을 옮길 수 있습니다.")
+            sys.exit("확인 대기 중이거나 실패한 부위 그림만 고칠 수 있습니다.")
         if cutting:
             sys.exit("현재 부위 지도를 읽을 수 없습니다.")
     if cutting:
@@ -107,11 +108,24 @@ def run(d, recut=False, joints=False, proposal=False, fill=False, by=None, draw=
     rig, parts = rig2d.load(out)
     if joint_points(rig) != joint_points(skeleton) or rig.get("edits", []) != edits:
         sys.exit(f"{fit_step}/fit.json or {step}/edits.json changed after the cut: run again with --recut")
+    if prepare:
+        try:
+            staging = staging.resolve()
+            if staging == out.resolve() or out.resolve() in staging.parents:
+                raise ValueError("검사용 폴더는 원래 부위 폴더 밖에 만들어야 합니다.")
+            prepare_review(out, staging, rig, parts, line)
+        except (OSError, ValueError) as error:
+            sys.exit(str(error))
+        return 0
     canvas = rig["canvas"]
     base = load_rgba(d / "04-touch" / "base.png")
     if moves is not None:
         try:
-            rig, parts = stage_moves(out, staging, rig, parts, edits, read(moves, None))
+            receipt = read(out / "aseprite-sha256.json", {})
+            sprite = out / f"{rig['char']}.aseprite"
+            if not receipt.get("sha256") or not sprite.is_file() or status.sha256(sprite) != receipt["sha256"]:
+                raise ValueError("Aseprite 파일을 대조할 수 없습니다. 부위 화면에서 이 시도를 확인하세요.")
+            rig, parts = stage_moves(out, staging, rig, parts, edits, read(moves, None), line)
         except (OSError, ValueError) as error:
             sys.exit(str(error))
         return review_parts(d, staging, spec, sent, rig, parts, base, line, colors, None)
@@ -150,12 +164,15 @@ def main(description):
     how.add_argument("--take-drawn", metavar="NAME",
                      help="lay the image model's 06-parts/draw/NAME.png over that part's hidden cells (the picture stays), then check and save")
     how.add_argument("--move-cells", type=Path, metavar="MOVES",
-                     help="move visible cells on the current part maps and review the result in --staging")
-    ap.add_argument("--staging", type=Path, metavar="DIR", help="new directory for --move-cells results")
+                     help="move visible cells or erase covered crumbs on a copy in --staging")
+    how.add_argument("--prepare-part-review", action="store_true",
+                     help="verify old Aseprite layers and write only review metadata to --staging")
+    ap.add_argument("--staging", type=Path, metavar="DIR", help="new directory for part edit or preparation results")
     ap.add_argument("--look", nargs="?", const="codex", choices=sorted(LOOK_MODELS),
                     help="after the run, another model judges each part alone (codex unless claude); OUT/look.json")
     a = ap.parse_args()
-    if (a.move_cells is None) != (a.staging is None) or a.move_cells is not None and a.look is not None:
-        ap.error("--move-cells and --staging must be used together, without --look")
+    stages = a.move_cells is not None or a.prepare_part_review
+    if stages != (a.staging is not None) or stages and a.look is not None:
+        ap.error("--move-cells or --prepare-part-review requires --staging, without --look")
     sys.exit(run(a.char_dir, a.recut, a.joints, a.propose, a.fill_hidden, a.look, a.draw_hidden, a.take_drawn,
-                 a.move_cells, a.staging))
+                 a.move_cells, a.staging, a.prepare_part_review))

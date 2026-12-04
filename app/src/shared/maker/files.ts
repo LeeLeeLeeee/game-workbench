@@ -239,7 +239,8 @@ export type DecisionKind = 'confirm' | 'redo' | 'pick' | 'fix'
 export type BoneOp = { op: 'add'; name: string; parent: string; pivot: Point; end: Point } | { op: 'remove'; name: string }
   | { op: 'join'; name: string; into: string | null }
 /** 부위 고치기 (2026-11-18): cells handed to one part; several parts go in one fix. */
-export interface PartMove { part: string; cells: Point[] }
+/** A move names its destination. For an erasure, part is the layer covering the selected crumbs. */
+export interface PartMove { part: string; cells: Point[]; eraseHidden?: true }
 export type FixEdits = { joints: Record<string, Point>; bones?: BoneOp[] } | { cells: Point[]; part: string } | { moves: PartMove[] } | { grip: Point } | { poses: Partial<Record<WeaponPose, Point>> } | PropFix | MaterialFix | TilesetFix | MapFix
 
 export interface Decision {
@@ -574,7 +575,8 @@ const FIX_PARSERS: Record<FixType, (v: Record<string, unknown>) => boolean> = {
     return arrayOf(isBoneOp)(v.bones) && v.bones.length > 0
   },
   cells: (v) => 'moves' in v
-    ? Object.keys(v).length === 1 && Array.isArray(v.moves) && v.moves.length > 0 && v.moves.every((m: unknown) => isRecord(m) && Object.keys(m).length === 2 && isPartMove(m))
+    ? Object.keys(v).length === 1 && Array.isArray(v.moves) && v.moves.length > 0 && v.moves.every((m: unknown) => isRecord(m)
+      && (Object.keys(m).length === 2 || Object.keys(m).length === 3 && m.eraseHidden === true) && isPartMove(m))
     : Object.keys(v).length === 2 && isPartMove(v),
   grip: (v) => Object.keys(v).length === 1 && isPoint(v.grip),
   poses: (v) => Object.keys(v).length === 1 && isRecord(v.poses) && Object.keys(v.poses).length > 0
