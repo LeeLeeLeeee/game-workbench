@@ -76,9 +76,18 @@ export async function preparePartReview(dir: string, run: ToolRun, validate: () 
 }
 
 /** Check a scratch cut before saving the fix. Only prepare may archive the old 06 files. */
-export async function applyPartMoves(dir: string, char: string, moves: readonly PartMove[], run: ToolRun,
+export async function applyPartMoves(dir: string, char: string, attempt: number, moves: readonly PartMove[], run: ToolRun,
   saveFix: () => MakerActionResult): Promise<MakerActionResult> {
   const fail = partMoveRefusal
+  const live = join(dir, partsStep)
+  const archive = `_attempt-${attempt}`
+  const previousFiles = ['rig.json', `${char}.aseprite`].map((file) => join(live, archive, file))
+  const hasArchive = () => previousFiles.every((file) => existsSync(file))
+  const alreadyArchived = hasArchive()
+  const applyFailed = (message: string): MakerActionResult => !alreadyArchived && hasArchive()
+    ? { ok: false, problems: [{ field: 'parts-retry', message: `이전 시도는 ${archive}에 보관했습니다. 부위 단계를 다시 진행해야 합니다. ${message}` }] }
+    : fail(message)
+  let preparing = false
   const scratch = mkdtempSync(join(dir, '.parts-'))
   try {
     const input = join(scratch, 'moves.json')
@@ -104,20 +113,20 @@ export async function applyPartMoves(dir: string, char: string, moves: readonly 
     const saved = saveFix()
     if (!saved.ok) return saved
 
+    preparing = true
     const prepared = await run('status.py', ['prepare', dir])
-    if (prepared.code !== 0) return fail(`제작 기록을 정리하지 못했습니다: ${lastLine(prepared)}`)
+    if (prepared.code !== 0) return applyFailed(lastLine(prepared) || '제작 기록을 정리하지 못했습니다.')
     const next: unknown = JSON.parse(prepared.stdout)
     if (!isRecord(next) || next.next !== partsStep) {
-      return fail(isRecord(next) && typeof next.stop === 'string' && next.stop ? next.stop : '부위 단계를 다시 시작할 수 없습니다.')
+      return applyFailed(isRecord(next) && typeof next.stop === 'string' && next.stop ? next.stop : '부위 단계를 다시 시작할 수 없습니다.')
     }
 
-    const live = join(dir, partsStep)
     const files = readdirSync(staging)
     const occupied = new Set(readdirSync(live))
     for (const name of files) {
       if (!occupied.has(name)) continue
       if (name === 'edits.json' && isDeepStrictEqual(readJson(join(staging, name)), readJson(join(live, name)))) continue
-      return fail('부위 작업 폴더에 새 파일이 생겼습니다. 확인한 뒤 다시 요청하세요.')
+      return applyFailed('부위 작업 폴더에 새 파일이 생겼습니다.')
     }
     for (const name of files) {
       if (!occupied.has(name)) renameSync(join(staging, name), join(live, name))
@@ -128,8 +137,11 @@ export async function applyPartMoves(dir: string, char: string, moves: readonly 
     const finished = await run('status.py', ['finish', dir, partsStep, state, ...outputs.flatMap(([file, label]) => ['--output', file, label]),
       '--checks', join(live, 'checks.json'), '--check', 'review', 'ok', `앱의 부위 고치기로 바로 적용: ${moved}`,
       ...(state === 'failed' && typeof crumbs.detail === 'string' ? ['--message', crumbs.detail] : [])])
-    if (finished.code !== 0) return fail(`결과를 기록하지 못했습니다: ${lastLine(finished)}`)
+    if (finished.code !== 0) return applyFailed(lastLine(finished) || '부위 결과를 기록하지 못했습니다.')
     return { ok: true }
+  } catch (error) {
+    if (!preparing) throw error
+    return applyFailed('부위 결과를 적용하지 못했습니다.')
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }

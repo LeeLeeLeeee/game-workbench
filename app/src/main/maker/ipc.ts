@@ -428,7 +428,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   })
   handle('makerFix', (gameId, char, step, edits, reason) => {
     if (isRecord(edits) && 'transforms' in edits) return tileRefusal('보정 적용·재검사에서 회전·반전을 적용하세요.')
-    if (step === '06-parts' && isRecord(edits) && Array.isArray(edits.moves)
+    if (step === '06-parts' && isRecord(edits) && 'moves' in edits && Array.isArray(edits.moves)
       && edits.moves.some((move: unknown) => isRecord(move) && move.eraseHidden === true)) {
       return partMoveRefusal('부위 화면의 가려진 부스러기 지우기를 사용하세요.')
     }
@@ -480,7 +480,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
         saved = result.ok
         return result
       }
-      return await applyPartMoves(dir, char, moves, run, () => {
+      return await applyPartMoves(dir, char, basis.attempt, moves, run, () => {
         const changed = validate()
         if (changed !== null) return partMoveRefusal(changed)
         const result = requestFix(make, char, '06-parts', { moves }, '', now())
@@ -488,8 +488,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
         return result
       })
     } catch {
-      return partMoveRefusal(saved ? '부위 결과를 적용하지 못했습니다. 저장한 수정 요청을 다시 확인하세요.'
-        : '부위 지도나 검사 결과를 읽지 못했습니다. 제작 화면을 다시 확인하세요.')
+      return partMoveRefusal('부위 지도나 검사 결과를 읽지 못했습니다. 제작 화면을 다시 확인하세요.')
     } finally {
       pixelSaves.delete(dir)
       if (saved) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })

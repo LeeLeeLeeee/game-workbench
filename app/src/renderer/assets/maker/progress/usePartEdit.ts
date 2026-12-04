@@ -49,6 +49,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
   const [editBusy, setEditBusy] = useState(false)
   const [editNote, setEditNote] = useState('')
   const [actionNote, setActionNote] = useState('')
+  const [retry, setRetry] = useState<{ gameId: string; char: string; attempt: number; message: string } | null>(null)
   const [basis, setBasis] = useState<PartMoveBasis | null>(null)
   const basisChanged = basis !== null && (partReview?.basis?.fingerprint !== basis.fingerprint || partReview.basis.attempt !== basis.attempt)
   const editProblem = basisChanged ? '부위 그림이 바뀌었습니다. 다시 읽고 고르세요' : partReview?.moveProblem
@@ -162,6 +163,15 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
     for (const [key, name] of cells) byPart.set(name, [...(byPart.get(name) ?? []), key.split(',').map(Number) as Point])
     return [...byPart].map(([part, moved]) => ({ part, cells: moved }))
   }
+  const reportRefusal = (result: Extract<MakerActionResult, { ok: false }>, attempt: number, setNote: (note: string) => void): void => {
+    const message = result.problems.map((p) => p.message).join(' ')
+    if (result.problems.some((p) => p.field === 'parts-retry')) {
+      setNote('')
+      setRetry({ gameId, char, attempt, message })
+      return
+    }
+    setNote(message)
+  }
   const applyPartEdit = async (): Promise<void> => {
     if (partEdit === null || partEdit.cells.size === 0 || editBusy) return
     if (!basis || editProblem) {
@@ -172,7 +182,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
     setEditNote('부위를 다시 자르는 중입니다…')
     try {
       const result = await window.wb.makerApplyPartMoves(gameId, char, partMoves(partEdit.cells), basis)
-      if (!result.ok) { setEditNote(result.problems.map((p) => p.message).join(' ')); return }
+      if (!result.ok) { reportRefusal(result, basis.attempt, setEditNote); return }
       setPartEdit(null)
       select(null)
       setEditHistory([])
@@ -193,13 +203,13 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
     setBasis(null)
     setEditNote('')
   }
-  async function directAction(waiting: string, done: string, apply: () => Promise<MakerActionResult>): Promise<void> {
+  async function directAction(attempt: number, waiting: string, done: string, apply: () => Promise<MakerActionResult>): Promise<void> {
     if (!onParts || editBusy || partEdit?.cells.size) return
     setEditBusy(true)
     setActionNote(waiting)
     try {
       const result = await apply()
-      if (!result.ok) { setActionNote(result.problems.map((p) => p.message).join(' ')); return }
+      if (!result.ok) { reportRefusal(result, attempt, setActionNote); return }
       stop()
       setActionNote('')
       setNotice(done)
@@ -211,12 +221,12 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
     }
   }
   const currentBasis = partReview?.basis
-  const prepare = currentBasis && partReview?.canPrepare ? () => void directAction('부위 그림을 대조하는 중입니다…',
+  const prepare = currentBasis && partReview?.canPrepare ? () => void directAction(currentBasis.attempt, '부위 그림을 대조하는 중입니다…',
     '이 시도를 고칠 수 있게 준비했습니다.', () => window.wb.makerPreparePartReview(gameId, char, currentBasis)) : null
   const covered = pickedCrumb && partReview?.checks.crumbs?.includes(pickedCrumb)
     ? pickedCrumb.cells.filter(([x, y]) => partReview.owner[y * partReview.rig.canvas[0] + x] === pickedCrumb.hidden) : []
   const eraseHidden = currentBasis && pickedCrumb && covered.length && !editProblem && !partEdit?.cells.size
-    ? () => void directAction('가려진 부스러기를 지우고 다시 검사하는 중입니다…', `가려진 부스러기 ${covered.length}칸을 지웠습니다.`,
+    ? () => void directAction(currentBasis.attempt, '가려진 부스러기를 지우고 다시 검사하는 중입니다…', `가려진 부스러기 ${covered.length}칸을 지웠습니다.`,
       () => window.wb.makerApplyPartMoves(gameId, char, [{ part: pickedCrumb.hidden, cells: covered, eraseHidden: true }], currentBasis))
     : null
 
@@ -240,6 +250,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
   return {
     pinned,
     actionNote,
+    retry: retry?.gameId === gameId && retry.char === char ? retry : null,
     editBusy,
     prepare,
     eraseHidden,

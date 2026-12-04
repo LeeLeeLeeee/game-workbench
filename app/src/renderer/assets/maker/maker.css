@@ -1884,6 +1884,8 @@
 
 .mk-part-move-note {
   block-size: 3.2em;
+  margin: 0;
+  line-height: 1.6;
   overflow: auto;
 }
 

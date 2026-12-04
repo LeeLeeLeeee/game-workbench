@@ -887,9 +887,12 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const partsView = showFinal && !showDirections && job.kind === 'character' ? partsReviewParts(partsProps) : null
   const partsListed = !working && (stage.id === 'parts' || stage.id === 'complete') && partPreview !== null
   const partsFixRow = stage.id === 'parts' && reviewableParts
-  const partMoveNote = partReview?.moveProblem ?? (partReview?.basis ? '' : '칸을 옮기려면 부위 지도를 다시 읽으세요.')
+  const partRetry = parts.retry && partsStep && (partsStep.attempt === parts.retry.attempt
+    || (partsStep.attempt === parts.retry.attempt + 1 && partsStep.state === 'pending')) ? parts.retry.message : null
+  const partMoveNote = partsLoading ? '' : partRetry ?? partReview?.moveProblem
+    ?? (partReview?.basis ? '' : '부위 지도를 읽지 못해 칸을 옮길 수 없습니다. 부위 단계를 다시 요청하세요.')
   const canChangeParts = partsFixRow && directionsPending && step.canFix && !frozen && !view.stale
-  const fixable = canChangeParts && partMoveNote === ''
+  const fixable = canChangeParts && !partsLoading && partMoveNote === ''
   const helpItems = [
     ...stageHelp(stageNotes, touchReview ? { kind: job.kind, canMark: Boolean(canMarkTouch) } : undefined),
     ...(showFinal && job.kind === 'map' ? ['배치 보기는 타일과 프롭으로 그린 초안입니다. 칸 색상표는 지형마다 다른 색을 씁니다.', '그림과 Godot용 배치 초안을 받습니다. Godot에서 직접 배치하세요.'] : []),
@@ -1261,9 +1264,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         } : undefined} />}
         saved={{ finishing, running: run?.state === 'running', queued: waiting, startFailed: startFailed(blocking) }} />
       {partsListed && <PartReviewControls changes={view.characterRegistration?.partChanges} data={partPreview} pinned={parts.pinned} onHover={parts.setHovered} onPin={parts.pin}
-        moveNote={partsFixRow ? partMoveNote : null} actionNote={parts.actionNote} actionBusy={parts.editBusy}
+        moveNote={partsFixRow ? partMoveNote : null} actionNote={partsLoading ? '' : parts.actionNote} actionBusy={parts.editBusy}
         onPrepare={canChangeParts ? parts.prepare : null} onEraseHidden={fixable ? parts.eraseHidden : null} onFixPart={fixable ? parts.fixPart : null} onSuggest={fixable ? parts.suggest : null} onSuspect={parts.setHoverSuspect}
         pickedCrumb={parts.pickedCrumb} onHoverCrumb={parts.setHoverCrumb} onPickCrumb={(crumb) => parts.pickCrumb(crumb, fixable)} edit={parts.editing} />}
+      {!partsListed && !working && (partsFixRow || (stage.id === 'parts' && partRetry !== null)) &&
+        <p className="caption mk-part-move-note" role="status">{partMoveNote}</p>}
       <details className="review-fold" open={detailsStage === stage.id} onToggle={(e) => setDetailsStage(e.currentTarget.open ? stage.id : null)}>
         <summary>{stage.label} 자세히</summary>
         {detailsStage === stage.id && <StepDetails gameId={gameId} view={view} label={stage.label} steps={stage.id === 'complete' ? [step] : stageSteps} image={image}
