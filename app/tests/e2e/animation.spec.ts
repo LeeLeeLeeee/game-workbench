@@ -205,8 +205,69 @@ test('request → real Aseprite import/export → playback review → additive r
   for (let i=0;i<8;i++) for (let y=16;y<88;y++) for (let x=28+i;x<52+i;x++) png.data.set([48,64,80,255], (y*png.width+i*80+x)*4)
   writeFileSync(join(dir, 'raw.png'), PNG.sync.write(png))
   const cli = (args: string[]) => promisify(execFile)(process.env.WB_TEST_PYTHON ?? 'python3', [join(REPO, 'tools/animate/clip.py'), ...args], { cwd: REPO, timeout: 150_000 })
+  // Start explicitly so the app's file watcher recognizes this externally run job.
+  await cli(['start', dir])
+  const live = page.locator('.animation-working-stage')
+  const liveStrip = live.getByRole('group', { name: '작업 중 프레임' })
+  await expect(live.getByText('아직 만든 프레임이 없습니다', { exact: true })).toBeVisible()
+  await expect(liveStrip.locator('canvas')).toHaveCount(8)
+  await expect(liveStrip.getByText('8 · 아직', { exact: true })).toBeVisible()
+  const liveLayout = async (width: number) => {
+    await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setBounds({ width: w, height: 960 }), width)
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width)
+    await expect.poll(() => live.evaluate((stage) => {
+      const bounds = stage.getBoundingClientRect()
+      return [...stage.querySelectorAll('canvas')].every((canvas) => {
+        const box = canvas.getBoundingClientRect()
+        return box.width > 0 && box.x >= bounds.left && box.right <= bounds.right
+          && box.y >= bounds.top && box.bottom <= bounds.bottom
+      })
+    })).toBe(true)
+    return live.locator('canvas').evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().toJSON()))
+  }
+  const narrow = await liveLayout(1100)
+  const wide = await liveLayout(1440)
   await cli(['import', dir, join(dir, 'raw.png'), '--columns', '8'])
   expect(existsSync(join(dir, 'draft.aseprite'))).toBe(true)
+  await expect(live.getByText('지금까지 만든 프레임 8컷', { exact: true })).toBeVisible()
+  await expect(liveStrip.getByText('8', { exact: true })).toBeVisible()
+  const lastFrameAlpha = () => liveStrip.locator('canvas').last().evaluate((canvas: HTMLCanvasElement) =>
+    canvas.getContext('2d')!.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data[3])
+  await expect.poll(lastFrameAlpha).toBe(255)
+  // Hold the next bitmap decode across an actual edit. The previous image and status must stay visible.
+  type DecodeGate = { pending?: boolean; release?: () => void }
+  await page.evaluate(() => {
+    const gate = window as unknown as DecodeGate
+    const decode = window.createImageBitmap
+    const waiting = new Promise<void>((resolve) => {
+      gate.release = () => { window.createImageBitmap = decode; resolve() }
+    })
+    window.createImageBitmap = new Proxy(decode, {
+      async apply(target, receiver, args: unknown[]) {
+        gate.pending = true
+        await waiting
+        return Reflect.apply(target, receiver, args)
+      }
+    })
+  })
+  try {
+    await manualSave(dir, `
+local sprite = app.open(app.params.file)
+local cel = sprite.layers[1]:cel(8)
+cel.position = Point(cel.position.x + 24, cel.position.y)
+sprite:saveAs(app.params.file)
+`)
+    await expect.poll(() => page.evaluate(() => (window as unknown as DecodeGate).pending)).toBe(true)
+    await expect(live.getByText('지금까지 만든 프레임 8컷', { exact: true })).toBeVisible({ timeout: 1000 })
+    expect(await lastFrameAlpha()).toBe(255)
+  } finally {
+    await page.evaluate(() => (window as unknown as DecodeGate).release?.())
+  }
+  await expect.poll(lastFrameAlpha).toBe(0)
+  expect(wide.every((cell) => cell.width === 160)).toBe(true)
+  expect(new Set(wide.slice(1).map((cell) => cell.y)).size).toBe(3)
+  await expect.poll(() => liveLayout(1440)).toEqual(wide)
+  await expect.poll(() => liveLayout(1100)).toEqual(narrow)
   writeFileSync(join(dir, 'review.md'), '전송 검사용 합성 프레임입니다. 실제 Aseprite 저장·내보내기와 시간만 확인하며 그림 완성도 검증은 아닙니다.')
   await cli(['review', dir, '--notes', 'review.md', '--verdict', 'draft', '--open', '합성 프레임의 동작 완성도는 확인하지 않았습니다.'])
   rmSync(join(dir, '.sealed'), { recursive: true }) // Start with a pre-snapshot result; recheck seals the next one.
@@ -809,6 +870,22 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
 
   // The selected cuts also go through the application's Aseprite bridge.
   const revision = dirOf(next)
+  await cli(['start', revision])
+  const live = workspace.locator('.animation-working-stage')
+  const liveStrip = live.getByRole('group', { name: '작업 중 프레임' })
+  await expect(live.getByText('이어받은 작업본 · 아직 바뀐 컷 없음', { exact: true })).toBeVisible()
+  await expect(liveStrip.locator('canvas')).toHaveCount(16)
+  await expect(liveStrip.getByText('3 · 수정 대상', { exact: true })).toBeVisible()
+  await expect(liveStrip.getByText('6 · 수정 대상', { exact: true })).toBeVisible()
+  const rowCounts = await liveStrip.locator('canvas').evaluateAll((cells) => {
+    const rows = new Map<number, number>()
+    for (const cell of cells) {
+      const { y } = cell.getBoundingClientRect()
+      rows.set(y, (rows.get(y) ?? 0) + 1)
+    }
+    return [...rows.values()]
+  })
+  expect(rowCounts.length).toBeLessThanOrEqual(3)
   const raw = PNG.sync.read(readFileSync(join(old, 'raw.png')))
   for (const frame of [3, 6]) for (let y = 0; y < raw.height; y++) {
     const offset = (y * raw.width + (frame - 1) * 80) * 4
@@ -816,7 +893,9 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   }
   writeFileSync(join(revision, 'revision.png'), PNG.sync.write(raw))
   await cli(['import', revision, 'revision.png', '--columns', '16', '--only', '3', '6', '--out', 'fix'])
+  await expect(live.getByText('이어받은 작업본 · 아직 바뀐 컷 없음', { exact: true })).toBeVisible()
   await cli(['patch-frames', revision, 'fix'])
+  await expect(live.getByText('지금까지 만든 프레임 16컷', { exact: true })).toBeVisible()
   const bridge = join(game, 'art/make/.aseprite-bridge')
   const patched = readdirSync(bridge).find((entry) => {
     const request = join(bridge, entry, 'request.json')

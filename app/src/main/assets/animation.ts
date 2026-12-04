@@ -1,14 +1,14 @@
 import { HUMAN_CHECK_FILE, readHumanCheck, type HumanCheckView } from '../../shared/humanCheck'
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, copyFileSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { PNG } from 'pngjs'
 import { agentLiveness, type AgentRunView } from '../../shared/agents'
 import { DIRECTION_LABELS, fixedDirectionReference, isDirectionId, motionDurations } from '../../shared/animation'
-import type { AnimationAttachmentFiles, AnimationAttachments, AnimationCreateRequest, AnimationMarkupRef, AnimationPathAttachment,
+import type { AnimationAttachmentFiles, AnimationAttachments, AnimationCreateRequest, AnimationLiveFrames, AnimationMarkupRef, AnimationPathAttachment,
   AnimationResult, AnimationRetryOptions, AnimationReviewFacts, AnimationReviewReference, AnimationSpec, AnimationView } from '../../shared/animation'
 import { isMarkupHash, type DesignMarkupComparison, type DesignMarkupView, type MarkupBase, type MarkupSource } from '../../shared/markup'
 import { latestMarkupRevision, markupDraftPath, markupPicture, outsideMarkupMask, readMarkup, saveMarkupDraft } from './markup'
@@ -872,6 +872,13 @@ function sharedShapes(dir: string, spec: AnimationSpec): number[][] | undefined 
   } catch { return undefined }
 }
 
+function animationLiveStamp(dir: string): string | undefined {
+  try {
+    const stat = lstatSync(join(dir, 'draft.aseprite'), { throwIfNoEntry: false })
+    return stat?.isFile() ? `${stat.ino},${stat.size},${stat.mtimeMs}` : undefined
+  } catch { return undefined }
+}
+
 function animationView(game: string, asset: string, repo: string, id: string, run: AgentRunView | null, source: (motion: string) => Source | null,
   reviewWeapon: () => WeaponItem | null): AnimationView {
   const dir = directory(game, asset, id)
@@ -891,6 +898,8 @@ function animationView(game: string, asset: string, repo: string, id: string, ru
     sheetWidth: s.frameWidth, sheetHeight: s.frameHeight, frameWidth: s.frameWidth, frameHeight: s.frameHeight, frameCount: 1 }
   // 할 일 (todo.ts animations): a run that ended, or 20 minutes without an update, means nobody is working on it.
   const running = run?.state === 'running' || (!job.stale && job.state === 'working' && run === null && !job.message.startsWith('20분'))
+  const liveStamp = running && !job.stale && !job.sheet && (job.state === 'requested' || job.state === 'working')
+    ? animationLiveStamp(dir) : undefined
   const { facts, hand, ...rest } = job
   const item = hand?.frames.some(Boolean) ? reviewWeapon() : null
   const attachmentView: Partial<AnimationView> = {}
@@ -909,7 +918,7 @@ function animationView(game: string, asset: string, repo: string, id: string, ru
         attachmentView.poseOverlay = result.poseOverlay as unknown as AnimationView['poseOverlay']
     }
   } catch { /* A damaged attachment must not hide the request or the status message. */ }
-  return { spec: s, dir: relative(game, dir), ...rest, facts: { ...facts, styleLine: s.style ? null : planStyle(dir) }, attempt, running, label, reference,
+  return { spec: s, dir: relative(game, dir), ...rest, facts: { ...facts, styleLine: s.style ? null : planStyle(dir) }, attempt, running, label, reference, liveStamp,
     heldWeapon: item && hand ? { item, hand } : undefined,
     ...attachmentView, poseConflict: poseConflict(animationStatus(join(dir, 'status.json')), s),
     sharedShapes: job.state === 'review' || job.state === 'edited' ? sharedShapes(dir, s) : undefined,
@@ -1257,6 +1266,55 @@ export async function getAnimationScopeBaseline(game: string, asset: string, id:
     return { image: `data:image/png;base64,${sheet.bytes.toString('base64')}`, sheetWidth: sheet.width, sheetHeight: sheet.height,
       frameWidth: spec.frameWidth, frameHeight: spec.frameHeight, frameCount: spec.frameCount }
   } finally { await rm(tmp, { recursive: true, force: true }) }
+}
+
+const noLiveFrames: AnimationLiveFrames = { sheet: null, inherited: false }
+const liveExports = new Map<string, Promise<AnimationLiveFrames>>()
+const liveSheets = new Map<string, { sha: string; sheet: AnimationLiveFrames['sheet'] }>()
+
+async function readLiveDraft(dir: string): Promise<Buffer | null> {
+  try {
+    const file = await open(join(dir, 'draft.aseprite'), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    try { return (await file.stat()).isFile() ? await file.readFile() : null }
+    finally { await file.close() }
+  } catch { return null }
+}
+
+async function exportLiveDraft(dir: string, spec: AnimationSpec): Promise<AnimationLiveFrames> {
+  const bytes = await readLiveDraft(dir)
+  if (!bytes) return noLiveFrames
+  const sha = hash(bytes)
+  const previous = animationStatus(join(dir, 'previous.json'))
+  const inherited = isRecord(previous) && previous.asepriteSha256 === sha
+  const cached = liveSheets.get(dir)
+  if (cached?.sha === sha) return { sheet: cached.sheet, inherited }
+
+  const tmp = await mkdtemp(join(tmpdir(), 'wb-live-'))
+  try {
+    const source = join(tmp, 'draft.aseprite')
+    await writeFile(source, bytes)
+    const exported = await exportAnimationSheet(source, join(tmp, 'sheet.png'))
+    const sheet = exported && exported.width === spec.frameWidth * spec.frameCount && exported.height === spec.frameHeight
+      ? { image: `data:image/png;base64,${exported.bytes.toString('base64')}`, sheetWidth: exported.width, sheetHeight: exported.height,
+          frameWidth: spec.frameWidth, frameHeight: spec.frameHeight, frameCount: spec.frameCount }
+      : null
+    // Keep the latest export for each recently requested preview.
+    liveSheets.delete(dir)
+    liveSheets.set(dir, { sha, sheet })
+    if (liveSheets.size > 16) liveSheets.delete(liveSheets.keys().next().value!)
+    return { sheet, inherited }
+  } finally { await rm(tmp, { recursive: true, force: true }) }
+}
+
+export async function getAnimationLiveFrames(game: string, asset: string, id: string): Promise<AnimationLiveFrames> {
+  const dir = directory(game, asset, id)
+  const spec = ownedSpec(dir, asset, id)
+  const previous = liveExports.get(dir)
+  const read = () => exportLiveDraft(dir, spec)
+  const next = previous ? previous.then(read, read) : read()
+  liveExports.set(dir, next)
+  try { return await next }
+  finally { if (liveExports.get(dir) === next) liveExports.delete(dir) }
 }
 
 function markupReview(game: string, dir: string, spec: AnimationSpec) {

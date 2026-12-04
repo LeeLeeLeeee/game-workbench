@@ -110,6 +110,8 @@ export interface MaterialRegistrationPreview {
   conflict?: MaterialRecoveryConflict
 }
 
+export const poseAsepriteUnexportedMessage = 'Aseprite에서 고친 무기 자세는 아직 반영할 수 없습니다. 다시 요청하면 고친 편집본은 이전 시도에 보관됩니다.'
+
 /** The detail pane for an asset being made: 종류별 설정 → 기준 → 요청 → 제작. Re-read on a `maker` change event. */
 export interface MakerView {
   humanCheck?: Partial<Record<StepId, HumanCheckView>>
@@ -121,6 +123,7 @@ export interface MakerView {
   }
   canOpenAseprite?: boolean
   touchAsepriteUnexported?: boolean
+  asepriteUnexported?: { step: '07-directions' | '06-poses'; files: string[] }
   propRooms?: { name: string; count: number; version: 1 | 2 | 3 }[]
   mapMaterialBlockers?: MapMaterialBlocker[]
   /** Saved draft reference and whether current settings allow at least one painted cell to be sent. */

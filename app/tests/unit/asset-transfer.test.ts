@@ -305,6 +305,22 @@ describe('opening in Aseprite', () => {
     expect(() => asepriteAssetFile(game, char, 'maker', '06-parts')).toThrow('아직 열 수 있는')
   })
 
+  it('opens only the exact direction editor allowed by the maker spec', () => {
+    const specFile = join(make(), 'spec.json')
+    const spec = JSON.parse(readFileSync(specFile, 'utf8'))
+    writeFileSync(specFile, JSON.stringify({ ...spec, view: 'side', directions: { set: 'top-down' } }))
+    const dir = join(make(), '07-directions')
+    mkdirSync(dir)
+    for (const direction of ['s', 'n', 'ne']) writeFileSync(join(dir, direction + '.aseprite'), emptyAseprite())
+
+    expect(asepriteAssetFile(game, char, 'maker', '07-directions/n')).toBe(join(dir, 'n.aseprite'))
+    expect(asepriteAssetFile(game, char, 'maker', '07-directions/s')).toBe(join(dir, 's.aseprite'))
+    expect(() => asepriteAssetFile(game, char, 'maker', '07-directions/ne')).toThrow('방향 이름')
+    expect(() => asepriteAssetFile(game, char, 'maker', '07-directions/../06-parts')).toThrow('방향 이름')
+    rmSync(join(dir, 'n.aseprite'))
+    expect(() => asepriteAssetFile(game, char, 'maker', '07-directions/n')).toThrow('아직 열 수 있는')
+  })
+
   it('falls back to the selected registered PNG and reports launch failures', async () => {
     mkdirSync(destination(), { recursive: true })
     writeFileSync(join(destination(), 'walk.png'), 'png')

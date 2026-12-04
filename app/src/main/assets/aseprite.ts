@@ -1,6 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { basename, join, resolve, sep } from 'node:path'
+import { directionInfo } from '../../shared/maker/directions'
 import type { ActionResult, MakerView } from '../../shared/types'
 import { asepriteBinary } from '../maker/asepriteBridge'
 import { createMakeStore } from '../maker/store'
@@ -8,9 +9,15 @@ import { getMake } from '../maker/usecases'
 import { readAssetInfo } from './layout'
 import { assetFile, registeredDirectory } from './transfer'
 
-export function makerAsepriteFile(gamePath: string, view: Pick<MakerView, 'job' | 'dir'>, step?: '04-touch' | '06-parts'): string | null {
-  const requested = step === '06-parts' ? join(step, `${basename(view.dir)}.aseprite`)
-    : step === '04-touch' ? '04-touch/base.aseprite' : undefined
+export function makerAsepriteFile(gamePath: string, view: Pick<MakerView, 'job' | 'dir' | 'spec'>, motion?: string): string | null {
+  let requested = motion === '06-parts' ? join(motion, `${basename(view.dir)}.aseprite`)
+    : motion === '04-touch' ? '04-touch/base.aseprite' : undefined
+  if (motion?.startsWith('07-directions')) {
+    const draw = 'skeleton' in view.spec ? directionInfo(view.spec)?.draw : undefined
+    const direction = draw?.find((id) => motion === `07-directions/${id}`)
+    if (direction === undefined) throw new Error('방향 이름이 올바르지 않습니다.')
+    requested = `07-directions/${direction}.aseprite`
+  }
   const candidates = requested ? [requested] : view.job.steps.slice().reverse().flatMap((step) => {
     const outputs = [...step.outputs.map((o) => o.file), ...step.candidates].filter((file) => !file.includes('/review/'))
     return [
@@ -33,7 +40,7 @@ export function asepriteAssetFile(gamePath: string, name: string, source: 'maker
   if (source === 'maker') {
     const view = getMake(createMakeStore(gamePath), name, new Date().toISOString())
     if (!view) throw new Error('없는 제작 에셋입니다.')
-    const file = makerAsepriteFile(gamePath, view, motion === '04-touch' || motion === '06-parts' ? motion : undefined)
+    const file = makerAsepriteFile(gamePath, view, motion)
     if (file) return file
     throw new Error('아직 열 수 있는 작업 파일이나 그림이 없습니다.')
   }

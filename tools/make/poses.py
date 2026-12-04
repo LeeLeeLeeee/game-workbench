@@ -195,11 +195,14 @@ def run(d, version=1, prepare=False, review_by=None):
                     Image.fromarray(img).save(path)
                     paths.append(path)
                 retry_aseprite(build_animation, ase, paths, spec["criteria"]["palette"]["colors"], [100] * len(paths))
+            editor_hash = status.sha256(ase)
             flat, meta = retry_aseprite(export_animation, ase)
             exported = np.asarray(flat)
-            ok = len(meta["frames"]) == len(frames) and exported.shape == pixels.shape and not edits(exported, pixels)
+            ok = (len(meta["frames"]) == len(frames) and exported.shape == pixels.shape
+                  and not edits(exported, pixels) and editor_hash == status.sha256(ase))
             checks.append({"id": "aseprite", "ok": ok, "detail": "Aseprite 네 프레임과 무기 자세 PNG 일치"})
             if ok:
+                status.write_json_atomic(folder / "export.json", {"asepriteSha256": editor_hash})
                 outputs.append({"file": f"{STEP}/{ase.name}", "label": "편집할 무기 네 자세"})
         ok = all(c["ok"] for c in checks)
         if ok and review_by:

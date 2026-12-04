@@ -100,6 +100,7 @@ const assets: AssetsApi = {
   getSkillPathLink: invoke('getSkillPathLink'),
   saveSkillPathLink: invoke('saveSkillPathLink'),
   exportPathEffect: invoke('exportPathEffect'),
+  animationLiveFrames: invoke('animationLiveFrames'),
   animationRevert: invoke('animationRevert')
 }
 
@@ -170,7 +171,8 @@ const maker: MakerApi = {
   makerCompareTouchMarkup: invoke('makerCompareTouchMarkup'),
   makerReflectTouchAseprite: invoke('makerReflectTouchAseprite'),
   makerAttachment: invoke('makerAttachment'),
-  makerAttach: invoke('makerAttach')
+  makerAttach: invoke('makerAttach'),
+  makerReflectAseprite: invoke('makerReflectAseprite')
 }
 
 const gym: GymApi = {

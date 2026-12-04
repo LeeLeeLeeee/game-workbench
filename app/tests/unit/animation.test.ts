@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { animationRunLaunch, compareAnimationMarkup, createAnimation, listAnimationMarkup, openAnimationMarkup, saveAnimationMarkup, getAnimationReviewReference, listAnimations, publishAnimation, retryAnimation, revertAnimation, sameMotionRequests } from '../../src/main/assets/animation'
+import { animationRunLaunch, compareAnimationMarkup, createAnimation, listAnimationMarkup, openAnimationMarkup, saveAnimationMarkup, getAnimationReviewReference, getAnimationLiveFrames, listAnimations, publishAnimation, retryAnimation, revertAnimation, sameMotionRequests } from '../../src/main/assets/animation'
+import { exportAnimationSheet } from '../../src/main/maker/asepriteBridge'
 import { readRegisteredPoseRig } from '../../src/main/assets/animationAttachments'
 import { savePath } from '../../src/main/assets/pathStore'
 import { DEFAULT_PATH_PLACEMENT } from '../../src/shared/paths'
@@ -20,6 +21,10 @@ import { WEAPON_POSES, WEAPON_POSE_ANGLES, type MotionHand } from '../../src/sha
 
 vi.mock('../../src/main/config', async (original) => ({
   ...(await original<typeof import('../../src/main/config')>()), getGame: () => ({ path: game })
+}))
+
+vi.mock('../../src/main/maker/asepriteBridge', async (original) => ({
+  ...(await original<typeof import('../../src/main/maker/asepriteBridge')>()), exportAnimationSheet: vi.fn()
 }))
 
 let game = ''
@@ -810,6 +815,76 @@ it('uses registered direction art and base timing, then registers the variant an
   expect(publishAnimation(game, asset, retry.spec.id, '/repo')).toEqual({ ok: true, id: retry.spec.id })
   expect(readAssetLayout(registered()).motions['idle-s']).toMatchObject({
     of: 'idle', dir: 's', durations: [80, 160], hand: { ...hand, frames: [hand.frames[0], null] }
+  })
+})
+
+describe('live animation frames', () => {
+  const preview = (j: ReturnType<typeof make>) => getAnimationLiveFrames(game, asset, j.spec.id)
+  const exportSheet = vi.mocked(exportAnimationSheet)
+
+  beforeEach(() => exportSheet.mockReset())
+
+  it('lists only the draft stat while the request is running without a review sheet', () => {
+    const j = make()
+    const dir = join(game, j.dir)
+    const draft = join(dir, 'draft.aseprite')
+    writeFileSync(draft, 'working')
+    expect(jobs()[0].liveStamp).toBeUndefined()
+    writeFileSync(join(dir, 'status.json'), JSON.stringify({ version: 1, state: 'working', updatedAt: new Date().toISOString() }))
+    const first = jobs()[0]
+    expect(first).toMatchObject({ running: true, state: 'working', liveStamp: expect.stringMatching(/^\d+,\d+,[\d.]+$/), sheet: null })
+    writeFileSync(draft, 'new draft')
+    expect(jobs()[0].liveStamp).not.toBe(first.liveStamp)
+    result(j)
+    expect(jobs()[0]).toMatchObject({ state: 'review', liveStamp: undefined })
+    expect(exportSheet).not.toHaveBeenCalled()
+  })
+
+  it('ignores frame PNGs and linked drafts', async () => {
+    const j = make()
+    const dir = join(game, j.dir)
+    const frame = join(dir, 'frame-0.png')
+    writeFileSync(frame, readFileSync(join(dir, 'reference.png')))
+    await expect(preview(j)).resolves.toEqual({ sheet: null, inherited: false })
+    symlinkSync(frame, join(dir, 'draft.aseprite'))
+    await expect(preview(j)).resolves.toEqual({ sheet: null, inherited: false })
+    expect(exportSheet).not.toHaveBeenCalled()
+  })
+
+  it('serializes exports, caches the draft by hash and recognizes inherited work', async () => {
+    const j = make()
+    const dir = join(game, j.dir)
+    const draft = join(dir, 'draft.aseprite')
+    writeFileSync(draft, 'previous')
+    writeFileSync(join(dir, 'previous.json'), JSON.stringify({ asepriteSha256: sha(Buffer.from('previous')) }))
+    const exported = { bytes: Buffer.from('png'), width: 8, height: 4 }
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    exportSheet.mockImplementationOnce(async (source) => {
+      expect(source).not.toBe(draft)
+      expect(readFileSync(source, 'utf8')).toBe('previous')
+      await gate
+      return exported
+    }).mockResolvedValue(exported)
+    const first = preview(j)
+    await vi.waitFor(() => expect(exportSheet).toHaveBeenCalledOnce())
+    const second = preview(j)
+    expect(exportSheet).toHaveBeenCalledOnce()
+    release()
+    for (const response of await Promise.all([first, second])) {
+      expect(response).toMatchObject({ inherited: true, sheet: { frameCount: 2, sheetWidth: 8, sheetHeight: 4 } })
+    }
+    expect(exportSheet).toHaveBeenCalledOnce()
+    writeFileSync(draft, 'edited')
+    await expect(preview(j)).resolves.toMatchObject({ inherited: false, sheet: { frameCount: 2 } })
+    expect(exportSheet).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the preview empty when the export has the wrong dimensions', async () => {
+    const j = make()
+    writeFileSync(join(game, j.dir, 'draft.aseprite'), 'wrong dimensions')
+    exportSheet.mockResolvedValue({ bytes: Buffer.from('png'), width: 4, height: 8 })
+    await expect(preview(j)).resolves.toEqual({ sheet: null, inherited: false })
   })
 })
 

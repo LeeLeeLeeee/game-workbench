@@ -215,6 +215,7 @@ export const IPC = {
   getSkillPathLink: 'wb:get-skill-path-link',
   saveSkillPathLink: 'wb:save-skill-path-link',
   exportPathEffect: 'wb:export-path-effect',
+  animationLiveFrames: 'wb:animation-live-frames',
   makerOpenDesignMarkup: 'wb:maker-open-design-markup',
   makerSaveDesignMarkup: 'wb:maker-save-design-markup',
   makerRedoDesignMarkup: 'wb:maker-redo-design-markup',
@@ -226,6 +227,7 @@ export const IPC = {
   makerReflectTouchAseprite: 'wb:maker-reflect-touch-aseprite',
   makerAttachment: 'wb:maker-attachment',
   makerAttach: 'wb:maker-attach',
+  makerReflectAseprite: 'wb:maker-reflect-aseprite',
   animationRevert: 'wb:animation-revert'
 } as const satisfies Record<InvokeMethod, string>
 

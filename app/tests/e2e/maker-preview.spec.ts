@@ -90,6 +90,9 @@ test('shows direction model judgments and leaves confirmation enabled', async ()
     { id: 'directionLook', candidate: `${step}/s.png`, ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' },
     { id: 'directionLook', candidate: `${step}/n.png`, ok: true, severity: 'warning', detail },
   ] }
+  const editor = `${step}/n.aseprite`
+  writeFileSync(join(dir, editor), 'sealed draft')
+  status.steps[step].inputs = { [editor]: digest(read(editor)) }
   const reviewed = status.steps[step]
   const saveStatus = () => write('status.json', { ...status, char, manifestSha256: digest(read('requests/manifest.json')), updatedAt: new Date().toISOString() })
   status.steps[step] = { ...reviewed, state: 'running', startedAt: new Date().toISOString(), endedAt: null, outputs: [], checks: [] }
@@ -119,6 +122,10 @@ test('shows direction model judgments and leaves confirmation enabled', async ()
   const checks = page.getByRole('region', { name: '방향 그림 자세히', exact: true })
   await expect(checks.getByText('다른 모델이 본 방향 그림 · n')).toBeVisible()
   await expect(checks.getByText(detail, { exact: true })).toBeVisible()
+  writeFileSync(join(dir, editor), 'edited draft')
+  const result = await page.evaluate((asset) => window.wb.makerConfirm('preview', asset, '07-directions'), char)
+  expect(result).toMatchObject({ ok: false, problems: [{ field: step, message: 'Aseprite에서 고친 방향 그림이 아직 반영되지 않았습니다. 「Aseprite에서 고친 것 반영」을 누르세요.' }] })
+  expect(JSON.parse(read('decisions.json').toString()).decisions).toEqual([])
   await back.click()
 })
 
@@ -220,8 +227,13 @@ test('04 review can reopen 02 and compare silhouettes by centre and baseline', a
     BrowserWindow.getAllWindows()[0].setBounds({ width: 1440, height: 960 })
     const state = globalThis as typeof globalThis & { makerConfirmCalls: number }
     state.makerConfirmCalls = 0
-    ipcMain.removeHandler('wb:maker-confirm')
-    ipcMain.handle('wb:maker-confirm', () => {
+    const channel = 'wb:maker-confirm'
+    type Handler = Parameters<typeof ipcMain.handle>[1]
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })._invokeHandlers
+    const original = handlers.get(channel)!
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, (event, gameId, char, step, ...rest) => {
+      if (char !== 'goblin_sword' || step !== '04-touch') return original(event, gameId, char, step, ...rest)
       state.makerConfirmCalls += 1
       return { ok: false, problems: [] }
     })
@@ -732,4 +744,137 @@ test('reflects an Aseprite save, continues the marked touch and highlights chang
   expect((await result.boundingBox())!.width).toBeCloseTo(fitWidth * 2, 0)
   await comparison.getByRole('button', { name: '닫기' }).click()
   await expect(page.getByRole('button', { name: '확정', exact: true })).toBeEnabled()
+})
+
+test('reflects a saved direction in the current review and reruns its checks', async () => {
+  const char = 'direction_reflect'
+  const dir = join(root, 'game/art/make', char)
+  cpSync(FIXTURE, dir, { recursive: true })
+  const read = (file: string) => readFileSync(join(dir, file))
+  const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+  const write = (file: string, data: unknown) => writeFileSync(join(dir, file), JSON.stringify(data))
+  const step = '07-directions'
+  const spec = JSON.parse(read('spec.json').toString()) as CharacterSpecFile
+  write('spec.json', { ...spec, char, view: 'side', parts: false, directions: { set: 'top-down' } })
+  const manifest = JSON.parse(read('requests/manifest.json').toString()) as ManifestFile
+  manifest.steps = manifest.steps.filter(record => record.id !== '05-joints' && record.id !== '06-parts')
+  write('requests/manifest.json', { ...manifest, char, specSha256: digest(read('spec.json')),
+    steps: [...manifest.steps, { id: step, gate: true, file: `requests/${step}.md`, outDir: step }] })
+  const status = JSON.parse(read('status.gate1.json').toString()) as StatusFile
+  delete status.steps['05-joints']
+  delete status.steps['06-parts']
+  for (const record of Object.values(status.steps)) record.state = 'done'
+  status.steps[step] = { ...status.steps['04-touch'], state: 'pending', attempt: 0, checks: [], outputs: [] }
+  write('status.json', { ...status, char, manifestSha256: digest(read('requests/manifest.json')), updatedAt: new Date().toISOString() })
+  write('decisions.json', { version: 1, char, decisions: [] })
+  mkdirSync(join(dir, step), { recursive: true })
+  mkdirSync(join(dir, '04-touch'), { recursive: true })
+  const png = new PNG({ width: 24, height: 24 })
+  const inside = [232, 203, 135, 255]
+  for (let y = 5; y < 20; y++) for (let x = 7; x < 17; x++) {
+    const border = x === 7 || x === 16 || y === 5 || y === 19
+    png.data.set(border ? [22, 19, 10, 255] : inside, (y * png.width + x) * 4)
+  }
+  const basis = PNG.sync.write(png)
+  writeFileSync(join(dir, '04-touch/base.png'), basis)
+  const templates = {
+    s: { label: '아래 · 앞모습', facing: 'south', weaponSide: 'screen left', prompt: 'Draw this character.' },
+    n: { label: '위 · 뒷모습', facing: 'north', weaponSide: 'screen right', prompt: 'Draw this character.' }
+  }
+  write('requests/directions.json', templates)
+  const ids = Object.keys(templates)
+  for (const id of ids) writeFileSync(join(dir, step, `ref-${id}.png`), basis)
+  for (const id of ids) {
+    execFileSync('python3', [join(APP_DIR, '../tools/make/directions.py'), dir, id, '--from', join(dir, '04-touch/base.png')])
+  }
+
+  const back = page.getByRole('button', { name: '에셋', exact: true }).and(page.locator('.screen-back'))
+  if (await back.isVisible()) await back.click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${char}"]`).click()
+  await page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /방향 그림/ }).click()
+  const verdicts = page.getByRole('list', { name: '방향별 다른 모델 검사' })
+  const open = page.getByRole('button', { name: 'Aseprite로 열기', exact: true })
+  await expect(open).toHaveCount(2)
+  for (const label of [templates.s.label, templates.n.label]) {
+    await expect(verdicts.getByRole('listitem').filter({ hasText: label })
+      .getByRole('button', { name: 'Aseprite로 열기', exact: true })).toBeVisible()
+  }
+
+  const aseprite = `${step}/n.aseprite`
+  const edited = join(root, 'direction-saved.png')
+  const savePixel = (color: number[]) => {
+    png.data.set(color, (10 * png.width + 10) * 4)
+    writeFileSync(edited, PNG.sync.write(png))
+    execFileSync('aseprite', ['-b', edited, '--save-as', join(dir, aseprite)])
+    return read(aseprite)
+  }
+  const confirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
+  const warning = page.getByText('Aseprite에서 저장한 방향 그림이 반영되지 않았습니다.', { exact: true })
+  const reflect = page.getByRole('button', { name: 'Aseprite에서 고친 것 반영', exact: true })
+  await expect(confirm).toBeEnabled()
+  await expect(reflect).toBeDisabled()
+
+  const saved = savePixel([255, 0, 0, 255])
+  await expect(warning).toBeVisible()
+  await expect(confirm).toBeDisabled()
+  await reflect.click()
+  await expect(page.getByText(/^다시 검사했습니다 · 안 맞음 1 · 주의 /)).toBeVisible()
+  await expect(warning).toHaveCount(0)
+  expect(read(aseprite)).toEqual(saved)
+  expect(PNG.sync.read(read(`${step}/n.png`)).data).toEqual(png.data)
+  const reflected = JSON.parse(read('status.json').toString()) as StatusFile
+  expect(reflected.steps[step].inputs?.[aseprite]).toBe(digest(saved))
+  await expect(confirm).toHaveCount(0)
+
+  const corrected = savePixel(inside)
+  await expect(warning).toBeVisible()
+  await reflect.click()
+  await expect(page.getByText(/^다시 검사했습니다 · 안 맞음 0 · 주의 /)).toBeVisible()
+  await expect(confirm).toBeEnabled()
+  expect(read(aseprite)).toEqual(corrected)
+})
+
+test('refuses edited weapon poses and still allows reviews without a saved export hash', async () => {
+  const char = 'iron_sword'
+  const dir = join(root, 'game/art/make', char)
+  cpSync(join(FIXTURE, '..', char), dir, { recursive: true })
+  const digest = (file: string) => createHash('sha256').update(readFileSync(join(dir, file))).digest('hex')
+  const write = (file: string, data: unknown) => writeFileSync(join(dir, file), JSON.stringify(data))
+  const step = '06-poses'
+  const editor = `${step}/${char}-poses.aseprite`
+  const spec = JSON.parse(readFileSync(join(dir, 'spec.json'), 'utf8'))
+  write('spec.json', { ...spec, item: { ...spec.item, madeFor: 'knight' } })
+  const manifest = JSON.parse(readFileSync(join(dir, 'requests/manifest.json'), 'utf8')) as ManifestFile
+  manifest.steps.push({ id: step, gate: true, file: `requests/${step}.md`, outDir: step })
+  write('requests/manifest.json', { ...manifest, specSha256: digest('spec.json') })
+  mkdirSync(join(dir, step))
+  writeFileSync(join(dir, editor), 'sealed draft')
+  const now = new Date().toISOString()
+  const decisions = { version: 1, char, decisions: [] }
+  write('decisions.json', decisions)
+  const status: StatusFile = {
+    version: 1, char, updatedAt: now, manifestSha256: digest('requests/manifest.json'),
+    steps: Object.fromEntries(manifest.steps.map(({ id }) => [id, {
+      state: id === step ? 'needs_review' : 'done', attempt: 1, startedAt: now, endedAt: now,
+      handled: [], candidates: [], outputs: id === step ? [{ file: editor, label: '편집할 무기 네 자세' }] : [],
+      checks: [{ id: 'aseprite', ok: true, detail: '편집본과 그림 일치' }], message: null
+    }]))
+  }
+  write('status.json', status)
+  const back = page.getByRole('button', { name: '에셋', exact: true }).and(page.locator('.screen-back'))
+  if (await back.isVisible()) await back.click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${char}"]`).click()
+  await page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /무기 자세/ }).click()
+  const confirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
+  await expect(confirm).toBeEnabled()
+  write(`${step}/export.json`, { asepriteSha256: digest(editor) })
+  writeFileSync(join(dir, editor), 'saved edit')
+
+  const message = 'Aseprite에서 고친 무기 자세는 아직 반영할 수 없습니다. 다시 요청하면 고친 편집본은 이전 시도에 보관됩니다.'
+  const result = await page.evaluate(({ step, char }) => window.wb.makerConfirm('preview', char, step), { step, char } as const)
+  expect(result).toMatchObject({ ok: false, problems: [{ field: step, message }] })
+  await expect(page.getByText(message, { exact: true })).toBeVisible()
+  await expect(confirm).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Aseprite에서 고친 것 반영' })).toHaveCount(0)
+  expect(JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8'))).toEqual(decisions)
 })
