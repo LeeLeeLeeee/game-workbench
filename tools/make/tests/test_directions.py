@@ -287,6 +287,48 @@ def edit_direction(d, color):
     return ase.read_bytes()
 
 
+def test_reflect_repairs_a_direction_that_failed_its_first_check(ready, monkeypatch):
+    d = ready
+    folder = d / STEP
+    source = d / 'candidate.png'
+    Image.fromarray(sprite()).save(source)
+
+    def roundtrip(file, img, _colors):
+        Image.fromarray(img).save(file, format='PNG')
+        return img
+
+    monkeypatch.setattr(directions, 'roundtrip_aseprite', roundtrip)
+    assert directions.run(d, 's', source) == 0
+    patch = folder / 'patches/n/patches.json'
+    patch.parent.mkdir(parents=True)
+    write(patch, {'patches': [{'x': 8, 'y': 8, 'before': '#e8cb87', 'after': '#ff0000'}]})
+    assert directions.run(d, 'n', source) == 1
+
+    record = status.load(d)[3]['steps'][STEP]
+    assert record['state'] == 'needs_review'
+    assert {check['id'] for check in record['checks'] if not check['ok']} == {'n.palette'}
+    for name in ('s', 'n'):
+        for ext in ('png', 'aseprite'):
+            file = f'{STEP}/{name}.{ext}'
+            assert any(output['file'] == file for output in record['outputs'])
+            assert record['inputs'][file] == status.sha256(d / file)
+
+    saved = edit_direction(d, (232, 203, 135, 255))
+    with pytest.raises(status.Stop):
+        directions.run(d)
+    assert (folder / 'n.aseprite').read_bytes() == saved
+
+    monkeypatch.setattr('aseprite_io.export', directions.load_rgba)
+    monkeypatch.setattr(directions, 'roundtrip_aseprite', lambda *_: pytest.fail('rewrote an editable file'))
+    assert directions.reflect(d, 1) == 0
+    assert (folder / 'n.aseprite').read_bytes() == saved
+    write(d / 'decisions.json', {'version': 1, 'char': 'goblin_sword', 'decisions': [
+        {'id': 'd1', 'step': STEP, 'kind': 'confirm', 'reason': None, 'choice': None, 'at': AT}
+    ]})
+    status.prepare(d)
+    assert status.load(d)[3]['steps'][STEP]['state'] == 'done'
+
+
 def test_reflect_records_failed_checks_and_accepts_a_second_save(direction_review):
     d = direction_review
     folder = d / STEP
