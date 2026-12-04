@@ -3,6 +3,7 @@ import importlib
 import json
 import re
 import unicodedata
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 from shutil import copyfile
@@ -91,7 +92,7 @@ def require_draft(folder, restart, hint="", *, rebuild=False):
     return before
 
 
-def install_draft(folder, candidate, before, record, *, archive):
+def install_draft(folder, candidate, before, record, *, archive, publish_rig=nullcontext()):
     """Publish a built draft and its provenance under the same lock used for frame edits."""
     draft = folder / "draft.aseprite"
     history = folder / ".partrig-anim"
@@ -99,7 +100,7 @@ def install_draft(folder, candidate, before, record, *, archive):
         raise ValueError("새 작업본을 만들지 못했습니다.")
     staged_record = candidate.parent / "import.json"
     write_json(staged_record, record)
-    with anim_lock(folder):
+    with anim_lock(folder), publish_rig:
         if (digest(draft) if draft.is_file() else None) != before:
             raise UnreviewedSave("저장된 그림에 손질이 있습니다. 앱에서 고친 그림을 확인하세요.")
         backup = candidate.parent / "old-draft.aseprite"

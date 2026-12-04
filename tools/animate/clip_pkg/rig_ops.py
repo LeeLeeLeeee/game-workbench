@@ -2,6 +2,7 @@
 import json
 import subprocess
 import sys
+from contextlib import contextmanager
 from shutil import copytree
 from tempfile import TemporaryDirectory
 from pathlib import Path
@@ -18,6 +19,7 @@ from .user_poses import fixed_poses, record_conflict, validate_plan
 
 
 RIG_ROOT = "parts-rig"   # the request folder's partrig root: <folder>/parts-rig/<char>/
+SHAPES_CHANGED = "리그를 만드는 동안 모양 파일이 바뀌었습니다. 저장한 모양을 확인한 뒤 다시 rigbuild 하세요."
 
 
 def rig_char(spec):
@@ -165,39 +167,50 @@ def check_rig_plan(folder, spec, path, fixed):
     return report
 
 
+def shape_hashes(root):
+    try:
+        return {file.relative_to(root): digest(file) for file in root.glob("*/parts/*.json") if file.is_file()}
+    except FileNotFoundError:
+        raise ValueError(SHAPES_CHANGED) from None
+
+
+@contextmanager
+def publish_parts_rig(live, root, before):
+    """Guard the draft swap and publish its part rig under the caller's animation lock."""
+    if shape_hashes(live) != before:
+        raise ValueError(SHAPES_CHANGED)
+    yield
+    copytree(root, live, dirs_exist_ok=True, copy_function=aseprite_io.copy_atomic)
+
+
 def rig_build(folder, spec, file, restart):
     """Branch rig, step 2: the plan as a partrig part rig in <folder>/parts-rig (variants touched in an earlier build
     stay when their angle is unchanged), its frames checked against the untouched rig, and draft.aseprite made from
     them. A draft edited by hand after the last rigbuild is not overwritten (--restart keeps it as draft-previous-N)."""
     reject_restart(spec, restart)
+    live = folder / RIG_ROOT
+    before = shape_hashes(live)
     path = rig_plan_file(folder, spec, file)
     selected = target_frames(spec)
-    if selected is None:
-        with TemporaryDirectory(dir=folder) as tmp:
-            root = Path(tmp) / RIG_ROOT
-            if (folder / RIG_ROOT).is_dir():
-                copytree(folder / RIG_ROOT, root)
-            result = _rig_build(folder, spec, path, restart, root)
-            copytree(root, folder / RIG_ROOT, dirs_exist_ok=True, copy_function=aseprite_io.copy_atomic)
-        return result
-    from outline_rules import Rig, variant_deg
-    original = baseline_rig(folder, spec)
-    applied = Rig(folder / RIG_ROOT / rig_char(spec), folder / "rig", rig_tag(spec))
-    old_poses = {p["frame"]: p for p in read_json(folder / "rig-plan.json")["poses"]}
-    same_pose = {p["frame"] for p in read_json(path)["poses"] if pose_geometry(p) == pose_geometry(old_poses[p["frame"]])}
-    old_frames = original.frames()
-    # Preserve existing variant choices when only timing changes. Regrouping nearby angles could redraw these cuts.
-    pinned = {i: {p["part"]: variant_deg(p["variant"]) for p in (parts if i in selected else old_frames[i - 1])}
-              for i, parts in enumerate(applied.frames(), 1) if i in same_pose or i not in selected}
+    original = pinned = None
+    if selected is not None:
+        from outline_rules import Rig, variant_deg
+        original = baseline_rig(folder, spec)
+        applied = Rig(live / rig_char(spec), folder / "rig", rig_tag(spec))
+        old_poses = {p["frame"]: p for p in read_json(folder / "rig-plan.json")["poses"]}
+        same_pose = {p["frame"] for p in read_json(path)["poses"] if pose_geometry(p) == pose_geometry(old_poses[p["frame"]])}
+        old_frames = original.frames()
+        # Preserve existing variant choices when only timing changes. Regrouping nearby angles could redraw these cuts.
+        pinned = {i: {p["part"]: variant_deg(p["variant"]) for p in (parts if i in selected else old_frames[i - 1])}
+                  for i, parts in enumerate(applied.frames(), 1) if i in same_pose or i not in selected}
     with TemporaryDirectory(dir=folder) as tmp:
         root = Path(tmp) / RIG_ROOT
-        copytree(folder / RIG_ROOT, root)
-        result = _rig_build(folder, spec, path, False, root, original, pinned)
-        copytree(root, folder / RIG_ROOT, dirs_exist_ok=True, copy_function=aseprite_io.copy_atomic)
-    return result
+        if live.is_dir():
+            copytree(live, root)
+        return _rig_build(folder, spec, path, restart, root, publish_parts_rig(live, root, before), original, pinned)
 
 
-def _rig_build(folder, spec, path, restart, root, original=None, pinned=None):
+def _rig_build(folder, spec, path, restart, root, publish_rig, original, pinned):
     import rig_partrig
     selected = target_frames(spec)
     plan_sha = digest(path)
@@ -282,7 +295,8 @@ def _rig_build(folder, spec, path, restart, root, original=None, pinned=None):
                 expected[n] = old
             if drawing_changed or ms != applied[n]:
                 frames[n] = (png if drawing_changed else None, ms if ms != applied[n] else None)
-        apply_frames(folder, spec, frames, pose_sheet, {"kind": "rig"}, {"rig": info, "mixed": True}, expected=expected)
+        apply_frames(folder, spec, frames, pose_sheet, {"kind": "rig"}, {"rig": info, "mixed": True},
+                     expected=expected, publish_rig=publish_rig)
         aseprite_io.copy_atomic(pose_sheet, folder / "plan-poses.png")
     else:
         status(folder, "working", "부위 리그로 Aseprite 초안을 만드는 중입니다.")
@@ -291,7 +305,7 @@ def _rig_build(folder, spec, path, restart, root, original=None, pinned=None):
         source = source_record(folder, pose_sheet, {"kind": "rig"})
         install_draft(folder, candidate, before, {"version": 1, "rig": info, "draftSha256": digest(candidate),
                       "durations": durations, "frameSources": {str(i): source for i in range(1, len(poses) + 1)}},
-                      archive=archive)
+                      archive=archive, publish_rig=publish_rig)
         pose_sheet.replace(folder / "plan-poses.png")
         for frame in paths:
             frame.replace(folder / frame.name)

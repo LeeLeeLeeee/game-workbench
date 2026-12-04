@@ -1328,7 +1328,19 @@ sprite:saveAs(app.params.file)
         row = list(data["rows"][at["row"]])
         row[at["column"]] = "1"
         data["rows"][at["row"]] = "".join(row)
-        variant.write_text(json.dumps(data))
+        touch_up = json.dumps(data)
+
+        def save_shape_during_build(candidate, *_):
+            variant.write_text(touch_up)
+            candidate.write_bytes(b"new draft")
+
+        with patch.object(clip.aseprite_io, "build_animation", side_effect=save_shape_during_build):
+            with self.assertRaisesRegex(ValueError, "모양 파일.*다시 rigbuild"):
+                clip.rig_build(self.folder, spec, "poses.json", False)
+        self.assertEqual(variant.read_text(), touch_up)
+        self.assertEqual(draft.read_bytes(), b"built")
+        self.assertEqual(imported.read_bytes(), previous_import)
+
         got, _ = build()
         self.assertEqual((json.loads(variant.read_text())["rows"][at["row"]][at["column"]], got["variants"]["new"]), ("1", []))
         again = np.array(Image.open(self.folder / "frame-0.png").convert("RGBA"))
@@ -1372,6 +1384,23 @@ sprite:saveAs(app.params.file)
         plan["poses"][2]["ms"] = 130
         clip.write_json(self.folder / "poses.json", plan)
         before_ms, before_frames = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
+        previous_draft = draft.read_bytes()
+        previous_import = imported.read_bytes()
+        previous_shape = variant.read_bytes()
+        patch_frames = clip.aseprite_io.patch_frames
+
+        def remove_shape_during_patch(*args):
+            patch_frames(*args)
+            variant.unlink()
+
+        with patch.object(clip.aseprite_io, "patch_frames", side_effect=remove_shape_during_patch):
+            with self.assertRaisesRegex(ValueError, "모양 파일.*다시 rigbuild"):
+                clip.rig_build(self.folder, partial, "poses.json", False)
+        self.assertFalse(variant.exists())
+        self.assertEqual(draft.read_bytes(), previous_draft)
+        self.assertEqual(imported.read_bytes(), previous_import)
+        variant.write_bytes(previous_shape)
+
         clip.rig_build(self.folder, partial, "poses.json", False)
         after_ms, after_frames = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
         before_ms[2] = 130
