@@ -155,7 +155,7 @@ test('request → real Aseprite import/export → playback review → additive r
   const list = page.getByRole('navigation', { name: '동작' })
   await expect(list.getByRole('button', { name: /^attack/ })).toHaveAttribute('aria-current', 'true')
   await expect(head.locator('h1')).toHaveText(/ · 공격 \(attack\)$/)
-  await expect(head.locator('.screen-head-status')).toContainText('실행 전')
+  await expect(head.locator('.screen-head-status')).toContainText('실행 기다림')
   await expect(page.getByText('요청을 저장했습니다. 실행을 누르면 에이전트가 시작합니다.', { exact: true })).toBeVisible()
   await expect(head.getByRole('button', { name: '실행', exact: true })).toBeVisible()
   const runningTarget = await page.evaluate(async () => {
@@ -1771,7 +1771,7 @@ test('등록 에셋: 방향이 없는 동작에서 기준 그림과 컷별 시�
   const variantDir = join(game, variant.dir)
   const directionRequest = list.getByRole('button', { name: '위 방향 요청', exact: true })
   const summary = list.getByText(/^만든 방향 2\/3: 오른쪽, 아래/)
-  await expect(summary).toHaveText('만든 방향 2/3: 오른쪽, 아래 · 위 실행 대기')
+  await expect(summary).toHaveText('만든 방향 2/3: 오른쪽, 아래 · 위 실행 기다림')
   await expect(directionRequest).toHaveCount(0)
   writeFileSync(join(variantDir, 'status.json'), JSON.stringify({ version: 1, state: 'working', updatedAt: new Date().toISOString() }))
   await expect(summary).toHaveText('만든 방향 2/3: 오른쪽, 아래 · 위 만드는 중')

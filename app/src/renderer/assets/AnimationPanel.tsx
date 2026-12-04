@@ -632,7 +632,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const next = job.state === 'review' ? (confirmed ? '다음: 게임에 넣기' : '다음: 재생해 보고 확인함에 표시') : null
   const status: ScreenStatus = finishing ? { word: '에이전트 마무리 중',
       rest: [minutes < 1 ? '1분 미만' : `${minutes}분째`, run.activity, '끝나면 게임에 넣을 수 있음'].filter(Boolean).join(' · ') }
-    : job.stale ? { word: '멈춤', rest: job.superseded ? '이전 요청' : '옛 그림 기준' }
+    : job.superseded ? { word: '이전 요청', rest: '최신 요청에서 이어서 진행' }
+    : job.stale ? { word: '멈춤', rest: '옛 그림 기준' }
     : edited ? { word: '손으로 고친 뒤 아직 검사하지 않음' }
     : draft ? { word: '초안', rest: [`남은 문제 ${job.facts.open.length}개`, next].filter(Boolean).join(' · ') }
     : job.state === 'review' ? { word: decision.status.word, rest: next } : conflict || poseConflict ? { word: '멈춤' } : decision.status

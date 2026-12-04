@@ -311,18 +311,25 @@ function checkStatus(checks: MotionView['checks']): ScreenStatus | null {
 
 /** A request's state in the 목록 칸, in 할 일's words (Asset-Pending.dc.html: `내 차례 · 초안`). */
 function jobState(job: AnimationView): string {
+  if (job.superseded) return '이전 요청'
+  if (job.state === 'requested' && !job.stale && !job.running) {
+    if (job.queued !== undefined) return `대기 ${job.queued + 1}번째`
+    if (job.lastRun === undefined) return '실행 기다림'
+    return job.lastRun === 'failed' ? '멈춤 · 실행 실패' : '멈춤'
+  }
   const word = job.state === 'review' && !job.stale ? '내 차례' : job.running ? '에이전트 작업 중'
     : job.state === 'edited' && !job.stale ? '고친 뒤 검사 전' : '멈춤'
-  const more = job.superseded ? '이전 요청' : job.stale ? '옛 그림 기준' : job.state === 'review' && job.facts.verdict === 'draft' ? '초안' : job.state === 'failed' ? '실패' : job.state === 'requested' && !job.running ? '실행 전' : ''
+  const more = job.stale ? '옛 그림 기준' : job.state === 'review' && job.facts.verdict === 'draft' ? '초안' : job.state === 'failed' ? '실패' : ''
   return more ? `${word} · ${more}` : word
 }
 
 function directionJobState(job: AnimationView): string {
   if (job.running) return '만드는 중'
-  if (job.stale || job.state === 'failed' || job.state === 'working') return '요청 멈춤'
+  if (job.queued !== undefined) return '대기'
+  if (job.stale || job.state === 'failed' || job.state === 'working' || (job.state === 'requested' && job.lastRun !== undefined)) return '요청 멈춤'
   if (job.state === 'review') return '확인 대기'
   if (job.state === 'edited') return '다시 검사 대기'
-  return '실행 대기'
+  return '실행 기다림'
 }
 
 const SHEET_HELP = [
@@ -700,7 +707,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     {pending.length > 0 && <>
       <h2 className="as-list-head as-list-group"><span>새 동작</span><span>{pending.length}</span></h2>
       {pending.map((j) => <button key={j.spec.id} type="button" className="as-row" aria-current={jobId === j.spec.id ? 'true' : undefined}
-        onClick={() => { setJobId(j.spec.id); setRequesting(false) }} title={`${j.spec.motion} · ${j.label}${j.message ? ` · ${j.message}` : ''}`}>
+        onClick={() => { setJobId(j.spec.id); setRequesting(false) }} title={`${j.spec.motion} · ${jobState(j)}${j.message ? ` · ${j.message}` : ''}`}>
         <span className="as-row-name">{j.spec.motion}</span>
         <span className="as-row-meta">{j.running && <Spinner />}
           {!j.superseded && pending.some(older => older.superseded && older.spec.id === j.spec.parent) && '최신 요청 · '}
