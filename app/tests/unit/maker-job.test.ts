@@ -246,3 +246,17 @@ describe('뼈대 고치기 (2026-11-22)', () => {
     expect(skeletonChangeRefusal({ ...mergeJob(manifest, status('gate2'), emptyFile, AT, 'character'), kind: 'item' })).toMatch(/캐릭터만/)
   })
 })
+
+describe('picking a visually excluded design', () => {
+  it('keeps the reason and permits one decision while later steps are untouched', () => {
+    const statusFile = status('01-pick')
+    statusFile.steps['01-design'].state = 'failed'
+    const choice = '01-design/design-v3.main.png'
+    const record = without(pickCandidate(job(statusFile, 0), '01-design', choice, AT, '  팔이 가립니다.  '))
+    expect(record.decisions).toEqual([{ id: 'd1', step: '01-design', kind: 'pick', choice, at: AT, reason: '팔이 가립니다.', fromRejected: true }])
+    expect(parseDecisions(record)).toEqual({ ok: true, value: record })
+    expect(pickCandidate(mergeJob(manifest, statusFile, record, AT), '01-design', choice, AT, '팔이 가립니다.').ok).toBe(false)
+    statusFile.steps['02-pixel'].endedAt = AT
+    expect(pickCandidate(job(statusFile, 0), '01-design', choice, AT, '팔이 가립니다.').ok).toBe(false)
+  })
+})

@@ -17,11 +17,18 @@ interface CandidateProps {
   onPick: (file: string) => void
   onMarkup?: (file: string) => void
   onCompareMarkup?: (file: string) => void
-  /** Tries a check kept off the list (U2 review P2-1): after the candidates, with 검사에 떨어짐 and no pick. */
+  /** Tries kept off the list, shown after the regular candidates. */
   rejected?: readonly string[]
+  rejectedPick?: RejectedPick
 }
 
-export function CandidateReview({ view, pickStep, candidateView, repick, frozen, image, roomDoodle, onPick, onMarkup, onCompareMarkup, rejected = [] }: CandidateProps) {
+interface RejectedPick {
+  step: JobStep
+  disabled: boolean
+  onPick: (file: string, number: number, reason: string) => void
+}
+
+export function CandidateReview({ view, pickStep, candidateView, repick, frozen, image, roomDoodle, onPick, onMarkup, onCompareMarkup, rejected = [], rejectedPick }: CandidateProps) {
   const count = pickStep.candidates.length + rejected.length
   return (
     // Side by side however narrow the window (Todo-Review-1100): stacked, three candidates left no room for their pictures.
@@ -51,43 +58,66 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
           {repick.on && pickStep.waiting === null && file === repick.lastChoice && <span className="caption">지난번에 고른 후보</span>}
         </div>
       })}
-      {rejected.map((file, i) => rejectedTry(view, file, i, image, roomDoodle))}
-      {pickStep.state === 'failed' && <p className="caption">실패한 후보입니다. 문제 위치와 검사 결과를 확인한 뒤 다시 요청하세요.</p>}
+      {rejected.map((file, i) => rejectedTry(view, file, i + 1, image, roomDoodle, rejectedPick, pickStep.candidates.length))}
+      {qualityThreshold(view, [...pickStep.candidates, ...rejected])}
+      {pickStep.state === 'failed' && <p className="caption">{hasVisualExclusion(view, rejected)
+        ? '후보별로 제외 이유와 검사 결과를 확인하세요.' : '실패한 후보입니다. 문제 위치와 검사 결과를 확인한 뒤 다시 요청하세요.'}</p>}
       {repick.on && pickStep.waiting === null && <p className="caption">이 디자인을 픽셀 그림으로 옮기지 못했습니다. 다른 후보를 고르면 픽셀 변환부터 다시 합니다. 지난 시도는 보관됩니다.</p>}
     </div>
   )
 }
 
-/**
- * A failed 디자인's pictures the agent kept off the candidates (G-069): each with 검사에 떨어짐 and its dry run's reason in
- * words, so the stage shows what was drawn instead of 아직 결과가 없습니다. Nothing to pick; 디자인 다시 요청 is the way on.
- */
-export function RejectedDesigns({ view, files, image, roomDoodle }: { view: MakerView; files: readonly string[]; image: ImageFn; roomDoodle?: ImageDoodle }) {
+function qualityThreshold(view: MakerView, files: readonly string[]) {
+  return files.some(file => view.previews[file]?.clusters) && <p className="caption">
+    주의 기준 · 외톨이 칸 8% 초과. 불투명 400칸 이상이면 덩어리당 6칸 미만도 주의.
+  </p>
+}
+
+function hasVisualExclusion(view: MakerView, files: readonly string[]): boolean {
+  return files.some(file => view.rejectedChecks?.[file]?.some(check => check.id === 'visualExclusion'))
+}
+
+export function RejectedDesigns({ view, files, image, roomDoodle, rejectedPick }: {
+  view: MakerView; files: readonly string[]; image: ImageFn; roomDoodle?: ImageDoodle; rejectedPick?: RejectedPick
+}) {
+  if (files.length === 0 && view.designSheet) return <>
+    {image(view.designSheet, '자르기 전 원본 시트', 640, false, undefined, false)}
+    <p className="caption">자른 후보가 없어 원본 시트를 보여 줍니다.</p>
+  </>
   return (
     <div className="mk-candidates" data-layout="decision" data-count={files.length} style={{ gridTemplateColumns: `repeat(${files.length}, minmax(0, 1fr))` }}>
-      {files.map((file, i) => rejectedTry(view, file, i, image, roomDoodle))}
-      <p className="caption">검사에 떨어져 후보로 올라오지 않은 그림입니다. 이유를 보고 디자인을 다시 요청하세요.</p>
+      {files.map((file, i) => rejectedTry(view, file, i + 1, image, roomDoodle, rejectedPick))}
+      {qualityThreshold(view, files)}
+      <p className="caption">{hasVisualExclusion(view, files) ? '후보별로 제외 이유와 검사 결과를 확인하세요.'
+        : '검사에 떨어져 후보로 올라오지 않은 그림입니다. 이유를 보고 디자인을 다시 요청하세요.'}</p>
     </div>
   )
 }
 
-/**
- * One try a check kept off the candidates: its picture, 검사에 떨어짐 and why; nothing to pick. Why is its dry run's note,
- * and the failed checks 01-design/checks.json holds for it that the note does not already say (U2 last check).
- */
-function rejectedTry(view: MakerView, file: string, i: number, image: ImageFn, roomDoodle?: ImageDoodle) {
+function rejectedTry(view: MakerView, file: string, number: number, image: ImageFn, roomDoodle?: ImageDoodle, pick?: RejectedPick, accepted = 0) {
   const preview = view.previews[file] ?? null
+  const checks = view.rejectedChecks?.[file] ?? []
+  const exclusion = checks.find(check => check.id === 'visualExclusion')
+  const visualOnly = exclusion && preview?.ok !== false && preview?.fits !== false && checks.every(check => check === exclusion || check.severity === 'warning')
+  const unreadable = !exclusion && checks.length === 0 && preview?.ok !== false && preview?.fits !== false
+  const reason = view.rejectedPickReasons?.[file]
+  const candidateNumber = accepted + number
+  const saved = pick?.step.waiting
+  const chosen = saved?.fromRejected && saved.choice === file
   const said = (id: string, detail: string): boolean => (preview?.checks ?? []).some((c) => !c.ok && c.id === id) || (preview?.problems ?? []).includes(detail)
-  const more = (view.rejectedChecks?.[file] ?? []).filter((c) => !said(c.id, c.detail))
+  const more = checks.filter((c) => !said(c.id, c.detail))
   return <div key={file} className="mk-candidate">
     {/* No alpha marks: a drawing model's semi-transparent edges cover the whole picture; the reason is the dry run's. */}
-    {image(file, `떨어진 후보 ${i + 1}`, 640, false, undefined, false, roomDoodle?.doodle.view === 'quarter' ? roomDoodle : undefined)}
-    <p className="mk-rejected-word">검사에 떨어짐</p>
+    {image(file, visualOnly ? `후보 ${candidateNumber}` : `떨어진 후보 ${number}`, 640, false, undefined, false, roomDoodle?.doodle.view === 'quarter' ? roomDoodle : undefined)}
+    <p className="mk-rejected-word">{visualOnly ? '그림 판단 제외' : unreadable ? '확인할 제외 기록 없음' : '검사에 떨어짐'}</p>
     {preview && <CandidateNote preview={preview} oneLine kind={view.job.kind} />}
     <WallOutline file={preview?.wallOutline?.file} image={image} />
     {more.map((c) => <p key={c.id} className="mk-preview-problem">{c.detail}</p>)}
     {checkIssues(more, view.job.kind)}
-    {preview === null && more.length === 0 && <p className="caption">검사 기록을 읽을 수 없습니다.</p>}
+    {visualOnly && <div className="mk-rejected-action">
+      {chosen ? <Badge text="고름" tier="done" /> : pick && reason
+        ? <Button disabled={pick.disabled || saved != null} onClick={() => pick.onPick(file, candidateNumber, reason)}>이 후보로 진행</Button> : null}
+    </div>}
   </div>
 }
 

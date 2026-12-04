@@ -962,3 +962,53 @@ describe('changeSkeleton (뼈대 고치기 after the start)', () => {
     expect(written.bones.map((b) => b.name)).not.toContain('head_1')
   })
 })
+
+describe('a visually excluded character design', () => {
+  const choice = '01-design/design-v3.main.png'
+  const reason = '망토가 팔을 가립니다.'
+  const previewFile = '01-design/design-v3.main.preview.json'
+  const checksFile = '01-design/checks.json'
+  const sheet = '01-design/sheet-v1.png'
+  const preview = { version: 1, ok: true, fits: true, height: 44, targetHeight: 44, block: null, problems: [] }
+  const exclusion = { id: 'visualExclusion', ok: false, candidate: choice, detail: reason }
+
+  beforeEach(() => {
+    sent('01-pick', 0)
+    const design = mem.statuses.get(CHAR)!.steps['01-design']
+    Object.assign(design, { state: 'failed', candidates: [] })
+    for (const file of [choice, sheet]) mem.files.set(`${CHAR}/${file}`, '')
+    mem.files.set(`${CHAR}/${previewFile}`, JSON.stringify(preview))
+    mem.files.set(`${CHAR}/${checksFile}`, JSON.stringify([exclusion]))
+    mem.writes.length = 0
+  })
+
+  it('offers the current crop, then records its exact reason without writing agent files', () => {
+    const view = getMake(mem.store, CHAR, AT)
+    expect(view?.rejected).toEqual([choice])
+    expect(view?.designSheet).toBeUndefined()
+    expect(view?.rejectedPickReasons).toEqual({ [choice]: reason })
+    expect(pickCandidate(mem.store, CHAR, '01-design', choice, AT).ok).toBe(false)
+    expect(pickCandidate(mem.store, CHAR, '01-design', choice, AT, true)).toEqual({ ok: true })
+    expect(mem.writes).toEqual([`${CHAR}/decisions.json`])
+    expect(mem.decisions.get(CHAR)?.decisions).toEqual([{ id: 'd1', step: '01-design', kind: 'pick', choice, reason, fromRejected: true, at: AT }])
+    expect(getMake(mem.store, CHAR, AT)?.job.steps[0].waiting).toMatchObject({ choice, fromRejected: true })
+  })
+
+  it.each(['missing', 'technical failure', 'unfitted', 'pixel already started'])('does not accept %s', (problem) => {
+    if (problem === 'missing') mem.files.delete(`${CHAR}/${choice}`)
+    if (problem === 'technical failure') mem.files.set(`${CHAR}/${checksFile}`, JSON.stringify([exclusion, { ...exclusion, id: 'alpha' }]))
+    if (problem === 'unfitted') mem.files.set(`${CHAR}/${previewFile}`, JSON.stringify({ ...preview, fits: false }))
+    if (problem === 'pixel already started') mem.statuses.get(CHAR)!.steps['02-pixel'].startedAt = AT
+    expect(getMake(mem.store, CHAR, AT)?.rejectedPickReasons).toEqual({})
+    expect(pickCandidate(mem.store, CHAR, '01-design', choice, AT, true).ok).toBe(false)
+    expect(mem.writes).toEqual([])
+  })
+
+  it('shows the sheet only when there are no cropped candidates', () => {
+    mem.files.delete(`${CHAR}/${previewFile}`)
+    mem.files.delete(`${CHAR}/${checksFile}`)
+    expect(getMake(mem.store, CHAR, AT)).toMatchObject({ rejected: [choice], rejectedPickReasons: {} })
+    mem.files.delete(`${CHAR}/${choice}`)
+    expect(getMake(mem.store, CHAR, AT)).toMatchObject({ rejected: [], designSheet: sheet })
+  })
+})

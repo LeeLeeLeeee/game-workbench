@@ -209,6 +209,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [editorReflection, setEditorReflection] = useState<{ key: string; error?: string } | null>(null)
   const [markupDialog, setMarkupDialog] = useState<{ assetKey: string; file: string; comparing: boolean; touch?: boolean } | null>(null)
   const [motionNotice, setMotionNotice] = useState<{ assetKey: string; message: string }>()
+  const rejectedPickDialog = useRef<HTMLDialogElement>(null)
+  const [pendingRejectedPick, setPendingRejectedPick] = useState<{ assetKey: string; file: string; number: number; reason: string } | null>(null)
   const doodlePickDialog = useRef<HTMLDialogElement>(null)
   const pendingDoodlePick = useRef<{ assetKey: string; file: string } | null>(null)
   const copyDialog = useRef<HTMLDialogElement>(null)
@@ -384,6 +386,24 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     ? (file: string) => setMarkupDialog({ assetKey, file, comparing: true }) : undefined
   /** 디자인's tries a check kept off the list, with why (G-069): beside the candidates, or alone when none was listed (P2-1). */
   const rejected = step.id === '01-design' && ['failed', 'needs_review'].includes(step.state) ? view.rejected ?? [] : []
+  const hasDesignSheet = pickStep?.id === '01-design' && view.designSheet !== undefined
+  const rejectedPickDisabled = frozen || view.stale || waiting || run?.state === 'running'
+  const rejectedPick = pickStep && {
+    step: pickStep,
+    disabled: rejectedPickDisabled,
+    onPick: (file: string, number: number, reason: string) => {
+      setPendingRejectedPick({ assetKey, file, number, reason })
+      rejectedPickDialog.current?.showModal()
+    }
+  }
+  const confirmRejectedPick = (): void => {
+    rejectedPickDialog.current?.close()
+    if (!pendingRejectedPick || pendingRejectedPick.assetKey !== assetKey || rejectedPickDisabled) return
+    const { file, reason } = pendingRejectedPick
+    if (view.rejectedPickReasons?.[file] !== reason) return
+    setSelected(null)
+    void act(() => window.wb.makerPick(gameId, view.char, '01-design', file, true))
+  }
   /** The last pick (the design 02 failed on), marked among the candidates offered again. */
   const lastChoice = job.decisions.filter((d) => d.step === '01-design' && d.kind === 'pick').at(-1)?.choice ?? null
   // The screen follows the pick to 디자인 (it holds the saved pick), also when it was made from the failed 픽셀 그림.
@@ -527,7 +547,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const openRoomForMaterials = active.id === 'complete' && materialChanges.length > 0 && !recovery ? onOpenAsset : undefined
   const materialHint = materialBlockers.length > 0 && <div id={`${reasonId}-materials`}>{materialBlockers.map(({ name, message, pending }) =>
     <p className="caption" key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>
-  const showDecisionDestination = stage.id === active.id && !terrainView && !view.stale && !lastGate && (gateStep !== null || (picking && pickStep.canPick))
+  const showDecisionDestination = stage.id === active.id && !terrainView && !view.stale && !lastGate && (gateStep !== null || (picking && pickStep.canPick) || rejected.some(file => view.rejectedPickReasons?.[file]))
   const canConfirmNow = gateStep !== null && view.asepriteUnexported?.step !== gateStep.id && !earlierConversion && (terrainView ? terrainRevision !== null : stage.id === active.id) && !view.stale && !frozen && !hasUnsentEdits && materialBlockers.length === 0 && (!lastGate || !view.mapRegistrationProblem) && (requiredReason === null || confirmReason.trim() !== '')
   const confirm = (): void => {
     if (!gateStep || !canConfirmNow) return
@@ -930,6 +950,17 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           setMarkupDialog(null)
           void act(() => Promise.resolve(result), () => setSelected(stages.find(stage => stage.steps.includes(markupDialog.touch ? '04-touch' : '01-design'))?.id ?? null), true)
         }} />}
+      <dialog ref={rejectedPickDialog} className="mk-manage-dialog" aria-labelledby={reasonId + '-rejected-pick-title'}
+        aria-describedby={reasonId + '-rejected-pick-note'} onClose={() => setPendingRejectedPick(null)} onKeyDown={event => event.stopPropagation()}>
+        {pendingRejectedPick?.assetKey === assetKey && <>
+          <h2 id={reasonId + '-rejected-pick-title'}>후보 {pendingRejectedPick.number} 선택 확인</h2>
+          <p id={reasonId + '-rejected-pick-note'}>{pendingRejectedPick.reason} 부위를 나눌 때 손질이 필요할 수 있습니다.</p>
+          <div className="mk-basis-actions">
+            <Button autoFocus onClick={() => rejectedPickDialog.current?.close()}>취소</Button>
+            <Button onClick={confirmRejectedPick}>이 후보로 진행</Button>
+          </div>
+        </>}
+      </dialog>
       <dialog ref={doodlePickDialog} className="mk-manage-dialog" aria-labelledby={reasonId + '-doodle-pick-title'}
         aria-describedby={reasonId + '-doodle-pick-note'} onKeyDown={event => event.stopPropagation()}>
         <h2 id={reasonId + '-doodle-pick-title'}>저장하지 않은 낙서가 있습니다</h2>
@@ -1038,7 +1069,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           {image(wallOutline.file, '분홍색 칸을 손질하세요', 420, false, 260, false)}
         </details>}
         {picking && (
-          <CandidateReview view={view} pickStep={pickStep} candidateView={candidateView} repick={{ on: repick, lastChoice }} frozen={frozen} image={image} roomDoodle={designDoodle} onPick={pick} onMarkup={editDesign} onCompareMarkup={compareDesign} rejected={rejected} />
+          <CandidateReview view={view} pickStep={pickStep} candidateView={candidateView} repick={{ on: repick, lastChoice }} frozen={frozen} image={image} roomDoodle={designDoodle} onPick={pick} onMarkup={editDesign} onCompareMarkup={compareDesign} rejected={rejected} rejectedPick={rejectedPick ?? undefined} />
         )}
         {stage.id === 'complete' && stage.state === 'waiting' && <div className="mk-empty">앞 단계를 마치면 완성한 그림이 나타납니다</div>}
         {stage.id === 'joints' && step.outputs.length > 0 && <JointsReview gameId={gameId} view={view} version={reviewVersion} waitingId={step.waiting?.id ?? ''}
@@ -1056,7 +1087,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {terrainView && <MapOutput controls={outputControls} gameId={gameId} view={terrainView} version={version}
           editable={canConfirmNow} backdrop={backdrop} edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} roomDoodle={roomDoodle} />}
         {!terrainView && !picking && !touchReview && !comparisonView && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'poses' && stage.id !== 'directions' && stage.id !== 'complete' && (
-          displayImage ? <>
+          job.kind === 'character' && (rejected.length > 0 || hasDesignSheet)
+            ? <RejectedDesigns view={view} files={rejected} image={image} rejectedPick={rejectedPick ?? undefined} />
+            : displayImage ? <>
             {image(displayImage.file, stage.label, 640, false, undefined, earlierConversion ? false : undefined, designDoodle)}
             {editDesign && <Button onClick={() => editDesign(displayImage.file)}>고칠 곳 표시</Button>}
             {compareDesign && <Button onClick={() => compareDesign(displayImage.file)}>결과 위에 표시</Button>}

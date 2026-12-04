@@ -161,13 +161,14 @@ export interface MakerView {
    * candidate path as in job.steps[…].candidates; null when the file is missing or unreadable.
    */
   previews: Record<string, CandidatePreview | null>
-  /**
-   * A failed 디자인's pictures the agent kept off the candidates because their dry run failed (a preview.json beside them
-   * in 01-design/), shown with the reason instead of an empty stage (G-069); their dry runs are in `previews`.
-   */
+  /** Current designs kept off the candidate list, including excluded character crops. Their dry runs are in `previews`. */
   rejected?: string[]
-  /** The failed checks 01-design/checks.json holds for a `rejected` try (U-format `candidate`), by try; a try failed only there shows these. */
+  /** Reasons in 01-design/checks.json, keyed by rejected candidate path. */
   rejectedChecks?: Record<string, StepCheck[]>
+  /** Exclusions the user can accept after seeing the recorded reason. */
+  rejectedPickReasons?: Record<string, string>
+  /** Read-only fallback while a character's current sheet has no cropped candidates. */
+  designSheet?: string
   /**
    * The diagnosis text of each step whose status names one (status.json `diagnosis`, normally a failed 02), by step id.
    * The step's `cause` is on job.steps; stages.ts failureRoute gives the redo target and the words for it.

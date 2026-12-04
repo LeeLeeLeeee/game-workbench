@@ -375,9 +375,9 @@ describe('a failed 디자인 (G-069)', () => {
     render('decision')
     const text = textOf(tree)
     expect(text).not.toContain('아직 결과가 없습니다')
-    expect(text.match(/검사에 떨어짐/g)).toHaveLength(2)
-    expect(text).toContain('검사 기록을 읽을 수 없습니다')
-    // The reason is CandidateNote's (its words are checked under notes); a missing dry run says so.
+    expect(text.match(/검사에 떨어짐/g)).toHaveLength(1)
+    expect(text).toContain('확인할 제외 기록 없음')
+    // The reason is CandidateNote's (its words are checked under notes).
     expect(elements(tree).filter((e) => e.type === CandidateNote).map((e) => e.props.preview)).toEqual([EDGE])
     expect(textOf(CandidateNote({ preview: EDGE, oneLine: true }))).toContain('견본 면에 빈 칸이 있거나 마름모 밖에 색이 있습니다.')
     expect(buttons().filter((b) => b.startsWith('후보'))).toEqual([])
@@ -589,5 +589,28 @@ describe('자세히', () => {
     expect(textOf(tree)).toContain('자동 정리부터 다시 합니다')
     click(elements(tree).find((e) => e.type === 'button' && textOf(e).startsWith('1 디자인')))
     expect(details()).toBeUndefined()
+  })
+})
+
+describe('그림 판단 제외 후보', () => {
+  it('shows one threshold and a separate action without a number shortcut', () => {
+    const status = load('status.01-pick.json', parseStatus)
+    status.steps['01-design'] = { ...status.steps['01-design'], state: 'failed', candidates: [] }
+    const first = '01-design/design-v1.main.png'
+    const second = '01-design/design-v2.main.png'
+    const reason = '망토가 팔을 가립니다.'
+    const preview = { ...SHOW, clusters: { isolated: 0.083, mean: 8, warning: true } }
+    view = viewOf(status, 0, {
+      rejected: [first, second], previews: { [first]: preview, [second]: preview },
+      rejectedChecks: { [first]: [{ id: 'visualExclusion', ok: false, detail: reason }] },
+      rejectedPickReasons: { [first]: reason }
+    })
+    render('decision')
+    expect(textOf(tree)).toContain('그림 판단 제외')
+    expect(textOf(tree)).toContain(reason)
+    expect(textOf(tree).match(/주의 기준 · 외톨이 칸 8% 초과/g)).toHaveLength(1)
+    expect(buttons().filter(name => name === '이 후보로 진행')).toHaveLength(1)
+    press('1', 'Digit1')
+    expect(h.pick).not.toHaveBeenCalled()
   })
 })

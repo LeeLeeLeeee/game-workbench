@@ -305,11 +305,15 @@ def test_grid_failure_is_real_and_explains_the_known_grid(material_dir):
     source = np.random.default_rng(3).integers(0, 256, (128, 128, 4), np.uint8)
     source[..., 3] = 255
     Image.fromarray(source).save(material_dir / "01-design/picked.png")
+    pixel.preview(material_dir, "01-design/picked.png")
+    preview = read(material_dir / "01-design/picked.preview.json")
     status.finish(material_dir, "01-design", "done", [{"file": "01-design/picked.png", "label": "디자인"}])
     assert pixel.run(material_dir) == 1
     rec = status.read_status(material_dir)["steps"]["02-pixel"]
     assert rec["state"] == "failed" and rec["checks"][0]["id"] == "grid" and not rec["checks"][0]["ok"]
     assert "32×32칸 격자" in rec["message"]
+    assert preview["ok"] is False
+    assert preview["problems"] == [rec["message"]]
     assert not pixel.material_grid(picture(64)[:, :48], SETTINGS)[1]["ok"]
 
 
@@ -584,3 +588,22 @@ def test_material_archive_keeps_both_working_and_exported_pngs(material_dir):
     archive = working.parent / "_attempt-1"
     assert (archive / "tiles.png").read_bytes() == edited
     assert (archive / "outputs/tiles.png").read_bytes() == exported
+
+
+@pytest.mark.parametrize(("fit", "detail"), [(0.8484, "84.84%입니다"), (0.84999, "85% 미만입니다"), (0.85, None)])
+def test_material_grid_reports_colour_match_at_the_boundary(monkeypatch, fit, detail):
+    monkeypatch.setattr(pixel, "block_mode", lambda *args: (picture(32), fit))
+    _, grid = pixel.material_grid(picture(64), SETTINGS)
+    assert grid["ok"] is (detail is None)
+    if detail:
+        assert detail in grid["problem"]
+        assert "85% 이상이어야 합니다" in grid["problem"]
+    else:
+        assert grid["problem"] is None
+
+
+@pytest.mark.parametrize(("sample", "detail"), [(picture(31), "작습니다"), (picture(64)[:, :48], "가로세로 비율")])
+def test_material_grid_reports_dimensions_before_colour(sample, detail):
+    _, grid = pixel.material_grid(sample, SETTINGS)
+    assert not grid["ok"] and detail in grid["problem"]
+    assert "85%" not in grid["problem"]

@@ -224,3 +224,12 @@ def test_quarter_spider_warns_for_missing_and_extra_independent_feet():
     assert result(placed) == (9, 'warning')
     missing[55:101, 161:164, 3] = 255
     assert result(missing) == (8, 'warning')
+
+
+def test_clusters_warn_only_past_the_isolation_and_mean_boundaries():
+    colours = {"a": A}
+    assert not quality.clusters(grid(["a" * 92 + ".a" * 8], colours))["warning"]
+    assert quality.clusters(grid(["a" * 91 + ".a" * 8], colours))["warning"]
+    assert not quality.clusters(grid(["aaaaa." * 79 + "aaaa"], colours))["warning"]
+    assert quality.clusters(grid(["aaaaa." * 80], colours))["warning"]
+    assert not quality.clusters(grid(["aaaaaa." * 70], colours))["warning"]

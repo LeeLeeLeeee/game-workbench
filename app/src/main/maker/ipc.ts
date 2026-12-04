@@ -446,7 +446,12 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if (!applied.ok) await agents.continueAfterDecision(target)
     return applied
   })
-  handle('makerPick', (gameId, char, step, choice) => pixelBusy(gameId, char) ?? thenAgent(gameId, char, pickCandidate(store(gameId), char, step, choice, now())))
+  handle('makerPick', (gameId, char, step, choice, fromRejected) => {
+    if (fromRejected && makerAgentBusy(gameId, char)) {
+      return { ok: false, problems: [{ field: 'agent', message: '에이전트 작업이 끝나거나 대기를 취소한 뒤 후보를 고르세요.' }] }
+    }
+    return pixelBusy(gameId, char) ?? thenAgent(gameId, char, pickCandidate(store(gameId), char, step, choice, now(), fromRejected))
+  })
   handle('makerPresets', (gameId) => listPresets(store(gameId)))
   handle('makerSavePreset', (gameId, preset) => savePreset(store(gameId), preset))
   handle('makerGameSettings', (gameId) => getGameMake(store(gameId)))

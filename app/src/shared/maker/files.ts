@@ -247,10 +247,11 @@ export interface Decision {
   id: string
   step: StepId
   kind: DecisionKind
-  /** Required for redo. */
+  /** Required for redo and for a pick that accepts a visual exclusion. */
   reason: string | null
   /** pick: the chosen candidate, relative to the character folder. */
   choice: string | null
+  fromRejected?: true
   at: string
   /** fix only; logical pixel coordinates. Missing on old decisions. */
   edits?: FixEdits
@@ -588,11 +589,13 @@ const isDecision: Guard<Decision> = (v): v is Decision => {
   if (!shape<Decision>({
     id: isStr, step: isStepId, kind: oneOf(['confirm', 'redo', 'pick', 'fix'] as const),
     reason: nullable(isStr), choice: nullable(isStr), at: isStr,
+    fromRejected: optional((flag): flag is true => flag === true),
     edits: optional((edits): edits is FixEdits => isRecord(v) && isStepId(v.step) && isFixEdits(v.step, edits)),
     skeletonChange: optional(shape<NonNullable<Decision['skeletonChange']>>({ specSha256: isStr })),
     roomDoodleManifestSha256: optional(isSketchHash),
     discardPlacement: optional(isBool), resumeTouch: optional(isBool), markup: optional(isMarkupRef)
   })(v)) return false
+  if (v.fromRejected && (v.kind !== 'pick' || v.step !== '01-design' || !v.choice || !v.reason?.trim())) return false
   if ((v.skeletonChange !== undefined || v.discardPlacement !== undefined) && v.kind !== 'redo') return false
   if (v.markup !== undefined && (v.kind !== 'redo' || !(v.step === '01-design' || v.step === '04-touch') ||
       v.skeletonChange !== undefined || v.resumeTouch !== undefined)) return false
