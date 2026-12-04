@@ -511,9 +511,10 @@ test('자동 실행이 끝나면 동작 확인의 이어서 작업 안내가 사
 test('에셋 화면에서 다시 요청해도 자동 실행 실패 안내가 남는다', async () => {
   const motion = 'retry_notice'
   const createMotion = page.getByRole('button', { name: '애니메이션 만들기', exact: true })
-  if (!await createMotion.isVisible()) {
-    await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:hero"]').click()
-  }
+  const heroCard = page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:hero"]')
+  // The test before deletes its motion, and the hero's screen redraws; wait for one of the two ways in.
+  await expect(createMotion.or(heroCard).first()).toBeVisible()
+  if (!await createMotion.isVisible()) await heroCard.click()
   await createMotion.click()
   const form = page.getByRole('region', { name: '새 동작 요청' })
   await form.getByRole('button', { name: '직접 적기', exact: true }).click()
