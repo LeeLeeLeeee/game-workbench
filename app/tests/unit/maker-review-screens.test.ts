@@ -38,7 +38,7 @@ vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }
 // 실행 in the 화면 머리 (2026-11-25) reads the agent settings; these harnesses render without them.
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
 vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
-import { CAUSE_WORDS, checkLabel, checkSummary, comparisonLabel, diagnosisLines, issueGroups, previewSummary } from '../../src/renderer/assets/maker/helpers'
+import { automaticChecks, CAUSE_WORDS, checkDetail, checkLabel, checkSummary, comparisonLabel, diagnosisLines, directionCheckDetail, directionVerdict, issueGroups, previewSummary } from '../../src/renderer/assets/maker/helpers'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 import { PixelComparisonLoading } from '../../src/renderer/assets/maker/PixelComparison'
 import { CandidateNote, FailureNote } from '../../src/renderer/assets/maker/ReviewNotes'
@@ -143,10 +143,61 @@ describe('helpers', () => {
     ])
     expect(issueGroups([])).toEqual([])
   })
+  it('counts failures and warnings separately and omits review and skipped model checks', () => {
+    const failed = { id: 'palette', ok: false, severity: 'fail', detail: '팔레트 밖 1칸' } as const
+    const warning = { id: 'directionLook', ok: true, severity: 'warning', detail: '뒤를 보는지 확인하세요' } as const
+    expect(automaticChecks([
+      failed, warning, { id: 'size', ok: true, detail: '32×32' },
+      { id: 'review', ok: false, detail: '' },
+      { id: 'directionLook', ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' }
+    ])).toEqual({ total: 3, failures: [failed], warnings: [warning] })
+  })
+  it('counts a material variant warning even when the check returns ok false', () => {
+    const variants = { id: 'variants', ok: false, severity: 'warning', detail: '변형이 거의 같습니다.' } as const
+    expect(checkSummary([variants], 'material')).toBe('자동 검사 1개 중 안 맞음 0 · 주의 1 · 변형이 거의 같습니다.')
+  })
+  it('summarizes the first failure or warning with its pose or direction and actual reason', () => {
+    const warning = { id: 'ne.outlineGaps', ok: true, severity: 'warning', detail: '오른쪽 위 · 뒷모습 · 남은 흠 1칸' } as const
+    const failure = { id: 'held.palette', ok: false, detail: 'held · 팔레트 밖 색 1개' }
+    const skipped = { id: 'directionLook', ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' } as const
+    const pass = { id: 'canvas', ok: true, detail: '64×64' }
+    expect(checkSummary([warning, failure, skipped, pass])).toBe('자동 검사 3개 중 안 맞음 1 · 주의 1 · 들기에서 팔레트 밖 1칸')
+    expect(checkSummary([warning, skipped, pass])).toBe('자동 검사 2개 중 안 맞음 0 · 주의 1 · 오른쪽 위 · 뒷모습에서 외곽선 빠진 곳 1칸')
+    expect(checkSummary([skipped, pass])).toBe('자동 검사 1개 모두 통과')
+    expect(checkSummary([skipped])).toBeNull()
+    expect(checkSummary([{ id: 'n.height', ok: false, detail: '' }])).toBe('자동 검사 1개 중 안 맞음 1 · 주의 0 · 위 · 뒷모습에서 키')
+    expect(checkSummary([{ id: 'custom', ok: false, detail: '그림 한 칸이 비었습니다' }]))
+      .toBe('자동 검사 1개 중 안 맞음 1 · 주의 0 · 그림 한 칸이 비었습니다')
+  })
+  it('shows a short direction editor failure and keeps the other failure and raw details', () => {
+    const raw = `위 · 뒷모습 · Aseprite exit=1\n${'tool output '.repeat(1000)}`
+    const editor = { id: 'n.aseprite', ok: false, detail: raw }
+    const palette = { id: 'n.palette', ok: false, detail: '위 · 뒷모습 · 팔레트 밖 1칸' }
+    expect([editor, palette].map(check => directionCheckDetail(check, 'n')).join(' · '))
+      .toBe('편집 파일에서 그림을 확인하지 못했습니다 · 팔레트 밖 1칸')
+    expect(checkSummary([editor, palette]))
+      .toBe('자동 검사 2개 중 안 맞음 2 · 주의 0 · 위 · 뒷모습 · 편집 파일에서 그림을 확인하지 못했습니다')
+    expect(directionCheckDetail({ ...editor, detail: 'Aseprite와 PNG가 다릅니다.' }, 'n'))
+      .toBe('편집 파일에서 그림을 확인하지 못했습니다')
+    expect(checkDetail(editor)).toBe(raw)
+  })
+  it('uses the picture verdict and puts its reasons first when the model check was skipped', () => {
+    const skipped = { id: 'directionLook', candidate: '07-directions/n.png', ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' } as const
+    const warning = { id: 'n.outlineGaps', ok: true, severity: 'warning', detail: '위 · 뒷모습 · 남은 흠 1칸' } as const
+    const failed = { id: 'n.palette', ok: false, detail: '위 · 뒷모습 · 팔레트 밖 1칸' }
+    expect(directionVerdict([skipped, { ...warning, id: 's.outlineGaps' }], 'n'))
+      .toEqual({ text: '통과', tier: 'done', detail: '다른 모델 검사 안 함' })
+    expect(directionVerdict([warning, skipped], 'n'))
+      .toEqual({ text: '주의', tier: 'attention', detail: '외곽선 빠진 곳 1칸 · 다른 모델 검사 안 함' })
+    expect(directionVerdict([warning, failed], 'n'))
+      .toEqual({ text: '안 맞음', tier: 'stopped', detail: '팔레트 밖 1칸 · 외곽선 빠진 곳 1칸 · 다른 모델 검사 안 함' })
+    expect(directionVerdict([{ ...skipped, detail: '무기 든 쪽 반대' }], 'n'))
+      .toEqual({ text: '주의', tier: 'attention', detail: '무기 든 쪽 반대' })
+  })
   it('names only its own checks: a name like __proto__ is shown as written, from the file to the note (U2 review P2-3)', () => {
     for (const id of ['__proto__', 'constructor', 'toString']) {
       expect(checkLabel(id)).toBe(id)
-      expect(checkSummary([{ id, ok: false, detail: '' }])).toBe('자동 검사 1개 중 1개 안 맞음: 기타 검사')
+      expect(checkSummary([{ id, ok: false, detail: id }])).toBe('자동 검사 1개 중 안 맞음 1 · 주의 0 · 자세히에서 이유를 확인하세요')
     }
     const preview = parseCandidatePreview({ ...SHRUNK, checks: [{ id: '__proto__', ok: false, detail: '이상한 검사', issues: [{ tile: 0 }] }] })
     expect(textOf(CandidateNote({ preview, oneLine: true }))).toContain('__proto__에 걸린 곳: 타일 1')

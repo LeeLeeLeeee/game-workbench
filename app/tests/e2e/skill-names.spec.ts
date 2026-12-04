@@ -21,9 +21,9 @@ test('keeps import wiring available in a connected game and requires a current a
   const assetsScript = join(addon, 'assets.gd')
   const experiments = join(game, 'gym/experiments')
   const oldAddon = '실행 애드온이 옛 판이라 `Assets.skill_path`가 없습니다. 앱 것으로 바꾼 뒤 맡기세요.'
-  const sourceNotice = 'data/assets.json을 읽는 게임 코드 (scripts/attacks.gd, scripts/mine_hud.gd)'
+  const sourceNotice = '스킬 경로를 data/assets.json에서 읽는 게임 코드 (scripts/attacks.gd)'
   const originals = { data: JSON.stringify({ skills: { hero_attack_red: pathFor('skill-1'), enemy_attack: pathFor('missing') },
-    sounds: { dig: 'res://sounds/dig.ogg' } }), script: 'const ASSETS = "res://data/assets.json"\n',
+    sounds: { dig: 'res://sounds/dig.ogg' } }), script: 'var skills = JSON.parse_string(FileAccess.get_file_as_string("res://data/assets.json")).skills\n',
     soundScript: 'var sounds = JSON.parse_string(FileAccess.get_file_as_string("res://data/assets.json")).sounds\n' }
   let app: ElectronApplication | undefined
   try {
@@ -59,6 +59,11 @@ test('keeps import wiring available in a connected game and requires a current a
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))
       return window
     }
+    async function relaunch() {
+      await app?.close()
+      app = undefined
+      return launch()
+    }
     let page = await launch()
     const libraryOf = () => page.getByRole('main', { name: '스킬·이펙트 목록' })
     let library = libraryOf()
@@ -89,9 +94,7 @@ test('keeps import wiring available in a connected game and requires a current a
     await menu('스킬·이펙트').click()
     await expect(library.getByText(sourceNotice)).toBeVisible()
     await expect(library.getByText(oldAddon, { exact: true })).toBeVisible()
-    await app?.close()
-    app = undefined
-    page = await launch()
+    page = await relaunch()
     library = libraryOf()
     await expect(library.getByText(sourceNotice)).toBeVisible()
     await expect(library.getByText(oldAddon, { exact: true })).toBeVisible()
@@ -159,6 +162,14 @@ test('keeps import wiring available in a connected game and requires a current a
     expect(readFileSync(data, 'utf8')).toBe(originals.data)
     expect(readFileSync(script, 'utf8')).toBe(originals.script)
     expect(readFileSync(soundScript, 'utf8')).toBe(originals.soundScript)
+
+    writeFileSync(script, 'var skill_path = Assets.skill_path("hero_attack_red")\n')
+    page = await relaunch()
+    library = libraryOf()
+    await menu('스킬·이펙트').click()
+    await expect(card('푸른 불꽃')).toContainText('게임: hero_attack_red')
+    await expect(library.getByText(/스킬 경로를 .*에서 읽는 게임 코드/)).toHaveCount(0)
+    await expect(library.getByRole('button', { name: '에이전트에게 잇기 맡기기' })).toHaveCount(0)
   } finally {
     await app?.close()
     rmSync(root, { recursive: true, force: true })

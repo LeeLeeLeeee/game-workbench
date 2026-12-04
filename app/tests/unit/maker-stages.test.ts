@@ -65,11 +65,12 @@ describe('user stages over the make protocol', () => {
     expect(active(j)).toMatchObject({ state: 'review', label: '방향 그림', step: { id: direction.id } })
     expect(confirmGate(j, direction.id, NOW)).toMatchObject({ ok: false })
     s.steps['07-directions'].checks = [
-      { id: 'n.outlineGaps', ok: true, detail: '외곽선 빠짐 0칸' },
+      { id: 'n.outlineGaps', ok: true, severity: 'warning', count: 1, detail: '남은 흠 1칸' },
       { id: 'directionLook', candidate: '07-directions/n.png', ok: true, severity: 'warning', detail: '무기 든 쪽 반대' },
       { id: 'directionLook', candidate: '07-directions/s.png', ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' },
     ]
     const advisory = mergeJob({ ...manifest, steps: [...manifest.steps, direction] }, s, emptyDecisions(manifest.char), NOW)
+    expect(stageTask(active(advisory))).toBe('방향 그림을 확인하고 확정하거나 다시 요청하세요 · 남은 흠 1칸')
     expect(confirmGate(advisory, direction.id, NOW)).toMatchObject({ ok: true })
   })
 
