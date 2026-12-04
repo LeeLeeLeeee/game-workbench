@@ -360,6 +360,9 @@ class ClipTests(unittest.TestCase):
                            for i, ms in enumerate([80, 160])]}
         with patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, data)):
             clip.review(self.folder, self.spec, Path("review.md"), "draft", problems)
+        sealed = self.folder / ".sealed"
+        first_seal = sealed / (clip.digest(draft) + ".aseprite")
+        self.assertEqual(first_seal.read_bytes(), b"first export")
         previous_open = json.loads(result.read_bytes())["open"]
         self.assertEqual(previous_open[-3:], [*problems, "손 정보(hand.json)가 없거나 프레임 수·좌표·자세가 맞지 않습니다."])
         previous = [file.read_bytes() for file in (result, sheet_file, state)]
@@ -380,6 +383,7 @@ class ClipTests(unittest.TestCase):
                              "시간은 그다음 앱의 컷별 시간에서 바꾸세요.")
             self.assertEqual([file.read_bytes() for file in (result, sheet_file, state)], previous)
             self.assertEqual(draft.read_bytes(), b"hand edit")
+            self.assertEqual(list(sealed.glob("*.aseprite")), [first_seal])
             data["frames"][1]["duration"] = 160
             def save_during_check(*args):
                 facts = clip.frame_quality(*args)
@@ -392,6 +396,7 @@ class ClipTests(unittest.TestCase):
             self.assertIn("검사하는 동안", output.getvalue())
             self.assertEqual([file.read_bytes() for file in (result, sheet_file, state)], previous)
             self.assertEqual(draft.read_bytes(), b"new save")
+            self.assertEqual(list(sealed.glob("*.aseprite")), [first_seal])
             with patch.object(clip_review, "status", side_effect=OSError("write interrupted")), \
                     patch("sys.stderr", new_callable=StringIO), patch("sys.stdout", new_callable=StringIO) as output, \
                     self.assertRaisesRegex(SystemExit, "1"):
@@ -408,6 +413,8 @@ class ClipTests(unittest.TestCase):
         self.assertEqual(checked["pngSha256"], clip.digest(sheet_file))
         self.assertNotEqual(sheet_file.read_bytes(), previous[1])
         self.assertEqual(draft.read_bytes(), b"new save")
+        self.assertEqual((sealed / (checked["asepriteSha256"] + ".aseprite")).read_bytes(), b"new save")
+        self.assertEqual(first_seal.read_bytes(), b"first export")
         draft.write_bytes(b"another hand edit")
         with patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, data)):
             clip_review.recheck(self.folder, self.spec)
