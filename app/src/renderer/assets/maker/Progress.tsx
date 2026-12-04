@@ -8,6 +8,8 @@ import { CHARACTER_BASIS_NEXT_STEP, poseAsepriteUnexportedMessage, registrationC
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
 import { currentStage, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
+import { latestStepCompletion, makerRunOutcome } from '../../../shared/maker/runOutcome'
+import { stoppedTask } from '../../../shared/todo'
 import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
 import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage } from '../../../shared/maker/map'
 import { PROP_LIGHT_FIX_LABEL, stepById, type StepId } from '../../../shared/maker/steps'
@@ -828,12 +830,17 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   // Picking for the first time says so; picking again after a failed 픽셀 그림 keeps 멈춤 and its reason first (U1 review).
   const offered = picking && pickStep.canPick && pickStep.waiting === null
   const choosing = offered && stage.id === active.id && !repick
+  const outcome = needsRun && !waiting && !finishing && !needsPlacementRecovery && !terrainView && !offered && !canTouchOutline
+    && (active.state === 'before_run' || active.state === 'agent_turn') && !blocking?.blockedReason && !startFailed(blocking)
+    ? makerRunOutcome(blocking, latestStepCompletion(job.steps)) : null
+  const interrupted = outcome?.state === 'failed' || outcome?.state === 'stopped' ? outcome.reason : null
   const word = terrainView && !view.stale && !job.broken && !view.fileProblem ? (step.state === 'done' ? '확정됨' : '확인 대기') : choosing ? '다음' : view.fileProblem || job.broken || view.stale ? '멈춤' : active.id === 'complete' ? (registered ? (job.kind === 'material' ? '등록함' : '게임에 들어감') : '내 차례')
     : active.state === 'running' ? '에이전트 작업 중' : waiting ? '대기' : finishing || startFailed(blocking) && needsRun ? '멈춤' : STAGE_STATES[active.state]
   // What comes after the agent's turn (Make-Progress.dc.html: 다음에 내가 할 일), on the same line as the state.
   const next = ['running', 'before_run', 'agent_turn', 'stale'].includes(active.state) && !finishing
     ? `다음에 내가 할 일: ${stageUserAction(upcoming.id, job.kind, stages[stages.indexOf(upcoming) + 1]?.id === 'complete' && !view.characterRegistration?.motions.length)}` : null
-  const currentTask = active.state === 'running' && !view.stale && working?.redo ? `${working.redo.label} 다시 요청함` : task
+  const currentTask = interrupted ? stoppedTask(interrupted, task)
+    : active.state === 'running' && !view.stale && working?.redo ? `${working.redo.label} 다시 요청함` : task
   const confirmLabel = lastGate
     ? (basis ? (job.kind === 'material' ? '확정(등록하지 못함)' : '확정(게임에는 넣지 못함)') : job.kind === 'material' ? '확정하고 등록' : '확정하고 게임에 넣기')
     : autoContinue ? '확정하고 이어서 실행' : '확정'
@@ -865,7 +872,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     }
     : job.kind === 'map' && registration?.state === 'update' ? { word: ROOM_UPDATE_NOTICE, live: true, wrap: true }
     : firstRoomPublish ? { word: ROOM_FIRST_PUBLISH_NOTICE, wrap: true }
-    : blocked ?? { word, rest: terrainView ? '고른 디자인과 지형 칸을 비교하세요' : choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick && !canTouchOutline ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : canTouchOutline ? '표시된 조각의 윤곽을 손질할 수 있습니다' : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }
+    : blocked ?? { word: interrupted ? '멈춤' : word, rest: terrainView ? '고른 디자인과 지형 칸을 비교하세요' : choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick && !canTouchOutline ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : canTouchOutline ? '표시된 조각의 윤곽을 손질할 수 있습니다' : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }
   return <ReviewLayout
     rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={<>{frame?.overlay}
       {markupDialog?.assetKey === assetKey && <DesignMarkup key={JSON.stringify(markupDialog)} gameId={gameId} char={view.char}

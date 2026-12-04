@@ -6,6 +6,7 @@ import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH
 import { attachedStepPending, currentStage, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { confirmCheckRefusal, type JobStep, type MakeJob } from '../../shared/maker/job'
+import { latestStepCompletion, makerRunOutcome } from '../../shared/maker/runOutcome'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter, QueuedMakeDecision } from '../agents/targetRegistry'
@@ -13,7 +14,7 @@ import { hasRoomRegistration, registrationPreview, registeredCurrent, registered
 import { withRegistrationDirectoryListing } from '../assets/registrationOutput'
 import { getGame } from '../config'
 import { resolveInside } from '../infra/pathGuard'
-import { activity, item, messageOf, runReason, stopped, type QueuedOf, type RunOf } from '../todoItems'
+import { activity, item, messageOf, stopped, type QueuedOf, type RunOf } from '../todoItems'
 import { makeLaunch } from './commands'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { makeDisplayName } from './management'
@@ -32,12 +33,6 @@ export interface MakeEntry {
   registeredRoom?: boolean
   /** This registered map has an editable design stage. */
   mapDesign?: true
-}
-
-function latestStepCompletion(steps: readonly JobStep[]): string | null {
-  const times = steps.filter((step) => step.state === 'done' || step.state === 'needs_review')
-    .map((step) => step.endedAt).filter((at): at is string => !!at)
-  return times.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null
 }
 
 function latestStepResult(steps: readonly JobStep[]): AgentStepProgress['result'] {
@@ -200,7 +195,7 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   }
   const next = stageTask(stage, agent, auto, false, startFailed(run))
   // A recorded last confirm says itself why it waits (확정했지만 게임에 넣지 못했습니다).
-  const runProblem = progressed && run?.reason === run?.blockedReason ? null : runReason(run)
+  const runProblem = makerRunOutcome(run, completedAt)?.reason ?? null
   const reason = finishing(stage) ? null : runProblem ?? (stage.state === 'before_run' ? '실행 전입니다' : null)
   // Nothing went wrong (no failed or stopped run, no refused command, not a confirm left out of the game): it waits for a run.
   const denied = !denialsAreWarnings && run !== null && !active && run.denied.length > 0

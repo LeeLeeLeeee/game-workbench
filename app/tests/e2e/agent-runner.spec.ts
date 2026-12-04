@@ -54,6 +54,20 @@ function status(state: Partial<StepRecord> & Pick<StepRecord, 'state'>): string 
 const init = { out: { type: 'system', subtype: 'init', model: 'fake-model' } }
 const bash = (command: string) => ({ out: { type: 'assistant', message: { content: [{ type: 'tool_use', id: `t${command.length}`, name: 'Bash', input: { command } }] } } })
 
+async function sendPotion(char: string): Promise<void> {
+  const sent = await page.evaluate(async (char) => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    const created = await wb.makerCreate('sprite-lab', char, { kind: 'item', item: { size: 24, held: false } })
+    if (!created.ok) return created
+    const view = await wb.makerGet('sprite-lab', char)
+    if (view === null) throw new Error('아이템을 읽을 수 없습니다')
+    const saved = await wb.makerSaveCriteria('sprite-lab', char, { ...view.spec.criteria, description: 'A red potion.', palette: { file: null, colors: ['#101010', '#808080'] }, artStyle: null })
+    if (!saved.ok) return saved
+    return wb.makerSend('sprite-lab', char)
+  }, char)
+  expect(sent.ok).toBe(true)
+}
+
 test.beforeAll(async () => {
   chmodSync(FAKE, 0o755)
   root = mkdtempSync(join(tmpdir(), 'wb-agent-runner-'))
@@ -88,17 +102,7 @@ test.beforeAll(async () => {
   }
   const existing = join(game, 'art', 'make', 'bat_cave', 'decisions.json')
   await expect.poll(() => touch(existing), { timeout: 60_000, intervals: [500] }).toBeGreaterThan(0)
-  const sent = await page.evaluate(async (char) => {
-    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
-    const created = await wb.makerCreate('sprite-lab', char, { kind: 'item', item: { size: 24, held: false } })
-    if (!created.ok) return created
-    const view = await wb.makerGet('sprite-lab', char)
-    if (view === null) throw new Error('아이템을 읽을 수 없습니다')
-    const saved = await wb.makerSaveCriteria('sprite-lab', char, { ...view.spec.criteria, description: 'A red potion.', palette: { file: null, colors: ['#101010', '#808080'] }, artStyle: null })
-    if (!saved.ok) return saved
-    return wb.makerSend('sprite-lab', char)
-  }, CHAR)
-  expect(sent.ok).toBe(true)
+  await sendPotion(CHAR)
   await page.waitForTimeout(600) // the debounced events of the writes above
   const seen = await changes()
   await expect.poll(() => touch(join(charDir(), 'requests', 'manifest.json')), { timeout: 30_000, intervals: [500] }).toBeGreaterThan(seen)
@@ -425,6 +429,34 @@ test('제작: agy passes the permission preflight and shows a denied action as a
   expect(args).toContain('stream-json')
   expect(existsSync(args[args.indexOf('--settings') + 1])).toBe(false)
   await picker.selectOption('claude')
+})
+
+test('제작: a failure before the first status write matches the to-do row', async () => {
+  const char = 'failed_potion'
+  await sendPotion(char)
+  script([init, { exit: 1 }])
+  const nav = page.getByRole('navigation', { name: '주 메뉴' })
+  await nav.getByRole('button', { name: '에셋', exact: true }).click()
+  await openCard(`make:${char}`)
+  const head = nextTask().locator('.screen-head-status')
+  const reason = '실행 실패: 종료 코드 1로 끝났습니다'
+  const task = `${reason} · 실행을 눌러 다음 단계를 시작하세요`
+  await expect(head.locator('b')).toHaveText('실행 기다림')
+  await runButton().click()
+  await expect(head.locator('b')).toHaveText('멈춤')
+  await expect(head).toContainText(`${task} · 다음에 내가 할 일: 디자인 후보를 보고 하나를 고릅니다`)
+  expect(existsSync(join(game, 'art', 'make', char, 'status.json'))).toBe(false)
+
+  await nav.getByRole('button', { name: /^할 일/ }).click()
+  const row = page.getByRole('complementary', { name: '할 일 목록' }).locator('.todo-row').filter({ hasText: char })
+  await expect(row.locator('.todo-chip')).toHaveText('멈춤')
+  await expect(row.locator('.todo-row-task')).toHaveText(task)
+  await expect(row).toHaveAttribute('title', `${char} · ${task}`)
+  await row.click()
+  await expect(page.getByRole('main', { name: '결정' })).toBeVisible()
+  const decisionHead = page.getByRole('banner').filter({ has: page.getByRole('heading', { name: char, exact: true }) }).locator('.screen-head-status')
+  await expect(decisionHead.locator('b')).toHaveText('멈춤')
+  await expect(decisionHead).toContainText(reason)
 })
 
 test('앱 종료: quitting stops a running agent and what it started, and records why', async () => {

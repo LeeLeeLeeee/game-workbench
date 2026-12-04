@@ -33,8 +33,24 @@ describe('experiment 상태 줄', () => {
       .toMatchObject({ word: '확정할 수 없음', rest: '다음: 지금 그림으로 다시 요청' })
   })
   it('says 실행 전 for a saved experiment request that has not started', () => {
-    expect(experimentStatus({ view, attempt: attempt({ state: 'waiting' }), run: null, queued: null, changes: 0 }))
-      .toMatchObject({ word: '실행 전', rest: '다음: 실행' })
+    for (const recent of [null, run('succeeded')]) {
+      expect(experimentStatus({ view, attempt: attempt({ state: 'waiting' }), run: recent, queued: null, changes: 0 }))
+        .toMatchObject({ word: '실행 전', rest: '다음: 실행' })
+    }
+  })
+  it.each([
+    ['failed', '신호 SIGTERM로 끝났습니다', '실행 실패: 신호 SIGTERM로 끝났습니다'],
+    ['failed', ' ', '실행 실패: 이유가 기록되지 않았습니다'],
+    ['stopped', '사용자가 멈췄습니다', '사용자가 멈췄습니다'],
+    ['stopped', null, '실행을 멈췄습니다']
+  ] as const)('shows a %s run before the agent writes the attempt state', (state, reason, text) => {
+    const waiting = attempt({ state: 'waiting' })
+    const ended = run(state, reason)
+    expect(runEnded(waiting, ended)).toBe(false)
+    expect(experimentStatus({ view, attempt: waiting, run: ended, queued: null, changes: 0 }))
+      .toMatchObject({ word: '멈춤', rest: `다음: 실행 · ${text}` })
+    expect(experimentStatus({ view, attempt: waiting, run: ended, queued: 0, changes: 0 }))
+      .toMatchObject({ word: '대기', rest: '다음 차례' })
   })
   it('asks for something to be written before the first request (68)', () => {
     expect(experimentStatus({ view, attempt: null, run: null, queued: null, changes: 0 })).toMatchObject({ word: '요청 없음', rest: '다음: 부탁할 것 적기' })
