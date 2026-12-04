@@ -1,4 +1,13 @@
-.run-batch-action { display: flex; flex: none; align-items: center; position: relative; gap: var(--space-2); height: 34px; }
-.run-batch-action > .btn-text { flex: none; padding: 0 3px; }
-.run-batch-action > p { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.run-batch-action[data-available="false"] > .btn-text { position: absolute; visibility: hidden; }
+.run-batch-action { display: grid; flex: none; grid-template: 34px auto / minmax(0, 1fr); }
+.run-batch-action > .btn-text { align-self: center; justify-self: start; padding: 0 3px; }
+.run-batch-action > p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  height: 2lh;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.run-batch-action[data-available="false"] > .btn-text { visibility: hidden; }

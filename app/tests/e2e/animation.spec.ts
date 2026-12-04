@@ -1904,7 +1904,9 @@ test('등록 에셋: 실행 기다림을 한꺼번에 올리고 요청마다 대
     }
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
     await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${asset}"]`).click()
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1100, height: 960 }))
     const list = page.getByRole('navigation', { name: '동작' })
+    await expect(list).toHaveCSS('width', '200px')
     const rows = list.getByRole('button', { name: /^step[a-e]\s/ })
     const batch = list.getByRole('button', { name: '실행 기다림 5건 모두 실행', exact: true })
     await expect(rows).toHaveCount(5)

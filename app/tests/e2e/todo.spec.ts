@@ -114,7 +114,7 @@ test.beforeAll(async () => {
   mkdirSync(join(game, '.workbench'), { recursive: true })
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Todo Test"\n')
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 10 }))
-  for (const id of ['other-game', 'batch-game']) {
+  for (const id of ['other-game', 'batch-game', 'batch-refresh-game']) {
     const fixture = join(root, id)
     mkdirSync(fixture)
     cpSync(join(game, 'project.godot'), join(fixture, 'project.godot'))
@@ -126,7 +126,8 @@ test.beforeAll(async () => {
     games: [
       { id: 'todo-game', path: game, name: 'Todo Test', godotPath: null },
       { id: 'other-game', path: join(root, 'other-game'), name: 'Other Game', godotPath: null },
-      { id: 'batch-game', path: join(root, 'batch-game'), name: 'Batch Game', godotPath: null }
+      { id: 'batch-game', path: join(root, 'batch-game'), name: 'Batch Game', godotPath: null },
+      { id: 'batch-refresh-game', path: join(root, 'batch-refresh-game'), name: 'Batch Refresh Game', godotPath: null }
     ],
     godotPath: null,
     last: { gameId: 'todo-game', tab: 'todo', item: null },
@@ -821,12 +822,15 @@ test('retries and partially accepts a batch of first runs across all three task 
 
     await page.getByRole('combobox', { name: '게임', exact: true }).click()
     await page.getByRole('option', { name: /^Batch Game/ }).click()
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1100, height: 960 }))
+    await expect(list()).toHaveCSS('width', '200px')
     const idle = group('실행 기다림')
     const folded = idle.getByRole('button', { name: /용사 · 새 동작 3개/ })
     await expect(folded).toHaveAttribute('aria-expanded', 'false')
     const batch = idle.getByRole('button', { name: '실행 기다림 5건 모두 실행' })
     await expect(batch).toBeEnabled()
     const action = idle.locator('.run-batch-action')
+    const status = action.getByRole('status')
     const height = () => action.evaluate(element => element.getBoundingClientRect().height)
     const rowTop = () => folded.evaluate(element => element.getBoundingClientRect().top)
     const beforeHeight = await height()
@@ -854,11 +858,15 @@ test('retries and partially accepts a batch of first runs across all three task 
     }, { channel: IPC.agentRunEnqueue, obsolete })
 
     await batch.click()
-    await expect(action.getByRole('status')).toHaveText('실행을 기다리는 새 요청이 없습니다.')
+    await expect(status).toHaveText('실행을 기다리는 새 요청이 없습니다.')
+    const buttonBox = (await batch.boundingBox())!
+    expect((await status.boundingBox())!.y).toBeGreaterThanOrEqual(buttonBox.y + buttonBox.height)
     await expect(batch).toBeEnabled()
     expect(await rowTop()).toBe(beforeTop)
     await batch.click()
-    await expect(action.getByRole('status')).toHaveText('4건 넣음 · 1건은 이미 실행됐거나 바뀌어 뺐습니다')
+    const partial = '4건 넣음 · 1건은 이미 실행됐거나 바뀌어 뺐습니다'
+    await expect(status).toHaveText(partial)
+    await expect(status).toHaveAttribute('title', partial)
     await expect(idle.getByRole('heading')).toHaveText('실행 기다림 0')
     await expect(idle.getByRole('button', { name: /모두 실행/ })).toHaveCount(0)
     expect(await height()).toBe(beforeHeight)
@@ -874,5 +882,66 @@ test('retries and partially accepts a batch of first runs across all three task 
     await expect(idle.getByRole('button', { name: new RegExp(name) })).toBeVisible()
   } finally {
     writeFileSync(release, '')
+  }
+})
+
+test('keeps the batch disabled until the refreshed list shows only one candidate', async () => {
+  const gameId = 'batch-refresh-game'
+  const agentRelease = join(root, 'release-first-run-after-refresh')
+  script([{ wait: agentRelease }])
+  await page.evaluate(fake => window.wb.saveAgentSettings({
+    defaultAgent: 'claude', claudePath: fake, codexPath: fake, autoContinue: false, notify: false
+  }), FAKE)
+  await makeItem('start_item', gameId)
+  await makeItem('remaining_item', gameId)
+  await page.getByRole('combobox', { name: '게임', exact: true }).click()
+  await page.getByRole('option', { name: /^Batch Refresh Game/ }).click()
+  const idle = group('실행 기다림')
+  const batch = idle.getByRole('button', { name: '실행 기다림 2건 모두 실행' })
+  await expect(batch).toBeEnabled()
+
+  const marker = join(root, 'batch-todo-read-started')
+  const release = 'release-batch-todo-read'
+  await app.evaluate(({ ipcMain }, { enqueue, todoList, marker, release }) => {
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Parameters<Electron.IpcMain['handle']>[1]> })._invokeHandlers
+    const enqueueHandler = handlers.get(enqueue)
+    const listHandler = handlers.get(todoList)
+    if (!enqueueHandler || !listHandler) throw new Error('Missing batch or to-do IPC handler')
+    let hold = false
+    const gate = new Promise<void>((resolve) => ipcMain.once(release, () => {
+      ipcMain.removeHandler(todoList)
+      ipcMain.handle(todoList, listHandler)
+      resolve()
+    }))
+    ipcMain.removeHandler(todoList)
+    ipcMain.handle(todoList, async (event, gameId: string) => {
+      if (hold) {
+        process.getBuiltinModule('node:fs')!.writeFileSync(marker, '')
+        await gate
+      }
+      return listHandler(event, gameId)
+    })
+    ipcMain.removeHandler(enqueue)
+    ipcMain.handle(enqueue, (event, gameId: string, targets: AgentTarget[]) => {
+      ipcMain.removeHandler(enqueue)
+      ipcMain.handle(enqueue, enqueueHandler)
+      hold = true
+      return enqueueHandler(event, gameId, targets.slice(0, 1))
+    })
+  }, { enqueue: IPC.agentRunEnqueue, todoList: IPC.todoList, marker, release })
+
+  const releaseRead = () => app.evaluate(({ ipcMain }, event) => { ipcMain.emit(event) }, release)
+  try {
+    await batch.click()
+    await expect(idle.getByRole('status')).toContainText('1건 넣음')
+    await expect.poll(() => existsSync(marker)).toBe(true)
+    await expect(batch).toBeDisabled({ timeout: 2_000 })
+    await releaseRead()
+    await expect(idle.getByRole('heading')).toHaveText('실행 기다림 1')
+    await expect(idle.getByRole('button', { name: /모두 실행/ })).toHaveCount(0)
+    await expect(idle.getByRole('status')).toContainText('1건 넣음')
+  } finally {
+    await releaseRead()
+    writeFileSync(agentRelease, '')
   }
 })

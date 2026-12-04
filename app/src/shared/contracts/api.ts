@@ -368,7 +368,7 @@ export interface AgentsApi {
   agentModels(): Promise<AgentModelsView>
   /** 최신화: asks both CLIs again (`claude --help`, `codex debug models`) and keeps the result. */
   agentModelsRefresh(): Promise<AgentModelsView>
-  /** Adds saved idle animations to the shared queue for up to three concurrent starts. */
+  /** Adds eligible first runs for animations, asset production and experiments to the shared queue. */
   agentRunEnqueue(gameId: string, targets: AgentTarget[]): Promise<AgentEnqueueResult>
 }
 
