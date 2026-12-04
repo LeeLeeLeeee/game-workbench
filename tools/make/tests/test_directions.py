@@ -396,8 +396,10 @@ def test_reflect_refuses_without_changing_status_or_patches(direction_review, mo
         monkeypatch.setattr('aseprite_io.export', export)
     checked = (d / 'status.json').read_bytes()
     png = (folder / 'n.png').read_bytes()
-    with pytest.raises((ValueError, status.Stop)):
+    with pytest.raises((ValueError, status.Stop)) as refusal:
         directions.reflect(d, attempt)
+    if case in ('attempt', 'prior step', 'decision'):
+        assert str(refusal.value) == "현재 방향 그림 확인에서만 Aseprite 저장을 반영할 수 있습니다."
     assert (d / 'status.json').read_bytes() == checked
     assert (folder / 'n.png').read_bytes() == png
     assert not (folder / 'patches/n/patches.json').exists()

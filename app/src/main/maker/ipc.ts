@@ -1,5 +1,5 @@
 import { readRoomDoodle, roomDoodleProblem, saveRoomDoodle } from './roomDoodle'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { dirname, join, relative } from 'node:path'
@@ -7,6 +7,7 @@ import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'elect
 import { execFile } from 'node:child_process'
 import { deleteRefusal, type AgentOrchestrator } from '../agents/orchestrator'
 import { finishMake, mapFinishCheck } from './finish'
+import { createEditorReflector, unexportedEditors } from './editorReflection'
 import { touchEditorUnexported } from './characterEditTransaction'
 import { characterRegistrationReview, copyCharacterForRegistration, restoreCharacterBasis } from './characterRegistration'
 import { toolEnv } from '../agents/executable'
@@ -21,7 +22,7 @@ import { compareMakerMarkup, openMakerMarkup, redoMakerMarkup, saveMakerMarkup, 
 import { attachRegisteredDirections, attachRegisteredWeaponPoses, registeredAttachment } from './registrationAttachment'
 import { writeWeaponPoseReferences } from './weaponPoses'
 import { makeRunCommands } from './commands'
-import { createDefaultPalette, importPaletteFile, readPaletteFile } from './palette'
+import { createDefaultPalette, importPaletteFile } from './palette'
 import { roomReadOnlyReason } from './roomEditor'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { listMapAssets, mapOutputMaterialBlockers } from './mapAssetSources'
@@ -30,9 +31,6 @@ import { isTilesetFix, type TilesetInspection } from '../../shared/maker/tileset
 import { missingMapHeightRegistrationMessage } from '../../shared/maker/map'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { createMakeStore, makeDir } from './store'
-import { directionInfo } from '../../shared/maker/directions'
-import { sha256File } from '../infra/jsonStore'
-import type { MakerView } from '../../shared/types'
 import { kindOf } from '../../shared/maker/kinds'
 import { registeredDirectoryForWrite } from '../assets/registeredDirectory'
 import { registrationPath } from '../assets/registrationOutput'
@@ -40,7 +38,7 @@ import { linkRegistration, searchRegistration } from '../assets/registrationSear
 import { withRegistrationLock } from '../assets/registrationTransaction'
 import { makerAsepriteFile } from '../assets/aseprite'
 import { registeredCharacterScales, registeredPropRooms } from '../assets/scan'
-import { assetFile, registrationChoiceImages, registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
+import { registrationChoiceImages, registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
 import { deleteMake, makeDisplayName, readMakeDisplayName, renameMake } from './management'
 import {
   confirmGate,
@@ -75,54 +73,11 @@ const tileWorkFiles = ['tiles.png', 'lower.png'] as const
 
 const directionExportProblem = 'Aseprite에서 고친 방향 그림이 아직 반영되지 않았습니다. 「Aseprite에서 고친 것 반영」을 누르세요.'
 
-function changedDirectionEditors(game: string, make: ReturnType<typeof store>, char: string, view: Pick<MakerView, 'spec' | 'dir'>): string[] {
-  if (!('skeleton' in view.spec)) return []
-  const inputs = make.readStatus(char)?.steps['07-directions']?.inputs
-  if (!inputs) return []
-  return (directionInfo(view.spec)?.draw ?? []).map((dir) => `07-directions/${dir}.aseprite`).filter((file) => {
-    const expected = inputs[file]
-    return expected ? editorChanged(game, view.dir, file, expected) : false
-  })
-}
-
-function editorChanged(game: string, dir: string, file: string, expected: string): boolean {
-  try {
-    const path = assetFile(game, join(dir, file))
-    return path === null || sha256File(path) !== expected
-  } catch {
-    return true
-  }
-}
-
-function unexportedEditors(game: string, make: ReturnType<typeof store>, char: string, view: Pick<MakerView, 'job' | 'spec' | 'dir'>): MakerView['asepriteUnexported'] {
-  const step = view.job.steps.at(-1)
-  if (step?.state !== 'needs_review') return
-  if (step.id === '07-directions') {
-    const files = changedDirectionEditors(game, make, char, view)
-    return files.length ? { step: step.id, files } : undefined
-  }
-  if (step.id !== '06-poses') return
-  const file = `06-poses/${char}-poses.aseprite`
-  try {
-    const path = assetFile(game, join(view.dir, '06-poses/export.json'))
-    if (path === null) return
-    const snapshot: unknown = JSON.parse(readFileSync(path, 'utf8'))
-    if (isRecord(snapshot) && typeof snapshot.asepriteSha256 === 'string'
-        && !editorChanged(game, view.dir, file, snapshot.asepriteSha256)) return
-  } catch { /* An unreadable export record cannot verify the editor. */ }
-  return { step: step.id, files: [file] }
-}
-
 function tileWorkHash(make: ReturnType<typeof store>, char: string, file: typeof tileWorkFiles[number]): string | null {
   const src = readImage(make, char, `05-tileset/${file}`)
   return src ? createHash('sha256').update(Buffer.from(src.slice(src.indexOf(',') + 1), 'base64')).digest('hex') : null
 }
 
-/**
- * Character maker methods: makerGet, makerCreate, makerSaveSkeleton, makerSaveCriteria, makerPreviewRequests,
- * makerSend, makerConfirm, makerRedo, makerPick, makerPresets, makerSavePreset, makerPoses, makerSavePose, makerImage,
- * makerReadPalette, makerPickPalette, makerGameSettings, makerSaveGameSettings.
- */
 export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): void {
   handle('makerMapAssets', (gameId) => listMapAssets(store(gameId)))
   handle('makerMaterials', (gameId) => listFinishedMaterials(store(gameId)))
@@ -521,7 +476,6 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       return bytes ? JSON.parse(bytes.toString('utf8')) as unknown : null
     } catch { return null }
   })
-  handle('makerReadPalette', (gameId, file) => readPaletteFile(getGame(gameId).path, file))
   handle('makerCreateDefaultPalette', (gameId) => createDefaultPalette(getGame(gameId).path))
   handle('makerPickPalette', async (gameId, forGame = false) => {
     const game = getGame(gameId).path
@@ -554,54 +508,10 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   handle('makerRedoTouchMarkup', (gameId, char, ref) => pixelBusy(gameId, char) ??
     thenAgent(gameId, char, redoMakerMarkup(getGame(gameId).path, char, TOUCH_SOURCE, ref, now(), '04-touch')))
   handle('makerCompareTouchMarkup', (gameId, char) => compareMakerMarkup(getGame(gameId).path, char, TOUCH_SOURCE, now(), '04-touch'))
-  const reflectEditor = async (gameId: string, char: string, step: '04-touch' | '06-poses' | '07-directions', attempt: number): Promise<MakerActionResult> => {
-    const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: step, message }] })
-    const busy = pixelBusy(gameId, char)
-    if (busy !== null) return busy
-    if (makerAgentBusy(gameId, char)) return refuse('에이전트 작업이 끝난 뒤 Aseprite 저장을 반영하세요.')
-    const game = getGame(gameId).path
-    const path = join(makeDir(game), char)
-    const repo = dirname(app.getAppPath())
-    const script = { '04-touch': 'touch.py', '06-poses': 'poses.py', '07-directions': 'directions.py' }[step]
-    try {
-      if (step === '04-touch') {
-        const review = openMakerMarkup(game, char, TOUCH_SOURCE, now(), step)
-        if (!review.ok) return review
-        if (!Number.isSafeInteger(attempt) || review.value.reflectAttempt !== attempt) {
-          return refuse('손질 그림이 바뀌었습니다. 원본을 다시 여세요.')
-        }
-      } else {
-        const make = store(gameId)
-        const view = getMake(make, char, now())
-        const review = view?.job.steps.find(record => record.id === step)
-        if (!view || view.stale || view.fileProblem || review?.state !== 'needs_review'
-          || !Number.isSafeInteger(attempt) || review.attempt !== attempt) {
-          return refuse(step === '06-poses'
-            ? '현재 무기 자세 확인에서만 Aseprite 저장을 반영할 수 있습니다.'
-            : '현재 방향 그림 확인에서만 Aseprite 저장을 반영할 수 있습니다.')
-        }
-        if (unexportedEditors(game, make, char, view)?.step !== step) {
-          return refuse(step === '06-poses' ? '반영할 무기 자세가 없습니다.' : '반영할 방향 그림이 없습니다.')
-        }
-      }
-    } catch (error) {
-      return refuse(error instanceof Error ? error.message : String(error))
-    }
-    pixelSaves.set(path, 'Aseprite 저장을 반영하고 있습니다. 잠시 뒤 다시 시도하세요.')
-    try {
-      const env = await toolEnv()
-      await new Promise<void>((resolve, reject) =>
-        execFile('python3', [join(repo, 'tools', 'make', script), path, '--reflect-aseprite', String(attempt)],
-          { cwd: repo, env, timeout: 180_000 },
-          (error, stdout, stderr) => error ? reject(new Error(stderr.trim() || stdout.trim() || error.message)) : resolve()))
-      return { ok: true }
-    } catch (error) {
-      return refuse(error instanceof Error ? error.message : String(error))
-    } finally {
-      pixelSaves.delete(path)
-      ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
-    }
-  }
+  const reflectEditor = createEditorReflector({
+    pixelSaves, pixelBusy, makerAgentBusy, now,
+    onChanged: (gameId) => ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+  })
   handle('makerReflectTouchAseprite', (gameId, char, attempt) => reflectEditor(gameId, char, '04-touch', attempt))
   handle('makerAttachment', (gameId, char) => {
     const game = getGame(gameId).path

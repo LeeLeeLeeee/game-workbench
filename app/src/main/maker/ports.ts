@@ -53,7 +53,7 @@ export interface MakeLibraryRepo {
   /** 내 자세 of the right shape (_presets/poses/), sorted by file name. */
   listPoses(): PoseFile[]
   writePose(pose: PoseFile): void
-  /** 기준 › 팔레트 파일, relative to the game folder (makerReadPalette). */
+  /** 기준 › 팔레트 파일, relative to the game folder. */
   readPalette(file: string): PaletteReadResult
 }
 

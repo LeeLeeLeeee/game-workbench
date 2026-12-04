@@ -155,7 +155,6 @@ const maker: MakerApi = {
   makerSavePose: invoke('makerSavePose'),
   makerImage: invoke('makerImage'),
   makerJson: invoke('makerJson'),
-  makerReadPalette: invoke('makerReadPalette'),
   makerPickPalette: invoke('makerPickPalette'),
   makerSearchRegistration: invoke('makerSearchRegistration'),
   makerLinkRegistration: invoke('makerLinkRegistration'),

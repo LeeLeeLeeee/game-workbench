@@ -92,7 +92,10 @@ def require_pose_step(d):
         char = status.read_json(d / "spec.json")["char"]
         editor = folder / f"{char}-poses.aseprite"
         if expected and editor.is_file() and status.sha256(editor) != expected:
-            raise status.Stop("Aseprite에서 저장한 무기 자세를 먼저 반영하세요.")
+            _, _, _, progress, _ = status.load(d)
+            if progress["steps"].get(STEP, {}).get("state") == "needs_review":
+                raise status.Stop("Aseprite에서 저장한 무기 자세를 먼저 반영하세요.")
+            raise status.Stop("무기 자세 편집본이 기록과 다릅니다. 무기 자세를 다시 요청하세요.")
     if queue["next"] != STEP:
         raise status.Stop(queue["stop"] or "무기 자세 차례가 아닙니다.")
 
@@ -247,8 +250,7 @@ def reflection_basis(d, attempt):
     steps = progress["steps"]
     record = steps.get(STEP, {})
     if (record.get("state") != "needs_review" or record.get("attempt") != attempt
-            or any(r["state"] != "done" for key, r in steps.items() if key != STEP)
-            or any(dec["id"] not in steps[dec["step"]]["handled"] for dec in decisions)):
+            or not status.can_revisit_review(steps, STEP, decisions)):
         raise ValueError("현재 무기 자세 확인에서만 Aseprite 저장을 반영할 수 있습니다.")
     if status.aseprite_edited(d) or status.changed_inputs(d, record):
         raise ValueError("기준 아이콘이나 무기 자세의 검사 입력이 바뀌었습니다.")

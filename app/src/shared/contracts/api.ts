@@ -32,7 +32,7 @@ import type { TodoView } from '../todo'
 import type { Equipment, ItemCombat, MotionHand } from '../weapon'
 import type { CharacterListView, CharacterReactions, CharacterView, PlayAssetList, PlaySaveResult, SheetImport, SpriteSheet, WeaponItem } from './assets'
 import type { ExperimentRow, ExperimentVerdict, ExperimentView, GymEnableResult, GymItemView, GymListView, GymPlayEndedEvent, GymProgressEvent, InputPress, LabList, NewExperiment, NewItemResult, WiringCheck, WiringRequest } from './gym'
-import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, PaletteReadResult, PresetView, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, StyleRefOption } from './maker'
+import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, PresetView, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, StyleRefOption } from './maker'
 import type { AppControlReply, AppControlRequest, McpInfo } from './mcp'
 import type { ActionResult, AddGameResult, AppStateView, ChangedEvent, GameSettings, GameView, LastLocation, SettingsView, Verdict } from './shell'
 
@@ -247,8 +247,6 @@ export interface MakerApi extends RoomDoodleApi {
   makerImage(gameId: string, char: string, relPath: string, source?: 'registered-prop'): Promise<string | null>
   /** Path-checked maker JSON or a registered prop's prop.json. The caller validates its shape. */
   makerJson(gameId: string, char: string, relPath: string, source?: 'registered-prop'): Promise<unknown>
-  /** A .gpl (a row named `transparent` skipped) or a text file of #rrggbb, relative to the game folder; never outside it. */
-  makerReadPalette(gameId: string, file: string): Promise<PaletteReadResult>
   /** 팔레트 파일 고르기: an open dialog (.gpl, .hex, .txt) from <game>/palettes/; null when cancelled (importPaletteFile). */
   makerPickPalette(gameId: string, forGame?: boolean): Promise<PalettePickResult | null>
   makerCreateDefaultPalette(gameId: string): Promise<PalettePickResult>

@@ -1,5 +1,5 @@
-// 기준 › 팔레트 파일 (makerReadPalette, makerPickPalette): .gpl or #rrggbb text, only inside the game folder; a picked file
-// from outside is copied into palettes/ first.
+// 기준 › 팔레트 파일 reads .gpl or #rrggbb text from inside the game folder.
+// makerPickPalette copies a file picked from outside into palettes/ first.
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

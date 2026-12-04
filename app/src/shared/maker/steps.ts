@@ -208,14 +208,6 @@ export const STEP_IDS: readonly StepId[] = STEPS.map((s) => s.id)
 
 export const STEP_STATES: readonly StepState[] = ['pending', 'running', 'needs_review', 'done', 'failed']
 
-export const STATE_LABELS: Readonly<Record<StepState, string>> = {
-  pending: '대기',
-  running: '작업 중',
-  needs_review: '내 차례',
-  done: '완료',
-  failed: '실패'
-}
-
 export function stepById(id: StepId, kind?: ReadyAssetKind): StepDef {
   return (kind === undefined ? ALL_STEPS : [...KIND_STEPS[kind], ...ALL_STEPS]).find((s) => s.id === id) as StepDef
 }
