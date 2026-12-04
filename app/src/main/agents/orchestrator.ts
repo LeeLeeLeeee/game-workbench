@@ -271,7 +271,7 @@ export function createAgentOrchestrator(deps: {
 
   /** 할 일 of one game, as its tab lists it. */
   const todoOf = (gameId: string): TodoView =>
-    todoList(gameId, getGame(gameId).path, repoDir, runOf, undefined, agentSettings().autoContinue, queuedOf)
+    todoList(gameId, getGame(gameId).path, repoDir, runOf, undefined, agentSettings().autoContinue, queuedOf, (target) => waiting(target) === 'starting')
 
   function canStartQueued(target: AgentTarget): boolean {
     const key = agentTargetKey(target)
@@ -390,7 +390,7 @@ export function createAgentOrchestrator(deps: {
     continueAfterDecision,
     logOf: (target) => runner.log(agentTargetKey(target)),
     todoOf,
-    assetOverviewOf: (gameId) => deps.assetOverview(gameId, getGame(gameId).path, runOf, undefined, agentSettings().autoContinue, queuedOf),
+    assetOverviewOf: (gameId) => deps.assetOverview(gameId, getGame(gameId).path, runOf, undefined, agentSettings().autoContinue, queuedOf, (target) => waiting(target) === 'starting'),
     settingsView,
     saveSettings: (settings) => {
       setAgentSettings(settings)

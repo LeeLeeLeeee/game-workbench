@@ -66,3 +66,5 @@
 .review-side .mk-part-legend { grid-template-columns: minmax(0, 1fr); }
 /* The run strip in the side panel: no box around it (a dashed box said its state, Rules.dc.html). */
 .review-side .agent-handoff, .review-side .agent-handoff.compact { border: 0; padding: 0; background: transparent; }
+
+.todo-group > .run-batch-action { padding: 0 var(--space-2); }
