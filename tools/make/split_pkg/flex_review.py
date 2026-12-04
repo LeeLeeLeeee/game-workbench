@@ -315,6 +315,30 @@ def aseprite(file, canvas, colors, layers):
         return None, str(e)
 
 
+def bone_line_warnings(rig, slots, images, top):
+    """Warn when a part misses its own bone line and name the part covering the most missed torso samples."""
+    h, w = top.shape
+    seg = segments(rig)
+    names = [s["part"] for s in slots]
+    warnings = []
+    for i, (name, bones) in enumerate(zip(names, part_bones(slots))):
+        pts = [a + t * (b - a) for a, b, _ in (seg[n] for n in bones) if np.hypot(*(b - a)) >= 1 for t in np.linspace(0, 1, 11)]
+        cells = np.rint(pts).astype(int)
+        inside = [(x, y) for x, y in cells if 0 <= x < w and 0 <= y < h]
+        misses = [(x, y) for x, y in inside if images[i][y, x, 3] == 0]
+        rate = (len(inside) - len(misses)) / len(cells) if len(cells) else 1.0
+        if rate >= BONE_ON:
+            continue
+        warning = f"{name} {rate:.0%}"
+        if name == "torso":
+            covers = [top[y, x] for x, y in misses if top[y, x] >= 0]
+            if covers:
+                covering = names[np.bincount(covers).argmax()]
+                warning += f" (몸통 뼈 선을 가장 많이 차지한 부위: {covering})"
+        warnings.append(warning)
+    return warnings
+
+
 def review_parts(d, out, spec, sent, rig, parts, base, line, colors, by):
     canvas = rig["canvas"]
     body = rig2d.compose(rig, parts, rig2d.SETUP)[0]
@@ -356,13 +380,7 @@ def review_parts(d, out, spec, sent, rig, parts, base, line, colors, by):
     # A part with no cell at all lost them to its neighbour, e.g. a foot after the 관절 stage joined the bone above it
     # into the shin (2026-11-18 mouse_2): the slot is there but cannot be posed.
     empty = [n for n, img in zip(names, images) if not img[..., 3].any()]
-    seg = segments(rig)
-    on_own = {}
-    for i, bones in enumerate(part_bones(slots)):
-        pts = [a + t * (b - a) for a, b, _ in (seg[n] for n in bones) if np.hypot(*(b - a)) >= 1 for t in np.linspace(0, 1, 11)]
-        hits = [0 <= x < canvas[0] and 0 <= y < canvas[1] and images[i][y, x, 3] > 0 for x, y in np.rint(pts).astype(int)]
-        on_own[names[i]] = float(np.mean(hits)) if hits else 1.0
-    astray = [f"{n} {v:.0%}" for n, v in on_own.items() if v < BONE_ON]
+    astray = bone_line_warnings(rig, slots, images, top)
     stubs = stub(rig, slots, images)
     missing = whole(rig, slots, images)
     whole_sheet(images, names, missing, out / "review" / "whole-4x.png")
