@@ -1052,3 +1052,16 @@ describe('live partial animation comparison', () => {
     expect(exportSheet).toHaveBeenCalledOnce()
   })
 })
+
+describe('animation request run state', () => {
+  it('distinguishes requests without a run from stopped and failed runs', () => {
+    const job = make()
+    expect(job.lastRun).toBeUndefined()
+    const target = { kind: 'animation', gameId: 'g', asset, id: job.spec.id } as const
+    for (const state of ['stopped', 'failed'] as const) {
+      const run: AgentRunView = { id: 'r', key: agentTargetKey(target), target, agent: 'claude', state, stopping: false,
+        startedAt: '', endedAt: '', exitCode: null, activity: '', reason: null, denied: [] }
+      expect(listAnimations(game, asset, '/repo', () => run)[0]).toMatchObject({ state: 'requested', running: false, lastRun: state })
+    }
+  })
+})

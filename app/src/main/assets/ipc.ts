@@ -44,9 +44,11 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   const checkingMessage = '고친 그림을 검사하고 있습니다. 잠시 뒤 다시 시도하세요.'
   function animationNotice(gameId: string, asset: string, view: AnimationView): AnimationView {
     if (view.state !== 'requested' || view.stale || view.superseded || view.running) return view
-    const waiting = agents.waiting({ kind: 'animation', gameId, asset, id: view.spec.id })
-    if (waiting === null) return view
-    return { ...view, message: waiting === 'queued' ? '요청을 저장했습니다. 앞 작업이 끝나면 시작합니다.' : '요청을 저장했습니다.' }
+    const target = { kind: 'animation', gameId, asset, id: view.spec.id } as const
+    const queued = agents.queuedOf(target)
+    if (queued !== null) return { ...view, queued, message: '요청을 저장했습니다. 앞 작업이 끝나면 시작합니다.' }
+    if (agents.waiting(target) === 'starting') return { ...view, message: '요청을 저장했습니다.' }
+    return view
   }
   handle('animationList', (gameId, asset) => listAnimations(getGame(gameId).path, asset, repo, (id) => agents.runOf({ kind: 'animation', gameId, asset, id }))
     .map((view) => animationNotice(gameId, asset, view)))
