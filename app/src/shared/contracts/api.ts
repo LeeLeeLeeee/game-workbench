@@ -432,4 +432,7 @@ export interface AssetsApi {
   exportPathEffect(gameId: string, ref: PathRef, sha256: string, placement: PathPlacement): Promise<PlaySaveResult>
   animationLiveFrames(gameId: string, asset: string, id: string): Promise<AnimationLiveFrames>
   animationRevert(gameId: string, asset: string, id: string): Promise<ActionResult>
+  /** Puts one redrawn cut of a partial request back to its preserved draft and checks it, or undoes the last such
+   * restore with the files kept from before it (clip.py restore-cut). */
+  animationRestoreCut(gameId: string, asset: string, id: string, change: { frame: number } | { undo: true }): Promise<ActionResult>
 }

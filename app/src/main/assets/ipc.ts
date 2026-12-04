@@ -105,10 +105,11 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
       return { ok: true }
     } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) } }
   })
-  handle('animationRecheck', async (gameId, asset, id): Promise<ActionResult> => {
+  /** The app's own clip.py checks of a job in review: one at a time per asset, never while an agent works on it. */
+  type Check = { command: string[]; ready: (view: AnimationView) => boolean; notReady: string; generic: string; afterAgent: string }
+  const checkJob = async (gameId: string, asset: string, id: string, { command, ready, notReady, generic, afterAgent }: Check): Promise<ActionResult> => {
     const target = { kind: 'animation' as const, gameId, asset, id }
-    const agentMessage = '에이전트가 작업 중이거나 기다리고 있습니다. 끝나거나 멈춘 뒤 다시 검사하세요.'
-    const generic = '고친 그림을 검사하지 못했습니다. 저장한 뒤 다시 시도하세요.'
+    const agentMessage = `에이전트가 작업 중이거나 기다리고 있습니다. 끝나거나 멈춘 뒤 ${afterAgent}`
     let reserved: string | undefined
     try {
       const game = getGame(gameId).path
@@ -116,14 +117,14 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
       if (rechecks.has(key)) return { ok: false, message: checkingMessage }
       if (busy(agents, target)) return { ok: false, message: agentMessage }
       const view = getAnimation(game, asset, id, repo, agents.runOf(target))
-      if (view.state !== 'edited' || view.stale) return { ok: false, message: '손으로 고친 그림을 저장한 뒤 다시 검사하세요.' }
+      if (!ready(view) || view.stale) return { ok: false, message: notReady }
       const folder = dirname(animationWorkFile(game, asset, id))
       rechecks.add(key)
       reserved = key
       const env = await toolEnv()
       if (busy(agents, target)) return { ok: false, message: agentMessage }
       return await new Promise<ActionResult>((resolve) => {
-        execFile('python3', [join(repo, 'tools/animate/clip.py'), 'recheck', folder], { cwd: repo, env, timeout: 120_000 },
+        execFile('python3', [join(repo, 'tools/animate/clip.py'), command[0], folder, ...command.slice(1)], { cwd: repo, env, timeout: 120_000 },
           (error, stdout) => {
             let result: unknown
             try { result = JSON.parse(stdout) } catch { /* Process errors use the on-screen message. */ }
@@ -137,7 +138,18 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
     } finally {
       if (reserved !== undefined) rechecks.delete(reserved)
     }
-  })
+  }
+  handle('animationRecheck', (gameId, asset, id): Promise<ActionResult> => checkJob(gameId, asset, id, {
+    command: ['recheck'], ready: (view) => view.state === 'edited', notReady: '손으로 고친 그림을 저장한 뒤 다시 검사하세요.',
+    generic: '고친 그림을 검사하지 못했습니다. 저장한 뒤 다시 시도하세요.', afterAgent: '다시 검사하세요.' }))
+  handle('animationRestoreCut', (gameId, asset, id, change): Promise<ActionResult> => checkJob(gameId, asset, id, 'undo' in change ? {
+    command: ['restore-cut', '--undo'], ready: (view) => view.state === 'review' && view.restoredCut !== undefined,
+    notReady: '취소할 컷 되돌리기가 없습니다.', generic: '되돌리기를 취소하지 못했습니다. 다시 시도하세요.', afterAgent: '취소하세요.'
+  } : {
+    command: ['restore-cut', String(change.frame)], ready: (view) => view.state === 'review' && !!view.facts.revision?.redrawn.includes(change.frame),
+    notReady: '검토 중인 동작에서 새로 그린 컷만 수정 전으로 되돌릴 수 있습니다.',
+    generic: '컷을 되돌리지 못했습니다. 다시 시도하세요.', afterAgent: '되돌리세요.'
+  }))
   handle('animationRevert', (gameId, asset, id): ActionResult => {
     const game = getGame(gameId).path
     const key = assetKey(game, asset)

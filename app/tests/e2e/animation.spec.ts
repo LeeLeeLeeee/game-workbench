@@ -1007,6 +1007,58 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await onionBox.uncheck()
   await strip.getByRole('button', { name: '제작 프레임 2', exact: true }).click()
 
+  // W25-2: 3번 goes back to the preserved cut and is checked at once; 되돌리기 취소 puts every checked file back.
+  // The one place in the 읽는 줄, the stage, the frames and the head buttons stay where they are throughout.
+  const cutSlot = workspace.locator('.animation-cut-slot')
+  const markButton = workspace.getByRole('button', { name: '고칠 곳 표시', exact: true })
+  const publishButton = head.getByRole('button', { name: '게임에 넣기', exact: true })
+  const checkLine = side.getByRole('status', { name: '고친 그림 검사' })
+  // A hidden place has no Playwright box; its layout box still shows whether anything moved.
+  const rect = (locator: ReturnType<Page['locator']>) => locator.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect()
+    return { x, y, width, height }
+  })
+  await expect(cutSlot).toBeHidden()
+  const fixed = { slot: await rect(cutSlot), mark: await box(markButton), publish: await box(publishButton), strip: await box(strip),
+    left: await box(reviewStage.getByRole('img', { name: '요청 당시 기준 그림', exact: true })),
+    right: await box(reviewStage.getByRole('img', { name: '만든 동작 미리보기', exact: true })) }
+  const checkedFiles = ['result.json', 'sheet.png', 'draft.aseprite'].map((name) => readFileSync(join(revision, name)))
+  await third.click()
+  const restoreButton = cutSlot.getByRole('button', { name: '3번 수정 전으로', exact: true })
+  await expect(restoreButton).toBeVisible()
+  expect(await rect(cutSlot)).toEqual(fixed.slot)
+  expect(await box(markButton)).toEqual(fixed.mark)
+  await restoreButton.click()
+  await expect(checkLine).toHaveText('3번을 수정 전 그림으로 되돌렸습니다. Aseprite에 열어 둔 창은 저장하지 말고 닫으세요.')
+  await expect(side.getByText('6번을 새로 그림 · 나머지 15컷은 그대로', { exact: true })).toBeVisible()
+  await expect(third.locator('.animation-frame-revision')).toBeEmpty()
+  await expect(sixth.getByText('바뀜', { exact: true })).toBeVisible()
+  await expect(side.getByText('3번을 수정 전 그림으로 되돌렸습니다. 재생해서 확인하세요.', { exact: true })).toBeVisible()
+  expect(sheetCut(join(revision, 'sheet.png'), 3)).toBe(sheetCut(join(old, 'sheet.png'), 3))
+  const restoredJob = readdirSync(bridge).find((entry) => {
+    const request = join(bridge, entry, 'request.json')
+    return existsSync(request) && JSON.parse(readFileSync(request, 'utf8')).operation === 'restore-frames'
+  })
+  expect(JSON.parse(readFileSync(join(bridge, restoredJob!, 'result.json'), 'utf8')).ok).toBe(true)
+  const undoButton = cutSlot.getByRole('button', { name: '되돌리기 취소', exact: true })
+  await expect(undoButton).toBeVisible()
+  await expect(reviewStage.getByText('수정 전 · 3번', { exact: true })).toHaveCount(0)
+  expect(await box(reviewStage.getByRole('img', { name: '요청 당시 기준 그림', exact: true }))).toEqual(fixed.left)
+  expect(await box(reviewStage.getByRole('img', { name: '만든 동작 미리보기', exact: true }))).toEqual(fixed.right)
+  expect(await rect(cutSlot)).toEqual(fixed.slot)
+  for (const [locator, at] of [[markButton, fixed.mark], [publishButton, fixed.publish], [strip, fixed.strip]] as const)
+    expect(await box(locator)).toEqual(at)
+  await undoButton.click()
+  await expect(checkLine).toHaveText('3번 되돌리기를 취소했습니다. Aseprite에 열어 둔 창은 저장하지 말고 닫으세요.')
+  await expect(side.getByText('3, 6번을 새로 그림 · 나머지 14컷은 그대로', { exact: true })).toBeVisible()
+  await expect(third.getByText('바뀜', { exact: true })).toBeVisible()
+  expect(['result.json', 'sheet.png', 'draft.aseprite'].map((name) => readFileSync(join(revision, name)))).toEqual(checkedFiles)
+  await expect(restoreButton).toBeVisible()
+  expect(await rect(cutSlot)).toEqual(fixed.slot)
+  for (const [locator, at] of [[markButton, fixed.mark], [publishButton, fixed.publish], [strip, fixed.strip]] as const)
+    expect(await box(locator)).toEqual(at)
+  await strip.getByRole('button', { name: '제작 프레임 2', exact: true }).click()
+
   await expect(cli(['import', revision, 'revision.png', '--columns', '16', '--only', '4', '--out', 'outside'])).rejects.toThrow('범위를 넓혀')
   await expect(page.getByRole('button', { name: '실행', exact: true })).toHaveCount(0)
   await expect(page.getByText('4번 컷에도 변경이 생깁니다.', { exact: true })).toHaveCount(1)

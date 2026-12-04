@@ -87,3 +87,8 @@
 /* The 수정 전 reading or failure line sits over the stage's top padding, so it never moves the pictures (W24-2 review). */
 .animation-stage { position: relative; }
 .animation-compare-status { position: absolute; top: 4px; left: 12px; right: 12px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 12px; line-height: 16px; color: var(--fog); }
+
+/* 25-2: 「n번 수정 전으로」 and 「되돌리기 취소」 share one place, sized by both labels stacked in the same cell. */
+.animation-cut-slot { display: inline-grid; font-variant-numeric: tabular-nums; }
+.animation-cut-slot > .btn { grid-area: 1 / 1; }
+.animation-cut-sizer { visibility: hidden; }
