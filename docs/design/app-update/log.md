@@ -434,3 +434,4 @@
 - 26-1c 합침(리뷰 `reviews/W26-1c-final.md`, codex-b): 합치기 전 고칠 것 3건과 리드 앱 확인 1건(잠금 안내 빈 줄)을 claude-a가 db9f5b1d까지 고침. 26-2a는 리뷰(codex-a)의 고칠 것 1건(전체 rigbuild가 빌드 중 저장한 모양 파일을 덮음)을 codex-b가 고치는 중.
 - 26-2a 합침(리뷰 `reviews/W26-2a-final.md`, codex-a): 고칠 것 1건을 codex-b가 1266efae에서 고침.
 - 26-2c 합침(리뷰 `reviews/W26-2c-final.md`, codex-a): 고칠 것 1건(새 관절 시도에 지난 초안 좌표가 남음)을 claude-a가 e59f5447에서 고침. Wave 26 일곱 묶음 모두 합침.
+- 전체 시험(main 2bda0373, 리드 t8): 단위 2,821 통과·0 실패·9 건너뜀, Godot 21, E2E 375 통과·1 실패, Python 1,162. 실패한 E2E `room-editor.spec.ts` 「scatters real Ink Archive floor variants…」는 확정한 `05-tileset`에 `tileset.py`를 직접 돌리다 26-2a의 `require_step`에 거절됐습니다(의도한 동작). codex-b가 시험이 앱의 「마무리 다시 요청」과 `status.py prepare`를 거치게 고침(`app/w26-fix` 3d1900b6, room-editor.spec 71/71). Wave 26 끝.
