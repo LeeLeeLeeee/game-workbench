@@ -430,3 +430,4 @@
 
 - 26-1b 합침(9dfefcab, 리뷰 `reviews/W26-1b-final.md`). 26-1a 합침(bee23d51, 리뷰 `reviews/W26-1a-final.md`). 둘 다 리드가 리뷰했습니다(만들지 않은 사람 가운데 비어 있던 사람).
 - 26-2b 합침(00b122f9, 리뷰 `reviews/W26-2b-final.md`, 리드의 Claude 하위 에이전트, 고칠 것 없음, 넘길 것 5건). 리뷰 배정: 26-2a → codex-a(t8), 26-3 → codex-b(새 확인 폴더 t10), 26-1c → 먼저 빈 사람.
+- 26-3 합침(9775edc3, 리뷰 `reviews/W26-3-final.md`, codex-b, 고칠 것 없음, 넘길 것 1: 제작 아키텍처 문서의 옛 설정 화면 설명). 26-2a와는 `status.py`의 `STEP_IDS` 한 줄이 겹칩니다.
