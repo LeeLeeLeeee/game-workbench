@@ -25,7 +25,15 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
     }]
   },
   useRef: (value: unknown) => { const at = h.cursor++; if (!(at in h.slots)) h.slots[at] = { current: value }; return h.slots[at] },
-  useMemo: (fn: () => unknown) => fn(), useId: () => 'review-test', useContext: () => null, useCallback: (fn: unknown) => fn,
+  useMemo: (fn: () => unknown, deps: readonly unknown[]) => {
+    const at = h.cursor++, old = h.deps.get(at)
+    if (!old || deps.length !== old.length || !deps.every((v, i) => Object.is(v, old[i]))) {
+      h.deps.set(at, deps)
+      h.slots[at] = fn()
+    }
+    return h.slots[at]
+  },
+  useId: () => 'review-test', useContext: () => null, useCallback: (fn: unknown) => fn,
   useEffect: (fn: () => void | (() => void), deps?: readonly unknown[]) => {
     const at = h.cursor++, old = h.deps.get(at)
     if (deps && old && deps.length === old.length && deps.every((v, i) => Object.is(v, old[i]))) return
@@ -112,7 +120,7 @@ beforeEach(() => {
   h.run = null
   h.pick.mockReset().mockResolvedValue({ ok: true }); h.redo.mockReset().mockResolvedValue({ ok: true }); h.reveal.mockReset()
   vi.stubGlobal('HTMLElement', ElementStub)
-  vi.stubGlobal('window', { wb: { makerPick: h.pick, makerRedo: h.redo, revealInFinder: h.reveal }, matchMedia: () => ({ matches: false }), setInterval: () => 1, clearInterval: () => undefined,
+  vi.stubGlobal('window', { wb: { makerPick: h.pick, makerRedo: h.redo, revealInFinder: h.reveal, agentWaiting: async () => null, onChanged: () => () => undefined }, matchMedia: () => ({ matches: false }), setInterval: () => 1, clearInterval: () => undefined,
     addEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.add(fn) },
     removeEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.delete(fn) } })
 })
@@ -500,21 +508,28 @@ describe('map review handoff', () => {
   }
   const head = () => elements(tree).find((e) => e.type === 'header' && e.props.status !== undefined)?.props.status
 
-  it('shows the agent turn and Run on the 02 tab immediately after saving a redo', () => {
+  it('shows the agent turn on 02 after saving a redo and Run after reading the queue', async () => {
     view = mapView(true)
     render('decision')
     expect(head()).toMatchObject({ word: '실행 기다림', rest: expect.stringContaining('다시 요청을 저장했습니다') })
-    expect(buttons()).toContain('실행')
+    expect(buttons()).not.toContain('실행')
+    await vi.waitFor(() => {
+      render('decision')
+      expect(buttons()).toContain('실행')
+    })
   })
 
-  it('offers Run on 05 after 02 confirmation rewrites status following a completed run', () => {
+  it('offers Run on 05 after 02 confirmation rewrites status following a completed run', async () => {
     view = mapView(false)
     h.run = { id: 'r1', key: 'k', target: { kind: 'make', gameId: 'g', char: view.char }, agent: 'claude',
       state: 'succeeded', stopping: false, startedAt: new Date(Date.parse(NOW) - 2000).toISOString(),
       endedAt: new Date(Date.parse(NOW) - 1000).toISOString(), exitCode: 0, activity: '', reason: null, denied: [] }
     render('decision')
     expect(head()).toMatchObject({ word: '실행 기다림', rest: expect.stringContaining('다음에 내가 할 일: 배치 초안') })
-    expect(buttons()).toContain('실행')
+    await vi.waitFor(() => {
+      render('decision')
+      expect(buttons()).toContain('실행')
+    })
   })
 })
 

@@ -60,6 +60,18 @@ function script(steps: unknown[]): void {
   writeFileSync(scriptFile(), JSON.stringify(steps))
 }
 
+function holdAgentPreparation(release: string): string {
+  const delayedAgent = `${release}.mjs`
+  writeFileSync(delayedAgent, `#!/usr/bin/env node
+import { existsSync } from 'node:fs'
+if (process.argv[2] === '-p' && process.argv[3] === '/permissions') {
+  while (!existsSync(${JSON.stringify(release)})) await new Promise(resolve => setTimeout(resolve, 25))
+}
+await import(${JSON.stringify(pathToFileURL(FAKE).href)})
+`, { mode: 0o755 })
+  return delayedAgent
+}
+
 function picture(): Buffer {
   const png = new PNG({ width: 24, height: 24 })
   for (let y = 2; y < 22; y++) for (let x = 7; x < 13; x++) png.data.set([128, 128, 128, 255], (y * 24 + x) * 4)
@@ -115,7 +127,7 @@ test.beforeAll(async () => {
   mkdirSync(join(game, '.workbench'), { recursive: true })
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Todo Test"\n')
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 10 }))
-  for (const id of ['other-game', 'batch-game', 'batch-refresh-game', 'batch-next-game']) {
+  for (const id of ['other-game', 'batch-game', 'batch-refresh-game', 'batch-next-game', 'batch-opening-game']) {
     const fixture = join(root, id)
     mkdirSync(fixture)
     cpSync(join(game, 'project.godot'), join(fixture, 'project.godot'))
@@ -129,7 +141,8 @@ test.beforeAll(async () => {
       { id: 'other-game', path: join(root, 'other-game'), name: 'Other Game', godotPath: null },
       { id: 'batch-game', path: join(root, 'batch-game'), name: 'Batch Game', godotPath: null },
       { id: 'batch-refresh-game', path: join(root, 'batch-refresh-game'), name: 'Batch Refresh Game', godotPath: null },
-      { id: 'batch-next-game', path: join(root, 'batch-next-game'), name: 'Batch Next Game', godotPath: null }
+      { id: 'batch-next-game', path: join(root, 'batch-next-game'), name: 'Batch Next Game', godotPath: null },
+      { id: 'batch-opening-game', path: join(root, 'batch-opening-game'), name: 'Batch Opening Game', godotPath: null }
     ],
     godotPath: null,
     last: { gameId: 'todo-game', tab: 'todo', item: null },
@@ -984,15 +997,8 @@ test('runs picked and confirmed maker continuations in order from Todo', async (
   const gameDir = join(root, gameId)
   const release = join(root, 'release-maker-continuations')
   const releasePreparation = join(root, 'release-maker-agent-preparation')
-  const delayedAgent = join(root, 'delayed-agy.mjs')
   // Let the detail screen refresh while the real start is still checking permissions.
-  writeFileSync(delayedAgent, `#!/usr/bin/env node
-import { existsSync } from 'node:fs'
-if (process.argv[2] === '-p' && process.argv[3] === '/permissions') {
-  while (!existsSync(${JSON.stringify(releasePreparation)})) await new Promise(resolve => setTimeout(resolve, 25))
-}
-await import(${JSON.stringify(pathToFileURL(FAKE).href)})
-`, { mode: 0o755 })
+  const delayedAgent = holdAgentPreparation(releasePreparation)
   script([{ wait: release }])
   await page.evaluate(({ fake, delayedAgent }) => window.wb.saveAgentSettings({
     defaultAgent: 'agy', agyPath: delayedAgent, claudePath: fake, codexPath: fake, autoContinue: false, notify: false
@@ -1048,12 +1054,19 @@ await import(${JSON.stringify(pathToFileURL(FAKE).href)})
     await expect(stateLine()).toContainText('대기')
     const run = page.getByRole('button', { name: '실행', exact: true })
     await expect(run).toHaveCount(0)
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1100, 800))
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1100)
+    await expect(page.getByRole('button', { name: '대기 취소' })).toBeVisible()
+    const belowQueue = page.locator('.review-side .review-fold > summary')
+    const top = () => belowQueue.evaluate(el => el.getBoundingClientRect().top)
+    const queuedTop = await top()
 
     expect((await page.evaluate(target => window.wb.agentRunStop(target), blockers[0])).ok).toBe(true)
     await expect.poll(() => page.evaluate(target => window.wb.agentWaiting(target), target('picked_item'))).toBe('starting')
     await expect(confirmed).toContainText('대기 1번째')
     await expect(page.getByText('에이전트 실행을 준비하고 있습니다.', { exact: true })).toBeVisible({ timeout: 2_000 })
     await expect(run).toHaveCount(0)
+    expect(await top()).toBe(queuedTop)
 
     writeFileSync(releasePreparation, '')
     await expect.poll(() => page.evaluate(target => window.wb.agentRunGet(target), target('picked_item'))).toMatchObject({ state: 'running' })
@@ -1064,5 +1077,68 @@ await import(${JSON.stringify(pathToFileURL(FAKE).href)})
   } finally {
     writeFileSync(releasePreparation, '')
     writeFileSync(release, '')
+  }
+})
+
+test('reserves the maker action while the first waiting reply is held', async () => {
+  const gameId = 'batch-opening-game'
+  const char = 'opening_item'
+  const releasePreparation = join(root, 'release-opening-agent-preparation')
+  const delayedAgent = holdAgentPreparation(releasePreparation)
+  const releaseAgent = join(root, 'release-opening-agent')
+  script([{ wait: releaseAgent }])
+  await page.evaluate(({ fake, delayedAgent }) => window.wb.saveAgentSettings({
+    defaultAgent: 'agy', agyPath: delayedAgent, claudePath: fake, codexPath: fake, autoContinue: false, notify: false
+  }), { fake: FAKE, delayedAgent })
+  await makeItem(char, gameId)
+  const target: AgentTarget = { kind: 'make', gameId, char }
+
+  const marker = join(root, 'opening-waiting-read-started')
+  const release = 'release-opening-waiting-read'
+  const releaseRead = () => app.evaluate(({ ipcMain }, event) => { ipcMain.emit(event) }, release)
+  try {
+    expect((await page.evaluate(target => window.wb.agentRunEnqueue(target.gameId, [target]), target)).ok).toBe(true)
+    expect(await page.evaluate(target => window.wb.agentWaiting(target), target)).toBe('starting')
+    await app.evaluate(({ ipcMain }, { channel, gameId, char, marker, release }) => {
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Parameters<Electron.IpcMain['handle']>[1]> })._invokeHandlers
+      const handler = handlers.get(channel)
+      if (!handler) throw new Error('Missing agent waiting IPC handler')
+      const gate = new Promise<void>(resolve => ipcMain.once(release, () => {
+        ipcMain.removeHandler(channel)
+        ipcMain.handle(channel, handler)
+        resolve()
+      }))
+      ipcMain.removeHandler(channel)
+      ipcMain.handle(channel, async (event, target: AgentTarget) => {
+        if (target.kind === 'make' && target.gameId === gameId && target.char === char) {
+          process.getBuiltinModule('node:fs')!.writeFileSync(marker, '')
+          await gate
+        }
+        return handler(event, target)
+      })
+    }, { channel: IPC.agentWaiting, gameId, char, marker, release })
+
+    await page.getByRole('combobox', { name: '게임', exact: true }).click()
+    await page.getByRole('option', { name: /^Batch Opening Game/ }).click()
+    await list().getByRole('button', { name: new RegExp(char) }).click()
+    await opened()
+    await expect(title()).toHaveText(char)
+    await expect.poll(() => existsSync(marker)).toBe(true)
+    const run = page.getByRole('button', { name: '실행', exact: true })
+    await expect(run).toHaveCount(0, { timeout: 500 })
+    await expect(page.getByText('실행 상태를 읽고 있습니다.', { exact: true })).toBeVisible()
+    const belowQueue = page.locator('.review-side .review-fold > summary')
+    const top = () => belowQueue.evaluate(el => el.getBoundingClientRect().top)
+    const readingTop = await top()
+
+    await releaseRead()
+    await expect(page.getByText('에이전트 실행을 준비하고 있습니다.', { exact: true })).toBeVisible()
+    await expect(run).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '멈추기' })).toBeEnabled()
+    expect(await top()).toBe(readingTop)
+  } finally {
+    await releaseRead()
+    writeFileSync(releasePreparation, '')
+    writeFileSync(releaseAgent, '')
   }
 })

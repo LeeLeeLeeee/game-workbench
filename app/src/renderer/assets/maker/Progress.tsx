@@ -330,15 +330,20 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const progressed = blocking === null || (runProgressed(blocking, job.updatedAt) && STAGE_TIERS[active.state] !== 'stopped')
   // After a pick or a confirm the agent moves on: my next turn is the stage after this one.
   const upcoming = active.step?.waiting && ['pick', 'confirm'].includes(active.step.waiting.kind) ? stages[stages.indexOf(active) + 1] ?? active : active
-  // The list drops the queue position before the process starts. Keep 실행 hidden while main is preparing it.
-  const { data: pendingRun } = useWorkbenchQuery(async wb => ({ target, state: await wb.agentWaiting(target) }),
+  // The list drops the queue position before the process starts, so wait for main before offering 실행.
+  const { data: pendingRun, error: waitingProblem } = useWorkbenchQuery(async wb => ({ target, state: await wb.agentWaiting(target) }),
     [target], { gameId, scopes: ['maker'] })
-  const waitingState = pendingRun?.target === target ? pendingRun.state : null
+  const waitingKnown = pendingRun?.target === target
+  const waitingState = waitingKnown ? pendingRun.state : null
   const preparing = waitingState === 'starting'
   const waiting = (queued !== null || waitingState !== null) && run?.state !== 'running'
-  const queueLine = <div className="mk-queue" role="status">
-    <p>{preparing ? '에이전트 실행을 준비하고 있습니다.' : queued !== null ? agentQueueNotice(queued) : '에이전트 실행 차례를 기다리고 있습니다.'}</p>
-    <Button disabled={busy} onClick={() => void window.wb.agentRunStop(target).catch((e: unknown) => setProblems([{ field: 'ipc', message: errorText(e) }]))}>{preparing ? '멈추기' : '대기 취소'}</Button>
+  const checkingWaiting = !waitingKnown && !waiting && run?.state !== 'running'
+  const queueNotice = agentQueueNotice(queued ?? 0)
+  const queueLine = <div className="mk-queue" role="status" data-queue-space={queueNotice}>
+    <p>{checkingWaiting ? waitingProblem ?? '실행 상태를 읽고 있습니다.' : preparing ? '에이전트 실행을 준비하고 있습니다.'
+      : queued !== null ? queueNotice : '에이전트 실행 차례를 기다리고 있습니다.'}</p>
+    {checkingWaiting ? <span className="btn btn-ghost mk-run-placeholder" aria-hidden="true">대기 취소</span>
+      : <Button disabled={busy} onClick={() => void window.wb.agentRunStop(target).catch((e: unknown) => setProblems([{ field: 'ipc', message: errorText(e) }]))}>{preparing ? '멈추기' : '대기 취소'}</Button>}
   </div>
   const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint : stageTask(active, agent, autoContinue, waiting, startFailed(blocking))
   // 할 일 shows only the work in progress or the run to start, not a finished run's box; 에셋 한 장 keeps the last run.
@@ -348,7 +353,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     && (stage.id !== active.id || stage.state === 'review')
     ? view as MakerViewOf<'map'> : null
   const gateStep = terrainView ? (step.canConfirm ? step : null) : active.step?.canConfirm ? active.step : null
-  const runInHead = showRun && needsRun && !finishing && !waiting && run?.state !== 'running' && (!terrainView || !gateStep)
+  const runInHead = showRun && needsRun && !finishing && run?.state !== 'running' && (!terrainView || !gateStep)
+  const waitingInSide = waiting || checkingWaiting
   const requiredReason = confirmationReason(gateStep, job.kind)
   const design = job.steps.find((s) => s.id === '01-design')
   // A failed 02 lets the candidates be picked again (job.ts failedAfter): on 디자인, and on the failed 픽셀 그림 beside its
@@ -943,7 +949,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           ? <Button variant="primary" onClick={() => redo('04-touch', '')}>{TOUCH_RETRY_LABEL}</Button>
           : <Button variant={canTouchOutline ? undefined : 'primary'} onClick={() => { select(stages.find((s) => failedTarget !== null && s.steps.includes(failedTarget))?.id ?? active.id); setRedoTarget(failedTarget); focusReason() }}>{failedTarget === null ? active.label : stageLabel(failedTarget, job.kind)} 다시 요청</Button>
         )}
-        {runInHead && <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>}
+        {runInHead && (waitingInSide ? <span className="btn btn-primary mk-run-placeholder" aria-hidden="true">실행</span>
+          : <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>)}
         {firstRoomPublish && onOpenAsset && <Button variant="primary" onClick={onOpenAsset}>방 편집 열기</Button>}
         {recovery ? <Button variant={conflict ? undefined : 'primary'} disabled={busy} onClick={() => void recoverRegistration()}>{conflict ? '복구 다시 확인' : '중단된 등록 복원'}</Button>
           : !terrainView && active.id === 'complete' && !view.stale && !frozen && (
@@ -1123,13 +1130,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </section>}
       {motionNotice?.assetKey === assetKey && <p role="status">{motionNotice.message}</p>}
       {shownNotice && <p role="status" className="caption mk-notice">{shownNotice}</p>}
-      {showDecisionDestination && <DecisionDestination manual={manualAgent[0]} selection={showRun && !waiting && run?.state !== 'running' ? manualAgent : undefined} />}
+      {showDecisionDestination && <DecisionDestination manual={manualAgent[0]} selection={showRun && !waitingInSide && run?.state !== 'running' ? manualAgent : undefined} />}
       {showRun && <section aria-label="이어 가기" className="review-section mk-handoff">
         {/* Asked to give the agent the work by hand (자동 실행 off): its words are right here, not only under 직접 실행하기 (2026-11-22). */}
         {page && !autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt && <div>
           <Button onClick={() => void navigator.clipboard.writeText(view.runCommands.prompt ?? '').then(() => setNotice('작업 지시를 복사했습니다. 에이전트에게 붙여 넣으세요.'), () => setNotice('클립보드에 복사하지 못했습니다. ‘직접 실행하기’의 상세 보기에서 직접 복사하세요.'))}>작업 지시 복사</Button>
         </div>}
-        {waiting ? queueLine : <RunPanel hidePromptCopy={Boolean(page && !autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt)} selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} onOpenSettings={onOpenSettings} startInHead={runInHead} />}
+        {waitingInSide ? queueLine : <RunPanel hidePromptCopy={Boolean(page && !autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt)} selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} onOpenSettings={onOpenSettings} startInHead={runInHead} />}
       </section>}
       {touchFile && <>
         <p role="status" className="caption">{reflection?.error ?? (view.touchAsepriteUnexported
