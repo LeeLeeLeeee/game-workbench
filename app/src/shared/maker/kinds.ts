@@ -65,8 +65,6 @@ export const KIND_POLICY: Readonly<Record<ReadyAssetKind, KindPolicy>> = {
 /** The kinds made on the game's tile size (자세히 정하기's 한 칸 크기). */
 export const usesGameTileSize = (kind: ReadyAssetKind): boolean => KIND_POLICY[kind].usesGameTileSize
 
-export const ASSET_KIND_IDS: readonly AssetKind[] = ASSET_KINDS.map((k) => k.id)
-
 /** One view per game: its assets are drawn from the same camera. */
 export type CameraView = 'side' | 'top-down' | 'quarter'
 
