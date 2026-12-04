@@ -74,14 +74,19 @@ const tileWorkFiles = ['tiles.png', 'lower.png'] as const
 
 const directionExportProblem = 'Aseprite에서 고친 방향 그림이 아직 반영되지 않았습니다. 「Aseprite에서 고친 것 반영」을 누르세요.'
 
-function changedDirectionEditors(game: string, make: ReturnType<typeof store>, char: string, view: MakerView): string[] {
+function changedDirectionEditors(game: string, make: ReturnType<typeof store>, char: string, view: Pick<MakerView, 'spec' | 'dir'>): string[] {
+  if (!('skeleton' in view.spec)) return []
   const inputs = make.readStatus(char)?.steps['07-directions']?.inputs
   if (!inputs) return []
   return (directionInfo(view.spec)?.draw ?? []).map((dir) => `07-directions/${dir}.aseprite`).filter((file) => {
     const expected = inputs[file]
     if (!expected) return false
-    const path = assetFile(game, join(view.dir, file))
-    return path === null || sha256File(path) !== expected
+    try {
+      const path = assetFile(game, join(view.dir, file))
+      return path === null || sha256File(path) !== expected
+    } catch {
+      return true
+    }
   })
 }
 
@@ -130,9 +135,12 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
         } catch { /* The registration preview reports unreadable output. */ }
       }
     }
+    const directionFiles = final?.id === '07-directions' && final.state === 'needs_review'
+      ? changedDirectionEditors(game, make, char, view) : []
+    const asepriteUnexported = directionFiles.length ? { step: '07-directions' as const, files: directionFiles } : undefined
     const propRooms = view.spec.kind === 'prop' && view.spec.prop.view === 'quarter'
       && (final?.state === 'done' || final?.state === 'needs_review') ? registeredPropRooms(game, char) : undefined
-    return { ...view, ...materials, mapCompatibilityWarning: compatibilityWarning, mapRegistrationProblem, propRooms, canOpenAseprite, touchAsepriteUnexported, registration: registrationPreview(game, char, view),
+    return { ...view, ...materials, mapCompatibilityWarning: compatibilityWarning, mapRegistrationProblem, propRooms, canOpenAseprite, touchAsepriteUnexported, asepriteUnexported, registration: registrationPreview(game, char, view),
       characterRegistration: characterRegistrationReview(game, view),
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char, game) }
   })
@@ -524,27 +532,40 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   handle('makerRedoTouchMarkup', (gameId, char, ref) => pixelBusy(gameId, char) ??
     thenAgent(gameId, char, redoMakerMarkup(getGame(gameId).path, char, TOUCH_SOURCE, ref, now(), '04-touch')))
   handle('makerCompareTouchMarkup', (gameId, char) => compareMakerMarkup(getGame(gameId).path, char, TOUCH_SOURCE, now(), '04-touch'))
-  handle('makerReflectTouchAseprite', async (gameId, char, attempt): Promise<MakerActionResult> => {
-    const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: '04-touch', message }] })
+  const reflectEditor = async (gameId: string, char: string, step: '04-touch' | '07-directions', attempt: number): Promise<MakerActionResult> => {
+    const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: step, message }] })
     const busy = pixelBusy(gameId, char)
     if (busy !== null) return busy
-    const target = { kind: 'make' as const, gameId, char }
-    if (agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null) {
-      return refuse('에이전트 작업이 끝난 뒤 Aseprite 저장을 반영하세요.')
-    }
+    if (makerAgentBusy(gameId, char)) return refuse('에이전트 작업이 끝난 뒤 Aseprite 저장을 반영하세요.')
     const game = getGame(gameId).path
-    const review = openMakerMarkup(game, char, TOUCH_SOURCE, now(), '04-touch')
-    if (!review.ok) return review
-    if (!Number.isSafeInteger(attempt) || review.value.reflectAttempt !== attempt) {
-      return refuse('손질 그림이 바뀌었습니다. 원본을 다시 여세요.')
-    }
     const path = join(makeDir(game), char)
     const repo = dirname(app.getAppPath())
+    const script = step === '04-touch' ? 'touch.py' : 'directions.py'
+    try {
+      if (step === '04-touch') {
+        const review = openMakerMarkup(game, char, TOUCH_SOURCE, now(), step)
+        if (!review.ok) return review
+        if (!Number.isSafeInteger(attempt) || review.value.reflectAttempt !== attempt) {
+          return refuse('손질 그림이 바뀌었습니다. 원본을 다시 여세요.')
+        }
+      } else {
+        const make = store(gameId)
+        const view = getMake(make, char, now())
+        const review = view?.job.steps.find(record => record.id === step)
+        if (!view || view.stale || view.fileProblem || review?.state !== 'needs_review'
+          || !Number.isSafeInteger(attempt) || review.attempt !== attempt) {
+          return refuse('현재 방향 그림 확인에서만 Aseprite 저장을 반영할 수 있습니다.')
+        }
+        if (!changedDirectionEditors(game, make, char, view).length) return refuse('반영할 방향 그림이 없습니다.')
+      }
+    } catch (error) {
+      return refuse(error instanceof Error ? error.message : String(error))
+    }
     pixelSaves.set(path, 'Aseprite 저장을 반영하고 있습니다. 잠시 뒤 다시 시도하세요.')
     try {
       const env = await toolEnv()
       await new Promise<void>((resolve, reject) =>
-        execFile('python3', [join(repo, 'tools/make/touch.py'), path, '--reflect-aseprite', String(attempt)],
+        execFile('python3', [join(repo, 'tools', 'make', script), path, '--reflect-aseprite', String(attempt)],
           { cwd: repo, env, timeout: 180_000 },
           (error, stdout, stderr) => error ? reject(new Error(stderr.trim() || stdout.trim() || error.message)) : resolve()))
       return { ok: true }
@@ -554,7 +575,8 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       pixelSaves.delete(path)
       ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     }
-  })
+  }
+  handle('makerReflectTouchAseprite', (gameId, char, attempt) => reflectEditor(gameId, char, '04-touch', attempt))
   handle('makerAttachment', (gameId, char) => {
     const game = getGame(gameId).path
     const busy = pixelBusy(gameId, char)
@@ -575,4 +597,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if (result.ok) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return thenAgent(gameId, char, result)
   })
+  handle('makerReflectAseprite', (gameId, char, step, attempt) => step === '07-directions'
+    ? reflectEditor(gameId, char, step, attempt)
+    : { ok: false, problems: [{ field: 'step', message: '이 단계에서는 Aseprite 저장을 반영할 수 없습니다.' }] })
 }

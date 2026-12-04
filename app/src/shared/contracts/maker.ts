@@ -121,6 +121,7 @@ export interface MakerView {
   }
   canOpenAseprite?: boolean
   touchAsepriteUnexported?: boolean
+  asepriteUnexported?: { step: '07-directions'; files: string[] }
   propRooms?: { name: string; count: number; version: 1 | 2 | 3 }[]
   mapMaterialBlockers?: MapMaterialBlocker[]
   /** Saved draft reference and whether current settings allow at least one painted cell to be sent. */

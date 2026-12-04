@@ -221,7 +221,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const manualAgent = useState<AgentId | null>(null)
   const [notice, setNotice] = useState<string | AutoRun>()
   const assetKey = JSON.stringify([gameId, view.char])
-  const [touchReflection, setTouchReflection] = useState<{ key: string; error?: string } | null>(null)
+  const [editorReflection, setEditorReflection] = useState<{ key: string; error?: string } | null>(null)
   const [markupDialog, setMarkupDialog] = useState<{ assetKey: string; file: string; comparing: boolean; touch?: boolean } | null>(null)
   const [motionNotice, setMotionNotice] = useState<{ assetKey: string; message: string }>()
   const doodlePickDialog = useRef<HTMLDialogElement>(null)
@@ -432,25 +432,31 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const reviewAseprite = step.state !== 'needs_review' ? null
     : step.id === '05-joints' ? { motion: '04-touch', note: '여기서 고치면 관절과 부위를 다시 만들어야 합니다.' }
     : step.id === '06-parts' ? { motion: '06-parts', note: '여기서 고친 것은 부위에 들어가지 않습니다. 「부위 고치기」를 쓰세요.' } : null
-  const touchReflectionKey = JSON.stringify([assetKey, step.attempt])
-  const reflection = touchReflection?.key === touchReflectionKey ? touchReflection : null
-  const reflectTouch = async (): Promise<void> => {
+  const directionReview = step.id === '07-directions' && step.state === 'needs_review'
+  const directionUnexported = view.asepriteUnexported?.step === '07-directions'
+  const editorReflectionKey = JSON.stringify([assetKey, step.id, step.attempt])
+  const reflection = editorReflection?.key === editorReflectionKey ? editorReflection : null
+  const reflectEditor = async (): Promise<void> => {
     setBusy(true)
-    setTouchReflection(null)
+    setEditorReflection(null)
     try {
-      const result = await window.wb.makerReflectTouchAseprite(gameId, view.char, step.attempt)
+      const result = directionReview
+        ? await window.wb.makerReflectAseprite(gameId, view.char, step.id, step.attempt)
+        : await window.wb.makerReflectTouchAseprite(gameId, view.char, step.attempt)
       if (!result.ok) {
-        setTouchReflection({ key: touchReflectionKey, error: result.problems.map(problem => problem.message).join(' ') })
+        setEditorReflection({ key: editorReflectionKey, error: result.problems.map(problem => problem.message).join(' ') })
         return
       }
       await onChanged()
-      setTouchReflection({ key: touchReflectionKey })
+      setEditorReflection({ key: editorReflectionKey })
     } catch (error) {
-      setTouchReflection({ key: touchReflectionKey, error: errorText(error) })
+      setEditorReflection({ key: editorReflectionKey, error: errorText(error) })
     } finally {
       setBusy(false)
     }
   }
+  const reflectionBusy = frozen || Boolean(waiting) || run?.state === 'running'
+  const reflectionSummary = reflection ? `다시 검사했습니다 · 안 맞음 ${step.checks.filter(check => !check.ok && check.severity !== 'warning').length} · 주의 ${step.checks.filter(check => check.severity === 'warning').length}` : '\u00a0'
   const canMarkTouch = touchFile && job.kind !== 'map' && step.canRedo && ['done', 'needs_review'].includes(step.state)
     && !frozen && !waiting && run?.state !== 'running'
   const canCompareTouch = touchFile && job.decisions.some(dec => dec.step === '04-touch'
@@ -516,7 +522,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const materialHint = materialBlockers.length > 0 && <div id={`${reasonId}-materials`}>{materialBlockers.map(({ name, message, pending }) =>
     <p className="caption" key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>
   const showDecisionDestination = stage.id === active.id && !terrainView && !view.stale && !lastGate && (gateStep !== null || (picking && pickStep.canPick))
-  const canConfirmNow = gateStep !== null && !earlierConversion && (terrainView ? terrainRevision !== null : stage.id === active.id) && !view.stale && !frozen && !hasUnsentEdits && materialBlockers.length === 0 && (!lastGate || !view.mapRegistrationProblem) && (requiredReason === null || confirmReason.trim() !== '')
+  const canConfirmNow = gateStep !== null && view.asepriteUnexported?.step !== gateStep.id && !earlierConversion && (terrainView ? terrainRevision !== null : stage.id === active.id) && !view.stale && !frozen && !hasUnsentEdits && materialBlockers.length === 0 && (!lastGate || !view.mapRegistrationProblem) && (requiredReason === null || confirmReason.trim() !== '')
   const confirm = (): void => {
     if (!gateStep || !canConfirmNow) return
     if (terrainView && terrainRevision) {
@@ -915,7 +921,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     </>}
     head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={status}
       actions={<>{frame?.actions}{reviewAseprite ? <AsepriteButton key={reviewAseprite.motion} gameId={gameId} name={view.char} source="maker" {...reviewAseprite} />
-        : !touchFile && frame?.aseprite}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
+        : !touchFile && step.id !== '07-directions' && frame?.aseprite}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
         {view.stale && <Button variant="primary" onClick={onRequests}>요청 다시 저장</Button>}
         {!terrainView && active.state === 'review' && stage.id !== active.id && !view.stale && (
@@ -1001,7 +1007,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {stage.id === 'joints' && step.outputs.length > 0 && <JointsReview gameId={gameId} view={view} version={reviewVersion} waitingId={step.waiting?.id ?? ''}
           jointView={jointView} onJointView={setJointView} editable={!frozen && step.canFix} backdrop={backdrop} onChange={setFix} />}
         {stage.id === 'joints' && step.outputs.length === 0 && <div className="mk-empty">아직 결과가 없습니다</div>}
-        {showFinal && <FinalOutput showPoses={showPoses} showDirections={showDirections} controls={outputControls} gameId={gameId} view={view} version={reviewVersion} editable={(stage.id === 'finish' || stage.id === 'poses') && step.canFix && !frozen} backdrop={backdrop} edits={fix} roomDoodle={roomDoodle}
+        {showFinal && <FinalOutput showPoses={showPoses} showDirections={showDirections} directionReview={directionReview} controls={outputControls} gameId={gameId} view={view} version={reviewVersion} editable={(stage.id === 'finish' || stage.id === 'poses') && step.canFix && !frozen} backdrop={backdrop} edits={fix} roomDoodle={roomDoodle}
           onEdits={editingPlacement ? editPlacement : setFix}
           onFinishedPropLight={editFinishedPropLight ? (glow) => {
             void act(() => window.wb.makerFix(gameId, view.char, '05-prop', { glow }, ''), () => setSelected('finish'), true)
@@ -1140,11 +1146,18 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {touchFile && <>
         <p role="status" className="caption">{reflection?.error ?? (view.touchAsepriteUnexported
           ? 'Aseprite에서 저장한 내용이 그림에 반영되지 않았습니다.'
-          : reflection ? `다시 검사했습니다 · 안 맞음 ${step.checks.filter(check => !check.ok && check.severity !== 'warning').length} · 주의 ${step.checks.filter(check => check.severity === 'warning').length}` : '\u00a0')}</p>
+          : reflectionSummary)}</p>
         <AsepriteButton gameId={gameId} name={view.char} source="maker" motion="04-touch" />
         {step.state === 'needs_review' && job.kind !== 'map' &&
-          <Button disabled={!view.touchAsepriteUnexported || frozen || Boolean(waiting) || run?.state === 'running'}
-            onClick={() => void reflectTouch()}>Aseprite에서 고친 것 반영</Button>}
+          <Button disabled={!view.touchAsepriteUnexported || reflectionBusy}
+            onClick={() => void reflectEditor()}>Aseprite에서 고친 것 반영</Button>}
+      </>}
+      {directionReview && <>
+        <p role="status" className="caption">{reflection?.error ?? (directionUnexported
+          ? 'Aseprite에서 저장한 방향 그림이 반영되지 않았습니다.' : reflectionSummary)}</p>
+        <Button disabled={!directionUnexported || reflectionBusy || view.stale} onClick={() => void reflectEditor()}>
+          Aseprite에서 고친 것 반영
+        </Button>
       </>}
       {canViewConversion && <Button pressed={earlierConversion} onClick={() => setSelectedConversion(earlierConversion ? null : conversionKey)}>변환 결과 보기</Button>}
       {!touchReview && pixelWarnings}
