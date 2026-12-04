@@ -1,4 +1,6 @@
 // Read-only part review geometry. Positive angles turn counter-clockwise on the picture.
+import { polygonMask } from '../../../../shared/polygonCells'
+import { strokeCells } from '../../../../shared/maker/review'
 import type { Point } from '../../../../shared/maker/projection'
 
 export interface ReviewPart { name: string; bone: string; parent: string | null; pivot: Point }
@@ -96,6 +98,22 @@ export function topLayer(masks: readonly Uint8Array[], cell: number): number {
   return -1
 }
 
+export function lassoCells(path: readonly Point[], w: number, h: number): Point[] {
+  const cells = new Map<string, Point>()
+  const points = path.map(([x, y]): Point => [Math.max(0, Math.min(w - 1, x)), Math.max(0, Math.min(h - 1, y))])
+  const mask = polygonMask(points.map(([x, y]) => ({ x, y })), w, h)
+  mask.forEach((set, k) => {
+    if (set) cells.set(`${k % w},${Math.floor(k / w)}`, [k % w, Math.floor(k / w)])
+  })
+  // Keep the traced edge, including clicks and a lasso only one row or column high.
+  let previous = points.at(-1)
+  for (const p of points) {
+    for (const cell of strokeCells(previous ?? p, p)) cells.set(cell.join(','), cell)
+    previous = p
+  }
+  return [...cells.values()]
+}
+
 /**
  * 부위 고치기 (끌어서 밀기, 2026-11-18). `owner` is each cell's part before any edit (the front-most layer; null where the
  * picture is empty) and `moves` the cells handed over so far ("x,y" → part). These helpers keep every part's land in one
@@ -118,25 +136,25 @@ export function canPush(owner: readonly (string | null)[], w: number, h: number,
  * A drag's cells, in order, go to `target` when canPush allows it, counting the cells this drag already took: the border
  * moves only where the drag pushes it. A cell given back to its own part drops its move.
  */
-export function pushBorder(owner: readonly (string | null)[], w: number, h: number, moves: ReadonlyMap<string, string>, target: string, cells: readonly Point[]): Map<string, string> {
+export function pushBorder(owner: readonly (string | null)[], w: number, h: number, moves: ReadonlyMap<string, string>, target: string, cells: readonly Point[], keep?: ReadonlyMap<string, string>): Map<string, string> {
   const next = new Map(moves)
   for (const [x, y] of cells) {
     if (!canPush(owner, w, h, next, target, [x, y])) continue
     if (owner[y * w + x] === target) next.delete(`${x},${y}`)
     else next.set(`${x},${y}`, target)
   }
-  return dropIslands(owner, w, h, next)
+  return dropIslands(owner, w, h, next, keep)
 }
 
 /** Alt + drag: the drag's moved cells go back to their own part. */
-export function giveBack(owner: readonly (string | null)[], w: number, h: number, moves: ReadonlyMap<string, string>, cells: readonly Point[]): Map<string, string> {
+export function giveBack(owner: readonly (string | null)[], w: number, h: number, moves: ReadonlyMap<string, string>, cells: readonly Point[], keep?: ReadonlyMap<string, string>): Map<string, string> {
   const next = new Map(moves)
   for (const [x, y] of cells) next.delete(`${x},${y}`)
-  return dropIslands(owner, w, h, next)
+  return dropIslands(owner, w, h, next, keep)
 }
 
 /** Moved cells that no longer reach their part's own cells (on sides, through cells the part holds) go back to their own part. */
-export function dropIslands(owner: readonly (string | null)[], w: number, h: number, moves: ReadonlyMap<string, string>): Map<string, string> {
+export function dropIslands(owner: readonly (string | null)[], w: number, h: number, moves: ReadonlyMap<string, string>, keep?: ReadonlyMap<string, string>): Map<string, string> {
   const next = new Map(moves)
   const held = holder(owner, w, h, next)
   for (const part of new Set(moves.values())) {
@@ -154,7 +172,7 @@ export function dropIslands(owner: readonly (string | null)[], w: number, h: num
     }
     for (const [key, p] of next) {
       const [x, y] = key.split(',').map(Number)
-      if (p === part && reached[y * w + x] !== 1) next.delete(key)
+      if (p === part && keep?.get(key) !== p && reached[y * w + x] !== 1) next.delete(key)
     }
   }
   return next

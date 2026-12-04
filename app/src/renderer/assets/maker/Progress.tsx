@@ -881,7 +881,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const editFinishedPropLight = job.kind === 'prop' && active.id === 'complete' && (stage.id === 'finish' || complete)
     && step.canRedo && !frozen && !view.stale
   const partsProps = { view, step, image, data: partReview, loading: partsLoading, picture: { selected: pictureView, onSelect: setPictureView }, backdrop,
-    parts: { active: parts.litPart, suspect: parts.editing === null ? parts.hoverSuspect : null, onHover: parts.setHovered, onPin: parts.pin, edit: parts.editing } }
+    parts: { active: parts.litPart, suspect: parts.editing === null ? parts.hoverSuspect : null, onHover: parts.setHovered, onPin: parts.pin, edit: parts.editing, editable: stage.id === 'parts' && reviewableParts } }
   // The review screen places 부위's pieces itself: views in the 보기 줄, the picture on the stage, 같음/다름 in the 읽는 줄.
   const partsView = showFinal && !showDirections && job.kind === 'character' ? partsReviewParts(partsProps) : null
   const partsListed = !working && (stage.id === 'parts' || stage.id === 'complete') && partReview !== null

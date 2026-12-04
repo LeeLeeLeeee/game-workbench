@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PartMoveBasis } from '../../../shared/contracts/maker'
 import type { Point } from '../../../shared/maker/projection'
-import { canPush, drawnBox, hiddenCells, partColour, partRing, readPartChecks, readPartRig, topLayer, type JointCheck, type PartChecks, type PartRig, type SuspectCells } from './progress/partReview'
+import { canPush, drawnBox, hiddenCells, lassoCells, partColour, partRing, readPartChecks, readPartRig, topLayer, type JointCheck, type PartChecks, type PartRig, type SuspectCells } from './progress/partReview'
 import { strokeCells } from '../../../shared/maker/review'
 import { Button, Spinner } from '../../ui'
 import { jointFinding, partLabel } from './helpers'
@@ -139,6 +139,7 @@ interface PictureProps {
    * pushes its border into the neighbours, Alt + drag gives cells back and the right button pans.
    */
   edit?: PartEdit | null
+  editable?: boolean
   /** 겹쳐 보기 (2026-11-23): only these parts are drawn (null = all); the pointer names the front-most part drawn. */
   shownParts?: ReadonlySet<string> | null
   /** 겹쳐 보기: each drawn part's hidden fill in pink, at its own place in the order (a part in front covers it). */
@@ -179,7 +180,7 @@ function changedCells(from: ReadonlyMap<string, string>, to: ReadonlyMap<string,
  * In 부위 고치기 the yellow outline follows the widened part's land as it grows, and the cell under the pointer shows what a
  * drag there would do.
  */
-export function PartPicture({ data, tint, active, suspect, backdrop, onHover, onPin, edit = null, shownParts = null, fills = false }: PictureProps) {
+export function PartPicture({ data, tint, active, suspect, backdrop, onHover, onPin, edit = null, editable = false, shownParts = null, fills = false }: PictureProps) {
   const { rig, layers, checks, owner } = data
   const drawn = shownParts === null ? layers : layers.filter((l) => shownParts.has(l.name))
   /** Each cell's front-most part among those drawn (the whole owner when all are). */
@@ -196,6 +197,9 @@ export function PartPicture({ data, tint, active, suspect, backdrop, onHover, on
   const [pointer, setPointer] = useState<PointerCell | null>(null)
   /** The drag under way (부위 고치기), for the count beside the pointer: the cells before it and whether it gives back. */
   const [dragging, setDragging] = useState<{ before: ReadonlyMap<string, string>; back: boolean } | null>(null)
+  const [trace, setTrace] = useState<Point[]>([])
+  const traceRef = useRef<Point[]>([])
+  const [receiving, setReceiving] = useState('')
   const picture = useRef<SVGSVGElement>(null)
   /** The drag's last cell (so a fast drag covers every crossed cell) and whether it gives back; null when no drag. */
   const drag = useRef<{ last: Point; back: boolean } | null>(null)
@@ -209,7 +213,10 @@ export function PartPicture({ data, tint, active, suspect, backdrop, onHover, on
   const shown = scale * zoom
   const zoomPercent = Math.round(shown * 100)
   const moves = edit?.cells ?? null
-  const target = edit?.target ?? null
+  const lasso = edit?.tool === 'lasso'
+  const selection = lasso ? edit?.selection ?? null : null
+  const unavailable = edit?.busy || Boolean(edit?.problem)
+  const target = lasso ? null : edit?.target ?? null
   const litName = edit !== null ? target : suspect?.part ?? active
   const lit = shownParts === null ? layers.find((l) => l.name === litName) ?? null : null
   const suspects = edit !== null || shownParts !== null ? [] : suspect !== null ? [suspect] : checks.suspects.filter((s) => s.part === litName)
@@ -245,11 +252,12 @@ export function PartPicture({ data, tint, active, suspect, backdrop, onHover, on
   }, [stage])
 
   /** The canvas cell at this screen point (empty ones too), or null outside the picture. */
-  const cellAt = (clientX: number, clientY: number): Point | null => {
+  const cellAt = (clientX: number, clientY: number, clamp = false): Point | null => {
     const box = picture.current?.getBoundingClientRect()
     if (box === undefined) return null
     const x = Math.floor((clientX - box.left) / box.width * w)
     const y = Math.floor((clientY - box.top) / box.height * h)
+    if (clamp) return [Math.max(0, Math.min(w - 1, x)), Math.max(0, Math.min(h - 1, y))]
     return x < 0 || y < 0 || x >= w || y >= h ? null : [x, y]
   }
   const partAt = (clientX: number, clientY: number): string | null => {
@@ -274,9 +282,34 @@ export function PartPicture({ data, tint, active, suspect, backdrop, onHover, on
     return true
   }
 
+  const clearTrace = (): void => {
+    traceRef.current = []
+    setTrace([])
+  }
+  const track = (at: Point): void => {
+    const last = traceRef.current.at(-1)
+    if (last?.[0] === at[0] && last[1] === at[1]) return
+    traceRef.current = [...traceRef.current, at]
+    setTrace(traceRef.current)
+  }
+  const selected = selection?.cells ?? []
+  const count = selected.filter(([x, y]) => {
+    const key = `${x},${y}`
+    const held = moves?.get(key) ?? owner[y * w + x]
+    return held !== null && held !== receiving
+  }).length
+  const skipped = selected.length - count + (selection?.skipped ?? 0)
+  const bounds = selected.reduce(([left, top, right, bottom], [x, y]) =>
+    [Math.min(left, x), Math.min(top, y), Math.max(right, x + 1), Math.max(bottom, y + 1)], [w, h, 0, 0])
+  const anchor = view.at[0] + (bounds[0] + bounds[2]) / 2 * shown
+  const above = view.at[1] + bounds[1] * shown - 38
+  const toolbarTop = Math.max(4, Math.min(room.height - 36, above >= 4 ? above : view.at[1] + bounds[3] * shown + 4))
+  const hoveredName = lasso && pointer ? moves?.get(pointer.cell.join(',')) ?? pointer.name : null
+  const arrow: Partial<Record<string, Point>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+
   /** 부위 고치기: what a drag over the pointer's cell would do now, shown on that cell. */
   const preview = ((): { fill: string; stroke: string; dashed: boolean; text: string } | null => {
-    if (edit === null || pointer === null) return null
+    if (edit === null || lasso || unavailable || pointer === null) return null
     const key = pointer.cell.join(',')
     const own = owner[pointer.cell[1] * w + pointer.cell[0]]
     const held = edit.cells.get(key) ?? own
@@ -299,30 +332,78 @@ export function PartPicture({ data, tint, active, suspect, backdrop, onHover, on
 
   // The wheel zooms around the pointer and a drag pans, as on 관절; a press let go without moving pins the part under it
   // (or lets go on an empty cell), and a double click fits the picture again. In 부위 고치기 the left drag pushes borders.
-  return <figure className="mk-figure mk-part-picture">
+  return <figure className="mk-figure mk-part-picture" data-editable={editable}>
     <div ref={setStage} className="mk-img-stage" data-backdrop={backdrop} data-pan="true" data-editing={edit !== null}
+      tabIndex={lasso ? 0 : undefined} aria-label={lasso ? '부위 올가미 무대' : undefined}
       onPointerDown={(e) => {
+        if (!e.isPrimary) return
+        if (e.target instanceof Element && e.target.closest('.mk-part-lasso-tools')) return
         if (edit === null) { startPan(e); return }
         if (e.button !== 0) { startPan(e, 2); return }
+        if (unavailable) return
         e.currentTarget.setPointerCapture(e.pointerId)
-        dragTo(e, true)
+        if (!lasso) { dragTo(e, true); return }
+        const at = cellAt(e.clientX, e.clientY)
+        if (at === null) return
+        e.currentTarget.focus({ preventScroll: true })
+        edit.onSelect(null)
+        track(at)
       }}
       onPointerMove={(e) => {
         const at = cellAt(e.clientX, e.clientY)
         const name = at === null ? null : seen[at[1] * w + at[0]]
         setPointer(at === null ? null : { cell: at, name, alt: e.altKey })
         if (edit === null) onHover(name)
-        if (drag.current !== null) dragTo(e, false)
+        if (lasso && traceRef.current.length > 0) {
+          const clamped = cellAt(e.clientX, e.clientY, true)
+          if (clamped) track(clamped)
+        } else if (drag.current !== null) dragTo(e, false)
         else movePan(e)
       }}
       onPointerLeave={() => { setPointer(null); if (edit === null) onHover(null) }}
-      onPointerCancel={() => { endDrag(); endPan() }}
+      onPointerCancel={() => { clearTrace(); endDrag(); endPan() }}
+      onLostPointerCapture={() => { if (traceRef.current.length > 0) clearTrace() }}
       onPointerUp={(e) => {
+        if (edit && lasso && traceRef.current.length > 0) {
+          const at = cellAt(e.clientX, e.clientY, true)
+          if (at) track(at)
+          edit.onSelect({ cells: lassoCells(traceRef.current, w, h), skipped: 0 })
+          clearTrace()
+          return
+        }
         if (endDrag()) return
         if (!endPan() && edit === null) onPin(partAt(e.clientX, e.clientY))
       }}
+      onKeyDown={(e) => {
+        if (!edit || !lasso || unavailable) return
+        if (e.key === 'Escape' && (selection || traceRef.current.length > 0)) {
+          e.preventDefault()
+          e.stopPropagation()
+          clearTrace()
+          edit.onSelect(null)
+          return
+        }
+        if (e.target !== e.currentTarget || selection === null) return
+        const direction = arrow[e.key]
+        if (e.key === 'Delete') {
+          e.preventDefault()
+          e.stopPropagation()
+          edit.onSelect(null)
+        } else if (e.key === 'Enter' && receiving !== '' && count > 0) {
+          e.preventDefault()
+          e.stopPropagation()
+          edit.onMoveSelection(receiving)
+        } else if (direction !== undefined) {
+          e.preventDefault()
+          e.stopPropagation()
+          const step = e.shiftKey ? 10 : 1
+          const dx = Math.max(-bounds[0], Math.min(w - bounds[2], direction[0] * step))
+          const dy = Math.max(-bounds[1], Math.min(h - bounds[3], direction[1] * step))
+          edit.onSelect({ cells: selected.map(([x, y]) => [x + dx, y + dy]), skipped: 0 })
+        }
+      }}
       onContextMenu={(e) => { if (edit !== null) e.preventDefault() }}
-      onDoubleClick={() => aim(null)}>
+      onDoubleClick={(e) => { if (!(e.target instanceof Element && e.target.closest('.mk-part-lasso-tools'))) aim(null) }}>
       <span className="mk-zoom-badge" aria-label={`확대 ${zoomPercent}%`}>{zoomPercent}%</span>
       <svg ref={picture} role="img" aria-label={label} width={w * shown} height={h * shown} viewBox={`0 0 ${w} ${h}`}
         style={{ position: 'absolute', left: 0, top: 0, margin: 0, transform: `translate(${view.at[0]}px, ${view.at[1]}px)` }}>
@@ -363,14 +444,35 @@ export function PartPicture({ data, tint, active, suspect, backdrop, onHover, on
         {preview && pointer && <rect data-preview="" x={pointer.cell[0]} y={pointer.cell[1]} width={1} height={1} pointerEvents="none"
           fill={preview.fill} fillOpacity={0.9} stroke={preview.stroke} strokeWidth={2 / shown} strokeDasharray={preview.dashed ? `${3 / shown} ${2 / shown}` : undefined} />}
         {tip}
+        {lasso && hoveredName && pointer && trace.length === 0 && selected.length === 0 && <rect x={pointer.cell[0]} y={pointer.cell[1]}
+          width={1} height={1} fill="#fff" fillOpacity={0.06} stroke="#fff" strokeOpacity={0.55} vectorEffect="non-scaling-stroke" pointerEvents="none" />}
+        {lasso && trace.length > 0 && <polygon points={trace.map(([x, y]) => `${x + 0.5},${y + 0.5}`).join(' ')}
+          fill="#fff" fillOpacity={0.06} fillRule="evenodd" stroke="#fff" strokeOpacity={0.55} vectorEffect="non-scaling-stroke" pointerEvents="none" />}
+        {selected.length > 0 && <path d={selected.map(([x, y]) => `M${x} ${y}h1v1h-1z`).join('')}
+          fill="#fff" fillOpacity={0.06} stroke="#fff" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
       </svg>
       {edit === null && litName && tipAt && <span role="tooltip" className="mk-part-tip" style={{
         top: Math.max(4, Math.min(room.height - 28, view.at[1] + (tipAt[1] + 0.5) * shown - 30)),
         transform: `translateX(clamp(4px, calc(${view.at[0] + (tipAt[0] + 0.5) * shown}px - 50%), calc(${room.width - 4}px - 100%)))`
       }}><PartName name={litName} /></span>}
+      {lasso && hoveredName && pointer && trace.length === 0 && selected.length === 0 && <span role="tooltip" className="mk-part-tip mk-part-lasso-tip" style={{
+        top: Math.max(4, view.at[1] + pointer.cell[1] * shown - 28),
+        transform: `translateX(clamp(4px, ${view.at[0] + pointer.cell[0] * shown}px, calc(${room.width - 4}px - 100%)))`
+      }}>{partLabel(hoveredName)}</span>}
+      {edit && selected.length > 0 && <div role="group" aria-label="고른 칸 옮기기" className="mk-part-lasso-tools" style={{
+        top: toolbarTop, transform: `translateX(clamp(4px, calc(${anchor}px - 50%), calc(${room.width - 4}px - 100%)))`
+      }}>
+        <span>{count}칸 고름 · {skipped}칸 건너뜀</span>
+        <select aria-label="보낼 부위" value={receiving} disabled={unavailable} onChange={(e) => setReceiving(e.target.value)}>
+          <option value="">보낼 부위</option>
+          {rig.parts.map((part) => <option key={part.name} value={part.name}>{partLabel(part.name)}</option>)}
+        </select>
+        <Button variant="primary" disabled={!receiving || count === 0 || unavailable} onClick={() => edit.onMoveSelection(receiving)}>옮기기</Button>
+      </div>}
     </div>
-    <figcaption className="caption">{edit !== null
-      ? `${label} · ${target === null ? '넓힐 부위를 목록에서 고르세요' : `노란 테두리가 ${partLabel(target)} 영역`}. 왼쪽 버튼으로 끌면 맞닿은 이웃 칸을 가져오고, Alt(Option)를 누른 채 끌면 돌려줍니다. 오른쪽 버튼으로 끌면 그림이 움직입니다.`
+    <figcaption className="caption">{lasso
+      ? `${pointer ? `X ${pointer.cell[0]} · Y ${pointer.cell[1]}` : '칸을 둘러 고르세요'} · 방향키 1칸 · Shift 10칸 · Del/Esc 풀기`
+      : edit !== null ? `${label} · ${target === null ? '넓힐 부위를 목록에서 고르세요' : `노란 테두리가 ${partLabel(target)} 영역`}. 왼쪽 버튼으로 끌면 맞닿은 이웃 칸을 가져오고, Alt(Option)를 누른 채 끌면 돌려줍니다. 오른쪽 버튼으로 끌면 그림이 움직입니다.`
       : <>{label}{lit && ` · ${partLabel(lit.name)}${lit.hidden ? ' · 빗금은 가려진 곳을 채운 칸' : ''}`}
         {pinkCells > 0 && ` · 분홍 ${pinkCells}칸은 하늘색 테두리 부위(${counterparts.map((l) => partLabel(l.name)).join(', ')}) 것일 수 있습니다`}
         {layers.length < rig.parts.length && ' · 일부 부위 그림이 없습니다'}</>}</figcaption>
@@ -378,20 +480,21 @@ export function PartPicture({ data, tint, active, suspect, backdrop, onHover, on
 }
 
 /** 부위 고치기's commands above the picture (2026-11-18): the part being widened, the cells moved so far, undo and apply. */
-export function PartEditBar({ edit, rig }: { edit: PartEdit; rig: PartRig }) {
-  const gained = [...[...edit.cells.values()].reduce((m, part) => m.set(part, (m.get(part) ?? 0) + 1), new Map<string, number>())]
-  const index = edit.target === null ? -1 : rig.parts.findIndex((p) => p.name === edit.target)
-  return <div className="mk-edit-bar">
+export function PartEditBar({ edit }: { edit: PartEdit | null }) {
+  const gained = new Map<string, number>()
+  for (const part of edit?.cells.values() ?? []) gained.set(part, (gained.get(part) ?? 0) + 1)
+  const locked = edit === null || edit.busy || Boolean(edit.problem)
+  return <div className="mk-edit-bar" data-inactive={edit === null}>
     <div role="toolbar" aria-label="부위 고치기 도구" className="mk-canvas-tools">
-      <span className="mk-edit-target">{edit.target === null ? '넓힐 부위를 목록에서 고르세요'
-        : <><span className="mk-part-swatch" style={{ background: partColour(Math.max(0, index)) }} aria-hidden="true" />{partLabel(edit.target)} 영역 넓히기</>}</span>
-      <Button disabled={!edit.canUndo || edit.busy} onClick={edit.onUndo}>되돌리기</Button>
-      <Button disabled={edit.cells.size === 0 || edit.busy} onClick={edit.onClear}>처음으로</Button>
-      <Button variant="primary" disabled={edit.cells.size === 0 || edit.busy} icon={edit.busy ? <Spinner /> : undefined} onClick={edit.onApply}>{edit.busy ? '적용하는 중…' : '적용하기'}</Button>
-      <Button disabled={edit.busy} onClick={edit.onStop}>그만두기</Button>
+      <Button variant="segment" pressed={edit?.tool === 'push'} disabled={locked} onClick={() => edit?.onTool('push')}>밀기</Button>
+      <Button variant="segment" pressed={edit?.tool === 'lasso'} disabled={locked} onClick={() => edit?.onTool('lasso')}>올가미</Button>
+      <Button disabled={!edit?.canUndo || locked} onClick={edit?.onUndo}>되돌리기</Button>
+      <Button disabled={!edit?.cells.size || locked} onClick={edit?.onClear}>처음으로</Button>
+      <Button variant="primary" disabled={!edit?.cells.size || locked} aria-busy={edit?.busy || undefined} onClick={edit?.onApply}>적용하기</Button>
+      <Button disabled={edit === null || edit.busy} onClick={edit?.onStop}>그만두기</Button>
     </div>
-    <p role="status" className="caption mk-view-purpose">{edit.busy && <Spinner />}{edit.note || (gained.length === 0 ? '아직 옮긴 칸이 없습니다.'
-      : `옮길 칸: ${gained.map(([part, n]) => `${partLabel(part)} +${n}`).join(' · ')}. 적용하기를 누르면 부위를 다시 자릅니다.`)}</p>
+    <p role="status" className="caption mk-view-purpose">{edit?.busy && <Spinner />}{edit?.problem || edit?.note || (gained.size === 0 ? '아직 옮긴 칸이 없습니다.'
+      : `옮길 칸 ${[...gained].map(([part, n]) => `${partLabel(part)} +${n}`).join(' · ')}. 적용하기를 누르면 부위를 다시 자릅니다.`)}</p>
   </div>
 }
 
@@ -403,7 +506,7 @@ interface ControlsProps {
   onHover: (name: string | null) => void
   onPin: (name: string | null) => void
   /** Starts 부위 고치기 widening the pinned part; null when it cannot be done now. */
-  onFixPart: ((name: string) => void) | null
+  onFixPart: ((name: string | null, tool?: PartTool) => void) | null
   onSuggest: ((suspect: SuspectCells) => void) | null
   /** A suspect item under the pointer (or its button focused) shows on the picture. */
   onSuspect: (suspect: SuspectCells | null) => void
@@ -412,6 +515,9 @@ interface ControlsProps {
 }
 
 /** 부위 고치기's state and commands, kept by the stage screen (Progress). */
+export type PartTool = 'push' | 'lasso'
+export interface PartSelection { cells: Point[]; skipped: number }
+
 export interface PartEdit {
   /** Cells handed to other parts so far ("x,y" → part). */
   cells: ReadonlyMap<string, string>
@@ -420,6 +526,12 @@ export interface PartEdit {
   canUndo: boolean
   busy: boolean
   note: string
+  problem: string | null
+  tool: PartTool
+  selection: PartSelection | null
+  onTool: (tool: PartTool) => void
+  onSelect: (selection: PartSelection | null) => void
+  onMoveSelection: (part: string) => void
   onUndo: () => void
   onClear: () => void
   onApply: () => void
@@ -460,17 +572,18 @@ export function PartReviewControls({ changes, data, pinned, onHover, onPin, onFi
     {/* Always there while fixes can be sent (2026-11-18 부위 고치기), so pinning does not change the column's height. */}
     {moveNote !== null && <section aria-label="부위 고치기">
       <h3 className="h-card">부위 고치기</h3>
-      {edit === null ? <>
-        <Button disabled={onFixPart === null || pinned === null} disabledReason={moveNote || (pinned === null ? '목록이나 그림에서 부위를 먼저 누르세요' : null)}
-          onClick={() => { if (pinned !== null) onFixPart?.(pinned) }}>{pinned === null ? '부위 영역 넓히기' : `${partLabel(pinned)} 영역 넓히기`}</Button>
-      </> : <p className="caption">{edit.target === null ? '넓힐 부위를 목록에서 누르세요.' : `${partLabel(edit.target)} 영역을 넓히는 중입니다. 목록에서 다른 부위를 누르면 그 부위를 넓힙니다.`} 되돌리기와 적용하기는 그림 위에 있습니다.</p>}
+      <div className="mk-view-tabs">
+        <Button disabled={onFixPart === null || pinned === null || edit !== null} disabledReason={moveNote || (pinned === null ? '목록이나 그림에서 부위를 먼저 누르세요' : null)}
+          onClick={() => onFixPart?.(pinned)}>{pinned === null ? '부위 영역 넓히기' : `${partLabel(pinned)} 영역 넓히기`}</Button>
+        <Button disabled={onFixPart === null || edit !== null} onClick={() => onFixPart?.(pinned, 'lasso')}>올가미로 고르기</Button>
+      </div>
       <p className="caption mk-part-move-note" aria-live="polite">{moveNote}</p>
     </section>}
     <section aria-label="부위 배정 확인">
       <h3 className="h-card">다른 부위의 픽셀이 섞였나요?</h3>
       {!data.checks.hasSuspectCheck ? <p className="caption">섞인 칸을 찾는 검사를 아직 하지 않았습니다.</p> : data.checks.suspects.length === 0 ? <p className="caption">따로 살펴볼 픽셀이 없습니다.</p> : <ul className="mk-quality-list">{data.checks.suspects.map((s, i) => <li key={i} onPointerEnter={() => onSuspect(s)} onPointerLeave={() => onSuspect(null)}>
         <span className="caption">{partLabel(s.part)}에 있는 분홍 {s.cells.length}칸이 {partLabel(s.suggestedPart)}의 일부인지 확인하세요.</span>
-        {onSuggest && <Button onFocus={() => onSuspect(s)} onBlur={() => onSuspect(null)} onClick={() => onSuggest(s)}>{partLabel(s.suggestedPart)} 부위로 고치기</Button>}
+        {onSuggest && <Button disabled={edit?.busy} onFocus={() => onSuspect(s)} onBlur={() => onSuspect(null)} onClick={() => onSuggest(s)}>{partLabel(s.suggestedPart)} 부위로 고치기</Button>}
       </li>)}</ul>}
     </section>
   </div>

@@ -7,9 +7,19 @@ import type { Point } from '../../../../shared/maker/projection'
 import { dropIslands, giveBack, pushBorder, type SuspectCells } from './partReview'
 import { errorText } from '../../../input'
 import { partLabel } from '../helpers'
-import type { PartEdit, PartReviewData } from '../PartReview'
+import type { PartEdit, PartReviewData, PartSelection, PartTool } from '../PartReview'
 
-export interface PartDraft { basis: PartMoveBasis; cells: Map<string, string> }
+interface PartChanges {
+  cells: Map<string, string>
+  lasso: ReadonlyMap<string, string>
+}
+
+export interface PartDraft { basis: PartMoveBasis; changes: PartChanges; tool: PartTool }
+
+const emptyChanges = (): PartChanges => ({ cells: new Map(), lasso: new Map() })
+const keepLasso = (changes: PartChanges, cells: Map<string, string>): PartChanges => ({
+  cells, lasso: new Map([...changes.lasso].filter(([key, part]) => cells.get(key) === part))
+})
 
 interface PartEditArgs {
   gameId: string
@@ -30,8 +40,10 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
   /** The suspect item under the pointer: the picture shows its cells with both parts. */
   const [hoverSuspect, setHoverSuspect] = useState<SuspectCells | null>(null)
   /** Cells handed to other parts ("x,y" → part) while 부위 고치기 is on, and each stroke's state before. */
-  const [partEdit, setPartEdit] = useState<Map<string, string> | null>(null)
-  const [editHistory, setEditHistory] = useState<Map<string, string>[]>([])
+  const [partEdit, setPartEdit] = useState<PartChanges | null>(null)
+  const [editHistory, setEditHistory] = useState<PartChanges[]>([])
+  const [tool, setTool] = useState<PartTool>('push')
+  const [selection, setSelection] = useState<PartSelection | null>(null)
   const [editBusy, setEditBusy] = useState(false)
   const [editNote, setEditNote] = useState('')
   const [basis, setBasis] = useState<PartMoveBasis | null>(null)
@@ -43,13 +55,14 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
   const pin = (name: string | null): void => setPinned((was) => partEdit !== null ? name ?? was : name === null || was === name ? null : name)
 
   /** 부위 고치기 on, widening `name`. */
-  const fixPart = (name: string): void => {
-    if (!partReview?.basis || editProblem) return
+  const fixPart = (name: string | null, nextTool: PartTool = 'push'): void => {
+    if (!onParts || !partReview?.basis || editProblem || editBusy) return
     setBasis(basis ?? partReview.basis)
     // The commands sit above the picture of parts (부위 색 or 원래 색), not above 합친 그림 or 확정한 원본.
     showParts()
-    setPartEdit((was) => was ?? new Map())
-    setEditHistory([])
+    setPartEdit((was) => was ?? emptyChanges())
+    setTool(nextTool)
+    setSelection(null)
     setEditNote('')
     setHovered(null)
     setHoverSuspect(null)
@@ -57,20 +70,22 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
   }
   /** "○○ 부위로 고치기": the suspect cells go to the suggested part in 부위 고치기 (those cut off from it stay), applied by the user. */
   const suggest = (suspect: SuspectCells): void => {
-    if (!partReview?.basis || editProblem) return
+    if (!onParts || !partReview?.basis || editProblem || editBusy) return
     setBasis(basis ?? partReview.basis)
     const [w, h] = partReview.rig.canvas
-    const before = partEdit ?? new Map<string, string>()
-    const placed = new Map(before)
+    const before = partEdit ?? emptyChanges()
+    const placed = new Map(before.cells)
     for (const [x, y] of suspect.cells) {
       if (partReview.owner[y * w + x] === suspect.suggestedPart) placed.delete(`${x},${y}`)
       else placed.set(`${x},${y}`, suspect.suggestedPart)
     }
-    const next = dropIslands(partReview.owner, w, h, placed)
+    const next = dropIslands(partReview.owner, w, h, placed, before.lasso)
     const kept = suspect.cells.filter(([x, y]) => (next.get(`${x},${y}`) ?? partReview.owner[y * w + x]) === suspect.suggestedPart).length
     setEditHistory((hist) => [...hist, before])
     showParts()
-    setPartEdit(next)
+    setPartEdit(keepLasso(before, next))
+    setTool('push')
+    setSelection(null)
     setEditNote(kept < suspect.cells.length ? `${suspect.cells.length - kept}칸은 ${partLabel(suspect.suggestedPart)}에 이어지지 않아 옮기지 않았습니다.` : '')
     setHovered(null)
     setHoverSuspect(null)
@@ -78,17 +93,45 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
   }
   /** One drag over the picture: it pushes the widened part's border, or with Alt gives cells back (one undo step per drag). */
   const strokeParts = (cells: Point[], back: boolean, start: boolean): void => {
-    if (partReview === null || editProblem) return
+    if (partReview === null || editProblem || editBusy) return
     if (!back && pinned === null) { setEditNote('넓힐 부위를 목록에서 먼저 누르세요.'); return }
     const [w, h] = partReview.rig.canvas
     if (start) {
-      setEditHistory((hist) => [...hist, partEdit ?? new Map()])
+      setEditHistory((hist) => [...hist, partEdit ?? emptyChanges()])
       setEditNote('')
     }
     setPartEdit((was) => {
-      const before = was ?? new Map<string, string>()
-      return back || pinned === null ? giveBack(partReview.owner, w, h, before, cells) : pushBorder(partReview.owner, w, h, before, pinned, cells)
+      const before = was ?? emptyChanges()
+      const next = back || pinned === null
+        ? giveBack(partReview.owner, w, h, before.cells, cells, before.lasso)
+        : pushBorder(partReview.owner, w, h, before.cells, pinned, cells, before.lasso)
+      return keepLasso(before, next)
     })
+  }
+  const moveSelection = (target: string): void => {
+    if (partEdit === null || selection === null || partReview === null || editProblem || editBusy) return
+    const [w] = partReview.rig.canvas
+    const cells = new Map(partEdit.cells)
+    const lasso = new Map(partEdit.lasso)
+    let moved = 0
+    for (const [x, y] of selection.cells) {
+      const key = `${x},${y}`
+      const own = partReview.owner[y * w + x]
+      if (!own || (cells.get(key) ?? own) === target) continue
+      if (own === target) {
+        cells.delete(key)
+        lasso.delete(key)
+      } else {
+        cells.set(key, target)
+        lasso.set(key, target)
+      }
+      moved++
+    }
+    if (moved === 0) return
+    setEditHistory((hist) => [...hist, partEdit])
+    setPartEdit({ cells, lasso })
+    setSelection(null)
+    setEditNote(`${partLabel(target)}로 ${moved}칸 옮겼습니다. 적용하기를 누르면 부위를 다시 자릅니다.`)
   }
   /** The cells moved so far, by receiving part (what 적용하기 sends). */
   const partMoves = (cells: Map<string, string>): PartMove[] => {
@@ -97,7 +140,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
     return [...byPart].map(([part, moved]) => ({ part, cells: moved }))
   }
   const applyPartEdit = async (): Promise<void> => {
-    if (partEdit === null || partEdit.size === 0) return
+    if (partEdit === null || partEdit.cells.size === 0 || editBusy) return
     if (!basis || editProblem) {
       setEditNote(editProblem ?? '부위 지도를 다시 확인하세요.')
       return
@@ -105,9 +148,11 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
     setEditBusy(true)
     setEditNote('부위를 다시 자르는 중입니다…')
     try {
-      const result = await window.wb.makerApplyPartMoves(gameId, char, partMoves(partEdit), basis)
+      const result = await window.wb.makerApplyPartMoves(gameId, char, partMoves(partEdit.cells), basis)
       if (!result.ok) { setEditNote(result.problems.map((p) => p.message).join(' ')); return }
       setPartEdit(null)
+      setSelection(null)
+      setEditHistory([])
       setEditNote('')
       setBasis(null)
       setNotice('옮긴 칸을 적용하고 부위를 다시 잘랐습니다.')
@@ -118,12 +163,27 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
       setEditBusy(false)
     }
   }
+  function stop(): void {
+    setPartEdit(null)
+    setEditHistory([])
+    setSelection(null)
+    setBasis(null)
+    setEditNote('')
+  }
   const editing: PartEdit | null = onParts && partEdit !== null ? {
-    cells: partEdit, target: pinned, canUndo: editHistory.length > 0, busy: editBusy, note: editNote,
-    onUndo: () => { setPartEdit(editHistory.at(-1) ?? new Map()); setEditHistory((hist) => hist.slice(0, -1)) },
-    onClear: () => { setEditHistory((hist) => [...hist, partEdit]); setPartEdit(new Map()) },
+    cells: partEdit.cells, target: pinned, canUndo: editHistory.length > 0, busy: editBusy,
+    problem: editProblem ?? null, note: editNote, tool, selection,
+    onTool: (next) => { setTool(next); setSelection(null) },
+    onSelect: setSelection,
+    onMoveSelection: moveSelection,
+    onUndo: () => {
+      setPartEdit(editHistory.at(-1) ?? emptyChanges())
+      setEditHistory((hist) => hist.slice(0, -1))
+      setEditNote('')
+    },
+    onClear: () => { setEditHistory((hist) => [...hist, partEdit]); setPartEdit(emptyChanges()); setSelection(null); setEditNote('') },
     onApply: () => void applyPartEdit(),
-    onStop: () => { setPartEdit(null); setBasis(null); setEditNote('') },
+    onStop: stop,
     onStroke: strokeParts
   } : null
 
@@ -145,16 +205,19 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
       setHoverSuspect(null)
       setBasis(null)
       setPartEdit(null)
+      setSelection(null)
+      setEditHistory([])
       setEditNote('')
     },
     /** Another stage picked: editing stops (the pin stays). */
-    stop: (): void => { setPartEdit(null); setBasis(null) },
+    stop,
     /** Cells moved but not applied yet, to keep while another stage tab is open. */
-    unsent: (): PartDraft | null => basis && partEdit?.size ? { basis, cells: partEdit } : null,
+    unsent: (): PartDraft | null => basis && partEdit?.cells.size ? { basis, changes: partEdit, tool } : null,
     /** Back on 부위 with the same attempt: 부위 고치기 opens again with the kept cells (the pin stayed). */
     resume: (draft: PartDraft): void => {
       setBasis(draft.basis)
-      setPartEdit(draft.cells)
+      setPartEdit(draft.changes)
+      setTool(draft.tool)
       setEditHistory([])
       setEditNote('')
     }

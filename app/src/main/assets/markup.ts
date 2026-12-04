@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSy
 import { basename, dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { isAnimationMarkupBasis, isMarkupHash, isTouchMarkupBasis, markupIndex, validMarkupMarks, type MarkupMark, type MarkupPicture, type MarkupRecord, type MarkupRef, type MarkupSource } from '../../shared/markup'
+import { polygonMask } from '../../shared/polygonCells'
 import { isRecord } from '../../shared/validators'
 import { sha256 } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
@@ -32,9 +33,9 @@ export function readMarkupPng(root: string, file: string): Buffer {
 }
 
 export function rasterMark(mark: MarkupMark, width: number, height: number): Uint8Array {
-  const selected = new Uint8Array(width * height)
   const points = mark.points
   if (mark.tool === 'brush') {
+    const selected = new Uint8Array(width * height)
     let previous = points[0]
     for (const next of points) {
       let { x, y } = previous
@@ -54,26 +55,7 @@ export function rasterMark(mark: MarkupMark, width: number, height: number): Uin
       ? widenBrush(selected, width, height, (mark.brushSize - 1) / 2)
       : selected
   }
-  // Intersect scanlines at pixel centers. Including the lower endpoint only avoids toggling twice at a vertex.
-  const hits = new Map<number, number[]>()
-  let previous = points[points.length - 1]
-  for (const next of points) {
-    const top = Math.min(previous.y, next.y), bottom = Math.max(previous.y, next.y)
-    for (let y = top; y < bottom; y++) {
-      const x = previous.x + (y + 0.5 - previous.y) * (next.x - previous.x) / (next.y - previous.y)
-      const row = hits.get(y) ?? []
-      row.push(x)
-      hits.set(y, row)
-    }
-    previous = next
-  }
-  for (const [y, row] of hits) {
-    row.sort((a, b) => a - b)
-    for (let i = 0; i + 1 < row.length; i += 2) {
-      selected.fill(1, y * width + Math.ceil(row[i] - 0.5), y * width + Math.ceil(row[i + 1] - 0.5))
-    }
-  }
-  return selected
+  return polygonMask(points, width, height)
 }
 
 /** Expand the centerline by a square footprint in two passes, independent of the stroke width. */

@@ -18,7 +18,7 @@ interface PartsReviewProps {
   /** The picture shown (부위 색, 원래 색, 겹쳐 보기, a saved review picture). */
   picture: { selected: string | null; onSelect: (view: string) => void }
   /** The part lit, the suspect cells shown, pointing and pinning, and 부위 고치기 while it is on. */
-  parts: { active: string | null; suspect: SuspectCells | null; onHover: (name: string | null) => void; onPin: (name: string | null) => void; edit: PartEdit | null }
+  parts: { active: string | null; suspect: SuspectCells | null; onHover: (name: string | null) => void; onPin: (name: string | null) => void; edit: PartEdit | null; editable: boolean }
   backdrop: Backdrop
 }
 
@@ -39,7 +39,7 @@ const VIEW_BUTTONS = 3
 
 export function partsReviewParts({ view, step, image, data, loading, picture, parts, backdrop }: PartsReviewProps): PartsReviewParts {
   const { selected, onSelect } = picture
-  const { active, suspect, onHover, onPin, edit } = parts
+  const { active, suspect, onHover, onPin, edit, editable } = parts
   const visual = data !== null && data.layers.length > 0
   const failed = step.id === '06-parts' && step.state === 'failed'
   const waiting = failed && loading
@@ -83,13 +83,13 @@ export function partsReviewParts({ view, step, image, data, loading, picture, pa
         items={choices.slice(VIEW_BUTTONS).map((c) => ({ label: c.label, checked: shown.id === c.id, onSelect: () => onSelect(c.id) }))} />}
     </div> : null,
     note: shown.note,
-    editBar: edit !== null && data !== null && (shown.id === 'map' || shown.id === 'plain') ? <PartEditBar edit={edit} rig={data.rig} /> : null,
+    editBar: editable ? <PartEditBar edit={shown.id === 'map' || shown.id === 'plain' ? edit : null} /> : null,
     picture: <section className={failed ? 'mk-failed-parts' : undefined} aria-label="검토 그림" aria-busy={waiting || undefined}>
-      {waiting ? <figure className="mk-figure mk-part-picture">
+      {waiting ? <figure className="mk-figure mk-part-picture" data-editable={editable}>
         <div className="mk-img-stage" data-backdrop={backdrop} />
         <figcaption className="caption">부위 그림을 읽고 있습니다.</figcaption>
       </figure>
-        : visual && (shown.id === 'map' || shown.id === 'plain') ? <PartPicture data={data} tint={shown.id === 'map'} active={active} suspect={suspect} backdrop={backdrop} onHover={onHover} onPin={onPin} edit={edit} />
+        : visual && (shown.id === 'map' || shown.id === 'plain') ? <PartPicture data={data} tint={shown.id === 'map'} active={active} suspect={suspect} backdrop={backdrop} onHover={onHover} onPin={onPin} edit={edit} editable={editable} />
         : visual && shown.id === 'layers' ? <PartLayerView data={data} backdrop={backdrop} active={active} onHover={onHover} onPin={onPin} failed={failed} />
         : shown.file && image(shown.file, shown.label, 640, false, undefined, failed ? false : undefined)}
     </section>,
