@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { basename } from 'node:path'
 import { publishAnimation } from '../../../src/main/assets/animation'
 import { saveHurtboxes } from '../../../src/main/assets/hurtboxes'
 import { saveRegistrationSettings } from '../../../src/main/assets/registrationTransaction'
@@ -7,22 +8,17 @@ import type { FrameBox } from '../../../src/shared/combat'
 
 const [game, action, arg, data] = process.argv.slice(2)
 if (action === 'crash-after-sheet') {
-  const copy = fs.copyFileSync
-  fs.copyFileSync = (from, to, mode) => {
-    copy(from, to, mode)
-    if (String(to).endsWith('/attack.png')) process.exit(77)
-  }
   const link = fs.linkSync
   fs.linkSync = (from, to) => {
     link(from, to)
-    if (String(to).endsWith('/attack.png')) process.exit(77)
+    if (basename(String(to)) === 'attack.png') process.exit(77)
   }
 }
 if (action === 'crash-after-manifest') {
   const rename = fs.renameSync
   fs.renameSync = (from, to) => {
     rename(from, to)
-    if (String(to).endsWith('/asset.json')) process.exit(77)
+    if (basename(String(to)) === 'asset.json') process.exit(77)
   }
 }
 try {

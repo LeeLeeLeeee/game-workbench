@@ -25,7 +25,8 @@ import { assetFile, registeredDirectory } from './transfer'
 import { resolveInside, within } from '../infra/pathGuard'
 import { CHARACTER_RIG, registrationBytes, rigPartNames } from './registrationOutput'
 import { pendingRegistration } from './registrationState'
-import { withRegistrationLock } from './registrationTransaction'
+import { registrationJsonBytes, withRegistrationLock } from './registrationTransaction'
+import { commitAnimationPublication, hasAnimationPublication, recoverAnimationPublication } from './animationPublish'
 import { equippedWeapon, weaponItems } from './equipment'
 import { reviewedHand } from './hand'
 import type { WeaponItem } from '../../shared/contracts/assets'
@@ -429,6 +430,7 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
     return withRegistrationLock(game, maker, registered, () => {
       if (safe(game, registeredDirectory(game, asset)) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다.')
       if (pendingRegistration(game, maker, registered)) throw new Error('중단된 에셋 등록을 먼저 복구하세요.')
+      recoverAnimationPublication(destination, id => directory(game, asset, id))
       const layout = readAssetLayout(destination)
       if (layout.issue) throw new Error(layout.issue)
       let of: string | undefined
@@ -973,6 +975,7 @@ function animationReviewWeapon(game: string, asset: string): WeaponItem | null {
 
 /** `runOf`: the app-launched agent run of a request, which decides 작업 중 over the 20-minute guess. */
 export function listAnimations(game: string, asset: string, repo: string, runOf: (id: string) => AgentRunView | null = () => null): AnimationView[] {
+  recoverPublishedAnimation(game, asset)
   const source = sources(game, asset)
   let weapon: WeaponItem | null | undefined
   const reviewWeapon = () => weapon === undefined ? (weapon = animationReviewWeapon(game, asset)) : weapon
@@ -988,6 +991,7 @@ export function listAnimations(game: string, asset: string, repo: string, runOf:
 
 /** One request for 할 일's decision screen: another request's broken files do not hide it. */
 export function getAnimation(game: string, asset: string, id: string, repo: string, run: AgentRunView | null): AnimationView {
+  recoverPublishedAnimation(game, asset)
   return animationView(game, asset, repo, id, run, sources(game, asset), () => animationReviewWeapon(game, asset))
 }
 
@@ -1116,6 +1120,7 @@ export interface AnimationTodoRow extends Pick<AnimationView, 'state' | 'stale' 
 }
 
 export function animationTodoRows(game: string, asset: string, runOf: (id: string) => AgentRunView | null): AnimationTodoRow[] {
+  recoverPublishedAnimation(game, asset)
   const source = sources(game, asset)
   const folder = root(game, asset)
   return requestIds(folder).map((id): AnimationTodoRow => {
@@ -1613,7 +1618,8 @@ export function publishAnimation(game: string, asset: string, id: string, repo: 
       if (safe(game, registeredDirectory(game, asset)) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다. 새 폴더를 확인한 뒤 다시 시도하세요.')
       const pending = pendingRegistration(game, maker, configured)
       if (pending) throw new Error(`중단된 에셋 등록을 먼저 복원하세요: ${pending}`)
-      const view = getAnimation(game, asset, id, repo, null)
+      recoverAnimationPublication(destination, previous => directory(game, asset, previous))
+      const view = animationView(game, asset, repo, id, null, sources(game, asset), () => animationReviewWeapon(game, asset))
       if (!view?.canPublish || !view.sheet) throw new Error('기준과 결과가 유효한 재생 검토 단계에서만 등록할 수 있습니다.')
       targetFree(game, asset, view.spec.motion)
       return installAnimation(game, asset, view, directory(game, asset, id), destination)
@@ -1623,48 +1629,57 @@ export function publishAnimation(game: string, asset: string, id: string, repo: 
   }
 }
 
-function installAnimation(game: string, asset: string, view: AnimationView, dir: string, destination: string): AnimationResult {
-  const created: string[] = []
+function recoverPublishedAnimation(game: string, asset: string): void {
   try {
-    const info = getCharacter(game, asset)!
-    const file = join(destination, 'asset.json')
-    const raw = existsSync(file) ? json(file) : { version: 1, motions: {} }
-    if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.motions) || readAssetLayout(destination).issue) throw new Error('asset.json을 먼저 복구해 주세요.')
-    const motions = { ...raw.motions }
-    // Existing PNGs without layout retain their current whole-image interpretation.
-    for (const motion of info.motions) {
-      if (motions[motion.name]) continue
-      motions[motion.name] = { frameWidth: motion.sheet.frameWidth, frameHeight: motion.sheet.frameHeight, frameCount: motion.sheet.frameCount }
-    }
-    const sealed = json(join(dir, 'result.json'))
-    if (!isRecord(sealed)) throw new Error('검토 기록을 읽을 수 없습니다.')
-    const { frameWidth, frameHeight, frameCount, loop, of, direction } = view.spec
-    if (of && (!info.directions || !isDirectionId(direction) || direction === info.directions.base ||
-        !info.directions.drawn.includes(direction) || !info.motions.some(m => m.name === of && !m.of) ||
-        info.motions.some(m => m.of === of && m.dir === direction))) {
-      throw new Error('기준 동작 또는 방향 정보가 바뀌었습니다. 등록된 동작을 확인해 주세요.')
-    }
-    const hand = view.spec.hand ? reviewedHand(dir, sealed.handSha256, frameCount, frameWidth, frameHeight) : undefined
-    motions[view.spec.motion] = { frameWidth, frameHeight, frameCount, durations: view.durations, loop, ...(of ? { of, dir: direction } : {}), ...(hand ? { hand } : {}) }
-    for (const [source, ext, key] of [['sheet.png', '.png', 'pngSha256'], ['draft.aseprite', '.aseprite', 'asepriteSha256']] as const) {
-      const to = join(destination, view.spec.motion + ext)
-      // Exclusive copy closes the overwrite race with an editor or another job.
-      copyFileSync(join(dir, source), to, constants.COPYFILE_EXCL)
-      created.push(to)
-      if (hash(readFileSync(to)) !== sealed[key]) throw new Error('등록하는 동안 작업 파일이 바뀌었습니다. 다시 검토해 주세요.')
-    }
-    writeJsonAtomic(file, { ...raw, motions })
-    // Manifest is the commit point. A failure to write the receipt must not remove a registered clip.
-    created.length = 0
-    try {
-      writeJsonAtomic(join(dir, 'published.json'), { version: 1, at: new Date().toISOString(), motion: view.spec.motion })
-    } catch {
-      // Registration already succeeded. Report it accurately even if the history receipt cannot be written.
-    }
-    return { ok: true, id: view.spec.id }
-  } finally {
-    for (const file of created) rmSync(file, { force: true })
+    const destination = safe(game, registeredDirectory(game, asset))
+    if (!hasAnimationPublication(destination)) return
+    withRegistrationLock(game, relative(game, join(makeDir(game), asset)), relative(game, destination), () => {
+      if (safe(game, registeredDirectory(game, asset)) === destination) {
+        recoverAnimationPublication(destination, id => directory(game, asset, id))
+      }
+    })
+  } catch {
+    // Keep request views usable while another app owns the lock or a receipt cannot be repaired.
+    // The next registration attempt reports the recovery error if it persists.
   }
+}
+
+function installAnimation(game: string, asset: string, view: AnimationView, dir: string, destination: string): AnimationResult {
+  const info = getCharacter(game, asset)!
+  const file = join(destination, 'asset.json')
+  const before = existsSync(file) ? readFileSync(file) : null
+  const raw: unknown = before ? JSON.parse(before.toString('utf8')) : { version: 1, motions: {} }
+  if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.motions) || readAssetLayout(destination).issue) throw new Error('asset.json을 먼저 복구해 주세요.')
+  const motions = { ...raw.motions }
+  // Existing PNGs without layout retain their current whole-image interpretation.
+  for (const motion of info.motions) {
+    if (motions[motion.name]) continue
+    motions[motion.name] = { frameWidth: motion.sheet.frameWidth, frameHeight: motion.sheet.frameHeight, frameCount: motion.sheet.frameCount }
+  }
+  const sealed = json(join(dir, 'result.json'))
+  if (!isRecord(sealed)) throw new Error('검토 기록을 읽을 수 없습니다.')
+  const { frameWidth, frameHeight, frameCount, loop, of, direction } = view.spec
+  if (of && (!info.directions || !isDirectionId(direction) || direction === info.directions.base ||
+      !info.directions.drawn.includes(direction) || !info.motions.some(m => m.name === of && !m.of) ||
+      info.motions.some(m => m.of === of && m.dir === direction))) {
+    throw new Error('기준 동작 또는 방향 정보가 바뀌었습니다. 등록된 동작을 확인해 주세요.')
+  }
+  const hand = view.spec.hand ? reviewedHand(dir, sealed.handSha256, frameCount, frameWidth, frameHeight) : undefined
+  motions[view.spec.motion] = { frameWidth, frameHeight, frameCount, durations: view.durations, loop, ...(of ? { of, dir: direction } : {}), ...(hand ? { hand } : {}) }
+  const manifest = registrationJsonBytes({ ...raw, motions })
+  const sheet = readFileSync(join(dir, 'sheet.png'))
+  const draft = readFileSync(join(dir, 'draft.aseprite'))
+  const requestHash = hash(readFileSync(join(dir, 'request.json')))
+  const pngHash = hash(sheet)
+  const aseHash = hash(draft)
+  if (pngHash !== sealed.pngSha256 || aseHash !== sealed.asepriteSha256 || requestHash !== sealed.requestSha256) {
+    throw new Error('등록하는 동안 작업 파일이 바뀌었습니다. 다시 검토해 주세요.')
+  }
+  commitAnimationPublication(destination, dir, before && hash(before), {
+    id: view.spec.id, motion: view.spec.motion, at: new Date().toISOString(), requestHash,
+    manifestHash: hash(manifest), pngHash, aseHash
+  }, manifest, sheet, draft)
+  return { ok: true, id: view.spec.id }
 }
 
 /**

@@ -16,6 +16,10 @@ const h = vi.hoisted(() => ({
   trash: vi.fn<(dir: string) => Promise<void>>(),
   handlers: new Map<string, (event: null, ...args: unknown[]) => unknown>()
 }))
+vi.mock('../../src/main/config', async (original) => ({
+  ...await original<typeof import('../../src/main/config')>(),
+  getGame: (id: string) => ({ id, path: h.root, name: 'Game', godotPath: null })
+}))
 vi.mock('electron', () => ({
   app: { getAppPath: () => '/workbench/app', getPath: () => h.root },
   BrowserWindow: {}, dialog: {}, shell: { trashItem: h.trash },
@@ -37,7 +41,6 @@ function makeAsset(name: string, kind: string, bytes = png): void {
 
 beforeEach(() => {
   h.root = mkdtempSync(join(tmpdir(), 'wb-asset-scan-'))
-  writeFileSync(join(h.root, 'config.json'), JSON.stringify({ games: [{ id: 'game', path: h.root, name: 'Game', godotPath: null }] }))
   writeSettings(h.root, { characterDir: 'assets', palette: null, defaultFps: 10 })
 })
 afterEach(() => {

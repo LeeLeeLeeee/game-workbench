@@ -18,7 +18,7 @@ import { copyV1RegistrationGame, skipUnlessRegistrationGames } from '../fixtures
 
 const hooks = vi.hoisted(() => ({
   read: undefined as ((file: string) => void) | undefined,
-  copy: undefined as ((to: string) => void) | undefined,
+  link: undefined as ((to: string) => void) | undefined,
   rename: undefined as ((to: string) => void) | undefined
 }))
 
@@ -31,9 +31,9 @@ vi.mock('node:fs', async (original) => {
       hooks.read?.(String(args[0]))
       return bytes
     },
-    copyFileSync(from: string, to: string, mode?: number) {
-      hooks.copy?.(to)
-      fs.copyFileSync(from, to, mode)
+    linkSync(from: string, to: string) {
+      hooks.link?.(to)
+      fs.linkSync(from, to)
     },
     renameSync(from: string, to: string) {
       hooks.rename?.(to)
@@ -105,7 +105,7 @@ beforeEach(() => {
   writeFileSync(file('asset.json'), JSON.stringify({ version: 1, custom: 'preserve', motions: { base: motion, walk: motion } }))
 })
 afterEach(() => {
-  hooks.read = hooks.copy = hooks.rename = undefined
+  hooks.read = hooks.link = hooks.rename = undefined
   rmSync(game, { recursive: true, force: true })
 })
 
@@ -164,19 +164,19 @@ it('keeps settings and hurtbox writes out until the publish receipt commits, the
   const existing = readdirSync(file(''))
   const settings = join(game, '.workbench/settings.json')
   const settingsBefore = readFileSync(settings)
-  let beforeCopy: ActionResult[] = []
+  let beforeLink: ActionResult[] = []
   let beforeReceipt: ActionResult | undefined
-  hooks.copy = (to) => {
+  hooks.link = (to) => {
     if (to !== file('attack.png')) return
-    beforeCopy = [other('settings', 'other'), other('hurt', 'hero', 'walk')]
-    expect(readdirSync(file(''))).toEqual(existing)
+    beforeLink = [other('settings', 'other'), other('hurt', 'hero', 'walk')]
+    expect(readdirSync(file('')).filter(name => name !== '.workbench-animation-publish')).toEqual(existing)
     expect(readFileSync(file('asset.json'))).toEqual(before)
   }
   hooks.rename = (to) => {
     if (to === job.receipt) beforeReceipt = other('settings', 'other')
   }
   expect(job.publish()).toMatchObject({ ok: true })
-  expect(beforeCopy).toEqual([busy, busy])
+  expect(beforeLink).toEqual([busy, busy])
   expect(beforeReceipt).toEqual(busy)
   expect(readFileSync(settings)).toEqual(settingsBefore)
   expect(other('hurt', 'hero', 'walk')).toEqual({ ok: true })
@@ -225,7 +225,7 @@ it.skipIf(skipUnlessRegistrationGames('ink-archive'))('serializes real re-regist
   const repair = registrationPreview(game, asset)
   expect(repair).toMatchObject({ state: 'repair', approval: expect.any(String) })
   let registerDuringPublish: ActionResult | undefined
-  hooks.copy = (to) => {
+  hooks.link = (to) => {
     if (to !== installed('dodge.png')) return
     const before = snapshot()
     registerDuringPublish = other('register', asset, repair?.approval)
