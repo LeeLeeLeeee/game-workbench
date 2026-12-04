@@ -12,6 +12,7 @@ import { sendToTeam, teamRoster } from './teamHandoff'
 export function registerAgentIpc(agents: AgentOrchestrator): void {
   const repo = dirname(app.getAppPath())
   handle('agentRunStart', (target, agent) => agents.start(target, agent))
+  handle('agentRunEnqueue', (gameId, targets) => agents.enqueueAnimations(gameId, targets))
   handle('agentRunStop', (target) => agents.stop(target))
   handle('agentRunGet', (target) => agents.runOf(target))
   handle('agentRunLog', (target) => agents.logOf(target))

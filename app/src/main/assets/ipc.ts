@@ -47,7 +47,7 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
     const target = { kind: 'animation', gameId, asset, id: view.spec.id } as const
     const queued = agents.queuedOf(target)
     if (queued !== null) return { ...view, queued, message: '요청을 저장했습니다. 앞 작업이 끝나면 시작합니다.' }
-    if (agents.waiting(target) === 'starting') return { ...view, message: '요청을 저장했습니다.' }
+    if (agents.waiting(target) === 'starting') return { ...view, running: true, message: '에이전트 실행을 준비하고 있습니다.' }
     return view
   }
   handle('animationList', (gameId, asset) => listAnimations(getGame(gameId).path, asset, repo, (id) => agents.runOf({ kind: 'animation', gameId, asset, id }))

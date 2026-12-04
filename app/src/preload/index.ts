@@ -248,7 +248,8 @@ const agents: AgentsApi = {
   getAgentSettings: invoke('getAgentSettings'),
   saveAgentSettings: invoke('saveAgentSettings'),
   agentModels: invoke('agentModels'),
-  agentModelsRefresh: invoke('agentModelsRefresh')
+  agentModelsRefresh: invoke('agentModelsRefresh'),
+  agentRunEnqueue: invoke('agentRunEnqueue')
 }
 
 const events: EventsApi = {

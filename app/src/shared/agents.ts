@@ -186,8 +186,8 @@ export type AgentStartResult = { ok: true; run: AgentRunView } | { ok: false; me
 export type AutoRun = { state: 'started' } | { state: 'pending' } | { state: 'queued'; ahead: number } | { state: 'off' } | { state: 'failed'; message: string }
 
 /**
- * At most this many agents started automatically at once (확정하면 자동으로 이어서 실행, 새 에셋 여러 개). Later ones wait
- * in order as 대기 and start as runs end; 실행 pressed by hand is not held back.
+ * Automatic and batch runs wait in one line and start in order while fewer than this many agents are busy.
+ * 실행 for a single target outside the line starts immediately.
  */
 export const AUTO_RUN_LIMIT = 3
 
