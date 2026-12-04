@@ -1,7 +1,7 @@
 // 부위 review's pointer state and 부위 고치기 (끌어서 밀기, 2026-11-18): the part pinned by a click and the one under the
 // pointer, cells handed to other parts while editing (with one undo step per drag), and applying them.
 import { useState } from 'react'
-import type { PartMoveBasis } from '../../../../shared/contracts/maker'
+import type { MakerActionResult, PartMoveBasis } from '../../../../shared/contracts/maker'
 import type { PartMove } from '../../../../shared/maker/files'
 import type { Point } from '../../../../shared/maker/projection'
 import { crumbOnTop, dropIslands, giveBack, pushBorder, type CrumbCluster, type SuspectCells } from './partReview'
@@ -48,6 +48,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
   const [selection, setSelection] = useState<PartSelection | null>(null)
   const [editBusy, setEditBusy] = useState(false)
   const [editNote, setEditNote] = useState('')
+  const [actionNote, setActionNote] = useState('')
   const [basis, setBasis] = useState<PartMoveBasis | null>(null)
   const basisChanged = basis !== null && (partReview?.basis?.fingerprint !== basis.fingerprint || partReview.basis.attempt !== basis.attempt)
   const editProblem = basisChanged ? '부위 그림이 바뀌었습니다. 다시 읽고 고르세요' : partReview?.moveProblem
@@ -66,6 +67,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
     setTool(nextTool)
     select(null)
     setEditNote('')
+    setActionNote('')
     setHovered(null)
     setHoverSuspect(null)
     setPinned(name)
@@ -191,6 +193,33 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
     setBasis(null)
     setEditNote('')
   }
+  async function directAction(waiting: string, done: string, apply: () => Promise<MakerActionResult>): Promise<void> {
+    if (!onParts || editBusy || partEdit?.cells.size) return
+    setEditBusy(true)
+    setActionNote(waiting)
+    try {
+      const result = await apply()
+      if (!result.ok) { setActionNote(result.problems.map((p) => p.message).join(' ')); return }
+      stop()
+      setActionNote('')
+      setNotice(done)
+      await onChanged()
+    } catch (error) {
+      setActionNote(errorText(error))
+    } finally {
+      setEditBusy(false)
+    }
+  }
+  const currentBasis = partReview?.basis
+  const prepare = currentBasis && partReview?.canPrepare ? () => void directAction('부위 그림을 대조하는 중입니다…',
+    '이 시도를 고칠 수 있게 준비했습니다.', () => window.wb.makerPreparePartReview(gameId, char, currentBasis)) : null
+  const covered = pickedCrumb && partReview?.checks.crumbs?.includes(pickedCrumb)
+    ? pickedCrumb.cells.filter(([x, y]) => partReview.owner[y * partReview.rig.canvas[0] + x] === pickedCrumb.hidden) : []
+  const eraseHidden = currentBasis && pickedCrumb && covered.length && !editProblem && !partEdit?.cells.size
+    ? () => void directAction('가려진 부스러기를 지우고 다시 검사하는 중입니다…', `가려진 부스러기 ${covered.length}칸을 지웠습니다.`,
+      () => window.wb.makerApplyPartMoves(gameId, char, [{ part: pickedCrumb.hidden, cells: covered, eraseHidden: true }], currentBasis))
+    : null
+
   const editing: PartEdit | null = onParts && partEdit !== null ? {
     cells: partEdit.cells, target: pinned, canUndo: editHistory.length > 0, busy: editBusy,
     problem: editProblem ?? null, note: editNote, tool, selection,
@@ -210,6 +239,10 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
 
   return {
     pinned,
+    actionNote,
+    editBusy,
+    prepare,
+    eraseHidden,
     litPart,
     hoverSuspect,
     pickedCrumb: pickedCrumb && partReview?.checks.crumbs?.includes(pickedCrumb) ? pickedCrumb : null,
@@ -233,6 +266,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
       select(null)
       setEditHistory([])
       setEditNote('')
+      setActionNote('')
     },
     /** Another stage picked: editing stops (the pin stays). */
     stop,

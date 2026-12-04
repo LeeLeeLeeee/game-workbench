@@ -120,6 +120,7 @@ export interface PartReviewSnapshot {
   parts: Record<string, unknown>
   checks: unknown
   problem: string | null
+  canPrepare: boolean
 }
 
 /** The detail pane for an asset being made: 종류별 설정 → 기준 → 요청 → 제작. Re-read on a `maker` change event. */

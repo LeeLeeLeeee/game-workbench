@@ -22,17 +22,6 @@ const lastLine = (r: { stdout: string; stderr: string }): string => (r.stderr.tr
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, 'utf8'))
 export const partMoveRefusal = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: 'parts', message }] })
 
-function asepriteProblem(dir: string, char: string): string | null {
-  const record = join(dir, partsStep, 'aseprite-sha256.json')
-  if (!existsSync(record)) return 'Aseprite 저장 기록이 없어 칸을 옮길 수 없습니다. 다시 요청해 부위를 새로 자르세요.'
-  try {
-    const receipt = readJson(record)
-    const hash = createHash('sha256').update(readFileSync(join(dir, partsStep, `${char}.aseprite`))).digest('hex')
-    if (isRecord(receipt) && receipt.sha256 === hash) return null
-  } catch { /* Missing, unreadable or changed Aseprite data is unsafe to replace. */ }
-  return 'Aseprite에서 고친 내용이 있어 칸 옮기기를 막았습니다'
-}
-
 /** The displayed part maps and their fingerprint come from the same reads. */
 export function readPartReview(dir: string, char: string, attempt: number): PartReviewSnapshot {
   const hash = createHash('sha256')
@@ -47,11 +36,43 @@ export function readPartReview(dir: string, char: string, attempt: number): Part
     .map((file) => [file.slice(0, -5), json(`${partsStep}/parts/${file}`)]))
   const checks = join(partsStep, 'checks.json')
   const review = existsSync(join(dir, checks)) ? json(checks) : null
-  for (const file of ['spec.json', 'skeleton.json', '04-touch/base.png', '05-joints/fit.json', '06-parts/edits.json',
-    '06-parts/aseprite-sha256.json']) {
+  const crumbs = Array.isArray(review) ? review.find((check) => isRecord(check) && check.id === 'crumbs') : undefined
+  for (const file of ['spec.json', 'skeleton.json', '04-touch/base.png', '04-touch/base.aseprite', '04-touch/touch.json', '05-joints/fit.json', '06-parts/edits.json']) {
     if (existsSync(join(dir, file))) read(file)
   }
-  return { basis: { attempt, fingerprint: hash.digest('hex') }, rig, parts, checks: review, problem: asepriteProblem(dir, char) }
+  const aseprite = join(partsStep, `${char}.aseprite`)
+  const record = join(partsStep, 'aseprite-sha256.json')
+  const saved = existsSync(join(dir, aseprite)) ? createHash('sha256').update(read(aseprite)).digest('hex') : null
+  const receipt = existsSync(join(dir, record)) ? json(record) : undefined
+  const changed = receipt !== undefined && (!isRecord(receipt) || receipt.sha256 !== saved)
+  const hasClusters = isRecord(crumbs) && Array.isArray(crumbs.clusters)
+  const canPrepare = saved !== null && Array.isArray(review) && (receipt === undefined || !hasClusters)
+  if (canPrepare) {
+    for (const name of Object.keys(parts)) {
+      const layer = join(partsStep, 'layers', `${name}.png`)
+      if (existsSync(join(dir, layer))) read(layer)
+    }
+  }
+  const problem = saved === null ? '부위 Aseprite 파일을 읽을 수 없습니다.'
+    : canPrepare ? '칸을 고치려면 이 시도를 먼저 준비하세요.'
+      : changed ? 'Aseprite에서 고친 내용이 있어 칸 옮기기를 막았습니다'
+        : !hasClusters || receipt === undefined ? '부위 검사 기록을 읽을 수 없습니다.' : null
+  return { basis: { attempt, fingerprint: hash.digest('hex') }, rig, parts, checks: review, problem, canPrepare }
+}
+
+export async function preparePartReview(dir: string, run: ToolRun, validate: () => string | null): Promise<MakerActionResult> {
+  const scratch = mkdtempSync(join(dir, '.parts-'))
+  try {
+    const staging = join(scratch, 'staged')
+    const result = await run('split.py', [dir, '--prepare-part-review', '--staging', staging])
+    if (result.code !== 0) return partMoveRefusal(lastLine(result) || '이 시도의 부위 그림을 준비하지 못했습니다.')
+    const problem = validate()
+    if (problem !== null) return partMoveRefusal(problem)
+    for (const file of ['checks.json', 'aseprite-sha256.json']) renameSync(join(staging, file), join(dir, partsStep, file))
+    return { ok: true }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
+  }
 }
 
 /** Check a scratch cut before saving the fix. Only prepare may archive the old 06 files. */
@@ -102,7 +123,7 @@ export async function applyPartMoves(dir: string, char: string, moves: readonly 
       if (!occupied.has(name)) renameSync(join(staging, name), join(live, name))
     }
     const outputs = [...OUTPUTS, [`${partsStep}/${char}.aseprite`, 'Aseprite 파일'] as const].filter(([file]) => existsSync(join(dir, file)))
-    const moved = moves.map((m) => `${m.part} ${m.cells.length}칸`).join(', ')
+    const moved = moves.map((m) => `${m.part} ${m.cells.length}칸${m.eraseHidden ? ' 가려진 부스러기 지움' : ''}`).join(', ')
     const state = crumbs.ok ? 'needs_review' : 'failed'
     const finished = await run('status.py', ['finish', dir, partsStep, state, ...outputs.flatMap(([file, label]) => ['--output', file, label]),
       '--checks', join(live, 'checks.json'), '--check', 'review', 'ok', `앱의 부위 고치기로 바로 적용: ${moved}`,

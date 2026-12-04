@@ -10,7 +10,7 @@ import { useStageCamera } from './stageCamera'
 /** mask: 1 where the layer has a pixel. ring (outline) and hidden (hidden fill) are white-cell masks (null when empty). */
 interface Layer { name: string; src: string; tint: string; mask: Uint8Array; ring: string | null; hidden: string | null }
 /** owner: each cell's part as drawn (the front-most layer), null where the picture is empty. */
-export interface PartReviewData { rig: PartRig; layers: Layer[]; checks: PartChecks; owner: (string | null)[]; basis: PartMoveBasis | null; moveProblem: string | null }
+export interface PartReviewData { rig: PartRig; layers: Layer[]; checks: PartChecks; owner: (string | null)[]; basis: PartMoveBasis | null; moveProblem: string | null; canPrepare: boolean }
 
 const LIT = '#ffd24d'
 /** The outline of the part that suspect cells may belong to. */
@@ -84,7 +84,8 @@ function cellsImage(cells: Uint8Array, [w, h]: Point, colour: string): string | 
 
 export function usePartReview(gameId: string, char: string, version: string, folder: string, canvas: Point, enabled: boolean, reviewable: boolean, requireComplete: boolean) {
   const asset = JSON.stringify([gameId, char, folder, canvas])
-  const identity = JSON.stringify([asset, version, enabled, reviewable, requireComplete])
+  const [refresh, setRefresh] = useState(0)
+  const identity = JSON.stringify([asset, version, enabled, reviewable, requireComplete, refresh])
   const [loaded, setLoaded] = useState<{ asset: string; identity: string; data: PartReviewData | null } | null>(null)
   const [w, h] = canvas
   useEffect(() => {
@@ -116,7 +117,7 @@ export function usePartReview(gameId: string, char: string, version: string, fol
       const masks = drawn.map((l) => l.mask)
       const owner = Array.from({ length: rig.canvas[0] * rig.canvas[1] }, (_, k): string | null => drawn[topLayer(masks, k)]?.name ?? null)
       finish({ rig, layers, checks: readPartChecks(checks, rig), owner, basis: snapshot?.basis ?? null,
-        moveProblem: snapshot?.problem ?? null })
+        moveProblem: snapshot?.problem ?? null, canPrepare: snapshot?.canPrepare === true })
     })().catch(() => finish(null))
     return () => { alive = false }
   }, [gameId, char, folder, w, h, enabled, reviewable, requireComplete, asset, identity])
@@ -124,7 +125,7 @@ export function usePartReview(gameId: string, char: string, version: string, fol
   // Keep the picture mounted while reading a new result for this asset. Only the current snapshot can be edited.
   const data = enabled ? current?.data ?? null : null
   const preview = enabled && loaded?.asset === asset ? loaded.data : null
-  return { data, preview, loading: enabled && current === null }
+  return { data, preview, loading: enabled && current === null, reload: () => setRefresh((n) => n + 1) }
 }
 
 interface PictureProps {
@@ -518,6 +519,10 @@ export function PartEditBar({ edit }: { edit: PartEdit | null }) {
 
 interface ControlsProps {
   moveNote: string | null
+  actionNote: string
+  actionBusy: boolean
+  onPrepare: (() => void) | null
+  onEraseHidden: (() => void) | null
   changes?: Record<string, string>
   data: PartReviewData
   pinned: string | null
@@ -569,9 +574,10 @@ export const PART_CONTROLS_HELP = {
 } as const
 
 /** The parts list, 부위 고치기 and the suspect cells; their how-to sentences are in "?" (PART_CONTROLS_HELP). */
-export function PartReviewControls({ changes, data, pinned, onHover, onPin, onFixPart, onSuggest, onSuspect, pickedCrumb, onHoverCrumb, onPickCrumb, edit, moveNote }: ControlsProps) {
+export function PartReviewControls({ changes, data, pinned, onHover, onPin, onFixPart, onSuggest, onSuspect, pickedCrumb, onHoverCrumb, onPickCrumb, edit, moveNote, actionNote, actionBusy, onPrepare, onEraseHidden }: ControlsProps) {
   const suspectCells = (name: string): number => data.checks.suspects.filter((s) => s.part === name).reduce((n, s) => n + s.cells.length, 0)
-  const covered = pickedCrumb ? pickedCrumb.cells.filter((cell) => !crumbOnTop(pickedCrumb, cell, data.owner, data.rig.canvas[0])).length : 0
+  const coveredCount = (crumb: CrumbCluster): number => crumb.cells.filter(([x, y]) => data.owner[y * data.rig.canvas[0] + x] === crumb.hidden).length
+  const covered = pickedCrumb ? coveredCount(pickedCrumb) : 0
   const crumbs = data.checks.crumbs ?? []
   return <div className="mk-part-controls">
     <section aria-label="부위 목록">
@@ -596,11 +602,15 @@ export function PartReviewControls({ changes, data, pinned, onHover, onPin, onFi
     {moveNote !== null && <section aria-label="부위 고치기">
       <h3 className="h-card">부위 고치기</h3>
       <div className="mk-view-tabs">
-        <Button disabled={onFixPart === null || pinned === null || edit !== null} disabledReason={moveNote || (pinned === null ? '목록이나 그림에서 부위를 먼저 누르세요' : null)}
-          onClick={() => onFixPart?.(pinned)}>{pinned === null ? '부위 영역 넓히기' : `${partLabel(pinned)} 영역 넓히기`}</Button>
-        <Button disabled={onFixPart === null || edit !== null} onClick={() => onFixPart?.(pinned, 'lasso')}>올가미로 고르기</Button>
+        {data.canPrepare
+          ? <Button disabled={onPrepare === null || actionBusy} onClick={() => onPrepare?.()}>이 시도를 고칠 수 있게 준비</Button>
+          : <>
+            <Button disabled={onFixPart === null || pinned === null || edit !== null || actionBusy} disabledReason={moveNote || (pinned === null ? '목록이나 그림에서 부위를 먼저 누르세요' : null)}
+              onClick={() => onFixPart?.(pinned)}>{pinned === null ? '부위 영역 넓히기' : `${partLabel(pinned)} 영역 넓히기`}</Button>
+            <Button disabled={onFixPart === null || edit !== null || actionBusy} onClick={() => onFixPart?.(pinned, 'lasso')}>올가미로 고르기</Button>
+          </>}
       </div>
-      <p className="caption mk-part-move-note" aria-live="polite">{moveNote}</p>
+      <p className="caption mk-part-move-note" aria-live="polite">{actionNote || moveNote}</p>
     </section>}
     {crumbs.length > 0 && <section aria-label="부스러기 고르기">
       <h3 className="h-card">부스러기</h3>
@@ -608,22 +618,26 @@ export function PartReviewControls({ changes, data, pinned, onHover, onPin, onFi
         const label = partLabel(crumb.hidden)
         const endsInConsonant = /[가-힣]$/.test(label) && (label.charCodeAt(label.length - 1) - 0xac00) % 28 !== 0
         return <li key={crumb.hidden}>
-          <Button variant="segment" pressed={pickedCrumb === crumb} disabled={edit?.busy}
+          <Button variant="segment" pressed={pickedCrumb === crumb} disabled={actionBusy}
             onPointerEnter={() => onHoverCrumb(crumb)} onPointerLeave={() => onHoverCrumb(null)}
             onFocus={() => onHoverCrumb(crumb)} onBlur={() => onHoverCrumb(null)} onClick={() => onPickCrumb(crumb)}>
             {label}{endsInConsonant ? '을' : '를'} 숨기면 드러나는 {crumb.cells.length}칸
           </Button>
         </li>
       })}</ul>
+      {moveNote !== null && crumbs.some((crumb) => coveredCount(crumb) > 0) && <Button
+        disabled={onEraseHidden === null || covered === 0 || actionBusy}
+        disabledReason={covered === 0 ? '가려진 부스러기가 있는 항목을 먼저 고르세요.' : edit?.cells.size ? '옮긴 칸을 먼저 적용하거나 지우세요.' : null}
+        onClick={() => onEraseHidden?.()}>가려진 부스러기 지우기</Button>}
       <p className="caption mk-crumb-note" role="status">{pickedCrumb && (covered > 0
-        ? `${covered}칸은 가려진 층의 칸이라 여기서 옮길 수 없습니다. 겹쳐 보기에서 확인하거나 부위를 다시 요청하세요.`
+        ? `${covered}칸이 다른 층에 가려져 있습니다. 겹쳐 보기에서 확인한 뒤 지울 수 있습니다.`
         : `무대에 ${pickedCrumb.cells.length}칸을 표시했습니다.`)}</p>
     </section>}
     <section aria-label="부위 배정 확인">
       <h3 className="h-card">다른 부위의 픽셀이 섞였나요?</h3>
       {!data.checks.hasSuspectCheck ? <p className="caption">섞인 칸을 찾는 검사를 아직 하지 않았습니다.</p> : data.checks.suspects.length === 0 ? <p className="caption">따로 살펴볼 픽셀이 없습니다.</p> : <ul className="mk-quality-list">{data.checks.suspects.map((s, i) => <li key={i} onPointerEnter={() => onSuspect(s)} onPointerLeave={() => onSuspect(null)}>
         <span className="caption">{partLabel(s.part)}에 있는 분홍 {s.cells.length}칸이 {partLabel(s.suggestedPart)}의 일부인지 확인하세요.</span>
-        {onSuggest && <Button disabled={edit?.busy} onFocus={() => onSuspect(s)} onBlur={() => onSuspect(null)} onClick={() => onSuggest(s)}>{partLabel(s.suggestedPart)} 부위로 고치기</Button>}
+        {onSuggest && <Button disabled={actionBusy} onFocus={() => onSuspect(s)} onBlur={() => onSuspect(null)} onClick={() => onSuggest(s)}>{partLabel(s.suggestedPart)} 부위로 고치기</Button>}
       </li>)}</ul>}
     </section>
   </div>

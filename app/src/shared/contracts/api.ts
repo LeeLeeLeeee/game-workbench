@@ -228,6 +228,7 @@ export interface MakerApi extends RoomDoodleApi {
   makerApplyTileTransform(gameId: string, char: string, attempt: number, edits: TilesetFix): Promise<MakerActionResult>
   makerFix(gameId: string, char: string, step: StepId, edits: FixEdits, reason: string): Promise<MakerActionResult>
   makerPartReview(gameId: string, char: string): Promise<PartReviewSnapshot | null>
+  makerPreparePartReview(gameId: string, char: string, basis: PartMoveBasis): Promise<MakerActionResult>
   /** 부위 고치기: checks the scratch cut before recording the fix. */
   makerApplyPartMoves(gameId: string, char: string, moves: PartMove[], basis: PartMoveBasis): Promise<MakerActionResult>
   /** pickCandidate → decisions.json. choice is a candidate path relative to the character folder. */

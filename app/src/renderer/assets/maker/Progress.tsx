@@ -441,9 +441,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const reviewableParts = failedParts || partsStep?.state === 'needs_review'
   const directionsStep = job.steps.find((s) => s.id === '07-directions')
   const directionsPending = directionsStep === undefined || directionsStep.state === 'pending'
-  const { data: partReview, preview: partPreview, loading: partsLoading } = usePartReview(gameId, view.char, partsVersion, partsFolder, view.skeleton?.canvas ?? [1, 1],
+  const { data: partReview, preview: partPreview, loading: partsLoading, reload: reloadParts } = usePartReview(gameId, view.char, partsVersion, partsFolder, view.skeleton?.canvas ?? [1, 1],
     ['parts', 'complete'].includes(stage.id) && partsStep !== undefined && (reviewableParts || partsStep.outputs.length > 0) && partsStep.state !== 'pending', reviewableParts, failedParts)
-  const parts = usePartEdit({ gameId, char: view.char, partReview, onParts: stage.id === 'parts' && reviewableParts && directionsPending && !frozen && !view.stale, setNotice, onChanged,
+  const parts = usePartEdit({ gameId, char: view.char, partReview, onParts: stage.id === 'parts' && reviewableParts && directionsPending && !frozen && !view.stale, setNotice,
+    onChanged: () => { reloadParts(); return onChanged() },
     showParts: () => setPictureView((was) => was === 'plain' ? was : 'map') })
   const resultSteps = stageSteps.slice(0, stageSteps.indexOf(step) + 1)
   const mainImage = resultSteps.flatMap((s) => s.outputs.filter((o) => isImage(o.file)).slice(0, 1)).at(-1)
@@ -887,7 +888,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const partsListed = !working && (stage.id === 'parts' || stage.id === 'complete') && partPreview !== null
   const partsFixRow = stage.id === 'parts' && reviewableParts
   const partMoveNote = partReview?.moveProblem ?? (partReview?.basis ? '' : '칸을 옮기려면 부위 지도를 다시 읽으세요.')
-  const fixable = partsFixRow && directionsPending && step.canFix && !frozen && !view.stale && partMoveNote === ''
+  const canChangeParts = partsFixRow && directionsPending && step.canFix && !frozen && !view.stale
+  const fixable = canChangeParts && partMoveNote === ''
   const helpItems = [
     ...stageHelp(stageNotes, touchReview ? { kind: job.kind, canMark: Boolean(canMarkTouch) } : undefined),
     ...(showFinal && job.kind === 'map' ? ['배치 보기는 타일과 프롭으로 그린 초안입니다. 칸 색상표는 지형마다 다른 색을 씁니다.', '그림과 Godot용 배치 초안을 받습니다. Godot에서 직접 배치하세요.'] : []),
@@ -1259,7 +1261,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         } : undefined} />}
         saved={{ finishing, running: run?.state === 'running', queued: waiting, startFailed: startFailed(blocking) }} />
       {partsListed && <PartReviewControls changes={view.characterRegistration?.partChanges} data={partPreview} pinned={parts.pinned} onHover={parts.setHovered} onPin={parts.pin}
-        moveNote={partsFixRow ? partMoveNote : null} onFixPart={fixable ? parts.fixPart : null} onSuggest={fixable ? parts.suggest : null} onSuspect={parts.setHoverSuspect}
+        moveNote={partsFixRow ? partMoveNote : null} actionNote={parts.actionNote} actionBusy={parts.editBusy}
+        onPrepare={canChangeParts ? parts.prepare : null} onEraseHidden={fixable ? parts.eraseHidden : null} onFixPart={fixable ? parts.fixPart : null} onSuggest={fixable ? parts.suggest : null} onSuspect={parts.setHoverSuspect}
         pickedCrumb={parts.pickedCrumb} onHoverCrumb={parts.setHoverCrumb} onPickCrumb={(crumb) => parts.pickCrumb(crumb, fixable)} edit={parts.editing} />}
       <details className="review-fold" open={detailsStage === stage.id} onToggle={(e) => setDetailsStage(e.currentTarget.open ? stage.id : null)}>
         <summary>{stage.label} 자세히</summary>
