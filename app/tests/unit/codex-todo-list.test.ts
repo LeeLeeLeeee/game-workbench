@@ -157,6 +157,13 @@ describe('independent todo filesystem integration', () => {
     expect(getExperiment(game, '/repo', e.id).attempts[0].state).toBe('working')
     expect(list()[0].group).toBe('stopped')
   })
+  it('distinguishes an experiment waiting for its first run from a failure before it writes an attempt state', () => {
+    const e = experiment()
+    expect(list()[0]).toMatchObject({ group: 'idle', task: '결과 1 · 실행 전입니다 · 실행하세요' })
+    runs.set(agentTargetKey(e.target), run(e.target, 'failed'))
+    expect(getExperiment(game, '/repo', e.id).attempts[0].state).toBe('waiting')
+    expect(list()[0]).toMatchObject({ group: 'stopped', task: '결과 1 · 실행 실패: 종료 이유 · 실행하세요' })
+  })
   it.each(['waiting', 'failed', 'review', 'invalid', 'adopted', 'rejected'] as const)('maps experiment %s without executing Godot', (state) => {
     const e = experiment()
     if (state === 'failed') writeFileSync(join(e.dir, 'agent.json'), JSON.stringify({ status: 'failed', reason: '실패' }))
