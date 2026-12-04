@@ -11,7 +11,7 @@ import type { AppConfig } from '../../src/shared/types'
 import { agentTargetKey, type AgentRunView } from '../../src/shared/agents'
 import { ANIMATION_PRESETS } from '../../src/shared/animation'
 import type { WorkbenchApi } from '../../src/shared/contracts/api'
-import { IPC } from '../../src/shared/ipc'
+import { EVENTS, IPC } from '../../src/shared/ipc'
 import { newSkill, skillDefinition } from '../../src/shared/playAssets'
 
 const APP = join(__dirname, '../..')
@@ -1824,6 +1824,10 @@ test('등록 에셋: 빠진 방향을 확인하고 한꺼번에 요청한다', a
     loop: true, route: 'sheet', direction: 's', brief: '묶음 창과 동시에 요청', style: null
   }), asset)
   expect(duplicate.ok).toBe(true)
+  // Refresh the list while the confirmation is open, independent of the file watcher's timing.
+  await app.evaluate(({ BrowserWindow }, channel) => {
+    BrowserWindow.getAllWindows()[0].webContents.send(channel, { gameId: 'animation', scope: 'maker' })
+  }, EVENTS.changed)
   await expect(page.locator('.as-direction-batch > div > button')).toHaveText('빠진 방향 모두 요청 (3건)')
   await dialog.getByRole('button', { name: '4건 요청', exact: true }).click()
   await expect(status.getByRole('status')).toHaveText('3건 요청함 · 아래 실패: 아래 걷기 요청이 이미 있습니다.')
