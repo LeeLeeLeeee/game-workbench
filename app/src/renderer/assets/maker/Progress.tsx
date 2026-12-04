@@ -390,7 +390,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     ? (file: string) => setMarkupDialog({ assetKey, file, comparing: true }) : undefined
   /** 디자인's tries a check kept off the list, with why (G-069): beside the candidates, or alone when none was listed (P2-1). */
   const rejected = step.id === '01-design' && ['failed', 'needs_review'].includes(step.state) ? view.rejected ?? [] : []
-  const hasDesignSheet = pickStep?.id === '01-design' && view.designSheet !== undefined
+  const hasDesignSheet = pickStep?.id === '01-design' && Boolean(view.designSheet || view.agyDesignSheet)
+  const reserveAgyDesignNote = step.id === '01-design' && view.designSources !== undefined
+  const agyDesignWarning = reserveAgyDesignNote ? step.checks.find(check => check.id === 'agyDesign')?.detail : undefined
   const rejectedPickDisabled = frozen || view.stale || waiting || run?.state === 'running'
   const rejectedPick = pickStep && {
     step: pickStep,
@@ -1062,6 +1064,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     </>}
     stage={<section aria-labelledby="mk-result-title" className="mk-result review-result" data-kind={job.kind} data-review={['joints', 'parts', 'finish', 'poses', 'directions', 'complete'].includes(stage.id)}>
       <h2 id="mk-result-title" className="sr-only">{stage.label}</h2>
+      {reserveAgyDesignNote && <p className="caption mk-lines-2 mk-agy-design-note" role="status" title={agyDesignWarning}>{agyDesignWarning}</p>}
       {stage.id === active.id && stage.state === 'running' && <WorkingStageNote progress={view.workingStage?.progress} task={step.id === '04-touch'
         ? '에이전트가 픽셀 그림을 손질하는 중입니다.' : `에이전트가 ‘${stage.label}’ 단계에서 작업 중입니다.`} />}
       {stage.id === 'finish' && stage.state === 'review' && (view.spec.kind === 'item' || view.spec.kind === 'prop') &&
