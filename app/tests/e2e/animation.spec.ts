@@ -1028,7 +1028,23 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await expect(restoreButton).toBeVisible()
   expect(await rect(cutSlot)).toEqual(fixed.slot)
   expect(await box(markButton)).toEqual(fixed.mark)
+  // Held while it runs: 고칠 곳 표시 after the place stays where it is, off, and the button names what is running.
+  const holdRestore = await app.evaluateHandle(({ ipcMain }, channel) => {
+    type Handler = (...args: unknown[]) => unknown
+    const original = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })._invokeHandlers.get(channel)!
+    const released = new Promise<void>((resolve) => ipcMain.once('test:release-restore', () => resolve()))
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, async (...args) => { await released; return original(...args) })
+    return () => ipcMain.emit('test:release-restore')
+  }, 'wb:animation-restore-cut')
   await restoreButton.click()
+  await expect(checkLine).toHaveText('3번을 수정 전 그림으로 되돌리고 검사하고 있습니다…')
+  await expect(restoreButton).toBeDisabled()
+  await expect(restoreButton).toHaveAttribute('title', '3번을 수정 전 그림으로 되돌리고 검사하고 있습니다…')
+  await expect(markButton).toBeDisabled()
+  expect(await box(markButton)).toEqual(fixed.mark)
+  expect(await rect(cutSlot)).toEqual(fixed.slot)
+  await holdRestore.evaluate((release) => release())
   await expect(checkLine).toHaveText('3번을 수정 전 그림으로 되돌렸습니다. Aseprite에 열어 둔 창은 저장하지 말고 닫으세요.')
   await expect(side.getByText('6번을 새로 그림 · 나머지 15컷은 그대로', { exact: true })).toBeVisible()
   await expect(third.locator('.animation-frame-revision')).toBeEmpty()

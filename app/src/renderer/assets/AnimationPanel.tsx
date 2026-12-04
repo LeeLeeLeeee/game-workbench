@@ -742,7 +742,9 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       changeTime: (i, value) => setTimeInput((was) => ({ ...was, [i]: value })),
       previewTimes, timeChanged: timeChanges.length > 0,
       resetTimes: () => setTimeInput({}),
-      openMarkup: canMark ? frame => setMarkupDialog({ frame, comparing: false }) : undefined,
+      // While the app works (busy) the button stays in its place, off, so nothing after it in the 읽는 줄 moves.
+      openMarkup: reviewedSheet !== undefined && !finishing && known ? frame => setMarkupDialog({ frame, comparing: false }) : undefined,
+      markOff: !canMark,
       compareMarkup: reviewedSheet ? frame => setMarkupDialog({ frame, comparing: true }) : undefined,
       cutSlot: job.spec.targetFrames ? { canRestore: cutReady, undo: cutReady ? job.restoredCut : undefined, disabled: busy,
         title: checking || undefined, change: (change) => void changeCut(change) } : undefined,
@@ -1038,6 +1040,7 @@ interface FrameControls {
   timeChanged: boolean
   resetTimes: () => void
   openMarkup?: (frame: number) => void
+  markOff?: boolean
   compareMarkup?: (frame: number) => void
   /** Partial requests only: the 읽는 줄's place for 「n번 수정 전으로」 and 「되돌리기 취소」. */
   cutSlot?: CutSlotControls
@@ -1075,7 +1078,7 @@ function AnimationClipReview({ gameId, job, sheet, head, side, notice, foot, roo
       <span className="secondary animation-read-time">{frames.previewTimes[clip.frame]}ms</span>
       <ClipOnion clip={clip} comparing={comparing} />
       {frames.cutSlot && <CutSlot slot={frames.cutSlot} frame={comparing ? clip.frame + 1 : undefined} count={sheet.frameCount} />}
-      {frames.openMarkup && <Button onClick={() => { clip.pick(clip.frame); frames.openMarkup?.(clip.frame + 1) }}>고칠 곳 표시</Button>}
+      {frames.openMarkup && <Button disabled={frames.markOff} onClick={() => { clip.pick(clip.frame); frames.openMarkup?.(clip.frame + 1) }}>고칠 곳 표시</Button>}
       {frames.compareMarkup && job.spec.attachments?.markup?.some(ref => ref.frame === clip.frame + 1 && ref.sha256) &&
         <Button onClick={() => { clip.pick(clip.frame); frames.compareMarkup?.(clip.frame + 1) }}>결과 위에 표시</Button>}
       {job.poseDraft && <label className="animation-check" title={paused.title}><input type="checkbox" checked={showPose && !comparing} {...paused} onChange={(event) => setShowPose(event.target.checked)} />고정 자세 관절선</label>}
