@@ -157,7 +157,6 @@ export const IPC = {
   makerSavePose: 'wb:maker-save-pose',
   makerImage: 'wb:maker-image',
   makerJson: 'wb:maker-json',
-  makerReadPalette: 'wb:maker-read-palette',
   makerPickPalette: 'wb:maker-pick-palette',
   makerCreateDefaultPalette: 'wb:maker-create-default-palette',
   listPlayAssets: 'wb:list-play-assets',

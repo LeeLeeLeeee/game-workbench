@@ -21,7 +21,7 @@ import { compareMakerMarkup, openMakerMarkup, redoMakerMarkup, saveMakerMarkup, 
 import { attachRegisteredDirections, attachRegisteredWeaponPoses, registeredAttachment } from './registrationAttachment'
 import { writeWeaponPoseReferences } from './weaponPoses'
 import { makeRunCommands } from './commands'
-import { createDefaultPalette, importPaletteFile, readPaletteFile } from './palette'
+import { createDefaultPalette, importPaletteFile } from './palette'
 import { roomReadOnlyReason } from './roomEditor'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { listMapAssets, mapOutputMaterialBlockers } from './mapAssetSources'
@@ -516,7 +516,6 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       return bytes ? JSON.parse(bytes.toString('utf8')) as unknown : null
     } catch { return null }
   })
-  handle('makerReadPalette', (gameId, file) => readPaletteFile(getGame(gameId).path, file))
   handle('makerCreateDefaultPalette', (gameId) => createDefaultPalette(getGame(gameId).path))
   handle('makerPickPalette', async (gameId, forGame = false) => {
     const game = getGame(gameId).path
