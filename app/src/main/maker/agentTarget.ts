@@ -5,7 +5,7 @@ import { makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type 
 import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
 import { attachedStepPending, currentStage, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
-import type { JobStep } from '../../shared/maker/job'
+import { confirmCheckRefusal, type JobStep, type MakeJob } from '../../shared/maker/job'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter } from '../agents/targetRegistry'
@@ -47,6 +47,21 @@ function latestStepResult(steps: readonly JobStep[]): AgentStepProgress['result'
   const at = latest.endedAt
   if (steps.some((step) => step.state === 'running' && step.startedAt && Date.parse(step.startedAt) >= Date.parse(at))) return undefined
   return latest.state === 'failed' ? { at, state: 'failed', reason: latest.message } : { at, state: 'succeeded', reason: null }
+}
+
+function pendingContinuation(job: MakeJob, lastRun: ReturnType<RunOf>) {
+  const index = job.steps.findIndex((step) => step.waiting !== null)
+  if (index < 0) return null
+  const held = job.steps[index]
+  const decision = held.waiting
+  if (decision?.kind !== 'pick' && decision?.kind !== 'confirm') return null
+  const next = job.steps[index + 1]
+  if (!next || next.id === '05-map' || next.state !== 'pending' ||
+      next.startedAt != null || next.endedAt != null || next.attempt > 1) return null
+  if (job.steps.some((step) => step.terrainRecovery || step.placementRecovery)) return null
+  if (decision.kind === 'confirm' && confirmCheckRefusal(job.kind, held) !== null) return null
+  if (runSinceDecision(lastRun, decision) !== null) return null
+  return { decision, nextStep: next.id }
 }
 
 function makeEntry(gameId: string, game: string, store: MakeStore, char: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf): MakeEntry | null {
@@ -186,7 +201,8 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   const idle = stage.state === 'before_run' || stage.state === 'agent_turn'
   if (idle && !finishing(stage) && runProblem === null && !denied) {
     const row = item(target, 'idle', title, reason ? `${reason} · ${next}` : next, run, updatedAt, denialsAreWarnings)
-    if (stage.state === 'before_run' && !view.job.started && lastRun === null) row.enqueueable = true
+    if ((stage.state === 'before_run' && !view.job.started && lastRun === null) ||
+        (stage.state === 'agent_turn' && !auto && pendingContinuation(view.job, lastRun) !== null)) row.enqueueable = true
     return at(row)
   }
   return at(reason ? stopped(target, title, reason, next, run, updatedAt, denialsAreWarnings)
