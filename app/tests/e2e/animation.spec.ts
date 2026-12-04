@@ -920,6 +920,58 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await expect(unchanged).toBeEmpty()
   expect((await unchanged.boundingBox())?.height).toBe((await third.getByText('바뀜', { exact: true }).boundingBox())?.height)
 
+  // W24-2: a redrawn cut, paused, shows the preserved draft's same cut next to the checked sheet's, sheet pixels only.
+  const cutHash = (canvas: ReturnType<Page['locator']>) => canvas.evaluate((element: HTMLCanvasElement) => {
+    const cut = document.createElement('canvas')
+    cut.width = 80; cut.height = 96
+    const ctx = cut.getContext('2d')!
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(element, 0, 0, 80, 96)
+    return Array.from(ctx.getImageData(0, 0, 80, 96).data)
+  }).then((data) => createHash('sha256').update(Buffer.from(data)).digest('hex'))
+  const sheetCut = (file: string, frame: number) => {
+    const sheet = PNG.sync.read(readFileSync(file))
+    const cut = new PNG({ width: 80, height: 96 })
+    PNG.bitblt(sheet, cut, (frame - 1) * 80, 0, 80, 96, 0, 0)
+    return createHash('sha256').update(cut.data).digest('hex')
+  }
+  const reviewStage = workspace.locator('.animation-stage')
+  const onionBox = page.getByRole('checkbox', { name: '이전 프레임 겹쳐 보기', exact: true })
+  const box = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!
+  await strip.getByRole('button', { name: '제작 프레임 2', exact: true }).click()
+  await onionBox.check()
+  await expect(reviewStage.getByText('기준 그림 · 같은 배율', { exact: true })).toBeVisible()
+  const plain = { left: await box(reviewStage.getByRole('img', { name: '요청 당시 기준 그림', exact: true })),
+    right: await box(reviewStage.getByRole('img', { name: '만든 동작 미리보기', exact: true })), strip: await box(strip) }
+  await third.click()
+  const beforeCut = reviewStage.getByRole('img', { name: '수정 전 3번', exact: true })
+  const afterCut = reviewStage.getByRole('img', { name: '수정 뒤 3번', exact: true })
+  await expect(reviewStage.getByText('수정 전 · 3번', { exact: true })).toBeVisible()
+  await expect(reviewStage.getByText('수정 뒤 · 3번', { exact: true })).toBeVisible()
+  await expect(reviewStage.getByText('기준 그림 · 같은 배율', { exact: true })).toHaveCount(0)
+  await expect.poll(() => cutHash(beforeCut)).toBe(sheetCut(join(old, 'sheet.png'), 3))
+  expect(await cutHash(afterCut)).toBe(sheetCut(join(revision, 'sheet.png'), 3))
+  expect(sheetCut(join(old, 'sheet.png'), 3)).not.toBe(sheetCut(join(revision, 'sheet.png'), 3))
+  await expect(onionBox).toBeDisabled()
+  await expect(onionBox).not.toBeChecked()
+  await expect(onionBox).toHaveAttribute('title', '수정 전과 비교하는 동안은 쓰지 않습니다')
+  await expect(reviewStage.locator('.animation-onion')).toHaveCount(0)
+  expect(await box(beforeCut)).toEqual(plain.left)
+  expect(await box(afterCut)).toEqual(plain.right)
+  expect(await box(strip)).toEqual(plain.strip)
+  await strip.getByRole('button', { name: '제작 프레임 2', exact: true }).click()
+  await expect(reviewStage.getByText('기준 그림 · 같은 배율', { exact: true })).toBeVisible()
+  await expect(reviewStage.getByText('수정 전 · 3번', { exact: true })).toHaveCount(0)
+  await expect(onionBox).toBeEnabled()
+  await expect(onionBox).toBeChecked()
+  await third.click()
+  await expect(reviewStage.getByText('수정 전 · 3번', { exact: true })).toBeVisible()
+  await workspace.getByRole('button', { name: '재생', exact: true }).click()
+  await expect(reviewStage.getByText('만든 동작 · 같은 배율', { exact: true })).toBeVisible()
+  await expect(reviewStage.getByText(/^수정 전 · /)).toHaveCount(0)
+  await onionBox.uncheck()
+  await strip.getByRole('button', { name: '제작 프레임 2', exact: true }).click()
+
   await expect(cli(['import', revision, 'revision.png', '--columns', '16', '--only', '4', '--out', 'outside'])).rejects.toThrow('범위를 넓혀')
   await expect(page.getByRole('button', { name: '실행', exact: true })).toHaveCount(0)
   await expect(page.getByText('4번 컷에도 변경이 생깁니다.', { exact: true })).toHaveCount(1)

@@ -82,3 +82,5 @@
 .animation-overlay-tip.selected { stroke: #322127; opacity: 1; }
 .animation-overlay-readout p { margin-block: 3px; }
 .animation-pose-note { white-space: pre-wrap; }
+/* A stage caption never widens its column, so 수정 전/뒤 captions and the read line leave the pictures where they were (W24-2). */
+.animation-reference > .caption, .animation-output > .caption { width: 0; min-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
