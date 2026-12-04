@@ -431,7 +431,7 @@ const RECHECK_MS = 5_000
  */
 export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, onRetried, onRetryStarted, onDeleted, decision }: {
   gameId: string; asset: string; job: AnimationView; onChanged: () => void
-  onPublished: (motion: string) => void; onRetried?: (id: string) => void
+  onPublished: (motion: string) => void; onRetried?: (id: string, autoRun: AutoRun | undefined) => void
   onRetryStarted?: () => (id: string | null, frames?: number[]) => void
   /** 요청 삭제 after moving to the archive or opening the asset’s 새 동작 확인. */
   onDeleted?: () => void
@@ -589,7 +589,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       if (!r.ok) throw new Error(r.message)
       replacement = r.id
       setNotice(r.autoRun)
-      onRetried?.(r.id)
+      onRetried?.(r.id, r.autoRun)
     } finally {
       const frames = scope ?? (!correction.trim() ? job.spec.targetFrames : undefined)
       finish?.(replacement, frames && frames.length < job.spec.frameCount ? frames : undefined)
