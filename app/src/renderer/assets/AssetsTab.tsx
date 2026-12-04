@@ -159,9 +159,11 @@ function patchMotion(view: CharacterView | null, name: string, patch: (m: Motion
   return { ...view, motions: view.motions.map((m) => (m.name === name ? patch(m) : m)) }
 }
 
-function AttachmentAction({ gameId, asset, onOpen }: { gameId: string; asset: string; onOpen: () => void }) {
+export function AttachmentAction({ gameId, asset, onOpen }: { gameId: string; asset: string; onOpen: () => void }) {
   const [attachment, setAttachment] = useState<MakerAttachment | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /** Only the latest read's failure: a later read that works takes it away (붙이기's own failure stays in `error`). */
+  const [readError, setReadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [selected, setSelected] = useState('')
   useEffect(() => {
@@ -172,11 +174,11 @@ function AttachmentAction({ gameId, asset, onOpen }: { gameId: string; asset: st
       const request = ++revision
       try {
         const next = await window.wb.makerAttachment(gameId, asset)
-        if (alive && request === revision) setAttachment(next)
+        if (alive && request === revision) { setAttachment(next); setReadError(null) }
       } catch {
         if (alive && request === revision) {
           setAttachment(null)
-          setError('붙일 수 있는지 확인하지 못했습니다.')
+          setReadError('붙일 수 있는지 확인하지 못했습니다.')
         }
       }
     }
@@ -212,7 +214,7 @@ function AttachmentAction({ gameId, asset, onOpen }: { gameId: string; asset: st
     }
   }
 
-  const message = attachment?.reason ?? error
+  const message = attachment?.reason ?? readError ?? error
   return <>
     {attachment && !attachment.reason && <>
       {poses && <label className="caption">
