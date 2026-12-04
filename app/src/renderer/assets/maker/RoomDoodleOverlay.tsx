@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { RoomDoodleApi } from '../../../shared/contracts/api'
 import { mapCellAt, mapCellPosition, type MapSettings } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
 import type { Result } from '../../../shared/maker/result'
@@ -12,10 +11,9 @@ export const ROOM_DOODLE_READ_PROBLEM = '보낸 방 배치 낙서를 읽을 수 
 export function useRequestedRoomDoodle(gameId: string, char: string, version: string | null, enabled: boolean) {
   const [loaded, setLoaded] = useState<{ gameId: string; char: string; version: string | null; result: Result<RoomDoodleSnapshot | null> } | null>(null)
   useEffect(() => {
-    const api: typeof window.wb & Partial<RoomDoodleApi> = window.wb
-    if (!enabled || !api.makerReadRoomDoodle) return
+    if (!enabled) return
     let alive = true
-    void api.makerReadRoomDoodle(gameId, char, 'request').then(
+    void window.wb.makerReadRoomDoodle(gameId, char, 'request').then(
       (result) => { if (alive) setLoaded({ gameId, char, version, result }) },
       () => { if (alive) setLoaded({ gameId, char, version, result: { ok: false, problems: [] } }) }
     )

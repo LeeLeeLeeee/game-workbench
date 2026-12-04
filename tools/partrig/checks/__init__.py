@@ -4,6 +4,6 @@
     report = checks.run("mini/build/mini.rig.json", "mini/build/frames", phase="edit")
 """
 from .rig_check import run
-from .rig_render import RigView, owner_map, pick, render, render_index
+from .rig_render import RigView, owner_map, pick, render
 
-__all__ = ["run", "RigView", "render", "render_index", "owner_map", "pick"]
+__all__ = ["run", "RigView", "render", "owner_map", "pick"]

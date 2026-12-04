@@ -12,7 +12,7 @@ import type { MainContext } from './context'
 import { handle } from './context'
 import { readAddonInfo } from './gym/item'
 import { openEditor } from './gym/runner'
-import { isRecord, normalizeSettings, readSettings, writeJsonAtomic } from './workbench'
+import { isRecord, readSettings, writeJsonAtomic } from './workbench'
 import { saveRegistrationSettings } from './assets/registrationTransaction'
 
 // App config in app.getPath('userData')/config.json (spec §2) and the app-shell IPC methods.

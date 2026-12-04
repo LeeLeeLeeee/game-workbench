@@ -4,9 +4,11 @@ import { dirname } from 'node:path'
 
 // JSON files the app writes (INV-4): written whole to a temp file and renamed over the target.
 
+export const jsonBytes = (data: unknown): Buffer => Buffer.from(JSON.stringify(data, null, 2) + '\n', 'utf8')
+
 /** UTF-8, 2-space JSON written to a temp file and renamed over the target. */
 export function writeJsonAtomic(file: string, data: unknown, createParent = true): void {
-  const bytes = Buffer.from(`${JSON.stringify(data, null, 2)}\n`, 'utf8')
+  const bytes = jsonBytes(data)
   if (createParent) mkdirSync(dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`
   const fd = openSync(tmp, 'wx')

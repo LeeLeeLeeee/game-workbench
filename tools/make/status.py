@@ -40,7 +40,7 @@ from prop_geometry import valid_settings as valid_prop_settings
 from tileset_geometry import valid_settings as valid_tileset_settings
 from step_state import (
     CAMERA_KINDS, CAUSES, DIRECTION_STEP, END_STATES, KIND_STEPS, PICK_LABEL,
-    PICTURE_CHECKS, RETIRED_MESSAGE, RETIRED_STEPS, RULES, STEP_IDS, STEP_INPUTS,
+    PICTURE_CHECKS, RETIRED_MESSAGE, RETIRED_STEPS, RULES, STEP_INPUTS,
     STEP_RULES, SUPPORTED_STEPS, aseprite_edited, blank_record, changed_inputs,
     direction_base, direction_ids, direction_pictures, now_iso, save, sha256,
     step_label, write_json_atomic,

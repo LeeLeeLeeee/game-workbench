@@ -13,9 +13,6 @@ from . import anim, aseprite, bridge, data, imaging, plan, rig_build, schema, st
 from .errors import ToolError, bad_args, not_found
 from .store import Char, Target, copy_into, now_iso, read_json, resolve_target, safe_path, sha256_file, write_json
 
-ALL_TOOLS = schema.READ_TOOLS + schema.EDIT_TOOLS + ["accept", "cand_reset", "rig_new", "preview_data", "rig_build"]
-
-
 # --- rig and frames for a target -------------------------------------------------
 
 def load_colors(path: Path) -> dict | None:
@@ -60,7 +57,7 @@ def view(t: Target) -> plan.View:
 
 def run_checks(t: Target, rig: dict, phase: str) -> dict:
     frames = ensure_frames(t, rig)
-    return bridge.all_checks(rig, load_colors(t.colors), frames, phase, t.rig_path, t.char.root)
+    return bridge.all_checks(rig, load_colors(t.colors), frames, phase, t.char.root)
 
 
 def name_reasons(rig: dict) -> list[str]:
@@ -196,15 +193,13 @@ def t_render(c: Char, a: dict) -> dict:
 def t_rig_check(c: Char, a: dict) -> dict:
     t = resolve_target(c, a.get("target"))
     rig, _ = ensure_rig(t)
-    return bridge.rig_check(rig, check_frames(t, rig), a.get("phase", "edit"), t.rig_path, c.root,
-                            load_colors(t.colors))
+    return bridge.rig_check(rig, check_frames(t, rig), a.get("phase", "edit"), c.root, load_colors(t.colors))
 
 
 def t_color_check(c: Char, a: dict) -> dict:
     t = resolve_target(c, a.get("target"))
     rig, _ = ensure_rig(t)
-    r = bridge.color_check(rig, load_colors(t.colors) or {}, check_frames(t, rig), a.get("phase", "edit"),
-                           t.rig_path, c.root)
+    r = bridge.color_check(rig, load_colors(t.colors) or {}, check_frames(t, rig), a.get("phase", "edit"), c.root)
     r.setdefault("ramps", {})
     return r
 
@@ -336,8 +331,7 @@ def run_edit(c: Char, tool: str, a: dict) -> dict:
     require_part_rig(old.rig, old.dump)
     if tool == "palette_reorder":
         def colour_fails():
-            r = bridge.color_check(old.rig, old.colors or {}, ensure_frames(parent, old.rig), "edit",
-                                   parent.rig_path, c.root)
+            r = bridge.color_check(old.rig, old.colors or {}, ensure_frames(parent, old.rig), "edit", c.root)
             return [f for f in r["findings"] if f.get("check") in ("A1", "A2") and f.get("level") == "FAIL"]
         p = plan.plan_palette_reorder(old, a, colour_fails)
     else:
@@ -370,7 +364,7 @@ def run_edit(c: Char, tool: str, a: dict) -> dict:
             more, w2 = p.post(old, new)
             extra.update(more)
             warnings += w2
-        checks = bridge.all_checks(new.rig, new.colors, new_dir, "edit", cand.rig_path, c.root)
+        checks = bridge.all_checks(new.rig, new.colors, new_dir, "edit", c.root)
         if checks.get("unavailable"):
             warnings.append("W_CHECKS_UNAVAILABLE")
         preview = None
@@ -685,7 +679,7 @@ def t_preview_data(a: dict) -> dict:
     for f in rig["frames"]:
         Image.fromarray(imgs[f["label"]], "RGBA").save(imaging.frame_path(fdir, f["label"]))
     write_json(out / "rig.json", rig, indent=None)
-    checks = bridge.all_checks(rig, colors, fdir, a.get("phase", "accept"), out / "rig.json", root)
+    checks = bridge.all_checks(rig, colors, fdir, a.get("phase", "accept"), root)
     scales = a.get("scale", [1, 4])
     scales = [scales] if isinstance(scales, int) else scales
     bgs = a.get("bg", ["light", "dark"])

@@ -237,67 +237,6 @@
   background: var(--white);
 }
 
-/* ── Motion table ─────────────────────────────────── */
-
-.motion-card {
-  background: var(--charcoal);
-  border-radius: var(--radius-card);
-  padding: 4px 0;
-}
-
-.motion-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.motion-table th {
-  text-align: left;
-  padding: 6px 8px;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--fog);
-}
-
-.motion-table td {
-  padding: 6px 8px;
-  color: var(--fog);
-}
-
-.motion-table th:first-child,
-.motion-table td:first-child {
-  padding-left: 12px;
-  padding-right: 12px;
-  overflow-wrap: anywhere;
-}
-
-.motion-table th:last-child,
-.motion-table td:last-child {
-  padding-right: 12px;
-}
-
-.motion-table tbody tr {
-  cursor: pointer;
-}
-
-.motion-table tr[aria-selected='true'] {
-  background: var(--graphite);
-}
-
-.motion-table tr[aria-selected='true'] td {
-  color: var(--white);
-}
-
-.motion-table tr[aria-selected='true'] td.no-normal {
-  color: var(--fog);
-}
-
-.motion-table tr[aria-selected='true'] td:first-child {
-  font-weight: 500;
-}
-
 /* ── Cards: checks, palette, judgment ─────────────── */
 
 .panel {
@@ -373,8 +312,7 @@ button.check-row[aria-pressed='true'] .check-detail {
   color: var(--white);
 }
 
-.swatches,
-.judge-buttons {
+.swatches {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -398,25 +336,6 @@ button.check-row[aria-pressed='true'] .check-detail {
 
 .swatch-off[aria-pressed='true'] {
   border-style: dashed;
-}
-
-.memo {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.memo-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--fog);
-}
-
-.memo textarea {
-  width: 100%;
 }
 
 .static-preview-stage {

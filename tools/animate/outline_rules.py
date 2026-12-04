@@ -416,14 +416,14 @@ def apply_edits(rig, frames, edits):
     return edits
 
 
-def tidy(data, rig_dir, tag, outline='darkest', *, protect=frozenset()):
+def tidy(data, rig_dir, tag, outline='darkest'):
     """Shape fixes the 외곽선 기준 asks for (thickness, seams, turned leftovers, doubled steps), applied where every frame
     showing the cell in front agrees, never on a base cell the registered pose shows. {cells, shapes, before, after}."""
     if outline != 'darkest':
         return {'cells': 0, 'shapes': [], 'before': None, 'after': None, 'skipped': f'외곽선 규칙 {outline}'}
     rig = Rig(data, rig_dir, tag)
     rest = rig.compose(rig.rest())
-    protected = protect | {rig.cell(rest, y, x) for y, x in zip(*np.nonzero(rest['idx'] >= 0))}
+    protected = {rig.cell(rest, y, x) for y, x in zip(*np.nonzero(rest['idx'] >= 0))}
     known = registered_faults(rig)
     changed, before, after = defaultdict(set), None, None
     for _ in range(ROUNDS):
@@ -466,7 +466,7 @@ def restore_rest(data, rig_dir, tag, pristine):
     trimmed pointed feet off the ground. New colour contacts away from seamless joints restore the untouched lines."""
     rig, clean_rig = Rig(data, rig_dir, tag), Rig(pristine, rig_dir, tag)
     want = clean_rig.compose(clean_rig.rest())
-    fixed, protected = defaultdict(set), set()
+    fixed = defaultdict(set)
     for _ in range(ROUNDS):
         now = rig.compose(rig.rest())
         edits = 0
@@ -520,5 +520,5 @@ def restore_rest(data, rig_dir, tag, pristine):
             break
     for key in fixed:
         rig.save(key)
-    return {'cells': sum(len(c) for c in fixed.values()), 'shapes': sorted(fixed), 'protected': protected}
+    return {'cells': sum(len(c) for c in fixed.values()), 'shapes': sorted(fixed)}
 

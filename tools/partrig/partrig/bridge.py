@@ -1,9 +1,8 @@
 """The only door to the checks side ([B], spec 5-1): tools/partrig/checks and tools/partrig/colour.
 
 Names come from spec 5-1: check_rig.run(rig, frames_dir, phase) and
-check_colors.run(rig, colors, frames_dir, phase). As built, they are checks.run and colour.check;
-the module paths are tried as fallbacks. Optional keywords (root, colors, rig_path) are passed only
-when the function takes them.
+check_colors.run(rig, colors, frames_dir, phase). As built, they are checks.run and colour.check.
+Optional keywords (root, colors) are passed only when the function takes them.
 If the packages are not there yet, every call raises E_CHECKS_UNAVAILABLE.
 """
 from __future__ import annotations
@@ -71,22 +70,21 @@ def _report(res) -> dict:
     return out
 
 
-def rig_check(rig: dict, frames_dir: Path, phase: str, rig_path: Path, root: Path, colors: dict | None = None) -> dict:
-    fn = _find([("checks", "run"), ("checks.rig_check", "run"), ("checks.check_rig", "run")])
-    return _report(_call(fn, [rig, frames_dir], {"phase": phase, "rig_path": rig_path, "root": root,
-                                                  "colors": colors}))
+def rig_check(rig: dict, frames_dir: Path, phase: str, root: Path, colors: dict | None = None) -> dict:
+    fn = _find([("checks", "run")])
+    return _report(_call(fn, [rig, frames_dir], {"phase": phase, "root": root, "colors": colors}))
 
 
-def color_check(rig: dict, colors: dict, frames_dir: Path, phase: str, rig_path: Path, root: Path) -> dict:
-    fn = _find([("colour", "check"), ("colour", "run"), ("colour.color_check", "run"), ("colour.check_colors", "run")])
-    return _report(_call(fn, [rig, colors, frames_dir], {"phase": phase, "rig_path": rig_path, "root": root}))
+def color_check(rig: dict, colors: dict, frames_dir: Path, phase: str, root: Path) -> dict:
+    fn = _find([("colour", "check")])
+    return _report(_call(fn, [rig, colors, frames_dir], {"phase": phase, "root": root}))
 
 
-def all_checks(rig, colors, frames_dir, phase, rig_path, root) -> dict:
+def all_checks(rig, colors, frames_dir, phase, root) -> dict:
     """Both checks merged. Missing packages give an empty report flagged 'unavailable'."""
     findings, unavailable, extra = [], [], {}
-    for name, run in (("rig_check", lambda: rig_check(rig, frames_dir, phase, rig_path, root, colors)),
-                      ("color_check", lambda: color_check(rig, colors or {}, frames_dir, phase, rig_path, root))):
+    for name, run in (("rig_check", lambda: rig_check(rig, frames_dir, phase, root, colors)),
+                      ("color_check", lambda: color_check(rig, colors or {}, frames_dir, phase, root))):
         try:
             r = run()
         except ToolError as e:

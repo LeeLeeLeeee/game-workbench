@@ -247,31 +247,6 @@ def restore_frames(source, baseline, output, canvas, count, frame):
         install(folder)
 
 
-def build_rig(file, spec):
-    """Build body and optional FX cels on separate layers, with frame times and tags."""
-    def fill(job):
-        frames = []
-        for i, frame in enumerate(spec["frames"]):
-            shutil.copyfile(frame["body"], job / f"body-{i}.png")
-            fx = []
-            for j, slot in enumerate(spec["fx"]):
-                if slot in frame["fx"]:
-                    shutil.copyfile(frame["fx"][slot], job / f"fx-{i}-{j}.png")
-                    fx.append(j)
-            frames.append({"ms": frame["ms"], "fx": fx})
-        return {"canvas": spec["canvas"], "palette": spec["palette"], "fx": spec["fx"],
-                "frames": frames, "tags": spec["tags"]}
-    remote = request(file, "rig-build", fill)
-    if remote:
-        copy_atomic(remote / "output.aseprite", file)
-        return
-    with tempfile.TemporaryDirectory() as tmp:
-        output, job = Path(tmp) / "output.aseprite", Path(tmp) / "in.json"
-        job.write_text(json.dumps({**spec, "file": str(output)}))
-        run(["-b", "--script-param", f"in={job}", "--script", str(HERE / "build.lua")])
-        copy_atomic(output, file)
-
-
 def export_animation(file):
     def fill(job):
         shutil.copyfile(file, job / "source.aseprite")

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import type { ActionResult, AssetManifest, MakerRegistrationResult, MakerView, MaterialRegistrationPreview, MaterialRecoveryChoice, GameEntry } from '../../shared/types'
 import type { RegistrationChoiceImages } from '../../shared/contracts/maker'
@@ -12,7 +12,7 @@ import { readMapCompatibility } from '../maker/mapCompatibility'
 import { verifyRoomOutputMaterials } from '../maker/roomMaterialRevisions'
 import { createMakeStore, makeDir } from '../maker/store'
 import { getMake } from '../maker/usecases'
-import { isRecord, readSettings, writeJsonAtomic, writeSettings } from '../workbench'
+import { isRecord, readSettings, writeJsonAtomic } from '../workbench'
 import { readAssetLayout } from './layout'
 import { registeredDirectory, registeredDirectoryForWrite, requireSeparateRegistrationRoot } from './registeredDirectory'
 
@@ -298,10 +298,6 @@ export function restoreAssetRegistration(gamePath: string, char: string, choice?
     return { ok: false, message: error instanceof Error ? error.message : String(error) }
   }
 }
-
-export const materialRegistrationPreview = registrationPreview
-export const recoverMaterialRegistrations = recoverAssetRegistrations
-export const restoreMaterialRegistration = restoreAssetRegistration
 
 /** Copy a finished result, leaving the maker's request, layers and history intact. */
 export function registerMake(gamePath: string, char: string, options?: {

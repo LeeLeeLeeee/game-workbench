@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { CombatBox, CombatView, FrameBox } from '../../shared/combat'
-import { canonical, drawnAtBodyHeight, hurtBoxToFeet, parseSkill, skillDefinition, type AttackBox, type SkillFile } from '../../shared/playAssets'
+import { drawnAtBodyHeight, hurtBoxToFeet, parseSkill, skillDefinition, type AttackBox, type SkillFile } from '../../shared/playAssets'
 import type { SkillBoxFrame, SkillBoxParts } from '../../shared/skillAgentTools'
 import { errorText } from '../input'
 import { Button, Spinner } from '../ui'

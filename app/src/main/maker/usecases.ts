@@ -2,7 +2,7 @@
 // write through the ports. No electron, no node:fs, so the tests run these on an in-memory store.
 import { HUMAN_CHECK_FILE, MAKER_HUMAN_CHECK_STAGES, readHumanCheck } from '../../shared/humanCheck'
 import { PNG } from 'pngjs'
-import { sha256 } from '../infra/jsonStore'
+import { jsonBytes, sha256 } from '../infra/jsonStore'
 import { pngThumbnail } from '../infra/pngThumb'
 import type { TouchPatchRect } from '../../shared/contracts/maker'
 import type { MarkupRef } from '../../shared/markup'
@@ -59,7 +59,7 @@ import { isLimblessSkeleton } from '../../shared/maker/templates'
 import type { SideSkeleton } from '../../shared/maker/projection'
 import type { MakerActionResult, MakerDiagnosis, MakerRequestsView, MakerView, NewAssetDefaults, PresetView, SpriteSheet, StyleRefOption, TouchReview } from '../../shared/types'
 import { listMapAssets, mapOutputMaterialBlockers, mapPureTiles, readAssetDisplayName, type MapAssetSources, type MapMaterialSources } from './mapAssetSources'
-import type { MakeAssetRepo, MakeLibraryRepo, MakeMediaPort, RoomDoodleFiles, StyleRefPort } from './ports'
+import type { CharacterRequestFiles, MakeAssetRepo, MakeLibraryRepo, MakeMediaPort, RoomDoodleFiles, StyleRefPort } from './ports'
 import {
   canEditRoomDoodle, prepareRoomDoodle, readRoomDoodle, readRoomDoodleRequestFiles, resizeRoomDoodleForRequest, roomDoodleJson, roomDoodleProblem, ROOM_DOODLE_MAP_SPEC,
   writeRoomDoodleRequest
@@ -515,6 +515,32 @@ export function sendToAgent(store: RequestWriter, char: string, now: string): Ma
   })
 }
 
+function characterRequest(char: string, spec: CharacterSpecFile, now: string, camera: CameraView, tile: number, specHash: string): CharacterRequestFiles {
+  const side = sideOf(spec)
+  const quarter = camera === 'quarter' ? quarterCharacterReference(spec.skeleton, side, tile) : undefined
+  const set = buildRequests(spec, side, undefined, camera, undefined, quarter?.geometry)
+  const markdown = Object.fromEntries(set.steps.map(step => [step.file, step.markdown]))
+  const directions = directionInfo(spec)?.draw ?? []
+  if (directions.length > 0) {
+    markdown['requests/directions.json'] = JSON.stringify(Object.fromEntries(directions.map(id => [id, directionPrompt(spec, id)])), null, 2)
+  }
+  return {
+    skeleton: toSkeletonFile(char, side, quarter?.geometry),
+    reference: quarter?.figure ?? characterReference(spec.skeleton, side, camera, tile),
+    scale: magnification(spec.criteria.grid),
+    directions: directions.map(id => ({ file: `07-directions/ref-${id}.png`, ref: directionGuide(spec, id, tile) })),
+    markdown,
+    manifest: buildManifest(set, now, specHash, camera === 'side' ? undefined : camera, quarter?.geometry.tileSize, spec.sketchSha256)
+  }
+}
+
+function requestStyle(store: Pick<StyleRefPort, 'readStyleRef'>, styleName: string | null | undefined): Result<string | null> {
+  const image = styleName ? store.readStyleRef(styleName) : null
+  if (styleName && image === null) return refuse([{ field: 'styleRef',
+    message: `그림체 참고로 고른 에셋(${styleName})의 확정 그림을 읽을 수 없습니다. 다시 고르거나 비우세요.` }])
+  return { ok: true, value: image }
+}
+
 /** decisions.json, the reference pictures, style-ref.png and requests/ for `spec`; spec.json is written already. */
 function writeRequestFiles(
   store: RequestWriter, char: string, spec: SpecFile, now: string,
@@ -525,14 +551,18 @@ function writeRequestFiles(
   const sketchHash = isCharacterSpec(spec) ? spec.sketchSha256 : undefined
   if (sketchHash !== undefined && sketch === null) problems.push(SKETCH_UNREADABLE)
   if (problems.length > 0) return refuse(problems)
-  const { side } = specFacts(spec)
-  const quarter = side !== null && 'skeleton' in spec && camera === 'quarter'
-    ? quarterCharacterReference(spec.skeleton, side, tile)
-    : undefined
+  const style = requestStyle(store, spec.kind === 'wall' ? null : spec.styleRef)
+  if (!style.ok) return style
+  if (isCharacterSpec(spec)) {
+    const files = characterRequest(char, spec, now, camera, tile, store.specSha256(char))
+    store.writeSkeleton(char, files.skeleton, files.reference, files.scale)
+    store.writeDecisions(char, store.readDecisions(char))
+    store.writeStyleRef(char, style.value)
+    if (files.directions.length > 0) store.writeDirectionRefs(char, files.directions, files.scale)
+    store.writeRequests(char, files.manifest, files.markdown, sketch)
+    return OK
+  }
   const assets = spec.kind === 'map' ? listMapAssets(store) : undefined
-  const styleName = spec.kind === 'wall' ? null : spec.styleRef
-  const styleImage = styleName ? store.readStyleRef(styleName) : null
-  if (styleName && styleImage === null) return refuse([{ field: 'styleRef', message: `그림체 참고로 고른 에셋(${styleName})의 확정 그림을 읽을 수 없습니다. 다시 고르거나 비우세요.` }])
   const { readRoomDoodleFile, writeRoomDoodleFile, nextRoomDoodleRevision } = store
   const editable = spec.kind === 'map' && readRoomDoodleFile && writeRoomDoodleFile
   if (editable && spec.kind === 'map' && assets && nextRoomDoodleRevision) {
@@ -541,28 +571,15 @@ function writeRequestFiles(
   const doodle = editable && spec.kind === 'map' && assets
     ? prepareRoomDoodle({ readRoomDoodleFile }, char, spec, assets) : null
   const scale = spec.kind === 'item' && spec.item.madeFor ? store.readWeaponScale?.(spec.item.madeFor) : undefined
-  const set = buildRequests(spec, side, undefined, camera, assets, quarter?.geometry, doodle ?? undefined, scale)
-  if (side !== null && 'skeleton' in spec) {
-    const reference = quarter?.figure ?? characterReference(spec.skeleton, side, camera, tile)
-    store.writeSkeleton(char, toSkeletonFile(char, side, quarter?.geometry), reference, magnification(spec.criteria.grid))
-  }
-  const writeReferences = forSpec(spec, REQUEST_REFERENCES)(store)
+  const set = buildRequests(spec, null, undefined, camera, assets, undefined, doodle ?? undefined, scale)
   // The manifest is written last (writeRequests): the agent never sees requests without their pictures.
   // The agent reads decisions.json too; write it so it exists from the first /make.
   if (spec.kind === 'map') store.writeSpec(char, spec)
   store.writeDecisions(char, store.readDecisions(char))
-  writeReferences()
-  store.writeStyleRef(char, styleImage)
-  const markdown = Object.fromEntries(set.steps.map((s) => [s.file, s.markdown]))
-  const directions = 'skeleton' in spec ? directionInfo(spec) : null
-  if (directions && 'skeleton' in spec) {
-    store.writeDirectionRefs(char, directions.draw.map(id => ({
-      file: `07-directions/ref-${id}.png`, ref: directionGuide(spec, id, tile)
-    })), magnification(spec.criteria.grid))
-    markdown['requests/directions.json'] = JSON.stringify(Object.fromEntries(directions.draw.map(id => [id, directionPrompt(spec, id)])), null, 2)
-  }
-  const view = 'skeleton' in spec && camera === 'side' ? undefined : camera
-  const manifest = buildManifest(set, now, store.specSha256(char), view, quarter?.geometry.tileSize, sketchHash)
+  forSpec(spec, REQUEST_REFERENCES)(store)()
+  store.writeStyleRef(char, style.value)
+  const markdown = Object.fromEntries(set.steps.map(step => [step.file, step.markdown]))
+  const manifest = buildManifest(set, now, store.specSha256(char), camera)
   if (spec.kind === 'item' && scale) manifest.weaponTargetLength = weaponTargetLength(spec, scale)
   if (editable && spec.kind === 'map') {
     writeRoomDoodleFile(char, ROOM_DOODLE_MAP_SPEC, readRoomDoodleFile(char, 'spec.json'))
@@ -573,7 +590,7 @@ function writeRequestFiles(
       manifest.roomDoodle = doodle.attachment
     }
   }
-  store.writeRequests(char, manifest, markdown, isCharacterSpec(spec) ? sketch : undefined)
+  store.writeRequests(char, manifest, markdown)
   return OK
 }
 
@@ -583,32 +600,37 @@ function writeRequestFiles(
  * (Job.requestSkeletonChange): the agent starts again from the design, every earlier result goes to its _attempt-<n>.
  * Refused while a step runs or a decision waits; the IPC handler also refuses while an agent run is on or queued.
  */
-export function changeSkeleton(store: RequestWriter & MakeProgressReader, char: string, skeleton: Skeleton, reason: string, now: string): MakerActionResult {
+export function changeSkeleton(store: RequestPreviewStore & MakeProgressReader & Pick<MakeAssetRepo, 'writeSkeletonChange'> &
+    Pick<StyleRefPort, 'readStyleRef'>, char: string, skeleton: Skeleton, reason: string, now: string): MakerActionResult {
   return guarded(() => {
     const spec = store.readSpec(char)
     if (spec === null) return refuse([MISSING])
-    const why = Job.skeletonChangeRefusal(readProgress(store, char, now))
+    const manifest = store.readManifest(char)
+    const job = Job.mergeJob(manifest, store.readStatus(char), store.readDecisions(char), now, spec)
+    const why = Job.skeletonChangeRefusal(job)
     if (why !== null) return refuse([{ field: 'skeleton', message: why }])
     const checked = parseSpec({ ...spec, skeleton })
     if (!checked.ok) return checked
-    if (!('skeleton' in checked.value)) return refuse([{ field: 'kind', message: '캐릭터만 뼈대를 고칠 수 있습니다.' }])
+    if (!isCharacterSpec(checked.value)) return refuse([{ field: 'kind', message: '캐릭터만 뼈대를 고칠 수 있습니다.' }])
     const next = replaceSkeleton(checked.value, checked.value.skeleton)
     if (!next.ok) return next
     const file = parseSpec(next.value)
     if (!file.ok) return file
-    const manifest = store.readManifest(char)
+    if (!isCharacterSpec(file.value)) return refuse([{ field: 'kind', message: '캐릭터만 뼈대를 고칠 수 있습니다.' }])
     const camera = manifest?.view ?? 'side'
     const blockers = sendBlockers(store, file.value, camera)
     if (blockers.length > 0) return refuse(blockers)
-    const sketchHash = isCharacterSpec(file.value) ? file.value.sketchSha256 : undefined
+    const sketchHash = file.value.sketchSha256
     const sketch = verifiedSketch(store, char, manifest?.sketchRefSha256, true)
     if (sketchHash !== manifest?.sketchRefSha256 || (sketchHash !== undefined && sketch === null)) return refuse([SKETCH_REF_UNREADABLE])
-    store.writeSpec(char, file.value)
-    const written = writeRequestFiles(store, char, file.value, now, camera, manifest?.tileSize, sketch)
-    if (!written.ok) return written
-    const decisions = Job.requestSkeletonChange(readProgress(store, char, now), reason, now, store.specSha256(char))
+    const style = requestStyle(store, file.value.styleRef)
+    if (!style.ok) return style
+    const bytes = jsonBytes(file.value)
+    const digest = sha256(bytes)
+    const files = characterRequest(char, file.value, now, camera, manifest?.tileSize ?? requestTileSize(store), digest)
+    const decisions = Job.requestSkeletonChange(job, reason, now, digest)
     if (!decisions.ok) return decisions
-    store.writeDecisions(char, decisions.value)
+    store.writeSkeletonChange(char, { ...files, spec: bytes, styleImage: style.value, sketch, decisions: decisions.value })
     return OK
   })
 }

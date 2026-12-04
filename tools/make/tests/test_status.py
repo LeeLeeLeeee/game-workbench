@@ -216,7 +216,7 @@ def test_a_character_without_parts_is_done_after_the_pixel_confirm(char_dir):
     decide(char_dir, 4)                                # d4: confirm 04
     out = status.prepare(char_dir, now=NOW)
     assert (out["next"], out["handled"]) == (None, ["d4"]) and "모든 단계가 끝났습니다" in out["stop"]
-    assert list(status.read_status(char_dir)["steps"]) == list(status.STEP_IDS[:4])
+    assert list(status.read_status(char_dir)["steps"]) == list(status.KIND_STEPS["character"][0][:4])
     assert all(r["state"] == "done" for r in status.read_status(char_dir)["steps"].values())
 
 

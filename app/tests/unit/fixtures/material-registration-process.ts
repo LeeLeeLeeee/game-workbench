@@ -1,6 +1,6 @@
 import { saveRegistrationSettings, syncRegistrationGitignores } from '../../../src/main/assets/registrationTransaction'
 import fs from 'node:fs'
-import { recoverMaterialRegistrations, registerMake, restoreMaterialRegistration } from '../../../src/main/assets/transfer'
+import { recoverAssetRegistrations, registerMake, restoreAssetRegistration } from '../../../src/main/assets/transfer'
 
 const [game, asset, stop] = process.argv.slice(2)
 if (stop === 'restore-after-probe-capture') {
@@ -9,7 +9,7 @@ if (stop === 'restore-after-probe-capture') {
     rename(from, to)
     if (String(to).includes('/originals/capture-probe-')) process.kill(process.pid, 'SIGKILL')
   }
-  restoreMaterialRegistration(game, asset)
+  restoreAssetRegistration(game, asset)
   process.exit()
 }
 if (stop === 'before-probing-journal' || stop === 'restore-after-restored-journal') {
@@ -25,7 +25,7 @@ if (stop === 'before-probing-journal' || stop === 'restore-after-restored-journa
     rename(from, to)
   }
   if (stop === 'before-probing-journal') registerMake(game, asset)
-  else restoreMaterialRegistration(game, asset)
+  else restoreAssetRegistration(game, asset)
   process.exit()
 }
 if (stop.startsWith('restart')) {
@@ -37,7 +37,7 @@ if (stop.startsWith('restart')) {
     }
   }
   syncRegistrationGitignores([{ id: 'test', name: 'test', path: game, godotPath: '' }])
-  recoverMaterialRegistrations([{ path: game }])
+  recoverAssetRegistrations([{ path: game }])
   process.exit()
 }
 if (stop === 'settings') {
@@ -50,7 +50,7 @@ if (stop === 'settings') {
   process.exit()
 }
 let probeLinks = 0
-const result = stop === 'restore' ? restoreMaterialRegistration(game, asset) : registerMake(game, asset, { checkpoint: phase => {
+const result = stop === 'restore' ? restoreAssetRegistration(game, asset) : registerMake(game, asset, { checkpoint: phase => {
   if (phase === stop || (stop === 'after-two-probe-links' && phase === 'after-probe-link' && ++probeLinks === 2)) process.kill(process.pid, 'SIGKILL')
 } })
 const output = (stop === 'restore' ? process.stdout : process.stderr)

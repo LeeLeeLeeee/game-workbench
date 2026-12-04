@@ -10,7 +10,6 @@ import {
   hexToHsv,
   hsvToHex,
   jointFinding,
-  withRo,
   partLabel,
   pixelScale,
   splitOutputs,
@@ -87,10 +86,6 @@ describe('partLabel', () => {
 })
 
 describe('part review presentation', () => {
-  it('puts 로 or 으로 after a part name', () => {
-    expect(['머리', '몸통', '발', '꼬리 1', 'cape'].map(withRo)).toEqual(['머리로', '몸통으로', '발로', '꼬리 1(으)로', 'cape(으)로'])
-  })
-
   it('describes pixel counts without inventing a gap width or disconnection', () => {
     expect(jointFinding({ gap: 2, detached: 0 })).toBe('회전 후 관절 주변에서 비게 된 픽셀 최대 2개')
     expect(jointFinding({ gap: 0, detached: 3 })).toBe('연결된 부위에서 떨어진 픽셀 최대 3개')

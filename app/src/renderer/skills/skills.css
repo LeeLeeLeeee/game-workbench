@@ -1,8 +1,6 @@
 /* 스킬 한 장 · 이펙트 한 장 (Skill.dc.html): spacing and type tokens only. */
 .sk-sheet { flex: 1; min-width: 0; height: 100%; overflow-y: auto; box-sizing: border-box; padding: var(--space-5) var(--space-6) var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
-.sk-sheet.sk-decision { height: auto; overflow: visible; padding: 0; }
 .sk-head { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: var(--space-4); }
-.sk-back { margin-left: calc(-1 * var(--space-2)); color: var(--fog); }
 .sk-title { margin: var(--space-1) 0 0; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
 .sk-sub { margin: var(--space-1) 0 0; color: var(--fog); }
 
@@ -11,7 +9,6 @@
 .sk-side { flex: 2 1 340px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }
 .sk-view { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 
-.sk-toggles { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .sk-seg { display: flex; gap: var(--space-1); flex-wrap: wrap; }
 .sk-seg button { border: 1px solid transparent; border-radius: var(--radius-pill); background: transparent; color: var(--pearl); padding: var(--space-1) var(--space-3); font: inherit; cursor: pointer; }
 .sk-seg button:hover:not(:disabled) { color: var(--white); }
@@ -48,7 +45,6 @@
 .sk-links { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-1); }
 .sk-guide { border: 1px dashed var(--ash); border-radius: var(--radius-card); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
 .sk-guide p { margin: 0; }
-.sk-report { display: flex; flex-direction: column; gap: var(--space-1); }
 .sk-queue { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
 
 /* One screen (2026-11-17): the skill page fits the window; the preview column and the side column scroll on their own. */

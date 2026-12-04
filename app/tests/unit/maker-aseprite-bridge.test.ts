@@ -106,39 +106,6 @@ it('restores one frame from the preserved draft with the fixed script, and refus
   expect(refused).not.toHaveBeenCalled()
 })
 
-it('builds a layered rig with its frame times and tags using the fixed script', async () => {
-  const png = PNG.sync.write(new PNG({ width: 2, height: 1 }))
-  for (const name of ['body-0.png', 'body-1.png', 'fx-1-0.png']) writeFileSync(join(job, name), png)
-  const run = vi.fn(async (_args: string[]) => { writeFileSync(join(job, 'output.aseprite'), 'rig') })
-  const tags = [{ name: 'idle', from: 1, to: 2 }]
-  const path = request({ operation: 'rig-build', canvas: [2, 1], palette: ['#123456'], fx: ['fx_spark'],
-    frames: [{ ms: 80, fx: [] }, { ms: 160, fx: [0], body: '/ignored.png' }], tags, script: '/ignored.lua' })
-  await processAsepriteJob(root, path, 'live', '/repo/parts.lua', run)
-  expect(result()).toEqual({ ok: true })
-  expect(run).toHaveBeenCalledWith(['-b', '--script-param', `in=${join(job, 'in.json')}`, '--script', '/repo/build.lua'])
-  expect(JSON.parse(readFileSync(join(job, 'in.json'), 'utf8'))).toEqual({
-    file: join(job, 'output.aseprite'), canvas: [2, 1], palette: ['#123456'], fx: ['fx_spark'], tags,
-    frames: [{ ms: 80, body: join(job, 'body-0.png'), fx: {} },
-      { ms: 160, body: join(job, 'body-1.png'), fx: { fx_spark: join(job, 'fx-1-0.png') } }]
-  })
-})
-
-it.each(['fx-index', 'fx-symlink', 'tag-range'])('rejects invalid rig input before running Aseprite: %s', async (failure) => {
-  const body = join(job, 'body-0.png')
-  const effect = join(job, 'fx-0-0.png')
-  const png = PNG.sync.write(new PNG({ width: 2, height: 1 }))
-  writeFileSync(body, png)
-  if (failure === 'fx-symlink') symlinkSync(body, effect)
-  else writeFileSync(effect, png)
-  const path = request({ operation: 'rig-build', canvas: [2, 1], palette: ['#123456'], fx: ['fx_spark'],
-    frames: [{ ms: 80, fx: [failure === 'fx-index' ? 1 : 0] }],
-    tags: [{ name: 'idle', from: 1, to: failure === 'tag-range' ? 2 : 1 }] })
-  const run = vi.fn(async (_args: string[]) => undefined)
-  await processAsepriteJob(root, path, 'live', '/repo/parts.lua', run)
-  expect(result()).toMatchObject({ ok: false })
-  expect(run).not.toHaveBeenCalled()
-})
-
 it('exports horizontal animation pixels and timing metadata together', async () => {
   writeFileSync(join(job, 'source.aseprite'), 'source')
   const run = vi.fn(async (_args: string[]) => {

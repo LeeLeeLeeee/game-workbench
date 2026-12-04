@@ -120,7 +120,7 @@ beforeEach(() => {
   h.run = null
   h.pick.mockReset().mockResolvedValue({ ok: true }); h.redo.mockReset().mockResolvedValue({ ok: true }); h.reveal.mockReset()
   vi.stubGlobal('HTMLElement', ElementStub)
-  vi.stubGlobal('window', { wb: { makerPick: h.pick, makerRedo: h.redo, revealInFinder: h.reveal, agentWaiting: async () => null, onChanged: () => () => undefined }, matchMedia: () => ({ matches: false }), setInterval: () => 1, clearInterval: () => undefined,
+  vi.stubGlobal('window', { wb: { makerPick: h.pick, makerRedo: h.redo, revealInFinder: h.reveal, agentWaiting: async () => null, onChanged: () => () => undefined, makerReadRoomDoodle: () => new Promise(() => undefined) }, matchMedia: () => ({ matches: false }), setInterval: () => 1, clearInterval: () => undefined,
     addEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.add(fn) },
     removeEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.delete(fn) } })
 })

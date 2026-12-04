@@ -417,7 +417,6 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const staticState = useStaticState()
   const [viewTab, setViewTab] = useState<'picture' | 'effects' | 'room'>(() => character.hasRoomWork || initialRoomTool ? 'room' : 'picture')
   const [creatingRoom, setCreatingRoom] = useState(false)
-  const [newRoom, setNewRoom] = useState<string | null>(null)
   /** 비교 원본 on the effects tab; null = the kind's default (on for characters and props, off for maps). */
   const [effectCompare, setEffectCompare] = useState<boolean | null>(null)
   const [effectActual, setEffectActual] = useState(false)
@@ -659,13 +658,11 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     setViewTab('room')
   }}>이 방으로 새 방</Button>
   const assetActions = <>{remakeButton}{createRoomButton}</>
-  if (isMap && newRoom) return <RoomEditor key={newRoom} gameId={gameId} name={newRoom} onNewRoomAsset={onNewRoomAsset} onOpenMaterial={onMake} onBack={() => { setNewRoom(null); onReload() }} />
   if (isMap && viewTab === 'room') return <RoomEditor key={character.name} gameId={gameId} name={character.name} title={title}
     tabs={tabs} actions={assetActions} backLabel={backLabel} initialTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset} onOpenMaterial={onMake} onBack={onLibrary} form={creatingRoom ? (sourceSize) => <NewRoomForm gameId={gameId}
       source={character.name} sourceSize={sourceSize} onCancel={() => setCreatingRoom(false)} onCreated={(name) => {
         setCreatingRoom(false)
-        if (onMake) onMake(name)
-        else setNewRoom(name)
+        onMake?.(name)
       }} /> : undefined} />
 
   const directionNotice = directionLayout && missingMotionDirectionsNotice(

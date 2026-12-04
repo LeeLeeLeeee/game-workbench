@@ -20,10 +20,9 @@ def _text(value, limit):
     return isinstance(value, str) and bool(value.strip()) and len(value) <= limit
 
 
-def validate(path, *, stage=None, frame_count=None, candidates=()):
+def validate(path, *, stage, frame_count=None, candidates=()):
     """Return a list of format errors. Paths are relative to the asset or request."""
     path = Path(path)
-    stage = stage or (path.parent.name if path.parent.name in MAKER_STAGES else "animation")
     root = (path.parent if stage == "animation" else path.parent.parent).resolve()
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))

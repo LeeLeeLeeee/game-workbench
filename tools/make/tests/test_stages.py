@@ -69,11 +69,11 @@ def parts_ready(d):
 
 def test_manifest_drives_new_order(new_char):
     assert status.prepare(new_char)["next"] == "01-design"
-    assert list(status.read_status(new_char)["steps"]) == list(status.STEP_IDS)
+    assert list(status.read_status(new_char)["steps"]) == list(status.KIND_STEPS["character"][0])
     progress = status.read_status(new_char)
     progress["steps"] = dict(reversed(list(progress["steps"].items())))
     status.save(new_char, progress)
-    assert list(status.load(new_char)[3]["steps"]) == list(status.STEP_IDS)
+    assert list(status.load(new_char)[3]["steps"]) == list(status.KIND_STEPS["character"][0])
 
 
 @pytest.mark.parametrize("kind", ["empty", "duplicate", "reversed", "incomplete", "mixed"])
@@ -91,7 +91,7 @@ def test_invalid_manifest_order_stops_before_creating_status(new_char, kind):
 def test_a_character_without_parts_has_no_joint_or_part_step(char_dir):
     base_ready(char_dir)
     before = base_hashes(char_dir)
-    assert list(status.read_status(char_dir)["steps"]) == list(status.STEP_IDS[:4])
+    assert list(status.read_status(char_dir)["steps"]) == list(status.KIND_STEPS["character"][0][:4])
     for how in ({"proposal": True}, {"joints": True}, {}):
         with pytest.raises(SystemExit, match="부위 없이 요청한 캐릭터"):
             split.run(char_dir, **how)

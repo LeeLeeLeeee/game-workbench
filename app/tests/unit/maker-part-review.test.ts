@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { drawnBox, hiddenCells, partColour, partOrder, partRing, partTransformAttr, partTransforms, readPartChecks, readPartRig, rotatePoint, topLayer, type ReviewPart } from '../../src/renderer/assets/maker/progress/partReview'
+import { drawnBox, hiddenCells, partColour, partOrder, partRing, readPartChecks, readPartRig, topLayer, type ReviewPart } from '../../src/renderer/assets/maker/progress/partReview'
 
 const rig = {
   canvas: [20, 20], symbols: { '.': null, s: '#785028', m: '#505a6e' },
@@ -13,17 +13,6 @@ const rig = {
 }
 
 describe('part picture geometry and colours', () => {
-  it('rotates points about the joint counter-clockwise in picture coordinates', () => {
-    expect(rotatePoint([11, 10], [10, 10], 90)).toEqual([10, 9])
-    expect(rotatePoint([11, 10], [10, 10], -90)).toEqual([10, 11])
-    expect(rotatePoint([7, 4], [7, 4], 15)).toEqual([7, 4])
-    const moved = rotatePoint([17, 12], [10, 10], 15)
-    const rest = rotatePoint(moved, [10, 10], -15)
-    expect(rest[0]).toBeCloseTo(17)
-    expect(rest[1]).toBeCloseTo(12)
-    expect(Math.hypot(moved[0] - 10, moved[1] - 10)).toBeCloseTo(Math.hypot(7, 2))
-  })
-
   it('preserves back-to-front slots, omitting hidden and repeated attachments', () => {
     expect(partOrder([{ part: 'weapon' }, { part: null }, { part: 'body' }, { part: 'weapon' }, { part: 'arm' }])).toEqual(['weapon', 'body', 'arm'])
     const read = readPartRig(rig, [1, 1])
@@ -32,39 +21,6 @@ describe('part picture geometry and colours', () => {
       { name: 'body', bone: 'root', pivot: [8, 10], parent: null },
       { name: 'arm', bone: 'elbow', pivot: [10, 10], parent: 'body' }
     ])
-  })
-
-  it('makes child pivots follow their parent even when drawn behind it', () => {
-    const parts = readPartRig(rig, [1, 1])!.parts
-    const poses = partTransforms(parts, 90)
-    expect(poses.get('body')).toEqual({ pivot: [8, 10], degrees: 0 })
-    expect(poses.get('arm')).toEqual({ pivot: [10, 10], degrees: 90 })
-    expect(poses.get('weapon')?.pivot[0]).toBeCloseTo(10)
-    expect(poses.get('weapon')?.pivot[1]).toBeCloseTo(5)
-    expect(poses.get('weapon')?.degrees).toBe(180)
-    for (const p of parts) expect(partTransforms(parts, 0).get(p.name)).toEqual({ pivot: p.pivot, degrees: 0 })
-  })
-
-  it('keeps unattached roots still and stops on malformed cycles', () => {
-    const parts: ReviewPart[] = [
-      { name: 'a', bone: 'a', parent: 'b', pivot: [1, 2] },
-      { name: 'b', bone: 'b', parent: 'a', pivot: [3, 4] },
-      { name: 'loose', bone: 'loose', parent: null, pivot: [6, 7] }
-    ]
-    expect(partTransforms(parts, 15).size).toBe(3)
-    expect(partTransforms(parts, 15).get('loose')).toEqual({ pivot: [6, 7], degrees: 0 })
-  })
-
-  it('maps SVG pixel centres to the same signed rotation and parent translation as rotatePoint', () => {
-    expect(partTransformAttr([10, 10], { pivot: [10, 10], degrees: 90 })).toBe('translate(10.5 10.5) rotate(-90) translate(-10.5 -10.5)')
-    for (const degrees of [-15, 15, 90]) {
-      const rest: [number, number] = [10, 10], pivot: [number, number] = [12, 7]
-      const [tx, ty, angle, dx, dy] = partTransformAttr(rest, { pivot, degrees }).match(/-?\d+(?:\.\d+)?/g)!.map(Number)
-      const x = 17.5 + dx, y = 12.5 + dy, r = angle * Math.PI / 180
-      const expected = rotatePoint([17, 12], rest, degrees)
-      expect(tx + x * Math.cos(r) - y * Math.sin(r)).toBeCloseTo(expected[0] + pivot[0] - rest[0] + 0.5)
-      expect(ty + x * Math.sin(r) + y * Math.cos(r)).toBeCloseTo(expected[1] + pivot[1] - rest[1] + 0.5)
-    }
   })
 
   it('assigns stable colours with lightness bands and at least 32 RGB units between 24 parts', () => {

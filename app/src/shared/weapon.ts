@@ -82,12 +82,6 @@ export function isMotionHand(value: unknown, frameCount: number, width?: number,
   ))
 }
 
-export function nearestWeaponPose(angle: number): WeaponPose {
-  const distance = (pose: WeaponPose) =>
-    Math.abs((((angle - WEAPON_POSE_ANGLES[pose] + 180) % 360 + 360) % 360) - 180)
-  return WEAPON_POSES.reduce((nearest, pose) => distance(pose) < distance(nearest) ? pose : nearest)
-}
-
 /** The rig's IK target already uses the resting frame's top-left origin. */
 export function restRigHand(rig: unknown, width?: number, height?: number): MotionHand | undefined {
   if (!isRecord(rig) || !isRecord(rig.ik) || !isRecord(rig.ik.arm_near)) return undefined

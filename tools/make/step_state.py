@@ -10,7 +10,6 @@ from _common.files import replace_bytes, sha256_file as sha256
 
 RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/rules/workflowRules.json").read_text(encoding="utf-8"))
 KIND_STEPS = {kind: (tuple(order),) for kind, order in RULES["kindSteps"].items()}
-STEP_IDS = KIND_STEPS["character"][0]
 KIND_STEPS["character"] += tuple(tuple(RULES[key]) for key in ("pictureSteps", "partsDirectionSteps", "pictureDirectionSteps"))
 DIRECTION_STEP = "07-directions"
 KIND_STEPS["item"] += (tuple(RULES["weaponItemSteps"]),)

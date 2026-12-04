@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import { materialRegistrationPreview, registerMake, registrationPreview, restoreMaterialRegistration } from '../../src/main/assets/transfer'
+import { registerMake, registrationPreview, restoreAssetRegistration } from '../../src/main/assets/transfer'
 import { newSpec } from '../../src/shared/maker/spec'
 import { writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
 import type { AppConfig } from '../../src/shared/types'
@@ -201,7 +201,7 @@ test('shows migration evidence, rolls back on restart, and lets the user resolve
 test('retries a settings edit rejected during an interrupted registration', async () => {
   test.skip(Boolean(missingInkArchive), missingInkArchive)
   const asset = 'archive_floor'
-  const preview = materialRegistrationPreview(game, asset)!
+  const preview = registrationPreview(game, asset)!
   if (preview.state === 'migrate') expect(registerMake(game, asset, { approval: preview.approval })).toEqual({ ok: true })
   const source = join(game, 'art/make', asset, 'tiles.png')
   const image = PNG.sync.read(readFileSync(source))
@@ -233,7 +233,7 @@ test('retries a settings edit rejected during an interrupted registration', asyn
     await expect(saveError).toBeVisible()
     const settings = () => page.evaluate(async () => (await window.wb.getSettings('registration')).settings)
     expect(await settings()).toMatchObject({ characterDir: 'assets/characters', view: originalView })
-    expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+    expect(restoreAssetRegistration(game, asset)).toEqual({ ok: true })
     await view.selectOption(originalView)
     await expect.poll(settings).toMatchObject({ characterDir: 'assets/alternate-characters', view: originalView })
     await expect(saveError).toHaveCount(0)
@@ -323,9 +323,9 @@ test('explains that the game path is empty before restoring a late edit', async 
   const asset = 'archive_floor'
   const maker = join(game, 'art/make', asset)
   await app.close()
-  const before = materialRegistrationPreview(game, asset)!
+  const before = registrationPreview(game, asset)!
   if (before.state === 'migrate') expect(registerMake(game, asset, { approval: before.approval })).toEqual({ ok: true })
-  const current = materialRegistrationPreview(game, asset)!
+  const current = registrationPreview(game, asset)!
   const gamePath = join(current.dir, 'tiles.png')
   const target = join(game, gamePath)
   const edited = PNG.sync.read(readFileSync(target))
@@ -334,7 +334,7 @@ test('explains that the game path is empty before restoring a late edit', async 
   expect(registerMake(game, asset, { checkpoint: point => {
     if (point === 'after-publish') throw new Error(point)
   } })).toEqual({ ok: false, message: 'after-publish' })
-  const journal = materialRegistrationPreview(game, asset)!.journal!
+  const journal = registrationPreview(game, asset)!.journal!
   const saved = journal.replace(/\/journal$/, '/originals/rollback-0')
   // Reproduce the on-disk state after rollback moved the published PNG and an open editor saved to it.
   renameSync(target, join(game, saved))
@@ -564,7 +564,7 @@ test('explains both editor choices and shows the archived game editor after reop
   copyV1RegistrationGame('ink-archive', itemGame, asset,
     [`art/make/${asset}`, `assets/characters/${asset}`, 'palettes'])
   writeFileSync(join(itemGame, 'project.godot'), '[application]\nconfig/name="Editor Choice"\n')
-  const migration = materialRegistrationPreview(itemGame, asset)
+  const migration = registrationPreview(itemGame, asset)
   expect(registerMake(itemGame, asset, { approval: migration?.approval })).toEqual({ ok: true })
   const editor = asset + '.aseprite'
   const gameEditor = join(target, editor)

@@ -4,15 +4,26 @@ import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
-import { getMake, previewRequests, saveOptions, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
+import { changeSkeleton, getMake, previewRequests, saveOptions, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
 import { readSettings, writeSettings } from '../../src/main/workbench'
 import { emptyDecisions, sketchPath, type CharacterSpecFile, type StatusFile } from '../../src/shared/maker/files'
 import { appendDecision } from '../../src/shared/maker/job'
 import { sideOf } from '../../src/shared/maker/spec'
 import { referencePixels } from '../../src/shared/maker/stickFigure'
 import { generateSkeleton } from '../../src/shared/maker/templates'
+import { scaleHeight } from '../../src/shared/maker/skeleton3d'
+import { newStatus } from './fixtures/maker/v3'
+
+const hook = vi.hoisted(() => ({ beforeRename: undefined as ((file: string) => void) | undefined }))
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>()
+  return { ...fs, renameSync(from: string, to: string) {
+    hook.beforeRename?.(to)
+    fs.renameSync(from, to)
+  } }
+})
 
 const FIXTURE = join(__dirname, 'fixtures', 'maker', 'goblin_sword')
 const CHAR = 'goblin_sword'
@@ -28,10 +39,43 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  hook.beforeRename = undefined
   rmSync(game, { recursive: true, force: true })
 })
 
 describe('file MakeStore', () => {
+  it.each(['missing style', 'manifest write', 'external edit'])('keeps request files when changing the skeleton fails during %s', (failure) => {
+    const now = '2026-11-03T05:10:00.000Z'
+    const spec = fixture<CharacterSpecFile>('spec.json')
+    spec.criteria.palette.file = null
+    spec.styleRef = 'reference'
+    const art = new PNG({ width: 2, height: 2 })
+    art.data.set([22, 50, 91, 255])
+    const image = PNG.sync.write(art)
+    store.listStyleRefs = () => [{ name: 'reference', title: 'Reference', kind: 'character' }]
+    store.readStyleRef = () => 'data:image/png;base64,' + image.toString('base64')
+    store.writeSpec(CHAR, spec)
+    expect(sendToAgent(store, CHAR, now)).toEqual({ ok: true })
+    writeFileSync(join(dir(), 'status.json'), JSON.stringify(newStatus('05-joints')))
+    const files = ['spec.json', 'skeleton.json', 'skeleton-ref.png', 'style-ref.png', 'decisions.json',
+      ...readdirSync(join(dir(), 'requests')).map(file => 'requests/' + file)]
+    const snapshot = () => files.map(file => readFileSync(join(dir(), file)))
+    const previous = snapshot()
+    const manual = Buffer.from('manually edited reference')
+    if (failure === 'missing style') store.readStyleRef = () => null
+    else hook.beforeRename = (to) => {
+      if (to !== join(dir(), 'requests/manifest.json')) return
+      hook.beforeRename = undefined
+      if (failure === 'external edit') writeFileSync(join(dir(), 'skeleton-ref.png'), manual)
+      throw new Error('could not replace manifest')
+    }
+    const scaled = scaleHeight(spec.skeleton, 60 / 56)
+    if (!scaled.ok) throw new Error('could not scale skeleton')
+    const skeleton = scaled.value
+    expect(changeSkeleton(store, CHAR, skeleton, '뼈대 시험', now)).toMatchObject({ ok: false })
+    if (failure === 'external edit') previous[files.indexOf('skeleton-ref.png')] = manual
+    expect(snapshot()).toEqual(previous)
+  })
   it('persists the drawing by its content, reopens it, and marks saved requests stale after a change or removal', () => {
     const now = '2026-11-03T05:10:00.000Z'
     mkdirSync(join(game, 'palettes'))
