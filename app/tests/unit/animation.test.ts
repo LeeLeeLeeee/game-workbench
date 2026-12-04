@@ -942,3 +942,45 @@ describe('reverting hand edits to the verified animation', () => {
     if (reason !== 'legacy') expect(readdirSync(sealed).filter(file => file.startsWith('undone-'))).toHaveLength(0)
   })
 })
+
+describe('direction request duplicates', () => {
+  const walk: AnimationRequest = { ...base, motion: 'walk', direction: 's' }
+
+  beforeEach(() => {
+    const picture = new PNG({ width: 4, height: 4 })
+    const strip = new PNG({ width: 8, height: 4 })
+    picture.data.set([48, 64, 80, 255], 0)
+    strip.data.set([48, 64, 80, 255], 0)
+    strip.data.set([48, 64, 80, 255], 4 * 4)
+    const cell = { frameWidth: 4, frameHeight: 4, frameCount: 1 }
+    for (const dir of ['s', 'n']) writeFileSync(join(registered(), `기준그림-${dir}.png`), PNG.sync.write(picture))
+    for (const motion of ['walk', 'run']) writeFileSync(join(registered(), `${motion}.png`), PNG.sync.write(strip))
+    writeFileSync(join(registered(), 'asset.json'), JSON.stringify({ version: 1,
+      directions: { set: 'top-down', base: 'e', drawn: ['e', 's', 'n'], flip: { w: 'e' } },
+      motions: { base: cell, '기준그림-s': { ...cell, of: '기준그림', dir: 's' }, '기준그림-n': { ...cell, of: '기준그림', dir: 'n' },
+        walk: { ...cell, frameCount: 2 }, run: { ...cell, frameCount: 2 } } }))
+  })
+
+  it('refuses a second request for the same motion and direction, even after failure', () => {
+    const first = createAnimation(game, asset, walk)
+    if (!first.ok) throw new Error(first.message)
+    const expected = { ok: false, message: '아래 걷기 요청이 이미 있습니다.' }
+    expect(createAnimation(game, asset, walk)).toEqual(expected)
+    const dir = jobs().find(job => job.spec.id === first.id)!.dir
+    writeFileSync(join(game, dir, 'status.json'), JSON.stringify({ version: 1, state: 'failed' }))
+    expect(createAnimation(game, asset, walk)).toEqual(expected)
+    expect(createAnimation(game, asset, { ...walk, direction: 'n' }).ok).toBe(true)
+    expect(createAnimation(game, asset, { ...walk, motion: 'run' }).ok).toBe(true)
+  })
+
+  it('allows retry and ignores replaced or published requests when the direction is absent', () => {
+    const first = createAnimation(game, asset, walk)
+    if (!first.ok) throw new Error(first.message)
+    const retry = retryAnimation(game, asset, first.id, '한 발씩 천천히 움직여 주세요.')
+    if (!retry.ok) throw new Error(retry.message)
+    expect(createAnimation(game, asset, walk)).toMatchObject({ ok: false })
+    const dir = jobs().find(job => job.spec.id === retry.id)!.dir
+    writeFileSync(join(game, dir, 'published.json'), JSON.stringify({ motion: 'walk-s' }))
+    expect(createAnimation(game, asset, walk).ok).toBe(true)
+  })
+})

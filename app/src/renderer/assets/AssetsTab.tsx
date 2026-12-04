@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isAssetFps } from '../../shared/assetsStatus'
 import type { AutoRun } from '../../shared/agents'
-import { DIRECTION_LABELS, animationMotionTitle, characterMotionSummary, directionPicture, directionReference, isBasePicture, missingMotionDirectionsNotice, type AnimationView } from '../../shared/animation'
+import { DIRECTION_LABELS, animationMotionTitle, characterMotionSummary, directionPicture, directionReference, isBasePicture, missingMotionDirectionsNotice, type AnimationRequest, type AnimationView } from '../../shared/animation'
 import type { MakerAttachment } from '../../shared/contracts/maker'
 import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterListView, CharacterView, MotionView, WeaponItem } from '../../shared/types'
@@ -11,6 +11,7 @@ import { controlTarget, decisionKeyIgnored } from '../ui/decisionKeys'
 import { ASSET_KINDS } from '../../shared/maker/kinds'
 import { AsepriteButton } from './AsepriteButton'
 import { AnimationJobView, AnimationRequestForm, REQUEST_HELP, RequestRecord, useAnimationJobs, useAnimationRequest } from './AnimationPanel'
+import { directionRequest } from './directionRequest'
 import { STATIC_HELP, StaticProps, StaticReadBar, StaticStage, StaticViewBar, useStaticState, type StaticView } from './StaticAssetPreview'
 import { useAssetOverview } from './home/AssetsHome'
 import type { NewAssetSeed } from './home/NewAsset'
@@ -34,6 +35,69 @@ import { materialStatus } from './effects/materialStatus'
 import { EffectPanel, MaterialBox } from './effects/EffectPanel'
 import './assets.css'
 import './asset-sheet.css'
+
+interface DirectionBatchGroup {
+  motion: string
+  requests: (AnimationRequest & { direction: DirectionId })[]
+  reasons: string[]
+}
+
+function DirectionBatch({ gameId, asset, groups, reload }: {
+  gameId: string; asset: string; groups: DirectionBatchGroup[]; reload: () => Promise<void>
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const title = useId()
+  const [snapshot, setSnapshot] = useState<DirectionBatchGroup[]>([])
+  const [sending, setSending] = useState(false)
+  const [result, setResult] = useState('')
+  const count = groups.reduce((sum, group) => sum + group.requests.length, 0)
+  const requests = snapshot.flatMap(group => group.requests)
+  const send = async () => {
+    dialog.current?.close()
+    setSending(true)
+    setResult('')
+    let created = 0
+    const failures: string[] = []
+    for (const request of requests) {
+      let reason: string
+      try {
+        const reply = await window.wb.animationCreate(gameId, asset, request)
+        if (reply.ok) { created++; continue }
+        reason = reply.message
+      } catch (error) { reason = errorText(error) }
+      failures.push(`${DIRECTION_LABELS[request.direction]} 실패: ${reason}`)
+      if (reason === '중단된 에셋 등록을 먼저 복구하세요.') break
+    }
+    await reload()
+    setResult([`${created}건 요청함`, ...failures].join(' · '))
+    setSending(false)
+  }
+  return <div className="as-direction-batch">
+    <div>
+      {(sending || count >= 2) && <Button variant="text" disabled={sending} onClick={() => {
+        setSnapshot(groups)
+        dialog.current?.showModal()
+      }}>빠진 방향 모두 요청 ({sending ? requests.length : count}건)</Button>}
+    </div>
+    <p role="status" className="caption" title={result}>{result}</p>
+    <dialog ref={dialog} className="mk-manage-dialog" aria-labelledby={title} onKeyDown={event => event.stopPropagation()}>
+      <form onSubmit={event => { event.preventDefault(); void send() }}>
+        <h2 id={title}>빠진 방향 모두 요청</h2>
+        <ul>
+          {snapshot.flatMap(({ motion, requests, reasons }) => [
+            ...(requests.length ? [<li key={`${motion}-targets`}>{motion} · {requests.map(request => DIRECTION_LABELS[request.direction]).join(', ')}</li>] : []),
+            ...reasons.map(reason => <li key={`${motion}-${reason}`}>{motion} · {reason}. 목록에서 하나씩 요청하세요.</li>)
+          ])}
+        </ul>
+        <p className="caption">에이전트는 한 번에 3건까지 돌고 나머지는 차례를 기다립니다.</p>
+        <footer className="mk-manage-footer">
+          <Button onClick={() => dialog.current?.close()}>취소</Button>
+          <Button type="submit" variant="primary">{requests.length}건 요청</Button>
+        </footer>
+      </form>
+    </dialog>
+  </div>
+}
 
 function isLightHandle(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.dataset.lightHandle !== undefined
@@ -585,10 +649,35 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     motions.map(({ name, of, dir, sheet }) => ({ name, of, dir, frameCount: sheet.frameCount })),
     directionLayout
   )
+  const motionRows = groupedMotions.map(entry => {
+    if (!directionLayout || entry.of || entry.sheet.frameCount < 2) return { entry, summary: null, available: [] }
+    const present = directionLayout.drawn.filter(dir => dir === directionLayout.base || variants.get(entry.name)?.some(m => m.dir === dir))
+    const summary = [`만든 방향 ${present.length}/${directionLayout.drawn.length}: ${present.map(dir => DIRECTION_LABELS[dir]).join(', ')}`]
+    const unrequested = directionLayout.drawn.filter(dir => {
+      if (present.includes(dir)) return false
+      const request = pending.find(job => !job.superseded && job.spec.of === entry.name && job.spec.direction === dir)
+      if (!request) return true
+      summary.push(`${DIRECTION_LABELS[dir]} ${directionJobState(request)}`)
+      return false
+    })
+    if (unrequested.length) summary.push(`${unrequested.map(dir => DIRECTION_LABELS[dir]).join(', ')} 없음`)
+    const available = entry.sheet.frameCount <= 16 ? unrequested.filter(dir => directionReference(motions, directionLayout, dir)) : []
+    return { entry, summary: summary.join(' · '), available }
+  })
+  const batchGroups = motionRows.filter(row => row.available.length > 0).map(({ entry, available }) => {
+    const group: DirectionBatchGroup = { motion: animationMotionTitle(entry.name), requests: [], reasons: [] }
+    for (const dir of available) {
+      const { request, reason } = directionRequest(character, animations.jobs, entry.name, dir)
+      if (request) group.requests.push(request)
+      else if (reason && !group.reasons.includes(reason)) group.reasons.push(reason)
+    }
+    return group
+  })
   const listColumn = <nav aria-label={isCharacter ? '동작' : '이미지 파일'} className="workspace-list as-list">
     <h2 className="as-list-head">{isCharacter ? <span>{characterMotionSummary(motions)}</span> : <><span>이미지 파일</span><span>{motions.length}</span></>}</h2>
     {directionNotice && <p className="caption as-list-keys">{directionNotice}</p>}
-    {groupedMotions.map((entry, index) => {
+    {motionRows.some(row => row.summary !== null) && <DirectionBatch gameId={gameId} asset={character.name} groups={batchGroups} reload={animations.reload} />}
+    {motionRows.map(({ entry, summary, available }, index) => {
       // `8프레임 · 효과 2` on both tabs; a picture with effects drops its size, which the 화면 머리 says (AssetFx-Map).
       const fx = effectKinds.length > 0 ? effectCount(entry.name) : 0
       const meta = [isCharacter ? `${entry.sheet.frameCount}프레임` : fx > 0 ? null : `${entry.sheet.sheetWidth}×${entry.sheet.sheetHeight}`,
@@ -600,21 +689,11 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
         <span className="as-row-name">{rowLabel}</span>
         <span className="as-row-meta">{meta.filter(Boolean).join(' · ')}</span>
       </button>
-      if (!directionLayout || entry.of || entry.sheet.frameCount < 2) return row
-      const present = directionLayout.drawn.filter(dir => dir === directionLayout.base || variants.get(entry.name)?.some(m => m.dir === dir))
-      const summary = [`만든 방향 ${present.length}/${directionLayout.drawn.length}: ${present.map(dir => DIRECTION_LABELS[dir]).join(', ')}`]
-      const unrequested = directionLayout.drawn.filter(dir => {
-        if (present.includes(dir)) return false
-        const request = pending.find(job => !job.superseded && job.spec.of === entry.name && job.spec.direction === dir)
-        if (!request) return true
-        summary.push(`${DIRECTION_LABELS[dir]} ${directionJobState(request)}`)
-        return false
-      })
-      if (unrequested.length) summary.push(`${unrequested.map(dir => DIRECTION_LABELS[dir]).join(', ')} 없음`)
+      if (summary === null) return row
       return <div key={entry.name}>
         {row}
-        <p className="caption as-list-keys">{summary.join(' · ')}</p>
-        {entry.sheet.frameCount <= 16 && unrequested.filter(dir => directionReference(motions, directionLayout, dir)).map(dir =>
+        <p className="caption as-list-keys">{summary}</p>
+        {available.map(dir =>
           <Button key={dir} variant="text" onClick={() => openDirection(entry.name, dir)}>{DIRECTION_LABELS[dir]} 방향 요청</Button>)}
       </div>
     })}
