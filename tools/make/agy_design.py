@@ -123,11 +123,6 @@ def remove_background(source, destination, background="#ff00ff"):
                 "backgroundPixels": len(outside), "holeDistance": 30, "holePixels": hole_count,
                 "holeMinComponentPixels": 64, "fringePixels": fringe_count, "remainingBorderPixels": border_count,
                 "fringeDistance": 90, "fringeTint": 100, "size": [width, height]}
-    if fringe_count * 4 > border_count:
-        settings["fringeWarning"] = (
-            f"agy 배경을 지우면서 남은 테두리의 25%보다 많은 {fringe_count}칸을 테두리 띠에서 지웠습니다. "
-            "후보의 외곽선을 확인하세요."
-        )
     Image.fromarray(rgba).save(destination)
     return settings
 
@@ -334,12 +329,7 @@ def verify_published(stage, run_id, started_at):
     raw = stage / raw_name
     if not regular_file(raw) or sha256(raw) != metadata.get("rawSha256") or sha256(image) != metadata.get("imageSha256"):
         raise Stop(OCCUPIED)
-    response = {"ok": True, "sheet": f"{STEP}/{SHEET}"}
-    settings = metadata.get("backgroundRemoval")
-    warning = settings.get("fringeWarning") if isinstance(settings, dict) else None
-    if isinstance(warning, str) and warning:
-        response["warning"] = warning
-    return response
+    return {"ok": True, "sheet": f"{STEP}/{SHEET}"}
 
 
 def require_current_stage(asset, stage, fd, started_at):
