@@ -1,5 +1,5 @@
 import { readRoomDoodle, roomDoodleProblem, saveRoomDoodle } from './roomDoodle'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { dirname, join, relative } from 'node:path'
@@ -13,6 +13,7 @@ import { toolEnv } from '../agents/executable'
 import { applyPartMoves } from './partEdits'
 import type { MakerActionResult } from '../../shared/types'
 import { EVENTS } from '../../shared/ipc'
+import { poseAsepriteUnexportedMessage } from '../../shared/contracts/maker'
 import { getGame } from '../config'
 import { readSettings } from '../workbench'
 import { handle, type MainContext } from '../context'
@@ -80,14 +81,36 @@ function changedDirectionEditors(game: string, make: ReturnType<typeof store>, c
   if (!inputs) return []
   return (directionInfo(view.spec)?.draw ?? []).map((dir) => `07-directions/${dir}.aseprite`).filter((file) => {
     const expected = inputs[file]
-    if (!expected) return false
-    try {
-      const path = assetFile(game, join(view.dir, file))
-      return path === null || sha256File(path) !== expected
-    } catch {
-      return true
-    }
+    return expected ? editorChanged(game, view.dir, file, expected) : false
   })
+}
+
+function editorChanged(game: string, dir: string, file: string, expected: string): boolean {
+  try {
+    const path = assetFile(game, join(dir, file))
+    return path === null || sha256File(path) !== expected
+  } catch {
+    return true
+  }
+}
+
+function unexportedEditors(game: string, make: ReturnType<typeof store>, char: string, view: MakerView): MakerView['asepriteUnexported'] {
+  const step = view.job.steps.at(-1)
+  if (step?.state !== 'needs_review') return
+  if (step.id === '07-directions') {
+    const files = changedDirectionEditors(game, make, char, view)
+    return files.length ? { step: step.id, files } : undefined
+  }
+  if (step.id !== '06-poses') return
+  const file = `06-poses/${char}-poses.aseprite`
+  try {
+    const path = assetFile(game, join(view.dir, '06-poses/export.json'))
+    if (path === null) return
+    const snapshot: unknown = JSON.parse(readFileSync(path, 'utf8'))
+    if (isRecord(snapshot) && typeof snapshot.asepriteSha256 === 'string'
+        && !editorChanged(game, view.dir, file, snapshot.asepriteSha256)) return
+  } catch { /* An unreadable export record cannot verify the editor. */ }
+  return { step: step.id, files: [file] }
 }
 
 function tileWorkHash(make: ReturnType<typeof store>, char: string, file: typeof tileWorkFiles[number]): string | null {
@@ -135,9 +158,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
         } catch { /* The registration preview reports unreadable output. */ }
       }
     }
-    const directionFiles = final?.id === '07-directions' && final.state === 'needs_review'
-      ? changedDirectionEditors(game, make, char, view) : []
-    const asepriteUnexported = directionFiles.length ? { step: '07-directions' as const, files: directionFiles } : undefined
+    const asepriteUnexported = unexportedEditors(game, make, char, view)
     const propRooms = view.spec.kind === 'prop' && view.spec.prop.view === 'quarter'
       && (final?.state === 'done' || final?.state === 'needs_review') ? registeredPropRooms(game, char) : undefined
     return { ...view, ...materials, mapCompatibilityWarning: compatibilityWarning, mapRegistrationProblem, propRooms, canOpenAseprite, touchAsepriteUnexported, asepriteUnexported, registration: registrationPreview(game, char, view),
@@ -321,10 +342,11 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       }
     }
     const last = view?.job.steps.at(-1)?.id === step
-    if (view && step === '07-directions' && view.job.steps.find((record) => record.id === step)?.state === 'needs_review') {
+    if (last && (step === '07-directions' || step === '06-poses')) {
       try {
-        if (changedDirectionEditors(getGame(gameId).path, store(gameId), char, view).length) {
-          return { ok: false, problems: [{ field: step, message: directionExportProblem }] }
+        if (unexportedEditors(getGame(gameId).path, store(gameId), char, view)?.step === step) {
+          const message = step === '07-directions' ? directionExportProblem : poseAsepriteUnexportedMessage
+          return { ok: false, problems: [{ field: step, message }] }
         }
       } catch (error) {
         return { ok: false, problems: [{ field: step, message: error instanceof Error ? error.message : String(error) }] }

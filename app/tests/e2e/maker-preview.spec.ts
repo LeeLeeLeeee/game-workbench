@@ -227,8 +227,13 @@ test('04 review can reopen 02 and compare silhouettes by centre and baseline', a
     BrowserWindow.getAllWindows()[0].setBounds({ width: 1440, height: 960 })
     const state = globalThis as typeof globalThis & { makerConfirmCalls: number }
     state.makerConfirmCalls = 0
-    ipcMain.removeHandler('wb:maker-confirm')
-    ipcMain.handle('wb:maker-confirm', () => {
+    const channel = 'wb:maker-confirm'
+    type Handler = Parameters<typeof ipcMain.handle>[1]
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })._invokeHandlers
+    const original = handlers.get(channel)!
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, (event, gameId, char, step, ...rest) => {
+      if (char !== 'goblin_sword' || step !== '04-touch') return original(event, gameId, char, step, ...rest)
       state.makerConfirmCalls += 1
       return { ok: false, problems: [] }
     })
@@ -827,4 +832,49 @@ test('reflects a saved direction in the current review and reruns its checks', a
   await expect(page.getByText(/^다시 검사했습니다 · 안 맞음 0 · 주의 /)).toBeVisible()
   await expect(confirm).toBeEnabled()
   expect(read(aseprite)).toEqual(corrected)
+})
+
+test('refuses edited weapon poses and still allows reviews without a saved export hash', async () => {
+  const char = 'iron_sword'
+  const dir = join(root, 'game/art/make', char)
+  cpSync(join(FIXTURE, '..', char), dir, { recursive: true })
+  const digest = (file: string) => createHash('sha256').update(readFileSync(join(dir, file))).digest('hex')
+  const write = (file: string, data: unknown) => writeFileSync(join(dir, file), JSON.stringify(data))
+  const step = '06-poses'
+  const editor = `${step}/${char}-poses.aseprite`
+  const spec = JSON.parse(readFileSync(join(dir, 'spec.json'), 'utf8'))
+  write('spec.json', { ...spec, item: { ...spec.item, madeFor: 'knight' } })
+  const manifest = JSON.parse(readFileSync(join(dir, 'requests/manifest.json'), 'utf8')) as ManifestFile
+  manifest.steps.push({ id: step, gate: true, file: `requests/${step}.md`, outDir: step })
+  write('requests/manifest.json', { ...manifest, specSha256: digest('spec.json') })
+  mkdirSync(join(dir, step))
+  writeFileSync(join(dir, editor), 'sealed draft')
+  const now = new Date().toISOString()
+  const decisions = { version: 1, char, decisions: [] }
+  write('decisions.json', decisions)
+  const status: StatusFile = {
+    version: 1, char, updatedAt: now, manifestSha256: digest('requests/manifest.json'),
+    steps: Object.fromEntries(manifest.steps.map(({ id }) => [id, {
+      state: id === step ? 'needs_review' : 'done', attempt: 1, startedAt: now, endedAt: now,
+      handled: [], candidates: [], outputs: id === step ? [{ file: editor, label: '편집할 무기 네 자세' }] : [],
+      checks: [{ id: 'aseprite', ok: true, detail: '편집본과 그림 일치' }], message: null
+    }]))
+  }
+  write('status.json', status)
+  const back = page.getByRole('button', { name: '에셋', exact: true }).and(page.locator('.screen-back'))
+  if (await back.isVisible()) await back.click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${char}"]`).click()
+  await page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /무기 자세/ }).click()
+  const confirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
+  await expect(confirm).toBeEnabled()
+  write(`${step}/export.json`, { asepriteSha256: digest(editor) })
+  writeFileSync(join(dir, editor), 'saved edit')
+
+  const message = 'Aseprite에서 고친 무기 자세는 아직 반영할 수 없습니다. 다시 요청하면 고친 편집본은 이전 시도에 보관됩니다.'
+  const result = await page.evaluate(({ step, char }) => window.wb.makerConfirm('preview', char, step), { step, char })
+  expect(result).toMatchObject({ ok: false, problems: [{ field: step, message }] })
+  await expect(page.getByText(message, { exact: true })).toBeVisible()
+  await expect(confirm).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Aseprite에서 고친 것 반영' })).toHaveCount(0)
+  expect(JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8'))).toEqual(decisions)
 })

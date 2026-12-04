@@ -158,6 +158,7 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
     if (dirname(dirname(step)) !== make) return false
     const file = basename(path)
     if (basename(step) === '04-touch') return file === 'base.aseprite'
+    if (basename(step) === '06-poses') return file === `${basename(dirname(step))}-poses.aseprite`
     if (basename(step) === '07-directions') return /^(e|s|n|ne)\.aseprite$/.test(file)
     return false
   }
@@ -182,7 +183,7 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   // Creating a private drawing folder also changes its parent's mtime. Compare the watched entries in that parent during startup.
   const rememberPrivateDrawingParentEntries = (snapshot: Map<string, string>) => (dir: string, entries: Dirent[]): void => {
     const grandparent = dirname(dirname(dir))
-    const makerStep = grandparent === make && ['01-design', '04-touch', '07-directions'].includes(basename(dir))
+    const makerStep = grandparent === make && ['01-design', '04-touch', '06-poses', '07-directions'].includes(basename(dir))
     const makerAsset = dirname(dir) === make && !basename(dir).startsWith('.')
     if (!makerAsset && !makerStep && grandparent !== animations) return
     const watchedEntries = entries.flatMap(entry => {
