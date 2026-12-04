@@ -984,3 +984,71 @@ describe('direction request duplicates', () => {
     expect(createAnimation(game, asset, walk).ok).toBe(true)
   })
 })
+
+describe('live partial animation comparison', () => {
+  const exportSheet = vi.mocked(exportAnimationSheet)
+  beforeEach(() => { exportSheet.mockReset() })
+
+  function partial(baseline: string) {
+    const old = result()
+    writeFileSync(join(old.dir, 'draft.aseprite'), baseline)
+    seal(old.dir)
+    const next = retryAnimation(game, asset, old.spec.id, '첫 컷 수정', [1])
+    if (!next.ok) throw new Error(next.message)
+    const dir = join(game, jobs().find(job => job.spec.id === next.id)!.dir)
+    const original = { bytes: readFileSync(join(old.dir, 'sheet.png')), width: 8, height: 4 }
+    const png = PNG.sync.read(original.bytes)
+    // A pixel's RGB still counts when its alpha is zero, as in scope.py.
+    png.data[4 * 4] = 255
+    const edited = { ...original, bytes: PNG.sync.write(png) }
+    return { dir, original, edited, preview: () => getAnimationLiveFrames(game, asset, next.id) }
+  }
+
+  it('warms the baseline from the inherited draft and caches actual 1-based changes', async () => {
+    const { dir, original, edited, preview } = partial('baseline viewed before editing')
+    exportSheet.mockResolvedValueOnce(original).mockResolvedValueOnce(edited).mockResolvedValueOnce(original)
+    await expect(preview()).resolves.toMatchObject({ inherited: true, changed: [] })
+    expect(exportSheet).toHaveBeenCalledOnce()
+    writeFileSync(join(dir, 'draft.aseprite'), 'pixels edited')
+    await expect(preview()).resolves.toMatchObject({ inherited: false, changed: [2] })
+    await expect(preview()).resolves.toMatchObject({ inherited: false, changed: [2] })
+    expect(exportSheet).toHaveBeenCalledTimes(2)
+    writeFileSync(join(dir, 'draft.aseprite'), 'timing edited only')
+    await expect(preview()).resolves.toMatchObject({ inherited: false, changed: [] })
+    expect(exportSheet).toHaveBeenCalledTimes(3)
+  })
+
+  it('exports the saved draft after the work, then retries a failed baseline after a pause', async () => {
+    const saved = 'baseline viewed after editing'
+    const { dir, original, edited, preview } = partial(saved)
+    const sources: string[] = []
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
+    writeFileSync(join(dir, 'draft.aseprite'), 'edited before opening')
+    exportSheet.mockImplementationOnce(async source => {
+      sources.push(readFileSync(source, 'utf8'))
+      return edited
+    }).mockImplementationOnce(async source => {
+      sources.push(readFileSync(source, 'utf8'))
+      throw new Error('Aseprite timed out')
+    }).mockResolvedValueOnce(original)
+    const first = await preview()
+    expect(first.sheet).not.toBeNull()
+    expect(first).not.toHaveProperty('changed')
+    await expect(preview()).resolves.toEqual(first)
+    expect(exportSheet).toHaveBeenCalledTimes(2)
+    expect(sources).toEqual(['edited before opening', saved])
+    now.mockReturnValue(Date.now() + 60_001)
+    await expect(preview()).resolves.toEqual({ ...first, changed: [2] })
+    await expect(preview()).resolves.toEqual({ ...first, changed: [2] })
+    expect(exportSheet).toHaveBeenCalledTimes(3)
+  })
+
+  it.each(['missing baseline', 'broken PNG', 'failed export'])('omits changes when comparison is unavailable (%s)', async reason => {
+    const { dir, original, preview } = partial(reason)
+    if (reason === 'missing baseline') rmSync(join(dir, 'previous.json'))
+    if (reason === 'failed export') exportSheet.mockRejectedValueOnce(new Error('Aseprite timed out'))
+    else exportSheet.mockResolvedValueOnce(reason === 'broken PNG' ? { ...original, bytes: Buffer.from('broken PNG') } : original)
+    expect(await preview()).not.toHaveProperty('changed')
+    expect(exportSheet).toHaveBeenCalledOnce()
+  })
+})

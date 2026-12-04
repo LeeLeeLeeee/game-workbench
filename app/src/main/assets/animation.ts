@@ -1268,21 +1268,69 @@ export async function getAnimationScopeBaseline(game: string, asset: string, id:
   if (!saved) return null
   const bytes = await readFile(saved.draft)
   if (hash(bytes) !== saved.sha) return null
-  const tmp = await mkdtemp(join(tmpdir(), 'wb-scope-'))
+  return (await exportDraftSheet(bytes, spec))?.sheet ?? null
+}
+
+async function exportDraftSheet(bytes: Buffer, spec: AnimationSpec) {
+  const tmp = await mkdtemp(join(tmpdir(), 'wb-preview-'))
   try {
-    const source = join(tmp, 'saved.aseprite')
-    const png = join(tmp, 'sheet.png')
+    const source = join(tmp, 'draft.aseprite')
     await writeFile(source, bytes)
-    const sheet = await exportAnimationSheet(source, png)
-    if (!sheet || sheet.width !== spec.frameWidth * spec.frameCount || sheet.height !== spec.frameHeight) return null
-    return { image: `data:image/png;base64,${sheet.bytes.toString('base64')}`, sheetWidth: sheet.width, sheetHeight: sheet.height,
-      frameWidth: spec.frameWidth, frameHeight: spec.frameHeight, frameCount: spec.frameCount }
+    const exported = await exportAnimationSheet(source, join(tmp, 'sheet.png'))
+    if (!exported || exported.width !== spec.frameWidth * spec.frameCount || exported.height !== spec.frameHeight) return null
+    return { bytes: exported.bytes, sheet: {
+      image: `data:image/png;base64,${exported.bytes.toString('base64')}`, sheetWidth: exported.width, sheetHeight: exported.height,
+      frameWidth: spec.frameWidth, frameHeight: spec.frameHeight, frameCount: spec.frameCount
+    } }
   } finally { await rm(tmp, { recursive: true, force: true }) }
 }
 
+type LiveRevision = Pick<AnimationLiveFrames, 'changed'> & { retryAt?: number }
+type BaselineHashes = { hashes: string[] } | { retryAt: number }
 const noLiveFrames: AnimationLiveFrames = { sheet: null, inherited: false }
 const liveExports = new Map<string, Promise<AnimationLiveFrames>>()
-const liveSheets = new Map<string, { sha: string; sheet: AnimationLiveFrames['sheet'] }>()
+const liveSheets = new Map<string, { sha: string; sheet: NonNullable<AnimationLiveFrames['sheet']> } & LiveRevision>()
+const savedFrameHashes = new Map<string, BaselineHashes>()
+
+function cachePreview<T>(cache: Map<string, T>, key: string, value: T): T {
+  cache.delete(key)
+  cache.set(key, value)
+  if (cache.size > 16) cache.delete(cache.keys().next().value!)
+  return value
+}
+
+function frameHashes(bytes: Buffer, spec: AnimationSpec): string[] {
+  const png = PNG.sync.read(bytes)
+  return Array.from({ length: spec.frameCount }, (_, i) => hash(cropFrame(spec, png, i + 1).data))
+}
+
+async function readBaselineHashes(saved: { draft: string; sha: string }, spec: AnimationSpec): Promise<BaselineHashes> {
+  try {
+    const bytes = await readFile(saved.draft)
+    const exported = hash(bytes) === saved.sha ? await exportDraftSheet(bytes, spec) : null
+    if (exported) return { hashes: frameHashes(exported.bytes, spec) }
+  } catch { /* Keep the work visible if only its comparison failed. */ }
+  return { retryAt: Date.now() + 60_000 }
+}
+
+async function compareLiveFrames(game: string, dir: string, spec: AnimationSpec, sha: string, png: Buffer): Promise<LiveRevision> {
+  const saved = preservedDraft(game, dir)
+  if (!saved) return {}
+  let current: string[]
+  try { current = frameHashes(png, spec) } catch { return {} }
+  const key = JSON.stringify([saved.sha, spec.frameWidth, spec.frameHeight, spec.frameCount])
+  if (sha === saved.sha) {
+    cachePreview(savedFrameHashes, key, { hashes: current })
+    return { changed: [] }
+  }
+  let baseline = savedFrameHashes.get(key)
+  if (!baseline || ('retryAt' in baseline && baseline.retryAt <= Date.now())) {
+    baseline = cachePreview(savedFrameHashes, key, await readBaselineHashes(saved, spec))
+  }
+  if ('retryAt' in baseline) return baseline
+  const { hashes } = baseline
+  return { changed: current.flatMap((frame, i) => frame === hashes[i] ? [] : [i + 1]) }
+}
 
 async function readLiveDraft(dir: string): Promise<Buffer | null> {
   try {
@@ -1292,37 +1340,34 @@ async function readLiveDraft(dir: string): Promise<Buffer | null> {
   } catch { return null }
 }
 
-async function exportLiveDraft(dir: string, spec: AnimationSpec): Promise<AnimationLiveFrames> {
+async function exportLiveDraft(game: string, dir: string, spec: AnimationSpec): Promise<AnimationLiveFrames> {
   const bytes = await readLiveDraft(dir)
   if (!bytes) return noLiveFrames
   const sha = hash(bytes)
   const previous = animationStatus(join(dir, 'previous.json'))
   const inherited = isRecord(previous) && previous.asepriteSha256 === sha
   const cached = liveSheets.get(dir)
-  if (cached?.sha === sha) return { sheet: cached.sheet, inherited }
+  const sameDraft = cached?.sha === sha ? cached : undefined
+  if (sameDraft && (sameDraft.retryAt === undefined || sameDraft.retryAt > Date.now())) {
+    const { sheet, changed } = sameDraft
+    return { sheet, inherited, ...(changed !== undefined && { changed }) }
+  }
 
-  const tmp = await mkdtemp(join(tmpdir(), 'wb-live-'))
-  try {
-    const source = join(tmp, 'draft.aseprite')
-    await writeFile(source, bytes)
-    const exported = await exportAnimationSheet(source, join(tmp, 'sheet.png'))
-    const sheet = exported && exported.width === spec.frameWidth * spec.frameCount && exported.height === spec.frameHeight
-      ? { image: `data:image/png;base64,${exported.bytes.toString('base64')}`, sheetWidth: exported.width, sheetHeight: exported.height,
-          frameWidth: spec.frameWidth, frameHeight: spec.frameHeight, frameCount: spec.frameCount }
-      : null
-    // Keep the latest export for each recently requested preview.
-    liveSheets.delete(dir)
-    liveSheets.set(dir, { sha, sheet })
-    if (liveSheets.size > 16) liveSheets.delete(liveSheets.keys().next().value!)
-    return { sheet, inherited }
-  } finally { await rm(tmp, { recursive: true, force: true }) }
+  const exported = sameDraft
+    ? { sheet: sameDraft.sheet, bytes: Buffer.from(sameDraft.sheet.image.slice('data:image/png;base64,'.length), 'base64') }
+    : await exportDraftSheet(bytes, spec).catch(() => null)
+  if (!exported) return { sheet: null, inherited }
+  const { sheet } = exported
+  const revision = spec.targetFrames ? await compareLiveFrames(game, dir, spec, sha, exported.bytes) : {}
+  cachePreview(liveSheets, dir, { sha, sheet, ...revision })
+  return { sheet, inherited, ...(revision.changed !== undefined && { changed: revision.changed }) }
 }
 
 export async function getAnimationLiveFrames(game: string, asset: string, id: string): Promise<AnimationLiveFrames> {
   const dir = directory(game, asset, id)
   const spec = ownedSpec(dir, asset, id)
   const previous = liveExports.get(dir)
-  const read = () => exportLiveDraft(dir, spec)
+  const read = () => exportLiveDraft(game, dir, spec)
   const next = previous ? previous.then(read, read) : read()
   liveExports.set(dir, next)
   try { return await next }
