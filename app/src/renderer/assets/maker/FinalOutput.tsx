@@ -23,6 +23,7 @@ export interface FinalOutputProps<K extends ReadyAssetKind = ReadyAssetKind> {
   controls: HTMLElement | null
   showPoses?: boolean
   showDirections?: boolean
+  directionReview?: boolean
   children: ReactNode
   editable: boolean
   backdrop: 'light' | 'dark'

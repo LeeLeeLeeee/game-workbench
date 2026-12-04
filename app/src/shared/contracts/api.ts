@@ -417,6 +417,7 @@ export interface MakerApi {
   makerReflectTouchAseprite(gameId: string, char: string, attempt: number): Promise<MakerActionResult>
   makerAttachment(gameId: string, char: string): Promise<import('./maker').MakerAttachment | null>
   makerAttach(gameId: string, char: string, madeFor?: string): Promise<MakerActionResult>
+  makerReflectAseprite(gameId: string, char: string, step: StepId, attempt: number): Promise<MakerActionResult>
 }
 
 export interface AssetsApi {

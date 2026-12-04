@@ -2,7 +2,7 @@
 
 `status.py prepare D`가 이 단계를 반환하면 확정한 기준 그림을 바탕으로 방향마다 한 장씩 만듭니다. 부위 캐릭터는 `06-parts/recompose.png`, 그 밖의 캐릭터는 `04-touch/base.png`를 기준으로 씁니다.
 
-사람이 방향 그림을 Aseprite에서 고쳤으면 `--check`나 `--from`을 실행하지 말고, 손수정이 덮인다는 이유를 알린 뒤 멈춥니다.
+사람이 방향 그림을 Aseprite에서 고쳤으면 `--check`나 `--from`을 실행하지 말고, 손수정이 덮인다는 이유를 알린 뒤 멈춥니다. 사용자가 앱에서 「Aseprite에서 고친 것 반영」을 누르면 앱이 현재 시도 번호를 넣어 `python3 tools/make/directions.py D --reflect-aseprite ATTEMPT`를 실행합니다.
 
 1. `requests/07-directions.md`를 읽고 `python3 tools/make/directions.py D --prepare`를 실행합니다. 이 명령은 `07-directions/prompts.json`에 방향별 프롬프트와 참조 순서를 씁니다. 첫 그림은 앱이 만든 `07-directions/ref-<방향>.png`, 둘째 그림은 확정한 기준 그림입니다. 관절을 맞춘 캐릭터의 자세는 첫 그림의 뼈대를 따릅니다. 관절 단계가 없으면 둘째 그림에서 자세를 읽고 첫 그림은 향하는 방향을 보는 데만 씁니다. 뼈대 선, 화살표와 방향 글자는 참고 그림에만 둡니다.
 2. 방향마다 프롬프트 끝에 `VISIBLE FROM THIS ANGLE`과 `OCCLUDED FROM THIS ANGLE`을 한 줄씩 적습니다. `spec.json`의 캐릭터 설명과 기준 그림을 보고 얼굴, 옷, 장비 중 그 방향에서 실제로 보이는 것과 몸에 가려지는 것을 나눠 적습니다. 북쪽이라면 등에서 보이는 멜빵이나 주머니를 쓰고, 몸 뒤로 가려지는 가슴 장식이나 무기도 적습니다. 그 캐릭터에게 있는 특징만 씁니다. 프롬프트의 무기 든 손은 기준과 같은 손으로 유지합니다. 다시 요청 이유가 있으면 이번 프롬프트에 반영합니다.

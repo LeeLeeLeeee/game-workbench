@@ -261,3 +261,101 @@ def test_approved_base_passes_direction_checks_with_the_same_outline_advice(read
     }
     expected = {c['id']: c for c in quality.touch_checks(base, line, read(ready / 'spec.json'))}
     assert all(c == expected[c['id']] for c in checks if c['id'] in ('outlineMix', 'outlineClumps'))
+
+
+@pytest.fixture
+def direction_review(ready, monkeypatch):
+    def roundtrip(file, img, _colors):
+        Image.fromarray(img).save(file, format='PNG')
+        return img
+
+    monkeypatch.setattr(directions, 'roundtrip_aseprite', roundtrip)
+    for direction in ('s', 'n'):
+        source = ready / f'{direction}.png'
+        Image.fromarray(sprite()).save(source)
+        assert directions.run(ready, direction, source) == 0
+    monkeypatch.setattr('aseprite_io.export', lambda file: directions.load_rgba(file))
+    monkeypatch.setattr(directions, 'roundtrip_aseprite', lambda *_: pytest.fail('rewrote an editable file'))
+    return ready
+
+
+def edit_direction(d, color):
+    ase = d / STEP / 'n.aseprite'
+    img = directions.load_rgba(ase)
+    img[8, 8] = color
+    Image.fromarray(img).save(ase, format='PNG')
+    return ase.read_bytes()
+
+
+def test_reflect_records_failed_checks_and_accepts_a_second_save(direction_review):
+    d = direction_review
+    folder = d / STEP
+    south = (folder / 's.aseprite').read_bytes()
+    for direction, side in [('s', 'screen left'), ('n', 'screen right')]:
+        write(folder / f'review/{direction}-look.json', {
+            'expectedWeaponSide': side, 'baseSha256': status.sha256(d / '04-touch/base.png'),
+            'pngSha256': status.sha256(folder / f'{direction}.png'), 'model': 'test',
+            'sameCharacter': True, 'directionMatches': True, 'samePose': True, 'weaponSide': 'matches', 'observations': '',
+        })
+    edited = edit_direction(d, (255, 0, 0, 255))
+    status.prepare(d)
+    read_step = lambda: status.load(d)[3]['steps'][STEP]
+    assert any(check['id'] == 'inputs' for check in read_step()['checks'])
+
+    assert directions.reflect(d, 1) == 1
+    record = read_step()
+    assert record['state'] == 'needs_review' and record['attempt'] == 1
+    assert {check['id'] for check in record['checks'] if not check['ok']} == {'n.palette'}
+    assert record['inputs'][f'{STEP}/n.aseprite'] == status.sha256(folder / 'n.aseprite')
+    assert record['inputs'][f'{STEP}/n.png'] == status.sha256(folder / 'n.png')
+    assert (folder / 'n.aseprite').read_bytes() == edited
+    looks = {c['candidate']: c['severity'] for c in record['checks'] if c['id'] == directions.LOOK_CHECK}
+    assert looks == {f'{STEP}/s.png': 'pass', f'{STEP}/n.png': 'warning'}
+
+    edited = edit_direction(d, (22, 19, 10, 255))
+    assert directions.reflect(d, 1) == 0
+    assert all(check['ok'] for check in read_step()['checks'])
+    assert read(folder / 'patches/n/patches.json')['patches'] == [
+        {'x': 8, 'y': 8, 'before': '#e8cb87', 'after': '#ff0000', 'reason': 'Aseprite에서 손질'},
+        {'x': 8, 'y': 8, 'before': '#ff0000', 'after': '#16130a', 'reason': 'Aseprite에서 손질'},
+    ]
+    assert np.array_equal(directions.load_rgba(folder / 'n.png'), directions.load_rgba(folder / 'n.aseprite'))
+    assert (folder / 'n.aseprite').read_bytes() == edited
+    assert (folder / 's.aseprite').read_bytes() == south
+
+
+@pytest.mark.parametrize('case', ['alpha', 'canvas', 'attempt', 'prior step', 'inputs', 'decision', 'clean', 'no record', 'racing save'])
+def test_reflect_refuses_without_changing_status_or_patches(direction_review, monkeypatch, case):
+    d = direction_review
+    folder = d / STEP
+    attempt = 2 if case == 'attempt' else 1
+    if case != 'clean':
+        edit_direction(d, (22, 19, 10, 128 if case == 'alpha' else 255))
+    if case == 'inputs':
+        Image.fromarray(np.roll(sprite(), 1, axis=1)).save(folder / 'ref-n.png')
+    if case in ('prior step', 'no record'):
+        state = status.load(d)[3]
+        if case == 'prior step':
+            state['steps']['04-touch']['state'] = 'needs_review'
+        else:
+            state['steps'][STEP]['inputs'].pop(f'{STEP}/n.aseprite')
+        status.save(d, state)
+    if case == 'decision':
+        write(d / 'decisions.json', {'version': 1, 'char': 'goblin_sword', 'decisions': [
+            {'id': 'd1', 'step': STEP, 'kind': 'confirm', 'reason': None, 'choice': None, 'at': AT}
+        ]})
+    if case == 'canvas':
+        Image.fromarray(sprite()[1:]).save(folder / 'n.aseprite', format='PNG')
+    if case == 'racing save':
+        def export(ase):
+            img = directions.load_rgba(ase)
+            edit_direction(d, (22, 19, 10, 128))
+            return img
+        monkeypatch.setattr('aseprite_io.export', export)
+    checked = (d / 'status.json').read_bytes()
+    png = (folder / 'n.png').read_bytes()
+    with pytest.raises((ValueError, status.Stop)):
+        directions.reflect(d, attempt)
+    assert (d / 'status.json').read_bytes() == checked
+    assert (folder / 'n.png').read_bytes() == png
+    assert not (folder / 'patches/n/patches.json').exists()
