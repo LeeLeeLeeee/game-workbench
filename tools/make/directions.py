@@ -9,12 +9,14 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import aseprite_io
 import quality
 import status
 from clean import inner_doubles
 from aseprite_io import AsepriteError
 from kinds.finalize import roundtrip_aseprite
 from pixel import ALPHA, darkest, detect_grid, fits, load_rgba, off_palette, outline_gaps, place, resize_character, to_palette
+from reflect import reflected_patches
 from touch import (LIGHT, OUTLINE_FILE, apply_patches, cell_coordinates, edits, format_cells,
                    outline_measure, outline_pixel_checks, outline_protected, outline_tidy, sheet)
 
@@ -117,9 +119,11 @@ def read_templates(d, spec, base_path):
     return base, colors, prepared
 
 
-def look_check(d, direction, template):
+def look_check(d, direction, template, changed=False):
     file = f"{STEP}/{direction}.png"
     row = {"id": LOOK_CHECK, "candidate": file, "ok": True, "severity": "warning", "detail": "다른 모델 검사 안 함"}
+    if changed:
+        return row
     try:
         answer = json.loads((d / STEP / "review" / f"{direction}-look.json").read_text(encoding="utf-8"))
         side = template["weaponSide"]
@@ -273,7 +277,7 @@ def direction_outline(d, direction, line, spec, accept):
     return result
 
 
-def check_all(d, base, colors, templates, line):
+def check_all(d, base, colors, templates, line, *, editor_hashes=None, reflected=None):
     folder = d / STEP
     missing = [direction for direction in templates if not (folder / "work" / f"{direction}.png").is_file()]
     if missing:
@@ -281,14 +285,20 @@ def check_all(d, base, colors, templates, line):
         return 0
     frames = {direction: working_picture(folder, direction)[0] for direction in templates}
 
-    status.start(d, STEP)
+    if editor_hashes is None:
+        status.start(d, STEP)
     checks, outputs = [], []
     for direction, img in frames.items():
         label = templates[direction]["label"]
         measured = picture_checks(img, base, colors, line)
-        Image.fromarray(img).save(folder / f"{direction}.png")
+        if reflected is None or direction in reflected:
+            Image.fromarray(img).save(folder / f"{direction}.png")
         outputs.append({"file": f"{STEP}/{direction}.png", "label": label})
-        if all(c["ok"] for c in measured):
+        if editor_hashes is not None:
+            # reflect already compared the checked pixels with the existing editable files.
+            measured.append({"id": "aseprite", "ok": True, "detail": "Aseprite와 PNG가 같은 그림입니다."})
+            outputs.append({"file": f"{STEP}/{direction}.aseprite", "label": f"{label} 편집본"})
+        elif all(c["ok"] for c in measured):
             ase = folder / f"{direction}.aseprite"
             try:
                 flattened = roundtrip_aseprite(ase, img, colors)
@@ -304,13 +314,72 @@ def check_all(d, base, colors, templates, line):
     sheet([base, *frames.values()], 4, (0, 0, 0, 0)).save(d / review)
     outputs.append({"file": review, "label": "기준 그림과 방향별 그림 · 4배"})
     ok = all(c["ok"] for c in checks)
-    checks.extend(look_check(d, direction, template) for direction, template in templates.items())
+    checks.extend(look_check(d, direction, template, direction in (reflected or ()))
+                  for direction, template in templates.items())
     status.write_json_atomic(folder / "checks.json", checks)
     status.finish(d, STEP, "needs_review", outputs, checks=checks,
                   message=None if ok else "후보나 손질을 고친 뒤 방향 그림을 다시 검사하세요.",
-                  extra_inputs=[o["file"] for o in outputs] if ok else ())
+                  extra_inputs=[o["file"] for o in outputs] if ok or editor_hashes is not None else (),
+                  input_hashes=editor_hashes)
     print(json.dumps({"checks": checks}, ensure_ascii=False, indent=1))
     return 0 if ok else 1
+
+
+def reflection_basis(d, attempt):
+    _, spec, _, progress, decisions = status.load(d)
+    steps = progress["steps"]
+    record = steps.get(STEP, {})
+    if (record.get("state") != "needs_review" or record.get("attempt") != attempt
+            or any(r["state"] != "done" for key, r in steps.items() if key != STEP)
+            or any(dec["id"] not in steps[dec["step"]]["handled"] for dec in decisions)):
+        raise ValueError("현재 방향 그림 확인에서만 Aseprite 저장을 반영할 수 있습니다.")
+    files = {direction: f"{STEP}/{direction}.aseprite" for direction in status.direction_ids(spec)}
+    inputs = record.get("inputs", {})
+    if not files or any(file not in inputs for file in files.values()):
+        raise ValueError("편집본을 검사한 기록이 없습니다. 방향 그림을 다시 요청하세요.")
+    if status.aseprite_edited(d) or set(status.changed_inputs(d, record)) - set(files.values()):
+        raise ValueError("기준 그림이나 방향 그림의 검사 파일이 바뀌었습니다.")
+    for file in files.values():
+        if (d / file).resolve() != d / file:
+            raise ValueError("방향 편집본의 바로가기를 사용할 수 없습니다.")
+    hashes = {file: status.sha256(d / file) for file in files.values()}
+    changed = {direction: file for direction, file in files.items() if inputs[file] != hashes[file]}
+    if not changed:
+        raise ValueError("이미 Aseprite 저장이 반영되었습니다. 원본을 다시 여세요.")
+    return spec, status.direction_base(steps), inputs, hashes, changed
+
+
+def reflect(d, attempt):
+    d = d.resolve()
+    basis = reflection_basis(d, attempt)
+    spec, base_path, _, hashes, changed = basis
+    base, colors, templates = read_templates(d, spec, base_path)
+    line = darkest(colors) if spec["criteria"]["outline"] == "darkest" else None
+    folder = d / STEP
+    additions = {}
+    for direction in templates:
+        img, patches = working_picture(folder, direction)
+        if not np.array_equal(img, load_rgba(folder / f"{direction}.png")):
+            raise ValueError("작업 그림과 패치가 마지막으로 검사한 방향 그림과 다릅니다.")
+        if direction not in changed:
+            continue
+        file = changed[direction]
+        ase = d / file
+        if status.sha256(ase) != hashes[file]:
+            raise ValueError("내보내기 전에 방향 편집본이 바뀌었습니다. 다시 반영하세요.")
+        exported = aseprite_io.retry_aseprite(aseprite_io.export, ase)
+        if status.sha256(ase) != hashes[file]:
+            raise ValueError("내보내는 동안 방향 편집본이 바뀌었습니다. 다시 반영하세요.")
+        added = reflected_patches(img, exported)
+        if added:
+            additions[direction] = patches + added
+    if reflection_basis(d, attempt) != basis:
+        raise ValueError("내보내는 동안 방향 그림이 바뀌었습니다. 다시 반영하세요.")
+    for direction, patches in additions.items():
+        patch_dir = folder / "patches" / direction
+        patch_dir.mkdir(parents=True, exist_ok=True)
+        status.write_json_atomic(patch_dir / "patches.json", {"patches": patches})
+    return check_all(d, base, colors, templates, line, editor_hashes=hashes, reflected=changed)
 
 
 def run(d, direction=None, source=None, *, prepare=False, review_by=None,
@@ -365,6 +434,7 @@ if __name__ == "__main__":
     mode.add_argument("--prepare", action="store_true")
     mode.add_argument("--from", dest="source", type=Path)
     mode.add_argument("--check", action="store_true")
+    mode.add_argument("--reflect-aseprite", type=int, metavar="ATTEMPT", help="현재 확인의 Aseprite 저장을 반영하고 검사")
     mode.add_argument("--look", choices=("codex", "claude"))
     mode.add_argument("--read", nargs="+", metavar="X,Y", help="해당 방향의 현재 칸 색")
     mode.add_argument("--box", nargs=4, type=int, metavar=("X", "Y", "W", "H"), help="해당 방향의 현재 색 격자")
@@ -374,6 +444,10 @@ if __name__ == "__main__":
     if bool(args.direction) != bool(args.source or args.read or args.box or args.outline or args.outline_accept):
         parser.error("<방향>은 --from, --read, --box, --outline, --outline-accept 중 하나와 함께 적으세요.")
     try:
+        if args.reflect_aseprite is not None:
+            # The app reads the new checks even when some checks fail.
+            reflect(args.asset, args.reflect_aseprite)
+            sys.exit(0)
         cells = [cell_coordinates(value) for value in args.read or ()]
         sys.exit(run(args.asset, args.direction, args.source, prepare=args.prepare, review_by=args.look,
                      cells=cells, box=args.box, outline=args.outline, outline_accept=args.outline_accept))
