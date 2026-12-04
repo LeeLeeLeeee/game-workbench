@@ -91,10 +91,11 @@ export function useStartRun(target: AgentTarget, selection: AgentSelection): { a
  * 실행 starts the default (or chosen) agent in the app and follows it here; 직접 실행하기 keeps the copyable
  * commands for running it yourself. Saving a request never starts an agent.
  */
-export function AgentHandoff({ commands, target, returnTo = '결과가 저장되면 이 화면으로 돌아와 그림을 확인하세요.', compact = false, progressed = true, onOpenSettings, selection, showDestination = true, startInHead = false, hidePromptCopy = false }: {
+export function AgentHandoff({ commands, target, returnTo = '결과가 저장되면 이 화면으로 돌아와 그림을 확인하세요.', compact = false, progressed = true, onOpenSettings, selection, showDestination = true, startInHead = false, hidePromptCopy = false, queued }: {
   selection?: AgentSelection; showDestination?: boolean; hidePromptCopy?: boolean
   /** 실행 is the screen's 주 버튼 in its 화면 머리 (useStartRun): not repeated here. */
   startInHead?: boolean
+  queued?: number
   commands: HandoffCommands; target: AgentTarget; returnTo?: string
   /** 할 일: one line (지금 하는 일 · N분째 · 멈추기 · 작업 기록, or 실행), no heading box. */
   compact?: boolean
@@ -164,6 +165,11 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
       <div className="handoff-actions">
         {logButton}
         <Button disabled={busy || run.stopping} onClick={() => void act(() => window.wb.agentRunStop(target))}>멈추기</Button>
+      </div>
+    </div> : queued !== undefined ? <div className="handoff-run">
+      <p role="status">대기 {queued + 1}번째 · 앞 작업이 끝나면 시작합니다.</p>
+      <div className="handoff-actions">
+        <Button disabled={busy} onClick={() => void act(() => window.wb.agentRunStop(target))}>대기 취소</Button>
       </div>
     </div> : <div className="handoff-run">
       {run && <Ended run={run} progressed={progressed} onOpenSettings={onOpenSettings} />}

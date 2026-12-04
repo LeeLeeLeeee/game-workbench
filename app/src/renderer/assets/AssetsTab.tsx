@@ -99,6 +99,36 @@ function DirectionBatch({ gameId, asset, groups, reload }: {
   </div>
 }
 
+function AnimationRunBatch({ gameId, asset, jobs, reload }: {
+  gameId: string; asset: string; jobs: AnimationView[]; reload: () => Promise<void>
+}) {
+  const [sending, setSending] = useState(false)
+  const [problem, setProblem] = useState('')
+  const waiting = jobs.filter(job => job.state === 'requested' && !job.stale && !job.superseded &&
+    !job.running && job.queued === undefined && job.lastRun === undefined)
+  const send = async () => {
+    setSending(true)
+    setProblem('')
+    try {
+      const result = await window.wb.agentRunEnqueue(gameId,
+        waiting.map(job => ({ kind: 'animation', gameId, asset, id: job.spec.id })))
+      if (!result.ok) setProblem(result.message)
+      await reload()
+    } catch (error) {
+      setProblem(errorText(error))
+    } finally {
+      setSending(false)
+    }
+  }
+  return <div className="as-list-group as-run-batch">
+    <h2 className="as-list-head">새 동작 {jobs.length}</h2>
+    {problem ? <p role="alert" className="caption" title={problem}>{problem}</p>
+      : <Button variant="text" style={{ visibility: waiting.length >= 2 ? undefined : 'hidden' }} disabled={sending}
+        title="에이전트는 한 번에 3건까지 돌고 나머지는 차례를 기다립니다."
+        onClick={() => void send()}>실행 기다림 {waiting.length}건 모두 실행</Button>}
+  </div>
+}
+
 function isLightHandle(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.dataset.lightHandle !== undefined
 }
@@ -705,7 +735,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       </div>
     })}
     {pending.length > 0 && <>
-      <h2 className="as-list-head as-list-group"><span>새 동작</span><span>{pending.length}</span></h2>
+      <AnimationRunBatch key={character.name} gameId={gameId} asset={character.name} jobs={pending} reload={animations.reload} />
       {pending.map((j) => <button key={j.spec.id} type="button" className="as-row" aria-current={jobId === j.spec.id ? 'true' : undefined}
         onClick={() => { setJobId(j.spec.id); setRequesting(false) }} title={`${j.spec.motion} · ${jobState(j)}${j.message ? ` · ${j.message}` : ''}`}>
         <span className="as-row-name">{j.spec.motion}</span>
