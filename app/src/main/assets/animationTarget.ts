@@ -8,7 +8,8 @@ import type { AgentTargetAdapter } from '../agents/targetRegistry'
 import { getGame } from '../config'
 import { makeDir } from '../maker/store'
 import { item, runReason, stopped, type QueuedOf, type RunOf } from '../todoItems'
-import { animationRunLaunch, animationSealedAt, animationTodoRows } from './animation'
+import { isRecord } from '../workbench'
+import { animationAssetHash, animationRunLaunch, animationSealedAt, animationTodoRows } from './animation'
 import { readAssetInfo } from './layout'
 import { registeredDirectory } from './transfer'
 
@@ -22,8 +23,10 @@ function animationAssets(game: string): string[] {
     for (const id of readdirSync(join(root, hash.name), { withFileTypes: true })) {
       if (!id.isDirectory()) continue
       try {
-        const asset = (JSON.parse(readFileSync(join(root, hash.name, id.name, 'request.json'), 'utf8')) as { asset?: unknown }).asset
-        if (typeof asset === 'string') names.add(asset)
+        const request: unknown = JSON.parse(readFileSync(join(root, hash.name, id.name, 'request.json'), 'utf8'))
+        if (!isRecord(request) || typeof request.asset !== 'string' || animationAssetHash(request.asset) !== hash.name) continue
+        registeredDirectory(game, request.asset)
+        names.add(request.asset)
         break
       } catch { /* the next request folder names the asset */ }
     }
