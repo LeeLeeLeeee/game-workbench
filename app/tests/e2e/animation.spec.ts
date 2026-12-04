@@ -155,7 +155,7 @@ test('request → real Aseprite import/export → playback review → additive r
   const list = page.getByRole('navigation', { name: '동작' })
   await expect(list.getByRole('button', { name: /^attack/ })).toHaveAttribute('aria-current', 'true')
   await expect(head.locator('h1')).toHaveText(/ · 공격 \(attack\)$/)
-  await expect(head.locator('.screen-head-status')).toContainText('실행 전')
+  await expect(head.locator('.screen-head-status')).toContainText('실행 기다림')
   await expect(page.getByText('요청을 저장했습니다. 실행을 누르면 에이전트가 시작합니다.', { exact: true })).toBeVisible()
   await expect(head.getByRole('button', { name: '실행', exact: true })).toBeVisible()
   const runningTarget = await page.evaluate(async () => {
@@ -1771,7 +1771,7 @@ test('등록 에셋: 방향이 없는 동작에서 기준 그림과 컷별 시�
   const variantDir = join(game, variant.dir)
   const directionRequest = list.getByRole('button', { name: '위 방향 요청', exact: true })
   const summary = list.getByText(/^만든 방향 2\/3: 오른쪽, 아래/)
-  await expect(summary).toHaveText('만든 방향 2/3: 오른쪽, 아래 · 위 실행 대기')
+  await expect(summary).toHaveText('만든 방향 2/3: 오른쪽, 아래 · 위 실행 기다림')
   await expect(directionRequest).toHaveCount(0)
   writeFileSync(join(variantDir, 'status.json'), JSON.stringify({ version: 1, state: 'working', updatedAt: new Date().toISOString() }))
   await expect(summary).toHaveText('만든 방향 2/3: 오른쪽, 아래 · 위 만드는 중')
@@ -1879,4 +1879,75 @@ test('등록 에셋: 빠진 방향을 확인하고 한꺼번에 요청한다', a
   await expect(list.getByRole('button', { name: /^빠진 방향 모두 요청/ })).toHaveCount(0)
   await expect(walk).toHaveAttribute('aria-current', 'true')
   expect(await status.evaluate(element => element.getBoundingClientRect().height)).toBe(height)
+})
+
+test('등록 에셋: 실행 기다림을 한꺼번에 올리고 요청마다 대기를 취소한다', async () => {
+  const asset = 'batch-runner'
+  const dir = join(game, 'assets/characters', asset)
+  mkdirSync(dir)
+  cpSync(join(game, 'assets/characters/hero/base.png'), join(dir, 'base.png'))
+  writeFileSync(join(dir, 'asset.json'), JSON.stringify({ version: 1, displayName: '묶음 실행 확인',
+    motions: { base: { frameWidth: 80, frameHeight: 96, frameCount: 1 } } }))
+  const release = join(root, 'batch-runs-finished')
+  writeFileSync(join(root, 'agent-script.json'), JSON.stringify([{ wait: release }]))
+  const fake = join(APP, 'tests/unit/fixtures/agents/fake-agent.mjs')
+  await page.evaluate(settings => window.wb.saveAgentSettings(settings), { ...MANUAL_AGENTS, claudePath: fake })
+  try {
+    const ids = new Map<string, string>()
+    for (const motion of ['stepe', 'stepd', 'stepc', 'stepb', 'stepa']) {
+      const made = await page.evaluate(({ asset, motion }) => window.wb.animationCreate('animation', asset, {
+        motion, sourceMotion: 'base', sourceFrame: 0, frameCount: 4, durationMs: 100,
+        loop: true, route: 'sheet', direction: '기준 방향', brief: '제자리 동작'
+      }), { asset, motion })
+      if (!made.ok) throw new Error(made.message)
+      ids.set(motion, made.id)
+    }
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
+    await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${asset}"]`).click()
+    const list = page.getByRole('navigation', { name: '동작' })
+    const rows = list.getByRole('button', { name: /^step[a-e]\s/ })
+    const batch = list.getByRole('button', { name: '실행 기다림 5건 모두 실행', exact: true })
+    await expect(rows).toHaveCount(5)
+    await expect(rows.first()).toHaveAccessibleName(/^stepa /)
+    await rows.first().click()
+    const rowTop = () => rows.first().evaluate(element => element.getBoundingClientRect().top)
+    const top = await rowTop()
+    await expect(batch).toHaveAttribute('title', '에이전트는 한 번에 3건까지 돌고 나머지는 차례를 기다립니다.')
+    await batch.click()
+    await expect(rows.first()).toHaveAttribute('aria-current', 'true')
+    await expect(rows.nth(2)).toContainText('에이전트 작업 중')
+    await expect(rows.nth(3)).toContainText('대기 1번째')
+    await expect(rows.nth(4)).toContainText('대기 2번째')
+    await expect(list.getByRole('button', { name: /모두 실행/ })).toHaveCount(0)
+    expect(await rowTop()).toBe(top)
+
+    await rows.nth(3).click()
+    const handoff = page.getByRole('region', { name: '에이전트 실행' })
+    await expect(handoff.getByText('대기 1번째 · 앞 작업이 끝나면 시작합니다.')).toBeVisible()
+    await expect(page.getByRole('button', { name: '실행', exact: true })).toHaveCount(0)
+    await handoff.getByRole('button', { name: '대기 취소' }).click()
+    await expect(rows.nth(3)).toContainText('실행 기다림')
+    await expect(rows.nth(4)).toContainText('대기 1번째')
+
+    const target = (motion: string) => ({ kind: 'animation' as const, gameId: 'animation', asset, id: ids.get(motion)! })
+    // The list also says 작업 중 before spawn. Wait for a saved run before testing stop.
+    // Read the record here because the review test replaces agentRunGet in this Electron session.
+    const waitForSpawn = (motion: string) => {
+      const key = createHash('sha256').update(agentTargetKey(target(motion))).digest('hex').slice(0, 16)
+      const folder = join(root, 'userData', 'agent-runs', key)
+      return expect.poll(() => existsSync(folder) && readdirSync(folder).some(run => existsSync(join(folder, run, 'run.json')))).toBe(true)
+    }
+    const stop = (motion: string) => page.evaluate(value => window.wb.agentRunStop(value), target(motion))
+    await waitForSpawn('stepa')
+    expect(await stop('stepa')).toEqual({ ok: true })
+    await expect(rows.nth(4)).toContainText('에이전트 작업 중')
+    await expect(rows.first()).toContainText('멈춤')
+    for (const motion of ['stepb', 'stepc', 'stepe']) {
+      await waitForSpawn(motion)
+      expect(await stop(motion)).toEqual({ ok: true })
+    }
+  } finally {
+    writeFileSync(release, '')
+    await page.evaluate(settings => window.wb.saveAgentSettings(settings), MANUAL_AGENTS)
+  }
 })

@@ -18,8 +18,7 @@ import { createAgentRunner } from './runner'
 import { withAdapter, type TargetRegistry } from './targetRegistry'
 
 /**
- * Agent runs of the whole app: starting and stopping them, the 대기 line of automatic runs (확정하면 자동으로 이어서
- * 실행), continuing a decision made while its run was going, and the OS notice when a run leaves something to decide.
+ * Agent runs of the whole app: starting and stopping them, the 대기 line of automatic and batch runs, continuing a decision made while its run was going, and the OS notice when a run leaves something to decide.
  * main/index.ts makes one and hands it to every register*Ipc that needs it.
  */
 export interface AgentOrchestrator {
@@ -32,7 +31,9 @@ export interface AgentOrchestrator {
   /** The 할 일 badge's number (내가 확인할 것) for one game: the game list shows the same count. */
   reviewCount(gameId: string): number
   activeTargets(gameId: string): AgentTarget[]
-  /** Starts by hand (실행): leaves the 대기 line and starts now. */
+  /** Adds idle animation requests to the shared 대기 line, in the given order. */
+  enqueueAnimations(gameId: string, targets: AgentTarget[]): ActionResult
+  /** Starts one target by hand (실행). */
   start(target: AgentTarget, agent: AgentId): Promise<AgentStartResult>
   /** 멈추기: a waiting target leaves the line, a start in progress is cancelled, a run is stopped. */
   stop(target: AgentTarget): ActionResult | Promise<ActionResult>
@@ -137,6 +138,7 @@ export function createAgentOrchestrator(deps: {
     try {
       const settings = agentSettings()
       const found = await findAgent(agent, agentPathOf(settings, agent))
+      if (start.cancelled) return { ok: false, message: STOPPED_BEFORE_START }
       if (found.path === null) return { ok: false, message: found.problem ?? '실행 파일을 찾지 못했습니다.' }
       const env = { ...await runAccountEnv(agent, settings, await agentEnv(found.path)), ...agentScopeEnv(launch) }
       if (start.cancelled) return { ok: false, message: STOPPED_BEFORE_START }
@@ -167,25 +169,24 @@ export function createAgentOrchestrator(deps: {
   /** Targets decided on while their agent was still running; continued when that run ends, if still the agent's turn. */
   const continueAfterRun = new Set<string>()
 
-  /**
-   * An automatic start (확정하면 자동으로 이어서 실행) that failed before a process existed is kept as a failed run, so
-   * 할 일 and the asset say why it stopped instead of an older run's result. It is not tried again: 실행 is the user's.
-   * A start stopped with 멈추기, or not made because automatic runs were turned off meanwhile, is no failure.
-   */
-  function keepAutoFailure(target: AgentTarget, agent: AgentId, started: AgentStartResult): void {
-    if (started.ok || started.message === STOPPED_BEFORE_START || !agentSettings().autoContinue) return
-    // A decision saved while it was starting would otherwise start it again when this record arrives (runEnded).
-    continueAfterRun.delete(agentTargetKey(target))
-    runner.recordFailure(target, agent, `에이전트를 시작하지 못했습니다: ${started.message}`, lastDecision(target))
+  /** Keep a failed batch or automatic start visible in 할 일 and refill the slot it freed. */
+  function finishQueuedStart(target: AgentTarget, agent: AgentId, started: AgentStartResult, manual = false): void {
+    if (started.ok) return
+    if (started.message !== STOPPED_BEFORE_START && (manual || agentSettings().autoContinue)) {
+      // A decision saved during startup would otherwise start it again when this record arrives (runEnded).
+      continueAfterRun.delete(agentTargetKey(target))
+      runner.recordFailure(target, agent, `에이전트를 시작하지 못했습니다: ${started.message}`, lastDecision(target))
+    }
+    drainQueue()
   }
 
-  /** Automatic starts over AUTO_RUN_LIMIT, oldest first: 대기 until a run ends. */
-  const queue: AgentTarget[] = []
+  /** Automatic and batch starts, in the order they were added. */
+  let queue: { target: AgentTarget; manual: boolean }[] = []
   const busy = (): number => runner.running().length + starting.size
 
   function queuedOf(target: AgentTarget): number | null {
     const key = agentTargetKey(target)
-    const at = queue.findIndex((t) => agentTargetKey(t) === key)
+    const at = queue.findIndex(({ target }) => agentTargetKey(target) === key)
     return at < 0 ? null : at
   }
 
@@ -202,36 +203,29 @@ export function createAgentOrchestrator(deps: {
     return withAdapter(targets, target, (adapter, t) => adapter.wantsAgent(t))
   }
 
-  function removeQueued(index: number): AgentTarget {
+  function removeQueued(index: number) {
+    const affected = new Map(queue.slice(index).map(({ target }) => [target.gameId, target]))
     const [removed] = queue.splice(index, 1)
-    const affected = new Map(queue.slice(index).map((target) => [target.gameId, target]))
-    affected.set(removed.gameId, removed)
     for (const target of affected.values()) notifyQueue(target)
     return removed
   }
 
-  /** Drops the whole line (자동 이어서 실행 turned off), telling the screens. */
-  function dropQueue(): void {
-    for (const dropped of queue.splice(0)) notifyQueue(dropped)
+  function dropAutomaticQueue(): void {
+    const first = queue.findIndex(({ manual }) => !manual)
+    if (first < 0) return
+    const affected = new Map(queue.slice(first).map(({ target }) => [target.gameId, target]))
+    queue = queue.filter(({ manual }) => manual)
+    for (const target of affected.values()) notifyQueue(target)
   }
 
-  /**
-   * Starts the waiting targets, oldest first, while fewer than AUTO_RUN_LIMIT agents run; with 자동 이어서 실행 off the
-   * line is dropped. A start that fails before a process exists frees its place for the next one.
-   */
   function drainQueue(): void {
+    const settings = agentSettings()
+    if (!settings.autoContinue) dropAutomaticQueue()
     while (queue.length > 0 && busy() < AUTO_RUN_LIMIT) {
-      const next = removeQueued(0)
-      const settings = agentSettings()
-      if (!settings.autoContinue) {
-        dropQueue()
-        return
-      }
-      if (!agentWanted(next)) continue
-      void startAgent(next, settings.defaultAgent, () => agentSettings().autoContinue).then((started) => {
-        keepAutoFailure(next, settings.defaultAgent, started)
-        if (!started.ok) drainQueue()
-      })
+      const { target, manual } = removeQueued(0)
+      if (!agentWanted(target)) continue
+      void startAgent(target, settings.defaultAgent, () => manual || agentSettings().autoContinue)
+        .then((started) => finishQueuedStart(target, settings.defaultAgent, started, manual))
     }
   }
 
@@ -257,7 +251,7 @@ export function createAgentOrchestrator(deps: {
     // Older waits go first: a new request never overtakes the line.
     drainQueue()
     if (busy() >= AUTO_RUN_LIMIT || queue.length > 0) {
-      queue.push(target)
+      queue.push({ target, manual: false })
       notifyQueue(target)
       return { state: 'queued', ahead: queue.length - 1 }
     }
@@ -265,13 +259,29 @@ export function createAgentOrchestrator(deps: {
     if (started.ok) return { state: 'started' }
     // Nothing runs to continue after: a decision queued meanwhile is left to the user, like this one.
     continueAfterRun.delete(key)
-    keepAutoFailure(target, settings.defaultAgent, started)
+    finishQueuedStart(target, settings.defaultAgent, started)
     return agentSettings().autoContinue ? { state: 'failed', message: started.message } : { state: 'off' }
   }
 
   /** 할 일 of one game, as its tab lists it. */
   const todoOf = (gameId: string): TodoView =>
     todoList(gameId, getGame(gameId).path, repoDir, runOf, undefined, agentSettings().autoContinue, queuedOf)
+
+  function enqueueAnimations(gameId: string, requested: AgentTarget[]): ActionResult {
+    const idle = new Map(todoOf(gameId).items.filter((item) => item.target.kind === 'animation' && item.group === 'idle' && item.run === null)
+      .map(({ key, target }) => [key, target]))
+    let added = false
+    for (const target of requested) {
+      const current = idle.get(agentTargetKey(target))
+      if (!current || waiting(current) !== null || runOf(current) !== null) continue
+      queue.push({ target: current, manual: true })
+      added = true
+    }
+    if (!added) return { ok: false, message: '실행을 기다리는 새 동작이 없습니다.' }
+    ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    drainQueue()
+    return { ok: true }
+  }
 
   /** One OS notification per run that ended with something to decide, while no app window has focus (last run per target). */
   const notified = new Map<string, string>()
@@ -311,7 +321,7 @@ export function createAgentOrchestrator(deps: {
     if (run.state === 'running') return
     const settings = agentSettings()
     if (continueAfterRun.delete(run.key) && run.state !== 'stopped' && settings.autoContinue && stillAgentTurn(run.target)) {
-      void startAgent(run.target, settings.defaultAgent, () => agentSettings().autoContinue).then((started) => keepAutoFailure(run.target, settings.defaultAgent, started))
+      void startAgent(run.target, settings.defaultAgent, () => agentSettings().autoContinue).then((started) => finishQueuedStart(run.target, settings.defaultAgent, started))
     }
     drainQueue()
     notifyQueue(run.target)
@@ -334,15 +344,19 @@ export function createAgentOrchestrator(deps: {
     runOf,
     waiting,
     queuedOf,
+    enqueueAnimations,
     reviewCount: (gameId) => todoOf(gameId).items.filter((item) => item.group === 'review').length,
     activeTargets: (gameId) => {
-      const targets = [...runner.running().map(({ target }) => target), ...[...starting.values()].map(({ target }) => target), ...queue]
+      const targets = [...runner.running().map(({ target }) => target), ...[...starting.values()].map(({ target }) => target), ...queue.map(({ target }) => target)]
       return [...new Map(targets.filter((target) => target.gameId === gameId).map((target) => [agentTargetKey(target), target])).values()]
     },
-    start: (target, agent) => {
+    start: async (target, agent) => {
       const ahead = queuedOf(target)
+      if (ahead !== null && target.kind === 'animation') return { ok: false, message: '먼저 대기를 취소해 주세요.' }
       if (ahead !== null) removeQueued(ahead)
-      return startAgent(target, agent)
+      const result = await startAgent(target, agent)
+      if (!result.ok) drainQueue()
+      return result
     },
     stop: (target) => {
       const key = agentTargetKey(target)
@@ -364,8 +378,7 @@ export function createAgentOrchestrator(deps: {
     settingsView,
     saveSettings: (settings) => {
       setAgentSettings(settings)
-      // Waits for an automatic run mean nothing once it is off: 할 일 and 에셋 show them as not run yet.
-      if (!settings.autoContinue) dropQueue()
+      if (!settings.autoContinue) dropAutomaticQueue()
       return settingsView()
     },
     models: () => readModelLists(modelListsFile) ?? NO_MODEL_LISTS,

@@ -930,7 +930,7 @@ function animationView(game: string, asset: string, repo: string, id: string, ru
         attachmentView.poseOverlay = result.poseOverlay as unknown as AnimationView['poseOverlay']
     }
   } catch { /* A damaged attachment must not hide the request or the status message. */ }
-  return { spec: s, dir: relative(game, dir), ...rest, facts: { ...facts, styleLine: s.style ? null : planStyle(dir) }, attempt, running, label, reference, liveStamp,
+  return { spec: s, dir: relative(game, dir), ...rest, facts: { ...facts, styleLine: s.style ? null : planStyle(dir) }, attempt, running, lastRun: run?.state, label, reference, liveStamp,
     heldWeapon: item && hand ? { item, hand } : undefined,
     ...attachmentView, poseConflict: poseConflict(animationStatus(join(dir, 'status.json')), s),
     sharedShapes: job.state === 'review' || job.state === 'edited' ? sharedShapes(dir, s) : undefined,

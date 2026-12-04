@@ -585,7 +585,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   // and the 상태 한 줄 says so with how long and what it is doing. It also waits for the first read of the run.
   const { run, known } = useAgentRunKnown(target, RECHECK_MS)
   const running = job.running || run?.state === 'running'
-  const canRedo = !running && job.state !== 'published' && !job.superseded
+  const queued = job.queued !== undefined
+  const canRedo = !running && !queued && job.state !== 'published' && !job.superseded
   const finishing = hasReview && run?.state === 'running'
   const minutes = useMinutesSince(finishing ? run.startedAt : null, finishing)
   const canRecheck = edited && !job.stale && !job.running && !finishing && known
@@ -618,8 +619,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     return () => window.removeEventListener('keydown', onKey)
   })
   // 할 일 keeps the run to one line; only a result to review means refused commands were merely skipped.
-  const runInHead = !job.scopeFailure && !job.poseConflict && !running && !job.stale && !hasReview && job.state !== 'published'
-  const handoff = edited || ((job.scopeFailure || job.poseConflict) && !job.running) ? null : <AgentHandoff selection={agentPick} startInHead={runInHead} commands={job.commands} target={target} compact
+  const runInHead = !queued && !job.scopeFailure && !job.poseConflict && !running && !job.stale && !hasReview && job.state !== 'published'
+  const handoff = edited || ((job.scopeFailure || job.poseConflict) && !job.running) ? null : <AgentHandoff selection={agentPick} startInHead={runInHead || running} queued={job.queued} commands={job.commands} target={target} compact
     progressed={hasReview || job.state === 'published'} returnTo="에이전트가 그림을 저장하면 이 화면에서 재생해 보며 확인하세요." />
   const draft = job.facts.verdict === 'draft' && job.state === 'review'
   const help = useMemo<ScreenHelp>(() => ({ topic: 'motion', items: [
@@ -632,7 +633,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const next = job.state === 'review' ? (confirmed ? '다음: 게임에 넣기' : '다음: 재생해 보고 확인함에 표시') : null
   const status: ScreenStatus = finishing ? { word: '에이전트 마무리 중',
       rest: [minutes < 1 ? '1분 미만' : `${minutes}분째`, run.activity, '끝나면 게임에 넣을 수 있음'].filter(Boolean).join(' · ') }
-    : job.stale ? { word: '멈춤', rest: job.superseded ? '이전 요청' : '옛 그림 기준' }
+    : job.superseded ? { word: '이전 요청', rest: '최신 요청에서 이어서 진행' }
+    : job.stale ? { word: '멈춤', rest: '옛 그림 기준' }
     : edited ? { word: '손으로 고친 뒤 아직 검사하지 않음' }
     : draft ? { word: '초안', rest: [`남은 문제 ${job.facts.open.length}개`, next].filter(Boolean).join(' · ') }
     : job.state === 'review' ? { word: decision.status.word, rest: next } : conflict || poseConflict ? { word: '멈춤' } : decision.status
@@ -725,7 +727,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       compareMarkup: reviewedSheet ? frame => setMarkupDialog({ frame, comparing: true }) : undefined,
     }}
     head={<ScreenHeader back={decision.back} title={decision.title} meta={meta} status={status}
-      more={onDeleted ? [{ label: '요청 삭제', onSelect: () => setDeleting(true), disabled: busy || job.running }] : undefined}
+      more={onDeleted ? [{ label: '요청 삭제', onSelect: () => setDeleting(true), disabled: busy || running || queued }] : undefined}
       actions={<>
         {openable && <Button disabled={busy} onClick={() => void perform(async () => { const r = await window.wb.animationOpen(gameId, asset, job.spec.id); if (!r.ok) throw new Error(r.message) })}>Aseprite로 열기</Button>}
         {hasReview && !job.stale && <label className="animation-check review-confirm"><input type="checkbox" checked={!edited && confirmed} disabled={edited} onChange={(e) => setConfirmed(e.target.checked)} />재생·정지하며 확인함</label>}
