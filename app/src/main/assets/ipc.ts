@@ -25,7 +25,7 @@ import { createMakeStore } from '../maker/store'
 import { makeThumb } from '../maker/usecases'
 import { launchAseprite, openAssetInAseprite } from './aseprite'
 import { createEffect, createSkill, deleteEffect, deleteSkill, duplicateEffect, importEffectSheet, listPlayAssets, saveEffect, saveSkill, playRoot } from './playAssets'
-import { animationWorkFile, compareAnimationMarkup, createAnimation, deleteAnimation, getAnimation, getAnimationLiveFrames, getAnimationReviewReference, getAnimationScopeBaseline, listAnimationMarkup, listAnimations, openAnimationMarkup, publishAnimation, retryAnimation, sameMotionRequests, saveAnimationMarkup } from './animation'
+import { animationWorkFile, compareAnimationMarkup, createAnimation, deleteAnimation, getAnimation, getAnimationLiveFrames, getAnimationReviewReference, getAnimationScopeBaseline, listAnimationMarkup, listAnimations, openAnimationMarkup, publishAnimation, retryAnimation, revertAnimation, sameMotionRequests, saveAnimationMarkup } from './animation'
 import { scanCleanup, trashCleanup, type CleanupBusy } from '../cleanup'
 import type { AgentTarget } from '../../shared/agents'
 import { diagnoseExportExclusions } from './exportExclusions'
@@ -129,6 +129,19 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
       return { ok: false, message: error instanceof Error ? error.message : generic }
     } finally {
       if (reserved !== undefined) rechecks.delete(reserved)
+    }
+  })
+  handle('animationRevert', (gameId, asset, id): ActionResult => {
+    const game = getGame(gameId).path
+    const key = assetKey(game, asset)
+    if (rechecks.has(key)) return { ok: false, message: checkingMessage }
+    if (busy(agents, { kind: 'animation', gameId, asset, id }))
+      return { ok: false, message: '에이전트가 작업 중이거나 기다리고 있습니다. 끝나거나 멈춘 뒤 되돌리세요.' }
+    rechecks.add(key)
+    try {
+      return revertAnimation(game, asset, id)
+    } finally {
+      rechecks.delete(key)
     }
   })
   handle('animationDelete', (gameId, asset, id): ActionResult | Promise<ActionResult> => {

@@ -100,7 +100,8 @@ const assets: AssetsApi = {
   getSkillPathLink: invoke('getSkillPathLink'),
   saveSkillPathLink: invoke('saveSkillPathLink'),
   exportPathEffect: invoke('exportPathEffect'),
-  animationLiveFrames: invoke('animationLiveFrames')
+  animationLiveFrames: invoke('animationLiveFrames'),
+  animationRevert: invoke('animationRevert')
 }
 
 const maker: MakerApi = {

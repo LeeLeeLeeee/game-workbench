@@ -403,6 +403,24 @@ def recheck(folder, spec):
     return _review_export(folder, spec, previous["review"], "draft", open_items, previous=previous)
 
 
+def _seal_draft(draft, expected, changed):
+    sealed = draft.parent / ".sealed"
+    snapshot = sealed / f"{expected}.aseprite"
+    if sealed.is_symlink() or snapshot.is_symlink():
+        raise ValueError("검사한 그림을 보관할 폴더나 파일이 연결되어 있습니다.")
+    if digest(draft) != expected:
+        raise ValueError(changed)
+    sealed.mkdir(exist_ok=True)
+    if snapshot.is_file() and digest(snapshot) == expected:
+        return
+    with TemporaryDirectory(dir=sealed) as temp:
+        copy = Path(temp) / snapshot.name
+        aseprite_io.copy_atomic(draft, copy)
+        if digest(copy) != expected or digest(draft) != expected:
+            raise ValueError(changed)
+        copy.replace(snapshot)
+
+
 def _review_export(folder, spec, text, verdict, open_items, *, previous=None):
     verify_attachment_approval(folder, spec)
     if previous is None:
@@ -491,6 +509,7 @@ def _review_export(folder, spec, text, verdict, open_items, *, previous=None):
     message = ("앱에서 재생 검토 후 등록하세요." if verdict == "ready"
                else f"초안입니다: 남은 문제 {len(open_items)}개. 앱에서 보고 다시 요청하거나 등록하세요.")
     if previous is None:
+        _seal_draft(draft, before, changed)
         sheet.save(folder / "sheet.png")
         write_json(folder / "result.json", {**result, "pngSha256": digest(folder / "sheet.png")})
         status(folder, "review", message)
@@ -508,8 +527,7 @@ def _review_export(folder, spec, text, verdict, open_items, *, previous=None):
             if (result["requestSha256"] != previous["requestSha256"] or digest(old_sheet) != previous["pngSha256"]
                     or json.loads(old_result.read_bytes()) != previous):
                 raise ValueError("지난 검사 결과가 바뀌었습니다. 다시 열고 검사하세요.")
-            if digest(draft) != before:
-                raise ValueError(changed)
+            _seal_draft(draft, before, changed)
             (stage / "sheet.png").replace(old_sheet)
             try:
                 staged_result.replace(old_result)

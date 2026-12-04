@@ -448,6 +448,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const [notice, setNotice] = useState<string | AutoRun>()
   const [rechecking, setRechecking] = useState(false)
   const [recheckError, setRecheckError] = useState('')
+  const [revertedKey, setRevertedKey] = useState<string>()
   const edited = job.state === 'edited'
   const hasReview = edited || job.state === 'review'
   const [manualReason, setManualReason] = useState('')
@@ -525,6 +526,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   useEffect(() => {
     setConfirmed(false)
     setRecheckError('')
+    if (edited) setRevertedKey(undefined)
   }, [job.spec.id, edited])
   const perform = async (action: () => Promise<void>): Promise<void> => {
     if (busy) return
@@ -545,6 +547,11 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       setRechecking(false); setBusy(false)
     }
   }
+  const revert = (): void => void perform(async () => {
+    const result = await window.wb.animationRevert(gameId, asset, job.spec.id)
+    if (!result.ok) throw new Error(result.message)
+    setRevertedKey(checkKey)
+  })
   const publish = (): void => void perform(async () => {
     const r = await window.wb.animationPublish(gameId, asset, job.spec.id)
     if (!r.ok) throw new Error(r.message)
@@ -581,6 +588,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const canRedo = !running && job.state !== 'published' && !job.superseded
   const finishing = hasReview && run?.state === 'running'
   const minutes = useMinutesSince(finishing ? run.startedAt : null, finishing)
+  const canRecheck = edited && !job.stale && !job.running && !finishing && known
   const canMark = reviewedSheet !== undefined && !busy && !finishing && known
   const canPublish = job.state === 'review' && job.canPublish && confirmed && !busy && !finishing && known
   const conflict = job.state === 'failed' && !job.running && !job.stale ? job.scopeFailure : undefined
@@ -721,9 +729,10 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       actions={<>
         {openable && <Button disabled={busy} onClick={() => void perform(async () => { const r = await window.wb.animationOpen(gameId, asset, job.spec.id); if (!r.ok) throw new Error(r.message) })}>Aseprite로 열기</Button>}
         {hasReview && !job.stale && <label className="animation-check review-confirm"><input type="checkbox" checked={!edited && confirmed} disabled={edited} onChange={(e) => setConfirmed(e.target.checked)} />재생·정지하며 확인함</label>}
+        {canRecheck && job.revertable && <Button disabled={busy} onClick={revert}>고치기 전으로</Button>}
       </>}
       primary={job.state === 'published' ? <Button variant="primary" onClick={() => onPublished(job.spec.motion)}>게임에 넣은 동작 보기</Button>
-        : edited && !job.stale && !job.running && !finishing && known ? <Button variant="primary" disabled={busy} onClick={() => void recheck()}>고친 그림 다시 검사</Button>
+        : canRecheck ? <Button variant="primary" disabled={busy} onClick={() => void recheck()}>고친 그림 다시 검사</Button>
         : job.state === 'review' && !job.stale ? <Button variant="primary" keycapAfter="Enter" disabled={!canPublish} title={finishing ? '에이전트가 마무리하는 중입니다. 끝나면 넣을 수 있습니다.' : !known ? '에이전트 실행 상태를 확인하는 중입니다.' : timeChanges.length > 0 ? '저장된 원래 시간으로 게임에 넣습니다.' : undefined} onClick={publish}>게임에 넣기</Button>
         : runInHead ? <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void perform(async () => { const why = await startRun.start(); if (why !== null) throw new Error(why) })}>실행</Button> : null} />}
     notice={problem || deleting ? <>
@@ -744,7 +753,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       {hasReview && <p role="status" aria-label="고친 그림 검사" className={`caption animation-timing-note${recheckError ? ' animation-error' : ''}`}>
         {rechecking ? '고친 그림을 검사하고 있습니다…' : recheckError ||
           (edited ? job.scopeFailure ? `수정 범위 밖의 ${job.scopeFailure.affectedFrames.join(', ')}번 컷을 되돌리고 다시 검사하세요.`
-            : '지난 검사에서 확인한 그림과 시간을 보여 주고 있습니다.' : '')}
+            : '지난 검사에서 확인한 그림과 시간을 보여 주고 있습니다.'
+            : revertedKey === checkKey ? '고치기 전 그림으로 되돌렸습니다. Aseprite에 열어 둔 창은 저장하지 말고 닫으세요.' : '')}
       </p>}
       {hasReview && job.spec.targetFrames && <p className="caption">{revisionSummary(job, job.spec.targetFrames)}</p>}
       {edited && job.scopeFailure && <ScopeBaseline gameId={gameId} asset={asset} id={job.spec.id} frames={job.scopeFailure.affectedFrames} />}

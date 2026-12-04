@@ -227,7 +227,8 @@ export const IPC = {
   makerReflectTouchAseprite: 'wb:maker-reflect-touch-aseprite',
   makerAttachment: 'wb:maker-attachment',
   makerAttach: 'wb:maker-attach',
-  makerReflectAseprite: 'wb:maker-reflect-aseprite'
+  makerReflectAseprite: 'wb:maker-reflect-aseprite',
+  animationRevert: 'wb:animation-revert'
 } as const satisfies Record<InvokeMethod, string>
 
 /** webContents.send / ipcRenderer.on channels (main → renderer). */

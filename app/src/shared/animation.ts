@@ -261,6 +261,8 @@ export interface AnimationView {
   dir: string
   state: 'requested' | 'working' | 'review' | 'edited' | 'failed' | 'published'
   toolFailure?: true
+  /** A verified draft was stored when the edited motion last passed review. */
+  revertable?: boolean
   scopeFailure?: { affectedFrames: number[]; suggestedTargetFrames: number[] }
   poseDraft?: PoseEditorDraft
   initialPoses?: Record<number, AnimationPose>
