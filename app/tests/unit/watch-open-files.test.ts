@@ -92,7 +92,8 @@ it('watches live maker Aseprite saves and keeps other art/make watches limited t
     join(poses, 'spider-poses.aseprite'), join(poses, '_attempt-1/spider-poses.aseprite'),
     join(directions, 'n.aseprite'), join(directions, 'n.png'), join(directions, '_attempt-1/n.aseprite'),
     join(markup, 'markup.json'), join(job, 'request.json'), join(job, 'frame-0.png'),
-    join(game, 'assets/characters/spider/walk.png')]) writeFileSync(file, '{}')
+    join(game, 'assets/characters/spider/walk.png'), join(game, 'assets/characters/.DS_Store'),
+    join(game, 'gym/runtime.gd'), join(game, 'gym/runtime.gd.uid')]) writeFileSync(file, '{}')
   writeSettings(game, { characterDir: 'assets/characters', palette: null, defaultFps: null })
   configureAsepriteBridge(game)
   startWatchers({ getWindow: (): BrowserWindow | null => null, emit: () => undefined })
@@ -121,6 +122,9 @@ it('watches live maker Aseprite saves and keeps other art/make watches limited t
   expect(main(join(game, 'art/make/spider/01-design/.markup'))).toBe(true)
   expect(main(join(markup, 'markup.json'))).toBe(true)
   expect(main(join(game, 'assets/characters/spider/walk.png'))).toBe(false)
+  expect(main(join(game, 'assets/characters/.DS_Store'))).toBe(true)
+  expect(main(join(game, 'gym/runtime.gd'))).toBe(false)
+  expect(main(join(game, 'gym/runtime.gd.uid'))).toBe(true)
   expect(bridge(join(job, 'frame-0.png'))).toBe(true)
   expect(bridge(join(job, 'request.json'))).toBe(false)
   expect(bridge(job)).toBe(false)

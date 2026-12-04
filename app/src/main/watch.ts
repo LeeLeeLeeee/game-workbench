@@ -46,7 +46,7 @@ const closeWatch = (entry: GameWatch | undefined): void => {
 
 let context: MainContext | null = null
 let currentWatch: GameWatch | undefined
-const timers = new Map<Target['scope'] | 'assetEffects', NodeJS.Timeout>()
+const timers = new Map<Target['scope'], NodeJS.Timeout>()
 
 export function startWatchers(ctx: MainContext): void {
   context = ctx
@@ -82,7 +82,7 @@ function scopeOf(path: string, list: Target[]): Target['scope'] | null {
   return list.find((t) => path === t.path || isInside(path, t.path))?.scope ?? null
 }
 
-function schedule(gameId: string, scope: Target['scope'] | 'assetEffects', onFire: () => void): void {
+function schedule(gameId: string, scope: Target['scope'], onFire: () => void): void {
   clearTimeout(timers.get(scope))
   timers.set(
     scope,
@@ -175,7 +175,8 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   const isMakerNotice = (path: string): boolean =>
     path.endsWith('.json') || isMakerEditor(path) || isAnimationEditor(path)
   const ignoredFile = (path: string): boolean =>
-    path.endsWith('.import') || (isInside(path, make) && !isMakerNotice(path))
+    path.endsWith('.import') || path.endsWith('.gd.uid') || basename(path) === '.DS_Store' ||
+    (isInside(path, make) && !isMakerNotice(path))
   const ignored = (path: string, stats?: Stats): boolean =>
     path === bridge || isInside(path, bridge) || (isInside(path, make) && /(?:^|[\\/])\.(?:markup|room-doodle)(?:[\\/]|$)/.test(path)) ||
     (stats?.isFile() === true && ignoredFile(path)) ||
