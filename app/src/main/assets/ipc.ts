@@ -25,7 +25,7 @@ import { createMakeStore } from '../maker/store'
 import { makeThumb } from '../maker/usecases'
 import { launchAseprite, openAssetInAseprite } from './aseprite'
 import { createEffect, createSkill, deleteEffect, deleteSkill, duplicateEffect, importEffectSheet, listPlayAssets, saveEffect, saveSkill, playRoot } from './playAssets'
-import { animationWorkFile, compareAnimationMarkup, createAnimation, deleteAnimation, getAnimation, getAnimationReviewReference, getAnimationScopeBaseline, listAnimationMarkup, listAnimations, openAnimationMarkup, publishAnimation, retryAnimation, sameMotionRequests, saveAnimationMarkup } from './animation'
+import { animationWorkFile, compareAnimationMarkup, createAnimation, deleteAnimation, getAnimation, getAnimationLiveFrames, getAnimationReviewReference, getAnimationScopeBaseline, listAnimationMarkup, listAnimations, openAnimationMarkup, publishAnimation, retryAnimation, sameMotionRequests, saveAnimationMarkup } from './animation'
 import { scanCleanup, trashCleanup, type CleanupBusy } from '../cleanup'
 import type { AgentTarget } from '../../shared/agents'
 import { diagnoseExportExclusions } from './exportExclusions'
@@ -214,4 +214,5 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('getSkillPathLink', (gameId, skillId) => getSkillPathLink(getGame(gameId).path, skillId))
   handle('saveSkillPathLink', (gameId, skillId, edit) => saveSkillPathLink(getGame(gameId).path, skillId, edit))
   handle('exportPathEffect', (gameId, ref, sha256, placement) => exportPathEffect(getGame(gameId).path, ref, sha256, placement))
+  handle('animationLiveFrames', (gameId, asset, id) => getAnimationLiveFrames(getGame(gameId).path, asset, id))
 }

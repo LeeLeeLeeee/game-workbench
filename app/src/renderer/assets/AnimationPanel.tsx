@@ -11,7 +11,7 @@ import { Button, Icon, ReviewLayout, ScreenHeader, useScreenHelp, type ScreenHel
 import { AgentHandoff, useStartRun } from '../ui/AgentHandoff'
 import { useAgentRunKnown, useMinutesSince } from '../ui/useAgentRun'
 import { decisionKeyIgnored } from '../ui/decisionKeys'
-import { FrameCanvas, fitScale, useSheetBitmap } from './sprite'
+import { dataUrlToBlob, FrameCanvas, fitScale, useSheetBitmap } from './sprite'
 import { heldFrame, useWeaponSheet } from './equipment/weaponPreview'
 import { AnimationMarkupDialog } from './AnimationMarkupDialog'
 import { AnimationPoseEditor } from './AnimationPoseEditor'
@@ -708,7 +708,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     </div>}
   </>
   return <><AnimationReview gameId={gameId} job={job} handoff={handoff} rootLabel={decision.rootLabel}
-    emptyStage={running && !job.stale ? <AnimationWorkingStage sheet={job.reference} />
+    emptyStage={running && !job.stale ? <AnimationWorkingStage key={JSON.stringify([gameId, asset, job.spec.id])} gameId={gameId} asset={asset} job={job} />
       : conflict && <ScopeBaseline gameId={gameId} asset={asset} id={job.spec.id} frames={conflict.affectedFrames} />}
     humanCheck={humanCheck && <AnimationHumanCheck review={humanCheck} choices={checkChoices}
       onChoose={(id, choice) => setChecks({ key: checkKey, choices: { ...checkChoices, [id]: choice } })} />}
@@ -780,13 +780,72 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   </>
 }
 
-function AnimationWorkingStage({ sheet }: { sheet: SpriteSheet }) {
-  const bitmap = useSheetBitmap(sheet.image)
-  return <div className="animation-stage">
-    <div className="animation-reference">
-      <FrameCanvas bitmap={bitmap} sheet={sheet} frame={0} scale={fitScale(sheet, 160)} label="요청 당시 기준 그림" />
-      <p className="caption" role="status">에이전트가 동작을 만드는 중입니다. 다른 에셋을 작업해도 됩니다.</p>
+function AnimationWorkingStage({ gameId, asset, job }: { gameId: string; asset: string; job: AnimationView }) {
+  const { reference, liveStamp, spec: { id, frameCount, targetFrames } } = job
+  const [loaded, setLoaded] = useState<{ sheet: SpriteSheet; bitmap: ImageBitmap; inherited: boolean } | null>(null)
+  useEffect(() => {
+    if (liveStamp === undefined) return
+    let active = true
+    void window.wb.animationLiveFrames(gameId, asset, id).then(async ({ sheet, inherited }) => {
+      if (!active || !sheet) return
+      const bitmap = await createImageBitmap(dataUrlToBlob(sheet.image), { colorSpaceConversion: 'none' })
+      if (active) setLoaded({ sheet, bitmap, inherited })
+      else bitmap.close()
+    }).catch(() => {
+      // Keep the last renderable sheet during a failed export or decode.
+    })
+    return () => { active = false }
+  }, [gameId, asset, id, liveStamp])
+  const referenceBitmap = useSheetBitmap(reference.image)
+
+  const stripLayout = useRef<HTMLDivElement>(null)
+  const [space, setSpace] = useState({ width: 0, height: 0 })
+  useEffect(() => {
+    const layout = stripLayout.current
+    if (!layout) return
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      setSpace({ width, height })
+    })
+    observer.observe(layout)
+    return () => observer.disconnect()
+  }, [])
+
+  const { frameWidth, frameHeight } = reference
+  const maxDimension = Math.max(frameWidth, frameHeight)
+  let layout = { columns: frameCount, scale: -1, cellWidth: 0 }
+  for (let rows = 1; rows <= Math.min(3, frameCount); rows++) {
+    const columns = Math.ceil(frameCount / rows)
+    // Leave room for the reference, the gaps, and each row's caption.
+    const width = Math.max(0, Math.floor((space.width - 12 - (columns - 1) * 6) / (columns + 1)))
+    const height = Math.max(0, (space.height - (rows - 1) * 6) / rows - 19)
+    const scale = fitScale(reference, Math.min(width / frameWidth, height / frameHeight) * maxDimension)
+    if (scale <= layout.scale) continue
+    layout = { columns, scale, cellWidth: Math.max(Math.round(frameWidth * scale), Math.min(58, width)) }
+  }
+  const { columns, scale, cellWidth } = layout
+  const status = !loaded ? '아직 만든 프레임이 없습니다' : loaded.inherited
+    ? '이어받은 작업본 · 아직 바뀐 컷 없음' : `지금까지 만든 프레임 ${frameCount}컷`
+
+  return <div className="animation-stage animation-working-stage">
+    <div className="animation-working-layout" ref={stripLayout}>
+      <div className="animation-working-cell" style={{ width: cellWidth }}>
+        <FrameCanvas bitmap={referenceBitmap} sheet={reference} frame={0} scale={scale} label="요청 당시 기준 그림" />
+        <span className="caption">기준 그림</span>
+      </div>
+      <div className="animation-working-strip" role="group" aria-label="작업 중 프레임"
+        style={{ gridTemplateColumns: `repeat(${columns}, ${cellWidth}px)` }}>
+        {Array.from({ length: frameCount }, (_, i) => {
+          const label = `${i + 1}${targetFrames?.includes(i + 1) ? ' · 수정 대상' : loaded ? '' : ' · 아직'}`
+          return <div className="animation-working-cell" key={i}>
+            <FrameCanvas bitmap={loaded?.bitmap ?? null} sheet={loaded?.sheet ?? reference} frame={i} scale={scale} />
+            <span className="caption" title={label}>{label}</span>
+          </div>
+        })}
+      </div>
     </div>
+    <p className="caption" role="status" title={status}>{status}</p>
+    <p className="caption" role="status">에이전트가 동작을 만드는 중입니다. 다른 에셋을 작업해도 됩니다.</p>
   </div>
 }
 
