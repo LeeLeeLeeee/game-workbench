@@ -37,7 +37,7 @@ function experiments(gameId: string, game: string, repo: string, runOf: RunOf, q
     if (attempt.state === 'invalid') return [{ ...stopped(target, title, `${n} · ${attempt.resultProblem ?? '결과를 읽을 수 없습니다'}`, '고칠 점을 적어 다시 요청하세요', run, row.updatedAt), short: '읽을 수 없음', previousAttempt }]
     const waiting = queued(target)
     if (waiting !== null) return [{ ...item(target, 'running', title, `${n} · 대기 · ${waiting === 0 ? '다음 차례입니다' : `앞에 ${waiting}건`}`, run, row.updatedAt), queued: waiting, short: '대기', previousAttempt }]
-    if (run === null) return [{ ...item(target, 'idle', title, `${n} · 실행 전입니다 · 실행하세요`, run, row.updatedAt), short: '실행 전', previousAttempt }]
+    if (attempt.state === 'waiting' && run === null) return [{ ...item(target, 'idle', title, `${n} · 실행 전입니다 · 실행하세요`, run, row.updatedAt), enqueueable: true, short: '실행 전', previousAttempt }]
     return [{ ...stopped(target, title, `${n} · ${runReason(run) ?? '작업이 멈췄습니다'}`, '실행하세요', run, row.updatedAt), short: run.state === 'failed' ? '실패' : '멈춤', previousAttempt }]
   })
 }
