@@ -29,6 +29,7 @@ import { registeredBasePicture, styleRefOptions } from '../assets/scan'
 import { registeredDirectory } from '../assets/registeredDirectory'
 import { readPaletteFile } from './palette'
 import { stickFigurePng } from './stickFigurePng'
+import { writeSkeletonChangeFiles } from './skeletonChangeFiles'
 import { readWeaponScale } from './weaponScale'
 import type { MakeStore } from './ports'
 import { realInside, resolveInside, within } from '../infra/pathGuard'
@@ -161,6 +162,11 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
       writeFileSync(join(dir(char), 'skeleton-ref.png'), stickFigurePng(ref, scale))
     },
     readManifest: (char) => readFile(join(dir(char), 'requests', 'manifest.json'), 'requests/manifest.json', parseManifest),
+    writeSkeletonChange(char, files) {
+      const base = dir(char)
+      if (!realInside(base, gamePath)) throw new Error('캐릭터 폴더는 게임 폴더 안에 있어야 합니다.')
+      writeSkeletonChangeFiles(base, files)
+    },
     writeRequests(char, manifest, markdown, sketch) {
       const base = dir(char)
       if (sketch !== undefined && !realInside(base, gamePath)) throw new Error('내 그림 폴더는 게임 폴더 안에 있어야 합니다.')

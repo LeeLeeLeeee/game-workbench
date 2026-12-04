@@ -4,6 +4,22 @@ import type { GameMakeFile } from '../../shared/maker/kinds'
 import type { ReferenceFigure } from '../../shared/maker/stickFigure'
 import type { PaletteReadResult, StyleRefOption } from '../../shared/types'
 
+export interface CharacterRequestFiles {
+  skeleton: SkeletonFile
+  reference: ReferenceFigure
+  scale: number
+  directions: { file: string; ref: ReferenceFigure }[]
+  markdown: Record<string, string>
+  manifest: ManifestFile
+}
+
+export interface SkeletonChangeFiles extends CharacterRequestFiles {
+  spec: Buffer
+  styleImage: string | null
+  sketch: Buffer | null
+  decisions: DecisionsFile
+}
+
 /** Maker files under <game>/art/make/. Job status and step outputs are owned by the agent. */
 export interface MakeAssetRepo {
   /** Character folders, sorted (never `_presets`). */
@@ -15,6 +31,7 @@ export interface MakeAssetRepo {
   readManifest(char: string): ManifestFile | null
   /** Write the manifest after the request text and sketch. A null sketch clears the attachment. */
   writeRequests(char: string, manifest: ManifestFile, markdown: Record<string, string>, sketch?: Buffer | null): void
+  writeSkeletonChange(char: string, files: SkeletonChangeFiles): void
   readStatus(char: string): StatusFile | null
   /** Empty when missing. */
   readDecisions(char: string): DecisionsFile

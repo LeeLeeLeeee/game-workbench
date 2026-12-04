@@ -707,13 +707,16 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     const key = mapCellKey({ x, y })
     const before = base.terrain[y][x]
     const edited = placement.terrain[y][x]
-    const explicit = draftPaint.get(key)
-    const paintChanged = oldPaint.get(key)?.terrain !== explicit?.terrain
+    const beforePaint = oldPaint.get(key)?.terrain
+    const savedPaint = paint.get(key)?.terrain
+    const explicit = draftPaint.get(key)?.terrain
+    const paintChanged = beforePaint !== explicit
     if (before === edited && !paintChanged) return saved
-    const mine = (paintChanged && explicit?.terrain) || edited
-    if (!apply({ kind: 'terrain', id: `terrain:${key}`, x, y, saved, mine }, before !== saved)) return saved
-    if (paintChanged && !explicit) paint.delete(key)
-    else if (explicit || paint.has(key)) paint.set(key, { x, y, terrain: mine })
+    const mine = paintChanged && explicit !== undefined ? explicit : edited
+    if (saved === mine && savedPaint === explicit) return saved
+    if (!apply({ kind: 'terrain', id: `terrain:${key}`, x, y, saved, mine }, before !== saved || beforePaint !== savedPaint)) return saved
+    if (explicit === undefined) paint.delete(key)
+    else paint.set(key, { x, y, terrain: explicit })
     return mine
   }))
 

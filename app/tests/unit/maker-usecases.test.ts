@@ -122,6 +122,14 @@ function memoryStore(): Memory {
       wrote(char, 'requests/manifest.json')
       manifests.set(char, manifest)
     },
+    writeSkeletonChange(char, files) {
+      store.writeSpec(char, JSON.parse(files.spec.toString('utf8')) as SpecFile)
+      store.writeSkeleton(char, files.skeleton, files.reference, files.scale)
+      store.writeStyleRef(char, files.styleImage)
+      store.writeDirectionRefs(char, files.directions, files.scale)
+      store.writeRequests(char, files.manifest, files.markdown, files.sketch)
+      store.writeDecisions(char, files.decisions)
+    },
     readMaterialTile: () => null,
     writeTileReferences: () => {},
     writeDirectionRefs: (char, refs) => {

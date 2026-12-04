@@ -1116,6 +1116,26 @@ it('keeps conflicting cells until the user chooses and immediately recovers the 
   expect(existsSync(join(game, draft))).toBe(false)
 })
 
+it.each(['saved', 'mine'] as const)('lets the user keep %s when another window explicitly painted the inferred terrain', (use) => {
+  const { placement, revision } = openRoom(game, legacyRoom)
+  expect(placement.terrain[0][1]).toBe(floor)
+  expect(placement.terrainEdits ?? []).not.toContainEqual({ x: 1, y: 0, terrain: floor })
+  const mine = paintRoomTerrain(placement, [[1, 0]], lava)
+  const draft = keepRoomDraft(game, legacyRoom, randomUUID(), mine, placement)
+  const other = paintRoomTerrain(placement, [[1, 0]], floor)
+  expect(saveRoom(game, legacyRoom, randomUUID(), revision, other, false)).toMatchObject({ ok: true })
+
+  const recovered = openRoom(game, legacyRoom, draft)
+  expect(recovered.recovery?.conflicts).toMatchObject([{ kind: 'terrain', x: 1, y: 0, saved: floor, mine: lava }])
+  const picked = openRoom(game, legacyRoom, draft, undefined, {
+    revision: recovered.revision, id: recovered.recovery!.conflicts[0].id, use
+  })
+  const terrain = use === 'saved' ? floor : lava
+  expect(picked.recovery).toBeUndefined()
+  expect(picked.placement.terrain[0][1]).toBe(terrain)
+  expect(picked.placement.terrainEdits).toContainEqual({ x: 1, y: 0, terrain })
+})
+
 it('reports a conflicting pass brush value without overwriting it', () => {
   const { placement, revision } = openRoom(game, legacyRoom)
   const draft = keepRoomDraft(game, legacyRoom, randomUUID(), { ...placement, passEdits: [{ x: 2, y: 1, pass: 'walk' }] }, placement)
