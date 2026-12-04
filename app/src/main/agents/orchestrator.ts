@@ -200,6 +200,10 @@ export function createAgentOrchestrator(deps: {
       continueAfterRun.delete(agentTargetKey(target))
       runner.recordFailure(target, agent, `에이전트를 시작하지 못했습니다: ${started.message}`, makeDecision ? decisionMark(makeDecision) : lastDecision(target))
     }
+    if (changed && continueAfterRun.delete(agentTargetKey(target)) && stillAgentTurn(target)) {
+      // A new decision arrived during preparation. Give it the same automatic turn it would have had in the queue.
+      void continueAfterDecision(target)
+    }
     drainQueue()
   }
 
@@ -272,7 +276,11 @@ export function createAgentOrchestrator(deps: {
       return { state: 'pending' }
     }
     const ahead = queuedOf(target)
-    if (ahead !== null) return { state: 'queued', ahead }
+    if (ahead !== null) {
+      const entry = queue[ahead]
+      if (!entry.makeRun || canStartQueued(entry)) return { state: 'queued', ahead }
+      removeQueued(ahead)
+    }
     // Older waits go first: a new request never overtakes the line.
     drainQueue()
     if (busy() >= AUTO_RUN_LIMIT || queue.length > 0) {

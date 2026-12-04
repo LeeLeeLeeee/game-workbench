@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   settings: {} as AgentSettings,
   todo: [] as TodoItem[],
   decisions: new Map<string, QueuedMakeDecision | null>(),
+  lastDecision: vi.fn(),
   findAgent: vi.fn<() => Promise<{ path: string | null; problem: string | null }>>(),
   recordFailure: vi.fn(),
   runs: new Map<string, AgentRunView>(),
@@ -58,6 +59,12 @@ beforeEach(async () => {
   vi.resetModules()
   const { createAgentOrchestrator } = await import('../../src/main/agents/orchestrator')
   const { makeTarget } = await import('../../src/main/maker/agentTarget')
+  h.lastDecision.mockImplementation((t: AgentTarget) => {
+    const decision = h.decisions.get(agentTargetKey(t))?.decision
+    return decision ? { id: decision.id, at: decision.at } : undefined
+  })
+  vi.spyOn(makeTarget, 'lastDecision').mockImplementation(h.lastDecision)
+  vi.spyOn(makeTarget, 'isStillAgentTurn').mockImplementation((target) => Boolean(h.decisions.get(agentTargetKey(target))))
   vi.spyOn(makeTarget, 'manualMakeRun').mockImplementation((target) => {
     const key = agentTargetKey(target)
     return h.decisions.has(key) ? h.decisions.get(key)! : h.todo.some((item) => item.key === key && item.enqueueable) ? 'first' : null
@@ -283,5 +290,57 @@ describe('maker continuations queued by hand', () => {
     expect(startedTargets()).toEqual([...running, next])
     const { id, at } = continuation().decision
     expect(h.recordFailure).toHaveBeenCalledExactlyOnceWith(make, 'codex', '에이전트를 시작하지 못했습니다: 실행 파일 없음', { id, at })
+  })
+})
+
+
+describe('automatic continuation with a manual maker entry', () => {
+  it('honors a valid manual entry once even after auto-run is turned on', async () => {
+    const { running, make, next } = await queueContinuation()
+    await h.handles.get('saveAgentSettings')?.({ ...h.settings, autoContinue: true })
+    expect(await continueAgent(make)).toEqual({ state: 'queued', ahead: 0 })
+    expect(queuedOf(next)).toBe(1)
+    end(running[0])
+    await settle()
+    expect(startedTargets()).toEqual([...running, make])
+    expect(h.start.mock.calls.at(-1)?.[0].decision?.id).toBe('d1')
+    expect(queuedOf(next)).toBe(0)
+    end(running[1])
+    await settle()
+    expect(startedTargets()).toEqual([...running, make, next])
+  })
+
+  it('replaces a stale manual wait with the later decision at the end of the automatic line', async () => {
+    const { running, make, next } = await queueContinuation()
+    await h.handles.get('saveAgentSettings')?.({ ...h.settings, autoContinue: true })
+    h.decisions.set(agentTargetKey(make), continuation('d2'))
+    expect(await continueAgent(make)).toEqual({ state: 'queued', ahead: 1 })
+    expect(queuedOf(next)).toBe(0)
+    end(running[0])
+    await settle()
+    expect(startedTargets()).toEqual([...running, next])
+    end(running[1])
+    await settle()
+    expect(startedTargets()).toEqual([...running, next, make])
+    expect(h.start.mock.calls.at(-1)?.[0].decision?.id).toBe('d2')
+  })
+
+  it('gives a decision saved during preparation a new automatic turn', async () => {
+    const { running, make, next } = await queueContinuation()
+    let respond: (result: { path: string; problem: null }) => void = () => undefined
+    h.findAgent.mockImplementationOnce(() => new Promise((resolve) => { respond = resolve }))
+    end(running[0])
+    await h.handles.get('saveAgentSettings')?.({ ...h.settings, autoContinue: true })
+    h.decisions.set(agentTargetKey(make), continuation('d2'))
+    expect(await continueAgent(make)).toEqual({ state: 'pending' })
+    respond({ path: '/fake/agent', problem: null })
+    await settle()
+    expect(startedTargets()).toEqual([...running, next])
+    expect(queuedOf(make)).toBe(0)
+    expect(h.recordFailure).not.toHaveBeenCalled()
+    end(running[1])
+    await settle()
+    expect(startedTargets()).toEqual([...running, next, make])
+    expect(h.start.mock.calls.at(-1)?.[0].decision?.id).toBe('d2')
   })
 })
