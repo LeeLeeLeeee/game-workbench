@@ -2100,6 +2100,91 @@ test('부위: missing layers fall back to part cells and old checks stay readabl
   await expect(page.getByRole('button', { name: '전체 회전 점검', exact: true })).toHaveCount(0)
 })
 
+test('부위: a failed attempt shows read-only parts and falls back to saved pictures', async () => {
+  const holdRig = await app.evaluateHandle(({ ipcMain }, channel) => {
+    type Handler = Parameters<typeof ipcMain.handle>[1]
+    const original = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })._invokeHandlers.get(channel)!
+    let release: () => void = () => {}
+    const released = new Promise<void>((resolve) => { release = resolve })
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, async (event, ...args) => {
+      if (args[2] === '06-parts/rig.json') await released
+      return original(event, ...args)
+    })
+    return () => {
+      ipcMain.removeHandler(channel)
+      ipcMain.handle(channel, original)
+      release()
+    }
+  }, IPC.makerJson)
+
+  writeNewProgress('06-parts')
+  const statusPath = join(charDir(), 'status.json')
+  const status = JSON.parse(readFileSync(statusPath, 'utf8')) as StatusFile
+  const failed = status.steps['06-parts']
+  Object.assign(failed, { state: 'failed', cause: 'tool', message: '부위 검사에 실패했습니다.' })
+  failed.checks = [{ id: 'crumbs', ok: false, detail: '몸통에 부스러기 1칸이 남았습니다.' }]
+  function writeFailure(): void {
+    const ended = new Date(Math.max(Date.now(), Date.parse(status.updatedAt)) + 1000).toISOString()
+    status.updatedAt = failed.endedAt = ended
+    writeFileSync(statusPath, JSON.stringify(status))
+  }
+  writeFailure()
+
+  await expect(stage('부위')).toContainText('멈춤')
+  await stage('부위').click()
+  const views = page.getByRole('group', { name: '그림 보기', exact: true })
+  const picture = page.getByRole('region', { name: '검토 그림', exact: true })
+  const map = picture.getByRole('img', { name: '부위 색 지도', exact: true })
+  const redo = page.getByRole('region', { name: '다시 요청', exact: true })
+  const send = redo.getByRole('button', { name: '다시 요청', exact: true })
+  const stageBox = picture.locator('.mk-img-stage')
+  const positions = () => Promise.all([nextTask(), views, stageBox, send].map((locator) => locator.boundingBox()))
+  let before: Awaited<ReturnType<typeof positions>>
+  try {
+    await expect(picture).toHaveAttribute('aria-busy', 'true')
+    for (const name of ['부위 색', '원래 색', '겹쳐 보기']) {
+      await expect(views.getByRole('button', { name, exact: true })).toBeDisabled()
+    }
+    await expect(send).toBeVisible()
+    before = await positions()
+  } finally {
+    await holdRig.evaluate((release) => release())
+    await holdRig.dispose()
+  }
+
+  await expect(map).toBeVisible()
+  await expect(page.getByRole('region', { name: '부위 목록', exact: true })).toBeVisible()
+  await expect.poll(positions).toEqual(before)
+  await expect(page.getByRole('button', { name: /확정하고 게임에 넣기|부위 고치기/ })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '부위 고치기', exact: true })).toHaveCount(0)
+  await expect(await openStageDetails('부위')).toContainText('몸통에 부스러기 1칸이 남았습니다.')
+  await closeStageDetails('부위')
+
+  rmSync(join(charDir(), '06-parts/layers/weapon.png'))
+  rmSync(join(charDir(), '06-parts/parts/weapon.json'))
+  failed.attempt += 1
+  writeFailure()
+  await expect(picture.getByRole('img', { name: '합친 그림', exact: true })).toBeVisible()
+  await expect(views.getByRole('button', { name: '부위 하나씩', exact: true })).toBeVisible()
+  await expect(map).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '부위 목록', exact: true })).toHaveCount(0)
+  const after = await positions()
+  expect(after[0]).toEqual(before[0])
+  expect(after[2]).toEqual(before[2])
+  expect(after[3]).toEqual(before[3])
+
+  failed.checks = []
+  writeFailure()
+  await expect(await openStageDetails('부위')).toContainText('저장된 검사 결과가 없습니다.')
+  await closeStageDetails('부위')
+  await redo.getByRole('textbox').fill('가려진 몸통을 다시 나눠 주세요.')
+  await send.click()
+  await expect.poll(() => (JSON.parse(readFileSync(join(charDir(), 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)).toMatchObject({
+    kind: 'redo', step: '06-parts'
+  })
+})
+
 test('관절로 돌아가기: from 부위 the confirmed joints open again; joining a part keeps the joints and sends a fix', async () => {
   writeNewProgress('06-parts')
   const skeletonBefore = readFileSync(join(charDir(), 'skeleton.json'))

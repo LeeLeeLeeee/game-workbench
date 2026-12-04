@@ -1262,6 +1262,8 @@
   min-width: 0;
 }
 
+.mk-failed-parts > .mk-figure > figcaption { order: 1; }
+
 .mk-attach-row .mk-swatches {
   max-width: 240px;
 }

@@ -77,35 +77,42 @@ function cellsImage(cells: Uint8Array, [w, h]: Point, colour: string): string | 
   return canvas.toDataURL()
 }
 
-export function usePartReview(gameId: string, char: string, version: string | null, folder: string, canvas: Point, enabled: boolean): PartReviewData | null {
-  const identity = `${gameId}/${char}/${folder}/${canvas.join(',')}/${enabled}`
-  const [loaded, setLoaded] = useState<{ identity: string; data: PartReviewData } | null>(null)
+export function usePartReview(gameId: string, char: string, version: string, folder: string, canvas: Point, enabled: boolean, requireComplete: boolean) {
+  const identity = JSON.stringify([gameId, char, version, folder, canvas, enabled, requireComplete])
+  const [loaded, setLoaded] = useState<{ identity: string; data: PartReviewData | null } | null>(null)
   const [w, h] = canvas
   useEffect(() => {
-    let alive = true
     if (!enabled) return
+    let alive = true
+    const finish = (data: PartReviewData | null) => {
+      if (alive) setLoaded({ identity, data })
+    }
     void Promise.all([
       window.wb.makerJson(gameId, char, `${folder}/rig.json`).catch(() => null),
       window.wb.makerJson(gameId, char, `${folder}/checks.json`).catch(() => null)
     ]).then(async ([json, checks]) => {
+      if (!alive) return
       const rig = readPartRig(json, [w, h])
-      if (rig === null) return
+      if (rig === null) return finish(null)
       const read = await Promise.all(rig.parts.map(async (part, i): Promise<Omit<Layer, 'ring' | 'hidden'> | null> => {
         const src = await layerImage(gameId, char, folder, part.name, rig)
         if (src === null) return null
         const tint = await tinted(src, partColour(i), rig.canvas)
         return tint === null ? null : { name: part.name, src, ...tint }
       }))
+      if (!alive) return
       const drawn = read.filter((l): l is Omit<Layer, 'ring' | 'hidden'> => l !== null)
+      if (requireComplete && drawn.length !== read.length) return finish(null)
       const hidden = hiddenCells(drawn.map((l) => l.mask))
       const layers = drawn.map((l, i): Layer => ({ ...l, ring: cellsImage(partRing(l.mask, ...rig.canvas), rig.canvas, '#fff'), hidden: cellsImage(hidden[i], rig.canvas, '#fff') }))
       const masks = drawn.map((l) => l.mask)
       const owner = Array.from({ length: w * h }, (_, k): string | null => drawn[topLayer(masks, k)]?.name ?? null)
-      if (alive) setLoaded({ identity, data: { rig, layers, checks: readPartChecks(checks, rig), owner } })
-    })
+      finish({ rig, layers, checks: readPartChecks(checks, rig), owner })
+    }).catch(() => finish(null))
     return () => { alive = false }
-  }, [gameId, char, version, folder, w, h, enabled, identity])
-  return enabled && loaded?.identity === identity ? loaded.data : null
+  }, [gameId, char, folder, w, h, enabled, requireComplete, identity])
+  const current = loaded?.identity === identity ? loaded : null
+  return { data: enabled ? current?.data ?? null : null, loading: enabled && current === null }
 }
 
 interface PictureProps {
