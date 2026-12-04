@@ -32,7 +32,6 @@ export interface MakeEntry {
   registeredRoom?: boolean
   /** This registered map has an editable design stage. */
   mapDesign?: true
-  manualRun?: 'first' | QueuedMakeDecision
 }
 
 function latestStepCompletion(steps: readonly JobStep[]): string | null {
@@ -63,12 +62,12 @@ function pendingContinuation(job: MakeJob, dir: string, lastRun: ReturnType<RunO
   if (job.steps.some((step) => step.terrainRecovery || step.placementRecovery)) return null
   if (decision.kind === 'confirm' && confirmCheckRefusal(job.kind, held) !== null) return null
   if (runSinceDecision(lastRun, decision) !== null) return null
-  const { id, at, step, kind, choice } = decision
+  const { id, at, kind, choice } = decision
   if (kind === 'pick') {
     if (choice === null || !held.candidates.includes(choice)) return null
     try { resolveInside(dir, choice, { mustBeFile: true }) } catch { return null }
   }
-  return { decision: { id, at, step, kind, choice }, nextStep: next.id, lastRunId: lastRun?.id ?? null }
+  return { decisionId: id, decisionAt: at, stepId: held.id, nextStepId: next.id }
 }
 
 function makeEntry(gameId: string, game: string, store: MakeStore, char: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf): MakeEntry | null {
@@ -208,9 +207,8 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   const idle = stage.state === 'before_run' || stage.state === 'agent_turn'
   if (idle && !finishing(stage) && runProblem === null && !denied) {
     const row = item(target, 'idle', title, reason ? `${reason} · ${next}` : next, run, updatedAt, denialsAreWarnings)
-    const manualRun = stage.state === 'before_run' && !view.job.started && lastRun === null ? 'first'
-      : stage.state === 'agent_turn' && !auto ? pendingContinuation(view.job, join(game, view.dir), lastRun) : null
-    return manualRun === null ? at(row) : { ...at({ ...row, enqueueable: true }), manualRun }
+    return at({ ...row, enqueueable: stage.state === 'before_run' && !view.job.started && lastRun === null ||
+      stage.state === 'agent_turn' && !auto && pendingContinuation(view.job, join(game, view.dir), lastRun) !== null || undefined })
   }
   return at(reason ? stopped(target, title, reason, next, run, updatedAt, denialsAreWarnings)
     : item(target, 'stopped', title, next, run, updatedAt, denialsAreWarnings))
@@ -232,6 +230,22 @@ function viewOf(target: Extract<AgentTarget, { kind: 'make' }>) {
   }
 }
 
+// Recheck a queued run without the auto preference or the entry's own place in the queue.
+function manualMakeRun(target: Extract<AgentTarget, { kind: 'make' }>, game: string, lastRun: ReturnType<RunOf>): 'first' | QueuedMakeDecision | null {
+  const now = new Date().toISOString()
+  const view = getMake(createMakeStore(game), target.char, now)
+  if (!view || !view.job.sent || view.fileProblem || view.job.broken || view.stale) return null
+  const stage = currentStage(makerStages(view.job, now, makerAgentLiveness(lastRun, view.job)))
+  const registration = registrationPreview(game, target.char, view)
+  if (registration?.state === 'recovery-needed' ||
+      (registration?.nextAction === 'update-workbench' && registration.reason)) return null
+  if (stage.state === 'before_run' && !view.job.started && lastRun === null) {
+    return registration?.nextAction === 'recover-room-placement' && registration.reason ? null : 'first'
+  }
+  if (stage.state !== 'agent_turn' || finishing(stage)) return null
+  return pendingContinuation(view.job, join(game, view.dir), lastRun)
+}
+
 export const makeTarget: AgentTargetAdapter<'make'> = {
   kind: 'make',
   buildLaunch: (target, gamePath, repoDir) => {
@@ -248,10 +262,7 @@ export const makeTarget: AgentTargetAdapter<'make'> = {
       return undefined
     }
   },
-  manualMakeRun: (target, game, lastRun) => {
-    const { gameId, char } = target
-    return makeEntry(gameId, game, createMakeStore(game), char, () => lastRun, new Date().toISOString(), false, () => null)?.manualRun ?? null
-  },
+  manualMakeRun,
   progress: (target) => {
     const view = viewOf(target)
     if (view === null) return undefined

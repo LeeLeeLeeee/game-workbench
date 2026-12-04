@@ -1,5 +1,4 @@
 import type { AgentRunView, AgentStepProgress, AgentTarget, DecisionMark } from '../../shared/agents'
-import type { Decision } from '../../shared/maker/files'
 import type { StepId } from '../../shared/maker/steps'
 import type { TodoItem } from '../../shared/todo'
 import type { TodoQuery } from '../todoItems'
@@ -8,9 +7,10 @@ import type { AgentLaunch } from './launch'
 type TargetOf<K extends AgentTarget['kind']> = Extract<AgentTarget, { kind: K }>
 
 export interface QueuedMakeDecision {
-  decision: Pick<Decision, 'id' | 'at' | 'step' | 'kind' | 'choice'>
-  nextStep: StepId
-  lastRunId: string | null
+  decisionId: string
+  decisionAt: string
+  stepId: StepId
+  nextStepId: StepId
 }
 
 /**

@@ -72,15 +72,12 @@ const DECISION_CHANGED = '대기 중 제작 결정이 바뀌어 실행하지 않
 type QueueEntry = { target: AgentTarget; manual: boolean; makeRun?: 'first' | QueuedMakeDecision }
 
 function sameMakeDecision(current: 'first' | QueuedMakeDecision | null | undefined, expected: QueuedMakeDecision): boolean {
-  if (!current || current === 'first') return false
-  const a = current.decision
-  const b = expected.decision
-  return current.lastRunId === expected.lastRunId && current.nextStep === expected.nextStep &&
-    a.id === b.id && a.at === b.at && a.step === b.step && a.kind === b.kind && a.choice === b.choice
+  return !!current && current !== 'first' && current.decisionId === expected.decisionId &&
+    current.decisionAt === expected.decisionAt && current.stepId === expected.stepId && current.nextStepId === expected.nextStepId
 }
 
-function decisionMark({ decision: { id, at } }: QueuedMakeDecision): DecisionMark {
-  return { id, at }
+function decisionMark({ decisionId, decisionAt }: QueuedMakeDecision): DecisionMark {
+  return { id: decisionId, at: decisionAt }
 }
 
 /** 에셋 목록 of one game (assets/overview), handed in by main/index.ts. */

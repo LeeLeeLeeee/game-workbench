@@ -60,8 +60,8 @@ beforeEach(async () => {
   const { createAgentOrchestrator } = await import('../../src/main/agents/orchestrator')
   const { makeTarget } = await import('../../src/main/maker/agentTarget')
   h.lastDecision.mockImplementation((t: AgentTarget) => {
-    const decision = h.decisions.get(agentTargetKey(t))?.decision
-    return decision ? { id: decision.id, at: decision.at } : undefined
+    const decision = h.decisions.get(agentTargetKey(t))
+    return decision ? { id: decision.decisionId, at: decision.decisionAt } : undefined
   })
   vi.spyOn(makeTarget, 'lastDecision').mockImplementation(h.lastDecision)
   vi.spyOn(makeTarget, 'isStillAgentTurn').mockImplementation((target) => Boolean(h.decisions.get(agentTargetKey(target))))
@@ -241,8 +241,7 @@ describe('first runs queued by hand', () => {
 })
 
 const continuation = (id = 'd1'): QueuedMakeDecision => ({
-  decision: { id, at: '2026-11-14T09:00:00Z', step: '01-design', kind: 'pick', choice: '01-design/choice.png' },
-  nextStep: '02-pixel', lastRunId: 'earlier-run'
+  decisionId: id, decisionAt: '2026-11-14T09:00:00Z', stepId: '01-design', nextStepId: '02-pixel'
 })
 
 async function queueContinuation() {
@@ -288,7 +287,7 @@ describe('maker continuations queued by hand', () => {
     end(running[0])
     await settle()
     expect(startedTargets()).toEqual([...running, next])
-    const { id, at } = continuation().decision
+    const { decisionId: id, decisionAt: at } = continuation()
     expect(h.recordFailure).toHaveBeenCalledExactlyOnceWith(make, 'codex', '에이전트를 시작하지 못했습니다: 실행 파일 없음', { id, at })
   })
 })
