@@ -8,10 +8,11 @@ import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { confirmCheckRefusal, type JobStep, type MakeJob } from '../../shared/maker/job'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import type { TodoItem } from '../../shared/todo'
-import type { AgentTargetAdapter } from '../agents/targetRegistry'
+import type { AgentTargetAdapter, QueuedMakeDecision } from '../agents/targetRegistry'
 import { hasRoomRegistration, registrationPreview, registeredCurrent, registeredFromMake } from '../assets/transfer'
 import { withRegistrationDirectoryListing } from '../assets/registrationOutput'
 import { getGame } from '../config'
+import { resolveInside } from '../infra/pathGuard'
 import { activity, item, messageOf, runReason, stopped, type QueuedOf, type RunOf } from '../todoItems'
 import { makeLaunch } from './commands'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
@@ -31,6 +32,7 @@ export interface MakeEntry {
   registeredRoom?: boolean
   /** This registered map has an editable design stage. */
   mapDesign?: true
+  manualRun?: 'first' | QueuedMakeDecision
 }
 
 function latestStepCompletion(steps: readonly JobStep[]): string | null {
@@ -49,7 +51,7 @@ function latestStepResult(steps: readonly JobStep[]): AgentStepProgress['result'
   return latest.state === 'failed' ? { at, state: 'failed', reason: latest.message } : { at, state: 'succeeded', reason: null }
 }
 
-function pendingContinuation(job: MakeJob, lastRun: ReturnType<RunOf>) {
+function pendingContinuation(job: MakeJob, dir: string, lastRun: ReturnType<RunOf>): QueuedMakeDecision | null {
   const index = job.steps.findIndex((step) => step.waiting !== null)
   if (index < 0) return null
   const held = job.steps[index]
@@ -61,7 +63,12 @@ function pendingContinuation(job: MakeJob, lastRun: ReturnType<RunOf>) {
   if (job.steps.some((step) => step.terrainRecovery || step.placementRecovery)) return null
   if (decision.kind === 'confirm' && confirmCheckRefusal(job.kind, held) !== null) return null
   if (runSinceDecision(lastRun, decision) !== null) return null
-  return { decision, nextStep: next.id }
+  const { id, at, step, kind, choice } = decision
+  if (kind === 'pick') {
+    if (choice === null || !held.candidates.includes(choice)) return null
+    try { resolveInside(dir, choice, { mustBeFile: true }) } catch { return null }
+  }
+  return { decision: { id, at, step, kind, choice }, nextStep: next.id, lastRunId: lastRun?.id ?? null }
 }
 
 function makeEntry(gameId: string, game: string, store: MakeStore, char: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf): MakeEntry | null {
@@ -201,9 +208,9 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   const idle = stage.state === 'before_run' || stage.state === 'agent_turn'
   if (idle && !finishing(stage) && runProblem === null && !denied) {
     const row = item(target, 'idle', title, reason ? `${reason} · ${next}` : next, run, updatedAt, denialsAreWarnings)
-    if ((stage.state === 'before_run' && !view.job.started && lastRun === null) ||
-        (stage.state === 'agent_turn' && !auto && pendingContinuation(view.job, lastRun) !== null)) row.enqueueable = true
-    return at(row)
+    const manualRun = stage.state === 'before_run' && !view.job.started && lastRun === null ? 'first'
+      : stage.state === 'agent_turn' && !auto ? pendingContinuation(view.job, join(game, view.dir), lastRun) : null
+    return manualRun === null ? at(row) : { ...at({ ...row, enqueueable: true }), manualRun }
   }
   return at(reason ? stopped(target, title, reason, next, run, updatedAt, denialsAreWarnings)
     : item(target, 'stopped', title, next, run, updatedAt, denialsAreWarnings))
@@ -240,6 +247,10 @@ export const makeTarget: AgentTargetAdapter<'make'> = {
     } catch {
       return undefined
     }
+  },
+  manualMakeRun: (target, game, lastRun) => {
+    const { gameId, char } = target
+    return makeEntry(gameId, game, createMakeStore(game), char, () => lastRun, new Date().toISOString(), false, () => null)?.manualRun ?? null
   },
   progress: (target) => {
     const view = viewOf(target)
