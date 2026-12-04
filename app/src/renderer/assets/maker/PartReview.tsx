@@ -303,6 +303,10 @@ export function PartPicture({ data, tint, active, suspect, crumb, backdrop, onHo
     setTrace(traceRef.current)
   }
   const selected = selection?.cells ?? []
+  const selectPainted = (cells: Point[]): void => {
+    const painted = cells.filter(([x, y]) => owner[y * w + x] !== null)
+    edit?.onSelect(painted.length > 0 ? { cells: painted, skipped: 0 } : null)
+  }
   const crumbVisible = crumb ? crumb.cells.filter((cell) => crumbOnTop(crumb, cell, owner, w)) : []
   const crumbCovered = crumb ? crumb.cells.filter((cell) => !crumbOnTop(crumb, cell, owner, w)) : []
   const count = selected.filter(([x, y]) => {
@@ -379,7 +383,7 @@ export function PartPicture({ data, tint, active, suspect, crumb, backdrop, onHo
         if (edit && lasso && traceRef.current.length > 0) {
           const at = cellAt(e.clientX, e.clientY, true)
           if (at) track(at)
-          edit.onSelect({ cells: lassoCells(traceRef.current, w, h), skipped: 0 })
+          selectPainted(lassoCells(traceRef.current, w, h))
           clearTrace()
           return
         }
@@ -414,7 +418,7 @@ export function PartPicture({ data, tint, active, suspect, crumb, backdrop, onHo
           const step = e.shiftKey ? 10 : 1
           const dx = Math.max(-bounds[0], Math.min(w - bounds[2], direction[0] * step))
           const dy = Math.max(-bounds[1], Math.min(h - bounds[3], direction[1] * step))
-          edit.onSelect({ cells: selected.map(([x, y]) => [x + dx, y + dy]), skipped: 0 })
+          selectPainted(selected.map(([x, y]) => [x + dx, y + dy]))
         }
       }}
       onContextMenu={(e) => { if (edit !== null) e.preventDefault() }}
