@@ -20,15 +20,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 
-# Tool → index of its target folder among its own arguments.
-PYTHON_TOOLS = {
-    "tools/make/status.py": 1, "tools/make/aseprite_io.py": 1, "tools/animate/clip.py": 1, "tools/gym/gym.py": 1,
-    "tools/make/pixel.py": 0, "tools/make/clean.py": 0, "tools/make/touch.py": 0, "tools/make/split.py": 0,
-    "tools/make/item.py": 0, "tools/make/poses.py": 0, "tools/make/directions.py": 0, "tools/make/prop.py": 0, "tools/make/material_tile.py": 0, "tools/make/tileset.py": 0,
-    "tools/make/tileset_edit.py": 0,
-    "tools/make/map.py": 0, "tools/make/design_sheet.py": 0,
-}
-SHELL_TOOLS = {"tools/make/gen.sh": 0}
+# Each entry gives the index of the target folder among the tool's own arguments.
+groups = json.loads((REPO / "app/src/shared/rules/agentTools.json").read_text(encoding="utf-8"))
+TOOLS = {tool: index for group in groups.values() for tool, index in group.items()}
 
 
 def refuse(message: str) -> None:
@@ -49,10 +43,10 @@ def main(argv: list[str]) -> None:
         dirs = [os.path.realpath(d) for d in json.loads(raw)["dirs"] if isinstance(d, str) and d]
     except (ValueError, KeyError, TypeError):
         refuse("WB_AGENT_SCOPE를 읽을 수 없습니다.")
-    if argv[:1] == ["python3"] and len(argv) > 1 and argv[1] in PYTHON_TOOLS:
-        command, args, at = ["python3", str(REPO / argv[1])], argv[2:], PYTHON_TOOLS[argv[1]]
-    elif argv[:1] and argv[0] in SHELL_TOOLS:
-        command, args, at = [str(REPO / argv[0])], argv[1:], SHELL_TOOLS[argv[0]]
+    if argv[:1] == ["python3"] and len(argv) > 1 and argv[1].endswith(".py") and argv[1] in TOOLS:
+        command, args, at = ["python3", str(REPO / argv[1])], argv[2:], TOOLS[argv[1]]
+    elif argv[:1] and argv[0].endswith(".sh") and argv[0] in TOOLS:
+        command, args, at = [str(REPO / argv[0])], argv[1:], TOOLS[argv[0]]
     else:
         refuse(f"허용된 도구가 아닙니다: {' '.join(argv[:2])}. "
                "python3 tools/make|animate|gym/<도구>.py 또는 tools/make/gen.sh를 RUNBOOK 그대로 붙여 씁니다.")

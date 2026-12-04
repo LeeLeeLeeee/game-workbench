@@ -34,8 +34,12 @@ def check(args, out, frames=None, built=None, palette=None):
         cmd += ['--frames', str(frames)]
     if built:
         cmd += ['--built', str(built), '--palette', str(palette)]
-    subprocess.run(cmd, capture_output=True, text=True)
-    r = json.loads((out / 'check.json').read_text(encoding='utf-8'))
+    report = out / 'check.json'
+    report.unlink(missing_ok=True)
+    run = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    if not report.is_file():
+        raise ValueError(f"검사를 돌리지 못했습니다: {(run.stderr or run.stdout).strip()[-400:]}")
+    r = json.loads(report.read_text(encoding='utf-8'))
     return {'pass': r['pass'], 'fails': [x['text'] for x in r['fails']], 'warnings': len(r['warnings']),
             'feedback': str(out / 'feedback.md'), 'sheet': str(out / 'sheet.png')}
 
