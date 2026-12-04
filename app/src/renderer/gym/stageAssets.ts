@@ -37,19 +37,19 @@ const sourcesKey = (sources: ReadonlyMap<string, string>): string => [...sources
 /**
  * Bitmaps this hook owns and closes, by id. Empty until the current sources are read, so a paint never gets the last
  * sources' pictures (another 피격자's `t:idle`); a set is closed only after the next one replaced it, or on unmount.
+ * `sources` must be memoised by the caller: a new map is a new set to read (a summary key missed same-sized PNGs).
  */
 export function useOwnedBitmaps(sources: ReadonlyMap<string, string>): ReadonlyMap<string, ImageBitmap> {
-  const key = sourcesKey(sources)
-  const [map, setMap] = useState<{ key: string; bitmaps: ReadonlyMap<string, ImageBitmap> }>({ key: '', bitmaps: EMPTY_BITMAPS })
+  const [map, setMap] = useState<{ sources: ReadonlyMap<string, string> | null; bitmaps: ReadonlyMap<string, ImageBitmap> }>({ sources: null, bitmaps: EMPTY_BITMAPS })
   useEffect(() => {
     let alive = true
     void Promise.all([...sources].map(async ([id, src]) => [id, await decodeImage(src)] as const)).then((list) => {
       const bitmaps = new Map(list.flatMap(([id, bitmap]) => bitmap ? [[id, bitmap] as const] : []))
-      if (alive) setMap({ key, bitmaps })
+      if (alive) setMap({ sources, bitmaps })
       else bitmaps.forEach((bitmap) => bitmap.close())
     })
     return () => { alive = false }
-  }, [key]) // `key` summarises `sources`
+  }, [sources])
   useEffect(() => () => map.bitmaps.forEach((bitmap) => bitmap.close()), [map.bitmaps])
-  return map.key === key ? map.bitmaps : EMPTY_BITMAPS
+  return map.sources === sources ? map.bitmaps : EMPTY_BITMAPS
 }

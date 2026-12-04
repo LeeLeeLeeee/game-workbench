@@ -636,8 +636,11 @@ export function PathEditor({ gameId, characters, initialCharacter, initialAnchor
     <div className="path-fields">
       <label>전체 길이(ms)<input type="number" min="1" max={PATH_MAX_MS} value={length} aria-invalid={!validDuration || foldedAt !== null}
         onChange={(e) => { setLength(e.target.value); setTime(0); setPlaying(false) }} /></label>
-      <span className="caption" role="status">{foldedAt === null ? '그린 속도 비율은 유지됩니다. 칼 베기는 250ms부터 맞춰 보세요.'
-        : `시간이 짧아 경로가 한 점으로 모입니다. ${foldedAt}ms 이상으로 늘리세요.`}</span>
+      {/* Both notes share one cell and the hidden one keeps its room, so a narrow window does not move the rows below. */}
+      <span className="caption path-time-note" role="status">
+        <span style={{ visibility: foldedAt === null ? 'visible' : 'hidden' }}>그린 속도 비율은 유지됩니다. 칼 베기는 250ms부터 맞춰 보세요.</span>
+        <span style={{ visibility: foldedAt === null ? 'hidden' : 'visible' }}>{`시간이 짧아 경로가 한 점으로 모입니다. ${foldedAt ?? PATH_MAX_MS}ms 이상으로 늘리세요.`}</span>
+      </span>
     </div>
     <div className="path-actions">
       <Button disabled={!duration} onClick={() => { setPoints(reversePath(points)); setTime(0); setPlaying(false) }}>그린 순서 뒤집기</Button>

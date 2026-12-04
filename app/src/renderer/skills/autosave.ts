@@ -33,7 +33,8 @@ export function useAutosave(version: string, dirty: boolean, problems: number, s
 
   useEffect(() => {
     const now = run.current
-    if (!dirty) { now.waiting = false; setState((current) => current.kind === 'error' ? current : { kind: 'saved' }); return }
+    // Back to the saved value while a write is still out: it is not saved until that write (and the one after it) lands.
+    if (!dirty) { now.waiting = false; setState((current) => now.busy ? { kind: 'saving' } : current.kind === 'error' ? current : { kind: 'saved' }); return }
     if (problems > 0) { now.waiting = false; setState({ kind: 'invalid', count: problems }); return }
     now.waiting = true
     setState({ kind: 'saving' })

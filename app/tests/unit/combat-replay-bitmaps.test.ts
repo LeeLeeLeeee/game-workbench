@@ -71,3 +71,16 @@ it('closes a set that finished reading after it was no longer wanted', async () 
   expect(decoded.find((bitmap) => bitmap.src === 'data:knight-idle')?.closed).toBe(true)
   expect(closedShown()).toBe(false)
 })
+
+it('reads another 피격자 whose picture has the same id, length and ending as the last one', async () => {
+  // Review W26-1c-final 2: a key of id, length and the last 24 characters kept the first target's bitmap.
+  const tail = 'A'.repeat(24)
+  sources = new Map([['t:idle', `data:knight-${tail}`]])
+  render(); await settle()
+  const knight = shown.get('t:idle') as unknown as FakeBitmap
+  sources = new Map([['t:idle', `data:slime!-${tail}`]])
+  render(); await settle()
+  expect((shown.get('t:idle') as unknown as FakeBitmap).src).toBe(`data:slime!-${tail}`)
+  expect(closedShown()).toBe(false)
+  expect(knight.closed).toBe(true)
+})

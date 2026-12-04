@@ -60,6 +60,9 @@ b.na-who { color: var(--white); }
 @media (max-width: 1279px) { .na-form { gap: var(--space-5) var(--space-5); padding: var(--space-4); } }
 .na-field { display: flex; flex-direction: column; gap: var(--space-2); }
 .na-field > .na-label { font-weight: 600; }
+.na-batch-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.na-batch-head > .na-label { font-weight: 600; }
+.na-batch-head > .na-batch-lock { margin: 0; }
 .na-row { display: flex; gap: var(--space-3); flex-wrap: wrap; }
 .na-row > .na-field { flex: 1 1 200px; min-width: 0; }
 .na-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-2); }
