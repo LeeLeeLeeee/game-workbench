@@ -7,7 +7,8 @@ export interface ReviewPart { name: string; bone: string; parent: string | null;
 export interface PartRig { canvas: Point; parts: ReviewPart[]; symbols: Record<string, string | null> }
 export interface JointCheck { joint: string; part: string; parent: string; pivot: Point; ok: boolean; gap: number; detached: number; severity: 'pass' | 'warning' | 'fail'; poses: { angle: number; gap: number; detached: number }[] }
 export interface SuspectCells { part: string; suggestedPart: string; material: string; cells: Point[] }
-export interface PartChecks { joints: JointCheck[]; suspects: SuspectCells[]; hasJointCheck: boolean; hasSuspectCheck: boolean; angle: number }
+export interface CrumbCluster { hidden: string; cells: Point[] }
+export interface PartChecks { crumbs?: CrumbCluster[]; joints: JointCheck[]; suspects: SuspectCells[]; hasJointCheck: boolean; hasSuspectCheck: boolean; angle: number }
 
 const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const point = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n))
@@ -183,6 +184,11 @@ export function partColour(index: number): string {
   return `hsl(${Math.round((index * 137.508 + 12) % 360)} 78% ${[64, 45, 80][Math.floor(index / 8) % 3]}%)`
 }
 
+export function crumbOnTop(crumb: CrumbCluster, [x, y]: Point, owner: readonly (string | null)[], width: number): boolean {
+  const top = owner[y * width + x]
+  return typeof top === 'string' && top !== crumb.hidden
+}
+
 export function readPartChecks(v: unknown, rig: PartRig): PartChecks {
   const result: PartChecks = { joints: [], suspects: [], hasJointCheck: false, hasSuspectCheck: false, angle: 15 }
   if (!Array.isArray(v)) return result
@@ -198,6 +204,11 @@ export function readPartChecks(v: unknown, rig: PartRig): PartChecks {
       result.joints.push({ joint: j.joint, part: j.part, parent: j.parent, pivot: j.pivot, ok: j.ok, gap: j.gap, detached: j.detached,
         severity: j.severity === 'warning' || j.severity === 'fail' || j.severity === 'pass' ? j.severity : j.ok ? 'pass' : 'fail',
         poses: Array.isArray(j.poses) ? j.poses.flatMap((p: unknown) => object(p) && typeof p.angle === 'number' && Number.isFinite(p.angle) && typeof p.gap === 'number' && Number.isFinite(p.gap) && p.gap >= 0 && typeof p.detached === 'number' && Number.isFinite(p.detached) && p.detached >= 0 ? [{ angle: p.angle, gap: p.gap, detached: p.detached }] : []) : [] })
+    }
+    if (check.id === 'crumbs' && Array.isArray(check.clusters)) for (const c of check.clusters) {
+      if (!object(c) || !name(c.hidden) || !names.has(c.hidden) || !Array.isArray(c.cells) || c.cells.length === 0 || !c.cells.every((p) => point(p) && inside(p))) continue
+      result.crumbs ??= []
+      result.crumbs.push({ hidden: c.hidden, cells: c.cells as Point[] })
     }
     if (check.id === 'misassigned' && Array.isArray(check.suspects)) for (const s of check.suspects) {
       if (!object(s) || !name(s.part) || !names.has(s.part) || !name(s.suggestedPart) || !names.has(s.suggestedPart) || typeof s.material !== 'string' || !Array.isArray(s.cells) || s.cells.length === 0 || !s.cells.every((p) => point(p) && inside(p))) continue

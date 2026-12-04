@@ -881,7 +881,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const editFinishedPropLight = job.kind === 'prop' && active.id === 'complete' && (stage.id === 'finish' || complete)
     && step.canRedo && !frozen && !view.stale
   const partsProps = { view, step, image, data: partReview, loading: partsLoading, picture: { selected: pictureView, onSelect: setPictureView }, backdrop,
-    parts: { active: parts.litPart, suspect: parts.editing === null ? parts.hoverSuspect : null, onHover: parts.setHovered, onPin: parts.pin, edit: parts.editing, editable: stage.id === 'parts' && reviewableParts } }
+    parts: { active: parts.litPart, suspect: parts.editing === null ? parts.hoverSuspect : null, crumb: parts.hoverCrumb ?? parts.pickedCrumb, onHover: parts.setHovered, onPin: parts.pin, edit: parts.editing, editable: stage.id === 'parts' && reviewableParts } }
   // The review screen places 부위's pieces itself: views in the 보기 줄, the picture on the stage, 같음/다름 in the 읽는 줄.
   const partsView = showFinal && !showDirections && job.kind === 'character' ? partsReviewParts(partsProps) : null
   const partsListed = !working && (stage.id === 'parts' || stage.id === 'complete') && partReview !== null
@@ -1259,7 +1259,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         } : undefined} />}
         saved={{ finishing, running: run?.state === 'running', queued: waiting, startFailed: startFailed(blocking) }} />
       {partsListed && <PartReviewControls changes={view.characterRegistration?.partChanges} data={partReview} pinned={parts.pinned} onHover={parts.setHovered} onPin={parts.pin}
-        moveNote={partsFixRow ? partMoveNote : null} onFixPart={fixable ? parts.fixPart : null} onSuggest={fixable ? parts.suggest : null} onSuspect={parts.setHoverSuspect} edit={parts.editing} />}
+        moveNote={partsFixRow ? partMoveNote : null} onFixPart={fixable ? parts.fixPart : null} onSuggest={fixable ? parts.suggest : null} onSuspect={parts.setHoverSuspect}
+        pickedCrumb={parts.pickedCrumb} onHoverCrumb={parts.setHoverCrumb} onPickCrumb={(crumb) => parts.pickCrumb(crumb, fixable)} edit={parts.editing} />}
       <details className="review-fold" open={detailsStage === stage.id} onToggle={(e) => setDetailsStage(e.currentTarget.open ? stage.id : null)}>
         <summary>{stage.label} 자세히</summary>
         {detailsStage === stage.id && <StepDetails gameId={gameId} view={view} label={stage.label} steps={stage.id === 'complete' ? [step] : stageSteps} image={image}

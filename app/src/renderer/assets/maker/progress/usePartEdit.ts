@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { PartMoveBasis } from '../../../../shared/contracts/maker'
 import type { PartMove } from '../../../../shared/maker/files'
 import type { Point } from '../../../../shared/maker/projection'
-import { dropIslands, giveBack, pushBorder, type SuspectCells } from './partReview'
+import { crumbOnTop, dropIslands, giveBack, pushBorder, type CrumbCluster, type SuspectCells } from './partReview'
 import { errorText } from '../../../input'
 import { partLabel } from '../helpers'
 import type { PartEdit, PartReviewData, PartSelection, PartTool } from '../PartReview'
@@ -39,6 +39,8 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
   const [hovered, setHovered] = useState<string | null>(null)
   /** The suspect item under the pointer: the picture shows its cells with both parts. */
   const [hoverSuspect, setHoverSuspect] = useState<SuspectCells | null>(null)
+  const [pickedCrumb, setPickedCrumb] = useState<CrumbCluster | null>(null)
+  const [hoverCrumb, setHoverCrumb] = useState<CrumbCluster | null>(null)
   /** Cells handed to other parts ("x,y" → part) while 부위 고치기 is on, and each stroke's state before. */
   const [partEdit, setPartEdit] = useState<PartChanges | null>(null)
   const [editHistory, setEditHistory] = useState<PartChanges[]>([])
@@ -62,12 +64,31 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
     showParts()
     setPartEdit((was) => was ?? emptyChanges())
     setTool(nextTool)
-    setSelection(null)
+    select(null)
     setEditNote('')
     setHovered(null)
     setHoverSuspect(null)
     setPinned(name)
   }
+  function select(next: PartSelection | null): void {
+    setSelection(next)
+    setPickedCrumb(null)
+    setHoverCrumb(null)
+  }
+
+  function pickCrumb(crumb: CrumbCluster, canEdit: boolean): void {
+    if (!partReview?.checks.crumbs?.includes(crumb) || editBusy) return
+    if (pickedCrumb === crumb) { select(null); return }
+    const cells = crumb.cells.filter((point) => crumbOnTop(crumb, point, partReview.owner, partReview.rig.canvas[0]))
+    showParts()
+    if (canEdit && !editProblem && cells.length > 0) {
+      fixPart(null, 'lasso')
+      setSelection({ cells, skipped: crumb.cells.length - cells.length })
+    } else setSelection(null)
+    setPickedCrumb(crumb)
+    setHoverCrumb(null)
+  }
+
   /** "○○ 부위로 고치기": the suspect cells go to the suggested part in 부위 고치기 (those cut off from it stay), applied by the user. */
   const suggest = (suspect: SuspectCells): void => {
     if (!onParts || !partReview?.basis || editProblem || editBusy) return
@@ -85,7 +106,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
     showParts()
     setPartEdit(keepLasso(before, next))
     setTool('push')
-    setSelection(null)
+    select(null)
     setEditNote(kept < suspect.cells.length ? `${suspect.cells.length - kept}칸은 ${partLabel(suspect.suggestedPart)}에 이어지지 않아 옮기지 않았습니다.` : '')
     setHovered(null)
     setHoverSuspect(null)
@@ -130,7 +151,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
     if (moved === 0) return
     setEditHistory((hist) => [...hist, partEdit])
     setPartEdit({ cells, lasso })
-    setSelection(null)
+    select(null)
     setEditNote(`${partLabel(target)}로 ${moved}칸 옮겼습니다. 적용하기를 누르면 부위를 다시 자릅니다.`)
   }
   /** The cells moved so far, by receiving part (what 적용하기 sends). */
@@ -151,7 +172,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
       const result = await window.wb.makerApplyPartMoves(gameId, char, partMoves(partEdit.cells), basis)
       if (!result.ok) { setEditNote(result.problems.map((p) => p.message).join(' ')); return }
       setPartEdit(null)
-      setSelection(null)
+      select(null)
       setEditHistory([])
       setEditNote('')
       setBasis(null)
@@ -166,22 +187,22 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
   function stop(): void {
     setPartEdit(null)
     setEditHistory([])
-    setSelection(null)
+    select(null)
     setBasis(null)
     setEditNote('')
   }
   const editing: PartEdit | null = onParts && partEdit !== null ? {
     cells: partEdit.cells, target: pinned, canUndo: editHistory.length > 0, busy: editBusy,
     problem: editProblem ?? null, note: editNote, tool, selection,
-    onTool: (next) => { setTool(next); setSelection(null) },
-    onSelect: setSelection,
+    onTool: (next) => { setTool(next); select(null) },
+    onSelect: select,
     onMoveSelection: moveSelection,
     onUndo: () => {
       setPartEdit(editHistory.at(-1) ?? emptyChanges())
       setEditHistory((hist) => hist.slice(0, -1))
       setEditNote('')
     },
-    onClear: () => { setEditHistory((hist) => [...hist, partEdit]); setPartEdit(emptyChanges()); setSelection(null); setEditNote('') },
+    onClear: () => { setEditHistory((hist) => [...hist, partEdit]); setPartEdit(emptyChanges()); select(null); setEditNote('') },
     onApply: () => void applyPartEdit(),
     onStop: stop,
     onStroke: strokeParts
@@ -191,6 +212,10 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
     pinned,
     litPart,
     hoverSuspect,
+    pickedCrumb: pickedCrumb && partReview?.checks.crumbs?.includes(pickedCrumb) ? pickedCrumb : null,
+    hoverCrumb: hoverCrumb && partReview?.checks.crumbs?.includes(hoverCrumb) ? hoverCrumb : null,
+    setHoverCrumb,
+    pickCrumb,
     setHovered,
     setHoverSuspect,
     pin,
@@ -205,7 +230,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
       setHoverSuspect(null)
       setBasis(null)
       setPartEdit(null)
-      setSelection(null)
+      select(null)
       setEditHistory([])
       setEditNote('')
     },

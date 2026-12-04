@@ -380,6 +380,8 @@ def review_parts(d, out, spec, sent, rig, parts, base, line, colors, by):
     lost = crumbs(images, line)
     parts_sheet(images, names, lost, out / "review" / "parts-sheet.png")
     lost_by = {n: int(m.sum()) for n, m in zip(names, lost) if m.any()}
+    clusters = [{"hidden": n, "cells": [[x, y] for y, x in np.argwhere(mask).tolist()]}
+                for n, mask in zip(names, lost) if n in lost_by]
     seen = [(int((top == i).sum()), int((top == i).any(1).sum())) for i in range(len(names))]
     tiny = [f"{n} {px}칸 {rows}줄" for n, (px, rows) in zip(names, seen) if px < TINY_PX or rows < TINY_ROWS]
     # A part with no cell at all lost them to its neighbour, e.g. a foot after the 관절 stage joined the bone above it
@@ -427,7 +429,7 @@ def review_parts(d, out, spec, sent, rig, parts, base, line, colors, by):
          "parts": suspect_counts, "suspects": misassigned},
         {"id": "hidden", "ok": True, "detail": f"가려진 곳 채움: {', '.join(hidden) or '없음'}"},
         {"id": "fit", "ok": True, "detail": f"관절 {len(moved)}개를 그림에 맞춤" + (f", 가장 많이 옮긴 것 {far} {moved[far]:.0f}칸" if far else "")},
-        {"id": "crumbs", "ok": not lost_by, "detail": "부스러기 없음" if not lost_by else
+        {"id": "crumbs", "ok": not lost_by, "clusters": clusters, "detail": "부스러기 없음" if not lost_by else
          "부스러기: " + ", ".join(f"{n} 숨기면 {k}칸" for n, k in lost_by.items())},
         {"id": "emptyParts", **inform(not empty), "parts": empty,
          "detail": "빈 부위 없음" if not empty else f"빈 부위: {', '.join(empty)} (이웃 조각에 칸이 모두 들어감, 조각을 합친 뒤 생길 수 있음)"},
