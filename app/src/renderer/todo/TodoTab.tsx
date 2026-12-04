@@ -259,7 +259,10 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onRequ
     if (retryItem?.key === item.key) setRetryItem(null)
     setDeleteItem(null)
   }
-  const decided = useCallback(() => setSelected((key) => nextReview(items, key ?? current?.key ?? null)?.key ?? null), [items, current?.key])
+  const decided = useCallback(() => {
+    shown.current = null
+    setSelected((key) => nextReview(items, key ?? current?.key ?? null)?.key ?? null)
+  }, [items, current?.key])
   useScreenHelp(HELP)
   const currentBundle = bundleOf(items, current)
 
