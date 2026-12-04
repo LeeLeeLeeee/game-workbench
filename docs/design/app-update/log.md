@@ -422,3 +422,9 @@
 - 사용자 요청("pstack skill 받아와서, codex, claude, agy에서 사용할 수 있게 하고, 그거 기반으로 game-workbench potetomode로 돌려서 코드 리팩토링, 코드 수정할 부분 없는 지 검수해줘"). Lauren Tan의 pstack을 Claude Code·Codex·Antigravity용으로 옮긴 `michael-denyer/pstack-claude`(MIT, 46aeee2, 스킬 68개)를 받아, 세션 시작 때 모든 작업을 poteto-mode로 보내는 SessionStart 훅을 뺀 사본을 `~/.local/share/pstack-local`에 두었습니다. 앱의 비대화형 `claude -p`(claude-b) 실행과 사용자의 접두어 규칙을 바꾸지 않으려고 훅을 뺐습니다. 설치: claude-a·claude-b(`claude plugin`, 사본을 제자리에서 읽음), codex-a·codex-b(`codex plugin add`), agy(`agents/`도 뺀 사본, `~/.gemini/config/plugins/pstack`). 부르는 법: Claude `/pstack:poteto-mode`, Codex `$poteto-mode`, agy `/poteto-mode`.
 - 검수는 구역별로 동시에(main 8cf990a1, 읽기만): codex-a `app/src/main`, codex-b `app/src/shared`·preload·계약, claude-a `app/src/renderer`, agy `tools/`. 결과는 `research/w26-poteto-<구역>.md`.
 - 사용자 지시("agy는 쓰지마 이걸로")로 agy의 `tools/` 검수를 멈추고, 리드가 Claude 하위 에이전트로 돌립니다(결과는 리드가 `research/w26-poteto-tools.md`로 옮김). agy의 pstack 설치는 그대로 둡니다.
+- 검수 모음 `research/w26-poteto-summary.md`(d89483f2): 고칠 것 27(바로 막히는 것 13, 손수정·확정 보존 13, gym 1), 리팩터링 32, 죽은 코드 24.
+
+## 2026-12-04 · Wave 26 시작 (poteto-mode 검수 고치기)
+
+- 사용자가 세 묶음을 모두 골랐습니다("모두 ㄱ"). 계획 `plan-wave26.md`(103389d0). agy는 쓰지 않고, 별도 계획 검증 대신 재현 시험 먼저와 비작성자 최종 리뷰로 갑니다. 동시에: codex-b 26-1a → 26-2a(tools), codex-a 26-1b → 26-2b(main), claude-a 26-1c → 26-2c(renderer, shared 1·2 포함), 리드의 Claude 하위 에이전트 26-3(죽은 코드, `~/agent-lab/game-workbench-w26-3`, `app/w26-3`).
+
