@@ -284,6 +284,13 @@ test('experiment loop: request → result via gym.py → open → frame captures
   await typing.fill('')
   expect((await call('open_attempt', { ...base, attemptId: 'a1', show: 'result' })).isError).toBe(false)
 
+  // The attempt the AI opened is shown once: the menu's 스킬·이펙트 opens the library again, not that attempt.
+  const menu = page.getByRole('navigation', { name: '주 메뉴' })
+  await menu.getByRole('button', { name: '에셋', exact: true }).click()
+  await menu.getByRole('button', { name: '스킬·이펙트', exact: true }).click()
+  await expect(page.getByRole('region', { name: '스킬 화면' })).toHaveCount(0)
+  await expect(page.locator('.fx-miss-tag')).toHaveCount(0)
+
   // Restart: the old connection is gone, the new one is found on the next call, and everything comes back from files.
   await app?.close()
   app = null

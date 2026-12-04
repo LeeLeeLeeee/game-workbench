@@ -1711,6 +1711,47 @@ test('draws a timed slash, exports its sheet and keeps the selected skill guide'
   const box = await canvas.boundingBox()
   if (!box) throw new Error('경로 캔버스가 보이지 않습니다.')
   const move = (x: number, y: number, steps?: number) => page.mouse.move(box.x + box.width * x, box.y + box.height * y, { steps })
+  // A there-and-back line: 1ms keeps only its two ends, the same point. The line stays as it was and the clock says why.
+  await move(0.5, 0.6)
+  await page.mouse.down()
+  await move(0.6, 0.6, 4)
+  await move(0.5, 0.6, 4)
+  await page.mouse.up()
+  const stroke = canvas.locator('polyline.path-stroke')
+  const drawn = await stroke.getAttribute('points')
+  const folded = draw.getByText(/^시간이 짧아 경로가 한 점으로 모입니다\. \d+ms 이상으로 늘리세요\.$/)
+  await length.fill('1')
+  await expect(folded).toBeVisible()
+  await expect(savePath).toBeDisabled()
+  expect(await stroke.getAttribute('points')).toBe(drawn)
+  await length.fill('250')
+  await expect(folded).toBeHidden()
+  expect(await stroke.getAttribute('points')).toBe(drawn)
+  // A narrow window: both notes take the same room, so 「그린 순서 뒤집기」 stays put (review W26-1c-final 3).
+  const reverse = draw.getByRole('button', { name: '그린 순서 뒤집기', exact: true })
+  const offset = async (): Promise<number> => (await reverse.boundingBox())!.y
+    - await length.evaluate((input) => input.closest('.path-fields')!.getBoundingClientRect().top)
+  const resize = async (width: number): Promise<void> => {
+    // The window keeps 1100px at least (main/index.ts); the review measured a narrow editor, so the test lowers it.
+    await app.evaluate(({ BrowserWindow }, width) => {
+      const win = BrowserWindow.getAllWindows()[0]
+      win.setMinimumSize(Math.min(width, 1100), 600)
+      win.setContentSize(width, 960)
+    }, width)
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width)
+  }
+  // Widths where the two notes wrap to different line counts (found by scanning 360–1000px).
+  for (const width of [496, 384]) {
+    await resize(width)
+    const steady = await offset()
+    await length.fill('1')
+    await expect(folded).toBeVisible()
+    expect(await offset()).toBe(steady)
+    await length.fill('250')
+    await expect(folded).toBeHidden()
+    expect(await offset()).toBe(steady)
+  }
+  await resize(1440)
   await move(0.54, 0.63)
   await page.mouse.down()
   await move(0.59, 0.48, 4)

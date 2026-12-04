@@ -508,6 +508,59 @@ test('자동 실행이 끝나면 동작 확인의 이어서 작업 안내가 사
   }
 })
 
+test('에셋 화면에서 다시 요청해도 자동 실행 실패 안내가 남는다', async () => {
+  const motion = 'retry_notice'
+  const createMotion = page.getByRole('button', { name: '애니메이션 만들기', exact: true })
+  const heroCard = page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:hero"]')
+  // The test before deletes its motion, and the hero's screen redraws; wait for one of the two ways in.
+  await expect(createMotion.or(heroCard).first()).toBeVisible()
+  if (!await createMotion.isVisible()) await heroCard.click()
+  await createMotion.click()
+  const form = page.getByRole('region', { name: '새 동작 요청' })
+  await form.getByRole('button', { name: '직접 적기', exact: true }).click()
+  await form.getByRole('textbox', { name: '게임에서 쓰는 이름' }).fill(motion)
+  await form.getByRole('textbox', { name: '동작 목적' }).fill('제자리 동작')
+  await page.getByRole('button', { name: '제작 요청 만들기', exact: true }).click()
+  const job = await page.evaluate(async (name) => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    return (await wb.animationList('animation', 'hero')).find(job => job.spec.motion === name)
+  }, motion)
+  expect(job).toBeDefined()
+  const animations = join(game, 'art/make/.animations')
+  const { id, frameCount, frameWidth, frameHeight } = job!.spec
+  const dir = join(animations, readdirSync(animations).find(hash => existsSync(join(animations, hash, id)))!, id)
+  const frame = PNG.sync.read(readFileSync(join(game, 'assets/characters/hero/base.png')))
+  const sheet = new PNG({ width: frameWidth * frameCount, height: frameHeight })
+  for (let i = 0; i < frameCount; i++) PNG.bitblt(frame, sheet, 0, 0, frameWidth - i, frameHeight, i * frameWidth + i, 0)
+  const raw = join(dir, 'raw.png')
+  writeFileSync(raw, PNG.sync.write(sheet))
+  await clip(['import', dir, raw, '--columns', String(frameCount)])
+  writeFileSync(join(dir, 'review.md'), '다시 요청 확인용 합성 프레임입니다.')
+  await clip(['review', dir, '--notes', 'review.md', '--verdict', 'draft', '--open', '동작 완성도는 확인하지 않았습니다.'])
+  const head = page.locator('.review-screen .screen-head')
+  await expect(head.locator('.screen-head-status')).toContainText('초안')
+
+  // The agent cannot start (its path does not exist): the retry's notice says so on the new request's screen.
+  await page.evaluate(async (settings) => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    await wb.saveAgentSettings(settings)
+  }, { ...MANUAL_AGENTS, autoContinue: true })
+  try {
+    const side = page.getByRole('complementary', { name: '옆 패널' })
+    const redo = side.getByRole('region', { name: '다시 요청' })
+    await redo.getByText('고칠 점 적기', { exact: true }).click()
+    await redo.getByLabel('고칠 점', { exact: true }).fill('조금 더 크게')
+    await side.locator('.side-panel-foot').getByRole('button', { name: '다시 요청' }).click()
+    await expect(side.getByText(/^에이전트를 실행하지 못했습니다: /)).toBeVisible()
+    await expect(page.locator('.review-screen')).toBeVisible()
+  } finally {
+    await page.evaluate(async (settings) => {
+      const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+      await wb.saveAgentSettings(settings)
+    }, MANUAL_AGENTS)
+  }
+})
+
 test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for 확인함, then each registers; R with a reason asks again', async ({}, info) => {
   const cli = clip
   const animations = join(game, 'art/make/.animations')

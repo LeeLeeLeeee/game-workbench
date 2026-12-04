@@ -2656,6 +2656,25 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   await openTerrain(name, 'make')
   expect((await floorImage('floor-reopened.png')).data.equals(after.data)).toBe(true)
 
+  // A locked room (the 작업 초안 충돌 panel waits) saves nothing, 바닥 무늬 다시 섞기 included: a save there would move the
+  // revision the panel's choices send, and main would refuse them.
+  const unlocked = readPlacement(game, name)
+  const shuffledDraft = await page.evaluate(({ base, name, session }) =>
+    window.wb.makerRoomDraft('room', name, session, { ...base, exits: [{ id: 'mine', cell: [2, 2] }] }, base),
+  { base: unlocked, name, session: randomUUID() })
+  if (!shuffledDraft.ok) throw new Error(shuffledDraft.message)
+  writeFileSync(placementPath(game, name), JSON.stringify({ ...unlocked, exits: [{ id: 'saved', cell: [2, 2] }] }))
+  await openTerrain(name, 'make')
+  await roomButton('작업 초안 복구').click()
+  const conflict = room().getByRole('region', { name: '작업 초안 충돌' })
+  await expect(conflict).toBeVisible()
+  await roomButton('지형').click()
+  await expect(roomButton('바닥 무늬 다시 섞기')).toBeDisabled()
+  await conflict.getByRole('button', { name: /^저장된/ }).first().click()
+  await expect(conflict).toHaveCount(0)
+  writeFileSync(placementPath(game, name), JSON.stringify(unlocked))
+  await openTerrain(name, 'make')
+
   const placement = readPlacement(game, name)
   const pure = new Map<string, { side: 'upper' | 'lower'; index: number }>()
   let pairs = 0, repeated = 0

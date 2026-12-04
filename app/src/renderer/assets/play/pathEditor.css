@@ -1,6 +1,8 @@
 .path-editor { display: grid; gap: 12px; padding: 14px; }
 .path-fields, .path-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
 .path-fields label { display: grid; gap: 4px; min-width: 100px; }
+.path-time-note { display: grid; }
+.path-time-note > span { grid-area: 1 / 1; }
 .path-fields input, .path-fields select, .path-fields textarea {
   color: inherit;
   background: var(--bg, #20242a);

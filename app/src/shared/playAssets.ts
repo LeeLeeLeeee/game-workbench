@@ -736,11 +736,19 @@ export function mergeChanges<T>(base: T, mine: T, theirs: T, onlyConflicts = fal
   return merged(base, mine, theirs, onlyConflicts) as T // the same JSON shape as its three inputs
 }
 
+/**
+ * The attack kind, its settings and its boxes go together: a projectile or an area has no boxes, a melee or a dash needs
+ * one. When `current` and `proposal` hold different kinds and both changed them (the settings, or the boxes for the kind
+ * each holds), the three are one conflict and `current` keeps them; field by field they could mix into an invalid skill.
+ */
 export function skillDeliveryConflict(base: SkillFile, current: SkillFile, proposal: SkillFile): boolean {
   const before = base.combat?.delivery
   const now = current.combat?.delivery
   const offered = proposal.combat?.delivery
-  return now?.kind !== before?.kind && now?.kind !== offered?.kind && !sameValue(before, offered)
+  if (now?.kind === offered?.kind) return false
+  const boxes = (skill: SkillFile) => ({ hitbox: skill.hitbox, hitboxes: skill.hitboxes })
+  const bothReboxed = !sameValue(boxes(base), boxes(current)) && !sameValue(boxes(base), boxes(proposal))
+  return bothReboxed || (now?.kind !== before?.kind && !sameValue(before, offered))
 }
 
 export function mergeSkillChanges(base: SkillFile, current: SkillFile, proposal: SkillFile, onlyConflicts = false): SkillFile {

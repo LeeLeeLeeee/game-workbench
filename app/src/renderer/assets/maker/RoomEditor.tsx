@@ -1788,7 +1788,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {reachability && <p className="room-tool-hint" role="status">{reachability.message}</p>}
           </> : tool === 'terrain' ? <>
           <h2>지형</h2>
-          {canShuffleGround && <Button onClick={() => edit({ ...map, seed: (map.seed + 1) >>> 0 })}>바닥 무늬 다시 섞기</Button>}
+          {canShuffleGround && <Button disabled={locked} onClick={() => edit({ ...map, seed: (map.seed + 1) >>> 0 })}>바닥 무늬 다시 섞기</Button>}
           {map.tilesets.map(({ name }) => {
             const tiles = initial.tiles[name]
             if (!tiles || tiles.variants) return null

@@ -159,9 +159,11 @@ function patchMotion(view: CharacterView | null, name: string, patch: (m: Motion
   return { ...view, motions: view.motions.map((m) => (m.name === name ? patch(m) : m)) }
 }
 
-function AttachmentAction({ gameId, asset, onOpen }: { gameId: string; asset: string; onOpen: () => void }) {
+export function AttachmentAction({ gameId, asset, onOpen }: { gameId: string; asset: string; onOpen: () => void }) {
   const [attachment, setAttachment] = useState<MakerAttachment | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /** Only the latest read's failure: a later read that works takes it away (붙이기's own failure stays in `error`). */
+  const [readError, setReadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [selected, setSelected] = useState('')
   useEffect(() => {
@@ -172,11 +174,11 @@ function AttachmentAction({ gameId, asset, onOpen }: { gameId: string; asset: st
       const request = ++revision
       try {
         const next = await window.wb.makerAttachment(gameId, asset)
-        if (alive && request === revision) setAttachment(next)
+        if (alive && request === revision) { setAttachment(next); setReadError(null) }
       } catch {
         if (alive && request === revision) {
           setAttachment(null)
-          setError('붙일 수 있는지 확인하지 못했습니다.')
+          setReadError('붙일 수 있는지 확인하지 못했습니다.')
         }
       }
     }
@@ -212,7 +214,7 @@ function AttachmentAction({ gameId, asset, onOpen }: { gameId: string; asset: st
     }
   }
 
-  const message = attachment?.reason ?? error
+  const message = attachment?.reason ?? readError ?? error
   return <>
     {attachment && !attachment.reason && <>
       {poses && <label className="caption">
@@ -747,7 +749,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
         decision={{ title: `${title} · ${animationMotionTitle(job.spec.motion, job.spec.of)}${job.spec.targetFrames ? ` · ${job.spec.targetFrames.join(', ')}번만 고침` : ''}`, status: { word: jobState(job), rest: job.message }, error: animations.error || null, back, autoRun: created?.id === job.spec.id ? created.autoRun : undefined, rootLabel: '게임에 넣은 에셋' }}
         onChanged={() => void animations.reload()}
         onPublished={(name) => { setJobId(null); setMotionName(name); setFrame(0); setPlaying(true); setCreated(undefined); onReload() }}
-        onRetried={(id) => { setJobId(id); setCreated(undefined); void animations.reload() }}
+        // The new request opens once the list has it, with the retry's 자동 실행 notice as creating gives it (:545).
+        onRetried={(id, autoRun) => void animations.reload().finally(() => { setJobId(id); setCreated({ id, autoRun }) })}
         onDeleted={() => { setJobId(null); setCreated(undefined); void animations.reload() }} />
     </ReviewListContext.Provider>
   }

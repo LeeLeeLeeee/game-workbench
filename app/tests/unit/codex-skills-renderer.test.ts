@@ -7,7 +7,8 @@ import type { SoundDetail } from '../../src/shared/sounds'
 
 type Slot = { deps?: readonly unknown[]; value?: unknown; cleanup?: void | (() => void) }
 const h = vi.hoisted(() => ({ cursor: 0, slots: [] as Slot[], pending: [] as (() => void)[], updated: false,
-  run: null as null | { state: string }, queued: null as number | null, characters: {}, startWhy: null as string | null }))
+  run: null as null | { state: string }, queued: null as number | null, characters: {}, startWhy: null as string | null,
+  owner: null as unknown, hooks: 0 }))
 vi.mock('react', async (original) => {
   const same = (a: readonly unknown[] | undefined, b: readonly unknown[] | undefined) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]))
   return { ...await original<typeof import('react')>(),
@@ -84,6 +85,9 @@ const wb = {
 function render(): ReactNode {
   for (let n = 0; n < 20; n++) {
     h.cursor = 0; h.pending = []; h.updated = false; tree = component()
+    // React throws when one component's hook count changes between renders; this fake React does the same.
+    if (h.owner === component && h.hooks !== h.cursor) throw new Error(`Rendered ${h.cursor > h.hooks ? 'more' : 'fewer'} hooks than during the previous render`)
+    h.owner = component; h.hooks = h.cursor
     for (const effect of h.pending) effect()
     if (!h.updated) return tree
   }
@@ -328,6 +332,48 @@ describe('independent refine panel actions and keyboard', () => {
     h.run = { state: 'running' }; refine()
     expect({ confirm: find('이 값으로 확정').props.disabled, discard: find('제안 버리기').props.disabled }).toEqual({ confirm: true, discard: true })
   })
+  it('does not confirm while the skill sheet still has an edit to save', async () => {
+    // A late autosave would write the values from before 확정 over the adopted proposal.
+    component = () => RefinePanel({ gameId: 'g', view, plan: () => ({ experiment: 'exp-1', from: 'a1' }), onChanged: vi.fn(), decision: true, confirmBlocked: true }); render()
+    expect(find('이 값으로 확정').props.disabled).toBe(true)
+    ;(find('이 값으로 확정').props.onClick as () => void)(); press('BODY'); await flush()
+    expect(wb.adoptExperimentAttempt).not.toHaveBeenCalled()
+  })
+  it('holds 확정 on the skill sheet until its edit is saved', async () => {
+    await sheet()
+    const blocked = () => nodes().find((node) => node.type === RefinePanel)!.props.confirmBlocked
+    expect(blocked()).toBe(false)
+    click('피해와 재사용'); render()
+    const fields = nodes().find((node) => typeof node.props.set === 'function' && 'draft' in node.props)!
+    ;(fields.props.set as (patch: unknown) => void)({ damage: 7 }); render()
+    expect(blocked()).toBe(true)
+    await vi.advanceTimersByTimeAsync(400); await flush()
+    expect(blocked()).toBe(false)
+  })
+  it('holds 확정 while a save is under way, even after the value went back, until the save after it lands', async () => {
+    // Review W26-1c-final 1: changing back to the saved value before the reply said 저장됨 while the write was still out.
+    await sheet()
+    const blocked = () => nodes().find((node) => node.type === RefinePanel)!.props.confirmBlocked
+    click('피해와 재사용'); render()
+    const fields = () => nodes().find((node) => typeof node.props.set === 'function' && 'draft' in node.props)!
+    const set = (patch: unknown): void => { (fields().props.set as (patch: unknown) => void)(patch); render() }
+    const before = (fields().props.draft as { damage: number }).damage
+    const replies: ((value: unknown) => void)[] = []
+    wb.saveSkill.mockImplementation(() => new Promise((resolve) => { replies.push(resolve) }))
+    set({ damage: before + 4 })
+    await vi.advanceTimersByTimeAsync(400); render()
+    expect(replies).toHaveLength(1)
+    set({ damage: before })
+    expect(blocked()).toBe(true)
+    replies[0]({ ok: true, id: 'saved' }); await flush()
+    expect(blocked()).toBe(true)
+    await vi.advanceTimersByTimeAsync(400); render()
+    expect(replies).toHaveLength(2)
+    expect(wb.saveSkill).toHaveBeenLastCalledWith('g', expect.objectContaining({ damage: before }))
+    expect(blocked()).toBe(true)
+    replies[1]({ ok: true, id: 'saved' }); await flush()
+    expect(blocked()).toBe(false)
+  })
   it('submits one verdict for a double activation before rerender', async () => {
     refine(); const handler = find('이 값으로 확정').props.onClick as () => void
     handler(); handler(); await flush(); expect(wb.adoptExperimentAttempt).toHaveBeenCalledOnce()
@@ -563,6 +609,19 @@ describe('the header Godot start', () => {
     expect(nodes().some((node) => node.type === GodotView)).toBe(false)
     click('Godot 검사'); render()
     expect(pending()).toBe(false)
+  })
+})
+
+describe('a skill file that could not be read', () => {
+  it('opens the editor once the file is fixed, without remounting the sheet', async () => {
+    const skill = plays.skills[0].skill
+    plays = { ...plays, skills: [{ ...plays.skills[0], skill: null, problem: 'JSON 오류' }] }
+    await sheet()
+    expect(text()).toContain('이 스킬 파일을 읽을 수 없습니다')
+    // PlayLibrary reads the list again after the file is fixed elsewhere; the sheet keeps its key.
+    plays = { ...plays, skills: [{ ...plays.skills[0], skill, problem: null }] }
+    render(); await flush()
+    expect(text()).not.toContain('이 스킬 파일을 읽을 수 없습니다')
   })
 })
 

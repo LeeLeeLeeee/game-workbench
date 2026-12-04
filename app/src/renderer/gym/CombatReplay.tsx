@@ -12,7 +12,8 @@ import { Playhead, useHitSound, usePlayhead } from './playback'
 import { ignoreKey } from './keys'
 import { controlTarget } from '../ui/decisionKeys'
 import { sprite } from './effectsDraw'
-import { decodeImage, drawEffect, type EffectDrawOptions } from './playDraw'
+import { drawEffect, type EffectDrawOptions } from './playDraw'
+import { useOwnedBitmaps } from './stageAssets'
 import './combat.css'
 import { ArenaReplay, type ReplayParts } from './ArenaReplay'
 import { effectMirrored } from '../../shared/effectPixels'
@@ -50,7 +51,6 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
   const canvas = useRef<HTMLCanvasElement>(null)
   const [effectsOn, setEffectsOn] = useState(true)
   const [boxes, setBoxes] = useState(true)
-  const [images, setImages] = useState<ReadonlyMap<string, ImageBitmap>>(new Map())
   const c = bundle.skill.combat ?? DEFAULT_COMBAT
   const a = attacker?.motions.find((m) => m.name === bundle.skill.motion) ?? null
   const idle = target?.motions.find((m) => m.name === 'idle') ?? target?.motions[0] ?? null
@@ -84,15 +84,8 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
   const mapBitmap = useSheetBitmap(mapMotion?.sheet.image ?? null)
   const propMotion = prop?.motions[0]
   const propBitmap = useSheetBitmap(propMotion?.sheet.image ?? null)
-  useEffect(() => {
-    let alive = true
-    const loaded: ImageBitmap[] = []
-    const sources: (readonly [string, string])[] = [...effectSheets].map(([id, src]) => [`e:${id}`, src] as const)
-    sources.push(...(target?.motions.map((m) => [`t:${m.name}`, m.sheet.image] as const) ?? []))
-    void Promise.all(sources.map(async ([id, src]) => { const image = await decodeImage(src); if (image) loaded.push(image); return [id, image] as const }))
-      .then((entries) => { if (alive) setImages(new Map(entries.flatMap(([id, img]) => img ? [[id, img]] : []))); else loaded.forEach((image) => image.close()) })
-    return () => { alive = false; loaded.forEach((image) => image.close()) }
-  }, [effectSheets, target])
+  const images = useOwnedBitmaps(useMemo(() => new Map([...[...effectSheets].map(([id, src]) => [`e:${id}`, src] as const),
+    ...(target?.motions.map((m) => [`t:${m.name}`, m.sheet.image] as const) ?? [])]), [effectSheets, target]))
   useEffect(() => {
     playhead.t = Math.min(playhead.t, replay.total)
     playhead.describe = (t) => { const s = combatSample(replay, t); return `${inspect && !playhead.playing ? Math.floor(t) : s.time}|${s.phase}` }

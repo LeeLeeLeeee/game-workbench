@@ -175,6 +175,20 @@ export function retimePath(points: TimedPoint[], duration: number): TimedPoint[]
   })
 }
 
+const positions = (points: readonly PathPoint[]): number => new Set(points.map(({ x, y }) => x + ',' + y)).size
+
+/**
+ * A clock so short that the retimed stroke folds into one point though the drawn one moves (a there-and-back line keeps
+ * only its two ends): the shortest longer clock that keeps it moving. Null when `duration` keeps it moving.
+ */
+export function retimeFolds(points: TimedPoint[], duration: number): number | null {
+  if (positions(points) < 2 || positions(retimePath(points, duration)) >= 2) return null
+  let longer = duration + 1
+  // Ends by points.length - 1 ms at the latest, where every drawn point keeps its own millisecond.
+  while (positions(retimePath(points, longer)) < 2) longer++
+  return longer
+}
+
 /** Retain the first sample in millisecond 0 and the latest sample in each later millisecond. */
 export function simplifyStroke(samples: readonly TimedPoint[]): PathResult<TimedPoint[]> {
   const points: TimedPoint[] = []
