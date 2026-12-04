@@ -314,9 +314,11 @@ MakerView.runCommands: { claude: string; codex: string }
 makerFix(gameId, char, step, edits: FixEdits, reason: string): Result<void>
                                                      // 관절 위치·부위 칸·아이템 잡는 점·프롭 위치/영역 수정 결정만 추가
 makerJson(gameId, char, relPath): unknown              // 캐릭터 폴더 안 .json만 읽음. 경로·실제 링크 목적지 검사, 실패 시 null
-                                                     // 게임 폴더 안 .gpl(이름이 transparent인 줄은 뺌) 또는 #rrggbb 글 파일.
-                                                     // 기준의 팔레트 파일을 이렇게 읽을 수 없으면 요청 저장이 막힘
-                                                     // (MakeStore.readPalette, "팔레트 파일(<경로>): … 경로를 고치거나 비웁니다.")
+
+// MakeStore.readPalette는 게임 폴더 안의 .gpl(이름이 transparent인 줄은 뺌) 또는 #rrggbb 글 파일을 읽음.
+// 기준의 팔레트 파일을 이렇게 읽을 수 없으면 요청 저장이 막힘.
+// 이때 "팔레트 파일(<경로>): … 경로를 고치거나 비웁니다."라고 안내함.
+
 makerPickPalette(gameId): { ok: true; file; colors; copied } | { ok: false; message } | null
                                                      // 파일 창(.gpl, .hex, .txt). null = 취소. file은 게임 폴더 기준 경로
                                                      // (밖에서 고르면 palettes/<이름>: 새로 복사했으면 copied: true,
