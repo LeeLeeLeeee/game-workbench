@@ -1,6 +1,5 @@
 """Run agy's first design in app-owned scratch space, then collect it for 01 review."""
 import argparse
-from collections import deque
 from datetime import datetime, timezone
 import json
 import os
@@ -45,8 +44,20 @@ def background_for(spec):
     return max(("#00ff00", "#00ffff"), key=lambda code: min(distance2(rgb(code), color) for color in colors))
 
 
+def take_region(remaining, seeds, stride):
+    region = list(seeds)
+    for i in region:
+        remaining[i] = 0
+    for i in region:
+        for j in (i - 1, i + 1, i - stride, i + stride):
+            if remaining[j]:
+                remaining[j] = 0
+                region.append(j)
+    return region
+
+
 def remove_background(source, destination, background="#ff00ff"):
-    """Key edge-connected background, close matches in holes, and strongly tinted fringe."""
+    """Key edge-connected background, large matching holes, and strongly tinted fringe."""
     import numpy as np
     from PIL import Image
 
@@ -69,35 +80,51 @@ def remove_background(source, destination, background="#ff00ff"):
     # A padded row lets horizontal and vertical neighbors share the same four offsets.
     stride = width + 2
     remaining = bytearray(np.pad(close, 1).tobytes())
-    filled = bytearray(len(remaining))
-    queue = deque(range(stride + 1, stride + width + 1))
-    queue.extend(range(height * stride + 1, height * stride + width + 1))
-    queue.extend(y * stride + x for y in range(2, height) for x in (1, width))
-    for i in queue:
-        remaining[i] = 0
-        filled[i] = 1
-    while queue:
-        i = queue.popleft()
-        for j in (i - 1, i + 1, i - stride, i + stride):
-            if remaining[j]:
-                remaining[j] = 0
-                filled[j] = 1
-                queue.append(j)
+    edges = [*range(stride + 1, stride + width + 1), *range(height * stride + 1, height * stride + width + 1)]
+    edges.extend(y * stride + x for y in range(2, height) for x in (1, width))
+    outside = take_region(remaining, edges, stride)
+    mask = np.zeros((height + 2, stride), dtype=bool)
+    mask.flat[outside] = True
+    connected = mask[1:-1, 1:-1]
 
-    mask = np.frombuffer(filled, dtype=np.uint8).reshape(height + 2, width + 2)
-    connected = mask[1:-1, 1:-1].astype(bool)
-    holes = ~connected & (distance_squared <= 30**2)
+    hole_candidates = np.pad(~connected & (distance_squared <= 30**2), 1)
+    remaining = bytearray(hole_candidates.tobytes())
+    holes = np.zeros_like(mask)
+    for seed in np.flatnonzero(hole_candidates):
+        if not remaining[seed]:
+            continue
+        region = take_region(remaining, (int(seed),), stride)
+        if len(region) >= 64:
+            holes.flat[region] = True
+
     beside = mask[:-2, 1:-1] | mask[2:, 1:-1] | mask[1:-1, :-2] | mask[1:-1, 2:]
     tint = pixels[:, :, key == 255].min(axis=2) - pixels[:, :, key == 0].max(axis=2)
-    fringe = beside.astype(bool) & ~connected & (tint >= 100) & (distance_squared <= 90**2)
-    rgba[connected | holes | fringe, 3] = 0
-    if not rgba[:, :, 3].any():
+    fringe = beside & ~connected & (tint >= 100) & (distance_squared <= 90**2)
+    rgba[connected | holes[1:-1, 1:-1] | fringe, 3] = 0
+    opaque = rgba[:, :, 3] > 0
+    opaque_count = int(opaque.sum())
+    if not opaque_count:
         raise Stop("배경을 지운 뒤 남은 그림이 없습니다.")
+    hole_count = int(holes.sum())
+    if hole_count * 50 > opaque_count:
+        raise Stop(f"구멍으로 지운 {hole_count}칸이 남은 불투명 {opaque_count}칸의 2%를 넘었습니다.")
+
+    transparent = ~np.pad(opaque, 1)
+    border = opaque & (transparent[:-2, 1:-1] | transparent[2:, 1:-1] |
+                       transparent[1:-1, :-2] | transparent[1:-1, 2:])
+    border_count = int(border.sum())
+    fringe_count = int(fringe.sum())
+    settings = {"key": background, "edgeMedian": median.tolist(), "distance": 50, "connectivity": 4,
+                "backgroundPixels": len(outside), "holeDistance": 30, "holePixels": hole_count,
+                "holeMinComponentPixels": 64, "fringePixels": fringe_count, "remainingBorderPixels": border_count,
+                "fringeDistance": 90, "fringeTint": 100, "size": [width, height]}
+    if fringe_count * 4 > border_count:
+        settings["fringeWarning"] = (
+            f"agy 배경을 지우면서 남은 테두리의 25%보다 많은 {fringe_count}칸을 테두리 띠에서 지웠습니다. "
+            "후보의 외곽선을 확인하세요."
+        )
     Image.fromarray(rgba).save(destination)
-    return {"key": background, "edgeMedian": median.tolist(), "distance": 50, "connectivity": 4,
-            "backgroundPixels": int(connected.sum()), "holeDistance": 30, "holePixels": int(holes.sum()),
-            "fringePixels": int(fringe.sum()),
-            "fringeDistance": 90, "fringeTint": 100, "size": [width, height]}
+    return settings
 
 
 def design_state(asset):
@@ -133,6 +160,7 @@ def generation_inputs(asset, scratch, manifest, spec):
         if old not in prompt:
             raise Stop("01 요청에서 단색으로 바꿀 배경 문구를 찾지 못했습니다.")
         prompt = prompt.replace(old, new, 1)
+    prompt += f"\nDo not use {background} or similar colors on the character."
     inputs = [asset / "skeleton-ref.png", verified_sketch(asset, manifest, spec)]
     if spec.get("styleRef"):
         inputs.append(asset / "style-ref.png")
