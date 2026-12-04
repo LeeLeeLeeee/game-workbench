@@ -247,6 +247,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const stepDrafts = useRef(new Map<string, StepDraft>())
   /** The step just given its kept edits back by a stage tab: the new review key below must not clear them. */
   const restoring = useRef<{ stepId: string; attempt: number } | null>(null)
+  /** Joint edits brought back by a stage tab, with the review they belong to: the 관절 canvas opens with them only there. */
+  const [canvasStart, setCanvasStart] = useState<{ version: string; edits: FixEdits } | null>(null)
   const drafts = useSessionSlot('map-placement-drafts', () => new Map<string, PlacementDraft>())
   const draftKey = JSON.stringify([gameId, view.char])
   const [placementDraft, setLocalDraft] = useState(() => drafts.get(draftKey) ?? null)
@@ -409,6 +411,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const partsFolder = '06-parts'
   const partsVersion = JSON.stringify([partsStep?.attempt, partsStep?.endedAt, partsStep?.state, partsStep?.outputs, partsStep?.checks])
   const reviewVersion = reviewEditKey(step)
+  // Only while the brought-back edits are still the ones in hand and the review is theirs (a new attempt opens empty).
+  const jointStart = canvasStart?.version === reviewVersion && canvasStart.edits === stepFix ? stepFix : null
   const partReview = usePartReview(gameId, view.char, partsVersion, partsFolder, view.skeleton?.canvas ?? [1, 1],
     ['parts', 'complete'].includes(stage.id) && partsStep !== undefined && partsStep.outputs.length > 0 && partsStep.state !== 'pending')
   const parts = usePartEdit({ gameId, char: view.char, partReview, onParts: stage.id === 'parts', setNotice, onChanged,
@@ -597,6 +601,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     else stepDrafts.current.delete(unsentKey(step.id))
   }
   const restoreUnsent = (id: StageId): void => {
+    setCanvasStart(null)
     const next = stages.find((s) => s.id === id)?.step
     if (!next) return
     const draft = stepDrafts.current.get(unsentKey(next.id))
@@ -604,8 +609,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     // A new attempt (a redo here or a change from elsewhere) drops what was drawn on the old result.
     if (!draft || draft.attempt !== next.attempt || !next.canFix) return
     restoring.current = { stepId: next.id, attempt: next.attempt }
-    if ('moves' in draft.edits) parts.resume(draft.edits.moves)
-    else setFix(draft.edits)
+    if ('moves' in draft.edits) { parts.resume(draft.edits.moves); return }
+    setFix(draft.edits)
+    setCanvasStart({ version: reviewEditKey(next), edits: draft.edits })
   }
 
   const select = (id: StageId): void => {
@@ -1036,7 +1042,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         )}
         {stage.id === 'complete' && stage.state === 'waiting' && <div className="mk-empty">앞 단계를 마치면 완성한 그림이 나타납니다</div>}
         {stage.id === 'joints' && step.outputs.length > 0 && <JointsReview gameId={gameId} view={view} version={reviewVersion} waitingId={step.waiting?.id ?? ''}
-          jointView={jointView} onJointView={setJointView} editable={!frozen && step.canFix} backdrop={backdrop} edits={stepFix} onChange={setFix} />}
+          jointView={jointView} onJointView={setJointView} editable={!frozen && step.canFix} backdrop={backdrop} edits={jointStart} onChange={setFix} />}
         {stage.id === 'joints' && step.outputs.length === 0 && <div className="mk-empty">아직 결과가 없습니다</div>}
         {showFinal && <FinalOutput showPoses={showPoses} showDirections={showDirections} directionReview={directionReview} controls={outputControls} gameId={gameId} view={view} version={reviewVersion} editable={(stage.id === 'finish' || stage.id === 'poses') && step.canFix && !frozen} backdrop={backdrop} edits={fix} roomDoodle={roomDoodle}
           onEdits={editingPlacement ? editPlacement : setFix}

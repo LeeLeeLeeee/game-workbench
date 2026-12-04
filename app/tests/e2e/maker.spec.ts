@@ -1667,6 +1667,39 @@ test('관절: dragging snaps to picture pixels and saves a fix without changing 
   expect(readFileSync(join(charDir(), '04-touch/base.png'))).toEqual(before)
 })
 
+test('관절: a new attempt while 관절 is open drops the edits brought back from another tab, joints and warning together', async () => {
+  // Review W26-2c-final 1: the canvas of the new attempt took the old attempt's edits as where it starts.
+  writeNewProgress('05-joints')
+  const row = stage('관절')
+  await expect(row).toContainText('내 차례')
+  await row.click()
+  const canvas = page.getByRole('group', { name: '그림 위 관절', exact: true })
+  const joint = canvas.getByRole('button', { name: '머리 관절', exact: true })
+  const send = page.getByRole('region', { name: '다시 요청', exact: true }).getByRole('button', { name: '옮긴 관절 위치로 다시 요청', exact: true })
+  const unsent = page.getByRole('alert').filter({ hasText: '바꾼 관절을 아직 보내지 않았습니다.' })
+  const centre = async (): Promise<[number, number]> => { const box = (await joint.boundingBox())!; return [box.x + box.width / 2, box.y + box.height / 2] }
+  await expect(joint).toBeVisible()
+  const start = await centre()
+  await joint.focus()
+  await joint.press('ArrowRight')
+  await joint.press('ArrowRight')
+  await expect(unsent).toBeVisible()
+  await stage('픽셀 그림').click()
+  await expect(canvas).toHaveCount(0)
+  await row.click()
+  await expect(unsent).toBeVisible()
+  await expect.poll(centre).not.toEqual(start)
+
+  const file = join(charDir(), 'status.json')
+  const status = JSON.parse(readFileSync(file, 'utf8')) as StatusFile
+  const joints = status.steps['05-joints']
+  writeFileSync(file, JSON.stringify({ ...status, updatedAt: new Date().toISOString(),
+    steps: { ...status.steps, '05-joints': { ...joints, attempt: joints.attempt + 1, endedAt: new Date().toISOString() } } }))
+  await expect(unsent).toHaveCount(0)
+  await expect(send).toBeDisabled()
+  await expect.poll(centre).toEqual(start)
+})
+
 test('관절: the wheel zooms around the pointer, empty space pans at any zoom, a name shows under the pointer, and joints are added and removed', async () => {
   const { canvas: [pixelWidth] } = writeNewProgress('05-joints')
   const specBefore = readFileSync(join(charDir(), 'spec.json'))
