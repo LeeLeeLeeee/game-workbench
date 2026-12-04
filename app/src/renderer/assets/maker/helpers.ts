@@ -338,6 +338,27 @@ function pictureCheckReason(id: string, detail: string): string {
   return detail
 }
 
+export function directionVerdict(checks: readonly StepCheck[], direction: DrawDirection) {
+  const review = checks.find(check => check.id === 'directionLook' && check.candidate === `07-directions/${direction}.png`)
+  const skipped = !review || review.detail === MODEL_LOOK_SKIPPED
+  const prefix = `${direction}.`
+  const { failures, warnings } = automaticChecks(checks.filter(check => check.id.startsWith(prefix)))
+  const failed = failures.length > 0
+  const passed = skipped ? warnings.length === 0 : review.severity === 'pass'
+  const reasons = failures.map(check => directionCheckDetail(check, direction))
+  if (skipped) {
+    reasons.push(...warnings.map(check => pictureCheckReason(check.id.slice(prefix.length), directionCheckDetail(check, direction))))
+    reasons.push(MODEL_LOOK_SKIPPED)
+  } else if (!failed) {
+    reasons.push(review.detail)
+  }
+  return {
+    text: failed ? '안 맞음' : passed ? '통과' : '주의',
+    tier: failed ? 'stopped' : passed ? 'done' : 'attention',
+    detail: reasons.filter(Boolean).join(' · ')
+  } as const
+}
+
 function checkReason(check: StepCheck, kind?: ReadyAssetKind): string {
   const [prefix, name] = check.id.split('.', 2)
   const direction = /^(e|s|n|ne)$/.test(prefix) ? prefix as DrawDirection : null
@@ -350,7 +371,8 @@ function checkReason(check: StepCheck, kind?: ReadyAssetKind): string {
     && !/[\r\n]|\S+\.(?:png|json|aseprite|md|txt)\b/i.test(explanation)
   const reason = useful ? explanation : Object.hasOwn(CHECK_LABELS, id) ? checkLabel(id, kind) : null
   if (!reason) return '자세히에서 이유를 확인하세요'
-  return scope ? `${scope}에서 ${reason}` : reason
+  if (!scope) return reason
+  return direction && id === 'aseprite' ? `${scope} · ${reason}` : `${scope}에서 ${reason}`
 }
 
 export function automaticChecks(checks: readonly StepCheck[]) {

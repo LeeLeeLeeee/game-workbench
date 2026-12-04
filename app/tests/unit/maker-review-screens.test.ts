@@ -38,7 +38,7 @@ vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }
 // 실행 in the 화면 머리 (2026-11-25) reads the agent settings; these harnesses render without them.
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
 vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
-import { automaticChecks, CAUSE_WORDS, checkDetail, checkLabel, checkSummary, comparisonLabel, diagnosisLines, directionCheckDetail, issueGroups, previewSummary } from '../../src/renderer/assets/maker/helpers'
+import { automaticChecks, CAUSE_WORDS, checkDetail, checkLabel, checkSummary, comparisonLabel, diagnosisLines, directionCheckDetail, directionVerdict, issueGroups, previewSummary } from '../../src/renderer/assets/maker/helpers'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 import { PixelComparisonLoading } from '../../src/renderer/assets/maker/PixelComparison'
 import { CandidateNote, FailureNote } from '../../src/renderer/assets/maker/ReviewNotes'
@@ -172,10 +172,23 @@ describe('helpers', () => {
     expect([editor, palette].map(check => directionCheckDetail(check, 'n')).join(' · '))
       .toBe('편집 파일에서 그림을 확인하지 못했습니다 · 팔레트 밖 1칸')
     expect(checkSummary([editor, palette]))
-      .toBe('자동 검사 2개 중 안 맞음 2 · 주의 0 · 위 · 뒷모습에서 편집 파일에서 그림을 확인하지 못했습니다')
+      .toBe('자동 검사 2개 중 안 맞음 2 · 주의 0 · 위 · 뒷모습 · 편집 파일에서 그림을 확인하지 못했습니다')
     expect(directionCheckDetail({ ...editor, detail: 'Aseprite와 PNG가 다릅니다.' }, 'n'))
       .toBe('편집 파일에서 그림을 확인하지 못했습니다')
     expect(checkDetail(editor)).toBe(raw)
+  })
+  it('uses the picture verdict and puts its reasons first when the model check was skipped', () => {
+    const skipped = { id: 'directionLook', candidate: '07-directions/n.png', ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' } as const
+    const warning = { id: 'n.outlineGaps', ok: true, severity: 'warning', detail: '위 · 뒷모습 · 남은 흠 1칸' } as const
+    const failed = { id: 'n.palette', ok: false, detail: '위 · 뒷모습 · 팔레트 밖 1칸' }
+    expect(directionVerdict([skipped, { ...warning, id: 's.outlineGaps' }], 'n'))
+      .toEqual({ text: '통과', tier: 'done', detail: '다른 모델 검사 안 함' })
+    expect(directionVerdict([warning, skipped], 'n'))
+      .toEqual({ text: '주의', tier: 'attention', detail: '외곽선 빠진 곳 1칸 · 다른 모델 검사 안 함' })
+    expect(directionVerdict([warning, failed], 'n'))
+      .toEqual({ text: '안 맞음', tier: 'stopped', detail: '팔레트 밖 1칸 · 외곽선 빠진 곳 1칸 · 다른 모델 검사 안 함' })
+    expect(directionVerdict([{ ...skipped, detail: '무기 든 쪽 반대' }], 'n'))
+      .toEqual({ text: '주의', tier: 'attention', detail: '무기 든 쪽 반대' })
   })
   it('names only its own checks: a name like __proto__ is shown as written, from the file to the note (U2 review P2-3)', () => {
     for (const id of ['__proto__', 'constructor', 'toString']) {

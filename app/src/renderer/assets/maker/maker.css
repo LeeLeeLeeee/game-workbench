@@ -1759,6 +1759,26 @@
   grid-column: 1 / -1;
 }
 
+.mk-direction-checks li {
+  grid-template-columns: minmax(0, 1fr) 4.5em 9em;
+}
+
+.mk-direction-checks li > .badge {
+  justify-self: start;
+}
+
+.mk-direction-checks .check-detail {
+  grid-area: 2 / 1 / 3 / 3;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mk-direction-editor {
+  grid-area: 1 / 3 / 3 / 4;
+  min-height: 2rem;
+}
+
 /* A caption that keeps its height whatever it says (the rows under it stay put); the whole text is its title. */
 .mk-lines-1,
 .mk-lines-2 {
