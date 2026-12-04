@@ -619,7 +619,21 @@ test('edits candidate marks in source pixels, recovers texts after replacement a
   await dialog.getByRole('button', { name: '이전 글 모두 가져오기' }).click()
   await expect(text(1)).toHaveValue('일반 다시 요청 전의 초안')
   await expect(send).toBeDisabled()
+  // Unsaved marks: Esc and 닫기 ask first, like the doodle board (renderer 5, research/w26-poteto-renderer.md).
+  const leave = page.getByRole('dialog', { name: '저장하지 않은 표시가 있습니다' })
+  await page.keyboard.press('Escape')
+  await expect(leave).toBeVisible()
+  await leave.getByRole('button', { name: '편집 계속' }).click()
+  await expect(leave).toBeHidden()
+  await expect(text(1)).toHaveValue('일반 다시 요청 전의 초안')
   await dialog.getByRole('button', { name: '닫기' }).click()
+  await expect(leave).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(leave).toBeHidden()
+  await expect(text(1)).toHaveValue('일반 다시 요청 전의 초안')
+  await dialog.getByRole('button', { name: '닫기' }).click()
+  await leave.getByRole('button', { name: '버리고 닫기' }).click()
+  await expect(dialog).toHaveCount(0)
 })
 
 test('a confirmed design uses a visible brush and waits before resetting later decisions', async () => {
