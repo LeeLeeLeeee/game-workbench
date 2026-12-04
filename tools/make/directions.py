@@ -298,7 +298,7 @@ def check_all(d, base, colors, templates, line, *, editor_hashes=None, reflected
             # reflect already compared the checked pixels with the existing editable files.
             measured.append({"id": "aseprite", "ok": True, "detail": "Aseprite와 PNG가 같은 그림입니다."})
             outputs.append({"file": f"{STEP}/{direction}.aseprite", "label": f"{label} 편집본"})
-        elif all(c["ok"] for c in measured):
+        else:
             ase = folder / f"{direction}.aseprite"
             try:
                 flattened = roundtrip_aseprite(ase, img, colors)
@@ -319,7 +319,7 @@ def check_all(d, base, colors, templates, line, *, editor_hashes=None, reflected
     status.write_json_atomic(folder / "checks.json", checks)
     status.finish(d, STEP, "needs_review", outputs, checks=checks,
                   message=None if ok else "후보나 손질을 고친 뒤 방향 그림을 다시 검사하세요.",
-                  extra_inputs=[o["file"] for o in outputs] if ok or editor_hashes is not None else (),
+                  extra_inputs=[o["file"] for o in outputs],
                   input_hashes=editor_hashes)
     print(json.dumps({"checks": checks}, ensure_ascii=False, indent=1))
     return 0 if ok else 1
