@@ -17,13 +17,19 @@ import pixel
 import status
 import touch
 from conftest import PROP_FIXTURE, read
-from map_geometry import apply_fix, blob_mask, canvas, classify, colour_map, corner_mask, corner_position, position, render, valid_fix, valid_layout, valid_settings
+from map_geometry import apply_fix, blob_mask, canvas, classify, colour_map, corner_mask, corner_position, position, render_ground, render_preview, valid_fix, valid_layout, valid_settings
 from map_walls import piece_for
 from tileset_geometry import RULES, entries, tile_mask, tile_size
 
 NOW = "2026-11-05T12:00:00.000Z"
 SETTINGS = {"size": [8, 8], "tileSize": 16, "view": "side", "tilesets": [], "props": [], "description": "마을 숲길"}
 TERRAINS = [{"id": "grass", "name": "풀", "color": "#205020"}, {"id": "dirt", "name": "흙", "color": "#805030"}]
+
+
+def render(s, terrain, terrains, sets, placements, props):
+    ground, missing, junctions = render_ground(s, terrain, terrains, sets)
+    preview, geometry = render_preview(s, ground, placements, props)
+    return preview, geometry, missing, junctions
 
 
 @pytest.fixture

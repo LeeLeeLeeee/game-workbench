@@ -334,7 +334,7 @@ def registered_actor(game):
     return None
 
 
-def render_room(high, lows, walls, size, actor=None, floor=None):
+def render_room(high, lows, walls, size, actor=None):
     half = size // 2
     rise = len(high[0]) - half
     if actor is None:
@@ -348,11 +348,10 @@ def render_room(high, lows, walls, size, actor=None, floor=None):
     def pos(x, y):
         return origin[0] + (x - y) * half, origin[1] + (x + y) * size // 4
 
-    if floor is None:
-        tile = block(size, 0)
-        base = np.array(tile)
-        base[base[..., 3] != 0] = (106, 98, 89, 255)
-        floor = Image.fromarray(base)
+    tile = block(size, 0)
+    base = np.array(tile)
+    base[base[..., 3] != 0] = (106, 98, 89, 255)
+    floor = Image.fromarray(base)
     for y in range(1, 7):
         for x in range(1, 7):
             room.alpha_composite(floor, pos(x, y))

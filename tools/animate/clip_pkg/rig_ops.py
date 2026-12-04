@@ -371,7 +371,7 @@ def _rig_outline(folder, spec, root, pinned=False):
             if not all_base and key.endswith(".base") and sym[y, x] != line:
                 outside.update((key, ty + dy, tx + dx) for dy, dx in gaps)
     rest = composer.compose(composer.rest())
-    protected = restored["protected"] | {composer.cell(rest, y, x) for y, x in zip(*np.nonzero(rest["idx"] >= 0))}
+    protected = {composer.cell(rest, y, x) for y, x in zip(*np.nonzero(rest["idx"] >= 0))}
     edits = {}
     for cell, flags in seen.items():
         if cell in protected:
@@ -397,7 +397,7 @@ def _rig_outline(folder, spec, root, pinned=False):
     trimmed = sum(new == "." for new in edits.values())
     for key in changed_shapes:
         composer.save(key)
-    standard = outline_rules.tidy(data, folder / "rig", tag, outline_rule(folder, spec), protect=restored["protected"])
+    standard = outline_rules.tidy(data, folder / "rig", tag, outline_rule(folder, spec))
     return {"cells": len(edits) - trimmed, "trimmed": trimmed,
             "shapes": sorted(changed_shapes | set(standard["shapes"]) | set(restored["shapes"])),
             "standard": {"cells": standard["cells"], "faultsBefore": standard["before"], "faultsAfter": standard["after"]},

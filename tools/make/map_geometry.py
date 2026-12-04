@@ -727,9 +727,3 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), pa
         preview.alpha_composite(light_image(image, x, y, lights, brightness), (x - left, y - top))
     draw_pictures("front")
     return preview, {"size": list(preview.size), "origin": [-left, -top]}
-
-
-def render(s, terrain, terrains, sets, placements, props):
-    ground, missing, junctions = render_ground(s, terrain, terrains, sets)
-    preview, geometry = render_preview(s, ground, placements, props)
-    return preview, geometry, missing, junctions

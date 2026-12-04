@@ -17,10 +17,7 @@ import numpy as np
 from ..common import dilate8, edge_mask, hex6, mask_bbox
 from ..rig_render import RigView, save_frames
 
-try:
-    from ...colour import aseprite_run
-except ImportError:  # imported as top-level `checks`
-    from colour import aseprite_run
+from colour import aseprite_run
 
 LUA = Path(__file__).with_name("make_fixture.lua")
 SYMBOLS = ".123456789abcdefghijklmnopqrstuvwxyz"

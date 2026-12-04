@@ -177,10 +177,6 @@ def trial(a, ex, ey, sx, sy):
     return {"sx": sx, "sy": sy, "ox": ox, "oy": oy, "contrast": fit - half, "fit": fit}
 
 
-def best_of(trials):
-    return max(trials, key=lambda t: (round(t["contrast"], 9), -t["sx"] - t["sy"]))
-
-
 def detect_grid(a, target_height=None):
     ex, ey = edge_profile(a, 1), edge_profile(a, 0)
     # Blocks of 3-4 px are searched apart and added: in the same search their peaks would push a real 4+ px grid out of

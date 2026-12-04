@@ -24,12 +24,8 @@ from PIL import Image
 
 from . import colormath as cm
 
-try:
-    from ..checks import rig_check
-    from ..checks.common import finding, hex6, points, report
-except ImportError:  # imported as top-level `colour` with tools/partrig on sys.path
-    from checks import rig_check
-    from checks.common import finding, hex6, points, report
+from checks import rig_check
+from checks.common import finding, hex6, points, report
 
 OUTLINE = 1
 # A: palette. Values from the spec 7-2 table (calibrated on the knight and 8 Lospec palettes).

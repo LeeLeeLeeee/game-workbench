@@ -255,11 +255,7 @@ def differences(terrain, base):
             for y, row in enumerate(terrain) for x, cell in enumerate(row) if cell != base[y][x]]
 
 
-def migrate(d, spec, layout, inputs, base=None):
-    if "terrainEdits" in layout:
-        return layout
-    if base is None:
-        base = table(d, spec)
+def migrate(d, spec, layout, inputs, base):
     from map import resources
     terrains, _, _, tile_inputs = resources(d, {**spec["map"], "props": []})
     required = [PIXEL, *tile_inputs]

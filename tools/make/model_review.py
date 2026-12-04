@@ -5,7 +5,6 @@ import shutil
 import subprocess
 
 import aseprite_io
-from _common.vlm_review import validate_review_answer
 
 # The app runs a review for up to 900 s, as here.
 REVIEW_WAIT = 960

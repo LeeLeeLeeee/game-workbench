@@ -4,17 +4,18 @@ import subprocess
 import pytest
 
 import model_review
+from _common.vlm_review import validate_review_answer
 
 
 @pytest.mark.parametrize("value", [1, 1.0])
 def test_validate_review_answer_accepts_integer_values(value):
-    model_review.validate_review_answer(value, {"type": "integer"}, "frames[0].frame")
+    validate_review_answer(value, {"type": "integer"}, "frames[0].frame")
 
 
 @pytest.mark.parametrize("value", [1.5, True])
 def test_validate_review_answer_rejects_non_integer_values(value):
     with pytest.raises(ValueError, match=r"frames\[0\]\.frame의 값 형식이 다릅니다\."):
-        model_review.validate_review_answer(value, {"type": "integer"}, "frames[0].frame")
+        validate_review_answer(value, {"type": "integer"}, "frames[0].frame")
 
 
 @pytest.mark.parametrize("by", ["codex", "claude"])

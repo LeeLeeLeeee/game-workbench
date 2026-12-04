@@ -79,10 +79,9 @@ class CleanMini(Case):
         self.assertEqual(bad.returncode, 2)
 
     def test_package_import_path(self):
-        p = subprocess.run([sys.executable, "-c", "import partrig.checks as c, partrig.colour as k; "
-                            "print(c.run.__module__, k.check.__module__)"], cwd=PARTRIG.parent,
-                           capture_output=True, text=True, env=ENV)
-        self.assertEqual(p.stdout.split(), ["partrig.checks.rig_check", "partrig.colour.color_check"], p.stderr)
+        p = subprocess.run([sys.executable, "-c", "import partrig.checks as c; print(c.run.__module__)"],
+                           cwd=PARTRIG.parent, capture_output=True, text=True, env=ENV)
+        self.assertEqual(p.stdout.split(), ["partrig.checks.rig_check"], p.stderr)
 
 
 class SeededDefects(Case):

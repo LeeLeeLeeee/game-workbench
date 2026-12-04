@@ -1,4 +1,4 @@
-"""Run Aseprite in batch mode for the colour tools (palette_reorder, remap) and fixtures.
+"""Run Aseprite in batch mode for the test fixtures (checks/testkit).
 
 NOTICE: the time limit, stderr tail and temp-path scrubbing follow MalloyTheDev/aseprite-mcp
 (MIT License, Copyright (c) 2026 Brendan Malloy), src/aseprite_mcp/core/runner.py and core/errors.py.

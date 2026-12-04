@@ -442,8 +442,12 @@ class ClipTests(unittest.TestCase):
                     fx["fx_spark"] = self.folder / f"spark-{i}-{spark[i + 1]}.png"
                     effect(spark[i + 1]).save(fx["fx_spark"])
                 files.append({"ms": ms[i], "body": str(body), "fx": {k: str(v) for k, v in fx.items()}})
-            clip.aseprite_io.build_rig(target, {"canvas": [4, 4], "palette": spec["source"]["palette"],
-                                                "fx": ["fx_spark"], "frames": files, "tags": []})
+            with tempfile.TemporaryDirectory() as tmp:
+                job = Path(tmp) / "in.json"
+                job.write_text(json.dumps({"file": str(target), "canvas": [4, 4], "palette": spec["source"]["palette"],
+                                           "fx": ["fx_spark"], "frames": files, "tags": []}))
+                clip.aseprite_io.run(["-b", "--script-param", f"in={job}", "--script",
+                                      str(clip.aseprite_io.HERE / "build.lua")])
 
         held = {"at": [1, 2], "pose": "held", "layer": "front"}
         raised = {"at": [2, 1], "pose": "raised", "layer": "back"}

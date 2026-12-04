@@ -386,9 +386,3 @@ def build(dump: dict, colors: dict | None, source: dict) -> dict:
         "frames": frames,
         "warnings": sort_findings(warnings, frame_order),
     }
-
-
-def tile_bytes(rig: dict, part: str, variant: str) -> bytes:
-    """Index bytes of a variant, rebuilt from its rows."""
-    sym = {s: i for i, s in enumerate(rig["palette"]["symbols"])}
-    return bytes(sym[ch] for row in rig["parts"][part]["variants"][variant]["rows"] for ch in row)
