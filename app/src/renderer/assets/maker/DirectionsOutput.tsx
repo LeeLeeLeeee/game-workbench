@@ -31,16 +31,23 @@ export function DirectionsOutput({ gameId, view, version, backdrop, directionRev
     <div className="mk-img-stage" data-backdrop={backdrop}>
       <img src={picture} alt={labels.join(', ')} style={{ maxWidth: '100%', imageRendering: 'pixelated' }} />
     </div>
-    <ul className="mk-checks" aria-label="방향별 다른 모델 검사">
+    <ul className="mk-checks" aria-label="방향별 검사">
       {info.draw.map(id => {
         const result = step?.checks.find(check => check.id === 'directionLook' && check.candidate === `07-directions/${id}.png`)
+        const label = directionView(id).label
+        const prefix = `${label} · `
+        const failures = step?.checks
+          .filter(check => check.id.startsWith(`${id}.`) && !check.ok)
+          .map(({ detail }) => detail.startsWith(prefix) ? detail.slice(prefix.length) : detail) ?? []
+        const failed = failures.length > 0
         const passed = result?.severity === 'pass'
         const motion = `07-directions/${id}`
         const hasEditor = step?.outputs.some(output => output.file === `${motion}.aseprite`)
         return <li key={id}>
-          <span className="check-label">{directionView(id).label}</span>
-          <Badge text={passed ? '통과' : '주의'} tier={passed ? 'done' : 'attention'} />
-          <span className="check-detail">{result?.detail ?? '다른 모델 검사 안 함'}</span>
+          <span className="check-label">{label}</span>
+          <Badge text={failed ? '안 맞음' : passed ? '통과' : '주의'}
+            tier={failed ? 'stopped' : passed ? 'done' : 'attention'} />
+          <span className="check-detail">{failed ? failures.join(' · ') : result?.detail ?? '다른 모델 검사 안 함'}</span>
           {directionReview && hasEditor && <AsepriteButton gameId={gameId} name={char} source="maker" motion={motion} />}
         </li>
       })}

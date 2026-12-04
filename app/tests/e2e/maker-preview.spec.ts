@@ -1,6 +1,6 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -113,7 +113,7 @@ test('shows direction model judgments and leaves confirmation enabled', async ()
 
   status.steps[step] = reviewed
   saveStatus()
-  const verdicts = page.getByRole('list', { name: '방향별 다른 모델 검사' })
+  const verdicts = page.getByRole('list', { name: '방향별 검사' })
   await expect(verdicts.getByRole('listitem').filter({ hasText: '아래 · 앞모습' })).toContainText('다른 모델 검사 안 함')
   await expect(verdicts.getByRole('listitem').filter({ hasText: '위 · 뒷모습' })).toContainText(detail)
   await expect(page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })).toBeEnabled()
@@ -792,7 +792,7 @@ test('reflects a saved direction in the current review and reruns its checks', a
   if (await back.isVisible()) await back.click()
   await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${char}"]`).click()
   await page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /방향 그림/ }).click()
-  const verdicts = page.getByRole('list', { name: '방향별 다른 모델 검사' })
+  const verdicts = page.getByRole('list', { name: '방향별 검사' })
   const open = page.getByRole('button', { name: 'Aseprite로 열기', exact: true })
   await expect(open).toHaveCount(2)
   for (const label of [templates.s.label, templates.n.label]) {
@@ -877,4 +877,68 @@ test('refuses edited weapon poses and still allows reviews without a saved expor
   await expect(confirm).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Aseprite에서 고친 것 반영' })).toHaveCount(0)
   expect(JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8'))).toEqual(decisions)
+})
+
+test('opens and reflects a direction that failed its first check', async () => {
+  const char = 'direction_failed'
+  const dir = join(root, 'game/art/make', char)
+  cpSync(FIXTURE, dir, { recursive: true })
+  const read = (file: string) => readFileSync(join(dir, file))
+  const digest = (file: string) => createHash('sha256').update(read(file)).digest('hex')
+  const write = (file: string, data: unknown) => writeFileSync(join(dir, file), JSON.stringify(data))
+  const step = '07-directions'
+  const spec = JSON.parse(read('spec.json').toString()) as CharacterSpecFile
+  write('spec.json', { ...spec, char, view: 'side', parts: false, directions: { set: 'top-down' } })
+  const manifest = JSON.parse(read('requests/manifest.json').toString()) as ManifestFile
+  manifest.steps = manifest.steps.filter(record => record.id !== '05-joints' && record.id !== '06-parts')
+  manifest.steps.push({ id: step, gate: true, file: `requests/${step}.md`, outDir: step })
+  write('requests/manifest.json', { ...manifest, char, specSha256: digest('spec.json') })
+  const status = JSON.parse(read('status.gate1.json').toString()) as StatusFile
+  delete status.steps['05-joints']
+  delete status.steps['06-parts']
+  for (const record of Object.values(status.steps)) record.state = 'done'
+  status.steps[step] = { ...status.steps['04-touch'], state: 'pending', attempt: 0, checks: [], outputs: [] }
+  write('status.json', { ...status, char, manifestSha256: digest('requests/manifest.json'), updatedAt: new Date().toISOString() })
+  write('decisions.json', { version: 1, char, decisions: [] })
+  write('requests/directions.json', {
+    s: { label: '아래 · 앞모습', facing: 'south', weaponSide: 'screen left', prompt: 'Draw this character.' },
+    n: { label: '위 · 뒷모습', facing: 'north', weaponSide: 'screen right', prompt: 'Draw this character.' }
+  })
+  const png = new PNG({ width: 24, height: 24 })
+  for (let y = 5; y < 20; y++) for (let x = 7; x < 17; x++) {
+    const border = x === 7 || x === 16 || y === 5 || y === 19
+    png.data.set(border ? [22, 19, 10, 255] : [232, 203, 135, 255], (y * png.width + x) * 4)
+  }
+  const basis = PNG.sync.write(png)
+  mkdirSync(join(dir, '04-touch'), { recursive: true })
+  const base = join(dir, '04-touch/base.png')
+  writeFileSync(base, basis)
+  mkdirSync(join(dir, step, 'patches/n'), { recursive: true })
+  write(`${step}/patches/n/patches.json`, {
+    patches: [{ x: 10, y: 10, before: '#e8cb87', after: '#ff0000' }]
+  })
+  const cli = join(APP_DIR, '../tools/make/directions.py')
+  for (const id of ['s', 'n']) writeFileSync(join(dir, step, `ref-${id}.png`), basis)
+  execFileSync('python3', [cli, dir, 's', '--from', base])
+  expect(spawnSync('python3', [cli, dir, 'n', '--from', base]).status).toBe(1)
+
+  const back = page.getByRole('button', { name: '에셋', exact: true }).and(page.locator('.screen-back'))
+  if (await back.isVisible()) await back.click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${char}"]`).click()
+  await page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /방향 그림/ }).click()
+  const north = page.getByRole('list', { name: '방향별 검사' })
+    .getByRole('listitem').filter({ hasText: '위 · 뒷모습' })
+  await expect(north.getByText('안 맞음', { exact: true })).toBeVisible()
+  await expect(north.getByText('팔레트 밖 1칸', { exact: true })).toBeVisible()
+  await expect(north.getByRole('button', { name: 'Aseprite로 열기', exact: true })).toBeVisible()
+  const confirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
+  await expect(confirm).toHaveCount(0)
+
+  execFileSync('aseprite', ['-b', base, '--save-as', join(dir, step, 'n.aseprite')])
+  await expect(page.getByText('Aseprite에서 저장한 방향 그림이 반영되지 않았습니다.', { exact: true })).toBeVisible()
+  await expect(confirm).toHaveCount(0)
+  await page.getByRole('button', { name: 'Aseprite에서 고친 것 반영', exact: true }).click()
+  await expect(page.getByText(/^다시 검사했습니다 · 안 맞음 0 · 주의 /)).toBeVisible()
+  await expect(north.getByText('안 맞음', { exact: true })).toHaveCount(0)
+  await expect(confirm).toBeEnabled()
 })
