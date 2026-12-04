@@ -420,6 +420,100 @@ class ClipTests(unittest.TestCase):
             clip_review.recheck(self.folder, self.spec)
         self.assertEqual(json.loads(result.read_bytes())["open"], [*previous_open, reminder])
 
+    def test_restore_cut_puts_one_redrawn_cut_back_on_every_layer_and_undo_returns_the_checked_draft(self):
+        spec = {**self.spec, "version": 1, "id": self.folder.name, "frameCount": 4, "targetFrames": [2, 3], "hand": True}
+        clip.write_json(self.folder / "request.json", spec)
+        draft = self.folder / "draft.aseprite"
+        ms = [80, 90, 100, 110]
+
+        def effect(x):
+            image = Image.new("RGBA", (4, 4))
+            image.putpixel((x, 0), (48, 64, 80, 255))
+            return image
+
+        def build(target, bodies, spark):
+            files = []
+            for i, x in enumerate(bodies):
+                body = self.folder / f"body-{len(files)}-{x}.png"
+                self.frame(x).save(body)
+                fx = {}
+                if i + 1 in spark:
+                    fx["fx_spark"] = self.folder / f"spark-{i}-{spark[i + 1]}.png"
+                    effect(spark[i + 1]).save(fx["fx_spark"])
+                files.append({"ms": ms[i], "body": str(body), "fx": {k: str(v) for k, v in fx.items()}})
+            clip.aseprite_io.build_rig(target, {"canvas": [4, 4], "palette": spec["source"]["palette"],
+                                                "fx": ["fx_spark"], "frames": files, "tags": []})
+
+        held = {"at": [1, 2], "pose": "held", "layer": "front"}
+        raised = {"at": [2, 1], "pose": "raised", "layer": "back"}
+        build(draft, [0, 1, 0, 1], {3: 3})
+        clip.write_json(self.folder / "hand.json", {"version": 1, "source": "marked", "frames": [held] * 4})
+        self.preserve_draft()
+        shutil.copyfile(self.folder / "hand.json", self.folder / ".baseline" / "hand.json")
+        build(draft, [0, 2, 3, 1], {3: 2})
+        clip.write_json(self.folder / "hand.json", {"version": 1, "source": "marked", "frames": [held, raised, raised, held]})
+        self.frame(0).save(self.folder / "reference.png")
+        (self.folder / "review.md").write_text("두 컷을 다시 그리고 네 컷을 모두 재생해 확인했습니다.")
+        clip.review(self.folder, spec, Path("review.md"), "draft", ["2번: 팔을 더 올려야 합니다."])
+        result_file = self.folder / "result.json"
+        checked = json.loads(result_file.read_bytes())
+        self.assertEqual(checked["revision"], {"redrawn": [2, 3], "retimed": []})
+        checked_draft = clip.digest(draft)
+        _, saved = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(self.folder / ".baseline" / "draft.aseprite"))
+        _, before = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
+
+        def run(*args):
+            with patch.object(sys, "argv", ["clip.py", *args]), patch("sys.stdout", new_callable=StringIO) as output:
+                try:
+                    clip.main("animation")
+                except SystemExit:
+                    pass
+            return json.loads(output.getvalue())
+
+        protected = [draft, result_file, self.folder / "sheet.png", self.folder / "hand.json", self.folder / "status.json"]
+        unchanged = [p.read_bytes() for p in protected]
+        self.assertIn("새로 그린 컷이 아닙니다", run("restore-cut", str(self.folder), "1")["error"])
+        self.assertIn("취소할 컷 되돌리기가 없습니다", run("undo-restore", str(self.folder))["error"])
+        with patch("clip_pkg.restore._review_export", side_effect=ValueError("기준 팔레트 밖 색이 있습니다.")):
+            self.assertEqual(run("restore-cut", str(self.folder), "3")["error"], "기준 팔레트 밖 색이 있습니다.")
+        self.assertEqual([p.read_bytes() for p in protected], unchanged)
+        draft.write_bytes(unchanged[0] + b"saved")
+        self.assertIn("저장한 그림이 있습니다", run("restore-cut", str(self.folder), "3")["error"])
+        draft.write_bytes(unchanged[0])
+        mismatched = self.folder / "plain.aseprite"
+        clip.aseprite_io.build_animation(mismatched, [self.folder / "reference.png"] * 4, spec["source"]["palette"], ms)
+        with self.assertRaisesRegex(ValueError, "다시 요청하세요"):
+            clip.aseprite_io.restore_frames(draft, mismatched, self.folder / "out.aseprite", (4, 4), 4, 3)
+        self.assertEqual([p.read_bytes() for p in protected[:-1]], unchanged[:-1])
+
+        restored = run("restore-cut", str(self.folder), "3")
+        self.assertTrue(restored["ok"], restored)
+        after_ms, after = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
+        self.assertEqual(after_ms, ms)
+        self.assertEqual(after[2].tobytes(), saved[2].tobytes())
+        for i in (0, 1, 3):
+            self.assertEqual(after[i].tobytes(), before[i].tobytes(), f"frame {i + 1}")
+        result = json.loads(result_file.read_bytes())
+        self.assertEqual(result["revision"], {"redrawn": [2], "retimed": []})
+        self.assertEqual(result["restoredCut"], {"frame": 3, "fromAsepriteSha256": checked_draft, "hand": raised})
+        self.assertEqual((result["verdict"], result["open"][-1]), ("draft", "3번을 수정 전 그림으로 되돌렸습니다. 재생해서 확인하세요."))
+        self.assertEqual(json.loads((self.folder / "hand.json").read_bytes())["frames"], [held, raised, held, held])
+        self.assertEqual(json.loads((self.folder / "status.json").read_bytes())["state"], "review")
+
+        undone = run("undo-restore", str(self.folder))
+        self.assertTrue(undone["ok"], undone)
+        self.assertEqual(clip.digest(draft), checked_draft)
+        result = json.loads(result_file.read_bytes())
+        self.assertEqual(result["revision"], {"redrawn": [2, 3], "retimed": []})
+        self.assertNotIn("restoredCut", result)
+        self.assertNotIn("3번을 수정 전 그림으로 되돌렸습니다. 재생해서 확인하세요.", result["open"])
+        self.assertEqual(json.loads((self.folder / "hand.json").read_bytes())["frames"], [held, raised, raised, held])
+
+        previous = json.loads((self.folder / "previous.json").read_bytes())
+        clip.write_json(self.folder / "previous.json", {**previous, "asepriteSha256": "0" * 64})
+        self.assertIn("보존 사본을 확인할 수 없습니다", run("restore-cut", str(self.folder), "3")["error"])
+        self.assertEqual(clip.digest(draft), checked_draft)
+
     def test_failed_frames_look_records_tool_failure(self):
         (self.folder / "draft.aseprite").write_bytes(b"draft")
         clip.write_json(self.folder / "request.json", {**self.spec, "version": 1, "id": self.folder.name})

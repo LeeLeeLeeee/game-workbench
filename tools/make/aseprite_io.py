@@ -217,6 +217,36 @@ def patch_frames(source, output, canvas, count, frames, expected=None):
         install(folder)
 
 
+def restore_frames(source, baseline, output, canvas, count, frame):
+    """Write a copy of `source` whose one-based `frame` has every image layer's cel from `baseline`. Times stay."""
+    if type(frame) is not int or not 1 <= frame <= count:
+        raise ValueError("되돌릴 컷 번호를 확인하세요.")
+
+    def fill(job):
+        shutil.copyfile(source, job / "source.aseprite")
+        shutil.copyfile(baseline, job / "baseline.aseprite")
+        return {"canvas": list(canvas), "count": count, "frame": frame}
+
+    def install(folder):
+        if (folder / "mismatch.json").is_file():
+            raise ValueError("작업본의 캔버스, 프레임 수, 레이어가 수정 전 보존 사본과 다릅니다. 앱에서 이 컷을 다시 요청하세요.")
+        copy_atomic(folder / "output.aseprite", output)
+
+    remote = request(source, "restore-frames", fill)
+    if remote:
+        install(remote)
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        job = {"source": str(Path(source).resolve()), "baseline": str(Path(baseline).resolve()),
+               "file": str(folder / "output.aseprite"), "mismatch": str(folder / "mismatch.json"),
+               "canvas": list(canvas), "count": count, "frame": frame}
+        params = folder / "in.json"
+        params.write_text(json.dumps(job))
+        run(["-b", "--script-param", f"in={params}", "--script", str(HERE / "restore_frames.lua")])
+        install(folder)
+
+
 def build_rig(file, spec):
     """Build body and optional FX cels on separate layers, with frame times and tags."""
     def fill(job):

@@ -85,6 +85,27 @@ it('keeps time-only patches free of PNG inputs and returns a guarded drawing con
   expect(existsSync(join(job, 'output.aseprite'))).toBe(false)
 })
 
+it('restores one frame from the preserved draft with the fixed script, and refuses a frame outside the clip', async () => {
+  writeFileSync(join(job, 'source.aseprite'), 'draft')
+  writeFileSync(join(job, 'baseline.aseprite'), 'baseline')
+  const run = vi.fn(async (_args: string[]) => { writeFileSync(join(job, 'output.aseprite'), 'restored') })
+  await processAsepriteJob(root, request({ operation: 'restore-frames', canvas: [4, 4], count: 6, frame: 3, script: '/ignored.lua' }), 'live', '/repo/parts.lua', run)
+  expect(result()).toEqual({ ok: true })
+  expect(run).toHaveBeenCalledWith(['-b', '--script-param', `in=${join(job, 'in.json')}`, '--script', '/repo/restore_frames.lua'])
+  expect(JSON.parse(readFileSync(join(job, 'in.json'), 'utf8'))).toEqual({
+    source: join(job, 'source.aseprite'), baseline: join(job, 'baseline.aseprite'), file: join(job, 'output.aseprite'),
+    mismatch: join(job, 'mismatch.json'), canvas: [4, 4], count: 6, frame: 3
+  })
+  job = join(root, randomUUID())
+  mkdirSync(job)
+  writeFileSync(join(job, 'source.aseprite'), 'draft')
+  writeFileSync(join(job, 'baseline.aseprite'), 'baseline')
+  const refused = vi.fn(async (_args: string[]) => undefined)
+  await processAsepriteJob(root, request({ operation: 'restore-frames', canvas: [4, 4], count: 6, frame: 7 }), 'live', '/repo/parts.lua', refused)
+  expect(result()).toMatchObject({ ok: false })
+  expect(refused).not.toHaveBeenCalled()
+})
+
 it('builds a layered rig with its frame times and tags using the fixed script', async () => {
   const png = PNG.sync.write(new PNG({ width: 2, height: 1 }))
   for (const name of ['body-0.png', 'body-1.png', 'fx-1-0.png']) writeFileSync(join(job, name), png)

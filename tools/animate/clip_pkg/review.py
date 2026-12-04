@@ -377,10 +377,11 @@ def review(folder, spec, notes, verdict, open_items):
     return _review_export(folder, spec, text, verdict, open_items)
 
 
-def recheck(folder, spec):
+def reviewed_result(folder, spec, refused):
+    """The last check's result.json, when the job is in review and that check still matches its sheet and request."""
     state = json.loads((folder / "status.json").read_bytes())
     if not isinstance(state, dict) or state.get("state") != "review":
-        raise ValueError("검토 중인 동작에서만 고친 그림을 다시 검사할 수 있습니다.")
+        raise ValueError(refused)
     result_file, sheet_file, draft = (folder / name for name in ("result.json", "sheet.png", "draft.aseprite"))
     if any(file.is_symlink() for file in (result_file, sheet_file, draft)):
         raise ValueError("지난 검사 결과와 작업 그림을 확인할 수 없습니다.")
@@ -393,7 +394,12 @@ def recheck(folder, spec):
             or not all(type(ms) is int and 20 <= ms <= 60000 for ms in previous["durations"])
             or not isinstance(previous.get("asepriteSha256"), str) or len(previous["asepriteSha256"]) != 64):
         raise ValueError("지난 검사 결과를 확인할 수 없습니다.")
-    if digest(draft) == previous["asepriteSha256"]:
+    return previous
+
+
+def recheck(folder, spec):
+    previous = reviewed_result(folder, spec, "검토 중인 동작에서만 고친 그림을 다시 검사할 수 있습니다.")
+    if digest(folder / "draft.aseprite") == previous["asepriteSha256"]:
         raise ValueError("Aseprite에서 새로 저장한 그림이 없습니다.")
     previous_open = previous.get("open")
     open_items = [item for item in previous_open if isinstance(item, str)] if isinstance(previous_open, list) else []
@@ -421,7 +427,7 @@ def _seal_draft(draft, expected, changed):
         copy.replace(snapshot)
 
 
-def _review_export(folder, spec, text, verdict, open_items, *, previous=None):
+def _review_export(folder, spec, text, verdict, open_items, *, previous=None, extra=None):
     verify_attachment_approval(folder, spec)
     if previous is None:
         _check_human_list(folder, spec["frameCount"])
@@ -505,7 +511,8 @@ def _review_export(folder, spec, text, verdict, open_items, *, previous=None):
         "durations": durations, "review": text, "verdict": verdict, "open": open_items,
         "warnings": warnings, "metrics": measured, "frameQuality": frames,
         **hand_record, **pose_review, **({"revision": revision} if revision is not None else {}),
-        "look": {k: seen[k] for k in ("by", "model", "readsAs", "matchesRequest", "natural", "problems")} if seen else None}
+        "look": {k: seen[k] for k in ("by", "model", "readsAs", "matchesRequest", "natural", "problems")} if seen else None,
+        **(extra or {})}
     message = ("앱에서 재생 검토 후 등록하세요." if verdict == "ready"
                else f"초안입니다: 남은 문제 {len(open_items)}개. 앱에서 보고 다시 요청하거나 등록하세요.")
     if previous is None:
