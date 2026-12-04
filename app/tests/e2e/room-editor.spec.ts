@@ -2610,7 +2610,15 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   await expect(emptyFinish.getByText('위 재질 변형 0장. 기본 타일을 씁니다. 마무리를 다시 요청하면 바닥 변형을 만듭니다.',
     { exact: true })).toBeVisible()
 
+  const redo = page.getByRole('region', { name: '다시 요청', exact: true })
+  await redo.getByRole('button', { name: '3 마무리', exact: true }).click()
+  await redo.getByLabel('고칠 점', { exact: true }).fill('바닥 변형을 만들어 주세요.')
+  await redo.getByRole('button', { name: '다시 요청', exact: true }).click()
+  await expect(redo).toBeHidden()
+
   const run = promisify(execFile)
+  const { stdout } = await run('python3', [join(appDir, '../tools/make/status.py'), 'prepare', maker])
+  expect(JSON.parse(stdout)).toMatchObject({ next: '05-tileset' })
   await run('python3', [join(appDir, '../tools/make/tileset.py'), maker])
   const variants = readTilesetVariants(JSON.parse(readFileSync(join(maker, 'tileset.json'), 'utf8')).variants)
   if (!variants) throw new Error('The Ink Archive sample did not produce variants')
