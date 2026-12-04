@@ -329,6 +329,8 @@ function jobState(job: AnimationView): string {
   if (job.state === 'requested' && !job.stale && !job.running) {
     if (job.queued !== undefined) return `대기 ${job.queued + 1}번째`
     if (job.lastRun === undefined) return '실행 기다림'
+  }
+  if (!job.stale && !job.running && (job.state === 'requested' || job.state === 'working')) {
     return job.lastRun === 'failed' ? '멈춤 · 실행 실패' : '멈춤'
   }
   const word = job.state === 'review' && !job.stale ? '내 차례' : job.running ? '에이전트 작업 중'
