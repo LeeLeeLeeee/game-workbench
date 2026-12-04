@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import stat
 import subprocess
 from tempfile import TemporaryDirectory
@@ -269,7 +270,7 @@ def run(asset, run_id):
         result = {"ok": True, "attempt": 1, "startedAt": started_at, "suffix": suffix}
     except (Stop, OSError, ValueError, ImportError) as error:
         result = {"ok": False, "reason": str(error), "attempt": 1, "startedAt": started_at}
-    write_json_atomic(scratch / "result.json", result)
+    write_json_atomic(scratch / "result.json", {"version": 1, **result})
     return result
 
 
