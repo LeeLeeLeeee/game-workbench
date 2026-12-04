@@ -115,6 +115,8 @@ export function App() {
     if (nextTab === 'assets') setAssetsRoute((r) => ({ key: r.key + 1, route: { view: 'home' } }))
     if (nextTab === 'skills') setSkillsEntry((e) => ({ key: e.key + 1, mode: 'library', play: null, asset: null }))
     if (nextTab === 'logic') setLogicFocus((f) => ({ key: f.key + 1, scene: null }))
+    // The attempt the AI opened was shown once; a menu opens its own start.
+    setExperimentFocus(null)
     setGameId(nextGameId)
     setTab(nextTab)
     void window.wb.setLast({ gameId: nextGameId, tab: nextTab, item: null })
@@ -131,6 +133,8 @@ export function App() {
   }
   const toSkills = (mode: SkillsMode, play: PlayOpen | null, asset: AssetLocation | null = null): void => {
     setSkillsEntry((e) => ({ key: e.key + 1, mode, play, asset }))
+    // navigation.open sets the focus again right after this, for the attempt it opens.
+    setExperimentFocus(null)
     setTab('skills')
   }
   const toLogic = (scene: string | null): void => {
