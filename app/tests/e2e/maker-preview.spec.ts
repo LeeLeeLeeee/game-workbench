@@ -871,7 +871,7 @@ test('refuses edited weapon poses and still allows reviews without a saved expor
   writeFileSync(join(dir, editor), 'saved edit')
 
   const message = 'Aseprite에서 고친 무기 자세는 아직 반영할 수 없습니다. 다시 요청하면 고친 편집본은 이전 시도에 보관됩니다.'
-  const result = await page.evaluate(({ step, char }) => window.wb.makerConfirm('preview', char, step), { step, char })
+  const result = await page.evaluate(({ step, char }) => window.wb.makerConfirm('preview', char, step), { step, char } as const)
   expect(result).toMatchObject({ ok: false, problems: [{ field: step, message }] })
   await expect(page.getByText(message, { exact: true })).toBeVisible()
   await expect(confirm).toBeDisabled()

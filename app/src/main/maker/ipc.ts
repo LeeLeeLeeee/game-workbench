@@ -94,7 +94,7 @@ function editorChanged(game: string, dir: string, file: string, expected: string
   }
 }
 
-function unexportedEditors(game: string, make: ReturnType<typeof store>, char: string, view: MakerView): MakerView['asepriteUnexported'] {
+function unexportedEditors(game: string, make: ReturnType<typeof store>, char: string, view: Pick<MakerView, 'job' | 'spec' | 'dir'>): MakerView['asepriteUnexported'] {
   const step = view.job.steps.at(-1)
   if (step?.state !== 'needs_review') return
   if (step.id === '07-directions') {
