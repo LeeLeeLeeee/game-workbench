@@ -16,6 +16,7 @@ from clean import darkest
 from item_preview import character_basis, grip_sheet, icon_length, icon_tip, save_held_review
 from kinds.finalize import begin, load_confirmed_picture, picture_checks, record_checks
 from pixel import convert, fits_check, load_rgba, outline_gaps, projected_span
+from reflect import animation_cells, reflected_patches
 from touch import (LIGHT, OUTLINE_FILE, apply_patches, cell_coordinates, colour, edits, format_cells,
                    outline_measure, outline_protected, outline_tidy, sheet)
 
@@ -83,6 +84,15 @@ def patched_pose(folder, spec, pose, version, span):
 
 def require_pose_step(d):
     queue = status.prepare(d)
+    folder = d / STEP
+    export = folder / "export.json"
+    if export.is_file():
+        snapshot = json.loads(export.read_text(encoding="utf-8"))
+        expected = snapshot.get("asepriteSha256") if isinstance(snapshot, dict) else None
+        char = status.read_json(d / "spec.json")["char"]
+        editor = folder / f"{char}-poses.aseprite"
+        if expected and editor.is_file() and status.sha256(editor) != expected:
+            raise status.Stop("Aseprite에서 저장한 무기 자세를 먼저 반영하세요.")
     if queue["next"] != STEP:
         raise status.Stop(queue["stop"] or "무기 자세 차례가 아닙니다.")
 
@@ -145,82 +155,156 @@ def run(d, version=1, prepare=False, review_by=None):
     try:
         item, length, span = confirmed_item(d, spec)
         frames = {pose: patched_pose(folder, spec, pose, version, span)[0] for pose in ANGLES}
-        for pose, img in frames.items():
-            grid_file = f"{STEP}/review/{pose}-grid.png"
-            grip_sheet(img).save(d / grid_file)
-            Image.fromarray(img).save(folder / "review" / f"{pose}.png")
-            outputs.append({"file": grid_file, "label": f"{pose} 좌표"})
-        if prepare:
-            print(folder / "review")
-            return 0
-
-        settings = spec["item"]
-        points = json.loads((folder / "poses.json").read_text(encoding="utf-8"))["poses"]
-        fixes = folder / "grips.json"
-        override = json.loads(fixes.read_text(encoding="utf-8"))["poses"] if fixes.is_file() else {}
-        size = settings["size"]
-        checks, cells, lengths = [], {}, []
-        for cell, (pose, img) in enumerate(frames.items()):
-            grip = override.get(pose, points[pose]["grip"])
-            tip = points[pose]["tip"]
-            if not all(status.item_point(p, size) for p in (grip, tip)):
-                raise ValueError(f"{pose}: 잡는 점과 끝점을 {size}×{size} 칸 안에 적으세요.")
-            cells[pose] = {"cell": cell, "grip": grip, "tip": tip, "angle": ANGLES[pose]}
-            lengths.append(math.dist(grip, tip))
-            checks.extend(pose_checks(img, spec, pose, grip, tip, length))
-        spread = max(lengths) - min(lengths)
-        checks.append({"id": "lengthSpread", "ok": spread <= 2, "detail": f"자세 사이 길이 차이 {spread:.2f}px(2px 이내)"})
-
-        char, made_for = spec["char"], settings["madeFor"]
-        sheet_file = f"{char}.poses.png"
-        pixels = np.concatenate(list(frames.values()), axis=1)
-        Image.fromarray(pixels).save(folder / sheet_file)
-        # 05 owns the input item.json. The final output contract installs this version as item.json.
-        status.write_json_atomic(folder / "item.json", {
-            **item, "poseSet": {"version": 1, "sheet": sheet_file, "poses": cells, "madeFor": made_for},
-        })
-        outputs.extend([{"file": f"{STEP}/{sheet_file}", "label": "무기 네 자세"},
-                        {"file": f"{STEP}/item.json", "label": "무기 자세 정보"}])
-        canvas, hand = character_basis(d, made_for)
-        if hand:
-            pose = hand["pose"]
-            save_held_review(d, STEP, canvas, hand, frames[pose], cells[pose]["grip"], outputs)
-
-        if all(c["ok"] for c in checks):
-            ase = folder / f"{char}-poses.aseprite"
-            with TemporaryDirectory(dir=folder) as temp:
-                paths = []
-                for pose, img in frames.items():
-                    path = Path(temp) / f"{pose}.png"
-                    Image.fromarray(img).save(path)
-                    paths.append(path)
-                retry_aseprite(build_animation, ase, paths, spec["criteria"]["palette"]["colors"], [100] * len(paths))
-            editor_hash = status.sha256(ase)
-            flat, meta = retry_aseprite(export_animation, ase)
-            exported = np.asarray(flat)
-            ok = (len(meta["frames"]) == len(frames) and exported.shape == pixels.shape
-                  and not edits(exported, pixels) and editor_hash == status.sha256(ase))
-            checks.append({"id": "aseprite", "ok": ok, "detail": "Aseprite 네 프레임과 무기 자세 PNG 일치"})
-            if ok:
-                status.write_json_atomic(folder / "export.json", {"asepriteSha256": editor_hash})
-                outputs.append({"file": f"{STEP}/{ase.name}", "label": "편집할 무기 네 자세"})
-        ok = all(c["ok"] for c in checks)
-        if ok and review_by:
-            try:
-                look(d, spec, outputs, review_by)
-            except (OSError, ValueError, subprocess.TimeoutExpired) as error:
-                status.write_json_atomic(folder / "review/look.json", {"error": str(error)})
-                print(error, file=sys.stderr)
-            outputs.append({"file": f"{STEP}/review/look.json", "label": "다른 모델의 그림 검토"})
-        record_checks(d, STEP, "needs_review", checks, outputs,
-                      message=None if ok else "잡는 점 또는 그림을 고친 뒤 네 자세를 다시 검사하세요.")
-        print(json.dumps({"checks": checks}, ensure_ascii=False, indent=1))
-        return 0 if ok else 1
+        return check_poses(d, spec, version, item, length, frames, outputs, prepare=prepare, review_by=review_by)
     except (status.Stop, OSError, ValueError, KeyError, TypeError, IndexError) as error:
         record_checks(d, STEP, "failed", [], outputs, message=str(error),
                       cause="tool" if isinstance(error, AsepriteError) else None)
         print(error, file=sys.stderr)
         return 1
+
+
+def check_poses(d, spec, version, item, length, frames, outputs, *, prepare=False, review_by=None, editor_hash=None):
+    folder = d / STEP
+    for pose, img in frames.items():
+        grid_file = f"{STEP}/review/{pose}-grid.png"
+        grip_sheet(img).save(d / grid_file)
+        Image.fromarray(img).save(folder / "review" / f"{pose}.png")
+        outputs.append({"file": grid_file, "label": f"{pose} 좌표"})
+    if prepare:
+        print(folder / "review")
+        return 0
+
+    settings = spec["item"]
+    points = json.loads((folder / "poses.json").read_text(encoding="utf-8"))["poses"]
+    fixes = folder / "grips.json"
+    override = json.loads(fixes.read_text(encoding="utf-8"))["poses"] if fixes.is_file() else {}
+    size = settings["size"]
+    checks, cells, lengths = [], {}, []
+    for cell, (pose, img) in enumerate(frames.items()):
+        grip = override.get(pose, points[pose]["grip"])
+        tip = points[pose]["tip"]
+        if not all(status.item_point(p, size) for p in (grip, tip)):
+            raise ValueError(f"{pose}: 잡는 점과 끝점을 {size}×{size} 칸 안에 적으세요.")
+        cells[pose] = {"cell": cell, "grip": grip, "tip": tip, "angle": ANGLES[pose]}
+        lengths.append(math.dist(grip, tip))
+        checks.extend(pose_checks(img, spec, pose, grip, tip, length))
+    spread = max(lengths) - min(lengths)
+    checks.append({"id": "lengthSpread", "ok": spread <= 2, "detail": f"자세 사이 길이 차이 {spread:.2f}px(2px 이내)"})
+
+    char, made_for = spec["char"], settings["madeFor"]
+    sheet_file = f"{char}.poses.png"
+    pixels = np.concatenate(list(frames.values()), axis=1)
+    Image.fromarray(pixels).save(folder / sheet_file)
+    # 05 owns the input item.json. The final output contract installs this version as item.json.
+    status.write_json_atomic(folder / "item.json", {
+        **item, "poseSet": {"version": 1, "sheet": sheet_file, "poses": cells, "madeFor": made_for},
+    })
+    outputs.extend([{"file": f"{STEP}/{sheet_file}", "label": "무기 네 자세"},
+                    {"file": f"{STEP}/item.json", "label": "무기 자세 정보"}])
+    canvas, hand = character_basis(d, made_for)
+    if hand:
+        pose = hand["pose"]
+        save_held_review(d, STEP, canvas, hand, frames[pose], cells[pose]["grip"], outputs)
+
+    ase = folder / f"{char}-poses.aseprite"
+    if editor_hash is None and all(c["ok"] for c in checks):
+        with TemporaryDirectory(dir=folder) as temp:
+            paths = []
+            for pose, img in frames.items():
+                path = Path(temp) / f"{pose}.png"
+                Image.fromarray(img).save(path)
+                paths.append(path)
+            retry_aseprite(build_animation, ase, paths, spec["criteria"]["palette"]["colors"], [100] * len(paths))
+        editor_hash = status.sha256(ase)
+        flat, meta = retry_aseprite(export_animation, ase)
+        exported = np.asarray(flat)
+        ok = (len(meta["frames"]) == len(frames) and exported.shape == pixels.shape
+              and not edits(exported, pixels) and editor_hash == status.sha256(ase))
+        checks.append({"id": "aseprite", "ok": ok, "detail": "Aseprite 네 프레임과 무기 자세 PNG 일치"})
+        if not ok:
+            editor_hash = None
+    elif editor_hash is not None:
+        checks.append({"id": "aseprite", "ok": True, "detail": "Aseprite 네 프레임과 무기 자세 PNG 일치"})
+    if editor_hash is not None:
+        status.write_json_atomic(folder / "export.json", {"version": version, "asepriteSha256": editor_hash})
+        outputs.append({"file": f"{STEP}/{ase.name}", "label": "편집할 무기 네 자세"})
+    ok = all(c["ok"] for c in checks)
+    if ok and review_by:
+        try:
+            look(d, spec, outputs, review_by)
+        except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+            status.write_json_atomic(folder / "review/look.json", {"error": str(error)})
+            print(error, file=sys.stderr)
+        outputs.append({"file": f"{STEP}/review/look.json", "label": "다른 모델의 그림 검토"})
+    record_checks(d, STEP, "needs_review", checks, outputs,
+                  message=None if ok else "잡는 점 또는 그림을 고친 뒤 네 자세를 다시 검사하세요.")
+    print(json.dumps({"checks": checks}, ensure_ascii=False, indent=1))
+    return 0 if ok else 1
+
+
+def reflection_basis(d, attempt):
+    _, spec, _, progress, decisions = status.load(d)
+    steps = progress["steps"]
+    record = steps.get(STEP, {})
+    if (record.get("state") != "needs_review" or record.get("attempt") != attempt
+            or any(r["state"] != "done" for key, r in steps.items() if key != STEP)
+            or any(dec["id"] not in steps[dec["step"]]["handled"] for dec in decisions)):
+        raise ValueError("현재 무기 자세 확인에서만 Aseprite 저장을 반영할 수 있습니다.")
+    if status.aseprite_edited(d) or status.changed_inputs(d, record):
+        raise ValueError("기준 아이콘이나 무기 자세의 검사 입력이 바뀌었습니다.")
+    folder = d / STEP
+    try:
+        snapshot = json.loads((folder / "export.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        snapshot = None
+    if (not isinstance(snapshot, dict) or type(snapshot.get("version")) is not int
+            or snapshot["version"] < 1 or not isinstance(snapshot.get("asepriteSha256"), str)):
+        raise ValueError("편집본의 원본 판 기록을 읽을 수 없습니다. 무기 자세를 다시 요청하세요.")
+    ase = folder / f"{spec['char']}-poses.aseprite"
+    if ase.resolve() != ase:
+        raise ValueError("무기 자세 편집본의 바로가기를 사용할 수 없습니다.")
+    editor_hash = status.sha256(ase)
+    if editor_hash == snapshot["asepriteSha256"]:
+        raise ValueError("이미 Aseprite 저장이 반영되었습니다. 원본을 다시 여세요.")
+    return spec, record.get("inputs", {}), snapshot, ase, editor_hash
+
+
+def reflect(d, attempt):
+    d = d.resolve()
+    basis = reflection_basis(d, attempt)
+    spec, _, snapshot, ase, editor_hash = basis
+    folder = d / STEP
+    version = snapshot["version"]
+    item, length, span = confirmed_item(d, spec)
+    size = spec["item"]["size"]
+    checked = load_rgba(folder / f"{spec['char']}.poses.png")
+    if checked.shape != (size, size * len(ANGLES), 4):
+        raise ValueError("마지막으로 검사한 무기 자세 그림의 크기가 다릅니다.")
+    working = {}
+    for pose, cell in zip(ANGLES, np.split(checked, len(ANGLES), axis=1)):
+        img, patches = patched_pose(folder, spec, pose, version, span)
+        if not np.array_equal(img, cell):
+            raise ValueError(f"{pose}: 작업 그림과 패치가 마지막으로 검사한 무기 자세와 다릅니다.")
+        working[pose] = img, patches
+    if status.sha256(ase) != editor_hash:
+        raise ValueError("내보내기 전에 무기 자세 편집본이 바뀌었습니다. 다시 반영하세요.")
+    picture, metadata = retry_aseprite(export_animation, ase)
+    if status.sha256(ase) != editor_hash:
+        raise ValueError("내보내는 동안 무기 자세 편집본이 바뀌었습니다. 다시 반영하세요.")
+    frames = dict(zip(ANGLES, animation_cells(picture, metadata, size, len(ANGLES))))
+    additions = {}
+    for pose, exported in frames.items():
+        img, patches = working[pose]
+        added = reflected_patches(img, exported)
+        if added:
+            additions[pose] = patches + added
+    if reflection_basis(d, attempt) != basis:
+        raise ValueError("내보내는 동안 무기 자세가 바뀌었습니다. 다시 반영하세요.")
+    for pose, patches in additions.items():
+        patch_dir = folder / "patches" / pose
+        patch_dir.mkdir(parents=True, exist_ok=True)
+        status.write_json_atomic(patch_dir / "patches.json", {"patches": patches})
+    return check_poses(d, spec, version, item, length, frames, [], editor_hash=editor_hash)
 
 
 def look(d, spec, outputs, by):
@@ -258,6 +342,7 @@ if __name__ == "__main__":
     mode.add_argument("--box", nargs=4, type=int, metavar=("X", "Y", "W", "H"), help="선택한 자세의 현재 색 격자")
     mode.add_argument("--outline", action="store_true", help="선택한 자세의 외곽선 손질 후보")
     mode.add_argument("--outline-accept", action="store_true", help="선택한 자세의 외곽선 후보 적용")
+    mode.add_argument("--reflect-aseprite", type=int, metavar="ATTEMPT", help="현재 시도에서 무기 자세 편집본을 반영하고 다시 검사")
     args = parser.parse_args()
     if args.version < 1:
         parser.error("--version은 1 이상이어야 합니다.")
@@ -273,6 +358,8 @@ if __name__ == "__main__":
         elif args.outline or args.outline_accept:
             result = pose_outline(args.asset, args.pose, args.version, accept=args.outline_accept)
             print(json.dumps(result, ensure_ascii=False, indent=1))
+        elif args.reflect_aseprite is not None:
+            reflect(args.asset, args.reflect_aseprite)
         else:
             sys.exit(run(args.asset, args.version, args.prepare, args.look))
     except (status.Stop, OSError, ValueError, KeyError, TypeError, IndexError) as error:

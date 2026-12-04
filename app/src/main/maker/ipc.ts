@@ -554,7 +554,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   handle('makerRedoTouchMarkup', (gameId, char, ref) => pixelBusy(gameId, char) ??
     thenAgent(gameId, char, redoMakerMarkup(getGame(gameId).path, char, TOUCH_SOURCE, ref, now(), '04-touch')))
   handle('makerCompareTouchMarkup', (gameId, char) => compareMakerMarkup(getGame(gameId).path, char, TOUCH_SOURCE, now(), '04-touch'))
-  const reflectEditor = async (gameId: string, char: string, step: '04-touch' | '07-directions', attempt: number): Promise<MakerActionResult> => {
+  const reflectEditor = async (gameId: string, char: string, step: '04-touch' | '06-poses' | '07-directions', attempt: number): Promise<MakerActionResult> => {
     const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: step, message }] })
     const busy = pixelBusy(gameId, char)
     if (busy !== null) return busy
@@ -562,7 +562,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const game = getGame(gameId).path
     const path = join(makeDir(game), char)
     const repo = dirname(app.getAppPath())
-    const script = step === '04-touch' ? 'touch.py' : 'directions.py'
+    const script = { '04-touch': 'touch.py', '06-poses': 'poses.py', '07-directions': 'directions.py' }[step]
     try {
       if (step === '04-touch') {
         const review = openMakerMarkup(game, char, TOUCH_SOURCE, now(), step)
@@ -576,9 +576,13 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
         const review = view?.job.steps.find(record => record.id === step)
         if (!view || view.stale || view.fileProblem || review?.state !== 'needs_review'
           || !Number.isSafeInteger(attempt) || review.attempt !== attempt) {
-          return refuse('현재 방향 그림 확인에서만 Aseprite 저장을 반영할 수 있습니다.')
+          return refuse(step === '06-poses'
+            ? '현재 무기 자세 확인에서만 Aseprite 저장을 반영할 수 있습니다.'
+            : '현재 방향 그림 확인에서만 Aseprite 저장을 반영할 수 있습니다.')
         }
-        if (!changedDirectionEditors(game, make, char, view).length) return refuse('반영할 방향 그림이 없습니다.')
+        if (unexportedEditors(game, make, char, view)?.step !== step) {
+          return refuse(step === '06-poses' ? '반영할 무기 자세가 없습니다.' : '반영할 방향 그림이 없습니다.')
+        }
       }
     } catch (error) {
       return refuse(error instanceof Error ? error.message : String(error))
@@ -619,7 +623,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if (result.ok) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return thenAgent(gameId, char, result)
   })
-  handle('makerReflectAseprite', (gameId, char, step, attempt) => step === '07-directions'
+  handle('makerReflectAseprite', (gameId, char, step, attempt) => step === '07-directions' || step === '06-poses'
     ? reflectEditor(gameId, char, step, attempt)
     : { ok: false, problems: [{ field: 'step', message: '이 단계에서는 Aseprite 저장을 반영할 수 없습니다.' }] })
 }

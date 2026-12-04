@@ -834,49 +834,117 @@ test('reflects a saved direction in the current review and reruns its checks', a
   expect(read(aseprite)).toEqual(corrected)
 })
 
-test('refuses edited weapon poses and still allows reviews without a saved export hash', async () => {
+test('reflects saved weapon poses in the current review without overwriting the editor', async () => {
   const char = 'iron_sword'
   const dir = join(root, 'game/art/make', char)
   cpSync(join(FIXTURE, '..', char), dir, { recursive: true })
-  const digest = (file: string) => createHash('sha256').update(readFileSync(join(dir, file))).digest('hex')
+  const read = (file: string) => readFileSync(join(dir, file))
+  const digest = (file: string) => createHash('sha256').update(read(file)).digest('hex')
   const write = (file: string, data: unknown) => writeFileSync(join(dir, file), JSON.stringify(data))
   const step = '06-poses'
   const editor = `${step}/${char}-poses.aseprite`
   const spec = JSON.parse(readFileSync(join(dir, 'spec.json'), 'utf8'))
-  write('spec.json', { ...spec, item: { ...spec.item, madeFor: 'knight' } })
+  write('spec.json', { ...spec, item: { ...spec.item, madeFor: 'knight' }, criteria: { ...spec.criteria, outline: 'none' } })
   const manifest = JSON.parse(readFileSync(join(dir, 'requests/manifest.json'), 'utf8')) as ManifestFile
   manifest.steps.push({ id: step, gate: true, file: `requests/${step}.md`, outDir: step })
   write('requests/manifest.json', { ...manifest, specSha256: digest('spec.json') })
-  mkdirSync(join(dir, step))
-  writeFileSync(join(dir, editor), 'sealed draft')
   const now = new Date().toISOString()
   const decisions = { version: 1, char, decisions: [] }
   write('decisions.json', decisions)
   const status: StatusFile = {
     version: 1, char, updatedAt: now, manifestSha256: digest('requests/manifest.json'),
     steps: Object.fromEntries(manifest.steps.map(({ id }) => [id, {
-      state: id === step ? 'needs_review' : 'done', attempt: 1, startedAt: now, endedAt: now,
-      handled: [], candidates: [], outputs: id === step ? [{ file: editor, label: '편집할 무기 네 자세' }] : [],
-      checks: [{ id: 'aseprite', ok: true, detail: '편집본과 그림 일치' }], message: null
+      state: id === step ? 'pending' : 'done', attempt: 1, startedAt: now, endedAt: now,
+      handled: [], candidates: [], outputs: [], checks: [], message: null
     }]))
   }
   write('status.json', status)
+  execFileSync('python3', ['-c', `
+import json, sys
+from pathlib import Path
+from PIL import Image, ImageDraw
+import poses
+
+d = Path(sys.argv[1])
+folder = d / '06-poses'
+(d / '04-touch').mkdir(exist_ok=True)
+(folder / 'sources').mkdir(parents=True)
+(folder / 'poses-ref.png').touch()
+color = (160, 48, 48, 255)
+icon = Image.new('RGBA', (16, 16))
+ImageDraw.Draw(icon).line((3, 7, 10, 7), fill=color)
+icon.save(d / '04-touch/base.png')
+(d / 'item.json').write_text(json.dumps({'size': 16, 'grip': [4, 7]}))
+tips = {'held': (13, 10), 'raised': (5, 1), 'swing_a': (13, 5), 'swing_b': (9, 13)}
+grip = (7, 7)
+bounds = {}
+for pose, tip in tips.items():
+    frame = Image.new('RGBA', (16, 16))
+    draw = ImageDraw.Draw(frame)
+    draw.line([grip, tip], fill=(16, 16, 16, 255), width=3)
+    draw.line([grip, tip], fill=color)
+    bounds[pose] = frame.getbbox()
+    frame.resize((144, 144), Image.Resampling.NEAREST).save(folder / 'sources' / f'{pose}-v1.png')
+assert poses.run(d, prepare=True) == 0
+points = {}
+for pose, tip in tips.items():
+    with Image.open(folder / 'review' / f'{pose}.png') as frame:
+        left, top, _, _ = frame.getbbox()
+    dx, dy = left - bounds[pose][0], top - bounds[pose][1]
+    points[pose] = {'grip': [grip[0] + dx, grip[1] + dy], 'tip': [tip[0] + dx, tip[1] + dy]}
+(folder / 'poses.json').write_text(json.dumps({'poses': points}))
+raise SystemExit(poses.run(d))
+`, dir], { cwd: join(APP_DIR, '../tools/make') })
+
+  const { poses: { raised: { grip: [x, y] } } } = JSON.parse(read(`${step}/poses.json`).toString())
+  const edit = join(dir, 'edit-pose.lua')
+  writeFileSync(edit, `
+local sprite = app.open(app.params.file)
+local cel = sprite.layers[1]:cel(2)
+local color = app.params.bad == "true" and app.pixelColor.rgba(255, 0, 0, 255) or app.pixelColor.rgba(160, 48, 48, 255)
+cel.image:drawPixel(${x} - cel.position.x, ${y} - cel.position.y, color)
+sprite:saveAs(app.params.file)
+`)
+  const saveEdit = (bad: boolean): Buffer => {
+    execFileSync('aseprite', ['-b', '--script-param', `file=${join(dir, editor)}`, '--script-param', `bad=${bad}`, '--script', edit])
+    return read(editor)
+  }
+  const checkedPixel = (): number[] => {
+    const frame = PNG.sync.read(read(`${step}/review/raised.png`))
+    const offset = (y * frame.width + x) * 4
+    return [...frame.data.subarray(offset, offset + 4)]
+  }
   const back = page.getByRole('button', { name: '에셋', exact: true }).and(page.locator('.screen-back'))
   if (await back.isVisible()) await back.click()
   await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${char}"]`).click()
   await page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /무기 자세/ }).click()
   const confirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
+  const reflect = page.getByRole('button', { name: 'Aseprite에서 고친 것 반영' })
   await expect(confirm).toBeEnabled()
-  write(`${step}/export.json`, { asepriteSha256: digest(editor) })
-  writeFileSync(join(dir, editor), 'saved edit')
-
-  const message = 'Aseprite에서 고친 무기 자세는 아직 반영할 수 없습니다. 다시 요청하면 고친 편집본은 이전 시도에 보관됩니다.'
+  await expect(reflect).toBeDisabled()
+  const saved = saveEdit(true)
+  const message = 'Aseprite에서 저장한 무기 자세가 반영되지 않았습니다.'
   const result = await page.evaluate(({ step, char }) => window.wb.makerConfirm('preview', char, step), { step, char } as const)
   expect(result).toMatchObject({ ok: false, problems: [{ field: step, message }] })
   await expect(page.getByText(message, { exact: true })).toBeVisible()
   await expect(confirm).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Aseprite에서 고친 것 반영' })).toHaveCount(0)
-  expect(JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8'))).toEqual(decisions)
+  await reflect.click()
+  await expect(page.getByText('다시 검사했습니다 · 안 맞음 1 · 주의 0')).toBeVisible()
+  await expect(reflect).toBeDisabled()
+  await expect(confirm).toHaveCount(0)
+  expect(checkedPixel()).toEqual([255, 0, 0, 255])
+  expect(read(editor)).toEqual(saved)
+  expect(JSON.parse(read(`${step}/export.json`).toString())).toEqual({ version: 1, asepriteSha256: digest(editor) })
+  expect(JSON.parse(read('status.json').toString()).steps[step]).toMatchObject({ attempt: 1, state: 'needs_review' })
+
+  const corrected = saveEdit(false)
+  await expect(reflect).toBeEnabled()
+  await reflect.click()
+  await expect(page.getByText('다시 검사했습니다 · 안 맞음 0 · 주의 0')).toBeVisible()
+  await expect(confirm).toBeEnabled()
+  expect(checkedPixel()).toEqual([160, 48, 48, 255])
+  expect(read(editor)).toEqual(corrected)
+  expect(JSON.parse(read('decisions.json').toString())).toEqual(decisions)
 })
 
 test('opens and reflects a direction that failed its first check', async () => {
