@@ -332,6 +332,24 @@ describe('independent refine panel actions and keyboard', () => {
     h.run = { state: 'running' }; refine()
     expect({ confirm: find('이 값으로 확정').props.disabled, discard: find('제안 버리기').props.disabled }).toEqual({ confirm: true, discard: true })
   })
+  it('does not confirm while the skill sheet still has an edit to save', async () => {
+    // A late autosave would write the values from before 확정 over the adopted proposal.
+    component = () => RefinePanel({ gameId: 'g', view, plan: () => ({ experiment: 'exp-1', from: 'a1' }), onChanged: vi.fn(), decision: true, confirmBlocked: true }); render()
+    expect(find('이 값으로 확정').props.disabled).toBe(true)
+    ;(find('이 값으로 확정').props.onClick as () => void)(); press('BODY'); await flush()
+    expect(wb.adoptExperimentAttempt).not.toHaveBeenCalled()
+  })
+  it('holds 확정 on the skill sheet until its edit is saved', async () => {
+    await sheet()
+    const blocked = () => nodes().find((node) => node.type === RefinePanel)!.props.confirmBlocked
+    expect(blocked()).toBe(false)
+    click('피해와 재사용'); render()
+    const fields = nodes().find((node) => typeof node.props.set === 'function' && 'draft' in node.props)!
+    ;(fields.props.set as (patch: unknown) => void)({ damage: 7 }); render()
+    expect(blocked()).toBe(true)
+    await vi.advanceTimersByTimeAsync(400); await flush()
+    expect(blocked()).toBe(false)
+  })
   it('submits one verdict for a double activation before rerender', async () => {
     refine(); const handler = find('이 값으로 확정').props.onClick as () => void
     handler(); handler(); await flush(); expect(wb.adoptExperimentAttempt).toHaveBeenCalledOnce()

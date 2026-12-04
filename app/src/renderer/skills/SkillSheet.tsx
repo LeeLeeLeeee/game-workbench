@@ -474,7 +474,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const basis = basisOf(plan())
   const refine = <RefinePanel gameId={gameId} view={experiment.view} earlier={experiment.earlier} attemptId={focus?.attempt ?? null} plan={plan}
     basis={!decision && basis !== null && GENERIC_BASIS.includes(basis) ? null : basis} reverts={pastAttempt ? [] : reverts} decision={decision}
-    quiet onPrimary={setConfirmState} onReveal={decision ? undefined : showAgent} onFailure={setConfirmProblem}
+    quiet confirmBlocked={dirty || save.kind === 'saving'} onPrimary={setConfirmState} onReveal={decision ? undefined : showAgent} onFailure={setConfirmProblem}
     onRun={decision ? setRunState : undefined} footHost={decision ? footHost : undefined} onPast={(experimentId, attemptId) => { setMcp(null); setCompare('proposal'); setPast({ experiment: experimentId, attempt: attemptId }) }} past={past}
     onChanged={experiment.reload} onDecided={onDecided} />
   const pastNote = pastAttempt && <p className="sk-meta" role="status">결과 {pastAttempt.record.n}을 지금 값과 비교하는 중입니다(읽기만 합니다).
