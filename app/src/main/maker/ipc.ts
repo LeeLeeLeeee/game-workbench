@@ -29,6 +29,9 @@ import { isTilesetFix, type TilesetInspection } from '../../shared/maker/tileset
 import { missingMapHeightRegistrationMessage } from '../../shared/maker/map'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { createMakeStore, makeDir } from './store'
+import { directionInfo } from '../../shared/maker/directions'
+import { sha256File } from '../infra/jsonStore'
+import type { MakerView } from '../../shared/types'
 import { kindOf } from '../../shared/maker/kinds'
 import { registeredDirectoryForWrite } from '../assets/registeredDirectory'
 import { registrationPath } from '../assets/registrationOutput'
@@ -36,7 +39,7 @@ import { linkRegistration, searchRegistration } from '../assets/registrationSear
 import { withRegistrationLock } from '../assets/registrationTransaction'
 import { makerAsepriteFile } from '../assets/aseprite'
 import { registeredCharacterScales, registeredPropRooms } from '../assets/scan'
-import { registrationChoiceImages, registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
+import { assetFile, registrationChoiceImages, registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
 import { deleteMake, makeDisplayName, readMakeDisplayName, renameMake } from './management'
 import {
   confirmGate,
@@ -68,6 +71,19 @@ import {
 const store = (gameId: string) => createMakeStore(getGame(gameId).path)
 const now = (): string => new Date().toISOString()
 const tileWorkFiles = ['tiles.png', 'lower.png'] as const
+
+const directionExportProblem = 'Aseprite에서 고친 방향 그림이 아직 반영되지 않았습니다. 「Aseprite에서 고친 것 반영」을 누르세요.'
+
+function changedDirectionEditors(game: string, make: ReturnType<typeof store>, char: string, view: MakerView): string[] {
+  const inputs = make.readStatus(char)?.steps['07-directions']?.inputs
+  if (!inputs) return []
+  return (directionInfo(view.spec)?.draw ?? []).map((dir) => `07-directions/${dir}.aseprite`).filter((file) => {
+    const expected = inputs[file]
+    if (!expected) return false
+    const path = assetFile(game, join(view.dir, file))
+    return path === null || sha256File(path) !== expected
+  })
+}
 
 function tileWorkHash(make: ReturnType<typeof store>, char: string, file: typeof tileWorkFiles[number]): string | null {
   const src = readImage(make, char, `05-tileset/${file}`)
@@ -297,6 +313,15 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       }
     }
     const last = view?.job.steps.at(-1)?.id === step
+    if (view && step === '07-directions' && view.job.steps.find((record) => record.id === step)?.state === 'needs_review') {
+      try {
+        if (changedDirectionEditors(getGame(gameId).path, store(gameId), char, view).length) {
+          return { ok: false, problems: [{ field: step, message: directionExportProblem }] }
+        }
+      } catch (error) {
+        return { ok: false, problems: [{ field: step, message: error instanceof Error ? error.message : String(error) }] }
+      }
+    }
     if (last && view?.spec.kind === 'map') {
       const { reason: problem } = mapFinishCheck(getGame(gameId).path, char)
       if (problem) return { ok: false, problems: [{ field: step, message: problem }] }

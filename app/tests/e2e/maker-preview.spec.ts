@@ -90,6 +90,9 @@ test('shows direction model judgments and leaves confirmation enabled', async ()
     { id: 'directionLook', candidate: `${step}/s.png`, ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' },
     { id: 'directionLook', candidate: `${step}/n.png`, ok: true, severity: 'warning', detail },
   ] }
+  const editor = `${step}/n.aseprite`
+  writeFileSync(join(dir, editor), 'sealed draft')
+  status.steps[step].inputs = { [editor]: digest(read(editor)) }
   const reviewed = status.steps[step]
   const saveStatus = () => write('status.json', { ...status, char, manifestSha256: digest(read('requests/manifest.json')), updatedAt: new Date().toISOString() })
   status.steps[step] = { ...reviewed, state: 'running', startedAt: new Date().toISOString(), endedAt: null, outputs: [], checks: [] }
@@ -119,6 +122,10 @@ test('shows direction model judgments and leaves confirmation enabled', async ()
   const checks = page.getByRole('region', { name: '방향 그림 자세히', exact: true })
   await expect(checks.getByText('다른 모델이 본 방향 그림 · n')).toBeVisible()
   await expect(checks.getByText(detail, { exact: true })).toBeVisible()
+  writeFileSync(join(dir, editor), 'edited draft')
+  const result = await page.evaluate((asset) => window.wb.makerConfirm('preview', asset, '07-directions'), char)
+  expect(result).toMatchObject({ ok: false, problems: [{ field: step, message: 'Aseprite에서 고친 방향 그림이 아직 반영되지 않았습니다. 「Aseprite에서 고친 것 반영」을 누르세요.' }] })
+  expect(JSON.parse(read('decisions.json').toString()).decisions).toEqual([])
   await back.click()
 })
 
