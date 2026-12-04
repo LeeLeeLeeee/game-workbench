@@ -345,7 +345,7 @@ test('a decision starts the agent and moves to the next item; keys 1/2, Enter an
   await expect(title()).toHaveText('beta_item')
   await expect(stateLine()).toHaveText('내 차례 · 픽셀 그림을 확인하고 확정하거나 다시 요청하세요')
   await opened()
-  await expect(head().getByRole('button', { name: '확정하고 이어서 실행', exact: true })).toBeEnabled()
+  await expect(head().getByRole('button', { name: 'beta_item 확정하고 이어서 실행', exact: true })).toBeEnabled()
 
   // R puts the cursor in 다시 요청 (the side panel's foot); typing there (R, Enter) is text, not a decision.
   await page.keyboard.press('r')
@@ -456,7 +456,7 @@ test('확정하고 게임에 넣기 registers the asset; when it cannot, the rea
   await group('내가 확인할 것').getByRole('button', { name: /epsilon_item/ }).click()
   await expect(title()).toContainText('epsilon_item')
   await opened()
-  await page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true }).click()
+  await page.getByRole('button', { name: 'epsilon_item 확정하고 게임에 넣기', exact: true }).click()
   await expect(page.getByRole('alert').filter({ hasText: '확정했지만 게임에 넣지 못했습니다' })).toBeVisible()
   await expect(title()).toContainText('epsilon_item')
   expect(existsSync(join(game, 'assets/characters/epsilon_item'))).toBe(false)
@@ -469,7 +469,7 @@ test('확정하고 게임에 넣기 registers the asset; when it cannot, the rea
   await group('내가 확인할 것').getByRole('button', { name: /delta_item/ }).click()
   await expect(title()).toContainText('delta_item')
   await opened()
-  await head().getByRole('button', { name: '확정하고 게임에 넣기', exact: true }).click()
+  await head().getByRole('button', { name: 'delta_item 확정하고 게임에 넣기', exact: true }).click()
   await expect.poll(() => existsSync(join(game, 'assets/characters/delta_item/delta_item.png'))).toBe(true)
   await expect(list()).not.toContainText('delta_item')
   await expect(stateLine()).toHaveText('게임에 넣었습니다', { timeout: 3000 })
@@ -563,6 +563,19 @@ test('다시 요청 stays on the item it was sent from, also when the one picked
   await expect(title()).not.toHaveText('theta_item')
   await opened()
   const shown = (await title().textContent()) ?? ''
+  // A newer result arriving does not take the screen (Wave 27 D1): the title and the named confirm button stay.
+  const confirmShown = head().getByRole('button', { name: new RegExp(`^${shown} 확정`) })
+  await expect(confirmShown).toBeVisible()
+  const confirmName = await confirmShown.getAttribute('aria-label')
+  await makeItem('iota_item')
+  mkdirSync(join(dir('iota_item'), '04-touch'), { recursive: true })
+  writeFileSync(join(dir('iota_item'), '04-touch/base.png'), picture())
+  writeFileSync(join(dir('iota_item'), 'status.json'), status('iota_item', '04-touch', 'needs_review', '2026-12-01T00:00:00.000Z', {
+    outputs: [{ file: '04-touch/base.png', label: '픽셀 그림' }], checks: [{ id: 'fits', ok: true, detail: '24×24' }]
+  }))
+  await expect(group('내가 확인할 것')).toContainText('iota_item')
+  await expect(title()).toHaveText(shown)
+  await expect(head().getByRole('button', { name: confirmName ?? '', exact: true })).toBeVisible()
   // The list's help says where 다시 요청 stays.
   await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
   await expect(page.getByRole('region', { name: '이 화면 도움말' })).toContainText('에셋 제작 항목에서 다시 요청하면 그 항목에 머뭅니다')
@@ -577,6 +590,7 @@ test('다시 요청 stays on the item it was sent from, also when the one picked
   // The list has read the request (the item left 내가 확인할 것) and the screen is still on it.
   await expect(group('내가 확인할 것')).not.toContainText(shown)
   await expect(title()).toHaveText(shown)
+  rmSync(dir('iota_item'), { recursive: true, force: true })
 })
 
 // U2-2 (G-073): a failed 재질 경계 check says which colours it read as which material, in which tiles (U-format issues).

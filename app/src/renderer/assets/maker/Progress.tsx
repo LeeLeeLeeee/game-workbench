@@ -202,6 +202,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         : job.kind === 'material' ? '등록하기' : '게임에 넣기'
   /** 에셋 한 장 (AssetRunning.dc.html): the same decision screen under numbered stages and one 지금 상태 box with the run. */
   const page = layout === 'page'
+  // 할 일 shows one asset after another: its confirm button and candidates name the asset (Wave 27 D2).
+  const inTodo = layout === 'decision'
+  const assetName = view.displayName ?? view.char
+  const candidatesTitle = inTodo ? <p className="caption">{assetName} 디자인 후보</p> : null
   const registrationFailed = job.kind === 'material' ? '확정했지만 등록하지 못했습니다' : '확정했지만 게임에 넣지 못했습니다'
   const manualAgent = useState<AgentId | null>(null)
   const [notice, setNotice] = useState<string | AutoRun>()
@@ -976,7 +980,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             <Button variant="primary" keycapAfter={lastGate ? undefined : 'Enter'} disabled={!canConfirmNow}
               aria-describedby={[materialBlockers.length > 0 && `${reasonId}-materials`, hasUnsentEdits && `${reasonId}-unsent`,
                 requiredReason && `${reasonId}-confirm`, lastGate && gateStep.id === '06-parts' && partsNotice && `${reasonId}-parts`, lastGate && publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
-              onClick={confirm}>{confirmLabel}</Button>
+              {...inTodo && { title: `${assetName} ${confirmLabel}`, 'aria-label': `${assetName} ${confirmLabel}` }}
+              onClick={confirm}>{inTodo ? <><span className="mk-confirm-name">{assetName}</span>{confirmLabel}</> : confirmLabel}</Button>
             {materialHint}{lastGate && publishHint}
           </div>
         )}
@@ -1037,6 +1042,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             <p className="caption" key={check.id}>{check.detail}</p>)}
           {image(wallOutline.file, '분홍색 칸을 손질하세요', 420, false, 260, false)}
         </details>}
+        {picking && candidatesTitle}
         {picking && (
           <CandidateReview view={view} pickStep={pickStep} candidateView={candidateView} repick={{ on: repick, lastChoice }} frozen={frozen} image={image} roomDoodle={designDoodle} onPick={pick} onMarkup={editDesign} onCompareMarkup={compareDesign} rejected={rejected} />
         )}
@@ -1060,7 +1066,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             {image(displayImage.file, stage.label, 640, false, undefined, earlierConversion ? false : undefined, designDoodle)}
             {editDesign && <Button onClick={() => editDesign(displayImage.file)}>고칠 곳 표시</Button>}
             {compareDesign && <Button onClick={() => compareDesign(displayImage.file)}>결과 위에 표시</Button>}
-          </> : rejected.length > 0 ? <RejectedDesigns view={view} files={rejected} image={image} roomDoodle={designDoodle} />
+          </> : rejected.length > 0 ? <>{candidatesTitle}<RejectedDesigns view={view} files={rejected} image={image} roomDoodle={designDoodle} /></>
             : <div className="mk-empty">아직 결과가 없습니다</div>
         )}
         </>}

@@ -31,11 +31,17 @@ const claudeMcp = (l: AgentLaunch): string[] => l.mcp
   ? ['--mcp-config', JSON.stringify({ mcpServers: { [l.mcp.name]: { type: 'stdio', command: l.mcp.command, args: l.mcp.args, env: l.mcp.env } } }), '--strict-mcp-config']
   : []
 
-/** codex's -c mcp_servers.<name>={…} (a TOML inline table; JSON strings are TOML basic strings). */
+/**
+ * codex's -c mcp_servers.<name>={…} (a TOML inline table; JSON strings are TOML basic strings). The tools are approved
+ * up front and only `tools` are on: with the user's `approval_policy = "never"` codex refuses an MCP call that would
+ * ask (Wave 27 D3, codex-cli 0.172).
+ */
 const codexMcp = (l: AgentLaunch): string[] => {
   if (!l.mcp) return []
+  const list = (values: readonly string[]): string => `[${values.map((v) => JSON.stringify(v)).join(',')}]`
   const env = Object.entries(l.mcp.env).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(',')
-  return ['-c', `mcp_servers.${l.mcp.name}={command=${JSON.stringify(l.mcp.command)},args=[${l.mcp.args.map((a) => JSON.stringify(a)).join(',')}],env={${env}}}`]
+  return ['-c', `mcp_servers.${l.mcp.name}={command=${JSON.stringify(l.mcp.command)},args=${list(l.mcp.args)},env={${env}},` +
+    `default_tools_approval_mode="approve",enabled_tools=${list(l.mcp.tools)}}`]
 }
 
 /**
@@ -101,8 +107,14 @@ export const addDirs = (dirs: readonly string[]): string[] => dirs.flatMap((dir)
 /** `codex exec` with the workspace-write sandbox in the repository and write access to the target folders. */
 export const codexArgs = (l: AgentLaunch, c: ModelChoice): string[] => ['exec', ...codexChoice(c), ...codexMcp(l), '-s', 'workspace-write', '-C', l.cwd, ...addDirs(l.dirs), l.prompt]
 
-/** The same, printing JSON events; the repository check is skipped because the app chose the folder. */
-export const codexRunArgs = (l: AgentLaunch, c: ModelChoice): string[] => ['exec', '--json', '--skip-git-repo-check', ...codexArgs(l, c).slice(1)]
+/**
+ * The same, printing JSON events; the repository check is skipped because the app chose the folder. WB_AGENT_SCOPE also
+ * goes to codex's shell commands: a `shell_environment_policy.inherit = "core"` in the user's config drops it from the
+ * process environment, and tools/agent/run then refuses every tool (Wave 27 D3). The copied command (codexArgs) runs in
+ * a person's terminal, where tools/agent/run says to run the tools directly.
+ */
+export const codexRunArgs = (l: AgentLaunch, c: ModelChoice): string[] => ['exec', '--json', '--skip-git-repo-check',
+  '-c', `shell_environment_policy.set.WB_AGENT_SCOPE=${JSON.stringify(agentScopeEnv(l).WB_AGENT_SCOPE)}`, ...codexArgs(l, c).slice(1)]
 
 /** Interactive Claude Code. The prompt comes first: --add-dir takes every following word as another folder. */
 export const claudeArgs = (l: AgentLaunch, c: ModelChoice): string[] => [l.prompt, ...claudeChoice(c), ...claudeMcp(l), ...addDirs(l.dirs)]

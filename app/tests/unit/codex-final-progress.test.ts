@@ -218,6 +218,24 @@ describe('map colour table decisions', () => {
     expect(decision().char).toBe('village')
   })
 
+  it('keeps the shown Todo row when a newer result arrives and moves on only when it leaves', () => {
+    for (const cleanup of h.cleanups.values()) cleanup()
+    h.slots = []; h.deps.clear(); h.cleanups.clear()
+    const item = (char: string, updatedAt: string): TodoItem => ({ key: `make:${char}`, target: { kind: 'make', gameId: 'g', char }, group: 'review', title: char, task: '', updatedAt, run: null })
+    const moss = item('moss', '2026-12-04T10:00:00Z'), lamp = item('lamp', '2026-12-04T11:00:00Z')
+    const noop = () => undefined
+    const renderTodo = (items: TodoItem[]) => renderComponent(() => TodoTab({ gameId: 'g', todo: { gameId: 'g', items }, refresh: noop, onOpenMake: noop, onOpenAsset: noop, onRequestMotion: noop, onLogic: noop, onPlayAsset: noop, onOpenSettings: noop, go: { assets: noop, skills: noop, newAsset: noop } }))
+    const decision = () => elements(tree).find((el) => typeof el.props.char === 'string')?.props as { char: string } | undefined
+    renderTodo([moss])
+    expect(decision()?.char).toBe('moss')
+    renderTodo([moss, lamp])
+    expect(decision()?.char).toBe('moss')
+    renderTodo([{ ...moss, group: 'running' }, lamp])
+    expect(decision()?.char).toBe('lamp')
+    renderTodo([moss, lamp])
+    expect(decision()?.char).toBe('lamp')
+  })
+
   it('opens the recovered 05 cells as an editable draft on the rebuilt layout', () => {
     showMap()
     const cells = [{ x: 2, y: 0, terrain: 'dirt' }]

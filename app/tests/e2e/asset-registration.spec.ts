@@ -774,7 +774,7 @@ test('compares revised character parts and reports which motions keep their old 
   await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /심지/ }).click()
   await expect(page.getByText('바뀜(1칸)', { exact: true })).toHaveCount(1)
   await expect(page.getByText('그대로', { exact: true })).toHaveCount(11)
-  const confirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
+  const confirm = page.getByRole('button', { name: / 확정하고 게임에 넣기$/ })
   const partsNotice = '기존 동작 attack, idle, run은 그대로 둡니다. 새 부위는 앞으로 만드는 동작에 쓰입니다.'
   await expect(confirm.locator('..').getByText(partsNotice, { exact: true })).toBeVisible()
   await expect(confirm).toHaveAccessibleDescription(partsNotice)
