@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -124,6 +124,38 @@ it('rejects publish and hurtbox writes in another process while the registration
   expect(other('publish', 'hero', job.id)).toMatchObject({ ok: true })
   expect(manifest()).toMatchObject({ custom: 'preserve', motions: { walk: { ...motion, hurtboxes: [box] }, attack: { frameCount: 2 } } })
   expect(existsSync(job.receipt)).toBe(true)
+})
+
+function crashAt(point: 'sheet' | 'manifest', id: string) {
+  const child = spawnSync(process.execPath, [executable, game, `crash-after-${point}`, 'hero', id],
+    { encoding: 'utf8', timeout: 10000, env: { ...process.env, NODE_PATH: resolve('node_modules') } })
+  expect(child.status, child.stderr || child.stdout).toBe(77)
+  expect(existsSync(file('attack.png'))).toBe(true)
+}
+
+it('retries an animation after an interrupted sheet publication', () => {
+  const job = reviewed()
+  const before = readFileSync(file('asset.json'))
+  crashAt('sheet', job.id)
+  expect(existsSync(job.receipt)).toBe(false)
+  expect(readFileSync(file('asset.json'))).toEqual(before)
+  expect(other('publish', 'hero', job.id)).toEqual({ ok: true, id: job.id })
+  expect(manifest().motions.attack.frameCount).toBe(2)
+  expect(JSON.parse(readFileSync(job.receipt, 'utf8'))).toMatchObject({ version: 1, motion: 'attack' })
+})
+
+it('restores the receipt after an interrupted manifest publication without rewriting the motion', () => {
+  const job = reviewed()
+  crashAt('manifest', job.id)
+  expect(manifest().motions.attack.frameCount).toBe(2)
+  expect(existsSync(job.receipt)).toBe(false)
+  const before = readFileSync(file('asset.json'))
+  const edited = Buffer.from('player edited the Aseprite copy after publication')
+  writeFileSync(file('attack.aseprite'), edited)
+  expect(listAnimations(game, 'hero', '/repo').find(({ spec }) => spec.id === job.id)).toMatchObject({ state: 'published' })
+  expect(JSON.parse(readFileSync(job.receipt, 'utf8'))).toEqual({ version: 1, motion: 'attack', at: expect.any(String) })
+  expect(readFileSync(file('asset.json'))).toEqual(before)
+  expect(readFileSync(file('attack.aseprite'))).toEqual(edited)
 })
 
 it('keeps settings and hurtbox writes out until the publish receipt commits, then retries', () => {
