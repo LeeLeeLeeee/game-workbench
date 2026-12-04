@@ -1,12 +1,11 @@
 """Preserve the inherited animation outside the requested frames."""
-import fcntl
 import json
 from pathlib import Path
 from shutil import copytree
 from tempfile import TemporaryDirectory
 
 import aseprite_io
-from _common.animation_scope import BASELINE, ScopeConflict, target_frames
+from _common.animation_scope import anim_lock, BASELINE, ScopeConflict, target_frames
 
 from .request import digest, status, write_json
 
@@ -136,12 +135,9 @@ def apply_frames(folder, spec, frames, reference, provenance, updates=None, *, e
     """Install a candidate on the current draft, and bind provenance to the same selected frames."""
     require_frames(spec, frames)
     draft = folder / "draft.aseprite"
-    work = folder / ".partrig-anim"
-    work.mkdir(exist_ok=True)
     record_file = folder / "import.json"
     canvas = (spec["frameWidth"], spec["frameHeight"])
-    with open(work / "lock", "a+") as lock, TemporaryDirectory(dir=folder) as tmp:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with anim_lock(folder), TemporaryDirectory(dir=folder) as tmp:
         before = digest(draft)
         record_bytes = record_file.read_bytes() if record_file.is_file() else None
         if expected_record is not None and record_bytes != expected_record:

@@ -1,12 +1,10 @@
 """Read or repaint pixels of the tiles marked in a Workbench finishing retry."""
 import argparse
 from base64 import b64encode
-from contextlib import ExitStack, contextmanager
-import fcntl
+from contextlib import ExitStack
 from hashlib import sha256
 from io import BytesIO
 import json
-import os
 import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -15,21 +13,11 @@ import numpy as np
 from PIL import Image
 
 import status
+from _common.files import lock_dir as lock_asset
 import tileset
 from pixel import load_rgba
 from tileset_geometry import neighbour_pairs, tile_mask, tile_size, valid_fix
 from touch import colour
-
-
-@contextmanager
-def lock_asset(d):
-    # The asset directory survives retry archival of the step's files.
-    fd = os.open(d, os.O_RDONLY)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(fd)
 
 
 def repaint(targets, patches, mask, palette):

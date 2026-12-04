@@ -37,7 +37,6 @@ import fcntl
 import hashlib
 import json
 import math
-import os
 import shlex
 import sys
 from collections.abc import Sequence
@@ -50,6 +49,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 import status
+from _common.files import lock_dir
 from pixel_components import N4, N8, colour_keys, colour_pieces, components
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "partrig"))
@@ -1207,12 +1207,8 @@ if __name__ == "__main__":
     args = ap.parse_args()
     if args.touch_outline is not None:
         try:
-            directory = os.open(args.char_dir, os.O_RDONLY)
-            try:
-                fcntl.flock(directory, fcntl.LOCK_EX)
+            with lock_dir(args.char_dir):
                 sys.exit(run(args.char_dir, touch_outline=args.touch_outline))
-            finally:
-                os.close(directory)
         except (OSError, status.Stop) as error:
             sys.exit(str(error))
     if args.preview:

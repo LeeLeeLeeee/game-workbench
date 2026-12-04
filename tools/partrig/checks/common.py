@@ -1,12 +1,15 @@
 """Shared helpers for the partrig checks: loading, tile rows, findings."""
 from __future__ import annotations
 
-import hashlib
 import json
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
+
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from _common.files import sha256_file
 
 ZERO_BUDGET = {"dw": [0, 0], "dh": [0, 0], "dpx": [0, 0]}
 
@@ -16,10 +19,6 @@ def load_json(x):
     if isinstance(x, dict):
         return x
     return json.loads(Path(x).read_text(encoding="utf-8"))
-
-
-def sha256_file(path) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def hex_rgba(h: str) -> tuple[int, int, int, int]:

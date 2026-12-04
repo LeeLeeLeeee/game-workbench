@@ -1,35 +1,21 @@
 """Animation request, draft and run bookkeeping."""
-import hashlib
 import importlib
 import json
 import re
-import tempfile
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
 import aseprite_io
 from _common.animation_scope import target_frames
+from _common.files import replace_bytes, sha256_file as digest
 
 
 LIMIT_MINUTES = 15
 
 
-def digest(file):
-    return hashlib.sha256(Path(file).read_bytes()).hexdigest()
-
-
 def write_json(file, data):
-    temp = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=file.parent,
-                                         prefix=f".{file.name}-", suffix=".tmp", delete=False) as stream:
-            temp = Path(stream.name)
-            json.dump(data, stream, ensure_ascii=False, indent=2)
-        temp.replace(file)
-    finally:
-        if temp is not None:
-            temp.unlink(missing_ok=True)
+    replace_bytes(file, json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8"))
 
 
 def verify_attachment_approval(folder, spec):

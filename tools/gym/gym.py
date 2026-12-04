@@ -19,6 +19,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from _common.files import replace_bytes
+
 RULES = json.loads((Path(__file__).resolve().parents[2] / 'app/src/shared/rules/playRules.json').read_text(encoding='utf-8'))
 ID = re.compile(RULES['idPattern'])
 ATTEMPT_ID = re.compile(RULES['attemptPattern'])
@@ -37,11 +40,7 @@ def now():
 
 
 def write_json(path, value):
-    tmp = f'{path}.{os.getpid()}.tmp'
-    with open(tmp, 'w', encoding='utf-8') as handle:
-        json.dump(value, handle, ensure_ascii=False, indent=2)
-        handle.write('\n')
-    os.replace(tmp, path)
+    replace_bytes(path, (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
 
 
 def read_json(path):

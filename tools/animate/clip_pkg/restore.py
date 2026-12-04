@@ -1,5 +1,4 @@
 """Put one redrawn cut of a partial request back to its preserved draft and check it at once; undo puts the files back."""
-import fcntl
 import json
 import os
 import shutil
@@ -7,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import aseprite_io
-from _common.animation_scope import BASELINE, target_frames
+from _common.animation_scope import anim_lock, BASELINE, target_frames
 
 from .dependencies import Image
 from .hand import load_hand
@@ -23,18 +22,6 @@ SAVED = "검사하는 동안 Aseprite 그림이 바뀌었습니다. 저장을 �
 
 def reminder(frame):
     return f"{frame}번을 수정 전 그림으로 되돌렸습니다. 재생해서 확인하세요."
-
-
-def _lock(folder):
-    work = folder / ".partrig-anim"
-    work.mkdir(exist_ok=True)
-    lock = open(work / "lock", "a+")
-    fcntl.flock(lock, fcntl.LOCK_EX)
-    return lock
-
-
-def _move(source, target):
-    os.replace(source, target)
 
 
 def _replace_all(folder, staged, names):
@@ -83,7 +70,7 @@ def restore_cut(folder, spec, frame):
         raise ValueError("되돌리기 전 그림을 보관할 폴더가 연결되어 있습니다.")
     saved = baseline(folder)
     count, w, h = spec["frameCount"], spec["frameWidth"], spec["frameHeight"]
-    with _lock(folder), TemporaryDirectory(dir=folder) as tmp:
+    with anim_lock(folder), TemporaryDirectory(dir=folder) as tmp:
         work = Path(tmp)
         staged = work / "staged"
         staged.mkdir()
@@ -145,7 +132,7 @@ def undo_restore(folder, spec):
     saved_after = "되돌린 뒤 Aseprite에서 저장한 그림이 있어 취소할 수 없습니다."
     if digest(folder / "draft.aseprite") != previous["asepriteSha256"]:
         raise ValueError(saved_after)
-    with _lock(folder):
+    with anim_lock(folder):
         try:
             kept = json.loads((snapshot / "result.json").read_bytes())
             ok = (isinstance(kept, dict) and kept.get("asepriteSha256") == restored.get("fromAsepriteSha256")

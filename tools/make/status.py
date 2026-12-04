@@ -32,7 +32,6 @@ import human_check
 from map_height import RULES as HEIGHT_RULES
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -47,6 +46,9 @@ from prop_geometry import (
 )
 from material_geometry import valid_settings as valid_material_settings, valid_fix as valid_material_fix
 from tileset_geometry import valid_settings as valid_tileset_settings, valid_fix as valid_tileset_fix
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from _common.files import replace_bytes, sha256_file as sha256
 
 RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/rules/workflowRules.json").read_text(encoding="utf-8"))
 KIND_STEPS = {kind: (tuple(order),) for kind, order in RULES["kindSteps"].items()}
@@ -126,10 +128,6 @@ def require_supported_map(d):
 
 def now_iso():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-
-
-def sha256(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def read_json(path):
@@ -241,11 +239,8 @@ def spec_matches(d, spec, manifest):
 
 def write_json_atomic(path, obj):
     """Same bytes as the app's writeJsonAtomic: 2-space indent, trailing newline."""
-    path = Path(path)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     content = (json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-    tmp.write_bytes(content)
-    os.replace(tmp, path)
+    replace_bytes(path, content)
     return content
 
 
