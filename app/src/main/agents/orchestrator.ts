@@ -15,7 +15,7 @@ import { NO_MODEL_LISTS, readModelLists, refreshModelLists } from './models'
 import { providerOf } from './providers'
 import type { PreparedRun } from './providers/types'
 import { createAgentRunner } from './runner'
-import { withAdapter, type TargetRegistry } from './targetRegistry'
+import { withAdapter, type QueuedMakeDecision, type TargetRegistry } from './targetRegistry'
 
 /**
  * Agent runs of the whole app: starting and stopping them, the 대기 line of automatic and batch runs, continuing a decision made while its run was going, and the OS notice when a run leaves something to decide.
@@ -31,7 +31,7 @@ export interface AgentOrchestrator {
   /** The 할 일 badge's number (내가 확인할 것) for one game: the game list shows the same count. */
   reviewCount(gameId: string): number
   activeTargets(gameId: string): AgentTarget[]
-  /** Adds eligible first runs to the shared 대기 line, in the given order. */
+  /** Adds eligible starts to the shared 대기 line, in the given order. */
   enqueue(gameId: string, targets: AgentTarget[]): AgentEnqueueResult
   /** Starts one target by hand (실행). */
   start(target: AgentTarget, agent: AgentId): Promise<AgentStartResult>
@@ -67,6 +67,18 @@ export function deleteRefusal(agents: AgentOrchestrator, target: AgentTarget): s
 }
 
 const STOPPED_BEFORE_START = '실행하기 전에 멈췄습니다.'
+const DECISION_CHANGED = '대기 중 제작 결정이 바뀌어 실행하지 않았습니다.'
+
+type QueueEntry = { target: AgentTarget; manual: boolean; makeRun?: 'first' | QueuedMakeDecision }
+
+function sameMakeDecision(current: 'first' | QueuedMakeDecision | null | undefined, expected: QueuedMakeDecision): boolean {
+  return !!current && current !== 'first' && current.decisionId === expected.decisionId &&
+    current.decisionAt === expected.decisionAt && current.stepId === expected.stepId && current.nextStepId === expected.nextStepId
+}
+
+function decisionMark({ decisionId, decisionAt }: QueuedMakeDecision): DecisionMark {
+  return { id: decisionId, at: decisionAt }
+}
 
 /** 에셋 목록 of one game (assets/overview), handed in by main/index.ts. */
 export type AssetOverviewOf = (gameId: string, game: string, runOf: RunOf, now?: string, auto?: boolean, queued?: QueuedOf) => AssetOverview
@@ -121,9 +133,9 @@ export function createAgentOrchestrator(deps: {
 
   /**
    * Starts the agent on a target with the user's settings. Refusals come back as one Korean sentence. `wanted` is asked
-   * again once the executable is found (automatic continuation turned off meanwhile).
+   * again during preparation. A queued make continuation must also still match immediately before spawning.
    */
-  async function startAgent(target: AgentTarget, agent: AgentId, wanted: () => boolean = () => true): Promise<AgentStartResult> {
+  async function startAgent(target: AgentTarget, agent: AgentId, wanted: () => boolean = () => true, makeDecision?: QueuedMakeDecision): Promise<AgentStartResult> {
     if (!AGENT_IDS.includes(agent)) return { ok: false, message: '모르는 에이전트입니다.' }
     const key = agentTargetKey(target)
     if (starting.has(key)) return { ok: false, message: '이미 실행을 준비하고 있습니다.' }
@@ -156,9 +168,10 @@ export function createAgentOrchestrator(deps: {
         : { args: provider.buildRunArgs(launch, choice) }
       if (start.cancelled) return { ok: false, message: STOPPED_BEFORE_START }
       if (!wanted()) return { ok: false, message: '자동 실행이 꺼져 실행하지 않았습니다.' }
+      if (makeDecision && !sameMakeDecision(manualMakeRun(target), makeDecision)) return { ok: false, message: DECISION_CHANGED }
       const result = runner.start({
         target, agent, executable: found.path, ...prepared, cwd: launch.cwd, env,
-        choice: choiceText(choice), decision: lastDecision(target),
+        choice: choiceText(choice), decision: makeDecision ? decisionMark(makeDecision) : lastDecision(target),
         progress: () => withAdapter(targets, target, (adapter, concrete) => adapter.progress?.(concrete))
       })
       if (result.ok) prepared = undefined // The runner owns the temporary files now.
@@ -176,18 +189,23 @@ export function createAgentOrchestrator(deps: {
   const continueAfterRun = new Set<string>()
 
   /** Keep a failed batch or automatic start visible in 할 일 and refill the slot it freed. */
-  function finishQueuedStart(target: AgentTarget, agent: AgentId, started: AgentStartResult, manual = false): void {
+  function finishQueuedStart(target: AgentTarget, agent: AgentId, started: AgentStartResult, manual = false, makeDecision?: QueuedMakeDecision): void {
     if (started.ok) return
-    if (started.message !== STOPPED_BEFORE_START && (manual || agentSettings().autoContinue)) {
+    const changed = makeDecision && (started.message === DECISION_CHANGED || !sameMakeDecision(manualMakeRun(target), makeDecision))
+    if (!changed && started.message !== STOPPED_BEFORE_START && (manual || agentSettings().autoContinue)) {
       // A decision saved during startup would otherwise start it again when this record arrives (runEnded).
       continueAfterRun.delete(agentTargetKey(target))
-      runner.recordFailure(target, agent, `에이전트를 시작하지 못했습니다: ${started.message}`, lastDecision(target))
+      runner.recordFailure(target, agent, `에이전트를 시작하지 못했습니다: ${started.message}`, makeDecision ? decisionMark(makeDecision) : lastDecision(target))
+    }
+    if (changed && continueAfterRun.delete(agentTargetKey(target)) && stillAgentTurn(target)) {
+      // A new decision arrived during preparation. Give it the same automatic turn it would have had in the queue.
+      void continueAfterDecision(target)
     }
     drainQueue()
   }
 
   /** Automatic and batch starts, in the order they were added. */
-  let queue: { target: AgentTarget; manual: boolean }[] = []
+  let queue: QueueEntry[] = []
   const busy = (): number => runner.running().length + starting.size
 
   function queuedOf(target: AgentTarget): number | null {
@@ -228,10 +246,12 @@ export function createAgentOrchestrator(deps: {
     const settings = agentSettings()
     if (!settings.autoContinue) dropAutomaticQueue()
     while (queue.length > 0 && busy() < AUTO_RUN_LIMIT) {
-      const { target, manual } = removeQueued(0)
-      if (manual ? !canStartQueued(target) : !agentWanted(target)) continue
-      void startAgent(target, settings.defaultAgent, () => manual || agentSettings().autoContinue)
-        .then((started) => finishQueuedStart(target, settings.defaultAgent, started, manual))
+      const entry = removeQueued(0)
+      const { target, manual, makeRun } = entry
+      if (manual ? !canStartQueued(entry) : !agentWanted(target)) continue
+      const decision = makeRun === 'first' ? undefined : makeRun
+      void startAgent(target, settings.defaultAgent, () => manual || agentSettings().autoContinue, decision)
+        .then((started) => finishQueuedStart(target, settings.defaultAgent, started, manual, decision))
     }
   }
 
@@ -253,7 +273,11 @@ export function createAgentOrchestrator(deps: {
       return { state: 'pending' }
     }
     const ahead = queuedOf(target)
-    if (ahead !== null) return { state: 'queued', ahead }
+    if (ahead !== null) {
+      const entry = queue[ahead]
+      if (!entry.makeRun || canStartQueued(entry)) return { state: 'queued', ahead }
+      removeQueued(ahead)
+    }
     // Older waits go first: a new request never overtakes the line.
     drainQueue()
     if (busy() >= AUTO_RUN_LIMIT || queue.length > 0) {
@@ -273,7 +297,17 @@ export function createAgentOrchestrator(deps: {
   const todoOf = (gameId: string): TodoView =>
     todoList(gameId, getGame(gameId).path, repoDir, runOf, undefined, agentSettings().autoContinue, queuedOf, (target) => waiting(target) === 'starting')
 
-  function canStartQueued(target: AgentTarget): boolean {
+  function manualMakeRun(target: AgentTarget): 'first' | QueuedMakeDecision | null | undefined {
+    try {
+      return withAdapter(targets, target, (adapter, t) => adapter.manualMakeRun?.(t, getGame(t.gameId).path, runOf(t)))
+    } catch {
+      return null
+    }
+  }
+
+  function canStartQueued({ target, makeRun }: QueueEntry): boolean {
+    if (makeRun === 'first') return manualMakeRun(target) === 'first'
+    if (makeRun) return sameMakeDecision(manualMakeRun(target), makeRun)
     const key = agentTargetKey(target)
     try {
       // The entry has just left the queue, so it does not exclude itself from this snapshot.
@@ -290,7 +324,9 @@ export function createAgentOrchestrator(deps: {
     for (const target of requested) {
       const current = candidates.get(agentTargetKey(target))
       if (!current || waiting(current) !== null) continue
-      queue.push({ target: current, manual: true })
+      const makeRun = manualMakeRun(current)
+      if (makeRun === null || (makeRun !== undefined && makeRun !== 'first' && agentSettings().autoContinue)) continue
+      queue.push({ target: current, manual: true, makeRun })
       accepted.push(current)
     }
     if (!accepted.length) return { ok: false, message: '실행을 기다리는 새 요청이 없습니다.' }

@@ -11,7 +11,7 @@ import { createAgentRunner } from '../../src/main/agents/runner'
 import { searchRegistration } from '../../src/main/assets/registrationSearch'
 import { registerMake } from '../../src/main/assets/transfer'
 import { createMakeStore } from '../../src/main/maker/store'
-import { confirmGate, getMake } from '../../src/main/maker/usecases'
+import { confirmGate, getMake, pickCandidate } from '../../src/main/maker/usecases'
 import { assetOverview } from '../../src/main/assets/overview'
 import { createTodo } from '../../src/main/todo'
 import { defaultTargets } from '../../src/main/targets'
@@ -53,7 +53,8 @@ function maker(name: string, at: StepId, state: StepRecord['state'], updatedAt =
   writeFileSync(join(dir, 'requests/manifest.json'), manifest)
   const index = ITEM_STEPS.findIndex((s) => s.id === at)
   const status: StatusFile = { version: 1, char: name, updatedAt, manifestSha256: sha(manifest), steps: Object.fromEntries(ITEM_STEPS.map((s, i): [string, StepRecord] => [s.id, {
-    state: i < index ? 'done' : i === index ? state : 'pending', attempt: 1, startedAt: updatedAt, endedAt: updatedAt, handled: [],
+    state: i < index ? 'done' : i === index ? state : 'pending', attempt: 1,
+    startedAt: i > index ? null : updatedAt, endedAt: i > index ? null : updatedAt, handled: [],
     outputs: s.id === '05-item' ? [{ file: `${name}.png`, label: '아이콘' }, { file: 'item.json', label: '정보' }, { file: `${name}.aseprite`, label: '편집본' }] : [],
     candidates: [], checks: [{ id: 'fits', ok: true, detail: '정상' }], message: null
   }])) }
@@ -309,6 +310,74 @@ describe('실행 wording when 자동 이어서 실행 is on', () => {
     const queued = todoList('g', game, '/repo', () => null, NOW, true, () => 0).items.find((i) => i.title === 'busy')
     expect(queued).toMatchObject({ group: 'running', task: '마무리 · 대기 · 다음 차례입니다', queued: 0 })
     expect(assetOverview('g', game, () => null, NOW, true).makes.find((r) => r.char === 'busy')?.stage).toBe('마무리')
+  })
+})
+
+describe('batching the next maker step', () => {
+  const char = 'potion'
+  const target: AgentTarget = { kind: 'make', gameId: 'g', char }
+  const key = agentTargetKey(target)
+  const runOf = () => runs.get(key) ?? null
+  const row = (auto = false) => list(auto).find((item) => item.key === key)
+
+  function updateStatus(edit: (steps: StatusFile['steps']) => void): void {
+    const path = join(makerDir(char), 'status.json')
+    const status = JSON.parse(readFileSync(path, 'utf8')) as StatusFile
+    edit(status.steps)
+    writeFileSync(path, JSON.stringify(status))
+  }
+
+  function pick(failed = false): void {
+    maker(char, failed ? '02-pixel' : '01-design', failed ? 'failed' : 'needs_review')
+    const candidate = '01-design/choice.png'
+    mkdirSync(join(makerDir(char), '01-design'), { recursive: true })
+    cpSync(join(makerDir(char), `${char}.png`), join(makerDir(char), candidate))
+    updateStatus((steps) => { steps['01-design'].candidates = [candidate] })
+    expect(pickCandidate(createMakeStore(game), char, '01-design', candidate, NOW).ok).toBe(true)
+  }
+
+  it('offers a saved pick with an untouched conversion step', () => {
+    pick()
+    expect(row()).toMatchObject({ group: 'idle', enqueueable: true })
+  })
+
+  it('offers a confirmed step even when the next step is the last or the previous successful run is still recorded', () => {
+    maker(char, '04-touch', 'needs_review')
+    expect(confirmGate(createMakeStore(game), char, '04-touch', NOW).ok).toBe(true)
+    runs.set(key, { ...run(target, []), endedAt: OLD })
+    expect(row()).toMatchObject({ group: 'idle', enqueueable: true })
+    expect(row(true)?.enqueueable).toBeUndefined()
+    for (const items of [
+      todoList('g', game, '/repo', runOf, NOW, false, () => 0).items,
+      todoList('g', game, '/repo', runOf, NOW, false, () => null, () => true).items
+    ]) {
+      expect(items.find((item) => item.key === key)).toMatchObject({ group: 'running' })
+      expect(items.find((item) => item.key === key)?.enqueueable).toBeUndefined()
+    }
+  })
+
+  it.each(['succeeded', 'failed', 'stopped'] as const)('omits a saved pick whose own run ended %s', (state) => {
+    pick()
+    runs.set(key, { ...run(target, [], NOW), state, decision: { id: 'd1', at: NOW } })
+    expect(row()?.enqueueable).toBeUndefined()
+  })
+
+  it('omits a retry of a failed conversion and a pending step with a start record', () => {
+    pick(true)
+    expect(row()?.enqueueable).toBeUndefined()
+    pick()
+    updateStatus((steps) => { steps['02-pixel'].startedAt = OLD })
+    expect(row()?.enqueueable).toBeUndefined()
+  })
+
+  it('omits the last confirm and a confirm that its checks now refuse', () => {
+    maker(char, '05-item', 'needs_review')
+    expect(confirmGate(createMakeStore(game), char, '05-item', NOW).ok).toBe(true)
+    expect(row()?.enqueueable).toBeUndefined()
+    maker(char, '04-touch', 'needs_review')
+    expect(confirmGate(createMakeStore(game), char, '04-touch', NOW).ok).toBe(true)
+    updateStatus((steps) => { steps['04-touch'].checks = [{ id: 'inputs', ok: false, detail: '입력이 바뀜' }] })
+    expect(row()?.enqueueable).toBeUndefined()
   })
 })
 

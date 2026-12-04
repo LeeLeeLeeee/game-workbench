@@ -1,9 +1,17 @@
-import type { AgentStepProgress, AgentTarget, DecisionMark } from '../../shared/agents'
+import type { AgentRunView, AgentStepProgress, AgentTarget, DecisionMark } from '../../shared/agents'
+import type { StepId } from '../../shared/maker/steps'
 import type { TodoItem } from '../../shared/todo'
 import type { TodoQuery } from '../todoItems'
 import type { AgentLaunch } from './launch'
 
 type TargetOf<K extends AgentTarget['kind']> = Extract<AgentTarget, { kind: K }>
+
+export interface QueuedMakeDecision {
+  decisionId: string
+  decisionAt: string
+  stepId: StepId
+  nextStepId: StepId
+}
 
 /**
  * One kind of agent target (a make, an animation request, an experiment attempt): how its run starts and what 할 일 says
@@ -16,6 +24,8 @@ export interface AgentTargetAdapter<K extends AgentTarget['kind']> {
   buildLaunch(target: TargetOf<K>, gamePath: string, repoDir: string): AgentLaunch
   /** The last saved decision a run starts after; undefined when this kind keeps none or it cannot be read. Never throws. */
   lastDecision?(target: TargetOf<K>): DecisionMark | null | undefined
+  /** A maker's current hand-queue candidate, without auto or its own queue/starting state. Null when ineligible. */
+  manualMakeRun?(target: TargetOf<K>, gamePath: string, lastRun: AgentRunView | null): 'first' | QueuedMakeDecision | null
   progress?(target: TargetOf<K>): AgentStepProgress | undefined
   /** Still something for an agent (an automatic start in the 대기 line checks this when its turn comes). Never throws. */
   wantsAgent(target: TargetOf<K>): boolean

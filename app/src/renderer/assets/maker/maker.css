@@ -28,14 +28,31 @@
 
 /* 대기 (자동 실행 한도): where it is in line and 대기 취소, in place of 실행. */
 .mk-queue {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
   align-items: center;
   gap: 8px 12px;
 }
 
+/* Reserve the wrapped queue notice while reading or preparing the run. */
+.mk-queue::before {
+  content: attr(data-queue-space);
+  visibility: hidden;
+}
+
+.mk-queue::before,
 .mk-queue p {
+  grid-area: 1 / 1;
   margin: 0;
+}
+
+.mk-queue .btn {
+  grid-area: 1 / 2;
+  min-inline-size: 7em;
+}
+
+.mk-run-placeholder {
+  visibility: hidden;
 }
 
 .mk-problems,
