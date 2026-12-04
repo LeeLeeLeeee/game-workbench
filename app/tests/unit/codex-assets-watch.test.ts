@@ -33,9 +33,9 @@ beforeEach(async () => {
   h.watchers = []; h.events = []; h.dirtyNow = false; h.maxLive = 0; h.mtimes.clear()
   for (const dir of ['/game', '/game/gym', '/game/art', '/game/art/make', '/game/assets', '/game/assets/characters']) h.mtimes.set(dir, 0)
   watcherApi = await import('../../src/main/watch')
-  watcherApi.startWatchers(ctx); watcherApi.syncWatchers([game])
+  watcherApi.startWatchers(ctx); watcherApi.watchGame(game)
 })
-afterEach(() => { watcherApi.syncWatchers([]); vi.clearAllTimers(); vi.useRealTimers() })
+afterEach(() => { watcherApi.watchGame(null); vi.clearAllTimers(); vi.useRealTimers() })
 
 describe('watch rescan timing without platform filesystem permissions', () => {
   it('stops rescanning by 30 seconds and closes all replacement watchers on removal', () => {
@@ -50,7 +50,7 @@ describe('watch rescan timing without platform filesystem permissions', () => {
     expect(count).toBeLessThanOrEqual(31)
     expect(h.maxLive).toBeLessThanOrEqual(2)
     expect(h.watchers.filter((w) => !w.closed)).toHaveLength(1)
-    watcherApi.syncWatchers([])
+    watcherApi.watchGame(null)
     expect(h.watchers.every((w) => w.closed)).toBe(true)
   })
   it('coalesces an event reported by both the retiring and replacement watchers', () => {

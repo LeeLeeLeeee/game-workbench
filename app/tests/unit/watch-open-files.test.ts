@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
 import { configureAsepriteBridge, syncAsepriteHosts } from '../../src/main/maker/asepriteBridge'
-import { startWatchers, syncWatchers } from '../../src/main/watch'
+import { startWatchers, watchGame } from '../../src/main/watch'
 import { writeSettings } from '../../src/main/workbench'
 
 type Ignore = (path: string, stats?: Stats) => boolean
@@ -23,7 +23,7 @@ vi.mock('chokidar', async (real) => {
 let game = ''
 afterEach(() => {
   syncAsepriteHosts([])
-  syncWatchers([])
+  watchGame(null)
   rmSync(game, { recursive: true, force: true })
 })
 
@@ -99,7 +99,7 @@ it('watches live maker Aseprite saves and keeps other art/make watches limited t
   // What main/index.ts does with the game list: the bridge hosts, then the watchers.
   const games = [{ id: 'g1', path: game, name: 'Game', godotPath: null }]
   syncAsepriteHosts(games)
-  syncWatchers(games)
+  watchGame(games[0])
 
   const of = (found: { ignored: unknown } | undefined): ((path: string) => boolean) => {
     const ignore = found?.ignored as Ignore

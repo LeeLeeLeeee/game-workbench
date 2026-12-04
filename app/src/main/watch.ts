@@ -8,7 +8,7 @@ import type { MainContext } from './context'
 import { makeDir } from './maker/store'
 import { readSettings, settingsPath } from './workbench'
 
-// chokidar on each game's <characterDir>, gym/, art/make/ and .workbench/settings.json (spec §3 File watching):
+// chokidar on the open game's <characterDir>, gym/, art/make/ and .workbench/settings.json (spec §3 File watching):
 // debounce 200 ms, then ctx.emit(EVENTS.changed, { gameId, scope }). In art/make watch JSON (agents report new
 // pictures through status.json) and the live 04 base.aseprite (saves can come from outside the app).
 
@@ -27,6 +27,8 @@ interface Target {
 }
 
 interface GameWatch {
+  gameId: string
+  root: string
   /** Serialized targets; a change re-arms the watcher. */
   key: string
   watcher: FSWatcher
@@ -43,8 +45,8 @@ const closeWatch = (entry: GameWatch | undefined): void => {
 }
 
 let context: MainContext | null = null
-const watches = new Map<string, GameWatch>()
-const timers = new Map<string, NodeJS.Timeout>()
+let currentWatch: GameWatch | undefined
+const timers = new Map<Target['scope'] | 'assetEffects', NodeJS.Timeout>()
 
 export function startWatchers(ctx: MainContext): void {
   context = ctx
@@ -80,13 +82,12 @@ function scopeOf(path: string, list: Target[]): Target['scope'] | null {
   return list.find((t) => path === t.path || isInside(path, t.path))?.scope ?? null
 }
 
-function schedule(gameId: string, scope: Target['scope'], onFire: () => void): void {
-  const key = `${gameId}:${scope}`
-  clearTimeout(timers.get(key))
+function schedule(gameId: string, scope: Target['scope'] | 'assetEffects', onFire: () => void): void {
+  clearTimeout(timers.get(scope))
   timers.set(
-    key,
+    scope,
     setTimeout(() => {
-      timers.delete(key)
+      timers.delete(scope)
       onFire()
       context?.emit(EVENTS.changed, { gameId, scope })
     }, DEBOUNCE_MS)
@@ -95,8 +96,8 @@ function schedule(gameId: string, scope: Target['scope'], onFire: () => void): v
 
 /** A saved request can be the first write in a folder chokidar missed entirely. */
 export function refreshMakerWatch(gameId: string): void {
-  if (!watches.has(gameId)) return
-  schedule(gameId, 'maker', () => watches.get(gameId)?.watchMissedMakerFolders())
+  if (currentWatch?.gameId !== gameId) return
+  schedule(gameId, 'maker', () => currentWatch?.watchMissedMakerFolders())
 }
 
 /** Every watched folder with its mtime, walking only what `ignored` keeps. */
@@ -144,14 +145,14 @@ const fileStamp = (file: string): string | null => {
 }
 
 /**
- * One watcher per game on its folder, descending only into the targets and their parent folders.
+ * One watcher on the open game folder, descending only into the targets and their parent folders.
  * A target outside the folder (characterDir `../shared-art/characters`) is watched as its own path.
  */
 function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | null = null): void {
   const root = resolve(game.path)
   const { list, characterDir } = targets(root)
   const key = JSON.stringify(list)
-  const current = watches.get(game.id)
+  const current = currentWatch
   if (current?.key === key) return
   closeWatch(current)
 
@@ -234,7 +235,7 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
     const scope = found === 'assets' && basename(path).startsWith(ASSET_EFFECTS_FILE) ? 'assetEffects' : found
     // settings.json may move characterDir: re-arm once the debounce fires.
     schedule(game.id, scope, () => {
-      if (scope === 'settings' && watches.has(game.id)) arm(game)
+      if (scope === 'settings' && currentWatch?.gameId === game.id) arm(game)
     })
   }
   const announceFile = (path: string, stamp: string | null, reported: Map<string, string | null>): void => {
@@ -243,7 +244,7 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
     announce(path)
   }
   watcher.on('all', (event, path) => {
-    const entry = watches.get(game.id)
+    const entry = currentWatch
     if (!entry || (entry.watcher !== watcher && entry.retiring !== watcher)) return
     const absolute = resolve(path)
     if (checking) {
@@ -264,7 +265,7 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   // Checked at 'ready' and once more shortly after: under load a folder made just as it is ready was missed as well.
   const rescanIfChanged = (last: boolean): void => {
     if (last) checking = false
-    if (watches.get(game.id)?.watcher !== watcher || Date.now() - firstArmed >= RESCAN_WINDOW_MS) return
+    if (currentWatch?.watcher !== watcher || Date.now() - firstArmed >= RESCAN_WINDOW_MS) return
     const privateDrawingParentEntriesNow = new Map<string, string>()
     const changed = [...folders(scanRoots, ignored, undefined, rememberPrivateDrawingParentEntries(privateDrawingParentEntriesNow))]
       .filter(([dir, mtime]) => before.get(dir) !== mtime && seen.get(dir) !== mtime &&
@@ -274,12 +275,12 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
     // Every part that changed is told (gym and art/make together, not only the first found).
     for (const scope of new Set(changed.map((dir) => scopeOf(dir, list)))) if (scope !== null) schedule(game.id, scope, () => undefined)
     // This watcher keeps reporting until the new one is ready: closing it first lost writes made during that scan.
-    watches.delete(game.id)
+    currentWatch = undefined
     arm(game, firstArmed, watcher)
   }
   watcher.on('ready', () => {
     void retiring?.close()
-    const entry = watches.get(game.id)
+    const entry = currentWatch
     if (entry?.watcher !== watcher) return
     entry.retiring = null
     for (const [file, before] of initialFiles) {
@@ -292,22 +293,17 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
     rescanIfChanged(false)
     setTimeout(() => rescanIfChanged(true), RESCAN_SETTLE_MS)
   })
-  watches.set(game.id, { key, watcher, watchMissedMakerFolders, retiring, seenFiles })
+  currentWatch = { gameId: game.id, root, key, watcher, watchMissedMakerFolders, retiring, seenFiles }
 }
 
-/** Arms watchers for the current games, closes the ones of removed games, re-arms moved folders. */
-export function syncWatchers(games: GameEntry[]): void {
-  const ids = new Set(games.map((g) => g.id))
-  for (const [id, current] of watches) {
-    if (ids.has(id)) continue
-    closeWatch(current)
-    watches.delete(id)
-    // A change noticed just before the game was removed is not announced after it.
-    for (const [key, timer] of timers) {
-      if (!key.startsWith(`${id}:`)) continue
-      clearTimeout(timer)
-      timers.delete(key)
-    }
+/** Drops the previous game's watches and pending changes before arming the selected game. */
+export function watchGame(game: GameEntry | null): void {
+  if (currentWatch && (game === null || currentWatch.gameId !== game.id || currentWatch.root !== resolve(game.path))) {
+    const previous = currentWatch
+    currentWatch = undefined
+    closeWatch(previous)
+    for (const timer of timers.values()) clearTimeout(timer)
+    timers.clear()
   }
-  for (const game of games) arm(game)
+  if (game !== null) arm(game)
 }

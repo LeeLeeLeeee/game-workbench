@@ -16,7 +16,7 @@ vi.mock('chokidar', async () => {
   }) }
 })
 vi.mock('../../src/main/maker/asepriteBridge', () => ({ syncAsepriteHosts: vi.fn() }))
-import { startWatchers, syncWatchers } from '../../src/main/watch'
+import { startWatchers, watchGame } from '../../src/main/watch'
 
 let root: string, events: ChangedEvent[]
 const start = Date.UTC(2026, 10, 15)
@@ -33,8 +33,8 @@ beforeEach(() => {
   oldTree(root)
   startWatchers({ getWindow: () => null, emit: (_channel, event) => { events.push(event as ChangedEvent) } })
 })
-afterEach(() => { syncWatchers([]); vi.useRealTimers(); rmSync(root, { recursive: true, force: true }) })
-const arm = () => syncWatchers([{ id: 'g', path: root, name: 'Game', godotPath: null }])
+afterEach(() => { watchGame(null); vi.useRealTimers(); rmSync(root, { recursive: true, force: true }) })
+const arm = () => watchGame({ id: 'g', path: root, name: 'Game', godotPath: null })
 
 describe('independent watcher rescan boundaries', () => {
   it('does not notify old, unrelated sections when only the asset section changes', async () => {
@@ -68,7 +68,7 @@ describe('independent watcher rescan boundaries', () => {
   it.each(['gym/test.json', 'art/make/knight/status.json'])('cancels the pending notification for %s when a game is removed', async (file) => {
     arm()
     h.watchers[0].emit('all', 'change', join(root, file))
-    syncWatchers([])
+    watchGame(null)
     await vi.advanceTimersByTimeAsync(2000)
     expect(events).toEqual([])
     expect(h.watchers[0].close).toHaveBeenCalled()

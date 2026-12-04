@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { readTab, type AddGameResult, type AppStateView, type StageTarget, type TabId } from '../shared/types'
 import type { AssetLocation } from './assets/AssetsTab'
 import { AssetsMenu, type AssetsRoute } from './assets/home/AssetsMenu'
@@ -101,7 +101,11 @@ export function App() {
   const tab = savedTab ?? 'todo'
   const games = state?.games ?? []
   const game = games.find((g) => g.id === gameId) ?? games[0] ?? null
-  const todo = useTodo(game?.id ?? null, tab === 'todo')
+  const openGameId = game?.id ?? null
+  useLayoutEffect(() => {
+    void window.wb.setOpenGame(openGameId).catch((error: unknown) => console.warn('게임 파일을 감시하지 못했습니다.', error))
+  }, [openGameId])
+  const todo = useTodo(openGameId, tab === 'todo')
 
   const go = (nextGameId: string, nextTab: TabId): void => {
     // A menu opens at its start (the asset or skill library), as the asset tab always did.

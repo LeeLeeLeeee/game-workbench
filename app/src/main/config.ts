@@ -299,13 +299,13 @@ async function openGodotEditor(game: GameEntry, resPath?: string): Promise<Actio
 }
 
 /**
- * getState, addGame, renameGame, removeGame, setLast, pickGodotPath, setGodotPath, pickGamePath,
+ * getState, addGame, renameGame, removeGame, setLast, setOpenGame, pickGodotPath, setGodotPath, pickGamePath,
  * getSettings, saveSettings, openGodotEditor, revealInFinder, revealAddon.
  */
 /** `gamesChanged` gets the game list at start and after every add, move or remove (main/index.ts arms watchers with it). */
 export function registerConfigIpc(
   ctx: MainContext, agents: GameAgents, gamesChanged: (games: GameEntry[]) => void,
-  gameSelected?: (gameId: string | null) => void
+  gameSelected?: (gameId: string | null) => void, gameOpened?: (gameId: string | null) => void
 ): void {
   const view = (game: GameEntry): Promise<GameView> => gameView(game, agents)
   const pick = async (options: OpenDialogOptions): Promise<string | null> => {
@@ -377,6 +377,8 @@ export function registerConfigIpc(
     saveConfig({ ...current, last: { ...current.last, ...last } })
     if (last.gameId !== undefined) gameSelected?.(last.gameId)
   })
+
+  handle('setOpenGame', (gameId) => { gameOpened?.(gameId) })
 
   handle('pickGodotPath', async (gameId) => {
     const picked = await pick({ properties: ['openFile'], defaultPath: '/Applications' })

@@ -44,6 +44,7 @@ export interface ConfigApi {
   renameGame(gameId: string, name: string): Promise<void>
   removeGame(gameId: string): Promise<void>
   setLast(last: LastLocation): Promise<void>
+  setOpenGame(gameId: string | null): Promise<void>
   /** File dialog for the Godot executable. gameId null → global path; else per-game override. Returns the chosen path or null. */
   pickGodotPath(gameId: string | null): Promise<string | null>
   /** Typed path from the settings dialog; null clears (per-game) or unsets (global). */

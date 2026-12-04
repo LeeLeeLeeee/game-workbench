@@ -14,6 +14,7 @@ export const IPC = {
   renameGame: 'wb:rename-game',
   removeGame: 'wb:remove-game',
   setLast: 'wb:set-last',
+  setOpenGame: 'wb:set-open-game',
   pickGodotPath: 'wb:pick-godot-path',
   setGodotPath: 'wb:set-godot-path',
   pickGamePath: 'wb:pick-game-path',

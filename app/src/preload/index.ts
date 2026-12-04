@@ -22,6 +22,7 @@ const config: ConfigApi = {
   renameGame: invoke('renameGame'),
   removeGame: invoke('removeGame'),
   setLast: invoke('setLast'),
+  setOpenGame: invoke('setOpenGame'),
   pickGodotPath: invoke('pickGodotPath'),
   setGodotPath: invoke('setGodotPath'),
   pickGamePath: invoke('pickGamePath'),
