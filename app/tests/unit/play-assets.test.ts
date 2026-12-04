@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEffect, createSkill, deleteEffect, duplicateEffect, importEffectSheet, listPlayAssets, saveEffect } from '../../src/main/assets/playAssets'
 import { listCharacters } from '../../src/main/assets/scan'
 import {
-  dustAt, effectDefinition, newEffectLayer, newSkill, parseEffect, parseSkill, playWindows, skillIssues, sparksAt, TEMPLATES, withDelivery, withEffectLayers, type EffectFile, type SheetSpec, type SkillFile
+  dustAt, effectDefinition, mergeSkillChanges, newEffectLayer, newSkill, parseEffect, parseSkill, playWindows, skillDeliveryConflict, skillIssues, sparksAt, TEMPLATES, withDelivery, withEffectLayers, type EffectFile, type SheetSpec, type SkillFile
 } from '../../src/shared/playAssets'
 
 import { DEFAULT_DELIVERY } from '../../src/shared/arena'
@@ -47,6 +47,23 @@ describe('effect and skill files', () => {
     expect(withDelivery(area, 'projectile').combat).toMatchObject({
       stunMs: 720, delivery: { kind: 'projectile', speed: 160, radius: 6, lifetimeMs: 1600, pierce: false }
     })
+  })
+
+  it('merges an attack kind, its settings and its boxes as one when both sides changed the boxes for different kinds', () => {
+    const melee = withDelivery(newSkill('skill-1', 's', 'bat', 'attack', 8, 4, 'melee'), 'melee')
+    const projectile = withDelivery(melee, 'projectile')
+    const wider = { ...melee, hitboxes: melee.hitboxes!.map((entry) => ({ ...entry, box: { ...entry.box, width: entry.box.width + 2 } })), combat: { ...melee.combat!, stunMs: 333 } }
+    // The preview (SkillSheet) and 확정 (main) both merge with mergeSkillChanges, so they show and write the same skill.
+    expect(skillDeliveryConflict(melee, projectile, wider)).toBe(true)
+    const merged = mergeSkillChanges(melee, projectile, wider)
+    expect(merged.combat?.delivery?.kind).toBe('projectile')
+    expect(merged.hitboxes).toEqual([])
+    expect(merged.combat?.stunMs).toBe(333)
+    expect(parseSkill(merged)).toMatchObject({ ok: true })
+    // Changes within one attack kind still merge field by field.
+    const longer = { ...melee, combat: { ...melee.combat!, stunMs: 500 } }
+    expect(skillDeliveryConflict(melee, longer, wider)).toBe(false)
+    expect(mergeSkillChanges(melee, longer, wider).hitboxes).toEqual(wider.hitboxes)
   })
 
   it('reports missing effects, wrong attach points, frames beyond the motion and hit-only effects before contact', () => {

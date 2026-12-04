@@ -29,7 +29,7 @@ const BUSY_STATES: ReadonlySet<AttemptView['state']> = new Set(['waiting', 'work
  * for a skill, write it to the skill file in the same step), 더 고칠 점 + 다시 요청, 제안 버리기. 할 일 decides an
  * experiment with this same panel. A request starts the agent as 자동 이어서 실행 says, 대기 included.
  */
-export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan, basis = null, reverts = [], apply = true, onChanged, onDecided, onLogic, onPast, past = null, decision = false, quiet = false, onPrimary, onReveal, onFailure, onRun, footHost, onRequest }: {
+export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan, basis = null, reverts = [], apply = true, onChanged, onDecided, onLogic, onPast, past = null, decision = false, quiet = false, onPrimary, onReveal, onFailure, onRun, footHost, onRequest, confirmBlocked = false }: {
   gameId: string
   /** The experiment being refined; null before the first request. */
   view: ExperimentView | null
@@ -63,6 +63,8 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
    * hands it up (null when there is nothing to confirm) and shows no 확정 of its own.
    */
   onPrimary?: (state: { disabled: boolean; confirm: () => void } | null) => void
+  /** 스킬 한 장 still has an edit to save: a later autosave would write the old values over the adopted proposal. */
+  confirmBlocked?: boolean
   /** Shows this panel (its side-panel tab) before R moves the focus to 더 고칠 점. */
   onReveal?: () => void
   /** 확정 from the 화면 머리 failed: why, and what to do, for the side panel's notice (rule 4); '' when it is fine again. */
@@ -146,7 +148,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
     }
   }
   const confirm = (): void => {
-    if (!experiment || !attempt || !proposal || running || attempt.adoptBlock !== null) return
+    if (!experiment || !attempt || !proposal || running || confirmBlocked || attempt.adoptBlock !== null) return
     const chosen = attempt.record.id
     // One call: the skill file first, then the adoption (V3 review P1), so a skill that did not change is not adopted.
     void act(() => window.wb.adoptExperimentAttempt(gameId, experiment.id, chosen, applies),
@@ -194,7 +196,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
 
   const confirmRef = useRef(confirm)
   confirmRef.current = confirm
-  const confirmOff = busy || running || (attempt?.adoptBlock ?? null) !== null
+  const confirmOff = busy || running || confirmBlocked || (attempt?.adoptBlock ?? null) !== null
   useEffect(() => { onPrimary?.(proposal ? { disabled: confirmOff, confirm: () => confirmRef.current() } : null) }, [onPrimary, proposal, confirmOff])
   useEffect(() => () => onPrimary?.(null), [onPrimary])
 
@@ -278,7 +280,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
         <p>제안이 온 뒤 직접 고친 값 중 에이전트도 바꾼 {reverts.length}곳은 확정하면 제안 값이 됩니다.</p>
         <ul className="sk-links">{reverts.map((line) => <li key={line} className="sk-meta">{line}</li>)}</ul>
       </div>}
-      {!onPrimary && <Button variant={quiet ? 'ghost' : 'primary'} disabled={busy || running || attempt.adoptBlock !== null} onClick={confirm}>이 값으로 확정{decision ? ' (Enter)' : ''}</Button>}
+      {!onPrimary && <Button variant={quiet ? 'ghost' : 'primary'} disabled={confirmOff} onClick={confirm}>이 값으로 확정{decision ? ' (Enter)' : ''}</Button>}
       {/* With the foot (Todo-Experiment-Logic) the 상태 줄 says why and 로직 검사에서 열기 is the 화면 머리's. */}
       {attempt.adoptBlock && !footHost && <span className="sk-meta" role="note">{attempt.adoptBlock}</span>}
       {attempt.adoptBlock && !footHost && experiment?.kind === 'logic' && experiment.target.scene && onLogic &&

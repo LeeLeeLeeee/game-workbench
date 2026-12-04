@@ -3,7 +3,7 @@ import { baseAt, buildTimeline, DEFAULT_B } from '../../src/renderer/gym/effects
 import { pathEffectPixels, planPathEffect } from '../../src/shared/pathEffectPixels'
 import {
   DEFAULT_PATH_PLACEMENT, normalizeMeaning, parsePath, pathApplies, pathPixelColumn, pathPointAt, pathScale, pathValue,
-  placePathPoint, retimePath, reversePath, simplifyStroke, skillPathRange, type TimedPath
+  placePathPoint, retimeFolds, retimePath, reversePath, simplifyStroke, skillPathRange, type TimedPath
 } from '../../src/shared/paths'
 
 export const crescent: TimedPath = {
@@ -68,6 +68,15 @@ describe('drawing paths', () => {
     expect(retimePath(short, 1500)).toEqual(points)
     const dense = retimePath(Array.from({ length: 41 }, (_, tMs) => ({ x: tMs, y: 0, tMs })), 20)
     expect(dense).toEqual(Array.from({ length: 21 }, (_, tMs) => ({ x: tMs * 2, y: 0, tMs })))
+  })
+
+  it('tells when a short clock folds a there-and-back stroke into one point, and the shortest clock that keeps it', () => {
+    // shared 2 (w26-poteto-shared.md): 0 → 10 → 0 over 100ms is valid; 1ms keeps only its two ends, both at x 0.
+    const there = [{ x: 0, y: 0, tMs: 0 }, { x: 10, y: 0, tMs: 50 }, { x: 0, y: 0, tMs: 100 }]
+    expect(retimeFolds(there, 1)).toBe(2)
+    expect(retimeFolds(there, 2)).toBeNull()
+    expect(retimeFolds(there, 300)).toBeNull()
+    expect(retimeFolds([{ x: 0, y: 0, tMs: 0 }, { x: 10, y: 0, tMs: 100 }], 1)).toBeNull()
   })
 
   it('combines character height, manual placement and independent mirror rules', () => {

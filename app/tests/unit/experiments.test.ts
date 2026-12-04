@@ -304,6 +304,29 @@ describe('gym experiments', () => {
     expect(written?.combat?.stunMs).toBe(400)
   })
 
+  it('keeps the attack kind changed after the start, with its boxes, when the proposal reshaped the old boxes', () => {
+    // shared 1 (w26-poteto-shared.md): melee at the start, the person turns it into a projectile, the agent widens the
+    // old melee box by 2px. Each is valid; merging field by field gave a projectile with a box, refused at 확정.
+    const { id, dir } = start()
+    expect(saveRequest(game, REPO, id, { want: '공격 상자를 넓힘', problem: '', keep: '' }, null).ok).toBe(true)
+    const work = join(dir('a1'), 'work')
+    mkdirSync(work)
+    const boxes = bundle.skill.hitboxes ?? []
+    const wider = { ...bundle, skill: { ...bundle.skill, hitboxes: boxes.map((entry) => ({ ...entry, box: { ...entry.box, width: entry.box.width + 2 } })),
+      combat: { ...bundle.skill.combat!, stunMs: 333 } } }
+    writeFileSync(join(work, 'bundle.json'), JSON.stringify(wider))
+    tool('result', dir('a1'), '--bundle', join(work, 'bundle.json'), '--summary', '공격 상자 2px')
+    const projectile = withDelivery(bundle.skill, 'projectile')
+    expect(saveSkill(game, projectile).ok).toBe(true)
+
+    const applied = applyAttempt(game, REPO, id, 'a1', 'skill', '')
+    expect(applied).toMatchObject({ ok: true })
+    const written = listPlayAssets(game).skills[0].skill
+    expect(written?.combat?.delivery?.kind).toBe('projectile')
+    expect(written?.hitboxes).toEqual([])
+    expect(written?.combat?.stunMs).toBe(333)
+  })
+
   it('refuses experiment folders that leave the game', () => {
     const outside = mkdtempSync(join(tmpdir(), 'wb-out-'))
     mkdirSync(join(game, 'gym'))

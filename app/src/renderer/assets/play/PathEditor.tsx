@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
   DEFAULT_PATH_PLACEMENT, normalizeMeaning, parsePath, parsePlacement, PATH_EXAMPLES, PATH_MAX_MS,
-  PATH_VIEW_NOTICE, pathApplies, pathGameView, pathPointAt, pathScale, placePathPoint, retimePath, reversePath, simplifyStroke,
+  PATH_VIEW_NOTICE, pathApplies, pathGameView, pathPointAt, pathScale, placePathPoint, retimeFolds, retimePath, reversePath, simplifyStroke,
   type PathAnchor, type PathDraft, type PathListing, type PathPlacement, type PathPreset, type PathRef, type PathRevision,
   type PathSnapshot, type PathView, type TimedPoint
 } from '../../../shared/paths'
@@ -386,7 +386,9 @@ export function PathEditor({ gameId, characters, initialCharacter, initialAnchor
   const originY = anchor === 'actorFeet' ? Math.round(canvasHeight * 0.75) : Math.round(canvasHeight / 2)
   const durationMs = Number(length)
   const validDuration = Number.isInteger(durationMs) && durationMs >= 1 && durationMs <= PATH_MAX_MS
-  const timedPoints = useMemo(() => validDuration ? retimePath(points, durationMs) : points, [durationMs, points, validDuration])
+  // A clock that folds the line into one point keeps the line as drawn; the clock's note says how long it must be.
+  const foldedAt = useMemo(() => validDuration ? retimeFolds(points, durationMs) : null, [durationMs, points, validDuration])
+  const timedPoints = useMemo(() => validDuration && foldedAt === null ? retimePath(points, durationMs) : points, [durationMs, points, validDuration, foldedAt])
   const duration = validDuration ? timedPoints.at(-1)?.tMs ?? 0 : 0
   const ref = source ? pathOption(source.path) : ''
   const savedBackdrop = source?.path.backdrop
@@ -416,7 +418,7 @@ export function PathEditor({ gameId, characters, initialCharacter, initialAnchor
       character !== (savedPath?.backdrop.characterId ?? (savedPath ? '' : initialCharacter)) ||
       anchor !== (savedPath?.anchor ?? initialAnchor ?? (initialCharacter ? 'actorFeet' : 'canvasCenter')))
   const savedDraft = parsed.ok && savedPath?.kind === 'timed' && !dirty
-  const canSave = !working && compatible && !drawing && parsed.ok && dirty
+  const canSave = !working && compatible && !drawing && parsed.ok && dirty && foldedAt === null
   const slash = useMemo(() => savedPath && compatible && !waitingForHeight
     ? planPathEffect(savedPath, previewPlacement) : null, [savedPath, compatible, waitingForHeight, previewPlacement])
 
@@ -632,9 +634,10 @@ export function PathEditor({ gameId, characters, initialCharacter, initialAnchor
       </svg>
     </div>
     <div className="path-fields">
-      <label>전체 길이(ms)<input type="number" min="1" max={PATH_MAX_MS} value={length} aria-invalid={!validDuration}
+      <label>전체 길이(ms)<input type="number" min="1" max={PATH_MAX_MS} value={length} aria-invalid={!validDuration || foldedAt !== null}
         onChange={(e) => { setLength(e.target.value); setTime(0); setPlaying(false) }} /></label>
-      <span className="caption">그린 속도 비율은 유지됩니다. 칼 베기는 250ms부터 맞춰 보세요.</span>
+      <span className="caption" role="status">{foldedAt === null ? '그린 속도 비율은 유지됩니다. 칼 베기는 250ms부터 맞춰 보세요.'
+        : `시간이 짧아 경로가 한 점으로 모입니다. ${foldedAt}ms 이상으로 늘리세요.`}</span>
     </div>
     <div className="path-actions">
       <Button disabled={!duration} onClick={() => { setPoints(reversePath(points)); setTime(0); setPlaying(false) }}>그린 순서 뒤집기</Button>
