@@ -2,7 +2,7 @@ import { withHumanCheckReason, type HumanCheckChoices } from '../../shared/human
 import { HumanCheck, HumanCheckRedoNote } from './maker/HumanCheck'
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { autoRunNotice, type AgentId, type AutoRun } from '../../shared/agents'
-import { ANIMATION_PRESETS, BODY_MOVEMENT, DIRECTION_LABELS, MOVEMENT_LABELS, directionPicture, fixedDirectionReference, fittingStyle, isBasePicture, isDirectionId, motionDurations, type AnimationLiveFrames, type AnimationMarkupRef, type AnimationRequest, type AnimationRetryOptions, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
+import { ANIMATION_PRESETS, BODY_MOVEMENT, DIRECTION_LABELS, MOVEMENT_LABELS, directionPicture, fixedDirectionReference, fittingStyle, isBasePicture, isDirectionId, motionDurations, type AnimationMarkupRef, type AnimationRequest, type AnimationRetryOptions, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
 import type { PoseEditorDraft } from '../../shared/animationPose'
 import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterView, SpriteSheet } from '../../shared/types'
@@ -11,7 +11,7 @@ import { Button, Icon, ReviewLayout, ScreenHeader, useScreenHelp, type ScreenHel
 import { AgentHandoff, useStartRun } from '../ui/AgentHandoff'
 import { useAgentRunKnown, useMinutesSince } from '../ui/useAgentRun'
 import { decisionKeyIgnored } from '../ui/decisionKeys'
-import { FrameCanvas, fitScale, useSheetBitmap } from './sprite'
+import { dataUrlToBlob, FrameCanvas, fitScale, useSheetBitmap } from './sprite'
 import { heldFrame, useWeaponSheet } from './equipment/weaponPreview'
 import { AnimationMarkupDialog } from './AnimationMarkupDialog'
 import { AnimationPoseEditor } from './AnimationPoseEditor'
@@ -782,20 +782,21 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
 
 function AnimationWorkingStage({ gameId, asset, job }: { gameId: string; asset: string; job: AnimationView }) {
   const { reference, liveStamp, spec: { id, frameCount, targetFrames } } = job
-  const [loaded, setLoaded] = useState<{ stamp: string; frames: AnimationLiveFrames } | null>(null)
+  const [loaded, setLoaded] = useState<{ sheet: SpriteSheet; bitmap: ImageBitmap; inherited: boolean } | null>(null)
   useEffect(() => {
     if (liveStamp === undefined) return
     let active = true
-    void window.wb.animationLiveFrames(gameId, asset, id).then((frames) => {
-      if (active) setLoaded({ stamp: liveStamp, frames })
-    }, () => {
-      if (active) setLoaded({ stamp: liveStamp, frames: { sheet: null, inherited: false } })
+    void window.wb.animationLiveFrames(gameId, asset, id).then(async ({ sheet, inherited }) => {
+      if (!active || !sheet) return
+      const bitmap = await createImageBitmap(dataUrlToBlob(sheet.image), { colorSpaceConversion: 'none' })
+      if (active) setLoaded({ sheet, bitmap, inherited })
+      else bitmap.close()
+    }).catch(() => {
+      // Keep the last renderable sheet during a failed export or decode.
     })
     return () => { active = false }
   }, [gameId, asset, id, liveStamp])
-  const frames = loaded?.stamp === liveStamp ? loaded?.frames : undefined
   const referenceBitmap = useSheetBitmap(reference.image)
-  const bitmap = useSheetBitmap(frames?.sheet?.image ?? null)
 
   const stripLayout = useRef<HTMLDivElement>(null)
   const [space, setSpace] = useState({ width: 0, height: 0 })
@@ -810,16 +811,20 @@ function AnimationWorkingStage({ gameId, asset, job }: { gameId: string; asset: 
     return () => observer.disconnect()
   }, [])
 
-  const rows = frameCount > 8 ? 2 : 1
-  const columns = Math.ceil(frameCount / rows)
-  // Allow for the reference gap, the gaps between columns/rows, and a caption below each row.
-  const cellLimit = Math.max(0, Math.floor((space.width - 12 - (columns - 1) * 6) / (columns + 1)))
-  const heightLimit = Math.max(0, (space.height - (rows - 1) * 6) / rows - 19)
-  const maxDimension = Math.max(reference.frameWidth, reference.frameHeight)
-  const scale = fitScale(reference, Math.min(160, cellLimit / reference.frameWidth * maxDimension,
-    heightLimit / reference.frameHeight * maxDimension))
-  const cellWidth = Math.max(Math.round(reference.frameWidth * scale), Math.min(58, cellLimit))
-  const status = !bitmap ? '아직 만든 프레임이 없습니다' : frames?.inherited
+  const { frameWidth, frameHeight } = reference
+  const maxDimension = Math.max(frameWidth, frameHeight)
+  let layout = { columns: frameCount, scale: -1, cellWidth: 0 }
+  for (let rows = 1; rows <= Math.min(3, frameCount); rows++) {
+    const columns = Math.ceil(frameCount / rows)
+    // Leave room for the reference, the gaps, and each row's caption.
+    const width = Math.max(0, Math.floor((space.width - 12 - (columns - 1) * 6) / (columns + 1)))
+    const height = Math.max(0, (space.height - (rows - 1) * 6) / rows - 19)
+    const scale = fitScale(reference, Math.min(width / frameWidth, height / frameHeight) * maxDimension)
+    if (scale <= layout.scale) continue
+    layout = { columns, scale, cellWidth: Math.max(Math.round(frameWidth * scale), Math.min(58, width)) }
+  }
+  const { columns, scale, cellWidth } = layout
+  const status = !loaded ? '아직 만든 프레임이 없습니다' : loaded.inherited
     ? '이어받은 작업본 · 아직 바뀐 컷 없음' : `지금까지 만든 프레임 ${frameCount}컷`
 
   return <div className="animation-stage animation-working-stage">
@@ -831,9 +836,9 @@ function AnimationWorkingStage({ gameId, asset, job }: { gameId: string; asset: 
       <div className="animation-working-strip" role="group" aria-label="작업 중 프레임"
         style={{ gridTemplateColumns: `repeat(${columns}, ${cellWidth}px)` }}>
         {Array.from({ length: frameCount }, (_, i) => {
-          const label = `${i + 1}${targetFrames?.includes(i + 1) ? ' · 수정 대상' : bitmap ? '' : ' · 아직'}`
+          const label = `${i + 1}${targetFrames?.includes(i + 1) ? ' · 수정 대상' : loaded ? '' : ' · 아직'}`
           return <div className="animation-working-cell" key={i}>
-            <FrameCanvas bitmap={bitmap} sheet={frames?.sheet ?? reference} frame={i} scale={scale} />
+            <FrameCanvas bitmap={loaded?.bitmap ?? null} sheet={loaded?.sheet ?? reference} frame={i} scale={scale} />
             <span className="caption" title={label}>{label}</span>
           </div>
         })}

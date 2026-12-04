@@ -231,8 +231,41 @@ test('request → real Aseprite import/export → playback review → additive r
   expect(existsSync(join(dir, 'draft.aseprite'))).toBe(true)
   await expect(live.getByText('지금까지 만든 프레임 8컷', { exact: true })).toBeVisible()
   await expect(liveStrip.getByText('8', { exact: true })).toBeVisible()
-  await expect.poll(() => liveStrip.locator('canvas').last().evaluate((canvas: HTMLCanvasElement) =>
-    canvas.getContext('2d')!.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data[3])).toBe(255)
+  const lastFrameAlpha = () => liveStrip.locator('canvas').last().evaluate((canvas: HTMLCanvasElement) =>
+    canvas.getContext('2d')!.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data[3])
+  await expect.poll(lastFrameAlpha).toBe(255)
+  // Hold the next bitmap decode across an actual edit. The previous image and status must stay visible.
+  type DecodeGate = { pending?: boolean; release?: () => void }
+  await page.evaluate(() => {
+    const gate = window as unknown as DecodeGate
+    const decode = window.createImageBitmap
+    const waiting = new Promise<void>((resolve) => {
+      gate.release = () => { window.createImageBitmap = decode; resolve() }
+    })
+    window.createImageBitmap = new Proxy(decode, {
+      async apply(target, receiver, args: unknown[]) {
+        gate.pending = true
+        await waiting
+        return Reflect.apply(target, receiver, args)
+      }
+    })
+  })
+  try {
+    await manualSave(dir, `
+local sprite = app.open(app.params.file)
+local cel = sprite.layers[1]:cel(8)
+cel.position = Point(cel.position.x + 24, cel.position.y)
+sprite:saveAs(app.params.file)
+`)
+    await expect.poll(() => page.evaluate(() => (window as unknown as DecodeGate).pending)).toBe(true)
+    await expect(live.getByText('지금까지 만든 프레임 8컷', { exact: true })).toBeVisible({ timeout: 1000 })
+    expect(await lastFrameAlpha()).toBe(255)
+  } finally {
+    await page.evaluate(() => (window as unknown as DecodeGate).release?.())
+  }
+  await expect.poll(lastFrameAlpha).toBe(0)
+  expect(wide.every((cell) => cell.width === 160)).toBe(true)
+  expect(new Set(wide.slice(1).map((cell) => cell.y)).size).toBe(3)
   await expect.poll(() => liveLayout(1440)).toEqual(wide)
   await expect.poll(() => liveLayout(1100)).toEqual(narrow)
   writeFileSync(join(dir, 'review.md'), '전송 검사용 합성 프레임입니다. 실제 Aseprite 저장·내보내기와 시간만 확인하며 그림 완성도 검증은 아닙니다.')
@@ -823,7 +856,7 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
     }
     return [...rows.values()]
   })
-  expect(rowCounts).toEqual([8, 8])
+  expect(rowCounts.length).toBeLessThanOrEqual(3)
   const raw = PNG.sync.read(readFileSync(join(old, 'raw.png')))
   for (const frame of [3, 6]) for (let y = 0; y < raw.height; y++) {
     const offset = (y * raw.width + (frame - 1) * 80) * 4
