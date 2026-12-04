@@ -1128,6 +1128,7 @@ function ClipOnion({ clip }: { clip: Clip }) {
 /** Viewing pauses playback. Checking a cut only changes the next request's scope. */
 function ClipFrames({ clip, frames }: { clip: Clip; frames: FrameControls }) {
   const { job, sheet, bitmap } = clip
+  const revision = job.spec.targetFrames ? job.facts.revision : undefined
   const id = useId()
   return <div className="animation-timeline">
     <div className={`animation-preview-times${frames.timeChanged ? '' : ' animation-slot-hidden'}`}>
@@ -1140,11 +1141,14 @@ function ClipFrames({ clip, frames }: { clip: Clip; frames: FrameControls }) {
         const warnings = job.facts.warnings.filter((w) => w.frame === frame).length
         const warningId = warnings > 0 ? `${id}-${frame}` : undefined
         const markId = frames.markedFrames.includes(frame) ? `${id}-mark-${frame}` : undefined
+        const change = revision?.redrawn.includes(frame) ? '바뀜' : revision?.retimed.includes(frame) ? '시간 바뀜' : ''
+        const revisionId = change ? `${id}-revision-${frame}` : undefined
         return <div className="animation-frame" key={frame}>
-          <button aria-pressed={clip.picked === i} aria-label={`제작 프레임 ${frame}`} aria-describedby={[warningId, markId].filter(Boolean).join(' ') || undefined}
+          <button aria-pressed={clip.picked === i} aria-label={`제작 프레임 ${frame}`} aria-describedby={[warningId, markId, revisionId].filter(Boolean).join(' ') || undefined}
             onClick={() => clip.pick(i)}>
             <FrameCanvas bitmap={bitmap} sheet={sheet} frame={i} scale={fitScale(sheet, 42)} />
             <span>{frame}{clip.picked === i && ' · 고름'}{markId && <> · <span id={markId}>표시</span></>}</span>
+            {revision && <span className="animation-frame-revision" id={revisionId}>{change}</span>}
             {warningId && <span className="animation-frame-warning" aria-hidden="true" title={`경고 ${warnings}개`} />}
           </button>
           {warningId && <span className="sr-only" id={warningId}>경고 {warnings}개</span>}
