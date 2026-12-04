@@ -1610,6 +1610,16 @@ test('관절: dragging snaps to picture pixels and saves a fix without changing 
   await expect(page.locator('output')).toContainText(`위치 ${x + 2}, ${y + 1}`)
   await expect(page.getByRole('button', { name: '확정', exact: true })).toBeDisabled()
   await expect(page.getByRole('alert')).toContainText('바꾼 관절을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.')
+  // Another stage tab and back on the same attempt: the unsent joints come back (renderer 6, research/w26-poteto-renderer.md).
+  // The circle's centre: a picked joint is drawn larger, and picking does not come back with the tab.
+  const centre = async (): Promise<[number, number]> => { const box = (await joint.boundingBox())!; return [box.x + box.width / 2, box.y + box.height / 2] }
+  const movedHead = await centre()
+  await stage('픽셀 그림').click()
+  await expect(canvas).toHaveCount(0)
+  await row.click()
+  await expect(page.getByRole('alert')).toContainText('바꾼 관절을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.')
+  await expect(sendJoints).toBeEnabled()
+  await expect.poll(centre).toEqual(movedHead)
   await page.getByRole('button', { name: '관절 처음으로', exact: true }).click()
   await expect(sendJoints).toBeDisabled()
   await expect(page.getByRole('button', { name: '확정', exact: true })).toBeEnabled()
@@ -1806,6 +1816,13 @@ test('부위 고치기: painted cells show at once in the receiving part, undo a
   await expect(moved).toHaveCount(0)
   await expect(tools.getByRole('button', { name: '적용하기', exact: true })).toBeDisabled()
   await tools.getByRole('button', { name: '되돌리기', exact: true }).click()
+  await expect(moved).toHaveCount(4)
+  await expect(tools.getByRole('button', { name: '적용하기', exact: true })).toBeEnabled()
+  // Another stage tab and back on the same attempt: the unapplied cells come back (renderer 6).
+  await stage('픽셀 그림').click()
+  await expect(fixing).toHaveCount(0)
+  await row.click()
+  await expect(fixing).toContainText('머리 영역을 넓히는 중입니다.')
   await expect(moved).toHaveCount(4)
   await expect(tools.getByRole('button', { name: '적용하기', exact: true })).toBeEnabled()
   // Shown at once, saved only by 적용하기 (the apply itself is covered with a stand-in tool runner in unit tests).

@@ -15,10 +15,12 @@ interface JointsProps {
   onJointView: (view: 'joints' | 'base') => void
   editable: boolean
   backdrop: Backdrop
+  /** Unsent joint edits kept while another stage tab was open: the canvas opens with them. */
+  edits: FixEdits | null
   onChange: (fix: FixEdits | null) => void
 }
 
-export function JointsReview({ gameId, view, version, waitingId, jointView, onJointView, editable, backdrop, onChange }: JointsProps) {
+export function JointsReview({ gameId, view, version, waitingId, jointView, onJointView, editable, backdrop, edits, onChange }: JointsProps) {
   if (view.skeleton === null) return null
   return (
     <>
@@ -26,7 +28,7 @@ export function JointsReview({ gameId, view, version, waitingId, jointView, onJo
         <Button variant="segment" pressed={jointView === 'joints'} onClick={() => onJointView('joints')}>관절</Button>
         <Button variant="segment" pressed={jointView === 'base'} onClick={() => onJointView('base')}>픽셀 그림</Button>
       </div>
-      <div className="mk-joints-canvas"><ReviewCanvas key={`${view.char}-${version}-${waitingId}`} gameId={gameId} char={view.char} skeleton={view.skeleton} version={version} showJoints={jointView === 'joints'} editable={jointView === 'joints' && editable} backdrop={backdrop} onChange={onChange} /></div>
+      <div className="mk-joints-canvas"><ReviewCanvas key={`${view.char}-${version}-${waitingId}`} gameId={gameId} char={view.char} skeleton={view.skeleton} version={version} showJoints={jointView === 'joints'} editable={jointView === 'joints' && editable} backdrop={backdrop} initial={edits} onChange={onChange} /></div>
     </>
   )
 }
