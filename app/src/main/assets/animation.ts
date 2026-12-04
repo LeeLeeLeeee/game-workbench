@@ -7,7 +7,7 @@ import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path
 import { isDeepStrictEqual } from 'node:util'
 import { PNG } from 'pngjs'
 import { agentLiveness, type AgentRunView } from '../../shared/agents'
-import { DIRECTION_LABELS, fixedDirectionReference, isDirectionId, motionDurations } from '../../shared/animation'
+import { ANIMATION_PRESETS, DIRECTION_LABELS, fixedDirectionReference, isDirectionId, motionDurations } from '../../shared/animation'
 import type { AnimationAttachmentFiles, AnimationAttachments, AnimationCreateRequest, AnimationLiveFrames, AnimationMarkupRef, AnimationPathAttachment,
   AnimationResult, AnimationRetryOptions, AnimationReviewFacts, AnimationReviewReference, AnimationSpec, AnimationView } from '../../shared/animation'
 import { isMarkupHash, type DesignMarkupComparison, type DesignMarkupView, type MarkupBase, type MarkupSource } from '../../shared/markup'
@@ -444,6 +444,18 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
           if (motions.some(m => m.of === of && m.dir === direction)) throw new Error('이 방향 동작이 이미 등록되어 있습니다.')
           const name = `${of}-${direction}`
           if (name.length > 48) throw new Error('방향을 붙인 동작 이름은 48자 이하여야 합니다.')
+          const duplicate = !parent && requestIds(root(game, asset)).some((id) => {
+            try {
+              const other = directory(game, asset, id)
+              if (existsSync(join(other, 'published.json')) || existsSync(join(other, 'superseded.json'))) return false
+              const spec = ownedSpec(other, asset, id)
+              return spec.of === of && spec.direction === direction
+            } catch { return false }
+          })
+          if (duplicate) {
+            const label = ANIMATION_PRESETS.find(preset => preset.id === of)?.label ?? of
+            throw new Error(`${DIRECTION_LABELS[direction]} ${label} 요청이 이미 있습니다.`)
+          }
           durations = parent?.durations ?? motionDurations(base)
           request.motion = name
           request.frameCount = durations.length
