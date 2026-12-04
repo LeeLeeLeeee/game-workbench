@@ -145,82 +145,91 @@ def run(d, version=1, prepare=False, review_by=None):
     try:
         item, length, span = confirmed_item(d, spec)
         frames = {pose: patched_pose(folder, spec, pose, version, span)[0] for pose in ANGLES}
-        for pose, img in frames.items():
-            grid_file = f"{STEP}/review/{pose}-grid.png"
-            grip_sheet(img).save(d / grid_file)
-            Image.fromarray(img).save(folder / "review" / f"{pose}.png")
-            outputs.append({"file": grid_file, "label": f"{pose} 좌표"})
-        if prepare:
-            print(folder / "review")
-            return 0
-
-        settings = spec["item"]
-        points = json.loads((folder / "poses.json").read_text(encoding="utf-8"))["poses"]
-        fixes = folder / "grips.json"
-        override = json.loads(fixes.read_text(encoding="utf-8"))["poses"] if fixes.is_file() else {}
-        size = settings["size"]
-        checks, cells, lengths = [], {}, []
-        for cell, (pose, img) in enumerate(frames.items()):
-            grip = override.get(pose, points[pose]["grip"])
-            tip = points[pose]["tip"]
-            if not all(status.item_point(p, size) for p in (grip, tip)):
-                raise ValueError(f"{pose}: 잡는 점과 끝점을 {size}×{size} 칸 안에 적으세요.")
-            cells[pose] = {"cell": cell, "grip": grip, "tip": tip, "angle": ANGLES[pose]}
-            lengths.append(math.dist(grip, tip))
-            checks.extend(pose_checks(img, spec, pose, grip, tip, length))
-        spread = max(lengths) - min(lengths)
-        checks.append({"id": "lengthSpread", "ok": spread <= 2, "detail": f"자세 사이 길이 차이 {spread:.2f}px(2px 이내)"})
-
-        char, made_for = spec["char"], settings["madeFor"]
-        sheet_file = f"{char}.poses.png"
-        pixels = np.concatenate(list(frames.values()), axis=1)
-        Image.fromarray(pixels).save(folder / sheet_file)
-        # 05 owns the input item.json. The final output contract installs this version as item.json.
-        status.write_json_atomic(folder / "item.json", {
-            **item, "poseSet": {"version": 1, "sheet": sheet_file, "poses": cells, "madeFor": made_for},
-        })
-        outputs.extend([{"file": f"{STEP}/{sheet_file}", "label": "무기 네 자세"},
-                        {"file": f"{STEP}/item.json", "label": "무기 자세 정보"}])
-        canvas, hand = character_basis(d, made_for)
-        if hand:
-            pose = hand["pose"]
-            save_held_review(d, STEP, canvas, hand, frames[pose], cells[pose]["grip"], outputs)
-
-        if all(c["ok"] for c in checks):
-            ase = folder / f"{char}-poses.aseprite"
-            with TemporaryDirectory(dir=folder) as temp:
-                paths = []
-                for pose, img in frames.items():
-                    path = Path(temp) / f"{pose}.png"
-                    Image.fromarray(img).save(path)
-                    paths.append(path)
-                retry_aseprite(build_animation, ase, paths, spec["criteria"]["palette"]["colors"], [100] * len(paths))
-            editor_hash = status.sha256(ase)
-            flat, meta = retry_aseprite(export_animation, ase)
-            exported = np.asarray(flat)
-            ok = (len(meta["frames"]) == len(frames) and exported.shape == pixels.shape
-                  and not edits(exported, pixels) and editor_hash == status.sha256(ase))
-            checks.append({"id": "aseprite", "ok": ok, "detail": "Aseprite 네 프레임과 무기 자세 PNG 일치"})
-            if ok:
-                status.write_json_atomic(folder / "export.json", {"version": version, "asepriteSha256": editor_hash})
-                outputs.append({"file": f"{STEP}/{ase.name}", "label": "편집할 무기 네 자세"})
-        ok = all(c["ok"] for c in checks)
-        if ok and review_by:
-            try:
-                look(d, spec, outputs, review_by)
-            except (OSError, ValueError, subprocess.TimeoutExpired) as error:
-                status.write_json_atomic(folder / "review/look.json", {"error": str(error)})
-                print(error, file=sys.stderr)
-            outputs.append({"file": f"{STEP}/review/look.json", "label": "다른 모델의 그림 검토"})
-        record_checks(d, STEP, "needs_review", checks, outputs,
-                      message=None if ok else "잡는 점 또는 그림을 고친 뒤 네 자세를 다시 검사하세요.")
-        print(json.dumps({"checks": checks}, ensure_ascii=False, indent=1))
-        return 0 if ok else 1
+        return check_poses(d, spec, version, item, length, frames, outputs, prepare=prepare, review_by=review_by)
     except (status.Stop, OSError, ValueError, KeyError, TypeError, IndexError) as error:
         record_checks(d, STEP, "failed", [], outputs, message=str(error),
                       cause="tool" if isinstance(error, AsepriteError) else None)
         print(error, file=sys.stderr)
         return 1
+
+
+def check_poses(d, spec, version, item, length, frames, outputs, *, prepare=False, review_by=None, editor_hash=None):
+    folder = d / STEP
+    for pose, img in frames.items():
+        grid_file = f"{STEP}/review/{pose}-grid.png"
+        grip_sheet(img).save(d / grid_file)
+        Image.fromarray(img).save(folder / "review" / f"{pose}.png")
+        outputs.append({"file": grid_file, "label": f"{pose} 좌표"})
+    if prepare:
+        print(folder / "review")
+        return 0
+
+    settings = spec["item"]
+    points = json.loads((folder / "poses.json").read_text(encoding="utf-8"))["poses"]
+    fixes = folder / "grips.json"
+    override = json.loads(fixes.read_text(encoding="utf-8"))["poses"] if fixes.is_file() else {}
+    size = settings["size"]
+    checks, cells, lengths = [], {}, []
+    for cell, (pose, img) in enumerate(frames.items()):
+        grip = override.get(pose, points[pose]["grip"])
+        tip = points[pose]["tip"]
+        if not all(status.item_point(p, size) for p in (grip, tip)):
+            raise ValueError(f"{pose}: 잡는 점과 끝점을 {size}×{size} 칸 안에 적으세요.")
+        cells[pose] = {"cell": cell, "grip": grip, "tip": tip, "angle": ANGLES[pose]}
+        lengths.append(math.dist(grip, tip))
+        checks.extend(pose_checks(img, spec, pose, grip, tip, length))
+    spread = max(lengths) - min(lengths)
+    checks.append({"id": "lengthSpread", "ok": spread <= 2, "detail": f"자세 사이 길이 차이 {spread:.2f}px(2px 이내)"})
+
+    char, made_for = spec["char"], settings["madeFor"]
+    sheet_file = f"{char}.poses.png"
+    pixels = np.concatenate(list(frames.values()), axis=1)
+    Image.fromarray(pixels).save(folder / sheet_file)
+    # 05 owns the input item.json. The final output contract installs this version as item.json.
+    status.write_json_atomic(folder / "item.json", {
+        **item, "poseSet": {"version": 1, "sheet": sheet_file, "poses": cells, "madeFor": made_for},
+    })
+    outputs.extend([{"file": f"{STEP}/{sheet_file}", "label": "무기 네 자세"},
+                    {"file": f"{STEP}/item.json", "label": "무기 자세 정보"}])
+    canvas, hand = character_basis(d, made_for)
+    if hand:
+        pose = hand["pose"]
+        save_held_review(d, STEP, canvas, hand, frames[pose], cells[pose]["grip"], outputs)
+
+    ase = folder / f"{char}-poses.aseprite"
+    if editor_hash is None and all(c["ok"] for c in checks):
+        with TemporaryDirectory(dir=folder) as temp:
+            paths = []
+            for pose, img in frames.items():
+                path = Path(temp) / f"{pose}.png"
+                Image.fromarray(img).save(path)
+                paths.append(path)
+            retry_aseprite(build_animation, ase, paths, spec["criteria"]["palette"]["colors"], [100] * len(paths))
+        editor_hash = status.sha256(ase)
+        flat, meta = retry_aseprite(export_animation, ase)
+        exported = np.asarray(flat)
+        ok = (len(meta["frames"]) == len(frames) and exported.shape == pixels.shape
+              and not edits(exported, pixels) and editor_hash == status.sha256(ase))
+        checks.append({"id": "aseprite", "ok": ok, "detail": "Aseprite 네 프레임과 무기 자세 PNG 일치"})
+        if not ok:
+            editor_hash = None
+    elif editor_hash is not None:
+        checks.append({"id": "aseprite", "ok": True, "detail": "Aseprite 네 프레임과 무기 자세 PNG 일치"})
+    if editor_hash is not None:
+        status.write_json_atomic(folder / "export.json", {"version": version, "asepriteSha256": editor_hash})
+        outputs.append({"file": f"{STEP}/{ase.name}", "label": "편집할 무기 네 자세"})
+    ok = all(c["ok"] for c in checks)
+    if ok and review_by:
+        try:
+            look(d, spec, outputs, review_by)
+        except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+            status.write_json_atomic(folder / "review/look.json", {"error": str(error)})
+            print(error, file=sys.stderr)
+        outputs.append({"file": f"{STEP}/review/look.json", "label": "다른 모델의 그림 검토"})
+    record_checks(d, STEP, "needs_review", checks, outputs,
+                  message=None if ok else "잡는 점 또는 그림을 고친 뒤 네 자세를 다시 검사하세요.")
+    print(json.dumps({"checks": checks}, ensure_ascii=False, indent=1))
+    return 0 if ok else 1
 
 
 def look(d, spec, outputs, by):
