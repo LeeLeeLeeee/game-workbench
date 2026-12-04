@@ -6,6 +6,9 @@ export function experimentShowsInTodo(state: ExperimentState): boolean {
   return ['review', 'working', 'waiting', 'failed', 'invalid'].includes(state)
 }
 
+/** A stopped item's reason and next action, on one line. */
+export const stoppedTask = (reason: string, next: string): string => `${reason.trim().replace(/[.。]$/, '')} · ${next}`
+
 /** review = 내가 확인할 것, running = 에이전트가 작업 중, idle = 실행 기다림, stopped = 멈춘 것. */
 export type TodoGroup = 'review' | 'running' | 'idle' | 'stopped' | 'notice'
 

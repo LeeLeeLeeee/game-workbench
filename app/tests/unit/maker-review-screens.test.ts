@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isValidElement, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentRunView } from '../../src/shared/agents'
+import { START_FAILED, type AgentRunView } from '../../src/shared/agents'
 import { parseCandidatePreview, parseDecisions, parseManifest, parseStatus, type CandidatePreview, type StatusFile } from '../../src/shared/maker/files'
 import { mergeJob } from '../../src/shared/maker/job'
 import type { Result } from '../../src/shared/maker/result'
@@ -68,11 +68,11 @@ const REVIEW: TouchReview = {
 
 let view: MakerView
 let tree: unknown
-function viewOf(status: StatusFile, decisions: number, extra: Partial<MakerView> = {}): MakerView {
+function viewOf(status: StatusFile | null, decisions: number, extra: Partial<MakerView> = {}): MakerView {
   const spec = newSpec('goblin_sword', { kind: 'template', template: 'human' }, NOW, [])
   if (!spec.ok) throw new Error('invalid spec')
   const all = load('decisions.json', parseDecisions)
-  const job = mergeJob(load('requests/manifest.json', parseManifest), { ...status, updatedAt: NOW }, { ...all, decisions: all.decisions.slice(0, decisions) }, NOW)
+  const job = mergeJob(load('requests/manifest.json', parseManifest), status && { ...status, updatedAt: NOW }, { ...all, decisions: all.decisions.slice(0, decisions) }, NOW)
   return { char: 'goblin_sword', dir: 'art/make/goblin_sword', spec: spec.value, skeleton: null, locked: true, stale: false, sendProblems: [], command: '',
     runCommands: { claude: '', codex: '', agy: '' }, fileProblem: null, previews: {}, diagnoses: {}, touchReview: null, job, ...extra }
 }
@@ -428,6 +428,58 @@ describe('막힘 (U2-3, G-077)', () => {
     expect(head()).toEqual(blocked)
     render('decision')
     expect(head()).toMatchObject({ word: '멈춤' })
+  })
+})
+
+describe('maker run status in the header', () => {
+  const head = () => elements(tree).find((e) => e.type === 'header' && e.props.status !== undefined)?.props.status
+  const run = (state: AgentRunView['state'], reason: string | null): AgentRunView => ({
+    id: 'r1', key: 'k', target: { kind: 'make', gameId: 'g', char: view.char }, agent: 'claude', state, stopping: false,
+    startedAt: '2026-11-03T05:29:00.000Z', endedAt: '2026-11-03T05:30:00.000Z', exitCode: 1, activity: '', reason, denied: []
+  })
+
+  it.each([
+    ['failed', '신호 SIGTERM로 끝났습니다.', '실행 실패: 신호 SIGTERM로 끝났습니다'],
+    ['failed', null, '실행 실패: 이유가 기록되지 않았습니다'],
+    ['failed', ' ', '실행 실패: 이유가 기록되지 않았습니다'],
+    ['stopped', '사용자가 멈췄습니다.', '사용자가 멈췄습니다'],
+    ['stopped', null, '실행을 멈췄습니다'],
+    ['stopped', ' ', '실행을 멈췄습니다'],
+  ] as const)('shows %s with reason %j before the first step writes status', (state, reason, reasonLine) => {
+    view = viewOf(null, 0)
+    h.run = run(state, reason)
+    render()
+    expect(head()).toEqual({ word: '멈춤', rest: `${reasonLine} · 실행을 눌러 다음 단계를 시작하세요 · 다음에 내가 할 일: 디자인 후보를 보고 하나를 고릅니다` })
+  })
+
+  it('uses the failed run for the waiting decision and discards the same run before the decision', () => {
+    view = viewOf(load('status.01-pick.json', parseStatus), 1)
+    h.run = run('failed', '이전 실행에 실패했습니다.')
+    render()
+    expect(head()).toMatchObject({ word: '실행 기다림', rest: expect.stringContaining('후보를 골랐습니다') })
+
+    h.run = { ...h.run, startedAt: '2026-11-03T05:32:00.000Z', endedAt: '2026-11-03T05:33:00.000Z', reason: '새 실행에 실패했습니다.' }
+    render()
+    expect(head()).toEqual({ word: '멈춤', rest: expect.stringContaining('실행 실패: 새 실행에 실패했습니다 · 후보를 골랐습니다. 실행을 눌러 다음 단계를 시작하세요 · 다음에 내가 할 일: ') })
+  })
+
+  it('keeps the existing queue, success, blocker and start failure notices', () => {
+    view = viewOf(null, 0)
+    h.run = run('failed', '이전 실행에 실패했습니다.')
+    render('decision', { queued: 0 })
+    expect(head()).toMatchObject({ word: '대기' })
+
+    h.run = run('succeeded', null)
+    render()
+    expect(head()).toMatchObject({ word: '실행 기다림' })
+
+    h.run = { ...run('failed', '편집 도구를 실행할 수 없습니다.'), blockedReason: '편집 도구를 실행할 수 없습니다.' }
+    render()
+    expect(head()).toMatchObject({ word: '실행 기다림' })
+
+    h.run = { ...run('failed', 'CLI 경로를 찾을 수 없습니다.'), activity: START_FAILED }
+    render()
+    expect(head()).toEqual({ word: '멈춤', rest: expect.stringMatching(/^에이전트를 실행하지 못했습니다\. 설정/) })
   })
 })
 

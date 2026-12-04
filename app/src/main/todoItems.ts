@@ -1,12 +1,11 @@
 // The lines of 할 일, the same for every kind of target: a group, a title, what to do next, and the refused commands
 // of the last run. The target adapters (maker, assets, gym) make their lines with these.
 import { agentTargetKey, deniedText, type AgentRunView, type AgentTarget } from '../shared/agents'
-import type { TodoGroup, TodoItem } from '../shared/todo'
+import { stoppedTask, type TodoGroup, type TodoItem } from '../shared/todo'
 
 export type RunOf = (target: AgentTarget) => AgentRunView | null
 
 export const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error)
-const sentence = (text: string): string => text.trim().replace(/[.。]$/, '')
 
 /**
  * One line. Refused commands of the last run block the item (멈춘 것) unless the target moved on after that run
@@ -21,7 +20,7 @@ export function item(target: AgentTarget, group: TodoGroup, title: string, task:
 
 /** 멈춘 것: why it stopped, then what to do next. */
 export const stopped = (target: AgentTarget, title: string, reason: string, next: string, run: AgentRunView | null, updatedAt: string, progressed = false): TodoItem =>
-  item(target, 'stopped', title, `${sentence(reason)} · ${next}`, run, updatedAt, progressed)
+  item(target, 'stopped', title, stoppedTask(reason, next), run, updatedAt, progressed)
 
 /** Why the app's last run left a target waiting, when it did. */
 /** Why a run that is not going did not finish the step (shared with the experiment screen, V3 review P2). */

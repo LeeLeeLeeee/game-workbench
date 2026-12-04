@@ -803,16 +803,14 @@ export function animationRunLaunch(game: string, asset: string, id: string, repo
   return animationLaunch(game, repo, dir)
 }
 
-export const ANIMATION_STOPPED_MESSAGE = '멈췄습니다. 「실행」을 누르면 이어서 만듭니다.'
-
 function interruptedRunMessage(run: AgentRunView | null): string | null {
-  if (run?.state === 'stopped') return ANIMATION_STOPPED_MESSAGE
+  if (run?.state === 'stopped') return '멈췄습니다. 「실행」을 누르면 이어서 만듭니다.'
   if (run?.state !== 'failed') return null
   if (startFailed(run)) return `${run.reason ?? '에이전트를 시작하지 못했습니다'} · 이유를 확인한 뒤 「실행」을 눌러 다시 시도하세요.`
   return `${runReason(run)} · 작업 기록을 확인하고 「실행」을 눌러 다시 시도하세요.`
 }
 
-type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | 'message' | 'stale' | 'superseded' | 'sheet' | 'path' | 'reviewedSheetSha256' | 'durations' | 'checks' | 'review' | 'revertable' | 'restoredCut'> & { facts: Facts; hand?: MotionHand }
+type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | 'message' | 'stale' | 'superseded' | 'sheet' | 'path' | 'reviewedSheetSha256' | 'durations' | 'checks' | 'review' | 'revertable' | 'restoredCut'> & { facts: Facts; hand?: MotionHand; messageHasNextAction?: true }
 
 /** One request's state from its own files; `source` reads the asset's current motion once per listing. */
 function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView | null, source: (motion: string) => Source | null): JobState {
@@ -839,9 +837,11 @@ function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView
       }
       const agent = job.state === 'working' ? agentLiveness(run, typeof status.updatedAt === 'string' ? status.updatedAt : null) : null
       if (!job.toolFailure && !job.scopeFailure) {
-        if (agent === 'gone') job.message = interruptedRunMessage(run)
-          ?? '앱에서 실행한 에이전트가 끝났지만 제작 상태가 작업 중으로 남았습니다. 작업 기록을 확인하고 다시 실행하세요.'
-        else if (agent === null && job.state === 'working' && (typeof status.updatedAt !== 'string' || Date.now() - Date.parse(status.updatedAt) > 20 * 60_000)) job.message = '20분 동안 갱신이 없습니다. 기존 에이전트가 실행 중인지 확인하세요.'
+        if (agent === 'gone') {
+          job.message = interruptedRunMessage(run)
+            ?? '앱에서 실행한 에이전트가 끝났지만 제작 상태가 작업 중으로 남았습니다. 작업 기록을 확인하고 다시 실행하세요.'
+          job.messageHasNextAction = true
+        } else if (agent === null && job.state === 'working' && (typeof status.updatedAt !== 'string' || Date.now() - Date.parse(status.updatedAt) > 20 * 60_000)) job.message = '20분 동안 갱신이 없습니다. 기존 에이전트가 실행 중인지 확인하세요.'
       }
     }
   }
@@ -935,7 +935,7 @@ function animationView(game: string, asset: string, repo: string, id: string, ru
   const running = run?.state === 'running' || (!job.stale && job.state === 'working' && run === null && !job.message.startsWith('20분'))
   const liveStamp = running && !job.stale && !job.sheet && (job.state === 'requested' || job.state === 'working')
     ? animationLiveStamp(dir) : undefined
-  const { facts, hand, ...rest } = job
+  const { facts, hand, messageHasNextAction: _messageHasNextAction, ...rest } = job
   const item = hand?.frames.some(Boolean) ? reviewWeapon() : null
   const attachmentView: Partial<AnimationView> = {}
   try {
@@ -1108,6 +1108,7 @@ export function getAnimationReviewReference(game: string, asset: string, id: str
 /** 할 일's light line of one request: no pictures or commands; `motion` null when request.json cannot be read. */
 export interface AnimationTodoRow extends Pick<AnimationView, 'state' | 'stale' | 'message' | 'toolFailure' | 'scopeFailure'> {
   id: string; motion: string | null; of?: string; createdAt: string; reviewedAt?: string; superseded: boolean; targetFrames?: number[]
+  messageHasNextAction?: true
 }
 
 export function animationTodoRows(game: string, asset: string, runOf: (id: string) => AgentRunView | null): AnimationTodoRow[] {
@@ -1126,7 +1127,7 @@ export function animationTodoRows(game: string, asset: string, runOf: (id: strin
         ? statSync(join(dir, 'result.json'), { throwIfNoEntry: false })?.mtime.toISOString()
         : undefined
       return { ...row, reviewedAt, state: job.state, stale: job.stale, message: job.message,
-        toolFailure: job.toolFailure, scopeFailure: job.scopeFailure, superseded: false }
+        toolFailure: job.toolFailure, scopeFailure: job.scopeFailure, messageHasNextAction: job.messageHasNextAction, superseded: false }
     } catch (error) {
       let createdAt = ''
       try { createdAt = statSync(dir).mtime.toISOString() } catch { /* sorted first */ }
