@@ -295,6 +295,7 @@ export interface AnimationView {
 export interface AnimationLiveFrames {
   sheet: SpriteSheet | null
   inherited: boolean
+  changed?: number[]
 }
 
 export interface AnimationReviewReference {
