@@ -263,6 +263,8 @@ export interface AnimationView {
   toolFailure?: true
   /** A verified draft was stored when the edited motion last passed review. */
   revertable?: boolean
+  /** The cut the last check put back to the preserved draft, while 「되돌리기 취소」 can still undo it. */
+  restoredCut?: number
   scopeFailure?: { affectedFrames: number[]; suggestedTargetFrames: number[] }
   poseDraft?: PoseEditorDraft
   initialPoses?: Record<number, AnimationPose>
