@@ -13,15 +13,15 @@
 | --- | --- |
 | 계획 | claude-b(리드) |
 | 계획 검증 | agy |
-| 구현 | codex-a, codex-b |
-| 최종 리뷰 | claude-a: 묶음을 main에 합치기 전 |
+| 구현 | codex-a(24-1), claude-a(24-2), codex-b(24-3): 세 묶음을 동시에 |
+| 최종 리뷰 | 24-1·24-3은 claude-a(24-2를 하는 중이면 claude-b), 24-2는 claude-b |
 
-묶음마다 구현 → claude-a 최종 리뷰 → 리드 사본 앱 확인 → main 순서입니다. 남은 작은 흠은 `followups.md`로 넘깁니다. 시험은 묶음에 걸린 것만 돌리고, 모든 묶음이 끝난 뒤 리드가 `npm run test:all`을 한 번 돌립니다(이제 E2E가 3개씩 동시에 돕니다). 보고 전에 `npm run typecheck`를 꼭 돌립니다.
+사용자 요청("claude-a, b도 잘 써줘", "병렬로 진행 안되는 건가?")으로 24-2를 codex-a의 24-1 뒤에 두지 않고 claude-a가 동시에 합니다. 묶음마다 구현 → 최종 리뷰 → 리드 사본 앱 확인 → main 순서입니다. 자기가 만든 묶음은 리뷰하지 않습니다. 남은 작은 흠은 `followups.md`로 넘깁니다. 시험은 묶음에 걸린 것만 돌리고, 모든 묶음이 끝난 뒤 리드가 `npm run test:all`을 한 번 돌립니다(이제 E2E가 3개씩 동시에 돕니다). 보고 전에 `npm run typecheck`를 꼭 돌립니다.
 
 | 묶음 | 담당 · 작업 폴더 · 브랜치(main에서 새로) | 내용 |
 | --- | --- | --- |
 | 24-1 할 일 탭에서 한 번에 실행 | codex-a · `~/agent-lab/game-workbench-w14-a` · `app/w24-1` | R1–R5 |
-| 24-2 바뀐 컷 전후 비교 | codex-a, 24-1 다음 · `app/w24-2` | V1–V3 |
+| 24-2 바뀐 컷 전후 비교 | claude-a · `~/agent-lab/game-workbench-w13-c` · `app/w24-2` | V1–V3 |
 | 24-3 검사 글 맞추기 | codex-b · `~/agent-lab/game-workbench-w13-a` · `app/w24-3` | T1–T6 |
 
 ## 24-1 할 일 탭에서 한 번에 실행 (codex-a)
@@ -59,7 +59,7 @@
 - 단위(`agent-queue.test.ts`, `animation.test.ts`): 세 종류를 섞어 넣기, 자동 실행 꺼짐에서 3건 제한, 차례가 왔을 때 후보가 아니게 된 손 대기 건너뛰기, 자동 대기(`manual: false`) 제작 `agent_turn`은 빠지지 않음, 실험 대기 때 `scope: 'gym'` 알림, 접수 건수, 손 대기 앞지르기 막기와 자동 대기 앞지르기 허용, R5 머리 글.
 - E2E(`todo.spec.ts`, `animation.spec.ts`): 할 일에서 세 종류 4건 이상 → 3건 시작 · 「대기 1번째」, 대기 취소, 거절 뒤 같은 화면에서 다시 누르기, 일부 접수로 `idle`이 0건이 돼도 글이 남음, 버튼 자리 때문에 줄이 움직이지 않음.
 
-## 24-2 바뀐 컷 전후 비교 (codex-a, 24-1 다음)
+## 24-2 바뀐 컷 전후 비교 (claude-a)
 
 ### V1 수정 전 그림 가져오기
 - 출처는 그 요청의 보존 사본(`.baseline/draft.aseprite`, `previous.json`의 해시로 검증)입니다. 실행 중 비교 캐시(그림 없음)와 `.sealed`, 이전 요청의 `sheet.png`는 쓰지 않습니다.
@@ -122,7 +122,7 @@
 | `shared/ipc.ts`, `shared/contracts/api.ts`, `preload/index.ts` | R2: 접수 건수 | V1: 새 IPC | |
 | `tests/unit/animation.test.ts`, `tests/e2e/animation.spec.ts` | R1·R4·R5 | V1–V3 | |
 
-24-1과 24-2는 codex-a가 차례로 하니 겹침이 없습니다. 24-3과 24-1은 `Progress.tsx`에서 위 표의 구역만 고칩니다. 뒤에 합치는 쪽이 main 위로 맞춥니다.
+세 묶음이 동시에 돌므로 표의 구역만 고칩니다. 24-1과 24-2는 `AnimationPanel.tsx`(24-1은 머리 글, 24-2는 무대와 그 아래 체크박스), `animation.ts`(24-1은 후보 판정과 `job.message`, 24-2는 새 읽기 함수), IPC 계약 세 파일(각자 새 줄만 더함), 시험 두 파일(각자 새 시험만 더함)이 겹칩니다. 24-3과 24-1은 `Progress.tsx`에서 위 표의 구역만 고칩니다. 뒤에 합치는 쪽이 main 위로 맞춥니다.
 
 ## 공통 규칙
 
