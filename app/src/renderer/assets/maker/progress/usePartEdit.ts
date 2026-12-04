@@ -1,6 +1,7 @@
 // 부위 review's pointer state and 부위 고치기 (끌어서 밀기, 2026-11-18): the part pinned by a click and the one under the
 // pointer, cells handed to other parts while editing (with one undo step per drag), and applying them.
 import { useState } from 'react'
+import type { PartMove } from '../../../../shared/maker/files'
 import type { Point } from '../../../../shared/maker/projection'
 import { dropIslands, giveBack, pushBorder, type SuspectCells } from './partReview'
 import { errorText } from '../../../input'
@@ -80,14 +81,18 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
       return back || pinned === null ? giveBack(partReview.owner, w, h, before, cells) : pushBorder(partReview.owner, w, h, before, pinned, cells)
     })
   }
+  /** The cells moved so far, by receiving part (what 적용하기 sends). */
+  const partMoves = (cells: Map<string, string>): PartMove[] => {
+    const byPart = new Map<string, Point[]>()
+    for (const [key, name] of cells) byPart.set(name, [...(byPart.get(name) ?? []), key.split(',').map(Number) as Point])
+    return [...byPart].map(([part, moved]) => ({ part, cells: moved }))
+  }
   const applyPartEdit = async (): Promise<void> => {
     if (partEdit === null || partEdit.size === 0) return
-    const byPart = new Map<string, Point[]>()
-    for (const [key, name] of partEdit) byPart.set(name, [...(byPart.get(name) ?? []), key.split(',').map(Number) as Point])
     setEditBusy(true)
     setEditNote('부위를 다시 자르는 중입니다…')
     try {
-      const result = await window.wb.makerApplyPartMoves(gameId, char, [...byPart].map(([name, cells]) => ({ part: name, cells })))
+      const result = await window.wb.makerApplyPartMoves(gameId, char, partMoves(partEdit))
       if (!result.ok) { setEditNote(result.problems.map((p) => p.message).join(' ')); return }
       setPartEdit(null)
       setEditNote('')
@@ -128,6 +133,14 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
       setEditNote('')
     },
     /** Another stage picked: editing stops (the pin stays). */
-    stop: (): void => setPartEdit(null)
+    stop: (): void => setPartEdit(null),
+    /** Cells moved but not applied yet, to keep while another stage tab is open. */
+    unsent: (): PartMove[] | null => partEdit !== null && partEdit.size > 0 ? partMoves(partEdit) : null,
+    /** Back on 부위 with the same attempt: 부위 고치기 opens again with the kept cells (the pin stayed). */
+    resume: (moves: PartMove[]): void => {
+      setPartEdit(new Map(moves.flatMap((move) => move.cells.map(([x, y]) => [`${x},${y}`, move.part] as const))))
+      setEditHistory([])
+      setEditNote('')
+    }
   }
 }

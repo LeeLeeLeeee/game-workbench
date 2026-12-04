@@ -17,6 +17,8 @@ interface Props {
   showJoints?: boolean
   editable: boolean
   backdrop: 'dark' | 'light'
+  /** Unsent edits to open with (back from another stage tab); used for the review `version` it opened on only. */
+  initial?: FixEdits | null
   onChange: (edits: FixEdits | null) => void
 }
 
@@ -28,7 +30,7 @@ interface Props {
  * The picture sits in a stage of fixed height and is placed by the camera alone (no scrolling), so nothing around it can
  * shift what is under the pointer.
  */
-export function ReviewCanvas({ gameId, char, skeleton, version, showJoints = true, editable, backdrop, onChange }: Props) {
+export function ReviewCanvas({ gameId, char, skeleton, version, showJoints = true, editable, backdrop, initial = null, onChange }: Props) {
   const [src, setSrc] = useState<string | null>(null)
   const [fit, setFit] = useState<JointFit | null>(null)
   const [moves, setMoves] = useState<Record<string, Point>>({})
@@ -43,6 +45,7 @@ export function ReviewCanvas({ gameId, char, skeleton, version, showJoints = tru
   const [hover, setHover] = useState<string | null>(null)
   const [focused, setFocused] = useState<string | null>(null)
   const drag = useRef<{ key: string; offset: Point } | null>(null)
+  const opening = useRef({ version, edits: initial })
   const hintId = useId()
   const [w, h] = skeleton.canvas
   const jointsVisible = showJoints
@@ -73,10 +76,12 @@ export function ReviewCanvas({ gameId, char, skeleton, version, showJoints = tru
     let alive = true
     setSrc(null)
     setFit(null)
-    setMoves({})
+    // The edits it opened with belong to that review only; a new version starts empty.
+    const kept = opening.current.version === version && opening.current.edits !== null && 'joints' in opening.current.edits ? opening.current.edits : null
+    setMoves(kept?.joints ?? {})
     setSelected(null)
     setCursor(null)
-    setOps([])
+    setOps(kept?.bones ?? [])
     drag.current = null
     Promise.all([
       window.wb.makerImage(gameId, char, '04-touch/base.png'),

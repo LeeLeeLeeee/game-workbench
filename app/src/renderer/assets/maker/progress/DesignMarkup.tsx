@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { type DesignMarkupComparison, type DesignMarkupView, type MarkupMark } from '../../../../shared/markup'
 import type { MakerActionResult } from '../../../../shared/types'
 import { MarkupComparisonPictures, MarkupEditor, canSaveMarkup } from '../../markup/MarkupEditor'
+import { Button } from '../../../ui'
 
 interface DesignMarkupProps {
   gameId: string
@@ -17,6 +18,7 @@ interface DesignMarkupProps {
 export function DesignMarkup({ gameId, char, file, comparing, touch = false, confirmsLaterSteps = false, onClose, onSent }: DesignMarkupProps) {
   const unsavedTexts = useRef<string[]>([])
   const dialog = useRef<HTMLDialogElement>(null)
+  const leaveDialog = useRef<HTMLDialogElement>(null)
   const [loaded, setLoaded] = useState<DesignMarkupView | null>(null)
   const [comparison, setComparison] = useState<DesignMarkupComparison | null>(null)
   const [marks, setMarks] = useState<MarkupMark[]>([])
@@ -87,6 +89,13 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
     setDirty(true)
   }
 
+  /** Esc and 닫기: unsaved marks ask first, like the doodle board's 「편집 계속 / 버리고 진행」. */
+  function close() {
+    if (busy) return
+    if (!dirty) { onClose(); return }
+    leaveDialog.current?.showModal()
+  }
+
   function reopen() {
     if (dirty) unsavedTexts.current = marks.map(mark => mark.text).filter(text => text.trim() !== '')
     setProblem('')
@@ -99,7 +108,7 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
   const saveEnabled = dirty && (sendEnabled || (marks.length === 0 && loaded?.ref != null))
   const sameSize = comparison !== null && comparison.original.width === comparison.result.width && comparison.original.height === comparison.result.height
   return <dialog ref={dialog} className="markup-dialog" aria-labelledby="design-markup-title"
-    onCancel={event => { event.preventDefault(); if (!busy) onClose() }}
+    onCancel={event => { event.preventDefault(); close() }}
     onKeyDown={event => event.stopPropagation()}>
     <h2 id="design-markup-title">{comparing ? '보낸 표시와 결과' : touch ? '손질 고칠 곳 표시' : '디자인 고칠 곳 표시'}</h2>
     {!comparing && <>
@@ -124,7 +133,7 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
     {problem && <p role="alert">{problem}</p>}
     {confirmingRedo && <p role="status">뒤 단계도 다시 합니다. 뒤 단계에서 확정한 결정이 풀립니다.</p>}
     <div className="markup-actions">
-      <button type="button" disabled={busy} onClick={onClose}>닫기</button>
+      <button type="button" disabled={busy} onClick={close}>닫기</button>
       {!comparing && <>
         {problem && <button type="button" disabled={busy} onClick={reopen}>원본 다시 열기</button>}
         {!reflectAttempt && loaded && <>
@@ -137,5 +146,18 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
         </>}
       </>}
     </div>
+    <dialog ref={leaveDialog} className="mk-manage-dialog" aria-labelledby="design-markup-leave-title"
+      aria-describedby="design-markup-leave-note" onKeyDown={event => {
+        event.stopPropagation()
+        // Opened from Esc (no user activation), Chromium groups it with the markup dialog, so its own Esc never closes it.
+        if (event.key === 'Escape') { event.preventDefault(); leaveDialog.current?.close() }
+      }}>
+      <h2 id="design-markup-leave-title">저장하지 않은 표시가 있습니다</h2>
+      <p id="design-markup-leave-note">창을 닫으면 저장하지 않은 표시가 사라집니다.</p>
+      <div className="mk-basis-actions">
+        <Button autoFocus onClick={() => leaveDialog.current?.close()}>편집 계속</Button>
+        <Button onClick={() => { leaveDialog.current?.close(); onClose() }}>버리고 닫기</Button>
+      </div>
+    </dialog>
   </dialog>
 }
