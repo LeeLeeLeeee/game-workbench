@@ -144,13 +144,17 @@ describe('helpers', () => {
     expect(issueGroups([])).toEqual([])
   })
   it('counts failures and warnings separately and omits review and skipped model checks', () => {
-    const failed = { id: 'palette', ok: false, severity: 'warning', detail: '팔레트 밖 1칸' } as const
+    const failed = { id: 'palette', ok: false, severity: 'fail', detail: '팔레트 밖 1칸' } as const
     const warning = { id: 'directionLook', ok: true, severity: 'warning', detail: '뒤를 보는지 확인하세요' } as const
     expect(automaticChecks([
       failed, warning, { id: 'size', ok: true, detail: '32×32' },
       { id: 'review', ok: false, detail: '' },
       { id: 'directionLook', ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' }
     ])).toEqual({ total: 3, failures: [failed], warnings: [warning] })
+  })
+  it('counts a material variant warning even when the check returns ok false', () => {
+    const variants = { id: 'variants', ok: false, severity: 'warning', detail: '변형이 거의 같습니다.' } as const
+    expect(checkSummary([variants], 'material')).toBe('자동 검사 1개 중 안 맞음 0 · 주의 1 · 변형이 거의 같습니다.')
   })
   it('summarizes the first failure or warning with its pose or direction and actual reason', () => {
     const warning = { id: 'ne.outlineGaps', ok: true, severity: 'warning', detail: '오른쪽 위 · 뒷모습 · 남은 흠 1칸' } as const

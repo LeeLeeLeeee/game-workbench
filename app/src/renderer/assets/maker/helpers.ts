@@ -380,8 +380,8 @@ export function automaticChecks(checks: readonly StepCheck[]) {
     id !== 'review' && !(id === 'directionLook' && detail === MODEL_LOOK_SKIPPED))
   return {
     total: automatic.length,
-    failures: automatic.filter(check => !check.ok),
-    warnings: automatic.filter(check => check.ok && check.severity === 'warning')
+    failures: automatic.filter(check => !check.ok && check.severity !== 'warning'),
+    warnings: automatic.filter(check => check.severity === 'warning')
   }
 }
 
