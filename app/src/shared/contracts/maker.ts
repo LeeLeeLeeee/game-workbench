@@ -112,6 +112,16 @@ export interface MaterialRegistrationPreview {
 
 export const poseAsepriteUnexportedMessage = 'Aseprite에서 저장한 무기 자세가 반영되지 않았습니다.'
 
+export interface PartMoveBasis { attempt: number; fingerprint: string }
+
+export interface PartReviewSnapshot {
+  basis: PartMoveBasis
+  rig: unknown
+  parts: Record<string, unknown>
+  checks: unknown
+  problem: string | null
+}
+
 /** The detail pane for an asset being made: 종류별 설정 → 기준 → 요청 → 제작. Re-read on a `maker` change event. */
 export interface MakerView {
   humanCheck?: Partial<Record<StepId, HumanCheckView>>

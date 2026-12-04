@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { PartMoveBasis } from '../../../shared/contracts/maker'
 import type { Point } from '../../../shared/maker/projection'
 import { canPush, drawnBox, hiddenCells, partColour, partRing, readPartChecks, readPartRig, topLayer, type JointCheck, type PartChecks, type PartRig, type SuspectCells } from './progress/partReview'
 import { strokeCells } from '../../../shared/maker/review'
@@ -9,7 +10,7 @@ import { useStageCamera } from './stageCamera'
 /** mask: 1 where the layer has a pixel. ring (outline) and hidden (hidden fill) are white-cell masks (null when empty). */
 interface Layer { name: string; src: string; tint: string; mask: Uint8Array; ring: string | null; hidden: string | null }
 /** owner: each cell's part as drawn (the front-most layer), null where the picture is empty. */
-export interface PartReviewData { rig: PartRig; layers: Layer[]; checks: PartChecks; owner: (string | null)[] }
+export interface PartReviewData { rig: PartRig; layers: Layer[]; checks: PartChecks; owner: (string | null)[]; basis: PartMoveBasis | null; moveProblem: string | null }
 
 const LIT = '#ffd24d'
 /** The outline of the part that suspect cells may belong to. */
@@ -26,6 +27,10 @@ async function layerImage(gameId: string, char: string, folder: string, name: st
   const src = await window.wb.makerImage(gameId, char, `${folder}/layers/${name}.png`).catch(() => null)
   if (src !== null) return src
   const json: unknown = await window.wb.makerJson(gameId, char, `${folder}/parts/${name}.json`).catch(() => null)
+  return partMapImage(json, rig)
+}
+
+function partMapImage(json: unknown, rig: PartRig): string | null {
   if (typeof json !== 'object' || json === null || !('at' in json) || !('rows' in json)) return null
   const { at, rows } = json
   if (!Array.isArray(at) || at.length !== 2 || !at.every((n) => typeof n === 'number' && Number.isInteger(n)) || !Array.isArray(rows) || !rows.every((r) => typeof r === 'string')) return null
@@ -87,15 +92,17 @@ export function usePartReview(gameId: string, char: string, version: string, fol
     const finish = (data: PartReviewData | null) => {
       if (alive) setLoaded({ identity, data })
     }
-    void Promise.all([
-      window.wb.makerJson(gameId, char, `${folder}/rig.json`).catch(() => null),
-      window.wb.makerJson(gameId, char, `${folder}/checks.json`).catch(() => null)
-    ]).then(async ([json, checks]) => {
+    void (async () => {
+      const snapshot = await window.wb.makerPartReview(gameId, char).catch(() => null)
+      const [json, checks] = snapshot === null ? await Promise.all([
+        window.wb.makerJson(gameId, char, `${folder}/rig.json`).catch(() => null),
+        window.wb.makerJson(gameId, char, `${folder}/checks.json`).catch(() => null)
+      ]) : [snapshot.rig, snapshot.checks]
       if (!alive) return
       const rig = readPartRig(json, [w, h])
       if (rig === null) return finish(null)
       const read = await Promise.all(rig.parts.map(async (part, i): Promise<Omit<Layer, 'ring' | 'hidden'> | null> => {
-        const src = await layerImage(gameId, char, folder, part.name, rig)
+        const src = snapshot === null ? await layerImage(gameId, char, folder, part.name, rig) : partMapImage(snapshot.parts[part.name], rig)
         if (src === null) return null
         const tint = await tinted(src, partColour(i), rig.canvas)
         return tint === null ? null : { name: part.name, src, ...tint }
@@ -107,8 +114,9 @@ export function usePartReview(gameId: string, char: string, version: string, fol
       const layers = drawn.map((l, i): Layer => ({ ...l, ring: cellsImage(partRing(l.mask, ...rig.canvas), rig.canvas, '#fff'), hidden: cellsImage(hidden[i], rig.canvas, '#fff') }))
       const masks = drawn.map((l) => l.mask)
       const owner = Array.from({ length: w * h }, (_, k): string | null => drawn[topLayer(masks, k)]?.name ?? null)
-      finish({ rig, layers, checks: readPartChecks(checks, rig), owner })
-    }).catch(() => finish(null))
+      finish({ rig, layers, checks: readPartChecks(checks, rig), owner, basis: snapshot?.basis ?? null,
+        moveProblem: snapshot?.problem ?? null })
+    })().catch(() => finish(null))
     return () => { alive = false }
   }, [gameId, char, folder, w, h, enabled, requireComplete, identity])
   const current = loaded?.identity === identity ? loaded : null

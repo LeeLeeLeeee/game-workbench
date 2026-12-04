@@ -89,10 +89,15 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
   }
   const applyPartEdit = async (): Promise<void> => {
     if (partEdit === null || partEdit.size === 0) return
+    const basis = partReview?.basis
+    if (!basis || partReview?.moveProblem) {
+      setEditNote(partReview?.moveProblem ?? '부위 지도를 다시 확인하세요.')
+      return
+    }
     setEditBusy(true)
     setEditNote('부위를 다시 자르는 중입니다…')
     try {
-      const result = await window.wb.makerApplyPartMoves(gameId, char, partMoves(partEdit))
+      const result = await window.wb.makerApplyPartMoves(gameId, char, partMoves(partEdit), basis)
       if (!result.ok) { setEditNote(result.problems.map((p) => p.message).join(' ')); return }
       setPartEdit(null)
       setEditNote('')

@@ -146,6 +146,7 @@ const maker: MakerApi = {
   makerApplyTileTransform: invoke('makerApplyTileTransform'),
   makerFix: invoke('makerFix'),
   makerSaveTilesetWeights: invoke('makerSaveTilesetWeights'),
+  makerPartReview: invoke('makerPartReview'),
   makerApplyPartMoves: invoke('makerApplyPartMoves'),
   makerPick: invoke('makerPick'),
   makerTouchWallOutline: invoke('makerTouchWallOutline'),
