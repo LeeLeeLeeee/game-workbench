@@ -223,7 +223,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab
   </div>
   return <>
     <ReviewLayout rootLabel={`${view.name} 검사 장면`} label="검사 장면 무대" wide head={head} view={viewBar} stage={stage}
-      read={session ? <JudgmentRow judgment={judgment} memoRef={memoRef} compact /> : undefined}
+      read={session ? <JudgmentRow judgment={judgment} memoRef={memoRef} /> : undefined}
       side={side} foot={<LogicRequest gameId={gameId} scene={view.name} failure={evidence ? view.result?.failure ?? null : null} bug={bug} gymRevision={gymRevision} onRequest={askFirst ? setAskState : undefined} />}
       notice={notice ? <p>{notice}</p> : undefined}
       overlay={configOpen ? <FloatingPanel id="gym-item-config" title="장면 구성" onClose={() => setConfigOpen(false)} size={lowRight(600, 560)}>

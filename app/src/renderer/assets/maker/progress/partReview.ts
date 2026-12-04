@@ -48,39 +48,6 @@ export function readPartRig(v: unknown, canvas: Point): PartRig | null {
   return parts.length === 0 ? null : { canvas: size, parts, symbols }
 }
 
-export function rotatePoint(p: Point, pivot: Point, degrees: number): Point {
-  const r = degrees * Math.PI / 180
-  const x = p[0] - pivot[0], y = p[1] - pivot[1]
-  return [pivot[0] + x * Math.cos(r) + y * Math.sin(r), pivot[1] - x * Math.sin(r) + y * Math.cos(r)]
-}
-
-/** Child pivots follow the parent's transform, including when slots are not in parent order. */
-export function partTransforms(parts: readonly ReviewPart[], degrees: number): Map<string, { pivot: Point; degrees: number }> {
-  const out = new Map<string, { pivot: Point; degrees: number }>()
-  const solve = (part: ReviewPart, visiting: Set<string>): { pivot: Point; degrees: number } => {
-    const cached = out.get(part.name)
-    if (cached) return cached
-    const parent = parts.find((p) => p.name === part.parent)
-    if (parent === undefined || visiting.has(part.name)) {
-      const rest = { pivot: part.pivot, degrees: 0 }
-      out.set(part.name, rest)
-      return rest
-    }
-    const pose = solve(parent, new Set([...visiting, part.name]))
-    const rotated = rotatePoint(part.pivot, parent.pivot, pose.degrees)
-    const result = { pivot: [rotated[0] + pose.pivot[0] - parent.pivot[0], rotated[1] + pose.pivot[1] - parent.pivot[1]] as Point, degrees: pose.degrees + degrees }
-    out.set(part.name, result)
-    return result
-  }
-  for (const part of parts) solve(part, new Set())
-  return out
-}
-
-/** SVG uses corner coordinates and clockwise-positive angles; rig pivots are pixel centres. */
-export function partTransformAttr(rest: Point, pose: { pivot: Point; degrees: number }): string {
-  return `translate(${pose.pivot[0] + 0.5} ${pose.pivot[1] + 0.5}) rotate(${-pose.degrees}) translate(${-rest[0] - 0.5} ${-rest[1] - 0.5})`
-}
-
 /** The cells next to a part (8 neighbours) that are not its own: its outline when it is lit. Masks are row-major, 1 = drawn. */
 export function partRing(mask: Uint8Array, w: number, h: number): Uint8Array {
   const ring = new Uint8Array(w * h)

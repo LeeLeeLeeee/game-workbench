@@ -1,18 +1,15 @@
-// 입력 카드: the session's saved inputs, replay and bug memo starts, and the judgment row.
+// 입력 카드: the session's saved inputs, replay and bug memo starts.
 import type { RefObject } from 'react'
 import type { GymItemView } from '../../../shared/types'
 import { errorText } from '../../input'
 import { Badge, Button, Card, Chip, Icon } from '../../ui'
 import { InputTable } from '../InputTable'
-import { JudgmentRow, type JudgmentState } from './judgment'
 
 interface InputCardProps {
   gameId: string
   view: GymItemView
   /** 저장: the attempt being saved (null: none), and saving one. */
   saving: { attempt: number | null; onSave: (session: string, attempt: number) => void }
-  /** The 판단 row inside the card; 로직 검사's frame (Logic-Scene, V4) has it in its 읽는 줄 instead. */
-  judgment?: { state: JudgmentState; memoRef: RefObject<HTMLInputElement | null> }
   actions: {
     selectInput: (name: string) => void
     clearResult: () => void
@@ -26,9 +23,8 @@ interface InputCardProps {
   cardRef: RefObject<HTMLDivElement | null>
 }
 
-export function InputCard({ gameId, view, saving: savingGroup, judgment: judged, actions, opened: openedGroup, cardRef }: InputCardProps) {
+export function InputCard({ gameId, view, saving: savingGroup, actions, opened: openedGroup, cardRef }: InputCardProps) {
   const { attempt: saving, onSave } = savingGroup
-  const judgmentRow = judged ? <JudgmentRow judgment={judged.state} memoRef={judged.memoRef} /> : null
   const { selectInput, clearResult, refresh, onNotice, onReplay, onBug } = actions
   const { name: opened, set: setOpened } = openedGroup
   const { session, savedInputs } = view
@@ -38,8 +34,6 @@ export function InputCard({ gameId, view, saving: savingGroup, judgment: judged,
       <Card aria-label="입력">
         <h2 className="h-card">입력</h2>
         <p className="gym-muted">입력 없이 시작 배치에서 그대로 돌림</p>
-        {session && judgmentRow && <div aria-hidden="true" className="divider" />}
-        {session && judgmentRow}
       </Card>
     )
   }
@@ -179,9 +173,6 @@ export function InputCard({ gameId, view, saving: savingGroup, judgment: judged,
           </table>
         </div>
       )}
-
-      {session && judgmentRow && <div aria-hidden="true" className="divider" />}
-      {session && judgmentRow}
     </Card>
   )
 }

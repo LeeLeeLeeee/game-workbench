@@ -102,14 +102,6 @@ export function partLabel(name: string): string {
   return word === null ? name.replaceAll('_', ' ') : `${side}${word}${numbers.replaceAll('_', ' ')}`
 }
 
-/** A word with 로/으로: 으로 after a final consonant other than ㄹ (몸통으로, 발로, 머리로); (으)로 when it is not Hangul. */
-export function withRo(word: string): string {
-  const syllable = word.charCodeAt(word.length - 1) - 0xac00
-  if (syllable < 0 || syllable > 11171) return `${word}(으)로`
-  const final = syllable % 28
-  return final === 0 || final === 8 ? `${word}로` : `${word}으로`
-}
-
 /** These are pixel counts around a joint, not the width of a gap or an animation quality score. */
 export function jointFinding(joint: Pick<JointCheck, 'gap' | 'detached'>): string {
   const findings = [
@@ -311,7 +303,7 @@ export function issueGroups(issues: readonly CheckIssue[]): IssueGroup[] {
   })
 }
 
-export const MODEL_LOOK_SKIPPED = '다른 모델 검사 안 함'
+const MODEL_LOOK_SKIPPED = '다른 모델 검사 안 함'
 export const WEAPON_POSE_LABELS: Record<WeaponPose, string> = {
   held: '들기', raised: '치켜들기', swing_a: '휘두르기', swing_b: '내리치기'
 }
@@ -407,7 +399,7 @@ export function userMessage(text: string, steps: readonly { id: StepId }[] = ALL
 export const isImage = (file: string): boolean => /\.png$/i.test(file)
 
 /** An image on the result stage; `own` = made by the step shown (the others are the step before, to compare). */
-export interface StageImage extends StepOutput {
+interface StageImage extends StepOutput {
   own: boolean
 }
 
@@ -575,7 +567,7 @@ export interface JointRef {
 }
 
 /** What dragging a joint does: move it (구조), turn its bone to point at the pointer, or reach with a two-bone limb; null = pick only. */
-export type JointDrag = 'move' | 'aim' | 'reach' | null
+type JointDrag = 'move' | 'aim' | 'reach' | null
 
 export interface JointHandle extends JointRef {
   at: Vec3

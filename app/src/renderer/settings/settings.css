@@ -33,13 +33,6 @@
   gap: 6px;
 }
 
-.settings-desc {
-  margin-top: 8px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--fog);
-}
-
 .settings-grid {
   margin: 18px 0;
   display: grid;
@@ -84,13 +77,6 @@
   color: var(--fog);
   /* A long path (사용: <실행 파일>) has no spaces: it wraps inside its column instead of running into the next. */
   overflow-wrap: anywhere;
-}
-
-.field-value {
-  display: flex;
-  align-items: center;
-  min-height: 28px;
-  font-size: 13px;
 }
 
 .field > .input.mono {
@@ -138,13 +124,6 @@
   align-items: center;
   gap: 6px;
   font-size: 13px;
-}
-
-/* 모델 목록 and its 최신화 button on one line above the two model selects. */
-.field.settings-models {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
 }
 
 /* Settings.dc.html (V4): three tabs, the same height for each, no scrolling; "?" shows the sentences in place. */

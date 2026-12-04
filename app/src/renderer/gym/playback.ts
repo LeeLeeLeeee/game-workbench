@@ -1,6 +1,5 @@
-// The stage's play position (outside React state), the placeholder hit sound, and the frame they show.
+// The stage's play position (outside React state) and the placeholder hit sound.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { frameAt, type Timeline } from './effects'
 
 /** The rAF loop moves `t`; subscribers re-render only when the coarse key (frame, freeze, events) changes. */
 export class Playhead {
@@ -85,10 +84,4 @@ export function useHitSound(): { unlock: () => void; play: (volume: number) => v
     }
   }
   return { unlock, play, problem }
-}
-
-/** The current attacker frame (for links that open the same frame elsewhere). */
-export function useCurrentFrame(playhead: Playhead, tl: Timeline | null): number {
-  const t = usePlayhead(playhead)
-  return tl ? frameAt(tl, t) : 0
 }

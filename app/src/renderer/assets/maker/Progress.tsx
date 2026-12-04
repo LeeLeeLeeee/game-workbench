@@ -449,7 +449,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const reflectionSummary = reflectionChecks
     ? `다시 검사했습니다 · 안 맞음 ${reflectionChecks.failures.length} · 주의 ${reflectionChecks.warnings.length}`
     : '\u00a0'
-  const canMarkTouch = touchFile && job.kind !== 'map' && step.canRedo && ['done', 'needs_review'].includes(step.state)
+  const canMarkTouch = touchFile && step.canRedo && ['done', 'needs_review'].includes(step.state)
     && !frozen && !waiting && run?.state !== 'running'
   const canCompareTouch = touchFile && job.decisions.some(dec => dec.step === '04-touch'
     && dec.kind === 'redo' && dec.markup?.attempt === step.attempt - 1)
@@ -966,7 +966,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         )}
       </>} />}
     view={<>
-      <StagePills layout="tabs" page={page} narrow={narrow} stages={stages} active={active} shown={stage} waiting={waiting} onSelect={select} />
+      <StagePills page={page} narrow={narrow} stages={stages} active={active} shown={stage} waiting={waiting} onSelect={select} />
       <span className="view-gap" />
       <div className="mk-output-controls" ref={setOutputControls} />
       {designDoodle && <RoomDoodleToggles drawing={doodleOnDesign} onDrawing={() => {
@@ -1143,7 +1143,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           ? 'Aseprite에서 저장한 내용이 그림에 반영되지 않았습니다.'
           : reflectionSummary)}</p>
         <AsepriteButton gameId={gameId} name={view.char} source="maker" motion="04-touch" />
-        {step.state === 'needs_review' && job.kind !== 'map' &&
+        {step.state === 'needs_review' &&
           <Button disabled={!view.touchAsepriteUnexported || reflectionBusy}
             onClick={() => void reflectEditor()}>Aseprite에서 고친 것 반영</Button>}
       </>}

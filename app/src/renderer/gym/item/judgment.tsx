@@ -4,7 +4,7 @@ import type { PlaySessionView, Verdict } from '../../../shared/types'
 import { blurOnEscape, errorText } from '../../input'
 import { Button, Keycap } from '../../ui'
 
-export interface JudgmentState {
+interface JudgmentState {
   verdict: Verdict | null
   memo: string
   toggle: (verdict: Verdict) => void
@@ -36,9 +36,9 @@ export function useJudgment(gameId: string, item: string, session: PlaySessionVi
   }
 }
 
-/** 판단 (선택): 좋음 G, 수정 필요 F and the memo M; `compact` is the 읽는 줄's one line (Logic-Scene, V4). */
-export function JudgmentRow({ judgment, memoRef, compact = false }: { judgment: JudgmentState; memoRef: RefObject<HTMLInputElement | null>; compact?: boolean }) {
-  if (compact) return <div className="gym-judge gym-judge-line">
+/** 판단 (선택): 좋음 G, 수정 필요 F and the memo M, on one line of the 읽는 줄 (Logic-Scene, V4). */
+export function JudgmentRow({ judgment, memoRef }: { judgment: JudgmentState; memoRef: RefObject<HTMLInputElement | null> }) {
+  return <div className="gym-judge gym-judge-line">
     <span className="caption">판단 (선택)</span>
     <div role="group" aria-label="판단" className="gym-judge-buttons">
       <Button keycap="G" pressed={judgment.verdict === 'good'} onClick={() => judgment.toggle('good')}>좋음</Button>
@@ -50,34 +50,4 @@ export function JudgmentRow({ judgment, memoRef, compact = false }: { judgment: 
         onChange={(e) => judgment.setMemo(e.target.value)} onKeyDown={blurOnEscape} />
     </div>
   </div>
-  return (
-    <div className="gym-block">
-      <div className="gym-judge">
-        <span className="caption">판단 (선택)</span>
-        <div role="group" aria-label="판단" className="gym-judge-buttons">
-          <Button keycap="G" pressed={judgment.verdict === 'good'} onClick={() => judgment.toggle('good')}>
-            좋음
-          </Button>
-          <Button keycap="F" pressed={judgment.verdict === 'fix'} onClick={() => judgment.toggle('fix')}>
-            수정 필요
-          </Button>
-        </div>
-        <div className="gym-memo">
-          <label htmlFor="gym-memo">
-            <Keycap>M</Keycap>메모
-          </label>
-          <input
-            id="gym-memo"
-            ref={memoRef}
-            type="text"
-            className="input"
-            value={judgment.memo}
-            onChange={(e) => judgment.setMemo(e.target.value)}
-            onKeyDown={blurOnEscape}
-          />
-        </div>
-      </div>
-      <p className="caption">입력하면 바로 저장합니다.</p>
-    </div>
-  )
 }

@@ -573,14 +573,6 @@ textarea.input {
 }
 
 /* List column + detail column, used by the tab components. */
-.list-col {
-  flex: 1 1 232px;
-  padding: 12px 8px;
-  border-right: 1px solid var(--charcoal);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
 
 .list-head {
   display: flex;

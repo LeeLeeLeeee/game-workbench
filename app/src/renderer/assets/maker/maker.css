@@ -96,20 +96,6 @@
   image-rendering: pixelated;
 }
 
-.mk-stage {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 16px;
-  border-radius: var(--radius-stage);
-  background: var(--checker);
-}
-
-.mk-stage > .caption {
-  align-self: stretch;
-}
-
 /* ── Fields ───────────────────────────────────────── */
 
 .mk-fieldset {
@@ -944,22 +930,6 @@
   opacity: 0.4;
 }
 
-.mk-dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: var(--fog);
-}
-
-.mk-dot[data-side='near'] {
-  background: var(--pearl);
-}
-
-.mk-dot[data-side='far'] {
-  background: var(--ash);
-}
-
 .mk-row2,
 .mk-row3 {
   display: grid;
@@ -1248,60 +1218,6 @@
   }
 }
 
-/* ── Facts (캔버스, 바닥선, 키 …) ─────────────────── */
-
-.mk-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 12px;
-  margin: 0;
-}
-
-.mk-facts dt {
-  font-size: 12px;
-  color: var(--fog);
-}
-
-.mk-facts dd {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 500;
-}
-
-.mk-parts {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-/* ── 뼈대 고르기 ──────────────────────────────────── */
-
-.mk-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 12px;
-}
-
-.mk-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 16px;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--charcoal);
-  background: var(--charcoal);
-  color: var(--fog);
-  text-align: left;
-  cursor: pointer;
-}
-
-.mk-card[aria-pressed='true'] {
-  border-color: var(--white);
-  background: var(--graphite);
-  color: var(--white);
-}
-
 /* ── 요청 ─────────────────────────────────────────── */
 
 .mk-list {
@@ -1310,25 +1226,7 @@
   gap: 4px;
 }
 
-.mk-command {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.mk-command code {
-  min-width: 0;
-  padding: 10px 16px;
-  border-radius: var(--radius-card);
-  background: var(--obsidian);
-  border: 1px solid var(--iron);
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-
-.mk-run,
-.mk-run-option {
+.mk-run {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1848,41 +1746,6 @@
   gap: 8px;
 }
 
-.mk-review {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.mk-review-sheet {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-/* A review sheet fills the column (up to its 640px box) and shrinks with it, never wider. */
-.mk-review-sheet .mk-figure {
-  align-self: stretch;
-}
-
-.mk-review-sheet .mk-px {
-  max-width: 100%;
-  height: auto;
-}
-
-.mk-parts-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.mk-parts-grid .mk-img-stage {
-  min-width: 96px;
-  min-height: 96px;
-  padding: 8px;
-}
-
 /* One line per file: name, path, folder button, in columns shared by the step's files. */
 .mk-files {
   display: grid;
@@ -1893,17 +1756,6 @@
 
 .mk-file {
   display: contents;
-}
-
-/* ── 만드는 중 group in the asset list (AssetsTab.tsx) ─ */
-
-.mk-group {
-  padding-top: 24px;
-}
-
-.mk-row-text {
-  display: flex;
-  flex-direction: column;
 }
 
 .mk-part-picture svg {
@@ -2099,13 +1951,6 @@
 .mk-img-stage[data-backdrop='light'] .mk-weapon-scale-empty { color: #454551; }
 .mk-item-output [role="button"]:focus { outline: 1px solid currentColor; }
 
-.panel.mk-material-setup { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; }
-.mk-material-setup .mk-fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.mk-material-setup .mk-fieldset > :first-child { grid-column: 1 / -1; }
-.mk-material-sample { align-self: center; text-align: center; }
-.mk-material-sample-grid { display: grid; grid-template-columns: repeat(3, 64px); justify-content: center; }
-.mk-material-sample-grid span { height: 64px; background: repeating-linear-gradient(45deg, #596471 0 8px, #657384 8px 16px); border: 1px solid #8794a5; }
-.mk-material-setup input[readonly] { background: transparent; border-color: transparent; color: var(--fog); cursor: default; }
 .mk-material-output { display: flex; flex-direction: column; flex: 1; gap: 8px; min-width: 0; min-height: 0; width: 100%; }
 .mk-material-output > :not(.mk-material-canvas) { flex-shrink: 0; }
 .mk-material-output > details { max-height: 120px; overflow-y: auto; }
@@ -2121,25 +1966,15 @@
 
 .mk-output-controls { display: flex; align-items: center; gap: 8px; }
 .mk-output-controls:empty { display: none; }
-/* .panel (assets.css) loads after this file, so the grid needs the extra class to win. */
-.panel.mk-prop-setup { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; }
-.mk-prop-fields, .mk-prop-preview { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.mk-prop-setup .mk-fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.mk-prop-setup .mk-fieldset > :first-child, .mk-prop-setup .mk-fieldset > .mk-options { grid-column: 1 / -1; }
+.mk-prop-preview { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .mk-prop-preview svg { align-self: center; max-width: 100%; }
 .mk-prop-preview image { image-rendering: pixelated; }
 @media (max-width: 1099px) {
-  .panel.mk-material-setup { grid-template-columns: 1fr; }
-  .panel.mk-prop-setup { grid-template-columns: 1fr; }
   .mk-criteria-fields, .mk-request-preview { display: flex; flex-direction: column; gap: 16px; }
 }
 
-.panel.mk-tileset-setup { display: grid; grid-template-columns: minmax(400px, 520px) minmax(0, 1fr); gap: 16px; min-height: 0; max-height: calc(100vh - 370px); }
-.mk-tileset-setup .mk-fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; overflow-y: auto; min-height: 0; padding-right: 8px; }
-.mk-tileset-wide { grid-column: 1 / -1; }
 .mk-tileset-guide { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; min-height: 0; min-width: 0; }
 .mk-tileset-guide svg { width: 100%; height: 100%; min-height: 0; max-height: 420px; }
-.mk-tileset-facts .mk-tileset-guide { min-height: 160px; }
 .mk-tileset-problems { min-height: 24px; max-height: 48px; overflow-y: auto; color: var(--danger); }
 .mk-tileset-material { image-rendering: pixelated; width: 48px; height: 48px; object-fit: contain; }
 .mk-tileset-attachment > svg, .mk-tileset-attachment > img { width: 120px; height: 100px; object-fit: contain; image-rendering: pixelated; }
@@ -2150,14 +1985,11 @@
 .mk-tileset-canvas { flex: none; min-height: 220px; height: clamp(240px, calc(100vh - 620px), 400px); }
 .mk-tileset-canvas > svg { width: 100%; height: 100%; image-rendering: pixelated; }
 .mk-tileset-canvas [role="button"]:focus { outline: none; stroke: white; stroke-width: 3px; stroke-dasharray: 3 2; }
-.panel.mk-map-setup { display: grid; grid-template-columns: minmax(400px, 520px) minmax(0, 1fr); gap: 16px; min-height: 0; max-height: calc(100vh - 400px); }
-.mk-map-setup .mk-fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; overflow-y: auto; min-height: 0; padding-right: 8px; gap: 10px 16px; }
 .mk-map-assets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 164px), 1fr)); gap: 4px; max-height: 184px; overflow-y: auto; }
 .mk-map-asset { display: grid; grid-template-columns: auto 36px minmax(0, 1fr); align-items: center; gap: 6px; height: 56px; padding: 4px 6px; border-radius: var(--radius-card); background: var(--charcoal); cursor: pointer; }
 .mk-map-asset > img { grid-column: 2; width: 36px; height: 36px; object-fit: contain; image-rendering: pixelated; }
 .mk-map-asset-text { grid-column: 3; display: grid; line-height: 1.15; }
 .mk-map-asset-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mk-map-wide { grid-column: 1 / -1; }
 .mk-map-guide { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 0; min-width: 0; }
 .mk-map-guide svg { width: 100%; height: 100%; min-height: 0; max-height: 400px; }
 .mk-map-output { display: flex; flex: 1; flex-direction: column; gap: 8px; width: 100%; min-height: 0; min-width: 0; }

@@ -139,7 +139,6 @@ function editableLayout({ wallPieceOverrides: _overrides, ...map }: RoomPlacemen
 export function RoomEditor(props: EditorProps) {
   const { gameId, name, title, onBack, backLabel = '에셋', tabs, actions } = props
   const [{ attempt, edit }, setRequest] = useState({ attempt: 0, edit: false })
-  const [created, setCreated] = useState<string | null>(null)
   const [loaded, setLoaded] = useState<{ attempt: number; room: RoomOpen } | null>(null)
   const [problem, setProblem] = useState<{ attempt: number; message: string } | null>(null)
   const [reloadNotice, setReloadNotice] = useState('')
@@ -186,8 +185,6 @@ export function RoomEditor(props: EditorProps) {
     setRestored((previous) => ({ attempt, room, generation: (previous?.generation ?? 0) + 1 }))
   }
   const recovery = restored?.attempt === attempt ? restored : null
-  if (created) return <RoomEditor key={created} gameId={gameId} name={created} onNewRoomAsset={props.onNewRoomAsset}
-    onOpenMaterial={props.onOpenMaterial} onBack={() => { setCreated(null); reload() }} />
   if (room && 'layoutChoice' in room) {
     const { revision, madeVersion, installedVersion, madeSize, installedSize, installedProblem } = room.layoutChoice
     const openLayout = async (source: RoomLayoutChoice['source']) => {
@@ -248,7 +245,7 @@ export function RoomEditor(props: EditorProps) {
     </div>
   }
   if (editable) return <RoomWork key={`${attempt}:${recovery?.generation ?? 0}`} {...props}
-    loaded={recovery?.room ?? editable} reloadNotice={reloadNotice} onReload={reload} onRecover={recover} onRoomCreated={props.onRoomCreated ?? setCreated} />
+    loaded={recovery?.room ?? editable} reloadNotice={reloadNotice} onReload={reload} onRecover={recover} />
   return <div className="review-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name} actions={actions} />
     {tabs && <ViewBar>{tabs}</ViewBar>}

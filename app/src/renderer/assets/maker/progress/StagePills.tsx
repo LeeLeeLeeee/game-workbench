@@ -6,7 +6,6 @@ import { TOUCH_VIEWS, type TouchView } from '../TouchReview'
 import type { Backdrop } from './MakerImage'
 
 interface PillsProps {
-  layout: 'tabs'
   /** 에셋 한 장 (Make-*.dc.html): each stage's state after its name and 완성 last; 할 일: the names, 완성 first once made. */
   page: boolean
   /** A narrow window: the names only, so the 보기 줄 stays one line (U2 review). */
