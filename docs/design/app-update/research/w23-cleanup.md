@@ -82,3 +82,13 @@
 | --- | --- |
 | 23-1 | `app/src/renderer/assets/AnimationPanel.tsx:1129`의 바뀐 컷 검토 줄, `app/src/shared/animation.ts:295`의 `AnimationLiveFrames`, `app/src/main/assets/animation.ts:1295`의 `exportLiveDraft` |
 | 23-2 | `app/src/renderer/assets/AssetsTab.tsx:701`의 동작 목록 상태 글, `app/src/main/agents/orchestrator.ts:84`의 `notifyQueue`와 `:222`의 `drainQueue`, `app/src/renderer/ui/AgentHandoff.tsx:94` |
+
+## 23-1·23-2 구역
+
+main `a4b9336c` 기준. 세 건 모두 작은 정리이며 기존 동작을 유지합니다.
+
+| 위치 | 변경 | 위험과 시험 범위 |
+| --- | --- | --- |
+| `app/src/shared/animation.ts:297–301`, `app/src/main/assets/animation.ts:1316–1363`, `app/src/renderer/assets/AnimationPanel.tsx:834–852` | `AnimationLiveFrames.changed`에 1부터 세는 컷 번호이며 그림 픽셀을 비교한 결과라고 적습니다. `[]`는 그림이 그대로라는 뜻이고, 비교 대상이 아니거나 비교할 수 없으면 필드를 생략합니다. | 주석만 추가합니다. `app/tests/unit/animation.test.ts:988`의 컷 번호, 시간만 변경, 비교 불가 사례와 대조합니다. |
+| `app/src/renderer/assets/AssetsTab.tsx:102–128`, `:343–353` | 동작 목록의 「실행 기다림」과 「모두 실행」 대상 선별에 같은 지역 함수를 씁니다. 대기열에 들어갔거나 실행 기록이 있는 요청을 가르는 기존 조건을 그대로 옮깁니다. | 조건을 옮길 때 대기·멈춤 상태 글과 일괄 실행 건수가 그대로인지 `app/tests/e2e/animation.spec.ts:1884`의 「모두 실행」 시험으로 확인합니다. |
+| `app/src/main/agents/orchestrator.ts:85`, `:206–229`, `:270–283` | `notifyQueue`에 게임 ID를 넘기고 수동 일괄 추가도 이 함수로 알립니다. 대기열 항목을 빼거나 자동 항목을 걷어낼 때는 영향받는 게임 ID만 `Set`에 모읍니다. 대기열을 바꾸기 전에 모으고, 바꾼 뒤 기존 순서대로 게임마다 한 번 알립니다. | 알림 순서와 대기 번호 갱신에 주의합니다. `app/tests/e2e/animation.spec.ts:1884`에서 일괄 추가와 취소 뒤 대기 안내를 확인하고, 여러 게임이 섞인 대기열에서 자동 이어 가기를 끌 때 수동 항목이 남고 게임마다 한 번 알리는지 확인합니다. |
