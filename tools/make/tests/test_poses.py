@@ -116,7 +116,9 @@ def test_pose_export_and_local_grip_fix(tmp_path, monkeypatch):
     with Image.open(folder / ledger["sheet"]) as sheet:
         assert sheet.size == (64, 16)
         assert sheet.getpixel((px, py)) == (16, 16, 16, 255)
-    assert read(folder / "export.json") == {"asepriteSha256": status.sha256(folder / "iron_sword-poses.aseprite")}
+    assert read(folder / "export.json") == {
+        "version": 1, "asepriteSha256": status.sha256(folder / "iron_sword-poses.aseprite"),
+    }
     with Image.open(folder / "review/held-character.png") as preview:
         # The raised pose extends above and left of the base canvas. The base still
         # covers the grip on the contact pixel instead of hiding behind the weapon.
